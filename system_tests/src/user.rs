@@ -1254,6 +1254,45 @@ mod ninth_pass_port_tests;
 #[cfg(test)]
 mod ninth_pass_authority_tests;
 
+/// **The mapping boundary's edges, and W^X against two aliases of one page** (a tenth outsider
+/// pass at the confinement claim, claims 10 and 11): the last user page mapped, a straddling run
+/// refused with nothing left mapped, a wrapping run, and the same frame mapped `MAP_RW` at one
+/// address and `MAP_CODE` at another.
+///
+/// Cross-ISA: `MAP_INTO` and the gate instantiate the running architecture's `Format`
+/// (DECISIONS §19).
+#[cfg(test)]
+mod tenth_pass_map_gate_tests;
+
+/// **Memory that returns to a dropped budget returns unspendable** (a tenth outsider pass at the
+/// confinement claim, claim 23): the split child's `DESTROY` fills the parent region again after
+/// the progenitor's slot is deleted, and no capability, slot number or retype comes back with the
+/// pages.
+///
+/// Cross-ISA: the untyped reclamation and the table are portable kernel code (DECISIONS §19).
+#[cfg(test)]
+mod tenth_pass_authority_return_tests;
+
+/// **A badged session copy reaches no server surface, and the server serves on** (a tenth
+/// outsider pass at the confinement claim, claim 26): every server-side method refused through
+/// the dispatcher, nothing parked, a real second client's own-table `RECEIVE_CAP` refused, and a
+/// live server answering ordinary callers before and after.
+///
+/// Cross-ISA: the rights gates, the badge rule and the rendezvous are portable kernel code
+/// (DECISIONS §19).
+#[cfg(test)]
+mod tenth_pass_session_usurper_tests;
+
+/// **One revocation reaches every staged hand-off** (a tenth outsider pass at the confinement
+/// claim, claim 30): the same frame staged in two senders' hand-off slots on two endpoints, a
+/// delivering control run beside the revoked one, and both receivers handed `NO_CAP` after the
+/// revoke.
+///
+/// Cross-ISA: the delegation path, the sweeps and the rendezvous are portable kernel code
+/// (DECISIONS §19).
+#[cfg(test)]
+mod tenth_pass_revocation_coverage_tests;
+
 #[cfg(test)]
 mod code_pages;
 
