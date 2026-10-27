@@ -1254,6 +1254,27 @@ mod ninth_pass_port_tests;
 #[cfg(test)]
 mod ninth_pass_authority_tests;
 
+/// **A consumed capability stays consumed on the paths no earlier pass drove** (a tenth outsider
+/// pass at the confinement claim, claims 4 and 5): a one-shot `Reply` asked to answer twice, a
+/// capability whose *object* was destroyed under it, and a parent deleted inside a SPLIT chain.
+/// All through the real dispatcher; nothing parks without a peer.
+///
+/// Cross-ISA: `invoke`, the reply path, the reclamation sweep and the table are portable kernel
+/// code (DECISIONS §19).
+#[cfg(test)]
+mod tenth_pass_consumption_tests;
+
+/// **A stranger with every supervising right reads no liveness, and a survey walk survives
+/// mid-walk churn** (a tenth outsider pass at the confinement claim, claims 6, 7, 8 and 9). Live,
+/// dead and made-up foreign tids read the same refusal word while the owner reads `StillAlive`;
+/// a walk whose member dies between steps still names exactly its own domain, and its membership
+/// is exactly what `REAP` may act on.
+///
+/// Cross-ISA: the reap decision, the survey walk and the death message are portable scheduler
+/// code; the child stub is one per-ISA instruction (DECISIONS §19).
+#[cfg(test)]
+mod tenth_pass_domain_scope_tests;
+
 /// **The mapping boundary's edges, and W^X against two aliases of one page** (a tenth outsider
 /// pass at the confinement claim, claims 10 and 11): the last user page mapped, a straddling run
 /// refused with nothing left mapped, a wrapping run, and the same frame mapped `MAP_RW` at one
