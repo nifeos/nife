@@ -79,7 +79,8 @@ mod e1000e;
 // The bench boot's watch on an I219 whose link wait failed; see the module.
 #[cfg_attr(not(any(test, feature = "system_tests")), allow(dead_code))]
 mod e1000e_link_watch;
-// The bench boot's probe of what acknowledges the `e1000e`'s MSI (milestone 1181); see the module.
+// The bench boot's probe of what acknowledges the `e1000e`'s MSI, for milestone 1181 (the `e1000e`
+// driver waits on a receive interrupt instead of polling); see the module.
 #[cfg(feature = "e1000e_interrupt_probe")]
 mod e1000e_interrupt_probe;
 // The xHCI bring-up policy (milestone 242 (USB host and HID)): find the controller, take it from

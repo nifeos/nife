@@ -18,8 +18,8 @@
 //! board images)), so the rehearsal's `receive` line shows the cost radon's programs pay
 //! (nifeos/record:notes/designware-ethernet/the-receive-rate.md). `--interrupt-probe` adds the
 //! kernel's `e1000e_interrupt_probe` feature, which routes the NIC by plain MSI and prints three
-//! `network-bench: answer` lines for milestone 1181's cause-register fork; the rehearsal then
-//! requires all three (`kernel/src/e1000e_interrupt_probe.rs`). Names provisional.
+//! `network-bench: answer` lines for the cause-register fork of milestone 1181 (the `e1000e` driver
+//! waits on a receive interrupt instead of polling); the rehearsal then requires all three (`kernel/src/e1000e_interrupt_probe.rs`). Names provisional.
 
 use std::io::{BufRead, BufReader, Write};
 use std::process::{Command, ExitCode, Stdio};

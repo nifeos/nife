@@ -367,10 +367,10 @@ disk_read_bench = []
 # verdict. Off by default and in no gate; `cargo xtask network-bench` rehearses it under OVMF and
 # stages the stick. See kernel/src/network_bench.rs and nifeos/record:notes/e1000e.md. Name provisional.
 network_bench = []
-# **Milestone 1181's interrupt probe** on the network bench boot: route the `e1000e`'s interrupt by
-# plain MSI, unmask the receive causes, and print whether a latched cause holds back the next
-# message until `ICR` is read, whether one read clears every cause, and which interrupt
-# capabilities the function offers. `cargo xtask network-bench --interrupt-probe` builds it. See
+# **The interrupt probe of milestone 1181 (the `e1000e` driver waits on a receive interrupt instead
+# of polling)** on the network bench boot: route the `e1000e`'s interrupt by plain MSI, unmask the
+# receive causes, and print whether a latched cause holds back the next message until `ICR` is
+# read, whether one read clears every cause, and which interrupt capabilities the function offers. `cargo xtask network-bench --interrupt-probe` builds it. See
 # kernel/src/e1000e_interrupt_probe.rs. Name provisional.
 e1000e_interrupt_probe = ["network_bench"]
 # **Milestone 53 (the board's own peripherals: network and storage on real silicon)'s storage bench

@@ -1206,7 +1206,8 @@ pub(crate) fn find_e1000e_device() -> Option<PciE1000eDevice> {
 
 /// **Route the `e1000e`'s interrupt by plain MSI for the interrupt probe**, and tell the probe what
 /// the function offers. Plain MSI even when the function has MSI-X too, because MSI is the route
-/// milestone 1181 measures. See `kernel/src/e1000e_interrupt_probe.rs`.
+/// milestone 1181 (the `e1000e` driver waits on a receive interrupt instead of polling) measures.
+/// See `kernel/src/e1000e_interrupt_probe.rs`.
 #[cfg(feature = "e1000e_interrupt_probe")]
 fn route_e1000e_for_the_probe(bus_device_function: BusDeviceFunction) {
     let mut identifiers = [0u8; 16];
