@@ -289,6 +289,15 @@ mod tests {
         assert!(moved, "no seed reordered anything");
     }
 
+    /// The crash sweeps' expected output depends on the exact orders a seed draws, so a change to
+    /// the generator shows here first rather than as a changed count.
+    #[test]
+    fn a_seed_always_draws_the_same_order() {
+        let log: Vec<Write> = (0..8).map(|b| write(b, 0)).collect();
+        assert_eq!(sampled_order(&log, 0..8, 1), [2, 1, 3, 6, 7, 0, 4, 5]);
+        assert_eq!(sampled_order(&log, 0..8, 2), [4, 7, 5, 1, 0, 6, 2, 3]);
+    }
+
     #[test]
     fn a_reordered_cut_lands_the_interval_prefix_on_top_of_everything_before_it() {
         let pristine = vec![0u8; 4 * BLOCK];
