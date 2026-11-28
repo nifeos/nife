@@ -27,11 +27,11 @@ const REPORT: u64 = 1; // WRITE|GRANT, which root_supervisor gets a copy of
 
 /// Pages `root_supervisor`'s own instance is built in: its segments, its stack, its tables, the
 /// plan page and every image the plan names.
-const ROOT_INSTANCE_PAGES: u64 = 256;
+const ROOT_INSTANCE_PAGES: u64 = 224;
 
 /// Pages of `root_supervisor`'s construction budget: two spawners with their images and budgets,
 /// `sub_server_supervisor`, and the endpoints between them.
-const ROOT_BUDGET_PAGES: u64 = 768;
+const ROOT_BUDGET_PAGES: u64 = 704;
 
 /// Each instance of the crasher: segments, stack, tables and thread.
 const CRASHER_INSTANCE_PAGES: u64 = 48;

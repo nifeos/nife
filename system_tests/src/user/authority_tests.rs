@@ -19,7 +19,7 @@ const FIRST_ATTEMPT_FINISHES: u64 = 10;
 /// Pages in `supervision_tree_parent`'s budget. It builds `root_supervisor` out of this and gives
 /// it its construction budget, which it splits each spawner's budget from and then deletes; the
 /// spawners' splits are the only memory the tree spends afterwards.
-const PARENT_BUDGET_PAGES: u64 = 1280;
+const PARENT_BUDGET_PAGES: u64 = 1024;
 
 /// **Spawn the tree's parent the way the kernel spawns the progenitor**, and return the report
 /// endpoint every process in the tree holds a WRITE view of.
