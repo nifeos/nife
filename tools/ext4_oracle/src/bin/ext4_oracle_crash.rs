@@ -273,76 +273,92 @@ fn caught_in_place(before: &State, slot: usize, data: &[u8], p: usize) -> Vec<(u
     out
 }
 
-/// The workload of milestone 37, on ext4 through `rsext4`, with a `sync` after each operation.
-/// The states are the model's, written down from what each operation does, never read back from
-/// `rsext4`.
-fn record(pristine: Vec<u8>) -> Recorded {
-    let log = Rc::new(RefCell::new(Log::default()));
-    let device = Recording {
-        image: pristine.clone(),
-        log: log.clone(),
-    };
-    let services = MountServices::new(FixedClock, (), NoopObserver);
-    let mut fs =
-        Ext4::mount(device, services, MountOptions::read_write()).expect("mount the fixture");
+/// The volume the workload runs on.
+type Volume = Ext4<Recording, MountedServices<(), NoopObserver>>;
 
-    let mut motd: Entry = (MOTD.to_vec(), vec![]);
-    let mut scratch: Entry = (PLACEHOLDER.to_vec(), vec![]);
-    let mut made: Option<Entry> = None;
-    let mut renamed: Option<Entry> = None;
-    motd.1.sort();
-    let state = |s: &Entry, m: &Option<Entry>, r: &Option<Entry>, motd: &Entry| -> State {
-        vec![Some(motd.clone()), Some(s.clone()), m.clone(), r.clone()]
-    };
-    let mut states = vec![state(&scratch, &made, &renamed, &motd)];
-    let mut in_place = Vec::new();
+/// The slot of `scratch` in a [`State`], which [`NAMES`] orders.
+const SCRATCH: usize = 1;
+/// The slot of `made`.
+const MADE: usize = 2;
+/// The slot of `renamed`.
+const RENAMED: usize = 3;
 
-    let root = fs.root_inode();
-    let lookup = |fs: &mut Ext4<Recording, _>, name: &str| {
-        fs.lookup_child(root, FileName::new(name.as_bytes()).unwrap())
-            .unwrap()
-            .unwrap()
-            .number
-    };
-    let h = lookup(&mut fs, "scratch");
-    let overwrite = |bytes: &mut Vec<u8>, data: &[u8]| {
+/// The model's side of the workload, written down from what each operation does: the state now,
+/// `S(p)` for every `p` so far, and the overwrites a crash may catch in place.
+struct Expected {
+    now: State,
+    states: Vec<State>,
+    in_place: Vec<(usize, State)>,
+}
+
+impl Expected {
+    /// The model before the first operation: `motd` and `scratch` as the fixture holds them.
+    fn new() -> Expected {
+        let now = vec![
+            Some((MOTD.to_vec(), vec![])),
+            Some((PLACEHOLDER.to_vec(), vec![])),
+            None,
+            None,
+        ];
+        Expected {
+            states: vec![now.clone()],
+            now,
+            in_place: Vec::new(),
+        }
+    }
+
+    /// Apply one operation's change to the state now and record the state it leaves.
+    fn done(&mut self, change: impl FnOnce(&mut State)) {
+        change(&mut self.now);
+        self.states.push(self.now.clone());
+    }
+
+    /// The entry of the file in `slot`, which must exist.
+    fn entry(state: &mut State, slot: usize) -> &mut Entry {
+        state[slot].as_mut().expect("the model holds the file")
+    }
+}
+
+/// Overwrite the start of `scratch` with `data` and sync, recording the states a crash may catch
+/// in place and the state after.
+fn overwrite_scratch(fs: &mut Volume, h: InodeNumber, data: &[u8], model: &mut Expected) {
+    let p = model.states.len() - 1;
+    model
+        .in_place
+        .extend(caught_in_place(&model.now, SCRATCH, data, p));
+    fs.write_inode(h, 0, data).expect("the overwrite");
+    fs.sync().expect("sync");
+    model.done(|s| {
+        let bytes = &mut Expected::entry(s, SCRATCH).0;
         if bytes.len() < data.len() {
             bytes.resize(data.len(), 0);
         }
         bytes[..data.len()].copy_from_slice(data);
-    };
-    let big = tagged(b'5', 160 * 1024);
-    let sync = |fs: &mut Ext4<Recording, _>| fs.sync().expect("sync");
+    });
+}
 
+/// Set or remove the extended attribute `name` of `scratch` in the model, keeping the attributes
+/// sorted.
+fn set_attribute(state: &mut State, name: &str, value: Option<Vec<u8>>) {
+    let attributes = &mut Expected::entry(state, SCRATCH).1;
+    attributes.retain(|(n, _)| n != name);
+    if let Some(value) = value {
+        attributes.push((name.into(), value));
+    }
+    attributes.sort();
+}
+
+/// Operations 1 to 8: overwrites, a truncate, a create, a big write, a shrink and a rename.
+fn file_operations(fs: &mut Volume, h: InodeNumber, model: &mut Expected) {
+    let root = fs.root_inode();
     // 1. An overwrite of an existing file.
-    in_place.extend(caught_in_place(
-        states.last().unwrap(),
-        1,
-        &tagged(b'1', 64),
-        states.len() - 1,
-    ));
-    fs.write_inode(h, 0, &tagged(b'1', 64))
-        .expect("operation 1");
-    sync(&mut fs);
-    overwrite(&mut scratch.0, &tagged(b'1', 64));
-    states.push(state(&scratch, &made, &renamed, &motd));
+    overwrite_scratch(fs, h, &tagged(b'1', 64), model);
     // 2. A shorter overwrite, leaving the old tail.
-    in_place.extend(caught_in_place(
-        states.last().unwrap(),
-        1,
-        &tagged(b'2', 61),
-        states.len() - 1,
-    ));
-    fs.write_inode(h, 0, &tagged(b'2', 61))
-        .expect("operation 2");
-    sync(&mut fs);
-    overwrite(&mut scratch.0, &tagged(b'2', 61));
-    states.push(state(&scratch, &made, &renamed, &motd));
+    overwrite_scratch(fs, h, &tagged(b'2', 61), model);
     // 3. The truncate that removes the tail.
     fs.truncate_inode(h, 61).expect("operation 3");
-    sync(&mut fs);
-    scratch.0.truncate(61);
-    states.push(state(&scratch, &made, &renamed, &motd));
+    fs.sync().expect("sync");
+    model.done(|s| Expected::entry(s, SCRATCH).0.truncate(61));
     // 4. A create, which extends a directory.
     let g = fs
         .create_regular_file(
@@ -353,31 +369,19 @@ fn record(pristine: Vec<u8>) -> Recorded {
         )
         .expect("operation 4")
         .number;
-    sync(&mut fs);
-    made = Some((vec![], vec![]));
-    states.push(state(&scratch, &made, &renamed, &motd));
+    fs.sync().expect("sync");
+    model.done(|s| s[MADE] = Some((vec![], vec![])));
     // 5. A 160 KiB write: one operation, forty data blocks.
+    let big = tagged(b'5', 160 * 1024);
     fs.write_inode(g, 0, &big).expect("operation 5");
-    sync(&mut fs);
-    made = Some((big.clone(), vec![]));
-    states.push(state(&scratch, &made, &renamed, &motd));
+    fs.sync().expect("sync");
+    model.done(|s| Expected::entry(s, MADE).0 = big.clone());
     // 6. A shrink to 100 KiB, which frees blocks.
     fs.truncate_inode(g, 100 * 1024).expect("operation 6");
-    sync(&mut fs);
-    made = Some((big[..100 * 1024].to_vec(), vec![]));
-    states.push(state(&scratch, &made, &renamed, &motd));
+    fs.sync().expect("sync");
+    model.done(|s| Expected::entry(s, MADE).0.truncate(100 * 1024));
     // 7. An overwrite, so the biggest operation is not the last.
-    in_place.extend(caught_in_place(
-        states.last().unwrap(),
-        1,
-        &tagged(b'7', 200),
-        states.len() - 1,
-    ));
-    fs.write_inode(h, 0, &tagged(b'7', 200))
-        .expect("operation 7");
-    sync(&mut fs);
-    overwrite(&mut scratch.0, &tagged(b'7', 200));
-    states.push(state(&scratch, &made, &renamed, &motd));
+    overwrite_scratch(fs, h, &tagged(b'7', 200), model);
     // 8. A rename, changing two entries at once: neither and both are states that never existed.
     // Nothing is replaced, so the outcome holds no inode to reap.
     let _ = fs
@@ -389,10 +393,12 @@ fn record(pristine: Vec<u8>) -> Recorded {
             RenameOptions::REPLACE,
         )
         .expect("operation 8");
-    sync(&mut fs);
-    renamed = made.take();
-    states.push(state(&scratch, &made, &renamed, &motd));
-    // 9 to 12. Attributes, interleaved with a write to the same file.
+    fs.sync().expect("sync");
+    model.done(|s| s[RENAMED] = s[MADE].take());
+}
+
+/// Operations 9 to 12: attributes, interleaved with a write to the same file.
+fn attribute_operations(fs: &mut Volume, h: InodeNumber, model: &mut Expected) {
     fs.set_xattr(
         h,
         XattrNamespace::User,
@@ -401,21 +407,9 @@ fn record(pristine: Vec<u8>) -> Recorded {
         XattrSetMode::Upsert,
     )
     .expect("operation 9");
-    sync(&mut fs);
-    scratch.1.push(("user.DOSATTRIB".into(), b"0x20".to_vec()));
-    scratch.1.sort();
-    states.push(state(&scratch, &made, &renamed, &motd));
-    in_place.extend(caught_in_place(
-        states.last().unwrap(),
-        1,
-        &tagged(b'a', 300),
-        states.len() - 1,
-    ));
-    fs.write_inode(h, 0, &tagged(b'a', 300))
-        .expect("operation 10");
-    sync(&mut fs);
-    overwrite(&mut scratch.0, &tagged(b'a', 300));
-    states.push(state(&scratch, &made, &renamed, &motd));
+    fs.sync().expect("sync");
+    model.done(|s| set_attribute(s, "user.DOSATTRIB", Some(b"0x20".to_vec())));
+    overwrite_scratch(fs, h, &tagged(b'a', 300), model);
     fs.set_xattr(
         h,
         XattrNamespace::User,
@@ -424,20 +418,40 @@ fn record(pristine: Vec<u8>) -> Recorded {
         XattrSetMode::Upsert,
     )
     .expect("operation 11");
-    sync(&mut fs);
-    scratch
-        .1
-        .push(("user.com.apple.FinderInfo".into(), vec![7u8; 32]));
-    scratch.1.sort();
-    states.push(state(&scratch, &made, &renamed, &motd));
+    fs.sync().expect("sync");
+    model.done(|s| set_attribute(s, "user.com.apple.FinderInfo", Some(vec![7u8; 32])));
     fs.remove_xattr(h, XattrNamespace::User, b"DOSATTRIB")
         .expect("operation 12");
-    sync(&mut fs);
-    scratch.1.retain(|(name, _)| name != "user.DOSATTRIB");
-    states.push(state(&scratch, &made, &renamed, &motd));
+    fs.sync().expect("sync");
+    model.done(|s| set_attribute(s, "user.DOSATTRIB", None));
+}
+
+/// The workload of milestone 37, on ext4 through `rsext4`, with a `sync` after each operation.
+/// The states are the model's, written down from what each operation does, never read back from
+/// `rsext4`.
+fn record(pristine: Vec<u8>) -> Recorded {
+    let log = Rc::new(RefCell::new(Log::default()));
+    let device = Recording {
+        image: pristine.clone(),
+        log: log.clone(),
+    };
+    let services = MountServices::new(FixedClock, (), NoopObserver);
+    let mut fs: Volume =
+        Ext4::mount(device, services, MountOptions::read_write()).expect("mount the fixture");
+    let mut model = Expected::new();
+    let h = fs
+        .lookup_child(fs.root_inode(), FileName::new(b"scratch").unwrap())
+        .unwrap()
+        .unwrap()
+        .number;
+    file_operations(&mut fs, h, &mut model);
+    attribute_operations(&mut fs, h, &mut model);
     fs.unmount().expect("unmount");
     drop(fs);
 
+    let Expected {
+        states, in_place, ..
+    } = model;
     assert_eq!(states.len(), 13, "twelve operations plus the initial state");
     for w in states.windows(2) {
         assert_ne!(
@@ -778,10 +792,10 @@ fn tally(points: &[Point], verdicts: &[Verdict], model: &Model, must_be_real: bo
     t
 }
 
-fn main() {
-    ext4_oracle_manifest::crc32c_path::select();
+/// The arguments: the work directory, whether the run is `quick`, and the expected file if given.
+fn arguments() -> (PathBuf, bool, Option<PathBuf>) {
     let args: Vec<String> = std::env::args().collect();
-    let (work, quick, expected) = match args.as_slice() {
+    match args.as_slice() {
         [_, work, mode, rest @ ..] if (mode == "full" || mode == "quick") && rest.len() <= 1 => (
             PathBuf::from(work),
             mode == "quick",
@@ -791,58 +805,35 @@ fn main() {
             eprintln!("usage: ext4_oracle_crash <work-directory> <full|quick> [<expected-file>]");
             std::process::exit(64);
         }
-    };
-    fs::create_dir_all(&work).unwrap();
-    let mut lines: Vec<String> = Vec::new();
-    let mut report = |sweep: &str, points: &[Point], t: Tally| {
-        lines.push(format!(
-            "{sweep}\t{}\t{}\t{}\t{}\t{}",
-            points.len(),
-            t.real,
-            t.in_place,
-            t.refused,
-            t.wrong
-        ));
-        for f in &t.failures {
-            lines.push(format!("FAIL\t{sweep}\t{f}"));
-        }
-    };
+    }
+}
 
-    let Recorded {
-        pristine,
-        writes,
-        flushes,
-        model,
-    } = record(make_image(&work, true));
-    let n = writes.len();
+/// The debugging aids the module documentation describes: the cut images
+/// `EXT4_ORACLE_CRASH_CUT` names, and the write log `EXT4_ORACLE_CRASH_LOG` asks for.
+fn debugging_aids(run: &Recorded, work: &Path) {
     if let Some(cut) = std::env::var_os("EXT4_ORACLE_CRASH_CUT") {
         for landed in cut.to_str().unwrap().split(',') {
             let landed: usize = landed.parse().unwrap();
-            let image = damaged_image(&pristine, &writes, Damage::Cut { landed });
+            let image = damaged_image(&run.pristine, &run.writes, Damage::Cut { landed });
             write_sparse(&work.join(format!("cut-{landed}.img")), &image);
         }
     }
     if std::env::var_os("EXT4_ORACLE_CRASH_LOG").is_some() {
-        for (i, w) in writes.iter().enumerate() {
-            eprintln!(
-                "write {} block {}{}",
-                i + 1,
-                w.block,
-                if flushes.contains(&(i + 1)) {
-                    " flush"
-                } else {
-                    ""
-                }
-            );
+        for (i, w) in run.writes.iter().enumerate() {
+            let flush = if run.flushes.contains(&(i + 1)) {
+                " flush"
+            } else {
+                ""
+            };
+            eprintln!("write {} block {}{flush}", i + 1, w.block);
         }
     }
-    eprintln!(
-        "ext4_oracle_crash: {n} writes, {} flushes, {} states",
-        flushes.len(),
-        model.states.len()
-    );
+}
 
-    // The power cut, at every write.
+/// The power cut, at every write. The full sweep also asserts that recovery never moves
+/// backwards and that the last cut holds the whole workload.
+fn power_cut(run: &Recorded, work: &Path, quick: bool) -> (usize, Tally) {
+    let n = run.writes.len();
     let points: Vec<Point> = (1..=n)
         .filter(|&landed| kept(quick, "power-cut", landed))
         .map(|landed| Point {
@@ -850,32 +841,36 @@ fn main() {
             kind: PointKind::Damage(Damage::Cut { landed }),
         })
         .collect();
-    let verdicts = judge_all(&pristine, &writes, &points, &work, "power-cut");
-    let mut t = tally(&points, &verdicts, &model, true);
-    if !quick {
-        let mut last = 0;
-        for (point, verdict) in points.iter().zip(&verdicts) {
-            if let Verdict::Clean(state) = verdict
-                && let Some((p, _)) = model.place(state)
-            {
-                if p < last {
-                    t.failures.push(format!(
-                        "{}: recovered S({p}) after S({last}), backwards",
-                        point.label
-                    ));
-                }
-                last = p;
+    let verdicts = judge_all(&run.pristine, &run.writes, &points, work, "power-cut");
+    let mut t = tally(&points, &verdicts, &run.model, true);
+    if quick {
+        return (points.len(), t);
+    }
+    let mut last = 0;
+    for (point, verdict) in points.iter().zip(&verdicts) {
+        if let Verdict::Clean(state) = verdict
+            && let Some((p, _)) = run.model.place(state)
+        {
+            if p < last {
+                t.failures.push(format!(
+                    "{}: recovered S({p}) after S({last}), backwards",
+                    point.label
+                ));
             }
-        }
-        if last != model.states.len() - 1 {
-            t.failures.push(format!(
-                "with every write landed the volume holds S({last}), not the whole workload"
-            ));
+            last = p;
         }
     }
-    report("power-cut", &points, t);
+    if last != run.model.states.len() - 1 {
+        t.failures.push(format!(
+            "with every write landed the volume holds S({last}), not the whole workload"
+        ));
+    }
+    (points.len(), t)
+}
 
-    // The torn cut, at four tear offsets.
+/// The torn cut, at four tear offsets.
+fn torn_cut(run: &Recorded, work: &Path, quick: bool) -> (usize, Tally) {
+    let n = run.writes.len();
     let mut points = Vec::new();
     for bytes in [8usize, 512, BLOCK / 2, BLOCK - 8] {
         for landed in 1..=n {
@@ -887,19 +882,24 @@ fn main() {
             }
         }
     }
-    let verdicts = judge_all(&pristine, &writes, &points, &work, "torn-cut");
-    report("torn-cut", &points, tally(&points, &verdicts, &model, true));
+    let verdicts = judge_all(&run.pristine, &run.writes, &points, work, "torn-cut");
+    (points.len(), tally(&points, &verdicts, &run.model, true))
+}
 
-    // Reordering inside each interval between two flushes.
+/// Reordering inside each interval between two flushes, [`ORDERS`] seeded orders each.
+fn reorder(run: &Recorded, work: &Path, quick: bool) -> (usize, Tally) {
     let mut points = Vec::new();
     let orders = if quick { 1 } else { ORDERS };
-    for (number, interval) in intervals(n, &flushes).into_iter().enumerate() {
+    for (number, interval) in intervals(run.writes.len(), &run.flushes)
+        .into_iter()
+        .enumerate()
+    {
         if interval.len() < 2 {
             continue;
         }
         for k in 0..orders {
             let seed = number as u64 * ORDERS + k;
-            let order = sampled_order(&writes, interval.clone(), seed);
+            let order = sampled_order(&run.writes, interval.clone(), seed);
             for landed in 1..interval.len() {
                 points.push(Point {
                     label: format!(
@@ -913,24 +913,21 @@ fn main() {
             }
         }
     }
-    let verdicts = judge_all(&pristine, &writes, &points, &work, "reorder");
-    report("reorder", &points, tally(&points, &verdicts, &model, true));
+    let verdicts = judge_all(&run.pristine, &run.writes, &points, work, "reorder");
+    (points.len(), tally(&points, &verdicts, &run.model, true))
+}
 
-    // The lying device: no assertion on its buckets, which ext4 cannot hold at zero.
+/// The lying device: no assertion on its buckets, which ext4 cannot hold at zero.
+fn lying(run: &Recorded, work: &Path, quick: bool) -> (usize, Tally) {
     let mut points = Vec::new();
-    for index in 1..=n {
-        for damage in [
-            Damage::Dropped { index },
-            Damage::Torn {
-                index,
-                bytes: BLOCK / 2,
-            },
-        ] {
-            if kept(
-                quick,
-                "lying",
-                2 * index + usize::from(matches!(damage, Damage::Torn { .. })),
-            ) {
+    for index in 1..=run.writes.len() {
+        let dropped = Damage::Dropped { index };
+        let torn = Damage::Torn {
+            index,
+            bytes: BLOCK / 2,
+        };
+        for (damage, key) in [(dropped, 2 * index), (torn, 2 * index + 1)] {
+            if kept(quick, "lying", key) {
                 points.push(Point {
                     label: format!("{damage:?}"),
                     kind: PointKind::Damage(damage),
@@ -938,24 +935,25 @@ fn main() {
             }
         }
     }
-    let verdicts = judge_all(&pristine, &writes, &points, &work, "lying");
-    let t = tally(&points, &verdicts, &model, false);
+    let verdicts = judge_all(&run.pristine, &run.writes, &points, work, "lying");
     for (point, verdict) in points.iter().zip(&verdicts) {
         if let Verdict::Clean(state) = verdict
-            && model.place(state).is_none()
+            && run.model.place(state).is_none()
         {
             eprintln!(
                 "lying: silently wrong: {} ({})",
                 point.label,
-                nearest(state, &model.states)
+                nearest(state, &run.model.states)
             );
         }
     }
-    report("lying", &points, t);
+    (points.len(), tally(&points, &verdicts, &run.model, false))
+}
 
-    // The control: the same power-cut sweep with no journal.
-    let control = record(make_image(&work, false));
-    let n = control.writes.len();
+/// The control: the power-cut sweep on a volume with no journal, which must lose something.
+fn control(work: &Path, quick: bool) -> (usize, Tally) {
+    let run = record(make_image(work, false));
+    let n = run.writes.len();
     let points: Vec<Point> = (1..=n)
         .filter(|&landed| kept(quick, "control", landed))
         .map(|landed| Point {
@@ -963,45 +961,75 @@ fn main() {
             kind: PointKind::Damage(Damage::Cut { landed }),
         })
         .collect();
-    let verdicts = judge_all(
-        &control.pristine,
-        &control.writes,
-        &points,
-        &work,
-        "control",
-    );
-    let mut t = tally(&points, &verdicts, &control.model, false);
+    let verdicts = judge_all(&run.pristine, &run.writes, &points, work, "control");
+    let mut t = tally(&points, &verdicts, &run.model, false);
     if t.refused + t.wrong == 0 {
         t.failures.push(format!(
             "without a journal every one of {} cuts recovered a real state: the injector is doing nothing",
             points.len()
         ));
     }
-    report("control", &points, t);
+    (points.len(), t)
+}
 
-    for line in &lines {
-        println!("{line}");
-    }
-    let Some(expected) = expected else {
-        std::process::exit(i32::from(lines.iter().any(|l| l.starts_with("FAIL\t"))));
-    };
-    let text = fs::read_to_string(&expected).expect("the expected file reads");
+/// Hold the printed lines to the expected file, ignoring its comments and blank lines; exit 1 on
+/// any difference, naming each line on one side only.
+fn compare(lines: &[String], expected: &Path) {
+    let text = fs::read_to_string(expected).expect("the expected file reads");
     let want: Vec<&str> = text
         .lines()
         .filter(|l| !l.starts_with('#') && !l.trim().is_empty())
         .collect();
     let got: Vec<&str> = lines.iter().map(String::as_str).collect();
-    if got != want {
-        for line in want.iter().filter(|l| !got.contains(l)) {
-            println!("expected, not seen:\t{line}");
-        }
-        for line in got.iter().filter(|l| !want.contains(l)) {
-            println!("seen, not expected:\t{line}");
-        }
-        println!(
-            "ext4_oracle_crash: the sweeps differ from {}",
-            expected.display()
-        );
-        std::process::exit(1);
+    if got == want {
+        return;
+    }
+    for line in want.iter().filter(|l| !got.contains(l)) {
+        println!("expected, not seen:\t{line}");
+    }
+    for line in got.iter().filter(|l| !want.contains(l)) {
+        println!("seen, not expected:\t{line}");
+    }
+    println!(
+        "ext4_oracle_crash: the sweeps differ from {}",
+        expected.display()
+    );
+    std::process::exit(1);
+}
+
+fn main() {
+    ext4_oracle_manifest::crc32c_path::select();
+    let (work, quick, expected) = arguments();
+    fs::create_dir_all(&work).unwrap();
+    let run = record(make_image(&work, true));
+    debugging_aids(&run, &work);
+    eprintln!(
+        "ext4_oracle_crash: {} writes, {} flushes, {} states",
+        run.writes.len(),
+        run.flushes.len(),
+        run.model.states.len()
+    );
+
+    let sweeps = [
+        ("power-cut", power_cut(&run, &work, quick)),
+        ("torn-cut", torn_cut(&run, &work, quick)),
+        ("reorder", reorder(&run, &work, quick)),
+        ("lying", lying(&run, &work, quick)),
+        ("control", control(&work, quick)),
+    ];
+    let mut lines: Vec<String> = Vec::new();
+    for (sweep, (points, t)) in sweeps {
+        lines.push(format!(
+            "{sweep}\t{points}\t{}\t{}\t{}\t{}",
+            t.real, t.in_place, t.refused, t.wrong
+        ));
+        lines.extend(t.failures.iter().map(|f| format!("FAIL\t{sweep}\t{f}")));
+    }
+    for line in &lines {
+        println!("{line}");
+    }
+    match expected {
+        Some(expected) => compare(&lines, &expected),
+        None => std::process::exit(i32::from(lines.iter().any(|l| l.starts_with("FAIL\t")))),
     }
 }
