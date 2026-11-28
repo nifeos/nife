@@ -120,7 +120,7 @@ pub(super) struct Terminal {
     pub(super) out: u64,
     pub(super) input: u64,
     /// The console's request endpoint: the lease's lines (milestone 1180) and the supervision
-    /// tree's reports (milestone 811) go to it as kernel lines do, so they land on a row of their
+    /// tree's reports (milestone 811 (the boot services leave the kernel)) go to it as kernel lines do, so they land on a row of their
     /// own above the prompt.
     pub(super) console: u64,
 }

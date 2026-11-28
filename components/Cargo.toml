@@ -143,10 +143,10 @@ path = "src/fs_nameset_caretaker.rs"
 test = false
 bench = false
 
-# The authority-shrinking supervision tree (milestone 22 phase B.2). Three programs, one shared
+# The authority-shrinking supervision tree (milestone 22 (trusted init: verify it, and shrink what a broken one can do) phase B.2). Three programs, one shared
 # crate (`supervision_contract`): `root_supervisor` hands its construction authority to a `spawner`
 # per supervised program and its restart policy to `sub_server_supervisor`, then DELETES its
-# budget. Its parent hands it the plan and the images (milestone 811, fork 4): the progenitor on a
+# budget. Its parent hands it the plan and the images (milestone 811 (the boot services leave the kernel), fork 4): the progenitor on a
 # real boot, `fixtures`' `supervision_tree_parent` in the kernel's authority_tests.
 [[bin]]
 name = "root_supervisor"

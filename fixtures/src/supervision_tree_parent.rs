@@ -11,8 +11,8 @@
 //! Name: provisional, minted 2026-11-28 (UTC) by lane/811-supervision-on-boot.
 
 #![no_std]
-// Program entry points, not the crates/ library surface milestone 68's ratchet tracks
-// (DECISIONS §107): each `[[bin]]` is its own crate root with one `_start`, and 58 of them
+// Program entry points, not the crates/ library surface milestone 68 (one lint policy)'s ratchet
+// tracks (DECISIONS §107 (`missing_docs` moves to `workspace.lints.rust`)): each `[[bin]]` is its own crate root with one `_start`, and 58 of them
 // documenting an OS-facing ABI entry point is not what the lint is for.
 #![allow(missing_docs)]
 #![no_main]
@@ -70,7 +70,7 @@ fn start(_a0: u64, initial_ramdisk_len: u64, _a2: u64) -> ! {
     let supervised = SUB_SERVER_LABELS.map(program);
     let tree = Tree {
         root: &root,
-        spawner,
+        spawn_server: spawner,
         sub_server_supervisor,
         supervised: &supervised,
     };

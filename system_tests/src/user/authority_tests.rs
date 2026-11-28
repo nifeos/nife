@@ -26,7 +26,7 @@ const PARENT_BUDGET_PAGES: u64 = 1280;
 ///
 /// The parent builds `root_supervisor` through `process_builder::supervision_tree`, the call the
 /// progenitor makes on a real boot, so the tree is handed its programs' bytes and never the
-/// archive (milestone 811, fork 4). Its endowment is `spawn_elf_child_builder`'s
+/// archive (milestone 811 (the boot services leave the kernel), fork 4). Its endowment is `spawn_elf_child_builder`'s
 /// (`INITIAL_RAMDISK_VIRTUAL_ADDRESS`, an untyped in slot 0, a report endpoint in slot 1) so what is
 /// being tested is the tree's *choices*, not a privileged shortcut.
 fn spawn_tree() -> (sched::RendezvousId, u64) {

@@ -58,11 +58,11 @@ fn start(_a0: u64, _a1: u64, _a2: u64) -> ! {
         bail(1)
     };
     let offsets = plan.image_offsets();
-    let Some(spawner) = Elf::parse(image(offsets[0], plan.spawner_len)).ok() else {
+    let Some(spawner) = Elf::parse(image(offsets[0], plan.spawn_server_bytes)).ok() else {
         bail(2)
     };
     let Some(sub_server_supervisor) =
-        Elf::parse(image(offsets[1], plan.sub_server_supervisor_len)).ok()
+        Elf::parse(image(offsets[1], plan.sub_server_supervisor_bytes)).ok()
     else {
         bail(3)
     };
@@ -89,7 +89,7 @@ fn start(_a0: u64, _a1: u64, _a2: u64) -> ! {
         let Ok(budget) = process_builder::memory_region_split(ROOT_UT, program.budget_pages) else {
             bail(9)
         };
-        let bytes = image(offsets[2 + i], program.image_len);
+        let bytes = image(offsets[2 + i], program.image_bytes);
         let Ok(child) = process_builder::build_child(
             ROOT_UT,
             ROOT_UT,
@@ -109,7 +109,7 @@ fn start(_a0: u64, _a1: u64, _a2: u64) -> ! {
         ) else {
             bail(10)
         };
-        if !process_builder::start_child(child, 0, program.image_len, program.instance_pages) {
+        if !process_builder::start_child(child, 0, program.image_bytes, program.instance_pages) {
             bail(11)
         }
         capability_delete(budget);
