@@ -16,7 +16,10 @@
 //! `--debug` builds the debug profile. `--debug-userspace` builds the archive debug under a release
 //! kernel, the pairing `script/board-image` ships to radon (milestone 797 (release userspace in
 //! board images)), so the rehearsal's `receive` line shows the cost radon's programs pay
-//! (nifeos/record:notes/designware-ethernet/the-receive-rate.md). Names provisional.
+//! (nifeos/record:notes/designware-ethernet/the-receive-rate.md). `--interrupt-probe` adds the
+//! kernel's `e1000e_interrupt_probe` feature, which routes the NIC by plain MSI and prints three
+//! `network-bench: answer` lines for milestone 1181's cause-register fork; the rehearsal then
+//! requires all three (`kernel/src/e1000e_interrupt_probe.rs`). Names provisional.
 
 use std::io::{BufRead, BufReader, Write};
 use std::process::{Command, ExitCode, Stdio};
@@ -40,6 +43,14 @@ const WANT: &[&str] = &[
     "network-bench: verdict LEASED-AND-MEASURED",
 ];
 
+/// What the rehearsal's transcript must also contain under `--interrupt-probe`: one line per
+/// question, whatever it answers, since QEMU's answers are not the NIC's.
+const WANT_INTERRUPT_PROBE: &[&str] = &[
+    "network-bench: answer    : a latched cause holds back the next MSI until ICR is read: ",
+    "network-bench: answer    : one ICR read clears every cause, LSC included: ",
+    "network-bench: answer    : the function offers ",
+];
+
 fn esp_dir() -> std::path::PathBuf {
     workspace_root().join("target/esp-network-bench")
 }
@@ -49,6 +60,7 @@ pub(crate) fn network_bench() -> ExitCode {
     let mut stage_only = false;
     let mut debug = false;
     let mut debug_userspace = false;
+    let mut interrupt_probe = false;
     let mut peer: Option<String> = None;
     let mut i = 0;
     while i < args.len() {
@@ -56,6 +68,7 @@ pub(crate) fn network_bench() -> ExitCode {
             "--stage-only" => stage_only = true,
             "--debug" => debug = true,
             "--debug-userspace" => debug_userspace = true,
+            "--interrupt-probe" => interrupt_probe = true,
             "--peer" if i + 1 < args.len() => {
                 peer = Some(args[i + 1].clone());
                 i += 1;
@@ -64,7 +77,7 @@ pub(crate) fn network_bench() -> ExitCode {
                 eprintln!("network-bench: unknown argument {other}");
                 eprintln!(
                     "usage: cargo xtask network-bench [--stage-only] [--debug] [--debug-userspace] \
-                     [--peer a.b.c.d:port]"
+                     [--interrupt-probe] [--peer a.b.c.d:port]"
                 );
                 return ExitCode::from(4);
             }
@@ -88,13 +101,18 @@ pub(crate) fn network_bench() -> ExitCode {
     unsafe { std::env::set_var("NIFE_NETWORK_BENCH_PEER", &peer) };
     let archived = has_initial_ramdisk_x86();
     RELEASE.store(!debug, Ordering::Relaxed);
+    let features = if interrupt_probe {
+        "network_bench,e1000e_interrupt_probe"
+    } else {
+        "network_bench"
+    };
     if !archived
         || !cargo_profiled(&[
             "build",
             "-p",
             "kernel",
             "--features",
-            "network_bench",
+            features,
             "--target",
             X86_TARGET,
         ])
@@ -117,7 +135,7 @@ pub(crate) fn network_bench() -> ExitCode {
     if stage_only {
         return ExitCode::SUCCESS;
     }
-    if rehearse() {
+    if rehearse(interrupt_probe) {
         eprintln!("network-bench: the rehearsal produced its verdict (QEMU's rate, not a NIC's)");
         ExitCode::SUCCESS
     } else {
@@ -125,7 +143,7 @@ pub(crate) fn network_bench() -> ExitCode {
     }
 }
 
-fn rehearse() -> bool {
+fn rehearse(interrupt_probe: bool) -> bool {
     let log_path = workspace_root().join("target/network-bench.log");
     let Ok(mut log) = std::fs::File::create(&log_path) else {
         eprintln!("network-bench: cannot write {}", log_path.display());
@@ -199,7 +217,12 @@ fn rehearse() -> bool {
     }
 
     let mut ok = true;
-    for want in WANT {
+    let probe_wants = if interrupt_probe {
+        WANT_INTERRUPT_PROBE
+    } else {
+        &[]
+    };
+    for want in WANT.iter().chain(probe_wants) {
         if !transcript.contains(want) {
             eprintln!("network-bench: the transcript is missing {want:?}");
             ok = false;

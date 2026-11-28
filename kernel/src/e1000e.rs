@@ -168,6 +168,37 @@ pub fn receive_timing_registers() -> Option<[u32; 6]> {
     ])
 }
 
+/// Read one interrupt register of the controller [`bring_up`] last brought up, for the interrupt
+/// probe: `ICR`, which the read clears, or `IMS`. `None` before any bring-up; panics on any other
+/// offset. See `kernel/src/e1000e_interrupt_probe.rs`.
+#[cfg(feature = "e1000e_interrupt_probe")]
+pub(crate) fn probe_read(offset: u64) -> Option<u32> {
+    assert!(
+        offset == registers::INTERRUPT_CAUSE_READ_REGISTER
+            || offset == registers::INTERRUPT_SET_MASK_REGISTER
+    );
+    let bar0 = BRING_UP_BAR0.load(Ordering::Acquire);
+    Some(Controller(mmu::phys_to_virt((bar0 != 0).then_some(bar0)?)).r(offset))
+}
+
+/// Write one interrupt register of the controller [`bring_up`] last brought up, for the interrupt
+/// probe: `ICS`, `IMS` or `IMC`. False before any bring-up. Panics on any other offset, so the probe
+/// build has no write that reaches the NVM, the flash or a reset.
+#[cfg(feature = "e1000e_interrupt_probe")]
+pub(crate) fn probe_write(offset: u64, value: u32) -> bool {
+    assert!(
+        offset == crate::e1000e_interrupt_probe::INTERRUPT_CAUSE_SET_REGISTER
+            || offset == registers::INTERRUPT_SET_MASK_REGISTER
+            || offset == registers::INTERRUPT_CLEAR_MASK_REGISTER
+    );
+    let bar0 = BRING_UP_BAR0.load(Ordering::Acquire);
+    if bar0 == 0 {
+        return false;
+    }
+    Controller(mmu::phys_to_virt(bar0)).w(offset, value);
+    true
+}
+
 fn read_frame_counts(c: &Controller) -> FrameCounts {
     FrameCounts {
         received: c.r(registers::GOOD_PACKETS_RECEIVED_COUNT_REGISTER),
@@ -274,6 +305,12 @@ pub fn bring_up() -> Result<Found, Absent> {
     c.w(
         registers::RECEIVE_CONTROL_REGISTER,
         ::e1000e::receive_control_register_value(),
+    );
+    // The interrupt probe's step 1 starts here, after the rings and RCTL.
+    #[cfg(feature = "e1000e_interrupt_probe")]
+    c.w(
+        registers::INTERRUPT_SET_MASK_REGISTER,
+        ::e1000e::RECEIVE_INTERRUPT_CAUSES,
     );
 
     // The 82574L's PHY answers at address 1 with no pages and no semaphore.

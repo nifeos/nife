@@ -708,6 +708,8 @@ pub(crate) unsafe extern "C" fn x86_trap_body(frame: *mut TrapFrame) -> bool {
         // write that already
         // happened, so the driver's `Interrupt::ACKNOWLEDGE` is a no-op.
         v if super::interrupt_controller::is_msi_vector(v) => {
+            #[cfg(feature = "e1000e_interrupt_probe")]
+            crate::e1000e_interrupt_probe::message(v);
             match crate::sched::interrupt_route(v as u32) {
                 Some(ep) => {
                     DEVICE_INTERRUPTS.fetch_add(1, Ordering::Relaxed);
