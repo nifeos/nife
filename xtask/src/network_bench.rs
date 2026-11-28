@@ -216,6 +216,19 @@ fn rehearse(interrupt_probe: bool) -> bool {
         std::thread::sleep(Duration::from_millis(100));
     }
 
+    let ok = transcript_is_right(&transcript, interrupt_probe);
+    eprintln!(
+        "network-bench: {} (log {})",
+        if ok { "as expected" } else { "WRONG" },
+        log_path.display()
+    );
+    ok
+}
+
+/// Whether the rehearsal's `transcript` holds every [`WANT`] line (and under `--interrupt-probe`
+/// every [`WANT_INTERRUPT_PROBE`] line), frames both ways, and one verdict after the preflight.
+/// Prints what is missing.
+fn transcript_is_right(transcript: &str, interrupt_probe: bool) -> bool {
     let mut ok = true;
     let probe_wants = if interrupt_probe {
         WANT_INTERRUPT_PROBE
@@ -228,7 +241,7 @@ fn rehearse(interrupt_probe: bool) -> bool {
             ok = false;
         }
     }
-    if !frames_passed_both_ways(&transcript) {
+    if !frames_passed_both_ways(transcript) {
         eprintln!(
             "network-bench: want a `frames` line after the transfer with good frames received and \
              transmitted"
@@ -244,11 +257,6 @@ fn rehearse(interrupt_probe: bool) -> bool {
         eprintln!("network-bench: want exactly one verdict line, after the preflight");
         ok = false;
     }
-    eprintln!(
-        "network-bench: {} (log {})",
-        if ok { "as expected" } else { "WRONG" },
-        log_path.display()
-    );
     ok
 }
 

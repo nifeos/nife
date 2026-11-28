@@ -298,20 +298,7 @@ pub fn bring_up() -> Result<Found, Absent> {
     if pch {
         ::e1000e::platform_controller_hub::sequence::transmit_errata(&mut hw);
     }
-    // Discard whatever the statistics counters hold from before, so the first read after this one
-    // counts only what this bring-up's rings carry.
-    let _ = read_frame_counts(&c);
-    BRING_UP_BAR0.store(dev.bar0, Ordering::Release);
-    c.w(
-        registers::RECEIVE_CONTROL_REGISTER,
-        ::e1000e::receive_control_register_value(),
-    );
-    // The interrupt probe's step 1 starts here, after the rings and RCTL.
-    #[cfg(feature = "e1000e_interrupt_probe")]
-    c.w(
-        registers::INTERRUPT_SET_MASK_REGISTER,
-        ::e1000e::RECEIVE_INTERRUPT_CAUSES,
-    );
+    start_receiving(&c, dev.bar0);
 
     // The 82574L's PHY answers at address 1 with no pages and no semaphore.
     let physical_layer_device_id = match physical_layer_device_id {
@@ -337,6 +324,27 @@ pub fn bring_up() -> Result<Found, Absent> {
         link_up,
         physical_layer_device_id,
     })
+}
+
+/// **Turn the receiver on** once the rings are programmed: clear the statistics counters, publish
+/// `bar0` for [`frame_counts`] and the bench's readers, then write `RCTL`. The interrupt probe build
+/// also unmasks the receive causes, which starts its count of unread messages.
+///
+/// Name: provisional.
+fn start_receiving(c: &Controller, bar0: u64) {
+    // Discard whatever the statistics counters hold from before, so the first read after this one
+    // counts only what this bring-up's rings carry.
+    let _ = read_frame_counts(c);
+    BRING_UP_BAR0.store(bar0, Ordering::Release);
+    c.w(
+        registers::RECEIVE_CONTROL_REGISTER,
+        ::e1000e::receive_control_register_value(),
+    );
+    #[cfg(feature = "e1000e_interrupt_probe")]
+    c.w(
+        registers::INTERRUPT_SET_MASK_REGISTER,
+        ::e1000e::RECEIVE_INTERRUPT_CAUSES,
+    );
 }
 
 /// Wait for `STATUS.LU`, the crate's link check running alongside on a PCH part. True when it was

@@ -3,36 +3,17 @@
 //! whether a latched cause holds back the next MSI until `ICR` is read, whether one read clears
 //! every cause, and which interrupt capabilities the function offers. Only the `network_bench`
 //! build with the `e1000e_interrupt_probe` feature has it (`cargo xtask network-bench
-//! --interrupt-probe`). It repeats nifeos/record:notes/e1000e.md's "What acknowledges an MSI",
-//! measured there under QEMU over several boots, in one boot:
-//!
-//! 1. Bring-up unmasks the receive causes. From then until the lease nothing reads `ICR`, and the
-//!    trap handler only counts the function's messages.
-//! 2. At the lease, still with nothing reading `ICR`, 16 writes of RXT0 to `ICS`, 1 ms apart, each
-//!    an edge that would send a message if a latched cause did not hold it back.
-//! 3. Two reads of `ICR` in a row, then two more after `ICS` raises every cause the crate names,
-//!    LSC included, show what one read clears. The receive causes stay enabled, so each read is the
-//!    one a driver makes after an MSI.
-//! 4. The handler starts reading `ICR` on every message, and step 2's 16 writes repeat. Their count
-//!    is the control: fewer than 15 messages means the bench thread's wait did not take them, and
-//!    step 2 then proves nothing.
-//! 5. Through the transfer the handler goes on reading on every message, which gives the real
-//!    frames' rate beside the writes' answer.
-//!
-//! Frames rather than `ICS` cannot carry step 2: before the lease only the DHCP exchange arrives,
-//! and the transfer is one blocking call the kernel cannot split.
-//!
-//! Each question ends in one `network-bench: answer` line, so the console log answers the fork
-//! without this file beside it. Its writes are `IMS` and `ICS` on page 0, and
-//! [`crate::e1000e::probe_write`] refuses any other offset, so it adds no path to the NVM, the
-//! flash or a reset.
+//! --interrupt-probe`). It repeats nifeos/record:notes/e1000e.md's "What acknowledges an MSI" in
+//! one boot, with the steps [`at_the_lease`] lists, and ends each question in one
+//! `network-bench: answer` line so the console log answers the fork on its own. Its writes are
+//! `IMS` and `ICS` on page 0; [`crate::e1000e::probe_write`] refuses any other offset, so the probe
+//! has no path to the NVM, the flash or a reset.
 //!
 //! Name: provisional.
 //!
 //! # BUGS
-//! - `ICS` is spelled here because `partsfoundry/e1000e` does not name it; it belongs in the crate,
-//!   like the bits `crate::e1000e_link_watch` spells.
-//! - Every read in step 2 is made with the receive causes enabled. Whether a read with every cause
+//! - `ICS` is spelled here because `partsfoundry/e1000e` does not name it; it belongs in the crate.
+//! - Every read in step 3 is made with the receive causes enabled. Whether a read with every cause
 //!   masked also clears is not measured.
 
 use core::sync::atomic::{AtomicBool, AtomicU32, AtomicU64, Ordering};
@@ -96,7 +77,10 @@ pub(crate) struct Offered<'a> {
 
 /// Record and print what the function offers and the vector its MSI was routed to, if any.
 pub(crate) fn routed(offered: &Offered<'_>, vector: Option<u32>) {
-    OFFERED[0].store(u32::from(offered.message_signaled.is_some()), Ordering::Relaxed);
+    OFFERED[0].store(
+        u32::from(offered.message_signaled.is_some()),
+        Ordering::Relaxed,
+    );
     OFFERED[1].store(
         u32::from(offered.message_signaled_extended.unwrap_or(0)),
         Ordering::Relaxed,
@@ -138,7 +122,20 @@ fn read_causes() -> u32 {
     crate::e1000e::probe_read(INTERRUPT_CAUSE_READ_REGISTER).unwrap_or(0)
 }
 
-/// Steps 1 to 4, at the lease. `frames` is the good frames received since bring-up.
+/// **Steps 1 to 4, at the lease.** `frames` is the good frames received since bring-up.
+///
+/// 1. Bring-up unmasked the receive causes, and until now nothing read `ICR`: the trap handler
+///    only counted the function's messages.
+/// 2. With nothing reading `ICR`, [`EDGES`] writes of RXT0 to `ICS`, 1 ms apart, each an edge that
+///    sends a message unless a latched cause holds it back.
+/// 3. Two reads of `ICR`, then two more after `ICS` raises every cause the crate names, LSC
+///    included, show what one read clears.
+/// 4. The handler reads `ICR` on every message, and step 2's writes repeat as its control: fewer
+///    than `EDGES - 1` messages means this thread's wait did not take them.
+///
+/// Step 5, through the transfer, counts the real frames' messages with the handler reading. Frames
+/// cannot carry step 2: before the lease only the DHCP exchange arrives, and the transfer is one
+/// blocking call the kernel cannot split.
 pub(crate) fn at_the_lease(frames: u32) {
     let unread = UNREAD_MESSAGES.load(Ordering::Relaxed);
     AT_THE_LEASE[0].store(unread, Ordering::Relaxed);
@@ -178,10 +175,7 @@ pub(crate) fn at_the_lease(frames: u32) {
 fn raise_edges(counter: &AtomicU64) -> u64 {
     let before = counter.load(Ordering::Relaxed);
     for _ in 0..EDGES {
-        crate::e1000e::probe_write(
-            INTERRUPT_CAUSE_SET_REGISTER,
-            INTERRUPT_CAUSE_RECEIVE_TIMER,
-        );
+        crate::e1000e::probe_write(INTERRUPT_CAUSE_SET_REGISTER, INTERRUPT_CAUSE_RECEIVE_TIMER);
         crate::arch::timer::spin_for(
             EDGE_WAIT_MICROSECONDS * crate::arch::timer::frequency() / 1_000_000,
         );
