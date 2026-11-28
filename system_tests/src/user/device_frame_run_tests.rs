@@ -35,6 +35,21 @@ fn call(slot: u64, method: u64, a0: u64, a1: u64, a2: u64) -> Result<i64, Error>
     invoke(&mut frame, slot, method, a0, a1, a2)
 }
 
+/// The run's length, in pages.
+const RUN: u64 = 3;
+/// Where the test maps the run in the space it builds.
+const VA: u64 = 0x40_0000;
+
+/// What the receiver thread saw, written once each and read by the main thread.
+static BASE: AtomicU64 = AtomicU64::new(0);
+static RECEIVED_BASE: AtomicU64 = AtomicU64::new(0);
+static RECEIVED_COUNT: AtomicU64 = AtomicU64::new(0);
+static REVOKED: AtomicBool = AtomicBool::new(false);
+static RUN_HELD: AtomicBool = AtomicBool::new(true);
+static INSIDE_HELD: AtomicBool = AtomicBool::new(true);
+static NEIGHBOR_HELD: AtomicBool = AtomicBool::new(false);
+static DONE: AtomicBool = AtomicBool::new(false);
+
 /// **A three-page `DeviceFrame` maps its three pages and no fourth, travels with its count, and a
 /// take-back unmaps all three and deletes every overlapping copy but leaves the page past it.**
 ///
@@ -43,23 +58,10 @@ fn call(slot: u64, method: u64, a0: u64, a1: u64, a2: u64) -> Result<i64, Error>
 /// two one-page capabilities besides, one inside the run and one on the neighbor. The main thread
 /// maps the run, then the neighbor, into a fresh space and revokes the run through the dispatcher.
 ///
-/// Falsification: falsified on aarch64 three ways (lane/811-device-frame-run, 2026-11-28 UTC).
-/// `MAP_INTO` reading a count of 1 fails "page 1 of the run is not mapped"; the take-back unmapping
-/// only its first page fails "page 1 of the run is still mapped"; and its sweep matching by
-/// equality fails "a one-page capability inside the run survived".
+/// Falsification: replayable `system_tests/falsifications/user.device_frame_run_tests.a_device_frame_run_maps_travels_and_is_revoked_whole.patch`
 #[test_case]
 fn a_device_frame_run_maps_travels_and_is_revoked_whole() {
-    const RUN: u64 = 3;
-    static BASE: AtomicU64 = AtomicU64::new(0);
-    static RECEIVED_BASE: AtomicU64 = AtomicU64::new(0);
-    static RECEIVED_COUNT: AtomicU64 = AtomicU64::new(0);
-    static REVOKED: AtomicBool = AtomicBool::new(false);
-    static RUN_HELD: AtomicBool = AtomicBool::new(true);
-    static INSIDE_HELD: AtomicBool = AtomicBool::new(true);
-    static NEIGHBOR_HELD: AtomicBool = AtomicBool::new(false);
-    static DONE: AtomicBool = AtomicBool::new(false);
     let page = page_tables::PAGE_SIZE;
-
     let space_region = crate::memory_region::create(16).expect("no space region");
     let name = crate::user::user_address_space_create(space_region).expect("no address space");
     let root = crate::user::user_address_space_root(name).expect("no root");
@@ -71,17 +73,53 @@ fn a_device_frame_run_maps_travels_and_is_revoked_whole() {
 
     let frame_region = crate::memory_region::create(8).expect("no frame region");
     let ep = sched::create_rendezvous_from(frame_region).expect("no rendezvous");
-    let base = crate::memory_region::retype_page(frame_region).expect("retype 0");
-    for k in 1..=RUN {
-        let next = crate::memory_region::retype_page(frame_region).expect("retype");
-        assert_eq!(next, base + k * page, "the four pages must be contiguous");
-    }
+    let base = contiguous_pages(frame_region, RUN + 1);
     let neighbor = base + RUN * page;
     BASE.store(base, Ordering::SeqCst);
 
     let run = device_frame_run_capability(base, page_frame_run_len(RUN), Rights::ALL);
     let run_slot = sched::grant(run).expect("grant the run");
+    spawn_receiver(ep);
+    send_the_run(ep, run, base);
 
+    call(space_slot, address_space::MAP_INTO, VA, run_slot, 0).expect("MAP_INTO refused the run");
+    assert_maps_exactly_the_run(root, base);
+    let neighbor_slot =
+        sched::grant(device_frame_capability(neighbor, Rights::ALL)).expect("grant the neighbor");
+    call(
+        space_slot,
+        address_space::MAP_INTO,
+        VA + RUN * page,
+        neighbor_slot,
+        0,
+    )
+    .expect("MAP_INTO refused the neighbor");
+
+    call(run_slot, page_frame::REVOKE, 0, 0, 0).expect("the run's take-back was refused");
+    REVOKED.store(true, Ordering::SeqCst);
+    assert_revoked_whole(root, base, run_slot);
+
+    let _ = sched::delete_current_capability(neighbor_slot);
+    let _ = sched::delete_current_capability(run_slot);
+    let _ = sched::delete_current_capability(space_slot);
+    let _ = sched::reclaim_region(space_region);
+    crate::memory_region::destroy(frame_region);
+}
+
+/// Retypes `pages` pages from `region` and returns the first, asserting they are contiguous.
+fn contiguous_pages(region: u64, pages: u64) -> u64 {
+    let page = page_tables::PAGE_SIZE;
+    let base = crate::memory_region::retype_page(region).expect("retype 0");
+    for k in 1..pages {
+        let next = crate::memory_region::retype_page(region).expect("retype");
+        assert_eq!(next, base + k * page, "the pages must be contiguous");
+    }
+    base
+}
+
+/// The receiver: holds a one-page copy inside the run and one on the neighbor, takes the run over
+/// `ep`, and after the take-back records which of the three it still holds.
+fn spawn_receiver(ep: u64) {
     sched::spawn(move || {
         let base = BASE.load(Ordering::SeqCst);
         let page = page_tables::PAGE_SIZE;
@@ -103,7 +141,10 @@ fn a_device_frame_run_maps_travels_and_is_revoked_whole() {
         DONE.store(true, Ordering::SeqCst);
     })
     .expect("no receiver thread");
+}
 
+/// Sends `run` over `ep` and asserts the receiver got the same base and count.
+fn send_the_run(ep: u64, run: crate::capability_object::Capability, base: u64) {
     inter_process_communication_send_capability(ep, 0, run, 0);
     assert!(
         super::wait_for(|| RECEIVED_COUNT.load(Ordering::SeqCst) != 0),
@@ -117,48 +158,41 @@ fn a_device_frame_run_maps_travels_and_is_revoked_whole() {
         (base, RUN),
         "the capability arrived naming a different run than the one sent: IPC dropped the count",
     );
+}
 
-    let va = 0x40_0000u64;
-    call(space_slot, address_space::MAP_INTO, va, run_slot, 0).expect("MAP_INTO refused the run");
+/// Each page of the run is mapped device-typed to its own frame, and the pages on either side are not.
+fn assert_maps_exactly_the_run(root: u64, base: u64) {
+    let page = page_tables::PAGE_SIZE;
     for k in 0..RUN {
-        let mapped = mmu::translate_at(root, va + k * page);
+        let mapped = mmu::translate_at(root, VA + k * page);
         assert!(
             matches!(mapped, Some((phys, flags)) if phys == base + k * page && flags.is_device()),
             "page {k} of the run is not mapped device-typed to its own frame: {mapped:?}",
         );
     }
     assert!(
-        mmu::translate_at(root, va + RUN * page).is_none(),
+        mmu::translate_at(root, VA + RUN * page).is_none(),
         "MAP_INTO mapped a page past the run's count",
     );
     assert!(
-        mmu::translate_at(root, va - page).is_none(),
+        mmu::translate_at(root, VA - page).is_none(),
         "MAP_INTO mapped a page before the run",
     );
+}
 
-    let neighbor_slot =
-        sched::grant(device_frame_capability(neighbor, Rights::ALL)).expect("grant the neighbor");
-    call(
-        space_slot,
-        address_space::MAP_INTO,
-        va + RUN * page,
-        neighbor_slot,
-        0,
-    )
-    .expect("MAP_INTO refused the neighbor");
-
-    call(run_slot, page_frame::REVOKE, 0, 0, 0).expect("the run's take-back was refused");
-    REVOKED.store(true, Ordering::SeqCst);
-
+/// After the take-back: the run is unmapped and the neighbor is not, the invoker keeps the run,
+/// and the receiver lost its run and the copy inside it but kept the neighbor.
+fn assert_revoked_whole(root: u64, base: u64, run_slot: u64) {
+    let page = page_tables::PAGE_SIZE;
     for k in 0..RUN {
         assert!(
-            mmu::translate_at(root, va + k * page).is_none(),
+            mmu::translate_at(root, VA + k * page).is_none(),
             "page {k} of the run is still mapped after its take-back",
         );
     }
     assert_eq!(
-        mmu::translate_at(root, va + RUN * page).map(|(phys, _)| phys),
-        Some(neighbor),
+        mmu::translate_at(root, VA + RUN * page).map(|(phys, _)| phys),
+        Some(base + RUN * page),
         "the take-back unmapped the page past the run, which it names no authority over",
     );
     assert!(
@@ -183,10 +217,4 @@ fn a_device_frame_run_maps_travels_and_is_revoked_whole() {
         NEIGHBOR_HELD.load(Ordering::SeqCst),
         "the take-back deleted a capability to the page past the run",
     );
-
-    let _ = sched::delete_current_capability(neighbor_slot);
-    let _ = sched::delete_current_capability(run_slot);
-    let _ = sched::delete_current_capability(space_slot);
-    let _ = sched::reclaim_region(space_region);
-    crate::memory_region::destroy(frame_region);
 }
