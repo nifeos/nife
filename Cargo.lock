@@ -511,7 +511,7 @@ dependencies = [
 [[package]]
 name = "e1000e"
 version = "0.1.0-pre.4"
-source = "git+https://github.com/partsfoundry/e1000e?rev=e20316449951155b6ccbfec7ce85a1dd9b366aa4#e20316449951155b6ccbfec7ce85a1dd9b366aa4"
+source = "git+https://github.com/partsfoundry/e1000e?rev=f3c619f792fd2abd71c2271e3606376cdcc4b84a#f3c619f792fd2abd71c2271e3606376cdcc4b84a"
 
 [[package]]
 name = "entropy_contract"
