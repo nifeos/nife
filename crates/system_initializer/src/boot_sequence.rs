@@ -83,7 +83,7 @@ pub fn boot(
     let term = start_terminal_stack(
         g,
         ut,
-        (devices.has_screen, uart_shape, devices.network.is_some()),
+        (devices.has_screen, uart_shape),
         &con_elf,
         p.log_elf.as_ref(),
         &ts_elf,
@@ -105,6 +105,7 @@ pub fn boot(
     // announcements below, ahead of the prompt.
     let self_test = run_self_test(g, ut, (&fs, table), self_test_grants, &devices.entropy);
     let chan = retype_spawn_channel(ut, devices.spawn_endpoint);
+    start_supervision_tree(ut, (&fs, table), chan.spawn_ep, term.ep);
 
     // 4. The shell, holding its own untyped budget so `run --mem N` grants from memory that is the
     // shell's. Its slots, the filesystem's and the clock's among them, are [`build_shell`]'s.
@@ -332,7 +333,7 @@ fn spawn_channels(
         network: devices.network,
         // The resolver, if this boot built one, started when the lease names its server.
         resolver: devices.resolver,
-        // The console's request endpoint, on a boot with a network, which the lease is said on.
+        // The console's request endpoint, which the lease and the tree's reports are said on.
         console: w.term.console,
         // The reboot object, kept for the one program that declares it.
         reboot: is_granted(w.g.reboot).then_some(w.g.reboot),

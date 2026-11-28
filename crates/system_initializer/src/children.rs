@@ -933,3 +933,120 @@ pub(super) fn build_terminal(
 pub(super) fn memory_region_split(ut: u64, pages: u64) -> Result<u64, ()> {
     process_builder::memory_region_split(ut, pages).map_err(|_| ())
 }
+
+/// Pages `root_supervisor`'s own instance is built in: its segments, stack and tables, the plan
+/// page and every image the plan names.
+///
+/// Name: provisional, minted 2026-11-28 (UTC) by lane/811-supervision-on-boot.
+const SUPERVISION_TREE_INSTANCE_PAGES: u64 = 256;
+
+/// Pages of `root_supervisor`'s construction budget: `sub_server_supervisor`, a spawner and its
+/// budget for each supervised program, and the endpoints between them.
+///
+/// Name: provisional, minted 2026-11-28 (UTC) by lane/811-supervision-on-boot.
+const SUPERVISION_TREE_BUDGET_PAGES: u64 = 256;
+
+/// **Start the supervision tree** (milestone 811 (the boot services leave the kernel), fork 4):
+/// `root_supervisor` from measured bytes, handed the measured bytes of `spawner` and
+/// `sub_server_supervisor`, a budget, and a copy of the spawn endpoint badged
+/// [`spawn_protocol::SUPERVISION_BADGE`] to report on (`process_builder::supervision_tree`). It
+/// supervises no program yet. A boot whose table vouches for none of the three says so and runs
+/// without a tree; a build that fails traps, as every boot build does.
+#[inline(never)]
+pub(super) fn start_supervision_tree(
+    ut: u64,
+    (fs, table): (&nifefs::Fs<'static>, &str),
+    spawn_ep: u64,
+    term_ep: u64,
+) {
+    let vouched = |name: &str| {
+        let bytes = fs.read(name)?;
+        measured_boot::verify_in_manifest(table, name, bytes)
+            .is_ok()
+            .then_some(bytes)
+    };
+    let (Some(root), Some(spawner), Some(sub_server_supervisor)) = (
+        measured(fs, table, "root_supervisor").elf,
+        vouched("spawner"),
+        vouched("sub_server_supervisor"),
+    ) else {
+        announce(
+            term_ep,
+            b"progenitor: no supervision tree (root_supervisor, spawner or sub_server_supervisor not vouched)\n",
+        );
+        return;
+    };
+    let tree = process_builder::supervision_tree::Tree {
+        root: &root,
+        spawner,
+        sub_server_supervisor,
+        supervised: &[],
+    };
+    let report = must(badged(spawn_ep, spawn_protocol::SUPERVISION_BADGE));
+    let instance = must(memory_region_split(ut, SUPERVISION_TREE_INSTANCE_PAGES));
+    let budget = must(memory_region_split(ut, SUPERVISION_TREE_BUDGET_PAGES));
+    let root = must(process_builder::supervision_tree::build_supervision_tree(
+        ut, instance, &tree, budget, report, None,
+    ));
+    must_ok(start_child(root, 0, 0, 0));
+    capability_delete(budget);
+    capability_delete(report);
+}
+
+/// **What the spawn loop says for one report from the supervision tree**
+/// ([`spawn_protocol::SUPERVISION_BADGE`]), in `supervision_contract`'s report protocol: `kind`,
+/// then the kind's first word. One line on the console, as kernel lines go; a kind this boot does
+/// not know is said by number.
+pub(super) fn announce_tree_report(console: u64, kind: u64, w1: u64) {
+    use supervision_contract::{
+        REPORT_CONSTRUCTION_AUTHORITY_DROPPED, REPORT_FAILED, REPORT_SERVER_RAN,
+        REPORT_SUP_GAVE_UP, REPORT_SUP_SAW_DEATH,
+    };
+    let (head, number): (&[u8], Option<u64>) = match (kind, w1) {
+        (REPORT_CONSTRUCTION_AUTHORITY_DROPPED, 1) => (
+            b"supervision: root_supervisor dropped its construction budget; retype answers NoSuchSlot",
+            None,
+        ),
+        (REPORT_CONSTRUCTION_AUTHORITY_DROPPED, _) => (
+            b"supervision: root_supervisor did NOT drop its construction budget; it can still build",
+            None,
+        ),
+        (REPORT_SERVER_RAN, attempt) => (b"supervision: a supervised program ran, attempt ", Some(attempt)),
+        (REPORT_SUP_SAW_DEATH, label) => (b"supervision: a death in the tree, label ", Some(label)),
+        (REPORT_SUP_GAVE_UP, restarts) => (b"supervision: gave up after restarts: ", Some(restarts)),
+        (REPORT_FAILED, stage) => (b"supervision: the tree could not be built, stage ", Some(stage)),
+        (other, _) => (b"supervision: report of unknown kind ", Some(other)),
+    };
+    let mut line = [0u8; 112];
+    line[..head.len()].copy_from_slice(head);
+    let mut n = head.len();
+    if let Some(number) = number {
+        n += render_decimal(number, &mut line[n..]);
+    }
+    line[n] = b'\n';
+    kernel_line(console, &line[..n + 1]);
+    user_mode_runtime::send(
+        console,
+        system_log_contract::console::OPERATION_FLUSH << 56,
+        0,
+        0,
+    );
+}
+
+/// `value` in decimal at the front of `out`, which holds twenty digits; the length written.
+fn render_decimal(mut value: u64, out: &mut [u8]) -> usize {
+    let mut digits = [0u8; 20];
+    let mut n = 0;
+    loop {
+        digits[n] = b'0' + (value % 10) as u8;
+        n += 1;
+        value /= 10;
+        if value == 0 {
+            break;
+        }
+    }
+    for (i, d) in digits[..n].iter().rev().enumerate() {
+        out[i] = *d;
+    }
+    n
+}

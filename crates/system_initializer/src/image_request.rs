@@ -156,9 +156,9 @@ pub(super) struct SpawnEndpoint {
 ///
 /// Name: provisional, milestone 1180's lane, 2026-11-28 (UTC).
 pub(super) struct Lease {
-    /// The console's request endpoint, which the lease's lines are sent to as kernel lines are;
-    /// `None` leaves the lease unsaid.
-    pub(super) console: Option<u64>,
+    /// The console's request endpoint, which the lease's lines and the supervision tree's reports
+    /// are sent to as kernel lines are.
+    pub(super) console: u64,
     /// The resolver built at boot, until the lease starts it.
     pub(super) resolver: Option<IdleResolver>,
 }
@@ -404,12 +404,15 @@ impl SpawnEndpoint {
         }
     }
 
-    /// **Take a message no request is made of out of the way**: a reap or the lease. `false` for
-    /// anything else, which is the caller's.
+    /// **Take a message no request is made of out of the way**: a reap, the lease, or a report
+    /// from the supervision tree. `false` for anything else, which is the caller's.
     fn aside(&mut self, badge: u64, w0: u64, w1: u64) -> bool {
         match badge {
             spawn_protocol::UNDERTAKER_BADGE => self.reaped(w0),
             spawn_protocol::LEASE_BADGE => self.leased(w0, w1),
+            spawn_protocol::SUPERVISION_BADGE => {
+                announce_tree_report(self.lease.console, w0, w1);
+            }
             _ => return false,
         }
         true
@@ -422,9 +425,11 @@ impl SpawnEndpoint {
         if let Some(idle) = self.lease.resolver.take() {
             self.resolver = idle.start(name_server);
         }
-        if let Some(console) = self.lease.console {
-            announce_lease(console, lease, self.resolver.map(|_| name_server));
-        }
+        announce_lease(
+            self.lease.console,
+            lease,
+            self.resolver.map(|_| name_server),
+        );
     }
 
     /// The first message of the next request, and the badge it came with: `0` for the shell,
@@ -495,7 +500,12 @@ impl SpawnEndpoint {
                 badge,
                 ..
             } = receive_capability_message(self.ep).into_message();
-            if badge == spawn_protocol::UNDERTAKER_BADGE || badge == spawn_protocol::LEASE_BADGE {
+            if matches!(
+                badge,
+                spawn_protocol::UNDERTAKER_BADGE
+                    | spawn_protocol::LEASE_BADGE
+                    | spawn_protocol::SUPERVISION_BADGE
+            ) {
                 if slot != moho_abi::rendezvous::NO_CAPABILITY {
                     capability_delete(slot);
                 }

@@ -140,9 +140,9 @@ pub(super) struct Channels {
     /// shell could not hold this instead. Unused on every boot that launches no such session.
     pub(super) boot_terminal: u64,
     /// **The console's request endpoint** (milestone 1180 (the boot takes its DHCP lease when it
-    /// comes)), on a boot with a network: the lease's lines are sent on it as kernel lines are.
-    /// Never received on.
-    pub(super) console: Option<u64>,
+    /// comes)): the lease's lines and the supervision tree's reports are sent on it as kernel lines
+    /// are. Never received on.
+    pub(super) console: u64,
     /// **The display devices' verdict and the session's measured images** (milestone 632
     /// (provisional)): `held` is false on every boot whose shell got no gpu grants, and then a
     /// `graphical_terminal` request is refused below. The shell, not this process, holds the caps between

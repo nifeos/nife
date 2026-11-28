@@ -119,9 +119,10 @@ pub(super) struct Terminal {
     pub(super) ep: u64,
     pub(super) out: u64,
     pub(super) input: u64,
-    /// The console's request endpoint, kept on a boot with a network: the lease's lines go to it
-    /// as kernel lines do, so they land on a row of their own above the prompt (milestone 1180).
-    pub(super) console: Option<u64>,
+    /// The console's request endpoint: the lease's lines (milestone 1180) and the supervision
+    /// tree's reports (milestone 811) go to it as kernel lines do, so they land on a row of their
+    /// own above the prompt.
+    pub(super) console: u64,
 }
 
 /// The spawn channel and the supervision endpoint every job is born holding.
@@ -520,12 +521,12 @@ fn start_network(
 /// screen, and the UART's register shape (`moho_abi::uart`). Returns the terminal endpoint, which the
 /// line discipline serves and every keystroke source and the shell hold `WRITE` on
 /// (`nifeos/record:notes/terminal-contract.md`), the shell's two pages, and the console's request
-/// endpoint when `keep_console`.
+/// endpoint.
 #[inline(never)]
 pub(super) fn start_terminal_stack(
     g: &BootEndowment,
     ut: u64,
-    (has_screen, uart_shape, keep_console): (bool, u64, bool),
+    (has_screen, uart_shape): (bool, u64),
     con_elf: &static_elf::Elf<'static>,
     log_elf: Option<&static_elf::Elf<'static>>,
     ts_elf: &static_elf::Elf<'static>,
@@ -562,7 +563,7 @@ pub(super) fn start_terminal_stack(
         start_system_log(g, ut, log_elf, request);
 
         // The console's only client; everyone else prints through the line discipline, but for
-        // the kernel's lines and the lease's, which arrive as kernel lines.
+        // the kernel's lines, the lease's and the supervision tree's, which arrive as kernel lines.
         build_terminal(
             ut,
             ut,
@@ -583,16 +584,11 @@ pub(super) fn start_terminal_stack(
         );
 
         // Both children hold their own copies; freed now to lower the shell's peak. The request
-        // endpoint stays on a boot with a network, for the lease's lines.
+        // endpoint stays, for the lease's lines and the tree's reports.
         for c in [reply, con_shared] {
             capability_delete(c);
         }
-        if keep_console {
-            Some(request)
-        } else {
-            capability_delete(request);
-            None
-        }
+        request
     };
     Terminal {
         ep: term_ep,

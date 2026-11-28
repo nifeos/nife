@@ -500,6 +500,16 @@ fn drive_the_prompt(
              banner: the boot's network stack never reported a lease"
         ));
     }
+    // **The supervision tree reports from its first moment** (milestone 811 (the boot services
+    // leave the kernel)): `root_supervisor` sends its drop once it is built, and the spawn loop
+    // says it, which can be after the prompt. Waited for here for the lease's reason; its claim is
+    // among the others.
+    if !console.wait_after(0, TREE_LINE, SWISH_CHECK_BOOT_SECONDS) {
+        failed.push(format!(
+            "no `{TREE_LINE}` within {SWISH_CHECK_BOOT_SECONDS}s of the banner: the boot's \
+             supervision tree never reported"
+        ));
+    }
     failed.extend(boot_claim_failures(x86, &|| {
         after_hand_over(&transcript_now(&console.seen))
     }));
@@ -916,6 +926,12 @@ pub(super) fn after_hand_over(t: &str) -> String {
 /// Name: provisional, minted 2026-11-28 (UTC) by lane/1180-lease-when-it-comes.
 pub(super) const LEASE_LINE: &str = "progenitor: network stack up; DHCP leased ";
 
+/// **How the spawn loop begins `root_supervisor`'s report of its own drop** (milestone 811 (the
+/// boot services leave the kernel)), whichever way it went.
+///
+/// Name: provisional, minted 2026-11-28 (UTC) by lane/811-supervision-on-boot.
+pub(super) const TREE_LINE: &str = "supervision: root_supervisor ";
+
 /// **The progenitor's claims about its own boot**, each read from `now()`, the transcript after
 /// the hand-over as it stands when that claim is checked: one complaint per claim that did not
 /// hold. All but the network's are in the transcript by the time the banner is, because the banner
@@ -962,6 +978,14 @@ fn boot_claim_failures(x86: bool, now: &dyn Fn() -> String) -> Vec<String> {
     for (subject, positive, negative) in claims {
         failed.extend(boot_claim_complaint(&now(), subject, positive, negative));
     }
+    // **And the supervision tree gave its construction budget away too** (milestone 811): the
+    // progenitor built `root_supervisor`, which built its servers and dropped what built them.
+    failed.extend(boot_claim_complaint(
+        &now(),
+        "the supervision tree giving its construction budget away",
+        "root_supervisor dropped its construction budget; retype answers NoSuchSlot",
+        "root_supervisor did NOT drop its construction budget",
+    ));
     // **And a boot with a network starts a name resolver on it** (milestone 892 (a std
     // program at the prompt holds the network and a resolver)), asking the name server the
     // lease named, which under slirp is always its own 10.0.2.3. A boot with no NIC (the
