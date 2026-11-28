@@ -5389,13 +5389,9 @@ crates/supervision_contract/src/child_endowment.rs::Child
 
 crates/supervision_contract/src/child_endowment.rs::ChildEndowment
 
-crates/supervision_contract/src/report_protocol.rs::REPORT_FAILED
+crates/supervision_contract/src/child_endowment.rs::Retention
 
-crates/supervision_contract/src/report_protocol.rs::REPORT_SERVER_RAN
-
-crates/supervision_contract/src/report_protocol.rs::REPORT_SUP_GAVE_UP
-
-crates/supervision_contract/src/report_protocol.rs::REPORT_SUP_SAW_DEATH
+crates/supervision_contract/src/child_endowment.rs::new
 
 crates/supervision_contract/src/construction_protocol.rs::REP_BUILT
 
@@ -5403,9 +5399,13 @@ crates/supervision_contract/src/construction_protocol.rs::REP_FAILED
 
 crates/supervision_contract/src/construction_protocol.rs::REQ_BUILD
 
-crates/supervision_contract/src/child_endowment.rs::Retention
+crates/supervision_contract/src/report_protocol.rs::REPORT_FAILED
 
-crates/supervision_contract/src/child_endowment.rs::new
+crates/supervision_contract/src/report_protocol.rs::REPORT_SERVER_RAN
+
+crates/supervision_contract/src/report_protocol.rs::REPORT_SUP_GAVE_UP
+
+crates/supervision_contract/src/report_protocol.rs::REPORT_SUP_SAW_DEATH
 
 crates/swish/src/apropos.rs::write_apropos
 
