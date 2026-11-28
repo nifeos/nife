@@ -1,8 +1,8 @@
-//! **One file-service request, decoded and answered** over a read-only [`Volume`].
+//! **One file-service request, decoded and answered** over a [`Volume`].
 //!
 //! Name: provisional, minted 2026-11-26 (UTC) by milestone/190-ext4-server-read-only.
 
-use alloc::collections::BTreeMap;
+use alloc::collections::{BTreeMap, BTreeSet};
 use alloc::vec::Vec;
 
 use file_system_contract::directory::{self, Rights, rights};
@@ -13,16 +13,17 @@ use file_system_contract::{
 use subtree_scope::Refusal;
 
 use crate::{
-    BAD_HANDLE, ErrorNumber, INPUT_OUTPUT_ERROR, NO_SUCH_DEVICE, NO_SUCH_ENTRY, NodeId, NodeKind,
-    TOO_MANY_OPEN_HANDLES, VALUE_TOO_LARGE, Volume,
+    ALREADY_EXISTS, BAD_HANDLE, ErrorNumber, FILE_TOO_LARGE, INPUT_OUTPUT_ERROR, NO_SUCH_DEVICE,
+    NO_SUCH_ENTRY, NodeId, NodeKind, Removed, TOO_MANY_OPEN_HANDLES, VALUE_TOO_LARGE, Volume,
 };
 
 /// One page, the most a reply whose length the server chooses may fill.
 const PAGE: usize = block::BLOCK_BYTES;
 
-/// The rights the endpoint's bound directory carries: list, read and descend, and nothing that
-/// writes, so no handle this server mints carries a write right either.
-const ROOT_RIGHTS: u64 = rights::ENUMERATE | rights::READ | rights::DESCEND;
+/// The rights the endpoint's bound directory carries over a read-only volume: list, read and
+/// descend, and nothing that writes, so no handle this server mints carries a write right either.
+/// A writable volume's root carries [`rights::ALL`].
+const READ_ONLY_ROOT_RIGHTS: u64 = rights::ENUMERATE | rights::READ | rights::DESCEND;
 
 /// The most handles open at once, [`file_system::ROOT`] included. Provisional, restrictive first.
 ///
@@ -31,8 +32,8 @@ pub const MAXIMUM_OPEN_HANDLES: usize = 256;
 
 /// What a handle names.
 enum Open {
-    /// A directory, its rights, and its listing once `READDIR` has read it. The volume is
-    /// read-only, so a listing never goes stale.
+    /// A directory, its rights, and its listing once `READDIR` has read it. Every change to a
+    /// name drops every listing, so none goes stale.
     Directory {
         node: NodeId,
         rights: Rights,
@@ -40,20 +41,10 @@ enum Open {
     },
     /// A regular file and the rights it was opened with.
     File { node: NodeId, rights: Rights },
-}
-
-impl Open {
-    fn node(&self) -> NodeId {
-        match self {
-            Open::Directory { node, .. } | Open::File { node, .. } => *node,
-        }
-    }
-
-    fn rights(&self) -> Rights {
-        match self {
-            Open::Directory { rights, .. } | Open::File { rights, .. } => *rights,
-        }
-    }
+    /// A directory handle whose directory was removed: every verb on it but `CLOSE` answers
+    /// `ENOENT`, as `file_system::RMDIR` asks, and it names no node, so a node the volume later
+    /// gives the same number is not reached through it.
+    Removed,
 }
 
 /// A walk's failure: an errno, or a `subtree_scope` refusal turned into one.
@@ -71,21 +62,41 @@ impl From<Refusal> for Failure {
 pub struct Server<V> {
     volume: V,
     handles: BTreeMap<u64, Open>,
+    /// Files whose last name is gone while a handle still holds them. Each is released when its
+    /// last handle closes.
+    orphans: BTreeSet<NodeId>,
 }
 
 impl<V: Volume> Server<V> {
-    /// Serve `volume`, with [`file_system::ROOT`] bound to its root directory.
+    /// Serve `volume`, with [`file_system::ROOT`] bound to its root directory: with every right
+    /// when the volume is writable, and with list, read and descend when it is not.
     ///
     /// Name: provisional, minted 2026-11-26 (UTC) by milestone/190-ext4-server-read-only.
     pub fn new(volume: V) -> Self {
+        let granted = if volume.is_writable() {
+            rights::ALL
+        } else {
+            READ_ONLY_ROOT_RIGHTS
+        };
         let root = Open::Directory {
             node: volume.root(),
-            rights: Rights::root(ROOT_RIGHTS),
+            rights: Rights::root(granted),
             listing: None,
         };
         let mut handles = BTreeMap::new();
         handles.insert(file_system::ROOT, root);
-        Server { volume, handles }
+        Server {
+            volume,
+            handles,
+            orphans: BTreeSet::new(),
+        }
+    }
+
+    /// The volume, given back once the server is done, so its owner can unmount it.
+    ///
+    /// Name: provisional, minted 2026-11-28 (UTC) by milestone/190-ext4-server-write-half.
+    pub fn into_volume(self) -> V {
+        self.volume
     }
 
     /// Bind the root with `granted` in place of the read-only set, for a test that needs a handle
@@ -107,14 +118,16 @@ impl<V: Volume> Server<V> {
     /// channel, which names and bytes are read from and replies written into. Returns the two
     /// reply words.
     ///
-    /// A verb the contract marks as mutating answers `EROFS` before anything else is read. The
-    /// binding verbs and an unknown code answer `EINVAL`. This is the one place an [`ErrorNumber`](crate::ErrorNumber)
-    /// becomes a reply word.
+    /// Over a read-only volume, a verb the contract marks as mutating answers `EROFS` before
+    /// anything else is read. Over a writable one, each mutating verb checks the rights its
+    /// handle carries first, as the read verbs do, and answers `EROFS` for a mutating right the
+    /// handle lacks. The binding verbs and an unknown code answer `EINVAL`. This is the one place
+    /// an [`ErrorNumber`](crate::ErrorNumber) becomes a reply word.
     ///
     /// Name: provisional, minted 2026-11-26 (UTC) by milestone/190-ext4-server-read-only.
     pub fn handle(&mut self, w0: u64, w1: u64, window: &mut [u8]) -> (i64, u64) {
         let code = operation(w0);
-        if verb::of(code).is_some_and(|v| v.mutates()) {
+        if verb::of(code).is_some_and(|v| v.mutates()) && !self.volume.is_writable() {
             return (error::word(directory::EROFS), 0);
         }
         let handle = file_system::request_handle(w0);
@@ -149,6 +162,30 @@ impl<V: Volume> Server<V> {
                 self.modification_time(handle, &name).map(with_zero)
             }
             file_system::NARROW => self.narrow(handle, w1).map(with_zero),
+            file_system::WRITE => {
+                // Copied off the window first, for the names' reason.
+                let data = window[..bulk].to_vec();
+                self.write(handle, w1, &data).map(with_zero)
+            }
+            file_system::CREATE => self.create(handle, &name).map(with_zero),
+            file_system::TRUNCATE => self.set_len(handle, w1).map(with_zero),
+            file_system::MKDIR => self.make_directory(handle, &name, w1).map(with_zero),
+            file_system::RENAME => self.rename(handle, requested, w1, window).map(with_zero),
+            file_system::UNLINK => self.remove(handle, &name, false).map(with_zero),
+            file_system::RMDIR => self.remove(handle, &name, true).map(with_zero),
+            file_system::SETXATTR => self
+                .set_extended_attribute(handle, requested, w1, window)
+                .map(with_zero),
+            file_system::REMOVEXATTR => {
+                self.remove_extended_attribute(handle, &name).map(with_zero)
+            }
+            file_system::SYNC => self.sync(handle).map(with_zero),
+            file_system::SET_MODIFICATION_TIME => self
+                .set_modification_time(handle, &name, None)
+                .map(with_zero),
+            file_system::SET_MODIFICATION_TIME_AT_UNIX_SECONDS => self
+                .set_modification_time(handle, &name, Some(w1))
+                .map(with_zero),
             _ => Err(directory::EINVAL),
         };
         match result {
@@ -159,12 +196,54 @@ impl<V: Volume> Server<V> {
     }
 
     /// The directory a handle names, with its rights: `EBADF` for no such handle, `ENOTDIR`
-    /// for a file.
+    /// for a file, `ENOENT` for a removed directory.
     fn directory(&self, handle: u64) -> Result<(NodeId, Rights), ErrorNumber> {
         match self.handles.get(&handle) {
             Some(Open::Directory { node, rights, .. }) => Ok((*node, *rights)),
             Some(Open::File { .. }) => Err(directory::ENOTDIR),
+            Some(Open::Removed) => Err(NO_SUCH_ENTRY),
             None => Err(BAD_HANDLE),
+        }
+    }
+
+    /// The file a handle names, once its rights carry `needed`; `refusal` when they do not.
+    /// The refusal differs by direction: a read through a handle without `READ` is `EBADF`, a
+    /// fact about the handle, and a write without `WRITE` is `EROFS`, a fact about the
+    /// capability. `EISDIR` for a directory, `ENOENT` for a removed one.
+    fn file(&self, handle: u64, needed: u64, refusal: ErrorNumber) -> Result<NodeId, ErrorNumber> {
+        match self.handles.get(&handle) {
+            Some(Open::File { node, rights }) if rights.allows(needed) => Ok(*node),
+            Some(Open::File { .. }) => Err(refusal),
+            Some(Open::Directory { .. }) => Err(directory::EISDIR),
+            Some(Open::Removed) => Err(NO_SUCH_ENTRY),
+            None => Err(BAD_HANDLE),
+        }
+    }
+
+    /// The node a handle names, file or directory alike, once its rights carry `needed`;
+    /// `refusal` when they do not, for [`Server::file`]'s reason.
+    fn node(&self, handle: u64, needed: u64, refusal: ErrorNumber) -> Result<NodeId, ErrorNumber> {
+        let (node, rights) = match self.handles.get(&handle) {
+            Some(Open::File { node, rights } | Open::Directory { node, rights, .. }) => {
+                (*node, *rights)
+            }
+            Some(Open::Removed) => return Err(NO_SUCH_ENTRY),
+            None => return Err(BAD_HANDLE),
+        };
+        if rights.allows(needed) {
+            Ok(node)
+        } else {
+            Err(refusal)
+        }
+    }
+
+    /// `EMFILE` when no handle is free, asked before a verb creates what it would hand back, so a
+    /// create never succeeds on the volume and fails on the wire.
+    fn room(&self) -> Result<(), ErrorNumber> {
+        if self.handles.len() >= MAXIMUM_OPEN_HANDLES {
+            Err(TOO_MANY_OPEN_HANDLES)
+        } else {
+            Ok(())
         }
     }
 
@@ -281,27 +360,35 @@ impl<V: Volume> Server<V> {
 
     /// `READ`: bytes of a file at `offset`.
     fn read(&mut self, handle: u64, offset: u64, out: &mut [u8]) -> Result<i64, ErrorNumber> {
-        match self.handles.get(&handle) {
-            Some(Open::File { node, rights }) if rights.allows(rights::READ) => {
-                let node = *node;
-                self.volume.read(node, offset, out).map(|n| n as i64)
-            }
-            Some(Open::File { .. }) | None => Err(BAD_HANDLE),
-            Some(Open::Directory { .. }) => Err(directory::EISDIR),
-        }
+        let node = self.file(handle, rights::READ, BAD_HANDLE)?;
+        self.volume.read(node, offset, out).map(|n| n as i64)
     }
 
     /// `CLOSE`: any handle but [`file_system::ROOT`], which stays bound while the server runs.
+    /// Closing the last handle on a file whose last name is gone releases the file.
     fn close(&mut self, handle: u64) -> Result<i64, ErrorNumber> {
         if handle == file_system::ROOT {
             return Err(directory::EINVAL);
         }
-        self.handles.remove(&handle).map(|_| 0).ok_or(BAD_HANDLE)
+        match self.handles.remove(&handle).ok_or(BAD_HANDLE)? {
+            Open::File { node, .. } if self.orphans.contains(&node) && !self.held(node) => {
+                self.orphans.remove(&node);
+                self.volume.release(node).map(|()| 0)
+            }
+            _ => Ok(0),
+        }
+    }
+
+    /// Whether any handle holds the file `node`.
+    fn held(&self, node: NodeId) -> bool {
+        self.handles
+            .values()
+            .any(|open| matches!(open, Open::File { node: held, .. } if *held == node))
     }
 
     /// `FSTAT`: the size in bytes of what the handle names.
     fn size(&mut self, handle: u64) -> Result<i64, ErrorNumber> {
-        let node = self.handles.get(&handle).ok_or(BAD_HANDLE)?.node();
+        let node = self.node(handle, 0, BAD_HANDLE)?;
         let size = self.volume.status(node)?.size_bytes;
         i64::try_from(size).map_err(|_| VALUE_TOO_LARGE)
     }
@@ -395,10 +482,7 @@ impl<V: Volume> Server<V> {
 
     /// The node behind a handle that carries `READ`, for the attribute verbs: `EBADF` otherwise.
     fn readable(&self, handle: u64) -> Result<NodeId, ErrorNumber> {
-        match self.handles.get(&handle) {
-            Some(open) if open.rights().allows(rights::READ) => Ok(open.node()),
-            _ => Err(BAD_HANDLE),
-        }
+        self.node(handle, rights::READ, BAD_HANDLE)
     }
 
     /// `GET_VOLUME_STATISTICS`: the volume's size, for any handle this server minted.
@@ -419,15 +503,295 @@ impl<V: Volume> Server<V> {
         if !rights.allows(rights::READ) {
             return Err(NO_SUCH_ENTRY);
         }
-        if !subtree_scope::is_name(name) || name == extended_attribute::STORE_DIRECTORY.as_bytes() {
-            return Err(directory::EINVAL);
-        }
+        check_name(name)?;
         let (child, _) = self.volume.lookup(node, name)?.ok_or(NO_SUCH_ENTRY)?;
         let seconds = self.volume.status(child)?.modification_seconds;
         if seconds < 0 {
             return Err(VALUE_TOO_LARGE);
         }
         Ok(seconds)
+    }
+
+    /// Drop every directory listing, after a change to any name.
+    fn forget_listings(&mut self) {
+        for open in self.handles.values_mut() {
+            if let Open::Directory { listing, .. } = open {
+                *listing = None;
+            }
+        }
+    }
+
+    /// Whether the directory `node` holds no name but `.` and `..`.
+    fn is_empty(&mut self, node: NodeId) -> Result<bool, ErrorNumber> {
+        Ok(self
+            .volume
+            .list(node)?
+            .iter()
+            .all(|e| e.name == b"." || e.name == b".."))
+    }
+
+    /// After a name is gone: when it was the node's last link, a directory's handles turn into
+    /// [`Open::Removed`] and the directory is released; a file is released at once, or when its
+    /// last handle closes.
+    fn removed(&mut self, removed: Removed, is_directory: bool) -> Result<(), ErrorNumber> {
+        if !removed.last_link {
+            return Ok(());
+        }
+        if is_directory {
+            for open in self.handles.values_mut() {
+                if matches!(open, Open::Directory { node, .. } if *node == removed.node) {
+                    *open = Open::Removed;
+                }
+            }
+        } else if self.held(removed.node) {
+            self.orphans.insert(removed.node);
+            return Ok(());
+        }
+        self.volume.release(removed.node)
+    }
+
+    /// `WRITE`: `data` into a file at `offset`. Needs `WRITE`, else `EROFS`; `EFBIG` when the
+    /// end would pass a `u64`.
+    fn write(&mut self, handle: u64, offset: u64, data: &[u8]) -> Result<i64, ErrorNumber> {
+        let node = self.file(handle, rights::WRITE, directory::EROFS)?;
+        offset
+            .checked_add(data.len() as u64)
+            .ok_or(FILE_TOO_LARGE)?;
+        self.volume.write(node, offset, data).map(|n| n as i64)
+    }
+
+    /// `TRUNCATE`: a file's size, set to exactly `size`. Needs `WRITE`, else `EROFS`, since it
+    /// destroys bytes as a write does.
+    fn set_len(&mut self, handle: u64, size: u64) -> Result<i64, ErrorNumber> {
+        let node = self.file(handle, rights::WRITE, directory::EROFS)?;
+        self.volume.set_len(node, size).map(|()| 0)
+    }
+
+    /// `CREATE`: a new empty file directly under a directory handle, opened with the parent's
+    /// `READ` and `WRITE`. Needs `CREATE`, else `EROFS`; `EEXIST` when the name is there.
+    fn create(&mut self, parent: u64, name: &[u8]) -> Result<i64, ErrorNumber> {
+        let (directory_node, rights) = self.directory(parent)?;
+        if !rights.allows(rights::CREATE) {
+            return Err(directory::EROFS);
+        }
+        check_name(name)?;
+        if self.volume.lookup(directory_node, name)?.is_some() {
+            return Err(ALREADY_EXISTS);
+        }
+        self.room()?;
+        let node = self.volume.create_file(directory_node, name)?;
+        self.forget_listings();
+        let rights = rights.attenuate(rights::READ | rights::WRITE);
+        self.mint(Open::File { node, rights }).map(|h| h as i64)
+    }
+
+    /// `MKDIR`: a new directory directly under a directory handle, and a handle on it with
+    /// `OPENDIR`'s rights arithmetic. Needs `CREATE`, else `EROFS`, and `DESCEND`, else `EPERM`.
+    fn make_directory(
+        &mut self,
+        parent: u64,
+        name: &[u8],
+        requested: u64,
+    ) -> Result<i64, ErrorNumber> {
+        let (directory_node, rights) = self.directory(parent)?;
+        if !rights.allows(rights::CREATE) {
+            return Err(directory::EROFS);
+        }
+        if !rights.allows(rights::DESCEND) {
+            return Err(directory::EPERM);
+        }
+        let requested = rights.substitute_parent_rights(requested);
+        let child = rights.attenuate(requested);
+        if child != Rights::root(requested) {
+            return Err(directory::EPERM);
+        }
+        check_name(name)?;
+        if self.volume.lookup(directory_node, name)?.is_some() {
+            return Err(ALREADY_EXISTS);
+        }
+        self.room()?;
+        let node = self.volume.create_directory(directory_node, name)?;
+        self.forget_listings();
+        self.mint(Open::Directory {
+            node,
+            rights: child,
+            listing: None,
+        })
+        .map(|h| h as i64)
+    }
+
+    /// `RENAME`: the source name under `from`, both names in the window and the destination's
+    /// handle and length in `w1`. Needs `REMOVE` on the source and `CREATE` on the destination,
+    /// else `EROFS`, before either name is resolved.
+    fn rename(
+        &mut self,
+        from: u64,
+        from_length: usize,
+        w1: u64,
+        window: &[u8],
+    ) -> Result<i64, ErrorNumber> {
+        let to = file_system::destination_handle(w1);
+        let end = from_length
+            .checked_add(file_system::destination_length_bytes(w1))
+            .filter(|&end| end <= PAGE.min(window.len()))
+            .ok_or(directory::EINVAL)?;
+        let from_name = window[..from_length].to_vec();
+        let to_name = window[from_length..end].to_vec();
+        let (from_directory, from_rights) = self.directory(from)?;
+        let (to_directory, to_rights) = self.directory(to)?;
+        if !from_rights.allows(rights::REMOVE) || !to_rights.allows(rights::CREATE) {
+            return Err(directory::EROFS);
+        }
+        check_name(&from_name)?;
+        check_name(&to_name)?;
+        let (node, kind) = self
+            .volume
+            .lookup(from_directory, &from_name)?
+            .ok_or(NO_SUCH_ENTRY)?;
+        let is_directory = kind == NodeKind::Directory;
+        if is_directory && from_directory != to_directory {
+            return Err(directory::EINVAL);
+        }
+        if let Some((existing, existing_kind)) = self.volume.lookup(to_directory, &to_name)? {
+            if existing == node {
+                return Ok(0);
+            }
+            match (is_directory, existing_kind == NodeKind::Directory) {
+                (false, true) => return Err(directory::EISDIR),
+                (true, false) => return Err(directory::ENOTDIR),
+                (true, true) if !self.is_empty(existing)? => return Err(directory::ENOTEMPTY),
+                _ => {}
+            }
+        }
+        let replaced = self
+            .volume
+            .rename(from_directory, &from_name, to_directory, &to_name)?;
+        self.forget_listings();
+        if let Some(replaced) = replaced {
+            self.removed(replaced, is_directory)?;
+        }
+        Ok(0)
+    }
+
+    /// `UNLINK` (`directory` false) and `RMDIR` (true): a name out of a directory handle. Needs
+    /// `REMOVE`, else `EROFS`, before the name is resolved. `UNLINK` on a directory is `EISDIR`;
+    /// `RMDIR` on a file is `ENOTDIR`, and on a directory with names in it `ENOTEMPTY`.
+    fn remove(&mut self, parent: u64, name: &[u8], directory: bool) -> Result<i64, ErrorNumber> {
+        let (directory_node, rights) = self.directory(parent)?;
+        if !rights.allows(rights::REMOVE) {
+            return Err(directory::EROFS);
+        }
+        check_name(name)?;
+        let (node, kind) = self
+            .volume
+            .lookup(directory_node, name)?
+            .ok_or(NO_SUCH_ENTRY)?;
+        let is_directory = kind == NodeKind::Directory;
+        if directory && !is_directory {
+            return Err(directory::ENOTDIR);
+        }
+        if !directory && is_directory {
+            return Err(directory::EISDIR);
+        }
+        if directory && !self.is_empty(node)? {
+            return Err(directory::ENOTEMPTY);
+        }
+        let removed = if directory {
+            self.volume.remove_dir(directory_node, name)?
+        } else {
+            self.volume.remove_file(directory_node, name)?
+        };
+        self.forget_listings();
+        self.removed(removed, is_directory).map(|()| 0)
+    }
+
+    /// `SETXATTR`: the name and then the value in the window, the value's length and kind in
+    /// `w1`. Needs `WRITE` on the handle, else `EROFS`. An ext4 attribute has no kind, so a kind
+    /// other than `RAW` is `EINVAL`.
+    fn set_extended_attribute(
+        &mut self,
+        handle: u64,
+        name_length: usize,
+        w1: u64,
+        window: &[u8],
+    ) -> Result<i64, ErrorNumber> {
+        let end = name_length
+            .checked_add(extended_attribute::specification_value_len(w1))
+            .filter(|&end| end <= PAGE.min(window.len()))
+            .ok_or(directory::EINVAL)?;
+        // Both copied off the window before either is judged, so a second thread cannot change
+        // what was checked.
+        let name = window[..name_length].to_vec();
+        let value = window[name_length..end].to_vec();
+        if !extended_attribute::is_valid_name(&name) {
+            return Err(extended_attribute::ERANGE);
+        }
+        if value.len() > extended_attribute::MAXIMUM_VALUE_BYTES {
+            return Err(extended_attribute::E2BIG);
+        }
+        if extended_attribute::specification_kind(w1) != extended_attribute::RAW {
+            return Err(directory::EINVAL);
+        }
+        let node = self.node(handle, rights::WRITE, directory::EROFS)?;
+        let names = self.volume.extended_attribute_names(node)?;
+        if !names.contains(&name) && names.len() >= extended_attribute::MAXIMUM_ATTRIBUTES {
+            return Err(extended_attribute::ENOSPC);
+        }
+        self.volume
+            .set_extended_attribute(node, &name, &value)
+            .map(|()| 0)
+    }
+
+    /// `REMOVEXATTR`: one attribute off the node a handle names. Needs `WRITE`, else `EROFS`;
+    /// `ENODATA` when it was not set.
+    fn remove_extended_attribute(&mut self, handle: u64, name: &[u8]) -> Result<i64, ErrorNumber> {
+        if !extended_attribute::is_valid_name(name) {
+            return Err(extended_attribute::ERANGE);
+        }
+        let node = self.node(handle, rights::WRITE, directory::EROFS)?;
+        match self.volume.remove_extended_attribute(node, name)? {
+            true => Ok(0),
+            false => Err(extended_attribute::ENODATA),
+        }
+    }
+
+    /// `SYNC`: everything acknowledged made durable. Needs `WRITE` on the handle, of either
+    /// kind, else `EROFS`. Replies with the block server's flush count.
+    fn sync(&mut self, handle: u64) -> Result<i64, ErrorNumber> {
+        self.node(handle, rights::WRITE, directory::EROFS)?;
+        let count = self.volume.sync()?;
+        i64::try_from(count).map_err(|_| INPUT_OUTPUT_ERROR)
+    }
+
+    /// `SET_MODIFICATION_TIME` (`at` `None`) and `SET_MODIFICATION_TIME_AT_UNIX_SECONDS`: a
+    /// name directly under a directory handle stamped now or at `at`. Needs `WRITE`, and for
+    /// `at` also `SET_MODIFICATION_TIME_AT`, else `EROFS`, before the name is resolved.
+    fn set_modification_time(
+        &mut self,
+        handle: u64,
+        name: &[u8],
+        at: Option<u64>,
+    ) -> Result<i64, ErrorNumber> {
+        let (node, rights) = self.directory(handle)?;
+        let needed = match at {
+            None => rights::WRITE,
+            Some(_) => rights::WRITE | rights::SET_MODIFICATION_TIME_AT,
+        };
+        if !rights.allows(needed) {
+            return Err(directory::EROFS);
+        }
+        check_name(name)?;
+        let (child, _) = self.volume.lookup(node, name)?.ok_or(NO_SUCH_ENTRY)?;
+        self.volume.set_modified(child, at).map(|()| 0)
+    }
+}
+
+/// `EINVAL` unless `name` is one component and not the attribute store's reserved name.
+fn check_name(name: &[u8]) -> Result<(), ErrorNumber> {
+    if subtree_scope::is_name(name) && name != extended_attribute::STORE_DIRECTORY.as_bytes() {
+        Ok(())
+    } else {
+        Err(directory::EINVAL)
     }
 }
 

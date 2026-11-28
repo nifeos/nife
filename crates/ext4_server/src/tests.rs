@@ -10,29 +10,38 @@ use file_system_contract::{
 use crate::server::MAXIMUM_OPEN_HANDLES;
 use crate::{
     BAD_HANDLE, BlockDevice, DirectoryEntry, ErrorNumber, INPUT_OUTPUT_ERROR, NO_SUCH_DEVICE,
-    NO_SUCH_ENTRY, NodeId, NodeKind, NodeStatus, Sectors, Server, TOO_MANY_OPEN_HANDLES,
+    NO_SUCH_ENTRY, NodeId, NodeKind, NodeStatus, Removed, Sectors, Server, TOO_MANY_OPEN_HANDLES,
     TOO_MANY_SYMBOLIC_LINKS, VALUE_TOO_LARGE, Volume, VolumeStatistics,
 };
 
 /// One node of the fake volume.
-struct Node {
-    kind: NodeKind,
-    bytes: Vec<u8>,
-    children: Vec<(Vec<u8>, NodeId)>,
-    attributes: Vec<(Vec<u8>, Vec<u8>)>,
-    seconds: i64,
+pub(crate) struct Node {
+    pub(crate) kind: NodeKind,
+    pub(crate) bytes: Vec<u8>,
+    pub(crate) children: Vec<(Vec<u8>, NodeId)>,
+    pub(crate) attributes: Vec<(Vec<u8>, Vec<u8>)>,
+    pub(crate) seconds: i64,
 }
 
 /// **An in-memory volume**: root 2 (as ext4's is) holding `docs/` with `a.txt` and `b.txt`, a
 /// symbolic link `link`, a named pipe `pipe`, a file `old` dated before 1970, and the attribute store's
 /// reserved name, which the server must never show.
-struct Fake {
-    nodes: BTreeMap<NodeId, Node>,
+pub(crate) struct Fake {
+    pub(crate) nodes: BTreeMap<NodeId, Node>,
     /// How many times [`Volume::list`] was called.
-    lists: usize,
+    pub(crate) lists: usize,
     /// An error [`Volume::status`] answers in place of a status, when set.
-    status_error: Option<ErrorNumber>,
+    pub(crate) status_error: Option<ErrorNumber>,
+    /// Whether the write half is served; a read-only fake keeps every default.
+    pub(crate) writable: bool,
+    /// The nodes [`Volume::release`] was called on, in order.
+    pub(crate) released: Vec<NodeId>,
+    /// How many times [`Volume::sync`] was called.
+    pub(crate) syncs: u64,
 }
+
+/// The fake volume's clock, in Unix seconds, for a modification time set to now.
+pub(crate) const FAKE_NOW: i64 = 1_600_000_000;
 
 fn node(kind: NodeKind, bytes: &[u8], seconds: i64) -> Node {
     Node {
@@ -76,10 +85,59 @@ impl Fake {
             nodes,
             lists: 0,
             status_error: None,
+            writable: false,
+            released: Vec::new(),
+            syncs: 0,
         }
     }
 
-    fn get(&self, n: NodeId) -> Result<&Node, ErrorNumber> {
+    /// The same volume with the write half served.
+    pub(crate) fn writable() -> Self {
+        Fake {
+            writable: true,
+            ..Fake::new()
+        }
+    }
+
+    fn get_mut(&mut self, n: NodeId) -> Result<&mut Node, ErrorNumber> {
+        self.nodes.get_mut(&n).ok_or(INPUT_OUTPUT_ERROR)
+    }
+
+    /// How many names, other than `.` and `..`, lead to `n`.
+    fn links(&self, n: NodeId) -> usize {
+        self.nodes
+            .values()
+            .flat_map(|d| d.children.iter())
+            .filter(|(name, c)| *c == n && name != b"." && name != b"..")
+            .count()
+    }
+
+    /// Take `name` out of directory `d`, and say whether that was its node's last name.
+    fn unlink(&mut self, d: NodeId, name: &[u8]) -> Result<Removed, ErrorNumber> {
+        let children = &mut self.get_mut(d)?.children;
+        let at = children
+            .iter()
+            .position(|(n, _)| n == name)
+            .ok_or(NO_SUCH_ENTRY)?;
+        let (_, node) = children.remove(at);
+        Ok(Removed {
+            node,
+            last_link: self.links(node) == 0,
+        })
+    }
+
+    fn insert(&mut self, d: NodeId, name: &[u8], kind: NodeKind) -> Result<NodeId, ErrorNumber> {
+        let n = self.nodes.keys().max().map_or(2, |m| m + 1);
+        let mut created = node(kind, b"", FAKE_NOW);
+        if kind == NodeKind::Directory {
+            created.children = vec![(b".".to_vec(), n), (b"..".to_vec(), d)];
+        }
+        self.nodes.insert(n, created);
+        self.get_mut(d)?.children.push((name.to_vec(), n));
+        Ok(n)
+    }
+
+    pub(crate) fn get(&self, n: NodeId) -> Result<&Node, ErrorNumber> {
         self.nodes.get(&n).ok_or(INPUT_OUTPUT_ERROR)
     }
 }
@@ -168,12 +226,107 @@ impl Volume for Fake {
             free_blocks: 250,
         }
     }
+
+    fn is_writable(&self) -> bool {
+        self.writable
+    }
+
+    fn create_file(&mut self, d: NodeId, name: &[u8]) -> Result<NodeId, ErrorNumber> {
+        self.insert(d, name, NodeKind::RegularFile)
+    }
+
+    fn create_directory(&mut self, d: NodeId, name: &[u8]) -> Result<NodeId, ErrorNumber> {
+        self.insert(d, name, NodeKind::Directory)
+    }
+
+    fn write(&mut self, n: NodeId, offset: u64, data: &[u8]) -> Result<usize, ErrorNumber> {
+        let bytes = &mut self.get_mut(n)?.bytes;
+        let end = offset as usize + data.len();
+        if bytes.len() < end {
+            bytes.resize(end, 0);
+        }
+        bytes[offset as usize..end].copy_from_slice(data);
+        Ok(data.len())
+    }
+
+    fn set_len(&mut self, n: NodeId, size: u64) -> Result<(), ErrorNumber> {
+        if size > 1 << 20 {
+            return Err(crate::FILE_TOO_LARGE);
+        }
+        self.get_mut(n)?.bytes.resize(size as usize, 0);
+        Ok(())
+    }
+
+    fn rename(
+        &mut self,
+        from_directory: NodeId,
+        from_name: &[u8],
+        to_directory: NodeId,
+        to_name: &[u8],
+    ) -> Result<Option<Removed>, ErrorNumber> {
+        let moved = self.unlink(from_directory, from_name)?.node;
+        let replaced = match self.lookup(to_directory, to_name)? {
+            Some(_) => Some(self.unlink(to_directory, to_name)?),
+            None => None,
+        };
+        self.get_mut(to_directory)?
+            .children
+            .push((to_name.to_vec(), moved));
+        Ok(replaced)
+    }
+
+    fn remove_file(&mut self, d: NodeId, name: &[u8]) -> Result<Removed, ErrorNumber> {
+        self.unlink(d, name)
+    }
+
+    fn remove_dir(&mut self, d: NodeId, name: &[u8]) -> Result<Removed, ErrorNumber> {
+        self.unlink(d, name)
+    }
+
+    fn release(&mut self, n: NodeId) -> Result<(), ErrorNumber> {
+        self.nodes.remove(&n).ok_or(INPUT_OUTPUT_ERROR)?;
+        self.released.push(n);
+        Ok(())
+    }
+
+    fn set_extended_attribute(
+        &mut self,
+        n: NodeId,
+        name: &[u8],
+        value: &[u8],
+    ) -> Result<(), ErrorNumber> {
+        let attributes = &mut self.get_mut(n)?.attributes;
+        attributes.retain(|(k, _)| k != name);
+        attributes.push((name.to_vec(), value.to_vec()));
+        Ok(())
+    }
+
+    fn remove_extended_attribute(&mut self, n: NodeId, name: &[u8]) -> Result<bool, ErrorNumber> {
+        let attributes = &mut self.get_mut(n)?.attributes;
+        let before = attributes.len();
+        attributes.retain(|(k, _)| k != name);
+        Ok(attributes.len() != before)
+    }
+
+    fn set_modified(&mut self, n: NodeId, seconds: Option<u64>) -> Result<(), ErrorNumber> {
+        let seconds = match seconds {
+            None => FAKE_NOW,
+            Some(s) => i64::try_from(s).map_err(|_| VALUE_TOO_LARGE)?,
+        };
+        self.get_mut(n)?.seconds = seconds;
+        Ok(())
+    }
+
+    fn sync(&mut self) -> Result<u64, ErrorNumber> {
+        self.syncs += 1;
+        Ok(self.syncs)
+    }
 }
 
 /// A client: one window, and requests sent through it.
-struct Client {
-    server: Server<Fake>,
-    window: Vec<u8>,
+pub(crate) struct Client {
+    pub(crate) server: Server<Fake>,
+    pub(crate) window: Vec<u8>,
 }
 
 impl Client {
@@ -181,30 +334,36 @@ impl Client {
         Self::with(Fake::new())
     }
 
-    fn with(fake: Fake) -> Self {
+    pub(crate) fn with(fake: Fake) -> Self {
         Client {
             server: Server::new(fake),
             window: vec![0; file_system::MAXIMUM_TRANSFER_BYTES],
         }
     }
 
-    fn call(&mut self, operation: u64, handle: u64, len: u64, w1: u64) -> (i64, u64) {
+    pub(crate) fn call(&mut self, operation: u64, handle: u64, len: u64, w1: u64) -> (i64, u64) {
         let w0 = file_system::request(operation, handle, len);
         self.server.handle(w0, w1, &mut self.window)
     }
 
-    fn named(&mut self, operation: u64, handle: u64, name: &[u8], w1: u64) -> (i64, u64) {
+    pub(crate) fn named(
+        &mut self,
+        operation: u64,
+        handle: u64,
+        name: &[u8],
+        w1: u64,
+    ) -> (i64, u64) {
         self.window[..name.len()].copy_from_slice(name);
         self.call(operation, handle, name.len() as u64, w1)
     }
 
-    fn open_directory(&mut self, handle: u64, path: &[u8]) -> i64 {
+    pub(crate) fn open_directory(&mut self, handle: u64, path: &[u8]) -> i64 {
         self.named(file_system::OPENDIR, handle, path, rights::PARENT_RIGHTS)
             .0
     }
 }
 
-fn error_word(e: ErrorNumber) -> i64 {
+pub(crate) fn error_word(e: ErrorNumber) -> i64 {
     error::word(e)
 }
 
