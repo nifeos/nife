@@ -53,6 +53,7 @@ pub(super) fn swish_check_leg(arch: &str) -> bool {
                 Some(Keystrokes::Device),
             ))
         && (one_boot || usb_keyboard_boot(arch))
+        && (one_boot || lease_boots(arch))
 }
 
 /// The boot line the kernel prints when the USB keyboard driver configured a keyboard. Spelled
@@ -197,7 +198,7 @@ fn type_on_the_usb_keyboard(
 
 /// The last `chars` characters of `transcript`, which is what a failed boot prints: the end is
 /// where it stopped.
-fn transcript_tail(transcript: &str, chars: usize) -> String {
+pub(super) fn transcript_tail(transcript: &str, chars: usize) -> String {
     transcript
         .chars()
         .rev()
@@ -299,7 +300,7 @@ fn leg_runner(arch: &str, kvm: bool, uefi_timeout_seconds: u64) -> Command {
 /// **Stop a leg's runner and reap it.** SIGTERM rather than `kill()`'s SIGKILL on x86_64: that
 /// runner is `qemu-bounded.sh`, which forwards TERM to QEMU (the other two runners `exec` the
 /// emulator, so the kill is QEMU's).
-fn stop_runner(child: &mut std::process::Child, x86: bool) {
+pub(super) fn stop_runner(child: &mut std::process::Child, x86: bool) {
     if x86 {
         let _ = Command::new("kill")
             .args(["-TERM", &child.id().to_string()])
@@ -483,6 +484,18 @@ fn drive_the_prompt(
              shell"
         ));
         return Driven::Typed;
+    }
+    // **A boot with a network says so when its lease comes** (milestone 1180 (the boot takes its
+    // DHCP lease when it comes)), which can be after the prompt: wait for it before typing, so the
+    // lines do not land inside a line being typed, and before the claims, which read it. The
+    // keyboard boot has no NIC; x86_64's runner always attaches its `e1000e`.
+    if (x86 || leg.graphics != Some(Keystrokes::Device))
+        && !console.wait_after(0, LEASE_LINE, SWISH_CHECK_BOOT_SECONDS)
+    {
+        failed.push(format!(
+            "no `{LEASE_LINE}` within {SWISH_CHECK_BOOT_SECONDS}s of the banner: the boot's \
+             network stack never reported a lease"
+        ));
     }
     failed.extend(boot_claim_failures(x86, &|| {
         after_hand_over(&transcript_now(&console.seen))
@@ -713,7 +726,7 @@ fn build_leg(arch: &str, fresh: bool) -> bool {
 /// # BUGS
 ///
 /// - The keyboard boot's NIC guard is inert; see nifeos/record:notes/swish-check-boot.md.
-fn swish_check_runner(
+pub(super) fn swish_check_runner(
     arch: &str,
     kvm: bool,
     fresh: bool,
@@ -792,15 +805,17 @@ fn swish_check_runner(
 /// Three views of one stream: `raw` is every byte, for the transcript a person reads; `seen` is
 /// the same with the kernel's progenitor stack gauge taken out, which is what every check reads;
 /// `gauges` is what was taken out, and where. [`GaugeFilter`] says why.
-struct Console {
-    seen: Arc<Mutex<String>>,
-    raw: Arc<Mutex<String>>,
+pub(super) struct Console {
+    pub(super) seen: Arc<Mutex<String>>,
+    pub(super) raw: Arc<Mutex<String>>,
     gauges: Arc<Mutex<Vec<(usize, String)>>>,
 }
 
 impl Console {
     /// Start the reader thread over `stdout`, and hand back the views it fills.
-    fn read(mut stdout: std::process::ChildStdout) -> (Self, std::thread::JoinHandle<()>) {
+    pub(super) fn read(
+        mut stdout: std::process::ChildStdout,
+    ) -> (Self, std::thread::JoinHandle<()>) {
         let console = Self {
             seen: Arc::new(Mutex::new(String::new())),
             raw: Arc::new(Mutex::new(String::new())),
@@ -852,7 +867,7 @@ impl Console {
     /// whole-transcript search finds the first one's echo instantly and the wait returns before the
     /// second line has been read at all, which then types the line after it into a prompt that has
     /// not appeared. That is exactly what the first version of this did.
-    fn wait_after(&self, from: usize, needle: &str, seconds: u64) -> bool {
+    pub(super) fn wait_after(&self, from: usize, needle: &str, seconds: u64) -> bool {
         // `degauge`: a gauge spliced character-by-character into the very bytes being waited
         // for must not defeat an exact search the way it did in #1371 and #1420. See its doc.
         wait_until(seconds, || {
@@ -861,7 +876,7 @@ impl Console {
     }
 
     /// How long the transcript is now, for a later [`Console::wait_after`] to start from.
-    fn mark(&self) -> usize {
+    pub(super) fn mark(&self) -> usize {
         self.seen.lock().expect("transcript lock").len()
     }
 
@@ -873,7 +888,7 @@ impl Console {
     ///
     /// A transcript ending in the bare prompt is the unambiguous "ready": the prompt is out and
     /// nothing has been echoed since.
-    fn wait_for_prompt(&self, seconds: u64) -> bool {
+    pub(super) fn wait_for_prompt(&self, seconds: u64) -> bool {
         wait_until(seconds, || {
             self.seen.lock().expect("transcript lock").ends_with("$ ")
         })
@@ -888,14 +903,21 @@ impl Console {
 /// three, at the line `kernel/src/boot.rs`'s `hand_over` prints. `boot_self_test` runs after it and
 /// kills its subjects on purpose, so their reports come out by thread id
 /// ([`without_deliberate_kills`]); every other kill stays.
-fn after_hand_over(t: &str) -> String {
+pub(super) fn after_hand_over(t: &str) -> String {
     without_deliberate_kills(t.find(X86_HAND_OVER_START).map_or(t, |at| &t[at..]))
 }
 
+/// **What the progenitor says when `net_stack`'s lease comes** (milestone 1180): on a row of its
+/// own above the prompt, whenever the lease comes.
+///
+/// Name: provisional, minted 2026-11-28 (UTC) by lane/1180-lease-when-it-comes.
+pub(super) const LEASE_LINE: &str = "progenitor: network stack up; DHCP leased ";
+
 /// **The progenitor's claims about its own boot**, each read from `now()`, the transcript after
 /// the hand-over as it stands when that claim is checked: one complaint per claim that did not
-/// hold. They are all in the transcript by the time the banner is, because the banner comes from a
-/// shell the progenitor starts afterwards; there is nothing to wait for.
+/// hold. All but the network's are in the transcript by the time the banner is, because the banner
+/// comes from a shell the progenitor starts afterwards; [`drive_the_prompt`] waits for the lease's
+/// first.
 fn boot_claim_failures(x86: bool, now: &dyn Fn() -> String) -> Vec<String> {
     let mut failed = Vec::new();
     // The progenitor's four claims about its own boot, each a positive sentence this gate requires
@@ -942,7 +964,7 @@ fn boot_claim_failures(x86: bool, now: &dyn Fn() -> String) -> Vec<String> {
     // lease named, which under slirp is always its own 10.0.2.3. A boot with no NIC (the
     // keyboard boot) says neither sentence and is not asked.
     let now = now();
-    if now.contains("network stack up; DHCP leased")
+    if now.contains(LEASE_LINE)
         && let Some(complaint) = boot_claim_complaint(
             &now,
             "its name resolver",
