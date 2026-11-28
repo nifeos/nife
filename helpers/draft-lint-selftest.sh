@@ -11,6 +11,10 @@
 # expressions against those outputs with a small evaluator for the operators this file uses, and
 # runs the draft step's script. A step with no `if:` runs only while every earlier step succeeded,
 # which is GitHub's rule, so after the draft step fails the real lint cannot start.
+#
+# ci.yml is parsed by `ruby -ryaml`, the tree's YAML parser (helpers/workflow_parses.py's header says
+# why), and handed to Python as JSON: script/lint's Python uses the standard library alone
+# (helpers/stdlib_imports.py), so it runs on any python3 a lane has.
 
 here="$(CDPATH='' cd -- "$(dirname -- "$0")" && pwd)"
 root="$(dirname "$here")"
@@ -20,12 +24,17 @@ mkdir "$tmp/bin"
 printf '#!/bin/sh\necho "$STUB_DRAFT"\n' >"$tmp/bin/gh"
 chmod +x "$tmp/bin/gh"
 
-PATH="$tmp/bin:$PATH" TMP="$tmp" exec python3 - "$root/.github/workflows/ci.yml" <<'PY'
-import os, re, subprocess, sys
-import yaml
+ruby -ryaml -rjson -e 'print JSON.generate(YAML.safe_load(File.read(ARGV[0]), aliases: true))' \
+    "$root/.github/workflows/ci.yml" >"$tmp/ci.json" || {
+    echo "draft-lint-selftest.sh: could not read ci.yml with \`ruby -ryaml\` (script/bootstrap installs ruby)" >&2
+    exit 1
+}
+
+PATH="$tmp/bin:$PATH" TMP="$tmp" exec python3 - "$tmp/ci.json" <<'PY'
+import json, os, re, subprocess, sys
 
 me = "draft-lint-selftest.sh"
-wf = yaml.safe_load(open(sys.argv[1]))
+wf = json.load(open(sys.argv[1]))
 gate, lint = wf["jobs"]["gate"], wf["jobs"]["lint"]
 failed = []
 

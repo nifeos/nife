@@ -126,6 +126,8 @@ review-status	1	-	-	1	-	both	crate reviews keep one closed set of finding states
 -	1	-	-	0	-	code	the shared scope/architect-label merge-base resolution
 -	1	-	-	0	-	code	a pull request skips the heavy gates unless it carries full-ci
 -	1	-	-	0	-	code	a pull request proves when it changes a Kani harness
+-	1	-	-	0	-	code	a draft's lint fails and a ready pull request's lint runs
+-	1	-	-	1	-	code	the tooling's Python imports only the standard library
 -	1	-	-	0	-	code	format values move with their version constants
 -	1	-	-	0	-	both	the first cut's programs declare what they link
 -	1	-	-	1	-	both	em-dashes
