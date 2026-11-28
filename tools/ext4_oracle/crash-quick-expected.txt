@@ -4,7 +4,7 @@
 #
 # - The cuts inside the mount's first transaction (writes 1 to 5): rsext4 sets needs_recovery
 #   through the journal, so the journal holds a transaction before the superblock on disk says to
-#   replay it, and e2fsck reports it. partsfoundry/rsext4#ISSUE.
+#   replay it, and e2fsck reports it. partsfoundry/rsext4#75.
 #
 # Name: provisional, minted 2026-11-28 (UTC) by milestone/997-ext4-crash-sweeps.
 power-cut	17	16	2	1	0
