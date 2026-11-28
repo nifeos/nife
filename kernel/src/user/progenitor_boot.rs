@@ -747,8 +747,8 @@ fn grant_virtual_io_net(tid: crate::thread::ThreadId) -> Option<VirtualIoBootGra
 /// `Stack` endpoint carries every right, as the progenitor's own retype of it does on the virtio
 /// path, and so does the lease endpoint: the progenitor takes it as its spawn endpoint, and the
 /// stack's copy carries `spawn_protocol::LEASE_BADGE`, so the lease reaches the spawn loop whenever
-/// it comes, as it does on the virtio path (milestone 1180). Never both. See
-/// [`boot_e1000e_network`].
+/// it comes, as it does on the virtio path (milestone 1180 (the boot takes its DHCP lease when it
+/// comes)). Never both. See [`boot_e1000e_network`].
 fn grant_kernel_network_stack(tid: crate::thread::ThreadId, no_virtual_io_net: bool) {
     let kernel_stack = if no_virtual_io_net {
         let e1000e = boot_e1000e_network().map(|w| (w.stack, w.report));

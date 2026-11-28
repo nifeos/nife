@@ -173,11 +173,12 @@ const RECLAIM_ATTEMPTS: usize = 64;
 /// **Build `net_stack` from the NIC trio**, its report endpoint `report`, a `WRITE` copy of the
 /// spawn endpoint badged [`spawn_protocol::LEASE_BADGE`]. Returns the full-rights endpoint its
 /// clients `CALL`, which this process keeps. The lease is not waited for: it arrives in the spawn
-/// loop whenever DHCP answers (milestone 1180), and a client's `CALL` before then waits in the
-/// stack's queue. The endowment is `kernel::user::virtual_io_service::wire_net_server`'s, slot for
-/// slot, with `socket_contract::NO_PORT_GRANT`. The caller deletes the trio and `report`; this
-/// deletes everything else it made but the endpoint. Failures trap: one means the boot's
-/// arithmetic is wrong.
+/// loop whenever DHCP answers (milestone 1180 (the boot takes its DHCP lease when it comes)), and a
+/// client's `CALL` before then waits in the stack's queue. The endowment is
+/// `kernel::user::virtual_io_service::wire_net_server`'s, slot for slot, with
+/// `socket_contract::NO_PORT_GRANT`. The caller deletes the trio and `report`; this deletes
+/// everything else it made but the endpoint. Failures trap: one means the boot's arithmetic is
+/// wrong.
 pub(super) fn build_net_stack(
     ut: u64,
     program: &static_elf::Elf,

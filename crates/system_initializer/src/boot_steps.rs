@@ -106,7 +106,7 @@ pub(super) struct DeviceServices {
     /// The stack's full-rights client endpoint.
     pub(super) network: Option<u64>,
     /// The spawn endpoint, when the network needed it early: the stack's lease report is a badged
-    /// copy of it (milestone 1180).
+    /// copy of it (milestone 1180 (the boot takes its DHCP lease when it comes)).
     pub(super) spawn_ep: Option<u64>,
     /// The name resolver, built and waiting for the lease to name its server (milestones 892
     /// and 1180).

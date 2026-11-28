@@ -127,8 +127,9 @@ pub(crate) enum NotAtBoot {
 /// refusal a boot wants and a test does not ([`NotAtBoot::Unproven`]).
 ///
 /// `kernel::user::boot_progenitor` calls it when there is no virtio-net NIC. The lease goes to the
-/// progenitor's spawn loop whenever it comes (milestone 1180), so the prompt waits on neither the
-/// link nor DHCP; [`Absent::NoLink`] spares a port with no link a stack that could never lease.
+/// progenitor's spawn loop whenever it comes (milestone 1180 (the boot takes its DHCP lease when it
+/// comes)), so the prompt waits on neither the link nor DHCP; [`Absent::NoLink`] spares a port with
+/// no link a stack that could never lease.
 pub(crate) fn start_for_boot(image: &'static [u8]) -> Result<Wiring, NotAtBoot> {
     let dev = crate::pci::find_e1000e_device().ok_or(NotAtBoot::Absent(Absent::NoController))?;
     if ::e1000e::platform_controller_hub::is_platform_controller_hub_device(dev.device)

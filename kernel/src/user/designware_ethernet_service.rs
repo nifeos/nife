@@ -485,7 +485,8 @@ fn spawn_server(image: &'static [u8], listen_grant: u64, found: Found) -> Wiring
                 arg1, // the DMA region's physical base
                 arg2: listen_grant,
                 // Slot 0, badged so the lease reaches the progenitor's spawn loop as one: the
-                // progenitor takes slot 30 as its spawn endpoint (milestone 1180).
+                // progenitor takes slot 30 as its spawn endpoint (milestone 1180 (the boot takes
+                // its DHCP lease when it comes)).
                 grants: &[rendezvous_capability_badged(
                     report,
                     Rights::WRITE,

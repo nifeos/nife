@@ -151,8 +151,8 @@ pub(super) struct SpawnEndpoint {
     resolving: [Option<u64>; domain_name_resolution_contract::MAXIMUM_GRANTS],
 }
 
-/// **What the spawn loop does with `net_stack`'s lease** (milestone 1180): where it says so, and the
-/// resolver the lease's name server starts.
+/// **What the spawn loop does with `net_stack`'s lease** (milestone 1180 (the boot takes its DHCP
+/// lease when it comes)): where it says so, and the resolver the lease's name server starts.
 ///
 /// Name: provisional, milestone 1180's lane, 2026-11-28 (UTC).
 pub(super) struct Lease {

@@ -181,9 +181,10 @@ pub struct BootEndowment {
     pub net_stack_ep: u64,
     /// **The spawn endpoint, unretyped**, every right a spawn endpoint needs: the kernel gave
     /// `net_stack` a copy badged [`program_table::spawn_protocol::LEASE_BADGE`], so its DHCP lease
-    /// reaches the spawn loop whenever it comes, as on a stack this process built (milestone 1180).
-    /// [`boot`](crate::boot) takes it as the spawn channel's first endpoint. Granted with
-    /// [`net_stack_ep`](BootEndowment::net_stack_ep) and never without it.
+    /// reaches the spawn loop whenever it comes, as on a stack this process built (milestone 1180
+    /// (the boot takes its DHCP lease when it comes)). [`boot`](crate::boot) takes it as the spawn
+    /// channel's first endpoint. Granted with [`net_stack_ep`](BootEndowment::net_stack_ep) and
+    /// never without it.
     ///
     /// Name: provisional, milestone 198's lane, 2026-10-05 (UTC).
     pub net_stack_report: u64,
