@@ -43,9 +43,10 @@ fn call(slot: u64, method: u64, a0: u64, a1: u64, a2: u64) -> Result<i64, Error>
 /// two one-page capabilities besides, one inside the run and one on the neighbor. The main thread
 /// maps the run, then the neighbor, into a fresh space and revokes the run through the dispatcher.
 ///
-/// Falsification: each assertion fails against the one-page reading it replaces. A `MAP_INTO` that
-/// took the count as 1 leaves pages 1 and 2 unmapped; a revoke that swept only `phys` leaves pages
-/// 1 and 2 mapped and the receiver's one-page copy inside the run alive.
+/// Falsification: falsified on aarch64 three ways (lane/811-device-frame-run, 2026-11-28 UTC).
+/// `MAP_INTO` reading a count of 1 fails "page 1 of the run is not mapped"; the take-back unmapping
+/// only its first page fails "page 1 of the run is still mapped"; and its sweep matching by
+/// equality fails "a one-page capability inside the run survived".
 #[test_case]
 fn a_device_frame_run_maps_travels_and_is_revoked_whole() {
     const RUN: u64 = 3;
