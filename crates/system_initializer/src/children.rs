@@ -170,18 +170,20 @@ pub(super) fn reclaim(region: u64) {
 ///   "How many times `reclaim` retries", `nifeos/record:notes/system-initializer/children.md`).
 const RECLAIM_ATTEMPTS: usize = 64;
 
-/// **Build `net_stack` from the NIC trio and wait for its DHCP lease.** Returns `(stack, lease,
-/// name server)`: the full-rights endpoint its clients `CALL`, which this process keeps, the IPv4
-/// address `net_stack` reported, big-endian in the low 32 bits, and the lease's name server in
-/// `socket_contract::lease`'s encoding. The endowment is
-/// `kernel::user::virtual_io_service::wire_net_server`'s, slot for slot, with
-/// `socket_contract::NO_PORT_GRANT`. The caller deletes the trio; this deletes everything else it
-/// made but the endpoint. Failures trap: one means the boot's arithmetic is wrong.
+/// **Build `net_stack` from the NIC trio**, its report endpoint `report`, a `WRITE` copy of the
+/// spawn endpoint badged [`spawn_protocol::LEASE_BADGE`]. Returns the full-rights endpoint its
+/// clients `CALL`, which this process keeps. The lease is not waited for: it arrives in the spawn
+/// loop whenever DHCP answers (milestone 1180), and a client's `CALL` before then waits in the
+/// stack's queue. The endowment is `kernel::user::virtual_io_service::wire_net_server`'s, slot for
+/// slot, with `socket_contract::NO_PORT_GRANT`. The caller deletes the trio and `report`; this
+/// deletes everything else it made but the endpoint. Failures trap: one means the boot's
+/// arithmetic is wrong.
 pub(super) fn build_net_stack(
     ut: u64,
     program: &static_elf::Elf,
     g: &BootEndowment,
-) -> (u64, u64, u64) {
+    report: u64,
+) -> u64 {
     let mapped = map_page_frame(g.virtual_io_net_dma, NET_DMA_PEEK_VA, true, ut);
     must_ok(mapped);
     // SAFETY: just mapped read/write, one page; the offset is inside it and outside
@@ -197,10 +199,6 @@ pub(super) fn build_net_stack(
     // Read; the rings are `net_stack`'s from here, so our view of them goes (milestone 95).
     process_builder::give_up_own_page(NET_DMA_PEEK_VA);
     let stack = must(retype_into_kernel_object_from(
-        ut,
-        moho_abi::object_type::RENDEZVOUS,
-    ));
-    let report = must(retype_into_kernel_object_from(
         ut,
         moho_abi::object_type::RENDEZVOUS,
     ));
@@ -247,76 +245,123 @@ pub(super) fn build_net_stack(
         socket_contract::NO_PORT_GRANT,
     ));
     capability_delete(budget);
-    // Its only message here, sent blocking: it serves nobody until this receive takes it.
-    let (lease, name_server, _) = receive(report);
-    capability_delete(report);
-    (stack, lease, name_server)
+    stack
 }
 
-/// **Measure `domain_name_resolver` and build it**, or `None` when the table does not vouch for it. Never
-/// inlined, so the measured image stays out of [`boot`](crate::boot)'s frame, which the spawn
-/// service runs inside for the life of the boot ([`graphical_terminal_grants`]' reason).
-/// `None` too with no stack, no entropy (it asks nothing without unguessable ids), or a lease that
-/// named no name server. `network` is `(stack, lease, name server)`, the server in
-/// `socket_contract::lease`'s encoding.
+/// **Measure `domain_name_resolver` and build it, not yet started**, or `None` when the table does
+/// not vouch for it. Never inlined, so the measured image stays out of [`boot`](crate::boot)'s
+/// frame, which the spawn service runs inside for the life of the boot
+/// ([`graphical_terminal_grants`]' reason). `None` too with no stack or no entropy (it asks
+/// nothing without unguessable ids). Built now because the untyped it is built from is given away
+/// before the prompt; started at the lease, which names the server it asks
+/// ([`UnstartedResolver::start`]).
 #[inline(never)]
-pub(super) fn start_domain_name_resolver(
+pub(super) fn build_domain_name_resolver_for_boot(
     (fs, table, ut): (&nifefs::Fs<'static>, &str, u64),
-    network: Option<(u64, u64, u64)>,
+    stack: Option<u64>,
     entropy: Option<u64>,
-) -> Option<u64> {
-    let (stack, _, name_server) = network?;
-    let server = socket_contract::lease::word_to_ipv4(name_server)?;
+) -> Option<UnstartedResolver> {
     let program = measured(fs, table, "domain_name_resolver").elf?;
-    Some(build_domain_name_resolver(
-        ut, &program, stack, entropy?, server,
-    ))
+    Some(build_domain_name_resolver(ut, &program, stack?, entropy?))
 }
 
-/// **What the boot says about its network**: the lease `net_stack` reported, so the line is
-/// evidence rather than an intention, and the name server the resolver asks, or why there is no
-/// resolver. Silent on a boot with no network.
-pub(super) fn announce_network(term_ep: u64, network: Option<(u64, u64, u64)>, resolver: bool) {
-    let Some((_, lease, name_server)) = network else {
-        return;
-    };
+/// **A `domain_name_resolver` built and waiting for the lease** (milestone 1180): the child and its
+/// unbadged endpoint.
+///
+/// Name: provisional, milestone 1180's lane, 2026-11-28 (UTC).
+pub(super) struct UnstartedResolver {
+    child: supervision_contract::Child,
+    service: u64,
+}
+
+impl UnstartedResolver {
+    /// **Start it asking `name_server`**, the lease's, in `socket_contract::lease`'s encoding, on
+    /// port 53 over UDP (TCP when a reply is truncated). Returns its unbadged endpoint, which this
+    /// process keeps: each resolving job's badged copy is minted from it, and the grant and the
+    /// forget are sent through it. `None` when the lease named no name server, and then the child
+    /// and its endpoint are deleted.
+    ///
+    /// # BUGS
+    ///
+    /// - A resolver deleted unstarted leaves its pages spent: the untyped they came from was
+    ///   given away before the prompt.
+    pub(super) fn start(self, name_server: u64) -> Option<u64> {
+        use domain_name_resolution_contract::endowment;
+        let Some(server) = socket_contract::lease::word_to_ipv4(name_server) else {
+            process_builder::forget_thread_control_block(self.child.tcb);
+            capability_delete(self.service);
+            return None;
+        };
+        must_ok(start_child(
+            self.child,
+            endowment::server(server),
+            endowment::port_and_transport(53, endowment::TRANSPORT_UDP),
+            0,
+        ));
+        Some(self.service)
+    }
+}
+
+/// **The two lines the boot says when its lease comes**: the address `net_stack` reported, so the
+/// line is evidence rather than an intention, and the name server the resolver asks, or why there
+/// is no resolver. The shell owns the terminal by now and edits its line raw, so the lines go to
+/// the console as the kernel's do (`system_log_contract::console`): it writes them on a row of
+/// their own and redraws the prompt and whatever was typed beneath them.
+pub(super) fn announce_lease(console: u64, lease: u64, name_server: Option<u64>) {
     let mut line = [0u8; 80];
     let head = b"progenitor: network stack up; DHCP leased ";
     line[..head.len()].copy_from_slice(head);
     let mut n = head.len();
     n += render_ipv4(lease as u32, &mut line[n..]);
     line[n] = b'\n';
-    announce(term_ep, &line[..n + 1]);
-    if resolver {
+    kernel_line(console, &line[..n + 1]);
+    if let Some(name_server) = name_server {
         let head = b"progenitor: name resolver up; asks ";
         line[..head.len()].copy_from_slice(head);
         let mut n = head.len();
         n += render_ipv4(name_server as u32, &mut line[n..]);
         let tail = b", the lease's name server\n";
         line[n..n + tail.len()].copy_from_slice(tail);
-        announce(term_ep, &line[..n + tail.len()]);
+        kernel_line(console, &line[..n + tail.len()]);
     } else {
-        announce(
-            term_ep,
+        kernel_line(
+            console,
             b"progenitor: no name resolver (no lease name server, no entropy, or not vouched); \
               programs here resolve no names\n",
         );
     }
+    user_mode_runtime::send(
+        console,
+        system_log_contract::console::OPERATION_FLUSH << 56,
+        0,
+        0,
+    );
 }
 
-/// **Build `domain_name_resolver` on the booted system's stack**, told to ask `server`, the
-/// lease's name server, on port 53 over UDP (TCP when a reply is truncated). Returns its unbadged
-/// endpoint, which this process keeps: each resolving job's badged copy is minted from it, and the
-/// grant and the forget are sent through it. The endowment is the kernel harness's
-/// (`name_resolver_tests::start_resolver`), slot for slot, but for the server. Failures trap, for
-/// [`build_net_stack`]'s reason.
-pub(super) fn build_domain_name_resolver(
+/// `bytes`, newline included, to the console sixteen at a time, a kernel chunk's shape.
+fn kernel_line(console: u64, bytes: &[u8]) {
+    for chunk in bytes.chunks(16) {
+        let mut w = [0u8; 16];
+        w[..chunk.len()].copy_from_slice(chunk);
+        let (lo, hi) = w.split_at(8);
+        user_mode_runtime::send(
+            console,
+            system_log_contract::console::chunk(chunk.len()),
+            u64::from_le_bytes(lo.try_into().unwrap_or_default()),
+            u64::from_le_bytes(hi.try_into().unwrap_or_default()),
+        );
+    }
+}
+
+/// **Build `domain_name_resolver` on the booted system's stack**, not yet started. The endowment
+/// is the kernel harness's (`name_resolver_tests::start_resolver`), slot for slot. Failures trap,
+/// for [`build_net_stack`]'s reason.
+fn build_domain_name_resolver(
     ut: u64,
     program: &static_elf::Elf,
     stack: u64,
     entropy: u64,
-    server: [u8; 4],
-) -> u64 {
+) -> UnstartedResolver {
     use domain_name_resolution_contract::endowment;
     let service = must(retype_into_kernel_object_from(
         ut,
@@ -344,14 +389,8 @@ pub(super) fn build_domain_name_resolver(
             ..ChildEndowment::new(Retention::Nothing)
         },
     ));
-    must_ok(start_child(
-        child,
-        endowment::server(server),
-        endowment::port_and_transport(53, endowment::TRANSPORT_UDP),
-        0,
-    ));
     capability_delete(budget);
-    service
+    UnstartedResolver { child, service }
 }
 
 /// **What a `graphical_terminal` session is made of, measured, and whether this boot can launch

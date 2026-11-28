@@ -39,7 +39,7 @@ use contract::device::{layout, registers};
 use super::*;
 use crate::capability_object::{
     INTERFACE_RIGHTS, Rights, memory_region_capability, notification_capability,
-    rendezvous_capability, timer_capability,
+    rendezvous_capability, rendezvous_capability_badged, timer_capability,
 };
 use crate::sched::RendezvousId;
 use crate::user::holding::Holding;
@@ -484,7 +484,13 @@ fn spawn_server(image: &'static [u8], listen_grant: u64, found: Found) -> Wiring
                 arg0, // `driver_process_contract::designware_ethernet::Handoff`: the role tag and the MAC address
                 arg1, // the DMA region's physical base
                 arg2: listen_grant,
-                grants: &[rendezvous_capability(report, Rights::WRITE)], // slot 0
+                // Slot 0, badged so the lease reaches the progenitor's spawn loop as one: the
+                // progenitor takes slot 30 as its spawn endpoint (milestone 1180).
+                grants: &[rendezvous_capability_badged(
+                    report,
+                    Rights::WRITE,
+                    program_table::spawn_protocol::LEASE_BADGE,
+                )],
                 maps: &maps,
                 windows: &[
                     startup_page_contract::Window {

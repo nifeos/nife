@@ -745,8 +745,10 @@ fn grant_virtual_io_net(tid: crate::thread::ThreadId) -> Option<VirtualIoBootGra
 /// On an `e1000e` (milestone 198's rung 3a), or on riscv64 on radon's Ethernet port (milestone 53
 /// (the board's own peripherals), gated by `designware_ethernet_service::PROVEN_ON_SILICON`). The
 /// `Stack` endpoint carries every right, as the progenitor's own retype of it does on the virtio
-/// path, and the lease endpoint `READ`: the progenitor receives the lease itself, so both paths
-/// reach the prompt the same way. Never both. See [`boot_e1000e_network`].
+/// path, and so does the lease endpoint: the progenitor takes it as its spawn endpoint, and the
+/// stack's copy carries `spawn_protocol::LEASE_BADGE`, so the lease reaches the spawn loop whenever
+/// it comes, as it does on the virtio path (milestone 1180). Never both. See
+/// [`boot_e1000e_network`].
 fn grant_kernel_network_stack(tid: crate::thread::ThreadId, no_virtual_io_net: bool) {
     let kernel_stack = if no_virtual_io_net {
         let e1000e = boot_e1000e_network().map(|w| (w.stack, w.report));
@@ -766,7 +768,7 @@ fn grant_kernel_network_stack(tid: crate::thread::ThreadId, no_virtual_io_net: b
         assert_eq!(s29, 29);
         let s30 = crate::sched::thread_control_block_insert_capability(
             tid,
-            rendezvous_capability(report, Rights::READ),
+            rendezvous_capability(report, INTERFACE_RIGHTS),
             Some(30),
         )
         .expect("insert the kernel-built stack's lease endpoint");

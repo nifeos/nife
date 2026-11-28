@@ -103,10 +103,14 @@ pub(super) struct DeviceServices {
     pub(super) screen: GraphicalTerminalCapabilities,
     pub(super) has_screen: bool,
     pub(super) entropy: Entropy,
-    /// `(stack, lease, the lease's name server)`.
-    pub(super) network: Option<(u64, u64, u64)>,
-    /// The name resolver's unbadged endpoint, if this boot started one (milestone 892).
-    pub(super) resolver: Option<u64>,
+    /// The stack's full-rights client endpoint.
+    pub(super) network: Option<u64>,
+    /// The spawn endpoint, when the network needed it early: the stack's lease report is a badged
+    /// copy of it (milestone 1180).
+    pub(super) spawn_ep: Option<u64>,
+    /// The name resolver, built and waiting for the lease to name its server (milestones 892
+    /// and 1180).
+    pub(super) resolver: Option<UnstartedResolver>,
 }
 
 /// The terminal contract's endpoint and the shell's two pages, which the progenitor retypes.
@@ -115,6 +119,9 @@ pub(super) struct Terminal {
     pub(super) ep: u64,
     pub(super) out: u64,
     pub(super) input: u64,
+    /// The console's request endpoint, kept on a boot with a network: the lease's lines go to it
+    /// as kernel lines do, so they land on a row of their own above the prompt (milestone 1180).
+    pub(super) console: Option<u64>,
 }
 
 /// The spawn channel and the supervision endpoint every job is born holding.
@@ -335,13 +342,14 @@ pub(super) fn start_device_services(
     // Entropy and the network before the terminal plumbing is retyped: their trios are kernel
     // grants, and held across the plumbing's six retypes they raise the early peak.
     let entropy = start_entropy(g, ut, ent_elf, kernel_built_entropy);
-    let network = start_network(g, ut, net_elf);
-    let resolver = start_domain_name_resolver((fs, table, ut), network, entropy.client);
+    let (network, spawn_ep) = start_network(g, ut, net_elf);
+    let resolver = build_domain_name_resolver_for_boot((fs, table, ut), network, entropy.client);
     DeviceServices {
         screen,
         has_screen,
         entropy,
         network,
+        spawn_ep,
         resolver,
     }
 }
@@ -464,19 +472,33 @@ fn start_virtual_io_entropy(
 }
 
 /// Build `net_stack` on a granted virtio-net device, or take the stack the kernel built on an
-/// `e1000e`, and wait for its DHCP lease, which blocks the boot. `Some((endpoint, lease, name
-/// server))` when the boot has a network. The NIC trio is released on every path. See
-/// `nifeos/record:notes/system-initializer/the-boot-order.md`, "The device services".
+/// `e1000e`. Neither waits for DHCP: the lease reaches the spawn loop on the spawn endpoint,
+/// badged [`spawn_protocol::LEASE_BADGE`], whenever it comes (milestone 1180). Returns the stack's
+/// endpoint and the spawn endpoint, both `None` on a boot with no network. The NIC trio is
+/// released on every path. See `nifeos/record:notes/system-initializer/the-boot-order.md`, "The
+/// device services".
 #[inline(never)]
 fn start_network(
     g: &BootEndowment,
     ut: u64,
     net_elf: Option<&static_elf::Elf<'static>>,
-) -> Option<(u64, u64, u64)> {
-    let mut network: Option<(u64, u64, u64)> = None;
+) -> (Option<u64>, Option<u64>) {
     if is_granted(g.virtual_io_net) {
+        let mut built = (None, None);
         if let Some(net_program) = net_elf {
-            network = Some(build_net_stack(ut, net_program, g));
+            let spawn_ep = must(retype_into_kernel_object_from(
+                ut,
+                moho_abi::object_type::RENDEZVOUS,
+            ));
+            let report = must(client_windows::badged(
+                spawn_ep,
+                spawn_protocol::LEASE_BADGE,
+            ));
+            built = (
+                Some(build_net_stack(ut, net_program, g, report)),
+                Some(spawn_ep),
+            );
+            capability_delete(report);
         }
         for trio in [
             g.virtual_io_net_interrupt,
@@ -485,24 +507,25 @@ fn start_network(
         ] {
             capability_delete(trio);
         }
+        built
     } else if is_granted(g.net_stack_ep) {
-        let (lease, server, _) = receive(g.net_stack_report);
-        capability_delete(g.net_stack_report);
-        network = Some((g.net_stack_ep, lease, server));
+        (Some(g.net_stack_ep), Some(g.net_stack_report))
+    } else {
+        (None, None)
     }
-    network
 }
 
 /// Retype the terminal plumbing and build what prints: the console, the system log service and
 /// the line discipline. The pair is the console's two device facts: whether the kernel wired a
 /// screen, and the UART's register shape (`moho_abi::uart`). Returns the terminal endpoint, which the
 /// line discipline serves and every keystroke source and the shell hold `WRITE` on
-/// (`nifeos/record:notes/terminal-contract.md`), and the shell's two pages.
+/// (`nifeos/record:notes/terminal-contract.md`), the shell's two pages, and the console's request
+/// endpoint when `keep_console`.
 #[inline(never)]
 pub(super) fn start_terminal_stack(
     g: &BootEndowment,
     ut: u64,
-    (has_screen, uart_shape): (bool, u64),
+    (has_screen, uart_shape, keep_console): (bool, u64, bool),
     con_elf: &static_elf::Elf<'static>,
     log_elf: Option<&static_elf::Elf<'static>>,
     ts_elf: &static_elf::Elf<'static>,
@@ -517,7 +540,7 @@ pub(super) fn start_terminal_stack(
         moho_abi::object_type::RENDEZVOUS,
     ));
 
-    {
+    let console = {
         let request = must(retype_into_kernel_object_from(
             ut,
             moho_abi::object_type::RENDEZVOUS,
@@ -538,7 +561,8 @@ pub(super) fn start_terminal_stack(
         );
         start_system_log(g, ut, log_elf, request);
 
-        // The console's only client; everyone else prints through the line discipline.
+        // The console's only client; everyone else prints through the line discipline, but for
+        // the kernel's lines and the lease's, which arrive as kernel lines.
         build_terminal(
             ut,
             ut,
@@ -558,15 +582,23 @@ pub(super) fn start_terminal_stack(
             ],
         );
 
-        // Both children hold their own copies; freed now to lower the shell's peak.
-        for c in [request, reply, con_shared] {
+        // Both children hold their own copies; freed now to lower the shell's peak. The request
+        // endpoint stays on a boot with a network, for the lease's lines.
+        for c in [reply, con_shared] {
             capability_delete(c);
         }
-    }
+        if keep_console {
+            Some(request)
+        } else {
+            capability_delete(request);
+            None
+        }
+    };
     Terminal {
         ep: term_ep,
         out: term_out,
         input: term_in,
+        console,
     }
 }
 
@@ -847,13 +879,16 @@ pub(super) fn start_keystroke_sources(
 /// Retype the spawn channel and the supervision endpoint, after the drivers are built: held
 /// through the driver builds, they would raise the early peak. The progenitor keeps `deaths` only
 /// for its `GRANT`, to place a `READ` view in each job's fault slot; `job_undertaker` receives
-/// on it.
+/// on it. `spawn_ep` is the one the network took early, which the stack's lease report is a
+/// badged copy of ([`DeviceServices::spawn_ep`]).
 #[inline(never)]
-pub(super) fn retype_spawn_channel(ut: u64) -> SpawnChannel {
-    let spawn_ep = must(retype_into_kernel_object_from(
-        ut,
-        moho_abi::object_type::RENDEZVOUS,
-    ));
+pub(super) fn retype_spawn_channel(ut: u64, spawn_ep: Option<u64>) -> SpawnChannel {
+    let spawn_ep = spawn_ep.unwrap_or_else(|| {
+        must(retype_into_kernel_object_from(
+            ut,
+            moho_abi::object_type::RENDEZVOUS,
+        ))
+    });
     let result_ep = must(retype_into_kernel_object_from(
         ut,
         moho_abi::object_type::RENDEZVOUS,

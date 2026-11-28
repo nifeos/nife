@@ -1622,6 +1622,7 @@ dependencies = [
  "static_elf",
  "std_runtime_contract",
  "supervision_contract",
+ "system_log_contract",
  "terminal_contract",
  "user_mode_runtime",
  "video_terminal",

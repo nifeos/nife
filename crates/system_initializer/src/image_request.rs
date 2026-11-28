@@ -94,15 +94,18 @@ pub(super) fn copy_args(
 }
 
 /// **The spawn endpoint, as the spawn loop reads it**: shell requests, `job_undertaker`'s reaps
-/// ([`spawn_protocol::UNDERTAKER_BADGE`]) and installer holders ([`spawn_protocol::installer_badge`]).
-/// Every receive takes reaps out of the way and keeps another sender's first message, and a short
-/// pool waits for owed reaps ([`SpawnEndpoint::split`]). See `nifeos/record:notes/system-initializer/children.md`.
+/// ([`spawn_protocol::UNDERTAKER_BADGE`]), `net_stack`'s lease ([`spawn_protocol::LEASE_BADGE`])
+/// and installer holders ([`spawn_protocol::installer_badge`]). Every receive takes reaps and the
+/// lease out of the way and keeps another sender's first message, and a short pool waits for owed
+/// reaps ([`SpawnEndpoint::split`]). See `nifeos/record:notes/system-initializer/children.md`.
 ///
 /// # BUGS
 ///
 /// - A job that answers and then does not exit holds that wait, and `^C` cannot reach it.
 /// - [`STASHED`] first messages at once; one more is dropped and its sender's follow-ups refused.
 ///   Only a pipeline of that many installer holders reaches it.
+/// - The lease's lines reach the console sixteen bytes a message, as the kernel's do, and a kernel
+///   line sent in the same moment can be spliced into one of them.
 ///
 /// **The approvals one boot's table holds** (milestone 911): the delegated badges this boot
 /// can place, each a name the store's file is read by. A ninth is refused at spawn, as a fifth
@@ -138,12 +141,26 @@ pub(super) struct SpawnEndpoint {
     /// the kernel)). Never `0`, which is "unlabeled".
     next_label: u64,
     /// **The name resolver's unbadged endpoint** (milestone 892 (a std program at the prompt holds
-    /// the network and a resolver)), or `None` on a boot that started none.
+    /// the network and a resolver)), or `None` on a boot that started none or before the lease.
     pub(super) resolver: Option<u64>,
+    /// What the lease needs when it comes.
+    lease: Lease,
     /// The label of the job each resolver badge is granted to: badge `i + 1` for entry `i`, so a
     /// badge names its entry and no two live jobs share one. Forgotten at the job's reap, which is
     /// when nothing holds the badge any more.
     resolving: [Option<u64>; domain_name_resolution_contract::MAXIMUM_GRANTS],
+}
+
+/// **What the spawn loop does with `net_stack`'s lease** (milestone 1180): where it says so, and the
+/// resolver the lease's name server starts.
+///
+/// Name: provisional, milestone 1180's lane, 2026-11-28 (UTC).
+pub(super) struct Lease {
+    /// The console's request endpoint, which the lease's lines are sent to as kernel lines are;
+    /// `None` leaves the lease unsaid.
+    pub(super) console: Option<u64>,
+    /// The resolver built at boot, until the lease starts it.
+    pub(super) resolver: Option<UnstartedResolver>,
 }
 
 /// How many first messages [`SpawnEndpoint`] keeps from senders it is not serving.
@@ -167,7 +184,7 @@ enum NoGrant {
 const INSTALLER_HOLDERS: usize = 4;
 
 impl SpawnEndpoint {
-    pub(super) fn new(ep: u64, files: Option<u64>, resolver: Option<u64>) -> Self {
+    pub(super) fn new(ep: u64, files: Option<u64>, lease: Lease) -> Self {
         Self {
             approvals: [None; APPROVALS_MAXIMUM],
             ep,
@@ -180,7 +197,8 @@ impl SpawnEndpoint {
             abandoned: false,
             replies: [None; INSTALLER_HOLDERS],
             next_label: 1,
-            resolver,
+            resolver: None,
+            lease,
             resolving: [None; domain_name_resolution_contract::MAXIMUM_GRANTS],
         }
     }
@@ -386,6 +404,29 @@ impl SpawnEndpoint {
         }
     }
 
+    /// **Take a message no request is made of out of the way**: a reap or the lease. `false` for
+    /// anything else, which is the caller's.
+    fn aside(&mut self, badge: u64, w0: u64, w1: u64) -> bool {
+        match badge {
+            spawn_protocol::UNDERTAKER_BADGE => self.reaped(w0),
+            spawn_protocol::LEASE_BADGE => self.leased(w0, w1),
+            _ => return false,
+        }
+        true
+    }
+
+    /// **`net_stack`'s DHCP lease came** (milestone 1180): `address` and `name_server` in
+    /// `socket_contract::lease`'s encoding. Starts the resolver on the lease's name server and says
+    /// both. A second lease is said again and starts nothing.
+    fn leased(&mut self, address: u64, name_server: u64) {
+        if let Some(unstarted) = self.lease.resolver.take() {
+            self.resolver = unstarted.start(name_server);
+        }
+        if let Some(console) = self.lease.console {
+            announce_lease(console, address, self.resolver.map(|_| name_server));
+        }
+    }
+
     /// The first message of the next request, and the badge it came with: `0` for the shell,
     /// [`spawn_protocol::installer_badge`] for an installer holder. Every later receive in the request
     /// takes only that sender's messages.
@@ -401,8 +442,7 @@ impl SpawnEndpoint {
                 let Message {
                     w0, w1, w2, badge, ..
                 } = receive_message(self.ep).into_message();
-                if badge == spawn_protocol::UNDERTAKER_BADGE {
-                    self.reaped(w0);
+                if self.aside(badge, w0, w1) {
                     continue;
                 }
                 break (w0, w1, w2, badge);
@@ -427,8 +467,7 @@ impl SpawnEndpoint {
             let Message {
                 w0, w1, w2, badge, ..
             } = receive_message(self.ep).into_message();
-            if badge == spawn_protocol::UNDERTAKER_BADGE {
-                self.reaped(w0);
+            if self.aside(badge, w0, w1) {
                 continue;
             }
             if badge != self.serving {
@@ -456,11 +495,11 @@ impl SpawnEndpoint {
                 badge,
                 ..
             } = receive_capability_message(self.ep).into_message();
-            if badge == spawn_protocol::UNDERTAKER_BADGE {
+            if badge == spawn_protocol::UNDERTAKER_BADGE || badge == spawn_protocol::LEASE_BADGE {
                 if slot != moho_abi::rendezvous::NO_CAPABILITY {
                     capability_delete(slot);
                 }
-                self.reaped(w0);
+                self.aside(badge, w0, w1);
                 continue;
             }
             if badge != self.serving {
@@ -492,7 +531,11 @@ impl SpawnEndpoint {
         let Message {
             w0, w1, w2, badge, ..
         } = receive_message(self.ep).into_message();
-        if badge == spawn_protocol::UNDERTAKER_BADGE {
+        if badge == spawn_protocol::LEASE_BADGE {
+            // Not a reap, but the lease can start the resolver a wait for a badge is short of.
+            self.leased(w0, w1);
+            true
+        } else if badge == spawn_protocol::UNDERTAKER_BADGE {
             self.reaped(w0);
             true
         } else {

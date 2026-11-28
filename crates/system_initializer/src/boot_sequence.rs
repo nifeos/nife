@@ -83,7 +83,7 @@ pub fn boot(
     let term = start_terminal_stack(
         g,
         ut,
-        (devices.has_screen, uart_shape),
+        (devices.has_screen, uart_shape, devices.network.is_some()),
         &con_elf,
         p.log_elf.as_ref(),
         &ts_elf,
@@ -104,7 +104,7 @@ pub fn boot(
     // The boot self-test's userspace half, before the shell: its verdict is printed with the
     // announcements below, ahead of the prompt.
     let self_test = run_self_test(g, ut, (&fs, table), self_test_grants, &devices.entropy);
-    let chan = retype_spawn_channel(ut);
+    let chan = retype_spawn_channel(ut, devices.spawn_ep);
 
     // 4. The shell, holding its own untyped budget so `run --mem N` grants from memory that is the
     // shell's. Its slots, the filesystem's and the clock's among them, are [`build_shell`]'s.
@@ -135,15 +135,7 @@ pub fn boot(
     let login = start_login_stack(&w, &p.login, table, devices.entropy.client);
     let kept = give_away_budget(&w, shell.tcb, login.run_unvouched);
     print_self_test(w.term.ep, &self_test);
-    announce_outcomes(
-        &w,
-        &spawnable,
-        p.fs_scoped,
-        &devices.entropy,
-        devices.network,
-        devices.resolver.is_some(),
-        &login,
-    );
+    announce_outcomes(&w, &spawnable, p.fs_scoped, &devices.entropy, &login);
 
     start_undertaker(kept.own_ut, &reaper_elf, chan);
 
@@ -178,16 +170,15 @@ pub fn boot(
 }
 
 /// Say what the boot decided, before the prompt: the measurement, how directory grants are
-/// delivered, and the entropy, network and login outcomes carried forward as data. Then give up
-/// the shell's output page they were staged through.
+/// delivered, and the entropy and login outcomes carried forward as data. Then give up the shell's
+/// output page they were staged through. The network's lines come with its lease, from the spawn
+/// loop ([`announce_lease`]).
 #[inline(never)]
 fn announce_outcomes(
     w: &Wiring,
     spawnable: &Spawnable,
     fs_scoped: bool,
     entropy: &Entropy,
-    network: Option<(u64, u64, u64)>,
-    resolver: bool,
     login: &Login,
 ) {
     let term_ep = w.term.ep;
@@ -234,9 +225,6 @@ fn announce_outcomes(
             },
         );
     }
-    // The network stack's outcome and the resolver's, said here for the entropy outcome's reason;
-    // [`announce_network`] has both sentences.
-    announce_network(term_ep, network, resolver);
     if login.ready {
         announce_login_credentials(term_ep, &login.password);
     }
@@ -341,9 +329,11 @@ fn spawn_channels(
         // randomness as `date` is a clock. `None` is not a boot failure.
         entropy: devices.entropy.client,
         // The network stack's client endpoint, if this boot built one.
-        network: devices.network.map(|(stack, ..)| stack),
-        // The resolver's unbadged endpoint, if this boot started one.
+        network: devices.network,
+        // The resolver, if this boot built one, started when the lease names its server.
         resolver: devices.resolver,
+        // The console's request endpoint, on a boot with a network, which the lease is said on.
+        console: w.term.console,
         // The reboot object, kept for the one program that declares it.
         reboot: is_granted(w.g.reboot).then_some(w.g.reboot),
         // The board's PMIC route, kept for the same program, on a board that has one.
