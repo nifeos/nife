@@ -113,7 +113,7 @@ impl Fake {
     }
 
     /// Take `name` out of directory `d`, and say whether that was its node's last name.
-    fn unlink(&mut self, d: NodeId, name: &[u8]) -> Result<Removed, ErrorNumber> {
+    fn take_name(&mut self, d: NodeId, name: &[u8]) -> Result<Removed, ErrorNumber> {
         let children = &mut self.get_mut(d)?.children;
         let at = children
             .iter()
@@ -264,9 +264,9 @@ impl Volume for Fake {
         to_directory: NodeId,
         to_name: &[u8],
     ) -> Result<Option<Removed>, ErrorNumber> {
-        let moved = self.unlink(from_directory, from_name)?.node;
+        let moved = self.take_name(from_directory, from_name)?.node;
         let replaced = match self.lookup(to_directory, to_name)? {
-            Some(_) => Some(self.unlink(to_directory, to_name)?),
+            Some(_) => Some(self.take_name(to_directory, to_name)?),
             None => None,
         };
         self.get_mut(to_directory)?
@@ -276,11 +276,11 @@ impl Volume for Fake {
     }
 
     fn remove_file(&mut self, d: NodeId, name: &[u8]) -> Result<Removed, ErrorNumber> {
-        self.unlink(d, name)
+        self.take_name(d, name)
     }
 
-    fn remove_dir(&mut self, d: NodeId, name: &[u8]) -> Result<Removed, ErrorNumber> {
-        self.unlink(d, name)
+    fn remove_directory(&mut self, d: NodeId, name: &[u8]) -> Result<Removed, ErrorNumber> {
+        self.take_name(d, name)
     }
 
     fn release(&mut self, n: NodeId) -> Result<(), ErrorNumber> {

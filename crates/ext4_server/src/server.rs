@@ -1,5 +1,15 @@
 //! **One file-service request, decoded and answered** over a [`Volume`].
 //!
+//! Over a read-only volume, a verb the contract marks as mutating answers `EROFS` before its
+//! handle or rights are read, so a mutating verb added to the contract is refused from the day
+//! its row exists, and the root carries list, read and descend only. Over a writable one the root
+//! carries every right, and each mutating verb checks its handle's rights, then its names, kinds
+//! and whether the name exists, and only then asks the volume. A file whose last name goes while
+//! a handle holds it is released when that handle closes; a handle onto a removed directory
+//! answers `ENOENT`. A directory moved between directories answers `EINVAL`, as the contract's
+//! `RENAME` asks, though ext4 allows it. The binding verbs answer `EINVAL`, as the contract asks
+//! of a server that does not resolve through `subtree_scope`'s bindings.
+//!
 //! Name: provisional, minted 2026-11-26 (UTC) by milestone/190-ext4-server-read-only.
 
 use alloc::collections::{BTreeMap, BTreeSet};
@@ -697,7 +707,7 @@ impl<V: Volume> Server<V> {
             return Err(directory::ENOTEMPTY);
         }
         let removed = if directory {
-            self.volume.remove_dir(directory_node, name)?
+            self.volume.remove_directory(directory_node, name)?
         } else {
             self.volume.remove_file(directory_node, name)?
         };

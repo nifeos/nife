@@ -350,7 +350,7 @@ impl Client {
 }
 
 #[test]
-fn an_unlinked_file_is_released_when_its_last_handle_closes() {
+fn a_removed_file_is_released_when_its_last_handle_closes() {
     let mut c = Client::writable();
     let docs = c.open_directory(ROOT, b"docs") as u64;
     let (first, _) = c.named(file_system::OPEN, docs, b"a.txt", rights::READ);

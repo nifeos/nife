@@ -197,7 +197,7 @@ pub trait Volume {
     /// Take the name of an empty directory out of `directory`.
     ///
     /// Name: provisional, minted 2026-11-28 (UTC) by milestone/190-ext4-server-write-half.
-    fn remove_dir(&mut self, directory: NodeId, name: &[u8]) -> Result<Removed, ErrorNumber> {
+    fn remove_directory(&mut self, directory: NodeId, name: &[u8]) -> Result<Removed, ErrorNumber> {
         let _ = (directory, name);
         Err(file_system_contract::directory::EROFS)
     }
