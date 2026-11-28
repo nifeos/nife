@@ -16,6 +16,11 @@ The log is the serial console as captured, with no line changed or removed. It k
 address and the private LAN addresses it printed. Unit-specific details of the bench are kept
 off-tree by the maintainers.
 
+The peer, `192.168.8.155:9494`, was the peer host's Wi-Fi interface, so the stream crossed a
+router and a radio hop before it reached xenon's cable. The rate is that path's and says nothing
+about the I219's ceiling. What the run proves is the PCH path itself: link up at 1000 Mbit/s full
+duplex, a lease, and a transfer with 0 CRC errors and 0 missed frames.
+
 ## The receive trace run
 
 A boot of the same NIC and cabling with the receive trace that
@@ -34,6 +39,11 @@ not on any branch.
 The log starts with the last two lines of an earlier boot; the measured boot starts at line 3. It
 is otherwise as captured, with the same addresses kept.
 
+Its peer was the same Wi-Fi address as the cabled run's, so its rate is not the I219's ceiling
+either. A capture on the peer's wired adapter during a later run on that address saw no packets,
+which confirms the path. The receive-side figures below hold whatever the path: they time the
+stack against frames as they arrived.
+
 What it shows:
 
 - Nearly all of the 23.1 s is about 16,000 pauses of 128 us to 8 ms, about 1.4 ms on average,
@@ -43,6 +53,6 @@ What it shows:
 - The stack is not where the time goes: no timed sleep, all but 447 of 38 million yields under
   2 us, about 2 us of poll work per frame, and RDTR and RADV at 0.
 
-So the peer holds each burst until about 1.4 ms after the acknowledgment leaves this machine's
-stack. From this side, a sender holding back cannot be told apart from an acknowledgment that
-reaches it late.
+So something past this machine's stack holds each burst until about 1.4 ms after the
+acknowledgment leaves it. With a Wi-Fi hop in the path, the radio is the likeliest place; from
+this side it cannot be told apart from a sender holding back.
