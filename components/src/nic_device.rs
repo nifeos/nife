@@ -14,47 +14,63 @@ pub(crate) fn instant() -> Instant {
     Instant::from_millis(milliseconds)
 }
 
-/// **The NIC this server drives**: virtio-net (milestone 30 (the network stack as a confined
+/// **The NIC this server drives**: its transport, and the network bench build's receive trace,
+/// which the device carries because smoltcp's receive and transmit tokens reach nothing else.
+pub(crate) struct Nic {
+    pub(crate) transport: NicTransport,
+    pub(crate) trace: receive_trace::Trace,
+}
+
+/// **The transport under a [`Nic`]**: virtio-net (milestone 30 (the network stack as a confined
 /// component)) or the `e1000e` family (milestone 494). One enum rather than a generic parameter,
 /// so the dispatch below is compiled once.
-pub(crate) enum Nic {
+///
+/// Name: provisional, minted 2026-11-28 (UTC) by lane/receive-trace-owned.
+pub(crate) enum NicTransport {
     VirtualIo(virtual_io_net_transport::VirtualIoNet),
     Gigabit(e1000e_transport::GigabitNic),
     DesignWare(designware_ethernet_transport::DesignWareNic),
 }
 
 impl Nic {
+    pub(crate) const fn new(transport: NicTransport) -> Self {
+        Self {
+            transport,
+            trace: receive_trace::Trace::new(),
+        }
+    }
     pub(crate) fn mac(&self) -> [u8; 6] {
-        match self {
-            Nic::VirtualIo(_) => MAC,
-            Nic::Gigabit(n) => n.station_address(),
-            Nic::DesignWare(n) => n.mac(),
+        match &self.transport {
+            NicTransport::VirtualIo(_) => MAC,
+            NicTransport::Gigabit(n) => n.station_address(),
+            NicTransport::DesignWare(n) => n.mac(),
         }
     }
     #[doc(alias = "irq")]
     pub(crate) fn acknowledge_interrupt(&self) {
-        if let Nic::VirtualIo(v) = self {
+        if let NicTransport::VirtualIo(v) = &self.transport {
             v.acknowledge_interrupt();
         }
     }
     fn receive_frame(&mut self) -> Option<alloc::vec::Vec<u8>> {
-        let frame = match self {
+        let frame = match &mut self.transport {
             // virtio's wait is its interrupt; only a polled NIC's wait reads the stamp below.
-            Nic::VirtualIo(v) => return v.receive_frame(),
-            Nic::Gigabit(n) => n.receive_frame(),
-            Nic::DesignWare(n) => n.receive_frame(),
+            NicTransport::VirtualIo(v) => return v.receive_frame(),
+            NicTransport::Gigabit(n) => n.receive_frame(),
+            NicTransport::DesignWare(n) => n.receive_frame(),
         };
         if let Some(frame) = &frame {
             nic_wait::frame_taken();
-            receive_trace::received(frame);
+            self.trace.received(frame);
         }
         frame
     }
     fn transmit_frame(&mut self, frame: &[u8]) {
-        match self {
-            Nic::VirtualIo(v) => v.transmit_frame(frame),
-            Nic::Gigabit(n) => n.transmit_frame(frame),
-            Nic::DesignWare(n) => n.transmit_frame(frame),
+        self.trace.transmitted(frame);
+        match &mut self.transport {
+            NicTransport::VirtualIo(v) => v.transmit_frame(frame),
+            NicTransport::Gigabit(n) => n.transmit_frame(frame),
+            NicTransport::DesignWare(n) => n.transmit_frame(frame),
         }
     }
 }
@@ -75,10 +91,10 @@ impl smoltcp::phy::Device for Nic {
     fn capabilities(&self) -> smoltcp::phy::DeviceCapabilities {
         let mut capabilities = smoltcp::phy::DeviceCapabilities::default();
         capabilities.medium = smoltcp::phy::Medium::Ethernet;
-        capabilities.max_transmission_unit = match self {
-            Nic::VirtualIo(_) => virtual_io_net_transport::MTU,
-            Nic::Gigabit(_) => e1000e::MAXIMUM_FRAME_BYTES,
-            Nic::DesignWare(_) => designware_ethernet::MAXIMUM_FRAME_BYTES,
+        capabilities.max_transmission_unit = match self.transport {
+            NicTransport::VirtualIo(_) => virtual_io_net_transport::MTU,
+            NicTransport::Gigabit(_) => e1000e::MAXIMUM_FRAME_BYTES,
+            NicTransport::DesignWare(_) => designware_ethernet::MAXIMUM_FRAME_BYTES,
         };
         capabilities
     }
@@ -118,7 +134,6 @@ impl smoltcp::phy::TxToken for NicTransmitToken {
     {
         let mut buf = vec![0u8; len];
         let r = f(&mut buf);
-        receive_trace::transmitted(&buf);
         // SAFETY: single-threaded; the device outlives this token, and the `&mut self` borrow that
         // produced the token has ended (the token is an owned value). `virtual_io_net_transport`'s own
         // token made the same argument before this enum took its place.

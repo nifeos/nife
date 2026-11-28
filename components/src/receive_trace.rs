@@ -21,18 +21,15 @@ pub(crate) const ON: bool = option_env!("NIFE_NETWORK_BENCH_PEER").is_some();
 /// The server's slot 0, its report endpoint to the kernel.
 const REPORT: u64 = 0;
 
-/// The trace, in `.bss`.
-static mut TRACE: Receiver = Receiver::new();
-
-/// Whether the connection's first data segment has arrived. The trace starts there, since the
-/// wait for a peer to begin sending (15 s under QEMU's slirp) is not part of the stream.
-static mut STREAMING: bool = false;
-
-/// The one reference to [`TRACE`].
-fn trace() -> &'static mut Receiver {
-    // SAFETY: the server has one thread, and each caller uses the reference for one call and
-    // drops it before the next.
-    unsafe { &mut *core::ptr::addr_of_mut!(TRACE) }
+/// **The server's trace**: the distributions, and whether the connection's first data segment has
+/// arrived. `Nic` holds it, so every hook reaches it through the device the server already owns.
+///
+/// Name: provisional, minted 2026-11-28 (UTC) by lane/receive-trace-owned.
+pub(crate) struct Trace {
+    receiver: Receiver,
+    /// The trace starts at the first data segment, since the wait for a peer to begin sending
+    /// (15 s under QEMU's slirp) is not part of the stream.
+    streaming: bool,
 }
 
 /// The counter, in microseconds.
@@ -43,83 +40,92 @@ pub(crate) fn microseconds() -> u64 {
     (u128::from(counter_ticks()) * 1_000_000 / u128::from(counter_hertz())) as u64
 }
 
-/// A TCP socket is connecting: the trace waits for its first data segment.
-pub(crate) fn connecting() {
-    if ON {
-        // SAFETY: the server has one thread.
-        unsafe { STREAMING = false };
+impl Trace {
+    /// An empty trace, waiting for a connection's first data segment.
+    pub(crate) const fn new() -> Self {
+        Self {
+            receiver: Receiver::new(),
+            streaming: false,
+        }
     }
-}
 
-pub(crate) fn received(frame: &[u8]) {
-    if !ON {
-        return;
+    /// A TCP socket is connecting: the trace waits for its first data segment.
+    pub(crate) fn connecting(&mut self) {
+        if ON {
+            self.streaming = false;
+        }
     }
-    // SAFETY: the server has one thread.
-    let streaming = unsafe { &mut *core::ptr::addr_of_mut!(STREAMING) };
-    if !*streaming {
-        if !tcp_segment(frame).is_some_and(|s| s.payload_bytes > 0) {
+
+    pub(crate) fn received(&mut self, frame: &[u8]) {
+        if !ON {
             return;
         }
-        *streaming = true;
-        *trace() = Receiver::new();
+        if !self.streaming {
+            if !tcp_segment(frame).is_some_and(|s| s.payload_bytes > 0) {
+                return;
+            }
+            self.streaming = true;
+            self.receiver = Receiver::new();
+        }
+        self.receiver.received(microseconds(), frame);
     }
-    trace().received(microseconds(), frame);
-}
 
-pub(crate) fn transmitted(frame: &[u8]) {
-    if ON {
-        trace().transmitted(microseconds(), frame);
+    pub(crate) fn transmitted(&mut self, frame: &[u8]) {
+        if ON {
+            self.receiver.transmitted(microseconds(), frame);
+        }
     }
-}
 
-pub(crate) fn polled(started: u64) {
-    if ON {
-        trace().polled(started, microseconds());
+    pub(crate) fn polled(&mut self, started: u64) {
+        if ON {
+            self.receiver.polled(started, microseconds());
+        }
     }
-}
 
-pub(crate) fn yielded(started: u64) {
-    if ON {
-        trace().waited(true, microseconds().saturating_sub(started));
+    pub(crate) fn yielded(&mut self, started: u64) {
+        if ON {
+            self.receiver
+                .waited(true, microseconds().saturating_sub(started));
+        }
     }
-}
 
-pub(crate) fn slept(started: u64) {
-    if ON {
-        trace().waited(false, microseconds().saturating_sub(started));
+    pub(crate) fn slept(&mut self, started: u64) {
+        if ON {
+            self.receiver
+                .waited(false, microseconds().saturating_sub(started));
+        }
     }
-}
 
-pub(crate) fn requested() -> u64 {
-    let now = microseconds();
-    if ON {
-        trace().requested(now);
+    pub(crate) fn requested(&mut self) -> u64 {
+        let now = microseconds();
+        if ON {
+            self.receiver.requested(now);
+        }
+        now
     }
-    now
-}
 
-pub(crate) fn replied(asked: u64) {
-    if ON {
-        trace().replied(asked, microseconds());
+    pub(crate) fn replied(&mut self, asked: u64) {
+        if ON {
+            self.receiver.replied(asked, microseconds());
+        }
     }
-}
 
-/// A TCP socket closed: send the summary to the kernel, one text report at a time. The send blocks
-/// until the kernel takes each report.
-pub(crate) fn closed() {
-    if !ON {
-        return;
-    }
-    let mut text = Text::<4096>::new();
-    let _ = trace().write_summary(&mut text);
-    for r in Report::text(text.as_bytes()) {
-        let [a, b, c] = r.pack();
+    /// A TCP socket closed: send the summary to the kernel, one text report at a time. The send
+    /// blocks until the kernel takes each report.
+    pub(crate) fn closed(&mut self) {
+        if !ON {
+            return;
+        }
+        let mut text = Text::<4096>::new();
+        let _ = self.receiver.write_summary(&mut text);
+        for r in Report::text(text.as_bytes()) {
+            let [a, b, c] = r.pack();
+            send(REPORT, a, b, c);
+        }
+        let [a, b, c] = Report::End {
+            server_follows: false,
+        }
+        .pack();
         send(REPORT, a, b, c);
     }
-    let [a, b, c] = Report::End {
-        server_follows: false,
-    }
-    .pack();
-    send(REPORT, a, b, c);
 }
