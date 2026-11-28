@@ -99,3 +99,40 @@ frees about 5.5 segments, and 5.5 segments of 1460 bytes every 119 us is 533 Mbi
 
 A larger receive window is the lever on xenon's side. 1 Gbit/s over a 243 us round trip is about
 30 KB in flight, nearly twice the 16 KiB that `TCP_RECEIVE_BUF` gives with no window scaling.
+
+## The interrupt probe run
+
+The same NIC, cabling and peer as the wired run, booted with the interrupt probe that milestone
+1181 (the `e1000e` driver waits on a receive interrupt instead of polling) uses to choose how the
+driver clears the cause register. The probe routes the NIC by plain MSI and unmasks the receive
+causes; `net_stack` still polls, so the interrupt carries no data.
+
+| item | value |
+|---|---|
+| nife commit | `02f3e35a5e4604d63698b894b6b6d382a3f6c814` |
+| build | `cargo xtask network-bench --interrupt-probe --stage-only --peer 192.168.8.206:9494` from a clean tree |
+| image SHA-256 | `BOOTX64.EFI`, `c03927f567f6ffd33f79444acf44319cc4e448756fa4fb3d32e930a95f9ac7cb` |
+| booted | about 22:55 UTC |
+| log | `interrupt-probe-run.log`, SHA-256 `efadc958b2c1c579af5e205e22ae65ee95998fe2b7b7ecd339c9518565f200d3` |
+| verdict | `LEASED-AND-MEASURED`, 104857600 bytes in 1.559 s = 537.751 Mbit/s |
+
+The log is as captured, with the same addresses kept.
+
+The three answers:
+
+- **The NIC holds back the next message until the cause register (ICR) is read: yes.** With
+  nothing reading ICR, the NIC sent 1 message for the 4689 frames received before the lease, and
+  16 RXT0 writes to the cause-set register (ICS) drew 0 more. With the handler reading ICR on
+  every message, the transfer drew 56989 messages for 67153 frames.
+- **One ICR read clears every cause, link change included: yes.** The first read returned
+  `0x80040097`, the link change from link-up among them, and the second `0x00000000`. After
+  writing `0xdf` to ICS, the reads were `0x800000df` then `0x00000000`.
+- **The function offers MSI only.** Its capability list is MSI, PCI Express and PCI Advanced
+  Features; it has no MSI-X capability.
+
+The control in the probe (16 ICS writes with ICR read on every message) drew 752 messages, not
+16 or fewer. That count is frames, not ICS writes. The peer starts sending the moment xenon has
+a lease, so the transfer was already running at about 45 frames per millisecond through the
+control's 16 ms window, and 16 x 45 is about 720. The unread step ran in the same traffic and
+drew 0, which makes it the stronger test of holding back. What this run does not show is whether
+an ICS write by itself raises a message on this NIC.

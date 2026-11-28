@@ -15,6 +15,8 @@
 //! - `ICS` is spelled here because `partsfoundry/e1000e` does not name it; it belongs in the crate.
 //! - Every read in step 3 is made with the receive causes enabled. Whether a read with every cause
 //!   masked also clears is not measured.
+//! - Step 4's count is `ICS` writes only while no frames arrive. On hardware the peer starts its
+//!   transfer at the lease, so the count there is mostly frames.
 
 use core::sync::atomic::{AtomicBool, AtomicU32, AtomicU64, Ordering};
 
