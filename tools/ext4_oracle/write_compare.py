@@ -2,9 +2,13 @@
 """Run the ext4 write oracle: apply each case's operations through `rsext4`, judge the image with
 `e2fsck -fn`, read it back through `debugfs`, and hold every outcome to `write-expected.txt`.
 
-Usage: write_compare.py <writer> <work-directory> [--write-expected]
+Usage: write_compare.py <writer> <work-directory> [--expected <file>] [--write-expected]
 
-`<writer>` is the built `ext4_oracle_write` binary. The script builds the read oracle's corpus
+`<writer>` is the built `ext4_oracle_write` binary, or `ext4_oracle_server_write`, which makes the
+same operations as file-service requests to `ext4_server` and is held to `server-write-expected.txt`
+through `--expected`. Two cases stop early there, and the expected file records where: `links`,
+since the contract has no verb for a symbolic or hard link, and `rename`, since a directory renamed
+into another parent is `EINVAL` under the contract. The script builds the read oracle's corpus
 into `<work-directory>` with `corpus/make-corpus.sh`, so every case starts from an image Linux's
 e2fsprogs wrote, with its 3,060 entries, its htree and its depth-2 extent trees. Each case in
 `write-cases.txt` runs on a fresh copy of each base image in BASES, at that base's sector size.
@@ -57,6 +61,7 @@ import sys
 HERE = os.path.dirname(os.path.abspath(__file__))
 CASES = os.path.join(HERE, 'write-cases.txt')
 EXPECTED = os.path.join(HERE, 'write-expected.txt')
+USAGE = 'usage: write_compare.py <writer> <work-directory> [--expected <file>] [--write-expected]'
 # (corpus image, sector size). 1 KiB blocks reach depth 2 at a few hundred extents; 4 KiB blocks
 # are the drives' own, on both sector sizes a disk reports.
 BASES = (('default-4k', 4096), ('default-4k', 512), ('default-1k', 512))
@@ -313,9 +318,19 @@ def run_one(writer, work, bases, case, base, sector):
 
 
 def main():
-    args = [a for a in sys.argv[1:] if a != '--write-expected']
+    args = sys.argv[1:]
+    write = '--write-expected' in args
+    args = [a for a in args if a != '--write-expected']
+    expected_path = EXPECTED
+    if '--expected' in args:
+        at = args.index('--expected')
+        if at + 1 >= len(args):
+            sys.exit(USAGE)
+        expected_path = os.path.abspath(args[at + 1])
+        del args[at:at + 2]
     if len(args) != 2:
-        sys.exit('usage: write_compare.py <writer> <work-directory> [--write-expected]')
+        sys.exit(USAGE)
+    expected_name = os.path.basename(expected_path)
     writer, work = os.path.abspath(args[0]), os.path.abspath(args[1])
     subprocess.run(['sh', os.path.join(HERE, 'corpus', 'make-corpus.sh'), work], check=True,
                    stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
@@ -324,24 +339,25 @@ def main():
     with concurrent.futures.ThreadPoolExecutor(os.cpu_count() or 2) as pool:
         lines = list(pool.map(lambda j: run_one(writer, work, bases, *j), jobs))
     result = '\n'.join(lines) + '\n'
-    if '--write-expected' in sys.argv[1:]:
-        with open(EXPECTED, 'w') as f:
+    if write:
+        with open(expected_path, 'w') as f:
             f.write(result)
-        print(f'write_compare.py: wrote {len(lines)} outcomes to {EXPECTED}')
+        print(f'write_compare.py: wrote {len(lines)} outcomes to {expected_path}')
         return
-    with open(EXPECTED) as f:
+    with open(expected_path) as f:
         expected = f.read()
     if result == expected:
-        print(f'write_compare.py: {len(lines)} outcomes, each as write-expected.txt records')
+        print(f'write_compare.py: {len(lines)} outcomes, each as {expected_name} records')
         return
     want = expected.splitlines()
     for line in sorted(set(want) - set(lines)):
         print(f'expected, not seen: {line}')
     for line in sorted(set(lines) - set(want)):
         print(f'seen, not expected: {line}')
-    sys.exit('write_compare.py: the oracle disagrees with write-expected.txt. A difference that '
+    sys.exit(f'write_compare.py: the oracle disagrees with {expected_name}. A difference that '
              'is a fix changes the record too: the block\'s BUGS entry, the appendix, and '
-             'write-expected.txt (--write-expected).')
+             f'{expected_name} (--write-expected).')
+
 
 
 if __name__ == '__main__':
