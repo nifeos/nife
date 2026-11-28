@@ -466,6 +466,7 @@ fn sectors_write_whole_and_partial_blocks() {
         Memory {
             blocks: vec![[0u8; block::BLOCK_BYTES]; 3],
             flushes: 0,
+            logical_block_bytes: Ok(512),
         },
         512,
     )
@@ -489,6 +490,8 @@ fn sectors_write_whole_and_partial_blocks() {
 struct Memory {
     blocks: Vec<[u8; block::BLOCK_BYTES]>,
     flushes: u64,
+    /// What `block::GET_LOGICAL_BLOCK_BYTES` answers.
+    logical_block_bytes: Result<u32, ErrorNumber>,
 }
 
 impl BlockDevice for Memory {
@@ -521,4 +524,57 @@ impl BlockDevice for Memory {
         self.flushes += 1;
         Ok(self.flushes)
     }
+
+    fn logical_block_bytes(&mut self) -> Result<u32, ErrorNumber> {
+        self.logical_block_bytes
+    }
+}
+
+fn memory(logical_block_bytes: Result<u32, ErrorNumber>) -> Memory {
+    Memory {
+        blocks: vec![[0u8; block::BLOCK_BYTES]; 2],
+        flushes: 0,
+        logical_block_bytes,
+    }
+}
+
+#[test]
+fn a_mount_reads_in_the_logical_block_size_the_device_answers() {
+    for bytes in [512, 4096] {
+        let mut sectors = Sectors::mount(memory(Ok(bytes))).unwrap();
+        assert_eq!(sectors.sector_bytes(), bytes);
+        assert!(sectors.writable());
+        let data = vec![7u8; bytes as usize];
+        assert_eq!(sectors.write(1, 1, &data), Ok(()));
+        assert_eq!(sectors.flush(), Ok(1));
+    }
+}
+
+#[test]
+fn a_device_that_cannot_say_its_logical_block_size_is_read_but_never_written() {
+    let mut sectors = Sectors::mount(memory(Err(directory::EINVAL))).unwrap();
+    assert_eq!(sectors.sector_bytes(), crate::SECTOR_BYTES);
+    assert!(!sectors.writable());
+    let mut out = [0u8; 512];
+    assert_eq!(sectors.read(0, 1, &mut out), Ok(()));
+    assert_eq!(sectors.write(0, 1, &out), Err(directory::EROFS));
+    assert_eq!(sectors.flush(), Err(directory::EROFS));
+    // Nothing reached the device.
+    assert_eq!(sectors.device().flushes, 0);
+    assert_eq!(sectors.device().blocks, vec![[0u8; block::BLOCK_BYTES]; 2]);
+}
+
+#[test]
+fn a_logical_block_size_the_contract_does_not_allow_refuses_the_mount() {
+    for bytes in [0, 256, 768, 8192] {
+        assert_eq!(
+            Sectors::mount(memory(Ok(bytes))).err(),
+            Some(INPUT_OUTPUT_ERROR)
+        );
+    }
+    // An error other than the refusal is the device's, passed on.
+    assert_eq!(
+        Sectors::mount(memory(Err(INPUT_OUTPUT_ERROR))).err(),
+        Some(INPUT_OUTPUT_ERROR)
+    );
 }

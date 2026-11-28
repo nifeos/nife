@@ -423,6 +423,19 @@ impl Handoff {
         ]
     }
 
+    /// The namespace's formatted logical block size in bytes, as `block::GET_LOGICAL_BLOCK_BYTES`
+    /// answers it: one 4,096-byte filesystem block divided by [`Handoff::blocks_per_transfer`].
+    /// `None` for a count that does not divide it into a power of two, which no namespace
+    /// `parse_identify_namespace` admits produces.
+    ///
+    /// Name: provisional, minted 2026-11-28 (UTC) by lane/190-logical-block-size.
+    pub fn logical_block_bytes(&self) -> Option<u32> {
+        self.blocks_per_transfer
+            .is_power_of_two()
+            .then(|| 4096 / u32::from(self.blocks_per_transfer))
+            .filter(|bytes| *bytes >= 512)
+    }
+
     /// [`pack`](Self::pack)'s inverse, refusing a word that cannot describe a controller this
     /// driver could serve rather than carrying the nonsense forward into a doorbell offset.
     /// `None` for a zero ring depth, a zero or out-of-range `blocks_per_transfer` (the shift bounds
@@ -498,6 +511,38 @@ mod tests {
     use ::non_volatile_memory_express::{Doorbell, doorbell};
 
     use super::*;
+
+    /// The formatted LBA size is one filesystem block over the logical blocks it spans: 512 for
+    /// eight, 4,096 for one, and `None` for a count that divides it into no power of two.
+    #[test]
+    fn the_logical_block_size_is_a_filesystem_block_over_blocks_per_transfer() {
+        let handoff = |blocks_per_transfer| Handoff {
+            dstrd: 0,
+            blocks_per_transfer,
+            entries: 2,
+            data_plane_physical_address: 0,
+            size_bytes: 0,
+        };
+        for (count, bytes) in [
+            (1, Some(4096)),
+            (2, Some(2048)),
+            (4, Some(1024)),
+            (8, Some(512)),
+        ] {
+            assert_eq!(
+                handoff(count).logical_block_bytes(),
+                bytes,
+                "{count} per block"
+            );
+        }
+        for count in [0, 3, 5, 6, 7, 16] {
+            assert_eq!(
+                handoff(count).logical_block_bytes(),
+                None,
+                "{count} per block"
+            );
+        }
+    }
 
     /// **A completion posted between any two of the poll's reads is taken whole or not at all.**
     /// The controller posts an entry, lap one, slot 1 (head 2, command 7) over the zeros a fresh

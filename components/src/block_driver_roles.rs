@@ -186,6 +186,20 @@ const BLOCK_REQUEST_FLUSH: u32 = 4;
 #[doc(alias = "VIRTIO_BLK_F_FLUSH")]
 const FEATURE_BLOCK_FLUSH_LOW_WORD: u32 = 1 << 9;
 
+/// (`VIRTIO_BLK_F_BLK_SIZE`) Feature bit 6, in the low feature word: the device reports its block
+/// size in `blk_size`, which `block::GET_LOGICAL_BLOCK_BYTES` answers from. Without it the server
+/// answers 512, the size virtio counts every request in.
+///
+/// Name: provisional, minted 2026-11-28 (UTC) by lane/190-logical-block-size.
+#[doc(alias = "VIRTIO_BLK_F_BLK_SIZE")]
+const FEATURE_BLOCK_SIZE_LOW_WORD: u32 = 1 << 6;
+
+/// Where `blk_size` sits in the block device's configuration (virtio 1.2 section 5.2.4): after
+/// the capacity (8 bytes), `size_max`, `seg_max` (4 each) and the geometry (4).
+///
+/// Name: provisional, minted 2026-11-28 (UTC) by lane/190-logical-block-size.
+const BLOCK_SIZE_CONFIGURATION_OFFSET_BYTES: u64 = 20;
+
 // --- our DMA layout, offsets within the one DMA page ---
 // The ring offsets are the layout the kernel builds and `direct_memory_access_validator` proves,
 // named once in `moho_abi::virtual_io`, so a change to it is a compile error here and not a wrong
@@ -350,13 +364,24 @@ fn initialize() {
     initialize_with_features(0, false);
 }
 
+/// What the handshake negotiated, of the features a block server asks for only when offered.
+///
+/// Name: provisional, minted 2026-11-28 (UTC) by lane/190-logical-block-size.
+#[derive(Clone, Copy)]
+struct Negotiated {
+    /// `VIRTIO_BLK_F_FLUSH`.
+    flush: bool,
+    /// `VIRTIO_BLK_F_BLK_SIZE`.
+    block_size: bool,
+}
+
 /// The handshake, with `driver_features_low` OR'd into the low feature word. The honest driver
 /// passes 0; the indirect attacker passes `FEATURE_INDIRECT_DESCRIPTORS_LOW_WORD`, unmasked against the offer, so the
 /// kernel is what strips it.
 ///
-/// `want_flush` asks for `VIRTIO_BLK_F_FLUSH` only if the device offered it. Returns whether that
-/// bit was negotiated. See nifeos/record:notes/virtual-io.md ("Feature negotiation").
-fn initialize_with_features(driver_features_low: u32, want_flush: bool) -> bool {
+/// `want_flush` asks for `VIRTIO_BLK_F_FLUSH`, and `VIRTIO_BLK_F_BLK_SIZE` with it, each only if
+/// the device offered it. Returns which were negotiated. See nifeos/record:notes/virtual-io.md ("Feature negotiation").
+fn initialize_with_features(driver_features_low: u32, want_flush: bool) -> Negotiated {
     // The driver checks the magic and not `Version`: the kernel offers only modern (version 2)
     // devices on either bus, so a `Version` check here would test what the kernel already tested.
     assert!(read_device_register(MAGIC_VALUE_REGISTER) == 0x7472_6976); // "virt": we really are talking to a virtio device
@@ -372,17 +397,19 @@ fn initialize_with_features(driver_features_low: u32, want_flush: bool) -> bool 
     // survive.
     write_device_register(DEVICE_FEATURES_SELECT_REGISTER, 0);
     let device_low = read_device_register(DEVICE_FEATURES_REGISTER);
-    let flush = want_flush && (device_low & FEATURE_BLOCK_FLUSH_LOW_WORD) != 0;
+    let negotiated = Negotiated {
+        flush: want_flush && (device_low & FEATURE_BLOCK_FLUSH_LOW_WORD) != 0,
+        block_size: want_flush && (device_low & FEATURE_BLOCK_SIZE_LOW_WORD) != 0,
+    };
+    let mut acknowledged_low = driver_features_low;
+    if negotiated.flush {
+        acknowledged_low |= FEATURE_BLOCK_FLUSH_LOW_WORD;
+    }
+    if negotiated.block_size {
+        acknowledged_low |= FEATURE_BLOCK_SIZE_LOW_WORD;
+    }
     write_device_register(DRIVER_FEATURES_SELECT_REGISTER, 0);
-    write_device_register(
-        DRIVER_FEATURES_REGISTER,
-        driver_features_low
-            | if flush {
-                FEATURE_BLOCK_FLUSH_LOW_WORD
-            } else {
-                0
-            },
-    );
+    write_device_register(DRIVER_FEATURES_REGISTER, acknowledged_low);
 
     // The high word: VERSION_1 (refused when not offered), ACCESS_PLATFORM only if offered, so
     // the ack stays a subset of the offer.
@@ -411,7 +438,7 @@ fn initialize_with_features(driver_features_low: u32, want_flush: bool) -> bool 
     );
     // `DriverFeatures` is write-only; FEATURES_OK sticking is what says the device accepted this
     // set.
-    flush
+    negotiated
 }
 
 /// The one-shot read driver: reads the superblock and the `motd` file off the disk, reports the
@@ -1378,10 +1405,13 @@ const DEVICE_CONFIGURATION_REGISTER: u64 = 0x100;
 pub fn run_block_server(direct_memory_access_physical_address: u64) -> ! {
     // Whether VIRTIO_BLK_F_FLUSH was negotiated decides `block::FLUSH`: a device round trip, or a
     // loud refusal, never a yes that does nothing.
-    let can_flush = initialize_with_features(0, true);
+    let negotiated = initialize_with_features(0, true);
+    let can_flush = negotiated.flush;
     // The capacity, read once: every transfer is checked against it before it reaches the device,
     // so a request past the end is refused here rather than completed by the device as an error.
     let capacity_sectors = capacity_sectors();
+    // The logical block size, read once: the device's `blk_size`, or 512 when it reports none.
+    let logical_block_bytes = logical_block_bytes(negotiated.block_size.then(read_block_size));
     // The device is up: signal readiness, so a hang here (bring-up) is distinct from a hang in the
     // first read completion. SEND rendezvous, so this also paces the test past bring-up.
     send(BLOCK_READY_ENDPOINT, file_system_contract::READY, 0, 0);
@@ -1428,6 +1458,7 @@ pub fn run_block_server(direct_memory_access_physical_address: u64) -> ! {
                 }
             }
             block::GET_SIZE_BYTES => disk_size_bytes(capacity_sectors),
+            block::GET_LOGICAL_BLOCK_BYTES => logical_block_bytes,
             // The one verb that can refuse for a reason outside this program. A device that never
             // offered the feature gets EOPNOTSUPP rather than a zero, because a zero here is a lie
             // about somebody's data; see `file_system_contract::block::FLUSH`.
@@ -1586,6 +1617,42 @@ fn capacity_sectors() -> u64 {
         },
     )
     .expect("the disk's configuration generation never held still across a capacity read")
+}
+
+/// The device's `blk_size`, read inside one configuration generation.
+fn read_block_size() -> u32 {
+    let size = consistent_read(
+        || read_device_register(CONFIGURATION_GENERATION_REGISTER),
+        || {
+            u64::from(read_device_register(
+                DEVICE_CONFIGURATION_REGISTER + BLOCK_SIZE_CONFIGURATION_OFFSET_BYTES,
+            ))
+        },
+    )
+    .expect("the disk's configuration generation never held still across a block size read");
+    // The read is one 32-bit register, so the value always fits.
+    size as u32
+}
+
+/// The answer to `block::GET_LOGICAL_BLOCK_BYTES`, from the device's `blk_size` when
+/// `VIRTIO_BLK_F_BLK_SIZE` was negotiated (`reported`), or 512 when it was not offered, since
+/// virtio then counts the device in 512-byte sectors. A reported size the contract cannot carry
+/// (not a power of two from 512 to `block::BLOCK_BYTES`) answers `EINVAL`, the answer of a server
+/// that does not know: a writer then refuses to write rather than trust it.
+///
+/// Name: provisional, minted 2026-11-28 (UTC) by lane/190-logical-block-size.
+fn logical_block_bytes(reported: Option<u32>) -> i64 {
+    match reported {
+        None => block::LOGICAL_BLOCK_BYTES as i64,
+        Some(bytes)
+            if bytes.is_power_of_two()
+                && (block::LOGICAL_BLOCK_BYTES..=block::BLOCK_BYTES as u64)
+                    .contains(&u64::from(bytes)) =>
+        {
+            i64::from(bytes)
+        }
+        Some(_) => file_system_contract::error::word(22), // EINVAL
+    }
 }
 
 /// The disk's size in bytes (sectors * 512), for `block::GET_SIZE_BYTES`. RedoxFS asks for this once, at open,

@@ -9,12 +9,12 @@ use file_system_contract::block;
 
 use crate::{ErrorNumber, INPUT_OUTPUT_ERROR};
 
-/// The sector size the server reports to the ext4 implementation:
-/// `file_system_contract::block::LOGICAL_BLOCK_BYTES`, because the block capability does not
-/// carry the device's own. Every read and write reaches the device as whole blocks, so the bytes
-/// are right whatever the device's sector is, and an ext4 block of 1,024 or 2,048 bytes mounts on
-/// any device. What a write cannot know is the device's unit of atomicity, which is why the
-/// device's own size is wanted (see BUGS in the crate root).
+/// The sector size the server reports to the ext4 implementation when the block server cannot say
+/// its device's own (`block::GET_LOGICAL_BLOCK_BYTES` answers `EINVAL`):
+/// `file_system_contract::block::LOGICAL_BLOCK_BYTES`. Every read reaches the device as whole
+/// blocks, so the bytes are right whatever the device's sector is. A write is not: the journal
+/// counts on the device writing a logical block whole or not at all, so [`Sectors::mount`]
+/// refuses every write on such a device.
 ///
 /// Name: provisional, minted 2026-11-26 (UTC) by milestone/190-ext4-server-read-only.
 pub const SECTOR_BYTES: u32 = block::LOGICAL_BLOCK_BYTES as u32;
@@ -50,6 +50,15 @@ pub trait BlockDevice {
     fn flush(&mut self) -> Result<u64, ErrorNumber> {
         Err(file_system_contract::directory::EROFS)
     }
+
+    /// The device's logical block size in bytes, as `block::GET_LOGICAL_BLOCK_BYTES` answers:
+    /// the unit it writes whole or not at all. The default is that answer's refusal, `EINVAL`,
+    /// from a block server that does not know.
+    ///
+    /// Name: provisional, minted 2026-11-28 (UTC) by lane/190-logical-block-size.
+    fn logical_block_bytes(&mut self) -> Result<u32, ErrorNumber> {
+        Err(file_system_contract::directory::EINVAL)
+    }
 }
 
 /// **A block device read as sectors of one size**, with the last block read kept, since an ext4
@@ -59,6 +68,7 @@ pub trait BlockDevice {
 pub struct Sectors<D> {
     device: D,
     sector_bytes: u32,
+    writable: bool,
     cached: Option<(u64, [u8; BLOCK])>,
 }
 
@@ -68,12 +78,42 @@ impl<D: BlockDevice> Sectors<D> {
     ///
     /// Name: provisional, minted 2026-11-26 (UTC) by milestone/190-ext4-server-read-only.
     pub fn new(device: D, sector_bytes: u32) -> Option<Self> {
-        let valid = sector_bytes.is_power_of_two() && (512..=BLOCK as u32).contains(&sector_bytes);
-        valid.then_some(Sectors {
+        valid_sector_bytes(sector_bytes).then_some(Sectors {
             device,
             sector_bytes,
+            writable: true,
             cached: None,
         })
+    }
+
+    /// Ask `device` its logical block size, once, and read it as sectors of that size. A device
+    /// that answers `EINVAL` does not know its size: it is read as sectors of [`SECTOR_BYTES`],
+    /// and every [`Sectors::write`] and [`Sectors::flush`] answers `EROFS`, since a journal laid
+    /// out in a unit the device may tear is no journal. `EIO` for an answer the contract does not
+    /// allow (not a power of two from 512 to one block), and any other error as the device gave it.
+    ///
+    /// Name: provisional, minted 2026-11-28 (UTC) by lane/190-logical-block-size.
+    pub fn mount(mut device: D) -> Result<Self, ErrorNumber> {
+        let (sector_bytes, writable) = match device.logical_block_bytes() {
+            Ok(bytes) if valid_sector_bytes(bytes) => (bytes, true),
+            Ok(_) => return Err(INPUT_OUTPUT_ERROR),
+            Err(file_system_contract::directory::EINVAL) => (SECTOR_BYTES, false),
+            Err(other) => return Err(other),
+        };
+        Ok(Sectors {
+            device,
+            sector_bytes,
+            writable,
+            cached: None,
+        })
+    }
+
+    /// Whether [`Sectors::write`] may reach the device: false when the device could not say its
+    /// logical block size.
+    ///
+    /// Name: provisional, minted 2026-11-28 (UTC) by lane/190-logical-block-size.
+    pub fn writable(&self) -> bool {
+        self.writable
     }
 
     /// The sector size this reads in.
@@ -118,12 +158,16 @@ impl<D: BlockDevice> Sectors<D> {
 
     /// Write `count` sectors from the start of `data` at `first`. A block the range covers only
     /// in part is read first and written back whole. `EIO` when `data` is too short or the range
-    /// runs past the device; the device's own error, `EROFS` for a read-only one, when a block
+    /// runs past the device; `EROFS` on a device that could not say its logical block size (see
+    /// [`Sectors::mount`]); the device's own error, `EROFS` for a read-only one, when a block
     /// write fails. The kept block always matches the device, so a failed write leaves no stale
     /// copy behind.
     ///
     /// Name: provisional, minted 2026-11-26 (UTC) by milestone/190-ext4-server-read-only.
     pub fn write(&mut self, first: u64, count: u32, data: &[u8]) -> Result<(), ErrorNumber> {
+        if !self.writable {
+            return Err(file_system_contract::directory::EROFS);
+        }
         let sector = u64::from(self.sector_bytes);
         let length = u64::from(count) * sector;
         let start = first.checked_mul(sector).ok_or(INPUT_OUTPUT_ERROR)?;
@@ -157,6 +201,9 @@ impl<D: BlockDevice> Sectors<D> {
     ///
     /// Name: provisional, minted 2026-11-28 (UTC) by milestone/190-ext4-server-write-half.
     pub fn flush(&mut self) -> Result<u64, ErrorNumber> {
+        if !self.writable {
+            return Err(file_system_contract::directory::EROFS);
+        }
         self.device.flush()
     }
 
@@ -177,4 +224,9 @@ impl<D: BlockDevice> Sectors<D> {
             None => Err(INPUT_OUTPUT_ERROR),
         }
     }
+}
+
+/// Whether `bytes` is a sector size [`Sectors`] reads in: a power of two from 512 to one block.
+fn valid_sector_bytes(bytes: u32) -> bool {
+    bytes.is_power_of_two() && (512..=BLOCK as u32).contains(&bytes)
 }
