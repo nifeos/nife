@@ -21,7 +21,7 @@ use ::driver_process_contract::e1000e::{
 use super::*;
 use crate::capability_object::{
     INTERFACE_RIGHTS, Rights, memory_region_capability, notification_capability,
-    rendezvous_capability, timer_capability,
+    rendezvous_capability, rendezvous_capability_badged, timer_capability,
 };
 use crate::sched::RendezvousId;
 use crate::user::holding::Holding;
@@ -126,9 +126,10 @@ pub(crate) enum NotAtBoot {
 /// The booted system's stack over this NIC: [`start_net_server`] with no listen grant, plus one
 /// refusal a boot wants and a test does not ([`NotAtBoot::Unproven`]).
 ///
-/// `kernel::user::boot_progenitor` calls it when there is no virtio-net NIC. The progenitor waits
-/// for the lease before the prompt, so [`Absent::NoLink`] is what lets a boot with no link reach
-/// `$`.
+/// `kernel::user::boot_progenitor` calls it when there is no virtio-net NIC. The lease goes to the
+/// progenitor's spawn loop whenever it comes (milestone 1180 (the boot takes its DHCP lease when it
+/// comes)), so the prompt waits on neither the link nor DHCP; [`Absent::NoLink`] spares a port with
+/// no link a stack that could never lease.
 pub(crate) fn start_for_boot(image: &'static [u8]) -> Result<Wiring, NotAtBoot> {
     let dev = crate::pci::find_e1000e_device().ok_or(NotAtBoot::Absent(Absent::NoController))?;
     if ::e1000e::platform_controller_hub::is_platform_controller_hub_device(dev.device)
@@ -249,7 +250,13 @@ fn spawn_server(image: &'static [u8], listen_grant: u64, found: crate::e1000e::F
                 arg0, // `driver_process_contract::e1000e::Handoff`: the role tag and the MAC address
                 arg1, // the DMA region's physical base
                 arg2: listen_grant,
-                grants: &[rendezvous_capability(report, Rights::WRITE)], // slot 0
+                // Slot 0, badged so the lease reaches the progenitor's spawn loop as one: the
+                // progenitor takes slot 30 as its spawn endpoint (milestone 1180).
+                grants: &[rendezvous_capability_badged(
+                    report,
+                    Rights::WRITE,
+                    program_table::spawn_protocol::LEASE_BADGE,
+                )],
                 maps: &maps,
                 windows: &SERVER_WINDOWS,
             },

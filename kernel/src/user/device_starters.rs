@@ -210,8 +210,8 @@ pub(super) fn boot_e1000e_network() -> Option<e1000e_service::Wiring> {
         }
         Err(NotAtBoot::Absent(Absent::NoLink { device })) => {
             crate::println!(
-                "  network     : NONE. The e1000e ({}) has no link, and a stack waiting for DHCP \
-                 would hold the prompt back for ever",
+                "  network     : NONE. The e1000e ({}) has no link, so the kernel started no stack \
+                 on it",
                 name(device),
             );
             None
@@ -265,8 +265,8 @@ pub(super) fn boot_designware_network()
         }
         Err(NotStarted::NoLink) => {
             crate::println!(
-                "  network     : NONE. The JH7110's Ethernet port has no link, and a stack \
-                 waiting for DHCP would hold the prompt back for ever"
+                "  network     : NONE. The JH7110's Ethernet port has no link, so the kernel \
+                 started no stack on it"
             );
             None
         }

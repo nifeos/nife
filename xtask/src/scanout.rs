@@ -225,6 +225,20 @@ impl Monitor {
         Ok(monitor_output(&reply))
     }
 
+    /// **Set `path`'s `status` property off**, as `qom-set` does: a filter object at `path` stops
+    /// filtering and lets what it held go. Refused when QEMU printed anything, which it does only
+    /// for an error.
+    ///
+    /// Name: provisional, minted 2026-11-28 (UTC) by lane/1180-lease-when-it-comes.
+    pub(crate) fn turn_off(&mut self, path: &str) -> std::io::Result<()> {
+        let said = self.command(&format!("qom-set {path} status off"))?;
+        if said.trim().is_empty() {
+            Ok(())
+        } else {
+            Err(std::io::Error::other(said))
+        }
+    }
+
     /// Press and release `key` on the guest's keyboard.
     pub(crate) fn sendkey(&mut self, key: &str) -> std::io::Result<()> {
         self.command(&format!("sendkey {key}")).map(drop)
