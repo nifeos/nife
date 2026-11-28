@@ -14,6 +14,10 @@ name = "redoxfs"
 kind = "optional"
 home = { repo = "redoxfs", status = "provisional" }
 crates = ["redoxfs_server", "redoxfs_host", "redoxfs"]
+# The crash injector's damage model, which the server's crash test made and the ext4 oracle
+# (ext4-oracle) links too. Knows no filesystem. Provisional placement: a crate two packages use
+# earns a repository of its own when it leaves.
+interfaces = ["write_log_damage"]
 # The two programs the server's workspace builds, named because a builder that packs this package
 # from its definition (rather than from a recipe) takes the `programs` line as the members
 # (milestone 909 (basalt composes the bootable image from its packages)). The format leaves the
