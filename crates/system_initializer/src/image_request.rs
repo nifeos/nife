@@ -160,7 +160,7 @@ pub(super) struct Lease {
     /// `None` leaves the lease unsaid.
     pub(super) console: Option<u64>,
     /// The resolver built at boot, until the lease starts it.
-    pub(super) resolver: Option<UnstartedResolver>,
+    pub(super) resolver: Option<IdleResolver>,
 }
 
 /// How many first messages [`SpawnEndpoint`] keeps from senders it is not serving.
@@ -415,15 +415,15 @@ impl SpawnEndpoint {
         true
     }
 
-    /// **`net_stack`'s DHCP lease came** (milestone 1180): `address` and `name_server` in
+    /// **`net_stack`'s DHCP lease came** (milestone 1180): `lease` and `name_server` in
     /// `socket_contract::lease`'s encoding. Starts the resolver on the lease's name server and says
     /// both. A second lease is said again and starts nothing.
-    fn leased(&mut self, address: u64, name_server: u64) {
-        if let Some(unstarted) = self.lease.resolver.take() {
-            self.resolver = unstarted.start(name_server);
+    fn leased(&mut self, lease: u64, name_server: u64) {
+        if let Some(idle) = self.lease.resolver.take() {
+            self.resolver = idle.start(name_server);
         }
         if let Some(console) = self.lease.console {
-            announce_lease(console, address, self.resolver.map(|_| name_server));
+            announce_lease(console, lease, self.resolver.map(|_| name_server));
         }
     }
 

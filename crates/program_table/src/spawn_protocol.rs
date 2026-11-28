@@ -1015,10 +1015,11 @@ pub const JOB_FAULTED: u64 = u64::MAX - 1;
 /// provisional.
 pub const UNDERTAKER_BADGE: u64 = 1;
 
-/// **The badge on `net_stack`'s copy of the spawn endpoint** (milestone 1180 (the boot takes its
-/// DHCP lease when it comes), route (A), ruled 2026-11-28 UTC on nifeos/nife#4172). A message on
+/// **The badge on `net_stack`'s copy of the spawn endpoint**, which its Dynamic Host Configuration
+/// Protocol (DHCP) lease arrives on (milestone 1180 (the boot takes its DHCP lease when it comes),
+/// route (A), ruled 2026-11-28 UTC on nifeos/nife#4172). A message on
 /// the spawn endpoint carrying this badge is `net_stack`'s lease report, never a request: the same
-/// three words it has always sent (`w0` the leased IPv4 address, `w1` the lease's name server, `w2`
+/// three words it has always sent (`w0` the leased address, `w1` the lease's name server, `w2`
 /// zero; zero for either means none), sent once, whenever a DHCP server answers.
 ///
 /// Two places mint it, so both paths deliver the lease to one loop: the progenitor, when it builds

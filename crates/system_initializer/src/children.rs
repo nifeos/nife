@@ -255,13 +255,13 @@ pub(super) fn build_net_stack(
 /// ([`graphical_terminal_grants`]' reason). `None` too with no stack or no entropy (it asks
 /// nothing without unguessable ids). Built now because the untyped it is built from is given away
 /// before the prompt; started at the lease, which names the server it asks
-/// ([`UnstartedResolver::start`]).
+/// ([`IdleResolver::start`]).
 #[inline(never)]
 pub(super) fn build_domain_name_resolver_for_boot(
     (fs, table, ut): (&nifefs::Fs<'static>, &str, u64),
     stack: Option<u64>,
     entropy: Option<u64>,
-) -> Option<UnstartedResolver> {
+) -> Option<IdleResolver> {
     let program = measured(fs, table, "domain_name_resolver").elf?;
     Some(build_domain_name_resolver(ut, &program, stack?, entropy?))
 }
@@ -270,12 +270,12 @@ pub(super) fn build_domain_name_resolver_for_boot(
 /// unbadged endpoint.
 ///
 /// Name: provisional, milestone 1180's lane, 2026-11-28 (UTC).
-pub(super) struct UnstartedResolver {
+pub(super) struct IdleResolver {
     child: supervision_contract::Child,
     service: u64,
 }
 
-impl UnstartedResolver {
+impl IdleResolver {
     /// **Start it asking `name_server`**, the lease's, in `socket_contract::lease`'s encoding, on
     /// port 53 over UDP (TCP when a reply is truncated). Returns its unbadged endpoint, which this
     /// process keeps: each resolving job's badged copy is minted from it, and the grant and the
@@ -284,7 +284,7 @@ impl UnstartedResolver {
     ///
     /// # BUGS
     ///
-    /// - A resolver deleted unstarted leaves its pages spent: the untyped they came from was
+    /// - A resolver deleted idle leaves its pages spent: the untyped they came from was
     ///   given away before the prompt.
     pub(super) fn start(self, name_server: u64) -> Option<u64> {
         use domain_name_resolution_contract::endowment;
@@ -362,7 +362,7 @@ fn build_domain_name_resolver(
     program: &static_elf::Elf,
     stack: u64,
     entropy: u64,
-) -> UnstartedResolver {
+) -> IdleResolver {
     use domain_name_resolution_contract::endowment;
     let service = must(retype_into_kernel_object_from(
         ut,
@@ -391,7 +391,7 @@ fn build_domain_name_resolver(
         },
     ));
     capability_delete(budget);
-    UnstartedResolver { child, service }
+    IdleResolver { child, service }
 }
 
 /// **What a `graphical_terminal` session is made of, measured, and whether this boot can launch

@@ -19,7 +19,7 @@ pub(super) fn archive_name(p: Program) -> Option<&'static str> {
     Some(p.name())
 }
 
-/// **Place `capability`, narrowed to `rights`, at `slot` of an unstarted child's table** (`CAPABILITY_INSERT` with
+/// **Place `capability`, narrowed to `rights`, at `slot` of an idle child's table** (`CAPABILITY_INSERT` with
 /// an explicit target, which the ABI numbers from one). `false` if the slot was taken or the right
 /// could not be granted.
 pub(super) fn place_at(tcb: u64, capability: u64, rights: u64, slot: u64) -> bool {
@@ -102,7 +102,7 @@ pub(super) struct Channels {
     /// starts it ([`SpawnEndpoint`]), and from then the spawn service mints each resolving job a
     /// badged copy of its endpoint and sends the grant and, at the job's reap, the forget through
     /// it ([`SpawnEndpoint::resolver_for`]).
-    pub(super) resolver: Option<UnstartedResolver>,
+    pub(super) resolver: Option<IdleResolver>,
     /// **The reboot object** (milestone 805, DECISIONS §251), endowed `WRITE` to a child whose
     /// manifest declares [`grant_contract::Manifest::reboot`], and to nothing else. `None` only on a
     /// kernel that did not grant it, and then a declaring child holds an empty

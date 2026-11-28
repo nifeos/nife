@@ -17,7 +17,7 @@ use super::*;
 #[derive(Clone, Copy)]
 enum BootNic {
     /// The virtio-net on the mmio bus, `net0`, which the progenitor builds the stack on.
-    VirtioNet,
+    VirtualIoNet,
     /// The `e1000e`, which the kernel builds the stack on: `net0` on `x86_64`, `net2` alone on
     /// the other two (`NIFE_NET_E1000E_ONLY`).
     E1000e,
@@ -26,7 +26,7 @@ enum BootNic {
 impl BootNic {
     fn name(self) -> &'static str {
         match self {
-            Self::VirtioNet => "virtio-net",
+            Self::VirtualIoNet => "virtio-net",
             Self::E1000e => "e1000e",
         }
     }
@@ -61,7 +61,7 @@ pub(super) fn lease_boots(arch: &str) -> bool {
     let nics: &[BootNic] = if arch == "x86_64" {
         &[BootNic::E1000e]
     } else {
-        &[BootNic::VirtioNet, BootNic::E1000e]
+        &[BootNic::VirtualIoNet, BootNic::E1000e]
     };
     nics.iter().all(|&nic| lease_boot(arch, nic))
 }

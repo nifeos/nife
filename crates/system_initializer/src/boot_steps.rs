@@ -107,10 +107,10 @@ pub(super) struct DeviceServices {
     pub(super) network: Option<u64>,
     /// The spawn endpoint, when the network needed it early: the stack's lease report is a badged
     /// copy of it (milestone 1180 (the boot takes its DHCP lease when it comes)).
-    pub(super) spawn_ep: Option<u64>,
+    pub(super) spawn_endpoint: Option<u64>,
     /// The name resolver, built and waiting for the lease to name its server (milestones 892
     /// and 1180).
-    pub(super) resolver: Option<UnstartedResolver>,
+    pub(super) resolver: Option<IdleResolver>,
 }
 
 /// The terminal contract's endpoint and the shell's two pages, which the progenitor retypes.
@@ -342,14 +342,14 @@ pub(super) fn start_device_services(
     // Entropy and the network before the terminal plumbing is retyped: their trios are kernel
     // grants, and held across the plumbing's six retypes they raise the early peak.
     let entropy = start_entropy(g, ut, ent_elf, kernel_built_entropy);
-    let (network, spawn_ep) = start_network(g, ut, net_elf);
+    let (network, spawn_endpoint) = start_network(g, ut, net_elf);
     let resolver = build_domain_name_resolver_for_boot((fs, table, ut), network, entropy.client);
     DeviceServices {
         screen,
         has_screen,
         entropy,
         network,
-        spawn_ep,
+        spawn_endpoint,
         resolver,
     }
 }
@@ -486,17 +486,17 @@ fn start_network(
     if is_granted(g.virtual_io_net) {
         let mut built = (None, None);
         if let Some(net_program) = net_elf {
-            let spawn_ep = must(retype_into_kernel_object_from(
+            let spawn_endpoint = must(retype_into_kernel_object_from(
                 ut,
                 moho_abi::object_type::RENDEZVOUS,
             ));
             let report = must(client_windows::badged(
-                spawn_ep,
+                spawn_endpoint,
                 spawn_protocol::LEASE_BADGE,
             ));
             built = (
                 Some(build_net_stack(ut, net_program, g, report)),
-                Some(spawn_ep),
+                Some(spawn_endpoint),
             );
             capability_delete(report);
         }
@@ -879,11 +879,11 @@ pub(super) fn start_keystroke_sources(
 /// Retype the spawn channel and the supervision endpoint, after the drivers are built: held
 /// through the driver builds, they would raise the early peak. The progenitor keeps `deaths` only
 /// for its `GRANT`, to place a `READ` view in each job's fault slot; `job_undertaker` receives
-/// on it. `spawn_ep` is the one the network took early, which the stack's lease report is a
-/// badged copy of ([`DeviceServices::spawn_ep`]).
+/// on it. `early_spawn_endpoint` is the one the network took early, which the stack's lease
+/// report is a badged copy of ([`DeviceServices::spawn_endpoint`]).
 #[inline(never)]
-pub(super) fn retype_spawn_channel(ut: u64, spawn_ep: Option<u64>) -> SpawnChannel {
-    let spawn_ep = spawn_ep.unwrap_or_else(|| {
+pub(super) fn retype_spawn_channel(ut: u64, early_spawn_endpoint: Option<u64>) -> SpawnChannel {
+    let spawn_ep = early_spawn_endpoint.unwrap_or_else(|| {
         must(retype_into_kernel_object_from(
             ut,
             moho_abi::object_type::RENDEZVOUS,

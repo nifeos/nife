@@ -104,7 +104,7 @@ pub fn boot(
     // The boot self-test's userspace half, before the shell: its verdict is printed with the
     // announcements below, ahead of the prompt.
     let self_test = run_self_test(g, ut, (&fs, table), self_test_grants, &devices.entropy);
-    let chan = retype_spawn_channel(ut, devices.spawn_ep);
+    let chan = retype_spawn_channel(ut, devices.spawn_endpoint);
 
     // 4. The shell, holding its own untyped budget so `run --mem N` grants from memory that is the
     // shell's. Its slots, the filesystem's and the clock's among them, are [`build_shell`]'s.
