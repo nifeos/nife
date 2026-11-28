@@ -32,6 +32,17 @@ pub const NO_SUCH_DEVICE: ErrorNumber = 6;
 /// Name: provisional, minted 2026-11-26 (UTC) by milestone/190-ext4-server-read-only.
 #[doc(alias = "EBADF")]
 pub const BAD_HANDLE: ErrorNumber = file_system_contract::verb::file_grant::EBADF;
+/// `EEXIST`: the name is already there. Create is create, not create-or-open. The contract carries
+/// no constant for it.
+///
+/// Name: provisional, minted 2026-11-28 (UTC) by milestone/190-ext4-server-write-half.
+#[doc(alias = "EEXIST")]
+pub const ALREADY_EXISTS: ErrorNumber = 17;
+/// `EFBIG`: a write or a size past the largest file the volume holds, or past the end of a `u64`.
+///
+/// Name: provisional, minted 2026-11-28 (UTC) by milestone/190-ext4-server-write-half.
+#[doc(alias = "EFBIG")]
+pub const FILE_TOO_LARGE: ErrorNumber = 27;
 /// `EMFILE`: every handle this server can hold is open.
 ///
 /// Name: provisional, minted 2026-11-26 (UTC) by milestone/190-ext4-server-read-only.

@@ -75,6 +75,22 @@ fn disk_size_bytes_saturates_rather_than_turn_negative() {
     assert_eq!(disk_size_bytes(u64::MAX), i64::MAX);
 }
 
+/// `block::GET_LOGICAL_BLOCK_BYTES` answers the device's `blk_size`, 512 when the device reports
+/// none, and `EINVAL` for a size the contract cannot carry, so a writer never trusts one.
+#[test]
+fn logical_block_bytes_answers_blk_size_or_512() {
+    assert_eq!(logical_block_bytes(None), 512);
+    for bytes in [512, 1024, 2048, 4096] {
+        assert_eq!(logical_block_bytes(Some(bytes)), i64::from(bytes));
+    }
+    for bytes in [0, 256, 768, 8192] {
+        assert_eq!(
+            logical_block_bytes(Some(bytes)),
+            file_system_contract::error::word(22)
+        );
+    }
+}
+
 /// A DHCP OFFER for our transaction, as an Ethernet frame: 14 bytes of Ethernet, a 20-byte IPv4
 /// header, 8 bytes of UDP and the BOOTP body with its options. `options` follows the magic cookie.
 fn offer_frame(options: &[u8]) -> Vec<u8> {

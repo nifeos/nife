@@ -17,6 +17,7 @@
 //!
 //! Name: provisional.
 
+mod block_device_configuration;
 pub mod block_driver_roles;
 
 #[cfg(all(test, target_os = "none"))]

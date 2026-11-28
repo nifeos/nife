@@ -1,20 +1,20 @@
-//! **A read-only ext4 server's contract side**: one confined server holding one block-device
-//! capability, answering the file-service contract (`file_system_contract::file_system`) over an
-//! ext4 volume it never writes. Milestone 190 (ext4, read and write), phase 1.
+//! **An ext4 server's contract side**: one confined server holding one block-device capability,
+//! answering the file-service contract (`file_system_contract::file_system`) over an ext4 volume.
+//! Milestone 190 (ext4, read and write).
 //!
 //! The crate does no input or output of its own and holds no ext4 code. [`Server`] decodes each request, checks the
 //! rights a directory capability carries, and asks a [`Volume`] for what is on the disk. A
-//! [`Volume`] is an ext4 implementation mounted read-only; [`Sectors`] adapts the block
-//! capability's 4,096-byte blocks to the sectors such an implementation reads. Until the adoption
+//! [`Volume`] is an ext4 implementation; [`Sectors`] adapts the block capability's 4,096-byte
+//! blocks to the sectors such an implementation reads and writes. Until the adoption
 //! ruling on `rsext4`, the only [`Volume`] is the one in `tools/ext4_oracle`, which drives this
 //! server through contract requests and compares what it answers with what `debugfs` reads.
 //!
-//! **Every write is refused.** A verb the contract marks as mutating
-//! (`file_system_contract::verb::Verb::mutates`) answers `EROFS` before its handle or its rights
-//! are read, so a mutating verb added to the contract is refused from the day its row exists.
-//! The binding verbs answer `EINVAL`, as the contract asks of a server that does not resolve
-//! through `subtree_scope`'s bindings. The block side refuses too: [`Sectors::write`] answers
-//! `EROFS` and reaches no device.
+//! A read-only [`Volume`] answers every mutating verb `EROFS`; [`Server`] says how a writable
+//! one is served.
+//!
+//! [`Sectors::mount`] asks the block server its device's logical block size once. A server that
+//! cannot say (`block::GET_LOGICAL_BLOCK_BYTES` answers `EINVAL`) is read as sectors of
+//! [`SECTOR_BYTES`], and every write to it answers `EROFS`.
 //!
 //! # BUGS
 //!
@@ -26,10 +26,10 @@
 //! - A node with more than `extended_attribute::MAXIMUM_ATTRIBUTES` attributes, or more names
 //!   than one page holds, answers `LISTXATTR` with `ERANGE`, and a value longer than
 //!   `extended_attribute::MAXIMUM_VALUE_BYTES` answers `GETXATTR` with `E2BIG`. ext4 allows both.
-//! - The block capability does not carry the device's sector size, so the server reports
-//!   [`SECTOR_BYTES`] whatever the device is. Reads are whole blocks either way, so a read-only
-//!   mount is right on any device; a write would not be, which is why phase 3 needs the size
-//!   carried first.
+//! - A write is durable only at `SYNC` or unmount, when the ext4 implementation commits, though
+//!   the contract's `SYNC` says each write commits before its reply. When to commit is held for an
+//!   architect (milestone 190 phase 4).
+//! - `SETXATTR` of a kind other than `RAW` answers `EINVAL`: an ext4 attribute keeps no kind.
 //!
 //! Name: provisional (milestone 190 phase 1's lane). The crate, [`Server`], [`Volume`],
 //! [`Sectors`], [`BlockDevice`] and every public item below are the lane's proposals; calef names
@@ -46,11 +46,13 @@ mod volume;
 
 #[cfg(test)]
 mod tests;
+#[cfg(test)]
+mod write_tests;
 
 pub use error_number::{
-    BAD_HANDLE, ErrorNumber, INPUT_OUTPUT_ERROR, NO_SUCH_DEVICE, NO_SUCH_ENTRY,
-    TOO_MANY_OPEN_HANDLES, TOO_MANY_SYMBOLIC_LINKS, VALUE_TOO_LARGE,
+    ALREADY_EXISTS, BAD_HANDLE, ErrorNumber, FILE_TOO_LARGE, INPUT_OUTPUT_ERROR, NO_SUCH_DEVICE,
+    NO_SUCH_ENTRY, TOO_MANY_OPEN_HANDLES, TOO_MANY_SYMBOLIC_LINKS, VALUE_TOO_LARGE,
 };
 pub use sectors::{BlockDevice, SECTOR_BYTES, Sectors};
 pub use server::Server;
-pub use volume::{DirectoryEntry, NodeId, NodeKind, NodeStatus, Volume, VolumeStatistics};
+pub use volume::{DirectoryEntry, NodeId, NodeKind, NodeStatus, Removed, Volume, VolumeStatistics};

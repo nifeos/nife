@@ -4,7 +4,8 @@
 //! the same adapter.
 //!
 //! The device is read as the block capability serves one, in whole 4,096-byte blocks, through
-//! [`Sectors`] at [`SECTOR_BYTES`], and mounted read-only with journal replay off. Every write
+//! [`Sectors`], which asks the device its logical block size once ([`ext4_server::SECTOR_BYTES`] when the device
+//! cannot say), and mounted read-only with journal replay off. Every write
 //! `rsext4` asks for is refused before it reaches the sectors.
 //!
 //! This module is the one place `rsext4` meets `ext4_server`: the crate links no ext4 code, and
@@ -12,8 +13,8 @@
 //!
 //! Name: provisional, minted 2026-11-26 (UTC) by lane/ext4-fuzz-rotation. calef names files.
 use ext4_server::{
-    BlockDevice, DirectoryEntry, ErrorNumber, NodeId, NodeKind, NodeStatus, SECTOR_BYTES, Sectors,
-    Volume, VolumeStatistics,
+    BlockDevice, DirectoryEntry, ErrorNumber, NodeId, NodeKind, NodeStatus, Sectors, Volume,
+    VolumeStatistics,
 };
 use file_system_contract::directory;
 use rsext4::error::Ext4Result;
@@ -22,12 +23,12 @@ use rsext4::*;
 use crate::namespace;
 
 /// **Mount `blocks` read-only, with journal replay off**, as the server's volume, or the error
-/// `rsext4` refuses the mount with.
+/// `rsext4` refuses the mount with. `Ext4Error::io` when the device answers its logical block
+/// size with an error other than `EINVAL`, or with a size the contract does not allow.
 ///
 /// Name: provisional, minted 2026-11-26 (UTC) by lane/ext4-fuzz-rotation.
 pub fn mount<B: BlockDevice>(blocks: B) -> Result<Ext4Volume<B>, Ext4Error> {
-    let sectors =
-        Sectors::new(blocks, SECTOR_BYTES).expect("SECTOR_BYTES is a sector size Sectors accepts");
+    let sectors = Sectors::mount(blocks).map_err(|_| Ext4Error::io())?;
     let services = MountServices::new(FixedClock, (), NoopObserver);
     Ext4::mount(
         Device(sectors),
