@@ -488,13 +488,16 @@ fn drive_the_prompt(
     // **A boot with a network says so when its lease comes** (milestone 1180 (the boot takes its
     // DHCP lease when it comes)), which can be after the prompt: wait for it before typing, so the
     // lines do not land inside a line being typed, and before the claims, which read it. The
-    // keyboard boot has no NIC; x86_64's runner always attaches its `e1000e`.
+    // keyboard boot has no NIC; x86_64's runner always attaches its `e1000e`. The resolver's
+    // sentence is the lease's second line, sent apart from the first, and both of its forms
+    // contain "name resolver".
     if (x86 || leg.graphics != Some(Keystrokes::Device))
-        && !console.wait_after(0, LEASE_LINE, SWISH_CHECK_BOOT_SECONDS)
+        && !(console.wait_after(0, LEASE_LINE, SWISH_CHECK_BOOT_SECONDS)
+            && console.wait_after(0, "name resolver", SWISH_CHECK_BOOT_SECONDS))
     {
         failed.push(format!(
-            "no `{LEASE_LINE}` within {SWISH_CHECK_BOOT_SECONDS}s of the banner: the boot's \
-             network stack never reported a lease"
+            "no `{LEASE_LINE}` and resolver sentence within {SWISH_CHECK_BOOT_SECONDS}s of the \
+             banner: the boot's network stack never reported a lease"
         ));
     }
     failed.extend(boot_claim_failures(x86, &|| {
