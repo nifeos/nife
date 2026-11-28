@@ -34,13 +34,12 @@ const CHILDFAULT: u64 = 4; // READ|GRANT: so each instance is born supervised
 /// Where `root_supervisor` copied the one program image we may build. Must match `root_supervisor.rs`.
 const IMAGE_VA: u64 = address_space_layout::runtime_window(0x3000_0000);
 
-/// Pages per instance region: enough for the sub-server's segments, its stack, its address-space
-/// tables, and its TCB. A debug build of a tiny program is a handful of pages.
-const INSTANCE_PAGES: u64 = 48;
-
 user_mode_runtime::program_entry!(start);
 
-fn start(_a0: u64, image_len: u64, _a2: u64) -> ! {
+/// `image_len` is the image's length, and `instance_pages` the pages each instance's region holds:
+/// its segments, its stack, its address-space tables and its thread (the plan's
+/// `Supervised::instance_pages`).
+fn start(_a0: u64, image_len: u64, instance_pages: u64) -> ! {
     // SAFETY: root_supervisor mapped `image_len` bytes of program image read-only at IMAGE_VA.
     let image = unsafe { core::slice::from_raw_parts(IMAGE_VA as *const u8, image_len as usize) };
     let Ok(elf) = static_elf::Elf::parse(image) else {
@@ -51,7 +50,7 @@ fn start(_a0: u64, image_len: u64, _a2: u64) -> ! {
         let (operation, attempt, label) = receive(REQ);
         match operation {
             REQ_BUILD => {
-                let ok = build(&elf, attempt, label);
+                let ok = build(&elf, instance_pages, attempt, label);
                 send(REP, if ok { REP_BUILT } else { REP_FAILED }, 0, 0);
             }
             _ => {
@@ -70,20 +69,20 @@ fn start(_a0: u64, image_len: u64, _a2: u64) -> ! {
 /// the kernel) as amended 2026-10-04). We keep nothing afterwards: the TCB capability is not the
 /// thread, and the region capability is not the reap (§32 (a supervisor may collect a corpse
 /// without being able to build one)). See nifeos/record:notes/trusted-init/supervision-tree.md.
-fn build(elf: &static_elf::Elf, attempt: u64, label: u64) -> bool {
+fn build(elf: &static_elf::Elf, instance_pages: u64, attempt: u64, label: u64) -> bool {
     let labelled = badge(CHILDFAULT, label);
     if labelled < 0 {
         return false; // a zero label, which BADGE refuses, or a full capability table
     }
     let labelled = labelled as u64;
-    let built = build_labelled(elf, attempt, labelled);
+    let built = build_labelled(elf, instance_pages, attempt, labelled);
     capability_delete(labelled);
     built
 }
 
 /// [`build`] with the labelled supervision capability already minted in slot `fault`.
-fn build_labelled(elf: &static_elf::Elf, attempt: u64, fault: u64) -> bool {
-    let Ok(region) = process_builder::memory_region_split(BUDGET, INSTANCE_PAGES) else {
+fn build_labelled(elf: &static_elf::Elf, instance_pages: u64, attempt: u64, fault: u64) -> bool {
+    let Ok(region) = process_builder::memory_region_split(BUDGET, instance_pages) else {
         return false;
     };
     let Ok(child) = process_builder::build_child(

@@ -143,11 +143,11 @@ path = "src/fs_nameset_caretaker.rs"
 test = false
 bench = false
 
-# The authority-shrinking supervision tree (milestone 22 phase B.2). Four programs, one shared module
-# (src/suptree.rs): `root_supervisor` is a progenitor that hands its construction authority to `spawner` and its
-# restart policy to `sub_server_supervisor` and then DELETES its budget; `first_attempt_crasher` is
-# the supervised sub-server that crashes once so the tree has something real to keep alive.
-# Portable, both ISAs; the kernel's authority_tests drive them.
+# The authority-shrinking supervision tree (milestone 22 phase B.2). Three programs, one shared
+# crate (`supervision_contract`): `root_supervisor` hands its construction authority to a `spawner`
+# per supervised program and its restart policy to `sub_server_supervisor`, then DELETES its
+# budget. Its parent hands it the plan and the images (milestone 811, fork 4): the progenitor on a
+# real boot, `fixtures`' `supervision_tree_parent` in the kernel's authority_tests.
 [[bin]]
 name = "root_supervisor"
 path = "src/root_supervisor.rs"

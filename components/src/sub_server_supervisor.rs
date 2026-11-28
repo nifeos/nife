@@ -2,10 +2,11 @@
 //! phase B.2).
 //!
 //! The kernel turns a death into a message (DECISIONS §26); this decides what to do about it:
-//! bounded retries, a clean exit read as finished, and a give-up. It holds a request channel to the
-//! spawner, its children's death channel, a WRITE view of a report endpoint and no untyped, so a
-//! compromised supervisor is a restart loop, not a foothold. It reaps its own children (`reap`)
-//! and tells its two children apart by the label the kernel returns with each death (§148 (resolves
+//! bounded retries, a clean exit read as finished, and a give-up. It holds a request channel to
+//! each child's spawner, its children's death channel, a WRITE view of a report endpoint and no
+//! untyped, so a compromised supervisor is a restart loop, not a foothold. Its children are the
+//! ones its parent's plan names (`supervision_contract::tree_plan`). It reaps its own children
+//! (`reap`) and tells them apart by the label the kernel returns with each death (§148 (resolves
 //! by asking the kernel) as amended 2026-10-04). See nifeos/record:notes/trusted-init/supervision-tree.md.
 //!
 //! Name: ratified 2026-08-01 (calef, milestone 63), replacing `subsup`. Refused `subsup` and
@@ -23,17 +24,19 @@
 
 // Each binary in the tree compiles the shared module but uses a different slice of it (the sub-server
 // builds nothing, the supervisor holds no memory), so the unused halves are expected, not dead.
+use supervision_contract::tree_plan::{
+    PLAN_BYTES, PLAN_VIRTUAL_ADDRESS, SUPERVISED_MAXIMUM, TreePlan, supervisor_reply_slot,
+    supervisor_request_slot,
+};
 use supervision_contract::{
     REP_BUILT, REPORT_FAILED, REPORT_SUP_GAVE_UP, REPORT_SUP_SAW_DEATH, REQ_BUILD,
-    SUB_SERVER_LABELS,
 };
 use user_mode_runtime::{Message, receive, receive_message, send};
 
-/// What `root_supervisor` endowed us with, in order. Notice what is missing: memory.
-const REQ: u64 = 0; // WRITE: ask the spawner to build or reap
-const REP: u64 = 1; // READ: its answers
-const FAULT: u64 = 2; // READ: our children's deaths, kernel-stamped and labelled
-const REPORT: u64 = 3; // WRITE: what we saw and what we decided
+/// What `root_supervisor` endowed us with, in order, and then a request pair per child at
+/// `supervisor_request_slot` and `supervisor_reply_slot`. Notice what is missing: memory.
+const FAULT: u64 = 0; // READ: our children's deaths, kernel-stamped and labelled
+const REPORT: u64 = 1; // WRITE: what we saw and what we decided
 
 /// **The policy.** How many times we will rebuild one crashing sub-server before we stop. Bounded,
 /// because a deterministic fault restarts into the same fault forever; this is the crash-loop guard
@@ -44,16 +47,34 @@ const MAXIMUM_RESTARTS: u64 = 2;
 user_mode_runtime::program_entry!(start);
 
 fn start(_a0: u64, _a1: u64, _a2: u64) -> ! {
-    // One entry per child: its label, the attempt it is on, and how often it has been restarted.
-    // The label is the only thing that says which entry a death belongs to.
-    let mut children = SUB_SERVER_LABELS.map(|(label, first)| Child {
-        label,
-        attempt: first,
+    // SAFETY: root_supervisor copied its plan page in at PLAN_VIRTUAL_ADDRESS, read-only, for our
+    // life.
+    let page =
+        unsafe { core::slice::from_raw_parts(PLAN_VIRTUAL_ADDRESS as *const u8, PLAN_BYTES) };
+    let Some(plan) = TreePlan::decode(page) else {
+        send(REPORT, REPORT_FAILED, 24, 0);
+        process_builder::fail()
+    };
+    // One entry per child the plan names: its label, its spawner, the attempt it is on, and how
+    // often it has been restarted. The label is the only thing that says which entry a death
+    // belongs to.
+    let mut table = [Child {
+        label: 0,
+        spawner: 0,
+        attempt: 0,
         restarts: 0,
         running: false,
-    });
-    for child in &mut children {
-        if !build(child.attempt, child.label) {
+    }; SUPERVISED_MAXIMUM];
+    let children = &mut table[..plan.supervised().len()];
+    for (i, (child, program)) in children.iter_mut().zip(plan.supervised()).enumerate() {
+        *child = Child {
+            label: program.label,
+            spawner: i,
+            attempt: program.first_attempt,
+            restarts: 0,
+            running: false,
+        };
+        if !build(child) {
             send(REPORT, REPORT_FAILED, 20, 0);
             process_builder::fail()
         }
@@ -98,7 +119,7 @@ fn start(_a0: u64, _a1: u64, _a2: u64) -> ! {
             continue;
         }
         child.attempt += 1;
-        if !build(child.attempt, child.label) {
+        if !build(child) {
             send(REPORT, REPORT_FAILED, 21, 0);
             continue;
         }
@@ -116,9 +137,12 @@ fn start(_a0: u64, _a1: u64, _a2: u64) -> ! {
 }
 
 /// One supervised child, as far as this supervisor knows it.
+#[derive(Clone, Copy)]
 struct Child {
     /// What the spawner stamped on its supervision capability, and the kernel hands back when it dies.
     label: u64,
+    /// Which spawner builds it: its index in the plan.
+    spawner: usize,
     /// The attempt the current or last instance was started as.
     attempt: u64,
     /// How many times it has been rebuilt after a crash.
@@ -127,12 +151,17 @@ struct Child {
     running: bool,
 }
 
-/// Ask the spawner to build the next instance of one child. We name the attempt and the label; it
+/// Ask the child's spawner to build its next instance. We name the attempt and the label; it
 /// builds, stamps the label where the kernel will find it, and tells us nothing but whether it
 /// worked. The kernel names the child, by tid and by label, on the death message, when the time comes.
-fn build(attempt: u64, label: u64) -> bool {
-    send(REQ, REQ_BUILD, attempt, label);
-    let (verdict, _, _) = receive(REP);
+fn build(child: &Child) -> bool {
+    send(
+        supervisor_request_slot(child.spawner),
+        REQ_BUILD,
+        child.attempt,
+        child.label,
+    );
+    let (verdict, _, _) = receive(supervisor_reply_slot(child.spawner));
     verdict == REP_BUILT
 }
 

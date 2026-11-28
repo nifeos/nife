@@ -18,6 +18,8 @@
 //! The split that lifted `process_builder` out of this crate landed 2026-10-29 (UTC), in lane
 //! `milestone/607-item-3-contracts-drop-the-runtime`; `process_builder`'s own name is provisional.
 
+pub mod tree_plan;
+
 // ===========================================================================================
 // The report protocol. Every process in the tree holds a WRITE view of one report endpoint and
 // says what happened on it; the kernel test is the receiver. Mirrored in kernel/src/user.rs
@@ -57,11 +59,12 @@ pub const REPORT_FAILED: u64 = 9;
 /// told it.
 pub const REQ_BUILD: u64 = 1;
 
-/// **The labels `sub_server_supervisor` gives its two children, and the attempt each starts at**
-/// (milestone 105, DECISIONS §148 (resolves by asking the kernel) as amended 2026-10-04; name
-/// provisional). The first starts at attempt 0, which `first_attempt_crasher` crashes on; the
-/// second at attempt 10, which it finishes, so a supervisor that confused them would restart the
-/// wrong one. Mirrored in the kernel's `authority_tests`.
+/// **The labels `supervision_tree_parent`'s plan gives the test tree's two children, and the
+/// attempt each starts at** (milestone 105, DECISIONS §148 (resolves by asking the kernel) as
+/// amended 2026-10-04; name provisional). The first starts at attempt 0, which
+/// `first_attempt_crasher` crashes on; the second at attempt 10, which it finishes, so a
+/// supervisor that confused them would restart the wrong one. Mirrored in the kernel's
+/// `authority_tests`. A real tree's labels are its parent's, in its [`tree_plan::TreePlan`].
 ///
 /// Name: provisional, milestone 105 (the two forks)'s lane, 2026-10-05 (UTC). Plural because it holds both children's labels and their
 /// first attempts; `CHILD_LABELS` was considered and is less specific about whose children.

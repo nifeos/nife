@@ -16,24 +16,26 @@ const LABEL_CRASHES: u64 = 0x1abe_0a01;
 const LABEL_FINISHES: u64 = 0x1abe_0b02;
 const FIRST_ATTEMPT_FINISHES: u64 = 10;
 
-/// Pages in `root_supervisor`'s construction budget. It builds two servers out of this, splits the
-/// spawner's budget from it, and then deletes it; the spawner's split is the only memory the tree
-/// spends afterwards.
-const ROOT_BUDGET_PAGES: u64 = 1024;
+/// Pages in `supervision_tree_parent`'s budget. It builds `root_supervisor` out of this and gives
+/// it its construction budget, which it splits each spawner's budget from and then deletes; the
+/// spawners' splits are the only memory the tree spends afterwards.
+const PARENT_BUDGET_PAGES: u64 = 1280;
 
-/// **Spawn the tree's root the way the kernel spawns the progenitor**, and return the report endpoint every
-/// process in the tree holds a WRITE view of.
+/// **Spawn the tree's parent the way the kernel spawns the progenitor**, and return the report
+/// endpoint every process in the tree holds a WRITE view of.
 ///
-/// Deliberately the same endowment `spawn_elf_child_builder` gives (`INITIAL_RAMDISK_VIRTUAL_ADDRESS`, an
-/// untyped in slot 0, a report endpoint in slot 1) so what is being tested is `root_supervisor`'s
-/// *choices*, not a privileged shortcut.
+/// The parent builds `root_supervisor` through `process_builder::supervision_tree`, the call the
+/// progenitor makes on a real boot, so the tree is handed its programs' bytes and never the
+/// archive (milestone 811, fork 4). Its endowment is `spawn_elf_child_builder`'s
+/// (`INITIAL_RAMDISK_VIRTUAL_ADDRESS`, an untyped in slot 0, a report endpoint in slot 1) so what is
+/// being tested is the tree's *choices*, not a privileged shortcut.
 fn spawn_tree() -> (sched::RendezvousId, u64) {
     // From a region the run owns and reclaims, as `live_swap_tests::spawn_swapper` does.
     let report_region = crate::memory_region::create(1).expect("no region for the report endpoint");
     let report = sched::create_rendezvous_from(report_region).expect("no report rendezvous");
     spawn_progenitor_shaped(
-        "root_supervisor",
-        ROOT_BUDGET_PAGES,
+        "supervision_tree_parent",
+        PARENT_BUDGET_PAGES,
         crate::capability_object::Rights::ALL,
         report,
         crate::capability_object::Rights::WRITE.union(crate::capability_object::Rights::GRANT),
@@ -103,7 +105,7 @@ fn of_kind(msgs: &[[u64; 5]; EXPECTED_REPORTS], kind: u64) -> impl Iterator<Item
 
 /// **The progenitor drops its construction authority, and the drop is real.**
 ///
-/// `root_supervisor` builds its two servers, deletes the wiring capabilities and then the untyped
+/// `root_supervisor` builds its servers, deletes the wiring capabilities and then the untyped
 /// budget, and immediately tries to retype a page and a kernel object. Both must fail with
 /// `NoSuchSlot` (there is nothing there), not `NotPermitted` (there is something you may not use):
 /// the capability is *gone*, not narrowed. It is reported from inside the process, because what
