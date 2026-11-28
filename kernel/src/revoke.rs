@@ -714,17 +714,28 @@ pub(crate) fn revoke_page_frame_run(phys: u64, count: u64) {
     }
 }
 
-/// Take a device's registers back from everyone else: delete every `DeviceFrame` capability naming
-/// `phys` except the invoker's, then unmap `phys` from every space except the invoker's. Afterwards
-/// exactly one process can reach the device. Scoped by holder rather than by capability, so a
-/// second capability to the same MMIO page does not survive (milestone 23 (a capability-routed
-/// component OS with live replacement); nifeos/record:notes/mapping-log.md).
+/// Take a device's register window back from everyone else: delete every `DeviceFrame` capability
+/// that overlaps the run of `count` pages at `phys`, except the invoker's, then unmap each page of
+/// the run from every space except the invoker's. Afterwards exactly one process can reach those
+/// registers. Scoped by holder and by overlap rather than by capability, so a second capability to
+/// any page of the window does not survive (milestone 23 (a capability-routed component OS with
+/// live replacement); nifeos/record:notes/mapping-log.md).
 ///
-/// Context: takes `IPC_TABLES` for the capability pass and releases it, then `SPACES`.
-pub fn revoke_device_from_others(phys: u64) {
-    crate::sched::delete_device_frame_capabilities_from_others(phys);
+/// # BUGS
+///
+/// - A deleted capability whose run reaches past this one keeps its mappings of the pages outside
+///   this run. No two capabilities the kernel mints overlap, and no method mints a `DeviceFrame`,
+///   so nothing builds that case today.
+///
+/// Context: takes `IPC_TABLES` for the capability pass and releases it, then `SPACES` once per
+/// page.
+pub fn revoke_device_from_others(phys: u64, count: core::num::NonZeroU64) {
+    crate::sched::delete_device_frame_capabilities_from_others(phys, count);
     // The invoker is the current thread, so its space is the one installed in TTBR0 (satp, CR3).
-    unmap_everywhere(phys, mmu::current_user_root());
+    let spare = mmu::current_user_root();
+    for k in 0..count.get() {
+        unmap_everywhere(phys + k * page_frames::FRAME_BYTES, spare);
+    }
 }
 
 /// Take an x86 port range back from every other thread: `PortRange::REVOKE`'s body, and the port

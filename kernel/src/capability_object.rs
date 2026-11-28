@@ -42,11 +42,15 @@ pub enum Object {
     /// nifeos/record:notes/capability-objects.md and nifeos/record:notes/frames.md.
     PageFrame(u64, NonZeroU64),
 
-    /// A device's MMIO page, by physical address: the authority to map one device's registers with
-    /// device memory attributes (uncacheable, unreordered), which a `PageFrame`'s cacheable mapping
-    /// must never give MMIO. The kernel mints one per known device, in `boot_progenitor`,
-    /// `spawn_elf_child_builder` and the system tests, for the progenitor to delegate.
-    DeviceFrame(u64),
+    /// A contiguous run of a device's MMIO pages, by base address and page count: the authority to
+    /// map one device's register window with device memory attributes (uncacheable, unreordered),
+    /// which a `PageFrame`'s cacheable mapping must never give MMIO. `AddressSpace::MAP_INTO` maps
+    /// the whole run, and `PageFrame::REVOKE` on it takes the whole run back (§102 (a Frame names a
+    /// run of pages) gave `PageFrame` the same count). The count is `NonZeroU64` for `PageFrame`'s
+    /// reason. The kernel mints one per known device, in `boot_progenitor`,
+    /// `spawn_elf_child_builder` and the system tests, for the progenitor to delegate; no method
+    /// mints or narrows one. See nifeos/record:notes/capability-objects.md.
+    DeviceFrame(u64, NonZeroU64),
 
     /// A one-shot reply channel to a blocked caller, named by the caller's thread id. The kernel
     /// mints one at a `CALL` rendezvous and hands it to the server; invoking it delivers the reply
@@ -555,8 +559,19 @@ pub(crate) fn reply_capability(tid: crate::thread::ThreadId) -> Capability {
 /// Name: provisional, minted 2026-10-27 (UTC) by lane capability-sweep-3. Spelled out from
 /// `device_frame_capability` under the capability ruling of 2026-10-06 (UTC).
 pub fn device_frame_capability(phys: u64, rights: Rights) -> Capability {
+    device_frame_run_capability(phys, NonZeroU64::MIN, rights)
+}
+
+/// A capability naming a device's register window: `count` contiguous MMIO pages from `phys`, for a
+/// device whose registers span more than one page (an xHCI controller's). `count: 1` is
+/// [`device_frame_capability`]. The rights mean what they mean there.
+///
+/// Name: provisional (lane/811-device-frame-run, 2026-11-28 UTC), the device twin of
+/// [`page_frame_run_capability`].
+#[cfg_attr(not(feature = "system_tests"), allow(dead_code))] // milestone 811's xHCI step calls it
+pub fn device_frame_run_capability(phys: u64, count: NonZeroU64, rights: Rights) -> Capability {
     Capability {
-        object: Object::DeviceFrame(phys),
+        object: Object::DeviceFrame(phys, count),
         rights,
     }
 }
