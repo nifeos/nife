@@ -14,7 +14,8 @@ sections these logs fill.
 | `storage-bench-read.log` | `script/board-image --tftp --extra-features storage_bench` | `ethernet@16030000`'s jack | `verdict FAILED: read of block 0: Host(Data(17, 2060))` |
 
 `script/board-image` reported every image `SEALED` when it built it (its own output, not in these logs). The network peer was the runbook's `nc` loop on patagonia,
-serving 100 MiB per connection on port 9494.
+serving 100 MiB per connection on port 9494. It was reached over Wi-Fi, so `network-bench-3.log`'s
+2.311 Mbit/s is that path's rate and says nothing about the board's link.
 
 ## How the boots were run
 
