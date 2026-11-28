@@ -61,11 +61,14 @@ belonged to the Wi-Fi path.
 
 The same NIC and cabling with the receive trace, against the peer host's wired gigabit adapter
 (a USB one) on the same switch, with a capture on that adapter during the transfer.
+The image was built locally from a merge of two public commits, `7163c25ea06389b7631f57284b123c9a196dd369`.
+That merge commit was never pushed.
 
 | item | value |
 |---|---|
-| nife commit | not recorded with the image |
-| image SHA-256 | `e8ebb8d9dc7f7798936d56be387b281a798aa52127cdb3a375dd08584d4dc059` |
+| nife commits | `eac7e71692906e60829ee3abbf937c777001cbe1` merged with `3fc302d36d076581b6ff89f7e0fe8c266ef491a8` (#4168's head), both on main |
+| build | `cargo xtask network-bench --stage-only --peer 192.168.8.206:9494` from a clean tree |
+| image SHA-256 | `BOOTX64.EFI`, `e8ebb8d9dc7f7798936d56be387b281a798aa52127cdb3a375dd08584d4dc059` |
 | transfer | about 21:20 UTC |
 | log | `wired-run.log`, SHA-256 `b5550073aa369d124fbea2af6efebe6bc5ce9b398fc840ac6307d3febe70ac23` |
 | peer capture | 10,761,804 bytes, SHA-256 `d466f10f7293e10fed732400aa7ccd7b01cac65fb088d49c2f8445bed72a644b`, not in the tree |
