@@ -221,8 +221,11 @@ pub fn bring_up() -> Result<Found, Absent> {
     if pch {
         // FreeBSD's `e1000_init_hw_ich8lan`, whose copper-link setup sets `CTRL.SLU` itself.
         pass_begins(3, "initialize_hardware");
-        ::e1000e::platform_controller_hub::sequence::initialize_hardware(&mut hw)
-            .map_err(|e| refused(Error::Pch(e)))?;
+        ::e1000e::platform_controller_hub::sequence::initialize_hardware(
+            &mut hw,
+            ::e1000e::platform_controller_hub::sequence::AdvertisedSpeeds::Every,
+        )
+        .map_err(|e| refused(Error::Pch(e)))?;
         crate::println!("  e1000e: the three passes returned");
         initialized_at = crate::arch::timer::now();
     } else {
