@@ -1,5 +1,6 @@
 //! **The damage a dying machine or a lying device does to a disk, applied to a recorded write
-//! log** (milestone 37 made it for RedoxFS; milestone 997, ext4 through rsext4 under the crash injector, applies it to ext4).
+//! log**. Milestone 37 (RedoxFS crash consistency) made it for RedoxFS, and milestone 997 (ext4
+//! through rsext4 under the crash injector) applies it to ext4.
 //!
 //! A workload runs once against a recording device, whose ordered log of block writes and flushes
 //! is exactly what the platter was asked to do. Each crash is then the pristine image plus a prefix,
