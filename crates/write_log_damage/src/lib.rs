@@ -36,9 +36,15 @@ use alloc::vec::Vec;
 use core::ops::Range;
 
 /// The size of one recorded block write, in bytes.
+///
+/// Name: provisional, minted by milestone 37 (RedoxFS crash consistency) in
+/// `redoxfs_server::crash`, moved here 2026-11-28 (UTC) by milestone/997-ext4-crash-sweeps.
 pub const BLOCK: usize = 4096;
 
 /// One block write, as the device saw it: which block, and the [`BLOCK`] bytes offered for it.
+///
+/// Name: provisional, minted by milestone 37 (RedoxFS crash consistency) in
+/// `redoxfs_server::crash`, moved here 2026-11-28 (UTC) by milestone/997-ext4-crash-sweeps.
 pub struct Write {
     /// The block written, in units of [`BLOCK`] bytes from the start of the device.
     pub block: u64,
@@ -49,6 +55,9 @@ pub struct Write {
 /// What went wrong at the device. Every variant is stated in terms of **what reached the platter**,
 /// because that is the only thing a filesystem can reason about; whether the write returned success
 /// to the caller is a separate question, and it is what makes [`Damage::Dropped`] interesting.
+///
+/// Name: provisional, minted by milestone 37 (RedoxFS crash consistency) in
+/// `redoxfs_server::crash`, moved here 2026-11-28 (UTC) by milestone/997-ext4-crash-sweeps.
 #[derive(Clone, Copy, Debug)]
 pub enum Damage {
     /// A power cut. Writes `1..=landed` reached the platter; nothing after did, and the process is
@@ -92,6 +101,9 @@ fn apply(image: &mut [u8], write: &Write, bytes: usize) {
 ///
 /// Writes are numbered from 1 in issue order, matching how a person counts them when reading a
 /// trace. The pristine image is never modified.
+///
+/// Name: provisional, minted by milestone 37 (RedoxFS crash consistency) in
+/// `redoxfs_server::crash`, moved here 2026-11-28 (UTC) by milestone/997-ext4-crash-sweeps.
 pub fn damaged_image(pristine: &[u8], log: &[Write], damage: Damage) -> Vec<u8> {
     let mut image = pristine.to_vec();
     match damage {
@@ -131,6 +143,8 @@ pub fn damaged_image(pristine: &[u8], log: &[Write], damage: Damage) -> Vec<u8> 
 /// `flushes` holds, for each flush the device saw, how many writes it had seen before it, in
 /// order. An interval holds the writes between two flushes; one with no writes is left out, and the
 /// writes after the last flush form the last interval.
+///
+/// Name: provisional, minted 2026-11-28 (UTC) by milestone/997-ext4-crash-sweeps.
 pub fn intervals(writes: usize, flushes: &[usize]) -> Vec<Range<usize>> {
     let mut out = Vec::new();
     let mut start = 0;
@@ -146,6 +160,8 @@ pub fn intervals(writes: usize, flushes: &[usize]) -> Vec<Range<usize>> {
 /// One order in which a device could have persisted the writes of `interval`, drawn from `seed`:
 /// a permutation of the interval's indices in which the writes to any one block keep their issue
 /// order. The same seed draws the same order.
+///
+/// Name: provisional, minted 2026-11-28 (UTC) by milestone/997-ext4-crash-sweeps.
 pub fn sampled_order(log: &[Write], interval: Range<usize>, seed: u64) -> Vec<usize> {
     let mut order: Vec<usize> = interval.collect();
     // A Fisher-Yates shuffle driven by xorshift64, so the crate needs no random-number dependency.
@@ -175,6 +191,8 @@ pub fn sampled_order(log: &[Write], interval: Range<usize>, seed: u64) -> Vec<us
 /// before `order`'s interval whole, then the first `landed` writes of `order`, and nothing after.
 ///
 /// `order` is a permutation of one interval's indices, as [`sampled_order`] draws one.
+///
+/// Name: provisional, minted 2026-11-28 (UTC) by milestone/997-ext4-crash-sweeps.
 pub fn reordered_image(pristine: &[u8], log: &[Write], order: &[usize], landed: usize) -> Vec<u8> {
     let start = order.iter().copied().min().unwrap_or(0);
     let mut image = pristine.to_vec();

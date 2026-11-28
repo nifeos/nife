@@ -1,0 +1,37 @@
+# What `ext4_oracle_crash <work> full` prints, line for line (src/bin/ext4_oracle_crash.rs).
+# <sweep>	<points>	<real>	<of real, in place>	<refused>	<wrong>, then one FAIL line per point
+# an assertion refuses. Every FAIL line here is a known finding with its issue:
+#
+# - The cuts inside the mount's first transaction (writes 1 to 5): rsext4 sets needs_recovery
+#   through the journal, so the journal holds a transaction before the superblock on disk says to
+#   replay it, and e2fsck reports it. partsfoundry/rsext4#ISSUE.
+#
+# Name: provisional, minted 2026-11-28 (UTC) by milestone/997-ext4-crash-sweeps.
+power-cut	118	114	10	4	0
+FAIL	power-cut	cut after write 1 of 118: refused: e2fsck -fy exit 0: Superblock needs_recovery flag is clear, but journal has data. | Run journal anyway? yes
+FAIL	power-cut	cut after write 2 of 118: refused: e2fsck -fy exit 0: Superblock needs_recovery flag is clear, but journal has data. | Run journal anyway? yes
+FAIL	power-cut	cut after write 3 of 118: refused: e2fsck -fy exit 0: Superblock needs_recovery flag is clear, but journal has data. | Run journal anyway? yes
+FAIL	power-cut	cut after write 4 of 118: refused: e2fsck -fy exit 1: Superblock needs_recovery flag is clear, but journal has data. | Run journal anyway? yes
+torn-cut	472	455	44	17	0
+FAIL	torn-cut	cut tearing write 2 of 118 at 8 bytes: refused: e2fsck -fy exit 0: Superblock needs_recovery flag is clear, but journal has data. | Run journal anyway? yes
+FAIL	torn-cut	cut tearing write 3 of 118 at 8 bytes: refused: e2fsck -fy exit 0: Superblock needs_recovery flag is clear, but journal has data. | Run journal anyway? yes
+FAIL	torn-cut	cut tearing write 4 of 118 at 8 bytes: refused: e2fsck -fy exit 0: Superblock needs_recovery flag is clear, but journal has data. | Run journal anyway? yes
+FAIL	torn-cut	cut tearing write 5 of 118 at 8 bytes: refused: e2fsck -fy exit 1: Superblock needs_recovery flag is clear, but journal has data. | Run journal anyway? yes
+FAIL	torn-cut	cut tearing write 1 of 118 at 512 bytes: refused: e2fsck -fy exit 0: Superblock needs_recovery flag is clear, but journal has data. | Run journal anyway? yes
+FAIL	torn-cut	cut tearing write 2 of 118 at 512 bytes: refused: e2fsck -fy exit 0: Superblock needs_recovery flag is clear, but journal has data. | Run journal anyway? yes
+FAIL	torn-cut	cut tearing write 3 of 118 at 512 bytes: refused: e2fsck -fy exit 0: Superblock needs_recovery flag is clear, but journal has data. | Run journal anyway? yes
+FAIL	torn-cut	cut tearing write 4 of 118 at 512 bytes: refused: e2fsck -fy exit 1: Superblock needs_recovery flag is clear, but journal has data. | Run journal anyway? yes
+FAIL	torn-cut	cut tearing write 5 of 118 at 512 bytes: refused: e2fsck -fy exit 1: Superblock needs_recovery flag is clear, but journal has data. | Run journal anyway? yes
+FAIL	torn-cut	cut tearing write 1 of 118 at 2048 bytes: refused: e2fsck -fy exit 0: Superblock needs_recovery flag is clear, but journal has data. | Run journal anyway? yes
+FAIL	torn-cut	cut tearing write 2 of 118 at 2048 bytes: refused: e2fsck -fy exit 0: Superblock needs_recovery flag is clear, but journal has data. | Run journal anyway? yes
+FAIL	torn-cut	cut tearing write 3 of 118 at 2048 bytes: refused: e2fsck -fy exit 0: Superblock needs_recovery flag is clear, but journal has data. | Run journal anyway? yes
+FAIL	torn-cut	cut tearing write 4 of 118 at 2048 bytes: refused: e2fsck -fy exit 1: Superblock needs_recovery flag is clear, but journal has data. | Run journal anyway? yes
+FAIL	torn-cut	cut tearing write 1 of 118 at 4088 bytes: refused: e2fsck -fy exit 0: Superblock needs_recovery flag is clear, but journal has data. | Run journal anyway? yes
+FAIL	torn-cut	cut tearing write 2 of 118 at 4088 bytes: refused: e2fsck -fy exit 0: Superblock needs_recovery flag is clear, but journal has data. | Run journal anyway? yes
+FAIL	torn-cut	cut tearing write 3 of 118 at 4088 bytes: refused: e2fsck -fy exit 0: Superblock needs_recovery flag is clear, but journal has data. | Run journal anyway? yes
+FAIL	torn-cut	cut tearing write 4 of 118 at 4088 bytes: refused: e2fsck -fy exit 1: Superblock needs_recovery flag is clear, but journal has data. | Run journal anyway? yes
+reorder	340	338	16	2	0
+FAIL	reorder	interval 1..3 order seed 2, 1 of 3 landed: refused: e2fsck -fy exit 0: Superblock needs_recovery flag is clear, but journal has data. | Run journal anyway? yes
+FAIL	reorder	interval 1..3 order seed 2, 2 of 3 landed: refused: e2fsck -fy exit 0: Superblock needs_recovery flag is clear, but journal has data. | Run journal anyway? yes
+lying	236	175	0	10	51
+control	120	69	3	51	0
