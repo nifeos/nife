@@ -79,7 +79,7 @@ if [ -z "${LINT_SECTION:-}" ]; then
     # The checks call python3 helpers that import tomllib, stdlib since 3.11. Fail here, with the fix,
     # rather than several checks in.
     if ! python3 -c 'import tomllib' >/dev/null 2>&1; then
-        echo "script/lint: python3 has no tomllib; this tree's checks need Python 3.11 or newer." >&2
+        echo "script/lint: $(command -v python3) has no tomllib; this tree's checks need Python 3.11 or newer." >&2
         echo "  Put a newer python3 first on PATH and rerun, e.g. PATH=\"/<dir-with-python3.11+>:\$PATH\" script/lint" >&2
         exit 1
     fi
@@ -3951,6 +3951,16 @@ python3 helpers/harness_change.py --selftest >/dev/null
 echo "==> a draft's lint fails and a ready pull request's lint runs"
 # lint-scope: code
 helpers/draft-lint-selftest.sh >/dev/null
+
+# The tooling's Python imports only the standard library and the tree's own modules, so the 3.11
+# preflight above is all a lane's python3 needs; a third-party import would pass CI, whose image
+# carries it, and fail on a Mac as a traceback inside some other section. helpers/stdlib_imports.py
+# says what it reads.
+echo "==> the tooling's Python imports only the standard library"
+# lint-scope: code
+# lint-quick
+python3 helpers/stdlib_imports.py --selftest >/dev/null
+python3 helpers/stdlib_imports.py
 
 # A magic or a public ABI number that moves owes its version constant in the same change (milestone
 # 956 step 4, calef's ruling of 2026-10-29 UTC, PR #2852, question 5). The selftest drives the rules
