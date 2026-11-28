@@ -112,7 +112,7 @@ impl<D: BlockDevice> Sectors<D> {
     /// logical block size.
     ///
     /// Name: provisional, minted 2026-11-28 (UTC) by lane/190-logical-block-size.
-    pub fn writable(&self) -> bool {
+    pub fn is_writable(&self) -> bool {
         self.writable
     }
 

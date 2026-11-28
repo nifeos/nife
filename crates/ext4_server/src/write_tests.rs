@@ -543,7 +543,7 @@ fn a_mount_reads_in_the_logical_block_size_the_device_answers() {
     for bytes in [512, 4096] {
         let mut sectors = Sectors::mount(memory(Ok(bytes))).unwrap();
         assert_eq!(sectors.sector_bytes(), bytes);
-        assert!(sectors.writable());
+        assert!(sectors.is_writable());
         let data = vec![7u8; bytes as usize];
         assert_eq!(sectors.write(1, 1, &data), Ok(()));
         assert_eq!(sectors.flush(), Ok(1));
@@ -554,7 +554,7 @@ fn a_mount_reads_in_the_logical_block_size_the_device_answers() {
 fn a_device_that_cannot_say_its_logical_block_size_is_read_but_never_written() {
     let mut sectors = Sectors::mount(memory(Err(directory::EINVAL))).unwrap();
     assert_eq!(sectors.sector_bytes(), crate::SECTOR_BYTES);
-    assert!(!sectors.writable());
+    assert!(!sectors.is_writable());
     let mut out = [0u8; 512];
     assert_eq!(sectors.read(0, 1, &mut out), Ok(()));
     assert_eq!(sectors.write(0, 1, &out), Err(directory::EROFS));

@@ -515,8 +515,8 @@ mod tests {
     /// The formatted LBA size is one filesystem block over the logical blocks it spans: 512 for
     /// eight, 4,096 for one, and `None` for a count that divides it into no power of two.
     #[test]
-    fn the_logical_block_size_is_a_filesystem_block_over_blocks_per_transfer() {
-        let handoff = |blocks_per_transfer| Handoff {
+    fn the_logical_block_size_is_one_block_over_blocks_per_transfer() {
+        let with_count = |blocks_per_transfer| Handoff {
             dstrd: 0,
             blocks_per_transfer,
             entries: 2,
@@ -530,14 +530,14 @@ mod tests {
             (8, Some(512)),
         ] {
             assert_eq!(
-                handoff(count).logical_block_bytes(),
+                with_count(count).logical_block_bytes(),
                 bytes,
                 "{count} per block"
             );
         }
         for count in [0, 3, 5, 6, 7, 16] {
             assert_eq!(
-                handoff(count).logical_block_bytes(),
+                with_count(count).logical_block_bytes(),
                 None,
                 "{count} per block"
             );
