@@ -197,8 +197,11 @@ if [ -n "$NIFE_HOSTFWD_PORT" ]; then
     HOSTFWD=",hostfwd=tcp:127.0.0.1:$NIFE_HOSTFWD_PORT-10.0.2.15:7778"
 fi
 
+# **The `e1000e` alone** under NIFE_NET_E1000E_ONLY (milestone 1180 (the boot takes its DHCP lease
+# when it comes)): with no virtio-net the kernel builds the boot's stack on the `e1000e`, the route
+# a board's own NIC takes, so the lease gate runs that route here. Name: provisional.
 NET=""
-if [ -n "$NIFE_NET" ]; then
+if [ -n "$NIFE_NET" ] && [ -z "$NIFE_NET_E1000E_ONLY" ]; then
     NET="-netdev user,id=net0,$GUESTFWD,tftp=$TFTPDIR$HOSTFWD -device virtio-net-device,netdev=net0 -netdev user,id=net1,$GUESTFWD,tftp=$TFTPDIR -device virtio-net-pci,netdev=net1,disable-legacy=on,iommu_platform=on"
 fi
 
@@ -215,6 +218,14 @@ fi
 # the third leaf and the e1000e gates confine a second device past the old one-frame ceiling.
 if [ -n "$NIFE_NET" ]; then
     NET="$NET -netdev user,id=net2,$GUESTFWD,tftp=$TFTPDIR -device e1000e,netdev=net2,mac=52:54:00:e1:00:0e,romfile=,addr=0x11.0"
+fi
+
+# **The boot NIC's frames held** under NIFE_NET_HOLD, the id of its `-netdev` (milestone 1180): a
+# `filter-buffer` whose interval is longer than any boot, so no DHCP answer arrives until the lease
+# gate turns it off over the monitor (`qom-set /objects/lease-hold status off`), which releases
+# what it held. Name: provisional.
+if [ -n "$NIFE_NET_HOLD" ]; then
+    NET="$NET -object filter-buffer,id=lease-hold,netdev=$NIFE_NET_HOLD,interval=4000000000"
 fi
 
 # A virtio-gpu when NIFE_GPU is set (milestone 29), the twin of the aarch64 runner's block. PCIe

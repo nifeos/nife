@@ -7,6 +7,7 @@
 mod boot;
 mod gauge;
 mod launch;
+mod lease;
 mod run;
 mod script;
 mod transcript;
@@ -16,6 +17,7 @@ use std::process::Command;
 use boot::*;
 use gauge::*;
 use launch::*;
+use lease::*;
 use run::*;
 /// The verb `main.rs` dispatches to, from [`run`].
 pub(crate) use run::{probe_program_feature, swish_check};

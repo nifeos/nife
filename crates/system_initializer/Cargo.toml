@@ -20,6 +20,9 @@ self_test_contract = { version = "0.1.0", path = "../self_test_contract" }
 # the kernel's page and its readers agree on, so this progenitor maps it where they look.
 machine_statistics_contract = { version = "0.1.0", path = "../machine_statistics_contract" }
 nifefs = { version = "0.1.0", path = "../nifefs" }
+# The console's kernel-line words (milestone 1180 (the boot takes its lease when it comes)): the
+# lease's lines reach the console as the kernel's do, above the shell's raw-mode prompt.
+system_log_contract = { version = "0.1.0", path = "../system_log_contract" }
 static_elf = { version = "0.1.0", path = "../static_elf" }
 # The manifests and slot numbers a child is endowed by, and the spawn protocol's wire form with the
 # program table it names: the protocol init decodes on the other side of the spawn channel. This

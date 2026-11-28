@@ -324,6 +324,11 @@ NAME_SERVER_PEER="$(cd "$(dirname "$0")" && pwd)/name-server-peer"
 NIFE_BOOT_TAG="$$-$(date +%s)"
 export NIFE_BOOT_TAG
 NET="-netdev user,id=net0,guestfwd=tcp:10.0.2.9:7777-cmd:/bin/cat,guestfwd=tcp:10.0.2.9:8080-cmd:$PACKAGE_PEER,guestfwd=tcp:10.0.2.9:53-cmd:$NAME_SERVER_PEER,guestfwd=tcp:10.0.2.9:9494-cmd:$BENCH_PEER,guestfwd=tcp:10.0.2.9:8443-cmd:$TLS_PEER,tftp=$TFTPDIR -device e1000e,netdev=net0,mac=52:54:00:e1:00:0e,romfile="
+# **Its frames held** under NIFE_NET_HOLD, as on the aarch64 runner (milestone 1180 (the boot takes
+# its DHCP lease when it comes)).
+if [ -n "$NIFE_NET_HOLD" ]; then
+    NET="$NET -object filter-buffer,id=lease-hold,netdev=$NIFE_NET_HOLD,interval=4000000000"
+fi
 
 # A virtio-rng-pci under NIFE_RNG, as on the PVH runner (milestone 420), behind the same
 # `iommu_platform=on` the disks use, so the PCIe entropy test runs on the firmware path too.

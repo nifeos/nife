@@ -19,7 +19,7 @@ pub(super) fn archive_name(p: Program) -> Option<&'static str> {
     Some(p.name())
 }
 
-/// **Place `capability`, narrowed to `rights`, at `slot` of an unstarted child's table** (`CAPABILITY_INSERT` with
+/// **Place `capability`, narrowed to `rights`, at `slot` of an idle child's table** (`CAPABILITY_INSERT` with
 /// an explicit target, which the ABI numbers from one). `false` if the slot was taken or the right
 /// could not be granted.
 pub(super) fn place_at(tcb: u64, capability: u64, rights: u64, slot: u64) -> bool {
@@ -97,11 +97,12 @@ pub(super) struct Channels {
     /// so. The shell holds none, for `entropy`'s reason: nothing it does as a builtin reaches the
     /// network.
     pub(super) network: Option<u64>,
-    /// **The name resolver's unbadged endpoint** (milestone 892 (a std program at the prompt holds
-    /// the network and a resolver)), or `None` on a boot that started none. Never received on: the
-    /// spawn service mints each resolving job a badged copy and sends the grant and, at the job's
-    /// reap, the forget through it ([`SpawnEndpoint::resolver_for`]).
-    pub(super) resolver: Option<u64>,
+    /// **The name resolver** (milestone 892 (a std program at the prompt holds the network and a
+    /// resolver)), built and not yet started, or `None` on a boot that built none. The lease
+    /// starts it ([`SpawnEndpoint`]), and from then the spawn service mints each resolving job a
+    /// badged copy of its endpoint and sends the grant and, at the job's reap, the forget through
+    /// it ([`SpawnEndpoint::resolver_for`]).
+    pub(super) resolver: Option<IdleResolver>,
     /// **The reboot object** (milestone 805, DECISIONS §251), endowed `WRITE` to a child whose
     /// manifest declares [`grant_contract::Manifest::reboot`], and to nothing else. `None` only on a
     /// kernel that did not grant it, and then a declaring child holds an empty
@@ -138,6 +139,10 @@ pub(super) struct Channels {
     /// on; the file service pair's shape, and the comment at `term_out`'s delete records why the
     /// shell could not hold this instead. Unused on every boot that launches no such session.
     pub(super) boot_terminal: u64,
+    /// **The console's request endpoint** (milestone 1180 (the boot takes its DHCP lease when it
+    /// comes)), on a boot with a network: the lease's lines are sent on it as kernel lines are.
+    /// Never received on.
+    pub(super) console: Option<u64>,
     /// **The display devices' verdict and the session's measured images** (milestone 632
     /// (provisional)): `held` is false on every boot whose shell got no gpu grants, and then a
     /// `graphical_terminal` request is refused below. The shell, not this process, holds the caps between
@@ -167,14 +172,18 @@ pub(super) struct Fs {
 /// `spawnable.progs` is indexed by [`Program::id`], so it is [`program_table::PROGRAM_COUNT`] long: a
 /// variant added to `grant_plan` without a slot here would be an out-of-bounds read.
 pub(super) fn spawn_service(
-    c: Channels,
+    mut c: Channels,
     spawnable: &crate::boot_steps::Spawnable,
     care: Caretakers,
     discipline: SessionDiscipline,
     fs_scoped: bool,
 ) -> ! {
     let spawn_ep = c.spawn_ep;
-    let resolver = c.resolver;
+    let resolver = c.resolver.take();
+    let lease = Lease {
+        console: c.console,
+        resolver,
+    };
     let files = c.fs.map(|f| f.ep);
     let mut service = Service {
         c,
@@ -185,7 +194,7 @@ pub(super) fn spawn_service(
         fs_scoped,
         fs_mapped: false,
         disk_mapped: false,
-        spawn: SpawnEndpoint::new(spawn_ep, files, resolver),
+        spawn: SpawnEndpoint::new(spawn_ep, files, lease),
     };
     loop {
         service.serve();

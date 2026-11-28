@@ -19,7 +19,6 @@
 //! - Pages return LIFO: a reclaimed job region below a live one is a hole until that job ends.
 //! - A `graphical_terminal` session crowds the job pool, `^C` cannot end it, and it may strand pages.
 //! - A kernel that grants no slot 28 leaves every scratch window mapped.
-//! - A boot with a NIC waits for DHCP before the prompt, with no console to say why.
 //! - Exhausting the capability table inside `build_child` halts in silence.
 //! - A screen-narrowed child is outside `deaths`'s domain, so a concurrent `ps` does not show it.
 //! - Native slot 1 is the source or the `--mem` budget, safe only while no manifest has both.
