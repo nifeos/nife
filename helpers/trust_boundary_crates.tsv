@@ -221,3 +221,4 @@ wake_handshake	kernel	retired
 walk_pricing	userspace	std_exerciser
 watch	shared	retired
 work_steal_slot	kernel	kernel
+write_log_damage	userspace	redoxfs_server
