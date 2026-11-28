@@ -37,13 +37,14 @@ pub(super) fn wait_for_nic(
     sockets: &mut SocketSet,
     deadline_milliseconds: Option<i64>,
 ) {
-    match dev {
-        // A polled NIC sleeps at most `e1000e_transport::POLL_MILLISECONDS`, so the caller's bound holds.
-        Nic::Gigabit(nic) => return poll_without_interrupt(iface, nic.frame_waiting(), sockets),
-        Nic::DesignWare(nic) => {
-            return poll_without_interrupt(iface, nic.frame_waiting(), sockets);
-        }
-        Nic::VirtualIo(_) => {}
+    let frame_waiting = match &dev.transport {
+        NicTransport::Gigabit(nic) => Some(nic.frame_waiting()),
+        NicTransport::DesignWare(nic) => Some(nic.frame_waiting()),
+        NicTransport::VirtualIo(_) => None,
+    };
+    // A polled NIC sleeps at most `e1000e_transport::POLL_MILLISECONDS`, so the caller's bound holds.
+    if let Some(frame_waiting) = frame_waiting {
+        return poll_without_interrupt(iface, frame_waiting, sockets, &mut dev.trace);
     }
     let at = instant();
     let left = deadline_milliseconds
@@ -89,7 +90,12 @@ pub(super) fn wait_for_nic(
 /// `e1000e_transport::POLL_MILLISECONDS`, whichever is sooner, and the timer rounds that up to a tick. The
 /// timer and notification are the same pair the virtio server's retransmit wait uses (slots 5
 /// and 6).
-fn poll_without_interrupt(iface: &mut Interface, frame_waiting: bool, sockets: &mut SocketSet) {
+fn poll_without_interrupt(
+    iface: &mut Interface,
+    frame_waiting: bool,
+    sockets: &mut SocketSet,
+    trace: &mut receive_trace::Trace,
+) {
     if frame_waiting {
         return;
     }
@@ -111,7 +117,7 @@ fn poll_without_interrupt(iface: &mut Interface, frame_waiting: bool, sockets: &
         polled_wait::Next::Look => {
             let started = receive_trace::microseconds();
             user_mode_runtime::yield_now();
-            receive_trace::yielded(started);
+            trace.yielded(started);
             return;
         }
         polled_wait::Next::SleepMicroseconds(0) => return,
@@ -123,5 +129,5 @@ fn poll_without_interrupt(iface: &mut Interface, frame_waiting: bool, sockets: &
     if sleep_until(RETRANSMIT, WAKE, counter_ticks().saturating_add(ticks)) < 0 {
         user_mode_runtime::yield_now();
     }
-    receive_trace::slept(started);
+    trace.slept(started);
 }

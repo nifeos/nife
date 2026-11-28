@@ -58,8 +58,8 @@ user_mode_runtime::program_entry!(start);
 /// ignores it.
 fn start(role: u64, direct_memory_access_phys: u64, a2: u64) -> ! {
     if role == 0 {
-        let dev = Nic::VirtualIo(virtual_io_net_transport::VirtualIoNet::bring_up(
-            direct_memory_access_phys,
+        let dev = Nic::new(NicTransport::VirtualIo(
+            virtual_io_net_transport::VirtualIoNet::bring_up(direct_memory_access_phys),
         ));
         server(dev, a2)
     } else if driver_process_contract::e1000e::Handoff::is_role(role) {
@@ -72,7 +72,9 @@ fn start(role: u64, direct_memory_access_phys: u64, a2: u64) -> ! {
             user_mode_runtime::exit();
         };
         server(
-            Nic::Gigabit(e1000e_transport::GigabitNic::bring_up(handoff)),
+            Nic::new(NicTransport::Gigabit(
+                e1000e_transport::GigabitNic::bring_up(handoff),
+            )),
             a2,
         )
     } else if driver_process_contract::designware_ethernet::Handoff::is_role(role) {
@@ -86,8 +88,8 @@ fn start(role: u64, direct_memory_access_phys: u64, a2: u64) -> ! {
             user_mode_runtime::exit();
         };
         server(
-            Nic::DesignWare(designware_ethernet_transport::DesignWareNic::bring_up(
-                handoff,
+            Nic::new(NicTransport::DesignWare(
+                designware_ethernet_transport::DesignWareNic::bring_up(handoff),
             )),
             a2,
         )
@@ -165,7 +167,7 @@ pub(crate) fn server(mut dev: Nic, grant_word: u64) -> ! {
         // The trace covers one TCP connection, from its connect to its close.
         let tcp = table.socks[entry].is_some_and(|s| s.kind == Kind::Tcp);
         if tcp && operation == OPERATION_CONNECT {
-            receive_trace::connecting();
+            dev.trace.connecting();
         }
         let closed_tcp = tcp && operation == OPERATION_CLOSE;
         let rep = match operation {
@@ -205,7 +207,7 @@ pub(crate) fn server(mut dev: Nic, grant_word: u64) -> ! {
         };
         reply(to, rep, 0);
         if closed_tcp {
-            receive_trace::closed();
+            dev.trace.closed();
         }
     }
 }
