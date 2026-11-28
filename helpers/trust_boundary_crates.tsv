@@ -196,7 +196,7 @@ swap_protocol	userspace	retired
 swish	userspace	components
 system_initializer	userspace	components,fixtures
 system_log	userspace	components
-system_log_contract	shared	components,kernel
+system_log_contract	shared	components,fixtures,kernel
 system_log_protocol	shared	retired
 system_manifest	host	-
 terminal_contract	shared	retired
