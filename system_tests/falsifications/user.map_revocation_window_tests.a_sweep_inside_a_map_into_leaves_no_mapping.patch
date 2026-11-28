@@ -34,5 +34,5 @@ diff --git a/kernel/src/system_call/address_space.rs b/kernel/src/system_call/ad
          let mut hold = crate::revoke::hold();
 -        let frame = hold.current_capability(a1).map_err(|_| Error::NoSuchSlot)?;
          let (phys, count, flags) = match frame.object {
-             Object::DeviceFrame(phys) => {
+             Object::DeviceFrame(phys, count) => {
                  if !frame.rights.allows(Rights::WRITE) {

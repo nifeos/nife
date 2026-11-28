@@ -1244,6 +1244,14 @@ mod ninth_pass_mapping_tests;
 #[cfg(test)]
 mod ninth_pass_revocation_tests;
 
+/// **A `DeviceFrame` names a run of pages, and every path honors the count** (milestone 811 (the
+/// boot services leave the kernel), fork 2): `MAP_INTO` maps exactly the run, IPC carries the count,
+/// and a take-back unmaps the whole window and deletes every overlapping copy but no page past it.
+///
+/// Cross-ISA (DECISIONS §19).
+#[cfg(test)]
+mod device_frame_run_tests;
+
 /// **A forged ELF cannot smuggle a hostile second segment, or wrap its range over the kernel** (a
 /// ninth outsider pass at the confinement claim, claim 22). Two-segment images with a benign first
 /// segment and a writable-executable or kernel-half second, and a segment whose `p_vaddr +

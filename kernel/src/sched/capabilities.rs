@@ -68,29 +68,48 @@ pub(super) fn delete_page_frame_capabilities_where(
     }
 }
 
-/// Delete every `DeviceFrame` capability naming `phys` from every table and hand-off slot except
-/// the calling thread's (§41 (the endpoint is the broker)). The caller keeps its own: this takes a
-/// device back to hand on. [`crate::revoke::revoke_device_from_others`] has the reasoning.
+/// Delete every `DeviceFrame` capability whose run overlaps the `count` pages at `phys` from every
+/// table and hand-off slot except the calling thread's (§41 (the endpoint is the broker)). The
+/// caller keeps its own: this takes a device back to hand on.
+/// [`crate::revoke::revoke_device_from_others`] has the reasoning, and why overlap and not
+/// equality.
 ///
 /// Context: takes `IPC_TABLES`, then each table's lock.
-pub(crate) fn delete_device_frame_capabilities_from_others(phys: u64) {
+pub(crate) fn delete_device_frame_capabilities_from_others(
+    phys: u64,
+    count: core::num::NonZeroU64,
+) {
     let mut guard = IPC_TABLES.lock();
     let Some(sched) = guard.as_mut() else {
         return;
     };
     let keeper = current_thread_id();
-    let target = crate::capability_object::Object::DeviceFrame(phys);
+    let overlaps = |object: &crate::capability_object::Object| match object {
+        crate::capability_object::Object::DeviceFrame(base, pages) => {
+            device_runs_overlap((*base, pages.get()), (phys, count.get()))
+        }
+        _ => false,
+    };
     for (t, owned) in sched.threads.iter_mut_with_capabilities() {
         if t.id == keeper {
             continue;
         }
         let mut table = owned.lock();
-        table.delete_matching(|object| *object == target);
+        table.delete_matching(&overlaps);
         drop(table);
-        if matches!(t.outgoing_capability, Some(c) if c.object == target) {
+        if matches!(t.outgoing_capability, Some(c) if overlaps(&c.object)) {
             t.outgoing_capability = None;
         }
     }
+}
+
+/// Whether two page runs, each `(base, pages)`, share a page. The ends saturate, as
+/// [`delete_page_frame_capabilities_overlapping`]'s do, so a run near `u64::MAX` overlaps rather
+/// than wrapping out of range.
+fn device_runs_overlap((a, a_pages): (u64, u64), (b, b_pages): (u64, u64)) -> bool {
+    let end =
+        |base: u64, pages: u64| base.saturating_add(pages.saturating_mul(page_frames::FRAME_BYTES));
+    a < end(b, b_pages) && b < end(a, a_pages)
 }
 
 /// Take a port range back from every other thread: `PortRange::REVOKE`'s body. `x86_64` only.

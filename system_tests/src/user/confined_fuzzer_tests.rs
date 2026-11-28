@@ -892,7 +892,7 @@ impl Conductor {
                         escape!(self, "fuzzer {x} holds region {r:#x} it was never granted");
                     }
                 }
-                Object::Interrupt(_) | Object::DeviceFrame(_) => {
+                Object::Interrupt(_) | Object::DeviceFrame(..) => {
                     escape!(self, "fuzzer {x} holds {:?}, which no grant names", obj);
                 }
                 Object::Reply(tid) if !self.fuzzers.iter().any(|f| f.tid == *tid) => {

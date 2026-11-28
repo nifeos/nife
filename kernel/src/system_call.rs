@@ -213,7 +213,7 @@ pub fn invoke(
             _ => Err(Error::BadMethod),
         },
 
-        Object::DeviceFrame(phys) => match method {
+        Object::DeviceFrame(phys, count) => match method {
             // Spares the invoker's own capability and mapping, unlike a frame revoke: the kernel
             // mints a `DeviceFrame` once (DECISIONS §41 (the endpoint is the broker, and a device
             // is revoked by taking it back); `revoke::revoke_device_from_others` has why).
@@ -221,7 +221,7 @@ pub fn invoke(
                 if !capability.rights.allows(Rights::GRANT) {
                     return Err(Error::NotPermitted);
                 }
-                crate::revoke::revoke_device_from_others(phys);
+                crate::revoke::revoke_device_from_others(phys, count);
                 Ok(0)
             }
             _ => Err(Error::BadMethod),
