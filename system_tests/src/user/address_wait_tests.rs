@@ -279,7 +279,10 @@ fn the_reserved_address_wait_forms_and_foreign_words_are_refused() {
     let good = PRIVATE | WIDTH_32_BITS;
     let kernel_half = mmu::phys_to_virt(0);
 
-    for method in [moho_abi::address_space::ADDRESS_WAIT, moho_abi::address_space::ADDRESS_WAKE] {
+    for method in [
+        moho_abi::address_space::ADDRESS_WAIT,
+        moho_abi::address_space::ADDRESS_WAKE,
+    ] {
         for (flags, what) in [
             (WIDTH_32_BITS, "a shared address wait"),
             (PRIVATE | WIDTH_64_BITS, "a 64-bit address wait"),
