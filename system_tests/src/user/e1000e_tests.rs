@@ -84,11 +84,13 @@ fn net_stack_gets_a_dhcp_lease_over_the_e1000e_nic_behind_the_iommu() {
 /// grants it, aarch64 and riscv64 route none and the stack polls (milestone 1065 (MSI
 /// replaces the interrupt lines on aarch64 and riscv64)).
 ///
-/// On x86_64, the vector delivers at least two messages during the lease, since the offer and the
-/// acknowledgement each raise one, and the stack has taken at least one of them off its interrupt
-/// endpoint. A stack that polled would leave every message pending there. The count before is read
-/// from the boot's one vector, not from this wiring, so a message that beats this thread to the
-/// read is still counted.
+/// On x86_64, the vector delivers at least two messages during the lease, and the stack has taken
+/// at least one of them off its interrupt endpoint. The count alone cannot tell a stack that waits
+/// from one that polls: QEMU's `e1000e` sends a pair for the first cause whether or not anything
+/// reads ICR (nifeos/record:notes/e1000e.md, "What acknowledges an MSI"). A polling stack leaves
+/// every message pending, so the endpoint tells them apart. The count before is read from the
+/// boot's one vector, not from this wiring, so a message that beats this thread to the read is
+/// still counted.
 ///
 /// Falsification: replayable `system_tests/falsifications/user.e1000e_tests.the_e1000e_lease_arrives_on_its_interrupt_where_one_is_routed.patch`
 ///
@@ -122,7 +124,7 @@ fn the_e1000e_lease_arrives_on_its_interrupt_where_one_is_routed() {
         assert!(
             messages >= 2,
             "the e1000e's vector {intid:#x} delivered {messages} messages during the lease, \
-             fewer than the offer and the acknowledgement each raise",
+             fewer than the pair QEMU sends for the first cause",
         );
         assert!(
             pending < messages,
