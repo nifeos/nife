@@ -39,7 +39,7 @@ header count pinned to one segment. Totality wants a loop-invariant tool such as
 the leaf arithmetic factored out. The tests cover the specific hostile files by example.
 
 A near-`u64::MAX` `p_memsz` would wrap `vaddr + memsz`. Under the dev profile's overflow checks
-that is a panic, which is a crafted binary halting the kernel. `Error::AddressOverflow` refuses it
+that is a panic, which is a crafted binary halting the kernel. `Error::VirtualAddressOverflow` refuses it
 before the entry check and `Segment::page_range` use the sum. `page_range` also saturates on its
 own, because `Segment` is public and must be panic-free without `parse`'s guarantee.
 

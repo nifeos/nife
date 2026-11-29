@@ -21,9 +21,9 @@ pub(crate) const ET_EXEC: u16 = 2;
 pub(crate) const ET_DYN: u16 = 3;
 
 /// 64 bytes of ELF64 header, then program headers of 56 bytes each.
-pub(crate) const EHDR_SIZE: usize = 64;
+pub(crate) const EHDR_SIZE_BYTES: usize = 64;
 
-pub(crate) const PHDR_SIZE: usize = 56;
+pub(crate) const PHDR_SIZE_BYTES: usize = 56;
 
 /// The most program headers a file may have. Bounds the header count before the O(n^2) overlap
 /// check: a legitimate static executable has a few `PT_LOAD` segments, and 65535 headers exist only
@@ -114,7 +114,7 @@ impl<'a> Elf<'a> {
     ///
     /// Name: ratified 2026-11-21 (UTC).
     pub fn parse_with(bytes: &'a [u8], machine: u16, page_bytes: PageBytes) -> Result<Self, Error> {
-        if bytes.len() < EHDR_SIZE {
+        if bytes.len() < EHDR_SIZE_BYTES {
             return Err(Error::TooSmall);
         }
 
@@ -151,7 +151,7 @@ impl<'a> Elf<'a> {
         let phentsize = u16le(bytes, 54) as usize;
         let phnum = u16le(bytes, 56) as usize;
 
-        if phentsize < PHDR_SIZE {
+        if phentsize < PHDR_SIZE_BYTES {
             return Err(Error::ProgramHeadersOutOfBounds);
         }
         if phnum > MAXIMUM_PHNUM {
@@ -231,7 +231,7 @@ impl<'a> Elf<'a> {
     fn segment_at(&self, i: usize) -> Result<Option<Segment<'a>>, Error> {
         let off = program_header_offset(self.phoff, i, self.phentsize, self.table_end)
             .ok_or(Error::ProgramHeadersOutOfBounds)?;
-        let ph = &self.bytes[off..off + PHDR_SIZE];
+        let ph = &self.bytes[off..off + PHDR_SIZE_BYTES];
 
         if u32le(ph, 0) != PT_LOAD {
             return Ok(None);
@@ -270,7 +270,7 @@ impl<'a> Elf<'a> {
     }
 }
 
-/// Where the `i`th program header starts, `phoff + i * phentsize`, when all `PHDR_SIZE` bytes of it
+/// Where the `i`th program header starts, `phoff + i * phentsize`, when all `PHDR_SIZE_BYTES` bytes of it
 /// end at or before `table_end`; otherwise `None`.
 ///
 /// `parse` bounds the whole table before any header is read, so a valid index always fits. This
@@ -283,7 +283,7 @@ pub(crate) fn program_header_offset(
     table_end: usize,
 ) -> Option<usize> {
     let off = i.checked_mul(phentsize)?.checked_add(phoff)?;
-    if off.checked_add(PHDR_SIZE)? <= table_end {
+    if off.checked_add(PHDR_SIZE_BYTES)? <= table_end {
         Some(off)
     } else {
         None
@@ -295,7 +295,7 @@ pub(crate) fn program_header_offset(
 ///
 /// Returns the exclusive end offset of the segment's file data, so `[p_offset, end)` lies within a
 /// `file_len`-byte file, or the error the fields earn: `MemorySmallerThanFile`, `SegmentOutOfBounds`,
-/// then `AddressOverflow`, in that order. Loopless so the proofs reach it, which the whole parse
+/// then `VirtualAddressOverflow`, in that order. Loopless so the proofs reach it, which the whole parse
 /// is not.
 pub(crate) fn check_segment_bounds(
     file_len: usize,
@@ -322,7 +322,7 @@ pub(crate) fn check_segment_bounds(
     // The virtual range must not overflow: `vaddr + memsz` feeds the entry check and `page_range`,
     // and a near-`u64::MAX` memsz would wrap them, a PANIC under the dev profile's overflow checks,
     // i.e. a crafted binary halting the loader that was handed it.
-    vaddr.checked_add(memsz).ok_or(Error::AddressOverflow)?;
+    vaddr.checked_add(memsz).ok_or(Error::VirtualAddressOverflow)?;
 
     Ok(end)
 }

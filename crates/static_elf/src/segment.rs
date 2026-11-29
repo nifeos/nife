@@ -27,7 +27,7 @@ pub const READABLE: u32 = 4;
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct Segment<'a> {
     /// `p_vaddr`: the virtual address the program wants this at. Its choice, and the loader
-    /// honours it or refuses.
+    /// honors it or refuses.
     ///
     /// Name: ratified 2026-11-21 (UTC).
     #[doc(alias = "p_vaddr")]

@@ -1,5 +1,10 @@
 # static_elf
 
+[![check](https://github.com/partsfoundry/static_elf/actions/workflows/ci.yml/badge.svg?branch=main)](https://github.com/partsfoundry/static_elf/actions/workflows/ci.yml?query=branch%3Amain)
+[![proofs](https://github.com/partsfoundry/static_elf/actions/workflows/proofs.yml/badge.svg?branch=main)](https://github.com/partsfoundry/static_elf/actions/workflows/proofs.yml?query=branch%3Amain)
+[![license](https://img.shields.io/badge/license-MIT%20OR%20Apache--2.0-blue.svg)](https://github.com/partsfoundry/static_elf#license)
+[![minimum Rust version](https://img.shields.io/badge/rust-1.88%2B-blue.svg)](https://github.com/partsfoundry/static_elf/blob/main/Cargo.toml)
+
 The front half of a program loader. It parses a static, little-endian, 64-bit ELF (Executable and
 Linkable Format) executable (`ET_EXEC`) for one machine. It checks everything a loader needs before
 it maps a page, and it hands back the segments to map. It reads program headers only, never section headers. It also finds one note in

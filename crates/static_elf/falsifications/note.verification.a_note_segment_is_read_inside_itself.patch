@@ -14,7 +14,7 @@ index 89c4cb5d7..d21175c8f 100644
      let mut found = None;
      let mut at = 0;
      while at < seg.len() {
--        if seg.len() - at < NHDR_SIZE {
+-        if seg.len() - at < NHDR_SIZE_BYTES {
 -            return Err(NoteError::Truncated);
 -        }
          let namesz = u32le(seg, at);

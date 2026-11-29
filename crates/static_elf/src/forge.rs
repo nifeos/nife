@@ -6,7 +6,7 @@
 
 use crate::note::PT_NOTE;
 use crate::{
-    EHDR_SIZE, ELFCLASS64, ELFDATA2LSB, ET_EXEC, EV_CURRENT, MAGIC, NATIVE_MACHINE, PHDR_SIZE,
+    EHDR_SIZE_BYTES, ELFCLASS64, ELFDATA2LSB, ET_EXEC, EV_CURRENT, MAGIC, NATIVE_MACHINE, PHDR_SIZE_BYTES,
     PT_LOAD, READABLE,
 };
 extern crate std;
@@ -105,10 +105,10 @@ impl Builder {
     /// The image's bytes.
     pub(crate) fn build(self) -> Vec<u8> {
         let phnum = self.headers.len();
-        let phoff = EHDR_SIZE;
-        let mut body_off = EHDR_SIZE + phnum * PHDR_SIZE;
+        let phoff = EHDR_SIZE_BYTES;
+        let mut body_off = EHDR_SIZE_BYTES + phnum * PHDR_SIZE_BYTES;
 
-        let mut ehdr = vec![0u8; EHDR_SIZE];
+        let mut ehdr = vec![0u8; EHDR_SIZE_BYTES];
         ehdr[0..4].copy_from_slice(&self.magic);
         ehdr[4] = self.class;
         ehdr[5] = self.data;
@@ -117,13 +117,13 @@ impl Builder {
         ehdr[18..20].copy_from_slice(&self.e_machine.to_le_bytes());
         ehdr[24..32].copy_from_slice(&self.entry.to_le_bytes());
         ehdr[32..40].copy_from_slice(&(phoff as u64).to_le_bytes());
-        ehdr[54..56].copy_from_slice(&(PHDR_SIZE as u16).to_le_bytes());
+        ehdr[54..56].copy_from_slice(&(PHDR_SIZE_BYTES as u16).to_le_bytes());
         ehdr[56..58].copy_from_slice(&(phnum as u16).to_le_bytes());
 
         let mut phdrs = vec![];
         let mut body = vec![];
         for header in &self.headers {
-            let mut ph = vec![0u8; PHDR_SIZE];
+            let mut ph = vec![0u8; PHDR_SIZE_BYTES];
             ph[0..4].copy_from_slice(&header.kind.to_le_bytes());
             ph[4..8].copy_from_slice(&header.flags.to_le_bytes());
             let off = self.lie_about_offset.unwrap_or(body_off as u64);

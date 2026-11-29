@@ -188,7 +188,7 @@ e1000e::a_paged_access_selects_the_offsets_own_page_and_register	0.6
 e1000e::every_ring_offset_is_inside_the_region	0.6
 e1000e::the_handoff_round_trips_and_accepts_only_what_pack_can_make	1.7
 elf::a_note_segment_is_read_inside_itself	8.7
-elf::a_passing_check_has_no_address_overflow	0.5
+elf::a_passing_check_has_no_virtual_address_overflow	0.5
 elf::a_passing_check_yields_an_in_bounds_range	0.5
 elf::a_passing_extent_is_inside_and_advances	0.7
 elf::check_segment_bounds_never_panics	0.5
@@ -509,7 +509,7 @@ socket_contract::a_stack_started_after_another_reuses_none_of_its_ports	0.4
 socket_contract::a_stack_started_four_milliseconds_later_starts_past_every_port_used	37.5
 socket_contract::an_allocation_never_moves_the_cursor_back_or_returns_a_held_port	0.7
 static_elf::a_note_segment_is_read_inside_itself	9.4
-static_elf::a_passing_check_has_no_address_overflow	0.5
+static_elf::a_passing_check_has_no_virtual_address_overflow	0.5
 static_elf::a_passing_check_yields_an_in_bounds_range	0.6
 static_elf::a_passing_extent_is_inside_and_advances	0.8
 static_elf::a_program_header_offset_is_a_whole_header_inside_the_table	0.5

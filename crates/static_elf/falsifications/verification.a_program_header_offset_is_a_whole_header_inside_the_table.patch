@@ -16,7 +16,7 @@ index dc4f9e59b..5ddce337a 100644
      table_end: usize,
  ) -> Option<usize> {
      let off = i.checked_mul(phentsize)?.checked_add(phoff)?;
--    if off.checked_add(PHDR_SIZE)? <= table_end {
+-    if off.checked_add(PHDR_SIZE_BYTES)? <= table_end {
 +    if off <= table_end {
          Some(off)
      } else {

@@ -11,7 +11,7 @@
 //! rule and the hostile cases.
 
 use super::{
-    EHDR_SIZE, ELFCLASS64, ELFDATA2LSB, Elf, MAGIC, MAXIMUM_PHNUM, PHDR_SIZE,
+    EHDR_SIZE_BYTES, ELFCLASS64, ELFDATA2LSB, Elf, MAGIC, MAXIMUM_PHNUM, PHDR_SIZE_BYTES,
     program_header_offset, u16le, u32le, u64le,
 };
 
@@ -19,7 +19,7 @@ use super::{
 pub(crate) const PT_NOTE: u32 = 4;
 
 /// The three header words.
-const NHDR_SIZE: usize = 12;
+const NHDR_SIZE_BYTES: usize = 12;
 
 /// Why a note lookup refused the file.
 ///
@@ -32,8 +32,9 @@ pub enum NoteError {
     /// A `PT_NOTE` whose file range is not inside the file.
     SegmentOutOfBounds,
     /// A `PT_NOTE` whose `p_align` is not 0, 1, 4 or 8. The reader pads notes to 8 bytes under
-    /// `p_align` 8 and to 4 bytes under the other three, as the reader in LLVM (the compiler toolkit
-    /// behind Clang) does, which accepts 0 for Linux core dumps and still accepts 1.
+    /// `p_align` 8 and to 4 bytes under the other three, as the reader in Low Level Virtual
+    /// Machine (LLVM), the compiler toolkit behind Clang, does, which accepts 0 for Linux core
+    /// dumps and still accepts 1.
     BadAlignment,
     /// A note header, name or descriptor (with its padding) runs past the end of its segment.
     Truncated,
@@ -110,7 +111,7 @@ impl<'a> NoteSegments<'a> {
     /// Find the program header table in `head`, the first bytes of a file (all of it, or as much
     /// as the caller holds).
     pub fn from_head(head: &'a [u8]) -> Result<Self, NoteError> {
-        if head.len() < EHDR_SIZE
+        if head.len() < EHDR_SIZE_BYTES
             || head[0..4] != MAGIC
             || head[4] != ELFCLASS64
             || head[5] != ELFDATA2LSB
@@ -120,7 +121,7 @@ impl<'a> NoteSegments<'a> {
         let phoff = usize::try_from(u64le(head, 32)).map_err(|_| NoteError::NotReadable)?;
         let phentsize = u16le(head, 54) as usize;
         let phnum = u16le(head, 56) as usize;
-        if phentsize < PHDR_SIZE || phnum > MAXIMUM_PHNUM {
+        if phentsize < PHDR_SIZE_BYTES || phnum > MAXIMUM_PHNUM {
             return Err(NoteError::NotReadable);
         }
         // `phnum <= 64` and `phentsize <= u16::MAX`, so the product cannot wrap; the sum can.
@@ -145,7 +146,7 @@ impl Iterator for NoteSegments<'_> {
     fn next(&mut self) -> Option<NoteSegment> {
         while self.next < self.phnum {
             let off = program_header_offset(0, self.next, self.phentsize, self.table.len())?;
-            let ph = &self.table[off..off + PHDR_SIZE];
+            let ph = &self.table[off..off + PHDR_SIZE_BYTES];
             self.next += 1;
             if u32le(ph, 0) == PT_NOTE {
                 return Some(NoteSegment {
@@ -182,7 +183,7 @@ fn note_extent(
     descsz: u32,
     align: usize,
 ) -> Result<Extent, NoteError> {
-    let name_start = at.checked_add(NHDR_SIZE).ok_or(NoteError::Truncated)?;
+    let name_start = at.checked_add(NHDR_SIZE_BYTES).ok_or(NoteError::Truncated)?;
     if name_start > len {
         return Err(NoteError::Truncated);
     }
@@ -225,8 +226,9 @@ fn padding(p_align: u64) -> Result<usize, NoteError> {
 }
 
 /// Walk one note segment and return the descriptor of the note owned by `owner` (compared with its
-/// NUL) with type `kind`, refusing a malformed segment or a second match. `seen` says a match was
-/// already found in an earlier segment, so a duplicate across segments is caught too.
+/// terminating NUL (null)) with type `kind`, refusing a malformed segment or a second match.
+/// `seen` says a match was already found in an earlier segment, so a duplicate across segments is
+/// caught too.
 fn find_in_segment<'a>(
     seg: &'a [u8],
     align: usize,
@@ -237,7 +239,7 @@ fn find_in_segment<'a>(
     let mut found = None;
     let mut at = 0;
     while at < seg.len() {
-        if seg.len() - at < NHDR_SIZE {
+        if seg.len() - at < NHDR_SIZE_BYTES {
             return Err(NoteError::Truncated);
         }
         let namesz = u32le(seg, at);
@@ -352,7 +354,7 @@ mod verification {
             assert!(e.desc_start <= e.desc_end);
             assert!(e.desc_end <= e.next);
             assert!(e.next <= len);
-            assert!(e.next - at >= NHDR_SIZE);
+            assert!(e.next - at >= NHDR_SIZE_BYTES);
         }
     }
 
@@ -366,10 +368,10 @@ mod verification {
     #[kani::proof]
     #[kani::unwind(5)]
     fn note_segments_from_a_head_never_panic() {
-        const LEN: usize = EHDR_SIZE + 2 * PHDR_SIZE;
-        let head: [u8; LEN] = kani::any();
+        const LENGTH_BYTES: usize = EHDR_SIZE_BYTES + 2 * PHDR_SIZE_BYTES;
+        let head: [u8; LENGTH_BYTES] = kani::any();
         let cut: usize = kani::any();
-        kani::assume(cut <= LEN);
+        kani::assume(cut <= LENGTH_BYTES);
         if let Ok(segs) = NoteSegments::from_head(&head[..cut]) {
             for seg in segs {
                 let _ = seg.range(kani::any());
@@ -385,12 +387,12 @@ mod verification {
     #[kani::proof]
     #[kani::unwind(7)]
     fn a_note_segment_is_read_inside_itself() {
-        const LEN: usize = 40;
-        let seg: [u8; LEN] = kani::any();
+        const LENGTH_BYTES: usize = 40;
+        let seg: [u8; LENGTH_BYTES] = kani::any();
         let align: usize = if kani::any() { 4 } else { 8 };
         if let Ok(Some(desc)) = find_in_segment(&seg, align, b"GNU", kani::any(), false) {
             let start = desc.as_ptr() as usize - seg.as_ptr() as usize;
-            assert!(start + desc.len() <= LEN);
+            assert!(start + desc.len() <= LENGTH_BYTES);
         }
     }
 }

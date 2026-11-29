@@ -57,7 +57,7 @@ pub enum Error {
     /// `e_machine` is not the machine asked for: a riscv binary handed to an `aarch64` loader, say,
     /// caught here rather than as an illegal-instruction fault when the program starts.
     WrongMachine,
-    /// A PIE or shared object, which expects a dynamic linker to relocate it.
+    /// A position-independent executable (PIE) or shared object, which expects a dynamic linker to relocate it.
     NeedsRelocation,
     /// Not an executable at all (a relocatable object, a core dump).
     NotExecutable,
@@ -84,7 +84,7 @@ pub enum Error {
     /// starts by executing zeros, which faults on every architecture this crate reads.
     EntryNotExecutable,
     /// `p_vaddr + p_memsz` overflows, caught so the entry check and page math cannot wrap.
-    AddressOverflow,
+    VirtualAddressOverflow,
     /// More than `MAXIMUM_PHNUM` (64) program headers, the bound on the O(n^2) overlap check.
     TooManyProgramHeaders,
 }
@@ -113,7 +113,7 @@ impl core::fmt::Display for Error {
             Error::SegmentUnreachable => "a segment is neither readable nor executable",
             Error::SegmentsOverlap => "two segments want the same page",
             Error::EntryNotExecutable => "the entry point is not inside an executable segment",
-            Error::AddressOverflow => "a segment's address range overflows",
+            Error::VirtualAddressOverflow => "a segment's address range overflows",
             Error::TooManyProgramHeaders => "more program headers than the parser accepts",
         })
     }

@@ -100,7 +100,7 @@ pub const fn refusal(error: static_elf::Error) -> &'static str {
         SegmentUnreachable => "an embedded kernel segment is neither readable nor executable",
         SegmentsOverlap => "two embedded kernel segments want the same page",
         EntryNotExecutable => "the embedded kernel's entry point is not in an executable segment",
-        AddressOverflow => "an embedded kernel segment's address arithmetic overflows",
+        VirtualAddressOverflow => "an embedded kernel segment's address arithmetic overflows",
         TooManyProgramHeaders => "the embedded kernel has more program headers than we will read",
     }
 }
@@ -330,7 +330,7 @@ mod tests {
             SegmentUnreachable,
             SegmentsOverlap,
             EntryNotExecutable,
-            AddressOverflow,
+            VirtualAddressOverflow,
             TooManyProgramHeaders,
         ];
         let mut seen: Vec<&str> = all.iter().map(|e| refusal(*e)).collect();

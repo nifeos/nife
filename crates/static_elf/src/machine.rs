@@ -10,7 +10,7 @@
 #[doc(alias = "EM_AARCH64")]
 pub const MACHINE_AARCH64: u16 = 183;
 
-/// `e_machine` for RISC-V, which ELF64 uses for RV64.
+/// `e_machine` for RISC-V, which ELF64 uses for the 64-bit RISC-V variant.
 ///
 /// Name: ratified 2026-11-21 (UTC), renamed from `MACHINE_RISCV`.
 #[doc(alias = "EM_RISCV")]

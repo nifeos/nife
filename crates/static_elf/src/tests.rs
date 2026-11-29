@@ -96,7 +96,7 @@ fn memsz_smaller_than_filesz_is_refused() {
     assert_eq!(Elf::parse(&bytes).err(), Some(Error::MemorySmallerThanFile));
 }
 
-/// A binary for a machine the crate does not name at all is refused. SPARC (2) goes through
+/// A binary for a machine the crate does not name at all is refused. SPARC (Scalable Processor Architecture, 2) goes through
 /// [`unknown_machine`] in a `const`, so if it ever joins `KNOWN_MACHINES` this fails to compile
 /// instead of asserting something false.
 #[test]
@@ -245,13 +245,13 @@ fn an_execute_only_segment_is_accepted_and_is_not_readable() {
 #[test]
 fn the_program_header_entry_size_boundary_is_one_whole_header() {
     let mut bytes = good();
-    bytes[54..56].copy_from_slice(&((PHDR_SIZE - 1) as u16).to_le_bytes());
+    bytes[54..56].copy_from_slice(&((PHDR_SIZE_BYTES - 1) as u16).to_le_bytes());
     assert_eq!(
         Elf::parse(&bytes).err(),
         Some(Error::ProgramHeadersOutOfBounds)
     );
     let mut bytes = good();
-    bytes[54..56].copy_from_slice(&((PHDR_SIZE + 8) as u16).to_le_bytes());
+    bytes[54..56].copy_from_slice(&((PHDR_SIZE_BYTES + 8) as u16).to_le_bytes());
     assert_ne!(
         Elf::parse(&bytes).err(),
         Some(Error::ProgramHeadersOutOfBounds)
@@ -349,7 +349,7 @@ fn a_program_header_offset_holds_a_whole_header() {
 
 /// Pins the byte order of the field reader with a value whose two bytes differ. Every field
 /// the parser checks happens to have a zero high byte in the other fixtures, so a reader that
-/// picked up the wrong neighbouring byte would still pass them.
+/// picked up the wrong neighboring byte would still pass them.
 #[test]
 fn u16le_reads_the_two_bytes_in_little_endian_order() {
     assert_eq!(u16le(&[0x00, 0xcd, 0xab], 1), 0xabcd);
@@ -365,13 +365,13 @@ fn two_segments_in_the_same_page_are_refused() {
 }
 
 #[test]
-fn a_segment_whose_address_range_overflows_is_refused() {
+fn a_segment_whose_virtual_address_range_overflows_is_refused() {
     // filesz small (passes the file-bounds check), memsz enormous (passes memsz >= filesz), so
     // only the vaddr+memsz overflow guard stands between this and a panic in the loader.
     let mut b = Builder::new().seg(READABLE | EXECUTABLE, 0x40_0000, &[0xaa; 16], u64::MAX);
     b.entry = 0x40_0000;
     // Must return an Err, and crucially must NOT panic on the overflow.
-    assert_eq!(Elf::parse(&b.build()).err(), Some(Error::AddressOverflow));
+    assert_eq!(Elf::parse(&b.build()).err(), Some(Error::VirtualAddressOverflow));
 }
 
 #[test]
@@ -400,7 +400,7 @@ fn junk_is_refused() {
     assert_eq!(Elf::parse(&b.build()).err(), Some(Error::NotLittleEndian));
 }
 
-/// A shell script, a JPEG, and a flat kernel image are all not-an-ELF.
+/// A shell script, a JPEG (Joint Photographic Experts Group) image, and a flat kernel image are all not-an-ELF.
 #[test]
 fn a_file_that_is_not_an_elf_at_all_is_refused() {
     assert_eq!(
@@ -523,7 +523,7 @@ fn every_refusal_prints_a_distinct_sentence() {
         Error::SegmentUnreachable,
         Error::SegmentsOverlap,
         Error::EntryNotExecutable,
-        Error::AddressOverflow,
+        Error::VirtualAddressOverflow,
         Error::TooManyProgramHeaders,
     ];
     let notes = [
