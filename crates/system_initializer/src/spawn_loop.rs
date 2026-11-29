@@ -148,6 +148,12 @@ pub(super) struct Channels {
     /// `graphical_terminal` request is refused below. The shell, not this process, holds the caps between
     /// boot and launch.
     pub(super) screen: GraphicalTerminalCapabilities,
+    /// **Messages the spawn endpoint carried before this loop ran** (milestone 811 (the boot
+    /// services leave the kernel)), `(badge, w0, w1)`: whatever came while the progenitor waited for
+    /// the file service to be ready, taken first, as if it had come now.
+    ///
+    /// Name: provisional, minted 2026-11-29 (UTC) by lane/811-supervision-on-boot.
+    pub(super) early: [Option<(u64, u64, u64)>; EARLY_MAXIMUM],
 }
 
 /// The file service, as the progenitor holds it for the life of the boot.
@@ -196,6 +202,9 @@ pub(super) fn spawn_service(
         disk_mapped: false,
         spawn: SpawnEndpoint::new(spawn_ep, files, lease),
     };
+    for (badge, w0, w1) in service.c.early.into_iter().flatten() {
+        service.spawn.take_early(badge, w0, w1);
+    }
     loop {
         service.serve();
     }

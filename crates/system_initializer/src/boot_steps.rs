@@ -140,6 +140,9 @@ pub(super) struct Wiring<'g> {
     pub(super) ut: u64,
     pub(super) term: Terminal,
     pub(super) with_fs: bool,
+    /// What came on the spawn endpoint while the progenitor waited for the file service, for the
+    /// spawn loop ([`Channels::early`]).
+    pub(super) early: [Option<(u64, u64, u64)>; EARLY_MAXIMUM],
 }
 
 /// The login stack's outcome, said later at the print site, and the run-unvouched endpoint.

@@ -489,7 +489,7 @@ pub(super) const GRAPHICAL_TERMINAL_SESSION_PAGES: u64 = 544;
 
 /// Drop every capability named, freeing the slots: a builder's means, spent once the children hold
 /// their own copies or the build failed, so a failed spawn costs no slot for the rest of the boot.
-fn drop_capabilities(capabilities: &[u64]) {
+pub(super) fn drop_capabilities(capabilities: &[u64]) {
     for c in capabilities {
         capability_delete(*c);
     }
@@ -934,24 +934,64 @@ pub(super) fn memory_region_split(ut: u64, pages: u64) -> Result<u64, ()> {
     process_builder::memory_region_split(ut, pages).map_err(|_| ())
 }
 
-/// Pages `root_supervisor`'s own instance is built in: its segments, stack and tables, the plan
-/// page and every image the plan names.
+/// Pages `root_supervisor`'s own instance is built in besides the images of the programs it
+/// supervises: its segments, stack and tables, the plan page, and `spawner`'s and
+/// `sub_server_supervisor`'s images.
 ///
 /// Name: provisional, minted 2026-11-28 (UTC) by lane/811-supervision-on-boot.
 const SUPERVISION_TREE_INSTANCE_PAGES: u64 = 256;
 
-/// Pages of `root_supervisor`'s construction budget: `sub_server_supervisor`, a spawner and its
-/// budget for each supervised program, and the endpoints between them.
+/// Pages of `root_supervisor`'s construction budget besides what each supervised program costs:
+/// `sub_server_supervisor` and the endpoints between them.
 ///
 /// Name: provisional, minted 2026-11-28 (UTC) by lane/811-supervision-on-boot.
 const SUPERVISION_TREE_BUDGET_PAGES: u64 = 256;
 
+/// Pages one spawner's instance takes beyond its segments and the image it is handed: its stack,
+/// its tables, the plan page and its thread.
+///
+/// Name: provisional, minted 2026-11-29 (UTC) by lane/811-supervision-on-boot.
+const SPAWNER_OVERHEAD_PAGES: u64 = 64;
+
+/// The pages `bytes` spans.
+pub(super) fn image_pages(bytes: &[u8]) -> u64 {
+    (bytes.len() as u64).div_ceil(process_builder::PAGE)
+}
+
+/// The pages an image's segments span once loaded, `bss` included; `None` for bytes that do not
+/// parse.
+pub(super) fn segment_pages(bytes: &[u8]) -> Option<u64> {
+    let elf = static_elf::Elf::parse(bytes).ok()?;
+    Some(
+        elf.segments()
+            .map(|s| {
+                let (start, end) = s.page_range(process_builder::PAGE_BYTES);
+                (end - start) / process_builder::PAGE
+            })
+            .sum(),
+    )
+}
+
+/// An image's bytes, when the measurement table vouches for them.
+pub(super) fn vouched_image<'a>(
+    (fs, table): (&nifefs::Fs<'a>, &str),
+    name: &str,
+) -> Option<&'a [u8]> {
+    let bytes = fs.read(name)?;
+    measured_boot::verify_in_manifest(table, name, bytes)
+        .is_ok()
+        .then_some(bytes)
+}
+
 /// **Start the supervision tree** (milestone 811 (the boot services leave the kernel), fork 4):
 /// `root_supervisor` from measured bytes, handed the measured bytes of `spawner` and
-/// `sub_server_supervisor`, a budget, and a copy of the spawn endpoint badged
-/// [`spawn_protocol::SUPERVISION_BADGE`] to report on (`process_builder::supervision_tree`). It
-/// supervises no program yet. A boot whose table vouches for none of the three says so and runs
-/// without a tree; a build that fails traps, as every boot build does.
+/// `sub_server_supervisor`, a budget sized for `supervised`, and a copy of the spawn endpoint
+/// badged [`spawn_protocol::SUPERVISION_BADGE`] to report on (`process_builder::supervision_tree`).
+/// `false`, having built nothing, on a boot whose table vouches for none of the three, which it
+/// says; a build that fails traps, as every boot build does.
+///
+/// The tree holds each program's passed capabilities from here on, so the caller deletes its own
+/// copies once this returns (fork 5).
 ///
 /// Name: provisional, minted 2026-11-28 (UTC) by lane/811-supervision-on-boot.
 #[inline(never)]
@@ -960,39 +1000,43 @@ pub(super) fn start_supervision_tree(
     (fs, table): (&nifefs::Fs<'static>, &str),
     spawn_endpoint: u64,
     terminal_endpoint: u64,
-) {
-    let vouched = |name: &str| {
-        let bytes = fs.read(name)?;
-        measured_boot::verify_in_manifest(table, name, bytes)
-            .is_ok()
-            .then_some(bytes)
-    };
+    supervised: &[process_builder::supervision_tree::Program],
+) -> bool {
     let (Some(root), Some(spawn_server), Some(sub_server_supervisor)) = (
         measured(fs, table, "root_supervisor").elf,
-        vouched("spawner"),
-        vouched("sub_server_supervisor"),
+        vouched_image((fs, table), "spawner"),
+        vouched_image((fs, table), "sub_server_supervisor"),
     ) else {
         announce(
             terminal_endpoint,
             b"progenitor: no supervision tree (root_supervisor, spawner or sub_server_supervisor not vouched)\n",
         );
-        return;
+        return false;
     };
+    // Each program is copied into the root's instance, and again into its spawner's, which the
+    // root builds from its budget beside the program's own.
+    let spawner_pages = must(segment_pages(spawn_server).ok_or(()));
+    let images: u64 = supervised.iter().map(|p| image_pages(p.image)).sum();
+    let budgets: u64 = supervised
+        .iter()
+        .map(|p| p.budget_pages + spawner_pages + image_pages(p.image) + SPAWNER_OVERHEAD_PAGES)
+        .sum();
     let tree = process_builder::supervision_tree::Tree {
         root: &root,
         spawn_server,
         sub_server_supervisor,
-        supervised: &[],
+        supervised,
     };
     let report = must(badged(spawn_endpoint, spawn_protocol::SUPERVISION_BADGE));
-    let instance = must(memory_region_split(memory, SUPERVISION_TREE_INSTANCE_PAGES));
-    let budget = must(memory_region_split(memory, SUPERVISION_TREE_BUDGET_PAGES));
+    let instance = must(memory_region_split(memory, SUPERVISION_TREE_INSTANCE_PAGES + images));
+    let budget = must(memory_region_split(memory, SUPERVISION_TREE_BUDGET_PAGES + budgets));
     let root = must(process_builder::supervision_tree::build_supervision_tree(
         memory, instance, &tree, budget, report, None,
     ));
     must_ok(start_child(root, 0, 0, 0));
     capability_delete(budget);
     capability_delete(report);
+    true
 }
 
 /// **What the spawn loop says for one report from the supervision tree**
@@ -1015,6 +1059,7 @@ pub(super) fn announce_tree_report(console: u64, kind: u64, w1: u64) {
             b"supervision: root_supervisor did NOT drop its construction budget; it can still build",
             None,
         ),
+        (file_system_contract::READY, _) => (b"supervision: a supervised program is ready", None),
         (REPORT_SERVER_RAN, attempt) => (b"supervision: a supervised program ran, attempt ", Some(attempt)),
         (REPORT_SUP_SAW_DEATH, label) => (b"supervision: a death in the tree, label ", Some(label)),
         (REPORT_SUP_GAVE_UP, restarts) => (b"supervision: gave up after restarts: ", Some(restarts)),
