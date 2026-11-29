@@ -371,7 +371,10 @@ fn a_segment_whose_virtual_address_range_overflows_is_refused() {
     let mut b = Builder::new().seg(READABLE | EXECUTABLE, 0x40_0000, &[0xaa; 16], u64::MAX);
     b.entry = 0x40_0000;
     // Must return an Err, and crucially must NOT panic on the overflow.
-    assert_eq!(Elf::parse(&b.build()).err(), Some(Error::VirtualAddressOverflow));
+    assert_eq!(
+        Elf::parse(&b.build()).err(),
+        Some(Error::VirtualAddressOverflow)
+    );
 }
 
 #[test]

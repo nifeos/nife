@@ -13,11 +13,13 @@ diff --git a/crates/static_elf/src/parse.rs b/crates/static_elf/src/parse.rs
 index 7dbf267dd..6cc37ad37 100644
 --- a/crates/static_elf/src/parse.rs
 +++ b/crates/static_elf/src/parse.rs
-@@ -282,8 +282,6 @@ pub(crate) fn check_segment_bounds(
+@@ -322,10 +322,6 @@ pub(crate) fn check_segment_bounds(
      // The virtual range must not overflow: `vaddr + memsz` feeds the entry check and `page_range`,
      // and a near-`u64::MAX` memsz would wrap them, a PANIC under the dev profile's overflow checks,
      // i.e. a crafted binary halting the loader that was handed it.
--    vaddr.checked_add(memsz).ok_or(Error::VirtualAddressOverflow)?;
+-    vaddr
+-        .checked_add(memsz)
+-        .ok_or(Error::VirtualAddressOverflow)?;
 -
      Ok(end)
  }

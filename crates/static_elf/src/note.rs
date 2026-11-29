@@ -183,7 +183,9 @@ fn note_extent(
     descsz: u32,
     align: usize,
 ) -> Result<Extent, NoteError> {
-    let name_start = at.checked_add(NHDR_SIZE_BYTES).ok_or(NoteError::Truncated)?;
+    let name_start = at
+        .checked_add(NHDR_SIZE_BYTES)
+        .ok_or(NoteError::Truncated)?;
     if name_start > len {
         return Err(NoteError::Truncated);
     }

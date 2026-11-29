@@ -93,7 +93,9 @@ fn an_elf_whose_segment_arithmetic_overflows_is_refused_as_an_overflow() {
 
     assert_eq!(
         load(&image, 0, &[]).err(),
-        Some(LoadError::NotLoadable(static_elf::Error::VirtualAddressOverflow)),
+        Some(LoadError::NotLoadable(
+            static_elf::Error::VirtualAddressOverflow
+        )),
         "a segment whose vaddr plus memsz overflows u64 was accepted (or wrapped): the loader \
          trusted arithmetic a hostile image did",
     );

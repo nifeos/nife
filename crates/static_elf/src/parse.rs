@@ -322,7 +322,9 @@ pub(crate) fn check_segment_bounds(
     // The virtual range must not overflow: `vaddr + memsz` feeds the entry check and `page_range`,
     // and a near-`u64::MAX` memsz would wrap them, a PANIC under the dev profile's overflow checks,
     // i.e. a crafted binary halting the loader that was handed it.
-    vaddr.checked_add(memsz).ok_or(Error::VirtualAddressOverflow)?;
+    vaddr
+        .checked_add(memsz)
+        .ok_or(Error::VirtualAddressOverflow)?;
 
     Ok(end)
 }
