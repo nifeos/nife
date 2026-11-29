@@ -536,9 +536,8 @@ mod tests {
     /// read different bytes.
     #[test]
     fn the_boot_slot_word_sits_just_below_the_physical_base() {
-        const PHYSICAL_BASE_WORD_OFFSET: u64 = 4088;
         assert_eq!(BOOT_SLOT_WORD_OFFSET, 4080);
-        assert_eq!(BOOT_SLOT_WORD_OFFSET + 8, PHYSICAL_BASE_WORD_OFFSET);
+        assert_eq!(BOOT_SLOT_WORD_OFFSET + 8, 4088);
     }
 
     /// The formatted LBA size is one filesystem block over the logical blocks it spans: 512 for
