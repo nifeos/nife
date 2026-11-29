@@ -142,10 +142,6 @@ package_index register_names 13
 page_tables abbreviations 136
 page_tables prose_acronyms 56
 page_tables register_names 22
-pci_configuration_space abbreviations 61
-pci_configuration_space prose_acronyms 24
-pci_configuration_space readme_acronyms 2
-pci_configuration_space register_names 6
 periodic_deadline abbreviations 2
 periodic_deadline prose_acronyms 2
 pgrep abbreviations 9

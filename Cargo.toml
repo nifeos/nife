@@ -55,7 +55,6 @@ members = [
     "crates/job_mix",
     "crates/machine_discovery",
     "crates/page_tables",
-    "crates/pci_configuration_space",
     "crates/timetable_store",
     "crates/sealed_pair",
     "crates/screen_console",
@@ -138,7 +137,6 @@ exclude = [
     "crates/memory_region_heap/fuzz",
     "crates/master_boot_record/fuzz",
     "crates/domain_name_resolution_contract/fuzz",
-    "crates/pci_configuration_space/fuzz",
     "tools/ext4_oracle_fuzz",
 ]
 
