@@ -1030,10 +1030,7 @@ jobs:
   # had that property to lose. The aarch64 and riscv64 legs stay where they were.
   swish-check-x86_64:
     name: swish-check-x86_64 (the interactive shell, x86_64 under KVM)
-    # Stage 1 of the owned runners: the repository variable NIFE_RUNNER_OWNED set to true moves this job to
-    # the owned x86_64 runners, but only on a merge group or a push to main, the two events their host
-    # admits. A pull request or a dispatch (the full-ci label) stays hosted. Unset, it is hosted.
-    runs-on: ${{ vars.NIFE_RUNNER_OWNED == 'true' && (github.event_name == 'merge_group' || github.event_name == 'push') && 'nife-owned-x86_64' || 'ubuntu-26.04' }}
+    runs-on: ubuntu-26.04
     needs: gate
     if: ${{ !cancelled() && needs.gate.outputs.run != 'false' && needs.gate.outputs.prose != 'true' && (github.event_name == 'merge_group' || github.event_name == 'push' || needs.gate.outputs.heavy != 'false') }}
     # A hang detector, not a budget: setup and build are about ten minutes, a cold QEMU build can
@@ -2565,10 +2562,7 @@ jobs:
 
   crate-probes:
     name: crate probes (fifty crates.io crates build against nife std)
-    # Stage 1 of the owned runners: with the repository variable NIFE_RUNNER_OWNED set to true this job runs
-    # on the owned x86_64 runners, on a merge group or a push to main only (the events their host admits).
-    # A pull request or a dispatch stays hosted, and so does an unset variable.
-    runs-on: ${{ vars.NIFE_RUNNER_OWNED == 'true' && (github.event_name == 'merge_group' || github.event_name == 'push') && 'nife-owned-x86_64' || 'ubuntu-26.04' }}
+    runs-on: ubuntu-26.04
     needs: gate
     if: ${{ !cancelled() && needs.gate.outputs.run != 'false' && needs.gate.outputs.prose != 'true' && (github.event_name == 'merge_group' || github.event_name == 'push' || needs.gate.outputs.heavy != 'false') }}
     # 25 minutes is the 20-minute budget plus margin (calef, 2026-10-03
@@ -2598,9 +2592,8 @@ jobs:
         name: Install the pinned toolchain
         run: helpers/rustup-retry.sh toolchain install
       # Its own job rather than a step in an existing one: it rebuilds the patched `std` and then
-      # builds fifty crates, and no other job shares that target directory. A pull request runs it
-      # on a hosted runner, so a fork's pull request run never reaches owned hardware. It needs the
-      # network to resolve the crates, which both pools have (the owned one through its proxy). **Why it is a `ci` row
+      # builds fifty crates, and no other job shares that target directory. It needs the network to
+      # resolve the crates. **Why it is a `ci` row
       # and not `local`** is beside its row in `script/ci-build`'s table (milestone 341 (give the
       # three instruments nothing runs a caller), §174 (a caller for each of the three uncalled
       # instruments)).
@@ -2622,10 +2615,7 @@ jobs:
 
   bench:
     name: bench (icount regression tripwire)
-    # Stage 1 of the owned runners: with the repository variable NIFE_RUNNER_OWNED set to true this job runs
-    # on the owned x86_64 runners, on a merge group or a push to main only (the events their host admits).
-    # A pull request or a dispatch stays hosted, and so does an unset variable.
-    runs-on: ${{ vars.NIFE_RUNNER_OWNED == 'true' && (github.event_name == 'merge_group' || github.event_name == 'push') && 'nife-owned-x86_64' || 'ubuntu-26.04' }}
+    runs-on: ubuntu-26.04
     needs: gate
     if: ${{ !cancelled() && needs.gate.outputs.run != 'false' && needs.gate.outputs.prose != 'true' && (github.event_name == 'merge_group' || github.event_name == 'push' || needs.gate.outputs.heavy != 'false') }}
     # 25 minutes is the 20-minute budget plus margin (calef, 2026-10-03

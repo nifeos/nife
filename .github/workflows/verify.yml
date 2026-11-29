@@ -321,8 +321,6 @@ jobs:
       needs.scope.outputs.needed == 'true' &&
       needs.gate.outputs.run != 'false' &&
       (github.event_name == 'merge_group' || github.event_name == 'push' || needs.gate.outputs.heavy != 'false' || needs.gate.outputs.harness != 'false')
-    # The prove shards stay hosted: an owned slot runs this CPU-bound work about 1.4 to 1.9 times slower,
-    # which passes the 20-minute budget. nifeos/record:notes/owned-runners.md.
     runs-on: ubuntu-26.04
     # A shard ran a 12.7-minute median and an 18.4 maximum over 284 pull-request runs, and a 21.1
     # maximum once in about 600 merge-group runs, to 2026-10-19 (UTC).
