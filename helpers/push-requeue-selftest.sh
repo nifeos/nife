@@ -25,11 +25,12 @@ d="$STUB_DIR"
 echo "gh $*" >>"$d/log"
 get() { cat "$d/$1" 2>/dev/null; }
 pr() {
-	jq -n --arg q "$(get queued)" --arg a "$(get auto)" --arg dr "$(get draft)" --arg labels "$(get labels)" '
+	jq -n --arg q "$(get queued)" --arg a "$(get auto)" --arg dr "$(get draft)" --arg labels "$(get labels)" --arg body "$(get body)" '
 		{number: 42, id: "PR_42", state: "OPEN", isDraft: ($dr == "true"), headRefOid: "h1",
 		 mergeQueueEntry: (if $q == "true" then {state: "QUEUED"} else null end),
 		 autoMergeRequest: (if $a == "true" then {enabledAt: "x"} else null end),
-		 labels: {nodes: ($labels | split(" ") | map(select(. != "") | {name: .}))}}'
+		 labels: {nodes: ($labels | split(" ") | map(select(. != "") | {name: .}))},
+		 body: $body, baseRepository: {nameWithOwner: "nifeos/nife"}}'
 }
 case "$*" in
 *dequeuePullRequest*) echo false >"$d/queued" ;;
@@ -45,6 +46,10 @@ case "$*" in
 	get jobs | jq -r "$f" ;;
 "api repos/"*"/actions/jobs/9/logs") get joblog ;;
 *timelineItems*) get removal || echo ' ' ;;
+"api repos/"*"/issues/"*) # a Held on target: $d/issue-<owner>-<repo>-<n> holds its JSON
+	t="${2#repos/}"; f="$d/issue-$(printf '%s' "$t" | sed 's#/issues/#-#; s#/#-#g')"
+	[ -e "$f" ] || exit 1
+	jq -r "$4" <"$f" ;;
 "api graphql"*)
 	[ -z "$STUB_GRAPHQL_FAIL" ] || exit 1
 	if [ -e "$d/noPR" ]; then
@@ -117,7 +122,7 @@ state() { # queued auto labels draft
 	rm -f "$tmp/log" "$tmp/noPR"
 	printf '%s\n' "$1" >"$tmp/queued"; printf '%s\n' "$2" >"$tmp/auto"
 	printf '%s\n' "$3" >"$tmp/labels"; printf '%s\n' "$4" >"$tmp/draft"
-	rm -f "$tmp/lint" "$tmp/removal" "$tmp/runlog"
+	rm -f "$tmp/lint" "$tmp/removal" "$tmp/runlog" "$tmp/body" "$tmp"/issue-*
 }
 logged() { grep -qF -- "$1" "$tmp/log" 2>/dev/null; }
 check() { # name command-that-must-succeed
@@ -296,6 +301,21 @@ state false false "" false; lint '[{"id":2,"status":"queued","conclusion":null}]
 run "lint running, no skip, arms" 0 "armed" -- "$root/helpers/arm.sh" 42
 state true false "" false; lint '[]'
 run "requeue after a push still re-arms" 0 "armed" -- "$root/script/push" --requeue
+# 13. A `Held on` line holds arming until every target merged, in this repository or another; the
+# check is the vendored one the required `architect hold` runs.
+state false false "" false; printf 'x\nHeld on nifeos/record#132\n' >"$tmp/body"
+echo '{"state":"open","pull_request":{"merged_at":null}}' >"$tmp/issue-nifeos-record-132"
+run "held on an open pull request in another repository refused" nonzero "nifeos/record#132 HOLDS: still open" -- "$root/helpers/arm.sh" 42
+check "held on: merge never called" sh -c "! grep -q 'pr merge' '$tmp/log'"
+state false false "" false; printf 'Held on #7\n' >"$tmp/body"
+echo '{"state":"closed","pull_request":{"merged_at":null}}' >"$tmp/issue-nifeos-nife-7"
+run "held on a pull request closed unmerged refused" nonzero "nifeos/nife#7 HOLDS: closed without merging" -- "$root/helpers/arm.sh" 42
+state false false "" false; printf 'Held on #7\n' >"$tmp/body"
+echo '{"state":"closed","pull_request":{"merged_at":"2026-11-29T00:00:00Z"}}' >"$tmp/issue-nifeos-nife-7"
+run "held on a merged pull request arms" 0 "armed" -- "$root/helpers/arm.sh" 42
+state false false "" false; printf 'Held on #8\n' >"$tmp/body"
+run "held on an unreadable target refused" nonzero "nifeos/nife#8 HOLDS: could not read it" -- "$root/helpers/arm.sh" 42
+
 state false false "" false
 run "unreadable lint refuses" nonzero "could not read the lint check" -- env STUB_CHECKS_FAIL=1 "$root/helpers/arm.sh" 42
 

@@ -12,8 +12,8 @@ This was the live tree, not an invented break. The revocation-race lane recorded
 `MemoryRegion::DESTROY` before the fix existed.
 
 Expected to fail: `assert!(!REPORT.mapped.load(..), "an AddressSpace::MAP_INTO held while a {sweep:?} ran kept its mapping ...")`, on the `Revoke` round.
-Replayed red on riscv64 on 2026-10-04 (UTC) against the fixed tree, at
-`map_revocation_window_tests.rs:307`, the assertion predicted.
+Replayed red on riscv64 on 2026-11-29 (UTC) against the fixed tree, at
+`map_revocation_window_tests.rs:292`, the assertion predicted.
 
 **The assertions above the headline stay green under this patch**: the seam was reached, and the
 sweep reached the builder's own table.
@@ -21,9 +21,10 @@ sweep reached the builder's own table.
 Nothing here is architecture-specific, so one patch serves every leg.
 
 diff --git a/kernel/src/system_call/address_space.rs b/kernel/src/system_call/address_space.rs
+index 0db96ee4fc..42537e31b0 100644
 --- a/kernel/src/system_call/address_space.rs
 +++ b/kernel/src/system_call/address_space.rs
-@@ -66,11 +66,11 @@
+@@ -71,11 +71,11 @@ fn address_space_layout_into(
      let va = a0;
      // The frame is read under the hold that maps and records it, so no sweep falls between the
      // read and the record (`revoke::MappingHold`). The space registry ranks above that hold.
@@ -35,4 +36,4 @@ diff --git a/kernel/src/system_call/address_space.rs b/kernel/src/system_call/ad
 -        let frame = hold.current_capability(a1).map_err(|_| Error::NoSuchSlot)?;
          let (phys, count, flags) = match frame.object {
              Object::DeviceFrame(phys, count) => {
-                 if !frame.rights.allows(Rights::WRITE) {
+                 (phys, count.get(), device_flags(frame.rights, a2)?)

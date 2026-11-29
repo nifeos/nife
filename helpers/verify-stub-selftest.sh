@@ -27,8 +27,9 @@ cd "$root"
 tmp="$(mktemp -d "${TMPDIR:-/tmp}/nife-verify-stub-selftest.XXXXXX")"
 holder=""
 cleanup() {
-	# The holder releases its slot file in $tmp/slots as it exits; wait for it, or rm -rf races
-	# that release and fails with "Directory not empty".
+	# Every process that can write under $tmp must be gone before rm -rf, or it recreates entries
+	# mid-removal ("Directory not empty") or after it (a leaked scratch tree). The holder is waited
+	# here; bounded reaps the runs it starts.
 	if [ -n "$holder" ]; then
 		kill "$holder" 2>/dev/null || true
 		wait "$holder" 2>/dev/null || true
@@ -62,23 +63,32 @@ NIFE_HEAVY_SLOT_DIR="$tmp/slots"
 NIFE_HEAVY_SLOTS=16
 export NIFE_HEAVY_SLOT_DIR NIFE_HEAVY_SLOTS PATH="$tmp/bin:$PATH"
 
-# A two-unit pool, held in full by a holder that takes both units and sleeps.
+# A two-unit pool, held in full by a holder that takes both units and sleeps. heavy_slot.py runs
+# the holder's command only once it holds the units and a heavy-job slot together, so the marker
+# file means the pool is held. --status cannot say that: it lists the units while heavy_slot.py
+# holds them alone, and heavy_slot.py lets them go again while it waits for the slot.
 NIFE_KANI_UNITS=2
 export NIFE_KANI_UNITS
-python3 helpers/heavy_slot.py --pool kani --units 2 verify-stub-selftest-holder -- sleep 600 &
+python3 helpers/heavy_slot.py --pool kani --units 2 verify-stub-selftest-holder -- \
+	sh -c ': >"$1" && exec sleep 600' sh "$tmp/held" &
 holder=$!
 i=0
-until python3 helpers/heavy_slot.py --status 2>/dev/null | grep -q verify-stub-selftest-holder; do
+until [ -e "$tmp/held" ]; do
 	i=$((i + 1))
 	[ "$i" -le 100 ] || fail "the fake holder never took the pool"
 	sleep 0.1
 done
 
-# bounded <seconds> <command...>: exit 124 when the command is still running at the deadline.
+# bounded <seconds> <command...>: run an external command with its output discarded; exit 124 when
+# it is still running at the deadline. The command must be external, not a shell function: a
+# function runs in a forked subshell, and killing that subshell orphans the script/verify under it,
+# which keeps waiting for the pool and, once cleanup kills the holder, writes its ledger entry into
+# $tmp/slots. An external command keeps one pid through script/verify's exec into
+# helpers/heavy_slot.py, so the kill below reaches the waiter and the wait reaps it.
 bounded() {
 	secs="$1"
 	shift
-	"$@" &
+	"$@" >/dev/null 2>&1 &
 	pid=$!
 	n=0
 	while kill -0 "$pid" 2>/dev/null; do
@@ -93,21 +103,18 @@ bounded() {
 	wait "$pid"
 }
 
-stubbed_verify() {
-	VERIFY_STUB_LOG="$tmp/log" script/verify --only page_tables --harness lint_probe_harness >/dev/null 2>&1
-}
-
 # The control: with the pool left on, the same run waits behind the holder. If this finished, the
 # holder holds nothing and the stage below proves nothing.
 : >"$tmp/log"
 rc=0
-bounded 3 stubbed_verify || rc=$?
+bounded 3 env VERIFY_STUB_LOG="$tmp/log" script/verify --only page_tables --harness lint_probe_harness || rc=$?
 [ "$rc" -eq 124 ] || fail "control: a stubbed run with the pool on finished (exit $rc) though the pool is held in full"
 
 # 1 and 2. The pool off, as the lint section runs it: finishes in seconds and hands --harness on.
 : >"$tmp/log"
 rc=0
-NIFE_KANI_POOL=off bounded 60 stubbed_verify || rc=$?
+bounded 60 env NIFE_KANI_POOL=off VERIFY_STUB_LOG="$tmp/log" script/verify --only page_tables \
+	--harness lint_probe_harness || rc=$?
 [ "$rc" -ne 124 ] || fail "a stubbed run with the pool off waited for the held Kani pool"
 if ! grep -q '^kani -p page_tables .*--harness lint_probe_harness' "$tmp/log" 2>/dev/null; then
 	echo "verify-stub-selftest: script/verify --only page_tables --harness X did not hand --harness X to cargo kani:" >&2

@@ -31,8 +31,8 @@ use crate::system_call::invoke;
 
 /// Where a hand-built program's code and stack go: the map's image base and top stack page, as
 /// `supervision_tests` gives for its own.
-const CODE_VA: u64 = address_space_layout::IMAGE_BASE_VIRTUAL_ADDRESS;
-const STACK_VA: u64 = address_space_layout::STACK_TOP_PAGE_VIRTUAL_ADDRESS;
+pub(super) const CODE_VA: u64 = address_space_layout::IMAGE_BASE_VIRTUAL_ADDRESS;
+pub(super) const STACK_VA: u64 = address_space_layout::STACK_TOP_PAGE_VIRTUAL_ADDRESS;
 /// The page the reader spins on, aligned and clear of everything else a test maps.
 const VA: u64 = address_space_layout::pair_page(0x0060_0000);
 
@@ -40,14 +40,14 @@ const VA: u64 = address_space_layout::pair_page(0x0060_0000);
 /// load the word at `VA` (its first argument), add one, store it back, branch to the load. It never
 /// system calls and never yields, so only a fault or a kill ends it.
 #[cfg(target_arch = "aarch64")]
-const READER_STUB: &[u32] = &[
+pub(super) const READER_STUB: &[u32] = &[
     0xF940_0001, // ldr x1, [x0]
     0x9100_0421, // add x1, x1, #1
     0xF900_0001, // str x1, [x0]
     0x17FF_FFFD, // b   .-12
 ];
 #[cfg(target_arch = "riscv64")]
-const READER_STUB: &[u32] = &[
+pub(super) const READER_STUB: &[u32] = &[
     0x0005_3583, // ld   a1, 0(a0)
     0x0015_8593, // addi a1, a1, 1
     0x00B5_3023, // sd   a1, 0(a0)
@@ -56,7 +56,7 @@ const READER_STUB: &[u32] = &[
 /// `48 8b 07` `mov rax, [rdi]`; `48 ff c0` `inc rax`; `48 89 07` `mov [rdi], rax`; `eb f5` `jmp
 /// .-11`; one `nop` to a word. Packed the way `user::x86_programs` packs its listings.
 #[cfg(target_arch = "x86_64")]
-const READER_STUB: &[u32] = &[0x4807_8B48, 0x8948_C0FF, 0x90F5_EB07];
+pub(super) const READER_STUB: &[u32] = &[0x4807_8B48, 0x8948_C0FF, 0x90F5_EB07];
 
 /// `invoke` through the real dispatcher, the way a program's `svc`/`ecall` reaches it.
 fn call(slot: u64, method: u64, a0: u64, a1: u64, a2: u64) -> Result<i64, Error> {
@@ -64,7 +64,7 @@ fn call(slot: u64, method: u64, a0: u64, a1: u64, a2: u64) -> Result<i64, Error>
     invoke(&mut frame, slot, method, a0, a1, a2)
 }
 
-fn wait_for(seconds: u64, mut cond: impl FnMut() -> bool) -> bool {
+pub(super) fn wait_for(seconds: u64, mut cond: impl FnMut() -> bool) -> bool {
     let deadline = crate::arch::timer::now() + seconds * crate::arch::timer::frequency();
     while crate::arch::timer::now() < deadline {
         if cond() {
@@ -78,7 +78,7 @@ fn wait_for(seconds: u64, mut cond: impl FnMut() -> bool) -> bool {
 /// Write `stub` into a fresh frame from `region` and map it at [`CODE_VA`] in `name`, then a stack
 /// page and, when `counter` is asked for, a read/write page at [`VA`]. Returns that page's physical
 /// address, or 0.
-fn lay_out(region: u64, name: u64, stub: &[u32], counter: bool) -> u64 {
+pub(super) fn lay_out(region: u64, name: u64, stub: &[u32], counter: bool) -> u64 {
     let code = code_page(region, stub);
     let none = crate::revoke::PageMapSource::NoCapability;
     user_address_space_map(name, CODE_VA, code, Flags::user_code(), none).expect("map code");
@@ -145,7 +145,7 @@ fn start_reader(region: u64) -> (u64, u64, u64, u64, u64) {
 }
 
 /// The address the most recent user fault named, if one has happened since `before`.
-fn fault_since(before: usize) -> Option<u64> {
+pub(super) fn fault_since(before: usize) -> Option<u64> {
     (crate::arch::exceptions::USER_FAULTS.load(Ordering::Acquire) > before)
         .then(|| crate::arch::exceptions::last_user_fault().map(|(_, addr)| addr))
         .flatten()

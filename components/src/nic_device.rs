@@ -48,8 +48,10 @@ impl Nic {
     }
     #[doc(alias = "irq")]
     pub(crate) fn acknowledge_interrupt(&self) {
-        if let NicTransport::VirtualIo(v) = &self.transport {
-            v.acknowledge_interrupt();
+        match &self.transport {
+            NicTransport::VirtualIo(v) => v.acknowledge_interrupt(),
+            NicTransport::Gigabit(n) => n.acknowledge_interrupt(),
+            NicTransport::DesignWare(_) => {}
         }
     }
     fn receive_frame(&mut self) -> Option<alloc::vec::Vec<u8>> {

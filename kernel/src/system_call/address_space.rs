@@ -45,9 +45,9 @@ pub(super) fn address_space_invoke(
 }
 
 /// `AddressSpace::MAP_INTO`: map the frame in slot `a1` at `a0` in the space `name`, shaped by
-/// `a2` for a `PageFrame` (`MAP_READ_WRITE`, `MAP_CODE`, else read-only), device read/write for a
-/// `DeviceFrame`. Either maps its whole run, one page per page the capability names, at `a0`
-/// onward. The other half of [`page_frame_map`].
+/// `a2` for a `PageFrame` (`MAP_READ_WRITE`, `MAP_CODE`, else read-only), and by the frame's
+/// rights for a `DeviceFrame` ([`device_flags`]). Either maps its whole run, one page per page the
+/// capability names, at `a0` onward. The other half of [`page_frame_map`].
 ///
 /// Needs `WRITE` on the space and the shape's right on the frame. All or none: `BadPointer` for a
 /// run outside the user half or an unresolved space, `OutOfMemory` when page tables run out, and
@@ -78,10 +78,7 @@ fn address_space_layout_into(
         let frame = hold.current_capability(a1).map_err(|_| Error::NoSuchSlot)?;
         let (phys, count, flags) = match frame.object {
             Object::DeviceFrame(phys, count) => {
-                if !frame.rights.allows(Rights::WRITE) {
-                    return Err(Error::NotPermitted);
-                }
-                (phys, count.get(), page_tables::Flags::user_device())
+                (phys, count.get(), device_flags(frame.rights, a2)?)
             }
             Object::PageFrame(phys, count) => {
                 // Code is W^X (`user_code` is never writable), so it needs only READ.
@@ -158,6 +155,25 @@ fn address_space_layout_into(
         }
         Ok(0)
     })
+}
+
+/// **A `DeviceFrame`'s mapping, shaped by its rights**: device read/write with `WRITE`, device
+/// read-only with `READ` alone, so a holder can be given a status page whose writes would
+/// reprogram the device (an `e1000e`'s cause register, on the page that also holds its reset).
+/// Without `WRITE`, `a2` must be `MAP_READ_ONLY`: `MAP_READ_WRITE` is `NotPermitted` as it is
+/// for a `PageFrame`, and so is `MAP_CODE`, since no device page is executable. With `WRITE`,
+/// `a2` is not read: every caller that predates read-only device mappings passes 0, which is
+/// `MAP_READ_ONLY`, and still means read/write.
+///
+/// Name: provisional, minted 2026-11-29 (UTC) by lane/1181-e1000e-receives-by-interrupt.
+fn device_flags(rights: Rights, a2: u64) -> Result<page_tables::Flags, Error> {
+    if rights.allows(Rights::WRITE) {
+        Ok(page_tables::Flags::user_device())
+    } else if rights.allows(Rights::READ) && a2 == moho_abi::address_space::MAP_READ_ONLY {
+        Ok(page_tables::Flags::user_device_read_only())
+    } else {
+        Err(Error::NotPermitted)
+    }
 }
 
 /// `AddressSpace::UNMAP`: take the page at `va` out of the space `name`, out of every core's TLB

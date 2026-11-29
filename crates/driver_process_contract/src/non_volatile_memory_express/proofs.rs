@@ -9,7 +9,7 @@ use ::non_volatile_memory_express::{Doorbell, doorbell};
 use super::*;
 
 /// **The handoff is lossless in the direction it is used**: whatever the admin process packs
-/// into three words, the data plane unpacks unchanged. The split between an admin process and an
+/// into two words, the data plane unpacks unchanged. The split between an admin process and an
 /// unprivileged data plane makes this the only channel by which the data plane learns its own
 /// geometry, so a shift expression that was not its own inverse would be a
 /// driver addressing the wrong LBA with nothing in between to notice.
@@ -20,7 +20,6 @@ fn the_spawn_handoff_round_trips() {
         dstrd: kani::any(),
         blocks_per_transfer: kani::any(),
         entries: kani::any(),
-        data_plane_physical_address: kani::any(),
         size_bytes: kani::any(),
     };
     kani::assume(
@@ -34,12 +33,12 @@ fn the_spawn_handoff_round_trips() {
 /// **An unpacked handoff can always drive the doorbell arithmetic**, for every word the kernel
 /// could have packed. [`MAXIMUM_DOORBELL_STRIDE`] is what buys this, and this harness is why that
 /// constant exists: a stride the spec permits and QEMU never reports computes a doorbell offset
-/// outside the one page of BAR0 the EL0 data plane is granted, which is the one arithmetic error in
+/// outside the one page of BAR0 the EL0 data plane is mapped, which is the one arithmetic error in
 /// this driver that reaches hardware.
 /// Falsification: replayable `crates/driver_process_contract/falsifications/non_volatile_memory_express.proofs.an_accepted_handoff_keeps_its_doorbells_inside_the_mapped_page.patch`
 #[kani::proof]
 fn an_accepted_handoff_keeps_its_doorbells_inside_the_mapped_page() {
-    let words: [u64; 3] = [kani::any(), kani::any(), kani::any()];
+    let words: [u64; 2] = [kani::any(), kani::any()];
     if let Some(h) = Handoff::unpack(words) {
         // Queue 0 (admin) and queue 1 (the one I/O pair the admin plane creates) are the only
         // doorbells this driver can name; with the largest stride `CAP` can report they are

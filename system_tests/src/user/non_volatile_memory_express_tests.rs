@@ -5,8 +5,8 @@
 //! The sequence milestone 53 (the board's own peripherals) proved: find the controller over §18
 //! (the PCIe transport), confine it behind the IOMMU, bring it from reset through identify to an
 //! I/O queue pair, and serve the blk verbs. Here the kernel only finds and confines it. An admin
-//! process brings it up and grants a data plane the doorbell page and its DMA pages, and the data
-//! plane serves the blk verbs. It is fatal
+//! process brings it up and creates the I/O queue pair a data plane asks for, and the data plane
+//! serves the blk verbs. It is fatal
 //! risk 6's prerequisite, not its experiment, and a number measured under QEMU is about QEMU; see
 //! the note's "What the test proves, and where".
 
@@ -171,6 +171,66 @@ fn a_confined_el0_process_serves_the_block_interface_end_to_end() {
 
     // **An opcode the server has no verb for is refused, not guessed at.**
     assert!(disk.blk(0xfe, 0) < 0, "the server answered an unknown verb");
+}
+
+/// **A restarted data plane serves on a fresh queue pair** (milestone 811 (the boot services
+/// leave the kernel)). The data plane is killed and another started on the same request endpoint
+/// while the admin process keeps running, as a supervisor restarts it. The new one asks the admin
+/// process for the pair, which deletes the old one and creates it again (NVMe 1.4 sections
+/// 5.6 and 5.5, the two queue deletions); a block written before the restart reads back through
+/// it, and a write after lands.
+///
+/// The writes before the restart leave the old pair's tails past zero. A new data plane handed the
+/// old pair as it stands starts its tail at zero against a controller that expects otherwise, so
+/// its first command never completes.
+///
+/// Named to run before `a_client_stages_in_the_window_its_badge_names` (name order), so every test
+/// after it is served by the restarted data plane.
+///
+/// Falsification: replayable `system_tests/falsifications/user.non_volatile_memory_express_tests.a_client_is_served_by_a_restarted_data_plane.patch`
+#[test_case]
+fn a_client_is_served_by_a_restarted_data_plane() {
+    let Some(disk) = start() else {
+        crate::testing::skip!("no NVMe controller came up (NIFE_NVME not set on this leg?)");
+    };
+    const BLOCK: u64 = 43;
+    let pattern: fn(usize) -> u8 = |i| (i as u64 % 239) as u8 ^ 0x3c;
+    // SAFETY: the blk contract's turn-taking, as in the headline test.
+    for (i, b) in unsafe { disk.transfer_block() }.iter_mut().enumerate() {
+        *b = pattern(i);
+    }
+    assert_eq!(disk.blk(file_system_contract::block::WRITE, BLOCK), 0);
+
+    let image = program("non_volatile_memory_express").expect("no NVMe program");
+    let report = non_volatile_memory_express_service::restart_data_plane(image, &disk)
+        .expect("the old data plane did not die");
+    assert_eq!(
+        report[0],
+        file_system_contract::READY,
+        "the restarted data plane did not come up (it reported {:#x})",
+        report[0],
+    );
+
+    // SAFETY: as above.
+    unsafe { disk.transfer_block() }.fill(0xaa);
+    assert_eq!(
+        disk.blk(file_system_contract::block::READ, BLOCK),
+        0,
+        "the restarted data plane refused a read"
+    );
+    // SAFETY: as above.
+    for (i, b) in unsafe { disk.transfer_block() }.iter().enumerate() {
+        assert_eq!(
+            *b,
+            pattern(i),
+            "byte {i} of block {BLOCK} came back wrong after the restart"
+        );
+    }
+    assert_eq!(
+        disk.blk(file_system_contract::block::WRITE, BLOCK + 1),
+        0,
+        "the restarted data plane refused a write"
+    );
 }
 
 /// **Each client stages in the window its badge names, and the disk tree's cannot write**

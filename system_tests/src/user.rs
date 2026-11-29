@@ -1252,6 +1252,14 @@ mod ninth_pass_revocation_tests;
 #[cfg(test)]
 mod device_frame_run_tests;
 
+/// **A `DeviceFrame` without `WRITE` maps read-only, still device-typed** (milestone 1181 (the
+/// `e1000e` driver waits on a receive interrupt instead of polling)): `MAP_READ_WRITE`, `MAP_CODE`
+/// and a remap through a `WRITE` capability are refused, and a thread's write through it faults.
+///
+/// Cross-ISA (DECISIONS §19).
+#[cfg(test)]
+mod device_frame_read_only_tests;
+
 /// **A forged ELF cannot smuggle a hostile second segment, or wrap its range over the kernel** (a
 /// ninth outsider pass at the confinement claim, claim 22). Two-segment images with a benign first
 /// segment and a writable-executable or kernel-half second, and a segment whose `p_vaddr +

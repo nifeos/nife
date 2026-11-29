@@ -28,6 +28,14 @@ pub const RECEIVE_QUEUE_VIRTUAL_ADDRESS: u64 = pair_page(0x0000_0000_009c_0000);
 /// (UTC), tree-wide: `rx` and `tx` are spelled out. Refused `TX_QUEUE_VA` (an abbreviated
 /// address), `TX_QUEUE_VIRTUAL_ADDRESS` (tx abbreviates transmit).
 pub const TRANSMIT_QUEUE_VIRTUAL_ADDRESS: u64 = pair_page(0x0000_0000_009c_1000);
+/// BAR0's first page, device memory mapped **read-only**: the server reads the interrupt cause
+/// register there after each interrupt, and cannot write the reset and control registers beside
+/// it. Mapped only where the kernel routes the device's interrupt, which is x86_64's MSI today
+/// (milestone 1181 (the `e1000e` driver waits on a receive interrupt instead of polling)).
+/// The spawner maps it here and lists it on the startup page, where the server reads it.
+///
+/// Name: provisional, minted 2026-11-29 (UTC) by lane/1181-e1000e-receives-by-interrupt.
+pub const INTERRUPT_CAUSE_VIRTUAL_ADDRESS: u64 = pair_page(0x0000_0000_009c_2000);
 
 /// [`DATA_PLANE_VIRTUAL_ADDRESS`]'s entry on the startup page.
 ///
@@ -41,6 +49,11 @@ pub const RECEIVE_QUEUE_KIND: WindowKind = WindowKind(4);
 ///
 /// Name: provisional, minted 2026-11-10 (UTC) by lane/startup-page-spawners.
 pub const TRANSMIT_QUEUE_KIND: WindowKind = WindowKind(5);
+/// [`INTERRUPT_CAUSE_VIRTUAL_ADDRESS`]'s entry on the startup page. Its presence is how the server
+/// learns it holds the device's interrupt.
+///
+/// Name: provisional, minted 2026-11-29 (UTC) by lane/1181-e1000e-receives-by-interrupt.
+pub const INTERRUPT_CAUSE_KIND: WindowKind = WindowKind(27);
 
 /// The role word's low half when `arg0` is an `e1000e` server handoff. Disjoint from `net_stack`'s
 /// existing roles (0 is the virtio server, small integers are socket clients).

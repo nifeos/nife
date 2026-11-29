@@ -1,0 +1,30 @@
+Falsifies `system_tests::user::non_volatile_memory_express_tests::a_client_is_served_by_a_restarted_data_plane`.
+
+Architecture: aarch64
+
+The defect is an admin process that creates the I/O queue pair for the first data plane and,
+for every later ask, replies with the handoff and leaves the pair as it stands. The first data
+plane comes up and serves as before; only a restarted one inherits rings whose tails are past
+zero.
+
+The test needs an NVMe controller attached, which `cargo xtask test` does on every test leg
+(`NIFE_NVME`), so this replays with no extra setup.
+
+Expected to fail: "the restarted data plane did not come up (it reported 0xdead0002)". The new
+data plane's first read goes in at submission slot 0 against a controller whose head is past it,
+so it never completes.
+Replayed 2026-11-28 (UTC), aarch64: failed at exactly that assertion.
+
+diff --git a/components/src/non_volatile_memory_express_admin.rs b/components/src/non_volatile_memory_express_admin.rs
+--- a/components/src/non_volatile_memory_express_admin.rs
++++ b/components/src/non_volatile_memory_express_admin.rs
+@@ -382,7 +382,8 @@
+             continue;
+         };
+         if request.w0 == QUEUE_PAIR {
+-            match controller.renew_queue_pair() {
++            let fresh = !controller.has_submission_queue;
++            match if fresh { controller.renew_queue_pair() } else { Ok(()) } {
+                 Ok(()) => {
+                     let [w0, w1] = handoff.pack();
+                     reply(to, w0, w1);

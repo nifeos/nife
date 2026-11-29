@@ -254,6 +254,28 @@ pub(crate) static DEVICE_INTERRUPTS: AtomicUsize = AtomicUsize::new(0);
 #[cfg(any(test, feature = "system_tests"))]
 pub static SVC_COUNT: AtomicUsize = AtomicUsize::new(0);
 
+/// **How many routed messages each MSI vector delivered, counted for the system tests only**, so a
+/// test can tell one device's interrupts from every other's (`system_tests`' `e1000e_tests`).
+/// Compiled out elsewhere, as [`SVC_COUNT`] is, to keep the interrupt path's shared writes to the
+/// two above.
+///
+/// Name: provisional, minted 2026-11-29 (UTC) by lane/1181-e1000e-receives-by-interrupt.
+#[cfg(any(test, feature = "system_tests"))]
+static MSI_MESSAGES: [AtomicUsize; super::interrupt_controller::MSI_VECTORS as usize] =
+    [const { AtomicUsize::new(0) }; super::interrupt_controller::MSI_VECTORS as usize];
+
+/// How many routed messages MSI vector `intid` has delivered since boot; 0 for a number outside
+/// the MSI band. System tests only.
+///
+/// Name: provisional, minted 2026-11-29 (UTC) by lane/1181-e1000e-receives-by-interrupt.
+#[cfg(any(test, feature = "system_tests"))]
+pub fn msi_messages(intid: u32) -> usize {
+    intid
+        .checked_sub(u32::from(super::interrupt_controller::MSI_VECTOR_BASE))
+        .and_then(|k| MSI_MESSAGES.get(k as usize))
+        .map_or(0, |count| count.load(Ordering::Relaxed))
+}
+
 /// **How many user-mode faults were taken.**
 pub static USER_FAULTS: AtomicUsize = AtomicUsize::new(0);
 
@@ -709,10 +731,18 @@ pub(crate) unsafe extern "C" fn x86_trap_body(frame: *mut TrapFrame) -> bool {
         // write that already
         // happened, so the driver's `Interrupt::ACKNOWLEDGE` is a no-op.
         v if super::interrupt_controller::is_msi_vector(v) => {
+            #[cfg(feature = "e1000e_interrupt_probe")]
+            crate::e1000e_interrupt_probe::message(v);
             match crate::sched::interrupt_route(v as u32) {
                 Some(ep) => {
                     DEVICE_INTERRUPTS.fetch_add(1, Ordering::Relaxed);
                     ROUTED_INTERRUPTS.fetch_add(1, Ordering::Relaxed);
+                    #[cfg(any(test, feature = "system_tests"))]
+                    if let Some(count) = MSI_MESSAGES
+                        .get((v - u64::from(super::interrupt_controller::MSI_VECTOR_BASE)) as usize)
+                    {
+                        count.fetch_add(1, Ordering::Relaxed);
+                    }
                     crate::sched::interrupt_notify(ep);
                 }
                 None => {

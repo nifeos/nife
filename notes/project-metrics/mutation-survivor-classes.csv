@@ -175,7 +175,7 @@ startup_page_contract,StartupWindow::virtual_address,replace StartupWindow::virt
 static_elf,<impl Iterator for NoteSegments<'_>>::next,replace < with <=,1,comparison,none,,unrowed,
 stick_maker,Reader<'a>::close_tag,replace - with +,1,arithmetic,equivalent,unclassified,algebraic,
 stick_maker,Reader<'a>::close_tag,replace - with /,1,arithmetic,equivalent,unclassified,algebraic,
-subtree_scope,Bindings<B>::unbind,replace match guard i != 0 with true,1,other,equivalent,unclassified,algebraic,
+subtree_scope,Bindings<B>::unbind,replace match guard i != 0 with true,1,other,none,,unrowed,
 supervision_contract,,replace - with /,2,arithmetic,none,,unrowed,
 swish,Sequence<'a>::is_empty,replace Sequence<'a>::is_empty -> bool with false,1,other,equivalent,unclassified,algebraic,
 swish,command_position,delete match arm b'<' | b'>',1,other,equivalent,unclassified,algebraic,

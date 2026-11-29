@@ -3,11 +3,18 @@
 # actually has)'s bench boot against. QEMU's slirp runs this once per connection to 10.0.2.9:9494
 # (a `guestfwd` in helpers/qemu-uefi-x86_64.sh), with the connection on stdin and stdout, the same
 # way the TCP echo peer at 10.0.2.9:7777 is a `/bin/cat`: it writes NIFE_NETWORK_BENCH_BYTES bytes
-# (8 MiB unless set) and closes, which is what the bench boot's drain client reads and times.
+# (8 MiB unless set), which is what the bench boot's drain client reads and times.
 #
-# On the bench the peer is a real host on the local area network doing the same thing;
-# nifeos/record:notes/e1000e.md has the one line for that. A number this produces under QEMU is a number
-# about QEMU.
+# Then it holds the connection open, sending nothing, for 20 s before it closes. That is the idle
+# window of milestone 1181 (the `e1000e` driver waits on a receive interrupt instead of polling):
+# the drain's last receive waits there until `net_stack`'s 15 s bound ends it, so the window must
+# outlast that bound. A peer that closes at once makes the window a half-closed connection, and the
+# bench's `idle` line then names when the peer closed.
+#
+# On the bench the peer is a real host on the local area network doing the same thing:
+#   while true; do { head -c 104857600 /dev/zero; sleep 20; } | nc -l 9494; done
+# A number this produces under QEMU is a number about QEMU.
 #
 # Name: provisional (milestone 494's lane, 2026-10-04).
-exec head -c "${NIFE_NETWORK_BENCH_BYTES:-8388608}" /dev/zero
+head -c "${NIFE_NETWORK_BENCH_BYTES:-8388608}" /dev/zero
+exec sleep 20
