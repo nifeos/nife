@@ -59,42 +59,16 @@ user_mode_runtime::program_entry!(start);
 /// every outbound-only test uses) refuses every `LISTEN` and every `BIND_UDP`. The client half
 /// ignores it.
 fn start(role: u64, direct_memory_access_phys: u64, a2: u64) -> ! {
+    // Every role enters here, and a client runs on its spawner's small stack
+    // (`NET_CLIENT_STACK_PAGES` in the kernel's virtual_io_service). Each server arm therefore
+    // builds its `Nic` in a frame of its own: inlined here, an unoptimized build reserves every
+    // arm's `Nic` in this frame, and the client pays for all of them before its first call.
     if role == 0 {
-        let dev = Nic::new(NicTransport::VirtualIo(
-            virtual_io_net_transport::VirtualIoNet::bring_up(direct_memory_access_phys),
-        ));
-        server(dev, a2)
+        serve_virtual_io(direct_memory_access_phys, a2)
     } else if driver_process_contract::e1000e::Handoff::is_role(role) {
-        // The `e1000e` server (milestone 494 (a driver for the network card a PC actually has)):
-        // the role word carries the tag and the MAC address, the second word the DMA region.
-        let Some(handoff) =
-            driver_process_contract::e1000e::Handoff::unpack(role, direct_memory_access_phys)
-        else {
-            send(REPORT, BAD_HANDOFF, 0, 0);
-            user_mode_runtime::exit();
-        };
-        server(
-            Nic::new(NicTransport::Gigabit(
-                e1000e_transport::GigabitNic::bring_up(handoff),
-            )),
-            a2,
-        )
+        serve_e1000e(role, direct_memory_access_phys, a2)
     } else if driver_process_contract::designware_ethernet::Handoff::is_role(role) {
-        // radon's Ethernet port (milestone 53 (the board's own peripherals: network and storage on
-        // real silicon)), the same two words in the `e1000e` server's shape.
-        let Some(handoff) = driver_process_contract::designware_ethernet::Handoff::unpack(
-            role,
-            direct_memory_access_phys,
-        ) else {
-            send(REPORT, BAD_HANDOFF, 0, 0);
-            user_mode_runtime::exit();
-        };
-        server(
-            Nic::new(NicTransport::DesignWare(
-                designware_ethernet_transport::DesignWareNic::bring_up(handoff),
-            )),
-            a2,
-        )
+        serve_designware(role, direct_memory_access_phys, a2)
     } else if role == socket_squatter::ROLE {
         socket_squatter::run()
     } else {
@@ -102,6 +76,51 @@ fn start(role: u64, direct_memory_access_phys: u64, a2: u64) -> ! {
         // the server's.
         socket_test_client::run(role, direct_memory_access_phys)
     }
+}
+
+#[inline(never)]
+fn serve_virtual_io(direct_memory_access_phys: u64, a2: u64) -> ! {
+    let dev = Nic::new(NicTransport::VirtualIo(
+        virtual_io_net_transport::VirtualIoNet::bring_up(direct_memory_access_phys),
+    ));
+    server(dev, a2)
+}
+
+/// The `e1000e` server (milestone 494 (a driver for the network card a PC actually has)): the role
+/// word carries the tag and the MAC address, the second word the DMA region.
+#[inline(never)]
+fn serve_e1000e(role: u64, direct_memory_access_phys: u64, a2: u64) -> ! {
+    let Some(handoff) =
+        driver_process_contract::e1000e::Handoff::unpack(role, direct_memory_access_phys)
+    else {
+        send(REPORT, BAD_HANDOFF, 0, 0);
+        user_mode_runtime::exit();
+    };
+    server(
+        Nic::new(NicTransport::Gigabit(
+            e1000e_transport::GigabitNic::bring_up(handoff),
+        )),
+        a2,
+    )
+}
+
+/// radon's Ethernet port (milestone 53 (the board's own peripherals: network and storage on real
+/// silicon)), the same two words in the `e1000e` server's shape.
+#[inline(never)]
+fn serve_designware(role: u64, direct_memory_access_phys: u64, a2: u64) -> ! {
+    let Some(handoff) = driver_process_contract::designware_ethernet::Handoff::unpack(
+        role,
+        direct_memory_access_phys,
+    ) else {
+        send(REPORT, BAD_HANDOFF, 0, 0);
+        user_mode_runtime::exit();
+    };
+    server(
+        Nic::new(NicTransport::DesignWare(
+            designware_ethernet_transport::DesignWareNic::bring_up(handoff),
+        )),
+        a2,
+    )
 }
 
 /// The net server: bring the NIC up, run DHCP, then serve the socket contract.

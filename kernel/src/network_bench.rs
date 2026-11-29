@@ -127,6 +127,8 @@ fn measure() -> &'static str {
     let mut frames = Frames::default();
     print_frames("at the lease", &mut frames);
     print_receive_timing("at the lease");
+    #[cfg(feature = "e1000e_interrupt_probe")]
+    crate::e1000e_interrupt_probe::at_the_lease(frames.received);
     let [code, bytes, ticks, ..] = crate::sched::ipc_receive(cli);
     if code != 1 {
         println!("network-bench: transfer  : client stopped with code {code:#x}");
@@ -138,6 +140,8 @@ fn measure() -> &'static str {
     print_trace(cli, w.report);
     print_frames("after the transfer", &mut frames);
     print_receive_timing("after the transfer");
+    #[cfg(feature = "e1000e_interrupt_probe")]
+    crate::e1000e_interrupt_probe::after_the_transfer(frames.received);
     if bytes == 0 {
         "FAILED: connected and received nothing"
     } else if w.confined_by_iommu {

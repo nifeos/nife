@@ -687,6 +687,19 @@ pub fn rendezvous_waiting_receivers(ep: RendezvousId) -> usize {
     }
 }
 
+/// How many signals the rendezvous `ep` holds that no receive has taken (test support): an
+/// interrupt endpoint whose driver never waited on it keeps every interrupt here.
+///
+/// Name: provisional, minted 2026-11-29 (UTC) by lane/1181-e1000e-receives-by-interrupt.
+#[cfg(feature = "system_tests")]
+pub fn rendezvous_pending_signals(ep: RendezvousId) -> u32 {
+    let mut guard = IPC_TABLES.lock();
+    let Some(sched) = guard.as_mut() else {
+        return 0;
+    };
+    rendezvous_of(sched, ep).map_or(0, |e| e.debug_counts().pending_signals)
+}
+
 /// Issue a bare `wake()` against `tid`, with nothing delivered (test support: the boot-8 injector).
 ///
 /// It goes through the function every wake site funnels into, so whatever `wake()` does about an

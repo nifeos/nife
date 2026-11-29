@@ -9,12 +9,13 @@ use startup_page_contract::WindowKind;
 /// some day lists two drivers' windows in one space stays unambiguous.
 ///
 /// Name: provisional, minted 2026-11-10 (UTC) by lane/startup-page-spawners.
-pub const ALL: [WindowKind; 20] = [
+pub const ALL: [WindowKind; 21] = [
     crate::non_volatile_memory_express::REGISTER_KIND,
     crate::non_volatile_memory_express::ADMINISTRATION_QUEUE_KIND,
     crate::e1000e::DATA_PLANE_KIND,
     crate::e1000e::RECEIVE_QUEUE_KIND,
     crate::e1000e::TRANSMIT_QUEUE_KIND,
+    crate::e1000e::INTERRUPT_CAUSE_KIND,
     crate::designware_ethernet::DATA_PLANE_KIND,
     crate::designware_ethernet::DIRECT_MEMORY_ACCESS_REGISTER_PAGE_KIND,
     crate::designware_ethernet::CONTROL_REGISTER_KIND,
