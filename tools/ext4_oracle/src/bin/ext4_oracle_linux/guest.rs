@@ -446,7 +446,8 @@ fn bench(config: Config, test: &str) {
         "untar" => {
             // The tree arrives as the raw third disk; a copy in memory keeps its reads off the
             // clock.
-            fs::copy("/dev/vdc", "/tmp/tree.tar").unwrap();
+            let mut tree = File::open("/dev/vdc").unwrap();
+            std::io::copy(&mut tree, &mut File::create("/tmp/tree.tar").unwrap()).unwrap();
             let start = Instant::now();
             let status = Command::new("/bin/tar")
                 .args(["-xf", "/tmp/tree.tar", "-C", MOUNT])

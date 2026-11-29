@@ -173,7 +173,7 @@ impl Guest {
     /// Boot once with `role` and these QEMU disk arguments, bounded by `seconds`; return the
     /// lines the guest reported. The first two arguments are the disk under test; the report disk
     /// `report` follows it as the guest's second disk, and any further disks come after.
-    /// A guest that never wrote its report returns its last console line, marked `CONSOLE `.
+    /// A guest that never wrote its report returns its last console lines, marked `CONSOLE `.
     fn boot(
         &self,
         role: &str,
@@ -226,12 +226,9 @@ impl Guest {
                 .collect();
         }
         let console = String::from_utf8_lossy(&out.stdout);
-        let last = console
-            .lines()
-            .rev()
-            .find(|l| !l.trim().is_empty())
-            .unwrap_or("");
-        vec![format!("CONSOLE {}", last.trim_end_matches('\r'))]
+        let lines: Vec<&str> = console.lines().filter(|l| !l.trim().is_empty()).collect();
+        let tail = lines[lines.len().saturating_sub(12)..].join(" | ");
+        vec![format!("CONSOLE {}", tail.replace('\r', ""))]
     }
 }
 
@@ -612,9 +609,18 @@ impl Tally {
     }
 }
 
-/// Record and sweep one configuration; return its table lines, and print a detail line per point
-/// that is not real to standard error.
-fn sweep_config(guest: &Guest, config: &str, work: &Path, jobs: usize) -> Vec<String> {
+/// A recorded workload of one configuration: the pristine image (and its file), the recorded
+/// image's file, and the log.
+struct Recording {
+    pristine: Vec<u8>,
+    pristine_path: PathBuf,
+    recorded: PathBuf,
+    log: Log,
+}
+
+/// Make the pristine volume in one guest, then run the workload on a copy behind `blklogwrites`
+/// in another, and hold the log to the recorded image.
+fn record(guest: &Guest, config: &str, work: &Path) -> Recording {
     let bytes = if config == "btrfs" {
         BTRFS_BYTES
     } else {
@@ -652,22 +658,23 @@ fn sweep_config(guest: &Guest, config: &str, work: &Path, jobs: usize) -> Vec<St
     );
     let pristine = fs::read(&pristine_path).unwrap();
     let log = parse_log(&log_path);
-    let n = log.writes.len();
     // The log is the whole truth about the disk: replaying all of it gives the recorded image.
-    let replayed = damaged_image(&pristine, &log.writes, Damage::Cut { landed: n });
+    let landed = log.writes.len();
+    let replayed = damaged_image(&pristine, &log.writes, Damage::Cut { landed });
     assert!(
         replayed == fs::read(&recorded).unwrap(),
         "{config}: replaying the log does not rebuild the recorded image"
     );
-    let model = model();
-    let lost = classify(config, &log, &pristine_path, &recorded, &model);
-    eprintln!(
-        "ext4_oracle_linux: {config}: {n} writes ({} file data, {} metadata, {} journal), {} flushes",
-        lost.iter().filter(|l| **l == Lost::Data).count(),
-        lost.iter().filter(|l| **l == Lost::Metadata).count(),
-        lost.iter().filter(|l| **l == Lost::Journal).count(),
-        log.flushes.len()
-    );
+    Recording {
+        pristine,
+        pristine_path,
+        recorded,
+        log,
+    }
+}
+
+/// The points of both sweeps over `n` writes: a cut after each, then each dropped and each torn.
+fn points(n: usize) -> Vec<Point> {
     let mut points = Vec::new();
     for landed in 1..=n {
         points.push(Point {
@@ -694,7 +701,71 @@ fn sweep_config(guest: &Guest, config: &str, work: &Path, jobs: usize) -> Vec<St
             index,
         });
     }
-    let verdicts = judge_all(guest, config, &pristine, &log, &points, work, jobs);
+    points
+}
+
+impl Tally {
+    /// Count one verdict; return its detail line if the point is not real.
+    fn add(&mut self, verdict: &Verdict, model: &Model) -> Option<String> {
+        self.points += 1;
+        match verdict {
+            Verdict::Clean(state) => match model.place(state) {
+                Some((_, caught)) => {
+                    self.real += 1;
+                    self.in_place += usize::from(caught);
+                    None
+                }
+                None => {
+                    self.wrong += 1;
+                    Some(format!("wrong: {}", nearest(state, &model.states)))
+                }
+            },
+            Verdict::Refused { stage, why, read } => {
+                match *stage {
+                    "mount" => self.refused_mount += 1,
+                    "read" => self.refused_read += 1,
+                    _ => self.refused_check += 1,
+                }
+                let caught = read.as_ref().is_some_and(|s| model.place(s).is_none());
+                self.check_caught_wrong += usize::from(caught);
+                let after = if caught {
+                    ", after reading a wrong state"
+                } else {
+                    ""
+                };
+                Some(format!("refused at {stage}{after}: {why}"))
+            }
+            Verdict::None(last) => {
+                self.none += 1;
+                Some(format!("no verdict, last line {last:?}"))
+            }
+        }
+    }
+}
+
+/// Record and sweep one configuration; return its table lines, and print a detail line per point
+/// that is not real to standard error.
+fn sweep_config(guest: &Guest, config: &str, work: &Path, jobs: usize) -> Vec<String> {
+    let recording = record(guest, config, work);
+    let log = &recording.log;
+    let model = model();
+    let lost = classify(
+        config,
+        log,
+        &recording.pristine_path,
+        &recording.recorded,
+        &model,
+    );
+    let n = log.writes.len();
+    eprintln!(
+        "ext4_oracle_linux: {config}: {n} writes ({} file data, {} metadata, {} journal), {} flushes",
+        lost.iter().filter(|l| **l == Lost::Data).count(),
+        lost.iter().filter(|l| **l == Lost::Metadata).count(),
+        lost.iter().filter(|l| **l == Lost::Journal).count(),
+        log.flushes.len()
+    );
+    let points = points(n);
+    let verdicts = judge_all(guest, config, &recording.pristine, log, &points, work, jobs);
     let mut out = Vec::new();
     for sweep in ["power-cut", "lying"] {
         let mut by: std::collections::BTreeMap<Lost, Tally> = Default::default();
@@ -705,45 +776,8 @@ fn sweep_config(guest: &Guest, config: &str, work: &Path, jobs: usize) -> Vec<St
             .filter(|(p, _)| p.sweep == sweep)
         {
             let class = lost[point.index - 1];
-            let t = by.entry(class).or_default();
-            let mut detail = None;
-            for t in [&mut *t, &mut all] {
-                t.points += 1;
-                match verdict {
-                    Verdict::Clean(state) => match model.place(state) {
-                        Some((_, caught)) => {
-                            t.real += 1;
-                            t.in_place += usize::from(caught);
-                        }
-                        None => {
-                            t.wrong += 1;
-                            detail = Some(format!("wrong: {}", nearest(state, &model.states)));
-                        }
-                    },
-                    Verdict::Refused { stage, why, read } => {
-                        match *stage {
-                            "mount" => t.refused_mount += 1,
-                            "read" => t.refused_read += 1,
-                            _ => t.refused_check += 1,
-                        }
-                        let caught = read.as_ref().is_some_and(|s| model.place(s).is_none());
-                        t.check_caught_wrong += usize::from(caught);
-                        detail = Some(format!(
-                            "refused at {stage}{}: {why}",
-                            if caught {
-                                ", after reading a wrong state"
-                            } else {
-                                ""
-                            }
-                        ));
-                    }
-                    Verdict::None(last) => {
-                        t.none += 1;
-                        detail = Some(format!("no verdict, last line {last:?}"));
-                    }
-                }
-            }
-            if let Some(detail) = detail {
+            all.add(verdict, &model);
+            if let Some(detail) = by.entry(class).or_default().add(verdict, &model) {
                 eprintln!(
                     "{config}\t{sweep}\t{}\twrite {} block {}\t{}\t{detail}",
                     point.label,

@@ -3,44 +3,30 @@
 //! defaults. Also a small benchmark of ext4 against btrfs on the same virtual machine and disk.
 //!
 //! The same program is the host and the guest. On the host it builds an initramfs holding itself,
-//! boots a Linux kernel under QEMU and KVM once per step, and judges what the guest reports. In the
-//! guest (`/init` runs it as `ext4_oracle_linux guest`) it does the one step the kernel command
-//! line names.
+//! boots a Linux kernel under QEMU and KVM once per step (each boot bounded by
+//! `helpers/qemu-bounded.sh`), and judges what the guest reports. In the guest it does the one
+//! step the kernel command line names. Per configuration:
 //!
-//! The sweep, per configuration:
-//!
-//! 1. A guest makes the pristine volume: `mkfs`, then `motd` and `scratch` as
-//!    `ext4_oracle_crash`'s fixture holds them.
-//! 2. A guest runs the twelve operations of `ext4_oracle_crash`'s workload on a copy, each followed
-//!    by `sync`, behind QEMU's `blklogwrites` driver, which records every write and flush the
-//!    kernel issues. The log is split into 4,096-byte block writes, and replaying it whole must
+//! 1. One guest makes the pristine volume, with `motd` and `scratch` as `ext4_oracle_crash` has.
+//! 2. One runs the twelve operations of that workload, each followed by `sync`, behind QEMU's
+//!    `blklogwrites` driver, which records every write and flush. Replaying the whole log must
 //!    rebuild the recorded image.
-//! 3. For each write, two lying-device points, as `ext4_oracle_crash` builds them with
-//!    `write_log_damage`: the write dropped, and the write torn after 2,048 bytes, with every
-//!    later write stored. A power-cut sweep (stop after write `n`) runs too, as a check of the
-//!    harness: a kernel filesystem should read back a real state at every cut.
-//! 4. A fresh guest judges each point: mount (the kernel replays its journal or tree log), read
-//!    every name back, unmount, then `e2fsck -fn` or `btrfs check --readonly`. A failed mount, a
-//!    read error or a failed check is refused; a clean read of a state the workload passed through
-//!    (or an overwrite caught in place) is real; anything else is wrong.
-//!
-//! Usage:
+//! 3. Each write gives two lying-device points, as `write_log_damage` builds them: dropped, and torn
+//!    after 2,048 bytes, with every later write stored. A power-cut sweep checks the harness.
+//! 4. A fresh guest judges each point: mount, read every name back, unmount, then `e2fsck -fn` or
+//!    `btrfs check --readonly`. A failed mount, a read error or a failed check is refused; a state
+//!    the workload passed through is real; anything else is wrong.
 //!
 //! ```text
 //! ext4_oracle_linux sweep <work> <kernel> <modules> [<expected>]
 //! ext4_oracle_linux bench <work> <kernel> <modules> <tree.tar> [<runs>]
 //! ```
 //!
-//! `<kernel>` is a bootable x86_64 kernel image with ext4 and virtio block built in; `<modules>`
-//! its module directory (`/lib/modules/<version>`), from which the btrfs modules are taken.
-//! `<work>` holds the images and logs. The programs the guest needs are copied from the host.
-//! `<expected>` is a table to hold the sweep to (`tools/ext4_oracle/linux-crash-expected.txt`);
-//! `<tree.tar>` is the tree the untar benchmark extracts (`git archive` of a fixed commit).
-//!
-//! It needs an x86_64 Linux host with KVM, QEMU (with `blklogwrites`), e2fsprogs, btrfs-progs, a
-//! static busybox, zstd and cpio, as a GitHub-hosted Ubuntu runner has or can install. CI does not
-//! run it: the sweep boots a guest per point (about 2,700 boots, a quarter of an hour on 16 at
-//! once) and needs a kernel package. Every boot is bounded by `helpers/qemu-bounded.sh`.
+//! `<kernel>` is an x86_64 kernel image with ext4 and virtio block built in, `<modules>` its
+//! `/lib/modules/<version>`, `<work>` a directory for images and logs, `<expected>` a table to hold
+//! the sweep to (`linux-crash-expected.txt`), and `<tree.tar>` the tree the untar benchmark extracts.
+//! The host needs KVM, QEMU, e2fsprogs, btrfs-progs, a static busybox, zstd and cpio, as a
+//! GitHub-hosted Ubuntu runner can install. CI does not run it: the sweep is about 2,700 boots.
 //!
 //! Name: provisional, minted 2026-11-29 (UTC) by lane/997-linux-lying-device. calef names programs.
 
