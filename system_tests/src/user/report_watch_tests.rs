@@ -68,6 +68,8 @@ fn its_one_message(report: sched::RendezvousId, watched: &mut [Watched]) {
 /// A fault after the program's first message fails the next receive with its name, its pc and the
 /// address it faulted on, and the corpse is freed. The death is left to queue before the receive,
 /// so this takes it from the sender queue.
+///
+/// Falsification: unfalsified. No replay patch exists yet. Dropping the `take_delivered_death` check from `report_watch::receive` should turn it red by hanging in `RECEIVE`.
 #[test_case]
 fn a_watched_program_that_faults_fails_the_receive_with_its_name() {
     let report = a_report();
@@ -97,6 +99,8 @@ fn a_watched_program_that_faults_fails_the_receive_with_its_name() {
 
 /// An exit before the report is complete is a failure too, named the same way. The receive is
 /// already waiting when the exit comes, or the exit waits for it, whichever the race gives.
+///
+/// Falsification: unfalsified. No replay patch exists yet. Treating every exit as expected in `report_watch` should turn it red.
 #[test_case]
 fn a_watched_program_that_exits_early_fails_the_receive_with_its_name() {
     let report = a_report();
@@ -115,6 +119,8 @@ fn a_watched_program_that_exits_early_fails_the_receive_with_its_name() {
 
 /// A program allowed to exit first is collected without a failure once the report is complete,
 /// and freed: a bench row ends with every watched program gone.
+///
+/// Falsification: unfalsified. No replay patch exists yet. Leaving out the `reap_corpse` call in `take_delivered_death` should turn it red.
 #[test_case]
 fn an_expected_exit_is_collected_and_freed() {
     let report = a_report();
@@ -129,6 +135,8 @@ fn an_expected_exit_is_collected_and_freed() {
 }
 
 /// A fault is a failure even after the report is complete.
+///
+/// Falsification: unfalsified. No replay patch exists yet. Ignoring the death event in `collect_exits` should turn it red.
 #[test_case]
 fn a_fault_after_the_report_still_fails_the_collection() {
     let report = a_report();

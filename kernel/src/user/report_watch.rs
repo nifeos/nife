@@ -1,25 +1,20 @@
-//! **Receiving a report while watching the programs that write it**: a kernel thread that waits
-//! on a rendezvous for a user program's words learns at once, and by the program's name, that the
-//! program faulted or exited before sending them, instead of waiting forever.
+//! **Receiving a report while watching the programs that write it**: a kernel thread waiting on a
+//! rendezvous for a user program's words learns at once, by name, that the program faulted or
+//! exited first, instead of waiting forever.
 //!
-//! Each watched program runs in a kernel thread that called [`crate::sched::supervise_current_thread`]
-//! on the report rendezvous before [`super::run`], so its death message (§26 (the fault endpoint))
-//! arrives on the same rendezvous as its report. The words alone cannot tell the two apart (a
-//! byte-sink message carrying one or two bytes begins with the same word as a death message), so
-//! after every receive [`receive`] asks the scheduler whether a watched program's death has just
-//! been taken ([`crate::sched::take_delivered_death`]). That holds only while the caller is the one
-//! receiver on the rendezvous, which is how the benchmark boot's rows use it.
-//!
-//! A watched program's corpse is freed when its death is taken, so every watched program must be
-//! collected: by [`receive`] if it dies first, or by [`collect_exits`] once the report is complete.
+//! Each watched program's kernel thread calls [`crate::sched::supervise_current_thread`] on the
+//! report rendezvous before [`super::run`], so its death message (§26 (the fault endpoint)) arrives
+//! where its report does. The words cannot tell the two apart (a one- or two-byte byte-sink message
+//! begins like a death message), so after every receive [`receive`] asks whether a watched death was
+//! just taken ([`crate::sched::take_delivered_death`]), which holds while the caller is the one
+//! receiver. Taking a death frees the corpse, so every watched program is collected: by [`receive`]
+//! if it dies first, or by [`collect_exits`] once the report is complete.
 //!
 //! # BUGS
 //!
-//! - Only `bench::el0`'s rows wait through it. The filesystem rows (`bench::filesystem`, whose
-//!   programs `fs_service` spawns) and the keyboard rows (`keyboard_service`) still wait in a bare
-//!   `RECEIVE`, so a program of theirs that dies hangs the boot as `relay_row` once did. Both run
-//!   only on `--real` or `--keyboard` boots, never on the gating icount boot; watching them means
-//!   supervising inside those services' spawns.
+//! - Only `bench::el0`'s rows use it. The filesystem and keyboard rows, whose programs
+//!   `fs_service` and `keyboard_service` spawn, still wait in a bare `RECEIVE` and hang on a dead
+//!   program. Neither runs on the gating icount boot.
 //!
 //! Name: provisional, minted 2026-11-29 (UTC) by lane/bench-relay-dead-program.
 
