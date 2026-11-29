@@ -1,0 +1,26 @@
+Falsifies `system_tests::user::tenth_pass_map_gate_tests::a_straddling_run_is_refused_before_it_spends_a_table`.
+
+Architecture: aarch64, riscv64, x86_64
+
+The defect is `address_space_layout_into` refusing a run only when both of its ends lie outside the
+user half, so a run whose first page is inside passes the check of its ends. The mapper still
+refuses the outside page and the run is undone, but the first page has retyped its page tables from
+the space's region by then. The kernel mutation census found it as a survivor (roadmap 955, part 5):
+the answer was the same, only the cost differed.
+
+Expected to fail: `assert_eq!(after, before, "the refused straddling run spent page tables from the
+space's region")`.
+
+diff --git a/kernel/src/system_call/address_space.rs b/kernel/src/system_call/address_space.rs
+index f82f89a52..8f194cf6a 100644
+--- a/kernel/src/system_call/address_space.rs
++++ b/kernel/src/system_call/address_space.rs
+@@ -112,7 +112,7 @@ fn address_space_layout_into(
+             return Err(Error::BadPointer);
+         };
+         if !page_tables::is_user_page_virtual_address::<crate::arch::mmu::Format>(va)
+-            || !page_tables::is_user_page_virtual_address::<crate::arch::mmu::Format>(last_va)
++            && !page_tables::is_user_page_virtual_address::<crate::arch::mmu::Format>(last_va)
+         {
+             return Err(Error::BadPointer);
+         }

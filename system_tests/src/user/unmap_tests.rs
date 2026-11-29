@@ -79,8 +79,8 @@ fn map_into(aspace: u64, va: u64, frame: u64) -> Result<i64, Error> {
         aspace,
         moho_abi::address_space::MAP_INTO,
         va,
-        frame,
         moho_abi::address_space::MAP_READ_WRITE,
+        frame,
     )
 }
 
@@ -189,8 +189,9 @@ fn unmap_takes_one_page_and_the_frame_capability_survives_it() {
 }
 
 /// **A `va` with nothing mapped is refused, and nothing changes** (provisional semantic one,
-/// `nifeos/record:notes/unmap.md`): never mapped, mapped and already given up, misaligned, and kernel-half all
-/// answer `BadPointer`, and the one real mapping in the space survives every one of them.
+/// `nifeos/record:notes/unmap.md`): never mapped and mapped and already given up answer
+/// `InvalidArgument`, misaligned and kernel-half answer `BadPointer`, and the one real mapping in
+/// the space survives every one of them.
 ///
 /// Falsification: replayable `system_tests/falsifications/user.unmap_tests.unmap_of_a_va_with_nothing_mapped_is_refused_and_changes_nothing.patch`
 #[test_case]
@@ -211,16 +212,20 @@ fn unmap_of_a_va_with_nothing_mapped_is_refused_and_changes_nothing() {
         "premise: giving the second page up"
     );
 
-    for (va, what) in [
-        (VA + 16 * page_tables::PAGE_SIZE, "a va never mapped"),
-        (NEXT, "a va already given up"),
-        (VA + 8, "a misaligned va"),
-        (0xffff_ffff_ffff_0000, "a kernel-half va"),
+    for (va, refusal, what) in [
+        (
+            VA + 16 * page_tables::PAGE_SIZE,
+            Error::InvalidArgument,
+            "a va never mapped",
+        ),
+        (NEXT, Error::InvalidArgument, "a va already given up"),
+        (VA + 8, Error::BadPointer, "a misaligned va"),
+        (0xffff_ffff_ffff_0000, Error::BadPointer, "a kernel-half va"),
     ] {
         assert_eq!(
             unmap(aspace, va),
-            Err(Error::BadPointer),
-            "UNMAP of {what} did not answer BadPointer",
+            Err(refusal),
+            "UNMAP of {what} did not answer {refusal:?}",
         );
     }
     assert_eq!(

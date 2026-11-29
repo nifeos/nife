@@ -45,18 +45,19 @@ pub(super) fn notification_of(
 
 /// Create a notification in `region`'s memory: one page retyped and pinned, the object at its
 /// start, a fresh name. `RETYPE_OBJECT`'s engine, shaped like [`try_create_rendezvous_from`]: the
-/// registry is checked before a page is spent. `None` when the region or the registry is full,
-/// which userspace sees as one `OutOfMemory`.
-pub fn create_notification_from(region: u64) -> Option<NotificationId> {
+/// registry is checked before a page is spent. `OutOfMemory` when the region is out of budget,
+/// and `SystemTableFull` when the registry is full.
+pub fn create_notification_from(region: u64) -> Result<NotificationId, moho_abi::Error> {
     let mut guard = IPC_TABLES.lock();
-    let sched = guard.as_mut()?;
+    let sched = guard.as_mut().ok_or(moho_abi::Error::SystemTableFull)?;
     if sched.notification_table.len() >= MAXIMUM_NOTIFICATIONS {
-        return None;
+        return Err(moho_abi::Error::SystemTableFull);
     }
     let phys = crate::memory_region::retype_object_page(
         region,
         crate::memory_region::ObjectKind::Notification,
-    )?;
+    )
+    .ok_or(moho_abi::Error::OutOfMemory)?;
     // SAFETY: fresh page, exclusively ours, direct-mapped.
     unsafe {
         (crate::arch::mmu::phys_to_virt(phys) as *mut NotificationPage).write(NotificationPage {
@@ -76,7 +77,7 @@ pub fn create_notification_from(region: u64) -> Option<NotificationId> {
             crate::memory_region::ObjectKind::Notification,
         );
     }
-    name
+    name.ok_or(moho_abi::Error::SystemTableFull)
 }
 
 /// The mailbox of a receive the bound notification ended, `(BOUND, word, 0, 0, BOUND)`: §101's
@@ -284,7 +285,7 @@ pub fn notification_poll(id: NotificationId) -> Result<u64, moho_abi::Error> {
 
 /// `Notification::BIND`: bind notification `id` to thread `tid`, once each (§101).
 ///
-/// `Gone` if the notification is stale or the thread is gone or dead; `NotPermitted` if either side
+/// `Gone` if the notification is stale or the thread is gone or dead; `WrongState` if either side
 /// is bound to something that still exists. A word already waiting is delivered at once if the
 /// thread is receiving, or a server blocked forever in `RECEIVE` would never see it.
 pub fn notification_bind(id: NotificationId, tid: ThreadId) -> Result<(), moho_abi::Error> {
@@ -292,7 +293,7 @@ pub fn notification_bind(id: NotificationId, tid: ThreadId) -> Result<(), moho_a
     let sched = guard.as_mut().expect("no scheduler");
     let page = notification_of(sched, id).ok_or(moho_abi::Error::Gone)?;
     if page.bound.is_some_and(|b| sched.threads.get(b).is_some()) {
-        return Err(moho_abi::Error::NotPermitted);
+        return Err(moho_abi::Error::WrongState);
     }
     let t = sched.threads.get(tid).ok_or(moho_abi::Error::Gone)?;
     if matches!(t.handshake.state, State::Finished | State::Dead) {
@@ -301,7 +302,7 @@ pub fn notification_bind(id: NotificationId, tid: ThreadId) -> Result<(), moho_a
     if t.bound_notification
         .is_some_and(|n| notification_of(sched, n).is_some())
     {
-        return Err(moho_abi::Error::NotPermitted);
+        return Err(moho_abi::Error::WrongState);
     }
     page.bound = Some(tid);
     sched

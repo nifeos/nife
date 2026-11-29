@@ -52,7 +52,7 @@ fn start(_arg0: u64, initial_ramdisk_len: u64, _arg2: u64) -> ! {
     let maps = [(
         CHILD_UART_VA,
         UART_DEVICE,
-        moho_abi::address_space::MAP_READ_ONLY,
+        moho_abi::address_space::MAP_READ_WRITE,
     )];
     let endowment = ChildEndowment {
         capabilities: &grants,

@@ -49,7 +49,7 @@ fn start(_arg0: u64, _arg1: u64, _arg2: u64) -> ! {
     // Bind to ourselves, once. A second bind of the same pair is refused: a notification binds one
     // thread and a thread binds one notification.
     require(notification_bind(n, MYSELF) == 0);
-    require(notification_bind(n, MYSELF) == moho_abi::Error::NotPermitted as i64);
+    require(notification_bind(n, MYSELF) == moho_abi::Error::WrongState as i64);
     // The wrong kind of capability in the thread slot is `WrongObject`, not a silent success.
     require(notification_bind(n, ENDPOINT) == moho_abi::Error::WrongObject as i64);
 

@@ -399,7 +399,7 @@ fn delegation_refusal(error: crate::capability_object::Error) -> moho_abi::Error
 
 /// File, in the running thread's own table, a capability derived from the one in `slot`, reading
 /// the source and filing the copy under one hold of that table's lock ([`Delegation`] has why).
-/// `Err` is `derive`'s, `NoSuchSlot` for an empty slot, or `OutOfMemory` for a full table. Name
+/// `Err` is `derive`'s, `NoSuchSlot` for an empty slot, or `TableFull` for a full table. Name
 /// provisional.
 pub(crate) fn grant_derived(
     slot: u64,
@@ -410,5 +410,5 @@ pub(crate) fn grant_derived(
     let mut table = current_capabilities().ok_or(moho_abi::Error::NoSuchSlot)?;
     let src = table.get(slot).map_err(|_| moho_abi::Error::NoSuchSlot)?;
     let copy = derive(src)?;
-    table.insert(copy).map_err(|_| moho_abi::Error::OutOfMemory)
+    table.insert(copy).map_err(|_| moho_abi::Error::TableFull)
 }

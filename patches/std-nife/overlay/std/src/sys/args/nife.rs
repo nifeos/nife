@@ -28,17 +28,11 @@ use crate::num::NonZero;
 use crate::sync::OnceLock;
 use crate::{fmt, slice};
 
-/// A method number no object type defines, so the invocation can only ever be refused. The same
-/// probe `sys/env/nife.rs` makes for the configuration page; not shared, because each PAL module is
-/// meant to be readable with no other file open.
-const NO_SUCH_METHOD: u64 = 0xffff;
-
 static ARGS: OnceLock<Vec<&'static OsStr>> = OnceLock::new();
 
 fn read() -> Vec<&'static OsStr> {
-    // SAFETY: a plain system call that cannot succeed; the kernel validates the slot. -1 is "the slot
-    // is empty", and anything else means a capability is there.
-    if unsafe { rt::invoke(rt::ARGS_SLOT, NO_SUCH_METHOD, 0, 0, 0) } == -1 {
+    // The same probe `sys/env/nife.rs` makes for the configuration page.
+    if !rt::is_granted(rt::ARGS_SLOT) {
         return Vec::new();
     }
     // SAFETY: the loader maps the argument page read-only at `rt::ARGS_PAGE` alongside the

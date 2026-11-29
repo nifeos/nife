@@ -103,25 +103,18 @@ pub unsafe fn unsetenv(k: &OsStr) -> io::Result<()> {
 /// Whether an inert-configuration page was granted: 0 = not yet asked, 1 = granted, 2 = not.
 ///
 /// The probe must not touch the page, because a program granted none has no page mapped and a read
-/// would fault. It invokes the slot with a method no object defines: an empty slot answers
-/// `NoSuchSlot` (-1), and the config page's PageFrame answers `BadMethod` (-5), a refusal from a
+/// would fault. [`rt::is_granted`] asks the slot something only a region answers: an empty slot
+/// answers `NoSuchSlot`, and the config page's PageFrame answers `WrongObject`, a refusal from a
 /// real object. Cached, because a slot's contents are fixed at spawn on this ABI. The same probe as
 /// `sys/time/nife.rs`'s for the clock.
 static CONFIG_GRANTED: AtomicU8 = AtomicU8::new(0);
-
-/// A method number no object type defines, so the invocation can only ever be refused. Same
-/// constant `sys/time/nife.rs` uses for its own probe; not shared between the two files because
-/// each PAL module is meant to be readable with no other file open.
-const NO_SUCH_METHOD: u64 = 0xffff;
 
 fn is_config_granted() -> bool {
     match CONFIG_GRANTED.load(Ordering::Relaxed) {
         1 => true,
         2 => false,
         _ => {
-            // SAFETY: a plain system call that cannot succeed; the kernel validates the slot.
-            let r = unsafe { rt::invoke(rt::CONFIG_SLOT, NO_SUCH_METHOD, 0, 0, 0) };
-            let ok = r != -1; // anything but "the slot is empty" means a capability is there
+            let ok = rt::is_granted(rt::CONFIG_SLOT);
             CONFIG_GRANTED.store(if ok { 1 } else { 2 }, Ordering::Relaxed);
             ok
         }

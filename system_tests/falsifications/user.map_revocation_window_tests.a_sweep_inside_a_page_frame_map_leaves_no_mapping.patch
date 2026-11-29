@@ -24,10 +24,10 @@ code, so one patch serves every leg.
 diff --git a/kernel/src/system_call/page_frame.rs b/kernel/src/system_call/page_frame.rs
 --- a/kernel/src/system_call/page_frame.rs
 +++ b/kernel/src/system_call/page_frame.rs
-@@ -24,12 +24,10 @@
-     writable: u64,
-     ut_slot: u64,
- ) -> Result<i64, Error> {
+@@ -21,12 +21,10 @@ use crate::arch::mmu;
+ /// capability table for the two slot reads and `MEMORY_REGION` for each page table retyped.
+ #[inline(never)]
+ pub(super) fn page_frame_map(slot: u64, va: u64, mode: u64, ut_slot: u64) -> Result<i64, Error> {
 +    let frame = sched::current_capability(slot).map_err(|_| Error::NoSuchSlot)?;
      #[cfg(feature = "system_tests")]
      crate::delegation_pause::here(); // no lock held

@@ -136,14 +136,15 @@ pub const fn registry_footprint() -> usize {
 
 /// Create an address space **in and backed by** `region` (the `RETYPE_OBJECT(ADDRESS_SPACE)` engine): the
 /// root page is retyped from it (pinning it, atomically with the carve), and the region becomes
-/// the space's table-and-record budget, exactly as for an exec-built space. `None` on an
-/// exhausted region, a full registry, or all 255 ASIDs live (reachable, since `MAXIMUM_SPACES` is
-/// 1,056).
-pub fn user_address_space_create(region: u64) -> Option<u64> {
+/// the space's table-and-record budget, exactly as for an exec-built space. `OutOfMemory` on an
+/// exhausted region, and `SystemTableFull` on a full registry or all 255 ASIDs live (reachable,
+/// since `MAXIMUM_SPACES` is 1,056).
+pub fn user_address_space_create(region: u64) -> Result<u64, moho_abi::Error> {
     let root = crate::memory_region::retype_object_page(
         region,
         crate::memory_region::ObjectKind::AddressSpace,
-    )?;
+    )
+    .ok_or(moho_abi::Error::OutOfMemory)?;
     mmu::share_kernel_half(root); // RISC-V single-satp: the process root carries the kernel high half
 
     // The tag first, because the registry records it (see `AddressSpace::new`).
@@ -157,12 +158,13 @@ pub fn user_address_space_create(region: u64) -> Option<u64> {
     };
     let Some(asid) = ASIDS.lock().alloc() else {
         release();
-        return None;
+        return Err(moho_abi::Error::SystemTableFull);
     };
     if !crate::revoke::register_space(root, region, asid) {
         ASIDS.lock().free(asid);
         release();
-        return None; // registry full; the carved page is spent, the caller's own loss (B.4 rule)
+        // Registry full; the carved page is spent, the caller's own loss (B.4 rule).
+        return Err(moho_abi::Error::SystemTableFull);
     }
 
     let space = AddressSpace {
@@ -187,7 +189,7 @@ pub fn user_address_space_create(region: u64) -> Option<u64> {
     // On a refusal the closure is dropped uncalled, and `space`'s `Drop` forgets the root, frees
     // the ASID and gives the count back; the page stays spent on the caller's budget. Nothing is
     // left to undo here, and a second free could take the ASID from a space given it since.
-    name
+    name.ok_or(moho_abi::Error::SystemTableFull)
 }
 
 /// Map `phys` into the user-built space `name` at `va`, one page under one hold. Tables and the
@@ -258,7 +260,7 @@ pub fn with_user_address_space<R>(name: u64, f: impl FnOnce(Option<&mut AddressS
 /// §249; name provisional). The space stays in the registry under its name (§249's option A).
 ///
 /// `bind` gets the copy the thread will keep and returns the holder to record: the embryo, or the
-/// process `RETYPE_OBJECT` is creating. `NoSuchSlot` if the name does not resolve; `WrongObject` if
+/// process `RETYPE_OBJECT` is creating. `NoSuchSlot` if the name does not resolve; `WrongState` if
 /// the space already has a holder (§249's amendment (b)); `bind`'s own refusal leaves it unbound.
 ///
 /// Context: holds `ADDRESS_SPACES` (61), and `bind` takes `IPC_TABLES` (60) under it, so the bind
@@ -272,7 +274,7 @@ pub(crate) fn bind_user_address_space(
         .get_mut(space_entry(name))
         .ok_or(moho_abi::Error::NoSuchSlot)?;
     if entry.bound.is_some() {
-        return Err(moho_abi::Error::WrongObject);
+        return Err(moho_abi::Error::WrongState);
     }
     entry.space.attach_current_cpu_page();
     let holder = bind(BoundSpace::of(name, &entry.space))?;
@@ -488,7 +490,7 @@ mod tests {
             core::mem::forget(spaces.remove(name));
         }
 
-        assert!(refused.is_none(), "a full registry must refuse the space");
+        assert!(refused.is_err(), "a full registry must refuse the space");
         {
             let mut asids = ASIDS.lock();
             assert_eq!(

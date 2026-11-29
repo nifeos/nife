@@ -32,15 +32,17 @@ const VA: u64 = address_space_layout::pair_page(0x0060_0000);
 /// **The waiter.** Entry registers: its own space's capability slot, `VA`, the flags. Forever:
 /// `WAIT(slot, VA, flags, expected 0)`, OR the result plus one into `+16`, count the return in
 /// `+8`.
+/// It never writes the sixth argument register, which `ADDRESS_WAIT` leaves undefined and so
+/// must stay zero (decision 1128 step 10).
 #[cfg(target_arch = "aarch64")]
 pub(super) const WAITER: &[u32] = &[
-    0xAA00_03F3, // mov  x19, x0
-    0xAA01_03F4, // mov  x20, x1
-    0xAA02_03F5, // mov  x21, x2
-    0xAA13_03E0, // loop: mov x0, x19
-    0xD280_0061, // mov  x1, #3            (WAIT)
-    0xAA14_03E2, // mov  x2, x20
-    0xAA15_03E3, // mov  x3, x21
+    0xAA00_03F3,                                                         // mov  x19, x0
+    0xAA01_03F4,                                                         // mov  x20, x1
+    0xAA02_03F5,                                                         // mov  x21, x2
+    0xAA13_03E0,                                                         // loop: mov x0, x19
+    0xD280_0001 | ((moho_abi::address_space::ADDRESS_WAIT as u32) << 5), // movz x1, #ADDRESS_WAIT
+    0xAA14_03E2,                                                         // mov  x2, x20
+    0xAA15_03E3,                                                         // mov  x3, x21
     0xD280_0004, // mov  x4, #0            (expected)
     0xD280_0048, // mov  x8, #2            (SYSTEM_CALL_INVOKE)
     0xD400_0001, // svc  #0
@@ -48,20 +50,20 @@ pub(super) const WAITER: &[u32] = &[
     0xF940_0A86, // ldr  x6, [x20, #16]
     0xAA00_00C6, // orr  x6, x6, x0
     0xF900_0A86, // str  x6, [x20, #16]
-    0xF940_0685, // ldr  x5, [x20, #8]
-    0x9100_04A5, // add  x5, x5, #1
-    0xF900_0685, // str  x5, [x20, #8]
+    0xF940_0687, // ldr  x7, [x20, #8]
+    0x9100_04E7, // add  x7, x7, #1
+    0xF900_0687, // str  x7, [x20, #8]
     0x17FF_FFF2, // b    loop
 ];
 #[cfg(target_arch = "riscv64")]
 pub(super) const WAITER: &[u32] = &[
-    0x0005_0913, // mv   s2, a0
-    0x0005_8993, // mv   s3, a1
-    0x0006_0A13, // mv   s4, a2
-    0x0009_0513, // loop: mv a0, s2
-    0x0030_0593, // li   a1, 3             (WAIT)
-    0x0009_8613, // mv   a2, s3
-    0x000A_0693, // mv   a3, s4
+    0x0005_0913,                                                          // mv   s2, a0
+    0x0005_8993,                                                          // mv   s3, a1
+    0x0006_0A13,                                                          // mv   s4, a2
+    0x0009_0513,                                                          // loop: mv a0, s2
+    0x0000_0593 | ((moho_abi::address_space::ADDRESS_WAIT as u32) << 20), // li a1, ADDRESS_WAIT
+    0x0009_8613,                                                          // mv   a2, s3
+    0x000A_0693,                                                          // mv   a3, s4
     0x0000_0713, // li   a4, 0             (expected)
     0x0020_0893, // li   a7, 2             (SYSTEM_CALL_INVOKE)
     0x0000_0073, // ecall
@@ -74,17 +76,17 @@ pub(super) const WAITER: &[u32] = &[
     0x0059_B423, // sd   t0, 8(s3)
     0xFC9F_F06F, // j    loop
 ];
-/// `mov r12, rdi; mov r13, rsi; mov r14, rdx; loop: mov rdi, r12; mov esi, 3; mov rdx, r13;
-/// mov r10, r14; xor r8d, r8d; mov eax, 2; system call; lea rax, [rdi + 1]; or [r13 + 16], rax;
-/// inc qword [r13 + 8]; jmp loop`, then a `nop` to a word. Packed the way `user::x86_programs`
-/// packs its listings. The result is read from `rdi`, where this ABI returns it (§124 (the
-/// `x86_64` system call ABI)); `rax` still holds the system call number.
+/// `mov r12, rdi; mov r13, rsi; mov r14, rdx; loop: mov rdi, r12; mov esi, ADDRESS_WAIT; mov rdx,
+/// r13; mov r10, r14; xor r8d, r8d; mov eax, 2; system call; lea rax, [rdi + 1]; or [r13 + 16],
+/// rax; inc qword [r13 + 8]; jmp loop`, then a `nop` to a word. Packed the way `user::x86_programs`
+/// packs its listings. The result is read from `rdi`, where this ABI returns it (§124 (the `x86_64`
+/// system call ABI)); `rax` still holds the system call number.
 #[cfg(target_arch = "x86_64")]
 pub(super) const WAITER: &[u32] = &[
     0x49FC_8949,
     0x8949_F589,
     0xE789_4CD6,
-    0x0000_03BE,
+    0x0000_00BE | ((moho_abi::address_space::ADDRESS_WAIT as u32) << 8),
     0xEA89_4C00,
     0x45F2_894D,
     0x02B8_C031,
@@ -254,9 +256,10 @@ fn a_waiter_whose_region_is_destroyed_leaves_the_address_wait_table() {
 }
 
 /// **Every form §269 reserves is refused, and so is every word a caller has no business naming**,
-/// each with the error `moho_abi::address_space::ADDRESS_WAIT` documents and in its order: a shared address wait or
-/// another size (`BadMethod`), a capability without `READ` (`NotPermitted`), a misaligned or
-/// kernel-half address (`BadPointer`), and a space that is not the caller's own (`WrongObject`).
+/// each in the kernel's order: a shared address wait or another size (`InvalidArgument` here, where
+/// the call skips the dispatcher, which faults such a caller), a capability without `READ`
+/// (`NotPermitted`), a misaligned or kernel-half address (`BadPointer`), and a space that is not
+/// the caller's own (`InvalidArgument`).
 ///
 /// The caller is this test, a kernel thread with no space of its own, so the last refusal is the
 /// one every well-formed call from it meets.
@@ -290,7 +293,7 @@ fn the_reserved_address_wait_forms_and_foreign_words_are_refused() {
         ] {
             assert_eq!(
                 call(reader, method, VA, flags, 0),
-                Err(Error::BadMethod),
+                Err(Error::InvalidArgument),
                 "method {method}: {what} was not refused as a form this kernel does not answer",
             );
         }
@@ -311,7 +314,7 @@ fn the_reserved_address_wait_forms_and_foreign_words_are_refused() {
         }
         assert_eq!(
             call(reader, method, VA, good, 0),
-            Err(Error::WrongObject),
+            Err(Error::InvalidArgument),
             "method {method}: a word in a space that is not the caller's own was not refused",
         );
     }

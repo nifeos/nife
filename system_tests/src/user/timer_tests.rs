@@ -299,7 +299,13 @@ fn arm_checks_both_capabilities_and_a_past_deadline_signals_at_once() {
         invoke(full, moho_abi::timer::ARM, later, ut, 1),
         Err(Error::WrongObject)
     );
-    assert_eq!(invoke(full, 99, 0, 0, 0), Err(Error::BadMethod));
+    // A notification's method on a timer. An undefined number never gets this far: the dispatcher
+    // faults its caller
+    // (`supervision_tests::an_undefined_call_kills_the_caller_with_an_argument_event`).
+    assert_eq!(
+        invoke(full, moho_abi::notification::SIGNAL, 0, 0, 0),
+        Err(Error::WrongObject)
+    );
 
     // A deadline already reached: signalled before ARM returns, nothing left armed.
     assert_eq!(

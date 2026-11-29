@@ -101,23 +101,25 @@ pub fn create_with_ceilings(pages: u64, ceilings: Ceilings) -> Option<u64> {
 }
 
 /// **Carve `pages` off `parent`'s unspent budget into a new child region**, and return its name.
-/// The parent's watermark advances and it cannot be destroyed while the child lives. `None` if the
-/// parent is unknown or exhausted, `pages` is zero, or the region table is full.
+/// The parent's watermark advances and it cannot be destroyed while the child lives.
+/// `SystemTableFull` when the region table is full or the parent's subtree is at its region
+/// ceiling, and `OutOfMemory` for every other refusal: an unknown or exhausted parent, or zero
+/// `pages`.
 ///
 /// A child destroyed at the top of the parent's watermark gives its pages back (DECISIONS §16
 /// (object revocation)); one freed out of order leaves a hole until no child above it is live.
 ///
 /// A refusal moves nothing, a full table included: the parent keeps its watermark and child count
 /// (`RegionTable::split`; nifeos/record:notes/region-split-on-a-full-table.md).
-pub fn split(parent: u64, pages: u64) -> Option<u64> {
+pub fn split(parent: u64, pages: u64) -> Result<u64, moho_abi::Error> {
     // The test kernel's Nth-retype fault (milestone 757 (a test kernel fails a process on its Nth
     // retype), provisional): refused before the lock, so the region is left exactly as an
     // exhausted one would be. Absent from every other build.
     #[cfg(feature = "system_tests")]
     if crate::retype_fault::fails_now() {
-        return None;
+        return Err(moho_abi::Error::OutOfMemory);
     }
-    let (child, reached) = {
+    let (child, reached, full) = {
         let mut table = REGIONS.lock();
         let child = table.split(typed(parent), pages).map(RegionName::to_bits);
         note_peak(&table);
@@ -125,12 +127,16 @@ pub fn split(parent: u64, pages: u64) -> Option<u64> {
             .is_none()
             .then(|| table.ceiling_reached(typed(parent), Counted::Region))
             .flatten();
-        (child, reached)
+        (child, reached, table.len() == MAXIMUM_REGIONS)
     };
     if let Some(reached) = reached {
         log_ceiling_refusal(Counted::Region, parent, reached);
     }
-    child
+    match child {
+        Some(child) => Ok(child),
+        None if reached.is_some() || full => Err(moho_abi::Error::SystemTableFull),
+        None => Err(moho_abi::Error::OutOfMemory),
+    }
 }
 
 /// **The kernel keeps this fraction of every table for itself**: one eighth, so the progenitor's

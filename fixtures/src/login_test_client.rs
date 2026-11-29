@@ -203,7 +203,7 @@ pub const F_RUN_UNVOUCHED_WORKS: u64 = 1 << 10;
 /// owner's list (DECISIONS §221 (the boot prompt is the owner's console), ruling 2) without waiting
 /// on an endpoint nothing will send to.
 pub const F_RUN_UNVOUCHED_ANNOUNCED: u64 = 1 << 11;
-/// **Set when the budget's `DESTROY` was refused `NotPermitted` while a pending-job child lived.**
+/// **Set when the budget's `DESTROY` was refused `WrongState` while a pending-job child lived.**
 /// Set only by [`PENDING_WORK`]. Any other answer, success included, leaves it clear: a logout that
 /// succeeded here would have torn down a session with scheduled work still hanging off it.
 pub const F_LOGOUT_REFUSED_WHILE_PENDING: u64 = 1 << 12;
@@ -499,7 +499,7 @@ fn hold_pending_work(budget: u64) -> u64 {
     let mut flags = 0u64;
     let job = split_memory_region(budget, PENDING_JOB_PAGES);
     if job >= 0 {
-        if destroy_memory_region(budget) == moho_abi::Error::NotPermitted as i64 {
+        if destroy_memory_region(budget) == moho_abi::Error::WrongState as i64 {
             flags |= F_LOGOUT_REFUSED_WHILE_PENDING;
         }
         if retype_into_page_frame(budget) >= 0 {
@@ -578,7 +578,7 @@ fn schedule(behaviour: u64, budget: u64, dir: u64) -> u64 {
         flags |= F_TIMETABLE_EXITED;
     }
     // Both detach with the session still standing, so the budget must refuse to come down.
-    if destroy_memory_region(budget) == moho_abi::Error::NotPermitted as i64 {
+    if destroy_memory_region(budget) == moho_abi::Error::WrongState as i64 {
         flags |= F_LOGOUT_REFUSED_WHILE_PENDING;
     }
     flags

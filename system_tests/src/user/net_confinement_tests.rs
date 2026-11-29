@@ -313,7 +313,7 @@ fn a_socket_moves_by_its_capability_and_a_closed_one_reaches_nothing() {
 /// (an eighth outsider pass at claim 34).
 ///
 /// The squatter's ten attempts count a re-badge of its own socket among the refused; this probe has
-/// the answer's shape. The refusal must be `NotPermitted` (a badge is set once, at the mint), and a
+/// the answer's shape. The refusal must be `WrongState` (a badge is set once, at the mint), and a
 /// `CLOSE` answering `REPLY_OK` afterwards proves the socket undisturbed. A second badge for one
 /// socket would be a second name for it, and names are how a stack tells its clients apart.
 ///
@@ -327,7 +327,7 @@ fn a_re_badged_socket_capability_is_refused_and_the_socket_survives() {
     assert_eq!(
         verdict[0], NET_CLIENT_OK,
         "the badge forger did not report success: {:#x} is a stage code in the fixture (0xE0D0 \
-         open refused, 0xE0D1 the re-badge was not NotPermitted, 0xE0D2 the socket stopped \
+         open refused, 0xE0D1 the re-badge was not WrongState, 0xE0D2 the socket stopped \
          working after the refused attempt)",
         verdict[0],
     );

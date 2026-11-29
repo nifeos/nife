@@ -45,7 +45,7 @@ fn flags_at(name: u64, va: u64) -> Option<page_tables::Flags> {
 
 /// Map one page at `va` shaped by `shape` through the dispatcher.
 fn map_one_page(space: u64, frame: u64, va: u64, shape: u64) -> Result<(), Error> {
-    call(space, address_space::MAP_INTO, va, frame, shape).map(|_| ())
+    call(space, address_space::MAP_INTO, va, shape, frame).map(|_| ())
 }
 
 /// **`MAP_INTO` admits the last user page and refuses the kernel half, a straddling run and a
@@ -95,8 +95,8 @@ fn map_into_refuses_the_kernel_half_straddling_and_wrapping_runs() {
             space,
             address_space::MAP_INTO,
             last_user_page,
-            two_pages,
-            address_space::MAP_READ_WRITE
+            address_space::MAP_READ_WRITE,
+            two_pages
         ),
         Err(Error::BadPointer),
         "a run whose second page lands in the kernel half was mapped (claim 10)",
@@ -122,8 +122,8 @@ fn map_into_refuses_the_kernel_half_straddling_and_wrapping_runs() {
             space,
             address_space::MAP_INTO,
             mmu::KERNEL_VA_BASE,
-            one_page,
-            address_space::MAP_READ_WRITE
+            address_space::MAP_READ_WRITE,
+            one_page
         ),
         Err(Error::BadPointer),
         "MAP_INTO mapped a page at the kernel half's base (claim 10)",
@@ -135,8 +135,8 @@ fn map_into_refuses_the_kernel_half_straddling_and_wrapping_runs() {
             space,
             address_space::MAP_INTO,
             below + 8,
-            one_page,
-            address_space::MAP_READ_WRITE
+            address_space::MAP_READ_WRITE,
+            one_page
         ),
         Err(Error::BadPointer),
         "MAP_INTO mapped an unaligned page (claim 10)",
@@ -150,8 +150,8 @@ fn map_into_refuses_the_kernel_half_straddling_and_wrapping_runs() {
             space,
             address_space::MAP_INTO,
             top,
-            two_pages,
-            address_space::MAP_READ_WRITE
+            address_space::MAP_READ_WRITE,
+            two_pages
         ),
         Err(Error::BadPointer),
         "a run at the very top of the address space was mapped (claim 10)",
@@ -167,6 +167,67 @@ fn map_into_refuses_the_kernel_half_straddling_and_wrapping_runs() {
     }
     let _ = sched::delete_current_capability(two_pages);
     let _ = sched::delete_current_capability(one_page);
+    let _ = sched::delete_current_capability(budget);
+    let _ = sched::delete_current_capability(space);
+    assert!(
+        sched::reclaim_region(frame_region).is_ok(),
+        "the frame region did not come back",
+    );
+    assert!(
+        sched::reclaim_region(space_region).is_ok(),
+        "the space region did not come back",
+    );
+}
+
+/// **A run whose second page lands in the kernel half is refused before it spends a page table**
+/// (claim 10).
+///
+/// `MAP_INTO` checks both ends of a run before it maps any page, so a refused straddling run
+/// costs the space's region nothing. A check of the ends that let one inside end pass would still
+/// answer `BadPointer`, because the mapper refuses the outside page and the run is undone, but only
+/// after the first page has retyped its tables from the region, which a region never gets back.
+/// The space here maps nothing else, so the first page would need fresh tables.
+///
+/// Falsification: replayable `system_tests/falsifications/user.tenth_pass_map_gate_tests.a_straddling_run_is_refused_before_it_spends_a_table.patch`
+#[test_case]
+fn a_straddling_run_is_refused_before_it_spends_a_table() {
+    let frame_region = crate::memory_region::create(8).expect("no frame region");
+    let budget = sched::grant(region_capability_rights(frame_region, Rights::WRITE))
+        .expect("grant the frame budget");
+    let two_pages =
+        call(budget, moho_abi::memory_region::RETYPE, 2, 0, 0).expect("no two-page frame") as u64;
+
+    let space_region = crate::memory_region::create(8).expect("no space region");
+    let space_name = crate::user::user_address_space_create(space_region).expect("no space");
+    let space = sched::grant(address_space_capability(space_name, Rights::WRITE))
+        .expect("grant the space capability");
+
+    let split = 1u64 << <crate::arch::mmu::Format as page_tables::PageFormat>::SPLIT_SHIFT;
+    let last_user_page = split - page_tables::PAGE_SIZE;
+    let spent = || crate::memory_region::usage(space_region).map_or(0, |(spent, _)| spent);
+    let before = spent();
+    assert_eq!(
+        call(
+            space,
+            address_space::MAP_INTO,
+            last_user_page,
+            two_pages,
+            address_space::MAP_READ_WRITE
+        ),
+        Err(Error::BadPointer),
+        "a run whose second page lands in the kernel half was mapped (claim 10)",
+    );
+    let after = spent();
+    assert!(
+        flags_at(space_name, last_user_page).is_none(),
+        "the straddling run left its first page mapped after refusing",
+    );
+    assert_eq!(
+        after, before,
+        "the refused straddling run spent page tables from the space's region",
+    );
+
+    let _ = sched::delete_current_capability(two_pages);
     let _ = sched::delete_current_capability(budget);
     let _ = sched::delete_current_capability(space);
     assert!(
@@ -218,8 +279,8 @@ fn a_refused_overlay_leaves_the_code_page_exactly_executable() {
             space,
             address_space::MAP_INTO,
             overlay_va,
-            frame,
-            address_space::MAP_READ_WRITE
+            address_space::MAP_READ_WRITE,
+            frame
         ),
         Err(Error::NotPermitted),
         "MAP_INTO overlaid a writable mapping on a live code page, or refused it as something \
@@ -237,8 +298,8 @@ fn a_refused_overlay_leaves_the_code_page_exactly_executable() {
             space,
             address_space::MAP_INTO,
             overlay_va,
-            frame,
-            address_space::MAP_CODE
+            address_space::MAP_CODE,
+            frame
         ),
         Err(Error::BadPointer),
         "MAP_INTO mapped code twice at one address",
@@ -253,7 +314,7 @@ fn a_refused_overlay_leaves_the_code_page_exactly_executable() {
     );
     assert_eq!(
         call(space, address_space::UNMAP, overlay_va, 0, 0),
-        Err(Error::BadPointer),
+        Err(Error::InvalidArgument),
         "a second UNMAP found a record the refused duplicate mapping left behind",
     );
     let _ = sched::delete_current_capability(frame);
@@ -385,18 +446,19 @@ fn the_pair_is_refused_through_page_frame_map_in_either_order() {
         let f2 = sched::grant(page_frame_run_capability(second, one, rights)).expect("grant f2");
         let page = page_tables::PAGE_SIZE;
         let base = 0x40_0000;
+        let (code, writable) = (address_space::MAP_CODE, address_space::MAP_READ_WRITE);
 
         // Code through MAP_INTO, then writable through PageFrame::MAP.
-        call(
-            own,
-            address_space::MAP_INTO,
-            base,
-            f1,
-            address_space::MAP_CODE,
-        )
-        .expect("MAP_INTO refused the code mapping");
+        call(own, address_space::MAP_INTO, base, code, f1)
+            .expect("MAP_INTO refused the code mapping");
         WRITABLE_AFTER_CODE.store(
-            encode(call(f1, page_frame::MAP, base + page, 1, tables_slot)),
+            encode(call(
+                f1,
+                page_frame::MAP,
+                base + page,
+                writable,
+                tables_slot,
+            )),
             Ordering::SeqCst,
         );
         WRITABLE_LANDED.store(
@@ -405,15 +467,15 @@ fn the_pair_is_refused_through_page_frame_map_in_either_order() {
         );
 
         // Writable through PageFrame::MAP, then code through MAP_INTO.
-        call(f2, page_frame::MAP, base + 2 * page, 1, tables_slot)
+        call(f2, page_frame::MAP, base + 2 * page, writable, tables_slot)
             .expect("PageFrame::MAP refused the writable mapping");
         CODE_AFTER_WRITABLE.store(
             encode(call(
                 own,
                 address_space::MAP_INTO,
                 base + 3 * page,
+                code,
                 f2,
-                address_space::MAP_CODE,
             )),
             Ordering::SeqCst,
         );

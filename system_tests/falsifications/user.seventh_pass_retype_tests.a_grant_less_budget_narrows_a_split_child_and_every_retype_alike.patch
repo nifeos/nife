@@ -14,12 +14,12 @@ WRITE", with `left: Rights(31)` and `right: Rights(2)`. Replayed on 2026-10-12 (
 diff --git a/kernel/src/system_call/retype.rs b/kernel/src/system_call/retype.rs
 --- a/kernel/src/system_call/retype.rs
 +++ b/kernel/src/system_call/retype.rs
-@@ -33,7 +33,7 @@
-             let ep = sched::create_rendezvous_from(region).ok_or(Error::OutOfMemory)?;
+@@ -38,7 +38,7 @@ pub(super) fn memory_region_retype_object(
+             let ep = sched::create_rendezvous_from(region)?;
              // The budget's rights, never a hand-written list, which would stop being full the
              // day a right is added.
 -            let slot = sched::grant_from(floor, budget.mint_child(Object::Rendezvous(ep, 0)))
 +            let slot = sched::grant_from(floor, crate::capability_object::rendezvous_capability(ep, Rights::ALL))
-                 .map_err(|_| Error::OutOfMemory)?;
+                 .map_err(|_| Error::TableFull)?;
              Ok(slot as i64)
          }

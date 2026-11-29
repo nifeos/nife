@@ -11,10 +11,9 @@ Expected to fail: `assert_eq!` "a GRANT-less budget RETYPEd a frame carrying rig
 red at exactly that assertion on aarch64.
 
 diff --git a/kernel/src/system_call/memory_region.rs b/kernel/src/system_call/memory_region.rs
-index 63ae133a0..ce6f46023 100644
 --- a/kernel/src/system_call/memory_region.rs
 +++ b/kernel/src/system_call/memory_region.rs
-@@ -131,7 +131,10 @@ pub(super) fn memory_region_retype(
+@@ -132,7 +132,10 @@ pub(super) fn memory_region_retype(
      // The run is non-empty by construction (`memory_region::retype_run` maps a zero count to one).
      let count = core::num::NonZeroU64::new(count).ok_or(Error::OutOfMemory)?;
      // `mint_child`, the inheriting mint `split_never_widens_rights` proves.
@@ -23,6 +22,6 @@ index 63ae133a0..ce6f46023 100644
 +        rights: Rights::ALL,
 +        ..capability.mint_child(Object::PageFrame(phys, count))
 +    })
-         .map_err(|_| Error::OutOfMemory)?;
+         .map_err(|_| Error::TableFull)?;
      Ok(slot as i64)
  }

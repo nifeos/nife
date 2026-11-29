@@ -29,7 +29,7 @@ use crate::sched;
 ///
 /// A scheduled job's authority is a child split off the session's budget, and §16 refuses
 /// `MemoryRegion::DESTROY` on a parent with a live child. With a one-page child, the logout's first
-/// step is refused `NotPermitted` and the budget still works; with it destroyed, the logout goes
+/// step is refused `WrongState` and the budget still works; with it destroyed, the logout goes
 /// through in [`ls::LOGOUT`]'s order. A re-derived session is built on a budget the same way. Logs
 /// fully out, at no charge to [`CONSTRUCTION_PAGES`](super::login_tests::CONSTRUCTION_PAGES).
 #[test_case]
@@ -52,7 +52,7 @@ fn a_login_session_with_pending_work_refuses_logout_until_the_work_is_gone() {
         ),
         (
             ls::F_LOGOUT_REFUSED_WHILE_PENDING,
-            "the budget's DESTROY was not refused NotPermitted while a pending-job child lived; a \
+            "the budget's DESTROY was not refused WrongState while a pending-job child lived; a \
              session with scheduled work could be logged out from under it",
         ),
         (

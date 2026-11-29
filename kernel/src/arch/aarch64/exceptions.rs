@@ -42,10 +42,24 @@ pub struct TrapFrame {
 const _: () = assert!(size_of::<TrapFrame>() == 272);
 
 impl TrapFrame {
+    /// **Where a system call returns to**: `ELR_EL1`, the instruction after the `svc`. The program
+    /// counter an argument fault's death message carries (decision 1128 step 10), read through here
+    /// so the portable dispatcher never names a register.
+    pub(crate) fn system_call_return_pc(&self) -> u64 {
+        self.elr
+    }
+
     /// The system call number the caller passed. aarch64 ABI: register `x8` (DECISIONS §10 (process model: capability-based, microkernel)). The
     /// portable system call dispatcher reads it through here so it never names a register directly.
     pub(crate) fn system_call_nr(&self) -> u64 {
         self.x[8]
+    }
+
+    /// Set the system call number, for a kernel test that drives `system_call::dispatch` with a
+    /// frame it built (the number lives in `x[8]`).
+    #[cfg(test)]
+    pub(crate) fn set_system_call_nr(&mut self, nr: u64) {
+        self.x[8] = nr;
     }
 
     /// System call argument register `i` (aarch64: `x0`..`x5`).

@@ -285,4 +285,95 @@ mkdir -p "$slot0/target" && : > "$slot0/target/artifact"
 disk_env NIFE_FUZZ_TARGET_CAP_GIGABYTES=11 "$sup" --bound-target 0 >/dev/null 2>&1
 [ -e "$slot0/target/artifact" ] || fail "cap: the variable does not raise it"
 
+# A stop is not a failure. The supervisor runs here with one slot in a throwaway repository of its
+# own (the script and the helpers it calls, copied), a stub cargo standing in for a bounded build,
+# and no look at main or at red shards. TERM to the supervisor must end it with 0 once the stub is
+# gone, and must write no row: the window was cut short, which is neither a finding nor an
+# infrastructure failure. The second case sends TERM to the whole tree at once, as systemd's
+# control-group stop does, with the stub ending on that signal and so reporting a failed build; that
+# still writes no row. A stub cargo that fails outright ends the supervisor with 1 after five failed
+# windows in a row, and records five rows.
+stop="$work/stop"
+mkdir -p "$stop/repo/helpers" "$stop/home/.cargo/bin"
+cp "$here/continuous-fuzz.sh" "$here/qemu-bounded.sh" "$here/qemu-path.sh" "$here/rustup-retry.sh" "$stop/repo/helpers/"
+cp "$here/../rust-toolchain.toml" "$stop/repo/"
+git -C "$stop/repo" init -q
+git -C "$stop/repo" add -A
+git -C "$stop/repo" -c user.name=selftest -c user.email=selftest@invalid commit -q -m selftest
+cp "$work/home/.cargo/bin/rustup" "$work/home/.cargo/bin/qemu-system-x86_64" "$stop/home/.cargo/bin/"
+cat > "$stop/home/.cargo/bin/cargo" <<'STUB'
+#!/bin/sh
+# STUB_CARGO_MODE=sleep: say so and wait to be stopped; fail: exit 1 at once.
+if [ "$STUB_CARGO_MODE" = sleep ]; then
+    echo $$ > "$STUB_CARGO_PID"
+    exec sleep 600
+fi
+exit 1
+STUB
+chmod +x "$stop/home/.cargo/bin/cargo"
+# Start the supervisor, as `exec` in a subshell so that $! is its own pid.
+stop_start() { # MODE
+    rm -rf "$stop/fuzz" "$stop/cargo-pid"
+    git -C "$stop/repo" worktree prune
+    (exec env HOME="$stop/home" NIFE_FUZZ_HOME="$stop/fuzz" NIFE_FUZZ_KVM_DEVICE=/dev/null STUB_CALLS=/dev/null \
+        STUB_CARGO_MODE="$1" STUB_CARGO_PID="$stop/cargo-pid" NIFE_RUSTUP_ATTEMPTS=1 NIFE_RUSTUP_BACKOFF=0 \
+        NIFE_FUZZ_GUESTS=1 NIFE_FUZZ_FOLLOW_EVERY=0 NIFE_FUZZ_REPLAY_EVERY=0 NIFE_FUZZ_TICK=1 \
+        NIFE_FUZZ_FAILURE_BACKOFF=0 "$stop/repo/helpers/continuous-fuzz.sh" > "$stop/journal" 2>&1) &
+    stop_sup=$!
+}
+stop_wait_for_stub() {
+    waited=0
+    until [ -s "$stop/cargo-pid" ] || [ "$waited" -ge 90 ]; do
+        sleep 1
+        waited=$((waited + 1))
+    done
+    [ -s "$stop/cargo-pid" ] || { kill "$stop_sup" 2>/dev/null || true; fail "stop: the stub build never started ($(cat "$stop/journal"))"; }
+}
+stop_wait_for_exit() { # NAME: sets stop_rc
+    waited=0
+    while kill -0 "$stop_sup" 2>/dev/null && [ "$waited" -lt 60 ]; do
+        sleep 1
+        waited=$((waited + 1))
+    done
+    if kill -0 "$stop_sup" 2>/dev/null; then
+        kill -9 "$stop_sup" 2>/dev/null || true
+        fail "$1: the supervisor was still running 60 s after the stop ($(cat "$stop/journal"))"
+    fi
+    set +e
+    wait "$stop_sup"
+    stop_rc=$?
+    set -e
+}
+stop_check_clean() { # NAME
+    [ "$stop_rc" -eq 0 ] || fail "$1: exit $stop_rc, wanted 0 ($(cat "$stop/journal"))"
+    [ ! -e "$stop/fuzz/state/windows.tsv" ] || fail "$1: a window row was written: $(cat "$stop/fuzz/state/windows.tsv")"
+    ls "$stop/fuzz/state/held"/* >/dev/null 2>&1 && fail "$1: a log was held"
+    kill -0 "$(cat "$stop/cargo-pid")" 2>/dev/null && fail "$1: the stub build outlived the supervisor"
+    want "$1 seed kept" "$(cat "$stop/fuzz/state/next-0")" "10000000000"
+}
+
+stop_start sleep
+stop_wait_for_stub
+kill -TERM "$stop_sup"
+stop_wait_for_exit "stop by TERM"
+stop_check_clean "stop by TERM"
+
+stop_start sleep
+stop_wait_for_stub
+# Everything below the supervisor and the supervisor itself, at once.
+# shellcheck disable=SC2046  # a list of pids
+kill -TERM $(ps -A -o pid= -o ppid= | awk -v root="$stop_sup" '
+    { parent[$1] = $2 }
+    END { mark[root] = 1; grow = 1
+          while (grow) { grow = 0; for (p in parent) if (!(p in mark) && (parent[p] in mark)) { mark[p] = 1; grow = 1; print p } } }') "$stop_sup"
+stop_wait_for_exit "stop of the whole tree"
+stop_check_clean "stop of the whole tree"
+
+# Five failed windows in a row still end the supervisor with 1, and each is recorded.
+stop_start fail
+stop_wait_for_exit "five failures"
+[ "$stop_rc" -eq 1 ] || fail "five failures: exit $stop_rc, wanted 1 ($(cat "$stop/journal"))"
+printf '%s' "$(cat "$stop/journal")" | grep -q '5 failed windows in a row' || fail "five failures: no message ($(cat "$stop/journal"))"
+want "five failures rows" "$(wc -l < "$stop/fuzz/state/windows.tsv" | tr -d ' ')" 5
+
 echo "continuous-fuzz-selftest: ok"

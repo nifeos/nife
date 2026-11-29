@@ -36,10 +36,24 @@ pub struct TrapFrame {
 const _: () = assert!(size_of::<TrapFrame>() == 288);
 
 impl TrapFrame {
+    /// **Where a system call returns to**: `sepc`, already stepped past the `ecall` when the
+    /// dispatcher runs. The program counter an argument fault's death message carries (decision
+    /// 1128 step 10), read through here so the portable dispatcher never names a register.
+    pub(crate) fn system_call_return_pc(&self) -> u64 {
+        self.sepc
+    }
+
     /// The system call number the caller passed, in `a7` (`x17`), so the portable dispatcher names no
     /// register (DECISIONS §17 (the second architecture: RISC-V)).
     pub(crate) fn system_call_nr(&self) -> u64 {
         self.x[17] // a7
+    }
+
+    /// Set the system call number, for a kernel test that drives `system_call::dispatch` with a
+    /// frame it built (the number lives in `a7`).
+    #[cfg(test)]
+    pub(crate) fn set_system_call_nr(&mut self, nr: u64) {
+        self.x[17] = nr;
     }
 
     /// System call argument register `i` (RISC-V: `a0`..`a5`, i.e. `x10`..`x15`).
