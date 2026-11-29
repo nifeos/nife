@@ -172,8 +172,8 @@ fn start(arg0: u64, arg1: u64, arg2: u64) -> ! {
     };
     let system_controller = select_interface();
     let mut account = Account::default();
-    let outcome =
-        bring_up::bring_up(&mut Controller, &inputs, &mut account).map(|(_, link)| link.is_some());
+    let outcome = bring_up::bring_up_with_motorcomm_yt8531(&mut Controller, &inputs, &mut account)
+        .map(|up| up.link.is_some());
     report(
         &ControlReport {
             account,

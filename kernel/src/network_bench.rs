@@ -397,7 +397,8 @@ mod radon {
                 a.physical_layer_device_id
             ),
         }
-        if let Some((m, source)) = a.station_mac_address {
+        if let Some((station, source)) = a.station_mac_address {
+            let m = station.octets();
             println!(
                 "network-bench: address   : {:02x}:{:02x}:{:02x}:{:02x}:{:02x}:{:02x} from {source:?}",
                 m[0], m[1], m[2], m[3], m[4], m[5]

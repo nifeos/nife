@@ -5,7 +5,7 @@
 //! and walks the tree. These pin the walk against the board-shaped fixtures and the tree every CI
 //! boot uses.
 
-use designware_ethernet::motorcomm_physical_layer_device::{Settings, SettingsSource};
+use designware_ethernet::motorcomm_physical_layer_device::SettingsSource;
 use machine_discovery::jh7110::designware_ethernet::{
     COMPATIBLE_MAINLINE, COMPATIBLE_VENDOR, GMAC0_REGISTERS_PHYSICAL_ADDRESS,
     PORT_0_FALLBACK_SETTINGS, discover, discover_aon_syscon,
@@ -38,12 +38,10 @@ fn radons_vendor_tree_gives_gmac0_its_physical_layer_device_settings_and_its_add
     );
     assert_eq!(d.physical_layer_device_bus_address, 0);
     assert_eq!(d.physical_layer_device.source, SettingsSource::VendorTree);
+    let mut vendor = d.physical_layer_device;
+    vendor.source = SettingsSource::Fallback;
     assert_eq!(
-        Settings {
-            source: SettingsSource::Fallback,
-            ..d.physical_layer_device
-        },
-        PORT_0_FALLBACK_SETTINGS,
+        vendor, PORT_0_FALLBACK_SETTINGS,
         "the vendor's gmac0 values are the fallback's, field for field"
     );
 }

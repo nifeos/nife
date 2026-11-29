@@ -10,4 +10,4 @@ workspace = true
 
 [dependencies]
 credential_contract = { version = "0.1.0", path = "../credential_contract" }
-file_system_contract = { version = "0.1.0", git = "https://github.com/partsfoundry/file_system_contract", rev = "ce782e6a66f8fe60466b4924e9c3d1c6f743b9fc" }
+file_system_contract = { version = "0.1.0", git = "https://github.com/partsfoundry/file_system_contract", rev = "aaafd1ed4a134c7d1130ccf75aa83280d0c1ac6b" }

@@ -32,11 +32,11 @@ libfuzzer-sys = "0.4"
 # server tools/ext4_oracle judges against `debugfs`, and its `rsext4` is the one pinned there.
 ext4_oracle = { path = "../ext4_oracle" }
 ext4_server = { path = "../../crates/ext4_server" }
-file_system_contract = { version = "0.1.0", git = "https://github.com/partsfoundry/file_system_contract", rev = "ce782e6a66f8fe60466b4924e9c3d1c6f743b9fc" }
+file_system_contract = { version = "0.1.0", git = "https://github.com/partsfoundry/file_system_contract", rev = "aaafd1ed4a134c7d1130ccf75aa83280d0c1ac6b" }
 # `rsext4`'s own fuzz target bodies, as functions (`rsext4_fuzz::targets`). Pinned at the commit
 # tools/ext4_oracle pins `rsext4` at, so the two resolve to one `rsext4` and a finding here is a
 # finding in the commit the oracle measures. Bump the two together.
-rsext4-fuzz = { git = "https://github.com/partsfoundry/rsext4", rev = "4dcc95f3cea59de1cc76eea32ad516d4a6fd4cf0" }
+rsext4-fuzz = { git = "https://github.com/partsfoundry/rsext4", rev = "2d5572a3b827c6445d685303902e14577f35e5be" }
 
 # Overflow checks and debug assertions on in an optimised build, as in fuzz/Cargo.toml.
 [profile.release]

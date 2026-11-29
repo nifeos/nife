@@ -71,15 +71,14 @@ pub const BUS_BURST_BEATS_256_128_64_32_PERMITTED: u32 = 0xf0;
 ///
 /// Name: provisional, minted 2026-11-19 (UTC) by lane jh7110-glue-leaves-designware-crates,
 /// as the driver crate spelled it. calef has not named it.
-pub const BUS_CONFIGURATION: BusConfiguration = BusConfiguration {
-    fixed_burst: true,
-    channel_burst_beats_times_8: false,
-    transmit_channel_burst_beats: 16,
-    receive_channel_burst_beats: 16,
-    threshold_mode: true,
-    bus_burst_beats_permitted: BUS_BURST_BEATS_256_128_64_32_PERMITTED,
-    read_outstanding: 0xf,
-    write_outstanding: 0xf,
+pub const BUS_CONFIGURATION: BusConfiguration = {
+    let mut c = BusConfiguration::new(16, 16);
+    c.fixed_burst = true;
+    c.threshold_mode = true;
+    c.bus_burst_beats_permitted = BUS_BURST_BEATS_256_128_64_32_PERMITTED;
+    c.read_outstanding = 0xf;
+    c.write_outstanding = 0xf;
+    c
 };
 
 /// **The board's `gmac0` physical layer device settings when a tree states neither spelling**:
@@ -92,15 +91,15 @@ pub const BUS_CONFIGURATION: BusConfiguration = BusConfiguration {
 ///
 /// Name: provisional, minted 2026-11-19 (UTC) by lane jh7110-glue-leaves-designware-crates. calef
 /// has not named it.
-pub const PORT_0_FALLBACK_SETTINGS: Settings = Settings {
-    receive_delay: 0xa,
-    receive_fixed_delay: false,
-    transmit_delay: 0xa,
-    receive_clock_drive: PadDriveStrength::Code(6),
-    receive_data_drive: PadDriveStrength::Code(3),
-    transmit_clock_inverted: [true, true, true],
-    source: SettingsSource::Fallback,
-};
+pub const PORT_0_FALLBACK_SETTINGS: Settings = Settings::new(
+    0xa,
+    false,
+    0xa,
+    PadDriveStrength::Code(6),
+    PadDriveStrength::Code(3),
+    [true, true, true],
+    SettingsSource::Fallback,
+);
 
 /// The always-on system controller's window: mainline's `aon_syscon: syscon@17010000` and the
 /// vendor's `aon_syscon@17010000`, both `0x1000` long.
@@ -335,23 +334,23 @@ pub fn vendor_physical_layer_device<'t, E>(
     let flag = |v: Option<u32>, d: bool| v.map_or(d, |x| x != 0);
     Ok((
         number(b"reg")?.map_or(0, |r| (r & 0x1f) as u8),
-        Settings {
-            receive_delay: (receive & 0xf) as u8,
-            receive_fixed_delay: flag(number(b"rxc_dly_en")?, f.receive_fixed_delay),
-            transmit_delay: number(b"tx_delay_sel")?.map_or(f.transmit_delay, |v| (v & 0xf) as u8),
-            receive_clock_drive: number(b"rgmii_sw_dr_rxc")?.map_or(f.receive_clock_drive, |v| {
+        Settings::new(
+            (receive & 0xf) as u8,
+            flag(number(b"rxc_dly_en")?, f.receive_fixed_delay),
+            number(b"tx_delay_sel")?.map_or(f.transmit_delay, |v| (v & 0xf) as u8),
+            number(b"rgmii_sw_dr_rxc")?.map_or(f.receive_clock_drive, |v| {
                 PadDriveStrength::Code((v & 7) as u8)
             }),
-            receive_data_drive: number(b"rgmii_sw_dr")?.map_or(f.receive_data_drive, |v| {
+            number(b"rgmii_sw_dr")?.map_or(f.receive_data_drive, |v| {
                 PadDriveStrength::Code((v & 7) as u8)
             }),
-            transmit_clock_inverted: [
+            [
                 flag(number(b"tx_inverted_10")?, f.transmit_clock_inverted[0]),
                 flag(number(b"tx_inverted_100")?, f.transmit_clock_inverted[1]),
                 flag(number(b"tx_inverted_1000")?, f.transmit_clock_inverted[2]),
             ],
-            source: SettingsSource::VendorTree,
-        },
+            SettingsSource::VendorTree,
+        ),
     ))
 }
 

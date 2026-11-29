@@ -46,11 +46,14 @@ pub(crate) const SOCK_BUF: usize = 2048;
 /// **A TCP socket's receive buffer, which is the window it advertises.** A window below two
 /// segments lets a peer send one segment per round trip (the sender's silly-window avoidance holds
 /// back the remainder), and every round trip then pays the stack's wait for the next frame.
-/// 16 KiB lets eleven 1460-byte segments fly at once. Measured on `cargo xtask network-bench`'s
-/// `e1000e` with added wire delay, 8 MiB in: 2 KiB moved 8.6 Mbit/s, 8 KiB 34, 16 KiB 67
-/// (nifeos/record:notes/designware-ethernet/the-receive-rate.md has the method). Two bounds hold it, checked
-/// below.
-pub(crate) const TCP_RECEIVE_BUF: usize = 16 * 1024;
+/// Measured on `cargo xtask network-bench`'s `e1000e` with added wire delay, 8 MiB in: 2 KiB moved
+/// 8.6 Mbit/s, 8 KiB 34, 16 KiB 67 (nifeos/record:notes/designware-ethernet/the-receive-rate.md has
+/// the method). A gigabit link over a 243 us round trip needs about 30 KB in flight, and 16 KiB held
+/// a wired I219 at 532.6 Mbit/s (`bench/xenon-2026-11-28/`). 65,535 bytes covers 1 Gbit/s up to a
+/// 524 us round trip. It is the largest window the unscaled field carries: smoltcp offers window
+/// scaling with a shift of the buffer's bit length less 16, so one byte more (`64 * 1024`) would
+/// turn scaling on. Two bounds hold it, checked below.
+pub(crate) const TCP_RECEIVE_BUF: usize = 65_535;
 
 /// A full window must fit in a polled NIC's receive ring, which holds one slot back and drops a
 /// frame that finds no free slot. A window larger than the ring would turn a burst into loss.

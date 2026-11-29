@@ -209,12 +209,12 @@ dependencies = [
 [[package]]
 name = "file_system_contract"
 version = "0.1.0"
-source = "git+https://github.com/partsfoundry/file_system_contract?rev=ce782e6a66f8fe60466b4924e9c3d1c6f743b9fc#ce782e6a66f8fe60466b4924e9c3d1c6f743b9fc"
+source = "git+https://github.com/partsfoundry/file_system_contract?rev=aaafd1ed4a134c7d1130ccf75aa83280d0c1ac6b#aaafd1ed4a134c7d1130ccf75aa83280d0c1ac6b"
 
 [[package]]
 name = "file_system_fixture"
 version = "0.1.0"
-source = "git+https://github.com/partsfoundry/file_system_contract?rev=ce782e6a66f8fe60466b4924e9c3d1c6f743b9fc#ce782e6a66f8fe60466b4924e9c3d1c6f743b9fc"
+source = "git+https://github.com/partsfoundry/file_system_contract?rev=aaafd1ed4a134c7d1130ccf75aa83280d0c1ac6b#aaafd1ed4a134c7d1130ccf75aa83280d0c1ac6b"
 dependencies = [
  "file_system_contract",
 ]
@@ -555,6 +555,7 @@ dependencies = [
  "redox_syscall",
  "redoxfs",
  "subtree_scope",
+ "write_log_damage",
 ]
 
 [[package]]
@@ -854,6 +855,10 @@ checksum = "ae137229bcbd6cdf0f7b80a31df61766145077ddf49416a728b02cb3921ff3fc"
 dependencies = [
  "windows-link 0.2.1",
 ]
+
+[[package]]
+name = "write_log_damage"
+version = "0.1.0"
 
 [[package]]
 name = "xts-mode"

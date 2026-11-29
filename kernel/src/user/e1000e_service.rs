@@ -200,36 +200,38 @@ fn bring_up() -> Result<crate::e1000e::Found, Absent> {
 }
 
 const PLANE: usize = ::e1000e::layout::DIRECT_MEMORY_ACCESS_REGION_PAGES as usize;
-const MAPS: usize = PLANE + 3 + NET_SERVER_STACK_PAGES as usize;
-
-/// The pages the kernel maps into `net_stack`, and how many of them it holds: the last, BAR0's
-/// first page, only where an interrupt was routed.
-fn server_maps(found: &crate::e1000e::Found, stack_region: u64) -> ([Mapping; MAPS], usize) {
+const SERVER_MAPS: usize = PLANE + 3 + NET_SERVER_STACK_PAGES as usize;
+/// The server's mappings, and how many of them it holds: the data plane, the two queue tail pages,
+/// its stack, and last BAR0's first page, held only where an interrupt was routed. Built on the new
+/// thread, because `spawn` refuses a closure over 1 KiB and these mappings are over it. The stack
+/// frames are taken in `spawn_server`, so running out of them fails in the caller.
+///
+/// Name: provisional (the lane of milestone 1183 (a receive window that does not cap TCP below the
+/// link rate), 2026-11-28 UTC).
+fn server_maps(
+    plane: u64,
+    bar0: u64,
+    stack: &[u64; NET_SERVER_STACK_PAGES as usize],
+    interrupt_routed: bool,
+) -> ([Mapping; SERVER_MAPS], usize) {
     let mut maps = [Mapping {
         va: 0,
         phys: 0,
         flags: Flags::user_data(),
-    }; MAPS];
-    super::fs_service::map_channel(
-        &mut maps[..PLANE],
-        DATA_PLANE_VIRTUAL_ADDRESS,
-        found.handoff.data_plane_physical_address,
-        PLANE,
-    );
+    }; SERVER_MAPS];
+    super::fs_service::map_channel(&mut maps[..PLANE], DATA_PLANE_VIRTUAL_ADDRESS, plane, PLANE);
     // Device-typed, because a cached or reordered tail write is a frame the device never hears of.
     maps[PLANE] = Mapping {
         va: RECEIVE_QUEUE_VIRTUAL_ADDRESS,
-        phys: found.bar0 + ::e1000e::RECEIVE_QUEUE_PAGE,
+        phys: bar0 + ::e1000e::RECEIVE_QUEUE_PAGE,
         flags: Flags::user_device(),
     };
     maps[PLANE + 1] = Mapping {
         va: TRANSMIT_QUEUE_VIRTUAL_ADDRESS,
-        phys: found.bar0 + ::e1000e::TRANSMIT_QUEUE_PAGE,
+        phys: bar0 + ::e1000e::TRANSMIT_QUEUE_PAGE,
         flags: Flags::user_device(),
     };
-    for k in 0..NET_SERVER_STACK_PAGES as usize {
-        let phys =
-            crate::memory_region::retype_page(stack_region).expect("no frame for the net stack");
+    for (k, &phys) in stack.iter().enumerate() {
         maps[PLANE + 2 + k] = Mapping {
             va: USER_STACK_VA - (k as u64 + 1) * FRAME_BYTES,
             phys,
@@ -238,15 +240,15 @@ fn server_maps(found: &crate::e1000e::Found, stack_region: u64) -> ([Mapping; MA
     }
     // Read-only, because the page also holds `CTRL`, whose reset bit a stray store would set; the
     // cause register it is mapped for clears on a read.
-    maps[MAPS - 1] = Mapping {
+    maps[SERVER_MAPS - 1] = Mapping {
         va: INTERRUPT_CAUSE_VIRTUAL_ADDRESS,
-        phys: found.bar0,
+        phys: bar0,
         flags: Flags::user_device_read_only(),
     };
-    let held = if found.interrupt.is_some() {
-        MAPS
+    let held = if interrupt_routed {
+        SERVER_MAPS
     } else {
-        MAPS - 1
+        SERVER_MAPS - 1
     };
     (maps, held)
 }
@@ -275,14 +277,21 @@ fn spawn_server(image: &'static [u8], listen_grant: u64, found: crate::e1000e::F
     let stack_region = crate::memory_region::create(NET_SERVER_STACK_PAGES)
         .expect("no stack region for net_stack");
 
+    let plane = found.handoff.data_plane_physical_address;
+    let bar0 = found.bar0;
+    let mut stack_frames = [0u64; NET_SERVER_STACK_PAGES as usize];
+    for frame in &mut stack_frames {
+        *frame =
+            crate::memory_region::retype_page(stack_region).expect("no frame for the net stack");
+    }
     let interrupt = found.interrupt;
-    let (maps, maps_held) = server_maps(&found, stack_region);
     let windows_held = match interrupt {
         Some(_) => SERVER_WINDOWS.len(),
         None => SERVER_WINDOWS.len() - 1,
     };
 
     let tid = crate::sched::spawn(move || {
+        let (maps, maps_held) = server_maps(plane, bar0, &stack_frames, interrupt.is_some());
         // Slots 1 and 3 to 6 at their names before `run` grants in order, so the report lands in
         // 0 and slot 2, the virtio transport, stays empty. Slot 1 is empty too where no interrupt
         // was routed, and `net_stack` polls.

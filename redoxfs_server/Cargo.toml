@@ -74,7 +74,7 @@ bench = false
 [features]
 # Host default: the sans-IO core plus the std RedoxFS a `cargo test` fixture needs.
 default = ["hosttest"]
-hosttest = ["redoxfs/std", "redox_syscall/std", "dep:memory_region_heap"]
+hosttest = ["redoxfs/std", "redox_syscall/std", "dep:memory_region_heap", "dep:write_log_damage"]
 # The EL0 binary's world: the userspace runtime and the ABI constants. Enabled only for the target
 # build, which also drops the default (`--no-default-features --features el0`), so the pure no_std
 # core is what links into the kernel image.
@@ -111,8 +111,8 @@ redox_syscall = { version = "0.9.0", default-features = false }
 # carries (`file_system_contract::dir`) is the sans-IO core's own vocabulary rather than something the serve loop
 # bolts on at the boundary, which is what makes the attenuation impossible to forget. Pure no_std
 # logic with no dependencies of its own, so it costs the host build nothing.
-file_system_contract = { version = "0.1.0", git = "https://github.com/partsfoundry/file_system_contract", rev = "ce782e6a66f8fe60466b4924e9c3d1c6f743b9fc" }
-file_system_fixture = { version = "0.1.0", git = "https://github.com/partsfoundry/file_system_contract", rev = "ce782e6a66f8fe60466b4924e9c3d1c6f743b9fc" }
+file_system_contract = { version = "0.1.0", git = "https://github.com/partsfoundry/file_system_contract", rev = "aaafd1ed4a134c7d1130ccf75aa83280d0c1ac6b" }
+file_system_fixture = { version = "0.1.0", git = "https://github.com/partsfoundry/file_system_contract", rev = "aaafd1ed4a134c7d1130ccf75aa83280d0c1ac6b" }
 
 # The partition table (milestone 57): `mkfs` finds the partition it is to format by reading the
 # GPT off the disk it holds, with the same parser `disk_surveyor` uses. Pure no_std logic with no
@@ -131,6 +131,9 @@ clock_contract = { version = "0.1.0", git = "https://github.com/partsfoundry/clo
 # The heap the EL0 binaries allocate from. The host build takes it too (`hosttest`), for the
 # `second_mount` repro, which runs the engine under this heap over a host page source.
 memory_region_heap = { version = "0.1.0", path = "../crates/memory_region_heap", optional = true }
+# Host-only, optional (behind `hosttest`): the crash injector's damage model (`crash`), which knows
+# nothing about RedoxFS, so the ext4 oracle links the same model.
+write_log_damage = { version = "0.1.0", path = "../crates/write_log_damage", optional = true }
 
 # cargo-machete (script/lint) reports `redox_syscall` unused here and is wrong: the crate's LIB name
 # is `syscall`, so every real use reads `use syscall::error::...` and a name-based scan cannot see

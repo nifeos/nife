@@ -773,18 +773,18 @@ measured_boot = { version = "0.1.0", path = "../crates/measured_boot" }
 # and it brings only `measured_boot`, already above.
 installed_programs = { version = "0.1.0", path = "../crates/installed_programs" }
 disk_tree = { version = "0.1.0", path = "../crates/disk_tree" }
-file_system_contract = { version = "0.1.0", git = "https://github.com/partsfoundry/file_system_contract", rev = "ce782e6a66f8fe60466b4924e9c3d1c6f743b9fc" }
-file_system_fixture = { version = "0.1.0", git = "https://github.com/partsfoundry/file_system_contract", rev = "ce782e6a66f8fe60466b4924e9c3d1c6f743b9fc" }
+file_system_contract = { version = "0.1.0", git = "https://github.com/partsfoundry/file_system_contract", rev = "aaafd1ed4a134c7d1130ccf75aa83280d0c1ac6b" }
+file_system_fixture = { version = "0.1.0", git = "https://github.com/partsfoundry/file_system_contract", rev = "aaafd1ed4a134c7d1130ccf75aa83280d0c1ac6b" }
 # The NVMe queue arithmetic (milestone 53's crate, milestone 261's consumer):
 # non_volatile_memory_express.rs is the volatile shell of ring copies and doorbell writes over it,
 # the crate/program pair this tree already uses for `jh7110_entropy` and `line_editor`.
 non_volatile_memory_express = { version = "0.1.0-pre.4", git = "https://github.com/partsfoundry/non_volatile_memory_express", rev = "60b34280ecbba250ea4272984c5bcb3afe908e57" }
 # The `e1000e` NIC's ring logic (milestone 494 (a driver for the network card a PC actually has)):
 # `net_stack`'s e1000e_transport.rs is the volatile shell of tail writes and window copies over it.
-e1000e = { version = "0.1.0-pre.4", git = "https://github.com/partsfoundry/e1000e", rev = "f3c619f792fd2abd71c2271e3606376cdcc4b84a" }
+e1000e = { version = "0.1.0-pre.5", git = "https://github.com/partsfoundry/e1000e", rev = "f2a8969881374e682d25bb221f3b4e53665ae1d2" }
 # radon's Ethernet port's ring logic (milestone 53 (the board's own peripherals: network and storage
 # on real silicon)): `net_stack`'s designware_ethernet_transport.rs is the volatile shell over it.
-designware_ethernet = { version = "0.1.0-pre.1", git = "https://github.com/partsfoundry/designware_ethernet", rev = "f518554c96f868e0fafcf245afea538a35bf7104" }
+designware_ethernet = { version = "0.1.0-pre.1", git = "https://github.com/partsfoundry/designware_ethernet", rev = "b2b72ce0531b10b0ab3a1c90d84008b043e19138" }
 # usb_keyboard_driver.rs is the volatile shell over these two (milestone 242 (USB host and HID)):
 # descriptors and boot reports, and the xHCI ring and context arithmetic. What it agrees on with the
 # kernel (the handoff, the register window and the bring-up report) is in `driver_process_contract`.
