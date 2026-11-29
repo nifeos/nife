@@ -68,11 +68,11 @@ impl TrapFrame {
     }
 
     /// Build the frame that drops a new thread to U-mode at `entry` on `user_sp`, with `args` in
-    /// `a0`..`a2` and its own thread pointer in `tp`.
+    /// `a0`..`a3` and its own thread pointer in `tp`.
     ///
     /// `sstatus` has SPP = 0 (return to U-mode), SPIE = 1 (interrupts on after `sret`, so the
     /// thread stays preemptible) and UXL = 64-bit. See nifeos/record:notes/riscv-port/hal-leaks.md.
-    pub fn for_user_entry(entry: u64, user_sp: u64, args: [u64; 3]) -> Self {
+    pub fn for_user_entry(entry: u64, user_sp: u64, args: [u64; 4]) -> Self {
         // `trap_return` writes this whole word into sstatus, so UXL (bits 33:32) must be 2 here or
         // the first user instruction faults on an illegal XLEN.
         const SPIE: u64 = 1 << 5;
@@ -88,6 +88,7 @@ impl TrapFrame {
         x[10] = args[0]; // a0: _start's first argument
         x[11] = args[1]; // a1
         x[12] = args[2]; // a2
+        x[13] = args[3]; // a3
         x[2] = user_sp; // sp
         // tp is the thread's own pointer (§269 (how threads share a process) fork 4), zero if it
         // has none, never the kernel's per-hart one. Read now, while the frame is a value: once

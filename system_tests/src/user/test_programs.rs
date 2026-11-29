@@ -224,7 +224,7 @@ pub(super) fn spawn_progenitor_shaped(
         sched::notification_bind(notification, tid)
             .unwrap_or_else(|e| panic!("{name}'s notification would not bind: {e:?}"));
     }
-    sched::start_thread_control_block(tid, [x0, initial_ramdisk_len, 0])
+    sched::start_thread_control_block(tid, [x0, initial_ramdisk_len, 0, 0])
         .unwrap_or_else(|e| panic!("could not start {name}: {e:?}"));
     Started {
         tid,

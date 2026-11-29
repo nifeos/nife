@@ -217,7 +217,9 @@ fn spawn_job(code_frame: u64) -> Result<u64, Refused> {
             aspace,
         );
         zero(configured.min(0))?;
-        zero(user_mode_runtime::thread_control_block_start(tcb, 0, 0, 0))?;
+        zero(user_mode_runtime::thread_control_block_start(
+            tcb, 0, 0, 0, 0,
+        ))?;
         // The child's done word. Then reclaim: `DESTROY` refuses a region a live thread occupies,
         // and the child is between its `SEND` and its exit for a moment after this returns.
         let _ = receive(job_mix::SLOT_CHILD_DONE);

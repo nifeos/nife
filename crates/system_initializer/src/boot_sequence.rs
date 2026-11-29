@@ -13,40 +13,39 @@ use super::*;
 /// does is park in `RECEIVE` on the shell's spawn channel for the life of the boot.
 ///
 /// `initial_ramdisk_len` is the archive length the kernel passed at entry; `fs_rights` is the
-/// `file_system_contract::directory` rights the file-service endpoint carries, and 0 means this boot
-/// attached no disk (so `fs_ep` and `fs_page` are empty). `uart_shape` is the console UART's
+/// `file_system_contract::directory` rights the file-service endpoint carries, and 0 means this
+/// boot attached no disk (so `fs_ep` and `fs_page` are empty). `uart_shape` is the console UART's
 /// register shape as the kernel passed it (`moho_abi::uart`), handed on to the console and input
-/// drivers. `mounted_tree`, when `Some` and its slots hold something, is the shell's second
-/// mounted tree (see [`MountedTreeGrant`]); the real progenitor passes the disk tree's pair.
+/// drivers. `mounted_tree`, when `Some` and its slots hold something, is the shell's second mounted
+/// tree (see [`MountedTreeGrant`]); the real progenitor passes the disk tree's pair. And
+/// `kernel_version` is the kernel's version pair from start word 3, laid out as
+/// [`moho_abi::VERSION`] is, which the spawn service judges each image by.
 ///
 /// # Examples
 ///
 /// A progenitor's whole source, near enough: the endowment is the complete authority of the system
-/// about to exist. A grant a boot lacks is an empty slot that `boot` probes, not a failure. The real
-/// table is `components/src/progenitor.rs`'s; `no_run`, because it runs only at EL0.
+/// about to exist. A grant a boot lacks is an empty slot that `boot` probes, not a failure. The
+/// real table is `components/src/progenitor.rs`'s; `no_run`, because it runs only at EL0. The
+/// version pair is the low half of the fourth start word.
 ///
 /// ```no_run
 /// use system_initializer::{BootEndowment, boot};
 ///
-/// fn init(uart_shape: u64, initial_ramdisk_len: u64, fs_rights: u64) -> ! {
+/// fn init(uart_shape: u64, initial_ramdisk_len: u64, fs_rights: u64, kernel_version: u64) -> ! {
 ///     let endowment = BootEndowment {
-///         untyped: 2, uart_dev: 3, uart_interrupt: 4, clock_page: 5, config_page: 6,
-///         fs_ep: 7, fs_page: 8,
-///         virtual_io_rng: 9, virtual_io_rng_interrupt: 10, virtual_io_rng_dma: 11,
-///         disp_term_ep: 12, disp_term_page: 13,
-///         virtual_io_net: 15, virtual_io_net_interrupt: 16, virtual_io_net_dma: 17,
-///         entropy_ep: 18,
-///         gpu_surface: 14, gpu: 19, gpu_interrupt: 20, gpu_dma: 21,
-///         keyboard: 22, keyboard_interrupt: 23, keyboard_dma: 1,
-///         machine_page: 0,
+///         untyped: 2, uart_dev: 3, uart_interrupt: 4, clock_page: 5, config_page: 6, fs_ep: 7,
+///         fs_page: 8, virtual_io_rng: 9, virtual_io_rng_interrupt: 10, virtual_io_rng_dma: 11,
+///         disp_term_ep: 12, disp_term_page: 13, virtual_io_net: 15, virtual_io_net_interrupt: 16,
+///         virtual_io_net_dma: 17, entropy_ep: 18, gpu_surface: 14, gpu: 19, gpu_interrupt: 20,
+///         gpu_dma: 21, keyboard: 22, keyboard_interrupt: 23, keyboard_dma: 1, machine_page: 0,
 ///         kernel_ring: 24, kernel_ring_cursor: 25, kernel_ring_notification: 26,
-///         usb_keyboard_attach: 27, own_space: 28,
-///         net_stack_ep: 29, net_stack_report: 30, reboot: 31, base_digest_page: 34,
-///         self_test_page: 35, self_test_random_number_generator: 36, self_test_disk: [37, 38, 39],
+///         usb_keyboard_attach: 27, own_space: 28, net_stack_ep: 29, net_stack_report: 30,
+///         reboot: 31, base_digest_page: 34, self_test_page: 35,
+///         self_test_random_number_generator: 36, self_test_disk: [37, 38, 39],
 ///         self_test_screen: 40, power_management_chip_route: 41, file_system_disk: [42, 43, 44],
 ///         for_test_roles: &[],
 ///     };
-///     boot(&endowment, initial_ramdisk_len, fs_rights, uart_shape, None)
+///     boot(&endowment, initial_ramdisk_len, fs_rights, uart_shape, None, kernel_version as u32)
 /// }
 /// ```
 pub fn boot(
@@ -55,6 +54,7 @@ pub fn boot(
     fs_rights: u64,
     uart_shape: u64,
     mounted_tree: Option<MountedTreeGrant>,
+    kernel_version: u32,
 ) -> ! {
     // Probed before anything here allocates, because a slot the kernel left empty is one a later
     // retype may land in.
@@ -124,6 +124,7 @@ pub fn boot(
         term,
         with_fs: fs_rights != 0,
         early: tree.early,
+        kernel_version,
     };
     // Meaningless without a first tree, whose page the second shares.
     let mounted_tree = mounted_tree.filter(|_| w.with_fs);
@@ -353,6 +354,7 @@ fn spawn_channels(
         index_sources,
         run_unvouched: kept.run_unvouched,
         early: w.early,
+        kernel_version: w.kernel_version,
         // The boot line discipline's endpoint, for a `graphical_terminal` session's UART arm; see
         // where `term_out` alone is deleted. Unused on every boot that builds no session.
         boot_terminal: w.term.ep,

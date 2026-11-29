@@ -687,7 +687,7 @@ machine_discovery = { version = "0.1.0", path = "../crates/machine_discovery" }
 boot_ladder = { version = "0.1.0", git = "https://github.com/partsfoundry/boot_ladder", rev = "ed235428c6551ddcf673bdb140b972535238fe3b" }
 # What `boot_self_test` and the kernel pass between the two halves of the boot self-test.
 self_test_contract = { version = "0.1.0", path = "../crates/self_test_contract" }
-moho_abi = { version = "0.1.0-pre.1", git = "https://github.com/nifeos/moho_abi", rev = "6c1d95f32cc5f0be6bde5f4b09d7e62e43a46f52" }
+moho_abi = { version = "0.1.0-pre.1", git = "https://github.com/nifeos/moho_abi", rev = "929c73ad3e20275e6806cc0d258d1c05e13bae47" }
 # Named here so the first cut's `carry_interfaces!` lists can read these interfaces' ids and
 # versions (milestone 956 (the linked interfaces carry checkable versions)); each program already
 # links them through `user_mode_runtime` or `grant_plan`.
@@ -738,7 +738,7 @@ program_table = { version = "0.1.0", path = "../crates/program_table" }
 # carries one with `capability_manifest_note::carry!`.
 capability_manifest_note = { version = "0.1.0", path = "../crates/capability_manifest_note" }
 # The `INTERFACES` note each program carries with `interfaces_note::carry_interfaces!`.
-interfaces_note = { version = "0.1.0", git = "https://github.com/partsfoundry/interfaces_note", rev = "bfa27187a87e0cc1916efb06238b2dd2ece004eb" }
+interfaces_note = { version = "0.1.0", git = "https://github.com/partsfoundry/interfaces_note", rev = "62570094367baa0b2daccdd3ddcdc91b03b93b01" }
 # The system log service's logic and its wire contracts (milestone 613, provisional names).
 system_log = { version = "0.1.0", path = "../crates/system_log" }
 system_log_contract = { version = "0.1.0", path = "../crates/system_log_contract" }
@@ -782,7 +782,7 @@ file_system_fixture = { version = "0.1.0", git = "https://github.com/partsfoundr
 # The NVMe queue arithmetic (milestone 53's crate, milestone 261's consumer):
 # non_volatile_memory_express.rs is the volatile shell of ring copies and doorbell writes over it,
 # the crate/program pair this tree already uses for `jh7110_entropy` and `line_editor`.
-non_volatile_memory_express = { version = "0.1.0-pre.4", git = "https://github.com/partsfoundry/non_volatile_memory_express", rev = "60b34280ecbba250ea4272984c5bcb3afe908e57" }
+non_volatile_memory_express = { version = "0.1.0-pre.5", git = "https://github.com/partsfoundry/non_volatile_memory_express", rev = "51c32b8ac4ef5767659470932ac5ed55626af59b" }
 # The `e1000e` NIC's ring logic (milestone 494 (a driver for the network card a PC actually has)):
 # `net_stack`'s e1000e_transport.rs is the volatile shell of tail writes and window copies over it.
 e1000e = { version = "0.1.0-pre.5", git = "https://github.com/partsfoundry/e1000e", rev = "f2a8969881374e682d25bb221f3b4e53665ae1d2" }

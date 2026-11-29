@@ -81,7 +81,7 @@ pub(super) fn hold_write(ep: sched::RendezvousId) -> u64 {
 /// `invoke(capability, SURVEY, cursor, _, _)`, through the real dispatcher, returning the three words a
 /// userspace caller would read out of its registers.
 fn survey(slot: u64, cursor: u64) -> (i64, u64, u64) {
-    let mut frame = TrapFrame::for_user_entry(0, 0, [0, 0, 0]);
+    let mut frame = TrapFrame::for_user_entry(0, 0, [0; 4]);
     match invoke(&mut frame, slot, moho_abi::rendezvous::SURVEY, cursor, 0, 0) {
         Ok(next) => (next, frame.arg(1), frame.arg(2)),
         Err(e) => (e as i64, 0, 0),
@@ -111,7 +111,7 @@ fn walk(slot: u64, rows: &mut [ps::Row; TEST_ROWS]) -> ps::Survey<'_> {
 
 /// `invoke(capability, REAP, tid, _, _)`, through the real dispatcher.
 fn reap(slot: u64, tid: u64) -> Result<i64, Error> {
-    let mut frame = TrapFrame::for_user_entry(0, 0, [0, 0, 0]);
+    let mut frame = TrapFrame::for_user_entry(0, 0, [0; 4]);
     invoke(&mut frame, slot, moho_abi::rendezvous::REAP, tid, 0, 0)
 }
 
@@ -395,7 +395,7 @@ fn a_dead_child_is_still_in_the_domain_until_it_is_reaped() {
 
     // Collect it through the rendezvous the survey named it on, then the domain is empty and says so
     // rather than refusing.
-    let mut frame = TrapFrame::for_user_entry(0, 0, [0, 0, 0]);
+    let mut frame = TrapFrame::for_user_entry(0, 0, [0; 4]);
     invoke(
         &mut frame,
         capability,
@@ -476,7 +476,7 @@ fn a_corpse_still_leaving_its_core_is_reaped_once_it_has_left() {
         sched::hold_on_its_core(child, false);
     });
 
-    let mut frame = TrapFrame::for_user_entry(0, 0, [0, 0, 0]);
+    let mut frame = TrapFrame::for_user_entry(0, 0, [0; 4]);
     invoke(
         &mut frame,
         supervisor,
@@ -788,7 +788,7 @@ fn a_filter_names_members_and_tells_its_four_answers_apart() {
     // as a chore: every walk above was made by a holder that could not have collected what it saw.
     drain(parking, 2);
     let sup = hold_supervisor(ep);
-    let mut frame = TrapFrame::for_user_entry(0, 0, [0, 0, 0]);
+    let mut frame = TrapFrame::for_user_entry(0, 0, [0; 4]);
     invoke(&mut frame, sup, moho_abi::rendezvous::RECEIVE, 0, 0, 0)
         .expect("the death message never arrived");
     collect_all(sup, &[corpse, live_a, live_b]);

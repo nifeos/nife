@@ -32,6 +32,7 @@ Flags, in priority order, one per pull request:
   IDLE-STALE      not queued, not armed, not HELD, no activity for 2 hours
 """
 import json
+import os
 import re
 import subprocess
 import sys
@@ -45,7 +46,10 @@ HOLD_LABELS = ("needs-architect", "held-by-lane", "held-for-red-trunk")
 RUNNING_WINDOW = timedelta(minutes=30)
 STALE_AFTER = timedelta(hours=2)
 FIELDS = "number,title,isDraft,mergeStateStatus,autoMergeRequest,labels,updatedAt,body,statusCheckRollup"
-HELD_ON = re.compile(r"^[ \t>*-]*Held on[ \t]+(?:([A-Za-z0-9_.-]+/[A-Za-z0-9_.-]+))?#(\d+)\b", re.I | re.M)
+# The form is pinned in nifeos/record:notes/held-on-line.md; the selftest holds this to the vendored
+# vendor/crate-workflows/helpers/held-on.jq, the parser the hold check and helpers/arm.sh run.
+HELD_ON = re.compile(r"^[ \t>*-]*Held on[ \t]+(?:([A-Za-z0-9_.-]+/[A-Za-z0-9_.-]+))?#([0-9]+)(?![0-9A-Za-z_])",
+                     re.I | re.M)
 FAILED = {"FAILURE", "TIMED_OUT", "CANCELLED", "ACTION_REQUIRED", "STARTUP_FAILURE", "ERROR"}
 PASSED = {"SUCCESS", "SKIPPED", "NEUTRAL"}
 
@@ -206,6 +210,20 @@ def selftest():
     if blockers("Held on #3\nheld on a/b#4\nHeld on #3", "x/y") != [("x/y", 3), ("a/b", 4)]:
         print("idle-pull-requests selftest: blockers parse", file=sys.stderr)
         failed += 1
+    # The same bodies through the vendored jq parser: the two must name the same targets.
+    jq_file = os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "vendor", "crate-workflows",
+                           "helpers", "held-on.jq")
+    for body in ("Held on #3\nheld on a/b#4\nHeld on #3", "x\n> Held on #1\n- Held on #2\n**Held on #3** now",
+                 "Held on a.b/c-d_e#4, the pin", "Held on #6\r\nHeld on #7\r\n", "We were Held on #7 once",
+                 "Held on the architect: x", "Held on #12abc", "Held on #12.", "Held on #1 and #2", "Held on#9",
+                 "Blocked-by: #9", "Held on #\u0661"):
+        want = [f"{r}#{n}" for r, n in blockers(body, "x/y")]
+        got = subprocess.run(["jq", "-Rrs", "--arg", "repo", "x/y", "-f", jq_file], input=body,
+                             capture_output=True, text=True, check=True).stdout.split()
+        if got != want:
+            print(f"idle-pull-requests selftest: python and held-on.jq disagree on {body!r}: {want} vs {got}",
+                  file=sys.stderr)
+            failed += 1
     # The whole sweep: exit status follows flags, and a quiet set exits 0.
     fixtures = {"nifeos/nife": [pr(3), pr(2, autoMergeRequest={"x": 1})], "nifeos/basalt": [pr(2, autoMergeRequest={"x": 1})]}
     flagged = [x for x in sweep(list(fixtures), now, fixtures.__getitem__, lambda r: set(), closed) if x[3]]

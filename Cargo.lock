@@ -797,7 +797,7 @@ dependencies = [
 [[package]]
 name = "interfaces_note"
 version = "0.1.0"
-source = "git+https://github.com/partsfoundry/interfaces_note?rev=bfa27187a87e0cc1916efb06238b2dd2ece004eb#bfa27187a87e0cc1916efb06238b2dd2ece004eb"
+source = "git+https://github.com/partsfoundry/interfaces_note?rev=62570094367baa0b2daccdd3ddcdc91b03b93b01#62570094367baa0b2daccdd3ddcdc91b03b93b01"
 
 [[package]]
 name = "intrusive_queue"
@@ -1107,7 +1107,7 @@ dependencies = [
 [[package]]
 name = "moho_abi"
 version = "0.1.0-pre.1"
-source = "git+https://github.com/nifeos/moho_abi?rev=6c1d95f32cc5f0be6bde5f4b09d7e62e43a46f52#6c1d95f32cc5f0be6bde5f4b09d7e62e43a46f52"
+source = "git+https://github.com/nifeos/moho_abi?rev=929c73ad3e20275e6806cc0d258d1c05e13bae47#929c73ad3e20275e6806cc0d258d1c05e13bae47"
 
 [[package]]
 name = "network_stack"
@@ -1131,8 +1131,8 @@ version = "0.1.0"
 
 [[package]]
 name = "non_volatile_memory_express"
-version = "0.1.0-pre.4"
-source = "git+https://github.com/partsfoundry/non_volatile_memory_express?rev=60b34280ecbba250ea4272984c5bcb3afe908e57#60b34280ecbba250ea4272984c5bcb3afe908e57"
+version = "0.1.0-pre.5"
+source = "git+https://github.com/partsfoundry/non_volatile_memory_express?rev=51c32b8ac4ef5767659470932ac5ed55626af59b#51c32b8ac4ef5767659470932ac5ed55626af59b"
 
 [[package]]
 name = "nu-ansi-term"

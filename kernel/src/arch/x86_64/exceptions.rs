@@ -108,7 +108,8 @@ impl TrapFrame {
     }
 
     /// Build the frame that drops a brand-new thread to ring 3 at `entry` on `user_sp`, with `args`
-    /// in the first three argument registers.
+    /// in the first four argument registers (`rdi`, `rsi`, `rdx`, `rcx`). `iretq` restores `rcx`,
+    /// which `sysretq` would overwrite, so the fourth word survives the drop to ring 3.
     ///
     /// The selectors carry the privilege change: `iretq` returns to the ring in the low two bits
     /// of the CS it pops (the GDT layout in `segments.rs`). `rflags` is `IF | 0x2`: bit 1 always
@@ -116,13 +117,13 @@ impl TrapFrame {
     /// reaches a port only through the TSS's I/O permission bitmap, which a port capability fills
     /// (§121 (x86 port I/O); `segments.rs`).
     #[allow(dead_code)]
-    pub fn for_user_entry(entry: u64, user_sp: u64, args: [u64; 3]) -> Self {
+    pub fn for_user_entry(entry: u64, user_sp: u64, args: [u64; 4]) -> Self {
         const RFLAGS_IF: u64 = 1 << 9;
         const RFLAGS_ALWAYS_ONE: u64 = 1 << 1;
         TrapFrame {
             rax: 0,
             rbx: 0,
-            rcx: 0,
+            rcx: args[3],
             rdx: args[2],
             rsi: args[1],
             rdi: args[0],

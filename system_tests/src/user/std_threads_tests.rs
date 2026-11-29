@@ -97,7 +97,7 @@ pub(super) fn run_as_process_with(
     };
     let budget = crate::memory_region::create(heap_pages).expect("no heap budget for the program");
     fill_the_runtime_slots(tid, pid, name, budget, report, setup);
-    sched::start_thread_control_block(tid, [0; 3]).expect("start the program");
+    sched::start_thread_control_block(tid, [0; 4]).expect("start the program");
 
     let len = drain_until_end(report, pid, out, what);
     assert!(

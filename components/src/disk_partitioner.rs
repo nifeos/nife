@@ -101,7 +101,7 @@ static mut BACKUP: [u8; 6 * block::BLOCK_BYTES] = [0; 6 * block::BLOCK_BYTES];
 interfaces_note::carry_interfaces!(&[
     interfaces_note::DeclaredInterface {
         id: moho_abi::INTERFACE_ID,
-        version: moho_abi::ABI_VERSION
+        version: moho_abi::VERSION
     },
     interfaces_note::DeclaredInterface {
         id: address_space_layout::INTERFACE_ID,

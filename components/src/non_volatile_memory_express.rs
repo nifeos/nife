@@ -1,7 +1,7 @@
 //! **The NVMe driver, at EL0, as two processes from one image** (§86 (whether an NVMe driver can
 //! leave the kernel), nifeos/record:notes/non-volatile-memory-express.md). `arg0` picks the role, and the
-//! capabilities each spawn grants are what separate them. [`admin`] owns the controller and grants
-//! the data plane its pages; [`data_plane`] is the block server. All the arithmetic is in
+//! capabilities each spawn grants are what separate them. [`admin`] owns the controller and creates
+//! the data plane's queue pair when asked; [`data_plane`] is the block server. All the arithmetic is in
 //! `crates/non_volatile_memory_express`, host-tested and Kani-reachable; what is left here is
 //! volatile access, two barriers and a bounded poll.
 //!
@@ -58,12 +58,12 @@ fn barrier() {
 user_mode_runtime::program_entry!(start);
 
 // Index exception (2026-11-10): the entry point only picks the role, and each role is a child.
-fn start(role: u64, first: u64, second: u64) -> ! {
+fn start(role: u64, first: u64, _: u64) -> ! {
     match role {
         // The run's physical base.
         ADMINISTRATION_ROLE => admin::run(first),
-        // Where to map the data-plane run and the doorbell page.
-        DATA_PLANE_ROLE => data_plane::run(first, second),
+        // The data-plane run's physical base.
+        DATA_PLANE_ROLE => data_plane::run(first),
         _ => user_mode_runtime::exit(),
     }
 }

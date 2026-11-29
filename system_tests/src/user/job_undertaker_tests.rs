@@ -29,13 +29,13 @@ const YIELDS: u32 = 4000;
 
 /// `invoke(capability, REAP, tid, _, _)` through the real dispatcher, for the tidy-up in the control.
 fn reap(slot: u64, tid: u64) -> Result<i64, Error> {
-    let mut frame = TrapFrame::for_user_entry(0, 0, [0, 0, 0]);
+    let mut frame = TrapFrame::for_user_entry(0, 0, [0; 4]);
     invoke(&mut frame, slot, moho_abi::rendezvous::REAP, tid, 0, 0)
 }
 
 /// Receive one five-word death message through the ABI.
 fn receive_death(slot: u64) -> [u64; 5] {
-    let mut frame = TrapFrame::for_user_entry(0, 0, [0, 0, 0]);
+    let mut frame = TrapFrame::for_user_entry(0, 0, [0; 4]);
     let w0 =
         invoke(&mut frame, slot, moho_abi::rendezvous::RECEIVE, 0, 0, 0).expect("RECEIVE refused");
     [
@@ -132,7 +132,7 @@ fn spawn_job_undertaker_with(
     }
     sched::configure_thread_control_block(tid, entry, USER_STACK_TOP, aspace)
         .expect("configure job_undertaker");
-    sched::start_thread_control_block(tid, [0; 3]).expect("start job_undertaker");
+    sched::start_thread_control_block(tid, [0; 4]).expect("start job_undertaker");
     held.add_thread(tid);
     held.add_region(thread_control_block_region);
 }

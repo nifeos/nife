@@ -73,7 +73,7 @@ fn a_process_can_build_start_and_run_a_child_thread() {
 
     // Not before it is whole: START must refuse an unconfigured embryo.
     assert!(
-        crate::sched::start_thread_control_block(tid, [0; 3]).is_err(),
+        crate::sched::start_thread_control_block(tid, [0; 4]).is_err(),
         "START ran a half-built thread (no address space, no entry)",
     );
 
@@ -84,11 +84,11 @@ fn a_process_can_build_start_and_run_a_child_thread() {
         aspace,
     )
     .expect("configure");
-    crate::sched::start_thread_control_block(tid, [0; 3]).expect("start");
+    crate::sched::start_thread_control_block(tid, [0; 4]).expect("start");
 
     // And starting twice must refuse: it is no longer an embryo.
     assert!(
-        crate::sched::start_thread_control_block(tid, [0; 3]).is_err(),
+        crate::sched::start_thread_control_block(tid, [0; 4]).is_err(),
         "START ran a thread that was already running",
     );
 
@@ -172,7 +172,7 @@ fn reclaim_frees_a_started_then_exited_childs_regions() {
         aspace,
     )
     .expect("configure");
-    crate::sched::start_thread_control_block(tid, [0; 3]).expect("start");
+    crate::sched::start_thread_control_block(tid, [0; 4]).expect("start");
 
     // **Nothing may touch `thread_control_block_region` between here and the child's report.** A refused
     // `reclaim_region` arms §16's kill on the child and dooms it; see this test's own note above.
@@ -261,7 +261,7 @@ fn spawn_to_reap_repeats_without_leaking() {
             aspace,
         )
         .expect("configure");
-        crate::sched::start_thread_control_block(tid, [0; 3]).expect("start");
+        crate::sched::start_thread_control_block(tid, [0; 4]).expect("start");
 
         assert_eq!(
             crate::sched::ipc_receive(report)[0],

@@ -68,16 +68,16 @@ impl Context {
 
     /// The initial context for a brand-new **user** thread (milestone 19c.3). `switch_to`'s first
     /// `ret` lands in `user_entry_trampoline`, which moves `x19` to the EL0 entry, `x20` to the user
-    /// `sp`, and `x21`..`x23` to the child's initial `x0`..`x2`, then drops to EL0. See
+    /// `sp`, and `x21`..`x24` to the child's initial `x0`..`x3`, then drops to EL0. See
     /// `Thread::arm_for_start`.
-    pub(crate) fn for_user_thread(entry: u64, user_sp: u64, args: [u64; 3]) -> Self {
+    pub(crate) fn for_user_thread(entry: u64, user_sp: u64, args: [u64; 4]) -> Self {
         Context {
             x19: entry,
             x20: user_sp,
             x21: args[0],
             x22: args[1],
             x23: args[2],
-            x24: 0,
+            x24: args[3],
             x25: 0,
             x26: 0,
             x27: 0,

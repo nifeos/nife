@@ -306,9 +306,11 @@ pub fn thread_control_block_configure(
     }
 }
 
-/// `START`: make the TCB in `thread_control_block_slot` runnable. `argument_zero`, `argument_one` and `argument_two` seed the child's first three argument registers (`x0`/`x1`/`x2` on
-/// aarch64, `a0`/`a1`/`a2` on RISC-V) on its first instruction, the kernel-side spelling of "this
-/// thread's input"; the kernel forwards all three unconditionally. Refuses a half-built thread (no bound address space, or no entry). `0` on
+/// `START`: make the TCB in `thread_control_block_slot` runnable. `argument_zero` to
+/// `argument_three` seed the child's four start words, its first four argument registers (`x0` to
+/// `x3` on aarch64, `a0` to `a3` on RISC-V, `rdi`, `rsi`, `rdx` and `rcx` on `x86_64`) on its first
+/// instruction, the kernel-side spelling of "this thread's input"; the kernel forwards all four
+/// unconditionally. A caller with nothing to pass sends zeros. Refuses a half-built thread (no bound address space, or no entry). `0` on
 /// success; a negative `moho_abi::Error`.
 ///
 /// Name: ratified 2026-10-08 (calef, #1842, milestone 139 (drive the unsafe count down) round 9's
@@ -320,6 +322,7 @@ pub fn thread_control_block_start(
     argument_zero: u64,
     argument_one: u64,
     argument_two: u64,
+    argument_three: u64,
 ) -> i64 {
     // SAFETY: `svc`/`ecall`. The kernel validates `WRITE` and that the TCB is whole before it joins
     // the run queue.
@@ -329,6 +332,7 @@ pub fn thread_control_block_start(
             argument_zero,
             argument_one,
             argument_two,
+            argument_three,
         ))[0] as i64
     }
 }

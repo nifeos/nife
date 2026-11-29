@@ -436,10 +436,11 @@ pub struct Thread {
     #[cfg(target_arch = "x86_64")]
     pub(crate) port_range_grant: Option<(u16, u16)>,
 
-    /// **The child's initial `x0`, `x1`, `x2`** (milestone 19d/19e): the words `START` hands the
-    /// new EL0 thread in its first registers, so a loader can pass a child its role plus data (a
-    /// worker's input, a driver's DMA address). All zero for a kernel thread.
-    pub(crate) start_args: [u64; 3],
+    /// **The child's four start words** (milestone 19d (run a real workload) and 19e): the words
+    /// `START` hands the new EL0 thread in its first four argument registers, so a loader can pass
+    /// a child its role plus data (a worker's input, a driver's DMA address). All zero for a kernel
+    /// thread.
+    pub(crate) start_args: [u64; 4],
 
     /// This thread's thread pointer (`TPIDR_EL0`, `tp` or the `FS` base), which a program's
     /// thread-local storage hangs off. `CONFIGURE` gives the first value,
@@ -740,7 +741,7 @@ impl Thread {
             next: None,
             own_token: None,
             entry: (0, 0), // a kernel thread; never enters EL0 by this path
-            start_args: [0; 3],
+            start_args: [0; 4],
             thread_pointer: 0,
             process: None,
             capability_table: core::ptr::null(),
@@ -794,7 +795,7 @@ impl Thread {
                 next: None,
                 own_token: None,
                 entry: (0, 0), // a kernel thread; never enters EL0 by this path
-                start_args: [0; 3],
+                start_args: [0; 4],
                 thread_pointer: 0,
                 process: None,
                 capability_table: core::ptr::null(),
@@ -917,7 +918,7 @@ impl Thread {
                 next: None,
                 own_token: None,
                 entry: (0, 0), // a kernel thread; becomes a user process via exec, not this path
-                start_args: [0; 3],
+                start_args: [0; 4],
                 thread_pointer: 0,
                 process: None,
                 capability_table: core::ptr::null(),
@@ -963,7 +964,7 @@ impl Thread {
             next: None,
             own_token: None,
             entry: (0, 0),
-            start_args: [0; 3],
+            start_args: [0; 4],
             thread_pointer: 0,
             process: None,
             capability_table: core::ptr::null(),
@@ -1008,9 +1009,16 @@ impl Thread {
 /// drops to EL0 at `entry` on `user_sp`. The address space was installed by the context switch
 /// that scheduled us in (from our `space` field), so `TTBR0` already names it.
 #[unsafe(no_mangle)]
-extern "C" fn user_thread_entry(entry: u64, user_sp: u64, arg0: u64, arg1: u64, arg2: u64) -> ! {
+extern "C" fn user_thread_entry(
+    entry: u64,
+    user_sp: u64,
+    arg0: u64,
+    arg1: u64,
+    arg2: u64,
+    arg3: u64,
+) -> ! {
     crate::sched::finish_switch();
-    crate::user::enter_at_on_current(entry, user_sp, arg0, arg1, arg2)
+    crate::user::enter_at_on_current(entry, user_sp, [arg0, arg1, arg2, arg3])
 }
 
 /// The monomorphized bridge between "an address on a stack" and "a closure of type `F`".

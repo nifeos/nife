@@ -221,7 +221,7 @@ pub fn spawn_elf_child_builder(
         .expect("grant uart receive interrupt");
 
         // A builder has no filesystem, so `x2` (the file-service rights the boot path passes) is 0.
-        enter_frame(elf.entry(), USER_STACK_TOP, 0, initial_ramdisk_len, 0)
+        enter_frame(elf.entry(), USER_STACK_TOP, [0, initial_ramdisk_len, 0, 0])
     })
     .expect("could not spawn the builder");
 
@@ -259,12 +259,12 @@ pub(crate) struct DeviceRun {
 /// Load the initial ramdisk program and become it, handed the world described by `spawn`. Never
 /// returns.
 pub fn run(image: &[u8], spawn: Spawn) -> ! {
-    run_with(image, spawn, None, None, 0)
+    run_with(image, spawn, None, None)
 }
 
 /// [`run`], with one [`DeviceRun`] mapped as well. Never returns. **Name provisional.**
 pub(crate) fn run_with_device_run(image: &[u8], spawn: Spawn, device: DeviceRun) -> ! {
-    run_with(image, spawn, Some(device), None, 0)
+    run_with(image, spawn, Some(device), None)
 }
 
 /// [`run`], and the process also holds its own address space, `WRITE`, at `slot` (§255 (each
@@ -272,26 +272,10 @@ pub(crate) fn run_with_device_run(image: &[u8], spawn: Spawn, device: DeviceRun)
 /// page. `supervision_contract::CHILDS_OWN_SPACE` is the progenitor's twin. Never
 /// returns. Name provisional.
 pub fn run_with_own_space(image: &[u8], spawn: Spawn, slot: u64) -> ! {
-    run_with(image, spawn, None, Some(slot), 0)
+    run_with(image, spawn, None, Some(slot))
 }
 
-/// [`run_with_own_space`], for a process that will map `room` more pages itself, through that
-/// space, from capabilities that reach it after it starts: the NVMe data plane, whose doorbell
-/// page and DMA pages its admin process grants. The space's own region pays for those mappings'
-/// tables and records, so the spawn budgets them here. Never returns.
-///
-/// Name: provisional, minted 2026-11-10 (UTC) by lane/1062-nvme-admin-plane-in-userspace.
-pub fn run_with_own_space_and_room(image: &[u8], spawn: Spawn, slot: u64, room: u64) -> ! {
-    run_with(image, spawn, None, Some(slot), room)
-}
-
-fn run_with(
-    image: &[u8],
-    spawn: Spawn,
-    device: Option<DeviceRun>,
-    own_space: Option<u64>,
-    room: u64,
-) -> ! {
+fn run_with(image: &[u8], spawn: Spawn, device: Option<DeviceRun>, own_space: Option<u64>) -> ! {
     // Every window this process will have mapped beyond its image: the `Spawn` windows, a device
     // run, and every granted `PageFrame` run, both those still in `spawn.grants` and those the spawn
     // closure already placed with `grant_at`. See [`load`] and nifeos/record:notes/user-address-spaces.md.
@@ -301,8 +285,7 @@ fn run_with(
         .map(|g| g.object.mappable_pages())
         .sum::<u64>()
         + crate::sched::current_mappable_pages();
-    let windowed =
-        spawn.maps.len() as u64 + device.as_ref().map_or(0, |d| d.pages) + granted_runs + room;
+    let windowed = spawn.maps.len() as u64 + device.as_ref().map_or(0, |d| d.pages) + granted_runs;
     crate::sched::defer_kill();
     for w in spawn.windows {
         assert!(
@@ -383,18 +366,19 @@ fn window_is_mapped(
         || device.is_some_and(|d| first >= d.va && first < d.va + d.pages * FRAME_BYTES)
 }
 
-/// Drop the **current** thread to user mode at `entry` on `user_sp`, with `arg0` to `arg2` in the
-/// first three argument registers. Never returns.
+/// Drop the **current** thread to user mode at `entry` on `user_sp`, with the four start words in
+/// the first four argument registers. Never returns.
 ///
 /// The entry path for a thread started through the TCB object surface, which runs on the freshly
 /// scheduled thread with its address space already installed by the context switch.
-pub(crate) fn enter_at_on_current(entry: u64, user_sp: u64, arg0: u64, arg1: u64, arg2: u64) -> ! {
-    enter_frame(entry, user_sp, arg0, arg1, arg2)
+pub(crate) fn enter_at_on_current(entry: u64, user_sp: u64, args: [u64; 4]) -> ! {
+    enter_frame(entry, user_sp, args)
 }
 
-/// Drop to EL0 at `entry` on a fresh stack, with `arg0` in `x0`. Never returns.
+/// Drop to EL0 at `entry` on a fresh stack, with `arg0` in `x0` and start word 3 zero. Never
+/// returns.
 fn enter_at(entry: u64, arg0: u64, arg1: u64, arg2: u64) -> ! {
-    enter_frame(entry, USER_STACK_TOP, arg0, arg1, arg2)
+    enter_frame(entry, USER_STACK_TOP, [arg0, arg1, arg2, 0])
 }
 
 /// Build the user-entry trap frame at the top of this thread's kernel stack and return into user
@@ -403,7 +387,7 @@ fn enter_at(entry: u64, arg0: u64, arg1: u64, arg2: u64) -> ! {
 /// The frame must be at the top, because the next trap rebuilds it there, and above the live `sp`,
 /// because a callee or a trap builds below it. Both are asserted. See nifeos/record:notes/userspace.md and
 /// nifeos/record:notes/riscv-port.md.
-fn enter_frame(entry: u64, user_sp: u64, arg0: u64, arg1: u64, arg2: u64) -> ! {
+fn enter_frame(entry: u64, user_sp: u64, args: [u64; 4]) -> ! {
     // Not a local: `enter_userspace` does `mov sp, x0`, and the next trap's `SAVE_CONTEXT` rebuilds
     // the frame at exactly this address, so it must be writable stack, never `.rodata`.
     let top = crate::sched::current_kernel_stack_top()
@@ -434,11 +418,7 @@ fn enter_frame(entry: u64, user_sp: u64, arg0: u64, arg1: u64, arg2: u64) -> ! {
     // user address space is installed. `arch` owns the register layout: we ask for a user-entry
     // frame and hand it back to `arch` to make the jump (nifeos/record:notes/riscv-port.md, leak #3).
     unsafe {
-        frame.write(TrapFrame::for_user_entry(
-            entry,
-            user_sp,
-            [arg0, arg1, arg2],
-        ));
+        frame.write(TrapFrame::for_user_entry(entry, user_sp, args));
         enter_user(frame)
     }
 }

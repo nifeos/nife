@@ -152,10 +152,11 @@ macro_rules! panic_handler {
 }
 
 /// **The process entry point, entered with the stack the C ABI promises**: `_start`, calling
-/// `$entry(arg0, arg1, arg2)`.
+/// `$entry` with the start words its spawner set.
 ///
 /// Every `no_std` program writes `user_mode_runtime::program_entry!(start);` once, where `start` is
-/// a `fn(u64, u64, u64) -> !` taking the three argument registers its spawner set. The kernel
+/// a `fn(u64, u64, u64) -> !` taking start words 0 to 2, or a `fn(u64, u64, u64, u64) -> !` taking
+/// all four. Only the first program reads start word 3, the kernel's version pair. The kernel
 /// enters a new thread with the stack pointer at the top of its stack page, 16-byte aligned. On
 /// `x86_64` the psABI promises `rsp % 16 == 8` at a function's first instruction, the return address
 /// a `call` pushes, so a plain `extern "C" fn _start` would run every frame eight bytes off and
@@ -176,6 +177,8 @@ macro_rules! panic_handler {
 /// }
 /// ```
 ///
+/// The macro calls through [`ProgramEntry`], which is how it accepts either shape.
+///
 /// Name: ratified 2026-11-20 (UTC). Refused `entry!` alone (every crate has entries) and `start!` (reads as an
 /// imperative at the call site).
 #[macro_export]
@@ -188,13 +191,13 @@ macro_rules! program_entry {
         /// symbol every toolchain uses.
         #[cfg(any(not(target_arch = "x86_64"), kani))]
         #[unsafe(no_mangle)]
-        pub extern "C" fn _start(arg0: u64, arg1: u64, arg2: u64) -> ! {
-            $entry(arg0, arg1, arg2)
+        pub extern "C" fn _start(arg0: u64, arg1: u64, arg2: u64, arg3: u64) -> ! {
+            $crate::ProgramEntry::enter($entry, [arg0, arg1, arg2, arg3])
         }
 
         #[cfg(all(target_arch = "x86_64", not(kani)))]
-        extern "C" fn __program_entry(arg0: u64, arg1: u64, arg2: u64) -> ! {
-            $entry(arg0, arg1, arg2)
+        extern "C" fn __program_entry(arg0: u64, arg1: u64, arg2: u64, arg3: u64) -> ! {
+            $crate::ProgramEntry::enter($entry, [arg0, arg1, arg2, arg3])
         }
 
         // The `call` pushes the return address the psABI expects at entry; the argument registers
@@ -211,4 +214,42 @@ macro_rules! program_entry {
             entry = sym __program_entry,
         );
     };
+}
+
+/// **A program's entry function, of either shape [`program_entry!`] accepts**: one taking start
+/// words 0 to 2, or one taking all four. `Words` tells the two impls apart, so the compiler picks
+/// the one the function's arity matches and a program never names this trait.
+///
+/// Name: provisional, minted 2026-11-29 (UTC) by lane 1128-step-9-version-pair, for the role the
+/// trait plays in the macro.
+#[doc(hidden)]
+pub trait ProgramEntry<Words> {
+    /// Call the entry with the start words it takes, dropping the rest.
+    fn enter(self, words: [u64; 4]) -> !;
+}
+
+/// **The type a diverging function returns**, spelled through a function pointer's output so
+/// that a bound can name it: a bare `!` in a bound needs the unstable `never_type` feature, which
+/// the Kani toolchain refuses, while `fn() -> !` is a stable type whose output is the same `!`.
+type Diverges = <fn() -> ! as Returns>::Output;
+
+/// The output of a function pointer type; [`Diverges`] reads `!` out of `fn() -> !` with it.
+trait Returns {
+    type Output;
+}
+
+impl<T> Returns for fn() -> T {
+    type Output = T;
+}
+
+impl<F: FnOnce(u64, u64, u64) -> Diverges> ProgramEntry<(u64, u64, u64)> for F {
+    fn enter(self, words: [u64; 4]) -> ! {
+        self(words[0], words[1], words[2])
+    }
+}
+
+impl<F: FnOnce(u64, u64, u64, u64) -> Diverges> ProgramEntry<(u64, u64, u64, u64)> for F {
+    fn enter(self, words: [u64; 4]) -> ! {
+        self(words[0], words[1], words[2], words[3])
+    }
 }
