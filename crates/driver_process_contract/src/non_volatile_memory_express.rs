@@ -131,8 +131,8 @@ pub mod administration_slots {
 
 /// **The data plane's capability slots**, in the order its spawn grants them. Its spawner maps
 /// its run and the doorbell page and lists them on its startup page ([`DATA_PLANE_KIND`],
-/// [`DOORBELL_KIND`]); the spawn's second argument is the run's physical base, which PRP fields
-/// name.
+/// [`DOORBELL_KIND`]); the spawn's second argument is the run's physical base, which physical
+/// region page (PRP) fields name.
 ///
 /// Name: provisional, minted 2026-11-10 (UTC) by lane/1062-nvme-admin-plane-in-userspace.
 pub mod data_plane_slots {
@@ -154,7 +154,7 @@ pub mod data_plane_slots {
 /// **The verb that gives the data plane a fresh I/O queue pair**: a `CALL` on the admin process's
 /// control endpoint with this in word 0. The data plane calls it when it starts and again after a
 /// command times out. The admin process deletes the pair if it exists, submission queue first,
-/// which completes or aborts every command still in it (NVM Express 1.4 section 5.6) and lets the
+/// which completes or aborts every command still in it (NVMe 1.4 section 5.6) and lets the
 /// completion queue go (section 5.5). It zeroes both rings, creates the pair again, and replies
 /// [`Handoff::pack`]'s two words. A failure replies 0 in word 0, which [`Handoff::unpack`]
 /// refuses, and in word 1 the [`BringUpError`] as [`AdministrationReport::Refused`] packs it in

@@ -176,7 +176,7 @@ fn a_confined_el0_process_serves_the_block_interface_end_to_end() {
 /// **A restarted data plane serves on a fresh queue pair** (milestone 811 (the boot services
 /// leave the kernel)). The data plane is killed and another started on the same request endpoint
 /// while the admin process keeps running, as a supervisor restarts it. The new one asks the admin
-/// process for the pair, which deletes the old one and creates it again (NVM Express 1.4 sections
+/// process for the pair, which deletes the old one and creates it again (NVMe 1.4 sections
 /// 5.6 and 5.5, the two queue deletions); a block written before the restart reads back through
 /// it, and a write after lands.
 ///

@@ -401,7 +401,7 @@ static RUNNING: Running = Running {
 /// created. `None` when [`ensure`] has not wired a server, or the old data plane would not die.
 ///
 /// An armed kill lands only when its thread next runs, and the old data plane is parked in
-/// RECEIVE, so one GET_SIZE wakes it: it answers from its handoff, touching no register, and is
+/// RECEIVE, so one `GET_SIZE` wakes it: it answers from its handoff, touching no register, and is
 /// carried out when it parks again.
 ///
 /// Name: provisional, minted 2026-11-28 (UTC) by lane/811-supervision-on-boot.

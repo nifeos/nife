@@ -290,7 +290,7 @@ impl Controller {
     /// **Give the data plane a fresh I/O pair**: delete the one that exists, zero both rings,
     /// create them again. Deleting the submission queue first is what makes the rest safe: its
     /// completion means every command in it has completed or been aborted and the controller
-    /// will post nothing more for them (NVM Express 1.4 section 5.6), and only then may the
+    /// will post nothing more for them (NVMe 1.4 section 5.6), and only then may the
     /// completion queue go (section 5.5). The rings are this process's to zero after that.
     fn renew_queue_pair(&mut self) -> Result<(), BringUpError> {
         if self.has_submission_queue {
