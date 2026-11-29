@@ -12,6 +12,10 @@
 //! A read-only [`Volume`] answers every mutating verb `EROFS`; [`Server`] says how a writable
 //! one is served.
 //!
+//! [`Sectors::mount`] asks the block server its device's logical block size once. A server that
+//! cannot say (`block::GET_LOGICAL_BLOCK_BYTES` answers `EINVAL`) is read as sectors of
+//! [`SECTOR_BYTES`], and every write to it answers `EROFS`.
+//!
 //! # BUGS
 //!
 //! - Symbolic links and special files are listed but cannot be opened: the contract has no verb
@@ -22,10 +26,6 @@
 //! - A node with more than `extended_attribute::MAXIMUM_ATTRIBUTES` attributes, or more names
 //!   than one page holds, answers `LISTXATTR` with `ERANGE`, and a value longer than
 //!   `extended_attribute::MAXIMUM_VALUE_BYTES` answers `GETXATTR` with `E2BIG`. ext4 allows both.
-//! - The block capability does not carry the device's sector size, so the server reports
-//!   [`SECTOR_BYTES`] whatever the device is. Reads and writes reach the device as whole blocks,
-//!   so the bytes are right on any device, but the ext4 implementation cannot learn the unit a
-//!   device writes atomically. `partsfoundry/file_system_contract#6` proposes carrying it.
 //! - A power cut loses up to [`COMMIT_INTERVAL_NANOSECONDS`] of acknowledged writes that no
 //!   `SYNC` covered, as on Linux: the server commits that long after the first uncommitted change.
 //!   The deadline is the serving loop's to wait on, and no on-target loop serves this crate yet.

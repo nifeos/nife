@@ -757,3 +757,42 @@ fn the_pci_transport_answers_the_device_configuration_generation() {
     }
     crate::memory::free(page_frames::PageFrame::from_physical_address(common));
 }
+
+/// The PCI arm answers a word anywhere inside the device-specific region, as the mmio arm does at
+/// the same offsets, so a block driver reads `blk_size` (offset 20) on either bus; a word past the
+/// region's end answers 0, as an mmio hole would.
+#[test_case]
+fn the_pci_transport_answers_the_device_configuration_region_to_its_end() {
+    let config = crate::memory::alloc().expect("no frame").physical_address();
+    let t = Transport::Pci {
+        common: 0,
+        notify_base: 0,
+        notify_mult: 0,
+        device_type: DEVICE_ID_BLOCK,
+        notify_addr: [0; MAXIMUM_QUEUES],
+        isr: 0,
+        msix_vector: pci_configuration_space::VIRTUAL_IO_MSIX_NO_VECTOR,
+        device_config: Some((config, 24)),
+    };
+    for (offset, word) in [(0_u64, 0x1111_u32), (4, 0x2222), (20, 4096), (24, 0x3333)] {
+        // SAFETY: `config` is a frame this test allocated, reached through the direct map, and
+        // every offset written lies inside it.
+        unsafe {
+            core::ptr::write_volatile(mmu::phys_to_virt(config + offset) as *mut u32, word);
+        }
+    }
+    assert_eq!(t.read_reg(REG_DEVICE_CONFIG), 0x1111);
+    assert_eq!(t.read_reg(REG_DEVICE_CONFIG + 4), 0x2222);
+    assert_eq!(
+        t.read_reg(REG_DEVICE_CONFIG + 20),
+        4096,
+        "the PCI transport did not answer blk_size, so a block server on that bus cannot say its \
+         device's logical block size",
+    );
+    assert_eq!(
+        t.read_reg(REG_DEVICE_CONFIG + 24),
+        0,
+        "a word past the region answered"
+    );
+    crate::memory::free(page_frames::PageFrame::from_physical_address(config));
+}
