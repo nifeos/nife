@@ -43,7 +43,8 @@ use super::*;
 ///         reboot: 31, base_digest_page: 34, self_test_page: 35,
 ///         self_test_random_number_generator: 36, self_test_disk: [37, 38, 39],
 ///         self_test_screen: 40, power_management_chip_route: 41, file_system_disk: [42, 43, 44],
-///         non_volatile_memory_express_disk: [45, 46, 47], for_test_roles: &[],
+///         non_volatile_memory_express_disk: [45, 46, 47], real_time_clock: [48, 49, 50],
+///         for_test_roles: &[],
 ///     };
 ///     boot(&endowment, initial_ramdisk_len, fs_rights, uart_shape, None, kernel_version as u32)
 /// }
@@ -59,6 +60,7 @@ pub fn boot(
     // Probed before anything here allocates, because a slot the kernel left empty is one a later
     // retype may land in.
     let disk = GrantedDisk::probe(g, mounted_tree);
+    let clock = GrantedClock::probe(g);
     let mounted_tree = mounted_tree.filter(|t| is_granted(t.ep) && is_granted(t.pool));
     let self_test_grants = SelfTestGrants::probe(g);
     let (fs, table) = open_archive(g, initial_ramdisk_len, uart_shape);
@@ -112,7 +114,7 @@ pub fn boot(
         g,
         ut,
         (&fs, table),
-        (chan.spawn_ep, disk),
+        (chan.spawn_ep, disk, clock),
         (term.ep, term.console),
     );
     let fs_rights = if tree.refused { 0 } else { fs_rights };

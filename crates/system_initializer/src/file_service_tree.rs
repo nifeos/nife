@@ -206,15 +206,17 @@ pub(super) fn start_tree(
     g: &BootEndowment,
     memory: u64,
     (fs, table): (&nifefs::Fs<'static>, &str),
-    (spawn_endpoint, disk): (u64, GrantedDisk),
+    (spawn_endpoint, disk, clock): (u64, GrantedDisk, GrantedClock),
     terminal: (u64, u64),
 ) -> TreeStarted {
     let (terminal_endpoint, console) = terminal;
     let mut started = TreeStarted::nothing();
     let [transport, interrupt, run] = g.file_system_disk;
+    let clock = ClockService::plan(g, memory, (fs, table), (clock, terminal_endpoint));
+    let endpoints = (spawn_endpoint, terminal_endpoint);
     match disk {
         GrantedDisk::Absent => {
-            start_supervision_tree(memory, (fs, table), spawn_endpoint, terminal_endpoint, &[]);
+            start_tree_with_clock(memory, (fs, table), endpoints, &[], clock.as_ref());
             return started;
         }
         GrantedDisk::NonVolatileMemoryExpress { tree_pool } => {
@@ -222,7 +224,7 @@ pub(super) fn start_tree(
                 g,
                 memory,
                 (fs, table),
-                (spawn_endpoint, tree_pool),
+                (spawn_endpoint, tree_pool, clock.as_ref()),
                 terminal,
             );
         }
@@ -239,7 +241,7 @@ pub(super) fn start_tree(
             b"progenitor: no file service (block_driver or redoxfs_server not vouched)\n",
         );
         drop_capabilities(&g.file_system_disk);
-        start_supervision_tree(memory, (fs, table), spawn_endpoint, terminal_endpoint, &[]);
+        start_tree_with_clock(memory, (fs, table), endpoints, &[], clock.as_ref());
         return started;
     };
     let rendezvous = || {
@@ -283,20 +285,14 @@ pub(super) fn start_tree(
         &server_passed,
         physical_address,
     );
-    let built = start_supervision_tree(
-        memory,
-        (fs, table),
-        spawn_endpoint,
-        terminal_endpoint,
-        &programs,
-    );
+    let built = start_tree_with_clock(memory, (fs, table), endpoints, &programs, clock.as_ref());
     // The tree holds its own copies now; the pool stays, since window slices come from it.
     drop_capabilities(&[block_endpoint, data, transport, interrupt, run]);
-    if !built {
+    let Some(supervised) = built else {
         capability_delete(file_endpoint);
         return started;
-    }
-    if await_ready(spawn_endpoint, console, programs.len(), &mut started.early) {
+    };
+    if await_ready(spawn_endpoint, console, supervised, &mut started.early) {
         started.file_endpoint = Some(file_endpoint);
         started.refused = false;
     } else {
@@ -421,7 +417,8 @@ pub(super) const fn report() -> Grant {
     }
 }
 
-/// Take the tree's reports, saying each, until `ready` programs have said `READY`; `false` if the
+/// Take the tree's reports, saying each, until `ready` programs have said `READY` (the clock
+/// service in its own word); `false` if the
 /// tree said it could not build one or gave one up first. Anything else that comes is kept in
 /// `early`, in order, while there is room.
 fn await_ready(
@@ -431,7 +428,7 @@ fn await_ready(
     early: &mut [Option<(u64, u64, u64)>; EARLY_MAXIMUM],
 ) -> bool {
     await_reports(spawn_endpoint, console, ready, early, |w0, _| match w0 {
-        file_system_contract::READY => Some(true),
+        file_system_contract::READY | driver_process_contract::clock::READY => Some(true),
         supervision_contract::REPORT_FAILED | supervision_contract::REPORT_SUP_GAVE_UP => {
             Some(false)
         }

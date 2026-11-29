@@ -34,6 +34,7 @@ mod base_digest;
 mod boot_sequence;
 mod boot_steps;
 mod children;
+mod clock_tree;
 mod client_windows;
 mod endowment;
 mod fault;
@@ -54,6 +55,7 @@ use activation::{Activating, activate, copy_text, package_manager_parts, serve_i
 use announcement::*;
 pub use boot_sequence::boot;
 use children::*;
+use clock_tree::*;
 use client_windows::*;
 pub use endowment::{BootEndowment, MountedTreeGrant};
 use fault::*;

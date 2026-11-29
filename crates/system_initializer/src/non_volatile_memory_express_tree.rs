@@ -155,8 +155,9 @@ const DISK_TREE_MAPS: [Map; 3] = [
 ];
 
 /// **Start the supervision tree with the NVMe driver, the file service and the disk tree in it**,
-/// and wait until all four are ready; [`start_tree`](super::start_tree)'s arm for
-/// [`GrantedDisk::NonVolatileMemoryExpress`], whose disk tree pool is at `tree_pool`.
+/// and the clock service when `clock` is planned, and wait until every one is ready;
+/// [`start_tree`](super::start_tree)'s arm for [`GrantedDisk::NonVolatileMemoryExpress`], whose
+/// disk tree pool is at `tree_pool`.
 ///
 /// Name: provisional, minted 2026-11-29 (UTC) by lane/811-progenitor-nvme-arm.
 #[inline(never)]
@@ -164,9 +165,10 @@ pub(super) fn start_tree(
     g: &BootEndowment,
     memory: u64,
     (fs, table): (&nifefs::Fs<'static>, &str),
-    (spawn_endpoint, tree_pool): (u64, u64),
+    (spawn_endpoint, tree_pool, clock): (u64, u64, Option<&ClockService>),
     (terminal_endpoint, console): (u64, u64),
 ) -> TreeStarted {
+    let endpoints_out = (spawn_endpoint, terminal_endpoint);
     let mut started = TreeStarted::nothing();
     started.refused = true;
     let images = (
@@ -181,7 +183,7 @@ pub(super) fn start_tree(
         );
         drop_capabilities(&g.non_volatile_memory_express_disk);
         capability_delete(tree_pool);
-        start_supervision_tree(memory, (fs, table), spawn_endpoint, terminal_endpoint, &[]);
+        start_tree_with_clock(memory, (fs, table), endpoints_out, &[], clock);
         return started;
     };
     let endpoints = Endpoints::new(memory);
@@ -195,26 +197,21 @@ pub(super) fn start_tree(
     });
     let passed = endpoints.passed(g, &pages);
     let programs = programs((driver, server, disk_tree), &passed, pages.physical_address);
-    let built = start_supervision_tree(
-        memory,
-        (fs, table),
-        spawn_endpoint,
-        terminal_endpoint,
-        &programs,
-    );
+    let built = start_tree_with_clock(memory, (fs, table), endpoints_out, &programs, clock);
     // The tree holds its own copies now. The pools stay, since window slices come from them.
     drop_capabilities(&g.non_volatile_memory_express_disk);
     pages.drop();
     capability_delete(endpoints.control);
     capability_delete(endpoints.request);
-    let ready = built
-        && await_reports(
+    let ready = built.is_some_and(|supervised| {
+        await_reports(
             spawn_endpoint,
             console,
-            programs.len(),
+            supervised,
             &mut started.early,
             verdict,
-        );
+        )
+    });
     if let Some(confirmation) = confirmation {
         if ready {
             confirm_boot_slot(confirmation, memory, (fs, table), console);
@@ -236,12 +233,12 @@ pub(super) fn start_tree(
 }
 
 /// What one report from the tree means while it brings the disk up: a program ready, or the
-/// service refused. The admin process says ready in its own words; the others say
-/// [`file_system_contract::READY`]. Anything this boot cannot read refuses the service, since the
+/// service refused. The admin process says ready in its own words, and the clock service in its
+/// own word; the others say [`file_system_contract::READY`]. Anything this boot cannot read refuses the service, since the
 /// data plane and the disk tree each say a refusal in words of their own and may not exit after.
 fn verdict(w0: u64, [w1, w2]: [u64; 2]) -> Option<bool> {
     match w0 {
-        file_system_contract::READY => Some(true),
+        file_system_contract::READY | driver_process_contract::clock::READY => Some(true),
         supervision_contract::REPORT_CONSTRUCTION_AUTHORITY_DROPPED
         | supervision_contract::REPORT_SERVER_RAN
         | supervision_contract::REPORT_SUP_SAW_DEATH => None,
