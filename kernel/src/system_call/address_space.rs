@@ -18,6 +18,7 @@ pub(super) fn address_space_invoke(
     [a0, a1, a2]: [u64; 3],
 ) -> Result<i64, Error> {
     match method {
+        // `(virtual_address, mode, frame_slot)`, in `moho_abi`'s word order.
         moho_abi::address_space::MAP_INTO => {
             address_space_layout_into(capability, name, a0, a1, a2)
         }
@@ -40,14 +41,15 @@ pub(super) fn address_space_invoke(
         moho_abi::address_space::ADDRESS_WAIT | moho_abi::address_space::ADDRESS_WAKE => {
             address_space_address_wait(capability.rights, name, method, a0, a1, a2)
         }
-        _ => Err(Error::BadMethod),
+        _ => Err(Error::WrongObject),
     }
 }
 
-/// `AddressSpace::MAP_INTO`: map the frame in slot `a1` at `a0` in the space `name`, shaped by
-/// `a2` for a `PageFrame` (`MAP_READ_WRITE`, `MAP_CODE`, else read-only), and by the frame's
-/// rights for a `DeviceFrame` ([`device_flags`]). Either maps its whole run, one page per page the
-/// capability names, at `a0` onward. The other half of [`page_frame_map`].
+/// `AddressSpace::MAP_INTO`: map the frame in slot `frame_slot` at `va` in the space `name`, shaped
+/// by `mode` (`MAP_READ_ONLY`, `MAP_READ_WRITE` or `MAP_CODE`, which the dispatcher has already
+/// checked) under the frame rule, and for a `DeviceFrame` as [`device_flags`] says. Either maps its
+/// whole run, one page per page the capability names, at `a0` onward. The other half of
+/// [`page_frame_map`].
 ///
 /// Needs `WRITE` on the space and the shape's right on the frame. All or none: `BadPointer` for a
 /// run outside the user half or an unresolved space, `OutOfMemory` when page tables run out, and
@@ -61,28 +63,29 @@ pub(super) fn address_space_invoke(
 fn address_space_layout_into(
     capability: crate::capability_object::Capability,
     name: u64,
-    a0: u64,
-    a1: u64,
-    a2: u64,
+    va: u64,
+    mode: u64,
+    frame_slot: u64,
 ) -> Result<i64, Error> {
     if !capability.rights.allows(Rights::WRITE) {
         return Err(Error::NotPermitted);
     }
-    let va = a0;
     // The frame is read under the hold that maps and records it, so no sweep falls between the
     // read and the record (`revoke::MappingHold`). The space registry ranks above that hold.
     #[cfg(feature = "system_tests")]
     crate::delegation_pause::here(); // no lock held
     crate::user::with_user_address_space(name, |space| {
         let mut hold = crate::revoke::hold();
-        let frame = hold.current_capability(a1).map_err(|_| Error::NoSuchSlot)?;
+        let frame = hold
+            .current_capability(frame_slot)
+            .map_err(|_| Error::NoSuchSlot)?;
         let (phys, count, flags) = match frame.object {
             Object::DeviceFrame(phys, count) => {
-                (phys, count.get(), device_flags(frame.rights, a2)?)
+                (phys, count.get(), device_flags(frame.rights, mode)?)
             }
             Object::PageFrame(phys, count) => {
                 // Code is W^X (`user_code` is never writable), so it needs only READ.
-                let flags = match a2 {
+                let flags = match mode {
                     moho_abi::address_space::MAP_READ_WRITE => {
                         if !frame.rights.allows(Rights::WRITE) {
                             return Err(Error::NotPermitted);
@@ -95,6 +98,7 @@ fn address_space_layout_into(
                         }
                         page_tables::Flags::user_code()
                     }
+                    // `MAP_READ_ONLY`, the one mode left.
                     _ => {
                         if !frame.rights.allows(Rights::READ) {
                             return Err(Error::NotPermitted);
@@ -157,28 +161,29 @@ fn address_space_layout_into(
     })
 }
 
-/// **A `DeviceFrame`'s mapping, shaped by its rights**: device read/write with `WRITE`, device
-/// read-only with `READ` alone, so a holder can be given a status page whose writes would
-/// reprogram the device (an `e1000e`'s cause register, on the page that also holds its reset).
-/// Without `WRITE`, `a2` must be `MAP_READ_ONLY`: `MAP_READ_WRITE` is `NotPermitted` as it is
-/// for a `PageFrame`, and so is `MAP_CODE`, since no device page is executable. With `WRITE`,
-/// `a2` is not read: every caller that predates read-only device mappings passes 0, which is
-/// `MAP_READ_ONLY`, and still means read/write.
+/// **A `DeviceFrame`'s mapping, under the frame rule**: `MAP_READ_WRITE` needs `WRITE` and maps
+/// device read/write; `MAP_READ_ONLY` needs `READ` and maps device read-only even when the
+/// capability holds `WRITE`, so a holder can be given a status page whose writes would reprogram
+/// the device (an `e1000e`'s cause register, on the page that also holds its reset). `MAP_CODE` is
+/// `NotPermitted`, since no device page is executable.
 ///
 /// Name: provisional, minted 2026-11-29 (UTC) by lane/1181-e1000e-receives-by-interrupt.
-fn device_flags(rights: Rights, a2: u64) -> Result<page_tables::Flags, Error> {
-    if rights.allows(Rights::WRITE) {
-        Ok(page_tables::Flags::user_device())
-    } else if rights.allows(Rights::READ) && a2 == moho_abi::address_space::MAP_READ_ONLY {
-        Ok(page_tables::Flags::user_device_read_only())
-    } else {
-        Err(Error::NotPermitted)
+fn device_flags(rights: Rights, mode: u64) -> Result<page_tables::Flags, Error> {
+    match mode {
+        moho_abi::address_space::MAP_READ_WRITE if rights.allows(Rights::WRITE) => {
+            Ok(page_tables::Flags::user_device())
+        }
+        moho_abi::address_space::MAP_READ_ONLY if rights.allows(Rights::READ) => {
+            Ok(page_tables::Flags::user_device_read_only())
+        }
+        _ => Err(Error::NotPermitted),
     }
 }
 
 /// `AddressSpace::UNMAP`: take the page at `va` out of the space `name`, out of every core's TLB
 /// and out of the space's mapping record (DECISIONS §162 (whether a holder can give up a mapping),
-/// option A). Returns 0, or `BadPointer` when nothing is mapped there; no capability is read,
+/// option A). Returns 0, `BadPointer` for an address that is misaligned or outside the user half,
+/// or `InvalidArgument` when nothing is mapped there; no capability is read,
 /// consumed or changed (both as §162's 2026-10-05 amendment rules). The TLB flush is
 /// `mmu::unmap_user_at`'s, the function every revoke unmaps with. See nifeos/record:notes/unmap.md.
 ///
@@ -201,7 +206,7 @@ fn address_space_unmap(name: u64, va: u64) -> Result<i64, Error> {
         let unmapped = mmu::unmap_user_at(root, va);
         let forgotten = hold.forget_mapping_at(root, va);
         if unmapped.is_none() && forgotten.is_none() {
-            return Err(Error::BadPointer);
+            return Err(Error::InvalidArgument);
         }
         Ok(0)
     })
@@ -254,9 +259,9 @@ pub(super) fn unmap_run_prefix(
 }
 
 /// `AddressSpace::WAIT` and `WAKE`: the checks every address wait method shares, then the scheduler.
-/// The order of the refusals is the contract `moho_abi::address_space::ADDRESS_WAIT` states: the flags first
-/// (`BadMethod`, a form this kernel does not answer), then the right (`NotPermitted`), the address
-/// (`BadPointer`), and last whether the space is the caller's own (`WrongObject`).
+/// The dispatcher faults a flags word other than `PRIVATE | WIDTH_32_BITS` before it arrives; a
+/// direct caller passing one gets `InvalidArgument`, first. Then the right (`NotPermitted`), the
+/// address (`BadPointer`), and last whether the space is the caller's own (`InvalidArgument`).
 #[inline(never)]
 fn address_space_address_wait(
     rights: Rights,
@@ -267,7 +272,7 @@ fn address_space_address_wait(
     word: u64,
 ) -> Result<i64, Error> {
     if !moho_abi::address_wait::is_admitted(flags) {
-        return Err(Error::BadMethod);
+        return Err(Error::InvalidArgument);
     }
     if !rights.allows(Rights::READ) {
         return Err(Error::NotPermitted);
@@ -281,7 +286,7 @@ fn address_space_address_wait(
         return Err(Error::BadPointer);
     }
     if !sched::is_current_space(space) {
-        return Err(Error::WrongObject);
+        return Err(Error::InvalidArgument);
     }
     if method == moho_abi::address_space::ADDRESS_WAIT {
         // The expected value is the low 32 bits; the size admitted is 32 (§269).
@@ -293,7 +298,7 @@ fn address_space_address_wait(
 
 /// `AddressSpace::LIST`: one entry of what the space `name` has mapped, from `cursor` (0 to
 /// start). Writes the entry's `va` and kind to argument registers 1 and 2 and returns the next
-/// cursor, or `survey::DONE`; a foreign cursor is `BadPointer` (DECISIONS §114).
+/// cursor, or `survey::DONE`; a foreign cursor is `InvalidArgument`.
 #[inline(never)]
 fn address_space_list(frame: &mut TrapFrame, name: u64, cursor: u64) -> Result<i64, Error> {
     // A dead space lists as empty, not refused: the capability is real and never widened.
@@ -312,9 +317,8 @@ fn address_space_list(frame: &mut TrapFrame, name: u64, cursor: u64) -> Result<i
                 frame.set_arg(2, 0);
                 return Ok(moho_abi::survey::DONE as i64);
             }
-            // Only the caller's own word can be foreign; §114's 2026-10-06 addendum answers it
-            // `BadPointer`.
-            crate::revoke::Listing::ForeignCursor => return Err(Error::BadPointer),
+            // Only the caller's own word can be foreign.
+            crate::revoke::Listing::ForeignCursor => return Err(Error::InvalidArgument),
             crate::revoke::Listing::Entry(next, va) => {
                 if let Some((_, flags)) = crate::arch::mmu::translate_at(root, va) {
                     let kind = if flags.is_user_executable() {

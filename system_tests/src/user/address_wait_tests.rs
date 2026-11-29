@@ -254,9 +254,10 @@ fn a_waiter_whose_region_is_destroyed_leaves_the_address_wait_table() {
 }
 
 /// **Every form §269 reserves is refused, and so is every word a caller has no business naming**,
-/// each with the error `moho_abi::address_space::ADDRESS_WAIT` documents and in its order: a shared address wait or
-/// another size (`BadMethod`), a capability without `READ` (`NotPermitted`), a misaligned or
-/// kernel-half address (`BadPointer`), and a space that is not the caller's own (`WrongObject`).
+/// each in the kernel's order: a shared address wait or another size (`InvalidArgument` here, where
+/// the call skips the dispatcher, which faults such a caller), a capability without `READ`
+/// (`NotPermitted`), a misaligned or kernel-half address (`BadPointer`), and a space that is not
+/// the caller's own (`InvalidArgument`).
 ///
 /// The caller is this test, a kernel thread with no space of its own, so the last refusal is the
 /// one every well-formed call from it meets.
@@ -290,7 +291,7 @@ fn the_reserved_address_wait_forms_and_foreign_words_are_refused() {
         ] {
             assert_eq!(
                 call(reader, method, VA, flags, 0),
-                Err(Error::BadMethod),
+                Err(Error::InvalidArgument),
                 "method {method}: {what} was not refused as a form this kernel does not answer",
             );
         }
@@ -311,7 +312,7 @@ fn the_reserved_address_wait_forms_and_foreign_words_are_refused() {
         }
         assert_eq!(
             call(reader, method, VA, good, 0),
-            Err(Error::WrongObject),
+            Err(Error::InvalidArgument),
             "method {method}: a word in a space that is not the caller's own was not refused",
         );
     }

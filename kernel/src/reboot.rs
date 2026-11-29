@@ -2,7 +2,7 @@
 //! the machine is a kernel object the progenitor hands out).
 //!
 //! Its one method, [`moho_abi::reboot::REBOOT`], runs `arch::reboot` and nothing board-specific, and
-//! returns only if the firmware refused, with one of four portable `moho_abi::Error`s. It syncs no
+//! returns only if the firmware refused, with one of four portable reasons in word 1. It syncs no
 //! filesystem (`reboot` sends `SYNC` first), quiesces no device and writes no PMIC: a board whose
 //! power controller is the reset is asked through its PMIC route, a process `reboot` calls before
 //! this object (§251, "A board's PMIC route runs in userspace"). See nifeos/record:notes/board-reboot.md.

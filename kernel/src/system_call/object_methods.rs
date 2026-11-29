@@ -15,7 +15,8 @@ use super::*;
 /// table, or a caller no longer waiting), so the server can undo what it minted.
 ///
 /// Out of line, handed the system call's own registers, and looking the Reply up again, so the arm in
-/// [`invoke`] is a jump; plain `REPLY` stays inline.
+/// [`invoke`] is a jump; plain `REPLY` stays inline. Any other method the interface defines is
+/// `WrongObject`: it names another kind of object.
 #[inline(never)]
 pub(super) fn reply_other(
     slot: u64,
@@ -25,11 +26,11 @@ pub(super) fn reply_other(
     carried: u64,
 ) -> Result<i64, Error> {
     if method != moho_abi::reply::REPLY_CAPABILITY {
-        return Err(Error::BadMethod);
+        return Err(Error::WrongObject);
     }
     let reply = sched::current_capability(slot).map_err(|_| Error::NoSuchSlot)?;
     let Object::Reply(tid) = reply.object else {
-        return Err(Error::BadMethod);
+        return Err(Error::WrongObject);
     };
     // As for `REPLY`: minted WRITE-only and without GRANT.
     if !reply.rights.allows(Rights::WRITE) {
@@ -101,18 +102,21 @@ pub(super) fn notification_invoke(
             sched::notification_bind(id, tid)?;
             Ok(0)
         }
-        _ => Err(Error::BadMethod),
+        _ => Err(Error::WrongObject),
     }
 }
 
 /// `Reboot::REBOOT` (DECISIONS §251 (restarting the machine is a kernel object the progenitor
-/// hands out)): restart the machine, or answer one of the four `moho_abi::Error::Reset…` reasons for
-/// not. See kernel/src/reboot.rs.
+/// hands out)): restart the machine, or answer 0 with one of the four `moho_abi::reboot` reasons
+/// for not in word 1. See kernel/src/reboot.rs.
 #[inline(never)]
-pub(super) fn reboot_invoke(method: u64) -> Result<i64, Error> {
+pub(super) fn reboot_invoke(frame: &mut TrapFrame, method: u64) -> Result<i64, Error> {
     match method {
-        moho_abi::reboot::REBOOT => Err(crate::reboot::restart()),
-        _ => Err(Error::BadMethod),
+        moho_abi::reboot::REBOOT => {
+            frame.set_arg(1, crate::reboot::restart());
+            Ok(0)
+        }
+        _ => Err(Error::WrongObject),
     }
 }
 
@@ -144,17 +148,18 @@ pub(super) fn timer_invoke(
             Ok(0)
         }
         moho_abi::timer::CANCEL => sched::timer_cancel(id).map(i64::from),
-        _ => Err(Error::BadMethod),
+        _ => Err(Error::WrongObject),
     }
 }
 
 /// `Rendezvous::BADGE`: **mint a badged copy of an endpoint**. The copy names `ep` with the
 /// holder's own `rights` and `new_badge`, in a free slot of the caller's table, and returns the
-/// slot; `OutOfMemory` when the table is full.
+/// slot; `TableFull` when the table is full.
 ///
-/// `NotPermitted` without `GRANT` (minting a delegatable view is delegation, the gate `SEND_CAPABILITY`
-/// uses), for a zero badge, or for an already-badged source: a badge is set once and never
-/// changed, seL4's rule, so a server can trust the badge it is delivered.
+/// `NotPermitted` without `GRANT` (minting a delegatable view is delegation, the gate
+/// `SEND_CAPABILITY` uses), `InvalidArgument` for a zero badge, and `WrongState` for an
+/// already-badged source: a badge is set once and never changed, seL4's rule, so a server can trust
+/// the badge it is delivered.
 #[inline(never)]
 pub(super) fn rendezvous_badge(
     ep: sched::RendezvousId,
@@ -162,13 +167,19 @@ pub(super) fn rendezvous_badge(
     held_badge: u64,
     new_badge: u64,
 ) -> Result<i64, Error> {
-    if !rights.allows(Rights::GRANT) || new_badge == 0 || held_badge != 0 {
+    if !rights.allows(Rights::GRANT) {
         return Err(Error::NotPermitted);
+    }
+    if new_badge == 0 {
+        return Err(Error::InvalidArgument);
+    }
+    if held_badge != 0 {
+        return Err(Error::WrongState);
     }
     let slot = sched::grant(crate::capability_object::rendezvous_capability_badged(
         ep, rights, new_badge,
     ))
-    .map_err(|_| Error::OutOfMemory)?;
+    .map_err(|_| Error::TableFull)?;
     Ok(slot as i64)
 }
 
@@ -196,17 +207,17 @@ pub(super) fn process_invoke(
             sched::destroy_process(pid)?;
             Ok(0)
         }
-        _ => Err(Error::BadMethod),
+        _ => Err(Error::WrongObject),
     }
 }
 
 /// `Interrupt::WAIT`: block on the endpoint the kernel routed this interrupt to; the interrupt
 /// arrives
-/// as a message (`sched::interrupt_notify`). `WrongObject` when the line has no route.
+/// as a message (`sched::interrupt_notify`). `WrongState` when the line has no route.
 #[inline(never)]
 #[doc(alias = "irq")]
 pub(super) fn interrupt_wait(frame: &mut TrapFrame, intid: u32) -> Result<i64, Error> {
-    let ep = sched::interrupt_route(intid).ok_or(Error::WrongObject)?;
+    let ep = sched::interrupt_route(intid).ok_or(Error::WrongState)?;
     let m = sched::ipc_receive(ep);
     // Unconditional: a bound notification's wake carries `BOUND` and its word here, and an
     // interrupt's mailbox has zeros in both, which an unbound driver reads as before.
@@ -226,18 +237,20 @@ pub(super) fn interrupt_acknowledge(intid: u32) -> Result<i64, Error> {
 }
 
 /// `VirtualIo`'s four register-level methods (`READ_REGISTER`, `WRITE_REGISTER`, `SETUP_QUEUE`,
-/// `NOTIFY`). `DeviceRefused` for a DMA address outside the device's confinement.
+/// `NOTIFY`). `DeviceRefused` for a DMA address outside the device's confinement, `WrongState` for
+/// a queue that was never set up, and `InvalidArgument` for any other argument the device refuses.
 #[inline(never)]
 pub(super) fn virtual_io_invoke(id: u64, method: u64, a0: u64, a1: u64) -> Result<i64, Error> {
     use crate::virtual_io::TransportError;
     let map = |e: TransportError| match e {
         TransportError::DmaEscape => Error::DeviceRefused,
-        _ => Error::WrongObject,
+        TransportError::QueueNotSetUp => Error::WrongState,
+        TransportError::NoDevice | TransportError::BadQueue => Error::InvalidArgument,
     };
     match method {
         moho_abi::virtual_io::READ_REGISTER => crate::virtual_io::read_register(id, a0)
             .map(|v| v as i64)
-            .ok_or(Error::WrongObject),
+            .ok_or(Error::InvalidArgument),
         moho_abi::virtual_io::WRITE_REGISTER => {
             crate::virtual_io::write_register(id, a0, a1 as u32)
                 .map(|_| 0)
@@ -251,7 +264,7 @@ pub(super) fn virtual_io_invoke(id: u64, method: u64, a0: u64, a1: u64) -> Resul
         moho_abi::virtual_io::NOTIFY => crate::virtual_io::notify(id, a0 as u16)
             .map(|_| 0)
             .map_err(map),
-        _ => Err(Error::BadMethod),
+        _ => Err(Error::WrongObject),
     }
 }
 
@@ -278,6 +291,6 @@ pub(super) fn port_range_invoke(
             crate::revoke::revoke_port_range_from_others(base, count);
             Ok(0)
         }
-        _ => Err(Error::BadMethod),
+        _ => Err(Error::WrongObject),
     }
 }

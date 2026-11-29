@@ -54,9 +54,9 @@ pub fn survey(slot: u64, cursor: u64) -> (i64, u64, u64) {
 /// [`survey`] is. `record` picks which per-thread fact lands in the third word (see
 /// [`moho_abi::survey::record`]); a caller wanting two facts walks twice and joins on the tid.
 ///
-/// A negative first word is an [`moho_abi::Error`], and two are not an empty domain: `NotPermitted`
-/// (the capability lacks `ENUMERATE`) and `BadMethod` (a record this kernel does not answer, as a
-/// program built against a later kernel gets). A caller must print either as a refusal.
+/// A negative first word is an [`moho_abi::Error`], not an empty domain: `NotPermitted` (the
+/// capability lacks `ENUMERATE`). A caller must print it as a refusal. A record this kernel does
+/// not define faults the caller (`moho_abi::fault::EVENT_ARGUMENT`) rather than answering.
 ///
 /// Name: ratified 2026-11-20 (UTC).
 pub fn survey_record(slot: u64, cursor: u64, record: u64) -> (i64, u64, u64) {

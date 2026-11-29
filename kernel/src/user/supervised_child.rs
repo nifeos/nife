@@ -90,15 +90,15 @@ pub const FAULT_STUB: &[u32] = &x86_programs::fault(FAULT_ADDRESS as u32);
 #[cfg(target_arch = "aarch64")]
 #[cfg_attr(not(feature = "system_tests"), allow(dead_code))]
 pub const REPORT_STUB: &[u32] = &[
-    0xD280_0000,                                   // movz x0, #0            (slot 0)
-    0xD280_0001,                                   // movz x1, #0            (rendezvous::SEND)
+    0xD280_0000, // movz x0, #0            (slot 0)
+    0xD280_0001 | ((moho_abi::rendezvous::SEND as u32) << 5), // movz x1, #SEND
     0xD280_0000 | ((REPORT_WORD as u32) << 5) | 2, // movz x2, #REPORT_WORD
-    0xD280_0003,                                   // movz x3, #0
-    0xD280_0004,                                   // movz x4, #0
+    0xD280_0003, // movz x3, #0
+    0xD280_0004, // movz x4, #0
     0xD280_0000 | ((moho_abi::SYSTEM_CALL_INVOKE as u32) << 5) | 8, // movz x8, #SYSTEM_CALL_INVOKE
-    0xD400_0001,                                   // svc #0                 (SEND)
-    0xD280_0008,                                   // movz x8, #0            (SYSTEM_CALL_EXIT)
-    0xD400_0001,                                   // svc #0                 (exit)
+    0xD400_0001, // svc #0                 (SEND)
+    0xD280_0008, // movz x8, #0            (SYSTEM_CALL_EXIT)
+    0xD400_0001, // svc #0                 (exit)
 ];
 /// [`REPORT_STUB`] on riscv64.
 ///
@@ -106,15 +106,15 @@ pub const REPORT_STUB: &[u32] = &[
 #[cfg(target_arch = "riscv64")]
 #[cfg_attr(not(feature = "system_tests"), allow(dead_code))]
 pub const REPORT_STUB: &[u32] = &[
-    0x0000_0513,                                // li a0, 0            (slot 0)
-    0x0000_0593,                                // li a1, 0            (rendezvous::SEND)
-    0x0000_0613 | ((REPORT_WORD as u32) << 20), // li a2, REPORT_WORD
-    0x0000_0693,                                // li a3, 0
-    0x0000_0713,                                // li a4, 0
+    0x0000_0513,                                               // li a0, 0            (slot 0)
+    0x0000_0593 | ((moho_abi::rendezvous::SEND as u32) << 20), // li a1, SEND
+    0x0000_0613 | ((REPORT_WORD as u32) << 20),                // li a2, REPORT_WORD
+    0x0000_0693,                                               // li a3, 0
+    0x0000_0713,                                               // li a4, 0
     0x0000_0893 | ((moho_abi::SYSTEM_CALL_INVOKE as u32) << 20), // li a7, SYSTEM_CALL_INVOKE
-    0x0000_0073,                                // ecall               (SEND)
+    0x0000_0073,                                               // ecall               (SEND)
     0x0000_0893 | ((moho_abi::SYSTEM_CALL_EXIT as u32) << 20), // li a7, SYSTEM_CALL_EXIT
-    0x0000_0073,                                // ecall               (exit)
+    0x0000_0073,                                               // ecall               (exit)
 ];
 /// [`REPORT_STUB`] on `x86_64`.
 ///
@@ -161,7 +161,7 @@ pub fn spawn(
     capabilities: &[Capability],
     fault: Option<Capability>,
 ) -> Result<crate::thread::ThreadId, &'static str> {
-    let aspace = user_address_space_create(region).ok_or("no address space for the child")?;
+    let aspace = user_address_space_create(region).map_err(|_| "no address space for the child")?;
     let code_phys = code_page(region, stub).ok_or("no code page for the child")?;
     user_address_space_map(
         aspace,
@@ -182,7 +182,8 @@ pub fn spawn(
     )
     .map_err(|_| "could not map the child's stack")?;
 
-    let tid = crate::sched::create_thread_control_block(region).ok_or("no TCB for the child")?;
+    let tid =
+        crate::sched::create_thread_control_block(region).map_err(|_| "no TCB for the child")?;
     for (want, &capability) in capabilities.iter().enumerate() {
         let slot = insert_capability(tid, capability, None)
             .map_err(|_| "no room for one of the child's capabilities")?;

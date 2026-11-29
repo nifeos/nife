@@ -607,7 +607,10 @@ fn attempt_refused(w: &Wiring, refuser: Unstarted, v2: &static_elf::Elf, corpses
     // The refuser's exit is the only death possible here: the incumbent is quiesced and alive, and
     // the client is parked on the service endpoint's sender queue with nobody receiving.
     let (event, _) = collect_corpse(w.faultep, corpses);
-    if event == moho_abi::fault::EVENT_FAULT {
+    if matches!(
+        event,
+        moho_abi::fault::EVENT_FAULT | moho_abi::fault::EVENT_ARGUMENT
+    ) {
         bail(101)
     }
     send(

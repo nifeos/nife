@@ -133,22 +133,23 @@ fn start(_a0: u64, _a1: u64, _a2: u64) -> ! {
     // **Why not, in words** (calef's ruling on §251's amendment, item 3): the kernel answers one
     // of four portable reasons, and the firmware's raw code is on the kernel console above.
     let answer = user_mode_runtime::reboot(REBOOT_SLOT);
-    let reason: &[u8] = match moho_abi::Error::try_from(answer).ok() {
-        Some(moho_abi::Error::NoResetMechanism) => {
+    let reason: &[u8] = match u64::try_from(answer) {
+        Ok(moho_abi::reboot::NO_RESET_MECHANISM) => {
             b"reboot: not restarted: this machine has no reset route the kernel can ask\n"
         }
-        Some(moho_abi::Error::ResetNotSupported) => {
+        Ok(moho_abi::reboot::RESET_NOT_SUPPORTED) => {
             b"reboot: not restarted: the firmware does not offer a reset\n"
         }
-        Some(moho_abi::Error::ResetDenied) => {
+        Ok(moho_abi::reboot::RESET_DENIED) => {
             b"reboot: not restarted: the firmware refused the reset\n"
         }
-        Some(moho_abi::Error::ResetDidNotHappen) => {
+        Ok(moho_abi::reboot::RESET_DID_NOT_HAPPEN) => {
             b"reboot: not restarted: the reset was asked for and the machine is still running\n"
         }
-        _ => {
-            b"reboot: not restarted: the kernel answered with an error this program does not know\n"
+        Ok(_) => {
+            b"reboot: not restarted: the kernel answered a reason this program does not know\n"
         }
+        Err(_) => b"reboot: not restarted: the kernel refused the call\n",
     };
     write_on(if has_diag { DIAG_SLOT } else { REPORT }, reason);
     if has_diag {

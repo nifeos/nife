@@ -13,15 +13,16 @@ Replayed red on aarch64 on 2026-11-29 (UTC).
 Nothing here is architecture-specific, so one patch serves every leg.
 
 diff --git a/kernel/src/system_call/address_space.rs b/kernel/src/system_call/address_space.rs
-index 0b5adc400e..073094f3bf 100644
 --- a/kernel/src/system_call/address_space.rs
 +++ b/kernel/src/system_call/address_space.rs
-@@ -167,7 +167,7 @@ fn address_space_layout_into(
- fn device_flags(rights: Rights, a2: u64) -> Result<page_tables::Flags, Error> {
-     if rights.allows(Rights::WRITE) {
-         Ok(page_tables::Flags::user_device())
--    } else if rights.allows(Rights::READ) && a2 == moho_abi::address_space::MAP_READ_ONLY {
-+    } else if rights.allows(Rights::READ) && a2 != moho_abi::address_space::MAP_CODE {
-         Ok(page_tables::Flags::user_device_read_only())
-     } else {
-         Err(Error::NotPermitted)
+@@ -170,7 +170,9 @@ fn device_flags(rights: Rights, mode: u64) -> Result<page_tables::Flags, Error>
+         moho_abi::address_space::MAP_READ_WRITE if rights.allows(Rights::WRITE) => {
+             Ok(page_tables::Flags::user_device())
+         }
+-        moho_abi::address_space::MAP_READ_ONLY if rights.allows(Rights::READ) => {
++        moho_abi::address_space::MAP_READ_ONLY | moho_abi::address_space::MAP_READ_WRITE
++            if rights.allows(Rights::READ) =>
++        {
+             Ok(page_tables::Flags::user_device_read_only())
+         }
+         _ => Err(Error::NotPermitted),

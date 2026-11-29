@@ -856,9 +856,12 @@ fn validate_and_shadow(
 pub(crate) enum TransportError {
     /// No such device id.
     NoDevice,
-    /// The queue does not fit in the DMA region, `QUEUE_NUM_MAX` is too small, or the queue is in
-    /// range but was never set up, so it has no doorbell to ring (milestone 112).
+    /// The queue is out of range, does not fit in the DMA region, or `QUEUE_NUM_MAX` is too small.
     BadQueue,
+    /// The queue is in range but was never set up, so it has no doorbell to ring (milestone 112).
+    ///
+    /// Name: provisional, minted 2026-11-29 (UTC) by lane/1128-step-10-numbers-and-refusals.
+    QueueNotSetUp,
     /// **A descriptor pointed outside the driver's DMA region.** The device was NOT told to go.
     DmaEscape,
 }
@@ -993,7 +996,7 @@ pub(crate) fn notify(id: u64, queue: u16) -> Result<(), TransportError> {
 
     // An in-range queue may still be unconfigured, and then has no doorbell.
     if !dev.transport.is_doorbell_ready(queue) {
-        return Err(TransportError::BadQueue);
+        return Err(TransportError::QueueNotSetUp);
     }
 
     let block = queue_block(queue);

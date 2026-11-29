@@ -55,14 +55,15 @@ pub(super) fn memory_region_invoke(
         // `ENUMERATE` alone, checked inside: learning what a budget went to is not the authority
         // to spend it (DECISIONS §225 (`free` sees the machine and your share)).
         moho_abi::memory_region::USAGE => memory_region_usage(capability, region, a0),
-        _ => Err(Error::BadMethod),
+        _ => Err(Error::WrongObject),
     }
 }
 
 /// `MemoryRegion::MAP`: retype a page out of the region and map it, writable, at `va` in the
-/// caller's own address space. The page and any page tables come from the region, so the kernel
-/// allocates nothing. Returns 0; `BadPointer` for a `va` that cannot be mapped, `OutOfMemory` when
-/// the region or the mapping record cannot be paid for.
+/// caller's own address space. The mode word must be `MAP_READ_WRITE`, which the dispatcher has
+/// already checked, so it is not passed here. The page and any page tables come from the region, so
+/// the kernel allocates nothing. Returns 0; `BadPointer` for a `va` that cannot be mapped,
+/// `OutOfMemory` when the region or the mapping record cannot be paid for.
 ///
 /// Context: takes the mapping hold ([`MappingHold`](crate::revoke::MappingHold), `MAPPINGS`) across
 /// the retype, the map and the record, so a `DESTROY` either refuses the retype or finds the
@@ -112,9 +113,9 @@ pub(super) fn memory_region_map(region: u64, va: u64) -> Result<i64, Error> {
 
 /// `MemoryRegion::RETYPE`: retype `requested` pages (`0` meaning one) into one `PageFrame`
 /// capability over the run (§102 (a Frame names a run of pages)), mapped nowhere yet. Returns the
-/// slot; `OutOfMemory` when the region or the table is full. The frame carries the budget's
-/// rights and no others (milestone 824 (a retype mints no right its budget lacks)), so `GRANT` is
-/// delegated down the budget tree and never minted at a leaf.
+/// slot; `OutOfMemory` when the region is short, and `TableFull` when the caller's table is full.
+/// The frame carries the budget's rights and no others (milestone 824 (a retype mints no right its
+/// budget lacks)), so `GRANT` is delegated down the budget tree and never minted at a leaf.
 ///
 /// # BUGS
 ///
@@ -132,20 +133,21 @@ pub(super) fn memory_region_retype(
     let count = core::num::NonZeroU64::new(count).ok_or(Error::OutOfMemory)?;
     // `mint_child`, the inheriting mint `split_never_widens_rights` proves.
     let slot = sched::grant(capability.mint_child(Object::PageFrame(phys, count)))
-        .map_err(|_| Error::OutOfMemory)?;
+        .map_err(|_| Error::TableFull)?;
     Ok(slot as i64)
 }
 
 /// `MemoryRegion::SPLIT`: carve a child region of `count` pages off this one, so a spawner can
-/// give each child its own reclaimable region. Returns the child's slot; `OutOfMemory` when the
-/// region or the caller's table is full, with the parent left as it was.
+/// give each child its own reclaimable region. Returns the child's slot, or, with the parent left
+/// as it was: `OutOfMemory` when the region is short, `SystemTableFull` when the region table is
+/// full (or the subtree at its region ceiling), and `TableFull` when the caller's table is full.
 #[inline(never)]
 pub(super) fn memory_region_split(
     capability: crate::capability_object::Capability,
     region: u64,
     count: u64,
 ) -> Result<i64, Error> {
-    let child = crate::memory_region::split(region, count).ok_or(Error::OutOfMemory)?;
+    let child = crate::memory_region::split(region, count)?;
     // A fresh mint, so it must not widen by hand: the child gets this capability's rights,
     // never more (`split_never_widens_rights` proves `mint_child`). A full table gives the child
     // back; it is childless and at the top of the parent's watermark, so `destroy` undoes it.
@@ -154,22 +156,23 @@ pub(super) fn memory_region_split(
         Ok(slot) => Ok(slot as i64),
         Err(_) => {
             crate::memory_region::destroy(child);
-            Err(Error::OutOfMemory) // capability table full
+            Err(Error::TableFull)
         }
     }
 }
 
 /// `MemoryRegion::DESTROY`: reclaim this region and every object retyped from it, and return the
-/// memory (§16 (object revocation)). `NotPermitted` while a live thread occupies it or while it
+/// memory (§16 (object revocation)). `WrongState` while a live thread occupies it or while it
 /// has children. Every capability to a reclaimed object is stale on its next use.
 #[inline(never)]
 pub(super) fn memory_region_destroy(region: u64) -> Result<i64, Error> {
-    sched::reclaim_region(region).map_err(|_| Error::NotPermitted)?;
+    sched::reclaim_region(region).map_err(|_| Error::WrongState)?;
     Ok(0)
 }
 
-/// `MemoryRegion::USAGE`: how many pages of the region went to `record`. Needs `ENUMERATE`;
-/// `BadMethod` for an unknown record, checked before the region is looked up, and `Gone` for a
+/// `MemoryRegion::USAGE`: how many pages of the region went to `record`. Needs `ENUMERATE`. The
+/// dispatcher faults a `record` that is not a `moho_abi::usage` record before it arrives; a direct
+/// caller passing one gets `InvalidArgument`, checked before the region is looked up. `Gone` for a
 /// region that no longer resolves.
 #[inline(never)]
 pub(super) fn memory_region_usage(
@@ -181,7 +184,7 @@ pub(super) fn memory_region_usage(
         return Err(Error::NotPermitted);
     }
     if !moho_abi::usage::is_known(record) {
-        return Err(Error::BadMethod);
+        return Err(Error::InvalidArgument);
     }
     crate::memory_region::usage_record(region, record)
         .map(|pages| pages as i64)

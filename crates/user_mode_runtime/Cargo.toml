@@ -39,7 +39,9 @@ manual_let_else = "warn"
 doc_markdown = "warn"
 
 [dependencies]
-moho_abi = { version = "0.1.0-pre.1", git = "https://github.com/nifeos/moho_abi", rev = "929c73ad3e20275e6806cc0d258d1c05e13bae47" }
+# `unstable` builds the reboot object, so every program built on this crate may name it
+# (decision 1128 step 10).
+moho_abi = { version = "0.1.0-pre.1", git = "https://github.com/nifeos/moho_abi", rev = "c4032173dfb35e5bc9397c13cecad6307b352aad", features = ["unstable"] }
 address_space_layout = { version = "0.1.0", git = "https://github.com/partsfoundry/address_space_layout", rev = "02d497b62915c1fb133ef1de6e76598fa51e67fe" }
 # The clock contract, for `NANOSECONDS_PER_SECOND` in `monotonic_nanoseconds`. Dependency-free and
 # no_std.

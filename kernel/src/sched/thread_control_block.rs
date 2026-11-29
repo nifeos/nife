@@ -9,15 +9,16 @@ use super::*;
 
 /// Retype a TCB out of `region`: an embryo thread, page-resident in a page of the creator's own
 /// untyped, in the thread table but on no queue and not runnable. Returns its `ThreadId` (what an
-/// `Object::ThreadControlBlock` capability carries), or `None` if the region is out of budget or
-/// the table is full.
-pub fn create_thread_control_block(region: u64) -> Option<ThreadId> {
+/// `Object::ThreadControlBlock` capability carries), `OutOfMemory` if the region is out of
+/// budget, or `SystemTableFull` if the thread table is full.
+pub fn create_thread_control_block(region: u64) -> Result<ThreadId, moho_abi::Error> {
     let page =
-        crate::memory_region::retype_object_page(region, crate::memory_region::ObjectKind::Thread)?;
+        crate::memory_region::retype_object_page(region, crate::memory_region::ObjectKind::Thread)
+            .ok_or(moho_abi::Error::OutOfMemory)?;
     let mut guard = IPC_TABLES.lock();
     let Some(sched) = guard.as_mut() else {
         crate::memory_region::release_object(region, crate::memory_region::ObjectKind::Thread);
-        return None;
+        return Err(moho_abi::Error::SystemTableFull);
     };
     let name = sched.threads.insert_from_page(page, |tid| {
         let mut t = Thread::embryo();
@@ -33,16 +34,17 @@ pub fn create_thread_control_block(region: u64) -> Option<ThreadId> {
     if name.is_none() {
         crate::memory_region::release_object(region, crate::memory_region::ObjectKind::Thread);
     }
-    name
+    name.ok_or(moho_abi::Error::SystemTableFull)
 }
 
 /// Install a kernel-minted `capability` into the embryo `tid`'s table: its initial authority, one
 /// slot at a time before it runs. Returns the slot it landed in; refuses a non-embryo.
 ///
 /// `target` is `None` for the first free slot, or `Some(slot)` for a specific free one (the
-/// reserved fault slot); an occupied or out-of-range target is `OutOfMemory`, so a reservation is
-/// never overwritten. A copy of a capability the spawner holds goes through
-/// [`thread_control_block_delegate_capability`] instead ([`Delegation`] has why).
+/// reserved fault slot); an occupied target is `SlotOccupied` and one past the table
+/// `InvalidArgument`, so a reservation is never overwritten; a full table is `TableFull`. A copy of
+/// a capability the spawner holds goes through [`thread_control_block_delegate_capability`] instead
+/// ([`Delegation`] has why).
 ///
 /// Name: provisional, minted 2026-10-27 (UTC) by lane capability-sweep-3. Spelled out from
 /// `thread_control_block_insert_capability` under the capability ruling of 2026-10-06 (UTC).
@@ -90,13 +92,18 @@ pub(super) fn thread_control_block_insert_from(
         .get_mut_with_capabilities(tid)
         .ok_or(moho_abi::Error::NoSuchSlot)?;
     if t.handshake.state != State::Embryo {
-        return Err(moho_abi::Error::WrongObject);
+        return Err(moho_abi::Error::WrongState);
     }
     let landed = match target {
         None => capabilities.lock().insert(capability),
         Some(slot) => capabilities.lock().insert_at(slot, capability),
     }
-    .map_err(|_| moho_abi::Error::OutOfMemory)?;
+    .map_err(|refusal| match refusal {
+        capability_table::Error::SlotOccupied => moho_abi::Error::SlotOccupied,
+        // `insert_at`'s answer for a slot past the end of the table.
+        capability_table::Error::NoSuchSlot => moho_abi::Error::InvalidArgument,
+        _ => moho_abi::Error::TableFull,
+    })?;
     // Cached for the context switch, which reads one field, not the table; `sched::grant` is the
     // other place a port capability enters a thread. Only the last of several ranges is kept (no consumer holds two), and one delegated
     // later by `SEND_CAPABILITY` is not cached. A `PortRange` without `WRITE` grants nothing: the TSS
@@ -132,10 +139,11 @@ pub fn supervise_current_thread(ep: RendezvousId, label: u64) {
     }
 }
 
-/// Start the embryo `tid` with `args` in its first registers: refuses with `WrongObject` a TCB that
-/// is not an embryo, and with `NotPermitted` one with no bound address space or no entry, since a
-/// half-built thread must never run; `Gone` for a member of an ended process. On success the
-/// thread gets its kernel stack and entry context and is placed by the power of two choices.
+/// Start the embryo `tid` with `args` in its first registers: refuses with `WrongState` a TCB that
+/// is not an embryo, or one with no bound address space or no entry, since a half-built thread must
+/// never run; `SystemTableFull` when no kernel stack is to be had; `Gone` for a member of an ended
+/// process. On success the thread gets its kernel stack and entry context and is placed by the
+/// power of two choices.
 pub fn start_thread_control_block(tid: ThreadId, args: [u64; 4]) -> Result<(), moho_abi::Error> {
     // Built before `IPC_TABLES` is taken: it maps pages and allocates frames, which other cores'
     // IPC would wait behind (nifeos/record:notes/job-mix/null-system-call-under-load.md). Declared before the guard,
@@ -157,11 +165,11 @@ pub fn start_thread_control_block(tid: ThreadId, args: [u64; 4]) -> Result<(), m
         .ok_or(moho_abi::Error::NoSuchSlot)?;
 
     if t.handshake.state != State::Embryo {
-        return Err(moho_abi::Error::WrongObject); // already started (or not a TCB)
+        return Err(moho_abi::Error::WrongState); // already started
     }
     // Whole, or refuse: without a space or an entry it would drop to user mode with no code.
     if t.space.is_none() || t.entry.0 == 0 {
-        return Err(moho_abi::Error::NotPermitted); // configure it first
+        return Err(moho_abi::Error::WrongState); // configure it first
     }
 
     // The spawn-slot convention (§26 (the fault endpoint)): a `Rendezvous` capability in the
@@ -180,7 +188,7 @@ pub fn start_thread_control_block(tid: ThreadId, args: [u64; 4]) -> Result<(), m
 
     t.start_args = args; // the child's four start words
     let Some(stack) = stack else {
-        return Err(moho_abi::Error::OutOfMemory); // no kernel stack to be had
+        return Err(moho_abi::Error::SystemTableFull); // no kernel stack to be had
     };
     t.arm_for_start(stack);
     t.handshake.state = State::Ready;

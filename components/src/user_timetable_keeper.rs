@@ -175,7 +175,12 @@ fn start(image_len: u64, _a1: u64, _a2: u64) -> ! {
         let Message {
             w0: event, w1: tid, ..
         } = receive_message(e).into_message();
-        let death = event == moho_abi::fault::EVENT_EXIT || event == moho_abi::fault::EVENT_FAULT;
+        let death = matches!(
+            event,
+            moho_abi::fault::EVENT_EXIT
+                | moho_abi::fault::EVENT_FAULT
+                | moho_abi::fault::EVENT_ARGUMENT
+        );
         if death && reaped(e, tid) {
             break;
         }

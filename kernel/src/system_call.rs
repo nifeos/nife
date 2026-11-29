@@ -17,6 +17,7 @@ use crate::sched;
 // The methods, one child module per object family, for §282 (when a file is split, the parent
 // becomes an index).
 mod address_space;
+mod arguments;
 mod memory_region;
 mod object_methods;
 mod page_frame;
@@ -61,44 +62,63 @@ pub(crate) fn dispatch(frame: &mut TrapFrame) {
     #[cfg(any(test, feature = "ipc_stack_depth"))]
     let method = frame.arg(1);
 
-    // `exit` never comes back, so it is not part of the result-writing path below.
-    if nr == moho_abi::SYSTEM_CALL_EXIT {
-        sched::exit();
-    }
-    // Ends this thread only, and like `exit` never comes back.
-    if nr == moho_abi::SYSTEM_CALL_EXIT_THREAD {
-        sched::exit_thread(frame.arg(0));
-    }
-
-    let result: Result<i64, Error> = match nr {
-        moho_abi::SYSTEM_CALL_YIELD => {
-            sched::yield_now();
-            Ok(0)
+    // `INVOKE` first, since it carries the IPC round trip: an undefined method or a stray bit in
+    // words 2 to 5 faults the caller before any object is looked up (decision 1128 step 10).
+    let result: Result<i64, Error> = if nr == moho_abi::SYSTEM_CALL_INVOKE {
+        let method = frame.arg(1);
+        let words = [frame.arg(2), frame.arg(3), frame.arg(4), frame.arg(5)];
+        let Some(definition) = arguments::method_definition(method) else {
+            arguments::argument_fault(frame, nr, method, 0);
+        };
+        if !definition.admits(words) {
+            let wrong = arguments::wrong_method_words(definition, words);
+            arguments::argument_fault(frame, nr, method, wrong);
         }
-        // An empty slot is not an error: a loader recycling slots need not track emptiness.
-        moho_abi::SYSTEM_CALL_CAPABILITY_DELETE => {
-            let _ = sched::delete_current_capability(frame.arg(0));
-            Ok(0)
-        }
-        moho_abi::SYSTEM_CALL_INVOKE => invoke(
-            frame,
+        invoke(frame, frame.arg(0), method, words[0], words[1], words[2])
+    } else {
+        let Some(bits) = arguments::system_call_bits(nr) else {
+            arguments::argument_fault(frame, nr, 0, 0);
+        };
+        let words = [
             frame.arg(0),
             frame.arg(1),
             frame.arg(2),
             frame.arg(3),
             frame.arg(4),
-        ),
-        _ => Err(Error::BadSystemCall),
+            frame.arg(5),
+        ];
+        if (0..6).any(|k| words[k] & !bits[k] != 0) {
+            let wrong = arguments::wrong_system_call_words(words, bits);
+            arguments::argument_fault(frame, nr, 0, wrong);
+        }
+        match nr {
+            // Neither comes back, so neither is part of the result-writing path below.
+            moho_abi::SYSTEM_CALL_EXIT => sched::exit(),
+            moho_abi::SYSTEM_CALL_EXIT_THREAD => sched::exit_thread(words[0]),
+            moho_abi::SYSTEM_CALL_YIELD => {
+                sched::yield_now();
+                Ok(0)
+            }
+            // `CAPABILITY_DELETE`, the one number `system_call_bits` defines that is left. An
+            // empty slot is not an error: a loader recycling slots need not track emptiness.
+            _ => {
+                let _ = sched::delete_current_capability(words[0]);
+                Ok(0)
+            }
+        }
     };
 
-    // The trap-restore path pops the frame into the user's registers.
-    frame.set_arg(
-        0,
-        match result {
-            Ok(v) => v as u64,
-            Err(e) => (e as i64) as u64,
-        },
-    );
+    // The trap-restore path pops the frame into the user's registers. A refusal carries nothing
+    // but its code, so words 1 to 5 are zero and no kernel value leaks through a refused call.
+    match result {
+        Ok(v) => frame.set_arg(0, v as u64),
+        Err(e) => {
+            frame.set_arg(0, (e as i64) as u64);
+            for k in 1..6 {
+                frame.set_arg(k, 0);
+            }
+        }
+    }
 
     // Last, so the sample covers the whole system call; one relaxed load for every thread the
     // instrument is not measuring.
@@ -153,7 +173,7 @@ pub fn invoke(
             }
             moho_abi::rendezvous::SURVEY => rendezvous_survey(frame, capability.rights, ep, a0, a1),
             moho_abi::rendezvous::BADGE => rendezvous_badge(ep, capability.rights, badge, a0),
-            _ => Err(Error::BadMethod),
+            _ => Err(Error::WrongObject),
         },
 
         // §12 (Call/Reply IPC: a one-shot reply capability).
@@ -169,7 +189,8 @@ pub fn invoke(
                 let _ = sched::delete_current_capability(slot);
                 Ok(0)
             }
-            // Every other method, `REPLY_CAPABILITY` and `BadMethod` alike, is decided out of line.
+            // Every other method, `REPLY_CAPABILITY` and one on another kind of object alike, is
+            // decided out of line.
             _ => reply_other(slot, method, a0, a1, a2),
         },
 
@@ -189,7 +210,7 @@ pub fn invoke(
 
         // No rights bit: holding the capability is the whole authority (DECISIONS §251 (restarting
         // the machine is a kernel object the progenitor hands out)).
-        Object::Reboot => reboot_invoke(method),
+        Object::Reboot => reboot_invoke(frame, method),
 
         Object::MemoryRegion(region) => {
             memory_region_invoke(capability, region, method, [a0, a1, a2])
@@ -210,7 +231,7 @@ pub fn invoke(
                 page_frame_revoke(phys, count.get())
             }
             moho_abi::page_frame::SLICE => page_frame_slice(slot, a0, a1),
-            _ => Err(Error::BadMethod),
+            _ => Err(Error::WrongObject),
         },
 
         Object::DeviceFrame(phys, count) => match method {
@@ -224,7 +245,7 @@ pub fn invoke(
                 crate::revoke::revoke_device_from_others(phys, count);
                 Ok(0)
             }
-            _ => Err(Error::BadMethod),
+            _ => Err(Error::WrongObject),
         },
 
         Object::VirtualIo(id) => {
@@ -247,7 +268,7 @@ pub fn invoke(
                 }
                 interrupt_acknowledge(intid)
             }
-            _ => Err(Error::BadMethod),
+            _ => Err(Error::WrongObject),
         },
 
         // `x86_64` only; the other two architectures' match is exhaustive without it.

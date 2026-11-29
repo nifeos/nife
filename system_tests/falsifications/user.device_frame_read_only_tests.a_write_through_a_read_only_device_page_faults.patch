@@ -13,15 +13,14 @@ Replayed red on aarch64 on 2026-11-29 (UTC).
 Nothing here is architecture-specific, so one patch serves every leg.
 
 diff --git a/kernel/src/system_call/address_space.rs b/kernel/src/system_call/address_space.rs
-index 0b5adc400e..f08b81cf76 100644
 --- a/kernel/src/system_call/address_space.rs
 +++ b/kernel/src/system_call/address_space.rs
-@@ -168,7 +168,7 @@ fn device_flags(rights: Rights, a2: u64) -> Result<page_tables::Flags, Error> {
-     if rights.allows(Rights::WRITE) {
-         Ok(page_tables::Flags::user_device())
-     } else if rights.allows(Rights::READ) && a2 == moho_abi::address_space::MAP_READ_ONLY {
--        Ok(page_tables::Flags::user_device_read_only())
-+        Ok(page_tables::Flags::user_device())
-     } else {
-         Err(Error::NotPermitted)
+@@ -171,7 +171,7 @@ fn device_flags(rights: Rights, mode: u64) -> Result<page_tables::Flags, Error>
+             Ok(page_tables::Flags::user_device())
+         }
+         moho_abi::address_space::MAP_READ_ONLY if rights.allows(Rights::READ) => {
+-            Ok(page_tables::Flags::user_device_read_only())
++            Ok(page_tables::Flags::user_device())
+         }
+         _ => Err(Error::NotPermitted),
      }

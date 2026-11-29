@@ -15,7 +15,9 @@ use crate::sched;
 /// `MemoryRegion::RETYPE_OBJECT`: retype a page of `region` into a kernel object of `kind` and file a
 /// capability to it at or above `floor`; returns the slot. The object lives in the carved page, and
 /// the region is pinned: a live endpoint's page must never be freed under a blocked thread.
-/// `space_slot` names the address space a `PROCESS` holds. `BadMethod` for an unknown kind.
+/// `space_slot` names the address space a `PROCESS` holds. Refuses with `OutOfMemory` when the
+/// region is short, `SystemTableFull` when the kernel's registry for the kind is full, and
+/// `TableFull` when the caller's table is; the dispatcher has already faulted an unknown kind.
 ///
 /// Every kind carries the budget's rights and no others, through `budget.mint_child` (milestone
 /// 824 (a retype mints no right its budget lacks)). The root budget is `INTERFACE_RIGHTS`, so the
@@ -33,38 +35,38 @@ pub(super) fn memory_region_retype_object(
 ) -> Result<i64, Error> {
     match kind {
         moho_abi::object_type::RENDEZVOUS => {
-            let ep = sched::create_rendezvous_from(region).ok_or(Error::OutOfMemory)?;
+            let ep = sched::create_rendezvous_from(region)?;
             // The budget's rights, never a hand-written list, which would stop being full the
             // day a right is added.
             let slot = sched::grant_from(floor, budget.mint_child(Object::Rendezvous(ep, 0)))
-                .map_err(|_| Error::OutOfMemory)?;
+                .map_err(|_| Error::TableFull)?;
             Ok(slot as i64)
         }
         // The page becomes the root table, and the region backs the space's tables and records
         // (nifeos/record:design/init-and-granular-spawn.md).
         moho_abi::object_type::ADDRESS_SPACE => {
-            let name = crate::user::user_address_space_create(region).ok_or(Error::OutOfMemory)?;
+            let name = crate::user::user_address_space_create(region)?;
             let slot = sched::grant_from(floor, budget.mint_child(Object::AddressSpace(name)))
-                .map_err(|_| Error::OutOfMemory)?;
+                .map_err(|_| Error::TableFull)?;
             Ok(slot as i64)
         }
         // An embryo, in no queue and not runnable until `CONFIGURE` and `START`.
         moho_abi::object_type::THREAD_CONTROL_BLOCK => {
-            let tid = sched::create_thread_control_block(region).ok_or(Error::OutOfMemory)?;
+            let tid = sched::create_thread_control_block(region)?;
             let slot = sched::grant_from(floor, budget.mint_child(Object::ThreadControlBlock(tid)))
-                .map_err(|_| Error::OutOfMemory)?;
+                .map_err(|_| Error::TableFull)?;
             Ok(slot as i64)
         }
         moho_abi::object_type::NOTIFICATION => {
-            let id = sched::create_notification_from(region).ok_or(Error::OutOfMemory)?;
+            let id = sched::create_notification_from(region)?;
             let slot = sched::grant_from(floor, budget.mint_child(Object::Notification(id)))
-                .map_err(|_| Error::OutOfMemory)?;
+                .map_err(|_| Error::TableFull)?;
             Ok(slot as i64)
         }
         moho_abi::object_type::TIMER => {
-            let id = sched::create_timer_from(region).ok_or(Error::OutOfMemory)?;
+            let id = sched::create_timer_from(region)?;
             let slot = sched::grant_from(floor, budget.mint_child(Object::Timer(id)))
-                .map_err(|_| Error::OutOfMemory)?;
+                .map_err(|_| Error::TableFull)?;
             Ok(slot as i64)
         }
         // `space_slot` needs `WRITE` on the space and is consumed, as `CONFIGURE` consumes one.
@@ -79,9 +81,10 @@ pub(super) fn memory_region_retype_object(
             let pid = sched::create_process_from(region, name)?;
             let _ = sched::delete_current_capability(space_slot);
             let slot = sched::grant_from(floor, budget.mint_child(Object::Process(pid)))
-                .map_err(|_| Error::OutOfMemory)?;
+                .map_err(|_| Error::TableFull)?;
             Ok(slot as i64)
         }
-        _ => Err(Error::BadMethod), // no such object type
+        // The dispatcher faults every kind `moho_abi::object_type` does not number.
+        _ => Err(Error::InvalidArgument),
     }
 }

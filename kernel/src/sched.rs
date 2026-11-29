@@ -120,7 +120,7 @@ mod waking;
 
 use current::*;
 use departure::*;
-pub use departure::{exit, exit_thread, fault, yield_now};
+pub use departure::{argument_fault, exit, exit_thread, fault, yield_now};
 use ipc_outcome::*;
 pub use ipc_outcome::{take_ipc_aborted, take_ipc_refused};
 use preemption::*;

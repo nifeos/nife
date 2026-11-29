@@ -367,7 +367,13 @@ fn the_rights_are_101s_and_retype_object_mints_a_full_rights_notification() {
         invoke(write, moho_abi::notification::WAIT, 0).0,
         Err(Error::NotPermitted)
     );
-    assert_eq!(invoke(write, 99, 0).0, Err(Error::BadMethod));
+    // A timer's method on a notification. An undefined number never gets this far: the dispatcher
+    // faults its caller
+    // (`supervision_tests::an_undefined_call_kills_the_caller_with_an_argument_event`).
+    assert_eq!(
+        invoke(write, moho_abi::timer::CANCEL, 0).0,
+        Err(Error::WrongObject)
+    );
 
     assert_eq!(invoke(write, moho_abi::notification::SIGNAL, 0b11).0, Ok(0));
     assert_eq!(invoke(read, moho_abi::notification::POLL, 0).0, Ok(0b11));

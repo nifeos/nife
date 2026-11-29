@@ -137,7 +137,7 @@ fn is_suspended(t: &Thread) -> bool {
 /// exited, died, or been doomed by a `DESTROY` is beyond either verb.
 fn refuse_unstarted_or_ended(t: &Thread) -> Result<(), moho_abi::Error> {
     match t.handshake.state {
-        State::Embryo => Err(moho_abi::Error::WrongObject),
+        State::Embryo => Err(moho_abi::Error::WrongState),
         State::Finished | State::Dead => Err(moho_abi::Error::Gone),
         _ if t.killed => Err(moho_abi::Error::Gone),
         State::Ready | State::Running | State::Blocked => Ok(()),
@@ -394,7 +394,7 @@ mod tests {
     }
 
     /// **Nothing to stop is refused, and refused without disturbing anything**: an embryo is
-    /// `WrongObject` (it has never run, and `START` is its verb), and a thread that has exited and
+    /// `WrongState` (it has never run, and `START` is its verb), and a thread that has exited and
     /// been reaped is `NoSuchSlot`, its generational name never resolving to a newer thread.
     #[test_case]
     fn an_embryo_or_a_reaped_thread_is_refused() {
@@ -402,11 +402,11 @@ mod tests {
         let embryo = create_thread_control_block(region).expect("no TCB from the region");
         assert_eq!(
             suspend_thread_control_block(embryo),
-            Err(moho_abi::Error::WrongObject)
+            Err(moho_abi::Error::WrongState)
         );
         assert_eq!(
             resume_thread_control_block(embryo),
-            Err(moho_abi::Error::WrongObject)
+            Err(moho_abi::Error::WrongState)
         );
         crate::sched::reclaim_region(region).expect("test region would not reclaim");
 

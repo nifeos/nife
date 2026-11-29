@@ -12,15 +12,15 @@ use core::sync::atomic::{AtomicBool, AtomicU64, Ordering};
 /// has ever run.
 ///
 /// It asks on behalf of the caller, which is the strongest available form of the question: this
-/// thread is `Running` by definition of executing this line, and it holds every authority a
-/// kernel thread has. `WrongObject` is the same refusal `CONFIGURE` and `CAPABILITY_INSERT` make on a
+/// thread is `Running` by definition of executing this line, and it holds every authority a kernel
+/// thread has. `WrongState` is the same refusal `CONFIGURE` and `CAPABILITY_INSERT` make on a
 /// started thread, reused rather than a new error minted for a new way of being too late.
 #[test_case]
 fn a_running_thread_cannot_be_granted_the_cycle_counter() {
     let me = super::current_thread_id();
     assert_eq!(
         super::grant_cycle_counter(me),
-        Err(moho_abi::Error::WrongObject),
+        Err(moho_abi::Error::WrongState),
         "a live thread was allowed to acquire a timing instrument it was not created with",
     );
 }

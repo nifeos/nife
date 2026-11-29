@@ -30,7 +30,6 @@ packer!(pack_2, 8, 2);
 packer!(pack_4, 16, 4);
 packer!(pack_8, 32, 8);
 packer!(pack_7, 28, 7);
-packer!(pack_9, 36, 9);
 packer!(pack_10, 40, 10);
 packer!(pack_16, 64, 16);
 
@@ -66,22 +65,14 @@ pub const FAULT_PC_OFFSET: u64 = 5;
 /// The x86 twin of the other ports' nine-instruction `REPORT_STUB`: the SEND arriving says it ran,
 /// and the exit says it finished.
 ///
-/// # Panics
-/// At compile time if `rendezvous::SEND` is ever nonzero, because the `xor esi, esi` encodes it as
-/// zero.
 pub const fn report(word: u32) -> [u32; 8] {
-    const {
-        assert!(
-            moho_abi::rendezvous::SEND == 0,
-            "the `xor esi, esi` in this program encodes SEND as zero"
-        );
-    }
+    let snd = (moho_abi::rendezvous::SEND as u32).to_le_bytes();
     let w = word.to_le_bytes();
     let inv = (moho_abi::SYSTEM_CALL_INVOKE as u32).to_le_bytes();
     let ext = (moho_abi::SYSTEM_CALL_EXIT as u32).to_le_bytes();
     pack_8([
         0x31, 0xFF, // xor edi, edi      (arg0: slot 0)
-        0x31, 0xF6, // xor esi, esi      (arg1: SEND, which is 0)
+        0xBE, snd[0], snd[1], snd[2], snd[3], // mov esi, SEND      (arg1)
         0xBA, w[0], w[1], w[2], w[3], // mov edx, word
         0x45, 0x31, 0xD2, // xor r10d, r10d    (the second message word)
         0x45, 0x31, 0xC0, // xor r8d, r8d      (the third)
@@ -89,7 +80,6 @@ pub const fn report(word: u32) -> [u32; 8] {
         0x0F, 0x05, // system call
         0xB8, ext[0], ext[1], ext[2], ext[3], // mov eax, SYSTEM_CALL_EXIT
         0x0F, 0x05, // system call
-        NOP, NOP, NOP,
     ])
 }
 
@@ -99,23 +89,18 @@ pub const fn report(word: u32) -> [u32; 8] {
 /// reports `word`; a non-holder takes a general protection fault on the `out`, at
 /// [`PORT_OUT_PC_OFFSET`], and its supervisor sees `EVENT_FAULT`. The tail's own `mov edx, word`
 /// overwrites `dx` after the `out` has used it.
-pub(crate) const fn port_out(port: u16, val: u8, word: u32) -> [u32; 9] {
-    const {
-        assert!(
-            moho_abi::rendezvous::SEND == 0,
-            "the `xor esi, esi` in this program encodes SEND as zero"
-        );
-    }
+pub(crate) const fn port_out(port: u16, val: u8, word: u32) -> [u32; 10] {
+    let snd = (moho_abi::rendezvous::SEND as u32).to_le_bytes();
     let p = port.to_le_bytes();
     let w = word.to_le_bytes();
     let inv = (moho_abi::SYSTEM_CALL_INVOKE as u32).to_le_bytes();
     let ext = (moho_abi::SYSTEM_CALL_EXIT as u32).to_le_bytes();
-    pack_9([
+    pack_10([
         0x66, 0xBA, p[0], p[1], // mov dx, port      (16-bit immediate)
         0xB0, val,  // mov al, val
         0xEE, // out dx, al        (#GP here without a PortRange for `port`)
         0x31, 0xFF, // xor edi, edi      (slot 0)
-        0x31, 0xF6, // xor esi, esi      (SEND)
+        0xBE, snd[0], snd[1], snd[2], snd[3], // mov esi, SEND
         0xBA, w[0], w[1], w[2], w[3], // mov edx, word
         0x45, 0x31, 0xD2, // xor r10d, r10d
         0x45, 0x31, 0xC0, // xor r8d, r8d
@@ -123,6 +108,7 @@ pub(crate) const fn port_out(port: u16, val: u8, word: u32) -> [u32; 9] {
         0x0F, 0x05, // system call (SEND)
         0xB8, ext[0], ext[1], ext[2], ext[3], // mov eax, SYSTEM_CALL_EXIT
         0x0F, 0x05, // system call (exit)
+        NOP,  // pad 39 -> 40 (10 words)
     ])
 }
 
@@ -163,7 +149,7 @@ const CURRENT_CPU_WORD: u32 =
     (current_cpu_contract::PAGE_VIRTUAL_ADDRESS + current_cpu_contract::CPU_OFFSET_BYTES) as u32;
 
 #[cfg(all(any(test, feature = "system_tests"), target_arch = "x86_64"))]
-packer!(pack_12, 48, 12);
+packer!(pack_13, 52, 13);
 
 /// **A port holder that writes one byte, then SENDs `word` and the core it wrote it on**, then
 /// exits.
@@ -175,32 +161,27 @@ packer!(pack_12, 48, 12);
 ///
 /// Name: ratified 2026-10-03 (calef, reviewing the x86 port-out program builders: "The two port builders are ratified.").
 #[cfg(all(any(test, feature = "system_tests"), target_arch = "x86_64"))]
-pub const fn port_out_reporting_cpu(port: u16, val: u8, word: u32) -> [u32; 12] {
-    const {
-        assert!(
-            moho_abi::rendezvous::SEND == 0,
-            "the `xor esi, esi` in this program encodes SEND as zero"
-        );
-    }
+pub const fn port_out_reporting_cpu(port: u16, val: u8, word: u32) -> [u32; 13] {
+    let snd = (moho_abi::rendezvous::SEND as u32).to_le_bytes();
     let a = CURRENT_CPU_WORD.to_le_bytes();
     let p = port.to_le_bytes();
     let w = word.to_le_bytes();
     let inv = (moho_abi::SYSTEM_CALL_INVOKE as u32).to_le_bytes();
     let ext = (moho_abi::SYSTEM_CALL_EXIT as u32).to_le_bytes();
-    pack_12([
+    pack_13([
         0x4C, 0x8B, 0x04, 0x25, a[0], a[1], a[2], a[3], // mov r8, [cpu]   (core before)
         0x66, 0xBA, p[0], p[1], // mov dx, port
         0xB0, val,  // mov al, val
         0xEE, // out dx, al
         0x4C, 0x8B, 0x14, 0x25, a[0], a[1], a[2], a[3], // mov r10, [cpu]  (core after)
         0x31, 0xFF, // xor edi, edi
-        0x31, 0xF6, // xor esi, esi
+        0xBE, snd[0], snd[1], snd[2], snd[3], // mov esi, SEND
         0xBA, w[0], w[1], w[2], w[3], // mov edx, word
         0xB8, inv[0], inv[1], inv[2], inv[3], // mov eax, SYSTEM_CALL_INVOKE
         0x0F, 0x05, // system call (SEND)
         0xB8, ext[0], ext[1], ext[2], ext[3], // mov eax, SYSTEM_CALL_EXIT
         0x0F, 0x05, // system call (exit)
-        NOP, NOP,
+        NOP, NOP, NOP, // pad 49 -> 52 (13 words)
     ])
 }
 

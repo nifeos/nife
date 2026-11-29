@@ -428,9 +428,10 @@ fn draw_again(elapsed: u64) {
     crate::console::drain();
     let refused = crate::reboot::cold_reset(REBOOT_MARKER);
     println!(
-        "{REBOOT_MARKER} FAILED ({refused:?}): every reset route was refused (the lines above say \
+        "{REBOOT_MARKER} FAILED ({}): every reset route was refused (the lines above say \
          how), so an unattended series is not available on this machine by this route. The soak \
-         keeps running; nothing has been damaged and no further reset is attempted."
+         keeps running; nothing has been damaged and no further reset is attempted.",
+        crate::reboot::reason_name(refused)
     );
 }
 

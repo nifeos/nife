@@ -104,9 +104,15 @@ pub unsafe fn trap_call<A>(call: typed::Call<A>) -> [u64; 6] {
     unsafe { trap6(call.number, call.words) }
 }
 
-/// Invoke a capability. See `crates/user_mode_runtime::invoke`, of which this is a twin.
-pub unsafe fn invoke(capability: u64, method: u64, a0: u64, a1: u64, a2: u64) -> i64 {
-    unsafe { trap6(moho_abi::SYSTEM_CALL_INVOKE, [capability, method, a0, a1, a2, 0])[0] as i64 }
+/// Whether a capability is in `slot`, without touching whatever it names. A twin of
+/// `user_mode_runtime::is_granted`, whose doc has the contract: ask the slot for a region's size
+/// (`memory_region::USAGE`), a read that changes nothing, and an empty slot answers `NoSuchSlot`
+/// while any held object answers a size or `WrongObject`. A method number no object defines
+/// cannot be the probe, since the kernel faults the caller for one.
+pub fn is_granted(slot: u64) -> bool {
+    // SAFETY: a read of a region's size, which changes nothing in any object.
+    let r = unsafe { trap_call(typed::memory_region::usage(slot, moho_abi::usage::SIZE_PAGES))[0] as i64 };
+    r != moho_abi::Error::NoSuchSlot as i64
 }
 
 /// SEND three words on the endpoint in `slot`. Blocks until a receiver takes them.
