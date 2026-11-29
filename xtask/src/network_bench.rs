@@ -5,8 +5,8 @@
 //! UEFI loader at `target/esp-network-bench` for a stick, and boots it once under OVMF with
 //! `-device intel-iommu` and QEMU's `e1000e`, where the peer is helpers/network-bench-peer behind a
 //! slirp `guestfwd`. The rehearsal must print a lease in slirp's network, the full 8 MiB, the
-//! preflight before the verdict, and `verdict LEASED-AND-MEASURED`; anything else fails the
-//! command. **The rate it prints is QEMU's and means nothing about a NIC.**
+//! preflight before the verdict, the idle window with the peer still connected and no yield or
+//! sleep in it, and `verdict LEASED-AND-MEASURED`; anything else fails the command. **The rate it prints is QEMU's and means nothing about a NIC.**
 
 //! # Flags
 //!
@@ -45,6 +45,13 @@ const WANT: &[&str] = &[
     "network-bench: dhcp      : leased 10.0.2.15",
     "network-bench: transfer  : 8388608 bytes",
     "network-bench: verdict LEASED-AND-MEASURED",
+    // Milestone 1181 (the `e1000e` driver waits on a receive interrupt instead of polling)'s idle
+    // window: the peer kept the connection open, and the stack neither yielded nor slept in it.
+    "frames, the peer still connected",
+    "network-bench: idle yield: none",
+    "network-bench: idle sleep: none",
+    "network-bench: idle woken: ",
+    "network-bench: idle asked: ",
 ];
 
 /// What the rehearsal's transcript must also contain under `--interrupt-probe`: one line per

@@ -7,6 +7,7 @@
 use core::sync::atomic::{AtomicU64, Ordering};
 
 use network_stack::polled_wait;
+use network_stack::receive_trace::WaitDeadline;
 use smoltcp::time::Duration;
 
 use super::*;
@@ -53,13 +54,17 @@ pub(super) fn wait_for_nic(
     let at = instant();
     let left = deadline_milliseconds
         .map(|end| Duration::from_millis((end - at.total_millis()).max(0) as u64));
-    let Some(delay) = (match (iface.poll_delay(at, sockets), left) {
-        (Some(timer), Some(left)) => Some(timer.min(left)),
-        (timer, left) => timer.or(left),
-    }) else {
+    // The trace names whose deadline the wait's timer is, for the bench's idle window.
+    let (delay, deadline) = match (iface.poll_delay(at, sockets), left) {
+        (Some(timer), Some(left)) if left < timer => (Some(left), WaitDeadline::Caller),
+        (Some(timer), _) => (Some(timer), WaitDeadline::Stack(timer.total_micros())),
+        (None, Some(left)) => (Some(left), WaitDeadline::Caller),
+        (None, None) => (None, WaitDeadline::None),
+    };
+    let Some(delay) = delay else {
         let started = receive_trace::microseconds();
         interrupt_wait(INTERRUPT);
-        dev.trace.interrupted(started);
+        dev.trace.interrupted(started, deadline, false);
         dev.acknowledge_interrupt();
         return;
     };
@@ -74,12 +79,13 @@ pub(super) fn wait_for_nic(
     if timer_arm(RETRANSMIT, counter_ticks().saturating_add(ticks), WAKE, 1) == 0 {
         let started = receive_trace::microseconds();
         interrupt_wait(INTERRUPT); // 1: a frame; BOUND: the deadline
-        dev.trace.interrupted(started);
         // Whichever ended the wait, leave nothing behind: disarm, and clear a fire that raced the
         // frame, so a stale deadline never ends the next `receive_capability(STACK)` as a bound delivery.
-        if timer_cancel(RETRANSMIT) == 0 {
+        let fired = timer_cancel(RETRANSMIT) == 0;
+        if fired {
             notification_poll(WAKE);
         }
+        dev.trace.interrupted(started, deadline, fired);
     } else {
         // No timer granted (a spawner that predates milestone 106): the old yield, so the caller
         // re-polls and smoltcp's timer still fires, at a hart's cost.

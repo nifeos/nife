@@ -181,6 +181,10 @@ pub struct Segment {
     pub window: u16,
     /// How many payload bytes the segment carries.
     pub payload_bytes: u32,
+    /// The finish (FIN) flag: the peer has sent its last byte and closed its half.
+    ///
+    /// Name: provisional, minted 2026-11-29 (UTC) by lane/1181-e1000e-receives-by-interrupt.
+    pub finishes: bool,
 }
 
 /// Read `frame` as an untagged Ethernet II frame carrying IPv4 carrying TCP, or `None` if it is
@@ -218,7 +222,58 @@ pub fn tcp_segment(frame: &[u8]) -> Option<Segment> {
         acknowledges: *frame.get(tcp + 13)? & 0x10 != 0,
         window: be16(tcp + 14)?,
         payload_bytes: payload as u32,
+        finishes: *frame.get(tcp + 13)? & 0x01 != 0,
     })
+}
+
+/// How long the idle window after a stream's last data segment runs: exit criterion 2 of milestone
+/// 1181 (the `e1000e` driver waits on a receive interrupt instead of polling).
+///
+/// Name: provisional, minted 2026-11-29 (UTC) by lane/1181-e1000e-receives-by-interrupt.
+pub const IDLE_WINDOW_MICROSECONDS: u64 = 10_000_000;
+
+/// **Whose deadline a wait on the NIC's interrupt was also armed to end at**, besides a frame.
+///
+/// Name: provisional, minted 2026-11-29 (UTC) by lane/1181-e1000e-receives-by-interrupt.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum WaitDeadline {
+    /// Nobody's: only the interrupt ends it.
+    None,
+    /// smoltcp's next timer (its `poll_delay`), this many microseconds away.
+    Stack(u64),
+    /// The caller's bound on the request, nearer than any smoltcp timer.
+    Caller,
+}
+
+/// **What the stack did in the [`IDLE_WINDOW_MICROSECONDS`] after the last data segment.** A wake
+/// counts when the wait ends inside the window, and a timer smoltcp asked for counts when the wait
+/// that armed it began inside it.
+///
+/// Name: provisional, minted 2026-11-29 (UTC) by lane/1181-e1000e-receives-by-interrupt.
+#[derive(Debug, Clone, Default)]
+pub struct Idle {
+    /// Microseconds each yield took.
+    pub yields: Spread,
+    /// Microseconds each timed sleep took.
+    pub sleeps: Spread,
+    /// Microseconds each wait on the NIC's interrupt took.
+    pub waits: Spread,
+    /// Waits the interrupt ended.
+    pub woken_by_interrupt: u64,
+    /// Waits smoltcp's timer ended.
+    pub woken_by_stack_timer: u64,
+    /// Waits the caller's bound ended.
+    pub woken_by_caller_bound: u64,
+    /// Waits begun inside the window and still blocked at its end.
+    pub asleep_at_end: u64,
+    /// Microseconds away each timer smoltcp asked for was.
+    pub stack_asked: Spread,
+    /// Frames taken from the ring.
+    pub frames: u64,
+    /// Microseconds of the window with a receive request waiting for its reply.
+    pub pending_microseconds: u64,
+    /// Microseconds into the window at which the peer's FIN arrived.
+    pub peer_closed_at: Option<u64>,
 }
 
 /// **The trace of one receiving stack**: every distribution the bench prints for the server side,
@@ -265,6 +320,10 @@ pub struct Receiver {
     yields_since_data: Spread,
     sleeps_since_data: Spread,
     interrupt_waits_since_data: Spread,
+    /// The window after the latest data segment, begun afresh at each one.
+    ///
+    /// Name: provisional, minted 2026-11-29 (UTC) by lane/1181-e1000e-receives-by-interrupt.
+    pub idle: Idle,
 }
 
 impl Receiver {
@@ -293,7 +352,35 @@ impl Receiver {
             yields_since_data: Spread::new(),
             sleeps_since_data: Spread::new(),
             interrupt_waits_since_data: Spread::new(),
+            idle: Idle {
+                yields: Spread::new(),
+                sleeps: Spread::new(),
+                waits: Spread::new(),
+                woken_by_interrupt: 0,
+                woken_by_stack_timer: 0,
+                woken_by_caller_bound: 0,
+                asleep_at_end: 0,
+                stack_asked: Spread::new(),
+                frames: 0,
+                pending_microseconds: 0,
+                peer_closed_at: None,
+            },
         }
+    }
+
+    /// Microseconds into the idle window at `now`, or `None` outside it or before any data.
+    fn into_window(&self, now: u64) -> Option<u64> {
+        let into = now.checked_sub(self.last_data_microseconds?)?;
+        (into < IDLE_WINDOW_MICROSECONDS).then_some(into)
+    }
+
+    /// How much of `from ..= to` lies inside the idle window.
+    fn window_overlap(&self, from: u64, to: u64) -> u64 {
+        let Some(start) = self.last_data_microseconds else {
+            return 0;
+        };
+        let end = to.min(start.saturating_add(IDLE_WINDOW_MICROSECONDS));
+        end.saturating_sub(from.max(start))
     }
 
     /// A frame was taken from the ring at `now`.
@@ -301,10 +388,21 @@ impl Receiver {
     /// Name: provisional, minted 2026-11-28 (UTC) by lane/e1000e-rx-latency.
     pub fn received(&mut self, now: u64, frame: &[u8]) {
         self.frames_this_poll += 1;
-        let Some(segment) = tcp_segment(frame).filter(|s| s.payload_bytes != 0) else {
+        let parsed = tcp_segment(frame);
+        let Some(segment) = parsed.filter(|s| s.payload_bytes != 0) else {
             self.other_frames += 1;
+            if let Some(into) = self.into_window(now) {
+                self.idle.frames += 1;
+                if parsed.is_some_and(|s| s.finishes) && self.idle.peer_closed_at.is_none() {
+                    self.idle.peer_closed_at = Some(into);
+                }
+            }
             return;
         };
+        self.idle = Idle::default();
+        if segment.finishes {
+            self.idle.peer_closed_at = Some(0);
+        }
         if let Some(asked) = self.request_microseconds.take() {
             self.request_to_frame.record(now.saturating_sub(asked));
         }
@@ -357,19 +455,48 @@ impl Receiver {
     /// A wait between looks at the ring took `microseconds`: a yield, or else a timed sleep.
     ///
     /// Name: provisional, minted 2026-11-28 (UTC) by lane/e1000e-rx-latency.
-    pub fn waited(&mut self, yielded: bool, microseconds: u64) {
+    pub fn waited(&mut self, yielded: bool, started: u64, now: u64) {
+        let microseconds = now.saturating_sub(started);
+        let in_window = self.into_window(now).is_some();
         if yielded {
             self.yields_since_data.record(microseconds);
+            if in_window {
+                self.idle.yields.record(microseconds);
+            }
         } else {
             self.sleeps_since_data.record(microseconds);
+            if in_window {
+                self.idle.sleeps.record(microseconds);
+            }
         }
     }
 
-    /// A wait on the NIC's interrupt took `microseconds`.
+    /// A wait on the NIC's interrupt ran from `started` to `now`, armed to end at `deadline` too,
+    /// and `timer_fired` says whether that deadline's timer had fired by then.
     ///
     /// Name: provisional, minted 2026-11-29 (UTC) by lane/1181-e1000e-receives-by-interrupt.
-    pub fn waited_on_interrupt(&mut self, microseconds: u64) {
+    pub fn waited_on_interrupt(
+        &mut self,
+        started: u64,
+        now: u64,
+        deadline: WaitDeadline,
+        timer_fired: bool,
+    ) {
+        let microseconds = now.saturating_sub(started);
         self.interrupt_waits_since_data.record(microseconds);
+        if let (Some(_), WaitDeadline::Stack(asked)) = (self.into_window(started), deadline) {
+            self.idle.stack_asked.record(asked);
+        }
+        if self.into_window(now).is_none() {
+            self.idle.asleep_at_end += u64::from(self.into_window(started).is_some());
+            return;
+        }
+        self.idle.waits.record(microseconds);
+        match (timer_fired, deadline) {
+            (true, WaitDeadline::Stack(_)) => self.idle.woken_by_stack_timer += 1,
+            (true, WaitDeadline::Caller) => self.idle.woken_by_caller_bound += 1,
+            _ => self.idle.woken_by_interrupt += 1,
+        }
     }
 
     /// A receive request arrived at `now`.
@@ -385,13 +512,15 @@ impl Receiver {
     /// Name: provisional, minted 2026-11-28 (UTC) by lane/e1000e-rx-latency.
     pub fn replied(&mut self, asked: u64, now: u64) {
         self.request_microseconds = None;
+        self.idle.pending_microseconds += self.window_overlap(asked, now);
         self.request_to_reply.record(now.saturating_sub(asked));
     }
 
-    /// Every distribution, one line each, each line starting `label`.
+    /// Every distribution, one line each, each line starting `label`, then the idle window's lines
+    /// as of `now`.
     ///
     /// Name: provisional, minted 2026-11-28 (UTC) by lane/e1000e-rx-latency.
-    pub fn write_summary(&self, out: &mut impl Write) -> fmt::Result {
+    pub fn write_summary(&self, now: u64, out: &mut impl Write) -> fmt::Result {
         writeln!(
             out,
             "server    : {} data segments, {} other frames, {} acknowledgments sent",
@@ -415,7 +544,52 @@ impl Receiver {
         for (label, spread, unit) in lines {
             spread.write_line(label, unit, out)?;
         }
-        Ok(())
+        self.write_idle(now, out)
+    }
+
+    /// The idle window's lines as of `now`: whether a receive waited through it and the peer kept
+    /// the connection open, then its waits, what woke each, and the timers smoltcp asked for.
+    fn write_idle(&self, now: u64, out: &mut impl Write) -> fmt::Result {
+        if self.last_data_microseconds.is_none() {
+            return writeln!(out, "idle      : none, since no data segment arrived");
+        }
+        let idle = &self.idle;
+        let unanswered = self
+            .request_microseconds
+            .map_or(0, |asked| self.window_overlap(asked, now));
+        let pending = idle.pending_microseconds + unanswered;
+        write!(
+            out,
+            "idle      : the {} s after the last data segment: a receive pending for {}.{:03} s, {} \
+             frames, ",
+            IDLE_WINDOW_MICROSECONDS / 1_000_000,
+            pending / 1_000_000,
+            pending / 1000 % 1000,
+            idle.frames,
+        )?;
+        match idle.peer_closed_at {
+            None => writeln!(out, "the peer still connected")?,
+            Some(at) => writeln!(
+                out,
+                "the peer closed at {}.{:03} s",
+                at / 1_000_000,
+                at / 1000 % 1000
+            )?,
+        }
+        idle.yields.write_line("idle yield", "us", out)?;
+        idle.sleeps.write_line("idle sleep", "us", out)?;
+        idle.waits.write_line("idle wait ", "us", out)?;
+        writeln!(
+            out,
+            "idle woken: {} by the interrupt, {} by smoltcp's timer, {} by the request's bound; {} \
+             still waiting at its end",
+            idle.woken_by_interrupt,
+            idle.woken_by_stack_timer,
+            idle.woken_by_caller_bound,
+            idle.asleep_at_end,
+        )?;
+        idle.stack_asked
+            .write_line("idle asked", "us of smoltcp's poll_delay", out)
     }
 }
 
@@ -458,6 +632,7 @@ mod tests {
                 acknowledges: true,
                 window: 16384,
                 payload_bytes: 1460,
+                finishes: false,
             }
         );
         let mut not_internet_protocol = frame(0, 0, 0, 0, 0);
@@ -505,12 +680,46 @@ mod tests {
     #[test]
     fn waits_after_the_last_segment_are_not_counted() {
         let mut r = Receiver::new();
-        r.waited(false, 10_000);
-        r.waited(true, 3);
+        r.waited(false, 0, 10_000);
+        r.waited(true, 0, 3);
         r.received(100, &frame(1, 0, 0x10, 0, 1460));
-        r.waited(false, 10_000);
-        r.waited(false, 10_000);
+        r.waited(false, 100, 10_100);
+        r.waited(false, 10_100, 20_100);
         assert_eq!((r.sleeps.count(), r.yields.count()), (1, 1));
+    }
+
+    /// The idle window is the 10 s after the last data segment: a wake counts there by what ended
+    /// it, a wait that outlives the window counts as still waiting, and a request pending through
+    /// it counts until `now`. Exit criterion 2 compares these wakes with smoltcp's timers.
+    #[test]
+    fn the_idle_window_counts_its_wakes_by_what_ended_them() {
+        const S: u64 = 1_000_000;
+        let mut r = Receiver::new();
+        r.waited_on_interrupt(0, 50, WaitDeadline::None, false); // before any data: not idle
+        r.received(100, &frame(1, 0, 0x10, 0, 1460));
+        r.requested(110);
+        r.waited_on_interrupt(120, 10_120, WaitDeadline::Stack(10_000), true);
+        r.waited_on_interrupt(10_120, 20_000, WaitDeadline::Stack(40_000), false);
+        r.waited_on_interrupt(20_000, 100 + 15 * S, WaitDeadline::Caller, true);
+        r.waited_on_interrupt(100 + 11 * S, 100 + 12 * S, WaitDeadline::Stack(5), true);
+        let i = &r.idle;
+        assert_eq!(
+            (
+                i.woken_by_interrupt,
+                i.woken_by_stack_timer,
+                i.woken_by_caller_bound
+            ),
+            (1, 1, 0)
+        );
+        assert_eq!((i.waits.count(), i.asleep_at_end), (2, 1));
+        assert_eq!(i.stack_asked.count(), 2); // the one begun after the window is not asked
+        let mut text = String::new();
+        r.write_summary(100 + 15 * S, &mut text).unwrap();
+        assert!(text.contains("a receive pending for 9.999 s, 0 frames, the peer still connected"));
+        r.received(100 + 16 * S, &frame(1461, 0, 0x11, 0, 0)); // late: outside the window
+        assert_eq!(r.idle.peer_closed_at, None);
+        r.received(200 + 16 * S, &frame(1461, 0, 0x11, 0, 1)); // data with FIN: a new window
+        assert_eq!((r.idle.peer_closed_at, r.idle.waits.count()), (Some(0), 0));
     }
 
     /// The top bucket takes everything past it, so a huge value neither panics nor loses count.
@@ -594,7 +803,7 @@ mod tests {
         r.received(20, &frame(2460, 1, 0x10, 0, 1460));
         r.received(30, &frame(1, 0, 0x10, 0, 0));
         let mut text = String::new();
-        r.write_summary(&mut text).unwrap();
+        r.write_summary(40, &mut text).unwrap();
         assert!(
             text.starts_with(
                 "server    : 2 data segments, 1 other frames, 1 acknowledgments sent\n"
@@ -611,6 +820,12 @@ mod tests {
             "advertised:",
             "room      :",
             "ack->data :",
+            "idle      : the 10 s after the last data segment: a receive pending for 0.000 s, 1 \
+             frames, the peer still connected",
+            "idle wait : none",
+            "idle woken: 0 by the interrupt, 0 by smoltcp's timer, 0 by the request's bound; 0 \
+             still waiting at its end",
+            "idle asked: none",
         ] {
             assert!(text.contains(label), "{label} missing from {text}");
         }
