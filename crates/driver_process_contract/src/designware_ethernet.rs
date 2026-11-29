@@ -726,9 +726,9 @@ mod tests {
             None,
             "a station with no flag"
         );
-        let unicast = station_word([0x6c, 0xcf, 0x39, 0x00, 0x47, 0x2c]);
+        let usable = station_word([0x6c, 0xcf, 0x39, 0x00, 0x47, 0x2c]);
         assert_eq!(
-            control_inputs([0, 0x4000_0000, unicast], BUS),
+            control_inputs([0, 0x4000_0000, usable], BUS),
             None,
             "a usable station with no flag"
         );
