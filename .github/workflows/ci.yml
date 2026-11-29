@@ -2206,6 +2206,12 @@ jobs:
   # `rsext4` to fresh copies of three corpus images, each judged by `e2fsck -fn` and read back by
   # `debugfs`, held to tools/ext4_oracle/write-expected.txt. Measured at 100 seconds for 48 runs on a
   # developer machine, about 5 minutes of processor time, so a four-core runner takes 2 to 3 minutes.
+  # The same cases judge the server's write half: `ext4_oracle_server_write` makes each operation
+  # as file-service requests to crates/ext4_server over a read-write `rsext4` mount, held to
+  # tools/ext4_oracle/server-write-expected.txt, which costs as much again.
+  # Then tools/ext4_oracle/borg_round_trip.py copies a borg repository Linux made onto an image
+  # through the same writer, and `e2fsck -fn`, a byte comparison of what `debugfs` reads back, and
+  # `borg check --verify-data` judge it, in about 5 seconds.
   # It runs in every merge group and on `main`, and on a pull request only when the pull request
   # touches the oracle itself, so an unrelated pull request pays nothing for it.
   #
@@ -2217,7 +2223,7 @@ jobs:
   # tools/ext4_oracle/crash-quick-expected.txt. Measured at 16 seconds for the full sweep and 3 for
   # the subset on four cores of a developer machine, plus the build.
   #
-  # One leg per architecture, each holding its outcomes to the same three expected files, so a
+  # One leg per architecture, each holding its outcomes to the same four expected files, so a
   # difference between architectures fails the leg that shows it. Each leg names the CRC32C code
   # `rsext4` runs there and `EXT4_ORACLE_CRC32C` makes the binaries refuse any other
   # (tools/ext4_oracle/src/crc32c_path.rs): the CPU's instructions on x86_64 (SSE4.2, built in by
@@ -2322,7 +2328,7 @@ jobs:
           built="$GITHUB_WORKSPACE/tools/ext4_oracle/target/${{ matrix.target }}/release"
           if [ "${{ matrix.arch }}" = riscv64 ]; then
               mkdir -p "$RUNNER_TEMP/ext4-oracle-bin"
-              for name in ext4_oracle ext4_oracle_server ext4_oracle_write; do
+              for name in ext4_oracle ext4_oracle_server ext4_oracle_write ext4_oracle_server_write; do
                   printf '#!/bin/sh\nexec qemu-riscv64 -L /usr/riscv64-linux-gnu %s "$@"\n' \
                       "$built/$name" > "$RUNNER_TEMP/ext4-oracle-bin/$name"
                   chmod +x "$RUNNER_TEMP/ext4-oracle-bin/$name"
@@ -2350,6 +2356,24 @@ jobs:
         run: |
           helpers/hang_evidence.py run -- python3 -I tools/ext4_oracle/write_compare.py \
               "$ORACLE_BIN/ext4_oracle_write" "$RUNNER_TEMP/ext4-write-oracle"
+      - if: steps.merge-group-gate.outputs.skip != 'true' && steps.scope.outputs.skip != 'true'
+        name: Apply the write cases through the server, judge each with e2fsck and read it back with debugfs
+        run: |
+          helpers/hang_evidence.py run -- python3 -I tools/ext4_oracle/write_compare.py \
+              "$ORACLE_BIN/ext4_oracle_server_write" "$RUNNER_TEMP/ext4-server-write-oracle" \
+              --expected tools/ext4_oracle/server-write-expected.txt
+      # borg is pinned to the Ubuntu 26.04 package's exact version, which borg_round_trip.py also
+      # requires; a new package fails the install loudly, and the pin moves with the script's own.
+      - if: steps.merge-group-gate.outputs.skip != 'true' && steps.scope.outputs.skip != 'true'
+        name: Install the pinned borg
+        run: |
+          helpers/apt-install.sh borgbackup=1.4.4-3
+          borg --version
+      - if: steps.merge-group-gate.outputs.skip != 'true' && steps.scope.outputs.skip != 'true'
+        name: Copy a Linux-made borg repository through the server, read it back, and borg check it
+        run: |
+          helpers/hang_evidence.py run -- python3 -I tools/ext4_oracle/borg_round_trip.py \
+              "$ORACLE_BIN/ext4_oracle_server_write" "$RUNNER_TEMP/ext4-borg-round-trip"
       # A hung step leaves this before timeout-minutes discards the job's log (helpers/hang_evidence.py).
       - name: Upload the hang evidence
         if: always() && hashFiles('target/hang-evidence/**') != ''

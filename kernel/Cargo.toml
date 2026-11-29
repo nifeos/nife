@@ -146,11 +146,11 @@ primitive_benchmark_contract = { version = "0.1.0", path = "../crates/primitive_
 system_log_contract = { version = "0.1.0", path = "../crates/system_log_contract" }
 nifefs = { version = "0.1.0", path = "../crates/nifefs" }
 direct_memory_access_validator = { version = "0.1.0", path = "../crates/direct_memory_access_validator" }
-file_system_contract = { version = "0.1.0", git = "https://github.com/partsfoundry/file_system_contract", rev = "7577a7d0df339107f75747c3681f5990f116cf61" }
+file_system_contract = { version = "0.1.0", git = "https://github.com/partsfoundry/file_system_contract", rev = "aaafd1ed4a134c7d1130ccf75aa83280d0c1ac6b" }
 # Optional, and only for the `bench` feature's filesystem benchmark (see the feature below):
 # the throughput and walk shapes are test data since milestone 886 (the filesystem test fixture
 # moves to its own crate), and nothing that boots links them.
-file_system_fixture = { version = "0.1.0", git = "https://github.com/partsfoundry/file_system_contract", rev = "7577a7d0df339107f75747c3681f5990f116cf61", optional = true }
+file_system_fixture = { version = "0.1.0", git = "https://github.com/partsfoundry/file_system_contract", rev = "aaafd1ed4a134c7d1130ccf75aa83280d0c1ac6b", optional = true }
 graphics_contract = { version = "0.1.0", path = "../crates/graphics_contract" }
 # The entropy contract (milestone 56, DECISIONS §44). The kernel wires the entropy service and its
 # tests are its clients, speaking the same request/reply the std PAL does, so no party has its own
@@ -186,11 +186,11 @@ designware_mobile_storage = { version = "0.1.0-pre.3", git = "https://github.com
 # (`kernel/src/storage_bench_steps.rs`). It left `designware_mobile_storage` for a crate of its own.
 master_boot_record = { version = "0.1.0", path = "../crates/master_boot_record" }
 device_tree_blob = { version = "0.1.0", git = "https://github.com/partsfoundry/device_tree_blob", rev = "96ad52af96e38e38577f91a787f53b789dbdda4f" }
-pci_configuration_space = { version = "0.1.0", path = "../crates/pci_configuration_space" }
+pci_configuration_space = { version = "0.1.0", git = "https://github.com/partsfoundry/pci_configuration_space", rev = "fbfe00d3eefc61e3967d094dfe47c255838fe316" }
 # The `e1000e` NIC family's register map, descriptors and ring logic (milestone 494 (a driver for the
 # network card a PC actually has)): the kernel resets the device and programs the rings' bases from
 # it. The `Handoff` it gives `net_stack` is `driver_process_contract`'s. Same split as `pci` above.
-e1000e = { version = "0.1.0-pre.4", git = "https://github.com/partsfoundry/e1000e", rev = "f3c619f792fd2abd71c2271e3606376cdcc4b84a" }
+e1000e = { version = "0.1.0-pre.5", git = "https://github.com/partsfoundry/e1000e", rev = "f2a8969881374e682d25bb221f3b4e53665ae1d2" }
 # The xHCI half of the USB keyboard (milestone 242 (USB host and HID)): the register window the
 # driver is mapped and the handoff it is spawned with. The kernel's extensible_host_controller_interface
 # module is its volatile half, the same split as `pci` above. The window, the

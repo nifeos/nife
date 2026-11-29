@@ -1,7 +1,8 @@
 # The ext4 write oracle's cases: each runs on a fresh copy of every base image write_compare.py
-# names, and write-expected.txt holds what each leaves. The operation language is in
-# write_compare.py's docstring. Paths under /files, /extents, /htree, /links, /attributes and
-# /empty-directory are the corpus's own, written by mke2fs, so a case that touches one changes a
+# names, and write-expected.txt (rsext4 directly) and server-write-expected.txt (through
+# ext4_server) hold what each leaves. The operation language is in write_compare.py's docstring.
+# Paths under /files, /extents, /htree, /links, /attributes and /empty-directory are the corpus's
+# own, written by mke2fs, so a case that touches one changes a
 # file Linux wrote.
 #
 # See nifeos/record:design/roadmap/0190-ext4-read-write/write-oracle.md.

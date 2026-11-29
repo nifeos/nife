@@ -482,6 +482,7 @@ fn sectors_write_whole_and_partial_blocks() {
         Memory {
             blocks: vec![[0u8; block::BLOCK_BYTES]; 3],
             flushes: 0,
+            logical_block_bytes: Ok(512),
             reads: 0,
         },
         512,
@@ -509,6 +510,7 @@ fn a_sector_write_reads_a_block_only_when_it_keeps_part_of_it() {
         Memory {
             blocks: vec![[9u8; block::BLOCK_BYTES]; 3],
             flushes: 0,
+            logical_block_bytes: Ok(512),
             reads: 0,
         },
         512,
@@ -558,6 +560,16 @@ fn a_device_with_only_the_read_half_refuses_writes_and_flushes() {
 }
 
 #[test]
+fn a_device_with_only_the_read_half_cannot_say_its_logical_block_size() {
+    let mut device = ReadHalfOnlyBlocks;
+    assert_eq!(device.logical_block_bytes(), Err(directory::EINVAL));
+    // So a mount reads it as 512-byte sectors and never writes it.
+    let sectors = Sectors::mount(ReadHalfOnlyBlocks).unwrap();
+    assert_eq!(sectors.sector_bytes(), crate::SECTOR_BYTES);
+    assert!(!sectors.is_writable());
+}
+
+#[test]
 fn a_create_with_no_handle_free_leaves_no_file_behind() {
     let mut c = Client::writable();
     for _ in 1..crate::server::MAXIMUM_OPEN_HANDLES {
@@ -575,6 +587,8 @@ fn a_create_with_no_handle_free_leaves_no_file_behind() {
 struct Memory {
     blocks: Vec<[u8; block::BLOCK_BYTES]>,
     flushes: u64,
+    /// What `block::GET_LOGICAL_BLOCK_BYTES` answers.
+    logical_block_bytes: Result<u32, ErrorNumber>,
     reads: u64,
 }
 
@@ -609,6 +623,60 @@ impl BlockDevice for Memory {
         self.flushes += 1;
         Ok(self.flushes)
     }
+
+    fn logical_block_bytes(&mut self) -> Result<u32, ErrorNumber> {
+        self.logical_block_bytes
+    }
+}
+
+fn memory(logical_block_bytes: Result<u32, ErrorNumber>) -> Memory {
+    Memory {
+        blocks: vec![[0u8; block::BLOCK_BYTES]; 2],
+        flushes: 0,
+        logical_block_bytes,
+        reads: 0,
+    }
+}
+
+#[test]
+fn a_mount_reads_in_the_logical_block_size_the_device_answers() {
+    for bytes in [512, 4096] {
+        let mut sectors = Sectors::mount(memory(Ok(bytes))).unwrap();
+        assert_eq!(sectors.sector_bytes(), bytes);
+        assert!(sectors.is_writable());
+        let data = vec![7u8; bytes as usize];
+        assert_eq!(sectors.write(1, 1, &data), Ok(()));
+        assert_eq!(sectors.flush(), Ok(1));
+    }
+}
+
+#[test]
+fn a_device_that_cannot_say_its_logical_block_size_is_read_but_never_written() {
+    let mut sectors = Sectors::mount(memory(Err(directory::EINVAL))).unwrap();
+    assert_eq!(sectors.sector_bytes(), crate::SECTOR_BYTES);
+    assert!(!sectors.is_writable());
+    let mut out = [0u8; 512];
+    assert_eq!(sectors.read(0, 1, &mut out), Ok(()));
+    assert_eq!(sectors.write(0, 1, &out), Err(directory::EROFS));
+    assert_eq!(sectors.flush(), Err(directory::EROFS));
+    // Nothing reached the device.
+    assert_eq!(sectors.device().flushes, 0);
+    assert_eq!(sectors.device().blocks, vec![[0u8; block::BLOCK_BYTES]; 2]);
+}
+
+#[test]
+fn a_logical_block_size_the_contract_does_not_allow_refuses_the_mount() {
+    for bytes in [0, 256, 768, 8192] {
+        assert_eq!(
+            Sectors::mount(memory(Ok(bytes))).err(),
+            Some(INPUT_OUTPUT_ERROR)
+        );
+    }
+    // An error other than the refusal is the device's, passed on.
+    assert_eq!(
+        Sectors::mount(memory(Err(INPUT_OUTPUT_ERROR))).err(),
+        Some(INPUT_OUTPUT_ERROR)
+    );
 }
 
 /// A volume that implements only the read half, so every write takes the trait's default.
@@ -690,7 +758,7 @@ fn the_server_refuses_every_write_to_a_read_half_volume() {
     ] {
         let w0 = file_system::request(operation, file_system::ROOT, 1);
         assert_eq!(
-            server.handle(w0, 0, &mut window).0,
+            server.handle(0, w0, 0, &mut window).0,
             error_word(directory::EROFS)
         );
     }

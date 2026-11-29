@@ -1,0 +1,18 @@
+Reduced summary of the peer-side capture for the wired xenon run (wired-run-1183.log).
+The capture itself is not in the tree (10749340 bytes); its SHA-256 is 71d66754336c1c1189bf6942f421298adaf4b8ce418f85330fd6c9a42b153ad1.
+Taken on the peer's wired gigabit USB adapter, snaplen 96, filter "tcp port 9494", linktype 1.
+Peer 192.168.8.206:9494 sends; xenon 192.168.8.149 receives. Timestamps are the peer's, so "ACK in" is when
+an ACK reached the peer's capture point and "data out" is when the peer handed a segment to it.
+
+Whole capture: 107416 packets, 71825 data segments (71817 of 1460 bytes), 35588 zero-length segments from xenon.
+First to last data segment: 0.8889 s, 104857600 bytes, 943.7 Mbit/s.
+Windows: xenon's SYN offers 65535 bytes with window scale 0 (unscaled); MSS 1464 from xenon, 1460 from the peer.
+
+Steady state below: the middle 90% of the transfer (0.044 s to 0.844 s after the first data).
+peer turnaround, ACK in to next data out: n 7017, min 0, p10 4, p50 6, p90 8, p99 13, max 74 us
+round trip, data out to the ACK whose number is that segment's end: n 32191, min 225, p10 471, p50 490, p90 592, p99 617, max 711 us
+ACK arrival clumps (ACKs no more than 2 us apart): 7593 clumps of 32212 ACKs; sizes 1:1022, 2:255, 3:257, 4:1153, 5:4205, 6:642, 7:52, 8:7
+clump to next clump: n 7592, min 2, p10 9, p50 121, p90 135, p99 150, max 272 us
+window room left when the peer stops sending (last data before the next ACK): n 7016, min 1295, p10 1295, p50 1295, p90 1295, p99 12975, max 27575 bytes
+stops with less than one 1460-byte segment of room: 6480 of 7016
+the SYN's window over the p50 round trip allows 1070.1 Mbit/s (65535 bytes per 490 us)

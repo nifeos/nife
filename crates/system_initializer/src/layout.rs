@@ -178,7 +178,7 @@ pub(super) const NET_DMA_VA: u64 = address_space_layout::pair_page(0x0000_0000_0
 /// `net_stack`'s heap budget, in pages: matches
 /// `kernel::user::virtual_io_service::NET_SERVER_BUDGET_PAGES`, which carries the measurement. A
 /// spawner states the budget it hands; see `nifeos/record:notes/system-initializer/budgets.md`.
-pub(super) const NET_STACK_BUDGET_PAGES: u64 = 128;
+pub(super) const NET_STACK_BUDGET_PAGES: u64 = 384;
 
 /// `net_stack`'s stack, in pages: the kernel harness maps eight extra pages under the one every
 /// process gets (`kernel::user::virtual_io_service::NET_SERVER_STACK_PAGES`, "smoltcp builds packets

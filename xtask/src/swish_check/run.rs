@@ -24,6 +24,13 @@ pub(super) enum Probe {
     /// hold on every line. That is the window where clearing the PL011's interrupt after the
     /// drain would strand a byte in its FIFO and stop all input. One boot, the first script.
     InputRace,
+    /// `--file-service-restart`: the first filesystem server the supervision tree starts dies at
+    /// its second write (`components/file_service_restart_probe`), and the boot must show the death,
+    /// the rebuild, and a read that still works through the shell's original capability
+    /// (milestone 811 (the boot services leave the kernel)). One boot, its own script.
+    ///
+    /// Name: provisional, minted 2026-11-29 (UTC) by lane/811-supervision-on-boot.
+    FileServiceRestart,
 }
 
 /// The pause before Enter under `--input-race`, in ms: well inside the driver's 200 ms hold.
@@ -42,13 +49,17 @@ pub(super) fn probe_features() -> &'static str {
         Probe::Flood => "console_flood",
         Probe::FloodDetached => "console_flood,kernel_log_detached",
         Probe::Panic => "kernel_log_panic_probe",
-        Probe::InputRace => "",
+        Probe::InputRace | Probe::FileServiceRestart => "",
     }
 }
 
 /// The `components` feature a probe adds, or `None`. Read by `archive::build_programs`.
 pub(crate) fn probe_program_feature() -> Option<&'static str> {
-    (probe() == Probe::InputRace).then_some("components/input_race_probe")
+    match probe() {
+        Probe::InputRace => Some("components/input_race_probe"),
+        Probe::FileServiceRestart => Some("components/file_service_restart_probe"),
+        _ => None,
+    }
 }
 
 /// What a flood line looks like: `kernel::kernel_log::flood_tick`'s sentence, indent included.
@@ -86,6 +97,8 @@ pub(crate) fn swish_check() -> bool {
         Probe::Panic
     } else if std::env::args().any(|a| a == "--input-race") {
         Probe::InputRace
+    } else if std::env::args().any(|a| a == "--file-service-restart") {
+        Probe::FileServiceRestart
     } else {
         Probe::None
     };

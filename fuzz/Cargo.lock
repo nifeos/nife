@@ -175,7 +175,7 @@ dependencies = [
 [[package]]
 name = "designware_ethernet"
 version = "0.1.0-pre.1"
-source = "git+https://github.com/partsfoundry/designware_ethernet?rev=f518554c96f868e0fafcf245afea538a35bf7104#f518554c96f868e0fafcf245afea538a35bf7104"
+source = "git+https://github.com/partsfoundry/designware_ethernet?rev=b2b72ce0531b10b0ab3a1c90d84008b043e19138#b2b72ce0531b10b0ab3a1c90d84008b043e19138"
 
 [[package]]
 name = "device_tree_blob"
@@ -246,12 +246,12 @@ dependencies = [
 [[package]]
 name = "file_system_contract"
 version = "0.1.0"
-source = "git+https://github.com/partsfoundry/file_system_contract?rev=7577a7d0df339107f75747c3681f5990f116cf61#7577a7d0df339107f75747c3681f5990f116cf61"
+source = "git+https://github.com/partsfoundry/file_system_contract?rev=aaafd1ed4a134c7d1130ccf75aa83280d0c1ac6b#aaafd1ed4a134c7d1130ccf75aa83280d0c1ac6b"
 
 [[package]]
 name = "file_system_fixture"
 version = "0.1.0"
-source = "git+https://github.com/partsfoundry/file_system_contract?rev=7577a7d0df339107f75747c3681f5990f116cf61#7577a7d0df339107f75747c3681f5990f116cf61"
+source = "git+https://github.com/partsfoundry/file_system_contract?rev=aaafd1ed4a134c7d1130ccf75aa83280d0c1ac6b#aaafd1ed4a134c7d1130ccf75aa83280d0c1ac6b"
 dependencies = [
  "file_system_contract",
 ]
@@ -590,6 +590,7 @@ checksum = "487f2ccd1e17ce8c1bfab3a65c89525af41cfad4c8659021a1e9a2aacd73b89b"
 [[package]]
 name = "pci_configuration_space"
 version = "0.1.0"
+source = "git+https://github.com/partsfoundry/pci_configuration_space?rev=fbfe00d3eefc61e3967d094dfe47c255838fe316#fbfe00d3eefc61e3967d094dfe47c255838fe316"
 
 [[package]]
 name = "pin-project-lite"

@@ -12,6 +12,10 @@
 //! A read-only [`Volume`] answers every mutating verb `EROFS`; [`Server`] says how a writable
 //! one is served.
 //!
+//! [`Sectors::mount`] asks the block server its device's logical block size once. A server that
+//! cannot say (`block::GET_LOGICAL_BLOCK_BYTES` answers `EINVAL`) is read as sectors of
+//! [`SECTOR_BYTES`], and every write to it answers `EROFS`.
+//!
 //! # BUGS
 //!
 //! - Symbolic links and special files are listed but cannot be opened: the contract has no verb
@@ -22,13 +26,11 @@
 //! - A node with more than `extended_attribute::MAXIMUM_ATTRIBUTES` attributes, or more names
 //!   than one page holds, answers `LISTXATTR` with `ERANGE`, and a value longer than
 //!   `extended_attribute::MAXIMUM_VALUE_BYTES` answers `GETXATTR` with `E2BIG`. ext4 allows both.
-//! - The block capability does not carry the device's sector size, so the server reports
-//!   [`SECTOR_BYTES`] whatever the device is. Reads and writes reach the device as whole blocks,
-//!   so the bytes are right on any device, but the ext4 implementation cannot learn the unit a
-//!   device writes atomically. `partsfoundry/file_system_contract#6` proposes carrying it.
-//! - A write is durable only at `SYNC` or unmount, when the ext4 implementation commits, though
-//!   the contract's `SYNC` says each write commits before its reply. When to commit is held for an
-//!   architect (milestone 190 phase 4).
+//! - A power cut loses up to [`COMMIT_INTERVAL_NANOSECONDS`] of acknowledged writes that no
+//!   `SYNC` covered, as on Linux: the server commits that long after the first uncommitted change.
+//!   The deadline is the serving loop's to wait on, and no on-target loop serves this crate yet.
+//! - A commit the volume makes on its own (a full journal) leaves the server's deadline running,
+//!   so the deadline then commits once more, with less or nothing to carry.
 //! - `SETXATTR` of a kind other than `RAW` answers `EINVAL`: an ext4 attribute keeps no kind.
 //!
 //! Name: provisional (milestone 190 phase 1's lane). The crate, [`Server`], [`Volume`],
@@ -45,6 +47,8 @@ mod server;
 mod volume;
 
 #[cfg(test)]
+mod commit_tests;
+#[cfg(test)]
 mod tests;
 #[cfg(test)]
 mod write_tests;
@@ -54,5 +58,5 @@ pub use error_number::{
     NO_SUCH_ENTRY, TOO_MANY_OPEN_HANDLES, TOO_MANY_SYMBOLIC_LINKS, VALUE_TOO_LARGE,
 };
 pub use sectors::{BlockDevice, SECTOR_BYTES, Sectors};
-pub use server::Server;
+pub use server::{COMMIT_INTERVAL_NANOSECONDS, Server};
 pub use volume::{DirectoryEntry, NodeId, NodeKind, NodeStatus, Removed, Volume, VolumeStatistics};

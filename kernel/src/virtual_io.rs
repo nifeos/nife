@@ -280,9 +280,9 @@ pub(crate) enum Transport {
         /// [`Transport::setup_queue`], since the field is behind the queue selector and a device
         /// reset clears it.
         msix_vector: u16,
-        /// The device-specific config region's physical address, `None` for net, rng and console.
-        /// The mmio arm reads the same area at [`REG_DEVICE_CONFIG`].
-        device_config: Option<u64>,
+        /// The device-specific config region's physical address and length in bytes, `None` for
+        /// net, rng and console. The mmio arm reads the same area at [`REG_DEVICE_CONFIG`].
+        device_config: Option<(u64, u64)>,
     },
 }
 
@@ -395,13 +395,16 @@ impl Transport {
                     pwrite::<u16>(common + PCI_QUEUE_SEL, 0);
                     pread::<u16>(common + PCI_QUEUE_SIZE) as u32
                 }
-                // `blk::SIZE`'s two 32-bit halves. No region answers as an mmio hole would.
-                off if off == REG_DEVICE_CONFIG || off == REG_DEVICE_CONFIG + 4 => {
-                    match device_config {
-                        Some(config) => pread::<u32>(config + (off - REG_DEVICE_CONFIG)),
-                        None => 0,
+                // Any aligned word inside the device-specific region (a block device's capacity
+                // at 0 and 4, its `blk_size` at 20), as the mmio arm reads it at the same
+                // offsets. Past the region's end, or with no region, it answers as an mmio hole
+                // would.
+                off if off >= REG_DEVICE_CONFIG => match device_config {
+                    Some((config, length)) if off - REG_DEVICE_CONFIG + 4 <= *length => {
+                        pread::<u32>(config + (off - REG_DEVICE_CONFIG))
                     }
-                }
+                    _ => 0,
+                },
                 _ => 0,
             },
         }
