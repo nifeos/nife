@@ -59,6 +59,7 @@ pub fn boot(
 ) -> ! {
     // Probed before anything here allocates, because a slot the kernel left empty is one a later
     // retype may land in.
+    let disk = GrantedDisk::probe(g, mounted_tree);
     let mounted_tree = mounted_tree.filter(|t| is_granted(t.ep) && is_granted(t.pool));
     let self_test_grants = SelfTestGrants::probe(g);
     let (fs, table) = open_archive(g, initial_ramdisk_len, uart_shape);
@@ -108,7 +109,13 @@ pub fn boot(
     let chan = retype_spawn_channel(ut, devices.spawn_endpoint);
     // From here the file service is the tree's when the kernel granted the disk unmounted, and its
     // endpoint is the one this process made.
-    let tree = start_tree(g, ut, (&fs, table), chan.spawn_ep, (term.ep, term.console));
+    let tree = start_tree(
+        g,
+        ut,
+        (&fs, table),
+        (chan.spawn_ep, disk),
+        (term.ep, term.console),
+    );
     let fs_rights = if tree.refused { 0 } else { fs_rights };
     let endowment = BootEndowment {
         fs_ep: tree.file_endpoint.unwrap_or(g.fs_ep),
@@ -127,7 +134,7 @@ pub fn boot(
         early: tree.early,
     };
     // Meaningless without a first tree, whose page the second shares.
-    let mounted_tree = mounted_tree.filter(|_| w.with_fs);
+    let mounted_tree = mounted_tree.or(tree.disk_tree).filter(|_| w.with_fs);
     let (shell, sh_clock_slot) = build_shell(&w, &sh_elf, chan, sh_budget);
     finish_shell_endowment(g, shell.tcb, mounted_tree);
 

@@ -1603,6 +1603,7 @@ dependencies = [
  "capability_manifest_note",
  "credential_contract",
  "domain_name_resolution_contract",
+ "driver_process_contract",
  "entropy_contract",
  "file_system_contract",
  "grant_contract",

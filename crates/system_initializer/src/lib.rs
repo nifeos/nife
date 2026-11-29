@@ -41,6 +41,7 @@ mod file_service_tree;
 mod image_request;
 mod layout;
 mod measurement;
+mod non_volatile_memory_express_tree;
 mod refusal_console;
 mod self_test;
 mod spawn_loop;
