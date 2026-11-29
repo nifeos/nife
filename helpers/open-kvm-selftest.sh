@@ -46,7 +46,5 @@ for file in .github/workflows/*.yml; do
         fail "$file holds a copy of the udev recipe: run helpers/open-kvm.sh instead"
     fi
 done
-grep -q 'helpers/open-kvm.sh' .github/workflows/owned-runner-canary.yml ||
-    fail "the owned canary's dry run must run helpers/open-kvm.sh"
 
 exit "$failed"

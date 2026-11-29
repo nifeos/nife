@@ -113,7 +113,7 @@ review-status	1	-	-	1	-	both	crate reviews keep one closed set of finding states
 -	1	-	-	0	-	code	CI job wall-time budgets
 -	1	-	-	0	-	code	CI steps leave evidence when they hang
 -	1	-	-	0	-	code	merge groups save no rust-cache entry; main-caches saves what jobs restore
--	1	-	-	1	-	code	owned-runner jobs run only for the queue and main, and no base-token job checks out a head
+-	1	-	-	1	-	code	no base-token job checks out a pull request's head
 -	1	-	-	0	-	code	every workflow records the run it was watched failing in
 -	1	-	-	0	-	both	every mutation triage row names a package, through the rename table
 -	1	-	-	0	-	both	the survivor classification is current

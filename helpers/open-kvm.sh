@@ -3,11 +3,10 @@
 #
 #     helpers/open-kvm.sh
 #
-# On an owned runner's container /dev/kvm is already writable and there is no /etc/udev/rules.d, so
-# the udev recipe below would fail on `sudo tee`. A writable device ends the step at once. On a
-# hosted runner the device is root's, and GitHub's documented recipe hands it to every user. Every
-# job that wants KVM runs this one script, and the owned canary's dry run runs it too, so the dry run
-# cannot miss what a real job meets. KVM_DEVICE names another device path for helpers/open-kvm-selftest.sh.
+# On a hosted runner the device is root's, and GitHub's documented recipe hands it to every user.
+# A device that is already writable ends the step at once, since a host with no /etc/udev/rules.d
+# would fail the recipe on `sudo tee`. Every job that wants KVM runs this one script, so no workflow
+# holds a copy of the recipe. KVM_DEVICE names another device path for helpers/open-kvm-selftest.sh.
 #
 # Name: provisional, minted by lane/owned-runner-flip-safe.
 

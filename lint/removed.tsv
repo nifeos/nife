@@ -15,3 +15,8 @@ components/src/rmle.rs	2026-10-31	46ab0825e0a25125e8400dcf4e67c48eb35dd717	the r
 packages/rmle.package.toml	2026-10-31	46ab0825e0a25125e8400dcf4e67c48eb35dd717	the rmle text editor program was removed on the architect's ruling of 2026-10-31 (UTC); many text editors can run on nife
 kernel/src/user/rmle_service.rs	2026-10-31	46ab0825e0a25125e8400dcf4e67c48eb35dd717	the rmle text editor program was removed on the architect's ruling of 2026-10-31 (UTC); many text editors can run on nife
 system_tests/src/user/rmle_tests.rs	2026-10-31	46ab0825e0a25125e8400dcf4e67c48eb35dd717	the rmle text editor program was removed on the architect's ruling of 2026-10-31 (UTC); many text editors can run on nife
+.github/workflows/owned-runner-canary.yml	2026-11-29	32ab62e7234f5f687df0578d958027f5438fd0e2	the owned runner pool was retired on the architect's ruling of 2026-11-29 (UTC); it served only the pool
+helpers/owned-canary-image.sh	2026-11-29	32ab62e7234f5f687df0578d958027f5438fd0e2	the owned runner pool was retired on the architect's ruling of 2026-11-29 (UTC); it served only the pool
+helpers/owned-canary-image-selftest.sh	2026-11-29	32ab62e7234f5f687df0578d958027f5438fd0e2	the owned runner pool was retired on the architect's ruling of 2026-11-29 (UTC); it served only the pool
+helpers/owned-image-probe.sh	2026-11-29	32ab62e7234f5f687df0578d958027f5438fd0e2	the owned runner pool was retired on the architect's ruling of 2026-11-29 (UTC); it served only the pool
+helpers/owned_runner_check.py	2026-11-29	32ab62e7234f5f687df0578d958027f5438fd0e2	the owned runner pool was retired on the architect's ruling of 2026-11-29 (UTC); the one rule not about the pool, no base-token job names a pull request's head, is now helpers/pull_request_head_check.py
