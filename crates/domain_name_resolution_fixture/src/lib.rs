@@ -102,11 +102,7 @@ pub const CASES: [Case; 10] = [
         reject_code(ReplyError::NoIpv4Address),
     ),
     // An owner that is a compression pointer to itself.
-    case(
-        "loop.nife.test",
-        status::REFUSED,
-        MALFORMED_REJECT_CODE,
-    ),
+    case("loop.nife.test", status::REFUSED, MALFORMED_REJECT_CODE),
     // Outside the zone, so never asked.
     case("example.com", status::DENIED, 0),
     // Ends in the zone's text and is not under it.

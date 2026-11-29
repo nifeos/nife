@@ -10,7 +10,7 @@ diff --git a/crates/memory_regions/src/table.rs b/crates/memory_regions/src/tabl
 index dfe4470fa..6339a4f6e 100644
 --- a/crates/memory_regions/src/table.rs
 +++ b/crates/memory_regions/src/table.rs
-@@ -417,7 +417,7 @@ impl<const N: usize> RegionTable<N> {
+@@ -418,7 +418,7 @@ impl<const N: usize> RegionTable<N> {
          pages: u64,
          ceilings: Ceilings,
      ) -> Option<RegionName> {
@@ -18,4 +18,4 @@ index dfe4470fa..6339a4f6e 100644
 +        if pages == 0 {
              return None;
          }
-         self.table.insert_with_name(|_| Region {
+         self.table

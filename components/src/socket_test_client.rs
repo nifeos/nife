@@ -131,11 +131,11 @@ const NAME_SERVER_CASES: [(&str, Expect); 6] = [
     ("mirror.nife.test", Expect::Address(NAME_SERVER_IP)),
     ("nosuch.nife.test", Expect::Refused(ReplyError::NoSuchName)),
     ("forged.nife.test", Expect::Refused(ReplyError::IdMismatch)),
-    ("poisoned.nife.test", Expect::Refused(ReplyError::NoIpv4Address)),
     (
-        "loop.nife.test",
-        Expect::RefusedPointerForward,
+        "poisoned.nife.test",
+        Expect::Refused(ReplyError::NoIpv4Address),
     ),
+    ("loop.nife.test", Expect::RefusedPointerForward),
 ];
 
 /// **The inbound half** (milestone 107). The guest listens on `LISTEN_PORT`; the host reaches it
@@ -381,7 +381,9 @@ fn against_the_name_server() -> u64 {
             Err(stage) => return code(stage),
         };
         match (expect, verdict) {
-            (Expect::Address(want), Ok(answer)) if answer.ipv4_addresses() == [core::net::Ipv4Addr::from(*want)] => {
+            (Expect::Address(want), Ok(answer))
+                if answer.ipv4_addresses() == [core::net::Ipv4Addr::from(*want)] =>
+            {
                 resolved.get_or_insert(answer.ipv4_addresses()[0].octets());
             }
             (Expect::Refused(want), Err(got)) if *want == got => {}
@@ -514,7 +516,9 @@ fn ask_the_host_resolver() -> u64 {
         SHARED_FRAME.payload_read(rlen, &mut reply);
         return match query.accept(&reply[..rlen]) {
             Ok(_) => OK,
-            Err(ReplyError::NoSuchName | ReplyError::ServerError { .. } | ReplyError::Truncated) => NO_ANSWER,
+            Err(
+                ReplyError::NoSuchName | ReplyError::ServerError { .. } | ReplyError::Truncated,
+            ) => NO_ANSWER,
             Err(ReplyError::IdMismatch) => 0xE013,
             Err(ReplyError::NotAResponse) => 0xE014,
             Err(_) => 0xE015,

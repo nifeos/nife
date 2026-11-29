@@ -421,20 +421,21 @@ impl<const N: usize> RegionTable<N> {
         if pages == 0 || base_page.checked_add(pages).is_none() {
             return None;
         }
-        self.table.insert_with_name(|_| Region {
-            base_page,
-            pages,
-            watermark: 0,
-            retyped_to: 0,
-            pinned: false,
-            parent: NO_PARENT,
-            children: 0,
-            spent: Spent::default(),
-            held: [0; ObjectKind::COUNT],
-            ceilings,
-            live: Ceilings::ZERO,
-        })
-        .ok()
+        self.table
+            .insert_with_name(|_| Region {
+                base_page,
+                pages,
+                watermark: 0,
+                retyped_to: 0,
+                pinned: false,
+                parent: NO_PARENT,
+                children: 0,
+                spent: Spent::default(),
+                held: [0; ObjectKind::COUNT],
+                ceilings,
+                live: Ceilings::ZERO,
+            })
+            .ok()
     }
 
     /// Carve `pages` off `parent`'s unspent budget into a new child region and return the child's
@@ -455,20 +456,22 @@ impl<const N: usize> RegionTable<N> {
         if !self.can_charge(parent, Counted::Region) {
             return None;
         }
-        let child = self.table.insert_with_name(|_| Region {
-            base_page,
-            pages,
-            watermark: 0,
-            retyped_to: 0,
-            pinned: false,
-            parent,
-            children: 0,
-            spent: Spent::default(),
-            held: [0; ObjectKind::COUNT],
-            ceilings,
-            live: Ceilings::ZERO,
-        })
-        .ok()?;
+        let child = self
+            .table
+            .insert_with_name(|_| Region {
+                base_page,
+                pages,
+                watermark: 0,
+                retyped_to: 0,
+                pinned: false,
+                parent,
+                children: 0,
+                spent: Spent::default(),
+                held: [0; ObjectKind::COUNT],
+                ceilings,
+                live: Ceilings::ZERO,
+            })
+            .ok()?;
         // The insert filled a free slot and left every live one alone, so the parent still
         // resolves and the ceiling check above still holds.
         self.count_one_more(parent, Counted::Region);

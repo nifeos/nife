@@ -8,10 +8,10 @@ region that does not exist.
 Expected to fail: the harness's `assert!(run.unmoved_since(before), "a refusal moved something")`.
 
 diff --git a/crates/memory_regions/src/table.rs b/crates/memory_regions/src/table.rs
-index dfe4470fa..698112fc1 100644
+index 560f293..ba07505 100644
 --- a/crates/memory_regions/src/table.rs
 +++ b/crates/memory_regions/src/table.rs
-@@ -453,6 +453,12 @@ impl<const N: usize> RegionTable<N> {
+@@ -456,6 +456,12 @@ impl<const N: usize> RegionTable<N> {
          if !self.can_charge(parent, Counted::Region) {
              return None;
          }
@@ -21,13 +21,13 @@ index dfe4470fa..698112fc1 100644
 +            r.children += 1;
 +            r.spent.children += pages;
 +        }
-         let child = self.table.insert_with_name(|_| Region {
-             base_page,
-             pages,
-@@ -466,14 +472,6 @@ impl<const N: usize> RegionTable<N> {
-             ceilings,
-             live: Ceilings::ZERO,
-         })?;
+         let child = self
+             .table
+             .insert_with_name(|_| Region {
+@@ -472,14 +478,6 @@ impl<const N: usize> RegionTable<N> {
+                 live: Ceilings::ZERO,
+             })
+             .ok()?;
 -        // The insert filled a free slot and left every live one alone, so the parent still
 -        // resolves and the ceiling check above still holds.
 -        self.count_one_more(parent, Counted::Region);
