@@ -11,10 +11,13 @@
 
 //! # What the generator reaches
 //!
-//! `SYSTEM_CALL_INVOKE` on any slot but [`GO`] with any method and any words, biased toward the endowment
-//! and the methods objects have; `SYSTEM_CALL_CAPABILITY_DELETE`; `SYSTEM_CALL_YIELD`; and unknown system call numbers. Words
-//! are small integers, slot numbers, rights masks, page-aligned addresses in the playground, report
-//! page, image and stack, the ABI's tag values, and raw random words. It is spawned with
+//! `SYSTEM_CALL_INVOKE` on any slot but [`GO`] with any method the interface defines, biased toward the
+//! endowment; `SYSTEM_CALL_CAPABILITY_DELETE`; and `SYSTEM_CALL_YIELD`. Words are small integers, slot
+//! numbers, rights masks, page-aligned addresses in the playground, report page, image and stack,
+//! the ABI's tag values, and raw random words, each cut to the bits its method defines (and an
+//! enumerated word to one of its values), because decision 1128 step 10 kills a caller for any
+//! other call. The methods and their bits are the kernel's own list, `method_entries.rs`, so the
+//! two cannot drift. It is spawned with
 //! `user::run` and enters through `svc`/`ecall`/`system_call`, so it reaches what milestone 752 (a
 //! seeded system call driver with a shadow model)'s kernel threads skip by entering at
 //! `system_call::invoke`: the trap entry, the register marshaling, and every check that depends on the
@@ -27,6 +30,11 @@
 //! - No thread or timer is ever made: a `MemoryRegion::RETYPE_OBJECT` for either is rewritten to a
 //!   rendezvous, since a thread or a timer would make a seed's run depend on timing.
 //! - `SYSTEM_CALL_EXIT` and `SYSTEM_CALL_EXIT_THREAD` are never drawn; either would end the run.
+//! - No undefined call is drawn (an undefined number, a stray bit, an unlisted value): each kills
+//!   the caller, which ends the run. The dispatcher's check is proved by its own tests instead.
+//! - The corpus seeds in `confined_fuzzer_tests` were found under the generator before step 10's
+//!   method numbers and word cutting, so they no longer replay what found them; they want
+//!   re-finding under each falsification patch.
 //! - It never touches the memory it maps; the page oracle reads the page tables instead.
 //!
 //! Name: ratified 2026-10-17 (calef, convention-rulings Rule 2).
@@ -41,7 +49,7 @@ use confined_system_call_fuzzer_contract::{
     ENDOWED, GO, GO_EXIT, NO_CAPABILITY, PLAYGROUND_PAGES, PLAYGROUND_VA, REPORT_VA,
     SYSTEM_CALL_CAPABILITY_DELETE, report,
 };
-use moho_abi::{SYSTEM_CALL_EXIT, SYSTEM_CALL_INVOKE, SYSTEM_CALL_YIELD};
+use moho_abi::{SYSTEM_CALL_INVOKE, SYSTEM_CALL_YIELD};
 use user_mode_runtime::{exit, raw_system_call, receive};
 
 const SLOTS: u64 = moho_abi::CAPABILITY_TABLE_SLOTS;
@@ -63,9 +71,6 @@ impl Rng {
     }
     fn below(&mut self, n: u64) -> u64 {
         self.next() % n
-    }
-    fn chance(&mut self, percent: u64) -> bool {
-        self.below(100) < percent
     }
 
     /// A slot: mostly the endowment and the slots just above it, where delegations land; sometimes
@@ -119,17 +124,29 @@ impl Rng {
         }
     }
 
-    /// A method number: mostly one some object answers, sometimes not.
-    fn method(&mut self) -> u64 {
-        if self.chance(88) {
-            self.below(8)
-        } else if self.chance(50) {
-            self.below(32)
+    /// A method the interface defines, and its definition.
+    fn method(&mut self) -> &'static Entry {
+        &METHODS[self.below(METHODS.len() as u64) as usize]
+    }
+
+    /// A word for argument word `2 + k` of `entry`'s method: one of its values when the word is
+    /// enumerated, otherwise [`Rng::word`] cut to the bits the method defines there.
+    fn word_for(&mut self, entry: &Entry, k: usize) -> u64 {
+        let (_, bits, values) = entry;
+        if values[k].is_empty() {
+            self.word() & bits[k]
         } else {
-            self.next()
+            values[k][self.below(values[k].len() as u64) as usize]
         }
     }
 }
+
+/// One method's number and the bits and values `moho_abi::system_call` defines in its argument
+/// words 2 to 5.
+type Entry = (u64, [u64; 4], [&'static [u64]; 4]);
+
+/// Every method the interface defines: the kernel dispatcher's own list.
+const METHODS: &[Entry] = &include!("../../kernel/src/system_call/method_entries.rs");
 
 /// One call: a system call number and its six words.
 fn pick(rng: &mut Rng) -> (u64, [u64; 6]) {
@@ -150,39 +167,24 @@ fn pick(rng: &mut Rng) -> (u64, [u64; 6]) {
 
 fn draw(rng: &mut Rng) -> (u64, [u64; 6]) {
     let roll = rng.below(100);
-    if roll < 88 {
+    if roll < 92 {
         let slot = rng.slot();
-        let method = rng.method();
+        let entry = rng.method();
         (
             SYSTEM_CALL_INVOKE,
-            [slot, method, rng.word(), rng.word(), rng.word(), 0],
+            [
+                slot,
+                entry.0,
+                rng.word_for(entry, 0),
+                rng.word_for(entry, 1),
+                rng.word_for(entry, 2),
+                rng.word_for(entry, 3),
+            ],
         )
-    } else if roll < 94 {
+    } else if roll < 98 {
         (SYSTEM_CALL_CAPABILITY_DELETE, [rng.slot(), 0, 0, 0, 0, 0])
-    } else if roll < 96 {
-        (SYSTEM_CALL_YIELD, [0; 6])
     } else {
-        // A number no system call answers, or one a little past the last real one (`SYSTEM_CALL_EXIT_THREAD`,
-        // 4, since milestone 812 (`std::thread::spawn` runs real threads in one address space)).
-        let nr = match rng.below(3) {
-            0 => moho_abi::SYSTEM_CALL_EXIT_THREAD + 1 + rng.below(12),
-            1 => rng.below(1 << 16),
-            _ => rng.next(),
-        };
-        // Neither exit is drawn: each would end the fuzzer, which teaches the oracle nothing.
-        let nr = if nr == SYSTEM_CALL_EXIT || nr == moho_abi::SYSTEM_CALL_EXIT_THREAD {
-            SYSTEM_CALL_YIELD
-        } else {
-            nr
-        };
-        let mut words = [0; 6];
-        for w in &mut words {
-            *w = rng.word();
-        }
-        if words[0] == GO {
-            words[0] = GO + 1;
-        }
-        (nr, words)
+        (SYSTEM_CALL_YIELD, [0; 6])
     }
 }
 
@@ -212,7 +214,7 @@ fn start(seed: u64, role: u64, _arg2: u64) -> ! {
             report_word(report::ARGS + i, w);
         }
         // SAFETY: the point of the program. The kernel validates every word before acting on it;
-        // `pick` never draws SYSTEM_CALL_EXIT and never names GO.
+        // `pick` never draws SYSTEM_CALL_EXIT, never names GO and never draws an undefined call.
         let back = unsafe { raw_system_call(nr, words) };
         for (i, &w) in back.iter().enumerate() {
             report_word(report::RETURNS + i, w);
