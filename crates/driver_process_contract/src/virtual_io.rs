@@ -696,7 +696,7 @@ mod tests {
     }
 
     /// QEMU's capability list for a modern `virtio-blk-pci`, in the fake configuration space
-    /// `crates/pci_configuration_space/src/tests.rs` builds: the four vendor capabilities, then MSI-X with its table at
+    /// `pci_configuration_space`'s tests build: the four vendor capabilities, then MSI-X with its table at
     /// `table_offset` in `table_bar` and its pending bits at 0x800 of BAR 1.
     fn configuration_space(
         table_bar: u32,

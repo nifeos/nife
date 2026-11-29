@@ -63,10 +63,10 @@ screen_hold = []
 # for shipping an RWX segment. Both are fixed, so there is one reader again, and this loader
 # validates the image it places instead of trusting it.
 #
-# It is not "in between" the two shapes §46 allows: `static_elf` is ours, in this workspace, with no
+# It is not "in between" the two shapes §46 allows: `static_elf` is ours, in its own repository, with no
 # dependencies of its own, and the alternative to depending on it is the duplicate this milestone
 # deleted.
-static_elf = { version = "0.1.0", path = "../crates/static_elf" }
+static_elf = { version = "0.1.0", git = "https://github.com/partsfoundry/static_elf", rev = "3a5d560a529ed1e813c7b3c5c20a0a83ccde1695" }
 
 # **The painter the kernel uses, so the loader's last word and the kernel's first are the same
 # letters** (milestone 243's early-boot half). The loader paints one line into the framebuffer as

@@ -1194,6 +1194,7 @@ dependencies = [
 [[package]]
 name = "pci_configuration_space"
 version = "0.1.0"
+source = "git+https://github.com/partsfoundry/pci_configuration_space?rev=fbfe00d3eefc61e3967d094dfe47c255838fe316#fbfe00d3eefc61e3967d094dfe47c255838fe316"
 
 [[package]]
 name = "periodic_deadline"
@@ -1516,6 +1517,7 @@ dependencies = [
 [[package]]
 name = "static_elf"
 version = "0.1.0"
+source = "git+https://github.com/partsfoundry/static_elf?rev=3a5d560a529ed1e813c7b3c5c20a0a83ccde1695#3a5d560a529ed1e813c7b3c5c20a0a83ccde1695"
 
 [[package]]
 name = "std_runtime_contract"
