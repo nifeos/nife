@@ -408,6 +408,43 @@ fn the_method_table_defines_exactly_the_interfaces_methods() {
     }
 }
 
+/// **The inline half of the check never admits what the whole check refuses**: for every method
+/// number in `0..=0xFFFF` and a few word patterns, [`arguments::plainly_admitted`] passes a call
+/// only when its definition admits it; and the IPC round trip's methods pass it, so the out-of-line
+/// half is never on that path.
+///
+/// Name: provisional, minted 2026-11-29 (UTC) by lane/1128-step-10-numbers-and-refusals.
+#[test_case]
+fn the_inline_check_agrees_with_the_whole_check() {
+    let patterns = [[0u64; 4], [u64::MAX, 0, 0, 0], [0, 0, 0, 1], [1, 1, 1, 0]];
+    let mut plain = 0;
+    for method in (0..=0xFFFFu64).chain([1 << 16, 1 << 63, u64::MAX]) {
+        let definition = arguments::method_definition(method);
+        for words in patterns {
+            let fast = arguments::plainly_admitted(method, words);
+            let whole = definition.is_some_and(|d| d.admits(words));
+            assert!(
+                !fast || whole,
+                "method {method:#x} passed inline with words the interface refuses"
+            );
+            plain += usize::from(fast);
+        }
+    }
+    for method in [
+        moho_abi::rendezvous::SEND,
+        moho_abi::rendezvous::RECEIVE,
+        moho_abi::rendezvous::CALL,
+        moho_abi::rendezvous::RECEIVE_CAPABILITY,
+        moho_abi::reply::REPLY,
+    ] {
+        assert!(
+            arguments::plainly_admitted(method, [0; 4]),
+            "method {method:#06x}, on the IPC round trip, is not decided inline"
+        );
+    }
+    assert!(plain >= 5);
+}
+
 /// **The words a definition refuses are the ones the death message names**: a bit in `SEND`'s
 /// word 5, which it does not define, is wrong word 5; an unlisted `SURVEY` record in word 3 is
 /// wrong word 3; and the packed `w3` puts the method, the system call and that mask where

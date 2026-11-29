@@ -294,3 +294,80 @@ pub(super) fn port_range_invoke(
         _ => Err(Error::WrongObject),
     }
 }
+
+/// **`invoke` on a frame or a device**: `PageFrame`, `DeviceFrame`, `VirtualIo` and `Interrupt`,
+/// with the method's arguments `a0` to `a2`. Any other object is `WrongObject`, though `invoke`
+/// sends none here.
+///
+/// Out of line, and not in [`invoke`]'s match, because none of the four is on the IPC round trip:
+/// inline, their arms were bytes on every system call's path, the room decision 1128 step 10's
+/// argument check took in `system_call_entry` (`script/fastpath-footprint`).
+///
+/// Name: provisional, minted 2026-11-29 (UTC) by lane/1128-step-10-numbers-and-refusals.
+#[inline(never)]
+pub(super) fn frame_or_device_invoke(
+    frame: &mut TrapFrame,
+    capability: Capability,
+    slot: u64,
+    method: u64,
+    [a0, a1, a2]: [u64; 3],
+) -> Result<i64, Error> {
+    match capability.object {
+        Object::PageFrame(phys, count) => match method {
+            // `MAP` checks its rights inside `page_frame_map`, because they depend on `a1`.
+            moho_abi::page_frame::MAP => page_frame_map(slot, a0, a1, a2),
+            // Both `REVOKE` arms test `GRANT` here rather than through `Capability::delegate`,
+            // because a revoke takes authority back and mints nothing. No harness covers the arm:
+            // `allows` is proved in `capability_table`, and proving the arm itself would mean
+            // stubbing the current thread, its table and the frame revoke, which the kernel
+            // proofs do not stub. Its shape is the one-line rights test of every arm around it.
+            moho_abi::page_frame::REVOKE => {
+                if !capability.rights.allows(Rights::GRANT) {
+                    return Err(Error::NotPermitted);
+                }
+                page_frame_revoke(phys, count.get())
+            }
+            moho_abi::page_frame::SLICE => page_frame_slice(slot, a0, a1),
+            _ => Err(Error::WrongObject),
+        },
+
+        Object::DeviceFrame(phys, count) => match method {
+            // Spares the invoker's own capability and mapping, unlike a frame revoke: the kernel
+            // mints a `DeviceFrame` once (DECISIONS §41 (the endpoint is the broker, and a device
+            // is revoked by taking it back); `revoke::revoke_device_from_others` has why).
+            moho_abi::page_frame::REVOKE => {
+                if !capability.rights.allows(Rights::GRANT) {
+                    return Err(Error::NotPermitted);
+                }
+                crate::revoke::revoke_device_from_others(phys, count);
+                Ok(0)
+            }
+            _ => Err(Error::WrongObject),
+        },
+
+        Object::VirtualIo(id) => {
+            if !capability.rights.allows(Rights::WRITE) {
+                return Err(Error::NotPermitted);
+            }
+            virtual_io_invoke(id, method, a0, a1)
+        }
+
+        Object::Interrupt(intid) => match method {
+            moho_abi::interrupt::WAIT => {
+                if !capability.rights.allows(Rights::READ) {
+                    return Err(Error::NotPermitted);
+                }
+                interrupt_wait(frame, intid)
+            }
+            moho_abi::interrupt::ACKNOWLEDGE => {
+                if !capability.rights.allows(Rights::READ) {
+                    return Err(Error::NotPermitted);
+                }
+                interrupt_acknowledge(intid)
+            }
+            _ => Err(Error::WrongObject),
+        },
+
+        _ => Err(Error::WrongObject),
+    }
+}

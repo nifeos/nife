@@ -1,7 +1,6 @@
-# toolchain: nightly-2026-11-25
-# date: 2026-11-26
-# why: The toolchain moved from nightly-2026-10-20, under which this baseline was saved, to nightly-2026-11-25: base 8198838 already measures system_call_entry at 1779 bytes against 1699, 80 bytes of compiler drift before this branch.
-# why: 8 bytes are a code-generation shift from capability_table's fill simplification (partsfoundry/capability_table@a0e8b15): ipc_reply's [u64; 2] argument now passes through a stack slot, +12 bytes in system_call::dispatch and -4 in x86_system_call_entry. No capability_table code is on this path.
+# toolchain: nightly-2026-11-28
+# date: 2026-11-29
+# why: decision 1128 step 10 (numbers and refusals): the frame and device arms of invoke and the system calls other than INVOKE moved out of system_call::dispatch to make room for the inline argument check, a net shrink on x86_64
 # bench/fastpath-x86_64.txt: an upper bound on the IPC fastpath's instruction footprint.
 # Written by script/fastpath-footprint --save. Updating this file is a statement that a
 # footprint change is intended and understood; do it in the commit that causes it.
@@ -14,4 +13,4 @@
 ipc_send_receive 5712
 ipc_call_reply 7114
 ipc_fastpath 7114
-system_call_entry 1787
+system_call_entry 1675
