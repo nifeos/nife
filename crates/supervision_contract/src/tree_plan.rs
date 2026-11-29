@@ -39,8 +39,8 @@ pub const IMAGES_SPAN_MAXIMUM: u64 =
 pub const SUPERVISED_MAXIMUM: usize = 4;
 
 /// The most capabilities the parent may hand the tree for one program (fork 5, ruled 2026-11-29
-/// UTC): a device's transport, interrupt and DMA run, or a server's endpoints and channel pages.
-/// `root_supervisor` passes them to that program's spawner and keeps none.
+/// UTC): a device's transport, interrupt and direct memory access run, or a server's endpoints and
+/// channel pages. `root_supervisor` passes them to that program's spawner and keeps none.
 ///
 /// Name: provisional, minted 2026-11-29 (UTC) by lane/811-supervision-on-boot.
 pub const PASSED_MAXIMUM: usize = 6;
@@ -59,7 +59,7 @@ pub const MAPS_MAXIMUM: usize = 4;
 /// rest after it, past its five fixed slots (request, reply, budget, report, child fault).
 ///
 /// Name: provisional, minted 2026-11-29 (UTC) by lane/811-supervision-on-boot.
-pub const SPAWNER_PASSED_SLOT: u64 = 5;
+pub const SUB_SERVER_PASSED_SLOT: u64 = 5;
 
 /// Words one supervised program takes in the plan: five sizes, two argument triples, the passed
 /// rights with their count, the grants with theirs, and the maps with theirs.
@@ -92,7 +92,7 @@ pub enum Source {
     #[default]
     Nothing,
     /// The `n`th capability the parent passed for this program, which the spawner holds at
-    /// [`SPAWNER_PASSED_SLOT`] `+ n`.
+    /// [`SUB_SERVER_PASSED_SLOT`] `+ n`.
     Passed(u8),
     /// The tree's report endpoint, which reaches the parent.
     Report,
@@ -237,7 +237,12 @@ impl Supervised {
             *word = kind | u64::from(n) << 8 | g.rights << 16;
         }
         out[MAPS_AT - 1] = self.map_count;
-        for (pair, m) in out[MAPS_AT..].as_chunks_mut::<2>().0.iter_mut().zip(self.maps) {
+        for (pair, m) in out[MAPS_AT..]
+            .as_chunks_mut::<2>()
+            .0
+            .iter_mut()
+            .zip(self.maps)
+        {
             pair[0] = m.virtual_address;
             pair[1] = u64::from(m.passed) | u64::from(m.mode) << 8;
         }
@@ -322,14 +327,6 @@ impl Supervised {
 /// // A second program under the same label is refused, since a death could not say whose it was.
 /// let again = plan.supervised()[0];
 /// assert!(!plan.supervise(again));
-///
-/// // So is one granted a capability its parent never passed, or more rights than were passed.
-/// let mut unpassed = Supervised { label: 2, stack_pages: 1, grant_count: 1, ..program };
-/// unpassed.grants[0] = Grant { source: Source::Passed(1), rights: 0b01 };
-/// assert!(!plan.supervise(unpassed));
-/// let mut wider = Supervised { label: 3, ..unpassed };
-/// wider.grants[0] = Grant { source: Source::Passed(0), rights: 0b11 };
-/// assert!(!plan.supervise(wider));
 /// ```
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct TreePlan {
@@ -491,7 +488,12 @@ impl TreePlan {
             return None;
         }
         let mut plan = Self::new(words[1], words[2]);
-        for chunk in words[3..].as_chunks::<SUPERVISED_WORDS>().0.iter().take(count) {
+        for chunk in words[3..]
+            .as_chunks::<SUPERVISED_WORDS>()
+            .0
+            .iter()
+            .take(count)
+        {
             if !plan.supervise(Supervised::decode(chunk)?) {
                 return None;
             }
@@ -526,8 +528,39 @@ mod tests {
     /// grantable, and the page `root_supervisor` decodes says the same as the one the progenitor
     /// wrote: a program granted only passed capabilities and the report still gets a spend-only
     /// spawner, which cannot lend anything it carves.
+    /// A plan cannot lend an instance more than its parent passed: a grant of a capability never
+    /// passed is refused, and so is one carrying rights the passed capability lacks.
     #[test]
-    fn only_an_own_region_grant_lets_a_spawner_lend() {
+    fn a_grant_beyond_what_was_passed_is_refused() {
+        let mut plan = TreePlan::new(PAGE_BYTES, PAGE_BYTES);
+        let mut unpassed = Supervised {
+            label: 2,
+            image_bytes: PAGE_BYTES,
+            stack_pages: 1,
+            passed: 1,
+            grant_count: 1,
+            ..Supervised::default()
+        };
+        unpassed.passed_rights[0] = 0b01;
+        unpassed.grants[0] = Grant {
+            source: Source::Passed(1),
+            rights: 0b01,
+        };
+        assert!(!plan.supervise(unpassed));
+        let mut wider = Supervised {
+            label: 3,
+            ..unpassed
+        };
+        wider.grants[0] = Grant {
+            source: Source::Passed(0),
+            rights: 0b11,
+        };
+        assert!(!plan.supervise(wider));
+        assert!(plan.supervised().is_empty());
+    }
+
+    #[test]
+    fn only_an_own_region_grant_lets_a_sub_server_lend() {
         let grant = |source| Grant { source, rights: 1 };
         let mut grants = [Grant::default(); GRANTS_MAXIMUM];
         grants[0] = grant(Source::Report);

@@ -951,7 +951,7 @@ const SUPERVISION_TREE_BUDGET_PAGES: u64 = 256;
 /// its tables, the plan page and its thread.
 ///
 /// Name: provisional, minted 2026-11-29 (UTC) by lane/811-supervision-on-boot.
-const SPAWNER_OVERHEAD_PAGES: u64 = 64;
+const SUB_SERVER_OVERHEAD_PAGES: u64 = 64;
 
 /// The pages `bytes` spans.
 pub(super) fn image_pages(bytes: &[u8]) -> u64 {
@@ -1015,11 +1015,13 @@ pub(super) fn start_supervision_tree(
     };
     // Each program is copied into the root's instance, and again into its spawner's, which the
     // root builds from its budget beside the program's own.
-    let spawner_pages = must(segment_pages(spawn_server).ok_or(()));
+    let sub_server_pages = must(segment_pages(spawn_server).ok_or(()));
     let images: u64 = supervised.iter().map(|p| image_pages(p.image)).sum();
     let budgets: u64 = supervised
         .iter()
-        .map(|p| p.budget_pages + spawner_pages + image_pages(p.image) + SPAWNER_OVERHEAD_PAGES)
+        .map(|p| {
+            p.budget_pages + sub_server_pages + image_pages(p.image) + SUB_SERVER_OVERHEAD_PAGES
+        })
         .sum();
     let tree = process_builder::supervision_tree::Tree {
         root: &root,
@@ -1028,8 +1030,14 @@ pub(super) fn start_supervision_tree(
         supervised,
     };
     let report = must(badged(spawn_endpoint, spawn_protocol::SUPERVISION_BADGE));
-    let instance = must(memory_region_split(memory, SUPERVISION_TREE_INSTANCE_PAGES + images));
-    let budget = must(memory_region_split(memory, SUPERVISION_TREE_BUDGET_PAGES + budgets));
+    let instance = must(memory_region_split(
+        memory,
+        SUPERVISION_TREE_INSTANCE_PAGES + images,
+    ));
+    let budget = must(memory_region_split(
+        memory,
+        SUPERVISION_TREE_BUDGET_PAGES + budgets,
+    ));
     let root = must(process_builder::supervision_tree::build_supervision_tree(
         memory, instance, &tree, budget, report, None,
     ));

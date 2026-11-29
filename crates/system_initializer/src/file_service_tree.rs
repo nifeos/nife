@@ -8,14 +8,16 @@
 //!
 //! Name: provisional, minted 2026-11-29 (UTC) by lane/811-supervision-on-boot.
 
-use super::*;
 use process_builder::supervision_tree::Program as Supervised;
 use supervision_contract::tree_plan::{Grant, Map, Source};
+
+use super::*;
 
 /// Where this process briefly maps the filesystem disk's rings page to read
 /// [`DIRECT_MEMORY_ACCESS_REGION_BASE_PHYSICAL_ADDRESS_WORD_OFFSET`] back out, as
 /// [`RNG_DMA_PEEK_VA`] does for entropy's.
-const DISK_DMA_PEEK_VIRTUAL_ADDRESS: u64 = address_space_layout::pair_page(0x0fa0_0000);
+const DISK_DIRECT_MEMORY_ACCESS_PEEK_VIRTUAL_ADDRESS: u64 =
+    address_space_layout::pair_page(0x0fa0_0000);
 
 /// `block_driver`'s block-server role. Must match `components/src/block_driver.rs`'s
 /// `VIRTUAL_IO_BLK_SERVER`.
@@ -23,7 +25,8 @@ const BLOCK_SERVER_ROLE: u64 = 32;
 
 /// Where `block_driver` maps its DMA run. Must match `components/src/block_driver_roles.rs`'s
 /// `DIRECT_MEMORY_ACCESS_BASE_VIRTUAL_ADDRESS`.
-const BLOCK_DRIVER_DMA_VIRTUAL_ADDRESS: u64 = address_space_layout::pair_page(0x0090_0000);
+const BLOCK_DRIVER_DIRECT_MEMORY_ACCESS_VIRTUAL_ADDRESS: u64 =
+    address_space_layout::pair_page(0x0090_0000);
 
 /// Where `redoxfs_server` maps the block channel, the client-window pool above it, and the clock
 /// page. Must match `redoxfs_server/src/bin/redoxfs_server.rs`'s `BLK_PAGE`, `FILE_PAGE` and
@@ -46,11 +49,58 @@ const INSTANCE_OVERHEAD_PAGES: u64 = 64;
 
 /// Pages a spawner's budget holds beyond the one instance it keeps alive, for the scratch tables
 /// a build maps.
-const SPAWNER_SCRATCH_PAGES: u64 = 32;
+const SUB_SERVER_SCRATCH_PAGES: u64 = 32;
 
 /// Labels the spawners stamp on each program's supervision capability.
 const BLOCK_DRIVER_LABEL: u64 = 1;
 const FILE_SYSTEM_LABEL: u64 = 2;
+
+const READ_WRITE: u8 = moho_abi::address_space::MAP_READ_WRITE as u8;
+
+/// What each `block_driver` is lent, in `block_driver_roles`'s slot order (requests, the interrupt,
+/// the transport, readiness), from the capabilities `start_tree` passes it, and where it maps its
+/// run.
+const BLOCK_DRIVER_GRANTS: [Grant; 4] = [
+    passed(0, moho_abi::rights::READ),
+    passed(1, moho_abi::rights::READ),
+    passed(2, moho_abi::rights::WRITE),
+    report(),
+];
+const BLOCK_DRIVER_MAPS: [Map; 1] = [Map {
+    virtual_address: BLOCK_DRIVER_DIRECT_MEMORY_ACCESS_VIRTUAL_ADDRESS,
+    passed: 3,
+    mode: READ_WRITE,
+}];
+
+/// What each `redoxfs_server` is lent, in its slot order (its heap, the block channel, file
+/// requests, readiness, the clock), and what it maps.
+const FILE_SYSTEM_GRANTS: [Grant; 5] = [
+    Grant {
+        source: Source::OwnRegion,
+        rights: moho_abi::rights::SPEND_ONLY,
+    },
+    passed(0, moho_abi::rights::WRITE),
+    passed(1, moho_abi::rights::READ),
+    report(),
+    passed(4, moho_abi::rights::READ),
+];
+const FILE_SYSTEM_MAPS: [Map; 3] = [
+    Map {
+        virtual_address: BLOCK_CHANNEL_VIRTUAL_ADDRESS,
+        passed: 2,
+        mode: READ_WRITE,
+    },
+    Map {
+        virtual_address: FILE_CHANNEL_VIRTUAL_ADDRESS,
+        passed: 3,
+        mode: READ_WRITE,
+    },
+    Map {
+        virtual_address: FILE_SYSTEM_CLOCK_VIRTUAL_ADDRESS,
+        passed: 4,
+        mode: moho_abi::address_space::MAP_READ_ONLY as u8,
+    },
+];
 
 /// How the first filesystem server starts: inert, or, under `file_service_restart_probe`, armed to
 /// die at its second write after one block, tearing half of it (`redoxfs_server`'s crash
@@ -125,7 +175,7 @@ pub(super) fn start_tree(
     };
     let block_endpoint = rendezvous();
     let file_endpoint = rendezvous();
-    let physical_address = disk_dma_physical_address(run, memory);
+    let physical_address = disk_direct_memory_access_physical_address(run, memory);
     let data = must(page_slice(
         run,
         1,
@@ -142,7 +192,6 @@ pub(super) fn start_tree(
             rights(moho_abi::rights::READ | moho_abi::rights::WRITE),
         ),
     ];
-    let driver_pages = must(segment_pages(driver).ok_or(())) + 1 + INSTANCE_OVERHEAD_PAGES;
     let server_passed = [
         (block_endpoint, rights(moho_abi::rights::WRITE)),
         (file_endpoint, rights(moho_abi::rights::READ)),
@@ -153,74 +202,12 @@ pub(super) fn start_tree(
         (g.fs_page, rights(moho_abi::rights::WRITE)),
         (g.clock_page, rights(moho_abi::rights::READ)),
     ];
-    let server_pages = must(segment_pages(server).ok_or(()))
-        + FILE_SYSTEM_STACK_PAGES
-        + FILE_SYSTEM_HEAP_PAGES
-        + INSTANCE_OVERHEAD_PAGES;
-    let read_write = moho_abi::address_space::MAP_READ_WRITE as u8;
-    let programs = [
-        Supervised {
-            label: BLOCK_DRIVER_LABEL,
-            instance_pages: driver_pages,
-            budget_pages: driver_pages + SPAWNER_SCRATCH_PAGES,
-            stack_pages: 1,
-            first_arguments: [BLOCK_SERVER_ROLE, physical_address, 0],
-            restart_arguments: [BLOCK_SERVER_ROLE, physical_address, 0],
-            passed: &driver_passed,
-            // `block_driver_roles`'s slots: requests, the interrupt, the transport, readiness.
-            grants: &[
-                passed(0, moho_abi::rights::READ),
-                passed(1, moho_abi::rights::READ),
-                passed(2, moho_abi::rights::WRITE),
-                report(),
-            ],
-            maps: &[Map {
-                virtual_address: BLOCK_DRIVER_DMA_VIRTUAL_ADDRESS,
-                passed: 3,
-                mode: read_write,
-            }],
-            image: driver,
-        },
-        Supervised {
-            label: FILE_SYSTEM_LABEL,
-            instance_pages: server_pages,
-            budget_pages: server_pages + SPAWNER_SCRATCH_PAGES,
-            stack_pages: FILE_SYSTEM_STACK_PAGES,
-            first_arguments: FILE_SYSTEM_FIRST_ARGUMENTS,
-            restart_arguments: [0, 0, 0],
-            passed: &server_passed,
-            // `redoxfs_server`'s slots: its heap, the block channel, file requests, readiness, the
-            // clock.
-            grants: &[
-                Grant {
-                    source: Source::OwnRegion,
-                    rights: moho_abi::rights::SPEND_ONLY,
-                },
-                passed(0, moho_abi::rights::WRITE),
-                passed(1, moho_abi::rights::READ),
-                report(),
-                passed(4, moho_abi::rights::READ),
-            ],
-            maps: &[
-                Map {
-                    virtual_address: BLOCK_CHANNEL_VIRTUAL_ADDRESS,
-                    passed: 2,
-                    mode: read_write,
-                },
-                Map {
-                    virtual_address: FILE_CHANNEL_VIRTUAL_ADDRESS,
-                    passed: 3,
-                    mode: read_write,
-                },
-                Map {
-                    virtual_address: FILE_SYSTEM_CLOCK_VIRTUAL_ADDRESS,
-                    passed: 4,
-                    mode: moho_abi::address_space::MAP_READ_ONLY as u8,
-                },
-            ],
-            image: server,
-        },
-    ];
+    let programs = file_service_programs(
+        (driver, server),
+        &driver_passed,
+        &server_passed,
+        physical_address,
+    );
     let built = start_supervision_tree(
         memory,
         (fs, table),
@@ -243,24 +230,65 @@ pub(super) fn start_tree(
     started
 }
 
+/// The two programs' plan entries: `block_driver` serving the disk at `physical_address`, and
+/// `redoxfs_server` on it, each lent the capabilities `start_tree` passes it.
+fn file_service_programs<'a>(
+    (driver, server): (&'a [u8], &'a [u8]),
+    driver_passed: &'a [(u64, u64)],
+    server_passed: &'a [(u64, u64)],
+    physical_address: u64,
+) -> [Supervised<'a>; 2] {
+    let driver_pages = must(segment_pages(driver).ok_or(())) + 1 + INSTANCE_OVERHEAD_PAGES;
+    let server_pages = must(segment_pages(server).ok_or(()))
+        + FILE_SYSTEM_STACK_PAGES
+        + FILE_SYSTEM_HEAP_PAGES
+        + INSTANCE_OVERHEAD_PAGES;
+    [
+        Supervised {
+            label: BLOCK_DRIVER_LABEL,
+            instance_pages: driver_pages,
+            budget_pages: driver_pages + SUB_SERVER_SCRATCH_PAGES,
+            stack_pages: 1,
+            first_arguments: [BLOCK_SERVER_ROLE, physical_address, 0],
+            restart_arguments: [BLOCK_SERVER_ROLE, physical_address, 0],
+            passed: driver_passed,
+            grants: &BLOCK_DRIVER_GRANTS,
+            maps: &BLOCK_DRIVER_MAPS,
+            image: driver,
+        },
+        Supervised {
+            label: FILE_SYSTEM_LABEL,
+            instance_pages: server_pages,
+            budget_pages: server_pages + SUB_SERVER_SCRATCH_PAGES,
+            stack_pages: FILE_SYSTEM_STACK_PAGES,
+            first_arguments: FILE_SYSTEM_FIRST_ARGUMENTS,
+            restart_arguments: [0, 0, 0],
+            passed: server_passed,
+            grants: &FILE_SYSTEM_GRANTS,
+            maps: &FILE_SYSTEM_MAPS,
+            image: server,
+        },
+    ]
+}
+
 /// The run's physical base, which the kernel wrote into its first page.
-fn disk_dma_physical_address(run: u64, memory: u64) -> u64 {
+fn disk_direct_memory_access_physical_address(run: u64, memory: u64) -> u64 {
     let rings = must(page_slice(run, 0, 1));
     must_ok(map_page_frame(
         rings,
-        DISK_DMA_PEEK_VIRTUAL_ADDRESS,
+        DISK_DIRECT_MEMORY_ACCESS_PEEK_VIRTUAL_ADDRESS,
         false,
         memory,
     ));
     // SAFETY: just mapped read-only, one page, and the offset is inside it.
     let physical_address = unsafe {
         core::ptr::read_unaligned(
-            (DISK_DMA_PEEK_VIRTUAL_ADDRESS as *const u8)
+            (DISK_DIRECT_MEMORY_ACCESS_PEEK_VIRTUAL_ADDRESS as *const u8)
                 .add(DIRECT_MEMORY_ACCESS_REGION_BASE_PHYSICAL_ADDRESS_WORD_OFFSET as usize)
                 .cast::<u64>(),
         )
     };
-    process_builder::give_up_own_page(DISK_DMA_PEEK_VIRTUAL_ADDRESS);
+    process_builder::give_up_own_page(DISK_DIRECT_MEMORY_ACCESS_PEEK_VIRTUAL_ADDRESS);
     capability_delete(rings);
     physical_address
 }

@@ -28,7 +28,7 @@
 // is the one shape where a blanket allow is the honest one: no single binary uses all of it (§38).
 use supervision_contract::tree_plan::{
     GRANTS_MAXIMUM, IMAGES_VIRTUAL_ADDRESS, MAPS_MAXIMUM, PLAN_BYTES, PLAN_VIRTUAL_ADDRESS,
-    SPAWNER_PASSED_SLOT, Source, Supervised, TreePlan,
+    SUB_SERVER_PASSED_SLOT, Source, Supervised, TreePlan,
 };
 use supervision_contract::{ChildEndowment, REP_BUILT, REP_FAILED, REQ_BUILD, Retention};
 use user_mode_runtime::{badge, capability_delete, receive, send};
@@ -39,7 +39,7 @@ const REP: u64 = 1; // WRITE: answers go back here
 const BUDGET: u64 = 2; // WRITE: the memory every instance is made of
 const REPORT: u64 = 3; // WRITE|GRANT: so each instance can report for itself
 const CHILDFAULT: u64 = 4; // READ|GRANT: so each instance is born supervised
-// From SPAWNER_PASSED_SLOT on: the capabilities passed for our program, in the plan's order.
+// From SUB_SERVER_PASSED_SLOT on: the capabilities passed for our program, in the plan's order.
 
 user_mode_runtime::program_entry!(start);
 
@@ -50,8 +50,8 @@ fn start(index: u64, _a1: u64, _a2: u64) -> ! {
     // life.
     let page =
         unsafe { core::slice::from_raw_parts(PLAN_VIRTUAL_ADDRESS as *const u8, PLAN_BYTES) };
-    let Some(program) = TreePlan::decode(page)
-        .and_then(|plan| plan.supervised().get(index as usize).copied())
+    let Some(program) =
+        TreePlan::decode(page).and_then(|plan| plan.supervised().get(index as usize).copied())
     else {
         process_builder::fail()
     };
@@ -110,7 +110,7 @@ fn build_labelled(elf: &static_elf::Elf, program: &Supervised, attempt: u64, fau
     let mut capabilities = [(0u64, 0u64); GRANTS_MAXIMUM];
     for (c, g) in capabilities.iter_mut().zip(program.grants()) {
         let slot = match g.source {
-            Source::Passed(n) => SPAWNER_PASSED_SLOT + u64::from(n),
+            Source::Passed(n) => SUB_SERVER_PASSED_SLOT + u64::from(n),
             Source::Report => REPORT,
             Source::OwnRegion => region,
             // `TreePlan::decode` refuses a used grant of nothing.
@@ -122,7 +122,7 @@ fn build_labelled(elf: &static_elf::Elf, program: &Supervised, attempt: u64, fau
     for (m, map) in maps.iter_mut().zip(program.maps()) {
         *m = (
             map.virtual_address,
-            SPAWNER_PASSED_SLOT + u64::from(map.passed),
+            SUB_SERVER_PASSED_SLOT + u64::from(map.passed),
             u64::from(map.mode),
         );
     }

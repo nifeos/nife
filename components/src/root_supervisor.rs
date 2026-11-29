@@ -50,9 +50,7 @@ struct Pair {
 user_mode_runtime::program_entry!(start);
 
 fn start(_a0: u64, _a1: u64, _a2: u64) -> ! {
-    // SAFETY: our parent copied one plan page in at PLAN_VIRTUAL_ADDRESS, read-only, for our life.
-    let page =
-        unsafe { core::slice::from_raw_parts(PLAN_VIRTUAL_ADDRESS as *const u8, PLAN_BYTES) };
+    let page = plan_page();
     let Some(plan) = TreePlan::decode(page) else {
         bail(1)
     };
@@ -81,48 +79,8 @@ fn start(_a0: u64, _a1: u64, _a2: u64) -> ! {
     //    instance and which we then delete (fork 5). It cannot build anything else, because it
     //    has nothing else to build.
     let mut pairs = [Pair { req: 0, rep: 0 }; SUPERVISED_MAXIMUM];
-    for (i, program) in plan.supervised().iter().enumerate() {
-        let pair = Pair {
-            req: rendezvous(5),
-            rep: rendezvous(6),
-        };
-        pairs[i] = pair;
-        let Ok(budget) = process_builder::memory_region_split(ROOT_UT, program.budget_pages) else {
-            bail(9)
-        };
-        let bytes = image(offsets[2 + i], program.image_bytes);
-        let mut capabilities = [(0u64, 0u64); 5 + PASSED_MAXIMUM];
-        capabilities[..5].copy_from_slice(&[
-            (pair.req, moho_abi::rights::READ),
-            (pair.rep, moho_abi::rights::WRITE),
-            (budget, spawner_budget_rights(program)),
-            (REPORT, moho_abi::rights::WRITE | moho_abi::rights::GRANT),
-            (childfault, moho_abi::rights::READ | moho_abi::rights::GRANT),
-        ]);
-        let passed = program.passed as usize;
-        for n in 0..passed {
-            capabilities[5 + n] = (plan.passed_slot(i, n as u64), program.passed_rights[n]);
-        }
-        let Ok(child) = process_builder::build_child(
-            ROOT_UT,
-            ROOT_UT,
-            &spawner,
-            &ChildEndowment {
-                capabilities: &capabilities[..5 + passed],
-                blobs: &[(PLAN_VIRTUAL_ADDRESS, page), (IMAGES_VIRTUAL_ADDRESS, bytes)],
-                fault: Some(rootfault),
-                ..ChildEndowment::new(Retention::Nothing)
-            },
-        ) else {
-            bail(10)
-        };
-        if !process_builder::start_child(child, i as u64, 0, 0) {
-            bail(11)
-        }
-        capability_delete(budget);
-        for &(slot, _) in &capabilities[5..5 + passed] {
-            capability_delete(slot);
-        }
+    for (i, pair) in pairs.iter_mut().take(plan.supervised().len()).enumerate() {
+        *pair = start_spawner(&plan, i, &spawner, (childfault, rootfault));
     }
 
     // 2. The supervisor. **It holds no memory at all**: a death channel, a way to report, a
@@ -185,6 +143,69 @@ fn start(_a0: u64, _a1: u64, _a2: u64) -> ! {
         let (event, tid, _pc) = receive(rootfault);
         send(REPORT, REPORT_SUP_SAW_DEATH, tid, event);
     }
+}
+
+/// Build and start the spawner for the plan's `i`th program, as step 1 of `start` says, and return
+/// the request pair its supervisor will ask it through.
+///
+/// Name: provisional, minted 2026-11-29 (UTC) by lane/811-supervision-on-boot.
+fn start_spawner(
+    plan: &TreePlan,
+    i: usize,
+    spawner: &Elf,
+    (childfault, rootfault): (u64, u64),
+) -> Pair {
+    let program = &plan.supervised()[i];
+    let pair = Pair {
+        req: rendezvous(5),
+        rep: rendezvous(6),
+    };
+    let Ok(budget) = process_builder::memory_region_split(ROOT_UT, program.budget_pages) else {
+        bail(9)
+    };
+    let bytes = image(plan.image_offsets()[2 + i], program.image_bytes);
+    let mut capabilities = [(0u64, 0u64); 5 + PASSED_MAXIMUM];
+    capabilities[..5].copy_from_slice(&[
+        (pair.req, moho_abi::rights::READ),
+        (pair.rep, moho_abi::rights::WRITE),
+        (budget, spawner_budget_rights(program)),
+        (REPORT, moho_abi::rights::WRITE | moho_abi::rights::GRANT),
+        (childfault, moho_abi::rights::READ | moho_abi::rights::GRANT),
+    ]);
+    let passed = program.passed as usize;
+    for n in 0..passed {
+        capabilities[5 + n] = (plan.passed_slot(i, n as u64), program.passed_rights[n]);
+    }
+    let Ok(child) = process_builder::build_child(
+        ROOT_UT,
+        ROOT_UT,
+        spawner,
+        &ChildEndowment {
+            capabilities: &capabilities[..5 + passed],
+            blobs: &[
+                (PLAN_VIRTUAL_ADDRESS, plan_page()),
+                (IMAGES_VIRTUAL_ADDRESS, bytes),
+            ],
+            fault: Some(rootfault),
+            ..ChildEndowment::new(Retention::Nothing)
+        },
+    ) else {
+        bail(10)
+    };
+    if !process_builder::start_child(child, i as u64, 0, 0) {
+        bail(11)
+    }
+    capability_delete(budget);
+    for &(slot, _) in &capabilities[5..5 + passed] {
+        capability_delete(slot);
+    }
+    pair
+}
+
+/// The plan page our parent copied in.
+fn plan_page() -> &'static [u8] {
+    // SAFETY: our parent copied one plan page in at PLAN_VIRTUAL_ADDRESS, read-only, for our life.
+    unsafe { core::slice::from_raw_parts(PLAN_VIRTUAL_ADDRESS as *const u8, PLAN_BYTES) }
 }
 
 /// The image at `offset` past `IMAGES_VIRTUAL_ADDRESS`, `len` bytes long.
