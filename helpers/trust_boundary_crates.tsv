@@ -182,7 +182,6 @@ socket_fixture	userspace	components,fixtures,jig,std_exerciser
 socket_proto	shared	retired
 socket_protocol	shared	retired
 startup_page_contract	shared	components,fixtures,kernel
-static_elf	shared	components,fixtures,jig,kernel,pinned_tls_client,pinned_tls_exerciser,uefi_loader
 std_runtime_contract	shared	components,fixtures,jig,kernel,std
 std_runtime_protocol	shared	retired
 steal_request	kernel	retired

@@ -75,10 +75,10 @@ fn an_elf_that_asks_to_be_loaded_over_the_kernel_is_refused() {
 
 /// And a binary asking for a page that is both writable and executable.
 ///
-/// Caught in `crates/static_elf`, on the host, in microseconds. But assert it end-to-end too: the
+/// Caught in `static_elf`, on the host, in microseconds. But assert it end-to-end too: the
 /// value of the host test is that it is fast, not that it is the only line of defence.
 ///
-/// Falsification: replayable `system_tests/falsifications/user.elf_loader_tests.an_elf_that_asks_for_a_writable_executable_page_is_refused.patch`
+/// Falsification: attested 2026-10-03. With the writable-and-executable refusal deleted from `static_elf`'s segment loop (a three-line deletion in `Elf::parse`), the assertion below failed on aarch64, riscv64 and x86_64. The defect lives in the `static_elf` repository now, so no patch here can replay it; the crate's own host test covers the same refusal.
 #[test_case]
 fn an_elf_that_asks_for_a_writable_executable_page_is_refused() {
     let image = forged_elf(

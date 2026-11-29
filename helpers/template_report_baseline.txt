@@ -177,9 +177,6 @@ slabtop register_names 1
 soak_page abbreviations 4
 soak_page prose_acronyms 1
 socket_contract register_names 1
-static_elf abbreviations 98
-static_elf prose_acronyms 6
-static_elf register_names 8
 std_runtime_contract abbreviations 12
 std_runtime_contract prose_acronyms 3
 std_runtime_contract readme_acronyms 1
