@@ -436,9 +436,10 @@ pub struct Thread {
     #[cfg(target_arch = "x86_64")]
     pub(crate) port_range_grant: Option<(u16, u16)>,
 
-    /// **The child's four start words** (milestone 19d/19e): the words `START` hands the new EL0
-    /// thread in its first four argument registers, so a loader can pass a child its role plus
-    /// data (a worker's input, a driver's DMA address). All zero for a kernel thread.
+    /// **The child's four start words** (milestone 19d (run a real workload) and 19e): the words
+    /// `START` hands the new EL0 thread in its first four argument registers, so a loader can pass
+    /// a child its role plus data (a worker's input, a driver's DMA address). All zero for a kernel
+    /// thread.
     pub(crate) start_args: [u64; 4],
 
     /// This thread's thread pointer (`TPIDR_EL0`, `tp` or the `FS` base), which a program's
