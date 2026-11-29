@@ -668,11 +668,11 @@ fn start_console(
     }
     #[cfg(not(target_arch = "x86_64"))]
     {
-        // mode ignored for a DeviceFrame
+        // Read/write: a `DeviceFrame` maps as the mode says (decision 1128 step 10).
         con_maps[nmaps] = (
             CON_UART_VA,
             g.uart_dev,
-            moho_abi::address_space::MAP_READ_ONLY,
+            moho_abi::address_space::MAP_READ_WRITE,
         );
         nmaps += 1;
     }
@@ -842,7 +842,7 @@ pub(super) fn start_keystroke_sources(
         &[(
             IN_UART_VA,
             g.uart_dev,
-            moho_abi::address_space::MAP_READ_ONLY,
+            moho_abi::address_space::MAP_READ_WRITE,
         )],
     );
     #[cfg(target_arch = "x86_64")]

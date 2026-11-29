@@ -233,6 +233,46 @@ fn a_client_is_served_by_a_restarted_data_plane() {
     );
 }
 
+/// **The wake that carries out a data plane's kill leaves this thread no stale `Gone`**, on the
+/// ending that is a race in [`a_client_is_served_by_a_restarted_data_plane`]: the server is killed
+/// holding the Reply, and the kernel frees the caller with an abort. Made certain here with a
+/// stand-in server that takes the `CALL` and exits without replying. The kernel test thread calls
+/// the scheduler directly, below the system call layer that clears the flag, and a flag left set
+/// answered `Gone` to the next `RECEIVE` this thread made through the system call layer, on a live
+/// rendezvous, in a later and unrelated test (`reap_tests`, once in about fifty riscv64 shards).
+///
+/// Falsification: replayable `system_tests/falsifications/user.non_volatile_memory_express_tests.a_stranded_wake_leaves_the_caller_no_abort.patch`
+#[test_case]
+fn a_stranded_wake_leaves_the_caller_no_abort() {
+    use core::sync::atomic::{AtomicBool, Ordering};
+    static TOOK_THE_CALL: AtomicBool = AtomicBool::new(false);
+
+    let region = crate::memory_region::create(4).expect("no region");
+    let request = crate::sched::create_rendezvous_from(region).expect("no request rendezvous");
+    let server = crate::sched::spawn(move || {
+        crate::sched::inter_process_communication_receive_capability(request);
+        TOOK_THE_CALL.store(true, Ordering::SeqCst);
+        // Returns holding the Reply: the exit frees the caller with `Gone`.
+    })
+    .expect("no stand-in server thread");
+
+    non_volatile_memory_express_service::wake_to_be_killed(request);
+    assert!(
+        TOOK_THE_CALL.load(Ordering::SeqCst),
+        "the stand-in server never took the CALL, so the stranded ending was not reached"
+    );
+    assert!(
+        !crate::sched::take_ipc_aborted(),
+        "the wake left this thread's IPC abort set: its next RECEIVE through the system call \
+         layer would answer Gone on a live rendezvous"
+    );
+    assert!(
+        wait_for(|| !crate::sched::is_thread_present(server)),
+        "the stand-in server never exited"
+    );
+    crate::memory_region::destroy(region);
+}
+
 /// **Each client stages in the window its badge names, and the disk tree's cannot write**
 /// (milestone 834 (ioping on nife and Linux); calef, 2026-10-18 23:06 UTC, "Per-client window").
 /// One transfer window per client lets the filesystem server, the installer and the disk tree each

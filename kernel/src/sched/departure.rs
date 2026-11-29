@@ -30,6 +30,16 @@ pub fn fault(pc: u64, addr: u64) -> ! {
     depart(moho_abi::fault::EVENT_FAULT, pc, addr, true)
 }
 
+/// The current thread made a call the interface does not define, and is being killed (decision
+/// 1128 step 10). Never returns. `pc` is where the system call would have returned and `what` the
+/// packed word `moho_abi::fault::EVENT_ARGUMENT` describes: the method number, the system call
+/// number and the wrong-words mask. Ends the process, as a fault does.
+///
+/// Name: provisional, minted 2026-11-29 (UTC) by lane/1128-step-10-numbers-and-refusals.
+pub fn argument_fault(pc: u64, what: u64) -> ! {
+    depart(moho_abi::fault::EVENT_ARGUMENT, pc, what, true)
+}
+
 /// A thread's last act: report its death, then leave the CPU forever (§26).
 ///
 /// `event`, `pc` and `addr` are the death message's words; `whole` ends the thread's process too
@@ -120,8 +130,8 @@ pub(super) fn deliver_death(
             }
         }
         // Interrupt-bound (§101 (notification objects) ruling B): dropped, because `EVENT_FAULT` is
-        // 1 and a driver would read it as its interrupt. Needs a `Rendezvous` capability no program
-        // is granted.
+        // 1 (and `EVENT_ARGUMENT` 3), and a driver would read either as its interrupt. Needs a
+        // `Rendezvous` capability no program is granted.
         inter_process_communication::SendVerdict::Refused(me) => {
             hold_token(me);
         }

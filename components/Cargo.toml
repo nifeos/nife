@@ -687,7 +687,8 @@ machine_discovery = { version = "0.1.0", path = "../crates/machine_discovery" }
 boot_ladder = { version = "0.1.0", git = "https://github.com/partsfoundry/boot_ladder", rev = "ed235428c6551ddcf673bdb140b972535238fe3b" }
 # What `boot_self_test` and the kernel pass between the two halves of the boot self-test.
 self_test_contract = { version = "0.1.0", path = "../crates/self_test_contract" }
-moho_abi = { version = "0.1.0-pre.1", git = "https://github.com/nifeos/moho_abi", rev = "929c73ad3e20275e6806cc0d258d1c05e13bae47" }
+# `unstable` builds the reboot object, whose reasons `reboot` prints (decision 1128 step 10).
+moho_abi = { version = "0.1.0-pre.1", git = "https://github.com/nifeos/moho_abi", rev = "c4032173dfb35e5bc9397c13cecad6307b352aad", features = ["unstable"] }
 # Named here so the first cut's `carry_interfaces!` lists can read these interfaces' ids and
 # versions (milestone 956 (the linked interfaces carry checkable versions)); each program already
 # links them through `user_mode_runtime` or `grant_plan`.
@@ -721,7 +722,7 @@ nife_partition_types = { version = "0.1.0", path = "../crates/nife_partition_typ
 # before the partition table stores it mixed-endian. Taken, not written: calef's "A" on #2548
 # (§46 (thin primitives or whole subsystems)), default features off, so `no_std` with no dependencies of its own.
 uuid = { version = "1.28.0", default-features = false }
-file_allocation_table = { version = "0.1.0-pre.3", git = "https://github.com/partsfoundry/file_allocation_table", rev = "b55594420e19e8aa1a5b5b1d17a78beeb0157d76" }
+file_allocation_table = { version = "0.1.0-pre.4", git = "https://github.com/partsfoundry/file_allocation_table", rev = "7dd0ffbc41829571fdd45bb0230041c5dcc52893" }
 # Milestone 198 rung 2b: the two-slot boot state the installer writes into GPT attribute bits and
 # `uefi_loader`'s chooser reads back. One implementation, two programs.
 boot_slot = { version = "0.1.0", path = "../crates/boot_slot" }

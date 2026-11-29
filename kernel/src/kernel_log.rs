@@ -99,7 +99,7 @@ pub fn publish() {
     let Some(region) = crate::memory_region::create(1) else {
         return;
     };
-    let Some(n) = crate::sched::create_notification_from(region) else {
+    let Ok(n) = crate::sched::create_notification_from(region) else {
         return;
     };
     let ring_va = crate::arch::mmu::phys_to_virt(frames.physical_address()) as *mut AtomicU64;

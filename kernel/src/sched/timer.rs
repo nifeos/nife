@@ -40,15 +40,17 @@ pub(super) fn timer_of(sched: &IpcTables, id: TimerId) -> Option<&'static mut Ti
 }
 
 /// Create a timer **in `region`'s memory**, disarmed. [`create_notification_from`]'s shape,
-/// registry checked before a page is spent.
-pub fn create_timer_from(region: u64) -> Option<TimerId> {
+/// registry checked before a page is spent. `OutOfMemory` when the region is out of budget, and
+/// `SystemTableFull` when the registry is full.
+pub fn create_timer_from(region: u64) -> Result<TimerId, moho_abi::Error> {
     let mut guard = IPC_TABLES.lock();
-    let sched = guard.as_mut()?;
+    let sched = guard.as_mut().ok_or(moho_abi::Error::SystemTableFull)?;
     if sched.timer_table.len() >= MAXIMUM_TIMERS {
-        return None;
+        return Err(moho_abi::Error::SystemTableFull);
     }
     let phys =
-        crate::memory_region::retype_object_page(region, crate::memory_region::ObjectKind::Timer)?;
+        crate::memory_region::retype_object_page(region, crate::memory_region::ObjectKind::Timer)
+            .ok_or(moho_abi::Error::OutOfMemory)?;
     // SAFETY: fresh page, exclusively ours, direct-mapped.
     unsafe {
         (crate::arch::mmu::phys_to_virt(phys) as *mut TimerPage).write(TimerPage {
@@ -64,7 +66,7 @@ pub fn create_timer_from(region: u64) -> Option<TimerId> {
     if name.is_none() {
         crate::memory_region::release_object(region, crate::memory_region::ObjectKind::Timer);
     }
-    name
+    name.ok_or(moho_abi::Error::SystemTableFull)
 }
 
 /// **`Timer::ARM`**: arm `id` to signal `bits` into `notification` at `deadline` (counter ticks),

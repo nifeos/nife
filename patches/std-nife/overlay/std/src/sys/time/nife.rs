@@ -52,23 +52,17 @@ fn monotonic_nanos() -> u64 {
 /// Whether a clock page was granted: 0 = not yet asked, 1 = granted, 2 = not granted.
 ///
 /// The probe must not touch the page, because a program granted none has no page mapped and a read
-/// would fault. It invokes the slot with a method no object defines: an empty slot answers
-/// `NoSuchSlot` (-1), and the clock page's PageFrame answers `BadMethod` (-5), a refusal from a
-/// real object. Cached, because a slot's contents are fixed at spawn on this ABI. Same shape as the
-/// fs PAL's probe.
+/// would fault. [`rt::is_granted`] asks the slot something only a region answers: an empty slot
+/// answers `NoSuchSlot`, and the clock page's PageFrame answers `WrongObject`, a refusal from a
+/// real object. Cached, because a slot's contents are fixed at spawn on this ABI.
 static GRANTED: AtomicU8 = AtomicU8::new(0);
-
-/// A method number no object type defines, so the invocation can only ever be refused.
-const NO_SUCH_METHOD: u64 = 0xffff;
 
 fn is_granted() -> bool {
     match GRANTED.load(Ordering::Relaxed) {
         1 => true,
         2 => false,
         _ => {
-            // SAFETY: a plain system call that cannot succeed; the kernel validates the slot.
-            let r = unsafe { rt::invoke(rt::CLOCK_SLOT, NO_SUCH_METHOD, 0, 0, 0) };
-            let ok = r != -1; // anything but "the slot is empty" means a capability is there
+            let ok = rt::is_granted(rt::CLOCK_SLOT);
             GRANTED.store(if ok { 1 } else { 2 }, Ordering::Relaxed);
             ok
         }

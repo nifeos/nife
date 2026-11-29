@@ -166,7 +166,9 @@ fn a_clean_exit_reports_the_exit_event_not_a_fault() {
 /// **A supervisor that reports what it hears, label included, twice.** Slot 0 is a report endpoint
 /// (WRITE), slot 1 the supervision endpoint (READ). Each round zeroes argument register 5, does a
 /// plain `RECEIVE` on slot 1, and `SEND`s `[tid, label, event]` on slot 0, which is `[w1, r5, w0]`
-/// of what it received. Two rounds, then `SYSTEM_CALL_EXIT`.
+/// of what it received, with register 5 zeroed again first because `SEND` defines no bit in word
+/// 5 (decision 1128 step 10). Two rounds, then argument words 1 to 5 zeroed and `SYSTEM_CALL_EXIT`, which
+/// defines word 0 alone.
 ///
 /// It is a hand-assembled stub rather than a program because what is under test is one register on
 /// three architectures, and a stub names it outright: `x5`, `a5`, `r9`.
@@ -184,7 +186,7 @@ const fn movz(rd: u32, imm: u64) -> u32 {
 }
 
 #[cfg(target_arch = "aarch64")]
-const fn label_reporter_aarch64() -> [u32; 32] {
+const fn label_reporter_aarch64() -> [u32; 39] {
     const SVC: u32 = 0xD400_0001;
     let round = [
         movz(0, 1),                             // slot 1: the supervision endpoint
@@ -200,18 +202,24 @@ const fn label_reporter_aarch64() -> [u32; 32] {
         0xAA00_03E4, // mov x4, x0   (event)
         movz(0, 0), // slot 0: the report endpoint
         movz(1, moho_abi::rendezvous::SEND), //
+        movz(5, 0), // SEND defines no bit in word 5
         movz(8, moho_abi::SYSTEM_CALL_INVOKE), //
         SVC,        // SEND [tid, label, event]
     ];
-    let mut out = [0u32; 32];
+    let mut out = [0u32; 39];
     let mut i = 0;
-    while i < 15 {
+    while i < 16 {
         out[i] = round[i];
-        out[15 + i] = round[i];
+        out[16 + i] = round[i];
         i += 1;
     }
-    out[30] = movz(8, moho_abi::SYSTEM_CALL_EXIT);
-    out[31] = SVC;
+    let mut r = 1;
+    while r <= 5 {
+        out[31 + r as usize] = movz(r, 0);
+        r += 1;
+    }
+    out[37] = movz(8, moho_abi::SYSTEM_CALL_EXIT);
+    out[38] = SVC;
     out
 }
 
@@ -222,7 +230,7 @@ const fn li(rd: u32, imm: u64) -> u32 {
 }
 
 #[cfg(target_arch = "riscv64")]
-const fn label_reporter_riscv64() -> [u32; 32] {
+const fn label_reporter_riscv64() -> [u32; 39] {
     const ECALL: u32 = 0x0000_0073;
     let round = [
         li(10, 1),                             // a0: slot 1, the supervision endpoint
@@ -238,35 +246,37 @@ const fn label_reporter_riscv64() -> [u32; 32] {
         0x0005_0713,                           // mv a4, a0   (event)
         li(10, 0),                             // a0: slot 0, the report endpoint
         li(11, moho_abi::rendezvous::SEND),    // a1
+        li(15, 0),                             // a5: SEND defines no bit in word 5
         li(17, moho_abi::SYSTEM_CALL_INVOKE),  // a7
         ECALL,                                 // SEND [tid, label, event]
     ];
-    let mut out = [0u32; 32];
+    let mut out = [0u32; 39];
     let mut i = 0;
-    while i < 15 {
+    while i < 16 {
         out[i] = round[i];
-        out[15 + i] = round[i];
+        out[16 + i] = round[i];
         i += 1;
     }
-    out[30] = li(17, moho_abi::SYSTEM_CALL_EXIT);
-    out[31] = ECALL;
+    let mut r = 1;
+    while r <= 5 {
+        out[31 + r as usize] = li(10 + r, 0);
+        r += 1;
+    }
+    out[37] = li(17, moho_abi::SYSTEM_CALL_EXIT);
+    out[38] = ECALL;
     out
 }
 
-/// The `x86_64` twin: one 48-byte round, its register roles beside its bytes. Two rounds, then
-/// `mov eax, SYSTEM_CALL_EXIT; system call` and one `nop` to fill the last word.
+/// The `x86_64` twin: one 54-byte round, its register roles beside its bytes. Two rounds, then
+/// `rsi`, `rdx`, `r10`, `r8` and `r9` zeroed and `mov eax, SYSTEM_CALL_EXIT; system call`, which
+/// fill the last word exactly.
 #[cfg(target_arch = "x86_64")]
-const fn label_reporter_x86_64() -> [u32; 26] {
-    const {
-        assert!(
-            moho_abi::rendezvous::SEND == 0,
-            "`xor esi, esi` encodes SEND as zero"
-        );
-    }
+const fn label_reporter_x86_64() -> [u32; 32] {
+    let snd = (moho_abi::rendezvous::SEND as u32).to_le_bytes();
     let rcv = (moho_abi::rendezvous::RECEIVE as u32).to_le_bytes();
     let inv = (moho_abi::SYSTEM_CALL_INVOKE as u32).to_le_bytes();
     let ext = (moho_abi::SYSTEM_CALL_EXIT as u32).to_le_bytes();
-    let round: [u8; 48] = [
+    let round: [u8; 54] = [
         0xBF, 0x01, 0x00, 0x00, 0x00, // mov edi, 1 (slot 1: the supervision endpoint)
         0xBE, rcv[0], rcv[1], rcv[2], rcv[3], // mov esi, RECEIVE
         0x31, 0xD2, // xor edx, edx
@@ -279,26 +289,35 @@ const fn label_reporter_x86_64() -> [u32; 26] {
         0x4D, 0x89, 0xCA, // mov r10, r9 (label)
         0x49, 0x89, 0xF8, // mov r8, rdi (event)
         0x31, 0xFF, // xor edi, edi (slot 0: the report endpoint)
-        0x31, 0xF6, // xor esi, esi (SEND, which is 0)
+        0xBE, snd[0], snd[1], snd[2], snd[3], // mov esi, SEND
+        0x45, 0x31, 0xC9, // xor r9d, r9d (SEND defines no bit in word 5)
         0xB8, inv[0], inv[1], inv[2], inv[3], // mov eax, SYSTEM_CALL_INVOKE
         0x0F, 0x05, // system call (SEND [tid, label, event])
     ];
-    let mut b = [0x90u8; 104];
+    let mut b = [0x90u8; 128];
     let mut i = 0;
-    while i < 48 {
+    while i < 54 {
         b[i] = round[i];
-        b[48 + i] = round[i];
+        b[54 + i] = round[i];
         i += 1;
     }
-    let tail = [0xB8, ext[0], ext[1], ext[2], ext[3], 0x0F, 0x05];
+    let tail = [
+        0x31, 0xF6, // xor esi, esi
+        0x31, 0xD2, // xor edx, edx
+        0x45, 0x31, 0xD2, // xor r10d, r10d
+        0x45, 0x31, 0xC0, // xor r8d, r8d
+        0x45, 0x31, 0xC9, // xor r9d, r9d
+        0xB8, ext[0], ext[1], ext[2], ext[3], // mov eax, SYSTEM_CALL_EXIT
+        0x0F, 0x05, // system call
+    ];
     let mut k = 0;
-    while k < 7 {
-        b[96 + k] = tail[k];
+    while k < 20 {
+        b[108 + k] = tail[k];
         k += 1;
     }
-    let mut out = [0u32; 26];
+    let mut out = [0u32; 32];
     let mut w = 0;
-    while w < 26 {
+    while w < 32 {
         out[w] = u32::from_le_bytes([b[4 * w], b[4 * w + 1], b[4 * w + 2], b[4 * w + 3]]);
         w += 1;
     }
@@ -489,4 +508,142 @@ fn a_child_can_neither_learn_nor_forge_its_label() {
          (the forger {forger} sent through a capability badged with it)",
     );
     reclaim_all(&[r1, forger_region, rs, re]);
+}
+
+// ===========================================================================================
+// Decision 1128 step 10: a call the interface does not define kills its caller.
+// ===========================================================================================
+
+/// **A child that invokes `method` on slot 0 with argument word 5 set to `word_5`**, words 2 to 4
+/// zero, then exits. Built so the invoke is one the interface does not define, either by its
+/// method number or by a bit in a word, so the exit is never reached. The pc the death message
+/// carries is the instruction after the system call, [`UNDEFINED_CALL_RETURN_OFFSET`] into the
+/// code page.
+///
+/// Name: provisional, minted 2026-11-29 (UTC) by lane/1128-step-10-numbers-and-refusals.
+#[cfg(target_arch = "aarch64")]
+const fn undefined_call(method: u64, word_5: u64) -> [u32; 10] {
+    [
+        movz(0, 0),                            // slot 0
+        movz(1, method),                       //
+        movz(2, 0),                            //
+        movz(3, 0),                            //
+        movz(4, 0),                            //
+        movz(5, word_5),                       //
+        movz(8, moho_abi::SYSTEM_CALL_INVOKE), //
+        0xD400_0001,                           // svc #0
+        movz(8, moho_abi::SYSTEM_CALL_EXIT),   //
+        0xD400_0001,                           // svc #0
+    ]
+}
+/// [`undefined_call`] on riscv64.
+#[cfg(target_arch = "riscv64")]
+const fn undefined_call(method: u64, word_5: u64) -> [u32; 10] {
+    [
+        li(10, 0),                            // a0: slot 0
+        li(11, method),                       // a1
+        li(12, 0),                            // a2
+        li(13, 0),                            // a3
+        li(14, 0),                            // a4
+        li(15, word_5),                       // a5
+        li(17, moho_abi::SYSTEM_CALL_INVOKE), // a7
+        0x0000_0073,                          // ecall
+        li(17, moho_abi::SYSTEM_CALL_EXIT),   // a7
+        0x0000_0073,                          // ecall
+    ]
+}
+/// [`undefined_call`] on `x86_64`: 35 bytes and one `nop`.
+#[cfg(target_arch = "x86_64")]
+const fn undefined_call(method: u64, word_5: u64) -> [u32; 9] {
+    let m = (method as u32).to_le_bytes();
+    let w = (word_5 as u32).to_le_bytes();
+    let inv = (moho_abi::SYSTEM_CALL_INVOKE as u32).to_le_bytes();
+    let ext = (moho_abi::SYSTEM_CALL_EXIT as u32).to_le_bytes();
+    let b: [u8; 36] = [
+        0x31, 0xFF, // xor edi, edi (slot 0)
+        0xBE, m[0], m[1], m[2], m[3], // mov esi, method
+        0x31, 0xD2, // xor edx, edx
+        0x45, 0x31, 0xD2, // xor r10d, r10d
+        0x45, 0x31, 0xC0, // xor r8d, r8d
+        0x41, 0xB9, w[0], w[1], w[2], w[3], // mov r9d, word_5
+        0xB8, inv[0], inv[1], inv[2], inv[3], // mov eax, SYSTEM_CALL_INVOKE
+        0x0F, 0x05, // system call
+        0xB8, ext[0], ext[1], ext[2], ext[3], // mov eax, SYSTEM_CALL_EXIT
+        0x0F, 0x05, // system call
+        0x90, // nop
+    ];
+    let mut out = [0u32; 9];
+    let mut k = 0;
+    while k < 9 {
+        out[k] = u32::from_le_bytes([b[4 * k], b[4 * k + 1], b[4 * k + 2], b[4 * k + 3]]);
+        k += 1;
+    }
+    out
+}
+
+/// Where [`undefined_call`]'s system call returns to, from the start of the code page.
+#[cfg(not(target_arch = "x86_64"))]
+const UNDEFINED_CALL_RETURN_OFFSET: u64 = 8 * 4;
+/// Where [`undefined_call`]'s system call returns to, from the start of the code page.
+#[cfg(target_arch = "x86_64")]
+const UNDEFINED_CALL_RETURN_OFFSET: u64 = 28;
+
+/// A method number no kind defines: index `0xFF` of kind 0.
+const UNDEFINED_METHOD: u64 = 0x00FF;
+
+/// **An undefined call is a death, not an answer** (decision 1128 step 10). A supervised child
+/// invokes a method number the interface does not define, and another child invokes `SEND` with
+/// a bit in argument word 5, which `SEND` leaves undefined. Each dies before its exit, and its
+/// supervisor hears `EVENT_ARGUMENT` with the child's thread id, the pc after the system call, and
+/// `w3` packing the method number, the system call number and which words were wrong: none for
+/// the undefined number, word 5 for the stray bit.
+///
+/// Falsification: unfalsified. Nobody has yet broken the code it guards to watch this test go
+/// red. Answering an undefined call with a refusal, instead of faulting the caller, would.
+#[test_case]
+fn an_undefined_call_kills_the_caller_with_an_argument_event() {
+    use moho_abi::fault::{
+        ARGUMENT_SYSTEM_CALL_MASK, ARGUMENT_SYSTEM_CALL_SHIFT, ARGUMENT_WORDS_SHIFT, EVENT_ARGUMENT,
+    };
+    let endpoints = crate::memory_region::create(2).expect("no endpoint region");
+    let report = sched::create_rendezvous_from(endpoints).expect("no report rendezvous");
+    let fault_ep = sched::create_rendezvous_from(endpoints).expect("no fault rendezvous");
+    let invoke =
+        (moho_abi::SYSTEM_CALL_INVOKE & ARGUMENT_SYSTEM_CALL_MASK) << ARGUMENT_SYSTEM_CALL_SHIFT;
+
+    let cases = [
+        (
+            UNDEFINED_METHOD,
+            0,
+            UNDEFINED_METHOD | invoke,
+            "an undefined method",
+        ),
+        (
+            moho_abi::rendezvous::SEND,
+            1,
+            moho_abi::rendezvous::SEND | invoke | ((1 << 5) << ARGUMENT_WORDS_SHIFT),
+            "a stray bit in word 5",
+        ),
+    ];
+    for (method, word_5, what, case) in cases {
+        let (child, region) = build_child(
+            &undefined_call(method, word_5),
+            Some(report),
+            Some(fault_ep),
+        );
+        let msg = sched::ipc_receive(fault_ep);
+        assert_eq!(msg[0], EVENT_ARGUMENT, "{case}: not an argument event");
+        assert_eq!(msg[1], child, "{case}: the message named the wrong thread");
+        assert_eq!(
+            msg[2],
+            CODE_VA + UNDEFINED_CALL_RETURN_OFFSET,
+            "{case}: the pc was not the instruction after the system call",
+        );
+        assert_eq!(msg[3], what, "{case}: w3 said the wrong thing was wrong");
+        assert!(
+            super::wait_for(|| sched::reclaim_region(region).is_ok()),
+            "{case}: reaping the corpse's region failed",
+        );
+    }
+    sched::reclaim_region(endpoints).expect("the endpoint region did not come back");
 }

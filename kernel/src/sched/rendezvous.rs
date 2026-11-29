@@ -61,11 +61,13 @@ pub(super) fn try_create_rendezvous_from(region: u64) -> Result<RendezvousId, Re
     Ok(name)
 }
 
-/// Create an rendezvous in `region`'s memory. `None` when the region is out of budget or the registry
-/// is full. The `RETYPE_OBJECT` system call's engine; userspace gets one flat failure because a process
-/// cannot act on the difference (it holds one region and cannot enlarge the kernel's registry).
-pub fn create_rendezvous_from(region: u64) -> Option<RendezvousId> {
-    try_create_rendezvous_from(region).ok()
+/// Create a rendezvous in `region`'s memory. `OutOfMemory` when the region is out of budget, and
+/// `SystemTableFull` when the registry is full. The `RETYPE_OBJECT` system call's engine.
+pub fn create_rendezvous_from(region: u64) -> Result<RendezvousId, moho_abi::Error> {
+    try_create_rendezvous_from(region).map_err(|failure| match failure {
+        RendezvousFailure::RegionFull => moho_abi::Error::OutOfMemory,
+        RendezvousFailure::RegistryFull => moho_abi::Error::SystemTableFull,
+    })
 }
 
 /// Create an IPC rendezvous on the kernel's own budget, from chunks carved lazily and grown on

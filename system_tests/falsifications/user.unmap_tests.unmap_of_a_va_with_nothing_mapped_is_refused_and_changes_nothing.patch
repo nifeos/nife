@@ -5,17 +5,17 @@ and reports success for an address with nothing mapped. The misaligned and kerne
 come earlier and are unaffected.
 
 Expected to fail: the first case, a `va` never mapped, which gets `Ok(0)` where it wants
-`BadPointer`.
+`InvalidArgument`.
 
 diff --git a/kernel/src/system_call/address_space.rs b/kernel/src/system_call/address_space.rs
 --- a/kernel/src/system_call/address_space.rs
 +++ b/kernel/src/system_call/address_space.rs
-@@ -180,9 +180,7 @@
+@@ -202,9 +202,7 @@ fn address_space_unmap(name: u64, va: u64) -> Result<i64, Error> {
          // and a record with no page is still one a later revoke would act on.
          let unmapped = mmu::unmap_user_at(root, va);
          let forgotten = hold.forget_mapping_at(root, va);
 -        if unmapped.is_none() && forgotten.is_none() {
--            return Err(Error::BadPointer);
+-            return Err(Error::InvalidArgument);
 -        }
 +        let _ = (unmapped, forgotten);
          Ok(0)

@@ -157,13 +157,14 @@ const _: () = assert!(
 const _: () = assert!(core::mem::size_of::<CapabilityTable>() == 2088);
 pub(crate) type CapabilityTable = capability_table::CapabilityTable<Object, CAPABILITY_TABLE_SLOTS>;
 
-/// The progenitor's peak capability count on `script/swish-check`'s aarch64 leg: 43 of
-/// [`CAPABILITY_TABLE_SLOTS`] (2026-11-29 UTC). A record, not a target: [`report_peak`] says on the
+/// The progenitor's peak capability count on `script/swish-check`'s aarch64 leg: 44 of
+/// [`CAPABILITY_TABLE_SLOTS`] (2026-11-29 UTC; the clock service's propose endpoint and RTC are
+/// the one more). A record, not a target: [`report_peak`] says on the
 /// console when a boot goes past it, and `script/swish-check` fails on that sentence. When it
 /// fires, measure and update this rather than raising the slot count.
 /// `nifeos/record:notes/capability-peak-trace.md` itemizes the peak, and nifeos/record:notes/capability-objects.md has the
 /// measurement.
-pub(crate) const CAPABILITY_TABLE_PEAK_MEASURED: usize = 43;
+pub(crate) const CAPABILITY_TABLE_PEAK_MEASURED: usize = 44;
 
 // The headroom is what this pair means, so the two cannot silently invert.
 const _: () = assert!(CAPABILITY_TABLE_PEAK_MEASURED < CAPABILITY_TABLE_SLOTS);

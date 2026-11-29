@@ -147,9 +147,9 @@ pub(super) fn write(arch: &str, boot_file: &Path) -> Result<PathBuf, String> {
     )?;
 
     for sector in 0..volume.metadata_sectors() {
-        if !volume.fill_sector(sector, &mut block) {
-            return Err(format!("the FAT32 volume has no sector {sector}"));
-        }
+        volume
+            .fill_sector(sector, &mut block)
+            .map_err(|e| format!("the FAT32 volume has no sector {sector}: {e:?}"))?;
         put(&mut out, ALIGN + sector, &block)?;
     }
     put(&mut out, ALIGN + volume.file_first_sector(), &file)?;

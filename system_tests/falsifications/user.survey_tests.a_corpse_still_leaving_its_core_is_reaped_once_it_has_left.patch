@@ -4,21 +4,20 @@ Architecture: aarch64, riscv64, x86_64
 
 The defect is `reap_supervised` refusing a corpse its core has not yet switched away from, rather
 than waiting for it. `reclaim_region`'s refuse phase declines to free a stack a core stands on, and
-without the wait that refusal reaches the supervisor as `NotPermitted`.
+without the wait that refusal reaches the supervisor as `WrongState`.
 
 Expected to fail: `assert_eq!(..REAP.., Ok(0), "a corpse still leaving its core was refused rather
-than waited for; ...")`, with `left: Err(NotPermitted)` and the refusal printed as
+than waited for; ...")`, with `left: Err(WrongState)` and the refusal printed as
 `Resident { state: Dead, on_cpu: true, being_reaped: false }`. Confirmed red on 2026-10-22 (UTC)
 on all three architectures at four cores with `NIFE_SMP=4 script/test --arch <arch> --test
 a_corpse_still_leaving_its_core_is_reaped_once_it_has_left` (1 of 1 each).
 
 diff --git a/kernel/src/sched/region_reaping.rs b/kernel/src/sched/region_reaping.rs
-index 30185504c..c2052aa5a 100644
 --- a/kernel/src/sched/region_reaping.rs
 +++ b/kernel/src/sched/region_reaping.rs
-@@ -374,7 +374,7 @@ pub fn reap_supervised(ep: RendezvousId, tid: ThreadId) -> Result<(), moho_abi::Error
+@@ -425,7 +425,7 @@ pub fn reap_supervised(ep: RendezvousId, tid: ThreadId) -> Result<(), moho_abi::
          // A corpse whose core still stands on its stack clears at that core's next
-         // `finish_switch`; refusing would reach userspace as `NotPermitted`. Yield the lock and
+         // `finish_switch`; refusing would reach userspace as `WrongState`. Yield the lock and
          // look again.
 -        if t.is_some_and(|t| t.handshake.on_cpu) {
 +        if false && t.is_some_and(|t| t.handshake.on_cpu) {

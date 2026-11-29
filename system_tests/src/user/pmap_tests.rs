@@ -70,7 +70,7 @@ fn tidy(slots: &[u64], regions: &[u64]) {
     }
 }
 
-/// `invoke(capability, MAP_INTO, va, frame_slot, mode)`, through the real dispatcher.
+/// `invoke(capability, MAP_INTO, va, mode, frame_slot)`, through the real dispatcher.
 fn map_into(aspace_slot: u64, va: u64, frame_slot: u64, mode: u64) -> Result<i64, Error> {
     let mut fr = TrapFrame::for_user_entry(0, 0, [0; 4]);
     invoke(
@@ -78,8 +78,8 @@ fn map_into(aspace_slot: u64, va: u64, frame_slot: u64, mode: u64) -> Result<i64
         aspace_slot,
         moho_abi::address_space::MAP_INTO,
         va,
-        frame_slot,
         mode,
+        frame_slot,
     )
 }
 

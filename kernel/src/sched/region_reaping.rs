@@ -405,7 +405,7 @@ const fn survey_includes(
 ///
 /// `ep` is the invoked rendezvous and `tid` the id on the death message. Authorized when the
 /// thread's `fault_ep` is `ep` (`reap_decision`), it reclaims the region the TCB came
-/// from. Returns `NotSupervised`, `StillAlive`, or `NotPermitted` when the reclaim refuses. See
+/// from. Returns `NotSupervised`, `StillAlive`, or `WrongState` when the reclaim refuses. See
 /// nifeos/record:notes/region-reaping.md ("The supervised reap").
 ///
 /// Context: takes and releases `IPC_TABLES`, yielding while the corpse is still on its core.
@@ -423,7 +423,7 @@ pub fn reap_supervised(ep: RendezvousId, tid: ThreadId) -> Result<(), moho_abi::
             Reap::Permitted => {}
         }
         // A corpse whose core still stands on its stack clears at that core's next
-        // `finish_switch`; refusing would reach userspace as `NotPermitted`. Yield the lock and
+        // `finish_switch`; refusing would reach userspace as `WrongState`. Yield the lock and
         // look again.
         if t.is_some_and(|t| t.handshake.on_cpu) {
             drop(guard);
@@ -435,8 +435,8 @@ pub fn reap_supervised(ep: RendezvousId, tid: ThreadId) -> Result<(), moho_abi::
             .and_then(|t| t.thread_control_block_region)
             .ok_or(moho_abi::Error::NotSupervised)?;
     };
-    // A restart policy reads `NotPermitted` as "not yet".
-    reclaim_region(region).map_err(|_| moho_abi::Error::NotPermitted)
+    // A restart policy reads `WrongState` as "not yet".
+    reclaim_region(region).map_err(|_| moho_abi::Error::WrongState)
 }
 
 /// Read one entry of the domain a supervision rendezvous supervises (`rendezvous::SURVEY`).
@@ -444,8 +444,9 @@ pub fn reap_supervised(ep: RendezvousId, tid: ThreadId) -> Result<(), moho_abi::
 /// `ep` is the invoked rendezvous, `cursor` the value the last call returned (0 to start) and
 /// `record` a `moho_abi::survey::record` selector. Returns `(next_cursor, tid, word)`, where `word` is
 /// the selected fact; a `next_cursor` of `moho_abi::survey::DONE` ends the walk and the other words are
-/// 0. A thread is in the domain when its `fault_ep` is `ep` (`survey_includes`). An
-/// unknown `record` is `BadMethod`, before the walk. See nifeos/record:notes/process-view.md and
+/// 0. A thread is in the domain when its `fault_ep` is `ep` (`survey_includes`). The dispatcher
+/// faults an unknown `record` before it arrives; a direct caller passing one gets
+/// `InvalidArgument`, before the walk. See nifeos/record:notes/process-view.md and
 /// nifeos/record:notes/region-reaping.md ("The survey").
 ///
 /// Context: takes `IPC_TABLES` for one entry and releases it before returning.
@@ -456,7 +457,7 @@ pub fn survey_supervised(
 ) -> Result<(u64, u64, u64), moho_abi::Error> {
     // Before the lock, so the refusal does not depend on whether the domain has a member.
     if !moho_abi::survey::record::is_known(record) {
-        return Err(moho_abi::Error::BadMethod);
+        return Err(moho_abi::Error::InvalidArgument);
     }
     let guard = IPC_TABLES.lock();
     // No scheduler means no domain: "nothing here", not a refusal.
@@ -474,7 +475,7 @@ pub fn survey_supervised(
                 moho_abi::survey::record::PROCESS => survey_process(&sched.threads, ep, t),
                 // Refused by `is_known` above. Kept so a record added there without an arm
                 // here fails loudly instead of reporting zero.
-                _ => return Err(moho_abi::Error::BadMethod),
+                _ => return Err(moho_abi::Error::InvalidArgument),
             };
             return Ok((slot as u64 + 1, t.id, word));
         }
@@ -678,7 +679,7 @@ mod tests {
             "a parent with live children refuses reclaim",
         );
         assert!(
-            crate::memory_region::split(parent, 1).is_none(),
+            crate::memory_region::split(parent, 1).is_err(),
             "a fully-carved parent cannot split further",
         );
 

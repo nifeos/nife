@@ -54,7 +54,7 @@ fn boot_two_wants() -> [&'static str; 5] {
         "uefi_loader: started from boot slot 1",
         "slot 1 confirmed",
         install::SHELL_UP.as_str(),
-        "1 10 57",
+        "1 8 49",
     ]
 }
 
@@ -62,7 +62,7 @@ fn boot_two_wants() -> [&'static str; 5] {
 const BOOT_THREE_WANTS: [&str; 3] = [
     "uefi_loader: starting boot slot 1",
     "already confirmed; nothing written",
-    "1 10 57",
+    "1 8 49",
 ];
 
 /// What a shell is asked to do on a boot that is allowed to come all the way up, and the marker
@@ -140,7 +140,7 @@ pub(crate) fn confirm_an_upgrade(gate: &str, upgrade: impl FnOnce() -> Option<Up
     eprintln!();
     eprintln!("--- boot 2 of 3: the machine tries the upgrade, and the upgrade comes up ---");
     let sends = at_the_prompt(&upgrade.catalog_lines);
-    let Some(trial) = install::boot(&install::empty_esp_dir(), true, &sends, "1 10 57", 300) else {
+    let Some(trial) = install::boot(&install::empty_esp_dir(), true, &sends, "1 8 49", 300) else {
         eprintln!("{gate}: boot 2 never reached a prompt, so nothing was tested");
         return false;
     };
@@ -178,7 +178,7 @@ pub(crate) fn confirm_an_upgrade(gate: &str, upgrade: impl FnOnce() -> Option<Up
         &install::empty_esp_dir(),
         true,
         &the_prompt_answers(),
-        "1 10 57",
+        "1 8 49",
         300,
     ) else {
         return false;

@@ -85,7 +85,7 @@ pub(super) const PSCI_SYSTEM_RESET: u64 = 0x8400_0009;
 /// - **The ACPI half (`machine_discovery::acpi::parse_arm_boot`) is not wired**: device tree only.
 ///
 /// Name: provisional (milestone 249): calef names public items.
-pub fn reboot(marker: &str) -> moho_abi::Error {
+pub fn reboot(marker: &str) -> u64 {
     use ::machine_discovery::aarch64::Conduit;
 
     let Some(conduit) = isa::psci_record().and_then(|p| p.conduit) else {
@@ -94,7 +94,7 @@ pub fn reboot(marker: &str) -> moho_abi::Error {
              usable method, so hvc-versus-smc cannot be chosen and a guess is an undefined \
              instruction"
         );
-        return moho_abi::Error::NoResetMechanism;
+        return moho_abi::reboot::NO_RESET_MECHANISM;
     };
     let call = |func: u64| -> i64 {
         match conduit {

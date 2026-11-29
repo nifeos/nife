@@ -1018,7 +1018,7 @@ impl Durable {
     /// before it exits (`timetable::registration::EXIT`). This is the liveness test reattachment
     /// needs, and it is why the page lives in [`Durable::keeper`] rather than in the region the
     /// `user_timetable_keeper` gives back: a `DESTROY` probe cannot tell a stale budget from a busy one,
-    /// because the kernel answers both `NotPermitted` (`nifeos/record:notes/durable-delegation.md`, question 1).
+    /// because the kernel answers both `WrongState` (`nifeos/record:notes/durable-delegation.md`, question 1).
     fn exited(&self) -> bool {
         // SAFETY: `open_schedule` mapped this page at `self.va`, and it stays mapped until
         // `retire` reclaims the region it lives in. The timetable writes the word; a volatile read

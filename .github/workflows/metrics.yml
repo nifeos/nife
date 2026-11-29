@@ -340,7 +340,7 @@ jobs:
           # flag never blocks and never edits; the digest digests only the current week's biggest
           # mover, because the threshold fires on most weeks (see 623's BUGS) and a body carrying
           # thirteen weeks of digests would be noise no annotator reads.
-          flags="$(script/metrics --flags)"
+          flags="$(script/metrics --record record --flags)"
           week="$(date -u +%GW%V)"
           digest=""
           flagged="$(printf '%s\n' "$flags" | grep "^$week " || true)"

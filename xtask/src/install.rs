@@ -115,7 +115,7 @@ pub(crate) fn install_boot() -> bool {
             // **The disk tree, beside the filesystem on the same disk** (milestone 834 (ioping on nife and Linux)): the
             // NVMe server's two clients, each in its own transfer window, the arrangement xenon
             // runs `ioping` in. `caps` says where it is mounted and `ls` reads its directory.
-            ("1 10 57", "caps\r"),
+            ("1 8 49", "caps\r"),
             ("mounted at /disk", "ls /disk/nvme0\r"),
         ],
         // `ls`'s row for the disk tree's one file.
@@ -142,10 +142,10 @@ pub(crate) fn install_boot() -> bool {
         SHELL_UP.as_str(),
         // The file `mkfs` wrote before the reboot, listed and then read.
         "made-on-target",
-        // `wc`'s answer for `file_system_fixture::blank::MADE_BODY`: one line, ten words,
-        // fifty-seven bytes. Written out rather than derived, because a gate that computed the
+        // `wc`'s answer for `file_system_fixture::blank::MADE_BODY`: one line, eight words,
+        // forty-nine bytes. Written out rather than derived, because a gate that computed the
         // number from the same constant the program wrote would be checking its own arithmetic.
-        "1 10 57",
+        "1 8 49",
         "a second tree, mounted at /disk",
         "  n1",
     ] {

@@ -58,6 +58,22 @@ pub const IDENTIFY_PAGE: u64 = 2;
 ///
 /// Name: provisional, minted 2026-11-10 (UTC) by lane/1062-nvme-admin-plane-in-userspace.
 pub const ADMINISTRATION_PAGES: u64 = 3;
+/// **The page of the run its own physical base is written in**, at
+/// `moho_abi::virtual_io::DIRECT_MEMORY_ACCESS_REGION_BASE_PHYSICAL_ADDRESS_WORD_OFFSET`, when the
+/// kernel hands the controller to the progenitor, which passes it on as the admin process's and
+/// the data plane's `arg1`. The IDENTIFY page, not the first: the first is the admin submission
+/// ring, and IDENTIFY overwrites this page whole before anything reads it.
+///
+/// Name: provisional, minted 2026-11-29 (UTC) by lane/811-progenitor-nvme-arm.
+pub const PHYSICAL_BASE_PAGE: u64 = IDENTIFY_PAGE;
+/// **Where in [`PHYSICAL_BASE_PAGE`] the kernel writes the boot slot**: the slot number plus one
+/// when a chooser started this boot from this disk, 0 when none did. The word just below the
+/// physical base's, which is the page's last (`kernel/src/user/progenitor_boot.rs` asserts the
+/// two are adjacent). The progenitor reads it before the admin process reuses the page, and
+/// confirms that slot once the disk's file service is up (fork 8, ruled A on 2026-11-29 UTC).
+///
+/// Name: provisional, minted 2026-11-29 (UTC) by lane/811-progenitor-nvme-arm.
+pub const BOOT_SLOT_WORD_OFFSET: u64 = 4096 - 16;
 /// Pages in one client's transfer window: one request's worth of filesystem blocks.
 ///
 /// Name: provisional, minted 2026-11-10 (UTC) by lane/1062-nvme-admin-plane-in-userspace.
@@ -513,6 +529,16 @@ mod tests {
     use ::non_volatile_memory_express::{Doorbell, doorbell};
 
     use super::*;
+
+    /// The boot slot word is the one just below the physical base's, which is the page's last
+    /// (`moho_abi::virtual_io`'s offset, 4088, which this crate does not depend on): a word that
+    /// moved would overlap the base or leave the page, and the kernel and the progenitor would
+    /// read different bytes.
+    #[test]
+    fn the_boot_slot_word_sits_just_below_the_physical_base() {
+        assert_eq!(BOOT_SLOT_WORD_OFFSET, 4080);
+        assert_eq!(BOOT_SLOT_WORD_OFFSET + 8, 4088);
+    }
 
     /// The formatted LBA size is one filesystem block over the logical blocks it spans: 512 for
     /// eight, 4,096 for one, and `None` for a count that divides it into no power of two.

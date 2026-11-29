@@ -1,7 +1,5 @@
 # The apt packages script/ci-qemu and script/bootstrap install, one group per line:
-# `<group> <package>...`. Both scripts read their groups through helpers/apt-packages.sh, and
-# `helpers/owned-image-probe.sh packages` checks every group on the owned runner image, so the
-# install and the check cannot drift apart. Add a package here, never in a script. No group installs
+# `<group> <package>...`. Both scripts read their groups through helpers/apt-packages.sh. Add a package here, never in a script. No group installs
 # a QEMU: script/ci-qemu builds the pinned one from source.
 #
 # script/ci-qemu

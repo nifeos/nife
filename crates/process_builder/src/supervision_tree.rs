@@ -9,7 +9,7 @@
 
 use supervision_contract::tree_plan::{
     GRANTS_MAXIMUM, Grant, IMAGES_VIRTUAL_ADDRESS, MAPS_MAXIMUM, Map, PASSED_MAXIMUM, PLAN_BYTES,
-    PLAN_VIRTUAL_ADDRESS, SUPERVISED_MAXIMUM, Supervised, TreePlan,
+    PLAN_VIRTUAL_ADDRESS, ROOT_SUPERVISOR_STACK_PAGES, SUPERVISED_MAXIMUM, Supervised, TreePlan,
 };
 use supervision_contract::{Child, ChildEndowment, Retention};
 
@@ -147,6 +147,7 @@ pub fn build_supervision_tree(
             capabilities: &capabilities[..n],
             blobs: &blobs[..3 + tree.supervised.len()],
             fault,
+            stack_pages: ROOT_SUPERVISOR_STACK_PAGES,
             ..ChildEndowment::new(Retention::Nothing)
         },
     )

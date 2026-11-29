@@ -3,7 +3,7 @@
 # udev recipe when it is not; and that every workflow step which opens KVM runs the script and no
 # copy of the recipe.
 #
-# Name: provisional, minted by lane/owned-runner-flip-safe.
+# Name: provisional, minted by lane/open-kvm-script.
 
 set -u
 cd "$(dirname "$0")/.." || exit 2
@@ -46,7 +46,5 @@ for file in .github/workflows/*.yml; do
         fail "$file holds a copy of the udev recipe: run helpers/open-kvm.sh instead"
     fi
 done
-grep -q 'helpers/open-kvm.sh' .github/workflows/owned-runner-canary.yml ||
-    fail "the owned canary's dry run must run helpers/open-kvm.sh"
 
 exit "$failed"

@@ -5,6 +5,7 @@
 //! the file.
 
 use super::*;
+use crate::user::report_watch::{self, Watched};
 
 // Roles for the `os_primitives_benchmarker` EL0 program, chosen through `arg0`; they must match
 // fixtures/src/os_primitives_benchmarker.rs.
@@ -24,13 +25,19 @@ const IPC_CLIENT_READS_CYCLES: u64 = 1;
 /// objects a process built)). See nifeos/record:notes/benchmarks/kernel-bench-harness.md.
 const SPAWN_EL0_BUDGET: u64 = 64;
 
-/// Spawn `os_primitives_benchmarker` in `role`, granting it `report` (slot 0) to answer on.
-/// Returns `false` if the initial ramdisk has no such program, and the row is skipped.
-fn spawn_os_primitives_benchmarker(role: u64, report: sched::RendezvousId) -> bool {
-    let Some(image) = crate::trust::require_program("os_primitives_benchmarker") else {
-        return false;
-    };
-    sched::spawn(move || {
+/// Spawn `os_primitives_benchmarker` in `role`, granting it `report` (slot 0) to answer on, and
+/// supervised on `report` when `watched` so its death reaches the row ([`report_watch`]). Returns
+/// its thread, or `None` if the initial ramdisk has no such program, and the row is skipped.
+fn spawn_os_primitives_benchmarker(
+    role: u64,
+    report: sched::RendezvousId,
+    watched: bool,
+) -> Option<crate::thread::ThreadId> {
+    let image = crate::trust::require_program("os_primitives_benchmarker")?;
+    let tid = sched::spawn(move || {
+        if watched {
+            sched::supervise_current_thread(report, 0);
+        }
         crate::user::run(
             image,
             crate::user::Spawn {
@@ -44,7 +51,7 @@ fn spawn_os_primitives_benchmarker(role: u64, report: sched::RendezvousId) -> bo
         )
     })
     .expect("bench: could not spawn os_primitives_benchmarker");
-    true
+    Some(tid)
 }
 
 /// Null system call latency, measured from EL0: the program self-times the cheapest `svc` and reports
@@ -63,15 +70,19 @@ enum SlotOne {
 
 /// Spawn one of the programs a production shell also runs (`null_system_call`, `sink_producer`,
 /// `sink_consumer`, `map_el0`), with the quiet-boot startup word so its row reads `bench: ...`.
-/// Slot 0 is its output (`WRITE`), the layout the shell builds. `None` when the initial ramdisk
-/// lacks the program.
+/// Slot 0 is its output (`WRITE`), the layout the shell builds. It is supervised on `report`, the
+/// rendezvous its row is relayed from, so a death before its end of stream fails the row
+/// ([`report_watch`]); `report` is also its output unless it writes a pipe. Returns what the row
+/// watches, or `None` when the initial ramdisk lacks the program.
 fn spawn_shell_runnable_program(
     name: &'static str,
     output: sched::RendezvousId,
+    report: sched::RendezvousId,
     slot_one: SlotOne,
-) -> Option<()> {
+) -> Option<Watched> {
     let image = crate::trust::require_program(name)?;
-    sched::spawn(move || {
+    let tid = sched::spawn(move || {
+        sched::supervise_current_thread(report, 0);
         let output = rendezvous_capability(output, Rights::WRITE);
         let both = match slot_one {
             SlotOne::Empty => None,
@@ -98,16 +109,17 @@ fn spawn_shell_runnable_program(
         )
     })
     .expect("bench: could not spawn a shell-runnable bench program");
-    Some(())
+    Some(Watched::new(name, tid))
 }
 
 /// Print the sink-contract text a bench program writes on `report` until its end of stream.
 ///
 /// The program formats its own row (`bench: null_system_call <ticks> <iters>`); the kernel only
-/// relays the bytes, so the row and the line a person gets at the shell cannot differ.
-fn relay_row(report: sched::RendezvousId) {
+/// relays the bytes, so the row and the line a person gets at the shell cannot differ. A watched
+/// program that dies first fails the bench, naming it ([`receive_or_fail`]).
+fn relay_row(row: &str, report: sched::RendezvousId, watched: &mut [Watched]) {
     loop {
-        let [w0, w1, w2, ..] = sched::ipc_receive(report);
+        let [w0, w1, w2, ..] = receive_or_fail(row, report, watched);
         let mut bytes = [0u8; byte_sink_contract::MAXIMUM_INLINE_BYTES];
         match byte_sink_contract::unpack(
             byte_sink_contract::MessageWords::new(w0, w1, w2),
@@ -125,34 +137,63 @@ fn relay_row(report: sched::RendezvousId) {
     }
 }
 
+/// The next message on `report`, or a panic naming the watched program that faulted or exited
+/// before sending it. A panic is how a bench row fails: the run stops at once with the reason,
+/// rather than waiting for a message no program is left to send until the job's time limit.
+///
+/// Name: provisional, minted 2026-11-29 (UTC) by lane/bench-relay-dead-program.
+fn receive_or_fail(row: &str, report: sched::RendezvousId, watched: &mut [Watched]) -> [u64; 5] {
+    report_watch::receive(report, watched).unwrap_or_else(|died| panic!("bench: {row}: {died}"))
+}
+
+/// Wait, after the row's window has closed, for each watched program to exit, and free it; a
+/// fault after the row was printed still fails the bench.
+///
+/// Name: provisional, minted 2026-11-29 (UTC) by lane/bench-relay-dead-program.
+fn collect_or_fail(row: &str, report: sched::RendezvousId, watched: &mut [Watched]) {
+    if let Err(died) = report_watch::collect_exits(report, watched) {
+        panic!("bench: {row}: {died}");
+    }
+}
+
 pub(super) fn null_system_call_el0() {
     let report = sched::create_rendezvous();
     let window = TickWindow::open("null_system_call");
-    if spawn_shell_runnable_program("null_system_call", report, SlotOne::Empty).is_none() {
+    let Some(program) =
+        spawn_shell_runnable_program("null_system_call", report, report, SlotOne::Empty)
+    else {
         window.close();
         println!("bench: null_system_call skipped (no null_system_call in the initial ramdisk)");
         return;
-    }
-    relay_row(report);
+    };
+    let watched = &mut [program];
+    relay_row("null_system_call", report, watched);
     window.close();
+    collect_or_fail("null_system_call", report, watched);
 }
 
 pub(super) fn ctx_switch_el0() {
     let report = sched::create_rendezvous();
     // The peer first, so the timer always has something to switch to.
     let window = TickWindow::open("ctx_switch");
-    if !spawn_os_primitives_benchmarker(EL_YIELDER, report) {
+    // The yielder is not watched: it reports nothing, and the switcher finishes without it.
+    if spawn_os_primitives_benchmarker(EL_YIELDER, report, false).is_none() {
         window.close();
         println!("bench: ctx_switch skipped (no os_primitives_benchmarker in the initial ramdisk)");
         return;
     }
-    if !spawn_os_primitives_benchmarker(EL_CTX_SWITCH, report) {
+    let Some(switcher) = spawn_os_primitives_benchmarker(EL_CTX_SWITCH, report, true) else {
         window.close();
         return;
-    }
-    let [ticks, iters, ..] = sched::ipc_receive(report);
+    };
+    let watched = &mut [Watched::new(
+        "os_primitives_benchmarker (ctx_switch)",
+        switcher,
+    )];
+    let [ticks, iters, ..] = receive_or_fail("ctx_switch", report, watched);
     window.close();
     println!("bench: ctx_switch {ticks} {iters}");
+    collect_or_fail("ctx_switch", report, watched);
 }
 
 /// IPC round-trip latency, measured from EL0 (lmbench's `lat_pipe`): a server and a client that
@@ -181,7 +222,10 @@ pub(super) fn ipc_rtt_el0() {
     let reads_cycles = false;
 
     let window = TickWindow::open("ipc_rtt_el0");
-    sched::spawn(move || {
+    // Both are supervised on `report`: a dead server would leave the client blocked on its reply.
+    // The server never exits, so only the client is collected once the row is printed.
+    let server = sched::spawn(move || {
+        sched::supervise_current_thread(report, 0);
         crate::user::run(
             image,
             crate::user::Spawn {
@@ -199,7 +243,8 @@ pub(super) fn ipc_rtt_el0() {
     })
     .expect("bench: could not spawn the ipc server");
 
-    sched::spawn(move || {
+    let client = sched::spawn(move || {
+        sched::supervise_current_thread(report, 0);
         #[cfg(feature = "cycle_counter_grant")]
         if reads_cycles {
             sched::grant_cycle_counter_to_current();
@@ -226,7 +271,11 @@ pub(super) fn ipc_rtt_el0() {
     })
     .expect("bench: could not spawn the ipc client");
 
-    let [ticks, iters, ..] = sched::ipc_receive(report);
+    let watched = &mut [
+        Watched::new("os_primitives_benchmarker (ipc client)", client),
+        Watched::new("os_primitives_benchmarker (ipc server)", server),
+    ];
+    let [ticks, iters, ..] = receive_or_fail("ipc_rtt_el0", report, watched);
     window.close();
     println!("bench: ipc_rtt_el0 {ticks} {iters}");
 
@@ -234,10 +283,11 @@ pub(super) fn ipc_rtt_el0() {
     match cycle_refusal {
         Some(why) => println!("bench-probe: ipc_rtt_el0_cycles unavailable ({why})"),
         None => {
-            let [cycles, meaning, ..] = sched::ipc_receive(report);
+            let [cycles, meaning, ..] = receive_or_fail("ipc_rtt_el0", report, watched);
             print_ipc_rtt_el0_cycles(cycles, meaning, ticks, iters);
         }
     }
+    collect_or_fail("ipc_rtt_el0", report, &mut watched[..1]);
 }
 
 /// Why the `ipc_rtt_el0` client cannot be given a cycle counter whose difference means anything,
@@ -315,18 +365,29 @@ pub(super) fn sink_throughput() {
     let report = sched::create_rendezvous();
 
     let window = TickWindow::open("sink_throughput");
-    if spawn_shell_runnable_program("sink_producer", pipe, SlotOne::Empty).is_none() {
+    // The producer is done before the consumer has relayed its last bytes, so its exit is
+    // expected first; a fault in it still fails the row, as the consumer would wait on it forever.
+    let Some(producer) =
+        spawn_shell_runnable_program("sink_producer", pipe, report, SlotOne::Empty)
+    else {
         window.close();
         println!("bench: sink_throughput skipped (no sink_producer in the initial ramdisk)");
         return;
-    }
-    if spawn_shell_runnable_program("sink_consumer", report, SlotOne::Input(pipe)).is_none() {
+    };
+    let Some(consumer) =
+        spawn_shell_runnable_program("sink_consumer", report, report, SlotOne::Input(pipe))
+    else {
         window.close();
         println!("bench: sink_throughput skipped (no sink_consumer in the initial ramdisk)");
         return;
-    }
-    relay_row(report);
+    };
+    let watched = &mut [
+        Watched::may_exit_first(producer.name, producer.tid),
+        consumer,
+    ];
+    relay_row("sink_throughput", report, watched);
     window.close();
+    collect_or_fail("sink_throughput", report, watched);
 }
 
 pub(super) fn map_el0() {
@@ -337,13 +398,17 @@ pub(super) fn map_el0() {
     };
     let report = sched::create_rendezvous();
     let window = TickWindow::open("map_el0");
-    if spawn_shell_runnable_program("map_el0", report, SlotOne::Budget(region)).is_none() {
+    let Some(program) =
+        spawn_shell_runnable_program("map_el0", report, report, SlotOne::Budget(region))
+    else {
         window.close();
         println!("bench: map_el0 skipped (no map_el0 in the initial ramdisk)");
         return;
-    }
-    relay_row(report);
+    };
+    let watched = &mut [program];
+    relay_row("map_el0", report, watched);
     window.close();
+    collect_or_fail("map_el0", report, watched);
 }
 
 pub(super) fn spawn_el0() {
@@ -358,7 +423,8 @@ pub(super) fn spawn_el0() {
     let report = sched::create_rendezvous();
     let child_done = sched::create_rendezvous();
     let window = TickWindow::open("spawn_el0");
-    sched::spawn(move || {
+    let spawner = sched::spawn(move || {
+        sched::supervise_current_thread(report, 0);
         crate::user::run(
             image,
             crate::user::Spawn {
@@ -379,7 +445,9 @@ pub(super) fn spawn_el0() {
         )
     })
     .expect("bench: could not spawn the spawner");
-    let [ticks, iters, ..] = sched::ipc_receive(report);
+    let watched = &mut [Watched::new("os_primitives_benchmarker (spawner)", spawner)];
+    let [ticks, iters, ..] = receive_or_fail("spawn_el0", report, watched);
     window.close();
     println!("bench: spawn_el0 {ticks} {iters}");
+    collect_or_fail("spawn_el0", report, watched);
 }

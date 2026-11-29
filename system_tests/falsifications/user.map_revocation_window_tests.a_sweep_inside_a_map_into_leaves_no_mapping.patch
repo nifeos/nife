@@ -21,19 +21,20 @@ sweep reached the builder's own table.
 Nothing here is architecture-specific, so one patch serves every leg.
 
 diff --git a/kernel/src/system_call/address_space.rs b/kernel/src/system_call/address_space.rs
-index 0db96ee4fc..42537e31b0 100644
 --- a/kernel/src/system_call/address_space.rs
 +++ b/kernel/src/system_call/address_space.rs
-@@ -71,11 +71,11 @@ fn address_space_layout_into(
-     let va = a0;
+@@ -72,13 +72,11 @@ fn address_space_layout_into(
+     }
      // The frame is read under the hold that maps and records it, so no sweep falls between the
      // read and the record (`revoke::MappingHold`). The space registry ranks above that hold.
-+    let frame = sched::current_capability(a1).map_err(|_| Error::NoSuchSlot)?;
++    let frame = sched::current_capability(frame_slot).map_err(|_| Error::NoSuchSlot)?;
      #[cfg(feature = "system_tests")]
      crate::delegation_pause::here(); // no lock held
      crate::user::with_user_address_space(name, |space| {
          let mut hold = crate::revoke::hold();
--        let frame = hold.current_capability(a1).map_err(|_| Error::NoSuchSlot)?;
+-        let frame = hold
+-            .current_capability(frame_slot)
+-            .map_err(|_| Error::NoSuchSlot)?;
          let (phys, count, flags) = match frame.object {
              Object::DeviceFrame(phys, count) => {
-                 (phys, count.get(), device_flags(frame.rights, a2)?)
+                 (phys, count.get(), device_flags(frame.rights, mode)?)

@@ -61,6 +61,13 @@ const _: () = {
 };
 
 impl TrapFrame {
+    /// **Where a system call returns to**: `rip`, the instruction after the `syscall`. The program
+    /// counter an argument fault's death message carries (decision 1128 step 10), read through here
+    /// so the portable dispatcher never names a register.
+    pub(crate) fn system_call_return_pc(&self) -> u64 {
+        self.rip
+    }
+
     /// The system call number the caller passed: `rax`, following Linux.
     ///
     /// The arguments are `rdi`, `rsi`, `rdx`, `r10`, `r8`, `r9`, argument 0 doubling as the

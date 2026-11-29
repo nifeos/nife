@@ -40,7 +40,7 @@ pub fn write_budget_left(job: &[u8], pages: u64, out: &mut dyn FnMut(&[u8])) {
 ///
 /// The kernel checks for children before it looks at a resident (`reclaim_region`), so a refusal
 /// with children live is always `HasChildren` and the kill is never armed: nothing will change by
-/// waiting. A refusal reaches here as one `NotPermitted` whatever its cause, which is why the
+/// waiting. A refusal reaches here as one `WrongState` whatever its cause, which is why the
 /// shell asks `USAGE`. A `children_pages` answer below zero (the record could not be read) counts
 /// as no children, so the retry runs as before.
 pub fn reclaim_budget_within(

@@ -71,7 +71,7 @@ impl PageSource for MemoryRegionPages {
                 self.slot,
                 moho_abi::memory_region::MAP,
                 virtual_address,
-                0,
+                moho_abi::address_space::MAP_READ_WRITE,
                 0,
             )
         };

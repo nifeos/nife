@@ -62,8 +62,8 @@ os="$(uname -s)"
 # `-dev`) first. A fresh container ships empty package lists (a Claude cloud runner does; GitHub's
 # images do not), where `apt-get install` fails with "Unable to locate package" before fetching
 # anything: update once and retry only on that failure. A machine whose cached binary runs is never
-# asked for sudo here. The package lists live in helpers/apt-packages.txt, which the owned image
-# probe also reads.
+# asked for sudo here. The package lists live in helpers/apt-packages.txt, which both
+# scripts read.
 if [ "$os" = Linux ] && [ -x "$prefix/bin/qemu-system-aarch64" ] \
     && ! "$prefix/bin/qemu-system-aarch64" --version >/dev/null 2>&1; then
     echo "==> QEMU at $prefix cannot run; installing its runtime libraries"

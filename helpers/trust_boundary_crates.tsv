@@ -18,7 +18,7 @@ bitfont	shared	retired
 bitmap_font	shared	components,kernel,uefi_loader
 block_roster_contract	shared	retired
 boot_ladder	shared	retired
-boot_slot	shared	components,kernel,uefi_loader
+boot_slot	shared	components,fixtures,kernel,uefi_loader
 byte_glob	shared	retired
 byte_sink_contract	shared	retired
 byte_sink_fixture	userspace	fixtures
@@ -56,7 +56,7 @@ crickerfs	shared	retired
 current_cpu_contract	shared	c_library,components,cryptography_exerciser,fixtures,jig,kernel,mdr,pinned_tls_exerciser,redoxfs_server,std,std_exerciser
 current_cpu_protocol	shared	retired
 designware_ethernet	shared	retired
-designware_inter_integrated_circuit	shared	components,kernel
+designware_inter_integrated_circuit	shared	components,fixtures,kernel
 designware_mobile_storage	shared	retired
 device_tree_blob	shared	retired
 device_tree_patch	boot_chain	uefi_loader
@@ -67,7 +67,7 @@ documentation	userspace	components,mdr
 domain_name_resolution_contract	shared	components,fixtures,jig,kernel,redoxfs_server,std_exerciser
 domain_name_resolution_fixture	userspace	fixtures,std_exerciser
 domain_name_system	shared	retired
-driver_process_contract	shared	components,kernel
+driver_process_contract	shared	components,fixtures,kernel
 dtb	shared	retired
 e1000e	shared	retired
 entropy_contract	shared	retired
@@ -91,7 +91,7 @@ fs_proto	shared	retired
 generational_table	kernel	retired
 gfx_proto	shared	retired
 glob	shared	retired
-globally_unique_identifier_partition_table	shared	components,kernel,redoxfs_server,uefi_loader
+globally_unique_identifier_partition_table	shared	components,fixtures,kernel,redoxfs_server,uefi_loader
 glyph_atlas	shared	components,fixtures,kernel
 gpt	userspace	retired
 grant_contract	shared	retired
@@ -132,7 +132,7 @@ machine_statistics_contract	shared	components,fixtures,kernel
 machine_statistics_protocol	shared	retired
 manifest_note	userspace	retired
 manual	userspace	retired
-master_boot_record	shared	components,kernel,redoxfs_server,uefi_loader
+master_boot_record	shared	components,fixtures,kernel,redoxfs_server,uefi_loader
 mdns_config	userspace	retired
 mdns_proto	userspace	retired
 measured_boot	shared	components,fixtures,jig,kernel,pinned_tls_client,pinned_tls_exerciser,uefi_loader

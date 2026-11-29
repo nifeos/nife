@@ -43,14 +43,17 @@ pub(super) fn boot_usb_keyboard() -> Option<usb_keyboard_service::Wiring> {
 }
 
 /// **The clock page the interactive boot hands the progenitor** (milestone 51 (wall-clock time)),
-/// and what a machine with no clock looks like.
+/// zeroed, which reads as `clock_contract::state::UNKNOWN` until the clock service publishes to it.
 ///
-/// Always granted: with no `clock` program in the archive the page is zeroed, which reads as
-/// `clock_contract::state::UNKNOWN`, so the progenitor's slot numbering never depends on the
-/// machine. The progenitor gets `READ` only (DECISIONS §43 (reading the clock is a page)), so
-/// nothing it builds can set the time.
+/// Always granted, so the progenitor's slot numbering never depends on the machine. The kernel no
+/// longer starts the service (milestone 811 (the boot services leave the kernel), step 4): the
+/// progenitor gets the page `READ | WRITE | GRANT` and lends `WRITE` only to the clock's spawner
+/// in its supervision tree, so nothing else it builds can set the time (DECISIONS §43 (reading
+/// the clock is a page)).
 pub(super) fn boot_clock_page() -> u64 {
-    let page = boot_clock_page_made();
+    let page = crate::memory::alloc_zeroed()
+        .expect("no frame for the clock page")
+        .physical_address();
     BOOT_CLOCK_PAGE.store(page, core::sync::atomic::Ordering::Release);
     page
 }
@@ -64,26 +67,6 @@ pub(super) fn booted_clock_page() -> Option<u64> {
     match BOOT_CLOCK_PAGE.load(core::sync::atomic::Ordering::Acquire) {
         0 => None,
         page => Some(page),
-    }
-}
-
-fn boot_clock_page_made() -> u64 {
-    match program("clock") {
-        Some(image) => {
-            let wiring = clock_service::start(image);
-            // Drain the service's blocking announcement, or it parks there forever and never serves
-            // a proposal.
-            let report = wiring.report;
-            let _ = crate::sched::spawn(move || {
-                crate::sched::ipc_receive(report);
-                crate::sched::exit();
-            });
-            wiring.page_phys
-        }
-        // No `clock` program packed: a zeroed page, the honest unknown clock.
-        None => crate::memory::alloc_zeroed()
-            .expect("no frame for the clock page")
-            .physical_address(),
     }
 }
 

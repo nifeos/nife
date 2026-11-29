@@ -127,6 +127,15 @@ const GRANTS: BootEndowment = BootEndowment {
     // (milestone 811 (the boot services leave the kernel)). Granted in place of `fs_ep` on a boot
     // with that disk, so the progenitor starts the file service itself.
     file_system_disk: [42, 43, 44],
+    // The NVMe controller an installed system boots from, unmounted: BAR0's register and doorbell
+    // pages and its DMA run, past the second virtio disk's. Granted in place of `fs_ep`, with the
+    // disk tree's pool at 33 and no endpoint at 32, so the progenitor starts the driver, the file
+    // service and the disk tree itself.
+    non_volatile_memory_express_disk: [45, 46, 47],
+    // The machine's RTC, past the NVMe controller's (milestone 811 (the boot services leave the
+    // kernel), step 4): a PL031's page, a Goldfish RTC's page, or the CMOS ports. The kernel fills
+    // the one slot its kind names, so the progenitor tells the kind by which is filled.
+    real_time_clock: [48, 49, 50],
     // Nothing. Since milestone 166 the boot loader is not shared with milestone 19d's test roles on
     // any architecture, so the kernel grants exactly what the interactive system uses. aarch64 once
     // carried a report endpoint (slot 1) and the 19d.2b test interrupt (slot 3) here.

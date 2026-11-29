@@ -62,7 +62,7 @@ pub(super) fn thread_control_block_invoke(
             sched::resume_thread_control_block(tid)?;
             Ok(0)
         }
-        _ => Err(Error::BadMethod),
+        _ => Err(Error::WrongObject),
     }
 }
 

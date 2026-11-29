@@ -230,7 +230,7 @@ fn spawn_job(code_frame: u64) -> Result<u64, Refused> {
             if r == 0 {
                 break;
             }
-            if r != moho_abi::Error::NotPermitted as i64 {
+            if r != moho_abi::Error::WrongState as i64 {
                 return Err(r);
             }
             yield_now();

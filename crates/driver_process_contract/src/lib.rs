@@ -11,6 +11,7 @@
 
 #![cfg_attr(not(test), no_std)]
 
+pub mod clock;
 pub mod designware_ethernet;
 pub mod designware_mobile_storage;
 pub mod e1000e;

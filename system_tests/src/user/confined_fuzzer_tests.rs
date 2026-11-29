@@ -1441,7 +1441,7 @@ fn a_caller_chosen_list_cursor_is_refused() {
     );
     assert_eq!(
         r,
-        Err(Error::BadPointer),
+        Err(Error::InvalidArgument),
         "a LIST cursor this space never minted was followed rather than refused"
     );
     // The walk's own start cursor stays good: an empty space answers DONE.

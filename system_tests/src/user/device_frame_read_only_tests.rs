@@ -89,7 +89,7 @@ fn a_read_only_device_frame_maps_read_only_and_refuses_more() {
         ),
     ] {
         assert_eq!(
-            call(space, address_space::MAP_INTO, VA, slot, how),
+            call(space, address_space::MAP_INTO, VA, how, slot),
             Err(Error::NotPermitted),
             "{what} was not refused",
         );
@@ -103,13 +103,13 @@ fn a_read_only_device_frame_maps_read_only_and_refuses_more() {
         space,
         address_space::MAP_INTO,
         VA,
-        reader,
         address_space::MAP_READ_ONLY,
+        reader,
     )
     .expect("MAP_INTO refused a device frame with READ");
     assert_read_only_device(root, page, "after MAP_INTO with READ");
     assert_eq!(
-        call(space, address_space::MAP_INTO, VA, writer, 0),
+        call(space, address_space::MAP_INTO, VA, 0, writer),
         Err(Error::BadPointer),
         "a WRITE capability remapped the read-only device page in place",
     );
@@ -142,8 +142,8 @@ fn a_write_through_a_read_only_device_page_faults() {
         space,
         address_space::MAP_INTO,
         VA,
-        reader,
         address_space::MAP_READ_ONLY,
+        reader,
     )
     .expect("MAP_INTO refused a device frame with READ");
 
