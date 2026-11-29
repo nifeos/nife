@@ -691,7 +691,7 @@ pub fn rendezvous_waiting_receivers(ep: RendezvousId) -> usize {
 /// interrupt endpoint whose driver never waited on it keeps every interrupt here.
 ///
 /// Name: provisional, minted 2026-11-29 (UTC) by lane/1181-e1000e-receives-by-interrupt.
-#[cfg(any(test, feature = "system_tests"))]
+#[cfg(feature = "system_tests")]
 pub fn rendezvous_pending_signals(ep: RendezvousId) -> u32 {
     let mut guard = IPC_TABLES.lock();
     let Some(sched) = guard.as_mut() else {
