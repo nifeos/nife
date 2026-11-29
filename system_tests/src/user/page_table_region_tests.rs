@@ -229,3 +229,56 @@ fn a_destroyed_region_takes_no_live_spaces_page_tables_with_it() {
         crate::memory_region::destroy(frames);
     }
 }
+
+/// **`MemoryRegion::MAP` from a region that can pay for the leaf and not its tables answers
+/// `OutOfMemory`**, not `BadPointer`: the address was fine, the budget was not, and a caller that
+/// grows its heap on demand (`memory_region_heap`) must be able to tell the two apart.
+///
+/// The mapper adopts a fresh space and maps at [`VA`], where no table exists yet, out of a
+/// one-page region: the leaf spends that page, so the first table the walk retypes finds the region
+/// empty. Nothing is left mapped, and the page the leaf spent stays spent until the region goes.
+///
+/// Falsification: replayable `system_tests/falsifications/user.page_table_region_tests.a_map_whose_tables_the_region_cannot_pay_for_is_out_of_memory.patch`
+#[test_case]
+fn a_map_whose_tables_the_region_cannot_pay_for_is_out_of_memory() {
+    static ANSWER: AtomicU64 = AtomicU64::new(0);
+    static MAPPED: AtomicBool = AtomicBool::new(true);
+    static RETURNED: AtomicBool = AtomicBool::new(false);
+    RETURNED.store(false, Ordering::SeqCst);
+
+    let r = crate::memory_region::create(1).expect("no one-page region");
+    let mapper = sched::spawn(move || {
+        sched::adopt_address_space(crate::user::AddressSpace::new(2).expect("no space"));
+        let root = crate::arch::mmu::current_user_root();
+        let r_slot = sched::grant(crate::capability_object::memory_region_capability(r))
+            .expect("grant R");
+        let answer = call(r_slot, moho_abi::memory_region::MAP, VA, 0, 0);
+        ANSWER.store(encode(answer), Ordering::SeqCst);
+        MAPPED.store(
+            crate::arch::mmu::translate_at(root, VA).is_some(),
+            Ordering::SeqCst,
+        );
+        RETURNED.store(true, Ordering::SeqCst);
+        let _ = sched::delete_current_capability(r_slot);
+    })
+    .expect("no mapper thread");
+
+    assert!(
+        wait_for(|| RETURNED.load(Ordering::SeqCst)),
+        "the mapper never finished",
+    );
+    assert_eq!(
+        ANSWER.load(Ordering::SeqCst) as i64,
+        Error::OutOfMemory as i64,
+        "a map the region could not pay tables for was not refused as OutOfMemory",
+    );
+    assert!(
+        !MAPPED.load(Ordering::SeqCst),
+        "a refused map left the page at VA mapped",
+    );
+    assert!(
+        wait_for(|| !sched::is_thread_present(mapper)),
+        "the mapper was never reaped",
+    );
+    crate::memory_region::destroy(r);
+}
