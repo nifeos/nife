@@ -15,10 +15,10 @@ diff --git a/crates/pci_configuration_space/src/lib.rs b/crates/pci_configuratio
 +++ b/crates/pci_configuration_space/src/lib.rs
 @@ -1090,7 +1090,7 @@
          }
-         let pci_address = (cell(1) << 32) | cell(2);
-         let cpu_address = (cell(3) << 32) | cell(4);
+         let pci_physical_address = (cell(1) << 32) | cell(2);
+         let cpu_physical_address = (cell(3) << 32) | cell(4);
 -        let size = (cell(5) << 32) | cell(6);
 +        let size = (cell(6) << 32) | cell(7);
-         if pci_address != cpu_address || size == 0 {
+         if pci_physical_address != cpu_physical_address || size == 0 {
              continue;
          }
