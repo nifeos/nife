@@ -34,13 +34,13 @@ const VA: u64 = address_space_layout::pair_page(0x0060_0000);
 /// `+8`.
 #[cfg(target_arch = "aarch64")]
 pub(super) const WAITER: &[u32] = &[
-    0xAA00_03F3, // mov  x19, x0
-    0xAA01_03F4, // mov  x20, x1
-    0xAA02_03F5, // mov  x21, x2
-    0xAA13_03E0, // loop: mov x0, x19
-    0xD280_0061, // mov  x1, #3            (WAIT)
-    0xAA14_03E2, // mov  x2, x20
-    0xAA15_03E3, // mov  x3, x21
+    0xAA00_03F3,                                                         // mov  x19, x0
+    0xAA01_03F4,                                                         // mov  x20, x1
+    0xAA02_03F5,                                                         // mov  x21, x2
+    0xAA13_03E0,                                                         // loop: mov x0, x19
+    0xD280_0001 | ((moho_abi::address_space::ADDRESS_WAIT as u32) << 5), // movz x1, #ADDRESS_WAIT
+    0xAA14_03E2,                                                         // mov  x2, x20
+    0xAA15_03E3,                                                         // mov  x3, x21
     0xD280_0004, // mov  x4, #0            (expected)
     0xD280_0048, // mov  x8, #2            (SYSTEM_CALL_INVOKE)
     0xD400_0001, // svc  #0
@@ -55,13 +55,13 @@ pub(super) const WAITER: &[u32] = &[
 ];
 #[cfg(target_arch = "riscv64")]
 pub(super) const WAITER: &[u32] = &[
-    0x0005_0913, // mv   s2, a0
-    0x0005_8993, // mv   s3, a1
-    0x0006_0A13, // mv   s4, a2
-    0x0009_0513, // loop: mv a0, s2
-    0x0030_0593, // li   a1, 3             (WAIT)
-    0x0009_8613, // mv   a2, s3
-    0x000A_0693, // mv   a3, s4
+    0x0005_0913,                                                          // mv   s2, a0
+    0x0005_8993,                                                          // mv   s3, a1
+    0x0006_0A13,                                                          // mv   s4, a2
+    0x0009_0513,                                                          // loop: mv a0, s2
+    0x0000_0593 | ((moho_abi::address_space::ADDRESS_WAIT as u32) << 20), // li a1, ADDRESS_WAIT
+    0x0009_8613,                                                          // mv   a2, s3
+    0x000A_0693,                                                          // mv   a3, s4
     0x0000_0713, // li   a4, 0             (expected)
     0x0020_0893, // li   a7, 2             (SYSTEM_CALL_INVOKE)
     0x0000_0073, // ecall
@@ -74,17 +74,17 @@ pub(super) const WAITER: &[u32] = &[
     0x0059_B423, // sd   t0, 8(s3)
     0xFC9F_F06F, // j    loop
 ];
-/// `mov r12, rdi; mov r13, rsi; mov r14, rdx; loop: mov rdi, r12; mov esi, 3; mov rdx, r13;
-/// mov r10, r14; xor r8d, r8d; mov eax, 2; system call; lea rax, [rdi + 1]; or [r13 + 16], rax;
-/// inc qword [r13 + 8]; jmp loop`, then a `nop` to a word. Packed the way `user::x86_programs`
-/// packs its listings. The result is read from `rdi`, where this ABI returns it (§124 (the
-/// `x86_64` system call ABI)); `rax` still holds the system call number.
+/// `mov r12, rdi; mov r13, rsi; mov r14, rdx; loop: mov rdi, r12; mov esi, ADDRESS_WAIT; mov rdx,
+/// r13; mov r10, r14; xor r8d, r8d; mov eax, 2; system call; lea rax, [rdi + 1]; or [r13 + 16],
+/// rax; inc qword [r13 + 8]; jmp loop`, then a `nop` to a word. Packed the way `user::x86_programs`
+/// packs its listings. The result is read from `rdi`, where this ABI returns it (§124 (the `x86_64`
+/// system call ABI)); `rax` still holds the system call number.
 #[cfg(target_arch = "x86_64")]
 pub(super) const WAITER: &[u32] = &[
     0x49FC_8949,
     0x8949_F589,
     0xE789_4CD6,
-    0x0000_03BE,
+    0x0000_00BE | ((moho_abi::address_space::ADDRESS_WAIT as u32) << 8),
     0xEA89_4C00,
     0x45F2_894D,
     0x02B8_C031,
