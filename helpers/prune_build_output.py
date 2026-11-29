@@ -3,6 +3,7 @@
 
     python3 helpers/prune_build_output.py            # dry run: say what would go, and how big it is
     python3 helpers/prune_build_output.py --remove   # delete exactly those
+    python3 helpers/prune_build_output.py --repository <checkout> [--remove]   # another repository's
     python3 helpers/prune_build_output.py --selftest
 
 PROVISIONAL NAME, minted 2026-10-12 (UTC) by maintainer/prune-merged-build-output; calef has not
@@ -35,6 +36,12 @@ branch, local, on origin or a pull request's head, whose last `/` segment is `<s
 `target/` goes, once idle, when the parent's pull request has merged, or when the worker's HEAD is
 already contained in the parent branch (local or origin), as an ancestor or as cherry-picks with
 the same patch, which is the state a worker reaches once the lane has taken its commits. A worker whose parent cannot be found, or is ambiguous, is kept.
+
+Another repository. `--repository <checkout>` (name provisional) judges the worktrees of another
+git checkout instead of this one, under every rule above unchanged. Any working tree of the
+repository names it, and the pull requests are read from the GitHub repository its `origin` remote
+names. Without the option the checkout is the one that holds this file, so the hourly job for nife
+passes nothing.
 
 It runs on this Mac from launchd, hourly, beside the other jobs; the plist is kept off-tree by the
 maintainers. It cannot run in CI, which never sees this machine's worktrees.
@@ -83,12 +90,55 @@ def worktrees(repo):
     return found[1:]
 
 
-def pull_requests(repo):
-    """(merged heads, open heads), or None when GitHub cannot be read."""
+def repository_from_url(url):
+    """`owner/name` from a GitHub remote URL (scp-like, ssh:// or https://), or None."""
+    for prefix in ("git@github.com:", "ssh://git@github.com/", "https://github.com/"):
+        if url.startswith(prefix):
+            rest = url[len(prefix):].rstrip("/")
+            owner, _, name = (rest[:-len(".git")] if rest.endswith(".git") else rest).partition("/")
+            if owner and name and "/" not in name:
+                return f"{owner}/{name}"
+    return None
+
+
+def github_repository(checkout, prog):
+    """(main working tree, `owner/name`) for any working tree of a repository whose `origin` is on
+    GitHub, or None after saying why not."""
+    listed = run("git", "-C", checkout, "worktree", "list", "--porcelain")
+    first = listed.stdout.split("\n", 1)[0] if listed.returncode == 0 else ""
+    if not first.startswith("worktree "):
+        print(f"{prog}: {checkout} is not a git checkout", file=sys.stderr)
+        return None
+    url = run("git", "-C", checkout, "remote", "get-url", "origin").stdout.strip()
+    slug = repository_from_url(url)
+    if slug is None:
+        print(f"{prog}: the origin of {checkout} is not a GitHub repository: {url or 'none'}",
+              file=sys.stderr)
+        return None
+    return first[len("worktree "):], slug
+
+
+def arguments(argv):
+    """(remove, checkout) from the command line, or None when it does not parse. The checkout is
+    the one that holds this file unless `--repository <checkout>` names another."""
+    remove, checkout, rest = False, None, list(argv)
+    while rest:
+        a = rest.pop(0)
+        if a == "--remove":
+            remove = True
+        elif a == "--repository" and checkout is None and rest:
+            checkout = os.path.abspath(rest.pop(0))
+        else:
+            return None
+    return remove, checkout or os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+
+
+def pull_requests(repo, slug):
+    """(merged heads, open heads) of GitHub repository `slug`, or None when GitHub cannot be read."""
     heads = {}
     for state in ("merged", "open"):
-        r = run("gh", "pr", "list", "--state", state, "--limit", "1000", "--json", "headRefName",
-                cwd=repo)
+        r = run("gh", "pr", "list", "--repo", slug, "--state", state, "--limit", "1000", "--json",
+                "headRefName", cwd=repo)
         if r.returncode != 0:
             print(f"prune-build-output: cannot list {state} pull requests: {r.stderr.strip()}",
                   file=sys.stderr)
@@ -228,7 +278,33 @@ def selftest():
         if got != want:
             print(f"prune-build-output: selftest FAILED\n  got  {got}\n  want {want}", file=sys.stderr)
             return 1
-        print(f"prune-build-output: selftest passed ({len(want)} cases)")
+        here = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+        urls = {
+            "git@github.com:owner/name.git": "owner/name",
+            "git@github.com:owner/name": "owner/name",
+            "ssh://git@github.com/owner/name.git": "owner/name",
+            "https://github.com/owner/name/": "owner/name",
+            "https://gitlab.com/owner/name.git": None,
+            "git@github.com:owner": None,
+            "/srv/git/name.git": None,
+        }
+        lines = {
+            (): (False, here),
+            ("--remove",): (True, here),
+            ("--repository", "/elsewhere"): (False, "/elsewhere"),
+            ("--remove", "--repository", "/elsewhere"): (True, "/elsewhere"),
+            ("--repository", "/elsewhere", "--remove"): (True, "/elsewhere"),
+            ("--repository",): None,
+            ("--repository", "/a", "--repository", "/b"): None,
+            ("--force",): None,
+        }
+        parsed = ({u: repository_from_url(u) for u in urls}, {a: arguments(a) for a in lines})
+        if parsed != (urls, lines):
+            print(f"prune-build-output: selftest FAILED on the command line\n  got  {parsed}\n"
+                  f"  want {(urls, lines)}", file=sys.stderr)
+            return 1
+        cases = len(want) + len(urls) + len(lines)
+        print(f"prune-build-output: selftest passed ({cases} cases)")
         return 0
     finally:
         shutil.rmtree(root)
@@ -237,12 +313,16 @@ def selftest():
 def main(argv):
     if argv == ["--selftest"]:
         return selftest()
-    if any(a != "--remove" for a in argv):
+    parsed = arguments(argv)
+    if parsed is None:
         print(__doc__.split("\n\n")[1], file=sys.stderr)
         return 2
-    remove = "--remove" in argv
-    repo = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
-    heads = pull_requests(repo)
+    remove, repo = parsed
+    found = github_repository(repo, "prune-build-output")
+    if found is None:
+        return 2
+    repo, slug = found
+    heads = pull_requests(repo, slug)
     if heads is None:
         return 1
     removed = 0
