@@ -241,39 +241,7 @@ pub(crate) fn groups(workload: &str, fill: Option<Fill>) -> Vec<Vec<Op>> {
         }
         // A full disk: files of 64 blocks until the device is full, then half of them removed,
         // a new file written and an old one overwritten.
-        "enospc" => {
-            let mut b = Builder::new(0);
-            let Some(fill) = fill else {
-                return vec![b.ops];
-            };
-            for i in 0..fill.whole {
-                b.create(&format!("f{i:03}"));
-                b.write(&format!("f{i:03}"), 0, FILL_BLOCKS);
-                b.fsync(&format!("f{i:03}"));
-            }
-            if let Some(last) = fill.last {
-                let name = format!("f{:03}", fill.whole);
-                b.create(&name);
-                if last > 0 {
-                    b.write(&name, 0, last);
-                }
-                b.fsync(&name);
-            }
-            for i in (0..fill.whole).step_by(2) {
-                b.unlink(&format!("f{i:03}"));
-            }
-            b.sync();
-            b.create("after");
-            b.write("after", 0, 32);
-            b.fsync("after");
-            // The last whole file the removals kept: an odd one.
-            if fill.whole > 1 {
-                let kept = format!("f{:03}", (fill.whole - 2) | 1);
-                b.write(&kept, 0, 1);
-                b.fsync(&kept);
-            }
-            vec![b.ops]
-        }
+        "enospc" => enospc(fill),
         // A long-running journal: hundreds of small transactions, enough to wrap the journal
         // around more than once, mixing overwrites, creates and removes.
         "journal" => {
@@ -296,6 +264,41 @@ pub(crate) fn groups(workload: &str, fill: Option<Fill>) -> Vec<Vec<Op>> {
         }
         _ => panic!("unknown workload {workload}"),
     }
+}
+
+/// The full-disk workload, sized by the fill the recording guest reached.
+fn enospc(fill: Option<Fill>) -> Vec<Vec<Op>> {
+    let mut b = Builder::new(0);
+    let Some(fill) = fill else {
+        return vec![b.ops];
+    };
+    for i in 0..fill.whole {
+        b.create(&format!("f{i:03}"));
+        b.write(&format!("f{i:03}"), 0, FILL_BLOCKS);
+        b.fsync(&format!("f{i:03}"));
+    }
+    if let Some(last) = fill.last {
+        let name = format!("f{:03}", fill.whole);
+        b.create(&name);
+        if last > 0 {
+            b.write(&name, 0, last);
+        }
+        b.fsync(&name);
+    }
+    for i in (0..fill.whole).step_by(2) {
+        b.unlink(&format!("f{i:03}"));
+    }
+    b.sync();
+    b.create("after");
+    b.write("after", 0, 32);
+    b.fsync("after");
+    // The last whole file the removals kept: an odd one.
+    if fill.whole > 1 {
+        let kept = format!("f{:03}", (fill.whole - 2) | 1);
+        b.write(&kept, 0, 1);
+        b.fsync(&kept);
+    }
+    vec![b.ops]
 }
 
 /// The bytes the workload asks to write, for write amplification.

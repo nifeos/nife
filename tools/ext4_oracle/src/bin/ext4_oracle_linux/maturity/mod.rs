@@ -9,6 +9,28 @@
 //! ext4_oracle_linux maturity <work> <kernel> <modules> [<workload>] [<runs>]
 //! ```
 //!
+//! The tables it prints are held in `linux-maturity-expected.txt`, with the versions and options
+//! they were measured with.
+//!
+//! # BUGS
+//!
+//! - A wrong point names only the model state nearest the files as read, by count of differing
+//!   names, not the files themselves, so a wrong point is explained only by rerunning it. Linux
+//!   ext4 with delayed allocation is wrong at eight power-cut points of the concurrent workload,
+//!   where nodelalloc and `rsext4` are not, and the report does not show why.
+//! - `rsext4` runs the concurrent workload's writers interleaved on one thread, as one library
+//!   value; Linux runs them on threads. The two schedules differ.
+//! - The lying flush is this harness's own model (the writes before the flush are lost, those after
+//!   it land, then the power cuts), not a measured device's behavior.
+//! - Each fault is sampled to at most 200 points (`MATURITY_POINTS` changes it), with the journal
+//!   superblock's writes kept up to half of them.
+//! - A judge guest with no verdict is judged once more with four times the bound; on a host loaded
+//!   past its processor count both tries can still time out, and the point counts as no verdict.
+//! - Throughput is measured on a host other work shares; the medians move from run to run, and
+//!   only the verdict tables are held.
+//! - The file past 4 GiB is written and read once, with no fault: 4.5 GiB of log per point would
+//!   not fit the sweep.
+//!
 //! Name: provisional, minted 2026-11-29 (UTC) by lane/997-ext4-maturity. calef names programs.
 
 mod drive;

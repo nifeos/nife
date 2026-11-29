@@ -546,16 +546,23 @@ fn judge_all(
                 loop {
                     let i = next.fetch_add(1, Ordering::Relaxed);
                     let Some(point) = points.get(i) else { break };
-                    write_sparse(&path, &image(pristine, &log.writes, point.damage));
-                    let lines = guest.boot(
-                        "m-judge,-",
-                        &raw_disk(&path, "d0", "cache=unsafe"),
-                        &report,
-                        1,
-                        768,
-                        JUDGE_SECONDS,
-                    );
-                    let (verdict, unmounted) = parse_verdict(&lines);
+                    // A guest that times out on a loaded host is judged once more with a longer
+                    // bound, so that "no verdict" is left only for a guest that hangs or fails.
+                    let judge = |seconds| {
+                        write_sparse(&path, &image(pristine, &log.writes, point.damage));
+                        parse_verdict(&guest.boot(
+                            "m-judge,-",
+                            &raw_disk(&path, "d0", "cache=unsafe"),
+                            &report,
+                            1,
+                            768,
+                            seconds,
+                        ))
+                    };
+                    let (mut verdict, mut unmounted) = judge(JUDGE_SECONDS);
+                    if matches!(verdict, Verdict::None(_)) {
+                        (verdict, unmounted) = judge(JUDGE_SECONDS * 4);
+                    }
                     let kernel_read = match &verdict {
                         Verdict::Clean(s) => Some(s),
                         Verdict::Refused { read, .. } => read.as_ref(),
@@ -679,28 +686,13 @@ pub(crate) fn sweep(guest: &Guest, work: &Path, only: Option<&str>, runs: usize)
                 }
             }
             readers.push(format!("{driver}\t{workload}\t{both}\t{disagree}"));
-            for fault in FAULTS {
-                let mut by: BTreeMap<Lost, Tally> = Default::default();
-                let mut all = Tally::default();
-                for (point, (verdict, _)) in points
-                    .iter()
-                    .zip(&verdicts)
-                    .filter(|(p, _)| p.fault == fault)
-                {
-                    all.add(verdict, &groups);
-                    if let Some(detail) = by.entry(point.lost).or_default().add(verdict, &groups) {
-                        eprintln!(
-                            "{driver}\t{workload}\t{fault}\t{}\t{}\t{detail}",
-                            point.label,
-                            point.lost.name()
-                        );
-                    }
-                }
-                table.push(all.line(&format!("{driver}\t{workload}\t{fault}\tall")));
-                for (class, t) in by {
-                    table.push(t.line(&format!("{driver}\t{workload}\t{fault}\t{}", class.name())));
-                }
-            }
+            tally(
+                &format!("{driver}\t{workload}"),
+                &points,
+                &verdicts,
+                &groups,
+                &mut table,
+            );
             for line in table.iter().rev().take(4).rev() {
                 eprintln!("{line}");
             }
@@ -716,6 +708,39 @@ pub(crate) fn sweep(guest: &Guest, work: &Path, only: Option<&str>, runs: usize)
     }
     if runs > 0 {
         bench(guest, work, &pristine_path, only, runs);
+    }
+}
+
+/// One driver and workload's verdicts, tallied per fault and per class of the lost write, onto
+/// `table`; each point that is not real gets a detail line on standard error.
+fn tally(
+    prefix: &str,
+    points: &[Point],
+    verdicts: &[(Verdict, Option<String>)],
+    groups: &[Group],
+    table: &mut Vec<String>,
+) {
+    for fault in FAULTS {
+        let mut by: BTreeMap<Lost, Tally> = Default::default();
+        let mut all = Tally::default();
+        for (point, (verdict, _)) in points
+            .iter()
+            .zip(verdicts)
+            .filter(|(p, _)| p.fault == fault)
+        {
+            all.add(verdict, groups);
+            if let Some(detail) = by.entry(point.lost).or_default().add(verdict, groups) {
+                eprintln!(
+                    "{prefix}\t{fault}\t{}\t{}\t{detail}",
+                    point.label,
+                    point.lost.name()
+                );
+            }
+        }
+        table.push(all.line(&format!("{prefix}\t{fault}\tall")));
+        for (class, t) in by {
+            table.push(t.line(&format!("{prefix}\t{fault}\t{}", class.name())));
+        }
     }
 }
 
