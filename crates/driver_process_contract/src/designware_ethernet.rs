@@ -12,8 +12,10 @@ use address_space_layout::{PAGE_BYTES, pair_page};
 use designware_ethernet::bring_up::{Account, AddressSource, Error, Inputs};
 use designware_ethernet::cache_coherence::{Observation, Payload, Verdict};
 use designware_ethernet::link::{Link, Speed};
-use designware_ethernet::motorcomm_physical_layer_device::{Settings, SettingsSource};
-use designware_ethernet::network_interface_controller::BusConfiguration;
+use designware_ethernet::motorcomm_physical_layer_device::{
+    PadDriveStrength, Settings, SettingsSource,
+};
+use designware_ethernet::network_interface_controller::{BusConfiguration, StationMacAddress};
 use designware_ethernet::{management_data_io as mdio, network_interface_controller as controller};
 use startup_page_contract::WindowKind;
 
@@ -90,16 +92,16 @@ const TREE_NAMES_STATION: u64 = 1 << 48;
 
 /// **What the kernel hands the control process at spawn**, in its three argument words: the
 /// settings word, the region base with the PHY's MDIO address in its low bits, and the tree's
-/// station address. `None` when the settings do not fit their word ([`Settings::to_word`]).
+/// station address. `None` when the settings do not fit their word ([`settings_word`]).
 ///
 /// Name: provisional.
 pub fn control_spawn_words(inputs: &Inputs) -> Option<[u64; 3]> {
     let station = match inputs.station_mac_address {
-        Some(a) => station_word(a) | TREE_NAMES_STATION,
+        Some(a) => station_word(a.octets()) | TREE_NAMES_STATION,
         None => 0,
     };
     Some([
-        inputs.physical_layer_device.to_word()?,
+        settings_word(inputs.physical_layer_device)?,
         inputs.region_physical_address | u64::from(inputs.physical_layer_device_bus_address & 0x1f),
         station,
     ])
@@ -112,7 +114,7 @@ pub fn control_spawn_words(inputs: &Inputs) -> Option<[u64; 3]> {
 /// Name: provisional.
 pub fn control_inputs(words: [u64; 3], bus_configuration: BusConfiguration) -> Option<Inputs> {
     let [settings, base, station] = words;
-    let physical_layer_device = Settings::from_word(settings)?;
+    let physical_layer_device = settings_from_word(settings)?;
     let region_physical_address = base & !(PAGE_BYTES - 1);
     if region_physical_address == 0 || base & (PAGE_BYTES - 1) > 0x1f {
         return None;
@@ -120,17 +122,18 @@ pub fn control_inputs(words: [u64; 3], bus_configuration: BusConfiguration) -> O
     let tree_station = match station {
         0 => None,
         s if s & !(TREE_NAMES_STATION | ((1 << 48) - 1)) == 0 && s & TREE_NAMES_STATION != 0 => {
-            Some(station_from_word(s))
+            Some(StationMacAddress::new(station_from_word(s))?)
         }
         _ => return None,
     };
-    Some(Inputs {
+    let mut inputs = Inputs::new(
         region_physical_address,
         bus_configuration,
-        station_mac_address: tree_station,
-        physical_layer_device_bus_address: (base & 0x1f) as u8,
+        (base & 0x1f) as u8,
         physical_layer_device,
-    })
+    );
+    inputs.station_mac_address = tree_station;
+    Some(inputs)
 }
 
 /// **The control process's report, one message at a time.** It sends [`ACCOUNT_RECORDS`] parts
@@ -274,6 +277,87 @@ const fn station_from_word(w: u64) -> [u8; 6] {
     [b[0], b[1], b[2], b[3], b[4], b[5]]
 }
 
+/// **The physical layer device's settings as one spawn word**: bits 3:0 the receive delay, 4 the
+/// fixed delay, 8:5 the transmit delay, 11:9 the three clock inversions (10, 100 and 1000 Mbit/s
+/// from bit 9), 13:12 the source (0 vendor, 1 mainline, 2 fallback), then the receive clock drive
+/// at bit 14 and the receive data drive at bit 39, each a tag bit (0 a code, 1 microamps) and 24
+/// bits of value above it. `None` when a select is past its field, a drive past 24 bits, or a
+/// variant this word has no code for.
+///
+/// The layout carries no version, so nothing stores the word: the kernel builds it and the control
+/// process it spawns reads it, both from this one function pair. The driver crate keeps its own
+/// copy crate-private for that reason (`partsfoundry/designware_ethernet`'s
+/// `Settings::to_word`).
+const fn settings_word(s: Settings) -> Option<u64> {
+    const fn drive(d: PadDriveStrength) -> Option<u64> {
+        match d {
+            PadDriveStrength::Code(c) => Some((c as u64) << 1),
+            PadDriveStrength::Microamps(u) if u < 1 << 24 => Some((u as u64) << 1 | 1),
+            _ => None,
+        }
+    }
+    if s.receive_delay > 0xf || s.transmit_delay > 0xf {
+        return None;
+    }
+    let (Some(clock), Some(data)) = (drive(s.receive_clock_drive), drive(s.receive_data_drive))
+    else {
+        return None;
+    };
+    let [ten, hundred, thousand] = s.transmit_clock_inverted;
+    let source = match s.source {
+        SettingsSource::VendorTree => 0,
+        SettingsSource::MainlineTree => 1,
+        SettingsSource::Fallback => 2,
+        _ => return None,
+    };
+    Some(
+        s.receive_delay as u64
+            | (s.receive_fixed_delay as u64) << 4
+            | (s.transmit_delay as u64) << 5
+            | (ten as u64) << 9
+            | (hundred as u64) << 10
+            | (thousand as u64) << 11
+            | source << 12
+            | clock << 14
+            | data << 39,
+    )
+}
+
+/// [`settings_word`]'s inverse. `None` for a source past the three or a drive code past 8 bits.
+const fn settings_from_word(word: u64) -> Option<Settings> {
+    const fn drive(bits: u64) -> PadDriveStrength {
+        let value = (bits >> 1) & 0xff_ffff;
+        if bits & 1 == 0 {
+            PadDriveStrength::Code(value as u8)
+        } else {
+            PadDriveStrength::Microamps(value as u32)
+        }
+    }
+    let source = match (word >> 12) & 0x3 {
+        0 => SettingsSource::VendorTree,
+        1 => SettingsSource::MainlineTree,
+        2 => SettingsSource::Fallback,
+        _ => return None,
+    };
+    let clock = (word >> 14) & 0x1ff_ffff;
+    if clock & 1 == 0 && clock >> 1 > 0xff {
+        return None;
+    }
+    let data = (word >> 39) & 0x1ff_ffff;
+    if data & 1 == 0 && data >> 1 > 0xff {
+        return None;
+    }
+    Some(Settings::new(
+        (word & 0xf) as u8,
+        word >> 4 & 1 != 0,
+        (word >> 5 & 0xf) as u8,
+        drive(clock),
+        drive(data),
+        [word >> 9 & 1 != 0, word >> 10 & 1 != 0, word >> 11 & 1 != 0],
+        source,
+    ))
+}
+
 /// An outcome's two words: a code, then what it carries.
 fn outcome_code(outcome: Result<bool, Error>) -> (u64, u64) {
     match outcome {
@@ -352,7 +436,8 @@ impl ControlReport {
         }
         if let Some((station, source)) = a.station_mac_address {
             w[0] |= HAS_STATION;
-            w[2] = station_word(station) | u64::from(source == AddressSource::Registers) << 48;
+            w[2] = station_word(station.octets())
+                | u64::from(source == AddressSource::Registers) << 48;
         }
         w[3] = a.resets_microseconds[0];
         w[4] = a.resets_microseconds[1];
@@ -407,7 +492,8 @@ impl ControlReport {
                 1 => AddressSource::Registers,
                 _ => return None,
             };
-            a.station_mac_address = Some((station_from_word(w[2]), source));
+            let station = StationMacAddress::new(station_from_word(w[2]))?;
+            a.station_mac_address = Some((station, source));
         }
         if w[0] & HAS_COHERENCE != 0 {
             let payload = match (w[5] >> 8) & 0xff {
@@ -427,10 +513,10 @@ impl ControlReport {
             ));
         }
         if w[0] & HAS_LINK != 0 {
-            a.link = Some(Link {
-                speed: speed_from_code(w[7] & 0xff)?,
-                full_duplex: (w[7] >> 8) & 1 != 0,
-            });
+            a.link = Some(Link::new(
+                speed_from_code(w[7] & 0xff)?,
+                (w[7] >> 8) & 1 != 0,
+            ));
         }
         Some(ControlReport {
             account: a,
@@ -518,8 +604,6 @@ impl Handoff {
 #[cfg(test)]
 mod tests {
 
-    use designware_ethernet::motorcomm_physical_layer_device::PadDriveStrength;
-
     use super::*;
 
     /// An account with the fields `fill` sets. `Account` is `#[non_exhaustive]`, so only its
@@ -531,44 +615,114 @@ mod tests {
     }
 
     /// A bus configuration the words never carry, so the round trips below pass it back in.
-    const BUS: BusConfiguration = BusConfiguration {
-        fixed_burst: true,
-        channel_burst_beats_times_8: false,
-        transmit_channel_burst_beats: 16,
-        receive_channel_burst_beats: 16,
-        threshold_mode: true,
-        bus_burst_beats_permitted: 0xf0,
-        read_outstanding: 0xf,
-        write_outstanding: 0xf,
+    const BUS: BusConfiguration = {
+        let mut c = BusConfiguration::new(16, 16);
+        c.fixed_burst = true;
+        c.threshold_mode = true;
+        c.bus_burst_beats_permitted = 0xf0;
+        c.read_outstanding = 0xf;
+        c.write_outstanding = 0xf;
+        c
     };
 
-    fn inputs(station: Option<[u8; 6]>) -> Inputs {
-        Inputs {
-            region_physical_address: 0x4012_3000,
-            bus_configuration: BUS,
-            station_mac_address: station,
-            physical_layer_device_bus_address: 0,
-            physical_layer_device: Settings {
-                receive_delay: 0xa,
-                receive_fixed_delay: false,
-                transmit_delay: 0xa,
-                receive_clock_drive: PadDriveStrength::Code(6),
-                receive_data_drive: PadDriveStrength::Code(3),
-                transmit_clock_inverted: [true, true, true],
-                source: SettingsSource::Fallback,
-            },
-        }
+    fn station(octets: [u8; 6]) -> StationMacAddress {
+        StationMacAddress::new(octets).expect("a unicast station address")
+    }
+
+    fn inputs(station: Option<StationMacAddress>) -> Inputs {
+        let mut i = Inputs::new(
+            0x4012_3000,
+            BUS,
+            0,
+            Settings::new(
+                0xa,
+                false,
+                0xa,
+                PadDriveStrength::Code(6),
+                PadDriveStrength::Code(3),
+                [true, true, true],
+                SettingsSource::Fallback,
+            ),
+        );
+        i.station_mac_address = station;
+        i
+    }
+
+    /// The settings word is nife's own now (the driver crate keeps its copy private), so its
+    /// microamp drives, its widest values and its refusals are checked here, not only the one
+    /// fallback `inputs` carries.
+    #[test]
+    fn the_settings_word_round_trips_microamps_and_refuses_what_it_cannot_carry() {
+        let widest = Settings::new(
+            0xf,
+            true,
+            0xf,
+            PadDriveStrength::Microamps((1 << 24) - 1),
+            PadDriveStrength::Code(0xff),
+            [false, true, false],
+            SettingsSource::MainlineTree,
+        );
+        let word = settings_word(widest).expect("fits");
+        assert_eq!(settings_from_word(word), Some(widest));
+        let mut too_wide = widest;
+        too_wide.receive_clock_drive = PadDriveStrength::Microamps(1 << 24);
+        assert_eq!(settings_word(too_wide), None);
+        let mut too_late = widest;
+        too_late.transmit_delay = 0x10;
+        assert_eq!(settings_word(too_late), None);
+        assert_eq!(settings_from_word(3 << 12), None, "a source past the three");
+    }
+
+    /// A vendor tree's settings round trip with a code drive at its widest on the clock, and each
+    /// inversion bit reads back on its own.
+    #[test]
+    fn a_vendor_trees_settings_round_trip_with_the_widest_clock_code() {
+        let vendor = Settings::new(
+            0x3,
+            false,
+            0x5,
+            PadDriveStrength::Code(0xff),
+            PadDriveStrength::Microamps(0x1234),
+            [true, false, true],
+            SettingsSource::VendorTree,
+        );
+        let word = settings_word(vendor).expect("fits");
+        assert_eq!(settings_from_word(word), Some(vendor));
+    }
+
+    /// A drive code past 8 bits is refused in either field, since the word has room for a
+    /// microamp value there and a code must not read as one truncated.
+    #[test]
+    fn a_drive_code_past_eight_bits_is_refused_in_either_field() {
+        let zero = Settings::new(
+            0,
+            false,
+            0,
+            PadDriveStrength::Code(0),
+            PadDriveStrength::Code(0),
+            [false; 3],
+            SettingsSource::VendorTree,
+        );
+        let base = settings_word(zero).expect("fits");
+        assert_eq!(
+            settings_from_word(base | 0x100 << 1 << 14),
+            None,
+            "the clock"
+        );
+        assert_eq!(
+            settings_from_word(base | 0x100 << 1 << 39),
+            None,
+            "the data"
+        );
     }
 
     /// The control process's spawn words survive their packing with and without a tree station,
     /// and a word with a bit no field owns is refused.
     #[test]
     fn the_control_spawn_words_round_trip_and_refuse_stray_bits() {
-        for station in [None, Some([0x6c, 0xcf, 0x39, 0x00, 0x47, 0x2c])] {
-            let i = Inputs {
-                physical_layer_device_bus_address: 7,
-                ..inputs(station)
-            };
+        for station in [None, Some(station([0x6c, 0xcf, 0x39, 0x00, 0x47, 0x2c]))] {
+            let mut i = inputs(station);
+            i.physical_layer_device_bus_address = 7;
             let [a0, a1, a2] = control_spawn_words(&i).expect("these settings fit their word");
             assert_eq!(control_inputs([a0, a1, a2], BUS), Some(i));
             assert_eq!(control_inputs([a0, a1 | 0x20, a2], BUS), None);
@@ -579,6 +733,12 @@ mod tests {
             control_inputs([0, 0x4000_0000, 1], BUS),
             None,
             "a station with no flag"
+        );
+        let usable = station_word([0x6c, 0xcf, 0x39, 0x00, 0x47, 0x2c]);
+        assert_eq!(
+            control_inputs([0, 0x4000_0000, usable], BUS),
+            None,
+            "a usable station with no flag"
         );
     }
 
@@ -656,17 +816,16 @@ mod tests {
                     a.direct_memory_access_physical_address_bits = 40;
                     a.physical_layer_device_id = 0x4f51_e91b;
                     a.physical_layer_device = Some((1800, SettingsSource::MainlineTree));
-                    a.station_mac_address =
-                        Some(([0x6c, 0xcf, 0x39, 0, 0x47, 0x2c], AddressSource::Registers));
+                    a.station_mac_address = Some((
+                        station([0x6c, 0xcf, 0x39, 0, 0x47, 0x2c]),
+                        AddressSource::Registers,
+                    ));
                     a.resets_microseconds = [12, 34];
                     a.coherence = Some((
                         verdict,
                         Observation::new(0x3400_0080, 0x3000_0080, 0x0000_0441, Payload::Poison),
                     ));
-                    a.link = Some(Link {
-                        speed: Speed::Hundred,
-                        full_duplex: true,
-                    });
+                    a.link = Some(Link::new(Speed::Hundred, true));
                     a.link_wait_milliseconds = 2900;
                 }),
                 system_controller: (0x0, 0x1),
@@ -696,14 +855,16 @@ mod tests {
                                     a.direct_memory_access_physical_address_bits = 40;
                                     a.physical_layer_device_id = 0x4f51_e91b;
                                     a.physical_layer_device = Some((0xff_ffff, source));
-                                    a.station_mac_address =
-                                        Some(([0x6c, 0xcf, 0x39, 0, 0x47, 0x2c], station_origin));
+                                    a.station_mac_address = Some((
+                                        station([0x6c, 0xcf, 0x39, 0, 0x47, 0x2c]),
+                                        station_origin,
+                                    ));
                                     a.resets_microseconds = [12, 34];
                                     a.coherence = Some((
                                         Verdict::Coherent,
                                         Observation::new(u32::MAX, u32::MAX, u32::MAX, payload),
                                     ));
-                                    a.link = Some(Link { speed, full_duplex });
+                                    a.link = Some(Link::new(speed, full_duplex));
                                     a.link_wait_milliseconds = 2900;
                                 }),
                                 system_controller: (u32::MAX, 0),
@@ -725,12 +886,9 @@ mod tests {
         let full = ControlReport {
             account: account(|a| {
                 a.physical_layer_device = Some((1800, SettingsSource::Fallback));
-                a.station_mac_address = Some(([2, 0, 0, 0, 0, 1], AddressSource::Tree));
+                a.station_mac_address = Some((station([2, 0, 0, 0, 0, 1]), AddressSource::Tree));
                 a.coherence = Some((Verdict::BusError, Observation::new(1, 2, 3, Payload::Other)));
-                a.link = Some(Link {
-                    speed: Speed::Ten,
-                    full_duplex: false,
-                });
+                a.link = Some(Link::new(Speed::Ten, false));
             }),
             system_controller: (0, 0),
         };
@@ -762,10 +920,8 @@ mod tests {
     /// The spawn words accept the largest device number a word carries and refuse the next.
     #[test]
     fn the_control_spawn_words_carry_the_largest_five_bit_device_number() {
-        let i = Inputs {
-            physical_layer_device_bus_address: 0x1f,
-            ..inputs(None)
-        };
+        let mut i = inputs(None);
+        i.physical_layer_device_bus_address = 0x1f;
         let words = control_spawn_words(&i).expect("fits");
         assert_eq!(control_inputs(words, BUS), Some(i));
         assert_eq!(

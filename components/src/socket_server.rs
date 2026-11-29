@@ -34,11 +34,13 @@ pub(crate) const OWN_SPACE: u64 = socket_contract::stack_slots::OWN_ADDRESS_SPAC
 
 /// The heap smoltcp allocates against, capped under the granted budget.
 ///
-/// Paired with the spawn service's `NET_SERVER_BUDGET_PAGES = 128`: the 32 pages between them pay
-/// for the heap's page tables and for mapping clients' shared frames, and the budget is small
-/// because no `net_stack` region is ever reclaimed (`kernel/src/user/virtual_io_service.rs` has the
-/// measurement). If either number moves, both must.
-pub(crate) const HEAP_MAXIMUM: u64 = 96 * 4096;
+/// Sixteen TCP sockets with a full 65,535-byte window each take 1,081,328 bytes, which must fit in
+/// three quarters of it (`socket_table.rs` checks that). Paired with the spawn service's
+/// `NET_SERVER_BUDGET_PAGES = 384`: the 32 pages between them pay for the heap's page tables and for
+/// mapping clients' shared frames, and the budget is no larger because no `net_stack` region is ever
+/// reclaimed (`kernel/src/user/virtual_io_service.rs` has the measurement). If either number moves,
+/// both must.
+pub(crate) const HEAP_MAXIMUM: u64 = 352 * 4096;
 
 #[global_allocator]
 pub(crate) static HEAP: memory_region_heap::MemoryRegionHeap =

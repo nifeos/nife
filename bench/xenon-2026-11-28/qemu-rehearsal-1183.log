@@ -1,0 +1,185 @@
+[2J[01;01H[=3h[2J[01;01H[2J[01;01H[=3h[2J[01;01H[2J[01;01H[=3h[2J[01;01HBdsDxe: loading Boot0001 "UEFI QEMU HARDDISK QM00001 " from PciRoot(0x0)/Pci(0x1F,0x2)/Sata(0x0,0xFFFF,0x0)
+BdsDxe: starting Boot0001 "UEFI QEMU HARDDISK QM00001 " from PciRoot(0x0)/Pci(0x1F,0x2)/Sata(0x0,0xFFFF,0x0)
+nife uefi_loader: milestone 87
+uefi_loader: screen at 0x0000000080000000..0x00000000803e8000
+uefi_loader:   1280x800, stride 5120, bgrx
+uefi_loader: boot file at 0x000000007b22c000..0x000000007bf6b200
+uefi_loader: kernel placed, exiting boot services
+
+nife on x86_64 (long mode, ring 0, 4-level paging)
+  cpu 0 booted: high-half kernel, .bss, and the 16550 console are up.
+  running at  : 0xffffffff8203f860  (high half: the long-mode jump landed)
+  boot info   : 0x000000007d507000  (PVH hvm_start_info, not a device tree)
+  screen      : 1280x800 bgrx at 0x80000000, 182x100 cells (boot cmdline)
+  pat         : 0x0007040600070106 on core 0 (was 0x0007040600070406); entry 1 is write-combining
+  cr4.smep    : set on core 0; ring 0 faults on a fetch from a ring-3 page
+  memory      : 123 regions from the PVH handoff, rsdp 0x7fb7e014
+                0x000000000000..0x000000008000  ram
+                0x000000008000..0x000000009000  reserved
+                0x000000009000..0x0000000a0000  ram
+                0x000000100000..0x000000800000  ram
+                0x000000800000..0x000000808000  acpi-nvs
+                0x000000808000..0x00000080b000  ram
+                0x00000080b000..0x00000080c000  acpi-nvs
+                0x00000080c000..0x000000811000  ram
+                0x000000811000..0x000000900000  acpi-nvs
+                0x000000900000..0x000001780000  ram
+                0x000001780000..0x000002000000  ram
+                0x000002000000..0x000002284000  reserved
+                0x000002284000..0x00007b22c000  ram
+                0x00007b22c000..0x00007bf6c000  reserved
+                0x00007bf6c000..0x00007bf8c000  ram
+                0x00007bf8c000..0x00007c666000  ram
+                0x00007c666000..0x00007d3a9000  ram
+                0x00007d3a9000..0x00007d507000  ram
+                0x00007d507000..0x00007e0e9000  reserved
+                0x00007e0e9000..0x00007e7bf000  ram
+                0x00007e7bf000..0x00007e7c2000  ram
+                0x00007e7c2000..0x00007e7c8000  ram
+                0x00007e7c8000..0x00007e7c9000  ram
+                0x00007e7c9000..0x00007e7d9000  ram
+                0x00007e7d9000..0x00007e8b9000  ram
+                0x00007e8b9000..0x00007e8c7000  ram
+                0x00007e8c7000..0x00007e8da000  ram
+                0x00007e8da000..0x00007e8ed000  ram
+                0x00007e8ed000..0x00007e920000  ram
+                0x00007e920000..0x00007e923000  ram
+                0x00007e923000..0x00007e931000  ram
+                0x00007e931000..0x00007e932000  ram
+                0x00007e932000..0x00007e951000  ram
+                0x00007e951000..0x00007e953000  ram
+                0x00007e953000..0x00007e971000  ram
+                0x00007e971000..0x00007e972000  ram
+                0x00007e972000..0x00007e98c000  ram
+                0x00007e98c000..0x00007e999000  ram
+                0x00007e999000..0x00007e9c9000  ram
+                0x00007e9c9000..0x00007e9dd000  ram
+                0x00007e9dd000..0x00007e9f3000  ram
+                0x00007e9f3000..0x00007e9f6000  ram
+                0x00007e9f6000..0x00007ea14000  ram
+                0x00007ea14000..0x00007ea16000  ram
+                0x00007ea16000..0x00007ea34000  ram
+                0x00007ea34000..0x00007ea3f000  ram
+                0x00007ea3f000..0x00007ea4a000  ram
+                0x00007ea4a000..0x00007ea4f000  ram
+                0x00007ea4f000..0x00007ea64000  ram
+                0x00007ea64000..0x00007ea6c000  ram
+                0x00007ea6c000..0x00007ea88000  ram
+                0x00007ea88000..0x00007ea89000  ram
+                0x00007ea89000..0x00007ea8e000  ram
+                0x00007ea8e000..0x00007ea93000  ram
+                0x00007ea93000..0x00007eabd000  ram
+                0x00007eabd000..0x00007eac0000  ram
+                0x00007eac0000..0x00007eacd000  ram
+                0x00007eacd000..0x00007eacf000  ram
+                0x00007eacf000..0x00007eaf0000  ram
+                0x00007eaf0000..0x00007eaf5000  ram
+                0x00007eaf5000..0x00007eb00000  ram
+                0x00007eb00000..0x00007eb02000  ram
+                0x00007eb02000..0x00007eb41000  ram
+                0x00007eb41000..0x00007eb47000  ram
+                ... and 59 more
+                usable ram: 2046240 KiB
+  acpi        : rsdp at 0x7fb7e014 (revision 2), root table 0x7fb7d0e8 (xsdt)
+                0x007fb79000  FACP (244 bytes)
+                0x007fb78000  APIC (120 bytes)
+                0x007fb77000  HPET (56 bytes)
+                0x007fb76000  MCFG (60 bytes)
+                0x007fb75000  DMAR (120 bytes)
+                0x007fb74000  WAET (40 bytes)
+                0x007fb73000  BGRT (56 bytes)
+                local apic 0xfee00000, 1 cpu(s) enabled, 0 disabled, 8259s present (must be masked)
+                io apic 0 at 0xfec00000, gsi base 0
+                isa interrupt 0 -> gsi 2 (active high, edge)
+                isa interrupt 5 -> gsi 5 (active high, level)
+                isa interrupt 9 -> gsi 9 (active high, level)
+                isa interrupt 10 -> gsi 10 (active high, level)
+                isa interrupt 11 -> gsi 11 (active high, level)
+                pcie ecam 0xe0000000, buses 0..=255 (q35's default is 0xb0000000)
+                vt-d drhd at 0xfed90000, named devices only
+                no IVRS: no AMD-Vi unit described
+                fadt reset register: Io 0xcf9 (8 bits) <- 0x0f
+  pci         : ecam at 0xe0000000 (buses 0..=255), decode was already on
+                bar window 0x80400000..0x80600000, from the firmware map alone (this host bridge reports no TOLUD)
+                00:00.0 8086:29c0 class 060000
+                00:01.0 1234:1111 class 030000
+                00:02.0 8086:10d3 class 020000
+                00:1f.0 8086:2918 class 060100
+                00:1f.2 8086:2922 class 010601
+                00:1f.3 8086:2930 class 0c0500
+                6 function(s) over 1 bus(es) of the 256 described; mapping 1024 KiB of config space
+                6 function(s) on the bus, 0 with a BAR this kernel can neither use nor adopt
+  frames      : allocator up over 16 ram region(s)
+  unpromised  : invariant-tsc (CPUID.80000007H:EDX[8] reads 0); the boot measures the TSC's rate ONCE; without this there is no single rate to measure
+                warned, not refused: CPUID.1:ECX[31] reads 1; a guest's clock is its hypervisor's
+  smp: 1 core(s) in the madt
+  apic        : local apic 0xfee00000 up, id 0, version 0x14, 8259s masked
+  clocks      : tsc 1000 MHz (PIT calibration, best of 2 windows, worst 1000 MHz), apic timer 62 MHz (measured against the PIT)
+  cpu         : x86_64, vendor AuthenticAMD, cpuid leaves 0..0xd and 0x80000000..0x80000021, under a hypervisor
+              : QEMU TCG CPU version 2.5+
+  features    : nx system_call no-invariant-tsc rdseed
+  vt-d        : drhd 0xfed90000 up (1 of 1, named devices only), translation enabled (gsts.tes confirmed), 0 rmrr device(s) identity-mapped
+  vt-d        : drhd 0xfed90000 remaps interrupts (gsts.ires confirmed), compatibility format blocked
+  io apic     : id 0 at 0xfec00000 up, version 0x20, 24 redirection entries, gsi base 0
+  device interrupt : pit interrupt 0 -> gsi 2 on vector 0x32: 20 interrupts in ~0.2s at 100 Hz
+  smp: init-sipi-sipi via the local apic, trampoline at 0x8000
+  smp: 1 core(s) online
+  cycles      : no architectural performance monitoring (cpuid leaf 0x0a); TSC ticks only
+
+nife
+  cpu         : x86_64, vendor AuthenticAMD, cpuid leaves 0..0xd and 0x80000000..0x80000021, under a hypervisor
+              : QEMU TCG CPU version 2.5+
+  features    : nx system_call no-invariant-tsc rdseed
+  stack top        : 0xffffffff8215a000
+  firmware handoff: 0x000000007d507000  (PVH hvm_start_info)
+  processors       : 1 online of 1 described, boot cpu hwid 0x0
+  memory           : 2023 MiB total, 1962 MiB free (62340 KiB in use)
+  console          : 16550 at i/o port 0x03f8, interrupt line 4
+                  : and a screen, 4096000 bytes of framebuffer at 0xffff888080000000
+  interrupts       : local apic 0x00000000fee00000 (id 0), io apic 0x00000000fec00000 (24 entries)
+  timer            : 100 Hz tick, counter at 1000 MHz, interrupts ON
+  initial ramdisk  : 12412416 bytes at 0x000000007d50b000, a nifefs archive of 140 program(s)
+  pcie             : ecam 0x00000000e0000000..0xf0000000, bar window 0x80400000..0x80600000
+  iommu            : VT-d drhd at 0x00000000fed90000, root table default-deny, translating, interrupt remapping offered (on), dmar INTR_REMAP set
+  mmu              : fine W^X 4-level map installed (cr3 0x110000), image 0xffffffff80000000, direct map 0xffff888000000000
+                  : 172 KiB of page tables (ram in 1 GiB blocks), no identity map, guard pages are holes
+  scheduler        : 2 thread(s), round robin, preemptive
+nife machine: x86_64, 1 processor(s), 2023 MiB, 100 Hz
+  self-test       : exceptions ok      a breakpoint was caught and stepped over (1)
+  self-test       : mapping    ok      0xffff8880be8b9000 -> 0x143000, read back 0xc0ffee, unmapped
+  self-test       : frames     ok      one frame out and back at 0x143000; used 15586 -> Some(15587) -> Some(15586)
+  self-test       : timer      ok      the 1000MHz counter advanced 20002000 and 2 tick(s) arrived in ~20ms
+  self-test       : scheduler  ok      thread 2 ran and carried its captured state (0x268026802680268)
+  self-test       : preemption ok      2 never-yield threads on 1 core(s): 0 starved, 22 preemptions
+  self-test       : device_interrupt ok      20 interrupts from a device line in ~0.2s at bring-up
+nife: the capability core runs on x86_64.
+
+network-bench: milestone 494 bench boot. release build, 1000100000 Hz counter, peer 10.0.2.9:9494.
+network-bench: autoneg   : advertising every speed
+network-bench: nic       : 8086:10d3 82574L (QEMU's e1000e), link up, mac 52:54:00:e1:00:0e
+network-bench: phy       : id 0x01410cb0
+network-bench: preflight dmar scope : PASS
+network-bench: dhcp      : leased 10.0.2.15
+network-bench: frames    : at the lease, received 4 good, transmitted 5 good, 0 CRC errors, 0 missed
+network-bench: timing    : at the lease, RCTL 0x04008002 RDTR 0x0 RADV 0x0 RXDCTL 0x00010000 ITR 0x0 IMS 0x0
+  capability slots: 9 of 64 at peak
+network-bench: transfer  : 8388608 bytes in 0.219 s = 306.016 Mbit/s
+network-bench: receive   : 2053 calls, 4086 bytes each on average, 2051 full; 106 us inside a call and 0 us between calls, on average
+network-bench: inside    : n 2053, mean 105, p50 <= 63, p90 <= 127, p99 <= 127, max 89978 us | 16:14 32:1696 64:330 128:10 256:2 65536:1
+network-bench: between   : n 2053, mean 0, p50 <= 0, p90 <= 0, p99 <= 0, max 144 us | 0:2044 1:4 2:2 4:1 8:1 128:1
+network-bench: per call  : n 2053, mean 4086, p50 <= 4095, p90 <= 4095, p99 <= 4095, max 4088 bytes | 1024:1 2048:2052
+network-bench: server    : 5746 data segments, 1 other frames, 2040 acknowledgments sent
+network-bench: gap       : n 5745, mean 22, p50 <= 15, p90 <= 63, p99 <= 63, max 587 us | 4:996 8:2645 16:44 32:2029 64:24 128:4 256:1 512:2
+network-bench: per poll  : n 2040, mean 2, p50 <= 3, p90 <= 3, p99 <= 3, max 11 frames | 1:1 2:2030 4:5 8:4
+network-bench: poll cost : n 2040, mean 14, p50 <= 15, p90 <= 31, p99 <= 31, max 365 us/frame | 8:1668 16:358 32:10 64:2 256:2
+network-bench: yield     : none
+network-bench: sleep     : none
+network-bench: to frame  : n 2038, mean 7, p50 <= 7, p90 <= 15, p99 <= 15, max 69 us | 4:1515 8:514 16:5 32:3 64:1
+network-bench: to reply  : n 2053, mean 88, p50 <= 63, p90 <= 63, p99 <= 127, max 89741 us | 4:2 8:12 32:1985 64:47 128:5 256:1 65536:1
+network-bench: advertised: n 2040, mean 5015, p50 <= 8191, p90 <= 8191, p99 <= 8191, max 65535 bytes | 4096:2030 16384:2 32768:8
+network-bench: room      : n 5744, mean 2387, p50 <= 4095, p90 <= 4095, p99 <= 16383, max 61155 bytes | 64:406 256:406 512:810 1024:1218 2048:2842 4096:4 8192:7 16384:15 32768:36
+network-bench: ack->data : n 2038, mean 37, p50 <= 63, p90 <= 63, p99 <= 63, max 481 us | 32:2019 64:16 128:2 256:1
+network-bench: frames    : after the transfer, received 5751 good, transmitted 2045 good, 0 CRC errors, 0 missed
+network-bench: timing    : after the transfer, RCTL 0x04008002 RDTR 0x0 RADV 0x0 RXDCTL 0x00010000 ITR 0x0 IMS 0x0
+network-bench: verdict LEASED-AND-MEASURED
+network-bench: done, halting.

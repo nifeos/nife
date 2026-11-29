@@ -175,7 +175,7 @@ dependencies = [
 [[package]]
 name = "designware_ethernet"
 version = "0.1.0-pre.1"
-source = "git+https://github.com/partsfoundry/designware_ethernet?rev=f518554c96f868e0fafcf245afea538a35bf7104#f518554c96f868e0fafcf245afea538a35bf7104"
+source = "git+https://github.com/partsfoundry/designware_ethernet?rev=b2b72ce0531b10b0ab3a1c90d84008b043e19138#b2b72ce0531b10b0ab3a1c90d84008b043e19138"
 
 [[package]]
 name = "device_tree_blob"
