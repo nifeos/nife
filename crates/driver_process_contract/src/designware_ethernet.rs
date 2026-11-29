@@ -704,8 +704,16 @@ mod tests {
             SettingsSource::VendorTree,
         );
         let base = settings_word(zero).expect("fits");
-        assert_eq!(settings_from_word(base | 0x100 << 1 << 14), None, "the clock");
-        assert_eq!(settings_from_word(base | 0x100 << 1 << 39), None, "the data");
+        assert_eq!(
+            settings_from_word(base | 0x100 << 1 << 14),
+            None,
+            "the clock"
+        );
+        assert_eq!(
+            settings_from_word(base | 0x100 << 1 << 39),
+            None,
+            "the data"
+        );
     }
 
     /// The control process's spawn words survive their packing with and without a tree station,
