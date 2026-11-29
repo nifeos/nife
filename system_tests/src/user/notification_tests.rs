@@ -35,7 +35,7 @@ fn reclaim(r: u64) {
 
 /// Invoke through the real system call layer, from this kernel thread's own capability table.
 fn invoke(slot: u64, method: u64, a0: u64) -> (Result<i64, Error>, TrapFrame) {
-    let mut frame = TrapFrame::for_user_entry(0, 0, [0, 0, 0]);
+    let mut frame = TrapFrame::for_user_entry(0, 0, [0; 4]);
     let r = crate::system_call::invoke(&mut frame, slot, method, a0, 0, 0);
     (r, frame)
 }

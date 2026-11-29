@@ -208,7 +208,7 @@ fn tear_down(
     for tid in reaped {
         assert!(
             wait_for(5, || {
-                let mut frame = crate::arch::exceptions::TrapFrame::for_user_entry(0, 0, [0, 0, 0]);
+                let mut frame = crate::arch::exceptions::TrapFrame::for_user_entry(0, 0, [0; 4]);
                 crate::system_call::invoke(
                     &mut frame,
                     supervisor,

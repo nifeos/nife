@@ -1428,7 +1428,7 @@ fn a_caller_chosen_list_cursor_is_refused() {
     let space = user_address_space_create(region).expect("no address space");
     let slot = sched::grant(address_space_capability(space, Rights::ALL))
         .expect("no free slot for the space capability");
-    let mut frame = TrapFrame::for_user_entry(0, 0, [0, 0, 0]);
+    let mut frame = TrapFrame::for_user_entry(0, 0, [0; 4]);
     // A cursor from nowhere: not this space's chain, and page-aligned onto a page the kernel
     // would have walked as a log. The refusal is the whole fix.
     let r = crate::system_call::invoke(
@@ -1473,7 +1473,7 @@ fn own_snapshot() -> Snap {
 /// One `MemoryRegion::RETYPE_OBJECT` through the real system call entry, as the test thread.
 fn retype_into_kernel_object(region_slot: u64, kind: u64, space_slot: u64, floor: u64) -> u64 {
     use crate::arch::exceptions::TrapFrame;
-    let mut frame = TrapFrame::for_user_entry(0, 0, [0, 0, 0]);
+    let mut frame = TrapFrame::for_user_entry(0, 0, [0; 4]);
     let slot = crate::system_call::invoke(
         &mut frame,
         region_slot,

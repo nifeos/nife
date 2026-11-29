@@ -91,7 +91,7 @@ const SPINNER: &[u32] = &[
 /// `invoke` through the real dispatcher, with the sixth argument register as given: the register
 /// `CONFIGURE` reads its thread pointer from.
 fn call6(slot: u64, method: u64, a: [u64; 3], sixth: u64) -> Result<i64, Error> {
-    let mut frame = TrapFrame::for_user_entry(0, 0, [0, 0, 0]);
+    let mut frame = TrapFrame::for_user_entry(0, 0, [0; 4]);
     frame.set_arg(5, sixth);
     invoke(&mut frame, slot, method, a[0], a[1], a[2])
 }

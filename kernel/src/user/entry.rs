@@ -221,7 +221,7 @@ pub fn spawn_elf_child_builder(
         .expect("grant uart receive interrupt");
 
         // A builder has no filesystem, so `x2` (the file-service rights the boot path passes) is 0.
-        enter_frame(elf.entry(), USER_STACK_TOP, 0, initial_ramdisk_len, 0)
+        enter_frame(elf.entry(), USER_STACK_TOP, [0, initial_ramdisk_len, 0, 0])
     })
     .expect("could not spawn the builder");
 

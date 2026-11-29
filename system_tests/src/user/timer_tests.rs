@@ -47,7 +47,7 @@ fn milliseconds(n: u64) -> u64 {
 
 /// Invoke through the real system call layer, from this kernel thread's own capability table.
 fn invoke(slot: u64, method: u64, a0: u64, a1: u64, a2: u64) -> Result<i64, Error> {
-    let mut frame = TrapFrame::for_user_entry(0, 0, [0, 0, 0]);
+    let mut frame = TrapFrame::for_user_entry(0, 0, [0; 4]);
     crate::system_call::invoke(&mut frame, slot, method, a0, a1, a2)
 }
 

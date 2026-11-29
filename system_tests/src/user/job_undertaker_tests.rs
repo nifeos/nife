@@ -29,13 +29,13 @@ const YIELDS: u32 = 4000;
 
 /// `invoke(capability, REAP, tid, _, _)` through the real dispatcher, for the tidy-up in the control.
 fn reap(slot: u64, tid: u64) -> Result<i64, Error> {
-    let mut frame = TrapFrame::for_user_entry(0, 0, [0, 0, 0]);
+    let mut frame = TrapFrame::for_user_entry(0, 0, [0; 4]);
     invoke(&mut frame, slot, moho_abi::rendezvous::REAP, tid, 0, 0)
 }
 
 /// Receive one five-word death message through the ABI.
 fn receive_death(slot: u64) -> [u64; 5] {
-    let mut frame = TrapFrame::for_user_entry(0, 0, [0, 0, 0]);
+    let mut frame = TrapFrame::for_user_entry(0, 0, [0; 4]);
     let w0 =
         invoke(&mut frame, slot, moho_abi::rendezvous::RECEIVE, 0, 0, 0).expect("RECEIVE refused");
     [

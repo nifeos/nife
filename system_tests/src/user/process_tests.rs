@@ -116,7 +116,7 @@ pub(super) const SPINNER: &[u32] = &[0x0000_006F];
 pub(super) const SPINNER: &[u32] = &[0x9090_FEEB];
 
 pub(super) fn call(slot: u64, method: u64, a0: u64, a1: u64, a2: u64) -> Result<i64, Error> {
-    let mut frame = TrapFrame::for_user_entry(0, 0, [0, 0, 0]);
+    let mut frame = TrapFrame::for_user_entry(0, 0, [0; 4]);
     invoke(&mut frame, slot, method, a0, a1, a2)
 }
 

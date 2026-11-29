@@ -54,7 +54,7 @@ fn capability(object: Object, rights: Rights) -> Capability {
 }
 
 fn call(slot: u64, method: u64, a: [u64; 3]) -> Result<i64, Error> {
-    let mut frame = TrapFrame::for_user_entry(0, 0, [0, 0, 0]);
+    let mut frame = TrapFrame::for_user_entry(0, 0, [0; 4]);
     invoke(&mut frame, slot, method, a[0], a[1], a[2])
 }
 

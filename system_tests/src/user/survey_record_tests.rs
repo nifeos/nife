@@ -48,7 +48,7 @@ fn the_unknown_record_is_really_unknown() {
 /// the selector existed passed a zero here without meaning to, and gets the record it was already
 /// reading.
 pub(super) fn survey_record(slot: u64, cursor: u64, record: u64) -> (i64, u64, u64) {
-    let mut frame = TrapFrame::for_user_entry(0, 0, [0, 0, 0]);
+    let mut frame = TrapFrame::for_user_entry(0, 0, [0; 4]);
     match invoke(
         &mut frame,
         slot,

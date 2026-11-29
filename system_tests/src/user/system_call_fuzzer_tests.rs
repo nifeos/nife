@@ -862,7 +862,7 @@ fn actor(i: usize, doorbell: RendezvousId) {
                 Answer::ok(0)
             }
             Cmd::Op(Op::Invoke { slot, method, a }) => {
-                let mut frame = TrapFrame::for_user_entry(0, 0, [0, 0, 0]);
+                let mut frame = TrapFrame::for_user_entry(0, 0, [0; 4]);
                 let r = crate::system_call::invoke(&mut frame, slot, method, a[0], a[1], a[2]);
                 Answer {
                     r,
