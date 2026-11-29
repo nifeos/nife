@@ -136,7 +136,7 @@ crates/std_runtime_contract/src/lib.rs::CONFIG_SLOT spelled-out
 
 crates/std_runtime_contract/src/lib.rs::FS_DIR_SLOT spelled-out
 
-crates/supervision_contract/src/lib.rs::CHILD_STACK_VA spelled-out
+crates/supervision_contract/src/child_endowment.rs::CHILD_STACK_VA spelled-out
 
 crates/system_log_contract/src/lib.rs::WINDOW_VA spelled-out
 

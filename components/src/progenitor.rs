@@ -123,6 +123,10 @@ const GRANTS: BootEndowment = BootEndowment {
     // granted only on a board whose tree names the power controller's bus, past the self-test's
     // screen endpoint so no slot moves. Kept by the spawn service beside the reboot object.
     power_management_chip_route: 41,
+    // A second virtio disk's transport, interrupt and DMA run, unmounted, past the PMIC route
+    // (milestone 811 (the boot services leave the kernel)). Granted in place of `fs_ep` on a boot
+    // with that disk, so the progenitor starts the file service itself.
+    file_system_disk: [42, 43, 44],
     // Nothing. Since milestone 166 the boot loader is not shared with milestone 19d's test roles on
     // any architecture, so the kernel grants exactly what the interactive system uses. aarch64 once
     // carried a report endpoint (slot 1) and the 19d.2b test interrupt (slot 3) here.

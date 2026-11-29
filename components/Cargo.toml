@@ -38,6 +38,10 @@ confinement_attackers = ["driver_process_contract/confinement_attackers"]
 # window in which a receive interrupt cleared after the drain would strand typed bytes in the
 # PL011's FIFO (components/src/input.rs). Off in every shipped image. Name provisional (2026-10-13 UTC).
 input_race_probe = []
+# **The first filesystem server the supervision tree starts dies at its second write**, for
+# `script/swish-check --file-service-restart`, which checks that the tree rebuilds it. Off in every
+# shipped image. Name: provisional, minted 2026-11-29 (UTC) by lane/811-supervision-on-boot.
+file_service_restart_probe = ["system_initializer/file_service_restart_probe"]
 
 # The console server (milestone 19f (run a real workload).3): the second program lifted out of
 # `hello`. `has_initial_ramdisk_aarch64` packs it under "console"; the progenitor loads it by name.
@@ -143,11 +147,11 @@ path = "src/fs_nameset_caretaker.rs"
 test = false
 bench = false
 
-# The authority-shrinking supervision tree (milestone 22 phase B.2). Four programs, one shared module
-# (src/suptree.rs): `root_supervisor` is a progenitor that hands its construction authority to `spawner` and its
-# restart policy to `sub_server_supervisor` and then DELETES its budget; `first_attempt_crasher` is
-# the supervised sub-server that crashes once so the tree has something real to keep alive.
-# Portable, both ISAs; the kernel's authority_tests drive them.
+# The authority-shrinking supervision tree (milestone 22 (trusted init: verify it, and shrink what a broken one can do) phase B.2). Three programs, one shared
+# crate (`supervision_contract`): `root_supervisor` hands its construction authority to a `spawner`
+# per supervised program and its restart policy to `sub_server_supervisor`, then DELETES its
+# budget. Its parent hands it the plan and the images (milestone 811 (the boot services leave the kernel), fork 4): the progenitor on a
+# real boot, `fixtures`' `supervision_tree_parent` in the kernel's authority_tests.
 [[bin]]
 name = "root_supervisor"
 path = "src/root_supervisor.rs"
