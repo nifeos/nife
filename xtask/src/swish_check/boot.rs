@@ -1442,8 +1442,6 @@ pub(super) fn kernel_fault_failure(transcript: &str) -> Option<String> {
 /// What the progenitor says when the tree reports the filesystem server's death (its label is 2)
 /// and when a supervised program is ready. Spelled here rather than imported, as
 /// [`JOB_DID_NOT_RUN`] is: a phrase is enough for a transcript.
-/// The script line whose append the injector crashes the filesystem server on.
-const CRASHING_LINE: &str = "echo during >> restart.txt";
 const SUPERVISED_READY: &str = "supervision: a supervised program is ready";
 
 /// **The file-service restart verdict** (milestone 811 (the boot services leave the kernel)): a
