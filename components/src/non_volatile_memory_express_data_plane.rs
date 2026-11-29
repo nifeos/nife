@@ -8,10 +8,11 @@
 //!
 //! The data plane holds, the complete list: `data_plane_slots::REQUEST`, the request endpoint
 //! (`file_system_contract::block`, as the virtio block server speaks); `READY`, a readiness endpoint;
-//! `GRANTS`, where the admin process's handoff and grants arrive; `OWN_SPACE`, its own address
-//! space; and the two grants, held without `GRANT`, mapped where the spawn's second and third
-//! arguments say: the data-plane run (the two I/O rings and one window of [`TRANSFER_BLOCKS`]
-//! pages per client) and BAR0's doorbell page. Denied, each by decision: BAR0's register page (`CC`, `CSTS`, the
+//! `CONTROL`, the admin process's control endpoint, which it calls for its queue pair
+//! ([`QUEUE_PAIR`]); and two windows its spawner maps and names on the startup page, named by no
+//! capability it holds: the data-plane run ([`RUN`]: the two I/O rings and one window of
+//! [`TRANSFER_BLOCKS`] pages per client) and BAR0's doorbell page ([`DOORBELLS`]). Denied, each
+//! by decision: its own address space, so it maps nothing; BAR0's register page (`CC`, `CSTS`, the
 //! admin ring registers), which NVMe 1.4 puts on its own page so this split costs no system call; the
 //! admin pages of the run; every admin command, so where the rings live is the admin process's
 //! statement; an `Interrupt`; a `VirtualIo`; and everything else.
@@ -23,28 +24,25 @@
 //!   (whether an NVMe driver can leave the kernel)). Milestone 1123 (the NVMe driver learns of a
 //!   completion by interrupt, not by polling) moves it to MSI-X and INTx.
 //! - A hung controller is `EIO` after [`SPIN_BOUND`] polls: `CSTS.CFS` is on the unmapped page.
-//! - A PRP aimed backwards from [`Handoff::data_plane_physical_address`] could overwrite the admin
-//!   ring; not an escape, and §86 option 4's doorbell validator would close it.
+//! - A PRP aimed backwards from its run's physical base could overwrite the admin ring; not an
+//!   escape, and §86 option 4's doorbell validator would close it.
 //! - One command per filesystem block (`physical_region_page_pair` builds no PRP list); bulk trails virtio.
-//! - The data plane holds its own address space with `WRITE`, so it can map more over its own
-//!   pages; it holds nothing else to map.
 //!
 //! Name: provisional, minted 2026-11-10 (UTC) by lane/1062-nvme-admin-plane-in-userspace, for the
 //! module and its file. The program's name is ratified; this module's is not.
 
 use driver_process_contract::non_volatile_memory_express::{
-    DATA_PLANE_GRANT, DATA_PLANE_PAGES, DISK_TREE_WINDOW, DOORBELL_PAGE_GRANT, FIRST_TRANSFER_PAGE,
-    Handoff, IO_COMPLETION_QUEUE_PAGE, IO_SUBMISSION_QUEUE_PAGE, client_window, data_plane_slots,
-    take_completion,
+    DATA_PLANE_KIND, DATA_PLANE_PAGES, DISK_TREE_WINDOW, DOORBELL_KIND, FIRST_TRANSFER_PAGE,
+    Handoff, IO_COMPLETION_QUEUE_PAGE, IO_SUBMISSION_QUEUE_PAGE, QUEUE_PAIR, client_window,
+    data_plane_slots, take_completion,
 };
 use file_system_contract::block;
 use non_volatile_memory_express::{
     Command, Completion, CompletionQueue, Direction, Doorbell, Namespace, SubmissionQueue,
 };
+use startup_page_contract::StartupWindow;
 use user_mode_runtime::mapped_window::{MappedWindow, PAGE_BYTES};
-use user_mode_runtime::{
-    address_space_layout_into, exit, receive, receive_capability, receive_request, reply, send,
-};
+use user_mode_runtime::{call, exit, receive_request, reply, send};
 
 use crate::{IO_QID, NSID, SPIN_BOUND, barrier};
 
@@ -73,40 +71,41 @@ const IO_SQ_OFF: u64 = IO_SUBMISSION_QUEUE_PAGE * PAGE_BYTES;
 const IO_CQ_OFF: u64 = IO_COMPLETION_QUEUE_PAGE * PAGE_BYTES;
 const TRANSFER_OFF: u64 = FIRST_TRANSFER_PAGE * PAGE_BYTES;
 
-/// Where the spawner says to map the two grants: the data-plane run (two rings and one transfer
-/// window per client, window `w` at `TRANSFER_OFF + w * TRANSFER_BLOCKS` pages) and the doorbell
-/// page. The doorbell page maps device-typed, because a `DeviceFrame` maps no other way, so every
-/// access is uncached and unreordered: a cached write is a command the controller never hears
-/// about. The spawner budgets the room (`run_with_own_space_and_room`).
-#[derive(Clone, Copy)]
-struct Placement {
-    data: u64,
-    doorbell: u64,
-}
+/// The data-plane run: two rings and one transfer window per client, window `w` at
+/// `TRANSFER_OFF + w * TRANSFER_BLOCKS` pages.
+// SAFETY: the spawner lists this window on the startup page and maps all of it read/write normal
+// memory before `_start` runs, for the life of the process.
+static RUN: StartupWindow =
+    unsafe { StartupWindow::new(DATA_PLANE_KIND, DATA_PLANE_PAGES * PAGE_BYTES) };
 
-impl Placement {
-    /// The two addresses, if each is a nonzero page boundary and the two do not overlap.
-    fn new(data: u64, doorbell: u64) -> Option<Self> {
-        let page_aligned = |va: u64| va != 0 && va.is_multiple_of(PAGE_BYTES);
-        let apart =
-            data + DATA_PLANE_PAGES * PAGE_BYTES <= doorbell || doorbell + PAGE_BYTES <= data;
-        (page_aligned(data) && page_aligned(doorbell) && apart).then_some(Self { data, doorbell })
-    }
+/// BAR0's doorbell page, device-typed, so every access is uncached and unreordered: a cached
+/// write is a command the controller never hears about.
+// SAFETY: as [`RUN`], mapped device memory.
+static DOORBELLS: StartupWindow = unsafe { StartupWindow::new(DOORBELL_KIND, PAGE_BYTES) };
+
+/// A window from the startup page, as a bounds-checked [`MappedWindow`] of the length its static
+/// declares.
+fn mapped(window: &StartupWindow) -> MappedWindow {
+    // SAFETY: each `StartupWindow` here was declared on the spawner's promise that it maps the
+    // window for the life of the process, which is what `MappedWindow::new` asks.
+    unsafe { MappedWindow::new(window.virtual_address(), window.length_bytes()) }
 }
 
 /// The bring-up step words this server reports on its readiness endpoint, in the `0xDEAD_..`
 /// shape `entropy_contract::bring_up_failure` established, so a boot transcript reads the same way
 /// across services. A report of [`file_system_contract::READY`] means a command went to
 /// the controller and came back.
-const STEP_BAD_HANDOFF: u64 = 0xDEAD_0001;
+const STEP_NO_QUEUE_PAIR: u64 = 0xDEAD_0001;
 const STEP_FIRST_READ: u64 = 0xDEAD_0002;
 
 /// The server's whole mutable state: the two ring cursors and a command id.
 struct Plane {
     handoff: Handoff,
-    /// The data-plane run, mapped where [`Placement::data`] says.
+    /// The run's **physical** base, which PRP fields name.
+    physical: u64,
+    /// The data-plane run, [`RUN`].
     data: MappedWindow,
-    /// The doorbell page, mapped where [`Placement::doorbell`] says.
+    /// The doorbell page, [`DOORBELLS`].
     bells: MappedWindow,
     sq: SubmissionQueue,
     cq: CompletionQueue,
@@ -118,6 +117,20 @@ struct Plane {
 }
 
 impl Plane {
+    /// **Ask the admin process for a fresh I/O pair** and start both cursors over: the pair it
+    /// creates is empty, in zeroed rings. Every command this process had in the old pair is
+    /// complete or aborted by then, which the admin process's deletion of it guarantees. `false`
+    /// when the admin process could not create one.
+    fn renew_queue_pair(&mut self) -> bool {
+        let Some(handoff) = take_queue_pair() else {
+            return false;
+        };
+        self.handoff = handoff;
+        self.sq = SubmissionQueue::new(handoff.entries);
+        self.cq = CompletionQueue::new(handoff.entries);
+        true
+    }
+
     fn next_cid(&mut self) -> u16 {
         self.cid = self.cid.wrapping_add(1);
         self.cid
@@ -169,7 +182,12 @@ impl Plane {
             }
             core::hint::spin_loop();
         }
-        let c = done.ok_or(u16::MAX)?;
+        // A command that never completed leaves the pair in a state this process cannot see, so
+        // the next command gets a fresh pair, and this one is EIO.
+        let Some(c) = done else {
+            self.renew_queue_pair();
+            return Err(u16::MAX);
+        };
 
         let new_head = self.cq.pop();
         self.bells.write_volatile::<u32>(
@@ -208,7 +226,7 @@ impl Plane {
         write: bool,
     ) -> Result<(), u16> {
         let page = (window * TRANSFER_BLOCKS + slot_index) as u64;
-        let data_phys = self.handoff.data_plane_physical_address + TRANSFER_OFF + page * PAGE_BYTES;
+        let data_phys = self.physical + TRANSFER_OFF + page * PAGE_BYTES;
         let cid = self.next_cid();
         // `None` from either call means the block is outside the namespace or the arithmetic would
         // not close; either way it is the caller's request that is wrong, and the crate refused to
@@ -231,61 +249,27 @@ impl Plane {
     }
 }
 
-/// **Take the admin process's grants and map them**: three words, then the doorbell page and the
-/// data-plane run, each tagged with what it is. `None` for anything else, which is a wiring bug.
-fn take_grants(placement: Placement) -> Option<(Handoff, MappedWindow, MappedWindow)> {
-    let (w0, w1, w2) = receive(data_plane_slots::GRANTS);
-    let handoff = Handoff::unpack([w0, w1, w2])?;
-    let (mut data, mut bells) = (false, false);
-    for _ in 0..2 {
-        let (what, slot, _) = receive_capability(data_plane_slots::GRANTS);
-        let va = match what {
-            DOORBELL_PAGE_GRANT if !bells => {
-                bells = true;
-                placement.doorbell
-            }
-            DATA_PLANE_GRANT if !data => {
-                data = true;
-                placement.data
-            }
-            _ => return None,
-        };
-        if address_space_layout_into(
-            data_plane_slots::OWN_SPACE,
-            va,
-            slot,
-            moho_abi::address_space::MAP_READ_WRITE,
-        ) != 0
-        {
-            return None;
-        }
-    }
-    // SAFETY: both runs are mapped read/write into this space by the two `MAP_INTO`s above, which
-    // returned 0, for the life of the process: nothing here unmaps them.
-    let windows = unsafe {
-        (
-            MappedWindow::new(placement.data, DATA_PLANE_PAGES * PAGE_BYTES),
-            MappedWindow::new(placement.doorbell, PAGE_BYTES),
-        )
-    };
-    Some((handoff, windows.0, windows.1))
+/// One [`QUEUE_PAIR`] call: the handoff that came back with the new pair, or `None` when the
+/// admin process could not create one.
+fn take_queue_pair() -> Option<Handoff> {
+    let (w0, w1) = call(data_plane_slots::CONTROL, QUEUE_PAIR, 0);
+    Handoff::unpack([w0, w1])
 }
 
-/// **The data plane**: take the grants, map them at `data_address` and `doorbell_address` (the
-/// spawn's second and third arguments), prove one read, report, serve. Never returns.
-pub(crate) fn run(data_address: u64, doorbell_address: u64) -> ! {
-    // The placement, the handoff and two grants are the whole of what this process was told;
-    // anything else is a wiring bug, reported rather than acted on.
-    let Some((handoff, data, bells)) =
-        Placement::new(data_address, doorbell_address).and_then(take_grants)
-    else {
-        send(READY, STEP_BAD_HANDOFF, 0, 0);
+/// **The data plane**: ask for a queue pair, prove one read, report, serve. `physical` is its
+/// run's physical base, the spawn's second argument. Never returns.
+pub(crate) fn run(physical: u64) -> ! {
+    // The run, the doorbell page and the pair the admin process creates are the whole of what
+    // this process is given; no pair is reported rather than acted on.
+    let Some(handoff) = take_queue_pair() else {
+        send(READY, STEP_NO_QUEUE_PAIR, 0, 0);
         exit();
     };
     let mut plane = Plane {
         handoff,
-        data,
-        bells,
+        physical,
+        data: mapped(&RUN),
+        bells: mapped(&DOORBELLS),
         sq: SubmissionQueue::new(handoff.entries),
         cq: CompletionQueue::new(handoff.entries),
         cid: 0,

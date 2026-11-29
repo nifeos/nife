@@ -1,9 +1,9 @@
 //! Wiring for the NVMe disk (§86 (whether an NVMe driver can leave the kernel)): two processes
-//! from one image. The admin process gets BAR0's register and doorbell pages, the DMA run's admin
-//! pages, and capabilities to the doorbell page and the run's data-plane pages; it brings the
-//! controller up and grants the data plane those two. The data plane gets the request endpoint, a
-//! readiness endpoint and the endpoint its grants arrive on, and one window per client
-//! ([`Wiring::client_capability`]). The kernel's own part is [`find_and_confine`]. See
+//! from one image. The admin process gets BAR0's register and doorbell pages and the DMA run's
+//! admin and I/O ring pages, mapped; it brings the controller up and creates the I/O pair when the
+//! data plane asks. The data plane gets its pages of the run and the doorbell page, mapped, the
+//! request endpoint, a readiness endpoint and the admin process's control endpoint, and one window
+//! per client ([`Wiring::client_capability`]). The kernel's own part is [`find_and_confine`]. See
 //! nifeos/record:notes/non-volatile-memory-express.md.
 //!
 //! [`find_and_confine`]: crate::non_volatile_memory_express::find_and_confine
@@ -23,17 +23,13 @@
 //! `entropy_service`, so the name is the program's plus the suffix; the ruling and refusals live
 //! in `crates/non_volatile_memory_express`.
 
-use core::num::NonZeroU64;
-
 use driver_process_contract::non_volatile_memory_express::{
-    self as contract, ADMINISTRATION_PAGES, AdministrationReport, DATA_PLANE_PAGES, REGISTER_PAGES,
-    administration_slots,
+    self as contract, ADMINISTRATION_PAGES, ADMINISTRATION_WINDOW_PAGES, AdministrationReport,
+    DATA_PLANE_PAGES, REGISTER_PAGES, administration_slots,
 };
 
 use super::*;
-use crate::capability_object::{
-    Rights, device_frame_capability, page_frame_run_capability, rendezvous_capability,
-};
+use crate::capability_object::{Rights, rendezvous_capability};
 use crate::non_volatile_memory_express::{Absent, Found};
 use crate::sched::RendezvousId;
 
@@ -43,10 +39,10 @@ const REGISTERS_VA: u64 = address_space_layout::pair_page(0x0000_0000_0098_0000)
 /// Where the admin process's admin pages of the DMA run are mapped, listed on its startup page.
 const ADMIN_QUEUES_VA: u64 = address_space_layout::pair_page(0x0000_0000_009c_0000);
 
-/// Where the data plane maps the data-plane run it is granted; its spawn's second argument.
+/// Where the data plane's run is mapped, listed on its startup page.
 const DATA_PLANE_VA: u64 = address_space_layout::pair_page(0x0000_0000_0098_0000);
 
-/// Where the data plane maps the doorbell page it is granted; its spawn's third argument.
+/// Where the data plane's doorbell page is mapped, device-typed and listed on its startup page.
 const DOORBELL_PAGE_VA: u64 = address_space_layout::pair_page(0x0000_0000_009c_0000);
 
 const _: () =
@@ -136,13 +132,11 @@ pub fn ensure_or_why(image: &'static [u8]) -> Result<Wiring, Absent> {
     Ok(w)
 }
 
-/// A running admin process, after its report: the controller is up and its one I/O pair exists.
+/// A running admin process, after its report: the controller is up, and the I/O pair is created
+/// when a data plane asks for it.
 struct Admin {
-    /// The endpoint the data plane receives its handoff and grants on; the admin process is
-    /// blocked sending there until a data plane takes them.
-    grants: RendezvousId,
-    /// The endpoint the admin process answers [`contract::RETIRE`] on.
-    #[cfg_attr(not(feature = "system_tests"), allow(dead_code))]
+    /// The endpoint the admin process answers [`contract::QUEUE_PAIR`] and [`contract::RETIRE`]
+    /// on.
     control: RendezvousId,
     /// The admin process's thread, which exits once it has retired the controller.
     #[cfg_attr(not(feature = "system_tests"), allow(dead_code))]
@@ -155,14 +149,14 @@ struct Admin {
     stack: [u64; ADMIN_EXTRA_STACK_PAGES],
 }
 
-/// How many spawn-time mappings the admin process gets: BAR0's pages, the admin pages, and the
-/// extra stack.
+/// How many spawn-time mappings the admin process gets: BAR0's pages, its window of the run, and
+/// the extra stack.
 const ADMIN_MAPS: usize =
-    (REGISTER_PAGES + ADMINISTRATION_PAGES) as usize + ADMIN_EXTRA_STACK_PAGES;
+    (REGISTER_PAGES + ADMINISTRATION_WINDOW_PAGES) as usize + ADMIN_EXTRA_STACK_PAGES;
 
 /// The admin process's spawn-time mappings: BAR0's [`REGISTER_PAGES`] pages as device memory at
-/// [`REGISTERS_VA`], the run's first [`ADMINISTRATION_PAGES`] pages at [`ADMIN_QUEUES_VA`], and
-/// `stack` below [`USER_STACK_VA`].
+/// [`REGISTERS_VA`], the run's first [`ADMINISTRATION_WINDOW_PAGES`] pages at
+/// [`ADMIN_QUEUES_VA`], and `stack` below [`USER_STACK_VA`].
 fn admin_maps(
     bar0: u64,
     dma: u64,
@@ -186,10 +180,10 @@ fn admin_maps(
         &mut maps[REGISTER_PAGES as usize..],
         ADMIN_QUEUES_VA,
         dma,
-        ADMINISTRATION_PAGES as usize,
+        ADMINISTRATION_WINDOW_PAGES as usize,
     );
     for (k, &frame) in stack.iter().enumerate() {
-        maps[(REGISTER_PAGES + ADMINISTRATION_PAGES) as usize + k] = Mapping {
+        maps[(REGISTER_PAGES + ADMINISTRATION_WINDOW_PAGES) as usize + k] = Mapping {
             va: USER_STACK_VA - (k as u64 + 1) * page_frames::FRAME_BYTES,
             phys: frame,
             flags: Flags::user_data(),
@@ -200,24 +194,14 @@ fn admin_maps(
 
 /// **Start the admin process on a found and confined controller, and wait for its report.**
 ///
-/// It is handed BAR0's [`REGISTER_PAGES`] pages and the run's first [`ADMINISTRATION_PAGES`] pages as
-/// spawn-time mappings, which it holds no name for and so cannot delegate, and two capabilities it
-/// can: the doorbell page as a `DeviceFrame` and the run's data-plane pages as one `PageFrame` run.
-/// [`Absent::Refused`] carries the phase it reported when it refused the controller.
+/// It is handed BAR0's [`REGISTER_PAGES`] pages and the run's first
+/// [`ADMINISTRATION_WINDOW_PAGES`] pages as spawn-time mappings, which it holds no name for and so
+/// cannot delegate, and two endpoints. [`Absent::Refused`] carries the phase it reported when it
+/// refused the controller.
 fn start_admin(image: &'static [u8], found: &Found) -> Result<Admin, Absent> {
     let report = crate::sched::create_rendezvous();
-    let grants = crate::sched::create_rendezvous();
     let control = crate::sched::create_rendezvous();
     let (bar0, dma) = (found.bar0, found.dma);
-    let doorbell_page = device_frame_capability(
-        bar0 + page_frames::FRAME_BYTES,
-        Rights::WRITE.union(Rights::GRANT),
-    );
-    let data_plane = page_frame_run_capability(
-        dma + ADMINISTRATION_PAGES * page_frames::FRAME_BYTES,
-        NonZeroU64::new(DATA_PLANE_PAGES).expect("the data plane has pages"),
-        Rights::READ.union(Rights::WRITE).union(Rights::GRANT),
-    );
     let mut stack = [0u64; ADMIN_EXTRA_STACK_PAGES];
     for frame in &mut stack {
         *frame = crate::memory::alloc_zeroed()
@@ -229,12 +213,9 @@ fn start_admin(image: &'static [u8], found: &Found) -> Result<Admin, Absent> {
         // In `administration_slots` order: the grants are the process's whole authority.
         let grant_list = [
             rendezvous_capability(report, Rights::WRITE),
-            rendezvous_capability(grants, Rights::WRITE),
-            doorbell_page,
-            data_plane,
             rendezvous_capability(control, Rights::READ),
         ];
-        const _: () = assert!(administration_slots::CONTROL == 4);
+        const _: () = assert!(administration_slots::CONTROL == 1);
         run(
             image,
             Spawn {
@@ -252,7 +233,7 @@ fn start_admin(image: &'static [u8], found: &Found) -> Result<Admin, Absent> {
                     startup_page_contract::Window {
                         kind: contract::ADMINISTRATION_QUEUE_KIND,
                         virtual_address: ADMIN_QUEUES_VA,
-                        pages: ADMINISTRATION_PAGES as u32,
+                        pages: ADMINISTRATION_WINDOW_PAGES as u32,
                     },
                 ],
             },
@@ -266,7 +247,6 @@ fn start_admin(image: &'static [u8], found: &Found) -> Result<Admin, Absent> {
             size_bytes,
             blocks_per_transfer,
         }) => Ok(Admin {
-            grants,
             control,
             thread,
             size_bytes,
@@ -286,32 +266,70 @@ fn start_admin(image: &'static [u8], found: &Found) -> Result<Admin, Absent> {
     }
 }
 
-/// **Spawn a data plane** with `request` and `ready` at its first two slots and the receiving end
-/// of the admin process's grant endpoint at the third. It maps what arrives there into its own
-/// space, so its spawn budgets the room.
+/// How many spawn-time mappings a data plane gets: its run and the doorbell page.
+const DATA_PLANE_MAPS: usize = DATA_PLANE_PAGES as usize + 1;
+
+/// **Spawn a data plane** on the run at `dma`, with `request` and `ready` at its first two slots
+/// and the admin process's control endpoint at the third. Its run and BAR0's doorbell page at
+/// `bar0` are spawn-time mappings listed on its startup page, which it holds no name for.
 fn spawn_data_plane(
     image: &'static [u8],
     request: crate::capability_object::Capability,
     ready: crate::capability_object::Capability,
-    grants: RendezvousId,
+    control: RendezvousId,
+    found: &Found,
 ) -> crate::thread::ThreadId {
     use contract::data_plane_slots;
+    let (bar0, run_phys) = (
+        found.bar0,
+        found.dma + ADMINISTRATION_PAGES * page_frames::FRAME_BYTES,
+    );
     crate::sched::spawn(move || {
-        let grant_list = [request, ready, rendezvous_capability(grants, Rights::READ)];
-        const _: () = assert!(data_plane_slots::GRANTS == 2 && data_plane_slots::OWN_SPACE == 3);
-        run_with_own_space_and_room(
+        let mut maps = [Mapping {
+            va: 0,
+            phys: 0,
+            flags: Flags::user_data(),
+        }; DATA_PLANE_MAPS];
+        super::fs_service::map_channel(
+            &mut maps[..DATA_PLANE_PAGES as usize],
+            DATA_PLANE_VA,
+            run_phys,
+            DATA_PLANE_PAGES as usize,
+        );
+        // Device flags, because a cached or reordered doorbell write is one the controller never
+        // sees.
+        maps[DATA_PLANE_PAGES as usize] = Mapping {
+            va: DOORBELL_PAGE_VA,
+            phys: bar0 + page_frames::FRAME_BYTES,
+            flags: Flags::user_device(),
+        };
+        let grant_list = [
+            request,
+            ready,
+            rendezvous_capability(control, Rights::WRITE),
+        ];
+        const _: () = assert!(data_plane_slots::CONTROL == 2);
+        run(
             image,
             Spawn {
                 arg0: contract::DATA_PLANE_ROLE,
-                arg1: DATA_PLANE_VA,
-                arg2: DOORBELL_PAGE_VA,
+                arg1: run_phys, // PHYSICAL: PRP fields name physical pages
+                arg2: 0,
                 grants: &grant_list,
-                maps: &[],
-                windows: &[],
+                maps: &maps,
+                windows: &[
+                    startup_page_contract::Window {
+                        kind: contract::DATA_PLANE_KIND,
+                        virtual_address: DATA_PLANE_VA,
+                        pages: DATA_PLANE_PAGES as u32,
+                    },
+                    startup_page_contract::Window {
+                        kind: contract::DOORBELL_KIND,
+                        virtual_address: DOORBELL_PAGE_VA,
+                        pages: 1,
+                    },
+                ],
             },
-            data_plane_slots::OWN_SPACE,
-            // The doorbell page and the data-plane run, the two grants it maps.
-            1 + DATA_PLANE_PAGES,
         )
     })
     .expect("could not spawn the NVMe data plane")
@@ -322,7 +340,7 @@ fn transfer_phys_of(dma: u64) -> u64 {
     dma + (ADMINISTRATION_PAGES + contract::FIRST_TRANSFER_PAGE) * page_frames::FRAME_BYTES
 }
 
-/// Find and confine the controller, start its admin process, then the data plane it grants to.
+/// Find and confine the controller, start its admin process, then the data plane it serves.
 fn start(image: &'static [u8]) -> Result<Wiring, Absent> {
     let found = crate::non_volatile_memory_express::find_and_confine()?;
     let rid = found.rid;
@@ -331,12 +349,21 @@ fn start(image: &'static [u8]) -> Result<Wiring, Absent> {
 
     let ready = crate::sched::create_rendezvous();
     let request = crate::sched::create_rendezvous();
-    spawn_data_plane(
+    let _data_plane = spawn_data_plane(
         image,
         rendezvous_capability(request, Rights::READ),
         rendezvous_capability(ready, Rights::WRITE),
-        admin.grants,
+        admin.control,
+        &found,
     );
+    #[cfg(feature = "system_tests")]
+    {
+        use core::sync::atomic::Ordering;
+        RUNNING.data_plane.store(_data_plane, Ordering::Relaxed);
+        RUNNING.control.store(admin.control, Ordering::Relaxed);
+        RUNNING.bar0.store(found.bar0, Ordering::Relaxed);
+        RUNNING.dma.store(found.dma, Ordering::Relaxed);
+    }
 
     Ok(Wiring {
         ready: Some(ready),
@@ -348,6 +375,70 @@ fn start(image: &'static [u8]) -> Result<Wiring, Absent> {
         blocks_per: admin.blocks_per,
         size_bytes: admin.size_bytes,
     })
+}
+
+/// What [`restart_data_plane`] needs of the wiring [`ensure`] made: the data plane's thread, the
+/// admin process's control endpoint and the controller it found.
+#[cfg(feature = "system_tests")]
+struct Running {
+    data_plane: core::sync::atomic::AtomicU64,
+    control: core::sync::atomic::AtomicU64,
+    bar0: core::sync::atomic::AtomicU64,
+    dma: core::sync::atomic::AtomicU64,
+}
+
+#[cfg(feature = "system_tests")]
+static RUNNING: Running = Running {
+    data_plane: core::sync::atomic::AtomicU64::new(0),
+    control: core::sync::atomic::AtomicU64::new(0),
+    bar0: core::sync::atomic::AtomicU64::new(0),
+    dma: core::sync::atomic::AtomicU64::new(0),
+};
+
+/// **Kill the running data plane and start another on the same request endpoint**, as a
+/// supervisor restarting it would, and return the new one's readiness report. The admin process
+/// is left running, so the new data plane's [`contract::QUEUE_PAIR`] finds the old pair still
+/// created. `None` when [`ensure`] has not wired a server, or the old data plane would not die.
+///
+/// An armed kill lands only when its thread next runs, and the old data plane is parked in
+/// RECEIVE, so one GET_SIZE wakes it: it answers from its handoff, touching no register, and is
+/// carried out when it parks again.
+///
+/// Name: provisional, minted 2026-11-28 (UTC) by lane/811-supervision-on-boot.
+#[cfg(feature = "system_tests")]
+pub fn restart_data_plane(image: &'static [u8], wiring: &Wiring) -> Option<[u64; 5]> {
+    use core::sync::atomic::Ordering;
+    if !WIRED.load(Ordering::Acquire) {
+        return None;
+    }
+    let old = RUNNING.data_plane.load(Ordering::Relaxed);
+    if !crate::sched::kill_thread(old) {
+        return None;
+    }
+    wiring.blk(file_system_contract::block::GET_SIZE_BYTES, 0);
+    // Ten seconds, far past the scheduling pass that carries the kill out.
+    let deadline = crate::arch::timer::now() + 10 * crate::arch::timer::frequency();
+    while crate::sched::is_thread_present(old) && crate::arch::timer::now() < deadline {
+        crate::sched::yield_now();
+    }
+    if crate::sched::is_thread_present(old) {
+        return None;
+    }
+    let found = Found {
+        bar0: RUNNING.bar0.load(Ordering::Relaxed),
+        rid: wiring.rid,
+        dma: RUNNING.dma.load(Ordering::Relaxed),
+    };
+    let ready = crate::sched::create_rendezvous();
+    let thread = spawn_data_plane(
+        image,
+        rendezvous_capability(wiring.request, Rights::READ),
+        rendezvous_capability(ready, Rights::WRITE),
+        RUNNING.control.load(Ordering::Relaxed),
+        &found,
+    );
+    RUNNING.data_plane.store(thread, Ordering::Relaxed);
+    Some(crate::sched::ipc_receive(ready))
 }
 
 /// The byte a confinement-falsification canary is planted with. Distinct from `0x00` (a zeroed
@@ -503,7 +594,8 @@ pub fn start_dma_escape(image: &'static [u8]) -> Option<DmaEscape> {
         image,
         rendezvous_capability(report, Rights::READ),
         rendezvous_capability(report, Rights::WRITE),
-        admin.grants,
+        admin.control,
+        &found,
     );
 
     Some(DmaEscape {

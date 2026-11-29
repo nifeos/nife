@@ -1,8 +1,7 @@
 //! **What the kernel, the NVMe admin process and the NVMe data plane agree on**: the DMA run's
 //! layout, each process's capability slots and windows, the admin process's report to the kernel,
-//! the three words and two grants the admin process hands the data plane, the transfer windows the
-//! data plane keeps, one per client, and the largest doorbell stride its one page of BAR0 can
-//! serve. The NVMe protocol itself is `non_volatile_memory_express`'s; this module holds only
+//! the queue pair the data plane asks the admin process for, the transfer windows the data plane
+//! keeps, one per client, and the largest doorbell stride its one page of BAR0 can serve. The NVMe protocol itself is `non_volatile_memory_express`'s; this module holds only
 //! nife's process plan around it. See `nifeos/record:notes/non-volatile-memory-express.md`.
 //!
 //! Name: provisional, minted 2026-10-26 (UTC) by lane driver-contracts-folded, after the crate it
@@ -18,7 +17,8 @@ use startup_page_contract::WindowKind;
 // The kernel finds the controller, confines its requester id to one DMA run, and knows nothing
 // else about NVMe. The admin process holds BAR0's register and doorbell pages and the run's admin
 // pages: it resets the controller, builds the admin rings, IDENTIFYs the namespace and creates the
-// one I/O queue pair. It then grants the data plane the doorbell page and the run's data-plane
+// one I/O queue pair, which it deletes and creates again each time the data plane asks
+// ([`QUEUE_PAIR`]). The data plane's spawner maps it the doorbell page and the run's data-plane
 // pages. The data plane builds commands, rings doorbells and watches phase tags. Below, every fact
 // the three exchange is packed, unpacked and bounds-checked where the prover reaches it.
 // ---------------------------------------------------------------------------------------------
@@ -54,7 +54,7 @@ pub const ADMINISTRATION_COMPLETION_QUEUE_PAGE: u64 = 1;
 /// Name: provisional, minted 2026-11-10 (UTC) by lane/1062-nvme-admin-plane-in-userspace.
 pub const IDENTIFY_PAGE: u64 = 2;
 /// How many pages at the run's start are the admin process's alone: the two admin rings and the
-/// IDENTIFY page. The data plane is never granted them.
+/// IDENTIFY page. The data plane is never mapped them.
 ///
 /// Name: provisional, minted 2026-11-10 (UTC) by lane/1062-nvme-admin-plane-in-userspace.
 pub const ADMINISTRATION_PAGES: u64 = 3;
@@ -62,7 +62,7 @@ pub const ADMINISTRATION_PAGES: u64 = 3;
 ///
 /// Name: provisional, minted 2026-11-10 (UTC) by lane/1062-nvme-admin-plane-in-userspace.
 pub const TRANSFER_PAGES: u64 = file_system_contract::block::TRANSFER_BLOCKS as u64;
-/// Pages the data plane is granted, from [`ADMINISTRATION_PAGES`] on: the I/O submission ring, the I/O
+/// Pages of the run mapped into the data plane, from [`ADMINISTRATION_PAGES`] on: the I/O submission ring, the I/O
 /// completion ring, then one [`TRANSFER_PAGES`] window per client.
 ///
 /// Name: provisional, minted 2026-11-10 (UTC) by lane/1062-nvme-admin-plane-in-userspace.
@@ -89,10 +89,30 @@ pub const FIRST_TRANSFER_PAGE: u64 = 2;
 ///
 /// Name: provisional, minted 2026-11-10 (UTC) by lane/1062-nvme-admin-plane-in-userspace.
 pub const REGISTER_KIND: WindowKind = WindowKind(1);
-/// The admin process's queue window on its startup page: the run's first [`ADMINISTRATION_PAGES`] pages.
+/// The admin process's queue window on its startup page: the run's first
+/// [`ADMINISTRATION_WINDOW_PAGES`] pages.
 ///
 /// Name: provisional, minted 2026-11-10 (UTC) by lane/1062-nvme-admin-plane-in-userspace.
 pub const ADMINISTRATION_QUEUE_KIND: WindowKind = WindowKind(2);
+/// Pages in the admin process's queue window: its own [`ADMINISTRATION_PAGES`], then the data
+/// plane's two I/O ring pages. It writes the rings only to zero them between deleting the I/O
+/// pair and creating it again, when the controller has finished with every command in them and
+/// the data plane is blocked waiting for the new pair. A ring the controller first writes must
+/// read zero, or the phase tag of its first lap means nothing.
+///
+/// Name: provisional, minted 2026-11-28 (UTC) by lane/811-supervision-on-boot.
+pub const ADMINISTRATION_WINDOW_PAGES: u64 = ADMINISTRATION_PAGES + 2;
+const _: () = assert!(IO_SUBMISSION_QUEUE_PAGE < 2 && IO_COMPLETION_QUEUE_PAGE < 2);
+/// The data plane's run window on its startup page: its [`DATA_PLANE_PAGES`] pages of the run,
+/// normal memory.
+///
+/// Name: provisional, minted 2026-11-28 (UTC) by lane/811-supervision-on-boot.
+pub const DATA_PLANE_KIND: WindowKind = WindowKind(27);
+/// The data plane's doorbell window on its startup page: the one page of BAR0 at
+/// [`FIRST_DOORBELL_REGISTER`], device memory.
+///
+/// Name: provisional, minted 2026-11-28 (UTC) by lane/811-supervision-on-boot.
+pub const DOORBELL_KIND: WindowKind = WindowKind(28);
 
 /// **The admin process's capability slots**, in the order its spawn grants them.
 ///
@@ -102,28 +122,17 @@ pub mod administration_slots {
     ///
     /// Name: provisional, minted 2026-11-10 (UTC) by lane/1062-nvme-admin-plane-in-userspace.
     pub const REPORT: u64 = 0;
-    /// `WRITE`: the endpoint the data plane receives its handoff and its two grants on.
+    /// `READ`: the endpoint the admin process answers [`super::QUEUE_PAIR`] and
+    /// [`super::RETIRE`] on.
     ///
     /// Name: provisional, minted 2026-11-10 (UTC) by lane/1062-nvme-admin-plane-in-userspace.
-    pub const GRANTS: u64 = 1;
-    /// `WRITE | GRANT`: the doorbell page, as a `DeviceFrame`, for the data plane.
-    ///
-    /// Name: provisional, minted 2026-11-10 (UTC) by lane/1062-nvme-admin-plane-in-userspace.
-    pub const DOORBELL_PAGE: u64 = 2;
-    /// `READ | WRITE | GRANT`: the data plane's pages of the DMA run, as one `PageFrame` run.
-    ///
-    /// Name: provisional, minted 2026-11-10 (UTC) by lane/1062-nvme-admin-plane-in-userspace.
-    pub const DATA_PLANE: u64 = 3;
-    /// `READ`: the endpoint the kernel calls with [`super::RETIRE`].
-    ///
-    /// Name: provisional, minted 2026-11-10 (UTC) by lane/1062-nvme-admin-plane-in-userspace.
-    pub const CONTROL: u64 = 4;
+    pub const CONTROL: u64 = 1;
 }
 
-/// **The data plane's capability slots.** The first three come from its spawn; the doorbell page
-/// and the data-plane run arrive later over [`GRANTS`](data_plane_slots::GRANTS), in slots the
-/// kernel chooses. The spawn's second and third arguments are the addresses the data plane maps
-/// the run and the doorbell page at, so the spawner is the one side that names them.
+/// **The data plane's capability slots**, in the order its spawn grants them. Its spawner maps
+/// its run and the doorbell page and lists them on its startup page ([`DATA_PLANE_KIND`],
+/// [`DOORBELL_KIND`]); the spawn's second argument is the run's physical base, which PRP fields
+/// name.
 ///
 /// Name: provisional, minted 2026-11-10 (UTC) by lane/1062-nvme-admin-plane-in-userspace.
 pub mod data_plane_slots {
@@ -135,25 +144,24 @@ pub mod data_plane_slots {
     ///
     /// Name: provisional, minted 2026-11-10 (UTC) by lane/1062-nvme-admin-plane-in-userspace.
     pub const READY: u64 = 1;
-    /// `READ`: where the admin process's handoff and grants arrive.
+    /// `WRITE`: the admin process's control endpoint, which the data plane calls with
+    /// [`super::QUEUE_PAIR`].
     ///
-    /// Name: provisional, minted 2026-11-10 (UTC) by lane/1062-nvme-admin-plane-in-userspace.
-    pub const GRANTS: u64 = 2;
-    /// `WRITE`: the data plane's own address space, which it maps its two grants into.
-    ///
-    /// Name: provisional, minted 2026-11-10 (UTC) by lane/1062-nvme-admin-plane-in-userspace.
-    pub const OWN_SPACE: u64 = 3;
+    /// Name: provisional, minted 2026-11-28 (UTC) by lane/811-supervision-on-boot.
+    pub const CONTROL: u64 = 2;
 }
 
-/// The data word riding the doorbell page's `SEND_CAPABILITY`, so the data plane maps each grant
-/// as what it is rather than by arrival order alone.
+/// **The verb that gives the data plane a fresh I/O queue pair**: a `CALL` on the admin process's
+/// control endpoint with this in word 0. The data plane calls it when it starts and again after a
+/// command times out. The admin process deletes the pair if it exists, submission queue first,
+/// which completes or aborts every command still in it (NVM Express 1.4 section 5.6) and lets the
+/// completion queue go (section 5.5). It zeroes both rings, creates the pair again, and replies
+/// [`Handoff::pack`]'s two words. A failure replies 0 in word 0, which [`Handoff::unpack`]
+/// refuses, and in word 1 the [`BringUpError`] as [`AdministrationReport::Refused`] packs it in
+/// its word 1.
 ///
-/// Name: provisional, minted 2026-11-10 (UTC) by lane/1062-nvme-admin-plane-in-userspace.
-pub const DOORBELL_PAGE_GRANT: u64 = 0x4E56_0001;
-/// The data word riding the data-plane run's `SEND_CAPABILITY`.
-///
-/// Name: provisional, minted 2026-11-10 (UTC) by lane/1062-nvme-admin-plane-in-userspace.
-pub const DATA_PLANE_GRANT: u64 = 0x4E56_0002;
+/// Name: provisional, minted 2026-11-28 (UTC) by lane/811-supervision-on-boot.
+pub const QUEUE_PAIR: u64 = 0x4E56_5150;
 
 /// **The one verb on the admin process's control endpoint**: take the controller down (`CC.EN`
 /// cleared, `CSTS.RDY` followed) and exit. A `CALL` with this in word 0; the reply's word 0 is 0
@@ -202,8 +210,8 @@ pub enum BringUpError {
 /// Name: provisional, minted 2026-11-10 (UTC) by lane/1062-nvme-admin-plane-in-userspace.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum AdministrationReport {
-    /// The controller is enabled with its one I/O pair created, and the data plane's handoff is
-    /// next on [`administration_slots::GRANTS`].
+    /// The controller is enabled and identified, and the admin process answers [`QUEUE_PAIR`]
+    /// from here on.
     Ready {
         /// The namespace's capacity in bytes.
         size_bytes: u64,
@@ -333,7 +341,7 @@ pub const fn client_window(badge: u64) -> Option<usize> {
 /// **The largest `CAP.DSTRD` the data plane's one page of BAR0 can serve**, a refusal rather than
 /// an assumption.
 ///
-/// The admin process grants the data plane one page of BAR0, the doorbell page at `0x1000`
+/// The data plane is mapped one page of BAR0, the doorbell page at `0x1000`
 /// ([`FIRST_DOORBELL_REGISTER`]), and the data plane rings the doorbells of queues 0 and 1 only, up to
 /// doorbell index 3. Doorbell N sits at `0x1000 + N * (4 << DSTRD)`, so they fit while
 /// `0x1000 + 3 * (4 << DSTRD) + 4 <= 0x2000`, which is `DSTRD <= 8`. `CAP`'s four-bit field lets a
@@ -372,14 +380,14 @@ const _: () = assert!(
 #[cfg(feature = "confinement_attackers")]
 pub const ESCAPE_MAGIC: u64 = 0xE5CA_9E00_4E56_4D45;
 
-/// **What the admin process tells the data plane before its two grants**, and the whole of it: the
-/// physical base, because physical region page (PRP) fields carry physical addresses and a process knows virtual ones; the
-/// geometry, because reading it means IDENTIFY, the admin authority this split withholds; and the
-/// doorbell stride, because it lives in `CAP`, on the register page the data plane is not granted.
+/// **What the admin process tells the data plane with each queue pair**, and the whole of it: the
+/// geometry, because reading it means IDENTIFY, the admin authority this split withholds; the ring
+/// depth; and the doorbell stride, because it lives in `CAP`, on the register page the data plane
+/// is not mapped.
 ///
-/// **Three `u64`s because one `SEND` carries three words**, the first message on
-/// [`administration_slots::GRANTS`]. The admin process packs them and the data plane unpacks them, so the
-/// packing is written once, here, and a Kani round trip checks its inverse.
+/// **Two `u64`s because a reply carries two words**, the answer to [`QUEUE_PAIR`]. The admin
+/// process packs them and the data plane unpacks them, so the packing is written once, here, and
+/// a Kani round trip checks its inverse.
 ///
 /// Name: provisional. No ruling covers it.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -391,9 +399,6 @@ pub struct Handoff {
     pub blocks_per_transfer: u16,
     /// Entries per I/O ring, as the admin plane created them.
     pub entries: u16,
-    /// The **physical** base of the run of pages the data plane is granted: the I/O submission
-    /// ring, the I/O completion ring, then the transfer windows.
-    pub data_plane_physical_address: u64,
     /// The namespace's capacity in bytes, the `SIZE` answer.
     pub size_bytes: u64,
 }
@@ -410,15 +415,14 @@ pub const THE_HANDOFF_WORD_FIELDS_SHARE_NO_BIT: () =
     assert!(((u32::MAX as u64) << 32) + ((u16::MAX as u64) << 16) + u16::MAX as u64 == u64::MAX);
 
 impl Handoff {
-    /// The three words, in `arg0`, `arg1`, `arg2` order.
+    /// The two words of the reply.
     ///
     /// Name: provisional. No ruling covers it.
-    pub fn pack(&self) -> [u64; 3] {
+    pub fn pack(&self) -> [u64; 2] {
         [
             (self.dstrd as u64) << 32
                 | (self.blocks_per_transfer as u64) << 16
                 | self.entries as u64,
-            self.data_plane_physical_address,
             self.size_bytes,
         ]
     }
@@ -443,7 +447,7 @@ impl Handoff {
     /// unit), or a `dstrd` above [`MAXIMUM_DOORBELL_STRIDE`].
     ///
     /// Name: provisional. No ruling covers it.
-    pub fn unpack(words: [u64; 3]) -> Option<Handoff> {
+    pub fn unpack(words: [u64; 2]) -> Option<Handoff> {
         let dstrd = (words[0] >> 32) as u32;
         let blocks_per_transfer = (words[0] >> 16) as u16;
         let entries = words[0] as u16;
@@ -455,8 +459,7 @@ impl Handoff {
             dstrd,
             blocks_per_transfer,
             entries,
-            data_plane_physical_address: words[1],
-            size_bytes: words[2],
+            size_bytes: words[1],
         })
     }
 }
@@ -520,7 +523,6 @@ mod tests {
             dstrd: 0,
             blocks_per_transfer,
             entries: 2,
-            data_plane_physical_address: 0,
             size_bytes: 0,
         };
         for (count, bytes) in [
@@ -618,12 +620,11 @@ mod tests {
     /// The handoff the admin process builds is the handoff the data plane reads, and a
     /// word that cannot describe a servable controller is refused rather than decoded.
     #[test]
-    fn the_handoff_survives_three_words_and_refuses_nonsense() {
+    fn the_handoff_survives_two_words_and_refuses_nonsense() {
         let h = Handoff {
             dstrd: 0,
             blocks_per_transfer: 8,
             entries: 16,
-            data_plane_physical_address: 0x4001_3000,
             size_bytes: 8 * 1024 * 1024,
         };
         assert_eq!(Handoff::unpack(h.pack()), Some(h));
@@ -632,29 +633,25 @@ mod tests {
         // `MAXIMUM_DOORBELL_STRIDE`, which Kani found), a ring of one, and a geometry no namespace
         // `parse_identify_namespace` admits can produce for a 4096-byte unit.
         assert!(
-            Handoff::unpack([
-                (MAXIMUM_DOORBELL_STRIDE as u64 + 1) << 32 | 8 << 16 | 16,
-                0,
-                0
-            ])
-            .is_none()
+            Handoff::unpack([(MAXIMUM_DOORBELL_STRIDE as u64 + 1) << 32 | 8 << 16 | 16, 0])
+                .is_none()
         );
         // And the largest stride that does fit is admitted, with its last doorbell inside the
         // page: this bound is a real edge, not a round number chosen for comfort.
-        let widest = Handoff::unpack([(MAXIMUM_DOORBELL_STRIDE as u64) << 32 | 8 << 16 | 16, 0, 0])
+        let widest = Handoff::unpack([(MAXIMUM_DOORBELL_STRIDE as u64) << 32 | 8 << 16 | 16, 0])
             .expect("MAXIMUM_DOORBELL_STRIDE itself must be servable");
         assert!(doorbell(1, Doorbell::CompletionHead, widest.dstrd) + 4 <= DOORBELL_PAGE_END);
-        assert!(Handoff::unpack([8 << 16 | 1, 0, 0]).is_none());
-        assert!(Handoff::unpack([9 << 16 | 16, 0, 0]).is_none());
+        assert!(Handoff::unpack([8 << 16 | 1, 0]).is_none());
+        assert!(Handoff::unpack([9 << 16 | 16, 0]).is_none());
         assert!(
-            Handoff::unpack([16, 0, 0]).is_none(),
+            Handoff::unpack([16, 0]).is_none(),
             "blocks_per_transfer zero"
         );
         // The spec's minimum queue depth is 2 (`SubmissionQueue::new`'s own doc says why: a one-slot
         // ring cannot distinguish full from empty), and nothing above sits exactly on that
         // boundary: `entries: 1` is refused either by `< 2` or by the `<= 2` this guards against.
         assert!(
-            Handoff::unpack([8 << 16 | 2, 0, 0]).is_some(),
+            Handoff::unpack([8 << 16 | 2, 0]).is_some(),
             "the minimum queue depth must be accepted, not refused"
         );
     }
@@ -738,7 +735,6 @@ mod tests {
             dstrd: MAXIMUM_DOORBELL_STRIDE,
             blocks_per_transfer: 8,
             entries: 16,
-            data_plane_physical_address: 0x4001_3000,
             size_bytes: 8 * 1024 * 1024,
         };
         let words = h.pack();
