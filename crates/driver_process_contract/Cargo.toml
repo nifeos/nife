@@ -22,7 +22,7 @@ confinement_attackers = []
 # Each window is a pair page, checked at compile time against the address-space map.
 address_space_layout = { version = "0.1.0", git = "https://github.com/partsfoundry/address_space_layout", rev = "02d497b62915c1fb133ef1de6e76598fa51e67fe" }
 # The JH7110 Ethernet control process's handoff and report carry the driver crate's types.
-designware_ethernet = { version = "0.1.0-pre.1", git = "https://github.com/partsfoundry/designware_ethernet", rev = "f518554c96f868e0fafcf245afea538a35bf7104" }
+designware_ethernet = { version = "0.1.0-pre.1", git = "https://github.com/partsfoundry/designware_ethernet", rev = "b2b72ce0531b10b0ab3a1c90d84008b043e19138" }
 # The xHCI register window is drawn from the controller's decoded capability registers.
 extensible_host_controller_interface = { version = "0.1.0-pre.4", git = "https://github.com/partsfoundry/extensible_host_controller_interface", rev = "a10790e1557aa761b889663f68c8a3541d0c5402" }
 # The PMIC route's spawn words carry the I2C master's standard-mode timing.
