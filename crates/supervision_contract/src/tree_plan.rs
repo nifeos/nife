@@ -33,11 +33,20 @@ pub const IMAGES_VIRTUAL_ADDRESS: u64 = runtime_window(0x3010_0000);
 pub const IMAGES_SPAN_MAXIMUM: u64 =
     address_space_layout::RUNTIME_WINDOWS.end - IMAGES_VIRTUAL_ADDRESS;
 
-/// The most programs one tree supervises. Each costs `root_supervisor` three capabilities while it
-/// builds, and `sub_server_supervisor` two for its life.
+/// The most programs one tree supervises: the Non-Volatile Memory Express (NVMe) arm's four and
+/// the clock service. Each costs
+/// `root_supervisor` three capabilities while it builds, and `sub_server_supervisor` two for its
+/// life.
 ///
 /// Name: provisional, minted 2026-11-28 (UTC) by lane/811-supervision-on-boot.
-pub const SUPERVISED_MAXIMUM: usize = 4;
+pub const SUPERVISED_MAXIMUM: usize = 5;
+
+/// **`root_supervisor`'s stack, in pages**: twice the default `CHILD_STACK_PAGES`, since it holds a
+/// decoded [`TreePlan`] (about 2 KiB at [`SUPERVISED_MAXIMUM`] programs) and an unoptimized build
+/// copies it more than once; four pages overflowed on riscv64 at five programs.
+///
+/// Name: provisional, minted 2026-11-29 (UTC) by lane/811-progenitor-clock.
+pub const ROOT_SUPERVISOR_STACK_PAGES: u64 = 8;
 
 /// The most capabilities the parent may hand the tree for one program (fork 5, ruled 2026-11-29
 /// UTC): a device's transport, interrupt and direct memory access run, or a server's endpoints and
@@ -620,7 +629,7 @@ mod tests {
         for label in 1..=SUPERVISED_MAXIMUM as u64 {
             assert!(plan.supervise(every_field(label)), "program {label} fits");
         }
-        assert!(!plan.supervise(every_field(9)), "a fifth program does not");
+        assert!(!plan.supervise(every_field(9)), "one more does not");
         let mut page = [0u8; PLAN_BYTES];
         plan.encode(&mut page);
         assert_eq!(TreePlan::decode(&page), Some(plan));
@@ -728,7 +737,7 @@ mod tests {
         let slots: alloc_free::Slots = (0..SUPERVISED_MAXIMUM)
             .flat_map(|i| [supervisor_request_slot(i), supervisor_reply_slot(i)])
             .collect();
-        assert_eq!(slots.as_slice(), &[2, 3, 4, 5, 6, 7, 8, 9]);
+        assert_eq!(slots.as_slice(), &[2, 3, 4, 5, 6, 7, 8, 9, 10, 11]);
     }
 
     /// The crate is `no_std` with no allocator, so the tests collect slots into a fixed array.

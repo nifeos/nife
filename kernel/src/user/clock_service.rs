@@ -2,12 +2,12 @@ use super::*;
 use crate::capability_object::{Rights, rendezvous_capability};
 use crate::sched::RendezvousId;
 
-/// Where the service expects its two mappings. Must match components/src/clock.rs.
+/// Where the service expects its two mappings.
 ///
 /// `CLOCK_VA` is public because the set authority lives there, and the NTP tests aim a write at it
 /// from a process that holds no such mapping.
-pub const CLOCK_VA: u64 = address_space_layout::pair_page(0x00c0_0000);
-const RTC_VA: u64 = address_space_layout::pair_page(0x00d0_0000);
+pub const CLOCK_VA: u64 = driver_process_contract::clock::PAGE_VIRTUAL_ADDRESS;
+const RTC_VA: u64 = driver_process_contract::clock::REGISTERS_VIRTUAL_ADDRESS;
 
 /// What the clock service was wired with, so a test (or a real progenitor) can play its clients.
 pub struct Wiring {

@@ -163,8 +163,8 @@ pub mod usb_keyboard_service;
 /// The clock service: the RTC's registers, the wall clock's offset and the propose endpoint, in one
 /// confined process. The kernel finds the RTC and hands it over, and never reads the clock. See
 /// nifeos/record:notes/kernel-wired-services.md and nifeos/record:notes/clock.md.
-// The interactive boot calls `start` on both ISAs since milestone 51's wiring lane; the rest of the
-// module (the propose helper, the kernel-side page reader) is still the tests' alone.
+// The tests' alone since milestone 811 (the boot services leave the kernel), step 4: on a real
+// boot the progenitor's supervision tree builds the service from the RTC slots it is granted.
 #[cfg_attr(not(feature = "system_tests"), allow(dead_code))]
 pub mod clock_service;
 

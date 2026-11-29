@@ -96,6 +96,7 @@ pub fn boot_progenitor(archive: &'static [u8]) -> Result<crate::thread::ThreadId
     let tid =
         crate::sched::create_thread_control_block(thread_control_block_region).expect("no tcb");
     grant_boot_slots(tid, build_region, uart_interrupt_number);
+    grant_real_time_clock(tid);
     let (fs_rights, fs_pool, fs_arm) = grant_file_service(tid);
     let virtual_io_rng = grant_entropy_source(tid);
     let (gpu, keyboard) = wire_graphics();
@@ -235,8 +236,10 @@ fn progenitor_address_space(
 ///
 /// The budget carries `GRANT` so the progenitor can split budgets off for its children. The console
 /// device is the UART's register page on aarch64 and riscv64 and a `PortRange` over COM1's eight
-/// ports on `x86_64`. The clock and configuration pages are `READ | GRANT` (DECISIONS §43 (reading
-/// the clock is a page), §111 (inert configuration is a read-only page)) and sit ahead of the
+/// ports on `x86_64`. The configuration page is `READ | GRANT` (DECISIONS §111 (inert
+/// configuration is a read-only page)). The clock page is `READ | WRITE | GRANT`, since the
+/// progenitor's supervision tree builds the clock service, its one setter (§43 (reading the clock
+/// is a page), milestone 811 (the boot services leave the kernel), step 4). Both sit ahead of the
 /// conditional file-service pair, so their slots never move.
 fn grant_boot_slots(tid: crate::thread::ThreadId, build_region: u64, uart_interrupt_number: u32) {
     let s0 = crate::sched::thread_control_block_insert_capability(
@@ -272,7 +275,10 @@ fn grant_boot_slots(tid: crate::thread::ThreadId, build_region: u64, uart_interr
     assert_eq!(s2, 2);
     let s3 = crate::sched::thread_control_block_insert_capability(
         tid,
-        page_frame_capability(boot_clock_page(), Rights::READ.union(Rights::GRANT)),
+        page_frame_capability(
+            boot_clock_page(),
+            Rights::READ.union(Rights::WRITE).union(Rights::GRANT),
+        ),
         Some(3),
     )
     .expect("insert the clock page");
@@ -286,14 +292,68 @@ fn grant_boot_slots(tid: crate::thread::ThreadId, build_region: u64, uart_interr
     assert_eq!(s4, 4);
 }
 
+/// The slots the machine's RTC is granted at, one per kind, and the progenitor tells the kind by
+/// which is filled (milestone 811 (the boot services leave the kernel), step 4, ruled 2026-11-29
+/// UTC): a PL031's register page, a Goldfish RTC's register page, or the CMOS's `PortRange`. All
+/// three empty means the machine has no RTC this kernel found. Past
+/// [`NON_VOLATILE_MEMORY_EXPRESS_DISK_SLOTS`], and the same on every ISA.
+///
+/// Name: provisional, minted 2026-11-29 (UTC) by lane/811-progenitor-clock.
+const REAL_TIME_CLOCK_SLOTS: [u64; 3] = [48, 49, 50];
+
+/// **The RTC, for the clock service the progenitor's tree builds**: on `x86_64` the CMOS's two
+/// ports (§130 (how the userspace clock service reads the x86 CMOS RTC)), `WRITE | GRANT` because
+/// the I/O permission bitmap cannot permit `in` without `out`; elsewhere the register page the
+/// device tree named, `READ | GRANT`, which maps device read-only, all either driver reads.
+fn grant_real_time_clock(tid: crate::thread::ThreadId) {
+    let [pl031, goldfish, cmos] = REAL_TIME_CLOCK_SLOTS;
+    #[cfg(target_arch = "x86_64")]
+    let granted = {
+        use clock_contract::real_time_clock::{DATA_PORT, INDEX_PORT};
+        let _ = (pl031, goldfish);
+        Some((
+            crate::capability_object::port_range_capability(
+                INDEX_PORT,
+                DATA_PORT - INDEX_PORT + 1,
+                Rights::WRITE.union(Rights::GRANT),
+            ),
+            cmos,
+        ))
+    };
+    #[cfg(not(target_arch = "x86_64"))]
+    let granted = {
+        let _ = cmos;
+        crate::memory::rtc_region().and_then(|(physical_address, _, kind)| {
+            let slot = match kind {
+                clock_contract::real_time_clock::PL031 => pl031,
+                clock_contract::real_time_clock::GOLDFISH => goldfish,
+                _ => return None,
+            };
+            Some((
+                crate::capability_object::device_frame_capability(
+                    physical_address,
+                    Rights::READ.union(Rights::GRANT),
+                ),
+                slot,
+            ))
+        })
+    };
+    if let Some((capability, slot)) = granted {
+        let at = crate::sched::thread_control_block_insert_capability(tid, capability, Some(slot))
+            .expect("insert the RTC");
+        assert_eq!(at, slot);
+    }
+}
+
 /// **The progenitor's construction budget, in pages.** 12288 built everything the boot builds
 /// until milestone 811 (the boot services leave the kernel) moved the file service's two servers
 /// into the progenitor's supervision tree, whose instances are made of this budget too: the
 /// filesystem server's 2048-page heap, its stack and image, the block driver, and the four
-/// supervision programs around them.
+/// supervision programs around them. Step 4's clock service adds 256: its instance (about 70
+/// pages), its scratch and its spawner.
 ///
 /// Name: provisional, minted 2026-11-29 (UTC) by lane/811-supervision-on-boot.
-const PROGENITOR_BUILD_PAGES: u64 = 12288 + 3584;
+const PROGENITOR_BUILD_PAGES: u64 = 12288 + 3584 + 256;
 
 /// The slots the second virtio disk's transport, interrupt and DMA run are granted at, when the
 /// progenitor builds the file service (milestone 811 (the boot services leave the kernel)). Past
