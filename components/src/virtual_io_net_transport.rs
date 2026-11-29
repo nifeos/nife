@@ -25,13 +25,26 @@
 
 //! # BUGS
 //!
-//! - The DMA-page layout below (`RECEIVE_DESC`..`TRANSMIT_USED`, stride 0x200) restates
+//! - The handshake writes 0 to `Status` and goes on to set `ACKNOWLEDGE` without reading `Status`
+//!   back as 0, which virtio 1.2 section 2.4.2 asks for (section 4.1.4.3.2 makes it a MUST on the
+//!   Peripheral Component Interconnect (PCI) transport). The block driver waits
+//!   (`block_driver_roles::reset_until_zero`). The ignored test
+//!   `the_handshake_waits_for_the_reset_to_complete` fails until this does, so the fix has a test
+//!   waiting for it.
+//! - The DMA-page layout below (`RECEIVE_DESCRIPTOR_TABLE_OFFSET_BYTES`..`TRANSMIT_USED_RING_OFFSET_BYTES`, stride 0x200) restates
 //!   `direct_memory_access_validator`'s ring offsets as literals, and nothing checks the copies
 //!   (nifeos/record:notes/net/the-driver-and-dhcp.md has why the constants are not consumed).
 
 use alloc::vec;
 use alloc::vec::Vec;
 
+use components::virtual_io_net_registers::{
+    DESCRIPTOR_FLAG_DEVICE_WRITES, INTERRUPT_ACKNOWLEDGE_REGISTER, INTERRUPT_STATUS_REGISTER,
+    NET_HEADER_BYTES, QUEUE_ENTRIES, RECEIVE_AVAILABLE_RING_OFFSET_BYTES,
+    RECEIVE_DESCRIPTOR_TABLE_OFFSET_BYTES, RECEIVE_QUEUE_NUMBER, RECEIVE_USED_RING_OFFSET_BYTES,
+    TRANSMIT_AVAILABLE_RING_OFFSET_BYTES, TRANSMIT_DESCRIPTOR_TABLE_OFFSET_BYTES,
+    TRANSMIT_QUEUE_NUMBER, TRANSMIT_USED_RING_OFFSET_BYTES, VirtualIoRegisters, bring_up_device,
+};
 use user_mode_runtime::interrupt_acknowledge;
 use user_mode_runtime::mapped_window::{MappedWindow, PAGE_BYTES};
 use user_mode_runtime::virtual_io::virtual_io_ring_barrier;
@@ -49,46 +62,6 @@ const WINDOW: MappedWindow = unsafe { MappedWindow::new(DMA_VA, PAGE_BYTES) };
 #[doc(alias = "irq")]
 const INTERRUPT: u64 = 1;
 const VIRTUAL_IO: u64 = 2;
-
-// virtio-mmio register offsets (the transport seam speaks this vocabulary on both buses).
-const MAGIC: u64 = 0x000;
-const DEVICE_FEATURES: u64 = 0x010;
-const DEVICE_FEATURES_SEL: u64 = 0x014;
-const DRIVER_FEATURES: u64 = 0x020;
-const DRIVER_FEATURES_SEL: u64 = 0x024;
-const INTERRUPT_STATUS: u64 = 0x060;
-const INTERRUPT_ACK: u64 = 0x064;
-const STATUS: u64 = 0x070;
-
-const S_ACKNOWLEDGE: u32 = 1;
-const S_DRIVER: u32 = 2;
-const S_DRIVER_OK: u32 = 4;
-const S_FEATURES_OK: u32 = 8;
-const F_VERSION_1_HI: u32 = 1; // feature bit 32
-const F_ACCESS_PLATFORM_HI: u32 = 1 << 1; // feature bit 33 (behind an IOMMU)
-
-const VIRTQ_DESC_F_WRITE: u16 = 2;
-
-/// Queue size and the two queues, matching the kernel's contract (receive = 0, transmit = 1).
-const QSIZE: u16 = moho_abi::virtual_io::QUEUE_ENTRIES;
-const RECEIVE_Q: u64 = 0;
-const TRANSMIT_Q: u64 = 1;
-
-/// The 12-byte modern virtio-net header in front of every frame (`VIRTIO_F_VERSION_1` negotiated).
-const NET_HDR_LEN: u64 = 12;
-
-// The DMA-page layout: each queue's rings in its ring block at the kernel's offsets
-// (`moho_abi::virtual_io`), then the frame buffers. All within the one 4 KiB page.
-use moho_abi::virtual_io::{
-    AVAILABLE_RING_OFFSET_BYTES, DESCRIPTOR_TABLE_OFFSET_BYTES, RING_BLOCK_BYTES,
-    USED_RING_OFFSET_BYTES,
-};
-const RECEIVE_DESC: u64 = RECEIVE_Q * RING_BLOCK_BYTES + DESCRIPTOR_TABLE_OFFSET_BYTES;
-const RECEIVE_AVAIL: u64 = RECEIVE_Q * RING_BLOCK_BYTES + AVAILABLE_RING_OFFSET_BYTES;
-const RECEIVE_USED: u64 = RECEIVE_Q * RING_BLOCK_BYTES + USED_RING_OFFSET_BYTES;
-const TRANSMIT_DESC: u64 = TRANSMIT_Q * RING_BLOCK_BYTES + DESCRIPTOR_TABLE_OFFSET_BYTES;
-const TRANSMIT_AVAIL: u64 = TRANSMIT_Q * RING_BLOCK_BYTES + AVAILABLE_RING_OFFSET_BYTES;
-const TRANSMIT_USED: u64 = TRANSMIT_Q * RING_BLOCK_BYTES + USED_RING_OFFSET_BYTES;
 
 /// How many receive and transmit buffers fit, and how big each is. Two of each keeps a spare in
 /// flight; 0x2C0 bytes holds a small frame plus the virtio header.
@@ -143,6 +116,23 @@ fn write_desc(desc_base: u64, i: u64, addr: u64, len: u32, flags: u16, next: u16
     WINDOW.write_volatile(b + 14, next);
 }
 
+/// The device the process holds a grant for.
+///
+/// Name: provisional, minted 2026-11-29 (UTC) by lane milestone/1113-virtio-register-map-test.
+struct LiveRegisters;
+
+impl VirtualIoRegisters for LiveRegisters {
+    fn read(&mut self, offset: u64) -> u32 {
+        mr(offset)
+    }
+    fn write(&mut self, offset: u64, value: u32) {
+        mw(offset, value);
+    }
+    fn setup_queue(&mut self, entries: u64, queue: u64) -> i64 {
+        user_mode_runtime::virtual_io::setup_queue(VIRTUAL_IO, entries, queue)
+    }
+}
+
 /// The virtio-net device, behind `net_stack`'s `Nic`. Holds the ring bookkeeping; the buffers
 /// and descriptor tables live in the DMA page at fixed offsets.
 pub(crate) struct VirtualIoNet {
@@ -157,41 +147,7 @@ impl VirtualIoNet {
     /// Bring the NIC up: the modern handshake, both queues through the kernel, and every receive
     /// buffer posted so the device has somewhere to put inbound frames from the first instant.
     pub fn bring_up(direct_memory_access_phys: u64) -> VirtualIoNet {
-        assert_eq!(mr(MAGIC), 0x7472_6976, "not a virtio device");
-
-        mw(STATUS, 0);
-        mw(STATUS, S_ACKNOWLEDGE);
-        mw(STATUS, S_ACKNOWLEDGE | S_DRIVER);
-
-        mw(DRIVER_FEATURES_SEL, 0);
-        mw(DRIVER_FEATURES, 0); // no low-word net features (no MRG_RXBUF, no offloads)
-
-        mw(DEVICE_FEATURES_SEL, 1);
-        let dev_hi = mr(DEVICE_FEATURES);
-        let mut ack_hi = F_VERSION_1_HI;
-        if dev_hi & F_ACCESS_PLATFORM_HI != 0 {
-            ack_hi |= F_ACCESS_PLATFORM_HI; // behind an IOMMU
-        }
-        mw(DRIVER_FEATURES_SEL, 1);
-        mw(DRIVER_FEATURES, ack_hi);
-
-        mw(STATUS, S_ACKNOWLEDGE | S_DRIVER | S_FEATURES_OK);
-        assert!(mr(STATUS) & S_FEATURES_OK != 0, "FEATURES_OK stuck off");
-
-        // Set up both queues through the kernel; it programs each queue's ring addresses.
-        assert_eq!(
-            user_mode_runtime::virtual_io::setup_queue(VIRTUAL_IO, QSIZE as u64, RECEIVE_Q),
-            0
-        );
-        assert_eq!(
-            user_mode_runtime::virtual_io::setup_queue(VIRTUAL_IO, QSIZE as u64, TRANSMIT_Q),
-            0
-        );
-
-        mw(
-            STATUS,
-            S_ACKNOWLEDGE | S_DRIVER | S_FEATURES_OK | S_DRIVER_OK,
-        );
+        bring_up_device(&mut LiveRegisters);
 
         let mut dev = VirtualIoNet {
             direct_memory_access_phys,
@@ -204,23 +160,23 @@ impl VirtualIoNet {
         // A permanent descriptor per receive buffer, then publish them all as available.
         for i in 0..RECEIVE_BUFS {
             write_desc(
-                RECEIVE_DESC,
+                RECEIVE_DESCRIPTOR_TABLE_OFFSET_BYTES,
                 i as u64,
                 dev.direct_memory_access_phys + receive_buf(i),
                 BUF as u32,
-                VIRTQ_DESC_F_WRITE,
+                DESCRIPTOR_FLAG_DEVICE_WRITES,
                 0,
             );
         }
         for i in 0..RECEIVE_BUFS {
-            let slot = (dev.receive_avail % QSIZE) as u64;
-            w16(RECEIVE_AVAIL + 4 + slot * 2, i as u16);
+            let slot = (dev.receive_avail % QUEUE_ENTRIES) as u64;
+            w16(RECEIVE_AVAILABLE_RING_OFFSET_BYTES + 4 + slot * 2, i as u16);
             dev.receive_avail = dev.receive_avail.wrapping_add(1);
         }
         virtual_io_ring_barrier();
-        w16(RECEIVE_AVAIL + 2, dev.receive_avail);
+        w16(RECEIVE_AVAILABLE_RING_OFFSET_BYTES + 2, dev.receive_avail);
         virtual_io_ring_barrier();
-        dev.notify(RECEIVE_Q);
+        dev.notify(RECEIVE_QUEUE_NUMBER);
         dev
     }
 
@@ -232,22 +188,22 @@ impl VirtualIoNet {
     /// returned. The server calls this each wakeup, the disk driver's discipline.
     #[doc(alias = "irq")]
     pub(crate) fn acknowledge_interrupt(&self) {
-        let istatus = mr(INTERRUPT_STATUS);
-        mw(INTERRUPT_ACK, istatus);
+        let istatus = mr(INTERRUPT_STATUS_REGISTER);
+        mw(INTERRUPT_ACKNOWLEDGE_REGISTER, istatus);
         interrupt_acknowledge(INTERRUPT); // re-enable the interrupt the kernel masked when it fired
     }
 
     /// Take one received frame, if the receive used ring has advanced. Copies the frame out (minus
     /// the virtio header) and re-posts the buffer so the device can fill it again.
     pub(crate) fn receive_frame(&mut self) -> Option<Vec<u8>> {
-        let used_idx = r16(RECEIVE_USED + 2);
+        let used_idx = r16(RECEIVE_USED_RING_OFFSET_BYTES + 2);
         if used_idx == self.receive_seen {
             return None;
         }
-        // used ring element: { u32 id; u32 len } at RECEIVE_USED + 4 + slot*8.
-        let slot = (self.receive_seen % QSIZE) as u64;
-        let id = r32(RECEIVE_USED + 4 + slot * 8) as usize; // descriptor head = buffer index
-        let total = r32(RECEIVE_USED + 4 + slot * 8 + 4) as u64; // bytes written incl the virtio header
+        // used ring element: { u32 id; u32 len } at RECEIVE_USED_RING_OFFSET_BYTES + 4 + slot*8.
+        let slot = (self.receive_seen % QUEUE_ENTRIES) as u64;
+        let id = r32(RECEIVE_USED_RING_OFFSET_BYTES + 4 + slot * 8) as usize; // descriptor head = buffer index
+        let total = r32(RECEIVE_USED_RING_OFFSET_BYTES + 4 + slot * 8 + 4) as u64; // bytes written incl the virtio header
 
         // `id` and `total` are device-written and untrusted (nifeos/record:notes/shared-page-audit.md, finding
         // 6): an unchecked `id` walks `receive_buf(id)` out of the DMA page, an unchecked `total`
@@ -258,9 +214,11 @@ impl VirtualIoNet {
             self.receive_seen = self.receive_seen.wrapping_add(1);
             return None;
         }
-        let frame_len = total.saturating_sub(NET_HDR_LEN).min(BUF - NET_HDR_LEN);
+        let frame_len = total
+            .saturating_sub(NET_HEADER_BYTES)
+            .min(BUF - NET_HEADER_BYTES);
 
-        let base = receive_buf(id) + NET_HDR_LEN;
+        let base = receive_buf(id) + NET_HEADER_BYTES;
         let mut v = vec![0u8; frame_len as usize];
         for (k, byte) in v.iter_mut().enumerate() {
             *byte = r8(base + k as u64);
@@ -268,13 +226,16 @@ impl VirtualIoNet {
 
         self.receive_seen = self.receive_seen.wrapping_add(1);
         // Re-post this buffer (its descriptor is permanent) so the device reuses it.
-        let aslot = (self.receive_avail % QSIZE) as u64;
-        w16(RECEIVE_AVAIL + 4 + aslot * 2, id as u16);
+        let aslot = (self.receive_avail % QUEUE_ENTRIES) as u64;
+        w16(
+            RECEIVE_AVAILABLE_RING_OFFSET_BYTES + 4 + aslot * 2,
+            id as u16,
+        );
         virtual_io_ring_barrier();
         self.receive_avail = self.receive_avail.wrapping_add(1);
-        w16(RECEIVE_AVAIL + 2, self.receive_avail);
+        w16(RECEIVE_AVAILABLE_RING_OFFSET_BYTES + 2, self.receive_avail);
         virtual_io_ring_barrier();
-        self.notify(RECEIVE_Q);
+        self.notify(RECEIVE_QUEUE_NUMBER);
         Some(v)
     }
 
@@ -285,9 +246,17 @@ impl VirtualIoNet {
         // Do not overwrite a buffer the device has not finished sending. Under slirp this never
         // actually spins, but a bounded wait keeps a slow completion from corrupting an in-flight
         // frame. The transmit used ring advances once per consumed descriptor.
-        if self.transmit_avail.wrapping_sub(r16(TRANSMIT_USED + 2)) >= TRANSMIT_BUFS as u16 {
+        if self
+            .transmit_avail
+            .wrapping_sub(r16(TRANSMIT_USED_RING_OFFSET_BYTES + 2))
+            >= TRANSMIT_BUFS as u16
+        {
             for _ in 0..100_000 {
-                if self.transmit_avail.wrapping_sub(r16(TRANSMIT_USED + 2)) < TRANSMIT_BUFS as u16 {
+                if self
+                    .transmit_avail
+                    .wrapping_sub(r16(TRANSMIT_USED_RING_OFFSET_BYTES + 2))
+                    < TRANSMIT_BUFS as u16
+                {
                     break;
                 }
                 core::hint::spin_loop();
@@ -295,27 +264,33 @@ impl VirtualIoNet {
         }
 
         let buf = transmit_buf(i);
-        for k in 0..NET_HDR_LEN {
+        for k in 0..NET_HEADER_BYTES {
             w8(buf + k, 0);
         }
         for (k, &byte) in frame.iter().enumerate() {
-            w8(buf + NET_HDR_LEN + k as u64, byte);
+            w8(buf + NET_HEADER_BYTES + k as u64, byte);
         }
         write_desc(
-            TRANSMIT_DESC,
+            TRANSMIT_DESCRIPTOR_TABLE_OFFSET_BYTES,
             i as u64,
             self.direct_memory_access_phys + buf,
-            (NET_HDR_LEN + frame.len() as u64) as u32,
+            (NET_HEADER_BYTES + frame.len() as u64) as u32,
             0, // device reads the buffer (transmit)
             0,
         );
-        let slot = (self.transmit_avail % QSIZE) as u64;
-        w16(TRANSMIT_AVAIL + 4 + slot * 2, i as u16);
+        let slot = (self.transmit_avail % QUEUE_ENTRIES) as u64;
+        w16(
+            TRANSMIT_AVAILABLE_RING_OFFSET_BYTES + 4 + slot * 2,
+            i as u16,
+        );
         virtual_io_ring_barrier();
         self.transmit_avail = self.transmit_avail.wrapping_add(1);
-        w16(TRANSMIT_AVAIL + 2, self.transmit_avail);
+        w16(
+            TRANSMIT_AVAILABLE_RING_OFFSET_BYTES + 2,
+            self.transmit_avail,
+        );
         virtual_io_ring_barrier();
-        self.notify(TRANSMIT_Q);
+        self.notify(TRANSMIT_QUEUE_NUMBER);
         self.transmit_next = (self.transmit_next + 1) % TRANSMIT_BUFS;
     }
 }

@@ -20,5 +20,11 @@
 mod block_device_configuration;
 pub mod block_driver_roles;
 
+// The virtio 1.2 tables and the recording device the handshake tests share.
+#[cfg(all(test, not(target_os = "none")))]
+mod virtual_io_specification;
+
+pub mod virtual_io_net_registers;
+
 #[cfg(all(test, target_os = "none"))]
 mod bare_metal_test_image;
