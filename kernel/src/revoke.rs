@@ -1108,6 +1108,37 @@ mod tests {
         crate::memory::free(page_frames::PageFrame::from_physical_address(shared));
     }
 
+    /// [`MappingHold::forget_mapping`] tombstones the one record it names and no other: one space
+    /// maps a page at two addresses, the second record is forgotten (as a failed run-map's
+    /// rollback does), and a revoke of the page still finds and unmaps the first. A forget keyed on
+    /// the wrong address would drop the first record and leave that mapping past the revoke.
+    #[test_case]
+    fn forgetting_one_mapping_keeps_the_record_of_another() {
+        let mut space = AddressSpace::new(2).expect("no space");
+        let page = crate::memory::alloc().expect("no frame").physical_address();
+        let (kept, forgotten) = (0x40_0000u64, 0x80_0000u64);
+        for va in [kept, forgotten] {
+            space
+                .map_physical(va, page, Flags::user_data(), PageMapSource::NoCapability)
+                .expect("map the page");
+        }
+
+        hold().forget_mapping(page, space.root(), forgotten);
+        revoke_page_frame(page);
+
+        assert!(
+            mmu::translate_at(space.root(), kept).is_none(),
+            "forgetting one mapping dropped the record of another, so the revoke missed it",
+        );
+        assert!(
+            mmu::translate_at(space.root(), forgotten).is_some(),
+            "the forgotten record was still found by the revoke",
+        );
+
+        mmu::unmap_user_at(space.root(), forgotten);
+        crate::memory::free(page_frames::PageFrame::from_physical_address(page));
+    }
+
     /// Destroying a region unmaps its pages, then reclaims them: the mapping is gone and the
     /// region's frames come back to the allocator.
     #[test_case]

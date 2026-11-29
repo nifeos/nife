@@ -48,6 +48,13 @@ impl TrapFrame {
         self.x[8]
     }
 
+    /// Set the system call number, for a kernel test that drives `system_call::dispatch` with a
+    /// frame it built (the number lives in `x[8]`).
+    #[cfg(test)]
+    pub(crate) fn set_system_call_nr(&mut self, nr: u64) {
+        self.x[8] = nr;
+    }
+
     /// System call argument register `i` (aarch64: `x0`..`x5`).
     pub fn arg(&self, i: usize) -> u64 {
         self.x[i]

@@ -366,3 +366,42 @@ fn split_refused_for_a_full_capability_table_orphans_no_child() {
     }
     sched::reclaim_region(region).expect("the parent is reclaimable, as if SPLIT never ran");
 }
+
+/// **The dispatcher's own arms write their results**, driven through `dispatch` with a frame
+/// built here, not through `invoke`: `yield` and `capability_delete` return 0 in argument 0, and a
+/// number the table does not know returns `BadSystemCall`. Each frame starts with a word in
+/// argument 0 that no arm returns, so an arm that went missing (and fell to the refusal) or
+/// stopped writing shows.
+#[test_case]
+fn the_dispatcher_writes_each_arms_result() {
+    const NOT_A_RESULT: u64 = 0x5eed_5eed;
+
+    let mut trap = TrapFrame::for_user_entry(0, 0, [NOT_A_RESULT, 0, 0]);
+    trap.set_system_call_nr(moho_abi::SYSTEM_CALL_YIELD);
+    dispatch(&mut trap);
+    assert_eq!(trap.arg(0), 0, "yield must return 0");
+
+    let region = crate::memory_region::create(1).expect("a region to name");
+    let slot = sched::grant(crate::capability_object::memory_region_root_capability(
+        region,
+    ))
+    .expect("grant a slot to delete");
+    let mut trap = TrapFrame::for_user_entry(0, 0, [slot, 0, 0]);
+    trap.set_system_call_nr(moho_abi::SYSTEM_CALL_CAPABILITY_DELETE);
+    dispatch(&mut trap);
+    assert_eq!(trap.arg(0), 0, "capability_delete must return 0");
+    assert!(
+        sched::current_capability(slot).is_err(),
+        "capability_delete must empty the slot it names",
+    );
+    crate::memory_region::destroy(region);
+
+    let mut trap = TrapFrame::for_user_entry(0, 0, [NOT_A_RESULT, 0, 0]);
+    trap.set_system_call_nr(u64::MAX);
+    dispatch(&mut trap);
+    assert_eq!(
+        trap.arg(0),
+        (Error::BadSystemCall as i64) as u64,
+        "an unknown system call number must be refused",
+    );
+}
