@@ -4,21 +4,21 @@
 # below, with no divergence (the patch is empty). They are the naming gates the template owns once
 # for every repository: the spelled-out words, the unit symbols, American spelling, the service
 # model, contract crate names, the question shape of a function name, the Rust lexer they read and
-# the word list they hold. vendor/README.md says what nife adds beside them and why nothing here is
+# the word list they hold; and the `Held on` line's parser and check, with the rerun that clears it. vendor/README.md says what nife adds beside them and why nothing here is
 # edited in nife; a change goes to partsfoundry/crate-workflows and the pin moves to it. Format as
 # vendor/redoxfs.pin, plus the two fields marked below.
 
 name = crate-workflows
 # The template publishes no version. Its release tags (v7 and so on) mark the workflows callers
 # pin, not these files, so the abbreviated commit stands in.
-version = 56437de
+version = fb5aaa2
 
 source = git
 
-url = https://github.com/partsfoundry/crate-workflows/archive/56437ded32a66bf13b369b2095c8c7af2d840b05.tar.gz
-sha256 = f9ba7004c3139a15f79f91b5c07890b953799d2966b7968f208a13d9dc173d19
+url = https://github.com/partsfoundry/crate-workflows/archive/fb5aaa258a2f70854ddc1a9808ea7615fab06cee.tar.gz
+sha256 = 21dac8ca818d54f42d3f818764f2399aea9e8c19c96be41c90d88a21601b6a88
 
-vcs = 56437ded32a66bf13b369b2095c8c7af2d840b05
+vcs = fb5aaa258a2f70854ddc1a9808ea7615fab06cee
 
 divergence = vendor/crate-workflows.divergence.patch
 
@@ -28,7 +28,7 @@ vcs_branch = main
 
 # Only these files are vendored (script/vendor-verify): the rest of the template is workflows and
 # helpers nife does not run. A path ending in `/` takes the directory.
-include = helpers/abbreviations.py helpers/british_spelling.py helpers/contract_names.py helpers/english_words.LICENSE helpers/english_words.txt helpers/inflated_wording.py helpers/inflated_wording.toml helpers/naming_words.toml helpers/prose_acronyms.py helpers/prose_acronyms.toml helpers/prose_text.py helpers/question_shape.py helpers/readme_acronyms.py helpers/readme_documents.py helpers/readme_sections.py helpers/register_names.py helpers/rust_names.py helpers/service_model.py helpers/spelled_out.py helpers/technical_words.txt helpers/unit_symbols.py LICENSE-APACHE LICENSE-MIT
+include = helpers/abbreviations.py helpers/british_spelling.py helpers/contract_names.py helpers/english_words.LICENSE helpers/english_words.txt helpers/held-on-check.sh helpers/held-on-rerun.sh helpers/held-on.jq helpers/hold-rerun.sh helpers/inflated_wording.py helpers/inflated_wording.toml helpers/naming_words.toml helpers/prose_acronyms.py helpers/prose_acronyms.toml helpers/prose_text.py helpers/question_shape.py helpers/readme_acronyms.py helpers/readme_documents.py helpers/readme_sections.py helpers/register_names.py helpers/rust_names.py helpers/service_model.py helpers/spelled_out.py helpers/technical_words.txt helpers/unit_symbols.py LICENSE-APACHE LICENSE-MIT
 
 # The template is not a registry package, so there is no release list for script/vendor-watch to
 # read: its commits on `vcs_branch` are the releases it reports.
