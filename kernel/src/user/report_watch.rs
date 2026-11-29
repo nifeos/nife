@@ -13,6 +13,14 @@
 //! A watched program's corpse is freed when its death is taken, so every watched program must be
 //! collected: by [`receive`] if it dies first, or by [`collect_exits`] once the report is complete.
 //!
+//! # BUGS
+//!
+//! - Only `bench::el0`'s rows wait through it. The filesystem rows (`bench::filesystem`, whose
+//!   programs `fs_service` spawns) and the keyboard rows (`keyboard_service`) still wait in a bare
+//!   `RECEIVE`, so a program of theirs that dies hangs the boot as `relay_row` once did. Both run
+//!   only on `--real` or `--keyboard` boots, never on the gating icount boot; watching them means
+//!   supervising inside those services' spawns.
+//!
 //! Name: provisional, minted 2026-11-29 (UTC) by lane/bench-relay-dead-program.
 
 use crate::sched::{self, RendezvousId};
