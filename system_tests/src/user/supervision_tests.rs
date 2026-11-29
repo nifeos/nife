@@ -166,7 +166,8 @@ fn a_clean_exit_reports_the_exit_event_not_a_fault() {
 /// **A supervisor that reports what it hears, label included, twice.** Slot 0 is a report endpoint
 /// (WRITE), slot 1 the supervision endpoint (READ). Each round zeroes argument register 5, does a
 /// plain `RECEIVE` on slot 1, and `SEND`s `[tid, label, event]` on slot 0, which is `[w1, r5, w0]`
-/// of what it received. Two rounds, then argument words 1 to 5 zeroed and `SYSTEM_CALL_EXIT`, which
+/// of what it received, with register 5 zeroed again first because `SEND` defines no bit in word
+/// 5 (decision 1128 step 10). Two rounds, then argument words 1 to 5 zeroed and `SYSTEM_CALL_EXIT`, which
 /// defines word 0 alone.
 ///
 /// It is a hand-assembled stub rather than a program because what is under test is one register on
@@ -185,7 +186,7 @@ const fn movz(rd: u32, imm: u64) -> u32 {
 }
 
 #[cfg(target_arch = "aarch64")]
-const fn label_reporter_aarch64() -> [u32; 37] {
+const fn label_reporter_aarch64() -> [u32; 39] {
     const SVC: u32 = 0xD400_0001;
     let round = [
         movz(0, 1),                             // slot 1: the supervision endpoint
@@ -201,23 +202,24 @@ const fn label_reporter_aarch64() -> [u32; 37] {
         0xAA00_03E4, // mov x4, x0   (event)
         movz(0, 0), // slot 0: the report endpoint
         movz(1, moho_abi::rendezvous::SEND), //
+        movz(5, 0), // SEND defines no bit in word 5
         movz(8, moho_abi::SYSTEM_CALL_INVOKE), //
         SVC,        // SEND [tid, label, event]
     ];
-    let mut out = [0u32; 37];
+    let mut out = [0u32; 39];
     let mut i = 0;
-    while i < 15 {
+    while i < 16 {
         out[i] = round[i];
-        out[15 + i] = round[i];
+        out[16 + i] = round[i];
         i += 1;
     }
     let mut r = 1;
     while r <= 5 {
-        out[29 + r as usize] = movz(r, 0);
+        out[31 + r as usize] = movz(r, 0);
         r += 1;
     }
-    out[35] = movz(8, moho_abi::SYSTEM_CALL_EXIT);
-    out[36] = SVC;
+    out[37] = movz(8, moho_abi::SYSTEM_CALL_EXIT);
+    out[38] = SVC;
     out
 }
 
@@ -228,7 +230,7 @@ const fn li(rd: u32, imm: u64) -> u32 {
 }
 
 #[cfg(target_arch = "riscv64")]
-const fn label_reporter_riscv64() -> [u32; 37] {
+const fn label_reporter_riscv64() -> [u32; 39] {
     const ECALL: u32 = 0x0000_0073;
     let round = [
         li(10, 1),                             // a0: slot 1, the supervision endpoint
@@ -244,36 +246,37 @@ const fn label_reporter_riscv64() -> [u32; 37] {
         0x0005_0713,                           // mv a4, a0   (event)
         li(10, 0),                             // a0: slot 0, the report endpoint
         li(11, moho_abi::rendezvous::SEND),    // a1
+        li(15, 0),                             // a5: SEND defines no bit in word 5
         li(17, moho_abi::SYSTEM_CALL_INVOKE),  // a7
         ECALL,                                 // SEND [tid, label, event]
     ];
-    let mut out = [0u32; 37];
+    let mut out = [0u32; 39];
     let mut i = 0;
-    while i < 15 {
+    while i < 16 {
         out[i] = round[i];
-        out[15 + i] = round[i];
+        out[16 + i] = round[i];
         i += 1;
     }
     let mut r = 1;
     while r <= 5 {
-        out[29 + r as usize] = li(10 + r, 0);
+        out[31 + r as usize] = li(10 + r, 0);
         r += 1;
     }
-    out[35] = li(17, moho_abi::SYSTEM_CALL_EXIT);
-    out[36] = ECALL;
+    out[37] = li(17, moho_abi::SYSTEM_CALL_EXIT);
+    out[38] = ECALL;
     out
 }
 
-/// The `x86_64` twin: one 51-byte round, its register roles beside its bytes. Two rounds, then
-/// `rsi`, `rdx`, `r10`, `r8` and `r9` zeroed, `mov eax, SYSTEM_CALL_EXIT; system call` and two
-/// `nop`s to fill the last word.
+/// The `x86_64` twin: one 54-byte round, its register roles beside its bytes. Two rounds, then
+/// `rsi`, `rdx`, `r10`, `r8` and `r9` zeroed and `mov eax, SYSTEM_CALL_EXIT; system call`, which
+/// fill the last word exactly.
 #[cfg(target_arch = "x86_64")]
-const fn label_reporter_x86_64() -> [u32; 31] {
+const fn label_reporter_x86_64() -> [u32; 32] {
     let snd = (moho_abi::rendezvous::SEND as u32).to_le_bytes();
     let rcv = (moho_abi::rendezvous::RECEIVE as u32).to_le_bytes();
     let inv = (moho_abi::SYSTEM_CALL_INVOKE as u32).to_le_bytes();
     let ext = (moho_abi::SYSTEM_CALL_EXIT as u32).to_le_bytes();
-    let round: [u8; 51] = [
+    let round: [u8; 54] = [
         0xBF, 0x01, 0x00, 0x00, 0x00, // mov edi, 1 (slot 1: the supervision endpoint)
         0xBE, rcv[0], rcv[1], rcv[2], rcv[3], // mov esi, RECEIVE
         0x31, 0xD2, // xor edx, edx
@@ -287,14 +290,15 @@ const fn label_reporter_x86_64() -> [u32; 31] {
         0x49, 0x89, 0xF8, // mov r8, rdi (event)
         0x31, 0xFF, // xor edi, edi (slot 0: the report endpoint)
         0xBE, snd[0], snd[1], snd[2], snd[3], // mov esi, SEND
+        0x45, 0x31, 0xC9, // xor r9d, r9d (SEND defines no bit in word 5)
         0xB8, inv[0], inv[1], inv[2], inv[3], // mov eax, SYSTEM_CALL_INVOKE
         0x0F, 0x05, // system call (SEND [tid, label, event])
     ];
-    let mut b = [0x90u8; 124];
+    let mut b = [0x90u8; 128];
     let mut i = 0;
-    while i < 51 {
+    while i < 54 {
         b[i] = round[i];
-        b[51 + i] = round[i];
+        b[54 + i] = round[i];
         i += 1;
     }
     let tail = [
@@ -308,12 +312,12 @@ const fn label_reporter_x86_64() -> [u32; 31] {
     ];
     let mut k = 0;
     while k < 20 {
-        b[102 + k] = tail[k];
+        b[108 + k] = tail[k];
         k += 1;
     }
-    let mut out = [0u32; 31];
+    let mut out = [0u32; 32];
     let mut w = 0;
-    while w < 31 {
+    while w < 32 {
         out[w] = u32::from_le_bytes([b[4 * w], b[4 * w + 1], b[4 * w + 2], b[4 * w + 3]]);
         w += 1;
     }
