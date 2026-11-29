@@ -30,8 +30,15 @@ packer!(pack_2, 8, 2);
 packer!(pack_4, 16, 4);
 packer!(pack_8, 32, 8);
 packer!(pack_7, 28, 7);
+packer!(pack_9, 36, 9);
 packer!(pack_10, 40, 10);
+packer!(pack_11, 44, 11);
+packer!(pack_13, 52, 13);
 packer!(pack_16, 64, 16);
+#[cfg(all(any(test, feature = "system_tests"), target_arch = "x86_64"))]
+packer!(pack_5, 20, 5);
+#[cfg(all(any(test, feature = "system_tests"), target_arch = "x86_64"))]
+packer!(pack_15, 60, 15);
 
 /// `0x90`, the one-byte `nop`. Programs are padded up to a word boundary with it rather than with
 /// zero, because `00 00` is `add [rax], al` and would fault rather than fall off the end quietly.
@@ -62,15 +69,15 @@ pub const FAULT_PC_OFFSET: u64 = 5;
 
 /// **A child that SENDs `word` on the endpoint capability in slot 0, then exits cleanly.**
 ///
-/// The x86 twin of the other ports' nine-instruction `REPORT_STUB`: the SEND arriving says it ran,
-/// and the exit says it finished.
-///
-pub const fn report(word: u32) -> [u32; 8] {
+/// The x86 twin of the other ports' eleven-instruction `REPORT_STUB`: the SEND arriving says it
+/// ran, and the exit says it finished. The exit zeroes `rsi` and `rdx` first, because `EXIT` defines
+/// word 0 alone and the SEND's method and word would otherwise reach it (decision 1128 step 10).
+pub const fn report(word: u32) -> [u32; 9] {
     let snd = (moho_abi::rendezvous::SEND as u32).to_le_bytes();
     let w = word.to_le_bytes();
     let inv = (moho_abi::SYSTEM_CALL_INVOKE as u32).to_le_bytes();
     let ext = (moho_abi::SYSTEM_CALL_EXIT as u32).to_le_bytes();
-    pack_8([
+    pack_9([
         0x31, 0xFF, // xor edi, edi      (arg0: slot 0)
         0xBE, snd[0], snd[1], snd[2], snd[3], // mov esi, SEND      (arg1)
         0xBA, w[0], w[1], w[2], w[3], // mov edx, word
@@ -78,6 +85,8 @@ pub const fn report(word: u32) -> [u32; 8] {
         0x45, 0x31, 0xC0, // xor r8d, r8d      (the third)
         0xB8, inv[0], inv[1], inv[2], inv[3], // mov eax, SYSTEM_CALL_INVOKE
         0x0F, 0x05, // system call
+        0x31, 0xF6, // xor esi, esi      (EXIT defines word 0 only)
+        0x31, 0xD2, // xor edx, edx
         0xB8, ext[0], ext[1], ext[2], ext[3], // mov eax, SYSTEM_CALL_EXIT
         0x0F, 0x05, // system call
     ])
@@ -89,13 +98,13 @@ pub const fn report(word: u32) -> [u32; 8] {
 /// reports `word`; a non-holder takes a general protection fault on the `out`, at
 /// [`PORT_OUT_PC_OFFSET`], and its supervisor sees `EVENT_FAULT`. The tail's own `mov edx, word`
 /// overwrites `dx` after the `out` has used it.
-pub(crate) const fn port_out(port: u16, val: u8, word: u32) -> [u32; 10] {
+pub(crate) const fn port_out(port: u16, val: u8, word: u32) -> [u32; 11] {
     let snd = (moho_abi::rendezvous::SEND as u32).to_le_bytes();
     let p = port.to_le_bytes();
     let w = word.to_le_bytes();
     let inv = (moho_abi::SYSTEM_CALL_INVOKE as u32).to_le_bytes();
     let ext = (moho_abi::SYSTEM_CALL_EXIT as u32).to_le_bytes();
-    pack_10([
+    pack_11([
         0x66, 0xBA, p[0], p[1], // mov dx, port      (16-bit immediate)
         0xB0, val,  // mov al, val
         0xEE, // out dx, al        (#GP here without a PortRange for `port`)
@@ -106,9 +115,11 @@ pub(crate) const fn port_out(port: u16, val: u8, word: u32) -> [u32; 10] {
         0x45, 0x31, 0xC0, // xor r8d, r8d
         0xB8, inv[0], inv[1], inv[2], inv[3], // mov eax, SYSTEM_CALL_INVOKE
         0x0F, 0x05, // system call (SEND)
+        0x31, 0xF6, // xor esi, esi      (EXIT defines word 0 only)
+        0x31, 0xD2, // xor edx, edx
         0xB8, ext[0], ext[1], ext[2], ext[3], // mov eax, SYSTEM_CALL_EXIT
         0x0F, 0x05, // system call (exit)
-        NOP,  // pad 39 -> 40 (10 words)
+        NOP,  // pad 43 -> 44 (11 words)
     ])
 }
 
@@ -134,9 +145,9 @@ pub const fn port_out_then_exit(port: u16, val: u8) -> [u32; 4] {
         0x66, 0xBA, p[0], p[1], // mov dx, port
         0xB0, val,  // mov al, val
         0xEE, // out dx, al (offset 6)
+        0x31, 0xD2, // xor edx, edx      (EXIT defines word 0 only)
         0xB8, ext[0], ext[1], ext[2], ext[3], // mov eax, SYSTEM_CALL_EXIT
         0x0F, 0x05, // system call (exit)
-        NOP, NOP, // pad 14 -> 16 (4 words)
     ])
 }
 
@@ -148,9 +159,6 @@ pub const fn port_out_then_exit(port: u16, val: u8) -> [u32; 4] {
 const CURRENT_CPU_WORD: u32 =
     (current_cpu_contract::PAGE_VIRTUAL_ADDRESS + current_cpu_contract::CPU_OFFSET_BYTES) as u32;
 
-#[cfg(all(any(test, feature = "system_tests"), target_arch = "x86_64"))]
-packer!(pack_13, 52, 13);
-
 /// **A port holder that writes one byte, then SENDs `word` and the core it wrote it on**, then
 /// exits.
 ///
@@ -161,14 +169,14 @@ packer!(pack_13, 52, 13);
 ///
 /// Name: ratified 2026-10-03 (calef, reviewing the x86 port-out program builders: "The two port builders are ratified.").
 #[cfg(all(any(test, feature = "system_tests"), target_arch = "x86_64"))]
-pub const fn port_out_reporting_cpu(port: u16, val: u8, word: u32) -> [u32; 13] {
+pub const fn port_out_reporting_cpu(port: u16, val: u8, word: u32) -> [u32; 15] {
     let snd = (moho_abi::rendezvous::SEND as u32).to_le_bytes();
     let a = CURRENT_CPU_WORD.to_le_bytes();
     let p = port.to_le_bytes();
     let w = word.to_le_bytes();
     let inv = (moho_abi::SYSTEM_CALL_INVOKE as u32).to_le_bytes();
     let ext = (moho_abi::SYSTEM_CALL_EXIT as u32).to_le_bytes();
-    pack_13([
+    pack_15([
         0x4C, 0x8B, 0x04, 0x25, a[0], a[1], a[2], a[3], // mov r8, [cpu]   (core before)
         0x66, 0xBA, p[0], p[1], // mov dx, port
         0xB0, val,  // mov al, val
@@ -179,9 +187,13 @@ pub const fn port_out_reporting_cpu(port: u16, val: u8, word: u32) -> [u32; 13] 
         0xBA, w[0], w[1], w[2], w[3], // mov edx, word
         0xB8, inv[0], inv[1], inv[2], inv[3], // mov eax, SYSTEM_CALL_INVOKE
         0x0F, 0x05, // system call (SEND)
+        0x31, 0xF6, // xor esi, esi      (EXIT defines word 0 only)
+        0x31, 0xD2, // xor edx, edx
+        0x45, 0x31, 0xD2, // xor r10d, r10d
+        0x45, 0x31, 0xC0, // xor r8d, r8d
         0xB8, ext[0], ext[1], ext[2], ext[3], // mov eax, SYSTEM_CALL_EXIT
         0x0F, 0x05, // system call (exit)
-        NOP, NOP, NOP, // pad 49 -> 52 (13 words)
+        NOP,  // pad 59 -> 60 (15 words)
     ])
 }
 
@@ -195,21 +207,23 @@ pub const fn port_out_reporting_cpu(port: u16, val: u8, word: u32) -> [u32; 13] 
 ///
 /// Name: ratified 2026-10-03 (calef, reviewing the x86 port-out program builders: "The two port builders are ratified.").
 #[cfg(all(any(test, feature = "system_tests"), target_arch = "x86_64"))]
-pub const fn port_out_on_cpu_then_exit(port: u16, val: u8, cpu: u8) -> [u32; 8] {
+pub const fn port_out_on_cpu_then_exit(port: u16, val: u8, cpu: u8) -> [u32; 9] {
     let a = CURRENT_CPU_WORD.to_le_bytes();
     let p = port.to_le_bytes();
     let ext = (moho_abi::SYSTEM_CALL_EXIT as u32).to_le_bytes();
-    pack_8([
+    pack_9([
         0x48, 0x8B, 0x04, 0x25, a[0], a[1], a[2], a[3], // mov rax, [cpu]
         0x83, 0xF8, cpu, // cmp eax, cpu
-        0x75, 0x0E, // jne wrong (+14, to offset 27)
+        0x75, 0x10, // jne wrong (+16, to offset 29)
         0x66, 0xBA, p[0], p[1], // mov dx, port
         0xB0, val,  // mov al, val
         0xEE, // out dx, al          (#GP here: offset 19)
+        0x31, 0xD2, // xor edx, edx        (EXIT defines word 0 only)
         0xB8, ext[0], ext[1], ext[2], ext[3], // mov eax, SYSTEM_CALL_EXIT
         0x0F, 0x05, // system call (exit)
         0x31, 0xC0, // wrong: xor eax, eax
-        0x48, 0x8B, 0x18, // mov rbx, [rax]      (page fault at 0: offset 29)
+        0x48, 0x8B, 0x18, // mov rbx, [rax]      (page fault at 0: offset 31)
+        NOP, NOP, // pad 34 -> 36 (9 words)
     ])
 }
 
@@ -220,7 +234,7 @@ pub const PORT_OUT_ON_CPU_PC_OFFSET: u64 = 13 + PORT_OUT_PC_OFFSET;
 
 /// Where [`port_out_on_cpu_then_exit`] faults when it is on the wrong core: the load from address 0.
 #[cfg(all(any(test, feature = "system_tests"), target_arch = "x86_64"))]
-pub const PORT_OUT_ON_CPU_WRONG_CPU_PC_OFFSET: u64 = 29;
+pub const PORT_OUT_ON_CPU_WRONG_CPU_PC_OFFSET: u64 = 31;
 
 /// **A child that deletes its own capability in `slot`, then writes a byte to a port, then exits**
 /// (milestone 313 (the security audit that was due since August)'s audit).
@@ -244,9 +258,9 @@ pub const fn capability_delete_then_port_out(slot: u32, port: u16, val: u8) -> [
         0x66, 0xBA, p[0], p[1], // mov dx, port
         0xB0, val,  // mov al, val
         0xEE, // out dx, al
+        0x31, 0xD2, // xor edx, edx      (EXIT defines word 0 only)
         0xB8, ext[0], ext[1], ext[2], ext[3], // mov eax, SYSTEM_CALL_EXIT
         0x0F, 0x05, // system call (exit)
-        NOP, NOP,
     ])
 }
 
@@ -271,9 +285,10 @@ pub const fn port_in_then_exit(port: u16) -> [u32; 4] {
     pack_4([
         0x66, 0xBA, p[0], p[1], // mov dx, port
         0xEC, // in al, dx (offset 4)
+        0x31, 0xD2, // xor edx, edx      (EXIT defines word 0 only)
         0xB8, ext[0], ext[1], ext[2], ext[3], // mov eax, SYSTEM_CALL_EXIT
         0x0F, 0x05, // system call (exit)
-        NOP, NOP, NOP, NOP, // pad 12 -> 16 (4 words)
+        NOP, NOP, // pad 14 -> 16 (4 words)
     ])
 }
 
@@ -290,17 +305,18 @@ pub const PORT_IN_ONLY_PC_OFFSET: u64 = 4;
 ///
 /// Name: provisional (the eighth outsider pass's lane, 2026-10-13 UTC).
 #[cfg(all(any(test, feature = "system_tests"), target_arch = "x86_64"))]
-pub const fn port_in_then_out(port: u16, val: u8) -> [u32; 4] {
+pub const fn port_in_then_out(port: u16, val: u8) -> [u32; 5] {
     let p = port.to_le_bytes();
     let ext = (moho_abi::SYSTEM_CALL_EXIT as u32).to_le_bytes();
-    pack_4([
+    pack_5([
         0x66, 0xBA, p[0], p[1], // mov dx, port
         0xEC, // in al, dx (offset 4)
         0xB0, val,  // mov al, val
         0xEE, // out dx, al (offset 7)
+        0x31, 0xD2, // xor edx, edx      (EXIT defines word 0 only)
         0xB8, ext[0], ext[1], ext[2], ext[3], // mov eax, SYSTEM_CALL_EXIT
         0x0F, 0x05, // system call (exit)
-        NOP,  // pad 15 -> 16 (4 words)
+        NOP, NOP, NOP, // pad 17 -> 20 (5 words)
     ])
 }
 
@@ -338,9 +354,9 @@ pub const fn two_capability_deletes_then_port_out(
         0x66, 0xBA, p[0], p[1], // mov dx, port
         0xB0, val,  // mov al, val
         0xEE, // out dx, al (offset 30)
+        0x31, 0xD2, // xor edx, edx      (EXIT defines word 0 only)
         0xB8, ext[0], ext[1], ext[2], ext[3], // mov eax, SYSTEM_CALL_EXIT
         0x0F, 0x05, // system call (exit)
-        NOP, NOP, // pad 38 -> 40 (10 words)
     ])
 }
 
@@ -361,12 +377,12 @@ pub const RECEIVE_THEN_PORT_OUT_PC_OFFSET: u64 = 25 + PORT_OUT_PC_OFFSET;
 /// it, so the `out` takes a general protection fault at [`RECEIVE_THEN_PORT_OUT_PC_OFFSET`] and the
 /// revocation, not a race, is what faulted. It exits rather than reporting, so a revoke that did not
 /// take arrives as `EVENT_EXIT` instead of hanging; see nifeos/record:notes/x86-user-programs.md.
-pub const fn receive_then_port_out(port: u16, val: u8) -> [u32; 10] {
+pub const fn receive_then_port_out(port: u16, val: u8) -> [u32; 13] {
     let p = port.to_le_bytes();
     let rcv = (moho_abi::rendezvous::RECEIVE as u32).to_le_bytes();
     let inv = (moho_abi::SYSTEM_CALL_INVOKE as u32).to_le_bytes();
     let ext = (moho_abi::SYSTEM_CALL_EXIT as u32).to_le_bytes();
-    pack_10([
+    pack_13([
         0xBF, 0x01, 0x00, 0x00, 0x00, // mov edi, 1        (slot 1)
         0xBE, rcv[0], rcv[1], rcv[2], rcv[3], // mov esi, RECEIVE
         0x31, 0xD2, // xor edx, edx
@@ -377,9 +393,13 @@ pub const fn receive_then_port_out(port: u16, val: u8) -> [u32; 10] {
         0x66, 0xBA, p[0], p[1], // mov dx, port
         0xB0, val,  // mov al, val
         0xEE, // out dx, al
+        0x31, 0xF6, // xor esi, esi      (EXIT defines word 0 only, and RECEIVE
+        0x31, 0xD2, // xor edx, edx       left its delivered words in 1 to 5)
+        0x45, 0x31, 0xD2, // xor r10d, r10d
+        0x45, 0x31, 0xC0, // xor r8d, r8d
+        0x45, 0x31, 0xC9, // xor r9d, r9d
         0xB8, ext[0], ext[1], ext[2], ext[3], // mov eax, SYSTEM_CALL_EXIT
         0x0F, 0x05, // system call (exit)
-        NOP,  // pad 39 -> 40 (10 words)
     ])
 }
 

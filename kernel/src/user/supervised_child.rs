@@ -82,9 +82,10 @@ pub const FAULT_STUB: &[u32] = &[
 #[cfg(target_arch = "x86_64")]
 pub const FAULT_STUB: &[u32] = &x86_programs::fault(FAULT_ADDRESS as u32);
 
-/// **A child that SENDs [`REPORT_WORD`] on the endpoint in slot 0, then exits cleanly.** Nine
+/// **A child that SENDs [`REPORT_WORD`] on the endpoint in slot 0, then exits cleanly.** Eleven
 /// instructions on the fixed-width ports, so "it ran" is the SEND arriving and "it finished" is
-/// the exit.
+/// the exit. The two before the exit zero argument words 1 and 2, which still hold the SEND's
+/// method and word: `EXIT` defines word 0 alone (decision 1128 step 10).
 ///
 /// Name: provisional, minted 2026-10-24 (UTC) by milestone/944-self-test-supervision-and-teardown.
 #[cfg(target_arch = "aarch64")]
@@ -97,6 +98,8 @@ pub const REPORT_STUB: &[u32] = &[
     0xD280_0004, // movz x4, #0
     0xD280_0000 | ((moho_abi::SYSTEM_CALL_INVOKE as u32) << 5) | 8, // movz x8, #SYSTEM_CALL_INVOKE
     0xD400_0001, // svc #0                 (SEND)
+    0xD280_0001, // movz x1, #0            (EXIT defines word 0 only)
+    0xD280_0002, // movz x2, #0
     0xD280_0008, // movz x8, #0            (SYSTEM_CALL_EXIT)
     0xD400_0001, // svc #0                 (exit)
 ];
@@ -113,8 +116,10 @@ pub const REPORT_STUB: &[u32] = &[
     0x0000_0713,                                               // li a4, 0
     0x0000_0893 | ((moho_abi::SYSTEM_CALL_INVOKE as u32) << 20), // li a7, SYSTEM_CALL_INVOKE
     0x0000_0073,                                               // ecall               (SEND)
+    0x0000_0593, // li a1, 0            (EXIT defines word 0 only)
+    0x0000_0613, // li a2, 0
     0x0000_0893 | ((moho_abi::SYSTEM_CALL_EXIT as u32) << 20), // li a7, SYSTEM_CALL_EXIT
-    0x0000_0073,                                               // ecall               (exit)
+    0x0000_0073, // ecall               (exit)
 ];
 /// [`REPORT_STUB`] on `x86_64`.
 ///

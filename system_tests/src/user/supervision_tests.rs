@@ -166,7 +166,8 @@ fn a_clean_exit_reports_the_exit_event_not_a_fault() {
 /// **A supervisor that reports what it hears, label included, twice.** Slot 0 is a report endpoint
 /// (WRITE), slot 1 the supervision endpoint (READ). Each round zeroes argument register 5, does a
 /// plain `RECEIVE` on slot 1, and `SEND`s `[tid, label, event]` on slot 0, which is `[w1, r5, w0]`
-/// of what it received. Two rounds, then `SYSTEM_CALL_EXIT`.
+/// of what it received. Two rounds, then argument words 1 to 5 zeroed and `SYSTEM_CALL_EXIT`, which
+/// defines word 0 alone.
 ///
 /// It is a hand-assembled stub rather than a program because what is under test is one register on
 /// three architectures, and a stub names it outright: `x5`, `a5`, `r9`.
@@ -184,7 +185,7 @@ const fn movz(rd: u32, imm: u64) -> u32 {
 }
 
 #[cfg(target_arch = "aarch64")]
-const fn label_reporter_aarch64() -> [u32; 32] {
+const fn label_reporter_aarch64() -> [u32; 37] {
     const SVC: u32 = 0xD400_0001;
     let round = [
         movz(0, 1),                             // slot 1: the supervision endpoint
@@ -203,15 +204,20 @@ const fn label_reporter_aarch64() -> [u32; 32] {
         movz(8, moho_abi::SYSTEM_CALL_INVOKE), //
         SVC,        // SEND [tid, label, event]
     ];
-    let mut out = [0u32; 32];
+    let mut out = [0u32; 37];
     let mut i = 0;
     while i < 15 {
         out[i] = round[i];
         out[15 + i] = round[i];
         i += 1;
     }
-    out[30] = movz(8, moho_abi::SYSTEM_CALL_EXIT);
-    out[31] = SVC;
+    let mut r = 1;
+    while r <= 5 {
+        out[29 + r as usize] = movz(r, 0);
+        r += 1;
+    }
+    out[35] = movz(8, moho_abi::SYSTEM_CALL_EXIT);
+    out[36] = SVC;
     out
 }
 
@@ -222,7 +228,7 @@ const fn li(rd: u32, imm: u64) -> u32 {
 }
 
 #[cfg(target_arch = "riscv64")]
-const fn label_reporter_riscv64() -> [u32; 32] {
+const fn label_reporter_riscv64() -> [u32; 37] {
     const ECALL: u32 = 0x0000_0073;
     let round = [
         li(10, 1),                             // a0: slot 1, the supervision endpoint
@@ -241,22 +247,28 @@ const fn label_reporter_riscv64() -> [u32; 32] {
         li(17, moho_abi::SYSTEM_CALL_INVOKE),  // a7
         ECALL,                                 // SEND [tid, label, event]
     ];
-    let mut out = [0u32; 32];
+    let mut out = [0u32; 37];
     let mut i = 0;
     while i < 15 {
         out[i] = round[i];
         out[15 + i] = round[i];
         i += 1;
     }
-    out[30] = li(17, moho_abi::SYSTEM_CALL_EXIT);
-    out[31] = ECALL;
+    let mut r = 1;
+    while r <= 5 {
+        out[29 + r as usize] = li(10 + r, 0);
+        r += 1;
+    }
+    out[35] = li(17, moho_abi::SYSTEM_CALL_EXIT);
+    out[36] = ECALL;
     out
 }
 
 /// The `x86_64` twin: one 51-byte round, its register roles beside its bytes. Two rounds, then
-/// `mov eax, SYSTEM_CALL_EXIT; system call` and three `nop`s to fill the last word.
+/// `rsi`, `rdx`, `r10`, `r8` and `r9` zeroed, `mov eax, SYSTEM_CALL_EXIT; system call` and two
+/// `nop`s to fill the last word.
 #[cfg(target_arch = "x86_64")]
-const fn label_reporter_x86_64() -> [u32; 28] {
+const fn label_reporter_x86_64() -> [u32; 31] {
     let snd = (moho_abi::rendezvous::SEND as u32).to_le_bytes();
     let rcv = (moho_abi::rendezvous::RECEIVE as u32).to_le_bytes();
     let inv = (moho_abi::SYSTEM_CALL_INVOKE as u32).to_le_bytes();
@@ -278,22 +290,30 @@ const fn label_reporter_x86_64() -> [u32; 28] {
         0xB8, inv[0], inv[1], inv[2], inv[3], // mov eax, SYSTEM_CALL_INVOKE
         0x0F, 0x05, // system call (SEND [tid, label, event])
     ];
-    let mut b = [0x90u8; 112];
+    let mut b = [0x90u8; 124];
     let mut i = 0;
     while i < 51 {
         b[i] = round[i];
         b[51 + i] = round[i];
         i += 1;
     }
-    let tail = [0xB8, ext[0], ext[1], ext[2], ext[3], 0x0F, 0x05];
+    let tail = [
+        0x31, 0xF6, // xor esi, esi
+        0x31, 0xD2, // xor edx, edx
+        0x45, 0x31, 0xD2, // xor r10d, r10d
+        0x45, 0x31, 0xC0, // xor r8d, r8d
+        0x45, 0x31, 0xC9, // xor r9d, r9d
+        0xB8, ext[0], ext[1], ext[2], ext[3], // mov eax, SYSTEM_CALL_EXIT
+        0x0F, 0x05, // system call
+    ];
     let mut k = 0;
-    while k < 7 {
+    while k < 20 {
         b[102 + k] = tail[k];
         k += 1;
     }
-    let mut out = [0u32; 28];
+    let mut out = [0u32; 31];
     let mut w = 0;
-    while w < 28 {
+    while w < 31 {
         out[w] = u32::from_le_bytes([b[4 * w], b[4 * w + 1], b[4 * w + 2], b[4 * w + 3]]);
         w += 1;
     }

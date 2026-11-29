@@ -32,8 +32,9 @@ const STACK_B_VA: u64 = STACK_VA - 2 * page_frames::FRAME_BYTES;
 const VA: u64 = address_space_layout::pair_page(0x0060_0000);
 
 /// **The waker.** Entry registers: a capability slot, `VA`, the address wait flags. Stores `1` in the
-/// word, `WAKE`s one waiter on it through the slot, stores the result at `+24`, then
-/// `SYSTEM_CALL_EXIT_THREAD(0)`: it ends itself and not its process.
+/// word, `WAKE`s one waiter on it through the slot, stores the result at `+24`, zeroes argument
+/// words 1 to 4 (a successful `WAKE` writes only word 0 back, and `SYSTEM_CALL_EXIT_THREAD` defines
+/// word 0 alone), then `SYSTEM_CALL_EXIT_THREAD(0)`: it ends itself and not its process.
 #[cfg(target_arch = "aarch64")]
 const WAKER: &[u32] = &[
     0xAA00_03F3,                                                         // mov  x19, x0
@@ -50,6 +51,10 @@ const WAKER: &[u32] = &[
     0xD400_0001, // svc  #0
     0xF900_0E80, // str  x0, [x20, #24]
     0xD280_0000, // mov  x0, #0
+    0xD280_0001, // mov  x1, #0
+    0xD280_0002, // mov  x2, #0
+    0xD280_0003, // mov  x3, #0
+    0xD280_0004, // mov  x4, #0
     0xD280_0088, // mov  x8, #4            (SYSTEM_CALL_EXIT_THREAD)
     0xD400_0001, // svc  #0
     0x1400_0000, // b    .
@@ -70,13 +75,18 @@ const WAKER: &[u32] = &[
     0x0000_0073, // ecall
     0x00A9_BC23, // sd   a0, 24(s3)
     0x0000_0513, // li   a0, 0
+    0x0000_0593, // li   a1, 0
+    0x0000_0613, // li   a2, 0
+    0x0000_0693, // li   a3, 0
+    0x0000_0713, // li   a4, 0
     0x0040_0893, // li   a7, 4             (SYSTEM_CALL_EXIT_THREAD)
     0x0000_0073, // ecall
     0x0000_006F, // j    .
 ];
 /// `mov r12, rdi; mov r13, rsi; mov r14, rdx; mov dword [r13], 1; mov rdi, r12; mov esi,
 /// ADDRESS_WAKE; mov rdx, r13; mov r10, r14; mov r8d, 1; mov eax, 2; system call; mov [r13 + 24],
-/// rdi; xor edi, edi; mov eax, 4; system call; jmp .`, then `nop`s to a word. The result is read
+/// rdi; xor edi, edi; xor esi, esi; xor edx, edx; xor r10d, r10d; xor r8d, r8d; mov eax, 4;
+/// system call; jmp .`, then `nop`s to a word. The result is read
 /// from `rdi`, where this ABI returns it (§124 (the `x86_64` system call ABI)).
 #[cfg(target_arch = "x86_64")]
 const WAKER: &[u32] = &[
@@ -92,9 +102,12 @@ const WAKER: &[u32] = &[
     0x0002_B800,
     0x050F_0000,
     0x187D_8949,
-    0x04B8_FF31,
-    0x0F00_0000,
-    0x90FE_EB05,
+    0xF631_FF31,
+    0x3145_D231,
+    0xC031_45D2,
+    0x0000_04B8,
+    0xEB05_0F00,
+    0x9090_90FE,
 ];
 
 /// **The exiter**: `SYSTEM_CALL_EXIT(0)`, which ends its whole process.
