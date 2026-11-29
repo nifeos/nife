@@ -20,5 +20,5 @@ diff --git a/kernel/src/system_call/address_space.rs b/kernel/src/system_call/ad
 -        }
 +        moho_abi::address_space::UNMAP => address_space_unmap(name, a0),
          // §269 (how threads share a process) fork 2.
-         moho_abi::address_space::WAIT | moho_abi::address_space::WAKE => {
+         moho_abi::address_space::ADDRESS_WAIT | moho_abi::address_space::ADDRESS_WAKE => {
              address_space_address_wait(capability.rights, name, method, a0, a1, a2)

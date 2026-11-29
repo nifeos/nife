@@ -37,7 +37,7 @@ pub(super) fn address_space_invoke(
             address_space_unmap(name, a0)
         }
         // §269 (how threads share a process) fork 2.
-        moho_abi::address_space::WAIT | moho_abi::address_space::WAKE => {
+        moho_abi::address_space::ADDRESS_WAIT | moho_abi::address_space::ADDRESS_WAKE => {
             address_space_address_wait(capability.rights, name, method, a0, a1, a2)
         }
         _ => Err(Error::BadMethod),
@@ -238,7 +238,7 @@ pub(super) fn unmap_run_prefix(
 }
 
 /// `AddressSpace::WAIT` and `WAKE`: the checks every address wait method shares, then the scheduler.
-/// The order of the refusals is the contract `moho_abi::address_space::WAIT` states: the flags first
+/// The order of the refusals is the contract `moho_abi::address_space::ADDRESS_WAIT` states: the flags first
 /// (`BadMethod`, a form this kernel does not answer), then the right (`NotPermitted`), the address
 /// (`BadPointer`), and last whether the space is the caller's own (`WrongObject`).
 #[inline(never)]
@@ -267,7 +267,7 @@ fn address_space_address_wait(
     if !sched::is_current_space(space) {
         return Err(Error::WrongObject);
     }
-    if method == moho_abi::address_space::WAIT {
+    if method == moho_abi::address_space::ADDRESS_WAIT {
         // The expected value is the low 32 bits; the size admitted is 32 (§269).
         sched::address_wait(space, va, word as u32).map(|r| r as i64)
     } else {
