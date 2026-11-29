@@ -1,0 +1,35 @@
+# What `ext4_oracle_linux sweep` measures: `ext4_oracle_crash`'s workload and lying-device schedule
+# run against Linux's own filesystems in a QEMU guest. One line per configuration, sweep and class
+# of damaged write; `all` is their sum. Columns are tab-separated, in the order of the header line
+# the program prints first.
+#
+# Measured with the Ubuntu kernel 7.0.0-44-generic, e2fsprogs 1.47.2 and btrfs-progs 6.17.1.
+# ext4: `mke2fs -t ext4 -E lazy_itable_init=0,lazy_journal_init=0` on 16 MiB with the
+# distribution's mke2fs.conf (4,096-byte blocks, metadata_csum, orphan_file), mounted with the
+# defaults (data=ordered); ext4-journal: the same volume mounted `-o data=journal`; btrfs:
+# `mkfs.btrfs` on 256 MiB with its defaults (metadata duplicated, data single), mounted with the
+# defaults. A different kernel or tool version may move these counts; a change re-measures them.
+#
+# Name: provisional, minted 2026-11-29 (UTC) by lane/997-linux-lying-device. calef names files.
+ext4	power-cut	all	128	124	11	0	0	0	0	0	4	0
+ext4	power-cut	file data	45	44	3	0	0	0	0	0	1	0
+ext4	power-cut	metadata	28	28	0	0	0	0	0	0	0	0
+ext4	power-cut	journal	55	52	8	0	0	0	0	0	3	0
+ext4	lying	all	256	198	0	6	0	3	3	0	52	0
+ext4	lying	file data	90	39	0	0	0	0	0	0	51	0
+ext4	lying	metadata	56	49	0	6	0	3	3	0	1	0
+ext4	lying	journal	110	110	0	0	0	0	0	0	0	0
+ext4-journal	power-cut	all	179	179	0	0	0	0	0	0	0	0
+ext4-journal	power-cut	file data	45	45	0	0	0	0	0	0	0	0
+ext4-journal	power-cut	metadata	28	28	0	0	0	0	0	0	0	0
+ext4-journal	power-cut	journal	106	106	0	0	0	0	0	0	0	0
+ext4-journal	lying	all	358	300	0	6	0	3	3	0	52	0
+ext4-journal	lying	file data	90	39	0	0	0	0	0	0	51	0
+ext4-journal	lying	metadata	56	49	0	6	0	3	3	0	1	0
+ext4-journal	lying	journal	212	212	0	0	0	0	0	0	0	0
+btrfs	power-cut	all	616	616	0	0	0	0	0	0	0	0
+btrfs	power-cut	file data	40	40	0	0	0	0	0	0	0	0
+btrfs	power-cut	metadata	576	576	0	0	0	0	0	0	0	0
+btrfs	lying	all	1232	1181	0	51	1	50	0	0	0	0
+btrfs	lying	file data	80	30	0	50	0	50	0	0	0	0
+btrfs	lying	metadata	1152	1151	0	1	1	0	0	0	0	0

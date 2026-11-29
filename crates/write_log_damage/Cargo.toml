@@ -1,0 +1,14 @@
+# Name: the block lives in src/lib.rs, where `script/names` reads it.
+[package]
+name = "write_log_damage"
+version = "0.1.0"
+edition = "2024"
+publish = false     # the default; the allowlist lint holds the exception (crates/publish-allowlist.txt)
+license.workspace = true
+
+[lints]
+workspace = true
+
+# No dependencies: `no_std` with `alloc`, so a filesystem's crash test and a host oracle can both
+# link it without bringing each other's filesystem along.
+[dependencies]
