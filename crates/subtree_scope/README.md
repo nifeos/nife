@@ -104,24 +104,27 @@ example among them.
 
 ### Running the proofs
 
-Install Kani first: run `cargo install --locked kani-verifier --version 0.68.0`, then `cargo kani setup`.
-Setup downloads a model checker and the Rust toolchain Kani pins, so it needs network access. Then
-run every harness:
+Install Kani first: run `cargo install --locked
+kani-verifier --version 0.68.0`, then `cargo kani setup`. Setup downloads a model checker and the
+Rust toolchain Kani pins, so it needs network access. Then run every harness:
 
 ```sh
 cargo kani
 ```
 
-KANI_MEASUREMENT To run one harness, give its full path, because `--exact` refuses a bare name:
+The six harnesses take about 18 minutes and peak near 5.6 gigabytes of memory, as
+`/usr/bin/time -v cargo kani` measured on a shared 80-core x86_64 host. The three walk harnesses
+take nearly all of it, and `a_step_is_one_name` alone takes about nine minutes. To run one harness, give its full path, because `--exact` refuses a bare name:
 
 ```sh
 cargo kani --harness proofs::a_step_is_one_name --exact
 ```
 
-A passing run prints lines that look alarming and mean nothing: the `use of an unstable feature`
-warning, `aborting path on assume(false)` lines for paths Kani discards on purpose, and checks
-described as unreachable code. The answer is the last line, `Complete - 6 successfully verified
-harnesses, 0 failures, 6 total.`, and `cargo kani` exits 0.
+A passing run prints lines that look alarming and mean nothing. Two are warnings, `use of an
+unstable feature` and `Found the following unsupported constructs`. The rest are the `aborting path
+on assume(false)` lines for paths Kani discards on purpose, and checks described as unreachable
+code. The answer is the last line, `Complete - 6 successfully verified harnesses, 0 failures, 6
+total.`, and `cargo kani` exits 0.
 
 ### Running one falsification patch
 
@@ -134,7 +137,11 @@ cargo kani --harness proofs::a_step_is_one_name --exact
 patch -R -p1 --no-backup-if-mismatch < falsifications/proofs.a_step_is_one_name.patch
 ```
 
-FALSIFICATION_OUTPUT Each patch's opening lines name the check it expects to fail.
+The failing run prints
+`Failed Checks: assertion failed: !step.is_empty() && step != b"." && step != b".."` and
+`VERIFICATION:- FAILED`. It ends with
+`Complete - 0 successfully verified harnesses, 1 failures, 1 total.`, and `cargo kani` exits 1.
+Each patch's opening lines name the check it expects to fail.
 
 ## BUGS
 

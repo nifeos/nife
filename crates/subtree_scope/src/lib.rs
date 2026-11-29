@@ -26,7 +26,7 @@
 //! A walk asks for every component in order. A walk never widens its rights, follows a symbolic
 //! link or crosses a mount. A bound badge reaches only its own root and handles. No sequence of
 //! binds and unbinds opens a badge again. A badge past the end of the table is never open.
-//!
+
 //! Each [`Refusal`] answers with one POSIX (Portable Operating System Interface) error number:
 //!
 //! | Refusal | errno | Value |
@@ -158,11 +158,10 @@ pub fn check_path(path: &[u8]) -> Result<(), Refusal> {
 /// [`Refusal::MountCrossing`]), and it carries `parent & (DESCEND | requested_rights)`. When that
 /// is less than the step asked for, the walk refuses with [`Refusal::Narrowed`]. `requested_rights`
 /// is a `u64` of rights bits that every step adds to `DESCEND`, so no server can build a walk that
-/// strands itself on a step it cannot descend from.
-/// The comparison drops bits of `requested_rights` outside the contract's rights, so they neither
-/// widen nor refuse a step. `lookup` belongs to the server and is the only thing here that touches
-/// the filesystem: it finds a name in a directory and says what it is, and its own errors pass
-/// through.
+/// strands itself on a step it cannot descend from. The comparison drops bits of
+/// `requested_rights` outside the contract's rights, so they neither widen nor refuse a step.
+/// `lookup` belongs to the server and is the only thing here that touches the filesystem: it finds
+/// a name in a directory and says what it is, and its own errors pass through.
 ///
 /// # Examples
 ///
@@ -816,11 +815,7 @@ mod tests {
             assert_eq!(t.bind(0, badge, 40), Err(Refusal::Refused), "as a target");
             assert_eq!(t.unbind(0, badge), Err(Refusal::Refused));
         }
-        assert_eq!(
-            t.binding(0),
-            Binding::Unbound,
-            "badge 0 stays open"
-        );
+        assert_eq!(t.binding(0), Binding::Unbound, "badge 0 stays open");
         assert_eq!(admit(t.binding(0), 0, Handle(7), None), Ok(7));
         t.bind(0, 3, 40).unwrap();
         assert_eq!(
