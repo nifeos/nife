@@ -535,6 +535,12 @@ mod subtree_ceiling_tests;
 #[cfg(all(test, initial_ramdisk))]
 mod authority_tests;
 
+/// **A report's receiver hears, by name, that the program writing it died** (`report_watch`): a
+/// program supervised on the rendezvous it reports on faults or exits first, and the receive that
+/// waits for its report fails at once instead of blocking. The benchmark boot's rows wait this way.
+#[cfg(all(test, initial_ramdisk))]
+mod report_watch_tests;
+
 /// **The interactive boot's half of the same idea: a job's memory comes home** (milestone 22, the
 /// increment that migrated the hand-validated boot path).
 ///

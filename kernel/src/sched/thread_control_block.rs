@@ -119,8 +119,11 @@ pub(super) fn thread_control_block_insert_from(
 /// reached, so that its exit reaches a shell as a death message with the label in its sixth word,
 /// as a held job's does at the real prompt (milestone 933 (every job is built the way a supervised job is)).
 ///
+/// The benchmark boot calls it too, so that a bench program that faults or exits before its end
+/// of stream reaches the row that waits on it ([`take_delivered_death`]).
+///
 /// Name: provisional (milestone 933's lane, 2026-10-27 UTC).
-#[cfg(feature = "system_tests")]
+#[cfg(any(feature = "system_tests", feature = "bench"))]
 pub fn supervise_current_thread(ep: RendezvousId, label: u64) {
     let mut guard = IPC_TABLES.lock();
     let Some(sched) = guard.as_mut() else {
@@ -129,6 +132,47 @@ pub fn supervise_current_thread(ep: RendezvousId, label: u64) {
     if let Some(t) = sched.threads.get_mut(current_thread_id()) {
         t.fault_ep = Some(ep);
         t.fault_label = label;
+    }
+}
+
+/// **Take the death message of `tid` once it has been received, and free the corpse.** For a kernel
+/// thread that [`supervise_current_thread`] supervised, which has no TCB region for
+/// [`reap_supervised`] to reclaim.
+///
+/// Returns the five-word §26 (the fault endpoint) message (`[event, tid, pc, address, 0]`) when
+/// `tid` is a corpse whose message has left its supervision rendezvous: handed straight to a
+/// waiting receiver, or collected from the sender queue. Returns `None` while `tid` is alive,
+/// while its message still waits in the queue, and for a name that no longer resolves. A receiver
+/// that is the only one on the rendezvous and asks after every receive therefore learns that the
+/// words it just received were this death, which the words alone cannot say: a byte-sink message
+/// with a count of 1 or 2 has the same first word as a death message.
+///
+/// Context: takes and releases `IPC_TABLES`, yielding while the corpse is still on its core.
+///
+/// Name: provisional, minted 2026-11-29 (UTC) by lane/bench-relay-dead-program.
+#[cfg(any(feature = "system_tests", feature = "bench"))]
+pub fn take_delivered_death(tid: ThreadId) -> Option<[u64; 5]> {
+    loop {
+        let guard = IPC_TABLES.lock();
+        let t = guard.as_ref()?.threads.get(tid)?;
+        if t.handshake.state != State::Dead {
+            return None;
+        }
+        let ep = t.fault_ep?;
+        if matches!(t.handshake.wait_on, Some(Wait::Rendezvous(queued, WaitRole::Sender)) if queued == ep)
+        {
+            return None; // still in the sender queue: nobody has received it yet
+        }
+        // The core it died on clears this at its next `finish_switch`; freeing the stack before
+        // then would free the stack that core still stands on.
+        if t.handshake.on_cpu {
+            drop(guard);
+            yield_now();
+            continue;
+        }
+        let message = t.fault_msg?;
+        process::reap_corpse(guard, tid);
+        return Some(message);
     }
 }
 
