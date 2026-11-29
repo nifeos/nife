@@ -123,7 +123,7 @@ impl Client {
     /// Send one request; an errno when the first reply word is negative.
     fn call(&mut self, op: u64, handle: u64, len: usize, w1: u64) -> Result<u64, ErrorNumber> {
         let w0 = file_system::request(op, handle, len as u64);
-        let (r0, _) = self.server.handle(w0, w1, &mut self.window);
+        let (r0, _) = self.server.handle(0, w0, w1, &mut self.window);
         if r0 < 0 {
             Err((-r0) as ErrorNumber)
         } else {
