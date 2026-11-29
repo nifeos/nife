@@ -431,11 +431,12 @@ pub(crate) struct PciVirtualIoDevice {
     /// (`0x1040 + type`). The transport answers a driver's `DeviceID` read from it, since PCI
     /// config space has no such register.
     pub device_type: u32,
-    /// The device-specific config region (virtio spec 4.1.4.4's `DEVICE_CFG` capability), physical,
-    /// when the function carries one. A blk function keeps its capacity there (eight bytes at
-    /// offset 0, what `blk::SIZE` answers from); net, rng and console carry `None`. The mmio
-    /// transport's config area is at a fixed offset (0x100) instead.
-    pub device_config: Option<u64>,
+    /// The device-specific config region (virtio spec 4.1.4.4's `DEVICE_CFG` capability), its
+    /// physical address and its length in bytes, when the function carries one. A blk function
+    /// keeps its capacity there (eight bytes at offset 0, what `blk::SIZE` answers from) and its
+    /// `blk_size` at offset 20; net, rng and console carry `None`. The mmio transport's config
+    /// area is at a fixed offset (0x100) instead.
+    pub device_config: Option<(u64, u64)>,
     /// What a starter needs to draw a direct grant's register window
     /// (`driver_process_contract::virtual_io::register_window`): the four structures as the capability
     /// list names them, each BAR's base and size, and the MSI-X table and pending-bit array this
@@ -707,7 +708,10 @@ fn bring_up(
         resolve(&structures.interrupt_status)?,
     );
     // Optional per the spec; absent or unresolvable stays `None` rather than failing bring-up.
-    let device_config = structures.device.as_ref().and_then(resolve);
+    let device_config = structures
+        .device
+        .as_ref()
+        .and_then(|s| Some((resolve(s)?, s.length)));
     let direct = PciVirtualIoDirect {
         structures,
         bar_bases: core::array::from_fn(|n| {

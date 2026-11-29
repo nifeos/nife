@@ -7,10 +7,10 @@ of the capacity would pair one capacity's low half with another's high half.
 Expected to fail: the harness's `assert_eq!(generations[0], generations[1])`, on a run whose two
 generation reads differ.
 
-diff --git a/components/src/block_driver_roles.rs b/components/src/block_driver_roles.rs
---- a/components/src/block_driver_roles.rs
-+++ b/components/src/block_driver_roles.rs
-@@ -1335,3 +1335,3 @@ fn consistent_read(
+diff --git a/components/src/block_device_configuration.rs b/components/src/block_device_configuration.rs
+--- a/components/src/block_device_configuration.rs
++++ b/components/src/block_device_configuration.rs
+@@ -25,3 +25,3 @@ pub(crate) fn consistent_read(
          let value = read();
 -        (generation() == before).then_some(value)
 +        { let _ = (generation(), before); Some(value) }

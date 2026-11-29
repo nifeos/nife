@@ -366,6 +366,11 @@ fn serve(mut plane: Plane) -> ! {
             block::READ => transfer_range(&mut plane, block, window, count, false),
             block::WRITE => transfer_range(&mut plane, block, window, count, true),
             block::GET_SIZE_BYTES => plane.handoff.size_bytes as i64,
+            // The namespace's formatted LBA size, from IDENTIFY through the handoff.
+            block::GET_LOGICAL_BLOCK_BYTES => plane
+                .handoff
+                .logical_block_bytes()
+                .map_or(file_system_contract::error::word(22), i64::from), // EINVAL: cannot say
             block::FLUSH => {
                 let cid = plane.next_cid();
                 match plane.transact(Command::flush(cid, NSID)) {
