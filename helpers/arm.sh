@@ -9,7 +9,8 @@
 #     helpers/arm.sh <pull request number> --despite-lint "<why>"
 #
 # Refuses a draft, a pull request that is not open, and one wearing a hold label
-# (helpers/hold-labels.sh: `needs-architect`, `held-by-lane`, `held-for-red-trunk`), naming the label.
+# (helpers/hold-labels.sh: `needs-architect`, `held-by-lane`, `held-for-red-trunk`), naming the label,
+# and one whose `Held on` line names a pull request in any repository that has not merged, naming it.
 # Then it runs `script/queue-conflicts --pr <n>` (COE action 6, milestone 1054 (an entry that
 # conflicts with the queue is caught before it)) and refuses a pull request that conflicts with
 # `main` or an entry ahead of it, printing the check's report: each conflicting file and the entries
@@ -105,6 +106,16 @@ if [ "$(printf '%s' "$view" | jq -r '.isDraft')" = true ]; then
 fi
 if hold="$(printf '%s' "$view" | jq -r '.labels[]' | hold_label_of)"; then
 	echo "$me: NOT ARMED. #$pr carries \`$hold\`, which holds it out of the queue; the drain would dequeue it. Clear the hold first (script/record-ruling for an architect hold)." >&2
+	exit 1
+fi
+# The `Held on` line (nifeos/record:notes/held-on-line.md): the same check the required `architect
+# hold` runs, from the vendored copy, so a target in any repository that has not merged refuses here
+# before the queue would sit on a red check.
+if ! held="$(HELD_ON_BODY="$(printf '%s' "$view" | jq -r '.body')" \
+	"$here/../vendor/crate-workflows/helpers/held-on-check.sh" \
+	"$(printf '%s' "$view" | jq -r '.repository')" "$pr" 2>&1)"; then
+	echo "$me: NOT ARMED. #$pr carries a \`Held on\` line whose target has not merged:" >&2
+	printf '%s\n' "$held" | grep -v ' merged$' | sed 's/^/  /' >&2
 	exit 1
 fi
 

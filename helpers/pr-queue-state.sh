@@ -10,15 +10,18 @@
 #     pr_state_by_number <n>        pr_state_by_branch <branch>
 #
 # Each prints one JSON object on stdout and returns 0:
-#     { number, id, state, isDraft, headRefOid, labels: [name...], isInMergeQueue, autoMergeRequest }
+#     { number, id, state, isDraft, headRefOid, labels: [name...], isInMergeQueue, autoMergeRequest,
+#       body, repository }
+# `repository` is the base's `owner/name`, which a `Held on #N` line names (helpers/arm.sh).
 # A branch with no open pull request prints `null`. A failed or malformed answer returns 1.
 
-PR_STATE_FIELDS='number id state isDraft headRefOid labels(first:30){nodes{name}} autoMergeRequest{enabledAt} mergeQueueEntry{state}'
+PR_STATE_FIELDS='number id state isDraft headRefOid labels(first:30){nodes{name}} autoMergeRequest{enabledAt} mergeQueueEntry{state} body baseRepository{nameWithOwner}'
 PR_STATE_JQ='if .data.repository == null then error("GitHub gave no repository") else . end
 	| (.data.repository.pullRequest // .data.repository.pullRequests.nodes[0])
 	| if . == null then null else
 	  {number, id, state, isDraft, headRefOid, labels: [.labels.nodes[].name],
-	   isInMergeQueue: (.mergeQueueEntry != null), autoMergeRequest} end'
+	   isInMergeQueue: (.mergeQueueEntry != null), autoMergeRequest,
+	   body: (.body // ""), repository: .baseRepository.nameWithOwner} end'
 
 pr_state_by_number() {
 	psn_out="$(gh api graphql -F owner='{owner}' -F name='{repo}' -F n="$1" \

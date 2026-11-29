@@ -14,8 +14,11 @@ name: architect hold
 # to rung two: a required status check that fails for as long as the label is present, regardless
 # of who or what is driving the session.
 #
-# One job, one `gh api` call, no polling, no waiting on anything slow: read the PR's current
-# labels and fail if `needs-architect` is among them. That determinism is deliberate and not
+# The same check holds a pull request whose body carries a `Held on` line until every pull request
+# it names has merged (ruled 2026-11-29 UTC; nifeos/record:notes/held-on-line.md has the form).
+#
+# One job, a few `gh api` calls, no polling, no waiting on anything slow: read the PR's current
+# labels and body, and fail on a hold label or an unmerged target. That determinism is deliberate and not
 # incidental. This check becomes a required status check sitting in the exact merge queue that
 # PR #546 sat stuck in for two hours (fixed by PR #557, whose concurrency exemption this file
 # copies below) -- a slow or flaky required check is what jams that queue, and this one must never
@@ -32,8 +35,15 @@ on:
   # as a single API call either way, and a lane should be able to see this check's result on its own
   # PR while it is still a draft (this project's own convention, AGENTS.md's "a lane's first act is
   # a draft pull request"), rather than only once marked ready.
+  #
+  # `edited` is the body edit: a `Held on` line added or removed must flip the check the same way
+  # (nifeos/record:notes/held-on-line.md).
   pull_request:
-    types: [opened, reopened, synchronize, labeled, unlabeled, ready_for_review]
+    types: [opened, reopened, synchronize, edited, labeled, unlabeled, ready_for_review]
+  # The queue cannot take a pull request whose hold check is red, and nothing else reruns that check
+  # when a `Held on` target merges, so the `rerun` job below does, every 15 minutes.
+  schedule:
+    - cron: '*/15 * * * *'
   # **Required for the same reason ci.yml and verify.yml need it (read their headers).** A queued
   # pull request is tested on a `gh-readonly-queue/...` branch, which raises `merge_group` rather
   # than `pull_request`. A workflow that only listens for the latter never runs in the queue, so a
@@ -85,14 +95,15 @@ concurrency:
 
 jobs:
   hold:
+    if: github.event_name != 'schedule'
     # **This exact string is what goes into ruleset 19596094's `required_status_checks` once
     # someone with admin access adds it** (not done by this workflow's own PR -- see its
     # "What I need from you"). Keep it stable: renaming this job breaks the match the same way
     # verify.yml's header already warns about for a required check moved between workflows.
     name: architect hold (needs-architect label)
     runs-on: ubuntu-26.04-arm
-    # Reads one PR's labels over the API. No checkout, no toolchain, no cache: nothing here needs
-    # the repository's contents.
+    # Reads one PR's labels and body over the API. The one checkout is the vendored `Held on`
+    # parser, sparse; no toolchain, no cache.
     timeout-minutes: 5
     steps:
       # Resolves to the same PR number on both triggers, so the check step below has one path
@@ -164,3 +175,54 @@ jobs:
             exit 1
           fi
           echo "==> needs-architect not present"
+
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        id: checkout_first_1
+        if: always() && steps.pr.outputs.number
+        timeout-minutes: 2
+        continue-on-error: true  # outcome: re-raised
+        with:
+          sparse-checkout: vendor/crate-workflows/helpers
+          persist-credentials: false
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        timeout-minutes: 3
+        if: always() && steps.pr.outputs.number && steps.checkout_first_1.outcome != 'success'
+        with:
+          sparse-checkout: vendor/crate-workflows/helpers
+          persist-credentials: false
+      # always(): a label failure above still lists every target. The body is read live, so a
+      # rerun sees the body as it is now. One parser for every reader: vendor/crate-workflows.pin.
+      - name: Fail while a Held on line names a pull request that has not merged
+        if: always() && steps.pr.outputs.number
+        env:
+          GH_TOKEN: ${{ github.token }}
+          PR_NUMBER: ${{ steps.pr.outputs.number }}
+        run: vendor/crate-workflows/helpers/held-on-check.sh "${{ github.repository }}" "$PR_NUMBER"
+
+  rerun:
+    name: rerun released Held on holds
+    if: github.event_name == 'schedule' || github.event_name == 'workflow_dispatch'
+    runs-on: ubuntu-26.04-arm
+    timeout-minutes: 10
+    permissions:
+      contents: read
+      pull-requests: read
+      actions: write
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        id: checkout_first_2
+        timeout-minutes: 2
+        continue-on-error: true  # outcome: re-raised
+        with:
+          sparse-checkout: vendor/crate-workflows/helpers
+          persist-credentials: false
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        timeout-minutes: 3
+        if: steps.checkout_first_2.outcome != 'success'
+        with:
+          sparse-checkout: vendor/crate-workflows/helpers
+          persist-credentials: false
+      - name: Rerun the failed hold run of each pull request whose targets have all merged
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: vendor/crate-workflows/helpers/held-on-rerun.sh "${{ github.repository }}" architect-hold.yml
