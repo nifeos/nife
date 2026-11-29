@@ -612,6 +612,12 @@ fn a_rolled_back_run_leaves_no_record_past_its_first_page() {
         Err(Error::BadPointer),
         "MAP_INTO over an occupied third page must refuse",
     );
+    for k in 0..2 {
+        assert!(
+            mmu::translate_at(root, va + k * page_tables::PAGE_SIZE).is_none(),
+            "the rollback left page {k} of the run mapped",
+        );
+    }
 
     // The space maps another page where the run's second page was, then the run is revoked.
     let other = crate::memory_region::retype_page(frame_region).expect("retype other");
