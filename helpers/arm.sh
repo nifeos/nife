@@ -20,7 +20,7 @@
 #
 # It also refuses a head whose newest `lint` check run is skipped, failed or cancelled, or is still
 # running beside a skipped one, since GitHub counts a draft run's skip as passed. And it refuses a
-# head that the merge queue last removed for failed checks, unless a failed merge-group job's log
+# head that the merge queue has removed for failed checks, unless a failed merge-group job's log
 # (`gh run view <run> --log-failed`) matches a signature in helpers/known-flakes.tsv (ARM_KNOWN_FLAKES
 # replaces the list, for the selftest only); `--despite-failed-checks "<why>"` overrides after posting
 # the reason. After the conflict check it lints the pull request over the
@@ -169,16 +169,20 @@ esac
 # **A failure does not clear by waiting.** The queue removes an entry for `failed_checks`, and an
 # unchanged head usually fails the same way again: the entry ahead that it broke against has merged,
 # and its pull-request checks, which never saw that entry, still read green. On 2026-11-07 and 08
-# #3314 and #3336 went back three times each at one head and failed each time. The last removal
-# decides; its merge-group commit's last parent is the head it built. `--despite-failed-checks
-# "<why>"` arms anyway (a flake, say), after posting the reason on the pull request.
+# #3314 and #3336 went back three times each at one head and failed each time. Any such removal at
+# this head decides, not only the last removal: an entry that reached the queue again by another
+# path and was then dequeued by hand (`manual`) leaves the failure standing, as on #4184 on
+# 2026-11-29. A removal event names no head; its merge-group commit (`beforeCommit`) does, as its
+# last parent. The newest matching removal is the one whose group logs the flake check reads.
+# `--despite-failed-checks "<why>"` arms anyway (a flake, say), after posting the reason on the
+# pull request.
 if ! removal="$(gh api graphql -F owner='{owner}' -F name='{repo}' -F n="$pr" \
-	-f query="query(\$owner:String!,\$name:String!,\$n:Int!){repository(owner:\$owner,name:\$name){pullRequest(number:\$n){timelineItems(last:1,itemTypes:[REMOVED_FROM_MERGE_QUEUE_EVENT]){nodes{... on RemovedFromMergeQueueEvent{reason beforeCommit{oid parents(last:1){nodes{oid}}}}}}}}}" \
-	--jq '.data.repository.pullRequest.timelineItems.nodes[0] // {} | "\(.reason // "") \(.beforeCommit.oid // "-") \(.beforeCommit.parents.nodes[0].oid // "")"' 2>/dev/null)"; then
-	echo "$me: NOT ARMED. could not read #$pr's last merge queue removal." >&2
+	-f query="query(\$owner:String!,\$name:String!,\$n:Int!){repository(owner:\$owner,name:\$name){pullRequest(number:\$n){timelineItems(last:100,itemTypes:[REMOVED_FROM_MERGE_QUEUE_EVENT]){nodes{... on RemovedFromMergeQueueEvent{reason createdAt beforeCommit{oid parents(last:1){nodes{oid}}}}}}}}}" \
+	--jq "[.data.repository.pullRequest.timelineItems.nodes[] | select((.reason // \"\" | ascii_downcase) == \"failed_checks\" and .beforeCommit.parents.nodes[0].oid == \"$head\")] | last // {} | \"\\(.reason // \"\") \\(.beforeCommit.oid // \"-\") \\(.beforeCommit.parents.nodes[0].oid // \"\") \\(.createdAt // \"\")\"" 2>/dev/null)"; then
+	echo "$me: NOT ARMED. could not read #$pr's merge queue removals." >&2
 	exit 1
 fi
-read -r reason group built <<ENDREMOVAL
+read -r reason group built ejected <<ENDREMOVAL
 $removal
 ENDREMOVAL
 reason="$(printf '%s' "$reason" | tr '[:upper:]' '[:lower:]')"
@@ -215,10 +219,10 @@ if [ "$reason" = failed_checks ] && [ "$built" = "$head" ]; then
 		echo "$me: #$pr was removed for failed checks at this head, and the failure matches the known flake $matched; re-arming."
 	else
 		if [ -z "$despite_failed" ]; then
-			echo "$me: NOT ARMED. the merge queue last removed #$pr for failed checks at this same head, $head, so it would fail again. No failed merge-group job matches a known flake in helpers/known-flakes.tsv. Read the merge-group log, push a fix and arm again; or, for a flake, record it and add its signature there, or arm with --despite-failed-checks \"<why>\"." >&2
+			echo "$me: NOT ARMED. the merge queue already removed #$pr for failed checks at this same head, $head${ejected:+ (at $ejected)}, so it would fail again. No failed merge-group job matches a known flake in helpers/known-flakes.tsv. Read the merge-group log, push a fix and arm again; or, for a flake, record it and add its signature there, or arm with --despite-failed-checks \"<why>\"." >&2
 			exit 1
 		fi
-		if ! gh pr comment "$pr" --body "Armed again at \`$head\`, which the merge queue last removed for failed checks, with \`helpers/arm.sh --despite-failed-checks\`. Why: $despite_failed" >/dev/null 2>&1; then
+		if ! gh pr comment "$pr" --body "Armed again at \`$head\`, which the merge queue already removed for failed checks, with \`helpers/arm.sh --despite-failed-checks\`. Why: $despite_failed" >/dev/null 2>&1; then
 			echo "$me: NOT ARMED. could not post the reason for arming over the failed checks on #$pr." >&2
 			exit 1
 		fi

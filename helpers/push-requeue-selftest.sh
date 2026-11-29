@@ -8,9 +8,9 @@
 # directly, so `autoMergeRequest` stays null) unless STUB_MERGE_NOOP is set, which makes the re-arm a
 # no-op and is the falsification: with it set, the re-arm cases must fail. Every call is logged to
 # $tmp/log so the order (dequeue, push, merge) can be asserted. The head is always `h1`. Its `lint`
-# check runs come from $tmp/lint (default: one passed run) and the last queue removal from
-# $tmp/removal ("reason group-commit built-head"), and `runlog` is what `gh run view --log-failed` prints for
-# the group's one failed run, as helpers/arm.sh's `--jq` would print them, since the stub applies no filter.
+# check runs come from $tmp/lint (default: one passed run). The queue removals come from $tmp/removals,
+# the GraphQL reply that helpers/arm.sh's own `--jq` filter then reads, so a case proves which removal
+# it picks. `runlog` is what `gh run view --log-failed` prints for the group's one failed run.
 
 here="$(CDPATH='' cd -- "$(dirname -- "$0")" && pwd)"
 root="$(dirname "$here")"
@@ -45,7 +45,12 @@ case "$*" in
 	f=.; prev=; for a in "$@"; do [ "$prev" = --jq ] && f=$a; prev=$a; done
 	get jobs | jq -r "$f" ;;
 "api repos/"*"/actions/jobs/9/logs") get joblog ;;
-*timelineItems*) get removal || echo ' ' ;;
+*timelineItems*)
+	f=.; prev=; for a in "$@"; do [ "$prev" = --jq ] && f=$a; prev=$a; done
+	# GitHub returns only the newest `last:N` removals, so the stub does too.
+	n="$(printf '%s' "$*" | sed -n 's/.*timelineItems(last:\([0-9]*\).*/\1/p')"
+	{ get removals || echo '{"data":{"repository":{"pullRequest":{"timelineItems":{"nodes":[]}}}}}'; } |
+		jq --argjson n "${n:-100}" '.data.repository.pullRequest.timelineItems.nodes |= .[-$n:]' | jq -r "$f" ;;
 "api repos/"*"/issues/"*) # a Held on target: $d/issue-<owner>-<repo>-<n> holds its JSON
 	t="${2#repos/}"; f="$d/issue-$(printf '%s' "$t" | sed 's#/issues/#-#; s#/#-#g')"
 	[ -e "$f" ] || exit 1
@@ -122,7 +127,7 @@ state() { # queued auto labels draft
 	rm -f "$tmp/log" "$tmp/noPR"
 	printf '%s\n' "$1" >"$tmp/queued"; printf '%s\n' "$2" >"$tmp/auto"
 	printf '%s\n' "$3" >"$tmp/labels"; printf '%s\n' "$4" >"$tmp/draft"
-	rm -f "$tmp/lint" "$tmp/removal" "$tmp/runlog" "$tmp/body" "$tmp"/issue-*
+	rm -f "$tmp/lint" "$tmp/removals" "$tmp/runlog" "$tmp/body" "$tmp"/issue-*
 }
 logged() { grep -qF -- "$1" "$tmp/log" 2>/dev/null; }
 check() { # name command-that-must-succeed
@@ -319,9 +324,15 @@ run "held on an unreadable target refused" nonzero "nifeos/nife#8 HOLDS: could n
 state false false "" false
 run "unreadable lint refuses" nonzero "could not read the lint check" -- env STUB_CHECKS_FAIL=1 "$root/helpers/arm.sh" 42
 
-# Then the last queue removal: failed checks at this same head refuse; at an older head, or for
-# another reason, arming goes ahead. --despite-failed-checks posts its reason first.
-removal() { printf '%s\n' "$1" >"$tmp/removal"; }
+# Then the queue removals: failed checks at this same head refuse, even when a later removal of the
+# same head was by hand; at an older head, or for another reason only, arming goes ahead.
+# --despite-failed-checks posts its reason first. Each argument is one removal, oldest first:
+# "reason group-commit built-head".
+removal() {
+	for r in "$@"; do printf '%s\n' "$r"; done | jq -R -s -c '
+		{data: {repository: {pullRequest: {timelineItems: {nodes: [split("\n")[] | select(. != "") | split(" ")
+		 | {reason: .[0], createdAt: "2026-11-29T03:50:28Z", beforeCommit: {oid: .[1], parents: {nodes: [{oid: .[2]}]}}}]}}}}}' >"$tmp/removals"
+}
 state false false "" false; removal "failed_checks g1 h1"
 run "re-arm at a failed head refused" nonzero "same head" -- "$root/helpers/arm.sh" 42
 check "failed head: merge never called" sh -c "! grep -q 'pr merge' '$tmp/log'"
@@ -362,6 +373,11 @@ record="$(python3 "$root/helpers/record_root.py")"
 check "every known flake names a record that exists" sh -c "grep '^[^#]' '$here/known-flakes.tsv' | while IFS='	' read -r n s r; do [ -n \"\$s\" ] && { [ -e '$root/'\"\$r\" ] || [ -e '$record/'\"\$r\" ]; } || { echo \"known-flakes.tsv: \$n: no signature, or no record at \$r\" >&2; exit 1; }; done"
 state false false "" false; removal "manual g1 h1"
 run "removed by hand at this head arms" 0 "armed" -- "$root/helpers/arm.sh" 42
+state false false "" false; removal "failed_checks g1 h1" "manual g2 h1"
+run "failed, then removed by hand, at this head: refused" nonzero "already removed #42 for failed checks at this same head, h1 (at 2026-11-29T03:50:28Z)" -- "$root/helpers/arm.sh" 42
+check "failed, then removed by hand: merge never called" sh -c "! grep -q 'pr merge' '$tmp/log'"
+state false false "" false; removal "failed_checks g1 h0" "manual g2 h1"
+run "failed at an older head, removed by hand at this one: armed" 0 "armed" -- "$root/helpers/arm.sh" 42
 state false false "" false; removal "failed_checks g1 h1"
 run "failed-checks override arms" 0 "armed" -- "$root/helpers/arm.sh" 42 --despite-failed-checks "a runner died mid-job"
 check "failed-checks override: reason commented, then merge" awk '/pr comment 42/{c=NR} /a runner died mid-job/{w=NR} /pr merge 42/{m=NR} END{exit !(c && w && c<m)}' "$tmp/log"
