@@ -9,7 +9,10 @@
 //! # BUGS
 //! - The DHCP wait has no bound; a boot with no lease ends on the `waiting` line, before any
 //!   `frames` line, so such a boot counts no frames.
-//! - The peer is baked into the image (`NIFE_NETWORK_BENCH_PEER`); another peer is a rebuild.
+//! - The peer is baked into the image (`NIFE_NETWORK_BENCH_PEER`); another peer is a rebuild. So is
+//!   an I219's advertised speed (`NIFE_NETWORK_BENCH_SPEED`, [`crate::e1000e::ADVERTISED_SPEEDS`]).
+
+use ::e1000e::platform_controller_hub::sequence::AdvertisedSpeeds;
 
 use crate::user::e1000e_service::{self as service, Absent};
 use crate::{arch, println};
@@ -30,6 +33,14 @@ pub fn run() -> ! {
         },
         arch::timer::frequency(),
         PEER.unwrap_or("none"),
+    );
+    println!(
+        "network-bench: autoneg   : advertising {}",
+        match crate::e1000e::ADVERTISED_SPEEDS {
+            AdvertisedSpeeds::HundredMegabitsPerSecondOnly => "100 Mbit/s only (an I219 reads it)",
+            AdvertisedSpeeds::TenMegabitsPerSecondOnly => "10 Mbit/s only (an I219 reads it)",
+            _ => "every speed",
+        }
     );
     let verdict = measure();
     println!("network-bench: verdict {verdict}");
