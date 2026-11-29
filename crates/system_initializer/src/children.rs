@@ -1068,6 +1068,9 @@ pub(super) fn announce_tree_report(console: u64, kind: u64, w1: u64) {
             None,
         ),
         (file_system_contract::READY, _) => (b"supervision: a supervised program is ready", None),
+        (driver_process_contract::clock::READY, _) => {
+            (b"supervision: the clock service is ready", None)
+        }
         (REPORT_SERVER_RAN, attempt) => (b"supervision: a supervised program ran, attempt ", Some(attempt)),
         (REPORT_SUP_SAW_DEATH, label) => (b"supervision: a death in the tree, label ", Some(label)),
         (REPORT_SUP_GAVE_UP, restarts) => (b"supervision: gave up after restarts: ", Some(restarts)),

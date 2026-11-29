@@ -1602,6 +1602,7 @@ dependencies = [
  "boot_slot",
  "byte_sink_contract",
  "capability_manifest_note",
+ "clock_contract",
  "credential_contract",
  "domain_name_resolution_contract",
  "driver_process_contract",
