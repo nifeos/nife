@@ -146,3 +146,39 @@ is QEMU's and says nothing about the I219, since the emulator's user-mode networ
 acknowledgments advertise 4096 to 8191 bytes, because the client drains 4 KiB per call and the
 stack acknowledges as it drains. The wired run on xenon is what the milestone's numbers are judged
 by.
+
+## The wired run with a 65,535-byte window
+
+The wired run's NIC, cabling, peer and capture, booted from milestone 1183's tree. The transfer ran
+on 2026-11-29 (UTC), a few hours after the runs above, and sits beside them for the comparison.
+
+| item | value |
+|---|---|
+| nife commit | `3da66f012c2df56fd2259ab5b55cec5cbf1b41a2` |
+| crate | `partsfoundry/e1000e@f2a8969881374e682d25bb221f3b4e53665ae1d2`, 64 receive descriptors |
+| build | `cargo xtask network-bench --stage-only --peer 192.168.8.206:9494` from a clean tree |
+| image SHA-256 | `BOOTX64.EFI`, `dcd669643254821bbb55a8c7b77c620c4689d8fe8bc29cef594a05476eda80da` |
+| transfer | about 01:32 UTC |
+| log | `wired-run-1183.log`, SHA-256 `7c58a81db416c503968f6582a773f3a2bd63199c7d55c2164adec678f19ce9f3` |
+| peer capture | 10,749,340 bytes, SHA-256 `71d66754336c1c1189bf6942f421298adaf4b8ce418f85330fd6c9a42b153ad1`, not in the tree |
+| capture summary | `wired-run-1183-peer-capture.txt`, SHA-256 `ac1c792d54f3c47340d7a0955954091308ce63094f20e445617dfeedc1e0dc5a` |
+| link check | `Up { speed: OneGigabitPerSecond, is_full_duplex: true }` |
+| frames after the transfer | 71841 received, 35594 transmitted, 0 CRC errors, 0 missed |
+| verdict | `LEASED-AND-MEASURED`, 104857600 bytes in 0.890 s = 941.639 Mbit/s |
+
+The log is as captured, with the same addresses kept. 941.6 Mbit/s is 1.77 times the 532.6 above,
+and 99.2% of the 949.3 Mbit/s that TCP can carry on a gigabit line, where each 1460-byte segment
+costs 1538 bytes of wire time.
+
+The line is the bound now, and the window is not:
+
+- xenon's SYN offers 65535 bytes at window scale 0, so no peer has to honor scaling.
+- That window over the peer's p50 round trip, 65535 bytes per 490 us, allows about 1070 Mbit/s,
+  more than the line carries.
+- The peer still stops with less than one segment of room in 6,480 of 7,016 pauses. That is what a
+  window larger than the line needs looks like: the extra bytes queue on the way to xenon. The
+  round trip grew from 243 us at p50 to 490 us, which is the time to drain that queue at line rate.
+- The window is filled by bytes in flight, not by bytes xenon has not read. xenon's own `room`
+  averages 61,762 of 65,535 bytes, and its `advertised` p50 is the full 65535.
+- xenon keeps the line's pace: segments arrive 8 to 15 us apart (`gap`), `to reply` is 15 us or
+  less at p99, and the peer sends within 6 us (p50) of an acknowledgment reaching it.
