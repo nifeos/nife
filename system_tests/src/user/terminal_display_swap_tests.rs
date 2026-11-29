@@ -62,7 +62,7 @@ struct Reserve(u64);
 
 impl Reserve {
     fn lend(&self) -> Option<u64> {
-        crate::memory_region::split(self.0, s::SWAP_RESERVE_PAGES)
+        crate::memory_region::split(self.0, s::SWAP_RESERVE_PAGES).ok()
     }
 }
 

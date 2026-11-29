@@ -11,9 +11,9 @@ use super::{IPC_TABLES, State, ThreadId, current_thread_id};
 /// space named by `aspace_name` and set the user `entry` and stack pointer `user_sp`.
 ///
 /// The space stays in the registry and keeps its name; the thread keeps a copy of what the context
-/// switch reads, and the registry records the holder, which refuses a second one (`WrongObject`).
+/// switch reads, and the registry records the holder, which refuses a second one (`WrongState`).
 /// Threads share a space by joining its process instead. Refuses anything but an `Embryo` with
-/// `WrongObject`, so a running thread is never reconfigured under itself; checked before a stale
+/// `WrongState`, so a running thread is never reconfigured under itself; checked before a stale
 /// space name answers `NoSuchSlot`, and again under both locks.
 pub fn configure_thread_control_block(
     tid: ThreadId,
@@ -29,7 +29,7 @@ pub fn configure_thread_control_block(
 /// authority), option 4): once it runs it may read `PMCCNTR_EL0` (aarch64) or the `cycle` CSR
 /// (riscv64) from user mode. `x86_64` lets every thread read the TSC, a stated exception to §19.
 ///
-/// Refuses a non-embryo with `WrongObject`, which keeps the grant a field of the spawn manifest
+/// Refuses a non-embryo with `WrongState`, which keeps the grant a field of the spawn manifest
 /// rather than something a running program can ask for. One-way. No system call method reaches it yet
 /// (`moho_abi::thread_control_block` says why none is minted). `#[inline(never)]` keeps it out of the
 /// bytes `script/fastpath-footprint` bounds.
@@ -44,7 +44,7 @@ pub fn grant_cycle_counter(tid: ThreadId) -> Result<(), moho_abi::Error> {
         .get_mut(tid)
         .ok_or(moho_abi::Error::NoSuchSlot)?;
     if t.handshake.state != State::Embryo {
-        return Err(moho_abi::Error::WrongObject);
+        return Err(moho_abi::Error::WrongState);
     }
     t.cycle_counter_grant = true;
     Ok(())
@@ -101,7 +101,7 @@ pub fn configure_thread_control_block_with_thread_pointer(
         let sched = guard.as_ref().ok_or(moho_abi::Error::NoSuchSlot)?;
         let t = sched.threads.get(tid).ok_or(moho_abi::Error::NoSuchSlot)?;
         if t.handshake.state != State::Embryo {
-            return Err(moho_abi::Error::WrongObject); // only an unstarted TCB may be configured
+            return Err(moho_abi::Error::WrongState); // only an unstarted TCB may be configured
         }
     }
 
@@ -120,7 +120,7 @@ pub fn configure_thread_control_block_with_thread_pointer(
             .get_mut(tid)
             .ok_or(moho_abi::Error::NoSuchSlot)?;
         if t.handshake.state != State::Embryo {
-            return Err(moho_abi::Error::WrongObject);
+            return Err(moho_abi::Error::WrongState);
         }
         t.space = Some(bound);
         t.entry = (entry, user_sp);
@@ -134,9 +134,10 @@ pub fn configure_thread_control_block_with_thread_pointer(
 /// process `pid` and set its entry, stack and thread pointer, so it runs in the process's space
 /// with the process's capability table. Returns the thread's current-CPU page address.
 ///
-/// `Gone` for a process that has ended; `OutOfMemory` when the process has no thread page left;
-/// `WrongObject` for a thread that is not an unconfigured embryo or that carries a slot the
-/// process's table already holds (`process::join`). Nothing changes on a refusal.
+/// `Gone` for a process that has ended; `TableFull` when the process has no thread page left;
+/// `WrongState` for a thread that is not an unconfigured embryo; `SlotOccupied` for one that
+/// carries a slot the process's table already holds (`process::join`). Nothing changes on a
+/// refusal.
 ///
 /// Name: provisional (milestone 812's lane, 2026-10-10 UTC).
 pub fn configure_thread_control_block_joining(
@@ -152,13 +153,13 @@ pub fn configure_thread_control_block_joining(
     // The thread page first, because the registry's lock ranks above `IPC_TABLES`.
     let space = super::process::space_name_of(pid).ok_or(moho_abi::Error::Gone)?;
     let (slot, page, kernel_va) =
-        crate::user::take_thread_page(space).ok_or(moho_abi::Error::OutOfMemory)?;
+        crate::user::take_thread_page(space).ok_or(moho_abi::Error::TableFull)?;
     let joined = (|| {
         let mut guard = IPC_TABLES.lock();
         let sched = guard.as_mut().ok_or(moho_abi::Error::NoSuchSlot)?;
         let t = sched.threads.get(tid).ok_or(moho_abi::Error::NoSuchSlot)?;
         if t.handshake.state != State::Embryo || t.space.is_some() {
-            return Err(moho_abi::Error::WrongObject); // only an unconfigured embryo joins
+            return Err(moho_abi::Error::WrongState); // only an unconfigured embryo joins
         }
         let bound = super::process::join(sched, tid, pid)?;
         let t = sched
@@ -206,7 +207,7 @@ pub fn current_thread_pointer() -> u64 {
 /// An embryo takes it at its first switch in. The caller takes it now, the field and the register
 /// (through `frame`, the frame it returns through) under one hold of `IPC_TABLES`, since on aarch64
 /// a switch between the two writes would save the old register over the new field. Any other
-/// started thread is refused with `WrongObject` (nifeos/record:notes/thread-pointer.md).
+/// started thread is refused with `WrongState` (nifeos/record:notes/thread-pointer.md).
 ///
 /// `BadPointer` for a value [`is_thread_pointer`] refuses, before anything changes.
 ///
@@ -232,7 +233,7 @@ pub fn set_thread_pointer(
         t.thread_pointer = value;
         crate::arch::thread_pointer::set_live(frame, value);
     } else {
-        return Err(moho_abi::Error::WrongObject);
+        return Err(moho_abi::Error::WrongState);
     }
     Ok(())
 }

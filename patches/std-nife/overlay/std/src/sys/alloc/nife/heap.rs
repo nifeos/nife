@@ -82,7 +82,11 @@ pub(super) fn grow(inner: &mut Inner, need: u64) -> bool {
         let virtual_address = start + got * PAGE_BYTES;
         // SAFETY: plain system call; the kernel validates the slot, the address, and the budget.
         let code = unsafe {
-            rt::trap_call(moho_abi::system_call::memory_region::map(rt::MEMORY_REGION_SLOT, virtual_address))[0]
+            rt::trap_call(moho_abi::system_call::memory_region::map(
+                rt::MEMORY_REGION_SLOT,
+                virtual_address,
+                moho_abi::address_space::MAP_READ_WRITE,
+            ))[0]
                 as i64
         };
         if code != 0 {

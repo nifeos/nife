@@ -94,7 +94,7 @@ fn a_budget_without_enumerate_is_refused_and_an_unknown_record_is_refused_first(
     assert!(!usage::is_known(usage::CHILDREN + 1));
     assert_eq!(
         call(view, moho_abi::memory_region::USAGE, usage::CHILDREN + 1),
-        Error::BadMethod as i64
+        Error::InvalidArgument as i64
     );
 
     // A reclaimed region's view is stale, and says `Gone` rather than answering zero.

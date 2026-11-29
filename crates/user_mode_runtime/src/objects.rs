@@ -9,7 +9,7 @@
 
 use moho_abi::system_call as typed;
 
-use crate::system_call::{invoke, trap_call};
+use crate::system_call::trap_call;
 
 /// **Map the `PageFrame` capability in `frame_slot` at `virtual_address`**, drawing the page tables from the untyped
 /// in `memory_region_slot`. `true` if the page is now there.
@@ -33,7 +33,11 @@ pub fn map_page_frame(
         trap_call(typed::page_frame::map(
             frame_slot,
             virtual_address,
-            writable,
+            if writable {
+                moho_abi::address_space::MAP_READ_WRITE
+            } else {
+                moho_abi::address_space::MAP_READ_ONLY
+            },
             memory_region_slot,
         ))[0]
             == 0
@@ -41,9 +45,10 @@ pub fn map_page_frame(
 }
 
 /// Whether a capability is in `slot`, without touching whatever it names.
-/// Invoke a method number no object type defines, so the call can only be refused, and read
-/// *which* refusal came back: an empty slot answers `NoSuchSlot`, and a real object answers
-/// `BadMethod`, a refusal from something that exists.
+/// Ask the slot for `memory_region::USAGE`'s size, a read that changes nothing, and read *which*
+/// answer came back: an empty slot answers `NoSuchSlot`, a region answers its size, and any other
+/// object answers `WrongObject`, a refusal from something that exists. A method number no object
+/// defines cannot serve as the probe, since the kernel faults the caller for one.
 ///
 /// One copy for every program that probes a slot before it uses it, rather than one per program:
 /// a pure wrapper over a system call, the shape the crate root describes.
@@ -52,13 +57,16 @@ pub fn map_page_frame(
 /// question 2). His words: "Ratify ... `is_granted`." Refused `holds_capability` (the
 /// boolean-predicate worklist had already given this probe its `is_` shape).
 ///
-/// Relies on the kernel answering an unknown method on a held slot with `BadMethod` and on an
-/// empty slot with `NoSuchSlot`, which is what tells the two apart.
+/// Relies on the kernel resolving the slot before it checks the object's kind, so an empty slot
+/// answers `NoSuchSlot` whatever it would otherwise have been asked.
 pub fn is_granted(slot: u64) -> bool {
-    /// A method number no object type defines, so the invocation can only ever be refused.
-    const NO_SUCH_METHOD: u64 = 0xffff;
-    // SAFETY: a system call that cannot succeed; the kernel validates the slot before the method.
-    let r = unsafe { invoke(slot, NO_SUCH_METHOD, 0, 0, 0) };
+    // SAFETY: `svc`/`ecall`. A read of a region's size, which changes nothing in any object.
+    let r = unsafe {
+        trap_call(typed::memory_region::usage(
+            slot,
+            moho_abi::usage::SIZE_PAGES,
+        ))[0] as i64
+    };
     r != moho_abi::Error::NoSuchSlot as i64
 }
 
@@ -99,8 +107,9 @@ pub fn slice_page_frame(frame_slot: u64, first: u64, count: u64) -> i64 {
 
 /// `RETYPE_OBJECT` one page out of the untyped in `region` into a kernel object of
 /// `object_type` (see [`moho_abi::object_type`]). Returns the slot holding a full-rights capability to the new
-/// object, or a negative `moho_abi::Error` (`BadMethod` for an unknown `object_type`, `OutOfMemory` when the
-/// untyped or either table is exhausted).
+/// object, or a negative `moho_abi::Error` (`OutOfMemory` when the untyped is exhausted,
+/// `SystemTableFull` when the kernel's table for the kind is full, `TableFull` when the caller's
+/// is). An unknown `object_type` faults the caller (`moho_abi::fault::EVENT_ARGUMENT`).
 ///
 /// Name: ratified 2026-10-08 (calef, #1842, milestone 139 (drive the unsafe count down) round 9's
 /// question 2), with [`retype_into_page_frame`]. His words: "`retype_into_page_frame` and
@@ -136,8 +145,8 @@ pub fn split_memory_region(memory_region_slot: u64, pages: u64) -> i64 {
 
 /// `DESTROY` the region in `memory_region_slot`: reclaim it and every object retyped from it
 /// (object revocation, the region-owner's half). `0` on success; a negative `moho_abi::Error`
-/// (`NotPermitted` while a live thread still occupies it, or if it has been `SPLIT` into children,
-/// or without `WRITE`).
+/// (`WrongState` while a live thread still occupies it, or if it has been `SPLIT` into children;
+/// `NotPermitted` without `WRITE`).
 ///
 /// Name: ratified 2026-10-08 (calef, #1842, milestone 139 (drive the unsafe count down) round 9's
 /// question 2). His words: "Ratify `split_memory_region`, `destroy_memory_region`,
@@ -151,7 +160,7 @@ pub fn destroy_memory_region(memory_region_slot: u64) -> i64 {
 
 /// `USAGE`: how many pages of the region in `memory_region_slot` are spent on `record`, one of
 /// [`moho_abi::usage`]'s selectors. The page count, or a negative `moho_abi::Error` (`NotPermitted` without
-/// `ENUMERATE`, `BadMethod` for an unknown record).
+/// `ENUMERATE`). An unknown record faults the caller (`moho_abi::fault::EVENT_ARGUMENT`).
 ///
 /// Name: ratified 2026-11-20 (UTC). The method and its object, the shape [`split_memory_region`] has.
 pub fn memory_region_usage(memory_region_slot: u64, record: u64) -> i64 {
@@ -179,6 +188,7 @@ pub fn map_memory_region_page(memory_region_slot: u64, virtual_address: u64) -> 
         trap_call(typed::memory_region::map(
             memory_region_slot,
             virtual_address,
+            moho_abi::address_space::MAP_READ_WRITE,
         ))[0] as i64
     }
 }
@@ -221,15 +231,15 @@ pub fn address_space_layout_into(
         trap_call(typed::address_space::map_into(
             virtual_address_space_slot,
             virtual_address,
-            frame_slot,
             mode,
+            frame_slot,
         ))[0] as i64
     }
 }
 
 /// `UNMAP`: take the page at `virtual_address` out of the address space named by
-/// `virtual_address_space_slot`. `0` on success; a negative `moho_abi::Error` (`BadPointer` when no
-/// page is mapped there, `NotPermitted` without `WRITE`).
+/// `virtual_address_space_slot`. `0` on success; a negative `moho_abi::Error` (`InvalidArgument`
+/// when no page is mapped there, `NotPermitted` without `WRITE`).
 ///
 /// Safe for the reason [`address_space_layout_into`] is: the kernel checks the capability's `WRITE`
 /// and the address, and changes nothing on a refusal. A caller that still reads the page afterward

@@ -90,7 +90,7 @@ fn sbi_system_reset(reset_type: usize) -> isize {
 }
 
 /// Ask the firmware for a cold reboot, printing each attempt prefixed with `marker`, and return
-/// the refusal as a `moho_abi::Error` only if firmware says no.
+/// the reason (`moho_abi::reboot::RESET_NOT_SUPPORTED` and its kin) only if firmware says no.
 ///
 /// The arch reboot contract: one line per route before trying it, drained to the wire, then the
 /// firmware's error after. Called by the rebooting soak and `kernel::reboot::restart`. See
@@ -98,7 +98,7 @@ fn sbi_system_reset(reset_type: usize) -> isize {
 ///
 /// Name: provisional (milestone 249 (the boot lottery is sampled by a person walking to the
 /// board)): calef names public items.
-pub fn reboot(marker: &str) -> moho_abi::Error {
+pub fn reboot(marker: &str) -> u64 {
     crate::println!(
         "{marker} attempt 1 of 1: SBI SRST system_reset, reset type 1 (cold reboot). The next thing \
          this console should show is the firmware's banner."

@@ -274,11 +274,12 @@ fn two_records_walk_the_same_domain_in_the_same_order() {
 
 /// An unknown record is refused, and refused loudly.
 ///
-/// A selector this kernel does not answer gets `BadMethod`, as an unknown method word does, since
-/// the selector is part of the method's name. A silent default would hand a program built against
-/// a later kernel a well-formed number meaning something else. Two unknown values, the two ways one
-/// arrives: one past the last known record (a later kernel's reader), and a wild value (a register
-/// that held something else).
+/// A selector this kernel does not answer is outside the values `SURVEY` defines for its record
+/// word, so the dispatcher faults a user caller (`moho_abi::fault::EVENT_ARGUMENT`), and this
+/// kernel-side call, which skips the dispatcher, gets `InvalidArgument`. A silent default would
+/// hand a program built against a later kernel a well-formed number meaning something else. Two
+/// unknown values, the two ways one arrives: one past the last known record (a later kernel's
+/// reader), and a wild value (a register that held something else).
 #[test_case]
 fn an_unknown_record_is_refused_rather_than_defaulted() {
     let domain = Domain::build();
@@ -288,7 +289,7 @@ fn an_unknown_record_is_refused_rather_than_defaulted() {
         let (r0, tid, word) = survey_record(viewer, 0, bad);
         assert_eq!(
             r0,
-            Error::BadMethod as i64,
+            Error::InvalidArgument as i64,
             "record {bad} was answered instead of refused",
         );
         assert_eq!(
@@ -328,7 +329,7 @@ fn an_unknown_record_is_refused_even_when_the_domain_is_empty() {
     let (r0, ..) = survey_record(viewer, 0, UNKNOWN_RECORD);
     assert_eq!(
         r0,
-        Error::BadMethod as i64,
+        Error::InvalidArgument as i64,
         "an unknown record against an empty domain answered DONE, which a caller prints as \
          'nothing here'",
     );
@@ -339,11 +340,12 @@ fn an_unknown_record_is_refused_even_when_the_domain_is_empty() {
 /// **The capability is still the whole of the authority**, and the selector cannot be used to get
 /// around it or to probe with.
 ///
-/// A send-only holder asking for a record that does not exist gets `NotPermitted`, not `BadMethod`:
-/// the rights check runs first, so the refusal says "you may not look" and never leaks which
-/// selectors this kernel answers to somebody who was not allowed to ask. The placement record adds
-/// no authority of its own, which is the claim §150 (how does a thread's CPU time reach userspace?) already weighed for a continuous counter and
-/// which a bounded value written once is strictly less than.
+/// A send-only holder asking for a record that does not exist gets `NotPermitted`, not
+/// `InvalidArgument`, on this kernel-side path: the rights check runs first, so the refusal says
+/// "you may not look" and never leaks which selectors this kernel answers to somebody who was not
+/// allowed to ask. The placement record adds no authority of its own, which is the claim §150 (how
+/// does a thread's CPU time reach userspace?) already weighed for a continuous counter and which a
+/// bounded value written once is strictly less than.
 #[test_case]
 fn a_viewer_without_enumerate_is_refused_before_the_record_is_read() {
     let domain = Domain::build();

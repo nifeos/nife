@@ -39,14 +39,20 @@ pub fn interrupt_acknowledge(interrupt_slot: u64) -> i64 {
 
 /// **Invoke the reboot object in `slot`**: `moho_abi::reboot::REBOOT`. Restarting the machine is a
 /// kernel object the first process hands out, so only a holder can ask.
-/// Does not return when the reset works. When it does return, the answer is negative: an
-/// `moho_abi::Error`: one of the four `Reset…` errors (`moho_abi::Error::ResetDenied` and its kin) when the firmware
-/// refused, `NoSuchSlot` when nothing is held there.
+/// Does not return when the reset works. When it does return, the answer is either positive, one
+/// of the four reasons in `moho_abi::reboot` (`NO_RESET_MECHANISM` to `RESET_DID_NOT_HAPPEN`) the
+/// kernel answers in word 1 of a call that did not restart the machine, or a negative
+/// `moho_abi::Error` (`NoSuchSlot` when nothing is held there).
 ///
 /// Name: ratified 2026-11-20 (UTC); first minted, milestone 805's lane, 2026-10-06 (UTC).
 pub fn reboot(slot: u64) -> i64 {
     // SAFETY: `svc`/`ecall`. The kernel validates the capability before it touches the firmware.
-    unsafe { trap_call(typed::reboot::reboot(slot))[0] as i64 }
+    let words = unsafe { trap_call(typed::reboot::reboot(slot)) };
+    if words[0] == 0 {
+        words[1] as i64
+    } else {
+        words[0] as i64
+    }
 }
 
 /// **Write one byte to an x86 I/O port.** Not a system call: `out` is an instruction,

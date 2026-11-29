@@ -87,7 +87,10 @@ pub fn run() -> ! {
              bench can fetch its next image."
         );
         let refused = crate::reboot::cold_reset("storage-matrix:");
-        println!("storage-matrix: every reset route was refused ({refused:?})");
+        println!(
+            "storage-matrix: every reset route was refused ({})",
+            crate::reboot::reason_name(refused)
+        );
     }
     println!("storage-bench: done, halting.");
     arch::halt(arch::HaltReason::measurement_boot());

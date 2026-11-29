@@ -128,14 +128,14 @@ fn a_foreign_endpoint_cannot_reap_or_survey_a_child_it_does_not_supervise() {
 
     // And REAP through the real supervisor collects the corpse, retried across the one context
     // switch in which a just-dead corpse still stands on its own kernel stack and the reclaim
-    // answers `NotPermitted` (`supervision_tests` and `reap_tests` explain the window).
+    // answers `WrongState` (`supervision_tests` and `reap_tests` explain the window).
     let mut reaped = call(owner, moho_abi::rendezvous::REAP, child, 0, 0);
     super::wait_for(|| {
-        if reaped != Err(Error::NotPermitted) && reaped != Err(Error::StillAlive) {
+        if reaped != Err(Error::WrongState) && reaped != Err(Error::StillAlive) {
             return true;
         }
         reaped = call(owner, moho_abi::rendezvous::REAP, child, 0, 0);
-        reaped != Err(Error::NotPermitted) && reaped != Err(Error::StillAlive)
+        reaped != Err(Error::WrongState) && reaped != Err(Error::StillAlive)
     });
     assert_eq!(
         reaped,

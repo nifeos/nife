@@ -193,7 +193,7 @@ pub(super) fn spawn_progenitor_shaped(
     let thread_control_block_region =
         crate::memory_region::create(2).expect("no region for a thread control block");
     let tid = sched::create_thread_control_block(thread_control_block_region)
-        .unwrap_or_else(|| panic!("no thread control block for {name}"));
+        .unwrap_or_else(|_| panic!("no thread control block for {name}"));
     let slot = sched::thread_control_block_insert_capability(
         tid,
         crate::capability_object::memory_region_capability_rights(budget, budget_rights),

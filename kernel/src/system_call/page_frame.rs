@@ -8,10 +8,10 @@ use super::*;
 use crate::arch::mmu;
 
 /// `PageFrame::MAP`: map the whole run the frame in `slot` names at consecutive pages from `va` in
-/// the caller's own space, read/write if `writable` is nonzero, with page tables retyped from the
-/// region in `ut_slot`. `page_frame_revoke` is the other half. Maps the run or none of it, and
-/// answers `NotPermitted` for a writable run when the space already maps one of its pages as code
-/// ([`map_refusal`]).
+/// the caller's own space, read/write for `MAP_READ_WRITE` and read-only for `MAP_READ_ONLY` (the
+/// dispatcher has faulted any other `mode`), with page tables retyped from the region in `ut_slot`.
+/// `page_frame_revoke` is the other half. Maps the run or none of it, and answers `NotPermitted`
+/// for a writable run when the space already maps one of its pages as code ([`map_refusal`]).
 ///
 /// It takes the slot, not the capability `invoke` read, and reads it again under the
 /// [`MappingHold`](crate::revoke::MappingHold), which has the argument. A slot that no longer holds
@@ -20,12 +20,7 @@ use crate::arch::mmu;
 /// Context: takes the mapping hold (`MAPPINGS`) for the whole run; beneath it, the caller's
 /// capability table for the two slot reads and `MEMORY_REGION` for each page table retyped.
 #[inline(never)]
-pub(super) fn page_frame_map(
-    slot: u64,
-    va: u64,
-    writable: u64,
-    ut_slot: u64,
-) -> Result<i64, Error> {
+pub(super) fn page_frame_map(slot: u64, va: u64, mode: u64, ut_slot: u64) -> Result<i64, Error> {
     #[cfg(feature = "system_tests")]
     crate::delegation_pause::here(); // no lock held
     let mut hold = crate::revoke::hold();
@@ -46,7 +41,7 @@ pub(super) fn page_frame_map(
         return Err(Error::BadPointer);
     }
     // Where a narrowed frame is confined: READ alone maps it to look, never to change it.
-    let flags = if writable != 0 {
+    let flags = if mode == moho_abi::address_space::MAP_READ_WRITE {
         if !frame.rights.allows(Rights::WRITE) {
             return Err(Error::NotPermitted);
         }
@@ -105,9 +100,10 @@ pub(super) fn page_frame_map(
     Ok(0)
 }
 
-/// `PageFrame::SLICE`: a new capability, with the same rights, naming the `len` pages `first`
-/// pages into the run in `slot`. Returns its slot. Needs `GRANT`; `BadPointer` for an empty or
-/// out-of-range window. `moho_abi::page_frame::SLICE` has the rules.
+/// `PageFrame::SLICE`: a new capability, with the same rights, naming the `len` pages `first` pages
+/// into the run in `slot`. Returns its slot. Needs `GRANT`; `InvalidArgument` for an empty or
+/// out-of-range window, and `TableFull` when the caller's table is full.
+/// `moho_abi::page_frame::SLICE` has the rules.
 #[inline(never)]
 pub(super) fn page_frame_slice(slot: u64, first: u64, len: u64) -> Result<i64, Error> {
     // The source is read under the table lock the slice is filed under, so no reclamation sweep
@@ -123,10 +119,10 @@ pub(super) fn page_frame_slice(slot: u64, first: u64, len: u64) -> Result<i64, E
         }
         let (Some(end), Some(len)) = (first.checked_add(len), core::num::NonZeroU64::new(len))
         else {
-            return Err(Error::BadPointer);
+            return Err(Error::InvalidArgument);
         };
         if end > count.get() {
-            return Err(Error::BadPointer);
+            return Err(Error::InvalidArgument);
         }
         let base = phys + first * page_frames::FRAME_BYTES;
         Ok(crate::capability_object::page_frame_run_capability(

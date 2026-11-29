@@ -302,7 +302,7 @@ fn unmap_on_another_core_faults_a_reader_spinning_on_the_page() {
 /// amendment (b)).
 ///
 /// Two embryos, one space, two capabilities to it made before either bind. The first binds; the
-/// second is answered `WrongObject`, as a second `CONFIGURE` of a started thread is, so a space has
+/// second is answered `WrongState`, as a second `CONFIGURE` of a started thread is, so a space has
 /// one holder (threads share it by joining its process). Reclaiming the region reaps both TCBs, and
 /// the bound space goes in the same `DESTROY`, swept as a space whose thread is gone.
 ///
@@ -347,7 +347,7 @@ fn a_second_bind_of_a_bound_space_is_refused() {
     );
     assert_eq!(
         configure(tcbs[1], second),
-        Err(Error::WrongObject),
+        Err(Error::WrongState),
         "a second holder was bound to a space that already has one",
     );
     assert!(

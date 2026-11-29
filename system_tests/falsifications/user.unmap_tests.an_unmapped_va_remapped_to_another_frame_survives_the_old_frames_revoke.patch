@@ -10,7 +10,7 @@ Expected to fail: the last assertion, which finds nothing mapped at `VA` where i
 diff --git a/kernel/src/system_call/address_space.rs b/kernel/src/system_call/address_space.rs
 --- a/kernel/src/system_call/address_space.rs
 +++ b/kernel/src/system_call/address_space.rs
-@@ -179,7 +179,8 @@
+@@ -201,7 +201,8 @@ fn address_space_unmap(name: u64, va: u64) -> Result<i64, Error> {
          // Both halves, neither short-circuiting the other: a page with no record is still a window,
          // and a record with no page is still one a later revoke would act on.
          let unmapped = mmu::unmap_user_at(root, va);
@@ -18,5 +18,5 @@ diff --git a/kernel/src/system_call/address_space.rs b/kernel/src/system_call/ad
 +        let forgotten: Option<u64> = None;
 +        let _ = &mut hold;
          if unmapped.is_none() && forgotten.is_none() {
-             return Err(Error::BadPointer);
+             return Err(Error::InvalidArgument);
          }

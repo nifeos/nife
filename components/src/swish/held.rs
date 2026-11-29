@@ -101,7 +101,13 @@ fn hear(exit: u64) -> Heard {
         w0, w1, w2, label, ..
     } = receive_message(exit).into_message();
     if label != 0 {
-        Heard::Died(label, w0 == moho_abi::fault::EVENT_FAULT)
+        Heard::Died(
+            label,
+            matches!(
+                w0,
+                moho_abi::fault::EVENT_FAULT | moho_abi::fault::EVENT_ARGUMENT
+            ),
+        )
     } else {
         Heard::Message(w0, w1, w2)
     }

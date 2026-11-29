@@ -157,7 +157,7 @@ fn without_a_collector_a_bounded_job_pool_runs_out() {
     let mut corpses = [0u64; ROOM as usize];
     for (i, slot) in corpses.iter_mut().enumerate() {
         let region = crate::memory_region::split(pool, JOB_REGION_PAGES)
-            .unwrap_or_else(|| panic!("the pool had no room for job {i}, and it should have"));
+            .unwrap_or_else(|_| panic!("the pool had no room for job {i}, and it should have"));
         *slot = build_child_in(region, REPORT_STUB, Some(report), Some(deaths));
         assert_eq!(
             sched::ipc_receive(report)[0],
@@ -172,7 +172,7 @@ fn without_a_collector_a_bounded_job_pool_runs_out() {
         "the pool should be fully committed after {ROOM} jobs",
     );
     assert!(
-        crate::memory_region::split(pool, JOB_REGION_PAGES).is_none(),
+        crate::memory_region::split(pool, JOB_REGION_PAGES).is_err(),
         "a {ROOM}-job pool built a fourth job: this control proves nothing if the pool cannot run \
          out, and the renewal test below leans on it",
     );
@@ -218,7 +218,7 @@ fn job_undertaker_returns_every_finished_job_to_the_pool() {
              previous job's region, so a bounded budget is not enough after all",
             spent(pool),
         );
-        let region = crate::memory_region::split(pool, JOB_REGION_PAGES).unwrap_or_else(|| {
+        let region = crate::memory_region::split(pool, JOB_REGION_PAGES).unwrap_or_else(|_| {
             panic!(
                 "job {i} could not be carved out of a pool that just \
                                        reported itself empty"

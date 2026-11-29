@@ -338,10 +338,19 @@ struct El0Slot {
     /// The ceiling of the last paint, or 0 before the thread's first system call, whose window is the
     /// spawn path into EL0 and so records nothing.
     ceiling: AtomicU64,
-    /// One series per rendezvous method number (`moho_abi::rendezvous::*` are 0 to 4, and a Reply
-    /// capability's `REPLY` is 0). Within one role the methods it issues are distinct, which is
-    /// what makes a per-slot index enough to tell SEND from REPLY.
+    /// One series per rendezvous method, by [`series_index`]: the method number's index byte, so
+    /// `moho_abi::rendezvous::SEND` to `CALL` (`0x0100` to `0x0104`) are 0 to 4, and a Reply
+    /// capability's `REPLY` (`0x0900`) is 0. Within one role the methods it issues are distinct,
+    /// which is what makes a per-slot index enough to tell SEND from REPLY.
     series: [Series; 8],
+}
+
+/// **The series a rendezvous method's samples go in**: the low three bits of its index byte (method
+/// numbers are the object kind in bits 15 to 8 and an index in bits 7 to 0).
+///
+/// Name: provisional, minted 2026-11-29 (UTC) by lane/1128-step-10-numbers-and-refusals.
+const fn series_index(method: u64) -> usize {
+    (method & 7) as usize
 }
 
 impl El0Slot {
@@ -417,7 +426,7 @@ pub(crate) fn after_system_call(nr: u64, method: u64) {
     if ceiling != 0 && nr == moho_abi::SYSTEM_CALL_INVOKE {
         let used = scan(bottom, top);
         // The trap frame is at the top, so the caller's own depth is zero by construction.
-        s.series[(method & 7) as usize].record(used, top - ceiling, 0);
+        s.series[series_index(method)].record(used, top - ceiling, 0);
     }
     s.ceiling.store(arm(bottom), Ordering::Relaxed);
 }
@@ -565,9 +574,9 @@ fn call_reply_el0() -> Option<()> {
     // Wall clock, not a yield count, for `Holding`'s own reason (threads may run on other cores).
     let deadline = crate::arch::timer::now() + 30 * crate::arch::timer::frequency();
     let filled = || {
-        EL0[0].series[moho_abi::rendezvous::RECEIVE_CAPABILITY as usize].is_full()
-            && EL0[0].series[moho_abi::reply::REPLY as usize].is_full()
-            && EL0[1].series[moho_abi::rendezvous::CALL as usize].is_full()
+        EL0[0].series[series_index(moho_abi::rendezvous::RECEIVE_CAPABILITY)].is_full()
+            && EL0[0].series[series_index(moho_abi::reply::REPLY)].is_full()
+            && EL0[1].series[series_index(moho_abi::rendezvous::CALL)].is_full()
     };
     while !filled() && crate::arch::timer::now() < deadline {
         sched::yield_now();
@@ -595,45 +604,45 @@ pub(crate) fn el0_shapes() -> usize {
             "send_receive",
             "client",
             "SEND",
-            &EL0[1].series[SEND as usize],
+            &EL0[1].series[series_index(SEND)],
         );
         bad += report(
             "el0",
             "send_receive",
             "client",
             "RECEIVE",
-            &EL0[1].series[RECEIVE as usize],
+            &EL0[1].series[series_index(RECEIVE)],
         );
         bad += report(
             "el0",
             "send_receive",
             "server",
             "RECEIVE",
-            &EL0[0].series[RECEIVE as usize],
+            &EL0[0].series[series_index(RECEIVE)],
         );
         bad += report(
             "el0",
             "send_receive",
             "server",
             "SEND",
-            &EL0[0].series[SEND as usize],
+            &EL0[0].series[series_index(SEND)],
         );
     }
     if call_reply_el0().is_some() {
-        let reply = moho_abi::reply::REPLY as usize;
+        let reply = series_index(moho_abi::reply::REPLY);
         bad += report(
             "el0",
             "call_reply",
             "client",
             "CALL",
-            &EL0[1].series[CALL as usize],
+            &EL0[1].series[series_index(CALL)],
         );
         bad += report(
             "el0",
             "call_reply",
             "server",
             "RECEIVE_CAPABILITY",
-            &EL0[0].series[RECEIVE_CAPABILITY as usize],
+            &EL0[0].series[series_index(RECEIVE_CAPABILITY)],
         );
         bad += report(
             "el0",

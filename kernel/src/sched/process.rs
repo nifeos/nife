@@ -70,15 +70,16 @@ fn process_of(sched: &IpcTables, pid: ProcessId) -> Option<&'static mut ProcessP
 }
 
 /// **`RETYPE_OBJECT` of `object_type::PROCESS`**: a process in `region`'s memory, holding the space
-/// `space` names. `WrongObject` if the space already has a holder, `NoSuchSlot` if it does not
-/// resolve, `OutOfMemory` if the region or the registry is full.
+/// `space` names. `WrongState` if the space already has a holder, `NoSuchSlot` if it does not
+/// resolve, `OutOfMemory` if the region is out of budget, and `SystemTableFull` if the process
+/// registry is full.
 pub fn create_process_from(region: u64, space: u64) -> Result<ProcessId, moho_abi::Error> {
     let mut created = None;
     crate::user::bind_user_address_space(space, |bound| {
         let mut guard = IPC_TABLES.lock();
         let sched = guard.as_mut().ok_or(moho_abi::Error::NoSuchSlot)?;
         if sched.processes.len() >= MAXIMUM_PROCESSES {
-            return Err(moho_abi::Error::OutOfMemory);
+            return Err(moho_abi::Error::SystemTableFull);
         }
         let phys = crate::memory_region::retype_object_page(
             region,
@@ -106,7 +107,7 @@ pub fn create_process_from(region: u64, space: u64) -> Result<ProcessId, moho_ab
             .map(generational_table::EntryName::to_bits)
         else {
             crate::memory_region::release_object(region, crate::memory_region::ObjectKind::Process);
-            return Err(moho_abi::Error::OutOfMemory);
+            return Err(moho_abi::Error::SystemTableFull);
         };
         created = Some(pid);
         Ok(Holder::Process(pid))
@@ -121,7 +122,7 @@ pub fn create_process_from(region: u64, space: u64) -> Result<ProcessId, moho_ab
 /// `tid` is an embryo; the move is under that hold, so no revocation sweep sees it half done.
 ///
 /// - `Gone` if the process has ended or no longer resolves: nothing joins a process that is over.
-/// - `WrongObject` if a slot the embryo holds is already taken in the process's table. Nothing
+/// - `SlotOccupied` if a slot the embryo holds is already taken in the process's table. Nothing
 ///   moves on a refusal.
 pub(super) fn join(
     sched: &mut IpcTables,
@@ -156,7 +157,7 @@ pub(super) fn join(
             .clone()
             .any(|slot| held(own, slot) && held(shared, slot))
         {
-            return Err(moho_abi::Error::WrongObject);
+            return Err(moho_abi::Error::SlotOccupied);
         }
         for slot in slots {
             let carried = {

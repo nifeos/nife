@@ -430,9 +430,9 @@ fn diag_end() {
 ///
 /// The probe has to answer **without touching the page**, because a process that was granted no
 /// clock has nothing mapped at [`CLOCK_VA`] and a read there would fault instead of returning an
-/// answer. So it invokes the capability in the slot with a method number no object type defines:
-/// an empty slot answers `NoSuchSlot`, and a real `PageFrame` answers `BadMethod`, which is a refusal
-/// from an object that exists and is therefore proof one is there. Same shape as the std PAL's
+/// answer. So it asks the slot for a region's size, a read that changes nothing: an empty slot
+/// answers `NoSuchSlot`, and a real `PageFrame` answers `WrongObject`, which is a refusal from an
+/// object that exists and is therefore proof one is there. Same shape as the std PAL's
 /// `is_granted()`; the two are the same problem.
 fn clock_page() -> Option<ClockPage> {
     if !is_granted(CLOCK_SLOT) {

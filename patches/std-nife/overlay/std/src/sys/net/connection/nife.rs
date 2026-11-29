@@ -272,7 +272,7 @@ fn ensure_page(id: u64) -> io::Result<u64> {
 
     // Map it writable at this socket's VA; its page table comes from the same untyped.
     // SAFETY: plain system call; the frame was just minted and is ours to map.
-    let map = typed::page_frame::map(frame, va, true, NET_MEMORY_REGION);
+    let map = typed::page_frame::map(frame, va, moho_abi::address_space::MAP_READ_WRITE, NET_MEMORY_REGION);
     if unsafe { rt::trap_call(map)[0] as i64 } < 0 {
         return Err(io::const_error!(io::ErrorKind::Other, "mapping the socket frame failed"));
     }
@@ -1043,9 +1043,6 @@ impl fmt::Debug for UdpSocket {
 
 use crate::sys::pal::nife::resolveproto as resolve;
 
-/// A method no object type defines: the probe `sys/args` makes, so an empty slot costs no page.
-const NO_SUCH_METHOD: u64 = 0xffff;
-
 /// The resolver page's frame once it is minted and mapped, 0 before. Guarded by `RESOLVER_LOCK`,
 /// which is also held across each resolve, because the page is one buffer for the whole program.
 static RESOLVER_FRAME: AtomicU64 = AtomicU64::new(0);
@@ -1071,10 +1068,9 @@ fn resolver_lock() -> ResolverGuard {
     ResolverGuard
 }
 
-/// Whether `slot` holds a capability: an empty one answers -1 to a method nothing defines.
+/// Whether `slot` holds a capability: the probe `sys/args` makes, so an empty slot costs no page.
 fn granted(slot: u64) -> bool {
-    // SAFETY: a plain system call that cannot succeed; -1 is "the slot is empty".
-    unsafe { rt::invoke(slot, NO_SUCH_METHOD, 0, 0, 0) != -1 }
+    rt::is_granted(slot)
 }
 
 /// Mint and map the resolver page once, and lend it to the badge at `rt::RESOLVER_SLOTS[i]` the
@@ -1090,7 +1086,7 @@ fn ensure_resolver_page(_held: &ResolverGuard, i: usize) -> io::Result<()> {
         }
         frame = minted as u64;
         // SAFETY: plain system call; the frame was just minted and is ours to map.
-        let map = typed::page_frame::map(frame, rt::RESOLVER_PAGE, true, NET_MEMORY_REGION);
+        let map = typed::page_frame::map(frame, rt::RESOLVER_PAGE, moho_abi::address_space::MAP_READ_WRITE, NET_MEMORY_REGION);
         if unsafe { rt::trap_call(map)[0] as i64 } < 0 {
             return Err(io::const_error!(io::ErrorKind::Other, "mapping the resolver page failed"));
         }

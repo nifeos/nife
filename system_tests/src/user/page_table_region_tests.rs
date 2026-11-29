@@ -146,9 +146,10 @@ fn a_destroyed_region_takes_no_live_spaces_page_tables_with_it() {
             let f2 = sched::grant(page_frame_run_capability(second_frame, one, rights))
                 .expect("grant f2");
 
+            let writable = moho_abi::address_space::MAP_READ_WRITE;
             let map = |frame: u64, region: u64, va: u64| match path {
-                Path::PageFrame => call(frame, moho_abi::page_frame::MAP, va, 1, region),
-                Path::MemoryRegion => call(region, moho_abi::memory_region::MAP, va, 0, 0),
+                Path::PageFrame => call(frame, moho_abi::page_frame::MAP, va, writable, region),
+                Path::MemoryRegion => call(region, moho_abi::memory_region::MAP, va, writable, 0),
             };
 
             REPORT

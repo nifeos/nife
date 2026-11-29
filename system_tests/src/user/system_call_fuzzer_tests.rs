@@ -68,7 +68,8 @@ const CORPUS: &[u64] = &[180, 559];
 /// (`test_times::DEFAULT_BUDGET_SECONDS`, 90 s).
 const SWEEP_SECONDS: u64 = 60;
 const NO_CAPABILITY: u64 = moho_abi::rendezvous::NO_CAPABILITY;
-/// A method number no object answers.
+/// A method number no object answers. `system_call::invoke` answers it `WrongObject`, as it does
+/// another kind's method; through the dispatcher it would fault the caller (decision 1128 step 10).
 const NO_METHOD: u64 = 99;
 
 // ---------------------------------------------------------------------------------------------
@@ -410,7 +411,7 @@ impl Model {
                     self.tables[a][slot as usize] = None; // one-shot
                     Some(Answer::ok(0))
                 }
-                _ => refuse(Error::BadMethod),
+                _ => refuse(Error::WrongObject),
             },
             Obj::Note => self.invoke_notification(a, capability, method, a0, woken),
             Obj::Frame(fr) => self.invoke_frame(fr, capability, method),
@@ -468,8 +469,14 @@ impl Model {
             r::SEND_CAPABILITY => self.send_capability(a, ep, capability, [a0, a1, a2], woken),
             r::CALL => self.call(a, ep, capability, [a0, a1], woken),
             r::BADGE => {
-                if !capability.allows(Rights::GRANT) || a0 == 0 || capability.badge != 0 {
+                if !capability.allows(Rights::GRANT) {
                     return refuse(Error::NotPermitted);
+                }
+                if a0 == 0 {
+                    return refuse(Error::InvalidArgument);
+                }
+                if capability.badge != 0 {
+                    return refuse(Error::WrongState);
                 }
                 match self.insert(
                     a,
@@ -478,11 +485,11 @@ impl Model {
                         ..capability
                     },
                 ) {
-                    NO_CAPABILITY => refuse(Error::OutOfMemory),
+                    NO_CAPABILITY => refuse(Error::TableFull),
                     s => Some(Answer::ok(s as i64)),
                 }
             }
-            _ => refuse(Error::BadMethod),
+            _ => refuse(Error::WrongObject),
         }
     }
 
@@ -629,7 +636,7 @@ impl Model {
                     Some(_) => refuse(Error::WrongObject),
                 }
             }
-            _ => refuse(Error::BadMethod),
+            _ => refuse(Error::WrongObject),
         }
     }
 
@@ -666,7 +673,7 @@ impl Model {
                 }
                 Some(Answer::ok(0))
             }
-            _ => refuse(Error::BadMethod),
+            _ => refuse(Error::WrongObject),
         }
     }
 
