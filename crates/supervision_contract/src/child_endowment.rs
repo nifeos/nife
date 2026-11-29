@@ -107,12 +107,21 @@ pub const CHILDS_OWN_SPACE: u64 = u64::MAX;
 /// child's space, inserts the process capability at the placed slot with the placed rights (which
 /// must be exactly `BIND`, the authority to add a thread and nothing more), and joins the child to it
 /// with `CONFIGURE`. A sentinel for [`CHILDS_OWN_SPACE`]'s stack reason.
-pub const CHILDS_OWN_PROCESS: u64 = u64::MAX - 1;
+pub const CHILDS_OWN_PROCESS: u64 = 0xffff_ffff_ffff_fffe;
 
 /// **[`ChildEndowment::placed`]'s marker for the child's own first thread** (milestone 812): its TCB,
 /// which a `std` program's main thread sets its own thread pointer through. The rights must be
 /// exactly `WRITE`.
-pub const CHILDS_OWN_THREAD: u64 = u64::MAX - 2;
+pub const CHILDS_OWN_THREAD: u64 = 0xffff_ffff_ffff_fffd;
+
+// The markers are the top three values, distinct, which is all `build_child` relies on. They are
+// literals because an expression such as `u64::MAX - 1` breeds mutants (`u64::MAX / 1`, which is
+// the space's marker) that only a built child could tell apart; this assert holds them instead.
+const _: () = assert!(
+    CHILDS_OWN_SPACE == u64::MAX
+        && CHILDS_OWN_PROCESS == CHILDS_OWN_SPACE - 1
+        && CHILDS_OWN_THREAD == CHILDS_OWN_SPACE - 2
+);
 
 impl<'a> ChildEndowment<'a> {
     /// An endowment of nothing: no capabilities, no mappings, no supervision, and the default
