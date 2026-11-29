@@ -159,7 +159,7 @@ fn a_slice_maps_only_its_window() {
     for (first, len) in [(3, 2), (4, 1), (1, 0), (u64::MAX, 2)] {
         assert_eq!(
             invoke(&mut trap, pool, moho_abi::page_frame::SLICE, first, len, 0),
-            Err(Error::BadPointer),
+            Err(Error::InvalidArgument),
             "slice ({first}, {len}) of a four-page pool",
         );
     }
@@ -322,7 +322,7 @@ fn split_inherits_the_parent_capabilitys_rights_never_widening() {
 
 /// **A `SPLIT` refused for a full capability table leaves the parent as it found it.** The
 /// child is minted before its capability, so a caller whose table has no free slot used to get
-/// `OutOfMemory` with an orphaned child still live: a region slot nobody could name, and a
+/// a refusal with an orphaned child still live: a region slot nobody could name, and a
 /// parent that `reclaim_region` refused for the rest of the boot. The last assertion is the
 /// one that failed before the fix; the `usage` check pins that the carve was given back too,
 /// not merely uncounted. Milestone 601 (the region table prints its peak).
@@ -348,7 +348,7 @@ fn split_refused_for_a_full_capability_table_orphans_no_child() {
     let refused = invoke(&mut frame, parent, moho_abi::memory_region::SPLIT, 2, 0, 0);
     assert_eq!(
         refused,
-        Err(Error::OutOfMemory),
+        Err(Error::TableFull),
         "no slot for the child's capability"
     );
     assert!(
@@ -365,4 +365,95 @@ fn split_refused_for_a_full_capability_table_orphans_no_child() {
         let _ = sched::delete_current_capability(slot);
     }
     sched::reclaim_region(region).expect("the parent is reclaimable, as if SPLIT never ran");
+}
+
+/// **The method table holds every method `moho_abi` defines and nothing else** (decision 1128 step
+/// 10): exactly 45 numbers in `0..=0xFFFF` have a definition, the ones the interface names among
+/// them, and a number with any bit above 15 has none, so a stray high bit in word 1 cannot alias a
+/// real method.
+///
+/// Name: provisional, minted 2026-11-29 (UTC) by lane/1128-step-10-numbers-and-refusals.
+#[test_case]
+fn the_method_table_defines_exactly_the_interfaces_methods() {
+    let defined = (0..=0xFFFFu64)
+        .filter(|&m| arguments::method_definition(m).is_some())
+        .count();
+    assert_eq!(
+        defined, 45,
+        "the table does not hold exactly the 45 methods moho_abi defines"
+    );
+    for method in [
+        moho_abi::rendezvous::SEND,
+        moho_abi::rendezvous::SURVEY,
+        moho_abi::memory_region::USAGE,
+        moho_abi::address_space::UNMAP,
+        moho_abi::reboot::REBOOT,
+    ] {
+        assert!(
+            arguments::method_definition(method).is_some(),
+            "method {method:#06x} has no definition"
+        );
+    }
+    for method in [
+        0u64,
+        0x00FF,
+        moho_abi::rendezvous::SEND | 1 << 16,
+        moho_abi::rendezvous::SEND | 1 << 63,
+        u64::MAX,
+    ] {
+        assert!(
+            arguments::method_definition(method).is_none(),
+            "undefined method {method:#x} has a definition"
+        );
+    }
+}
+
+/// **The words a definition refuses are the ones the death message names**: a bit in `SEND`'s
+/// word 5, which it does not define, is wrong word 5; an unlisted `SURVEY` record in word 3 is
+/// wrong word 3; and the packed `w3` puts the method, the system call and that mask where
+/// `moho_abi::fault::EVENT_ARGUMENT` says.
+///
+/// Name: provisional, minted 2026-11-29 (UTC) by lane/1128-step-10-numbers-and-refusals.
+#[test_case]
+fn a_refused_word_is_named_in_the_argument_message() {
+    let send = arguments::method_definition(moho_abi::rendezvous::SEND).expect("SEND defined");
+    assert!(
+        send.admits([u64::MAX, u64::MAX, u64::MAX, 0]),
+        "SEND refused its defined bits"
+    );
+    assert!(!send.admits([0, 0, 0, 1]), "SEND admitted a bit in word 5");
+    assert_eq!(arguments::wrong_method_words(send, [0, 0, 0, 1]), 1 << 5);
+
+    let survey =
+        arguments::method_definition(moho_abi::rendezvous::SURVEY).expect("SURVEY defined");
+    let unlisted = u64::MAX;
+    assert!(
+        !survey.admits([0, unlisted, 0, 0]),
+        "SURVEY admitted an unlisted record"
+    );
+    assert_ne!(
+        arguments::wrong_method_words(survey, [0, unlisted, 0, 0]) & 1 << 3,
+        0
+    );
+    assert!(
+        survey.admits([0, moho_abi::survey::record::STATE, 0, 0]),
+        "SURVEY refused a listed record"
+    );
+
+    use moho_abi::fault::{ARGUMENT_SYSTEM_CALL_SHIFT, ARGUMENT_WORDS_SHIFT};
+    assert_eq!(
+        arguments::packed(
+            moho_abi::SYSTEM_CALL_INVOKE,
+            moho_abi::rendezvous::SEND,
+            1 << 5
+        ),
+        moho_abi::rendezvous::SEND
+            | moho_abi::SYSTEM_CALL_INVOKE << ARGUMENT_SYSTEM_CALL_SHIFT
+            | (1 << 5) << ARGUMENT_WORDS_SHIFT
+    );
+    assert!(arguments::system_call_bits(moho_abi::SYSTEM_CALL_EXIT).is_some());
+    assert!(
+        arguments::system_call_bits(0xFF).is_none(),
+        "an undefined system call has bits"
+    );
 }
