@@ -101,8 +101,7 @@ pub const ADMINISTRATION_QUEUE_KIND: WindowKind = WindowKind(2);
 /// read zero, or the phase tag of its first lap means nothing.
 ///
 /// Name: provisional, minted 2026-11-28 (UTC) by lane/811-supervision-on-boot.
-pub const ADMINISTRATION_WINDOW_PAGES: u64 = ADMINISTRATION_PAGES + 2;
-const _: () = assert!(IO_SUBMISSION_QUEUE_PAGE < 2 && IO_COMPLETION_QUEUE_PAGE < 2);
+pub const ADMINISTRATION_WINDOW_PAGES: u64 = ADMINISTRATION_PAGES + FIRST_TRANSFER_PAGE;
 /// The data plane's run window on its startup page: its [`DATA_PLANE_PAGES`] pages of the run,
 /// normal memory.
 ///
@@ -704,6 +703,16 @@ mod tests {
             AdministrationReport::unpack([REPORT_REFUSED, 4 | 0x0106 << 8, 0]),
             Some(AdministrationReport::Refused(BringUpError::Command(0x0106)))
         );
+    }
+
+    /// The admin process's queue window reaches both I/O rings, which it zeroes between pairs,
+    /// and stops before the first transfer window: it is never mapped a client's data.
+    #[test]
+    fn the_administration_window_holds_the_rings_and_no_transfer_page() {
+        for ring in [IO_SUBMISSION_QUEUE_PAGE, IO_COMPLETION_QUEUE_PAGE] {
+            assert!(ADMINISTRATION_PAGES + ring < ADMINISTRATION_WINDOW_PAGES);
+        }
+        assert!(ADMINISTRATION_WINDOW_PAGES <= ADMINISTRATION_PAGES + FIRST_TRANSFER_PAGE);
     }
 
     /// The run's layout: the admin pages first, then the data plane's rings and windows, with
