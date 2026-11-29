@@ -156,7 +156,7 @@ paths = ["notes/compositor/arithmetic.md"]
 
 [[home]]
 status = "undecided"
-reason = "about crates/static_elf alone; it leaves with that crate (§315)"
+reason = "about static_elf alone; it leaves with that crate (§315)"
 paths = ["notes/elf/parser.md"]
 
 [[home]]

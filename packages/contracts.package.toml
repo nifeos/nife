@@ -27,7 +27,6 @@ interfaces = [
     "std_runtime_contract",
     "supervision_contract",
     "hot_swap_contract",
-    "static_elf",
     "measured_boot",
     "package_archive",
     "package_index",
