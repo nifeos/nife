@@ -1,0 +1,26 @@
+Falsifies `system_tests::user::non_volatile_memory_express_tests::a_stranded_wake_leaves_the_caller_no_abort`.
+
+Architecture: aarch64, riscv64, x86_64
+
+The defect is the wake that carries out a data plane's kill leaving the calling kernel thread's IPC
+abort set: `wake_to_be_killed` no longer reads and clears it after a `CALL` the kernel freed with
+`Gone`, so the thread's next `RECEIVE` through the system call layer answers `Gone` on a live
+rendezvous.
+
+Expected to fail: `assert!(!crate::sched::take_ipc_aborted(), "the wake left this thread's IPC
+abort set: ...")`. Confirmed red on 2026-11-29 (UTC) on riscv64 (`--cpu rva22s64`), with
+`cargo xtask test --arch riscv64 --cpu rva22s64 --no-host --test a_stranded_wake_leaves`. The hunk
+is portable code, so one patch serves every leg; aarch64 and x86_64 were not replayed by hand.
+
+diff --git a/kernel/src/user/non_volatile_memory_express_service.rs b/kernel/src/user/non_volatile_memory_express_service.rs
+--- a/kernel/src/user/non_volatile_memory_express_service.rs
++++ b/kernel/src/user/non_volatile_memory_express_service.rs
+@@ -462,7 +462,7 @@
+             0,
+         ],
+     );
+-    let _ = crate::sched::take_ipc_aborted();
++    // (falsified: the flag is left set)
+ }
+ 
+ /// The byte a confinement-falsification canary is planted with. Distinct from `0x00` (a zeroed

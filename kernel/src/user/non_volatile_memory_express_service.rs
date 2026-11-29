@@ -401,8 +401,7 @@ static RUNNING: Running = Running {
 /// created. `None` when [`ensure`] has not wired a server, or the old data plane would not die.
 ///
 /// An armed kill lands only when its thread next runs, and the old data plane is parked in
-/// RECEIVE, so one `GET_SIZE` wakes it: it answers from its handoff, touching no register, and is
-/// carried out when it parks again.
+/// RECEIVE, so one `GET_SIZE` wakes it ([`wake_to_be_killed`]).
 ///
 /// Name: provisional, minted 2026-11-28 (UTC) by lane/811-supervision-on-boot.
 #[cfg(feature = "system_tests")]
@@ -415,7 +414,7 @@ pub fn restart_data_plane(image: &'static [u8], wiring: &Wiring) -> Option<[u64;
     if !crate::sched::kill_thread(old) {
         return None;
     }
-    wiring.blk(file_system_contract::block::GET_SIZE_BYTES, 0);
+    wake_to_be_killed(wiring.request);
     // Ten seconds, far past the scheduling pass that carries the kill out.
     let deadline = crate::arch::timer::now() + 10 * crate::arch::timer::frequency();
     while crate::sched::is_thread_present(old) && crate::arch::timer::now() < deadline {
@@ -439,6 +438,31 @@ pub fn restart_data_plane(image: &'static [u8], wiring: &Wiring) -> Option<[u64;
     );
     RUNNING.data_plane.store(thread, Ordering::Relaxed);
     Some(crate::sched::ipc_receive(ready))
+}
+
+/// **Wake a server parked in RECEIVE on `request` so its armed kill is carried out**, with one
+/// `GET_SIZE` `CALL` whose answer does not matter, and leave the calling thread with no IPC
+/// outcome set.
+///
+/// The kill lands at the server's next preemption, so the call ends one of two ways: the server
+/// answers from its handoff, touching no register, and dies when it parks again; or a timer tick
+/// between taking the request and replying kills it holding the Reply, and the kernel frees this
+/// caller with `Gone` ([`crate::sched::take_ipc_aborted`]). The kernel thread calls the scheduler
+/// directly, below the system call layer that reads and clears that flag, so this clears it.
+/// Left set, it would make the thread's next `RECEIVE` through the system call layer answer `Gone`
+/// on a live rendezvous, in whichever later test made it.
+///
+/// Name: provisional, minted 2026-11-29 (UTC) by lane/reap-receive-refused-riscv64.
+#[cfg(feature = "system_tests")]
+pub fn wake_to_be_killed(request: RendezvousId) {
+    crate::sched::ipc_call(
+        request,
+        [
+            file_system_contract::request(file_system_contract::block::GET_SIZE_BYTES),
+            0,
+        ],
+    );
+    let _ = crate::sched::take_ipc_aborted();
 }
 
 /// The byte a confinement-falsification canary is planted with. Distinct from `0x00` (a zeroed
