@@ -369,7 +369,7 @@ impl Receiver {
     }
 
     /// Microseconds into the idle window at `now`, or `None` outside it or before any data.
-    fn into_window(&self, now: u64) -> Option<u64> {
+    fn window_offset(&self, now: u64) -> Option<u64> {
         let into = now.checked_sub(self.last_data_microseconds?)?;
         (into < IDLE_WINDOW_MICROSECONDS).then_some(into)
     }
@@ -391,7 +391,7 @@ impl Receiver {
         let parsed = tcp_segment(frame);
         let Some(segment) = parsed.filter(|s| s.payload_bytes != 0) else {
             self.other_frames += 1;
-            if let Some(into) = self.into_window(now) {
+            if let Some(into) = self.window_offset(now) {
                 self.idle.frames += 1;
                 if parsed.is_some_and(|s| s.finishes) && self.idle.peer_closed_at.is_none() {
                     self.idle.peer_closed_at = Some(into);
@@ -457,7 +457,7 @@ impl Receiver {
     /// Name: provisional, minted 2026-11-28 (UTC) by lane/e1000e-rx-latency.
     pub fn waited(&mut self, yielded: bool, started: u64, now: u64) {
         let microseconds = now.saturating_sub(started);
-        let in_window = self.into_window(now).is_some();
+        let in_window = self.window_offset(now).is_some();
         if yielded {
             self.yields_since_data.record(microseconds);
             if in_window {
@@ -484,11 +484,11 @@ impl Receiver {
     ) {
         let microseconds = now.saturating_sub(started);
         self.interrupt_waits_since_data.record(microseconds);
-        if let (Some(_), WaitDeadline::Stack(asked)) = (self.into_window(started), deadline) {
+        if let (Some(_), WaitDeadline::Stack(asked)) = (self.window_offset(started), deadline) {
             self.idle.stack_asked.record(asked);
         }
-        if self.into_window(now).is_none() {
-            self.idle.asleep_at_end += u64::from(self.into_window(started).is_some());
+        if self.window_offset(now).is_none() {
+            self.idle.asleep_at_end += u64::from(self.window_offset(started).is_some());
             return;
         }
         self.idle.waits.record(microseconds);
