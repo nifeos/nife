@@ -623,11 +623,14 @@ fn write_efi_system_partition(
                     LOGICAL_BLOCK_BYTES as usize,
                 )
             };
-            // Past the end of the metadata the volume answers `false` and the sector stays zero,
-            // which is what belongs there: it is the first of the file's own clusters and is about
-            // to be overwritten.
-            if !volume.fill_sector(sector + slot, out) {
-                out.fill(0);
+            // Past the end of the metadata the volume answers `PastMetadata` and the sector stays
+            // zero, which is what belongs there: it is the first of the file's own clusters and is
+            // about to be overwritten. The buffer is one sector long, so any other refusal is
+            // not expected, and the install stops on it.
+            match volume.fill_sector(sector + slot, out) {
+                Ok(()) => {}
+                Err(fat::FillError::PastMetadata) => out.fill(0),
+                Err(_) => return Err(43),
             }
         }
         let block = (layout.esp_first + sector) / SECTORS_PER_TRANSFER;

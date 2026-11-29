@@ -544,8 +544,8 @@ source = "git+https://github.com/partsfoundry/extensible_host_controller_interfa
 
 [[package]]
 name = "file_allocation_table"
-version = "0.1.0-pre.3"
-source = "git+https://github.com/partsfoundry/file_allocation_table?rev=b55594420e19e8aa1a5b5b1d17a78beeb0157d76#b55594420e19e8aa1a5b5b1d17a78beeb0157d76"
+version = "0.1.0-pre.4"
+source = "git+https://github.com/partsfoundry/file_allocation_table?rev=7dd0ffbc41829571fdd45bb0230041c5dcc52893#7dd0ffbc41829571fdd45bb0230041c5dcc52893"
 
 [[package]]
 name = "file_system_contract"

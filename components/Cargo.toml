@@ -721,7 +721,7 @@ nife_partition_types = { version = "0.1.0", path = "../crates/nife_partition_typ
 # before the partition table stores it mixed-endian. Taken, not written: calef's "A" on #2548
 # (§46 (thin primitives or whole subsystems)), default features off, so `no_std` with no dependencies of its own.
 uuid = { version = "1.28.0", default-features = false }
-file_allocation_table = { version = "0.1.0-pre.3", git = "https://github.com/partsfoundry/file_allocation_table", rev = "b55594420e19e8aa1a5b5b1d17a78beeb0157d76" }
+file_allocation_table = { version = "0.1.0-pre.4", git = "https://github.com/partsfoundry/file_allocation_table", rev = "7dd0ffbc41829571fdd45bb0230041c5dcc52893" }
 # Milestone 198 rung 2b: the two-slot boot state the installer writes into GPT attribute bits and
 # `uefi_loader`'s chooser reads back. One implementation, two programs.
 boot_slot = { version = "0.1.0", path = "../crates/boot_slot" }
