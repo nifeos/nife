@@ -139,10 +139,10 @@ an ICS write by itself raises a message on this NIC.
 
 ## The interrupt run
 
-The same NIC, cabling and peer as the wired run, booted with milestone 1181's driver: `net_stack`
-waits on the NIC's receive interrupt instead of polling. The peer held the connection open for
-20 s after its last byte, so the trace's idle window ran on an open connection. The boot was on
-2026-11-29 (UTC).
+The same NIC, cabling and peer as the wired run, booted with the driver of milestone 1181 (the
+`e1000e` driver waits on a receive interrupt instead of polling). The peer held the connection
+open for 20 s after its last byte, so the trace's idle window ran on an open connection. The boot
+was on 2026-11-29 (UTC).
 
 | item | value |
 |---|---|
