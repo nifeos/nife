@@ -376,7 +376,7 @@ fn split_refused_for_a_full_capability_table_orphans_no_child() {
 fn the_dispatcher_writes_each_arms_result() {
     const NOT_A_RESULT: u64 = 0x5eed_5eed;
 
-    let mut trap = TrapFrame::for_user_entry(0, 0, [NOT_A_RESULT, 0, 0]);
+    let mut trap = TrapFrame::for_user_entry(0, 0, [NOT_A_RESULT, 0, 0, 0]);
     trap.set_system_call_nr(moho_abi::SYSTEM_CALL_YIELD);
     dispatch(&mut trap);
     assert_eq!(trap.arg(0), 0, "yield must return 0");
@@ -386,7 +386,7 @@ fn the_dispatcher_writes_each_arms_result() {
         region,
     ))
     .expect("grant a slot to delete");
-    let mut trap = TrapFrame::for_user_entry(0, 0, [slot, 0, 0]);
+    let mut trap = TrapFrame::for_user_entry(0, 0, [slot, 0, 0, 0]);
     trap.set_system_call_nr(moho_abi::SYSTEM_CALL_CAPABILITY_DELETE);
     dispatch(&mut trap);
     assert_eq!(trap.arg(0), 0, "capability_delete must return 0");
@@ -396,7 +396,7 @@ fn the_dispatcher_writes_each_arms_result() {
     );
     crate::memory_region::destroy(region);
 
-    let mut trap = TrapFrame::for_user_entry(0, 0, [NOT_A_RESULT, 0, 0]);
+    let mut trap = TrapFrame::for_user_entry(0, 0, [NOT_A_RESULT, 0, 0, 0]);
     trap.set_system_call_nr(u64::MAX);
     dispatch(&mut trap);
     assert_eq!(
@@ -429,7 +429,7 @@ fn unmap_answers_0_when_only_one_half_finds_something() {
         false
     };
     let unmap = |slot: u64, va: u64| {
-        let mut trap = TrapFrame::for_user_entry(0, 0, [0, 0, 0]);
+        let mut trap = TrapFrame::for_user_entry(0, 0, [0, 0, 0, 0]);
         invoke(&mut trap, slot, moho_abi::address_space::UNMAP, va, 0, 0)
     };
 
@@ -499,7 +499,7 @@ fn a_reboot_capability_refuses_an_unknown_method() {
         crate::capability_object::INTERFACE_RIGHTS,
     ))
     .expect("grant the reboot capability");
-    let mut trap = TrapFrame::for_user_entry(0, 0, [0, 0, 0]);
+    let mut trap = TrapFrame::for_user_entry(0, 0, [0, 0, 0, 0]);
     assert_eq!(
         invoke(&mut trap, slot, moho_abi::reboot::REBOOT + 1, 0, 0, 0),
         Err(Error::BadMethod),
@@ -531,7 +531,7 @@ fn map_into_a_space_whose_region_is_spent_is_out_of_memory() {
     .expect("grant the frame");
 
     let va = 0x40_0000u64;
-    let mut trap = TrapFrame::for_user_entry(0, 0, [0, 0, 0]);
+    let mut trap = TrapFrame::for_user_entry(0, 0, [0, 0, 0, 0]);
     assert_eq!(
         invoke(
             &mut trap,
@@ -561,7 +561,7 @@ fn map_into_a_space_whose_region_is_spent_is_out_of_memory() {
 /// page, and revoking the run would unmap that other page through the stale record.
 #[test_case]
 fn a_rolled_back_run_leaves_no_record_past_its_first_page() {
-    let mut trap = TrapFrame::for_user_entry(0, 0, [0, 0, 0]);
+    let mut trap = TrapFrame::for_user_entry(0, 0, [0, 0, 0, 0]);
     let space_region = crate::memory_region::create(16).expect("no space region");
     let name = crate::user::user_address_space_create(space_region).expect("no address space");
     let root = crate::user::user_address_space_root(name).expect("no root");
@@ -650,7 +650,7 @@ fn a_rolled_back_run_leaves_no_record_past_its_first_page() {
 #[test_case]
 fn page_frame_map_refuses_a_run_that_ends_past_the_user_half() {
     use page_tables::PageFormat;
-    let mut trap = TrapFrame::for_user_entry(0, 0, [0, 0, 0]);
+    let mut trap = TrapFrame::for_user_entry(0, 0, [0, 0, 0, 0]);
     let frame_region = crate::memory_region::create(2).expect("no frame region");
     let base = crate::memory_region::retype_page(frame_region).expect("retype 0");
     let second = crate::memory_region::retype_page(frame_region).expect("retype 1");
