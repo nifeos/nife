@@ -39,7 +39,6 @@ members = [
     "crates/direct_memory_access_validator",
     "crates/device_tree_patch",
     "crates/initial_ramdisk_writer",
-    "crates/static_elf",
     "crates/page_frames",
     "crates/byte_sink_fixture",
     "crates/firmware_configuration",
@@ -56,7 +55,6 @@ members = [
     "crates/job_mix",
     "crates/machine_discovery",
     "crates/page_tables",
-    "crates/pci_configuration_space",
     "crates/timetable_store",
     "crates/sealed_pair",
     "crates/screen_console",
@@ -79,7 +77,6 @@ members = [
     "crates/network_stack",
     "crates/primitive_benchmark_contract",
     "crates/walk_pricing",
-    "crates/subtree_scope",
     "crates/write_log_damage",
     "crates/ext4_server",
     "crates/domain_name_resolution_fixture",
@@ -139,7 +136,6 @@ exclude = [
     "crates/memory_region_heap/fuzz",
     "crates/master_boot_record/fuzz",
     "crates/domain_name_resolution_contract/fuzz",
-    "crates/pci_configuration_space/fuzz",
     "tools/ext4_oracle_fuzz",
 ]
 

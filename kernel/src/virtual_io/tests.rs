@@ -796,3 +796,60 @@ fn the_pci_transport_answers_the_device_configuration_region_to_its_end() {
     );
     crate::memory::free(page_frames::PageFrame::from_physical_address(config));
 }
+
+/// The kernel's mmio register offsets, device IDs and virtio-pci common-configuration offsets are the
+/// ones the virtio 1.2 specification gives. The host test in `components` checks the drivers'
+/// copies against the same tables (`components/src/virtual_io_specification.rs`); these constants are
+/// private to the kernel, so the check runs here.
+///
+/// Sources: mmio registers, section 4.2.2 Table 4.1; device IDs, section 5 Table 5.1; the common
+/// configuration, section 4.1.4.3; the mmio queue setup order, section 4.2.3.2.
+#[test_case]
+fn the_register_map_is_the_one_in_the_virtual_io_specification() {
+    // Section 4.2.2, Table 4.1.
+    assert_eq!(REG_MAGIC, 0x000);
+    assert_eq!(REG_VERSION, 0x004);
+    assert_eq!(REG_DEVICE_ID, 0x008);
+    assert_eq!(REG_MAGIC_RO, 0x000);
+    assert_eq!(REG_VERSION_RO, 0x004);
+    assert_eq!(REG_DEVICE_ID_RO, 0x008);
+    assert_eq!(REG_DEVICE_FEATURES, 0x010);
+    assert_eq!(REG_DEVICE_FEATURES_SEL, 0x014);
+    assert_eq!(REG_DRIVER_FEATURES, 0x020);
+    assert_eq!(REG_DRIVER_FEATURES_SEL, 0x024);
+    assert_eq!(REG_QUEUE_SEL, 0x030);
+    assert_eq!(REG_QUEUE_NUM_MAX, 0x034);
+    assert_eq!(REG_QUEUE_NUM, 0x038);
+    assert_eq!(REG_QUEUE_READY, 0x044);
+    assert_eq!(REG_QUEUE_NOTIFY, 0x050);
+    assert_eq!(REG_INTERRUPT_STATUS, 0x060);
+    assert_eq!(REG_INTERRUPT_ACK, 0x064);
+    assert_eq!(REG_STATUS, 0x070);
+    assert_eq!(REG_QUEUE_DESC_LOW, 0x080);
+    assert_eq!(REG_QUEUE_DESC_HIGH, 0x084);
+    assert_eq!(REG_QUEUE_DRIVER_LOW, 0x090);
+    assert_eq!(REG_QUEUE_DRIVER_HIGH, 0x094);
+    assert_eq!(REG_QUEUE_DEVICE_LOW, 0x0a0);
+    assert_eq!(REG_QUEUE_DEVICE_HIGH, 0x0a4);
+    assert_eq!(REG_CONFIGURATION_GENERATION, 0x0fc);
+    assert_eq!(REG_DEVICE_CONFIG, 0x100);
+    // Section 5, Table 5.1.
+    assert_eq!(DEVICE_ID_NET, 1);
+    assert_eq!(DEVICE_ID_BLOCK, 2);
+    assert_eq!(DEVICE_ID_ENTROPY, 4);
+    // Section 4.1.4.3, each field at the offset the structure gives it.
+    assert_eq!(PCI_DEVICE_FEATURE_SEL, 0x00);
+    assert_eq!(PCI_DEVICE_FEATURE, 0x04);
+    assert_eq!(PCI_DRIVER_FEATURE_SEL, 0x08);
+    assert_eq!(PCI_DRIVER_FEATURE, 0x0c);
+    assert_eq!(PCI_DEVICE_STATUS, 0x14);
+    assert_eq!(PCI_CONFIGURATION_GENERATION, 0x15);
+    assert_eq!(PCI_QUEUE_SEL, 0x16);
+    assert_eq!(PCI_QUEUE_SIZE, 0x18);
+    assert_eq!(PCI_QUEUE_MSIX_VECTOR, 0x1a);
+    assert_eq!(PCI_QUEUE_ENABLE, 0x1c);
+    assert_eq!(PCI_QUEUE_NOTIFY_OFF, 0x1e);
+    assert_eq!(PCI_QUEUE_DESC, 0x20);
+    assert_eq!(PCI_QUEUE_DRIVER, 0x28);
+    assert_eq!(PCI_QUEUE_DEVICE, 0x30);
+}

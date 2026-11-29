@@ -341,7 +341,7 @@ const MAXIMUM_REDIRECTION_ENTRIES: u32 = (MSI_VECTOR_BASE - GSI_VECTOR_BASE) as 
 static MSI_NEXT: AtomicU32 = AtomicU32::new(0);
 
 /// How many MSI vectors this band holds: 0xc0..0xff, stopping short of [`SPURIOUS_VECTOR`].
-const MSI_VECTORS: u32 = SPURIOUS_VECTOR as u32 - MSI_VECTOR_BASE as u32;
+pub(crate) const MSI_VECTORS: u32 = SPURIOUS_VECTOR as u32 - MSI_VECTOR_BASE as u32;
 
 /// Reserve a vector the PCI function whose requester id is `requester_id` may deliver an MSI or
 /// MSI-X message on, and say where to send it.

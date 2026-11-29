@@ -4517,21 +4517,6 @@ crates/page_tables/src/x86_64.rs::device_table_entry
 
 
 
-crates/pci_configuration_space/src/lib.rs::HEADER_TYPE_BRIDGE
-
-
-
-crates/pci_configuration_space/src/lib.rs::MSIX_ENABLE
-
-crates/pci_configuration_space/src/lib.rs::MSIX_ENTRY_BYTES
-
-crates/pci_configuration_space/src/lib.rs::MSIX_ENTRY_MASKED
-
-crates/pci_configuration_space/src/lib.rs::MSIX_FUNCTION_MASK
-
-crates/pci_configuration_space/src/lib.rs::MSI_64_BIT
-
-crates/pci_configuration_space/src/lib.rs::MSI_ENABLE
 
 
 
@@ -4542,20 +4527,21 @@ crates/pci_configuration_space/src/lib.rs::MSI_ENABLE
 
 
 
-crates/pci_configuration_space/src/lib.rs::bridge_buses
-
-crates/pci_configuration_space/src/lib.rs::data
-
-crates/pci_configuration_space/src/lib.rs::ecam_offset
-
-crates/pci_configuration_space/src/lib.rs::enumerate
 
 
-crates/pci_configuration_space/src/lib.rs::read_bars
 
-crates/pci_configuration_space/src/lib.rs::requester_id
 
-crates/pci_configuration_space/src/lib.rs::walk
+
+
+
+
+
+
+
+
+
+
+
 
 
 crates/pgrep/src/lib.rs::BLOCKED
@@ -5120,42 +5106,25 @@ crates/socket_contract/src/lib.rs::udp_bind_grant
 
 
 
-crates/static_elf/src/error.rs::Error
 
 
 
-crates/static_elf/src/machine.rs::NATIVE_MACHINE
 
 
-crates/static_elf/src/note.rs
 
-crates/static_elf/src/note.rs::from_head
 
-crates/static_elf/src/note.rs::new
 
-crates/static_elf/src/note.rs::note
 
-crates/static_elf/src/note.rs::range
 
-crates/static_elf/src/note.rs::segment
 
-crates/static_elf/src/parse.rs::Elf
 
-crates/static_elf/src/parse.rs::entry
 
-crates/static_elf/src/parse.rs::parse
 
-crates/static_elf/src/parse.rs::segments
 
-crates/static_elf/src/segment.rs::Segment
 
-crates/static_elf/src/segment.rs::is_executable
 
-crates/static_elf/src/segment.rs::is_readable
 
-crates/static_elf/src/segment.rs::is_writable
 
-crates/static_elf/src/segment.rs::page_range
 
 
 
@@ -5348,32 +5317,6 @@ crates/stick_maker/src/write.rs::replaced_bytes
 crates/stick_maker/src/write.rs::write_one
 
 crates/stick_maker/src/write.rs::write_set
-
-crates/subtree_scope/src/lib.rs::Binding
-
-crates/subtree_scope/src/lib.rs::Bindings
-
-crates/subtree_scope/src/lib.rs::PROOF_BADGES
-
-crates/subtree_scope/src/lib.rs::PROOF_OPERATIONS
-
-crates/subtree_scope/src/lib.rs::Refusal
-
-crates/subtree_scope/src/lib.rs::admit
-
-crates/subtree_scope/src/lib.rs::bind
-
-crates/subtree_scope/src/lib.rs::check_path
-
-crates/subtree_scope/src/lib.rs::errno
-
-crates/subtree_scope/src/lib.rs::is_name
-
-crates/subtree_scope/src/lib.rs::new
-
-crates/subtree_scope/src/lib.rs::unbind
-
-crates/subtree_scope/src/lib.rs::walk
 
 crates/supervision_contract/src/child_endowment.rs::CHILDS_OWN_PROCESS
 

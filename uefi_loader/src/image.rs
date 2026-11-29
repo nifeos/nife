@@ -100,7 +100,7 @@ pub const fn refusal(error: static_elf::Error) -> &'static str {
         SegmentUnreachable => "an embedded kernel segment is neither readable nor executable",
         SegmentsOverlap => "two embedded kernel segments want the same page",
         EntryNotExecutable => "the embedded kernel's entry point is not in an executable segment",
-        AddressOverflow => "an embedded kernel segment's address arithmetic overflows",
+        VirtualAddressOverflow => "an embedded kernel segment's address arithmetic overflows",
         TooManyProgramHeaders => "the embedded kernel has more program headers than we will read",
     }
 }
@@ -112,7 +112,7 @@ pub const fn refusal(error: static_elf::Error) -> &'static str {
 /// A debug image cannot be installed (calef's ruling of 2026-10-03 UTC on the install boot slots: a
 /// slot holds a release image), so the stick of a debug build offers no install. A debug kernel is
 /// about 7.5 MB of which 5.8 MB is DWARF, and a slot is a fixed 64 MiB (`BOOT_FILE_MAXIMUM`).
-/// `crates/static_elf` reads program headers only, so this reads the section headers itself (ELF64,
+/// `static_elf` reads program headers only, so this reads the section headers itself (ELF64,
 /// little-endian). `cargo xtask`'s release path strips with `--strip-debug`, which removes every
 /// `.debug_*` section and keeps the symbol table.
 pub fn carries_debug_info(elf: &[u8]) -> bool {
@@ -170,7 +170,7 @@ mod tests {
     use super::*;
 
     /// `Segment`'s fields are all public, so the span can be tested against hand-built segments
-    /// rather than against a forged ELF. The forging belongs to `crates/static_elf`'s own tests, which is
+    /// rather than against a forged ELF. The forging belongs to `static_elf`'s own tests, which is
     /// where `Elf::parse` is proved; what is under test here is the arithmetic over `p_paddr`.
     fn seg(paddr: u64, memsz: u64) -> Segment<'static> {
         Segment {
@@ -330,7 +330,7 @@ mod tests {
             SegmentUnreachable,
             SegmentsOverlap,
             EntryNotExecutable,
-            AddressOverflow,
+            VirtualAddressOverflow,
             TooManyProgramHeaders,
         ];
         let mut seen: Vec<&str> = all.iter().map(|e| refusal(*e)).collect();
@@ -357,7 +357,7 @@ mod tests {
     }
 
     /// One `PT_LOAD` segment, forged by hand, with the flags and the physical address the caller
-    /// asks for. Adapted from `crates/static_elf`'s own doc example, which is where the format is
+    /// asks for. Adapted from `static_elf`'s own doc example, which is where the format is
     /// explained; what differs here is that `p_paddr` and `p_vaddr` are **not** equal, because a
     /// physical address unrelated to the virtual one is the whole shape this module deals in.
     ///

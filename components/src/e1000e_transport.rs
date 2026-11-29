@@ -11,8 +11,10 @@
 
 //! # BUGS
 //!
-//! - **Polled.** No interrupt is granted (the service's header says why). While frames flow the
-//!   stack looks at the ring continuously, yielding between looks, which keeps a core busy; once a
+//! - **Polled on aarch64 and riscv64**, where the kernel routes no interrupt for the NIC (milestone
+//!   1065 (MSI replaces the interrupt lines on aarch64 and riscv64)); x86_64 grants one, and the stack waits on it
+//!   (milestone 1181 (the `e1000e` driver waits on a receive interrupt instead of polling)). Where
+//!   polled, while frames flow the stack looks at the ring continuously, yielding between looks, which keeps a core busy; once a
 //!   scheduler tick passes with none it sleeps between looks, and a sleep lasts until the next tick
 //!   (up to 10 ms), so the first frame after an idle spell waits that long. Nothing polls while no
 //!   request is being served. `network_stack::polled_wait` has the argument.
@@ -64,6 +66,24 @@ static TRANSMIT_QUEUE: StartupWindow = unsafe {
     )
 };
 
+// SAFETY: as above, except that the spawner maps this one page read-only and lists it only where it
+// grants the interrupt; nothing here reads it before `has_interrupt` finds it listed, and nothing
+// writes it.
+static INTERRUPT_CAUSE: StartupWindow = unsafe {
+    StartupWindow::new(
+        ::driver_process_contract::e1000e::INTERRUPT_CAUSE_KIND,
+        PAGE_BYTES,
+    )
+};
+
+/// Whether the spawner granted the NIC's interrupt, which it says by listing [`INTERRUPT_CAUSE`].
+fn has_interrupt() -> bool {
+    // SAFETY: as `INTERRUPT_CAUSE`'s: the spawner maps a startup page for the life of the process.
+    unsafe { startup_page_contract::StartupPage::mapped() }
+        .and_then(|page| page.window(::driver_process_contract::e1000e::INTERRUPT_CAUSE_KIND))
+        .is_some()
+}
+
 /// A window from the startup page, as a bounds-checked [`MappedWindow`] of the length its static
 /// declares.
 fn mapped(window: &StartupWindow) -> MappedWindow {
@@ -109,6 +129,7 @@ impl Tails for Queues {
 pub(crate) struct GigabitNic {
     plane: DataPlane,
     station_address: [u8; 6],
+    interrupt: bool,
 }
 
 impl GigabitNic {
@@ -116,10 +137,40 @@ impl GigabitNic {
     pub fn bring_up(handoff: Handoff) -> GigabitNic {
         let mut plane = DataPlane::new(handoff.data_plane_physical_address);
         plane.start(&mut Plane, &mut Queues);
-        GigabitNic {
+        let nic = GigabitNic {
             plane,
             station_address: handoff.station_address,
+            interrupt: has_interrupt(),
+        };
+        // A cause latched before the kernel bound the interrupt raised a message nobody heard;
+        // until the register is read the device sends no other.
+        nic.acknowledge_interrupt();
+        nic
+    }
+
+    /// Whether the stack may wait on the NIC's interrupt rather than poll its ring.
+    ///
+    /// Name: provisional, minted 2026-11-29 (UTC) by lane/1181-e1000e-receives-by-interrupt.
+    pub(crate) fn has_interrupt(&self) -> bool {
+        self.interrupt
+    }
+
+    /// **Read the cause register, then acknowledge the kernel's interrupt**, in that order: the read
+    /// is what lets the device raise its next message, so a frame that lands after it raises one.
+    /// Nothing where no interrupt was granted.
+    ///
+    /// Name: provisional, minted 2026-11-29 (UTC) by lane/1181-e1000e-receives-by-interrupt.
+    pub(crate) fn acknowledge_interrupt(&self) {
+        if !self.interrupt {
+            return;
         }
+        let cause =
+            INTERRUPT_CAUSE.virtual_address() + e1000e::registers::INTERRUPT_CAUSE_READ_REGISTER;
+        // SAFETY: `interrupt` is set only when the spawner listed the page, which it maps
+        // device-typed and readable for the life of the process; the register is inside it and
+        // 4-byte aligned. The read clears the causes, which is its purpose.
+        let _ = unsafe { core::ptr::read_volatile(cause as *const u32) };
+        user_mode_runtime::interrupt_acknowledge(super::INTERRUPT);
     }
 
     /// The station address the kernel read from the device.

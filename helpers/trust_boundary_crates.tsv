@@ -155,7 +155,7 @@ package_archive	userspace	components,fixtures,jig,pinned_tls_client,pinned_tls_e
 package_index	userspace	components,fixtures,jig,pinned_tls_client,pinned_tls_exerciser
 page_frames	kernel	kernel
 page_tables	kernel	kernel
-pci_configuration_space	shared	components,kernel,uefi_loader
+pci_configuration_space	shared	retired
 periodic_deadline	shared	components,fixtures,kernel
 pgrep	userspace	components
 pmap	userspace	components
@@ -182,12 +182,11 @@ socket_fixture	userspace	components,fixtures,jig,std_exerciser
 socket_proto	shared	retired
 socket_protocol	shared	retired
 startup_page_contract	shared	components,fixtures,kernel
-static_elf	shared	components,fixtures,jig,kernel,pinned_tls_client,pinned_tls_exerciser,uefi_loader
 std_runtime_contract	shared	components,fixtures,jig,kernel,std
 std_runtime_protocol	shared	retired
 steal_request	kernel	retired
 stick_maker	host	-
-subtree_scope	userspace	redoxfs_server
+subtree_scope	userspace	retired
 supervision_contract	userspace	components,fixtures
 supervision_proto	userspace	retired
 supervision_protocol	userspace	retired

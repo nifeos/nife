@@ -86,6 +86,7 @@ dependencies = [
 [[package]]
 name = "subtree_scope"
 version = "0.1.0"
+source = "git+https://github.com/partsfoundry/subtree_scope?rev=11a992d694aeecdb9959a01d58596b53f47b6847#11a992d694aeecdb9959a01d58596b53f47b6847"
 dependencies = [
  "file_system_contract",
 ]

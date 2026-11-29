@@ -57,6 +57,12 @@ pub mod rank {
     /// `KernelStack`'s `Drop` runs from the reaper.
     pub const STACK_VA: u32 = 55;
 
+    /// The `e1000e`'s interrupt route, held while its one vector is allocated and programmed
+    /// (`pci::route_e1000e`). Above `IOMMU`, which the allocation takes for a remapping entry.
+    ///
+    /// Name: provisional, minted 2026-11-29 (UTC) by lane/1181-e1000e-receives-by-interrupt.
+    pub const E1000E_ROUTE: u32 = 56;
+
     /// The revocation registry (§13 (capability revocation)): which address spaces live, and where
     /// their mapping logs are. Above `MEMORY_REGION`. Never held with `IPC_TABLES` in either order:
     /// the reaper drops address spaces outside `IPC_TABLES` (`finish_switch`).

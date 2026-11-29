@@ -1,0 +1,28 @@
+Falsifies `system_tests::user::e1000e_tests::the_e1000e_lease_arrives_on_its_interrupt_where_one_is_routed`.
+
+Architecture: x86_64
+
+The defect: net_stack ignores the interrupt it was granted and polls the ring, as it did on every
+architecture before this milestone. The lease still arrives and the vector still delivers its
+messages (QEMU's e1000e raises one per frame whether or not the cause register is read), but
+every one of them stays pending on the stack's interrupt endpoint.
+
+Expected to fail: `assert!(pending < messages, "net_stack left all {messages} of the e1000e's
+interrupts pending: it never waited on its interrupt")`.
+Replayed red on x86_64 on 2026-11-29 (UTC).
+
+Only x86_64 routes the NIC's interrupt, so only its leg exercises the assertion.
+
+diff --git a/components/src/e1000e_transport.rs b/components/src/e1000e_transport.rs
+index aa7c5198ad7b7798405ea9174e7a5ce8bfd0a28d..c3ad8c71b039fb937cab13e8df9c03abd5e089b5 100644
+--- a/components/src/e1000e_transport.rs
++++ b/components/src/e1000e_transport.rs
+@@ -140,7 +140,7 @@ impl GigabitNic {
+         let nic = GigabitNic {
+             plane,
+             station_address: handoff.station_address,
+-            interrupt: has_interrupt(),
++            interrupt: false && has_interrupt(),
+         };
+         // A cause latched before the kernel bound the interrupt raised a message nobody heard;
+         // until the register is read the device sends no other.

@@ -62,7 +62,7 @@ mod panic;
 #[cfg(test)]
 mod preemption_window_tests;
 // PCIe enumeration + virtio-pci bring-up (the PCIe transport, DECISIONS §18). Portable: the
-// decode logic is crates/pci_configuration_space, and each arch supplies its window/interrupt constants. See
+// decode logic is the pci_configuration_space crate, and each arch supplies its window/interrupt constants. See
 // kernel/src/pci.rs.
 mod pci;
 // The kernel's part of the NVMe disk (§86 (whether an NVMe driver can leave the kernel)): find the controller over the PCIe transport above and
@@ -79,6 +79,10 @@ mod e1000e;
 // The bench boot's watch on an I219 whose link wait failed; see the module.
 #[cfg_attr(not(any(test, feature = "system_tests")), allow(dead_code))]
 mod e1000e_link_watch;
+// The bench boot's probe of what acknowledges the `e1000e`'s MSI, for milestone 1181 (the `e1000e`
+// driver waits on a receive interrupt instead of polling); see the module.
+#[cfg(feature = "e1000e_interrupt_probe")]
+mod e1000e_interrupt_probe;
 // The xHCI bring-up policy (milestone 242 (USB host and HID)): find the controller, take it from
 // the firmware, draw the driver's register window and confine its DMA, then hand the whole
 // controller to `usb_keyboard_driver` at EL0. See

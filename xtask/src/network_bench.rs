@@ -5,8 +5,8 @@
 //! UEFI loader at `target/esp-network-bench` for a stick, and boots it once under OVMF with
 //! `-device intel-iommu` and QEMU's `e1000e`, where the peer is helpers/network-bench-peer behind a
 //! slirp `guestfwd`. The rehearsal must print a lease in slirp's network, the full 8 MiB, the
-//! preflight before the verdict, and `verdict LEASED-AND-MEASURED`; anything else fails the
-//! command. **The rate it prints is QEMU's and means nothing about a NIC.**
+//! preflight before the verdict, the idle window with the peer still connected and no yield or
+//! sleep in it, and `verdict LEASED-AND-MEASURED`; anything else fails the command. **The rate it prints is QEMU's and means nothing about a NIC.**
 
 //! # Flags
 //!
@@ -19,7 +19,10 @@
 //! `--debug` builds the debug profile. `--debug-userspace` builds the archive debug under a release
 //! kernel, the pairing `script/board-image` ships to radon (milestone 797 (release userspace in
 //! board images)), so the rehearsal's `receive` line shows the cost radon's programs pay
-//! (nifeos/record:notes/designware-ethernet/the-receive-rate.md). Names provisional.
+//! (nifeos/record:notes/designware-ethernet/the-receive-rate.md). `--interrupt-probe` adds the
+//! kernel's `e1000e_interrupt_probe` feature, which routes the NIC by plain MSI and prints three
+//! `network-bench: answer` lines for the cause-register fork of milestone 1181 (the `e1000e` driver
+//! waits on a receive interrupt instead of polling); the rehearsal then requires all three (`kernel/src/e1000e_interrupt_probe.rs`). Names provisional.
 
 use std::io::{BufRead, BufReader, Write};
 use std::process::{Command, ExitCode, Stdio};
@@ -42,6 +45,21 @@ const WANT: &[&str] = &[
     "network-bench: dhcp      : leased 10.0.2.15",
     "network-bench: transfer  : 8388608 bytes",
     "network-bench: verdict LEASED-AND-MEASURED",
+    // Milestone 1181 (the `e1000e` driver waits on a receive interrupt instead of polling)'s idle
+    // window: the peer kept the connection open, and the stack neither yielded nor slept in it.
+    "frames, the peer still connected",
+    "network-bench: idle yield: none",
+    "network-bench: idle sleep: none",
+    "network-bench: idle woken: ",
+    "network-bench: idle asked: ",
+];
+
+/// What the rehearsal's transcript must also contain under `--interrupt-probe`: one line per
+/// question, whatever it answers, since QEMU's answers are not the NIC's.
+const WANT_INTERRUPT_PROBE: &[&str] = &[
+    "network-bench: answer    : a latched cause holds back the next MSI until ICR is read: ",
+    "network-bench: answer    : one ICR read clears every cause, LSC included: ",
+    "network-bench: answer    : the function offers ",
 ];
 
 fn esp_dir() -> std::path::PathBuf {
@@ -53,6 +71,7 @@ pub(crate) fn network_bench() -> ExitCode {
     let mut stage_only = false;
     let mut debug = false;
     let mut debug_userspace = false;
+    let mut interrupt_probe = false;
     let mut peer: Option<String> = None;
     let mut speed: Option<String> = None;
     let mut i = 0;
@@ -61,6 +80,7 @@ pub(crate) fn network_bench() -> ExitCode {
             "--stage-only" => stage_only = true,
             "--debug" => debug = true,
             "--debug-userspace" => debug_userspace = true,
+            "--interrupt-probe" => interrupt_probe = true,
             "--peer" if i + 1 < args.len() => {
                 peer = Some(args[i + 1].clone());
                 i += 1;
@@ -73,7 +93,7 @@ pub(crate) fn network_bench() -> ExitCode {
                 eprintln!("network-bench: unknown argument {other}");
                 eprintln!(
                     "usage: cargo xtask network-bench [--stage-only] [--debug] [--debug-userspace] \
-                     [--peer a.b.c.d:port] [--speed 100|10]"
+                     [--interrupt-probe] [--peer a.b.c.d:port] [--speed 100|10]"
                 );
                 return ExitCode::from(4);
             }
@@ -112,13 +132,18 @@ pub(crate) fn network_bench() -> ExitCode {
     }
     let archived = has_initial_ramdisk_x86();
     RELEASE.store(!debug, Ordering::Relaxed);
+    let features = if interrupt_probe {
+        "network_bench,e1000e_interrupt_probe"
+    } else {
+        "network_bench"
+    };
     if !archived
         || !cargo_profiled(&[
             "build",
             "-p",
             "kernel",
             "--features",
-            "network_bench",
+            features,
             "--target",
             X86_TARGET,
         ])
@@ -144,7 +169,7 @@ pub(crate) fn network_bench() -> ExitCode {
     if stage_only {
         return ExitCode::SUCCESS;
     }
-    if rehearse() {
+    if rehearse(interrupt_probe) {
         eprintln!("network-bench: the rehearsal produced its verdict (QEMU's rate, not a NIC's)");
         ExitCode::SUCCESS
     } else {
@@ -152,7 +177,7 @@ pub(crate) fn network_bench() -> ExitCode {
     }
 }
 
-fn rehearse() -> bool {
+fn rehearse(interrupt_probe: bool) -> bool {
     let log_path = workspace_root().join("target/network-bench.log");
     let Ok(mut log) = std::fs::File::create(&log_path) else {
         eprintln!("network-bench: cannot write {}", log_path.display());
@@ -225,14 +250,32 @@ fn rehearse() -> bool {
         std::thread::sleep(Duration::from_millis(100));
     }
 
+    let ok = transcript_is_right(&transcript, interrupt_probe);
+    eprintln!(
+        "network-bench: {} (log {})",
+        if ok { "as expected" } else { "WRONG" },
+        log_path.display()
+    );
+    ok
+}
+
+/// Whether the rehearsal's `transcript` holds every [`WANT`] line (and under `--interrupt-probe`
+/// every [`WANT_INTERRUPT_PROBE`] line), frames both ways, and one verdict after the preflight.
+/// Prints what is missing.
+fn transcript_is_right(transcript: &str, interrupt_probe: bool) -> bool {
     let mut ok = true;
-    for want in WANT {
+    let probe_wants = if interrupt_probe {
+        WANT_INTERRUPT_PROBE
+    } else {
+        &[]
+    };
+    for want in WANT.iter().chain(probe_wants) {
         if !transcript.contains(want) {
             eprintln!("network-bench: the transcript is missing {want:?}");
             ok = false;
         }
     }
-    if !frames_passed_both_ways(&transcript) {
+    if !frames_passed_both_ways(transcript) {
         eprintln!(
             "network-bench: want a `frames` line after the transfer with good frames received and \
              transmitted"
@@ -248,11 +291,6 @@ fn rehearse() -> bool {
         eprintln!("network-bench: want exactly one verdict line, after the preflight");
         ok = false;
     }
-    eprintln!(
-        "network-bench: {} (log {})",
-        if ok { "as expected" } else { "WRONG" },
-        log_path.display()
-    );
     ok
 }
 

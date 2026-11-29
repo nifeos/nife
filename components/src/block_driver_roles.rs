@@ -44,6 +44,8 @@ use user_mode_runtime::{
     exit, interrupt_acknowledge, interrupt_wait, receive_request, reply, send,
 };
 
+use crate::virtual_io_net_registers::{VirtualIoRegisters, reset_device};
+
 /// The virtio block wire's fixed sector, in bytes: the unit the request header's `sector` field
 /// and the device's capacity count in, whatever the disk's own logical block size.
 ///
@@ -317,33 +319,21 @@ fn direct_memory_access_read<T: Copy>(offset: u64) -> T {
     unsafe { core::ptr::read_volatile((region() + offset) as *const T) }
 }
 
-/// How many times the driver reads `Status` after a reset before it gives up. The specification
-/// has the driver wait for the device to answer 0, with no bound of its own; a device that never
-/// does is not one this driver can initialize, and a bounded wait turns that into a stop.
-const RESET_POLLS: u32 = 1_000_000;
-
-/// Write 0 to the device's status, which resets it, and read `Status` back until it is 0, giving up
-/// after `RESET_POLLS` reads. Returns whether the device reported the reset complete. `write` and
-/// `read` are the status register's two accesses, so the loop can be tested without a device.
+/// The device the process holds a grant for.
 ///
-/// The specification has the driver read `Status` back as 0 before it reinitializes (virtio 1.2,
-/// device initialization, reset step): a device may take time to reset, and a driver that writes
-/// `ACKNOWLEDGE` first races the reset, which can then clear it.
-fn reset_until_zero(mut write: impl FnMut(u32), mut read: impl FnMut() -> u32) -> bool {
-    write(0);
-    (0..RESET_POLLS).any(|_| read() == 0)
-}
+/// Name: provisional, minted 2026-11-29 (UTC) by lane milestone/1113-virtio-register-map-test.
+struct LiveDevice;
 
-/// Reset the device and wait for it to say so. Stops the driver when it never does, as the other
-/// handshake checks do.
-fn reset_device() {
-    assert!(
-        reset_until_zero(
-            |value| write_device_register(STATUS_REGISTER, value),
-            || read_device_register(STATUS_REGISTER)
-        ),
-        "the device never read back Status 0 after a reset"
-    );
+impl VirtualIoRegisters for LiveDevice {
+    fn read(&mut self, offset: u64) -> u32 {
+        read_device_register(offset)
+    }
+    fn write(&mut self, offset: u64, value: u32) {
+        write_device_register(offset, value);
+    }
+    fn setup_queue(&mut self, entries: u64, queue: u64) -> i64 {
+        setup_queue(VIRTUAL_IO, entries, queue)
+    }
 }
 
 /// The high feature word the driver acknowledges, given the word the device offered: `VERSION_1`
@@ -361,7 +351,34 @@ fn acknowledged_high_features(device_high: u32) -> Option<u32> {
 /// is set up through the kernel, which places the rings at fixed offsets in our DMA region and
 /// programs the device with those addresses: we never choose them.
 fn initialize() {
-    initialize_with_features(0, false);
+    handshake_with_features(&mut LiveDevice, 0, false);
+}
+
+/// The high feature word, a subset of the offer (`VERSION_1` required), then `FEATURES_OK`.
+fn confirm_high_features(device: &mut impl VirtualIoRegisters) {
+    device.write(DEVICE_FEATURES_SELECT_REGISTER, 1);
+    let device_high = device.read(DEVICE_FEATURES_REGISTER);
+    let acknowledged_high = acknowledged_high_features(device_high)
+        .expect("the device does not offer VIRTIO_F_VERSION_1, so it is not a modern device");
+    device.write(DRIVER_FEATURES_SELECT_REGISTER, 1);
+    device.write(DRIVER_FEATURES_REGISTER, acknowledged_high);
+
+    device.write(
+        STATUS_REGISTER,
+        DEVICE_STATUS_ACKNOWLEDGE | DEVICE_STATUS_DRIVER | DEVICE_STATUS_FEATURES_OK,
+    );
+    assert!(device.read(STATUS_REGISTER) & DEVICE_STATUS_FEATURES_OK != 0);
+}
+
+/// The last step: `DRIVER_OK`, keeping every earlier bit.
+fn set_driver_ok(device: &mut impl VirtualIoRegisters) {
+    device.write(
+        STATUS_REGISTER,
+        DEVICE_STATUS_ACKNOWLEDGE
+            | DEVICE_STATUS_DRIVER
+            | DEVICE_STATUS_FEATURES_OK
+            | DEVICE_STATUS_DRIVER_OK,
+    );
 }
 
 /// What the handshake negotiated, of the features a block server asks for only when offered.
@@ -381,22 +398,26 @@ struct Negotiated {
 ///
 /// `want_flush` asks for `VIRTIO_BLK_F_FLUSH`, and `VIRTIO_BLK_F_BLK_SIZE` with it, each only if
 /// the device offered it. Returns which were negotiated. See nifeos/record:notes/virtual-io.md ("Feature negotiation").
-fn initialize_with_features(driver_features_low: u32, want_flush: bool) -> Negotiated {
+fn handshake_with_features(
+    device: &mut impl VirtualIoRegisters,
+    driver_features_low: u32,
+    want_flush: bool,
+) -> Negotiated {
     // The driver checks the magic and not `Version`: the kernel offers only modern (version 2)
     // devices on either bus, so a `Version` check here would test what the kernel already tested.
-    assert!(read_device_register(MAGIC_VALUE_REGISTER) == 0x7472_6976); // "virt": we really are talking to a virtio device
+    assert!(device.read(MAGIC_VALUE_REGISTER) == 0x7472_6976); // "virt": we really are talking to a virtio device
 
-    reset_device();
-    write_device_register(STATUS_REGISTER, DEVICE_STATUS_ACKNOWLEDGE);
-    write_device_register(
+    reset_device(device);
+    device.write(STATUS_REGISTER, DEVICE_STATUS_ACKNOWLEDGE);
+    device.write(
         STATUS_REGISTER,
         DEVICE_STATUS_ACKNOWLEDGE | DEVICE_STATUS_DRIVER,
     );
 
     // The kernel filters the low word, so a ring-layout feature it cannot validate does not
     // survive.
-    write_device_register(DEVICE_FEATURES_SELECT_REGISTER, 0);
-    let device_low = read_device_register(DEVICE_FEATURES_REGISTER);
+    device.write(DEVICE_FEATURES_SELECT_REGISTER, 0);
+    let device_low = device.read(DEVICE_FEATURES_REGISTER);
     let negotiated = Negotiated {
         flush: want_flush && (device_low & FEATURE_BLOCK_FLUSH_LOW_WORD) != 0,
         block_size: want_flush && (device_low & FEATURE_BLOCK_SIZE_LOW_WORD) != 0,
@@ -408,34 +429,15 @@ fn initialize_with_features(driver_features_low: u32, want_flush: bool) -> Negot
     if negotiated.block_size {
         acknowledged_low |= FEATURE_BLOCK_SIZE_LOW_WORD;
     }
-    write_device_register(DRIVER_FEATURES_SELECT_REGISTER, 0);
-    write_device_register(DRIVER_FEATURES_REGISTER, acknowledged_low);
+    device.write(DRIVER_FEATURES_SELECT_REGISTER, 0);
+    device.write(DRIVER_FEATURES_REGISTER, acknowledged_low);
 
-    // The high word: VERSION_1 (refused when not offered), ACCESS_PLATFORM only if offered, so
-    // the ack stays a subset of the offer.
-    write_device_register(DEVICE_FEATURES_SELECT_REGISTER, 1);
-    let device_high = read_device_register(DEVICE_FEATURES_REGISTER);
-    let acknowledged_high = acknowledged_high_features(device_high)
-        .expect("the device does not offer VIRTIO_F_VERSION_1, so it is not a modern device");
-    write_device_register(DRIVER_FEATURES_SELECT_REGISTER, 1);
-    write_device_register(DRIVER_FEATURES_REGISTER, acknowledged_high);
-
-    write_device_register(
-        STATUS_REGISTER,
-        DEVICE_STATUS_ACKNOWLEDGE | DEVICE_STATUS_DRIVER | DEVICE_STATUS_FEATURES_OK,
-    );
-    assert!(read_device_register(STATUS_REGISTER) & DEVICE_STATUS_FEATURES_OK != 0);
+    confirm_high_features(device);
 
     // The layout constants (DESCRIPTOR_TABLE_OFFSET_BYTES/AVAIL/USED) are the contract the kernel uses.
-    assert!(setup_queue(VIRTUAL_IO, QUEUE_ENTRIES as u64, 0) == 0);
+    assert!(device.setup_queue(QUEUE_ENTRIES as u64, 0) == 0);
 
-    write_device_register(
-        STATUS_REGISTER,
-        DEVICE_STATUS_ACKNOWLEDGE
-            | DEVICE_STATUS_DRIVER
-            | DEVICE_STATUS_FEATURES_OK
-            | DEVICE_STATUS_DRIVER_OK,
-    );
+    set_driver_ok(device);
     // `DriverFeatures` is write-only; FEATURES_OK sticking is what says the device accepted this
     // set.
     negotiated
@@ -615,7 +617,11 @@ pub fn run_attack(_direct_memory_access_physical_address: u64) -> ! {
 pub fn run_attack_indirect(direct_memory_access_physical_address: u64) -> ! {
     // Ask for indirect descriptors. The kernel strips the bit, but we build the attack anyway to
     // prove the validator refuses the flag even if the feature ever slipped through.
-    initialize_with_features(FEATURE_INDIRECT_DESCRIPTORS_LOW_WORD, false);
+    handshake_with_features(
+        &mut LiveDevice,
+        FEATURE_INDIRECT_DESCRIPTORS_LOW_WORD,
+        false,
+    );
 
     const KERNEL_VIRTUAL_ADDRESS: u64 = 0xffff_0000_4008_0000;
 
@@ -1019,48 +1025,29 @@ fn ip_checksum(header: &[u8]) -> u16 {
 
 /// The virtio-net handshake and both-queue setup. Unlike the disk's `initialize`, this sets up
 /// receive AND transmit, through the kernel, which places each queue's rings at its own block.
-fn initialize_net() {
-    assert!(read_device_register(MAGIC_VALUE_REGISTER) == 0x7472_6976); // "virt"
+fn handshake_net(device: &mut impl VirtualIoRegisters) {
+    assert!(device.read(MAGIC_VALUE_REGISTER) == 0x7472_6976); // "virt"
 
-    reset_device();
-    write_device_register(STATUS_REGISTER, DEVICE_STATUS_ACKNOWLEDGE);
-    write_device_register(
+    reset_device(device);
+    device.write(STATUS_REGISTER, DEVICE_STATUS_ACKNOWLEDGE);
+    device.write(
         STATUS_REGISTER,
         DEVICE_STATUS_ACKNOWLEDGE | DEVICE_STATUS_DRIVER,
     );
 
     // Negotiate no low-word net features: no checksum offload, no MRG_RXBUF, so one frame lands in
     // one buffer behind one 12-byte header, which is the simplest correct thing.
-    write_device_register(DRIVER_FEATURES_SELECT_REGISTER, 0);
-    write_device_register(DRIVER_FEATURES_REGISTER, 0);
+    device.write(DRIVER_FEATURES_SELECT_REGISTER, 0);
+    device.write(DRIVER_FEATURES_REGISTER, 0);
 
-    // The high word: VERSION_1 always, ACCESS_PLATFORM only if offered (behind an IOMMU), the same
-    // conditional ack the disk driver makes so one binary works on the bare NIC and the confined one.
-    write_device_register(DEVICE_FEATURES_SELECT_REGISTER, 1);
-    let device_high = read_device_register(DEVICE_FEATURES_REGISTER);
-    let acknowledged_high = acknowledged_high_features(device_high)
-        .expect("the device does not offer VIRTIO_F_VERSION_1, so it is not a modern device");
-    write_device_register(DRIVER_FEATURES_SELECT_REGISTER, 1);
-    write_device_register(DRIVER_FEATURES_REGISTER, acknowledged_high);
-
-    write_device_register(
-        STATUS_REGISTER,
-        DEVICE_STATUS_ACKNOWLEDGE | DEVICE_STATUS_DRIVER | DEVICE_STATUS_FEATURES_OK,
-    );
-    assert!(read_device_register(STATUS_REGISTER) & DEVICE_STATUS_FEATURES_OK != 0);
+    confirm_high_features(device);
 
     // Both queues, through the kernel: it programs each queue's ring addresses to that queue's block
     // in our DMA region, so we never choose them.
-    assert!(setup_queue(VIRTUAL_IO, QUEUE_ENTRIES as u64, NET_RECEIVE_QUEUE_NUMBER) == 0);
-    assert!(setup_queue(VIRTUAL_IO, QUEUE_ENTRIES as u64, NET_TRANSMIT_QUEUE_NUMBER) == 0);
+    assert!(device.setup_queue(QUEUE_ENTRIES as u64, NET_RECEIVE_QUEUE_NUMBER) == 0);
+    assert!(device.setup_queue(QUEUE_ENTRIES as u64, NET_TRANSMIT_QUEUE_NUMBER) == 0);
 
-    write_device_register(
-        STATUS_REGISTER,
-        DEVICE_STATUS_ACKNOWLEDGE
-            | DEVICE_STATUS_DRIVER
-            | DEVICE_STATUS_FEATURES_OK
-            | DEVICE_STATUS_DRIVER_OK,
-    );
+    set_driver_ok(device);
 }
 
 /// The receive queue's rings.
@@ -1333,7 +1320,7 @@ fn parse_offer_in_frame<F: Fn(u64) -> u8>(frame: Frame<F>) -> Option<u32> {
 ///
 /// Name: provisional.
 pub fn run_net(direct_memory_access_physical_address: u64) -> ! {
-    initialize_net();
+    handshake_net(&mut LiveDevice);
 
     post_receive(direct_memory_access_physical_address);
 
@@ -1405,7 +1392,7 @@ pub(crate) const DEVICE_CONFIGURATION_REGISTER: u64 = 0x100;
 pub fn run_block_server(direct_memory_access_physical_address: u64) -> ! {
     // Whether VIRTIO_BLK_F_FLUSH was negotiated decides `block::FLUSH`: a device round trip, or a
     // loud refusal, never a yes that does nothing.
-    let negotiated = initialize_with_features(0, true);
+    let negotiated = handshake_with_features(&mut LiveDevice, 0, true);
     let can_flush = negotiated.flush;
     // The capacity, read once: every transfer is checked against it before it reaches the device,
     // so a request past the end is refused here rather than completed by the device as an error.
@@ -1740,7 +1727,6 @@ mod verification {
 /// Name: provisional, minted 2026-11-11 (UTC) by lane/1062-virtio-direct-transport, after the
 /// grant it serves.
 pub mod direct {
-
     use core::sync::atomic::{AtomicU64, Ordering};
 
     use driver_process_contract::virtual_io::{DATA_PLANE_KIND, HandOff, REGISTER_KIND};
@@ -1753,22 +1739,22 @@ pub mod direct {
     };
 
     // The common configuration's registers (virtio 1.2 section 4.1.4.3).
-    const COMMON_DEVICE_FEATURE_SELECT: u64 = 0x00;
-    const COMMON_DEVICE_FEATURE: u64 = 0x04;
-    const COMMON_DRIVER_FEATURE_SELECT: u64 = 0x08;
-    const COMMON_DRIVER_FEATURE: u64 = 0x0c;
-    const COMMON_CONFIGURATION_INTERRUPT_VECTOR: u64 = 0x10;
-    const COMMON_DEVICE_STATUS: u64 = 0x14;
+    pub(super) const COMMON_DEVICE_FEATURE_SELECT: u64 = 0x00;
+    pub(super) const COMMON_DEVICE_FEATURE: u64 = 0x04;
+    pub(super) const COMMON_DRIVER_FEATURE_SELECT: u64 = 0x08;
+    pub(super) const COMMON_DRIVER_FEATURE: u64 = 0x0c;
+    pub(super) const COMMON_CONFIGURATION_INTERRUPT_VECTOR: u64 = 0x10;
+    pub(super) const COMMON_DEVICE_STATUS: u64 = 0x14;
     #[doc(alias = "config_generation")]
-    const COMMON_CONFIGURATION_GENERATION: u64 = 0x15;
-    const COMMON_QUEUE_SELECT: u64 = 0x16;
-    const COMMON_QUEUE_ENTRIES_REGISTER: u64 = 0x18;
-    const COMMON_QUEUE_INTERRUPT_VECTOR: u64 = 0x1a;
-    const COMMON_QUEUE_ENABLE: u64 = 0x1c;
-    const COMMON_QUEUE_NOTIFY_OFF: u64 = 0x1e;
-    const COMMON_QUEUE_DESCRIPTOR: u64 = 0x20;
-    const COMMON_QUEUE_DRIVER: u64 = 0x28;
-    const COMMON_QUEUE_DEVICE: u64 = 0x30;
+    pub(super) const COMMON_CONFIGURATION_GENERATION: u64 = 0x15;
+    pub(super) const COMMON_QUEUE_SELECT: u64 = 0x16;
+    pub(super) const COMMON_QUEUE_ENTRIES_REGISTER: u64 = 0x18;
+    pub(super) const COMMON_QUEUE_INTERRUPT_VECTOR: u64 = 0x1a;
+    pub(super) const COMMON_QUEUE_ENABLE: u64 = 0x1c;
+    pub(super) const COMMON_QUEUE_NOTIFY_OFF: u64 = 0x1e;
+    pub(super) const COMMON_QUEUE_DESCRIPTOR: u64 = 0x20;
+    pub(super) const COMMON_QUEUE_DRIVER: u64 = 0x28;
+    pub(super) const COMMON_QUEUE_DEVICE: u64 = 0x30;
 
     // The stride between queues' ring blocks in the DMA region, and each ring's offset in its
     // block: the layout the mediated grant's kernel uses (`moho_abi::virtual_io`), so a driver

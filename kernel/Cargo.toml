@@ -30,7 +30,7 @@ workspace = true
 # and its device registers are named offsets in `drivers/`, as on riscv64 and x86_64, so a proof can
 # stub every access (milestone 707 (aarch64 registers spelled the way riscv64 and x86_64
 # spell them), §46).
-moho_abi = { version = "0.1.0-pre.1", git = "https://github.com/nifeos/moho_abi", rev = "b4b6ec3a01475d4ab012cd104da32895955f7b15" }
+moho_abi = { version = "0.1.0-pre.1", git = "https://github.com/nifeos/moho_abi", rev = "6c1d95f32cc5f0be6bde5f4b09d7e62e43a46f52" }
 address_space_identifier = { version = "0.1.0", path = "../crates/address_space_identifier" }
 # The corruption canary's arm/check/disarm serialization (2026-08-15), lifted out of `sched.rs`
 # after its hand-written two-flag protocol raced: the kernel calls the loom-searched gate rather
@@ -186,7 +186,7 @@ designware_mobile_storage = { version = "0.1.0-pre.3", git = "https://github.com
 # (`kernel/src/storage_bench_steps.rs`). It left `designware_mobile_storage` for a crate of its own.
 master_boot_record = { version = "0.1.0", path = "../crates/master_boot_record" }
 device_tree_blob = { version = "0.1.0", git = "https://github.com/partsfoundry/device_tree_blob", rev = "96ad52af96e38e38577f91a787f53b789dbdda4f" }
-pci_configuration_space = { version = "0.1.0", path = "../crates/pci_configuration_space" }
+pci_configuration_space = { version = "0.1.0", git = "https://github.com/partsfoundry/pci_configuration_space", rev = "fbfe00d3eefc61e3967d094dfe47c255838fe316" }
 # The `e1000e` NIC family's register map, descriptors and ring logic (milestone 494 (a driver for the
 # network card a PC actually has)): the kernel resets the device and programs the rings' bases from
 # it. The `Handoff` it gives `net_stack` is `driver_process_contract`'s. Same split as `pci` above.
@@ -196,7 +196,7 @@ e1000e = { version = "0.1.0-pre.5", git = "https://github.com/partsfoundry/e1000
 # module is its volatile half, the same split as `pci` above. The window, the
 # handoff and the driver's bring-up report are `driver_process_contract`'s.
 extensible_host_controller_interface = { version = "0.1.0-pre.4", git = "https://github.com/partsfoundry/extensible_host_controller_interface", rev = "a10790e1557aa761b889663f68c8a3541d0c5402" }
-static_elf = { version = "0.1.0", path = "../crates/static_elf" }
+static_elf = { version = "0.1.0", git = "https://github.com/partsfoundry/static_elf", rev = "3a5d560a529ed1e813c7b3c5c20a0a83ccde1695" }
 page_frames = { version = "0.1.0", path = "../crates/page_frames" }
 intrusive_queue = { version = "0.1.0", git = "https://github.com/partsfoundry/intrusive_queue", rev = "10d1fa2893c1cab6db3901f79a1ab2bc0029170b" }
 inter_process_communication = { version = "0.1.0", path = "../crates/inter_process_communication" }
@@ -367,6 +367,12 @@ disk_read_bench = []
 # verdict. Off by default and in no gate; `cargo xtask network-bench` rehearses it under OVMF and
 # stages the stick. See kernel/src/network_bench.rs and nifeos/record:notes/e1000e.md. Name provisional.
 network_bench = []
+# **The interrupt probe of milestone 1181 (the `e1000e` driver waits on a receive interrupt instead
+# of polling)** on the network bench boot: route the `e1000e`'s interrupt by plain MSI, unmask the
+# receive causes, and print whether a latched cause holds back the next message until `ICR` is
+# read, whether one read clears every cause, and which interrupt capabilities the function offers. `cargo xtask network-bench --interrupt-probe` builds it. See
+# kernel/src/e1000e_interrupt_probe.rs. Name provisional.
+e1000e_interrupt_probe = ["network_bench"]
 # **Milestone 53 (the board's own peripherals: network and storage on real silicon)'s storage bench
 # boot**, riscv64 only: after the tour, bring up radon's microSD controller, identify the card,
 # read its partition table and time a sequential read, then the same read-only probe on the eMMC
