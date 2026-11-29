@@ -46,6 +46,35 @@ const LINK_CHECK_INTERVAL_MILLISECONDS: u64 = 1000;
 #[doc(alias = "E1000_PCI_LTR_CAP_LPT")]
 const PLATFORM_LATENCY_LIMITS_CONFIGURATION_OFFSET: u64 = 0xa8;
 
+/// **What an I219's copper link advertises**: every speed, except in a bench boot built with
+/// `NIFE_NETWORK_BENCH_SPEED` set to `100` or `10`, which offers the link partner that speed alone
+/// so the link comes up there with autonegotiation still on, and the link-up half's per-speed
+/// settings run on silicon. Any other value fails the build. A build without the
+/// `network_bench` feature ignores the variable, so no booted system advertises less.
+///
+/// Name: provisional, minted 2026-11-28 (UTC) by lane/1182-i219-advertised-speed, as is the
+/// variable's.
+pub(crate) const ADVERTISED_SPEEDS: ::e1000e::platform_controller_hub::sequence::AdvertisedSpeeds =
+    advertised_speeds(if cfg!(feature = "network_bench") {
+        option_env!("NIFE_NETWORK_BENCH_SPEED")
+    } else {
+        None
+    });
+
+const fn advertised_speeds(
+    megabits_per_second: Option<&str>,
+) -> ::e1000e::platform_controller_hub::sequence::AdvertisedSpeeds {
+    use ::e1000e::platform_controller_hub::sequence::AdvertisedSpeeds;
+    match megabits_per_second {
+        None => AdvertisedSpeeds::Every,
+        Some(v) => match v.as_bytes() {
+            b"100" => AdvertisedSpeeds::HundredMegabitsPerSecondOnly,
+            b"10" => AdvertisedSpeeds::TenMegabitsPerSecondOnly,
+            _ => panic!("NIFE_NETWORK_BENCH_SPEED is 100 or 10, or unset for every speed"),
+        },
+    }
+}
+
 /// Why a controller that is on the bus was not brought up.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Error {
@@ -223,7 +252,7 @@ pub fn bring_up() -> Result<Found, Absent> {
         pass_begins(3, "initialize_hardware");
         ::e1000e::platform_controller_hub::sequence::initialize_hardware(
             &mut hw,
-            ::e1000e::platform_controller_hub::sequence::AdvertisedSpeeds::Every,
+            ADVERTISED_SPEEDS,
         )
         .map_err(|e| refused(Error::Pch(e)))?;
         crate::println!("  e1000e: the three passes returned");
