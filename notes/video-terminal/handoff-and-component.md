@@ -68,7 +68,7 @@ The page counts were measured with `MemoryRegion::USAGE` on 2026-10-19 (UTC):
 - A `terminal_supervisor` holding this program adds one bay, four endpoints it retypes for the
   child, and four pages of page tables for its scratch window. A supervisor holding both children
   committed 440 pages with eighteen more of map budget than now, on all three architectures, against
-  the 432 this and `SWAPPING_BUDGET_PAGES` grant.
+  the 480 this and `SWAPPING_BUDGET_PAGES` grant.
 
 The sums are also written out as const assertions, so a changed operator is a build error rather
 than a reserve that quietly no longer fits. The mutation gate's survivors on these lines showed
