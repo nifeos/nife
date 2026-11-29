@@ -560,6 +560,16 @@ fn a_device_with_only_the_read_half_refuses_writes_and_flushes() {
 }
 
 #[test]
+fn a_device_with_only_the_read_half_cannot_say_its_logical_block_size() {
+    let mut device = ReadHalfOnlyBlocks;
+    assert_eq!(device.logical_block_bytes(), Err(directory::EINVAL));
+    // So a mount reads it as 512-byte sectors and never writes it.
+    let sectors = Sectors::mount(ReadHalfOnlyBlocks).unwrap();
+    assert_eq!(sectors.sector_bytes(), crate::SECTOR_BYTES);
+    assert!(!sectors.is_writable());
+}
+
+#[test]
 fn a_create_with_no_handle_free_leaves_no_file_behind() {
     let mut c = Client::writable();
     for _ in 1..crate::server::MAXIMUM_OPEN_HANDLES {
