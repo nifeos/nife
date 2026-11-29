@@ -478,13 +478,13 @@ mod tests {
         let keys = [
             45u16, 21, KEY_HOME, 17, KEY_END, 44, KEY_LEFT, KEY_LEFT, KEY_DELETE, 28,
         ];
-        let mut event = line_editor::Event::None;
+        let mut event = None;
         for code in keys {
             for &b in keyboard.event(EV_KEY, code, 1).unwrap().as_slice() {
                 event = ld.feed(b, &mut Discard);
             }
         }
-        assert_eq!(event, line_editor::Event::Line);
+        assert_eq!(event, Some(line_editor::Event::Line));
         assert_eq!(ld.line(), b"wxz");
 
         // Page up reaches the discipline as a sequence it swallows whole: a key the line has no
@@ -495,7 +495,7 @@ mod tests {
                 event = ld.feed(b, &mut Discard);
             }
         }
-        assert_eq!(event, line_editor::Event::Line);
+        assert_eq!(event, Some(line_editor::Event::Line));
         assert_eq!(ld.line(), b"a");
     }
 

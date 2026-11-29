@@ -773,11 +773,11 @@ fn it_understands_the_line_disciplines_echo() {
     // mid-line redraw.
     let mut ld = line_editor::LineEditor::new();
     let mut echo = Echo(Vec::new());
-    let mut event = line_editor::Event::None;
+    let mut event = None;
     for &b in b"hello\x02\x02XY\x04\x0b\r" {
         event = ld.feed(b, &mut echo);
     }
-    assert_eq!(event, line_editor::Event::Line);
+    assert_eq!(event, Some(line_editor::Event::Line));
     assert!(
         echo.0.windows(3).any(|w| w == b"\x1b[K"),
         "the discipline stopped emitting CSI K: this test is no longer interoperability",
