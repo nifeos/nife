@@ -87,7 +87,7 @@ pub fn boot_progenitor(archive: &'static [u8]) -> Result<crate::thread::ThreadId
     #[cfg(any(target_arch = "aarch64", target_arch = "x86_64"))]
     crate::arch::interrupt_controller::enable(uart_interrupt_number);
     let build_region = crate::memory_region::create_with_ceilings(
-        12288,
+        PROGENITOR_BUILD_PAGES,
         crate::memory_region::progenitor_ceilings(),
     )
     .expect("no building budget for the progenitor");
@@ -96,7 +96,7 @@ pub fn boot_progenitor(archive: &'static [u8]) -> Result<crate::thread::ThreadId
     let tid =
         crate::sched::create_thread_control_block(thread_control_block_region).expect("no tcb");
     grant_boot_slots(tid, build_region, uart_interrupt_number);
-    let (fs_rights, fs_pool) = grant_file_service(tid);
+    let (fs_rights, fs_pool, fs_disk_granted) = grant_file_service(tid);
     let virtual_io_rng = grant_entropy_source(tid);
     let (gpu, keyboard) = wire_graphics();
     grant_machine_slots(tid, aspace_name);
@@ -109,10 +109,14 @@ pub fn boot_progenitor(archive: &'static [u8]) -> Result<crate::thread::ThreadId
     // Say that this boot worked, if a chooser started it (milestone 198 (a package manager)'s rung
     // 2b). Here and no earlier: the filesystem server above has mounted the installed disk and
     // reported ready, the latest criterion this system can evaluate without a person.
+    // Only on the arm where the kernel mounted the disk itself: on the other, the server is the
+    // progenitor's to start, after this.
     #[cfg(target_arch = "x86_64")]
-    if fs_rights != 0 {
+    if fs_rights != 0 && !fs_disk_granted {
         install_service::confirm();
     }
+    #[cfg(not(target_arch = "x86_64"))]
+    let _ = fs_disk_granted;
     grant_disk_tree(tid, fs_pool);
     grant_base_digest(tid);
     #[cfg(not(any(test, feature = "system_tests", feature = "bench")))]
@@ -278,14 +282,123 @@ fn grant_boot_slots(tid: crate::thread::ThreadId, build_region: u64, uart_interr
     assert_eq!(s4, 4);
 }
 
-/// Slots 5 and 6, the file service and its client-window pool, when this boot has a filesystem
-/// (milestone 50 (pipes and redirection)).
+/// **The progenitor's construction budget, in pages.** 12288 built everything the boot builds
+/// until milestone 811 (the boot services leave the kernel) moved the file service's two servers
+/// into the progenitor's supervision tree, whose instances are made of this budget too: the
+/// filesystem server's 2048-page heap, its stack and image, the block driver, and the four
+/// supervision programs around them.
 ///
-/// Both carry `GRANT`: the progenitor narrows the endpoint into the shell, and slices one window
-/// per client out of the pool with `moho_abi::page_frame::SLICE` (milestone 599 (a frame per filesystem
-/// client channel)). Returns the endpoint's rights, which `a2` tells the progenitor (0 for no file
-/// service, the ordinary case with no RedoxFS disk attached), and the pool's physical base.
-fn grant_file_service(tid: crate::thread::ThreadId) -> (u64, Option<u64>) {
+/// Name: provisional, minted 2026-11-29 (UTC) by lane/811-supervision-on-boot.
+const PROGENITOR_BUILD_PAGES: u64 = 12288 + 3584;
+
+/// The slots the second virtio disk's transport, interrupt and DMA run are granted at, when the
+/// progenitor builds the file service (milestone 811 (the boot services leave the kernel)). Past
+/// slot 41, the highest any other grant uses.
+///
+/// Name: provisional, minted 2026-11-29 (UTC) by lane/811-supervision-on-boot.
+const FILE_SYSTEM_DISK_SLOTS: [u64; 3] = [42, 43, 44];
+
+/// Slots 5 and 6, the file service and its client-window pool, when this boot has a filesystem
+/// (milestone 50 (pipes and redirection)); or, with a second virtio disk, slot 6 and the disk's
+/// trio at [`FILE_SYSTEM_DISK_SLOTS`], and the progenitor starts the servers.
+///
+/// Every grant carries `GRANT`: the progenitor narrows the endpoint into the shell, slices one
+/// window per client out of the pool with `moho_abi::page_frame::SLICE` (milestone 599 (a frame per
+/// filesystem client channel)), and passes the disk's capabilities to the spawner that builds its
+/// driver. Returns the endpoint's rights, which `a2` tells the progenitor (0 for no file service,
+/// the ordinary case with no RedoxFS disk attached), the pool's physical base, and whether the
+/// disk was granted rather than mounted here.
+fn grant_file_service(tid: crate::thread::ThreadId) -> (u64, Option<u64>, bool) {
+    if let Some(dev) = crate::virtual_io::find_block_device_n(1) {
+        return match grant_file_system_disk(tid, dev) {
+            Some(pool) => (
+                file_system_contract::directory::rights::ALL,
+                Some(pool),
+                true,
+            ),
+            None => (0, None, false),
+        };
+    }
+    let (rights, pool) = grant_mounted_file_service(tid);
+    (rights, pool, false)
+}
+
+/// The second virtio disk, registered and handed over unmounted: its transport at slot 42, its
+/// interrupt at 43 and its DMA run (the rings page, then the transfer pages) at 44, and a fresh
+/// client-window pool at slot 6. The run's physical base is also written into its first page, as
+/// [`boot_virtual_io_rng_device`]'s is, for the progenitor to relay as the driver's `arg1`.
+///
+/// The device is bound to no thread, so it outlives a driver that dies and its restart is
+/// endowed with the same one. `None`, leaving nothing granted, when the transport refuses it.
+fn grant_file_system_disk(
+    tid: crate::thread::ThreadId,
+    dev: crate::virtual_io::BlockDevice,
+) -> Option<u64> {
+    let pages = 1 + file_system_contract::block::TRANSFER_BLOCKS;
+    // Zeroed so neither stale descriptors nor stale file bytes are ever visible to the device or
+    // the filesystem server.
+    let dma = crate::memory::alloc_contiguous_zeroed(pages)
+        .expect("no DMA region for the filesystem disk")
+        .physical_address();
+    let Some(vid) =
+        crate::virtual_io::register(dev.transport, dma, pages as u64 * FRAME_BYTES, dev.rid)
+    else {
+        for page in 0..pages as u64 {
+            crate::memory::free(PageFrame::from_physical_address(dma + page * FRAME_BYTES));
+        }
+        return None;
+    };
+    write_dma_phys(dma);
+    crate::sched::bind_interrupt(dev.intid, crate::sched::create_rendezvous());
+    crate::arch::interrupt_controller::enable(dev.intid);
+    let pool = crate::memory::alloc_contiguous_zeroed(fs_service::FILE_POOL_PAGES as usize)
+        .expect("no contiguous run for the file service's client windows")
+        .physical_address();
+    let [transport, interrupt, run] = FILE_SYSTEM_DISK_SLOTS;
+    let grants = [
+        (
+            crate::capability_object::virtual_io_capability_rights(
+                vid,
+                Rights::WRITE.union(Rights::GRANT),
+            ),
+            transport,
+        ),
+        (
+            crate::capability_object::interrupt_capability_rights(
+                dev.intid,
+                Rights::READ.union(Rights::GRANT),
+            ),
+            interrupt,
+        ),
+        (
+            page_frame_run_capability(
+                dma,
+                page_frame_run_len(pages as u64),
+                Rights::READ.union(Rights::WRITE).union(Rights::GRANT),
+            ),
+            run,
+        ),
+        (
+            page_frame_run_capability(
+                pool,
+                page_frame_run_len(fs_service::FILE_POOL_PAGES),
+                Rights::WRITE.union(Rights::GRANT),
+            ),
+            6,
+        ),
+    ];
+    for (capability, slot) in grants {
+        let granted =
+            crate::sched::thread_control_block_insert_capability(tid, capability, Some(slot))
+                .expect("insert the filesystem disk");
+        assert_eq!(granted, slot);
+    }
+    Some(pool)
+}
+
+/// Slots 5 and 6 for a filesystem the kernel mounts itself: the NVMe disk an installed system
+/// boots from.
+fn grant_mounted_file_service(tid: crate::thread::ThreadId) -> (u64, Option<u64>) {
     match program("redoxfs_server").and_then(|redoxfs_server| {
         fs_service::root_directory(fs_service::blk_server_image(), redoxfs_server)
     }) {
