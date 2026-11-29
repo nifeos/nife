@@ -321,7 +321,7 @@ jobs:
       needs.scope.outputs.needed == 'true' &&
       needs.gate.outputs.run != 'false' &&
       (github.event_name == 'merge_group' || github.event_name == 'push' || needs.gate.outputs.heavy != 'false' || needs.gate.outputs.harness != 'false')
-        runs-on: ubuntu-26.04
+    runs-on: ubuntu-26.04
     # A shard ran a 12.7-minute median and an 18.4 maximum over 284 pull-request runs, and a 21.1
     # maximum once in about 600 merge-group runs, to 2026-10-19 (UTC).
     # 25 minutes is the 20-minute budget plus margin, from milestone 721 (each merge-group CI job
