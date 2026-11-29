@@ -294,12 +294,12 @@ fn bind_is_once_per_side_and_a_destroyed_binding_frees_the_thread() {
     assert_eq!(sched::notification_bind(a, t), Ok(()));
     assert_eq!(
         sched::notification_bind(a, u),
-        Err(Error::NotPermitted),
+        Err(Error::WrongState),
         "notification twice"
     );
     assert_eq!(
         sched::notification_bind(b, t),
-        Err(Error::NotPermitted),
+        Err(Error::WrongState),
         "thread twice"
     );
 

@@ -248,8 +248,9 @@ fn the_device_split_partitions_the_mappings() {
         // Both are read/write: a driver programs its registers, and the kernel maps a device
         // page as the mode says (decision 1128 step 10). The mode word is spelled out rather
         // than fetched from `kind.mode()`, which is the call `plan` itself makes to fill it
-        // (milestone 211), so a `mode()` that drifted would not satisfy an assertion phrased
-        // through it.
+        // (milestone 211 (a harness that states its property through the function under test
+        // cannot see that function break)), so a `mode()` that drifted would not satisfy an
+        // assertion phrased through it.
         for m in late {
             assert!(m.2 == moho_abi::address_space::MAP_READ_WRITE);
         }

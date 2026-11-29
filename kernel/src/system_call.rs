@@ -19,6 +19,7 @@ use crate::sched;
 mod address_space;
 mod arguments;
 mod memory_region;
+mod method_entries;
 mod object_methods;
 mod page_frame;
 mod rendezvous;

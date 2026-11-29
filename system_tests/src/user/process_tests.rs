@@ -453,7 +453,7 @@ fn page_of(space: u64, va: u64) -> (u64, current_cpu_contract::CurrentCpuPage) {
 /// read before, and the next the slot below it. The two pages are two frames, each running member's
 /// names an online core, and both carry the allowance, which is the online count. A member that
 /// ends gives its slot back to the next thread to join, and a process with every slot taken
-/// refuses one more thread with `OutOfMemory`.
+/// refuses one more thread with `TableFull`.
 ///
 /// Falsification: replayable `system_tests/falsifications/user.process_tests.each_member_of_a_process_has_its_own_current_cpu_page.patch`
 #[test_case]
@@ -532,7 +532,7 @@ fn each_member_of_a_process_has_its_own_current_cpu_page() {
     };
     assert_eq!(
         (refused.0, refused.1),
-        (current_cpu_contract::THREAD_PAGE_SLOTS, Error::OutOfMemory),
+        (current_cpu_contract::THREAD_PAGE_SLOTS, Error::TableFull),
         "a process took more threads than it has current-CPU page slots, or fewer",
     );
 

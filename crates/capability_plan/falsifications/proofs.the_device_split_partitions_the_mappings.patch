@@ -10,7 +10,8 @@ Expected to fail: `assert!(m.2 == moho_abi::address_space::MAP_READ_WRITE)` over
 the split, on any declaration containing a device page.
 
 The mode word is written out in the harness rather than fetched from `kind.mode()`, which `plan`
-calls to fill it, so the two sides cannot move together (measured blind before milestone 211).
+calls to fill it, so the two sides cannot move together (measured blind before milestone 211 (a
+harness that states its property through the function under test cannot see that function break)).
 
 diff --git a/crates/capability_plan/src/lib.rs b/crates/capability_plan/src/lib.rs
 --- a/crates/capability_plan/src/lib.rs

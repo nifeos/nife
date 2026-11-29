@@ -1,12 +1,24 @@
-// **Every method the interface defines**, in `moho_abi`'s numbering: one `(number, bits, values)`
-// entry each, the two tables `moho_abi::system_call` gives the method. One array expression, which
-// `include!` pulls into two places: the kernel's dispatcher (`system_call::arguments`), where a
-// method missing here faults every caller, and the confined system call fuzzer
-// (`fixtures/src/confined_system_call_fuzzer.rs`), which draws its calls from it so they reach the
-// objects behind the check. `method-table.toml` in `moho_abi` is the list to compare it with.
-//
-// Name: provisional, minted 2026-11-29 (UTC) by lane/1128-step-10-numbers-and-refusals.
-[
+//! **Every method the interface defines**, in `moho_abi`'s numbering: one `(number, bits, values)`
+//! entry each, the two tables `moho_abi::system_call` gives the method. Two crates compile this
+//! file: the kernel, whose dispatcher (`system_call::arguments`) faults every caller of a method
+//! missing here, and the fixtures, where the confined system call fuzzer
+//! (`fixtures/src/confined_system_call_fuzzer.rs`) takes it as a module by path and draws its calls
+//! from it, so they reach the objects behind the check. `method-table.toml` in `moho_abi` is the
+//! list to compare it with.
+//!
+//! Name: provisional, minted 2026-11-29 (UTC) by lane/1128-step-10-numbers-and-refusals, for the
+//! module, the file and every item in it.
+
+/// One method's number and the bits and values `moho_abi::system_call` defines in its argument
+/// words 2 to 5.
+///
+/// Name: provisional, minted 2026-11-29 (UTC) by lane/1128-step-10-numbers-and-refusals.
+pub(crate) type Entry = (u64, [u64; 4], [&'static [u64]; 4]);
+
+/// The entries, one per defined method.
+///
+/// Name: provisional, minted 2026-11-29 (UTC) by lane/1128-step-10-numbers-and-refusals.
+pub(crate) const ENTRIES: &[Entry] = &[
     (
         moho_abi::rendezvous::SEND,
         moho_abi::system_call::rendezvous::SEND_DEFINED_BITS,
@@ -234,4 +246,4 @@
         moho_abi::system_call::reboot::REBOOT_DEFINED_BITS,
         moho_abi::system_call::reboot::REBOOT_DEFINED_VALUES,
     ),
-]
+];
