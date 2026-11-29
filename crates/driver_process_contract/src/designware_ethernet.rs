@@ -286,7 +286,7 @@ const fn station_from_word(w: u64) -> [u8; 6] {
 ///
 /// The layout carries no version, so nothing stores the word: the kernel builds it and the control
 /// process it spawns reads it, both from this one function pair. The driver crate keeps its own
-/// copy crate-private for that reason (partsfoundry/designware_ethernet's
+/// copy crate-private for that reason (`partsfoundry/designware_ethernet`'s
 /// `Settings::to_word`).
 const fn settings_word(s: Settings) -> Option<u64> {
     const fn drive(d: PadDriveStrength) -> Option<u64> {
