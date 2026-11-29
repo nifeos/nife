@@ -198,6 +198,8 @@ fn serve(mut host: HostController<Page>, card: Card, h: Handoff) -> ! {
             block::READ => transfer_blocks(&mut host, &card, &h, block, count, false),
             block::WRITE => transfer_blocks(&mut host, &card, &h, block, count, true),
             block::GET_SIZE_BYTES => (h.window.sectors * sd::BLOCK_BYTES as u64) as i64,
+            // An SD card's block is 512 bytes (SDHC and SDXC fix it there), the unit it writes.
+            block::GET_LOGICAL_BLOCK_BYTES => sd::BLOCK_BYTES as i64,
             block::FLUSH => {
                 let status = host.send_command(&c::Command::new(
                     c::SEND_STATUS,
