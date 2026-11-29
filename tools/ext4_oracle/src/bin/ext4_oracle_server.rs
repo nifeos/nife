@@ -95,7 +95,7 @@ impl Client {
         w1: u64,
     ) -> (Result<u64, ErrorNumber>, u64) {
         let w0 = file_system::request(op, handle, len as u64);
-        let (r0, r1) = self.server.handle(w0, w1, &mut self.window);
+        let (r0, r1) = self.server.handle(0, w0, w1, &mut self.window);
         (result(r0), r1)
     }
 

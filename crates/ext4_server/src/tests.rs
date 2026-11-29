@@ -38,6 +38,8 @@ pub(crate) struct Fake {
     pub(crate) released: Vec<NodeId>,
     /// How many times [`Volume::sync`] was called.
     pub(crate) syncs: u64,
+    /// An error [`Volume::sync`] answers in place of a flush count, when set.
+    pub(crate) sync_error: Option<ErrorNumber>,
 }
 
 /// The fake volume's clock, in Unix seconds, for a modification time set to now.
@@ -54,7 +56,7 @@ fn node(kind: NodeKind, bytes: &[u8], seconds: i64) -> Node {
 }
 
 impl Fake {
-    fn new() -> Self {
+    pub(crate) fn new() -> Self {
         let mut nodes = BTreeMap::new();
         let mut root = node(NodeKind::Directory, b"", 100);
         root.children = vec![
@@ -88,6 +90,7 @@ impl Fake {
             writable: false,
             released: Vec::new(),
             syncs: 0,
+            sync_error: None,
         }
     }
 
@@ -318,6 +321,9 @@ impl Volume for Fake {
     }
 
     fn sync(&mut self) -> Result<u64, ErrorNumber> {
+        if let Some(e) = self.sync_error {
+            return Err(e);
+        }
         self.syncs += 1;
         Ok(self.syncs)
     }
@@ -327,6 +333,8 @@ impl Volume for Fake {
 pub(crate) struct Client {
     pub(crate) server: Server<Fake>,
     pub(crate) window: Vec<u8>,
+    /// The monotonic nanoseconds each request is served at.
+    pub(crate) now: u64,
 }
 
 impl Client {
@@ -338,12 +346,13 @@ impl Client {
         Client {
             server: Server::new(fake),
             window: vec![0; file_system::MAXIMUM_TRANSFER_BYTES],
+            now: 0,
         }
     }
 
     pub(crate) fn call(&mut self, operation: u64, handle: u64, len: u64, w1: u64) -> (i64, u64) {
         let w0 = file_system::request(operation, handle, len);
-        self.server.handle(w0, w1, &mut self.window)
+        self.server.handle(self.now, w0, w1, &mut self.window)
     }
 
     pub(crate) fn named(
@@ -657,7 +666,7 @@ fn a_short_window_is_never_read_past() {
     let mut window = *b"docs/a.txt";
     let w0 = file_system::request(file_system::OPEN, file_system::ROOT, 4096);
     // The length asks for a page; the window is 10 bytes, so the name is those 10.
-    assert_eq!(server.handle(w0, rights::READ, &mut window).1, 11);
+    assert_eq!(server.handle(0, w0, rights::READ, &mut window).1, 11);
 }
 
 /// The byte a [`Device`] holds at `position`: it changes with every byte and every sector, so a
@@ -916,11 +925,11 @@ fn an_attribute_value_is_bounded_by_the_contract_and_by_the_window() {
     let mut server = c.server;
     let w0 = file_system::request(file_system::GETXATTR, h, 8);
     let mut window = *b"user.ten\0\0";
-    let r = server.handle(w0, 0, &mut window).0;
+    let r = server.handle(0, w0, 0, &mut window).0;
     assert_eq!(extended_attribute::reply_value_len(r), 10);
     assert_eq!(window, [4; 10]);
     let mut window = *b"user.ten\0";
-    let r = server.handle(w0, 0, &mut window).0;
+    let r = server.handle(0, w0, 0, &mut window).0;
     assert_eq!(r, error_word(extended_attribute::E2BIG));
 }
 

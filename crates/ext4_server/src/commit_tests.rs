@@ -1,0 +1,206 @@
+//! When the server commits: a change starts a [`COMMIT_INTERVAL_NANOSECONDS`] deadline, the
+//! deadline commits, `SYNC` commits at once and clears it, and an idle server has none.
+//!
+//! Name: provisional, minted 2026-11-29 (UTC) by lane/190-ext4-timed-commit.
+
+use file_system_contract::directory::{self, rights};
+use file_system_contract::file_system;
+
+use crate::tests::{Client, Fake, error_word};
+use crate::{BAD_HANDLE, COMMIT_INTERVAL_NANOSECONDS, INPUT_OUTPUT_ERROR};
+
+const ROOT: u64 = file_system::ROOT;
+
+/// One second, in the clock's nanoseconds.
+const SECOND: u64 = 1_000_000_000;
+
+/// A writable server whose clock reads `now`.
+fn writable_at(now: u64) -> Client {
+    let mut c = Client::with(Fake::writable());
+    c.now = now;
+    c
+}
+
+/// A new file under the root, created at the client's clock: its handle.
+fn create(c: &mut Client, name: &[u8]) -> u64 {
+    let h = c.named(file_system::CREATE, ROOT, name, 0).0;
+    assert!(h > 0, "CREATE answered {h}");
+    h as u64
+}
+
+/// `WRITE` of `data` at offset 0 through `handle`.
+fn write(c: &mut Client, handle: u64, data: &[u8]) -> i64 {
+    c.window[..data.len()].copy_from_slice(data);
+    c.call(file_system::WRITE, handle, data.len() as u64, 0).0
+}
+
+#[test]
+fn a_write_and_then_five_idle_seconds_is_committed() {
+    let start = 100 * SECOND;
+    let mut c = writable_at(start);
+    let h = create(&mut c, b"log");
+    assert_eq!(write(&mut c, h, b"entry"), 5);
+    let deadline = start + COMMIT_INTERVAL_NANOSECONDS;
+    assert_eq!(COMMIT_INTERVAL_NANOSECONDS, 5 * SECOND);
+    assert_eq!(c.server.commit_deadline(), Some(deadline));
+    // A nanosecond early, nothing is committed.
+    assert_eq!(c.server.commit_if_due(deadline - 1), Ok(false));
+    assert_eq!(c.server.volume().syncs, 0);
+    // At the deadline, the work is committed once and nothing is left uncommitted.
+    assert_eq!(c.server.commit_if_due(deadline), Ok(true));
+    assert_eq!(c.server.volume().syncs, 1);
+    assert_eq!(c.server.commit_deadline(), None);
+    // A late or repeated firing commits nothing more.
+    assert_eq!(c.server.commit_if_due(deadline + 60 * SECOND), Ok(false));
+    assert_eq!(c.server.volume().syncs, 1);
+}
+
+#[test]
+fn an_idle_server_arms_no_timer() {
+    let mut c = writable_at(7 * SECOND);
+    assert_eq!(c.server.commit_deadline(), None);
+    // Reads change nothing.
+    let file = c
+        .named(file_system::OPEN, ROOT, b"docs/a.txt", rights::READ)
+        .0;
+    assert!(file > 0);
+    assert!(c.call(file_system::READ, file as u64, 4096, 0).0 > 0);
+    assert!(c.call(file_system::READDIR, ROOT, 4096, 0).0 > 0);
+    assert!(c.call(file_system::FSTAT, file as u64, 0, 0).0 > 0);
+    assert_eq!(c.call(file_system::CLOSE, file as u64, 0, 0).0, 0);
+    // Nor do mutating verbs refused before they reach the volume.
+    assert_eq!(write(&mut c, 999, b"x"), error_word(BAD_HANDLE));
+    let reader = c
+        .call(
+            file_system::NARROW,
+            ROOT,
+            0,
+            rights::ENUMERATE | rights::READ,
+        )
+        .0;
+    assert!(reader > 0);
+    assert_eq!(
+        c.named(file_system::CREATE, reader as u64, b"new", 0).0,
+        error_word(directory::EROFS)
+    );
+    assert_eq!(
+        c.named(file_system::UNLINK, ROOT, b"missing", 0).0,
+        error_word(crate::NO_SUCH_ENTRY)
+    );
+    assert_eq!(c.server.commit_deadline(), None);
+    // However late the clock, there is nothing to commit and the volume is not asked.
+    assert_eq!(c.server.commit_if_due(u64::MAX), Ok(false));
+    assert_eq!(c.server.volume().syncs, 0);
+
+    // A read-only server refuses every write before the volume and never has a deadline.
+    let mut r = Client::with(Fake::new());
+    assert_eq!(
+        r.named(file_system::CREATE, ROOT, b"new", 0).0,
+        error_word(directory::EROFS)
+    );
+    assert_eq!(r.server.commit_deadline(), None);
+}
+
+#[test]
+fn sync_still_commits_at_once_and_clears_the_deadline() {
+    let mut c = writable_at(SECOND);
+    let h = create(&mut c, b"segment");
+    assert_eq!(write(&mut c, h, b"data"), 4);
+    assert!(c.server.commit_deadline().is_some());
+    // One second later, well short of the deadline, SYNC commits on the spot.
+    c.now = 2 * SECOND;
+    assert_eq!(c.call(file_system::SYNC, ROOT, 0, 0).0, 1);
+    assert_eq!(c.server.volume().syncs, 1);
+    // Nothing is uncommitted, so the loop cancels its timer and the old deadline commits nothing.
+    assert_eq!(c.server.commit_deadline(), None);
+    assert_eq!(
+        c.server.commit_if_due(SECOND + COMMIT_INTERVAL_NANOSECONDS),
+        Ok(false)
+    );
+    assert_eq!(c.server.volume().syncs, 1);
+    // A SYNC with nothing uncommitted still flushes, and starts no clock.
+    assert_eq!(c.call(file_system::SYNC, ROOT, 0, 0).0, 2);
+    assert_eq!(c.server.commit_deadline(), None);
+}
+
+#[test]
+fn the_deadline_is_the_oldest_changes() {
+    let mut c = writable_at(10 * SECOND);
+    let h = create(&mut c, b"a");
+    let deadline = 10 * SECOND + COMMIT_INTERVAL_NANOSECONDS;
+    // Changes that follow within the interval keep the first one's deadline.
+    for later in [11, 13, 14] {
+        c.now = later * SECOND;
+        assert_eq!(write(&mut c, h, b"more"), 4);
+        assert_eq!(c.server.commit_deadline(), Some(deadline));
+    }
+    assert_eq!(c.server.commit_if_due(deadline), Ok(true));
+    // The first change after that commit starts a new interval from its own time.
+    c.now = 20 * SECOND;
+    assert_eq!(write(&mut c, h, b"again"), 5);
+    assert_eq!(
+        c.server.commit_deadline(),
+        Some(20 * SECOND + COMMIT_INTERVAL_NANOSECONDS)
+    );
+}
+
+#[test]
+fn a_close_that_releases_a_file_starts_the_clock() {
+    let mut c = writable_at(0);
+    let h = c
+        .named(file_system::OPEN, ROOT, b"docs/a.txt", rights::READ)
+        .0;
+    assert!(h > 0);
+    let docs = c.open_directory(ROOT, b"docs") as u64;
+    assert_eq!(c.named(file_system::UNLINK, docs, b"a.txt", 0).0, 0);
+    assert_eq!(c.call(file_system::SYNC, ROOT, 0, 0).0, 1);
+    assert_eq!(c.server.commit_deadline(), None);
+    // CLOSE is not a mutating verb, but closing the last handle reclaims the file on the volume.
+    c.now = 3 * SECOND;
+    assert_eq!(c.call(file_system::CLOSE, h as u64, 0, 0).0, 0);
+    assert_eq!(c.server.volume().released, [4]);
+    assert_eq!(
+        c.server.commit_deadline(),
+        Some(3 * SECOND + COMMIT_INTERVAL_NANOSECONDS)
+    );
+}
+
+#[test]
+fn a_refused_change_starts_the_clock() {
+    let mut c = writable_at(SECOND);
+    let h = create(&mut c, b"big");
+    assert_eq!(c.call(file_system::SYNC, ROOT, 0, 0).0, 1);
+    // The volume refuses this TRUNCATE; a refusal part of the way through could leave a change.
+    c.now = 2 * SECOND;
+    assert_eq!(
+        c.call(file_system::TRUNCATE, h, 0, 1 << 30).0,
+        error_word(crate::FILE_TOO_LARGE)
+    );
+    assert_eq!(
+        c.server.commit_deadline(),
+        Some(2 * SECOND + COMMIT_INTERVAL_NANOSECONDS)
+    );
+}
+
+#[test]
+fn a_failed_commit_keeps_the_work_and_waits_a_whole_interval() {
+    let mut c = writable_at(0);
+    let h = create(&mut c, b"f");
+    assert_eq!(write(&mut c, h, b"x"), 1);
+    c.server.volume_mut().sync_error = Some(INPUT_OUTPUT_ERROR);
+    let first = COMMIT_INTERVAL_NANOSECONDS;
+    let late = first + 2 * SECOND;
+    assert_eq!(c.server.commit_if_due(late), Err(INPUT_OUTPUT_ERROR));
+    assert_eq!(
+        c.server.commit_deadline(),
+        Some(late + COMMIT_INTERVAL_NANOSECONDS)
+    );
+    c.server.volume_mut().sync_error = None;
+    assert_eq!(c.server.commit_if_due(late + 1), Ok(false));
+    assert_eq!(
+        c.server.commit_if_due(late + COMMIT_INTERVAL_NANOSECONDS),
+        Ok(true)
+    );
+    assert_eq!(c.server.volume().syncs, 1);
+    assert_eq!(c.server.commit_deadline(), None);
+}
