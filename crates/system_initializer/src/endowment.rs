@@ -20,10 +20,11 @@ pub struct BootEndowment {
     /// **The wall clock**: a `PageFrame` capability with `READ | WRITE | GRANT`, granted on every
     /// boot ahead of the filesystem pair so its slot never moves. A zeroed page, which reads as
     /// `clock_contract::state::UNKNOWN` until the clock service the supervision tree builds
-    /// publishes to it; its spawner is lent `WRITE`, and nothing else is. Handed on, `READ` alone, to a child whose
-    /// manifest declares a clock and to the shell for `time`, so nothing spawned can set the time
-    /// (DECISIONS §43 (reading the clock is a page, setting it is a page you may write)). The
-    /// shell's view is this frame handed on, not a second grant, so no board states the slot twice.
+    /// publishes to it; its spawner is lent `WRITE`, and nothing else is. Handed on, `READ` alone,
+    /// to a child whose manifest declares a clock and to the shell for `time`, so nothing spawned
+    /// can set the time (DECISIONS §43 (reading the clock is a page, setting it is a page you may
+    /// write)). The shell's view is this frame handed on, not a second grant, so no board states
+    /// the slot twice.
     pub clock_page: u64,
     /// **The inert-configuration page** (DECISIONS §111 (inert configuration is a validated page)):
     /// a `PageFrame` capability with `READ` alone, granted on every boot ahead of the filesystem
@@ -272,8 +273,8 @@ pub struct BootEndowment {
     /// its two ports, at the first, second or third slot. The kernel fills the one its kind names
     /// and leaves the others empty, so [`boot`](crate::boot) tells the kind by which is filled, and
     /// all three empty means no RTC. A device page is `READ | GRANT`, which maps device read-only;
-    /// the ports are `WRITE | GRANT`. Passed to the clock service's spawner in the supervision tree,
-    /// with [`clock_page`](Self::clock_page) and the propose endpoint, and then deleted.
+    /// the ports are `WRITE | GRANT`. Passed to the clock service's spawner in the supervision
+    /// tree, with [`clock_page`](Self::clock_page) and the propose endpoint, and then deleted.
     ///
     /// Name: provisional, minted 2026-11-29 (UTC) by lane/811-progenitor-clock.
     pub real_time_clock: [u64; 3],
