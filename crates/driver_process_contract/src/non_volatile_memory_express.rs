@@ -712,7 +712,7 @@ mod tests {
         for ring in [IO_SUBMISSION_QUEUE_PAGE, IO_COMPLETION_QUEUE_PAGE] {
             assert!(ADMINISTRATION_PAGES + ring < ADMINISTRATION_WINDOW_PAGES);
         }
-        assert!(ADMINISTRATION_WINDOW_PAGES <= ADMINISTRATION_PAGES + FIRST_TRANSFER_PAGE);
+        const { assert!(ADMINISTRATION_WINDOW_PAGES <= ADMINISTRATION_PAGES + FIRST_TRANSFER_PAGE) };
     }
 
     /// The run's layout: the admin pages first, then the data plane's rings and windows, with
