@@ -253,7 +253,7 @@ fn a_refused_overlay_leaves_the_code_page_exactly_executable() {
     );
     assert_eq!(
         call(space, address_space::UNMAP, overlay_va, 0, 0),
-        Err(Error::BadPointer),
+        Err(Error::InvalidArgument),
         "a second UNMAP found a record the refused duplicate mapping left behind",
     );
     let _ = sched::delete_current_capability(frame);
