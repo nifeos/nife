@@ -4517,21 +4517,6 @@ crates/page_tables/src/x86_64.rs::device_table_entry
 
 
 
-crates/pci_configuration_space/src/lib.rs::HEADER_TYPE_BRIDGE
-
-
-
-crates/pci_configuration_space/src/lib.rs::MSIX_ENABLE
-
-crates/pci_configuration_space/src/lib.rs::MSIX_ENTRY_BYTES
-
-crates/pci_configuration_space/src/lib.rs::MSIX_ENTRY_MASKED
-
-crates/pci_configuration_space/src/lib.rs::MSIX_FUNCTION_MASK
-
-crates/pci_configuration_space/src/lib.rs::MSI_64_BIT
-
-crates/pci_configuration_space/src/lib.rs::MSI_ENABLE
 
 
 
@@ -4542,20 +4527,21 @@ crates/pci_configuration_space/src/lib.rs::MSI_ENABLE
 
 
 
-crates/pci_configuration_space/src/lib.rs::bridge_buses
-
-crates/pci_configuration_space/src/lib.rs::data
-
-crates/pci_configuration_space/src/lib.rs::ecam_offset
-
-crates/pci_configuration_space/src/lib.rs::enumerate
 
 
-crates/pci_configuration_space/src/lib.rs::read_bars
 
-crates/pci_configuration_space/src/lib.rs::requester_id
 
-crates/pci_configuration_space/src/lib.rs::walk
+
+
+
+
+
+
+
+
+
+
+
 
 
 crates/pgrep/src/lib.rs::BLOCKED
@@ -5375,37 +5361,37 @@ crates/subtree_scope/src/lib.rs::unbind
 
 crates/subtree_scope/src/lib.rs::walk
 
-crates/supervision_contract/src/lib.rs::CHILDS_OWN_PROCESS
+crates/supervision_contract/src/child_endowment.rs::CHILDS_OWN_PROCESS
 
-crates/supervision_contract/src/lib.rs::CHILDS_OWN_SPACE
+crates/supervision_contract/src/child_endowment.rs::CHILDS_OWN_SPACE
 
-crates/supervision_contract/src/lib.rs::CHILDS_OWN_THREAD
+crates/supervision_contract/src/child_endowment.rs::CHILDS_OWN_THREAD
 
-crates/supervision_contract/src/lib.rs::CHILD_STACK_PAGES
+crates/supervision_contract/src/child_endowment.rs::CHILD_STACK_PAGES
 
-crates/supervision_contract/src/lib.rs::CHILD_STACK_VA
+crates/supervision_contract/src/child_endowment.rs::CHILD_STACK_VA
 
-crates/supervision_contract/src/lib.rs::Child
+crates/supervision_contract/src/child_endowment.rs::Child
 
-crates/supervision_contract/src/lib.rs::ChildEndowment
+crates/supervision_contract/src/child_endowment.rs::ChildEndowment
 
-crates/supervision_contract/src/lib.rs::REPORT_FAILED
+crates/supervision_contract/src/child_endowment.rs::Retention
 
-crates/supervision_contract/src/lib.rs::REPORT_SERVER_RAN
+crates/supervision_contract/src/child_endowment.rs::new
 
-crates/supervision_contract/src/lib.rs::REPORT_SUP_GAVE_UP
+crates/supervision_contract/src/construction_protocol.rs::REP_BUILT
 
-crates/supervision_contract/src/lib.rs::REPORT_SUP_SAW_DEATH
+crates/supervision_contract/src/construction_protocol.rs::REP_FAILED
 
-crates/supervision_contract/src/lib.rs::REP_BUILT
+crates/supervision_contract/src/construction_protocol.rs::REQ_BUILD
 
-crates/supervision_contract/src/lib.rs::REP_FAILED
+crates/supervision_contract/src/report_protocol.rs::REPORT_FAILED
 
-crates/supervision_contract/src/lib.rs::REQ_BUILD
+crates/supervision_contract/src/report_protocol.rs::REPORT_SERVER_RAN
 
-crates/supervision_contract/src/lib.rs::Retention
+crates/supervision_contract/src/report_protocol.rs::REPORT_SUP_GAVE_UP
 
-crates/supervision_contract/src/lib.rs::new
+crates/supervision_contract/src/report_protocol.rs::REPORT_SUP_SAW_DEATH
 
 crates/swish/src/apropos.rs::write_apropos
 

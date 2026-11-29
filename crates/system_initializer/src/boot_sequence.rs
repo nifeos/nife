@@ -43,7 +43,7 @@ use super::*;
 ///         usb_keyboard_attach: 27, own_space: 28,
 ///         net_stack_ep: 29, net_stack_report: 30, reboot: 31, base_digest_page: 34,
 ///         self_test_page: 35, self_test_random_number_generator: 36, self_test_disk: [37, 38, 39],
-///         self_test_screen: 40, power_management_chip_route: 41,
+///         self_test_screen: 40, power_management_chip_route: 41, file_system_disk: [42, 43, 44],
 ///         for_test_roles: &[],
 ///     };
 ///     boot(&endowment, initial_ramdisk_len, fs_rights, uart_shape, None)
@@ -83,7 +83,7 @@ pub fn boot(
     let term = start_terminal_stack(
         g,
         ut,
-        (devices.has_screen, uart_shape, devices.network.is_some()),
+        (devices.has_screen, uart_shape),
         &con_elf,
         p.log_elf.as_ref(),
         &ts_elf,
@@ -105,6 +105,15 @@ pub fn boot(
     // announcements below, ahead of the prompt.
     let self_test = run_self_test(g, ut, (&fs, table), self_test_grants, &devices.entropy);
     let chan = retype_spawn_channel(ut, devices.spawn_endpoint);
+    // From here the file service is the tree's when the kernel granted the disk unmounted, and its
+    // endpoint is the one this process made.
+    let tree = start_tree(g, ut, (&fs, table), chan.spawn_ep, (term.ep, term.console));
+    let fs_rights = if tree.refused { 0 } else { fs_rights };
+    let endowment = BootEndowment {
+        fs_ep: tree.file_endpoint.unwrap_or(g.fs_ep),
+        ..*g
+    };
+    let g = &endowment;
 
     // 4. The shell, holding its own untyped budget so `run --mem N` grants from memory that is the
     // shell's. Its slots, the filesystem's and the clock's among them, are [`build_shell`]'s.
@@ -114,6 +123,7 @@ pub fn boot(
         ut,
         term,
         with_fs: fs_rights != 0,
+        early: tree.early,
     };
     // Meaningless without a first tree, whose page the second shares.
     let mounted_tree = mounted_tree.filter(|_| w.with_fs);
@@ -332,7 +342,7 @@ fn spawn_channels(
         network: devices.network,
         // The resolver, if this boot built one, started when the lease names its server.
         resolver: devices.resolver,
-        // The console's request endpoint, on a boot with a network, which the lease is said on.
+        // The console's request endpoint, which the lease and the tree's reports are said on.
         console: w.term.console,
         // The reboot object, kept for the one program that declares it.
         reboot: is_granted(w.g.reboot).then_some(w.g.reboot),
@@ -342,6 +352,7 @@ fn spawn_channels(
         catalogue: catalog,
         index_sources,
         run_unvouched: kept.run_unvouched,
+        early: w.early,
         // The boot line discipline's endpoint, for a `graphical_terminal` session's UART arm; see
         // where `term_out` alone is deleted. Unused on every boot that builds no session.
         boot_terminal: w.term.ep,
