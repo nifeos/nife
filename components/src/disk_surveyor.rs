@@ -133,7 +133,7 @@ pub const R_HOLDING: u64 = 0x_48_4F_4C_44_47;
 interfaces_note::carry_interfaces!(&[
     interfaces_note::DeclaredInterface {
         id: moho_abi::INTERFACE_ID,
-        version: moho_abi::ABI_VERSION
+        version: moho_abi::VERSION
     },
     interfaces_note::DeclaredInterface {
         id: address_space_layout::INTERFACE_ID,

@@ -251,7 +251,7 @@ fn spawn_one(code_frame: u64) {
         retype_into_kernel_object(child_ut, moho_abi::object_type::THREAD_CONTROL_BLOCK) as u64;
     thread_control_block_capability_insert(tcb, SP_CHILD_DONE, moho_abi::rights::WRITE, 0);
     thread_control_block_configure(tcb, CHILD_CODE_VA, CHILD_STACK_VA + SPAWN_PAGE, aspace);
-    thread_control_block_start(tcb, 0, 0, 0);
+    thread_control_block_start(tcb, 0, 0, 0, 0);
 
     // Wait for the child to run and signal, then reclaim its region. The retry covers the sliver
     // between the child's SEND and its SYSTEM_CALL_EXIT: DESTROY refuses a region with a still-live thread,

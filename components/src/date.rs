@@ -66,7 +66,7 @@ const FMT_UNIX: u64 = 4;
 interfaces_note::carry_interfaces!(&[
     interfaces_note::DeclaredInterface {
         id: moho_abi::INTERFACE_ID,
-        version: moho_abi::ABI_VERSION
+        version: moho_abi::VERSION
     },
     interfaces_note::DeclaredInterface {
         id: address_space_layout::INTERFACE_ID,
