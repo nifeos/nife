@@ -28,10 +28,13 @@
 //! The host needs KVM, QEMU, e2fsprogs, btrfs-progs, a static busybox, zstd and cpio, as a
 //! GitHub-hosted Ubuntu runner can install. CI does not run it: the sweep is about 2,700 boots.
 //!
+//! `maturity` runs the maturity sweeps of `rsext4` against Linux ext4 (see `maturity`).
+//!
 //! Name: provisional, minted 2026-11-29 (UTC) by lane/997-linux-lying-device. calef names programs.
 
 mod guest;
 mod host;
+mod maturity;
 mod model;
 
 use std::path::Path;
@@ -40,9 +43,18 @@ use std::path::Path;
 fn main() {
     let args: Vec<String> = std::env::args().collect();
     let usage = "usage: ext4_oracle_linux sweep <work> <kernel> <modules> [<expected>]\n       \
-                 ext4_oracle_linux bench <work> <kernel> <modules> <tree.tar> [<runs>]";
+                 ext4_oracle_linux bench <work> <kernel> <modules> <tree.tar> [<runs>]\n       \
+                 ext4_oracle_linux maturity <work> <kernel> <modules> [<workload>|all] [<runs>]";
     match args.get(1).map(String::as_str) {
         Some("guest") => guest::run(),
+        Some("maturity") if args.len() >= 5 => {
+            let work = Path::new(&args[2]);
+            std::fs::create_dir_all(work).unwrap();
+            let guest = host::Guest::build(work, Path::new(&args[3]), Path::new(&args[4]));
+            let only = args.get(5).map(String::as_str).filter(|w| *w != "all");
+            let runs = args.get(6).map_or(3, |r| r.parse().expect("a run count"));
+            maturity::sweep(&guest, work, only, runs);
+        }
         Some(mode @ ("sweep" | "bench")) if args.len() >= 5 => {
             let work = Path::new(&args[2]);
             std::fs::create_dir_all(work).unwrap();
