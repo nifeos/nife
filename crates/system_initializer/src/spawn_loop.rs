@@ -1992,20 +1992,3 @@ fn build_job(
         _ => None,
     }
 }
-
-/// **Bind the file server's badge to the directory a grant page names**, for a server that
-/// enforces subtree grants itself. `None` for `START` words that still carry a name, which no
-/// builder sends. Split out of `Service::wire_directory`.
-fn bind_directory(
-    fs: Fs,
-    window: (&mut Windows, u64),
-    (own_ut, mapped): (u64, &mut bool),
-    (care_words, page): ((u64, u64, u64), &ShellGrant),
-) -> Option<Fs> {
-    use file_system_contract::grant as gr;
-    if !gr::words_carry_no_name(care_words.0, care_words.1, care_words.2) {
-        return None;
-    }
-    let rights = gr::specification_rights(care_words.2);
-    bound_channel(fs, window, own_ut, mapped, (page.name(), rights))
-}
