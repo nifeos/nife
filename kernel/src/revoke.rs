@@ -1108,6 +1108,43 @@ mod tests {
         crate::memory::free(page_frames::PageFrame::from_physical_address(shared));
     }
 
+    /// Releasing the highest live space brings the registry's bound back down to one past the
+    /// highest space still live, as [`Registry`] promises, so walks stop costing slots that are
+    /// gone. The entries are bare: their roots are not page addresses and their logs are empty,
+    /// which no walk of a log follows. A release that never lowered the bound would still list the
+    /// same spaces, only more slowly, so the bound itself is what is checked.
+    #[test_case]
+    fn releasing_the_highest_space_lowers_the_bound() {
+        const FIRST_ROOT: u64 = 0xdead_0000_0000;
+        let mut registered = 0;
+        // First-fit fills any hole below the bound first; keep entering bare spaces until one
+        // lands at the top, which at most the holes plus one take.
+        let top_root = loop {
+            let root = FIRST_ROOT + registered * 0x1000;
+            assert!(register_space(root, 0, 0), "the registry is full");
+            registered += 1;
+            let spaces = SPACES.lock();
+            if spaces.spaces[spaces.top - 1]
+                .as_ref()
+                .is_some_and(|s| s.root == root)
+            {
+                break root;
+            }
+        };
+        forget_root(top_root);
+        {
+            let spaces = SPACES.lock();
+            assert!(
+                spaces.top == 0 || spaces.spaces[spaces.top - 1].is_some(),
+                "the bound stayed at {} after its highest space left",
+                spaces.top
+            );
+        }
+        for n in 0..registered {
+            forget_root(FIRST_ROOT + n * 0x1000);
+        }
+    }
+
     /// [`MappingHold::forget_mapping`] tombstones the one record it names and no other: one space
     /// maps a page at two addresses, the second record is forgotten (as a failed run-map's
     /// rollback does), and a revoke of the page still finds and unmaps the first. A forget keyed on
