@@ -11,6 +11,14 @@
 //! - A disk already carrying nife, even half-installed, is never offered again (0572).
 //! - Not crash-atomic: a power cut between the partitioner and `mkfs` leaves an unmountable disk.
 
+// The installer's capability table, roles and verdicts are `boot_slot::installer`'s, which the
+// progenitor's confirm of an NVMe boot also reads (rule 7).
+use boot_slot::installer::{
+    BLOCK_SLOT as SLOT_BLK, BUDGET_SLOT as SLOT_BUDGET, ENTROPY_SLOT as SLOT_ENTROPY, R_ALREADY,
+    R_CONFIRMED, R_INSTALLED, R_NO_SLOT, REPORT_SLOT as SLOT_REPORT, ROLE_CONFIRM, ROLE_INSTALL,
+    ROLE_SURVEY, WINDOW_SLOT as SLOT_BLK_PAGE,
+};
+
 use super::*;
 use crate::capability_object::{
     Rights, memory_region_capability, page_frame_capability, rendezvous_capability,
@@ -32,13 +40,6 @@ const PATIENCE: core::time::Duration = core::time::Duration::from_secs(30);
 /// the kernel owns, so the program cannot map them itself.
 const BOOT_FILE_VA: u64 = address_space_layout::runtime_window(0x1000_0000);
 
-/// The installer's capability table. Must match `components/src/system_installer.rs`.
-const SLOT_REPORT: u64 = 0;
-const SLOT_BLK: u64 = 1;
-const SLOT_ENTROPY: u64 = 2;
-const SLOT_BUDGET: u64 = 3;
-const SLOT_BLK_PAGE: u64 = 4;
-
 /// The untyped the installer spends on the page tables for the one page it maps itself. The same
 /// figure `disk_service` gives the partitioner, and for the same reason: it maps one page.
 const SYSTEM_INSTALLER_BUDGET_PAGES: u64 = 64;
@@ -50,27 +51,11 @@ const SYSTEM_INSTALLER_BUDGET_PAGES: u64 = 64;
 /// `GloballyUniqueIdentifierPartitionTable::create`.
 const SYSTEM_INSTALLER_STACK_PAGES: usize = 8;
 
-/// The report's first word, from `components/src/system_installer.rs`. Duplicated here rather than shared
-/// through a crate because it is the kernel's own convention with one program it spawns, the same
-/// terms `disk_service` and `disk_tests` already state for `R_PARTITIONED` and `R_MADE`.
-const R_INSTALLED: u64 = 0x_49_4E_53_54_44;
-
 /// `mkfs`'s create role, from `redoxfs_server/src/bin/mkfs.rs`. Spelled here for the same reason
 /// `disk_tests` spells it: the kernel's convention with a program it spawns.
 const ROLE_MAKE: u64 = 0;
 /// `mkfs`'s "a filesystem was created and a file written into it" verdict, ASCII `MKFSD`.
 const R_MADE: u64 = 0x_4D_4B_46_53_44;
-
-// The installer's roles, in `a0`. Must match `components/src/system_installer.rs`.
-const ROLE_INSTALL: u64 = 0;
-const ROLE_SURVEY: u64 = 1;
-const ROLE_CONFIRM: u64 = 2;
-/// The survey's "this disk already carries a nife data partition" verdict, ASCII `HAVIT`.
-const R_ALREADY: u64 = 0x_48_41_56_49_54;
-/// The confirm role's "that slot is successful" verdict, ASCII `CNFRM`.
-const R_CONFIRMED: u64 = 0x_43_4E_46_52_4D;
-/// Its "there is no such boot slot on this disk" refusal, ASCII `NOSLT`.
-const R_NO_SLOT: u64 = 0x_4E_4F_53_4C_54;
 
 /// Offer to install, and carry it out if a person says so. Returns after either, so the boot
 /// continues in every case.

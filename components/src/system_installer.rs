@@ -29,6 +29,10 @@
 #![allow(missing_docs)]
 #![no_main]
 
+use boot_slot::installer::{
+    self, R_ALREADY, R_CONFIRMED, R_DISK_FAILED, R_INSTALLED, R_NO_SLOT, ROLE_CONFIRM,
+    ROLE_INSTALL, ROLE_SURVEY,
+};
 use boot_slot::{SlotHeader, State};
 use file_allocation_table as fat;
 use file_system_contract::block::LOGICAL_BLOCK_BYTES;
@@ -41,16 +45,13 @@ use globally_unique_identifier_partition_table::{
 use user_mode_runtime::{call, send};
 use uuid::Uuid;
 
-/// Slot 0: where the verdict goes. An endpoint with `WRITE`.
-const REPORT: u64 = 0;
-/// Slot 1: the block service for the one disk this program was handed, `WRITE`.
-const BLK: u64 = 1;
-/// Slot 2: the entropy service, `WRITE`.
-const ENTROPY: u64 = 2;
-/// Slot 3: the untyped this program spends on the page tables its own mapping needs.
-const BUDGET: u64 = 3;
-/// Slot 4: the page shared with the block server, `READ|WRITE`.
-const BLK_PAGE_FRAME: u64 = 4;
+// The capability table, the roles and the verdicts a spawner reads are `boot_slot::installer`'s,
+// shared with the kernel and the progenitor (rule 7).
+const REPORT: u64 = installer::REPORT_SLOT;
+const BLK: u64 = installer::BLOCK_SLOT;
+const ENTROPY: u64 = installer::ENTROPY_SLOT;
+const BUDGET: u64 = installer::BUDGET_SLOT;
+const BLK_PAGE_FRAME: u64 = installer::WINDOW_SLOT;
 
 /// Where this program puts the page it shares with the block server. Its own choice
 /// (milestone 108 (the drivers move onto frame capabilities)), so nothing on the kernel side
@@ -62,16 +63,8 @@ const BLK_PAGE: u64 = address_space_layout::service_window(0x5000_0000);
 /// run of physical frames the kernel owns, so this program cannot map them itself.
 const BOOT_FILE_VA: u64 = address_space_layout::runtime_window(0x1000_0000);
 
-// The roles, in `a0`. Must match kernel/src/user/install_service.rs.
-/// Draw the ids, write the table, lay out the EFI system partition and copy the boot file.
-pub const ROLE_INSTALL: u64 = 0;
-/// **Read the table back and report whether this disk already carries nife.** No entropy
-/// endpoint, no writes.
-pub const ROLE_SURVEY: u64 = 1;
-/// **Mark the boot slot named in `a1` successful**, so an upgrade that came up is not rolled back.
-/// No entropy endpoint; the only table it can write is the one it read, and it changes only the
-/// attribute bits `boot_slot` owns.
-pub const ROLE_CONFIRM: u64 = 2;
+// [`ROLE_SURVEY`] and [`ROLE_CONFIRM`] get no entropy endpoint. The only table a confirm can write
+// is the one it read, and it changes only the attribute bits `boot_slot` owns.
 
 /// The transfer unit of the block service: one filesystem block per request.
 const TRANSFER: u64 = block::BLOCK_BYTES as u64;
@@ -123,10 +116,7 @@ const NAMES: [&str; 2 + SLOTS] = ["nife data", "nife slot 0", "nife slot 1", "ni
 /// long-name entries.
 const BOOT_FILE_NAME: &str = "BOOTX64.EFI";
 
-// The report's first word. Must match kernel/src/user/install_service.rs.
-/// The disk was partitioned, the EFI system partition laid out, and the boot file written. ASCII
-/// `INSTD`.
-pub const R_INSTALLED: u64 = 0x_49_4E_53_54_44;
+// The report's first words that only this program names.
 /// **No entropy endpoint, so nothing was written.** The same refusal `disk_partitioner` makes, for
 /// the same reason: an id that is not random is not unique, and a made-up one is worse than none
 /// because it looks right (DECISIONS §42 (a filesystem declares what it offers and must be
@@ -134,29 +124,16 @@ pub const R_INSTALLED: u64 = 0x_49_4E_53_54_44;
 pub const R_NO_ENTROPY: u64 = 0x_4E_4F_52_4E_47;
 /// The disk is too small to hold the layout. The second word is its size in bytes.
 pub(crate) const R_TOO_SMALL: u64 = 0x_53_4D_41_4C_4C;
-/// The disk refused a read or a write, or a layout step failed. The second word says which step.
-pub(crate) const R_DISK_FAILED: u64 = 0x_44_49_53_4B_45;
 /// There is no boot file to copy, so an install would produce a disk that boots nothing.
 pub(crate) const R_NO_BOOT_FILE: u64 = 0x_4E_4F_42_4F_54;
 
-// [`ROLE_SURVEY`]'s verdicts.
-/// **The disk already carries a nife data partition**, so this machine is installed rather than
-/// installable. ASCII `HAVIT`.
-pub const R_ALREADY: u64 = 0x_48_41_56_49_54;
+// [`ROLE_SURVEY`]'s other verdict, beside [`R_ALREADY`].
 /// The disk carries no nife data partition: no table at all, or somebody else's.
 pub(crate) const R_EMPTY: u64 = 0x_45_4D_50_54_59;
 
-// [`ROLE_CONFIRM`]'s verdicts.
-/// **The slot is successful**, whether this process set the bit or found it already set. One
-/// verdict for both, because an idempotent write has one outcome and a caller that had to tell
-/// them apart would be a caller doing bookkeeping the disk already holds. ASCII `CNFRM`.
-pub const R_CONFIRMED: u64 = 0x_43_4E_46_52_4D;
-/// **There is no such boot slot on this disk**, so nothing was written. ASCII `NOSLT`.
-///
-/// It is the refusal that matters most: the slot number crosses a boot, and a number this program
-/// cannot match to a partition is one it must not guess at. Word 1 carries how many boot slots
-/// were found, so a transcript says what it was looking at.
-pub const R_NO_SLOT: u64 = 0x_4E_4F_53_4C_54;
+// [`ROLE_CONFIRM`]'s verdicts are [`R_CONFIRMED`], whether this process set the bit or found it
+// set, and [`R_NO_SLOT`], the refusal that matters most: the slot number crosses a boot, and a
+// number this program cannot match to a partition is one it must not guess at.
 
 /// The entry array under construction. 16 KiB, so it goes in `.bss` rather than on the stack.
 static mut ARRAY: [u8; ENTRY_ARRAY_BYTES] = [0; ENTRY_ARRAY_BYTES];

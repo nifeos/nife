@@ -1180,3 +1180,46 @@ pub mod members {
         }
     }
 }
+
+/// **What `system_installer` and the programs that spawn it agree on**: the role in its `a0`, the
+/// capability table it reads, and the first word of its report. The kernel spawns it to survey,
+/// install and confirm a stick's disk, and the progenitor spawns it to confirm an NVMe boot's slot,
+/// so rule 7 puts the values here, beside the slot state the confirm role writes. Only the verdicts
+/// a spawner reads are here; the ones `system_installer` alone names stay in it.
+///
+/// Name: provisional, minted 2026-11-29 (UTC) by lane/811-progenitor-nvme-arm.
+pub mod installer {
+    /// Draw the ids, write the table, lay out the EFI system partition and copy the boot file. `a1`
+    /// is the boot file's length.
+    pub const ROLE_INSTALL: u64 = 0;
+    /// Read the table back and report whether this disk already carries nife. No writes.
+    pub const ROLE_SURVEY: u64 = 1;
+    /// Mark the boot slot named in `a1` successful, so an upgrade that came up is not rolled back.
+    pub const ROLE_CONFIRM: u64 = 2;
+
+    /// Slot 0: where the verdict goes, an endpoint with `WRITE`.
+    pub const REPORT_SLOT: u64 = 0;
+    /// Slot 1: the block service for the one disk the installer is handed, `WRITE`.
+    pub const BLOCK_SLOT: u64 = 1;
+    /// Slot 2: the entropy service, `WRITE`; empty for every role but an install.
+    pub const ENTROPY_SLOT: u64 = 2;
+    /// Slot 3: the untyped the installer spends on the page tables of the one page it maps.
+    pub const BUDGET_SLOT: u64 = 3;
+    /// Slot 4: the page it shares with the block server, `READ|WRITE`.
+    pub const WINDOW_SLOT: u64 = 4;
+
+    /// The disk was partitioned, the EFI system partition laid out, and the boot file written.
+    /// ASCII `INSTD`.
+    pub const R_INSTALLED: u64 = 0x_49_4E_53_54_44;
+    /// The disk already carries a nife data partition. ASCII `HAVIT`.
+    pub const R_ALREADY: u64 = 0x_48_41_56_49_54;
+    /// The slot is successful. Word 2 is 1 when this run set the bit and 0 when it found it set.
+    /// ASCII `CNFRM`.
+    pub const R_CONFIRMED: u64 = 0x_43_4E_46_52_4D;
+    /// There is no such boot slot on this disk, so nothing was written. Word 1 is how many boot
+    /// slots were found. ASCII `NOSLT`.
+    pub const R_NO_SLOT: u64 = 0x_4E_4F_53_4C_54;
+    /// The disk refused a read or a write, or a layout step failed. Word 1 says which step. ASCII
+    /// `DISKE`.
+    pub const R_DISK_FAILED: u64 = 0x_44_49_53_4B_45;
+}
