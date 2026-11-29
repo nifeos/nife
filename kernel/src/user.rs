@@ -71,6 +71,11 @@ pub use address_space_registry::*;
 #[cfg(target_arch = "x86_64")]
 pub mod x86_programs;
 
+/// Receiving a report while watching the programs that write it: the benchmark boot's rows fail
+/// with the program's name when one dies before its report is complete.
+#[cfg(any(feature = "system_tests", feature = "bench"))]
+pub mod report_watch;
+
 /// A supervised child built from a hand-assembled stub, its whole world in one untyped region: the
 /// system tests that watch a child die.
 #[cfg_attr(not(feature = "system_tests"), allow(dead_code))] // the system tests are its callers
