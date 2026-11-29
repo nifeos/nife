@@ -28,7 +28,7 @@ vcs_branch = main
 
 # Only these files are vendored (script/vendor-verify): the rest of the template is workflows and
 # helpers nife does not run. A path ending in `/` takes the directory.
-include = helpers/abbreviations.py helpers/british_spelling.py helpers/contract_names.py helpers/english_words.LICENSE helpers/english_words.txt helpers/held-on-check.sh helpers/held-on-rerun.sh helpers/held-on.jq helpers/hold-rerun.sh helpers/inflated_wording.py helpers/inflated_wording.toml helpers/naming_words.toml helpers/prose_acronyms.py helpers/prose_acronyms.toml helpers/prose_text.py helpers/question_shape.py helpers/readme_acronyms.py helpers/readme_documents.py helpers/readme_sections.py helpers/register_names.py helpers/rust_names.py helpers/service_model.py helpers/spelled_out.py helpers/technical_words.txt helpers/unit_symbols.py LICENSE-APACHE LICENSE-MIT
+include = helpers/abbreviations.py helpers/british_spelling.py helpers/contract_names.py helpers/english_words.LICENSE helpers/english_words.txt helpers/exemptions_file.py helpers/held-on-check.sh helpers/held-on-rerun.sh helpers/held-on.jq helpers/hold-rerun.sh helpers/inflated_wording.py helpers/inflated_wording.toml helpers/naming_words.toml helpers/prose_acronyms.py helpers/prose_acronyms.toml helpers/prose_text.py helpers/question_shape.py helpers/readme_acronyms.py helpers/readme_documents.py helpers/readme_sections.py helpers/register_names.py helpers/rust_names.py helpers/service_model.py helpers/spelled_out.py helpers/technical_words.txt helpers/unit_symbols.py LICENSE-APACHE LICENSE-MIT
 
 # The template is not a registry package, so there is no release list for script/vendor-watch to
 # read: its commits on `vcs_branch` are the releases it reports.
