@@ -722,6 +722,41 @@ mod tests {
         assert_eq!((r.idle.peer_closed_at, r.idle.waits.count()), (Some(0), 0));
     }
 
+    /// The request's bound ending a wait inside the window counts as the bound, not as the
+    /// interrupt, and twice is two: the idle line tells a stack woken by its caller's 15 s from one
+    /// woken by frames.
+    #[test]
+    fn a_wait_the_callers_bound_ends_inside_the_window_counts_as_the_bound() {
+        let mut r = Receiver::new();
+        r.received(100, &frame(1, 0, 0x10, 0, 1460));
+        r.waited_on_interrupt(200, 300, WaitDeadline::Caller, true);
+        r.waited_on_interrupt(300, 400, WaitDeadline::Caller, true);
+        let i = &r.idle;
+        assert_eq!((i.woken_by_caller_bound, i.woken_by_interrupt), (2, 0));
+    }
+
+    /// A reply inside the window adds the time its request was pending there, on top of what
+    /// earlier replies added.
+    #[test]
+    fn a_reply_adds_its_pending_time_inside_the_window() {
+        let mut r = Receiver::new();
+        r.received(100, &frame(1, 0, 0x10, 0, 1460));
+        r.replied(50, 1_100); // pending from before the window: only 100 ..= 1100 counts
+        r.replied(2_000, 2_500);
+        assert_eq!(r.idle.pending_microseconds, 1_500);
+    }
+
+    /// The window is the 10 s after the last data segment, its last microsecond included and the
+    /// next one not.
+    #[test]
+    fn the_idle_window_ends_exactly_ten_seconds_after_the_last_segment() {
+        let mut r = Receiver::new();
+        r.received(100, &frame(1, 0, 0x10, 0, 1460));
+        let end = 100 + IDLE_WINDOW_MICROSECONDS;
+        assert_eq!(r.window_offset(end - 1), Some(IDLE_WINDOW_MICROSECONDS - 1));
+        assert_eq!(r.window_offset(end), None);
+    }
+
     /// The top bucket takes everything past it, so a huge value neither panics nor loses count.
     #[test]
     fn a_huge_value_lands_in_the_last_bucket() {
