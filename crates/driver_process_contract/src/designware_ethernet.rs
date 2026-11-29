@@ -673,6 +673,41 @@ mod tests {
         assert_eq!(settings_from_word(3 << 12), None, "a source past the three");
     }
 
+    /// A vendor tree's settings round trip with a code drive at its widest on the clock, and each
+    /// inversion bit reads back on its own.
+    #[test]
+    fn a_vendor_trees_settings_round_trip_with_the_widest_clock_code() {
+        let vendor = Settings::new(
+            0x3,
+            false,
+            0x5,
+            PadDriveStrength::Code(0xff),
+            PadDriveStrength::Microamps(0x1234),
+            [true, false, true],
+            SettingsSource::VendorTree,
+        );
+        let word = settings_word(vendor).expect("fits");
+        assert_eq!(settings_from_word(word), Some(vendor));
+    }
+
+    /// A drive code past 8 bits is refused in either field, since the word has room for a
+    /// microamp value there and a code must not read as one truncated.
+    #[test]
+    fn a_drive_code_past_eight_bits_is_refused_in_either_field() {
+        let zero = Settings::new(
+            0,
+            false,
+            0,
+            PadDriveStrength::Code(0),
+            PadDriveStrength::Code(0),
+            [false; 3],
+            SettingsSource::VendorTree,
+        );
+        let base = settings_word(zero).expect("fits");
+        assert_eq!(settings_from_word(base | 0x100 << 1 << 14), None, "the clock");
+        assert_eq!(settings_from_word(base | 0x100 << 1 << 39), None, "the data");
+    }
+
     /// The control process's spawn words survive their packing with and without a tree station,
     /// and a word with a bit no field owns is refused.
     #[test]
@@ -690,6 +725,12 @@ mod tests {
             control_inputs([0, 0x4000_0000, 1], BUS),
             None,
             "a station with no flag"
+        );
+        let unicast = station_word([0x6c, 0xcf, 0x39, 0x00, 0x47, 0x2c]);
+        assert_eq!(
+            control_inputs([0, 0x4000_0000, unicast], BUS),
+            None,
+            "a usable station with no flag"
         );
     }
 
