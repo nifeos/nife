@@ -25,12 +25,6 @@
 
 //! # BUGS
 //!
-//! - The handshake writes 0 to `Status` and goes on to set `ACKNOWLEDGE` without reading `Status`
-//!   back as 0, which virtio 1.2 section 2.4.2 asks for (section 4.1.4.3.2 makes it a MUST on the
-//!   Peripheral Component Interconnect (PCI) transport). The block driver waits
-//!   (`block_driver_roles::reset_until_zero`). The ignored test
-//!   `the_handshake_waits_for_the_reset_to_complete` fails until this does, so the fix has a test
-//!   waiting for it.
 //! - The DMA-page layout below (`RECEIVE_DESCRIPTOR_TABLE_OFFSET_BYTES`..`TRANSMIT_USED_RING_OFFSET_BYTES`, stride 0x200) restates
 //!   `direct_memory_access_validator`'s ring offsets as literals, and nothing checks the copies
 //!   (nifeos/record:notes/net/the-driver-and-dhcp.md has why the constants are not consumed).

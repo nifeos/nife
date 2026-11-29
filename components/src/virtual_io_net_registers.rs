@@ -173,7 +173,7 @@ fn reset_until_zero(mut write: impl FnMut(u32), mut read: impl FnMut() -> u32) -
 }
 
 /// Reset the device and wait for it to say so. Stops the driver when it never does, as the other
-/// handshake checks do.
+/// handshake checks do. The block and net handshakes both start here.
 pub(crate) fn reset_device(device: &mut impl VirtualIoRegisters) {
     let device = core::cell::RefCell::new(device);
     assert!(
@@ -195,7 +195,7 @@ pub fn bring_up_device(device: &mut impl VirtualIoRegisters) {
         "not a virtio device"
     );
 
-    device.write(STATUS_REGISTER, 0);
+    reset_device(device);
     device.write(STATUS_REGISTER, DEVICE_STATUS_ACKNOWLEDGE);
     device.write(
         STATUS_REGISTER,
