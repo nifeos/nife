@@ -44,8 +44,7 @@ use super::*;
 ///         net_stack_ep: 29, net_stack_report: 30, reboot: 31, base_digest_page: 34,
 ///         self_test_page: 35, self_test_random_number_generator: 36, self_test_disk: [37, 38, 39],
 ///         self_test_screen: 40, power_management_chip_route: 41, file_system_disk: [42, 43, 44],
-///         non_volatile_memory_express_disk: [45, 46, 47],
-///         for_test_roles: &[],
+///         non_volatile_memory_express_disk: [45, 46, 47], for_test_roles: &[],
 ///     };
 ///     boot(&endowment, initial_ramdisk_len, fs_rights, uart_shape, None)
 /// }

@@ -29,12 +29,14 @@ Re-cut 2026-10-12 (UTC) by the long-function paydown lane, when `boot` was split
 the same insertion, now in `boot` right after `finish_shell_endowment` places the machine page.
 Re-cut 2026-10-18 (UTC) by lane/ioping-direct-io, when the second mounted tree became the disk
 tree: the same insertion, against the new lines above it.
+Re-cut 2026-11-29 (UTC) by lane/811-progenitor-nvme-arm, when the disk tree could come from the
+progenitor's own supervision tree: the same insertion, against the new lines above it.
 
 diff --git a/crates/system_initializer/src/boot_sequence.rs b/crates/system_initializer/src/boot_sequence.rs
 --- a/crates/system_initializer/src/boot_sequence.rs
 +++ b/crates/system_initializer/src/boot_sequence.rs
-@@ -113,6 +113,18 @@ pub fn boot(
-     let mounted_tree = mounted_tree.filter(|_| w.with_fs);
+@@ -136,6 +136,18 @@ pub fn boot(
+     let mounted_tree = mounted_tree.or(tree.disk_tree).filter(|_| w.with_fs);
      let (shell, sh_clock_slot) = build_shell(&w, &sh_elf, chan, sh_budget);
      finish_shell_endowment(g, shell.tcb, mounted_tree);
 +    if devices.screen.held {

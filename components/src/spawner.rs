@@ -144,7 +144,7 @@ fn build_labelled(
     built
 }
 
-/// [`build_labelled`] in `region`, keeping in `badged` each badged copy it minted.
+/// The build itself, in `region`, keeping in `badged` each badged copy it minted.
 fn build_in_region(
     (elf, scratch): (&static_elf::Elf, u64),
     program: &Supervised,
