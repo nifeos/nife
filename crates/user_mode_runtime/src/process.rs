@@ -228,13 +228,27 @@ pub trait ProgramEntry<Words> {
     fn enter(self, words: [u64; 4]) -> !;
 }
 
-impl<F: FnOnce(u64, u64, u64) -> !> ProgramEntry<(u64, u64, u64)> for F {
+/// **The type a diverging function returns**, spelled through a function pointer's output so
+/// that a bound can name it: a bare `!` in a bound needs the unstable `never_type` feature, which
+/// the Kani toolchain refuses, while `fn() -> !` is a stable type whose output is the same `!`.
+type Diverges = <fn() -> ! as Returns>::Output;
+
+/// The output of a function pointer type; [`Diverges`] reads `!` out of `fn() -> !` with it.
+trait Returns {
+    type Output;
+}
+
+impl<T> Returns for fn() -> T {
+    type Output = T;
+}
+
+impl<F: FnOnce(u64, u64, u64) -> Diverges> ProgramEntry<(u64, u64, u64)> for F {
     fn enter(self, words: [u64; 4]) -> ! {
         self(words[0], words[1], words[2])
     }
 }
 
-impl<F: FnOnce(u64, u64, u64, u64) -> !> ProgramEntry<(u64, u64, u64, u64)> for F {
+impl<F: FnOnce(u64, u64, u64, u64) -> Diverges> ProgramEntry<(u64, u64, u64, u64)> for F {
     fn enter(self, words: [u64; 4]) -> ! {
         self(words[0], words[1], words[2], words[3])
     }
