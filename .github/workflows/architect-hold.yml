@@ -177,7 +177,16 @@ jobs:
           echo "==> needs-architect not present"
 
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        id: checkout_first_1
         if: always() && steps.pr.outputs.number
+        timeout-minutes: 2
+        continue-on-error: true  # outcome: re-raised
+        with:
+          sparse-checkout: vendor/crate-workflows/helpers
+          persist-credentials: false
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        timeout-minutes: 3
+        if: always() && steps.pr.outputs.number && steps.checkout_first_1.outcome != 'success'
         with:
           sparse-checkout: vendor/crate-workflows/helpers
           persist-credentials: false
@@ -201,6 +210,15 @@ jobs:
       actions: write
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        id: checkout_first_2
+        timeout-minutes: 2
+        continue-on-error: true  # outcome: re-raised
+        with:
+          sparse-checkout: vendor/crate-workflows/helpers
+          persist-credentials: false
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        timeout-minutes: 3
+        if: steps.checkout_first_2.outcome != 'success'
         with:
           sparse-checkout: vendor/crate-workflows/helpers
           persist-credentials: false
