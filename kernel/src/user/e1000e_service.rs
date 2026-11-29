@@ -1,6 +1,9 @@
 //! Wiring for `net_stack` over the `e1000e` NIC. The process driving the rings the kernel's
 //! `e1000e` module programs holds two queue pages of BAR0, the DMA region and `net_stack`'s usual
-//! slots, the interrupt and virtio transport left empty. Tests start it through
+//! slots, the virtio transport left empty. Where the kernel routed the NIC's interrupt (x86_64's
+//! MSI), it also holds the interrupt in slot 1 and BAR0's first page read-only, to read the cause
+//! register; elsewhere slot 1 stays empty and the stack polls (milestone 1065 (interrupt routing
+//! on aarch64 and riscv64)). Tests start it through
 //! [`start_net_server`], the booted system through [`start_for_boot`]. See nifeos/record:notes/e1000e.md, "What
 //! the server holds".
 //!
@@ -15,13 +18,14 @@
 //!   it the same way.
 
 use ::driver_process_contract::e1000e::{
-    DATA_PLANE_VIRTUAL_ADDRESS, RECEIVE_QUEUE_VIRTUAL_ADDRESS, TRANSMIT_QUEUE_VIRTUAL_ADDRESS,
+    DATA_PLANE_VIRTUAL_ADDRESS, INTERRUPT_CAUSE_VIRTUAL_ADDRESS, RECEIVE_QUEUE_VIRTUAL_ADDRESS,
+    TRANSMIT_QUEUE_VIRTUAL_ADDRESS,
 };
 
 use super::*;
 use crate::capability_object::{
-    INTERFACE_RIGHTS, Rights, memory_region_capability, notification_capability,
-    rendezvous_capability, rendezvous_capability_badged, timer_capability,
+    INTERFACE_RIGHTS, Rights, interrupt_capability, memory_region_capability,
+    notification_capability, rendezvous_capability, rendezvous_capability_badged, timer_capability,
 };
 use crate::sched::RendezvousId;
 use crate::user::holding::Holding;
@@ -67,13 +71,19 @@ pub struct Wiring {
     pub device: u16,
     /// The PHY's identifier as the kernel read it over MDIO, revision masked off.
     pub physical_layer_device_id: u32,
+    /// The interrupt number `net_stack` waits on, where the kernel routed one (x86_64's MSI); `None`
+    /// where it polls.
+    ///
+    /// Name: provisional, minted 2026-11-29 (UTC) by lane/1181-e1000e-receives-by-interrupt.
+    pub interrupt: Option<u32>,
     /// The DHCP lease `net_stack` reported, once something has drained [`Wiring::report`]: zero
     /// from [`start_net_server`], the address from the functions that start a client.
     pub lease: u32,
 }
 
-/// The windows the server finds on its startup page: the data plane, then BAR0's two queue pages.
-const SERVER_WINDOWS: [startup_page_contract::Window; 3] = [
+/// The windows the server finds on its startup page: the data plane, BAR0's two queue pages, then,
+/// listed only with the interrupt, BAR0's first page.
+const SERVER_WINDOWS: [startup_page_contract::Window; 4] = [
     startup_page_contract::Window {
         kind: ::driver_process_contract::e1000e::DATA_PLANE_KIND,
         virtual_address: DATA_PLANE_VIRTUAL_ADDRESS,
@@ -87,6 +97,11 @@ const SERVER_WINDOWS: [startup_page_contract::Window; 3] = [
     startup_page_contract::Window {
         kind: ::driver_process_contract::e1000e::TRANSMIT_QUEUE_KIND,
         virtual_address: TRANSMIT_QUEUE_VIRTUAL_ADDRESS,
+        pages: 1,
+    },
+    startup_page_contract::Window {
+        kind: ::driver_process_contract::e1000e::INTERRUPT_CAUSE_KIND,
+        virtual_address: INTERRUPT_CAUSE_VIRTUAL_ADDRESS,
         pages: 1,
     },
 ];
@@ -161,6 +176,15 @@ pub fn frame_counts() -> Option<crate::e1000e::FrameCounts> {
     crate::e1000e::frame_counts()
 }
 
+/// The NIC's interrupt number, once a bring-up this boot has routed one: the boot takes a single
+/// vector, so a test can read its count before a wiring exists (test support).
+///
+/// Name: provisional, minted 2026-11-29 (UTC) by lane/1181-e1000e-receives-by-interrupt.
+#[cfg(feature = "system_tests")]
+pub fn interrupt_this_boot() -> Option<u32> {
+    crate::pci::e1000e_interrupt()
+}
+
 fn refuse_if_busy() -> Result<(), Absent> {
     let previous = SERVER.load(core::sync::atomic::Ordering::Acquire);
     if previous != u64::MAX && crate::sched::is_thread_present(previous) {
@@ -182,8 +206,15 @@ fn spawn_server(image: &'static [u8], listen_grant: u64, found: crate::e1000e::F
     let [arg0, arg1] = found.handoff.pack();
 
     // The endpoints, the notification and the timer out of one region, so reclaiming it wakes a
-    // server blocked on any of them, as in `virtual_io_service::wire_net_server`.
-    let ep_region = crate::memory_region::create(5).expect("no endpoint region for net_stack");
+    // server blocked on any of them, as in `virtual_io_service::wire_net_server`. A page more for
+    // the interrupt's endpoint; rebinding at each bring-up replaces the last server's route.
+    let ep_region = crate::memory_region::create(6).expect("no endpoint region for net_stack");
+    if let Some(intid) = found.interrupt {
+        let interrupt_ep =
+            crate::sched::create_rendezvous_from(ep_region).expect("no interrupt endpoint");
+        crate::sched::bind_interrupt(intid, interrupt_ep);
+        crate::arch::interrupt_controller::enable(intid);
+    }
     let report = crate::sched::create_rendezvous_from(ep_region).expect("no report endpoint");
     let stack = crate::sched::create_rendezvous_from(ep_region).expect("no stack endpoint");
     let wake = crate::sched::create_notification_from(ep_region).expect("no notification");
@@ -194,7 +225,7 @@ fn spawn_server(image: &'static [u8], listen_grant: u64, found: crate::e1000e::F
         .expect("no stack region for net_stack");
 
     const PLANE: usize = ::e1000e::layout::DIRECT_MEMORY_ACCESS_REGION_PAGES as usize;
-    const MAPS: usize = PLANE + 2 + NET_SERVER_STACK_PAGES as usize;
+    const MAPS: usize = PLANE + 3 + NET_SERVER_STACK_PAGES as usize;
     let mut maps = [Mapping {
         va: 0,
         phys: 0,
@@ -226,14 +257,30 @@ fn spawn_server(image: &'static [u8], listen_grant: u64, found: crate::e1000e::F
             flags: Flags::user_data(),
         };
     }
+    // Read-only, because the page also holds `CTRL`, whose reset bit a stray store would set; the
+    // cause register it is mapped for clears on a read.
+    maps[MAPS - 1] = Mapping {
+        va: INTERRUPT_CAUSE_VIRTUAL_ADDRESS,
+        phys: found.bar0,
+        flags: Flags::user_device_read_only(),
+    };
+    let interrupt = found.interrupt;
+    let (maps_held, windows_held) = match interrupt {
+        Some(_) => (MAPS, SERVER_WINDOWS.len()),
+        None => (MAPS - 1, SERVER_WINDOWS.len() - 1),
+    };
 
     let tid = crate::sched::spawn(move || {
-        // Slots 3 to 6 at their names before `run` grants in order, so the report lands in 0 and
-        // slots 1 and 2 stay empty: no interrupt, no virtio transport.
+        // Slots 1 and 3 to 6 at their names before `run` grants in order, so the report lands in
+        // 0 and slot 2, the virtio transport, stays empty. Slot 1 is empty too where no interrupt
+        // was routed, and `net_stack` polls.
         let at = |slot, capability| {
             crate::sched::grant_at(slot, capability)
                 .expect("a net_stack slot was already occupied");
         };
+        if let Some(intid) = interrupt {
+            at(1, interrupt_capability(intid));
+        }
         at(3, memory_region_capability(budget));
         at(4, rendezvous_capability(stack, Rights::READ));
         at(5, notification_capability(wake, INTERFACE_RIGHTS));
@@ -257,8 +304,8 @@ fn spawn_server(image: &'static [u8], listen_grant: u64, found: crate::e1000e::F
                     Rights::WRITE,
                     program_table::spawn_protocol::LEASE_BADGE,
                 )],
-                maps: &maps,
-                windows: &SERVER_WINDOWS,
+                maps: &maps[..maps_held],
+                windows: &SERVER_WINDOWS[..windows_held],
             },
             socket_contract::stack_slots::OWN_ADDRESS_SPACE_SLOT,
         )
@@ -280,6 +327,7 @@ fn spawn_server(image: &'static [u8], listen_grant: u64, found: crate::e1000e::F
         station_address: found.handoff.station_address,
         device: found.device,
         physical_layer_device_id: found.physical_layer_device_id,
+        interrupt,
         lease: 0,
     }
 }

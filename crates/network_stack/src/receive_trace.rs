@@ -238,6 +238,11 @@ pub struct Receiver {
     pub yields: Spread,
     /// Microseconds a timed sleep between looks took, counted the same way.
     pub sleeps: Spread,
+    /// Microseconds a wait on the NIC's interrupt took, which a timer may also end, counted the same
+    /// way. Its count is the interrupt-driven wakes the stream needed.
+    ///
+    /// Name: provisional, minted 2026-11-29 (UTC) by lane/1181-e1000e-receives-by-interrupt.
+    pub interrupt_waits: Spread,
     /// Microseconds from a receive request to the first data segment taken while serving it.
     pub request_to_frame: Spread,
     /// Microseconds from a receive request to its reply being ready.
@@ -259,6 +264,7 @@ pub struct Receiver {
     request_microseconds: Option<u64>,
     yields_since_data: Spread,
     sleeps_since_data: Spread,
+    interrupt_waits_since_data: Spread,
 }
 
 impl Receiver {
@@ -272,6 +278,7 @@ impl Receiver {
             poll_per_frame: Spread::new(),
             yields: Spread::new(),
             sleeps: Spread::new(),
+            interrupt_waits: Spread::new(),
             request_to_frame: Spread::new(),
             request_to_reply: Spread::new(),
             advertised: Spread::new(),
@@ -285,6 +292,7 @@ impl Receiver {
             request_microseconds: None,
             yields_since_data: Spread::new(),
             sleeps_since_data: Spread::new(),
+            interrupt_waits_since_data: Spread::new(),
         }
     }
 
@@ -304,6 +312,8 @@ impl Receiver {
             .merge(&core::mem::take(&mut self.yields_since_data));
         self.sleeps
             .merge(&core::mem::take(&mut self.sleeps_since_data));
+        self.interrupt_waits
+            .merge(&core::mem::take(&mut self.interrupt_waits_since_data));
         if let Some(previous) = self.last_data_microseconds {
             self.gap.record(now.saturating_sub(previous));
         }
@@ -355,6 +365,13 @@ impl Receiver {
         }
     }
 
+    /// A wait on the NIC's interrupt took `microseconds`.
+    ///
+    /// Name: provisional, minted 2026-11-29 (UTC) by lane/1181-e1000e-receives-by-interrupt.
+    pub fn waited_on_interrupt(&mut self, microseconds: u64) {
+        self.interrupt_waits_since_data.record(microseconds);
+    }
+
     /// A receive request arrived at `now`.
     ///
     /// Name: provisional, minted 2026-11-28 (UTC) by lane/e1000e-rx-latency.
@@ -382,12 +399,13 @@ impl Receiver {
             self.other_frames,
             self.advertised.count(),
         )?;
-        let lines: [(&str, &Spread, &str); 10] = [
+        let lines: [(&str, &Spread, &str); 11] = [
             ("gap       ", &self.gap, "us"),
             ("per poll  ", &self.frames_per_poll, "frames"),
             ("poll cost ", &self.poll_per_frame, "us/frame"),
             ("yield     ", &self.yields, "us"),
             ("sleep     ", &self.sleeps, "us"),
+            ("interrupt ", &self.interrupt_waits, "us"),
             ("to frame  ", &self.request_to_frame, "us"),
             ("to reply  ", &self.request_to_reply, "us"),
             ("advertised", &self.advertised, "bytes"),

@@ -1142,6 +1142,8 @@ pub(crate) struct PciE1000eDevice {
     pub rid: u32,
     /// The PCI device id, which says which part this is (`e1000e::model_name`).
     pub device: u16,
+    /// The interrupt number its receive interrupt arrives on, where [`route_e1000e`] routed one.
+    pub interrupt: Option<u32>,
     bus_device_function: BusDeviceFunction,
 }
 
@@ -1193,15 +1195,52 @@ pub(crate) fn find_e1000e_device() -> Option<PciE1000eDevice> {
             | pci_configuration_space::COMMAND_BUS_MASTER_ENABLE) as u32,
     );
 
-    #[cfg(feature = "e1000e_interrupt_probe")]
-    route_e1000e_for_the_probe(bus_device_function);
-
     Some(PciE1000eDevice {
         bar0,
         rid: bus_device_function.requester_id(),
         device,
+        interrupt: route_e1000e(bus_device_function),
         bus_device_function,
     })
+}
+
+/// The `e1000e`'s vector and the message that raises it, once [`route_e1000e`] has taken them.
+static E1000E_ROUTE: crate::sync::InterruptSafeMutualExclusionLock<
+    Option<(u32, pci_configuration_space::MsiTarget)>,
+> = crate::sync::InterruptSafeMutualExclusionLock::new(crate::sync::rank::E1000E_ROUTE, None);
+
+/// The `e1000e`'s interrupt number, once [`route_e1000e`] has taken one this boot (test support,
+/// through `e1000e_service::interrupt_this_boot`).
+#[cfg(feature = "system_tests")]
+pub(crate) fn e1000e_interrupt() -> Option<u32> {
+    E1000E_ROUTE.lock().map(|(intid, _)| intid)
+}
+
+/// **Route the `e1000e`'s interrupt by plain MSI**, and answer its interrupt number. `None`, having
+/// routed nothing, where no vector exists: aarch64 and riscv64 answer none from `alloc_msi_vector`,
+/// so their stack keeps polling (milestone 1065 (interrupt routing on aarch64 and riscv64)), and
+/// so does a function without MSI. The interrupt-probe build hands the route to its probe instead.
+///
+/// Plain MSI even where the function has MSI-X too: the I219 offers MSI alone, so one route serves
+/// both parts and QEMU's 82574L proves the one xenon takes. The vector is taken once per boot and
+/// reprogrammed at each later bring-up, because `alloc_msi_vector` never takes a vector back and
+/// a boot finds the device more than once.
+///
+/// Name: provisional, minted 2026-11-29 (UTC) by lane/1181-e1000e-receives-by-interrupt.
+fn route_e1000e(bus_device_function: BusDeviceFunction) -> Option<u32> {
+    if cfg!(feature = "e1000e_interrupt_probe") {
+        #[cfg(feature = "e1000e_interrupt_probe")]
+        route_e1000e_for_the_probe(bus_device_function);
+        return None;
+    }
+    let mut route = E1000E_ROUTE.lock();
+    if route.is_none() {
+        *route = crate::arch::interrupt_controller::alloc_msi_vector(
+            bus_device_function.requester_id(),
+        );
+    }
+    let (intid, target) = (*route)?;
+    program_msi(bus_device_function, target).then_some(intid)
 }
 
 /// **Route the `e1000e`'s interrupt by plain MSI for the interrupt probe**, and tell the probe what

@@ -123,6 +123,9 @@ pub struct Found {
     /// The PHY's identifier, revision masked off, read over MDIO. On the 82574L this is the read
     /// that proves [`::e1000e::platform_controller_hub::physical_layer_device::read_management_data_io`] under QEMU.
     pub physical_layer_device_id: u32,
+    /// The interrupt number its receive interrupt arrives on, unmasked, where the kernel routed
+    /// one (`pci::route_e1000e`); `None` leaves every cause masked.
+    pub interrupt: Option<u32>,
 }
 
 /// The region's physical base, once allocated: zero until the first bring-up.
@@ -328,6 +331,11 @@ pub fn bring_up() -> Result<Found, Absent> {
         ::e1000e::platform_controller_hub::sequence::transmit_errata(&mut hw);
     }
     start_receiving(&c, dev.bar0);
+    if dev.interrupt.is_some() {
+        // Last, so the first interrupt finds rings and `RCTL` programmed; where nothing routed the
+        // interrupt the causes stay masked, and the stack polls.
+        ::e1000e::enable_receive_interrupts(&mut hw);
+    }
 
     // The 82574L's PHY answers at address 1 with no pages and no semaphore.
     let physical_layer_device_id = match physical_layer_device_id {
@@ -352,6 +360,7 @@ pub fn bring_up() -> Result<Found, Absent> {
         },
         link_up,
         physical_layer_device_id,
+        interrupt: dev.interrupt,
     })
 }
 

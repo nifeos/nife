@@ -79,6 +79,55 @@ fn net_stack_gets_a_dhcp_lease_over_the_e1000e_nic_behind_the_iommu() {
     w.held.release_or_fail("net_stack over the e1000e NIC");
 }
 
+/// **Where the kernel routes the NIC's interrupt, the stack's lease arrives on it** (milestone 1181
+/// (the `e1000e` driver waits on a receive interrupt instead of polling)): x86_64 routes the MSI and
+/// grants it, aarch64 and riscv64 route none and the stack polls (milestone 1065 (interrupt routing
+/// on aarch64 and riscv64)).
+///
+/// On x86_64, the vector delivers at least two messages during the lease, since the offer and the
+/// acknowledgement each raise one, and the stack has taken at least one of them off its interrupt
+/// endpoint. A stack that polled would leave every message pending there. The count before is read
+/// from the boot's one vector, not from this wiring, so a message that beats this thread to the
+/// read is still counted.
+///
+/// Falsification: replayable `system_tests/falsifications/user.e1000e_tests.the_e1000e_lease_arrives_on_its_interrupt_where_one_is_routed.patch`
+///
+/// Name: provisional, minted 2026-11-29 (UTC) by lane/1181-e1000e-receives-by-interrupt.
+#[test_case]
+fn the_e1000e_lease_arrives_on_its_interrupt_where_one_is_routed() {
+    #[cfg(target_arch = "x86_64")]
+    let before = e1000e_service::interrupt_this_boot().map_or(0, crate::arch::exceptions::msi_messages);
+    let w = wired_or_skip!(e1000e_service::start_net_server(
+        image(),
+        socket_contract::NO_PORT_GRANT
+    ));
+    assert_eq!(
+        w.interrupt.is_some(),
+        cfg!(target_arch = "x86_64"),
+        "the e1000e server's interrupt was {:?}: x86_64 routes one and the others route none",
+        w.interrupt,
+    );
+    let addr = crate::sched::ipc_receive(w.report)[0] as u32;
+    assert_eq!(addr & 0xffff_ff00, 0x0A00_0200, "no lease in slirp's network: {addr:#010x}");
+    #[cfg(target_arch = "x86_64")]
+    if let Some(intid) = w.interrupt {
+        let messages = crate::arch::exceptions::msi_messages(intid) - before;
+        let endpoint = crate::sched::interrupt_route(intid).expect("the vector is routed nowhere");
+        let pending = crate::sched::rendezvous_pending_signals(endpoint) as usize;
+        assert!(
+            messages >= 2,
+            "the e1000e's vector {intid:#x} delivered {messages} messages during the lease, \
+             fewer than the offer and the acknowledgement each raise",
+        );
+        assert!(
+            pending < messages,
+            "net_stack left all {messages} of the e1000e's interrupts pending: it never waited \
+             on its interrupt",
+        );
+    }
+    w.held.release_or_fail("net_stack over the e1000e NIC");
+}
+
 /// **TCP end to end**: a client of the socket contract connects to slirp's echo peer
 /// (10.0.2.9:7777), sends, reads the echo back and closes, through `net_stack` and the `e1000e`
 /// data plane. Milestone 30's TCP gate, byte for byte the virtio one's client.

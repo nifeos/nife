@@ -1,5 +1,5 @@
 //! **The network bench build's receive trace**: `network_stack::receive_trace`'s distributions,
-//! fed from the ring, the transmit token, the poll loop and the polled wait, and sent to the
+//! fed from the ring, the transmit token, the poll loop and both waits, and sent to the
 //! kernel when a TCP socket closes. Only a build with `NIFE_NETWORK_BENCH_PEER` set traces, which
 //! is the image `cargo xtask network-bench` builds; in every other build each hook is an empty
 //! function the compiler removes.
@@ -93,6 +93,16 @@ impl Trace {
         if ON {
             self.receiver
                 .waited(false, microseconds().saturating_sub(started));
+        }
+    }
+
+    /// A wait on the NIC's interrupt, begun at `started`, has ended.
+    ///
+    /// Name: provisional, minted 2026-11-29 (UTC) by lane/1181-e1000e-receives-by-interrupt.
+    pub(crate) fn interrupted(&mut self, started: u64) {
+        if ON {
+            self.receiver
+                .waited_on_interrupt(microseconds().saturating_sub(started));
         }
     }
 
