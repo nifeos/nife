@@ -199,32 +199,15 @@ fn bring_up() -> Result<crate::e1000e::Found, Absent> {
     })
 }
 
-fn spawn_server(image: &'static [u8], listen_grant: u64, found: crate::e1000e::Found) -> Wiring {
-    use core::sync::atomic::Ordering;
-    let confined_by_iommu = crate::iommu::scope_of(found.rid).is_confining();
-    let [arg0, arg1] = found.handoff.pack();
+const PLANE: usize = ::e1000e::layout::DIRECT_MEMORY_ACCESS_REGION_PAGES as usize;
+const MAPS: usize = PLANE + 3 + NET_SERVER_STACK_PAGES as usize;
 
-    // The endpoints, the notification and the timer out of one region, so reclaiming it wakes a
-    // server blocked on any of them, as in `virtual_io_service::wire_net_server`. A page more for
-    // the interrupt's endpoint; rebinding at each bring-up replaces the last server's route.
-    let ep_region = crate::memory_region::create(6).expect("no endpoint region for net_stack");
-    if let Some(intid) = found.interrupt {
-        let interrupt_ep =
-            crate::sched::create_rendezvous_from(ep_region).expect("no interrupt endpoint");
-        crate::sched::bind_interrupt(intid, interrupt_ep);
-        crate::arch::interrupt_controller::enable(intid);
-    }
-    let report = crate::sched::create_rendezvous_from(ep_region).expect("no report endpoint");
-    let stack = crate::sched::create_rendezvous_from(ep_region).expect("no stack endpoint");
-    let wake = crate::sched::create_notification_from(ep_region).expect("no notification");
-    let poll = crate::sched::create_timer_from(ep_region).expect("no poll timer");
-    let budget =
-        crate::memory_region::create(NET_SERVER_BUDGET_PAGES).expect("no untyped for net_stack");
-    let stack_region = crate::memory_region::create(NET_SERVER_STACK_PAGES)
-        .expect("no stack region for net_stack");
-
-    const PLANE: usize = ::e1000e::layout::DIRECT_MEMORY_ACCESS_REGION_PAGES as usize;
-    const MAPS: usize = PLANE + 3 + NET_SERVER_STACK_PAGES as usize;
+/// The pages the kernel maps into `net_stack`, and how many of them it holds: the last, BAR0's
+/// first page, only where an interrupt was routed.
+fn server_maps(
+    found: &crate::e1000e::Found,
+    stack_region: u64,
+) -> ([Mapping; MAPS], usize) {
     let mut maps = [Mapping {
         va: 0,
         phys: 0,
@@ -263,10 +246,39 @@ fn spawn_server(image: &'static [u8], listen_grant: u64, found: crate::e1000e::F
         phys: found.bar0,
         flags: Flags::user_device_read_only(),
     };
+    let held = if found.interrupt.is_some() { MAPS } else { MAPS - 1 };
+    (maps, held)
+}
+
+fn spawn_server(image: &'static [u8], listen_grant: u64, found: crate::e1000e::Found) -> Wiring {
+    use core::sync::atomic::Ordering;
+    let confined_by_iommu = crate::iommu::scope_of(found.rid).is_confining();
+    let [arg0, arg1] = found.handoff.pack();
+
+    // The endpoints, the notification and the timer out of one region, so reclaiming it wakes a
+    // server blocked on any of them, as in `virtual_io_service::wire_net_server`. A page more for
+    // the interrupt's endpoint; rebinding at each bring-up replaces the last server's route.
+    let ep_region = crate::memory_region::create(6).expect("no endpoint region for net_stack");
+    if let Some(intid) = found.interrupt {
+        let interrupt_ep =
+            crate::sched::create_rendezvous_from(ep_region).expect("no interrupt endpoint");
+        crate::sched::bind_interrupt(intid, interrupt_ep);
+        crate::arch::interrupt_controller::enable(intid);
+    }
+    let report = crate::sched::create_rendezvous_from(ep_region).expect("no report endpoint");
+    let stack = crate::sched::create_rendezvous_from(ep_region).expect("no stack endpoint");
+    let wake = crate::sched::create_notification_from(ep_region).expect("no notification");
+    let poll = crate::sched::create_timer_from(ep_region).expect("no poll timer");
+    let budget =
+        crate::memory_region::create(NET_SERVER_BUDGET_PAGES).expect("no untyped for net_stack");
+    let stack_region = crate::memory_region::create(NET_SERVER_STACK_PAGES)
+        .expect("no stack region for net_stack");
+
     let interrupt = found.interrupt;
-    let (maps_held, windows_held) = match interrupt {
-        Some(_) => (MAPS, SERVER_WINDOWS.len()),
-        None => (MAPS - 1, SERVER_WINDOWS.len() - 1),
+    let (maps, maps_held) = server_maps(&found, stack_region);
+    let windows_held = match interrupt {
+        Some(_) => SERVER_WINDOWS.len(),
+        None => SERVER_WINDOWS.len() - 1,
     };
 
     let tid = crate::sched::spawn(move || {
