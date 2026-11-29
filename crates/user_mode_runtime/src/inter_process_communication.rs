@@ -11,7 +11,7 @@
 use moho_abi::system_call as typed;
 
 use crate::objects::{self, retype_into_kernel_object};
-use crate::system_call::{trap_call, trap6};
+use crate::system_call::trap_call;
 
 /// `SEND` three words on the endpoint capability in `slot`. Blocks until a receiver takes them.
 pub fn send(slot: u64, word_zero: u64, word_one: u64, word_two: u64) -> i64 {
@@ -383,22 +383,14 @@ pub fn call(slot: u64, word_zero: u64, word_one: u64) -> (u64, u64) {
 /// a [`reply_capability`] filed in this process's table, or `None` after a plain [`reply`] or when the
 /// table was full. A socket server answers this way, since each socket is its own capability.
 pub fn call_receiving(slot: u64, word_zero: u64, word_one: u64) -> (u64, u64, Option<u64>) {
-    // `NO_CAPABILITY` goes in as the unused third argument: a refused CALL returns without writing x2,
-    // so x2 is then this value rather than a 0 that would read as slot 0. The one wrapper here not
-    // built on the method table, an exception: the table defines no bit of CALL's word 4, so its
-    // typed call sends zero there, and a refusal would read as slot 0.
-    let none = moho_abi::rendezvous::NO_CAPABILITY;
-    let words = [
-        slot,
-        moho_abi::rendezvous::CALL,
-        word_zero,
-        word_one,
-        none,
-        0,
-    ];
-    // SAFETY: forwarded from `trap6`'s contract; CALL returns the delivered slot in x2.
-    let (r0, r1, x2, ..) = unsafe { trap6(moho_abi::SYSTEM_CALL_INVOKE, words) };
-    let delivered = (x2 != none).then_some(x2);
+    // A delivery writes x2: the slot the carried capability landed in, or `NO_CAPABILITY`. A refusal
+    // writes only its code, and zeroes x1 to x5, so its x2 would read as slot 0: an error code
+    // with both other words zero is a refusal and carries nothing. CALL leaves word 4 undefined,
+    // so it goes in as zero (decision 1128 step 10).
+    // SAFETY: forwarded from `trap_call`'s contract; CALL returns the delivered slot in x2.
+    let [r0, r1, x2, ..] = unsafe { trap_call(typed::rendezvous::call(slot, word_zero, word_one)) };
+    let refused = moho_abi::Error::try_from(r0 as i64).is_ok() && r1 == 0 && x2 == 0;
+    let delivered = (!refused && x2 != moho_abi::rendezvous::NO_CAPABILITY).then_some(x2);
     (r0, r1, delivered)
 }
 

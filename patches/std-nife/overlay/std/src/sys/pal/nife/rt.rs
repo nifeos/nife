@@ -147,15 +147,16 @@ pub fn call(slot: u64, w0: u64, w1: u64) -> (u64, u64) {
 
 /// [`call`], also returning the capability the server's reply carried, if it carried one (§255
 /// (each socket is its own capability)): the net PAL's socket opens. A twin of
-/// `user_mode_runtime::call_receiving`. `NO_CAPABILITY` goes in as the unused third argument, so a refused
-/// `CALL`, which writes no `x2`, reads as no capability rather than as slot 0. The one wrapper here
-/// not built on a typed call: the method table defines no bit of `CALL`'s fifth word, so its typed
-/// call sends zero there, and a refusal would read as slot 0.
+/// `user_mode_runtime::call_receiving`. A refused `CALL` writes only its code and zeroes the other
+/// words, so its `x2` would read as slot 0; the net server never replies a negative word, so a
+/// negative first word carries no capability. `CALL` leaves its fifth word undefined, so the typed
+/// call sends zero there (decision 1128 step 10).
 pub fn call_receiving(slot: u64, w0: u64, w1: u64) -> (u64, u64, Option<u64>) {
-    let none = moho_abi::rendezvous::NO_CAPABILITY;
     // SAFETY: CALL returns the two reply words and the delivered slot in the first three registers.
-    let w = unsafe { trap6(moho_abi::SYSTEM_CALL_INVOKE, [slot, moho_abi::rendezvous::CALL, w0, w1, none, 0]) };
-    (w[0], w[1], (w[2] != none).then_some(w[2]))
+    let w = unsafe { trap_call(typed::rendezvous::call(slot, w0, w1)) };
+    let refused = (w[0] as i64) < 0;
+    let delivered = !refused && w[2] != moho_abi::rendezvous::NO_CAPABILITY;
+    (w[0], w[1], delivered.then_some(w[2]))
 }
 
 /// **`ThreadControlBlock::CONFIGURE` joining a process** (milestone 812 (`std::thread::spawn` runs
