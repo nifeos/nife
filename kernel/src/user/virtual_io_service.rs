@@ -142,10 +142,10 @@ pub fn start_net_pci(image: &'static [u8]) -> Option<RendezvousId> {
 /// The heap budget the net server (smoltcp) draws from, in pages: the socket set, per-frame
 /// transmit buffers and caches, plus the page tables for the heap and for clients' shared frames.
 ///
-/// `net_stack::HEAP_MAXIMUM` caps the heap at 96 pages, which leaves 32 for page tables and
-/// clients' frame mappings; if one number moves, the other must. See
-/// nifeos/record:notes/net/memory-and-reclamation.md.
-pub(super) const NET_SERVER_BUDGET_PAGES: u64 = 128;
+/// `net_stack::HEAP_MAXIMUM` caps the heap at 352 pages, sixteen full 65,535-byte TCP windows with a
+/// quarter to spare, which leaves 32 for page tables and clients' frame mappings; if one number
+/// moves, the other must. See nifeos/record:notes/net/memory-and-reclamation.md.
+pub(super) const NET_SERVER_BUDGET_PAGES: u64 = 384;
 /// smoltcp builds packets on the stack; one mapped stack page is not enough. Eight extra keeps
 /// the poll loop clear (`allocator_exerciser` needed three for `alloc` collections; smoltcp asks more).
 pub(super) const NET_SERVER_STACK_PAGES: u64 = 8;
