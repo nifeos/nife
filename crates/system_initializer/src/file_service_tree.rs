@@ -9,7 +9,7 @@
 //! Name: provisional, minted 2026-11-29 (UTC) by lane/811-supervision-on-boot.
 
 use process_builder::supervision_tree::Program as Supervised;
-use supervision_contract::tree_plan::{Grant, Map, Source};
+use supervision_contract::tree_plan::{Grant, Map, Source, WindowKind};
 
 use super::*;
 
@@ -57,6 +57,15 @@ const FILE_SYSTEM_LABEL: u64 = 2;
 
 const READ_WRITE: u8 = moho_abi::address_space::MAP_READ_WRITE as u8;
 
+/// The rest of a [`Map`] its instance's startup page does not list.
+const UNLISTED: Map = Map {
+    virtual_address: 0,
+    passed: 0,
+    mode: 0,
+    kind: WindowKind(0),
+    pages: 0,
+};
+
 /// What each `block_driver` is lent, in `block_driver_roles`'s slot order (requests, the interrupt,
 /// the transport, readiness), from the capabilities `start_tree` passes it, and where it maps its
 /// run.
@@ -70,6 +79,7 @@ const BLOCK_DRIVER_MAPS: [Map; 1] = [Map {
     virtual_address: BLOCK_DRIVER_DIRECT_MEMORY_ACCESS_VIRTUAL_ADDRESS,
     passed: 3,
     mode: READ_WRITE,
+    ..UNLISTED
 }];
 
 /// What each `redoxfs_server` is lent, in its slot order (its heap, the block channel, file
@@ -78,6 +88,7 @@ const FILE_SYSTEM_GRANTS: [Grant; 5] = [
     Grant {
         source: Source::OwnRegion,
         rights: moho_abi::rights::SPEND_ONLY,
+        badge: 0,
     },
     passed(0, moho_abi::rights::WRITE),
     passed(1, moho_abi::rights::READ),
@@ -89,16 +100,19 @@ const FILE_SYSTEM_MAPS: [Map; 3] = [
         virtual_address: BLOCK_CHANNEL_VIRTUAL_ADDRESS,
         passed: 2,
         mode: READ_WRITE,
+        ..UNLISTED
     },
     Map {
         virtual_address: FILE_CHANNEL_VIRTUAL_ADDRESS,
         passed: 3,
         mode: READ_WRITE,
+        ..UNLISTED
     },
     Map {
         virtual_address: FILE_SYSTEM_CLOCK_VIRTUAL_ADDRESS,
         passed: 4,
         mode: moho_abi::address_space::MAP_READ_ONLY as u8,
+        ..UNLISTED
     },
 ];
 
@@ -304,6 +318,7 @@ const fn passed(n: u8, rights: u64) -> Grant {
     Grant {
         source: Source::Passed(n),
         rights,
+        badge: 0,
     }
 }
 
@@ -312,6 +327,7 @@ const fn report() -> Grant {
     Grant {
         source: Source::Report,
         rights: moho_abi::rights::WRITE,
+        badge: 0,
     }
 }
 
