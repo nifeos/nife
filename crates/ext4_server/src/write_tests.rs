@@ -510,6 +510,7 @@ fn a_sector_write_reads_a_block_only_when_it_keeps_part_of_it() {
         Memory {
             blocks: vec![[9u8; block::BLOCK_BYTES]; 3],
             flushes: 0,
+            logical_block_bytes: Ok(512),
             reads: 0,
         },
         512,
@@ -623,6 +624,7 @@ fn memory(logical_block_bytes: Result<u32, ErrorNumber>) -> Memory {
         blocks: vec![[0u8; block::BLOCK_BYTES]; 2],
         flushes: 0,
         logical_block_bytes,
+        reads: 0,
     }
 }
 
