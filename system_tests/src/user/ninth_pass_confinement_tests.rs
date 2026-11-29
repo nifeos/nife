@@ -170,12 +170,12 @@ fn a_badge_is_grant_gated_and_mints_no_wider_right() {
     //    refused, so the method cannot be run in a loop to launder a rights set.
     assert_eq!(
         call(badged, moho_abi::rendezvous::BADGE, 0x9003, 0, 0),
-        Err(Error::NotPermitted),
+        Err(Error::WrongState),
         "an already-badged capability was badged again: a badge was not write-once",
     );
     assert_eq!(
         call(grantor, moho_abi::rendezvous::BADGE, 0, 0, 0),
-        Err(Error::NotPermitted),
+        Err(Error::InvalidArgument),
         "a zero (unbadged) badge was accepted",
     );
 

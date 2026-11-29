@@ -552,8 +552,8 @@ fn each_member_of_a_process_has_its_own_current_cpu_page() {
 }
 
 /// **Every refusal the process contract states**, each with its error: `CONFIGURE` through a process
-/// capability without `BIND` (`NotPermitted`), a second holder of a held space (`WrongObject`), an
-/// embryo whose own table holds a slot the process's table already holds (`WrongObject`), and, once
+/// capability without `BIND` (`NotPermitted`), a second holder of a held space (`WrongState`), an
+/// embryo whose own table holds a slot the process's table already holds (`SlotOccupied`), and, once
 /// the process has ended, a join or a member's `START` (`Gone`). And what a clean join does with an
 /// embryo's own capabilities: they move into the process's table, where every member sees them.
 ///
@@ -608,7 +608,7 @@ fn a_process_refuses_what_its_contract_refuses() {
             again,
             0
         ),
-        Err(Error::WrongObject),
+        Err(Error::WrongState),
         "a second process took a space another already holds",
     );
 
@@ -635,7 +635,7 @@ fn a_process_refuses_what_its_contract_refuses() {
     .expect("insert into a's own table");
     assert_eq!(
         configure(a_tcb, process),
-        Err(Error::WrongObject),
+        Err(Error::SlotOccupied),
         "an embryo joined a process whose table already held a slot it carries",
     );
     assert_eq!(

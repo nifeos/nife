@@ -145,8 +145,8 @@ pub fn split_memory_region(memory_region_slot: u64, pages: u64) -> i64 {
 
 /// `DESTROY` the region in `memory_region_slot`: reclaim it and every object retyped from it
 /// (object revocation, the region-owner's half). `0` on success; a negative `moho_abi::Error`
-/// (`NotPermitted` while a live thread still occupies it, or if it has been `SPLIT` into children,
-/// or without `WRITE`).
+/// (`WrongState` while a live thread still occupies it, or if it has been `SPLIT` into children;
+/// `NotPermitted` without `WRITE`).
 ///
 /// Name: ratified 2026-10-08 (calef, #1842, milestone 139 (drive the unsafe count down) round 9's
 /// question 2). His words: "Ratify `split_memory_region`, `destroy_memory_region`,

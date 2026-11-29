@@ -81,7 +81,7 @@ fn a_memory_grant_the_job_split_is_refused_to_the_shell_for_good() {
 
     // The shell's copy carries every right (`delegate(slot, moho_abi::rights::ALL)` keeps one).
     let shell_slot = sched::grant(memory_region_lending_capability(mem)).expect("the shell's copy");
-    // What the shell can see: the refusal is one `NotPermitted`, and `USAGE`'s `CHILDREN` record is
+    // What the shell can see: the refusal is one `WrongState`, and `USAGE`'s `CHILDREN` record is
     // how it tells a sub-region from a resident (`swish::reclaim_budget_within`).
     assert_eq!(
         call(
@@ -95,7 +95,7 @@ fn a_memory_grant_the_job_split_is_refused_to_the_shell_for_good() {
     for attempt in 0..64 {
         assert_eq!(
             call(shell_slot, moho_abi::memory_region::DESTROY, 0),
-            Err(Error::NotPermitted),
+            Err(Error::WrongState),
             "attempt {attempt}: a grant with a live sub-region was destroyed",
         );
         assert!(
@@ -147,7 +147,7 @@ fn a_memory_grant_holding_a_running_process_is_refused_once_then_reclaimed() {
     let shell_slot = sched::grant(memory_region_lending_capability(mem)).expect("the shell's copy");
     assert_eq!(
         call(shell_slot, moho_abi::memory_region::DESTROY, 0),
-        Err(Error::NotPermitted),
+        Err(Error::WrongState),
         "the first DESTROY reclaimed a region a running thread occupies",
     );
     assert!(
