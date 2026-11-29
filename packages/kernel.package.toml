@@ -26,14 +26,10 @@ crates = [
 ]
 # `test_and_set_lock` is the kernel's lock; `host_reordering_litmus` (host-tools) runs it in a bare-metal
 # guest to measure it, so two packages link it and it is an interface.
-# `pci_configuration_space` walks a function's capability list; `driver_process_contract::virtual_io`
-# (contracts) reads a virtio function's structures and MSI-X ranges with it, so a direct grant's
-# window and the kernel's mediated transport read the list one way. Two packages link it, so it is
-# an interface.
 # `jh7110_pci_express` holds the JH7110 root complex's bring-up; `machine_discovery::jh7110`
 # (contracts) fills its `Port` from the tree, as it fills the clock and reset types. Two packages
 # link it, so it is an interface.
-interfaces = ["jh7110_pci_express", "pci_configuration_space", "test_and_set_lock"]
+interfaces = ["jh7110_pci_express", "test_and_set_lock"]
 
 [[exception]]
 date = 2026-09-27
