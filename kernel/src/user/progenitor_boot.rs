@@ -96,7 +96,7 @@ pub fn boot_progenitor(archive: &'static [u8]) -> Result<crate::thread::ThreadId
     let tid =
         crate::sched::create_thread_control_block(thread_control_block_region).expect("no tcb");
     grant_boot_slots(tid, build_region, uart_interrupt_number);
-    let (fs_rights, fs_pool, fs_disk_granted) = grant_file_service(tid);
+    let (fs_rights, fs_pool, fs_arm) = grant_file_service(tid);
     let virtual_io_rng = grant_entropy_source(tid);
     let (gpu, keyboard) = wire_graphics();
     grant_machine_slots(tid, aspace_name);
@@ -109,15 +109,13 @@ pub fn boot_progenitor(archive: &'static [u8]) -> Result<crate::thread::ThreadId
     // Say that this boot worked, if a chooser started it (milestone 198 (a package manager)'s rung
     // 2b). Here and no earlier: the filesystem server above has mounted the installed disk and
     // reported ready, the latest criterion this system can evaluate without a person.
-    // Only on the arm where the kernel mounted the disk itself: on the other, the server is the
-    // progenitor's to start, after this.
+    // Only on the arm where the kernel mounted the disk itself: on the others, the server is the
+    // progenitor's to start, after this, and on the NVMe one so is the confirmation.
     #[cfg(target_arch = "x86_64")]
-    if fs_rights != 0 && !fs_disk_granted {
+    if fs_arm == FileServiceArm::Mounted {
         install_service::confirm();
     }
-    #[cfg(not(target_arch = "x86_64"))]
-    let _ = fs_disk_granted;
-    grant_disk_tree(tid, fs_pool);
+    grant_disk_tree(tid, fs_pool, fs_arm);
     grant_base_digest(tid);
     #[cfg(not(any(test, feature = "system_tests", feature = "bench")))]
     grant_self_test(tid);
@@ -298,29 +296,63 @@ const PROGENITOR_BUILD_PAGES: u64 = 12288 + 3584;
 /// Name: provisional, minted 2026-11-29 (UTC) by lane/811-supervision-on-boot.
 const FILE_SYSTEM_DISK_SLOTS: [u64; 3] = [42, 43, 44];
 
+/// Who serves the filesystem [`grant_file_service`] found.
+#[derive(Clone, Copy, PartialEq, Eq)]
+enum FileServiceArm {
+    /// None: this boot has no RedoxFS disk.
+    Absent,
+    /// The kernel mounted it and granted the endpoint.
+    Mounted,
+    /// The progenitor starts the servers on the virtio disk granted at [`FILE_SYSTEM_DISK_SLOTS`].
+    VirtualDisk,
+    /// The progenitor starts the NVMe driver and the servers on the controller granted at
+    /// [`NON_VOLATILE_MEMORY_EXPRESS_DISK_SLOTS`], and the disk tree beside them.
+    NonVolatileMemoryExpress,
+}
+
 /// Slots 5 and 6, the file service and its client-window pool, when this boot has a filesystem
 /// (milestone 50 (pipes and redirection)); or, with a second virtio disk, slot 6 and the disk's
-/// trio at [`FILE_SYSTEM_DISK_SLOTS`], and the progenitor starts the servers.
+/// trio at [`FILE_SYSTEM_DISK_SLOTS`], and the progenitor starts the servers; or, booted from an
+/// NVMe disk with no virtio disk, slots 6 and 33 and the controller at
+/// [`NON_VOLATILE_MEMORY_EXPRESS_DISK_SLOTS`], and the progenitor starts the driver as well.
 ///
 /// Every grant carries `GRANT`: the progenitor narrows the endpoint into the shell, slices one
 /// window per client out of the pool with `moho_abi::page_frame::SLICE` (milestone 599 (a frame per
 /// filesystem client channel)), and passes the disk's capabilities to the spawner that builds its
 /// driver. Returns the endpoint's rights, which `a2` tells the progenitor (0 for no file service,
-/// the ordinary case with no RedoxFS disk attached), the pool's physical base, and whether the
-/// disk was granted rather than mounted here.
-fn grant_file_service(tid: crate::thread::ThreadId) -> (u64, Option<u64>, bool) {
-    if let Some(dev) = crate::virtual_io::find_block_device_n(1) {
-        return match grant_file_system_disk(tid, dev) {
-            Some(pool) => (
-                file_system_contract::directory::rights::ALL,
-                Some(pool),
-                true,
-            ),
-            None => (0, None, false),
+/// the ordinary case with no RedoxFS disk attached), the pool's physical base, and who serves it.
+fn grant_file_service(tid: crate::thread::ThreadId) -> (u64, Option<u64>, FileServiceArm) {
+    let (pool, arm) = if let Some(dev) = crate::virtual_io::find_block_device_n(1) {
+        (
+            grant_file_system_disk(tid, dev),
+            FileServiceArm::VirtualDisk,
+        )
+    } else if crate::virtual_io::find_block_device_n(0).is_none()
+        && crate::memory::booted_from_nvme()
+    {
+        // The arm the kernel's mounted path took for this disk, which still decides whether to
+        // mount it: RedoxFS writes on mount, so a stick booted on an installed machine must not.
+        (
+            grant_non_volatile_memory_express_disk(tid),
+            FileServiceArm::NonVolatileMemoryExpress,
+        )
+    } else {
+        let (rights, pool) = grant_mounted_file_service(tid);
+        let arm = if rights == 0 {
+            FileServiceArm::Absent
+        } else {
+            FileServiceArm::Mounted
         };
+        return (rights, pool, arm);
+    };
+    match pool {
+        Some(pool) => (
+            file_system_contract::directory::rights::ALL,
+            Some(pool),
+            arm,
+        ),
+        None => (0, None, FileServiceArm::Absent),
     }
-    let (rights, pool) = grant_mounted_file_service(tid);
-    (rights, pool, false)
 }
 
 /// The second virtio disk, registered and handed over unmounted: its transport at slot 42, its
@@ -396,8 +428,109 @@ fn grant_file_system_disk(
     Some(pool)
 }
 
-/// Slots 5 and 6 for a filesystem the kernel mounts itself: the NVMe disk an installed system
-/// boots from.
+/// The slots the NVMe controller's register page, its doorbell page and its DMA run are granted
+/// at, when the progenitor builds the file service on it (milestone 811 (the boot services leave
+/// the kernel)). Past [`FILE_SYSTEM_DISK_SLOTS`], which a boot granting these leaves empty.
+///
+/// Name: provisional, minted 2026-11-29 (UTC) by lane/811-progenitor-nvme-arm.
+const NON_VOLATILE_MEMORY_EXPRESS_DISK_SLOTS: [u64; 3] = [45, 46, 47];
+
+/// The NVMe disk an installed system boots from, found, confined and handed over unmounted: BAR0's
+/// register page at slot 45 and its doorbell page at 46, each a `DeviceFrame` of its own, the
+/// confined DMA run at 47, a fresh client-window pool at slot 6 and one for the disk tree at 33.
+/// The run's physical base is also written into its
+/// [`PHYSICAL_BASE_PAGE`](::driver_process_contract::non_volatile_memory_express::PHYSICAL_BASE_PAGE),
+/// for the progenitor to relay as both processes' `arg1`.
+///
+/// Two frames because a `DeviceFrame` maps whole and nothing narrows one: the admin process maps
+/// both pages and the data plane only the doorbells, and no two frames the kernel mints overlap
+/// ([`crate::revoke::revoke_device_from_others`]). `None`, leaving nothing granted, when there is
+/// no controller or the IOMMU refused it.
+fn grant_non_volatile_memory_express_disk(tid: crate::thread::ThreadId) -> Option<u64> {
+    use ::driver_process_contract::non_volatile_memory_express::{
+        DIRECT_MEMORY_ACCESS_PAGES, PHYSICAL_BASE_PAGE,
+    };
+    let found = match crate::non_volatile_memory_express::find_and_confine() {
+        Ok(found) => found,
+        Err(why) => {
+            crate::println!("  nvme disk   : not handed over: {why:?}");
+            return None;
+        }
+    };
+    let scope = crate::iommu::scope_of(found.rid);
+    crate::println!(
+        "  nvme disk   : rid {:#x}, confined by the IOMMU: {} ({scope:?}); the progenitor serves it",
+        found.rid,
+        scope.is_confining(),
+    );
+    write_dma_phys_at(found.dma, PHYSICAL_BASE_PAGE);
+    let pool = crate::memory::alloc_contiguous_zeroed(fs_service::FILE_POOL_PAGES as usize)
+        .expect("no contiguous run for the file service's client windows")
+        .physical_address();
+    let tree_pool = crate::memory::alloc_contiguous_zeroed(super::disk_tree_service::POOL_PAGES)
+        .expect("no contiguous run for the disk tree's client windows")
+        .physical_address();
+    let all = Rights::READ.union(Rights::WRITE).union(Rights::GRANT);
+    let [registers, doorbells, run] = NON_VOLATILE_MEMORY_EXPRESS_DISK_SLOTS;
+    let grants = [
+        (
+            crate::capability_object::device_frame_capability(found.bar0, all),
+            registers,
+        ),
+        (
+            crate::capability_object::device_frame_capability(found.bar0 + FRAME_BYTES, all),
+            doorbells,
+        ),
+        (
+            page_frame_run_capability(
+                found.dma,
+                page_frame_run_len(DIRECT_MEMORY_ACCESS_PAGES),
+                all,
+            ),
+            run,
+        ),
+        (
+            page_frame_run_capability(
+                pool,
+                page_frame_run_len(fs_service::FILE_POOL_PAGES),
+                Rights::WRITE.union(Rights::GRANT),
+            ),
+            6,
+        ),
+        (
+            page_frame_run_capability(
+                tree_pool,
+                page_frame_run_len(super::disk_tree_service::POOL_PAGES as u64),
+                Rights::WRITE.union(Rights::GRANT),
+            ),
+            33,
+        ),
+    ];
+    for (capability, slot) in grants {
+        let granted =
+            crate::sched::thread_control_block_insert_capability(tid, capability, Some(slot))
+                .expect("insert the NVMe disk");
+        assert_eq!(granted, slot);
+    }
+    Some(pool)
+}
+
+/// [`write_dma_phys`] into page `page` of the run at `dma` rather than its first.
+fn write_dma_phys_at(dma: u64, page: u64) {
+    // SAFETY: page `page` of the run is a zeroed frame `find_and_confine` just allocated, owned by
+    // no process yet, and the word sits inside it (`write_dma_phys`'s assertion).
+    unsafe {
+        core::ptr::write_unaligned(
+            (mmu::phys_to_virt(dma + page * FRAME_BYTES) as *mut u8)
+                .add(DIRECT_MEMORY_ACCESS_REGION_BASE_PHYSICAL_ADDRESS_WORD_OFFSET as usize)
+                .cast::<u64>(),
+            dma,
+        );
+    }
+}
+
+/// Slots 5 and 6 for a filesystem the kernel mounts itself: a dev boot's one virtio disk, or an
+/// NVMe disk the boot did not come from.
 fn grant_mounted_file_service(tid: crate::thread::ThreadId) -> (u64, Option<u64>) {
     match program("redoxfs_server").and_then(|redoxfs_server| {
         fs_service::root_directory(fs_service::blk_server_image(), redoxfs_server)
@@ -561,8 +694,13 @@ fn grant_machine_slots(tid: crate::thread::ThreadId, aspace_name: u64) {
 /// Slots 32 and 33, the disk tree and its client-window pool, when this machine has an NVMe disk
 /// (milestone 834 (ioping on nife and Linux)): the installed system's second mounted tree,
 /// read-only at the prompt. `WRITE | GRANT` on both, for the file service's reason at slots 5 and
-/// 6. Only beside a file service, whose window 0 the disk tree's window 0 becomes.
-fn grant_disk_tree(tid: crate::thread::ThreadId, fs_pool: Option<u64>) {
+/// 6. Only beside a file service, whose window 0 the disk tree's window 0 becomes, and not on
+/// [`FileServiceArm::NonVolatileMemoryExpress`], where the progenitor starts it and the kernel's
+/// grant left slot 33 holding its pool.
+fn grant_disk_tree(tid: crate::thread::ThreadId, fs_pool: Option<u64>, fs_arm: FileServiceArm) {
+    if fs_arm == FileServiceArm::NonVolatileMemoryExpress {
+        return;
+    }
     let Some(tree) = fs_pool.and_then(super::disk_tree_service::start) else {
         return;
     };

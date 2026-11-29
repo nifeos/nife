@@ -58,6 +58,14 @@ pub const IDENTIFY_PAGE: u64 = 2;
 ///
 /// Name: provisional, minted 2026-11-10 (UTC) by lane/1062-nvme-admin-plane-in-userspace.
 pub const ADMINISTRATION_PAGES: u64 = 3;
+/// **The page of the run its own physical base is written in**, at
+/// `moho_abi::virtual_io::DIRECT_MEMORY_ACCESS_REGION_BASE_PHYSICAL_ADDRESS_WORD_OFFSET`, when the
+/// kernel hands the controller to the progenitor, which passes it on as the admin process's and
+/// the data plane's `arg1`. The IDENTIFY page, not the first: the first is the admin submission
+/// ring, and IDENTIFY overwrites this page whole before anything reads it.
+///
+/// Name: provisional, minted 2026-11-29 (UTC) by lane/811-progenitor-nvme-arm.
+pub const PHYSICAL_BASE_PAGE: u64 = IDENTIFY_PAGE;
 /// Pages in one client's transfer window: one request's worth of filesystem blocks.
 ///
 /// Name: provisional, minted 2026-11-10 (UTC) by lane/1062-nvme-admin-plane-in-userspace.
