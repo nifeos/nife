@@ -59,7 +59,7 @@ const REPORT: &str = "/dev/vdb";
 /// Every line reported so far, written to [`REPORT`] when the role ends.
 static REPORTED: std::sync::Mutex<String> = std::sync::Mutex::new(String::new());
 
-fn report(line: &str) {
+pub(super) fn report(line: &str) {
     REPORTED.lock().unwrap().push_str(&format!("{line}\n"));
     let mut out = std::io::stdout().lock();
     // The console gets a line of at most a few hundred bytes; the disk gets all of it.
@@ -69,7 +69,7 @@ fn report(line: &str) {
 }
 
 /// Write the report, ended by a zero byte, to [`REPORT`].
-fn flush_report() {
+pub(super) fn flush_report() {
     let mut text = REPORTED.lock().unwrap().clone().into_bytes();
     text.push(0);
     let mut disk = OpenOptions::new().write(true).open(REPORT).unwrap();
@@ -473,6 +473,11 @@ pub(super) fn run() {
         .expect("the kernel command line names a role");
     let parts: Vec<&str> = spec.split(',').collect();
     fs::create_dir_all(MOUNT).unwrap();
+    if parts[0].starts_with("m-") {
+        super::maturity::guest(&parts);
+        flush_report();
+        return;
+    }
     let config = Config::parse(parts[1]);
     match parts[0] {
         "make" => make(config),
