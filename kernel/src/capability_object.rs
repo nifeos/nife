@@ -553,8 +553,8 @@ pub(crate) fn reply_capability(tid: crate::thread::ThreadId) -> Capability {
 }
 
 /// A capability naming a device's MMIO page (milestone 19d.2). `WRITE` lets the holder map it
-/// (device access is read/write by nature); minted by the kernel for a known device. Same
-/// callers as [`Object::DeviceFrame`].
+/// read/write, and `READ` alone maps it read-only, still device-typed; minted by the kernel for a
+/// known device. Same callers as [`Object::DeviceFrame`].
 ///
 /// Name: provisional, minted 2026-10-27 (UTC) by lane capability-sweep-3. Spelled out from
 /// `device_frame_capability` under the capability ruling of 2026-10-06 (UTC).

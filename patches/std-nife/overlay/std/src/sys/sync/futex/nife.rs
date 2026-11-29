@@ -43,7 +43,7 @@ fn invoke<A>(
 /// **Wait while `futex` holds `expected`.** `false` only when `timeout` ran out first.
 pub fn futex_wait(futex: &Atomic<u32>, expected: u32, timeout: Option<Duration>) -> bool {
     let Some(timeout) = timeout else {
-        if invoke(moho_abi::system_call::address_space::wait, futex, expected as u64) < 0 {
+        if invoke(moho_abi::system_call::address_space::address_wait, futex, expected as u64) < 0 {
             rt::yield_now();
         }
         return true;
@@ -66,11 +66,11 @@ pub fn futex_wait(futex: &Atomic<u32>, expected: u32, timeout: Option<Duration>)
 /// asked, which callers read as "nobody was waiting", correct for a yield-based wait.
 #[inline]
 pub fn futex_wake(futex: &Atomic<u32>) -> bool {
-    invoke(moho_abi::system_call::address_space::wake, futex, 1) > 0
+    invoke(moho_abi::system_call::address_space::address_wake, futex, 1) > 0
 }
 
 /// **Wake every waiter on `futex`.**
 #[inline]
 pub fn futex_wake_all(futex: &Atomic<u32>) {
-    let _ = invoke(moho_abi::system_call::address_space::wake, futex, u64::MAX);
+    let _ = invoke(moho_abi::system_call::address_space::address_wake, futex, u64::MAX);
 }

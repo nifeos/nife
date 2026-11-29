@@ -1146,6 +1146,8 @@ pub(crate) struct PciE1000eDevice {
     pub rid: u32,
     /// The PCI device id, which says which part this is (`e1000e::model_name`).
     pub device: u16,
+    /// The interrupt number its receive interrupt arrives on, where [`route_e1000e`] routed one.
+    pub interrupt: Option<u32>,
     bus_device_function: BusDeviceFunction,
 }
 
@@ -1201,8 +1203,99 @@ pub(crate) fn find_e1000e_device() -> Option<PciE1000eDevice> {
         bar0,
         rid: bus_device_function.requester_id(),
         device,
+        interrupt: route_e1000e(bus_device_function),
         bus_device_function,
     })
+}
+
+/// The `e1000e`'s vector and the message that raises it, once [`route_e1000e`] has taken them.
+static E1000E_ROUTE: crate::sync::InterruptSafeMutualExclusionLock<
+    Option<(u32, pci_configuration_space::MsiTarget)>,
+> = crate::sync::InterruptSafeMutualExclusionLock::new(crate::sync::rank::E1000E_ROUTE, None);
+
+/// The `e1000e`'s interrupt number, once [`route_e1000e`] has taken one this boot (test support,
+/// through `e1000e_service::interrupt_this_boot`).
+#[cfg(feature = "system_tests")]
+pub(crate) fn e1000e_interrupt() -> Option<u32> {
+    E1000E_ROUTE.lock().map(|(intid, _)| intid)
+}
+
+/// **Route the `e1000e`'s interrupt by plain MSI**, and answer its interrupt number. `None`, having
+/// routed nothing, where no vector exists: aarch64 and riscv64 answer none from `alloc_msi_vector`,
+/// so their stack keeps polling (milestone 1065 (MSI replaces the interrupt lines on aarch64 and
+/// riscv64)), and so does a function without MSI. The interrupt-probe build hands the route to its probe instead.
+///
+/// Plain MSI even where the function has MSI-X too: the I219 offers MSI alone, so one route serves
+/// both parts and QEMU's 82574L proves the one xenon takes. The vector is taken once per boot and
+/// reprogrammed at each later bring-up, because `alloc_msi_vector` never takes a vector back and
+/// a boot finds the device more than once.
+///
+/// Name: provisional, minted 2026-11-29 (UTC) by lane/1181-e1000e-receives-by-interrupt.
+fn route_e1000e(bus_device_function: BusDeviceFunction) -> Option<u32> {
+    if cfg!(feature = "e1000e_interrupt_probe") {
+        #[cfg(feature = "e1000e_interrupt_probe")]
+        route_e1000e_for_the_probe(bus_device_function);
+        return None;
+    }
+    let mut route = E1000E_ROUTE.lock();
+    if route.is_none() {
+        *route =
+            crate::arch::interrupt_controller::alloc_msi_vector(bus_device_function.requester_id());
+    }
+    let (intid, target) = (*route)?;
+    program_msi(bus_device_function, target).then_some(intid)
+}
+
+/// **Route the `e1000e`'s interrupt by plain MSI for the interrupt probe**, and tell the probe what
+/// the function offers. Plain MSI even when the function has MSI-X too, because MSI is the route
+/// milestone 1181 (the `e1000e` driver waits on a receive interrupt instead of polling) measures.
+/// See `kernel/src/e1000e_interrupt_probe.rs`.
+#[cfg(feature = "e1000e_interrupt_probe")]
+fn route_e1000e_for_the_probe(bus_device_function: BusDeviceFunction) {
+    let mut identifiers = [0u8; 16];
+    let mut count = 0;
+    let status = (cfg_read32(
+        bus_device_function,
+        pci_configuration_space::COMMAND_REGISTER,
+    ) >> 16) as u16;
+    if status & (1 << 4) != 0 {
+        let mut at = u64::from(
+            cfg_read32(
+                bus_device_function,
+                pci_configuration_space::CAPABILITIES_POINTER_REGISTER,
+            ) & 0xfc,
+        );
+        // 48 hops is the most a 256-byte space can hold past its header, so a cycle ends here.
+        for _ in 0..48 {
+            if at == 0 || count == identifiers.len() {
+                break;
+            }
+            let head = cfg_read32(bus_device_function, at);
+            identifiers[count] = head as u8;
+            count += 1;
+            at = u64::from((head >> 8) & 0xfc);
+        }
+    }
+    let read = &mut |b, o| cfg_read32(b, o);
+    let message_signaled = pci_configuration_space::msi_capability(bus_device_function, read)
+        .map(|capability| capability.is_64_bit);
+    let message_signaled_extended =
+        pci_configuration_space::msix_capability(bus_device_function, read)
+            .map(|capability| capability.table_entries);
+    let vector = message_signaled.and_then(|_| {
+        let (intid, target) = crate::arch::interrupt_controller::alloc_msi_vector(
+            bus_device_function.requester_id(),
+        )?;
+        program_msi(bus_device_function, target).then_some(intid)
+    });
+    crate::e1000e_interrupt_probe::routed(
+        &crate::e1000e_interrupt_probe::Offered {
+            identifiers: &identifiers[..count],
+            message_signaled,
+            message_signaled_extended,
+        },
+        vector,
+    );
 }
 
 /// The QEMU `riscv-iommu-pci` function's PCI identity (Red Hat vendor, RISC-V IOMMU device id).

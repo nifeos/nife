@@ -687,7 +687,7 @@ machine_discovery = { version = "0.1.0", path = "../crates/machine_discovery" }
 boot_ladder = { version = "0.1.0", git = "https://github.com/partsfoundry/boot_ladder", rev = "ed235428c6551ddcf673bdb140b972535238fe3b" }
 # What `boot_self_test` and the kernel pass between the two halves of the boot self-test.
 self_test_contract = { version = "0.1.0", path = "../crates/self_test_contract" }
-moho_abi = { version = "0.1.0-pre.1", git = "https://github.com/nifeos/moho_abi", rev = "b4b6ec3a01475d4ab012cd104da32895955f7b15" }
+moho_abi = { version = "0.1.0-pre.1", git = "https://github.com/nifeos/moho_abi", rev = "6c1d95f32cc5f0be6bde5f4b09d7e62e43a46f52" }
 # Named here so the first cut's `carry_interfaces!` lists can read these interfaces' ids and
 # versions (milestone 956 (the linked interfaces carry checkable versions)); each program already
 # links them through `user_mode_runtime` or `grant_plan`.
@@ -758,7 +758,7 @@ vmstat = { version = "0.1.0", path = "../crates/vmstat" }
 slabtop = { version = "0.1.0", path = "../crates/slabtop" }
 machine_statistics_contract = { version = "0.1.0", path = "../crates/machine_statistics_contract" }
 uptime = { version = "0.1.0", path = "../crates/uptime" }
-static_elf = { version = "0.1.0", path = "../crates/static_elf" }
+static_elf = { version = "0.1.0", git = "https://github.com/partsfoundry/static_elf", rev = "3a5d560a529ed1e813c7b3c5c20a0a83ccde1695" }
 entropy_contract = { version = "0.1.0-pre.1", git = "https://github.com/partsfoundry/entropy_contract", rev = "5150f14f781160debacd33310a6941f8829d958c" }
 # The JH7110's clock and reset device table, walk and request dispatch, host-tested in its own
 # crate; jh7110_clock_and_reset.rs is the volatile shell of register stores over it.

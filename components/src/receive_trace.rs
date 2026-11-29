@@ -1,5 +1,5 @@
 //! **The network bench build's receive trace**: `network_stack::receive_trace`'s distributions,
-//! fed from the ring, the transmit token, the poll loop and the polled wait, and sent to the
+//! fed from the ring, the transmit token, the poll loop and both waits, and sent to the
 //! kernel when a TCP socket closes. Only a build with `NIFE_NETWORK_BENCH_PEER` set traces, which
 //! is the image `cargo xtask network-bench` builds; in every other build each hook is an empty
 //! function the compiler removes.
@@ -11,7 +11,7 @@
 //!   it, so the trace build is for the bench boot only, whose kernel reads it after the drain.
 
 use driver_process_contract::network_bench_report::Report;
-use network_stack::receive_trace::{Receiver, Text, tcp_segment};
+use network_stack::receive_trace::{Receiver, Text, WaitDeadline, tcp_segment};
 
 use super::*;
 
@@ -84,15 +84,24 @@ impl Trace {
 
     pub(crate) fn yielded(&mut self, started: u64) {
         if ON {
-            self.receiver
-                .waited(true, microseconds().saturating_sub(started));
+            self.receiver.waited(true, started, microseconds());
         }
     }
 
     pub(crate) fn slept(&mut self, started: u64) {
         if ON {
+            self.receiver.waited(false, started, microseconds());
+        }
+    }
+
+    /// A wait on the NIC's interrupt, begun at `started` and armed to end at `deadline` too, has
+    /// ended; `timer_fired` says whether that deadline's timer had fired by then.
+    ///
+    /// Name: provisional, minted 2026-11-29 (UTC) by lane/1181-e1000e-receives-by-interrupt.
+    pub(crate) fn interrupted(&mut self, started: u64, deadline: WaitDeadline, timer_fired: bool) {
+        if ON {
             self.receiver
-                .waited(false, microseconds().saturating_sub(started));
+                .waited_on_interrupt(started, microseconds(), deadline, timer_fired);
         }
     }
 
@@ -117,7 +126,7 @@ impl Trace {
             return;
         }
         let mut text = Text::<4096>::new();
-        let _ = self.receiver.write_summary(&mut text);
+        let _ = self.receiver.write_summary(microseconds(), &mut text);
         for r in Report::text(text.as_bytes()) {
             let [a, b, c] = r.pack();
             send(REPORT, a, b, c);

@@ -1,0 +1,27 @@
+Falsifies `system_tests::user::device_frame_read_only_tests::a_read_only_device_frame_maps_read_only_and_refuses_more`.
+
+Architecture: aarch64, riscv64, x86_64
+
+The defect: `MAP_INTO` of a `DeviceFrame` without `WRITE` refuses only `MAP_CODE`, so a
+`MAP_READ_WRITE` through it maps read-only instead of being refused, and the caller cannot tell
+it got less than it asked for.
+
+Expected to fail: `assert_eq!(call(.., MAP_READ_WRITE), Err(NotPermitted), "MAP_READ_WRITE of a
+frame without WRITE was not refused")`.
+Replayed red on aarch64 on 2026-11-29 (UTC).
+
+Nothing here is architecture-specific, so one patch serves every leg.
+
+diff --git a/kernel/src/system_call/address_space.rs b/kernel/src/system_call/address_space.rs
+index 0b5adc400e..073094f3bf 100644
+--- a/kernel/src/system_call/address_space.rs
++++ b/kernel/src/system_call/address_space.rs
+@@ -167,7 +167,7 @@ fn address_space_layout_into(
+ fn device_flags(rights: Rights, a2: u64) -> Result<page_tables::Flags, Error> {
+     if rights.allows(Rights::WRITE) {
+         Ok(page_tables::Flags::user_device())
+-    } else if rights.allows(Rights::READ) && a2 == moho_abi::address_space::MAP_READ_ONLY {
++    } else if rights.allows(Rights::READ) && a2 != moho_abi::address_space::MAP_CODE {
+         Ok(page_tables::Flags::user_device_read_only())
+     } else {
+         Err(Error::NotPermitted)

@@ -1,5 +1,5 @@
 //! Address wait and wake, the scheduler half (§269 (how threads share a process) fork 2). The queues
-//! are `inter_process_communication::address_wait`, the wire contract `moho_abi::address_space::WAIT`, and the
+//! are `inter_process_communication::address_wait`, the wire contract `moho_abi::address_space::ADDRESS_WAIT`, and the
 //! argument `nifeos/record:notes/address-wait.md`.
 //!
 //! Name: provisional, minted 2026-11-21 (UTC) by lane futex-spelled-out. The module and its functions say what the call does, a wait on an address

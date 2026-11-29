@@ -11,7 +11,7 @@ workspace = true
 [dependencies]
 # The user address-space map (milestone 206 (a program image has under 896 KiB)): every fixed window here is checked against its band.
 address_space_layout = { version = "0.1.0", git = "https://github.com/partsfoundry/address_space_layout", rev = "02d497b62915c1fb133ef1de6e76598fa51e67fe" }
-moho_abi = { version = "0.1.0-pre.1", git = "https://github.com/nifeos/moho_abi", rev = "b4b6ec3a01475d4ab012cd104da32895955f7b15" }
+moho_abi = { version = "0.1.0-pre.1", git = "https://github.com/nifeos/moho_abi", rev = "6c1d95f32cc5f0be6bde5f4b09d7e62e43a46f52" }
 # The boot self-test's shared terms (milestone 1063 (the boot self-test's spawning checks run from
 # userspace)): the kernel half's page and the slots, addresses and messages of `boot_self_test`,
 # which this crate builds before the shell.
@@ -23,7 +23,7 @@ nifefs = { version = "0.1.0", path = "../nifefs" }
 # The console's kernel-line words (milestone 1180 (the boot takes its lease when it comes)): the
 # lease's lines reach the console as the kernel's do, above the shell's raw-mode prompt.
 system_log_contract = { version = "0.1.0", path = "../system_log_contract" }
-static_elf = { version = "0.1.0", path = "../static_elf" }
+static_elf = { version = "0.1.0", git = "https://github.com/partsfoundry/static_elf", rev = "3a5d560a529ed1e813c7b3c5c20a0a83ccde1695" }
 # The manifests and slot numbers a child is endowed by, and the spawn protocol's wire form with the
 # program table it names: the protocol init decodes on the other side of the spawn channel. This
 # crate is that other side, and it plans no line, so it does not link the planner.

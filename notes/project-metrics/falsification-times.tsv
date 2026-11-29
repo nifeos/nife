@@ -188,7 +188,7 @@ e1000e::a_paged_access_selects_the_offsets_own_page_and_register	0.6
 e1000e::every_ring_offset_is_inside_the_region	0.6
 e1000e::the_handoff_round_trips_and_accepts_only_what_pack_can_make	1.7
 elf::a_note_segment_is_read_inside_itself	8.7
-elf::a_passing_check_has_no_address_overflow	0.5
+elf::a_passing_check_has_no_virtual_address_overflow	0.5
 elf::a_passing_check_yields_an_in_bounds_range	0.5
 elf::a_passing_extent_is_inside_and_advances	0.7
 elf::check_segment_bounds_never_panics	0.5
@@ -508,15 +508,6 @@ socket_contract::a_position_is_a_port_in_range_and_the_clock_never_runs_backward
 socket_contract::a_stack_started_after_another_reuses_none_of_its_ports	0.4
 socket_contract::a_stack_started_four_milliseconds_later_starts_past_every_port_used	37.5
 socket_contract::an_allocation_never_moves_the_cursor_back_or_returns_a_held_port	0.7
-static_elf::a_note_segment_is_read_inside_itself	9.4
-static_elf::a_passing_check_has_no_address_overflow	0.5
-static_elf::a_passing_check_yields_an_in_bounds_range	0.6
-static_elf::a_passing_extent_is_inside_and_advances	0.8
-static_elf::a_program_header_offset_is_a_whole_header_inside_the_table	0.5
-static_elf::check_segment_bounds_never_panics	0.5
-static_elf::note_extent_never_panics	0.6
-static_elf::note_segments_from_a_head_never_panic	107.1
-static_elf::page_range_is_panic_free_and_ordered	10.0
 subtree_scope::a_badge_once_bound_is_never_open_again	10.2
 subtree_scope::a_badge_with_no_window_is_never_open	2.3
 subtree_scope::a_bound_badge_reaches_only_its_own	0.6
@@ -603,7 +594,6 @@ system_tests::a_waiter_sleeps_until_its_word_is_woken	73.7
 system_tests::a_waiter_whose_region_is_destroyed_leaves_the_address_wait_table	55.4
 system_tests::a_write_only_rendezvous_holder_cannot_receive_reap_or_survey	19.2
 system_tests::an_accept_nobody_answers_ends_at_the_stacks_bound	69.5
-system_tests::an_elf_that_asks_for_a_writable_executable_page_is_refused	171.6
 system_tests::an_elf_that_asks_to_be_loaded_over_the_kernel_is_refused	54.6
 system_tests::an_installed_space_stays_installed_across_a_timer_tick	54.8
 system_tests::an_interrupt_signal_received_by_receive_capability_delivers_no_capability_whichever_side_parks_first	19.4

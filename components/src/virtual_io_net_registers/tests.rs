@@ -86,8 +86,8 @@ fn the_ring_offsets_are_aligned_and_inside_their_blocks() {
     }
 }
 
-/// The handshake, access by access. The log has no `Status` read between the reset and the first
-/// bit set: see the BUGS entry in the module comment, and the assertion below that records it.
+/// The handshake, access by access: the reset is read back before the first bit is set (section
+/// 3.1.1 step 1 with section 2.4.2).
 #[test]
 fn the_handshake_makes_the_accesses_the_specification_orders() {
     let mut device =
@@ -105,6 +105,7 @@ fn the_handshake_makes_the_accesses_the_specification_orders() {
         [
             Access::Read(mmio::MAGIC_VALUE),
             Access::Write(mmio::STATUS, 0),
+            Access::Read(mmio::STATUS),
             Access::Write(mmio::STATUS, a),
             Access::Write(mmio::STATUS, a | d),
             Access::Write(mmio::DRIVER_FEATURES_SEL, 0),
@@ -140,13 +141,73 @@ fn the_handshake_accepts_only_what_the_device_offered() {
     assert_eq!(device.accepted_features, 1 << feature::VERSION_1_BIT);
 }
 
-/// The specification's own reset rule (section 2.4.2: consider a reset complete when `Status` reads
-/// 0) is not met: this fails until the handshake reads `Status` after the reset, and is ignored so
-/// the suite stays green. See the BUGS entry in the module comment.
+/// The handshake meets the specification's reset rule (section 2.4.2: consider a reset complete
+/// when `Status` reads 0) and the rest of section 3.1.1's sequence.
 #[test]
-#[ignore = "BUGS: the net handshake does not read Status back after the reset (section 2.4.2)"]
 fn the_handshake_waits_for_the_reset_to_complete() {
     let mut device = RecordingDevice::new(1 << feature::VERSION_1_BIT);
     bring_up_device(&mut device);
     check_initialization(&device, &[net::RECEIVE_QUEUE, net::TRANSMIT_QUEUE]);
+}
+
+/// A reset the device takes time over is waited out: the next write comes only after `Status` reads
+/// 0 (section 2.4.2), however many reads that takes.
+#[test]
+fn the_handshake_waits_out_a_slow_reset() {
+    let mut device = RecordingDevice::new(1 << feature::VERSION_1_BIT);
+    device.reset_delay_reads = 3;
+    bring_up_device(&mut device);
+    let reads_before_acknowledge = device
+        .log
+        .iter()
+        .skip_while(|access| **access != Access::Write(mmio::STATUS, 0))
+        .take_while(|access| **access != Access::Write(mmio::STATUS, status::ACKNOWLEDGE))
+        .filter(|access| **access == Access::Read(mmio::STATUS))
+        .count();
+    assert_eq!(reads_before_acknowledge, 4);
+    check_initialization(&device, &[net::RECEIVE_QUEUE, net::TRANSMIT_QUEUE]);
+}
+
+/// A reset is complete when `Status` reads back as 0, and not when the write returns. A device that
+/// takes a few reads to answer is waited for, one that answers at once is not read more than once,
+/// and one that never answers is given up on after the bound rather than waited for forever.
+#[test]
+fn a_reset_waits_for_status_to_read_back_as_zero() {
+    use core::cell::Cell;
+
+    // Answers 0 only on the fourth read.
+    let reads = Cell::new(0u32);
+    let written = Cell::new(None);
+    let slow = reset_until_zero(
+        |value| written.set(Some(value)),
+        || {
+            reads.set(reads.get() + 1);
+            if reads.get() >= 4 { 0 } else { 0x3 }
+        },
+    );
+    assert!(slow);
+    assert_eq!(written.get(), Some(0), "the reset is a write of 0");
+    assert_eq!(reads.get(), 4, "it stops at the first 0 it reads");
+
+    // Already 0: one read.
+    let reads = Cell::new(0u32);
+    assert!(reset_until_zero(
+        |_| {},
+        || {
+            reads.set(reads.get() + 1);
+            0
+        }
+    ));
+    assert_eq!(reads.get(), 1);
+
+    // Never 0: the bound, and a false answer.
+    let reads = Cell::new(0u32);
+    assert!(!reset_until_zero(
+        |_| {},
+        || {
+            reads.set(reads.get() + 1);
+            0x3
+        }
+    ));
+    assert_eq!(reads.get(), RESET_POLLS);
 }

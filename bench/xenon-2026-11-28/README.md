@@ -100,6 +100,94 @@ frees about 5.5 segments, and 5.5 segments of 1460 bytes every 119 us is 533 Mbi
 A larger receive window is the lever on xenon's side. 1 Gbit/s over a 243 us round trip is about
 30 KB in flight, nearly twice the 16 KiB that `TCP_RECEIVE_BUF` gives with no window scaling.
 
+## The interrupt probe run
+
+The same NIC, cabling and peer as the wired run, booted with the interrupt probe that milestone
+1181 (the `e1000e` driver waits on a receive interrupt instead of polling) uses to choose how the
+driver clears the cause register. The probe routes the NIC by plain MSI and unmasks the receive
+causes; `net_stack` still polls, so the interrupt carries no data.
+
+| item | value |
+|---|---|
+| nife commit | `02f3e35a5e4604d63698b894b6b6d382a3f6c814` |
+| build | `cargo xtask network-bench --interrupt-probe --stage-only --peer 192.168.8.206:9494` from a clean tree |
+| image SHA-256 | `BOOTX64.EFI`, `c03927f567f6ffd33f79444acf44319cc4e448756fa4fb3d32e930a95f9ac7cb` |
+| booted | about 22:55 UTC |
+| log | `interrupt-probe-run.log`, SHA-256 `efadc958b2c1c579af5e205e22ae65ee95998fe2b7b7ecd339c9518565f200d3` |
+| verdict | `LEASED-AND-MEASURED`, 104857600 bytes in 1.559 s = 537.751 Mbit/s |
+
+The log is as captured, with the same addresses kept.
+
+The three answers:
+
+- **The NIC holds back the next message until the cause register (ICR) is read: yes.** With
+  nothing reading ICR, the NIC sent 1 message for the 4689 frames received before the lease, and
+  16 RXT0 writes to the cause-set register (ICS) drew 0 more. With the handler reading ICR on
+  every message, the transfer drew 56989 messages for 67153 frames.
+- **One ICR read clears every cause, link change included: yes.** The first read returned
+  `0x80040097`, the link change from link-up among them, and the second `0x00000000`. After
+  writing `0xdf` to ICS, the reads were `0x800000df` then `0x00000000`.
+- **The function offers MSI only.** Its capability list is MSI, PCI Express and PCI Advanced
+  Features; it has no MSI-X capability.
+
+The control in the probe (16 ICS writes with ICR read on every message) drew 752 messages, not
+16 or fewer. That count is frames, not ICS writes. The peer starts sending the moment xenon has
+a lease, so the transfer was already running at about 45 frames per millisecond through the
+control's 16 ms window, and 16 x 45 is about 720. The unread step ran in the same traffic and
+drew 0, which makes it the stronger test of holding back. What this run does not show is whether
+an ICS write by itself raises a message on this NIC.
+
+## The interrupt run
+
+The same NIC, cabling and peer as the wired run, booted with the driver of milestone 1181 (the
+`e1000e` driver waits on a receive interrupt instead of polling). The peer held the connection
+open for 20 s after its last byte, so the trace's idle window ran on an open connection. The boot
+was on 2026-11-29 (UTC).
+
+| item | value |
+|---|---|
+| nife commit | `ccf521b248c00419f144aee9c4e1a14f589a09c2` (#4184's head) |
+| crate | `partsfoundry/e1000e@f3c619f792fd2abd71c2271e3606376cdcc4b84a` |
+| build | `cargo xtask network-bench --stage-only --peer 192.168.8.206:9494` from a clean tree |
+| peer | `while true; do { head -c 104857600 /dev/zero; sleep 20; } \| nc -l 9494; done` |
+| image SHA-256 | `BOOTX64.EFI`, `f02c0485fc45f4d64eb68ded0c51865eae8b1f4b0e432e9e8b8095d66c17ff4c` |
+| capture started | 01:51 UTC |
+| log | `interrupt-run.log`, SHA-256 `74fe4a477f2ea7b7922256dca044d223e50b488a960d1881681b46487d891b03` |
+| verdict | `LEASED-AND-MEASURED`, 104857600 bytes in 2.431 s = 344.978 Mbit/s |
+
+The log is as captured, with the same addresses kept.
+
+Each line the boot was expected to print, against what it printed:
+
+| expected | printed | holds |
+|---|---|---|
+| `transfer` at 532.6 Mbit/s or more | 344.978 Mbit/s | no |
+| `yield : none` and `sleep : none` | both `none` | yes |
+| an `interrupt` spread with a nonzero count | `n 30411` | yes |
+| `frames ... 0 missed` after the transfer | 71862 received, 0 CRC errors, 0 missed | yes |
+| `timing` with a nonzero ITR and `IMS 0xd0` | `ITR 0xc3 IMS 0xd0`, RDTR and RADV 0 | yes |
+| `idle` header with `the peer still connected` | pending 9.999 s, 4 frames, the peer still connected | yes |
+| `idle yield: none` and `idle sleep: none` | both `none` | yes |
+| `idle woken` timer wakes no more than `idle asked`'s count | 5 by the interrupt, 0 by smoltcp's timer; `idle asked: none` | yes |
+| `verdict LEASED-AND-MEASURED` | the same | yes |
+
+The idle window is quiet. Five waits ended in it, all by the interrupt, against 4 frames. No
+timer woke `net_stack`, because smoltcp asked for none.
+
+The transfer is 35% slower than the wired run's polled 532.621 Mbit/s, at the same 16 KiB window:
+
+- Each wake takes about 2.4 frames (`per poll` mean 2, against 1 polled). That is 71844 data
+  segments over 30411 interrupt waits.
+- 20600 of those waits last 32 to 63 us. ITR's 195 units of 256 ns hold an interrupt until 49.9 us
+  after the one before, so a frame that lands inside that gap waits for it.
+- The stack acknowledges about every 3.8 segments (18756 acknowledgments), against every 2 polled.
+  Each acknowledgment also advertises less: a mean of 11783 bytes, against 14889.
+- The window over the round trip gives the rate. 11783 bytes at 344.978 Mbit/s is 273 us, and
+  14889 bytes at 532.621 Mbit/s is 224 us. The 49.6 us between them is ITR's gap.
+
+The last item is a consistency check, not a measurement: the mean advertised window is a mean per
+acknowledgment, not over time. The trace does not time the path from the interrupt to the wake.
+
 ## The 100 and 10 Mbit/s runs
 
 Two boots of the same NIC and cabling, against the same wired peer, run by the cabled-run runbook
@@ -182,3 +270,68 @@ The line is the bound now, and the window is not:
   averages 61,762 of 65,535 bytes, and its `advertised` p50 is the full 65535.
 - xenon keeps the line's pace: segments arrive 8 to 15 us apart (`gap`), `to reply` is 15 us or
   less at p99, and the peer sends within 6 us (p50) of an acknowledgment reaching it.
+
+## The interrupt run with a 65,535-byte window
+
+Run on xenon on 2026-11-29 (UTC): the interrupt run's driver on milestone 1183's tree, with the same
+NIC, cabling and holding peer. It is the boot exit criteria 2, 4, 5 and 6 of milestone 1181 read.
+
+| item | value |
+|---|---|
+| nife commit | `10c0b8462601176a84eda9aba76ddb64f15f6760` (#4184's head, main merged) |
+| crate | `partsfoundry/e1000e@f2a8969881374e682d25bb221f3b4e53665ae1d2`, 64 receive descriptors |
+| build | `cargo xtask network-bench --stage-only --peer 192.168.8.206:9494` from a clean tree |
+| image SHA-256 | `BOOTX64.EFI`, `d4f72e52c8d74e3ec7aa26a2110199fc419932bb4a299a53a4384ffb0e4a32f7` |
+| capture started | 03:17 UTC |
+| log | `interrupt-run-1183.log`, SHA-256 `4c8e1ddb7add4426bd0b98373462ef66e5b27042bc0ec61c1d4f2c666c262f5c` |
+| link check | `Up { speed: OneGigabitPerSecond, is_full_duplex: true }` |
+| frames after the transfer | 72000 received, 16507 transmitted, 0 CRC errors, 0 missed |
+| verdict | `LEASED-AND-MEASURED`, 104857600 bytes in 0.946 s = 885.961 Mbit/s |
+
+The log is as captured, with the same addresses kept. Two builds of one tree differ in 2 bytes,
+so the image is identified by its hash, not by rebuilding it.
+
+```text
+network-bench: transfer  : 104857600 bytes in 0.946 s = 885.961 Mbit/s
+network-bench: yield     : none
+network-bench: sleep     : none
+network-bench: interrupt : n 16510, mean 40, p50 <= 63, p90 <= 63, p99 <= 63, max 46127 us
+network-bench: per poll  : n 25896, mean 2, p50 <= 3, p90 <= 7, p99 <= 7, max 43 frames
+network-bench: advertised: n 16499, mean 59983, p50 <= 65535, p90 <= 65535, p99 <= 65535, max 65535 bytes
+network-bench: room      : n 71978, mean 56004, p50 <= 65535, p90 <= 65535, p99 <= 65535, max 63487 bytes
+network-bench: idle      : the 10 s after the last data segment: a receive pending for 9.999 s, 7 frames, the peer still connected
+network-bench: idle yield: none
+network-bench: idle sleep: none
+network-bench: idle woken: 7 by the interrupt, 0 by smoltcp's timer, 0 by the request's bound; 1 still waiting at its end
+network-bench: idle asked: none
+network-bench: frames    : after the transfer, received 72000 good, 0 CRC errors, 0 missed
+network-bench: timing    : after the transfer, RCTL 0x04008002 RDTR 0x0 RADV 0x0 RXDCTL 0x00010000 ITR 0xc3 IMS 0xd0
+```
+
+The `interrupt`, `per poll`, `advertised`, `room` and `frames` lines are shortened here to their
+figures; the log has them whole.
+
+Against the two polled rates:
+
+| bar | rate | interrupt run |
+|---|---|---|
+| criterion 4: the polled rate at 16 KiB, 2026-11-28 | 532.621 Mbit/s | 166.3% of it |
+| the polled rate at 65,535 bytes, above | 941.639 Mbit/s | 94.1% of it, 56 ms longer |
+
+Where the 56 ms goes:
+
+- **One wait of 46.1 ms.** It is the `max` of `interrupt`, `gap`, `to frame` and `ack->data`
+  alike. Neither polled wired run has a gap over 302 us. The 16 KiB interrupt run above has one
+  such wait too, of 34.0 ms.
+- **The ring was full when it ended.** `per poll` peaks at 43 frames, nearly the 45 segments a
+  65,535-byte window holds. So the frames had arrived and sat unread; the peer had not paused.
+- **Without that wait** the transfer would take about 0.900 s, about 932 Mbit/s or 99.0% of the
+  polled rate. That is arithmetic on one wait, not a measurement.
+- **ITR's gap costs latency, not rate, at this window.** 15978 of the 16510 waits last 32 to 63 us,
+  and each takes about 4.4 frames. Yet `room` averages 56,004 bytes, so the peer is rarely out of
+  window.
+- **The acknowledgment arrives before the read, as predicted.** `advertised` averages 59,983 bytes,
+  5,552 short of 65,535, or about 3.8 segments. The polled run's shortfall is about 1 segment.
+  The window is still about 26 KB above what 1 Gbit/s needs in flight.
+
+The trace does not record what ended the 46.1 ms wait, so its cause is open.

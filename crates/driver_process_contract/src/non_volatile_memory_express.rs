@@ -106,12 +106,12 @@ pub const ADMINISTRATION_WINDOW_PAGES: u64 = ADMINISTRATION_PAGES + FIRST_TRANSF
 /// normal memory.
 ///
 /// Name: provisional, minted 2026-11-28 (UTC) by lane/811-supervision-on-boot.
-pub const DATA_PLANE_KIND: WindowKind = WindowKind(27);
+pub const DATA_PLANE_KIND: WindowKind = WindowKind(28);
 /// The data plane's doorbell window on its startup page: the one page of BAR0 at
 /// [`FIRST_DOORBELL_REGISTER`], device memory.
 ///
 /// Name: provisional, minted 2026-11-28 (UTC) by lane/811-supervision-on-boot.
-pub const DOORBELL_KIND: WindowKind = WindowKind(28);
+pub const DOORBELL_KIND: WindowKind = WindowKind(29);
 
 /// **The admin process's capability slots**, in the order its spawn grants them.
 ///
