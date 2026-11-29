@@ -1,0 +1,16 @@
+[package]
+name = "boot_information_contract"
+version = "0.1.0"
+edition = "2024"
+rust-version = "1.88"
+description = "The boot information page: every device a kernel hands its first process, by kind, with the slots of its capabilities, and the boot facts that are not objects"
+license = "MIT OR Apache-2.0"
+readme = "README.md"
+keywords = ["no-std", "boot", "shared-page", "kani"]
+categories = ["no-std", "embedded"]
+publish = false     # the default; the allowlist lint holds the exception (crates/publish-allowlist.txt)
+
+[lints]
+workspace = true
+
+[dependencies]
