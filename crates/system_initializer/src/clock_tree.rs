@@ -1,6 +1,6 @@
 //! **The clock service, started in the supervision tree** (milestone 811 (the boot services leave
 //! the kernel), step 4): the progenitor makes the propose endpoint and hands it, the clock page
-//! (`WRITE`) and the RTC the kernel granted to the tree, whose spawner builds the service and
+//! (`WRITE`) and the real-time clock (RTC) the kernel granted to the tree, whose spawner builds the service and
 //! rebuilds it after a fault. Fork 5's shape, as the file service's: the spawner holds every one of
 //! them, and the progenitor keeps only the clock page, which it hands on `READ` alone.
 //!
@@ -21,16 +21,17 @@ use super::*;
 const CLOCK_LABEL: u64 = 6;
 
 /// What the service is lent, in `components/src/clock.rs`'s slot order: proposals, readiness, and
-/// on the CMOS the ports. Passed 0 is the propose endpoint, 1 the clock page, 2 the RTC.
+/// on the complementary metal-oxide-semiconductor (CMOS) RTC the ports. Passed 0 is the propose
+/// endpoint, 1 the clock page, 2 the RTC.
 const GRANTS: [Grant; 2] = [passed(0, moho_abi::rights::READ), report()];
-const CMOS_GRANTS: [Grant; 3] = [
+const PORT_GRANTS: [Grant; 3] = [
     passed(0, moho_abi::rights::READ),
     report(),
     passed(2, moho_abi::rights::WRITE),
 ];
 
-/// The clock page, read/write, and on a PL031 or a Goldfish RTC its register page beside it,
-/// device read-only: both drivers only read.
+/// The clock page, read/write, and on an Arm PrimeCell RTC (`real_time_clock::PL031`) or a
+/// Goldfish RTC its register page beside it, device read-only: both drivers only read.
 const PAGE_MAP: Map = Map {
     virtual_address: PAGE_VIRTUAL_ADDRESS,
     passed: 1,
@@ -62,24 +63,24 @@ pub(super) struct GrantedClock {
 impl GrantedClock {
     /// The kind by which of [`BootEndowment::real_time_clock`]'s slots is filled.
     pub(super) fn probe(g: &BootEndowment) -> Self {
-        let [pl031, goldfish, cmos] = g.real_time_clock;
-        [
-            (pl031, real_time_clock::PL031),
-            (goldfish, real_time_clock::GOLDFISH),
-            (cmos, real_time_clock::CMOS),
-        ]
-        .into_iter()
-        .find(|&(slot, _)| is_granted(slot))
-        .map_or(
-            Self {
-                kind: real_time_clock::NONE,
-                slot: None,
-            },
-            |(slot, kind)| Self {
-                kind,
-                slot: Some(slot),
-            },
-        )
+        g.real_time_clock
+            .into_iter()
+            .zip([
+                real_time_clock::PL031,
+                real_time_clock::GOLDFISH,
+                real_time_clock::CMOS,
+            ])
+            .find(|&(slot, _)| is_granted(slot))
+            .map_or(
+                Self {
+                    kind: real_time_clock::NONE,
+                    slot: None,
+                },
+                |(slot, kind)| Self {
+                    kind,
+                    slot: Some(slot),
+                },
+            )
     }
 }
 
@@ -141,7 +142,7 @@ impl ClockService {
     /// Its entry in the tree's plan.
     fn program(&self) -> Supervised<'_> {
         let (grants, maps): (&[Grant], &[Map]) = match self.kind {
-            real_time_clock::CMOS => (&CMOS_GRANTS, &MAPS),
+            real_time_clock::CMOS => (&PORT_GRANTS, &MAPS),
             real_time_clock::PL031 | real_time_clock::GOLDFISH => (&GRANTS, &REGISTER_MAPS),
             _ => (&GRANTS, &MAPS),
         };

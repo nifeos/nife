@@ -33,7 +33,8 @@ pub const IMAGES_VIRTUAL_ADDRESS: u64 = runtime_window(0x3010_0000);
 pub const IMAGES_SPAN_MAXIMUM: u64 =
     address_space_layout::RUNTIME_WINDOWS.end - IMAGES_VIRTUAL_ADDRESS;
 
-/// The most programs one tree supervises: the NVMe arm's four and the clock service. Each costs
+/// The most programs one tree supervises: the Non-Volatile Memory Express (NVMe) arm's four and
+/// the clock service. Each costs
 /// `root_supervisor` three capabilities while it builds, and `sub_server_supervisor` two for its
 /// life.
 ///
