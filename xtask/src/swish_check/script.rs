@@ -47,6 +47,18 @@ mod words;
 pub(super) const SWISH_CHECK_KEYBOARD_BOOT: &[Line] =
     &[line(0, "caps", &["slots held: 0 1 2", " 21 62\n"])];
 
+/// **What the file-service restart probe types** (milestone 811 (the boot services leave the
+/// kernel)): a write, then a second, which the armed filesystem server dies in, then a read of the
+/// first through the same capability, which only a rebuilt server can answer. `before` and its
+/// newline are seven bytes; the second write never committed, so the file holds only the first.
+///
+/// Name: provisional, minted 2026-11-29 (UTC) by lane/811-supervision-on-boot.
+pub(super) const FILE_SERVICE_RESTART_SCRIPT: &[Line] = &[
+    line(0, "echo before > restart.txt", &[]),
+    line(0, "echo during >> restart.txt", &[]),
+    line(1, "wc < restart.txt", &["1 1 7"]),
+];
+
 /// The text this gate types and what each line must answer. `None` is a line whose answer is
 /// checked by a later one rather than by itself, which is every line that writes a file.
 ///
