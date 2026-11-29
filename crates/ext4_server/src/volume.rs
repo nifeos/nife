@@ -66,8 +66,27 @@ pub struct VolumeStatistics {
     pub free_blocks: u64,
 }
 
-/// **An ext4 volume, mounted read-only**: what the server asks of an implementation. It has no
-/// method that writes, so a server over it cannot write whatever a request says.
+/// **A name taken out of a directory**: the node it named, and whether that was the node's last
+/// link. A node whose last link is gone stays on the volume until [`Volume::release`] reclaims it,
+/// which the server calls once no handle holds the node.
+///
+/// Name: provisional, minted 2026-11-28 (UTC) by milestone/190-ext4-server-write-half.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct Removed {
+    /// The node the name named.
+    pub node: NodeId,
+    /// Whether the name was the node's last link.
+    pub last_link: bool,
+}
+
+/// **An ext4 volume**: what the server asks of an implementation.
+///
+/// The read half is required. The write half has defaults that answer `EROFS`, and
+/// [`Volume::is_writable`] defaults to `false`: an implementation mounted read-only implements
+/// the read half alone, and a server over it refuses every mutating verb before reading the
+/// request, so no request reaches a write method. The server checks rights, names, kinds and
+/// existence before it calls a write method; each method is told only what the contract has
+/// already allowed.
 ///
 /// Name: provisional, minted 2026-11-26 (UTC) by milestone/190-ext4-server-read-only.
 pub trait Volume {
@@ -106,4 +125,130 @@ pub trait Volume {
 
     /// The volume's size.
     fn statistics(&mut self) -> VolumeStatistics;
+
+    /// Whether the volume takes writes. `false` unless an implementation says otherwise.
+    ///
+    /// Name: provisional, minted 2026-11-28 (UTC) by milestone/190-ext4-server-write-half.
+    fn is_writable(&self) -> bool {
+        false
+    }
+
+    /// Create an empty regular file `name` in `directory`, which has no such name, and return
+    /// its node.
+    ///
+    /// Name: provisional, minted 2026-11-28 (UTC) by milestone/190-ext4-server-write-half.
+    fn create_file(&mut self, directory: NodeId, name: &[u8]) -> Result<NodeId, ErrorNumber> {
+        let _ = (directory, name);
+        Err(file_system_contract::directory::EROFS)
+    }
+
+    /// Create an empty directory `name` in `directory`, which has no such name, and return its
+    /// node.
+    ///
+    /// Name: provisional, minted 2026-11-28 (UTC) by milestone/190-ext4-server-write-half.
+    fn create_directory(&mut self, directory: NodeId, name: &[u8]) -> Result<NodeId, ErrorNumber> {
+        let _ = (directory, name);
+        Err(file_system_contract::directory::EROFS)
+    }
+
+    /// Write `data` into the regular file at `offset`, growing it as needed, and return how many
+    /// bytes were written. `offset + data.len()` does not overflow.
+    ///
+    /// Name: provisional, minted 2026-11-28 (UTC) by milestone/190-ext4-server-write-half.
+    fn write(&mut self, node: NodeId, offset: u64, data: &[u8]) -> Result<usize, ErrorNumber> {
+        let _ = (node, offset, data);
+        Err(file_system_contract::directory::EROFS)
+    }
+
+    /// Set the regular file's size to exactly `size` bytes: shrinking discards the tail, growing
+    /// reads as zeroes. `std::fs::File::set_len`'s meaning.
+    ///
+    /// Name: provisional, minted 2026-11-28 (UTC) by milestone/190-ext4-server-write-half.
+    fn set_len(&mut self, node: NodeId, size: u64) -> Result<(), ErrorNumber> {
+        let _ = (node, size);
+        Err(file_system_contract::directory::EROFS)
+    }
+
+    /// Move `from_name` in `from_directory` to `to_name` in `to_directory`, replacing what that
+    /// names, and return the name replaced, if any. The server has checked that the source exists,
+    /// that a replaced name is of the source's kind and a replaced directory is empty, that a
+    /// directory stays in its parent, and that the two names are not the same node.
+    ///
+    /// Name: provisional, minted 2026-11-28 (UTC) by milestone/190-ext4-server-write-half.
+    fn rename(
+        &mut self,
+        from_directory: NodeId,
+        from_name: &[u8],
+        to_directory: NodeId,
+        to_name: &[u8],
+    ) -> Result<Option<Removed>, ErrorNumber> {
+        let _ = (from_directory, from_name, to_directory, to_name);
+        Err(file_system_contract::directory::EROFS)
+    }
+
+    /// Take the name of a file, which is not a directory, out of `directory`.
+    ///
+    /// Name: provisional, minted 2026-11-28 (UTC) by milestone/190-ext4-server-write-half.
+    fn remove_file(&mut self, directory: NodeId, name: &[u8]) -> Result<Removed, ErrorNumber> {
+        let _ = (directory, name);
+        Err(file_system_contract::directory::EROFS)
+    }
+
+    /// Take the name of an empty directory out of `directory`.
+    ///
+    /// Name: provisional, minted 2026-11-28 (UTC) by milestone/190-ext4-server-write-half.
+    fn remove_directory(&mut self, directory: NodeId, name: &[u8]) -> Result<Removed, ErrorNumber> {
+        let _ = (directory, name);
+        Err(file_system_contract::directory::EROFS)
+    }
+
+    /// Reclaim a node whose last link is gone and which no handle holds.
+    ///
+    /// Name: provisional, minted 2026-11-28 (UTC) by milestone/190-ext4-server-write-half.
+    fn release(&mut self, node: NodeId) -> Result<(), ErrorNumber> {
+        let _ = node;
+        Err(file_system_contract::directory::EROFS)
+    }
+
+    /// Set the attribute with the full name `name` to `value`, creating or replacing it.
+    ///
+    /// Name: provisional, minted 2026-11-28 (UTC) by milestone/190-ext4-server-write-half.
+    fn set_extended_attribute(
+        &mut self,
+        node: NodeId,
+        name: &[u8],
+        value: &[u8],
+    ) -> Result<(), ErrorNumber> {
+        let _ = (node, name, value);
+        Err(file_system_contract::directory::EROFS)
+    }
+
+    /// Remove the attribute with the full name `name`, returning whether it was set.
+    ///
+    /// Name: provisional, minted 2026-11-28 (UTC) by milestone/190-ext4-server-write-half.
+    fn remove_extended_attribute(
+        &mut self,
+        node: NodeId,
+        name: &[u8],
+    ) -> Result<bool, ErrorNumber> {
+        let _ = (node, name);
+        Err(file_system_contract::directory::EROFS)
+    }
+
+    /// Set the node's modification time: to the volume's clock for `None`, or to `Some` Unix
+    /// seconds, which the volume refuses with `EOVERFLOW` when it cannot hold them.
+    ///
+    /// Name: provisional, minted 2026-11-28 (UTC) by milestone/190-ext4-server-write-half.
+    fn set_modified(&mut self, node: NodeId, seconds: Option<u64>) -> Result<(), ErrorNumber> {
+        let _ = (node, seconds);
+        Err(file_system_contract::directory::EROFS)
+    }
+
+    /// Make every change so far durable on the device, and return the block server's count of
+    /// completed flushes, as `file_system::SYNC` replies.
+    ///
+    /// Name: provisional, minted 2026-11-28 (UTC) by milestone/190-ext4-server-write-half.
+    fn sync(&mut self) -> Result<u64, ErrorNumber> {
+        Err(file_system_contract::directory::EROFS)
+    }
 }

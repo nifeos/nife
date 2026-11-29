@@ -15,6 +15,15 @@ xtask = "run --quiet --package xtask --"
 [env]
 RUST_MIN_STACK = "16777216"
 
+# **For Kani's cargo, not ours.** `cargo kani` runs the older cargo of Kani's own pinned nightly,
+# which fetches git dependencies through libgit2 by default and never retries a libgit2 TLS error
+# (its `maybe_spurious` leaves the Ssl class out). Through the git CLI that same cargo retries a
+# failed fetch `net.retry` times (default 3), measured with a `git` that fails every fetch: four
+# attempts, against one without this line. The pinned nightly's cargo already defaults to the CLI
+# when git is installed, so this changes nothing for it. See nifeos/record:notes/cargo-git-fetch-flake.md.
+[net]
+git-fetch-with-cli = true
+
 # `cargo run -p kernel --target aarch64-unknown-none-softfloat` and
 # `cargo test -p kernel --target aarch64-unknown-none-softfloat` both work because of
 # this runner: cargo appends the built ELF path to the end of the command.
