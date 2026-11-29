@@ -1,0 +1,809 @@
+//! **What `root_supervisor`'s parent hands it: the tree's plan and the checked bytes of every
+//! program in it** (milestone 811 (the boot services leave the kernel), fork 4, ruled 2026-11-28
+//! UTC). The parent writes one page, the plan, and the images after it as blobs; `root_supervisor`
+//! never sees the archive, so the tree builds only bytes its parent measured.
+//!
+//! The plan names `spawner` and `sub_server_supervisor`'s images and up to
+//! [`SUPERVISED_MAXIMUM`] supervised programs. Each supervised program gets its own `spawner`
+//! (§148 (a supervisor restarts by asking): a spawner builds only the one image it holds), and
+//! `sub_server_supervisor` reads its child list from the same page. The parent and the tree share
+//! this code, so the layout cannot drift between the two sides (§311 (a contract is code, not
+//! prose)).
+//!
+//! Name: provisional, minted 2026-11-28 (UTC) by lane/811-supervision-on-boot.
+
+use address_space_layout::{PAGE_BYTES, runtime_window};
+
+/// Where the plan page sits in `root_supervisor` and in `sub_server_supervisor`. Each has its own
+/// address space, and neither has another window here.
+///
+/// Name: provisional, minted 2026-11-28 (UTC) by lane/811-supervision-on-boot.
+pub const PLAN_VIRTUAL_ADDRESS: u64 = runtime_window(0x3000_0000);
+
+/// Where `root_supervisor`'s images start: `spawner`'s, then `sub_server_supervisor`'s, then each
+/// supervised program's, each on its own page boundary ([`TreePlan::image_offsets`]).
+///
+/// Name: provisional, minted 2026-11-28 (UTC) by lane/811-supervision-on-boot.
+pub const IMAGES_VIRTUAL_ADDRESS: u64 = runtime_window(0x3010_0000);
+
+/// The most bytes the images may span, so the last one ends inside the runtime band.
+///
+/// Name: provisional, minted 2026-11-28 (UTC) by lane/811-supervision-on-boot.
+pub const IMAGES_SPAN_MAXIMUM: u64 =
+    address_space_layout::RUNTIME_WINDOWS.end - IMAGES_VIRTUAL_ADDRESS;
+
+/// The most programs one tree supervises. Each costs `root_supervisor` three capabilities while it
+/// builds, and `sub_server_supervisor` two for its life.
+///
+/// Name: provisional, minted 2026-11-28 (UTC) by lane/811-supervision-on-boot.
+pub const SUPERVISED_MAXIMUM: usize = 4;
+
+/// The most capabilities the parent may hand the tree for one program (fork 5, ruled 2026-11-29
+/// UTC): a device's transport, interrupt and direct memory access run, or a server's endpoints and
+/// channel pages. `root_supervisor` passes them to that program's spawner and keeps none.
+///
+/// Name: provisional, minted 2026-11-29 (UTC) by lane/811-supervision-on-boot.
+pub const PASSED_MAXIMUM: usize = 6;
+
+/// The most capabilities one instance is born holding, in its slots 0, 1, 2, ...
+///
+/// Name: provisional, minted 2026-11-29 (UTC) by lane/811-supervision-on-boot.
+pub const GRANTS_MAXIMUM: usize = 6;
+
+/// The most windows a spawner maps into one instance from the capabilities it was passed.
+///
+/// Name: provisional, minted 2026-11-29 (UTC) by lane/811-supervision-on-boot.
+pub const MAPS_MAXIMUM: usize = 4;
+
+/// Where a spawner holds the capabilities passed for its program: the first at this slot, the
+/// rest after it, past its five fixed slots (request, reply, budget, report, child fault).
+///
+/// Name: provisional, minted 2026-11-29 (UTC) by lane/811-supervision-on-boot.
+pub const SUB_SERVER_PASSED_SLOT: u64 = 5;
+
+/// Words one supervised program takes in the plan: five sizes, two argument triples, the passed
+/// rights with their count, the grants with theirs, and the maps with theirs.
+const SUPERVISED_WORDS: usize =
+    5 + 6 + 1 + PASSED_MAXIMUM + 1 + GRANTS_MAXIMUM + 1 + 2 * MAPS_MAXIMUM;
+
+/// Where a program's grants start among its words, after their count.
+const GRANTS_AT: usize = 12 + PASSED_MAXIMUM + 1;
+
+/// Where its maps start, after their count.
+const MAPS_AT: usize = GRANTS_AT + GRANTS_MAXIMUM + 1;
+
+/// The plan's length in 64-bit words: a count, the two tree images' lengths, and
+/// [`SUPERVISED_MAXIMUM`] programs.
+///
+/// Name: provisional, minted 2026-11-28 (UTC) by lane/811-supervision-on-boot.
+pub const PLAN_WORDS: usize = 3 + SUPERVISED_WORDS * SUPERVISED_MAXIMUM;
+
+/// The plan's length in bytes, which is less than a page.
+///
+/// Name: provisional, minted 2026-11-28 (UTC) by lane/811-supervision-on-boot.
+pub const PLAN_BYTES: usize = PLAN_WORDS * 8;
+
+/// **Where one of an instance's capabilities comes from.**
+///
+/// Name: provisional, minted 2026-11-29 (UTC) by lane/811-supervision-on-boot.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub enum Source {
+    /// Nothing: an unused entry.
+    #[default]
+    Nothing,
+    /// The `n`th capability the parent passed for this program, which the spawner holds at
+    /// [`SUB_SERVER_PASSED_SLOT`] `+ n`.
+    Passed(u8),
+    /// The tree's report endpoint, which reaches the parent.
+    Report,
+    /// The region the instance is built in, so a reap returns its heap with the rest of it.
+    OwnRegion,
+}
+
+/// **One capability an instance is born holding**: where it comes from, and the rights it is
+/// narrowed to.
+///
+/// Name: provisional, minted 2026-11-29 (UTC) by lane/811-supervision-on-boot.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub struct Grant {
+    /// Where the spawner takes it from.
+    pub source: Source,
+    /// The rights the instance gets, a `moho_abi::rights` set that fits 16 bits.
+    pub rights: u64,
+}
+
+/// **One window a spawner maps into each instance**: one of the program's passed page frames, so
+/// the instance uses the memory without holding a name it could hand on (fork 5).
+///
+/// Name: provisional, minted 2026-11-29 (UTC) by lane/811-supervision-on-boot.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub struct Map {
+    /// Where in the instance the window starts.
+    pub virtual_address: u64,
+    /// Which passed capability it maps, as [`Source::Passed`] counts.
+    pub passed: u8,
+    /// A `moho_abi::address_space` `MAP_*` mode.
+    pub mode: u8,
+}
+
+/// **One supervised program.**
+///
+/// Name: provisional, minted 2026-11-28 (UTC) by lane/811-supervision-on-boot.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub struct Supervised {
+    /// The label its spawner stamps on its supervision capability, which the kernel hands back
+    /// with each death (§148 as amended 2026-10-04). Nonzero, and unique in the plan.
+    pub label: u64,
+    /// Its image's length in bytes.
+    pub image_bytes: u64,
+    /// Pages in each instance's region: its segments, stack, tables, thread, and its heap when it
+    /// holds [`Source::OwnRegion`].
+    pub instance_pages: u64,
+    /// Pages its spawner's budget holds. The spawner splits all but `instance_pages` off first for
+    /// its own scratch tables, and a reap returns an instance's region, so this bounds the
+    /// instances alive at once (one), not the restarts.
+    pub budget_pages: u64,
+    /// Stack pages each instance gets, at least one.
+    pub stack_pages: u64,
+    /// The arguments its first instance starts with.
+    pub first_arguments: [u64; 3],
+    /// The arguments every rebuilt instance starts with, so a fault armed for the first instance
+    /// is not armed again.
+    pub restart_arguments: [u64; 3],
+    /// How many capabilities the parent passes for it, at most [`PASSED_MAXIMUM`].
+    pub passed: u64,
+    /// The rights each passed capability is passed with, which `root_supervisor` hands its
+    /// spawner exactly, since a delegation that asks for more than its source holds is refused.
+    /// Each needs `GRANT`, which every hand onward takes.
+    pub passed_rights: [u64; PASSED_MAXIMUM],
+    /// What each instance is born holding, in its slots 0, 1, 2, ...; the first `grant_count`
+    /// entries count.
+    pub grants: [Grant; GRANTS_MAXIMUM],
+    /// How many of `grants` are used.
+    pub grant_count: u64,
+    /// What each instance has mapped; the first `map_count` entries count.
+    pub maps: [Map; MAPS_MAXIMUM],
+    /// How many of `maps` are used.
+    pub map_count: u64,
+}
+
+impl Supervised {
+    /// The grants in use.
+    ///
+    /// Name: provisional, minted 2026-11-29 (UTC) by lane/811-supervision-on-boot.
+    #[must_use]
+    pub fn grants(&self) -> &[Grant] {
+        &self.grants[..(self.grant_count as usize).min(GRANTS_MAXIMUM)]
+    }
+
+    /// The maps in use.
+    ///
+    /// Name: provisional, minted 2026-11-29 (UTC) by lane/811-supervision-on-boot.
+    #[must_use]
+    pub fn maps(&self) -> &[Map] {
+        &self.maps[..(self.map_count as usize).min(MAPS_MAXIMUM)]
+    }
+
+    /// **Whether each instance is lent the region it is built in** (a [`Source::OwnRegion`]
+    /// grant), which is the only thing that lets this program's spawner lend memory: its budget
+    /// carries `GRANT` exactly when this is true, and every other spawner's is spend-only (fork 6
+    /// of milestone 811 (the boot services leave the kernel), ruled 2026-11-29 UTC).
+    ///
+    /// Name: provisional, minted 2026-11-29 (UTC) by lane/811-supervision-on-boot.
+    #[must_use]
+    pub fn lends_its_region(&self) -> bool {
+        self.grants().iter().any(|g| g.source == Source::OwnRegion)
+    }
+
+    /// Whether every count fits and every grant and map names a capability that was passed.
+    fn is_well_formed(&self) -> bool {
+        let passed = |n: u8| u64::from(n) < self.passed;
+        let within = |n: u8, rights: u64| rights & !self.passed_rights[usize::from(n)] == 0;
+        self.passed <= PASSED_MAXIMUM as u64
+            && self.grant_count <= GRANTS_MAXIMUM as u64
+            && self.map_count <= MAPS_MAXIMUM as u64
+            && self.stack_pages >= 1
+            && self.grants().iter().all(|g| {
+                g.rights <= 0xffff
+                    && match g.source {
+                        Source::Nothing => false,
+                        Source::Passed(n) => passed(n) && within(n, g.rights),
+                        Source::Report | Source::OwnRegion => true,
+                    }
+            })
+            && self.maps().iter().all(|m| passed(m.passed) && m.mode <= 2)
+    }
+
+    fn encode(&self, out: &mut [u64]) {
+        const { assert!(MAPS_AT + 2 * MAPS_MAXIMUM == SUPERVISED_WORDS) };
+        out[..5].copy_from_slice(&[
+            self.label,
+            self.image_bytes,
+            self.instance_pages,
+            self.budget_pages,
+            self.stack_pages,
+        ]);
+        out[5..8].copy_from_slice(&self.first_arguments);
+        out[8..11].copy_from_slice(&self.restart_arguments);
+        out[11] = self.passed;
+        out[12..GRANTS_AT - 1].copy_from_slice(&self.passed_rights);
+        out[GRANTS_AT - 1] = self.grant_count;
+        for (word, g) in out[GRANTS_AT..].iter_mut().zip(self.grants) {
+            let (kind, n) = match g.source {
+                Source::Nothing => (0, 0),
+                Source::Passed(n) => (1, n),
+                Source::Report => (2, 0),
+                Source::OwnRegion => (3, 0),
+            };
+            *word = kind | u64::from(n) << 8 | g.rights << 16;
+        }
+        out[MAPS_AT - 1] = self.map_count;
+        for (pair, m) in out[MAPS_AT..]
+            .as_chunks_mut::<2>()
+            .0
+            .iter_mut()
+            .zip(self.maps)
+        {
+            pair[0] = m.virtual_address;
+            pair[1] = u64::from(m.passed) | u64::from(m.mode) << 8;
+        }
+    }
+
+    fn decode(words: &[u64]) -> Option<Self> {
+        let mut s = Self {
+            label: words[0],
+            image_bytes: words[1],
+            instance_pages: words[2],
+            budget_pages: words[3],
+            stack_pages: words[4],
+            first_arguments: [words[5], words[6], words[7]],
+            restart_arguments: [words[8], words[9], words[10]],
+            passed: words[11],
+            grant_count: words[GRANTS_AT - 1],
+            map_count: words[MAPS_AT - 1],
+            ..Self::default()
+        };
+        s.passed_rights.copy_from_slice(&words[12..GRANTS_AT - 1]);
+        for (g, &word) in s.grants.iter_mut().zip(&words[GRANTS_AT..]) {
+            let n = (word >> 8) as u8;
+            let source = match word & 0xff {
+                0 => Source::Nothing,
+                1 => Source::Passed(n),
+                2 => Source::Report,
+                3 => Source::OwnRegion,
+                _ => return None,
+            };
+            *g = Grant {
+                source,
+                rights: word >> 16,
+            };
+        }
+        for (m, pair) in s.maps.iter_mut().zip(words[MAPS_AT..].as_chunks::<2>().0) {
+            if pair[1] >> 16 != 0 {
+                return None;
+            }
+            *m = Map {
+                virtual_address: pair[0],
+                passed: pair[1] as u8,
+                mode: (pair[1] >> 8) as u8,
+            };
+        }
+        Some(s)
+    }
+}
+
+/// **The plan.** Build one with [`TreePlan::new`] and [`TreePlan::supervise`], write it with
+/// [`TreePlan::encode`], read it back with [`TreePlan::decode`].
+///
+/// Name: provisional, minted 2026-11-28 (UTC) by lane/811-supervision-on-boot.
+///
+/// # Examples
+///
+/// ```
+/// use supervision_contract::tree_plan::{Grant, PLAN_BYTES, Source, Supervised, TreePlan};
+///
+/// let mut plan = TreePlan::new(9000, 5000);
+/// let mut program = Supervised {
+///     label: 0x1abe_0a01,
+///     image_bytes: 300,
+///     instance_pages: 48,
+///     budget_pages: 384,
+///     stack_pages: 4,
+///     restart_arguments: [0, 1, 0],
+///     passed: 1,
+///     grant_count: 2,
+///     ..Supervised::default()
+/// };
+/// program.passed_rights[0] = 0b101;
+/// program.grants[0] = Grant { source: Source::Report, rights: 0b10 };
+/// program.grants[1] = Grant { source: Source::Passed(0), rights: 0b01 };
+/// assert!(plan.supervise(program));
+/// let mut page = [0u8; PLAN_BYTES];
+/// plan.encode(&mut page);
+/// assert_eq!(TreePlan::decode(&page), Some(plan));
+///
+/// // Each image starts on a page: spawner's at 0, then each after the pages the one before fills.
+/// assert_eq!(&plan.image_offsets()[..3], &[0, 12288, 20480]);
+///
+/// // A second program under the same label is refused, since a death could not say whose it was.
+/// let again = plan.supervised()[0];
+/// assert!(!plan.supervise(again));
+/// ```
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct TreePlan {
+    /// `spawner`'s image length in bytes.
+    pub spawn_server_bytes: u64,
+    /// `sub_server_supervisor`'s image length in bytes.
+    pub sub_server_supervisor_bytes: u64,
+    supervised: [Supervised; SUPERVISED_MAXIMUM],
+    count: usize,
+}
+
+impl TreePlan {
+    /// A plan that supervises nothing yet.
+    ///
+    /// Name: provisional, minted 2026-11-28 (UTC) by lane/811-supervision-on-boot.
+    #[must_use]
+    pub const fn new(spawn_server_bytes: u64, sub_server_supervisor_bytes: u64) -> Self {
+        Self {
+            spawn_server_bytes,
+            sub_server_supervisor_bytes,
+            supervised: [Supervised {
+                label: 0,
+                image_bytes: 0,
+                instance_pages: 0,
+                budget_pages: 0,
+                stack_pages: 0,
+                first_arguments: [0; 3],
+                restart_arguments: [0; 3],
+                passed: 0,
+                passed_rights: [0; PASSED_MAXIMUM],
+                grants: [Grant {
+                    source: Source::Nothing,
+                    rights: 0,
+                }; GRANTS_MAXIMUM],
+                grant_count: 0,
+                maps: [Map {
+                    virtual_address: 0,
+                    passed: 0,
+                    mode: 0,
+                }; MAPS_MAXIMUM],
+                map_count: 0,
+            }; SUPERVISED_MAXIMUM],
+            count: 0,
+        }
+    }
+
+    /// Add one program. `false`, and the plan unchanged, when it is full, when the label is zero
+    /// or already taken, when a grant or map names a capability that was not passed, or when the
+    /// images would no longer fit in [`IMAGES_SPAN_MAXIMUM`].
+    ///
+    /// Name: provisional, minted 2026-11-28 (UTC) by lane/811-supervision-on-boot.
+    pub fn supervise(&mut self, program: Supervised) -> bool {
+        if self.count == SUPERVISED_MAXIMUM
+            || program.label == 0
+            || !program.is_well_formed()
+            || self.supervised().iter().any(|s| s.label == program.label)
+        {
+            return false;
+        }
+        self.supervised[self.count] = program;
+        self.count += 1;
+        if self.images_span() > IMAGES_SPAN_MAXIMUM {
+            self.count -= 1;
+            return false;
+        }
+        true
+    }
+
+    /// The supervised programs, in the order their spawners are built.
+    ///
+    /// Name: provisional, minted 2026-11-28 (UTC) by lane/811-supervision-on-boot.
+    #[must_use]
+    pub fn supervised(&self) -> &[Supervised] {
+        &self.supervised[..self.count]
+    }
+
+    /// Where `root_supervisor` holds the `n`th capability passed for supervised program `i`: after
+    /// its budget and report endpoint (slots 0 and 1), in plan order.
+    ///
+    /// Name: provisional, minted 2026-11-29 (UTC) by lane/811-supervision-on-boot.
+    #[must_use]
+    pub fn passed_slot(&self, i: usize, n: u64) -> u64 {
+        2 + self.supervised()[..i].iter().map(|s| s.passed).sum::<u64>() + n
+    }
+
+    /// How many capabilities the parent passes for the whole tree.
+    ///
+    /// Name: provisional, minted 2026-11-29 (UTC) by lane/811-supervision-on-boot.
+    #[must_use]
+    pub fn passed(&self) -> u64 {
+        self.supervised().iter().map(|s| s.passed).sum()
+    }
+
+    /// Each image's offset from [`IMAGES_VIRTUAL_ADDRESS`]: `spawner`'s, `sub_server_supervisor`'s,
+    /// then each supervised program's. Entries past the plan's programs are zero.
+    ///
+    /// Name: provisional, minted 2026-11-28 (UTC) by lane/811-supervision-on-boot.
+    #[must_use]
+    pub fn image_offsets(&self) -> [u64; 2 + SUPERVISED_MAXIMUM] {
+        let mut offsets = [0; 2 + SUPERVISED_MAXIMUM];
+        let mut at = 0;
+        for (i, len) in self.image_byte_counts().enumerate() {
+            offsets[i] = at;
+            at += len.div_ceil(PAGE_BYTES) * PAGE_BYTES;
+        }
+        offsets
+    }
+
+    /// The bytes from [`IMAGES_VIRTUAL_ADDRESS`] to the end of the last image's last page.
+    ///
+    /// Name: provisional, minted 2026-11-28 (UTC) by lane/811-supervision-on-boot.
+    #[must_use]
+    pub fn images_span(&self) -> u64 {
+        self.image_byte_counts()
+            .map(|len| len.div_ceil(PAGE_BYTES) * PAGE_BYTES)
+            .sum()
+    }
+
+    fn image_byte_counts(&self) -> impl Iterator<Item = u64> + '_ {
+        [self.spawn_server_bytes, self.sub_server_supervisor_bytes]
+            .into_iter()
+            .chain(self.supervised().iter().map(|s| s.image_bytes))
+    }
+
+    /// Write the plan as [`PLAN_WORDS`] little-endian words.
+    ///
+    /// Name: provisional, minted 2026-11-28 (UTC) by lane/811-supervision-on-boot.
+    pub fn encode(&self, out: &mut [u8; PLAN_BYTES]) {
+        let mut words = [0u64; PLAN_WORDS];
+        words[0] = self.count as u64;
+        words[1] = self.spawn_server_bytes;
+        words[2] = self.sub_server_supervisor_bytes;
+        for (s, chunk) in self
+            .supervised()
+            .iter()
+            .zip(words[3..].as_chunks_mut::<SUPERVISED_WORDS>().0)
+        {
+            s.encode(chunk);
+        }
+        for (chunk, word) in out.as_chunks_mut::<8>().0.iter_mut().zip(words) {
+            *chunk = word.to_le_bytes();
+        }
+    }
+
+    /// Read a plan [`encode`](TreePlan::encode) wrote. `None` for one it could not have written:
+    /// too short, too many programs, a zero or repeated label, a grant of something not passed, or
+    /// images past the span.
+    ///
+    /// Name: provisional, minted 2026-11-28 (UTC) by lane/811-supervision-on-boot.
+    #[must_use]
+    pub fn decode(bytes: &[u8]) -> Option<Self> {
+        let bytes = bytes.get(..PLAN_BYTES)?;
+        let mut words = [0u64; PLAN_WORDS];
+        for (word, chunk) in words.iter_mut().zip(bytes.as_chunks::<8>().0) {
+            *word = u64::from_le_bytes(*chunk);
+        }
+        let count = usize::try_from(words[0]).ok()?;
+        if count > SUPERVISED_MAXIMUM {
+            return None;
+        }
+        let mut plan = Self::new(words[1], words[2]);
+        for chunk in words[3..]
+            .as_chunks::<SUPERVISED_WORDS>()
+            .0
+            .iter()
+            .take(count)
+        {
+            if !plan.supervise(Supervised::decode(chunk)?) {
+                return None;
+            }
+        }
+        (plan.images_span() <= IMAGES_SPAN_MAXIMUM).then_some(plan)
+    }
+}
+
+/// `sub_server_supervisor`'s slot for the request endpoint to the spawner of supervised program
+/// `i`, after its fault endpoint (slot 0) and its report endpoint (slot 1).
+///
+/// Name: provisional, minted 2026-11-28 (UTC) by lane/811-supervision-on-boot.
+#[must_use]
+pub const fn supervisor_request_slot(i: usize) -> u64 {
+    2 + 2 * i as u64
+}
+
+/// `sub_server_supervisor`'s slot for the reply endpoint from the spawner of supervised program
+/// `i`, beside its request endpoint.
+///
+/// Name: provisional, minted 2026-11-28 (UTC) by lane/811-supervision-on-boot.
+#[must_use]
+pub const fn supervisor_reply_slot(i: usize) -> u64 {
+    supervisor_request_slot(i) + 1
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    /// A program that uses every field, each with its own value, so a field the page drops,
+    /// misplaces or shifts reads back wrong.
+    fn every_field(label: u64) -> Supervised {
+        let mut program = Supervised {
+            label,
+            image_bytes: 3 * PAGE_BYTES + 5,
+            instance_pages: 48 + label,
+            budget_pages: 384 + label,
+            stack_pages: 4 + label,
+            first_arguments: [(label << 32) | 1, 2, 3],
+            restart_arguments: [4, 5, (label << 32) | 6],
+            passed: PASSED_MAXIMUM as u64,
+            grant_count: GRANTS_MAXIMUM as u64,
+            map_count: MAPS_MAXIMUM as u64,
+            ..Supervised::default()
+        };
+        for (n, rights) in program.passed_rights.iter_mut().enumerate() {
+            *rights = 0xff00 | n as u64;
+        }
+        program.grants = [
+            Grant {
+                source: Source::Report,
+                rights: 0xfffe,
+            },
+            Grant {
+                source: Source::OwnRegion,
+                rights: 0x8001,
+            },
+            Grant {
+                source: Source::Passed(5),
+                rights: 0xff05,
+            },
+            Grant {
+                source: Source::Passed(1),
+                rights: 0x0100,
+            },
+            Grant {
+                source: Source::Passed(3),
+                rights: 0xff03,
+            },
+            Grant {
+                source: Source::Passed(0),
+                rights: 0,
+            },
+        ];
+        for (i, map) in program.maps.iter_mut().enumerate() {
+            *map = Map {
+                virtual_address: ((0x4000 + label) << 20) | ((i as u64) << 12),
+                passed: 5 - i as u8,
+                mode: i as u8 % 3,
+            };
+        }
+        program
+    }
+
+    /// A full plan, every field of every program in use, reads back exactly, and its last word is
+    /// the page's last: `PLAN_BYTES` carries no slack a reader would have to skip.
+    #[test]
+    fn a_full_plan_reads_back_exactly() {
+        let mut plan = TreePlan::new(9000, 5000);
+        for label in 1..=SUPERVISED_MAXIMUM as u64 {
+            assert!(plan.supervise(every_field(label)), "program {label} fits");
+        }
+        assert!(!plan.supervise(every_field(9)), "a fifth program does not");
+        let mut page = [0u8; PLAN_BYTES];
+        plan.encode(&mut page);
+        assert_eq!(TreePlan::decode(&page), Some(plan));
+        assert_ne!(page[PLAN_BYTES - 8..], [0; 8]);
+    }
+
+    /// Each malformed entry is refused on its own: a count past its array, no stack, a grant of
+    /// nothing or with rights past 16 bits, a map of a capability never passed or in no mode.
+    #[test]
+    fn each_malformed_entry_is_refused() {
+        let good = every_field(1);
+        let breaks: [fn(&mut Supervised); 9] = [
+            |p| p.passed += 1,
+            |p| p.grant_count += 1,
+            |p| p.map_count += 1,
+            |p| p.stack_pages = 0,
+            |p| p.grants[0].source = Source::Nothing,
+            |p| p.grants[0].rights = 0x1_0000,
+            |p| p.maps[3].mode = 3,
+            // Only grant 2 and map 0 name capability 5, so each of these refuses on one entry.
+            |p| {
+                p.passed = 5;
+                p.map_count = 0;
+            },
+            |p| {
+                p.passed = 5;
+                p.grant_count = 2;
+            },
+        ];
+        for (i, break_it) in breaks.iter().enumerate() {
+            let mut bad = good;
+            break_it(&mut bad);
+            assert!(!TreePlan::new(0, 0).supervise(bad), "break {i} is refused");
+        }
+        assert!(TreePlan::new(0, 0).supervise(good));
+    }
+
+    /// The images may fill the span to its last byte and not one byte past it, on both sides.
+    #[test]
+    fn the_images_fill_the_span_exactly() {
+        let fits = Supervised {
+            label: 1,
+            image_bytes: IMAGES_SPAN_MAXIMUM - 2 * PAGE_BYTES,
+            stack_pages: 1,
+            ..Supervised::default()
+        };
+        let mut plan = TreePlan::new(PAGE_BYTES, PAGE_BYTES);
+        assert!(plan.supervise(fits));
+        assert_eq!(
+            IMAGES_VIRTUAL_ADDRESS + plan.images_span(),
+            address_space_layout::RUNTIME_WINDOWS.end
+        );
+        let mut page = [0u8; PLAN_BYTES];
+        plan.encode(&mut page);
+        assert_eq!(TreePlan::decode(&page), Some(plan));
+        let past = Supervised {
+            image_bytes: fits.image_bytes + 1,
+            ..fits
+        };
+        assert!(!TreePlan::new(PAGE_BYTES, PAGE_BYTES).supervise(past));
+    }
+
+    /// `root_supervisor` holds what is passed for each program in one run of slots after its
+    /// budget and report endpoint, in plan order, none shared.
+    #[test]
+    fn passed_capabilities_take_consecutive_slots_after_the_fixed_two() {
+        let mut plan = TreePlan::new(PAGE_BYTES, PAGE_BYTES);
+        for (label, passed) in [(1, 2), (2, 0), (3, 1), (4, 3)] {
+            let program = Supervised {
+                label,
+                passed,
+                ..every_field(label)
+            };
+            let program = Supervised {
+                grant_count: 0,
+                map_count: 0,
+                ..program
+            };
+            assert!(plan.supervise(program));
+        }
+        let slots: alloc_free::Slots = plan
+            .supervised()
+            .iter()
+            .enumerate()
+            .flat_map(|(i, s)| (0..s.passed).map(move |n| (i, n)))
+            .map(|(i, n)| plan.passed_slot(i, n))
+            .collect();
+        assert_eq!(plan.passed(), 6);
+        assert_eq!(slots.as_slice(), &[2, 3, 4, 5, 6, 7]);
+    }
+
+    /// `sub_server_supervisor` holds each spawner's request and reply endpoints in one run after
+    /// its fault and report slots, none shared.
+    #[test]
+    fn supervisor_slots_are_consecutive_after_the_fixed_two() {
+        let slots: alloc_free::Slots = (0..SUPERVISED_MAXIMUM)
+            .flat_map(|i| [supervisor_request_slot(i), supervisor_reply_slot(i)])
+            .collect();
+        assert_eq!(slots.as_slice(), &[2, 3, 4, 5, 6, 7, 8, 9]);
+    }
+
+    /// The crate is `no_std` with no allocator, so the tests collect slots into a fixed array.
+    mod alloc_free {
+        #[derive(Default)]
+        pub(super) struct Slots([u64; 16], usize);
+        impl Slots {
+            pub(super) fn as_slice(&self) -> &[u64] {
+                &self.0[..self.1]
+            }
+        }
+        impl FromIterator<u64> for Slots {
+            fn from_iter<I: IntoIterator<Item = u64>>(iter: I) -> Self {
+                let mut slots = Self::default();
+                for slot in iter {
+                    slots.0[slots.1] = slot;
+                    slots.1 += 1;
+                }
+                slots
+            }
+        }
+    }
+
+    /// A plan cannot lend an instance more than its parent passed: a grant of a capability never
+    /// passed is refused, and so is one carrying rights the passed capability lacks.
+    #[test]
+    fn a_grant_beyond_what_was_passed_is_refused() {
+        let mut plan = TreePlan::new(PAGE_BYTES, PAGE_BYTES);
+        let mut never_passed = Supervised {
+            label: 2,
+            image_bytes: PAGE_BYTES,
+            stack_pages: 1,
+            passed: 1,
+            grant_count: 1,
+            ..Supervised::default()
+        };
+        never_passed.passed_rights = [0b01; PASSED_MAXIMUM];
+        never_passed.grants[0] = Grant {
+            source: Source::Passed(1),
+            rights: 0b01,
+        };
+        assert!(!plan.supervise(never_passed));
+        let mut wider = Supervised {
+            label: 3,
+            ..never_passed
+        };
+        wider.passed_rights = [0; PASSED_MAXIMUM];
+        wider.passed_rights[0] = 0b01;
+        wider.grants[0] = Grant {
+            source: Source::Passed(0),
+            rights: 0b11,
+        };
+        assert!(!plan.supervise(wider));
+        assert!(plan.supervised().is_empty());
+    }
+
+    /// Only a plan entry that lends an instance its own region makes its spawner's budget
+    /// grantable, and the page `root_supervisor` decodes says the same as the one the progenitor
+    /// wrote: a program granted only passed capabilities and the report still gets a spend-only
+    /// spawner, which cannot lend anything it carves.
+    #[test]
+    fn only_an_own_region_grant_lets_a_sub_server_lend() {
+        let grant = |source| Grant { source, rights: 1 };
+        let mut grants = [Grant::default(); GRANTS_MAXIMUM];
+        grants[0] = grant(Source::Report);
+        grants[1] = grant(Source::Passed(0));
+        let spend_only = Supervised {
+            label: 1,
+            image_bytes: PAGE_BYTES,
+            stack_pages: 1,
+            passed: 1,
+            passed_rights: [1; PASSED_MAXIMUM],
+            grants,
+            grant_count: 2,
+            ..Supervised::default()
+        };
+        grants[2] = grant(Source::OwnRegion);
+        let lender = Supervised {
+            label: 2,
+            grants,
+            grant_count: 3,
+            ..spend_only
+        };
+        let mut plan = TreePlan::new(PAGE_BYTES, PAGE_BYTES);
+        assert!(plan.supervise(spend_only) && plan.supervise(lender));
+        let mut page = [0u8; PLAN_BYTES];
+        plan.encode(&mut page);
+        let decoded = TreePlan::decode(&page).expect("the plan decodes");
+        let [first, second] = decoded.supervised() else {
+            panic!("two programs were supervised");
+        };
+        assert!(!first.lends_its_region());
+        assert!(second.lends_its_region());
+    }
+
+    /// A plan whose images would run past the runtime band is refused on both sides: the parent
+    /// cannot add the program, and a page claiming one does not decode. Without the check the
+    /// tree's last blob would overlap the heap band.
+    #[test]
+    fn images_past_the_runtime_band_are_refused() {
+        let mut plan = TreePlan::new(PAGE_BYTES, PAGE_BYTES);
+        let huge = Supervised {
+            label: 1,
+            image_bytes: IMAGES_SPAN_MAXIMUM,
+            stack_pages: 1,
+            ..Supervised::default()
+        };
+        assert!(!plan.supervise(huge));
+        assert!(plan.supervised().is_empty());
+
+        let mut page = [0u8; PLAN_BYTES];
+        plan.encode(&mut page);
+        page[..8].copy_from_slice(&1u64.to_le_bytes());
+        page[24..32].copy_from_slice(&1u64.to_le_bytes());
+        page[32..40].copy_from_slice(&IMAGES_SPAN_MAXIMUM.to_le_bytes());
+        page[56..64].copy_from_slice(&1u64.to_le_bytes());
+        assert_eq!(TreePlan::decode(&page), None);
+    }
+}

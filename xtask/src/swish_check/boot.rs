@@ -33,10 +33,18 @@ pub(super) fn swish_check_leg(arch: &str) -> bool {
     // attaches a gpu and a keyboard for the other arm. aarch64 and riscv64 only: x86_64 has no
     // virtio-gpu in its runner (`nifeos/record:design/roadmap/0632-*.md`'s BUGS has what it would take).
     let graphical = arch != "x86_64";
-    // The panic probe halts the kernel and the input-race probe proves itself on the first
-    // script, so neither boots again.
-    let one_boot = matches!(probe(), Probe::Panic | Probe::InputRace);
-    swish_check_boot(arch, &SWISH_CHECK_SCRIPT, true, None)
+    // The panic probe halts the kernel, and the input-race and file-service-restart probes prove
+    // themselves on the first boot, so none boots again.
+    let one_boot = matches!(
+        probe(),
+        Probe::Panic | Probe::InputRace | Probe::FileServiceRestart
+    );
+    let first = if probe() == Probe::FileServiceRestart {
+        FILE_SERVICE_RESTART_SCRIPT
+    } else {
+        &SWISH_CHECK_SCRIPT
+    };
+    swish_check_boot(arch, first, true, None)
         && (one_boot
             || swish_check_boot(
                 arch,
@@ -500,6 +508,16 @@ fn drive_the_prompt(
              banner: the boot's network stack never reported a lease"
         ));
     }
+    // **The supervision tree reports from its first moment** (milestone 811 (the boot services
+    // leave the kernel)): `root_supervisor` sends its drop once it is built, and the spawn loop
+    // says it, which can be after the prompt. Waited for here for the lease's reason; its claim is
+    // among the others.
+    if !console.wait_after(0, TREE_LINE, SWISH_CHECK_BOOT_SECONDS) {
+        failed.push(format!(
+            "no `{TREE_LINE}` within {SWISH_CHECK_BOOT_SECONDS}s of the banner: the boot's \
+             supervision tree never reported"
+        ));
+    }
     failed.extend(boot_claim_failures(x86, &|| {
         after_hand_over(&transcript_now(&console.seen))
     }));
@@ -578,7 +596,13 @@ fn transcript_failures(leg: &Leg, console: &Console, failed: &mut Vec<String>) -
     {
         failed.extend(rg_walk_failure(arch, &transcript));
     }
-    failed.extend(kernel_fault_failure(&transcript));
+    // Under the restart probe a kernel-reported kill is the point; what is checked instead is that
+    // the tree saw it and rebuilt the server.
+    if probe() == Probe::FileServiceRestart {
+        failed.extend(file_service_restart_failure(&transcript));
+    } else {
+        failed.extend(kernel_fault_failure(&transcript));
+    }
     failed.extend(resolver_refusal_failure(&transcript));
     let raw_transcript = console.raw.lock().expect("transcript lock").clone();
     failed.extend(slot_gauge_failure(arch, &after_hand_over(&raw_transcript)));
@@ -916,6 +940,12 @@ pub(super) fn after_hand_over(t: &str) -> String {
 /// Name: provisional, minted 2026-11-28 (UTC) by lane/1180-lease-when-it-comes.
 pub(super) const LEASE_LINE: &str = "progenitor: network stack up; DHCP leased ";
 
+/// **How the spawn loop begins `root_supervisor`'s report of its own drop** (milestone 811 (the
+/// boot services leave the kernel)), whichever way it went.
+///
+/// Name: provisional, minted 2026-11-28 (UTC) by lane/811-supervision-on-boot.
+pub(super) const TREE_LINE: &str = "supervision: root_supervisor ";
+
 /// **The progenitor's claims about its own boot**, each read from `now()`, the transcript after
 /// the hand-over as it stands when that claim is checked: one complaint per claim that did not
 /// hold. All but the network's are in the transcript by the time the banner is, because the banner
@@ -962,6 +992,14 @@ fn boot_claim_failures(x86: bool, now: &dyn Fn() -> String) -> Vec<String> {
     for (subject, positive, negative) in claims {
         failed.extend(boot_claim_complaint(&now(), subject, positive, negative));
     }
+    // **And the supervision tree gave its construction budget away too** (milestone 811): the
+    // progenitor built `root_supervisor`, which built its servers and dropped what built them.
+    failed.extend(boot_claim_complaint(
+        &now(),
+        "the supervision tree giving its construction budget away",
+        "root_supervisor dropped its construction budget; retype answers NoSuchSlot",
+        "root_supervisor did NOT drop its construction budget",
+    ));
     // **And a boot with a network starts a name resolver on it** (milestone 892 (a std
     // program at the prompt holds the network and a resolver)), asking the name server the
     // lease named, which under slirp is always its own 10.0.2.3. A boot with no NIC (the
@@ -1399,6 +1437,29 @@ pub(super) fn kernel_fault_failure(transcript: &str) -> Option<String> {
          stayed alive. The transcript below has the fault's registers, and `llvm-objdump -d` \
          on the program at that `pc` names the function."
     ))
+}
+
+/// What the progenitor says when the tree reports the filesystem server's death (its label is 2)
+/// and when a supervised program is ready. Spelled here rather than imported, as
+/// [`JOB_DID_NOT_RUN`] is: a phrase is enough for a transcript.
+const SUPERVISED_READY: &str = "supervision: a supervised program is ready";
+
+/// **The file-service restart verdict** (milestone 811 (the boot services leave the kernel)): a
+/// program reported ready after the crashing line, which only a rebuilt filesystem server does.
+/// That the read after it answered is the script's own check. The death report is not required:
+/// it races the kernel's own fault lines on the console and can arrive cut in pieces, while the
+/// rebuild cannot happen without it. A failure line when the ready report is missing.
+///
+/// Name: provisional, minted 2026-11-29 (UTC) by lane/811-supervision-on-boot.
+fn file_service_restart_failure(transcript: &str) -> Option<String> {
+    let Some(at) = transcript.find(CRASHING_LINE) else {
+        return Some(format!("the restart probe never ran {CRASHING_LINE:?}"));
+    };
+    (!transcript[at..].contains(SUPERVISED_READY)).then(|| {
+        format!(
+            "the filesystem server was not rebuilt: no {SUPERVISED_READY:?} after {CRASHING_LINE:?}"
+        )
+    })
 }
 
 /// **The capability-slot gauge** (milestone 231 (nothing counts how many capability slots a boot
