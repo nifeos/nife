@@ -228,7 +228,7 @@ impl Supervised {
         out[11] = self.passed;
         out[12..GRANTS_AT - 1].copy_from_slice(&self.passed_rights);
         out[GRANTS_AT - 1] = self.grant_count;
-        for (word, g) in out[GRANTS_AT..MAPS_AT - 1].iter_mut().zip(self.grants) {
+        for (word, g) in out[GRANTS_AT..].iter_mut().zip(self.grants) {
             let (kind, n) = match g.source {
                 Source::Nothing => (0, 0),
                 Source::Passed(n) => (1, n),
@@ -264,7 +264,7 @@ impl Supervised {
             ..Self::default()
         };
         s.passed_rights.copy_from_slice(&words[12..GRANTS_AT - 1]);
-        for (g, &word) in s.grants.iter_mut().zip(&words[GRANTS_AT..MAPS_AT - 1]) {
+        for (g, &word) in s.grants.iter_mut().zip(&words[GRANTS_AT..]) {
             let n = (word >> 8) as u8;
             let source = match word & 0xff {
                 0 => Source::Nothing,
@@ -525,10 +525,192 @@ pub const fn supervisor_reply_slot(i: usize) -> u64 {
 mod tests {
     use super::*;
 
-    /// Only a plan entry that lends an instance its own region makes its spawner's budget
-    /// grantable, and the page `root_supervisor` decodes says the same as the one the progenitor
-    /// wrote: a program granted only passed capabilities and the report still gets a spend-only
-    /// spawner, which cannot lend anything it carves.
+    /// A program that uses every field, each with its own value, so a field the page drops,
+    /// misplaces or shifts reads back wrong.
+    fn every_field(label: u64) -> Supervised {
+        let mut program = Supervised {
+            label,
+            image_bytes: 3 * PAGE_BYTES + 5,
+            instance_pages: 48 + label,
+            budget_pages: 384 + label,
+            stack_pages: 4 + label,
+            first_arguments: [(label << 32) | 1, 2, 3],
+            restart_arguments: [4, 5, (label << 32) | 6],
+            passed: PASSED_MAXIMUM as u64,
+            grant_count: GRANTS_MAXIMUM as u64,
+            map_count: MAPS_MAXIMUM as u64,
+            ..Supervised::default()
+        };
+        for (n, rights) in program.passed_rights.iter_mut().enumerate() {
+            *rights = 0xff00 | n as u64;
+        }
+        program.grants = [
+            Grant {
+                source: Source::Report,
+                rights: 0xfffe,
+            },
+            Grant {
+                source: Source::OwnRegion,
+                rights: 0x8001,
+            },
+            Grant {
+                source: Source::Passed(5),
+                rights: 0xff05,
+            },
+            Grant {
+                source: Source::Passed(1),
+                rights: 0x0100,
+            },
+            Grant {
+                source: Source::Passed(3),
+                rights: 0xff03,
+            },
+            Grant {
+                source: Source::Passed(0),
+                rights: 0,
+            },
+        ];
+        for (i, map) in program.maps.iter_mut().enumerate() {
+            *map = Map {
+                virtual_address: ((0x4000 + label) << 20) | ((i as u64) << 12),
+                passed: 5 - i as u8,
+                mode: i as u8 % 3,
+            };
+        }
+        program
+    }
+
+    /// A full plan, every field of every program in use, reads back exactly, and its last word is
+    /// the page's last: `PLAN_BYTES` carries no slack a reader would have to skip.
+    #[test]
+    fn a_full_plan_reads_back_exactly() {
+        let mut plan = TreePlan::new(9000, 5000);
+        for label in 1..=SUPERVISED_MAXIMUM as u64 {
+            assert!(plan.supervise(every_field(label)), "program {label} fits");
+        }
+        assert!(!plan.supervise(every_field(9)), "a fifth program does not");
+        let mut page = [0u8; PLAN_BYTES];
+        plan.encode(&mut page);
+        assert_eq!(TreePlan::decode(&page), Some(plan));
+        assert_ne!(page[PLAN_BYTES - 8..], [0; 8]);
+    }
+
+    /// Each malformed entry is refused on its own: a count past its array, no stack, a grant of
+    /// nothing or with rights past 16 bits, a map of a capability never passed or in no mode.
+    #[test]
+    fn each_malformed_entry_is_refused() {
+        let good = every_field(1);
+        let breaks: [fn(&mut Supervised); 9] = [
+            |p| p.passed += 1,
+            |p| p.grant_count += 1,
+            |p| p.map_count += 1,
+            |p| p.stack_pages = 0,
+            |p| p.grants[0].source = Source::Nothing,
+            |p| p.grants[0].rights = 0x1_0000,
+            |p| p.maps[3].mode = 3,
+            // Only grant 2 and map 0 name capability 5, so each of these refuses on one entry.
+            |p| {
+                p.passed = 5;
+                p.map_count = 0;
+            },
+            |p| {
+                p.passed = 5;
+                p.grant_count = 2;
+            },
+        ];
+        for (i, break_it) in breaks.iter().enumerate() {
+            let mut bad = good;
+            break_it(&mut bad);
+            assert!(!TreePlan::new(0, 0).supervise(bad), "break {i} is refused");
+        }
+        assert!(TreePlan::new(0, 0).supervise(good));
+    }
+
+    /// The images may fill the span to its last byte and not one byte past it, on both sides.
+    #[test]
+    fn the_images_fill_the_span_exactly() {
+        let fits = Supervised {
+            label: 1,
+            image_bytes: IMAGES_SPAN_MAXIMUM - 2 * PAGE_BYTES,
+            stack_pages: 1,
+            ..Supervised::default()
+        };
+        let mut plan = TreePlan::new(PAGE_BYTES, PAGE_BYTES);
+        assert!(plan.supervise(fits));
+        assert_eq!(
+            IMAGES_VIRTUAL_ADDRESS + plan.images_span(),
+            address_space_layout::RUNTIME_WINDOWS.end
+        );
+        let mut page = [0u8; PLAN_BYTES];
+        plan.encode(&mut page);
+        assert_eq!(TreePlan::decode(&page), Some(plan));
+        let past = Supervised {
+            image_bytes: fits.image_bytes + 1,
+            ..fits
+        };
+        assert!(!TreePlan::new(PAGE_BYTES, PAGE_BYTES).supervise(past));
+    }
+
+    /// `root_supervisor` holds what is passed for each program in one run of slots after its
+    /// budget and report endpoint, in plan order, none shared.
+    #[test]
+    fn passed_capabilities_take_consecutive_slots_after_the_fixed_two() {
+        let mut plan = TreePlan::new(PAGE_BYTES, PAGE_BYTES);
+        for (label, passed) in [(1, 2), (2, 0), (3, 1), (4, 3)] {
+            let program = Supervised {
+                label,
+                passed,
+                ..every_field(label)
+            };
+            let program = Supervised {
+                grant_count: 0,
+                map_count: 0,
+                ..program
+            };
+            assert!(plan.supervise(program));
+        }
+        let slots: alloc_free::Slots = plan
+            .supervised()
+            .iter()
+            .enumerate()
+            .flat_map(|(i, s)| (0..s.passed).map(move |n| (i, n)))
+            .map(|(i, n)| plan.passed_slot(i, n))
+            .collect();
+        assert_eq!(plan.passed(), 6);
+        assert_eq!(slots.as_slice(), &[2, 3, 4, 5, 6, 7]);
+    }
+
+    /// `sub_server_supervisor` holds each spawner's request and reply endpoints in one run after
+    /// its fault and report slots, none shared.
+    #[test]
+    fn supervisor_slots_are_consecutive_after_the_fixed_two() {
+        let slots: alloc_free::Slots = (0..SUPERVISED_MAXIMUM)
+            .flat_map(|i| [supervisor_request_slot(i), supervisor_reply_slot(i)])
+            .collect();
+        assert_eq!(slots.as_slice(), &[2, 3, 4, 5, 6, 7, 8, 9]);
+    }
+
+    /// The crate is `no_std` with no allocator, so the tests collect slots into a fixed array.
+    mod alloc_free {
+        #[derive(Default)]
+        pub(super) struct Slots([u64; 16], usize);
+        impl Slots {
+            pub(super) fn as_slice(&self) -> &[u64] {
+                &self.0[..self.1]
+            }
+        }
+        impl FromIterator<u64> for Slots {
+            fn from_iter<I: IntoIterator<Item = u64>>(iter: I) -> Self {
+                let mut slots = Self::default();
+                for slot in iter {
+                    slots.0[slots.1] = slot;
+                    slots.1 += 1;
+                }
+                slots
+            }
+        }
+    }
+
     /// A plan cannot lend an instance more than its parent passed: a grant of a capability never
     /// passed is refused, and so is one carrying rights the passed capability lacks.
     #[test]
@@ -542,7 +724,7 @@ mod tests {
             grant_count: 1,
             ..Supervised::default()
         };
-        never_passed.passed_rights[0] = 0b01;
+        never_passed.passed_rights = [0b01; PASSED_MAXIMUM];
         never_passed.grants[0] = Grant {
             source: Source::Passed(1),
             rights: 0b01,
@@ -552,6 +734,8 @@ mod tests {
             label: 3,
             ..never_passed
         };
+        wider.passed_rights = [0; PASSED_MAXIMUM];
+        wider.passed_rights[0] = 0b01;
         wider.grants[0] = Grant {
             source: Source::Passed(0),
             rights: 0b11,
@@ -560,6 +744,10 @@ mod tests {
         assert!(plan.supervised().is_empty());
     }
 
+    /// Only a plan entry that lends an instance its own region makes its spawner's budget
+    /// grantable, and the page `root_supervisor` decodes says the same as the one the progenitor
+    /// wrote: a program granted only passed capabilities and the report still gets a spend-only
+    /// spawner, which cannot lend anything it carves.
     #[test]
     fn only_an_own_region_grant_lets_a_sub_server_lend() {
         let grant = |source| Grant { source, rights: 1 };
