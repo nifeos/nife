@@ -641,3 +641,46 @@ fn a_rolled_back_run_leaves_no_record_past_its_first_page() {
     let _ = sched::reclaim_region(space_region);
     crate::memory_region::destroy(frame_region);
 }
+
+/// **`PageFrame::MAP` checks the run's last page as well as its first.** A two-page run starting
+/// at the last page of the user half ends in the kernel half; the first page alone is a user
+/// address, so a check that refused only when both ends were outside would let the run through.
+/// The memory region slot is empty on purpose: the refusal must come before it is read, and a
+/// run that slipped past the check stops there, with `NoSuchSlot`, before anything is mapped.
+#[test_case]
+fn page_frame_map_refuses_a_run_that_ends_past_the_user_half() {
+    use page_tables::PageFormat;
+    let mut trap = TrapFrame::for_user_entry(0, 0, [0, 0, 0]);
+    let frame_region = crate::memory_region::create(2).expect("no frame region");
+    let base = crate::memory_region::retype_page(frame_region).expect("retype 0");
+    let second = crate::memory_region::retype_page(frame_region).expect("retype 1");
+    assert_eq!(
+        second,
+        base + page_tables::PAGE_SIZE,
+        "run must be contiguous"
+    );
+    let frame_slot = sched::grant(crate::capability_object::page_frame_run_capability(
+        base,
+        crate::capability_object::page_frame_run_len(2),
+        crate::capability_object::INTERFACE_RIGHTS,
+    ))
+    .expect("grant the run");
+
+    let last_user_page =
+        (1u64 << <mmu::Format as PageFormat>::SPLIT_SHIFT) - page_tables::PAGE_SIZE;
+    assert_eq!(
+        invoke(
+            &mut trap,
+            frame_slot,
+            moho_abi::page_frame::MAP,
+            last_user_page,
+            0,
+            u64::MAX,
+        ),
+        Err(Error::BadPointer),
+        "a run whose last page is in the kernel half must be refused as a bad pointer",
+    );
+
+    let _ = sched::delete_current_capability(frame_slot);
+    crate::memory_region::destroy(frame_region);
+}
