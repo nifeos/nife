@@ -5,10 +5,9 @@
 #     helpers/apt-packages.sh                 every package
 #     helpers/apt-packages.sh qemu-runtime    one group's packages
 #
-# script/ci-qemu, script/bootstrap and `helpers/owned-image-probe.sh packages` read the list through
-# this, so what they install and what the probe checks are one list. Exits 1 for an unknown group.
+# script/ci-qemu and script/bootstrap read the list through this, so what they install is one list. Exits 1 for an unknown group.
 #
-# Name: provisional, minted by lane/owned-image-packages-probe.
+# Name: provisional, provisional.
 
 set -eu
 

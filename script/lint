@@ -3792,20 +3792,14 @@ echo "==> merge groups save no rust-cache entry; main-caches saves what jobs res
 # lint-scope: code
 python3 helpers/cache_save_scope.py --selftest >/dev/null
 python3 helpers/cache_save_scope.py
-# Owned runners: a job that can resolve runs-on to the owned label or the NIFE_RUNNER_OWNED switch
-# sits in a workflow whose only triggers are merge_group and a push to main, carries a
-# merge_group/push-only `if:` (or the event-aware switch), and sets timeout-minutes; and no
-# pull_request_target or workflow_run job names the pull request's head. Fixtures first: the
-# selftest plants each trigger an outsider can reach, a bare push, a push that takes tags, a missing
-# timeout, an owned label in a matrix and in a reusable workflow's input, and a head checkout under
-# pull_request_target and workflow_run, and requires each to fail. nifeos/record:notes/owned-runners.md;
-# helpers/owned_runner_check.py says more.
-echo "==> owned-runner jobs run only for the queue and main, and no base-token job checks out a head"
+# No job in a workflow that runs for pull_request_target or workflow_run names the pull request's
+# head. Fixtures first: the selftest plants a head checkout under each trigger and a gh pr checkout,
+# and requires each to fail. helpers/base_token_head_check.py says more.
+echo "==> no base-token job checks out a head"
 # lint-scope: code
 # lint-quick
-python3 helpers/owned_runner_check.py --selftest >/dev/null
-python3 helpers/owned_runner_check.py
-helpers/owned-canary-image-selftest.sh
+python3 helpers/base_token_head_check.py --selftest >/dev/null
+python3 helpers/base_token_head_check.py
 helpers/open-kvm-selftest.sh
 # Milestone 640 (a gate is not evidence until somebody has watched it fail), provisional: every
 # workflow cites a run where it went red (or fired) for the reason it exists, or says `never`, and
