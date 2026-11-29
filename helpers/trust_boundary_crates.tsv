@@ -186,7 +186,7 @@ std_runtime_contract	shared	components,fixtures,jig,kernel,std
 std_runtime_protocol	shared	retired
 steal_request	kernel	retired
 stick_maker	host	-
-subtree_scope	userspace	redoxfs_server
+subtree_scope	userspace	retired
 supervision_contract	userspace	components,fixtures
 supervision_proto	userspace	retired
 supervision_protocol	userspace	retired

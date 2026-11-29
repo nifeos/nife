@@ -11,5 +11,4 @@ globally_unique_identifier_partition_table
 machine_statistics_contract
 socket_contract
 user_mode_runtime
-subtree_scope
 memory_region_heap
