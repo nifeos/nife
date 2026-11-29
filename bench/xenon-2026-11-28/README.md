@@ -136,3 +136,29 @@ a lease, so the transfer was already running at about 45 frames per millisecond 
 control's 16 ms window, and 16 x 45 is about 720. The unread step ran in the same traffic and
 drew 0, which makes it the stronger test of holding back. What this run does not show is whether
 an ICS write by itself raises a message on this NIC.
+
+## The 100 and 10 Mbit/s runs
+
+Two boots of the same NIC and cabling, against the same wired peer, run by the cabled-run runbook
+for milestone 1182 (a second I219 configuration runs on silicon). Each image advertises only the
+speed under test, at both duplexes, with autonegotiation on; nothing is forced.
+
+| item | 100 Mbit/s | 10 Mbit/s |
+|---|---|---|
+| nife commit | `088e6aaa2fe19144dd469510a1dd61799526b58e` (#4185's head) | the same |
+| crate | `partsfoundry/e1000e@f3c619f792fd2abd71c2271e3606376cdcc4b84a` | the same |
+| build, from a clean tree | `cargo xtask network-bench --stage-only --peer 192.168.8.206:9494 --speed 100` | the same with `--speed 10` |
+| image SHA-256 | `f79ffd5828c57519e677a957ba69e3a4d907ac613906ff43ef73605290ceb26c` | `c13a6e1aac6004043cd3459998a50e8121b656bd693a7b12a5026c2f0886e49d` |
+| capture started | 22:46 UTC | 22:51 UTC |
+| log | `i219-100-megabit-run.log` | `i219-10-megabit-run.log` |
+| log SHA-256 | `0b72a390ab339d8fc4546cd5d854083a68b724be41183c927ec975e06e431bec` | `84a44343f25bb0cf76b295919c1992c2fb12c03904f3214bf00b920e4f9e5b90` |
+| link check | `Up { speed: HundredMegabitsPerSecond, is_full_duplex: true }` | `Up { speed: TenMegabitsPerSecond, is_full_duplex: true }` |
+| frames after the transfer | 71843 received, 35836 transmitted, 0 CRC errors, 0 missed | 71863 received, 35932 transmitted, 0 CRC errors, 0 missed |
+| verdict | `LEASED-AND-MEASURED`, 104857600 bytes in 8.832 s = 94.971 Mbit/s | `LEASED-AND-MEASURED`, 104857600 bytes in 88.380 s = 9.491 Mbit/s |
+
+The logs are as captured, with the same addresses kept. Each shows its `autoneg` line, the link
+check at the speed it advertised, full duplex, a lease and the transfer.
+
+Both rates are the line's. A 1460-byte segment costs 1538 bytes of wire time with its headers,
+preamble and gap, so TCP carries at most about 94.9 Mbit/s of a 100 Mbit/s line and 9.49 of a 10.
+The switch links at 10 Mbit/s and negotiates full duplex there.
