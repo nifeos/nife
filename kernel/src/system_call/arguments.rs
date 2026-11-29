@@ -62,9 +62,12 @@ const KINDS: usize = 0x0E;
 /// The most methods one kind defines: the rendezvous's eight.
 const INDEXES: usize = 8;
 
-// **Every method the interface defines**, in `moho_abi`'s numbering. A method missing there faults
-// every caller; the confined fuzzer shares the list.
-use super::method_entries::{ENTRIES, Entry};
+/// One method's number and the two tables `moho_abi::system_call` gives it.
+type Entry = (u64, [u64; 4], [&'static [u64]; 4]);
+
+/// **Every method the interface defines**, in `moho_abi`'s numbering. A method missing here faults
+/// every caller; `method_entries.in` holds the list, which the confined fuzzer shares.
+const ENTRIES: &[Entry] = &include!("method_entries.in");
 
 /// Lay `entries` out by kind and index. Two methods with one number, or a number past the table,
 /// fail the build.

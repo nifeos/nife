@@ -16,8 +16,8 @@
 //! numbers, rights masks, page-aligned addresses in the playground, report page, image and stack,
 //! the ABI's tag values, and raw random words, each cut to the bits its method defines (and an
 //! enumerated word to one of its values), because decision 1128 step 10 kills a caller for any
-//! other call. The methods and their bits are the kernel's own list, `kernel/src/system_call/method_entries.rs` compiled here by path, so the
-//! two cannot drift. It is spawned with
+//! other call. The methods and their bits are the kernel's own list,
+//! `kernel/src/system_call/method_entries.in`, so the two cannot drift. It is spawned with
 //! `user::run` and enters through `svc`/`ecall`/`system_call`, so it reaches what milestone 752 (a
 //! seeded system call driver with a shadow model)'s kernel threads skip by entering at
 //! `system_call::invoke`: the trap entry, the register marshaling, and every check that depends on the
@@ -141,11 +141,12 @@ impl Rng {
     }
 }
 
-/// Every method the interface defines: the kernel dispatcher's own list, compiled here as a module
-/// by path.
-#[path = "../../kernel/src/system_call/method_entries.rs"]
-mod method_entries;
-use method_entries::{ENTRIES as METHODS, Entry};
+/// One method's number and the bits and values `moho_abi::system_call` defines in its argument
+/// words 2 to 5.
+type Entry = (u64, [u64; 4], [&'static [u64]; 4]);
+
+/// Every method the interface defines: the kernel dispatcher's own list.
+const METHODS: &[Entry] = &include!("../../kernel/src/system_call/method_entries.in");
 
 /// One call: a system call number and its six words.
 fn pick(rng: &mut Rng) -> (u64, [u64; 6]) {
