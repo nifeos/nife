@@ -34,6 +34,7 @@ use ::driver_process_contract::designware_ethernet::{
 };
 use contract::device::bring_up::{self as port_bring_up, Inputs};
 use contract::device::link::Link;
+use contract::device::network_interface_controller::StationMacAddress;
 use contract::device::{layout, registers};
 
 use super::*;
@@ -63,6 +64,11 @@ pub enum Error {
     NoRegion,
     /// The tree's PHY settings do not fit the control process's spawn word.
     SettingsUnrepresentable,
+    /// The tree's `local-mac-address` is all zeros, all ones or multicast, so no station can own
+    /// it. Refused rather than replaced by the registers' address, since the tree named one.
+    ///
+    /// Name: provisional (milestone 1183's lane, 2026-11-28 UTC).
+    TreeStationAddressUnusable,
     /// The image carries no `designware_ethernet_control`.
     NoControlProgram,
     /// The control process sent a record no control process sends, or sent one out of order.
@@ -177,12 +183,17 @@ fn bring_up_port(
         _ => return Err(Error::ClocksNotRunning),
     }
     let region = region()?;
-    let inputs = Inputs {
-        region_physical_address: region,
-        bus_configuration: machine_discovery::jh7110::designware_ethernet::BUS_CONFIGURATION,
-        station_mac_address: e.port.station_mac_address,
-        physical_layer_device_bus_address: e.port.physical_layer_device_bus_address,
-        physical_layer_device: e.port.physical_layer_device,
+    let mut inputs = Inputs::new(
+        region,
+        machine_discovery::jh7110::designware_ethernet::BUS_CONFIGURATION,
+        e.port.physical_layer_device_bus_address,
+        e.port.physical_layer_device,
+    );
+    inputs.station_mac_address = match e.port.station_mac_address {
+        None => None,
+        Some(octets) => {
+            Some(StationMacAddress::new(octets).ok_or(Error::TreeStationAddressUnusable)?)
+        }
     };
     let control = start_control(e, inputs)?;
     r.control = Some(control.0);
@@ -191,7 +202,8 @@ fn bring_up_port(
     let station_address = account
         .station_mac_address
         .ok_or(Error::ControlReportUnreadable)?
-        .0;
+        .0
+        .octets();
     // A report that says it linked and carries no link, or the reverse, is not this program's.
     if linked != account.link.is_some() {
         return Err(Error::ControlReportUnreadable);
