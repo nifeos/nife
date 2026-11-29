@@ -1,7 +1,8 @@
-# toolchain: nightly-2026-11-28
+# toolchain: nightly-2026-11-29
 # qemu: 11.1.2
 # date: 2026-11-28
 # why: nightly-2026-11-28: re-recorded from nightly-2026-11-26, which the restamp job could not carry because map_el0 moved -1.341% (39590 to 39059) between the two nightlies on one tree, over its 0.5% bound; compiler term only, every other row moved at most 0.001% in that comparison. Against the old floor the rows now read: ipc_rtt -0.659%, relay_rtt -0.658%, call_reply -0.394%, broker_rtt -0.395%, sink_throughput -0.313%, ipc_rtt_el0 -0.259%, spawn_reap -0.059%, map_el0 +0.401%, spawn_el0 +0.016%; the ipc and relay rows are drift already on main since the last save, not this bump; all far inside the 10% tripwire
+# why: 2026-11-29: restamped from nightly-2026-11-28 to nightly-2026-11-29 by `cargo xtask bench --restamp`, rows unchanged; compiler term on one machine, largest: none (bounds 0.5% per row, 2% cumulative); cumulative since the last --save: none
 # bench/baseline-aarch64.txt: deterministic icount tick counts (cargo xtask bench --save).
 # Recorded against the QEMU pinned in .qemu-version. icount counts guest instructions, so the
 # emulator version is part of what these numbers mean: script/qemu-check fails when the QEMU on
