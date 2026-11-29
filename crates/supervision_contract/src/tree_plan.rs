@@ -533,7 +533,7 @@ mod tests {
     #[test]
     fn a_grant_beyond_what_was_passed_is_refused() {
         let mut plan = TreePlan::new(PAGE_BYTES, PAGE_BYTES);
-        let mut unpassed = Supervised {
+        let mut never_passed = Supervised {
             label: 2,
             image_bytes: PAGE_BYTES,
             stack_pages: 1,
@@ -541,15 +541,15 @@ mod tests {
             grant_count: 1,
             ..Supervised::default()
         };
-        unpassed.passed_rights[0] = 0b01;
-        unpassed.grants[0] = Grant {
+        never_passed.passed_rights[0] = 0b01;
+        never_passed.grants[0] = Grant {
             source: Source::Passed(1),
             rights: 0b01,
         };
-        assert!(!plan.supervise(unpassed));
+        assert!(!plan.supervise(never_passed));
         let mut wider = Supervised {
             label: 3,
-            ..unpassed
+            ..never_passed
         };
         wider.grants[0] = Grant {
             source: Source::Passed(0),

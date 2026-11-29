@@ -5,13 +5,13 @@
 //! tree's plan and one program image `root_supervisor` copied into its address space, the
 //! capabilities its parent passed for that program, and no initial ramdisk, so it can build only
 //! that image, endowed as the plan says. It holds the passed capabilities for its life, so a rebuilt
-//! instance is endowed as the first was and nobody hands them in again (fork 5 of milestone 811,
-//! ruled 2026-11-29 UTC); an instance holds a page frame's window, never its name. Each instance
-//! gets its own region split off the budget, so one corpse cannot pin another's memory, and our
-//! region capability is deleted once the child starts (§32). The supervisor's reap returns the
-//! pages LIFO (the return-of-pages of §16 (object revocation)), so a restart loop is not a leak. It
-//! reads no fault message, holds no policy and answers requests in arrival order. See
-//! nifeos/record:notes/trusted-init/supervision-tree.md.
+//! instance is endowed as the first was and nobody hands them in again (fork 5 of milestone 811
+//! (the boot services leave the kernel), ruled 2026-11-29 UTC); an instance holds a page frame's
+//! window, never its name. Each instance gets its own region split off the budget, so one corpse
+//! cannot pin another's memory, and our region capability is deleted once the child starts (§32).
+//! The supervisor's reap returns the pages LIFO (the return-of-pages of §16 (object revocation)),
+//! so a restart loop is not a leak. It reads no fault message, holds no policy and answers requests
+//! in arrival order. See nifeos/record:notes/trusted-init/supervision-tree.md.
 //!
 //! Name: ratified 2026-07-30 (calef, DECISIONS §39), among the names recorded there as always
 //! right.
