@@ -29,8 +29,7 @@ name: kernel mutants (diff-scoped)
 # (FALSIFICATIONS_RECORD_LIMIT), so one hung boot costs the job its verdict, not its bound.
 #
 # **Hosted runners only, and no fork runs mutants.** Every job names a `ubuntu-26.04-arm` hosted
-# runner, and the plan job refuses a pull request from a fork, so nothing here runs on owned
-# hardware (a fork's pull request never may) and no fork burns the pool.
+# runner, and the plan job refuses a pull request from a fork, so no fork runs mutants here.
 #
 # **The draft gate stays for a pull_request trigger brought back.** On a push or a dispatch it
 # answers "run"; on a pull request it would skip drafts, the gate mutation-gate.yml argues for.
