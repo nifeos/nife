@@ -53,6 +53,75 @@ What it shows:
 - The stack is not where the time goes: no timed sleep, all but 447 of 38 million yields under
   2 us, about 2 us of poll work per frame, and RDTR and RADV at 0.
 
-So something past this machine's stack holds each burst until about 1.4 ms after the
-acknowledgment leaves it. With a Wi-Fi hop in the path, the radio is the likeliest place; from
-this side it cannot be told apart from a sender holding back.
+So something past this machine's stack held each burst until about 1.4 ms after the
+acknowledgment left it. The wired run below, with the same trace, has no such pauses, so they
+belonged to the Wi-Fi path.
+
+## The wired run
+
+The same NIC and cabling with the receive trace, against the peer host's wired gigabit adapter
+(a USB one) on the same switch, with a capture on that adapter during the transfer.
+The image was built locally from a merge of two public commits, `7163c25ea06389b7631f57284b123c9a196dd369`.
+That merge commit was never pushed.
+
+| item | value |
+|---|---|
+| nife commits | `eac7e71692906e60829ee3abbf937c777001cbe1` merged with `3fc302d36d076581b6ff89f7e0fe8c266ef491a8` (#4168's head), both on main |
+| build | `cargo xtask network-bench --stage-only --peer 192.168.8.206:9494` from a clean tree |
+| image SHA-256 | `BOOTX64.EFI`, `e8ebb8d9dc7f7798936d56be387b281a798aa52127cdb3a375dd08584d4dc059` |
+| transfer | about 21:20 UTC |
+| log | `wired-run.log`, SHA-256 `b5550073aa369d124fbea2af6efebe6bc5ce9b398fc840ac6307d3febe70ac23` |
+| peer capture | 10,761,804 bytes, SHA-256 `d466f10f7293e10fed732400aa7ccd7b01cac65fb088d49c2f8445bed72a644b`, not in the tree |
+| capture summary | `wired-run-peer-capture.txt`, SHA-256 `6ab82ac490a063576ae4cf911a45831666b75bc477ccc8b413f532f1869ef701` |
+| verdict | `LEASED-AND-MEASURED`, 104857600 bytes in 1.574 s = 532.621 Mbit/s |
+
+The log is as captured, with the same addresses kept. The capture is 107,580 packets at snaplen
+96, too large a binary for the tree, so `wired-run-peer-capture.txt` reduces it to the figures
+below and records its hash. Its timestamps are the peer's.
+
+The rate is bound by xenon's receive window against the round trip. Neither end is slow:
+
+- The window is full whenever the peer stops. xenon advertises 16384 bytes, unscaled, and in
+  10,955 of 11,451 pauses the peer had sent all but 324 bytes of it, less than one segment.
+- The peer sends within 6 us (p50; p99 23 us) of an acknowledgment reaching it, in full
+  1460-byte segments. It is not pacing itself.
+- xenon acknowledges every second segment, and `to reply` is 15 us or less at p50. Poll work is
+  3 us or less per frame at p50, there is no timed sleep, and the gaps between segments sit at
+  wire pace (8 to 15 us) or at the 32 to 127 us wait for the next window.
+- The round trip at the peer is 243 us at p50 (min 104 us). 16384 bytes per 243 us is about
+  539 Mbit/s, which is the measured 532.6.
+
+Most of that round trip lies outside xenon. xenon sends one acknowledgment per two segments, and
+two segments take about 25 us on the wire, but the acknowledgments reach the peer's capture in
+clumps: 2.7 on average within 2 us of each other, one clump every 119 us on average (129 us at
+p50). That is what a USB adapter handing up received frames in batches looks like. A clump of 2.7
+frees about 5.5 segments, and 5.5 segments of 1460 bytes every 119 us is 533 Mbit/s.
+
+A larger receive window is the lever on xenon's side. 1 Gbit/s over a 243 us round trip is about
+30 KB in flight, nearly twice the 16 KiB that `TCP_RECEIVE_BUF` gives with no window scaling.
+
+## The 100 and 10 Mbit/s runs
+
+Two boots of the same NIC and cabling, against the same wired peer, run by the cabled-run runbook
+for milestone 1182 (a second I219 configuration runs on silicon). Each image advertises only the
+speed under test, at both duplexes, with autonegotiation on; nothing is forced.
+
+| item | 100 Mbit/s | 10 Mbit/s |
+|---|---|---|
+| nife commit | `088e6aaa2fe19144dd469510a1dd61799526b58e` (#4185's head) | the same |
+| crate | `partsfoundry/e1000e@f3c619f792fd2abd71c2271e3606376cdcc4b84a` | the same |
+| build, from a clean tree | `cargo xtask network-bench --stage-only --peer 192.168.8.206:9494 --speed 100` | the same with `--speed 10` |
+| image SHA-256 | `f79ffd5828c57519e677a957ba69e3a4d907ac613906ff43ef73605290ceb26c` | `c13a6e1aac6004043cd3459998a50e8121b656bd693a7b12a5026c2f0886e49d` |
+| capture started | 22:46 UTC | 22:51 UTC |
+| log | `i219-100-megabit-run.log` | `i219-10-megabit-run.log` |
+| log SHA-256 | `0b72a390ab339d8fc4546cd5d854083a68b724be41183c927ec975e06e431bec` | `84a44343f25bb0cf76b295919c1992c2fb12c03904f3214bf00b920e4f9e5b90` |
+| link check | `Up { speed: HundredMegabitsPerSecond, is_full_duplex: true }` | `Up { speed: TenMegabitsPerSecond, is_full_duplex: true }` |
+| frames after the transfer | 71843 received, 35836 transmitted, 0 CRC errors, 0 missed | 71863 received, 35932 transmitted, 0 CRC errors, 0 missed |
+| verdict | `LEASED-AND-MEASURED`, 104857600 bytes in 8.832 s = 94.971 Mbit/s | `LEASED-AND-MEASURED`, 104857600 bytes in 88.380 s = 9.491 Mbit/s |
+
+The logs are as captured, with the same addresses kept. Each shows its `autoneg` line, the link
+check at the speed it advertised, full duplex, a lease and the transfer.
+
+Both rates are the line's. A 1460-byte segment costs 1538 bytes of wire time with its headers,
+preamble and gap, so TCP carries at most about 94.9 Mbit/s of a 100 Mbit/s line and 9.49 of a 10.
+The switch links at 10 Mbit/s and negotiates full duplex there.

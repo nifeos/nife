@@ -13,6 +13,9 @@
 //! `--stage-only` builds and stages without booting, the night-of use. `--peer a.b.c.d:port` bakes
 //! the local area network peer into the image (it has no other way to learn one); without it the
 //! rehearsal's `10.0.2.9:9494` is used, which on a real local area network reaches nothing.
+//! `--speed 100` or `--speed 10` builds an image whose I219 advertises that speed alone
+//! (`NIFE_NETWORK_BENCH_SPEED`); without it every speed is advertised. QEMU's 82574L never reads
+//! it, so like `--peer` it needs `--stage-only`.
 //! `--debug` builds the debug profile. `--debug-userspace` builds the archive debug under a release
 //! kernel, the pairing `script/board-image` ships to radon (milestone 797 (release userspace in
 //! board images)), so the rehearsal's `receive` line shows the cost radon's programs pay
@@ -33,6 +36,7 @@ const REHEARSAL_PEER: &str = "10.0.2.9:9494";
 
 /// What the rehearsal's transcript must contain.
 const WANT: &[&str] = &[
+    "network-bench: autoneg   : advertising every speed",
     "network-bench: nic       : 8086:10d3 82574L (QEMU's e1000e), link up, mac 52:54:00:e1:00:0e",
     "network-bench: preflight dmar scope : PASS",
     "network-bench: dhcp      : leased 10.0.2.15",
@@ -50,6 +54,7 @@ pub(crate) fn network_bench() -> ExitCode {
     let mut debug = false;
     let mut debug_userspace = false;
     let mut peer: Option<String> = None;
+    let mut speed: Option<String> = None;
     let mut i = 0;
     while i < args.len() {
         match args[i].as_str() {
@@ -60,11 +65,15 @@ pub(crate) fn network_bench() -> ExitCode {
                 peer = Some(args[i + 1].clone());
                 i += 1;
             }
+            "--speed" if i + 1 < args.len() && matches!(args[i + 1].as_str(), "100" | "10") => {
+                speed = Some(args[i + 1].clone());
+                i += 1;
+            }
             other => {
                 eprintln!("network-bench: unknown argument {other}");
                 eprintln!(
                     "usage: cargo xtask network-bench [--stage-only] [--debug] [--debug-userspace] \
-                     [--peer a.b.c.d:port]"
+                     [--peer a.b.c.d:port] [--speed 100|10]"
                 );
                 return ExitCode::from(4);
             }
@@ -78,6 +87,13 @@ pub(crate) fn network_bench() -> ExitCode {
         );
         return ExitCode::from(4);
     }
+    if speed.is_some() && !stage_only {
+        eprintln!(
+            "network-bench: --speed sets an I219's advertisement, which QEMU's 82574L never reads; \
+             use it with --stage-only"
+        );
+        return ExitCode::from(4);
+    }
     let peer = peer.unwrap_or_else(|| REHEARSAL_PEER.to_owned());
 
     // The archive first and then the kernel, for the measured-boot order `uefi::uefi_kernel`
@@ -86,6 +102,14 @@ pub(crate) fn network_bench() -> ExitCode {
     RELEASE.store(!(debug || debug_userspace), Ordering::Relaxed);
     // SAFETY: xtask is single-threaded here; nothing else reads the environment concurrently.
     unsafe { std::env::set_var("NIFE_NETWORK_BENCH_PEER", &peer) };
+    // Removed when not asked for, so a variable left in the shell cannot stage a slower image
+    // than the command line says.
+    match &speed {
+        // SAFETY: as above.
+        Some(s) => unsafe { std::env::set_var("NIFE_NETWORK_BENCH_SPEED", s) },
+        // SAFETY: as above.
+        None => unsafe { std::env::remove_var("NIFE_NETWORK_BENCH_SPEED") },
+    }
     let archived = has_initial_ramdisk_x86();
     RELEASE.store(!debug, Ordering::Relaxed);
     if !archived
@@ -113,7 +137,10 @@ pub(crate) fn network_bench() -> ExitCode {
     ) {
         return ExitCode::from(4);
     }
-    eprintln!("network-bench: staged for peer {peer}");
+    eprintln!(
+        "network-bench: staged for peer {peer}, advertising {}",
+        speed.map_or("every speed".to_owned(), |s| format!("{s} Mbit/s only"))
+    );
     if stage_only {
         return ExitCode::SUCCESS;
     }
