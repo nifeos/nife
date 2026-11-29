@@ -32,6 +32,8 @@ const VA: u64 = address_space_layout::pair_page(0x0060_0000);
 /// **The waiter.** Entry registers: its own space's capability slot, `VA`, the flags. Forever:
 /// `WAIT(slot, VA, flags, expected 0)`, OR the result plus one into `+16`, count the return in
 /// `+8`.
+/// It never writes the sixth argument register, which `ADDRESS_WAIT` leaves undefined and so
+/// must stay zero (decision 1128 step 10).
 #[cfg(target_arch = "aarch64")]
 pub(super) const WAITER: &[u32] = &[
     0xAA00_03F3,                                                         // mov  x19, x0
@@ -48,9 +50,9 @@ pub(super) const WAITER: &[u32] = &[
     0xF940_0A86, // ldr  x6, [x20, #16]
     0xAA00_00C6, // orr  x6, x6, x0
     0xF900_0A86, // str  x6, [x20, #16]
-    0xF940_0685, // ldr  x5, [x20, #8]
-    0x9100_04A5, // add  x5, x5, #1
-    0xF900_0685, // str  x5, [x20, #8]
+    0xF940_0687, // ldr  x7, [x20, #8]
+    0x9100_04E7, // add  x7, x7, #1
+    0xF900_0687, // str  x7, [x20, #8]
     0x17FF_FFF2, // b    loop
 ];
 #[cfg(target_arch = "riscv64")]
