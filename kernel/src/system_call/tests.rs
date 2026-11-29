@@ -405,3 +405,87 @@ fn the_dispatcher_writes_each_arms_result() {
         "an unknown system call number must be refused",
     );
 }
+
+/// **`UNMAP` answers 0 when only one of its two halves finds something.**
+///
+/// `UNMAP` takes the page out of the tables and its record out of the log, and refuses only when
+/// neither was there. A page whose record is gone is still a window into the frame, and a record
+/// whose page is gone is still one a later revoke would act on, so either half alone is a page
+/// given up. Each state is built by taking one half away by hand: the record through the mapping
+/// hold, the page through `mmu::unmap_user_at`. An `UNMAP` that wanted both would take the
+/// remaining half and still answer `BadPointer`, telling the caller it gave up nothing.
+#[test_case]
+fn unmap_answers_0_when_only_one_half_finds_something() {
+    let listed = |root: u64, va: u64| {
+        let mut cursor = 0;
+        while let crate::revoke::Listing::Entry(next, at) =
+            crate::revoke::list_mapping(root, cursor)
+        {
+            if at == va {
+                return true;
+            }
+            cursor = next;
+        }
+        false
+    };
+    let unmap = |slot: u64, va: u64| {
+        let mut trap = TrapFrame::for_user_entry(0, 0, [0, 0, 0]);
+        invoke(&mut trap, slot, moho_abi::address_space::UNMAP, va, 0, 0)
+    };
+
+    let space_region = crate::memory_region::create(16).expect("no space region");
+    let name = crate::user::user_address_space_create(space_region).expect("no address space");
+    let root = crate::user::user_address_space_root(name).expect("no root");
+    let space_slot = sched::grant(crate::capability_object::address_space_capability(
+        name,
+        crate::capability_object::INTERFACE_RIGHTS,
+    ))
+    .expect("grant the address space");
+    let frame_region = crate::memory_region::create(2).expect("no frame region");
+    let (va, next) = (0x40_0000u64, 0x40_0000u64 + page_tables::PAGE_SIZE);
+    let mut pages = [0; 2];
+    for (page, at) in pages.iter_mut().zip([va, next]) {
+        *page = crate::memory_region::retype_page(frame_region).expect("no frame");
+        crate::user::user_address_space_map(
+            name,
+            at,
+            *page,
+            page_tables::Flags::user_data(),
+            crate::revoke::PageMapSource::NoCapability,
+        )
+        .expect("the page maps");
+        assert!(listed(root, at), "premise: the map recorded {at:#x}");
+    }
+
+    // A page with no record.
+    crate::revoke::hold().forget_mapping(pages[0], root, va);
+    assert!(!listed(root, va), "premise: the record of va is gone");
+    assert_eq!(
+        unmap(space_slot, va),
+        Ok(0),
+        "UNMAP refused a page it took out of the tables because the page had no record",
+    );
+    assert!(
+        mmu::translate_at(root, va).is_none(),
+        "UNMAP left the page with no record mapped",
+    );
+
+    // A record with no page.
+    assert!(
+        mmu::unmap_user_at(root, next).is_some(),
+        "premise: the page at next is taken out of the tables",
+    );
+    assert_eq!(
+        unmap(space_slot, next),
+        Ok(0),
+        "UNMAP refused a record it forgot because the record had no page",
+    );
+    assert!(
+        !listed(root, next),
+        "UNMAP left the record with no page listed"
+    );
+
+    let _ = sched::delete_current_capability(space_slot);
+    let _ = sched::reclaim_region(space_region);
+    crate::memory_region::destroy(frame_region);
+}
