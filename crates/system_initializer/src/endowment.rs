@@ -244,6 +244,16 @@ pub struct BootEndowment {
     ///
     /// Name: provisional, milestone 1063's lane, 2026-11-11 (UTC).
     pub self_test_screen: u64,
+    /// **The filesystem disk, unmounted** (milestone 811 (the boot services leave the kernel)): a
+    /// second virtio disk's transport (`WRITE | GRANT`), its interrupt (`READ | GRANT`) and its DMA
+    /// run (the rings page, then the transfer pages, `READ | WRITE | GRANT`), with the run's own
+    /// physical base written in its first page. Granted instead of [`fs_ep`](Self::fs_ep) on a boot
+    /// with that disk, and then [`boot`](crate::boot) starts the block driver and the filesystem
+    /// server in its supervision tree, passes these to it, and deletes its copies. Empty slots on
+    /// every other boot.
+    ///
+    /// Name: provisional, minted 2026-11-29 (UTC) by lane/811-supervision-on-boot.
+    pub file_system_disk: [u64; 3],
     /// **Capabilities the kernel granted that the interactive system never uses**, deleted before
     /// anything is built. Empty on riscv64; on aarch64 the kernel's report endpoint and a test SGI,
     /// which exist because that boot path is shared with the test roles.

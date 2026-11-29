@@ -29,8 +29,8 @@ path = "src/lib.rs"
 # subsystems) ruling on whether nife ships `rsext4`, which stays open. Taken from partsfoundry/rsext4,
 # the fork that carries nife's fixes until upstream releases them (ruled 2026-11-23 UTC), pinned
 # by `rev` under §305 (git dependencies are allowed on `nifeos/*` only, pinned to a landed
-# commit), because `expected.txt` and `write-expected.txt` describe what that commit reads and
-# writes; a bump re-measures them.
+# commit), because the four expected files (`expected.txt`, `write-expected.txt` and their
+# `server-` twins) describe what that commit reads and writes; a bump re-measures them.
 # Default features off: the reader needs no `std` integration from the crate, and the defaults
 # would add nothing the oracle reads.
 [dependencies]

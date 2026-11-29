@@ -4,8 +4,8 @@ Architecture: aarch64, riscv64, x86_64
 
 The defect is the progenitor keeping the construction budget it is supposed to give away: one
 line deleted from `root_supervisor`, the `capability_delete(ROOT_UT)` that drops the untyped itself.
-Everything else runs unchanged, including the four wiring capabilities it still deletes and the
-two proof attempts immediately below, which now succeed.
+Everything else runs unchanged, including the wiring capabilities it still deletes and the two
+proof attempts immediately below, which now succeed.
 
 Expected to fail: `assert_eq!(dropped[1], 1, "progenitor still built a page or a kernel object
 after deleting its untyped: the authority was not actually dropped")`. Confirmed red on
@@ -36,13 +36,12 @@ both are `replayable` against the kernel-side defect this refused.
 Replayed on all three ISAs. The hunk is portable code, so one patch serves every leg. On 2026-10-03 (UTC), `cargo xtask test --arch riscv64 --test the_root_supervisor_drops_its_construction_authority_and_cannot_build_again` and the same with `--arch x86_64` both came back red at `system_tests/src/user/authority_tests.rs:167`, the assertion this record predicts, which is where aarch64 was already red.
 
 diff --git a/components/src/root_supervisor.rs b/components/src/root_supervisor.rs
-index e46d7d5d..b2c84cf1 100644
 --- a/components/src/root_supervisor.rs
 +++ b/components/src/root_supervisor.rs
-@@ -159,7 +159,6 @@ pub extern "C" fn _start(_a0: u64, initial_ramdisk_len: u64, _a2: u64) -> ! {
-     for c in [req, rep, childfault, sp_ut] {
-         capability_delete(c);
+@@ -152,7 +152,6 @@
+         capability_delete(pair.rep);
      }
+     capability_delete(childfault);
 -    capability_delete(ROOT_UT);
  
      // And prove it, from the inside, on the two primitives that build things: retype a page, and

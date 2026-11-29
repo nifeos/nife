@@ -140,14 +140,20 @@ pub(super) struct Channels {
     /// shell could not hold this instead. Unused on every boot that launches no such session.
     pub(super) boot_terminal: u64,
     /// **The console's request endpoint** (milestone 1180 (the boot takes its DHCP lease when it
-    /// comes)), on a boot with a network: the lease's lines are sent on it as kernel lines are.
-    /// Never received on.
-    pub(super) console: Option<u64>,
+    /// comes)): the lease's lines and the supervision tree's reports are sent on it as kernel lines
+    /// are. Never received on.
+    pub(super) console: u64,
     /// **The display devices' verdict and the session's measured images** (milestone 632
     /// (provisional)): `held` is false on every boot whose shell got no gpu grants, and then a
     /// `graphical_terminal` request is refused below. The shell, not this process, holds the caps between
     /// boot and launch.
     pub(super) screen: GraphicalTerminalCapabilities,
+    /// **Messages the spawn endpoint carried before this loop ran** (milestone 811 (the boot
+    /// services leave the kernel)), `(badge, w0, w1)`: whatever came while the progenitor waited for
+    /// the file service to be ready, taken first, as if it had come now.
+    ///
+    /// Name: provisional, minted 2026-11-29 (UTC) by lane/811-supervision-on-boot.
+    pub(super) early: [Option<(u64, u64, u64)>; EARLY_MAXIMUM],
 }
 
 /// The file service, as the progenitor holds it for the life of the boot.
@@ -196,6 +202,9 @@ pub(super) fn spawn_service(
         disk_mapped: false,
         spawn: SpawnEndpoint::new(spawn_ep, files, lease),
     };
+    for (badge, w0, w1) in service.c.early.into_iter().flatten() {
+        service.spawn.take_early(badge, w0, w1);
+    }
     loop {
         service.serve();
     }
