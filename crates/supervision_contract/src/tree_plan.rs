@@ -139,8 +139,9 @@ pub struct Supervised {
     /// Pages in each instance's region: its segments, stack, tables, thread, and its heap when it
     /// holds [`Source::OwnRegion`].
     pub instance_pages: u64,
-    /// Pages its spawner's budget holds. A reap returns an instance's region, so this bounds the
-    /// instances alive at once, not the restarts.
+    /// Pages its spawner's budget holds. The spawner splits all but `instance_pages` off first for
+    /// its own scratch tables, and a reap returns an instance's region, so this bounds the
+    /// instances alive at once (one), not the restarts.
     pub budget_pages: u64,
     /// Stack pages each instance gets, at least one.
     pub stack_pages: u64,

@@ -37,10 +37,10 @@ const ROOT_BUDGET_PAGES: u64 = 704;
 /// Each instance of the crasher: segments, stack, tables and thread.
 const CRASHER_INSTANCE_PAGES: u64 = 48;
 
-/// Each crasher spawner's budget: room for every instance the supervisor's restart limit allows
-/// (three) and the spawner's scratch tables. A reaped instance gives its pages back only from the
-/// top of the budget's watermark, and the scratch tables the first build takes sit above it.
-const CRASHER_BUDGET_PAGES: u64 = 4 * CRASHER_INSTANCE_PAGES;
+/// Each crasher spawner's budget: one instance and the spawner's scratch tables. The spawner
+/// splits its scratch off first, so each reaped instance is the topmost child and gives all of its
+/// pages back; every restart the supervisor's limit allows fits in this.
+const CRASHER_BUDGET_PAGES: u64 = CRASHER_INSTANCE_PAGES + 32;
 
 user_mode_runtime::program_entry!(start);
 

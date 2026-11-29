@@ -66,12 +66,22 @@ fn start(index: u64, _a1: u64, _a2: u64) -> ! {
     let Ok(elf) = static_elf::Elf::parse(image) else {
         process_builder::fail()
     };
+    // Our scratch window's tables are retyped from what we build with as our own. Split off first,
+    // they sit below every instance, so each instance is the budget's topmost child and its reap
+    // returns all of its pages (§16's return is LIFO). Retyped from the budget itself, they would
+    // land above the first instance and strand its pages when it is reaped.
+    let Ok(scratch) = process_builder::memory_region_split(
+        BUDGET,
+        program.budget_pages.saturating_sub(program.instance_pages),
+    ) else {
+        process_builder::fail()
+    };
 
     loop {
         let (operation, attempt, label) = receive(REQ);
         match operation {
             REQ_BUILD => {
-                let ok = build(&elf, &program, attempt, label);
+                let ok = build((&elf, scratch), &program, attempt, label);
                 send(REP, if ok { REP_BUILT } else { REP_FAILED }, 0, 0);
             }
             _ => {
@@ -91,19 +101,29 @@ fn start(index: u64, _a1: u64, _a2: u64) -> ! {
 /// asking the kernel) as amended 2026-10-04). We keep nothing afterwards: the TCB capability is not the
 /// thread, and the region capability is not the reap (§32 (a supervisor may collect a corpse
 /// without being able to build one)). See nifeos/record:notes/trusted-init/supervision-tree.md.
-fn build(elf: &static_elf::Elf, program: &Supervised, attempt: u64, label: u64) -> bool {
+fn build(
+    (elf, scratch): (&static_elf::Elf, u64),
+    program: &Supervised,
+    attempt: u64,
+    label: u64,
+) -> bool {
     let labelled = badge(CHILDFAULT, label);
     if labelled < 0 {
         return false; // a zero label, which BADGE refuses, or a full capability table
     }
     let labelled = labelled as u64;
-    let built = build_labelled(elf, program, attempt, labelled);
+    let built = build_labelled((elf, scratch), program, attempt, labelled);
     capability_delete(labelled);
     built
 }
 
 /// [`build`] with the labelled supervision capability already minted in slot `fault`.
-fn build_labelled(elf: &static_elf::Elf, program: &Supervised, attempt: u64, fault: u64) -> bool {
+fn build_labelled(
+    (elf, scratch): (&static_elf::Elf, u64),
+    program: &Supervised,
+    attempt: u64,
+    fault: u64,
+) -> bool {
     let Ok(region) = process_builder::memory_region_split(BUDGET, program.instance_pages) else {
         return false;
     };
@@ -127,7 +147,7 @@ fn build_labelled(elf: &static_elf::Elf, program: &Supervised, attempt: u64, fau
         );
     }
     let Ok(child) = process_builder::build_child(
-        BUDGET,
+        scratch,
         region,
         elf,
         &ChildEndowment {
