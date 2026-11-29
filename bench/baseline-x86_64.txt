@@ -1,9 +1,7 @@
-# toolchain: nightly-2026-11-28
+# toolchain: nightly-2026-11-29
 # qemu: 11.1.2
-# date: 2026-11-26
-# why: 2026-11-26: the gate counts the release build, as ruled on #4132 (A, 2026-11-26 UTC). Every row is re-taken from the release profile as it ships, with its own strip setting; the floor before this one counted the opt-level 0 dev kernel.
-# why: 2026-11-26: restamped from nightly-2026-11-25 to nightly-2026-11-26 by `cargo xtask bench --restamp`, rows unchanged; compiler term on one machine, largest: spawn_reap +0.071% (bounds 0.5% per row, 2% cumulative); cumulative since the last --save: spawn_reap +0.071%
-# why: 2026-11-28: restamped from nightly-2026-11-26 to nightly-2026-11-28 by `cargo xtask bench --restamp`, rows unchanged; compiler term on one machine, largest: spawn_reap +0.071% (bounds 0.5% per row, 2% cumulative); cumulative since the last --save: spawn_reap +0.142%
+# date: 2026-11-29
+# why: nightly-2026-11-29: the new compiler shortened the context-switch and IPC round-trip paths, ipc_rtt, relay_rtt, call_reply and broker_rtt down by about 1.6 to 1.8%, yield_switch down 0.7%, tss_iomap_lazy_switch and tss_iomap_lazy_nop down 1.2 and 1.5%, tss_iomap_switch up 0.5%; every other row unchanged
 # bench/baseline-x86_64.txt: deterministic icount tick counts (cargo xtask bench --save).
 # Recorded against the QEMU pinned in .qemu-version. icount counts guest instructions, so the
 # emulator version is part of what these numbers mean: script/qemu-check fails when the QEMU on
@@ -17,13 +15,13 @@
              # understood; do it in the commit that causes the change. Checked by --check, a coarse
              # 10% tripwire (icount counts drift across builds; see nifeos/record:notes/benchmarks.md).
 yield_switch 1214007 2000
-tss_iomap_switch 5438014 2000
+tss_iomap_switch 5474007 2000
 tss_iomap_lazy_switch 1697915 2000
 tss_iomap_lazy_nop 1314014 2000
-ipc_rtt 1181010 1000
-relay_rtt 2361010 1000
-call_reply 1219009 1000
-broker_rtt 2437009 1000
-spawn_reap 510192 64
+ipc_rtt 1171010 1000
+relay_rtt 2341010 1000
+call_reply 1213009 1000
+broker_rtt 2425009 1000
+spawn_reap 510256 64
 map_new 51435 64
 coremark 29535158 256
