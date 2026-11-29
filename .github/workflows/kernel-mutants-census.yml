@@ -72,6 +72,11 @@ name: kernel mutants (rolling census)
 # BUGS: no tier restarts a machine. Only swish-check's reboot phase invokes `Reboot::REBOOT` and
 #   waits for the second boot, and this census runs the kernel and system tiers, so a mutant that
 #   stops the method restarting survives here. Its triage row is a gap housed in this section.
+#
+# BUGS: a slice routes by path, so an item gated to one architecture outside `arch/` (say
+#   `#[cfg(target_arch = "x86_64")]` in revoke.rs) is mutated on aarch64, where it is not
+#   compiled. The mutant builds, no test can reach it, and it survives. Its triage row is a gap
+#   housed here until the plan routes such an item to the architecture that compiles it.
 
 on:
   schedule:
