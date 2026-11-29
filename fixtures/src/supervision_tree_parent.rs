@@ -74,6 +74,7 @@ fn start(_a0: u64, initial_ramdisk_len: u64, _a2: u64) -> ! {
         grants: &[Grant {
             source: Source::Report,
             rights: moho_abi::rights::WRITE,
+            badge: 0,
         }],
         maps: &[],
         image: crasher,
