@@ -8492,17 +8492,14 @@ redoxfs_server/src/block.rs::new
 
 redoxfs_server/src/crash.rs
 
-redoxfs_server/src/crash.rs::Damage
 
 redoxfs_server/src/crash.rs::MemIo
 
 redoxfs_server/src/crash.rs::Recording
 
-redoxfs_server/src/crash.rs::Write
 
 redoxfs_server/src/crash.rs::blank_image
 
-redoxfs_server/src/crash.rs::damaged_image
 
 redoxfs_server/src/crash.rs::header_at
 

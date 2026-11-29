@@ -30,7 +30,8 @@
 
 use redoxfs::{FileSystem, HEADER_RING, Node, TreePtr};
 use redoxfs_server::crash::{
-    Damage, MemIo, Recording, Write, blank_image, damaged_image, header_at, only_this_generation,
+    Damage, MemIo, Recording, Write, blank_image, damaged_image, header_at, is_commit,
+    only_this_generation,
 };
 use redoxfs_server::{BLOCK, BlockDisk, NameCopy, Server};
 /// A fixed name as the [`NameCopy`] every `Server` verb takes; the server copies a client's names
@@ -304,7 +305,7 @@ fn next_commit_slot(log: &[Write], landed: usize) -> u64 {
     log[landed..]
         .iter()
         .chain(log[..landed].iter().rev())
-        .find(|w| w.is_commit())
+        .find(|w| is_commit(w))
         .expect("the workload committed at least once")
         .block
 }
@@ -324,7 +325,7 @@ fn a_power_cut_at_every_write_recovers_a_state_that_really_existed() {
         log,
         states,
     } = record_workload();
-    let commits = log.iter().filter(|w| w.is_commit()).count();
+    let commits = log.iter().filter(|w| is_commit(w)).count();
     assert!(
         commits >= states.len() - 1,
         "each operation commits at least once: {commits} commits for {} operations",
@@ -538,7 +539,7 @@ fn a_torn_commit_is_a_header_the_engine_rejects() {
     let (i, last_commit) = log
         .iter()
         .enumerate()
-        .rfind(|(_, w)| w.is_commit())
+        .rfind(|(_, w)| is_commit(w))
         .expect("the workload committed");
     let slot = last_commit.block;
     assert!(slot < HEADER_RING, "a commit writes into the header ring");
@@ -568,7 +569,7 @@ fn a_torn_commit_is_a_header_the_engine_rejects() {
     // makes "step back a generation" a real step rather than a relabelling of the same state.
     let previous = log[..i]
         .iter()
-        .rfind(|w| w.is_commit())
+        .rfind(|w| is_commit(w))
         .expect("the workload committed more than once");
     assert!(
         header_at(&torn, previous.block).valid(),
