@@ -14,9 +14,6 @@
 //!
 //! Name: provisional, minted 2026-11-29 (UTC) by lane milestone/1113-virtio-register-map-test.
 
-// The tables are the reference; a value the tests of this crate do not use is still the specification's.
-#![allow(dead_code)]
-
 extern crate std;
 
 use std::vec::Vec;
@@ -24,6 +21,8 @@ use std::vec::Vec;
 /// The memory-mapped register map, virtio 1.2 section 4.2.2, Table 4.1. Every register is 32 bits
 /// wide and accessed as one 32-bit word (section 4.2.2: "all register values are organized as
 /// Little Endian").
+// The table is the reference: a value no test of this crate reads is still the specification's.
+#[allow(dead_code)]
 pub(crate) mod mmio {
     /// `MagicValue`, offset 0x000, read-only.
     pub(crate) const MAGIC_VALUE: u64 = 0x000;
@@ -101,6 +100,7 @@ pub(crate) mod feature {
     /// `VIRTIO_F_ACCESS_PLATFORM`, bit 33 (section 6).
     pub(crate) const ACCESS_PLATFORM_BIT: u32 = 33;
     /// `VIRTIO_F_RING_PACKED`, bit 34 (section 6).
+    #[allow(dead_code)] // The packed ring is not used by nife; the bit is the specification's.
     pub(crate) const RING_PACKED_BIT: u32 = 34;
     /// `VIRTIO_BLK_F_BLK_SIZE`, bit 6 (section 5.2.3).
     pub(crate) const BLOCK_BLK_SIZE_BIT: u32 = 6;
@@ -119,6 +119,8 @@ pub(crate) mod feature {
 }
 
 /// The split virtqueue, virtio 1.2 section 2.7.
+// The table is the reference: a value no test of this crate reads is still the specification's.
+#[allow(dead_code)]
 pub(crate) mod split_virtqueue {
     /// A descriptor is 16 bytes (section 2.7.5): `le64 addr; le32 len; le16 flags; le16 next`.
     pub(crate) const DESCRIPTOR_BYTES: u64 = 16;
@@ -192,6 +194,8 @@ pub(crate) mod common_configuration {
 }
 
 /// The block device, virtio 1.2 section 5.2.
+// The table is the reference: a value no test of this crate reads is still the specification's.
+#[allow(dead_code)]
 pub(crate) mod block {
     /// The device ID of a block device (section 5, Table 5.1: 2).
     pub(crate) const DEVICE_ID: u32 = 2;
@@ -217,6 +221,8 @@ pub(crate) mod block {
 }
 
 /// The network device, virtio 1.2 section 5.1.
+// The table is the reference: a value no test of this crate reads is still the specification's.
+#[allow(dead_code)]
 pub(crate) mod net {
     /// The device ID of a network card (section 5, Table 5.1: 1).
     pub(crate) const DEVICE_ID: u32 = 1;
