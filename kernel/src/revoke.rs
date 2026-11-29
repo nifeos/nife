@@ -1176,6 +1176,42 @@ mod tests {
         crate::memory::free(page_frames::PageFrame::from_physical_address(page));
     }
 
+    /// A mapping executable by the kernel alone still completes a writable-and-executable pair: a
+    /// page the space maps writable is refused at a second address as `kernel_code`, exactly as it
+    /// is as `user_code`. The shortcut that skips the scan is for flags that can complete no pair,
+    /// and kernel-executable flags can.
+    #[test_case]
+    fn a_kernel_executable_alias_of_a_writable_page_is_refused() {
+        let mut space = AddressSpace::new(2).expect("no space");
+        let page = crate::memory::alloc().expect("no frame").physical_address();
+        let (writable, alias) = (0x40_0000u64, 0x80_0000u64);
+        space
+            .map_physical(
+                writable,
+                page,
+                Flags::user_data(),
+                PageMapSource::NoCapability,
+            )
+            .expect("map the page writable");
+        assert_eq!(
+            space.map_physical(
+                alias,
+                page,
+                Flags::kernel_code(),
+                PageMapSource::NoCapability
+            ),
+            Err(page_tables::MapError::WritableAndExecutable),
+            "a kernel-executable alias of a writable page was not refused as the pair",
+        );
+        assert!(
+            mmu::translate_at(space.root(), alias).is_none(),
+            "the refused alias was mapped"
+        );
+
+        revoke_page_frame(page);
+        crate::memory::free(page_frames::PageFrame::from_physical_address(page));
+    }
+
     /// Destroying a region unmaps its pages, then reclaims them: the mapping is gone and the
     /// region's frames come back to the allocator.
     #[test_case]
@@ -1240,6 +1276,50 @@ mod tests {
             crate::memory_region::usage(0).map(|(_, p)| p).unwrap_or(0),
         );
 
+        crate::memory::free(page_frames::PageFrame::from_physical_address(shared));
+    }
+
+    /// `list_mapping` walks a full log page and the one after it: a space with more mappings than
+    /// one log page holds lists every one exactly once. Only the head of a chain is ever partly
+    /// filled, so the pages behind it are full, and a walk that read one slot past a page's used
+    /// count would index past the end of a full one.
+    #[test_case]
+    fn a_listing_crosses_a_full_log_page() {
+        const MAPPINGS: u64 = LOG_ENTRIES as u64 + 30;
+        let mut space = AddressSpace::new(8).expect("no space");
+        let count = |root| {
+            let (mut cursor, mut listed) = (0, 0u64);
+            while let Listing::Entry(next, _) = list_mapping(root, cursor) {
+                listed += 1;
+                cursor = next;
+                assert!(
+                    listed <= MAPPINGS + LOG_ENTRIES as u64,
+                    "the listing did not end"
+                );
+            }
+            listed
+        };
+        // A new space already maps its current-CPU page; the aliases are counted past it.
+        let before = count(space.root());
+        let shared = crate::memory::alloc().expect("no frame").physical_address();
+        for i in 0..MAPPINGS {
+            space
+                .map_physical(
+                    0x40_0000 + i * page_frames::FRAME_BYTES,
+                    shared,
+                    Flags::user_read_only_data(),
+                    PageMapSource::NoCapability,
+                )
+                .expect("map an alias");
+        }
+
+        assert_eq!(
+            count(space.root()),
+            before + MAPPINGS,
+            "the listing missed mappings past a full log page"
+        );
+
+        revoke_page_frame(shared);
         crate::memory::free(page_frames::PageFrame::from_physical_address(shared));
     }
 }

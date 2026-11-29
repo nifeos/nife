@@ -489,3 +489,149 @@ fn unmap_answers_0_when_only_one_half_finds_something() {
     let _ = sched::reclaim_region(space_region);
     crate::memory_region::destroy(frame_region);
 }
+
+/// **A `Reboot` capability answers `BadMethod` for any method but `REBOOT`.** `REBOOT` itself
+/// restarts the machine, which a kernel test cannot survive; the refusal is the half of the
+/// handler a test can watch, and a handler that answered 0 to everything would also never restart.
+#[test_case]
+fn a_reboot_capability_refuses_an_unknown_method() {
+    let slot = sched::grant(crate::capability_object::reboot_capability(
+        crate::capability_object::INTERFACE_RIGHTS,
+    ))
+    .expect("grant the reboot capability");
+    let mut trap = TrapFrame::for_user_entry(0, 0, [0, 0, 0]);
+    assert_eq!(
+        invoke(&mut trap, slot, moho_abi::reboot::REBOOT + 1, 0, 0, 0),
+        Err(Error::BadMethod),
+        "a Reboot capability answered a method it does not have",
+    );
+    let _ = sched::delete_current_capability(slot);
+}
+
+/// **`MAP_INTO` answers `OutOfMemory` when the space's region cannot pay for what the map needs.**
+/// The space's region is one page, which its root takes, so the first map finds no page for a
+/// table or a record. That refusal is the region's budget, not the address, and a caller told
+/// `BadPointer` would look for the fault in the wrong place.
+#[test_case]
+fn map_into_a_space_whose_region_is_spent_is_out_of_memory() {
+    let space_region = crate::memory_region::create(1).expect("no space region");
+    let name = crate::user::user_address_space_create(space_region).expect("no address space");
+    let root = crate::user::user_address_space_root(name).expect("no root");
+    let space_slot = sched::grant(crate::capability_object::address_space_capability(
+        name,
+        crate::capability_object::INTERFACE_RIGHTS,
+    ))
+    .expect("grant the address space");
+    let frame_region = crate::memory_region::create(1).expect("no frame region");
+    let page = crate::memory_region::retype_page(frame_region).expect("no frame");
+    let frame_slot = sched::grant(crate::capability_object::page_frame_capability(
+        page,
+        crate::capability_object::INTERFACE_RIGHTS,
+    ))
+    .expect("grant the frame");
+
+    let va = 0x40_0000u64;
+    let mut trap = TrapFrame::for_user_entry(0, 0, [0, 0, 0]);
+    assert_eq!(
+        invoke(
+            &mut trap,
+            space_slot,
+            moho_abi::address_space::MAP_INTO,
+            va,
+            frame_slot,
+            moho_abi::address_space::MAP_READ_WRITE,
+        ),
+        Err(Error::OutOfMemory),
+        "a map the space's region could not pay for was not refused as OutOfMemory",
+    );
+    assert!(
+        mmu::translate_at(root, va).is_none(),
+        "the refused map left a page mapped"
+    );
+
+    let _ = sched::delete_current_capability(space_slot);
+    let _ = sched::delete_current_capability(frame_slot);
+    let _ = sched::reclaim_region(space_region);
+    crate::memory_region::destroy(frame_region);
+}
+
+/// **A rolled-back run forgets the record of every page it unmapped, not only the first.** A
+/// three-page `MAP_INTO` meets a squatter at its third page, so the rollback undoes two. A record
+/// it left behind would name the run's second page at an address the space then maps to another
+/// page, and revoking the run would unmap that other page through the stale record.
+#[test_case]
+fn a_rolled_back_run_leaves_no_record_past_its_first_page() {
+    let mut trap = TrapFrame::for_user_entry(0, 0, [0, 0, 0]);
+    let space_region = crate::memory_region::create(16).expect("no space region");
+    let name = crate::user::user_address_space_create(space_region).expect("no address space");
+    let root = crate::user::user_address_space_root(name).expect("no root");
+    let space_slot = sched::grant(crate::capability_object::address_space_capability(
+        name,
+        crate::capability_object::INTERFACE_RIGHTS,
+    ))
+    .expect("grant the address space");
+
+    let frame_region = crate::memory_region::create(8).expect("no frame region");
+    let base = crate::memory_region::retype_page(frame_region).expect("retype 0");
+    let second = crate::memory_region::retype_page(frame_region).expect("retype 1");
+    let third = crate::memory_region::retype_page(frame_region).expect("retype 2");
+    assert_eq!(
+        (second, third),
+        (
+            base + page_tables::PAGE_SIZE,
+            base + 2 * page_tables::PAGE_SIZE
+        ),
+        "run must be contiguous"
+    );
+    let frame_slot = sched::grant(crate::capability_object::page_frame_run_capability(
+        base,
+        crate::capability_object::page_frame_run_len(3),
+        crate::capability_object::INTERFACE_RIGHTS,
+    ))
+    .expect("grant the run");
+
+    let va = 0x40_0000u64;
+    let squatter = crate::memory_region::retype_page(frame_region).expect("retype squatter");
+    crate::user::user_address_space_map(
+        name,
+        va + 2 * page_tables::PAGE_SIZE,
+        squatter,
+        page_tables::Flags::user_data(),
+        crate::revoke::PageMapSource::NoCapability,
+    )
+    .expect("the squatter maps");
+    assert_eq!(
+        invoke(
+            &mut trap,
+            space_slot,
+            moho_abi::address_space::MAP_INTO,
+            va,
+            frame_slot,
+            moho_abi::address_space::MAP_READ_WRITE,
+        ),
+        Err(Error::BadPointer),
+        "MAP_INTO over an occupied third page must refuse",
+    );
+
+    // The space maps another page where the run's second page was, then the run is revoked.
+    let other = crate::memory_region::retype_page(frame_region).expect("retype other");
+    crate::user::user_address_space_map(
+        name,
+        va + page_tables::PAGE_SIZE,
+        other,
+        page_tables::Flags::user_data(),
+        crate::revoke::PageMapSource::NoCapability,
+    )
+    .expect("the other page maps");
+    crate::revoke::revoke_page_frame_run(base, 3);
+    assert_eq!(
+        mmu::translate_at(root, va + page_tables::PAGE_SIZE).map(|(phys, _)| phys),
+        Some(other),
+        "revoking the run unmapped another page through a record the rollback left behind",
+    );
+
+    let _ = sched::delete_current_capability(space_slot);
+    let _ = sched::delete_current_capability(frame_slot);
+    let _ = sched::reclaim_region(space_region);
+    crate::memory_region::destroy(frame_region);
+}
