@@ -174,7 +174,7 @@ impl Guest {
     /// lines the guest reported. The first two arguments are the disk under test; the report disk
     /// `report` follows it as the guest's second disk, and any further disks come after.
     /// A guest that never wrote its report returns its last console lines, marked `CONSOLE `.
-    fn boot(
+    pub(super) fn boot(
         &self,
         role: &str,
         disks: &[String],
@@ -234,7 +234,7 @@ impl Guest {
 
 /// A raw image as one virtio disk, with no discard and no write-zeroes, so the log holds only
 /// writes and flushes.
-fn raw_disk(path: &Path, id: &str, cache: &str) -> Vec<String> {
+pub(super) fn raw_disk(path: &Path, id: &str, cache: &str) -> Vec<String> {
     vec![
         format!(
             "-drive file={},format=raw,if=none,id={id},{cache}",
@@ -245,7 +245,7 @@ fn raw_disk(path: &Path, id: &str, cache: &str) -> Vec<String> {
 }
 
 /// The disk the workload runs on: `image` behind `blklogwrites`, which logs to `log`.
-fn logged_disk(image: &Path, log: &Path) -> Vec<String> {
+pub(super) fn logged_disk(image: &Path, log: &Path) -> Vec<String> {
     vec![
         format!(
             "-blockdev {{\"driver\":\"blklogwrites\",\"node-name\":\"logged\",\"file\":{{\"driver\":\"file\",\"filename\":\"{}\"}},\"log\":{{\"driver\":\"file\",\"filename\":\"{}\"}},\"log-sector-size\":512}}",
@@ -259,15 +259,15 @@ fn logged_disk(image: &Path, log: &Path) -> Vec<String> {
 
 /// A recorded workload: the writes in issue order, one per 4,096-byte block, and how many writes
 /// the device had seen at each flush.
-struct Log {
-    writes: Vec<Write>,
-    flushes: Vec<usize>,
+pub(super) struct Log {
+    pub(super) writes: Vec<Write>,
+    pub(super) flushes: Vec<usize>,
 }
 
 /// Read a `dm-log-writes` log as `blklogwrites` writes it: a super sector (magic, version, entry
 /// count, sector size), then per entry a header sector (sector, sectors, flags, data length) and
 /// its data. A write is split into blocks; a FUA write counts as a write and then a flush.
-fn parse_log(path: &Path) -> Log {
+pub(super) fn parse_log(path: &Path) -> Log {
     const MAGIC: u64 = 0x006a_7366_7773_6872;
     const FLUSH: u64 = 1;
     const FUA: u64 = 2;
@@ -335,7 +335,7 @@ impl Lost {
 }
 
 /// The blocks of ext4's journal inode in `image`, from `debugfs`.
-fn ext4_journal_blocks(image: &Path) -> HashSet<u64> {
+pub(super) fn ext4_journal_blocks(image: &Path) -> HashSet<u64> {
     let out = Command::new("debugfs")
         .args(["-R", "blocks <8>"])
         .arg(image)
@@ -502,7 +502,7 @@ fn parse_verdict(lines: &[String]) -> Verdict {
     Verdict::Clean(state)
 }
 
-fn write_sparse(path: &Path, image: &[u8]) {
+pub(super) fn write_sparse(path: &Path, image: &[u8]) {
     let _ = fs::remove_file(path);
     let file = File::create(path).unwrap();
     file.set_len(image.len() as u64).unwrap();
@@ -513,7 +513,7 @@ fn write_sparse(path: &Path, image: &[u8]) {
     }
 }
 
-fn sparse_file(path: &Path, bytes: u64) {
+pub(super) fn sparse_file(path: &Path, bytes: u64) {
     let _ = fs::remove_file(path);
     File::create(path).unwrap().set_len(bytes).unwrap();
 }
