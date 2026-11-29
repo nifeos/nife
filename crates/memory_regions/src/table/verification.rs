@@ -62,6 +62,7 @@ impl<const N: usize> RegionTable<N> {
             live,
             held,
         })
+        .ok()
     }
 }
 

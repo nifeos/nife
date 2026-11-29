@@ -104,6 +104,7 @@ pub fn create_process_from(region: u64, space: u64) -> Result<ProcessId, moho_ab
         let Some(pid) = sched
             .processes
             .insert_with_name(|_| ProcessPageAddress::new(phys))
+            .ok()
             .map(generational_table::EntryName::to_bits)
         else {
             crate::memory_region::release_object(region, crate::memory_region::ObjectKind::Process);

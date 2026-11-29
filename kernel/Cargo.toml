@@ -230,7 +230,7 @@ memory_regions = { version = "0.1.0", path = "../crates/memory_regions" }
 # *grants* a net server its listen ports, so it packs the grant with the same `listen_grant` the
 # server checks against rather than open-coding the layout of a word two programs must agree on.
 socket_contract = { version = "0.1.0", path = "../crates/socket_contract" }
-generational_table = { version = "0.1.0-pre.4", git = "https://github.com/partsfoundry/generational_table", rev = "b5243332a65255fb8549b20b586cc4b58674eefa" }
+generational_table = { version = "0.1.0-pre.6", git = "https://github.com/partsfoundry/generational_table", rev = "1216da7389fec6206b6338195276f4e9e3519634" }
 # The lock under `InterruptSafeMutualExclusionLock`: an Acquire compare-exchange and a Release store, written in
 # the
 # tree so loom can check them, the fourth retrofit of work_steal_slot's move. Its `unsafe` and what

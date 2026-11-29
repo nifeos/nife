@@ -199,7 +199,8 @@ impl Threads {
                 unsafe { crate::thread::initialize_capability_table(ptr) };
             }
             ThreadControlBlockPointer(ptr)
-        })?;
+        })
+        .ok()?;
         if !built {
             // `build` declined (no kernel stack), so the slot never held a Thread. `Table::remove`
             // drops only the stored pointer and bumps the generation; the page is the caller's
@@ -233,7 +234,7 @@ impl Threads {
             unsafe { crate::thread::initialize_capability_table(ptr) };
             ThreadControlBlockPointer(ptr)
         });
-        let name = name.map(EntryName::to_bits);
+        let name = name.ok().map(EntryName::to_bits);
         if let Some(name) = name {
             self.note_peak();
             self.mint_token(name);

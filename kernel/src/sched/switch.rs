@@ -1,4 +1,4 @@
-//! **The switch**: adopting the boot context as thread 0, the queue tokens a switch moves,
+//! **The switch**: adopting the boot context as the boot thread, the queue tokens a switch moves,
 //! `schedule` and the work `finish_switch` does on the far side, and the per-thread state
 //! installed on the core about to run a thread. See nifeos/record:notes/scheduler/switch.md.
 //!
@@ -6,7 +6,7 @@
 
 use super::*;
 
-/// Adopt the context we are already running in as thread 0, and create this core's idle thread.
+/// Adopt the context we are already running in as the boot thread, and create this core's idle thread.
 ///
 /// The boot thread has no stack of its own and no saved context; the first switch away from it
 /// writes one. Panics if a fresh table refuses an insert or the idle thread cannot be built. See
@@ -49,7 +49,8 @@ pub fn initialize() {
     let tables = sched
         .as_mut()
         .expect("the tables were just installed on this line");
-    // The first name a fresh table mints is 0 (slot 0, generation 0), so the boot thread is tid 0.
+    // The boot thread's id is the name the table returns for this first insert; nothing here or
+    // elsewhere assumes what word that is.
     let boot_tid = tables
         .threads
         .insert_with(|tid| {

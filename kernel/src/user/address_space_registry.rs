@@ -185,6 +185,7 @@ pub fn user_address_space_create(region: u64) -> Result<u64, moho_abi::Error> {
     let name = USER_SPACES
         .lock()
         .insert_with_name(|_| Registered { space, bound: None })
+        .ok()
         .map(generational_table::EntryName::to_bits);
     // On a refusal the closure is dropped uncalled, and `space`'s `Drop` forgets the root, frees
     // the ASID and gives the count back; the page stays spent on the caller's budget. Nothing is
@@ -430,6 +431,7 @@ pub fn readopt_user_address_space(space: AddressSpace) -> Option<u64> {
     USER_SPACES
         .lock()
         .insert_with_name(|_| Registered { space, bound: None })
+        .ok()
         .map(generational_table::EntryName::to_bits)
 }
 
@@ -475,7 +477,7 @@ mod tests {
 
         {
             let mut spaces = USER_SPACES.lock();
-            while spaces.insert_with_name(|_| placeholder()).is_some() {}
+            while spaces.insert_with_name(|_| placeholder()).is_ok() {}
         }
         let refused = user_address_space_create(region);
         loop {

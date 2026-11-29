@@ -62,6 +62,7 @@ pub fn create_timer_from(region: u64) -> Result<TimerId, moho_abi::Error> {
     let name = sched
         .timer_table
         .insert_with_name(|_| TimerPageAddress::new(phys))
+        .ok()
         .map(EntryName::to_bits);
     if name.is_none() {
         crate::memory_region::release_object(region, crate::memory_region::ObjectKind::Timer);

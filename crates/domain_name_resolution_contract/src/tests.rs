@@ -247,7 +247,7 @@ fn forgetting_a_badge_with_no_window_or_badge_zero_is_refused() {
 fn an_outcome_round_trips_and_a_kernel_error_is_not_one() {
     let o = Outcome {
         status: status::REFUSED,
-        detail: reject_code(domain_name_system::Reject::IdMismatch),
+        detail: reject_code(domain_name_system::ReplyError::IdMismatch),
         count: 0,
     };
     assert_eq!(Outcome::from_word(o.word()), Some(o));
@@ -309,17 +309,27 @@ fn an_unknown_transport_reply_decodes_as_a_network_step() {
 
 #[test]
 fn every_reject_has_its_own_code() {
-    use domain_name_system::{Error, Reject};
+    use domain_name_system::{Header, Query, ReplyError};
+    let truncated = Header::parse(&[]).unwrap_err();
+    // The name crate lets no other crate build a `ServerError`, so ask for one: the reply to a
+    // query, with the response bit set and response code 2 (server failure).
+    let query = Query::new(7, "a.test").unwrap();
+    let mut message = [0u8; 512];
+    let length = query.request(&mut message).unwrap();
+    message[2] |= 0x80;
+    message[3] |= 2;
+    let server_error = query.accept(&message[..length]).unwrap_err();
+    assert!(matches!(server_error, ReplyError::ServerError { .. }));
     let all = [
-        Reject::Malformed(Error::Truncated),
-        Reject::NotAResponse,
-        Reject::IdMismatch,
-        Reject::Truncated,
-        Reject::QuestionMismatch,
-        Reject::NoSuchName,
-        Reject::ServerError(2),
-        Reject::ChainTooLong,
-        Reject::NoIpv4Address,
+        ReplyError::Malformed(truncated),
+        ReplyError::NotAResponse,
+        ReplyError::IdMismatch,
+        ReplyError::Truncated,
+        ReplyError::QuestionMismatch,
+        ReplyError::NoSuchName,
+        server_error,
+        ReplyError::ChainTooLong,
+        ReplyError::NoIpv4Address,
     ];
     let mut codes: Vec<u8> = all.iter().map(|&r| reject_code(r)).collect();
     codes.sort_unstable();

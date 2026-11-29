@@ -33,7 +33,8 @@ fn zone_without_parsing(_text: &str) -> Result<Name, domain_name_system::Error> 
     if kani::any() {
         Ok(Name::root())
     } else {
-        Err(domain_name_system::Error::BadCharacter)
+        // Any refusal will do; the name crate lets no other crate build one, so take the header's.
+        Err(domain_name_system::Header::parse(&[]).unwrap_err())
     }
 }
 

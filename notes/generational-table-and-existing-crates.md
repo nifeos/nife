@@ -31,7 +31,7 @@ Each of these is a requirement some kernel code depends on today:
    const generic and a full table refuses an insert rather than growing.
 2. A `const fn new`. Every kernel table lives in a `static` behind a lock
    (`kernel/src/sched/ipc_tables.rs`), so the constructor must run at compile time.
-3. The first name in a fresh table is `0`. That is the boot thread's id. No table mints
+3. The boot thread's id is whatever name the table returns for the first insert. No table mints
    `u64::MAX` (`EntryName::NEVER_MINTED`), which is `cpu::NO_TID`.
 4. The slot index is reachable. `slot_of` returns it, because the thread table keeps control
    blocks in a parallel pool where pool slot *i* is table slot *i*.

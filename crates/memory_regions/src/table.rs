@@ -434,6 +434,7 @@ impl<const N: usize> RegionTable<N> {
             ceilings,
             live: Ceilings::ZERO,
         })
+        .ok()
     }
 
     /// Carve `pages` off `parent`'s unspent budget into a new child region and return the child's
@@ -466,7 +467,8 @@ impl<const N: usize> RegionTable<N> {
             held: [0; ObjectKind::COUNT],
             ceilings,
             live: Ceilings::ZERO,
-        })?;
+        })
+        .ok()?;
         // The insert filled a free slot and left every live one alone, so the parent still
         // resolves and the ceiling check above still holds.
         self.count_one_more(parent, Counted::Region);
