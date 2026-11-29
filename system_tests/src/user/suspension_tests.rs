@@ -119,7 +119,7 @@ fn a_suspended_user_thread_stands_still_and_resumes_with_its_registers() {
         [CODE_VA, STACK_VA + page_frames::FRAME_BYTES, given],
     )
     .expect("CONFIGURE");
-    sched::start_thread_control_block(tid, [VA, 0, 0]).expect("start");
+    sched::start_thread_control_block(tid, [VA, 0, 0, 0]).expect("start");
     assert!(
         wait_for(5, || word(page, 0) > 1000),
         "the spinner never ran"

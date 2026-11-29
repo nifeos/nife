@@ -207,7 +207,7 @@ pub fn spawn(
         aspace,
     )
     .map_err(|_| "could not configure the child")?;
-    crate::sched::start_thread_control_block(tid, [0; 3])
+    crate::sched::start_thread_control_block(tid, [0; 4])
         .map_err(|_| "could not start the child")?;
     Ok(tid)
 }

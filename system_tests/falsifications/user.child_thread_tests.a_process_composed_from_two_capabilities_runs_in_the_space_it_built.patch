@@ -26,7 +26,7 @@ diff --git a/kernel/src/system_call/thread_control_block.rs b/kernel/src/system_
              if !rights.allows(Rights::WRITE) {
                  return Err(Error::NotPermitted);
              }
--            sched::start_thread_control_block(tid, [a0, a1, a2])?; // the child's x0, x1, x2 (19d/19e)
+-            sched::start_thread_control_block(tid, [a0, a1, a2, frame.arg(5)])?; // the four start words
 +            let _ = (tid, a0, a1, a2);
              Ok(0)
          }

@@ -131,7 +131,7 @@ thread_trampoline:
 
 # Where a brand-new USER thread begins: the U-mode mirror of thread_trampoline.
 # Context::for_user_thread faked a frame whose ra points here, with s0 = the U-mode entry, s1 = the
-# user sp, and s2..s4 = the child's initial a0..a2. The portable `user_thread_entry` reaps our
+# user sp, and s2..s5 = the child's initial a0..a3. The portable `user_thread_entry` reaps our
 # predecessor and drops to U-mode.
 #
 # RESERVE THE TRAP FRAME BEFORE THE FIRST RUST FRAME EXISTS (milestone 71). We arrive with
@@ -156,7 +156,8 @@ user_entry_trampoline:
     mv   a2, s2            # the child's initial a0
     mv   a3, s3            # ...a1
     mv   a4, s4            # ...a2
-    call user_thread_entry # extern "C" fn(u64, u64, u64, u64, u64) -> !  -- never returns
+    mv   a5, s5            # ...a3
+    call user_thread_entry # extern "C" fn(u64, u64, u64, u64, u64, u64) -> !  -- never returns
 1:  wfi
     j    1b
     .cfi_endproc

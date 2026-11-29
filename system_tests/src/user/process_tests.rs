@@ -287,12 +287,12 @@ fn two_threads_of_one_process_share_its_space_its_table_and_an_address_wait() {
     );
 
     let flags = PRIVATE | WIDTH_32_BITS;
-    sched::start_thread_control_block(waiter, [0, VA, flags]).expect("start the waiter");
+    sched::start_thread_control_block(waiter, [0, VA, flags, 0]).expect("start the waiter");
     assert!(
         wait_for(5, || sched::address_wait_waiters(space, VA) == 1),
         "the waiter never parked on the shared word",
     );
-    sched::start_thread_control_block(waker, [0, VA, flags]).expect("start the waker");
+    sched::start_thread_control_block(waker, [0, VA, flags, 0]).expect("start the waker");
     assert!(
         wait_for(5, || !sched::is_thread_present(waker)),
         "the waker never ended itself with SYSTEM_CALL_EXIT_THREAD",
@@ -366,9 +366,9 @@ fn a_members_exit_ends_its_process_and_the_supervisor_hears() {
         Some(FAULT_RENDEZVOUS_SLOT),
     )
     .expect("insert the supervision endpoint");
-    sched::start_thread_control_block(spinner, [0; 3]).expect("start the spinner");
+    sched::start_thread_control_block(spinner, [0; 4]).expect("start the spinner");
     let (exiter, exiter_tcb) = join(region, process, 1, STACK_B_VA);
-    sched::start_thread_control_block(exiter, [0; 3]).expect("start the exiter");
+    sched::start_thread_control_block(exiter, [0; 4]).expect("start the exiter");
 
     // Bounded first, so a process the exit failed to end fails here rather than parking this test
     // in a receive nothing will ever answer.
@@ -462,8 +462,8 @@ fn each_member_of_a_process_has_its_own_current_cpu_page() {
         Ok(below as i64),
         "the second member's page is not the slot below"
     );
-    sched::start_thread_control_block(a, [0; 3]).expect("start");
-    sched::start_thread_control_block(b, [0; 3]).expect("start");
+    sched::start_thread_control_block(a, [0; 4]).expect("start");
+    sched::start_thread_control_block(b, [0; 4]).expect("start");
 
     let online = crate::smp::online_harts_mask();
     let ((a_phys, a_view), (b_phys, b_view)) = (
@@ -492,7 +492,7 @@ fn each_member_of_a_process_has_its_own_current_cpu_page() {
     let (exiter, exiter_tcb, exiter_page) = try_join(region, process, 1, STACK_B_VA);
     let third = below - page_frames::FRAME_BYTES;
     assert_eq!(exiter_page, Ok(third as i64), "the third member's page");
-    sched::start_thread_control_block(exiter, [0; 3]).expect("start");
+    sched::start_thread_control_block(exiter, [0; 4]).expect("start");
     assert!(
         wait_for(5, || !sched::is_thread_present(exiter)),
         "the exiter never left"
@@ -631,7 +631,7 @@ fn a_process_refuses_what_its_contract_refuses() {
         "DESTROY refused"
     );
     assert_eq!(
-        sched::start_thread_control_block(b, [0; 3]),
+        sched::start_thread_control_block(b, [0; 4]),
         Err(Error::Gone),
         "a member of an ended process started",
     );
@@ -663,7 +663,7 @@ fn a_destroyed_region_ends_the_process_in_it_and_its_members() {
     let (space, _) = lay_out(region, &[SPINNER]);
     let (process, pid) = create_process(region, space);
     let (member, member_tcb) = join(threads, process, 0, STACK_VA);
-    sched::start_thread_control_block(member, [0; 3]).expect("start");
+    sched::start_thread_control_block(member, [0; 4]).expect("start");
     assert!(
         sched::reclaim_region(region).is_err(),
         "a region was reclaimed from under a process whose member still ran",
@@ -724,7 +724,7 @@ fn a_member_stranded_killed_on_an_address_wait_is_finished_and_reaped() {
         Ok(0),
         "CAPABILITY_INSERT into a member refused",
     );
-    sched::start_thread_control_block(waiter, [0, VA, PRIVATE | WIDTH_32_BITS]).expect("start");
+    sched::start_thread_control_block(waiter, [0, VA, PRIVATE | WIDTH_32_BITS, 0]).expect("start");
     assert!(
         wait_for(5, || sched::address_wait_waiters(space, VA) == 1),
         "the waiter never parked",

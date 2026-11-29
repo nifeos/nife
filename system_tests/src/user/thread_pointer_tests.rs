@@ -187,7 +187,7 @@ fn each_thread_reads_through_its_own_thread_pointer() {
         } else {
             (0, 0)
         };
-        sched::start_thread_control_block(tid, [VA + RESULT_OFFSET, slot_arg, value_arg])
+        sched::start_thread_control_block(tid, [VA + RESULT_OFFSET, slot_arg, value_arg, 0])
             .expect("start");
         *s = (tid, tcb, page);
     }

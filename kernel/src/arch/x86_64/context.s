@@ -107,7 +107,7 @@ thread_trampoline:
 .size thread_trampoline, . - thread_trampoline
 
 # The first-run landing pad for a USER thread. rbx = entry, rbp = user stack pointer,
-# r13..r15 = the child's first three arguments.
+# r13..r15 = the child's first three arguments, r12 = its fourth.
 #
 # THE REGISTERS HERE WERE WRONG UNTIL MILESTONE 161 AND NOTHING COULD HAVE CAUGHT IT. This read
 # r12, r13 and r14 while `Context::for_user_thread` wrote r13, r14 and r15, so a child would have
@@ -141,6 +141,7 @@ user_entry_trampoline:
     mov rdx, r13
     mov rcx, r14
     mov r8, r15
+    mov r9, r12
     xor rbp, rbp
     call user_thread_entry
 1:  hlt

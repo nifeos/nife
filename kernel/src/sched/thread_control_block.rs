@@ -136,7 +136,7 @@ pub fn supervise_current_thread(ep: RendezvousId, label: u64) {
 /// is not an embryo, and with `NotPermitted` one with no bound address space or no entry, since a
 /// half-built thread must never run; `Gone` for a member of an ended process. On success the
 /// thread gets its kernel stack and entry context and is placed by the power of two choices.
-pub fn start_thread_control_block(tid: ThreadId, args: [u64; 3]) -> Result<(), moho_abi::Error> {
+pub fn start_thread_control_block(tid: ThreadId, args: [u64; 4]) -> Result<(), moho_abi::Error> {
     // Built before `IPC_TABLES` is taken: it maps pages and allocates frames, which other cores'
     // IPC would wait behind (nifeos/record:notes/job-mix/null-system-call-under-load.md). Declared before the guard,
     // so a refusal releases the lock first; a missing stack is still reported after the checks.
@@ -178,7 +178,7 @@ pub fn start_thread_control_block(tid: ThreadId, args: [u64; 3]) -> Result<(), m
     }
     drop(table);
 
-    t.start_args = args; // the child's x0, x1, x2 (19d/19e)
+    t.start_args = args; // the child's four start words
     let Some(stack) = stack else {
         return Err(moho_abi::Error::OutOfMemory); // no kernel stack to be had
     };

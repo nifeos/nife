@@ -60,7 +60,7 @@ fn destroy_force_kills_a_runaway_and_reclaims_its_region() {
         aspace,
     )
     .expect("configure");
-    sched::start_thread_control_block(tid, [0; 3]).expect("start");
+    sched::start_thread_control_block(tid, [0; 4]).expect("start");
 
     // Let the runaway reach EL0, so the teardown is of a running thread, not an embryo.
     for _ in 0..8 {
@@ -208,7 +208,7 @@ fn child_blocked_on(
         aspace,
     )
     .expect("configure");
-    sched::start_thread_control_block(tid, [0; 3]).expect("start");
+    sched::start_thread_control_block(tid, [0; 4]).expect("start");
     (region, tid)
 }
 
@@ -283,7 +283,7 @@ fn destroy_reclaims_a_region_whose_resident_is_blocked_in_receive() {
         aspace,
     )
     .expect("configure");
-    sched::start_thread_control_block(tid, [0; 3]).expect("start");
+    sched::start_thread_control_block(tid, [0; 4]).expect("start");
 
     // Wait until it is queued: a child still `Ready` would take the ordinary force-kill path.
     assert!(

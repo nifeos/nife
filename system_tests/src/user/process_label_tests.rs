@@ -83,7 +83,7 @@ fn threads_of_one_process_share_a_label_and_the_count_is_the_rows() {
             Some(FAULT_RENDEZVOUS_SLOT),
         )
         .expect("insert the supervision endpoint");
-        sched::start_thread_control_block(tid, [0; 3]).expect("start a spinner");
+        sched::start_thread_control_block(tid, [0; 4]).expect("start a spinner");
         (tid, tcb)
     };
     let mut a = [(0, 0); 5];

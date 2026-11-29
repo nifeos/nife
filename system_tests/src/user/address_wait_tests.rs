@@ -144,7 +144,7 @@ fn start_waiter(region: u64) -> (u64, u64, u64) {
     .expect("give the waiter its own space");
     sched::configure_thread_control_block(tid, CODE_VA, STACK_VA + page_frames::FRAME_BYTES, name)
         .expect("configure");
-    sched::start_thread_control_block(tid, [0, VA, PRIVATE | WIDTH_32_BITS]).expect("start");
+    sched::start_thread_control_block(tid, [0, VA, PRIVATE | WIDTH_32_BITS, 0]).expect("start");
     assert!(
         wait_for(5, || sched::address_wait_waiters(name, VA) == 1),
         "the waiter never parked on its word (it returned {} times, results {:#x})",

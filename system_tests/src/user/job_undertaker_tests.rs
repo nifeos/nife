@@ -132,7 +132,7 @@ fn spawn_job_undertaker_with(
     }
     sched::configure_thread_control_block(tid, entry, USER_STACK_TOP, aspace)
         .expect("configure job_undertaker");
-    sched::start_thread_control_block(tid, [0; 3]).expect("start job_undertaker");
+    sched::start_thread_control_block(tid, [0; 4]).expect("start job_undertaker");
     held.add_thread(tid);
     held.add_region(thread_control_block_region);
 }

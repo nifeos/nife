@@ -136,7 +136,7 @@ fn start_reader(region: u64) -> (u64, u64, u64, u64, u64) {
         sched::current_capability(given).is_err(),
         "CONFIGURE no longer consumes the capability it is passed, which §249 kept",
     );
-    sched::start_thread_control_block(tid, [VA, 0, 0]).expect("start");
+    sched::start_thread_control_block(tid, [VA, 0, 0, 0]).expect("start");
     assert!(
         wait_for(2, || count(page) > 0),
         "premise: the reader never ran, so nothing below is about a running space",
@@ -457,7 +457,7 @@ fn a_corpse_does_not_keep_a_space_rooted_in_a_destroyed_region() {
     .expect("insert the supervision endpoint");
     sched::configure_thread_control_block(tid, CODE_VA, STACK_VA + page_frames::FRAME_BYTES, name)
         .expect("configure");
-    sched::start_thread_control_block(tid, [0; 3]).expect("start");
+    sched::start_thread_control_block(tid, [0; 4]).expect("start");
 
     let msg = sched::ipc_receive(supervisor);
     assert_eq!(msg[0], EVENT_FAULT, "premise: the child did not fault");
@@ -564,7 +564,7 @@ fn start_witness(own_space: bool) -> (u64, sched::RendezvousId, [u64; 4]) {
     }
     sched::configure_thread_control_block(tid, elf.entry(), USER_STACK_TOP, name)
         .expect("configure the witness");
-    sched::start_thread_control_block(tid, [0; 3]).expect("start the witness");
+    sched::start_thread_control_block(tid, [0; 4]).expect("start the witness");
     (tid, report, [budget, tables, tcb_region, ep_region])
 }
 

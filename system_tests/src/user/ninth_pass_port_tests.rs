@@ -130,7 +130,7 @@ fn build_port_holder(
         aspace,
     )
     .expect("configure");
-    sched::start_thread_control_block(tid, [0; 3]).expect("start");
+    sched::start_thread_control_block(tid, [0; 4]).expect("start");
     (tid, region)
 }
 
