@@ -79,8 +79,8 @@ fn map_into(aspace: u64, va: u64, frame: u64) -> Result<i64, Error> {
         aspace,
         moho_abi::address_space::MAP_INTO,
         va,
-        frame,
         moho_abi::address_space::MAP_READ_WRITE,
+        frame,
     )
 }
 

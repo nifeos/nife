@@ -58,8 +58,8 @@ fn a_partly_mapped_run_is_rolled_all_the_way_back() {
         space_slot,
         moho_abi::address_space::MAP_INTO,
         va,
-        frame_slot,
         moho_abi::address_space::MAP_READ_WRITE,
+        frame_slot,
     );
     assert_eq!(
         outcome,
@@ -139,8 +139,8 @@ fn a_slice_maps_only_its_window() {
         space_slot,
         moho_abi::address_space::MAP_INTO,
         va,
-        slice,
         moho_abi::address_space::MAP_READ_WRITE,
+        slice,
     )
     .expect("the slice maps");
     assert_eq!(

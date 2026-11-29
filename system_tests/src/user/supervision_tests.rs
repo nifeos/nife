@@ -573,6 +573,9 @@ const UNDEFINED_METHOD: u64 = 0x00FF;
 /// supervisor hears `EVENT_ARGUMENT` with the child's thread id, the pc after the system call, and
 /// `w3` packing the method number, the system call number and which words were wrong: none for
 /// the undefined number, word 5 for the stray bit.
+///
+/// Falsification: unfalsified. Nobody has yet broken the code it guards to watch this test go
+/// red. Answering an undefined call with a refusal, instead of faulting the caller, would.
 #[test_case]
 fn an_undefined_call_kills_the_caller_with_an_argument_event() {
     use moho_abi::fault::{

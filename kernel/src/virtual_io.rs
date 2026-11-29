@@ -858,7 +858,8 @@ pub(crate) enum TransportError {
     NoDevice,
     /// The queue is out of range, does not fit in the DMA region, or `QUEUE_NUM_MAX` is too small.
     BadQueue,
-    /// The queue is in range but was never set up, so it has no doorbell to ring (milestone 112).
+    /// The queue is in range but was never set up, so it has no doorbell to ring: milestone 112
+    /// (the SAFETY comments that bind nobody).
     ///
     /// Name: provisional, minted 2026-11-29 (UTC) by lane/1128-step-10-numbers-and-refusals.
     QueueNotSetUp,

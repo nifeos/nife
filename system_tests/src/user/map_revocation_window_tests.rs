@@ -260,8 +260,8 @@ fn a_sweep_inside_a_map_into_leaves_no_mapping() {
                 space_slot,
                 moho_abi::address_space::MAP_INTO,
                 VA,
-                frame_slot,
                 moho_abi::address_space::MAP_READ_WRITE,
+                frame_slot,
             );
             REPORT.answer.store(encode(answer), Ordering::SeqCst);
             REPORT.mapped.store(
@@ -273,8 +273,8 @@ fn a_sweep_inside_a_map_into_leaves_no_mapping() {
                 space_slot,
                 moho_abi::address_space::MAP_INTO,
                 VA,
-                frame_slot,
                 moho_abi::address_space::MAP_READ_WRITE,
+                frame_slot,
             );
             REPORT.after.store(encode(after), Ordering::SeqCst);
             REPORT.returned.store(true, Ordering::SeqCst);

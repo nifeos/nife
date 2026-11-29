@@ -82,7 +82,7 @@ fn a_device_frame_run_maps_travels_and_is_revoked_whole() {
     spawn_receiver(ep);
     send_the_run(ep, run, base);
 
-    call(space_slot, address_space::MAP_INTO, VA, run_slot, 0).expect("MAP_INTO refused the run");
+    call(space_slot, address_space::MAP_INTO, VA, 0, run_slot).expect("MAP_INTO refused the run");
     assert_maps_exactly_the_run(root, base);
     let neighbor_slot =
         sched::grant(device_frame_capability(neighbor, Rights::ALL)).expect("grant the neighbor");
@@ -90,8 +90,8 @@ fn a_device_frame_run_maps_travels_and_is_revoked_whole() {
         space_slot,
         address_space::MAP_INTO,
         VA + RUN * page,
-        neighbor_slot,
         0,
+        neighbor_slot,
     )
     .expect("MAP_INTO refused the neighbor");
 

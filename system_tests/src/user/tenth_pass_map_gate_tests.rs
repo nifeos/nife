@@ -45,7 +45,7 @@ fn flags_at(name: u64, va: u64) -> Option<page_tables::Flags> {
 
 /// Map one page at `va` shaped by `shape` through the dispatcher.
 fn map_one_page(space: u64, frame: u64, va: u64, shape: u64) -> Result<(), Error> {
-    call(space, address_space::MAP_INTO, va, frame, shape).map(|_| ())
+    call(space, address_space::MAP_INTO, va, shape, frame).map(|_| ())
 }
 
 /// **`MAP_INTO` admits the last user page and refuses the kernel half, a straddling run and a
@@ -95,8 +95,8 @@ fn map_into_refuses_the_kernel_half_straddling_and_wrapping_runs() {
             space,
             address_space::MAP_INTO,
             last_user_page,
-            two_pages,
-            address_space::MAP_READ_WRITE
+            address_space::MAP_READ_WRITE,
+            two_pages
         ),
         Err(Error::BadPointer),
         "a run whose second page lands in the kernel half was mapped (claim 10)",
@@ -122,8 +122,8 @@ fn map_into_refuses_the_kernel_half_straddling_and_wrapping_runs() {
             space,
             address_space::MAP_INTO,
             mmu::KERNEL_VA_BASE,
-            one_page,
-            address_space::MAP_READ_WRITE
+            address_space::MAP_READ_WRITE,
+            one_page
         ),
         Err(Error::BadPointer),
         "MAP_INTO mapped a page at the kernel half's base (claim 10)",
@@ -135,8 +135,8 @@ fn map_into_refuses_the_kernel_half_straddling_and_wrapping_runs() {
             space,
             address_space::MAP_INTO,
             below + 8,
-            one_page,
-            address_space::MAP_READ_WRITE
+            address_space::MAP_READ_WRITE,
+            one_page
         ),
         Err(Error::BadPointer),
         "MAP_INTO mapped an unaligned page (claim 10)",
@@ -150,8 +150,8 @@ fn map_into_refuses_the_kernel_half_straddling_and_wrapping_runs() {
             space,
             address_space::MAP_INTO,
             top,
-            two_pages,
-            address_space::MAP_READ_WRITE
+            address_space::MAP_READ_WRITE,
+            two_pages
         ),
         Err(Error::BadPointer),
         "a run at the very top of the address space was mapped (claim 10)",
@@ -218,8 +218,8 @@ fn a_refused_overlay_leaves_the_code_page_exactly_executable() {
             space,
             address_space::MAP_INTO,
             overlay_va,
-            frame,
-            address_space::MAP_READ_WRITE
+            address_space::MAP_READ_WRITE,
+            frame
         ),
         Err(Error::NotPermitted),
         "MAP_INTO overlaid a writable mapping on a live code page, or refused it as something \
@@ -237,8 +237,8 @@ fn a_refused_overlay_leaves_the_code_page_exactly_executable() {
             space,
             address_space::MAP_INTO,
             overlay_va,
-            frame,
-            address_space::MAP_CODE
+            address_space::MAP_CODE,
+            frame
         ),
         Err(Error::BadPointer),
         "MAP_INTO mapped code twice at one address",
@@ -391,8 +391,8 @@ fn the_pair_is_refused_through_page_frame_map_in_either_order() {
             own,
             address_space::MAP_INTO,
             base,
-            f1,
             address_space::MAP_CODE,
+            f1,
         )
         .expect("MAP_INTO refused the code mapping");
         WRITABLE_AFTER_CODE.store(
@@ -412,8 +412,8 @@ fn the_pair_is_refused_through_page_frame_map_in_either_order() {
                 own,
                 address_space::MAP_INTO,
                 base + 3 * page,
-                f2,
                 address_space::MAP_CODE,
+                f2,
             )),
             Ordering::SeqCst,
         );
