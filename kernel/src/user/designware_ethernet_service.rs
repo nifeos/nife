@@ -253,23 +253,14 @@ fn control_stack() -> Result<[u64; CONTROL_EXTRA_STACK_PAGES], Error> {
 const PLANE: usize = layout::DIRECT_MEMORY_ACCESS_REGION_PAGES as usize;
 const CONTROL_MAPS: usize = CONTROL_REGISTER_PAGES as usize + 1 + PLANE + CONTROL_EXTRA_STACK_PAGES;
 
-/// **Start the control process and read its report**: the controller's first two pages and the
-/// always-on syscon page device-typed, the region as normal memory, and one endpoint to report
-/// on. It holds no capability to any of the pages, so it cannot pass them on.
-fn start_control(
-    e: &crate::memory::Jh7110Ethernet,
-    inputs: Inputs,
-) -> Result<(ControlReport, Result<bool, port_bring_up::Error>), Error> {
-    let [arg0, arg1, arg2] =
-        contract::control_spawn_words(&inputs).ok_or(Error::SettingsUnrepresentable)?;
-    let image =
-        crate::user::program("designware_ethernet_control").ok_or(Error::NoControlProgram)?;
-    let stack = control_stack()?;
-    let base = e.port.registers_physical_address;
-    let syscon_page = e.syscon.base_physical_address & !(FRAME_BYTES - 1);
-    let region = inputs.region_physical_address;
-    let report = crate::sched::create_rendezvous();
-
+/// The control process's mappings: the controller's register pages and the syscon page
+/// device-typed, the region and the extra stack frames as normal memory.
+fn control_maps(
+    base: u64,
+    syscon_page: u64,
+    region: u64,
+    stack: &[u64; CONTROL_EXTRA_STACK_PAGES],
+) -> [Mapping; CONTROL_MAPS] {
     let mut maps = [Mapping {
         va: 0,
         phys: 0,
@@ -306,9 +297,31 @@ fn start_control(
             flags: Flags::user_data(),
         };
     }
+    maps
+}
+
+/// **Start the control process and read its report**: the controller's first two pages and the
+/// always-on syscon page device-typed, the region as normal memory, and one endpoint to report
+/// on. It holds no capability to any of the pages, so it cannot pass them on.
+fn start_control(
+    e: &crate::memory::Jh7110Ethernet,
+    inputs: Inputs,
+) -> Result<(ControlReport, Result<bool, port_bring_up::Error>), Error> {
+    let [arg0, arg1, arg2] =
+        contract::control_spawn_words(&inputs).ok_or(Error::SettingsUnrepresentable)?;
+    let image =
+        crate::user::program("designware_ethernet_control").ok_or(Error::NoControlProgram)?;
+    let stack = control_stack()?;
+    let base = e.port.registers_physical_address;
+    let syscon_page = e.syscon.base_physical_address & !(FRAME_BYTES - 1);
+    let region = inputs.region_physical_address;
+    let report = crate::sched::create_rendezvous();
 
     const _: () = assert!(contract::CONTROL_REPORT_SLOT == 0);
+    // The mappings are built on the new thread: `spawn` refuses a closure over 1 KiB, and they
+    // are over it.
     let tid = crate::sched::spawn(move || {
+        let maps = control_maps(base, syscon_page, region, &stack);
         run(
             image,
             Spawn {
@@ -446,34 +459,49 @@ fn spawn_server(image: &'static [u8], listen_grant: u64, found: Found) -> Wiring
         .expect("no stack region for net_stack");
 
     const MAPS: usize = PLANE + 1 + NET_SERVER_STACK_PAGES as usize;
-    let mut maps = [Mapping {
-        va: 0,
-        phys: 0,
-        flags: Flags::user_data(),
-    }; MAPS];
-    super::fs_service::map_channel(
-        &mut maps[..PLANE],
-        DATA_PLANE_VIRTUAL_ADDRESS,
-        found.handoff.data_plane_physical_address,
-        PLANE,
-    );
-    // Device-typed, because a cached or reordered tail write is a frame the device never hears of.
-    maps[PLANE] = Mapping {
-        va: DIRECT_MEMORY_ACCESS_REGISTER_PAGE_VIRTUAL_ADDRESS,
-        phys: found.dma_page,
-        flags: Flags::user_device(),
-    };
-    for k in 0..NET_SERVER_STACK_PAGES as usize {
-        let phys =
-            crate::memory_region::retype_page(stack_region).expect("no frame for the net stack");
-        maps[PLANE + 1 + k] = Mapping {
-            va: USER_STACK_VA - (k as u64 + 1) * FRAME_BYTES,
-            phys,
+    // Built on the new thread, for the reason `e1000e_service::spawn_server` gives: the mappings
+    // are over `spawn`'s 1 KiB closure limit. The stack frames are still taken here.
+    fn server_maps(
+        plane: u64,
+        dma_page: u64,
+        stack: &[u64; NET_SERVER_STACK_PAGES as usize],
+    ) -> [Mapping; MAPS] {
+        let mut maps = [Mapping {
+            va: 0,
+            phys: 0,
             flags: Flags::user_data(),
+        }; MAPS];
+        super::fs_service::map_channel(
+            &mut maps[..PLANE],
+            DATA_PLANE_VIRTUAL_ADDRESS,
+            plane,
+            PLANE,
+        );
+        // Device-typed, because a cached or reordered tail write is a frame the device never hears of.
+        maps[PLANE] = Mapping {
+            va: DIRECT_MEMORY_ACCESS_REGISTER_PAGE_VIRTUAL_ADDRESS,
+            phys: dma_page,
+            flags: Flags::user_device(),
         };
+        for (k, &phys) in stack.iter().enumerate() {
+            maps[PLANE + 1 + k] = Mapping {
+                va: USER_STACK_VA - (k as u64 + 1) * FRAME_BYTES,
+                phys,
+                flags: Flags::user_data(),
+            };
+        }
+        maps
+    }
+    let plane = found.handoff.data_plane_physical_address;
+    let dma_page = found.dma_page;
+    let mut stack_frames = [0u64; NET_SERVER_STACK_PAGES as usize];
+    for frame in &mut stack_frames {
+        *frame =
+            crate::memory_region::retype_page(stack_region).expect("no frame for the net stack");
     }
 
     let tid = crate::sched::spawn(move || {
+        let maps = server_maps(plane, dma_page, &stack_frames);
         // Slots 3 to 6 at their names before `run` grants in order, so the report lands in 0 and
         // slots 1 and 2 stay empty, `e1000e_service`'s arrangement.
         let at = |slot, capability| {

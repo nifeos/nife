@@ -195,39 +195,54 @@ fn spawn_server(image: &'static [u8], listen_grant: u64, found: crate::e1000e::F
 
     const PLANE: usize = ::e1000e::layout::DIRECT_MEMORY_ACCESS_REGION_PAGES as usize;
     const MAPS: usize = PLANE + 2 + NET_SERVER_STACK_PAGES as usize;
-    let mut maps = [Mapping {
-        va: 0,
-        phys: 0,
-        flags: Flags::user_data(),
-    }; MAPS];
-    super::fs_service::map_channel(
-        &mut maps[..PLANE],
-        DATA_PLANE_VIRTUAL_ADDRESS,
-        found.handoff.data_plane_physical_address,
-        PLANE,
-    );
-    // Device-typed, because a cached or reordered tail write is a frame the device never hears of.
-    maps[PLANE] = Mapping {
-        va: RECEIVE_QUEUE_VIRTUAL_ADDRESS,
-        phys: found.bar0 + ::e1000e::RECEIVE_QUEUE_PAGE,
-        flags: Flags::user_device(),
-    };
-    maps[PLANE + 1] = Mapping {
-        va: TRANSMIT_QUEUE_VIRTUAL_ADDRESS,
-        phys: found.bar0 + ::e1000e::TRANSMIT_QUEUE_PAGE,
-        flags: Flags::user_device(),
-    };
-    for k in 0..NET_SERVER_STACK_PAGES as usize {
-        let phys =
-            crate::memory_region::retype_page(stack_region).expect("no frame for the net stack");
-        maps[PLANE + 2 + k] = Mapping {
-            va: USER_STACK_VA - (k as u64 + 1) * FRAME_BYTES,
-            phys,
+    // Built on the new thread, because `spawn` refuses a closure over 1 KiB and these mappings
+    // are over it. The stack frames are taken here, so running out of them fails in the caller.
+    fn server_maps(
+        plane: u64,
+        bar0: u64,
+        stack: &[u64; NET_SERVER_STACK_PAGES as usize],
+    ) -> [Mapping; MAPS] {
+        let mut maps = [Mapping {
+            va: 0,
+            phys: 0,
             flags: Flags::user_data(),
+        }; MAPS];
+        super::fs_service::map_channel(
+            &mut maps[..PLANE],
+            DATA_PLANE_VIRTUAL_ADDRESS,
+            plane,
+            PLANE,
+        );
+        // Device-typed, because a cached or reordered tail write is a frame the device never hears of.
+        maps[PLANE] = Mapping {
+            va: RECEIVE_QUEUE_VIRTUAL_ADDRESS,
+            phys: bar0 + ::e1000e::RECEIVE_QUEUE_PAGE,
+            flags: Flags::user_device(),
         };
+        maps[PLANE + 1] = Mapping {
+            va: TRANSMIT_QUEUE_VIRTUAL_ADDRESS,
+            phys: bar0 + ::e1000e::TRANSMIT_QUEUE_PAGE,
+            flags: Flags::user_device(),
+        };
+        for (k, &phys) in stack.iter().enumerate() {
+            maps[PLANE + 2 + k] = Mapping {
+                va: USER_STACK_VA - (k as u64 + 1) * FRAME_BYTES,
+                phys,
+                flags: Flags::user_data(),
+            };
+        }
+        maps
+    }
+    let plane = found.handoff.data_plane_physical_address;
+    let bar0 = found.bar0;
+    let mut stack_frames = [0u64; NET_SERVER_STACK_PAGES as usize];
+    for frame in &mut stack_frames {
+        *frame =
+            crate::memory_region::retype_page(stack_region).expect("no frame for the net stack");
     }
 
     let tid = crate::sched::spawn(move || {
+        let maps = server_maps(plane, bar0, &stack_frames);
         // Slots 3 to 6 at their names before `run` grants in order, so the report lands in 0 and
         // slots 1 and 2 stay empty: no interrupt, no virtio transport.
         let at = |slot, capability| {
