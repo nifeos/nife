@@ -11,8 +11,9 @@ use file_system_contract::{block, directory_entry, extended_attribute, file_syst
 
 use crate::tests::{Client, FAKE_NOW, Fake, error_word};
 use crate::{
-    ALREADY_EXISTS, BAD_HANDLE, BlockDevice, ErrorNumber, FILE_TOO_LARGE, INPUT_OUTPUT_ERROR,
-    NO_SUCH_ENTRY, Sectors, VALUE_TOO_LARGE,
+    ALREADY_EXISTS, BAD_HANDLE, BlockDevice, DirectoryEntry, ErrorNumber, FILE_TOO_LARGE,
+    INPUT_OUTPUT_ERROR, NO_SUCH_ENTRY, NodeId, NodeKind, NodeStatus, Sectors, VALUE_TOO_LARGE,
+    Volume, VolumeStatistics,
 };
 
 impl Client {
@@ -92,6 +93,7 @@ fn a_writable_volume_serves_every_mutating_verb() {
 #[test]
 fn a_file_is_created_written_truncated_and_read_back() {
     let mut c = Client::writable();
+    assert!(!c.names(ROOT).contains(&b"new".to_vec()));
     let h = c.named(file_system::CREATE, ROOT, b"new", 0).0;
     assert!(h > 0);
     let h = h as u64;
@@ -108,7 +110,7 @@ fn a_file_is_created_written_truncated_and_read_back() {
     );
     // An end past a u64 is refused before the volume is asked.
     assert_eq!(c.write(h, u64::MAX, b"x"), error_word(FILE_TOO_LARGE));
-    // The new name is listed: the root's listing did not go stale.
+    // The new name is listed: the root's listing, read before the create, did not go stale.
     assert!(c.names(ROOT).contains(&b"new".to_vec()));
     // Reopened by path, it reads the same.
     let again = c.named(file_system::OPEN, ROOT, b"new", rights::READ);
@@ -197,6 +199,14 @@ fn each_mutating_verb_refuses_a_handle_without_its_right() {
     let creator = c.narrowed(rights::CREATE | rights::DESCEND);
     assert_eq!(
         c.rename(creator, b"old", remover, b"older"),
+        error_word(directory::EROFS)
+    );
+    assert_eq!(
+        c.rename(remover, b"old", remover, b"older"),
+        error_word(directory::EROFS)
+    );
+    assert_eq!(
+        c.rename(creator, b"old", creator, b"older"),
         error_word(directory::EROFS)
     );
     assert_eq!(c.rename(remover, b"old", creator, b"older"), 0);
@@ -431,6 +441,12 @@ fn extended_attributes_are_set_replaced_and_removed() {
         c.set_attribute(h, b"", b"x"),
         error_word(extended_attribute::ERANGE)
     );
+    let longest = vec![7u8; extended_attribute::MAXIMUM_VALUE_BYTES];
+    assert_eq!(c.set_attribute(h, b"user.longest", &longest), 0);
+    assert_eq!(
+        c.named(file_system::REMOVEXATTR, h, b"user.longest", 0).0,
+        0
+    );
     let long = vec![7u8; extended_attribute::MAXIMUM_VALUE_BYTES + 1];
     assert_eq!(
         c.set_attribute(h, b"user.long", &long),
@@ -467,6 +483,7 @@ fn sectors_write_whole_and_partial_blocks() {
             blocks: vec![[0u8; block::BLOCK_BYTES]; 3],
             flushes: 0,
             logical_block_bytes: Ok(512),
+            reads: 0,
         },
         512,
     )
@@ -484,14 +501,84 @@ fn sectors_write_whole_and_partial_blocks() {
     assert_eq!(sectors.write(23, 2, &data), Err(INPUT_OUTPUT_ERROR));
     assert_eq!(sectors.write(0, 11, &data), Err(INPUT_OUTPUT_ERROR));
     assert_eq!(sectors.flush(), Ok(1));
+    assert_eq!(sectors.flush(), Ok(2));
 }
 
-/// A writable device held in memory, counting its flushes.
+#[test]
+fn a_sector_write_reads_a_block_only_when_it_keeps_part_of_it() {
+    let mut sectors = Sectors::new(
+        Memory {
+            blocks: vec![[9u8; block::BLOCK_BYTES]; 3],
+            flushes: 0,
+            reads: 0,
+        },
+        512,
+    )
+    .unwrap();
+    // All of block 1: nothing of the old block survives, so it is not read.
+    sectors.write(8, 8, &[1u8; 4096]).unwrap();
+    assert_eq!(sectors.device().reads, 0);
+    assert_eq!(sectors.device().blocks[1], [1u8; block::BLOCK_BYTES]);
+    // The first sector of block 0: the rest of the block is read and kept.
+    sectors.write(0, 1, &[2u8; 512]).unwrap();
+    assert_eq!(sectors.device().reads, 1);
+    assert_eq!(sectors.device().blocks[0][..512], [2u8; 512]);
+    assert_eq!(sectors.device().blocks[0][512..], [9u8; 4096 - 512]);
+    // The last sector of the device is inside it; one past is not.
+    sectors.write(23, 1, &[3u8; 512]).unwrap();
+    assert_eq!(sectors.device().blocks[2][4096 - 512..], [3u8; 512]);
+    assert_eq!(sectors.write(24, 1, &[3u8; 512]), Err(INPUT_OUTPUT_ERROR));
+}
+
+/// A device that implements only the read half, so its writes take the trait's defaults.
+struct ReadHalfOnlyBlocks;
+
+impl BlockDevice for ReadHalfOnlyBlocks {
+    fn read_block(
+        &mut self,
+        _: u64,
+        out: &mut [u8; block::BLOCK_BYTES],
+    ) -> Result<(), ErrorNumber> {
+        out.fill(0);
+        Ok(())
+    }
+
+    fn size_bytes(&self) -> u64 {
+        block::BLOCK_BYTES as u64
+    }
+}
+
+#[test]
+fn a_device_with_only_the_read_half_refuses_writes_and_flushes() {
+    let mut device = ReadHalfOnlyBlocks;
+    assert_eq!(
+        device.write_block(0, &[0u8; block::BLOCK_BYTES]),
+        Err(directory::EROFS)
+    );
+    assert_eq!(device.flush(), Err(directory::EROFS));
+}
+
+#[test]
+fn a_create_with_no_handle_free_leaves_no_file_behind() {
+    let mut c = Client::writable();
+    for _ in 1..crate::server::MAXIMUM_OPEN_HANDLES {
+        assert!(c.open_directory(ROOT, b"docs") > 0);
+    }
+    assert_eq!(
+        c.named(file_system::CREATE, ROOT, b"new", 0).0,
+        error_word(crate::TOO_MANY_OPEN_HANDLES)
+    );
+    let root = c.server.volume().get(2).unwrap();
+    assert!(!root.children.iter().any(|(name, _)| name == b"new"));
+}
+
+/// A writable device held in memory, counting its reads and flushes.
 struct Memory {
     blocks: Vec<[u8; block::BLOCK_BYTES]>,
     flushes: u64,
     /// What `block::GET_LOGICAL_BLOCK_BYTES` answers.
     logical_block_bytes: Result<u32, ErrorNumber>,
+    reads: u64,
 }
 
 impl BlockDevice for Memory {
@@ -501,6 +588,7 @@ impl BlockDevice for Memory {
         out: &mut [u8; block::BLOCK_BYTES],
     ) -> Result<(), ErrorNumber> {
         *out = *self.blocks.get(index as usize).ok_or(INPUT_OUTPUT_ERROR)?;
+        self.reads += 1;
         Ok(())
     }
 
@@ -577,4 +665,89 @@ fn a_logical_block_size_the_contract_does_not_allow_refuses_the_mount() {
         Sectors::mount(memory(Err(INPUT_OUTPUT_ERROR))).err(),
         Some(INPUT_OUTPUT_ERROR)
     );
+}
+
+/// A volume that implements only the read half, so every write takes the trait's default.
+struct ReadHalfOnly;
+
+impl Volume for ReadHalfOnly {
+    fn root(&self) -> NodeId {
+        2
+    }
+
+    fn lookup(&mut self, _: NodeId, _: &[u8]) -> Result<Option<(NodeId, NodeKind)>, ErrorNumber> {
+        Ok(None)
+    }
+
+    fn list(&mut self, _: NodeId) -> Result<Vec<DirectoryEntry>, ErrorNumber> {
+        Ok(Vec::new())
+    }
+
+    fn status(&mut self, _: NodeId) -> Result<NodeStatus, ErrorNumber> {
+        Ok(NodeStatus {
+            kind: NodeKind::Directory,
+            size_bytes: 0,
+            modification_seconds: 0,
+        })
+    }
+
+    fn read(&mut self, _: NodeId, _: u64, _: &mut [u8]) -> Result<usize, ErrorNumber> {
+        Ok(0)
+    }
+
+    fn extended_attribute_names(&mut self, _: NodeId) -> Result<Vec<Vec<u8>>, ErrorNumber> {
+        Ok(Vec::new())
+    }
+
+    fn extended_attribute(&mut self, _: NodeId, _: &[u8]) -> Result<Option<Vec<u8>>, ErrorNumber> {
+        Ok(None)
+    }
+
+    fn statistics(&mut self) -> VolumeStatistics {
+        VolumeStatistics {
+            block_bytes: 4096,
+            total_blocks: 1,
+            free_blocks: 0,
+        }
+    }
+}
+
+#[test]
+fn a_volume_with_only_the_read_half_refuses_every_write_read_only() {
+    let mut v = ReadHalfOnly;
+    let read_only = directory::EROFS;
+    assert!(!v.is_writable());
+    assert_eq!(v.create_file(2, b"a"), Err(read_only));
+    assert_eq!(v.create_directory(2, b"a"), Err(read_only));
+    assert_eq!(v.write(2, 0, b"a"), Err(read_only));
+    assert_eq!(v.set_len(2, 0), Err(read_only));
+    assert_eq!(v.rename(2, b"a", 2, b"b"), Err(read_only));
+    assert_eq!(v.remove_file(2, b"a"), Err(read_only));
+    assert_eq!(v.remove_directory(2, b"a"), Err(read_only));
+    assert_eq!(v.release(2), Err(read_only));
+    assert_eq!(v.set_extended_attribute(2, b"user.a", b"v"), Err(read_only));
+    assert_eq!(v.remove_extended_attribute(2, b"user.a"), Err(read_only));
+    assert_eq!(v.set_modified(2, None), Err(read_only));
+    assert_eq!(v.set_modified(2, Some(0)), Err(read_only));
+    assert_eq!(v.sync(), Err(read_only));
+}
+
+#[test]
+fn the_server_refuses_every_write_to_a_read_half_volume() {
+    let mut server = crate::Server::new(ReadHalfOnly);
+    let mut window = vec![0u8; 16];
+    window[..1].copy_from_slice(b"a");
+    for operation in [
+        file_system::CREATE,
+        file_system::MKDIR,
+        file_system::UNLINK,
+        file_system::RMDIR,
+        file_system::SYNC,
+    ] {
+        let w0 = file_system::request(operation, file_system::ROOT, 1);
+        assert_eq!(
+            server.handle(w0, 0, &mut window).0,
+            error_word(directory::EROFS)
+        );
+    }
 }
