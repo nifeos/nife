@@ -147,8 +147,20 @@ fn a_destroyed_region_takes_no_live_spaces_page_tables_with_it() {
                 .expect("grant f2");
 
             let map = |frame: u64, region: u64, va: u64| match path {
-                Path::PageFrame => call(frame, moho_abi::page_frame::MAP, va, 1, region),
-                Path::MemoryRegion => call(region, moho_abi::memory_region::MAP, va, 0, 0),
+                Path::PageFrame => call(
+                    frame,
+                    moho_abi::page_frame::MAP,
+                    va,
+                    moho_abi::address_space::MAP_READ_WRITE,
+                    region,
+                ),
+                Path::MemoryRegion => call(
+                    region,
+                    moho_abi::memory_region::MAP,
+                    va,
+                    moho_abi::address_space::MAP_READ_WRITE,
+                    0,
+                ),
             };
 
             REPORT

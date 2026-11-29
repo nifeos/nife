@@ -178,14 +178,26 @@ fn a_sweep_inside_a_page_frame_map_leaves_no_mapping() {
                     .expect("grant the tables");
             REPORT.tid.store(sched::current(), Ordering::SeqCst);
             delegation_pause::arm(sched::current());
-            let answer = call(frame_slot, moho_abi::page_frame::MAP, VA, 1, tables_slot);
+            let answer = call(
+                frame_slot,
+                moho_abi::page_frame::MAP,
+                VA,
+                moho_abi::address_space::MAP_READ_WRITE,
+                tables_slot,
+            );
             REPORT.answer.store(encode(answer), Ordering::SeqCst);
             let root = crate::arch::mmu::current_user_root();
             REPORT.mapped.store(
                 crate::arch::mmu::translate_at(root, VA).is_some(),
                 Ordering::SeqCst,
             );
-            let after = call(frame_slot, moho_abi::page_frame::MAP, VA, 1, tables_slot);
+            let after = call(
+                frame_slot,
+                moho_abi::page_frame::MAP,
+                VA,
+                moho_abi::address_space::MAP_READ_WRITE,
+                tables_slot,
+            );
             REPORT.after.store(encode(after), Ordering::SeqCst);
             REPORT.returned.store(true, Ordering::SeqCst);
             let _ = sched::delete_current_capability(frame_slot);
@@ -338,20 +350,32 @@ fn a_destroy_inside_a_memory_region_map_leaves_no_mapping() {
                 tables_slot,
                 moho_abi::memory_region::MAP,
                 VA + page_frames::FRAME_BYTES,
-                0,
+                moho_abi::address_space::MAP_READ_WRITE,
                 0,
             )),
             Ordering::SeqCst,
         );
         delegation_pause::arm(sched::current());
-        let answer = call(region_slot, moho_abi::memory_region::MAP, VA, 0, 0);
+        let answer = call(
+            region_slot,
+            moho_abi::memory_region::MAP,
+            VA,
+            moho_abi::address_space::MAP_READ_WRITE,
+            0,
+        );
         REPORT.answer.store(encode(answer), Ordering::SeqCst);
         let root = crate::arch::mmu::current_user_root();
         REPORT.mapped.store(
             crate::arch::mmu::translate_at(root, VA).is_some(),
             Ordering::SeqCst,
         );
-        let after = call(region_slot, moho_abi::memory_region::MAP, VA, 0, 0);
+        let after = call(
+            region_slot,
+            moho_abi::memory_region::MAP,
+            VA,
+            moho_abi::address_space::MAP_READ_WRITE,
+            0,
+        );
         REPORT.after.store(encode(after), Ordering::SeqCst);
         REPORT.returned.store(true, Ordering::SeqCst);
         let _ = sched::delete_current_capability(region_slot);

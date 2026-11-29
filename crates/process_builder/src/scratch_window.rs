@@ -89,7 +89,11 @@ pub fn map_scratch(frame: u64, writable: bool, own_ut: u64) -> Result<u64, ()> {
                 frame,
                 moho_abi::page_frame::MAP,
                 va,
-                u64::from(writable),
+                if writable {
+                    moho_abi::address_space::MAP_READ_WRITE
+                } else {
+                    moho_abi::address_space::MAP_READ_ONLY
+                },
                 own_ut,
             )
         };
