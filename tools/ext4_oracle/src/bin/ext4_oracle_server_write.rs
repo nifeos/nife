@@ -250,6 +250,27 @@ fn word<'a>(words: &[&'a str], index: usize) -> Result<&'a str, ErrorNumber> {
     words.get(index).copied().ok_or(directory::EINVAL)
 }
 
+/// `fill <directory> <count> <prefix> [<length> <seed>]`: create `count` files, each optionally
+/// written with a pseudo-random stream.
+fn fill(c: &mut Client, words: &[&str]) -> Result<(), Refused> {
+    let directory = word(words, 1)?.trim_end_matches('/');
+    let prefix = word(words, 3)?;
+    let data = match words.len() {
+        4 => None,
+        _ => Some((number(words, 4)? as usize, number(words, 5)?)),
+    };
+    for i in 0..number(words, 2)? {
+        let file = c.create(&format!("{directory}/{prefix}{i:05}"))?;
+        let written = match data {
+            Some((length, seed)) => c.write(file, 0, &stream(seed + i, length)),
+            None => Ok(()),
+        };
+        c.close(file)?;
+        written?;
+    }
+    Ok(())
+}
+
 fn apply(c: &mut Client, line: &str) -> Result<(), Refused> {
     let words: Vec<&str> = line.split(' ').collect();
     match word(&words, 0)? {
@@ -306,23 +327,7 @@ fn apply(c: &mut Client, line: &str) -> Result<(), Refused> {
                 c.named(op, parent, name, 0)
             })?;
         }
-        "fill" => {
-            let directory = word(&words, 1)?.trim_end_matches('/');
-            let prefix = word(&words, 3)?;
-            let data = match words.len() {
-                4 => None,
-                _ => Some((number(&words, 4)? as usize, number(&words, 5)?)),
-            };
-            for i in 0..number(&words, 2)? {
-                let file = c.create(&format!("{directory}/{prefix}{i:05}"))?;
-                let written = match data {
-                    Some((length, seed)) => c.write(file, 0, &stream(seed + i, length)),
-                    None => Ok(()),
-                };
-                c.close(file)?;
-                written?;
-            }
-        }
+        "fill" => fill(c, &words)?,
         "setxattr" => {
             let name = word(&words, 2)?.as_bytes().to_vec();
             let value = stream(number(&words, 4)?, number(&words, 3)? as usize);
