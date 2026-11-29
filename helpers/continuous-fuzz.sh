@@ -52,6 +52,14 @@
 # A window that fails to build, or fails without any of those signs, is infrastructure: it backs off,
 # and after five in a row the supervisor exits non-zero so systemd restarts it.
 #
+# **A stop is not a failure.** TERM (or INT) to the supervisor, which is what `systemctl stop` sends,
+# ends it with status 0 once every worker and the bounded runs under it have ended. The supervisor
+# sends TERM down the tree itself, so a stop by hand reaches the guest as a stop by systemd does.
+# A window cut short by the stop writes no row to windows.tsv and its log is removed: it is neither
+# a finding nor infrastructure. Exiting 143 from a trap, as this script once did, is a failed unit;
+# so is the supervisor's loop seeing its workers gone, which is why a worker that ends for a stop
+# ends with 0 and the supervisor leaves through its own trap.
+#
 # **The disk is bounded.** Before each window, and before each look at main or for a red shard,
 # the supervisor checks the free space on the filesystem holding `$NIFE_FUZZ_HOME`. Below
 # `NIFE_FUZZ_FREE_FLOOR_GIGABYTES` (default 20) no window starts and main is not followed; the
@@ -143,6 +151,9 @@ drain="$state/follow-drain"
 # How often, at most, the supervisor looks for a red CI fuzz shard to replay (seconds; 0 turns it
 # off). Every look is one public API request.
 replay_every="${NIFE_FUZZ_REPLAY_EVERY:-900}"
+# Seconds between the supervisor's looks at its workers, and a slot's back-off after a failed window.
+tick="${NIFE_FUZZ_TICK:-10}"
+failure_backoff="${NIFE_FUZZ_FAILURE_BACKOFF:-60}"
 # Below this much free space (decimal gigabytes) on the filesystem holding `$home`, no window starts
 # and main is not followed. Measured on the host on 2026-11-23 (UTC): a slot's `target/` grows by
 # under 0.5 GB for a commit that changes code, and a newer pinned nightly takes about 2.3 GB.
@@ -422,6 +433,8 @@ sweep() {
 window() {
     driver="$1"
     slot="$2"
+    # `stopped` is set by the worker's trap for TERM, which runs once a foreground command ends.
+    [ "${stopping:-0}" -eq 0 ] || { echo stopped; return 0; }
     refuse_without_kvm || { echo infrastructure; return 0; }
     prepare_slot "$slot"
     first="$(read_seed "$slot")" || {
@@ -436,6 +449,13 @@ window() {
     sweep "$home/work/$slot" "$driver" "$first" "$ask" "slot $slot" > "$log" 2>&1
     rc=$?
     set -e
+    # A window cut short by a stop is no verdict: no row, no held log, and the seed stays so the
+    # next start sweeps the same range.
+    if [ "${stopped:-0}" -eq 1 ]; then
+        rm -f "$log"
+        echo stopped
+        return 0
+    fi
     ms=$((($(date +%s) - start) * 1000))
 
     classify "$log" "$rc" "$first"
@@ -459,24 +479,46 @@ window() {
 # it.
 park() {
     echo "continuous-fuzz: slot $1 stopped: its seed file is unusable (see the line above); the other slots go on" >&2
-    while [ ! -e "$drain" ]; do sleep 10; done
+    while [ ! -e "$drain" ] && [ "$stopping" -eq 0 ]; do sleep 10; done
     exit 0
+}
+
+# Print the pids of every process below $1.
+# shellcheck disable=SC2329  # called from the stop trap
+list_descendants() {
+    ps -A -o pid= -o ppid= | awk -v root="$1" '
+        { parent[$1] = $2 }
+        END {
+            mark[root] = 1
+            grow = 1
+            while (grow) {
+                grow = 0
+                for (p in parent) if (!(p in mark) && (parent[p] in mark)) { mark[p] = 1; grow = 1; print p }
+            }
+        }'
 }
 
 worker() {
     slot="$1"
     driver="$(slot_driver "$slot")"
     failures=0
+    # A stop (TERM, or INT) is noted here and acted on between steps: the window in flight is told
+    # too, through its own trap, and ends without a verdict.
+    stopping=0
+    trap 'stopping=1' TERM INT
     while :; do
+        [ "$stopping" -eq 0 ] || exit 0
         # A move to a newer main is waiting for this slot; the supervisor takes it from here.
         [ ! -e "$drain" ] || exit 0
         [ ! -d "$home/work/$slot" ] || bound_target "$home/work/$slot" "$slot"
         # Below the floor the slot waits; the supervisor's loop writes the one line that says so.
         while ! has_room; do
             [ ! -e "$drain" ] || exit 0
+            [ "$stopping" -eq 0 ] || exit 0
             sleep 60
         done
-        status="$(window "$driver" "$slot")"
+        status="$(trap 'stopped=1' TERM INT; stopped=0; window "$driver" "$slot")"
+        [ "$stopping" -eq 0 ] && [ "$status" != stopped ] || exit 0
         echo "continuous-fuzz: slot $slot $driver: ${status:-no status}"
         [ "$status" != refused ] || park "$slot"
         # A window that printed no status word died before its verdict; count it as infrastructure,
@@ -484,7 +526,7 @@ worker() {
         if [ "$status" = infrastructure ] || [ -z "$status" ]; then
             failures=$((failures + 1))
             [ "$failures" -lt 5 ] || { echo "continuous-fuzz: slot $slot: 5 failed windows in a row" >&2; exit 1; }
-            sleep 60
+            sleep "$failure_backoff"
         else
             failures=0
         fi
@@ -741,7 +783,29 @@ while [ "$slot" -lt "$guests" ]; do
     slot=$((slot + 1))
 done
 pids=""
-trap 'kill $pids 2>/dev/null; wait; exit 143' TERM INT
+# A stop ends the supervisor with 0 after every worker and the runs under them have ended; see "A stop
+# is not a failure" above. TERM goes to each worker's whole tree, again each second until it is gone,
+# since a signal that lands between two windows is seen only by the next check.
+stopping=0
+# shellcheck disable=SC2329  # runs as the trap for TERM and INT
+stop_supervisor() {
+    trap '' TERM INT
+    stopping=1
+    left=1
+    while [ "$left" -eq 1 ]; do
+        left=0
+        for p in $pids; do
+            kill -0 "$p" 2>/dev/null || continue
+            left=1
+            # shellcheck disable=SC2046  # a list of pids, split on purpose
+            kill -TERM $(list_descendants "$p") "$p" 2>/dev/null || true
+        done
+        [ "$left" -eq 0 ] || sleep 1
+    done
+    wait 2>/dev/null || true
+    exit 0
+}
+trap stop_supervisor TERM INT
 slot=0
 while [ "$slot" -lt "$guests" ]; do
     worker "$slot" &
@@ -750,7 +814,6 @@ while [ "$slot" -lt "$guests" ]; do
 done
 # One worker exiting means five failed windows in a row; end the unit so systemd restarts it.
 # (`wait -n` is not POSIX; poll instead.)
-tick=10
 [ "$follow_every" -eq 0 ] || [ "$follow_every" -ge "$tick" ] || tick="$follow_every"
 [ "$replay_every" -eq 0 ] || [ "$replay_every" -ge "$tick" ] || tick="$replay_every"
 last_look=0
@@ -810,5 +873,7 @@ while [ "$alive" -eq 1 ]; do
         last_said="$said"
     fi
 done
+# A worker that ended for a stop ends with 0; give the supervisor's own trap the moment it needs.
+sleep 1
 kill $pids 2>/dev/null || true
 exit 1
