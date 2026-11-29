@@ -3,6 +3,7 @@
 
     python3 helpers/prune_worktrees.py            # dry run: say what would go and why the rest stays
     python3 helpers/prune_worktrees.py --remove   # remove exactly those, and their local branches
+    python3 helpers/prune_worktrees.py --repository <checkout> [--remove]   # another repository's
     python3 helpers/prune_worktrees.py --selftest
 
 PROVISIONAL NAME, minted 2026-10-19 (UTC) by lane/118-budget-rules-2-3 for milestone 118 (CLAUDE.md has a budget)'s budget
@@ -24,6 +25,12 @@ removes a worktree only when every one of these holds:
 Removal is `git worktree remove` without `--force`, which refuses a dirty or locked worktree on its
 own, then a delete of the local branch conditional on it still pointing at that HEAD. Anything that
 refuses is printed and kept.
+
+Another repository. `--repository <checkout>` (name provisional, shared with the build-output
+prune) judges the worktrees of another git checkout instead of this one, under every rule above
+unchanged: merged and open pull requests come from the GitHub repository its `origin` remote names,
+and "held by origin" means that checkout's `origin`. Without the option the checkout is the one
+that holds this file.
 
 It runs on this Mac from launchd, hourly, with the build-output prune; the plist is kept off-tree by
 the maintainers. It cannot run in CI, which never sees this machine's worktrees.
@@ -56,11 +63,12 @@ RECENT_MINUTES = pbo.RECENT_MINUTES
 run = pbo.run
 
 
-def pull_requests(repo):
-    """({merged head branch: {head oid}}, {open head branch}), or None when GitHub cannot be read."""
+def pull_requests(repo, slug):
+    """({merged head branch: {head oid}}, {open head branch}) of GitHub repository `slug`, or None
+    when GitHub cannot be read."""
     out = {}
     for state in ("merged", "open"):
-        r = run("gh", "pr", "list", "--state", state, "--limit", "1000", "--json",
+        r = run("gh", "pr", "list", "--repo", slug, "--state", state, "--limit", "1000", "--json",
                 "headRefName,headRefOid", cwd=repo)
         if r.returncode != 0:
             print(f"prune-worktrees: cannot list {state} pull requests: {r.stderr.strip()}", file=sys.stderr)
@@ -208,7 +216,19 @@ def selftest():
             print(f"prune-worktrees: selftest FAILED on removal: {said}; {refused}; {branches}",
                   file=sys.stderr)
             return 1
-        print(f"prune-worktrees: selftest passed ({len(want)} cases, a removal and a refusal)")
+        # Another repository, named by any of its working trees: the main one and the GitHub
+        # repository its origin names, and the lane worktrees under it.
+        git("remote", "set-url", "origin", "git@github.com:owner/name.git", cwd=repo)
+        lanes = sorted(t[0] for t in pbo.worktrees(repo))
+        named = [pbo.github_repository(p, "prune-worktrees") or ("", None) for p in (repo, lanes[0])]
+        named = [(os.path.realpath(m), slug) for m, slug in named]
+        if (named != [(os.path.realpath(repo), "owner/name")] * 2
+                or [os.path.basename(p) for p in lanes] != sorted(set(cases) - {"landed"})):
+            print(f"prune-worktrees: selftest FAILED on another repository: {named}; {lanes}",
+                  file=sys.stderr)
+            return 1
+        print(f"prune-worktrees: selftest passed ({len(want)} cases, a removal, a refusal and "
+              "another repository)")
         return 0
     finally:
         shutil.rmtree(root)
@@ -217,12 +237,16 @@ def selftest():
 def main(argv):
     if argv == ["--selftest"]:
         return selftest()
-    if any(a != "--remove" for a in argv):
+    parsed = pbo.arguments(argv)
+    if parsed is None:
         print(__doc__.split("\n\n")[1], file=sys.stderr)
         return 2
-    do_remove = "--remove" in argv
-    repo = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
-    heads = pull_requests(repo)
+    do_remove, repo = parsed
+    found = pbo.github_repository(repo, "prune-worktrees")
+    if found is None:
+        return 2
+    repo, slug = found
+    heads = pull_requests(repo, slug)
     if heads is None:
         return 1
     merged, opened = heads
