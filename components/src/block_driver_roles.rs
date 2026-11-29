@@ -601,7 +601,12 @@ pub fn run_attack(_direct_memory_access_physical_address: u64) -> ! {
     );
     // Word 0: 1 = refused (good), 0 = it went through (bad). Word 1: the error `NOTIFY` answered,
     // so the test can tell the confinement refusal (`DeviceRefused`) from any other failure.
-    send(REPORT, refused.is_err() as u64, refused.err().unwrap_or(0) as u64, 0);
+    send(
+        REPORT,
+        refused.is_err() as u64,
+        refused.err().unwrap_or(0) as u64,
+        0,
+    );
 
     // Exit rather than spin: leaked spinners starve later tests past the watchdog
     // (nifeos/record:notes/virtual-io.md).
@@ -649,7 +654,12 @@ pub fn run_attack_indirect(direct_memory_access_physical_address: u64) -> ! {
     );
     // Word 0: 1 = refused (good), 0 = it went through (bad). Word 1: the error `NOTIFY` answered,
     // so the test can tell the confinement refusal (`DeviceRefused`) from any other failure.
-    send(REPORT, refused.is_err() as u64, refused.err().unwrap_or(0) as u64, 0);
+    send(
+        REPORT,
+        refused.is_err() as u64,
+        refused.err().unwrap_or(0) as u64,
+        0,
+    );
 
     // Exit rather than spin: leaked spinners starve later tests past the watchdog
     // (nifeos/record:notes/virtual-io.md).
