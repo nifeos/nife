@@ -5349,32 +5349,6 @@ crates/stick_maker/src/write.rs::write_one
 
 crates/stick_maker/src/write.rs::write_set
 
-crates/subtree_scope/src/lib.rs::Binding
-
-crates/subtree_scope/src/lib.rs::Bindings
-
-crates/subtree_scope/src/lib.rs::PROOF_BADGES
-
-crates/subtree_scope/src/lib.rs::PROOF_OPERATIONS
-
-crates/subtree_scope/src/lib.rs::Refusal
-
-crates/subtree_scope/src/lib.rs::admit
-
-crates/subtree_scope/src/lib.rs::bind
-
-crates/subtree_scope/src/lib.rs::check_path
-
-crates/subtree_scope/src/lib.rs::errno
-
-crates/subtree_scope/src/lib.rs::is_name
-
-crates/subtree_scope/src/lib.rs::new
-
-crates/subtree_scope/src/lib.rs::unbind
-
-crates/subtree_scope/src/lib.rs::walk
-
 crates/supervision_contract/src/child_endowment.rs::CHILDS_OWN_PROCESS
 
 crates/supervision_contract/src/child_endowment.rs::CHILDS_OWN_SPACE

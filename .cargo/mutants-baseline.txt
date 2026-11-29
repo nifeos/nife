@@ -85,7 +85,6 @@ soak_page 22 0 0 0
 socket_contract 80 2 0 2
 std_runtime_contract 4 0 0 0
 stick_maker 226 2 4 17
-subtree_scope 57 1 0 4
 swish 342 5 12 41
 system_log 212 4 16 10
 system_log_contract 254 10 0 10

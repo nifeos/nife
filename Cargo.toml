@@ -79,7 +79,6 @@ members = [
     "crates/network_stack",
     "crates/primitive_benchmark_contract",
     "crates/walk_pricing",
-    "crates/subtree_scope",
     "crates/write_log_damage",
     "crates/ext4_server",
     "crates/domain_name_resolution_fixture",

@@ -247,6 +247,11 @@ def cargo_crates(texts, tracked):
                     if isinstance(spec, dict) and 'path' in spec:
                         target = os.path.normpath(os.path.join(directory, spec['path']))
                         links.append((dep, spec.get('package', dep), target, kind))
+                    elif isinstance(spec, dict) and 'git' in spec:
+                        # A crate that left the tree, pinned by rev. It has no directory and no
+                        # package here, so the boundary checks pass over it, but a server still
+                        # links it, which the subtree-grants check below reads.
+                        links.append((dep, spec.get('package', dep), None, kind))
         crates[name] = {'dir': directory, 'bins': bins, 'links': links, 'manifest': path}
         by_dir[directory] = name
     for crate in crates.values():
@@ -728,6 +733,14 @@ def selftest():
     planted(lambda s, t, x: x.update({'host/src/a.rs': plant}), 'does not depend on subtree_scope')
     planted(lambda s, t, x: x.update({'host/src/a.rs': plant}),
             'so this package declares subtree_grants = "subtree_scope"')
+    # The scope crate pinned from its own repository, by git and rev, satisfies the claim as a path
+    # dependency does.
+    def pinned(s, t, x):
+        x['host/src/a.rs'] = plant
+        x['host/Cargo.toml'] = x['host/Cargo.toml'].replace(
+            '[dependencies]', '[dependencies]\nsubtree_scope = { git = "https://example.org/s", rev = "0" }')
+        s['toolbox']['subtree_grants'] = 'subtree_scope'
+    assert evaluate(*_fixture(pinned))['errors'] == [], evaluate(*_fixture(pinned))['errors']
     # A package declaring the claim with no crate in it that carries the note.
     planted(lambda s, t, x: s['extra'].update(subtree_grants='subtree_scope'),
             'no crate in it carries the note')

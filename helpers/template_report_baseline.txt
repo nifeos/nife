@@ -188,8 +188,6 @@ stick_maker abbreviations 88
 stick_maker prose_acronyms 23
 stick_maker readme_acronyms 3
 stick_maker register_names 2
-subtree_scope abbreviations 11
-subtree_scope prose_acronyms 2
 supervision_contract abbreviations 3
 supervision_contract prose_acronyms 2
 swish abbreviations 63

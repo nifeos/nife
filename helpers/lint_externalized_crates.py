@@ -49,7 +49,6 @@ WAIVERS = {
     "globally_unique_identifier_partition_table": (21, PENDING),
     "machine_statistics_contract": (1, PENDING),
     "socket_contract": (2, PENDING),
-    "subtree_scope": (1, PENDING),
 }
 
 URL_KEYS = ("repository", "homepage", "documentation")
