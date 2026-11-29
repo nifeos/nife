@@ -1599,6 +1599,7 @@ version = "0.1.0"
 dependencies = [
  "address_space_layout",
  "base_digest_contract",
+ "boot_slot",
  "byte_sink_contract",
  "capability_manifest_note",
  "credential_contract",

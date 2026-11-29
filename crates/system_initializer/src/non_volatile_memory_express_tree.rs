@@ -11,6 +11,11 @@
 //! plane maps the doorbell page alone: the kernel grants them as two frames because a frame maps
 //! whole. The data plane asks the admin process for its queue pair (fork 7, ruled A).
 //!
+//! On a boot a chooser started from this disk, the progenitor then confirms that slot, as the
+//! kernel does on the disk it mounts itself: once every program in the tree has reported ready, it
+//! runs `system_installer` in its confirm role on the installer's own window of the run. The slot
+//! is the word the kernel wrote beside the run's physical base (fork 8, ruled A).
+//!
 //! # BUGS
 //!
 //! - A rebuilt admin process resets the controller under a data plane that does not know, which
@@ -181,6 +186,13 @@ pub(super) fn start_tree(
     };
     let endpoints = Endpoints::new(memory);
     let pages = Pages::slice(g, memory, tree_pool);
+    // Taken before the run and the request endpoint are dropped below; spent only once the tree
+    // is ready, so a slot is never confirmed on a boot whose disk did not come up.
+    let confirmation = pages.boot_slot.map(|(slot, window)| Confirmation {
+        slot,
+        request: must(badged(endpoints.request, contract::INSTALLER_WINDOW)),
+        window,
+    });
     let passed = endpoints.passed(g, &pages);
     let programs = programs((driver, server, disk_tree), &passed, pages.physical_address);
     let built = start_supervision_tree(
@@ -203,6 +215,13 @@ pub(super) fn start_tree(
             &mut started.early,
             verdict,
         );
+    if let Some(confirmation) = confirmation {
+        if ready {
+            confirm_boot_slot(confirmation, memory, (fs, table), console);
+        } else {
+            drop_capabilities(&[confirmation.request, confirmation.window]);
+        }
+    }
     if ready {
         started.file_endpoint = Some(endpoints.file);
         started.disk_tree = Some(MountedTreeGrant {
@@ -321,6 +340,9 @@ struct Pages {
     shared_window: u64,
     /// The disk tree's pool past its window 0.
     disk_tree_windows: u64,
+    /// The slot a chooser started this boot from, and the installer's window to confirm it on;
+    /// `None` on a boot no chooser started. Not dropped with the rest.
+    boot_slot: Option<(u64, u64)>,
 }
 
 impl Pages {
@@ -334,12 +356,17 @@ impl Pages {
             ))
         };
         let client_window_pages = CLIENT_WINDOW_PAGES as u64;
+        let [physical_address, boot_slot] = run_page_words(
+            run,
+            contract::PHYSICAL_BASE_PAGE,
+            [
+                moho_abi::virtual_io::DIRECT_MEMORY_ACCESS_REGION_BASE_PHYSICAL_ADDRESS_WORD_OFFSET,
+                contract::BOOT_SLOT_WORD_OFFSET,
+            ],
+            memory,
+        );
         Self {
-            physical_address: disk_direct_memory_access_physical_address(
-                run,
-                contract::PHYSICAL_BASE_PAGE,
-                memory,
-            ),
+            physical_address,
             administration: must(page_slice(run, 0, ADMINISTRATION_WINDOW_PAGES)),
             data_plane: must(page_slice(run, ADMINISTRATION_PAGES, DATA_PLANE_PAGES)),
             file_system_window: window(contract::FILESYSTEM_WINDOW),
@@ -350,6 +377,9 @@ impl Pages {
                 client_window_pages,
                 (CLIENT_WINDOWS as u64 - 1) * client_window_pages,
             )),
+            boot_slot: boot_slot
+                .checked_sub(1)
+                .map(|slot| (slot, window(contract::INSTALLER_WINDOW))),
         }
     }
 
@@ -421,4 +451,147 @@ fn programs<'a>(
             image: disk_tree,
         },
     ]
+}
+
+/// What confirming the boot slot takes from the tree's wiring: the slot, a copy of the disk's
+/// request endpoint badged with the installer's window, and that window of the run.
+struct Confirmation {
+    slot: u64,
+    request: u64,
+    window: u64,
+}
+
+/// `system_installer`'s stack, below the one page every child has: its 16 KiB entry array is in
+/// `.bss`, and this is what the kernel gives it.
+const SYSTEM_INSTALLER_STACK_PAGES: u64 = 1 + 8;
+
+/// The untyped `system_installer` spends on the page tables of the one page it maps, the
+/// kernel's figure.
+const SYSTEM_INSTALLER_BUDGET_PAGES: u64 = 64;
+
+/// **Say that this boot worked**, so an upgrade that came up is not rolled back once its tries run
+/// out: run `system_installer` in [`ROLE_CONFIRM`](boot_slot::installer::ROLE_CONFIRM) on
+/// `confirmation`, wait for its verdict, and say it on `console` in the kernel's words, which the
+/// install, confirm and rollback gates read. Every capability in `confirmation` is gone after.
+///
+/// The installer writes only the partition table, which the filesystem server never reads after
+/// mounting, and stages its blocks in a window no other program maps.
+///
+/// Name: provisional, minted 2026-11-29 (UTC) by lane/811-progenitor-nvme-arm.
+#[inline(never)]
+fn confirm_boot_slot(
+    confirmation: Confirmation,
+    memory: u64,
+    (fs, table): (&nifefs::Fs<'static>, &str),
+    console: u64,
+) {
+    use boot_slot::installer::{self, R_CONFIRMED, R_DISK_FAILED, R_NO_SLOT};
+    let Confirmation {
+        slot,
+        request,
+        window,
+    } = confirmation;
+    let image = vouched_image((fs, table), "system_installer")
+        .and_then(|bytes| Some((static_elf::Elf::parse(bytes).ok()?, segment_pages(bytes)?)));
+    let Some((elf, image_pages)) = image else {
+        drop_capabilities(&[request, window]);
+        say_boot_slot(
+            console,
+            slot,
+            b" cannot be confirmed: the archive has no system_installer.",
+            None,
+        );
+        return;
+    };
+    let report = must(retype_into_kernel_object_from(
+        memory,
+        moho_abi::object_type::RENDEZVOUS,
+    ));
+    let region = must(memory_region_split(
+        memory,
+        image_pages + SYSTEM_INSTALLER_STACK_PAGES + INSTANCE_OVERHEAD_PAGES,
+    ));
+    let budget = must(memory_region_split(memory, SYSTEM_INSTALLER_BUDGET_PAGES));
+    use moho_abi::rights::{READ, SPEND_ONLY, WRITE};
+    let child = must(build_child(
+        memory,
+        region,
+        &elf,
+        &ChildEndowment {
+            capabilities: &[(report, WRITE), (request, WRITE)],
+            placed: &[
+                (installer::BUDGET_SLOT, budget, SPEND_ONLY),
+                (installer::WINDOW_SLOT, window, READ | WRITE),
+            ],
+            // A fault arrives here as a report that is no verdict, and is said as a refusal.
+            fault: Some(report),
+            stack_pages: SYSTEM_INSTALLER_STACK_PAGES,
+            ..ChildEndowment::new(Retention::Nothing)
+        },
+    ));
+    const _: () = assert!(installer::REPORT_SLOT == 0 && installer::BLOCK_SLOT == 1);
+    drop_capabilities(&[request, window, budget]);
+    must_ok(start_child(child, installer::ROLE_CONFIRM, slot, 0));
+    let (verdict, w1, w2) = receive(report);
+    reclaim(region);
+    capability_delete(report);
+    match verdict {
+        R_CONFIRMED if w2 == 0 => {
+            say_boot_slot(
+                console,
+                slot,
+                b" was already confirmed; nothing written.",
+                None,
+            );
+        }
+        R_CONFIRMED => {
+            say_boot_slot(
+                console,
+                slot,
+                b" confirmed. This upgrade will not roll back.",
+                None,
+            );
+        }
+        R_NO_SLOT => say_boot_slot(
+            console,
+            slot,
+            b" is not on this disk; NOT confirmed. Boot slots found: ",
+            Some(w1),
+        ),
+        R_DISK_FAILED => say_boot_slot(
+            console,
+            slot,
+            b" NOT confirmed. This boot will roll back. The disk failed at step ",
+            Some(w1),
+        ),
+        _ => say_boot_slot(
+            console,
+            slot,
+            b" NOT confirmed. This boot will roll back. system_installer answered ",
+            Some(verdict),
+        ),
+    }
+}
+
+/// One `  boot slot   : slot N...` line on the console, as the kernel says it, with `number` in
+/// decimal at its end.
+fn say_boot_slot(console: u64, slot: u64, tail: &[u8], number: Option<u64>) {
+    let mut line = [0u8; 128];
+    let head = b"  boot slot   : slot ";
+    line[..head.len()].copy_from_slice(head);
+    let mut n = head.len();
+    n += render_decimal(slot, &mut line[n..]);
+    line[n..n + tail.len()].copy_from_slice(tail);
+    n += tail.len();
+    if let Some(number) = number {
+        n += render_decimal(number, &mut line[n..]);
+    }
+    line[n] = b'\n';
+    kernel_line(console, &line[..n + 1]);
+    user_mode_runtime::send(
+        console,
+        system_log_contract::console::OPERATION_FLUSH << 56,
+        0,
+        0,
+    );
 }

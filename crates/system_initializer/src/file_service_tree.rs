@@ -357,6 +357,23 @@ pub(super) fn file_system_program<'a>(
 
 /// The run's physical base, which the kernel wrote into its page `page`.
 pub(super) fn disk_direct_memory_access_physical_address(run: u64, page: u64, memory: u64) -> u64 {
+    let [physical_address] = run_page_words(
+        run,
+        page,
+        [DIRECT_MEMORY_ACCESS_REGION_BASE_PHYSICAL_ADDRESS_WORD_OFFSET],
+        memory,
+    );
+    physical_address
+}
+
+/// The words the kernel wrote at byte `offsets` of page `page` of `run`, read through one
+/// read-only mapping.
+pub(super) fn run_page_words<const N: usize>(
+    run: u64,
+    page: u64,
+    offsets: [u64; N],
+    memory: u64,
+) -> [u64; N] {
     let rings = must(page_slice(run, page, 1));
     must_ok(map_page_frame(
         rings,
@@ -364,17 +381,20 @@ pub(super) fn disk_direct_memory_access_physical_address(run: u64, page: u64, me
         false,
         memory,
     ));
-    // SAFETY: just mapped read-only, one page, and the offset is inside it.
-    let physical_address = unsafe {
-        core::ptr::read_unaligned(
-            (DISK_DIRECT_MEMORY_ACCESS_PEEK_VIRTUAL_ADDRESS as *const u8)
-                .add(DIRECT_MEMORY_ACCESS_REGION_BASE_PHYSICAL_ADDRESS_WORD_OFFSET as usize)
-                .cast::<u64>(),
-        )
-    };
+    let words = offsets.map(|offset| {
+        assert!(offset + 8 <= process_builder::PAGE);
+        // SAFETY: just mapped read-only, one page, and the word is inside it (the assertion).
+        unsafe {
+            core::ptr::read_unaligned(
+                (DISK_DIRECT_MEMORY_ACCESS_PEEK_VIRTUAL_ADDRESS as *const u8)
+                    .add(offset as usize)
+                    .cast::<u64>(),
+            )
+        }
+    });
     process_builder::give_up_own_page(DISK_DIRECT_MEMORY_ACCESS_PEEK_VIRTUAL_ADDRESS);
     capability_delete(rings);
-    physical_address
+    words
 }
 
 /// `count` pages of `run` from page `first`, in a new slot.

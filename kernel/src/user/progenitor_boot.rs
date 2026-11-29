@@ -440,7 +440,8 @@ const NON_VOLATILE_MEMORY_EXPRESS_DISK_SLOTS: [u64; 3] = [45, 46, 47];
 /// confined DMA run at 47, a fresh client-window pool at slot 6 and one for the disk tree at 33.
 /// The run's physical base is also written into its
 /// [`PHYSICAL_BASE_PAGE`](::driver_process_contract::non_volatile_memory_express::PHYSICAL_BASE_PAGE),
-/// for the progenitor to relay as both processes' `arg1`.
+/// for the progenitor to relay as both processes' `arg1`, and beside it the boot slot to confirm
+/// ([`BOOT_SLOT_WORD_OFFSET`](::driver_process_contract::non_volatile_memory_express::BOOT_SLOT_WORD_OFFSET)).
 ///
 /// Two frames because a `DeviceFrame` maps whole and nothing narrows one: the admin process maps
 /// both pages and the data plane only the doorbells, and no two frames the kernel mints overlap
@@ -448,8 +449,11 @@ const NON_VOLATILE_MEMORY_EXPRESS_DISK_SLOTS: [u64; 3] = [45, 46, 47];
 /// no controller or the IOMMU refused it.
 fn grant_non_volatile_memory_express_disk(tid: crate::thread::ThreadId) -> Option<u64> {
     use ::driver_process_contract::non_volatile_memory_express::{
-        DIRECT_MEMORY_ACCESS_PAGES, PHYSICAL_BASE_PAGE,
+        BOOT_SLOT_WORD_OFFSET, DIRECT_MEMORY_ACCESS_PAGES, PHYSICAL_BASE_PAGE,
     };
+    const _: () = assert!(
+        BOOT_SLOT_WORD_OFFSET + 8 == DIRECT_MEMORY_ACCESS_REGION_BASE_PHYSICAL_ADDRESS_WORD_OFFSET
+    );
     let found = match crate::non_volatile_memory_express::find_and_confine() {
         Ok(found) => found,
         Err(why) => {
@@ -463,7 +467,19 @@ fn grant_non_volatile_memory_express_disk(tid: crate::thread::ThreadId) -> Optio
         found.rid,
         scope.is_confining(),
     );
-    write_dma_phys_at(found.dma, PHYSICAL_BASE_PAGE);
+    write_run_word(
+        found.dma,
+        PHYSICAL_BASE_PAGE,
+        DIRECT_MEMORY_ACCESS_REGION_BASE_PHYSICAL_ADDRESS_WORD_OFFSET,
+        found.dma,
+    );
+    let boot_slot = crate::memory::boot_slot().map_or(0, |slot| u64::from(slot) + 1);
+    write_run_word(
+        found.dma,
+        PHYSICAL_BASE_PAGE,
+        BOOT_SLOT_WORD_OFFSET,
+        boot_slot,
+    );
     let pool = crate::memory::alloc_contiguous_zeroed(fs_service::FILE_POOL_PAGES as usize)
         .expect("no contiguous run for the file service's client windows")
         .physical_address();
@@ -515,16 +531,17 @@ fn grant_non_volatile_memory_express_disk(tid: crate::thread::ThreadId) -> Optio
     Some(pool)
 }
 
-/// [`write_dma_phys`] into page `page` of the run at `dma` rather than its first.
-fn write_dma_phys_at(dma: u64, page: u64) {
+/// Write `value` at byte `offset` of page `page` of the run at `dma`.
+fn write_run_word(dma: u64, page: u64, offset: u64, value: u64) {
+    assert!(offset + 8 <= FRAME_BYTES);
     // SAFETY: page `page` of the run is a zeroed frame `find_and_confine` just allocated, owned by
-    // no process yet, and the word sits inside it (`write_dma_phys`'s assertion).
+    // no process yet, and the word sits inside it (the assertion above).
     unsafe {
         core::ptr::write_unaligned(
             (mmu::phys_to_virt(dma + page * FRAME_BYTES) as *mut u8)
-                .add(DIRECT_MEMORY_ACCESS_REGION_BASE_PHYSICAL_ADDRESS_WORD_OFFSET as usize)
+                .add(offset as usize)
                 .cast::<u64>(),
-            dma,
+            value,
         );
     }
 }

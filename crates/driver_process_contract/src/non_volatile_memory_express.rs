@@ -66,6 +66,14 @@ pub const ADMINISTRATION_PAGES: u64 = 3;
 ///
 /// Name: provisional, minted 2026-11-29 (UTC) by lane/811-progenitor-nvme-arm.
 pub const PHYSICAL_BASE_PAGE: u64 = IDENTIFY_PAGE;
+/// **Where in [`PHYSICAL_BASE_PAGE`] the kernel writes the boot slot**: the slot number plus one
+/// when a chooser started this boot from this disk, 0 when none did. The word just below the
+/// physical base's, which is the page's last (`kernel/src/user/progenitor_boot.rs` asserts the
+/// two are adjacent). The progenitor reads it before the admin process reuses the page, and
+/// confirms that slot once the disk's file service is up (fork 8, ruled A on 2026-11-29 UTC).
+///
+/// Name: provisional, minted 2026-11-29 (UTC) by lane/811-progenitor-nvme-arm.
+pub const BOOT_SLOT_WORD_OFFSET: u64 = 4096 - 16;
 /// Pages in one client's transfer window: one request's worth of filesystem blocks.
 ///
 /// Name: provisional, minted 2026-11-10 (UTC) by lane/1062-nvme-admin-plane-in-userspace.
