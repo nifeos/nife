@@ -126,8 +126,8 @@ helpers/needs-maintainer.jq), as calef ruled on 2026-10-06 (UTC).
   it; a later job's wait for a runner is.
 - A build counts only when every run in it succeeded. A failed build stops early or is ejected, and
   folding it in would pull the median down for the wrong reason.
-- Runs are read from the API on the day, and GitHub keeps run history for 90 days, so a missed day
-  can be backfilled with `--since` only within that window.
+- A pass with no `--since` refills a hole of up to `HEAL_DAYS` after the records' newest day; a
+  longer one needs `--since`, and GitHub keeps run history for 90 days, so only within that window.
 """
 
 import concurrent.futures
@@ -162,6 +162,11 @@ LABEL = "near-budget"
 HISTORY = 10
 CLOSE_AFTER = 3
 DEFAULT_WINDOW_DAYS = 2
+# How far back a pass reaches, with no `--since`, to refill days its records lack. Each pass starts
+# from `main`'s files, so days earlier passes wrote whose pull request never merged are a hole that
+# a two-day window never revisits. The cap keeps one pass inside the workflow token's 1,000
+# requests an hour; a busy day (about 100 runs) costs a few hundred.
+HEAL_DAYS = 7
 MARKER = "<!-- ci-job-times:job=%s -->"
 # The workflows the daily record reads. Wider than `helpers/job-budget.py`'s WORKFLOWS on purpose:
 # `verify.yml` is outside milestone 721's budget until its medians exist (that milestone's first
@@ -179,7 +184,9 @@ BUILD_COLUMNS = ["date", "build", "kind", "workflow", "job", "start_seconds", "e
 # seconds between a job's creation and its start, and how many waited over `WAIT_LONG_SECONDS`.
 # Milestone 1042 (the merge queue is sized to the runner pool) reads it: the build window rises to 8
 # only after a measured day shows the median under a minute. `script/metrics` charts it as
-# `ci-job-waits.svg`. File name provisional.
+# `ci-job-waits.svg`. File name provisional. It counts both `RECORDED` workflows' merge-group jobs:
+# `verify.yml` is a required check in every group and takes slots from the same hosted pool, so a
+# `ci.yml`-only median is not the wait a group sees.
 WAITS_CSV = "notes/project-metrics/ci-job-wait-days.csv"
 WAIT_COLUMNS = ["date", "jobs", "median_wait_seconds", "over_5_minutes"]
 WAIT_LONG_SECONDS = 300
@@ -848,8 +855,9 @@ def update(argv):
         RECORDED = [".github/workflows/ci.yml", ".github/workflows/proofs.yml"]
         event = "pull_request"
     today = datetime.datetime.now(datetime.timezone.utc).date()
-    since = datetime.date.fromisoformat(
-        arg_value(argv, "--since", (today - datetime.timedelta(days=DEFAULT_WINDOW_DAYS)).isoformat()))
+    since = (datetime.date.fromisoformat(arg_value(argv, "--since", "")) if "--since" in argv
+             else default_since(today, [newest_day(CSV), newest_day(BUILDS_CSV) if BUILDS_CSV else None]
+                                + ([newest_day(WAITS_CSV)] if BUILDS_CSV else [])))
     patterns = {os.path.basename(w): patterns_across(workflow_versions(w)) for w in RECORDED}
     # A week that has folded is not read again: its rows are one per job already, and a day re-read
     # into it would put a per-day row beside the week's.
@@ -890,6 +898,31 @@ def update(argv):
     return 0
 
 
+def newest_day(path):
+    """The newest per-day `date` in the record at `path`, or None for a missing or empty file.
+    A folded row's date is an ISO week and is skipped."""
+    if not path or not os.path.exists(path):
+        return None
+    with open(path) as f:
+        days = [r["date"] for r in from_csv(f.read()) if "W" not in r["date"]]
+    return datetime.date.fromisoformat(max(days)) if days else None
+
+
+def default_since(today, newest):
+    """The first day a pass with no `--since` reads: the usual window, or earlier to rewrite the
+    oldest of the records' newest days (`newest`, one per record, None for an absent one), which may
+    be partial and may be followed by a hole. Never more than `HEAL_DAYS` back; a longer hole is
+    said on stderr, since only `--since` by hand can fill it."""
+    since = today - datetime.timedelta(days=DEFAULT_WINDOW_DAYS)
+    known = [d for d in newest if d is not None]
+    if known and min(known) < since:
+        since = max(min(known), today - datetime.timedelta(days=HEAL_DAYS))
+        if since > min(known):
+            print("ci_job_times: the records stop at %s, more than %d days ago; days before %s "
+                  "need --since" % (min(known), HEAL_DAYS, since), file=sys.stderr)
+    return since
+
+
 def write_wait_day(date, runs):
     existing = from_csv(open(WAITS_CSV).read()) if os.path.exists(WAITS_CSV) else []
     with open(WAITS_CSV, "w") as f:
@@ -897,11 +930,11 @@ def write_wait_day(date, runs):
 
 
 def waits(argv):
-    """Write `WAITS_CSV` alone, for the days from `--since` (default two days) to today. `update`
+    """Write `WAITS_CSV` alone, for the days from `--since` (default `default_since`) to today. `update`
     writes it too; this is for a backfill that must not rewrite the other records."""
     today = datetime.datetime.now(datetime.timezone.utc).date()
-    day = datetime.date.fromisoformat(
-        arg_value(argv, "--since", (today - datetime.timedelta(days=DEFAULT_WINDOW_DAYS)).isoformat()))
+    day = (datetime.date.fromisoformat(arg_value(argv, "--since", "")) if "--since" in argv
+           else default_since(today, [newest_day(WAITS_CSV)]))
     while day <= today:
         runs = {}
         for workflow in RECORDED:
@@ -1319,6 +1352,11 @@ def selftest():
            merge_wait_days([{"date": "2026-11-18"}, {"date": "2026-11-19"}], "2026-11-19", row)[1], row)
     expect("a re-read day with no row drops the stale one",
            merge_wait_days([{"date": "2026-11-19"}], "2026-11-19", None), [])
+    d = datetime.date.fromisoformat
+    expect("a pass after a hole starts at the records' oldest newest day, to rewrite it",
+           default_since(d("2026-11-29"), [d("2026-11-28"), d("2026-11-23"), None]), d("2026-11-23"))
+    expect("a hole longer than HEAL_DAYS is refilled only that far",
+           default_since(d("2026-11-29"), [d("2026-11-01")]), d("2026-11-29") - datetime.timedelta(days=HEAL_DAYS))
 
     def answers(*replies):
         """A stub for subprocess.run that answers each call with the next (exit, stderr)."""
