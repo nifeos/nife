@@ -107,15 +107,13 @@ pub enum PageKind {
 }
 
 impl PageKind {
-    /// The mapping mode this kind is installed with. Device registers are mapped device-typed
-    /// read/write by the kernel whatever mode is asked for, so the mode a device need carries is
-    /// the conservative one rather than a claim.
+    /// The mapping mode this kind is installed with. The kernel maps a device's registers
+    /// device-typed and as the mode says (`MAP_INTO` under the frame rule), so a driver that
+    /// programs its device asks for read/write.
     pub const fn mode(self) -> u64 {
         match self {
-            PageKind::Shared => moho_abi::address_space::MAP_READ_WRITE,
-            PageKind::ReadOnly | PageKind::DeviceRegisters => {
-                moho_abi::address_space::MAP_READ_ONLY
-            }
+            PageKind::Shared | PageKind::DeviceRegisters => moho_abi::address_space::MAP_READ_WRITE,
+            PageKind::ReadOnly => moho_abi::address_space::MAP_READ_ONLY,
         }
     }
 }
@@ -880,7 +878,7 @@ mod tests {
         );
         assert_eq!(
             p.devices(),
-            &[(0x0310_0000, 2, moho_abi::address_space::MAP_READ_ONLY)]
+            &[(0x0310_0000, 2, moho_abi::address_space::MAP_READ_WRITE)]
         );
     }
 
@@ -899,7 +897,7 @@ mod tests {
         let p = plan(&DEVICE_FIRST, &everything()).unwrap();
         assert_eq!(
             p.devices(),
-            &[(0x0310_0000, 2, moho_abi::address_space::MAP_READ_ONLY)]
+            &[(0x0310_0000, 2, moho_abi::address_space::MAP_READ_WRITE)]
         );
         assert_eq!(p.maps_without_devices().len(), 1);
     }
@@ -1000,7 +998,7 @@ mod tests {
         );
         assert_eq!(
             p.devices(),
-            &[(0x0310_0000, 2, moho_abi::address_space::MAP_READ_ONLY)]
+            &[(0x0310_0000, 2, moho_abi::address_space::MAP_READ_WRITE)]
         );
     }
 
