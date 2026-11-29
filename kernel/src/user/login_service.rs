@@ -88,7 +88,7 @@ pub const F_RUN_UNVOUCHED_NOT_GRANTABLE: u64 = 1 << 9;
 pub const F_RUN_UNVOUCHED_WORKS: u64 = 1 << 10;
 /// `OK` announced a sixth capability. Set by every behaviour that was sent one.
 pub const F_RUN_UNVOUCHED_ANNOUNCED: u64 = 1 << 11;
-/// The budget's `DESTROY` was refused `NotPermitted` while a pending-job child lived.
+/// The budget's `DESTROY` was refused `WrongState` while a pending-job child lived.
 pub const F_LOGOUT_REFUSED_WHILE_PENDING: u64 = 1 << 12;
 /// The budget still retyped a page after that refusal.
 pub const F_SESSION_SURVIVED_REFUSAL: u64 = 1 << 13;

@@ -217,7 +217,7 @@ fn socket_give() -> ! {
 }
 
 /// [`TEST_SOCKET_BADGE_FORGE`]: open one UDP socket, attempt to re-badge its capability, and
-/// report. The refusal must be `NotPermitted` (the capability is already badged, and a badge is set
+/// report. The refusal must be `WrongState` (the capability is already badged, and a badge is set
 /// once), and the socket must be undisturbed by the refused attempt: a `CLOSE` of it must still
 /// answer `REPLY_OK`. Reports `OK`, or a stage code.
 fn socket_badge_forge() -> ! {
@@ -228,7 +228,7 @@ fn socket_badge_forge() -> ! {
     // A second badge for a capability the stack minted badged. The badge value is arbitrary; the
     // rule is that no value is accepted.
     let re_badge = user_mode_runtime::badge(socket, 0x7007);
-    if re_badge != moho_abi::Error::NotPermitted as i64 {
+    if re_badge != moho_abi::Error::WrongState as i64 {
         done(0xE0D1);
     }
     // The survival probe is a clean `CLOSE`: the stack answering `REPLY_OK` to a close of this
