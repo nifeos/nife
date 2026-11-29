@@ -179,6 +179,67 @@ fn map_into_refuses_the_kernel_half_straddling_and_wrapping_runs() {
     );
 }
 
+/// **A run whose second page lands in the kernel half is refused before it spends a page table**
+/// (claim 10).
+///
+/// `MAP_INTO` checks both ends of a run before it maps any page, so a refused straddling run
+/// costs the space's region nothing. A check of the ends that let one inside end pass would still
+/// answer `BadPointer`, because the mapper refuses the outside page and the run is undone, but only
+/// after the first page has retyped its tables from the region, which a region never gets back.
+/// The space here maps nothing else, so the first page would need fresh tables.
+///
+/// Falsification: replayable `system_tests/falsifications/user.tenth_pass_map_gate_tests.a_straddling_run_is_refused_before_it_spends_a_table.patch`
+#[test_case]
+fn a_straddling_run_is_refused_before_it_spends_a_table() {
+    let frame_region = crate::memory_region::create(8).expect("no frame region");
+    let budget = sched::grant(region_capability_rights(frame_region, Rights::WRITE))
+        .expect("grant the frame budget");
+    let two_pages =
+        call(budget, moho_abi::memory_region::RETYPE, 2, 0, 0).expect("no two-page frame") as u64;
+
+    let space_region = crate::memory_region::create(8).expect("no space region");
+    let space_name = crate::user::user_address_space_create(space_region).expect("no space");
+    let space = sched::grant(address_space_capability(space_name, Rights::WRITE))
+        .expect("grant the space capability");
+
+    let split = 1u64 << <crate::arch::mmu::Format as page_tables::PageFormat>::SPLIT_SHIFT;
+    let last_user_page = split - page_tables::PAGE_SIZE;
+    let spent = || crate::memory_region::usage(space_region).map_or(0, |(spent, _)| spent);
+    let before = spent();
+    assert_eq!(
+        call(
+            space,
+            address_space::MAP_INTO,
+            last_user_page,
+            two_pages,
+            address_space::MAP_READ_WRITE
+        ),
+        Err(Error::BadPointer),
+        "a run whose second page lands in the kernel half was mapped (claim 10)",
+    );
+    let after = spent();
+    assert!(
+        flags_at(space_name, last_user_page).is_none(),
+        "the straddling run left its first page mapped after refusing",
+    );
+    assert_eq!(
+        after, before,
+        "the refused straddling run spent page tables from the space's region",
+    );
+
+    let _ = sched::delete_current_capability(two_pages);
+    let _ = sched::delete_current_capability(budget);
+    let _ = sched::delete_current_capability(space);
+    assert!(
+        sched::reclaim_region(frame_region).is_ok(),
+        "the frame region did not come back",
+    );
+    assert!(
+        sched::reclaim_region(space_region).is_ok(),
+        "the space region did not come back",
+    );
+}
+
 /// **A refused overlay leaves the code page exactly executable, and a refused duplicate leaves no
 /// record behind** (claim 11).
 ///
