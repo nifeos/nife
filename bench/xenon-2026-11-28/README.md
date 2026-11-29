@@ -137,6 +137,57 @@ control's 16 ms window, and 16 x 45 is about 720. The unread step ran in the sam
 drew 0, which makes it the stronger test of holding back. What this run does not show is whether
 an ICS write by itself raises a message on this NIC.
 
+## The interrupt run
+
+The same NIC, cabling and peer as the wired run, booted with milestone 1181's driver: `net_stack`
+waits on the NIC's receive interrupt instead of polling. The peer held the connection open for
+20 s after its last byte, so the trace's idle window ran on an open connection. The boot was on
+2026-11-29 (UTC).
+
+| item | value |
+|---|---|
+| nife commit | `ccf521b248c00419f144aee9c4e1a14f589a09c2` (#4184's head) |
+| crate | `partsfoundry/e1000e@f3c619f792fd2abd71c2271e3606376cdcc4b84a` |
+| build | `cargo xtask network-bench --stage-only --peer 192.168.8.206:9494` from a clean tree |
+| peer | `while true; do { head -c 104857600 /dev/zero; sleep 20; } \| nc -l 9494; done` |
+| image SHA-256 | `BOOTX64.EFI`, `f02c0485fc45f4d64eb68ded0c51865eae8b1f4b0e432e9e8b8095d66c17ff4c` |
+| capture started | 01:51 UTC |
+| log | `interrupt-run.log`, SHA-256 `74fe4a477f2ea7b7922256dca044d223e50b488a960d1881681b46487d891b03` |
+| verdict | `LEASED-AND-MEASURED`, 104857600 bytes in 2.431 s = 344.978 Mbit/s |
+
+The log is as captured, with the same addresses kept.
+
+Each line the boot was expected to print, against what it printed:
+
+| expected | printed | holds |
+|---|---|---|
+| `transfer` at 532.6 Mbit/s or more | 344.978 Mbit/s | no |
+| `yield : none` and `sleep : none` | both `none` | yes |
+| an `interrupt` spread with a nonzero count | `n 30411` | yes |
+| `frames ... 0 missed` after the transfer | 71862 received, 0 CRC errors, 0 missed | yes |
+| `timing` with a nonzero ITR and `IMS 0xd0` | `ITR 0xc3 IMS 0xd0`, RDTR and RADV 0 | yes |
+| `idle` header with `the peer still connected` | pending 9.999 s, 4 frames, the peer still connected | yes |
+| `idle yield: none` and `idle sleep: none` | both `none` | yes |
+| `idle woken` timer wakes no more than `idle asked`'s count | 5 by the interrupt, 0 by smoltcp's timer; `idle asked: none` | yes |
+| `verdict LEASED-AND-MEASURED` | the same | yes |
+
+The idle window is quiet. Five waits ended in it, all by the interrupt, against 4 frames. No
+timer woke `net_stack`, because smoltcp asked for none.
+
+The transfer is 35% slower than the wired run's polled 532.621 Mbit/s, at the same 16 KiB window:
+
+- Each wake takes about 2.4 frames (`per poll` mean 2, against 1 polled). That is 71844 data
+  segments over 30411 interrupt waits.
+- 20600 of those waits last 32 to 63 us. ITR's 195 units of 256 ns hold an interrupt until 49.9 us
+  after the one before, so a frame that lands inside that gap waits for it.
+- The stack acknowledges about every 3.8 segments (18756 acknowledgments), against every 2 polled.
+  Each acknowledgment also advertises less: a mean of 11783 bytes, against 14889.
+- The window over the round trip gives the rate. 11783 bytes at 344.978 Mbit/s is 273 us, and
+  14889 bytes at 532.621 Mbit/s is 224 us. The 49.6 us between them is ITR's gap.
+
+The last item is a consistency check, not a measurement: the mean advertised window is a mean per
+acknowledgment, not over time. The trace does not time the path from the interrupt to the wake.
+
 ## The 100 and 10 Mbit/s runs
 
 Two boots of the same NIC and cabling, against the same wired peer, run by the cabled-run runbook
