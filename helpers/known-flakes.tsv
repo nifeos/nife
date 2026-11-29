@@ -14,3 +14,5 @@
 #
 # name	signature	record
 kani-shutdown	^prove \(shard [0-9]+/[0-9]+\)[[:space:]].*##\[error\]The runner has received a shutdown signal	notes/kani-shutdown-flake.md
+cargo-git-fetch-libgit2	[0-9]Z   network failure seems to have happened$	notes/cargo-git-fetch-flake.md
+cargo-git-fetch-cli	[0-9]Z fatal: unable to access 'https://github\.com/(partsfoundry/[^']+|nifeos/moho_abi/?)': (OpenSSL|GnuTLS|gnutls|SSL|TLS|Could not resolve host|Failed to connect|Recv failure|Send failure|Connection timed out|Connection reset|HTTP/2 stream|Empty reply)	notes/cargo-git-fetch-flake.md
