@@ -155,6 +155,36 @@ pub trait VirtualIoRegisters {
     fn setup_queue(&mut self, entries: u64, queue: u64) -> i64;
 }
 
+/// How many times the driver reads `Status` after a reset before it gives up. The specification
+/// has the driver wait for the device to answer 0, with no bound of its own; a device that never
+/// does is not one this driver can initialize, and a bounded wait turns that into a stop.
+const RESET_POLLS: u32 = 1_000_000;
+
+/// Write 0 to the device's status, which resets it, and read `Status` back until it is 0, giving up
+/// after `RESET_POLLS` reads. Returns whether the device reported the reset complete. `write` and
+/// `read` are the status register's two accesses, so the loop can be tested without a device.
+///
+/// The specification has the driver read `Status` back as 0 before it reinitializes (virtio 1.2
+/// section 2.4.2, and section 3.1.1 step 1): a device may take time to reset, and a driver that
+/// writes `ACKNOWLEDGE` first races the reset, which can then clear it.
+fn reset_until_zero(mut write: impl FnMut(u32), mut read: impl FnMut() -> u32) -> bool {
+    write(0);
+    (0..RESET_POLLS).any(|_| read() == 0)
+}
+
+/// Reset the device and wait for it to say so. Stops the driver when it never does, as the other
+/// handshake checks do.
+pub(crate) fn reset_device(device: &mut impl VirtualIoRegisters) {
+    let device = core::cell::RefCell::new(device);
+    assert!(
+        reset_until_zero(
+            |value| device.borrow_mut().write(STATUS_REGISTER, value),
+            || device.borrow_mut().read(STATUS_REGISTER)
+        ),
+        "the device never read back Status 0 after a reset"
+    );
+}
+
 /// The modern handshake and both queues' setup, ending with `DRIVER_OK`.
 ///
 /// Name: provisional, minted 2026-11-29 (UTC) by lane milestone/1113-virtio-register-map-test.

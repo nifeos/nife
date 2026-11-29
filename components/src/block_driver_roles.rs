@@ -44,7 +44,7 @@ use user_mode_runtime::{
     exit, interrupt_acknowledge, interrupt_wait, receive_request, reply, send,
 };
 
-use crate::virtual_io_net_registers::VirtualIoRegisters;
+use crate::virtual_io_net_registers::{VirtualIoRegisters, reset_device};
 
 /// The virtio block wire's fixed sector, in bytes: the unit the request header's `sector` field
 /// and the device's capacity count in, whatever the disk's own logical block size.
@@ -319,23 +319,6 @@ fn direct_memory_access_read<T: Copy>(offset: u64) -> T {
     unsafe { core::ptr::read_volatile((region() + offset) as *const T) }
 }
 
-/// How many times the driver reads `Status` after a reset before it gives up. The specification
-/// has the driver wait for the device to answer 0, with no bound of its own; a device that never
-/// does is not one this driver can initialize, and a bounded wait turns that into a stop.
-const RESET_POLLS: u32 = 1_000_000;
-
-/// Write 0 to the device's status, which resets it, and read `Status` back until it is 0, giving up
-/// after `RESET_POLLS` reads. Returns whether the device reported the reset complete. `write` and
-/// `read` are the status register's two accesses, so the loop can be tested without a device.
-///
-/// The specification has the driver read `Status` back as 0 before it reinitializes (virtio 1.2,
-/// device initialization, reset step): a device may take time to reset, and a driver that writes
-/// `ACKNOWLEDGE` first races the reset, which can then clear it.
-fn reset_until_zero(mut write: impl FnMut(u32), mut read: impl FnMut() -> u32) -> bool {
-    write(0);
-    (0..RESET_POLLS).any(|_| read() == 0)
-}
-
 /// The device the process holds a grant for.
 ///
 /// Name: provisional, minted 2026-11-29 (UTC) by lane milestone/1113-virtio-register-map-test.
@@ -351,19 +334,6 @@ impl VirtualIoRegisters for LiveDevice {
     fn setup_queue(&mut self, entries: u64, queue: u64) -> i64 {
         setup_queue(VIRTUAL_IO, entries, queue)
     }
-}
-
-/// Reset the device and wait for it to say so. Stops the driver when it never does, as the other
-/// handshake checks do.
-fn reset_device(device: &mut impl VirtualIoRegisters) {
-    let device = core::cell::RefCell::new(device);
-    assert!(
-        reset_until_zero(
-            |value| device.borrow_mut().write(STATUS_REGISTER, value),
-            || device.borrow_mut().read(STATUS_REGISTER)
-        ),
-        "the device never read back Status 0 after a reset"
-    );
 }
 
 /// The high feature word the driver acknowledges, given the word the device offered: `VERSION_1`
