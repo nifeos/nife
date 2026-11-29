@@ -212,7 +212,7 @@ fn each_thread_reads_through_its_own_thread_pointer() {
             [VA, 0, 0],
             0
         ),
-        Err(Error::WrongObject),
+        Err(Error::WrongState),
         "SET_THREAD_POINTER reached a running thread that is not the caller",
     );
 
