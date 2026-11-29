@@ -82,7 +82,7 @@ pub const MAXIMUM_WINDOWS: usize = (PAGE_BYTES - ENTRIES_OFFSET_BYTES) / ENTRY_B
 /// link, so the agreement is code. Zero names none.
 ///
 /// Name: provisional, minted 2026-11-10 (UTC) by lane/startup-page-spawners.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
 pub struct WindowKind(pub u32);
 
 /// **One window**: what it is, where it starts, and how many pages it spans.

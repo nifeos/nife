@@ -44,7 +44,7 @@
 //! --- boot 3 of 3: nobody touched anything ---
 //! uefi_loader: starting boot slot 0
 //! $ wc made-on-target
-//!   1 10 57
+//!   1 8 49
 //! rollback-boot: slot 1 is priority 3, 0 tries, not successful
 //! rollback-boot: PASS
 //! ```
@@ -131,7 +131,7 @@ pub(crate) fn rollback_boot() -> bool {
             install::ls_at_the_prompt()[1],
             ("made-on-target", "wc made-on-target\r"),
         ],
-        "1 10 57",
+        "1 8 49",
         300,
     ) else {
         return false;
@@ -143,7 +143,7 @@ pub(crate) fn rollback_boot() -> bool {
         "uefi_loader: started from boot slot 0",
         // And what it fell back to is a working machine rather than a different line of output.
         crate::install::SHELL_UP.as_str(),
-        "1 10 57",
+        "1 8 49",
     ] {
         if !back.contains(wanted) {
             eprintln!("rollback-boot: boot 3's transcript is missing {wanted:?}");

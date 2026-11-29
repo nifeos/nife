@@ -254,6 +254,18 @@ pub struct BootEndowment {
     ///
     /// Name: provisional, minted 2026-11-29 (UTC) by lane/811-supervision-on-boot.
     pub file_system_disk: [u64; 3],
+    /// **The NVMe disk, unmounted** (milestone 811 (the boot services leave the kernel), step 3):
+    /// BAR0's register page and its doorbell page, each a device frame of its own
+    /// (`READ | WRITE | GRANT`), and the controller's confined DMA run (`READ | WRITE | GRANT`),
+    /// with the run's own physical base written in its
+    /// `driver_process_contract::non_volatile_memory_express::PHYSICAL_BASE_PAGE`. Granted
+    /// instead of [`fs_ep`](Self::fs_ep) on a boot from that disk with no virtio disk, beside the
+    /// disk tree's pool at [`MountedTreeGrant::pool`] and no tree endpoint; then
+    /// [`boot`](crate::boot) starts the NVMe driver, the filesystem server and the disk tree in
+    /// its supervision tree. Empty slots on every other boot.
+    ///
+    /// Name: provisional, minted 2026-11-29 (UTC) by lane/811-progenitor-nvme-arm.
+    pub non_volatile_memory_express_disk: [u64; 3],
     /// **Capabilities the kernel granted that the interactive system never uses**, deleted before
     /// anything is built. Empty on riscv64; on aarch64 the kernel's report endpoint and a test SGI,
     /// which exist because that boot path is shared with the test roles.

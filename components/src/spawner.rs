@@ -28,7 +28,7 @@
 // is the one shape where a blanket allow is the honest one: no single binary uses all of it (§38).
 use supervision_contract::tree_plan::{
     GRANTS_MAXIMUM, IMAGES_VIRTUAL_ADDRESS, MAPS_MAXIMUM, PLAN_BYTES, PLAN_VIRTUAL_ADDRESS,
-    SUB_SERVER_PASSED_SLOT, Source, Supervised, TreePlan,
+    SUB_SERVER_PASSED_SLOT, Source, Supervised, TreePlan, WindowKind,
 };
 use supervision_contract::{ChildEndowment, REP_BUILT, REP_FAILED, REQ_BUILD, Retention};
 use user_mode_runtime::{badge, capability_delete, receive, send};
@@ -127,8 +127,36 @@ fn build_labelled(
     let Ok(region) = process_builder::memory_region_split(BUDGET, program.instance_pages) else {
         return false;
     };
+    // Each badged grant is a copy minted for this instance, deleted once it is built or refused.
+    let mut badged = [None; GRANTS_MAXIMUM];
+    let built = build_in_region(
+        (elf, scratch),
+        program,
+        (attempt, fault, region),
+        &mut badged,
+    );
+    for slot in badged.into_iter().flatten() {
+        capability_delete(slot);
+    }
+    if built {
+        capability_delete(region);
+    }
+    built
+}
+
+/// The build itself, in `region`, keeping in `badged` each badged copy it minted.
+fn build_in_region(
+    (elf, scratch): (&static_elf::Elf, u64),
+    program: &Supervised,
+    (attempt, fault, region): (u64, u64, u64),
+    badged: &mut [Option<u64>; GRANTS_MAXIMUM],
+) -> bool {
     let mut capabilities = [(0u64, 0u64); GRANTS_MAXIMUM];
-    for (c, g) in capabilities.iter_mut().zip(program.grants()) {
+    for ((c, g), copy) in capabilities
+        .iter_mut()
+        .zip(program.grants())
+        .zip(badged.iter_mut())
+    {
         let slot = match g.source {
             Source::Passed(n) => SUB_SERVER_PASSED_SLOT + u64::from(n),
             Source::Report => REPORT,
@@ -136,7 +164,31 @@ fn build_labelled(
             // `TreePlan::decode` refuses a used grant of nothing.
             Source::Nothing => return false,
         };
+        let slot = if g.badge == 0 {
+            slot
+        } else {
+            let minted = badge(slot, g.badge);
+            if minted < 0 {
+                return false;
+            }
+            *copy = Some(minted as u64);
+            minted as u64
+        };
         *c = (slot, g.rights);
+    }
+    let mut windows = [startup_page_contract::Window {
+        kind: WindowKind(0),
+        virtual_address: 0,
+        pages: 0,
+    }; MAPS_MAXIMUM];
+    let mut listed = 0;
+    for map in program.maps().iter().filter(|m| m.pages != 0) {
+        windows[listed] = startup_page_contract::Window {
+            kind: map.kind,
+            virtual_address: map.virtual_address,
+            pages: map.pages,
+        };
+        listed += 1;
     }
     let mut maps = [(0u64, 0u64, 0u64); MAPS_MAXIMUM];
     for (m, map) in maps.iter_mut().zip(program.maps()) {
@@ -156,6 +208,7 @@ fn build_labelled(
             blobs: &[],
             fault: Some(fault),
             stack_pages: program.stack_pages,
+            windows: &windows[..listed],
             ..ChildEndowment::new(Retention::Nothing)
         },
     ) else {
@@ -166,11 +219,7 @@ fn build_labelled(
     } else {
         program.restart_arguments
     };
-    if !process_builder::start_child(child, a0, a1, a2) {
-        return false;
-    }
-    capability_delete(region);
-    true
+    process_builder::start_child(child, a0, a1, a2)
 }
 
 user_mode_runtime::panic_handler!();

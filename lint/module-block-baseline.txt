@@ -182,21 +182,14 @@ components/src/swish/heap.rs
 
 components/src/swish/heap.rs::filled
 
-components/src/system_installer.rs::ROLE_CONFIRM
 
-components/src/system_installer.rs::ROLE_INSTALL
 
-components/src/system_installer.rs::ROLE_SURVEY
 
-components/src/system_installer.rs::R_ALREADY
 
-components/src/system_installer.rs::R_CONFIRMED
 
-components/src/system_installer.rs::R_INSTALLED
 
 components/src/system_installer.rs::R_NO_ENTROPY
 
-components/src/system_installer.rs::R_NO_SLOT
 
 components/src/timetable.rs::load
 
