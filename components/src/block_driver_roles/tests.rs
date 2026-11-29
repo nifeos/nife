@@ -505,3 +505,346 @@ fn a_device_without_version_1_is_refused_and_only_offered_features_are_accepted(
     let acknowledged = acknowledged_high_features(offered).unwrap();
     assert_eq!(acknowledged & !offered, 0);
 }
+
+// ---------------------------------------------------------------------------------------------
+// The register map and the initialization sequence, against the virtio 1.2 tables
+// (`crate::virtual_io_specification`), which are written from the OASIS specification text. The
+// recorder logs each access, in the way virtio-drivers' `src/transport/fake.rs` does, so the tests
+// assert on the sequence and not only on the values.
+// ---------------------------------------------------------------------------------------------
+
+use crate::virtual_io_specification::{
+    Access, RecordingDevice, check_initialization, common_configuration as pci, feature, mmio,
+    split_virtqueue, status,
+};
+
+/// A modern disk offering what QEMU's does: `VERSION_1`, `ACCESS_PLATFORM`, flush, block size and
+/// indirect descriptors.
+fn block_offer() -> u64 {
+    (1 << feature::VERSION_1_BIT)
+        | (1 << feature::ACCESS_PLATFORM_BIT)
+        | (1 << feature::BLOCK_FLUSH_BIT)
+        | (1 << feature::BLOCK_BLK_SIZE_BIT)
+        | (1 << feature::INDIRECT_DESC_BIT)
+}
+
+/// Every mmio register offset the driver uses is the one in Table 4.1 (virtio 1.2 section 4.2.2).
+#[test]
+fn the_mmio_register_offsets_are_the_ones_in_the_specification() {
+    assert_eq!(MAGIC_VALUE_REGISTER, mmio::MAGIC_VALUE);
+    assert_eq!(DEVICE_FEATURES_REGISTER, mmio::DEVICE_FEATURES);
+    assert_eq!(DEVICE_FEATURES_SELECT_REGISTER, mmio::DEVICE_FEATURES_SEL);
+    assert_eq!(DRIVER_FEATURES_REGISTER, mmio::DRIVER_FEATURES);
+    assert_eq!(DRIVER_FEATURES_SELECT_REGISTER, mmio::DRIVER_FEATURES_SEL);
+    assert_eq!(INTERRUPT_STATUS_REGISTER, mmio::INTERRUPT_STATUS);
+    assert_eq!(INTERRUPT_ACKNOWLEDGE_REGISTER, mmio::INTERRUPT_ACK);
+    assert_eq!(STATUS_REGISTER, mmio::STATUS);
+    assert_eq!(CONFIGURATION_GENERATION_REGISTER, mmio::CONFIG_GENERATION);
+    assert_eq!(DEVICE_CONFIGURATION_REGISTER, mmio::CONFIG);
+}
+
+/// The status bits are section 2.1's, and the magic is section 4.2.2's.
+#[test]
+fn the_status_bits_are_the_ones_in_the_specification() {
+    assert_eq!(DEVICE_STATUS_ACKNOWLEDGE, status::ACKNOWLEDGE);
+    assert_eq!(DEVICE_STATUS_DRIVER, status::DRIVER);
+    assert_eq!(DEVICE_STATUS_DRIVER_OK, status::DRIVER_OK);
+    assert_eq!(DEVICE_STATUS_FEATURES_OK, status::FEATURES_OK);
+    // The handshake's magic check, as a literal in `handshake_with_features`.
+    let mut device = RecordingDevice::new(block_offer());
+    assert_eq!(device.read(MAGIC_VALUE_REGISTER), mmio::MAGIC_VALUE_CONTENT);
+}
+
+/// Each feature the driver names is the specification's bit, in the word the registers carry it in
+/// (sections 6 and 5.2.3).
+#[test]
+fn the_feature_bits_are_the_ones_in_the_specification() {
+    assert_eq!(feature::word(feature::VERSION_1_BIT), 1);
+    assert_eq!(
+        FEATURE_VERSION_1_HIGH_WORD,
+        feature::mask(feature::VERSION_1_BIT)
+    );
+    assert_eq!(feature::word(feature::ACCESS_PLATFORM_BIT), 1);
+    assert_eq!(
+        FEATURE_ACCESS_PLATFORM_HIGH_WORD,
+        feature::mask(feature::ACCESS_PLATFORM_BIT)
+    );
+    assert_eq!(feature::word(feature::INDIRECT_DESC_BIT), 0);
+    assert_eq!(
+        FEATURE_INDIRECT_DESCRIPTORS_LOW_WORD,
+        feature::mask(feature::INDIRECT_DESC_BIT)
+    );
+    assert_eq!(feature::word(feature::BLOCK_FLUSH_BIT), 0);
+    assert_eq!(
+        FEATURE_BLOCK_FLUSH_LOW_WORD,
+        feature::mask(feature::BLOCK_FLUSH_BIT)
+    );
+    assert_eq!(feature::word(feature::BLOCK_BLK_SIZE_BIT), 0);
+    assert_eq!(
+        FEATURE_BLOCK_SIZE_LOW_WORD,
+        feature::mask(feature::BLOCK_BLK_SIZE_BIT)
+    );
+}
+
+/// The descriptor flags (section 2.7.5), the request types and header (section 5.2.6), the
+/// configuration offset (section 5.2.4), and the sector size.
+#[test]
+fn the_descriptor_and_block_request_values_are_the_ones_in_the_specification() {
+    assert_eq!(DESCRIPTOR_FLAG_NEXT, split_virtqueue::DESCRIPTOR_FLAG_NEXT);
+    assert_eq!(
+        DESCRIPTOR_FLAG_DEVICE_WRITES,
+        split_virtqueue::DESCRIPTOR_FLAG_WRITE
+    );
+    assert_eq!(
+        DESCRIPTOR_FLAG_INDIRECT,
+        split_virtqueue::DESCRIPTOR_FLAG_INDIRECT
+    );
+    assert_eq!(
+        BLOCK_REQUEST_READ,
+        crate::virtual_io_specification::block::REQUEST_TYPE_IN
+    );
+    assert_eq!(
+        BLOCK_REQUEST_WRITE,
+        crate::virtual_io_specification::block::REQUEST_TYPE_OUT
+    );
+    assert_eq!(
+        BLOCK_REQUEST_FLUSH,
+        crate::virtual_io_specification::block::REQUEST_TYPE_FLUSH
+    );
+    assert_eq!(
+        BLOCK_SIZE_CONFIGURATION_OFFSET_BYTES,
+        crate::virtual_io_specification::block::CONFIGURATION_BLK_SIZE_OFFSET
+    );
+    assert_eq!(
+        SECTOR_BYTES,
+        crate::virtual_io_specification::block::SECTOR_BYTES
+    );
+    // The request header sits at 0x200 and its 16 bytes end before the data buffer at 0x400; the
+    // one-byte status sits after the data (section 5.2.6).
+    let header_bytes = crate::virtual_io_specification::block::REQUEST_HEADER_BYTES;
+    assert!(REQUEST_HEADER_OFFSET_BYTES + header_bytes <= DATA_OFFSET_BYTES);
+    assert!(DATA_OFFSET_BYTES + DATA_BUFFER_BYTES as u64 <= STATUS_OFFSET_BYTES);
+    assert!(
+        STATUS_OFFSET_BYTES + crate::virtual_io_specification::block::REQUEST_STATUS_BYTES
+            <= DIRECT_MEMORY_ACCESS_WINDOW_BYTES
+    );
+}
+
+/// The ring layout the kernel builds (`moho_abi::virtual_io`) holds the split virtqueue's sizes and
+/// alignments for the queue size the driver uses (section 2.7).
+#[test]
+fn the_ring_layout_fits_and_aligns_as_a_split_virtqueue_requires() {
+    use moho_abi::virtual_io::{
+        AVAILABLE_RING_OFFSET_BYTES, DESCRIPTOR_TABLE_OFFSET_BYTES, QUEUE_ENTRIES,
+        RING_BLOCK_BYTES, RINGS_END_OFFSET_BYTES, USED_RING_OFFSET_BYTES,
+    };
+    let n = u64::from(QUEUE_ENTRIES);
+    // Section 2.7: the queue size is a power of two, at most 32768.
+    assert!(n.is_power_of_two() && n <= 32768);
+    assert_eq!(
+        DESCRIPTOR_TABLE_OFFSET_BYTES % split_virtqueue::DESCRIPTOR_TABLE_ALIGNMENT,
+        0
+    );
+    assert_eq!(
+        AVAILABLE_RING_OFFSET_BYTES % split_virtqueue::AVAILABLE_RING_ALIGNMENT,
+        0
+    );
+    assert_eq!(
+        USED_RING_OFFSET_BYTES % split_virtqueue::USED_RING_ALIGNMENT,
+        0
+    );
+    // No part overlaps the next, and the whole block ends where the layout says.
+    assert!(
+        DESCRIPTOR_TABLE_OFFSET_BYTES + split_virtqueue::descriptor_table_bytes(n)
+            <= AVAILABLE_RING_OFFSET_BYTES
+    );
+    assert!(
+        AVAILABLE_RING_OFFSET_BYTES + split_virtqueue::available_ring_bytes(n)
+            <= USED_RING_OFFSET_BYTES
+    );
+    assert_eq!(
+        RINGS_END_OFFSET_BYTES,
+        USED_RING_OFFSET_BYTES + split_virtqueue::used_ring_bytes(n)
+    );
+    assert!(RINGS_END_OFFSET_BYTES <= RING_BLOCK_BYTES);
+    assert_eq!(QUEUE_ENTRIES as usize, QUEUE_ENTRIES.into());
+    // The descriptor the driver writes is 16 bytes (section 2.7.5).
+    assert_eq!(split_virtqueue::DESCRIPTOR_BYTES, 16);
+}
+
+/// The common configuration offsets of the direct (virtio-pci) grant, with the width each field has
+/// in section 4.1.4.3, which fixes the access size the driver must use.
+#[test]
+fn the_pci_common_configuration_offsets_are_the_ones_in_the_specification() {
+    use direct::*;
+    assert_eq!(COMMON_DEVICE_FEATURE_SELECT, pci::DEVICE_FEATURE_SELECT.0);
+    assert_eq!(COMMON_DEVICE_FEATURE, pci::DEVICE_FEATURE.0);
+    assert_eq!(COMMON_DRIVER_FEATURE_SELECT, pci::DRIVER_FEATURE_SELECT.0);
+    assert_eq!(COMMON_DRIVER_FEATURE, pci::DRIVER_FEATURE.0);
+    assert_eq!(
+        COMMON_CONFIGURATION_INTERRUPT_VECTOR,
+        pci::CONFIG_MSIX_VECTOR.0
+    );
+    assert_eq!(COMMON_DEVICE_STATUS, pci::DEVICE_STATUS.0);
+    assert_eq!(COMMON_CONFIGURATION_GENERATION, pci::CONFIG_GENERATION.0);
+    assert_eq!(COMMON_QUEUE_SELECT, pci::QUEUE_SELECT.0);
+    assert_eq!(COMMON_QUEUE_ENTRIES_REGISTER, pci::QUEUE_SIZE.0);
+    assert_eq!(COMMON_QUEUE_INTERRUPT_VECTOR, pci::QUEUE_MSIX_VECTOR.0);
+    assert_eq!(COMMON_QUEUE_ENABLE, pci::QUEUE_ENABLE.0);
+    assert_eq!(COMMON_QUEUE_NOTIFY_OFF, pci::QUEUE_NOTIFY_OFF.0);
+    assert_eq!(COMMON_QUEUE_DESCRIPTOR, pci::QUEUE_DESC.0);
+    assert_eq!(COMMON_QUEUE_DRIVER, pci::QUEUE_DRIVER.0);
+    assert_eq!(COMMON_QUEUE_DEVICE, pci::QUEUE_DEVICE.0);
+    // Each field sits at its natural alignment, which the widths make a check of the offsets.
+    for (offset, width) in [
+        pci::DEVICE_FEATURE_SELECT,
+        pci::DEVICE_FEATURE,
+        pci::DRIVER_FEATURE_SELECT,
+        pci::DRIVER_FEATURE,
+        pci::CONFIG_MSIX_VECTOR,
+        pci::DEVICE_STATUS,
+        pci::CONFIG_GENERATION,
+        pci::QUEUE_SELECT,
+        pci::QUEUE_SIZE,
+        pci::QUEUE_MSIX_VECTOR,
+        pci::QUEUE_ENABLE,
+        pci::QUEUE_NOTIFY_OFF,
+        pci::QUEUE_DESC,
+        pci::QUEUE_DRIVER,
+        pci::QUEUE_DEVICE,
+    ] {
+        assert_eq!(offset % width, 0);
+    }
+}
+
+/// The disk's handshake, access by access: the exact sequence section 3.1.1 and section 4.2.2
+/// give, with the features a flush-capable disk offers accepted and nothing else.
+#[test]
+fn the_block_handshake_makes_the_accesses_the_specification_orders() {
+    let mut device = RecordingDevice::new(block_offer());
+    let negotiated = handshake_with_features(&mut device, 0, true);
+    assert!(negotiated.flush && negotiated.block_size);
+
+    let both_low = FEATURE_BLOCK_FLUSH_LOW_WORD | FEATURE_BLOCK_SIZE_LOW_WORD;
+    let (a, d, f, k) = (
+        status::ACKNOWLEDGE,
+        status::DRIVER,
+        status::FEATURES_OK,
+        status::DRIVER_OK,
+    );
+    assert_eq!(
+        device.log,
+        [
+            Access::Read(mmio::MAGIC_VALUE),
+            // Section 3.1.1 step 1 with section 2.4.2: reset, then read Status back.
+            Access::Write(mmio::STATUS, 0),
+            Access::Read(mmio::STATUS),
+            // Steps 2 and 3.
+            Access::Write(mmio::STATUS, a),
+            Access::Write(mmio::STATUS, a | d),
+            // Step 4: the low word, then the high word.
+            Access::Write(mmio::DEVICE_FEATURES_SEL, 0),
+            Access::Read(mmio::DEVICE_FEATURES),
+            Access::Write(mmio::DRIVER_FEATURES_SEL, 0),
+            Access::Write(mmio::DRIVER_FEATURES, both_low),
+            Access::Write(mmio::DEVICE_FEATURES_SEL, 1),
+            Access::Read(mmio::DEVICE_FEATURES),
+            Access::Write(mmio::DRIVER_FEATURES_SEL, 1),
+            Access::Write(
+                mmio::DRIVER_FEATURES,
+                feature::mask(feature::VERSION_1_BIT) | feature::mask(feature::ACCESS_PLATFORM_BIT)
+            ),
+            // Steps 5 and 6.
+            Access::Write(mmio::STATUS, a | d | f),
+            Access::Read(mmio::STATUS),
+            // Step 7: queue 0 (section 5.2.2), the size the kernel drives.
+            Access::SetupQueue {
+                entries: u64::from(moho_abi::virtual_io::QUEUE_ENTRIES),
+                queue: crate::virtual_io_specification::block::REQUEST_QUEUE,
+            },
+            // Step 8.
+            Access::Write(mmio::STATUS, a | d | f | k),
+        ]
+    );
+    // The indirect-descriptor bit was offered and not accepted: the kernel's ring validator does
+    // not follow indirect tables.
+    assert_eq!(
+        device.accepted_features & (1 << feature::INDIRECT_DESC_BIT),
+        0
+    );
+    check_initialization(
+        &device,
+        &[crate::virtual_io_specification::block::REQUEST_QUEUE],
+    );
+}
+
+/// A device that does not offer flush or block size is not asked for them, and a device without
+/// `ACCESS_PLATFORM` is not offered it back (a driver accepting a feature the device did not offer
+/// fails negotiation, section 3.1.1 step 5).
+#[test]
+fn the_block_handshake_accepts_only_what_the_device_offered() {
+    let mut device = RecordingDevice::new(1 << feature::VERSION_1_BIT);
+    let negotiated = handshake_with_features(&mut device, 0, true);
+    assert!(!negotiated.flush && !negotiated.block_size);
+    assert_eq!(device.accepted_features, 1 << feature::VERSION_1_BIT);
+    check_initialization(&device, &[0]);
+}
+
+/// A reset the device takes time over is waited out: the next write comes only after `Status` reads
+/// 0 (section 2.4.2), however many reads that takes.
+#[test]
+fn the_block_handshake_waits_out_a_slow_reset() {
+    let mut device = RecordingDevice::new(block_offer());
+    device.reset_delay_reads = 3;
+    handshake_with_features(&mut device, 0, false);
+    let reads_before_acknowledge = device
+        .log
+        .iter()
+        .skip_while(|access| **access != Access::Write(mmio::STATUS, 0))
+        .take_while(|access| **access != Access::Write(mmio::STATUS, status::ACKNOWLEDGE))
+        .filter(|access| **access == Access::Read(mmio::STATUS))
+        .count();
+    assert_eq!(reads_before_acknowledge, 4);
+    check_initialization(&device, &[0]);
+}
+
+/// A device without `VIRTIO_F_VERSION_1` is refused before `FEATURES_OK` (section 6: a driver that
+/// needs a modern device must not proceed without it).
+#[test]
+#[should_panic(expected = "VIRTIO_F_VERSION_1")]
+fn the_block_handshake_refuses_a_device_without_version_1() {
+    let mut device = RecordingDevice::new(0);
+    handshake_with_features(&mut device, 0, false);
+}
+
+/// The net handshake, which `initialize_net` shares with the disk's feature rules, brings up both
+/// queues of section 5.1.2 and accepts no low-word feature.
+#[test]
+fn the_net_handshake_sets_up_both_queues_in_the_specified_order() {
+    let net = crate::virtual_io_specification::net::RECEIVE_QUEUE;
+    let mut device = RecordingDevice::new(
+        (1 << feature::VERSION_1_BIT) | (1 << feature::ACCESS_PLATFORM_BIT) | (1 << 5),
+    );
+    handshake_net(&mut device);
+    assert_eq!(
+        device.accepted_features & 0xffff_ffff,
+        0,
+        "no low-word net feature"
+    );
+    assert_eq!(NET_RECEIVE_QUEUE_NUMBER, net);
+    assert_eq!(
+        NET_TRANSMIT_QUEUE_NUMBER,
+        crate::virtual_io_specification::net::TRANSMIT_QUEUE
+    );
+    assert_eq!(
+        NET_HEADER_BYTES,
+        crate::virtual_io_specification::net::HEADER_BYTES
+    );
+    check_initialization(
+        &device,
+        &[
+            crate::virtual_io_specification::net::RECEIVE_QUEUE,
+            crate::virtual_io_specification::net::TRANSMIT_QUEUE,
+        ],
+    );
+}

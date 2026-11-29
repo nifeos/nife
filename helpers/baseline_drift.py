@@ -247,6 +247,42 @@ def _subject(sha):
     return subject
 
 
+@functools.lru_cache(maxsize=None)
+def _first_parents():
+    return _git('rev-list', '--first-parent', 'HEAD').split()
+
+
+@functools.lru_cache(maxsize=None)
+def _landed(commit, paths):
+    """The merge on HEAD's first-parent history that carried `commit`, when `commit` is not on that
+    history itself and is the one commit the merge carried to `paths`; otherwise None.
+
+    A lane saves a floor on its own branch, and a line written in that pull request can only name
+    that commit, since the merge does not exist yet. `main`'s first-parent history sees only the
+    merge. A merge that carried two commits to the file leaves each one's share unseparated, so
+    only the merge itself names its step."""
+    first = _first_parents()
+    if any(sha.startswith(commit) for sha in first):
+        return None
+    try:
+        after = set(_git('rev-list', '--ancestry-path', '%s..HEAD' % commit).split())
+    except subprocess.CalledProcessError:
+        return None
+    merge = next((sha for sha in reversed(first) if sha in after), None)
+    if merge is None:
+        return None
+    parent = _git('show', '-s', '--format=%P', merge).split()[0]
+    carried = _git('log', '--format=%H', '%s..%s' % (parent, merge), '--', *paths).split()
+    return merge if len(carried) == 1 and carried[0].startswith(commit) else None
+
+
+def names_save(commit, save):
+    """Whether an attribution line's `commit` names `save`: the save's own commit, or the one
+    commit on a lane's branch that the save's merge carried to the floor file (`_landed`)."""
+    return (save['sha'].startswith(commit)
+            or (bool(save.get('paths')) and _landed(commit, save['paths']) == save['sha']))
+
+
 def history(arch, rev='HEAD'):
     """(anchor, [save, ...]) for one architecture, or None where `rev` predates the anchor.
 
@@ -268,7 +304,7 @@ def history(arch, rev='HEAD'):
             continue
         state = parse(text)
         state.update(sha=commit, commit=commit[:9], date=_utc_date(when),
-                     subject=_subject(commit))
+                     subject=_subject(commit), paths=PATHS[arch])
         saves.append(state)
         prev_text = text
     return anchor, saves
@@ -303,15 +339,15 @@ def parse_attributions(text):
 
 def step_explained(lines, arch, row, save, contains):
     """The factor a step's records account for: the whole step (returned as None), or the product of
-    the numbered lines whose commit falls in the step. `save` is the full SHA of the save that ends
-    the step, or None for `main`'s gap to the floor; `contains(commit)` says whether a commit is in
-    the step's range."""
+    the numbered lines whose commit falls in the step. `save` is the save that ends the step (a
+    `history()` state, matched by `names_save`), or None for `main`'s gap to the floor;
+    `contains(commit)` says whether a commit is in the step's range."""
     factor = 1.0
     for line in lines:
         if line['arch'] != arch or line['row'] not in (row, '*'):
             continue
         if line['pct'] is None:
-            if save and save.startswith(line['commit']):
+            if save and names_save(line['commit'], save):
                 return None
             continue
         if contains(line['commit']):
@@ -349,7 +385,7 @@ def unexplained(arch, anchor, saves, reading, lines, contains):
             elif prev is not None and per_iter(cell) != per_iter(prev):
                 step = per_iter(cell) / per_iter(prev)
                 a, b = measured[n - 1], state['sha']
-                factor = step_explained(lines, arch, name, b, lambda c: contains(c, a, b))
+                factor = step_explained(lines, arch, name, state, lambda c: contains(c, a, b))
                 if factor is not None:
                     left *= step / factor
                     if step / factor != 1.0:
@@ -373,7 +409,7 @@ def save_accounts(lines, arch, prev, save, contains):
         if before is None or per_iter(before) == per_iter(cell):
             continue
         a, b = prev.get('measured', prev['sha']), save['sha']
-        factor = step_explained(lines, arch, name, b, lambda c: contains(c, a, b))
+        factor = step_explained(lines, arch, name, save, lambda c: contains(c, a, b))
         out[name] = ('all' if factor is None
                      else 'none' if factor == 1.0
                      else 'part')
@@ -422,12 +458,12 @@ def read_readings():
 
 
 def check_whole_step_lines(lines, saves_by_arch):
-    """Refuse a `*` line whose commit is no save of its architecture: it would explain nothing,
-    silently, and the reader of the file would believe it did. Checked against HEAD's saves, since
-    an earlier week's history lacks the saves after it."""
+    """Refuse a `*` line whose commit names no save of its architecture (`names_save`): it would
+    explain nothing, silently, and the reader of the file would believe it did. Checked against
+    HEAD's saves, since an earlier week's history lacks the saves after it."""
     bad = []
     for line in lines:
-        if line['pct'] is None and not any(s['sha'].startswith(line['commit'])
+        if line['pct'] is None and not any(names_save(line['commit'], s)
                                            for s in saves_by_arch.get(line['arch'], ())):
             bad.append('%s %s %s' % (line['arch'], line['commit'], line['row']))
     if bad:
@@ -750,8 +786,23 @@ def unexplained_cases(state):
             return True
         return False
 
+    # On `main` a lane's save is the merge that carried it: `b1` saved the floor on the lane's
+    # branch, and `d1` is the merge first-parent history reads. `b2` is a branch commit whose merge
+    # carried a second save with it, which `_landed` answers None for.
+    merged = dict(absorbed, paths=('floor',))
+    global _landed
+    real_landed = _landed
+    _landed = lambda commit, paths: {'b1': 'd1'}.get(commit)
+
+    def whole_accepted(line_commit, save):
+        try:
+            check_whole_step_lines([line(line_commit, '*', None)], {'aarch64': [save]})
+        except SystemExit:
+            return False
+        return True
+
     readings = {'2026W43': ('c' * 40, {'aarch64': {'a': (5, 1)}, 'riscv64': {'a': (6, 2)}})}
-    return [
+    cases = [
         ('a save that absorbs drift unseparated leaves its step unexplained', u([]),
          {'a': 10.0, 'b': 5.0}),
         ('a whole-step line on the save explains every row it names', u([line('d1', '*', None)]),
@@ -778,6 +829,14 @@ def unexplained_cases(state):
          u([line('m1', 'a', 10.0)], saves=(state('m2', 'a 1000 10\nb 1000 10\n'), absorbed)),
          {'a': 0.0, 'b': 5.0}),
         ('a whole-step line must name a save', whole_on_a_merge(), True),
+        ('a whole-step line may name the branch commit its merge carried',
+         whole_accepted('b1', merged), True),
+        ('the branch commit explains the merge\'s whole step',
+         u([line('b1', '*', None)], saves=(merged,)), {'a': 0.0, 'b': 0.0}),
+        ('a merge that carried two saves is named only by the merge',
+         (whole_accepted('b2', merged), whole_accepted('d1', merged),
+          u([line('b2', '*', None)], saves=(merged,))),
+         (False, True, {'a': 10.0, 'b': 5.0})),
         ('an attribution line parses, * as the whole step',
          [(l['commit'], l['pct']) for l in parse_attributions(
              '# c\naarch64\tabcdef12\t*\t*\twhy\nriscv64\t1234567\tx\t+1.5\twhy\n')],
@@ -796,6 +855,8 @@ def unexplained_cases(state):
                           {'id': 4, 'workflow_run': {'head_sha': 'pr'}}]),
          {'2026W43': ('s2', 6), '2026W42': ('s1', 5)}),
     ]
+    _landed = real_landed
+    return cases
 
 
 def selftest():
