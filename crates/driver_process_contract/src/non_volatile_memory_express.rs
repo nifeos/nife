@@ -530,6 +530,17 @@ mod tests {
 
     use super::*;
 
+    /// The boot slot word is the one just below the physical base's, which is the page's last
+    /// (`moho_abi::virtual_io`'s offset, 4088, which this crate does not depend on): a word that
+    /// moved would overlap the base or leave the page, and the kernel and the progenitor would
+    /// read different bytes.
+    #[test]
+    fn the_boot_slot_word_sits_just_below_the_physical_base() {
+        const PHYSICAL_BASE_WORD_OFFSET: u64 = 4088;
+        assert_eq!(BOOT_SLOT_WORD_OFFSET, 4080);
+        assert_eq!(BOOT_SLOT_WORD_OFFSET + 8, PHYSICAL_BASE_WORD_OFFSET);
+    }
+
     /// The formatted LBA size is one filesystem block over the logical blocks it spans: 512 for
     /// eight, 4,096 for one, and `None` for a count that divides it into no power of two.
     #[test]
