@@ -2,10 +2,9 @@
 //! `e1000e` module programs holds two queue pages of BAR0, the DMA region and `net_stack`'s usual
 //! slots, the virtio transport left empty. Where the kernel routed the NIC's interrupt (x86_64's
 //! MSI), it also holds the interrupt in slot 1 and BAR0's first page read-only, to read the cause
-//! register; elsewhere slot 1 stays empty and the stack polls (milestone 1065 (interrupt routing
-//! on aarch64 and riscv64)). Tests start it through
-//! [`start_net_server`], the booted system through [`start_for_boot`]. See nifeos/record:notes/e1000e.md, "What
-//! the server holds".
+//! register; elsewhere slot 1 stays empty and the stack polls (milestone 1065 (MSI replaces the
+//! interrupt lines on aarch64 and riscv64)). Tests start it through [`start_net_server`], the booted
+//! system through [`start_for_boot`]. See nifeos/record:notes/e1000e.md, "What the server holds".
 //!
 //! # BUGS
 //!

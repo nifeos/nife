@@ -12,7 +12,7 @@
 //! # BUGS
 //!
 //! - **Polled on aarch64 and riscv64**, where the kernel routes no interrupt for the NIC (milestone
-//!   1065 (interrupt routing on aarch64 and riscv64)); x86_64 grants one, and the stack waits on it
+//!   1065 (MSI replaces the interrupt lines on aarch64 and riscv64)); x86_64 grants one, and the stack waits on it
 //!   (milestone 1181 (the `e1000e` driver waits on a receive interrupt instead of polling)). Where
 //!   polled, while frames flow the stack looks at the ring continuously, yielding between looks, which keeps a core busy; once a
 //!   scheduler tick passes with none it sleeps between looks, and a sleep lasts until the next tick

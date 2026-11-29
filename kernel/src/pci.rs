@@ -1218,8 +1218,8 @@ pub(crate) fn e1000e_interrupt() -> Option<u32> {
 
 /// **Route the `e1000e`'s interrupt by plain MSI**, and answer its interrupt number. `None`, having
 /// routed nothing, where no vector exists: aarch64 and riscv64 answer none from `alloc_msi_vector`,
-/// so their stack keeps polling (milestone 1065 (interrupt routing on aarch64 and riscv64)), and
-/// so does a function without MSI. The interrupt-probe build hands the route to its probe instead.
+/// so their stack keeps polling (milestone 1065 (MSI replaces the interrupt lines on aarch64 and
+/// riscv64)), and so does a function without MSI. The interrupt-probe build hands the route to its probe instead.
 ///
 /// Plain MSI even where the function has MSI-X too: the I219 offers MSI alone, so one route serves
 /// both parts and QEMU's 82574L proves the one xenon takes. The vector is taken once per boot and
