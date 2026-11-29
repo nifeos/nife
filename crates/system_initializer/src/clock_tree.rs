@@ -1,8 +1,8 @@
 //! **The clock service, started in the supervision tree** (milestone 811 (the boot services leave
 //! the kernel), step 4): the progenitor makes the propose endpoint and hands it, the clock page
-//! (`WRITE`) and the real-time clock (RTC) the kernel granted to the tree, whose spawner builds the service and
-//! rebuilds it after a fault. Fork 5's shape, as the file service's: the spawner holds every one of
-//! them, and the progenitor keeps only the clock page, which it hands on `READ` alone.
+//! (`WRITE`) and the real-time clock (RTC) the kernel granted to the tree, whose spawner builds the
+//! service and rebuilds it after a fault. Fork 5's shape, as the file service's: the spawner holds
+//! every one of them, and the progenitor keeps only the clock page, which it hands on `READ` alone.
 //!
 //! **A rebuilt service starts over from the RTC.** `ClockPage::initialize` leaves a stamped page
 //! as it is, so readers never see the page go back to `UNKNOWN`; but the new instance reads the

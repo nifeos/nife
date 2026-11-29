@@ -14,8 +14,8 @@ use address_space_layout::pair_page;
 pub const PAGE_VIRTUAL_ADDRESS: u64 = pair_page(0x00c0_0000);
 
 /// The RTC's register page, device memory, mapped only on a machine whose RTC is one (an Arm
-/// PrimeCell RTC, `real_time_clock::PL031`, or a Goldfish RTC). The x86 complementary metal-oxide-semiconductor
-/// (CMOS) RTC is two I/O ports and maps nothing.
+/// PrimeCell RTC, `real_time_clock::PL031`, or a Goldfish RTC). The x86 complementary
+/// metal-oxide-semiconductor (CMOS) RTC is two I/O ports and maps nothing.
 ///
 /// Name: provisional, minted 2026-11-29 (UTC) by lane/811-progenitor-clock.
 pub const REGISTERS_VIRTUAL_ADDRESS: u64 = pair_page(0x00d0_0000);

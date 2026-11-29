@@ -236,11 +236,11 @@ fn progenitor_address_space(
 ///
 /// The budget carries `GRANT` so the progenitor can split budgets off for its children. The console
 /// device is the UART's register page on aarch64 and riscv64 and a `PortRange` over COM1's eight
-/// ports on `x86_64`. The configuration page is `READ | GRANT` (DECISIONS §111 (inert configuration
-/// is a read-only page)). The clock page is `READ | WRITE | GRANT`, since the progenitor's
-/// supervision tree builds the clock service, its one setter (§43 (reading the clock is a page),
-/// milestone 811 (the boot services leave the kernel), step 4). Both sit ahead of the conditional
-/// file-service pair, so their slots never move.
+/// ports on `x86_64`. The configuration page is `READ | GRANT` (DECISIONS §111 (inert
+/// configuration is a read-only page)). The clock page is `READ | WRITE | GRANT`, since the
+/// progenitor's supervision tree builds the clock service, its one setter (§43 (reading the clock
+/// is a page), milestone 811 (the boot services leave the kernel), step 4). Both sit ahead of the
+/// conditional file-service pair, so their slots never move.
 fn grant_boot_slots(tid: crate::thread::ThreadId, build_region: u64, uart_interrupt_number: u32) {
     let s0 = crate::sched::thread_control_block_insert_capability(
         tid,
