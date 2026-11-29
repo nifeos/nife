@@ -50,7 +50,7 @@ impl Client {
         self.window[..name.len()].copy_from_slice(name);
         let (r0, r1) = self
             .server
-            .handle(request(code, handle, len), w1, &mut self.window);
+            .handle(0, request(code, handle, len), w1, &mut self.window);
         (result(r0), r1)
     }
 

@@ -10,6 +10,11 @@
 //! `RENAME` asks, though ext4 allows it. The binding verbs answer `EINVAL`, as the contract asks
 //! of a server that does not resolve through `subtree_scope`'s bindings.
 //!
+//! A change is applied before its reply and committed later: by `SYNC` at once, by the volume on
+//! unmount or when its journal fills, and otherwise [`COMMIT_INTERVAL_NANOSECONDS`] after the
+//! first change since the last commit ([`Server::commit_deadline`]). While nothing is
+//! uncommitted there is no deadline, so an idle server wakes for nothing.
+//!
 //! Name: provisional, minted 2026-11-26 (UTC) by milestone/190-ext4-server-read-only.
 
 use alloc::collections::{BTreeMap, BTreeSet};
@@ -39,6 +44,14 @@ const READ_ONLY_ROOT_RIGHTS: u64 = rights::ENUMERATE | rights::READ | rights::DE
 ///
 /// Name: provisional, minted 2026-11-26 (UTC) by milestone/190-ext4-server-read-only.
 pub const MAXIMUM_OPEN_HANDLES: usize = 256;
+
+/// **How old uncommitted work may grow before the server commits it**: 5 seconds, Linux ext4's
+/// `commit=` default, counted from the first change after a commit. A power cut loses at most
+/// this much acknowledged work. A named constant rather than a mount option until a caller needs
+/// another value. See [`Server::commit_deadline`].
+///
+/// Name: provisional, minted 2026-11-29 (UTC) by lane/190-ext4-timed-commit.
+pub const COMMIT_INTERVAL_NANOSECONDS: u64 = 5_000_000_000;
 
 /// What a handle names.
 enum Open {
@@ -75,6 +88,10 @@ pub struct Server<V> {
     /// Files whose last name is gone while a handle still holds them. Each is released when its
     /// last handle closes.
     orphans: BTreeSet<NodeId>,
+    /// When the uncommitted work must be committed: `None` while nothing is uncommitted.
+    commit_deadline: Option<u64>,
+    /// Whether the request being answered has asked the volume to change.
+    changed: bool,
 }
 
 impl<V: Volume> Server<V> {
@@ -99,7 +116,59 @@ impl<V: Volume> Server<V> {
             volume,
             handles,
             orphans: BTreeSet::new(),
+            commit_deadline: None,
+            changed: false,
         }
+    }
+
+    /// **When the server must next commit**, in the monotonic nanoseconds [`Server::handle`] is
+    /// given: [`COMMIT_INTERVAL_NANOSECONDS`] after the first change since the last commit, or
+    /// `None` while nothing is uncommitted. A later change keeps the first one's deadline, so
+    /// the bound is on the age of the oldest uncommitted change.
+    ///
+    /// The serving loop holds one kernel timer to this answer after every request: arms it when
+    /// the answer moves to `Some`, cancels it when it moves to `None` (a `SYNC` committed), and
+    /// calls [`Server::commit_if_due`] when it fires. An idle server answers `None`, so no timer
+    /// runs. See `system_log`'s flush timer for the same loop around one wait point.
+    ///
+    /// Name: provisional, minted 2026-11-29 (UTC) by lane/190-ext4-timed-commit.
+    pub fn commit_deadline(&self) -> Option<u64> {
+        self.commit_deadline
+    }
+
+    /// **Commit the uncommitted work once its deadline has passed**, as the timer the loop armed
+    /// from [`Server::commit_deadline`] fires. `Ok(true)` when it committed, `Ok(false)` when
+    /// there was nothing to commit or the deadline is still ahead of `now_nanoseconds`.
+    ///
+    /// The commit is [`Volume::sync`], `SYNC`'s own call, since an ext4 journal commit is a
+    /// flush. When the volume refuses it, the work stays uncommitted, the deadline moves
+    /// [`COMMIT_INTERVAL_NANOSECONDS`] past `now_nanoseconds` so the next attempt waits a whole
+    /// interval, and the volume's error is returned.
+    ///
+    /// Name: provisional, minted 2026-11-29 (UTC) by lane/190-ext4-timed-commit.
+    pub fn commit_if_due(&mut self, now_nanoseconds: u64) -> Result<bool, ErrorNumber> {
+        match self.commit_deadline {
+            Some(deadline) if deadline <= now_nanoseconds => match self.volume.sync() {
+                Ok(_) => {
+                    self.commit_deadline = None;
+                    Ok(true)
+                }
+                Err(e) => {
+                    self.commit_deadline =
+                        Some(now_nanoseconds.saturating_add(COMMIT_INTERVAL_NANOSECONDS));
+                    Err(e)
+                }
+            },
+            _ => Ok(false),
+        }
+    }
+
+    /// The volume, for a call that may change it: marks the request as a change, so the commit
+    /// clock starts if it is not running. A call the volume refuses is marked too, since a
+    /// refusal part of the way through may leave a change behind in the running transaction.
+    fn changing(&mut self) -> &mut V {
+        self.changed = true;
+        &mut self.volume
     }
 
     /// The volume, given back once the server is done, so its owner can unmount it.
@@ -124,9 +193,21 @@ impl<V: Volume> Server<V> {
         &self.volume
     }
 
-    /// **Answer one request**: `w0` and `w1` as the client sent them, and `window` the client's
-    /// channel, which names and bytes are read from and replies written into. Returns the two
-    /// reply words.
+    /// The volume, for a test that changes how it answers.
+    #[cfg(test)]
+    pub(crate) fn volume_mut(&mut self) -> &mut V {
+        &mut self.volume
+    }
+
+    /// **Answer one request**: `w0` and `w1` as the client sent them, `window` the client's
+    /// channel, which names and bytes are read from and replies written into, and
+    /// `now_nanoseconds` the monotonic clock as the request is served. Returns the two reply
+    /// words.
+    ///
+    /// A request that changes the volume and finds nothing uncommitted starts the commit clock
+    /// at `now_nanoseconds` ([`Server::commit_deadline`]). Each write is applied before its reply
+    /// and committed by `SYNC`, by the deadline, or by the volume itself (on unmount, or when its
+    /// journal fills).
     ///
     /// Over a read-only volume, a verb the contract marks as mutating answers `EROFS` before
     /// anything else is read. Over a writable one, each mutating verb checks the rights its
@@ -135,7 +216,24 @@ impl<V: Volume> Server<V> {
     /// an [`ErrorNumber`](crate::ErrorNumber) becomes a reply word.
     ///
     /// Name: provisional, minted 2026-11-26 (UTC) by milestone/190-ext4-server-read-only.
-    pub fn handle(&mut self, w0: u64, w1: u64, window: &mut [u8]) -> (i64, u64) {
+    pub fn handle(
+        &mut self,
+        now_nanoseconds: u64,
+        w0: u64,
+        w1: u64,
+        window: &mut [u8],
+    ) -> (i64, u64) {
+        self.changed = false;
+        let reply = self.answer(w0, w1, window);
+        if self.changed && self.commit_deadline.is_none() {
+            self.commit_deadline =
+                Some(now_nanoseconds.saturating_add(COMMIT_INTERVAL_NANOSECONDS));
+        }
+        reply
+    }
+
+    /// [`Server::handle`]'s decoding and dispatch, without the commit clock.
+    fn answer(&mut self, w0: u64, w1: u64, window: &mut [u8]) -> (i64, u64) {
         let code = operation(w0);
         if verb::of(code).is_some_and(|v| v.mutates()) && !self.volume.is_writable() {
             return (error::word(directory::EROFS), 0);
@@ -383,7 +481,7 @@ impl<V: Volume> Server<V> {
         match self.handles.remove(&handle).ok_or(BAD_HANDLE)? {
             Open::File { node, .. } if self.orphans.contains(&node) && !self.held(node) => {
                 self.orphans.remove(&node);
-                self.volume.release(node).map(|()| 0)
+                self.changing().release(node).map(|()| 0)
             }
             _ => Ok(0),
         }
@@ -557,7 +655,7 @@ impl<V: Volume> Server<V> {
             self.orphans.insert(removed.node);
             return Ok(());
         }
-        self.volume.release(removed.node)
+        self.changing().release(removed.node)
     }
 
     /// `WRITE`: `data` into a file at `offset`. Needs `WRITE`, else `EROFS`; `EFBIG` when the
@@ -567,14 +665,14 @@ impl<V: Volume> Server<V> {
         offset
             .checked_add(data.len() as u64)
             .ok_or(FILE_TOO_LARGE)?;
-        self.volume.write(node, offset, data).map(|n| n as i64)
+        self.changing().write(node, offset, data).map(|n| n as i64)
     }
 
     /// `TRUNCATE`: a file's size, set to exactly `size`. Needs `WRITE`, else `EROFS`, since it
     /// destroys bytes as a write does.
     fn set_len(&mut self, handle: u64, size: u64) -> Result<i64, ErrorNumber> {
         let node = self.file(handle, rights::WRITE, directory::EROFS)?;
-        self.volume.set_len(node, size).map(|()| 0)
+        self.changing().set_len(node, size).map(|()| 0)
     }
 
     /// `CREATE`: a new empty file directly under a directory handle, opened with the parent's
@@ -589,7 +687,7 @@ impl<V: Volume> Server<V> {
             return Err(ALREADY_EXISTS);
         }
         self.room()?;
-        let node = self.volume.create_file(directory_node, name)?;
+        let node = self.changing().create_file(directory_node, name)?;
         self.forget_listings();
         let rights = rights.attenuate(rights::READ | rights::WRITE);
         self.mint(Open::File { node, rights }).map(|h| h as i64)
@@ -620,7 +718,7 @@ impl<V: Volume> Server<V> {
             return Err(ALREADY_EXISTS);
         }
         self.room()?;
-        let node = self.volume.create_directory(directory_node, name)?;
+        let node = self.changing().create_directory(directory_node, name)?;
         self.forget_listings();
         self.mint(Open::Directory {
             node,
@@ -673,9 +771,9 @@ impl<V: Volume> Server<V> {
                 _ => {}
             }
         }
-        let replaced = self
-            .volume
-            .rename(from_directory, &from_name, to_directory, &to_name)?;
+        let replaced =
+            self.changing()
+                .rename(from_directory, &from_name, to_directory, &to_name)?;
         self.forget_listings();
         if let Some(replaced) = replaced {
             self.removed(replaced, is_directory)?;
@@ -707,9 +805,9 @@ impl<V: Volume> Server<V> {
             return Err(directory::ENOTEMPTY);
         }
         let removed = if directory {
-            self.volume.remove_directory(directory_node, name)?
+            self.changing().remove_directory(directory_node, name)?
         } else {
-            self.volume.remove_file(directory_node, name)?
+            self.changing().remove_file(directory_node, name)?
         };
         self.forget_listings();
         self.removed(removed, is_directory).map(|()| 0)
@@ -747,7 +845,7 @@ impl<V: Volume> Server<V> {
         if !names.contains(&name) && names.len() >= extended_attribute::MAXIMUM_ATTRIBUTES {
             return Err(extended_attribute::ENOSPC);
         }
-        self.volume
+        self.changing()
             .set_extended_attribute(node, &name, &value)
             .map(|()| 0)
     }
@@ -759,17 +857,19 @@ impl<V: Volume> Server<V> {
             return Err(extended_attribute::ERANGE);
         }
         let node = self.node(handle, rights::WRITE, directory::EROFS)?;
-        match self.volume.remove_extended_attribute(node, name)? {
+        match self.changing().remove_extended_attribute(node, name)? {
             true => Ok(0),
             false => Err(extended_attribute::ENODATA),
         }
     }
 
-    /// `SYNC`: everything acknowledged made durable. Needs `WRITE` on the handle, of either
-    /// kind, else `EROFS`. Replies with the block server's flush count.
+    /// `SYNC`: everything acknowledged committed and made durable at once, whatever the commit
+    /// deadline. Needs `WRITE` on the handle, of either kind, else `EROFS`. Replies with the
+    /// block server's flush count. Afterwards nothing is uncommitted, so the deadline is `None`.
     fn sync(&mut self, handle: u64) -> Result<i64, ErrorNumber> {
         self.node(handle, rights::WRITE, directory::EROFS)?;
         let count = self.volume.sync()?;
+        self.commit_deadline = None;
         i64::try_from(count).map_err(|_| INPUT_OUTPUT_ERROR)
     }
 
@@ -792,7 +892,7 @@ impl<V: Volume> Server<V> {
         }
         check_name(name)?;
         let (child, _) = self.volume.lookup(node, name)?.ok_or(NO_SUCH_ENTRY)?;
-        self.volume.set_modified(child, at).map(|()| 0)
+        self.changing().set_modified(child, at).map(|()| 0)
     }
 }
 
