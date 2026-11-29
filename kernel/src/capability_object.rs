@@ -157,13 +157,14 @@ const _: () = assert!(
 const _: () = assert!(core::mem::size_of::<CapabilityTable>() == 2088);
 pub(crate) type CapabilityTable = capability_table::CapabilityTable<Object, CAPABILITY_TABLE_SLOTS>;
 
-/// The progenitor's peak capability count on `script/swish-check`'s aarch64 leg: 44 of
-/// [`CAPABILITY_TABLE_SLOTS`] (2026-11-29 UTC; the clock service's propose endpoint and RTC are
-/// the one more). A record, not a target: [`report_peak`] says on the
-/// console when a boot goes past it, and `script/swish-check` fails on that sentence. When it
-/// fires, measure and update this rather than raising the slot count.
-/// `nifeos/record:notes/capability-peak-trace.md` itemizes the peak, and nifeos/record:notes/capability-objects.md has the
-/// measurement.
+/// The progenitor's peak capability count on `script/swish-check`'s aarch64 and riscv64 legs: 44
+/// of [`CAPABILITY_TABLE_SLOTS`], on the boot with a gpu and a virtio keyboard (2026-11-29 UTC).
+/// One of the 44 is the real-time clock's grant, which the progenitor holds from the hand-over
+/// until it starts the supervision tree; the clock's propose endpoint comes after the peak. A
+/// record, not a target: [`report_peak`] says on the console when a boot goes past it, and
+/// `script/swish-check` fails on that sentence. When it fires, measure and update this rather
+/// than raising the slot count. nifeos/record:notes/capability-objects.md has the measurement,
+/// boot by boot, and what it is made of.
 pub(crate) const CAPABILITY_TABLE_PEAK_MEASURED: usize = 44;
 
 // The headroom is what this pair means, so the two cannot silently invert.
