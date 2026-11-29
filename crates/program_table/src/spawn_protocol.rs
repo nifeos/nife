@@ -1029,6 +1029,17 @@ pub const UNDERTAKER_BADGE: u64 = 1;
 /// Name: provisional, minted 2026-11-28 (UTC) by lane/1180-lease-when-it-comes.
 pub const LEASE_BADGE: u64 = 2;
 
+/// **The badge on the supervision tree's copy of the spawn endpoint** (milestone 811 (the boot
+/// services leave the kernel), fork 4, ruled 2026-11-28 UTC). The progenitor mints it for
+/// `root_supervisor`'s report endpoint, and everything in the tree reports on it: a message on the
+/// spawn endpoint carrying this badge is a tree report, never a request. Its three words are
+/// `supervision_contract`'s report protocol (`w0` the kind, `w1` and `w2` the kind's), and the
+/// progenitor says them on the console. `3`, so it is neither [`UNDERTAKER_BADGE`],
+/// [`LEASE_BADGE`] nor any [`installer_badge`].
+///
+/// Name: provisional, minted 2026-11-28 (UTC) by lane/811-supervision-on-boot.
+pub const SUPERVISION_BADGE: u64 = 3;
+
 /// **The "reaped" message for job `label`, thread `tid`** ([`UNDERTAKER_BADGE`] has the layout).
 #[must_use]
 pub const fn reaped(label: u64, tid: u64) -> (u64, u64, u64) {
@@ -1045,7 +1056,7 @@ pub const fn reaped(label: u64, tid: u64) -> (u64, u64, u64) {
 /// **delegated** endpoint's badge also carries the approval the holder acts within
 /// ([`DELEGATED_APPROVAL_SHIFT`]): the same endpoint object, badged for one job and one approval,
 /// not a second one. Labels count from 1 and stay below 2³² ([`installer_badge`]'s doc), the
-/// approval's id rides above them, and [`UNDERTAKER_BADGE`] (`1`) and [`LEASE_BADGE`] (`2`) are without the bit, so no two
+/// approval's id rides above them, and [`UNDERTAKER_BADGE`] (`1`), [`LEASE_BADGE`] (`2`) and [`SUPERVISION_BADGE`] (`3`) are without the bit, so no two
 /// kinds of sender share a badge. A holder that promises frames and never sends them holds the
 /// progenitor until its reaped message ends the wait, or for good if it never dies.
 ///
