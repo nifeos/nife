@@ -125,3 +125,24 @@ check at the speed it advertised, full duplex, a lease and the transfer.
 Both rates are the line's. A 1460-byte segment costs 1538 bytes of wire time with its headers,
 preamble and gap, so TCP carries at most about 94.9 Mbit/s of a 100 Mbit/s line and 9.49 of a 10.
 The switch links at 10 Mbit/s and negotiates full duplex there.
+
+## The QEMU rehearsal with a 65,535-byte window
+
+Milestone 1183 (a receive window that does not cap TCP below the link rate) raises
+`TCP_RECEIVE_BUF` to 65,535 bytes and both drivers' receive rings to 64 entries. This is
+`helpers/qemu-bounded.sh 900 cargo xtask network-bench` on that tree, against QEMU's `e1000e` and
+helpers/network-bench-peer, which the cabled-run runbook runs before any boot on xenon.
+
+| item | value |
+|---|---|
+| nife commit | `0c0c721ab48a6d5fa79643534f11555159c4e161`, a clean tree |
+| emulator | QEMU 11.1.3, `-device e1000e` behind `-device intel-iommu` |
+| log | `qemu-rehearsal-1183.log`, SHA-256 `f41c1165cd5d2ee4f75cb1f2812585e1a9484e88f58f44c2061d5ac6889b9f96` |
+| verdict | `LEASED-AND-MEASURED`, 8388608 bytes in 0.219 s = 306.016 Mbit/s |
+
+The `advertised` line reaches 65535 bytes, so the window leaves the stack at its new size. The log
+does not show the SYN's window scale; the peer capture on xenon's wired run records it. The rate
+is QEMU's and says nothing about the I219, since the emulator's user-mode network decides it. Most
+acknowledgments advertise 4096 to 8191 bytes, because the client drains 4 KiB per call and the
+stack acknowledges as it drains. The wired run on xenon is what the milestone's numbers are judged
+by.
