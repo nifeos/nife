@@ -9,12 +9,12 @@
 //! at `(bus << 20) | (device << 15) | (function << 12)` in the flat ECAM window (PCI Express Base
 //! Specification, "Enhanced Configuration Access Mechanism"). Its first 64 bytes are the standard
 //! header (PCI Local Bus Specification 3.0, section 6.1): the ids, the command and status
-//! registers, the class code, the base address registers (BARs) that say where its register blocks
+//! registers, the class code, the base address registers (BAR) that say where its register blocks
 //! live, and the pointer to its capability list. Message-signaled interrupts (MSI and MSI-X) and
 //! the virtio vendor capabilities hang off that list.
 //!
 //! What the crate refuses to decode: a header of any type but 0 (an endpoint) and 1 (a PCI-to-PCI
-//! bridge) has no BARs it knows, I/O-space BARs are skipped, a 64-bit BAR in a header's last slot
+//! bridge) has no BAR registers it knows, I/O-space BAR registers are skipped, a 64-bit BAR in a header's last slot
 //! is refused, and a BAR whose writable address bits are not contiguous is refused rather than
 //! sized. Every function here is total: a device that answers every read with arbitrary bytes
 //! leaves the caller with a bounded, well-formed answer or `None`.
@@ -68,10 +68,10 @@ impl BusDeviceFunction {
             | (((self.function & 0x7) as u64) << 12)
     }
 
-    /// The **PCIe requester id**: the 16-bit `bus:8 | device:5 | function:3` a function stamps on
+    /// The **PCI Express (PCIe) requester id**: the 16-bit `bus:8 | device:5 | function:3` a function stamps on
     /// every memory transaction it issues (PCI Express Base Specification, "Requester ID"), and
-    /// the key an input and output memory management unit looks a device up by: the Arm SMMUv3
-    /// `StreamID` and the RISC-V IOMMU `device_id` are both this number when the machine's
+    /// the key an input and output memory management unit looks a device up by: the Arm System Memory Management Unit version 3 (SMMUv3)
+    /// `StreamID` and the RISC-V input and output memory management unit (IOMMU) `device_id` are both this number when the machine's
     /// `iommu-map` is the identity.
     pub fn requester_id(self) -> u32 {
         ((self.bus as u32) << 8)
@@ -102,7 +102,7 @@ pub const CLASS_REVISION_REGISTER: u64 = 0x08;
 ///
 /// Name: ratified 2026-11-20. Was `HEADER_TYPE`; a register offset ends in `_REGISTER`.
 pub const HEADER_TYPE_REGISTER: u64 = 0x0e;
-/// Byte offset of Base Address Register 0 (section 6.2.5.1); the six BARs of a type-0 header follow
+/// Byte offset of Base Address Register 0 (section 6.2.5.1); the six BAR registers of a type-0 header follow
 /// at four-byte steps.
 ///
 /// Name: ratified 2026-11-20. Was `BAR0`; a register offset ends in `_REGISTER`.
@@ -111,7 +111,7 @@ pub const BAR0_REGISTER: u64 = 0x10;
 ///
 /// Name: ratified 2026-11-20. Spelled out from `CAP_PTR`; the register offsets end in `_REGISTER`.
 pub const CAPABILITIES_POINTER_REGISTER: u64 = 0x34;
-/// Byte offset of the Interrupt Pin byte (section 6.2.4): 0 for none, then 1 to 4 for INTA to INTD.
+/// Byte offset of the Interrupt Pin byte (section 6.2.4): 0 for none, then 1 to 4 for interrupt pins A to D.
 ///
 /// Name: ratified 2026-11-20. Was `INTERRUPT_PIN`; a register offset ends in `_REGISTER`.
 pub const INTERRUPT_PIN_REGISTER: u64 = 0x3d;
@@ -137,14 +137,14 @@ pub const BUS_NUMBERS_REGISTER: u64 = 0x18;
 /// The non-volatile memory express (NVMe) class code: mass storage (0x01), non-volatile memory
 /// (0x08), NVMe I/O (0x02). Matched by class rather than by vendor and device id on purpose:
 /// QEMU's controller is Red Hat 1b36:0010, real drives are anything at all, and the class triple
-/// is the one identity the NVM Express Base Specification 1.4, section 3.1 requires of every one
+/// is the one identity the Non-Volatile Memory Express Base Specification 1.4, section 3.1 requires of every one
 /// of them.
 ///
 /// Name: ratified 2026-11-20. Spelled out from `CLASS_NVME`.
 #[doc(alias = "NVMe")]
 pub const CLASS_NON_VOLATILE_MEMORY_EXPRESS: u32 = 0x01_08_02;
 
-/// The extensible host controller interface (xHCI) class code: serial bus (0x0c), USB (0x03), xHCI
+/// The extensible host controller interface (xHCI) class code: serial bus (0x0c), Universal Serial Bus (USB) (0x03), xHCI
 /// (0x30). Matched by class for [`CLASS_NON_VOLATILE_MEMORY_EXPRESS`]'s reason: QEMU's `qemu-xhci`
 /// is Red Hat 1b36:000d, an Intel chipset's is 8086:a2af or a hundred others, and the class triple
 /// is what the eXtensible Host Controller Interface specification 1.2, section 5.2.1 requires of
@@ -155,11 +155,11 @@ pub const CLASS_NON_VOLATILE_MEMORY_EXPRESS: u32 = 0x01_08_02;
 pub const CLASS_EXTENSIBLE_HOST_CONTROLLER_INTERFACE: u32 = 0x0c_03_30;
 
 /// Command register bit 1, Memory Space Enable (PCI Local Bus Specification 3.0, section 6.2.2):
-/// the function responds to memory accesses that hit its BARs.
+/// the function responds to memory accesses that hit its BAR registers.
 ///
 /// Name: ratified 2026-11-20. Spelled out from `CMD_MEMORY_SPACE`, with the specification's bit name.
 pub const COMMAND_MEMORY_SPACE_ENABLE: u16 = 1 << 1;
-/// Command register bit 2, Bus Master Enable (section 6.2.2). Bus mastering is DMA permission at
+/// Command register bit 2, Bus Master Enable (section 6.2.2). Bus mastering is direct memory access (DMA) permission at
 /// the PCI level: without it the function cannot issue a single memory transaction. A caller that
 /// polices where the DMA goes sets this bit last, after its own checks are in place.
 ///
@@ -202,7 +202,7 @@ pub const VIRTUAL_IO_NETWORK_MODERN: u16 = 0x1041;
 #[doc(alias = "virtio")]
 pub const VIRTUAL_IO_NETWORK_TRANSITIONAL: u16 = 0x1000;
 
-/// The modern virtio GPU device id: 0x1040 plus device type 16 (virtio 1.2, section 4.1.2.1). There
+/// The modern virtio graphics processing unit (GPU) device id: 0x1040 plus device type 16 (virtio 1.2, section 4.1.2.1). There
 /// is **no transitional twin**: the legacy id space (0x1000 to 0x103f) was allocated before
 /// virtio-gpu existed, so a GPU is modern or nothing and a caller passes `None` for the legacy id
 /// rather than inventing one. QEMU's `virtio-gpu-pci` presents exactly this id.
@@ -544,7 +544,7 @@ pub enum BarRefusal {
     /// The assigned base plus the size passes the top of the 64-bit address space.
     EndOverflows,
     /// A 64-bit BAR in the header's last slot: its upper half would be the register after the
-    /// BARs (the `CardBus` CIS pointer on an endpoint), which is not a BAR.
+    /// BAR registers (the `CardBus` Card Information Structure (CIS) pointer on an endpoint), which is not a BAR.
     SixtyFourBitInLastSlot,
 }
 
@@ -575,16 +575,16 @@ fn size_from_mask(mask: u64, decode_bits: u64) -> Result<u64, BarRefusal> {
     Ok(size)
 }
 
-/// Read and size the memory BARs of a header: six slots for an endpoint (type 0), two for a bridge
+/// Read and size the memory BAR registers of a header: six slots for an endpoint (type 0), two for a bridge
 /// (type 1), and none for any other layout, whose BAR slots this crate does not know. Returns one
-/// entry per **slot** (six), `None` for the upper half of a 64-bit BAR, for I/O-space BARs (the
-/// crate decodes memory BARs only), for an unimplemented BAR, for a slot past the header's last, and
+/// entry per **slot** (six), `None` for the upper half of a 64-bit BAR, for I/O-space BAR registers (the
+/// crate decodes memory BAR registers only), for an unimplemented BAR, for a slot past the header's last, and
 /// for a BAR it refused. A refusal also calls `refused` with the slot and the reason.
 ///
 /// Sizing is the dance PCI Local Bus Specification 3.0, section 6.2.5.1 prescribes: write all-ones,
 /// read back the mask of writable bits (the low bits that stay zero encode the alignment and size),
 /// restore the original. The function must be quiescent during this (memory decoding is off until
-/// the command register enables it), which is why a caller sizes BARs before it enables the
+/// the command register enables it), which is why a caller sizes BAR registers before it enables the
 /// function.
 pub fn read_bars(
     bus_device_function: BusDeviceFunction,
@@ -611,7 +611,7 @@ pub fn read_bars(
         let off = BAR0_REGISTER + i as u64 * 4;
         let original = read32(bus_device_function, off);
         if original & 1 != 0 {
-            // An I/O-space BAR. x86 legacy; the crate decodes memory BARs only.
+            // An I/O-space BAR. x86 legacy; the crate decodes memory BAR registers only.
             continue;
         }
         let is_64_bit = original & 0b110 == 0b100;
@@ -834,7 +834,7 @@ pub struct MsixCapability {
     ///
     /// Name: ratified 2026-11-20. Was `table_size`; a count names the things counted.
     pub table_entries: u16,
-    /// Which BAR the vector table lives in (the table BIR, 0 to 7 by the field's width).
+    /// Which BAR the vector table lives in (the table's base address register index, 0 to 7 by the field's width).
     pub table_bar: u8,
     /// The table's byte offset into that BAR. Eight-byte aligned by the field's encoding.
     pub table_offset: u32,
@@ -887,8 +887,8 @@ pub struct MsiCapability {
 }
 
 impl MsiCapability {
-    /// Config-space offset of the Message Address register's low dword (PCI Local Bus
-    /// Specification 3.0, section 6.8.1.4).
+    /// (`message_address_low`, PCI Local Bus Specification 3.0, section 6.8.1.4) Config-space offset
+    /// of the Message Address register's low dword.
     ///
     /// Name: ratified 2026-11-20. Was `address_low`; the specification's name is "Message Address".
     #[doc(alias = "Message Address")]
@@ -935,7 +935,7 @@ pub fn msi_capability(
 pub const MESSAGE_CONTROL_REGISTER: u64 = 0x02;
 
 /// Message Control bit 15: **MSI-X Enable** (PCI Local Bus Specification 3.0, section 6.8.2.3).
-/// Until it is set the function delivers INTx.
+/// Until it is set the function delivers its legacy interrupt pins.
 pub const MSIX_ENABLE: u16 = 1 << 15;
 
 /// Message Control bit 14: **Function Mask** (section 6.8.2.3). Set, every vector is masked
@@ -964,8 +964,8 @@ pub const VIRTUAL_IO_MSIX_NO_VECTOR: u16 = 0xffff;
 /// table entry's payload (PCI Local Bus Specification 3.0, section 6.8.2.7), as the interrupt
 /// controller of the machine defines it.
 ///
-/// The pair is the PCI specification's, not any one architecture's: the x86 local APIC takes a
-/// vector in `data` at an address encoding the destination processor, and an Arm GICv3 interrupt
+/// The pair is the PCI specification's, not any one architecture's: the x86 local Advanced Programmable Interrupt Controller (APIC) takes a
+/// vector in `data` at an address encoding the destination processor, and an Arm Generic Interrupt Controller version 3 (GICv3) interrupt
 /// translation service takes an event id at its doorbell register. A caller writes whatever pair
 /// the machine hands it and understands neither.
 ///
@@ -973,7 +973,8 @@ pub const VIRTUAL_IO_MSIX_NO_VECTOR: u16 = 0xffff;
 /// `address`; the specification's name is "Message Address".
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct MsiTarget {
-    /// The address the function writes to (the specification's "Message Address"). 64-bit,
+    /// (`message_address`, PCI Local Bus Specification 3.0, section 6.8.1.4) The address the
+    /// function writes to, the specification's "Message Address". 64-bit,
     /// written to the entry's low two dwords.
     #[doc(alias = "Message Address")]
     pub message_address: u64,
@@ -1016,8 +1017,8 @@ pub fn msix_capability(
     found
 }
 
-/// The INTx swizzle on QEMU's `virt` boards: the function at device `d` using legacy pin `p`
-/// (1 is INTA to 4 is INTD) lands on interrupt input `base + ((d + p - 1) % 4)`, the bridge
+/// The legacy interrupt pin swizzle on QEMU's `virt` boards: the function at device `d` using
+/// pin `p` (1 is pin A to 4 is pin D) lands on interrupt input `base + ((d + p - 1) % 4)`, the bridge
 /// swizzle the PCI-to-PCI Bridge Architecture Specification 1.2, section 9 prescribes for a flat
 /// bus, which QEMU's generic ECAM host bridge implements. A board that routes differently needs its
 /// own `interrupt-map`, which is the authoritative routing table the device tree states (Devicetree
@@ -1032,7 +1033,7 @@ pub fn msix_capability(
 /// ```
 /// use pci_configuration_space::intx_interrupt_number;
 ///
-/// // Four devices, each on INTA, spread across four interrupt inputs rather than sharing one.
+/// // Four devices, each on pin A, spread across four interrupt inputs rather than sharing one.
 /// let base = 32;
 /// let spread: Vec<u32> = (0..4).map(|device| intx_interrupt_number(base, device, 1)).collect();
 /// assert_eq!(spread, vec![32, 33, 34, 35]);
@@ -1050,7 +1051,7 @@ pub fn intx_interrupt_number(base: u32, device: u8, pin: u8) -> u32 {
     // Total for every input, proved in the verification module. Pins are 1-based (1=INTA); the
     // saturating_sub means a (contract-violating) pin of 0 behaves as INTA instead of
     // underflowing, and the saturating_add means a nonsense base cannot wrap. The callers all
-    // check pin == 0 before calling; this is defence in depth, not an invitation.
+    // check pin == 0 before calling; this is defense in depth, not an invitation.
     base.saturating_add((device as u32 + (pin as u32).saturating_sub(1)) % 4)
 }
 
@@ -1062,7 +1063,7 @@ pub fn intx_interrupt_number(base: u32, device: u8, pin: u8) -> u32 {
 /// `phys.hi` encoding from the "PCI Bus Binding to Open Firmware", section 2.2.1). `phys.hi`
 /// carries the space code at bits 25:24 (0b01 I/O, 0b10 32-bit memory, 0b11 64-bit memory) and
 /// prefetchability at bit 30; then come the 64-bit PCI address, CPU address and size. The first
-/// 32-bit non-prefetchable entry is the window a caller assigns BARs from, and a prefetchable
+/// 32-bit non-prefetchable entry is the window a caller assigns BAR registers from, and a prefetchable
 /// 32-bit entry is not taken. An entry whose PCI and CPU addresses differ is skipped, not
 /// translated: a caller that writes one number into both a BAR and its page tables needs an
 /// identity window, and both QEMU `virt` boards state identity windows. A ragged length returns
@@ -1088,13 +1089,13 @@ pub fn memory_window_32_bit(ranges: &[u8]) -> Option<(u64, u64)> {
         if space != 0b10 || prefetchable {
             continue;
         }
-        let pci_address = (cell(1) << 32) | cell(2);
-        let cpu_address = (cell(3) << 32) | cell(4);
+        let pci_physical_address = (cell(1) << 32) | cell(2);
+        let cpu_physical_address = (cell(3) << 32) | cell(4);
         let size = (cell(5) << 32) | cell(6);
-        if pci_address != cpu_address || size == 0 {
+        if pci_physical_address != cpu_physical_address || size == 0 {
             continue;
         }
-        return Some((cpu_address, size));
+        return Some((cpu_physical_address, size));
     }
     None
 }
@@ -1114,7 +1115,7 @@ pub fn memory_window_32_bit(ranges: &[u8]) -> Option<(u64, u64)> {
 mod verification {
     use super::*;
 
-    /// **ECAM addressing stays inside the window.** Any BDF's config page lies below the
+    /// **ECAM addressing stays inside the window.** Any bus, device and function (BDF) number's config page lies below the
     /// 256-bus window size (`0x1000_0000`), so `ecam_base + ecam_offset() + off` for off < 4096
     /// cannot escape a correctly-sized mapping. This is the arithmetic the kernel's volatile
     /// accessors trust.

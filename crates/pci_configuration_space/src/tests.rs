@@ -1,8 +1,8 @@
 use super::*;
 
-/// A fake config space: a virtio-blk at 00:01.0 with two BARs and a capability list, a
+/// A fake config space: a virtio-blk at 00:01.0 with two BAR registers and a capability list, a
 /// multifunction device at 00:02, a device whose first BAR is 64-bit at 00:03, and empty
-/// slots everywhere else. Offsets are byte addresses into per-function 4 KB pages.
+/// slots everywhere else. Offsets are byte addresses into per-function 4 kilobyte pages.
 struct FakeCfg {
     space: std::collections::HashMap<(u8, u8, u8, u64), u32>,
 }
@@ -113,7 +113,7 @@ impl FakeCfg {
 }
 
 /// ECAM addressing is a pure shift-and-or, and these three points pin the layout: function
-/// stride 4 KB, device stride 32 KB, bus stride 1 MB.
+/// stride 4 kilobytes, device stride 32 kilobytes, bus stride 1 megabyte.
 #[test]
 fn ecam_offsets_have_the_specified_strides() {
     assert_eq!(
@@ -354,26 +354,29 @@ fn the_walk_follows_a_root_port_onto_the_bus_behind_it() {
         })
     );
 
-    let nvme = found[2];
+    let non_volatile_memory_express = found[2];
     assert_eq!(
-        nvme.class, CLASS_NON_VOLATILE_MEMORY_EXPRESS,
+        non_volatile_memory_express.class, CLASS_NON_VOLATILE_MEMORY_EXPRESS,
         "the controller is on bus 1"
     );
     assert_eq!(
-        nvme.bus_device_function,
+        non_volatile_memory_express.bus_device_function,
         BusDeviceFunction {
             bus: 1,
             device: 0,
             function: 0
         }
     );
-    assert_eq!(nvme.bridge, None, "an endpoint states no buses behind it");
+    assert_eq!(
+        non_volatile_memory_express.bridge, None,
+        "an endpoint states no buses behind it"
+    );
 }
 
 /// **The ceiling stops the descent without hiding the bridge.** A kernel that has mapped only
 /// bus 0 of configuration space must not read bus 1, and must still be able to *say* that there
 /// is a subtree it cannot see: the bridge's own `Function` carries the bus numbers either way,
-/// which is what lets `kernel/src/pci.rs` print the gap rather than enumerate silently short.
+/// which is what lets a caller print the gap rather than enumerate silently short.
 #[test]
 fn a_bus_above_the_ceiling_is_reported_but_never_read() {
     let cfg = BridgedCfg::new();
@@ -600,7 +603,7 @@ impl ProbeTable {
         }
     }
 
-    /// Run `read_bars` over this table, returning the BARs and every refusal it reported.
+    /// Run `read_bars` over this table, returning the BAR registers and every refusal it reported.
     fn read(&mut self) -> ([Option<Bar>; 6], Vec<(usize, BarRefusal)>) {
         let device = std::cell::RefCell::new(self);
         let mut refusals = Vec::new();
@@ -687,7 +690,7 @@ fn a_64_bit_bar_in_the_last_slot_is_refused_without_probing_past_it() {
     assert_eq!(
         device.highest,
         BAR0_REGISTER + 20,
-        "the probe touched a register past the BARs"
+        "the probe touched a register past the BAR registers"
     );
 }
 
@@ -720,7 +723,7 @@ fn a_bridge_has_two_bar_slots() {
     );
 }
 
-/// A header layout this crate does not know (2, `CardBus`) has no BARs it will probe.
+/// A header layout this crate does not know (2, `CardBus`) has no BAR registers it will probe.
 #[test]
 fn an_unknown_header_layout_has_no_bars() {
     let mut slots = [(0, 0); 6];
@@ -844,8 +847,8 @@ fn a_cyclic_capability_list_terminates() {
     assert!(n <= 64, "the walk did not terminate promptly on a cycle");
 }
 
-/// The INTx swizzle, pinned: on QEMU virt the PCI interrupt base is 32 (riscv) and the four lines
-/// rotate by device. Device 1 pin INTA is base+1; device 4 wraps back to base+0.
+/// The legacy interrupt pin swizzle, pinned: on QEMU virt the PCI interrupt base is 32 (riscv) and the four lines
+/// rotate by device. Device 1 pin A is base+1; device 4 wraps back to base+0.
 #[test]
 fn the_intx_swizzle_rotates_by_device() {
     assert_eq!(intx_interrupt_number(32, 1, 1), 33);
@@ -859,7 +862,7 @@ fn the_intx_swizzle_rotates_by_device() {
 }
 
 /// The swizzle against the routing table of QEMU's `virt` machine, restated here as numbers so the
-/// test reads no file. Each row is a device (0 to 3) and each column a legacy pin (INTA to INTD);
+/// test reads no file. Each row is a device (0 to 3) and each column a legacy pin (pin A to pin D);
 /// the entry is the interrupt input the machine's `interrupt-map` names for that pair. Both tables
 /// are the sixteen entries of the `interrupt-map` property of the `pci-host-ecam-generic` node in
 /// QEMU's generated device tree: the RISC-V board's first and second cells of each row give inputs
@@ -914,10 +917,10 @@ fn ranges(entries: &[[u32; 7]]) -> Vec<u8> {
         .collect()
 }
 
-/// The QEMU riscv `virt` ranges verbatim (IO, 32-bit memory, 64-bit memory): the parser must
-/// step past the IO entry, take the mem32 one, and never reach the mem64 one.
+/// The QEMU riscv `virt` ranges verbatim (input and output, 32-bit memory, 64-bit memory): the parser must
+/// step past the input and output entry, take the mem32 one, and never reach the mem64 one.
 #[test]
-fn the_mem32_entry_is_found_among_its_neighbors() {
+fn the_32_bit_memory_entry_is_found_among_its_neighbors() {
     let r = ranges(&[
         [0x0100_0000, 0, 0, 0, 0x0300_0000, 0, 0x1_0000],
         [0x0200_0000, 0, 0x4000_0000, 0, 0x4000_0000, 0, 0x4000_0000],
@@ -926,8 +929,8 @@ fn the_mem32_entry_is_found_among_its_neighbors() {
     assert_eq!(memory_window_32_bit(&r), Some((0x4000_0000, 0x4000_0000)));
 }
 
-/// A prefetchable 32-bit entry is not the window BARs are placed in; a tree that states only
-/// that answers `None` rather than a window the non-prefetchable BARs should not land in.
+/// A prefetchable 32-bit entry is not the window BAR registers are placed in; a tree that states only
+/// that answers `None` rather than a window the non-prefetchable BAR registers should not land in.
 #[test]
 fn a_prefetchable_window_is_not_taken() {
     let r = ranges(&[[0x4200_0000, 0, 0x4000_0000, 0, 0x4000_0000, 0, 0x4000_0000]]);
@@ -999,12 +1002,12 @@ fn the_msix_capability_decodes_with_its_table_size_off_by_one_corrected() {
     );
 }
 
-/// **An MSI-only function, the shape of an Intel PCH's xHCI** (a function with
+/// **An MSI-only function, the shape of an Intel Platform Controller Hub (PCH) xHCI** (a function with
 /// MSI and no MSI-X): a power-management capability, then MSI with a 64-bit address, and no MSI-X. The
 /// data register moves with the address width, and writing the address's high half into the
 /// data register is the bug a 32-bit assumption would make.
 #[test]
-fn an_msi_only_function_decodes_and_places_its_data_by_address_width() {
+fn an_msi_only_function_decodes_and_places_its_data_by_width() {
     let bus_device_function = BusDeviceFunction {
         bus: 0,
         device: 20,
@@ -1128,7 +1131,7 @@ fn the_msix_control_bits_are_the_specifications() {
 /// distinct and the high ones are non-zero, so a value built from the wrong half, or a high
 /// half shifted the wrong way, comes out as a different number.
 #[test]
-fn a_window_reads_its_addresses_and_size_as_high_then_low_cells() {
+fn a_window_reads_its_physical_addresses_and_size_as_high_then_low_cells() {
     let r = ranges(&[[
         0x0200_0000,
         0x0000_0001,
