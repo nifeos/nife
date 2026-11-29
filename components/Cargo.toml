@@ -38,6 +38,10 @@ confinement_attackers = ["driver_process_contract/confinement_attackers"]
 # window in which a receive interrupt cleared after the drain would strand typed bytes in the
 # PL011's FIFO (components/src/input.rs). Off in every shipped image. Name provisional (2026-10-13 UTC).
 input_race_probe = []
+# **The first filesystem server the supervision tree starts dies at its second write**, for
+# `script/swish-check --file-service-restart`, which checks that the tree rebuilds it. Off in every
+# shipped image. Name: provisional, minted 2026-11-29 (UTC) by lane/811-supervision-on-boot.
+file_service_restart_probe = ["system_initializer/file_service_restart_probe"]
 
 # The console server (milestone 19f (run a real workload).3): the second program lifted out of
 # `hello`. `has_initial_ramdisk_aarch64` packs it under "console"; the progenitor loads it by name.
