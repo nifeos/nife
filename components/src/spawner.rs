@@ -1,12 +1,17 @@
 //! **The construction sub-server: process building, and nothing else** (milestone 22 phase B.2).
 //!
-//! It holds one untyped budget (WRITE only, so it may spend memory but never lend it), a request
-//! channel, and one program image `root_supervisor` copied into its address space, and no initial
-//! ramdisk, so it can build only that image. Each instance gets its own region split off the
-//! budget, so one corpse cannot pin another's memory, and the region capability is deleted once the
-//! child starts (§32). The supervisor's reap returns the pages LIFO (the return-of-pages of §16
-//! (object revocation)), so a restart loop is not a leak. It reads no fault message, holds no
-//! policy and answers requests in arrival order. See nifeos/record:notes/trusted-init/supervision-tree.md.
+//! It holds one untyped budget (spend-only unless its plan entry lends each instance its own region,
+//! so it may spend memory but lend it only to the instances it builds), a request channel, its
+//! tree's plan and one program image `root_supervisor` copied into its address space, the
+//! capabilities its parent passed for that program, and no initial ramdisk, so it can build only
+//! that image, endowed as the plan says. It holds the passed capabilities for its life, so a rebuilt
+//! instance is endowed as the first was and nobody hands them in again (fork 5 of milestone 811,
+//! ruled 2026-11-29 UTC); an instance holds a page frame's window, never its name. Each instance
+//! gets its own region split off the budget, so one corpse cannot pin another's memory, and our
+//! region capability is deleted once the child starts (§32). The supervisor's reap returns the
+//! pages LIFO (the return-of-pages of §16 (object revocation)), so a restart loop is not a leak. It
+//! reads no fault message, holds no policy and answers requests in arrival order. See
+//! nifeos/record:notes/trusted-init/supervision-tree.md.
 //!
 //! Name: ratified 2026-07-30 (calef, DECISIONS §39), among the names recorded there as always
 //! right.
@@ -21,6 +26,10 @@
 // Each binary in the tree compiles the shared module but uses a different slice of it (the sub-server
 // builds nothing, the supervisor holds no memory), so the unused halves are expected, not dead. This
 // is the one shape where a blanket allow is the honest one: no single binary uses all of it (§38).
+use supervision_contract::tree_plan::{
+    GRANTS_MAXIMUM, IMAGES_VIRTUAL_ADDRESS, MAPS_MAXIMUM, PLAN_BYTES, PLAN_VIRTUAL_ADDRESS,
+    SPAWNER_PASSED_SLOT, Source, Supervised, TreePlan,
+};
 use supervision_contract::{ChildEndowment, REP_BUILT, REP_FAILED, REQ_BUILD, Retention};
 use user_mode_runtime::{badge, capability_delete, receive, send};
 
@@ -30,18 +39,30 @@ const REP: u64 = 1; // WRITE: answers go back here
 const BUDGET: u64 = 2; // WRITE: the memory every instance is made of
 const REPORT: u64 = 3; // WRITE|GRANT: so each instance can report for itself
 const CHILDFAULT: u64 = 4; // READ|GRANT: so each instance is born supervised
-
-/// Where `root_supervisor` copied the one program image we may build. Must match `root_supervisor.rs`.
-const IMAGE_VA: u64 = address_space_layout::runtime_window(0x3000_0000);
+// From SPAWNER_PASSED_SLOT on: the capabilities passed for our program, in the plan's order.
 
 user_mode_runtime::program_entry!(start);
 
-/// `image_len` is the image's length, and `instance_pages` the pages each instance's region holds:
-/// its segments, its stack, its address-space tables and its thread (the plan's
-/// `Supervised::instance_pages`).
-fn start(_a0: u64, image_len: u64, instance_pages: u64) -> ! {
-    // SAFETY: root_supervisor mapped `image_len` bytes of program image read-only at IMAGE_VA.
-    let image = unsafe { core::slice::from_raw_parts(IMAGE_VA as *const u8, image_len as usize) };
+/// `index` is our program's place in the plan `root_supervisor` copied in at
+/// `PLAN_VIRTUAL_ADDRESS`; its image is at `IMAGES_VIRTUAL_ADDRESS`.
+fn start(index: u64, _a1: u64, _a2: u64) -> ! {
+    // SAFETY: root_supervisor copied the plan page in at PLAN_VIRTUAL_ADDRESS, read-only, for our
+    // life.
+    let page =
+        unsafe { core::slice::from_raw_parts(PLAN_VIRTUAL_ADDRESS as *const u8, PLAN_BYTES) };
+    let Some(program) = TreePlan::decode(page)
+        .and_then(|plan| plan.supervised().get(index as usize).copied())
+    else {
+        process_builder::fail()
+    };
+    // SAFETY: root_supervisor copied the program's image in at IMAGES_VIRTUAL_ADDRESS, read-only,
+    // for our life, `image_bytes` long.
+    let image = unsafe {
+        core::slice::from_raw_parts(
+            IMAGES_VIRTUAL_ADDRESS as *const u8,
+            program.image_bytes as usize,
+        )
+    };
     let Ok(elf) = static_elf::Elf::parse(image) else {
         process_builder::fail()
     };
@@ -50,7 +71,7 @@ fn start(_a0: u64, image_len: u64, instance_pages: u64) -> ! {
         let (operation, attempt, label) = receive(REQ);
         match operation {
             REQ_BUILD => {
-                let ok = build(&elf, instance_pages, attempt, label);
+                let ok = build(&elf, &program, attempt, label);
                 send(REP, if ok { REP_BUILT } else { REP_FAILED }, 0, 0);
             }
             _ => {
@@ -60,46 +81,72 @@ fn start(_a0: u64, image_len: u64, instance_pages: u64) -> ! {
     }
 }
 
-/// Build one instance in its own region, endowed with a report endpoint and its supervision endpoint,
-/// started with `attempt` in its second argument register; `false` on any refusal.
+/// Build one instance in its own region, endowed as the plan says and with its supervision
+/// endpoint, started with the plan's first arguments when `attempt` is zero and its restart
+/// arguments otherwise; `false` on any refusal.
 ///
 /// `label` is stamped on a badged copy of our supervision endpoint that goes in the child's fault
 /// slot, so the kernel hands it back with the child's death message, and the child, started with
-/// nothing but `attempt`, can neither learn it nor lie about it (DECISIONS §148 (resolves by asking
-/// the kernel) as amended 2026-10-04). We keep nothing afterwards: the TCB capability is not the
+/// nothing but its arguments, can neither learn it nor lie about it (DECISIONS §148 (resolves by
+/// asking the kernel) as amended 2026-10-04). We keep nothing afterwards: the TCB capability is not the
 /// thread, and the region capability is not the reap (§32 (a supervisor may collect a corpse
 /// without being able to build one)). See nifeos/record:notes/trusted-init/supervision-tree.md.
-fn build(elf: &static_elf::Elf, instance_pages: u64, attempt: u64, label: u64) -> bool {
+fn build(elf: &static_elf::Elf, program: &Supervised, attempt: u64, label: u64) -> bool {
     let labelled = badge(CHILDFAULT, label);
     if labelled < 0 {
         return false; // a zero label, which BADGE refuses, or a full capability table
     }
     let labelled = labelled as u64;
-    let built = build_labelled(elf, instance_pages, attempt, labelled);
+    let built = build_labelled(elf, program, attempt, labelled);
     capability_delete(labelled);
     built
 }
 
 /// [`build`] with the labelled supervision capability already minted in slot `fault`.
-fn build_labelled(elf: &static_elf::Elf, instance_pages: u64, attempt: u64, fault: u64) -> bool {
-    let Ok(region) = process_builder::memory_region_split(BUDGET, instance_pages) else {
+fn build_labelled(elf: &static_elf::Elf, program: &Supervised, attempt: u64, fault: u64) -> bool {
+    let Ok(region) = process_builder::memory_region_split(BUDGET, program.instance_pages) else {
         return false;
     };
+    let mut capabilities = [(0u64, 0u64); GRANTS_MAXIMUM];
+    for (c, g) in capabilities.iter_mut().zip(program.grants()) {
+        let slot = match g.source {
+            Source::Passed(n) => SPAWNER_PASSED_SLOT + u64::from(n),
+            Source::Report => REPORT,
+            Source::OwnRegion => region,
+            // `TreePlan::decode` refuses a used grant of nothing.
+            Source::Nothing => return false,
+        };
+        *c = (slot, g.rights);
+    }
+    let mut maps = [(0u64, 0u64, 0u64); MAPS_MAXIMUM];
+    for (m, map) in maps.iter_mut().zip(program.maps()) {
+        *m = (
+            map.virtual_address,
+            SPAWNER_PASSED_SLOT + u64::from(map.passed),
+            u64::from(map.mode),
+        );
+    }
     let Ok(child) = process_builder::build_child(
         BUDGET,
         region,
         elf,
         &ChildEndowment {
-            capabilities: &[(REPORT, moho_abi::rights::WRITE)],
-            maps: &[],
+            capabilities: &capabilities[..program.grants().len()],
+            maps: &maps[..program.maps().len()],
             blobs: &[],
             fault: Some(fault),
+            stack_pages: program.stack_pages,
             ..ChildEndowment::new(Retention::Nothing)
         },
     ) else {
         return false;
     };
-    if !process_builder::start_child(child, 0, attempt, 0) {
+    let [a0, a1, a2] = if attempt == 0 {
+        program.first_arguments
+    } else {
+        program.restart_arguments
+    };
+    if !process_builder::start_child(child, a0, a1, a2) {
         return false;
     }
     capability_delete(region);

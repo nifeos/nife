@@ -70,7 +70,7 @@ fn start(_a0: u64, _a1: u64, _a2: u64) -> ! {
         *child = Child {
             label: program.label,
             spawner: i,
-            attempt: program.first_attempt,
+            attempt: 0,
             restarts: 0,
             running: false,
         };
@@ -143,7 +143,8 @@ struct Child {
     label: u64,
     /// Which spawner builds it: its index in the plan.
     spawner: usize,
-    /// The attempt the current or last instance was started as.
+    /// The attempt the current or last instance was started as: zero for the first, which the
+    /// spawner starts with the plan's first arguments, and every rebuild with its restart arguments.
     attempt: u64,
     /// How many times it has been rebuilt after a crash.
     restarts: u64,

@@ -21,8 +21,8 @@
 
 use static_elf::Elf;
 use supervision_contract::tree_plan::{
-    IMAGES_VIRTUAL_ADDRESS, PLAN_BYTES, PLAN_VIRTUAL_ADDRESS, SUPERVISED_MAXIMUM, TreePlan,
-    supervisor_reply_slot, supervisor_request_slot,
+    IMAGES_VIRTUAL_ADDRESS, PASSED_MAXIMUM, PLAN_BYTES, PLAN_VIRTUAL_ADDRESS, SUPERVISED_MAXIMUM,
+    Supervised, TreePlan, supervisor_reply_slot, supervisor_request_slot,
 };
 use supervision_contract::{
     ChildEndowment, REPORT_CONSTRUCTION_AUTHORITY_DROPPED, REPORT_FAILED, REPORT_SUP_SAW_DEATH,
@@ -33,12 +33,11 @@ use user_mode_runtime::{
 };
 
 /// What our parent grants us, and nothing else. The plan and the images arrive as blobs
-/// (`supervision_contract::tree_plan`); we never hold the archive they came from.
+/// (`supervision_contract::tree_plan`); we never hold the archive they came from. After these two
+/// come the capabilities passed for each program, in plan order (`TreePlan::passed_slot`), which
+/// we hand to that program's spawner and then delete (fork 5).
 const ROOT_UT: u64 = 0; // the construction budget: ours briefly, then deleted
 const REPORT: u64 = 1; // WRITE|GRANT, so we can endow the servers with a narrowed view
-
-/// Where each spawner finds the one program image it is allowed to build. Must match spawner.rs.
-const SPAWNER_IMAGE_VA: u64 = address_space_layout::runtime_window(0x3000_0000);
 
 /// The channels one supervised program's spawner serves: `sub_server_supervisor` asks on `req` and
 /// hears on `rep`.
@@ -75,9 +74,11 @@ fn start(_a0: u64, _a1: u64, _a2: u64) -> ! {
     // 1. One construction sub-server per supervised program (§148 (a supervisor restarts by
     //    asking)). Each holds a budget (`SPEND_ONLY`, every right but GRANT: it may *spend* memory,
     //    never lend it, nor since milestone 824 (a retype mints no right its budget lacks)
-    //    anything it retypes from it), its request pair, a grantable report endpoint so it can
-    //    endow the children it builds, a grantable view of the child fault endpoint so children
-    //    are born supervised, and its one program image. It cannot build anything else, because it
+    //    anything it retypes from it; `spawner_budget_rights` is the one exception), its request
+    //    pair, a grantable report endpoint so it can endow the children it builds, a grantable
+    //    view of the child fault endpoint so children are born supervised, the plan, its one
+    //    program image, and the capabilities passed for that program, which it lends each
+    //    instance and which we then delete (fork 5). It cannot build anything else, because it
     //    has nothing else to build.
     let mut pairs = [Pair { req: 0, rep: 0 }; SUPERVISED_MAXIMUM];
     for (i, program) in plan.supervised().iter().enumerate() {
@@ -90,29 +91,38 @@ fn start(_a0: u64, _a1: u64, _a2: u64) -> ! {
             bail(9)
         };
         let bytes = image(offsets[2 + i], program.image_bytes);
+        let mut capabilities = [(0u64, 0u64); 5 + PASSED_MAXIMUM];
+        capabilities[..5].copy_from_slice(&[
+            (pair.req, moho_abi::rights::READ),
+            (pair.rep, moho_abi::rights::WRITE),
+            (budget, spawner_budget_rights(program)),
+            (REPORT, moho_abi::rights::WRITE | moho_abi::rights::GRANT),
+            (childfault, moho_abi::rights::READ | moho_abi::rights::GRANT),
+        ]);
+        let passed = program.passed as usize;
+        for n in 0..passed {
+            capabilities[5 + n] = (plan.passed_slot(i, n as u64), program.passed_rights[n]);
+        }
         let Ok(child) = process_builder::build_child(
             ROOT_UT,
             ROOT_UT,
             &spawner,
             &ChildEndowment {
-                capabilities: &[
-                    (pair.req, moho_abi::rights::READ),
-                    (pair.rep, moho_abi::rights::WRITE),
-                    (budget, moho_abi::rights::SPEND_ONLY),
-                    (REPORT, moho_abi::rights::WRITE | moho_abi::rights::GRANT),
-                    (childfault, moho_abi::rights::READ | moho_abi::rights::GRANT),
-                ],
-                blobs: &[(SPAWNER_IMAGE_VA, bytes)],
+                capabilities: &capabilities[..5 + passed],
+                blobs: &[(PLAN_VIRTUAL_ADDRESS, page), (IMAGES_VIRTUAL_ADDRESS, bytes)],
                 fault: Some(rootfault),
                 ..ChildEndowment::new(Retention::Nothing)
             },
         ) else {
             bail(10)
         };
-        if !process_builder::start_child(child, 0, program.image_bytes, program.instance_pages) {
+        if !process_builder::start_child(child, i as u64, 0, 0) {
             bail(11)
         }
         capability_delete(budget);
+        for &(slot, _) in &capabilities[5..5 + passed] {
+            capability_delete(slot);
+        }
     }
 
     // 2. The supervisor. **It holds no memory at all**: a death channel, a way to report, a
@@ -201,6 +211,20 @@ fn rendezvous(stage: u64) -> u64 {
 fn bail(stage: u64) -> ! {
     send(REPORT, REPORT_FAILED, stage, 0);
     process_builder::fail()
+}
+
+/// **The rights a spawner holds its budget with**: spend-only, unless its plan entry lends each
+/// instance the region it is built in, which the kernel refuses without `GRANT` (fork 6 of
+/// milestone 811 (the boot services leave the kernel)). Derived from the plan rather than set beside
+/// it, so a spawner can lend memory only to the instances it builds.
+///
+/// Name: provisional, minted 2026-11-29 (UTC) by lane/811-supervision-on-boot.
+fn spawner_budget_rights(program: &Supervised) -> u64 {
+    if program.lends_its_region() {
+        moho_abi::rights::SPEND_ONLY | moho_abi::rights::GRANT
+    } else {
+        moho_abi::rights::SPEND_ONLY
+    }
 }
 
 user_mode_runtime::panic_handler!();

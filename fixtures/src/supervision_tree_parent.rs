@@ -18,6 +18,7 @@
 #![no_main]
 
 use process_builder::supervision_tree::{Program, Tree, build_supervision_tree};
+use supervision_contract::tree_plan::{Grant, Source};
 use supervision_contract::{REPORT_FAILED, SUB_SERVER_LABELS};
 use user_mode_runtime::send;
 
@@ -60,11 +61,21 @@ fn start(_a0: u64, initial_ramdisk_len: u64, _a2: u64) -> ! {
     let Ok(root) = static_elf::Elf::parse(root) else {
         bail(32)
     };
+    // The crasher reads its attempt from its second argument, so a rebuild starts one past the
+    // first: the one that crashed at attempt 0 then finishes.
     let program = |(label, first_attempt): (u64, u64)| Program {
         label,
-        first_attempt,
         instance_pages: CRASHER_INSTANCE_PAGES,
         budget_pages: CRASHER_BUDGET_PAGES,
+        stack_pages: supervision_contract::CHILD_STACK_PAGES,
+        first_arguments: [0, first_attempt, 0],
+        restart_arguments: [0, first_attempt + 1, 0],
+        passed: &[],
+        grants: &[Grant {
+            source: Source::Report,
+            rights: moho_abi::rights::WRITE,
+        }],
+        maps: &[],
         image: crasher,
     };
     let supervised = SUB_SERVER_LABELS.map(program);

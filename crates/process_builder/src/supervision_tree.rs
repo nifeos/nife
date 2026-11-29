@@ -8,8 +8,8 @@
 //! Name: provisional, minted 2026-11-28 (UTC) by lane/811-supervision-on-boot.
 
 use supervision_contract::tree_plan::{
-    IMAGES_VIRTUAL_ADDRESS, PLAN_BYTES, PLAN_VIRTUAL_ADDRESS, SUPERVISED_MAXIMUM, Supervised,
-    TreePlan,
+    GRANTS_MAXIMUM, Grant, IMAGES_VIRTUAL_ADDRESS, MAPS_MAXIMUM, Map, PASSED_MAXIMUM, PLAN_BYTES,
+    PLAN_VIRTUAL_ADDRESS, SUPERVISED_MAXIMUM, Supervised, TreePlan,
 };
 use supervision_contract::{Child, ChildEndowment, Retention};
 
@@ -20,14 +20,62 @@ use supervision_contract::{Child, ChildEndowment, Retention};
 pub struct Program<'a> {
     /// [`Supervised::label`].
     pub label: u64,
-    /// [`Supervised::first_attempt`].
-    pub first_attempt: u64,
     /// [`Supervised::instance_pages`].
     pub instance_pages: u64,
     /// [`Supervised::budget_pages`].
     pub budget_pages: u64,
+    /// [`Supervised::stack_pages`].
+    pub stack_pages: u64,
+    /// [`Supervised::first_arguments`].
+    pub first_arguments: [u64; 3],
+    /// [`Supervised::restart_arguments`].
+    pub restart_arguments: [u64; 3],
+    /// The capabilities the caller passes for it, `(our_slot, rights)`, at most
+    /// [`PASSED_MAXIMUM`]. The tree holds them from here on, and the caller may delete its copies
+    /// once [`build_supervision_tree`] returns (fork 5).
+    ///
+    /// Name: provisional, minted 2026-11-29 (UTC) by lane/811-supervision-on-boot.
+    pub passed: &'a [(u64, u64)],
+    /// [`Supervised::grants`], at most [`GRANTS_MAXIMUM`].
+    ///
+    /// Name: provisional, minted 2026-11-29 (UTC) by lane/811-supervision-on-boot.
+    pub grants: &'a [Grant],
+    /// [`Supervised::maps`], at most [`MAPS_MAXIMUM`].
+    ///
+    /// Name: provisional, minted 2026-11-29 (UTC) by lane/811-supervision-on-boot.
+    pub maps: &'a [Map],
     /// Its checked image.
     pub image: &'a [u8],
+}
+
+impl Program<'_> {
+    fn supervised(&self) -> Option<Supervised> {
+        if self.passed.len() > PASSED_MAXIMUM
+            || self.grants.len() > GRANTS_MAXIMUM
+            || self.maps.len() > MAPS_MAXIMUM
+        {
+            return None;
+        }
+        let mut s = Supervised {
+            label: self.label,
+            image_bytes: self.image.len() as u64,
+            instance_pages: self.instance_pages,
+            budget_pages: self.budget_pages,
+            stack_pages: self.stack_pages,
+            first_arguments: self.first_arguments,
+            restart_arguments: self.restart_arguments,
+            passed: self.passed.len() as u64,
+            grant_count: self.grants.len() as u64,
+            map_count: self.maps.len() as u64,
+            ..Supervised::default()
+        };
+        for (rights, &(_, passed)) in s.passed_rights.iter_mut().zip(self.passed) {
+            *rights = passed;
+        }
+        s.grants[..self.grants.len()].copy_from_slice(self.grants);
+        s.maps[..self.maps.len()].copy_from_slice(self.maps);
+        Some(s)
+    }
 }
 
 /// **The tree's programs**: `root_supervisor` itself, the two it builds for every tree, and those
@@ -47,8 +95,8 @@ pub struct Tree<'a> {
 }
 
 /// Build `root_supervisor` from `build_memory`, holding `budget` (every right, so it can narrow what
-/// it hands on) and `report` (`WRITE` and `GRANT`), with the plan page and every image copied in
-/// as blobs. Not started: the caller starts it with [`crate::start_child`], all three arguments
+/// it hands on), `report` (`WRITE` and `GRANT`) and every program's passed capabilities after them
+/// in plan order, with the plan page and every image copied in as blobs. Not started: the caller starts it with [`crate::start_child`], all three arguments
 /// zero. `Err` when the plan refuses a program (too many, a zero or repeated label, images too
 /// large) or the build fails; the memory is the caller's either way.
 ///
@@ -66,17 +114,16 @@ pub fn build_supervision_tree(
         tree.spawn_server.len() as u64,
         tree.sub_server_supervisor.len() as u64,
     );
+    let mut capabilities = [(0, 0); 2 + PASSED_MAXIMUM * SUPERVISED_MAXIMUM];
+    capabilities[0] = (budget, moho_abi::rights::ALL);
+    capabilities[1] = (report, moho_abi::rights::WRITE | moho_abi::rights::GRANT);
+    let mut n = 2;
     for p in tree.supervised {
-        let program = Supervised {
-            label: p.label,
-            first_attempt: p.first_attempt,
-            image_bytes: p.image.len() as u64,
-            instance_pages: p.instance_pages,
-            budget_pages: p.budget_pages,
-        };
-        if !plan.supervise(program) {
+        if !p.supervised().is_some_and(|s| plan.supervise(s)) {
             return Err(());
         }
+        capabilities[n..n + p.passed.len()].copy_from_slice(p.passed);
+        n += p.passed.len();
     }
     let mut page = [0u8; PLAN_BYTES];
     plan.encode(&mut page);
@@ -97,10 +144,7 @@ pub fn build_supervision_tree(
         build_memory,
         tree.root,
         &ChildEndowment {
-            capabilities: &[
-                (budget, moho_abi::rights::ALL),
-                (report, moho_abi::rights::WRITE | moho_abi::rights::GRANT),
-            ],
+            capabilities: &capabilities[..n],
             blobs: &blobs[..3 + tree.supervised.len()],
             fault,
             ..ChildEndowment::new(Retention::Nothing)
