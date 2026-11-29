@@ -18,6 +18,9 @@ use super::*;
 /// register shape as the kernel passed it (`moho_abi::uart`), handed on to the console and input
 /// drivers. `mounted_tree`, when `Some` and its slots hold something, is the shell's second
 /// mounted tree (see [`MountedTreeGrant`]); the real progenitor passes the disk tree's pair.
+/// `kernel_version` is the kernel's version pair as the kernel passed it in start word 3, laid
+/// out as [`moho_abi::VERSION`] is: the spawn service checks each image against it, not against
+/// the copy of `moho_abi` this crate was built with.
 ///
 /// # Examples
 ///
@@ -28,7 +31,7 @@ use super::*;
 /// ```no_run
 /// use system_initializer::{BootEndowment, boot};
 ///
-/// fn init(uart_shape: u64, initial_ramdisk_len: u64, fs_rights: u64) -> ! {
+/// fn init(uart_shape: u64, initial_ramdisk_len: u64, fs_rights: u64, kernel_version: u64) -> ! {
 ///     let endowment = BootEndowment {
 ///         untyped: 2, uart_dev: 3, uart_interrupt: 4, clock_page: 5, config_page: 6,
 ///         fs_ep: 7, fs_page: 8,
@@ -46,7 +49,9 @@ use super::*;
 ///         self_test_screen: 40, power_management_chip_route: 41, file_system_disk: [42, 43, 44],
 ///         for_test_roles: &[],
 ///     };
-///     boot(&endowment, initial_ramdisk_len, fs_rights, uart_shape, None)
+///     // The pair is the low half of the word.
+///     let kernel_version = kernel_version as u32;
+///     boot(&endowment, initial_ramdisk_len, fs_rights, uart_shape, None, kernel_version)
 /// }
 /// ```
 pub fn boot(
@@ -55,6 +60,7 @@ pub fn boot(
     fs_rights: u64,
     uart_shape: u64,
     mounted_tree: Option<MountedTreeGrant>,
+    kernel_version: u32,
 ) -> ! {
     // Probed before anything here allocates, because a slot the kernel left empty is one a later
     // retype may land in.
@@ -124,6 +130,7 @@ pub fn boot(
         term,
         with_fs: fs_rights != 0,
         early: tree.early,
+        kernel_version,
     };
     // Meaningless without a first tree, whose page the second shares.
     let mounted_tree = mounted_tree.filter(|_| w.with_fs);
@@ -353,6 +360,7 @@ fn spawn_channels(
         index_sources,
         run_unvouched: kept.run_unvouched,
         early: w.early,
+        kernel_version: w.kernel_version,
         // The boot line discipline's endpoint, for a `graphical_terminal` session's UART arm; see
         // where `term_out` alone is deleted. Unused on every boot that builds no session.
         boot_terminal: w.term.ep,

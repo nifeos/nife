@@ -800,17 +800,20 @@ fn with_live_table<R>(
     answer
 }
 
-/// **Whether this kernel serves the system call ABI the bytes were built against** (milestone 956 (the
-/// linked interfaces carry checkable versions)). Bytes whose `INTERFACES` note declares an ABI
-/// version other than [`moho_abi::ABI_VERSION`] are refused, and so is a note that does not decode, as a
-/// manifest is. The ABI never dual-serves, so the comparison is equality. Bytes with no note
-/// declare nothing and pass. The refusal's two numbers (`Refusal`) stop here: the spawn reply
-/// carries a status and no text, so the person sees the refusal and not the versions.
-fn serves_declared_abi(elf: &static_elf::Elf<'_>) -> bool {
+/// **Whether the running kernel serves the system call interface the bytes were built against**
+/// (milestone 956 (the linked interfaces carry checkable versions), decision 1128 step 9).
+/// `kernel_version` is the kernel's version pair from start word 3, not this crate's
+/// [`moho_abi::VERSION`], so a progenitor built against another copy of `moho_abi` still judges by
+/// the kernel it runs on. The bytes pass when their declared breaking part equals the kernel's and
+/// their additions part is no larger; anything else is refused, and so is a note that does not
+/// decode, as a manifest is. The interface never dual-serves. Bytes with no note declare nothing
+/// and pass. The refusal's two numbers (`Refusal`) stop here: the spawn reply carries a status and
+/// no text, so the person sees the refusal and not the versions.
+fn serves_declared_abi(elf: &static_elf::Elf<'_>, kernel_version: u32) -> bool {
     match elf.note(capability_manifest_note::OWNER, interfaces_note::INTERFACES) {
         Ok(None) => true,
         Ok(Some(d)) => interfaces_note::decode_interfaces(d).is_ok_and(|list| {
-            list.check_served(moho_abi::INTERFACE_ID, moho_abi::ABI_VERSION)
+            list.check_served(moho_abi::INTERFACE_ID, kernel_version)
                 .is_ok()
         }),
         Err(_) => false,
@@ -822,13 +825,15 @@ fn serves_declared_abi(elf: &static_elf::Elf<'_>) -> bool {
 /// that is there and unreadable refuses the bytes, since running them as if they carried none would
 /// endow a program with a manifest it did not declare. `program_table::image_manifest` then applies
 /// the vouch (the shell's `caps` calls the same function to preview it), and the request's own
-/// words must fit what results.
+/// words must fit what results. `kernel_version` is the kernel's version pair, which the bytes'
+/// `INTERFACES` note is judged against (`serves_declared_abi`).
 pub(super) fn endowed_image(
     elf: &static_elf::Elf<'_>,
     vouch: program_table::Vouch,
     arg: u64,
     mem_pages: u64,
     words: bool,
+    kernel_version: u32,
 ) -> Option<grant_contract::Manifest> {
     let declared = match elf.note(
         capability_manifest_note::OWNER,
@@ -838,7 +843,7 @@ pub(super) fn endowed_image(
         Ok(Some(d)) => Some(capability_manifest_note::decode(d).ok()?),
         Err(_) => return None,
     };
-    if !serves_declared_abi(elf) {
+    if !serves_declared_abi(elf, kernel_version) {
         return None;
     }
     // Installed bytes carrying a verb table are refused: endowing from the manifest alone would
@@ -912,31 +917,64 @@ mod tests {
             .to_vec()
     }
 
+    /// The version word of `breaking` and `additions`, laid out as `moho_abi::VERSION` is.
+    fn pair(breaking: u16, additions: u16) -> u32 {
+        u32::from(breaking) << 16 | u32::from(additions)
+    }
+
+    /// Whether a kernel at `kernel_version` serves the bytes.
+    fn judged_by(bytes: &[u8], kernel_version: u32) -> bool {
+        let elf = static_elf::Elf::parse(bytes).expect("the fixture parses");
+        serves_declared_abi(&elf, kernel_version)
+    }
+
     fn judged(bytes: &[u8]) -> bool {
-        serves_declared_abi(&static_elf::Elf::parse(bytes).expect("the fixture parses"))
+        judged_by(bytes, moho_abi::VERSION)
     }
 
     #[test]
     fn bytes_built_against_the_served_abi_run() {
-        assert!(judged(&image(&declaring(moho_abi::ABI_VERSION))));
+        assert!(judged(&image(&declaring(moho_abi::VERSION))));
     }
 
     #[test]
-    fn bytes_built_against_another_abi_are_refused() {
-        assert!(!judged(&image(&declaring(moho_abi::ABI_VERSION + 1))));
-        assert!(!judged(&image(&declaring(moho_abi::ABI_VERSION - 1))));
+    fn bytes_built_against_fewer_additions_run() {
+        let kernel = pair(moho_abi::VERSION_BREAKING, moho_abi::VERSION_ADDITIONS + 1);
+        assert!(judged_by(&image(&declaring(moho_abi::VERSION)), kernel));
+    }
+
+    #[test]
+    fn bytes_built_against_more_additions_are_refused() {
+        let program = pair(moho_abi::VERSION_BREAKING, moho_abi::VERSION_ADDITIONS + 1);
+        assert!(!judged(&image(&declaring(program))));
+    }
+
+    #[test]
+    fn bytes_built_against_another_breaking_part_are_refused() {
+        let breaking = moho_abi::VERSION_BREAKING;
+        assert!(!judged(&image(&declaring(pair(breaking + 1, 0)))));
+        assert!(!judged(&image(&declaring(pair(breaking - 1, 0)))));
+        // A smaller breaking part is refused whatever its additions part says.
+        assert!(!judged(&image(&declaring(pair(breaking - 1, u16::MAX)))));
+    }
+
+    #[test]
+    fn the_kernel_word_judges_not_the_crate_this_was_built_with() {
+        let kernel = pair(moho_abi::VERSION_BREAKING + 1, 0);
+        assert!(judged_by(&image(&declaring(kernel)), kernel));
+        assert!(!judged_by(&image(&declaring(moho_abi::VERSION)), kernel));
     }
 
     #[test]
     fn bytes_with_no_interfaces_note_run() {
-        let mut other = declaring(moho_abi::ABI_VERSION);
+        let mut other = declaring(moho_abi::VERSION);
         other[8..12].copy_from_slice(&capability_manifest_note::VERBS.to_le_bytes());
         assert!(judged(&image(&other)));
     }
 
     #[test]
     fn an_interfaces_note_that_does_not_decode_is_refused() {
-        let mut note = declaring(moho_abi::ABI_VERSION);
+        let mut note = declaring(moho_abi::VERSION);
         let count = note.len() - 16;
         note[count..count + 4].copy_from_slice(&7u32.to_le_bytes());
         assert!(!judged(&image(&note)));

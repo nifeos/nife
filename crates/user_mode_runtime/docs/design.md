@@ -72,7 +72,9 @@ bytes off.
 
 `program_entry!(start)` writes `_start` for a program: a one-`call` shim on `x86_64`, as the
 standard library's entry for the target has, and a plain function elsewhere. Every `no_std` program
-uses it rather than writing `_start` by hand. A program can check the alignment from inside itself,
+uses it rather than writing `_start` by hand. `start` takes start words 0 to 2, or all four when
+the program reads start word 3, as the first program does to learn the kernel's version pair. A
+program can check the alignment from inside itself,
 and on `x86_64` that check fails without the shim.
 
 ## Ending a process

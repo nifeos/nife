@@ -143,6 +143,9 @@ pub(super) struct Wiring<'g> {
     /// What came on the spawn endpoint while the progenitor waited for the file service, for the
     /// spawn loop ([`Channels::early`]).
     pub(super) early: [Option<(u64, u64, u64)>; EARLY_MAXIMUM],
+    /// The kernel's version pair, from start word 3, for the spawn loop
+    /// ([`Channels::kernel_version`]).
+    pub(super) kernel_version: u32,
 }
 
 /// The login stack's outcome, said later at the print site, and the run-unvouched endpoint.
