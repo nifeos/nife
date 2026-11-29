@@ -463,14 +463,14 @@ struct Confirmation {
 
 /// `system_installer`'s stack, below the one page every child has: its 16 KiB entry array is in
 /// `.bss`, and this is what the kernel gives it.
-const SYSTEM_INSTALLER_STACK_PAGES: u64 = 1 + 8;
+const CONFIRM_STACK_PAGES: u64 = 1 + 8;
 
 /// The untyped `system_installer` spends on the page tables of the one page it maps, the
 /// kernel's figure.
-const SYSTEM_INSTALLER_BUDGET_PAGES: u64 = 64;
+const CONFIRM_BUDGET_PAGES: u64 = 64;
 
 /// **Say that this boot worked**, so an upgrade that came up is not rolled back once its tries run
-/// out: run `system_installer` in [`ROLE_CONFIRM`](boot_slot::installer::ROLE_CONFIRM) on
+/// out: run `system_installer` in [`ROLE_CONFIRM`](boot_slot::install::ROLE_CONFIRM) on
 /// `confirmation`, wait for its verdict, and say it on `console` in the kernel's words, which the
 /// install, confirm and rollback gates read. Every capability in `confirmation` is gone after.
 ///
@@ -485,7 +485,7 @@ fn confirm_boot_slot(
     (fs, table): (&nifefs::Fs<'static>, &str),
     console: u64,
 ) {
-    use boot_slot::installer::{self, R_CONFIRMED, R_DISK_FAILED, R_NO_SLOT};
+    use boot_slot::install::{self, R_CONFIRMED, R_DISK_FAILED, R_NO_SLOT};
     let Confirmation {
         slot,
         request,
@@ -509,9 +509,9 @@ fn confirm_boot_slot(
     ));
     let region = must(memory_region_split(
         memory,
-        image_pages + SYSTEM_INSTALLER_STACK_PAGES + INSTANCE_OVERHEAD_PAGES,
+        image_pages + CONFIRM_STACK_PAGES + INSTANCE_OVERHEAD_PAGES,
     ));
-    let budget = must(memory_region_split(memory, SYSTEM_INSTALLER_BUDGET_PAGES));
+    let budget = must(memory_region_split(memory, CONFIRM_BUDGET_PAGES));
     use moho_abi::rights::{READ, SPEND_ONLY, WRITE};
     let child = must(build_child(
         memory,
@@ -520,18 +520,18 @@ fn confirm_boot_slot(
         &ChildEndowment {
             capabilities: &[(report, WRITE), (request, WRITE)],
             placed: &[
-                (installer::BUDGET_SLOT, budget, SPEND_ONLY),
-                (installer::WINDOW_SLOT, window, READ | WRITE),
+                (install::BUDGET_SLOT, budget, SPEND_ONLY),
+                (install::WINDOW_SLOT, window, READ | WRITE),
             ],
             // A fault arrives here as a report that is no verdict, and is said as a refusal.
             fault: Some(report),
-            stack_pages: SYSTEM_INSTALLER_STACK_PAGES,
+            stack_pages: CONFIRM_STACK_PAGES,
             ..ChildEndowment::new(Retention::Nothing)
         },
     ));
-    const _: () = assert!(installer::REPORT_SLOT == 0 && installer::BLOCK_SLOT == 1);
+    const _: () = assert!(install::REPORT_SLOT == 0 && install::BLOCK_SLOT == 1);
     drop_capabilities(&[request, window, budget]);
-    must_ok(start_child(child, installer::ROLE_CONFIRM, slot, 0));
+    must_ok(start_child(child, install::ROLE_CONFIRM, slot, 0));
     let (verdict, w1, w2) = receive(report);
     reclaim(region);
     capability_delete(report);

@@ -11,9 +11,9 @@
 //! - A disk already carrying nife, even half-installed, is never offered again (0572).
 //! - Not crash-atomic: a power cut between the partitioner and `mkfs` leaves an unmountable disk.
 
-// The installer's capability table, roles and verdicts are `boot_slot::installer`'s, which the
+// The installer's capability table, roles and verdicts are `boot_slot::install`'s, which the
 // progenitor's confirm of an NVMe boot also reads (rule 7).
-use boot_slot::installer::{
+use boot_slot::install::{
     BLOCK_SLOT as SLOT_BLK, BUDGET_SLOT as SLOT_BUDGET, ENTROPY_SLOT as SLOT_ENTROPY, R_ALREADY,
     R_CONFIRMED, R_INSTALLED, R_NO_SLOT, REPORT_SLOT as SLOT_REPORT, ROLE_CONFIRM, ROLE_INSTALL,
     ROLE_SURVEY, WINDOW_SLOT as SLOT_BLK_PAGE,

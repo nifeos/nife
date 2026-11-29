@@ -29,7 +29,7 @@
 #![allow(missing_docs)]
 #![no_main]
 
-use boot_slot::installer::{
+use boot_slot::install::{
     self, R_ALREADY, R_CONFIRMED, R_DISK_FAILED, R_INSTALLED, R_NO_SLOT, ROLE_CONFIRM,
     ROLE_INSTALL, ROLE_SURVEY,
 };
@@ -45,13 +45,13 @@ use globally_unique_identifier_partition_table::{
 use user_mode_runtime::{call, send};
 use uuid::Uuid;
 
-// The capability table, the roles and the verdicts a spawner reads are `boot_slot::installer`'s,
+// The capability table, the roles and the verdicts a spawner reads are `boot_slot::install`'s,
 // shared with the kernel and the progenitor (rule 7).
-const REPORT: u64 = installer::REPORT_SLOT;
-const BLK: u64 = installer::BLOCK_SLOT;
-const ENTROPY: u64 = installer::ENTROPY_SLOT;
-const BUDGET: u64 = installer::BUDGET_SLOT;
-const BLK_PAGE_FRAME: u64 = installer::WINDOW_SLOT;
+const REPORT: u64 = install::REPORT_SLOT;
+const BLK: u64 = install::BLOCK_SLOT;
+const ENTROPY: u64 = install::ENTROPY_SLOT;
+const BUDGET: u64 = install::BUDGET_SLOT;
+const BLK_PAGE_FRAME: u64 = install::WINDOW_SLOT;
 
 /// Where this program puts the page it shares with the block server. Its own choice
 /// (milestone 108 (the drivers move onto frame capabilities)), so nothing on the kernel side
