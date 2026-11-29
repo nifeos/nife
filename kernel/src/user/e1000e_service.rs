@@ -176,6 +176,46 @@ fn bring_up() -> Result<crate::e1000e::Found, Absent> {
     })
 }
 
+const PLANE: usize = ::e1000e::layout::DIRECT_MEMORY_ACCESS_REGION_PAGES as usize;
+const SERVER_MAPS: usize = PLANE + 2 + NET_SERVER_STACK_PAGES as usize;
+/// The server's mappings: the data plane, the two queue tail pages and its stack. Built on the new
+/// thread, because `spawn` refuses a closure over 1 KiB and these mappings are over it. The stack
+/// frames are taken in `spawn_server`, so running out of them fails in the caller.
+///
+/// Name: provisional (the lane of milestone 1183 (a receive window that does not cap TCP below the
+/// link rate), 2026-11-28 UTC).
+fn server_maps(
+    plane: u64,
+    bar0: u64,
+    stack: &[u64; NET_SERVER_STACK_PAGES as usize],
+) -> [Mapping; SERVER_MAPS] {
+    let mut maps = [Mapping {
+        va: 0,
+        phys: 0,
+        flags: Flags::user_data(),
+    }; SERVER_MAPS];
+    super::fs_service::map_channel(&mut maps[..PLANE], DATA_PLANE_VIRTUAL_ADDRESS, plane, PLANE);
+    // Device-typed, because a cached or reordered tail write is a frame the device never hears of.
+    maps[PLANE] = Mapping {
+        va: RECEIVE_QUEUE_VIRTUAL_ADDRESS,
+        phys: bar0 + ::e1000e::RECEIVE_QUEUE_PAGE,
+        flags: Flags::user_device(),
+    };
+    maps[PLANE + 1] = Mapping {
+        va: TRANSMIT_QUEUE_VIRTUAL_ADDRESS,
+        phys: bar0 + ::e1000e::TRANSMIT_QUEUE_PAGE,
+        flags: Flags::user_device(),
+    };
+    for (k, &phys) in stack.iter().enumerate() {
+        maps[PLANE + 2 + k] = Mapping {
+            va: USER_STACK_VA - (k as u64 + 1) * FRAME_BYTES,
+            phys,
+            flags: Flags::user_data(),
+        };
+    }
+    maps
+}
+
 fn spawn_server(image: &'static [u8], listen_grant: u64, found: crate::e1000e::Found) -> Wiring {
     use core::sync::atomic::Ordering;
     let confined_by_iommu = crate::iommu::scope_of(found.rid).is_confining();
@@ -193,46 +233,6 @@ fn spawn_server(image: &'static [u8], listen_grant: u64, found: crate::e1000e::F
     let stack_region = crate::memory_region::create(NET_SERVER_STACK_PAGES)
         .expect("no stack region for net_stack");
 
-    const PLANE: usize = ::e1000e::layout::DIRECT_MEMORY_ACCESS_REGION_PAGES as usize;
-    const MAPS: usize = PLANE + 2 + NET_SERVER_STACK_PAGES as usize;
-    // Built on the new thread, because `spawn` refuses a closure over 1 KiB and these mappings
-    // are over it. The stack frames are taken here, so running out of them fails in the caller.
-    fn server_maps(
-        plane: u64,
-        bar0: u64,
-        stack: &[u64; NET_SERVER_STACK_PAGES as usize],
-    ) -> [Mapping; MAPS] {
-        let mut maps = [Mapping {
-            va: 0,
-            phys: 0,
-            flags: Flags::user_data(),
-        }; MAPS];
-        super::fs_service::map_channel(
-            &mut maps[..PLANE],
-            DATA_PLANE_VIRTUAL_ADDRESS,
-            plane,
-            PLANE,
-        );
-        // Device-typed, because a cached or reordered tail write is a frame the device never hears of.
-        maps[PLANE] = Mapping {
-            va: RECEIVE_QUEUE_VIRTUAL_ADDRESS,
-            phys: bar0 + ::e1000e::RECEIVE_QUEUE_PAGE,
-            flags: Flags::user_device(),
-        };
-        maps[PLANE + 1] = Mapping {
-            va: TRANSMIT_QUEUE_VIRTUAL_ADDRESS,
-            phys: bar0 + ::e1000e::TRANSMIT_QUEUE_PAGE,
-            flags: Flags::user_device(),
-        };
-        for (k, &phys) in stack.iter().enumerate() {
-            maps[PLANE + 2 + k] = Mapping {
-                va: USER_STACK_VA - (k as u64 + 1) * FRAME_BYTES,
-                phys,
-                flags: Flags::user_data(),
-            };
-        }
-        maps
-    }
     let plane = found.handoff.data_plane_physical_address;
     let bar0 = found.bar0;
     let mut stack_frames = [0u64; NET_SERVER_STACK_PAGES as usize];

@@ -444,6 +444,40 @@ pub(crate) fn start_drain(
     Ok((cli, w))
 }
 
+const SERVER_MAPS: usize = PLANE + 1 + NET_SERVER_STACK_PAGES as usize;
+/// The server's mappings: the data plane, the DMA register page and its stack. Built on the new
+/// thread, for the reason `e1000e_service::server_maps` gives: they are over `spawn`'s 1 KiB
+/// closure limit. The stack frames are taken in `spawn_server`, so running out fails there.
+///
+/// Name: provisional (the lane of milestone 1183 (a receive window that does not cap TCP below the
+/// link rate), 2026-11-28 UTC).
+fn server_maps(
+    plane: u64,
+    dma_page: u64,
+    stack: &[u64; NET_SERVER_STACK_PAGES as usize],
+) -> [Mapping; SERVER_MAPS] {
+    let mut maps = [Mapping {
+        va: 0,
+        phys: 0,
+        flags: Flags::user_data(),
+    }; SERVER_MAPS];
+    super::fs_service::map_channel(&mut maps[..PLANE], DATA_PLANE_VIRTUAL_ADDRESS, plane, PLANE);
+    // Device-typed, because a cached or reordered tail write is a frame the device never hears of.
+    maps[PLANE] = Mapping {
+        va: DIRECT_MEMORY_ACCESS_REGISTER_PAGE_VIRTUAL_ADDRESS,
+        phys: dma_page,
+        flags: Flags::user_device(),
+    };
+    for (k, &phys) in stack.iter().enumerate() {
+        maps[PLANE + 1 + k] = Mapping {
+            va: USER_STACK_VA - (k as u64 + 1) * FRAME_BYTES,
+            phys,
+            flags: Flags::user_data(),
+        };
+    }
+    maps
+}
+
 fn spawn_server(image: &'static [u8], listen_grant: u64, found: Found) -> Wiring {
     let [arg0, arg1] = found.handoff.pack();
 
@@ -459,40 +493,6 @@ fn spawn_server(image: &'static [u8], listen_grant: u64, found: Found) -> Wiring
     let stack_region = crate::memory_region::create(NET_SERVER_STACK_PAGES)
         .expect("no stack region for net_stack");
 
-    const MAPS: usize = PLANE + 1 + NET_SERVER_STACK_PAGES as usize;
-    // Built on the new thread, for the reason `e1000e_service::spawn_server` gives: the mappings
-    // are over `spawn`'s 1 KiB closure limit. The stack frames are still taken here.
-    fn server_maps(
-        plane: u64,
-        dma_page: u64,
-        stack: &[u64; NET_SERVER_STACK_PAGES as usize],
-    ) -> [Mapping; MAPS] {
-        let mut maps = [Mapping {
-            va: 0,
-            phys: 0,
-            flags: Flags::user_data(),
-        }; MAPS];
-        super::fs_service::map_channel(
-            &mut maps[..PLANE],
-            DATA_PLANE_VIRTUAL_ADDRESS,
-            plane,
-            PLANE,
-        );
-        // Device-typed, because a cached or reordered tail write is a frame the device never hears of.
-        maps[PLANE] = Mapping {
-            va: DIRECT_MEMORY_ACCESS_REGISTER_PAGE_VIRTUAL_ADDRESS,
-            phys: dma_page,
-            flags: Flags::user_device(),
-        };
-        for (k, &phys) in stack.iter().enumerate() {
-            maps[PLANE + 1 + k] = Mapping {
-                va: USER_STACK_VA - (k as u64 + 1) * FRAME_BYTES,
-                phys,
-                flags: Flags::user_data(),
-            };
-        }
-        maps
-    }
     let plane = found.handoff.data_plane_physical_address;
     let dma_page = found.dma_page;
     let mut stack_frames = [0u64; NET_SERVER_STACK_PAGES as usize];
