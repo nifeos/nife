@@ -737,9 +737,9 @@ pub(crate) unsafe extern "C" fn x86_trap_body(frame: *mut TrapFrame) -> bool {
                     DEVICE_INTERRUPTS.fetch_add(1, Ordering::Relaxed);
                     ROUTED_INTERRUPTS.fetch_add(1, Ordering::Relaxed);
                     #[cfg(any(test, feature = "system_tests"))]
-                    if let Some(count) = MSI_MESSAGES.get(
-                        (v - u64::from(super::interrupt_controller::MSI_VECTOR_BASE)) as usize,
-                    ) {
+                    if let Some(count) = MSI_MESSAGES
+                        .get((v - u64::from(super::interrupt_controller::MSI_VECTOR_BASE)) as usize)
+                    {
                         count.fetch_add(1, Ordering::Relaxed);
                     }
                     crate::sched::interrupt_notify(ep);

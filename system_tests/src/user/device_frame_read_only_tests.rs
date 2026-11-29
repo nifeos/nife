@@ -16,12 +16,9 @@ use core::sync::atomic::Ordering;
 
 use moho_abi::{Error, address_space};
 
-use super::running_space_tests::{
-    CODE_VA, READER_STUB, STACK_VA, fault_since, lay_out, wait_for,
-};
+use super::running_space_tests::{CODE_VA, READER_STUB, STACK_VA, fault_since, lay_out, wait_for};
 use crate::arch::exceptions::{TrapFrame, last_user_fault};
-use crate::arch::mmu;
-use crate::arch::{UserFault, UserFaultAccess};
+use crate::arch::{UserFault, UserFaultAccess, mmu};
 use crate::capability_object::{
     INTERFACE_RIGHTS, Rights, address_space_capability, device_frame_capability,
     thread_control_block_capability,
@@ -75,20 +72,41 @@ fn a_read_only_device_frame_maps_read_only_and_refuses_more() {
     let writer = sched::grant(device_frame_capability(page, Rights::ALL)).expect("grant");
 
     for (slot, how, what) in [
-        (reader, address_space::MAP_READ_WRITE, "MAP_READ_WRITE of a frame without WRITE"),
-        (reader, address_space::MAP_CODE, "MAP_CODE of a device frame without WRITE"),
-        (neither, address_space::MAP_READ_ONLY, "a device frame with neither READ nor WRITE"),
+        (
+            reader,
+            address_space::MAP_READ_WRITE,
+            "MAP_READ_WRITE of a frame without WRITE",
+        ),
+        (
+            reader,
+            address_space::MAP_CODE,
+            "MAP_CODE of a device frame without WRITE",
+        ),
+        (
+            neither,
+            address_space::MAP_READ_ONLY,
+            "a device frame with neither READ nor WRITE",
+        ),
     ] {
         assert_eq!(
             call(space, address_space::MAP_INTO, VA, slot, how),
             Err(Error::NotPermitted),
             "{what} was not refused",
         );
-        assert!(mmu::translate_at(root, VA).is_none(), "{what} left a mapping");
+        assert!(
+            mmu::translate_at(root, VA).is_none(),
+            "{what} left a mapping"
+        );
     }
 
-    call(space, address_space::MAP_INTO, VA, reader, address_space::MAP_READ_ONLY)
-        .expect("MAP_INTO refused a device frame with READ");
+    call(
+        space,
+        address_space::MAP_INTO,
+        VA,
+        reader,
+        address_space::MAP_READ_ONLY,
+    )
+    .expect("MAP_INTO refused a device frame with READ");
     assert_read_only_device(root, page, "after MAP_INTO with READ");
     assert_eq!(
         call(space, address_space::MAP_INTO, VA, writer, 0),
@@ -120,8 +138,14 @@ fn a_write_through_a_read_only_device_page_faults() {
     let space = sched::grant(address_space_capability(name, INTERFACE_RIGHTS)).expect("grant");
     let given = sched::grant(address_space_capability(name, Rights::WRITE)).expect("grant");
     let reader = sched::grant(device_frame_capability(page, Rights::READ)).expect("grant");
-    call(space, address_space::MAP_INTO, VA, reader, address_space::MAP_READ_ONLY)
-        .expect("MAP_INTO refused a device frame with READ");
+    call(
+        space,
+        address_space::MAP_INTO,
+        VA,
+        reader,
+        address_space::MAP_READ_ONLY,
+    )
+    .expect("MAP_INTO refused a device frame with READ");
 
     let tid = sched::create_thread_control_block(region).expect("no tcb");
     let tcb = sched::grant(thread_control_block_capability(tid, Rights::ALL)).expect("grant");
@@ -140,13 +164,21 @@ fn a_write_through_a_read_only_device_page_faults() {
          and the frame now holds {:#x}",
         word(page),
     );
-    assert_eq!(fault_since(faults), Some(VA), "the reader ended, but not by faulting at VA");
+    assert_eq!(
+        fault_since(faults),
+        Some(VA),
+        "the reader ended, but not by faulting at VA"
+    );
     assert_eq!(
         last_user_fault().map(|(kind, _)| kind),
         Some(UserFault::Permission(UserFaultAccess::Write)),
         "the reader faulted at VA, but not as a refused write to a page it could read",
     );
-    assert_eq!(word(page), SENTINEL, "the refused write still changed the frame");
+    assert_eq!(
+        word(page),
+        SENTINEL,
+        "the refused write still changed the frame"
+    );
 
     for s in [tcb, reader, space] {
         let _ = sched::delete_current_capability(s);

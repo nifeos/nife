@@ -1235,9 +1235,8 @@ fn route_e1000e(bus_device_function: BusDeviceFunction) -> Option<u32> {
     }
     let mut route = E1000E_ROUTE.lock();
     if route.is_none() {
-        *route = crate::arch::interrupt_controller::alloc_msi_vector(
-            bus_device_function.requester_id(),
-        );
+        *route =
+            crate::arch::interrupt_controller::alloc_msi_vector(bus_device_function.requester_id());
     }
     let (intid, target) = (*route)?;
     program_msi(bus_device_function, target).then_some(intid)

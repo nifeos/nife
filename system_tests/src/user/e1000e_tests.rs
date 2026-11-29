@@ -96,7 +96,8 @@ fn net_stack_gets_a_dhcp_lease_over_the_e1000e_nic_behind_the_iommu() {
 #[test_case]
 fn the_e1000e_lease_arrives_on_its_interrupt_where_one_is_routed() {
     #[cfg(target_arch = "x86_64")]
-    let before = e1000e_service::interrupt_this_boot().map_or(0, crate::arch::exceptions::msi_messages);
+    let before =
+        e1000e_service::interrupt_this_boot().map_or(0, crate::arch::exceptions::msi_messages);
     let w = wired_or_skip!(e1000e_service::start_net_server(
         image(),
         socket_contract::NO_PORT_GRANT
@@ -108,7 +109,11 @@ fn the_e1000e_lease_arrives_on_its_interrupt_where_one_is_routed() {
         w.interrupt,
     );
     let addr = crate::sched::ipc_receive(w.report)[0] as u32;
-    assert_eq!(addr & 0xffff_ff00, 0x0A00_0200, "no lease in slirp's network: {addr:#010x}");
+    assert_eq!(
+        addr & 0xffff_ff00,
+        0x0A00_0200,
+        "no lease in slirp's network: {addr:#010x}"
+    );
     #[cfg(target_arch = "x86_64")]
     if let Some(intid) = w.interrupt {
         let messages = crate::arch::exceptions::msi_messages(intid) - before;

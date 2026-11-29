@@ -164,8 +164,8 @@ impl GigabitNic {
         if !self.interrupt {
             return;
         }
-        let cause = INTERRUPT_CAUSE.virtual_address()
-            + e1000e::registers::INTERRUPT_CAUSE_READ_REGISTER;
+        let cause =
+            INTERRUPT_CAUSE.virtual_address() + e1000e::registers::INTERRUPT_CAUSE_READ_REGISTER;
         // SAFETY: `interrupt` is set only when the spawner listed the page, which it maps
         // device-typed and readable for the life of the process; the register is inside it and
         // 4-byte aligned. The read clears the causes, which is its purpose.

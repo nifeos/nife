@@ -204,10 +204,7 @@ const MAPS: usize = PLANE + 3 + NET_SERVER_STACK_PAGES as usize;
 
 /// The pages the kernel maps into `net_stack`, and how many of them it holds: the last, BAR0's
 /// first page, only where an interrupt was routed.
-fn server_maps(
-    found: &crate::e1000e::Found,
-    stack_region: u64,
-) -> ([Mapping; MAPS], usize) {
+fn server_maps(found: &crate::e1000e::Found, stack_region: u64) -> ([Mapping; MAPS], usize) {
     let mut maps = [Mapping {
         va: 0,
         phys: 0,
@@ -246,7 +243,11 @@ fn server_maps(
         phys: found.bar0,
         flags: Flags::user_device_read_only(),
     };
-    let held = if found.interrupt.is_some() { MAPS } else { MAPS - 1 };
+    let held = if found.interrupt.is_some() {
+        MAPS
+    } else {
+        MAPS - 1
+    };
     (maps, held)
 }
 

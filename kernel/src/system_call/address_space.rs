@@ -77,7 +77,9 @@ fn address_space_layout_into(
         let mut hold = crate::revoke::hold();
         let frame = hold.current_capability(a1).map_err(|_| Error::NoSuchSlot)?;
         let (phys, count, flags) = match frame.object {
-            Object::DeviceFrame(phys, count) => (phys, count.get(), device_flags(frame.rights, a2)?),
+            Object::DeviceFrame(phys, count) => {
+                (phys, count.get(), device_flags(frame.rights, a2)?)
+            }
             Object::PageFrame(phys, count) => {
                 // Code is W^X (`user_code` is never writable), so it needs only READ.
                 let flags = match a2 {
