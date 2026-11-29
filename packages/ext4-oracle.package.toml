@@ -1,6 +1,9 @@
 # ext4-oracle: the read and write oracle of milestone 190 (ext4, read and write), a host tool that
 # compares what `rsext4` reads from a generated image with what `debugfs` reads, and judges what
-# `rsext4` writes with `e2fsck` and a `debugfs` readback. No Debian analogue; the
+# `rsext4` writes with `e2fsck` and a `debugfs` readback, and the crash sweeps of milestone 997
+# (ext4 through rsext4 under the crash injector), `ext4_oracle_crash`, which damage the writes of a workload with RedoxFS's model
+# (`write_log_damage`, an interface of the redoxfs package) and judge each image the same way. No
+# Debian analogue; the
 # closest is a test suite's differential harness, which is never installed.
 #
 # A test package so that the package-boundary rule refuses a link to it from anything that ships:

@@ -544,6 +544,7 @@ dependencies = [
  "redoxfs",
  "subtree_scope",
  "user_mode_runtime",
+ "write_log_damage",
 ]
 
 [[package]]
@@ -793,6 +794,10 @@ checksum = "ae137229bcbd6cdf0f7b80a31df61766145077ddf49416a728b02cb3921ff3fc"
 dependencies = [
  "windows-link",
 ]
+
+[[package]]
+name = "write_log_damage"
+version = "0.1.0"
 
 [[package]]
 name = "xts-mode"

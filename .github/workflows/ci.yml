@@ -2215,6 +2215,14 @@ jobs:
   # It runs in every merge group and on `main`, and on a pull request only when the pull request
   # touches the oracle itself, so an unrelated pull request pays nothing for it.
   #
+  # The crash sweeps of milestones 190 and 997, on the x86_64 leg only: `ext4_oracle_crash` records
+  # a workload through `rsext4`, then cuts, tears, reorders within each flush interval and drops its
+  # writes with the damage model in crates/write_log_damage, and judges each image with `e2fsck`
+  # and `debugfs`, held to tools/ext4_oracle/crash-expected.txt. A merge group and `main` run the
+  # full sweep, 1,286 points; a pull request runs a seeded subset of 170, held to
+  # tools/ext4_oracle/crash-quick-expected.txt. Measured at 16 seconds for the full sweep and 3 for
+  # the subset on four cores of a developer machine, plus the build.
+  #
   # One leg per architecture, each holding its outcomes to the same four expected files, so a
   # difference between architectures fails the leg that shows it. Each leg names the CRC32C code
   # `rsext4` runs there and `EXT4_ORACLE_CRC32C` makes the binaries refuse any other
@@ -2286,7 +2294,7 @@ jobs:
           BASE_SHA: ${{ github.event.pull_request.base.sha }}
         run: |
           if [ "${{ github.event_name }}" = pull_request ] &&
-              git diff --quiet "$BASE_SHA" HEAD -- tools/ext4_oracle tools/ext4_oracle_fuzz crates/ext4_server crates/subtree_scope .github/workflows/ci.yml; then
+              git diff --quiet "$BASE_SHA" HEAD -- tools/ext4_oracle tools/ext4_oracle_fuzz crates/ext4_server crates/subtree_scope crates/write_log_damage .github/workflows/ci.yml; then
               echo "skip=true" >> "$GITHUB_OUTPUT"
               echo "ext4-read-oracle: this pull request does not touch the oracle or the server it judges; the merge group runs it"
           fi
@@ -2334,6 +2342,15 @@ jobs:
           helpers/hang_evidence.py run -- python3 -I tools/ext4_oracle/compare.py \
               "$ORACLE_BIN/ext4_oracle" "$RUNNER_TEMP/ext4-oracle" \
               --server "$ORACLE_BIN/ext4_oracle_server"
+      - if: steps.merge-group-gate.outputs.skip != 'true' && steps.scope.outputs.skip != 'true' && matrix.arch == 'x86_64'
+        name: Cut, tear, reorder and drop the writes of a workload through rsext4, and judge each image with e2fsck and debugfs
+        run: |
+          mode=full
+          if [ "${{ github.event_name }}" = pull_request ]; then mode=quick; fi
+          expected=tools/ext4_oracle/crash-expected.txt
+          if [ "$mode" = quick ]; then expected=tools/ext4_oracle/crash-quick-expected.txt; fi
+          helpers/hang_evidence.py run -- "$ORACLE_BIN/ext4_oracle_crash" \
+              "$RUNNER_TEMP/ext4-crash-oracle" "$mode" "$expected"
       - if: steps.merge-group-gate.outputs.skip != 'true' && steps.scope.outputs.skip != 'true'
         name: Apply the write cases through rsext4, judge each with e2fsck and read it back with debugfs
         run: |

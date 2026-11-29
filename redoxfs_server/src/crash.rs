@@ -11,7 +11,7 @@
 //!
 //! A workload runs once against [`Recording`], whose ordered write log is exactly what the device
 //! saw. Each crash is then the pristine image plus a prefix or a mutilation of that log
-//! ([`Damage`]). For a device with no reordering that is the crash, not an approximation, and every
+//! ([`Damage`], from the `write_log_damage` crate, which an ext4 oracle links too). For a device with no reordering that is the crash, not an approximation, and every
 //! fault point starts from a byte-identical image: DECISIONS §27 (the filesystem service: a
 //! capability-shaped contract) records what a harness that leaves state behind between runs costs.
 
@@ -26,23 +26,19 @@ use alloc::vec::Vec;
 
 use redoxfs::{BLOCK_SIZE, HEADER_RING, Header};
 use syscall::error::{EIO, Error, Result};
+pub use write_log_damage::{Damage, Write, damaged_image};
 
 use crate::{BLOCK, BlockIo};
 
-/// One block write, as the device saw it: which block, and the 4096 bytes offered for it.
-pub struct Write {
-    pub block: u64,
-    pub data: [u8; BLOCK],
-}
+// The damage model's block is the server's block: a recorded write is one `write_block`.
+const _: () = assert!(write_log_damage::BLOCK == BLOCK);
 
-impl Write {
-    /// True if this write targets the header ring, which is to say it is a **commit**. RedoxFS
-    /// writes a transaction's data and tree blocks first and its header last, at slot
-    /// `generation % HEADER_RING`, so the header write is the instant a transaction becomes
-    /// visible; every block in the ring belongs to the ring and nothing else is allocated there.
-    pub fn is_commit(&self) -> bool {
-        self.block < HEADER_RING
-    }
+/// True if `write` targets the header ring, which is to say it is a **commit**. RedoxFS writes a
+/// transaction's data and tree blocks first and its header last, at slot
+/// `generation % HEADER_RING`, so the header write is the instant a transaction becomes visible;
+/// every block in the ring belongs to the ring and nothing else is allocated there.
+pub fn is_commit(write: &Write) -> bool {
+    write.block < HEADER_RING
 }
 
 /// A [`BlockIo`] over an in-memory image that **records every write in order**.
@@ -129,65 +125,6 @@ impl BlockIo for MemIo {
     fn size_bytes(&mut self) -> Result<u64> {
         Ok(self.0.len() as u64)
     }
-}
-
-/// What went wrong at the device. Every variant is stated in terms of **what reached the platter**,
-/// because that is the only thing a filesystem can reason about; whether the write returned success
-/// to the caller is a separate question and is exactly what makes [`Damage::Dropped`] interesting.
-#[derive(Clone, Copy, Debug)]
-pub enum Damage {
-    /// A power cut. Writes `1..=landed` reached the platter; nothing after did, and the process is
-    /// gone with them.
-    Cut { landed: usize },
-    /// A power cut that caught a write in flight: writes `1..landed` are whole, write `landed`
-    /// landed only its first `bytes` bytes, and the rest of that block still holds the old
-    /// contents. Nothing after landed.
-    TornCut { landed: usize, bytes: usize },
-    /// A device that **acknowledged write `index` and never persisted it**, then carried on
-    /// persisting everything after. A volatile write cache that lost one block, or a disk that
-    /// lies about ordering.
-    Dropped { index: usize },
-    /// The same lie with a half-written block: write `index` persisted only its first `bytes`
-    /// bytes, and every write after it landed whole.
-    Torn { index: usize, bytes: usize },
-}
-
-/// Rebuild the image the platter would hold after `damage`, from the pristine image and the log.
-///
-/// Writes are numbered from 1 in issue order, matching how a person counts them when reading a
-/// trace. The pristine image is never modified.
-pub fn damaged_image(pristine: &[u8], log: &[Write], damage: Damage) -> Vec<u8> {
-    let mut image = pristine.to_vec();
-    let mut apply = |w: &Write, bytes: usize| {
-        let off = w.block as usize * BLOCK;
-        image[off..off + bytes].copy_from_slice(&w.data[..bytes]);
-    };
-    match damage {
-        Damage::Cut { landed } => {
-            for w in &log[..landed] {
-                apply(w, BLOCK);
-            }
-        }
-        Damage::TornCut { landed, bytes } => {
-            for w in &log[..landed - 1] {
-                apply(w, BLOCK);
-            }
-            apply(&log[landed - 1], bytes);
-        }
-        Damage::Dropped { index } => {
-            for (i, w) in log.iter().enumerate() {
-                if i + 1 != index {
-                    apply(w, BLOCK);
-                }
-            }
-        }
-        Damage::Torn { index, bytes } => {
-            for (i, w) in log.iter().enumerate() {
-                apply(w, if i + 1 == index { bytes } else { BLOCK });
-            }
-        }
-    }
-    image
 }
 
 /// Take the header ring's history away: blank every generation in the ring except the one at
