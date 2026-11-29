@@ -340,7 +340,7 @@ pub(super) fn announce_lease(console: u64, lease: u64, name_server: Option<u64>)
 }
 
 /// `bytes`, newline included, to the console sixteen at a time, a kernel chunk's shape.
-fn kernel_line(console: u64, bytes: &[u8]) {
+pub(super) fn kernel_line(console: u64, bytes: &[u8]) {
     for chunk in bytes.chunks(16) {
         let mut w = [0u8; 16];
         w[..chunk.len()].copy_from_slice(chunk);
@@ -1091,7 +1091,7 @@ pub(super) fn announce_tree_report(console: u64, kind: u64, w1: u64) {
 }
 
 /// `value` in decimal at the front of `out`, which holds twenty digits; the length written.
-fn render_decimal(mut value: u64, out: &mut [u8]) -> usize {
+pub(super) fn render_decimal(mut value: u64, out: &mut [u8]) -> usize {
     let mut digits = [0u8; 20];
     let mut n = 0;
     loop {

@@ -13,6 +13,7 @@
 //! Name: provisional, minted 2026-11-28 (UTC) by lane/811-supervision-on-boot.
 
 use address_space_layout::{PAGE_BYTES, runtime_window};
+pub use startup_page_contract::WindowKind;
 
 /// Where the plan page sits in `root_supervisor` and in `sub_server_supervisor`. Each has its own
 /// address space, and neither has another window here.
@@ -110,6 +111,10 @@ pub struct Grant {
     pub source: Source,
     /// The rights the instance gets, a `moho_abi::rights` set that fits 16 bits.
     pub rights: u64,
+    /// The badge the instance's copy carries, or zero for the capability as passed: how one
+    /// endpoint serves several clients each on its own window. It fits 32 bits, and only a
+    /// [`Source::Passed`] endpoint is badged.
+    pub badge: u64,
 }
 
 /// **One window a spawner maps into each instance**: one of the program's passed page frames, so
@@ -124,6 +129,11 @@ pub struct Map {
     pub passed: u8,
     /// A `moho_abi::address_space` `MAP_*` mode.
     pub mode: u8,
+    /// What the instance's startup page calls the window, or `WindowKind(0)` for a window it is
+    /// not told of. It fits 16 bits.
+    pub kind: WindowKind,
+    /// How many pages the startup page says the window spans: nonzero exactly when `kind` is.
+    pub pages: u32,
 }
 
 /// **One supervised program.**
@@ -205,13 +215,19 @@ impl Supervised {
             && self.stack_pages >= 1
             && self.grants().iter().all(|g| {
                 g.rights <= 0xffff
+                    && g.badge <= u64::from(u32::MAX)
                     && match g.source {
                         Source::Nothing => false,
                         Source::Passed(n) => passed(n) && within(n, g.rights),
-                        Source::Report | Source::OwnRegion => true,
+                        Source::Report | Source::OwnRegion => g.badge == 0,
                     }
             })
-            && self.maps().iter().all(|m| passed(m.passed) && m.mode <= 2)
+            && self.maps().iter().all(|m| {
+                passed(m.passed)
+                    && m.mode <= 2
+                    && m.kind.0 <= 0xffff
+                    && (m.kind.0 == 0) == (m.pages == 0)
+            })
     }
 
     fn encode(&self, out: &mut [u64]) {
@@ -235,7 +251,7 @@ impl Supervised {
                 Source::Report => (2, 0),
                 Source::OwnRegion => (3, 0),
             };
-            *word = kind | u64::from(n) << 8 | g.rights << 16;
+            *word = kind | u64::from(n) << 8 | g.rights << 16 | g.badge << 32;
         }
         out[MAPS_AT - 1] = self.map_count;
         for (pair, m) in out[MAPS_AT..]
@@ -245,7 +261,10 @@ impl Supervised {
             .zip(self.maps)
         {
             pair[0] = m.virtual_address;
-            pair[1] = u64::from(m.passed) | u64::from(m.mode) << 8;
+            pair[1] = u64::from(m.passed)
+                | u64::from(m.mode) << 8
+                | u64::from(m.kind.0) << 16
+                | u64::from(m.pages) << 32;
         }
     }
 
@@ -275,17 +294,17 @@ impl Supervised {
             };
             *g = Grant {
                 source,
-                rights: word >> 16,
+                rights: (word >> 16) & 0xffff,
+                badge: word >> 32,
             };
         }
         for (m, pair) in s.maps.iter_mut().zip(words[MAPS_AT..].as_chunks::<2>().0) {
-            if pair[1] >> 16 != 0 {
-                return None;
-            }
             *m = Map {
                 virtual_address: pair[0],
                 passed: pair[1] as u8,
                 mode: (pair[1] >> 8) as u8,
+                kind: WindowKind((pair[1] >> 16) as u16 as u32),
+                pages: (pair[1] >> 32) as u32,
             };
         }
         Some(s)
@@ -315,8 +334,9 @@ impl Supervised {
 ///     ..Supervised::default()
 /// };
 /// program.passed_rights[0] = 0b101;
-/// program.grants[0] = Grant { source: Source::Report, rights: 0b10 };
-/// program.grants[1] = Grant { source: Source::Passed(0), rights: 0b01 };
+/// program.grants[0] = Grant { source: Source::Report, rights: 0b10, badge: 0 };
+/// // An endpoint whose instance copy carries badge 7, so its server knows which client it is.
+/// program.grants[1] = Grant { source: Source::Passed(0), rights: 0b01, badge: 7 };
 /// assert!(plan.supervise(program));
 /// let mut page = [0u8; PLAN_BYTES];
 /// plan.encode(&mut page);
@@ -361,12 +381,15 @@ impl TreePlan {
                 grants: [Grant {
                     source: Source::Nothing,
                     rights: 0,
+                    badge: 0,
                 }; GRANTS_MAXIMUM],
                 grant_count: 0,
                 maps: [Map {
                     virtual_address: 0,
                     passed: 0,
                     mode: 0,
+                    kind: WindowKind(0),
+                    pages: 0,
                 }; MAPS_MAXIMUM],
                 map_count: 0,
             }; SUPERVISED_MAXIMUM],
@@ -548,33 +571,42 @@ mod tests {
             Grant {
                 source: Source::Report,
                 rights: 0xfffe,
+                badge: 0,
             },
             Grant {
                 source: Source::OwnRegion,
                 rights: 0x8001,
+                badge: 0,
             },
             Grant {
                 source: Source::Passed(5),
                 rights: 0xff05,
+                badge: 0xffff_ffff,
             },
             Grant {
                 source: Source::Passed(1),
                 rights: 0x0100,
+                badge: label,
             },
             Grant {
                 source: Source::Passed(3),
                 rights: 0xff03,
+                badge: 0,
             },
             Grant {
                 source: Source::Passed(0),
                 rights: 0,
+                badge: 0x8000_0000,
             },
         ];
         for (i, map) in program.maps.iter_mut().enumerate() {
+            let listed = i != 1;
             *map = Map {
                 virtual_address: ((0x4000 + label) << 20) | ((i as u64) << 12),
                 passed: 5 - i as u8,
                 mode: i as u8 % 3,
+                kind: WindowKind(if listed { 0xfff0 | i as u32 } else { 0 }),
+                pages: if listed { u32::MAX - i as u32 } else { 0 },
             };
         }
         program
@@ -596,11 +628,13 @@ mod tests {
     }
 
     /// Each malformed entry is refused on its own: a count past its array, no stack, a grant of
-    /// nothing or with rights past 16 bits, a map of a capability never passed or in no mode.
+    /// nothing, with rights past 16 bits, with a badge past 32 bits or on something not passed, a
+    /// map of a capability never passed or in no mode, or whose window kind and page count
+    /// disagree about whether it is listed or has a kind past 16 bits.
     #[test]
     fn each_malformed_entry_is_refused() {
         let good = every_field(1);
-        let breaks: [fn(&mut Supervised); 9] = [
+        let breaks: [fn(&mut Supervised); 16] = [
             |p| p.passed += 1,
             |p| p.grant_count += 1,
             |p| p.map_count += 1,
@@ -608,6 +642,13 @@ mod tests {
             |p| p.grants[0].source = Source::Nothing,
             |p| p.grants[0].rights = 0x1_0000,
             |p| p.maps[3].mode = 3,
+            |p| p.grants[2].badge = 0x1_0000_0000,
+            |p| p.grants[0].badge = 1,
+            |p| p.grants[1].badge = 1,
+            |p| p.maps[0].pages = 0,
+            |p| p.maps[1].pages = 1,
+            |p| p.maps[1].kind = WindowKind(1),
+            |p| p.maps[2].kind = WindowKind(0x1_0000),
             // Only grant 2 and map 0 name capability 5, so each of these refuses on one entry.
             |p| {
                 p.passed = 5;
@@ -728,6 +769,7 @@ mod tests {
         never_passed.grants[0] = Grant {
             source: Source::Passed(1),
             rights: 0b01,
+            badge: 0,
         };
         assert!(!plan.supervise(never_passed));
         let mut wider = Supervised {
@@ -739,6 +781,7 @@ mod tests {
         wider.grants[0] = Grant {
             source: Source::Passed(0),
             rights: 0b11,
+            badge: 0,
         };
         assert!(!plan.supervise(wider));
         assert!(plan.supervised().is_empty());
@@ -750,7 +793,11 @@ mod tests {
     /// spawner, which cannot lend anything it carves.
     #[test]
     fn only_an_own_region_grant_lets_a_sub_server_lend() {
-        let grant = |source| Grant { source, rights: 1 };
+        let grant = |source| Grant {
+            source,
+            rights: 1,
+            badge: 0,
+        };
         let mut grants = [Grant::default(); GRANTS_MAXIMUM];
         grants[0] = grant(Source::Report);
         grants[1] = grant(Source::Passed(0));

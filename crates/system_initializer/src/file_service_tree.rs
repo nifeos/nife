@@ -9,7 +9,7 @@
 //! Name: provisional, minted 2026-11-29 (UTC) by lane/811-supervision-on-boot.
 
 use process_builder::supervision_tree::Program as Supervised;
-use supervision_contract::tree_plan::{Grant, Map, Source};
+use supervision_contract::tree_plan::{Grant, Map, Source, WindowKind};
 
 use super::*;
 
@@ -31,8 +31,9 @@ const BLOCK_DRIVER_DIRECT_MEMORY_ACCESS_VIRTUAL_ADDRESS: u64 =
 /// Where `redoxfs_server` maps the block channel, the client-window pool above it, and the clock
 /// page. Must match `redoxfs_server/src/bin/redoxfs_server.rs`'s `BLK_PAGE`, `FILE_PAGE` and
 /// `CLOCK_VA`.
-const BLOCK_CHANNEL_VIRTUAL_ADDRESS: u64 = address_space_layout::service_window(0x5000_0000);
-const FILE_CHANNEL_VIRTUAL_ADDRESS: u64 =
+pub(super) const BLOCK_CHANNEL_VIRTUAL_ADDRESS: u64 =
+    address_space_layout::service_window(0x5000_0000);
+pub(super) const FILE_CHANNEL_VIRTUAL_ADDRESS: u64 =
     BLOCK_CHANNEL_VIRTUAL_ADDRESS + file_system_contract::block::MAXIMUM_TRANSFER_BYTES as u64;
 const FILE_SYSTEM_CLOCK_VIRTUAL_ADDRESS: u64 = address_space_layout::pair_page(0x00c0_0000);
 
@@ -45,17 +46,26 @@ const FILE_SYSTEM_STACK_PAGES: u64 = 97;
 
 /// Pages an instance's region holds beyond its segments, stack and heap: its address space,
 /// tables and thread.
-const INSTANCE_OVERHEAD_PAGES: u64 = 64;
+pub(super) const INSTANCE_OVERHEAD_PAGES: u64 = 64;
 
 /// Pages a spawner's budget holds beyond the one instance it keeps alive, for the scratch tables
 /// a build maps.
-const SUB_SERVER_SCRATCH_PAGES: u64 = 32;
+pub(super) const SUB_SERVER_SCRATCH_PAGES: u64 = 32;
 
 /// Labels the spawners stamp on each program's supervision capability.
 const BLOCK_DRIVER_LABEL: u64 = 1;
-const FILE_SYSTEM_LABEL: u64 = 2;
+pub(super) const FILE_SYSTEM_LABEL: u64 = 2;
 
-const READ_WRITE: u8 = moho_abi::address_space::MAP_READ_WRITE as u8;
+pub(super) const READ_WRITE: u8 = moho_abi::address_space::MAP_READ_WRITE as u8;
+
+/// The rest of a [`Map`] its instance's startup page does not list.
+pub(super) const UNLISTED: Map = Map {
+    virtual_address: 0,
+    passed: 0,
+    mode: 0,
+    kind: WindowKind(0),
+    pages: 0,
+};
 
 /// What each `block_driver` is lent, in `block_driver_roles`'s slot order (requests, the interrupt,
 /// the transport, readiness), from the capabilities `start_tree` passes it, and where it maps its
@@ -70,6 +80,7 @@ const BLOCK_DRIVER_MAPS: [Map; 1] = [Map {
     virtual_address: BLOCK_DRIVER_DIRECT_MEMORY_ACCESS_VIRTUAL_ADDRESS,
     passed: 3,
     mode: READ_WRITE,
+    ..UNLISTED
 }];
 
 /// What each `redoxfs_server` is lent, in its slot order (its heap, the block channel, file
@@ -78,6 +89,7 @@ const FILE_SYSTEM_GRANTS: [Grant; 5] = [
     Grant {
         source: Source::OwnRegion,
         rights: moho_abi::rights::SPEND_ONLY,
+        badge: 0,
     },
     passed(0, moho_abi::rights::WRITE),
     passed(1, moho_abi::rights::READ),
@@ -89,16 +101,19 @@ const FILE_SYSTEM_MAPS: [Map; 3] = [
         virtual_address: BLOCK_CHANNEL_VIRTUAL_ADDRESS,
         passed: 2,
         mode: READ_WRITE,
+        ..UNLISTED
     },
     Map {
         virtual_address: FILE_CHANNEL_VIRTUAL_ADDRESS,
         passed: 3,
         mode: READ_WRITE,
+        ..UNLISTED
     },
     Map {
         virtual_address: FILE_SYSTEM_CLOCK_VIRTUAL_ADDRESS,
         passed: 4,
         mode: moho_abi::address_space::MAP_READ_ONLY as u8,
+        ..UNLISTED
     },
 ];
 
@@ -124,9 +139,61 @@ pub(super) struct TreeStarted {
     pub(super) file_endpoint: Option<u64>,
     /// The disk was granted and its service did not come up, so this boot has none.
     pub(super) refused: bool,
+    /// The disk tree, when the tree serves it: in place of the [`MountedTreeGrant`] the kernel
+    /// grants on a boot it mounts.
+    pub(super) disk_tree: Option<MountedTreeGrant>,
     /// Messages that came on the spawn endpoint while this process waited, `(badge, w0, w1)`,
     /// for the spawn loop to take as if they had come later.
     pub(super) early: [Option<(u64, u64, u64)>; EARLY_MAXIMUM],
+}
+
+impl TreeStarted {
+    /// A tree that started nothing of the file service's, and so refused nothing.
+    pub(super) fn nothing() -> Self {
+        Self {
+            file_endpoint: None,
+            refused: false,
+            disk_tree: None,
+            early: [None; EARLY_MAXIMUM],
+        }
+    }
+}
+
+/// **Which disk the kernel granted unmounted**, probed before this process allocates anything,
+/// since a slot the kernel left empty is one a later retype may land in.
+///
+/// Name: provisional, minted 2026-11-29 (UTC) by lane/811-progenitor-nvme-arm.
+#[derive(Clone, Copy)]
+pub(super) enum GrantedDisk {
+    /// None: the kernel mounted the filesystem, or there is none.
+    Absent,
+    /// A second virtio disk, at [`BootEndowment::file_system_disk`].
+    VirtualIo,
+    /// The NVMe controller, at [`BootEndowment::non_volatile_memory_express_disk`], with the disk
+    /// tree's client-window pool at `tree_pool`.
+    NonVolatileMemoryExpress {
+        /// The slot of the disk tree's pool.
+        tree_pool: u64,
+    },
+}
+
+impl GrantedDisk {
+    /// What `g` holds, given `mounted_tree`, whose pool slot the kernel grants the disk tree's
+    /// pool at on the NVMe arm, its endpoint's slot left empty.
+    pub(super) fn probe(g: &BootEndowment, mounted_tree: Option<MountedTreeGrant>) -> Self {
+        let tree_pool = mounted_tree
+            .map(|t| t.pool)
+            .filter(|&pool| is_granted(pool));
+        if let Some(tree_pool) = tree_pool
+            && is_granted(g.non_volatile_memory_express_disk[0])
+        {
+            Self::NonVolatileMemoryExpress { tree_pool }
+        } else if is_granted(g.file_system_disk[0]) {
+            Self::VirtualIo
+        } else {
+            Self::Absent
+        }
+    }
 }
 
 /// **Start the supervision tree, with the file service in it when the disk was granted**, and
@@ -139,19 +206,27 @@ pub(super) fn start_tree(
     g: &BootEndowment,
     memory: u64,
     (fs, table): (&nifefs::Fs<'static>, &str),
-    spawn_endpoint: u64,
+    (spawn_endpoint, disk): (u64, GrantedDisk),
     terminal: (u64, u64),
 ) -> TreeStarted {
     let (terminal_endpoint, console) = terminal;
-    let mut started = TreeStarted {
-        file_endpoint: None,
-        refused: false,
-        early: [None; EARLY_MAXIMUM],
-    };
+    let mut started = TreeStarted::nothing();
     let [transport, interrupt, run] = g.file_system_disk;
-    if !is_granted(transport) {
-        start_supervision_tree(memory, (fs, table), spawn_endpoint, terminal_endpoint, &[]);
-        return started;
+    match disk {
+        GrantedDisk::Absent => {
+            start_supervision_tree(memory, (fs, table), spawn_endpoint, terminal_endpoint, &[]);
+            return started;
+        }
+        GrantedDisk::NonVolatileMemoryExpress { tree_pool } => {
+            return super::non_volatile_memory_express_tree::start_tree(
+                g,
+                memory,
+                (fs, table),
+                (spawn_endpoint, tree_pool),
+                terminal,
+            );
+        }
+        GrantedDisk::VirtualIo => {}
     }
     started.refused = true;
     let images = (
@@ -175,7 +250,7 @@ pub(super) fn start_tree(
     };
     let block_endpoint = rendezvous();
     let file_endpoint = rendezvous();
-    let physical_address = disk_direct_memory_access_physical_address(run, memory);
+    let physical_address = disk_direct_memory_access_physical_address(run, 0, memory);
     let data = must(page_slice(
         run,
         1,
@@ -239,10 +314,6 @@ fn file_service_programs<'a>(
     physical_address: u64,
 ) -> [Supervised<'a>; 2] {
     let driver_pages = must(segment_pages(driver).ok_or(())) + 1 + INSTANCE_OVERHEAD_PAGES;
-    let server_pages = must(segment_pages(server).ok_or(()))
-        + FILE_SYSTEM_STACK_PAGES
-        + FILE_SYSTEM_HEAP_PAGES
-        + INSTANCE_OVERHEAD_PAGES;
     [
         Supervised {
             label: BLOCK_DRIVER_LABEL,
@@ -256,62 +327,97 @@ fn file_service_programs<'a>(
             maps: &BLOCK_DRIVER_MAPS,
             image: driver,
         },
-        Supervised {
-            label: FILE_SYSTEM_LABEL,
-            instance_pages: server_pages,
-            budget_pages: server_pages + SUB_SERVER_SCRATCH_PAGES,
-            stack_pages: FILE_SYSTEM_STACK_PAGES,
-            first_arguments: FILE_SYSTEM_FIRST_ARGUMENTS,
-            restart_arguments: [0, 0, 0],
-            passed: server_passed,
-            grants: &FILE_SYSTEM_GRANTS,
-            maps: &FILE_SYSTEM_MAPS,
-            image: server,
-        },
+        file_system_program(server, server_passed),
     ]
 }
 
-/// The run's physical base, which the kernel wrote into its first page.
-fn disk_direct_memory_access_physical_address(run: u64, memory: u64) -> u64 {
-    let rings = must(page_slice(run, 0, 1));
+/// `redoxfs_server`'s plan entry, on the block channel and file endpoint in `passed`, in
+/// [`FILE_SYSTEM_GRANTS`]'s order.
+pub(super) fn file_system_program<'a>(
+    server: &'a [u8],
+    passed: &'a [(u64, u64)],
+) -> Supervised<'a> {
+    let pages = must(segment_pages(server).ok_or(()))
+        + FILE_SYSTEM_STACK_PAGES
+        + FILE_SYSTEM_HEAP_PAGES
+        + INSTANCE_OVERHEAD_PAGES;
+    Supervised {
+        label: FILE_SYSTEM_LABEL,
+        instance_pages: pages,
+        budget_pages: pages + SUB_SERVER_SCRATCH_PAGES,
+        stack_pages: FILE_SYSTEM_STACK_PAGES,
+        first_arguments: FILE_SYSTEM_FIRST_ARGUMENTS,
+        restart_arguments: [0, 0, 0],
+        passed,
+        grants: &FILE_SYSTEM_GRANTS,
+        maps: &FILE_SYSTEM_MAPS,
+        image: server,
+    }
+}
+
+/// The run's physical base, which the kernel wrote into its page `page`.
+pub(super) fn disk_direct_memory_access_physical_address(run: u64, page: u64, memory: u64) -> u64 {
+    let [physical_address] = run_page_words(
+        run,
+        page,
+        [DIRECT_MEMORY_ACCESS_REGION_BASE_PHYSICAL_ADDRESS_WORD_OFFSET],
+        memory,
+    );
+    physical_address
+}
+
+/// The words the kernel wrote at byte `offsets` of page `page` of `run`, read through one
+/// read-only mapping.
+pub(super) fn run_page_words<const N: usize>(
+    run: u64,
+    page: u64,
+    offsets: [u64; N],
+    memory: u64,
+) -> [u64; N] {
+    let rings = must(page_slice(run, page, 1));
     must_ok(map_page_frame(
         rings,
         DISK_DIRECT_MEMORY_ACCESS_PEEK_VIRTUAL_ADDRESS,
         false,
         memory,
     ));
-    // SAFETY: just mapped read-only, one page, and the offset is inside it.
-    let physical_address = unsafe {
-        core::ptr::read_unaligned(
-            (DISK_DIRECT_MEMORY_ACCESS_PEEK_VIRTUAL_ADDRESS as *const u8)
-                .add(DIRECT_MEMORY_ACCESS_REGION_BASE_PHYSICAL_ADDRESS_WORD_OFFSET as usize)
-                .cast::<u64>(),
-        )
-    };
+    let words = offsets.map(|offset| {
+        assert!(offset + 8 <= process_builder::PAGE);
+        // SAFETY: just mapped read-only, one page, and the word is inside it (the assertion).
+        unsafe {
+            core::ptr::read_unaligned(
+                (DISK_DIRECT_MEMORY_ACCESS_PEEK_VIRTUAL_ADDRESS as *const u8)
+                    .add(offset as usize)
+                    .cast::<u64>(),
+            )
+        }
+    });
     process_builder::give_up_own_page(DISK_DIRECT_MEMORY_ACCESS_PEEK_VIRTUAL_ADDRESS);
     capability_delete(rings);
-    physical_address
+    words
 }
 
 /// `count` pages of `run` from page `first`, in a new slot.
-fn page_slice(run: u64, first: u64, count: u64) -> Result<u64, ()> {
+pub(super) fn page_slice(run: u64, first: u64, count: u64) -> Result<u64, ()> {
     let slot = slice_page_frame(run, first, count);
     if slot >= 0 { Ok(slot as u64) } else { Err(()) }
 }
 
 /// An instance's grant of passed capability `n` with `rights`.
-const fn passed(n: u8, rights: u64) -> Grant {
+pub(super) const fn passed(n: u8, rights: u64) -> Grant {
     Grant {
         source: Source::Passed(n),
         rights,
+        badge: 0,
     }
 }
 
 /// An instance's grant of the tree's report endpoint, which is where both programs say `READY`.
-const fn report() -> Grant {
+pub(super) const fn report() -> Grant {
     Grant {
         source: Source::Report,
         rights: moho_abi::rights::WRITE,
+        badge: 0,
     }
 }
 
@@ -324,10 +430,30 @@ fn await_ready(
     ready: usize,
     early: &mut [Option<(u64, u64, u64)>; EARLY_MAXIMUM],
 ) -> bool {
+    await_reports(spawn_endpoint, console, ready, early, |w0, _| match w0 {
+        file_system_contract::READY => Some(true),
+        supervision_contract::REPORT_FAILED | supervision_contract::REPORT_SUP_GAVE_UP => {
+            Some(false)
+        }
+        _ => None,
+    })
+}
+
+/// [`await_ready`], with `verdict` saying what each report `(w0, [w1, w2])` means: `Some(true)`
+/// for a program ready, `Some(false)` for the service refused, `None` for neither.
+pub(super) fn await_reports(
+    spawn_endpoint: u64,
+    console: u64,
+    ready: usize,
+    early: &mut [Option<(u64, u64, u64)>; EARLY_MAXIMUM],
+    verdict: impl Fn(u64, [u64; 2]) -> Option<bool>,
+) -> bool {
     let mut heard = 0;
     let mut kept = 0;
     while heard < ready {
-        let Message { w0, w1, badge, .. } = receive_message(spawn_endpoint).into_message();
+        let Message {
+            w0, w1, w2, badge, ..
+        } = receive_message(spawn_endpoint).into_message();
         if badge != spawn_protocol::SUPERVISION_BADGE {
             if let Some(slot) = early.get_mut(kept) {
                 *slot = Some((badge, w0, w1));
@@ -336,12 +462,10 @@ fn await_ready(
             continue;
         }
         announce_tree_report(console, w0, w1);
-        match w0 {
-            file_system_contract::READY => heard += 1,
-            supervision_contract::REPORT_FAILED | supervision_contract::REPORT_SUP_GAVE_UP => {
-                return false;
-            }
-            _ => {}
+        match verdict(w0, [w1, w2]) {
+            Some(true) => heard += 1,
+            Some(false) => return false,
+            None => {}
         }
     }
     true
