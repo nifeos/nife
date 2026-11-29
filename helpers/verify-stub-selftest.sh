@@ -63,13 +63,17 @@ NIFE_HEAVY_SLOT_DIR="$tmp/slots"
 NIFE_HEAVY_SLOTS=16
 export NIFE_HEAVY_SLOT_DIR NIFE_HEAVY_SLOTS PATH="$tmp/bin:$PATH"
 
-# A two-unit pool, held in full by a holder that takes both units and sleeps.
+# A two-unit pool, held in full by a holder that takes both units and sleeps. heavy_slot.py runs
+# the holder's command only once it holds the units and a heavy-job slot together, so the marker
+# file means the pool is held. --status cannot say that: it lists the units while heavy_slot.py
+# holds them alone, and heavy_slot.py lets them go again while it waits for the slot.
 NIFE_KANI_UNITS=2
 export NIFE_KANI_UNITS
-python3 helpers/heavy_slot.py --pool kani --units 2 verify-stub-selftest-holder -- sleep 600 &
+python3 helpers/heavy_slot.py --pool kani --units 2 verify-stub-selftest-holder -- \
+	sh -c ': >"$1" && exec sleep 600' sh "$tmp/held" &
 holder=$!
 i=0
-until python3 helpers/heavy_slot.py --status 2>/dev/null | grep -q verify-stub-selftest-holder; do
+until [ -e "$tmp/held" ]; do
 	i=$((i + 1))
 	[ "$i" -le 100 ] || fail "the fake holder never took the pool"
 	sleep 0.1
