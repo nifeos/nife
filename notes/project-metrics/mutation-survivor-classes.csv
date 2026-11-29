@@ -172,7 +172,7 @@ socket_contract,peer_word,replace | with ^,1,or_xor,equivalent,unclassified,nois
 socket_contract,udp_bind_grant,replace | with ^,1,or_xor,equivalent,unclassified,noise,
 startup_page_contract,StartupWindow::virtual_address,replace StartupWindow::virtual_address -> u64 with 0,1,other,gap,,gap,
 startup_page_contract,StartupWindow::virtual_address,replace StartupWindow::virtual_address -> u64 with 1,1,other,gap,,gap,
-static_elf,<impl Iterator for NoteSegments<'_>>::next,replace < with <=,1,comparison,equivalent,unclassified,algebraic,
+static_elf,<impl Iterator for NoteSegments<'_>>::next,replace < with <=,1,comparison,none,,unrowed,
 stick_maker,Reader<'a>::close_tag,replace - with +,1,arithmetic,equivalent,unclassified,algebraic,
 stick_maker,Reader<'a>::close_tag,replace - with /,1,arithmetic,equivalent,unclassified,algebraic,
 subtree_scope,Bindings<B>::unbind,replace match guard i != 0 with true,1,other,none,,unrowed,

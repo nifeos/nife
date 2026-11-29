@@ -15,7 +15,6 @@ tree**, committed for their own reasons and tested by their own tests:
 | `device_tree_patch_initial_ramdisk` | `crates/machine_discovery/tests/fixtures/`, and here | the same three device trees; and `no_root_node.dtb`, the input that found a tree accepted with no root node, which `crates/device_tree_patch/tests/fuzz_seed.rs` holds refused |
 | `machine_description_from_device_tree` | `crates/machine_discovery/tests/fixtures/` | the real and hand-built device trees the CPU, ISA, PLIC, interrupt and JH7110 tests read |
 | `acpi_firmware_tables` | here | eight table bodies, each behind a selector byte: four IVRS, a GTDT, an SPCR, and two FADT readings. `make-acpi-tables.py` beside the directory rebuilds them, and `crates/machine_discovery/tests/fuzz_seed.rs` holds each to decoding |
-| `elf_parse` | `crates/static_elf/tests/fixtures/` | the three files below, because nothing else in the tree is a small ELF; `crates/static_elf/tests/fuzz_seed.rs` holds each to parsing on its own machine |
 | `http_response_feed` | here | two responses, a `200` with a body and a bare `404`; the first byte of each is the read size the target splits at |
 | `capability_manifest_note_decode` | here | fourteen descriptors the crate encodes: version 1, 2 and 3 manifests (up to eight zones, and the longest zone), a scope, and verb tables; `crates/capability_manifest_note/tests/fuzz_seed.rs` holds them to the encoders and regenerates them |
 | `package_index_text` | here | seven small files: valid stand-in indexes (`<stem> sha256:<hex>`, with and without locations and a root name), the rebinding case from the sixth outsider pass with a public and a private resolution after a NUL, private and non-canonical hosts, an image's sources text, and a row of versions |
@@ -24,85 +23,6 @@ tree**, committed for their own reasons and tested by their own tests:
 
 `script/fuzz` passes those fixture directories to libFuzzer as read-only corpora. Copying them here
 would make a second copy of bytes that already have one, and a second copy drifts.
-
-## `elf_parse`: `crates/static_elf/tests/fixtures/minimal_rx_<machine>.elf`
-
-120 bytes each: a 64-byte ELF64 header and one 56-byte `PT_LOAD` program header, read-execute, with
-the entry point inside the segment. It is the smallest thing `static_elf::Elf::parse` accepts, which is
-exactly what a seed should be: past every constant check and every validation refusal, so the
-fuzzer's mutations land on the arithmetic instead of on the magic number.
-
-**There is one per machine the crate names**, differing in the `e_machine` field at offset 18 and nowhere
-else. All three numbers happen to be under 256, so in practice the files differ at exactly **one**
-byte, which `cmp` will confirm:
-
-| File | `e_machine` |
-|---|---|
-| `minimal_rx_aarch64.elf` | `EM_AARCH64` (183) |
-| `minimal_rx_riscv64.elf` | `EM_RISCV` (243) |
-| `minimal_rx_x86_64.elf` | `EM_X86_64` (62) |
-
-**Why three and not one.** `crates/static_elf` picks the machine it accepts at compile time, so any single
-seed is right for one host and refused by the other two. There was one seed, the aarch64 one, under
-a note saying a riscv64 build would reject it; the note predated `x86_64` becoming a target and
-never grew the third case, so on an x86_64 host the `elf_parse` corpus was silently empty and
-`crates/static_elf/tests/fuzz_seed.rs` went red with no available fix (milestone 288).
-
-`crates/static_elf/tests/fuzz_seed.rs` now asserts that the seed for *this* build parses, and that this
-directory holds a seed for each of `static_elf::MACHINE_AARCH64`, `MACHINE_RISCV64` and `MACHINE_X86_64`,
-so a missing seed fails on every host.
-
-## BUGS
-
-**Two of the three seeds are dead weight in any one fuzz run.** The target returns immediately on
-anything `Elf::parse` rejects, so on an aarch64 host the riscv64 and x86_64 seeds each cost one
-rejected input and contribute no coverage. That is the price of committing the corpus rather than
-generating it per host, and at 120 bytes and one execution apiece it is not worth removing. It does
-mean a corpus count of three overstates what any one run starts from by two.
-
-**Nothing checks that the committed bytes match the generator below.** The script is a record a
-reader can re-run, not a gate: an edit to the seeds that the script would not produce passes every
-check in this repository, so long as the result still parses and carries a machine one of
-`static_elf`'s `MACHINE_` constants names. Re-running it was verified byte-identical for the aarch64 seed when the
-other two were written (milestone 288), which is evidence about one day rather than a mechanism.
-
-Regenerate all three with:
-
-```sh
-python3 - <<'PY'
-import struct
-EHDR, PHDR = 64, 56
-total = EHDR + PHDR
-vaddr, memsz, entry = 0x4000_0000, 0x1000, 0x4000_0000
-
-# Every machine `static_elf::KNOWN_MACHINES` names. A fourth architecture adds a row here and a row in the
-# table above, and `crates/static_elf/tests/fuzz_seed.rs` fails until it does.
-for arch, machine in [('aarch64', 183), ('riscv64', 243), ('x86_64', 62)]:
-    e = bytearray(EHDR)
-    e[0:4] = b'\x7fELF'
-    e[4], e[5], e[6] = 2, 1, 1             # ELFCLASS64, ELFDATA2LSB, EV_CURRENT
-    struct.pack_into('<H', e, 16, 2)       # e_type = ET_EXEC
-    struct.pack_into('<H', e, 18, machine) # e_machine
-    struct.pack_into('<Q', e, 24, entry)
-    struct.pack_into('<Q', e, 32, EHDR)    # e_phoff
-    struct.pack_into('<H', e, 52, EHDR)    # e_ehsize
-    struct.pack_into('<H', e, 54, PHDR)    # e_phentsize
-    struct.pack_into('<H', e, 56, 1)       # e_phnum
-
-    p = bytearray(PHDR)
-    struct.pack_into('<I', p, 0, 1)        # p_type = PT_LOAD
-    struct.pack_into('<I', p, 4, 5)        # p_flags = PF_R | PF_X
-    struct.pack_into('<Q', p, 8, 0)        # p_offset
-    struct.pack_into('<Q', p, 16, vaddr)
-    struct.pack_into('<Q', p, 24, vaddr)   # p_paddr
-    struct.pack_into('<Q', p, 32, total)   # p_filesz
-    struct.pack_into('<Q', p, 40, memsz)
-    struct.pack_into('<Q', p, 48, 0x1000)  # p_align
-
-    path = f'crates/static_elf/tests/fixtures/minimal_rx_{arch}.elf'
-    open(path, 'wb').write(bytes(e + p))
-PY
-```
 
 ## What does not go here
 
@@ -113,4 +33,3 @@ PY
 owns the bug, where it runs in milliseconds forever and where a reader meets it next to the code.
 the `device_tree_blob` package's `tests/hostile.rs` is the worked example. A hand-built blob with a docstring saying what
 it attacks is worth more than a 7,642-byte file named after its SHA-1.
-

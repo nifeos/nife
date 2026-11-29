@@ -4,7 +4,7 @@ The rest of this directory, its parent note and its full index are in nifeos/rec
 [`notes/elf/`](https://github.com/nifeos/record/tree/main/notes/elf). The file here documents one
 crate alone, so it stays with the code.
 
-- [`parser.md`](parser.md): the design of `crates/static_elf`, what it refuses, which machine a file
+- [`parser.md`](parser.md): the design of `static_elf`, what it refuses, which machine a file
   may be for, the fuzz seeds, and how a note is found.
 
 *Name: provisional, minted 2026-10-11 (UTC) by lane/seventh-ten-longest-notes, which split the

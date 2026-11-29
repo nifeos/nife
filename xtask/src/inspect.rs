@@ -155,7 +155,7 @@ fn strip_tag(path: &str) -> &'static str {
 /// (`llvm-objcopy --strip-debug --discard-locals`), and return the stripped bytes.
 ///
 /// The initial ramdisk is reserved RAM and a debug build is almost all `.debug_*`, which nothing
-/// reads (`crates/static_elf` parses program headers only; faults are symbolised offline against
+/// reads (`static_elf` parses program headers only; faults are symbolised offline against
 /// `target/`). `--strip-debug`, not `--strip-all`, keeps the symbol table, less its assembler-private
 /// `.L` labels (`--discard-locals`): they name no function or object, and `nightly-2026-11-21`'s
 /// LLVM for riscv64 keeps one per relaxable instruction, which tripled `timetable`'s symbol table

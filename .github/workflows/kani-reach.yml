@@ -24,7 +24,7 @@ on:
     inputs:
       packages:
         description: "space-separated package[:shards[:only-this-shard]] list"
-        default: "page_tables:2 memory_regions page_frames inter_process_communication address_space_identifier capability_manifest_note:4 package_archive pci driver_process_contract direct_memory_access_validator:4 network_time_protocol globally_unique_identifier_partition_table:3 credential_contract capability_plan timetable machine_discovery:8 nifefs static_elf kernel"
+        default: "page_tables:2 memory_regions page_frames inter_process_communication address_space_identifier capability_manifest_note:4 package_archive pci driver_process_contract direct_memory_access_validator:4 network_time_protocol globally_unique_identifier_partition_table:3 credential_contract capability_plan timetable machine_discovery:8 nifefs kernel"
       flags:
         description: "flags for kani_reach.py run; empty means --reached-only (the pilot ran without it)"
         default: "--reached-only"
@@ -58,7 +58,7 @@ jobs:
       - name: Read the pinned cargo-mutants version
         id: mutants
         run: echo "version=$(cat .cargo-mutants-version)" >> "$GITHUB_OUTPUT"
-      - uses: taiki-e/install-action@fe3acb53a98b62c772db35de75ce0e4595e7ca8c # v2.90.8
+      - uses: taiki-e/install-action@893d6ee8d714b6c7dfe2bcd94e5759e9a7958a7e # v2.90.10
         with:
           tool: cargo-mutants@${{ steps.mutants.outputs.version }}
       - name: Plan each package
