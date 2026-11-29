@@ -8,7 +8,9 @@
 #
 # - percent `*` claims the whole step of the save `commit` names: its own code change, or one term
 #   measured alone (the compiler, the emulator). Only a save can carry `*`; script/metrics refuses
-#   one on any other commit.
+#   one on any other commit. A line written in the save's own pull request names the save's commit
+#   on that branch, and on `main` it names the merge that carried it, unless that merge carried a
+#   second commit to the same floor file; then only a line on the merge names the step.
 # - a number claims that much of whichever step's range holds `commit` (a merge, or a commit
 #   inside one), compounded with the others. Write it against the merge's parent, as measured.
 # - row `*` is every row the save moved.
