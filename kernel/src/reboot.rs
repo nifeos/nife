@@ -10,9 +10,6 @@
 //! # BUGS
 //! - A firmware that accepts the call and hangs is indistinguishable from a slow reset.
 //! - The caller gets the portable reason, not the firmware's number, which only the console has.
-//! - Only swish-check's reboot phase restarts a machine through `REBOOT`, and the kernel mutation
-//!   census runs the kernel and system tiers, not swish-check, so a mutant that stops the method
-//!   restarting survives the census. Its triage rows are gaps until a census tier ends in a reboot.
 //!
 //! Name: provisional (milestone 805). The module, the object, its method and [`MARKER`] are
 //! calef's to name; §251 calls them "the reboot object" and `REBOOT` for want of anything better.

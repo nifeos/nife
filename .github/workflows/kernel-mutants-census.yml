@@ -68,6 +68,10 @@ name: kernel mutants (rolling census)
 #   still ends green, the state's covered sets stay empty, and the record holds only its header.
 #   A green night here says nothing about mutation until the record gains a row. The fix (a
 #   trigger that starts inside the window, or a different window) is the maintainer's to route.
+#
+# BUGS: no tier restarts a machine. Only swish-check's reboot phase invokes `Reboot::REBOOT` and
+#   waits for the second boot, and this census runs the kernel and system tiers, so a mutant that
+#   stops the method restarting survives here. Its triage row is a gap housed in this section.
 
 on:
   schedule:
