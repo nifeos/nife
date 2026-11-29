@@ -690,7 +690,7 @@ fn the_server_refuses_every_write_to_a_read_half_volume() {
     ] {
         let w0 = file_system::request(operation, file_system::ROOT, 1);
         assert_eq!(
-            server.handle(w0, 0, &mut window).0,
+            server.handle(0, w0, 0, &mut window).0,
             error_word(directory::EROFS)
         );
     }
