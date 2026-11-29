@@ -14,8 +14,10 @@ changed lines (the merge base against the tree) and fails in two cases:
    changed in that crate. A magic is a format's identity, and a format never changes in place, so
    a new magic is a new version.
 2. A public number in `crates/moho_abi` changed or was removed (a `pub const` of any module, or an
-   `Error` discriminant), and `ABI_VERSION` did not change. The system call surface is one version;
-   adding a number is an addition and owes nothing.
+   `Error` discriminant), and `VERSION_BREAKING` did not change. The system call surface is one
+   version pair, and a moved number is a break; adding a number is an addition and owes nothing,
+   so the pair's own constants (`VERSION`, `VERSION_BREAKING`, `VERSION_ADDITIONS`) are not
+   numbers this rule counts.
 
 A rename is not a move (the maintainer's ruling of 2026-11-08 UTC): the number a reader of the
 version ledger cares about did not change, so a bump would tell them something false. A removed
@@ -53,6 +55,8 @@ DISCRIMINANT = re.compile(r'^\s+([A-Z][A-Za-z0-9]*)\s*=\s*(-?\d+)\s*,', re.M)
 MAGIC = re.compile(r'(^|_)MAGIC($|_)')
 VERSION = re.compile(r'(^|_)(VERSION|REVISION)($|_)')
 ABI_CRATE = 'crates/moho_abi/'
+# The version pair's own constants in `ABI_CRATE`: the word and its two parts.
+ABI_VERSION_PARTS = ('VERSION', 'VERSION_BREAKING', 'VERSION_ADDITIONS')
 
 
 def squeeze(text):
@@ -190,7 +194,7 @@ def problems(files):
             if crate_bucket:
                 crate and moved[crate_of(path)][crate_bucket].append(label)
             if path.startswith(ABI_CRATE):
-                if name == 'ABI_VERSION':
+                if name in ABI_VERSION_PARTS:
                     moved[crate_of(path)]['version'].append(label)
                 else:
                     moved[crate_of(path)]['abi'].append(label)
@@ -199,8 +203,8 @@ def problems(files):
         if buckets['magic'] and not buckets['version']:
             out.append(f'{crate}: a magic moved and no version constant moved with it:\n    '
                        + '\n    '.join(buckets['magic']))
-        if buckets['abi'] and not any('ABI_VERSION' in v for v in buckets['version']):
-            out.append(f'{crate}: a public number moved or went away and ABI_VERSION did not '
+        if buckets['abi'] and not any(': VERSION_BREAKING ' in v for v in buckets['version']):
+            out.append(f'{crate}: a public number moved or went away and VERSION_BREAKING did not '
                        'change:\n    ' + '\n    '.join(buckets['abi']))
     return out
 
@@ -266,29 +270,36 @@ def selftest():
     fails('a multi-line value is read whole',
           {'crates/x/src/lib.rs': ('pub const MAGIC: u64 =\n    1;\n', 'pub const MAGIC: u64 =\n    2;\n')}, True)
 
-    abi = 'pub const ABI_VERSION: u32 = 1;\npub const SYSTEM_CALL_EXIT: u64 = 0;\n'
+    abi = 'pub const VERSION_BREAKING: u16 = 1;\npub const SYSTEM_CALL_EXIT: u64 = 0;\n'
     fails('a renumbered system call without the version fails',
-          {'crates/moho_abi/src/lib.rs': (abi, 'pub const ABI_VERSION: u32 = 1;\npub const SYSTEM_CALL_EXIT: u64 = 9;\n')}, True)
+          {'crates/moho_abi/src/lib.rs': (abi, 'pub const VERSION_BREAKING: u16 = 1;\npub const SYSTEM_CALL_EXIT: u64 = 9;\n')}, True)
     fails('a renumbered system call with the version passes',
-          {'crates/moho_abi/src/lib.rs': (abi, 'pub const ABI_VERSION: u32 = 2;\npub const SYSTEM_CALL_EXIT: u64 = 9;\n')}, False)
+          {'crates/moho_abi/src/lib.rs': (abi, 'pub const VERSION_BREAKING: u16 = 2;\npub const SYSTEM_CALL_EXIT: u64 = 9;\n')}, False)
     fails('a number in a module of moho_abi without the version fails',
           {'crates/moho_abi/src/timer.rs': ('pub const ARM: u64 = 0;\n', 'pub const ARM: u64 = 1;\n'),
            'crates/moho_abi/src/lib.rs': (abi, abi)}, True)
+    fails('an additions bump alone passes',
+          {'crates/moho_abi/src/lib.rs': (abi + 'pub const VERSION_ADDITIONS: u16 = 0;\n',
+                                     abi + 'pub const VERSION_ADDITIONS: u16 = 1;\n')}, False)
+    fails('a renumbered system call with only an additions bump fails',
+          {'crates/moho_abi/src/lib.rs': (abi + 'pub const VERSION_ADDITIONS: u16 = 0;\n',
+                                     abi.replace('= 0;', '= 9;') + 'pub const VERSION_ADDITIONS: u16 = 1;\n')},
+          True)
     fails('an added system call is an addition',
           {'crates/moho_abi/src/lib.rs': (abi, abi + 'pub const SYSTEM_CALL_NEW: u64 = 5;\n')}, False)
     fails('a removed number fails',
-          {'crates/moho_abi/src/lib.rs': (abi, 'pub const ABI_VERSION: u32 = 1;\n')}, True)
+          {'crates/moho_abi/src/lib.rs': (abi, 'pub const VERSION_BREAKING: u16 = 1;\n')}, True)
     fails('a renumbered error without the version fails',
           {'crates/moho_abi/src/lib.rs': ('    NoSuchSlot = -1,\n', '    NoSuchSlot = -2,\n')}, True)
     fails('a constant outside moho_abi is not an abi number',
           {'crates/x/src/lib.rs': ('pub const SIZE: u64 = 1;\n', 'pub const SIZE: u64 = 2;\n')}, False)
 
     # A rename is not a move; a changed value, a deleted name or a reused value still is.
-    word = ('pub const ABI_VERSION: u32 = 1;\n/// The word\'s offset.\n///\n/// Name: provisional.\n'
+    word = ('pub const VERSION_BREAKING: u16 = 1;\n/// The word\'s offset.\n///\n/// Name: provisional.\n'
             '#[doc(alias = "w")]\npub const {}: u64 = 4096 - 8;\n')
     fails('a renamed constant with its value, type and doc passes',
           {'crates/moho_abi/src/virtual_io.rs': (word.format('OLD'), word.format('NEW'))}, False)
-    named = ('pub const ABI_VERSION: u32 = 1;\n/// `invoke(c, {0}, _)` makes one object.\n{1}'
+    named = ('pub const VERSION_BREAKING: u16 = 1;\n/// `invoke(c, {0}, _)` makes one object.\n{1}'
              'pub const {0}: u64 = 2;\n')
     fails('a renamed constant whose doc names it, gaining a Name: block, passes',
           {'crates/moho_abi/src/memory_region.rs': (named.format('OLD', ''),
@@ -298,7 +309,7 @@ def selftest():
           {'crates/moho_abi/src/memory_region.rs': (named.format('OLD', ''),
                                                named.format('NEW', '').replace('makes one', 'OTHER makes one'))},
           True)
-    spelled = ('pub const ABI_VERSION: u32 = 1;\n/// The {} number is not one of the five.\n'
+    spelled = ('pub const VERSION_BREAKING: u16 = 1;\n/// The {} number is not one of the five.\n'
                'pub const {}: u64 = 6;\n')
     fails('a renamed constant whose doc respells the system call passes',
           {'crates/moho_abi/src/lib.rs': (spelled.format('syscall', 'BAD_SYSCALL'),
@@ -306,7 +317,7 @@ def selftest():
     fails('a renamed constant whose doc changes more than the spelling still fails',
           {'crates/moho_abi/src/lib.rs': (spelled.format('syscall', 'BAD_SYSCALL'),
                                      spelled.format('system call', 'BAD_SYSTEM_CALL').replace('five', 'six'))}, True)
-    siblings = ('pub const ABI_VERSION: u32 = 1;\n/// End the process.\npub const {0}EXIT: u64 = 0;\n'
+    siblings = ('pub const VERSION_BREAKING: u16 = 1;\n/// End the process.\npub const {0}EXIT: u64 = 0;\n'
                 '/// End the thread; the last one ends the process, as [`{0}EXIT`] would.\n'
                 'pub const {0}EXIT_THREAD: u64 = 4;\n')
     fails('renamed siblings whose docs name each other pass',
@@ -320,7 +331,7 @@ def selftest():
     fails('a renamed constant whose type changed fails',
           {'crates/moho_abi/src/virtual_io.rs': (word.format('OLD'), word.format('NEW').replace('u64', 'usize'))}, True)
     fails('a deleted constant fails',
-          {'crates/moho_abi/src/virtual_io.rs': (word.format('OLD'), 'pub const ABI_VERSION: u32 = 1;\n')}, True)
+          {'crates/moho_abi/src/virtual_io.rs': (word.format('OLD'), 'pub const VERSION_BREAKING: u16 = 1;\n')}, True)
     fails('a value reused under a new name for a different meaning fails',
           {'crates/moho_abi/src/virtual_io.rs': (word.format('OLD'),
                                         word.format('NEW').replace("word's offset", 'ring length'))}, True)

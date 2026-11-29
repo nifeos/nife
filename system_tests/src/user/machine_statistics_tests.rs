@@ -17,7 +17,7 @@ use crate::system_call::invoke;
 
 /// `invoke(capability, method, a0, _, _)` through the real dispatcher.
 fn call(slot: u64, method: u64, a0: u64) -> i64 {
-    let mut frame = TrapFrame::for_user_entry(0, 0, [0, 0, 0]);
+    let mut frame = TrapFrame::for_user_entry(0, 0, [0; 4]);
     match invoke(&mut frame, slot, method, a0, 0, 0) {
         Ok(v) => v,
         Err(e) => e as i64,

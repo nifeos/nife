@@ -96,7 +96,7 @@ pub(super) const WAITER: &[u32] = &[
 ];
 
 fn call(slot: u64, method: u64, a0: u64, a1: u64, a2: u64) -> Result<i64, Error> {
-    let mut frame = TrapFrame::for_user_entry(0, 0, [0, 0, 0]);
+    let mut frame = TrapFrame::for_user_entry(0, 0, [0; 4]);
     invoke(&mut frame, slot, method, a0, a1, a2)
 }
 
@@ -144,7 +144,7 @@ fn start_waiter(region: u64) -> (u64, u64, u64) {
     .expect("give the waiter its own space");
     sched::configure_thread_control_block(tid, CODE_VA, STACK_VA + page_frames::FRAME_BYTES, name)
         .expect("configure");
-    sched::start_thread_control_block(tid, [0, VA, PRIVATE | WIDTH_32_BITS]).expect("start");
+    sched::start_thread_control_block(tid, [0, VA, PRIVATE | WIDTH_32_BITS, 0]).expect("start");
     assert!(
         wait_for(5, || sched::address_wait_waiters(name, VA) == 1),
         "the waiter never parked on its word (it returned {} times, results {:#x})",

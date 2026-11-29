@@ -154,6 +154,12 @@ pub(super) struct Channels {
     ///
     /// Name: provisional, minted 2026-11-29 (UTC) by lane/811-supervision-on-boot.
     pub(super) early: [Option<(u64, u64, u64)>; EARLY_MAXIMUM],
+    /// **The kernel's version pair** (decision 1128 step 9), as the kernel handed it to the
+    /// progenitor in start word 3. An image whose `INTERFACES` note declares a system call
+    /// interface this pair does not serve is refused (`endowed_image`).
+    ///
+    /// Name: provisional, minted 2026-11-29 (UTC) by lane 1128-step-9-version-pair.
+    pub(super) kernel_version: u32,
 }
 
 /// The file service, as the progenitor holds it for the life of the boot.
@@ -770,7 +776,15 @@ impl Service<'_> {
                 None
             };
             let elf = elf?;
-            match endowed_image(&elf, vouch, arg, mem_pages, wiring.program_arguments) {
+            let kernel_version = self.c.kernel_version;
+            match endowed_image(
+                &elf,
+                vouch,
+                arg,
+                mem_pages,
+                wiring.program_arguments,
+                kernel_version,
+            ) {
                 Some(m) => {
                     image_manifest = Some(m);
                     Some(elf)
@@ -1977,21 +1991,4 @@ fn build_job(
         }
         _ => None,
     }
-}
-
-/// **Bind the file server's badge to the directory a grant page names**, for a server that
-/// enforces subtree grants itself. `None` for `START` words that still carry a name, which no
-/// builder sends. Split out of `Service::wire_directory`.
-fn bind_directory(
-    fs: Fs,
-    window: (&mut Windows, u64),
-    (own_ut, mapped): (u64, &mut bool),
-    (care_words, page): ((u64, u64, u64), &ShellGrant),
-) -> Option<Fs> {
-    use file_system_contract::grant as gr;
-    if !gr::words_carry_no_name(care_words.0, care_words.1, care_words.2) {
-        return None;
-    }
-    let rights = gr::specification_rights(care_words.2);
-    bound_channel(fs, window, own_ut, mapped, (page.name(), rights))
 }

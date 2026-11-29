@@ -177,6 +177,23 @@ pub(super) fn bound_channel(
     bind_window(fs, &files, (windows, w), handle)
 }
 
+/// **Bind the file server's badge to the directory a grant page names**, for a server that
+/// enforces subtree grants itself. `None` for `START` words that still carry a name, which no
+/// builder sends. `Service::wire_directory`'s, beside the [`bound_channel`] it ends in.
+pub(super) fn bind_directory(
+    fs: Fs,
+    window: (&mut Windows, u64),
+    (own_ut, mapped): (u64, &mut bool),
+    (care_words, page): ((u64, u64, u64), &ShellGrant),
+) -> Option<Fs> {
+    use file_system_contract::grant as gr;
+    if !gr::words_carry_no_name(care_words.0, care_words.1, care_words.2) {
+        return None;
+    }
+    let rights = gr::specification_rights(care_words.2);
+    bound_channel(fs, window, own_ut, mapped, (page.name(), rights))
+}
+
 /// **Bind window `w`'s badge to the directory `handle` names, and hand back the window's page and
 /// endpoint**: the half [`bound_channel`] and [`bound_index_store`] share once each has opened its
 /// directory. A negative `handle` is a failure already; a refused `BIND` closes it.

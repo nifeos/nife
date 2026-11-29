@@ -206,7 +206,7 @@ const SCRIPT: [(u64, u64, u64); 3] = {
 /// Run [`SCRIPT`] from a fresh region through the real handler, and give everything back. Returns
 /// each call's answer and the pages the region had spent at the end.
 fn run_script() -> ([Result<i64, moho_abi::Error>; 3], u64) {
-    let mut trap = crate::arch::exceptions::TrapFrame::for_user_entry(0, 0, [0, 0, 0]);
+    let mut trap = crate::arch::exceptions::TrapFrame::for_user_entry(0, 0, [0; 4]);
     let region = crate::memory_region::create(8).expect("a region to retype from");
     let slot = sched::grant(crate::capability_object::memory_region_root_capability(
         region,

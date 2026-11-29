@@ -141,9 +141,9 @@ impl Thread {
         // SAFETY: `block` is the new thread's, not yet running, so this write is the only access;
         // `START` below orders it before the thread's first instruction.
         unsafe { tls::set_current_cpu_page(block, page as u64) };
-        // SAFETY: as `RETYPE_OBJECT` above. The three words are the thread's first argument registers.
+        // SAFETY: as `RETYPE_OBJECT` above. The four words are the thread's start words.
         let started = unsafe {
-            rt::trap_call(moho_abi::system_call::thread_control_block::start(tcb, data as u64, packet as u64, 0))[0]
+            rt::trap_call(moho_abi::system_call::thread_control_block::start(tcb, data as u64, packet as u64, 0, 0))[0]
                 as i64
         };
         if started < 0 {

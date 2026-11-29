@@ -39,7 +39,7 @@ const SUB_PAGES: u64 = 4;
 
 /// `invoke(slot, method, a0)` through the real dispatcher.
 fn call(slot: u64, method: u64, a0: u64) -> Result<i64, Error> {
-    let mut frame = TrapFrame::for_user_entry(0, 0, [0, 0, 0]);
+    let mut frame = TrapFrame::for_user_entry(0, 0, [0; 4]);
     invoke(&mut frame, slot, method, a0, 0, 0)
 }
 

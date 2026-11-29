@@ -45,7 +45,7 @@ pub(super) fn thread_control_block_invoke(
             if !rights.allows(Rights::WRITE) {
                 return Err(Error::NotPermitted);
             }
-            sched::start_thread_control_block(tid, [a0, a1, a2])?; // the child's x0, x1, x2 (19d/19e)
+            sched::start_thread_control_block(tid, [a0, a1, a2, frame.arg(5)])?; // the four start words
             Ok(0)
         }
         moho_abi::thread_control_block::SUSPEND => {

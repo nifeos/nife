@@ -56,7 +56,7 @@ fn hold_rendezvous(ep: sched::RendezvousId) -> u64 {
 
 /// `invoke(capability, REAP, tid, _, _)`, through the real dispatcher.
 fn reap(slot: u64, tid: u64) -> Result<i64, Error> {
-    let mut frame = TrapFrame::for_user_entry(0, 0, [0, 0, 0]);
+    let mut frame = TrapFrame::for_user_entry(0, 0, [0; 4]);
     invoke(&mut frame, slot, moho_abi::rendezvous::REAP, tid, 0, 0)
 }
 
@@ -85,7 +85,7 @@ fn reap_when_settled(slot: u64, tid: u64) -> Result<i64, Error> {
 /// Receive one five-word death message through the ABI, so the tid a test reaps with is the tid
 /// a real supervisor would have read out of its registers.
 fn receive_death(slot: u64) -> [u64; 5] {
-    let mut frame = TrapFrame::for_user_entry(0, 0, [0, 0, 0]);
+    let mut frame = TrapFrame::for_user_entry(0, 0, [0; 4]);
     let w0 =
         invoke(&mut frame, slot, moho_abi::rendezvous::RECEIVE, 0, 0, 0).expect("RECEIVE refused");
     [
@@ -117,7 +117,7 @@ fn occupied_slots() -> usize {
 /// invoked on those slots, because method numbers are per-object-type and `RETYPE_OBJECT`'s number is
 /// `SEND_CAPABILITY`'s on an rendezvous.
 fn assert_can_only_supervise(expected: &[u64]) {
-    let mut frame = TrapFrame::for_user_entry(0, 0, [0, 0, 0]);
+    let mut frame = TrapFrame::for_user_entry(0, 0, [0; 4]);
     for slot in 0..moho_abi::CAPABILITY_TABLE_SLOTS {
         match sched::current_capability(slot) {
             Err(_) => {

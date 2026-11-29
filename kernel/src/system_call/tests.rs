@@ -9,7 +9,7 @@ use crate::arch::mmu;
 /// arithmetic about region sizes.
 #[test_case]
 fn a_partly_mapped_run_is_rolled_all_the_way_back() {
-    let mut trap = TrapFrame::for_user_entry(0, 0, [0, 0, 0]);
+    let mut trap = TrapFrame::for_user_entry(0, 0, [0; 4]);
 
     let space_region = crate::memory_region::create(16).expect("no space region");
     let name = crate::user::user_address_space_create(space_region).expect("no address space");
@@ -91,7 +91,7 @@ fn a_partly_mapped_run_is_rolled_all_the_way_back() {
 /// neighbours. Then the refusals: out of range, empty, and without `GRANT`.
 #[test_case]
 fn a_slice_maps_only_its_window() {
-    let mut trap = TrapFrame::for_user_entry(0, 0, [0, 0, 0]);
+    let mut trap = TrapFrame::for_user_entry(0, 0, [0; 4]);
     let space_region = crate::memory_region::create(16).expect("no space region");
     let name = crate::user::user_address_space_create(space_region).expect("no address space");
     let root = crate::user::user_address_space_root(name).expect("no root");
@@ -188,7 +188,7 @@ fn a_slice_maps_only_its_window() {
 /// argument reaches the proved arithmetic and the capability names the whole run.
 #[test_case]
 fn retype_mints_a_run_and_a_refused_run_moves_nothing() {
-    let mut trap = TrapFrame::for_user_entry(0, 0, [0, 0, 0]);
+    let mut trap = TrapFrame::for_user_entry(0, 0, [0; 4]);
     let region = crate::memory_region::create(4).expect("a region to retype from");
     let slot = sched::grant(crate::capability_object::memory_region_root_capability(
         region,
@@ -259,7 +259,7 @@ fn retype_mints_a_run_and_a_refused_run_moves_nothing() {
 #[test_case]
 fn split_inherits_the_parent_capabilitys_rights_never_widening() {
     // `for_user_entry` is the portable frame constructor (both ISAs); SPLIT does not read it.
-    let mut frame = TrapFrame::for_user_entry(0, 0, [0, 0, 0]);
+    let mut frame = TrapFrame::for_user_entry(0, 0, [0; 4]);
 
     // A spend-only (every right but GRANT) untyped, exactly what a leaf child is handed.
     let spend_only_region = crate::memory_region::create(8).expect("a region to split");
@@ -328,7 +328,7 @@ fn split_inherits_the_parent_capabilitys_rights_never_widening() {
 /// not merely uncounted. Milestone 601 (the region table prints its peak).
 #[test_case]
 fn split_refused_for_a_full_capability_table_orphans_no_child() {
-    let mut frame = TrapFrame::for_user_entry(0, 0, [0, 0, 0]);
+    let mut frame = TrapFrame::for_user_entry(0, 0, [0; 4]);
     let region = crate::memory_region::create(8).expect("a region to split");
     let parent = sched::grant(crate::capability_object::memory_region_root_capability(
         region,

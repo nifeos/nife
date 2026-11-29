@@ -124,10 +124,16 @@ pub fn boot_progenitor(archive: &'static [u8]) -> Result<crate::thread::ThreadId
     grant_power_management_chip_route(tid);
     crate::sched::configure_thread_control_block(tid, elf.entry(), USER_STACK_TOP, aspace_name)
         .expect("configure");
-    // x0 = the console UART's register shape, which the progenitor hands its console and input
-    // drivers (`moho_abi::uart`); x1 = the archive length; x2 = the file-service rights.
-    crate::sched::start_thread_control_block(tid, [uart_shape.to_word(), ramdisk_len, fs_rights])
-        .expect("start");
+    // Start word 0 = the console UART's register shape, which the progenitor hands its console and
+    // input drivers (`moho_abi::uart`); word 1 = the archive length; word 2 = the file-service
+    // rights; word 3 = the kernel's version pair (`moho_abi::VERSION`), which the progenitor checks
+    // each program it spawns against.
+    let version = u64::from(moho_abi::VERSION);
+    crate::sched::start_thread_control_block(
+        tid,
+        [uart_shape.to_word(), ramdisk_len, fs_rights, version],
+    )
+    .expect("start");
 
     // riscv64 arms only once the driver is running, because the boot-hart lottery forbids arming
     // earlier (`nifeos/record:notes/harts-and-pes.md`, [`VirtualIoBootGrant::intid`]): the UART's PLIC source, the

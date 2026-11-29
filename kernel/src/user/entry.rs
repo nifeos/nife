@@ -221,7 +221,7 @@ pub fn spawn_elf_child_builder(
         .expect("grant uart receive interrupt");
 
         // A builder has no filesystem, so `x2` (the file-service rights the boot path passes) is 0.
-        enter_frame(elf.entry(), USER_STACK_TOP, 0, initial_ramdisk_len, 0)
+        enter_frame(elf.entry(), USER_STACK_TOP, [0, initial_ramdisk_len, 0, 0])
     })
     .expect("could not spawn the builder");
 
@@ -366,18 +366,19 @@ fn window_is_mapped(
         || device.is_some_and(|d| first >= d.va && first < d.va + d.pages * FRAME_BYTES)
 }
 
-/// Drop the **current** thread to user mode at `entry` on `user_sp`, with `arg0` to `arg2` in the
-/// first three argument registers. Never returns.
+/// Drop the **current** thread to user mode at `entry` on `user_sp`, with the four start words in
+/// the first four argument registers. Never returns.
 ///
 /// The entry path for a thread started through the TCB object surface, which runs on the freshly
 /// scheduled thread with its address space already installed by the context switch.
-pub(crate) fn enter_at_on_current(entry: u64, user_sp: u64, arg0: u64, arg1: u64, arg2: u64) -> ! {
-    enter_frame(entry, user_sp, arg0, arg1, arg2)
+pub(crate) fn enter_at_on_current(entry: u64, user_sp: u64, args: [u64; 4]) -> ! {
+    enter_frame(entry, user_sp, args)
 }
 
-/// Drop to EL0 at `entry` on a fresh stack, with `arg0` in `x0`. Never returns.
+/// Drop to EL0 at `entry` on a fresh stack, with `arg0` in `x0` and start word 3 zero. Never
+/// returns.
 fn enter_at(entry: u64, arg0: u64, arg1: u64, arg2: u64) -> ! {
-    enter_frame(entry, USER_STACK_TOP, arg0, arg1, arg2)
+    enter_frame(entry, USER_STACK_TOP, [arg0, arg1, arg2, 0])
 }
 
 /// Build the user-entry trap frame at the top of this thread's kernel stack and return into user
@@ -386,7 +387,7 @@ fn enter_at(entry: u64, arg0: u64, arg1: u64, arg2: u64) -> ! {
 /// The frame must be at the top, because the next trap rebuilds it there, and above the live `sp`,
 /// because a callee or a trap builds below it. Both are asserted. See nifeos/record:notes/userspace.md and
 /// nifeos/record:notes/riscv-port.md.
-fn enter_frame(entry: u64, user_sp: u64, arg0: u64, arg1: u64, arg2: u64) -> ! {
+fn enter_frame(entry: u64, user_sp: u64, args: [u64; 4]) -> ! {
     // Not a local: `enter_userspace` does `mov sp, x0`, and the next trap's `SAVE_CONTEXT` rebuilds
     // the frame at exactly this address, so it must be writable stack, never `.rodata`.
     let top = crate::sched::current_kernel_stack_top()
@@ -417,11 +418,7 @@ fn enter_frame(entry: u64, user_sp: u64, arg0: u64, arg1: u64, arg2: u64) -> ! {
     // user address space is installed. `arch` owns the register layout: we ask for a user-entry
     // frame and hand it back to `arch` to make the jump (nifeos/record:notes/riscv-port.md, leak #3).
     unsafe {
-        frame.write(TrapFrame::for_user_entry(
-            entry,
-            user_sp,
-            [arg0, arg1, arg2],
-        ));
+        frame.write(TrapFrame::for_user_entry(entry, user_sp, args));
         enter_user(frame)
     }
 }

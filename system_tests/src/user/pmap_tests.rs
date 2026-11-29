@@ -72,7 +72,7 @@ fn tidy(slots: &[u64], regions: &[u64]) {
 
 /// `invoke(capability, MAP_INTO, va, frame_slot, mode)`, through the real dispatcher.
 fn map_into(aspace_slot: u64, va: u64, frame_slot: u64, mode: u64) -> Result<i64, Error> {
-    let mut fr = TrapFrame::for_user_entry(0, 0, [0, 0, 0]);
+    let mut fr = TrapFrame::for_user_entry(0, 0, [0; 4]);
     invoke(
         &mut fr,
         aspace_slot,
@@ -86,7 +86,7 @@ fn map_into(aspace_slot: u64, va: u64, frame_slot: u64, mode: u64) -> Result<i64
 /// `invoke(capability, LIST, cursor, _, _)`, through the real dispatcher, returning the three words a
 /// userspace caller would read out of its registers.
 fn list(slot: u64, cursor: u64) -> (i64, u64, u64) {
-    let mut frame = TrapFrame::for_user_entry(0, 0, [0, 0, 0]);
+    let mut frame = TrapFrame::for_user_entry(0, 0, [0; 4]);
     match invoke(
         &mut frame,
         slot,
@@ -251,7 +251,7 @@ fn an_empty_slot_holds_no_capability_at_all() {
     // A slot nothing has ever granted into: `sched::current_capability` finds nothing there, the same
     // fact `moho_abi::address_space::LIST`'s dispatch checks before it ever looks at rights. Nothing to tidy:
     // this test grants nothing and carves no region.
-    let mut fr = TrapFrame::for_user_entry(0, 0, [0, 0, 0]);
+    let mut fr = TrapFrame::for_user_entry(0, 0, [0; 4]);
     let empty_slot = 15; // the highest capability table slot; nothing in this test has granted into it
     assert_eq!(
         invoke(&mut fr, empty_slot, moho_abi::address_space::LIST, 0, 0, 0),

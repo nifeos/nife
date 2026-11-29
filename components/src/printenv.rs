@@ -59,7 +59,7 @@ const CONFIG_VA: u64 = address_space_layout::pair_page(0x00e0_0000);
 interfaces_note::carry_interfaces!(&[
     interfaces_note::DeclaredInterface {
         id: moho_abi::INTERFACE_ID,
-        version: moho_abi::ABI_VERSION
+        version: moho_abi::VERSION
     },
     interfaces_note::DeclaredInterface {
         id: address_space_layout::INTERFACE_ID,

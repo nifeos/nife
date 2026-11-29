@@ -305,7 +305,7 @@ def tree_problems():
 
 
 def selftest():
-    versions = {'moho_abi': {'ABI_VERSION'}, 'clock': {'VERSION'}, 'fsc::blk': {'VERSION'},
+    versions = {'moho_abi': {'VERSION'}, 'clock': {'VERSION'}, 'fsc::blk': {'VERSION'},
                 'fsc::fs': {'VERSION'}}
 
     def entry(path, vpath=None, vconst='VERSION'):
@@ -315,19 +315,19 @@ def selftest():
     def carry(*entries):
         return 'interfaces_note::carry_interfaces!(&[\n' + '\n'.join(entries) + '\n]);\n'
 
-    good = carry(entry('moho_abi', vconst='ABI_VERSION'), entry('clock'))
+    good = carry(entry('moho_abi'), entry('clock'))
     cases = [
         ('a complete list passes', good, {'moho_abi', 'clock'}, []),
         ('no list fails', 'fn main() {}\n', {'moho_abi'}, ['carries no carry_interfaces!']),
         ('two lists fail', good + good, {'moho_abi', 'clock'}, ['more than one']),
-        ('a missing interface fails', carry(entry('moho_abi', vconst='ABI_VERSION')), {'moho_abi', 'clock'},
+        ('a missing interface fails', carry(entry('moho_abi')), {'moho_abi', 'clock'},
          ['links clock but does not declare it']),
         ('an extra interface fails', good, {'moho_abi'}, ['declares clock but does not link it']),
         ('a version from another module fails',
-         carry(entry('moho_abi', vconst='ABI_VERSION'), entry('clock', 'moho_abi', 'ABI_VERSION')),
+         carry(entry('moho_abi'), entry('clock', 'moho_abi')),
          {'moho_abi', 'clock'}, ['reads its version from moho_abi']),
-        ('an unknown version constant fails', carry(entry('moho_abi', vconst='VERSION'), entry('clock')),
-         {'moho_abi', 'clock'}, ['moho_abi::VERSION is not a public u32 version']),
+        ('an unknown version constant fails', carry(entry('moho_abi', vconst='ABI_VERSION'), entry('clock')),
+         {'moho_abi', 'clock'}, ['moho_abi::ABI_VERSION is not a public u32 version']),
         ('a list in a comment does not count', '// ' + good.replace('\n', '\n// '), {'moho_abi'},
          ['carries no carry_interfaces!']),
         ('a module interface passes', carry(entry('fsc::fs')), {'fsc::fs'}, []),

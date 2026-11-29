@@ -33,7 +33,7 @@ use user_mode_runtime::{capability_delete, send_capability, thread_control_block
 ///   declares [`Retention::Nothing`] or, in `system_initializer`'s supervised-job spawn,
 ///   [`Retention::Requester`] (§309). The first site that declares it exercises it first.
 pub fn start_child(child: Child, a0: u64, a1: u64, a2: u64) -> bool {
-    let started = thread_control_block_start(child.tcb, a0, a1, a2) == 0;
+    let started = thread_control_block_start(child.tcb, a0, a1, a2, 0) == 0;
     match child.retention {
         Retention::Nothing => forget_thread_control_block(child.tcb),
         // The reason is the caller's, recorded at the call site; nothing here reads it.

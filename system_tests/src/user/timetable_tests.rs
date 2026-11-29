@@ -270,7 +270,7 @@ fn spawn_timetable_with(
     crate::sched::configure_thread_control_block(tid, elf.entry(), USER_STACK_TOP, aspace)
         .expect("configure");
     let page_va = if page.is_some() { REGISTRATION_VA } else { 0 };
-    crate::sched::start_thread_control_block(tid, [fires, archive_len, page_va]).expect("start");
+    crate::sched::start_thread_control_block(tid, [fires, archive_len, page_va, 0]).expect("start");
     let exit_word = page.as_ref().map(|p| {
         #[allow(clippy::cast_ptr_alignment)] // page-aligned; EXIT is word 7
         // SAFETY: the page is page-aligned, so its exit word is aligned for an `AtomicU64`, and it

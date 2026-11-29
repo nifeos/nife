@@ -54,7 +54,7 @@ fn capability(object: Object, rights: Rights) -> Capability {
 }
 
 fn call(slot: u64, method: u64, a: [u64; 3]) -> Result<i64, Error> {
-    let mut frame = TrapFrame::for_user_entry(0, 0, [0, 0, 0]);
+    let mut frame = TrapFrame::for_user_entry(0, 0, [0; 4]);
     invoke(&mut frame, slot, method, a[0], a[1], a[2])
 }
 
@@ -119,7 +119,7 @@ fn a_suspended_user_thread_stands_still_and_resumes_with_its_registers() {
         [CODE_VA, STACK_VA + page_frames::FRAME_BYTES, given],
     )
     .expect("CONFIGURE");
-    sched::start_thread_control_block(tid, [VA, 0, 0]).expect("start");
+    sched::start_thread_control_block(tid, [VA, 0, 0, 0]).expect("start");
     assert!(
         wait_for(5, || word(page, 0) > 1000),
         "the spinner never ran"

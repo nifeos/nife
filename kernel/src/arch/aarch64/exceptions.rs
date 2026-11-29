@@ -60,18 +60,19 @@ impl TrapFrame {
     }
 
     /// Build the frame that drops a brand-new thread to EL0 at `entry` on `user_sp`, with `args` in
-    /// `x0`..`x2`, so portable `user.rs` never names `elr`, `spsr` or `sp_el0` (nifeos/record:notes/riscv-port.md,
+    /// `x0`..`x3`, so portable `user.rs` never names `elr`, `spsr` or `sp_el0` (nifeos/record:notes/riscv-port.md,
     /// leak #3).
     ///
     /// `spsr = 0` returns to `EL0t`, AArch64, with interrupts unmasked, so a tight-loop user thread
     /// is
     /// still preemptible (DECISIONS §5 (preemptive threads with real stacks)). Zero looks like a
     /// bug and is not.
-    pub fn for_user_entry(entry: u64, user_sp: u64, args: [u64; 3]) -> Self {
+    pub fn for_user_entry(entry: u64, user_sp: u64, args: [u64; 4]) -> Self {
         let mut x = [0u64; 31];
         x[0] = args[0]; // _start's first argument (AAPCS64 puts it in x0)
         x[1] = args[1];
         x[2] = args[2];
+        x[3] = args[3];
         TrapFrame {
             x,
             elr: entry, // where `eret` jumps

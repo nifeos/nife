@@ -205,7 +205,8 @@ user_entry_trampoline:
     mov     x2,  x21            // the child's initial x0 (19d)
     mov     x3,  x22            // ...x1 (19e)
     mov     x4,  x23            // ...x2
-    bl      user_thread_entry   // extern "C" fn(u64, u64, u64, u64, u64) -> !  (never returns)
+    mov     x5,  x24            // ...x3
+    bl      user_thread_entry   // extern "C" fn(u64, u64, u64, u64, u64, u64) -> !  (never returns)
 1:  wfi
     b       1b
     .cfi_endproc

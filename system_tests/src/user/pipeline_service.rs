@@ -488,7 +488,7 @@ fn spawn_service_stub(spawn_ep: RendezvousId, result: RendezvousId) -> ! {
                 // Slot 1 is the input source when there is one. That is the whole difference.
                 let out = sink.or(held_exit).unwrap_or(result);
                 // The argument goes in `arg1`, not `arg0`, where both real inits put it
-                // (`thread_control_block_start(tcb, 0, arg, 0)`) and where
+                // (`thread_control_block_start(tcb, 0, arg, 0, 0)`) and where
                 // `components/src/least_authority_demo.rs` reads it.
                 crate::sched::spawn(move || {
                     // Supervised on the shell's exit endpoint with this job's label, so its exit

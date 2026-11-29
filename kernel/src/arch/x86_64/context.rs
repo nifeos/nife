@@ -59,15 +59,15 @@ impl Context {
     }
 
     /// The initial context for a brand-new **user** thread. `switch_to`'s first `ret` lands in
-    /// `user_entry_trampoline`, which moves `rbx` to the entry, `rbp` to the user stack pointer and
-    /// `r13`..`r15` to the child's first three arguments, then drops to ring 3 via the portable
+    /// `user_entry_trampoline`, which moves `rbx` to the entry, `rbp` to the user stack pointer,
+    /// `r13`..`r15` to the child's first three arguments and `r12` to its fourth, then drops to ring 3 via the portable
     /// `user_thread_entry`.
-    pub(crate) fn for_user_thread(entry: u64, user_sp: u64, args: [u64; 3]) -> Self {
+    pub(crate) fn for_user_thread(entry: u64, user_sp: u64, args: [u64; 4]) -> Self {
         Context {
             r15: args[2],
             r14: args[1],
             r13: args[0],
-            r12: 0,
+            r12: args[3],
             rbx: entry,
             rbp: user_sp,
             rip: user_entry_trampoline as *const () as u64,

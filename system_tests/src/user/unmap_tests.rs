@@ -73,7 +73,7 @@ fn tidy(slots: &[u64], regions: &[u64]) {
 }
 
 fn map_into(aspace: u64, va: u64, frame: u64) -> Result<i64, Error> {
-    let mut fr = TrapFrame::for_user_entry(0, 0, [0, 0, 0]);
+    let mut fr = TrapFrame::for_user_entry(0, 0, [0; 4]);
     invoke(
         &mut fr,
         aspace,
@@ -86,7 +86,7 @@ fn map_into(aspace: u64, va: u64, frame: u64) -> Result<i64, Error> {
 
 /// `invoke(capability, UNMAP, va, _, _)`, through the real dispatcher.
 fn unmap(aspace: u64, va: u64) -> Result<i64, Error> {
-    let mut fr = TrapFrame::for_user_entry(0, 0, [0, 0, 0]);
+    let mut fr = TrapFrame::for_user_entry(0, 0, [0; 4]);
     invoke(&mut fr, aspace, moho_abi::address_space::UNMAP, va, 0, 0)
 }
 
@@ -101,7 +101,7 @@ fn listed(name_slot: u64) -> [Option<u64>; 4] {
     let mut out = [None; 4];
     let mut cursor = 0;
     for row in out.iter_mut() {
-        let mut fr = TrapFrame::for_user_entry(0, 0, [0, 0, 0]);
+        let mut fr = TrapFrame::for_user_entry(0, 0, [0; 4]);
         let next = invoke(
             &mut fr,
             name_slot,

@@ -135,7 +135,7 @@ const GRANTS: BootEndowment = BootEndowment {
 
 user_mode_runtime::program_entry!(start);
 
-fn start(uart_shape: u64, initial_ramdisk_len: u64, fs_rights: u64) -> ! {
+fn start(uart_shape: u64, initial_ramdisk_len: u64, fs_rights: u64, kernel_version: u64) -> ! {
     // `uart_shape` is the console UART's register shape as `moho_abi::uart` encodes it, read from the
     // device tree by the kernel, which this process cannot read; `boot` hands it to the console and
     // input drivers, the two programs that map the UART.
@@ -145,12 +145,19 @@ fn start(uart_shape: u64, initial_ramdisk_len: u64, fs_rights: u64) -> ! {
     // single, moving `cwd`) left the second subtree to an architect, and calef ruled it on
     // nifeos/nife#2371, 2026-10-18 21:36 UTC: "Yes, read-only at prompt". The kernel grants slots
     // 32 and 33 only on a machine with an NVMe disk, and `boot` probes them.
+    //
+    // **Start word 3 is the kernel's version pair** (decision 1128 step 9), one `u32` in the low
+    // half of the word, laid out as `moho_abi::VERSION` is. `boot`'s spawn service judges each
+    // program's `INTERFACES` note against it, so the kernel this runs on decides, not the copy of
+    // `moho_abi` this was built with. The high half carries nothing, so the cut drops nothing.
+    let kernel_version = kernel_version as u32;
     system_initializer::boot(
         &GRANTS,
         initial_ramdisk_len,
         fs_rights,
         uart_shape,
         Some(system_initializer::MountedTreeGrant { ep: 32, pool: 33 }),
+        kernel_version,
     )
 }
 

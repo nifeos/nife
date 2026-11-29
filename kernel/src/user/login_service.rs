@@ -215,6 +215,7 @@ pub fn start(
                 blobs.keeper.len() as u64,
                 blobs.timetable.len() as u64,
             ),
+            0,
         ],
     )
     .expect("start");

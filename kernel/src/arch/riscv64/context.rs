@@ -62,9 +62,9 @@ impl Context {
 
     /// The initial context for a brand-new **user** thread. `switch_to`'s first `ret` lands in
     /// `user_entry_trampoline`, which moves `s0` to the U-mode entry, `s1` to the user `sp`, and
-    /// `s2`..`s4` to the child's initial `a0`..`a2`, then drops to U-mode via the portable
+    /// `s2`..`s5` to the child's initial `a0`..`a3`, then drops to U-mode via the portable
     /// `user_thread_entry`.
-    pub(crate) fn for_user_thread(entry: u64, user_sp: u64, args: [u64; 3]) -> Self {
+    pub(crate) fn for_user_thread(entry: u64, user_sp: u64, args: [u64; 4]) -> Self {
         Context {
             ra: user_entry_trampoline as *const () as u64,
             s0: entry,
@@ -72,7 +72,7 @@ impl Context {
             s2: args[0],
             s3: args[1],
             s4: args[2],
-            s5: 0,
+            s5: args[3],
             s6: 0,
             s7: 0,
             s8: 0,
