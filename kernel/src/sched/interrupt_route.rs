@@ -101,7 +101,13 @@ pub fn interrupt_route(intid: u32) -> Option<RendezvousId> {
 /// it.
 ///
 /// Name: ratified 2026-10-27 (#2797).
+// Never inlined: each trap decoder calls this on its external-interrupt arm, and riscv64's
+// `riscv64_trap_body` is counted in `script/fastpath-footprint`'s `system_call_entry`, which a
+// system call pays on every trap. Inlined there, this function's wake, trace and statistics code
+// added 354 bytes (608 -> 962) to a path that no system call runs. The call it costs an interrupt
+// is the call it already made before LLVM started inlining it.
 #[doc(alias = "irq")]
+#[inline(never)]
 pub fn interrupt_notify(ep: RendezvousId) {
     // Counted for `vmstat`'s `in` column.
     crate::machine_statistics::interrupt();
