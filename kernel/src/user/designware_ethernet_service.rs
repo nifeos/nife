@@ -67,7 +67,8 @@ pub enum Error {
     /// The tree's `local-mac-address` is all zeros, all ones or multicast, so no station can own
     /// it. Refused rather than replaced by the registers' address, since the tree named one.
     ///
-    /// Name: provisional (milestone 1183's lane, 2026-11-28 UTC).
+    /// Name: provisional (the lane of milestone 1183 (a receive window that does not cap TCP below
+    /// the link rate), 2026-11-28 UTC).
     TreeStationAddressUnusable,
     /// The image carries no `designware_ethernet_control`.
     NoControlProgram,
