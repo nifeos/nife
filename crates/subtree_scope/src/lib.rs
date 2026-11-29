@@ -1,67 +1,104 @@
-//! **What a subtree grant can reach, decided in one place a server links and a prover checks**
-//! (milestone 606 (a directory walk costs what it does on Linux), calef's ruling D, 2026-09-27).
+//! **What a subtree grant reaches, decided in one place that a file server links and a prover
+//! checks.**
 //!
-//! An eligible server confines a client itself, keyed on the badge milestone 599 (a frame per
-//! filesystem client channel) put on `RECEIVE_CAPABILITY`, instead of through `fs_subtree_caretaker`.
-//! Every eligible server resolves every path through [`walk`] and every handle through [`admit`].
-//! The Kani harnesses at the bottom prove that a step is one name, a walk never widens, follows a
-//! symbolic link or crosses a mount, and a bound badge reaches only its own root and the handles it
-//! minted, ever after. `..` and `.` are never names ([`is_name`]), and a file reached by a hard link
-//! inside the grant is inside it. See notes/walk-cost.md, which covers the hard cases.
-
+//! A subtree grant is a directory and everything a path can reach beneath it. A file server that
+//! confines its clients resolves every path through [`walk`] and every handle through [`admit`],
+//! so the rule lives here once instead of in each server. The crate touches no filesystem: the
+//! server supplies a `lookup` closure, and the crate decides what each answer allows.
+//!
+//! Three things never count as beneath the grant's root:
+//!
+//! - `..` and `.`. Neither is a name ([`is_name`]), so a path only ever goes down.
+//! - A symbolic link, on the way or at the end. A server that wants links followed inside a grant
+//!   needs a policy this crate does not have.
+//! - A mount point. A grant covers one filesystem.
+//!
+//! A hard link is a second name for a file, and a file that a name inside the grant reaches is
+//! inside the grant. This is the Unix rule, and it suits a grant whose authority is over names. A
+//! directory has no hard links, so no hard link leads a walk out of the grant.
+//!
+//! Each request reaches the server with a badge, a number that tells it which client channel sent
+//! the request. A [`Bindings`] table records what each badge is: open, bound to a directory,
+//! sync-only or revoked. A bound client reaches its root and the handles it minted, and nothing
+//! else. An open client binds the others, and a revoked badge never becomes open again.
+//!
+//! The Kani harnesses at the end of this file prove six facts. Each step of a walk is one name.
+//! A walk asks for every component in order. A walk never widens its rights, follows a symbolic
+//! link or crosses a mount. A bound badge reaches only its own root and handles. No sequence of
+//! binds and unbinds opens a badge again. A badge past the end of the table is never open.
+//!
+//! Each [`Refusal`] answers with one POSIX (Portable Operating System Interface) error number:
+//!
+//! | Refusal | errno | Value |
+//! |---|---|---|
+//! | [`Refusal::Malformed`] | `EINVAL` | 22 |
+//! | [`Refusal::NotFound`] | `ENOENT` | 2 |
+//! | [`Refusal::NotADirectory`] | `ENOTDIR` | 20 |
+//! | [`Refusal::IsADirectory`] | `EISDIR` | 21 |
+//! | [`Refusal::Narrowed`], [`Refusal::Refused`] | `EPERM` | 1 |
+//! | [`Refusal::Symlink`] | `ELOOP` | 40 |
+//! | [`Refusal::MountCrossing`] | `EXDEV` | 18 |
+//! | [`Refusal::NotYours`] | `EBADF` | 9 |
+//!
 //! # BUGS
 //!
-//! - A badge is a window and a grant at once (§230 (badged endpoint capabilities)): a revoked badge
-//!   handed to a new client while its old holder lives reaches the new grant. The progenitor frees
-//!   a window only at reap, after the holder is dead; nothing here can check that.
-//! - The proof is bounded ([`PROOF_PATH_BYTES`], [`PROOF_BADGES`], [`PROOF_OPERATIONS`]); that no loop
-//!   behaves differently past the bounds is an argument, not a proof.
+//! - A badge names a client channel and a grant at once, and this crate cannot see when a
+//!   channel's holder exits. The caller must not hand a revoked badge to a new client while its
+//!   old holder can still send, or the old holder reaches the new grant.
+//! - The proofs are bounded. Paths run to [`PROOF_PATH_BYTES`] bytes over `/`, `.`, a letter and
+//!   the zero byte; the table holds [`PROOF_BADGES`] badges; a sequence runs to
+//!   [`PROOF_OPERATIONS`] binds and unbinds. No loop here changes its behavior past these bounds,
+//!   but that claim rests on reading the code, not on a proof.
 //!
-//! Name: provisional 2026-09-27 (milestone 606's lane, ruling D). calef names crates.
+//! Name: provisional 2026-09-27 (UTC).
 
 #![no_std]
 
 use file_system_contract::directory::{self, Rights};
 use file_system_contract::file_system::ROOT;
 
-/// Why a path or a request was refused. Each maps to one errno at the server's boundary
-/// ([`Refusal::errno`]); the crate itself speaks no wire.
+/// The README's example, compiled and run as a doctest.
+#[cfg(doctest)]
+#[doc = include_str!("../README.md")]
+struct ReadmeExample;
+
+/// Why the crate refuses a path or a request. Each refusal maps to one error number at the
+/// server's boundary ([`Refusal::errno`]); the crate itself speaks no wire format.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Refusal {
-    /// A component that is not a name: empty, `.`, `..`, or containing a `/` or a NUL. `EINVAL`.
+    /// A component that is not a name: empty, `.`, `..`, or holding a `/` or a zero byte. `EINVAL`.
     Malformed,
     /// No such name, or a directory the grant may not walk into. `ENOENT`: a holder that may not
     /// look must not learn that the name is there.
     NotFound,
     /// A step that should be a directory is a file. `ENOTDIR`.
     NotADirectory,
-    /// A step would carry less than it was asked for. `EPERM`, the refusal `OPENDIR` gives under §47 (a directory
-    /// capability carries six rights).
+    /// A step would carry fewer rights than the caller asked for. `EPERM`, the answer a directory
+    /// open gives when the rights it holds cannot cover the rights it asks for.
     Narrowed,
-    /// A symbolic link, which a grant never follows. `ELOOP`, the errno POSIX's `O_NOFOLLOW`
+    /// A symbolic link, which a grant never follows. `ELOOP`, the error number `O_NOFOLLOW`
     /// answers with.
     Symlink,
     /// A mount point, which a grant never crosses. `EXDEV`.
     MountCrossing,
-    /// A verb that wants a file was pointed at a directory. `EISDIR`.
+    /// A verb that wants a file landed on a directory. `EISDIR`.
     ///
     /// Name: ratified 2026-11-20 (UTC).
     IsADirectory,
-    /// A handle this badge did not mint, or a badge that has been revoked. `EBADF`.
+    /// A handle this badge did not mint, or a revoked badge. `EBADF`.
     NotYours,
-    /// A binding change asked for by a caller that may not make one, or of a badge that cannot
-    /// take it. `EPERM`.
+    /// A binding change that the caller may not make, or that the badge cannot take. `EPERM`.
     Refused,
 }
 
 impl Refusal {
-    /// The errno the file-service contract answers with.
+    /// The error number the file-service contract answers with.
     ///
     /// The numbers are the contract's own constants where it names them
     /// ([`directory::EINVAL`], [`directory::ENOTDIR`], [`directory::EISDIR`], [`directory::EPERM`] and
     /// [`file_system_contract::verb::file_grant::EBADF`]), so a change there reaches this table. The
-    /// contract carries no constant for `ENOENT`, `ELOOP` or `EXDEV`, and those three are the
-    /// Linux numbers written here, which is the numbering the whole contract uses.
+    /// contract carries no constant for `ENOENT`, `ELOOP` or `EXDEV`. This function writes the Linux
+    /// numbers for those three, the numbering the whole contract uses.
     pub const fn errno(self) -> i32 {
         match self {
             Refusal::Malformed => directory::EINVAL,
@@ -91,8 +128,8 @@ pub enum NodeKind {
     MountPoint,
 }
 
-/// **Whether `component` is one name**: non-empty, not `.` or `..`, and free of `/` and NUL. The only
-/// way down a tree is a name, so this is what keeps a path from going up or sideways.
+/// **Whether `component` is one name**: non-empty, not `.` or `..`, and free of `/` and the zero
+/// byte. The only way down a tree is a name, so this check keeps a path from going up or sideways.
 pub fn is_name(component: &[u8]) -> bool {
     !component.is_empty()
         && component != b"."
@@ -101,8 +138,9 @@ pub fn is_name(component: &[u8]) -> bool {
         && !component.contains(&0)
 }
 
-/// **Every component of `path` is a name**, checked before any is resolved, so a malformed path is
-/// refused whatever the tree holds and never gives an answer that depends on how far a walk got.
+/// **Every component of `path` is a name.** A walk checks this before it resolves any component,
+/// so it refuses a malformed path whatever the tree holds, and the answer never depends on how far
+/// a walk got.
 pub fn check_path(path: &[u8]) -> Result<(), Refusal> {
     if path.split(|&b| b == b'/').all(is_name) {
         Ok(())
@@ -117,13 +155,14 @@ pub fn check_path(path: &[u8]) -> Result<(), Refusal> {
 /// Each step is exactly the hop-by-hop `OPENDIR` a client could have sent: it needs `DESCEND` on
 /// its parent ([`Refusal::NotFound`] without it), it must be a directory (a file is
 /// [`Refusal::NotADirectory`], a symbolic link [`Refusal::Symlink`], a mount point
-/// [`Refusal::MountCrossing`]), and it carries `parent & (DESCEND | requested_rights)`, refused as
-/// [`Refusal::Narrowed`] if that is less than it asked for. `requested_rights` is a `u64` of rights
-/// bits added to `DESCEND` at every step, so no server can build a walk whose steps cannot be
-/// walked on from.
-/// Bits of `requested_rights` outside the contract's rights are dropped by the comparison, so they
-/// neither widen nor refuse a step. `lookup` is the server's and the only thing here that touches the
-/// filesystem: it finds a name in a directory and says what it is, and its own errors pass through.
+/// [`Refusal::MountCrossing`]), and it carries `parent & (DESCEND | requested_rights)`. When that
+/// is less than the step asked for, the walk refuses with [`Refusal::Narrowed`]. `requested_rights`
+/// is a `u64` of rights bits that every step adds to `DESCEND`, so no server can build a walk that
+/// strands itself on a step it cannot descend from.
+/// The comparison drops bits of `requested_rights` outside the contract's rights, so they neither
+/// widen nor refuse a step. `lookup` belongs to the server and is the only thing here that touches
+/// the filesystem: it finds a name in a directory and says what it is, and its own errors pass
+/// through.
 ///
 /// # Examples
 ///
@@ -147,7 +186,7 @@ pub fn check_path(path: &[u8]) -> Result<(), Refusal> {
 /// assert_eq!((node, last), (2, &b"x"[..]));
 ///
 /// assert_eq!(walk(0, all, b"s/x", directory::rights::READ, lookup).unwrap_err(), Refusal::Symlink);
-/// let read_only = Rights::root(directory::rights::DESCEND | directory::rights::READ); // cannot be narrowed into WRITE
+/// let read_only = Rights::root(directory::rights::DESCEND | directory::rights::READ); // no WRITE to carry
 /// let narrowed = walk(0, read_only, b"a/x", directory::rights::WRITE, lookup);
 /// assert_eq!(narrowed.unwrap_err(), Refusal::Narrowed);
 /// ```
@@ -198,8 +237,8 @@ pub fn check_landing(kind: NodeKind, want_directory: bool) -> Result<(), Refusal
 /// What one badge is to a server.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Binding {
-    /// Never bound. The badge carries the endpoint's whole authority, as every badge did before
-    /// ruling D; caretakers hold such badges, and the unbadged value 0 is always this.
+    /// Never bound. The badge carries the endpoint's whole authority. The unbadged value 0 is
+    /// always this, and a supervisor that hands out grants holds such a badge.
     ///
     /// Name: ratified 2026-11-20 (UTC).
     Unbound,
@@ -209,17 +248,17 @@ pub enum Binding {
         /// The server's handle for the granted directory.
         root: u64,
     },
-    /// **May sync and do nothing else** (milestone 805 (`reboot` at the prompt), the
-    /// sync-only capability). It names no directory, so every handle is refused; the server
-    /// answers `SYNC` for it and refuses every other verb before a handle is read. Bound by
-    /// [`Bindings::bind_sync_only`], taken back by [`Bindings::unbind`] like any grant.
+    /// **May sync and do nothing else**, for a client that only needs the server to write its
+    /// caches out, such as one about to restart the machine. It names no directory, so [`admit`]
+    /// refuses every handle; the server answers `SYNC` for it and refuses every other verb before
+    /// it reads a handle. [`Bindings::bind_sync_only`] binds it, and [`Bindings::unbind`] takes it
+    /// back like any grant.
     ///
-    /// Name: ratified 2026-10-06 (calef, #1783: "Approve sync for the file-server
-    /// request and its capability, and flush for the device cache only.").
+    /// Name: ratified 2026-10-06 (UTC, #1783).
     SyncOnly,
-    /// Was bound, and the grant was taken back. It reaches nothing. It never becomes
-    /// [`Binding::Unbound`] again, which is the property that makes revocation mean anything: a badge
-    /// that fell back to the whole endpoint's authority on revocation would be a widening.
+    /// Bound once, and the grant taken back since. It reaches nothing. It never becomes
+    /// [`Binding::Unbound`] again, and that property gives revocation its meaning: a badge that fell
+    /// back to the whole endpoint's authority on revocation would widen.
     Revoked,
 }
 
@@ -231,10 +270,10 @@ pub enum Binding {
 pub struct Handle(pub u64);
 
 /// **The handle a request under `badge` may use**, or why not. `requested` is the handle the
-/// client sent, as a [`Handle`] so it cannot be passed where the badge goes, and `owner` is the
+/// client sent, as a [`Handle`] so that no caller can swap it with the badge, and `owner` is the
 /// badge that minted it (`None` when no such handle is open).
 ///
-/// An open badge passes every handle through untouched, as the server always has. A bound badge's
+/// An open badge passes every handle through untouched. A bound badge's
 /// `ROOT` becomes its grant's root, and any other handle must be one it minted. A revoked badge
 /// reaches nothing.
 pub fn admit(
@@ -256,9 +295,8 @@ pub fn admit(
 
 /// **Every badge's binding**, for a server with `B` client windows. Badge `b` is index `b`. A
 /// nonzero badge at or past `B` is one the server has no window for, and it is [`Binding::Revoked`]:
-/// it reaches nothing (calef's ruling, 2026-10-03, recorded as an amendment to §230). Only badge 0
-/// is the unbadged value, so a boundary that does not know a badge refuses it rather than handing
-/// it the whole endpoint.
+/// it reaches nothing. Only badge 0 is the unbadged value, so a boundary that does not know a
+/// badge refuses it rather than handing it the whole endpoint.
 ///
 /// # Examples
 ///
@@ -278,8 +316,8 @@ pub fn admit(
 /// assert_eq!(admit(table.binding(2), 2, Handle(ROOT), None), Err(Refusal::NotYours));
 /// ```
 ///
-/// A badge's slot is the badge itself, compared as a `u64`, so a badge past a machine word is never
-/// folded onto a low slot, whatever the target's pointer width.
+/// A badge's slot is the badge itself, compared as a `u64`, so a badge past a machine word never
+/// folds onto a low slot, whatever the target's pointer width.
 #[derive(Clone, Copy, Debug)]
 pub struct Bindings<const B: usize> {
     state: [Binding; B],
@@ -299,9 +337,9 @@ impl<const B: usize> Bindings<B> {
         }
     }
 
-    /// The table slot for `badge`, or `None` for a badge with no slot. The comparison is made in
-    /// `u64` space, so a badge past `usize`'s range on a 32-bit target is `None` rather than folded
-    /// onto a low slot. [`Bindings::bind`] and [`Bindings::unbind`] refuse `None` as they refuse
+    /// The table slot for `badge`, or `None` for a badge with no slot. The comparison runs in
+    /// `u64` space, so a badge past `usize`'s range on a 32-bit target is `None` rather than a low
+    /// slot. [`Bindings::bind`] and [`Bindings::unbind`] refuse `None` as they refuse
     /// slot 0, so it can change nothing; [`Bindings::binding`] answers for it.
     fn index(badge: u64) -> Option<usize> {
         usize::try_from(badge).ok().filter(|&i| i < B)
@@ -332,8 +370,8 @@ impl<const B: usize> Bindings<B> {
     /// **Bind `badge` to the directory handle `root`**, asked for by a caller whose own badge is
     /// `caller`. Only an open caller may bind, because only an open caller already holds everything
     /// a binding could hand out; a bound caller binding a badge to a handle outside its grant would
-    /// be a way out of it. Badge 0 cannot be bound (it is the unbadged value), and a badge already
-    /// bound cannot be bound again without being revoked first.
+    /// be a way out of it. Nobody binds badge 0 (it is the unbadged value), and a badge already
+    /// bound takes a new binding only after an unbind revokes it.
     pub fn bind(&mut self, caller: u64, badge: u64, root: u64) -> Result<(), Refusal> {
         if self.binding(caller) != Binding::Unbound {
             return Err(Refusal::Refused);
@@ -343,12 +381,11 @@ impl<const B: usize> Bindings<B> {
         Ok(())
     }
 
-    /// **Make `badge` sync-only** (milestone 805), asked for by a caller whose own badge is
-    /// `caller`: [`Bindings::bind`]'s rules, with no directory. A badge already bound either way
-    /// cannot be bound again without being revoked first.
+    /// **Make `badge` sync-only**, asked for by a caller whose own badge is `caller`:
+    /// [`Bindings::bind`]'s rules, with no directory. A badge already bound either way takes a new
+    /// binding only after an unbind revokes it.
     ///
-    /// Name: ratified 2026-10-06 (calef, #1783: "Approve sync for the file-server
-    /// request and its capability, and flush for the device cache only.").
+    /// Name: ratified 2026-10-06 (UTC, #1783).
     pub fn bind_sync_only(&mut self, caller: u64, badge: u64) -> Result<(), Refusal> {
         if self.binding(caller) != Binding::Unbound {
             return Err(Refusal::Refused);
@@ -394,7 +431,7 @@ mod proofs {
     use super::*;
 
     /// A symbolic path of up to [`PROOF_PATH_BYTES`] bytes over the alphabet that matters: `/`, `.`, a
-    /// letter and NUL.
+    /// letter and the zero byte.
     fn any_path(buf: &mut [u8; PROOF_PATH_BYTES]) -> &[u8] {
         let len: usize = kani::any();
         kani::assume(len <= PROOF_PATH_BYTES);
@@ -406,9 +443,9 @@ mod proofs {
         &buf[..len]
     }
 
-    /// **Every step a walk takes is one name.** Whatever `lookup` is shown, it is only ever asked
-    /// for a non-empty name that is not `.` or `..` and has no `/` or NUL in it; so no path goes
-    /// up, and none names two things at once.
+    /// **Every step a walk takes is one name.** Whatever `lookup` answers, the walk only ever asks
+    /// it for a non-empty name that is not `.` or `..` and holds no `/` or zero byte; so no path
+    /// goes up, and none names two things at once.
     /// Falsification: replayable `crates/subtree_scope/falsifications/proofs.a_step_is_one_name.patch`
     #[kani::proof]
     #[kani::unwind(7)]
@@ -564,8 +601,8 @@ mod proofs {
         );
     }
 
-    /// **A badge the table has no slot for is never open, whatever has been bound** (calef's
-    /// ruling of 2026-10-03). Only badge 0 is the unbadged value; a nonzero badge at or past
+    /// **A badge the table has no slot for is never open, whatever the table binds.** Only badge
+    /// 0 is the unbadged value; a nonzero badge at or past
     /// `B` reaches nothing, and no binding or unbinding changes that.
     /// Falsification: replayable `crates/subtree_scope/falsifications/proofs.a_badge_with_no_window_is_never_open.patch`
     #[kani::proof]
@@ -782,7 +819,7 @@ mod tests {
         assert_eq!(
             t.binding(0),
             Binding::Unbound,
-            "badge 0 stays the caretaker's"
+            "badge 0 stays open"
         );
         assert_eq!(admit(t.binding(0), 0, Handle(7), None), Ok(7));
         t.bind(0, 3, 40).unwrap();
@@ -803,7 +840,7 @@ mod tests {
     }
 
     /// `requested_rights` that already name `DESCEND` still carry it: the walk adds `DESCEND`
-    /// to what it asks for, it does not toggle it, so the next step can be walked from.
+    /// to what it asks for and does not toggle it, so the next step can descend again.
     #[test]
     fn requested_rights_that_name_descend_itself_still_carry_it() {
         let all = Rights::root(directory::rights::ALL);
