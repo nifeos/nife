@@ -2569,7 +2569,9 @@ jobs:
     name: crate probes (fifty crates.io crates build against nife std)
     runs-on: ubuntu-26.04
     needs: gate
-    if: ${{ !cancelled() && needs.gate.outputs.run != 'false' && needs.gate.outputs.prose != 'true' && (github.event_name == 'merge_group' || github.event_name == 'push' || needs.gate.outputs.heavy != 'false') }}
+    # Not behind the `heavy` flag: the `scope` step below decides instead, on a pull request as in a
+    # merge group, so a pull request that changes std's inputs learns it before the queue does.
+    if: ${{ !cancelled() && needs.gate.outputs.run != 'false' && needs.gate.outputs.prose != 'true' }}
     # 25 minutes is the 20-minute budget plus margin (calef, 2026-10-03
     # UTC). Any derivation above that argues for a longer bound predates it and describes a job
     # that no longer fits; `helpers/job-budget.py` is the rule and `script/lint` holds it.
@@ -2581,10 +2583,14 @@ jobs:
         id: checkout_first_1
         timeout-minutes: 2
         continue-on-error: true  # outcome: re-raised
+        with:
+          fetch-depth: 0
 
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
         timeout-minutes: 3
         if: steps.checkout_first_1.outcome != 'success'
+        with:
+          fetch-depth: 0
       # A merge group runs no draft gate job, so this job asks the gate's prose question
       # itself; a prose-only group skips every step below (helpers/prose_only.py, MERGE GROUPS).
       - name: In a merge group, is this change prose that no build or test reads?
@@ -2593,7 +2599,39 @@ jobs:
         env:
           BASE_SHA: ${{ github.event.merge_group.base_sha }}
         run: python3 helpers/prose_only.py merge-group "$BASE_SHA"
+      # A required check, ruled 2026-11-30 (UTC), that runs only when the patched `std` or the crates
+      # that define its system call interface change. Those are what `cargo xtask std-src` builds the
+      # farm from, the inputs xtask/src/farm/stamp.rs hashes: the overlay, the farm's own code, the
+      # target specs, the vendored heap, the toolchain pin, and each crate whose file it copies into
+      # `std` verbatim (xtask/src/farm/copied.rs; `moho_abi` first). A copied crate still under
+      # `crates/` is watched as a path; one that has moved out is watched by its pin's line in
+      # Cargo.lock. `entropy_backend`, which every probe links, and this job's script and workflow
+      # complete the list. The step reads the package names from copied.rs, so a crate added there is
+      # watched without an edit here. A diff that fails leaves `skip` unset, so the job runs; a push
+      # to `main` always runs it.
       - if: steps.merge-group-gate.outputs.skip != 'true'
+        name: On a pull request or in a merge group, does it touch std's inputs?
+        id: scope
+        env:
+          BASE_SHA: ${{ github.event.pull_request.base.sha || github.event.merge_group.base_sha }}
+        run: |
+          case "${{ github.event_name }}" in pull_request | merge_group) ;; *) exit 0 ;; esac
+          packages="$(sed -n 's/^ *package: "\([a-z0-9_]*\)",$/\1/p' xtask/src/farm/copied.rs)"
+          [ -n "$packages" ] || { echo "==> crate-probes: read no package from xtask/src/farm/copied.rs; running"; exit 0; }
+          paths="patches/std-nife xtask/src/farm.rs xtask/src/farm targets vendor/talc vendor/talc.pin
+              vendor/talc.divergence.patch rust-toolchain.toml entropy_backend script/crate-probes
+              .github/workflows/ci.yml"
+          pinned=""
+          for package in $packages; do
+              if [ -d "crates/$package" ]; then paths="$paths crates/$package"; else pinned="$pinned|$package"; fi
+          done
+          # shellcheck disable=SC2086  # a list of paths, split on purpose
+          git diff --quiet "$BASE_SHA" HEAD -- $paths || exit 0
+          lock="$(git diff -U0 "$BASE_SHA" HEAD -- Cargo.lock)" || exit 0
+          if [ -n "$pinned" ] && printf '%s\n' "$lock" | grep -qE "^[-+]source = \"git\+[^\"]*/(${pinned#|})\?"; then exit 0; fi
+          echo "skip=true" >> "$GITHUB_OUTPUT"
+          echo "==> crate-probes: neither the patched std nor a crate it copies changed"
+      - if: steps.merge-group-gate.outputs.skip != 'true' && steps.scope.outputs.skip != 'true'
         name: Install the pinned toolchain
         run: helpers/rustup-retry.sh toolchain install
       # Its own job rather than a step in an existing one: it rebuilds the patched `std` and then
@@ -2601,10 +2639,7 @@ jobs:
       # resolve the crates. **Why it is a `ci` row and not `local`** is beside its row in `script/ci-build`'s table (milestone 341 (give the
       # three instruments nothing runs a caller), §174 (a caller for each of the three uncalled
       # instruments)).
-      #
-      # BUGS: this is a required check only once the repository ruleset lists it, and that is a
-      # repository setting rather than a file in this tree.
-      - if: steps.merge-group-gate.outputs.skip != 'true'
+      - if: steps.merge-group-gate.outputs.skip != 'true' && steps.scope.outputs.skip != 'true'
         run: helpers/hang_evidence.py run -- script/ci-build crate-probes
       # A hung step leaves this before timeout-minutes discards the job's log (helpers/hang_evidence.py).
       - name: Upload the hang evidence
