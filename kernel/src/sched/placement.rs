@@ -107,9 +107,14 @@ pub(super) fn place_on(target: usize, thread: Unqueued<Thread>) -> Option<usize>
         cpu::current().with_runq(|q| q.push_back(thread));
         None
     } else {
-        // Read before the push gives the token away. SAFETY: a token's thread is live while the
-        // token exists (`Threads::mint_token`), and IPC_TABLES (held) serializes every `Thread`.
-        let tid = unsafe { (*thread.as_ptr()).id };
+        // Read, and the placer noted for the stall report, before the push gives the token away.
+        // SAFETY: a token's thread is live while the token exists (`Threads::mint_token`), and
+        // IPC_TABLES (held) serializes every `Thread`.
+        let tid = unsafe {
+            let t = &mut *thread.as_ptr();
+            t.placed_by = cpu::id() as u8;
+            t.id
+        };
         // The inbox mutual exclusion lock serializes access to the link.
         let mut inbox = cpu::inbox_of(target).lock();
         inbox.push_back(thread);
