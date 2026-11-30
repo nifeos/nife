@@ -431,6 +431,103 @@ def rust_items(text):
                "strays": [(start + n, line, why) for n, line, why in loose], "ad_hoc": ad_hoc}
 
 
+def defined_names(text):
+    """`(defined, blocked)`: every item name one Rust file defines, and those carrying a `///` block.
+
+    Any visibility, since a block may sit on a private item; a macro-generated item is not seen.
+    """
+    defined = {m.group(2) for m in map(_ITEM.match, text.split("\n")) if m}
+    blocked = {it["name"] for it in rust_items(text) if it["block"] is not None and it["name"]}
+    return defined, blocked
+
+
+# ---- a block that claims names beyond the one it sits on ----------------------------------------
+#
+# A block is read for the ONE name it is attached to: provenance lives at the name
+# (nifeos/record:design/naming/provenance.md), and calef rules each name on its own, so each needs
+# its own block for a ruling to land on. A block that claims more ("for the module and every item in
+# it", "(module, `Arch`, `Flag`, `Words`)", "with every constant below") reads as a record to a
+# person and puts none of those names on the worklist, the `strays` failure one level along.
+# `coverage_claims` finds the two shapes the tree writes, in a block's first sentence, where the
+# status and its scope are stated: a quantifier over a kind of item, and a list of backticked items
+# the same file defines with no block of their own. A list item gains its own block and stops
+# counting, so the list may stay as prose; a quantifier names nobody, so it is reworded.
+
+_KIND = r"(?:item|function|constant|type|variant|field|method|row|value|entry point|test)"
+QUANTIFIER = re.compile(
+    rf"\b(?:every|each|all)\s+(?:public\s+)?{_KIND}s?\b"
+    rf"|\bboth\s+(?:\w+\s+)?{_KIND}s\b"
+    r"|\b(?:two|three|four|five|six|seven|eight|nine|ten)\s+(?:\w+\s+)?(?:below|above)\b"
+    rf"|\b{_KIND}s?\s+(?:below|above)\b", re.I)
+_LISTED = re.compile(r"\[?`([A-Za-z_][A-Za-z0-9_]*)!?(?:\(\))?`\]?")
+# What a list continues across, and the words that open a claim rather than a mention. `named for`,
+# `beside`, `as`, `replacing` and `twin of` cite a sibling; `for`, a comma, `(` and `along with` (or
+# `, with`) add one to the names the status covers. Measured on the tree on 2026-11-30 (UTC): these
+# rules found every list a reader finds by hand and no sentence that only cites a sibling.
+_CONTINUES = re.compile(r"^[\s,/]*(?:and\s+)?$")
+_OPENS = re.compile(r"(?:\(|,|(?<!named )\bfor(?: this| the)?|\balong with|,\s*with|\bhere:)\s*$")
+
+
+def lead(text):
+    """A block's first sentence: the status and what it covers."""
+    first = text.split("\n")[0]
+    return re.split(r"(?<=[a-z0-9)\]`'])\.(?:\s|$)", first)[0]
+
+
+def coverage_claims(text, own, unblocked):
+    """What a block's first sentence claims beyond `own`, the name it sits on: a quantifier phrase,
+    or each listed name in `unblocked` (names its file defines with no block of their own)."""
+    first = lead(text)
+    out = [m.group(0) for m in QUANTIFIER.finditer(first)]
+    end, claimed = None, False
+    for m in _LISTED.finditer(first):
+        between = first[end if end is not None else 0:m.start()]
+        if end is None or not _CONTINUES.match(between):
+            claimed = bool(_OPENS.search(between))
+        end = m.end()
+        name = m.group(1)
+        if claimed and name != own and name in unblocked:
+            out.append(f"`{name}`")
+    return out
+
+
+def _selftest():
+    unblocked = {"Arch", "Flag", "Words", "Cell", "require", "gsi_vector"}
+    cases = [
+        ("provisional (module, `Arch`, `Flag`, `Words`), minted 2026-11-30 (UTC) by a lane.",
+         "arguments", ["`Arch`", "`Flag`", "`Words`"]),
+        ("provisional, minted by a lane, for the module, the file and every item in it.",
+         "m", ["every item"]),
+        ("provisional, minted by a lane, with every constant below.", "FixedSlot",
+         ["every constant"]),
+        ("provisional, for this constant and the two below.", "A", ["two below"]),
+        ("provisional, the type and both variants.", "E", ["both variants"]),
+        ("provisional (a milestone), along with [`gsi_vector`] and the entry points below.",
+         "BASE", ["entry points below", "`gsi_vector`"]),
+        # Mentions, not claims: a sibling it is named for or sits beside, an own-name list entry,
+        # a name past the first sentence, and a name that already has its own block.
+        ("provisional, named for `Cell`, the type its other items fill.", "cell", []),
+        ("provisional, to sit beside [`require`] and [`Arch`] as the third.", "x", []),
+        ("provisional (`Arch` for the module).", "Arch", []),
+        ("provisional, minted by a lane. It reads `Words`, `Flag` and every item.", "y", []),
+        ("provisional, with [`Other`].", "z", []),
+        ("provisional, like every new function in this tree until an architect rules.", "f", []),
+        ("ratified 2026-10-18, for both the constant and the contract string `x`.", "S", []),
+    ]
+    for text, own, want in cases:
+        got = coverage_claims(text, own, unblocked)
+        assert sorted(got) == sorted(want), (text, got, want)
+    print("name_provenance: selftest ok")
+
+
+if __name__ == "__main__":
+    import sys
+    if sys.argv[1:] == ["--selftest"]:
+        _selftest()
+    else:
+        sys.exit("usage: name_provenance.py --selftest")
+
+
 # ---- documentation directories -----------------------------------------------------------------
 #
 # §75 (directories under `design/` and `notes/` carry provenance in their own README) already said
