@@ -140,7 +140,7 @@ fn make_parents<D: Disk>(
         }
         node = match transaction.find_node(node.ptr(), name) {
             Ok(found) => found,
-            Err(e) if e.errno == syscall::error::ENOENT => transaction
+            Err(e) if e.errno == ENOENT => transaction
                 .create_node(
                     node.ptr(),
                     name,

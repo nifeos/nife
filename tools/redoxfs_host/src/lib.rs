@@ -16,7 +16,7 @@ use std::time::{SystemTime, UNIX_EPOCH};
 use file_system_contract::extended_attribute;
 use globally_unique_identifier_partition_table::PartitionTable;
 use redoxfs::{BLOCK_SIZE, Disk, DiskFile, FileSystem, Node, Transaction, TreeData, TreePtr};
-use syscall::error::{EIO, Error};
+use syscall::error::{EIO, ENOENT, Error};
 use uuid::Uuid;
 
 /// Public so the recovery test can read an attribute back off the host file the extract wrote. The
