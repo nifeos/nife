@@ -1620,7 +1620,10 @@ PY
 # and the two states are the whole rule. A manifest that drops the line without an entry fails
 # here, so "publishable" is never implicit: a crate becomes releasable by a diff that touches the
 # allowlist, which is a reviewable event, and a stale entry (a crate that no longer exists) fails
-# too, because a list nobody prunes stops meaning anything. helpers/crate_release.py reads the
+# too, because a list nobody prunes stops meaning anything. A crate that has left for its own
+# repository is no longer under `crates/`, and its release workflow, not this tree, publishes it;
+# its entry stands while the root Cargo.lock still resolves it from that repository or from
+# crates.io, and is stale once nothing here uses it. helpers/crate_release.py reads the
 # same file for script/metrics' stage column; this check is what keeps its reading true.
 echo "==> the publish allowlist"
 # lint-scope: code
@@ -1637,10 +1640,19 @@ if not allowlist_path.is_file():
 entries = [line.split('#')[0].strip() for line in allowlist_path.read_text().splitlines()]
 entries = [e for e in entries if e]
 crates = sorted(p.parent.name for p in Path('crates').glob('*/Cargo.toml'))
+# The crates that have left: each package the root Cargo.lock resolves from its own repository in
+# the organization the crates moved to, or from crates.io once it is published there.
+left = set()
+for package in tomllib.loads(Path('Cargo.lock').read_text()).get('package', []):
+    name, source = package.get('name', ''), package.get('source', '')
+    if (source.startswith(f'git+https://github.com/partsfoundry/{name}?')
+            or source == 'registry+https://github.com/rust-lang/crates.io-index'):
+        left.add(name)
 bad = False
 for entry in entries:
-    if entry not in crates:
-        print(f'lint: {allowlist_path}: {entry} names no crate under crates/ (stale entry)', file=sys.stderr)
+    if entry not in crates and entry not in left:
+        print(f'lint: {allowlist_path}: {entry} names no crate under crates/ and no crate the root '
+              'Cargo.lock resolves from its own repository or crates.io (stale entry)', file=sys.stderr)
         bad = True
 allowlisted = set(entries)
 for crate in crates:
