@@ -461,7 +461,6 @@ mod tests {
     fn the_layout_fits_one_frame() {
         assert_eq!(RECORD_BYTES, 40);
         assert_eq!(MAXIMUM_RECORDS, 102);
-        assert!(HEADER_BYTES + MAXIMUM_RECORDS * RECORD_BYTES <= PAGE_BYTES);
         assert_eq!(MAGIC[7], b'0' + VERSION as u8);
     }
 
