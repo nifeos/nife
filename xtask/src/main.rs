@@ -23,6 +23,7 @@ use std::process::ExitCode;
 use std::sync::atomic::{AtomicBool, Ordering};
 
 mod archive;
+mod arguments;
 mod basalt;
 mod base_image;
 mod bench;

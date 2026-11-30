@@ -19,6 +19,7 @@ use crate::archive::{
     has_initial_ramdisk_riscv64, has_initial_ramdisk_x86, initial_ramdisk_path,
     riscv64_initial_ramdisk_path, x86_initial_ramdisk_path,
 };
+use crate::arguments::{Flag, Words};
 use crate::disk::{
     disk_path, mkblankdisk, mkdisk, mkgptdisk, mknvmedisk, mkredoxfs, mkredoxfs_crash,
     nvme_disk_path, redoxfs_server_build,
@@ -121,6 +122,18 @@ impl ArchLegs {
     }
 }
 
+/// Every word `test` reads. `--arch` is a list here, parsed by [`ArchLegs::parse_list`].
+const TEST_FLAGS: &[Flag] = &[
+    Flag::Value("--arch"),
+    Flag::Switch("--host-only"),
+    Flag::Switch("--no-host"),
+    Flag::Switch("--hvf"),
+    Flag::Value("--cpu"),
+    Flag::Value("--test"),
+    Flag::Value("--repeat"),
+    Flag::Value("--image"),
+];
+
 /// Host tests first, then each architecture's kernel under QEMU, the boot tour on a screen and the
 /// post-run image checks; true when all passed. The host crates fail in milliseconds with no
 /// emulator, so they go first (DECISIONS §7 (testing: QEMU harness + host-testable crates)). Flags:
@@ -134,6 +147,13 @@ impl ArchLegs {
 /// (`--hvf`, an `--arch` list, `--no-host`, `--host-only`). See nifeos/record:notes/xtask-test.md for each flag's
 /// reasons.
 pub(crate) fn test() -> bool {
+    // An exception to `Words`' rung, and a foot gun: the flags are checked here but still read
+    // below by scanning, so a flag added there and not to `TEST_FLAGS` is refused at run. That
+    // refusal is loud, which is the direction that matters; the readers stay where they are.
+    if let Err(why) = Words::of_this_run("test", TEST_FLAGS) {
+        eprintln!("{why}");
+        return false;
+    }
     if std::env::args().any(|a| a == "--host-only") {
         return host_pass_alone_passes();
     }

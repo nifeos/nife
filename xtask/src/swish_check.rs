@@ -31,7 +31,7 @@ use crate::archive::{
 use crate::disk::{
     SWISH_CHECK_DISK_MEBIBYTES, disk_path, mkdisk, mkredoxfs_of, redoxfs_server_build,
 };
-use crate::host::{flag_value, workspace_root};
+use crate::host::workspace_root;
 use crate::scanout::{gpu_mon_socket, screendump, sendkey};
 use crate::suite::ArchLegs;
 use crate::uefi::{esp_dir, uefi_image, uefi_image_with};
