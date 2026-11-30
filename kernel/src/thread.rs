@@ -723,7 +723,7 @@ impl Thread {
     /// beyond a null placeholder.
     pub fn boot() -> Self {
         Thread {
-            id: UNNAMED, // named 0 by the table's first insert (see generational_table::Table)
+            id: UNNAMED, // named by the table's insert (see generational_table::Table)
             handshake: thread_wake_handshake::Handshake::on_cpu_now(), // adopted mid-run: standing on its CPU
             #[cfg(feature = "soak_test")]
             last_cpu: u8::MAX,

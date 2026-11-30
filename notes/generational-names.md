@@ -85,8 +85,8 @@ audit may pass over it; §71 says what would promote it. See nifeos/record:notes
 
 ## The details that matter
 
-- **The boot thread is tid 0 by construction**: a fresh table's first insert mints slot 0,
-  generation 0, which packs to 0. That is a property, not a hardcoded key.
+- **The boot thread's id is the name the table returns**: the first insert into the thread table
+  names it, and no code relies on what word that is.
 - **`u64::MAX` can never be minted**: it is `EntryName::NEVER_MINTED`, above. The kernel's
   `cpu::NO_TID` is that word, the "no thread" sentinel, and it is the `UNNAMED` placeholder a
   `Thread` carries between construction and insertion.

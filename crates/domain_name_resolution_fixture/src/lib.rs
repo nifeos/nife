@@ -16,7 +16,7 @@
 //! `name_resolver_fixture`, after the program.
 
 use domain_name_resolution_contract::{reject_code, status};
-use domain_name_system::{Error, Reject};
+use domain_name_system::ReplyError;
 
 /// The zone the test grants its client.
 ///
@@ -74,6 +74,10 @@ const fn case(name: &'static str, status: u8, detail: u8) -> Case {
     }
 }
 
+/// The reject code of every `ReplyError::Malformed`. The name crate lets no other crate build one in a
+/// `const`, so the table spells the code, and a test checks it against `reject_code`.
+const MALFORMED_REJECT_CODE: u8 = 1;
+
 /// The cases, in the order the client asks them. The first resolves, and is the address the
 /// client then connects to.
 ///
@@ -89,20 +93,16 @@ pub const CASES: [Case; 10] = [
     case(
         "forged.nife.test",
         status::REFUSED,
-        reject_code(Reject::IdMismatch),
+        reject_code(ReplyError::IdMismatch),
     ),
     // An address for bank.nife.test, and none for the name asked.
     case(
         "poisoned.nife.test",
         status::REFUSED,
-        reject_code(Reject::NoIpv4Address),
+        reject_code(ReplyError::NoIpv4Address),
     ),
     // An owner that is a compression pointer to itself.
-    case(
-        "loop.nife.test",
-        status::REFUSED,
-        reject_code(Reject::Malformed(Error::PointerForward)),
-    ),
+    case("loop.nife.test", status::REFUSED, MALFORMED_REJECT_CODE),
     // Outside the zone, so never asked.
     case("example.com", status::DENIED, 0),
     // Ends in the zone's text and is not under it.
@@ -130,5 +130,15 @@ mod tests {
                 assert_ne!(a.name, b.name);
             }
         }
+    }
+
+    /// **The table's spelled code for a malformed reply is the contract's.**
+    #[test]
+    fn the_malformed_code_is_the_contracts() {
+        let malformed = domain_name_system::Header::parse(&[]).unwrap_err();
+        assert_eq!(
+            MALFORMED_REJECT_CODE,
+            reject_code(ReplyError::Malformed(malformed))
+        );
     }
 }

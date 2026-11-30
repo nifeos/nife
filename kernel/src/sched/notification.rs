@@ -70,6 +70,7 @@ pub fn create_notification_from(region: u64) -> Result<NotificationId, moho_abi:
     let name = sched
         .notification_table
         .insert_with_name(|_| NotificationPageAddress::new(phys))
+        .ok()
         .map(EntryName::to_bits);
     if name.is_none() {
         crate::memory_region::release_object(

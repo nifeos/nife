@@ -49,6 +49,7 @@ pub(super) fn try_create_rendezvous_from(region: u64) -> Result<RendezvousId, Re
     let Some(name) = sched
         .rendezvous_table
         .insert_with_name(|_| RendezvousPageAddress::new(phys))
+        .ok()
         .map(EntryName::to_bits)
     else {
         crate::memory_region::release_object(region, crate::memory_region::ObjectKind::Rendezvous);

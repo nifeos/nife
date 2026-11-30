@@ -184,22 +184,25 @@ impl Threads {
     ) -> Option<ThreadId> {
         let ptr = crate::arch::mmu::phys_to_virt(page) as *mut Thread;
         let mut built = false;
-        let name = self.table.insert_with_name(|tid| {
-            built = build(tid.to_bits(), ptr);
-            if built {
-                // In place, not in a constructor: this is a fact about the page, and the register
-                // file's `live` flag must be written before anything reads it
-                // (`initialize_fp_state`).
-                //
-                // SAFETY: `ptr` is the start of a page this insert exclusively owns, and `build`
-                // has just written a live `Thread` at it.
-                unsafe { crate::thread::initialize_fp_state(ptr) };
-                // SAFETY: as above; the name is not yet handed to anyone, so nothing else can
-                // reach the table.
-                unsafe { crate::thread::initialize_capability_table(ptr) };
-            }
-            ThreadControlBlockPointer(ptr)
-        })?;
+        let name = self
+            .table
+            .insert_with_name(|tid| {
+                built = build(tid.to_bits(), ptr);
+                if built {
+                    // In place, not in a constructor: this is a fact about the page, and the register
+                    // file's `live` flag must be written before anything reads it
+                    // (`initialize_fp_state`).
+                    //
+                    // SAFETY: `ptr` is the start of a page this insert exclusively owns, and `build`
+                    // has just written a live `Thread` at it.
+                    unsafe { crate::thread::initialize_fp_state(ptr) };
+                    // SAFETY: as above; the name is not yet handed to anyone, so nothing else can
+                    // reach the table.
+                    unsafe { crate::thread::initialize_capability_table(ptr) };
+                }
+                ThreadControlBlockPointer(ptr)
+            })
+            .ok()?;
         if !built {
             // `build` declined (no kernel stack), so the slot never held a Thread. `Table::remove`
             // drops only the stored pointer and bumps the generation; the page is the caller's
@@ -233,7 +236,7 @@ impl Threads {
             unsafe { crate::thread::initialize_capability_table(ptr) };
             ThreadControlBlockPointer(ptr)
         });
-        let name = name.map(EntryName::to_bits);
+        let name = name.ok().map(EntryName::to_bits);
         if let Some(name) = name {
             self.note_peak();
             self.mint_token(name);

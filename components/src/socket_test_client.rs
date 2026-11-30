@@ -19,7 +19,7 @@
 
 use core::sync::atomic::{AtomicU64, Ordering};
 
-use domain_name_system::{Query, Reject, TcpReply};
+use domain_name_system::{Query, ReplyError, TcpReply};
 use driver_process_contract::network_bench_report::Report;
 use moho_abi::rights;
 use network_stack::receive_trace::{Spread, Text};
@@ -121,19 +121,21 @@ const NAME_SERVER_TXID: u16 = 0x384;
 /// a name nobody asked about, and a compression pointer to itself.
 enum Expect {
     Address([u8; 4]),
-    Refused(Reject),
+    Refused(ReplyError),
+    /// Refused as malformed, by a compression pointer that does not point strictly backwards.
+    RefusedPointerForward,
 }
 
 const NAME_SERVER_CASES: [(&str, Expect); 6] = [
     ("packages.nife.test", Expect::Address(NAME_SERVER_IP)),
     ("mirror.nife.test", Expect::Address(NAME_SERVER_IP)),
-    ("nosuch.nife.test", Expect::Refused(Reject::NoSuchName)),
-    ("forged.nife.test", Expect::Refused(Reject::IdMismatch)),
-    ("poisoned.nife.test", Expect::Refused(Reject::NoIpv4Address)),
+    ("nosuch.nife.test", Expect::Refused(ReplyError::NoSuchName)),
+    ("forged.nife.test", Expect::Refused(ReplyError::IdMismatch)),
     (
-        "loop.nife.test",
-        Expect::Refused(Reject::Malformed(domain_name_system::Error::PointerForward)),
+        "poisoned.nife.test",
+        Expect::Refused(ReplyError::NoIpv4Address),
     ),
+    ("loop.nife.test", Expect::RefusedPointerForward),
 ];
 
 /// **The inbound half** (milestone 107). The guest listens on `LISTEN_PORT`; the host reaches it
@@ -379,10 +381,16 @@ fn against_the_name_server() -> u64 {
             Err(stage) => return code(stage),
         };
         match (expect, verdict) {
-            (Expect::Address(want), Ok(answer)) if answer.ipv4_addresses() == [*want] => {
-                resolved.get_or_insert(answer.ipv4_addresses()[0]);
+            (Expect::Address(want), Ok(answer))
+                if answer.ipv4_addresses() == [core::net::Ipv4Addr::from(*want)] =>
+            {
+                resolved.get_or_insert(answer.ipv4_addresses()[0].octets());
             }
             (Expect::Refused(want), Err(got)) if *want == got => {}
+            (
+                Expect::RefusedPointerForward,
+                Err(ReplyError::Malformed(domain_name_system::Error::PointerForward { .. })),
+            ) => {}
             _ => return code(0xF), // the wrong verdict: the lie was believed, or the truth refused
         }
     }
@@ -393,7 +401,7 @@ fn against_the_name_server() -> u64 {
 }
 
 /// One query on socket 0 over TCP: the reply's verdict, or the stage that stopped the exchange.
-fn ask_over_tcp(query: &Query) -> Result<Result<domain_name_system::Answer, Reject>, u64> {
+fn ask_over_tcp(query: &Query) -> Result<Result<domain_name_system::Answer, ReplyError>, u64> {
     if open(OPERATION_OPEN_TCP, SOCKET, 0) != REPLY_OK {
         return Err(0x1);
     }
@@ -407,7 +415,7 @@ fn ask_over_tcp(query: &Query) -> Result<Result<domain_name_system::Answer, Reje
 static mut TCP_REPLY_BUFFER: [u8; 2 + domain_name_system::MAXIMUM_TCP_MESSAGE_BYTES] =
     [0; 2 + domain_name_system::MAXIMUM_TCP_MESSAGE_BYTES];
 
-fn exchange_over_tcp(query: &Query) -> Result<Result<domain_name_system::Answer, Reject>, u64> {
+fn exchange_over_tcp(query: &Query) -> Result<Result<domain_name_system::Answer, ReplyError>, u64> {
     SHARED_FRAME.set_destination(NAME_SERVER_IP, domain_name_system::PORT);
     if on(SOCKET, OPERATION_CONNECT, 0).0 != CONNECT_ESTABLISHED {
         return Err(0x2);
@@ -508,9 +516,11 @@ fn ask_the_host_resolver() -> u64 {
         SHARED_FRAME.payload_read(rlen, &mut reply);
         return match query.accept(&reply[..rlen]) {
             Ok(_) => OK,
-            Err(Reject::NoSuchName | Reject::ServerError(_) | Reject::Truncated) => NO_ANSWER,
-            Err(Reject::IdMismatch) => 0xE013,
-            Err(Reject::NotAResponse) => 0xE014,
+            Err(
+                ReplyError::NoSuchName | ReplyError::ServerError { .. } | ReplyError::Truncated,
+            ) => NO_ANSWER,
+            Err(ReplyError::IdMismatch) => 0xE013,
+            Err(ReplyError::NotAResponse) => 0xE014,
             Err(_) => 0xE015,
         };
     }
