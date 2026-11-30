@@ -50,15 +50,20 @@ pub(crate) fn open_rw(image: &Path) -> Result<FileSystem<DiskFile>, String> {
 /// new (smaller) write, and the result fails to open ("not a RedoxFS image: I/O error"). Removing
 /// the file first makes `mkfs` idempotent, which the phase-2 test flow relies on (it regenerates
 /// the image every run).
+///
+/// # BUGS
+///
+/// - **Under `SOURCE_DATE_EPOCH` the volume id is not unique.** It is derived from the date and the
+///   size, so the three architectures' launch volumes of one build share it. Nothing reads the id
+///   today, and every copy of one shipped image shares it regardless; an installer that wants
+///   distinct volumes has to stamp a fresh id when it writes one to a disk.
 pub fn mkfs(image: &Path, size: u64) -> Result<(), String> {
     let _ = std::fs::remove_file(image); // ignore "not found"; any other error surfaces below
     let disk = DiskFile::create(image, size)
         .map_err(|e| format!("cannot create {}: {e}", image.display()))?;
     let (seconds, nanoseconds) = now()?;
     let created = match source_date_epoch()? {
-        // The volume's id from the date and the size, so two builds agree on it. Nothing reads the
-        // id today; every copy of one shipped image shares it either way, which is this
-        // function's `BUGS` line.
+        // The volume's id from the date and the size, so two builds agree on it (`BUGS`).
         Some(epoch) => {
             let mut bytes = [0u8; 16];
             bytes[..8].copy_from_slice(&epoch.to_le_bytes());
