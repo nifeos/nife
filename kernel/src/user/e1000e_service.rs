@@ -1,14 +1,19 @@
-//! Wiring for `net_stack` over the `e1000e` NIC. The process driving the rings the kernel's
-//! `e1000e` module programs holds two queue pages of BAR0, the DMA region and `net_stack`'s usual
-//! slots, the virtio transport left empty. Where the kernel routed the NIC's interrupt (x86_64's
-//! MSI), it also holds the interrupt in slot 1 and BAR0's first page read-only, to read the cause
-//! register; elsewhere slot 1 stays empty and the stack polls (milestone 1065 (MSI replaces the
+//! Wiring for `net_stack` over the `e1000e` NIC the kernel's `e1000e` module resets. The process
+//! holds the DMA region, BAR0's two queue pages and its first page, from which its data plane
+//! programs both rings and enables receive and transmit, and `net_stack`'s usual slots, the virtio
+//! transport left empty. Where the kernel routed the NIC's interrupt (x86_64's MSI), it also holds
+//! the interrupt in slot 1 and BAR0's first page a second time, read-only, listed to say so; elsewhere
+//! slot 1 stays empty and the stack polls (milestone 1065 (MSI replaces the
 //! interrupt lines on aarch64 and riscv64)). Tests start it through [`start_net_server`], the booted
 //! system through [`start_for_boot`]. See nifeos/record:notes/e1000e.md, "What the server holds".
 //!
 //! # BUGS
 //!
-//! - The ring base registers are on the queue pages, so the IOMMU is the whole DMA confinement.
+//! - The process sets the ring base registers, so the IOMMU is the whole DMA confinement.
+//! - **The process can write all of BAR0's first page**, not only the four control registers its
+//!   data plane uses: the reset bit in `CTRL`, the PHY's management register and the NVM's access
+//!   registers are on the same page. A bug there can reset the device or reconfigure the PHY
+//!   under the kernel; the page is the smallest unit a mapping grants.
 //! - One wiring at a time ([`Absent::Busy`]): a test that keeps its holding blocks every later one.
 //! - **The report word is read as a lease whatever it holds.** `net_stack` sends `BAD_HANDOFF`
 //!   (`0xDEAD_0001`, `components/src/socket_server.rs`) in word 0 when its spawn words do not
@@ -17,8 +22,8 @@
 //!   it the same way.
 
 use ::driver_process_contract::e1000e::{
-    DATA_PLANE_VIRTUAL_ADDRESS, INTERRUPT_CAUSE_VIRTUAL_ADDRESS, RECEIVE_QUEUE_VIRTUAL_ADDRESS,
-    TRANSMIT_QUEUE_VIRTUAL_ADDRESS,
+    CONTROL_REGISTER_VIRTUAL_ADDRESS, DATA_PLANE_VIRTUAL_ADDRESS, INTERRUPT_CAUSE_VIRTUAL_ADDRESS,
+    RECEIVE_QUEUE_VIRTUAL_ADDRESS, TRANSMIT_QUEUE_VIRTUAL_ADDRESS,
 };
 
 use super::*;
@@ -80,9 +85,9 @@ pub struct Wiring {
     pub lease: u32,
 }
 
-/// The windows the server finds on its startup page: the data plane, BAR0's two queue pages, then,
-/// listed only with the interrupt, BAR0's first page.
-const SERVER_WINDOWS: [startup_page_contract::Window; 4] = [
+/// The windows the server finds on its startup page: the data plane, BAR0's two queue pages, BAR0's
+/// first page read/write, then, listed only with the interrupt, BAR0's first page read-only.
+const SERVER_WINDOWS: [startup_page_contract::Window; 5] = [
     startup_page_contract::Window {
         kind: ::driver_process_contract::e1000e::DATA_PLANE_KIND,
         virtual_address: DATA_PLANE_VIRTUAL_ADDRESS,
@@ -96,6 +101,11 @@ const SERVER_WINDOWS: [startup_page_contract::Window; 4] = [
     startup_page_contract::Window {
         kind: ::driver_process_contract::e1000e::TRANSMIT_QUEUE_KIND,
         virtual_address: TRANSMIT_QUEUE_VIRTUAL_ADDRESS,
+        pages: 1,
+    },
+    startup_page_contract::Window {
+        kind: ::driver_process_contract::e1000e::CONTROL_REGISTER_KIND,
+        virtual_address: CONTROL_REGISTER_VIRTUAL_ADDRESS,
         pages: 1,
     },
     startup_page_contract::Window {
@@ -200,9 +210,10 @@ fn bring_up() -> Result<crate::e1000e::Found, Absent> {
 }
 
 const PLANE: usize = ::e1000e::layout::DIRECT_MEMORY_ACCESS_REGION_PAGES as usize;
-const SERVER_MAPS: usize = PLANE + 3 + NET_SERVER_STACK_PAGES as usize;
-/// The server's mappings, and how many of them it holds: the data plane, the two queue tail pages,
-/// its stack, and last BAR0's first page, held only where an interrupt was routed. Built on the new
+const SERVER_MAPS: usize = PLANE + 4 + NET_SERVER_STACK_PAGES as usize;
+/// The server's mappings, and how many of them it holds: the data plane, the two queue pages,
+/// BAR0's first page read/write, its stack, and last BAR0's first page read-only, held only where
+/// an interrupt was routed. Built on the new
 /// thread, because `spawn` refuses a closure over 1 KiB and these mappings are over it. The stack
 /// frames are taken in `spawn_server`, so running out of them fails in the caller.
 ///
@@ -223,23 +234,30 @@ fn server_maps(
     // Device-typed, because a cached or reordered tail write is a frame the device never hears of.
     maps[PLANE] = Mapping {
         va: RECEIVE_QUEUE_VIRTUAL_ADDRESS,
-        phys: bar0 + ::e1000e::RECEIVE_QUEUE_PAGE,
+        phys: bar0 + u64::from(::e1000e::RECEIVE_QUEUE_PAGE),
         flags: Flags::user_device(),
     };
     maps[PLANE + 1] = Mapping {
         va: TRANSMIT_QUEUE_VIRTUAL_ADDRESS,
-        phys: bar0 + ::e1000e::TRANSMIT_QUEUE_PAGE,
+        phys: bar0 + u64::from(::e1000e::TRANSMIT_QUEUE_PAGE),
+        flags: Flags::user_device(),
+    };
+    // The device control, status, receive control and transmit control registers, which the data
+    // plane writes to start the rings and to stop the device.
+    maps[PLANE + 2] = Mapping {
+        va: CONTROL_REGISTER_VIRTUAL_ADDRESS,
+        phys: bar0,
         flags: Flags::user_device(),
     };
     for (k, &phys) in stack.iter().enumerate() {
-        maps[PLANE + 2 + k] = Mapping {
+        maps[PLANE + 3 + k] = Mapping {
             va: USER_STACK_VA - (k as u64 + 1) * FRAME_BYTES,
             phys,
             flags: Flags::user_data(),
         };
     }
-    // Read-only, because the page also holds `CTRL`, whose reset bit a stray store would set; the
-    // cause register it is mapped for clears on a read.
+    // Read-only, since reading the cause register, which clears on a read, is all it is for; its
+    // listing tells the server it holds the interrupt.
     maps[SERVER_MAPS - 1] = Mapping {
         va: INTERRUPT_CAUSE_VIRTUAL_ADDRESS,
         phys: bar0,
