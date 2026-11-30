@@ -640,8 +640,8 @@ dependencies = [
 
 [[package]]
 name = "generational_table"
-version = "0.1.0-pre.6"
-source = "git+https://github.com/partsfoundry/generational_table?rev=1216da7389fec6206b6338195276f4e9e3519634#1216da7389fec6206b6338195276f4e9e3519634"
+version = "0.1.0-pre.7"
+source = "git+https://github.com/partsfoundry/generational_table?rev=bbf46ac44d15f44c0f61b271ab0bacf0bb108ed6#bbf46ac44d15f44c0f61b271ab0bacf0bb108ed6"
 
 [[package]]
 name = "generator"
