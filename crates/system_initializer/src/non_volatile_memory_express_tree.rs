@@ -1,6 +1,6 @@
 //! **The NVMe disk, served in the supervision tree** (milestone 811 (the boot services leave the
 //! kernel), step 3): on a boot whose kernel granted the controller unmounted
-//! ([`BootEndowment::non_volatile_memory_express_disk`]), the progenitor makes the endpoints
+//! ([`Devices::non_volatile_memory_express_disk`]), the progenitor makes the endpoints
 //! between the driver's two processes, the filesystem server, the disk tree and their clients,
 //! and hands the controller to the tree, whose spawners build all four and rebuild any after a
 //! fault. As in [`file_service_tree`](super::file_service_tree), each program's spawner holds its
@@ -157,15 +157,16 @@ const DISK_TREE_MAPS: [Map; 3] = [
 /// **Start the supervision tree with the NVMe driver, the file service and the disk tree in it**,
 /// and the clock service when `clock` is planned, and wait until every one is ready;
 /// [`start_tree`](super::start_tree)'s arm for [`GrantedDisk::NonVolatileMemoryExpress`], whose
-/// disk tree pool is at `tree_pool`.
+/// controller is `disk` and whose disk tree pool is at `tree_pool`.
 ///
 /// Name: provisional, minted 2026-11-29 (UTC) by lane/811-progenitor-nvme-arm.
 #[inline(never)]
 pub(super) fn start_tree(
-    g: &BootEndowment,
+    g: &Endowed,
     memory: u64,
     (fs, table): (&nifefs::Fs<'static>, &str),
     (spawn_endpoint, tree_pool, clock): (u64, u64, Option<&ClockService>),
+    disk: [u64; 3],
     (terminal_endpoint, console): (u64, u64),
 ) -> TreeStarted {
     let endpoints_out = (spawn_endpoint, terminal_endpoint);
@@ -181,13 +182,13 @@ pub(super) fn start_tree(
             terminal_endpoint,
             b"progenitor: no file service (non_volatile_memory_express, redoxfs_server or disk_tree not vouched)\n",
         );
-        drop_capabilities(&g.non_volatile_memory_express_disk);
+        drop_capabilities(&disk);
         capability_delete(tree_pool);
         start_tree_with_clock(memory, (fs, table), endpoints_out, &[], clock);
         return started;
     };
     let endpoints = Endpoints::new(memory);
-    let pages = Pages::slice(g, memory, tree_pool);
+    let pages = Pages::slice(g, disk[2], memory, tree_pool);
     // Taken before the run and the request endpoint are dropped below; spent only once the tree
     // is ready, so a slot is never confirmed on a boot whose disk did not come up.
     let confirmation = pages.boot_slot.map(|(slot, window)| Confirmation {
@@ -195,11 +196,11 @@ pub(super) fn start_tree(
         request: must(badged(endpoints.request, contract::INSTALLER_WINDOW)),
         window,
     });
-    let passed = endpoints.passed(g, &pages);
+    let passed = endpoints.passed(g, disk, &pages);
     let programs = programs((driver, server, disk_tree), &passed, pages.physical_address);
     let built = start_tree_with_clock(memory, (fs, table), endpoints_out, &programs, clock);
     // The tree holds its own copies now. The pools stay, since window slices come from them.
-    drop_capabilities(&g.non_volatile_memory_express_disk);
+    drop_capabilities(&disk);
     pages.drop();
     capability_delete(endpoints.control);
     capability_delete(endpoints.request);
@@ -280,9 +281,8 @@ impl Endpoints {
 
     /// Each program's passed capabilities, `(slot, rights)`, every one with `GRANT` so its spawner
     /// can hand it on.
-    fn passed(&self, g: &BootEndowment, pages: &Pages) -> Passed {
+    fn passed(&self, g: &Endowed, [registers, doorbells, _]: [u64; 3], pages: &Pages) -> Passed {
         use moho_abi::rights::{GRANT, READ, WRITE};
-        let [registers, doorbells, _] = g.non_volatile_memory_express_disk;
         let device = READ | WRITE | GRANT;
         Passed {
             administration: [
@@ -344,8 +344,7 @@ struct Pages {
 }
 
 impl Pages {
-    fn slice(g: &BootEndowment, memory: u64, tree_pool: u64) -> Self {
-        let run = g.non_volatile_memory_express_disk[2];
+    fn slice(g: &Endowed, run: u64, memory: u64, tree_pool: u64) -> Self {
         let window = |w: u64| {
             must(page_slice(
                 run,

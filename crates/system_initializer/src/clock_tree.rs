@@ -49,9 +49,8 @@ const REGISTER_MAPS: [Map; 2] = [
     },
 ];
 
-/// **Which RTC the kernel granted**, probed before this process allocates anything, since a slot
-/// the kernel left empty is one a later retype may land in: one of `real_time_clock`, and the
-/// slot it is in, `None` for [`real_time_clock::NONE`].
+/// **Which RTC the kernel granted**, as the boot information page names it: one of
+/// `real_time_clock`, and the slot it is in, `None` for [`real_time_clock::NONE`].
 ///
 /// Name: provisional, minted 2026-11-29 (UTC) by lane/811-progenitor-clock.
 #[derive(Clone, Copy)]
@@ -61,26 +60,18 @@ pub(super) struct GrantedClock {
 }
 
 impl GrantedClock {
-    /// The kind by which of [`BootEndowment::real_time_clock`]'s slots is filled.
-    pub(super) fn probe(g: &BootEndowment) -> Self {
-        g.real_time_clock
-            .into_iter()
-            .zip([
-                real_time_clock::PL031,
-                real_time_clock::GOLDFISH,
-                real_time_clock::CMOS,
-            ])
-            .find(|&(slot, _)| is_granted(slot))
-            .map_or(
-                Self {
-                    kind: real_time_clock::NONE,
-                    slot: None,
-                },
-                |(slot, kind)| Self {
-                    kind,
-                    slot: Some(slot),
-                },
-            )
+    /// The kind and slot the boot information page names, if it names an RTC.
+    pub(super) fn probe(g: &Endowed) -> Self {
+        g.devices.real_time_clock.map_or(
+            Self {
+                kind: real_time_clock::NONE,
+                slot: None,
+            },
+            |(kind, slot)| Self {
+                kind,
+                slot: Some(slot),
+            },
+        )
     }
 }
 
@@ -98,7 +89,7 @@ pub(super) struct ClockService {
 
 impl ClockService {
     pub(super) fn plan(
-        g: &BootEndowment,
+        g: &Endowed,
         memory: u64,
         (fs, table): (&nifefs::Fs<'static>, &str),
         (clock, terminal_endpoint): (GrantedClock, u64),
@@ -109,7 +100,7 @@ impl ClockService {
                 terminal_endpoint,
                 b"progenitor: no clock service (clock not vouched)\n",
             );
-            drop_capabilities(&g.real_time_clock);
+            drop_capabilities(clock.slot.as_slice());
             return None;
         };
         let propose = must(retype_into_kernel_object_from(
