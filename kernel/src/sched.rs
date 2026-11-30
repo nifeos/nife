@@ -34,6 +34,7 @@ mod process;
 mod region_reaping;
 mod rendezvous;
 mod spawning;
+mod stall_report;
 mod suspension;
 mod switch_decision;
 mod thread_control_block;

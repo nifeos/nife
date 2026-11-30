@@ -5,4 +5,5 @@
 # the only thing that publishes it, and calef has ruled it onto the list. `script/metrics` reads
 # this file for its crate-release stage column through helpers/crate_release.py; this lint is
 # what keeps the file honest while the crates are here.
+file_allocation_table
 generational_table
