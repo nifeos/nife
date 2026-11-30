@@ -29,7 +29,8 @@ use object::Endianness;
 use object::read::elf::{ElfFile64, ProgramHeader};
 use program_table::{Program, job_region_pages};
 
-use crate::host::{flag_value, workspace_root};
+use crate::arguments::{Arch, Flag, Words};
+use crate::host::workspace_root;
 use crate::{RISCV64_TARGET, TARGET, X86_TARGET, profile_dir};
 
 /// Pages one address space costs beyond its image and stack: the thread control block, the
@@ -151,16 +152,26 @@ pub(crate) fn rows(
 
 /// `cargo xtask region-check [--arch aarch64|riscv64|x86_64] [--no-build]`.
 pub(crate) fn region_check() -> bool {
-    let (target, arch) = match flag_value("--arch").as_deref() {
-        None | Some("aarch64") => (TARGET, "aarch64"),
-        Some("riscv64") => (RISCV64_TARGET, "riscv64"),
-        Some("x86_64") => (X86_TARGET, "x86_64"),
-        Some(other) => {
-            eprintln!("region-check: --arch {other} is not aarch64, riscv64 or x86_64");
+    let flags = [Flag::Value("--arch"), Flag::Switch("--no-build")];
+    let (arch, build) = match Words::of_this_run("region-check", &flags).and_then(|words| {
+        let arch = words
+            .arch()
+            .map_err(|why| format!("region-check: --arch {why}"))?;
+        Ok((arch.unwrap_or(Arch::Aarch64), !words.has("--no-build")))
+    }) {
+        Ok(read) => read,
+        Err(why) => {
+            eprintln!("{why}");
             return false;
         }
     };
-    if !std::env::args().any(|a| a == "--no-build") && !crate::archive::build_programs(target) {
+    let target = match arch {
+        Arch::Aarch64 => TARGET,
+        Arch::Riscv64 => RISCV64_TARGET,
+        Arch::X86_64 => X86_TARGET,
+    };
+    let arch = arch.name();
+    if build && !crate::archive::build_programs(target) {
         eprintln!("region-check: building the programs failed");
         return false;
     }
