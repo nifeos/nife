@@ -82,7 +82,7 @@ fn an_elf_that_asks_to_be_loaded_over_the_kernel_is_refused() {
 #[test_case]
 fn an_elf_that_asks_for_a_writable_executable_page_is_refused() {
     let image = forged_elf(
-        address_space_layout::IMAGE_BASE_VIRTUAL_ADDRESS,
+        moho_abi::layout::IMAGE_BASE_VIRTUAL_ADDRESS,
         static_elf::READABLE | static_elf::WRITABLE | static_elf::EXECUTABLE,
     );
 
@@ -104,9 +104,7 @@ fn an_elf_that_asks_for_a_writable_executable_page_is_refused() {
 /// half a gigabyte, so reaching `AddressSpace::new` would have reported running out of memory.
 #[test_case]
 fn an_image_too_large_for_its_band_is_refused_as_too_large() {
-    use address_space_layout::{
-        IMAGE, IMAGE_BASE_VIRTUAL_ADDRESS, ImagePlacement, PAGE_BYTES, STACK,
-    };
+    use moho_abi::layout::{Error, IMAGE, IMAGE_BASE_VIRTUAL_ADDRESS, PAGE_BYTES, STACK};
 
     let image = forged_elf_sized(
         IMAGE_BASE_VIRTUAL_ADDRESS,
@@ -114,12 +112,18 @@ fn an_image_too_large_for_its_band_is_refused_as_too_large() {
         IMAGE.bytes() + PAGE_BYTES,
     );
 
-    assert_eq!(
-        load(&image, 0, &[]).err(),
-        Some(LoadError::Misplaced(ImagePlacement::TooLarge {
-            image_end_virtual_address: IMAGE.end + PAGE_BYTES,
-            stack_base_virtual_address: STACK.start,
-        })),
+    let refusal = load(&image, 0, &[]).err();
+    assert!(
+        matches!(
+            refusal,
+            Some(LoadError::Misplaced(Error::TooLarge {
+                image_end_virtual_address,
+                stack_base_virtual_address,
+                ..
+            })) if image_end_virtual_address == IMAGE.end() + PAGE_BYTES
+                && stack_base_virtual_address == STACK.start()
+        ),
+        "{refusal:?}",
     );
 }
 
@@ -129,14 +133,18 @@ fn an_image_too_large_for_its_band_is_refused_as_too_large() {
 fn an_image_linked_below_the_image_band_is_refused_as_outside_it() {
     let image = forged_elf(0x40_0000, static_elf::READABLE | static_elf::EXECUTABLE);
 
-    assert_eq!(
-        load(&image, 0, &[]).err(),
-        Some(LoadError::Misplaced(
-            address_space_layout::ImagePlacement::OutsideBand {
-                image_start_virtual_address: 0x40_0000,
-                image_end_virtual_address: 0x40_1000,
-            }
-        )),
+    let refusal = load(&image, 0, &[]).err();
+    assert!(
+        matches!(
+            refusal,
+            Some(LoadError::Misplaced(moho_abi::layout::Error::OutsideBand {
+                start_virtual_address: 0x40_0000,
+                end_virtual_address: 0x40_1000,
+                band: moho_abi::layout::IMAGE,
+                ..
+            }))
+        ),
+        "{refusal:?}",
     );
 }
 
@@ -144,7 +152,7 @@ fn an_image_linked_below_the_image_band_is_refused_as_outside_it() {
 /// into the stack, loads, and its last page is mapped where the image band says.
 #[test_case]
 fn an_image_past_the_old_ceiling_loads() {
-    use address_space_layout::IMAGE_BASE_VIRTUAL_ADDRESS;
+    use moho_abi::layout::IMAGE_BASE_VIRTUAL_ADDRESS;
     const BYTES: u64 = 2 << 20;
 
     let image = forged_elf_sized(
@@ -185,7 +193,7 @@ fn the_initial_ramdisk_holds_a_native_executable() {
 
     assert_eq!(
         e.entry(),
-        address_space_layout::IMAGE_BASE_VIRTUAL_ADDRESS,
+        moho_abi::layout::IMAGE_BASE_VIRTUAL_ADDRESS,
         "linked somewhere unexpected"
     );
 
@@ -245,7 +253,7 @@ fn a_real_elf_from_the_initial_ramdisk_runs_at_el0_and_verifies_itself() {
 /// test fail.
 #[test_case]
 fn the_loader_writes_the_startup_page_read_only() {
-    use address_space_layout::IMAGE_BASE_VIRTUAL_ADDRESS;
+    use moho_abi::layout::IMAGE_BASE_VIRTUAL_ADDRESS;
     use startup_page_contract::{PAGE_VIRTUAL_ADDRESS, StartupPage, Window, WindowKind};
 
     let doorbell = Window {

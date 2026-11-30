@@ -93,9 +93,10 @@ pub(super) fn std_generate_modules() -> bool {
         if let Some(parent) = dst.parent() {
             let _ = std::fs::create_dir_all(parent);
         }
-        // The one generated file that names another workspace crate: inside std the map is a
-        // sibling module, not a crate.
-        let body = body.replace("address_space_layout::", "super::addressmap::");
+        // The one generated file that names another workspace crate (`current_cpu_contract` takes
+        // its page's address from the layout): inside std, `moho_abi` is a sibling module, not a
+        // crate.
+        let body = body.replace("moho_abi::layout::", "super::moho_abi::layout::");
         if let Err(e) = std::fs::write(&dst, body) {
             eprintln!("std-src: cannot write {}: {e}", dst.display());
             return false;
