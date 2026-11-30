@@ -183,9 +183,7 @@ impl GrantedDisk {
     /// What `g` holds, given `mounted_tree`, whose pool slot the kernel grants the disk tree's
     /// pool at on the NVMe arm, its endpoint's slot left empty.
     pub(super) fn probe(g: &Endowed, mounted_tree: Option<MountedTreeGrant>) -> Self {
-        let tree_pool = mounted_tree
-            .map(|t| t.pool)
-            .filter(|&pool| g.granted(pool));
+        let tree_pool = mounted_tree.map(|t| t.pool).filter(|&pool| g.granted(pool));
         if let Some(tree_pool) = tree_pool
             && let Some(disk) = g.devices.non_volatile_memory_express_disk
         {

@@ -68,12 +68,7 @@ pub(super) fn check_table(page: &[u8], table: Option<&[u8]>) -> Result<(), BaseR
 /// mapping and the capability up, and runs [`check_table`]. On a refusal it writes the reason to
 /// the UART ([`refusal_console::say`]) and traps; nothing after it runs.
 #[inline(never)]
-pub(super) fn require_base_digest(
-    g: &Endowed,
-    ut: u64,
-    fs: &nifefs::Fs<'_>,
-    uart_shape: u64,
-) {
+pub(super) fn require_base_digest(g: &Endowed, ut: u64, fs: &nifefs::Fs<'_>, uart_shape: u64) {
     let verdict = read_granted_page(g, ut)
         .and_then(|page| check_table(&page, fs.read(measured_boot::PROGRAM_MEASUREMENTS)));
     if let Err(refusal) = verdict {

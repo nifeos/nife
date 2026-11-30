@@ -437,11 +437,7 @@ fn start_virtual_io_entropy(
                     (rng, moho_abi::rights::WRITE),
                     (ready, moho_abi::rights::WRITE),
                 ],
-                maps: &[(
-                    RNG_DMA_VA,
-                    rng_dma,
-                    moho_abi::address_space::MAP_READ_WRITE,
-                )],
+                maps: &[(RNG_DMA_VA, rng_dma, moho_abi::address_space::MAP_READ_WRITE)],
                 stack_pages: CHILD_STACK_PAGES,
                 ..ChildEndowment::new(Retention::Nothing)
             },
@@ -767,7 +763,11 @@ fn start_system_log(
     }
     // Either way, so none is carried across the login block's peak. Only what was granted: an
     // empty one's slot may hold a retyped object by now.
-    for slot in [g.kernel_ring, g.kernel_ring_cursor, g.kernel_ring_notification] {
+    for slot in [
+        g.kernel_ring,
+        g.kernel_ring_cursor,
+        g.kernel_ring_notification,
+    ] {
         if g.granted(slot) {
             capability_delete(slot);
         }

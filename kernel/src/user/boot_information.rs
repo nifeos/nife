@@ -23,7 +23,8 @@ const FIXED_SLOTS: &[u64] = &[
     0, PAGE_SLOT, 3, 4, 5, 6, 10, 11, 16, 23, 24, 25, 26, 27, 28, 29, 30, 31, 32, 33, 34, 35, 36,
     40, 41,
 ];
-const _: () = assert!(moho_abi::fault::FAULT_RENDEZVOUS_SLOT as usize == CAPABILITY_TABLE_SLOTS - 1);
+const _: () =
+    assert!(moho_abi::fault::FAULT_RENDEZVOUS_SLOT as usize == CAPABILITY_TABLE_SLOTS - 1);
 
 /// More than any one boot grants (a UART, a clock, six virtio devices, an NVMe controller and a
 /// fact); a boot that stages more panics, since the page would lie by omission.

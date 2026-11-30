@@ -1005,12 +1005,16 @@ fn boot_claim_failures((arch, x86): (&str, bool), now: &dyn Fn() -> String) -> V
         _ => None,
     };
     if let Some((instruction, present)) = seed {
-        let named = format!("the boot information page names the CPU's seed instruction, {instruction}");
+        let named =
+            format!("the boot information page names the CPU's seed instruction, {instruction}");
         let none = "the boot information page names no seed instruction";
         let (positive, negative) = if present {
             (named.as_str(), none)
         } else {
-            (none, "the boot information page names the CPU's seed instruction")
+            (
+                none,
+                "the boot information page names the CPU's seed instruction",
+            )
         };
         failed.extend(boot_claim_complaint(
             &now(),

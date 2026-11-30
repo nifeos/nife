@@ -230,11 +230,7 @@ pub(super) fn build_net_stack(
                     moho_abi::rights::WRITE,
                 ),
             ],
-            maps: &[(
-                NET_DMA_VA,
-                net_dma,
-                moho_abi::address_space::MAP_READ_WRITE,
-            )],
+            maps: &[(NET_DMA_VA, net_dma, moho_abi::address_space::MAP_READ_WRITE)],
             stack_pages: NET_STACK_STACK_PAGES,
             ..ChildEndowment::new(Retention::Nothing)
         },
