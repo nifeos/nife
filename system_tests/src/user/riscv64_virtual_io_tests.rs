@@ -731,11 +731,17 @@ fn the_kernel_refuses_a_dma_descriptor_that_escapes_the_drivers_region() {
     let Some(report) = virtual_io_service::start_attacker(blk_image()) else {
         crate::testing::skip!("no virtio disk attached");
     };
-    let refused = sched::ipc_receive(report)[0];
+    let words = sched::ipc_receive(report);
+    let refused = words[0];
     assert_eq!(
         refused, 1,
         "a malicious driver's descriptor pointing at kernel memory was NOT refused: the \
          device could have DMA'd over the kernel",
+    );
+    assert_eq!(
+        words[1] as i64,
+        moho_abi::Error::DeviceRefused as i64,
+        "the escape was refused, but not as the confinement refusal `DeviceRefused`",
     );
 }
 
@@ -746,11 +752,17 @@ fn the_kernel_refuses_an_indirect_descriptor_escape() {
     let Some(report) = virtual_io_service::start_attacker_indirect(blk_image()) else {
         crate::testing::skip!("no virtio disk attached");
     };
-    let refused = sched::ipc_receive(report)[0];
+    let words = sched::ipc_receive(report);
+    let refused = words[0];
     assert_eq!(
         refused, 1,
         "an indirect descriptor whose inner table pointed at kernel memory was NOT refused: \
          the device could have followed it out of the driver's region",
+    );
+    assert_eq!(
+        words[1] as i64,
+        moho_abi::Error::DeviceRefused as i64,
+        "the escape was refused, but not as the confinement refusal `DeviceRefused`",
     );
 }
 

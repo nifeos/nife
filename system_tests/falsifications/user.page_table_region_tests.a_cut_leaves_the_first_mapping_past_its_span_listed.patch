@@ -1,0 +1,25 @@
+Falsifies `system_tests::user::page_table_region_tests::a_cut_leaves_the_first_mapping_past_its_span_listed`.
+
+Architecture: aarch64, riscv64, x86_64
+
+The defect is `SpaceLog::forget_mappings_within` admitting the end of its span, so a cut tombstones
+the record of the first page past the table it took. That page stays mapped through another
+region's tables, but it is no longer listed and the next revoke of its region cannot find it. The
+kernel mutation census found it as a survivor (roadmap 955, part 5).
+
+Expected to fail: `assert!(NEXT_LISTED ..., "the cut forgot the record of {next:#x}, the first page
+past its span, which it never took")`.
+
+diff --git a/kernel/src/revoke.rs b/kernel/src/revoke.rs
+index a54c49c34..edb751ca6 100644
+--- a/kernel/src/revoke.rs
++++ b/kernel/src/revoke.rs
+@@ -122,7 +122,7 @@ impl SpaceLog {
+     fn forget_mappings_within(&mut self, base: u64, span: u64) {
+         for (_, page) in self.log.pages_mut() {
+             for e in page.used_mut() {
+-                if e.is_mapping() && e.va >= base && e.va - base < span {
++                if e.is_mapping() && e.va >= base && e.va - base <= span {
+                     e.phys = 0;
+                 }
+             }

@@ -1,0 +1,25 @@
+Falsifies `system_tests::user::page_table_region_tests::a_map_whose_tables_the_region_cannot_pay_for_is_out_of_memory`.
+
+Architecture: aarch64, riscv64, x86_64
+
+The defect is `memory_region_map` without its `OutOfPageFrames` arm, so a map whose region cannot
+pay for the page tables falls to the catch-all and answers `BadPointer`, as if the address were at
+fault. The kernel mutation census found it as a survivor (roadmap 955, part 5): nothing told the
+two refusals apart.
+
+Expected to fail: `assert_eq!(ANSWER ..., Error::OutOfMemory as i64, "a map the region could not
+pay tables for was not refused as OutOfMemory")`, with `left: -4` and `right: -7`. Confirmed red on
+2026-11-29 (UTC) on aarch64 with `cargo xtask test --arch aarch64 --no-host --image system`.
+
+diff --git a/kernel/src/system_call/memory_region.rs b/kernel/src/system_call/memory_region.rs
+index 15ecc9a7d..b701fbea5 100644
+--- a/kernel/src/system_call/memory_region.rs
++++ b/kernel/src/system_call/memory_region.rs
+@@ -103,7 +103,6 @@ pub(super) fn memory_region_map(region: u64, va: u64) -> Result<i64, Error> {
+         Err(e) => {
+             hold.forget_recorded(root, recorded);
+             Err(match e {
+-                page_tables::MapError::OutOfPageFrames => Error::OutOfMemory,
+                 _ => Error::BadPointer, // misaligned, already mapped, or wrong half
+             })
+         }
