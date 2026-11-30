@@ -918,12 +918,31 @@ const ICR_SELF: u32 = 0b01 << 18;
 /// and polled before writing a new one.
 const ICR_PENDING: u32 = 1 << 12;
 
-/// Wait for any previous IPI to be accepted. The ICR is one register per local APIC, so writing it
-/// while a send is outstanding loses one of the two.
-fn wait_for_ipi_delivery() {
+/// **Write the Interrupt Command Register, which sends an IPI**: wait for the previous send to be
+/// accepted, put `destination` in the high word (none for a shorthand), then write `command` to the
+/// low word, which is what sends it.
+///
+/// **Interrupts are masked for the whole sequence.** The ICR is one register per local APIC, and
+/// interrupt handlers send IPIs too: the tick's timer expiry, a device wake and the reschedule
+/// handler's steal service all call [`send_reschedule`]. One that lands between the two writes
+/// leaves its own destination in the high word, so the low word written after it sends this IPI to
+/// the handler's core and the named core is never told. A reschedule lost that way strands a
+/// thread in the target's inbox until something else pokes that core, which in a boot can be
+/// never. One landing between the wait and the writes would write the ICR while a send is still
+/// outstanding, which loses one of the two. An NMI can still arrive inside, and no NMI handler
+/// sends one (`mmu::serve_shootdown_nmi` and the self-test's read and clear their own bits).
+///
+/// Name: provisional (lane uefi-handover-flake, 2026-11-30 UTC).
+fn send_command(destination: Option<u8>, command: u32) {
+    let were_enabled = crate::arch::interrupts::disable();
     while read(reg::ICR_LOW) & ICR_PENDING != 0 {
         core::hint::spin_loop();
     }
+    if let Some(id) = destination {
+        write(reg::ICR_HIGH, (id as u32) << 24);
+    }
+    write(reg::ICR_LOW, command);
+    crate::arch::interrupts::restore(were_enabled);
 }
 
 /// **Send `vector` to the local APIC whose id is `dest_apic_id`.**
@@ -934,9 +953,7 @@ fn wait_for_ipi_delivery() {
 ///
 /// Name: provisional (milestone 161, roadmap item 4).
 pub fn send_ipi(dest_apic_id: u8, vector: u8) {
-    wait_for_ipi_delivery();
-    write(reg::ICR_HIGH, (dest_apic_id as u32) << 24);
-    write(reg::ICR_LOW, ICR_FIXED | ICR_ASSERT | vector as u32);
+    send_command(Some(dest_apic_id), ICR_FIXED | ICR_ASSERT | vector as u32);
 }
 
 /// Raise `vector` on the CPU executing this, through the local APIC's self shorthand.
@@ -948,13 +965,9 @@ pub fn send_ipi(dest_apic_id: u8, vector: u8) {
 ///
 /// Name: provisional (milestone 161, roadmap item 4).
 pub fn raise_self_interrupt(vector: u8) {
-    wait_for_ipi_delivery();
     // No destination word: the `self` shorthand tells the APIC to ignore it, and writing one would
     // be a claim about which CPU this is that the shorthand exists to avoid making.
-    write(
-        reg::ICR_LOW,
-        ICR_SELF | ICR_FIXED | ICR_ASSERT | vector as u32,
-    );
+    send_command(None, ICR_SELF | ICR_FIXED | ICR_ASSERT | vector as u32);
 }
 
 /// Send a reschedule IPI to `target_cpu`, whose handler drains its inbox and serves any work-steal
@@ -988,18 +1001,14 @@ pub(crate) fn send_reschedule(target_cpu: usize) {
 ///
 /// Name: provisional (milestone 161's SMP item): calef names public items.
 pub fn send_nmi(dest_apic_id: u8) {
-    wait_for_ipi_delivery();
-    write(reg::ICR_HIGH, (dest_apic_id as u32) << 24);
-    write(reg::ICR_LOW, ICR_NMI | ICR_ASSERT);
+    send_command(Some(dest_apic_id), ICR_NMI | ICR_ASSERT);
 }
 
 /// **Send an INIT inter-processor interrupt** to the local APIC whose id is `dest_apic_id`: the
 /// first step of INIT-SIPI-SIPI. Resets the target into a wait-for-SIPI state; it does not say
 /// where to start, which is what the two STARTUP IPIs that follow are for.
 pub(crate) fn send_init(dest_apic_id: u8) {
-    wait_for_ipi_delivery();
-    write(reg::ICR_HIGH, (dest_apic_id as u32) << 24);
-    write(reg::ICR_LOW, ICR_INIT | ICR_ASSERT);
+    send_command(Some(dest_apic_id), ICR_INIT | ICR_ASSERT);
 }
 
 /// **Send a STARTUP inter-processor interrupt ("SIPI")** to the local APIC whose id is
@@ -1007,9 +1016,7 @@ pub(crate) fn send_init(dest_apic_id: u8) {
 /// `(vector as u64) << 12`. The target starts there in 16-bit real mode, with `cs` = `vector << 8`
 /// and `ip` = 0 (`cs * 16 + ip` is exactly `vector << 12`).
 pub(crate) fn send_startup(dest_apic_id: u8, vector: u8) {
-    wait_for_ipi_delivery();
-    write(reg::ICR_HIGH, (dest_apic_id as u32) << 24);
-    write(reg::ICR_LOW, ICR_STARTUP | ICR_ASSERT | vector as u32);
+    send_command(Some(dest_apic_id), ICR_STARTUP | ICR_ASSERT | vector as u32);
 }
 
 /// **This machine's interrupt controller, for the machine description** (milestone 268).
