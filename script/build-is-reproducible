@@ -1,63 +1,48 @@
 #!/bin/sh
 #
-# script/build-is-reproducible: the same commit builds the same bytes, from any path.
+# script/build-is-reproducible: the same commit builds the same shipped bytes, from any path and
+# under any home directory.
 #
-#   script/build-is-reproducible            build HEAD twice at two paths, compare
+#   script/build-is-reproducible            build HEAD twice, compare everything that ships
 #   script/build-is-reproducible --keep     leave the two trees for inspection on a failure
 #
-# WHY THIS EXISTS. On 2026-09-18 this property was MEASURED for the first time and it held: three
-# builds of `kernel` for aarch64 release, two target directories and one at a different source path,
-# all sha256 `849a37e7eddca287...`, 548360 bytes, with zero absolute paths in the binary (no source
-# dir, no target dir, no `/root/.cargo`, no `/root/.rustup`). Nothing in the tree claimed it,
-# nothing gated it, and `git grep reproducib` found the word used only to mean "reproduces the bug".
+# WHAT IT BUILDS. Every artifact that leaves the machine (milestone 1193 (every shipped artifact
+# builds the same bytes twice)): the release `BOOTX64.EFI` with its initial ramdisk
+# (`cargo xtask uefi-image --release`), and for each architecture the base packages with their
+# catalog (`cargo xtask base-packages`) and the release image composed from them, a stripped kernel
+# and its initial ramdisk (`cargo xtask base-image --release`). It compares those, and every
+# stripped program under `target/stripped`, byte for byte. A digest that a recipe or a kernel
+# vouches for is only worth something if somebody else can rebuild the artifact and get it.
 #
-# So it is true by construction rather than by intent, which is the fragile kind. One `build.rs`
-# embedding a timestamp, a git hash, a hostname or `CARGO_MANIFEST_DIR` would end it, and the
-# regression would surface far from the change: as two machines disagreeing about a binary, months
-# later, with the diff that caused it long merged. That is the shape this tree gates against.
-#
-# WHY IT MATTERS BEYOND TIDINESS (calef, 2026-09-18). Docker's real value is not isolation, it is
-# that a program runs the same on a stranger's machine as on yours, and a container image is a
-# workaround for Linux binaries that are not portable: glibc skew, dynamic linking, `/etc` layout,
-# ambient state a program picks up without declaring it. nife has none of those by construction, so
-# "runs on my box" is mostly already answered here. It is only answered, though, if the artifact is
-# the SAME artifact, and until this ran that was an assumption. See `crates/capability_plan`'s
-# `BUGS` and nifeos/record:notes/component-manifest.md for the other half, which is a manifest shipped beside the
-# build.
+# WHAT THE TWO BUILDS VARY. Each leg is its own `git archive HEAD` extraction, at paths of
+# different lengths, because a path baked into a binary usually shows up as a length difference
+# before it shows up as a string. The second leg also runs under a different `HOME`, `CARGO_HOME`
+# and `RUSTUP_HOME`, so a path from the registry, a git checkout or the toolchain's `rust-src` fails
+# here rather than between two machines. Both legs take a private `RUSTUP_HOME`, so the farm's
+# `rustup toolchain link` lands in the leg and leaves with it. Those homes are hard links to the
+# caller's (a copy where the filesystem refuses one): the same files at another path, with no
+# network and no second toolchain download.
 #
 # WHY BOTH BUILDS COME FROM `git archive HEAD` rather than one from the working tree. A dirty tree
-# legitimately differs from HEAD, so comparing the two would fail for a reason that is not a defect,
-# and a gate that cries wolf on uncommitted work is one people learn to skip. Building HEAD twice is
-# also the claim worth making: a citation goes stale against what is RECORDED, and `script/fatal-risks`
-# learned the same lesson one file over on the same day. The cost is that this cannot check work in
-# progress, which is correct rather than regrettable.
+# legitimately differs from HEAD, so comparing the two would fail for a reason that is not a
+# defect. Building HEAD twice is also the claim worth making. The cost is that this cannot check
+# work in progress: commit first.
 #
-# WHY IT IS `local`, AND WHY THIS PARAGRAPH USED TO SAY THE OPPOSITE. It was written as a `ci` row
-# on the argument that two COLD release builds share no artifacts and so are "slower than it looks".
-# That was an assumption, and its own first CI run falsified it: **11.1 seconds for both builds**
-# (2026-09-18, job 105544195692), against a measured **5 seconds** for one cold `-p kernel` release
-# build on the dev machine. It is cheaper than `script/icount`, which this table calls the
-# seven-second instrument and runs `local`.
-#
-# So it runs where it is useful: before a push, at the moment somebody writes the `build.rs` that
-# would break it, rather than one CI round later. The correction is recorded rather than quietly
-# applied, because a cost asserted and never measured is the shape of claim this tree distrusts,
-# and this one survived review, a merge and a green run before anybody checked it.
+# WHAT MAKES IT PASS. `.cargo/config.toml`'s release `trim-paths`, which takes the checkout, the
+# registry, the git checkouts and the toolchain out of every panic location and object. No
+# timestamp, host name or git hash reaches a shipped artifact.
 #
 # BUGS
 #
-# - **The kernel for aarch64 only.** Not riscv64, not x86_64, not debug, and NOT the user-program
-#   archive or the `nifefs` image, which is the artifact that actually ships to somebody else and so
-#   is the one a "runs on my box" claim most wants covered. Widening this is a cost decision about CI
-#   minutes, not a difficulty: add to TARGETS below. Stated here rather than implied, because a green
-#   run of a narrow gate reads exactly like a green run of a wide one.
-# - **One machine, one toolchain install.** This varies the source path and the target directory,
-#   which is what caught nothing on the day it was written. It cannot vary the host, the kernel, the
-#   filesystem or the installed nightly, so it is evidence for cross-machine reproducibility and not
-#   proof of it. A second machine is the only thing that settles that.
-# - **It cannot say WHY two builds differ.** On a failure it names the artifact and leaves the
-#   diagnosis to a person, with `--keep` to hold the trees. Naming the cause would mean parsing two
-#   binaries, and the first suspects are cheap to check by hand: `git diff` the `build.rs` files.
+# - **One machine, one toolchain build.** It varies the source path, the target directory and the
+#   home directories. It cannot vary the host operating system, the filesystem or the installed
+#   nightly's own binaries, so it is evidence for cross-machine reproducibility and not proof of it.
+#   Only a build on a second machine settles that.
+# - **The debug profile is not covered.** Nothing ships a debug build, and `trim-paths` is set for
+#   release only.
+# - **It cannot say WHY two builds differ.** On a failure it names each differing file and leaves
+#   the diagnosis to a person, with `--keep` to hold the trees. `strings` over the two files and a
+#   `llvm-readelf -S` comparison of their sections find the usual causes in minutes.
 #
 # Name: provisional, minted by a lane on 2026-09-18. calef names `script/` entry points. It is a
 # sentence rather than a noun, which this tree's own convention argues against; `script/reproducible`
@@ -67,23 +52,22 @@ set -eu
 # A heavy job: wait for one of the machine's heavy-job slots first (helpers/heavy_slot.py).
 . "$(dirname "$0")/../helpers/heavy-slot.sh"
 
-# Every artifact this compares, as `package|target|path-under-the-target-dir`.
-TARGETS='kernel|aarch64-unknown-none-softfloat|aarch64-unknown-none-softfloat/release/kernel'
+ARCHITECTURES='aarch64 riscv64 x86_64'
+
+# Every path under a leg's `target/` that ships, file or directory. The packages directory is moved
+# aside per architecture because each `base-packages` run rewrites `target/packages`.
+SHIPPED='esp
+initial-ramdisk-x86_64.img
+stripped
+packages-aarch64
+packages-riscv64
+packages-x86_64
+base-image-aarch64
+base-image-riscv64
+base-image-x86_64'
 
 keep=''
 [ "${1:-}" = '--keep' ] && keep=1
-
-# `sha256sum` is GNU and this tree's dev machine is macOS, which ships `shasum` instead. Resolved
-# once here rather than at three call sites, because the failure would be a gate that works in CI
-# and dies on the one machine a person runs it from by hand.
-if command -v sha256sum >/dev/null 2>&1; then
-    hash_of() { sha256sum "$1" | cut -d' ' -f1; }
-elif command -v shasum >/dev/null 2>&1; then
-    hash_of() { shasum -a 256 "$1" | cut -d' ' -f1; }
-else
-    echo "build-is-reproducible: no sha256sum and no shasum on PATH" >&2
-    exit 1
-fi
 
 root=$(git rev-parse --show-toplevel)
 head=$(git -C "$root" rev-parse HEAD)
@@ -91,57 +75,129 @@ work=$(mktemp -d)
 
 cleanup() {
     [ -n "$keep" ] && { echo "build-is-reproducible: trees kept at $work" >&2; return; }
+    # The build leaves read-only files (cargo's git checkouts), which plain `rm -rf` refuses.
+    chmod -R u+w "$work" 2>/dev/null || true
     rm -rf "$work"
 }
 trap cleanup EXIT
 
-# Two extractions of the same commit at DIFFERENT paths, with different name lengths, because a path
-# baked into a binary usually shows up as a length difference before it shows up as a string.
+# link_tree <from> <to>: the tree at <from> again at <to>, hard-linked file by file.
+link_tree() {
+    python3 - "$1" "$2" <<'PY'
+import os, shutil, sys
+
+def link(src, dst):
+    try:
+        os.link(src, dst)
+    except OSError:
+        shutil.copy2(src, dst)
+
+shutil.copytree(sys.argv[1], sys.argv[2], symlinks=True, copy_function=link)
+PY
+}
+
+ambient_cargo_home=${CARGO_HOME:-$HOME/.cargo}
+toolchain=$(cd "$root" && rustc --print sysroot)
+
+# rustup_home_in <home>: a RUSTUP_HOME under <home> holding the pinned toolchain.
+rustup_home_in() {
+    mkdir -p "$1/.rustup/toolchains"
+    link_tree "$toolchain" "$1/.rustup/toolchains/$(basename "$toolchain")"
+}
+
+# build <leg>: build everything that ships in <leg>'s tree, under the environment already set.
+build() {
+    leg=$1
+    src="$work/$leg/src"
+    (
+        cd "$src"
+        cargo xtask uefi-image --release
+        for arch in $ARCHITECTURES; do
+            cargo xtask base-packages "$arch"
+            cargo xtask base-image "$arch" --release
+            mv target/packages "target/packages-$arch"
+        done
+    ) >"$work/$leg.log" 2>&1 || {
+        echo "build-is-reproducible: the $leg build FAILED." >&2
+        # The ERROR, not the tail: cargo prints warnings after errors.
+        grep -B2 -A8 '^error' "$work/$leg.log" >&2 || tail -20 "$work/$leg.log" >&2
+        exit 1
+    }
+}
+
 for leg in a bbbbbbbb; do
     mkdir -p "$work/$leg/src"
     git -C "$root" archive "$head" | tar -x -C "$work/$leg/src"
 done
 
-echo "build-is-reproducible: building $head twice, at two paths"
-for leg in a bbbbbbbb; do
-    while IFS='|' read -r pkg triple _; do
-        [ -n "$pkg" ] || continue
-        ( cd "$work/$leg/src" \
-          && CARGO_TARGET_DIR="$work/$leg/target" \
-             cargo build -p "$pkg" --target "$triple" --release >"$work/$leg.log" 2>&1 ) \
-          || { echo "build-is-reproducible: the $leg build FAILED." >&2
-               # The ERROR, not the tail. `cargo` prints warnings after errors, so `tail` showed a
-               # screen of unused-dependency notes and hid the one line that mattered; that cost a
-               # round trip on the day this was written.
-               grep -B2 -A8 '^error' "$work/$leg.log" >&2 || tail -20 "$work/$leg.log" >&2
-               exit 1; }
-    done <<TARGET_LIST
-$TARGETS
-TARGET_LIST
-done
+echo "build-is-reproducible: building $head twice, at two paths and under two homes"
+started=$(date +%s)
 
-differed=0
-while IFS='|' read -r pkg _ artifact; do
-    [ -n "$pkg" ] || continue
-    one="$work/a/target/$artifact"
-    two="$work/bbbbbbbb/target/$artifact"
-    if cmp -s "$one" "$two"; then
-        echo "  $pkg: identical  $(hash_of "$one" | cut -c1-16)...  $(wc -c <"$one") bytes"
+rustup_home_in "$work/a/home"
+(export RUSTUP_HOME="$work/a/home/.rustup"; build a)
+echo "  first build: $(($(date +%s) - started)) s"
+
+# The second leg's CARGO_HOME is the first's registry and git checkouts at another path, linked after
+# the first build so that it holds whatever that build fetched.
+second=$(date +%s)
+home="$work/bbbbbbbb/home"
+rustup_home_in "$home"
+mkdir -p "$home/.cargo"
+for part in registry git config.toml; do
+    [ -e "$ambient_cargo_home/$part" ] || continue
+    if [ -d "$ambient_cargo_home/$part" ]; then
+        link_tree "$ambient_cargo_home/$part" "$home/.cargo/$part"
     else
-        differed=1
-        echo "build-is-reproducible: $pkg DIFFERS between two builds of $head." >&2
-        echo "  $(hash_of "$one")  built at $work/a/src" >&2
-        echo "  $(hash_of "$two")  built at $work/bbbbbbbb/src" >&2
-        echo >&2
-        echo "The same commit has to produce the same bytes, or a binary cannot be checked against" >&2
-        echo "the source it claims to come from and two machines cannot agree on what they are" >&2
-        echo "running. The usual causes, cheapest to check first: a build.rs embedding a timestamp," >&2
-        echo "a git hash, a hostname or an absolute path; a HashMap iteration order reaching" >&2
-        echo "generated code; a dependency doing any of the above. Re-run with --keep to hold both" >&2
-        echo "trees, then compare the two target directories." >&2
+        cp "$ambient_cargo_home/$part" "$home/.cargo/$part"
     fi
-done <<TARGET_LIST
-$TARGETS
-TARGET_LIST
+done
+# PATH keeps the caller's cargo and rustup proxies, which follow the two variables below.
+(export HOME="$home" CARGO_HOME="$home/.cargo" RUSTUP_HOME="$home/.rustup"; build bbbbbbbb)
+echo "  second build: $(($(date +%s) - second)) s"
 
-[ "$differed" = 0 ]
+# Compare every shipped file, both ways, so a file one leg wrote and the other did not fails too.
+python3 - "$work/a/src/target" "$work/bbbbbbbb/src/target" "$SHIPPED" <<'PY'
+import hashlib, os, sys
+
+one, two, shipped = sys.argv[1], sys.argv[2], sys.argv[3].split()
+
+def files(target):
+    found = set()
+    for path in shipped:
+        full = os.path.join(target, path)
+        if os.path.isfile(full):
+            found.add(path)
+        for directory, _, names in os.walk(full):
+            for name in names:
+                found.add(os.path.relpath(os.path.join(directory, name), target))
+    return found
+
+def read(target, path):
+    with open(os.path.join(target, path), "rb") as f:
+        return f.read()
+
+left, right = files(one), files(two)
+if not left:
+    sys.exit("build-is-reproducible: the first build shipped nothing; the artifact list is stale")
+identical, differ = 0, []
+for path in sorted(left | right):
+    if path not in left or path not in right:
+        differ.append(f"{path}: built by one leg only")
+    elif read(one, path) == read(two, path):
+        identical += 1
+    else:
+        differ.append(f"{path}: {hashlib.sha256(read(one, path)).hexdigest()[:16]} against "
+                      f"{hashlib.sha256(read(two, path)).hexdigest()[:16]}")
+print(f"  {identical} shipped files identical, {len(differ)} differ")
+if differ:
+    print("build-is-reproducible: two builds of one commit DIFFER:", file=sys.stderr)
+    for line in differ:
+        print(f"  {line}", file=sys.stderr)
+    print("""
+The same commit has to produce the same bytes, or a binary cannot be checked against the source it
+claims to come from. The usual causes, cheapest first: a path (run `strings` over both files and
+look for the leg directories or a home directory), a build.rs embedding a timestamp, a git hash or
+a host name, or a HashMap iteration order reaching generated code. Re-run with --keep to hold both
+trees.""", file=sys.stderr)
+    sys.exit(1)
+PY
