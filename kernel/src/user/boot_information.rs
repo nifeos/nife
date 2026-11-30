@@ -24,10 +24,12 @@ pub(super) struct FixedSlot(u64);
 /// two cannot disagree. The array takes the literals, not the constants: built from the constants,
 /// it would count as a use of each, and a slot no grant fills any more would never fail the lint's
 /// dead-code check. Only [`grant_fixed`] reads a constant, so one left without a grant does.
+/// A `cfg` on an entry reaches its constant and not the array, so a slot whose grant some builds
+/// leave out stays fixed in every build.
 macro_rules! fixed_slots {
-    ($($(#[$doc:meta])* $name:ident = $slot:literal;)*) => {
+    ($($(#[$attribute:meta])* $name:ident = $slot:literal;)*) => {
         impl FixedSlot {
-            $($(#[$doc])* pub(super) const $name: FixedSlot = FixedSlot($slot);)*
+            $($(#[$attribute])* pub(super) const $name: FixedSlot = FixedSlot($slot);)*
         }
 
         /// The fixed slots a device must not take, filled or not. The fault slot is the last, and
@@ -79,12 +81,15 @@ fixed_slots! {
     /// The base digest page, granted on every boot.
     BASE_DIGEST_PAGE = 34;
     /// The kernel-half page of the self-test, `READ | GRANT`, granted on every boot.
+    #[cfg(not(any(test, feature = "system_tests", feature = "bench")))]
     SELF_TEST_PAGE = 35;
     /// The JH7110 TRNG service's request endpoint, `WRITE | GRANT`, granted only on a JH7110 whose
     /// service answered.
+    #[cfg(not(any(test, feature = "system_tests", feature = "bench")))]
     TRNG = 36;
     /// The endpoint the self-test verdict comes back on, `WRITE` alone, granted only when the
     /// kernel has a screen.
+    #[cfg(not(any(test, feature = "system_tests", feature = "bench")))]
     SELF_TEST_VERDICT = 40;
     /// The PMIC route's endpoint, on a board whose tree names the power controller's bus.
     POWER_MANAGEMENT_CHIP_ROUTE = 41;
