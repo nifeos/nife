@@ -286,7 +286,7 @@ fn grant_boot_slots(
         Rights::READ.union(Rights::GRANT),
     );
     information.device(
-        Kind::CONSOLE_UART,
+        Kind::CONSOLE_SERIAL_PORT,
         0,
         [Some(uart), Some((interrupt, 0)), None],
     );
@@ -319,7 +319,7 @@ fn grant_real_time_clock(information: &mut BootInformation) {
     let granted = {
         use clock_contract::real_time_clock::{DATA_PORT, INDEX_PORT};
         Some((
-            Kind::CMOS_REAL_TIME_CLOCK,
+            Kind::COMPLEMENTARY_METAL_OXIDE_SEMICONDUCTOR_REAL_TIME_CLOCK,
             crate::capability_object::port_range_capability(
                 INDEX_PORT,
                 DATA_PORT - INDEX_PORT + 1,
@@ -331,7 +331,7 @@ fn grant_real_time_clock(information: &mut BootInformation) {
     #[cfg(not(target_arch = "x86_64"))]
     let granted = crate::memory::rtc_region().and_then(|(physical_address, _, kind)| {
         let kind = match kind {
-            clock_contract::real_time_clock::PL031 => Kind::PL031_REAL_TIME_CLOCK,
+            clock_contract::real_time_clock::PL031 => Kind::PRIME_CELL_REAL_TIME_CLOCK,
             clock_contract::real_time_clock::GOLDFISH => Kind::GOLDFISH_REAL_TIME_CLOCK,
             _ => return None,
         };
@@ -952,7 +952,7 @@ fn grant_graphics(
         let dma = display_service::GPU_DMA_RUN;
         let surface = display_service::GPU_SURFACE_RUN;
         information.device(
-            Kind::VIRTUAL_IO_GPU,
+            Kind::VIRTUAL_IO_GRAPHICS,
             0,
             [
                 Some((
@@ -973,7 +973,7 @@ fn grant_graphics(
             ],
         );
         information.device(
-            Kind::GPU_SURFACE,
+            Kind::GRAPHICS_SURFACE,
             0,
             [
                 None,

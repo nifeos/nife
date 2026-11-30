@@ -252,10 +252,10 @@ fn announce_outcomes(
     announce(
         term_ep,
         match w.g.devices.seed_instruction {
-            Some(boot_information_contract::seed_instruction::RDSEED) => {
+            Some(boot_information_contract::seed_instruction::READ_RANDOM_SEED) => {
                 &b"progenitor: the boot information page names the CPU's seed instruction, RDSEED\n"[..]
             }
-            Some(boot_information_contract::seed_instruction::RNDRRS) => {
+            Some(boot_information_contract::seed_instruction::FRESHLY_SEEDED_RANDOM_NUMBER) => {
                 &b"progenitor: the boot information page names the CPU's seed instruction, RNDRRS\n"[..]
             }
             Some(_) => &b"progenitor: the boot information page names a seed instruction this boot does not know\n"[..],
@@ -374,7 +374,9 @@ fn spawn_channels(
         // The reboot object, kept for the one program that declares it.
         reboot: w.g.granted(w.g.reboot).then_some(w.g.reboot),
         // The board's PMIC route, kept for the same program, on a board that has one.
-        power_management_chip_route: w.g.granted(w.g.power_management_chip_route)
+        power_management_chip_route: w
+            .g
+            .granted(w.g.power_management_chip_route)
             .then_some(w.g.power_management_chip_route),
         catalogue: catalog,
         index_sources,

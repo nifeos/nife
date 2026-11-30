@@ -96,29 +96,42 @@ impl Devices {
                 slot(kind, instance, Role::DirectMemoryAccess)?,
             ])
         };
-        let gpu = trio(Kind::VIRTUAL_IO_GPU, 0).and_then(|[transport, interrupt, run]| {
-            let surface = slot(Kind::GPU_SURFACE, 0, Role::DirectMemoryAccess)?;
+        let gpu = trio(Kind::VIRTUAL_IO_GRAPHICS, 0).and_then(|[transport, interrupt, run]| {
+            let surface = slot(Kind::GRAPHICS_SURFACE, 0, Role::DirectMemoryAccess)?;
             Some([transport, interrupt, run, surface])
         });
         let non_volatile_memory_express_disk = (|| {
             let controller = Kind::NON_VOLATILE_MEMORY_EXPRESS_CONTROLLER;
             Some([
                 slot(controller, 0, Role::Registers)?,
-                slot(Kind::NON_VOLATILE_MEMORY_EXPRESS_DOORBELLS, 0, Role::Registers)?,
+                slot(
+                    Kind::NON_VOLATILE_MEMORY_EXPRESS_DOORBELLS,
+                    0,
+                    Role::Registers,
+                )?,
                 slot(controller, 0, Role::DirectMemoryAccess)?,
             ])
         })();
         let real_time_clock = [
-            (Kind::PL031_REAL_TIME_CLOCK, clock_contract::real_time_clock::PL031),
-            (Kind::GOLDFISH_REAL_TIME_CLOCK, clock_contract::real_time_clock::GOLDFISH),
-            (Kind::CMOS_REAL_TIME_CLOCK, clock_contract::real_time_clock::CMOS),
+            (
+                Kind::PRIME_CELL_REAL_TIME_CLOCK,
+                clock_contract::real_time_clock::PL031,
+            ),
+            (
+                Kind::GOLDFISH_REAL_TIME_CLOCK,
+                clock_contract::real_time_clock::GOLDFISH,
+            ),
+            (
+                Kind::COMPLEMENTARY_METAL_OXIDE_SEMICONDUCTOR_REAL_TIME_CLOCK,
+                clock_contract::real_time_clock::CMOS,
+            ),
         ]
         .into_iter()
         .find_map(|(kind, number)| Some((number, slot(kind, 0, Role::Registers)?)));
         Some(Self {
             uart: [
-                slot(Kind::CONSOLE_UART, 0, Role::Registers)?,
-                slot(Kind::CONSOLE_UART, 0, Role::Interrupt)?,
+                slot(Kind::CONSOLE_SERIAL_PORT, 0, Role::Registers)?,
+                slot(Kind::CONSOLE_SERIAL_PORT, 0, Role::Interrupt)?,
             ],
             entropy: trio(Kind::VIRTUAL_IO_ENTROPY, 0),
             network: trio(Kind::VIRTUAL_IO_NETWORK, 0),

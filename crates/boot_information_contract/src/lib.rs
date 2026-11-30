@@ -50,12 +50,12 @@ pub const MAGIC: [u8; 8] = *b"BOOTINF1";
 /// Name: provisional. The name every contract crate uses for its layout version.
 pub const VERSION: u32 = 1;
 
-/// This interface's identity in a program's `INTERFACES` note: 25, naming the boot information
+/// This interface's identity in a program's `INTERFACES` note: 26, naming the boot information
 /// page. The number is this interface's for good: no other interface takes it, and a format change
 /// is a new version, never a new number.
 ///
 /// Name: provisional. The name every contract crate uses for its interface identity.
-pub const INTERFACE_ID: u64 = 25;
+pub const INTERFACE_ID: u64 = 26;
 
 /// The page's size in bytes: one frame.
 ///
@@ -99,43 +99,76 @@ pub struct Kind(pub u32);
 impl Kind {
     /// A fact: the CPU has a seed instruction. The value is one of [`seed_instruction`]'s. Absent
     /// on a CPU without one.
+    ///
+    /// Name: provisional, minted 2026-11-29 (UTC) by lane/1190-boot-information-page.
     pub const SEED_INSTRUCTION: Kind = Kind(1);
-    /// The console UART: its registers (a register page, or on `x86_64` a `PortRange`) and its
-    /// receive interrupt.
-    pub const CONSOLE_UART: Kind = Kind(2);
-    /// A virtio entropy device: its transport, interrupt and one DMA page.
+    /// The console's serial port, a universal asynchronous receiver-transmitter (UART): its
+    /// registers (a register page, or on `x86_64` a `PortRange`) and its receive interrupt.
+    ///
+    /// Name: provisional, minted 2026-11-29 (UTC) by lane/1190-boot-information-page.
+    pub const CONSOLE_SERIAL_PORT: Kind = Kind(2);
+    /// A virtio entropy device: its transport, interrupt and one direct memory access (DMA) page.
+    ///
+    /// Name: provisional, minted 2026-11-29 (UTC) by lane/1190-boot-information-page.
     pub const VIRTUAL_IO_ENTROPY: Kind = Kind(3);
     /// A virtio network card: its transport, interrupt and one DMA page.
+    ///
+    /// Name: provisional, minted 2026-11-29 (UTC) by lane/1190-boot-information-page.
     pub const VIRTUAL_IO_NETWORK: Kind = Kind(4);
-    /// A virtio GPU: its transport, interrupt and whole DMA run.
-    pub const VIRTUAL_IO_GPU: Kind = Kind(5);
-    /// A virtio GPU's scanout surface, the tail of its DMA run, as its own DMA reference.
-    pub const GPU_SURFACE: Kind = Kind(6);
+    /// A virtio graphics device: its transport, interrupt and whole DMA run.
+    ///
+    /// Name: provisional, minted 2026-11-29 (UTC) by lane/1190-boot-information-page.
+    pub const VIRTUAL_IO_GRAPHICS: Kind = Kind(5);
+    /// A virtio graphics device's scanout surface, the tail of its DMA run, as its own DMA
+    /// reference.
+    ///
+    /// Name: provisional, minted 2026-11-29 (UTC) by lane/1190-boot-information-page.
+    pub const GRAPHICS_SURFACE: Kind = Kind(6);
     /// A virtio keyboard: its transport, interrupt and one DMA page.
+    ///
+    /// Name: provisional, minted 2026-11-29 (UTC) by lane/1190-boot-information-page.
     pub const VIRTUAL_IO_KEYBOARD: Kind = Kind(7);
     /// A virtio disk: its transport, interrupt and DMA run. The instance is the disk's index on the
     /// bus, so instance 0 is the boot self-test's disk and instance 1 the file system's.
+    ///
+    /// Name: provisional, minted 2026-11-29 (UTC) by lane/1190-boot-information-page.
     pub const VIRTUAL_IO_BLOCK: Kind = Kind(8);
-    /// An NVMe controller: BAR0's register page and its DMA run.
+    /// A Non-Volatile Memory Express controller: its first base address register's page and its
+    /// DMA run.
+    ///
+    /// Name: provisional, minted 2026-11-29 (UTC) by lane/1190-boot-information-page.
     pub const NON_VOLATILE_MEMORY_EXPRESS_CONTROLLER: Kind = Kind(9);
-    /// The same NVMe controller's doorbell page, as its own register reference.
+    /// The same controller's doorbell page, as its own register reference.
+    ///
+    /// Name: provisional, minted 2026-11-29 (UTC) by lane/1190-boot-information-page.
     pub const NON_VOLATILE_MEMORY_EXPRESS_DOORBELLS: Kind = Kind(10);
-    /// A PL031 real-time clock's register page.
-    pub const PL031_REAL_TIME_CLOCK: Kind = Kind(11);
+    /// Arm's PrimeCell real-time clock: its register page.
+    ///
+    /// Name: provisional, minted 2026-11-29 (UTC) by lane/1190-boot-information-page.
+    pub const PRIME_CELL_REAL_TIME_CLOCK: Kind = Kind(11);
     /// A Goldfish real-time clock's register page.
+    ///
+    /// Name: provisional, minted 2026-11-29 (UTC) by lane/1190-boot-information-page.
     pub const GOLDFISH_REAL_TIME_CLOCK: Kind = Kind(12);
-    /// The x86 CMOS real-time clock's `PortRange` over its two ports.
-    pub const CMOS_REAL_TIME_CLOCK: Kind = Kind(13);
+    /// An x86 machine's real-time clock, in its complementary metal-oxide semiconductor (CMOS)
+    /// memory: a `PortRange` over its two ports.
+    ///
+    /// Name: provisional, minted 2026-11-29 (UTC) by lane/1190-boot-information-page.
+    pub const COMPLEMENTARY_METAL_OXIDE_SEMICONDUCTOR_REAL_TIME_CLOCK: Kind = Kind(13);
 }
 
 /// The values of a [`Kind::SEED_INSTRUCTION`] record: which instruction the CPU has.
 ///
 /// Name: provisional.
 pub mod seed_instruction {
-    /// `x86_64`'s `RDSEED`.
-    pub const RDSEED: u64 = 1;
-    /// aarch64's `RNDRRS` (`FEAT_RNG`).
-    pub const RNDRRS: u64 = 2;
+    /// `x86_64`'s `RDSEED`, read random seed.
+    ///
+    /// Name: provisional, minted 2026-11-29 (UTC) by lane/1190-boot-information-page.
+    pub const READ_RANDOM_SEED: u64 = 1;
+    /// aarch64's `RNDRRS`, a random number from a freshly reseeded generator (`FEAT_RNG`).
+    ///
+    /// Name: provisional, minted 2026-11-29 (UTC) by lane/1190-boot-information-page.
+    pub const FRESHLY_SEEDED_RANDOM_NUMBER: u64 = 2;
 }
 
 /// **Which of a record's three references a capability is.** The order is the layout's.
@@ -171,11 +204,11 @@ pub struct Reference {
 /// ```
 /// use boot_information_contract::{Kind, Record, Role};
 ///
-/// let uart = Record::new(Kind::CONSOLE_UART, 0, 0)
+/// let serial_port = Record::new(Kind::CONSOLE_SERIAL_PORT, 0, 0)
 ///     .with(Role::Registers, 7, 1)
 ///     .with(Role::Interrupt, 8, 0);
-/// assert_eq!(uart.slot(Role::Interrupt), Some(8));
-/// assert_eq!(uart.slot(Role::DirectMemoryAccess), None);
+/// assert_eq!(serial_port.slot(Role::Interrupt), Some(8));
+/// assert_eq!(serial_port.slot(Role::DirectMemoryAccess), None);
 /// ```
 ///
 /// Name: provisional.
@@ -264,7 +297,7 @@ fn word(bytes: &[u8; RECORD_BYTES], at: usize) -> u32 {
 ///
 /// Name: provisional.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub enum Unwritable {
+pub enum WriteRefused {
     /// The buffer is shorter than [`HEADER_BYTES`].
     ShortPage,
     /// The buffer holds no more records, or [`MAXIMUM_RECORDS`] are written.
@@ -283,9 +316,10 @@ pub enum Unwritable {
 ///
 /// let mut page = [0u8; 4096];
 /// let mut writer = Writer::new(&mut page).unwrap();
-/// writer.push(&Record::new(Kind::SEED_INSTRUCTION, 0, seed_instruction::RDSEED)).unwrap();
+/// let seed = seed_instruction::READ_RANDOM_SEED;
+/// writer.push(&Record::new(Kind::SEED_INSTRUCTION, 0, seed)).unwrap();
 /// let read = read_page(&page).unwrap();
-/// assert_eq!(read.find(Kind::SEED_INSTRUCTION, 0).unwrap().value, seed_instruction::RDSEED);
+/// assert_eq!(read.find(Kind::SEED_INSTRUCTION, 0).unwrap().value, seed);
 /// ```
 ///
 /// Name: provisional.
@@ -297,9 +331,9 @@ pub struct Writer<'a> {
 impl<'a> Writer<'a> {
     /// Write an empty page's header into `page`, which the writer zeroed. Refuses a buffer shorter
     /// than [`HEADER_BYTES`].
-    pub fn new(page: &'a mut [u8]) -> Result<Writer<'a>, Unwritable> {
+    pub fn new(page: &'a mut [u8]) -> Result<Writer<'a>, WriteRefused> {
         let Some(header) = page.get_mut(..HEADER_BYTES) else {
-            return Err(Unwritable::ShortPage);
+            return Err(WriteRefused::ShortPage);
         };
         header[..COUNT_OFFSET].copy_from_slice(&MAGIC);
         header[COUNT_OFFSET..].fill(0);
@@ -308,16 +342,21 @@ impl<'a> Writer<'a> {
 
     /// Append `record`. Refuses a full page and a reference to slot `u32::MAX`; on a refusal the
     /// page is unchanged.
-    pub fn push(&mut self, record: &Record) -> Result<(), Unwritable> {
-        if record.references.iter().flatten().any(|r| r.slot == NO_SLOT) {
-            return Err(Unwritable::NoSuchSlot);
+    pub fn push(&mut self, record: &Record) -> Result<(), WriteRefused> {
+        if record
+            .references
+            .iter()
+            .flatten()
+            .any(|r| r.slot == NO_SLOT)
+        {
+            return Err(WriteRefused::NoSuchSlot);
         }
         let at = HEADER_BYTES + self.count * RECORD_BYTES;
         let Some(out) = self.page.get_mut(at..at + RECORD_BYTES) else {
-            return Err(Unwritable::Full);
+            return Err(WriteRefused::Full);
         };
         if self.count == MAXIMUM_RECORDS {
-            return Err(Unwritable::Full);
+            return Err(WriteRefused::Full);
         }
         let mut bytes = [0u8; RECORD_BYTES];
         record.encode(&mut bytes);
@@ -341,10 +380,10 @@ impl<'a> Writer<'a> {
 #[doc(alias = "Refusal")]
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Refused {
-    /// Fewer than [`HEADER_BYTES`] bytes: `length` is how many there were.
+    /// Fewer than [`HEADER_BYTES`] bytes: `length_bytes` is how many there were.
     ShortPage {
         /// How many bytes the reader handed over.
-        length: usize,
+        length_bytes: usize,
     },
     /// The first seven bytes are not [`MAGIC`]'s: a zeroed frame, or a page that is not this one.
     NotThisPage,
@@ -424,7 +463,7 @@ impl<'a> Page<'a> {
 pub fn read_page(bytes: &[u8]) -> Result<Page<'_>, Refused> {
     let Some((header, body)) = bytes.split_at_checked(HEADER_BYTES) else {
         return Err(Refused::ShortPage {
-            length: bytes.len(),
+            length_bytes: bytes.len(),
         });
     };
     let version_at = MAGIC.len() - 1;
@@ -485,36 +524,55 @@ mod tests {
     #[test]
     fn an_unknown_kind_still_reads_and_the_known_ones_beside_it() {
         let unknown = Record::new(Kind(0x7fff_0001), 0, 42).with(Role::Registers, 3, 1);
-        let uart = Record::new(Kind::CONSOLE_UART, 0, 0)
+        let serial_port = Record::new(Kind::CONSOLE_SERIAL_PORT, 0, 0)
             .with(Role::Registers, 7, 1)
             .with(Role::Interrupt, 8, 0);
-        let page = page_with(&[unknown, uart]);
+        let page = page_with(&[unknown, serial_port]);
         let read = read_page(&page).unwrap();
         assert_eq!(read.len(), 2);
         assert_eq!(read.records().next(), Some(unknown));
-        assert_eq!(read.find(Kind::CONSOLE_UART, 0), Some(uart));
-        assert_eq!(read.find(Kind::CONSOLE_UART, 1), None);
+        assert_eq!(read.find(Kind::CONSOLE_SERIAL_PORT, 0), Some(serial_port));
+        assert_eq!(read.find(Kind::CONSOLE_SERIAL_PORT, 1), None);
     }
 
     #[test]
     fn a_fact_has_no_references() {
-        let fact = Record::new(Kind::SEED_INSTRUCTION, 0, seed_instruction::RNDRRS);
+        let fact = Record::new(
+            Kind::SEED_INSTRUCTION,
+            0,
+            seed_instruction::FRESHLY_SEEDED_RANDOM_NUMBER,
+        );
         let page = page_with(&[fact]);
-        let read = read_page(&page).unwrap().find(Kind::SEED_INSTRUCTION, 0).unwrap();
-        assert_eq!(read.value, seed_instruction::RNDRRS);
+        let read = read_page(&page)
+            .unwrap()
+            .find(Kind::SEED_INSTRUCTION, 0)
+            .unwrap();
+        assert_eq!(read.value, seed_instruction::FRESHLY_SEEDED_RANDOM_NUMBER);
         assert_eq!(read.references, [None; ROLES]);
     }
 
     #[test]
     fn each_refusal_names_its_fault() {
-        assert_eq!(read_page(&[0u8; 15]).unwrap_err(), Refused::ShortPage { length: 15 });
-        assert_eq!(read_page(&[0u8; PAGE_BYTES]).unwrap_err(), Refused::NotThisPage);
+        assert_eq!(
+            read_page(&[0u8; 15]).unwrap_err(),
+            Refused::ShortPage { length_bytes: 15 }
+        );
+        assert_eq!(
+            read_page(&[0u8; PAGE_BYTES]).unwrap_err(),
+            Refused::NotThisPage
+        );
         let mut page = page_with(&[]);
         page[7] = b'2';
-        assert_eq!(read_page(&page).unwrap_err(), Refused::UnsupportedVersion { byte: b'2' });
+        assert_eq!(
+            read_page(&page).unwrap_err(),
+            Refused::UnsupportedVersion { byte: b'2' }
+        );
         let mut page = page_with(&[]);
         page[8..12].copy_from_slice(&103u32.to_le_bytes());
-        assert_eq!(read_page(&page).unwrap_err(), Refused::TooManyRecords { count: 103 });
+        assert_eq!(
+            read_page(&page).unwrap_err(),
+            Refused::TooManyRecords { count: 103 }
+        );
         let page = page_with(&[Record::new(Kind::SEED_INSTRUCTION, 0, 1)]);
         assert_eq!(
             read_page(&page[..HEADER_BYTES + RECORD_BYTES - 1]).unwrap_err(),
@@ -530,14 +588,22 @@ mod tests {
         for _ in 0..MAXIMUM_RECORDS {
             writer.push(&fact).unwrap();
         }
-        assert_eq!(writer.push(&fact), Err(Unwritable::Full));
+        assert_eq!(writer.push(&fact), Err(WriteRefused::Full));
         let bad = fact.with(Role::Registers, u32::MAX, 1);
         let mut page = [0u8; PAGE_BYTES];
         let mut writer = Writer::new(&mut page).unwrap();
-        assert_eq!(writer.push(&bad), Err(Unwritable::NoSuchSlot));
+        assert_eq!(writer.push(&bad), Err(WriteRefused::NoSuchSlot));
         assert_eq!(writer.count(), 0);
-        assert_eq!(Writer::new(&mut [0u8; 8]).err(), Some(Unwritable::ShortPage));
-        assert_eq!(read_page(&page_with(&[fact; MAXIMUM_RECORDS])).unwrap().len(), MAXIMUM_RECORDS);
+        assert_eq!(
+            Writer::new(&mut [0u8; 8]).err(),
+            Some(WriteRefused::ShortPage)
+        );
+        assert_eq!(
+            read_page(&page_with(&[fact; MAXIMUM_RECORDS]))
+                .unwrap()
+                .len(),
+            MAXIMUM_RECORDS
+        );
     }
 }
 
@@ -577,10 +643,18 @@ mod proofs {
         let mut references = [None; ROLES];
         for reference in references.iter_mut() {
             if kani::any() {
-                *reference = Some(Reference { slot: kani::any(), pages: kani::any() });
+                *reference = Some(Reference {
+                    slot: kani::any(),
+                    pages: kani::any(),
+                });
             }
         }
-        let record = Record { kind: Kind(kani::any()), instance: kani::any(), value: kani::any(), references };
+        let record = Record {
+            kind: Kind(kani::any()),
+            instance: kani::any(),
+            value: kani::any(),
+            references,
+        };
         let mut page = [0u8; HEADER_BYTES + RECORD_BYTES];
         let mut writer = Writer::new(&mut page).unwrap();
         if writer.push(&record).is_ok() {

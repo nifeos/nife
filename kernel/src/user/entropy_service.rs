@@ -215,11 +215,13 @@ fn is_instruction_backend_available() -> bool {
 /// The boot information page's seed-instruction fact: which instruction this CPU has, or `None`
 /// (milestone 1190 (the progenitor reads its devices from a boot information page)).
 pub(super) fn seed_instruction() -> Option<u64> {
-    use boot_information_contract::seed_instruction::{RDSEED, RNDRRS};
+    use boot_information_contract::seed_instruction::{
+        FRESHLY_SEEDED_RANDOM_NUMBER, READ_RANDOM_SEED,
+    };
     let value = if cfg!(target_arch = "x86_64") {
-        RDSEED
+        READ_RANDOM_SEED
     } else {
-        RNDRRS
+        FRESHLY_SEEDED_RANDOM_NUMBER
     };
     is_instruction_backend_available().then_some(value)
 }
