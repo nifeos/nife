@@ -169,6 +169,20 @@ pub mod seed_instruction {
     ///
     /// Name: provisional, minted 2026-11-29 (UTC) by lane/1190-boot-information-page.
     pub const FRESHLY_SEEDED_RANDOM_NUMBER: u64 = 2;
+
+    /// The one seed instruction this architecture's `entropy` program can execute, or `None` on an
+    /// architecture with neither. The kernel writes this value when the CPU has the instruction,
+    /// and the progenitor builds `entropy` in instruction mode only on this value: any other value
+    /// names an instruction the program would trap on here.
+    ///
+    /// Name: provisional, minted 2026-11-30 (UTC) by lane/811-progenitor-entropy.
+    pub const NATIVE: Option<u64> = if cfg!(target_arch = "x86_64") {
+        Some(READ_RANDOM_SEED)
+    } else if cfg!(target_arch = "aarch64") {
+        Some(FRESHLY_SEEDED_RANDOM_NUMBER)
+    } else {
+        None
+    };
 }
 
 /// **Which of a record's three references a capability is.** The order is the layout's.
