@@ -23,13 +23,13 @@ use crate::capability_object::{Object, Rights};
 use crate::sched;
 use crate::system_call::invoke;
 
-const CODE_VA: u64 = address_space_layout::IMAGE_BASE_VIRTUAL_ADDRESS;
-pub(super) const STACK_VA: u64 = address_space_layout::STACK_TOP_PAGE_VIRTUAL_ADDRESS;
+const CODE_VA: u64 = moho_abi::layout::IMAGE_BASE_VIRTUAL_ADDRESS;
+pub(super) const STACK_VA: u64 = moho_abi::layout::STACK_TOP_PAGE_VIRTUAL_ADDRESS;
 /// A second stack, two pages below the first so a guard page sits between them.
 const STACK_B_VA: u64 = STACK_VA - 2 * page_frames::FRAME_BYTES;
 /// The shared page: the address wait word at `+0`, the waiter's return count at `+8` and results at
 /// `+16` (as `address_wait_tests` lays them out), the waker's `WAKE` result at `+24`.
-const VA: u64 = address_space_layout::pair_page(0x0060_0000);
+const VA: u64 = moho_abi::layout::PAIR_PAGES.page(0x0060_0000).start();
 
 /// **The waker.** Entry registers: a capability slot, `VA`, the address wait flags. Stores `1` in the
 /// word, `WAKE`s one waiter on it through the slot, stores the result at `+24`, zeroes argument
