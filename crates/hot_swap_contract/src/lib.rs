@@ -298,16 +298,16 @@ pub const PAGE: u64 = 4096;
 /// The shared log page, mapped read/write into the operator and into each instance. One byte per
 /// sequence number, holding the version of whoever served it. The operator's witness, in the
 /// operator's own address space, written by processes that never see each other.
-pub const LOG_VA: u64 = address_space_layout::pair_page(0x0300_0000);
+pub const LOG_VA: u64 = moho_abi::layout::PAIR_PAGES.page(0x0300_0000).start();
 
 /// The device's registers, at the same virtual address in every instance. The same number on both
 /// sides is what lets the kernel's reported fault address be compared directly against this
 /// constant, with no translation step to get wrong.
-pub const DEV_VA: u64 = address_space_layout::pair_page(0x0310_0000);
+pub const DEV_VA: u64 = moho_abi::layout::PAIR_PAGES.page(0x0310_0000).start();
 
 /// Where the operator copies an instance's program image, so a component's builder holds one ELF
 /// rather than the whole initial ramdisk.
-pub const IMAGE_VA: u64 = address_space_layout::runtime_window(0x3000_0000);
+pub const IMAGE_VA: u64 = moho_abi::layout::RUNTIME_WINDOWS.page(0x3000_0000).start();
 
 /// **The confused-deputy attacker's chosen offset** (milestone 633, third pass). `log_put` writes
 /// at `LOG_VA + log_base + arg`; with `log_base = 0` this lands at `DEV_VA`, the first register of

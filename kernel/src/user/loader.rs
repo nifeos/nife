@@ -12,7 +12,7 @@ use super::*;
 // address.
 const _: () = assert!(
     counter_frequency_contract::PAGE_VIRTUAL_ADDRESS
-        >= address_space_layout::CODE_MODEL_CEILING_VIRTUAL_ADDRESS
+        >= moho_abi::layout::CODE_MODEL_CEILING_VIRTUAL_ADDRESS
 );
 
 /// Why a binary was refused.
@@ -36,7 +36,7 @@ pub enum LoadError {
     /// end and the stack's base, or linked somewhere else entirely (milestone 206, DECISIONS §171
     /// (where a program image starts) option A). Refused before a page is mapped. Its `Display` is
     /// the sentence the boot prints.
-    Misplaced(address_space_layout::ImagePlacement),
+    Misplaced(moho_abi::layout::Error),
 
     /// **The spawner's window list cannot be written as a startup page**: a duplicate kind, a
     /// malformed window or too many of them. A spawner bug rather than a bad file, refused before
@@ -71,7 +71,7 @@ fn check_image_band(elf: &Elf) -> Result<(), LoadError> {
     if lo == u64::MAX || mmu::KERNEL_VA_BASE <= lo {
         return Ok(());
     }
-    address_space_layout::check_image(lo, hi).map_err(LoadError::Misplaced)
+    moho_abi::layout::check_image(lo, hi).map_err(LoadError::Misplaced)
 }
 
 /// Parse an ELF, build an address space, and put it in memory. Do **not** run it.
@@ -294,4 +294,4 @@ pub fn program(name: &str) -> Option<&'static [u8]> {
 /// a program that did not choose the address.
 #[cfg_attr(not(any(test, feature = "system_tests")), allow(unused_imports))]
 // becomes the boot path at 19d.2; test-driven until then
-pub use address_space_layout::INITIAL_RAMDISK_VIRTUAL_ADDRESS;
+pub use moho_abi::layout::INITIAL_RAMDISK_VIRTUAL_ADDRESS;
