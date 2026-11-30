@@ -63,6 +63,10 @@ measured_boot = { version = "0.1.0", path = "../measured_boot" }
 # The base digest page (milestone 695 (the kernel trusts two digests from the loader), part 1): the
 # kernel's `nife.base` digest, which this crate reads before it trusts the table above.
 base_digest_contract = { version = "0.1.0", path = "../base_digest_contract" }
+# The boot information page (milestone 1190 (the progenitor reads its devices from a boot information
+# page)): the kernel names every device it granted on it, and this crate reads it before it builds
+# anything. Pure logic, no dependencies of its own.
+boot_information_contract = { version = "0.1.0", path = "../boot_information_contract" }
 # The installed-programs table (DECISIONS §208 (installing a package is granting it)), for where it lives and one question: is this executable's
 # digest installed? §219 (how the shell names an installed program to the spawner) option D (milestone 198 (a package manager) rung 3a) looks every image request up in it. Pure
 # logic, and it brings only `measured_boot`, which is already here.

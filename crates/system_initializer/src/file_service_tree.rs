@@ -1,6 +1,6 @@
 //! **The file service, started in the supervision tree** (milestone 811 (the boot services leave
 //! the kernel), step 2): on a boot whose kernel granted the filesystem disk unmounted
-//! ([`BootEndowment::file_system_disk`]), the progenitor makes the two endpoints between the block
+//! ([`Devices::file_system_disk`]), the progenitor makes the two endpoints between the block
 //! driver, the filesystem server and its clients, and hands the disk to the tree, whose spawners
 //! build both programs and rebuild either after a fault. Fork 5, ruled 2026-11-29 UTC: each
 //! program's spawner holds its device capabilities and the filesystem server's file endpoint, and
@@ -167,29 +167,31 @@ impl TreeStarted {
 pub(super) enum GrantedDisk {
     /// None: the kernel mounted the filesystem, or there is none.
     Absent,
-    /// A second virtio disk, at [`BootEndowment::file_system_disk`].
-    VirtualIo,
-    /// The NVMe controller, at [`BootEndowment::non_volatile_memory_express_disk`], with the disk
-    /// tree's client-window pool at `tree_pool`.
+    /// A second virtio disk, [`Devices::file_system_disk`]'s trio.
+    VirtualIo([u64; 3]),
+    /// The NVMe controller, [`Devices::non_volatile_memory_express_disk`], with the disk tree's
+    /// client-window pool at `tree_pool`.
     NonVolatileMemoryExpress {
         /// The slot of the disk tree's pool.
         tree_pool: u64,
+        /// The controller's registers, doorbells and DMA run.
+        disk: [u64; 3],
     },
 }
 
 impl GrantedDisk {
     /// What `g` holds, given `mounted_tree`, whose pool slot the kernel grants the disk tree's
     /// pool at on the NVMe arm, its endpoint's slot left empty.
-    pub(super) fn probe(g: &BootEndowment, mounted_tree: Option<MountedTreeGrant>) -> Self {
+    pub(super) fn probe(g: &Endowed, mounted_tree: Option<MountedTreeGrant>) -> Self {
         let tree_pool = mounted_tree
             .map(|t| t.pool)
-            .filter(|&pool| is_granted(pool));
+            .filter(|&pool| g.granted(pool));
         if let Some(tree_pool) = tree_pool
-            && is_granted(g.non_volatile_memory_express_disk[0])
+            && let Some(disk) = g.devices.non_volatile_memory_express_disk
         {
-            Self::NonVolatileMemoryExpress { tree_pool }
-        } else if is_granted(g.file_system_disk[0]) {
-            Self::VirtualIo
+            Self::NonVolatileMemoryExpress { tree_pool, disk }
+        } else if let Some(disk) = g.devices.file_system_disk {
+            Self::VirtualIo(disk)
         } else {
             Self::Absent
         }
@@ -203,7 +205,7 @@ impl GrantedDisk {
 /// Name: provisional, minted 2026-11-29 (UTC) by lane/811-supervision-on-boot.
 #[inline(never)]
 pub(super) fn start_tree(
-    g: &BootEndowment,
+    g: &Endowed,
     memory: u64,
     (fs, table): (&nifefs::Fs<'static>, &str),
     (spawn_endpoint, disk, clock): (u64, GrantedDisk, GrantedClock),
@@ -211,25 +213,25 @@ pub(super) fn start_tree(
 ) -> TreeStarted {
     let (terminal_endpoint, console) = terminal;
     let mut started = TreeStarted::nothing();
-    let [transport, interrupt, run] = g.file_system_disk;
     let clock = ClockService::plan(g, memory, (fs, table), (clock, terminal_endpoint));
     let endpoints = (spawn_endpoint, terminal_endpoint);
-    match disk {
+    let [transport, interrupt, run] = match disk {
         GrantedDisk::Absent => {
             start_tree_with_clock(memory, (fs, table), endpoints, &[], clock.as_ref());
             return started;
         }
-        GrantedDisk::NonVolatileMemoryExpress { tree_pool } => {
+        GrantedDisk::NonVolatileMemoryExpress { tree_pool, disk } => {
             return super::non_volatile_memory_express_tree::start_tree(
                 g,
                 memory,
                 (fs, table),
                 (spawn_endpoint, tree_pool, clock.as_ref()),
+                disk,
                 terminal,
             );
         }
-        GrantedDisk::VirtualIo => {}
-    }
+        GrantedDisk::VirtualIo(disk) => disk,
+    };
     started.refused = true;
     let images = (
         vouched_image((fs, table), "block_driver"),
@@ -240,7 +242,7 @@ pub(super) fn start_tree(
             terminal_endpoint,
             b"progenitor: no file service (block_driver or redoxfs_server not vouched)\n",
         );
-        drop_capabilities(&g.file_system_disk);
+        drop_capabilities(&[transport, interrupt, run]);
         start_tree_with_clock(memory, (fs, table), endpoints, &[], clock.as_ref());
         return started;
     };

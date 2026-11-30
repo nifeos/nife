@@ -182,10 +182,10 @@ const RECLAIM_ATTEMPTS: usize = 64;
 pub(super) fn build_net_stack(
     ut: u64,
     program: &static_elf::Elf,
-    g: &BootEndowment,
+    [net, net_interrupt, net_dma]: [u64; 3],
     report: u64,
 ) -> u64 {
-    let mapped = map_page_frame(g.virtual_io_net_dma, NET_DMA_PEEK_VA, true, ut);
+    let mapped = map_page_frame(net_dma, NET_DMA_PEEK_VA, true, ut);
     must_ok(mapped);
     // SAFETY: just mapped read/write, one page; the offset is inside it and outside
     // `virtual_io_net_transport`'s rings and buffers (see
@@ -211,8 +211,8 @@ pub(super) fn build_net_stack(
         &ChildEndowment {
             capabilities: &[
                 (report, moho_abi::rights::WRITE),
-                (g.virtual_io_net_interrupt, moho_abi::rights::READ),
-                (g.virtual_io_net, moho_abi::rights::WRITE),
+                (net_interrupt, moho_abi::rights::READ),
+                (net, moho_abi::rights::WRITE),
                 (budget, moho_abi::rights::SPEND_ONLY),
                 (stack, moho_abi::rights::READ),
             ],
@@ -232,7 +232,7 @@ pub(super) fn build_net_stack(
             ],
             maps: &[(
                 NET_DMA_VA,
-                g.virtual_io_net_dma,
+                net_dma,
                 moho_abi::address_space::MAP_READ_WRITE,
             )],
             stack_pages: NET_STACK_STACK_PAGES,
@@ -403,28 +403,28 @@ fn build_domain_name_resolver(
 pub(super) fn graphical_terminal_grants(
     fs: &nifefs::Fs<'static>,
     table: &str,
-    g: &BootEndowment,
+    g: &Endowed,
 ) -> GraphicalTerminalCapabilities {
     let driver = measured(fs, table, "gpu_driver").elf;
     let terminal = measured(fs, table, "display_terminal").elf;
-    let held = is_granted(g.gpu) && driver.is_some() && terminal.is_some();
-    if is_granted(g.gpu) && !held {
-        for c in [g.gpu, g.gpu_interrupt, g.gpu_dma, g.gpu_surface] {
-            capability_delete(c);
-        }
+    let held = g.devices.gpu.is_some() && driver.is_some() && terminal.is_some();
+    if let Some(gpu) = g.devices.gpu
+        && !held
+    {
+        drop_capabilities(&gpu);
     }
     let kbd_driver = measured(fs, table, "keyboard_driver").elf;
-    let keyboard = held && is_granted(g.keyboard) && kbd_driver.is_some();
-    if is_granted(g.keyboard) && !keyboard {
-        for c in [g.keyboard, g.keyboard_interrupt, g.keyboard_dma] {
-            capability_delete(c);
-        }
+    let keyboard = held && g.devices.keyboard.is_some() && kbd_driver.is_some();
+    if let Some(kbd) = g.devices.keyboard
+        && !keyboard
+    {
+        drop_capabilities(&kbd);
     }
     GraphicalTerminalCapabilities {
         held,
         keyboard,
-        gpu: [g.gpu, g.gpu_interrupt, g.gpu_dma, g.gpu_surface],
-        kbd: [g.keyboard, g.keyboard_interrupt, g.keyboard_dma],
+        gpu: g.devices.gpu.unwrap_or_default(),
+        kbd: g.devices.keyboard.unwrap_or_default(),
         driver,
         terminal,
         kbd_driver,
@@ -438,8 +438,8 @@ pub(super) fn graphical_terminal_grants(
 pub(super) struct GraphicalTerminalCapabilities {
     pub(super) held: bool,
     pub(super) keyboard: bool,
-    /// The gpu's four, in the boot endowment's slots, held by the spawn service for the life of
-    /// the boot. Meaningful only when `held`.
+    /// The gpu's four, in the slots the boot information page names, held by the spawn service for
+    /// the life of the boot. Meaningful only when `held`.
     pub(super) gpu: [u64; 4],
     /// The keyboard's three, likewise. Meaningful only when `keyboard`.
     pub(super) kbd: [u64; 3],

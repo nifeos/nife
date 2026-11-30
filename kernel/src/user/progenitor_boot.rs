@@ -4,6 +4,9 @@
 //! Name: provisional (milestone 872's lane, 2026-10-11 UTC; §281 (the kernel's user-mode file
 //! splits into child modules of `user`)).
 
+use boot_information_contract::Kind;
+
+use super::boot_information::BootInformation;
 use super::*;
 use crate::capability_object::{
     INTERFACE_RIGHTS, Rights, page_frame_capability, page_frame_run_capability, page_frame_run_len,
@@ -95,17 +98,20 @@ pub fn boot_progenitor(archive: &'static [u8]) -> Result<crate::thread::ThreadId
     let thread_control_block_region = crate::memory_region::create(2).expect("no tcb region");
     let tid =
         crate::sched::create_thread_control_block(thread_control_block_region).expect("no tcb");
-    grant_boot_slots(tid, build_region, uart_interrupt_number);
-    grant_real_time_clock(tid);
-    let (fs_rights, fs_pool, fs_arm) = grant_file_service(tid);
-    let virtual_io_rng = grant_entropy_source(tid);
+    // The devices are staged here and placed first-free at the end, once every fixed slot is in
+    // (milestone 1190 (the progenitor reads its devices from a boot information page)).
+    let mut information = BootInformation::new();
+    grant_boot_slots(tid, &mut information, build_region, uart_interrupt_number);
+    grant_real_time_clock(&mut information);
+    let (fs_rights, fs_pool, fs_arm) = grant_file_service(tid, &mut information);
+    let virtual_io_rng = grant_entropy_source(tid, &mut information);
     let (gpu, keyboard) = wire_graphics();
     grant_machine_slots(tid, aspace_name);
     grant_kernel_log(tid);
     grant_usb_keyboard(tid);
     grant_screen_terminal(tid, gpu.is_none());
-    grant_graphics(tid, gpu.as_ref(), keyboard.as_ref());
-    let virtual_io_net = grant_virtual_io_net(tid);
+    grant_graphics(&mut information, gpu.as_ref(), keyboard.as_ref());
+    let virtual_io_net = grant_virtual_io_net(&mut information);
     grant_kernel_network_stack(tid, virtual_io_net.is_none());
     // Say that this boot worked, if a chooser started it (milestone 198 (a package manager)'s rung
     // 2b). Here and no earlier: the filesystem server above has mounted the installed disk and
@@ -119,8 +125,12 @@ pub fn boot_progenitor(archive: &'static [u8]) -> Result<crate::thread::ThreadId
     grant_disk_tree(tid, fs_pool, fs_arm);
     grant_base_digest(tid);
     #[cfg(not(any(test, feature = "system_tests", feature = "bench")))]
-    grant_self_test(tid);
+    grant_self_test(tid, &mut information);
     grant_power_management_chip_route(tid);
+    if let Some(value) = super::entropy_service::seed_instruction() {
+        information.fact(Kind::SEED_INSTRUCTION, value);
+    }
+    information.grant(tid);
     crate::sched::configure_thread_control_block(tid, elf.entry(), USER_STACK_TOP, aspace_name)
         .expect("configure");
     // Start word 0 = the console UART's register shape, which the progenitor hands its console and
@@ -231,8 +241,8 @@ fn progenitor_address_space(
     Ok(readopt_user_address_space(space).expect("register the progenitor's address space"))
 }
 
-/// Slots 0 to 4, granted on every boot: the root budget, the console device, the UART interrupt,
-/// the clock page and the inert-configuration page.
+/// Slots 0, 3 and 4, granted on every boot: the root budget, the clock page and the
+/// inert-configuration page; and the console UART's device and interrupt, staged in `information`.
 ///
 /// The budget carries `GRANT` so the progenitor can split budgets off for its children. The console
 /// device is the UART's register page on aarch64 and riscv64 and a `PortRange` over COM1's eight
@@ -241,7 +251,12 @@ fn progenitor_address_space(
 /// progenitor's supervision tree builds the clock service, its one setter (§43 (reading the clock
 /// is a page), milestone 811 (the boot services leave the kernel), step 4). Both sit ahead of the
 /// conditional file-service pair, so their slots never move.
-fn grant_boot_slots(tid: crate::thread::ThreadId, build_region: u64, uart_interrupt_number: u32) {
+fn grant_boot_slots(
+    tid: crate::thread::ThreadId,
+    information: &mut BootInformation,
+    build_region: u64,
+    uart_interrupt_number: u32,
+) {
     let s0 = crate::sched::thread_control_block_insert_capability(
         tid,
         crate::capability_object::memory_region_root_capability(build_region),
@@ -250,29 +265,31 @@ fn grant_boot_slots(tid: crate::thread::ThreadId, build_region: u64, uart_interr
     .expect("insert budget");
     assert_eq!(s0, 0);
     #[cfg(not(target_arch = "x86_64"))]
-    let uart_slot = crate::capability_object::device_frame_capability(
-        UART_PHYS,
-        Rights::WRITE.union(Rights::GRANT),
+    let uart = (
+        crate::capability_object::device_frame_capability(
+            UART_PHYS,
+            Rights::WRITE.union(Rights::GRANT),
+        ),
+        1,
     );
     #[cfg(target_arch = "x86_64")]
-    let uart_slot = crate::capability_object::port_range_capability(
-        X86_COM1_PORT_BASE,
-        X86_COM1_PORT_COUNT,
-        Rights::WRITE.union(Rights::GRANT),
-    );
-    let s1 = crate::sched::thread_control_block_insert_capability(tid, uart_slot, Some(1))
-        .expect("insert uart device");
-    assert_eq!(s1, 1);
-    let s2 = crate::sched::thread_control_block_insert_capability(
-        tid,
-        crate::capability_object::interrupt_capability_rights(
-            uart_interrupt_number,
-            Rights::READ.union(Rights::GRANT),
+    let uart = (
+        crate::capability_object::port_range_capability(
+            X86_COM1_PORT_BASE,
+            X86_COM1_PORT_COUNT,
+            Rights::WRITE.union(Rights::GRANT),
         ),
-        Some(2),
-    )
-    .expect("insert uart interrupt");
-    assert_eq!(s2, 2);
+        0,
+    );
+    let interrupt = crate::capability_object::interrupt_capability_rights(
+        uart_interrupt_number,
+        Rights::READ.union(Rights::GRANT),
+    );
+    information.device(
+        Kind::CONSOLE_UART,
+        0,
+        [Some(uart), Some((interrupt, 0)), None],
+    );
     let s3 = crate::sched::thread_control_block_insert_capability(
         tid,
         page_frame_capability(
@@ -292,56 +309,43 @@ fn grant_boot_slots(tid: crate::thread::ThreadId, build_region: u64, uart_interr
     assert_eq!(s4, 4);
 }
 
-/// The slots the machine's RTC is granted at, one per kind, and the progenitor tells the kind by
-/// which is filled (milestone 811 (the boot services leave the kernel), step 4, ruled 2026-11-29
-/// UTC): a PL031's register page, a Goldfish RTC's register page, or the CMOS's `PortRange`. All
-/// three empty means the machine has no RTC this kernel found. Past
-/// [`NON_VOLATILE_MEMORY_EXPRESS_DISK_SLOTS`], and the same on every ISA.
-///
-/// Name: provisional, minted 2026-11-29 (UTC) by lane/811-progenitor-clock.
-const REAL_TIME_CLOCK_SLOTS: [u64; 3] = [48, 49, 50];
-
 /// **The RTC, for the clock service the progenitor's tree builds**: on `x86_64` the CMOS's two
 /// ports (§130 (how the userspace clock service reads the x86 CMOS RTC)), `WRITE | GRANT` because
 /// the I/O permission bitmap cannot permit `in` without `out`; elsewhere the register page the
-/// device tree named, `READ | GRANT`, which maps device read-only, all either driver reads.
-fn grant_real_time_clock(tid: crate::thread::ThreadId) {
-    let [pl031, goldfish, cmos] = REAL_TIME_CLOCK_SLOTS;
+/// device tree named, `READ | GRANT`, which maps device read-only, all either driver reads. The
+/// record's kind says which clock it is; a machine with no RTC this kernel found has no record.
+fn grant_real_time_clock(information: &mut BootInformation) {
     #[cfg(target_arch = "x86_64")]
     let granted = {
         use clock_contract::real_time_clock::{DATA_PORT, INDEX_PORT};
-        let _ = (pl031, goldfish);
         Some((
+            Kind::CMOS_REAL_TIME_CLOCK,
             crate::capability_object::port_range_capability(
                 INDEX_PORT,
                 DATA_PORT - INDEX_PORT + 1,
                 Rights::WRITE.union(Rights::GRANT),
             ),
-            cmos,
+            0,
         ))
     };
     #[cfg(not(target_arch = "x86_64"))]
-    let granted = {
-        let _ = cmos;
-        crate::memory::rtc_region().and_then(|(physical_address, _, kind)| {
-            let slot = match kind {
-                clock_contract::real_time_clock::PL031 => pl031,
-                clock_contract::real_time_clock::GOLDFISH => goldfish,
-                _ => return None,
-            };
-            Some((
-                crate::capability_object::device_frame_capability(
-                    physical_address,
-                    Rights::READ.union(Rights::GRANT),
-                ),
-                slot,
-            ))
-        })
-    };
-    if let Some((capability, slot)) = granted {
-        let at = crate::sched::thread_control_block_insert_capability(tid, capability, Some(slot))
-            .expect("insert the RTC");
-        assert_eq!(at, slot);
+    let granted = crate::memory::rtc_region().and_then(|(physical_address, _, kind)| {
+        let kind = match kind {
+            clock_contract::real_time_clock::PL031 => Kind::PL031_REAL_TIME_CLOCK,
+            clock_contract::real_time_clock::GOLDFISH => Kind::GOLDFISH_REAL_TIME_CLOCK,
+            _ => return None,
+        };
+        Some((
+            kind,
+            crate::capability_object::device_frame_capability(
+                physical_address,
+                Rights::READ.union(Rights::GRANT),
+            ),
+            1,
+        ))
+    });
+    if let Some((kind, capability, pages)) = granted {
+        information.device(kind, 0, [Some((capability, pages)), None, None]);
     }
 }
 
@@ -355,13 +359,6 @@ fn grant_real_time_clock(tid: crate::thread::ThreadId) {
 /// Name: provisional, minted 2026-11-29 (UTC) by lane/811-supervision-on-boot.
 const PROGENITOR_BUILD_PAGES: u64 = 12288 + 3584 + 256;
 
-/// The slots the second virtio disk's transport, interrupt and DMA run are granted at, when the
-/// progenitor builds the file service (milestone 811 (the boot services leave the kernel)). Past
-/// slot 41, the highest any other grant uses.
-///
-/// Name: provisional, minted 2026-11-29 (UTC) by lane/811-supervision-on-boot.
-const FILE_SYSTEM_DISK_SLOTS: [u64; 3] = [42, 43, 44];
-
 /// Who serves the filesystem [`grant_file_service`] found.
 #[derive(Clone, Copy, PartialEq, Eq)]
 enum FileServiceArm {
@@ -369,28 +366,32 @@ enum FileServiceArm {
     Absent,
     /// The kernel mounted it and granted the endpoint.
     Mounted,
-    /// The progenitor starts the servers on the virtio disk granted at [`FILE_SYSTEM_DISK_SLOTS`].
+    /// The progenitor starts the servers on the second virtio disk, the boot information page's
+    /// block device instance 1.
     VirtualDisk,
-    /// The progenitor starts the NVMe driver and the servers on the controller granted at
-    /// [`NON_VOLATILE_MEMORY_EXPRESS_DISK_SLOTS`], and the disk tree beside them.
+    /// The progenitor starts the NVMe driver and the servers on the controller the boot
+    /// information page names, and the disk tree beside them.
     NonVolatileMemoryExpress,
 }
 
 /// Slots 5 and 6, the file service and its client-window pool, when this boot has a filesystem
 /// (milestone 50 (pipes and redirection)); or, with a second virtio disk, slot 6 and the disk's
-/// trio at [`FILE_SYSTEM_DISK_SLOTS`], and the progenitor starts the servers; or, booted from an
-/// NVMe disk with no virtio disk, slots 6 and 33 and the controller at
-/// [`NON_VOLATILE_MEMORY_EXPRESS_DISK_SLOTS`], and the progenitor starts the driver as well.
+/// trio staged in `information`, and the progenitor starts the servers; or, booted from an NVMe disk
+/// with no virtio disk, slots 6 and 33 and the controller staged, and the progenitor starts the
+/// driver as well.
 ///
 /// Every grant carries `GRANT`: the progenitor narrows the endpoint into the shell, slices one
 /// window per client out of the pool with `moho_abi::page_frame::SLICE` (milestone 599 (a frame per
 /// filesystem client channel)), and passes the disk's capabilities to the spawner that builds its
 /// driver. Returns the endpoint's rights, which `a2` tells the progenitor (0 for no file service,
 /// the ordinary case with no RedoxFS disk attached), the pool's physical base, and who serves it.
-fn grant_file_service(tid: crate::thread::ThreadId) -> (u64, Option<u64>, FileServiceArm) {
+fn grant_file_service(
+    tid: crate::thread::ThreadId,
+    information: &mut BootInformation,
+) -> (u64, Option<u64>, FileServiceArm) {
     let (pool, arm) = if let Some(dev) = crate::virtual_io::find_block_device_n(1) {
         (
-            grant_file_system_disk(tid, dev),
+            grant_file_system_disk(tid, information, dev),
             FileServiceArm::VirtualDisk,
         )
     } else if crate::virtual_io::find_block_device_n(0).is_none()
@@ -399,7 +400,7 @@ fn grant_file_service(tid: crate::thread::ThreadId) -> (u64, Option<u64>, FileSe
         // The arm the kernel's mounted path took for this disk, which still decides whether to
         // mount it: RedoxFS writes on mount, so a stick booted on an installed machine must not.
         (
-            grant_non_volatile_memory_express_disk(tid),
+            grant_non_volatile_memory_express_disk(tid, information),
             FileServiceArm::NonVolatileMemoryExpress,
         )
     } else {
@@ -421,15 +422,16 @@ fn grant_file_service(tid: crate::thread::ThreadId) -> (u64, Option<u64>, FileSe
     }
 }
 
-/// The second virtio disk, registered and handed over unmounted: its transport at slot 42, its
-/// interrupt at 43 and its DMA run (the rings page, then the transfer pages) at 44, and a fresh
-/// client-window pool at slot 6. The run's physical base is also written into its first page, as
+/// The second virtio disk, registered and handed over unmounted: its transport, its interrupt and
+/// its DMA run (the rings page, then the transfer pages) staged as block device instance 1, and a
+/// fresh client-window pool at slot 6. The run's physical base is also written into its first page, as
 /// [`boot_virtual_io_rng_device`]'s is, for the progenitor to relay as the driver's `arg1`.
 ///
 /// The device is bound to no thread, so it outlives a driver that dies and its restart is
 /// endowed with the same one. `None`, leaving nothing granted, when the transport refuses it.
 fn grant_file_system_disk(
     tid: crate::thread::ThreadId,
+    information: &mut BootInformation,
     dev: crate::virtual_io::BlockDevice,
 ) -> Option<u64> {
     let pages = 1 + file_system_contract::block::TRANSFER_BLOCKS;
@@ -452,58 +454,52 @@ fn grant_file_system_disk(
     let pool = crate::memory::alloc_contiguous_zeroed(fs_service::FILE_POOL_PAGES as usize)
         .expect("no contiguous run for the file service's client windows")
         .physical_address();
-    let [transport, interrupt, run] = FILE_SYSTEM_DISK_SLOTS;
-    let grants = [
-        (
-            crate::capability_object::virtual_io_capability_rights(
-                vid,
-                Rights::WRITE.union(Rights::GRANT),
-            ),
-            transport,
+    information.device(
+        Kind::VIRTUAL_IO_BLOCK,
+        1,
+        [
+            Some((
+                crate::capability_object::virtual_io_capability_rights(
+                    vid,
+                    Rights::WRITE.union(Rights::GRANT),
+                ),
+                0,
+            )),
+            Some((
+                crate::capability_object::interrupt_capability_rights(
+                    dev.intid,
+                    Rights::READ.union(Rights::GRANT),
+                ),
+                0,
+            )),
+            Some((
+                page_frame_run_capability(
+                    dma,
+                    page_frame_run_len(pages as u64),
+                    Rights::READ.union(Rights::WRITE).union(Rights::GRANT),
+                ),
+                pages as u32,
+            )),
+        ],
+    );
+    let granted = crate::sched::thread_control_block_insert_capability(
+        tid,
+        page_frame_run_capability(
+            pool,
+            page_frame_run_len(fs_service::FILE_POOL_PAGES),
+            Rights::WRITE.union(Rights::GRANT),
         ),
-        (
-            crate::capability_object::interrupt_capability_rights(
-                dev.intid,
-                Rights::READ.union(Rights::GRANT),
-            ),
-            interrupt,
-        ),
-        (
-            page_frame_run_capability(
-                dma,
-                page_frame_run_len(pages as u64),
-                Rights::READ.union(Rights::WRITE).union(Rights::GRANT),
-            ),
-            run,
-        ),
-        (
-            page_frame_run_capability(
-                pool,
-                page_frame_run_len(fs_service::FILE_POOL_PAGES),
-                Rights::WRITE.union(Rights::GRANT),
-            ),
-            6,
-        ),
-    ];
-    for (capability, slot) in grants {
-        let granted =
-            crate::sched::thread_control_block_insert_capability(tid, capability, Some(slot))
-                .expect("insert the filesystem disk");
-        assert_eq!(granted, slot);
-    }
+        Some(6),
+    )
+    .expect("insert the filesystem disk's client windows");
+    assert_eq!(granted, 6);
     Some(pool)
 }
 
-/// The slots the NVMe controller's register page, its doorbell page and its DMA run are granted
-/// at, when the progenitor builds the file service on it (milestone 811 (the boot services leave
-/// the kernel)). Past [`FILE_SYSTEM_DISK_SLOTS`], which a boot granting these leaves empty.
-///
-/// Name: provisional, minted 2026-11-29 (UTC) by lane/811-progenitor-nvme-arm.
-const NON_VOLATILE_MEMORY_EXPRESS_DISK_SLOTS: [u64; 3] = [45, 46, 47];
-
 /// The NVMe disk an installed system boots from, found, confined and handed over unmounted: BAR0's
-/// register page at slot 45 and its doorbell page at 46, each a `DeviceFrame` of its own, the
-/// confined DMA run at 47, a fresh client-window pool at slot 6 and one for the disk tree at 33.
+/// register page with the confined DMA run, and its doorbell page as a record of its own, each page
+/// a `DeviceFrame` of its own, all staged in `information`; a fresh client-window pool at slot 6
+/// and one for the disk tree at 33.
 /// The run's physical base is also written into its
 /// [`PHYSICAL_BASE_PAGE`](::driver_process_contract::non_volatile_memory_express::PHYSICAL_BASE_PAGE),
 /// for the progenitor to relay as both processes' `arg1`, and beside it the boot slot to confirm
@@ -513,7 +509,10 @@ const NON_VOLATILE_MEMORY_EXPRESS_DISK_SLOTS: [u64; 3] = [45, 46, 47];
 /// both pages and the data plane only the doorbells, and no two frames the kernel mints overlap
 /// ([`crate::revoke::revoke_device_from_others`]). `None`, leaving nothing granted, when there is
 /// no controller or the IOMMU refused it.
-fn grant_non_volatile_memory_express_disk(tid: crate::thread::ThreadId) -> Option<u64> {
+fn grant_non_volatile_memory_express_disk(
+    tid: crate::thread::ThreadId,
+    information: &mut BootInformation,
+) -> Option<u64> {
     use ::driver_process_contract::non_volatile_memory_express::{
         BOOT_SLOT_WORD_OFFSET, DIRECT_MEMORY_ACCESS_PAGES, PHYSICAL_BASE_PAGE,
     };
@@ -553,24 +552,38 @@ fn grant_non_volatile_memory_express_disk(tid: crate::thread::ThreadId) -> Optio
         .expect("no contiguous run for the disk tree's client windows")
         .physical_address();
     let all = Rights::READ.union(Rights::WRITE).union(Rights::GRANT);
-    let [registers, doorbells, run] = NON_VOLATILE_MEMORY_EXPRESS_DISK_SLOTS;
+    information.device(
+        Kind::NON_VOLATILE_MEMORY_EXPRESS_CONTROLLER,
+        0,
+        [
+            Some((
+                crate::capability_object::device_frame_capability(found.bar0, all),
+                1,
+            )),
+            None,
+            Some((
+                page_frame_run_capability(
+                    found.dma,
+                    page_frame_run_len(DIRECT_MEMORY_ACCESS_PAGES),
+                    all,
+                ),
+                DIRECT_MEMORY_ACCESS_PAGES as u32,
+            )),
+        ],
+    );
+    information.device(
+        Kind::NON_VOLATILE_MEMORY_EXPRESS_DOORBELLS,
+        0,
+        [
+            Some((
+                crate::capability_object::device_frame_capability(found.bar0 + FRAME_BYTES, all),
+                1,
+            )),
+            None,
+            None,
+        ],
+    );
     let grants = [
-        (
-            crate::capability_object::device_frame_capability(found.bar0, all),
-            registers,
-        ),
-        (
-            crate::capability_object::device_frame_capability(found.bar0 + FRAME_BYTES, all),
-            doorbells,
-        ),
-        (
-            page_frame_run_capability(
-                found.dma,
-                page_frame_run_len(DIRECT_MEMORY_ACCESS_PAGES),
-                all,
-            ),
-            run,
-        ),
         (
             page_frame_run_capability(
                 pool,
@@ -646,46 +659,20 @@ fn grant_mounted_file_service(tid: crate::thread::ThreadId) -> (u64, Option<u64>
     }
 }
 
-/// Slots 7 to 9 for a virtio-rng device, or slot 16 for the instruction entropy service when there
-/// is none; returns the virtio-rng grant for the interrupt arming after the start.
+/// A virtio-rng device's trio, staged in `information`, or slot 16 for the instruction entropy
+/// service when there is none; returns the virtio-rng grant for the interrupt arming after the
+/// start.
 ///
-/// The trio carries `GRANT` so the progenitor can delegate it to the entropy service it builds; its
-/// probe of an ungranted slot (`NoSuchSlot`) is how it tells an absent device. The slots are
-/// explicit rather than first-free, because the file-service pair before them is conditional. See
+/// The trio carries `GRANT` so the progenitor can delegate it to the entropy service it builds; a
+/// boot with no virtio-rng has no record for it on the boot information page. See
 /// [`boot_virtual_io_rng_device`], [`boot_instruction_entropy`] and nifeos/record:notes/progenitor-boot.md.
-fn grant_entropy_source(tid: crate::thread::ThreadId) -> Option<VirtualIoBootGrant> {
+fn grant_entropy_source(
+    tid: crate::thread::ThreadId,
+    information: &mut BootInformation,
+) -> Option<VirtualIoBootGrant> {
     let virtual_io_rng = boot_virtual_io_rng_device();
     if let Some(g) = &virtual_io_rng {
-        let s7 = crate::sched::thread_control_block_insert_capability(
-            tid,
-            crate::capability_object::virtual_io_capability_rights(
-                g.vid,
-                Rights::WRITE.union(Rights::GRANT),
-            ),
-            Some(7),
-        )
-        .expect("insert the virtio-rng transport");
-        assert_eq!(s7, 7);
-        let s8 = crate::sched::thread_control_block_insert_capability(
-            tid,
-            crate::capability_object::interrupt_capability_rights(
-                g.intid,
-                Rights::READ.union(Rights::GRANT),
-            ),
-            Some(8),
-        )
-        .expect("insert the virtio-rng interrupt");
-        assert_eq!(s8, 8);
-        let s9 = crate::sched::thread_control_block_insert_capability(
-            tid,
-            page_frame_capability(
-                g.dma,
-                Rights::READ.union(Rights::WRITE).union(Rights::GRANT),
-            ),
-            Some(9),
-        )
-        .expect("insert the virtio-rng DMA page");
-        assert_eq!(s9, 9);
+        information.device(Kind::VIRTUAL_IO_ENTROPY, 0, virtual_io_trio(g));
         // aarch64's GIC has no hart lottery, so its source is armed here; riscv64's after the start.
         #[cfg(target_arch = "aarch64")]
         crate::arch::interrupt_controller::enable(g.intid);
@@ -952,121 +939,87 @@ fn grant_screen_terminal(tid: crate::thread::ThreadId, no_gpu: bool) {
     }
 }
 
-/// Slots 12 and 17 to 22: the gpu's and keyboard's raw materials, for a `graphical_terminal` launch
-/// to build from.
+/// The gpu's and keyboard's raw materials, staged in `information` for a `graphical_terminal`
+/// launch to build from: the gpu's transport, interrupt and whole DMA run, its surface run as a
+/// record of its own, and the keyboard's trio.
 fn grant_graphics(
-    tid: crate::thread::ThreadId,
+    information: &mut BootInformation,
     gpu: Option<&display_service::GpuDevice>,
     keyboard: Option<&keyboard_service::KeyboardDevice>,
 ) {
-    let insert = |granted, slot: u64, what: &str| {
-        let s = crate::sched::thread_control_block_insert_capability(tid, granted, Some(slot))
-            .unwrap_or_else(|_| panic!("insert {what}"));
-        assert_eq!(s, slot, "{what} landed in the wrong slot");
-    };
+    let all = Rights::READ.union(Rights::WRITE).union(Rights::GRANT);
     if let Some(g) = gpu {
-        insert(
-            page_frame_run_capability(
-                g.surface,
-                display_service::GPU_SURFACE_RUN,
-                Rights::READ.union(Rights::WRITE).union(Rights::GRANT),
-            ),
-            12,
-            "the gpu's surface run",
+        let dma = display_service::GPU_DMA_RUN;
+        let surface = display_service::GPU_SURFACE_RUN;
+        information.device(
+            Kind::VIRTUAL_IO_GPU,
+            0,
+            [
+                Some((
+                    crate::capability_object::virtual_io_capability_rights(
+                        g.vid,
+                        Rights::WRITE.union(Rights::GRANT),
+                    ),
+                    0,
+                )),
+                Some((
+                    crate::capability_object::interrupt_capability_rights(
+                        g.intid,
+                        Rights::READ.union(Rights::GRANT),
+                    ),
+                    0,
+                )),
+                Some((page_frame_run_capability(g.dma, dma, all), dma.get() as u32)),
+            ],
         );
-        insert(
-            crate::capability_object::virtual_io_capability_rights(
-                g.vid,
-                Rights::WRITE.union(Rights::GRANT),
-            ),
-            17,
-            "the gpu transport",
-        );
-        insert(
-            crate::capability_object::interrupt_capability_rights(
-                g.intid,
-                Rights::READ.union(Rights::GRANT),
-            ),
-            18,
-            "the gpu interrupt",
-        );
-        insert(
-            page_frame_run_capability(
-                g.dma,
-                display_service::GPU_DMA_RUN,
-                Rights::READ.union(Rights::WRITE).union(Rights::GRANT),
-            ),
-            19,
-            "the gpu's DMA run",
+        information.device(
+            Kind::GPU_SURFACE,
+            0,
+            [
+                None,
+                None,
+                Some((
+                    page_frame_run_capability(g.surface, surface, all),
+                    surface.get() as u32,
+                )),
+            ],
         );
     }
     if let Some(k) = keyboard {
-        insert(
-            crate::capability_object::virtual_io_capability_rights(
-                k.vid,
-                Rights::WRITE.union(Rights::GRANT),
-            ),
-            20,
-            "the keyboard transport",
-        );
-        insert(
-            crate::capability_object::interrupt_capability_rights(
-                k.intid,
-                Rights::READ.union(Rights::GRANT),
-            ),
-            21,
-            "the keyboard interrupt",
-        );
-        insert(
-            page_frame_capability(
-                k.dma,
-                Rights::READ.union(Rights::WRITE).union(Rights::GRANT),
-            ),
-            22,
-            "the keyboard's DMA page",
+        information.device(
+            Kind::VIRTUAL_IO_KEYBOARD,
+            0,
+            [
+                Some((
+                    crate::capability_object::virtual_io_capability_rights(
+                        k.vid,
+                        Rights::WRITE.union(Rights::GRANT),
+                    ),
+                    0,
+                )),
+                Some((
+                    crate::capability_object::interrupt_capability_rights(
+                        k.intid,
+                        Rights::READ.union(Rights::GRANT),
+                    ),
+                    0,
+                )),
+                Some((page_frame_capability(k.dma, all), 1)),
+            ],
         );
     }
 }
 
-/// Slots 13 to 15 for a virtio-net device (milestone 590 (the booted system starts its network
-/// stack)); returns the grant for the interrupt arming after the start.
+/// A virtio-net device's trio, staged in `information` (milestone 590 (the booted system starts its
+/// network stack)); returns the grant for the interrupt arming after the start.
 ///
-/// The virtio-rng trio's shape: explicit slots, and `GRANT` on all three because the progenitor
-/// delegates them into the `net_stack` it builds and deletes its own copies. Empty on every real
+/// The virtio-rng trio's shape: `GRANT` on all three because the progenitor delegates them into
+/// the `net_stack` it builds and deletes its own copies. Empty on every real
 /// board and on any run with `NIFE_NET` unset. See [`boot_virtual_io_net_device`].
-fn grant_virtual_io_net(tid: crate::thread::ThreadId) -> Option<VirtualIoBootGrant> {
+fn grant_virtual_io_net(information: &mut BootInformation) -> Option<VirtualIoBootGrant> {
     let virtual_io_net = boot_virtual_io_net_device();
     if let Some(g) = &virtual_io_net {
-        let s13 = crate::sched::thread_control_block_insert_capability(
-            tid,
-            crate::capability_object::virtual_io_capability_rights(
-                g.vid,
-                Rights::WRITE.union(Rights::GRANT),
-            ),
-            Some(13),
-        )
-        .expect("insert the virtio-net transport");
-        assert_eq!(s13, 13);
-        let s14 = crate::sched::thread_control_block_insert_capability(
-            tid,
-            crate::capability_object::interrupt_capability_rights(
-                g.intid,
-                Rights::READ.union(Rights::GRANT),
-            ),
-            Some(14),
-        )
-        .expect("insert the virtio-net interrupt");
-        assert_eq!(s14, 14);
-        let s15 = crate::sched::thread_control_block_insert_capability(
-            tid,
-            page_frame_capability(
-                g.dma,
-                Rights::READ.union(Rights::WRITE).union(Rights::GRANT),
-            ),
-            Some(15),
-        )
-        .expect("insert the virtio-net DMA page");
-        assert_eq!(s15, 15);
+        information.device(Kind::VIRTUAL_IO_NETWORK, 0, virtual_io_trio(g));
         // aarch64 arms inline, riscv64 at the PLIC after the start, as for the virtio-rng source.
         #[cfg(target_arch = "aarch64")]
         crate::arch::interrupt_controller::enable(g.intid);
@@ -1108,4 +1061,34 @@ fn grant_kernel_network_stack(tid: crate::thread::ThreadId, no_virtual_io_net: b
         .expect("insert the kernel-built stack's lease endpoint");
         assert_eq!(s30, 30);
     }
+}
+
+/// A one-page virtio device's transport, interrupt and DMA page, as [`BootInformation::device`]
+/// takes them, each carrying `GRANT` so the progenitor can delegate it to the driver it builds.
+pub(super) fn virtual_io_trio(
+    g: &VirtualIoBootGrant,
+) -> [Option<(crate::capability_object::Capability, u32)>; 3] {
+    [
+        Some((
+            crate::capability_object::virtual_io_capability_rights(
+                g.vid,
+                Rights::WRITE.union(Rights::GRANT),
+            ),
+            0,
+        )),
+        Some((
+            crate::capability_object::interrupt_capability_rights(
+                g.intid,
+                Rights::READ.union(Rights::GRANT),
+            ),
+            0,
+        )),
+        Some((
+            page_frame_capability(
+                g.dma,
+                Rights::READ.union(Rights::WRITE).union(Rights::GRANT),
+            ),
+            1,
+        )),
+    ]
 }

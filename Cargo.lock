@@ -890,6 +890,7 @@ dependencies = [
  "address_space_layout",
  "base_digest_contract",
  "block_roster_contract",
+ "boot_information_contract",
  "boot_ladder",
  "boot_slot",
  "byte_sink_contract",
@@ -1603,6 +1604,7 @@ version = "0.1.0"
 dependencies = [
  "address_space_layout",
  "base_digest_contract",
+ "boot_information_contract",
  "boot_slot",
  "byte_sink_contract",
  "capability_manifest_note",

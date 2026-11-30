@@ -69,7 +69,7 @@ pub(super) fn check_table(page: &[u8], table: Option<&[u8]>) -> Result<(), BaseR
 /// the UART ([`refusal_console::say`]) and traps; nothing after it runs.
 #[inline(never)]
 pub(super) fn require_base_digest(
-    g: &BootEndowment,
+    g: &Endowed,
     ut: u64,
     fs: &nifefs::Fs<'_>,
     uart_shape: u64,
@@ -93,10 +93,10 @@ pub(super) fn require_base_digest(
 /// Map [`BootEndowment::base_digest_page`], copy its content out and give both the mapping and the
 /// capability up.
 fn read_granted_page(
-    g: &BootEndowment,
+    g: &Endowed,
     ut: u64,
 ) -> Result<[u8; base_digest_contract::PAGE_CONTENT_BYTES], BaseRefused> {
-    if !is_granted(g.base_digest_page) {
+    if !g.granted(g.base_digest_page) {
         return Err(BaseRefused::NoCapability);
     }
     if !map_page_frame(
