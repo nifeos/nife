@@ -34,7 +34,7 @@ use domain_name_resolution_contract::{
     self as protocol, Grants, IPV4_ADDRESSES_OFFSET_BYTES, MAXIMUM_IPV4_ADDRESSES,
     MAXIMUM_NAME_FIELD_BYTES, NAME_OFFSET_BYTES, Outcome, endowment, network_step, status,
 };
-use domain_name_system::{Answer, Name, Query, Reject, TcpReply};
+use domain_name_system::{Answer, Name, Query, ReplyError, TcpReply};
 use moho_abi::rights;
 use socket_contract as socket;
 use user_mode_runtime::mapped_window::{MappedWindow, PAGE_BYTES};
@@ -115,7 +115,7 @@ struct Server {
 
 /// Why an exchange produced no answer: a reply was refused, or something else is wrong.
 enum Fail {
-    Rejected(Reject),
+    Rejected(ReplyError),
     Status(Outcome),
 }
 
@@ -268,7 +268,7 @@ fn resolve(state: &mut State, server: &Server, badge: u32, len: u64) -> (Outcome
     };
     let addresses = answer.ipv4_addresses();
     for (k, a) in addresses.iter().enumerate().take(MAXIMUM_IPV4_ADDRESSES) {
-        for (j, &b) in a.iter().enumerate() {
+        for (j, b) in a.octets().into_iter().enumerate() {
             page.write_volatile::<u8>((IPV4_ADDRESSES_OFFSET_BYTES + 4 * k + j) as u64, b);
         }
     }
@@ -284,12 +284,12 @@ fn resolve(state: &mut State, server: &Server, badge: u32, len: u64) -> (Outcome
 
 /// A refused reply as the client sees it: the two refusals a client acts on have their own status,
 /// and the rest say which check refused.
-fn refused(reject: Reject) -> Outcome {
+fn refused(reject: ReplyError) -> Outcome {
     match reject {
-        Reject::NoSuchName => Outcome::of(status::NO_SUCH_NAME),
-        Reject::ServerError(response_code) => Outcome {
+        ReplyError::NoSuchName => Outcome::of(status::NO_SUCH_NAME),
+        ReplyError::ServerError { response_code, .. } => Outcome {
             status: status::SERVER_ERROR,
-            detail: response_code,
+            detail: u8::from(response_code),
             count: 0,
         },
         other => Outcome {
@@ -316,7 +316,7 @@ fn ask(state: &mut State, server: &Server, name: Name) -> Result<Answer, Fail> {
         return over_tcp(state, server, &query);
     }
     match over_udp(state, server, &query) {
-        Err(Fail::Rejected(Reject::Truncated)) => {
+        Err(Fail::Rejected(ReplyError::Truncated)) => {
             let query = Query::for_name(transaction_id()?, name);
             over_tcp(state, server, &query)
         }
@@ -384,7 +384,7 @@ fn exchange_udp(
 ) -> Result<Answer, Fail> {
     let n = query
         .request(&mut state.request)
-        .map_err(|e| Fail::Rejected(Reject::Malformed(e)))?;
+        .map_err(|e| Fail::Rejected(ReplyError::Malformed(e)))?;
     // The last refusal of a reply that was not ours, reported only if nothing better arrives.
     let mut ignored = None;
     for _ in 0..ATTEMPTS {
@@ -411,10 +411,10 @@ fn exchange_udp(
                 // Not a reply to this query: a forger's, or a late one to an earlier id. Keep
                 // listening; the real answer may be behind it.
                 Err(
-                    reject @ (Reject::IdMismatch
-                    | Reject::QuestionMismatch
-                    | Reject::NotAResponse
-                    | Reject::Malformed(_)),
+                    reject @ (ReplyError::IdMismatch
+                    | ReplyError::QuestionMismatch
+                    | ReplyError::NotAResponse
+                    | ReplyError::Malformed(_)),
                 ) => ignored = Some(reject),
                 Err(reject) => return Err(Fail::Rejected(reject)),
             }
@@ -445,7 +445,7 @@ fn exchange_tcp(
     }
     let n = query
         .request_tcp(&mut state.request)
-        .map_err(|e| Fail::Rejected(Reject::Malformed(e)))?;
+        .map_err(|e| Fail::Rejected(ReplyError::Malformed(e)))?;
     write_payload(&state.request[..n]);
     if call(socket, socket::OPERATION_SEND, n as u64).0 != n as u64 {
         return Err(Fail::Status(network(network_step::SEND)));
@@ -462,13 +462,22 @@ fn exchange_tcp(
         match framed.feed(&state.chunk[..got]) {
             Ok(true) => break,
             Ok(false) => {}
-            Err(e) => return Err(Fail::Rejected(Reject::Malformed(e))),
+            Err(e) => return Err(Fail::Rejected(ReplyError::Malformed(e))),
         }
     }
-    let message = framed.message().ok_or(Fail::Rejected(Reject::Malformed(
-        domain_name_system::Error::Truncated,
-    )))?;
+    let message = framed
+        .message()
+        .ok_or_else(|| Fail::Rejected(ReplyError::Malformed(truncated_error())))?;
     query.accept(message).map_err(Fail::Rejected)
+}
+
+/// The `Truncated` refusal, which the name crate does not let another crate build: parsing the header
+/// of an empty message is how a caller gets one.
+fn truncated_error() -> domain_name_system::Error {
+    match domain_name_system::Header::parse(&[]) {
+        Err(error) => error,
+        Ok(_) => unreachable!(),
+    }
 }
 
 /// Mint the socket page from the budget and map it: its frame's slot, kept so each socket can be

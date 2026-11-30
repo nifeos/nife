@@ -49,19 +49,21 @@ impl<const N: usize> RegionTable<N> {
         children: u32,
         (ceilings, live, held): (Ceilings, Ceilings, [u32; ObjectKind::COUNT]),
     ) -> Option<RegionName> {
-        self.table.insert_with_name(|_| Region {
-            base_page,
-            pages,
-            watermark,
-            retyped_to,
-            pinned,
-            parent,
-            children,
-            spent: Spent::default(),
-            ceilings,
-            live,
-            held,
-        })
+        self.table
+            .insert_with_name(|_| Region {
+                base_page,
+                pages,
+                watermark,
+                retyped_to,
+                pinned,
+                parent,
+                children,
+                spent: Spent::default(),
+                ceilings,
+                live,
+                held,
+            })
+            .ok()
     }
 }
 

@@ -61,6 +61,22 @@ name: kernel mutants (rolling census)
 # BUGS: the record job's arm has never been watched; it runs only from main, so its first
 #   observation is the first scheduled night after this lands. The plan, slice and state jobs'
 #   arms are the ones the dispatches above watch.
+#
+# BUGS: GitHub starts this schedule after the window closes, so the census runs no mutant at
+#   all. Every scheduled run so far began between 14:00 and 19:30 UTC, six to eleven hours after
+#   its 08:00 cron, so each slot's wall-clock read finds no budget and skips the driver. Each run
+#   still ends green, the state's covered sets stay empty, and the record holds only its header.
+#   A green night here says nothing about mutation until the record gains a row. The fix (a
+#   trigger that starts inside the window, or a different window) is the maintainer's to route.
+#
+# BUGS: no tier restarts a machine. Only swish-check's reboot phase invokes `Reboot::REBOOT` and
+#   waits for the second boot, and this census runs the kernel and system tiers, so a mutant that
+#   stops the method restarting survives here. Its triage row is a gap housed in this section.
+#
+# BUGS: a slice routes by path, so an item gated to one architecture outside `arch/` (say
+#   `#[cfg(target_arch = "x86_64")]` in revoke.rs) is mutated on aarch64, where it is not
+#   compiled. The mutant builds, no test can reach it, and it survives. Its triage row is a gap
+#   housed here until the plan routes such an item to the architecture that compiles it.
 
 on:
   schedule:

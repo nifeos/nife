@@ -494,8 +494,8 @@ dependencies = [
 
 [[package]]
 name = "domain_name_system"
-version = "0.1.0-pre.1"
-source = "git+https://github.com/partsfoundry/domain_name_system?rev=c656cdd9206149dd147d6550c339f1cc520aadd0#c656cdd9206149dd147d6550c339f1cc520aadd0"
+version = "0.1.0-pre.2"
+source = "git+https://github.com/partsfoundry/domain_name_system?rev=e6f92511e14eddfca687e2597f84e04a03f07455#e6f92511e14eddfca687e2597f84e04a03f07455"
 
 [[package]]
 name = "driver_process_contract"
@@ -644,8 +644,8 @@ dependencies = [
 
 [[package]]
 name = "generational_table"
-version = "0.1.0-pre.4"
-source = "git+https://github.com/partsfoundry/generational_table?rev=b5243332a65255fb8549b20b586cc4b58674eefa#b5243332a65255fb8549b20b586cc4b58674eefa"
+version = "0.1.0-pre.7"
+source = "git+https://github.com/partsfoundry/generational_table?rev=bbf46ac44d15f44c0f61b271ab0bacf0bb108ed6#bbf46ac44d15f44c0f61b271ab0bacf0bb108ed6"
 
 [[package]]
 name = "generator"
@@ -973,7 +973,7 @@ checksum = "3eaf3ede3fee6db1a4c2ee091bf8a8b4dccdc6d17f656fb07896ee72867612f2"
 [[package]]
 name = "line_editor"
 version = "0.1.0"
-source = "git+https://github.com/partsfoundry/line_editor?rev=b43cb319b1cf57b8e38680d090348f347408ffa2#b43cb319b1cf57b8e38680d090348f347408ffa2"
+source = "git+https://github.com/partsfoundry/line_editor?rev=40d266f3a6c58a33044b36e0edf1575e655e5d29#40d266f3a6c58a33044b36e0edf1575e655e5d29"
 
 [[package]]
 name = "line_editor_component"

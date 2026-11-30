@@ -591,16 +591,22 @@ pub fn run_attack(_direct_memory_access_physical_address: u64) -> ! {
 
     // A single descriptor pointing OUTSIDE our DMA region, marked device-writable. The kernel walks
     // it on submit, sees KERNEL_VIRTUAL_ADDRESS is outside our region, and refuses.
-    let refused = submit(
+    let refused = submit_answer(
         &BLOCK_QUEUE,
         &[Descriptor {
             physical_address: KERNEL_VIRTUAL_ADDRESS,
             length_bytes: 512,
             flags: DESCRIPTOR_FLAG_DEVICE_WRITES,
         }],
-    )
-    .is_none();
-    send(REPORT, refused as u64, 0, 0); // 1 = refused (good), 0 = it went through (bad)
+    );
+    // Word 0: 1 = refused (good), 0 = it went through (bad). Word 1: the error `NOTIFY` answered,
+    // so the test can tell the confinement refusal (`DeviceRefused`) from any other failure.
+    send(
+        REPORT,
+        refused.is_err() as u64,
+        refused.err().unwrap_or(0) as u64,
+        0,
+    );
 
     // Exit rather than spin: leaked spinners starve later tests past the watchdog
     // (nifeos/record:notes/virtual-io.md).
@@ -638,16 +644,22 @@ pub fn run_attack_indirect(direct_memory_access_physical_address: u64) -> ! {
     // Descriptor 0: flagged INDIRECT, pointing at the in-region table above. Wholly in-region, so only
     // the INDIRECT handling stands between this and a kernel-memory DMA. The kernel refuses the
     // indirect descriptor and never rings the device.
-    let refused = submit(
+    let refused = submit_answer(
         &BLOCK_QUEUE,
         &[Descriptor {
             physical_address: direct_memory_access_physical_address + REQUEST_HEADER_OFFSET_BYTES,
             length_bytes: 16,
             flags: DESCRIPTOR_FLAG_INDIRECT,
         }],
-    )
-    .is_none();
-    send(REPORT, refused as u64, 0, 0); // 1 = refused (good), 0 = it went through (bad)
+    );
+    // Word 0: 1 = refused (good), 0 = it went through (bad). Word 1: the error `NOTIFY` answered,
+    // so the test can tell the confinement refusal (`DeviceRefused`) from any other failure.
+    send(
+        REPORT,
+        refused.is_err() as u64,
+        refused.err().unwrap_or(0) as u64,
+        0,
+    );
 
     // Exit rather than spin: leaked spinners starve later tests past the watchdog
     // (nifeos/record:notes/virtual-io.md).
@@ -764,6 +776,11 @@ fn chained(i: usize, chain_length: usize, flags: u16) -> (u16, u16) {
 /// completion that matches used-ring elements to their requests, and nothing measured yet asks
 /// for either.
 fn submit(queue: &Queue, chain: &[Descriptor]) -> Option<u16> {
+    submit_answer(queue, chain).ok()
+}
+
+/// [`submit`], keeping the negative error `NOTIFY` answered when it refused the chain.
+fn submit_answer(queue: &Queue, chain: &[Descriptor]) -> Result<u16, i64> {
     for (i, descriptor) in chain.iter().enumerate() {
         let (flags, next) = chained(i, chain.len(), descriptor.flags);
         write_descriptor(
@@ -785,7 +802,10 @@ fn submit(queue: &Queue, chain: &[Descriptor]) -> Option<u16> {
     virtual_io_ring_barrier(); // the descriptors and ring entry must be visible before we bump idx
     direct_memory_access_write::<u16>(queue.available_ring + 2, available_index.wrapping_add(1));
     virtual_io_ring_barrier(); // idx must be visible before we notify
-    (notify(VIRTUAL_IO, queue.number) >= 0).then_some(used_before)
+    match notify(VIRTUAL_IO, queue.number) {
+        answer if answer >= 0 => Ok(used_before),
+        error => Err(error),
+    }
 }
 
 /// **Submit one block request**: the 16-byte header the device reads (type, reserved, sector), the

@@ -291,7 +291,10 @@ pub(super) fn edit_line(nav: &mut Nav, prompt: &[u8], out: &mut [u8]) -> (usize,
         while ahead.1 < ahead.2 {
             let b = ahead.0[ahead.1];
             ahead.1 += 1;
-            match disc.feed(b, &mut echo) {
+            let Some(event) = disc.feed(b, &mut echo) else {
+                continue;
+            };
+            match event {
                 line_editor::Event::Line => {
                     echo.flush();
                     let line = disc.line();
@@ -309,7 +312,8 @@ pub(super) fn edit_line(nav: &mut Nav, prompt: &[u8], out: &mut [u8]) -> (usize,
                     return (0, proto::FLAG_INTERRUPTED);
                 }
                 line_editor::Event::Tab => complete_word(nav, disc, &mut echo),
-                line_editor::Event::None => {}
+                // Event is non_exhaustive; a later event this prompt does not know is ignored.
+                _ => {}
             }
         }
         echo.flush();

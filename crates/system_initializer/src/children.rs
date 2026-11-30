@@ -477,11 +477,18 @@ const SCREEN_IN_VA: u64 = address_space_layout::pair_page(0x0000_0000_00a1_0000)
 /// the session job's one reap ends the drivers with it. Measured on aarch64 and riscv64 under
 /// `script/swish-check`'s graphical launch, not counted; it comes out of [`JOBS_BUDGET_PAGES`] for
 /// the life of the session. How it was measured is in `nifeos/record:notes/system-initializer/budgets.md`.
+/// The session's `terminal_supervisor` takes `line_editor_component::supervisor::BUDGET_PAGES` of
+/// it whole, so that term is added rather than folded into the measured 432: a larger line editor
+/// instance grows the session with it instead of leaving it short.
 ///
 /// # BUGS
 ///
 /// - On `x86_64` this is unmeasured and ungated: there is no graphical leg.
-pub(super) const GRAPHICAL_TERMINAL_SESSION_PAGES: u64 = 544;
+pub(super) const GRAPHICAL_TERMINAL_SESSION_PAGES: u64 =
+    432 + line_editor_component::supervisor::BUDGET_PAGES;
+// Written out so a changed operator in the sum is a build error, the reason
+// `line_editor_component`'s own sums are.
+const _: () = assert!(GRAPHICAL_TERMINAL_SESSION_PAGES == 592);
 
 /// Drop every capability named, freeing the slots: a builder's means, spent once the children hold
 /// their own copies or the build failed, so a failed spawn costs no slot for the rest of the boot.
