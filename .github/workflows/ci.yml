@@ -191,7 +191,7 @@ concurrency:
 # pool from one runner to four, which is the price of removing the 33-minute serial pole and is
 # paid knowingly.
 #
-# The `ext4-read-oracle` job's aarch64 leg runs there for a reason of its own: it runs the oracle as
+# The `ext4-read-oracle-leg` job's aarch64 leg runs there for a reason of its own: it runs the oracle as
 # aarch64 code, so the CRC32 extension it judges is the host CPU's.
 #
 # Everything else moved because the arm64 hosted pool, not the 60-job cap, was the constraint: on
@@ -2209,8 +2209,11 @@ jobs:
   # Then tools/ext4_oracle/borg_round_trip.py copies a borg repository Linux made onto an image
   # through the same writer, and `e2fsck -fn`, a byte comparison of what `debugfs` reads back, and
   # `borg check --verify-data` judge it, in about 5 seconds.
-  # It runs in every merge group and on `main`, and on a pull request only when the pull request
-  # touches the oracle itself, so an unrelated pull request pays nothing for it.
+  # A required check, ruled 2026-11-30 (UTC), under the stable name of the `ext4-read-oracle` job
+  # below, which reports the legs' combined result. Each leg runs on a pull request and in a merge
+  # group only when the change touches what the oracle builds or reads (the `scope` step's paths),
+  # and otherwise finishes green in seconds; a push to `main` always runs it. `subtree_scope` is a
+  # partsfoundry crate now, and its pin is in crates/ext4_server/Cargo.toml, which the scope watches.
   #
   # The crash sweeps of milestones 190 and 997, on the x86_64 leg only: `ext4_oracle_crash` records
   # a workload through `rsext4`, then cuts, tears, reorders within each flush interval and drops its
@@ -2235,7 +2238,7 @@ jobs:
   # The ext4 fuzz targets (tools/ext4_oracle_fuzz) link the same adapter and `rsext4`, so their
   # clippy runs here too, once, on the x86_64 leg and for the host; `script/fuzz` runs the targets
   # themselves in the `fuzz-shard` rotation.
-  ext4-read-oracle:
+  ext4-read-oracle-leg:
     name: ext4 read oracle (${{ matrix.arch }}, CRC32C by ${{ matrix.crc32c }}; rsext4 against debugfs over the generated corpus)
     runs-on: ${{ matrix.runner }}
     needs: gate
@@ -2285,15 +2288,17 @@ jobs:
         env:
           BASE_SHA: ${{ github.event.merge_group.base_sha }}
         run: python3 helpers/prose_only.py merge-group "$BASE_SHA"
-      - name: On a pull request, does it touch the oracle?
+      # A diff that fails (a base the checkout lacks) leaves `skip` unset, so the leg runs.
+      - if: steps.merge-group-gate.outputs.skip != 'true'
+        name: On a pull request or in a merge group, does it touch the oracle?
         id: scope
         env:
-          BASE_SHA: ${{ github.event.pull_request.base.sha }}
+          BASE_SHA: ${{ github.event.pull_request.base.sha || github.event.merge_group.base_sha }}
         run: |
-          if [ "${{ github.event_name }}" = pull_request ] &&
-              git diff --quiet "$BASE_SHA" HEAD -- tools/ext4_oracle tools/ext4_oracle_fuzz crates/ext4_server crates/write_log_damage .github/workflows/ci.yml; then
+          case "${{ github.event_name }}" in pull_request | merge_group) ;; *) exit 0 ;; esac
+          if git diff --quiet "$BASE_SHA" HEAD -- tools/ext4_oracle tools/ext4_oracle_fuzz crates/ext4_server crates/write_log_damage .github/workflows/ci.yml; then
               echo "skip=true" >> "$GITHUB_OUTPUT"
-              echo "ext4-read-oracle: this pull request does not touch the oracle or the server it judges; the merge group runs it"
+              echo "==> ext4-read-oracle: nothing the oracle builds or reads changed"
           fi
       - if: steps.merge-group-gate.outputs.skip != 'true' && steps.scope.outputs.skip != 'true'
         name: Install the pinned toolchain
@@ -2932,6 +2937,25 @@ jobs:
       - name: Check the job's wall time against its budget
         if: always()
         run: python3 helpers/job-budget.py check "${{ github.job }}" "$JOB_STARTED_AT"
+
+  # The name the ruleset requires, kept stable over the legs; the `fuzz` job below says why it has
+  # no checkout.
+  ext4-read-oracle:
+    name: ext4 read oracle (rsext4 and ext4_server against debugfs, three architectures)
+    runs-on: ubuntu-26.04
+    needs: [gate, ext4-read-oracle-leg]
+    if: ${{ !cancelled() && needs.gate.outputs.run != 'false' && needs.gate.outputs.prose != 'true' }}
+    timeout-minutes: 5
+    steps:
+      - name: Report the legs' combined result
+        run: |
+          result="${{ needs['ext4-read-oracle-leg'].result }}"
+          if [ "$result" = success ]; then
+            echo "==> ext4 read oracle legs: every architecture passed, or nothing the oracle reads changed"
+          else
+            echo "==> ext4 read oracle legs: $result (the failing leg's job names the architecture)"
+            exit 1
+          fi
 
   # The name the ruleset requires, kept stable over the shards. It reads one result and runs
   # nothing, so it runs on the x86_64 pool and has no checkout (helpers/job-budget.py exempts a job
