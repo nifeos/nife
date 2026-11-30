@@ -2103,6 +2103,8 @@ jobs:
         if: always()
         run: python3 helpers/job-budget.py check "${{ github.job }}" "$JOB_STARTED_AT"
 
+  # A required check, ruled 2026-11-30 (UTC), with no path scope: it runs on every pull request and
+  # merge group that changes more than prose, as every other required check does.
   boot-file-size-check:
     name: boot file size (the release BOOTX64.EFI against its slot budget)
     runs-on: ubuntu-26.04
