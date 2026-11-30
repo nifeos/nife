@@ -113,6 +113,9 @@ pub fn on_tick() {
     // The machine's own view of the tick, for `vmstat` and `top`'s summary (§225 (`free` sees the
     // machine and your share)).
     count_tick();
+    // A runnable thread this core has not run for too long prints the dump (milestone 1192 (a lost
+    // reschedule in a release image reports itself)).
+    stall_report::tick();
     // The corruption tripwire, one relaxed load when unarmed. Its println is safe here because the
     // console's `InterruptSafeMutualExclusionLock` masks interrupts; its answer is ignored, because a sampling
     // instrument may skip a beat and the tick must never spin in interrupt context.

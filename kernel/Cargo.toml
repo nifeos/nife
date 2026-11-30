@@ -434,6 +434,12 @@ unwatched_soak_test = ["soak_test"]
 # bench step that proves a board's watchdog with a person watching (radon's, in milestone 593's
 # block). Never put it on a card left unattended. Name provisional.
 wedge_soak_test = ["watchdog_soak_test"]
+# **Test only**: every reschedule owed to one core is lost, the first core a remote placement
+# targets, so its inbox fills and nothing drains it. Its only use is `script/swish-check
+# --lost-reschedule`, the proof that a release image's stall report finds a lost reschedule
+# (milestone 1192 (a lost reschedule in a release image reports itself)). Never in anything that
+# ships. Name provisional.
+lost_reschedule_test = []
 # Milestone 342's proofs (names provisional). `console_flood`: once a drainer attaches, the kernel
 # prints a line every ten ticks, for `script/swish-check --flood`. `kernel_log_detached`: the kernel
 # never treats its drainer as keeping up, the negative control (every line direct, as before 342).
