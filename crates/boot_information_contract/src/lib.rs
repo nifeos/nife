@@ -226,6 +226,8 @@ pub struct Record {
 
 impl Record {
     /// A record of `kind` with no references.
+    ///
+    /// Name: provisional, minted 2026-11-29 (UTC) by lane/1190-boot-information-page.
     pub const fn new(kind: Kind, instance: u32, value: u64) -> Record {
         Record {
             kind,
@@ -236,6 +238,8 @@ impl Record {
     }
 
     /// This record with `role` naming `slot`, covering `pages`.
+    ///
+    /// Name: provisional, minted 2026-11-29 (UTC) by lane/1190-boot-information-page.
     #[must_use]
     pub const fn with(mut self, role: Role, slot: u32, pages: u32) -> Record {
         self.references[role as usize] = Some(Reference { slot, pages });
@@ -243,11 +247,15 @@ impl Record {
     }
 
     /// The reference in `role`, if the record holds one.
+    ///
+    /// Name: provisional, minted 2026-11-29 (UTC) by lane/1190-boot-information-page.
     pub const fn reference(&self, role: Role) -> Option<Reference> {
         self.references[role as usize]
     }
 
     /// The slot in `role` as a capability address, if the record holds one.
+    ///
+    /// Name: provisional, minted 2026-11-29 (UTC) by lane/1190-boot-information-page.
     pub const fn slot(&self, role: Role) -> Option<u64> {
         match self.references[role as usize] {
             Some(r) => Some(r.slot as u64),
@@ -331,6 +339,8 @@ pub struct Writer<'a> {
 impl<'a> Writer<'a> {
     /// Write an empty page's header into `page`, which the writer zeroed. Refuses a buffer shorter
     /// than [`HEADER_BYTES`].
+    ///
+    /// Name: provisional, minted 2026-11-29 (UTC) by lane/1190-boot-information-page.
     pub fn new(page: &'a mut [u8]) -> Result<Writer<'a>, WriteRefused> {
         let Some(header) = page.get_mut(..HEADER_BYTES) else {
             return Err(WriteRefused::ShortPage);
@@ -342,6 +352,8 @@ impl<'a> Writer<'a> {
 
     /// Append `record`. Refuses a full page and a reference to slot `u32::MAX`; on a refusal the
     /// page is unchanged.
+    ///
+    /// Name: provisional, minted 2026-11-29 (UTC) by lane/1190-boot-information-page.
     pub fn push(&mut self, record: &Record) -> Result<(), WriteRefused> {
         if record
             .references
@@ -368,6 +380,8 @@ impl<'a> Writer<'a> {
     }
 
     /// How many records are written.
+    ///
+    /// Name: provisional, minted 2026-11-29 (UTC) by lane/1190-boot-information-page.
     pub fn count(&self) -> usize {
         self.count
     }
@@ -402,6 +416,8 @@ pub enum Refused {
 impl Refused {
     /// One line that names the refusal, for a console. Fixed text, because the reader that prints
     /// it may have no formatter.
+    ///
+    /// Name: provisional, minted 2026-11-29 (UTC) by lane/1190-boot-information-page.
     pub fn reason(&self) -> &'static str {
         match self {
             Refused::ShortPage { .. } => "the boot information page is shorter than its header",
@@ -426,21 +442,29 @@ pub struct Page<'a> {
 
 impl<'a> Page<'a> {
     /// How many records the page carries.
+    ///
+    /// Name: provisional, minted 2026-11-29 (UTC) by lane/1190-boot-information-page.
     pub fn len(&self) -> usize {
         self.records.len()
     }
 
     /// Whether the page carries no records.
+    ///
+    /// Name: provisional, minted 2026-11-29 (UTC) by lane/1190-boot-information-page.
     pub fn is_empty(&self) -> bool {
         self.records.is_empty()
     }
 
     /// Every record, known kinds and unknown alike; a reader skips the kinds it does not know.
+    ///
+    /// Name: provisional, minted 2026-11-29 (UTC) by lane/1190-boot-information-page.
     pub fn records(&self) -> impl Iterator<Item = Record> + 'a {
         self.records.iter().map(Record::decode)
     }
 
     /// The first record of `kind` and `instance`, if the page carries one.
+    ///
+    /// Name: provisional, minted 2026-11-29 (UTC) by lane/1190-boot-information-page.
     pub fn find(&self, kind: Kind, instance: u32) -> Option<Record> {
         self.records()
             .find(|r| r.kind == kind && r.instance == instance)
