@@ -88,6 +88,29 @@ mod tests {
         );
     }
 
+    /// A strings block that runs past the tree's own end is the header promising bytes the tree
+    /// does not have.
+    #[test]
+    fn a_tree_whose_strings_block_runs_past_its_end_is_refused_as_truncated() {
+        let mut tree = QEMU.to_vec();
+        tree[32..36].copy_from_slice(&(QEMU.len() as u32).to_be_bytes());
+        // SAFETY: `tree` is a whole tree in owned memory and outlives the call.
+        let refused = unsafe { bytes(tree.as_ptr()) };
+        assert_eq!(refused, Err("the firmware's device tree is truncated"));
+    }
+
+    /// A structure block that does not open with a node is refused, and not as truncated: every
+    /// block lies inside the tree.
+    #[test]
+    fn a_tree_whose_structure_block_does_not_open_with_a_node_is_refused_as_malformed() {
+        let mut tree = QEMU.to_vec();
+        let structure = u32::from_be_bytes(tree[8..12].try_into().unwrap()) as usize;
+        tree[structure..structure + 4].copy_from_slice(&0xdead_beef_u32.to_be_bytes());
+        // SAFETY: `tree` is a whole tree in owned memory and outlives the call.
+        let refused = unsafe { bytes(tree.as_ptr()) };
+        assert_eq!(refused, Err("the firmware's device tree is malformed"));
+    }
+
     /// The buffer is longer than the size claimed, so the slice the old copy would have built is
     /// owned memory and the test is sound whichever way it goes; the ceiling is what decides it.
     #[test]
