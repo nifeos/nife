@@ -15,6 +15,7 @@
 //! - The test and benchmark kernels run no self-test and grant no page, and their boots print no
 //!   verdict at all.
 
+use moho_abi::layout::PAIR_PAGES;
 use moho_abi::rights;
 use self_test_contract::self_test_program::{
     self as contract, entropy_source, header, image, image_virtual_address, images_fit, message,
@@ -25,7 +26,14 @@ use super::*;
 use crate::boot_steps::Entropy;
 
 /// Where the progenitor maps the transcript frame, read-only, to print it.
-const TRANSCRIPT_VIEW_VIRTUAL_ADDRESS: u64 = address_space_layout::pair_page(0x0f90_0000);
+const TRANSCRIPT_VIEW_VIRTUAL_ADDRESS: u64 = PAIR_PAGES.page(0x0f90_0000).start();
+
+// The two pages `run_measured` maps at the contract's own addresses must each be a page of the
+// pair band; `Band::page` stops the build otherwise.
+const _: () = {
+    PAIR_PAGES.page(contract::KERNEL_HALF_VIRTUAL_ADDRESS);
+    PAIR_PAGES.page(contract::TRANSCRIPT_VIRTUAL_ADDRESS);
+};
 
 /// The program's own stack, in pages: it parses ELF images and builds children, a deeper chain than
 /// an ordinary child's.
@@ -181,7 +189,7 @@ fn run_measured(
             placed: &placed[..n],
             maps: &[
                 (
-                    address_space_layout::pair_page(contract::KERNEL_HALF_VIRTUAL_ADDRESS),
+                    contract::KERNEL_HALF_VIRTUAL_ADDRESS,
                     g.self_test_page,
                     moho_abi::address_space::MAP_READ_ONLY,
                 ),
@@ -191,7 +199,7 @@ fn run_measured(
                     moho_abi::address_space::MAP_READ_ONLY,
                 ),
                 (
-                    address_space_layout::pair_page(contract::TRANSCRIPT_VIRTUAL_ADDRESS),
+                    contract::TRANSCRIPT_VIRTUAL_ADDRESS,
                     frame,
                     moho_abi::address_space::MAP_READ_WRITE,
                 ),

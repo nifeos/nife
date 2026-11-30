@@ -25,23 +25,17 @@ pub const PAGE_BYTES: static_elf::PageBytes = static_elf::PageBytes::new(PAGE).u
 /// checks its size against its own budgets at compile time. See `nifeos/record:notes/progenitor-and-loading.md`.
 ///
 /// Name: provisional (milestone 604, 2026-09-26).
-pub const SCRATCH_WINDOW: address_space_layout::Band = address_space_layout::Band {
-    start: address_space_layout::window(
-        address_space_layout::RUNTIME_WINDOWS,
-        0x1000_0000,
-        SCRATCH_WINDOW_BYTES,
-    ),
-    end: 0x1000_0000 + SCRATCH_WINDOW_BYTES,
-};
+pub const SCRATCH_WINDOW: moho_abi::layout::Window =
+    moho_abi::layout::RUNTIME_WINDOWS.window(0x1000_0000, SCRATCH_WINDOW_BYTES);
 
-/// [`SCRATCH_WINDOW`]'s width: 64 MiB, which `address_space_layout::window` checks lies wholly in
+/// [`SCRATCH_WINDOW`]'s width: 64 MiB, which `moho_abi::layout::Band::window` checks lies wholly in
 /// the runtime windows.
 const SCRATCH_WINDOW_BYTES: u64 = 64 << 20;
 
 /// Name: provisional, minted 2026-10-29 (UTC) by lane `milestone/607-item-3-contracts-drop-the-runtime`; it moved here from
 /// `supervision_contract` with the split, and calef names it.
 /// [`SCRATCH_WINDOW`] in pages. Name: provisional (milestone 604).
-pub const SCRATCH_WINDOW_PAGES: u64 = SCRATCH_WINDOW.bytes() / PAGE;
+pub const SCRATCH_WINDOW_PAGES: u64 = SCRATCH_WINDOW_BYTES / PAGE;
 
 /// Name: provisional, minted 2026-10-29 (UTC) by lane `milestone/607-item-3-contracts-drop-the-runtime`; it moved here from
 /// `supervision_contract` with the split, and calef names it.
@@ -53,13 +47,13 @@ pub const SCRATCH_WINDOW_PAGES: u64 = SCRATCH_WINDOW.bytes() / PAGE;
 pub const SCRATCH_TABLE_PAGES: u64 = SCRATCH_WINDOW_PAGES / 512;
 
 const _: () = assert!(
-    SCRATCH_WINDOW.start.is_multiple_of(512 * PAGE)
-        && SCRATCH_WINDOW.end.is_multiple_of(512 * PAGE)
+    SCRATCH_WINDOW.start().is_multiple_of(512 * PAGE)
+        && SCRATCH_WINDOW.end().is_multiple_of(512 * PAGE)
 );
 
 /// The next page [`map_scratch`] tries. Starts at the window's base and wraps.
 static SCRATCH_NEXT: core::sync::atomic::AtomicU64 =
-    core::sync::atomic::AtomicU64::new(SCRATCH_WINDOW.start);
+    core::sync::atomic::AtomicU64::new(SCRATCH_WINDOW.start());
 
 /// **Map `frame` at the next free page of [`SCRATCH_WINDOW`]**, with page tables from `own_ut`,
 /// read/write if `writable`; `Err` after a full lap. See `nifeos/record:notes/progenitor-and-loading.md`.
@@ -77,8 +71,8 @@ pub fn map_scratch(frame: u64, writable: bool, own_ut: u64) -> Result<u64, ()> {
     use core::sync::atomic::Ordering::Relaxed;
     let mut va = SCRATCH_NEXT.load(Relaxed);
     for _ in 0..SCRATCH_WINDOW_PAGES {
-        let next = if va + PAGE >= SCRATCH_WINDOW.end {
-            SCRATCH_WINDOW.start
+        let next = if va + PAGE >= SCRATCH_WINDOW.end() {
+            SCRATCH_WINDOW.start()
         } else {
             va + PAGE
         };

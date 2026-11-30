@@ -31,10 +31,10 @@ use crate::system_call::invoke;
 
 /// Where a hand-built program's code and stack go: the map's image base and top stack page, as
 /// `supervision_tests` gives for its own.
-pub(super) const CODE_VA: u64 = address_space_layout::IMAGE_BASE_VIRTUAL_ADDRESS;
-pub(super) const STACK_VA: u64 = address_space_layout::STACK_TOP_PAGE_VIRTUAL_ADDRESS;
+pub(super) const CODE_VA: u64 = moho_abi::layout::IMAGE_BASE_VIRTUAL_ADDRESS;
+pub(super) const STACK_VA: u64 = moho_abi::layout::STACK_TOP_PAGE_VIRTUAL_ADDRESS;
 /// The page the reader spins on, aligned and clear of everything else a test maps.
-const VA: u64 = address_space_layout::pair_page(0x0060_0000);
+const VA: u64 = moho_abi::layout::PAIR_PAGES.page(0x0060_0000).start();
 
 /// **A thread that reads a page in a loop**, and counts in it so the kernel can see it running:
 /// load the word at `VA` (its first argument), add one, store it back, branch to the load. It never

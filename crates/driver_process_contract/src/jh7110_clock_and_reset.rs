@@ -8,27 +8,27 @@
 //!
 //! Name: provisional.
 
-use address_space_layout::pair_page;
+use moho_abi::layout::PAIR_PAGES;
 use startup_page_contract::WindowKind;
 
 /// Where the spawner maps the system top group (STG) clock and reset window's first page,
 /// device-typed.
 ///
 /// Name: provisional.
-pub const SYSTEM_TOP_GROUP_VIRTUAL_ADDRESS: u64 = pair_page(0x0060_0000);
+pub const SYSTEM_TOP_GROUP_VIRTUAL_ADDRESS: u64 = PAIR_PAGES.page(0x0060_0000).start();
 /// Where the spawner maps the system (SYS) clock and reset window's first page, device-typed.
 ///
 /// Name: provisional.
-pub const SYSTEM_VIRTUAL_ADDRESS: u64 = pair_page(0x0060_1000);
+pub const SYSTEM_VIRTUAL_ADDRESS: u64 = PAIR_PAGES.page(0x0060_1000).start();
 /// Where the spawner maps the always-on clock and reset window's first page, device-typed.
 ///
 /// Name: provisional.
-pub const ALWAYS_ON_VIRTUAL_ADDRESS: u64 = pair_page(0x0060_2000);
+pub const ALWAYS_ON_VIRTUAL_ADDRESS: u64 = PAIR_PAGES.page(0x0060_2000).start();
 /// Where the spawner maps the SYS syscon's first page, device-typed and read-only: the server
 /// reads phase-locked loop (PLL) 2's words there for a rate and writes nothing.
 ///
 /// Name: provisional.
-pub const SYSTEM_CONTROLLER_VIRTUAL_ADDRESS: u64 = pair_page(0x0060_3000);
+pub const SYSTEM_CONTROLLER_VIRTUAL_ADDRESS: u64 = PAIR_PAGES.page(0x0060_3000).start();
 
 /// [`SYSTEM_TOP_GROUP_VIRTUAL_ADDRESS`]'s entry on the startup page.
 ///

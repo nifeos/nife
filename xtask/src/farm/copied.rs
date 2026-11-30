@@ -34,7 +34,7 @@ pub(super) struct CopiedFile {
 /// Every file [`std_generate_modules`] copies, in the order it copies them.
 ///
 /// Name: provisional, minted 2026-11-11 (UTC) by lane/farm-sources-from-cargo-metadata.
-pub(super) const COPIED_FILES: [CopiedFile; 15] = [
+pub(super) const COPIED_FILES: [CopiedFile; 14] = [
     CopiedFile {
         package: "moho_abi",
         file: "src/lib.rs",
@@ -139,13 +139,8 @@ pub(super) const COPIED_FILES: [CopiedFile; 15] = [
     },
     // The current-CPU page (milestone 812 (`std::thread::spawn` runs real threads in one address
     // space)): a thread's allowance, which is `available_parallelism`'s answer, at the layout the
-    // kernel builds it with. It names one constant of the address-space map, so the map comes too,
-    // and [`std_generate_modules`] points the name at it.
-    CopiedFile {
-        package: "address_space_layout",
-        file: "src/lib.rs",
-        destination: "sys/pal/nife/addressmap.rs",
-    },
+    // kernel builds it with. It names one constant of `moho_abi::layout`, which the `moho_abi`
+    // copy above carries, and [`std_generate_modules`] points the name at it.
     CopiedFile {
         package: "current_cpu_contract",
         file: "src/lib.rs",

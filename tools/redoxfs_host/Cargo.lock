@@ -3,11 +3,6 @@
 version = 4
 
 [[package]]
-name = "address_space_layout"
-version = "0.1.0"
-source = "git+https://github.com/partsfoundry/address_space_layout?rev=02d497b62915c1fb133ef1de6e76598fa51e67fe#02d497b62915c1fb133ef1de6e76598fa51e67fe"
-
-[[package]]
 name = "aes"
 version = "0.8.4"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -149,7 +144,7 @@ dependencies = [
 name = "current_cpu_contract"
 version = "0.1.0"
 dependencies = [
- "address_space_layout",
+ "moho_abi",
 ]
 
 [[package]]
@@ -381,7 +376,6 @@ checksum = "cf8baf1c55e62ffcace7a9f06f4bd9cd3f0c4beb022d3b367256b91b87513d98"
 name = "memory_region_heap"
 version = "0.1.0"
 dependencies = [
- "address_space_layout",
  "moho_abi",
  "talc",
  "user_mode_runtime",
@@ -545,12 +539,12 @@ dependencies = [
 name = "redoxfs_server"
 version = "0.1.0"
 dependencies = [
- "address_space_layout",
  "capability_manifest_note",
  "file_system_contract",
  "file_system_fixture",
  "globally_unique_identifier_partition_table",
  "memory_region_heap",
+ "moho_abi",
  "nife_partition_types",
  "redox_syscall",
  "redoxfs",
@@ -753,7 +747,6 @@ checksum = "e6e4313cd5fcd3dad5cafa179702e2b244f760991f45397d14d4ebf38247da75"
 name = "user_mode_runtime"
 version = "0.1.0"
 dependencies = [
- "address_space_layout",
  "clock_contract",
  "counter_frequency_contract",
  "current_cpu_contract",

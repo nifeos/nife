@@ -24,10 +24,10 @@ use crate::capability_object::Rights;
 use crate::sched;
 use crate::system_call::invoke;
 
-const CODE_VA: u64 = address_space_layout::IMAGE_BASE_VIRTUAL_ADDRESS;
-const STACK_VA: u64 = address_space_layout::STACK_TOP_PAGE_VIRTUAL_ADDRESS;
+const CODE_VA: u64 = moho_abi::layout::IMAGE_BASE_VIRTUAL_ADDRESS;
+const STACK_VA: u64 = moho_abi::layout::STACK_TOP_PAGE_VIRTUAL_ADDRESS;
 /// The page of words the thread pointers name, identical in every spinner's space.
-const VA: u64 = address_space_layout::pair_page(0x0060_0000);
+const VA: u64 = moho_abi::layout::PAIR_PAGES.page(0x0060_0000).start();
 
 /// Word `i` of the page holds `1 << i`, and spinner `i`'s thread pointer is `VA + 8 * i`.
 const SPINNERS: usize = 2 * crate::cpu::MAXIMUM_CPUS;
