@@ -3,7 +3,8 @@
 //! progenitor, by kind, with the slots its capabilities landed in, and the boot facts that are not
 //! objects. The device grants stage their capabilities here instead of inserting them at fixed
 //! slots; [`BootInformation::grant`] places them first-free once every fixed grant is in, writes
-//! the page in `boot_information_contract`'s layout, and grants it at [`PAGE_SLOT`].
+//! the page in `boot_information_contract`'s layout, and grants it at
+//! [`FixedSlot::BOOT_INFORMATION_PAGE`]. The fixed grants themselves go through [`grant_fixed`].
 //!
 //! Name: provisional, minted 2026-11-29 (UTC) by lane/1190-boot-information-page.
 
@@ -11,18 +12,99 @@ use boot_information_contract::{Kind, Record, Role, Writer};
 
 use crate::capability_object::{CAPABILITY_TABLE_SLOTS, Capability, Rights, page_frame_capability};
 
-/// The progenitor's slot for the boot information page, `READ` alone, granted on every boot.
+/// **A slot in the progenitor's table that a grant fixes by number**, one of the constants below.
+/// The progenitor probes each by its number, and an empty one is how it tells that grant absent.
 ///
-/// Name: provisional.
-pub(super) const PAGE_SLOT: u64 = 1;
+/// Name: provisional, minted 2026-11-30 (UTC) by lane/fixed-slots-drop-16, with every constant
+/// below.
+#[derive(Clone, Copy)]
+pub(super) struct FixedSlot(u64);
 
-/// The fixed slots a device must not take, filled or not: each is a grant the progenitor probes by
-/// its number, and an empty one is how it tells that grant absent. Read off the grant functions
-/// beside [`super::boot_progenitor`] and `self_test_hand_over`; the fault slot is the last.
-const FIXED_SLOTS: &[u64] = &[
-    0, PAGE_SLOT, 3, 4, 5, 6, 10, 11, 23, 24, 25, 26, 27, 28, 29, 30, 31, 32, 33, 34, 35, 36, 40,
-    41,
-];
+/// Declares each [`FixedSlot`] constant and builds [`FIXED_SLOTS`] from the same numbers, so the
+/// two cannot disagree. The array takes the literals, not the constants: built from the constants,
+/// it would count as a use of each, and a slot no grant fills any more would never fail the lint's
+/// dead-code check. Only [`grant_fixed`] reads a constant, so one left without a grant does.
+macro_rules! fixed_slots {
+    ($($(#[$doc:meta])* $name:ident = $slot:literal;)*) => {
+        impl FixedSlot {
+            $($(#[$doc])* pub(super) const $name: FixedSlot = FixedSlot($slot);)*
+        }
+
+        /// The fixed slots a device must not take, filled or not. The fault slot is the last, and
+        /// first-free placement stops short of it.
+        const FIXED_SLOTS: &[u64] = &[$($slot),*];
+    };
+}
+
+fixed_slots! {
+    /// The build region's root budget, granted on every boot.
+    BUDGET = 0;
+    /// The boot information page, `READ` alone, granted on every boot.
+    BOOT_INFORMATION_PAGE = 1;
+    /// The clock page, `READ | WRITE | GRANT`, granted on every boot.
+    CLOCK_PAGE = 3;
+    /// The configuration page, `READ | GRANT`, granted on every boot.
+    CONFIGURATION_PAGE = 4;
+    /// A filesystem the kernel mounts itself: its request endpoint.
+    FILE_SERVICE = 5;
+    /// The file service's client windows, for a mounted filesystem or the disk the progenitor
+    /// starts one on.
+    FILE_CLIENT_WINDOWS = 6;
+    /// A terminal on the firmware's screen when there is no GPU: its endpoint.
+    SCREEN_TERMINAL = 10;
+    /// That terminal's output page.
+    SCREEN_TERMINAL_OUTPUT = 11;
+    /// The machine statistics page, granted on every boot.
+    MACHINE_STATISTICS_PAGE = 23;
+    /// The kernel's log ring.
+    KERNEL_LOG_RING = 24;
+    /// The kernel log ring's cursor page.
+    KERNEL_LOG_CURSOR = 25;
+    /// The kernel log ring's notification.
+    KERNEL_LOG_NOTIFICATION = 26;
+    /// A USB keyboard's attach endpoint.
+    USB_KEYBOARD_ATTACH = 27;
+    /// The progenitor's own address space, granted on every boot.
+    OWN_ADDRESS_SPACE = 28;
+    /// The kernel-built network stack's endpoint.
+    NETWORK_STACK = 29;
+    /// The kernel-built network stack's lease endpoint.
+    NETWORK_LEASE = 30;
+    /// The reboot object, granted on every boot.
+    REBOOT = 31;
+    /// The disk tree's request endpoint.
+    DISK_TREE = 32;
+    /// The disk tree's client windows.
+    DISK_TREE_CLIENT_WINDOWS = 33;
+    /// The base digest page, granted on every boot.
+    BASE_DIGEST_PAGE = 34;
+    /// The kernel-half page of the self-test, `READ | GRANT`, granted on every boot.
+    SELF_TEST_PAGE = 35;
+    /// The JH7110 TRNG service's request endpoint, `WRITE | GRANT`, granted only on a JH7110 whose
+    /// service answered.
+    TRNG = 36;
+    /// The endpoint the self-test verdict comes back on, `WRITE` alone, granted only when the
+    /// kernel has a screen.
+    SELF_TEST_VERDICT = 40;
+    /// The PMIC route's endpoint, on a board whose tree names the power controller's bus.
+    POWER_MANAGEMENT_CHIP_ROUTE = 41;
+}
+
+/// **Insert `capability` at `slot` in the progenitor's table**, or panic naming `what`. Every
+/// fixed grant goes through here; a raw `Some(n)` insert into the progenitor's table would bypass
+/// [`FIXED_SLOTS`], and nothing but review catches one.
+///
+/// Name: provisional, minted 2026-11-30 (UTC) by lane/fixed-slots-drop-16.
+pub(super) fn grant_fixed(
+    tid: crate::thread::ThreadId,
+    capability: Capability,
+    slot: FixedSlot,
+    what: &str,
+) {
+    let at = crate::sched::thread_control_block_insert_capability(tid, capability, Some(slot.0))
+        .unwrap_or_else(|why| panic!("insert {what}: {why:?}"));
+    assert_eq!(at, slot.0, "{what} landed in the wrong slot");
+}
 const _: () =
     assert!(moho_abi::fault::FAULT_RENDEZVOUS_SLOT as usize == CAPABILITY_TABLE_SLOTS - 1);
 
@@ -113,13 +195,12 @@ impl BootInformation {
                 .push(&record)
                 .expect("the boot information page holds every staged record");
         }
-        let at = crate::sched::thread_control_block_insert_capability(
+        grant_fixed(
             tid,
             page_frame_capability(phys, Rights::READ),
-            Some(PAGE_SLOT),
-        )
-        .expect("insert the boot information page");
-        assert_eq!(at, PAGE_SLOT);
+            FixedSlot::BOOT_INFORMATION_PAGE,
+            "the boot information page",
+        );
     }
 }
 
