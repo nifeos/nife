@@ -685,7 +685,9 @@ impl OptionalPrograms {
     fn skips(&self, arch: &str, line: &str) -> bool {
         swish_check_omits(arch, line).is_some()
             || (crate::swish_check::script::FROM_BASALT.contains(&line) && !self.basalt)
-            || ((line.contains(crate::disk::INSTALLED_RIPGREP) || line == RG_WALK_CD)
+            // The walk's two lines run in `/search`, so they go when its `cd` does.
+            || ((line.contains(crate::disk::INSTALLED_RIPGREP)
+                || [RG_WALK_CD, RG_WALK_PREVIEW, RG_WALK_LINE].contains(&line))
                 && !self.rg_built)
             || ((line.starts_with("std_exerciser")
                 // The line after `std_exerciser redirected > args.txt` reads the file it wrote, so
