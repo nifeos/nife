@@ -28,8 +28,9 @@
 # defect. Building HEAD twice is also the claim worth making. The cost is that this cannot check
 # work in progress: commit first.
 #
-# WHAT MAKES IT PASS. `.cargo/config.toml`'s release `trim-paths`, which takes the checkout, the
-# registry, the git checkouts and the toolchain out of every panic location and symbol; its
+# WHAT MAKES IT PASS. The release `trim-paths` that xtask sets for every cargo it starts
+# (`trim_release_paths` in `xtask/src/command_line.rs`), which takes the checkout, the registry, the
+# git checkouts and the toolchain out of every panic location and symbol; `.cargo/config.toml`'s
 # `/Brepro` and `/DEBUG:NONE` for UEFI applications, which date `BOOTX64.EFI` by a hash of itself
 # and keep a `.pdb` holding build paths out of it; and `base-image`
 # writing the launch volume with `redoxfs_host put` under `SOURCE_DATE_EPOCH`, so no clock, random
@@ -42,7 +43,7 @@
 #   nightly's own binaries, so it is evidence for cross-machine reproducibility and not proof of it.
 #   Only a build on a second machine settles that.
 # - **The debug profile is not covered.** Nothing ships a debug build, and `trim-paths` is set for
-#   release only.
+#   release only, and only under xtask.
 # - **It cannot say WHY two builds differ.** On a failure it names each differing file and leaves
 #   the diagnosis to a person, with `--keep` to hold the trees. `strings` over the two files and a
 #   `llvm-readelf -S` comparison of their sections find the usual causes in minutes.
