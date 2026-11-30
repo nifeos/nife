@@ -8,11 +8,29 @@ use crate::archive::{
     has_initial_ramdisk_riscv64, has_initial_ramdisk_x86, initial_ramdisk_path,
     riscv64_initial_ramdisk_path, x86_initial_ramdisk_path,
 };
+use crate::arguments::{Flag, Words};
 use crate::disk::{disk_path, mkdisk, mkredoxfs, redoxfs_server_build};
 use crate::host::{flag_value, kernel_elf, workspace_root};
 use crate::{
     RELEASE, RISCV64_TARGET, RUNNER, TARGET, X86_TARGET, cargo_profiled, profile_dir, user,
 };
+
+/// Every word `bench` reads. Without `--riscv64` or `--x86` it runs aarch64, so the architecture
+/// is never named with `--arch`, and refusing that word is what stops it falling through.
+const BENCH_FLAGS: &[Flag] = &[
+    Flag::Switch("--check"),
+    Flag::Switch("--save"),
+    Flag::Values("--why"),
+    Flag::Switch("--release"),
+    Flag::Switch("--real"),
+    Flag::Switch("--smp"),
+    Flag::Switch("--keyboard"),
+    Flag::Switch("--riscv64"),
+    Flag::Switch("--x86"),
+    Flag::Switch("--restamp"),
+    Flag::Value("--report"),
+    Flag::Value("--extra-features"),
+];
 
 /// The microbenchmarks (milestone 21 (benchmarks with teeth); nifeos/record:design/roadmap/0021-benchmarks.md),
 /// with two instruments:
@@ -26,6 +44,20 @@ use crate::{
 /// The bench kernel never exits on its own (semihosting does not work under HVF), so xtask watches
 /// the QEMU child for `bench: done` and kills it under both accelerators. See nifeos/record:notes/benchmarks.md.
 pub(crate) fn bench() -> bool {
+    // An exception to `Words`' rung, and a foot gun: the flags are checked here but still read
+    // below and in `restamp` by scanning, so a flag added there and not here is refused at run.
+    // That refusal is loud, which is the direction that matters; the readers stay where they are.
+    match Words::of_this_run("bench", BENCH_FLAGS) {
+        Ok(words) if words.has("--riscv64") && words.has("--x86") => {
+            eprintln!("bench: --riscv64 and --x86 each name the one architecture to run; give one");
+            return false;
+        }
+        Ok(_) => {}
+        Err(why) => {
+            eprintln!("{why}");
+            return false;
+        }
+    }
     let check = std::env::args().any(|a| a == "--check");
     let save = std::env::args().any(|a| a == "--save");
     // **The gating icount bench counts the release build** (the ruling on nifeos/nife#4132,

@@ -33,55 +33,21 @@ use system_initializer::BootEndowment;
 /// purpose, so their slots are the same on every boot whether or not a disk was attached.
 const GRANTS: BootEndowment = BootEndowment {
     untyped: 0,
-    uart_dev: 1,
-    uart_interrupt: 2,
+    // The boot information page (milestone 1190 (the progenitor reads its devices from a boot
+    // information page)), `READ` alone, granted on every boot. No device has a slot here: the
+    // kernel places each device's capabilities first-free, around every slot this table names,
+    // and the page says which slots they landed in.
+    boot_information_page: 1,
     clock_page: 3,
     config_page: 4,
     fs_ep: 5,
     fs_page: 6,
-    // Always these three (`kernel::user::boot_progenitor` grants them at explicit slots, not
-    // `thread_control_block_insert_capability`'s first-free `None`, for exactly this reason): a boot with
-    // no virtio-rng device leaves them empty, and `system_initializer::boot`'s own probe is what
-    // tells it apart from a granted one. Fixed past the filesystem pair's own max reach (slot 6),
-    // not slot 5, because the inert-configuration page (slot 4) shifted that pair down by one.
-    virtual_io_rng: 7,
-    virtual_io_rng_interrupt: 8,
-    virtual_io_rng_dma: 9,
-    // A terminal on the firmware's screen (milestone 198 (a package manager)'s rung 1b), past the virtio-rng trio's
-    // floor (slot 9) for that trio's reason: a boot whose console has no screen leaves both empty.
-    // (They were the kernel-built virtio-gpu stack's slots until milestone 600 (provisional).)
+    // A terminal on the firmware's screen (milestone 198 (a package manager)'s rung 1b): a boot
+    // whose console has no screen leaves both empty.
     disp_term_ep: 10,
     disp_term_page: 11,
-    // The gpu's surface run (milestone 600 (provisional)), in the slot the kernel-built stack's
-    // keyboard endpoint used to take. The other three gpu grants are at 17-19, below.
-    gpu_surface: 12,
-    // The network card (milestone 590 (the booted system starts its network stack)), past the
-    // slot 12 floor for the same reason again: a boot with no virtio-net device leaves all three
-    // empty, and `system_initializer::boot` probes for it.
-    virtual_io_net: 13,
-    virtual_io_net_interrupt: 14,
-    virtual_io_net_dma: 15,
-    // An entropy service the kernel built on the CPU's seed instruction (milestone 595
-    // (provisional)), granted only on a boot with no virtio-rng, so a boot has one of slot 7's trio
-    // or this, never both. Past the network card's floor (slot 15) for the reason every group above
-    // gives.
-    entropy_ep: 16,
-    // The graphical terminal stack's raw materials (milestone 600 (provisional)): a virtio-gpu's
-    // transport, interrupt and DMA run, then a virtio keyboard's trio. Nothing is built from
-    // these at boot (milestone 632 (provisional), calef's 2026-09-30 ruling): the boot is the
-    // minimal UART system, and `boot` places these in the shell, which holds them until a
-    // `graphical_terminal` session's spawn sends them back for the drivers to be built from. Empty with no
-    // GPU; the keyboard's three are empty when a session's keystrokes would come from the UART,
-    // which is every real board.
-    gpu: 17,
-    gpu_interrupt: 18,
-    gpu_dma: 19,
-    keyboard: 20,
-    keyboard_interrupt: 21,
-    keyboard_dma: 22,
     // The machine statistics page (milestone 126 (the `procps` package), DECISIONS §225 (`free`
-    // sees the machine and your share)), granted on every boot, past the keyboard's trio. Slot 23
-    // was the kernel's fault slot until the table grew to 32.
+    // sees the machine and your share)), granted on every boot.
     machine_page: 23,
     // The kernel's ring, its cursor page and its notification (milestone 342 (the kernel and the
     // `console` server drive one UART from two address spaces)), past the machine page. Empty on a
@@ -98,7 +64,7 @@ const GRANTS: BootEndowment = BootEndowment {
     own_space: 28,
     // A network stack the kernel built on an `e1000e` NIC (milestone 198 (a package manager)), its
     // endpoint and the endpoint its lease arrives on, past `own_space`. Empty on a boot with a
-    // virtio-net NIC (slot 13's trio) and on one with no NIC the kernel may drive;
+    // virtio-net NIC and on one with no NIC the kernel may drive;
     // `system_initializer::boot` probes.
     net_stack_ep: 29,
     net_stack_report: 30,
@@ -111,31 +77,16 @@ const GRANTS: BootEndowment = BootEndowment {
     // `system_initializer::boot` checks the measurement table against it before reading the table.
     base_digest_page: 34,
     // The boot self-test's userspace half (milestone 1063 (the boot self-test's spawning checks run
-    // from userspace)): the kernel's half on every boot, then the JH7110 TRNG service and disk 0's
-    // trio when the machine has them, past the base digest; then the kernel's screen endpoint.
+    // from userspace)): the kernel's half on every boot, then the JH7110 TRNG service when the
+    // machine has one, past the base digest; then the kernel's screen endpoint.
     self_test_page: 35,
     self_test_random_number_generator: 36,
-    self_test_disk: [37, 38, 39],
-    // The kernel's endpoint for painting the self-test verdict on a screen it still holds, past
-    // disk 0's trio.
+    // The kernel's endpoint for painting the self-test verdict on a screen it still holds.
     self_test_screen: 40,
     // The board's PMIC route (milestone 1062 (the device control planes leave the kernel), step 5),
     // granted only on a board whose tree names the power controller's bus, past the self-test's
     // screen endpoint so no slot moves. Kept by the spawn service beside the reboot object.
     power_management_chip_route: 41,
-    // A second virtio disk's transport, interrupt and DMA run, unmounted, past the PMIC route
-    // (milestone 811 (the boot services leave the kernel)). Granted in place of `fs_ep` on a boot
-    // with that disk, so the progenitor starts the file service itself.
-    file_system_disk: [42, 43, 44],
-    // The NVMe controller an installed system boots from, unmounted: BAR0's register and doorbell
-    // pages and its DMA run, past the second virtio disk's. Granted in place of `fs_ep`, with the
-    // disk tree's pool at 33 and no endpoint at 32, so the progenitor starts the driver, the file
-    // service and the disk tree itself.
-    non_volatile_memory_express_disk: [45, 46, 47],
-    // The machine's RTC, past the NVMe controller's (milestone 811 (the boot services leave the
-    // kernel), step 4): a PL031's page, a Goldfish RTC's page, or the CMOS ports. The kernel fills
-    // the one slot its kind names, so the progenitor tells the kind by which is filled.
-    real_time_clock: [48, 49, 50],
     // Nothing. Since milestone 166 the boot loader is not shared with milestone 19d's test roles on
     // any architecture, so the kernel grants exactly what the interactive system uses. aarch64 once
     // carried a report endpoint (slot 1) and the 19d.2b test interrupt (slot 3) here.

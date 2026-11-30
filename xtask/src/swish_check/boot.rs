@@ -518,7 +518,7 @@ fn drive_the_prompt(
              supervision tree never reported"
         ));
     }
-    failed.extend(boot_claim_failures(x86, &|| {
+    failed.extend(boot_claim_failures((arch, x86), &|| {
         after_hand_over(&transcript_now(&console.seen))
     }));
     // **How long each line took**, typed to prompt-back, so every run reports its own margin
@@ -685,7 +685,9 @@ impl OptionalPrograms {
     fn skips(&self, arch: &str, line: &str) -> bool {
         swish_check_omits(arch, line).is_some()
             || (crate::swish_check::script::FROM_BASALT.contains(&line) && !self.basalt)
-            || ((line.contains(crate::disk::INSTALLED_RIPGREP) || line == RG_WALK_CD)
+            // The walk's two lines run in `/search`, so they go when its `cd` does.
+            || ((line.contains(crate::disk::INSTALLED_RIPGREP)
+                || [RG_WALK_CD, RG_WALK_PREVIEW, RG_WALK_LINE].contains(&line))
                 && !self.rg_built)
             || ((line.starts_with("std_exerciser")
                 // The line after `std_exerciser redirected > args.txt` reads the file it wrote, so
@@ -951,7 +953,7 @@ pub(super) const TREE_LINE: &str = "supervision: root_supervisor ";
 /// hold. All but the network's are in the transcript by the time the banner is, because the banner
 /// comes from a shell the progenitor starts afterwards; [`drive_the_prompt`] waits for the lease's
 /// first.
-fn boot_claim_failures(x86: bool, now: &dyn Fn() -> String) -> Vec<String> {
+fn boot_claim_failures((arch, x86): (&str, bool), now: &dyn Fn() -> String) -> Vec<String> {
     let mut failed = Vec::new();
     // The progenitor's four claims about its own boot, each a positive sentence this gate requires
     // and the negative one it prints otherwise: it gave the construction budget away (milestone 22
@@ -982,7 +984,7 @@ fn boot_claim_failures(x86: bool, now: &dyn Fn() -> String) -> Vec<String> {
         (
             "its entropy source",
             if x86 {
-                "entropy service up; the kernel built it on the CPU's seed instruction"
+                "entropy service up; built on the CPU's seed instruction"
             } else {
                 "entropy service up; drew real bytes from a virtio-rng device"
             },
@@ -991,6 +993,37 @@ fn boot_claim_failures(x86: bool, now: &dyn Fn() -> String) -> Vec<String> {
     ];
     for (subject, positive, negative) in claims {
         failed.extend(boot_claim_complaint(&now(), subject, positive, negative));
+    }
+    // **And the boot information page carries the seed-instruction fact** (milestone 1190 (the
+    // progenitor reads its devices from a boot information page)): x86_64's default `-cpu max` has
+    // `RDSEED`, riscv64 has no seed instruction, and aarch64's default `cortex-a72` has no
+    // `FEAT_RNG` while `NIFE_CPU=max` does. Another `NIFE_CPU` model may have either, so it is
+    // not asked.
+    let seed = match (arch, std::env::var("NIFE_CPU").ok().as_deref()) {
+        ("x86_64", None | Some("max")) => Some(("RDSEED", true)),
+        ("aarch64", None | Some("cortex-a72")) => Some(("RNDRRS", false)),
+        ("aarch64", Some("max")) => Some(("RNDRRS", true)),
+        ("riscv64", _) => Some(("", false)),
+        _ => None,
+    };
+    if let Some((instruction, present)) = seed {
+        let named =
+            format!("the boot information page names the CPU's seed instruction, {instruction}");
+        let none = "the boot information page names no seed instruction";
+        let (positive, negative) = if present {
+            (named.as_str(), none)
+        } else {
+            (
+                none,
+                "the boot information page names the CPU's seed instruction",
+            )
+        };
+        failed.extend(boot_claim_complaint(
+            &now(),
+            "the CPU's seed instruction",
+            positive,
+            negative,
+        ));
     }
     // **And the supervision tree gave its construction budget away too** (milestone 811): the
     // progenitor built `root_supervisor`, which built its servers and dropped what built them.

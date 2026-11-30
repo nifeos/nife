@@ -98,6 +98,10 @@ version = "0.1.0-pre.3"
 source = "git+https://github.com/partsfoundry/block_roster_contract?rev=f0c199acc9cf2ca9e01c9350d3124aecf7994654#f0c199acc9cf2ca9e01c9350d3124aecf7994654"
 
 [[package]]
+name = "boot_information_contract"
+version = "0.1.0"
+
+[[package]]
 name = "boot_ladder"
 version = "0.1.0"
 source = "git+https://github.com/partsfoundry/boot_ladder?rev=ed235428c6551ddcf673bdb140b972535238fe3b#ed235428c6551ddcf673bdb140b972535238fe3b"
@@ -877,6 +881,7 @@ dependencies = [
  "address_space_identifier",
  "base_digest_contract",
  "block_roster_contract",
+ "boot_information_contract",
  "boot_ladder",
  "boot_slot",
  "byte_sink_contract",
@@ -1587,6 +1592,7 @@ name = "system_initializer"
 version = "0.1.0"
 dependencies = [
  "base_digest_contract",
+ "boot_information_contract",
  "boot_slot",
  "byte_sink_contract",
  "capability_manifest_note",

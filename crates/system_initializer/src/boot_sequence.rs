@@ -23,8 +23,10 @@ use super::*;
 ///
 /// # Examples
 ///
-/// A progenitor's whole source, near enough: the endowment is the complete authority of the system
-/// about to exist. A grant a boot lacks is an empty slot that `boot` probes, not a failure. The
+/// A progenitor's whole source, near enough: the endowment, with the devices its boot information
+/// page names, is the complete authority of the system about to exist. A grant a boot lacks is an
+/// empty slot that `boot` probes, and a device it lacks is one the page does not name; neither is a
+/// failure. A page `boot` cannot read, or one naming no console UART, stops the boot in silence. The
 /// real table is `components/src/progenitor.rs`'s; `no_run`, because it runs only at EL0. The
 /// version pair is the low half of the fourth start word.
 ///
@@ -33,35 +35,41 @@ use super::*;
 ///
 /// fn init(uart_shape: u64, initial_ramdisk_len: u64, fs_rights: u64, kernel_version: u64) -> ! {
 ///     let endowment = BootEndowment {
-///         untyped: 2, uart_dev: 3, uart_interrupt: 4, clock_page: 5, config_page: 6, fs_ep: 7,
-///         fs_page: 8, virtual_io_rng: 9, virtual_io_rng_interrupt: 10, virtual_io_rng_dma: 11,
-///         disp_term_ep: 12, disp_term_page: 13, virtual_io_net: 15, virtual_io_net_interrupt: 16,
-///         virtual_io_net_dma: 17, entropy_ep: 18, gpu_surface: 14, gpu: 19, gpu_interrupt: 20,
-///         gpu_dma: 21, keyboard: 22, keyboard_interrupt: 23, keyboard_dma: 1, machine_page: 0,
+///         untyped: 2, boot_information_page: 1, clock_page: 5, config_page: 6, fs_ep: 7,
+///         fs_page: 8, disp_term_ep: 12, disp_term_page: 13, machine_page: 0,
 ///         kernel_ring: 24, kernel_ring_cursor: 25, kernel_ring_notification: 26,
 ///         usb_keyboard_attach: 27, own_space: 28, net_stack_ep: 29, net_stack_report: 30,
 ///         reboot: 31, base_digest_page: 34, self_test_page: 35,
-///         self_test_random_number_generator: 36, self_test_disk: [37, 38, 39],
-///         self_test_screen: 40, power_management_chip_route: 41, file_system_disk: [42, 43, 44],
-///         non_volatile_memory_express_disk: [45, 46, 47], real_time_clock: [48, 49, 50],
+///         self_test_random_number_generator: 36, self_test_screen: 40,
+///         power_management_chip_route: 41,
 ///         for_test_roles: &[],
 ///     };
 ///     boot(&endowment, initial_ramdisk_len, fs_rights, uart_shape, None, kernel_version as u32)
 /// }
 /// ```
 pub fn boot(
-    g: &BootEndowment,
+    grants: &BootEndowment,
     initial_ramdisk_len: u64,
     fs_rights: u64,
     uart_shape: u64,
     mounted_tree: Option<MountedTreeGrant>,
     kernel_version: u32,
 ) -> ! {
+    // Mapping the page retypes no capability, so it cannot land in a slot the probes below read.
+    let Some(devices) = Devices::read(
+        grants.boot_information_page,
+        grants.untyped,
+        grants.own_space,
+    ) else {
+        fail()
+    };
+    let endowment = Endowed::probe(BootEndowment { ..*grants }, devices);
+    let g = &endowment;
     // Probed before anything here allocates, because a slot the kernel left empty is one a later
     // retype may land in.
     let disk = GrantedDisk::probe(g, mounted_tree);
     let clock = GrantedClock::probe(g);
-    let mounted_tree = mounted_tree.filter(|t| is_granted(t.ep) && is_granted(t.pool));
+    let mounted_tree = mounted_tree.filter(|t| g.granted(t.ep) && g.granted(t.pool));
     let self_test_grants = SelfTestGrants::probe(g);
     let (fs, table) = open_archive(g, initial_ramdisk_len, uart_shape);
     let p = read_boot_programs(&fs, table);
@@ -118,10 +126,7 @@ pub fn boot(
         (term.ep, term.console),
     );
     let fs_rights = if tree.refused { 0 } else { fs_rights };
-    let endowment = BootEndowment {
-        fs_ep: tree.file_endpoint.unwrap_or(g.fs_ep),
-        ..*g
-    };
+    let endowment = g.with_file_endpoint(tree.file_endpoint.unwrap_or(g.fs_ep));
     let g = &endowment;
 
     // 4. The shell, holding its own untyped budget so `run --mem N` grants from memory that is the
@@ -190,7 +195,7 @@ pub fn boot(
 }
 
 /// Say what the boot decided, before the prompt: the measurement, how directory grants are
-/// delivered, and the entropy and login outcomes carried forward as data. Then give up the shell's
+/// delivered, the entropy and login outcomes carried forward as data, and the seed-instruction fact. Then give up the shell's
 /// output page they were staged through. The network's lines come with its lease, from the spawn
 /// loop ([`announce_lease`]).
 #[inline(never)]
@@ -233,18 +238,37 @@ fn announce_outcomes(
         );
     }
     // The entropy service's outcome, decided early and said here, once the output page is mapped
-    // (DECISIONS §120 (a QEMU-only virtio-rng stopgap for the interactive boot)). Silent when there
-    // was nothing to build.
-    if entropy.ready {
-        announce(
-            term_ep,
-            if entropy.from_instruction {
-                &b"progenitor: entropy service up; the kernel built it on the CPU's seed instruction\n"[..]
-            } else {
+    // (DECISIONS §120 (a QEMU-only virtio-rng stopgap for the interactive boot)).
+    announce(
+        term_ep,
+        match (entropy.ready, entropy.from_instruction) {
+            (true, true) => {
+                &b"progenitor: entropy service up; built on the CPU's seed instruction\n"[..]
+            }
+            (true, false) => {
                 &b"progenitor: entropy service up; drew real bytes from a virtio-rng device\n"[..]
-            },
-        );
-    }
+            }
+            (false, _) => {
+                &b"progenitor: no entropy service; nothing at the prompt can draw random bytes\n"[..]
+            }
+        },
+    );
+    // The boot information page's one fact (milestone 1190 (the progenitor reads its devices
+    // from a boot information page)), said for `script/swish-check`, which knows which CPUs have
+    // the instruction.
+    announce(
+        term_ep,
+        match w.g.devices.seed_instruction {
+            Some(boot_information_contract::seed_instruction::READ_RANDOM_SEED) => {
+                &b"progenitor: the boot information page names the CPU's seed instruction, RDSEED\n"[..]
+            }
+            Some(boot_information_contract::seed_instruction::FRESHLY_SEEDED_RANDOM_NUMBER) => {
+                &b"progenitor: the boot information page names the CPU's seed instruction, RNDRRS\n"[..]
+            }
+            Some(_) => &b"progenitor: the boot information page names a seed instruction this boot does not know\n"[..],
+            None => &b"progenitor: the boot information page names no seed instruction\n"[..],
+        },
+    );
     if login.ready {
         announce_login_credentials(term_ep, &login.password);
     }
@@ -355,9 +379,11 @@ fn spawn_channels(
         // The console's request endpoint, which the lease and the tree's reports are said on.
         console: w.term.console,
         // The reboot object, kept for the one program that declares it.
-        reboot: is_granted(w.g.reboot).then_some(w.g.reboot),
+        reboot: w.g.granted(w.g.reboot).then_some(w.g.reboot),
         // The board's PMIC route, kept for the same program, on a board that has one.
-        power_management_chip_route: is_granted(w.g.power_management_chip_route)
+        power_management_chip_route: w
+            .g
+            .granted(w.g.power_management_chip_route)
             .then_some(w.g.power_management_chip_route),
         catalogue: catalog,
         index_sources,

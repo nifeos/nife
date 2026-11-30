@@ -5,6 +5,7 @@
 //! splits into submodules, with its script in one)).
 
 use super::*;
+use crate::arguments::{Flag, Words};
 
 /// **The probes of milestone 342 (the kernel and the `console` server drive one UART from two
 /// address spaces)** (names provisional): what the kernel is built to do on top of the
@@ -35,6 +36,29 @@ pub(super) enum Probe {
 
 /// The pause before Enter under `--input-race`, in ms: well inside the driver's 200 ms hold.
 pub(super) const INPUT_RACE_ENTER_PAUSE_MILLISECONDS: u64 = 50;
+
+/// Each probe's flag. At most one is given; two would boot one and report the other.
+const PROBES: &[(&str, Probe)] = &[
+    ("--flood", Probe::Flood),
+    ("--flood-detached", Probe::FloodDetached),
+    ("--panic-probe", Probe::Panic),
+    ("--input-race", Probe::InputRace),
+    ("--file-service-restart", Probe::FileServiceRestart),
+];
+
+/// Every word `swish-check` reads; any other is refused. `--graphical` and `--graphical-serial`
+/// are read only to refuse them by name.
+const SWISH_CHECK_FLAGS: &[Flag] = &[
+    Flag::Value("--arch"),
+    Flag::Switch("--release"),
+    Flag::Switch("--flood"),
+    Flag::Switch("--flood-detached"),
+    Flag::Switch("--panic-probe"),
+    Flag::Switch("--input-race"),
+    Flag::Switch("--file-service-restart"),
+    Flag::Switch("--graphical"),
+    Flag::Switch("--graphical-serial"),
+];
 
 static PROBE: std::sync::OnceLock<Probe> = std::sync::OnceLock::new();
 
@@ -89,45 +113,47 @@ pub(super) fn flood_counts(raw: &str) -> (usize, usize) {
 /// `date` with `caps date` shows a real clock and the capability behind it. That walks the
 /// endowment: a real spawn, the FS service narrowed into the shell, and both redirections.
 pub(crate) fn swish_check() -> bool {
-    let probe = if std::env::args().any(|a| a == "--flood") {
-        Probe::Flood
-    } else if std::env::args().any(|a| a == "--flood-detached") {
-        Probe::FloodDetached
-    } else if std::env::args().any(|a| a == "--panic-probe") {
-        Probe::Panic
-    } else if std::env::args().any(|a| a == "--input-race") {
-        Probe::InputRace
-    } else if std::env::args().any(|a| a == "--file-service-restart") {
-        Probe::FileServiceRestart
-    } else {
-        Probe::None
-    };
-    let _ = PROBE.set(probe);
-    let legs = match flag_value("--arch").as_deref() {
-        None => ArchLegs::ALL,
-        Some("aarch64") => ArchLegs::AARCH64,
-        Some("riscv64") => ArchLegs::RISCV64,
-        // Boots under OVMF rather than PVH; see `swish_check_leg`.
-        Some("x86_64") => ArchLegs::X86_64,
-        Some(other) => {
-            eprintln!(
-                "swish-check: --arch {other} is not an architecture (aarch64, riscv64 or x86_64)"
-            );
+    let words = match Words::of_this_run("swish-check", SWISH_CHECK_FLAGS) {
+        Ok(words) => words,
+        Err(why) => {
+            eprintln!("{why}");
             return false;
         }
     };
-    // Refused rather than ignored: every flag is read with `any`, so a stale `--graphical` would
-    // otherwise run the plain legs and print green for a boot it never made.
-    if std::env::args().any(|a| a == "--graphical" || a == "--graphical-serial") {
+    // Refused rather than read as nothing: a stale `--graphical` would otherwise run the plain legs
+    // and print green for a boot it never made.
+    if words.has("--graphical") || words.has("--graphical-serial") {
         eprintln!(
             "swish-check: --graphical and --graphical-serial no longer exist; the aarch64 and riscv64 \
              legs launch `graphical_terminal` themselves (see `swish_check_leg`)"
         );
         return false;
     }
+    let probe = match PROBES
+        .iter()
+        .filter(|(flag, _)| words.has(flag))
+        .collect::<Vec<_>>()[..]
+    {
+        [] => Probe::None,
+        [(_, probe)] => *probe,
+        _ => {
+            eprintln!("swish-check: name one probe at a time");
+            return false;
+        }
+    };
+    let _ = PROBE.set(probe);
+    // x86_64 boots under OVMF rather than PVH; see `swish_check_leg`.
+    let legs = match words.arch() {
+        Ok(None) => ArchLegs::ALL,
+        Ok(Some(arch)) => arch.legs(),
+        Err(why) => {
+            eprintln!("swish-check: --arch {why}");
+            return false;
+        }
+    };
     // `--release` boots what a customer's stick carries (`xtask stick` is release-only); the
     // stack gauge's numbers differ by profile, and debug is the deeper. Not in CI. Name provisional.
-    if std::env::args().any(|a| a == "--release") {
+    if words.has("--release") {
         crate::RELEASE.store(true, std::sync::atomic::Ordering::Relaxed);
     }
     // TCG only: the boot never exits and is killed, and HVF buys nothing for a gate that spends

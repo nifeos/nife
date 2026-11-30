@@ -38,6 +38,7 @@ mod entry;
 pub use entry::*;
 mod console_device;
 pub use console_device::*;
+mod boot_information;
 mod progenitor_boot;
 pub use progenitor_boot::*;
 mod device_starters;

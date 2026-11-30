@@ -214,6 +214,13 @@ fn is_instruction_backend_available() -> bool {
     false
 }
 
+/// The boot information page's seed-instruction fact: which instruction this CPU has, or `None`
+/// (milestone 1190 (the progenitor reads its devices from a boot information page)).
+pub(super) fn seed_instruction() -> Option<u64> {
+    boot_information_contract::seed_instruction::NATIVE
+        .filter(|_| is_instruction_backend_available())
+}
+
 /// Wire and spawn the entropy service in instruction mode: no virtio device, no DMA page, no
 /// interrupt. `None` if this machine does not implement the instruction its architecture would use
 /// (see

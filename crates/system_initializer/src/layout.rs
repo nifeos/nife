@@ -166,6 +166,9 @@ pub(super) const RNG_DMA_VA: u64 = moho_abi::layout::PAIR_PAGES
 /// spawns, not a contract between two user programs, so rule 7 does not make it a crate.
 pub(super) const RNG_MODE_VIRTUAL_IO: u64 = 0;
 
+/// `components/src/entropy.rs`'s `MODE_INSTRUCTION`, for [`RNG_MODE_VIRTUAL_IO`]'s reasoning.
+pub(super) const RNG_MODE_INSTRUCTION: u64 = 1;
+
 // -------------------------------------------------------------------------------------------
 // The network stack (milestone 590 (the booted system starts its network stack)).
 // -------------------------------------------------------------------------------------------

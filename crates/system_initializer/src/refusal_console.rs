@@ -4,7 +4,7 @@
 //! the line. The kernel configured the UART at boot; this only transmits, the way
 //! `components/src/console.rs`'s `uart_put` does on each architecture.
 //!
-//! Best effort, and silent when it cannot write: a slot 28 or slot 1 the kernel did not grant, or a
+//! Best effort, and silent when it cannot write: a slot 28 the kernel did not grant, or a
 //! mapping it refuses, leaves the trap that follows as the only report.
 //!
 //! Name: ratified 2026-11-03 (UTC), #3102. The module and the file.
@@ -27,7 +27,7 @@ const REFUSAL_UART_VIRTUAL_ADDRESS: u64 = moho_abi::layout::PAIR_PAGES.page(0x0f
 /// **Write `parts`, in order, to the UART.** `uart_shape` is the register shape the kernel passed
 /// at start (`moho_abi::uart`), which riscv64's NS16550 needs. Returns once every byte is written or
 /// given up; never fails.
-pub(super) fn say(g: &BootEndowment, uart_shape: u64, parts: &[&str]) {
+pub(super) fn say(g: &Endowed, uart_shape: u64, parts: &[&str]) {
     let Some(uart) = Uart::open(g, uart_shape) else {
         return;
     };
@@ -52,11 +52,11 @@ impl Uart {
     const FR_TXFF: u32 = 1 << 5;
 
     /// Map the PL011's register page into this process; `None` if the kernel refuses.
-    fn open(g: &BootEndowment, _uart_shape: u64) -> Option<Self> {
+    fn open(g: &Endowed, _uart_shape: u64) -> Option<Self> {
         (address_space_layout_into(
             g.own_space,
             REFUSAL_UART_VIRTUAL_ADDRESS,
-            g.uart_dev,
+            g.devices.uart[0],
             moho_abi::address_space::MAP_READ_WRITE,
         ) == 0)
             .then_some(Uart {})
@@ -93,11 +93,11 @@ impl Uart {
     const LSR_THRE: u8 = 1 << 5;
 
     /// Map the NS16550's register page into this process; `None` if the kernel refuses.
-    fn open(g: &BootEndowment, uart_shape: u64) -> Option<Self> {
+    fn open(g: &Endowed, uart_shape: u64) -> Option<Self> {
         (address_space_layout_into(
             g.own_space,
             REFUSAL_UART_VIRTUAL_ADDRESS,
-            g.uart_dev,
+            g.devices.uart[0],
             moho_abi::address_space::MAP_READ_WRITE,
         ) == 0)
             .then_some(Uart {
@@ -151,9 +151,9 @@ impl Uart {
     const LSR: u16 = 0x3FD;
     const LSR_THRE: u8 = 1 << 5;
 
-    /// Nothing to map: the ports are reachable while the `PortRange` in slot 1 is held.
-    fn open(g: &BootEndowment, _uart_shape: u64) -> Option<Self> {
-        is_granted(g.uart_dev).then_some(Uart {})
+    /// Nothing to map: the ports are reachable while the UART's `PortRange` is held.
+    fn open(g: &Endowed, _uart_shape: u64) -> Option<Self> {
+        is_granted(g.devices.uart[0]).then_some(Uart {})
     }
 
     fn put(&self, byte: u8) {

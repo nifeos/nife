@@ -7,7 +7,9 @@
 //! handed out in order, once, and zeroed behind the cursor. The [`instr`] backend runs RDSEED or
 //! RNDRRS in this process, behind the same endpoint, because an instruction a client ran itself
 //! would make the endpoint theatre; RDRAND and RNDR are refused, since they may answer from a
-//! hardware DRBG. The kernel picks the backend (`ID_AA64ISAR0_EL1.RNDR` is EL1-only).
+//! hardware DRBG. The spawner picks the backend: the kernel confirms the instruction
+//! (`ID_AA64ISAR0_EL1.RNDR` is EL1-only) and names it on the boot information page, and the progenitor
+//! builds this mode on that fact.
 
 //! # BUGS
 //!
@@ -45,10 +47,11 @@ const VIRTUAL_IO: u64 = 2;
 /// Slot 3, a readiness endpoint (WRITE).
 const READY: u64 = 3;
 
-/// What `arg0` means, by convention with `kernel/src/user/entropy_service.rs::start` and
-/// `::start_instruction`. Not a wire contract between two *user* programs (rule 7 does not apply):
-/// it is the kernel's own spawn-argument convention with the one program it spawns, the same
-/// footing `DMA_VA` below is already on.
+/// What `arg0` means, by convention with each spawner: `kernel/src/user/entropy_service.rs::start`
+/// and `::start_instruction`, and `system_initializer`'s `RNG_MODE_VIRTUAL_IO` and
+/// `RNG_MODE_INSTRUCTION`. Not a wire contract between two programs that talk (rule 7 does not
+/// apply): it is a spawner's argument convention with the one program it spawns, the same footing
+/// `DMA_VA` below is already on.
 const MODE_VIRTUAL_IO: u64 = 0;
 const MODE_INSTRUCTION: u64 = 1;
 
@@ -309,9 +312,10 @@ user_mode_runtime::program_entry!(start);
 
 fn start(mode: u64, direct_memory_access_phys: u64, _arg2: u64) -> ! {
     if mode == MODE_INSTRUCTION {
-        // No virtio device, no DMA page, no interrupt: the kernel would not have spawned this mode
-        // unless it already confirmed the instruction's feature bit (aarch64's `ID_AA64ISAR0_EL1`,
-        // checked at EL1 because EL0 cannot read it). This process trusts that the same way it
+        // No virtio device, no DMA page, no interrupt: no spawner builds this mode unless the
+        // kernel confirmed the instruction's feature bit (aarch64's `ID_AA64ISAR0_EL1`, checked at
+        // EL1 because EL0 cannot read it), and the progenitor's word for that is the boot
+        // information page's seed-instruction fact. This process trusts that the same way it
         // trusts a granted `VirtualIo` capability to name a real device.
         serve_instruction();
     }
@@ -418,7 +422,7 @@ fn serve(mut pool: Pool, refuse: bool) -> ! {
 }
 
 /// **The instruction backend** (milestone 162 (real hardware entropy on x86_64 and aarch64)):
-/// RDSEED on `x86_64`, RNDRRS on aarch64, chosen by the kernel in
+/// RDSEED on `x86_64`, RNDRRS on aarch64, confirmed by the kernel in
 /// `kernel/src/user/entropy_service.rs::is_instruction_backend_available`. Either can run dry
 /// under load, and then the answer is `NO_ENTROPY`, never the DRBG sibling; on-die conditioning is
 /// part of each instruction's contract and is not a DRBG. A module of the one program that uses it
@@ -478,7 +482,7 @@ mod instr {
             let ok: u64;
             // SAFETY: `RNDRRS` (`S3_3_C2_C4_1`, the numeric encoding rather than the mnemonic alias
             // so this assembles regardless of the assembler's FEAT_RNG name table) is unprivileged
-            // once FEAT_RNG is present. The kernel already confirmed that before spawning this
+            // once FEAT_RNG is present. The kernel confirmed that before anything spawned this
             // process in instruction mode (`ID_AA64ISAR0_EL1` is not EL0-readable, so this file
             // cannot check it itself); executing it without the feature present would trap as an
             // unknown register access. Success/failure is this instruction's own architected side
@@ -503,7 +507,7 @@ mod instr {
 
     #[cfg(not(any(target_arch = "x86_64", target_arch = "aarch64")))]
     pub fn draw() -> Option<[u8; 8]> {
-        // The kernel never spawns MODE_INSTRUCTION on an architecture with neither instruction
+        // Nothing spawns MODE_INSTRUCTION on an architecture with neither instruction
         // (riscv64: milestone 159's JH7110 TRNG is the real hardware source there), so this arm
         // exists only to keep the crate building for a fourth architecture that adds neither
         // instruction, rather than to be reached.

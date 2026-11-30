@@ -6,7 +6,9 @@ use crate::archive::{
     has_initial_ramdisk_riscv64, has_initial_ramdisk_x86, initial_ramdisk_path,
     riscv64_initial_ramdisk_path, x86_initial_ramdisk_path,
 };
-use crate::host::{flag_value, run};
+use crate::arguments::{Arch, Flag, Words};
+use crate::host::run;
+use crate::suite::ArchLegs;
 use crate::{RISCV64_TARGET, RUNNER, TARGET, X86_TARGET, profile_dir, user};
 
 /// **Boot every architecture's default kernel and fail if it does not climb the whole ladder**:
@@ -31,19 +33,23 @@ use crate::{RISCV64_TARGET, RUNNER, TARGET, X86_TARGET, profile_dir, user};
 /// - A red verdict ends the watch early, so the report names the first failure, not the worst.
 /// - Name provisional; calef has not ruled on `boot-check`.
 pub(crate) fn boot_check() -> bool {
-    let legs = match flag_value("--arch").as_deref() {
-        None => [true, true, true],
-        Some("aarch64") => [true, false, false],
-        Some("riscv64") => [false, true, false],
-        Some("x86_64") => [false, false, true],
-        Some(other) => {
-            eprintln!(
-                "boot-check: --arch {other} is not an architecture (aarch64, riscv64 or x86_64)"
-            );
+    let flags = [Flag::Value("--arch"), Flag::Switch("--inject")];
+    let (legs, inject) = match Words::of_this_run("boot-check", &flags).and_then(|words| {
+        let legs = words
+            .arch()
+            .map_err(|why| format!("boot-check: --arch {why}"))?;
+        Ok((
+            legs.map_or(ArchLegs::ALL, Arch::legs),
+            words.has("--inject"),
+        ))
+    }) {
+        Ok(read) => read,
+        Err(why) => {
+            eprintln!("{why}");
             return false;
         }
     };
-    let inject = std::env::args().any(|a| a == "--inject");
+    let legs = [legs.aarch64(), legs.riscv64(), legs.x86_64()];
 
     // TCG only, for `swish-check`'s reason: this boot never exits, so it is killed rather than
     // waited on, and there is nothing acceleration would buy a gate that spends its time waiting

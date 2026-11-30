@@ -20,28 +20,17 @@
 
 use self_test_contract::kernel_half::{KernelHalf, flag, word};
 
+use super::boot_information::{FixedSlot, grant_fixed};
 use super::*;
-use crate::capability_object::{
-    Rights, interrupt_capability_rights, page_frame_capability, rendezvous_capability,
-    virtual_io_capability_rights,
-};
-
-/// The progenitor's slot for the kernel-half page, `READ | GRANT`, granted on every boot.
-pub(super) const SELF_TEST_PAGE_SLOT: u64 = 35;
-/// The progenitor's slot for the JH7110 TRNG service's request endpoint, `WRITE | GRANT`, granted
-/// only on a JH7110 whose service answered.
-pub(super) const TRNG_SLOT: u64 = 36;
-/// The progenitor's three slots for disk 0's virtio transport, its interrupt and its DMA page, all
-/// carrying `GRANT`, granted only when this machine has a virtio disk.
-pub(super) const DISK_SLOTS: [u64; 3] = [37, 38, 39];
-
-/// The progenitor's slot for the endpoint the self-test verdict comes back on, `WRITE` alone,
-/// granted only when the kernel has a screen.
-pub(super) const SCREEN_SLOT: u64 = 40;
+use crate::capability_object::{Rights, page_frame_capability, rendezvous_capability};
 
 /// **Grant the self-test's slots**: build the kernel-half page from the kernel's tally and the
-/// facts below, then insert it and whatever devices this machine has.
-pub(super) fn grant_self_test(tid: crate::thread::ThreadId) {
+/// facts below, then insert it and whatever services this machine has. Disk 0's virtio trio, when
+/// there is one, is staged in `information` as block device instance 0.
+pub(super) fn grant_self_test(
+    tid: crate::thread::ThreadId,
+    information: &mut super::boot_information::BootInformation,
+) {
     let mut half = KernelHalf {
         tally: crate::self_test::kernel_tally(),
         ..KernelHalf::default()
@@ -54,46 +43,29 @@ pub(super) fn grant_self_test(tid: crate::thread::ThreadId) {
         &raw const crate::arch::exceptions::USER_FAULTS as u64;
 
     if let Some(request) = start_jh7110_trng(&mut half) {
-        insert(
+        grant_fixed(
             tid,
             rendezvous_capability(request, Rights::WRITE.union(Rights::GRANT)),
-            TRNG_SLOT,
-            "insert the JH7110 TRNG service",
+            FixedSlot::TRNG,
+            "the JH7110 TRNG service",
         );
     }
     if let Some(disk) = wire_disk_zero(&mut half) {
-        let [transport, interrupt, dma] = DISK_SLOTS;
-        insert(
-            tid,
-            virtual_io_capability_rights(disk.vid, Rights::WRITE.union(Rights::GRANT)),
-            transport,
-            "insert disk 0's virtio transport",
-        );
-        insert(
-            tid,
-            interrupt_capability_rights(disk.intid, Rights::READ.union(Rights::GRANT)),
-            interrupt,
-            "insert disk 0's interrupt",
-        );
-        insert(
-            tid,
-            page_frame_capability(
-                disk.dma,
-                Rights::READ.union(Rights::WRITE).union(Rights::GRANT),
-            ),
-            dma,
-            "insert disk 0's DMA page",
+        information.device(
+            boot_information_contract::Kind::VIRTUAL_IO_BLOCK,
+            0,
+            super::progenitor_boot::virtual_io_trio(&disk),
         );
     }
 
     if crate::console::peek_screen().is_some()
         && let Some(verdict) = paint_the_verdict()
     {
-        insert(
+        grant_fixed(
             tid,
             rendezvous_capability(verdict, Rights::WRITE),
-            SCREEN_SLOT,
-            "insert the self-test's screen endpoint",
+            FixedSlot::SELF_TEST_VERDICT,
+            "the self-test's screen endpoint",
         );
     }
     let words = half.to_words();
@@ -110,11 +82,11 @@ pub(super) fn grant_self_test(tid: crate::thread::ThreadId) {
             words.len(),
         );
     }
-    insert(
+    grant_fixed(
         tid,
         page_frame_capability(phys, Rights::READ.union(Rights::GRANT)),
-        SELF_TEST_PAGE_SLOT,
-        "insert the self-test page",
+        FixedSlot::SELF_TEST_PAGE,
+        "the self-test page",
     );
 }
 
@@ -135,18 +107,6 @@ fn paint_the_verdict() -> Option<crate::sched::RendezvousId> {
         crate::console::paint_on_screen(format_args!("{}\n", tally.verdict(crate::console::HEADS)));
     })?;
     Some(verdict)
-}
-
-/// Insert `capability` at `slot` in the progenitor's table, or panic with `what`.
-fn insert(
-    tid: crate::thread::ThreadId,
-    capability: crate::capability_object::Capability,
-    slot: u64,
-    what: &str,
-) {
-    let at = crate::sched::thread_control_block_insert_capability(tid, capability, Some(slot))
-        .unwrap_or_else(|_| panic!("{what}"));
-    assert_eq!(at, slot);
 }
 
 /// **Disk 0 for `block_device`**: virtio-mmio first, else the PCIe virtio-blk, registered with the

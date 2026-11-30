@@ -5,7 +5,8 @@
 use std::process::Command;
 use std::sync::atomic::{AtomicBool, Ordering};
 
-use crate::host::{cargo, flag_value};
+use crate::arguments::{Arch, Flag, Words};
+use crate::host::cargo;
 use crate::suite::ArchLegs;
 use crate::{RISCV64_TARGET, RUNNER, TARGET};
 
@@ -20,14 +21,23 @@ use crate::{RISCV64_TARGET, RUNNER, TARGET};
 /// for every vCPU forces `-smp 1`, and a clock-bound wait costs instructions. See
 /// nifeos/record:notes/instruction-clock.md and nifeos/record:design/roadmap/0078-load-sensitive-assertions.md.
 pub(crate) fn icount() -> bool {
-    let legs = match flag_value("--arch").as_deref() {
-        None => ArchLegs::ALL,
-        Some("aarch64") => ArchLegs::AARCH64,
-        Some("riscv64") => ArchLegs::RISCV64,
-        // x86_64 has no icount leg: the instrument compares against a deadline the kernel re-armed,
-        // and this port's LAPIC timer is a periodic hardware reload (`bench_x86`'s doc).
-        Some(other) => {
-            eprintln!("icount: --arch {other} is not an architecture (aarch64 or riscv64)");
+    // x86_64 has no icount leg: the instrument compares against a deadline the kernel re-armed,
+    // and this port's LAPIC timer is a periodic hardware reload (`bench_x86`'s doc).
+    let legs = match Words::of_this_run("icount", &[Flag::Value("--arch")]).and_then(|words| {
+        match words
+            .arch()
+            .map_err(|why| format!("icount: --arch {why}"))?
+        {
+            None => Ok(ArchLegs::ALL),
+            Some(Arch::X86_64) => {
+                Err("icount: x86_64 has no icount leg (aarch64 or riscv64)".into())
+            }
+            Some(arch) => Ok(arch.legs()),
+        }
+    }) {
+        Ok(legs) => legs,
+        Err(why) => {
+            eprintln!("{why}");
             return false;
         }
     };
