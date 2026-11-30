@@ -191,7 +191,7 @@ cat > "$disk/home/.cargo/bin/du" <<'STUB'
 #!/bin/sh
 printf '%s\t%s\n' "$(cat "$STUB_SIZE_KIB")" "$2"
 STUB
-# A stub `python3` stands in for both looks and records that one ran.
+# A stub `python3` stands in for the look at main and records that one ran.
 cat > "$disk/home/.cargo/bin/python3" <<'STUB'
 #!/bin/sh
 echo "$*" >> "$STUB_LOOKS"
@@ -224,11 +224,11 @@ printf '%s' "$once_low" | grep -q 'below the 1000000000 GB floor' || fail "floor
 [ ! -e "$seeds/state/windows.tsv" ] || fail "floor: a window row was written"
 
 # The supervisor below the floor, with no slots so no guest can start: it writes one line however
-# many times it checks, runs neither look, and writes one more line when the space comes back.
+# many times it checks, does not look at main, and writes one more line when the space comes back.
 echo 0 > "$disk/free"
 : > "$disk/looks"
 (disk_exec='exec'; disk_env NIFE_FUZZ_GUESTS=0 NIFE_FUZZ_KVM_DEVICE=/dev/null NIFE_FUZZ_FOLLOW_EVERY=1 \
-    NIFE_FUZZ_REPLAY_EVERY=1 "$sup" > "$disk/journal" 2>&1) &
+    "$sup" > "$disk/journal" 2>&1) &
 supervisor=$!
 # Wait for the line instead of sleeping a fixed time: a loaded host can take longer than three
 # seconds to start the supervisor, and a fixed sleep then raised the free space before the first
@@ -287,7 +287,7 @@ disk_env NIFE_FUZZ_TARGET_CAP_GIGABYTES=11 "$sup" --bound-target 0 >/dev/null 2>
 
 # A stop is not a failure. The supervisor runs here with one slot in a throwaway repository of its
 # own (the script and the helpers it calls, copied), a stub cargo standing in for a bounded build,
-# and no look at main or at red shards. TERM to the supervisor must end it with 0 once the stub is
+# and no look at main. TERM to the supervisor must end it with 0 once the stub is
 # gone, and must write no row: the window was cut short, which is neither a finding nor an
 # infrastructure failure. The second case sends TERM to the whole tree at once, as systemd's
 # control-group stop does, with the stub ending on that signal and so reporting a failed build; that
@@ -317,7 +317,7 @@ stop_start() { # MODE
     git -C "$stop/repo" worktree prune
     (exec env HOME="$stop/home" NIFE_FUZZ_HOME="$stop/fuzz" NIFE_FUZZ_KVM_DEVICE=/dev/null STUB_CALLS=/dev/null \
         STUB_CARGO_MODE="$1" STUB_CARGO_PID="$stop/cargo-pid" NIFE_RUSTUP_ATTEMPTS=1 NIFE_RUSTUP_BACKOFF=0 \
-        NIFE_FUZZ_GUESTS=1 NIFE_FUZZ_FOLLOW_EVERY=0 NIFE_FUZZ_REPLAY_EVERY=0 NIFE_FUZZ_TICK=1 \
+        NIFE_FUZZ_GUESTS=1 NIFE_FUZZ_FOLLOW_EVERY=0 NIFE_FUZZ_TICK=1 \
         NIFE_FUZZ_FAILURE_BACKOFF=0 "$stop/repo/helpers/continuous-fuzz.sh" > "$stop/journal" 2>&1) &
     stop_sup=$!
 }

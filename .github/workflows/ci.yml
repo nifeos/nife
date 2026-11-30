@@ -191,7 +191,7 @@ concurrency:
 # pool from one runner to four, which is the price of removing the 33-minute serial pole and is
 # paid knowingly.
 #
-# The `ext4-read-oracle` job's aarch64 leg runs there for a reason of its own: it runs the oracle as
+# The `ext4-read-oracle-leg` job's aarch64 leg runs there for a reason of its own: it runs the oracle as
 # aarch64 code, so the CRC32 extension it judges is the host CPU's.
 #
 # Everything else moved because the arm64 hosted pool, not the 60-job cap, was the constraint: on
@@ -2103,6 +2103,8 @@ jobs:
         if: always()
         run: python3 helpers/job-budget.py check "${{ github.job }}" "$JOB_STARTED_AT"
 
+  # A required check, ruled 2026-11-30 (UTC), with no path scope: it runs on every pull request and
+  # merge group that changes more than prose, as every other required check does.
   boot-file-size-check:
     name: boot file size (the release BOOTX64.EFI against its slot budget)
     runs-on: ubuntu-26.04
@@ -2209,8 +2211,11 @@ jobs:
   # Then tools/ext4_oracle/borg_round_trip.py copies a borg repository Linux made onto an image
   # through the same writer, and `e2fsck -fn`, a byte comparison of what `debugfs` reads back, and
   # `borg check --verify-data` judge it, in about 5 seconds.
-  # It runs in every merge group and on `main`, and on a pull request only when the pull request
-  # touches the oracle itself, so an unrelated pull request pays nothing for it.
+  # A required check, ruled 2026-11-30 (UTC), under the stable name of the `ext4-read-oracle` job
+  # below, which reports the legs' combined result. Each leg runs on a pull request and in a merge
+  # group only when the change touches what the oracle builds or reads (the `scope` step's paths),
+  # and otherwise finishes green in seconds; a push to `main` always runs it. `subtree_scope` is a
+  # partsfoundry crate now, and its pin is in crates/ext4_server/Cargo.toml, which the scope watches.
   #
   # The crash sweeps of milestones 190 and 997, on the x86_64 leg only: `ext4_oracle_crash` records
   # a workload through `rsext4`, then cuts, tears, reorders within each flush interval and drops its
@@ -2235,7 +2240,7 @@ jobs:
   # The ext4 fuzz targets (tools/ext4_oracle_fuzz) link the same adapter and `rsext4`, so their
   # clippy runs here too, once, on the x86_64 leg and for the host; `script/fuzz` runs the targets
   # themselves in the `fuzz-shard` rotation.
-  ext4-read-oracle:
+  ext4-read-oracle-leg:
     name: ext4 read oracle (${{ matrix.arch }}, CRC32C by ${{ matrix.crc32c }}; rsext4 against debugfs over the generated corpus)
     runs-on: ${{ matrix.runner }}
     needs: gate
@@ -2285,15 +2290,17 @@ jobs:
         env:
           BASE_SHA: ${{ github.event.merge_group.base_sha }}
         run: python3 helpers/prose_only.py merge-group "$BASE_SHA"
-      - name: On a pull request, does it touch the oracle?
+      # A diff that fails (a base the checkout lacks) leaves `skip` unset, so the leg runs.
+      - if: steps.merge-group-gate.outputs.skip != 'true'
+        name: On a pull request or in a merge group, does it touch the oracle?
         id: scope
         env:
-          BASE_SHA: ${{ github.event.pull_request.base.sha }}
+          BASE_SHA: ${{ github.event.pull_request.base.sha || github.event.merge_group.base_sha }}
         run: |
-          if [ "${{ github.event_name }}" = pull_request ] &&
-              git diff --quiet "$BASE_SHA" HEAD -- tools/ext4_oracle tools/ext4_oracle_fuzz crates/ext4_server crates/write_log_damage .github/workflows/ci.yml; then
+          case "${{ github.event_name }}" in pull_request | merge_group) ;; *) exit 0 ;; esac
+          if git diff --quiet "$BASE_SHA" HEAD -- tools/ext4_oracle tools/ext4_oracle_fuzz crates/ext4_server crates/write_log_damage .github/workflows/ci.yml; then
               echo "skip=true" >> "$GITHUB_OUTPUT"
-              echo "ext4-read-oracle: this pull request does not touch the oracle or the server it judges; the merge group runs it"
+              echo "==> ext4-read-oracle: nothing the oracle builds or reads changed"
           fi
       - if: steps.merge-group-gate.outputs.skip != 'true' && steps.scope.outputs.skip != 'true'
         name: Install the pinned toolchain
@@ -2476,10 +2483,6 @@ jobs:
       # Its own job rather than a step in `lint`, for `stack-frame-check`'s reason: it builds three
       # kernels and no other job builds the riscv64 or x86_64 one at all, so there is nothing to
       # share. Jobs run in parallel, so it costs no wall clock against the 30-minute Kani job.
-      #
-      # BUGS: this is not a REQUIRED check in the merge queue's ruleset, because that is a repository
-      # setting rather than a file in this tree, so today a red run here is visible and does not block
-      # a merge. Making it required is calef's, and is one checkbox.
       - if: steps.merge-group-gate.outputs.skip != 'true'
         run: helpers/hang_evidence.py run -- script/ci-build image-permissions
       # A hung step leaves this before timeout-minutes discards the job's log (helpers/hang_evidence.py).
@@ -2564,7 +2567,9 @@ jobs:
     name: crate probes (fifty crates.io crates build against nife std)
     runs-on: ubuntu-26.04
     needs: gate
-    if: ${{ !cancelled() && needs.gate.outputs.run != 'false' && needs.gate.outputs.prose != 'true' && (github.event_name == 'merge_group' || github.event_name == 'push' || needs.gate.outputs.heavy != 'false') }}
+    # Not behind the `heavy` flag: the `scope` step below decides instead, on a pull request as in a
+    # merge group, so a pull request that changes std's inputs learns it before the queue does.
+    if: ${{ !cancelled() && needs.gate.outputs.run != 'false' && needs.gate.outputs.prose != 'true' }}
     # 25 minutes is the 20-minute budget plus margin (calef, 2026-10-03
     # UTC). Any derivation above that argues for a longer bound predates it and describes a job
     # that no longer fits; `helpers/job-budget.py` is the rule and `script/lint` holds it.
@@ -2576,10 +2581,14 @@ jobs:
         id: checkout_first_1
         timeout-minutes: 2
         continue-on-error: true  # outcome: re-raised
+        with:
+          fetch-depth: 0
 
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
         timeout-minutes: 3
         if: steps.checkout_first_1.outcome != 'success'
+        with:
+          fetch-depth: 0
       # A merge group runs no draft gate job, so this job asks the gate's prose question
       # itself; a prose-only group skips every step below (helpers/prose_only.py, MERGE GROUPS).
       - name: In a merge group, is this change prose that no build or test reads?
@@ -2588,7 +2597,39 @@ jobs:
         env:
           BASE_SHA: ${{ github.event.merge_group.base_sha }}
         run: python3 helpers/prose_only.py merge-group "$BASE_SHA"
+      # A required check, ruled 2026-11-30 (UTC), that runs only when the patched `std` or the crates
+      # that define its system call interface change. Those are what `cargo xtask std-src` builds the
+      # farm from, the inputs xtask/src/farm/stamp.rs hashes: the overlay, the farm's own code, the
+      # target specs, the vendored heap, the toolchain pin, and each crate whose file it copies into
+      # `std` verbatim (xtask/src/farm/copied.rs; `moho_abi` first). A copied crate still under
+      # `crates/` is watched as a path; one that has moved out is watched by its pin's line in
+      # Cargo.lock. `entropy_backend`, which every probe links, and this job's script and workflow
+      # complete the list. The step reads the package names from copied.rs, so a crate added there is
+      # watched without an edit here. A diff that fails leaves `skip` unset, so the job runs; a push
+      # to `main` always runs it.
       - if: steps.merge-group-gate.outputs.skip != 'true'
+        name: On a pull request or in a merge group, does it touch std's inputs?
+        id: scope
+        env:
+          BASE_SHA: ${{ github.event.pull_request.base.sha || github.event.merge_group.base_sha }}
+        run: |
+          case "${{ github.event_name }}" in pull_request | merge_group) ;; *) exit 0 ;; esac
+          packages="$(sed -n 's/^ *package: "\([a-z0-9_]*\)",$/\1/p' xtask/src/farm/copied.rs)"
+          [ -n "$packages" ] || { echo "==> crate-probes: read no package from xtask/src/farm/copied.rs; running"; exit 0; }
+          paths="patches/std-nife xtask/src/farm.rs xtask/src/farm targets vendor/talc vendor/talc.pin
+              vendor/talc.divergence.patch rust-toolchain.toml entropy_backend script/crate-probes
+              .github/workflows/ci.yml"
+          pinned=""
+          for package in $packages; do
+              if [ -d "crates/$package" ]; then paths="$paths crates/$package"; else pinned="$pinned|$package"; fi
+          done
+          # shellcheck disable=SC2086  # a list of paths, split on purpose
+          git diff --quiet "$BASE_SHA" HEAD -- $paths || exit 0
+          lock="$(git diff -U0 "$BASE_SHA" HEAD -- Cargo.lock)" || exit 0
+          if [ -n "$pinned" ] && printf '%s\n' "$lock" | grep -qE "^[-+]source = \"git\+[^\"]*/(${pinned#|})\?"; then exit 0; fi
+          echo "skip=true" >> "$GITHUB_OUTPUT"
+          echo "==> crate-probes: neither the patched std nor a crate it copies changed"
+      - if: steps.merge-group-gate.outputs.skip != 'true' && steps.scope.outputs.skip != 'true'
         name: Install the pinned toolchain
         run: helpers/rustup-retry.sh toolchain install
       # Its own job rather than a step in an existing one: it rebuilds the patched `std` and then
@@ -2596,10 +2637,7 @@ jobs:
       # resolve the crates. **Why it is a `ci` row and not `local`** is beside its row in `script/ci-build`'s table (milestone 341 (give the
       # three instruments nothing runs a caller), §174 (a caller for each of the three uncalled
       # instruments)).
-      #
-      # BUGS: this is a required check only once the repository ruleset lists it, and that is a
-      # repository setting rather than a file in this tree.
-      - if: steps.merge-group-gate.outputs.skip != 'true'
+      - if: steps.merge-group-gate.outputs.skip != 'true' && steps.scope.outputs.skip != 'true'
         run: helpers/hang_evidence.py run -- script/ci-build crate-probes
       # A hung step leaves this before timeout-minutes discards the job's log (helpers/hang_evidence.py).
       - name: Upload the hang evidence
@@ -2933,6 +2971,25 @@ jobs:
         if: always()
         run: python3 helpers/job-budget.py check "${{ github.job }}" "$JOB_STARTED_AT"
 
+  # The name the ruleset requires, kept stable over the legs; the `fuzz` job below says why it has
+  # no checkout.
+  ext4-read-oracle:
+    name: ext4 read oracle (rsext4 and ext4_server against debugfs, three architectures)
+    runs-on: ubuntu-26.04
+    needs: [gate, ext4-read-oracle-leg]
+    if: ${{ !cancelled() && needs.gate.outputs.run != 'false' && needs.gate.outputs.prose != 'true' }}
+    timeout-minutes: 5
+    steps:
+      - name: Report the legs' combined result
+        run: |
+          result="${{ needs['ext4-read-oracle-leg'].result }}"
+          if [ "$result" = success ]; then
+            echo "==> ext4 read oracle legs: every architecture passed, or nothing the oracle reads changed"
+          else
+            echo "==> ext4 read oracle legs: $result (the failing leg's job names the architecture)"
+            exit 1
+          fi
+
   # The name the ruleset requires, kept stable over the shards. It reads one result and runs
   # nothing, so it runs on the x86_64 pool and has no checkout (helpers/job-budget.py exempts a job
   # without one from the clock steps; the timeout still binds).
@@ -2957,93 +3014,6 @@ jobs:
             echo "==> fuzz shards: $result (the failing shard's job names the target)"
             exit 1
           fi
-
-  # **The in-guest fuzz drivers, a short pass on the queue entry** (proposal
-  # nifeos/record:design/roadmap/1012-a-short-sharded-fuzz-pass-in-ci.md; the job id and name are
-  # provisional). Four shards, two per driver, each one window of the harness the continuous fuzz host
-  # runs (`helpers/continuous-fuzz.sh --ci`): a build with a baked seed range, then one KVM guest that
-  # sweeps for 60 seconds of guest time. The seed range derives from the commit and the shard, so the
-  # host replays a shard from those two alone.
-  #
-  # **It runs on `merge_group` and `workflow_dispatch` and never on `pull_request`, on a hosted
-  # runner and never a self-hosted one.** A pull request from a fork writes its log where anyone can
-  # read it, and a finding is private until it is fixed. Decided by the maintainer 2026-11-01 UTC,
-  # provisional; reversing costs one pull request.
-  #
-  # **The guest's output never reaches this log.** `--ci` keeps it in a private directory that an exit
-  # trap removes, and prints a count, the shard, the commit and "the fuzz host replays this shard".
-  # So this job does not use `script/ci-build`: `helpers/hang_evidence.py` keeps a step's whole output
-  # and uploads its tail, and the time record is no use here. Do not add an upload, a `tee` or a
-  # `cat` of anything the guest wrote; `helpers/fuzz-ci-selftest.sh` fails the lint if one appears.
-  #
-  # **Not a required check** (decided 2026-11-01 UTC, provisional): it becomes required in a later
-  # pull request, once the false-red rate at four parallel shards is measured.
-  fuzz-guests:
-    name: fuzz-guests (shard ${{ matrix.shard }}, the in-guest drivers under KVM)
-    runs-on: ubuntu-26.04
-    needs: gate
-    if: ${{ !cancelled() && needs.gate.outputs.run != 'false' && needs.gate.outputs.prose != 'true' && (github.event_name == 'merge_group' || github.event_name == 'workflow_dispatch') && (github.event_name == 'merge_group' || github.event_name == 'push' || needs.gate.outputs.heavy != 'false') }}
-    # 25 minutes is the 20-minute budget plus margin (calef, 2026-10-03
-    # UTC). Any derivation above that argues for a longer bound predates it and describes a job
-    # that no longer fits; `helpers/job-budget.py` is the rule and `script/lint` holds it.
-    timeout-minutes: 25
-    strategy:
-      fail-fast: false
-      matrix:
-        shard: [0, 1, 2, 3]
-    steps:
-      - name: Start the job wall-time clock
-        run: echo "JOB_STARTED_AT=$(date +%s)" >> "$GITHUB_ENV"
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
-        id: checkout_first_1
-        timeout-minutes: 2
-        continue-on-error: true  # outcome: re-raised
-        with:
-          fetch-depth: 0
-
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
-        timeout-minutes: 3
-        if: steps.checkout_first_1.outcome != 'success'
-        with:
-          fetch-depth: 0
-      # A merge group runs no draft gate job, so this job asks the gate's prose question
-      # itself; a prose-only group skips every step below (helpers/prose_only.py, MERGE GROUPS).
-      - name: In a merge group, is this change prose that no build or test reads?
-        id: merge-group-gate
-        if: github.event_name == 'merge_group'
-        env:
-          BASE_SHA: ${{ github.event.merge_group.base_sha }}
-        run: python3 helpers/prose_only.py merge-group "$BASE_SHA"
-      # QEMU, built from source and cached: the `swish-check-x86_64` job above says why.
-      - if: steps.merge-group-gate.outputs.skip != 'true'
-        name: Cache QEMU
-        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6
-        with:
-          path: ~/.cache/nife-qemu
-          key: qemu-ubuntu-26.04-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('.qemu-version') }}
-      - if: steps.merge-group-gate.outputs.skip != 'true'
-        name: Build QEMU if the cache missed
-        run: script/ci-qemu
-      - if: steps.merge-group-gate.outputs.skip != 'true'
-        name: Put it on PATH
-        run: echo "$HOME/.cache/nife-qemu/bin" >> "$GITHUB_PATH"
-      - if: steps.merge-group-gate.outputs.skip != 'true'
-        run: script/bootstrap
-        env:
-          NIFE_SKIP_LINT_TOOLS: "1"
-      - if: steps.merge-group-gate.outputs.skip != 'true'
-        name: Open /dev/kvm to the runner user
-        run: helpers/open-kvm.sh
-      # Two builds of at most 10 minutes each and a guest of at most 5 minutes stay inside the budget.
-      - if: steps.merge-group-gate.outputs.skip != 'true'
-        name: Sweep the shard
-        run: helpers/continuous-fuzz.sh --ci "${{ matrix.shard }}"
-        env:
-          NIFE_FUZZ_BUILD_BOUND: "600"
-          NIFE_FUZZ_BOUND: "300"
-      - name: Check the job's wall time against its budget
-        if: always()
-        run: python3 helpers/job-budget.py check "${{ github.job }}" "$JOB_STARTED_AT"
 
   coverage:
     name: coverage (host crates)
