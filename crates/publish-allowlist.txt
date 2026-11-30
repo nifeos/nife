@@ -6,3 +6,4 @@
 # this file for its crate-release stage column through helpers/crate_release.py; this lint is
 # what keeps the file honest while the crates are here.
 file_allocation_table
+generational_table
