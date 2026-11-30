@@ -31,7 +31,8 @@ git-fetch-with-cli = true
 # `trim-paths` rewrites them to `/rustc/<hash>/`, `<crate>-<version>/` and paths relative to the
 # workspace. Not `--remap-path-prefix` in `RUSTFLAGS`: cargo hashes those flags, machine paths and
 # all, into every crate's id, which moves symbol names and function order (basalt's build met it,
-# milestone 917). Here rather than in each manifest so the separate workspaces (`jig`, `mdr`,
+# milestone 917 (basalt's packages build reproducibly, and the recipe records each package's
+# digest)). Here rather than in each manifest so the separate workspaces (`jig`, `mdr`,
 # `redoxfs_server` and the other `std` programs) take it too, since cargo reads this file from any
 # directory below it. Release only: a debug build ships nowhere, and its diagnostics keep paths a
 # terminal can open.
