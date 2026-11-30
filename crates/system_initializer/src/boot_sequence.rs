@@ -36,7 +36,7 @@ use super::*;
 /// fn init(uart_shape: u64, initial_ramdisk_len: u64, fs_rights: u64, kernel_version: u64) -> ! {
 ///     let endowment = BootEndowment {
 ///         untyped: 2, boot_information_page: 1, clock_page: 5, config_page: 6, fs_ep: 7,
-///         fs_page: 8, disp_term_ep: 12, disp_term_page: 13, entropy_ep: 18, machine_page: 0,
+///         fs_page: 8, disp_term_ep: 12, disp_term_page: 13, machine_page: 0,
 ///         kernel_ring: 24, kernel_ring_cursor: 25, kernel_ring_notification: 26,
 ///         usb_keyboard_attach: 27, own_space: 28, net_stack_ep: 29, net_stack_report: 30,
 ///         reboot: 31, base_digest_page: 34, self_test_page: 35,
@@ -238,18 +238,21 @@ fn announce_outcomes(
         );
     }
     // The entropy service's outcome, decided early and said here, once the output page is mapped
-    // (DECISIONS §120 (a QEMU-only virtio-rng stopgap for the interactive boot)). Silent when there
-    // was nothing to build.
-    if entropy.ready {
-        announce(
-            term_ep,
-            if entropy.from_instruction {
-                &b"progenitor: entropy service up; the kernel built it on the CPU's seed instruction\n"[..]
-            } else {
+    // (DECISIONS §120 (a QEMU-only virtio-rng stopgap for the interactive boot)).
+    announce(
+        term_ep,
+        match (entropy.ready, entropy.from_instruction) {
+            (true, true) => {
+                &b"progenitor: entropy service up; built on the CPU's seed instruction\n"[..]
+            }
+            (true, false) => {
                 &b"progenitor: entropy service up; drew real bytes from a virtio-rng device\n"[..]
-            },
-        );
-    }
+            }
+            (false, _) => {
+                &b"progenitor: no entropy service; nothing at the prompt can draw random bytes\n"[..]
+            }
+        },
+    );
     // The boot information page's one fact (milestone 1190 (the progenitor reads its devices
     // from a boot information page)), said for `script/swish-check`, which knows which CPUs have
     // the instruction.

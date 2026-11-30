@@ -46,9 +46,6 @@ const GRANTS: BootEndowment = BootEndowment {
     // whose console has no screen leaves both empty.
     disp_term_ep: 10,
     disp_term_page: 11,
-    // An entropy service the kernel built on the CPU's seed instruction (milestone 595
-    // (provisional)), granted only on a boot with no virtio-rng.
-    entropy_ep: 16,
     // The machine statistics page (milestone 126 (the `procps` package), DECISIONS §225 (`free`
     // sees the machine and your share)), granted on every boot.
     machine_page: 23,

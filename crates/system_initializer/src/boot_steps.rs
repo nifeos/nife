@@ -342,13 +342,10 @@ pub(super) fn start_device_services(
 
     let screen = graphical_terminal_grants(fs, table, g);
     let has_screen = g.granted(g.disp_term_ep);
-    // Before anything retypes: a retyped object lands in the first free slot, and then this probe
-    // could see it instead of the kernel's grant.
-    let kernel_built_entropy = g.granted(g.entropy_ep);
 
     // Entropy and the network before the terminal plumbing is retyped: their trios are kernel
     // grants, and held across the plumbing's six retypes they raise the early peak.
-    let entropy = start_entropy(g, ut, ent_elf, kernel_built_entropy);
+    let entropy = start_entropy(g, ut, ent_elf);
     let (network, spawn_endpoint) = start_network(g, ut, net_elf);
     let resolver = build_domain_name_resolver_for_boot((fs, table, ut), network, entropy.client);
     DeviceServices {
@@ -361,36 +358,84 @@ pub(super) fn start_device_services(
     }
 }
 
-/// Build the entropy service on a virtio-rng device, or take the one the kernel built on the
-/// CPU's seed instruction. Neither is a failure when absent. Returns whether entropy is ready,
-/// whether it came from the instruction, and the request endpoint, which is kept for the life of
-/// the boot: `credentialer` and every child declaring [`grant_contract::Manifest::entropy`] get a view
-/// of it. See `nifeos/record:notes/system-initializer/the-boot-order.md`, "The device services".
+/// Build the entropy service on a virtio-rng device, or, with none, on the CPU's seed instruction
+/// when the boot information page names this architecture's. Neither is a failure when absent.
+/// Returns whether entropy is ready, whether it came from the instruction, and the request
+/// endpoint, which is kept for the life of the boot: `credentialer` and every child declaring
+/// [`grant_contract::Manifest::entropy`] get a view of it. See
+/// `nifeos/record:notes/system-initializer/the-boot-order.md`, "The device services".
 #[inline(never)]
-fn start_entropy(
+fn start_entropy(g: &Endowed, ut: u64, ent_elf: Option<&static_elf::Elf<'static>>) -> Entropy {
+    // No terminal is mapped yet, so the outcome is carried as data and announced later.
+    let Some(ent_program) = ent_elf else {
+        return Entropy {
+            ready: false,
+            from_instruction: false,
+            client: None,
+        };
+    };
+    if g.devices.entropy.is_some() {
+        let client = start_virtual_io_entropy(g, ut, ent_program);
+        return Entropy {
+            ready: client.is_some(),
+            from_instruction: false,
+            client,
+        };
+    }
+    let client = start_instruction_entropy(g, ut, ent_program);
+    Entropy {
+        ready: client.is_some(),
+        from_instruction: client.is_some(),
+        client,
+    }
+}
+
+/// Build `entropy` in instruction mode when the boot information page names
+/// [`boot_information_contract::seed_instruction::NATIVE`], and wait for its proof of life.
+/// `Some(request)` exactly when the service answered `READY`; an all-zero first draw is a refusal
+/// with no fallback generator (DECISIONS §137 (a hardware TRNG with no published health-test
+/// claim) option A). The service holds two endpoints and nothing else: no device, no DMA page, no
+/// interrupt.
+#[inline(never)]
+fn start_instruction_entropy(
     g: &Endowed,
     ut: u64,
-    ent_elf: Option<&static_elf::Elf<'static>>,
-    kernel_built_entropy: bool,
-) -> Entropy {
-    // No terminal is mapped yet, so the outcome is carried as data and announced later.
-    let mut entropy_ready = false;
-    let mut entropy_client: Option<u64> = None;
-    if let Some(ent_program) = ent_elf {
-        entropy_client = start_virtual_io_entropy(g, ut, ent_program);
-        entropy_ready = entropy_client.is_some();
+    ent_program: &static_elf::Elf<'static>,
+) -> Option<u64> {
+    if g.devices.seed_instruction.is_none()
+        || g.devices.seed_instruction != boot_information_contract::seed_instruction::NATIVE
+    {
+        return None;
     }
-    // Already proven by the kernel, and granted only when the trio was not.
-    let mut entropy_from_instruction = false;
-    if entropy_client.is_none() && kernel_built_entropy {
-        entropy_ready = true;
-        entropy_from_instruction = true;
-        entropy_client = Some(g.entropy_ep);
-    }
-    Entropy {
-        ready: entropy_ready,
-        from_instruction: entropy_from_instruction,
-        client: entropy_client,
+    let request = must(retype_into_kernel_object_from(
+        ut,
+        moho_abi::object_type::RENDEZVOUS,
+    ));
+    let ready = must(retype_into_kernel_object_from(
+        ut,
+        moho_abi::object_type::RENDEZVOUS,
+    ));
+    let entropy = must(build_child(
+        ut,
+        ut,
+        ent_program,
+        &ChildEndowment {
+            capabilities: &[
+                (request, moho_abi::rights::READ),
+                (ready, moho_abi::rights::WRITE),
+            ],
+            stack_pages: CHILD_STACK_PAGES,
+            ..ChildEndowment::new(Retention::Nothing)
+        },
+    ));
+    must_ok(start_child(entropy, RNG_MODE_INSTRUCTION, 0, 0));
+    let (verdict, _, _) = receive(ready);
+    capability_delete(ready);
+    if verdict == entropy_contract::READY {
+        Some(request)
+    } else {
+        capability_delete(request);
+        None
     }
 }
 

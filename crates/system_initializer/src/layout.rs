@@ -162,6 +162,9 @@ pub(super) const RNG_DMA_VA: u64 = address_space_layout::pair_page(0x0000_0000_0
 /// spawns, not a contract between two user programs, so rule 7 does not make it a crate.
 pub(super) const RNG_MODE_VIRTUAL_IO: u64 = 0;
 
+/// `components/src/entropy.rs`'s `MODE_INSTRUCTION`, for [`RNG_MODE_VIRTUAL_IO`]'s reasoning.
+pub(super) const RNG_MODE_INSTRUCTION: u64 = 1;
+
 // -------------------------------------------------------------------------------------------
 // The network stack (milestone 590 (the booted system starts its network stack)).
 // -------------------------------------------------------------------------------------------
