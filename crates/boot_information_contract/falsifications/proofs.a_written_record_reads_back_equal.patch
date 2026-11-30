@@ -1,6 +1,6 @@
 Falsifies `boot_information_contract::proofs::a_written_record_reads_back_equal`.
 
-The defect: `Record::decode` builds the value word's high half from bytes 8..12 instead of
+The defect: `Record::decode` reads the value word's high half from bytes 8..12 instead of
 12..16, so the reader and the writer disagree about one field of the layout. Every value below
 2^32 still reads back, which is every value the kernel writes today, so only a value with a high
 half set shows it.
@@ -9,15 +9,17 @@ Expected to fail: `assert!(read.records().next() == Some(record))`, on any recor
 word's two halves differ.
 
 diff --git a/crates/boot_information_contract/src/lib.rs b/crates/boot_information_contract/src/lib.rs
-index 4cb6b96b72..1dd5e90c18 100644
+index a04a6897d1..eee7e9980c 100644
 --- a/crates/boot_information_contract/src/lib.rs
 +++ b/crates/boot_information_contract/src/lib.rs
-@@ -249,7 +249,7 @@ impl Record {
-         Record {
+@@ -291,8 +291,8 @@ impl Record {
              kind: Kind(word(bytes, 0)),
              instance: word(bytes, 4),
--            value: u64::from(word(bytes, 8)) | u64::from(word(bytes, 12)) << 32,
-+            value: u64::from(word(bytes, 8)) | u64::from(word(bytes, 8)) << 32,
+             value: u64::from_le_bytes([
+-                bytes[8], bytes[9], bytes[10], bytes[11], bytes[12], bytes[13], bytes[14],
+-                bytes[15],
++                bytes[8], bytes[9], bytes[10], bytes[11], bytes[8], bytes[9], bytes[10],
++                bytes[11],
+             ]),
              references,
          }
-     }

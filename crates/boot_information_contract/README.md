@@ -23,7 +23,7 @@ no slot number per device.
 - `Writer::new(page)` writes the header; `Writer::push(record)` appends one record and keeps the
   count current, refusing a full page and the `u32::MAX` slot. `read_page(bytes)` returns a `Page`
   or a `Refused`: a short buffer, a page without the magic, another layout version, or a count the
-  buffer cannot hold. `Refused::reason()` is one fixed line for a console.
+  buffer cannot hold, including a count past `MAXIMUM_RECORDS` in a buffer longer than one frame.
 - `INTERFACE_ID` (26) names this interface in a program's `INTERFACES` note. The page is part of
   nife's binary interface under §323 (the binary interface).
 

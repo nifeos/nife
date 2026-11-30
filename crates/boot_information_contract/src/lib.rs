@@ -290,7 +290,10 @@ impl Record {
         Record {
             kind: Kind(word(bytes, 0)),
             instance: word(bytes, 4),
-            value: u64::from(word(bytes, 8)) | u64::from(word(bytes, 12)) << 32,
+            value: u64::from_le_bytes([
+                bytes[8], bytes[9], bytes[10], bytes[11], bytes[12], bytes[13], bytes[14],
+                bytes[15],
+            ]),
             references,
         }
     }
@@ -387,8 +390,9 @@ impl<'a> Writer<'a> {
     }
 }
 
-/// **Why [`read_page`] refused a page.** Each refusal names a different fault, so a reader that
-/// refuses its boot can say which one it met.
+/// **Why [`read_page`] refused a page.** Each refusal names a different fault. The progenitor,
+/// the only reader, learns its console from this page, so it has no line to print a refusal on and
+/// stops; the variants are for tests and a debugger.
 ///
 /// Name: provisional.
 #[doc(alias = "Refusal")]
@@ -411,25 +415,6 @@ pub enum Refused {
         /// The count the header carries.
         count: u32,
     },
-}
-
-impl Refused {
-    /// One line that names the refusal, for a console. Fixed text, because the reader that prints
-    /// it may have no formatter.
-    ///
-    /// Name: provisional, minted 2026-11-29 (UTC) by lane/1190-boot-information-page.
-    pub fn reason(&self) -> &'static str {
-        match self {
-            Refused::ShortPage { .. } => "the boot information page is shorter than its header",
-            Refused::NotThisPage => "the boot information page does not carry its magic",
-            Refused::UnsupportedVersion { .. } => {
-                "the boot information page carries a layout version this reader does not know"
-            }
-            Refused::TooManyRecords { .. } => {
-                "the boot information page counts more records than it holds"
-            }
-        }
-    }
 }
 
 /// **A page [`read_page`] admitted**: its records, in the order the writer pushed them.
@@ -576,6 +561,54 @@ mod tests {
     }
 
     #[test]
+    fn a_value_with_its_high_bits_set_reads_back() {
+        let record = Record::new(Kind::VIRTUAL_IO_NETWORK, 0x8000_0001, 0xfedc_ba98_7654_3210)
+            .with(Role::Interrupt, 0x8000_0000, 0xffff_ffff);
+        let page = page_with(&[record]);
+        let read = read_page(&page).unwrap();
+        assert_eq!(read.records().next(), Some(record));
+        let r = read.find(Kind::VIRTUAL_IO_NETWORK, 0x8000_0001).unwrap();
+        assert_eq!(r.value, 0xfedc_ba98_7654_3210);
+        assert_eq!(r.reference(Role::Registers), None);
+        assert_eq!(
+            r.reference(Role::Interrupt),
+            Some(Reference {
+                slot: 0x8000_0000,
+                pages: 0xffff_ffff
+            })
+        );
+        assert_eq!(r.reference(Role::DirectMemoryAccess), None);
+    }
+
+    #[test]
+    fn a_page_is_empty_only_without_records() {
+        assert!(read_page(&page_with(&[])).unwrap().is_empty());
+        let fact = Record::new(Kind::SEED_INSTRUCTION, 0, 1);
+        assert!(!read_page(&page_with(&[fact])).unwrap().is_empty());
+        assert!(
+            !read_page(&page_with(&[fact; MAXIMUM_RECORDS]))
+                .unwrap()
+                .is_empty()
+        );
+    }
+
+    /// A reader may hand over more than one frame (bytes past the records are ignored), so the
+    /// buffer's length alone does not bound the count.
+    #[test]
+    fn a_count_past_one_frame_is_refused_in_a_longer_buffer() {
+        let mut buffer = [0u8; 2 * PAGE_BYTES];
+        buffer[..PAGE_BYTES].copy_from_slice(&page_with(&[]));
+        let count = MAXIMUM_RECORDS as u32 + 1;
+        buffer[8..12].copy_from_slice(&count.to_le_bytes());
+        assert_eq!(
+            read_page(&buffer).unwrap_err(),
+            Refused::TooManyRecords { count }
+        );
+        buffer[8..12].copy_from_slice(&(MAXIMUM_RECORDS as u32).to_le_bytes());
+        assert_eq!(read_page(&buffer).unwrap().len(), MAXIMUM_RECORDS);
+    }
+
+    #[test]
     fn each_refusal_names_its_fault() {
         assert_eq!(
             read_page(&[0u8; 15]).unwrap_err(),
@@ -609,8 +642,9 @@ mod tests {
         let mut page = [0u8; PAGE_BYTES];
         let mut writer = Writer::new(&mut page).unwrap();
         let fact = Record::new(Kind::SEED_INSTRUCTION, 0, 1);
-        for _ in 0..MAXIMUM_RECORDS {
+        for written in 1..=MAXIMUM_RECORDS {
             writer.push(&fact).unwrap();
+            assert_eq!(writer.count(), written);
         }
         assert_eq!(writer.push(&fact), Err(WriteRefused::Full));
         let bad = fact.with(Role::Registers, u32::MAX, 1);
