@@ -56,7 +56,11 @@ pub fn boot(
     kernel_version: u32,
 ) -> ! {
     // Mapping the page retypes no capability, so it cannot land in a slot the probes below read.
-    let Some(devices) = Devices::read(grants.boot_information_page, grants.untyped) else {
+    let Some(devices) = Devices::read(
+        grants.boot_information_page,
+        grants.untyped,
+        grants.own_space,
+    ) else {
         fail()
     };
     let endowment = Endowed::probe(BootEndowment { ..*grants }, devices);

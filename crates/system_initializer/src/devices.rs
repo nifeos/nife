@@ -13,7 +13,9 @@ use boot_information_contract::{Kind, Page, Role};
 use super::*;
 
 /// Where the progenitor maps the boot information page while it reads it, given up straight
-/// after. In the scratch family of [`RNG_DMA_PEEK_VA`].
+/// after. In the scratch family of [`RNG_DMA_PEEK_VA`], and inside the image staging window
+/// (`image_request`), which is why [`Devices::read`] must unmap it: a page left here makes every
+/// image longer than three MiB fail to stage.
 const BOOT_INFORMATION_PEEK_VIRTUAL_ADDRESS: u64 = address_space_layout::pair_page(0x0fb0_0000);
 
 /// **Every device the boot information page names**, as the slots its capabilities landed in.
@@ -63,10 +65,12 @@ pub(super) struct Devices {
 
 impl Devices {
     /// Map the page at `page_slot` read-only with `ut` paying for the page tables, read it, and give
-    /// up both the mapping and the capability. `None` when the slot holds no page this reader
-    /// accepts, or the page names no console UART: then nothing can be said, and the caller stops.
+    /// up both the mapping (through `own_space`, this process's own address space) and the
+    /// capability. `None` when the slot holds no page this reader accepts, the page names no
+    /// console UART, or the mapping cannot be given up: then nothing can be said, and the caller
+    /// stops.
     #[inline(never)]
-    pub(super) fn read(page_slot: u64, ut: u64) -> Option<Self> {
+    pub(super) fn read(page_slot: u64, ut: u64, own_space: u64) -> Option<Self> {
         if !map_page_frame(page_slot, BOOT_INFORMATION_PEEK_VIRTUAL_ADDRESS, false, ut) {
             return None;
         }
@@ -82,9 +86,14 @@ impl Devices {
         let devices = boot_information_contract::read_page(bytes)
             .ok()
             .and_then(|page| Self::from_page(&page));
-        process_builder::give_up_own_page(BOOT_INFORMATION_PEEK_VIRTUAL_ADDRESS);
+        // Not process_builder::give_up_own_page, which does nothing until boot_steps names the own
+        // space to it, and that is after this read.
+        let unmapped = user_mode_runtime::address_space_remove_page(
+            own_space,
+            BOOT_INFORMATION_PEEK_VIRTUAL_ADDRESS,
+        ) == 0;
         capability_delete(page_slot);
-        devices
+        devices.filter(|_| unmapped)
     }
 
     fn from_page(page: &Page<'_>) -> Option<Self> {
