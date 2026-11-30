@@ -20,8 +20,7 @@ fn the_seed_reaches_the_walker() {
     assert!(output_len(NO_ROOT_NODE).is_ok());
     let structure_block_at = u32::from_be_bytes(NO_ROOT_NODE[8..12].try_into().unwrap()) as usize;
     let refused = DeviceTreeBlob::from_bytes(NO_ROOT_NODE)
-        .err()
-        .expect("the kernel's reader refuses a tree with no root node");
+        .expect_err("the kernel's reader refuses a tree with no root node");
     assert_eq!(refused.kind(), ErrorKind::BadStructure);
     assert_eq!(refused.offset(), structure_block_at);
 }
