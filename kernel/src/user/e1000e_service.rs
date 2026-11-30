@@ -1,26 +1,23 @@
 //! Wiring for `net_stack` over the `e1000e` NIC the kernel's `e1000e` module resets. The process
-//! holds the DMA region, BAR0's two queue pages and its first page, from which its data plane
-//! programs both rings and enables receive and transmit, and `net_stack`'s usual slots, the virtio
-//! transport left empty. Where the kernel routed the NIC's interrupt (x86_64's MSI), it also holds
-//! the interrupt in slot 1 and BAR0's first page a second time, read-only, listed to say so; elsewhere
-//! slot 1 stays empty and the stack polls (milestone 1065 (MSI replaces the
-//! interrupt lines on aarch64 and riscv64)). Tests start it through [`start_net_server`], the booted
-//! system through [`start_for_boot`]. See nifeos/record:notes/e1000e.md, "What the server holds".
+//! holds the DMA region, BAR0's first page and two queue pages, from which its data plane programs
+//! both rings and enables receive and transmit, and `net_stack`'s usual slots, the virtio transport
+//! left empty. Where the kernel routed the NIC's interrupt (x86_64's MSI), it also holds the
+//! interrupt in slot 1 and the first page again, read-only, listed to say so; elsewhere the stack
+//! polls (milestone 1065 (MSI replaces the interrupt lines on aarch64 and riscv64)). Tests start it
+//! through [`start_net_server`], the booted system through [`start_for_boot`]. See
+//! nifeos/record:notes/e1000e.md, "What the server holds".
 //!
 //! # BUGS
 //!
 //! - The process sets the ring base registers, so the IOMMU is the whole DMA confinement.
-//! - **The process can write all of BAR0's first page**, not only the four control registers its
-//!   data plane uses: the reset bit in `CTRL`, the PHY's management register and the NVM's access
-//!   registers are on the same page. A bug there can reset the device or reconfigure the PHY
-//!   under the kernel; the page is the smallest unit a mapping grants.
+//! - **The process can write all of BAR0's first page**, not only its data plane's four control
+//!   registers: a bug can reset the device (`CTRL`) or drive the PHY and NVM access registers.
 //! - One wiring at a time ([`Absent::Busy`]): a test that keeps its holding blocks every later one.
 //! - **The report word is read as a lease whatever it holds.** `net_stack` sends `BAD_HANDOFF`
 //!   (`0xDEAD_0001`, `components/src/socket_server.rs`) in word 0 when its spawn words do not
 //!   unpack, and `start_with_client` stores word 0 as [`Wiring::lease`] without naming the
 //!   sentinel. The bench boot then prints `leased 222.173.0.1`. `designware_ethernet_service` reads
 //!   it the same way.
-
 use ::driver_process_contract::e1000e::{
     CONTROL_REGISTER_VIRTUAL_ADDRESS, DATA_PLANE_VIRTUAL_ADDRESS, INTERRUPT_CAUSE_VIRTUAL_ADDRESS,
     RECEIVE_QUEUE_VIRTUAL_ADDRESS, TRANSMIT_QUEUE_VIRTUAL_ADDRESS,
