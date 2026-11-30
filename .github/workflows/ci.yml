@@ -2387,12 +2387,12 @@ jobs:
     runs-on: ubuntu-26.04
     needs: gate
     if: ${{ !cancelled() && needs.gate.outputs.run != 'false' && needs.gate.outputs.prose != 'true' }}
-    # Measured, not guessed: 11.1 seconds for both builds on the arm64 runner (2026-09-18, its own first
-    # run; 11 seconds on x86_64 on 2026-09-24), against 5 seconds for one cold `-p kernel` release build on the dev machine. This job
-    # was first written with a 45-minute timeout on the assumption that two cold builds are slow.
-    # Generous rather than tight, because a hung build must fail loudly rather than sit on the
-    # runner's 6-hour default.
-    timeout-minutes: 15
+    # Two cold builds of everything that ships (milestone 1193 (every shipped artifact builds the
+    # same bytes twice)): about 4 minutes each on a macOS dev machine with the heavy slot shared.
+    # The limit is the 20-minute job budget plus five (helpers/job-budget.py), so a hung build fails
+    # loudly rather than sitting on the runner's 6-hour default. No path filter: nearly every
+    # source file reaches some shipped artifact, and the prose gate below already skips the rest.
+    timeout-minutes: 25
     steps:
       - name: Start the job wall-time clock
         run: echo "JOB_STARTED_AT=$(date +%s)" >> "$GITHUB_ENV"
@@ -2420,8 +2420,9 @@ jobs:
       # to reuse between its own halves. Jobs run in parallel, so it costs no wall clock against the
       # proofs.
       #
-      # It builds `git archive HEAD` twice at two different paths rather than reusing the checkout,
-      # which is why it does not need `fetch-depth: 0`: one commit is all it reads.
+      # It builds `git archive HEAD` twice at two different paths, the second under another HOME,
+      # CARGO_HOME and RUSTUP_HOME, rather than reusing the checkout, which is why it does not need
+      # `fetch-depth: 0`: one commit is all it reads.
       - if: steps.merge-group-gate.outputs.skip != 'true'
         run: helpers/hang_evidence.py run -- script/ci-build build-is-reproducible
       # A hung step leaves this before timeout-minutes discards the job's log (helpers/hang_evidence.py).
