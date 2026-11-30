@@ -3,11 +3,6 @@
 version = 4
 
 [[package]]
-name = "address_space_layout"
-version = "0.1.0"
-source = "git+https://github.com/partsfoundry/address_space_layout?rev=02d497b62915c1fb133ef1de6e76598fa51e67fe#02d497b62915c1fb133ef1de6e76598fa51e67fe"
-
-[[package]]
 name = "aho-corasick"
 version = "1.1.5"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -63,7 +58,7 @@ source = "git+https://github.com/partsfoundry/counter_frequency_contract?rev=4de
 name = "current_cpu_contract"
 version = "0.1.0"
 dependencies = [
- "address_space_layout",
+ "moho_abi",
 ]
 
 [[package]]
@@ -379,7 +374,6 @@ checksum = "a2c754d6c33795a1c324727428e5a7dedb5b06195f9890bdbcba760d3e246563"
 name = "user_mode_runtime"
 version = "0.1.0"
 dependencies = [
- "address_space_layout",
  "clock_contract",
  "counter_frequency_contract",
  "current_cpu_contract",
