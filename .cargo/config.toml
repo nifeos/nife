@@ -24,6 +24,23 @@ RUST_MIN_STACK = "16777216"
 [net]
 git-fetch-with-cli = true
 
+# **A release build carries no path of the machine that built it** (milestone 1193 (every shipped
+# artifact builds the same bytes twice)). Without this, panic locations and `file!()` hold the
+# absolute paths of the checkout, of `$CARGO_HOME`'s registry and git checkouts, and of the
+# toolchain's `rust-src`, so two machines (or two checkouts on one) build different bytes. cargo's
+# `trim-paths` rewrites them to `/rustc/<hash>/`, `<crate>-<version>/` and paths relative to the
+# workspace. Not `--remap-path-prefix` in `RUSTFLAGS`: cargo hashes those flags, machine paths and
+# all, into every crate's id, which moves symbol names and function order (basalt's build met it,
+# milestone 917). Here rather than in each manifest so the separate workspaces (`jig`, `mdr`,
+# `redoxfs_server` and the other `std` programs) take it too, since cargo reads this file from any
+# directory below it. Release only: a debug build ships nowhere, and its diagnostics keep paths a
+# terminal can open.
+[unstable]
+trim-paths = true
+
+[profile.release]
+trim-paths = "all"
+
 # `cargo run -p kernel --target aarch64-unknown-none-softfloat` and
 # `cargo test -p kernel --target aarch64-unknown-none-softfloat` both work because of
 # this runner: cargo appends the built ELF path to the end of the command.
