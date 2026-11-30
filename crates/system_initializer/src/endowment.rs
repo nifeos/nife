@@ -57,15 +57,6 @@ pub struct BootEndowment {
     /// [`disp_term_ep`](BootEndowment::disp_term_ep), and absent exactly when that is. `READ |
     /// WRITE | GRANT`.
     pub disp_term_page: u64,
-    /// **An entropy service the kernel already built on the CPU's seed instruction** (`RDSEED` on
-    /// `x86_64`, `RNDRRS` on aarch64), when this boot has no virtio-rng. The request endpoint,
-    /// `WRITE | GRANT`, already proven: the kernel waited for the service's readiness report and
-    /// grants nothing on a refusal (`kernel::user::boot_instruction_entropy`). **Never both** this
-    /// and the virtio-rng trio. **Absent** on riscv64, on a CPU without the instruction, and with
-    /// `NIFE_RNG` set; [`boot`](crate::boot) probes it.
-    ///
-    /// Name: provisional, lane `milestone/595-x86-std`, 2026-09-26. `fs_ep`'s shape, one service over.
-    pub entropy_ep: u64,
     /// **The machine statistics page** (DECISIONS §225 (`free` sees the machine and your share)
     /// part 2): a `PageFrame` capability with `READ | GRANT` to the frame the kernel keeps its
     /// machine-wide counters in

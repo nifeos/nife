@@ -101,38 +101,6 @@ pub(super) fn boot_virtual_io_rng_device() -> Option<VirtualIoBootGrant> {
     boot_virtual_io_mmio_device(crate::virtual_io::find_entropy_device()?)
 }
 
-/// **An entropy service on the CPU's own seed instruction, for a boot with no virtio-rng**
-/// (milestone 595 (the shell runs a `std` program)). Returns its request endpoint, which
-/// [`boot_progenitor`] grants at slot 16, or `None`, said on the console.
-///
-/// The kernel confirms the instruction and builds the service, so detection stays in `arch/` and
-/// works on aarch64 too. No instruction, or an all-zero first draw, is a refusal with no fallback
-/// generator (DECISIONS §137 (a hardware TRNG with no published health-test claim) option A). On
-/// `x86_64` the installer may already have taken the readiness report. See
-/// nifeos/record:notes/progenitor-boot.md.
-pub(super) fn boot_instruction_entropy() -> Option<crate::sched::RendezvousId> {
-    let image = program("entropy")?;
-    let Some(w) = entropy_service::ensure(image, entropy_service::Bus::Instruction) else {
-        crate::println!(
-            "  entropy     : NONE. No virtio-rng device, and this CPU has no seed instruction \
-             (RDSEED, RNDRRS), so nothing at the prompt can draw random bytes and there is no login."
-        );
-        return None;
-    };
-    if let Some(report) = w.wait_for_ready()
-        && report[0] != entropy_contract::READY
-    {
-        crate::println!(
-            "  entropy     : REFUSED. The seed instruction's first draw was all zeros ({:#x}), so \
-             the service is condemned for this boot; nothing at the prompt can draw random bytes.",
-            report[0]
-        );
-        return None;
-    }
-    crate::println!("  entropy     : the CPU's seed instruction; the progenitor serves it");
-    Some(w.request)
-}
-
 /// **The same for the network card** (milestone 590 (the booted system starts its network stack)).
 /// `None` with no virtio-net device on the MMIO bus: every real board, and every QEMU run with
 /// `NIFE_NET` unset. The progenitor builds `net_stack` from these three and nothing else.

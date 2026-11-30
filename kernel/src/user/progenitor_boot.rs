@@ -104,7 +104,7 @@ pub fn boot_progenitor(archive: &'static [u8]) -> Result<crate::thread::ThreadId
     grant_boot_slots(tid, &mut information, build_region, uart_interrupt_number);
     grant_real_time_clock(&mut information);
     let (fs_rights, fs_pool, fs_arm) = grant_file_service(tid, &mut information);
-    let virtual_io_rng = grant_entropy_source(tid, &mut information);
+    let virtual_io_rng = grant_entropy_source(&mut information);
     let (gpu, keyboard) = wire_graphics();
     grant_machine_slots(tid, aspace_name);
     grant_kernel_log(tid);
@@ -659,34 +659,20 @@ fn grant_mounted_file_service(tid: crate::thread::ThreadId) -> (u64, Option<u64>
     }
 }
 
-/// A virtio-rng device's trio, staged in `information`, or slot 16 for the instruction entropy
-/// service when there is none; returns the virtio-rng grant for the interrupt arming after the
-/// start.
+/// A virtio-rng device's trio, staged in `information`; returns the grant for the interrupt arming
+/// after the start.
 ///
 /// The trio carries `GRANT` so the progenitor can delegate it to the entropy service it builds; a
-/// boot with no virtio-rng has no record for it on the boot information page. See
-/// [`boot_virtual_io_rng_device`], [`boot_instruction_entropy`] and nifeos/record:notes/progenitor-boot.md.
-fn grant_entropy_source(
-    tid: crate::thread::ThreadId,
-    information: &mut BootInformation,
-) -> Option<VirtualIoBootGrant> {
+/// boot with no virtio-rng has no record for it on the boot information page, and the progenitor
+/// builds the service on the page's seed-instruction fact instead. See
+/// [`boot_virtual_io_rng_device`] and nifeos/record:notes/progenitor-boot.md.
+fn grant_entropy_source(information: &mut BootInformation) -> Option<VirtualIoBootGrant> {
     let virtual_io_rng = boot_virtual_io_rng_device();
     if let Some(g) = &virtual_io_rng {
         information.device(Kind::VIRTUAL_IO_ENTROPY, 0, virtual_io_trio(g));
         // aarch64's GIC has no hart lottery, so its source is armed here; riscv64's after the start.
         #[cfg(target_arch = "aarch64")]
         crate::arch::interrupt_controller::enable(g.intid);
-    }
-    if virtual_io_rng.is_none()
-        && let Some(request) = boot_instruction_entropy()
-    {
-        let s16 = crate::sched::thread_control_block_insert_capability(
-            tid,
-            rendezvous_capability(request, Rights::WRITE.union(Rights::GRANT)),
-            Some(16),
-        )
-        .expect("insert the instruction entropy service");
-        assert_eq!(s16, 16);
     }
     virtual_io_rng
 }

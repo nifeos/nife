@@ -982,7 +982,7 @@ fn boot_claim_failures((arch, x86): (&str, bool), now: &dyn Fn() -> String) -> V
         (
             "its entropy source",
             if x86 {
-                "entropy service up; the kernel built it on the CPU's seed instruction"
+                "entropy service up; built on the CPU's seed instruction"
             } else {
                 "entropy service up; drew real bytes from a virtio-rng device"
             },
