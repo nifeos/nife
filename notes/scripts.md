@@ -106,7 +106,7 @@ Full rows: [analysis-and-supply-chain.md](https://github.com/nifeos/record/blob/
 | `script/stack-frame-check` | One kernel function's frame, gated at the 4096-byte guard page. |
 | `script/region-check` | Each spawnable program against its job region. |
 | `script/stack-depth-check` | How deep a kernel thread stack can get, by walking the call graph. |
-| `script/build-is-reproducible` | The same commit builds the same bytes, from any path. |
+| `script/build-is-reproducible` | The same commit builds the same shipped bytes, from any path and under any home directory. |
 | `script/fastpath-footprint` | An upper bound on the IPC fastpath's instruction footprint. |
 | `script/boot-file-size-check` | The release `BOOTX64.EFI` against a 16 MiB budget; prints the breakdown. |
 | `script/image-permissions` | Shipped images obey W^X. |
