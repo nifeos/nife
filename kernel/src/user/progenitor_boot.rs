@@ -6,7 +6,7 @@
 
 use boot_information_contract::Kind;
 
-use super::boot_information::BootInformation;
+use super::boot_information::{BootInformation, FixedSlot, grant_fixed};
 use super::*;
 use crate::capability_object::{
     INTERFACE_RIGHTS, Rights, page_frame_capability, page_frame_run_capability, page_frame_run_len,
@@ -257,13 +257,12 @@ fn grant_boot_slots(
     build_region: u64,
     uart_interrupt_number: u32,
 ) {
-    let s0 = crate::sched::thread_control_block_insert_capability(
+    grant_fixed(
         tid,
         crate::capability_object::memory_region_root_capability(build_region),
-        None,
-    )
-    .expect("insert budget");
-    assert_eq!(s0, 0);
+        FixedSlot::BUDGET,
+        "the budget",
+    );
     #[cfg(not(target_arch = "x86_64"))]
     let uart = (
         crate::capability_object::device_frame_capability(
@@ -290,23 +289,21 @@ fn grant_boot_slots(
         0,
         [Some(uart), Some((interrupt, 0)), None],
     );
-    let s3 = crate::sched::thread_control_block_insert_capability(
+    grant_fixed(
         tid,
         page_frame_capability(
             boot_clock_page(),
             Rights::READ.union(Rights::WRITE).union(Rights::GRANT),
         ),
-        Some(3),
-    )
-    .expect("insert the clock page");
-    assert_eq!(s3, 3);
-    let s4 = crate::sched::thread_control_block_insert_capability(
+        FixedSlot::CLOCK_PAGE,
+        "the clock page",
+    );
+    grant_fixed(
         tid,
         page_frame_capability(boot_config_page(), Rights::READ.union(Rights::GRANT)),
-        Some(4),
-    )
-    .expect("insert the config page");
-    assert_eq!(s4, 4);
+        FixedSlot::CONFIGURATION_PAGE,
+        "the config page",
+    );
 }
 
 /// **The RTC, for the clock service the progenitor's tree builds**: on `x86_64` the CMOS's two
@@ -482,17 +479,16 @@ fn grant_file_system_disk(
             )),
         ],
     );
-    let granted = crate::sched::thread_control_block_insert_capability(
+    grant_fixed(
         tid,
         page_frame_run_capability(
             pool,
             page_frame_run_len(fs_service::FILE_POOL_PAGES),
             Rights::WRITE.union(Rights::GRANT),
         ),
-        Some(6),
-    )
-    .expect("insert the filesystem disk's client windows");
-    assert_eq!(granted, 6);
+        FixedSlot::FILE_CLIENT_WINDOWS,
+        "the filesystem disk's client windows",
+    );
     Some(pool)
 }
 
@@ -590,7 +586,7 @@ fn grant_non_volatile_memory_express_disk(
                 page_frame_run_len(fs_service::FILE_POOL_PAGES),
                 Rights::WRITE.union(Rights::GRANT),
             ),
-            6,
+            FixedSlot::FILE_CLIENT_WINDOWS,
         ),
         (
             page_frame_run_capability(
@@ -598,14 +594,11 @@ fn grant_non_volatile_memory_express_disk(
                 page_frame_run_len(super::disk_tree_service::POOL_PAGES as u64),
                 Rights::WRITE.union(Rights::GRANT),
             ),
-            33,
+            FixedSlot::DISK_TREE_CLIENT_WINDOWS,
         ),
     ];
     for (capability, slot) in grants {
-        let granted =
-            crate::sched::thread_control_block_insert_capability(tid, capability, Some(slot))
-                .expect("insert the NVMe disk");
-        assert_eq!(granted, slot);
+        grant_fixed(tid, capability, slot, "the NVMe disk");
     }
     Some(pool)
 }
@@ -632,24 +625,22 @@ fn grant_mounted_file_service(tid: crate::thread::ThreadId) -> (u64, Option<u64>
         fs_service::root_directory(fs_service::blk_server_image(), redoxfs_server)
     }) {
         Some((file_ep, file_shared)) => {
-            let s5 = crate::sched::thread_control_block_insert_capability(
+            grant_fixed(
                 tid,
                 rendezvous_capability(file_ep, Rights::WRITE.union(Rights::GRANT)),
-                Some(5),
-            )
-            .expect("insert the file service");
-            assert_eq!(s5, 5);
-            let s6 = crate::sched::thread_control_block_insert_capability(
+                FixedSlot::FILE_SERVICE,
+                "the file service",
+            );
+            grant_fixed(
                 tid,
                 page_frame_run_capability(
                     file_shared,
                     page_frame_run_len(fs_service::FILE_POOL_PAGES),
                     Rights::WRITE.union(Rights::GRANT),
                 ),
-                Some(6),
-            )
-            .expect("insert the shared file page");
-            assert_eq!(s6, 6);
+                FixedSlot::FILE_CLIENT_WINDOWS,
+                "the shared file page",
+            );
             (
                 file_system_contract::directory::rights::ALL,
                 Some(file_shared),
@@ -721,30 +712,27 @@ fn wire_graphics() -> (
 /// object)): the progenitor never invokes it, but it must hold the `WRITE` it places in the one
 /// child whose manifest declares `reboot`. See nifeos/record:notes/progenitor-boot.md.
 fn grant_machine_slots(tid: crate::thread::ThreadId, aspace_name: u64) {
-    let s23 = crate::sched::thread_control_block_insert_capability(
+    grant_fixed(
         tid,
         page_frame_capability(
             crate::machine_statistics::page_phys(),
             Rights::READ.union(Rights::GRANT),
         ),
-        Some(23),
-    )
-    .expect("insert the machine statistics page");
-    assert_eq!(s23, 23);
-    let s28 = crate::sched::thread_control_block_insert_capability(
+        FixedSlot::MACHINE_STATISTICS_PAGE,
+        "the machine statistics page",
+    );
+    grant_fixed(
         tid,
         crate::capability_object::address_space_capability(aspace_name, Rights::WRITE),
-        Some(28),
-    )
-    .expect("insert the progenitor's own address space");
-    assert_eq!(s28, 28);
-    let s31 = crate::sched::thread_control_block_insert_capability(
+        FixedSlot::OWN_ADDRESS_SPACE,
+        "the progenitor's own address space",
+    );
+    grant_fixed(
         tid,
         crate::capability_object::reboot_capability(Rights::WRITE.union(Rights::GRANT)),
-        Some(31),
-    )
-    .expect("insert the reboot object");
-    assert_eq!(s31, 31);
+        FixedSlot::REBOOT,
+        "the reboot object",
+    );
 }
 
 /// Slots 32 and 33, the disk tree and its client-window pool, when this machine has an NVMe disk
@@ -760,24 +748,22 @@ fn grant_disk_tree(tid: crate::thread::ThreadId, fs_pool: Option<u64>, fs_arm: F
     let Some(tree) = fs_pool.and_then(super::disk_tree_service::start) else {
         return;
     };
-    let s32 = crate::sched::thread_control_block_insert_capability(
+    grant_fixed(
         tid,
         rendezvous_capability(tree.request, Rights::WRITE.union(Rights::GRANT)),
-        Some(32),
-    )
-    .expect("insert the disk tree");
-    assert_eq!(s32, 32);
-    let s33 = crate::sched::thread_control_block_insert_capability(
+        FixedSlot::DISK_TREE,
+        "the disk tree",
+    );
+    grant_fixed(
         tid,
         page_frame_run_capability(
             tree.pool,
             page_frame_run_len(super::disk_tree_service::POOL_PAGES as u64),
             Rights::WRITE.union(Rights::GRANT),
         ),
-        Some(33),
-    )
-    .expect("insert the disk tree's client windows");
-    assert_eq!(s33, 33);
+        FixedSlot::DISK_TREE_CLIENT_WINDOWS,
+        "the disk tree's client windows",
+    );
 }
 
 /// Slot 34, granted on every boot: the base digest page (milestone 695 (the kernel trusts two
@@ -806,13 +792,12 @@ fn grant_base_digest(tid: crate::thread::ThreadId) {
             bytes.len(),
         );
     }
-    let s34 = crate::sched::thread_control_block_insert_capability(
+    grant_fixed(
         tid,
         page_frame_capability(phys, Rights::READ),
-        Some(34),
-    )
-    .expect("insert the base digest page");
-    assert_eq!(s34, 34);
+        FixedSlot::BASE_DIGEST_PAGE,
+        "the base digest page",
+    );
 }
 
 /// Slot 41, on a board whose tree names the power controller's bus: the PMIC route's endpoint
@@ -825,13 +810,12 @@ fn grant_power_management_chip_route(tid: crate::thread::ThreadId) {
     let Some(route) = super::power_management_chip_route_service::ensure() else {
         return;
     };
-    let s41 = crate::sched::thread_control_block_insert_capability(
+    grant_fixed(
         tid,
         rendezvous_capability(route, Rights::WRITE.union(Rights::GRANT)),
-        Some(41),
-    )
-    .expect("insert the PMIC route");
-    assert_eq!(s41, 41);
+        FixedSlot::POWER_MANAGEMENT_CHIP_ROUTE,
+        "the PMIC route",
+    );
 }
 
 /// Slots 24 to 26: the kernel's log ring, its cursor page and its notification (milestone 342 (one
@@ -852,7 +836,7 @@ fn grant_kernel_log(tid: crate::thread::ThreadId) {
                         .expect("the ring has pages"),
                     Rights::READ.union(Rights::GRANT),
                 ),
-                24,
+                FixedSlot::KERNEL_LOG_RING,
                 "the kernel's ring",
             ),
             (
@@ -860,7 +844,7 @@ fn grant_kernel_log(tid: crate::thread::ThreadId) {
                     cursor,
                     Rights::READ.union(Rights::WRITE).union(Rights::GRANT),
                 ),
-                25,
+                FixedSlot::KERNEL_LOG_CURSOR,
                 "the kernel ring's cursor page",
             ),
             (
@@ -868,14 +852,11 @@ fn grant_kernel_log(tid: crate::thread::ThreadId) {
                     notification,
                     Rights::READ.union(Rights::WRITE).union(Rights::GRANT),
                 ),
-                26,
+                FixedSlot::KERNEL_LOG_NOTIFICATION,
                 "the kernel ring's notification",
             ),
         ] {
-            let s =
-                crate::sched::thread_control_block_insert_capability(tid, capability, Some(slot))
-                    .unwrap_or_else(|_| panic!("insert {what}"));
-            assert_eq!(s, slot, "{what} landed in the wrong slot");
+            grant_fixed(tid, capability, slot, what);
         }
     }
 }
@@ -889,13 +870,12 @@ fn grant_kernel_log(tid: crate::thread::ThreadId) {
 fn grant_usb_keyboard(tid: crate::thread::ThreadId) {
     let usb_keyboard = boot_usb_keyboard();
     if let Some(k) = &usb_keyboard {
-        let s27 = crate::sched::thread_control_block_insert_capability(
+        grant_fixed(
             tid,
             rendezvous_capability(k.attach, Rights::WRITE.union(Rights::GRANT)),
-            Some(27),
-        )
-        .expect("insert the USB keyboard's attach endpoint");
-        assert_eq!(s27, 27);
+            FixedSlot::USB_KEYBOARD_ATTACH,
+            "the USB keyboard's attach endpoint",
+        );
     }
 }
 
@@ -905,23 +885,21 @@ fn grant_usb_keyboard(tid: crate::thread::ThreadId) {
 fn grant_screen_terminal(tid: crate::thread::ThreadId, no_gpu: bool) {
     let screen = if no_gpu { boot_screen_terminal() } else { None };
     if let Some(t) = &screen {
-        let s10 = crate::sched::thread_control_block_insert_capability(
+        grant_fixed(
             tid,
             rendezvous_capability(t.term, Rights::WRITE.union(Rights::GRANT)),
-            Some(10),
-        )
-        .expect("insert the screen terminal's endpoint");
-        assert_eq!(s10, 10);
-        let s11 = crate::sched::thread_control_block_insert_capability(
+            FixedSlot::SCREEN_TERMINAL,
+            "the screen terminal's endpoint",
+        );
+        grant_fixed(
             tid,
             page_frame_capability(
                 t.out,
                 Rights::READ.union(Rights::WRITE).union(Rights::GRANT),
             ),
-            Some(11),
-        )
-        .expect("insert the screen terminal's output page");
-        assert_eq!(s11, 11);
+            FixedSlot::SCREEN_TERMINAL_OUTPUT,
+            "the screen terminal's output page",
+        );
     }
 }
 
@@ -1032,20 +1010,18 @@ fn grant_kernel_network_stack(tid: crate::thread::ThreadId, no_virtual_io_net: b
         None
     };
     if let Some((stack, report)) = kernel_stack {
-        let s29 = crate::sched::thread_control_block_insert_capability(
+        grant_fixed(
             tid,
             rendezvous_capability(stack, INTERFACE_RIGHTS),
-            Some(29),
-        )
-        .expect("insert the kernel-built stack's endpoint");
-        assert_eq!(s29, 29);
-        let s30 = crate::sched::thread_control_block_insert_capability(
+            FixedSlot::NETWORK_STACK,
+            "the kernel-built stack's endpoint",
+        );
+        grant_fixed(
             tid,
             rendezvous_capability(report, INTERFACE_RIGHTS),
-            Some(30),
-        )
-        .expect("insert the kernel-built stack's lease endpoint");
-        assert_eq!(s30, 30);
+            FixedSlot::NETWORK_LEASE,
+            "the kernel-built stack's lease endpoint",
+        );
     }
 }
 
