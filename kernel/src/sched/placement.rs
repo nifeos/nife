@@ -121,8 +121,40 @@ pub(super) fn place_on(target: usize, thread: Unqueued<Thread>) -> Option<usize>
         // Mirror the inbox depth so it counts as load (§28), under the inbox lock.
         cpu::of(target).note_inbox_len(inbox.len());
         trace::record(trace::Event::PlaceRemote, tid, target as u8);
+        #[cfg(feature = "lost_reschedule_test")]
+        if drops_reschedule(target, tid) {
+            return None;
+        }
         Some(target)
     }
+}
+
+/// **Test only: lose every reschedule owed to one core**, the first core a remote placement
+/// targets, so the stall report has a lost reschedule to find. Each placement onto that core
+/// answers "nobody is owed a poke", which is what a placement path that forgot to poke does. Its
+/// only use is `script/swish-check --lost-reschedule`.
+///
+/// It loses every one rather than the first, because a skipped SGI is normally swept up by the
+/// next SGI to that core for any reason (§133), and a proof that depends on no other placement
+/// arriving would be a race.
+///
+/// Context: caller holds `IPC_TABLES` and the target's inbox lock.
+#[cfg(feature = "lost_reschedule_test")]
+fn drops_reschedule(target: usize, tid: ThreadId) -> bool {
+    use core::sync::atomic::AtomicUsize;
+    static VICTIM: AtomicUsize = AtomicUsize::new(usize::MAX);
+    let victim =
+        match VICTIM.compare_exchange(usize::MAX, target, Ordering::Relaxed, Ordering::Relaxed) {
+            Ok(_) => {
+                crate::println!(
+                    "lost_reschedule_test: dropping every reschedule owed to core {target}, first \
+                 for tid {tid:#x}"
+                );
+                target
+            }
+            Err(victim) => victim,
+        };
+    target == victim
 }
 
 /// Which core a new thread should run on: the power of two choices (§28.1). Samples two random
