@@ -24,9 +24,11 @@ pub const HANDOFF_VA: u64 = 0x00a0_0000;
 /// One page. Measured, not assumed: a full history ring and a full queue are under 4 KiB.
 pub const HANDOFF_PAGES: u64 = 1;
 /// Pages one instance is built out of: its image, its `.bss` (the discipline, the queues), a
-/// twelve-page stack, its page tables and revocation log: twelve image pages measured on riscv64
-/// (2026-09-27), about thirty in all, so roughly one and a half times what it uses.
-pub const INSTANCE_PAGES: u64 = 48;
+/// twelve-page stack, its page tables and revocation log. Measured with `MemoryRegion::USAGE`'s
+/// committed count once the instance is up, debug images with `line_editor` at 40d266f: 43 on
+/// aarch64, 41 on riscv64 and 49 on `x86_64`, whose image is larger and whose page tables are four
+/// levels deep. So about one and a half times the largest.
+pub const INSTANCE_PAGES: u64 = 72;
 /// The stack a supervisor builds an instance with: `system_initializer`'s `CHILD_STACK_PAGES`,
 /// which is what `line_editor` has always run on.
 pub const STACK_PAGES: u64 = 12;
@@ -307,14 +309,14 @@ const _: () = assert!(
     capability_plan::slot_of(&DISPLAY, "supervisor")
         == capability_plan::slot_of(&DISPLAY, "control") + 1
 );
-// Two instances of INSTANCE_PAGES (48) and sixteen pages of the supervisor's own, written out
+// Two instances of INSTANCE_PAGES (72) and sixteen pages of the supervisor's own, written out
 // so a changed operator in the sum is a build error. Mutation survivor triage, milestone 326
 // (turn a mutation score upward), batch 3.
-const _: () = assert!(supervisor::BUDGET_PAGES == 112);
+const _: () = assert!(supervisor::BUDGET_PAGES == 160);
 // A stand-in more than that, and no more, written out for the same reason: a graphical session's
 // pool has few pages to spare, so a spawner that passes a swap endpoint pays for exactly what the
 // bounded quiesce builds.
-const _: () = assert!(supervisor::SWAPPING_BUDGET_PAGES == 160);
+const _: () = assert!(supervisor::SWAPPING_BUDGET_PAGES == 208);
 #[cfg(test)]
 mod tests {
     use super::supervisor::{image_lengths, unpack_image_lengths};

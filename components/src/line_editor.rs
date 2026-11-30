@@ -211,12 +211,15 @@ impl Terminal {
         // handoff page read/write at HANDOFF_VA before starting us.
         let page = unsafe { core::slice::from_raw_parts(HANDOFF_VA as *const u8, HANDOFF_BYTES) };
         let absorbed = line_editor::handoff::Reader::new(page).map_err(|e| match e {
-            line_editor::handoff::Refusal::NoBlob => 0,
-            line_editor::handoff::Refusal::Malformed => 1,
-            line_editor::handoff::Refusal::Layout(l) => l as u64,
+            line_editor::handoff::RestoreError::NoBlob => 0,
+            line_editor::handoff::RestoreError::UnsupportedLayout { layout, .. } => {
+                u64::from(layout)
+            }
+            // Truncated, a field too long and any later refusal all mean a blob we cannot trust.
+            _ => 1,
         });
         let ok = match absorbed {
-            Ok(mut r) => restore(&mut r, self.disc, self.queue, self.raw_queue)
+            Ok(r) => restore(r, page, self.disc, self.queue, self.raw_queue)
                 .map(|(raw, intr, resuming)| {
                     self.raw_mode = raw;
                     self.intr_count = intr;
@@ -320,7 +323,10 @@ impl Terminal {
         let n = proto::len(w0).min(8);
         for i in 0..n {
             let b = (w1 >> (8 * i)) as u8;
-            match self.disc.feed(b, &mut self.con) {
+            let Some(event) = self.disc.feed(b, &mut self.con) else {
+                continue;
+            };
+            match event {
                 Event::Line => self.queue.push(self.disc.line(), 0, &mut self.con),
                 Event::Eof => self.queue.push(&[], proto::FLAG_EOF, &mut self.con),
                 Event::Interrupt => {
@@ -344,7 +350,8 @@ impl Terminal {
                 }
                 // Tab is the application's (§227 (how Tab reaches the shell)): a
                 // client that wants completion runs the engine itself over raw mode.
-                Event::None | Event::Tab => {}
+                // A later event this component does not know is ignored the same way.
+                Event::Tab | _ => {}
             }
         }
         self.con.flush();
@@ -435,14 +442,24 @@ impl Terminal {
             // SAFETY: START_HANDOFF means the page is mapped read/write at HANDOFF_VA.
             let page =
                 unsafe { core::slice::from_raw_parts_mut(HANDOFF_VA as *mut u8, HANDOFF_BYTES) };
-            let mut w = line_editor::handoff::Writer::new(page);
+            let mut w = line_editor::handoff::Writer::new(&mut *page);
             self.disc.save(&mut w);
-            self.queue.save(&mut w);
             self.raw_queue.save(&mut w);
-            w.u32(self.raw_mode as u32);
-            w.u32(self.intr_count as u32);
-            w.u32(self.resuming_line as u32);
-            if w.finish().is_none() {
+            // The library's blob holds the editor and the raw queue and nothing else. This
+            // component's own state follows it, after the length the library reports.
+            let written = w.finish().ok().and_then(|library| {
+                let mut tail = TailWriter {
+                    page: &mut *page,
+                    at: library,
+                    full: false,
+                };
+                self.queue.save(&mut tail);
+                tail.word(self.raw_mode as u32);
+                tail.word(self.intr_count as u32);
+                tail.word(self.resuming_line as u32);
+                (!tail.full).then_some(())
+            });
+            if written.is_none() {
                 // Cannot happen at these sizes (the blob is under 4 KiB); if it did, the
                 // replacement's reader refuses a truncated blob and the swap rolls back.
                 page[..4].copy_from_slice(&[0; 4]);
@@ -546,11 +563,13 @@ fn deliver_raw(raw_queue: &mut RawQueue, pending_raw: &mut Option<Reply>) {
     if pending_raw.is_none() {
         return;
     }
-    let Some((n, packed)) = raw_queue.pop_up_to_eight() else {
+    let mut bytes = [0u8; 8];
+    let n = raw_queue.read(&mut bytes);
+    if n == 0 {
         return;
-    };
+    }
     let p = pending_raw.take().unwrap();
-    reply(p, n as u64, packed);
+    reply(p, n as u64, u64::from_le_bytes(bytes));
 }
 
 /// The output sink channel: a page we fill and a message that says how much. Batches everything
@@ -682,45 +701,101 @@ impl LineQueue {
     }
 }
 
-impl LineQueue {
-    fn save(&self, w: &mut line_editor::handoff::Writer<'_>) {
-        w.u32(self.count as u32);
-        for i in 0..self.count {
-            let (line, len, flags) = &self.lines[(self.head + i) % QUEUE];
-            w.field(&line[..*len]);
-            w.u32(*flags as u32);
+/// The component's own words, appended to the page after the library's blob.
+struct TailWriter<'a> {
+    page: &'a mut [u8],
+    at: usize,
+    full: bool,
+}
+
+impl TailWriter<'_> {
+    fn bytes(&mut self, b: &[u8]) {
+        match self.page.get_mut(self.at..self.at + b.len()) {
+            Some(room) => {
+                room.copy_from_slice(b);
+                self.at += b.len();
+            }
+            None => self.full = true,
         }
     }
 
-    fn restore(&mut self, r: &mut line_editor::handoff::Reader<'_>) -> Option<()> {
+    fn word(&mut self, v: u32) {
+        self.bytes(&v.to_le_bytes());
+    }
+
+    fn field(&mut self, b: &[u8]) {
+        self.word(b.len() as u32);
+        self.bytes(b);
+    }
+}
+
+/// Reads what [`TailWriter`] wrote; every read is `None` past the end.
+struct TailReader<'a> {
+    tail: &'a [u8],
+    at: usize,
+}
+
+impl TailReader<'_> {
+    fn word(&mut self) -> Option<u32> {
+        let b = self.tail.get(self.at..self.at.checked_add(4)?)?;
+        self.at += 4;
+        Some(u32::from_le_bytes([b[0], b[1], b[2], b[3]]))
+    }
+
+    fn field(&mut self, out: &mut [u8]) -> Option<usize> {
+        let n = self.word()? as usize;
+        let b = self.tail.get(self.at..self.at.checked_add(n)?)?;
+        out.get_mut(..n)?.copy_from_slice(b);
+        self.at += n;
+        Some(n)
+    }
+}
+
+impl LineQueue {
+    fn save(&self, w: &mut TailWriter<'_>) {
+        w.word(self.count as u32);
+        for i in 0..self.count {
+            let (line, len, flags) = &self.lines[(self.head + i) % QUEUE];
+            w.field(&line[..*len]);
+            w.word(*flags as u32);
+        }
+    }
+
+    fn restore(&mut self, r: &mut TailReader<'_>) -> Option<()> {
         *self = LineQueue::new();
-        let count = r.u32()? as usize;
+        let count = r.word()? as usize;
         if count > QUEUE {
             return None;
         }
         for line in self.lines.iter_mut().take(count) {
             line.1 = r.field(&mut line.0)?;
-            line.2 = u64::from(r.u32()?);
+            line.2 = u64::from(r.word()?);
         }
         self.count = count;
         Some(())
     }
 }
 
-/// Read a whole handoff blob, in the order the quiesce path writes it. `None` on anything short
-/// or malformed, and then the caller refuses the swap rather than serve half a state.
+/// Read a whole handoff blob, in the order the quiesce path writes it: the library's part from
+/// `r`, then this component's own words from `page` after it. `None` on anything short or
+/// malformed, and then the caller refuses the swap rather than serve half a state.
 fn restore(
-    r: &mut line_editor::handoff::Reader<'_>,
+    mut r: line_editor::handoff::Reader<'_>,
+    page: &[u8],
     disc: &mut LineEditor,
     queue: &mut LineQueue,
     raw_queue: &mut RawQueue,
 ) -> Option<(bool, u64, bool)> {
-    disc.restore(r)?;
-    queue.restore(r)?;
-    raw_queue.restore(r)?;
-    let raw = r.u32()? != 0;
-    let intr = u64::from(r.u32()?);
-    let resuming = r.u32()? != 0;
+    *disc = LineEditor::restore(&mut r).ok()?;
+    *raw_queue = RawQueue::restore(&mut r).ok()?;
+    let mut tail = TailReader {
+        tail: page.get(r.finish()..)?,
+        at: 0,
+    };
+    queue.restore(&mut tail)?;
+    let raw = tail.word()? != 0;
+    let intr = u64::from(tail.word()?);
+    let resuming = tail.word()? != 0;
     Some((raw, intr, resuming))
 }
 
