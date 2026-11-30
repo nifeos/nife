@@ -95,8 +95,11 @@ rustflags = ["-C", "relocation-model=static", "--cfg", "aes_force_soft"]
 
 # **A UEFI application is dated by its content, not by the clock** (milestone 1193 (every shipped
 # artifact builds the same bytes twice)). `lld-link` writes the wall clock into the PE header's
-# timestamp and a fresh GUID into the debug directory's record of the `.pdb`, so `BOOTX64.EFI`
-# differed between any two builds. `/Brepro` makes both a hash of the output. Firmware reads
-# neither.
+# timestamp, so `BOOTX64.EFI` differed between any two builds; `/Brepro` makes it a hash of the
+# output. rustc also asks for a `.pdb` (`/DEBUG`), and the PE then records the `.pdb`'s GUID, which
+# `/Brepro` derives from a `.pdb` holding the build directory's paths, so two checkouts still
+# differed. `/DEBUG:NONE`, after rustc's `/DEBUG` on the command line, writes neither. Firmware
+# reads none of it, and nothing here opens the `.pdb` (`-C strip=symbols` does not turn it off for
+# this target, measured).
 [target.'cfg(target_os = "uefi")']
-rustflags = ["-C", "link-arg=/Brepro"]
+rustflags = ["-C", "link-arg=/Brepro", "-C", "link-arg=/DEBUG:NONE"]
