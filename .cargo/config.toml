@@ -35,9 +35,6 @@ git-fetch-with-cli = true
 # `redoxfs_server` and the other `std` programs) take it too, since cargo reads this file from any
 # directory below it. Release only: a debug build ships nowhere, and its diagnostics keep paths a
 # terminal can open.
-[unstable]
-trim-paths = true
-
 [profile.release]
 trim-paths = "all"
 
@@ -95,3 +92,4 @@ runner = "helpers/qemu-runner-x86_64.sh"
 # not provide. What actually catches a typo is the FS-server build failing with the LLVM error
 # above, which is loud, immediate, and the only consumer there is.
 rustflags = ["-C", "relocation-model=static", "--cfg", "aes_force_soft"]
+
