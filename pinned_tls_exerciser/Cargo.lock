@@ -553,7 +553,7 @@ checksum = "cf8baf1c55e62ffcace7a9f06f4bd9cd3f0c4beb022d3b367256b91b87513d98"
 [[package]]
 name = "moho_abi"
 version = "0.1.0-pre.1"
-source = "git+https://github.com/nifeos/moho_abi?rev=9bbaeace5ac6fdf3f7e3de86808573629f417acb#9bbaeace5ac6fdf3f7e3de86808573629f417acb"
+source = "git+https://github.com/nifeos/moho_abi?rev=44998efbfbc189fc563196a497d6d974260a2f9a#44998efbfbc189fc563196a497d6d974260a2f9a"
 
 [[package]]
 name = "nu-ansi-term"
