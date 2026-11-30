@@ -54,6 +54,9 @@
 set -eu
 # A heavy job: wait for one of the machine's heavy-job slots first (helpers/heavy_slot.py).
 . "$(dirname "$0")/../helpers/heavy-slot.sh"
+# This project's own QEMU, if `script/ci-qemu` has built one. Nothing here boots, but
+# `cargo xtask base-image` can, and the line costs nothing (helpers/qemu-path.sh says why PATH).
+. "$(dirname "$0")/../helpers/qemu-path.sh"
 
 ARCHITECTURES='aarch64 riscv64 x86_64'
 
