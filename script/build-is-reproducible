@@ -30,7 +30,8 @@
 #
 # WHAT MAKES IT PASS. `.cargo/config.toml`'s release `trim-paths`, which takes the checkout, the
 # registry, the git checkouts and the toolchain out of every panic location and symbol; its
-# `/Brepro` for UEFI applications, which dates `BOOTX64.EFI` by a hash of itself; and `base-image`
+# `/Brepro` and `/DEBUG:NONE` for UEFI applications, which date `BOOTX64.EFI` by a hash of itself
+# and keep a `.pdb` holding build paths out of it; and `base-image`
 # writing the launch volume with `redoxfs_host put` under `SOURCE_DATE_EPOCH`, so no clock, random
 # volume id or host file metadata reaches it.
 #
