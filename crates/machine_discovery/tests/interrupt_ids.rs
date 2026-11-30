@@ -65,9 +65,9 @@ fn qemu_aarch64_virt_pl011_is_intid_33() {
 #[test]
 fn a_tree_that_does_not_say_answers_none() {
     let dt = tree(QEMU_RISCV64_VIRT);
-    assert_eq!(interrupt_id::of_node(&dt, b"memory@").unwrap(), None);
-    assert_eq!(interrupt_id::of_node(&dt, b"clint@").unwrap(), None);
-    assert_eq!(interrupt_id::of_node(&dt, b"no-such-node@").unwrap(), None);
+    assert_eq!(interrupt_id::of_node(&dt, b"memory").unwrap(), None);
+    assert_eq!(interrupt_id::of_node(&dt, b"clint").unwrap(), None);
+    assert_eq!(interrupt_id::of_node(&dt, b"no-such-node").unwrap(), None);
 }
 
 const INTERRUPT_SHAPES: &[u8] = include_bytes!("fixtures/interrupt-shapes.dtb");
@@ -77,7 +77,7 @@ const INTERRUPT_SHAPES: &[u8] = include_bytes!("fixtures/interrupt-shapes.dtb");
 #[test]
 fn a_ppi_entry_folds_into_its_bank() {
     let dt = tree(INTERRUPT_SHAPES);
-    assert_eq!(interrupt_id::of_node(&dt, b"timer@").unwrap(), Some(29));
+    assert_eq!(interrupt_id::of_node(&dt, b"timer").unwrap(), Some(29));
 }
 
 /// **Every malformed shape is a refusal, never a guess**: a PPI number past its 16-slot
@@ -87,10 +87,10 @@ fn a_ppi_entry_folds_into_its_bank() {
 #[test]
 fn malformed_shapes_are_refused_not_guessed() {
     let dt = tree(INTERRUPT_SHAPES);
-    assert_eq!(interrupt_id::of_node(&dt, b"badppi@").unwrap(), None);
-    assert_eq!(interrupt_id::of_node(&dt, b"badtype@").unwrap(), None);
-    assert_eq!(interrupt_id::of_node(&dt, b"oddcells@").unwrap(), None);
-    assert_eq!(interrupt_id::of_node(&dt, b"short@").unwrap(), None);
+    assert_eq!(interrupt_id::of_node(&dt, b"badppi").unwrap(), None);
+    assert_eq!(interrupt_id::of_node(&dt, b"badtype").unwrap(), None);
+    assert_eq!(interrupt_id::of_node(&dt, b"oddcells").unwrap(), None);
+    assert_eq!(interrupt_id::of_node(&dt, b"short").unwrap(), None);
 }
 
 /// **PPI 16 is refused, and 16 is the number that has to be got exactly right.** The bank holds
@@ -100,5 +100,5 @@ fn malformed_shapes_are_refused_not_guessed() {
 #[test]
 fn the_first_number_past_the_ppi_bank_is_refused() {
     let dt = tree(INTERRUPT_SHAPES);
-    assert_eq!(interrupt_id::of_node(&dt, b"edgeppi@").unwrap(), None);
+    assert_eq!(interrupt_id::of_node(&dt, b"edgeppi").unwrap(), None);
 }

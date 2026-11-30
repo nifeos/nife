@@ -11,10 +11,11 @@
 //! Name: provisional, minted 2026-11-11 (UTC) by lane maintainer/device-tree-copy-checks, after
 //! `device_tree_from_acpi` beside it.
 
-use device_tree_blob::{DeviceTreeBlob, Error};
+use device_tree_blob::{DeviceTreeBlob, Error, ErrorKind};
 
 /// **The bytes of the device tree at `source`**, after `DeviceTreeBlob::from_pointer` has checked its
-/// magic, bounded its `totalsize` by `device_tree_blob::MAXIMUM_TOTAL_SIZE_BYTES` and parsed its header.
+/// magic, bounded its `totalsize` by `device_tree_blob::MAXIMUM_TOTAL_SIZE_BYTES`, parsed its header
+/// and walked its whole structure block.
 /// Refuses with the sentence for the firmware console.
 ///
 /// # Safety
@@ -34,11 +35,14 @@ pub unsafe fn bytes<'a>(source: *const u8) -> Result<&'a [u8], &'static str> {
 
 /// The firmware-console sentence for a tree `from_pointer` refused.
 fn reason(error: Error) -> &'static str {
-    match error {
-        Error::BadMagic(_) => "the firmware's device tree has the wrong magic",
-        Error::TooLarge(_) => "the firmware's device tree claims more than 2 MiB",
-        Error::UnsupportedVersion(_) => "the firmware's device tree is a version too new to read",
-        _ => "the firmware's device tree is truncated",
+    match error.kind() {
+        ErrorKind::BadMagic { .. } => "the firmware's device tree has the wrong magic",
+        ErrorKind::TooLarge { .. } => "the firmware's device tree claims more than 2 MiB",
+        ErrorKind::UnsupportedVersion { .. } => {
+            "the firmware's device tree is a version too new to read"
+        }
+        ErrorKind::Truncated => "the firmware's device tree is truncated",
+        _ => "the firmware's device tree is malformed",
     }
 }
 

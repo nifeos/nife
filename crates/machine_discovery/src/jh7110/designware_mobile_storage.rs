@@ -213,10 +213,7 @@ pub fn discover(tree: &DeviceTreeBlob<'_>, index: u8) -> Result<Option<Slot>, Er
         return Ok(None);
     };
     for name in names {
-        let mut regions = [Region {
-            start: 0,
-            size_bytes: 0,
-        }; 1];
+        let mut regions = [Region::new(0, 0); 1];
         if tree.node_register_regions(name, &mut regions)? == 0 {
             continue;
         }

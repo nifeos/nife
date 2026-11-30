@@ -98,14 +98,14 @@ impl PlicContexts {
         };
 
         // Walk 1: hart ids, and the phandle of each hart's own interrupt controller. The
-        // `interrupt-controller` name prefix also matches the PLIC's own node on boards that spell
-        // it that way (the JH7110 does), so the parallel `compatible` read is what keeps only the
-        // per-hart intcs, in tree order.
+        // `interrupt-controller` name also names the PLIC's own node on boards that spell it that
+        // way (the JH7110 does), so each node's `compatible` is what keeps only the per-hart
+        // intcs, in tree order.
         let cpus = CpuList::from_device_tree(dt)?;
-        let mut phandles = [None; MAXIMUM_CONTEXT_HARTS];
-        let mut compats = [None; MAXIMUM_CONTEXT_HARTS];
-        dt.node_properties(b"interrupt-controller", b"phandle", &mut phandles)?;
-        dt.node_properties(b"interrupt-controller", b"compatible", &mut compats)?;
+        let controllers = dt.nodes().filter(|node| {
+            node.name() == b"interrupt-controller"
+                || node.name().starts_with(b"interrupt-controller@")
+        });
 
         // hart_of[i]: the hart id whose intc carries phandle intc_phandle[i], for the i-th
         // `riscv,cpu-intc` seen. The i-th such intc belongs to the i-th `cpu@` node (see module
@@ -113,8 +113,11 @@ impl PlicContexts {
         let mut intc_phandle = [0u32; MAXIMUM_CONTEXT_HARTS];
         let mut hart_of = [0u64; MAXIMUM_CONTEXT_HARTS];
         let mut n = 0usize;
-        for (ph, comp) in phandles.iter().zip(compats.iter()) {
-            let Some(comp) = comp else { continue };
+        for controller in controllers {
+            let Some(comp) = controller.property(b"compatible") else {
+                continue;
+            };
+            let ph = controller.property(b"phandle");
             if !comp.split(|&b| b == 0).any(|s| s == b"riscv,cpu-intc") {
                 continue;
             }

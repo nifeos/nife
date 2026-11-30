@@ -65,10 +65,7 @@ fn discover_window(
     window: &RegisterWindow,
 ) -> Result<WindowLocation, Error> {
     for spelling in &window.spellings {
-        let mut regions = [Region {
-            start: 0,
-            size_bytes: 0,
-        }; MAXIMUM_REGISTER_ENTRIES];
+        let mut regions = [Region::new(0, 0); MAXIMUM_REGISTER_ENTRIES];
         let n = tree.node_register_regions_compatible(spelling.compatible, &mut regions)?;
         if n == 0 {
             continue;

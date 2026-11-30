@@ -216,10 +216,7 @@ fn distribution(kind: &str, samples: &mut [u32], timeouts: u32, polls_median: u3
 }
 
 /// A region that holds nothing, the starting value of each lookup buffer.
-const EMPTY_REGION: Region = Region {
-    start: 0,
-    size_bytes: 0,
-};
+const EMPTY_REGION: Region = Region::new(0, 0);
 
 /// Runs every check on the block the device tree at `device_tree` describes, from hart `hart`.
 pub(crate) fn run(hart: u64, device_tree: u64) {

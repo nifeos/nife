@@ -354,10 +354,7 @@ fn rewrite(
     // Success means the kernel will find the archive: read the result back with the reader the
     // kernel uses and refuse a tree that does not report what it was given. An empty range reads
     // back as no archive, so that is what an empty range has to report.
-    let expected = (end > start).then(|| Region {
-        start,
-        size_bytes: end - start,
-    });
+    let expected = (end > start).then(|| Region::new(start, end - start));
     let tree = DeviceTreeBlob::from_bytes(&o.buf[..total]).map_err(|_| Error::Malformed)?;
     let read_back = tree.initial_ramdisk().map_err(|_| Error::Malformed)?;
     if read_back != expected {
@@ -583,14 +580,8 @@ mod tests {
             DeviceTreeBlob::from_bytes(a).unwrap(),
             DeviceTreeBlob::from_bytes(b).unwrap(),
         );
-        let mut ra = [Region {
-            start: 0,
-            size_bytes: 0,
-        }; 8];
-        let mut rb = [Region {
-            start: 0,
-            size_bytes: 0,
-        }; 8];
+        let mut ra = [Region::new(0, 0); 8];
+        let mut rb = [Region::new(0, 0); 8];
         let na = a.memory_regions(&mut ra).unwrap();
         let nb = b.memory_regions(&mut rb).unwrap();
         assert_eq!(ra[..na], rb[..nb], "the RAM the kernel sees");
@@ -614,10 +605,7 @@ mod tests {
             let tree = DeviceTreeBlob::from_bytes(&out).unwrap();
             assert_eq!(
                 tree.initial_ramdisk().unwrap(),
-                Some(Region {
-                    start: 0x4800_0000,
-                    size_bytes: 0x49_0000
-                })
+                Some(Region::new(0x4800_0000, 0x49_0000))
             );
             same_machine(src, &out);
             assert!(out.len() <= output_len(src).unwrap());
@@ -638,10 +626,7 @@ mod tests {
         let tree = DeviceTreeBlob::from_bytes(&out).unwrap();
         assert_eq!(
             tree.initial_ramdisk().unwrap(),
-            Some(Region {
-                start: 0x9000_0000,
-                size_bytes: 0x1000
-            })
+            Some(Region::new(0x9000_0000, 0x1000))
         );
         let count = out
             .windows(INITRD_START.len())
@@ -682,10 +667,7 @@ mod tests {
         let tree = DeviceTreeBlob::from_bytes(&out).unwrap();
         assert_eq!(
             tree.initial_ramdisk().unwrap(),
-            Some(Region {
-                start: 0x1000,
-                size_bytes: 0x1000
-            })
+            Some(Region::new(0x1000, 0x1000))
         );
     }
 
@@ -855,10 +837,7 @@ mod tests {
                 assert_eq!(tree.boot_arguments(), Ok(Some(arguments)));
                 assert_eq!(
                     tree.initial_ramdisk().unwrap(),
-                    Some(Region {
-                        start: 0x4800_0000,
-                        size_bytes: 0x49_0000
-                    })
+                    Some(Region::new(0x4800_0000, 0x49_0000))
                 );
                 same_machine(src, &out);
                 assert!(out.len() <= output_len_with_boot_arguments(src, arguments).unwrap());
@@ -940,10 +919,7 @@ mod tests {
             src[from..from + 48],
             "two entries and the zero one"
         );
-        let mut regions = [Region {
-            start: 0,
-            size_bytes: 0,
-        }; 4];
+        let mut regions = [Region::new(0, 0); 4];
         let n = DeviceTreeBlob::from_bytes(&out)
             .unwrap()
             .memory_reservations(&mut regions)
@@ -951,14 +927,8 @@ mod tests {
         assert_eq!(
             regions[..n],
             [
-                Region {
-                    start: 0x8000_0000,
-                    size_bytes: 0x1000
-                },
-                Region {
-                    start: 0x9000_0000,
-                    size_bytes: 0x2_0000
-                }
+                Region::new(0x8000_0000, 0x1000),
+                Region::new(0x9000_0000, 0x2_0000)
             ]
         );
     }
@@ -1055,10 +1025,7 @@ mod tests {
         let tree = DeviceTreeBlob::from_bytes(&out).unwrap();
         assert_eq!(
             tree.initial_ramdisk().unwrap(),
-            Some(Region {
-                start: 0x1000,
-                size_bytes: 0x1000
-            })
+            Some(Region::new(0x1000, 0x1000))
         );
     }
 
@@ -1082,10 +1049,7 @@ mod tests {
         let tree_out = DeviceTreeBlob::from_bytes(&out).unwrap();
         assert_eq!(
             tree_out.initial_ramdisk().unwrap(),
-            Some(Region {
-                start: 0x1000,
-                size_bytes: 0x1000
-            })
+            Some(Region::new(0x1000, 0x1000))
         );
         assert_eq!(chosen_nodes(&out), 2, "/soc/chosen and the new /chosen");
         // Byte for byte what a node of any other name there produces, less the name itself.
@@ -1268,22 +1232,13 @@ mod tests {
         let src = tree(&[], &bare_root(), false, 0);
         assert_eq!(
             region(&patched(&src).unwrap()),
-            Some(Region {
-                start: 0x1000,
-                size_bytes: 0x2000
-            })
+            Some(Region::new(0x1000, 0x2000))
         );
         let mut out = vec![0; output_len(&src).unwrap()];
         let n = with_initial_ramdisk(&src, 0x2000, 0x2000, &mut out).unwrap();
         assert_eq!(region(&out[..n]), None, "an empty range is no archive");
         let n = with_initial_ramdisk(&src, 5, u64::MAX, &mut out).unwrap();
-        assert_eq!(
-            region(&out[..n]),
-            Some(Region {
-                start: 5,
-                size_bytes: u64::MAX - 5
-            })
-        );
+        assert_eq!(region(&out[..n]), Some(Region::new(5, u64::MAX - 5)));
     }
 
     /// An offset or a length near `usize::MAX` is refused rather than overflowing the sum that
