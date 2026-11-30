@@ -15,6 +15,9 @@ interfaces = [
     # The base digest page the kernel hands the progenitor (milestone 695 (the kernel trusts two
     # digests from the loader), part 1).
     "base_digest_contract",
+    # The boot information page: the progenitor's devices by kind, with their slots (milestone
+    # 1190 (the progenitor reads its devices from a boot information page)).
+    "boot_information_contract",
     "credential_contract",
     "current_cpu_contract",
     "machine_statistics_contract",

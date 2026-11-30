@@ -1,0 +1,23 @@
+Falsifies `boot_information_contract::proofs::no_page_makes_the_reader_panic`.
+
+The defect: `read_page` slices the record count out of the buffer with an index instead of
+`get`, so a header that counts more records than the buffer holds panics in the slice instead
+of being refused as `TooManyRecords`. The first process reads this page before it has a console,
+so in a boot that panic is a trap with no word of why.
+
+Expected to fail: the slice index check in `read_page`, on any header whose count exceeds the
+records the buffer holds.
+
+diff --git a/crates/boot_information_contract/src/lib.rs b/crates/boot_information_contract/src/lib.rs
+index 4cb6b96b72..120984cf50 100644
+--- a/crates/boot_information_contract/src/lib.rs
++++ b/crates/boot_information_contract/src/lib.rs
+@@ -438,7 +438,7 @@ pub fn read_page(bytes: &[u8]) -> Result<Page<'_>, Refused> {
+     }
+     let count = u32::from_le_bytes([header[8], header[9], header[10], header[11]]);
+     let (records, _) = body.as_chunks::<RECORD_BYTES>();
+-    match records.get(..count as usize) {
++    match Some(&records[..count as usize]) {
+         Some(records) if count as usize <= MAXIMUM_RECORDS => Ok(Page { records }),
+         _ => Err(Refused::TooManyRecords { count }),
+     }

@@ -136,7 +136,7 @@ pub(super) struct SpawnChannel {
 /// What the steps after the terminal share: the endowment, the construction budget, the terminal,
 /// and whether this boot has a filesystem.
 pub(super) struct Wiring<'g> {
-    pub(super) g: &'g BootEndowment,
+    pub(super) g: &'g Endowed,
     pub(super) ut: u64,
     pub(super) term: Terminal,
     pub(super) with_fs: bool,
@@ -171,7 +171,7 @@ pub(super) struct Kept {
 /// register shape the kernel passed). See `nifeos/record:notes/system-initializer/the-boot-order.md`.
 #[inline(never)]
 pub(super) fn open_archive(
-    g: &BootEndowment,
+    g: &Endowed,
     initial_ramdisk_len: u64,
     uart_shape: u64,
 ) -> (nifefs::Fs<'static>, &'static str) {
@@ -186,7 +186,7 @@ pub(super) fn open_archive(
     };
 
     // Before anything is built, so no boot server's page is ever left mapped here.
-    if is_granted(g.own_space) {
+    if g.granted(g.own_space) {
         process_builder::give_up_scratch_through(g.own_space);
     }
 
@@ -328,7 +328,7 @@ pub(super) fn measure_spawnable(fs: &nifefs::Fs<'static>, table: &str) -> Spawna
 /// `nifeos/record:notes/system-initializer/the-boot-order.md`, "The boot order is the capability table's budget".
 #[inline(never)]
 pub(super) fn start_device_services(
-    g: &BootEndowment,
+    g: &Endowed,
     ut: u64,
     fs: &nifefs::Fs<'static>,
     table: &str,
@@ -341,10 +341,10 @@ pub(super) fn start_device_services(
     }
 
     let screen = graphical_terminal_grants(fs, table, g);
-    let has_screen = is_granted(g.disp_term_ep);
+    let has_screen = g.granted(g.disp_term_ep);
     // Before anything retypes: a retyped object lands in the first free slot, and then this probe
     // could see it instead of the kernel's grant.
-    let kernel_built_entropy = is_granted(g.entropy_ep);
+    let kernel_built_entropy = g.granted(g.entropy_ep);
 
     // Entropy and the network before the terminal plumbing is retyped: their trios are kernel
     // grants, and held across the plumbing's six retypes they raise the early peak.
@@ -368,7 +368,7 @@ pub(super) fn start_device_services(
 /// of it. See `nifeos/record:notes/system-initializer/the-boot-order.md`, "The device services".
 #[inline(never)]
 fn start_entropy(
-    g: &BootEndowment,
+    g: &Endowed,
     ut: u64,
     ent_elf: Option<&static_elf::Elf<'static>>,
     kernel_built_entropy: bool,
@@ -394,86 +394,77 @@ fn start_entropy(
     }
 }
 
-/// Probe the virtio-rng trio, build `entropy` on it and wait for its proof of life. `Some(request)`
+/// Build `entropy` on the virtio-rng trio the page names, if it names one, and wait for its proof of life. `Some(request)`
 /// exactly when the service answered `READY`; every path releases the trio, and every path but
 /// that one releases `request`.
 #[inline(never)]
 fn start_virtual_io_entropy(
-    g: &BootEndowment,
+    g: &Endowed,
     ut: u64,
     ent_program: &static_elf::Elf<'static>,
 ) -> Option<u64> {
-    // `NoSuchSlot` on an ungranted slot is the probe; the trio is granted whole or not at all.
-    let magic = user_mode_runtime::virtual_io::read_register(g.virtual_io_rng, 0);
-    if magic >= 0 {
-        if map_page_frame(g.virtual_io_rng_dma, RNG_DMA_PEEK_VA, true, ut) {
-            // SAFETY: just mapped read/write, one page, ours alone until entropy is built and holds
-            // its own copy of the same frame;
-            // `DIRECT_MEMORY_ACCESS_REGION_BASE_PHYSICAL_ADDRESS_WORD_OFFSET` is inside it and
-            // outside entropy's own ring-and-buffer layout (that constant's own doc).
-            let direct_memory_access_phys = unsafe {
-                core::ptr::read_unaligned(
-                    (RNG_DMA_PEEK_VA as *const u8)
-                        .add(DIRECT_MEMORY_ACCESS_REGION_BASE_PHYSICAL_ADDRESS_WORD_OFFSET as usize)
-                        .cast::<u64>(),
-                )
-            };
-            // Read; the page is entropy's from here, so our view of it goes (milestone 95).
-            process_builder::give_up_own_page(RNG_DMA_PEEK_VA);
-            let request = must(retype_into_kernel_object_from(
-                ut,
-                moho_abi::object_type::RENDEZVOUS,
-            ));
-            let ready = must(retype_into_kernel_object_from(
-                ut,
-                moho_abi::object_type::RENDEZVOUS,
-            ));
-            let entropy = must(build_child(
-                ut,
-                ut,
-                ent_program,
-                &ChildEndowment {
-                    capabilities: &[
-                        (request, moho_abi::rights::READ),
-                        (g.virtual_io_rng_interrupt, moho_abi::rights::READ),
-                        (g.virtual_io_rng, moho_abi::rights::WRITE),
-                        (ready, moho_abi::rights::WRITE),
-                    ],
-                    maps: &[(
-                        RNG_DMA_VA,
-                        g.virtual_io_rng_dma,
-                        moho_abi::address_space::MAP_READ_WRITE,
-                    )],
-                    stack_pages: CHILD_STACK_PAGES,
-                    ..ChildEndowment::new(Retention::Nothing)
-                },
-            ));
-            must_ok(start_child(
-                entropy,
-                RNG_MODE_VIRTUAL_IO,
-                direct_memory_access_phys,
-                0,
-            ));
-            capability_delete(g.virtual_io_rng_interrupt);
-            capability_delete(g.virtual_io_rng);
-            capability_delete(g.virtual_io_rng_dma);
-            // `READY` comes after the service's first bufferful from the device.
-            let (verdict, _, _) = receive(ready);
-            capability_delete(ready);
-            let entropy_ready = verdict == entropy_contract::READY;
-            if entropy_ready {
-                Some(request)
-            } else {
-                capability_delete(request);
-                None
-            }
+    let [rng, rng_interrupt, rng_dma] = g.devices.entropy?;
+    if map_page_frame(rng_dma, RNG_DMA_PEEK_VA, true, ut) {
+        // SAFETY: just mapped read/write, one page, ours alone until entropy is built and holds
+        // its own copy of the same frame;
+        // `DIRECT_MEMORY_ACCESS_REGION_BASE_PHYSICAL_ADDRESS_WORD_OFFSET` is inside it and
+        // outside entropy's own ring-and-buffer layout (that constant's own doc).
+        let direct_memory_access_phys = unsafe {
+            core::ptr::read_unaligned(
+                (RNG_DMA_PEEK_VA as *const u8)
+                    .add(DIRECT_MEMORY_ACCESS_REGION_BASE_PHYSICAL_ADDRESS_WORD_OFFSET as usize)
+                    .cast::<u64>(),
+            )
+        };
+        // Read; the page is entropy's from here, so our view of it goes (milestone 95).
+        process_builder::give_up_own_page(RNG_DMA_PEEK_VA);
+        let request = must(retype_into_kernel_object_from(
+            ut,
+            moho_abi::object_type::RENDEZVOUS,
+        ));
+        let ready = must(retype_into_kernel_object_from(
+            ut,
+            moho_abi::object_type::RENDEZVOUS,
+        ));
+        let entropy = must(build_child(
+            ut,
+            ut,
+            ent_program,
+            &ChildEndowment {
+                capabilities: &[
+                    (request, moho_abi::rights::READ),
+                    (rng_interrupt, moho_abi::rights::READ),
+                    (rng, moho_abi::rights::WRITE),
+                    (ready, moho_abi::rights::WRITE),
+                ],
+                maps: &[(RNG_DMA_VA, rng_dma, moho_abi::address_space::MAP_READ_WRITE)],
+                stack_pages: CHILD_STACK_PAGES,
+                ..ChildEndowment::new(Retention::Nothing)
+            },
+        ));
+        must_ok(start_child(
+            entropy,
+            RNG_MODE_VIRTUAL_IO,
+            direct_memory_access_phys,
+            0,
+        ));
+        capability_delete(rng_interrupt);
+        capability_delete(rng);
+        capability_delete(rng_dma);
+        // `READY` comes after the service's first bufferful from the device.
+        let (verdict, _, _) = receive(ready);
+        capability_delete(ready);
+        let entropy_ready = verdict == entropy_contract::READY;
+        if entropy_ready {
+            Some(request)
         } else {
-            capability_delete(g.virtual_io_rng_interrupt);
-            capability_delete(g.virtual_io_rng);
-            capability_delete(g.virtual_io_rng_dma);
+            capability_delete(request);
             None
         }
     } else {
+        capability_delete(rng_interrupt);
+        capability_delete(rng);
+        capability_delete(rng_dma);
         None
     }
 }
@@ -486,11 +477,11 @@ fn start_virtual_io_entropy(
 /// device services".
 #[inline(never)]
 fn start_network(
-    g: &BootEndowment,
+    g: &Endowed,
     ut: u64,
     net_elf: Option<&static_elf::Elf<'static>>,
 ) -> (Option<u64>, Option<u64>) {
-    if is_granted(g.virtual_io_net) {
+    if let Some(trio) = g.devices.network {
         let mut built = (None, None);
         if let Some(net_program) = net_elf {
             let spawn_endpoint = must(retype_into_kernel_object_from(
@@ -502,20 +493,14 @@ fn start_network(
                 spawn_protocol::LEASE_BADGE,
             ));
             built = (
-                Some(build_net_stack(ut, net_program, g, report)),
+                Some(build_net_stack(ut, net_program, trio, report)),
                 Some(spawn_endpoint),
             );
             capability_delete(report);
         }
-        for trio in [
-            g.virtual_io_net_interrupt,
-            g.virtual_io_net,
-            g.virtual_io_net_dma,
-        ] {
-            capability_delete(trio);
-        }
+        drop_capabilities(&trio);
         built
-    } else if is_granted(g.net_stack_ep) {
+    } else if g.granted(g.net_stack_ep) {
         (Some(g.net_stack_ep), Some(g.net_stack_report))
     } else {
         (None, None)
@@ -530,7 +515,7 @@ fn start_network(
 /// endpoint.
 #[inline(never)]
 pub(super) fn start_terminal_stack(
-    g: &BootEndowment,
+    g: &Endowed,
     ut: u64,
     (has_screen, uart_shape): (bool, u64),
     con_elf: &static_elf::Elf<'static>,
@@ -612,7 +597,7 @@ pub(super) fn start_terminal_stack(
 /// `nifeos/record:notes/system-initializer/the-boot-order.md`, "The terminal stack and the shell".
 #[inline(never)]
 fn start_console(
-    g: &BootEndowment,
+    g: &Endowed,
     ut: u64,
     con_elf: &static_elf::Elf<'static>,
     has_screen: bool,
@@ -671,14 +656,14 @@ fn start_console(
         // Read/write: a `DeviceFrame` maps as the mode says (decision 1128 step 10).
         con_maps[nmaps] = (
             CON_UART_VA,
-            g.uart_dev,
+            g.devices.uart[0],
             moho_abi::address_space::MAP_READ_WRITE,
         );
         nmaps += 1;
     }
     #[cfg(target_arch = "x86_64")]
     {
-        con_capabilities[capability_count] = (g.uart_dev, moho_abi::rights::WRITE); // COM1's port range, held not mapped
+        con_capabilities[capability_count] = (g.devices.uart[0], moho_abi::rights::WRITE); // COM1's port range, held not mapped
         capability_count += 1;
     }
     let con = must(build_child(
@@ -721,15 +706,15 @@ fn start_console(
 /// console), ruling B). The ring's grants are released either way.
 #[inline(never)]
 fn start_system_log(
-    g: &BootEndowment,
+    g: &Endowed,
     ut: u64,
     log_elf: Option<&static_elf::Elf<'static>>,
     request: u64,
 ) {
     if let Some(log_program) = log_elf
-        && is_granted(g.kernel_ring)
-        && is_granted(g.kernel_ring_cursor)
-        && is_granted(g.kernel_ring_notification)
+        && g.granted(g.kernel_ring)
+        && g.granted(g.kernel_ring_cursor)
+        && g.granted(g.kernel_ring_notification)
     {
         let intake = must(retype_into_kernel_object_from(
             ut,
@@ -776,10 +761,17 @@ fn start_system_log(
         capability_delete(intake);
         capability_delete(timer);
     }
-    // Either way, so none is carried across the login block's peak.
-    capability_delete(g.kernel_ring);
-    capability_delete(g.kernel_ring_cursor);
-    capability_delete(g.kernel_ring_notification);
+    // Either way, so none is carried across the login block's peak. Only what was granted: an
+    // empty one's slot may hold a retyped object by now.
+    for slot in [
+        g.kernel_ring,
+        g.kernel_ring_cursor,
+        g.kernel_ring_notification,
+    ] {
+        if g.granted(slot) {
+            capability_delete(slot);
+        }
+    }
 }
 
 /// Halt, saying why through the console, when `input`, `swish` or `job_undertaker` is not the
@@ -827,7 +819,7 @@ pub(super) fn refuse_unvouched(
 /// them. See `nifeos/record:notes/system-initializer/the-boot-order.md`, "The terminal stack and the shell".
 #[inline(never)]
 pub(super) fn start_keystroke_sources(
-    g: &BootEndowment,
+    g: &Endowed,
     ut: u64,
     in_elf: &static_elf::Elf<'static>,
     term_ep: u64,
@@ -837,11 +829,11 @@ pub(super) fn start_keystroke_sources(
     let (in_capabilities, in_maps): EndowmentSlices = (
         &[
             (term_ep, moho_abi::rights::WRITE),
-            (g.uart_interrupt, moho_abi::rights::READ),
+            (g.devices.uart[1], moho_abi::rights::READ),
         ],
         &[(
             IN_UART_VA,
-            g.uart_dev,
+            g.devices.uart[0],
             moho_abi::address_space::MAP_READ_WRITE,
         )],
     );
@@ -849,8 +841,8 @@ pub(super) fn start_keystroke_sources(
     let (in_capabilities, in_maps): EndowmentSlices = (
         &[
             (term_ep, moho_abi::rights::WRITE),
-            (g.uart_interrupt, moho_abi::rights::READ),
-            (g.uart_dev, moho_abi::rights::WRITE), // COM1's port range, read by the TSS I/O bitmap
+            (g.devices.uart[1], moho_abi::rights::READ),
+            (g.devices.uart[0], moho_abi::rights::WRITE), // COM1's port range, read by the TSS I/O bitmap
         ],
         &[],
     );
@@ -868,14 +860,14 @@ pub(super) fn start_keystroke_sources(
     must_ok(start_child(input, uart_shape, 0, 0)); // the console's register shape, `moho_abi::uart`
 
     // The driver receives on its attach endpoint before anything else, so this send cannot hang.
-    if is_granted(g.usb_keyboard_attach) {
+    if g.granted(g.usb_keyboard_attach) {
         must_ok(send_capability(g.usb_keyboard_attach, term_ep, moho_abi::rights::WRITE, 0) >= 0);
         capability_delete(g.usb_keyboard_attach);
     }
 
     // Before the shell is built, and so that no later child can be handed the UART.
-    capability_delete(g.uart_dev);
-    capability_delete(g.uart_interrupt);
+    capability_delete(g.devices.uart[0]);
+    capability_delete(g.devices.uart[1]);
 }
 
 /// Retype the spawn channel and the supervision endpoint, after the drivers are built: held
@@ -1011,7 +1003,7 @@ pub(super) fn build_shell(
 /// gets none.
 #[inline(never)]
 pub(super) fn finish_shell_endowment(
-    g: &BootEndowment,
+    g: &Endowed,
     shell_tcb: u64,
     mounted_tree: Option<MountedTreeGrant>,
 ) {

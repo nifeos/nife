@@ -44,18 +44,18 @@ const SELF_TEST_BUDGET_SLACK_PAGES: u64 = 192;
 pub(super) struct SelfTestGrants {
     page: bool,
     random_number_generator: bool,
-    disk: bool,
+    disk: Option<[u64; 3]>,
     screen: bool,
 }
 
 impl SelfTestGrants {
     /// Probe the slots.
-    pub(super) fn probe(g: &BootEndowment) -> Self {
+    pub(super) fn probe(g: &Endowed) -> Self {
         Self {
-            page: is_granted(g.self_test_page),
-            random_number_generator: is_granted(g.self_test_random_number_generator),
-            disk: g.self_test_disk.iter().all(|&s| is_granted(s)),
-            screen: is_granted(g.self_test_screen),
+            page: g.granted(g.self_test_page),
+            random_number_generator: g.granted(g.self_test_random_number_generator),
+            disk: g.devices.self_test_disk,
+            screen: g.granted(g.self_test_screen),
         }
     }
 }
@@ -73,7 +73,7 @@ pub(super) struct SelfTestTranscript {
 /// granted for it is deleted on every path, and its regions are reclaimed once it is done.
 #[inline(never)]
 pub(super) fn run_self_test(
-    g: &BootEndowment,
+    g: &Endowed,
     memory_region: u64,
     (fs, table): (&nifefs::Fs<'static>, &str),
     grants: SelfTestGrants,
@@ -96,17 +96,15 @@ pub(super) fn run_self_test(
     if grants.random_number_generator {
         capability_delete(g.self_test_random_number_generator);
     }
-    if grants.disk {
-        for s in g.self_test_disk {
-            capability_delete(s);
-        }
+    if let Some(disk) = grants.disk {
+        drop_capabilities(&disk);
     }
     transcript
 }
 
 /// [`run_self_test`] without the cleanup of the kernel's grants.
 fn run_measured(
-    g: &BootEndowment,
+    g: &Endowed,
     memory_region: u64,
     (fs, table): (&nifefs::Fs<'static>, &str),
     grants: SelfTestGrants,
@@ -264,7 +262,7 @@ fn image_table((fs, table): (&nifefs::Fs<'static>, &str), entropy: &Entropy) -> 
 /// **The capabilities the program finds in its fixed slots**: its own thread always, then each
 /// service and device this machine has. Returns the placements and how many are in use.
 fn placements(
-    g: &BootEndowment,
+    g: &Endowed,
     grants: SelfTestGrants,
     entropy: &Entropy,
 ) -> ([(u64, u64, u64); 6], usize) {
@@ -289,10 +287,9 @@ fn placements(
             moho_abi::rights::WRITE,
         );
     }
-    if grants.disk {
+    if let Some([transport, interrupt, direct_memory_access]) = grants.disk {
         // `GRANT` on the transport and the interrupt, because the program passes both on to
         // `block_driver`; the DMA page it only maps into the driver, which needs none.
-        let [transport, interrupt, direct_memory_access] = g.self_test_disk;
         place(
             slot::DISK_TRANSPORT,
             transport,
