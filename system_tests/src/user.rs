@@ -478,6 +478,13 @@ mod capability_tests;
 #[cfg(all(test, initial_ramdisk))]
 mod filesystem_tests;
 
+/// **`ext4_server` writes a Linux-formatted drive** (milestone 190 (ext4, read and write), its
+/// QEMU leg): the test-only server program on the disk `mkfs.ext4` made, a scripted workload
+/// through the file-service contract, and a clean unmount Linux's tools then judge. Skips unless
+/// the ext4 leg attached the disk and packed the program.
+#[cfg(all(test, initial_ramdisk))]
+mod ext4_server_tests;
+
 /// **The network path**: virtio-net, DHCP, the socket contract, name resolution, TCP, HTTP and
 /// `std::net`. aarch64 only; the RISC-V twins are in `riscv64_virtual_io_tests`.
 #[cfg(all(test, initial_ramdisk))]

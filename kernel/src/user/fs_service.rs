@@ -20,6 +20,9 @@ pub use client_windows::*;
 mod crash;
 #[cfg_attr(not(feature = "system_tests"), allow(unused_imports))]
 pub use crash::*;
+mod ext4;
+#[cfg_attr(not(feature = "system_tests"), allow(unused_imports))]
+pub use ext4::*;
 mod client;
 pub use client::*;
 mod file_grant;
