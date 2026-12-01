@@ -16,10 +16,10 @@
 //! Name: provisional (milestone 242 (USB host and HID)). The crate's name, as
 //! `kernel/src/pci.rs` takes its crate's: the volatile half of one pair.
 
-use driver_process_contract::extensible_host_controller_interface::{Handoff, WindowRefusal};
-use extensible_host_controller_interface::{
-    Capabilities, direct_memory_access, extended_capabilities, registers,
+use driver_process_contract::extensible_host_controller_interface::{
+    Handoff, WindowRefusal, direct_memory_access,
 };
+use extensible_host_controller_interface::{Capabilities, extended_capabilities, registers};
 
 use crate::arch::mmu;
 
@@ -89,11 +89,11 @@ pub fn bring_up() -> Result<Found, Absent> {
         &dev.withheld,
     )
     .map_err(Absent::Window)?;
-    if capabilities.scratchpads > direct_memory_access::MAXIMUM_SCRATCHPADS {
-        return Err(Absent::TooManyScratchpads(capabilities.scratchpads));
+    if capabilities.scratchpads() > direct_memory_access::MAXIMUM_SCRATCHPADS {
+        return Err(Absent::TooManyScratchpads(capabilities.scratchpads()));
     }
     let pages = driver_process_contract::extensible_host_controller_interface::region_pages(
-        capabilities.scratchpads,
+        capabilities.scratchpads(),
     );
 
     // Confinement is checked before anything is allocated for it, because the answer does not
@@ -149,13 +149,23 @@ fn take_from_firmware(regs_va: u64, capabilities: &Capabilities, bar_bytes: u64)
         // SAFETY: `find_extended` bounds `off + 4` by `bar_bytes`, inside the mapped BAR.
         unsafe { core::ptr::read_volatile((regs_va + off) as *const u32) }
     };
-    let Some(at) = registers::find_extended(
-        capabilities.extended,
+    let at = match registers::find_extended(
+        capabilities.extended(),
         bar_bytes,
         extended_capabilities::LEGACY_SUPPORT_EXTENDED_CAPABILITY_ID,
         &mut read,
-    ) else {
-        return;
+    ) {
+        Ok(Some(at)) => at,
+        Ok(None) => return,
+        // A capability list that loops or leaves the BAR is a broken controller, which the walk
+        // now tells apart from an absent capability; the boot goes on as it does for any
+        // controller whose firmware hand-off cannot be done.
+        Err(error) => {
+            crate::println!(
+                "  usb       : the capability list of the USB controller is broken ({error}); skipping the firmware hand-off"
+            );
+            return;
+        }
     };
     if read(at) & registers::LEGACY_BIOS_OWNED != 0 {
         // The OS-owned semaphore is the capability's fourth byte, written alone so the BIOS's own
