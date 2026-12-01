@@ -646,8 +646,9 @@ dependencies = [
 
 [[package]]
 name = "generational_table"
-version = "0.1.0-pre.7"
-source = "git+https://github.com/partsfoundry/generational_table?rev=bbf46ac44d15f44c0f61b271ab0bacf0bb108ed6#bbf46ac44d15f44c0f61b271ab0bacf0bb108ed6"
+version = "0.1.0"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "5373f7ad980c01d69fcbfa128856c39ee7b8550792fef5f1c78b83ee396e253f"
 
 [[package]]
 name = "generator"
