@@ -2,10 +2,10 @@
 //! it, read its MAC address, and set up receive and transmit with both left disabled.
 //!
 //! The process (`net_stack`) is handed the region and BAR0's first page and two queue pages. Its
-//! data plane (`partsfoundry/e1000e`'s `DataPlane`) owns the region, programs both rings' bases from
+//! data plane (`partsfoundry/e1000e_ethernet`'s `DataPlane`) owns the region, programs both rings' bases from
 //! it and enables receive and transmit when it starts. This file keeps the reset, the PHY, the
 //! station address on page 5 and the statistics on page 4. The process sets the ring bases, so the
-//! IOMMU domain is the whole DMA bound. Every offset and layout is `partsfoundry/e1000e`'s. See
+//! IOMMU domain is the whole DMA bound. Every offset and layout is `partsfoundry/e1000e_ethernet`'s. See
 //! nifeos/record:notes/e1000e.md.
 
 //! # BUGS
@@ -17,11 +17,11 @@
 //! - On a PCH part the kernel calls the crate's link check only during that link wait. A link that
 //!   comes up later (in the bench's link watch, or after boot) or changes speed is not set up for
 //!   it, so it runs without the gap, K1, pointer gap and latency tolerance FreeBSD sets at link up.
-//! - The DMA region is never returned: a wired boot keeps [`::e1000e::layout::DIRECT_MEMORY_ACCESS_REGION_PAGES`] pages.
+//! - The DMA region is never returned: a wired boot keeps [`::e1000e_ethernet::layout::DIRECT_MEMORY_ACCESS_REGION_PAGES`] pages.
 
 use core::sync::atomic::{AtomicU64, Ordering};
 
-use e1000e::{layout, registers};
+use e1000e_ethernet::{layout, registers};
 use memory_address_kinds::VirtualDeviceAddress;
 
 use crate::arch::mmu;
@@ -37,14 +37,14 @@ const RESET_WAIT_MILLISECONDS: u64 = 1000;
 /// pays all of it.
 pub(crate) const LINK_WAIT_MILLISECONDS: u64 = 10_000;
 /// How often the link wait on a PCH part runs the crate's link check while `STATUS.LU` is clear.
-/// Each check blocks for [`::e1000e::platform_controller_hub::link::SUNRISE_POINT_SETTLE_MILLISECONDS`]
+/// Each check blocks for [`::e1000e_ethernet::platform_controller_hub::link::SUNRISE_POINT_SETTLE_MILLISECONDS`]
 /// and notes a latency tolerance, so checking on every poll would flood the console.
 ///
 /// Name: provisional.
 const LINK_CHECK_INTERVAL_MILLISECONDS: u64 = 1000;
 /// **The platform's latency limits** in the I219's configuration space (FreeBSD's
 /// `E1000_PCI_LTR_CAP_LPT`): the maximum snoop latency at `0xA8` and the maximum no-snoop latency
-/// at `0xAA`, one aligned dword ([`::e1000e::platform_controller_hub::link::PlatformLatencyTolerance`]).
+/// at `0xAA`, one aligned dword ([`::e1000e_ethernet::platform_controller_hub::link::PlatformLatencyTolerance`]).
 ///
 /// Name: provisional.
 #[doc(alias = "E1000_PCI_LTR_CAP_LPT")]
@@ -58,7 +58,7 @@ const PLATFORM_LATENCY_LIMITS_CONFIGURATION_OFFSET: u64 = 0xa8;
 ///
 /// Name: provisional, minted 2026-11-28 (UTC) by lane/1182-i219-advertised-speed, as is the
 /// variable's.
-pub(crate) const ADVERTISED_SPEEDS: ::e1000e::platform_controller_hub::sequence::AdvertisedSpeeds =
+pub(crate) const ADVERTISED_SPEEDS: ::e1000e_ethernet::platform_controller_hub::sequence::AdvertisedSpeeds =
     advertised_speeds(if cfg!(feature = "network_bench") {
         option_env!("NIFE_NETWORK_BENCH_SPEED")
     } else {
@@ -67,8 +67,8 @@ pub(crate) const ADVERTISED_SPEEDS: ::e1000e::platform_controller_hub::sequence:
 
 const fn advertised_speeds(
     megabits_per_second: Option<&str>,
-) -> ::e1000e::platform_controller_hub::sequence::AdvertisedSpeeds {
-    use ::e1000e::platform_controller_hub::sequence::AdvertisedSpeeds;
+) -> ::e1000e_ethernet::platform_controller_hub::sequence::AdvertisedSpeeds {
+    use ::e1000e_ethernet::platform_controller_hub::sequence::AdvertisedSpeeds;
     match megabits_per_second {
         None => AdvertisedSpeeds::All,
         Some(v) => match v.as_bytes() {
@@ -86,10 +86,10 @@ pub enum Error {
     ResetTimeout,
     /// Receive-address entry 0 was not marked valid after reset: the NVM load did not happen.
     NoStationAddress,
-    /// An I219 bring-up pass stopped (`partsfoundry/e1000e/src/platform_controller_hub/sequence.rs`).
-    Pch(::e1000e::platform_controller_hub::sequence::Error),
+    /// An I219 bring-up pass stopped (`partsfoundry/e1000e_ethernet/src/platform_controller_hub/sequence.rs`).
+    Pch(::e1000e_ethernet::platform_controller_hub::sequence::Error),
     /// The PHY identifier could not be read over MDIO.
-    PhysicalLayerDeviceId(::e1000e::platform_controller_hub::physical_layer_device::Error),
+    PhysicalLayerDeviceId(::e1000e_ethernet::platform_controller_hub::physical_layer_device::Error),
     /// The IOMMU refused to attach the controller, so its DMA stays blocked.
     ///
     /// Name: provisional.
@@ -99,7 +99,7 @@ pub enum Error {
 /// Why there is no NIC to hand out.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Absent {
-    /// No function on the bus is one `partsfoundry/e1000e` claims.
+    /// No function on the bus is one `partsfoundry/e1000e_ethernet` claims.
     NoController,
     /// One is, and bring-up refused it. Never a skip.
     Refused {
@@ -125,7 +125,7 @@ pub struct Found {
     /// Whether `STATUS.LU` was set before [`LINK_WAIT_MILLISECONDS`] ran out.
     pub link_up: bool,
     /// The PHY's identifier, revision masked off, read over MDIO. On the 82574L this is the read
-    /// that proves [`::e1000e::platform_controller_hub::physical_layer_device::read_management_data_io`] under QEMU.
+    /// that proves [`::e1000e_ethernet::platform_controller_hub::physical_layer_device::read_management_data_io`] under QEMU.
     pub physical_layer_device_id: u32,
     /// The interrupt number its receive interrupt arrives on, unmasked, where the kernel routed
     /// one (`pci::route_e1000e`); `None` leaves every cause masked.
@@ -198,7 +198,7 @@ pub fn receive_timing_registers() -> Option<[u32; 6]> {
         c.r(registers::RECEIVE_CONTROL_REGISTER),
         c.r(RECEIVE_DELAY_TIMER),
         c.r(RECEIVE_ABSOLUTE_DELAY_TIMER),
-        c.r(::e1000e::platform_controller_hub::registers::RECEIVE_DESCRIPTOR_CONTROL_REGISTER),
+        c.r(::e1000e_ethernet::platform_controller_hub::registers::RECEIVE_DESCRIPTOR_CONTROL_REGISTER),
         c.r(registers::INTERRUPT_THROTTLING_REGISTER),
         c.r(registers::INTERRUPT_SET_MASK_REGISTER),
     ])
@@ -254,14 +254,14 @@ pub fn bring_up() -> Result<Found, Absent> {
     let refused = |why| Absent::Refused { rid: dev.rid, why };
     let region = region_for(dev.rid).map_err(|e| refused(Error::Unconfined(e)))?;
     let c = Controller(mmu::phys_to_virt(dev.bar0));
-    let pch = ::e1000e::platform_controller_hub::is_platform_controller_hub_device(dev.device);
+    let pch = ::e1000e_ethernet::platform_controller_hub::is_platform_controller_hub_device(dev.device);
     let mut hw = Bar { c: &c, dev: &dev };
     let mut physical_layer_device_id = None;
     let mut initialized_at = 0;
     if pch {
         // An I219 behind a PCH: FreeBSD's passes, in FreeBSD's order; QEMU's 82574L never comes
         // here.
-        use ::e1000e::platform_controller_hub::sequence;
+        use ::e1000e_ethernet::platform_controller_hub::sequence;
         pass_begins(1, "initialize_physical_layer_device_workarounds");
         let id = sequence::initialize_physical_layer_device_workarounds(&mut hw)
             .map_err(|e| refused(Error::Pch(e)))?;
@@ -283,12 +283,12 @@ pub fn bring_up() -> Result<Found, Absent> {
     c.w(
         registers::EXTENDED_DEVICE_CONTROL_REGISTER,
         c.r(registers::EXTENDED_DEVICE_CONTROL_REGISTER)
-            | ::e1000e::EXTENDED_DEVICE_CONTROL_DRIVER_LOAD,
+            | ::e1000e_ethernet::EXTENDED_DEVICE_CONTROL_DRIVER_LOAD,
     );
     if pch {
         // FreeBSD's `e1000_init_hw_ich8lan`, whose copper-link setup sets `CTRL.SLU` itself.
         pass_begins(3, "initialize_hardware");
-        ::e1000e::platform_controller_hub::sequence::initialize_hardware(
+        ::e1000e_ethernet::platform_controller_hub::sequence::initialize_hardware(
             &mut hw,
             ADVERTISED_SPEEDS,
         )
@@ -299,12 +299,12 @@ pub fn bring_up() -> Result<Found, Absent> {
         c.w(
             registers::DEVICE_CONTROL_REGISTER,
             c.r(registers::DEVICE_CONTROL_REGISTER)
-                | ::e1000e::DEVICE_CONTROL_SET_LINK_UP
-                | ::e1000e::DEVICE_CONTROL_AUTO_SPEED_DETECTION_ENABLE,
+                | ::e1000e_ethernet::DEVICE_CONTROL_SET_LINK_UP
+                | ::e1000e_ethernet::DEVICE_CONTROL_AUTO_SPEED_DETECTION_ENABLE,
         );
     }
 
-    let station_address = ::e1000e::station_mac_address_from_receive_words(
+    let station_address = ::e1000e_ethernet::station_mac_address_from_receive_words(
         c.r(registers::RECEIVE_MAC_ADDRESS_0_LOW_REGISTER),
         c.r(registers::RECEIVE_MAC_ADDRESS_0_HIGH_REGISTER),
     )
@@ -316,37 +316,37 @@ pub fn bring_up() -> Result<Found, Absent> {
     for k in 0..entries {
         c.w(registers::MULTICAST_TABLE_ARRAY_REGISTER + 4 * k, 0);
     }
-    // Legacy receive descriptors, the only format `partsfoundry/e1000e` reads.
+    // Legacy receive descriptors, the only format `partsfoundry/e1000e_ethernet` reads.
     c.w(
         registers::RECEIVE_FILTER_CONTROL_REGISTER,
         c.r(registers::RECEIVE_FILTER_CONTROL_REGISTER)
-            & !::e1000e::RECEIVE_FILTER_CONTROL_EXTENDED_DESCRIPTORS_ENABLE,
+            & !::e1000e_ethernet::RECEIVE_FILTER_CONTROL_EXTENDED_DESCRIPTORS_ENABLE,
     );
 
     c.w(
         registers::TRANSMIT_INTER_PACKET_GAP_REGISTER,
-        ::e1000e::transmit_inter_packet_gap_register_value(),
+        ::e1000e_ethernet::transmit_inter_packet_gap_register_value(),
     );
     c.w(
         registers::TRANSMIT_CONTROL_REGISTER,
-        ::e1000e::transmit_control_register_value(),
+        ::e1000e_ethernet::transmit_control_register_value(),
     );
     if pch {
-        ::e1000e::platform_controller_hub::sequence::transmit_errata(&mut hw);
+        ::e1000e_ethernet::platform_controller_hub::sequence::transmit_errata(&mut hw);
     }
     configure_receive(&c, dev.bar0);
     if dev.interrupt.is_some() {
         // Receive stays disabled until the process's data plane starts, so no cause can latch
         // before then; where nothing routed the interrupt the causes stay masked, and the stack
         // polls.
-        ::e1000e::enable_receive_interrupts(&mut hw);
+        ::e1000e_ethernet::enable_receive_interrupts(&mut hw);
     }
 
     // The 82574L's PHY answers at address 1 with no pages and no semaphore.
     let physical_layer_device_id = match physical_layer_device_id {
         Some(id) => id,
         None => {
-            ::e1000e::platform_controller_hub::physical_layer_device::read_identifier_at_device_number(
+            ::e1000e_ethernet::platform_controller_hub::physical_layer_device::read_identifier_at_device_number(
                 &mut hw, 1,
             )
             .map_err(|e| refused(Error::PhysicalLayerDeviceId(e)))?
@@ -382,12 +382,12 @@ fn configure_receive(c: &Controller, bar0: u64) {
     BRING_UP_BAR0.store(bar0, Ordering::Release);
     c.w(
         registers::RECEIVE_CONTROL_REGISTER,
-        ::e1000e::receive_control_register_value(),
+        ::e1000e_ethernet::receive_control_register_value(),
     );
     #[cfg(feature = "e1000e_interrupt_probe")]
     c.w(
         registers::INTERRUPT_SET_MASK_REGISTER,
-        ::e1000e::RECEIVE_INTERRUPT_CAUSES,
+        ::e1000e_ethernet::RECEIVE_INTERRUPT_CAUSES,
     );
 }
 
@@ -398,7 +398,7 @@ fn wait_for_link(hw: &mut Bar<'_>, pch: bool, initialized_at: u64) -> bool {
         wait_for_link_checking_it(hw)
     } else {
         wait_milliseconds(LINK_WAIT_MILLISECONDS, || {
-            hw.c.r(registers::DEVICE_STATUS_REGISTER) & ::e1000e::DEVICE_STATUS_LINK_UP != 0
+            hw.c.r(registers::DEVICE_STATUS_REGISTER) & ::e1000e_ethernet::DEVICE_STATUS_LINK_UP != 0
         })
     };
     // Only the bench boot watches past the wait: a booted system without a cable would otherwise
@@ -417,7 +417,7 @@ fn wait_for_link(hw: &mut Bar<'_>, pch: bool, initialized_at: u64) -> bool {
 ///
 /// Name: provisional.
 fn wait_for_link_checking_it(hw: &mut Bar<'_>) -> bool {
-    use ::e1000e::platform_controller_hub::link::{self, LinkReport, LinkWatch};
+    use ::e1000e_ethernet::platform_controller_hub::link::{self, LinkReport, LinkWatch};
     let limits = hw
         .dev
         .config_read32(PLATFORM_LATENCY_LIMITS_CONFIGURATION_OFFSET);
@@ -432,7 +432,7 @@ fn wait_for_link_checking_it(hw: &mut Bar<'_>) -> bool {
     // makes after boot belong to the userspace control process, which reports link asynchronously
     // (milestone 1062 (the device control planes leave the kernel), step 1).
     let up = wait_milliseconds(LINK_WAIT_MILLISECONDS, || {
-        let up = hw.c.r(registers::DEVICE_STATUS_REGISTER) & ::e1000e::DEVICE_STATUS_LINK_UP != 0;
+        let up = hw.c.r(registers::DEVICE_STATUS_REGISTER) & ::e1000e_ethernet::DEVICE_STATUS_LINK_UP != 0;
         let now = crate::arch::timer::now();
         if up && !matches!(last, LinkReport::Up { .. }) {
             watch.note_link_status_change();
@@ -468,11 +468,11 @@ fn reset_82574(c: &Controller) -> Result<(), Error> {
     // Global reset. Self-clearing; the registers read garbage while it runs, so wait first.
     c.w(
         registers::DEVICE_CONTROL_REGISTER,
-        c.r(registers::DEVICE_CONTROL_REGISTER) | ::e1000e::DEVICE_CONTROL_GLOBAL_RESET,
+        c.r(registers::DEVICE_CONTROL_REGISTER) | ::e1000e_ethernet::DEVICE_CONTROL_GLOBAL_RESET,
     );
     spin_milliseconds(20);
     if !wait_milliseconds(RESET_WAIT_MILLISECONDS, || {
-        c.r(registers::DEVICE_CONTROL_REGISTER) & ::e1000e::DEVICE_CONTROL_GLOBAL_RESET == 0
+        c.r(registers::DEVICE_CONTROL_REGISTER) & ::e1000e_ethernet::DEVICE_CONTROL_GLOBAL_RESET == 0
     }) {
         return Err(Error::ResetTimeout);
     }
@@ -527,10 +527,10 @@ fn zero(region: u64) {
 }
 
 /// Empty the descriptor rings before the reset if the hardware says it must. The sequence, its
-/// source and its notice are `partsfoundry/e1000e`'s (`platform_controller_hub::flush::empty_descriptor_rings`);
+/// source and its notice are `partsfoundry/e1000e_ethernet`'s (`platform_controller_hub::flush::empty_descriptor_rings`);
 /// this supplies the configuration space and the ring memory it runs against.
 fn flush_descriptor_rings(hw: &mut Bar<'_>, dev: &crate::pci::PciE1000eDevice, region: u64) {
-    use ::e1000e::platform_controller_hub::flush;
+    use ::e1000e_ethernet::platform_controller_hub::flush;
     let mut rings = Rings { dev };
     match flush::empty_descriptor_rings(hw, &mut rings, &mut Region(region)) {
         flush::EmptiedRings::ForeignTransmitRing { base } => crate::println!(
@@ -551,9 +551,9 @@ struct Rings<'a> {
     dev: &'a crate::pci::PciE1000eDevice,
 }
 
-impl ::e1000e::platform_controller_hub::flush::FlushSupport for Rings<'_> {
+impl ::e1000e_ethernet::platform_controller_hub::flush::FlushSupport for Rings<'_> {
     fn descriptor_ring_status(&mut self) -> u16 {
-        use ::e1000e::platform_controller_hub::flush::PCI_CONFIGURATION_DESCRIPTOR_RING_STATUS_REGISTER;
+        use ::e1000e_ethernet::platform_controller_hub::flush::PCI_CONFIGURATION_DESCRIPTOR_RING_STATUS_REGISTER;
         self.dev
             .config_read32(u64::from(PCI_CONFIGURATION_DESCRIPTOR_RING_STATUS_REGISTER))
             as u16
@@ -585,7 +585,7 @@ impl Region {
 //    previous process that mapped the region lives; nothing else in the kernel touches the region
 //    until `zero` runs after the flush.
 // 4. The region is never freed once allocated (this file's `BUGS`), and the direct map is permanent.
-unsafe impl ::e1000e::DirectMemoryAccessRegion for Region {
+unsafe impl ::e1000e_ethernet::DirectMemoryAccessRegion for Region {
     fn direct_memory_access_bus_address(&self) -> VirtualDeviceAddress {
         VirtualDeviceAddress::new(self.0)
     }
@@ -617,7 +617,7 @@ unsafe impl ::e1000e::DirectMemoryAccessRegion for Region {
 /// BAR0, through the direct map.
 struct Controller(u64);
 
-/// The largest offset any `partsfoundry/e1000e` constant reaches, plus the access: the flash data
+/// The largest offset any `partsfoundry/e1000e_ethernet` constant reaches, plus the access: the flash data
 /// register at `0xe010` on SPT is the highest. Both parts' BAR0 is 128 KiB.
 const BAR0_BYTES: u32 = 128 * 1024;
 
@@ -640,14 +640,14 @@ impl Controller {
     }
 }
 
-/// What `partsfoundry/e1000e`'s I219 sequences and MDIO layer run against: BAR0, configuration space
+/// What `partsfoundry/e1000e_ethernet`'s I219 sequences and MDIO layer run against: BAR0, configuration space
 /// (the vendor-id read the reset uses as a delay), the timer, and the console.
 struct Bar<'a> {
     c: &'a Controller,
     dev: &'a crate::pci::PciE1000eDevice,
 }
 
-impl ::e1000e::platform_controller_hub::Hardware for Bar<'_> {
+impl ::e1000e_ethernet::platform_controller_hub::Hardware for Bar<'_> {
     fn read(&mut self, off: u32) -> u32 {
         self.c.r(off)
     }
@@ -663,8 +663,8 @@ impl ::e1000e::platform_controller_hub::Hardware for Bar<'_> {
     fn pci_vendor_id(&mut self) -> u16 {
         self.dev.config_read32(0) as u16
     }
-    fn note(&mut self, n: ::e1000e::platform_controller_hub::sequence::BringUpObservation) {
-        use ::e1000e::platform_controller_hub::sequence::BringUpObservation;
+    fn note(&mut self, n: ::e1000e_ethernet::platform_controller_hub::sequence::BringUpObservation) {
+        use ::e1000e_ethernet::platform_controller_hub::sequence::BringUpObservation;
         match n {
             // The identifier in hex, as the bench card compares it.
             BringUpObservation::PhysicalLayerDeviceReached { at, id } => {

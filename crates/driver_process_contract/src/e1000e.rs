@@ -7,7 +7,7 @@
 use moho_abi::layout::{PAGE_BYTES, PAIR_PAGES};
 use startup_page_contract::WindowKind;
 
-/// The DMA region, `e1000e::layout::DIRECT_MEMORY_ACCESS_REGION_PAGES` pages, normal memory. The virtio server's one DMA
+/// The DMA region, `e1000e_ethernet::layout::DIRECT_MEMORY_ACCESS_REGION_PAGES` pages, normal memory. The virtio server's one DMA
 /// page lives at the same address; a `net_stack` drives one NIC or the other, never both.
 /// The spawner maps it here and lists it on the startup page, where the server reads it.
 ///
@@ -39,7 +39,7 @@ pub const TRANSMIT_QUEUE_VIRTUAL_ADDRESS: u64 = PAIR_PAGES.page(0x0000_0000_009c
 pub const INTERRUPT_CAUSE_VIRTUAL_ADDRESS: u64 = PAIR_PAGES.page(0x0000_0000_009c_2000).start();
 /// BAR0's first page, device memory mapped read/write: the device control, device status, receive
 /// control and transmit control registers, which the server's data plane reads and writes to start
-/// the rings and to stop the device (`e1000e::DataPlane::start` and `stop`).
+/// the rings and to stop the device (`e1000e_ethernet::DataPlane::start` and `stop`).
 /// The spawner maps it here and lists it on the startup page, where the server reads it.
 ///
 /// Name: provisional, minted 2026-11-30 (UTC) by lane/e1000e-pin-1145-d4, after

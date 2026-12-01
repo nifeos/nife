@@ -13,14 +13,14 @@
 //!
 //! # BUGS
 //! - The PHY and MAC bits below are IEEE 802.3 clause 22's and FreeBSD's, spelled here because
-//!   `partsfoundry/e1000e` keeps them private or unnamed; they belong in the crate. This module is
+//!   `partsfoundry/e1000e_ethernet` keeps them private or unnamed; they belong in the crate. This module is
 //!   the exception to [`crate::e1000e`]'s "every offset is the crate's".
 //! - The PHY-specific status register (FreeBSD's `HV_M_STATUS`, page 0 register 26) is not read:
 //!   the crate does not name it, and a register above 15 takes a page-select write.
 
-use ::e1000e::platform_controller_hub::Hardware;
-use ::e1000e::platform_controller_hub::physical_layer_device::{self, Error, SoftwareFlag};
-use ::e1000e::registers;
+use ::e1000e_ethernet::platform_controller_hub::Hardware;
+use ::e1000e_ethernet::platform_controller_hub::physical_layer_device::{self, Error, SoftwareFlag};
+use ::e1000e_ethernet::registers;
 
 use crate::e1000e::LINK_WAIT_MILLISECONDS;
 
@@ -59,7 +59,7 @@ const STATUS_AUTONEGOTIATION_COMPLETE: u16 = 1 << 5;
 const MAC_FULL_DUPLEX: u32 = 1 << 0;
 const MAC_SPEED_SHIFT: u32 = 6;
 const MAC_WATCHED: u32 =
-    MAC_FULL_DUPLEX | ::e1000e::DEVICE_STATUS_LINK_UP | 0b11 << MAC_SPEED_SHIFT;
+    MAC_FULL_DUPLEX | ::e1000e_ethernet::DEVICE_STATUS_LINK_UP | 0b11 << MAC_SPEED_SHIFT;
 
 /// `CTRL.FRCSPD` and `CTRL.FRCDPLX` (FreeBSD's `E1000_CTRL_FRCSPD`, `E1000_CTRL_FRCDPLX`).
 #[doc(alias = "E1000_CTRL_FRCSPD")]
@@ -221,7 +221,7 @@ impl Watch {
         self.polls += 1;
         self.at = at;
         self.last_status = s.status;
-        if s.status & ::e1000e::DEVICE_STATUS_LINK_UP != 0 {
+        if s.status & ::e1000e_ethernet::DEVICE_STATUS_LINK_UP != 0 {
             self.mac_link_at.get_or_insert(at);
         }
         let mut autonegotiation_completed = false;
@@ -269,8 +269,8 @@ impl core::fmt::Display for Start {
             f,
             "  e1000e: link watch +{} ms: CTRL {c:#010x} (SLU {}, ASDE {}, FRCSPD {}, FRCDPLX {}); ",
             self.at,
-            bit(::e1000e::DEVICE_CONTROL_SET_LINK_UP),
-            bit(::e1000e::DEVICE_CONTROL_AUTO_SPEED_DETECTION_ENABLE),
+            bit(::e1000e_ethernet::DEVICE_CONTROL_SET_LINK_UP),
+            bit(::e1000e_ethernet::DEVICE_CONTROL_AUTO_SPEED_DETECTION_ENABLE),
             bit(CONTROL_FORCE_SPEED),
             bit(CONTROL_FORCE_DUPLEX),
         )?;
@@ -306,7 +306,7 @@ impl core::fmt::Display for Change<'_> {
             f,
             "  e1000e: link watch +{} ms: MAC STATUS {s:#010x} (LU {}, {} Mbit/s, {} duplex); ",
             self.at,
-            u32::from(s & ::e1000e::DEVICE_STATUS_LINK_UP != 0),
+            u32::from(s & ::e1000e_ethernet::DEVICE_STATUS_LINK_UP != 0),
             mac_speed(s),
             if s & MAC_FULL_DUPLEX != 0 {
                 "full"
