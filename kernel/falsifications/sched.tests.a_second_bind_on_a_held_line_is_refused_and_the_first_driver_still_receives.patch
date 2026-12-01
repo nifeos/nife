@@ -1,0 +1,24 @@
+Falsifies `kernel::sched::tests::a_second_bind_on_a_held_line_is_refused_and_the_first_driver_still_receives`.
+
+The defect: `bind_interrupt` no longer looks for a live holder, so a second rendezvous takes a line
+whose driver is alive, which is the behaviour before step 1 of milestone 1065 (MSI replaces the
+interrupt lines on aarch64 and riscv64).
+
+Expected to fail: "a second rendezvous was bound to a line whose driver is alive".
+
+diff --git a/kernel/src/sched/interrupt_route.rs b/kernel/src/sched/interrupt_route.rs
+index 02c2d6f46..c43fb4447 100644
+--- a/kernel/src/sched/interrupt_route.rs
++++ b/kernel/src/sched/interrupt_route.rs
+@@ -89,11 +89,6 @@ pub fn bind_interrupt(intid: u32, ep: RendezvousId) -> Result<(), InterruptLineH
+     );
+     let mut guard = IPC_TABLES.lock();
+     // Checked and published under one hold, so two binds racing for a free line cannot both win.
+-    if let Some(holder) = live_route(guard.as_ref(), intid)
+-        && holder != ep
+-    {
+-        return Err(InterruptLineHeld { intid, holder });
+-    }
+     if let Some(sched) = guard.as_mut()
+         && let Some(rendezvous) = rendezvous_of(sched, ep)
+     {

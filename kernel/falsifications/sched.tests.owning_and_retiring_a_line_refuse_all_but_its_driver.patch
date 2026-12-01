@@ -1,0 +1,21 @@
+Falsifies `kernel::sched::tests::owning_and_retiring_a_line_refuse_all_but_its_driver`.
+
+The defect: `retire_interrupt_driver` no longer checks that the thread it is given owns the line,
+so any caller takes the line from its driver, the shape the retire had before review.
+
+Expected to fail: "a thread that is not the owner retired the line's driver".
+
+diff --git a/kernel/src/sched/interrupt_route.rs b/kernel/src/sched/interrupt_route.rs
+index 02c2d6f46..32db46812 100644
+--- a/kernel/src/sched/interrupt_route.rs
++++ b/kernel/src/sched/interrupt_route.rs
+@@ -194,9 +194,6 @@ pub fn retire_interrupt_driver(intid: u32, driver: ThreadId) -> bool {
+     let Some(sched) = guard.as_mut() else {
+         return false;
+     };
+-    if INTERRUPT_OWNERS[intid as usize].load(Ordering::Relaxed) != driver + 1 {
+-        return false;
+-    }
+     INTERRUPT_OWNERS[intid as usize].store(0, Ordering::Relaxed);
+     if let Some(t) = sched.threads.get_mut(driver) {
+         t.killed = true;

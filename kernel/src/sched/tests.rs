@@ -837,9 +837,7 @@ fn an_interrupt_becomes_a_message() {
 ///
 /// Name: provisional (milestone 1065 step 1's lane, 2026-12-01 UTC).
 ///
-/// Falsification: by hand, 2026-12-01 (UTC): with `bind_interrupt`'s refusal removed (the
-/// `live_route` check returning early never), this test failed at "a second rendezvous was bound
-/// to a line whose driver is alive", and passed again with the check restored.
+/// Falsification: replayable `kernel/falsifications/sched.tests.a_second_bind_on_a_held_line_is_refused_and_the_first_driver_still_receives.patch`
 #[test_case]
 fn a_second_bind_on_a_held_line_is_refused_and_the_first_driver_still_receives() {
     static WOKE: AtomicBool = AtomicBool::new(false);
@@ -942,9 +940,7 @@ fn a_departed_thread() -> crate::thread::ThreadId {
 ///
 /// Name: provisional (milestone 1065 step 1's lane, 2026-12-01 UTC).
 ///
-/// Falsification: by hand, 2026-12-01 (UTC): with `retire_interrupt_driver`'s owner check removed,
-/// this test failed at "a thread that is not the owner retired the line's driver", and passed
-/// again with the check restored.
+/// Falsification: replayable `kernel/falsifications/sched.tests.owning_and_retiring_a_line_refuse_all_but_its_driver.patch`
 #[test_case]
 fn owning_and_retiring_a_line_refuse_all_but_its_driver() {
     let intid = delivery_interrupt_number();
@@ -1009,8 +1005,7 @@ fn owning_and_retiring_a_line_refuse_all_but_its_driver() {
 ///
 /// Name: provisional (milestone 1065 step 1's lane, 2026-12-01 UTC).
 ///
-/// Falsification: unfalsified. Nobody has yet broken the code it guards to watch this test go
-/// red.
+/// Falsification: replayable `kernel/falsifications/sched.tests.a_killed_driver_frees_its_line_for_the_next.patch`
 #[test_case]
 fn a_killed_driver_frees_its_line_for_the_next() {
     let intid = delivery_interrupt_number();
