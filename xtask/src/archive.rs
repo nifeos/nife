@@ -38,11 +38,19 @@ pub(crate) fn build_programs(target: &str) -> bool {
     if let Some(feature) = crate::swish_check::probe_program_feature() {
         args.extend(["--features", feature]);
     }
-    if crate::XHCI_PORT_PROBE.load(std::sync::atomic::Ordering::Relaxed) {
+    if XHCI_PORT_PROBE.load(std::sync::atomic::Ordering::Relaxed) {
         args.extend(["--features", "components/xhci_port_probe"]);
     }
     crate::cargo_profiled(&args)
 }
+
+/// Whether this run's kernel carries `xhci_port_probe`, so the USB keyboard driver must send the
+/// probe records it prints (`components/xhci_port_probe`). Set by `uefi::uefi_kernel`, read by
+/// [`build_programs`]: the driver's records reach a kernel without the feature as a bogus
+/// bring-up report, so the two never travel apart. Name: provisional, minted 2026-12-01 (UTC) by
+/// lane/1060-xhci-bench-probe.
+pub(crate) static XHCI_PORT_PROBE: std::sync::atomic::AtomicBool =
+    std::sync::atomic::AtomicBool::new(false);
 
 /// Where the packed initial ramdisk archive is written.
 pub(crate) fn initial_ramdisk_path() -> String {
