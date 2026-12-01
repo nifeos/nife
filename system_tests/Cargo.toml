@@ -105,6 +105,9 @@ nifefs = { version = "0.1.0", path = "../crates/nifefs" }
 page_frames = { version = "0.1.0", path = "../crates/page_frames" }
 machine_statistics_contract = { version = "0.1.0", path = "../crates/machine_statistics_contract" }
 page_tables = { version = "0.1.0", path = "../crates/page_tables" }
+# The builder's scratch window and the most page tables it can cost. `login`'s retype sweep leaves
+# those tables out of its census, and reads both from the crate whose `map_scratch` pays them.
+process_builder = { version = "0.1.0", path = "../crates/process_builder" }
 socket_contract = { version = "0.1.0", path = "../crates/socket_contract" }
 socket_fixture = { version = "0.1.0", path = "../crates/socket_fixture" }
 # The name resolver's grant messages and endowment, and the boot test's cases the test client

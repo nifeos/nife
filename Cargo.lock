@@ -1707,6 +1707,7 @@ dependencies = [
  "page_tables",
  "pgrep",
  "pmap",
+ "process_builder",
  "program_table",
  "ps",
  "socket_contract",
