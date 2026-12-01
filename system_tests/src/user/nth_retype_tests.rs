@@ -34,14 +34,22 @@ use crate::{retype_fault, sched};
 const MAXIMUM_N: u64 = 256;
 
 /// What a failed retype must leave unchanged: the occupied slots of `login`'s table, and for each
-/// region it holds, how many pages that region has spent.
+/// region it holds, how many pages that region has spent, less the page tables it paid for
+/// `login`'s own `process_builder::SCRATCH_WINDOW`.
+///
+/// Those tables are the one thing a login may add that no cleanup path owes back. `login`'s scratch
+/// cursor walks the window build by build, and the first time it reaches each 2 MiB the builder pays
+/// one last-level table from `own_ut`, at most `SCRATCH_TABLE_PAGES` in a lifetime. Which login
+/// makes the crossing depends on how many scratch pages every earlier build took, so a change to a
+/// program's size or to the tests before this one moves it into the sweep. Every other page still
+/// counts: a frame, an object, a split child, or a table for any other address.
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
 struct Census {
     occupied: usize,
-    /// `(slot, region, pages spent)` for each `MemoryRegion` capability, by slot, in the first
-    /// `held` entries. Bounded small and not per-slot: a `[Option<_>; CAPABILITY_TABLE_SLOTS]` here
-    /// is a 1.5 KiB value at 64 slots, copied through every frame (milestone 754 (the capability
-    /// table grows to 64 slots)).
+    /// `(slot, region, pages spent less scratch tables)` for each `MemoryRegion` capability, by
+    /// slot, in the first `held` entries. Bounded small and not per-slot: a
+    /// `[Option<_>; CAPABILITY_TABLE_SLOTS]` here is a 1.5 KiB value at 64 slots, copied through
+    /// every frame (milestone 754 (the capability table grows to 64 slots)).
     regions: [(usize, u64, u64); MAXIMUM_REGIONS_HELD],
     held: usize,
 }
@@ -51,6 +59,8 @@ const MAXIMUM_REGIONS_HELD: usize = 8;
 
 fn census(tid: crate::thread::ThreadId) -> Census {
     let mut regions = [(0, 0, 0); MAXIMUM_REGIONS_HELD];
+    // Each held region's physical span, beside `regions`, for `scratch_tables`.
+    let mut spans = [(0, 0); MAXIMUM_REGIONS_HELD];
     let mut held = 0;
     for slot in 0..crate::capability_object::CAPABILITY_TABLE_SLOTS {
         // One slot per lock acquisition: `memory_region::usage` takes a lock of higher rank than the
@@ -66,8 +76,12 @@ fn census(tid: crate::thread::ThreadId) -> Census {
                 "login holds more than {MAXIMUM_REGIONS_HELD} regions"
             );
             regions[held] = (slot, region, spent);
+            spans[held] = crate::memory_region::region_bounds(region).unwrap_or((0, 0));
             held += 1;
         }
+    }
+    for (entry, tables) in regions.iter_mut().zip(scratch_tables(tid, &spans[..held])) {
+        entry.2 -= tables;
     }
     Census {
         occupied: sched::with_capability_table(tid, |table| table.used())
@@ -75,6 +89,43 @@ fn census(tid: crate::thread::ThreadId) -> Census {
         regions,
         held,
     }
+}
+
+/// For each of `spans`, how many page tables `tid`'s space built in `process_builder::SCRATCH_WINDOW`
+/// were paid from it, read from the mapping log's table records.
+///
+/// A table is the payer's alone: a split child's span lies inside its parent's, and the parent
+/// counts the whole child as spent once, so a table goes to the narrowest span holding it. Panics
+/// past `SCRATCH_TABLE_PAGES`, more than the window can cost, so an exclusion that grew to hide
+/// other pages fails here.
+fn scratch_tables(
+    tid: crate::thread::ThreadId,
+    spans: &[(u64, u64)],
+) -> [u64; MAXIMUM_REGIONS_HELD] {
+    use process_builder::{SCRATCH_TABLE_PAGES, SCRATCH_WINDOW};
+    let mut tables = [0; MAXIMUM_REGIONS_HELD];
+    let root = sched::thread_space_root(tid).expect("login's thread is gone");
+    crate::revoke::tables_built_within(
+        root,
+        SCRATCH_WINDOW.start()..SCRATCH_WINDOW.end(),
+        |page| {
+            let payer = spans
+                .iter()
+                .enumerate()
+                .filter(|&(_, &(base, size))| page >= base && page - base < size)
+                .min_by_key(|&(_, &(_, size))| size);
+            if let Some((k, _)) = payer {
+                tables[k] += 1;
+            }
+        },
+    );
+    let total: u64 = tables.iter().sum();
+    assert!(
+        total <= SCRATCH_TABLE_PAGES,
+        "login's regions paid {total} scratch-window tables, more than the window's \
+         {SCRATCH_TABLE_PAGES}"
+    );
+    tables
 }
 
 /// What `tid` holds in `slot`, read under the capability table's lock and nothing else.

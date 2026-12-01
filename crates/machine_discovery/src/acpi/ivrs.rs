@@ -1,5 +1,6 @@
 //! The IVRS: where AMD-Vi is, the AMD counterpart of the DMAR (provisional module name, lane
-//! `amd-vi`). Every field is from AMD document 48882 revision 2.62, chapter 5.
+//! `amd-vi`). Every field is from AMD document 48882 revision 2.62, chapter 5; the special device
+//! entry's handle and variety were read in revision 3.11 (April 2026, Tables 107 and 109).
 //!
 //! An IVHD describes one IOMMU and the device ids it serves; an IVMD, memory a device keeps DMA-ing
 //! into. Firmware lists one IOMMU once per IVHD type it supports, so [`IvrsUnits::parse`] decodes
@@ -40,6 +41,12 @@ pub const MAXIMUM_TRANSLATION_UNIT_DEVICE_RANGES: usize = 64;
 /// Name: ratified 2026-10-27 (#2797).
 #[doc(alias = "IVMD")]
 pub const MAXIMUM_RESERVED_REGIONS: usize = 8;
+/// The most special devices recorded: IO APICs and high precision event timers, which an IVHD
+/// names by their own handle rather than by a device id (entry type 48h). A client AMD part has
+/// one or two IO APICs and an HPET; QEMU writes one IO APIC.
+///
+/// Name: provisional (milestone 1068 (the kernel turns interrupt remapping on where an IOMMU offers it)).
+pub const MAXIMUM_SPECIAL_DEVICES: usize = 8;
 
 /// Four bytes of `IVinfo`, eight reserved.
 const IVRS_FIXED_LEN: usize = 12;
@@ -93,6 +100,37 @@ impl DeviceRange {
     }
 }
 
+/// **One special device: an IO APIC or an HPET, named by its own handle**, and the device id its
+/// interrupt messages carry to the unit (entry type 48h, revision 3.11 Tables 107 and 109). The
+/// handle is the IO APIC id the MADT gives, or the HPET number from the HPET table, so this is the
+/// only way to learn which device table entry an IO APIC's messages are looked up in.
+///
+/// Name: provisional (milestone 1068).
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
+pub struct SpecialDevice {
+    /// Index into [`IvrsUnits::units`].
+    pub unit: u8,
+    /// What the device is (Table 109): [`SpecialDevice::IO_APIC`] or [`SpecialDevice::HIGH_PRECISION_EVENT_TIMER`].
+    pub variety: u8,
+    /// The IO APIC id or the HPET number, byte 4 of the entry.
+    pub handle: u8,
+    /// The device id the device's interrupt messages carry, bytes 5 and 6 of the entry.
+    pub source: u16,
+}
+
+impl SpecialDevice {
+    /// `Variety` 01h: an IO APIC, whose handle is its id in the MADT.
+    ///
+    /// Name: provisional (milestone 1068).
+    #[doc(alias = "IOAPIC")]
+    pub const IO_APIC: u8 = 1;
+    /// `Variety` 02h: an HPET, whose handle is its number in the HPET table.
+    ///
+    /// Name: provisional (milestone 1068).
+    #[doc(alias = "HPET")]
+    pub const HIGH_PRECISION_EVENT_TIMER: u8 = 2;
+}
+
 /// **One IVMD: memory a device keeps DMA-ing into.** AMD's counterpart of an RMRR (section
 /// 5.2.2.2). `first..=last` are the device ids it applies to, all of them for type 20h. `base` is
 /// rounded down and `size` up to 4 KiB, as the table allows (section 5.2.2.2 lets software round
@@ -142,6 +180,10 @@ pub struct IvrsUnits {
     /// IVMDs refused as malformed (zero length, or a range that wraps), counted so the boot print
     /// can say so.
     pub unity_refused: usize,
+    /// Every special device entry, in table order. Name: provisional (milestone 1068).
+    specials: [SpecialDevice; MAXIMUM_SPECIAL_DEVICES],
+    /// How many of [`IvrsUnits::specials`] are recorded. Name: provisional (milestone 1068).
+    special_count: usize,
     /// Something did not fit, or an entry could not be decoded. **When set, a device no recorded
     /// entry names is answered "unknown" rather than "unowned"**, because the entry that names it
     /// may be the one that was dropped. The same rule the DMAR decoder follows.
@@ -160,6 +202,8 @@ impl Default for IvrsUnits {
             unity: [UnityRegion::default(); MAXIMUM_RESERVED_REGIONS],
             unity_count: 0,
             unity_refused: 0,
+            specials: [SpecialDevice::default(); MAXIMUM_SPECIAL_DEVICES],
+            special_count: 0,
             truncated: false,
         }
     }
@@ -307,7 +351,8 @@ impl IvrsUnits {
                 }),
                 // Special device (IOAPIC or HPET): no device id of its own on the bus, only the
                 // source id at bytes 5 and 6 its interrupts carry. Recorded as a select of that
-                // id, so the unit is known to own it.
+                // id, so the unit is known to own it, and as a special device with its handle
+                // (byte 4) and variety (byte 7), so the kernel can find the IO APIC's entry.
                 0x48 => {
                     let source = u16(entry, 5);
                     self.push(DeviceRange {
@@ -316,6 +361,12 @@ impl IvrsUnits {
                         last: source,
                         alias: None,
                         all: false,
+                    });
+                    self.push_special(SpecialDevice {
+                        unit,
+                        variety: entry[7],
+                        handle: entry[4],
+                        source,
                     });
                 }
                 // Reserved codes and the ACPI HID entry: sized above, skipped here.
@@ -335,6 +386,15 @@ impl IvrsUnits {
         }
         self.ranges[self.range_count] = r;
         self.range_count += 1;
+    }
+
+    fn push_special(&mut self, d: SpecialDevice) {
+        if self.special_count == MAXIMUM_SPECIAL_DEVICES {
+            self.truncated = true;
+            return;
+        }
+        self.specials[self.special_count] = d;
+        self.special_count += 1;
     }
 
     fn read_ivmd(&mut self, kind: u8, b: &[u8]) {
@@ -395,6 +455,26 @@ impl IvrsUnits {
     /// The recorded IVMDs.
     pub fn unity_regions(&self) -> &[UnityRegion] {
         &self.unity[..self.unity_count]
+    }
+
+    /// The recorded special devices.
+    ///
+    /// Name: provisional (milestone 1068).
+    pub fn special_devices(&self) -> &[SpecialDevice] {
+        &self.specials[..self.special_count]
+    }
+
+    /// **The special device entry of the IO APIC whose MADT id is `id`**, which says which unit
+    /// its messages reach and the device id they carry. `None` when no entry names it: the unit
+    /// cannot then tell its messages apart, which is why Linux refuses interrupt remapping on such
+    /// a machine (`check_ioapic_information` in drivers/iommu/amd/init.c, v6.18).
+    ///
+    /// Name: provisional (milestone 1068).
+    pub fn io_apic(&self, id: u8) -> Option<SpecialDevice> {
+        self.special_devices()
+            .iter()
+            .find(|d| d.variety == SpecialDevice::IO_APIC && d.handle == id)
+            .copied()
     }
 
     /// **Which unit serves device id `id`, and how the table said so.** An explicit entry (select,
@@ -554,6 +634,42 @@ mod tests {
         assert_eq!(u.owner_index(0xfe00), Ok(None), "no entry and no 'all'");
         assert_eq!(u.last_device_id(0), 0x00fb);
         assert_eq!(u.source_id(0x0020), 0x0020);
+    }
+
+    /// **The IO APIC's special entry is found by its MADT id**, with the unit and the source id
+    /// QEMU writes (`insert_ivhd`'s IOAPIC entry, handle 0, 00:14.0), and an id no entry names
+    /// is not.
+    #[test]
+    fn the_interrupt_controller_is_found_by_its_own_id() {
+        let u = IvrsUnits::parse(&q35_amd_iommu());
+        assert_eq!(
+            u.special_devices(),
+            &[SpecialDevice {
+                unit: 0,
+                variety: SpecialDevice::IO_APIC,
+                handle: 0,
+                source: 0x00a0,
+            }],
+            "the 10h copy of the unit is not decoded, so one entry"
+        );
+        assert_eq!(u.io_apic(0).map(|d| d.source), Some(0x00a0));
+        assert_eq!(u.io_apic(1), None, "no entry names IO APIC 1");
+    }
+
+    /// **An HPET's entry is never taken for an IO APIC's**, even with the IO APIC's handle.
+    #[test]
+    fn a_timer_with_the_same_handle_is_not_the_interrupt_controller() {
+        let mut e = Vec::new();
+        e.extend_from_slice(&entry4(0x02, 0x0010));
+        // Variety 2 (HPET), handle 0, source 00:14.0.
+        e.extend_from_slice(&0x0200_a000_0000_0048u64.to_le_bytes());
+        let u = IvrsUnits::parse(&body(&[ivhd(0x11, 0xfed8_0000, &e)]));
+        assert_eq!(u.special_devices().len(), 1);
+        assert_eq!(
+            u.special_devices()[0].variety,
+            SpecialDevice::HIGH_PRECISION_EVENT_TIMER
+        );
+        assert_eq!(u.io_apic(0), None);
     }
 
     /// **A range, an alias range and an "all" entry**, and the order they are asked in: explicit

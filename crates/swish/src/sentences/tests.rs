@@ -187,3 +187,13 @@ fn an_interface_refusal_names_both_versions() {
         "  refused: built for interface 1.0, this kernel serves 2.1\n"
     );
 }
+
+/// Bytes with no interface declared get a sentence that names the kernel's version alone, so the
+/// person is not told of a version the bytes never stated.
+#[test]
+fn an_undeclared_interface_names_the_kernels_version() {
+    assert_eq!(
+        shown(|o| write_interface_undeclared(0x0002_0000, o)),
+        "  refused: declares no interface; this kernel serves 2.0\n"
+    );
+}

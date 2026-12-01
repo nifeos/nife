@@ -815,16 +815,22 @@ const REFUSED_BY_MANIFEST: Refusal = (spawn_protocol::SPAWN_REFUSED_BY_MANIFEST,
 /// their additions part is no larger; anything else is refused with
 /// [`spawn_protocol::interface_not_served`], which carries both versions to the shell. A note that
 /// does not decode is refused as a manifest is, since it names no version. The interface never
-/// dual-serves. Bytes with no note declare nothing and pass.
+/// dual-serves. Bytes that declare no `moho_abi` version, with no note or with a note that has no
+/// entry for it, are refused with [`spawn_protocol::interface_undeclared`] (ruled 2026-12-01 UTC):
+/// nothing says which system calls they were built against.
 fn serves_declared_abi(elf: &static_elf::Elf<'_>, kernel_version: u32) -> Result<(), Refusal> {
-    match elf.note(capability_manifest_note::OWNER, interfaces_note::INTERFACES) {
-        Ok(None) => Ok(()),
-        Ok(Some(d)) => interfaces_note::decode_interfaces(d)
-            .map_err(|_| REFUSED_BY_MANIFEST)?
-            .check_served(moho_abi::INTERFACE_ID, kernel_version)
-            .map_err(|r| spawn_protocol::interface_not_served(r.declared, r.served)),
-        Err(_) => Err(REFUSED_BY_MANIFEST),
+    let undeclared = spawn_protocol::interface_undeclared(kernel_version);
+    let interfaces = match elf.note(capability_manifest_note::OWNER, interfaces_note::INTERFACES) {
+        Ok(None) => return Err(undeclared),
+        Ok(Some(d)) => interfaces_note::decode_interfaces(d).map_err(|_| REFUSED_BY_MANIFEST)?,
+        Err(_) => return Err(REFUSED_BY_MANIFEST),
+    };
+    if interfaces.version_of(moho_abi::INTERFACE_ID).is_none() {
+        return Err(undeclared);
     }
+    interfaces
+        .check_served(moho_abi::INTERFACE_ID, kernel_version)
+        .map_err(|r| spawn_protocol::interface_not_served(r.declared, r.served))
 }
 
 /// **The manifest a file's bytes are endowed with, or the reply that refuses them.** Their note is
@@ -993,11 +999,37 @@ mod tests {
         );
     }
 
+    /// Bytes whose only note is of another type declare no interface, and the refusal names the
+    /// kernel's version rather than the manifest.
     #[test]
-    fn bytes_with_no_interfaces_note_run() {
+    fn bytes_with_no_interfaces_note_are_refused_as_undeclared() {
         let mut other = declaring(moho_abi::VERSION);
         other[8..12].copy_from_slice(&capability_manifest_note::VERBS.to_le_bytes());
-        assert!(judged(&image(&other)));
+        assert_eq!(
+            refusal(&image(&other), moho_abi::VERSION),
+            Err(program_table::spawn_protocol::interface_undeclared(
+                moho_abi::VERSION
+            ))
+        );
+    }
+
+    /// A note that declares only some other interface says nothing about the system calls, which
+    /// is the same gap as no note.
+    #[test]
+    fn a_note_declaring_only_another_interface_is_refused_as_undeclared() {
+        let list = [DeclaredInterface {
+            id: moho_abi::INTERFACE_ID + 1,
+            version: moho_abi::VERSION,
+        }];
+        let note = InterfacesNote::<{ note_bytes(1) }>::of::<{ descriptor_bytes(1) }>(&list)
+            .0
+            .to_vec();
+        assert_eq!(
+            refusal(&image(&note), moho_abi::VERSION),
+            Err(program_table::spawn_protocol::interface_undeclared(
+                moho_abi::VERSION
+            ))
+        );
     }
 
     #[test]

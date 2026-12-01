@@ -113,8 +113,8 @@ pub const fn refusal(error: static_elf::Error) -> &'static str {
 /// slot holds a release image), so the stick of a debug build offers no install. A debug kernel is
 /// about 7.5 MB of which 5.8 MB is DWARF, and a slot is a fixed 64 MiB (`BOOT_FILE_MAXIMUM`).
 /// `static_elf` reads program headers only, so this reads the section headers itself (ELF64,
-/// little-endian). `cargo xtask`'s release path strips with `--strip-debug`, which removes every
-/// `.debug_*` section and keeps the symbol table.
+/// little-endian). `cargo xtask`'s release path strips with `--strip-all`, which removes every
+/// `.debug_*` section and the symbol table and keeps the section headers this reads.
 pub fn carries_debug_info(elf: &[u8]) -> bool {
     fn u16_at(b: &[u8], at: usize) -> Option<usize> {
         Some(u16::from_le_bytes(b.get(at..at.checked_add(2)?)?.try_into().ok()?) as usize)

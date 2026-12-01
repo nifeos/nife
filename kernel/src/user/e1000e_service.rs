@@ -46,7 +46,7 @@ pub enum Absent {
     },
     /// The previous server is still alive, and a bring-up would reset the device under it.
     Busy,
-    /// Bring-up finished and `STATUS.LU` never rose within `e1000e::LINK_WAIT_MILLISECONDS`, so no server was
+    /// Bring-up finished and `STATUS.LU` never rose within `e1000e_ethernet::LINK_WAIT_MILLISECONDS`, so no server was
     /// started: `net_stack`'s DHCP loop has no bound and every caller blocks on its lease. Whether
     /// this is a skip or a failure is the caller's, which knows whether a link was promised.
     NoLink {
@@ -88,7 +88,7 @@ const SERVER_WINDOWS: [startup_page_contract::Window; 5] = [
     startup_page_contract::Window {
         kind: ::driver_process_contract::e1000e::DATA_PLANE_KIND,
         virtual_address: DATA_PLANE_VIRTUAL_ADDRESS,
-        pages: ::e1000e::layout::DIRECT_MEMORY_ACCESS_REGION_PAGES as u32,
+        pages: ::e1000e_ethernet::layout::DIRECT_MEMORY_ACCESS_REGION_PAGES as u32,
     },
     startup_page_contract::Window {
         kind: ::driver_process_contract::e1000e::RECEIVE_QUEUE_KIND,
@@ -134,9 +134,9 @@ pub fn start_net_server(image: &'static [u8], listen_grant: u64) -> Result<Wirin
 pub(crate) enum NotAtBoot {
     /// What [`start_net_server`] would have said.
     Absent(Absent),
-    /// An I219 or another PCH part ([`::e1000e::platform_controller_hub::is_platform_controller_hub_device`]),
+    /// An I219 or another PCH part ([`::e1000e_ethernet::platform_controller_hub::is_platform_controller_hub_device`]),
     /// left untouched while [`PCH_PROVEN_ON_SILICON`] is `false`: its bring-up runs FreeBSD's I219
-    /// passes (`partsfoundry/e1000e/src/platform_controller_hub/sequence.rs`), and a hang there
+    /// passes (`partsfoundry/e1000e_ethernet/src/platform_controller_hub/sequence.rs`), and a hang there
     /// would take xenon's prompt.
     Unproven {
         /// The PCI device id.
@@ -153,7 +153,7 @@ pub(crate) enum NotAtBoot {
 /// no link a stack that could never lease.
 pub(crate) fn start_for_boot(image: &'static [u8]) -> Result<Wiring, NotAtBoot> {
     let dev = crate::pci::find_e1000e_device().ok_or(NotAtBoot::Absent(Absent::NoController))?;
-    if ::e1000e::platform_controller_hub::is_platform_controller_hub_device(dev.device)
+    if ::e1000e_ethernet::platform_controller_hub::is_platform_controller_hub_device(dev.device)
         && !PCH_PROVEN_ON_SILICON
     {
         return Err(NotAtBoot::Unproven { device: dev.device });
@@ -206,7 +206,7 @@ fn bring_up() -> Result<crate::e1000e::Found, Absent> {
     })
 }
 
-const PLANE: usize = ::e1000e::layout::DIRECT_MEMORY_ACCESS_REGION_PAGES as usize;
+const PLANE: usize = ::e1000e_ethernet::layout::DIRECT_MEMORY_ACCESS_REGION_PAGES as usize;
 const SERVER_MAPS: usize = PLANE + 4 + NET_SERVER_STACK_PAGES as usize;
 /// The server's mappings, and how many of them it holds: the data plane, the two queue pages,
 /// BAR0's first page read/write, its stack, and last BAR0's first page read-only, held only where
@@ -231,12 +231,12 @@ fn server_maps(
     // Device-typed, because a cached or reordered tail write is a frame the device never hears of.
     maps[PLANE] = Mapping {
         va: RECEIVE_QUEUE_VIRTUAL_ADDRESS,
-        phys: bar0 + u64::from(::e1000e::RECEIVE_QUEUE_PAGE),
+        phys: bar0 + u64::from(::e1000e_ethernet::RECEIVE_QUEUE_PAGE),
         flags: Flags::user_device(),
     };
     maps[PLANE + 1] = Mapping {
         va: TRANSMIT_QUEUE_VIRTUAL_ADDRESS,
-        phys: bar0 + u64::from(::e1000e::TRANSMIT_QUEUE_PAGE),
+        phys: bar0 + u64::from(::e1000e_ethernet::TRANSMIT_QUEUE_PAGE),
         flags: Flags::user_device(),
     };
     // The device control, status, receive control and transmit control registers, which the data

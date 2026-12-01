@@ -117,7 +117,7 @@ pub(super) fn boot_virtual_io_net_device() -> Option<VirtualIoBootGrant> {
 /// driver). `None`, having said why, for a part `e1000e_service::PCH_PROVEN_ON_SILICON` holds
 /// back, a link that was down or a refused bring-up; `None` silently with no such NIC, which is
 /// every `virt` boot. With no cable in the port it costs the whole link wait
-/// (`e1000e::LINK_WAIT_MILLISECONDS`), then says `NONE`.
+/// (`e1000e_ethernet::LINK_WAIT_MILLISECONDS`), then says `NONE`.
 ///
 /// The kernel builds it, for [`boot_usb_keyboard`]'s reason, and it is the wiring every `e1000e`
 /// gate already runs. See nifeos/record:notes/progenitor-boot.md.
@@ -134,7 +134,7 @@ pub(super) fn boot_virtual_io_net_device() -> Option<VirtualIoBootGrant> {
 pub(super) fn boot_e1000e_network() -> Option<e1000e_service::Wiring> {
     use e1000e_service::{Absent, NotAtBoot};
     let image = program("net_stack")?;
-    let name = |device| ::e1000e::model_name(device).unwrap_or("an unnamed part");
+    let name = |device| ::e1000e_ethernet::model_name(device).unwrap_or("an unnamed part");
     match e1000e_service::start_for_boot(image) {
         Ok(w) => {
             crate::println!(

@@ -481,29 +481,6 @@ fn stage_ripgrep_corpus(tree: &std::path::Path) -> Result<String, String> {
     ))
 }
 
-/// **A program with no symbol table, for the disk** ([`INSTALLED_RIPGREP`]). `read_stripped` takes
-/// only the debug sections, and keeps the symbols for whoever reads the archive later; `rg` 14.1.1's
-/// are 1.7 MiB of its 4.6, which put it over `spawn_protocol::IMAGE_MAXIMUM_PAGES` (4 MiB) and the
-/// shell refused it as "larger than an image may be" (found 2026-10-07 on aarch64). Run by path,
-/// nothing reads them. Without them it is 2.7 to 2.9 MiB on all three architectures, and
-/// `--strip-all` keeps the `PT_NOTE`, since that is a loaded segment's content and not a section
-/// the tool drops.
-fn without_symbols(path: &std::path::Path, architecture: &str) -> Result<Vec<u8>, String> {
-    let objcopy = crate::host::llvm_tool("llvm-objcopy")
-        .ok_or("llvm-objcopy not found; the llvm-tools rustup component provides it")?;
-    let out = workspace_root().join(format!("target/stripped/all-{architecture}-rg"));
-    let ok = std::process::Command::new(&objcopy)
-        .arg("--strip-all")
-        .arg(path)
-        .arg(&out)
-        .status()
-        .is_ok_and(|s| s.success());
-    if !ok {
-        return Err(format!("{objcopy} --strip-all {} failed", path.display()));
-    }
-    std::fs::read(&out).map_err(|e| format!("{}: {e}", out.display()))
-}
-
 /// **`bytes` with its one manifest note's version word replaced by `version`**, for
 /// [`INSTALLED_MALFORMED_NOTE`]. The note is found by its header and owner, which
 /// `capability_manifest_note::Note::of` writes for every manifest; exactly one must be present, or the fixture
@@ -792,11 +769,7 @@ impl SeededPrograms {
             .map_err(|e| format!("could not read {}: {e}", demo.display()))?;
         let farm = format!("{architecture}-unknown-nife");
         let std_grep = read_if_built(&crate::farm::std_grep_elf(&farm), "std_grep")?;
-        let ripgrep = crate::basalt::ripgrep_elf(&farm);
-        let ripgrep = ripgrep
-            .exists()
-            .then(|| without_symbols(&ripgrep, architecture))
-            .transpose()?;
+        let ripgrep = read_if_built(&crate::basalt::ripgrep_elf(&farm), "ripgrep")?;
         let jig = read_if_built(&crate::farm::jig_elf(&farm), "jig")?;
         let std_echo = read_if_built(&crate::farm::std_echo_elf(&farm), "std_echo")?;
         Ok(Self {

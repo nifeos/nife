@@ -6,9 +6,10 @@
 # Reads `$NIFE_FUZZ_HOME/state/windows.tsv` (helpers/continuous-fuzz.sh) and writes, under
 # `$NIFE_FUZZ_HOME/out/<utc date>/`:
 #
-#   report.md      counter totals: windows, seeds run by driver, windows by status, the newest
-#                  window's time, the count and age in days of held findings, and one `Filer:` line
-#                  (below)
+#   report.md      counter totals: windows, seeds run by driver, windows by status, the lines of
+#                  windows.tsv skipped as malformed, the newest window's time, the open causes and
+#                  their held logs apart from the held logs under causes already filed, the held
+#                  directory's file count and oldest age in days, and one `Filer:` line (below)
 #   clean-ranges.tsv   driver, first seed, seeds run, commit, for every clean window. A seed replays
 #                  the same calls, so a clean range is its own corpus
 #
@@ -26,9 +27,11 @@
 # **The Filer line.** The filer (`fuzz-filer` in nifeos/fuzz-host) is a separate service, and a
 # disabled timer once left every other check green. The line gives host-local counts and times only:
 # held logs, causes, filed, parked, unfiled (causes that are not parked budget or hang causes and
-# have no advisory yet), the filer ledger's newest timestamp, whether fuzz-filer.timer is enabled and
-# when it last ran. The counts come from `fuzz-filer run --dry-run`, which reads no token and sends
-# nothing; only its closing tally is kept, and no other line of its output is copied. A value the host
+# have no advisory yet), suppressed and refused logs, held logs under open causes (`open-logs`, parked
+# or unfiled) and under filed ones (`filed-logs`), the filer ledger's newest timestamp, whether
+# fuzz-filer.timer is enabled and when it last ran. The counts come from `fuzz-filer run --dry-run`,
+# which reads no token and sends nothing; its closing tally is kept, the log counts on its parked and
+# would-file lines are summed, and no line of its output is copied. A value the host
 # cannot read is `unknown`, which helpers/fuzz-heartbeat.py fails on. NIFE_FUZZ_FILER,
 # NIFE_FUZZ_FILER_LEDGER and NIFE_FUZZ_SYSTEMCTL replace the program, the ledger path and systemctl
 # for the selftest.
@@ -76,10 +79,30 @@ mkdir -p "$out" "$state"
 
 # Columns: utc, driver, slot, first, ran, ms, status, commit. Rows are in the order the windows
 # ended, so a slot's rows after its first held one are the windows that ran after it.
-awk -F'\t' '
+#
+# A row is well formed when it has those eight fields, each of its kind (`row_ok`). Every count below
+# reads well-formed rows only, and the report says how many lines it skipped. A line that is not
+# one, such as two rows run together after a write cut short, may hold a held window's status, so it
+# withholds every slot it names (the field after each driver name) from that line on, and every slot
+# when it names none.
+row_ok='function row_ok() {
+    return NF == 8 &&
+        $1 ~ /^[0-9][0-9][0-9][0-9]-[0-9][0-9]-[0-9][0-9]T[0-9][0-9]:[0-9][0-9]:[0-9][0-9]Z$/ &&
+        ($2 == "kernel-thread" || $2 == "confined") && $3 ~ /^([0-9]+|replay)$/ &&
+        $4 ~ /^[0-9]+$/ && $5 ~ /^[0-9]+$/ && $6 ~ /^[0-9]+$/ && $7 ~ /^[a-z][a-z-]*$/ &&
+        $8 ~ /^[0-9a-f]+$/
+}'
+awk -F'\t' "$row_ok"'
+    !row_ok() {
+        named = 0
+        for (i = 1; i < NF; i++) if ($i == "kernel-thread" || $i == "confined") { held[$(i + 1)] = 1; named = 1 }
+        if (!named) all_held = 1
+        next
+    }
     $7 != "ok" && $7 != "infrastructure" { held[$3] = 1 }
-    $7 == "ok" && !($3 in held) { print $2 "\t" $4 "\t" $5 "\t" $8 }
+    $7 == "ok" && !all_held && !($3 in held) { print $2 "\t" $4 "\t" $5 "\t" $8 }
 ' "$windows" > "$out/clean-ranges.tsv"
+malformed="$(awk -F'\t' "$row_ok"' !row_ok() { n++ } END { print n + 0 }' "$windows")"
 
 held_count=0
 oldest_days=0
@@ -96,10 +119,13 @@ filer_bin="${NIFE_FUZZ_FILER:-/usr/local/bin/fuzz-filer}"
 filer_ledger="${NIFE_FUZZ_FILER_LEDGER:-/var/lib/fuzz-filer/ledger.tsv}"
 systemctl_bin="${NIFE_FUZZ_SYSTEMCTL:-systemctl}"
 
-# The filer's closing tally, "N held logs, N causes, N filed before, N parked, ..., none to file" or
-# ", N to file". Everything else the dry run prints names causes and is dropped here.
-tally="$("$filer_bin" run --dry-run 2>&1 | grep -E '^fuzz-filer: [0-9]+ held logs, ' | tail -1 || true)"
+# The filer's closing tally, "N held logs, N causes, N filed before, N parked, N suppressed,
+# N refused, none to file" or ", N to file". The dry run's other lines name causes; of them only the
+# log counts of the parked and the to-be-filed causes are summed here, and nothing else is kept.
+filer_out="$("$filer_bin" run --dry-run 2>&1 || true)"
+tally="$(printf '%s\n' "$filer_out" | grep -E '^fuzz-filer: [0-9]+ held logs, ' | tail -1 || true)"
 f_held=unknown f_causes=unknown f_filed=unknown f_parked=unknown f_unfiled=unknown
+f_suppressed=unknown f_refused=unknown f_open_logs=unknown f_filed_logs=unknown
 case "$tally" in
     *"held logs, "*" causes, "*" filed before, "*" parked, "*)
         counts="$(printf '%s\n' "$tally" | sed -E 's/^fuzz-filer: ([0-9]+) held logs, ([0-9]+) causes, ([0-9]+) filed before, ([0-9]+) parked, .*/\1 \2 \3 \4/')"
@@ -117,6 +143,24 @@ COUNTS
         fi
         ;;
 esac
+# Held logs under open causes (parked, or to be filed), and under causes an advisory already covers:
+# every held log the filer counted that it neither refused nor suppressed is under one or the other.
+n="$(printf '%s\n' "$tally" | sed -nE 's/.* ([0-9]+) suppressed, ([0-9]+) refused, .*/\1 \2/p')"
+if [ -n "$n" ] && [ "$f_unfiled" != unknown ]; then
+    f_suppressed=${n% *} f_refused=${n#* }
+    f_open_logs="$(printf '%s\n' "$filer_out" | awk '
+        /^fuzz-filer: cause [^ ]+ \([^)]*\): [0-9]+ held logs, parked:/ { sub(/.*\): /, ""); n += $1 }
+        /^fuzz-filer: would file finding [^ ]+ \(held [^)]*\) for cause [^ ]+ \([^,]*, [0-9]+ held logs\)$/ {
+            sub(/ held logs\)$/, ""); n += $NF }
+        END { print n + 0 }')"
+    f_filed_logs=$((f_held - f_refused - f_suppressed - f_open_logs))
+    [ "$f_filed_logs" -ge 0 ] || f_open_logs=unknown f_filed_logs=unknown
+fi
+if [ "$f_open_logs" = unknown ]; then
+    open_line="Open causes: unknown; the filer's tally could not be read."
+else
+    open_line="Open causes: $((f_unfiled + f_parked)) ($f_unfiled unfiled, $f_parked parked), $f_open_logs held logs. Held logs under causes already filed: $f_filed_logs."
+fi
 
 # Newest ledger line's timestamp, the first field of the last line that is not a comment.
 f_ledger=none
@@ -148,20 +192,24 @@ esac
     echo "| driver | windows | seeds run |"
     echo "|---|---:|---:|"
     for d in kernel-thread confined; do
-        awk -F'\t' -v d="$d" '$2 == d && $7 == "ok" { w++; s += $5 } END { printf "| %s | %d | %d |\n", d, w, s }' "$windows"
+        awk -F'\t' -v d="$d" "$row_ok"' row_ok() && $2 == d && $7 == "ok" { w++; s += $5 } END { printf "| %s | %d | %d |\n", d, w, s }' "$windows"
     done
     echo
     echo "Windows by status:"
     echo
     echo '```'
-    awk -F'\t' '{ n[$7]++ } END { for (k in n) printf "%s %d\n", k, n[k] }' "$windows" | sort
+    awk -F'\t' "$row_ok"' row_ok() { n[$7]++ } END { for (k in n) printf "%s %d\n", k, n[k] }' "$windows" | sort
     echo '```'
     echo
-    echo "Newest window: $(tail -1 "$windows" | cut -f1)"
+    echo "Malformed rows skipped: $malformed"
     echo
-    echo "Held findings: $held_count, oldest $oldest_days days. Their inputs are not published until the fix merges."
+    echo "Newest window: $(awk -F'\t' "$row_ok"' row_ok() { t = $1 } END { print t }' "$windows")"
     echo
-    echo "Filer: held=$f_held causes=$f_causes filed=$f_filed parked=$f_parked unfiled=$f_unfiled ledger-newest=$f_ledger timer-enabled=$f_enabled timer-last-run=$f_last"
+    echo "$open_line Inputs are not published until the fix merges."
+    echo
+    echo "Held directory: $held_count files, oldest $oldest_days days."
+    echo
+    echo "Filer: held=$f_held causes=$f_causes filed=$f_filed parked=$f_parked unfiled=$f_unfiled suppressed=$f_suppressed refused=$f_refused open-logs=$f_open_logs filed-logs=$f_filed_logs ledger-newest=$f_ledger timer-enabled=$f_enabled timer-last-run=$f_last"
 } > "$out/report.md"
 
 echo "fuzz-daily-publish: wrote $out"

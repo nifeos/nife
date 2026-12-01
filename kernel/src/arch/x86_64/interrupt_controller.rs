@@ -350,7 +350,9 @@ pub(crate) const MSI_VECTORS: u32 = SPURIOUS_VECTOR as u32 - MSI_VECTOR_BASE as 
 /// band is spent or the IOMMU's remapping table is full (aarch64 and riscv64 always answer
 /// `None`, and `kernel/src/pci.rs` uses INTx). Where the function's IOMMU unit remaps interrupts,
 /// the message names a remapping entry that holds the vector and this core as destination and that
-/// only `requester_id` may raise ([`super::iommu::remap_message`]). Elsewhere it is the
+/// only `requester_id` may raise ([`super::iommu::remap_message`]): on VT-d a remappable-format
+/// message naming a shared table's entry, on AMD-Vi `0xfee0_0000` with the vector as data, looked
+/// up in `requester_id`'s own table ([`super::amd_vi::remap_message`]). Elsewhere it is the
 /// compatibility format: `0xfee0_0000 | (local APIC id << 12)`, physical destination, and the
 /// vector as data. Either way `Fixed` delivery and edge trigger, so `enable` and a driver's
 /// `Interrupt::ACKNOWLEDGE` have nothing to do. See nifeos/record:notes/x86-port/traps.md.
@@ -391,7 +393,7 @@ pub(crate) fn is_vector_pending(vector: u32) -> bool {
 }
 
 /// The base of the local APIC's message address space, which is where an MSI write goes.
-const LOCAL_APIC_MSI_BASE: u64 = 0xfee0_0000;
+pub(crate) const LOCAL_APIC_MSI_BASE: u64 = 0xfee0_0000;
 
 /// **Is `vector` one this kernel handed out for an MSI?** **Provisional name** (milestone 215).
 /// The trap handler asks so that an MSI can

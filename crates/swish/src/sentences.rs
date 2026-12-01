@@ -194,6 +194,18 @@ pub fn write_interface_not_served(declared: u64, served: u64, out: &mut dyn FnMu
     out(b"\n");
 }
 
+/// **What the prompt says when the progenitor refuses bytes that declare no interface**
+/// ([`spawn_protocol::SPAWN_INTERFACE_UNDECLARED`], ruled 2026-12-01 UTC). `served` is the reply's
+/// word 1, the kernel's `moho_abi` version, printed as its breaking and additions parts: the bytes
+/// name no version to compare, so the kernel's is the one a rebuild targets.
+///
+/// Name: provisional, minted 2026-12-01 (UTC) by lane/spawn-interface-undeclared.
+pub fn write_interface_undeclared(served: u64, out: &mut dyn FnMut(&[u8])) {
+    out(b"  refused: declares no interface; this kernel serves ");
+    write_version(served, out);
+    out(b"\n");
+}
+
 /// A `moho_abi` version word as `breaking.additions`.
 fn write_version(word: u64, out: &mut dyn FnMut(&[u8])) {
     write_num(word >> 16 & 0xFFFF, out);

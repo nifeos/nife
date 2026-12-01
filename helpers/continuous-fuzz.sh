@@ -48,7 +48,9 @@
 # untriaged by definition. Its log moves to `$state/held/`, mode 700, and nothing here ever
 # publishes or prints that directory's contents. The daily job reports only the count and the ages.
 # A window that fails to build, or fails without any of those signs, is infrastructure: it backs off,
-# and after five in a row the supervisor exits non-zero so systemd restarts it.
+# and after five in a row the supervisor exits non-zero so systemd restarts it. So is a window whose
+# seed range is not one (`valid_range`): `sweep` refuses to build it, and a guest that panics because
+# it could not parse the range it was built with is not held (`range_refused`).
 #
 # **A stop is not a failure.** TERM (or INT) to the supervisor, which is what `systemctl stop` sends,
 # ends it with status 0 once every worker and the bounded runs under it have ended. The supervisor
@@ -59,6 +61,8 @@
 # ends with 0 and the supervisor leaves through its own trap.
 #
 # **The disk is bounded.** Before each window, and before each look at main, the supervisor checks the free space on the filesystem holding `$NIFE_FUZZ_HOME`. Below
+# `append_row`, `valid_range` and `range_refused`: provisional, minted 2026-12-01 (UTC) by lane
+# lane/fuzz-loop-rows-seeds-headline. No architect has ruled on them.
 # `NIFE_FUZZ_FREE_FLOOR_GIGABYTES` (default 20) no window starts and main is not followed; the
 # supervisor writes one line when the space drops below the floor and one when it is back, and the
 # slots wait without logging. Each slot's `target/` is cleared before its first build with a newer
@@ -70,7 +74,8 @@
 #   work/<slot>/            the slot's worktree
 #   state/next-<slot>       the next first seed for the slot, replaced by rename (`write_seed`). A
 #                           slot whose file is empty or not a number stops and writes no row.
-#   state/windows.tsv       one row per window: utc, driver, slot, first, ran, ms, status, commit.
+#   state/windows.tsv       one row per window: utc, driver, slot, first, ran, ms, status, commit,
+#                           each appended whole under a lock (`append_row`).
 #                           status is ok, infrastructure, or one of the held classes: held-finding (a
 #                           replay line), held-crash (a panic), held-hang (the bound), held-budget-expired
 #                           (a wait ran out its tick budget, with or without a replay line).
@@ -81,6 +86,8 @@
 # Name: provisional, minted 2026-11-01 (UTC) by lane/continuous-fuzzing-host. calef has not ruled on it.
 # `--write-seed`, `write_seed`, `read_seed`, `park` and the status word `refused`: provisional, minted
 # 2026-11-23 (UTC) by lane maintainer/fuzz-supervisor-empty-seed. No architect has ruled on them.
+# `append_row`, `valid_range` and `range_refused`: provisional, minted 2026-12-01 (UTC) by lane
+# lane/fuzz-loop-rows-seeds-headline. No architect has ruled on them.
 # `NIFE_FUZZ_FREE_FLOOR_GIGABYTES`, `NIFE_FUZZ_TARGET_CAP_GIGABYTES`, `--has-room`, `--bound-target`,
 # `has_room`, `bound_target` and `state/toolchain-<slot>`: provisional, minted 2026-11-23 (UTC) by lane
 # fuzz-host-disk-bound. No architect has ruled on them.
@@ -294,6 +301,51 @@ read_seed() {
     echo "$seed"
 }
 
+# Append the row $1 (no newline) to `state/windows.tsv` as one whole line, or leave the file as it
+# was. Four slots append to the one file. A plain `>>` wrote a row in pieces when the disk was full
+# (2026-11-20), and the next slot's row then landed on the end of the unterminated piece, so the file
+# held lines like a status field running into the next row's time. Here the row is written under an
+# exclusive lock on the file (flock, released when the process ends, so a killed slot leaves no stale
+# lock); a file whose last byte is not a newline gets one first, so a piece left by an older writer
+# stays a line of its own that readers skip; and a write that fails partway is cut back to the size
+# the file had. Returns non-zero, with Python's message on stderr, when the row could not be written.
+append_row() {
+    python3 -I -c '
+import fcntl, os, sys
+path, data = sys.argv[1], sys.argv[2].encode() + b"\n"
+fd = os.open(path, os.O_RDWR | os.O_APPEND | os.O_CREAT, 0o644)
+try:
+    fcntl.flock(fd, fcntl.LOCK_EX)
+    size = os.fstat(fd).st_size
+    if size and os.pread(fd, 1, size - 1) != b"\n":
+        data = b"\n" + data
+    try:
+        done = 0
+        while done < len(data):
+            done += os.write(fd, data[done:])
+    except OSError:
+        os.ftruncate(fd, size)
+        raise
+finally:
+    os.close(fd)
+' "$state/windows.tsv" "$1"
+}
+
+# Return 0 when `$1:$2` is a seed range a driver accepts: two decimal numbers, the count above zero.
+# The drivers parse the range at build time and panic on a bad one, which is a fault of this
+# script's state and not of the kernel, so no window starts from one.
+valid_range() {
+    case "$1:$2" in
+        :* | *: | *[!0-9:]* | *:*:*) return 1 ;;
+    esac
+    [ "$2" -gt 0 ]
+}
+
+# The line a driver panics with when its seed range does not parse
+# (`sweep` in system_tests/src/user/system_call_fuzzer_tests.rs and confined_fuzzer_tests.rs; the
+# selftest checks this pattern against both). `classify` reads such a panic as infrastructure.
+range_refused='NIFE_[A-Z_]*_FUZZ_SEEDS(: a bad (first seed|count)| is <first>:<count>)'
+
 # Read a window's verdict from its log and exit status, and set `status`, `ran` and `next`.
 classify() {
     log="$1"
@@ -320,6 +372,9 @@ classify() {
         [ "$ran" -gt 0 ] || next=$((first + 1))
     elif [ "$rc" -eq 125 ]; then
         status=infrastructure
+    elif grep -q -E "$range_refused" "$log"; then
+        # The guest refused the seed range the build baked in, before any seed ran: no finding.
+        status=infrastructure
     elif grep -q "^continuous-fuzz: $bound_ran_out " "$log"; then
         status=held-hang
     elif grep -q "^continuous-fuzz: $early_stop " "$log"; then
@@ -345,6 +400,10 @@ sweep() {
         set -- "$@" $(driver_test "$2")
         filter="$6"
         var="$7"
+        valid_range "$3" "$4" || {
+            echo "continuous-fuzz: refusing to build: the seed range '$3:$4' is not <first>:<count> with a count above zero"
+            exit 125
+        }
         # Build once. The archive does not depend on the range; the system test image does, because
         # the range and the filter are baked in at build time.
         "$root/helpers/qemu-bounded.sh" "$build_bound" cargo xtask initial-ramdisk-x86 || exit 125
@@ -415,9 +474,9 @@ window() {
 
     recorded=1
     write_seed "$slot" "$next" || recorded=0
-    printf '%s\t%s\t%s\t%s\t%s\t%s\t%s\t%s\n' \
-        "$(date -u +%Y-%m-%dT%H:%M:%SZ)" "$driver" "$slot" "$first" "$ran" "$ms" "$status" "$commit" \
-        >> "$state/windows.tsv"
+    append_row "$(printf '%s\t%s\t%s\t%s\t%s\t%s\t%s\t%s' \
+        "$(date -u +%Y-%m-%dT%H:%M:%SZ)" "$driver" "$slot" "$first" "$ran" "$ms" "$status" "$commit")" \
+        || echo "continuous-fuzz: slot $slot: could not record the window's row in state/windows.tsv; the file keeps the rows it had" >&2
     case "$status" in
         held-*) mv "$log" "$state/held/" ;;
         ok) ls -t "$home/logs/$slot"/*.log 2>/dev/null | tail -n +21 | xargs -r rm -f ;;
@@ -504,6 +563,21 @@ if [ "${1:-}" = --write-seed ]; then
     [ $# -eq 3 ] || { echo "usage: $0 --write-seed SLOT SEED" >&2; exit 2; }
     mkdir -p "$state"
     write_seed "$2" "$3"
+    exit
+fi
+
+if [ "${1:-}" = --valid-range ]; then
+    # Whether `sweep` would build the range FIRST:COUNT; the selftest tries the ones it refuses.
+    [ $# -eq 3 ] || { echo "usage: $0 --valid-range FIRST COUNT" >&2; exit 2; }
+    valid_range "$2" "$3"
+    exit
+fi
+
+if [ "${1:-}" = --append-row ]; then
+    # Append one row to state/windows.tsv as a window does; the selftest runs several at once.
+    [ $# -eq 2 ] || { echo "usage: $0 --append-row ROW" >&2; exit 2; }
+    mkdir -p "$state"
+    append_row "$2"
     exit
 fi
 

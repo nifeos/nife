@@ -117,7 +117,7 @@ compositor = { version = "0.1.0", path = "../crates/compositor" }
 cpu_set = { version = "0.1.0", path = "../crates/cpu_set" }
 current_cpu_contract = { version = "0.1.0", path = "../crates/current_cpu_contract" }
 # Where each device-driver process finds its windows, and the spawn words each one receives: the
-# process layout around the device crates (`e1000e`, `designware_ethernet`,
+# process layout around the device crates (`e1000e`, `designware_ethernet_quality_of_service`,
 # `designware_mobile_storage`, `extensible_host_controller_interface`,
 # `non_volatile_memory_express`), which those crates leave to nife (milestone 857 (crates released
 # on their own)).
@@ -188,8 +188,8 @@ pci_configuration_space = { version = "0.1.0", git = "https://github.com/partsfo
 # The `e1000e` NIC family's register map, descriptors and ring logic (milestone 494 (a driver for the
 # network card a PC actually has)): the kernel resets the device and programs the rings' bases from
 # it. The `Handoff` it gives `net_stack` is `driver_process_contract`'s. Same split as `pci` above.
-e1000e = { version = "0.1.0-pre.5", git = "https://github.com/partsfoundry/e1000e", rev = "825c82306f0113b2c58f576a7ba2e0af93ac4f51" }
-# The bus address the device crates (`e1000e`, `designware_ethernet`) ask a DMA region for: one
+e1000e_ethernet = { version = "0.1.0-pre.5", git = "https://github.com/partsfoundry/e1000e_ethernet", rev = "adf0ede5a889da02a00322c0f5dfe4040dc5d169" }
+# The bus address the device crates (`e1000e`, `designware_ethernet_quality_of_service`) ask a DMA region for: one
 # type, so a processor or physical address cannot stand in for it.
 memory_address_kinds = { version = "0.1.0", git = "https://github.com/partsfoundry/memory_address_kinds", rev = "15bc377ed2e6abf1d6ecefaaddfb3003a3a23f90" }
 # The xHCI half of the USB keyboard (milestone 242 (USB host and HID)): the register window the
@@ -230,7 +230,7 @@ memory_regions = { version = "0.1.0", path = "../crates/memory_regions" }
 # *grants* a net server its listen ports, so it packs the grant with the same `listen_grant` the
 # server checks against rather than open-coding the layout of a word two programs must agree on.
 socket_contract = { version = "0.1.0", path = "../crates/socket_contract" }
-generational_table = { version = "0.1.0-pre.7", git = "https://github.com/partsfoundry/generational_table", rev = "bbf46ac44d15f44c0f61b271ab0bacf0bb108ed6" }
+generational_table = "0.1.0"
 # The lock under `InterruptSafeMutualExclusionLock`: an Acquire compare-exchange and a Release store, written in
 # the
 # tree so loom can check them, the fourth retrofit of work_steal_slot's move. Its `unsafe` and what

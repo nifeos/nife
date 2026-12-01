@@ -983,7 +983,7 @@ pub(crate) fn scope_of(rid: u32) -> crate::iommu::Scope {
     }
 }
 
-/// **Does every VT-d unit that is up remap interrupts?** `None` when no unit is up, which is a
+/// **Does every VT-d or AMD-Vi unit that is up remap interrupts?** `None` when no unit is up, which is a
 /// different answer from "a unit that does not". Every unit, because a unit that does not leaves
 /// its own devices' messages unremapped. The confinement tests ask it before they forge a message.
 ///
@@ -991,7 +991,7 @@ pub(crate) fn scope_of(rid: u32) -> crate::iommu::Scope {
 #[cfg_attr(not(test), allow(dead_code))]
 pub(crate) fn interrupt_remapping_enabled() -> Option<bool> {
     if super::amd_vi::is_active() {
-        return Some(false);
+        return super::amd_vi::interrupt_remapping_enabled();
     }
     let g = IOMMU.lock();
     let mut any = false;
@@ -1018,7 +1018,7 @@ pub(crate) fn remap_message(
     destination: u8,
 ) -> Result<Option<MsiTarget>, &'static str> {
     if super::amd_vi::is_active() {
-        return Ok(None);
+        return super::amd_vi::remap_message(rid, vector, destination);
     }
     // Before the lock: `owner_index` reads configuration space.
     let Some(i) = owner_index(rid) else {
@@ -1057,7 +1057,7 @@ pub(crate) fn remap_io_apic_line(
     level: bool,
 ) -> Result<Option<u64>, &'static str> {
     if super::amd_vi::is_active() {
-        return Ok(None);
+        return super::amd_vi::remap_io_apic_line(vector, destination, active_low, level);
     }
     let mut g = IOMMU.lock();
     let Units {
@@ -1568,7 +1568,7 @@ mod proofs {
 }
 
 #[cfg(test)]
-mod tests {
+pub(super) mod tests {
     use super::*;
 
     /// **Interrupt remapping is on in every unit whose hardware and platform offer it, and off in
@@ -1631,7 +1631,7 @@ mod tests {
     /// remappable format, so the address carries no vector at all.
     #[test_case]
     fn a_granted_message_names_an_entry_bound_to_its_requester() {
-        if interrupt_remapping_enabled() != Some(true) {
+        if super::super::amd_vi::is_active() || interrupt_remapping_enabled() != Some(true) {
             crate::testing::skip!("no VT-d unit remaps interrupts on this machine");
         }
         let Some(d) = crate::pci::find_block_device() else {
@@ -1680,7 +1680,7 @@ mod tests {
     }
 
     /// One MSI-X table entry's address and data, read or written as the device sees them.
-    fn read_message(entry: u64) -> (u64, u32) {
+    pub(in crate::arch::x86_64) fn read_message(entry: u64) -> (u64, u32) {
         // SAFETY: `entry` is an MSI-X table entry inside a placed BAR, which the direct map covers
         // device-typed; the first three words are its address and data.
         unsafe {
@@ -1692,7 +1692,7 @@ mod tests {
             )
         }
     }
-    fn write_message(entry: u64, address: u64, data: u32) {
+    pub(in crate::arch::x86_64) fn write_message(entry: u64, address: u64, data: u32) {
         // SAFETY: as `read_message`.
         unsafe {
             let p = phys_to_virt(entry) as *mut u32;
@@ -1705,7 +1705,7 @@ mod tests {
     /// Whether `vector` lands within a bounded wait: the message follows the request's
     /// completion, possibly on another host thread, so one read could miss a message that
     /// lands, and a refusal is only believed after the whole wait.
-    fn vector_pends_within_wait(vector: u32) -> bool {
+    pub(in crate::arch::x86_64) fn vector_pends_within_wait(vector: u32) -> bool {
         (0..200_000).any(|_| {
             core::hint::spin_loop();
             super::super::interrupt_controller::is_vector_pending(vector)
@@ -1728,7 +1728,7 @@ mod tests {
     /// metal (nifeos/record:notes/iommu/interrupt-remapping.md); a guest says which it is in `CPUID.1:ECX[31]`.
     #[test_case]
     fn a_message_forged_from_another_devices_grant_is_refused() {
-        if interrupt_remapping_enabled() != Some(true) {
+        if super::super::amd_vi::is_active() || interrupt_remapping_enabled() != Some(true) {
             crate::testing::skip!("no VT-d unit remaps interrupts on this machine");
         }
         // Quiesce first: finding a disk brings it up again, which grants it a fresh vector and
