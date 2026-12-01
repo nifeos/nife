@@ -98,6 +98,7 @@ updates:
       - "/tools/glyph_atlas_generator"
       - "/tools/ext4_oracle"
       - "/tools/ext4_oracle_fuzz"
+      - "/crates/rsext4_volume"
       - "/tools/host_reordering_litmus"
       - "/tools/jh7110_entropy_board_check"
     schedule:

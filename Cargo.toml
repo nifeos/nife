@@ -129,6 +129,8 @@ members = [
 # every directory in the tree that is a package and is not ours to build in the ordinary way. A
 # crate that is to leave for a repository of its own keeps its fuzz targets in its own `fuzz/`
 # directory, so they leave with it; each of those is excluded here for the same reason.
+# `crates/rsext4_volume` links `rsext4`, which no shipping lockfile may hold, so it is a workspace
+# root of its own, as tools/ext4_oracle is (deny.toml has the rule).
 exclude = [
     "vendor/redoxfs",
     "vendor/talc",
@@ -138,6 +140,7 @@ exclude = [
     "crates/master_boot_record/fuzz",
     "crates/domain_name_resolution_contract/fuzz",
     "tools/ext4_oracle_fuzz",
+    "crates/rsext4_volume",
 ]
 
 # Shared package metadata. Each member opts in with `license.workspace = true`, so the

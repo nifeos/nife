@@ -1,7 +1,9 @@
 //! **An `rsext4` mount as `ext4_server`'s [`Volume`]**, over any block device the server can read.
-//! The server path (`bin/ext4_oracle_server.rs`) serves an image file through it, and the ext4
-//! fuzz targets (`tools/ext4_oracle_fuzz`) serve the generated corpus through it, so the two judge
-//! the same adapter. The server write path (`bin/ext4_oracle_server_write.rs`) mounts it writable.
+//! The oracle's server path (`tools/ext4_oracle`, `bin/ext4_oracle_server.rs`) serves an image
+//! file through it, the ext4 fuzz targets (`tools/ext4_oracle_fuzz`) serve the generated corpus
+//! through it, and the test-only server program (`ext4_server_program`) serves a virtio disk
+//! through it under QEMU, so all three judge the same adapter. The oracle's write path
+//! (`bin/ext4_oracle_server_write.rs`) and the server program mount it writable.
 //!
 //! The device is read and written as the block capability serves one, in whole 4,096-byte blocks,
 //! through [`Sectors`], which asks the device its logical block size once
@@ -10,12 +12,25 @@
 //! [`mount_writable`] mounts read-write, replaying the journal, and refuses a device whose sectors
 //! do not take writes.
 //!
-//! This module is the one place `rsext4` meets `ext4_server`: the crate links no ext4 code, and
-//! `rsext4` stays host-only in this tool (ruled on pull request #3639, 2026-11-16 UTC).
+//! This crate is the one place `rsext4` meets `ext4_server`: that crate links no ext4 code. It is
+//! `no_std` with `alloc`, so the program that runs it on target links the same adapter the host
+//! tools judge. `rsext4` reaches only host tools and test images (ruled on pull request #3639,
+//! 2026-11-16 UTC, and for a test-only QEMU image on 2026-11-28 UTC): this crate is in the
+//! ext4-oracle test package, and `deny.toml` names it among `rsext4`'s wrappers.
 //!
-//! Name: provisional, minted 2026-11-26 (UTC) by lane/ext4-fuzz-rotation. calef names files.
-use std::cell::Cell;
-use std::rc::Rc;
+//! Name: provisional, minted 2026-11-26 (UTC) by lane/ext4-fuzz-rotation as the oracle's
+//! `volume` module; the crate name is provisional, minted 2026-12-01 (UTC) by
+//! lane/190-ext4-server-qemu. calef names crates.
+
+#![no_std]
+
+extern crate alloc;
+
+use alloc::format;
+use alloc::rc::Rc;
+use alloc::string::String;
+use alloc::vec::Vec;
+use core::cell::Cell;
 
 use ext4_server::{
     BlockDevice, DirectoryEntry, ErrorNumber, NodeId, NodeKind, NodeStatus, Removed, Sectors,
@@ -25,7 +40,21 @@ use file_system_contract::directory;
 use rsext4::error::Ext4Result;
 use rsext4::*;
 
-use crate::namespace;
+/// The prefix an attribute's name carries in its namespace, or its whole name for the two POSIX
+/// access-control lists, which have no name of their own.
+///
+/// Name: provisional, minted 2026-11-26 (UTC) by milestone/190-ext4-server-read-only.
+pub fn namespace(attribute_namespace: XattrNamespace) -> String {
+    match attribute_namespace {
+        XattrNamespace::User => "user.".into(),
+        XattrNamespace::Trusted => "trusted.".into(),
+        XattrNamespace::Security => "security.".into(),
+        XattrNamespace::System => "system.".into(),
+        XattrNamespace::PosixAclAccess => "system.posix_acl_access".into(),
+        XattrNamespace::PosixAclDefault => "system.posix_acl_default".into(),
+        other => format!("{other:?}."),
+    }
+}
 
 /// **Mount `blocks` read-only, with journal replay off**, as the server's volume, or the error
 /// `rsext4` refuses the mount with. `Ext4Error::io` when the device answers its logical block

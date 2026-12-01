@@ -2237,6 +2237,9 @@ jobs:
   # boots no guest. The corpus, `debugfs` and `e2fsck` run natively on every leg; only the code
   # under test changes architecture.
   #
+  # The adapter from `rsext4` to the server's volume is a crate of its own (crates/rsext4_volume),
+  # linted here on every leg.
+  #
   # The ext4 fuzz targets (tools/ext4_oracle_fuzz) link the same adapter and `rsext4`, so their
   # clippy runs here too, once, on the x86_64 leg and for the host; `script/fuzz` runs the targets
   # themselves in the `fuzz-shard` rotation.
@@ -2298,7 +2301,7 @@ jobs:
           BASE_SHA: ${{ github.event.pull_request.base.sha || github.event.merge_group.base_sha }}
         run: |
           case "${{ github.event_name }}" in pull_request | merge_group) ;; *) exit 0 ;; esac
-          if git diff --quiet "$BASE_SHA" HEAD -- tools/ext4_oracle tools/ext4_oracle_fuzz crates/ext4_server crates/write_log_damage .github/workflows/ci.yml; then
+          if git diff --quiet "$BASE_SHA" HEAD -- tools/ext4_oracle tools/ext4_oracle_fuzz crates/rsext4_volume crates/ext4_server crates/write_log_damage .github/workflows/ci.yml; then
               echo "skip=true" >> "$GITHUB_OUTPUT"
               echo "==> ext4-read-oracle: nothing the oracle builds or reads changed"
           fi
@@ -2319,6 +2322,7 @@ jobs:
         name: Lint and test the reader and the writer
         run: |
           cargo clippy --locked --manifest-path tools/ext4_oracle/Cargo.toml --target ${{ matrix.target }} --all-targets -- -D warnings
+          cargo clippy --locked --manifest-path crates/rsext4_volume/Cargo.toml --target ${{ matrix.target }} --all-targets -- -D warnings
           if [ "${{ matrix.arch }}" = x86_64 ]; then
               cargo clippy --locked --manifest-path tools/ext4_oracle_fuzz/Cargo.toml --all-targets -- -D warnings
           fi
