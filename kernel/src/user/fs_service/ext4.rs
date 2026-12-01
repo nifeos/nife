@@ -15,6 +15,8 @@ use super::*;
 ///
 /// `ready` carries two messages in sequence: the server's readiness word once the volume is
 /// mounted, then, after the stop, whether the unmount left it clean.
+///
+/// Name: provisional, minted 2026-12-01 (UTC) by lane/190-ext4-server-qemu.
 #[cfg_attr(not(any(test, feature = "system_tests")), allow(dead_code))]
 pub struct Ext4Run {
     pub blk_ready: RendezvousId,
@@ -35,6 +37,8 @@ const EXT4_SLOT: usize = 3;
 const EXT4_WORKLOAD_ROLE: u64 = 15;
 
 /// Is the ext4 leg's disk attached to this boot?
+///
+/// Name: provisional, minted 2026-12-01 (UTC) by lane/190-ext4-server-qemu.
 #[cfg_attr(not(any(test, feature = "system_tests")), allow(dead_code))]
 pub fn is_ext4_disk_present() -> bool {
     crate::virtual_io::find_block_device_n(EXT4_DISK_INDEX).is_some()
@@ -42,6 +46,8 @@ pub fn is_ext4_disk_present() -> bool {
 
 /// Wire the ext4 disk: a block server on it, the ext4 server program on that, and the workload
 /// client on the server. `None` when the disk is absent.
+///
+/// Name: provisional, minted 2026-12-01 (UTC) by lane/190-ext4-server-qemu.
 #[cfg_attr(not(any(test, feature = "system_tests")), allow(dead_code))]
 pub fn start_ext4(
     blk_image: &'static [u8],
@@ -93,6 +99,8 @@ pub fn start_ext4(
 
 /// Tell the server to unmount and exit: a message on its file endpoint that carries no Reply,
 /// which no client of the contract can send. Its answer arrives on [`Ext4Run::ready`].
+///
+/// Name: provisional, minted 2026-12-01 (UTC) by lane/190-ext4-server-qemu.
 #[cfg_attr(not(any(test, feature = "system_tests")), allow(dead_code))]
 pub fn stop_ext4(run: &Ext4Run) {
     crate::sched::ipc_send(run.file_ep, [0, 0, 0]);
