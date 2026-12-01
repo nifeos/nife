@@ -548,8 +548,9 @@ source = "git+https://github.com/partsfoundry/extensible_host_controller_interfa
 
 [[package]]
 name = "file_allocation_table"
-version = "0.1.0-pre.4"
-source = "git+https://github.com/partsfoundry/file_allocation_table?rev=7dd0ffbc41829571fdd45bb0230041c5dcc52893#7dd0ffbc41829571fdd45bb0230041c5dcc52893"
+version = "0.1.0"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "b99810164dcf21895cef8cf797bb50075a8c24032ae77ef500ecf76640a9509d"
 
 [[package]]
 name = "file_system_contract"
