@@ -68,6 +68,10 @@ use user_mode_runtime::{
 };
 use video_terminal::keymap::{EV_KEY, Keyboard};
 
+#[cfg(feature = "xhci_port_probe")]
+#[path = "usb_keyboard_probe.rs"]
+mod probe;
+
 /// Capability slots, by convention with `kernel/src/user/usb_keyboard_service.rs`.
 #[doc(alias = "irq")]
 const INTERRUPT: u64 = 0;
@@ -180,6 +184,8 @@ struct Host {
     found: Option<(u16, u16, u8)>,
     last: BootReport,
     keys: Keyboard,
+    #[cfg(feature = "xhci_port_probe")]
+    probe: probe::Counts,
 }
 
 fn deadline(milliseconds: u64) -> u64 {
@@ -263,6 +269,10 @@ impl Host {
         self.set_reg64(
             self.capabilities
                 .interrupter(registers::EVENT_RING_DEQUEUE_POINTER_REGISTER),
+            self.events.dequeue_pointer() | registers::EVENT_RING_DEQUEUE_POINTER_BUSY,
+        );
+        #[cfg(feature = "xhci_port_probe")]
+        self.probe_event_ring(
             self.events.dequeue_pointer() | registers::EVENT_RING_DEQUEUE_POINTER_BUSY,
         );
         let e = Event::decode(t);
@@ -416,6 +426,8 @@ impl Host {
                 }
                 completion::SUCCESS | completion::SHORT_PACKET => {}
                 code => {
+                    #[cfg(feature = "xhci_port_probe")]
+                    Host::probe_transfer_failed(setup, code);
                     // A stall halts the endpoint; until it is reset and its ring moved past what
                     // the failed transfer left, nothing else on endpoint 0 runs.
                     self.recover(slot, 1, true)?;
@@ -427,13 +439,23 @@ impl Host {
 
     /// Reset a halted endpoint and point it at the ring's next free entry.
     fn recover(&mut self, slot: u8, dci: u8, control: bool) -> Result<(), Fail> {
-        self.command(TransferRequestBlock::reset_endpoint(slot, dci))?;
+        let reset = self.command(TransferRequestBlock::reset_endpoint(slot, dci));
+        #[cfg(feature = "xhci_port_probe")]
+        Host::probe_recovery(
+            probe::ControlStallStep::ResetEndpoint,
+            &reset,
+            u64::from(slot) | u64::from(dci) << 8,
+        );
+        reset?;
         let pointer = if control {
             self.control.dequeue_pointer()
         } else {
             self.interrupt.dequeue_pointer()
         };
-        self.command(TransferRequestBlock::set_dequeue(pointer, slot, dci))?;
+        let moved = self.command(TransferRequestBlock::set_dequeue(pointer, slot, dci));
+        #[cfg(feature = "xhci_port_probe")]
+        Host::probe_recovery(probe::ControlStallStep::SetDequeue, &moved, pointer);
+        moved?;
         Ok(())
     }
 
@@ -469,6 +491,8 @@ impl Host {
                 return Err((BringUpStep::PortNotEnabled, sc));
             }
         }
+        #[cfg(feature = "xhci_port_probe")]
+        self.probe_connect(port_number, 2);
         let speed = port::speed_of(self.reg(portsc));
         let Some(packet0) = port::default_control_packet(speed) else {
             return Err((BringUpStep::UnknownSpeed, speed.into()));
@@ -504,6 +528,8 @@ impl Host {
             self.phys(direct_memory_access::INTERRUPT_RING),
             direct_memory_access::RING_ENTRIES,
         );
+        #[cfg(feature = "xhci_port_probe")]
+        self.probe_new_device();
         mapped(&DMA).write_volatile::<u64>(
             direct_memory_access::DEVICE_CONTEXT_ARRAY * PAGE_BYTES + 8 * u64::from(slot),
             self.phys(direct_memory_access::DEVICE_CONTEXT),
@@ -568,6 +594,8 @@ impl Host {
         // which `transfer` waited for and fenced; nothing writes it until the next transfer.
         let device = DeviceDescriptor::parse(&unsafe { control_buffer().as_slice() }[..n])
             .map_err(|_| (BringUpStep::BadDeviceDescriptor, n as u32))?;
+        #[cfg(feature = "xhci_port_probe")]
+        self.probe_control_stall(slot);
 
         let n = self.transfer(
             slot,
@@ -647,6 +675,8 @@ impl Host {
         )
         .is_some()
         {
+            #[cfg(feature = "xhci_port_probe")]
+            self.probe_interrupt_ring(k);
             self.ring_doorbell(k.slot, u32::from(k.dci));
         }
     }
@@ -719,6 +749,8 @@ impl Host {
             found: None,
             last: BootReport::RELEASED,
             keys: Keyboard::new(),
+            #[cfg(feature = "xhci_port_probe")]
+            probe: probe::Counts::new(),
         };
         host.halt_and_reset(h.direct_memory_access_pages)?;
         host.lay_out();
@@ -882,7 +914,10 @@ impl Host {
     /// answer: a device that arrives later is attached from its connect change, in
     /// [`Host::service_ports`].
     fn settle_ports(&self) -> bool {
-        self.hold_still(&|h: &Host| h.connections())
+        let settled = self.hold_still(&|h: &Host| h.connections());
+        #[cfg(feature = "xhci_port_probe")]
+        self.probe_debounced(0);
+        settled
     }
 
     /// **Debounce one port** whose connect change just arrived, as Linux's hub driver does before
@@ -896,29 +931,41 @@ impl Host {
             }
             bits
         };
-        self.hold_still(&only) && self.port_status(n) & port::CONNECTED != 0
+        let held = self.hold_still(&only);
+        #[cfg(feature = "xhci_port_probe")]
+        self.probe_debounced(n);
+        held && self.port_status(n) & port::CONNECTED != 0
     }
 
     /// Read `read` every [`port::DEBOUNCE_STEP_MILLISECONDS`] until [`port::PortDebounce`] says it held still
     /// (`true`) or gave up (`false`).
     fn hold_still(&self, read: &dyn Fn(&Host) -> port::Connections) -> bool {
-        let mut settle = port::PortDebounce::new(
-            monotonic_nanoseconds() / NANOSECONDS_PER_MILLISECOND,
-            read(self),
-        );
+        let began = monotonic_nanoseconds() / NANOSECONDS_PER_MILLISECOND;
+        let first = read(self);
+        let mut settle = port::PortDebounce::new(began, first);
+        #[cfg(feature = "xhci_port_probe")]
+        let (mut previous, mut bounces, mut samples) = (first, 0u16, 0u16);
         loop {
             let end = deadline(port::DEBOUNCE_STEP_MILLISECONDS);
             while !past(end) {
                 core::hint::spin_loop();
             }
-            match settle.sample(
-                monotonic_nanoseconds() / NANOSECONDS_PER_MILLISECOND,
-                read(self),
-            ) {
-                port::DebounceVerdict::Pending => {}
-                port::DebounceVerdict::Settled => return true,
-                port::DebounceVerdict::TimedOut => return false,
+            let now = monotonic_nanoseconds() / NANOSECONDS_PER_MILLISECOND;
+            let seen = read(self);
+            #[cfg(feature = "xhci_port_probe")]
+            {
+                samples = samples.saturating_add(1);
+                bounces = bounces.saturating_add(u16::from(seen != previous));
+                previous = seen;
             }
+            let held = match settle.sample(now, seen) {
+                port::DebounceVerdict::Pending => continue,
+                port::DebounceVerdict::Settled => true,
+                port::DebounceVerdict::TimedOut => false,
+            };
+            #[cfg(feature = "xhci_port_probe")]
+            self.probe_hold_still(held, bounces, samples, now - began);
+            return held;
         }
     }
 
@@ -950,6 +997,8 @@ impl Host {
                 continue;
             }
             connected += 1;
+            #[cfg(feature = "xhci_port_probe")]
+            self.probe_connect(n, 0);
             if self.keyboard.is_some() {
                 continue;
             }
@@ -972,6 +1021,10 @@ impl Host {
             let changed = sc & port::CHANGES;
             if changed != 0 {
                 self.set_reg(at, port::write_value(sc, changed));
+            }
+            #[cfg(feature = "xhci_port_probe")]
+            if sc & port::CONNECTED != 0 && changed & port::CONNECT_CHANGE != 0 {
+                self.probe_connect(n, 1);
             }
             match self.keyboard {
                 Some(k) if k.port == n && sc & port::CONNECTED == 0 => {
@@ -1129,6 +1182,8 @@ fn start(arg0: u64, arg1: u64, arg2: u64) -> ! {
             exit();
         }
     };
+    #[cfg(feature = "xhci_port_probe")]
+    host.probe_bring_up();
     let settled = host.settle_ports();
     let (connected, refused) = host.scan();
     match (host.keyboard, host.found) {
