@@ -178,6 +178,29 @@ pub fn image_refusal_sentence(r: program_table::ImageRefusal) -> &'static [u8] {
 pub const REFUSED_BY_MANIFEST_SENTENCE: &[u8] =
     b"  refused: the progenitor read those bytes' own manifest, and it does not allow this line\n";
 
+/// **What the prompt says when the progenitor refuses bytes built for an interface this kernel
+/// does not serve** ([`spawn_protocol::SPAWN_INTERFACE_NOT_SERVED`], ruled 2026-11-30 UTC).
+/// `declared` and `served` are the reply's words 1 and 2, the bytes' `moho_abi` version and the
+/// kernel's, each printed as its breaking and additions parts. It names both, because the person's
+/// fix is a rebuild against the kernel's version, and the manifest sentence sent them to the wrong
+/// note.
+///
+/// Name: provisional, minted 2026-11-30 (UTC) by lane/spawn-interface-refusal.
+pub fn write_interface_not_served(declared: u64, served: u64, out: &mut dyn FnMut(&[u8])) {
+    out(b"  refused: built for interface ");
+    write_version(declared, out);
+    out(b", this kernel serves ");
+    write_version(served, out);
+    out(b"\n");
+}
+
+/// A `moho_abi` version word as `breaking.additions`.
+fn write_version(word: u64, out: &mut dyn FnMut(&[u8])) {
+    write_num(word >> 16 & 0xFFFF, out);
+    out(b".");
+    write_num(word & 0xFFFF, out);
+}
+
 /// What the prompt says for [`spawn_protocol::SPAWN_NO_DISPLAY`] (milestone 715 (the spawn service
 /// holds the display grants and the shell holds none)): the shell holds no display, so the spawn
 /// service decides this and the shell prints it.
