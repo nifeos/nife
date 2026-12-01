@@ -6,8 +6,9 @@
 //! `script/swish-check` proves the installed path and the no-note default with this program. Like
 //! `greeting` it is listed in `fixtures`' `packaged_only`, so no archive packs it and only its
 //! package (`packages/noteless.recipe.toml`) puts it on a machine; unlike `greeting` it carries no
-//! ELF note, so a vouched copy is bound and endowed as `program_table::NO_NOTE_MANIFEST`, its output
-//! alone.
+//! manifest note, so a vouched copy is bound and endowed as `program_table::NO_NOTE_MANIFEST`, its
+//! output alone. It does carry an `INTERFACES` note, as every program run as bytes does, which
+//! endows nothing.
 
 //! # EXAMPLES
 //!
@@ -41,6 +42,51 @@ const OUT: u64 = 0;
 
 /// The line. The gate asserts it, so a copy of any program the image carries could not print it.
 const LINE: &[u8] = b"noteless: installed, and carrying no manifest note\n";
+
+// **The interfaces it links, and the version of each** (milestone 956 (the linked interfaces carry
+// checkable versions)): the progenitor refuses these bytes when their ABI entry is not the version
+// it serves, and `helpers/interface_declarations_check.py` holds the list to the link graph.
+// It is an `INTERFACES` note and not a manifest note: `endowed_image` reads the two by type, so this
+// program still has no `MANIFEST` note and is still endowed as `program_table::NO_NOTE_MANIFEST`,
+// which is what it exists to show.
+interfaces_note::carry_interfaces!(&[
+    interfaces_note::DeclaredInterface {
+        id: moho_abi::INTERFACE_ID,
+        version: moho_abi::VERSION
+    },
+    interfaces_note::DeclaredInterface {
+        id: byte_sink_contract::INTERFACE_ID,
+        version: byte_sink_contract::VERSION
+    },
+    interfaces_note::DeclaredInterface {
+        id: clock_contract::INTERFACE_ID,
+        version: clock_contract::VERSION
+    },
+    interfaces_note::DeclaredInterface {
+        id: counter_frequency_contract::INTERFACE_ID,
+        version: counter_frequency_contract::VERSION
+    },
+    interfaces_note::DeclaredInterface {
+        id: current_cpu_contract::INTERFACE_ID,
+        version: current_cpu_contract::VERSION
+    },
+    interfaces_note::DeclaredInterface {
+        id: entropy_contract::INTERFACE_ID,
+        version: entropy_contract::VERSION
+    },
+    interfaces_note::DeclaredInterface {
+        id: socket_contract::INTERFACE_ID,
+        version: socket_contract::VERSION
+    },
+    interfaces_note::DeclaredInterface {
+        id: user_mode_runtime::INTERFACE_ID,
+        version: user_mode_runtime::VERSION
+    },
+    interfaces_note::DeclaredInterface {
+        id: interfaces_note::INTERFACE_ID,
+        version: interfaces_note::INTERFACES_VERSION
+    },
+]);
 
 user_mode_runtime::program_entry!(start);
 
