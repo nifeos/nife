@@ -2,7 +2,7 @@
 //! on the report endpoint, sent only under `components/xhci_port_probe`, that the kernel's
 //! `xhci_port_probe` prints as `xhci-probe:` lines. The driver has no console, so a check that
 //! only the driver can see (a ring lapping, a stall recovered, a port debounced) reaches the
-//! UART this way. Milestone 1060 (the outside review's findings land before its first release)
+//! serial console this way. Milestone 1060 (the outside review's findings land before its first release)
 //! lists the checks.
 //!
 //! A record is three words like the bring-up report, told apart by word 0 ([`probe_record_of`]):
@@ -34,7 +34,7 @@ pub enum ProbeRecordKind {
     /// Word 1: slot array entry 0 read back. Word 2: `USBSTS` once the controller runs.
     Scratchpads = 1,
     /// Count: No Op commands meant to be issued. Word 1: [`storm_report`]. Word 2: the command
-    /// ring's link TRB dword 3, read back after the storm, and above bit 32 the completion code
+    /// ring's link Transfer Request Block (TRB) dword 3, read back after the storm, and above bit 32 the completion code
     /// of the command that stopped it (0: none stopped it, or none completed).
     NoOperationStorm = 2,
     /// Count: the port debounced, 0 for every port at once. Word 1: [`debounce_report`].
@@ -83,7 +83,7 @@ pub enum ControlStallStep {
     TransferFailed = 1,
     /// The Reset Endpoint command that follows. Detail: `slot | dci << 8`.
     ResetEndpoint = 2,
-    /// The Set TR Dequeue Pointer command after it. Detail: the pointer and cycle.
+    /// The Set Transfer Ring (TR) Dequeue Pointer command after it. Detail: the pointer and cycle.
     SetDequeue = 3,
     /// The request the probe sent to be refused was answered instead. Detail: its setup packet;
     /// the code is the bytes moved.
@@ -203,17 +203,17 @@ pub struct ProtocolSpeed {
 }
 
 impl ProtocolSpeed {
-    /// Decode one PSI dword.
+    /// Decode one Protocol Speed ID dword.
     ///
     /// Name: provisional, minted 2026-12-01 (UTC) by lane/1060-xhci-bench-probe.
-    pub const fn decode(dword: u32) -> ProtocolSpeed {
+    pub const fn decode(raw: u32) -> ProtocolSpeed {
         ProtocolSpeed {
-            value: (dword & 0xf) as u8,
-            exponent: ((dword >> 4) & 3) as u8,
-            link_type: ((dword >> 6) & 3) as u8,
-            full_duplex: dword & (1 << 8) != 0,
-            link_protocol: ((dword >> 14) & 3) as u8,
-            mantissa: (dword >> 16) as u16,
+            value: (raw & 0xf) as u8,
+            exponent: ((raw >> 4) & 3) as u8,
+            link_type: ((raw >> 6) & 3) as u8,
+            full_duplex: raw & (1 << 8) != 0,
+            link_protocol: ((raw >> 14) & 3) as u8,
+            mantissa: (raw >> 16) as u16,
         }
     }
 
@@ -328,7 +328,7 @@ mod tests {
     /// megabits, USB 3 in gigabits, full duplex), and low speed's 1.5 Mb/s, which only
     /// the kilobit unit can express. A non-default id (a 20 Gb/s id at value 4) must not match.
     #[test]
-    fn psi_dwords_decode_and_compare_with_the_defaults() {
+    fn protocol_speed_ids_decode_and_compare_with_the_defaults() {
         let high = ProtocolSpeed::decode(0x01e0_0023);
         assert_eq!(
             high,
