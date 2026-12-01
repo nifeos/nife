@@ -47,7 +47,7 @@ usage: script/record-ruling <number> (--text <ruling> | --file <path> | --link <
   --partial         rules on some of the asks only: post it, change no label, leave the question open
   --lane <name>     who is relaying, for the comment's first line (default: $NIFE_LANE, else
                     "maintainer session")
-  --repo <o/r>      default: nifeos/nife
+  --repo <o/r>      default: $GH_REPO if set, else the owner/repo of this checkout's `origin` remote
   --dry-run         print the comment and the label change, post nothing
 EOF
 	exit 2
@@ -60,7 +60,7 @@ case "$num" in '' | *[!0-9]*) usage ;; esac
 
 text="" link="" held="" partial="" dry=""
 lane="${NIFE_LANE:-maintainer session}"
-repo="nifeos/nife"
+repo=""
 while [ $# -gt 0 ]; do
 	case "$1" in
 	--text) [ $# -ge 2 ] || usage; text="$2"; shift 2 ;;
@@ -83,6 +83,30 @@ if [ -n "$partial" ] && [ -n "$held" ]; then
 	exit 2
 fi
 
+# Which repository the ruling lands in. This used to default to a hard-coded nifeos/nife, so on
+# 2026-12-01 (UTC) `script/record-ruling 207` run for nifeos/record#207 (from the record checkout,
+# which reaches this script through a link, and again from here with GH_REPO=nifeos/record)
+# commented on and relabeled nifeos/nife#207, an old merged pull request, and reported success.
+# Now: --repo, else GH_REPO, else the origin remote of the checkout this script lives in; with none
+# of them it refuses rather than guessing.
+if [ -z "$repo" ]; then
+	repo="${GH_REPO:-}"
+fi
+if [ -z "$repo" ]; then
+	here="$(CDPATH='' cd -- "$(dirname -- "$0")" && pwd)"
+	origin="$(git -C "$here" remote get-url origin 2>/dev/null || true)"
+	repo="$(printf '%s' "$origin" | sed -n 's#^.*github\.com[:/]\([^/][^/]*/[^/][^/]*\)$#\1#p' | sed 's#\.git$##')"
+fi
+case "$repo" in
+*/*/* | */ | /* | '') repo="" ;;
+*/*) ;;
+*) repo="" ;;
+esac
+if [ -z "$repo" ]; then
+	echo "record-ruling: cannot tell the repository; pass --repo <owner/repo> or set GH_REPO." >&2
+	exit 2
+fi
+
 # GraphQL only (notes/skills/maintainer/SKILL.md): the REST budget is shared by every agent on the account, the
 # GraphQL one is separate. One query reads the item's kind, node id and labels, and the ids of the
 # labels this script may add or remove.
@@ -98,7 +122,7 @@ read_item() { # prints the query's JSON; fails when the repository or the item i
 	printf '%s' "$ri_out"
 }
 item="$(read_item)" || {
-	echo "record-ruling: could not read #$num in $repo." >&2
+	echo "record-ruling: could not read $repo#$num." >&2
 	exit 1
 }
 kind="$(printf '%s' "$item" | jq -r 'if .data.repository.issueOrPullRequest.__typename == "PullRequest" then "pr" else "issue" end')"
@@ -133,7 +157,7 @@ $tail
 $marker"
 
 if [ -n "$dry" ]; then
-	printf 'record-ruling: (dry run) would comment on %s #%s:\n\n%s\n\n' "$kind" "$num" "$body"
+	printf 'record-ruling: (dry run) would comment on %s %s#%s:\n\n%s\n\n' "$kind" "$repo" "$num" "$body"
 	[ -z "$partial" ] && echo "record-ruling: (dry run) would remove needs-architect and add architect-ruled${held:+ and held-by-lane}"
 	exit 0
 fi
@@ -141,7 +165,7 @@ fi
 subject="$(printf '%s' "$item" | jq -r '.data.repository.issueOrPullRequest.id')"
 gh api graphql -f query='mutation($s:ID!,$b:String!){addComment(input:{subjectId:$s,body:$b}){clientMutationId}}' \
 	-f s="$subject" -f b="$body" >/dev/null
-echo "record-ruling: ruling posted on #$num"
+echo "record-ruling: ruling posted on $repo#$num"
 [ -n "$partial" ] && exit 0
 
 # Add before removing, so a failure in between leaves both labels, which
@@ -159,8 +183,8 @@ fi
 after="$(read_item | jq -r '.data.repository.issueOrPullRequest.labels.nodes[].name')" || after=""
 if printf '%s\n' "$after" | grep -qx needs-architect || ! printf '%s\n' "$after" | grep -qx architect-ruled ||
 	{ [ -n "$held" ] && ! printf '%s\n' "$after" | grep -qx held-by-lane; }; then
-	echo "record-ruling: the ruling is posted, but the labels on #$num did not swap (now: $(printf '%s' "$after" | tr '\n' ' '))." >&2
-	echo "record-ruling: fix them by hand; until then the drain flags #$num hold-no-ask." >&2
+	echo "record-ruling: the ruling is posted, but the labels on $repo#$num did not swap (now: $(printf '%s' "$after" | tr '\n' ' '))." >&2
+	echo "record-ruling: fix them by hand; until then the drain flags $repo#$num hold-no-ask." >&2
 	exit 1
 fi
-echo "record-ruling: #$num now carries architect-ruled${held:+ and held-by-lane}, and not needs-architect"
+echo "record-ruling: $repo#$num now carries architect-ruled${held:+ and held-by-lane}, and not needs-architect"
