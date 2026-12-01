@@ -35,7 +35,10 @@ use moho_abi::Error;
 use crate::arch::exceptions::TrapFrame;
 use crate::capability_object::{Capability, Object, Rights};
 use crate::sched::{self, RendezvousId};
-use crate::testing::{BUDGET_EXPIRED_MARKER, wait_on_every_core};
+use crate::testing::{
+    BUDGET_EXPIRED_MARKER, EveryCoreTickBudget, WAIT_ON_EVERY_CORE_BACKSTOP_SECONDS,
+    WAIT_ON_EVERY_CORE_SECONDS, wait_on_every_core,
+};
 use crate::thread::{State, ThreadId, Wait, WaitRole};
 
 /// [`wait_on_every_core`] for a site whose message has nothing to add to it. An actor's work may sit
@@ -938,16 +941,65 @@ impl Stage {
         MAIL[a].lock().answer
     }
 
+    /// Actor `a`'s scheduler state, `None` once it is gone.
+    fn state(&self, a: usize) -> Option<State> {
+        sched::thread_death_disposition(self.tids[a]).map(|d| d.state)
+    }
+
+    /// Wait until `done`, as [`wait_on_every_core`] does, except that a tick budget that runs out
+    /// while actor `a` is runnable (`Ready` or `Running`) waits on to the backstop. A runnable
+    /// actor was woken and is on its way; a lost wake leaves it `Blocked`, which still fails at the
+    /// budget. Ticks are not an actor's progress: on a busy host both cores take their two seconds
+    /// of ticks while a runnable actor reads back a few of its 64 slots, and it answers some
+    /// seconds later.
+    fn wait_on(&self, a: usize, mut done: impl FnMut() -> bool) -> Result<(), Expired> {
+        let mut budget = EveryCoreTickBudget::new(
+            (WAIT_ON_EVERY_CORE_SECONDS * crate::arch::timer::TICK_HERTZ) as u32,
+            WAIT_ON_EVERY_CORE_BACKSTOP_SECONDS,
+        );
+        loop {
+            if done() {
+                return Ok(());
+            }
+            if budget.is_expired() {
+                let state = self.state(a);
+                if budget.is_past_backstop()
+                    || !matches!(state, Some(State::Ready | State::Running))
+                {
+                    // One more look: the actor may have answered during the sample.
+                    return if done() {
+                        Ok(())
+                    } else {
+                        Err(Expired { budget, state })
+                    };
+                }
+            }
+            sched::yield_now();
+        }
+    }
+
     /// Run `cmd` on idle actor `a` and wait for it to finish (`Some`) or park (`None`).
     fn run(&mut self, a: usize, cmd: Cmd) -> Option<Answer> {
         let seq = self.post(a, cmd);
-        if let Err(budget) = wait_on_every_core(|| Self::finished(a, seq) || self.parked(a)) {
+        if let Err(budget) = self.wait_on(a, || Self::finished(a, seq) || self.parked(a)) {
             panic!(
                 "{BUDGET_EXPIRED_MARKER} seed {:#x}: actor {a} neither finished nor parked within the budget: {budget}",
                 self.seed
             );
         }
         Self::finished(a, seq).then(|| Self::answer(a))
+    }
+}
+
+/// A [`Stage::wait_on`] that ran out: the budget's last sample and the state the actor was in.
+struct Expired {
+    budget: EveryCoreTickBudget,
+    state: Option<State>,
+}
+
+impl core::fmt::Display for Expired {
+    fn fmt(&self, f: &mut core::fmt::Formatter<'_>) -> core::fmt::Result {
+        write!(f, "{}; the actor was {:?}", self.budget, self.state)
     }
 }
 
@@ -1041,10 +1093,10 @@ impl Run<'_> {
         for (b, want) in woken.iter().enumerate() {
             let Some(want) = want else { continue };
             let seq = MAIL[b].lock().seq;
-            if let Err(budget) = wait_on_every_core(|| Stage::finished(b, seq)) {
+            if let Err(budget) = self.stage.wait_on(b, || Stage::finished(b, seq)) {
                 mismatch!(
                     self,
-                    "{BUDGET_EXPIRED_MARKER} {what:?} should have woken actor {b} with {want:?}; it stayed parked ({budget})"
+                    "{BUDGET_EXPIRED_MARKER} {what:?} should have woken actor {b} with {want:?}; it did not answer ({budget})"
                 );
             }
             let got = Stage::answer(b);
@@ -1171,7 +1223,7 @@ impl Run<'_> {
         for (b, want) in woken.iter().enumerate() {
             let Some(want) = want else { continue };
             let seq = MAIL[b].lock().seq;
-            if let Err(budget) = wait_on_every_core(|| Stage::finished(b, seq)) {
+            if let Err(budget) = self.stage.wait_on(b, || Stage::finished(b, seq)) {
                 mismatch!(
                     self,
                     "{BUDGET_EXPIRED_MARKER} teardown should have woken actor {b} with {want:?} ({budget})"
