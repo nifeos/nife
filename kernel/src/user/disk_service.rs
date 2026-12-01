@@ -11,6 +11,8 @@
 
 use core::sync::atomic::{AtomicBool, AtomicU64, Ordering};
 
+use block_roster_contract::{Device, Transport};
+
 use super::*;
 use crate::capability_object::{
     Rights, memory_region_capability, page_frame_capability, rendezvous_capability,
@@ -78,43 +80,32 @@ pub struct Wiring {
 /// comes last so that adding it moved no virtio entry. A device is listed whether or not a server
 /// has been wired for it.
 fn devices() -> (
-    [block_roster_contract::Device; block_roster_contract::entry_capacity(FRAME_BYTES as usize)],
+    [Device; block_roster_contract::entry_capacity(FRAME_BYTES as usize)],
     usize,
 ) {
-    let mut out = [block_roster_contract::Device {
-        ordinal: 0,
-        transport: block_roster_contract::TRANSPORT_VIRTIO_MEMORY_MAPPED_IO,
-    }; block_roster_contract::entry_capacity(FRAME_BYTES as usize)];
+    let mut out = [Device::new(Transport::VIRTUAL_IO_MEMORY_MAPPED_IO, 0);
+        block_roster_contract::entry_capacity(FRAME_BYTES as usize)];
     let mut n = 0;
 
     for i in 0..crate::virtual_io::count_block_devices() {
         if n == out.len() {
             break;
         }
-        out[n] = block_roster_contract::Device {
-            ordinal: i as u32,
-            transport: block_roster_contract::TRANSPORT_VIRTIO_MEMORY_MAPPED_IO,
-        };
+        out[n] = Device::new(Transport::VIRTUAL_IO_MEMORY_MAPPED_IO, i as u32);
         n += 1;
     }
     for i in 0..crate::pci::count_block_devices() {
         if n == out.len() {
             break;
         }
-        out[n] = block_roster_contract::Device {
-            ordinal: i as u32,
-            transport: block_roster_contract::TRANSPORT_VIRTIO_PCI,
-        };
+        out[n] = Device::new(Transport::VIRTUAL_IO_PCI, i as u32);
         n += 1;
     }
     for i in 0..crate::pci::count_non_volatile_memory_express_controllers() {
         if n == out.len() {
             break;
         }
-        out[n] = block_roster_contract::Device {
-            ordinal: i as u32,
-            transport: block_roster_contract::TRANSPORT_NON_VOLATILE_MEMORY_EXPRESS,
-        };
+        out[n] = Device::new(Transport::NON_VOLATILE_MEMORY_EXPRESS, i as u32);
         n += 1;
     }
     (out, n)

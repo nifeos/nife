@@ -713,7 +713,7 @@ http_response = { version = "0.1.0", path = "../crates/http_response" }
 domain_name_system = { version = "0.1.0-pre.2", git = "https://github.com/partsfoundry/domain_name_system", rev = "e6f92511e14eddfca687e2597f84e04a03f07455" }
 # The name resolver's contract with its clients and its spawner (milestone 384, provisional name).
 domain_name_resolution_contract = { version = "0.1.0", path = "../crates/domain_name_resolution_contract" }
-block_roster_contract = { version = "0.1.0-pre.3", git = "https://github.com/partsfoundry/block_roster_contract", rev = "f0c199acc9cf2ca9e01c9350d3124aecf7994654" }
+block_roster_contract = { version = "0.1.0-pre.4", git = "https://github.com/partsfoundry/block_roster_contract", rev = "ac4f6c99ce0a3727d9015177ac488dddc7896b6a" }
 globally_unique_identifier_partition_table = { version = "0.1.0", path = "../crates/globally_unique_identifier_partition_table" }
 moho_partition_types = { version = "0.1.0", path = "../crates/moho_partition_types" }
 # RFC 9562's UUID: what `uuid` prints and what `disk_partitioner` and `system_installer` stamp

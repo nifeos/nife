@@ -42,10 +42,7 @@
 #![allow(missing_docs)]
 #![no_main]
 
-use block_roster_contract::{
-    Roster, TRANSPORT_NON_VOLATILE_MEMORY_EXPRESS, TRANSPORT_VIRTIO_MEMORY_MAPPED_IO,
-    TRANSPORT_VIRTIO_PCI,
-};
+use block_roster_contract::{Roster, Transport};
 use file_system_contract::block::LOGICAL_BLOCK_BYTES;
 use file_system_contract::{block, request};
 use globally_unique_identifier_partition_table::PartitionTable;
@@ -239,9 +236,9 @@ fn survey() -> ! {
     let (roster_ok, mmio, pci, nvme) = match Roster::read(roster_page()) {
         Ok(r) => (
             F_ROSTER,
-            r.count_by_transport(TRANSPORT_VIRTIO_MEMORY_MAPPED_IO) as u64,
-            r.count_by_transport(TRANSPORT_VIRTIO_PCI) as u64,
-            r.count_by_transport(TRANSPORT_NON_VOLATILE_MEMORY_EXPRESS) as u64,
+            r.count_by_transport(Transport::VIRTUAL_IO_MEMORY_MAPPED_IO) as u64,
+            r.count_by_transport(Transport::VIRTUAL_IO_PCI) as u64,
+            r.count_by_transport(Transport::NON_VOLATILE_MEMORY_EXPRESS) as u64,
         ),
         // Whichever way the read refuses (a short mapping, another kind of page, a broken
         // writer), the report is the same: no roster, no counts.

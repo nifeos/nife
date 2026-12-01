@@ -94,8 +94,8 @@ dependencies = [
 
 [[package]]
 name = "block_roster_contract"
-version = "0.1.0-pre.3"
-source = "git+https://github.com/partsfoundry/block_roster_contract?rev=f0c199acc9cf2ca9e01c9350d3124aecf7994654#f0c199acc9cf2ca9e01c9350d3124aecf7994654"
+version = "0.1.0-pre.4"
+source = "git+https://github.com/partsfoundry/block_roster_contract?rev=ac4f6c99ce0a3727d9015177ac488dddc7896b6a#ac4f6c99ce0a3727d9015177ac488dddc7896b6a"
 
 [[package]]
 name = "boot_information_contract"
