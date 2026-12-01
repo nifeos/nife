@@ -401,6 +401,8 @@ pub const fn failure_report_of(w: u64) -> (Option<BringUpStep>, u8, u32) {
     )
 }
 
+pub mod probe_record;
+
 #[cfg(kani)]
 mod proofs;
 
