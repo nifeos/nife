@@ -103,7 +103,7 @@ pub(crate) fn after_report() {
         }
         let mut label = [b' '; 11];
         let mut w = Cursor(&mut label, 0);
-        let _ = core::fmt::write(&mut w, format_args!("+{ms}ms"));
+        let _ = core::fmt::write(&mut w, format_args!("+{milliseconds}ms"));
         dump(
             core::str::from_utf8(&label).unwrap_or("?"),
             regs_va,
@@ -133,7 +133,10 @@ fn dump(when: &str, regs_va: u64, capabilities: &Capabilities, mut last: Option<
     );
     let mut connected = 0;
     for n in 1..=capabilities.maximum_ports {
-        let sc = read(regs_va, capabilities.port_status_and_control(n));
+        let Some(at) = capabilities.port_status_and_control(n) else {
+            continue;
+        };
+        let sc = read(regs_va, at);
         connected += sc & 1;
         if let Some(last) = last.as_deref_mut() {
             let moved = last[n as usize] != sc || when.starts_with("at report");
