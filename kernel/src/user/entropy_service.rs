@@ -19,12 +19,8 @@ const DMA_PAGE_FRAMES: u64 = 1;
 const MODE_VIRTUAL_IO: u64 = 0;
 const MODE_INSTRUCTION: u64 = 1;
 
-/// What `Spawn::arg2` means in [`MODE_VIRTUAL_IO`], on the same footing: no interrupt was routed,
-/// so the service polls. Must match `components/src/entropy.rs`.
-///
-/// Name: provisional (step 1 of milestone 1065 (MSI replaces the interrupt lines on aarch64 and
-/// riscv64)'s lane, 2026-12-01 UTC).
-const POLL_WITHOUT_INTERRUPT: u64 = 1;
+// What `Spawn::arg2` means in `MODE_VIRTUAL_IO`: no interrupt was routed, so the service polls.
+use driver_process_contract::entropy::POLL_WITHOUT_INTERRUPT;
 
 /// Which source to take randomness from: a virtio-rng on mmio or PCIe (one binary over both,
 /// §18 (the PCIe transport: one driver, two buses)), an instruction (`RDSEED`, `RNDRRS`), or the

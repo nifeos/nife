@@ -487,6 +487,29 @@ fn user_fault(frame: &TrapFrame, esr: u64) -> ! {
 /// Context: interrupt context, interrupts masked by the vector. Records and defers, per §9
 /// (locking):
 /// allocates nothing and takes no lock above rank GIC.
+/// **Hand line `intid`'s interrupt to its driver, or mask it**, before the end-of-interrupt.
+/// Masked either way: before the notification, or a level-triggered line re-fires on the EOI, and
+/// the driver's ACKNOWLEDGE re-enables it (nifeos/record:notes/interrupts.md). A line with no route
+/// is masked too: one whose driver has gone (its route released at its death, step 1 of milestone
+/// 1065 (MSI replaces the interrupt lines on aarch64 and riscv64)) would otherwise re-fire on
+/// every EOI and starve the core, as a route to a dead rendezvous never did. The next driver's
+/// bind is followed by its own `enable`, which unmasks; a raise left pending then reaches that
+/// driver once, as a stale wakeup.
+///
+/// Name: provisional, minted 2026-12-01 (UTC) by milestone/1065-interrupt-bind-refusal.
+#[doc(alias = "irq")]
+pub(crate) fn deliver_or_mask_line(intid: u32) {
+    if let Some(ep) = crate::sched::interrupt_route(intid) {
+        ROUTED_INTERRUPTS.fetch_add(1, Ordering::Relaxed);
+        interrupt_controller::disable(intid);
+        crate::sched::interrupt_notify(ep);
+    } else {
+        UNEXPECTED_INTERRUPTS.fetch_add(1, Ordering::Relaxed);
+        interrupt_controller::disable(intid);
+        println!("[interrupt] unexpected interrupt {intid}, masked");
+    }
+}
+
 #[doc(alias = "irq")]
 fn handle_interrupt(frame: &mut TrapFrame) {
     // The acknowledge has a side effect: exactly once.
@@ -510,23 +533,7 @@ fn handle_interrupt(frame: &mut TrapFrame) {
             crate::sched::drain_inbox();
             crate::sched::serve_steal_request();
         }
-        other => {
-            // Masked before the notification, or a level-triggered line re-fires on the EOI; the
-            // driver's ACKNOWLEDGE re-enables it. See nifeos/record:notes/interrupts.md.
-            if let Some(ep) = crate::sched::interrupt_route(other) {
-                ROUTED_INTERRUPTS.fetch_add(1, Ordering::Relaxed);
-                interrupt_controller::disable(other);
-                crate::sched::interrupt_notify(ep);
-            } else {
-                // Masked too: a level-triggered line whose driver has gone (its route released at
-                // its death, step 1 of milestone 1065 (MSI replaces the interrupt lines on aarch64
-                // and riscv64)) would otherwise re-fire on every EOI and starve the core. The next
-                // driver's bind is followed by its own `enable`, which unmasks.
-                UNEXPECTED_INTERRUPTS.fetch_add(1, Ordering::Relaxed);
-                interrupt_controller::disable(other);
-                println!("[interrupt] unexpected interrupt {other}, masked");
-            }
-        }
+        other => deliver_or_mask_line(other),
     }
 
     // Before the deferred switch in `exception_dispatch`: until it is written the GIC delivers

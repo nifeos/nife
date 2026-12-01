@@ -243,6 +243,19 @@ fn boot_virtual_io_mmio_device(
     // Its physical base goes in the page's tail
     // ([`DIRECT_MEMORY_ACCESS_REGION_BASE_PHYSICAL_ADDRESS_WORD_OFFSET`]).
     write_dma_phys(dma);
+    // Registered before the line is routed, so a refusal here leaves no route behind (milestone
+    // 1065 step 1).
+    let Some(vid) = crate::virtual_io::register(
+        crate::virtual_io::Transport::Mmio {
+            mmio_phys: d.mmio_phys,
+        },
+        dma,
+        FRAME_BYTES,
+        None,
+    ) else {
+        crate::memory::free(page_frames::PageFrame::from_physical_address(dma));
+        return None;
+    };
     // Routed, not yet enabled: [`VirtualIoBootGrant::intid`]. A line that already has a driver is
     // refused (step 1 of milestone 1065 (MSI replaces the interrupt lines on aarch64 and riscv64)),
     // and the device is not granted.
@@ -251,17 +264,10 @@ fn boot_virtual_io_mmio_device(
         crate::sched::create_rendezvous(),
         "boot virtio device",
     ) {
+        crate::virtual_io::unregister(vid);
         crate::memory::free(page_frames::PageFrame::from_physical_address(dma));
         return None;
     }
-    let vid = crate::virtual_io::register(
-        crate::virtual_io::Transport::Mmio {
-            mmio_phys: d.mmio_phys,
-        },
-        dma,
-        FRAME_BYTES,
-        None,
-    )?;
     Some(VirtualIoBootGrant {
         vid,
         intid: d.intid,

@@ -279,14 +279,14 @@ fn spawn_server(image: &'static [u8], listen_grant: u64, found: crate::e1000e::F
     let ep_region = crate::memory_region::create(6).expect("no endpoint region for net_stack");
     // A line that already has a driver is refused (milestone 1065 step 1); the server then runs
     // with no interrupt and polls, as it does where none was routed.
-    let interrupt = found.interrupt.filter(|&intid| {
+    let interrupt = found.interrupt.and_then(|intid| {
         let interrupt_ep =
             crate::sched::create_rendezvous_from(ep_region).expect("no interrupt endpoint");
-        let routed = super::route_interrupt_or_report(intid, interrupt_ep, "e1000e net server");
-        if routed {
-            crate::arch::interrupt_controller::enable(intid);
+        if !super::route_interrupt_or_report(intid, interrupt_ep, "e1000e net server") {
+            return None;
         }
-        routed
+        crate::arch::interrupt_controller::enable(intid);
+        Some((intid, interrupt_ep))
     });
     let report = crate::sched::create_rendezvous_from(ep_region).expect("no report endpoint");
     let stack = crate::sched::create_rendezvous_from(ep_region).expect("no stack endpoint");
@@ -318,9 +318,7 @@ fn spawn_server(image: &'static [u8], listen_grant: u64, found: crate::e1000e::F
             crate::sched::grant_at(slot, capability)
                 .expect("a net_stack slot was already occupied");
         };
-        if let Some(intid) = interrupt {
-            // The server's death gives the line back (milestone 1065 step 1).
-            crate::sched::own_interrupt(intid);
+        if let Some((intid, _)) = interrupt {
             at(1, interrupt_capability(intid));
         }
         at(3, memory_region_capability(budget));
@@ -353,6 +351,10 @@ fn spawn_server(image: &'static [u8], listen_grant: u64, found: crate::e1000e::F
         )
     })
     .expect("could not spawn net_stack over the e1000e NIC");
+    if let Some((intid, interrupt_ep)) = interrupt {
+        // The server's death gives the line back (milestone 1065 step 1).
+        super::own_interrupt_line_or_report(intid, interrupt_ep, tid, "e1000e net server");
+    }
     crate::sched::notification_bind(wake, tid).expect("bind the poll notification");
     SERVER.store(tid, Ordering::Release);
 
@@ -369,7 +371,7 @@ fn spawn_server(image: &'static [u8], listen_grant: u64, found: crate::e1000e::F
         station_address: found.handoff.station_address,
         device: found.device,
         physical_layer_device_id: found.physical_layer_device_id,
-        interrupt,
+        interrupt: interrupt.map(|(intid, _)| intid),
         lease: 0,
     }
 }

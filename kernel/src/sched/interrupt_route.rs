@@ -1,6 +1,14 @@
 //! Interrupt routes: which rendezvous an interrupt line is bound to, and the notification that
 //! turns a raised line into a message. See notes/capabilities.md ("An interrupt is a message").
 //!
+//! # BUGS
+//! - An `Interrupt` capability names only its intid, and carries no ownership: `WAIT` receives on
+//!   whatever rendezvous the line is routed to now, and `ACKNOWLEDGE` unmasks the line. A copy that
+//!   outlives its driver's route (a retired driver still alive, or any thread granted one) therefore
+//!   follows the line to its next driver after a free and a rebind, and can take that driver's
+//!   interrupts or unmask its line. Tying the line to its capability, so it frees when the last
+//!   copy is deleted, is the alternative §334 weighs.
+//!
 //! Name: provisional (milestone 840's lane, 2026-10-11 UTC; §271 (the scheduler file splits into
 //! submodules of `sched`)).
 
@@ -33,7 +41,7 @@ static OWNED_ROUTES: AtomicUsize = AtomicUsize::new(0);
 ///
 /// A route is given back three ways, and after any of them the line binds again:
 ///
-/// - its owner leaves the thread table ([`own_interrupt`], released by
+/// - its owner leaves the thread table ([`own_interrupt_line`], released by
 ///   [`release_interrupts_owned_by`] from `Threads::remove`), which is how a driver that exits, is
 ///   killed or has its region destroyed gives its line back;
 /// - its rendezvous is destroyed (a region-backed one, when the region is reclaimed): a route to a
@@ -118,41 +126,67 @@ fn live_route(sched: Option<&IpcTables>, intid: u32) -> Option<RendezvousId> {
     rendezvous_of(sched?, holder).map(|_| holder)
 }
 
-/// **Make the calling thread the owner of `intid`'s route**: when that thread leaves the thread
-/// table, the route is cleared and the line binds again. Called by the thread that becomes the
-/// driver, as its first act, as `virtual_io::bind_to_current_thread` is, so the owner is alive when
-/// it is recorded. Returns `false`, recording nothing, when `intid` has no route.
+/// **Make thread `driver` the owner of `intid`'s route to `ep`**: when that thread leaves the
+/// thread table, the route is cleared and the line binds again. The spawner calls it with the id
+/// `spawn` returned, after the spawn, so no window exists in which the driver runs unowned and
+/// unreleasable: a driver that already left (killed, or failed at once) is found gone here, under
+/// the same hold as the release, and its route is cleared on the spot.
 ///
-/// A route nobody owns is held until its rendezvous is destroyed, which for a rendezvous in the
-/// kernel's own chunk is the end of the boot: what a boot-long service wants.
+/// Returns `true` when `driver` owns the route. `false` changes nothing when `intid` is not routed
+/// to `ep`, `ep` no longer exists, or another live thread owns it, and clears the route when
+/// `driver` has left. A route nobody owns is held until its rendezvous is destroyed, which for one
+/// in the kernel's own chunk is the end of the boot.
 ///
 /// Name: provisional (milestone 1065 step 1's lane, 2026-12-01 UTC).
 #[doc(alias = "irq")]
-pub fn own_interrupt(intid: u32) -> bool {
+#[must_use]
+pub fn own_interrupt_line(intid: u32, ep: RendezvousId, driver: ThreadId) -> bool {
     if (intid as usize) >= MAXIMUM_INTID {
         return false;
     }
-    let tid = current_thread_id();
-    let _guard = IPC_TABLES.lock();
-    if INTERRUPT_ROUTES[intid as usize].load(Ordering::Acquire) == 0 {
+    let guard = IPC_TABLES.lock();
+    let Some(sched) = guard.as_ref() else {
+        return false;
+    };
+    // The route must be to `ep`, and `ep` must still exist: a stale route to a destroyed name
+    // holds nothing, and owning it would make it hold the line again.
+    if live_route(Some(sched), intid) != Some(ep) {
         return false;
     }
-    if INTERRUPT_OWNERS[intid as usize].swap(tid + 1, Ordering::Relaxed) == 0 {
+    let owner = INTERRUPT_OWNERS[intid as usize].load(Ordering::Relaxed);
+    if owner != 0 && owner != driver + 1 {
+        return false;
+    }
+    if sched.threads.get(driver).is_none() {
+        // Gone before it was recorded: its release already ran and found nothing to free.
+        INTERRUPT_ROUTES[intid as usize].store(0, Ordering::Release);
+        return false;
+    }
+    if owner == 0 {
+        INTERRUPT_OWNERS[intid as usize].store(driver + 1, Ordering::Relaxed);
         OWNED_ROUTES.fetch_add(1, Ordering::Release);
     }
     true
 }
 
-/// **Take `intid` back from the driver that owns it, and arm a kill on that driver**, for a caller
-/// about to start a driver that replaces it. Returns `false`, changing nothing, when no thread owns
-/// the route; a route held for the boot is never taken.
+/// **Take `intid` back from `driver`, which owns it, and arm a kill on that driver**, for a caller
+/// about to start a driver that replaces it. Returns `false`, changing nothing, when `driver` is not
+/// the route's owner: no thread owns it, a route held for the boot, or another driver, which on a
+/// shared INTx line can be a different PCI function's. Only the driver the caller started is taken.
 ///
 /// The old driver is not ended in place: one blocked forever stays blocked, and one that runs again
 /// dies at its next preemption, so it never waits on the line again. The display wiring is the
 /// caller: there is one GPU, and the kernel's own next GPU driver replaces its last.
 ///
+/// # BUGS
+/// - A retired driver blocked on a rendezvous nothing signals again is never scheduled, so its kill
+///   never runs and it stays in the thread table, holding its pages, for the rest of the boot. The
+///   display tests leave one such driver per replaced GPU driver. Ending a blocked thread in place
+///   (waking it into its kill) is a scheduler change this step does not make.
+///
 /// Name: provisional (milestone 1065 step 1's lane, 2026-12-01 UTC).
-pub fn retire_interrupt_driver(intid: u32) -> bool {
+#[must_use]
+pub fn retire_interrupt_driver(intid: u32, driver: ThreadId) -> bool {
     if (intid as usize) >= MAXIMUM_INTID {
         return false;
     }
@@ -160,11 +194,11 @@ pub fn retire_interrupt_driver(intid: u32) -> bool {
     let Some(sched) = guard.as_mut() else {
         return false;
     };
-    let owner = INTERRUPT_OWNERS[intid as usize].swap(0, Ordering::Relaxed);
-    if owner == 0 {
+    if INTERRUPT_OWNERS[intid as usize].load(Ordering::Relaxed) != driver + 1 {
         return false;
     }
-    if let Some(t) = sched.threads.get_mut(owner - 1) {
+    INTERRUPT_OWNERS[intid as usize].store(0, Ordering::Relaxed);
+    if let Some(t) = sched.threads.get_mut(driver) {
         t.killed = true;
     }
     INTERRUPT_ROUTES[intid as usize].store(0, Ordering::Release);

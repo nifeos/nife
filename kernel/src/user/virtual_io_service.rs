@@ -58,11 +58,9 @@ fn wire(
 
     let report = crate::sched::create_rendezvous();
 
-    crate::sched::spawn(move || {
-        // The driver's death gives the slot and the line back (§16, amendment of 2026-10-27;
-        // milestone 1065 step 1).
+    let driver = crate::sched::spawn(move || {
+        // The driver's death gives the slot back (§16, amendment of 2026-10-27).
         crate::virtual_io::bind_to_current_thread(vid);
-        crate::sched::own_interrupt(intid);
         run(
             image,
             Spawn {
@@ -84,6 +82,8 @@ fn wire(
         )
     })
     .expect("could not spawn the virtio driver");
+    // And the line, owned by the spawner (milestone 1065 step 1).
+    super::own_interrupt_line_or_report(intid, interrupt_ep, driver, "virtio driver");
 
     Some(report)
 }
@@ -270,10 +270,8 @@ fn wire_net_server(
     }
 
     let tid = crate::sched::spawn(move || {
-        // The driver's death gives the slot and the line back (§16, amendment of 2026-10-27;
-        // milestone 1065 step 1).
+        // The driver's death gives the slot back (§16, amendment of 2026-10-27).
         crate::virtual_io::bind_to_current_thread(vid);
-        crate::sched::own_interrupt(intid);
         run_with_own_space(
             image,
             Spawn {
@@ -299,6 +297,8 @@ fn wire_net_server(
         )
     })
     .expect("could not spawn the net server");
+    // And the line, owned by the spawner (milestone 1065 step 1).
+    super::own_interrupt_line_or_report(intid, interrupt_ep, tid, "net server");
     // Bound after the spawn: a signal that lands before the bind is counted in the word, and the
     // bind (or the server's next receive) delivers it.
     crate::sched::notification_bind(wake, tid).expect("bind the retransmit notification");
@@ -676,9 +676,7 @@ fn wire_direct(
     crate::arch::interrupt_controller::enable(d.intid);
     let report = crate::sched::create_rendezvous();
     let intid = d.intid;
-    crate::sched::spawn(move || {
-        // The driver's death gives the line back (milestone 1065 step 1).
-        crate::sched::own_interrupt(intid);
+    let driver = crate::sched::spawn(move || {
         let words = direct.words;
         run(
             image,
@@ -696,6 +694,8 @@ fn wire_direct(
         )
     })
     .expect("could not spawn the direct virtio driver");
+    // The driver's death gives the line back (milestone 1065 step 1).
+    super::own_interrupt_line_or_report(intid, interrupt_ep, driver, "direct virtio driver");
     Some(report)
 }
 

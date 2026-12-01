@@ -30,3 +30,25 @@ pub(crate) fn route_interrupt_or_report(
         }
     }
 }
+
+/// **Record `driver`, just spawned by `what`, as the owner of `intid`'s route to `ep`**, so the
+/// line is given back when that thread leaves the thread table. Called by the spawner with the id
+/// `spawn` returned. `false`, after one printed line, when the driver had already left (its line is
+/// free again) or the route is not `ep`'s; neither is a reason to stop a boot, so the caller goes on.
+///
+/// Name: provisional (milestone 1065 step 1's lane, 2026-12-01 UTC).
+pub(crate) fn own_interrupt_line_or_report(
+    intid: u32,
+    ep: crate::sched::RendezvousId,
+    driver: crate::thread::ThreadId,
+    what: &str,
+) -> bool {
+    let owned = crate::sched::own_interrupt_line(intid, ep, driver);
+    if !owned {
+        crate::println!(
+            "  {what}: interrupt {intid} has no route to rendezvous {ep:#x} for thread {driver}, so \
+             no driver owns it (the driver left at once, or the line moved)",
+        );
+    }
+    owned
+}

@@ -56,19 +56,19 @@ const READY: u64 = 3;
 const MODE_VIRTUAL_IO: u64 = 0;
 const MODE_INSTRUCTION: u64 = 1;
 
-/// What `arg2` means in [`MODE_VIRTUAL_IO`], by the same convention: `POLL_WITHOUT_INTERRUPT` when
-/// the spawner routed no interrupt to this service, because the device's line is shared with other
-/// functions or already has a driver (`sched::bind_interrupt` refuses a second one). Slot 1 then
-/// holds no `Interrupt`, and the service yields between looks at the used ring instead of waiting.
-/// Zero is the interrupt-driven service, which every spawner but the kernel's PCIe one builds.
-///
-/// Name: provisional (step 1 of milestone 1065 (MSI replaces the interrupt lines on aarch64 and
-/// riscv64)'s lane, 2026-12-01 UTC).
-const POLL_WITHOUT_INTERRUPT: u64 = 1;
+// What `arg2` means in `MODE_VIRTUAL_IO`: `POLL_WITHOUT_INTERRUPT` when the spawner routed no
+// interrupt to this service, and slot 1 then holds no `Interrupt`.
+use driver_process_contract::entropy::POLL_WITHOUT_INTERRUPT;
 
-/// How many times a polled service yields while waiting for one completion: the polled form of
-/// [`WAIT_WAKEUPS`], larger because a yield is not a sign that anything happened. QEMU completes
-/// a request inside `NOTIFY`, so the first look nearly always finds it.
+/// How long a polled service looks for one completion, in milliseconds: the polled form of
+/// [`WAIT_WAKEUPS`], bounded by the clock because a yield is not a sign that anything happened and
+/// a busy machine makes a count of yields last any length of time. QEMU completes a request from
+/// its main loop, after `NOTIFY` has returned (virtio-rng's builtin backend schedules a bottom
+/// half), so the first look can miss it; half a second is many main-loop turns.
+const POLL_MILLISECONDS: u64 = 500;
+
+/// How many times a polled service yields for one completion where the counter's rate is unknown,
+/// so [`POLL_MILLISECONDS`] cannot be turned into ticks: the bound of last resort.
 const POLL_YIELDS: usize = 4096;
 
 /// Capability slots for the instruction backend: two, not four. No `Interrupt`, no `VirtualIo`, no DMA
@@ -226,6 +226,42 @@ struct Pool {
     polled: bool,
 }
 
+/// **How many more looks at the used ring one request may take**: [`WAIT_WAKEUPS`] wakeups for an
+/// interrupt-driven service, and for a polled one until [`POLL_MILLISECONDS`] have passed on the
+/// counter (or [`POLL_YIELDS`] yields where the counter's rate is unknown).
+enum Looks {
+    /// Wakeups or yields left.
+    Counted(usize),
+    /// The counter tick at which a polled service stops looking.
+    Until(u64),
+}
+
+impl Looks {
+    fn new(polled: bool) -> Self {
+        if !polled {
+            return Self::Counted(WAIT_WAKEUPS);
+        }
+        match user_mode_runtime::counter_hertz_checked() {
+            Some(hertz) => {
+                Self::Until(user_mode_runtime::counter_ticks() + hertz * POLL_MILLISECONDS / 1000)
+            }
+            None => Self::Counted(POLL_YIELDS),
+        }
+    }
+
+    /// `true`, and one look spent, when another look is allowed.
+    fn another(&mut self) -> bool {
+        match self {
+            Self::Counted(0) => false,
+            Self::Counted(left) => {
+                *left -= 1;
+                true
+            }
+            Self::Until(deadline) => user_mode_runtime::counter_ticks() < *deadline,
+        }
+    }
+}
+
 impl Pool {
     /// Ask the device for a bufferful and wait for it. Returns how many bytes arrived, which the
     /// spec allows to be fewer than asked for and, on a dry device, zero.
@@ -244,19 +280,16 @@ impl Pool {
         }
 
         // **The completion is the used ring advancing, not the wakeup**, so look before blocking.
-        // QEMU completes a request inside `NOTIFY`. A wakeup can be stale, coalesced or a previous
-        // operator's, so the loop re-checks the ring, and it is bounded so a silent device is an
-        // honest "no entropy" rather than a hang. Where PCI INTx lines are shared (four ways on
-        // both `virt` boards, `pci_configuration_space::intx_interrupt_number` swizzling modulo 4),
-        // a line has one driver (`sched::bind_interrupt` refuses a second), so this service is
-        // spawned polled and yields between looks instead of waiting.
+        // QEMU completes a request from its main loop, after `NOTIFY` returns. A wakeup can be
+        // stale, coalesced or a previous operator's, so the loop re-checks the ring, and it is
+        // bounded so a silent device is an honest "no entropy" rather than a hang. Where PCI INTx
+        // lines are shared (four ways on both `virt` boards,
+        // `pci_configuration_space::intx_interrupt_number` swizzling modulo 4), a line has one
+        // driver (`sched::bind_interrupt` refuses a second), so this service is spawned polled and
+        // yields between looks, for at most [`POLL_MILLISECONDS`], instead of waiting.
         let mut len = 0;
-        let looks = if self.polled {
-            POLL_YIELDS
-        } else {
-            WAIT_WAKEUPS
-        };
-        for _ in 0..looks {
+        let mut looks = Looks::new(self.polled);
+        loop {
             virtual_io_ring_barrier();
             if r16(Q_USED + 2) != self.seen {
                 // used-ring element: { u32 id; u32 len }. `len` is the device saying how many
@@ -264,6 +297,9 @@ impl Pool {
                 let slot = (self.seen % QSIZE) as u64;
                 len = (r32(Q_USED + 4 + slot * 8 + 4) as u64).min(POOL_LEN);
                 self.seen = self.seen.wrapping_add(1);
+                break;
+            }
+            if !looks.another() {
                 break;
             }
             if self.polled {

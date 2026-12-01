@@ -673,6 +673,29 @@ pub(crate) unsafe extern "C" fn x86_trap_dispatch(frame: *mut TrapFrame) {
     }
 }
 
+/// **Hand device vector `v`'s line to its driver, or mask it**, before the end-of-interrupt.
+/// `interrupt_controller::disable` holds off only a level-triggered line. A line with no route is
+/// masked the same way: one whose driver has gone (its route released at its death, step 1 of
+/// milestone 1065 (MSI replaces the interrupt lines on aarch64 and riscv64)) stays masked until
+/// the next driver's `enable`, so a level line cannot storm, as a route to a dead rendezvous never
+/// could. A level line still asserted then reaches the next driver once, as a stale wakeup.
+///
+/// Name: provisional, minted 2026-12-01 (UTC) by milestone/1065-interrupt-bind-refusal.
+#[doc(alias = "irq")]
+pub(crate) fn deliver_or_mask_device_vector(v: u64) {
+    let Some(intid) = super::interrupt_controller::intid_of_vector(v) else {
+        SPURIOUS_INTERRUPTS.fetch_add(1, Ordering::Relaxed);
+        return;
+    };
+    super::interrupt_controller::disable(intid);
+    if let Some(ep) = crate::sched::interrupt_route(intid) {
+        ROUTED_INTERRUPTS.fetch_add(1, Ordering::Relaxed);
+        crate::sched::interrupt_notify(ep);
+    } else {
+        SPURIOUS_INTERRUPTS.fetch_add(1, Ordering::Relaxed);
+    }
+}
+
 /// **The trap handler proper**: everything that runs on the interrupt stack when there is one.
 ///
 /// Returns whether the caller owes a deferred `schedule()`, which is true for an interrupt and
@@ -767,26 +790,13 @@ pub(crate) unsafe extern "C" fn x86_trap_body(frame: *mut TrapFrame) -> bool {
             true
         }
         // A device line on `interrupt_controller::GSI_VECTOR_BASE` plus its redirection index,
-        // which becomes a
-        // driver's message (milestone 505 (an x86_64 input driver that never lets the core idle)).
-        // `interrupt_controller::intid_of_vector` recovers the intid a driver bound.
-        // `interrupt_controller::disable` holds off only a
-        // level-triggered line: an IO APIC drops an edge that arrives while its entry is masked. A
-        // line nothing bound is counted and acknowledged.
+        // which becomes a driver's message (milestone 505 (an x86_64 input driver that never lets
+        // the core idle)); `interrupt_controller::intid_of_vector` recovers the intid a driver
+        // bound. An IO APIC drops an edge that arrives while its entry is masked, so only a level
+        // line is held off.
         v if super::interrupt_controller::is_device_vector(v) => {
             DEVICE_INTERRUPTS.fetch_add(1, Ordering::Relaxed);
-            let routed = super::interrupt_controller::intid_of_vector(v)
-                .and_then(|intid| crate::sched::interrupt_route(intid).map(|ep| (intid, ep)));
-            if let Some((intid, ep)) = routed {
-                ROUTED_INTERRUPTS.fetch_add(1, Ordering::Relaxed);
-                super::interrupt_controller::disable(intid);
-                crate::sched::interrupt_notify(ep);
-            } else if let Some(intid) = super::interrupt_controller::intid_of_vector(v) {
-                // A line whose driver has gone (its route released at its death, step 1 of
-                // milestone 1065 (MSI replaces the interrupt lines on aarch64 and riscv64)) is
-                // masked until the next driver's `enable`, so a level line cannot storm.
-                super::interrupt_controller::disable(intid);
-            }
+            deliver_or_mask_device_vector(v);
             super::interrupt_controller::end_of_interrupt();
             true
         }

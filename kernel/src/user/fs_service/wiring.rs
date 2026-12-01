@@ -180,11 +180,10 @@ pub(in crate::user) fn spawn_block_server(
         return None;
     }
     crate::arch::interrupt_controller::enable(dev.intid);
-    crate::sched::spawn(move || {
-        // The driver's death gives the slot and the line back (§16 (object revocation), amendment
-        // of 2026-10-27; milestone 1065 step 1).
+    let driver = crate::sched::spawn(move || {
+        // The driver's death gives the slot back (§16 (object revocation), amendment of
+        // 2026-10-27).
         crate::virtual_io::bind_to_current_thread(vid);
-        crate::sched::own_interrupt(dev.intid);
         // The rings page, then the BLK_PAGES data pages, contiguous at DMA_VA.
         let mut maps = [Mapping {
             va: 0,
@@ -215,6 +214,8 @@ pub(in crate::user) fn spawn_block_server(
         )
     })
     .expect("could not spawn the block server");
+    // And the line, owned by the spawner (milestone 1065 step 1).
+    super::super::own_interrupt_line_or_report(dev.intid, interrupt_ep, driver, "block server");
 
     Some((blk_ep, blk_ready, blk_shared))
 }

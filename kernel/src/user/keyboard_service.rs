@@ -25,6 +25,8 @@ pub struct Wiring {
     pub ring: u64,
     /// The rendezvous the keyboard's interrupt is bound to.
     pub interrupt_ep: RendezvousId,
+    /// The keyboard's interrupt line, which [`Wiring::stop`] gives back.
+    pub intid: u32,
     /// The driver's thread, which owns the interrupt line until it is gone.
     driver: crate::thread::ThreadId,
     head: u32,
@@ -60,22 +62,29 @@ pub(crate) fn wire_device() -> Option<KeyboardDevice> {
     // can build it.
     super::write_dma_phys(dma);
 
+    // Registered before the line is routed, so a refusal here leaves no route behind (milestone
+    // 1065 step 1).
+    let Some(vid) = crate::virtual_io::register(
+        crate::virtual_io::Transport::pci(&d),
+        dma,
+        DMA_PAGE_FRAMES * FRAME_BYTES,
+        Some(d.rid),
+    ) else {
+        free_contiguous(dma);
+        return None;
+    };
+
     let interrupt_ep = crate::sched::create_rendezvous();
     // A line that already has a driver is refused (step 1 of milestone 1065 (MSI replaces the
     // interrupt lines on aarch64 and riscv64)), and the keyboard is not wired: its driver would
     // wait on interrupts that go to the other one.
     if !super::route_interrupt_or_report(d.intid, interrupt_ep, "keyboard") {
+        crate::virtual_io::unregister(vid);
         free_contiguous(dma);
         return None;
     }
     crate::arch::interrupt_controller::enable(d.intid);
 
-    let vid = crate::virtual_io::register(
-        crate::virtual_io::Transport::pci(&d),
-        dma,
-        DMA_PAGE_FRAMES * FRAME_BYTES,
-        Some(d.rid),
-    )?;
     Some(KeyboardDevice {
         vid,
         intid: d.intid,
@@ -115,9 +124,6 @@ pub fn start(image: &'static [u8]) -> Option<Wiring> {
         },
     ];
     let driver = crate::sched::spawn(move || {
-        // The driver's death gives the line back (milestone 1065 step 1): on a board where the
-        // keyboard shares its line, the next driver of that line binds once this one is stopped.
-        crate::sched::own_interrupt(intid);
         run(
             image,
             Spawn {
@@ -136,12 +142,16 @@ pub fn start(image: &'static [u8]) -> Option<Wiring> {
         )
     })
     .expect("could not spawn the keyboard driver");
+    // The driver's death gives the line back (milestone 1065 step 1): on a board where the
+    // keyboard shares its line, the next driver of that line binds once this one is stopped.
+    super::own_interrupt_line_or_report(intid, interrupt_ep, driver, "keyboard");
 
     Some(Wiring {
         report,
         doorbell,
         ring,
         interrupt_ep,
+        intid,
         driver,
         head: 0,
     })
