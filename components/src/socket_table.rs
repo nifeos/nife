@@ -63,7 +63,7 @@ const _: () = {
         TCP_RECEIVE_BUF
             <= (designware_ethernet_quality_of_service::RECEIVE_ENTRIES as usize - 1) * segment
     );
-    assert!(TCP_RECEIVE_BUF <= (e1000e::RECEIVE_ENTRIES as usize - 1) * segment);
+    assert!(TCP_RECEIVE_BUF <= (e1000e_ethernet::RECEIVE_ENTRIES as usize - 1) * segment);
 };
 
 /// Every socket open at once, each a TCP connection, must leave a quarter of the heap for smoltcp's
