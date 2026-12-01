@@ -76,11 +76,13 @@ pub const PACKAGES_SLOT: u64 = 6;
 /// per filesystem client channel)).
 pub const STORE_PAGE_VA: u64 = 0x0610_0000;
 /// **The largest program a store-mode timetable loads**, in bytes: its staging buffer. A job's
-/// segments, stack and tables must fit an instance's 48 pages (192 KiB), and this bounds the file,
-/// which carries a symbol table the instance never maps. It must hold the suite's installed
-/// fixture, `least_authority_demo` as the archive packs it (`--strip-debug`, so the symbol table
-/// stays): 71,664 bytes on aarch64 and 12,184 on riscv64. 128 KiB costs 16 pages of `.bss` more
-/// than 64 KiB did (`user_timetable_keeper.rs`'s `TIMETABLE_REGION_PAGES`).
+/// segments, stack and tables must fit an instance's 48 pages (192 KiB), and this bounds the file.
+/// It must hold the suite's installed fixture, `least_authority_demo` as the archive packs it
+/// (`--strip-all`): 70,168 bytes on aarch64, 8,888 on riscv64 and 8,728 on x86_64 in the debug
+/// build. On aarch64 that is 468 bytes of sections behind a first loadable segment `lld` places at
+/// file offset 64 KiB, its default page size for the architecture, so 64 KiB is too small whatever
+/// the strip takes. 128 KiB costs 16 pages of `.bss` more than 64 KiB did
+/// (`user_timetable_keeper.rs`'s `TIMETABLE_REGION_PAGES`).
 pub const STAGING_BYTES: usize = 128 << 10;
 
 /// Which start argument carries the fire count.
