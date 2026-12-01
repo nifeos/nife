@@ -112,8 +112,8 @@ fn scratch_tables(
             let payer = spans
                 .iter()
                 .enumerate()
-                .filter(|(_, &(base, size))| page >= base && page - base < size)
-                .min_by_key(|(_, &(_, size))| size);
+                .filter(|&(_, &(base, size))| page >= base && page - base < size)
+                .min_by_key(|&(_, &(_, size))| size);
             if let Some((k, _)) = payer {
                 tables[k] += 1;
             }
