@@ -19,7 +19,9 @@
 //!   the crate does not name it, and a register above 15 takes a page-select write.
 
 use ::e1000e_ethernet::platform_controller_hub::Hardware;
-use ::e1000e_ethernet::platform_controller_hub::physical_layer_device::{self, Error, SoftwareFlag};
+use ::e1000e_ethernet::platform_controller_hub::physical_layer_device::{
+    self, Error, SoftwareFlag,
+};
 use ::e1000e_ethernet::registers;
 
 use crate::e1000e::LINK_WAIT_MILLISECONDS;

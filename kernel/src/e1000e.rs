@@ -58,7 +58,8 @@ const PLATFORM_LATENCY_LIMITS_CONFIGURATION_OFFSET: u64 = 0xa8;
 ///
 /// Name: provisional, minted 2026-11-28 (UTC) by lane/1182-i219-advertised-speed, as is the
 /// variable's.
-pub(crate) const ADVERTISED_SPEEDS: ::e1000e_ethernet::platform_controller_hub::sequence::AdvertisedSpeeds =
+pub(crate) const ADVERTISED_SPEEDS:
+    ::e1000e_ethernet::platform_controller_hub::sequence::AdvertisedSpeeds =
     advertised_speeds(if cfg!(feature = "network_bench") {
         option_env!("NIFE_NETWORK_BENCH_SPEED")
     } else {
@@ -254,7 +255,8 @@ pub fn bring_up() -> Result<Found, Absent> {
     let refused = |why| Absent::Refused { rid: dev.rid, why };
     let region = region_for(dev.rid).map_err(|e| refused(Error::Unconfined(e)))?;
     let c = Controller(mmu::phys_to_virt(dev.bar0));
-    let pch = ::e1000e_ethernet::platform_controller_hub::is_platform_controller_hub_device(dev.device);
+    let pch =
+        ::e1000e_ethernet::platform_controller_hub::is_platform_controller_hub_device(dev.device);
     let mut hw = Bar { c: &c, dev: &dev };
     let mut physical_layer_device_id = None;
     let mut initialized_at = 0;
@@ -398,7 +400,8 @@ fn wait_for_link(hw: &mut Bar<'_>, pch: bool, initialized_at: u64) -> bool {
         wait_for_link_checking_it(hw)
     } else {
         wait_milliseconds(LINK_WAIT_MILLISECONDS, || {
-            hw.c.r(registers::DEVICE_STATUS_REGISTER) & ::e1000e_ethernet::DEVICE_STATUS_LINK_UP != 0
+            hw.c.r(registers::DEVICE_STATUS_REGISTER) & ::e1000e_ethernet::DEVICE_STATUS_LINK_UP
+                != 0
         })
     };
     // Only the bench boot watches past the wait: a booted system without a cable would otherwise
@@ -432,7 +435,9 @@ fn wait_for_link_checking_it(hw: &mut Bar<'_>) -> bool {
     // makes after boot belong to the userspace control process, which reports link asynchronously
     // (milestone 1062 (the device control planes leave the kernel), step 1).
     let up = wait_milliseconds(LINK_WAIT_MILLISECONDS, || {
-        let up = hw.c.r(registers::DEVICE_STATUS_REGISTER) & ::e1000e_ethernet::DEVICE_STATUS_LINK_UP != 0;
+        let up = hw.c.r(registers::DEVICE_STATUS_REGISTER)
+            & ::e1000e_ethernet::DEVICE_STATUS_LINK_UP
+            != 0;
         let now = crate::arch::timer::now();
         if up && !matches!(last, LinkReport::Up { .. }) {
             watch.note_link_status_change();
@@ -472,7 +477,8 @@ fn reset_82574(c: &Controller) -> Result<(), Error> {
     );
     spin_milliseconds(20);
     if !wait_milliseconds(RESET_WAIT_MILLISECONDS, || {
-        c.r(registers::DEVICE_CONTROL_REGISTER) & ::e1000e_ethernet::DEVICE_CONTROL_GLOBAL_RESET == 0
+        c.r(registers::DEVICE_CONTROL_REGISTER) & ::e1000e_ethernet::DEVICE_CONTROL_GLOBAL_RESET
+            == 0
     }) {
         return Err(Error::ResetTimeout);
     }
@@ -663,7 +669,10 @@ impl ::e1000e_ethernet::platform_controller_hub::Hardware for Bar<'_> {
     fn pci_vendor_id(&mut self) -> u16 {
         self.dev.config_read32(0) as u16
     }
-    fn note(&mut self, n: ::e1000e_ethernet::platform_controller_hub::sequence::BringUpObservation) {
+    fn note(
+        &mut self,
+        n: ::e1000e_ethernet::platform_controller_hub::sequence::BringUpObservation,
+    ) {
         use ::e1000e_ethernet::platform_controller_hub::sequence::BringUpObservation;
         match n {
             // The identifier in hex, as the bench card compares it.

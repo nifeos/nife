@@ -288,6 +288,7 @@ impl GigabitNic {
             .plane
             .region()
             .read_u64(layout::receive_descriptor(self.plane.receive_cursor()) + 8);
-        e1000e_ethernet::receive_verdict(word, MAXIMUM_FRAME_BYTES) != e1000e_ethernet::ReceiveVerdict::NotYet
+        e1000e_ethernet::receive_verdict(word, MAXIMUM_FRAME_BYTES)
+            != e1000e_ethernet::ReceiveVerdict::NotYet
     }
 }
