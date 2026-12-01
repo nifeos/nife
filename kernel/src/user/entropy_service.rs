@@ -156,11 +156,12 @@ fn start(image: &'static [u8], bus: Bus) -> Option<Wiring> {
         .expect("no DMA region for the entropy service")
         .physical_address();
 
-    // **One driver per line** (milestone 1065 step 1): a second bind is refused. This service is
-    // wired once and lives for the boot, so a shared INTx line bound here would be refused to every
-    // device that shares it for the rest of the boot (on both `virt` boards, the PCIe net function
-    // shares the rng's). So on a shared line it routes nothing and the service polls, which its
-    // loop already supports, since it looks at the used ring before it waits. A line of its own
+    // **One driver per line** (step 1 of milestone 1065 (MSI replaces the interrupt lines on
+    // aarch64 and riscv64)): a second bind is refused. This service is wired once and lives for
+    // the boot, so a shared INTx line bound here would be refused to every device that shares
+    // it for the rest of the boot (on both `virt` boards, the PCIe net function shares the
+    // rng's). So on a shared line it routes nothing and the service polls, which its loop
+    // already supports, since it looks at the used ring before it waits. A line of its own
     // (mmio, or an MSI-X vector) is bound; if even that is refused, it polls too, and says so.
     let routed = !shared_line && {
         let interrupt_ep = crate::sched::create_rendezvous();

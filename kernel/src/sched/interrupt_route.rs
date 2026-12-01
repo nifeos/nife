@@ -6,8 +6,8 @@
 //!   whatever rendezvous the line is routed to now, and `ACKNOWLEDGE` unmasks the line. A copy that
 //!   outlives its driver's route (a retired driver still alive, or any thread granted one) therefore
 //!   follows the line to its next driver after a free and a rebind, and can take that driver's
-//!   interrupts or unmask its line. Tying the line to its capability, so it frees when the last
-//!   copy is deleted, is the alternative §334 weighs.
+//!   interrupts or unmask its line. Tying the line to a region-backed `Interrupt` object with a
+//!   generational name, so every stale copy goes stale when the line frees, would close this.
 //!
 //! Name: provisional (milestone 840's lane, 2026-10-11 UTC; §271 (the scheduler file splits into
 //! submodules of `sched`)).
