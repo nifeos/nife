@@ -201,7 +201,7 @@ fn a_userspace_driver_writes_a_block_over_the_pcie_transport() {
 #[test_case]
 fn a_driver_killed_mid_write_leaves_the_device_and_transport_sane() {
     let faults = USER_FAULTS.load(Ordering::Relaxed);
-    let Some(report) = virtual_io_service::start_write_abandoner(blk_image()) else {
+    let Some((report, abandoner)) = virtual_io_service::start_write_abandoner(blk_image()) else {
         crate::testing::skip!("no virtio disk attached");
     };
 
@@ -218,6 +218,12 @@ fn a_driver_killed_mid_write_leaves_the_device_and_transport_sane() {
     assert!(
         wait_for(|| USER_FAULTS.load(Ordering::Relaxed) > faults),
         "the abandoner never died; nothing was killed mid-write",
+    );
+    // The fault is counted before the thread departs, and its line is free only once it has left
+    // the thread table (milestone 1065 step 1): until then a second driver's bind is refused.
+    assert!(
+        wait_for(|| !sched::is_thread_present(abandoner)),
+        "the abandoner died but never left the thread table, so its line stays held",
     );
 
     // The survivor: the same full write-verify driver, same physical device. It must succeed

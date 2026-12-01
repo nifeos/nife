@@ -21,7 +21,8 @@ const ROLE_VIRTUAL_IO_BLK_WRITE_ABANDON: u64 = 31;
 /// match `block_driver.rs`.
 const ROLE_VIRTUAL_IO_NET: u64 = 40;
 
-/// Start a driver role against a discovered transport, and return its report endpoint.
+/// Start a driver role against a discovered transport, and return its report endpoint and the
+/// driver thread, which owns the interrupt line until it leaves the thread table.
 ///
 /// The shared body of [`start`] (mmio), [`start_pci`] (PCIe) and the writer starters; every bus and
 /// every role gets the same world. `rid` is the PCIe requester id the IOMMU keys its tables on;
@@ -33,7 +34,7 @@ fn wire(
     intid: u32,
     role: u64,
     rid: Option<u32>,
-) -> Option<RendezvousId> {
+) -> Option<(RendezvousId, crate::thread::ThreadId)> {
     // The driver builds requests from the DMA page's physical address, so it gets it in `arg1`.
     // Zeroed so stale RAM cannot look like a valid descriptor to the device.
     let dma = crate::memory::alloc_zeroed()
@@ -85,13 +86,13 @@ fn wire(
     // And the line, owned by the spawner (milestone 1065 step 1).
     super::own_interrupt_line_or_report(intid, interrupt_ep, driver, "virtio driver");
 
-    Some(report)
+    Some((report, driver))
 }
 
 /// Start the driver against the virtio-mmio disk. Returns the endpoint it will report its
 /// result on, or `None` if there is no disk attached to enumerate.
 pub fn start(image: &'static [u8]) -> Option<RendezvousId> {
-    start_role(image, ROLE_VIRTUAL_IO_BLK)
+    start_role(image, ROLE_VIRTUAL_IO_BLK).map(|(report, _)| report)
 }
 
 /// Start the same driver binary against the PCIe disk (§18 (the PCIe transport: one driver, two
@@ -106,7 +107,7 @@ pub fn start_pci(image: &'static [u8]) -> Option<RendezvousId> {
 /// pattern to the scratch block, reads it back, re-checks the filesystem around it, and
 /// reports the read-back bytes.
 pub fn start_writer(image: &'static [u8]) -> Option<RendezvousId> {
-    start_role(image, ROLE_VIRTUAL_IO_BLK_WRITE)
+    start_role(image, ROLE_VIRTUAL_IO_BLK_WRITE).map(|(report, _)| report)
 }
 
 /// The same writer over the PCIe transport.
@@ -116,8 +117,12 @@ pub fn start_writer_pci(image: &'static [u8]) -> Option<RendezvousId> {
 
 /// Start the abandoning writer (the kill-mid-write case): it submits a validated write and
 /// dies on purpose before collecting the completion. Reports 1 after the submit, so the test
-/// knows the request genuinely left before the death.
-pub fn start_write_abandoner(image: &'static [u8]) -> Option<RendezvousId> {
+/// knows the request genuinely left before the death. Returns the driver thread too: its line is
+/// free again once that thread has left the thread table (milestone 1065 step 1), which is later
+/// than the fault is counted, so a caller that starts the next driver waits for that.
+pub fn start_write_abandoner(
+    image: &'static [u8],
+) -> Option<(RendezvousId, crate::thread::ThreadId)> {
     start_role(image, ROLE_VIRTUAL_IO_BLK_WRITE_ABANDON)
 }
 
@@ -135,6 +140,7 @@ pub fn start_net(image: &'static [u8]) -> Option<RendezvousId> {
         ROLE_VIRTUAL_IO_NET,
         None, // virtio-mmio has no IOMMU in front of it on either board
     )
+    .map(|(report, _)| report)
 }
 
 /// The same net driver over the PCIe transport, behind the IOMMU (§20): the NIC is confined in
@@ -148,6 +154,7 @@ pub fn start_net_pci(image: &'static [u8]) -> Option<RendezvousId> {
         ROLE_VIRTUAL_IO_NET,
         Some(d.rid),
     )
+    .map(|(report, _)| report)
 }
 
 /// The heap budget the net server (smoltcp) draws from, in pages: the socket set, per-frame
@@ -601,7 +608,7 @@ fn spawn_std_net_client(
 }
 
 /// [`wire`] against the enumerated mmio disk, at `role`.
-fn start_role(image: &'static [u8], role: u64) -> Option<RendezvousId> {
+fn start_role(image: &'static [u8], role: u64) -> Option<(RendezvousId, crate::thread::ThreadId)> {
     let dev = crate::virtual_io::find_block_device()?;
     wire(
         image,
@@ -654,6 +661,7 @@ fn wire_mediated_pci(
         role,
         Some(d.rid), // the PCIe requester id, the IOMMU keys its tables on it
     )
+    .map(|(report, _)| report)
 }
 
 /// **Start a driver role on a direct grant** of `d`: its structure pages and a one-page DMA region
