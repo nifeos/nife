@@ -2,7 +2,7 @@
 
 use super::*;
 
-/// Falsification: replayable `falsifications/line.verification.a_split_never_indexes_past_the_line.patch`
+/// Falsification: replayable `crates/grant_plan/falsifications/line.verification.a_split_never_indexes_past_the_line.patch`
 /// For the empty line and every line of one byte, a byte the splitter treats specially (a space,
 /// `|`, `<`, `>`, `2`, either quote, the pattern byte `*`) or a letter standing for every other
 /// byte, [`split`] returns without panicking: no index, no subtraction and no assertion inside it

@@ -13,6 +13,8 @@ use crate::{
 };
 
 /// How many checks there are: the length of [`SELF_TEST_CHECKS`].
+///
+/// Name: provisional.
 pub const SELF_TEST_CHECK_COUNT: usize = SELF_TEST_CHECKS.len();
 
 /// **The version of the verdict's grammar**, which the verdict prints as `v1` before its counts.
@@ -21,6 +23,8 @@ pub const SELF_TEST_CHECK_COUNT: usize = SELF_TEST_CHECKS.len();
 /// name rather than misread.
 ///
 /// The name of this constant and the spelling of the token are provisional.
+///
+/// Name: provisional.
 pub const VERSION: usize = 1;
 
 // The tally is three bitmasks over the list, one bit per check, and its packed form puts the three
@@ -37,6 +41,8 @@ pub const PACKED_FIELD_BITS: u32 = 21;
 /// check the list does not name cannot record an outcome or print a line.
 ///
 /// The name of this type is provisional.
+///
+/// Name: provisional.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
 pub struct Check {
     index: usize,
@@ -46,6 +52,8 @@ impl Check {
     /// **Every check on the list, in list order**, for a caller that walks them all.
     ///
     /// The name of this function is provisional.
+    ///
+    /// Name: provisional.
     pub fn all() -> impl Iterator<Item = Self> + Clone {
         (0..SELF_TEST_CHECK_COUNT).map(|index| Self { index })
     }
@@ -53,6 +61,8 @@ impl Check {
     /// **The check's name**, as [`SELF_TEST_CHECKS`] spells it.
     ///
     /// The name of this method is provisional.
+    ///
+    /// Name: provisional.
     #[must_use]
     pub const fn name(self) -> &'static str {
         SELF_TEST_CHECKS[self.index]
@@ -122,6 +132,8 @@ impl Outcome {
     /// **The word a [`CheckLine`] prints for this outcome**: `ok`, `FAILED` or `absent`.
     ///
     /// The name of this method is provisional.
+    ///
+    /// Name: provisional.
     #[must_use]
     pub const fn word(self) -> &'static str {
         match self {
@@ -355,6 +367,8 @@ pub struct CheckLine<'a> {
 impl<'a> CheckLine<'a> {
     /// **The line for `check`**, which came to `outcome`, with `detail`: the numbers it measured,
     /// or the reason it was absent.
+    ///
+    /// Name: provisional.
     #[must_use]
     pub const fn new(check: Check, outcome: Outcome, detail: fmt::Arguments<'a>) -> Self {
         Self {
@@ -395,6 +409,8 @@ pub struct SubjectLine<'a> {
 impl<'a> SubjectLine<'a> {
     /// **The line under `heads`** naming `thread`, the kernel's id for the thread that `check`
     /// kills.
+    ///
+    /// Name: provisional.
     #[must_use]
     pub const fn new(heads: Heads<'a>, thread: u64, check: Check) -> Self {
         Self {
@@ -406,6 +422,8 @@ impl<'a> SubjectLine<'a> {
 
     /// **The thread a subject line under `heads` names**, from anywhere in `line`, or `None` when
     /// `line` carries no such subject line.
+    ///
+    /// Name: provisional.
     #[must_use]
     pub fn thread_in(heads: Heads<'_>, line: &str) -> Option<u64> {
         let at = heads.self_test_subject().find_in(line)?.end;
@@ -486,6 +504,8 @@ impl<'a> ParsedVerdict<'a> {
     ///
     /// Each [`ErrorKind`] that [`parse`](ParsedVerdict::parse) returns, with the
     /// [`offset`](Error::offset) counted from the start of `line`.
+    ///
+    /// Name: provisional.
     #[must_use]
     pub fn find_in(heads: Heads<'_>, line: &'a str) -> Option<Result<Self, Error>> {
         let at = heads.self_test().find_in(line)?.end;
@@ -554,6 +574,8 @@ impl<'a> ParsedVerdict<'a> {
     /// How many checks the verdict says passed.
     ///
     /// The name of this method is provisional.
+    ///
+    /// Name: provisional.
     #[must_use]
     pub const fn passed_count(&self) -> usize {
         self.passed
@@ -563,6 +585,8 @@ impl<'a> ParsedVerdict<'a> {
     /// this list, and one of [`EARLIER_SELF_TEST_CHECK_COUNTS`] for an older one.
     ///
     /// The name of this method is provisional.
+    ///
+    /// Name: provisional.
     #[must_use]
     pub const fn total(&self) -> usize {
         self.total
@@ -573,6 +597,8 @@ impl<'a> ParsedVerdict<'a> {
     /// whose total is neither, so that `0 of 0 passed` does not read as green.
     ///
     /// The name of this method is provisional.
+    ///
+    /// Name: provisional.
     #[must_use]
     pub fn has_known_total(&self) -> bool {
         self.total == SELF_TEST_CHECK_COUNT || EARLIER_SELF_TEST_CHECK_COUNTS.contains(&self.total)
@@ -730,6 +756,8 @@ fn count_names(bytes: &[u8], start: usize, end: usize) -> Result<usize, Error> {
 ///
 /// [`ParsedVerdict::parse`] and [`ParsedVerdict::find_in`] return it. The name of this type is
 /// provisional.
+///
+/// Name: provisional.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
 pub struct Error {
     kind: ErrorKind,
@@ -747,6 +775,8 @@ impl Error {
     }
 
     /// What the reader found wrong.
+    ///
+    /// Name: provisional.
     #[must_use]
     pub const fn kind(&self) -> ErrorKind {
         self.kind
@@ -754,6 +784,8 @@ impl Error {
 
     /// **The byte where the reader stopped**: in the tail for [`ParsedVerdict::parse`], in the
     /// line for [`ParsedVerdict::find_in`].
+    ///
+    /// Name: provisional.
     #[must_use]
     pub const fn offset(&self) -> usize {
         self.offset
@@ -770,6 +802,8 @@ impl core::error::Error for Error {}
 
 /// **What a verdict's tail holds where the grammar does not allow it.** The name of this type and
 /// of each variant is provisional.
+///
+/// Name: provisional.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
 #[non_exhaustive]
 pub enum ErrorKind {
@@ -1287,7 +1321,7 @@ mod tests {
 mod verification {
     use super::*;
 
-    /// Falsification: replayable `falsifications/verdict.verification.a_count_is_read_without_overflow.patch`
+    /// Falsification: replayable `crates/boot_ladder/falsifications/verdict.verification.a_count_is_read_without_overflow.patch`
     /// **Reading a count never overflows, however many digits arrive.** Twenty digits overflow a
     /// 64-bit count, so the bound is one digit longer than that. Other bytes end the count at the
     /// first one, which the segment harness below covers.
@@ -1304,7 +1338,7 @@ mod verification {
         }
     }
 
-    /// Falsification: replayable `falsifications/verdict.verification.a_segment_is_read_without_panicking.patch`
+    /// Falsification: replayable `crates/boot_ladder/falsifications/verdict.verification.a_segment_is_read_without_panicking.patch`
     /// **Reading one list segment never panics and returns only plain names**, whatever bytes
     /// follow its marker, so a name list holds nothing a reader could mistake for the grammar. The
     /// marker is one byte, so the bound leaves room for names after it.

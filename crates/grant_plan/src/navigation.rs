@@ -88,6 +88,8 @@ pub enum PathError {
 impl PathError {
     /// The line the shell prints. In the capability model's voice, like [`crate::Error::message`]:
     /// each says what *is*, never what was denied.
+    ///
+    /// Name: provisional.
     pub fn message(self) -> &'static str {
         match self {
             PathError::NotAName => "that is not a name: one component, at most 252 bytes",
@@ -111,6 +113,8 @@ impl core::error::Error for PathError {}
 
 /// One step of a parsed path. `.` produces no step at all, and `..` produces [`Step::Up`], which the
 /// shell executes by popping a capability rather than by sending a name.
+///
+/// Name: provisional.
 #[derive(Clone, Copy, PartialEq, Eq, Debug, Hash)]
 pub enum Step<'a> {
     /// Descend into this component.
@@ -127,6 +131,8 @@ pub enum Step<'a> {
 /// because **the filesystem contract takes a single component per request**, and this is where
 /// "the resolver lives in the client's runtime" is actually true: the server never sees a path, and
 /// open-by-path exists only inside a server, relative to one bound directory.
+///
+/// Name: provisional.
 #[derive(Clone, Copy, PartialEq, Eq, Debug, Hash)]
 pub struct Path<'a> {
     steps: [Step<'a>; MAXIMUM_DEPTH],
@@ -146,6 +152,8 @@ impl<'a> Path<'a> {
     ///
     /// [`PathError::NotAName`] for an empty token or a component that is not a name, and
     /// [`PathError::TooDeep`] for more components than [`MAXIMUM_DEPTH`].
+    ///
+    /// Name: provisional.
     pub fn parse(token: &'a [u8]) -> Result<Self, PathError> {
         let from_root = token.first() == Some(&b'/');
         if token.is_empty() {
@@ -187,6 +195,8 @@ impl<'a> Path<'a> {
     }
 
     /// The steps, in order.
+    ///
+    /// Name: provisional.
     pub fn steps(&self) -> &[Step<'a>] {
         &self.steps[..self.n]
     }
@@ -197,6 +207,8 @@ impl<'a> Path<'a> {
     /// This is the whole of what an absolute path is here, and it is a fact about the *token*
     /// rather than about any capability: the caller supplies the root, so a holder can only ever
     /// root a path in the one it has. There is no second namespace for this bit to select.
+    ///
+    /// Name: provisional.
     #[must_use]
     pub fn is_from_root(&self) -> bool {
         self.from_root
@@ -207,6 +219,8 @@ impl<'a> Path<'a> {
     /// This is **resolve-at-grant-time** in one function: `wc logs/report.txt` is a grant of one
     /// file, and the shell has to know which directory to narrow before it can build the grant. A
     /// path whose last step is `..` designates a directory, not a file, so it has no answer here.
+    ///
+    /// Name: provisional.
     pub fn split_last_component(&self) -> Option<(&[Step<'a>], &'a [u8])> {
         match self.steps().split_last() {
             Some((Step::Down(name), lead)) => Some((lead, name)),
@@ -259,6 +273,8 @@ pub struct DirectoryPath {
 
 /// The components of a [`DirectoryPath`], in order. Made by
 /// [`DirectoryPath::components`]. The name is provisional.
+///
+/// Name: provisional.
 #[derive(Clone, Debug)]
 #[must_use = "an iterator does nothing until it is read"]
 pub struct Components<'a> {
@@ -313,6 +329,8 @@ impl Default for DirectoryPath {
 impl DirectoryPath {
     /// At the root of your namespace, which is where every shell starts and the only place a shell
     /// with no directory capability can be.
+    ///
+    /// Name: provisional.
     pub const fn root() -> Self {
         DirectoryPath {
             packed: [0; MAXIMUM_PATH_BYTES],
@@ -322,11 +340,15 @@ impl DirectoryPath {
     }
 
     /// How many levels below the root, 0 at the root.
+    ///
+    /// Name: provisional.
     pub fn depth(&self) -> usize {
         self.depth
     }
 
     /// Whether this is the root of its namespace.
+    ///
+    /// Name: provisional.
     #[must_use]
     pub fn is_root(&self) -> bool {
         self.depth == 0
@@ -354,6 +376,8 @@ impl DirectoryPath {
     /// assert_eq!(path.depth(), 1);
     /// # Ok::<(), PathError>(())
     /// ```
+    ///
+    /// Name: provisional.
     pub fn descend(&mut self, name: &[u8]) -> Result<(), PathError> {
         if !is_valid_component(name) {
             return Err(PathError::NotAName);
@@ -396,6 +420,8 @@ impl DirectoryPath {
     /// # Errors
     ///
     /// [`PathError::AtYourRoot`] at the root.
+    ///
+    /// Name: provisional.
     pub fn ascend(&mut self) -> Result<(), PathError> {
         if self.depth == 0 {
             return Err(PathError::AtYourRoot);
@@ -409,6 +435,8 @@ impl DirectoryPath {
 
     /// The component at `level` (0 is the first below the root), or `None` at or past the
     /// path's [`depth`](DirectoryPath::depth), as [`slice::get`] answers an index past the end.
+    ///
+    /// Name: provisional.
     #[must_use]
     pub fn component(&self, level: usize) -> Option<&[u8]> {
         (level < self.depth).then(|| self.component_unchecked(level))
@@ -433,6 +461,8 @@ impl DirectoryPath {
     /// assert_eq!(logs.component(2), None);
     /// # Ok::<(), grant_plan::navigation::PathError>(())
     /// ```
+    ///
+    /// Name: provisional.
     pub fn components(&self) -> Components<'_> {
         Components {
             path: self,
@@ -442,6 +472,8 @@ impl DirectoryPath {
 
     /// The last component, or `None` at the root. What `ls` prints as a heading and what a shell
     /// needs to name the directory it is standing in.
+    ///
+    /// Name: provisional.
     pub fn last(&self) -> Option<&[u8]> {
         self.depth
             .checked_sub(1)
@@ -454,6 +486,8 @@ impl DirectoryPath {
     ///
     /// Returns the number of bytes written. `out` should be [`MAXIMUM_RENDERED_PATH_BYTES`] bytes; a shorter
     /// buffer truncates rather than panicking, because a shell rendering a prompt must not fault.
+    ///
+    /// Name: provisional.
     pub fn render(&self, out: &mut [u8]) -> usize {
         let mut n = 0;
         let mut put = |b: u8, n: &mut usize| {
@@ -488,6 +522,8 @@ impl DirectoryPath {
     ///
     /// The first refusal a step meets: [`PathError::AtYourRoot`] for `..` at the root, or what
     /// [`DirectoryPath::descend`] refuses for a name. The position stays where it was.
+    ///
+    /// Name: provisional.
     pub fn apply(&mut self, steps: &[Step<'_>]) -> Result<(), PathError> {
         let mut next = *self;
         for step in steps {
@@ -510,6 +546,8 @@ impl DirectoryPath {
     /// # Errors
     ///
     /// The refusals of [`DirectoryPath::apply`], for the token's steps.
+    ///
+    /// Name: provisional.
     pub fn resolve(&self, p: &Path<'_>) -> Result<DirectoryPath, PathError> {
         let mut next = if p.is_from_root() {
             DirectoryPath::root()
@@ -541,6 +579,8 @@ pub enum GrantSide {
 pub const MAXIMUM_BINDS: usize = 4;
 
 /// One name a shell has bound to a position it already reached some other way.
+///
+/// Name: provisional.
 #[derive(Clone, Copy, PartialEq, Eq, Debug, Hash)]
 pub struct BindEntry {
     name: [u8; MAXIMUM_BOUND_NAME_BYTES],
@@ -551,6 +591,8 @@ pub struct BindEntry {
 
 impl BindEntry {
     /// The name an absolute path's first component must match to reach this entry.
+    ///
+    /// Name: provisional.
     pub fn name(&self) -> &[u8] {
         &self.name[..self.name_length_bytes as usize]
     }
@@ -588,6 +630,8 @@ pub enum BindError {
 impl BindError {
     /// The line the shell prints, in [`PathError::message`]'s voice: what *is*, never what was
     /// denied.
+    ///
+    /// Name: provisional.
     pub fn message(self) -> &'static str {
         match self {
             BindError::NotAName => "that is not a name: one component, at most 16 bytes",
@@ -612,6 +656,8 @@ impl core::error::Error for BindError {}
 /// and no lifetime, and it resolves through [`DirectoryPath::apply`], so a bound name reaches nothing a
 /// direct walk could not. One entry per name: a second bind of a name is refused, never shadowing.
 ///
+///
+/// Name: provisional.
 #[derive(Clone, Copy, PartialEq, Eq, Debug, Hash)]
 pub struct Bindings {
     entries: [Option<BindEntry>; MAXIMUM_BINDS],
@@ -626,6 +672,8 @@ impl Default for Bindings {
 impl Bindings {
     /// No names bound, `const` so a `ShellHoldings` built at compile time (a host test's fixed
     /// fixtures) can name one without reaching for a non-`const` `Default`.
+    ///
+    /// Name: provisional.
     pub const fn none() -> Self {
         Bindings {
             entries: [None; MAXIMUM_BINDS],
@@ -641,6 +689,8 @@ impl Bindings {
     ///   [`MAXIMUM_BOUND_NAME_BYTES`].
     /// - [`BindError::AlreadyBound`] when `name` is bound already.
     /// - [`BindError::TooMany`] when every one of the [`MAXIMUM_BINDS`] entries is taken.
+    ///
+    /// Name: provisional.
     pub fn add(&mut self, name: &[u8], position: DirectoryPath) -> Result<(), BindError> {
         if !is_valid_component(name) || name.len() > MAXIMUM_BOUND_NAME_BYTES {
             return Err(BindError::NotAName);
@@ -664,12 +714,16 @@ impl Bindings {
     }
 
     /// The entry bound to `name`, if any.
+    ///
+    /// Name: provisional.
     pub fn lookup(&self, name: &[u8]) -> Option<&BindEntry> {
         self.entries.iter().flatten().find(|e| e.name() == name)
     }
 
     /// Every bound entry, in the order they were added. What `caps` needs to print a namespace
     /// section with more than the two grant rows in it.
+    ///
+    /// Name: provisional.
     pub fn iter(&self) -> impl Iterator<Item = &BindEntry> {
         self.entries.iter().flatten()
     }

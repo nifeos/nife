@@ -63,6 +63,8 @@ impl<'a> Heads<'a> {
     /// **The system's name**, as [`new`](Heads::new) took it: the word every head begins with.
     ///
     /// The name of this method is provisional.
+    ///
+    /// Name: provisional.
     #[must_use]
     pub const fn system(&self) -> &'a str {
         self.system
@@ -234,6 +236,8 @@ impl<'a> Head<'a> {
     /// does for the same text.
     ///
     /// The name of this method is provisional.
+    ///
+    /// Name: provisional.
     #[must_use]
     pub fn find_in_bytes(&self, text: &[u8]) -> Option<Range<usize>> {
         let (system, shape) = (self.system.as_bytes(), self.shape.as_bytes());
@@ -254,6 +258,8 @@ impl<'a> Head<'a> {
     /// text.
     ///
     /// The name of this method is provisional.
+    ///
+    /// Name: provisional.
     #[must_use]
     pub fn is_in_bytes(&self, text: &[u8]) -> bool {
         self.find_in_bytes(text).is_some()
@@ -263,6 +269,8 @@ impl<'a> Head<'a> {
     /// [`strip_prefix_of`](Head::strip_prefix_of) answers for text.
     ///
     /// The name of this method is provisional.
+    ///
+    /// Name: provisional.
     #[must_use]
     pub fn strip_prefix_of_bytes<'t>(&self, text: &'t [u8]) -> Option<&'t [u8]> {
         text.strip_prefix(self.system.as_bytes())?

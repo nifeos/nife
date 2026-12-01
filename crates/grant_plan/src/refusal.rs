@@ -7,6 +7,8 @@
 /// Why an invocation was refused, decided at the prompt before any spawn. Each variant maps to one
 /// legible line; [`Error::message`] is the fixed half, host-tested so the wording cannot drift.
 /// The name is provisional.
+///
+/// Name: provisional.
 #[derive(Clone, Copy, PartialEq, Eq, Debug, Hash)]
 #[non_exhaustive]
 pub enum Error {
@@ -289,6 +291,8 @@ impl Error {
     /// The fixed, program-independent half of the refusal line. The shell prefixes the program
     /// name or the offending token where a variant needs it. The strings are the deliverable's
     /// voice: a refusal that reads like the capability model, not like errno.
+    ///
+    /// Name: provisional.
     pub fn message(self) -> &'static str {
         match self {
             // The hint is not decoration. With `run` gone, a mistyped builtin and a mistyped

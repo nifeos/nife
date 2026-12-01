@@ -3,7 +3,7 @@
 
 use super::*;
 
-/// Falsification: replayable `falsifications/parsing.verification.every_token_is_a_nonempty_slice_of_the_line_in_order.patch`
+/// Falsification: replayable `crates/grant_plan/falsifications/parsing.verification.every_token_is_a_nonempty_slice_of_the_line_in_order.patch`
 /// For any line of up to six bytes and an array of three slots, the tokenizer behind [`Tokens`] yields at most three
 /// tokens. Each is non-empty and a slice of the line, and each starts after the one before it ends.
 /// When the array was not filled, the tokenizer reached the end of the line, so nothing was left

@@ -16,7 +16,7 @@ fn is_reachable(e: &Escalation) -> bool {
     }
 }
 
-/// Falsification: replayable `falsifications/escalation.verification.the_first_interrupt_brings_one_teardown_within_the_grace_window.patch`
+/// Falsification: replayable `crates/grant_plan/falsifications/escalation.verification.the_first_interrupt_brings_one_teardown_within_the_grace_window.patch`
 /// By induction over sequences of interrupts and polls of any length: a fresh policy is in a
 /// reachable state, and from any reachable state an interrupt or a poll leads to another. On the
 /// way, the first interrupt alone asks the job to stop and arms a window of

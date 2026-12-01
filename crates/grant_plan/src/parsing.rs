@@ -26,6 +26,8 @@ use crate::{
 /// let tokens: Vec<&[u8]> = Tokens::new(b"wc  \"my notes.txt\" -l ").collect();
 /// assert_eq!(tokens, [&b"wc"[..], b"\"my notes.txt\"", b"-l"]);
 /// ```
+///
+/// Name: provisional.
 #[derive(Clone, Debug)]
 #[must_use = "an iterator does nothing until it is read"]
 pub struct Tokens<'a> {
@@ -34,6 +36,8 @@ pub struct Tokens<'a> {
 
 impl<'a> Tokens<'a> {
     /// The tokens of `line`.
+    ///
+    /// Name: provisional.
     pub const fn new(line: &'a [u8]) -> Self {
         Tokens { rest: line }
     }
@@ -73,6 +77,8 @@ impl core::iter::FusedIterator for Tokens<'_> {}
 /// assert!(matches!(misread.nth(2), Some(Err(Error::PartlyQuoted { offset: 8, .. }))));
 /// assert!(misread.next().is_none());
 /// ```
+///
+/// Name: provisional.
 #[derive(Clone, Debug)]
 #[must_use = "an iterator does nothing until it is read"]
 pub struct Words<'a> {
@@ -82,6 +88,8 @@ pub struct Words<'a> {
 
 impl<'a> Words<'a> {
     /// The words of `line`.
+    ///
+    /// Name: provisional.
     pub const fn new(line: &'a [u8]) -> Self {
         Words {
             line,
@@ -185,6 +193,8 @@ pub fn write_argument_page(
 /// # Errors
 ///
 /// The refusals [`write_argument_page`] answers for the same line.
+///
+/// Name: provisional.
 pub fn check_words(line: &[u8]) -> Result<(), Error> {
     let mut used = 0usize;
     for w in program_words(line) {
@@ -289,6 +299,8 @@ fn run<'a>(line: &'a [u8], trimmed: &'a [u8]) -> CommandLine<'a> {
 /// A line that starts with `--mem`, such as `--mem 4`, answers [`CommandLine::Run`] with an empty
 /// program name, since the line names no program. The caller resolves a program's name to its
 /// manifest, and the empty name is one no program has.
+///
+/// Name: provisional.
 pub fn parse(line: &[u8]) -> CommandLine<'_> {
     let trimmed = line.trim_ascii();
     if trimmed.is_empty() {
@@ -386,6 +398,8 @@ pub fn kill_operands(tail: &[u8]) -> Result<(bool, usize), NoJobNamed> {
 }
 
 /// **What `user` was asked to do.**
+///
+/// Name: provisional.
 #[derive(Clone, Copy, PartialEq, Eq, Debug, Hash)]
 #[non_exhaustive]
 pub enum UserVerb<'a> {
@@ -399,6 +413,8 @@ pub enum UserVerb<'a> {
 
 /// Classify [`CommandLine::User`]'s tail: a verb and one name of at most [`crate::MAXIMUM_WORDS_NAME_BYTES`] bytes, the
 /// most an identity can be and still have a subtree.
+///
+/// Name: provisional.
 pub fn user_verb(tail: &[u8]) -> UserVerb<'_> {
     let (verb, rest) = split_first_word(tail.trim_ascii());
     let name = rest.trim_ascii();
@@ -431,6 +447,8 @@ pub fn vouch_operand(tail: &[u8]) -> Option<&[u8]> {
 /// person sees in `caps`. `None` when it is empty, longer than the [`crate::MAXIMUM_FILE_NAME_BYTES`] bytes
 /// a name's page carries, `.` or `..`, or holds a `#`, which the installed-programs table's lines
 /// cannot carry.
+///
+/// Name: provisional.
 pub fn vouched_name(path: &[u8]) -> Option<&[u8]> {
     let name = path.rsplit(|&b| b == b'/').next().unwrap_or(path);
     let recordable = !name.is_empty()
@@ -604,6 +622,8 @@ pub struct ParsedInvocation<'a> {
 
 impl<'a> ParsedInvocation<'a> {
     /// The program name as typed, which may not resolve.
+    ///
+    /// Name: provisional.
     #[must_use]
     pub const fn program(&self) -> &'a [u8] {
         self.program
@@ -620,6 +640,8 @@ impl<'a> ParsedInvocation<'a> {
     }
 
     /// `--mem N`, if the line gave it.
+    ///
+    /// Name: provisional.
     #[must_use]
     pub const fn memory_grant(&self) -> Option<u64> {
         self.memory_grant
@@ -627,6 +649,8 @@ impl<'a> ParsedInvocation<'a> {
 
     /// A token nothing can place, which the planner refuses: a flag-shaped token that is not
     /// `--mem`, or one past [`MAXIMUM_POSITIONALS`].
+    ///
+    /// Name: provisional.
     #[must_use]
     pub const fn unexpected(&self) -> Option<&'a [u8]> {
         self.unexpected
@@ -634,6 +658,8 @@ impl<'a> ParsedInvocation<'a> {
 
     /// Why the line's quotes do not make sense, if they do not: [`Error::UnclosedQuote`] or
     /// [`Error::PartlyQuoted`], which the planner answers before it resolves the program.
+    ///
+    /// Name: provisional.
     #[must_use]
     pub const fn misquoted(&self) -> Option<Error> {
         self.misquoted
@@ -641,11 +667,15 @@ impl<'a> ParsedInvocation<'a> {
 
     /// The positional tokens, in the order typed. [`plan_against`](crate::plan_against) places them into the slots the
     /// manifest declares; nothing else should interpret them.
+    ///
+    /// Name: provisional.
     pub fn positionals(&self) -> &[&'a [u8]] {
         &self.positional_tokens[..self.positional_count]
     }
 
     /// The whole invocation as typed, for [`write_argument_page`]. See the field.
+    ///
+    /// Name: provisional.
     pub fn line(&self) -> &'a [u8] {
         self.line
     }
@@ -662,6 +692,8 @@ impl<'a> ParsedInvocation<'a> {
     /// one name where `rm *.txt` hands over a set.
     ///
     /// `false` for an index past the end, because a word that is not there was not quoted.
+    ///
+    /// Name: provisional.
     #[must_use]
     pub fn is_quoted(&self, i: usize) -> bool {
         i < self.positional_count && self.quoted_positionals[i]

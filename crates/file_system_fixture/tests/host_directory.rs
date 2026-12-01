@@ -7,6 +7,7 @@ mod host_directory;
 
 use std::path::PathBuf;
 
+// Index exception (2026-12-01): an integration test that includes the example it runs.
 /// A directory under the system's temporary directory, named for this process and `purpose`.
 fn scratch(purpose: &str) -> PathBuf {
     let root = std::env::temp_dir().join(format!(
@@ -17,6 +18,7 @@ fn scratch(purpose: &str) -> PathBuf {
     root
 }
 
+// Index exception (2026-12-01): an integration test that includes the example it runs.
 #[test]
 fn a_staged_host_directory_verifies_and_a_damaged_one_does_not() {
     let root = scratch("host");

@@ -312,11 +312,17 @@ pub struct DirectoryGrant {
 /// Name: provisional, minted 2026-11-19 (UTC) by lane milestone/1094-grant-plan-rulings-built, spelled out.
 pub mod rm_options {
     /// `-r`: recurse. It is also `rm`'s `subtree_option`, so typing it visibly widens the grant.
+    ///
+    /// Name: provisional.
     pub const RECURSIVE: u64 = 1 << 0;
     /// `-f`: ignore a name that is not there, and do not let its absence change the exit status.
     /// It is **not** "ignore errors": a removal that fails for any other reason still reports.
+    ///
+    /// Name: provisional.
     pub const FORCE: u64 = 1 << 1;
     /// `-v`: say what was removed. It exists because the default says nothing.
+    ///
+    /// Name: provisional.
     pub const VERBOSE: u64 = 1 << 2;
 }
 
@@ -441,6 +447,8 @@ pub struct MountedTree {
 impl MountedTree {
     /// A second tree mounted at `mount`. `None` at the root: the root is the first tree's, and a
     /// mount there would hide all of it.
+    ///
+    /// Name: provisional.
     pub fn mounted_at(mount: navigation::DirectoryPath) -> Option<Self> {
         (!mount.is_root()).then_some(MountedTree { mount })
     }
@@ -456,6 +464,8 @@ impl MountedTree {
 /// The constructors and the accessors are provisional names.
 impl ShellHoldings {
     /// A shell that holds no directory, standing at the root, with nothing mounted or bound.
+    ///
+    /// Name: provisional.
     pub const fn new() -> Self {
         ShellHoldings {
             directory: false,
@@ -466,6 +476,8 @@ impl ShellHoldings {
     }
 
     /// A shell granted one directory, standing at its root, with nothing mounted or bound.
+    ///
+    /// Name: provisional.
     pub const fn with_directory() -> Self {
         ShellHoldings {
             directory: true,
@@ -474,12 +486,16 @@ impl ShellHoldings {
     }
 
     /// Whether the shell holds a directory capability it can narrow into a per-file grant.
+    ///
+    /// Name: provisional.
     #[must_use]
     pub const fn holds_directory(&self) -> bool {
         self.directory
     }
 
     /// Record whether the shell holds a directory capability.
+    ///
+    /// Name: provisional.
     pub fn set_holds_directory(&mut self, holds: bool) {
         self.directory = holds;
     }
@@ -493,28 +509,38 @@ impl ShellHoldings {
     }
 
     /// Mount a second tree, or `None` to hold one tree only.
+    ///
+    /// Name: provisional.
     pub fn set_mounted(&mut self, mounted: Option<MountedTree>) {
         self.mounted = mounted;
     }
 
     /// Where the shell stands: a path from its root in the one tree it presents.
+    ///
+    /// Name: provisional.
     #[must_use]
     pub const fn working_directory(&self) -> navigation::DirectoryPath {
         self.working_directory
     }
 
     /// Move the shell to `position`, a path in the one tree it presents.
+    ///
+    /// Name: provisional.
     pub fn set_working_directory(&mut self, position: navigation::DirectoryPath) {
         self.working_directory = position;
     }
 
     /// The names this shell has bound.
+    ///
+    /// Name: provisional.
     #[must_use]
     pub const fn binds(&self) -> &navigation::Bindings {
         &self.binds
     }
 
     /// The names this shell has bound, to add or remove one.
+    ///
+    /// Name: provisional.
     pub fn binds_mut(&mut self) -> &mut navigation::Bindings {
         &mut self.binds
     }
@@ -531,6 +557,8 @@ impl ShellHoldings {
     /// # Errors
     ///
     /// The refusals of [`navigation::Path::parse`] and of [`ShellHoldings::resolve_steps`].
+    ///
+    /// Name: provisional.
     pub fn resolve(
         &self,
         token: &[u8],
@@ -544,6 +572,8 @@ impl ShellHoldings {
     /// # Errors
     ///
     /// The refusals of [`ShellHoldings::resolve_steps`].
+    ///
+    /// Name: provisional.
     pub fn resolve_path(
         &self,
         p: &navigation::Path<'_>,
@@ -557,6 +587,8 @@ impl ShellHoldings {
     /// # Errors
     ///
     /// The refusals of [`navigation::DirectoryPath::apply`], for the steps after the start.
+    ///
+    /// Name: provisional.
     pub fn resolve_steps(
         &self,
         from_root: bool,
@@ -658,6 +690,8 @@ impl ShellHoldings {
     ///
     /// [`navigation::BindError::HidesMountPoint`] for the mount point's own name, and every refusal
     /// of [`navigation::Bindings::add`].
+    ///
+    /// Name: provisional.
     pub fn bind(
         &mut self,
         name: &[u8],

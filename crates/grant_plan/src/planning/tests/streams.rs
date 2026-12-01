@@ -1,4 +1,6 @@
 //! Planning tests: the operators, `2>`, and the draining lane.
+//!
+//! Name: provisional.
 
 use crate::expansion::{Expansion, Name};
 use crate::test_support::{WITH_DIRECTORY, plan_line};

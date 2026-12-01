@@ -6,6 +6,8 @@
 //! redirection on the wrong end of a pipeline ([`Error::RedirectMidPipeline`]) and a pattern as a
 //! target ([`Error::PatternInRedirect`]). `2>` names where a declared second stream goes; planning refuses it for a program declaring none
 //! ([`Error::NoDiagnosticStream`]).
+//!
+//! Name: provisional.
 
 //! # BUGS
 //!
@@ -31,6 +33,8 @@ pub const MAXIMUM_STAGES: usize = 4;
 /// The file variant is large because a file grant's name may be 252 bytes, and a `Box` is not an
 /// option: this crate is `no_std` with no `alloc`, so it stays host-testable. The size is paid where
 /// it lands, and a size test in this crate pins it.
+///
+/// Name: provisional.
 #[allow(clippy::large_enum_variant)]
 #[derive(Clone, Copy, PartialEq, Eq, Debug, Default, Hash)]
 pub enum Sink {
@@ -55,6 +59,8 @@ pub enum Sink {
 /// construction, so both spellings hand the program the identical capability and differ only in
 /// where the shell's first write lands. That is why this rides beside [`Sink::File`] rather than
 /// inside [`crate::FileGrant`]: the grant is the authority, and this is not part of it.
+///
+/// Name: provisional.
 #[derive(Clone, Copy, PartialEq, Eq, Debug, Default, Hash)]
 pub enum Mode {
     /// `>`: empty the file before the command runs. Emptying it *before* is what makes
@@ -79,6 +85,8 @@ pub enum Mode {
 /// The file variant is large because a file grant's name may be 252 bytes, and a `Box` is not an
 /// option: this crate is `no_std` with no `alloc`, so it stays host-testable. The size is paid where
 /// it lands, and a size test in this crate pins it.
+///
+/// Name: provisional.
 #[allow(clippy::large_enum_variant)]
 #[derive(Clone, Copy, PartialEq, Eq, Debug, Default, Hash)]
 pub enum Diagnostics {
@@ -102,6 +110,8 @@ pub enum Diagnostics {
 /// The file variant is large because a file grant's name may be 252 bytes, and a `Box` is not an
 /// option: this crate is `no_std` with no `alloc`, so it stays host-testable. The size is paid where
 /// it lands, and a size test in this crate pins it.
+///
+/// Name: provisional.
 #[allow(clippy::large_enum_variant)]
 #[derive(Clone, Copy, PartialEq, Eq, Debug, Default, Hash)]
 pub enum Source {
@@ -121,6 +131,8 @@ pub enum Source {
 /// The stages are **slices of the line**, so this borrows and allocates nothing. Each is parsed
 /// with [`crate::parse`], which is the same function that read a whole line before this module
 /// existed.
+///
+/// Name: provisional.
 #[derive(Clone, Copy, PartialEq, Eq, Debug, Hash)]
 pub struct Line<'a> {
     stages: [&'a [u8]; MAXIMUM_STAGES],
@@ -143,12 +155,16 @@ pub struct Line<'a> {
 
 impl<'a> Line<'a> {
     /// The name after `<`, if the line has one. It belongs to the first stage.
+    ///
+    /// Name: provisional.
     #[must_use]
     pub const fn input(&self) -> Option<&'a [u8]> {
         self.input
     }
 
     /// The name after `>` or `>>`, if the line has one. It belongs to the last stage.
+    ///
+    /// Name: provisional.
     #[must_use]
     pub const fn output(&self) -> Option<&'a [u8]> {
         self.output
@@ -156,12 +172,16 @@ impl<'a> Line<'a> {
 
     /// The name after `2>` or `2>>`, if the line has one. It belongs to the line: the shell mints
     /// one diagnostic endpoint and every declaring stage writes to it.
+    ///
+    /// Name: provisional.
     #[must_use]
     pub const fn diagnostics(&self) -> Option<&'a [u8]> {
         self.diagnostics
     }
 
     /// The stages, in order, left to right.
+    ///
+    /// Name: provisional.
     pub fn stages(&self) -> &[&'a [u8]] {
         &self.stages[..self.nstages]
     }
@@ -169,6 +189,8 @@ impl<'a> Line<'a> {
     /// How many stages the line has. Always at least one, which is why this is not spelled `len`:
     /// there is no empty line at this level, an empty line is one empty stage and
     /// [`crate::parse`] reads it as [`CommandLine::Empty`](crate::CommandLine::Empty).
+    ///
+    /// Name: provisional.
     pub fn stage_count(&self) -> usize {
         self.nstages
     }
@@ -176,6 +198,8 @@ impl<'a> Line<'a> {
     /// Whether the line is a single stage with nothing on either end, which is every line that
     /// could be typed before this module existed. The shell's old path is kept for exactly these,
     /// so nothing that worked before pays for the operators.
+    ///
+    /// Name: provisional.
     #[must_use]
     pub fn is_plain(&self) -> bool {
         self.nstages == 1
@@ -186,6 +210,8 @@ impl<'a> Line<'a> {
 
     /// Whether the line's `>` empties the file first. [`Mode::Truncate`] on a line with no `>` at
     /// all, which nothing reads: there is no file for it to describe.
+    ///
+    /// Name: provisional.
     pub fn mode(&self) -> Mode {
         if self.append {
             Mode::Append
@@ -197,6 +223,8 @@ impl<'a> Line<'a> {
     /// [`mode`](Line::mode) for the file `2>` named. `2>` and `2>>` differ in exactly what `>` and
     /// `>>` differ in, and for the same reason: the shell opens the file, so append is an initial
     /// offset rather than anything the program could ask for.
+    ///
+    /// Name: provisional.
     pub fn diagnostics_mode(&self) -> Mode {
         if self.diag_append {
             Mode::Append
@@ -293,6 +321,8 @@ fn is_diagnostic_operator(line: &[u8], i: usize, word_start: usize) -> bool {
 /// // Whitespace around an operator is optional, as it is in every shell.
 /// assert_eq!(split(b"date>report.txt").unwrap().output(), Some(&b"report.txt"[..]));
 /// ```
+///
+/// Name: provisional.
 pub fn split(line: &[u8]) -> Result<Line<'_>, Error> {
     let mut stages = [&b""[..]; MAXIMUM_STAGES];
     let mut r = Redirects::new();

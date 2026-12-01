@@ -54,6 +54,8 @@ pub const COOPERATIVE_GRACE_POLLS: u32 = 200;
 /// assert_eq!(escalation.on_poll(), InterruptAction::Forcible);
 /// assert!(escalation.is_spent());
 /// ```
+///
+/// Name: provisional.
 #[derive(Clone, Copy, PartialEq, Eq, Debug, Hash)]
 pub struct Escalation {
     interrupts: u32,
@@ -64,6 +66,8 @@ pub struct Escalation {
 
 impl Escalation {
     /// A fresh escalation, with no interrupt seen yet.
+    ///
+    /// Name: provisional.
     pub fn new() -> Self {
         Escalation {
             interrupts: 0,
@@ -75,6 +79,8 @@ impl Escalation {
 
     /// A fresh `^C` was observed. The first asks the job to stop and arms the grace window; a second
     /// (while the same job is still foreground) escalates to a forcible teardown.
+    ///
+    /// Name: provisional.
     pub fn on_interrupt(&mut self) -> InterruptAction {
         if self.done {
             return InterruptAction::None;
@@ -94,6 +100,8 @@ impl Escalation {
     /// counts down; when it reaches zero the job is torn down even without a second `^C`, so a job
     /// that ignores the cooperative signal does not hang the prompt forever. The name is
     /// provisional.
+    ///
+    /// Name: provisional.
     pub fn on_poll(&mut self) -> InterruptAction {
         if self.done || !self.coop_sent {
             return InterruptAction::None;
@@ -108,6 +116,8 @@ impl Escalation {
     }
 
     /// Whether the policy has reached a forcible teardown (the shell stops watching after this).
+    ///
+    /// Name: provisional.
     #[must_use]
     pub fn is_spent(&self) -> bool {
         self.done

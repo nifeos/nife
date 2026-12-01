@@ -17,7 +17,7 @@ fn is_bounded(set: &NameSet) -> bool {
         && set.name_bytes() <= MAXIMUM_NAME_SET_BYTES
 }
 
-/// Falsification: replayable `falsifications/expansion.verification.a_set_never_holds_more_names_than_it_counts.patch`
+/// Falsification: replayable `crates/grant_plan/falsifications/expansion.verification.a_set_never_holds_more_names_than_it_counts.patch`
 /// From a set of any number of names up to [`MAXIMUM_NAMES`], one more push, of a name the set
 /// holds, a name it does not, or a name that cannot travel in a grant: [`NameSet::try_push`]
 /// takes a name only when it can travel in a grant, is not held already and fits, and then holds
@@ -106,7 +106,7 @@ fn push_one(mut set: NameSet, name: &[u8]) {
     kani::cover!(set.n == MAXIMUM_NAMES, "a full set");
 }
 
-/// Falsification: replayable `falsifications/expansion.verification.a_set_never_holds_more_bytes_than_it_has.patch`
+/// Falsification: replayable `crates/grant_plan/falsifications/expansion.verification.a_set_never_holds_more_bytes_than_it_has.patch`
 /// From a set holding no name, one name of the longest length a grant can carry, two long names, or
 /// three names that leave four bytes, one more push, of a name that exactly fills the room left or
 /// of one byte more: [`NameSet::try_push`] takes a name exactly when it fits beside what is held,
@@ -166,7 +166,7 @@ fn push_long(mut set: NameSet, length: usize) {
     );
 }
 
-/// Falsification: replayable `falsifications/expansion.verification.a_batch_is_the_front_of_the_byte_order.patch`
+/// Falsification: replayable `crates/grant_plan/falsifications/expansion.verification.a_batch_is_the_front_of_the_byte_order.patch`
 /// From a full first batch of every name, holding [`MAXIMUM_NAMES`] one-byte names from `a` up,
 /// that has or has not left a name out already, one more offer: a name between two held names,
 /// which goes in and pushes the largest out, or a name above every one, which is left out.

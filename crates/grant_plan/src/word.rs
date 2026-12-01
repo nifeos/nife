@@ -5,6 +5,8 @@
 //! there is no backslash escape, and two quoted pieces are not joined ([`Error::PartlyQuoted`]).
 //! Quoting suppresses pattern expansion and changes nothing else about authority; `'` and `"` are
 //! both literal while the shell has no variables.
+//!
+//! Name: provisional.
 
 //! # BUGS
 //!
@@ -17,11 +19,17 @@ use crate::Error;
 
 /// The two quote characters. Named because three files scan for them and a bare `b'\''` in a match
 /// arm is the sort of thing that gets typed as `b'"'` once.
+///
+/// Name: provisional.
 pub const SINGLE: u8 = b'\'';
 /// See [`SINGLE`].
+///
+/// Name: provisional.
 pub const DOUBLE: u8 = b'"';
 
 /// Which quote a [`Cursor`] is inside.
+///
+/// Name: provisional.
 #[derive(Clone, Copy, PartialEq, Eq, Debug, Default, Hash)]
 pub enum Quote {
     /// Not inside a quoted span. An operator here is an operator.
@@ -54,6 +62,8 @@ pub enum Quote {
 /// assert!(!redirects);
 /// assert!(!c.is_open(), "the quote was closed");
 /// ```
+///
+/// Name: provisional.
 #[derive(Clone, Copy, PartialEq, Eq, Hash, Debug, Default)]
 pub struct Cursor {
     quote: Quote,
@@ -61,6 +71,8 @@ pub struct Cursor {
 
 impl Cursor {
     /// A cursor at the start of a line, outside any quote.
+    ///
+    /// Name: provisional.
     pub fn new() -> Self {
         Self::default()
     }
@@ -70,6 +82,8 @@ impl Cursor {
     /// `true` means the byte is outside every quote and is not itself a quote character, so a
     /// caller scanning for operators may act on it. `false` means it is quoted text or the quote
     /// itself, and the caller must treat it as an ordinary byte of the word.
+    ///
+    /// Name: provisional.
     pub fn step(&mut self, b: u8) -> bool {
         match (self.quote, b) {
             (Quote::Bare, SINGLE) => {
@@ -93,6 +107,8 @@ impl Cursor {
     ///
     /// A whitespace byte never changes this state, so a scanner skipping whitespace can consult
     /// this instead of stepping, which is what [`crate::Tokens`] does.
+    ///
+    /// Name: provisional.
     #[must_use]
     pub fn is_open(&self) -> bool {
         self.quote != Quote::Bare
@@ -103,6 +119,8 @@ impl Cursor {
 ///
 /// The flag is not decoration. It is what stops `rm "*.txt"` from being expanded, and it is
 /// therefore part of what the line designates rather than part of how it was spelled.
+///
+/// Name: provisional.
 #[derive(Clone, Copy, PartialEq, Eq, Debug, Hash)]
 pub struct Word<'a> {
     /// The bytes the token designates: the span between the quotes, or the whole token when it had
@@ -141,6 +159,8 @@ impl<'a> Word<'a> {
     /// // The other quote is an ordinary byte inside a quoted word.
     /// assert_eq!(Word::read(b"\"it's\"").unwrap().text(), b"it's");
     /// ```
+    ///
+    /// Name: provisional.
     pub fn read(token: &'a [u8]) -> Result<Self, Error> {
         let Some(&first) = token.first() else {
             return Ok(Word::bare(token));
@@ -166,6 +186,8 @@ impl<'a> Word<'a> {
     }
 
     /// A word nobody quoted. The shape every token had before this module existed.
+    ///
+    /// Name: provisional.
     pub fn bare(text: &'a [u8]) -> Self {
         Word {
             text,
@@ -175,6 +197,8 @@ impl<'a> Word<'a> {
 
     /// The bytes the word designates: the span between the quotes, or the whole token when it had
     /// none. Always a slice of the line.
+    ///
+    /// Name: provisional.
     #[must_use]
     pub const fn text(&self) -> &'a [u8] {
         self.text
@@ -182,6 +206,8 @@ impl<'a> Word<'a> {
 
     /// Whether quotes were what made this word a word. A quoted word is never a pattern, whatever
     /// bytes are in it.
+    ///
+    /// Name: provisional.
     #[must_use]
     pub const fn is_quoted(&self) -> bool {
         self.quoted

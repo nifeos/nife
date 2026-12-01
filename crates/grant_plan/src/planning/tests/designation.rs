@@ -1,5 +1,7 @@
 //! Planning tests: which slot a token fills, what a name designates, and what the shell must
 //! hold to grant it.
+//!
+//! Name: provisional.
 
 use crate::expansion::{Expansion, Name};
 use crate::line::Source;

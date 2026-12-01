@@ -117,9 +117,10 @@ doctest, the examples above included.
 
 ### Running the proofs
 
-Install Kani first: run `cargo install --locked kani-verifier --version 0.68.0`, then
-`cargo kani setup`. Setup downloads a model checker and the Rust toolchain that Kani pins, so it
-needs network access, and `cargo install` compiles Kani from source. Then run every harness:
+Install Kani first: run `script/kani-install` from the repository root, which installs the
+version `.kani-version` pins and runs `cargo kani setup`. Setup downloads a model checker and the
+Rust toolchain that Kani pins, so it needs network access, and the install compiles Kani from
+source. Then run every harness:
 
 ```sh
 cargo kani

@@ -62,7 +62,7 @@ fn extend(
     }
 }
 
-/// Falsification: replayable `falsifications/navigation.verification.a_walk_moves_all_the_way_or_not_at_all.patch`
+/// Falsification: replayable `crates/grant_plan/falsifications/navigation.verification.a_walk_moves_all_the_way_or_not_at_all.patch`
 /// For any position up to two levels deep and any walk of up to two steps, each `..`, a descent
 /// into a valid name or a descent into a name that is not one, [`DirectoryPath::apply`] either
 /// takes every step or leaves the position exactly as it was. A refused walk is never half taken.
@@ -94,7 +94,7 @@ fn a_walk_moves_all_the_way_or_not_at_all() {
     });
 }
 
-/// Falsification: replayable `falsifications/navigation.verification.no_walk_goes_above_your_root.patch`
+/// Falsification: replayable `crates/grant_plan/falsifications/navigation.verification.no_walk_goes_above_your_root.patch`
 /// For any position up to two levels deep and any walk of up to three valid steps, a walk that
 /// would pass above the root is refused as [`PathError::AtYourRoot`], and every other walk lands
 /// at the depth its steps count to. There is no level above the root to reach, and no `..` is

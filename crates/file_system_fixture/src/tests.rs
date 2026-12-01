@@ -589,7 +589,8 @@ fn the_plan_holds_the_root_entries_and_every_name_fits() {
 /// constant. The plan holds no empty file, so only a body built here can tell the two answers apart.
 #[test]
 fn a_body_knows_whether_it_is_empty_and_which_byte_is_where() {
-    use crate::{image::Body, walk};
+    use crate::image::Body;
+    use crate::walk;
     assert!(Body::Bytes(b"").is_empty());
     assert!(Body::Sized(0).is_empty());
     assert!(!Body::Bytes(b"x").is_empty());
@@ -614,10 +615,8 @@ fn a_body_knows_whether_it_is_empty_and_which_byte_is_where() {
 /// walk witnesses open by name.
 #[test]
 fn the_plan_holds_the_chain_by_name() {
-    use crate::{
-        image::{Kind, for_each},
-        walk,
-    };
+    use crate::image::{Kind, for_each};
+    use crate::walk;
     let mut found: Vec<(usize, bool)> = Vec::new();
     for_each(|entry| -> Result<(), ()> {
         if entry.path.len() >= 2 && entry.path[1] == walk::CHAIN.as_bytes() {

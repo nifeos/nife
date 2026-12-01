@@ -42,6 +42,8 @@ const _: () = assert!(MAXIMUM_NAME_SET_BYTES <= u16::MAX as usize);
 const _: () = assert!(MAXIMUM_NAME_BYTES <= u8::MAX as usize);
 
 /// One name, owned. See the module note: a name a pattern produced is not a slice of the line.
+///
+/// Name: provisional.
 #[derive(Clone, Copy, PartialEq, Eq, Hash)]
 pub struct Name {
     bytes: [u8; MAXIMUM_NAME_BYTES],
@@ -63,6 +65,8 @@ impl Name {
     /// A name, or `None` if it cannot travel in a grant at all. **`None` rather than a truncation**,
     /// for [`crate::is_valid_file_name`]'s reason: a truncated filename is a different file, and this is
     /// the path that decides what gets granted.
+    ///
+    /// Name: provisional.
     pub fn new(name: &[u8]) -> Option<Name> {
         if !crate::is_valid_file_name(name) {
             return None;
@@ -76,6 +80,8 @@ impl Name {
     }
 
     /// The name's bytes, without padding.
+    ///
+    /// Name: provisional.
     pub fn as_bytes(&self) -> &[u8] {
         &self.bytes[..self.length_bytes as usize]
     }
@@ -101,6 +107,8 @@ pub enum NameSetError {
 
 impl NameSetError {
     /// The line the shell prints for this cause.
+    ///
+    /// Name: provisional.
     #[must_use]
     pub fn message(self) -> &'static str {
         match self {
@@ -135,6 +143,8 @@ impl core::error::Error for NameSetError {}
 ///
 /// Each name carries what the directory said it was, because the caretaker answers `READDIR` from
 /// the set itself (`file_system_contract::nameset`), and because a listing is a rendering of authority.
+///
+/// Name: provisional.
 #[derive(Clone, Copy, PartialEq, Eq, Hash)]
 pub struct NameSet {
     /// The names, packed end to end in order: name `i` is `bytes[start(i)..ends[i]]`. Packed rather
@@ -179,6 +189,8 @@ impl Default for NameSet {
 
 impl NameSet {
     /// A set holding no names.
+    ///
+    /// Name: provisional.
     pub const fn empty() -> Self {
         NameSet {
             bytes: [0; MAXIMUM_NAME_SET_BYTES],
@@ -189,6 +201,8 @@ impl NameSet {
     }
 
     /// The set of exactly one name: what a token with no pattern in it designates.
+    ///
+    /// Name: provisional.
     pub fn one(name: &[u8], is_directory: bool) -> Option<NameSet> {
         let mut set = NameSet::empty();
         set.try_push(name, is_directory).ok().map(|()| set)
@@ -266,17 +280,23 @@ impl NameSet {
     }
 
     /// How many names the set holds.
+    ///
+    /// Name: provisional.
     pub fn len(&self) -> usize {
         self.n
     }
 
     /// Whether the set holds no names.
+    ///
+    /// Name: provisional.
     #[must_use]
     pub fn is_empty(&self) -> bool {
         self.n == 0
     }
 
     /// Whether the set holds exactly `name`.
+    ///
+    /// Name: provisional.
     #[must_use]
     pub fn contains(&self, name: &[u8]) -> bool {
         self.iter().any(|(n, _)| n == name)
@@ -326,6 +346,8 @@ impl NameSet {
 
     /// The **last** name in the set, which is a batch's watermark: the exclusive lower bound the
     /// next batch resumes from. `None` for an empty set, which is a sweep that is over.
+    ///
+    /// Name: provisional.
     pub fn last(&self) -> Option<&[u8]> {
         (self.n > 0).then(|| self.name(self.n - 1))
     }
@@ -336,12 +358,16 @@ impl NameSet {
     /// The two differ because a batch's last name is its successor's boundary, so batching needs a
     /// total order and one expansion needs none. Sorting the unbatched case too would be a change to
     /// what `echo *.txt` prints, bought for nothing.
+    ///
+    /// Name: provisional.
     pub fn iter(&self) -> impl Iterator<Item = (&[u8], bool)> {
         (0..self.n).map(|i| (self.name(i), self.is_directory[i]))
     }
 
     /// The one name, when the set holds exactly one. A grant that must designate a single thing (a
     /// per-file grant) asks this and refuses when the answer is `None`.
+    ///
+    /// Name: provisional.
     pub fn only(&self) -> Option<&[u8]> {
         (self.n == 1).then(|| self.name(0))
     }
@@ -367,6 +393,8 @@ impl NameSet {
 /// assert!(names.iter().map(|(name, _)| name).eq([&b"a.txt"[..], b"b.txt"]));
 /// # Ok::<(), grant_plan::Error>(())
 /// ```
+///
+/// Name: provisional.
 #[derive(Debug)]
 pub struct Expander<'a> {
     collector: Collector<'a>,
@@ -403,6 +431,8 @@ pub struct Expander<'a> {
 ///
 /// let names: Result<NameSet, _> = BatchExpander::new(b"*", Resume::Start).finish();
 /// ```
+///
+/// Name: provisional.
 #[derive(Debug)]
 pub struct BatchExpander<'a> {
     collector: Collector<'a>,
@@ -459,6 +489,8 @@ impl<'a> Collector<'a> {
 ///
 /// [`Resume::After`] holds a whole [`Name`], up to 252 bytes, and a `Box` is not an option in a
 /// crate with no allocator; there is one of these per sweep.
+///
+/// Name: provisional.
 #[allow(clippy::large_enum_variant)]
 #[derive(Clone, Copy, PartialEq, Eq, Debug, Default, Hash)]
 pub enum Resume {
@@ -475,6 +507,8 @@ pub enum Resume {
 /// `more` is what makes a sweep terminate without anyone counting: the shell asks for a batch, runs
 /// it, and asks again from [`NameSet::last`] until a batch says there is nothing after it. Nobody
 /// ever holds the whole match, which is the point rather than an accident of the implementation.
+///
+/// Name: provisional.
 #[derive(Clone, Copy, PartialEq, Eq, Debug, Hash)]
 #[non_exhaustive]
 pub struct Batch {
@@ -486,6 +520,8 @@ pub struct Batch {
 
 impl<'a> Expander<'a> {
     /// Expand `pattern`, which is one component: it is matched against a name, never against a path.
+    ///
+    /// Name: provisional.
     pub const fn new(pattern: &'a [u8]) -> Self {
         Expander {
             collector: Collector::new(pattern),
@@ -504,6 +540,8 @@ impl<'a> Expander<'a> {
     /// both names. A server whose listing did carry them would not widen a grant to a parent,
     /// because neither is a valid file name, and the line refuses with
     /// [`Error::MatchNotNameable`]. That refusal is how such a server shows up here.
+    ///
+    /// Name: provisional.
     pub fn offer(&mut self, name: &[u8], is_directory: bool) {
         let c = &mut self.collector;
         if c.admits(name) && c.set.try_push(name, is_directory).is_err() {
@@ -522,6 +560,8 @@ impl<'a> Expander<'a> {
     ///
     /// [`Error::NoMatch`] when nothing matched, and the refusal of a match the set could not take:
     /// [`Error::TooManyNames`] or [`Error::MatchNotNameable`].
+    ///
+    /// Name: provisional.
     pub fn finish(self) -> Result<NameSet, Error> {
         let c = self.collector;
         if let Some(r) = c.refused {
@@ -536,6 +576,8 @@ impl<'a> Expander<'a> {
 
 impl<'a> BatchExpander<'a> {
     /// One batch of `pattern`'s matches, the smallest strictly after `resume`.
+    ///
+    /// Name: provisional.
     pub const fn new(pattern: &'a [u8], resume: Resume) -> Self {
         BatchExpander {
             collector: Collector::new(pattern),
@@ -545,6 +587,8 @@ impl<'a> BatchExpander<'a> {
     }
 
     /// Offer one directory entry, under the same membership rule as [`Expander::offer`].
+    ///
+    /// Name: provisional.
     pub fn offer(&mut self, name: &[u8], is_directory: bool) {
         if !self.collector.admits(name) {
             return;
@@ -580,6 +624,8 @@ impl<'a> BatchExpander<'a> {
     ///
     /// [`Error::NoMatch`] when the first batch of a sweep is empty, and
     /// [`Error::MatchNotNameable`] for a match that cannot travel in a grant.
+    ///
+    /// Name: provisional.
     pub fn finish(self) -> Result<Batch, Error> {
         let c = self.collector;
         if let Some(r) = c.refused {
@@ -664,6 +710,8 @@ pub struct Designation {
 
 impl Designation {
     /// Nothing designated.
+    ///
+    /// Name: provisional.
     pub const fn none() -> Self {
         Designation {
             names: NameSet::empty(),
@@ -703,17 +751,23 @@ impl Designation {
     }
 
     /// The names designated, if the directory itself was not.
+    ///
+    /// Name: provisional.
     pub fn names(&self) -> &NameSet {
         &self.names
     }
 
     /// Whether the current directory itself was designated, which subsumes every name.
+    ///
+    /// Name: provisional.
     #[must_use]
     pub fn is_here(&self) -> bool {
         self.here
     }
 
     /// Whether the line designated nothing.
+    ///
+    /// Name: provisional.
     #[must_use]
     pub fn is_empty(&self) -> bool {
         !self.here && self.names.is_empty()
@@ -727,6 +781,8 @@ impl Designation {
 /// the pattern, since the endowment is the set; this is that argument, and the positional index is
 /// carried so the placement stays explicit rather than being inferred from which slot happens to
 /// want a name.
+///
+/// Name: provisional.
 #[derive(Clone, Copy, PartialEq, Eq, Debug, Default, Hash)]
 pub struct Expansion {
     at: Option<usize>,
@@ -740,6 +796,8 @@ pub struct Expansion {
 
 impl Expansion {
     /// Nothing on the line was a pattern, so every token stands for itself.
+    ///
+    /// Name: provisional.
     pub const fn none() -> Self {
         Expansion {
             at: None,
@@ -750,6 +808,8 @@ impl Expansion {
 
     /// **What a line's words designate, for a program that hears words**. No
     /// positional is expanded on such a line, so this and [`Expansion::new`] never meet.
+    ///
+    /// Name: provisional.
     pub const fn designated(words: Designation) -> Self {
         Expansion {
             at: None,
@@ -759,6 +819,8 @@ impl Expansion {
     }
 
     /// The designation, if the shell resolved the line's words.
+    ///
+    /// Name: provisional.
     pub fn designation(&self) -> Option<Designation> {
         self.words.map(|here| Designation {
             names: self.names,
@@ -778,6 +840,8 @@ impl Expansion {
     }
 
     /// The names for the positional at `index`, if that is the one the shell expanded.
+    ///
+    /// Name: provisional.
     pub fn for_positional(&self, index: usize) -> Option<NameSet> {
         (self.at == Some(index)).then_some(self.names)
     }

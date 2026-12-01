@@ -19,6 +19,8 @@ use crate::{
 ///
 /// It is a pair rather than two arguments because the two are one question asked in two directions,
 /// and because a stage in the middle of a pipeline has both.
+///
+/// Name: provisional.
 #[derive(Clone, Copy, PartialEq, Eq, Debug, Default, Hash)]
 pub struct Streams {
     /// Where the program's standard output goes.
@@ -34,6 +36,8 @@ pub struct Streams {
 /// The constructor and the accessors are provisional names.
 impl Streams {
     /// A stage's two streams, with no `2>` on the line.
+    ///
+    /// Name: provisional.
     pub const fn new(sink: Sink, source: Source) -> Self {
         Streams {
             sink,
@@ -43,34 +47,46 @@ impl Streams {
     }
 
     /// Where the program's standard output goes.
+    ///
+    /// Name: provisional.
     #[must_use]
     pub const fn sink(&self) -> Sink {
         self.sink
     }
 
     /// Send the program's standard output to `sink`.
+    ///
+    /// Name: provisional.
     pub fn set_sink(&mut self, sink: Sink) {
         self.sink = sink;
     }
 
     /// Where the program's standard input comes from.
+    ///
+    /// Name: provisional.
     #[must_use]
     pub const fn source(&self) -> Source {
         self.source
     }
 
     /// Take the program's standard input from `source`.
+    ///
+    /// Name: provisional.
     pub fn set_source(&mut self, source: Source) {
         self.source = source;
     }
 
     /// The file a `2>` named and what it does to what is in it, or `None`.
+    ///
+    /// Name: provisional.
     #[must_use]
     pub const fn diagnostics(&self) -> Option<(FileGrant, line::Mode)> {
         self.diagnostics
     }
 
     /// Record the file a `2>` named, or `None` for a line with none.
+    ///
+    /// Name: provisional.
     pub fn set_diagnostics(&mut self, diagnostics: Option<(FileGrant, line::Mode)>) {
         self.diagnostics = diagnostics;
     }
@@ -96,6 +112,8 @@ impl Streams {
 ///
 /// The refusals of [`plan_against_with_streams`], with no operators on the line.
 ///
+///
+/// Name: provisional.
 #[doc = include_str!("planning/plan_against_example.md")]
 pub fn plan_against(
     run: &ParsedInvocation<'_>,
@@ -534,6 +552,8 @@ fn check_streams(m: Manifest, streams: Streams) -> Result<line::Diagnostics, Err
 /// [`Error::NoReaderStage`] when the shell feeds the head of a chain whose tail comes back to
 /// it and no stage absorbs the stream first.
 ///
+///
+/// Name: provisional.
 #[doc = include_str!("planning/check_chain_example.md")]
 pub fn check_chain(shell_feeds_head: bool, plans: &[Option<Endowment>]) -> Result<(), Error> {
     if !shell_feeds_head {

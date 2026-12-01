@@ -1,5 +1,7 @@
 //! Planning tests: `rm` and the directory it is granted, globbing, and programs that hear
 //! words.
+//!
+//! Name: provisional.
 
 use crate::expansion::{Expander, Expansion, MAXIMUM_NAMES};
 use crate::test_support::{READS_A_FILE, WITH_DIRECTORY, plan, plan_against};

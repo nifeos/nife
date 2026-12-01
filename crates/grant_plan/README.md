@@ -102,9 +102,9 @@ patterns into name sets, navigation across two directory grants and every refusa
 - The first interrupt asks a job to stop once, and the shell tears the job down once, within the
   grace window, whether a second interrupt or the window brings it.
 
-The proofs need Kani 0.68.0, which `rustup` does not install: run
-`cargo install --locked kani-verifier --version 0.68.0`, then `cargo kani setup`, which downloads
-a model checker. After that, `cargo kani` runs all 9 harnesses, and `cargo kani --harness <name>`
+The proofs need Kani, which `rustup` does not install: run `script/kani-install` from the
+repository root, which installs the version `.kani-version` pins and runs `cargo kani setup`, which
+downloads a model checker. After that, `cargo kani` runs all 9 harnesses, and `cargo kani --harness <name>`
 runs one. A test fails when that count and the source differ.
 
 ## Dependencies
