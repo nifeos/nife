@@ -863,7 +863,8 @@ fn a_driver_killed_mid_write_leaves_the_device_and_transport_sane() {
         "the abandoner never died; nothing was killed mid-write",
     );
     // The fault is counted before the thread departs, and its line is free only once it has left
-    // the thread table (milestone 1065 step 1): until then a second driver's bind is refused.
+    // the thread table (step 1 of milestone 1065 (MSI replaces the interrupt lines on aarch64
+    // and riscv64)): until then a second driver's bind is refused.
     assert!(
         wait_for(|| !sched::is_thread_present(abandoner)),
         "the abandoner died but never left the thread table, so its line stays held",
