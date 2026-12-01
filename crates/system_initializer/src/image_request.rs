@@ -1016,7 +1016,7 @@ mod tests {
     /// A note that declares only some other interface says nothing about the system calls, which
     /// is the same gap as no note.
     #[test]
-    fn a_note_without_a_moho_abi_entry_is_refused_as_undeclared() {
+    fn a_note_declaring_only_another_interface_is_refused_as_undeclared() {
         let list = [DeclaredInterface {
             id: moho_abi::INTERFACE_ID + 1,
             version: moho_abi::VERSION,
