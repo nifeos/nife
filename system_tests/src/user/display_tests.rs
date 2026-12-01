@@ -416,6 +416,28 @@ fn a_keystroke_from_a_virtual_io_keyboard_becomes_a_terminal_byte() {
         "{n} bytes from a handful of key presses: releases or auto-repeats are being counted \
          more than once",
     );
+    // The keyboard may share its interrupt line with a later test's device, and a line with a
+    // driver is refused to a second one (step 1 of milestone 1065 (MSI replaces the interrupt lines
+    // on aarch64 and riscv64)), so the driver goes.
+    assert!(
+        w.stop(),
+        "the keyboard driver was killed and woken but was still present a second later, so its \
+         interrupt line stays held",
+    );
+    assert_eq!(
+        sched::interrupt_route(w.intid),
+        None,
+        "the stopped keyboard driver's route stayed",
+    );
+    let region = crate::memory_region::create(1).expect("no region for a test rendezvous");
+    let next = sched::create_rendezvous_from(region).expect("no rendezvous from region");
+    assert_eq!(
+        sched::bind_interrupt(w.intid, next),
+        Ok(()),
+        "the stopped keyboard driver's line was refused to the next driver",
+    );
+    // Reclaimed, so the route is to a name that no longer resolves and holds nothing.
+    sched::reclaim_region(region).expect("test region would not reclaim");
 }
 
 /// **A screen the firmware set up shows the terminal, through `framebuffer_driver`** (the shell

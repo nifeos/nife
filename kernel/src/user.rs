@@ -53,6 +53,8 @@ mod virtual_io_direct_memory_access;
 pub(crate) use virtual_io_direct_memory_access::*;
 mod terminal_print;
 use terminal_print::*;
+mod interrupt_line_routing;
+pub(crate) use interrupt_line_routing::*;
 #[cfg(any(test, feature = "system_tests"))]
 mod test_support;
 // A unit-test build without the system tests names no `wait_for`, as `wait_for` itself allows.

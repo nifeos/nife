@@ -341,6 +341,14 @@ pub fn enable(slot: usize, intid: u32, route: u64) {
     d.write(GICD_ISENABLER + 4 * (intid / 32) as usize, bit);
 }
 
+/// **Is shared peripheral interrupt `intid` (32 or more) enabled at the distributor?** Tests only:
+/// the masking test reads what the handler left.
+#[cfg(test)]
+pub(crate) fn is_enabled(intid: u32) -> bool {
+    let word: u32 = gicd().read(GICD_ISENABLER + 4 * (intid / 32) as usize);
+    word & (1 << (intid % 32)) != 0
+}
+
 /// Disable `intid`, and wait until the disable has taken effect (`RWP`), so a level-triggered line
 /// masked by the interrupt handler cannot fire again after the handler's EOI. PPIs are disabled in
 /// `slot`'s redistributor, which must be the calling core's.

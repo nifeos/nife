@@ -199,6 +199,20 @@ pub(crate) fn disable(intid: u32) {
     gic.distributor_write32(GICD_ICENABLER + 4 * reg, 1 << bit);
 }
 
+/// **Is shared peripheral interrupt `intid` enabled at the distributor?** `GICD_ISENABLERn` reads
+/// back the enable bits. Tests only: the masking test reads what the handler left.
+#[cfg(test)]
+pub(crate) fn is_enabled(intid: u32) -> bool {
+    let guard = GIC.lock();
+    let gic = guard
+        .as_ref()
+        .expect("gic::is_enabled before gic::initialize");
+    let offset = GICD_ISENABLER + 4 * (intid / 32) as usize;
+    // SAFETY: as `distributor_write32`: a register of the mapped distributor, 4-byte aligned.
+    let word = unsafe { core::ptr::read_volatile((gic.gicd as usize + offset) as *const u32) };
+    word & (1 << (intid % 32)) != 0
+}
+
 /// Raise a Software Generated Interrupt (INTID 0-15) on core 0.
 ///
 /// A controllable interrupt with no hardware behind it. The whole "an interrupt becomes a

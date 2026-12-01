@@ -496,9 +496,9 @@ fn the_server_answered_and_kept_nothing(round: &CallServerRound, server_first: b
 }
 
 /// An interrupt number no device on any of the three machines raises, so binding it steals no real
-/// route (the reasoning, and the value, are `interrupt_send_refusal_tests`'). `bind_interrupt` has
-/// no unbind,
-/// so a neighbour that rebinds it simply replaces this test's route.
+/// route (the reasoning, and the value, are `interrupt_send_refusal_tests`'). While this test's
+/// rendezvous lives, a neighbor's bind of the same number is refused with `InterruptLineHeld`, so
+/// a neighbor cannot take this test's route; one still holding it fails this test's bind by name.
 const QUIET_INTID: u32 = 250;
 
 /// **An interrupt signal received by `RECEIVE_CAPABILITY` delivers `NO_CAPABILITY` in `x1` whichever side arrives
@@ -521,7 +521,7 @@ fn an_interrupt_signal_received_by_receive_capability_delivers_no_capability_whi
 
     let region = crate::memory_region::create(4).expect("no region");
     let ep = sched::create_rendezvous_from(region).expect("no rendezvous");
-    sched::bind_interrupt(QUIET_INTID, ep);
+    sched::bind_interrupt(QUIET_INTID, ep).expect("the quiet line has no driver");
 
     // Receiver-first: the driver parks in RECEIVE_CAPABILITY, then the interrupt arrives.
     sched::spawn(move || {

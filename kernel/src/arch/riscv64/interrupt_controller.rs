@@ -116,6 +116,13 @@ pub(crate) fn hold_claim(source: u32, context: usize) {
     CLAIM_CTX[source as usize % MAXIMUM_SOURCES].store(context as u16, Ordering::Release);
 }
 
+/// **Does a claim of `source` wait for its completion?** Tests only: the masking test reads what
+/// the handler left.
+#[cfg(test)]
+pub(crate) fn is_claim_held(source: u32) -> bool {
+    CLAIM_CTX[source as usize % MAXIMUM_SOURCES].load(Ordering::Acquire) != CTX_UNASSIGNED
+}
+
 /// An `Interrupt` capability's ACKNOWLEDGE for `intid`, and its arming at setup.
 ///
 /// With a claim outstanding, completes it on the claiming context, so the gateway forwards the next

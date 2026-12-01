@@ -167,10 +167,22 @@ pub(in crate::user) fn spawn_block_server(
     let blk_ready = crate::sched::create_rendezvous(); // block server WRITE -> the kernel test receives
 
     let interrupt_ep = crate::sched::create_rendezvous();
-    crate::sched::bind_interrupt(dev.intid, interrupt_ep);
+    // A line that already has a driver is refused (step 1 of milestone 1065 (MSI replaces the
+    // interrupt lines on aarch64 and riscv64)), and the block server is not started: it would wait
+    // on interrupts that go to the other one.
+    if !super::super::route_interrupt_or_report(dev.intid, interrupt_ep, "block server") {
+        crate::virtual_io::unregister(vid);
+        for page in 0..(1 + BLK_PAGES) as u64 {
+            crate::memory::free(page_frames::PageFrame::from_physical_address(
+                dma + page * FRAME_BYTES,
+            ));
+        }
+        return None;
+    }
     crate::arch::interrupt_controller::enable(dev.intid);
-    crate::sched::spawn(move || {
-        // The driver's death gives the slot back (§16 (object revocation), amendment of 2026-10-27).
+    let driver = crate::sched::spawn(move || {
+        // The driver's death gives the slot back (§16 (object revocation), amendment of
+        // 2026-10-27).
         crate::virtual_io::bind_to_current_thread(vid);
         // The rings page, then the BLK_PAGES data pages, contiguous at DMA_VA.
         let mut maps = [Mapping {
@@ -202,6 +214,8 @@ pub(in crate::user) fn spawn_block_server(
         )
     })
     .expect("could not spawn the block server");
+    // And the line, owned by the spawner (milestone 1065 step 1).
+    super::super::own_interrupt_line_or_report(dev.intid, interrupt_ep, driver, "block server");
 
     Some((blk_ep, blk_ready, blk_shared))
 }

@@ -25,6 +25,10 @@ pub struct Wiring {
     pub ring: u64,
     /// The rendezvous the keyboard's interrupt is bound to.
     pub interrupt_ep: RendezvousId,
+    /// The keyboard's interrupt line, which [`Wiring::stop`] gives back.
+    pub intid: u32,
+    /// The driver's thread, which owns the interrupt line until it is gone.
+    driver: crate::thread::ThreadId,
     head: u32,
 }
 
@@ -58,16 +62,29 @@ pub(crate) fn wire_device() -> Option<KeyboardDevice> {
     // can build it.
     super::write_dma_phys(dma);
 
-    let interrupt_ep = crate::sched::create_rendezvous();
-    crate::sched::bind_interrupt(d.intid, interrupt_ep);
-    crate::arch::interrupt_controller::enable(d.intid);
-
-    let vid = crate::virtual_io::register(
+    // Registered before the line is routed, so a refusal here leaves no route behind (milestone
+    // 1065 step 1).
+    let Some(vid) = crate::virtual_io::register(
         crate::virtual_io::Transport::pci(&d),
         dma,
         DMA_PAGE_FRAMES * FRAME_BYTES,
         Some(d.rid),
-    )?;
+    ) else {
+        free_contiguous(dma);
+        return None;
+    };
+
+    let interrupt_ep = crate::sched::create_rendezvous();
+    // A line that already has a driver is refused (step 1 of milestone 1065 (MSI replaces the
+    // interrupt lines on aarch64 and riscv64)), and the keyboard is not wired: its driver would
+    // wait on interrupts that go to the other one.
+    if !super::route_interrupt_or_report(d.intid, interrupt_ep, "keyboard") {
+        crate::virtual_io::unregister(vid);
+        free_contiguous(dma);
+        return None;
+    }
+    crate::arch::interrupt_controller::enable(d.intid);
+
     Some(KeyboardDevice {
         vid,
         intid: d.intid,
@@ -106,7 +123,7 @@ pub fn start(image: &'static [u8]) -> Option<Wiring> {
             flags: Flags::user_data(),
         },
     ];
-    crate::sched::spawn(move || {
+    let driver = crate::sched::spawn(move || {
         run(
             image,
             Spawn {
@@ -125,17 +142,51 @@ pub fn start(image: &'static [u8]) -> Option<Wiring> {
         )
     })
     .expect("could not spawn the keyboard driver");
+    // The driver's death gives the line back (milestone 1065 step 1): on a board where the
+    // keyboard shares its line, the next driver of that line binds once this one is stopped.
+    super::own_interrupt_line_or_report(intid, interrupt_ep, driver, "keyboard");
 
     Some(Wiring {
         report,
         doorbell,
         ring,
         interrupt_ep,
+        intid,
+        driver,
         head: 0,
     })
 }
 
+/// Give `dma`, a run of [`DMA_PAGE_FRAMES`] frames nobody else holds, back to the allocator.
+fn free_contiguous(dma: u64) {
+    for k in 0..DMA_PAGE_FRAMES {
+        crate::memory::free(page_frames::PageFrame::from_physical_address(
+            dma + k * FRAME_BYTES,
+        ));
+    }
+}
+
 impl Wiring {
+    /// **Stop the driver and wait until it is gone**, which gives its interrupt line back. The
+    /// driver spends its life blocked in `Interrupt::WAIT`, where an armed kill is never spent, so
+    /// the kill is followed by a wake on its interrupt rendezvous. `false` if it is still present
+    /// after a second.
+    ///
+    /// Name: provisional (milestone 1065 step 1's lane, 2026-12-01 UTC).
+    #[cfg_attr(not(feature = "system_tests"), allow(dead_code))]
+    pub fn stop(&self) -> bool {
+        crate::sched::kill_thread(self.driver);
+        let deadline = crate::arch::timer::now() + crate::arch::timer::frequency();
+        while crate::sched::is_thread_present(self.driver) {
+            if crate::arch::timer::now() >= deadline {
+                return false;
+            }
+            crate::sched::interrupt_notify(self.interrupt_ep);
+            crate::sched::yield_now();
+        }
+        true
+    }
+
     /// Take what the driver has typed into the ring, advancing the head the way a compositor
     /// does. Returns how many bytes landed in `out`.
     pub fn take_typed(&mut self, out: &mut [u8]) -> usize {

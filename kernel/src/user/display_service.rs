@@ -165,6 +165,8 @@ pub struct GpuDevice {
     pub vid: u64,
     /// The completion interrupt, routed and enabled.
     pub intid: u32,
+    /// The rendezvous `intid` is routed to, which the driver's owner is recorded against.
+    pub interrupt_ep: crate::sched::RendezvousId,
     /// The DMA region's physical base: [`DMA_PAGE_FRAMES`] contiguous frames, the rings and
     /// control buffers in the first and the surface after it.
     pub dma: u64,
@@ -197,37 +199,76 @@ pub(crate) fn wire_device() -> Option<GpuDevice> {
     super::write_dma_phys(dma);
     let surface = dma + FRAME_BYTES; // page 1 onward: the frames the client also maps
 
-    // Routed to an endpoint, so the driver's WAIT receives the interrupt as a message.
-    let interrupt_ep = crate::sched::create_rendezvous();
-    crate::sched::bind_interrupt(d.intid, interrupt_ep);
-    crate::arch::interrupt_controller::enable(d.intid);
-
     // Register the transport: the kernel keeps the registers and the two DMA-critical powers,
-    // and confines the device in hardware to exactly this region plus the shadow page.
-    let vid = crate::virtual_io::register(
+    // and confines the device in hardware to exactly this region plus the shadow page. Before the
+    // line is routed, so a refusal here leaves no route behind (milestone 1065 step 1).
+    let Some(vid) = crate::virtual_io::register(
         crate::virtual_io::Transport::pci(&d),
         dma,
         DMA_PAGE_FRAMES * FRAME_BYTES,
         Some(d.rid), // the PCIe requester id the IOMMU keys its tables on
-    )?;
+    ) else {
+        free_dma(dma);
+        return None;
+    };
+
+    // Routed to an endpoint, so the driver's WAIT receives the interrupt as a message.
+    let interrupt_ep = crate::sched::create_rendezvous();
+    // A line that already has a driver is refused (step 1 of milestone 1065 (MSI replaces the
+    // interrupt lines on aarch64 and riscv64)), and the GPU is not wired: its driver would wait on
+    // interrupts that go to the other one.
+    if !super::route_interrupt_or_report(d.intid, interrupt_ep, "display") {
+        crate::virtual_io::unregister(vid);
+        free_dma(dma);
+        return None;
+    }
+    crate::arch::interrupt_controller::enable(d.intid);
     Some(GpuDevice {
         vid,
         intid: d.intid,
+        interrupt_ep,
         dma,
         surface,
     })
 }
 
+/// Give back [`wire_device`]'s DMA run, on a path that wires nothing.
+fn free_dma(dma: u64) {
+    for k in 0..DMA_PAGE_FRAMES {
+        crate::memory::free(page_frames::PageFrame::from_physical_address(
+            dma + k * FRAME_BYTES,
+        ));
+    }
+}
+
+/// The GPU driver [`wire_driver`] last started, plus one (0 means none): the only driver it may
+/// retire, because on a shared INTx line another PCI function's driver can own the same line.
+static LAST_GPU_DRIVER: core::sync::atomic::AtomicU64 = core::sync::atomic::AtomicU64::new(0);
+
 /// The shared half of both spawns: [`wire_device`], then spawn `driver_image` at `role` with
 /// `arg2`. Returns `(report endpoint, display endpoint, the surface's physical base)`.
+///
+/// BUGS: the GPU driver it started last is retired before [`wire_device`] runs, because the new
+/// bind would be refused while that driver holds the line. So when `wire_device` then fails, the
+/// old driver is already on its way out and the display has no driver until the next wiring.
 fn wire_driver(
     driver_image: &'static [u8],
     role: u64,
     arg2: u64,
 ) -> Option<(RendezvousId, RendezvousId, u64)> {
+    // One GPU: a driver this function started earlier and left serving is replaced, not refused
+    // (milestone 1065 step 1). A line held for the boot, by a progenitor's driver, stays held.
+    let last = LAST_GPU_DRIVER.swap(0, core::sync::atomic::Ordering::Relaxed);
+    if last != 0
+        && let Some(d) = crate::pci::find_gpu_device()
+    {
+        // `false` when the last driver already gave the line back by leaving: nothing to retire.
+        let _retired = crate::sched::retire_interrupt_driver(d.intid, last - 1);
+    }
     let GpuDevice {
         vid,
         intid,
+        interrupt_ep,
         dma,
         surface,
     } = wire_device()?;
@@ -237,8 +278,9 @@ fn wire_driver(
 
     let budget =
         crate::memory_region::create(MAP_BUDGET_PAGES).expect("no map budget for the driver");
-    crate::sched::spawn(move || {
-        // The driver's death gives the slot back (§16 (object revocation), amendment of 2026-10-27).
+    let driver = crate::sched::spawn(move || {
+        // The driver's death gives the slot back (§16 (object revocation), amendment of
+        // 2026-10-27); the line is given back the same way, owned by the spawner below.
         crate::virtual_io::bind_to_current_thread(vid);
         crate::sched::grant_at(
             DRIVER_SLOT_REPORT,
@@ -271,6 +313,9 @@ fn wire_driver(
         )
     })
     .expect("could not spawn the GPU driver");
+    if super::own_interrupt_line_or_report(intid, interrupt_ep, driver, "display") {
+        LAST_GPU_DRIVER.store(driver + 1, core::sync::atomic::Ordering::Relaxed);
+    }
 
     Some((driver_report, display_ep, surface))
 }

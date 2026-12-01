@@ -758,7 +758,8 @@ fn bind_tick_routes(endpoints: &[sched::RendezvousId]) -> bool {
         return false;
     }
     for (g, &ep) in endpoints.iter().enumerate() {
-        sched::bind_interrupt(tick_intid(g), ep);
+        sched::bind_interrupt(tick_intid(g), ep)
+            .expect("a tick route was free a moment ago and nothing else binds during setup");
         TICK_ROUTES[g].store(ep + 1, Ordering::Relaxed);
     }
     true

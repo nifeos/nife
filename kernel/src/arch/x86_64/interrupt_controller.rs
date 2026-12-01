@@ -633,6 +633,14 @@ pub(crate) fn mask_gsi(gsi: u32) {
     io_apic_write(at, io_apic_read(at) | REDIR_MASKED);
 }
 
+/// **Is `gsi`'s redirection entry masked?** Tests only: the masking test reads what the handler
+/// left.
+#[cfg(test)]
+pub(crate) fn is_gsi_masked(gsi: u32) -> bool {
+    let index = redirection_index(gsi).expect("gsi outside the IO APIC's range");
+    io_apic_read(io_reg::REDIRECTION_BASE + 2 * index) & REDIR_MASKED != 0
+}
+
 /// **Record how the MADT's interrupt source overrides resolve the sixteen legacy ISA interrupts**,
 /// so
 /// that [`enable`] can take a legacy number the way the arch contract's callers do.

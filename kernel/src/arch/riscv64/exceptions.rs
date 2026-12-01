@@ -366,6 +366,27 @@ extern "C" fn riscv64_trap_dispatch(frame: &mut TrapFrame) {
     }
 }
 
+/// **Hand claimed `source` to its driver, or hold its claim**: the claim is the mask until the
+/// driver's completion, so either way it is held, not completed. A source with no route is held
+/// too: a level-triggered one whose driver has gone (its route released at its death, step 1 of
+/// milestone 1065 (MSI replaces the interrupt lines on aarch64 and riscv64)) would otherwise be
+/// claimed again at once, forever, as a route to a dead rendezvous never was. The next driver's
+/// `enable` after its bind completes it; a source still asserted then reaches that driver once, as
+/// a stale wakeup. Out of line, so `system_call_entry`'s footprint does not carry it.
+///
+/// Name: provisional, minted 2026-12-01 (UTC) by milestone/1065-interrupt-bind-refusal.
+#[doc(alias = "irq")]
+#[inline(never)]
+pub(crate) fn deliver_or_hold_source(source: u32, ctx: usize) {
+    super::interrupt_controller::hold_claim(source, ctx);
+    if let Some(ep) = crate::sched::interrupt_route(source) {
+        ROUTED_INTERRUPTS.fetch_add(1, Ordering::Relaxed);
+        crate::sched::interrupt_notify(ep);
+    } else {
+        SPURIOUS_INTERRUPTS.fetch_add(1, Ordering::Relaxed);
+    }
+}
+
 /// The trap handler proper, run on the interrupt stack when there is one. Fans out on `scause`:
 /// system call, first FP use, S-mode breakpoint, interrupt or fault.
 ///
@@ -399,15 +420,7 @@ extern "C" fn riscv64_trap_body(frame: &mut TrapFrame) -> bool {
                 let ctx = super::interrupt_controller::this_s_context();
                 let source = crate::drivers::plic::claim(ctx);
                 if source != 0 {
-                    if let Some(ep) = crate::sched::interrupt_route(source) {
-                        ROUTED_INTERRUPTS.fetch_add(1, Ordering::Relaxed);
-                        super::interrupt_controller::hold_claim(source, ctx);
-                        crate::sched::interrupt_notify(ep);
-                    } else {
-                        // Nobody will ACKNOWLEDGE an unrouted source, so it is completed here.
-                        SPURIOUS_INTERRUPTS.fetch_add(1, Ordering::Relaxed);
-                        crate::drivers::plic::complete(source, ctx);
-                    }
+                    deliver_or_hold_source(source, ctx);
                 }
             }
             // A reschedule IPI: clear `sip.SSIP`, or it re-fires as soon as interrupts reopen.

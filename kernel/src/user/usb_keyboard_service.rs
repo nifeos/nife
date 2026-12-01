@@ -58,7 +58,10 @@ pub(crate) fn start(
     let words = found.handoff.pack();
 
     let interrupt_ep = crate::sched::create_rendezvous();
-    crate::sched::bind_interrupt(found.intid, interrupt_ep);
+    // A line that already has a driver is refused (step 1 of milestone 1065 (MSI replaces the
+    // interrupt lines on aarch64 and riscv64)), and no driver starts.
+    crate::sched::bind_interrupt(found.intid, interrupt_ep)
+        .map_err(crate::extensible_host_controller_interface::Absent::InterruptLineHeld)?;
     // Through the arch layer, as the `Interrupt` capability's ACKNOWLEDGE is: on riscv64 a source enabled
     // on
     // the boot hart's context instead is moved by its first ACKNOWLEDGE, and no keystroke after the first
@@ -80,7 +83,7 @@ pub(crate) fn start(
             .expect("no frame for the USB keyboard driver's stack")
             .physical_address();
     }
-    crate::sched::spawn(move || {
+    let driver = crate::sched::spawn(move || {
         let mut maps = [Mapping {
             va: 0,
             phys: 0,
@@ -143,6 +146,8 @@ pub(crate) fn start(
         )
     })
     .expect("could not spawn the USB keyboard driver");
+    // The driver's death gives the line back (milestone 1065 step 1).
+    super::own_interrupt_line_or_report(intid, interrupt_ep, driver, "usb");
 
     Ok(Wiring {
         report: crate::sched::ipc_receive(report),
@@ -216,6 +221,11 @@ pub(crate) fn describe_refusal(why: crate::extensible_host_controller_interface:
         ),
         Absent::Unconfined => crate::println!(
             "  usb       : REFUSED. The IOMMU does not confine the USB controller, so no driver may hold it; keystrokes come over the UART only"
+        ),
+        Absent::InterruptLineHeld(held) => crate::println!(
+            "  usb       : REFUSED. Interrupt {} already has a driver (rendezvous {:#x} keeps it); keystrokes come over the UART only",
+            held.intid,
+            held.holder,
         ),
     }
 }

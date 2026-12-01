@@ -112,6 +112,16 @@ pub(crate) fn disable(intid: u32) {
     }
 }
 
+/// **Is shared peripheral interrupt `intid` enabled at the distributor?** Tests only.
+#[cfg(test)]
+pub(crate) fn is_enabled(intid: u32) -> bool {
+    if is_v3() {
+        gicv3::is_enabled(intid)
+    } else {
+        gic::is_enabled(intid)
+    }
+}
+
 /// **Take the interrupt.** Acknowledging has a side effect, so exactly once per interrupt. Returns
 /// [`SPURIOUS`] when there is nothing to take; on a GICv3 all four special INTIDs (1020-1023) are
 /// folded into it, because none of them is an interrupt this kernel can complete.

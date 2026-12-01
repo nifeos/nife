@@ -21,7 +21,8 @@ const ROLE_VIRTUAL_IO_BLK_WRITE_ABANDON: u64 = 31;
 /// match `block_driver.rs`.
 const ROLE_VIRTUAL_IO_NET: u64 = 40;
 
-/// Start a driver role against a discovered transport, and return its report endpoint.
+/// Start a driver role against a discovered transport, and return its report endpoint and the
+/// driver thread, which owns the interrupt line until it leaves the thread table.
 ///
 /// The shared body of [`start`] (mmio), [`start_pci`] (PCIe) and the writer starters; every bus and
 /// every role gets the same world. `rid` is the PCIe requester id the IOMMU keys its tables on;
@@ -33,7 +34,7 @@ fn wire(
     intid: u32,
     role: u64,
     rid: Option<u32>,
-) -> Option<RendezvousId> {
+) -> Option<(RendezvousId, crate::thread::ThreadId)> {
     // The driver builds requests from the DMA page's physical address, so it gets it in `arg1`.
     // Zeroed so stale RAM cannot look like a valid descriptor to the device.
     let dma = crate::memory::alloc_zeroed()
@@ -46,12 +47,19 @@ fn wire(
     };
 
     let interrupt_ep = crate::sched::create_rendezvous();
-    crate::sched::bind_interrupt(intid, interrupt_ep);
+    // A line that already has a driver is refused (step 1 of milestone 1065 (MSI replaces the
+    // interrupt lines on aarch64 and riscv64)), and this driver is not started: it would wait on an
+    // interrupt that goes to the other one.
+    if !super::route_interrupt_or_report(intid, interrupt_ep, "virtio driver") {
+        crate::virtual_io::unregister(vid);
+        crate::memory::free(page_frames::PageFrame::from_physical_address(dma));
+        return None;
+    }
     crate::arch::interrupt_controller::enable(intid);
 
     let report = crate::sched::create_rendezvous();
 
-    crate::sched::spawn(move || {
+    let driver = crate::sched::spawn(move || {
         // The driver's death gives the slot back (§16, amendment of 2026-10-27).
         crate::virtual_io::bind_to_current_thread(vid);
         run(
@@ -75,14 +83,16 @@ fn wire(
         )
     })
     .expect("could not spawn the virtio driver");
+    // And the line, owned by the spawner (milestone 1065 step 1).
+    super::own_interrupt_line_or_report(intid, interrupt_ep, driver, "virtio driver");
 
-    Some(report)
+    Some((report, driver))
 }
 
 /// Start the driver against the virtio-mmio disk. Returns the endpoint it will report its
 /// result on, or `None` if there is no disk attached to enumerate.
 pub fn start(image: &'static [u8]) -> Option<RendezvousId> {
-    start_role(image, ROLE_VIRTUAL_IO_BLK)
+    start_role(image, ROLE_VIRTUAL_IO_BLK).map(|(report, _)| report)
 }
 
 /// Start the same driver binary against the PCIe disk (§18 (the PCIe transport: one driver, two
@@ -97,7 +107,7 @@ pub fn start_pci(image: &'static [u8]) -> Option<RendezvousId> {
 /// pattern to the scratch block, reads it back, re-checks the filesystem around it, and
 /// reports the read-back bytes.
 pub fn start_writer(image: &'static [u8]) -> Option<RendezvousId> {
-    start_role(image, ROLE_VIRTUAL_IO_BLK_WRITE)
+    start_role(image, ROLE_VIRTUAL_IO_BLK_WRITE).map(|(report, _)| report)
 }
 
 /// The same writer over the PCIe transport.
@@ -107,8 +117,12 @@ pub fn start_writer_pci(image: &'static [u8]) -> Option<RendezvousId> {
 
 /// Start the abandoning writer (the kill-mid-write case): it submits a validated write and
 /// dies on purpose before collecting the completion. Reports 1 after the submit, so the test
-/// knows the request genuinely left before the death.
-pub fn start_write_abandoner(image: &'static [u8]) -> Option<RendezvousId> {
+/// knows the request genuinely left before the death. Returns the driver thread too: its line is
+/// free again once that thread has left the thread table (milestone 1065 step 1), which is later
+/// than the fault is counted, so a caller that starts the next driver waits for that.
+pub fn start_write_abandoner(
+    image: &'static [u8],
+) -> Option<(RendezvousId, crate::thread::ThreadId)> {
     start_role(image, ROLE_VIRTUAL_IO_BLK_WRITE_ABANDON)
 }
 
@@ -126,6 +140,7 @@ pub fn start_net(image: &'static [u8]) -> Option<RendezvousId> {
         ROLE_VIRTUAL_IO_NET,
         None, // virtio-mmio has no IOMMU in front of it on either board
     )
+    .map(|(report, _)| report)
 }
 
 /// The same net driver over the PCIe transport, behind the IOMMU (§20): the NIC is confined in
@@ -139,6 +154,7 @@ pub fn start_net_pci(image: &'static [u8]) -> Option<RendezvousId> {
         ROLE_VIRTUAL_IO_NET,
         Some(d.rid),
     )
+    .map(|(report, _)| report)
 }
 
 /// The heap budget the net server (smoltcp) draws from, in pages: the socket set, per-frame
@@ -216,7 +232,14 @@ fn wire_net_server(
     let ep_region = crate::memory_region::create(6).expect("no endpoint region for net_stack");
     let interrupt_ep =
         crate::sched::create_rendezvous_from(ep_region).expect("no interrupt endpoint");
-    crate::sched::bind_interrupt(intid, interrupt_ep);
+    // A line that already has a driver is refused (milestone 1065 step 1): no server is started,
+    // and everything made so far goes back.
+    if !super::route_interrupt_or_report(intid, interrupt_ep, "net server") {
+        crate::memory_region::destroy(ep_region);
+        crate::virtual_io::unregister(vid);
+        crate::memory::free(page_frames::PageFrame::from_physical_address(dma));
+        return None;
+    }
     crate::arch::interrupt_controller::enable(intid);
 
     let report = crate::sched::create_rendezvous_from(ep_region).expect("no report endpoint");
@@ -281,6 +304,8 @@ fn wire_net_server(
         )
     })
     .expect("could not spawn the net server");
+    // And the line, owned by the spawner (milestone 1065 step 1).
+    super::own_interrupt_line_or_report(intid, interrupt_ep, tid, "net server");
     // Bound after the spawn: a signal that lands before the bind is counted in the word, and the
     // bind (or the server's next receive) delivers it.
     crate::sched::notification_bind(wake, tid).expect("bind the retransmit notification");
@@ -583,7 +608,7 @@ fn spawn_std_net_client(
 }
 
 /// [`wire`] against the enumerated mmio disk, at `role`.
-fn start_role(image: &'static [u8], role: u64) -> Option<RendezvousId> {
+fn start_role(image: &'static [u8], role: u64) -> Option<(RendezvousId, crate::thread::ThreadId)> {
     let dev = crate::virtual_io::find_block_device()?;
     wire(
         image,
@@ -636,6 +661,7 @@ fn wire_mediated_pci(
         role,
         Some(d.rid), // the PCIe requester id, the IOMMU keys its tables on it
     )
+    .map(|(report, _)| report)
 }
 
 /// **Start a driver role on a direct grant** of `d`: its structure pages and a one-page DMA region
@@ -650,11 +676,15 @@ fn wire_direct(
 ) -> Option<RendezvousId> {
     let direct = super::virtual_io_grant::carve(d, window, role as u16, 1)?;
     let interrupt_ep = crate::sched::create_rendezvous();
-    crate::sched::bind_interrupt(d.intid, interrupt_ep);
+    // A line that already has a driver is refused (milestone 1065 step 1). The carved region stays
+    // the function's, as it does across grants.
+    if !super::route_interrupt_or_report(d.intid, interrupt_ep, "direct virtio driver") {
+        return None;
+    }
     crate::arch::interrupt_controller::enable(d.intid);
     let report = crate::sched::create_rendezvous();
     let intid = d.intid;
-    crate::sched::spawn(move || {
+    let driver = crate::sched::spawn(move || {
         let words = direct.words;
         run(
             image,
@@ -672,6 +702,8 @@ fn wire_direct(
         )
     })
     .expect("could not spawn the direct virtio driver");
+    // The driver's death gives the line back (milestone 1065 step 1).
+    super::own_interrupt_line_or_report(intid, interrupt_ep, driver, "direct virtio driver");
     Some(report)
 }
 

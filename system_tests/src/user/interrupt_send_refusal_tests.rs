@@ -44,7 +44,7 @@ fn a_send_to_an_interrupts_endpoint_is_refused_and_the_driver_never_sees_it() {
 
     let region = crate::memory_region::create(2).expect("no region for the endpoint");
     let ep = sched::create_rendezvous_from(region).expect("no rendezvous");
-    sched::bind_interrupt(QUIET_INTID, ep);
+    sched::bind_interrupt(QUIET_INTID, ep).expect("the quiet line has no driver");
 
     let driver = sched::spawn(|| {
         let slot = sched::grant(crate::capability_object::interrupt_capability(QUIET_INTID))
