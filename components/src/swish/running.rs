@@ -363,15 +363,18 @@ fn report_image_answer(e: Endowment, m: &grant_contract::Manifest, read_ok: bool
     if m.output.is_byte_stream() {
         drain_text();
     } else {
-        let (answer, declared, served) = receive(RESULT);
+        let (answer, w1, w2) = receive(RESULT);
         // The progenitor words an image can be answered with sit at the top of `u64`
         // (`SPAWN_REFUSED_BY_MANIFEST` is the lowest of the four `outcome` says; `SPAWN_NO_DISPLAY`,
-        // below it, answers only a `graphical_terminal` launch, and `SPAWN_INTERFACE_NOT_SERVED`
-        // carries its versions in the other two words); anything else is the program's own answer,
-        // which no row renders for an image.
+        // below it, answers only a `graphical_terminal` launch, and the two interface refusals,
+        // lower still, carry versions in the other words); anything else is the program's own
+        // answer, which no row renders for an image.
         if answer == spawn_protocol::SPAWN_INTERFACE_NOT_SERVED {
             refused();
-            swish::write_interface_not_served(declared, served, &mut print);
+            swish::write_interface_not_served(w1, w2, &mut print);
+        } else if answer == spawn_protocol::SPAWN_INTERFACE_UNDECLARED {
+            refused();
+            swish::write_interface_undeclared(w1, &mut print);
         } else if answer >= spawn_protocol::SPAWN_REFUSED_BY_MANIFEST {
             // Every such word is answered before any row's own sentence, so the stand-in row
             // (`program_table::IMAGE_ROW`) is never read.
@@ -1285,6 +1288,12 @@ pub(super) fn drain_text_with(read: &mut dyn FnMut() -> Option<(u64, u64, u64)>)
         if w0 == spawn_protocol::SPAWN_INTERFACE_NOT_SERVED {
             refused();
             swish::write_interface_not_served(w1, w2, &mut print);
+            return;
+        }
+        // **Declares no interface** (ruled 2026-12-01 UTC), with the kernel's version in word 1.
+        if w0 == spawn_protocol::SPAWN_INTERFACE_UNDECLARED {
+            refused();
+            swish::write_interface_undeclared(w1, &mut print);
             return;
         }
         // **The stream stops here because its writer is dead** (milestone 235), and this is the
