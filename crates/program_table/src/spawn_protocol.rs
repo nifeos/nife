@@ -1168,6 +1168,27 @@ pub const SPAWN_NO_DISPLAY: u64 = u64::MAX - 4;
 /// Name: provisional, minted 2026-10-18 (UTC) by lane/image-needs-jig.
 pub const SPAWN_NOT_IN_IMAGE: u64 = u64::MAX - 5;
 
+/// **The progenitor's refusal of bytes built for a binary interface this kernel does not serve**
+/// (ruled 2026-11-30 UTC). The bytes' `INTERFACES` note declares a `moho_abi` version the running
+/// kernel's version word does not serve: another breaking part, or a larger additions part.
+/// Distinct from [`SPAWN_REFUSED_BY_MANIFEST`] because the bytes' manifest allows the line; what
+/// refuses them is their age. Word 1 is the version the bytes declared and word 2 the kernel's
+/// ([`interface_not_served`]), so the shell names both. Nothing is built. Six below `u64::MAX`,
+/// for [`JOB_FAULTED`]'s reason.
+///
+/// Name: provisional, minted 2026-11-30 (UTC) by lane/spawn-interface-refusal.
+pub const SPAWN_INTERFACE_NOT_SERVED: u64 = u64::MAX - 6;
+
+/// **The three words of [`SPAWN_INTERFACE_NOT_SERVED`]**: the word, then the `moho_abi` version
+/// word the bytes declared (`declared`) and the kernel's (`served`), each breaking part in bits 31
+/// to 16 and additions part in bits 15 to 0.
+///
+/// Name: provisional, minted 2026-11-30 (UTC) by lane/spawn-interface-refusal.
+#[must_use]
+pub const fn interface_not_served(declared: u32, served: u32) -> (u64, u64, u64) {
+    (SPAWN_INTERFACE_NOT_SERVED, declared as u64, served as u64)
+}
+
 /// The ack the progenitor sends on the result endpoint when a **supervised** (interruptible) child
 /// started cleanly. An interruptible child reports its own progress and exit through the shared job
 /// frame, not the result endpoint, so the progenitor sends this once as the go-ahead: the shell
@@ -1193,6 +1214,17 @@ mod tests {
     #[test]
     fn a_reaped_message_is_label_then_thread() {
         assert_eq!(reaped(6, 9), (6, 9, 0));
+    }
+
+    /// The interface refusal puts the declared version before the served one: the shell prints
+    /// word 1 as the bytes' version and word 2 as the kernel's, so swapped words would name them
+    /// backwards. A breaking part of 0xFFFF checks the version word is widened, not sign-extended.
+    #[test]
+    fn an_interface_refusal_is_declared_then_served() {
+        assert_eq!(
+            interface_not_served(0xFFFF_0003, 0x0002_0001),
+            (SPAWN_INTERFACE_NOT_SERVED, 0xFFFF_0003, 0x0002_0001)
+        );
     }
 
     /// **A release names the job, and only a release is one** (milestone 933). Every wiring flag
@@ -1613,6 +1645,7 @@ mod tests {
             SPAWN_REFUSED_BY_MANIFEST,
             SPAWN_NO_DISPLAY,
             SPAWN_NOT_IN_IMAGE,
+            SPAWN_INTERFACE_NOT_SERVED,
         ];
         for (i, a) in all.iter().enumerate() {
             assert!(*a > u64::MAX - 8, "{a:#x}");

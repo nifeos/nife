@@ -276,6 +276,9 @@ impl<S: Read + Write> Session<S> {
 }
 
 /// What [`Session::fetch`] read besides the body.
+///
+/// Name: provisional, minted 2026-10-13 (UTC) by lane `lane/basalt-on-pages-and-releases`, with
+/// [`Session::fetch`].
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct Reply {
     /// The status code.

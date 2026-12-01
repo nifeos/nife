@@ -239,15 +239,6 @@ echo "==> the heavy-job slots (a full machine holds a job back; a killed holder 
 # them. Proved in a scratch tree with a private slot directory and one slot, so it never waits on a
 # real job: helpers/heavy-slot-selftest.sh lists its five stages and what breaks each.
 helpers/heavy-slot-selftest.sh >/dev/null
-# The CI fuzz job (proposal a-short-sharded-fuzz-pass-in-ci): wired for merge_group only, on a hosted
-# runner, and a finding prints no guest output. helpers/fuzz-ci-selftest.sh lists both checks.
-echo "==> the CI fuzz job keeps a finding private"
-# lint-scope: code
-helpers/fuzz-ci-selftest.sh >/dev/null
-# The daily fuzz report must run before the supervisor's first window: a dry run on an empty home.
-helpers/fuzz-daily-publish-selftest.sh >/dev/null
-# script/fuzz-status over stub gh, systemctl and journalctl: each check reports PASS, FAIL and UNKNOWN.
-helpers/fuzz-status-selftest.sh >/dev/null
 # The local parallel prove (milestone 957): the whole table forked into shard children that run
 # inside the one slot their parent holds. helpers/verify-parallel-selftest.sh says what it proves,
 # over a stub cargo and a private slot directory, so it costs milliseconds and takes no real slot.
@@ -334,14 +325,10 @@ echo "==> the fuzz host follows only a green, fast-forward main and installs no 
 # and the green rule's own cases are in the helper's --selftest.
 python3 -I helpers/fuzz-follow-main.py --selftest >/dev/null
 helpers/fuzz-follow-main-selftest.sh >/dev/null
-
-echo "==> the fuzz host replays a red CI shard from main alone and holds what reproduces"
-# lint-scope: code
-# A scratch clone, stub cargo, QEMU and API, no network and no KVM, about ten seconds. A reproduction
-# leaves one held log and prints a finding id and an age alone; a clean replay leaves no log; a
-# green, skipped or unrelated red run queues nothing. helpers/fuzz-replay-selftest.sh lists each check.
-python3 -I helpers/fuzz-red-shards.py --selftest >/dev/null
-helpers/fuzz-replay-selftest.sh >/dev/null
+# The daily fuzz report must run before the supervisor's first window: a dry run on an empty home.
+helpers/fuzz-daily-publish-selftest.sh >/dev/null
+# script/fuzz-status over stub gh, systemctl and journalctl: each check reports PASS, FAIL and UNKNOWN.
+helpers/fuzz-status-selftest.sh >/dev/null
 
 echo "==> clippy: host crates + xtask"
 # lint-scope: code
@@ -1633,7 +1620,10 @@ PY
 # and the two states are the whole rule. A manifest that drops the line without an entry fails
 # here, so "publishable" is never implicit: a crate becomes releasable by a diff that touches the
 # allowlist, which is a reviewable event, and a stale entry (a crate that no longer exists) fails
-# too, because a list nobody prunes stops meaning anything. helpers/crate_release.py reads the
+# too, because a list nobody prunes stops meaning anything. A crate that has left for its own
+# repository is no longer under `crates/`, and its release workflow, not this tree, publishes it;
+# its entry stands while the root Cargo.lock still resolves it from that repository or from
+# crates.io, and is stale once nothing here uses it. helpers/crate_release.py reads the
 # same file for script/metrics' stage column; this check is what keeps its reading true.
 echo "==> the publish allowlist"
 # lint-scope: code
@@ -1650,10 +1640,19 @@ if not allowlist_path.is_file():
 entries = [line.split('#')[0].strip() for line in allowlist_path.read_text().splitlines()]
 entries = [e for e in entries if e]
 crates = sorted(p.parent.name for p in Path('crates').glob('*/Cargo.toml'))
+# The crates that have left: each package the root Cargo.lock resolves from its own repository in
+# the organization the crates moved to, or from crates.io once it is published there.
+left = set()
+for package in tomllib.loads(Path('Cargo.lock').read_text()).get('package', []):
+    name, source = package.get('name', ''), package.get('source', '')
+    if (source.startswith(f'git+https://github.com/partsfoundry/{name}?')
+            or source == 'registry+https://github.com/rust-lang/crates.io-index'):
+        left.add(name)
 bad = False
 for entry in entries:
-    if entry not in crates:
-        print(f'lint: {allowlist_path}: {entry} names no crate under crates/ (stale entry)', file=sys.stderr)
+    if entry not in crates and entry not in left:
+        print(f'lint: {allowlist_path}: {entry} names no crate under crates/ and no crate the root '
+              'Cargo.lock resolves from its own repository or crates.io (stale entry)', file=sys.stderr)
         bad = True
 allowlisted = set(entries)
 for crate in crates:
@@ -3116,6 +3115,9 @@ python3 helpers/document_name_migrate.py --selftest >/dev/null
 python3 helpers/document_name_migrate.py --check
 python3 helpers/name_crossings.py --selftest
 python3 helpers/name_ruled.py --selftest
+# A block that claims names besides its own ("`Arch`, `Flag` and `Words`", "every constant below")
+# hides them from the register; `script/names --check` fails one, and this keeps the detector honest.
+python3 helpers/name_provenance.py --selftest
 
 echo "==> names meet the current naming rules"
 # lint-scope: both

@@ -26,6 +26,8 @@ pub(super) struct FixedSlot(u64);
 /// dead-code check. Only [`grant_fixed`] reads a constant, so one left without a grant does.
 /// A `cfg` on an entry reaches its constant and not the array, so a slot whose grant some builds
 /// leave out stays fixed in every build.
+///
+/// Name: provisional, minted 2026-11-30 (UTC) by lane/fixed-slots-drop-16.
 macro_rules! fixed_slots {
     ($($(#[$attribute:meta])* $name:ident = $slot:literal;)*) => {
         impl FixedSlot {

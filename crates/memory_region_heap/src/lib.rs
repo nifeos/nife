@@ -55,10 +55,10 @@ pub use heap::{MemoryRegionHeap, MemoryRegionPages, PageSource, Refusal, Short, 
 /// The suggested heap base: 1 GiB, the start of the address-space map's heap band, which sits above
 /// any program image under 896 KiB.
 /// A convention, not a law; a program with its own layout passes its own base to [`initialize`],
-/// and one that does should still keep it inside `address_space_layout::HEAP`.
+/// and one that does should still keep it inside `moho_abi::layout::HEAP`.
 ///
 /// [`initialize`]: MemoryRegionHeap::initialize
 ///
 /// Name: ratified 2026-11-14 (UTC) (block 1100 decision A). An address is `_VIRTUAL_ADDRESS` in
 /// every location.
-pub const DEFAULT_BASE_VIRTUAL_ADDRESS: u64 = address_space_layout::HEAP.start;
+pub const DEFAULT_BASE_VIRTUAL_ADDRESS: u64 = moho_abi::layout::HEAP.start();

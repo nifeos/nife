@@ -177,3 +177,13 @@ fn help_names_every_verb_the_parser_accepts() {
         assert!(text.contains(op), "help does not mention {op}");
     }
 }
+
+/// An interface refusal names the bytes' version and the kernel's as breaking.additions, so a
+/// person reads which side is older instead of being sent to the manifest.
+#[test]
+fn an_interface_refusal_names_both_versions() {
+    assert_eq!(
+        shown(|o| write_interface_not_served(0x0001_0000, 0x0002_0001, o)),
+        "  refused: built for interface 1.0, this kernel serves 2.1\n"
+    );
+}

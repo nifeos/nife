@@ -38,7 +38,7 @@ const PATIENCE: core::time::Duration = core::time::Duration::from_secs(30);
 /// Where the kernel maps the boot file, read-only, into the installer. Must match
 /// `components/src/system_installer.rs`'s `BOOT_FILE_VA`; the bytes are a run of physical frames
 /// the kernel owns, so the program cannot map them itself.
-const BOOT_FILE_VA: u64 = address_space_layout::runtime_window(0x1000_0000);
+const BOOT_FILE_VA: u64 = moho_abi::layout::RUNTIME_WINDOWS.page(0x1000_0000).start();
 
 /// The untyped the installer spends on the page tables for the one page it maps itself. The same
 /// figure `disk_service` gives the partitioner, and for the same reason: it maps one page.
