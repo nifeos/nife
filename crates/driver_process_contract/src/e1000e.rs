@@ -43,7 +43,7 @@ pub const INTERRUPT_CAUSE_VIRTUAL_ADDRESS: u64 = PAIR_PAGES.page(0x0000_0000_009
 /// The spawner maps it here and lists it on the startup page, where the server reads it.
 ///
 /// Name: provisional, minted 2026-11-30 (UTC) by lane/e1000e-pin-1145-d4, after
-/// `designware_ethernet`'s `CONTROL_REGISTER_VIRTUAL_ADDRESS`.
+/// `designware_ethernet_quality_of_service`'s `CONTROL_REGISTER_VIRTUAL_ADDRESS`.
 pub const CONTROL_REGISTER_VIRTUAL_ADDRESS: u64 = PAIR_PAGES.page(0x0000_0000_009c_3000).start();
 
 /// [`DATA_PLANE_VIRTUAL_ADDRESS`]'s entry on the startup page.

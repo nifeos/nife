@@ -59,7 +59,10 @@ pub(crate) const TCP_RECEIVE_BUF: usize = 65_535;
 /// frame that finds no free slot. A window larger than the ring would turn a burst into loss.
 const _: () = {
     let segment = 1460;
-    assert!(TCP_RECEIVE_BUF <= (designware_ethernet::RECEIVE_ENTRIES as usize - 1) * segment);
+    assert!(
+        TCP_RECEIVE_BUF
+            <= (designware_ethernet_quality_of_service::RECEIVE_ENTRIES as usize - 1) * segment
+    );
     assert!(TCP_RECEIVE_BUF <= (e1000e_ethernet::RECEIVE_ENTRIES as usize - 1) * segment);
 };
 

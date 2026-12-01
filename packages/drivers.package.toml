@@ -15,7 +15,7 @@ crates = [
 # resets the NIC and programs the rings' bases through it, and `net_stack` in the network package
 # drives the rings (milestone 494 (a driver for the network card a PC actually has)). Both link it,
 # so it is an interface rather than an internal crate.
-# The crate `designware_ethernet` lives in the repository `partsfoundry/designware_ethernet` and is not
+# The crate `designware_ethernet_quality_of_service` lives in the repository `partsfoundry/designware_ethernet_quality_of_service` and is not
 # listed here. It is the same contract for the JH7110's Ethernet controller (milestone 53 (the
 # board's own peripherals: network and storage on real silicon)), for the same reason.
 # The crate `designware_mobile_storage` lives in the repository `partsfoundry/designware_mobile_storage`

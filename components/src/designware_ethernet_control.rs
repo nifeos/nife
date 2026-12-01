@@ -1,6 +1,6 @@
 //! **The JH7110 Ethernet port's control process** (milestone 1062 (the device control planes leave
 //! the kernel), step 3): the GMAC's bring-up, out of the kernel. It selects RGMII in the always-on
-//! syscon, then runs `designware_ethernet::bring_up` over the controller's first two register
+//! syscon, then runs `designware_ethernet_quality_of_service::bring_up` over the controller's first two register
 //! pages and the DMA region: the YT8531 PHY, the controller reset, the coherence probe, both
 //! rings, the link and the start. It reports what it saw to its spawner and exits; the spawner
 //! then starts `net_stack` over the data-plane pages. The clocks and resets are already up, through
@@ -30,8 +30,10 @@
 #![allow(missing_docs)]
 #![no_main]
 
-use designware_ethernet::bring_up::{self, Account, Port};
-use designware_ethernet::{DirectMemoryAccessRegion, Hardware, Tails, layout, registers};
+use designware_ethernet_quality_of_service::bring_up::{self, Account, Port};
+use designware_ethernet_quality_of_service::{
+    DirectMemoryAccessRegion, Hardware, Tails, layout, registers,
+};
 use driver_process_contract::designware_ethernet::{
     ACCOUNT_RECORDS, ALWAYS_ON_SYSTEM_CONTROLLER_KIND, CONTROL_REGISTER_KIND,
     CONTROL_REGISTER_PAGES, CONTROL_REPORT_SLOT, ControlRecord, ControlReport, DATA_PLANE_KIND,

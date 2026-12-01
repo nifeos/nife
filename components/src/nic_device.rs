@@ -96,7 +96,9 @@ impl smoltcp::phy::Device for Nic {
         capabilities.max_transmission_unit = match self.transport {
             NicTransport::VirtualIo(_) => virtual_io_net_transport::MTU,
             NicTransport::Gigabit(_) => e1000e_ethernet::MAXIMUM_FRAME_BYTES,
-            NicTransport::DesignWare(_) => designware_ethernet::MAXIMUM_FRAME_BYTES,
+            NicTransport::DesignWare(_) => {
+                designware_ethernet_quality_of_service::MAXIMUM_FRAME_BYTES
+            }
         };
         capabilities
     }

@@ -392,7 +392,7 @@ bench = false
 
 # The JH7110 Ethernet port's control process (milestone 1062 (the device control planes leave the
 # kernel), step 3): RGMII, the PHY, the controller reset, the coherence probe, both rings and the
-# link, by `designware_ethernet::bring_up`, before the kernel starts `net_stack` over the data
+# link, by `designware_ethernet_quality_of_service::bring_up`, before the kernel starts `net_stack` over the data
 # plane. Name provisional.
 [[bin]]
 name = "designware_ethernet_control"
@@ -665,7 +665,7 @@ workspace = true
 
 [dependencies]
 # Where each device-driver process finds its windows, and the spawn words each one receives: the
-# process layout around the device crates (`e1000e`, `designware_ethernet`,
+# process layout around the device crates (`e1000e`, `designware_ethernet_quality_of_service`,
 # `designware_mobile_storage`, `extensible_host_controller_interface`,
 # `non_volatile_memory_express`), which those crates leave to nife (milestone 857 (crates released
 # on their own)).
@@ -787,8 +787,8 @@ non_volatile_memory_express = { version = "0.1.0-pre.5", git = "https://github.c
 e1000e_ethernet = { version = "0.1.0-pre.5", git = "https://github.com/partsfoundry/e1000e_ethernet", rev = "adf0ede5a889da02a00322c0f5dfe4040dc5d169" }
 # radon's Ethernet port's ring logic (milestone 53 (the board's own peripherals: network and storage
 # on real silicon)): `net_stack`'s designware_ethernet_transport.rs is the volatile shell over it.
-designware_ethernet = { version = "0.1.0-pre.2", git = "https://github.com/partsfoundry/designware_ethernet", rev = "1495f95a86f73ead1dd40efe23ae2a9218bb2381" }
-# The bus address the device crates (`e1000e`, `designware_ethernet`) ask a DMA region for: one
+designware_ethernet_quality_of_service = { version = "0.1.0-pre.2", git = "https://github.com/partsfoundry/designware_ethernet_quality_of_service", rev = "f247148a542d177365c0c31e3a2942b9499b108e" }
+# The bus address the device crates (`e1000e`, `designware_ethernet_quality_of_service`) ask a DMA region for: one
 # type, so a processor or physical address cannot stand in for it.
 memory_address_kinds = { version = "0.1.0", git = "https://github.com/partsfoundry/memory_address_kinds", rev = "15bc377ed2e6abf1d6ecefaaddfb3003a3a23f90" }
 # usb_keyboard_driver.rs is the volatile shell over these two (milestone 242 (USB host and HID)):

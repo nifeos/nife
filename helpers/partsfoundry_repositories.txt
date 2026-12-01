@@ -10,7 +10,7 @@ clock_contract
 counter_frequency_contract
 crate-workflows
 crate-workflows-test
-designware_ethernet
+designware_ethernet_quality_of_service
 designware_mobile_storage
 device_tree_blob
 domain_name_system
