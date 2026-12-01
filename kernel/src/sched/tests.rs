@@ -793,7 +793,7 @@ fn an_interrupt_becomes_a_message() {
 
     let region = crate::memory_region::create(1).expect("no region for a test rendezvous");
     let ep = super::create_rendezvous_from(region).expect("no rendezvous from region");
-    super::bind_interrupt(delivery_interrupt_number(), ep);
+    super::bind_interrupt(delivery_interrupt_number(), ep).expect("the test line has no driver");
     arm_test_interrupt(delivery_interrupt_number());
 
     let tid = super::spawn(move || {
@@ -825,6 +825,93 @@ fn an_interrupt_becomes_a_message() {
         "the interrupt waiter never exited",
     );
     crate::sched::reclaim_region(region).expect("test region would not reclaim");
+}
+
+/// **A second bind on a line that has a driver is refused, and the first driver keeps receiving**
+/// (milestone 1065 step 1). Rendezvous `first` is bound and owned by a waiter thread; binding
+/// `first` again is allowed, binding `second` is refused naming `first`, and the route is
+/// unchanged. The raised interrupt then wakes the waiter on `first`. When the waiter exits, its
+/// line is given back and `second` binds; when `second`'s region is reclaimed, its dead route
+/// holds nothing and `first` binds again.
+///
+/// Name: provisional (milestone 1065 step 1's lane, 2026-12-01 UTC).
+///
+/// Falsification: unfalsified. Nobody has yet broken the code it guards to watch this test go
+/// red.
+#[test_case]
+fn a_second_bind_on_a_held_line_is_refused_and_the_first_driver_still_receives() {
+    static OWNED: AtomicBool = AtomicBool::new(false);
+    static WOKE: AtomicBool = AtomicBool::new(false);
+    OWNED.store(false, Ordering::SeqCst);
+    WOKE.store(false, Ordering::SeqCst);
+    let intid = delivery_interrupt_number();
+
+    let first_region = crate::memory_region::create(1).expect("no region for a test rendezvous");
+    let first = super::create_rendezvous_from(first_region).expect("no rendezvous from region");
+    let second_region = crate::memory_region::create(1).expect("no region for a test rendezvous");
+    let second = super::create_rendezvous_from(second_region).expect("no rendezvous from region");
+
+    super::bind_interrupt(intid, first).expect("the test line has no driver");
+    arm_test_interrupt(intid);
+    let waiter = super::spawn(move || {
+        OWNED.store(super::own_interrupt(intid), Ordering::SeqCst);
+        super::ipc_receive(first); // blocks until the interrupt fires
+        WOKE.store(true, Ordering::SeqCst);
+    })
+    .expect("spawn failed");
+    assert!(
+        wait_for(|| OWNED.load(Ordering::SeqCst)),
+        "the waiter could not own a routed line",
+    );
+
+    assert_eq!(
+        super::bind_interrupt(intid, first),
+        Ok(()),
+        "binding the same rendezvous again was refused, though it is not a second driver",
+    );
+    assert_eq!(
+        super::bind_interrupt(intid, second),
+        Err(super::InterruptLineHeld {
+            intid,
+            holder: first,
+        }),
+        "a second rendezvous was bound to a line whose driver is alive",
+    );
+    assert_eq!(
+        super::interrupt_route(intid),
+        Some(first),
+        "the refused bind moved the route",
+    );
+
+    raise_test_interrupt(intid);
+    let woke = spin_until(|| WOKE.load(Ordering::SeqCst));
+    quiet_test_interrupt();
+    assert!(
+        woke,
+        "after the refused bind, the interrupt no longer reached the first driver",
+    );
+    assert!(
+        wait_for(|| !crate::sched::is_thread_present(waiter)),
+        "the interrupt waiter never exited",
+    );
+
+    assert_eq!(
+        super::interrupt_route(intid),
+        None,
+        "the owner left the thread table and its route stayed",
+    );
+    assert_eq!(
+        super::bind_interrupt(intid, second),
+        Ok(()),
+        "the line was refused after its driver exited",
+    );
+    crate::sched::reclaim_region(second_region).expect("test region would not reclaim");
+    assert_eq!(
+        super::bind_interrupt(intid, first),
+        Ok(()),
+        "a route to a destroyed rendezvous still held the line",
+    );
+    crate::sched::reclaim_region(first_region).expect("test region would not reclaim");
 }
 
 /// **Binding a rendezvous to an interrupt refuses the sender already parked on it.** A thread
@@ -862,7 +949,7 @@ fn binding_to_an_interrupt_refuses_a_parked_sender() {
         "the sender never parked, so the bind had nobody to refuse",
     );
 
-    super::bind_interrupt(delivery_interrupt_number(), ep);
+    super::bind_interrupt(delivery_interrupt_number(), ep).expect("the test line has no driver");
 
     assert!(
         wait_for(|| WOKE.load(Ordering::SeqCst)),
@@ -955,7 +1042,7 @@ fn an_interrupt_that_arrives_before_the_wait_is_not_lost() {
 
     let region = crate::memory_region::create(1).expect("no region for a test rendezvous");
     let ep = super::create_rendezvous_from(region).expect("no rendezvous from region");
-    super::bind_interrupt(pending_interrupt_number(), ep);
+    super::bind_interrupt(pending_interrupt_number(), ep).expect("the test line has no driver");
     arm_test_interrupt(pending_interrupt_number());
 
     // Fire it with NOBODY waiting. The signal must be counted.
@@ -1006,7 +1093,7 @@ fn an_interrupt_raised_while_its_line_is_masked_is_delivered_at_the_ack() {
 
     let region = crate::memory_region::create(1).expect("no region for a test rendezvous");
     let ep = super::create_rendezvous_from(region).expect("no rendezvous from region");
-    super::bind_interrupt(pending_interrupt_number(), ep);
+    super::bind_interrupt(pending_interrupt_number(), ep).expect("the test line has no driver");
     arm_test_interrupt(pending_interrupt_number());
 
     // The first raise: the handler claims and routes it, and the claim holds the line until an ACKNOWLEDGE.

@@ -521,7 +521,7 @@ fn an_interrupt_signal_received_by_receive_capability_delivers_no_capability_whi
 
     let region = crate::memory_region::create(4).expect("no region");
     let ep = sched::create_rendezvous_from(region).expect("no rendezvous");
-    sched::bind_interrupt(QUIET_INTID, ep);
+    sched::bind_interrupt(QUIET_INTID, ep).expect("the quiet line has no driver");
 
     // Receiver-first: the driver parks in RECEIVE_CAPABILITY, then the interrupt arrives.
     sched::spawn(move || {

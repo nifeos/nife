@@ -4,6 +4,8 @@
 //! Name: provisional (milestone 840's lane, 2026-10-11 UTC; §271 (the scheduler file splits into
 //! submodules of `sched`)).
 
+use core::sync::atomic::AtomicUsize;
+
 use super::*;
 
 /// intid -> rendezvous id + 1 (0 means "not routed"). A hardware interrupt, delivered as a
@@ -17,8 +19,49 @@ pub(super) const MAXIMUM_INTID: usize = 256;
 pub(super) static INTERRUPT_ROUTES: [AtomicU64; MAXIMUM_INTID] =
     [const { AtomicU64::new(0) }; MAXIMUM_INTID];
 
+/// intid -> the thread id + 1 of the driver that owns the route (0 means "no owner": the route is
+/// held for the boot). Written only under `IPC_TABLES`, so a bind's check and an owner's release
+/// never interleave; read the same way.
+static INTERRUPT_OWNERS: [AtomicU64; MAXIMUM_INTID] = [const { AtomicU64::new(0) }; MAXIMUM_INTID];
+
+/// How many routes have an owner. [`release_interrupts_owned_by`] runs on every thread removal and
+/// reads this first, so a boot with no owned route pays one load and no scan.
+static OWNED_ROUTES: AtomicUsize = AtomicUsize::new(0);
+
+/// **A bind refused because the line already has a driver**: [`bind_interrupt`]'s error. `intid`
+/// is routed to `holder`, a rendezvous that still exists, and the route is left as it was.
+///
+/// Name: provisional (milestone 1065 step 1's lane, 2026-12-01 UTC).
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[must_use]
+pub struct InterruptLineHeld {
+    /// The line that was asked for.
+    pub intid: u32,
+    /// The rendezvous the line stays routed to.
+    pub holder: RendezvousId,
+}
+
 /// Route hardware interrupt `intid` to the rendezvous `ep`: when it fires, whoever is blocked on
 /// `ep` wakes, and if nobody is, the signal is counted so it is not lost.
+///
+/// **Refused when the line already has a driver** (milestone 1065 step 1): if `intid` is routed to
+/// a rendezvous other than `ep` and that rendezvous still exists, nothing changes and the answer is
+/// [`InterruptLineHeld`]. The first driver keeps its line. Before this, a second bind silently took
+/// the line and the first driver waited for an interrupt that now went elsewhere. A caller that is
+/// refused must not grant an `Interrupt` capability for `intid`: `Interrupt::WAIT` follows the
+/// route, not the capability, so that grant would receive the first driver's interrupts.
+///
+/// A route is given back three ways, and after any of them the line binds again:
+///
+/// - its owner leaves the thread table ([`own_interrupt`], released by
+///   [`release_interrupts_owned_by`] from `Threads::remove`), which is how a driver that exits, is
+///   killed or has its region destroyed gives its line back;
+/// - its rendezvous is destroyed (a region-backed one, when the region is reclaimed): a route to a
+///   name that no longer resolves holds nothing;
+/// - binding the same `ep` again is not a second driver, and is allowed.
+///
+/// A route with no owner whose rendezvous lives in the kernel's own chunk (`create_rendezvous`) is
+/// held for the boot, as a device nobody binds is (`virtual_io::bind_to_current_thread`).
 ///
 /// From then on `ep` refuses every send (§101 (notification objects), ruling B), because an
 /// interrupt arrives as `w0 = 1`, a word any sender could forge. The rendezvous refuses
@@ -31,28 +74,126 @@ pub(super) static INTERRUPT_ROUTES: [AtomicU64; MAXIMUM_INTID] =
 /// dropped. A corpse parked with a death message is dropped, as `deliver_death` drops one that
 /// finds `ep` already bound. So the driver's first `RECEIVE` is never handed a sender's words.
 ///
-/// Name: ratified 2026-10-27 (#2797).
+/// Name: ratified 2026-10-27 (#2797). The refusal and its error are provisional (milestone 1065
+/// step 1, 2026-12-01 UTC).
 #[doc(alias = "irq")]
-pub fn bind_interrupt(intid: u32, ep: RendezvousId) {
+pub fn bind_interrupt(intid: u32, ep: RendezvousId) -> Result<(), InterruptLineHeld> {
     assert!(
         (intid as usize) < MAXIMUM_INTID,
         "intid {intid} out of range"
     );
+    let mut guard = IPC_TABLES.lock();
+    // Checked and published under one hold, so two binds racing for a free line cannot both win.
+    if let Some(holder) = live_route(guard.as_ref(), intid)
+        && holder != ep
     {
-        let mut guard = IPC_TABLES.lock();
-        if let Some(sched) = guard.as_mut()
-            && let Some(rendezvous) = rendezvous_of(sched, ep)
-        {
-            // Refuse inside the drain, as `reap_region_objects` wakes inside its own: the pop has
-            // freed the intrusive link, and `rendezvous_of`'s `'static` does not hold `sched`.
-            rendezvous.bind_to_interrupt(|sender| {
-                let tid = hold_token(sender);
-                refuse_parked_sender(sched, tid);
-            });
-        }
+        return Err(InterruptLineHeld { intid, holder });
+    }
+    if let Some(sched) = guard.as_mut()
+        && let Some(rendezvous) = rendezvous_of(sched, ep)
+    {
+        // Refuse inside the drain, as `reap_region_objects` wakes inside its own: the pop has
+        // freed the intrusive link, and `rendezvous_of`'s `'static` does not hold `sched`.
+        rendezvous.bind_to_interrupt(|sender| {
+            let tid = hold_token(sender);
+            refuse_parked_sender(sched, tid);
+        });
     }
     // +1 so 0 keeps meaning "not routed"; a name is never u64::MAX, so this cannot wrap.
-    INTERRUPT_ROUTES[intid as usize].store(ep + 1, Ordering::Release);
+    let before = INTERRUPT_ROUTES[intid as usize].swap(ep + 1, Ordering::AcqRel);
+    // A new route starts with no owner, so an owner left from a dead route is forgotten. Binding
+    // the same rendezvous again keeps its owner: it is the same driver.
+    if before != ep + 1 && INTERRUPT_OWNERS[intid as usize].swap(0, Ordering::Relaxed) != 0 {
+        OWNED_ROUTES.fetch_sub(1, Ordering::Release);
+    }
+    drop(guard);
+    Ok(())
+}
+
+/// The rendezvous `intid` is routed to, if that rendezvous still exists: the line's holder.
+///
+/// Context: caller holds `IPC_TABLES` (passes what it guards).
+fn live_route(sched: Option<&IpcTables>, intid: u32) -> Option<RendezvousId> {
+    let holder = match INTERRUPT_ROUTES[intid as usize].load(Ordering::Acquire) {
+        0 => return None,
+        n => n - 1,
+    };
+    rendezvous_of(sched?, holder).map(|_| holder)
+}
+
+/// **Make the calling thread the owner of `intid`'s route**: when that thread leaves the thread
+/// table, the route is cleared and the line binds again. Called by the thread that becomes the
+/// driver, as its first act, as `virtual_io::bind_to_current_thread` is, so the owner is alive when
+/// it is recorded. Returns `false`, recording nothing, when `intid` has no route.
+///
+/// A route nobody owns is held until its rendezvous is destroyed, which for a rendezvous in the
+/// kernel's own chunk is the end of the boot: what a boot-long service wants.
+///
+/// Name: provisional (milestone 1065 step 1's lane, 2026-12-01 UTC).
+#[doc(alias = "irq")]
+pub fn own_interrupt(intid: u32) -> bool {
+    if (intid as usize) >= MAXIMUM_INTID {
+        return false;
+    }
+    let tid = current_thread_id();
+    let _guard = IPC_TABLES.lock();
+    if INTERRUPT_ROUTES[intid as usize].load(Ordering::Acquire) == 0 {
+        return false;
+    }
+    if INTERRUPT_OWNERS[intid as usize].swap(tid + 1, Ordering::Relaxed) == 0 {
+        OWNED_ROUTES.fetch_add(1, Ordering::Release);
+    }
+    true
+}
+
+/// **Take `intid` back from the driver that owns it, and arm a kill on that driver**, for a caller
+/// about to start a driver that replaces it. Returns `false`, changing nothing, when no thread owns
+/// the route; a route held for the boot is never taken.
+///
+/// The old driver is not ended in place: one blocked forever stays blocked, and one that runs again
+/// dies at its next preemption, so it never waits on the line again. The display wiring is the
+/// caller: there is one GPU, and the kernel's own next GPU driver replaces its last.
+///
+/// Name: provisional (milestone 1065 step 1's lane, 2026-12-01 UTC).
+pub fn retire_interrupt_driver(intid: u32) -> bool {
+    if (intid as usize) >= MAXIMUM_INTID {
+        return false;
+    }
+    let mut guard = IPC_TABLES.lock();
+    let Some(sched) = guard.as_mut() else {
+        return false;
+    };
+    let owner = INTERRUPT_OWNERS[intid as usize].swap(0, Ordering::Relaxed);
+    if owner == 0 {
+        return false;
+    }
+    if let Some(t) = sched.threads.get_mut(owner - 1) {
+        t.killed = true;
+    }
+    INTERRUPT_ROUTES[intid as usize].store(0, Ordering::Release);
+    OWNED_ROUTES.fetch_sub(1, Ordering::Release);
+    true
+}
+
+/// **Clear every route thread `tid` owns**, because it has just left the thread table: the hook
+/// `Threads::remove` calls, so a driver that exits, is killed or has its region destroyed gives its
+/// line back by the one path they all share. The line's mask at the controller is left as it is:
+/// an interrupt that arrives with no route is masked by the handler, and the next driver's bind is
+/// followed by its own `enable`.
+///
+/// Context: caller holds `IPC_TABLES`, which is what makes the owner table consistent with
+/// [`bind_interrupt`]'s check.
+pub(super) fn release_interrupts_owned_by(tid: ThreadId) {
+    if OWNED_ROUTES.load(Ordering::Acquire) == 0 {
+        return;
+    }
+    for intid in 0..MAXIMUM_INTID {
+        if INTERRUPT_OWNERS[intid].load(Ordering::Relaxed) == tid + 1 {
+            INTERRUPT_OWNERS[intid].store(0, Ordering::Relaxed);
+            INTERRUPT_ROUTES[intid].store(0, Ordering::Release);
+            OWNED_ROUTES.fetch_sub(1, Ordering::Release);
+        }
+    }
 }
 
 /// **Answer a sender that was parked on a rendezvous when it was bound to an interrupt.** A live

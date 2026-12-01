@@ -518,8 +518,12 @@ fn handle_interrupt(frame: &mut TrapFrame) {
                 interrupt_controller::disable(other);
                 crate::sched::interrupt_notify(ep);
             } else {
+                // Masked too: a level-triggered line whose driver has gone (its route released at
+                // its death, milestone 1065 step 1) would otherwise re-fire on every EOI and starve
+                // the core. The next driver's bind is followed by its own `enable`, which unmasks.
                 UNEXPECTED_INTERRUPTS.fetch_add(1, Ordering::Relaxed);
-                println!("[interrupt] unexpected interrupt {other}, ignoring");
+                interrupt_controller::disable(other);
+                println!("[interrupt] unexpected interrupt {other}, masked");
             }
         }
     }

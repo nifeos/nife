@@ -78,6 +78,18 @@ pub const DELEGATED_TEST_INTERRUPT: u32 = 10;
 pub const DELEGATED_TEST_INTERRUPT: u32 =
     crate::arch::interrupt_controller::SELF_TEST_VECTOR as u32;
 
+/// Route `intid` to a fresh rendezvous for a builder, or panic naming the rendezvous that keeps it.
+#[cfg_attr(not(feature = "system_tests"), allow(dead_code))]
+fn bind_for_builder(intid: u32) {
+    if let Err(held) = crate::sched::bind_interrupt(intid, crate::sched::create_rendezvous()) {
+        panic!(
+            "interrupt {intid} still has a driver (rendezvous {:#x}) as a builder starts: an earlier \
+             builder's holding was not released, or another driver holds the line",
+            held.holder,
+        );
+    }
+}
+
 /// **Spawn one of the ELF child builders**, the archive entry `entry`, in the bare world every
 /// builder gets (19d.2c, in milestone 19d (run a real workload)).
 ///
@@ -103,7 +115,9 @@ pub fn spawn_elf_child_builder(
 
     // Routed before the builder exists: the test raises it as soon as this returns, and an
     // interrupt that fires unrouted is dropped, not queued. The child's WAIT drains the count.
-    crate::sched::bind_interrupt(DELEGATED_TEST_INTERRUPT, crate::sched::create_rendezvous());
+    // A line that already has a driver is refused (milestone 1065 step 1): here that means the last
+    // builder was not released, which is the test's bug, so it fails by name.
+    bind_for_builder(DELEGATED_TEST_INTERRUPT);
     crate::arch::interrupt_controller::enable(DELEGATED_TEST_INTERRUPT);
     // And the UART receive interrupt (19d.2c), the machine's own number, printed with its source.
     // On QEMU RISC-V it is the same source as DELEGATED_TEST_INTERRUPT, and binding it twice would
@@ -111,7 +125,7 @@ pub fn spawn_elf_child_builder(
     let (uart_receive_intid, uart_interrupt_source) = uart_interrupt_number_and_source();
     crate::println!("  uart interrupt   : {uart_receive_intid} ({uart_interrupt_source})");
     if uart_receive_intid != DELEGATED_TEST_INTERRUPT {
-        crate::sched::bind_interrupt(uart_receive_intid, crate::sched::create_rendezvous());
+        bind_for_builder(uart_receive_intid);
         crate::arch::interrupt_controller::enable(uart_receive_intid);
     }
 
@@ -141,6 +155,10 @@ pub fn spawn_elf_child_builder(
     .expect("no building budget for the builder");
 
     let tid = crate::sched::spawn(move || {
+        // The builder's death, at its holding's release, gives both lines back (milestone 1065
+        // step 1), so the next builder routes them again.
+        crate::sched::own_interrupt(DELEGATED_TEST_INTERRUPT);
+        crate::sched::own_interrupt(uart_receive_intid);
         let elf = match Elf::parse_with(builder_bytes, static_elf::NATIVE_MACHINE, FRAME_PAGE_BYTES)
         {
             Ok(e) => e,

@@ -199,7 +199,16 @@ pub(crate) fn wire_device() -> Option<GpuDevice> {
 
     // Routed to an endpoint, so the driver's WAIT receives the interrupt as a message.
     let interrupt_ep = crate::sched::create_rendezvous();
-    crate::sched::bind_interrupt(d.intid, interrupt_ep);
+    // A line that already has a driver is refused (milestone 1065 step 1), and the GPU is not
+    // wired: its driver would wait on interrupts that go to the other one.
+    if !super::route_interrupt_or_report(d.intid, interrupt_ep, "display") {
+        for k in 0..DMA_PAGE_FRAMES {
+            crate::memory::free(page_frames::PageFrame::from_physical_address(
+                dma + k * FRAME_BYTES,
+            ));
+        }
+        return None;
+    }
     crate::arch::interrupt_controller::enable(d.intid);
 
     // Register the transport: the kernel keeps the registers and the two DMA-critical powers,
@@ -225,6 +234,11 @@ fn wire_driver(
     role: u64,
     arg2: u64,
 ) -> Option<(RendezvousId, RendezvousId, u64)> {
+    // One GPU: a driver this function started earlier and left serving is replaced, not refused
+    // (milestone 1065 step 1). A line held for the boot, by a progenitor's driver, stays held.
+    if let Some(d) = crate::pci::find_gpu_device() {
+        crate::sched::retire_interrupt_driver(d.intid);
+    }
     let GpuDevice {
         vid,
         intid,
@@ -238,8 +252,10 @@ fn wire_driver(
     let budget =
         crate::memory_region::create(MAP_BUDGET_PAGES).expect("no map budget for the driver");
     crate::sched::spawn(move || {
-        // The driver's death gives the slot back (§16 (object revocation), amendment of 2026-10-27).
+        // The driver's death gives the slot and the line back (§16 (object revocation), amendment
+        // of 2026-10-27; milestone 1065 step 1).
         crate::virtual_io::bind_to_current_thread(vid);
+        crate::sched::own_interrupt(intid);
         crate::sched::grant_at(
             DRIVER_SLOT_REPORT,
             rendezvous_capability(driver_report, Rights::WRITE),

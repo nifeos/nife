@@ -781,6 +781,10 @@ pub(crate) unsafe extern "C" fn x86_trap_body(frame: *mut TrapFrame) -> bool {
                 ROUTED_INTERRUPTS.fetch_add(1, Ordering::Relaxed);
                 super::interrupt_controller::disable(intid);
                 crate::sched::interrupt_notify(ep);
+            } else if let Some(intid) = super::interrupt_controller::intid_of_vector(v) {
+                // A line whose driver has gone (its route released at its death, milestone 1065
+                // step 1) is masked until the next driver's `enable`, so a level line cannot storm.
+                super::interrupt_controller::disable(intid);
             }
             super::interrupt_controller::end_of_interrupt();
             true

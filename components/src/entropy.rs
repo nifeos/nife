@@ -39,7 +39,8 @@ use user_mode_runtime::{
 /// Capability slots for the virtio backend, by convention with `kernel/src/user/entropy_service.rs`.
 /// Slot 0, the request endpoint (RECEIVE).
 const REQ: u64 = 0;
-/// Slot 1, the device's `Interrupt`.
+/// Slot 1, the device's `Interrupt`; in a service spawned with [`POLL_WITHOUT_INTERRUPT`], a
+/// stand-in this service never uses.
 #[doc(alias = "irq")]
 const INTERRUPT: u64 = 1;
 /// Slot 2, the confined `VirtualIo` transport.
@@ -54,6 +55,20 @@ const READY: u64 = 3;
 /// `DMA_VA` below is already on.
 const MODE_VIRTUAL_IO: u64 = 0;
 const MODE_INSTRUCTION: u64 = 1;
+
+/// What `arg2` means in [`MODE_VIRTUAL_IO`], by the same convention: `POLL_WITHOUT_INTERRUPT` when
+/// the spawner routed no interrupt to this service, because the device's line is shared with other
+/// functions or already has a driver (`sched::bind_interrupt` refuses a second one). Slot 1 then
+/// holds no `Interrupt`, and the service yields between looks at the used ring instead of waiting.
+/// Zero is the interrupt-driven service, which every spawner but the kernel's PCIe one builds.
+///
+/// Name: provisional (milestone 1065 step 1's lane, 2026-12-01 UTC).
+const POLL_WITHOUT_INTERRUPT: u64 = 1;
+
+/// How many times a polled service yields while waiting for one completion: the polled form of
+/// [`WAIT_WAKEUPS`], larger because a yield is not a sign that anything happened. QEMU completes
+/// a request inside `NOTIFY`, so the first look nearly always finds it.
+const POLL_YIELDS: usize = 4096;
 
 /// Capability slots for the instruction backend: two, not four. No `Interrupt`, no `VirtualIo`, no DMA
 /// mapping at all, because `RNDRRS`/`RDSEED` need none of them. Smaller authority than the virtio
@@ -206,6 +221,8 @@ struct Pool {
     cursor: u64,
     /// One past the last byte the device wrote. `cursor == filled` means empty.
     filled: u64,
+    /// No interrupt was routed ([`POLL_WITHOUT_INTERRUPT`]): yield between looks, never wait.
+    polled: bool,
 }
 
 impl Pool {
@@ -226,15 +243,19 @@ impl Pool {
         }
 
         // **The completion is the used ring advancing, not the wakeup**, so look before blocking.
-        // QEMU completes a request inside `NOTIFY`, and PCI INTx lines are shared four ways on both
-        // `virt` boards (`pci_configuration_space::intx_interrupt_number` swizzles modulo 4) while the kernel routes an
-        // intid to one
-        // endpoint (`sched::bind_interrupt`): with five PCI functions no unshared line is left. A
-        // wakeup
-        // can be stale, coalesced or a previous operator's, so the loop re-checks the ring, and it
-        // is bounded so a silent device is an honest "no entropy" rather than a hang.
+        // QEMU completes a request inside `NOTIFY`. A wakeup can be stale, coalesced or a previous
+        // operator's, so the loop re-checks the ring, and it is bounded so a silent device is an
+        // honest "no entropy" rather than a hang. Where PCI INTx lines are shared (four ways on
+        // both `virt` boards, `pci_configuration_space::intx_interrupt_number` swizzling modulo 4),
+        // a line has one driver (`sched::bind_interrupt` refuses a second), so this service is
+        // spawned polled and yields between looks instead of waiting.
         let mut len = 0;
-        for _ in 0..WAIT_WAKEUPS {
+        let looks = if self.polled {
+            POLL_YIELDS
+        } else {
+            WAIT_WAKEUPS
+        };
+        for _ in 0..looks {
             virtual_io_ring_barrier();
             if r16(Q_USED + 2) != self.seen {
                 // used-ring element: { u32 id; u32 len }. `len` is the device saying how many
@@ -244,7 +265,11 @@ impl Pool {
                 self.seen = self.seen.wrapping_add(1);
                 break;
             }
-            interrupt_wait(INTERRUPT);
+            if self.polled {
+                user_mode_runtime::yield_now();
+            } else {
+                interrupt_wait(INTERRUPT);
+            }
             self.quiet();
         }
         // Quiet the device and re-enable the line even on the path that never waited: the device
@@ -257,11 +282,14 @@ impl Pool {
     }
 
     /// Acknowledge the device's interrupt and re-enable the line at the controller, in that order:
-    /// the disk driver's discipline, and the reason an interrupt does not immediately re-fire.
+    /// the disk driver's discipline, and the reason an interrupt does not immediately re-fire. A
+    /// polled service holds no line, so it only quiets the device, leaving the line to its driver.
     fn quiet(&self) {
         let istatus = mr(INTERRUPT_STATUS);
         mw(INTERRUPT_ACK, istatus);
-        interrupt_acknowledge(INTERRUPT); // re-enable the line the kernel masked when it fired
+        if !self.polled {
+            interrupt_acknowledge(INTERRUPT); // re-enable the line the kernel masked when it fired
+        }
     }
 
     /// Refill the buffer, retrying a device that returned nothing. `false` when the device gave us
@@ -310,7 +338,7 @@ impl Pool {
 
 user_mode_runtime::program_entry!(start);
 
-fn start(mode: u64, direct_memory_access_phys: u64, _arg2: u64) -> ! {
+fn start(mode: u64, direct_memory_access_phys: u64, arg2: u64) -> ! {
     if mode == MODE_INSTRUCTION {
         // No virtio device, no DMA page, no interrupt: no spawner builds this mode unless the
         // kernel confirmed the instruction's feature bit (aarch64's `ID_AA64ISAR0_EL1`, checked at
@@ -369,6 +397,7 @@ fn start(mode: u64, direct_memory_access_phys: u64, _arg2: u64) -> ! {
         seen: 0,
         cursor: 0,
         filled: 0,
+        polled: arg2 == POLL_WITHOUT_INTERRUPT,
     };
 
     // Fetch the first bufferful before reporting ready, so "the service is up" means "a client

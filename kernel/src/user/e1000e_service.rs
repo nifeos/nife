@@ -275,14 +275,19 @@ fn spawn_server(image: &'static [u8], listen_grant: u64, found: crate::e1000e::F
 
     // The endpoints, the notification and the timer out of one region, so reclaiming it wakes a
     // server blocked on any of them, as in `virtual_io_service::wire_net_server`. A page more for
-    // the interrupt's endpoint; rebinding at each bring-up replaces the last server's route.
+    // the interrupt's endpoint, which the last server's region took with it when it was reclaimed.
     let ep_region = crate::memory_region::create(6).expect("no endpoint region for net_stack");
-    if let Some(intid) = found.interrupt {
+    // A line that already has a driver is refused (milestone 1065 step 1); the server then runs
+    // with no interrupt and polls, as it does where none was routed.
+    let interrupt = found.interrupt.filter(|&intid| {
         let interrupt_ep =
             crate::sched::create_rendezvous_from(ep_region).expect("no interrupt endpoint");
-        crate::sched::bind_interrupt(intid, interrupt_ep);
-        crate::arch::interrupt_controller::enable(intid);
-    }
+        let routed = super::route_interrupt_or_report(intid, interrupt_ep, "e1000e net server");
+        if routed {
+            crate::arch::interrupt_controller::enable(intid);
+        }
+        routed
+    });
     let report = crate::sched::create_rendezvous_from(ep_region).expect("no report endpoint");
     let stack = crate::sched::create_rendezvous_from(ep_region).expect("no stack endpoint");
     let wake = crate::sched::create_notification_from(ep_region).expect("no notification");
@@ -299,7 +304,6 @@ fn spawn_server(image: &'static [u8], listen_grant: u64, found: crate::e1000e::F
         *frame =
             crate::memory_region::retype_page(stack_region).expect("no frame for the net stack");
     }
-    let interrupt = found.interrupt;
     let windows_held = match interrupt {
         Some(_) => SERVER_WINDOWS.len(),
         None => SERVER_WINDOWS.len() - 1,
@@ -315,6 +319,8 @@ fn spawn_server(image: &'static [u8], listen_grant: u64, found: crate::e1000e::F
                 .expect("a net_stack slot was already occupied");
         };
         if let Some(intid) = interrupt {
+            // The server's death gives the line back (milestone 1065 step 1).
+            crate::sched::own_interrupt(intid);
             at(1, interrupt_capability(intid));
         }
         at(3, memory_region_capability(budget));

@@ -419,7 +419,7 @@ fn a_kernel_signal_ends_an_interrupt_wait_with_the_word_in_x1_and_the_tag_in_x4(
         Some(ep) => ep,
         None => {
             let ep = sched::create_rendezvous_from(r).expect("rendezvous");
-            sched::bind_interrupt(QUIET_INTID, ep);
+            sched::bind_interrupt(QUIET_INTID, ep).expect("the quiet line has no driver");
             ep
         }
     };

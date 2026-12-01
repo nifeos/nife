@@ -404,9 +404,12 @@ extern "C" fn riscv64_trap_body(frame: &mut TrapFrame) -> bool {
                         super::interrupt_controller::hold_claim(source, ctx);
                         crate::sched::interrupt_notify(ep);
                     } else {
-                        // Nobody will ACKNOWLEDGE an unrouted source, so it is completed here.
+                        // Held, not completed: a level-triggered source whose driver has gone (its
+                        // route released at its death, milestone 1065 step 1) would otherwise be
+                        // claimed again at once, forever. The claim is the mask, as for a routed
+                        // source, and the next driver's `enable` after its bind completes it.
                         SPURIOUS_INTERRUPTS.fetch_add(1, Ordering::Relaxed);
-                        crate::drivers::plic::complete(source, ctx);
+                        super::interrupt_controller::hold_claim(source, ctx);
                     }
                 }
             }

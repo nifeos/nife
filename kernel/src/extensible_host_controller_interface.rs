@@ -38,6 +38,9 @@ pub(crate) enum Absent {
     /// The IOMMU does not confine this controller, so a process holding its register file could
     /// aim it at any physical address.
     Unconfined,
+    /// The controller's interrupt line already has a driver, and a second is refused (milestone
+    /// 1065 step 1). The controller stays confined and quiet, and its DMA region stays with it.
+    LineHeld(crate::sched::InterruptLineHeld),
 }
 
 /// **A controller ready to be handed to a driver**: where its registers are, which pages of them

@@ -416,6 +416,13 @@ fn a_keystroke_from_a_virtual_io_keyboard_becomes_a_terminal_byte() {
         "{n} bytes from a handful of key presses: releases or auto-repeats are being counted \
          more than once",
     );
+    // The keyboard may share its interrupt line with a later test's device, and a line with a
+    // driver is refused to a second one (milestone 1065 step 1), so the driver goes.
+    assert!(
+        w.stop(),
+        "the keyboard driver was killed and woken but was still present a second later, so its \
+         interrupt line stays held",
+    );
 }
 
 /// **A screen the firmware set up shows the terminal, through `framebuffer_driver`** (the shell

@@ -243,8 +243,16 @@ fn boot_virtual_io_mmio_device(
     // Its physical base goes in the page's tail
     // ([`DIRECT_MEMORY_ACCESS_REGION_BASE_PHYSICAL_ADDRESS_WORD_OFFSET`]).
     write_dma_phys(dma);
-    // Routed, not yet enabled: [`VirtualIoBootGrant::intid`].
-    crate::sched::bind_interrupt(d.intid, crate::sched::create_rendezvous());
+    // Routed, not yet enabled: [`VirtualIoBootGrant::intid`]. A line that already has a driver is
+    // refused (milestone 1065 step 1), and the device is not granted.
+    if !route_interrupt_or_report(
+        d.intid,
+        crate::sched::create_rendezvous(),
+        "boot virtio device",
+    ) {
+        crate::memory::free(page_frames::PageFrame::from_physical_address(dma));
+        return None;
+    }
     let vid = crate::virtual_io::register(
         crate::virtual_io::Transport::Mmio {
             mmio_phys: d.mmio_phys,

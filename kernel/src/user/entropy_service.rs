@@ -19,6 +19,12 @@ const DMA_PAGE_FRAMES: u64 = 1;
 const MODE_VIRTUAL_IO: u64 = 0;
 const MODE_INSTRUCTION: u64 = 1;
 
+/// What `Spawn::arg2` means in [`MODE_VIRTUAL_IO`], on the same footing: no interrupt was routed,
+/// so the service polls. Must match `components/src/entropy.rs`.
+///
+/// Name: provisional (milestone 1065 step 1's lane, 2026-12-01 UTC).
+const POLL_WITHOUT_INTERRUPT: u64 = 1;
+
 /// Which source to take randomness from: a virtio-rng on mmio or PCIe (one binary over both,
 /// §18 (the PCIe transport: one driver, two buses)), an instruction (`RDSEED`, `RNDRRS`), or the
 /// JH7110's TRNG.
@@ -119,7 +125,7 @@ fn start(image: &'static [u8], bus: Bus) -> Option<Wiring> {
     if bus == Bus::Jh7110 {
         return start_jh7110(image);
     }
-    let (transport, intid, rid) = match bus {
+    let (transport, intid, rid, shared_line) = match bus {
         Bus::Instruction | Bus::Jh7110 => {
             unreachable!("the two early returns above handle these; see start()'s first lines")
         }
@@ -131,11 +137,19 @@ fn start(image: &'static [u8], bus: Bus) -> Option<Wiring> {
                 },
                 d.intid,
                 None,
+                false,
             )
         }
         Bus::Pci => {
             let d = crate::pci::find_rng_device()?;
-            (crate::virtual_io::Transport::pci(&d), d.intid, Some(d.rid))
+            (
+                crate::virtual_io::Transport::pci(&d),
+                d.intid,
+                Some(d.rid),
+                // No MSI-X vector of its own: the function raises an INTx line it shares with up
+                // to three others.
+                d.msix_vector == pci_configuration_space::VIRTUAL_IO_MSIX_NO_VECTOR,
+            )
         }
     };
 
@@ -145,9 +159,21 @@ fn start(image: &'static [u8], bus: Bus) -> Option<Wiring> {
         .expect("no DMA region for the entropy service")
         .physical_address();
 
-    let interrupt_ep = crate::sched::create_rendezvous();
-    crate::sched::bind_interrupt(intid, interrupt_ep);
-    crate::arch::interrupt_controller::enable(intid);
+    // **One driver per line** (milestone 1065 step 1): a second bind is refused. This service is
+    // wired once and lives for the boot, so a shared INTx line bound here would be refused to every
+    // device that shares it for the rest of the boot (on both `virt` boards, the PCIe net function
+    // shares the rng's). So on a shared line it routes nothing and the service polls, which its
+    // loop already supports, since it looks at the used ring before it waits. A line of its own
+    // (mmio, or an MSI-X vector) is bound; if even that is refused, it polls too, and says so.
+    let routed = !shared_line && {
+        let interrupt_ep = crate::sched::create_rendezvous();
+        super::route_interrupt_or_report(intid, interrupt_ep, "entropy")
+    };
+    if routed {
+        crate::arch::interrupt_controller::enable(intid);
+    } else if !shared_line {
+        crate::println!("  entropy: polling the device instead of waiting on its interrupt");
+    }
 
     // Asked of the unit that owns the device, not of "is any IOMMU up": on a VT-d machine with
     // more than one unit those differ (`iommu::scope_of`).
@@ -162,17 +188,26 @@ fn start(image: &'static [u8], bus: Bus) -> Option<Wiring> {
         phys: dma,
         flags: Flags::user_data(),
     }];
+    // Slot 1 is the completion interrupt where one was routed. Where none was, it must still be
+    // filled, because grants land in order and the transport belongs at slot 2: it gets a second
+    // copy of slot 3, which grants nothing new, and never an `Interrupt` for a line this service
+    // does not hold, whose `WAIT` would follow the route to another driver's rendezvous.
+    let slot_1 = if routed {
+        interrupt_capability(intid)
+    } else {
+        rendezvous_capability(ready, Rights::WRITE)
+    };
     crate::sched::spawn(move || {
         run(
             image,
             Spawn {
                 arg0: MODE_VIRTUAL_IO,
                 arg1: dma, // the DMA region's PHYSICAL base: descriptors speak physical
-                arg2: 0,
+                arg2: if routed { 0 } else { POLL_WITHOUT_INTERRUPT },
                 grants: &[
                     rendezvous_capability(request, Rights::READ), // slot 0: RECEIVE client requests
-                    interrupt_capability(intid), // slot 1: the completion interrupt
-                    virtual_io_capability(vid),  // slot 2: the confined transport
+                    slot_1, // slot 1: the completion interrupt, or an unused stand-in
+                    virtual_io_capability(vid), // slot 2: the confined transport
                     rendezvous_capability(ready, Rights::WRITE), // slot 3: signal readiness once
                 ],
                 maps: &maps,

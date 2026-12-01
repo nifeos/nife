@@ -46,14 +46,22 @@ fn wire(
     };
 
     let interrupt_ep = crate::sched::create_rendezvous();
-    crate::sched::bind_interrupt(intid, interrupt_ep);
+    // A line that already has a driver is refused (milestone 1065 step 1), and this driver is not
+    // started: it would wait on an interrupt that goes to the other one.
+    if !super::route_interrupt_or_report(intid, interrupt_ep, "virtio driver") {
+        crate::virtual_io::unregister(vid);
+        crate::memory::free(page_frames::PageFrame::from_physical_address(dma));
+        return None;
+    }
     crate::arch::interrupt_controller::enable(intid);
 
     let report = crate::sched::create_rendezvous();
 
     crate::sched::spawn(move || {
-        // The driver's death gives the slot back (§16, amendment of 2026-10-27).
+        // The driver's death gives the slot and the line back (§16, amendment of 2026-10-27;
+        // milestone 1065 step 1).
         crate::virtual_io::bind_to_current_thread(vid);
+        crate::sched::own_interrupt(intid);
         run(
             image,
             Spawn {
@@ -216,7 +224,14 @@ fn wire_net_server(
     let ep_region = crate::memory_region::create(6).expect("no endpoint region for net_stack");
     let interrupt_ep =
         crate::sched::create_rendezvous_from(ep_region).expect("no interrupt endpoint");
-    crate::sched::bind_interrupt(intid, interrupt_ep);
+    // A line that already has a driver is refused (milestone 1065 step 1): no server is started,
+    // and everything made so far goes back.
+    if !super::route_interrupt_or_report(intid, interrupt_ep, "net server") {
+        crate::memory_region::destroy(ep_region);
+        crate::virtual_io::unregister(vid);
+        crate::memory::free(page_frames::PageFrame::from_physical_address(dma));
+        return None;
+    }
     crate::arch::interrupt_controller::enable(intid);
 
     let report = crate::sched::create_rendezvous_from(ep_region).expect("no report endpoint");
@@ -254,8 +269,10 @@ fn wire_net_server(
     }
 
     let tid = crate::sched::spawn(move || {
-        // The driver's death gives the slot back (§16, amendment of 2026-10-27).
+        // The driver's death gives the slot and the line back (§16, amendment of 2026-10-27;
+        // milestone 1065 step 1).
         crate::virtual_io::bind_to_current_thread(vid);
+        crate::sched::own_interrupt(intid);
         run_with_own_space(
             image,
             Spawn {
@@ -650,11 +667,17 @@ fn wire_direct(
 ) -> Option<RendezvousId> {
     let direct = super::virtual_io_grant::carve(d, window, role as u16, 1)?;
     let interrupt_ep = crate::sched::create_rendezvous();
-    crate::sched::bind_interrupt(d.intid, interrupt_ep);
+    // A line that already has a driver is refused (milestone 1065 step 1). The carved region stays
+    // the function's, as it does across grants.
+    if !super::route_interrupt_or_report(d.intid, interrupt_ep, "direct virtio driver") {
+        return None;
+    }
     crate::arch::interrupt_controller::enable(d.intid);
     let report = crate::sched::create_rendezvous();
     let intid = d.intid;
     crate::sched::spawn(move || {
+        // The driver's death gives the line back (milestone 1065 step 1).
+        crate::sched::own_interrupt(intid);
         let words = direct.words;
         run(
             image,

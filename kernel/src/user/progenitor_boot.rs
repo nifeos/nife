@@ -83,7 +83,14 @@ pub fn boot_progenitor(archive: &'static [u8]) -> Result<crate::thread::ThreadId
     // Route the UART receive interrupt to an endpoint; the input driver's Interrupt cap will WAIT
     // on it.
     let interrupt_ep = crate::sched::create_rendezvous();
-    crate::sched::bind_interrupt(uart_interrupt_number, interrupt_ep);
+    // The boot's first bind, so the line is free; a refusal here is a kernel bug, said by name.
+    if let Err(held) = crate::sched::bind_interrupt(uart_interrupt_number, interrupt_ep) {
+        panic!(
+            "the UART receive interrupt {uart_interrupt_number} already has a driver (rendezvous \
+             {:#x}) before the progenitor's input driver exists",
+            held.holder,
+        );
+    }
     // aarch64's GIC has no boot-hart lottery, so its line is armed here; riscv64's waits until the
     // driver runs. On `x86_64` the IO APIC entry goes live now, and nothing raises the line until
     // the input driver sets the 16550's receive enable.
@@ -446,7 +453,15 @@ fn grant_file_system_disk(
         return None;
     };
     write_dma_phys(dma);
-    crate::sched::bind_interrupt(dev.intid, crate::sched::create_rendezvous());
+    // A line that already has a driver is refused (milestone 1065 step 1), and the disk is not
+    // granted: its driver would wait on interrupts that go to the other one.
+    if !route_interrupt_or_report(dev.intid, crate::sched::create_rendezvous(), "fs disk") {
+        crate::virtual_io::unregister(vid);
+        for page in 0..pages as u64 {
+            crate::memory::free(PageFrame::from_physical_address(dma + page * FRAME_BYTES));
+        }
+        return None;
+    }
     crate::arch::interrupt_controller::enable(dev.intid);
     let pool = crate::memory::alloc_contiguous_zeroed(fs_service::FILE_POOL_PAGES as usize)
         .expect("no contiguous run for the file service's client windows")
