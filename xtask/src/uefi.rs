@@ -116,16 +116,17 @@ pub(crate) fn uefi_kernel(features: Option<&str>) -> Option<String> {
     if !RELEASE.load(Ordering::Relaxed) {
         return Some(built.display().to_string());
     }
-    // **A release image embeds a kernel with its DWARF removed** (calef, 2026-10-03 UTC): about
-    // 5.8 MB of a 7.5 MB ELF that nothing on the machine reads. Stripped before the loader embeds
-    // it, so the seal (`refuse_an_unsealed_pair`, digests in `.rodata`, which `--strip-debug`
-    // leaves alone) covers the bytes that ship.
+    // **A release image embeds a kernel with its DWARF and symbol table removed** (calef,
+    // 2026-10-03 and 2026-11-30 UTC): about 5.8 MB of a 7.5 MB ELF, and 170 to 250 KB more, that
+    // nothing on the machine reads. Stripped before the loader embeds it, so the seal
+    // (`refuse_an_unsealed_pair`, digests in `.rodata`, which `--strip-all` leaves alone) covers
+    // the bytes that ship.
     let stripped = built.with_file_name("kernel.stripped");
     strip_kernel(&built, &stripped)?;
     Some(stripped.display().to_string())
 }
 
-/// **Write `built` to `stripped` without its DWARF**, or say why not. Shared by the tree's own
+/// **Write `built` to `stripped` without its DWARF or symbol table**, or say why not. Shared by the tree's own
 /// image and `base-image`, so the kernel a slot holds is stripped by one routine.
 pub(crate) fn strip_kernel(built: &std::path::Path, stripped: &std::path::Path) -> Option<()> {
     let bytes = match crate::inspect::read_stripped(&built.display().to_string()) {

@@ -2,7 +2,7 @@
 //! peripherals: network and storage on real silicon); nifeos/record:notes/designware-ethernet.md).
 //!
 //! `e1000e_transport.rs`'s shape for radon: the volatile shell around
-//! the `designware_ethernet` crate's [`DataPlane`], which is two windows and a barrier. The ring
+//! the `designware_ethernet_quality_of_service` crate's [`DataPlane`], which is two windows and a barrier. The ring
 //! logic, the descriptor formats and the judgment of every word the device writes are in the
 //! crate, host-tested against a simulated controller. The kernel already brought the port up,
 //! measured that its DMA is coherent, and started both channels with nothing available
@@ -17,11 +17,11 @@
 //! - **A full transmit ring drops the frame** after a bounded wait; the stack above retransmits.
 //!
 //! Name: provisional (milestone 53's lane, 2026-10-06 UTC), `<device>_transport` after
-//! `e1000e_transport`, with `designware_ethernet` the crate's own provisional name.
+//! `e1000e_transport`, with `designware_ethernet_quality_of_service` the crate's own provisional name.
 
 use alloc::vec::Vec;
 
-use designware_ethernet::{
+use designware_ethernet_quality_of_service::{
     DataPlane, DirectMemoryAccessRegion, Hardware, MAXIMUM_FRAME_BYTES, StartError, Tails, layout,
     registers,
 };

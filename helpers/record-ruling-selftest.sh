@@ -3,7 +3,8 @@
 # helpers/open-question.jq reads, then swaps needs-architect for architect-ruled through the GraphQL
 # addLabelsToLabelable and removeLabelsFromLabelable mutations (no REST call is allowed), with a stub `gh` and no network. script/lint-fleet runs it. Cases: a plain
 # ruling; a send-back adds held-by-lane; --partial posts a marker that closes nothing and edits no label; an item without needs-architect
-# is not asked to remove it; a swap that does not take exits 1; an issue is read through the same query.
+# is not asked to remove it; a swap that does not take exits 1; an issue is read through the same query; the repository
+# comes from --repo, then GH_REPO, then the origin remote, and never from a default.
 set -u
 here="$(CDPATH='' cd -- "$(dirname -- "$0")" && pwd)"
 tool="$here/../script/record-ruling"
@@ -43,6 +44,7 @@ STUB
 chmod +x "$tmp/gh"
 fail=0
 # run <name> <want-exit> <kind> <labels> [args...]
+unset GH_REPO
 run() {
 	name="$1" want="$2" kind="$3" labels="$4"
 	shift 4
@@ -91,6 +93,34 @@ has labels architect-ruled
 lacks labels needs-architect
 
 run no-ruling 2 pr "needs-architect"
+
+# Which repository: --repo wins over GH_REPO, which wins over the origin remote of the checkout the
+# script lives in; with none of them it refuses. The graphql call carries `-f o=<owner> -f n=<name>`.
+mkdir "$tmp/co" "$tmp/co/script"
+cp "$tool" "$tmp/co/script/record-ruling"
+git -C "$tmp/co" init -q
+git -C "$tmp/co" remote add origin git@github.com:acme/widgets.git
+target() { # name want-owner/repo command...; run the copy and check which repository it named
+	name="$1" want="$2"
+	shift 2
+	: >"$tmp/log"
+	printf 'needs-architect\n' >"$tmp/labels"
+	env STUB_LOG="$tmp/log" STUB_LABELS="$tmp/labels" STUB_KIND=pr PATH="$tmp:$PATH" "$@" >"$tmp/out" 2>&1
+	has log "o=${want%%/*}"
+	has log "n=${want#*/}"
+	has out "$want#7"
+}
+target origin-ssh acme/widgets sh "$tmp/co/script/record-ruling" 7 --text Yes.
+target gh-repo-wins o2/r2 GH_REPO=o2/r2 sh "$tmp/co/script/record-ruling" 7 --text Yes.
+target flag-wins o3/r3 GH_REPO=o2/r2 sh "$tmp/co/script/record-ruling" 7 --repo o3/r3 --text Yes.
+git -C "$tmp/co" remote set-url origin https://github.com/acme/gadgets.git
+target origin-https acme/gadgets sh "$tmp/co/script/record-ruling" 7 --text Yes.
+git -C "$tmp/co" remote remove origin
+: >"$tmp/log"
+name=no-repo
+env -u GH_REPO STUB_LOG="$tmp/log" STUB_LABELS="$tmp/labels" STUB_KIND=pr PATH="$tmp:$PATH" sh "$tmp/co/script/record-ruling" 7 --text Yes. >/dev/null 2>&1
+[ "$?" = 2 ] || { echo "FAIL no-repo: want exit 2" >&2; fail=1; }
+lacks log addComment
 
 [ "$fail" = 0 ] && echo "record-ruling-selftest: ok"
 exit "$fail"

@@ -635,6 +635,29 @@ pub fn list_mapping(root: u64, cursor: u64) -> Listing {
     Listing::Done
 }
 
+/// **Hand `paid` each page table `root`'s space built for an address in `vas`**: the table page of
+/// every [`TABLE`] record in that space's log whose building address lies in `vas`. Nothing for a
+/// space this log does not know. For the system tests, which tell a builder's one-time scratch
+/// tables from a page a cleanup path kept.
+///
+/// Name: provisional.
+///
+/// Context: takes `SPACES` and calls `paid` under it, so `paid` takes no lock.
+#[cfg(feature = "system_tests")]
+pub fn tables_built_within(root: u64, vas: core::ops::Range<u64>, mut paid: impl FnMut(u64)) {
+    let mut spaces = SPACES.lock();
+    let Some(space) = spaces.live_mut().find(|s| s.root == root) else {
+        return;
+    };
+    for (_, page) in space.log.pages_mut() {
+        for e in page.used_mut() {
+            if e.is_table() && vas.contains(&e.va) {
+                paid(e.phys);
+            }
+        }
+    }
+}
+
 /// Unmap `phys` from every address space whose log records it, except `spare`'s (0 spares none),
 /// tombstoning the records. Object-blind on purpose: its callers are reclamation
 /// ([`revoke_region`]), where any surviving mapping is a use-after-free, and the device take-back

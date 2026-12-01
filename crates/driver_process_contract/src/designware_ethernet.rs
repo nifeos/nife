@@ -7,19 +7,23 @@
 //! serves.
 
 /// The driver crate itself, so the kernel names the tree's types without depending on it.
-pub use ::designware_ethernet as device;
-use designware_ethernet::bring_up::{Account, AddressSource, Error, Inputs};
-use designware_ethernet::cache_coherence::{Observation, Payload, Verdict};
-use designware_ethernet::link::{Link, LinkSpeed};
-use designware_ethernet::motorcomm_physical_layer_device::{
+pub use ::designware_ethernet_quality_of_service as device;
+use designware_ethernet_quality_of_service::bring_up::{Account, AddressSource, Error, Inputs};
+use designware_ethernet_quality_of_service::cache_coherence::{Observation, Payload, Verdict};
+use designware_ethernet_quality_of_service::link::{Link, LinkSpeed};
+use designware_ethernet_quality_of_service::motorcomm_physical_layer_device::{
     PadDriveStrength, Settings, SettingsSource,
 };
-use designware_ethernet::network_interface_controller::{BusConfiguration, StationMacAddress};
-use designware_ethernet::{management_data_io as mdio, network_interface_controller as controller};
+use designware_ethernet_quality_of_service::network_interface_controller::{
+    BusConfiguration, StationMacAddress,
+};
+use designware_ethernet_quality_of_service::{
+    management_data_io as mdio, network_interface_controller as controller,
+};
 use moho_abi::layout::{PAGE_BYTES, PAIR_PAGES};
 use startup_page_contract::WindowKind;
 
-/// The DMA region, `designware_ethernet::layout::DIRECT_MEMORY_ACCESS_REGION_PAGES` pages, normal memory. The same address as
+/// The DMA region, `designware_ethernet_quality_of_service::layout::DIRECT_MEMORY_ACCESS_REGION_PAGES` pages, normal memory. The same address as
 /// the virtio and `e1000e` servers' DMA windows; a `net_stack` drives one NIC, never two.
 /// The spawner maps it here and lists it on the startup page, where the server reads it.
 ///
@@ -27,7 +31,7 @@ use startup_page_contract::WindowKind;
 /// driver crate's `DATA_PLANE_VA`, renamed to spell out the address as `nifeos/record:design/naming.md` asks.
 pub const DATA_PLANE_VIRTUAL_ADDRESS: u64 = PAIR_PAGES.page(0x0000_0000_0090_0000).start();
 /// The controller's DMA (direct memory access) register page
-/// (`designware_ethernet::registers::DIRECT_MEMORY_ACCESS_REGISTER_PAGE_OFFSET_BYTES`),
+/// (`designware_ethernet_quality_of_service::registers::DIRECT_MEMORY_ACCESS_REGISTER_PAGE_OFFSET_BYTES`),
 /// device memory.
 /// The spawner maps it here and lists it on the startup page, where the server reads it.
 ///
@@ -48,7 +52,7 @@ pub const DATA_PLANE_KIND: WindowKind = WindowKind(6);
 pub const DIRECT_MEMORY_ACCESS_REGISTER_PAGE_KIND: WindowKind = WindowKind(7);
 
 /// Where the control process finds the controller's first two register pages, device-typed: the
-/// MAC's page and the DMA page (`designware_ethernet::registers` puts every register it drives
+/// MAC's page and the DMA page (`designware_ethernet_quality_of_service::registers` puts every register it drives
 /// below `0x2000`).
 ///
 /// Name: provisional.
@@ -66,7 +70,8 @@ pub const ALWAYS_ON_SYSTEM_CONTROLLER_VIRTUAL_ADDRESS: u64 =
 
 const _: () = assert!(
     DATA_PLANE_VIRTUAL_ADDRESS
-        + designware_ethernet::layout::DIRECT_MEMORY_ACCESS_REGION_PAGES * PAGE_BYTES
+        + designware_ethernet_quality_of_service::layout::DIRECT_MEMORY_ACCESS_REGION_PAGES
+            * PAGE_BYTES
         <= CONTROL_REGISTER_VIRTUAL_ADDRESS
 );
 const _: () = assert!(
@@ -289,7 +294,7 @@ const fn station_from_word(w: u64) -> [u8; 6] {
 ///
 /// The layout carries no version, so nothing stores the word: the kernel builds it and the control
 /// process it spawns reads it, both from this one function pair. The driver crate keeps its own
-/// copy crate-private for that reason (`partsfoundry/designware_ethernet`'s
+/// copy crate-private for that reason (`partsfoundry/designware_ethernet_quality_of_service`'s
 /// `Settings::to_word`).
 const fn settings_word(s: Settings) -> Option<u64> {
     const fn drive(d: PadDriveStrength) -> Option<u64> {

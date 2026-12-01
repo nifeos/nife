@@ -5,7 +5,7 @@
 //! and walks the tree. These pin the walk against the board-shaped fixtures and the tree every CI
 //! boot uses.
 
-use designware_ethernet::motorcomm_physical_layer_device::SettingsSource;
+use designware_ethernet_quality_of_service::motorcomm_physical_layer_device::SettingsSource;
 use machine_discovery::jh7110::designware_ethernet::{
     COMPATIBLE_MAINLINE, COMPATIBLE_VENDOR, GMAC0_REGISTERS_PHYSICAL_ADDRESS,
     PORT_0_FALLBACK_SETTINGS, discover, discover_aon_syscon,
