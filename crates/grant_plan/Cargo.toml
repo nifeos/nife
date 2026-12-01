@@ -1,0 +1,48 @@
+[package]
+name = "grant_plan"
+version = "0.1.0"
+edition = "2024"
+rust-version = "1.88"
+description = "Plans a capability shell's command line: parses a line and places each word into the grant a program's manifest declares, or refuses it at the prompt"
+license = "MIT OR Apache-2.0"
+readme = "README.md"
+keywords = ["no-std", "capability", "shell", "parser"]
+categories = ["no-std", "no-std::no-alloc", "command-line-interface", "parser-implementations"]
+publish = false     # the default; the allowlist lint holds the exception (crates/publish-allowlist.txt)
+
+# The grant-expression logic of a capability shell: naming a resource on the command line is what
+# grants it. It parses a line of bytes and plans each program invocation against that program's
+# manifest, with no input or output and no system call.
+
+[lints.rust]
+# `cfg(kani)` is set by the Kani model checker, which the shared workflows run over this crate.
+unexpected_cfgs = { level = "warn", check-cfg = ['cfg(kani)'] }
+unsafe_op_in_unsafe_fn = "warn"
+missing_docs = "warn"
+
+[lints.clippy]
+undocumented_unsafe_blocks = "warn"
+cast_ptr_alignment = "warn"
+ptr_as_ptr = "warn"
+semicolon_if_nothing_returned = "warn"
+manual_let_else = "warn"
+doc_markdown = "warn"
+
+# A name set's byte array is longer than CBMC tracks element by element by default (64), so without
+# this every read of it is symbolic and the expansion harnesses run out of memory.
+[package.metadata.kani]
+flags = { cbmc-args = ["--max-field-sensitivity-array-size", "1024"] }
+unstable = { unstable-options = true }
+
+[dependencies]
+# The matcher, and only the matcher. `byte_glob` is a total function on two byte strings with no
+# filesystem in it; deciding what a match grants is command-line logic, which is this crate's job.
+byte_glob = { version = "0.1.0-pre.1", git = "https://github.com/partsfoundry/byte_glob", rev = "0df47609df2715101925de7d14537960e5fe1965" }
+
+# The declarations a line is planned against: the manifest types, the slot numbers and the narrowing
+# by verb. A program reads them without linking this parser.
+grant_contract = { version = "0.1.0", git = "https://github.com/partsfoundry/grant_contract", rev = "f84cd7e6ff2efccbaf18988c584ff9bb7b32e4e7" }
+
+# The argument page's layout: `argv` assembles a line's words onto it, so the shell and the program
+# that reads the page share one definition.
+program_argument_contract = { version = "0.1.0", git = "https://github.com/partsfoundry/program_argument_contract", rev = "b097970b8650ca8a370018f18ce533c1f22db3e4" }
