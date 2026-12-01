@@ -1150,7 +1150,7 @@ pub(crate) struct PciE1000eDevice {
     pub bar0: u64,
     /// The PCIe requester id, the key the IOMMU confines DMA by.
     pub rid: u32,
-    /// The PCI device id, which says which part this is (`e1000e::model_name`).
+    /// The PCI device id, which says which part this is (`e1000e_ethernet::model_name`).
     pub device: u16,
     /// The interrupt number its receive interrupt arrives on, where [`route_e1000e`] routed one.
     pub interrupt: Option<u32>,
@@ -1159,14 +1159,14 @@ pub(crate) struct PciE1000eDevice {
 
 impl PciE1000eDevice {
     /// Read a dword of this function's configuration space. The I219's descriptor-ring flush
-    /// reads its status word at `0xe4` (`e1000e::platform_controller_hub::flush`), which is the one reason a NIC
+    /// reads its status word at `0xe4` (`e1000e_ethernet::platform_controller_hub::flush`), which is the one reason a NIC
     /// driver here needs configuration space after bring-up.
     pub(crate) fn config_read32(&self, off: u64) -> u32 {
         cfg_read32(self.bus_device_function, off)
     }
 }
 
-/// Find the first function `e1000e::is_supported_device` claims and bring its transport up, in
+/// Find the first function `e1000e_ethernet::is_supported_device` claims and bring its transport up, in
 /// [`find_nvme_device`]'s order and for its reasons: BARs placed, then memory decoding and bus
 /// mastering last. `None` if no such function is on the bus.
 ///
@@ -1181,7 +1181,7 @@ pub(crate) fn find_e1000e_device() -> Option<PciE1000eDevice> {
         ecam_buses(),
         &mut |b, o| cfg_read32(b, o),
         &mut |bus_device_function, vendor, device| {
-            if found.is_none() && ::e1000e::is_supported_device(vendor, device) {
+            if found.is_none() && ::e1000e_ethernet::is_supported_device(vendor, device) {
                 found = Some((bus_device_function, device));
             }
         },

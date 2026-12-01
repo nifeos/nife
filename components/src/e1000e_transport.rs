@@ -1,7 +1,7 @@
 //! **The `e1000e` data plane inside `net_stack`** (milestone 494 (a driver for the network card a PC
 //! actually has); nifeos/record:notes/e1000e.md).
 //!
-//! The volatile shell around `partsfoundry/e1000e`'s [`DataPlane`]: the DMA region, three pages of
+//! The volatile shell around `partsfoundry/e1000e_ethernet`'s [`DataPlane`]: the DMA region, three pages of
 //! BAR0 and a barrier. The ring logic, descriptor formats and judgement of every device-written word
 //! are the crate's, host-tested against a simulated device. The kernel already reset the device and
 //! read its MAC (`kernel/src/e1000e.rs`); the data plane owns the region, programs both rings from
@@ -27,13 +27,13 @@
 //! is qualified only when its name covers more than one kind of device, as Synopsys's does. Refused
 //! `intel_e1000e_transport` and `e1000e_ethernet_transport` (nothing else is called e1000e; Linux
 //! names the driver `e1000e` and puts the vendor in the directory; vendors rebrand while family
-//! names stay). The vendor, Intel, is recorded here and in `partsfoundry/e1000e`'s header instead.
+//! names stay). The vendor, Intel, is recorded here and in `partsfoundry/e1000e_ethernet`'s header instead.
 
 use alloc::vec::Vec;
 
 use driver_process_contract::e1000e::Handoff;
-use e1000e::platform_controller_hub::sequence::BringUpObservation;
-use e1000e::{
+use e1000e_ethernet::platform_controller_hub::sequence::BringUpObservation;
+use e1000e_ethernet::{
     DataPlane, DirectMemoryAccessRegion, Hardware, MAXIMUM_FRAME_BYTES, RECEIVE_QUEUE_PAGE,
     StartError, TAIL_IN_PAGE, TRANSMIT_QUEUE_PAGE, Tails, layout,
 };
@@ -245,7 +245,7 @@ impl GigabitNic {
             return;
         }
         let cause = INTERRUPT_CAUSE.virtual_address()
-            + u64::from(e1000e::registers::INTERRUPT_CAUSE_READ_REGISTER);
+            + u64::from(e1000e_ethernet::registers::INTERRUPT_CAUSE_READ_REGISTER);
         // SAFETY: `interrupt` is set only when the spawner listed the page, which it maps
         // device-typed and readable for the life of the process; the register is inside it and
         // 4-byte aligned. The read clears the causes, which is its purpose.
@@ -288,6 +288,7 @@ impl GigabitNic {
             .plane
             .region()
             .read_u64(layout::receive_descriptor(self.plane.receive_cursor()) + 8);
-        e1000e::receive_verdict(word, MAXIMUM_FRAME_BYTES) != e1000e::ReceiveVerdict::NotYet
+        e1000e_ethernet::receive_verdict(word, MAXIMUM_FRAME_BYTES)
+            != e1000e_ethernet::ReceiveVerdict::NotYet
     }
 }

@@ -12,7 +12,7 @@
 //! - The peer is baked into the image (`NIFE_NETWORK_BENCH_PEER`); another peer is a rebuild. So is
 //!   an I219's advertised speed (`NIFE_NETWORK_BENCH_SPEED`, [`crate::e1000e::ADVERTISED_SPEEDS`]).
 
-use ::e1000e::platform_controller_hub::sequence::AdvertisedSpeeds;
+use ::e1000e_ethernet::platform_controller_hub::sequence::AdvertisedSpeeds;
 
 use crate::user::e1000e_service::{self as service, Absent};
 use crate::{arch, println};
@@ -76,7 +76,7 @@ fn measure() -> &'static str {
         Err(Absent::NoLink { device }) => {
             println!(
                 "network-bench: nic       : 8086:{device:04x} {}, link NOT UP",
-                ::e1000e::model_name(device).unwrap_or("?"),
+                ::e1000e_ethernet::model_name(device).unwrap_or("?"),
             );
             return "FAILED: no link (autonegotiation did not finish in the link wait; check the \
                     cable and the port's LEDs)";
@@ -86,7 +86,7 @@ fn measure() -> &'static str {
     println!(
         "network-bench: nic       : 8086:{:04x} {}, link up, mac {:02x}:{:02x}:{:02x}:{:02x}:{:02x}:{:02x}",
         w.device,
-        ::e1000e::model_name(w.device).unwrap_or("?"),
+        ::e1000e_ethernet::model_name(w.device).unwrap_or("?"),
         m[0],
         m[1],
         m[2],

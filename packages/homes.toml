@@ -227,7 +227,7 @@ paths = ["notes/designware-mobile-storage/driver.md"]
 
 [[home]]
 status = "provisional"
-repo = "designware_ethernet"
+repo = "designware_ethernet_quality_of_service"
 paths = ["notes/designware-ethernet/the-hardware.md"]
 
 [[home]]
