@@ -1498,7 +1498,7 @@ mod tests {
     /// is not in use. And a compatibility-format message aimed straight at the first disk's vector
     /// does not land either, since AMD-Vi has no other format and it takes the same lookup. No
     /// fault is asserted: QEMU's model target-aborts the message without an event log entry
-    /// (`amdvi_mem_ir_write`, hw/i386/amd_iommu.c, QEMU 11.1.2), where section 2.5.3 has real
+    /// (`amdvi_mem_ir_write`, `hw/i386/amd_iommu.c`, QEMU 11.1.2), where section 2.5.3 has real
     /// hardware log an `IO_PAGE_FAULT` event unless `SupIOPF` is set (Table 20).
     ///
     /// Falsification: replayable `kernel/falsifications/arch.x86_64.amd_vi.tests.a_message_forged_from_another_devices_grant_is_refused.patch`
