@@ -244,6 +244,10 @@ skip = [
     # are in `components`. Neither version is ours to choose, and bitflags is macros over an
     # integer, so two copies cost compile time and no behavior. Drops when smoltcp takes bitflags 2.
     { crate = "bitflags@1.3.2", reason = "smoltcp 0.14's; pulldown-cmark takes 2.x. Goes away when smoltcp moves to bitflags 2" },
+    # The test-only `tools/ext4_server_program` links talc, which takes lock_api 0.4, and `rsext4`,
+    # whose `spinning_top` 0.4 takes lock_api 0.5. Neither version is ours to choose, and the image
+    # never ships (milestone 190 (ext4, read and write), its QEMU leg). No other graph holds both.
+    { crate = "lock_api@0.4.14", reason = "talc's, beside rsext4's lock_api 0.5 in the test-only ext4_server_program; goes away when talc or spinning_top moves" },
 ]
 
 [sources]
