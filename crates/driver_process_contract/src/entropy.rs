@@ -9,7 +9,7 @@
 /// (`sched::bind_interrupt` refuses a second, step 1 of milestone 1065 (MSI replaces the interrupt
 /// lines on aarch64 and riscv64)). Slot 1 then holds no `Interrupt`, and the service yields between
 /// looks at the used ring, for a bounded time, instead of waiting. Zero is the interrupt-driven
-/// service, which every spawner but the kernel's PCIe one builds.
+/// service, which every spawner but the kernel's PCI Express (PCIe) one builds.
 ///
 /// Name: provisional, minted 2026-12-01 (UTC) by milestone/1065-interrupt-bind-refusal.
 pub const POLL_WITHOUT_INTERRUPT: u64 = 1;

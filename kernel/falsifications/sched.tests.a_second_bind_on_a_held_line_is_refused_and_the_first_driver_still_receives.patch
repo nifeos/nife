@@ -1,7 +1,7 @@
 Falsifies `kernel::sched::tests::a_second_bind_on_a_held_line_is_refused_and_the_first_driver_still_receives`.
 
 The defect: `bind_interrupt` no longer looks for a live holder, so a second rendezvous takes a line
-whose driver is alive, which is the behaviour before step 1 of milestone 1065 (MSI replaces the
+whose driver is alive, which is the behavior before step 1 of milestone 1065 (MSI replaces the
 interrupt lines on aarch64 and riscv64).
 
 Expected to fail: "a second rendezvous was bound to a line whose driver is alive".

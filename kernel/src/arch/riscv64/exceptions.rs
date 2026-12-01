@@ -366,19 +366,6 @@ extern "C" fn riscv64_trap_dispatch(frame: &mut TrapFrame) {
     }
 }
 
-/// The trap handler proper, run on the interrupt stack when there is one. Fans out on `scause`:
-/// system call, first FP use, S-mode breakpoint, interrupt or fault.
-///
-/// Returns whether the caller owes a deferred `schedule()`: true for an interrupt, else false.
-///
-/// Context: interrupt context, with interrupts masked; it may not call `schedule()` when on the
-/// interrupt stack (a trap from S-mode).
-#[unsafe(no_mangle)]
-// In the pinned hot section: milestone 796 (pin the hot trap path's placement).
-#[cfg_attr(
-    target_os = "none",
-    unsafe(link_section = ".text.hot.riscv64_trap_body")
-)]
 /// **Hand claimed `source` to its driver, or hold its claim**: the claim is the mask until the
 /// driver's completion, so either way it is held, not completed. A source with no route is held
 /// too: a level-triggered one whose driver has gone (its route released at its death, step 1 of
@@ -400,6 +387,19 @@ pub(crate) fn deliver_or_hold_source(source: u32, ctx: usize) {
     }
 }
 
+/// The trap handler proper, run on the interrupt stack when there is one. Fans out on `scause`:
+/// system call, first FP use, S-mode breakpoint, interrupt or fault.
+///
+/// Returns whether the caller owes a deferred `schedule()`: true for an interrupt, else false.
+///
+/// Context: interrupt context, with interrupts masked; it may not call `schedule()` when on the
+/// interrupt stack (a trap from S-mode).
+#[unsafe(no_mangle)]
+// In the pinned hot section: milestone 796 (pin the hot trap path's placement).
+#[cfg_attr(
+    target_os = "none",
+    unsafe(link_section = ".text.hot.riscv64_trap_body")
+)]
 extern "C" fn riscv64_trap_body(frame: &mut TrapFrame) -> bool {
     let scause = frame.scause;
 
