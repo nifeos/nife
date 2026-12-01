@@ -10,7 +10,7 @@
 
 //! # What it does
 //!
-//! 1. Finds the nife data partition by type GUID, never by name: DECISIONS §45 (a nife partition is
+//! 1. Finds the Moho data partition by type GUID, never by name: DECISIONS §45 (a nife partition is
 //!    `EC5CC08B-D749-4434-AC38-A274C50385BA`).
 //! 2. Draws sixteen random bytes before the first write, so a refusal leaves the partition intact.
 //! 3. Creates the filesystem through a [`PartitionDisk`] bounded to the partition, so the engine
@@ -47,7 +47,7 @@ use file_system_contract::block::LOGICAL_BLOCK_BYTES;
 use file_system_contract::{block, request};
 use file_system_fixture::blank;
 use globally_unique_identifier_partition_table::PartitionTable;
-use nife_partition_types::NIFE_DATA;
+use moho_partition_types::MOHO_DATA;
 use redoxfs::{BLOCK_SIZE, Disk, FileSystem};
 use redoxfs_server::{NameCopy, Server};
 use syscall::error::{EIO, Error, Result};
@@ -85,7 +85,7 @@ const HEAP_MAXIMUM: u64 = 8 * 1024 * 1024;
 static HEAP: memory_region_heap::MemoryRegionHeap = memory_region_heap::MemoryRegionHeap::new();
 
 // The roles, in `a0`. Must match kernel/src/user/disk_service.rs.
-/// Create a filesystem in the nife data partition.
+/// Create a filesystem in the Moho data partition.
 const ROLE_MAKE: u64 = 0;
 /// **Read the partition back and say whether there is a filesystem in it.** A process with a disk
 /// and no entropy, so it cannot create one however it is spawned, which is what makes it usable
@@ -100,7 +100,7 @@ pub const R_MADE: u64 = 0x_4D_4B_46_53_44;
 pub const R_NO_ENTROPY: u64 = 0x_4E_4F_52_4E_47;
 /// **No block-service endpoint**, so there is no disk to read a table off or write a filesystem to.
 pub const R_NO_DISK: u64 = 0x_4E_4F_44_53_4B;
-/// The disk answered, but it carries no nife data partition to format.
+/// The disk answered, but it carries no Moho data partition to format.
 pub const R_NO_PARTITION: u64 = 0x_4E_4F_50_54_4E;
 /// The partition is there and the engine refused to make a filesystem in it. The second word is a
 /// step number, the third the engine's errno.
@@ -253,7 +253,7 @@ fn check(first_block: u64, blocks: u64) -> ! {
     user_mode_runtime::exit()
 }
 
-/// Find the nife data partition on the disk this process holds: `(first block, block count)`
+/// Find the Moho data partition on the disk this process holds: `(first block, block count)`
 /// in RedoxFS blocks. `None` when there is no disk at all; `Some((_, 0))` when there is a disk and
 /// no such partition.
 ///
@@ -292,7 +292,7 @@ fn data_partition() -> Option<(u64, u64)> {
     )
     .ok()?;
     for (_, part) in table.partitions() {
-        if part.type_guid != NIFE_DATA {
+        if part.type_guid != MOHO_DATA {
             continue;
         }
         let start = part.first_logical_block_address * LOGICAL_BLOCK_BYTES;

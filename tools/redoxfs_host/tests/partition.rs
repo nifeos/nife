@@ -119,7 +119,7 @@ fn build_device(device: &Path, payload: &[u8], data: (u64, u64), device_blocks: 
             MISALIGNED.0,
             MISALIGNED.1,
         ),
-        Entry::new(nife_partition_types::NIFE_DATA, guid(0x33), data.0, data.1)
+        Entry::new(moho_partition_types::MOHO_DATA, guid(0x33), data.0, data.1)
             .with_name("nife data")
             .unwrap(),
     ];
@@ -189,7 +189,7 @@ fn a_filesystem_inside_a_partition_reads_back_through_the_tool() {
     let payload = b"CRK110: this filesystem lives in partition 3 of a device\n";
     build_device(&device, payload, DATA, DEVICE_BLOCKS);
     let dev = device.display().to_string();
-    let data_type = format!("{:X}", nife_partition_types::NIFE_DATA);
+    let data_type = format!("{:X}", moho_partition_types::MOHO_DATA);
 
     let before = digest(&std::fs::read(&device).unwrap());
 
@@ -200,7 +200,7 @@ fn a_filesystem_inside_a_partition_reads_back_through_the_tool() {
         "the listing does not say what block size it found: {listing}"
     );
     assert!(
-        listing.contains("nife data") && listing.contains("EFI system"),
+        listing.contains("Moho data") && listing.contains("EFI system"),
         "the listing does not name the partition types: {listing}"
     );
     assert!(

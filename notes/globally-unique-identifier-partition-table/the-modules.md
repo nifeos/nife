@@ -32,9 +32,9 @@ constant, from `guid::types`. The unique GUID names one partition, is generated 
 reused. Confusing the two is how an operating system comes to believe two partitions are the same
 one.
 
-`NIFE_BOOT` was ratified the day it was minted. A type GUID is a value two programs agree on, so
+`MOHO_BOOT` was ratified the day it was minted. A type GUID is a value two programs agree on, so
 ratification is what turns a lane's proposal into a number the project has committed to. From then
-on it changes the way `NIFE_DATA` would, which is not at all.
+on it changes the way `MOHO_DATA` would, which is not at all.
 
 ## Where to read
 

@@ -43,7 +43,7 @@ const R_HOLDING: u64 = 0x_48_4F_4C_44_47;
 
 /// The layout `sgdisk` 1.0.10 wrote into the fixture the test image is built from
 /// (`crates/globally_unique_identifier_partition_table/tests/real_disks.rs` has the exact
-/// commands). Three partitions on a 64 MiB disk, the third of them a nife data partition (DECISIONS
+/// commands). Three partitions on a 64 MiB disk, the third of them a Moho data partition (DECISIONS
 /// §45) starting at block 30720.
 const PARTITIONS: u64 = 3;
 const NIFE_FIRST_LBA: u64 = 30720;
@@ -191,7 +191,7 @@ fn the_disk_surveyor_reads_a_table_gptfdisk_wrote() {
         (F_MBR, "LBA 0 holds a protective MBR covering the disk"),
         (F_PRIMARY, "the primary header and entry array parsed"),
         (F_BACKUP, "the backup table agrees with the primary"),
-        (F_NIFE, "a nife data partition is on the disk"),
+        (F_NIFE, "a Moho data partition is on the disk"),
         (F_NAMES, "every partition name decoded"),
     ] {
         assert!(flags & bit != 0, "{what} (flags {flags:#x})");
@@ -425,7 +425,7 @@ fn partition_phase(disk: &disk_service::BlankDisk, entropy: crate::sched::Rendez
         (PF_MBR, "LBA 0 holds a protective MBR covering the disk"),
         (PF_PRIMARY, "the primary header and entry array parsed"),
         (PF_BACKUP, "the backup table agrees with the primary"),
-        (PF_NIFE, "a nife data partition is on the disk"),
+        (PF_NIFE, "a Moho data partition is on the disk"),
         (PF_NAMES, "every partition name decoded and matched"),
         (
             PF_UNIQUE,
