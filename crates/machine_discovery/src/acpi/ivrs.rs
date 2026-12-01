@@ -41,9 +41,9 @@ pub const MAXIMUM_TRANSLATION_UNIT_DEVICE_RANGES: usize = 64;
 /// Name: ratified 2026-10-27 (#2797).
 #[doc(alias = "IVMD")]
 pub const MAXIMUM_RESERVED_REGIONS: usize = 8;
-/// The most special devices recorded: IO APICs and HPETs, which an IVHD names by their own handle
-/// rather than by a device id (entry type 48h). A client AMD part has one or two IO APICs and an
-/// HPET; QEMU writes one IO APIC.
+/// The most special devices recorded: IO APICs and high precision event timers, which an IVHD
+/// names by their own handle rather than by a device id (entry type 48h). A client AMD part has
+/// one or two IO APICs and an HPET; QEMU writes one IO APIC.
 ///
 /// Name: provisional (milestone 1068 (the kernel turns interrupt remapping on where an IOMMU offers it)).
 pub const MAXIMUM_SPECIAL_DEVICES: usize = 8;
@@ -110,7 +110,7 @@ impl DeviceRange {
 pub struct SpecialDevice {
     /// Index into [`IvrsUnits::units`].
     pub unit: u8,
-    /// What the device is (Table 109): [`SpecialDevice::IO_APIC`] or [`SpecialDevice::HPET`].
+    /// What the device is (Table 109): [`SpecialDevice::IO_APIC`] or [`SpecialDevice::HIGH_PRECISION_EVENT_TIMER`].
     pub variety: u8,
     /// The IO APIC id or the HPET number, byte 4 of the entry.
     pub handle: u8,
@@ -127,7 +127,8 @@ impl SpecialDevice {
     /// `Variety` 02h: an HPET, whose handle is its number in the HPET table.
     ///
     /// Name: provisional (milestone 1068).
-    pub const HPET: u8 = 2;
+    #[doc(alias = "HPET")]
+    pub const HIGH_PRECISION_EVENT_TIMER: u8 = 2;
 }
 
 /// **One IVMD: memory a device keeps DMA-ing into.** AMD's counterpart of an RMRR (section
@@ -639,7 +640,7 @@ mod tests {
     /// QEMU writes (`insert_ivhd`'s IOAPIC entry, handle 0, 00:14.0), and an id no entry names
     /// is not.
     #[test]
-    fn the_io_apic_is_found_by_its_madt_id() {
+    fn the_interrupt_controller_is_found_by_its_own_id() {
         let u = IvrsUnits::parse(&q35_amd_iommu());
         assert_eq!(
             u.special_devices(),
@@ -657,14 +658,17 @@ mod tests {
 
     /// **An HPET's entry is never taken for an IO APIC's**, even with the IO APIC's handle.
     #[test]
-    fn an_hpet_with_the_io_apics_handle_is_not_the_io_apic() {
+    fn a_timer_with_the_same_handle_is_not_the_interrupt_controller() {
         let mut e = Vec::new();
         e.extend_from_slice(&entry4(0x02, 0x0010));
         // Variety 2 (HPET), handle 0, source 00:14.0.
         e.extend_from_slice(&0x0200_a000_0000_0048u64.to_le_bytes());
         let u = IvrsUnits::parse(&body(&[ivhd(0x11, 0xfed8_0000, &e)]));
         assert_eq!(u.special_devices().len(), 1);
-        assert_eq!(u.special_devices()[0].variety, SpecialDevice::HPET);
+        assert_eq!(
+            u.special_devices()[0].variety,
+            SpecialDevice::HIGH_PRECISION_EVENT_TIMER
+        );
         assert_eq!(u.io_apic(0), None);
     }
 

@@ -9,17 +9,12 @@
 //! of each BUGS entry.
 //!
 //! **Interrupt remapping** (milestone 1068 (the kernel turns interrupt remapping on where an IOMMU
-//! offers it)) is on wherever the IVRS names the MADT's IO APIC in a special device entry (or the
-//! MADT names none), the condition Linux checks too (`check_ioapic_information`,
-//! drivers/iommu/amd/init.c, v6.18); elsewhere the boot says it is absent and why. Where it is on,
-//! every device table entry's interrupt half starts as `IV` set and `IntCtl` 00b, so every message
-//! a device sends is aborted until it is granted one (Table 9), the counterpart of
-//! VT-d's clear `CFIS`. A grant gives the device an interrupt table of its own and writes one entry
-//! in it, indexed by the vector: the message the device writes is `0xfee0_0000` with the vector as
-//! data, and the unit looks the data up in the table of the device id the message carries. A
-//! message copied from another device's table names an entry the copier's own table does not
-//! enable, and is aborted. The IO APIC's messages carry the special entry's source id, so its lines
-//! are looked up the same way, in that id's table.
+//! offers it)) is on wherever the IVRS names the MADT's IO APIC in a special device entry, or the
+//! MADT names none, as Linux's `check_ioapic_information` (drivers/iommu/amd/init.c, v6.18)
+//! requires. Every entry's interrupt half starts as `IV` set and `IntCtl` 00b, which aborts every
+//! message (Table 9). A grant gives the device a table of its own, so a message copied from another
+//! device names an entry the copier's table never enabled; the IO APIC's lines go in the table of
+//! its special entry's source id.
 
 //! # BUGS
 //! - QEMU confines nothing without `dma-remap=on`, writes no fault address, and drops the bus.
