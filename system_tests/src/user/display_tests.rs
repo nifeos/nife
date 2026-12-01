@@ -417,7 +417,8 @@ fn a_keystroke_from_a_virtual_io_keyboard_becomes_a_terminal_byte() {
          more than once",
     );
     // The keyboard may share its interrupt line with a later test's device, and a line with a
-    // driver is refused to a second one (milestone 1065 step 1), so the driver goes.
+    // driver is refused to a second one (step 1 of milestone 1065 (MSI replaces the interrupt lines
+    // on aarch64 and riscv64)), so the driver goes.
     assert!(
         w.stop(),
         "the keyboard driver was killed and woken but was still present a second later, so its \

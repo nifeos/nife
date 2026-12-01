@@ -144,8 +144,8 @@ fn wire_disk_zero(half: &mut KernelHalf) -> Option<VirtualIoBootGrant> {
         return None;
     };
     write_dma_phys(dma);
-    // A line that already has a driver is refused (milestone 1065 step 1), and the disk is not
-    // handed over.
+    // A line that already has a driver is refused (step 1 of milestone 1065 (MSI replaces the
+    // interrupt lines on aarch64 and riscv64)), and the disk is not handed over.
     if !route_interrupt_or_report(intid, crate::sched::create_rendezvous(), "disk 0") {
         crate::virtual_io::unregister(vid);
         crate::memory::free(page_frames::PageFrame::from_physical_address(dma));

@@ -58,7 +58,8 @@ pub(crate) fn start(
     let words = found.handoff.pack();
 
     let interrupt_ep = crate::sched::create_rendezvous();
-    // A line that already has a driver is refused (milestone 1065 step 1), and no driver starts.
+    // A line that already has a driver is refused (step 1 of milestone 1065 (MSI replaces the
+    // interrupt lines on aarch64 and riscv64)), and no driver starts.
     crate::sched::bind_interrupt(found.intid, interrupt_ep)
         .map_err(crate::extensible_host_controller_interface::Absent::LineHeld)?;
     // Through the arch layer, as the `Interrupt` capability's ACKNOWLEDGE is: on riscv64 a source enabled

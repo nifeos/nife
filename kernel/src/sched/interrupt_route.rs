@@ -31,7 +31,8 @@ static OWNED_ROUTES: AtomicUsize = AtomicUsize::new(0);
 /// **A bind refused because the line already has a driver**: [`bind_interrupt`]'s error. `intid`
 /// is routed to `holder`, a rendezvous that still exists, and the route is left as it was.
 ///
-/// Name: provisional (milestone 1065 step 1's lane, 2026-12-01 UTC).
+/// Name: provisional (step 1 of milestone 1065 (MSI replaces the interrupt lines on aarch64 and
+/// riscv64)'s lane, 2026-12-01 UTC).
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 #[must_use]
 pub struct InterruptLineHeld {

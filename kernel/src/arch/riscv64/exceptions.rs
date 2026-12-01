@@ -405,9 +405,10 @@ extern "C" fn riscv64_trap_body(frame: &mut TrapFrame) -> bool {
                         crate::sched::interrupt_notify(ep);
                     } else {
                         // Held, not completed: a level-triggered source whose driver has gone (its
-                        // route released at its death, milestone 1065 step 1) would otherwise be
-                        // claimed again at once, forever. The claim is the mask, as for a routed
-                        // source, and the next driver's `enable` after its bind completes it.
+                        // route released at its death, step 1 of milestone 1065 (MSI replaces the
+                        // interrupt lines on aarch64 and riscv64)) would otherwise be claimed again
+                        // at once, forever. The claim is the mask, as for a routed source, and the
+                        // next driver's `enable` after its bind completes it.
                         SPURIOUS_INTERRUPTS.fetch_add(1, Ordering::Relaxed);
                         super::interrupt_controller::hold_claim(source, ctx);
                     }

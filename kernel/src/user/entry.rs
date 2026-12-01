@@ -114,9 +114,10 @@ pub fn spawn_elf_child_builder(
     let initial_ramdisk_pages = initial_ramdisk_len.div_ceil(FRAME_BYTES);
 
     // Routed before the builder exists: the test raises it as soon as this returns, and an
-    // interrupt that fires unrouted is dropped, not queued. The child's WAIT drains the count.
-    // A line that already has a driver is refused (milestone 1065 step 1): here that means the last
-    // builder was not released, which is the test's bug, so it fails by name.
+    // interrupt that fires unrouted is dropped, not queued. The child's WAIT drains the count. A
+    // line that already has a driver is refused (step 1 of milestone 1065 (MSI replaces the
+    // interrupt lines on aarch64 and riscv64)): here that means the last builder was not released,
+    // which is the test's bug, so it fails by name.
     bind_for_builder(DELEGATED_TEST_INTERRUPT);
     crate::arch::interrupt_controller::enable(DELEGATED_TEST_INTERRUPT);
     // And the UART receive interrupt (19d.2c), the machine's own number, printed with its source.

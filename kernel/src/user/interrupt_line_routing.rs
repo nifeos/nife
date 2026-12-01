@@ -1,5 +1,6 @@
-//! Routing a device's interrupt line to the driver about to be spawned, where the line may
-//! already have a driver (milestone 1065 step 1).
+//! Routing a device's interrupt line to the driver about to be spawned, where the line may already
+//! have a driver (step 1 of milestone 1065 (MSI replaces the interrupt lines on aarch64 and
+//! riscv64)).
 //!
 //! Name: provisional (milestone 1065 step 1's lane, 2026-12-01 UTC; §281 (the kernel's user-mode
 //! file splits into child modules of `user`)).

@@ -828,11 +828,11 @@ fn an_interrupt_becomes_a_message() {
 }
 
 /// **A second bind on a line that has a driver is refused, and the first driver keeps receiving**
-/// (milestone 1065 step 1). Rendezvous `first` is bound and owned by a waiter thread; binding
-/// `first` again is allowed, binding `second` is refused naming `first`, and the route is
-/// unchanged. The raised interrupt then wakes the waiter on `first`. When the waiter exits, its
-/// line is given back and `second` binds; when `second`'s region is reclaimed, its dead route
-/// holds nothing and `first` binds again.
+/// (step 1 of milestone 1065 (MSI replaces the interrupt lines on aarch64 and riscv64)). Rendezvous
+/// `first` is bound and owned by a waiter thread; binding `first` again is allowed, binding
+/// `second` is refused naming `first`, and the route is unchanged. The raised interrupt then wakes
+/// the waiter on `first`. When the waiter exits, its line is given back and `second` binds; when
+/// `second`'s region is reclaimed, its dead route holds nothing and `first` binds again.
 ///
 /// Name: provisional (milestone 1065 step 1's lane, 2026-12-01 UTC).
 ///

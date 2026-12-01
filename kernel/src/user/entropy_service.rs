@@ -22,7 +22,8 @@ const MODE_INSTRUCTION: u64 = 1;
 /// What `Spawn::arg2` means in [`MODE_VIRTUAL_IO`], on the same footing: no interrupt was routed,
 /// so the service polls. Must match `components/src/entropy.rs`.
 ///
-/// Name: provisional (milestone 1065 step 1's lane, 2026-12-01 UTC).
+/// Name: provisional (step 1 of milestone 1065 (MSI replaces the interrupt lines on aarch64 and
+/// riscv64)'s lane, 2026-12-01 UTC).
 const POLL_WITHOUT_INTERRUPT: u64 = 1;
 
 /// Which source to take randomness from: a virtio-rng on mmio or PCIe (one binary over both,

@@ -453,8 +453,9 @@ fn grant_file_system_disk(
         return None;
     };
     write_dma_phys(dma);
-    // A line that already has a driver is refused (milestone 1065 step 1), and the disk is not
-    // granted: its driver would wait on interrupts that go to the other one.
+    // A line that already has a driver is refused (step 1 of milestone 1065 (MSI replaces the
+    // interrupt lines on aarch64 and riscv64)), and the disk is not granted: its driver would wait
+    // on interrupts that go to the other one.
     if !route_interrupt_or_report(dev.intid, crate::sched::create_rendezvous(), "fs disk") {
         crate::virtual_io::unregister(vid);
         for page in 0..pages as u64 {

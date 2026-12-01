@@ -62,7 +62,8 @@ const MODE_INSTRUCTION: u64 = 1;
 /// holds no `Interrupt`, and the service yields between looks at the used ring instead of waiting.
 /// Zero is the interrupt-driven service, which every spawner but the kernel's PCIe one builds.
 ///
-/// Name: provisional (milestone 1065 step 1's lane, 2026-12-01 UTC).
+/// Name: provisional (step 1 of milestone 1065 (MSI replaces the interrupt lines on aarch64 and
+/// riscv64)'s lane, 2026-12-01 UTC).
 const POLL_WITHOUT_INTERRUPT: u64 = 1;
 
 /// How many times a polled service yields while waiting for one completion: the polled form of

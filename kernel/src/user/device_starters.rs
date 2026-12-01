@@ -244,7 +244,8 @@ fn boot_virtual_io_mmio_device(
     // ([`DIRECT_MEMORY_ACCESS_REGION_BASE_PHYSICAL_ADDRESS_WORD_OFFSET`]).
     write_dma_phys(dma);
     // Routed, not yet enabled: [`VirtualIoBootGrant::intid`]. A line that already has a driver is
-    // refused (milestone 1065 step 1), and the device is not granted.
+    // refused (step 1 of milestone 1065 (MSI replaces the interrupt lines on aarch64 and riscv64)),
+    // and the device is not granted.
     if !route_interrupt_or_report(
         d.intid,
         crate::sched::create_rendezvous(),

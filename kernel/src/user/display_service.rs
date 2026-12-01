@@ -199,8 +199,9 @@ pub(crate) fn wire_device() -> Option<GpuDevice> {
 
     // Routed to an endpoint, so the driver's WAIT receives the interrupt as a message.
     let interrupt_ep = crate::sched::create_rendezvous();
-    // A line that already has a driver is refused (milestone 1065 step 1), and the GPU is not
-    // wired: its driver would wait on interrupts that go to the other one.
+    // A line that already has a driver is refused (step 1 of milestone 1065 (MSI replaces the
+    // interrupt lines on aarch64 and riscv64)), and the GPU is not wired: its driver would wait on
+    // interrupts that go to the other one.
     if !super::route_interrupt_or_report(d.intid, interrupt_ep, "display") {
         for k in 0..DMA_PAGE_FRAMES {
             crate::memory::free(page_frames::PageFrame::from_physical_address(

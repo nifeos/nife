@@ -167,8 +167,9 @@ pub(in crate::user) fn spawn_block_server(
     let blk_ready = crate::sched::create_rendezvous(); // block server WRITE -> the kernel test receives
 
     let interrupt_ep = crate::sched::create_rendezvous();
-    // A line that already has a driver is refused (milestone 1065 step 1), and the block server is
-    // not started: it would wait on interrupts that go to the other one.
+    // A line that already has a driver is refused (step 1 of milestone 1065 (MSI replaces the
+    // interrupt lines on aarch64 and riscv64)), and the block server is not started: it would wait
+    // on interrupts that go to the other one.
     if !super::super::route_interrupt_or_report(dev.intid, interrupt_ep, "block server") {
         crate::virtual_io::unregister(vid);
         for page in 0..(1 + BLK_PAGES) as u64 {

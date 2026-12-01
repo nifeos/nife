@@ -46,8 +46,9 @@ fn wire(
     };
 
     let interrupt_ep = crate::sched::create_rendezvous();
-    // A line that already has a driver is refused (milestone 1065 step 1), and this driver is not
-    // started: it would wait on an interrupt that goes to the other one.
+    // A line that already has a driver is refused (step 1 of milestone 1065 (MSI replaces the
+    // interrupt lines on aarch64 and riscv64)), and this driver is not started: it would wait on an
+    // interrupt that goes to the other one.
     if !super::route_interrupt_or_report(intid, interrupt_ep, "virtio driver") {
         crate::virtual_io::unregister(vid);
         crate::memory::free(page_frames::PageFrame::from_physical_address(dma));
