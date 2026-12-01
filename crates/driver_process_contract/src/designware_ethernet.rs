@@ -8,7 +8,6 @@
 
 /// The driver crate itself, so the kernel names the tree's types without depending on it.
 pub use ::designware_ethernet as device;
-use address_space_layout::{PAGE_BYTES, pair_page};
 use designware_ethernet::bring_up::{Account, AddressSource, Error, Inputs};
 use designware_ethernet::cache_coherence::{Observation, Payload, Verdict};
 use designware_ethernet::link::{Link, Speed};
@@ -17,6 +16,7 @@ use designware_ethernet::motorcomm_physical_layer_device::{
 };
 use designware_ethernet::network_interface_controller::{BusConfiguration, StationMacAddress};
 use designware_ethernet::{management_data_io as mdio, network_interface_controller as controller};
+use moho_abi::layout::{PAGE_BYTES, PAIR_PAGES};
 use startup_page_contract::WindowKind;
 
 /// The DMA region, `designware_ethernet::layout::DIRECT_MEMORY_ACCESS_REGION_PAGES` pages, normal memory. The same address as
@@ -25,7 +25,7 @@ use startup_page_contract::WindowKind;
 ///
 /// Name: provisional, minted 2026-10-25 (UTC) by lane crates-stand-alone-cuts. It was the
 /// driver crate's `DATA_PLANE_VA`, renamed to spell out the address as `nifeos/record:design/naming.md` asks.
-pub const DATA_PLANE_VIRTUAL_ADDRESS: u64 = pair_page(0x0000_0000_0090_0000);
+pub const DATA_PLANE_VIRTUAL_ADDRESS: u64 = PAIR_PAGES.page(0x0000_0000_0090_0000).start();
 /// The controller's DMA (direct memory access) register page
 /// (`designware_ethernet::registers::DIRECT_MEMORY_ACCESS_REGISTER_PAGE_OFFSET_BYTES`),
 /// device memory.
@@ -36,7 +36,7 @@ pub const DATA_PLANE_VIRTUAL_ADDRESS: u64 = pair_page(0x0000_0000_0090_0000);
 /// `DIRECT_MEMORY_ACCESS_PAGE_VIRTUAL_ADDRESS`.
 #[doc(alias = "dma_page")]
 pub const DIRECT_MEMORY_ACCESS_REGISTER_PAGE_VIRTUAL_ADDRESS: u64 =
-    pair_page(0x0000_0000_009c_0000);
+    PAIR_PAGES.page(0x0000_0000_009c_0000).start();
 
 /// [`DATA_PLANE_VIRTUAL_ADDRESS`]'s entry on the startup page.
 ///
@@ -52,7 +52,7 @@ pub const DIRECT_MEMORY_ACCESS_REGISTER_PAGE_KIND: WindowKind = WindowKind(7);
 /// below `0x2000`).
 ///
 /// Name: provisional.
-pub const CONTROL_REGISTER_VIRTUAL_ADDRESS: u64 = pair_page(0x0000_0000_0098_0000);
+pub const CONTROL_REGISTER_VIRTUAL_ADDRESS: u64 = PAIR_PAGES.page(0x0000_0000_0098_0000).start();
 /// How many pages [`CONTROL_REGISTER_VIRTUAL_ADDRESS`] maps.
 ///
 /// Name: provisional.
@@ -61,7 +61,8 @@ pub const CONTROL_REGISTER_PAGES: u64 = 2;
 /// the port's interface is there.
 ///
 /// Name: provisional.
-pub const ALWAYS_ON_SYSTEM_CONTROLLER_VIRTUAL_ADDRESS: u64 = pair_page(0x0000_0000_009a_0000);
+pub const ALWAYS_ON_SYSTEM_CONTROLLER_VIRTUAL_ADDRESS: u64 =
+    PAIR_PAGES.page(0x0000_0000_009a_0000).start();
 
 const _: () = assert!(
     DATA_PLANE_VIRTUAL_ADDRESS

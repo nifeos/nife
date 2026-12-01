@@ -5,8 +5,6 @@
 #     helpers/continuous-fuzz.sh              run forever, 4 guests (NIFE_FUZZ_GUESTS)
 #     helpers/continuous-fuzz.sh --once DRIVER SLOT   one sweep window, then print the verdict
 #     helpers/continuous-fuzz.sh --check-kvm  say whether a window could start, and why not
-#     helpers/continuous-fuzz.sh --ci SHARD   one bounded CI window of shard SHARD (0 to 3), then exit
-#     helpers/continuous-fuzz.sh --replay COMMIT SHARD RED_AT   replay one red CI shard, then exit
 #
 # DRIVER is `kernel-thread` (milestone 752 (a seeded system call driver with a shadow model)) or
 # `confined` (milestone 779 (fuzz the surface a confined process can reach)). Guests alternate
@@ -60,39 +58,13 @@
 # so is the supervisor's loop seeing its workers gone, which is why a worker that ends for a stop
 # ends with 0 and the supervisor leaves through its own trap.
 #
-# **The disk is bounded.** Before each window, and before each look at main or for a red shard,
-# the supervisor checks the free space on the filesystem holding `$NIFE_FUZZ_HOME`. Below
+# **The disk is bounded.** Before each window, and before each look at main, the supervisor checks the free space on the filesystem holding `$NIFE_FUZZ_HOME`. Below
 # `NIFE_FUZZ_FREE_FLOOR_GIGABYTES` (default 20) no window starts and main is not followed; the
 # supervisor writes one line when the space drops below the floor and one when it is back, and the
 # slots wait without logging. Each slot's `target/` is cleared before its first build with a newer
 # pinned toolchain, and before a window whenever it has grown past `NIFE_FUZZ_TARGET_CAP_GIGABYTES`
 # (default 10), since cargo keeps the artifacts of every commit a slot built and removes none
 # (`bound_target`). See nifeos/record:notes/fuzzing/continuous-host.md.
-#
-# **One CI shard (`--ci SHARD`).** A pull request's merge-queue entry runs four shards, two per
-# driver (even shards `kernel-thread`, odd shards `confined`), each one window on the checkout it
-# stands in. The first seed derives from the commit and the shard alone (`ci_first_seed`), below the
-# supervisor's `base` so the two never repeat a seed, which makes a shard deterministic: the fuzz
-# host replays a shard from a commit and a shard number and needs nothing else (`--ci-range SHARD`
-# prints the driver and first seed it would sweep). **The CI log is public, so the guest's output
-# never reaches it.** Its builds print as usual; the guest's output goes to a mode-700 directory that
-# an exit trap removes, and a finding prints only a count, the shard, the commit and the line
-# `the fuzz host replays this shard`. A clean shard prints its seed range, which the host publishes
-# anyway. Exit codes: 0 clean, 1 a finding, 3 infrastructure (no KVM, a failed build, a guest that
-# ended with no sign of a finding). See nifeos/record:notes/fuzzing/continuous-host.md.
-#
-# **A red CI shard is replayed here (`--replay`).** At most every `NIFE_FUZZ_REPLAY_EVERY` seconds
-# (default 900; 0 turns it off) the supervisor runs `helpers/fuzz-red-shards.py look`, which reads
-# the public run listings with no credential and queues each red `fuzz-guests` shard whose commit the
-# clone's HEAD already contains. When it queues one, each slot stops after its current window and
-# the supervisor re-executes itself; on every start it replays the queue before any slot starts, so
-# the replay's guest never runs beside four others. A replay checks the commit out in `work/replay/`,
-# takes the shard's driver and first seed from that commit's own `--ci-range`, and sweeps the
-# shard's range once, as a window does. A reproduction is held like any other window (its log moves
-# to `state/held/`, and its row carries a held class with the slot `replay`), so the filer files it
-# with no change. A clean replay keeps no log and writes a `replay-clean` row, which the daily
-# report counts by status. Its one printed line is a finding id and an age, or that it came back
-# clean. An infrastructure failure goes back to the queue, three attempts in all.
 #
 # State, all under `$NIFE_FUZZ_HOME` (default `$HOME/fuzz`):
 #   work/<slot>/            the slot's worktree
@@ -105,15 +77,8 @@
 #   state/held/             held logs (private)
 #   state/toolchain-<slot>  the pinned toolchain the slot's `target/` was built with (`bound_target`)
 #   logs/<slot>/            the last logs of clean windows (the newest 20)
-#   work/replay/, logs/replay/   the replay's worktree, and its log while it runs (mode 700)
-#   state/replay-queue, state/replay-seen.tsv   red shards to replay, and runs decided
-#                           (helpers/fuzz-red-shards.py)
-#   A replay's row has the slot `replay` and the status `replay-clean`, `infrastructure` or a
-#   held class.
 #
 # Name: provisional, minted 2026-11-01 (UTC) by lane/continuous-fuzzing-host. calef has not ruled on it.
-# `--replay`, the slot word `replay` and the status `replay-clean`: provisional, minted 2026-11-10
-# (UTC) by lane milestone/1038-the-fuzz-host-replays-a-red-ci-shard. No architect has ruled on them.
 # `--write-seed`, `write_seed`, `read_seed`, `park` and the status word `refused`: provisional, minted
 # 2026-11-23 (UTC) by lane maintainer/fuzz-supervisor-empty-seed. No architect has ruled on them.
 # `NIFE_FUZZ_FREE_FLOOR_GIGABYTES`, `NIFE_FUZZ_TARGET_CAP_GIGABYTES`, `--has-room`, `--bound-target`,
@@ -128,8 +93,6 @@ state="$home/state"
 guests="${NIFE_FUZZ_GUESTS:-4}"
 # One window asks for more seeds than 60 s of guest time can run, so the guest's own cap ends it.
 ask=1000000
-# A CI shard asks for less than its 100,000-seed block, so two shards never overlap.
-ci_ask=100000
 # Two bounds, so a hung guest is not mistaken for a slow build. The build bound covers the archive and
 # the test image; a cold per-slot build is slower, so the first window of a slot gets the long one.
 # The run bound covers the boot and the 60 s sweep of one guest.
@@ -148,9 +111,6 @@ stride=1000000000
 # How often, at most, the supervisor looks for a newer green main (seconds; 0 turns it off).
 follow_every="${NIFE_FUZZ_FOLLOW_EVERY:-300}"
 drain="$state/follow-drain"
-# How often, at most, the supervisor looks for a red CI fuzz shard to replay (seconds; 0 turns it
-# off). Every look is one public API request.
-replay_every="${NIFE_FUZZ_REPLAY_EVERY:-900}"
 # Seconds between the supervisor's looks at its workers, and a slot's back-off after a failed window.
 tick="${NIFE_FUZZ_TICK:-10}"
 failure_backoff="${NIFE_FUZZ_FAILURE_BACKOFF:-60}"
@@ -264,7 +224,7 @@ has_room() {
 }
 
 # Clear the build directory of checkout $1 when its artifacts can no longer be used or have piled up,
-# before the next build there. $2 is the slot number, or `replay`, and names `state/toolchain-$2`.
+# before the next build there. $2 is the slot number, and names `state/toolchain-$2`.
 # A clear prints one line on stderr. Two causes: the toolchain the checkout's `rust-toolchain.toml`
 # pins is not the one its `target/` was built with (a newer nightly rebuilds everything, and nothing
 # ever removes the old compiler's artifacts), or `target/` has grown past `target_cap`. Cargo gives a crate new
@@ -289,13 +249,7 @@ bound_target() {
     fi
     if [ -n "$why" ]; then
         rm -rf "$dir/target"
-        # The label is set before the echo, not by a case inside $( ): bash 3.2, a macOS host's
-        # /bin/sh, reads a case pattern's `)` there as the end of the substitution.
-        case "$2" in
-            replay) label=replay ;;
-            *) label="slot $2" ;;
-        esac
-        echo "continuous-fuzz: $label: cleared target/ before its next build: $why" >&2
+        echo "continuous-fuzz: slot $2: cleared target/ before its next build: $why" >&2
     fi
     if [ -n "$pin" ] && [ "$(cat "$mark" 2>/dev/null)" != "$pin" ]; then
         { printf '%s\n' "$pin" > "$mark.tmp" && mv -f "$mark.tmp" "$mark"; } 2>/dev/null || rm -f "$mark.tmp"
@@ -340,8 +294,7 @@ read_seed() {
     echo "$seed"
 }
 
-# Read a window's verdict from its log and exit status, and set `status`, `ran` and `next`. The
-# supervisor and the CI shard (`--ci`) share it, so a finding means one thing in both places.
+# Read a window's verdict from its log and exit status, and set `status`, `ran` and `next`.
 classify() {
     log="$1"
     rc="$2"
@@ -475,7 +428,7 @@ window() {
 }
 
 # Stop a slot whose window was refused, loudly, and stay stopped until the supervisor drains for a
-# move or a replay. A worker that exited instead would end the supervisor, and the four slots with
+# move. A worker that exited instead would end the supervisor, and the four slots with
 # it.
 park() {
     echo "continuous-fuzz: slot $1 stopped: its seed file is unusable (see the line above); the other slots go on" >&2
@@ -533,170 +486,6 @@ worker() {
     done
 }
 
-# The first seed of CI shard $1 on the commit at HEAD: 100,000 seeds per shard (a 60 s window runs
-# about 27,000 at the measured rates), the commit's first 20 bits choosing among 20,000 blocks of four
-# shards. The largest value is below 8.2e9, under the supervisor's `base`.
-ci_first_seed() {
-    head20="$(git -C "$root" rev-parse HEAD | cut -c1-5)"
-    echo $((100000000 + (0x$head20 % 20000) * 400000 + $1 * 100000))
-}
-
-ci_shard_valid() {
-    case "$1" in
-        0|1|2|3) ;;
-        *) echo "usage: $0 --ci SHARD (0 to 3)" >&2; return 2 ;;
-    esac
-}
-
-# One CI shard. See the header. Every line printed to standard output is safe to publish.
-ci_shard() {
-    shard="$1"
-    driver="$(slot_driver "$shard")"
-    # shellcheck disable=SC2046  # two words, split on purpose
-    set -- $(driver_test "$driver")
-    filter="$1"
-    var="$2"
-    refuse_without_kvm || { echo "continuous-fuzz: shard $shard: infrastructure failure, no KVM" ; exit 3; }
-    first="$(ci_first_seed "$shard")"
-    commit="$(git -C "$root" rev-parse HEAD)"
-    private="$(mktemp -d)"
-    chmod 700 "$private"
-    trap 'rm -rf "$private"' EXIT
-    cd "$root"
-    # The builds print compiler output only; no guest has run yet.
-    "$root/helpers/qemu-bounded.sh" "$build_bound" cargo xtask initial-ramdisk-x86 \
-        || { echo "continuous-fuzz: shard $shard: infrastructure failure, the archive did not build"; exit 3; }
-    NIFE_INITIAL_RAMDISK="$PWD/target/initial-ramdisk-x86_64.img"
-    NIFE_TEST_FILTER="$filter"
-    NIFE_TEST_FILTER_ACROSS_IMAGES=1
-    export NIFE_INITIAL_RAMDISK NIFE_TEST_FILTER NIFE_TEST_FILTER_ACROSS_IMAGES
-    export "$var=$first:$ci_ask"
-    "$root/helpers/qemu-bounded.sh" "$build_bound" cargo test -p system_tests --target x86_64-unknown-none \
-        --no-run --message-format=json-render-diagnostics > "$private/build.json" \
-        || { echo "continuous-fuzz: shard $shard: infrastructure failure, the test image did not build"; exit 3; }
-    elf="$(sed -n '/"reason":"compiler-artifact"/{/"name":"system_tests"/s/.*"executable":"\([^"]*\)".*/\1/p;}' "$private/build.json" | tail -1)"
-    [ -n "$elf" ] || { echo "continuous-fuzz: shard $shard: infrastructure failure, no test executable"; exit 3; }
-    # From here the guest speaks, and only the private file hears it.
-    set +e
-    "$root/helpers/qemu-bounded.sh" "$bound" ./helpers/qemu-runner-x86_64.sh "$elf" -accel kvm \
-        > "$private/guest.log" 2>&1
-    rc=$?
-    set -e
-    classify "$private/guest.log" "$rc" "$first"
-    case "$status" in
-        ok)
-            echo "continuous-fuzz: shard $shard ($driver) clean at $commit: $ran seeds from $first"
-            ;;
-        held-*)
-            echo "continuous-fuzz: 1 finding in shard $shard at commit $commit; the fuzz host replays this shard"
-            exit 1
-            ;;
-        *)
-            echo "continuous-fuzz: shard $shard: infrastructure failure, the guest ended without a verdict (its output is withheld)"
-            exit 3
-            ;;
-    esac
-}
-
-# The age of a red shard, from its time in seconds since the epoch, in the filer's form (42m, 5h, 3d).
-age_of() {
-    a=$(($(date +%s) - $1))
-    [ "$a" -ge 0 ] || a=0
-    if [ "$a" -lt 3600 ]; then echo "$((a / 60))m"
-    elif [ "$a" -lt 172800 ]; then echo "$((a / 3600))h"
-    else echo "$((a / 86400))d"; fi
-}
-
-# Replay CI shard $2 of commit $1, which went red at $3 (seconds since the epoch). See the header.
-# Prints one line, and sets `status`. Every line printed is safe for the journal: a reproduction
-# prints a finding id and an age, never the commit, the shard, a seed or anything the guest said.
-replay() {
-    commit="$1"
-    shard="$2"
-    red_at="$3"
-    status=infrastructure
-    case "$commit" in
-        *[!0-9a-f]*) echo "continuous-fuzz: replay refused: not a full commit id"; return 0 ;;
-    esac
-    [ "${#commit}" -eq 40 ] || { echo "continuous-fuzz: replay refused: not a full commit id"; return 0; }
-    ci_shard_valid "$shard" 2>/dev/null || { echo "continuous-fuzz: replay refused: no such shard"; return 0; }
-    # Only a commit the clone already holds, and the clone moves only as fuzz-follow-main.py allows.
-    git -C "$root" merge-base --is-ancestor "$commit" HEAD 2>/dev/null \
-        || { status=not-on-main; echo "continuous-fuzz: replay refused: the clone's HEAD does not contain the commit"; return 0; }
-    refuse_without_kvm || { echo "continuous-fuzz: replay: infrastructure failure, no KVM"; return 0; }
-    dir="$home/work/replay"
-    mkdir -p "$state/held" "$home/work"
-    chmod 700 "$state/held"
-    if [ -d "$dir" ]; then
-        git -C "$dir" checkout --quiet --force --detach "$commit" || { echo "continuous-fuzz: replay: infrastructure failure, the checkout failed"; return 0; }
-    else
-        git -C "$root" worktree add --quiet --detach "$dir" "$commit" >/dev/null || { echo "continuous-fuzz: replay: infrastructure failure, the checkout failed"; return 0; }
-    fi
-    # The commit's own script names its shard's driver and first seed, so the range is the one the
-    # job swept even if this script's derivation changes later.
-    # shellcheck disable=SC2046  # two words, split on purpose
-    set -- $(cd "$dir" && sh helpers/continuous-fuzz.sh --ci-range "$shard" 2>/dev/null)
-    driver="${1:-}"
-    first="${2:-}"
-    case "$driver:$first" in
-        kernel-thread:[0-9]*|confined:[0-9]*) ;;
-        *) echo "continuous-fuzz: replay: infrastructure failure, the commit names no range for its shard"; return 0 ;;
-    esac
-    bound_target "$dir" replay
-    # The guest's output stays in a directory only this account can read until it is classified.
-    private="$home/logs/replay"
-    mkdir -p "$private"
-    chmod 700 "$private"
-    log="$private/$(date -u +%Y%m%dT%H%M%SZ)-$first.log"
-    start="$(date +%s)"
-    set +e
-    sweep "$dir" "$driver" "$first" "$ci_ask" "replay of CI shard $shard" > "$log" 2>&1
-    rc=$?
-    set -e
-    ms=$((($(date +%s) - start) * 1000))
-    classify "$log" "$rc" "$first"
-    [ "$status" != ok ] || status="replay-clean"
-    printf '%s\t%s\t%s\t%s\t%s\t%s\t%s\t%s\n' \
-        "$(date -u +%Y-%m-%dT%H:%M:%SZ)" "$driver" replay "$first" "$ran" "$ms" "$status" \
-        "$(git -C "$dir" rev-parse --short HEAD)" >> "$state/windows.tsv"
-    case "$status" in
-        held-*)
-            # The finding id is the filer's: the first 16 hexadecimal digits of the log's SHA-256.
-            id="$(sha256sum "$log" 2>/dev/null || shasum -a 256 "$log")"
-            id="$(echo "$id" | cut -c1-16)"
-            mv "$log" "$state/held/"
-            echo "continuous-fuzz: replay held finding $id (red $(age_of "$red_at") ago)"
-            ;;
-        replay-clean)
-            rm -f "$log"
-            echo "continuous-fuzz: replay of a red CI shard came back clean"
-            ;;
-        *)
-            rm -f "$log"
-            echo "continuous-fuzz: replay: infrastructure failure, the guest ended without a verdict (its output is withheld)"
-            ;;
-    esac
-}
-
-# Replay every shard in the queue, oldest first, while no slot runs. A line leaves the queue once its
-# replay ends; an infrastructure failure goes back to the end of the queue, three attempts in all.
-run_replays() {
-    queue="$state/replay-queue"
-    while [ -s "$queue" ]; do
-        # The queue keeps its lines; the next start replays them.
-        has_room || { echo "continuous-fuzz: no replay while free space is below the $free_floor GB floor; the queue keeps its shards" >&2; return 0; }
-        # shellcheck disable=SC2046  # four words, split on purpose
-        set -- $(head -1 "$queue")
-        sed 1d "$queue" > "$queue.tmp"
-        line_attempts="${4:-0}"
-        replay "${1:-}" "${2:-}" "${3:-0}"
-        if [ "$status" = infrastructure ] && [ "$line_attempts" -lt 2 ]; then
-            echo "$1 $2 $3 $((line_attempts + 1))" >> "$queue.tmp"
-        fi
-        mv "$queue.tmp" "$queue"
-    done
-}
-
 if [ "${1:-}" = --check-kvm ]; then
     require_kvm && echo "continuous-fuzz: KVM is usable"
     exit
@@ -732,27 +521,6 @@ if [ "${1:-}" = --bound-target ]; then
     exit 0
 fi
 
-if [ "${1:-}" = --ci-range ]; then
-    [ $# -eq 2 ] || { echo "usage: $0 --ci-range SHARD" >&2; exit 2; }
-    ci_shard_valid "$2" || exit 2
-    echo "$(slot_driver "$2") $(ci_first_seed "$2")"
-    exit 0
-fi
-
-if [ "${1:-}" = --ci ]; then
-    [ $# -eq 2 ] || { echo "usage: $0 --ci SHARD" >&2; exit 2; }
-    ci_shard_valid "$2" || exit 2
-    ci_shard "$2"
-    exit 0
-fi
-
-if [ "${1:-}" = --replay ]; then
-    [ $# -eq 4 ] || { echo "usage: $0 --replay COMMIT SHARD RED_AT" >&2; exit 2; }
-    mkdir -p "$state"
-    replay "$2" "$3" "$4"
-    exit 0
-fi
-
 if [ "${1:-}" = --once ]; then
     ensure_toolchain || exit 1
     refuse_without_kvm || exit 1
@@ -771,9 +539,6 @@ refuse_without_kvm || exit 1
 mkdir -p "$state"
 sync_slots || exit 1
 rm -f "$drain"
-# A red CI shard waiting from the last look (or from before a restart) is replayed before any slot
-# starts, so the replay's guest never runs beside four others.
-run_replays
 # Make every slot's worktree one at a time, before any worker starts. Two workers each running
 # `git worktree add` in the one clone race on its shared `.git/worktrees` metadata (one can read a
 # `commondir` the other has not finished writing), so the first window of a fresh host must not do it.
@@ -815,11 +580,8 @@ done
 # One worker exiting means five failed windows in a row; end the unit so systemd restarts it.
 # (`wait -n` is not POSIX; poll instead.)
 [ "$follow_every" -eq 0 ] || [ "$follow_every" -ge "$tick" ] || tick="$follow_every"
-[ "$replay_every" -eq 0 ] || [ "$replay_every" -ge "$tick" ] || tick="$replay_every"
 last_look=0
-last_replay_look=0
 last_said=""
-last_replay_said=""
 low=0
 alive=1
 while [ "$alive" -eq 1 ]; do
@@ -828,8 +590,8 @@ while [ "$alive" -eq 1 ]; do
         kill -0 "$p" 2>/dev/null || alive=0
     done
     [ "$alive" -eq 1 ] || continue
-    # Below the floor the slots wait before their next window, and neither look runs: a move or a
-    # replay would start a build, and a newer pin would install a toolchain.
+    # Below the floor the slots wait before their next window, and main is not followed: a move would
+    # start a build, and a newer pin would install a toolchain.
     if has_room; then
         [ "$low" -eq 0 ] || echo "continuous-fuzz: free space under $home is back above the $free_floor GB floor; windows resume"
         low=0
@@ -837,20 +599,6 @@ while [ "$alive" -eq 1 ]; do
         [ "$low" -eq 1 ] || echo "continuous-fuzz: free space under $home is below the $free_floor GB floor (NIFE_FUZZ_FREE_FLOOR_GIGABYTES); no window starts and main is not followed until it rises" >&2
         low=1
         continue
-    fi
-    if [ "$replay_every" -gt 0 ] && [ $(($(date +%s) - last_replay_look)) -ge "$replay_every" ]; then
-        last_replay_look="$(date +%s)"
-        if said="$(python3 -I "$root/helpers/fuzz-red-shards.py" look 2>&1)"; then
-            echo "continuous-fuzz: $said; each slot stops after its current window"
-            : > "$drain"
-            wait $pids || true
-            rm -f "$drain"
-            # The new supervisor replays the queue before it starts any slot.
-            exec "$root/helpers/continuous-fuzz.sh"
-        elif [ "$said" != "$last_replay_said" ]; then
-            echo "continuous-fuzz: no replay: $said"
-            last_replay_said="$said"
-        fi
     fi
     [ "$follow_every" -gt 0 ] || continue
     [ $(($(date +%s) - last_look)) -ge "$follow_every" ] || continue

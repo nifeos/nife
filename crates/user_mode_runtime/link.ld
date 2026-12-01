@@ -4,7 +4,7 @@
  * right about the base. The crate's build script copies it into `OUT_DIR` and puts that directory
  * on the link search path, so a program passes `-C link-arg=-Tlink.ld` and no path.
  *
- * The base is `address_space_layout::IMAGE_BASE_VIRTUAL_ADDRESS`: the start of the image band,
+ * The base is `moho_abi::layout::IMAGE_BASE_VIRTUAL_ADDRESS`: the start of the image band,
  * which runs up to the stack band at 0x7F00_0000, so an image may be 496 MiB. A linker script
  * cannot name a Rust constant, so the number is
  * written here and `user_mode_runtime`'s host test (`src/linker_script.rs`) parses this line and fails if the two
