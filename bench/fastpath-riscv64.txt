@@ -1,6 +1,6 @@
 # toolchain: nightly-2026-11-29
 # date: 2026-12-01
-# why: riscv64: an unrouted PLIC source is now held, not completed, in deliver_or_hold_source, out of line; the trap body loses the inline route-and-complete arms (milestone 1065 step 1)
+# why: riscv64: an unrouted PLIC source is now held, not completed, in deliver_or_hold_source, out of line; the trap body loses the inline route-and-complete arms (step 1 of milestone 1065 (MSI replaces the interrupt lines on aarch64 and riscv64))
 # bench/fastpath-riscv64.txt: an upper bound on the IPC fastpath's instruction footprint.
 # Written by script/fastpath-footprint --save. Updating this file is a statement that a
 # footprint change is intended and understood; do it in the commit that causes it.
