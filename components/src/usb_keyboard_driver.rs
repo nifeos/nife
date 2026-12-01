@@ -1243,17 +1243,16 @@ fn start(arg0: u64, arg1: u64, arg2: u64) -> ! {
 
 user_mode_runtime::panic_handler!();
 
+/// **The driver's half of the xHCI bench probe** (milestone 1060 (the outside review's findings
+/// land before its first release)), compiled only under `components/xhci_port_probe`: it sends what
+/// only the driver sees to the kernel as `driver_process_contract`'s probe records, and the kernel
+/// prints them. It also does two things the driver otherwise never does: a storm of No Op commands
+/// at bring-up, to lap the command ring twice, and a request on endpoint 0 that the device must
+/// stall, after each device is addressed.
+///
+/// Name: provisional, minted 2026-12-01 (UTC) by lane/1060-xhci-bench-probe.
 #[cfg(feature = "xhci_port_probe")]
 mod probe {
-    //! **The driver's half of the xHCI bench probe** (milestone 1060 (the outside review's
-    //! findings land before its first release)), compiled only under `components/xhci_port_probe`: it sends what only the driver
-    //! sees to the kernel as `driver_process_contract`'s probe records, and the kernel prints them.
-    //! It also does two things the driver otherwise never does: a storm of No Op commands at
-    //! bring-up, to lap the command ring twice, and a request on endpoint 0 that the device must
-    //! stall, after each device is addressed.
-    //!
-    //! Name: provisional, minted 2026-12-01 (UTC) by lane/1060-xhci-bench-probe.
-
     use core::cell::Cell;
 
     use driver_process_contract::extensible_host_controller_interface::BringUpStep;
