@@ -422,11 +422,11 @@ fn verdict_failed(transcript: &str) -> Option<String> {
     let line = transcript
         .lines()
         .find(|l| serial_console::HEADS.self_test().is_in(l))?;
-    match boot_ladder::verdict::ParsedVerdict::in_line(serial_console::HEADS, line) {
-        Some(verdict) => verdict
+    match boot_ladder::verdict::ParsedVerdict::find_in(serial_console::HEADS, line) {
+        Some(Ok(verdict)) => verdict
             .is_red()
             .then(|| verdict.failed_names().collect::<Vec<_>>().join(" ")),
-        None => {
+        Some(Err(_)) | None => {
             let at = line.find(boot_ladder::SELF_TEST_FAILED)?;
             Some(line[at..].trim_end().to_string())
         }

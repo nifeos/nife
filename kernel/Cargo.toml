@@ -96,7 +96,7 @@ block_roster_contract = { version = "0.1.0-pre.3", git = "https://github.com/par
 # The kernel prints them and `serial_console` matches them, so AGENTS.md rule 7 makes them a crate
 # rather than two copies of a literal. That is not hypothetical here: the one marker that existed
 # before this crate WAS two copies of a literal, one inside a single architecture's arm.
-boot_ladder = { version = "0.1.0", git = "https://github.com/partsfoundry/boot_ladder", rev = "ed235428c6551ddcf673bdb140b972535238fe3b" }
+boot_ladder = { version = "0.1.0", git = "https://github.com/partsfoundry/boot_ladder", rev = "aabb6d59eb75c21c6bbbd22a38247b49b0923f8d" }
 # The page the kernel hands the self-test program for its half of the boot self-test.
 self_test_contract = { version = "0.1.0", path = "../crates/self_test_contract" }
 # The per-test time record's grammar (milestone 807 (the kernel suite reports what each test cost), §254 (a gate prints what each item cost), Fork 1): the test runner prints it and

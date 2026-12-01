@@ -20,7 +20,7 @@
 
 use core::sync::atomic::{AtomicU64, Ordering};
 
-use boot_ladder::verdict::{CheckLine, Outcome, Tally, check};
+use boot_ladder::verdict::{Check, CheckLine, Outcome, Tally, check};
 
 use crate::{arch, memory, println, sched};
 
@@ -70,45 +70,26 @@ struct Checks(Tally);
 impl Checks {
     /// Record `check`'s outcome and print its line. The detail is `core::fmt::Arguments`, so a
     /// check puts the numbers it measured in its own line without a buffer.
-    fn record(
-        &mut self,
-        (name, index): (&'static str, usize),
-        ok: bool,
-        detail: core::fmt::Arguments,
-    ) {
+    fn record(&mut self, check: Check, ok: bool, detail: core::fmt::Arguments) {
         let outcome = if ok { Outcome::Passed } else { Outcome::Failed };
-        self.0.record(index, outcome);
-        println!(
-            "{}",
-            CheckLine {
-                name,
-                outcome,
-                detail
-            }
-        );
+        self.0.record(check, outcome);
+        println!("{}", CheckLine::new(check, outcome, detail));
     }
 
     /// **Record that this machine has nothing for the check to test**, with the reason
     /// (`boot_ladder::SELF_TEST_ABSENT`; calef's ruling of 2026-10-20 (UTC) on #2447). Whether an
     /// absence is acceptable is the board's fact: `serial_console`'s board profiles say.
-    fn absent(&mut self, (name, index): (&'static str, usize), why: core::fmt::Arguments) {
-        self.0.record(index, Outcome::Absent);
-        println!(
-            "{}",
-            CheckLine {
-                name,
-                outcome: Outcome::Absent,
-                detail: why
-            }
-        );
+    fn absent(&mut self, check: Check, why: core::fmt::Arguments) {
+        self.0.record(check, Outcome::Absent);
+        println!("{}", CheckLine::new(check, Outcome::Absent, why));
     }
 }
 
-/// `check!(name)`: the name and its compile-time index in `boot_ladder::SELF_TEST_CHECKS`, so a
-/// check the list does not name does not build.
+/// `check!(name)`: the check called `name` on `boot_ladder::SELF_TEST_CHECKS`, found at compile
+/// time, so a check the list does not name does not build.
 macro_rules! check {
     ($name:literal) => {
-        ($name, const { check($name) })
+        const { check($name) }
     };
 }
 
@@ -154,14 +135,10 @@ pub fn kernel_tally() -> Tally {
 /// Name: provisional.
 pub fn verdict_without_userspace(why: &str) {
     let mut tally = kernel_tally();
-    for name in tally.fail_unrecorded() {
+    for check in tally.fail_unrecorded() {
         println!(
             "{}",
-            CheckLine {
-                name,
-                outcome: Outcome::Failed,
-                detail: format_args!("did not run: {why}"),
-            }
+            CheckLine::new(check, Outcome::Failed, format_args!("did not run: {why}"))
         );
     }
     println!("{}", tally.verdict(crate::console::HEADS));
