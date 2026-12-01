@@ -14,25 +14,25 @@ use super::*;
 /// installed-programs table. Mapped once, on first use, with page tables from its own budget.
 /// Clear of every other window this process maps (`PROGENITOR_SHELL_OUTPUT_VIRTUAL_ADDRESS`, the
 /// peek pages below it, and `process_builder::SCRATCH_WINDOW` at `0x1000_0000`).
-pub(super) const ACTIVATION_FS_VA: u64 = address_space_layout::pair_page(0x0f40_0000);
+pub(super) const ACTIVATION_FS_VA: u64 = moho_abi::layout::PAIR_PAGES.page(0x0f40_0000).start();
 
 /// **Where the progenitor maps the second mounted tree's client-window pool**, to zero a window
 /// between two jobs. Past [`ACTIVATION_FS_VA`]'s pool, which is the same size, and
 /// below [`IMAGE_STAGING_VA`].
-pub(super) const MOUNTED_TREE_POOL_VA: u64 = address_space_layout::pair_page(0x0f50_0000);
+pub(super) const MOUNTED_TREE_POOL_VA: u64 = moho_abi::layout::PAIR_PAGES.page(0x0f50_0000).start();
 
 /// **Where the progenitor keeps its own copy of an image**, [`spawn_protocol::IMAGE_MAXIMUM_PAGES`]
 /// pages at most. A fixed window, because every page mapped here comes from a staging region this
 /// process destroys once the child is built, and the destroy revokes the mapping (DECISIONS §13
 /// (capability revocation and untyped reclamation)), so the next request finds it empty. The page
 /// tables behind it come from `own_ut` and are reused.
-const IMAGE_STAGING_VA: u64 = address_space_layout::pair_page(0x0f80_0000);
+const IMAGE_STAGING_VA: u64 = moho_abi::layout::PAIR_PAGES.page(0x0f80_0000).start();
 
 // The largest image's copy stays inside the pair band, clear of the loader's scratch window at its
 // top.
 const _: () = assert!(
     IMAGE_STAGING_VA + spawn_protocol::IMAGE_MAXIMUM_PAGES * spawn_protocol::IMAGE_PAGE
-        <= address_space_layout::PAIR_PAGES.end
+        <= moho_abi::layout::PAIR_PAGES.end()
 );
 
 /// **Take the argv's frame off the spawn endpoint and map it where this process can read it**
@@ -615,7 +615,7 @@ const _: () = assert!(process_builder::SCRATCH_WINDOW_PAGES <= u16::MAX as u64 +
 
 /// The scratch page with index `i`.
 fn scratch_page(i: u16) -> u64 {
-    process_builder::SCRATCH_WINDOW.start + u64::from(i) * process_builder::PAGE
+    process_builder::SCRATCH_WINDOW.start() + u64::from(i) * process_builder::PAGE
 }
 
 /// **Take an image request's frames off the spawn endpoint**, mapping each read-only in the
@@ -640,7 +640,7 @@ pub(super) fn take_frames(spawn: &mut SpawnEndpoint, len: u64, own_ut: u64) -> F
         if f.ok {
             match process_builder::map_scratch(frame, false, own_ut) {
                 Ok(va) => {
-                    let i = (va - process_builder::SCRATCH_WINDOW.start) / process_builder::PAGE;
+                    let i = (va - process_builder::SCRATCH_WINDOW.start()) / process_builder::PAGE;
                     FRAME_VIEWS[f.views as usize].store(i as u16, Relaxed);
                     f.views += 1;
                 }
@@ -800,28 +800,35 @@ fn with_live_table<R>(
     answer
 }
 
+/// **The spawn reply's words for a refused image**, the words [`endowed_image`] answers with in
+/// place of a manifest.
+type Refusal = (u64, u64, u64);
+
+/// The reply for bytes refused by their own notes: [`spawn_protocol::SPAWN_REFUSED_BY_MANIFEST`].
+const REFUSED_BY_MANIFEST: Refusal = (spawn_protocol::SPAWN_REFUSED_BY_MANIFEST, 0, 0);
+
 /// **Whether the running kernel serves the system call interface the bytes were built against**
 /// (milestone 956 (the linked interfaces carry checkable versions), decision 1128 step 9).
 /// `kernel_version` is the kernel's version pair from start word 3, not this crate's
 /// [`moho_abi::VERSION`], so a progenitor built against another copy of `moho_abi` still judges by
 /// the kernel it runs on. The bytes pass when their declared breaking part equals the kernel's and
-/// their additions part is no larger; anything else is refused, and so is a note that does not
-/// decode, as a manifest is. The interface never dual-serves. Bytes with no note declare nothing
-/// and pass. The refusal's two numbers (`Refusal`) stop here: the spawn reply carries a status and
-/// no text, so the person sees the refusal and not the versions.
-fn serves_declared_abi(elf: &static_elf::Elf<'_>, kernel_version: u32) -> bool {
+/// their additions part is no larger; anything else is refused with
+/// [`spawn_protocol::interface_not_served`], which carries both versions to the shell. A note that
+/// does not decode is refused as a manifest is, since it names no version. The interface never
+/// dual-serves. Bytes with no note declare nothing and pass.
+fn serves_declared_abi(elf: &static_elf::Elf<'_>, kernel_version: u32) -> Result<(), Refusal> {
     match elf.note(capability_manifest_note::OWNER, interfaces_note::INTERFACES) {
-        Ok(None) => true,
-        Ok(Some(d)) => interfaces_note::decode_interfaces(d).is_ok_and(|list| {
-            list.check_served(moho_abi::INTERFACE_ID, kernel_version)
-                .is_ok()
-        }),
-        Err(_) => false,
+        Ok(None) => Ok(()),
+        Ok(Some(d)) => interfaces_note::decode_interfaces(d)
+            .map_err(|_| REFUSED_BY_MANIFEST)?
+            .check_served(moho_abi::INTERFACE_ID, kernel_version)
+            .map_err(|r| spawn_protocol::interface_not_served(r.declared, r.served)),
+        Err(_) => Err(REFUSED_BY_MANIFEST),
     }
 }
 
-/// **The manifest a file's bytes are endowed with, or `None` to refuse them.** Their note is read
-/// with `static_elf::Elf::note` and decoded by `capability_manifest_note`; a note
+/// **The manifest a file's bytes are endowed with, or the reply that refuses them.** Their note is
+/// read with `static_elf::Elf::note` and decoded by `capability_manifest_note`; a note
 /// that is there and unreadable refuses the bytes, since running them as if they carried none would
 /// endow a program with a manifest it did not declare. `program_table::image_manifest` then applies
 /// the vouch (the shell's `caps` calls the same function to preview it), and the request's own
@@ -834,18 +841,16 @@ pub(super) fn endowed_image(
     mem_pages: u64,
     words: bool,
     kernel_version: u32,
-) -> Option<grant_contract::Manifest> {
+) -> Result<grant_contract::Manifest, Refusal> {
     let declared = match elf.note(
         capability_manifest_note::OWNER,
         capability_manifest_note::MANIFEST,
     ) {
         Ok(None) => None,
-        Ok(Some(d)) => Some(capability_manifest_note::decode(d).ok()?),
-        Err(_) => return None,
+        Ok(Some(d)) => Some(capability_manifest_note::decode(d).map_err(|_| REFUSED_BY_MANIFEST)?),
+        Err(_) => return Err(REFUSED_BY_MANIFEST),
     };
-    if !serves_declared_abi(elf, kernel_version) {
-        return None;
-    }
+    serves_declared_abi(elf, kernel_version)?;
     // Installed bytes carrying a verb table are refused: endowing from the manifest alone would
     // hand every line every verb's grants. The image's own `jig` narrows by `grant_plan`'s table.
     if !matches!(
@@ -855,10 +860,14 @@ pub(super) fn endowed_image(
         ),
         Ok(None)
     ) {
-        return None;
+        return Err(REFUSED_BY_MANIFEST);
     }
-    let m = program_table::image_manifest(declared, vouch).ok()?;
-    program_table::image_request_fits(&m, arg, mem_pages, words).then_some(m)
+    let m = program_table::image_manifest(declared, vouch).map_err(|_| REFUSED_BY_MANIFEST)?;
+    if program_table::image_request_fits(&m, arg, mem_pages, words) {
+        Ok(m)
+    } else {
+        Err(REFUSED_BY_MANIFEST)
+    }
 }
 
 #[cfg(test)]
@@ -924,6 +933,11 @@ mod tests {
 
     /// Whether a kernel at `kernel_version` serves the bytes.
     fn judged_by(bytes: &[u8], kernel_version: u32) -> bool {
+        refusal(bytes, kernel_version).is_ok()
+    }
+
+    /// The reply a kernel at `kernel_version` refuses the bytes with, if it does.
+    fn refusal(bytes: &[u8], kernel_version: u32) -> Result<(), super::Refusal> {
         let elf = static_elf::Elf::parse(bytes).expect("the fixture parses");
         serves_declared_abi(&elf, kernel_version)
     }
@@ -965,6 +979,20 @@ mod tests {
         assert!(!judged_by(&image(&declaring(moho_abi::VERSION)), kernel));
     }
 
+    /// The refusal carries the declared version and the kernel's, so the shell can name the
+    /// mismatch instead of blaming the manifest.
+    #[test]
+    fn a_version_the_kernel_does_not_serve_is_refused_with_both_versions() {
+        let program = pair(moho_abi::VERSION_BREAKING - 1, 0);
+        assert_eq!(
+            refusal(&image(&declaring(program)), moho_abi::VERSION),
+            Err(program_table::spawn_protocol::interface_not_served(
+                program,
+                moho_abi::VERSION
+            ))
+        );
+    }
+
     #[test]
     fn bytes_with_no_interfaces_note_run() {
         let mut other = declaring(moho_abi::VERSION);
@@ -977,6 +1005,9 @@ mod tests {
         let mut note = declaring(moho_abi::VERSION);
         let count = note.len() - 16;
         note[count..count + 4].copy_from_slice(&7u32.to_le_bytes());
-        assert!(!judged(&image(&note)));
+        assert_eq!(
+            refusal(&image(&note), moho_abi::VERSION),
+            Err(super::REFUSED_BY_MANIFEST)
+        );
     }
 }

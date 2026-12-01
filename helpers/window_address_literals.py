@@ -12,8 +12,9 @@ nifeos/record:design/roadmap/1069-a-process-reads-its-window-addresses-from-a-st
 Name: provisional. A python module under `helpers/`, which `script/names` puts out of its own
 scope, so its provenance is this paragraph.
 
-**What counts**: in a Rust file under `components/src/`, a call `pair_page(0x`, `runtime_window(0x`
-or `service_window(0x` outside a `//` comment, with any whitespace between the parenthesis and the
+**What counts**: in a Rust file under `components/src/`, a call `PAIR_PAGES.page(0x`,
+`RUNTIME_WINDOWS.page(0x` or `SERVICE_WINDOWS.page(0x` (the bands of `moho_abi::layout`) outside a
+`//` comment, with any whitespace between the parenthesis and the
 literal. Each such call places a window at a number the component compiled in.
 
 **The ratchet.** A count over `CEILING` fails: a change added a literal window address. A count
@@ -25,8 +26,8 @@ BUGS:
   counted. The contract crates' window addresses (`driver_process_contract` and the like) are read
   by both sides, which is code rather than prose, and their spawners still name them.
 - Line comments only. A literal inside a `/* */` block comment is counted.
-- One line at a time. A call whose literal sits on the next line is not counted; rustfmt keeps
-  these calls on one line, and a fixture holds the gap visible.
+- A `//` inside a string literal is read as the start of a comment, so a call after it on the same
+  line is not counted.
 """
 
 import os
@@ -40,16 +41,19 @@ CEILING = 59
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 SCOPE = os.path.join('components', 'src')
-CALL = re.compile(r'\b(?:pair_page|runtime_window|service_window)\(\s*0x')
+# Whitespace, newlines included, may sit around the `.` and inside the parenthesis: rustfmt breaks
+# a long chain before `.page(`.
+CALL = re.compile(r'\b(?:PAIR_PAGES|RUNTIME_WINDOWS|SERVICE_WINDOWS)\s*\.page\(\s*0x')
 
 
 def hits(text):
-    """Each counted call in `text`, as (line number, line)."""
+    """Each counted call in `text`, as (line number of the band's name, that line)."""
+    lines = text.splitlines()
+    code = '\n'.join(line.split('//', 1)[0] for line in lines)
     found = []
-    for number, line in enumerate(text.splitlines(), 1):
-        code = line.split('//', 1)[0]
-        for _ in CALL.finditer(code):
-            found.append((number, line.strip()))
+    for match in CALL.finditer(code):
+        number = code.count('\n', 0, match.start()) + 1
+        found.append((number, lines[number - 1].strip()))
     return found
 
 
@@ -71,15 +75,17 @@ def tree_hits():
 
 def selftest():
     cases = [
-        ('pub const DATA: u64 = pair_page(0x0098_0000);', 1),
-        ('let a = runtime_window(\n    0x1000_0000);', 0),
-        ('let a = runtime_window( 0x1000_0000);', 1),
-        ('const B: u64 = service_window(0x10);', 1),
-        ('// pair_page(0x0098_0000) in a comment', 0),
-        ('let x = pair_page(BASE);', 0),
-        ('let y = my_pair_page(0x10);', 0),
-        ('a(pair_page(0x1), pair_page(0x2));', 2),
-        ('let z = pair_page(0x1); // pair_page(0x2)', 1),
+        ('pub const DATA: u64 = PAIR_PAGES.page(0x0098_0000).start();', 1),
+        ('let a = RUNTIME_WINDOWS.page(\n    0x1000_0000);', 1),
+        ('let a = RUNTIME_WINDOWS\n    .page(0x1000_0000)\n    .start();', 1),
+        ('let a = RUNTIME_WINDOWS // .page(0x1)\n    .page(BASE);', 0),
+        ('let a = RUNTIME_WINDOWS.page( 0x1000_0000);', 1),
+        ('const B: Window = SERVICE_WINDOWS.page(0x10);', 1),
+        ('// PAIR_PAGES.page(0x0098_0000) in a comment', 0),
+        ('let x = PAIR_PAGES.page(BASE);', 0),
+        ('let y = MY_PAIR_PAGES.page(0x10);', 0),
+        ('a(PAIR_PAGES.page(0x1), PAIR_PAGES.page(0x2));', 2),
+        ('let z = PAIR_PAGES.page(0x1); // PAIR_PAGES.page(0x2)', 1),
     ]
     failed = 0
     for text, want in cases:

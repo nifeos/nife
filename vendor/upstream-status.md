@@ -17,32 +17,21 @@ the pins in this directory were taken deliberately. What to do about a gap is in
 
 ## crate-workflows
 
-Pinned at upstream git commit `56437ded32a6`; no registry carries it.
+Pinned at upstream git commit `0a4d991e31fc`; no registry carries it.
 
-**Upstream git: 16 non-merge commits** since the pinned sha (plus 11 merge commits, dropped), head `abad4c385e0d`.
+**Upstream git: 5 non-merge commits** since the pinned sha (plus 4 merge commits, dropped), head `9b12c087c754`.
 
-Full comparison: https://github.com/partsfoundry/crate-workflows/compare/56437ded32a66bf13b369b2095c8c7af2d840b05...main
+Full comparison: https://github.com/partsfoundry/crate-workflows/compare/0a4d991e31fc77be19b8c5ecb769d4dc6b58e2db...main
 
-- 2026-11-21 `f4e01069ffb` Close template gaps the crate-move lanes found
-- 2026-11-21 `62c6d6ca561` Fold the entries shipped in v9 under its heading
-- 2026-11-21 `9b543ffb409` register_names: exempt an opcode named like a size through .github/opcode-names
-- 2026-11-22 `c17531948bf` Take a pre-release tag as the semver baseline
-- 2026-11-22 `632150ab0b8` Keep the README and CHANGELOG under the prose cap
-- 2026-11-22 `e31e2f84faa` Replay a loom model's falsification patch in proofs / loom
-- 2026-11-22 `578e347f5cd` Document the loom falsification replay
-- 2026-11-22 `f309b7790cb` Skip standing-approved fuzz dependencies in the dependency rule
-- 2026-11-22 `5118616fd7c` Leave the CHANGELOG entry out to stay under its word cap
-- 2026-11-22 `ee44ce22b40` Keep the loom-broken selftest name the ruleset requires
-- 2026-11-23 `8dc4f74a577` Let a caller exempt paths from the naming checks
-- 2026-11-23 `0ec1e07d231` Keep the @ before the SHA when scaffold_fill fills @PINS@
-- 2026-11-23 `22764326932` Fold the entries shipped in v10 under its heading
-- 2026-11-23 `a671783e80e` Tighten older changelog entries to fit the prose cap
-- 2026-11-23 `7619ff04ea7` Give check / standalone a fork mode for crates kept as upstream's
-- 2026-11-23 `7c3b0637f3c` Let a fork list upstream code's length and acronym findings, one entry each
+- 2026-11-30 `db2bffe5ed7` Fold the entries shipped in v11 under its heading
+- 2026-11-30 `06369a099e4` canary adopt: keep the inputs the canary sets itself
+- 2026-11-30 `1c904dc4184` register_names: a view may stand between virtual and address
+- 2026-11-30 `dc366fee794` kani-lint-shim: add the Arbitrary trait
+- 2026-11-30 `526b3802d09` Fold the entries shipped in v12 under its heading
 
 **Upstream has edited files our `include` list names**, so a bump changes what we run there:
 
-- `helpers/prose_acronyms.py`
+- `helpers/naming_words.toml`
 - `helpers/register_names.py`
 
 ## redoxfs
@@ -51,13 +40,15 @@ Pinned at upstream git commit `db847d87c680`, which no release carries; its mani
 
 **Releases: current.** 0.9.1 is still the newest published version that is neither yanked nor a prerelease.
 
-**Upstream git: 3 non-merge commits** since the pinned sha (plus 1 merge commits, dropped), head `5ba45a688737`.
+**Upstream git: 5 non-merge commits** since the pinned sha (plus 3 merge commits, dropped), head `c2d3d048a3df`.
 
-Full comparison: https://gitlab.redox-os.org/redox-os/redoxfs/-/compare/db847d87c68052618d1427537c7277293a626a18...5ba45a6887374ab425326656a276bb3b62eba7dc
+Full comparison: https://gitlab.redox-os.org/redox-os/redoxfs/-/compare/db847d87c68052618d1427537c7277293a626a18...c2d3d048a3dfb873c666f2e22fa0bf2c987b774f
 
 - 2026-10-31 `01140853` Avoid leaking a handle for each bound unix sockets
 - 2026-10-31 `5251b59b` Switch to the 2024 edition
 - 2026-10-31 `1134c94f` Directly provide socket entrypoint fd to the user
+- 2026-11-26 `c6413c22` Add hard-coded timeout on reading ring pipe
+- 2026-11-26 `b7b2fabc` Fix hard-coded timeout ring notification from pipe
 
 **Upstream has edited files our divergence patch also touches**, so a bump is likely to conflict there:
 

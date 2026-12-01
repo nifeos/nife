@@ -15,6 +15,8 @@
 use crate::suite::ArchLegs;
 
 /// An architecture nife boots.
+///
+/// Name: provisional, minted 2026-11-30 (UTC) by lane/swish-check-arch.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub(crate) enum Arch {
     Aarch64,
@@ -54,6 +56,8 @@ impl Arch {
 }
 
 /// One flag a command reads.
+///
+/// Name: provisional, minted 2026-11-30 (UTC) by lane/swish-check-arch.
 #[derive(Clone, Copy)]
 pub(crate) enum Flag {
     /// Present or absent: `--release`.
@@ -73,6 +77,8 @@ impl Flag {
 }
 
 /// The words after the subcommand, sorted onto the flags the command declared.
+///
+/// Name: provisional, minted 2026-11-30 (UTC) by lane/swish-check-arch.
 #[derive(Debug, Default)]
 pub(crate) struct Words {
     switches: Vec<&'static str>,

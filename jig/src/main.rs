@@ -68,16 +68,16 @@ capability_manifest_note::carry!(grant_contract::Manifest {
 });
 
 /// **Where the staging run is mapped**: one package, read here and handed on a page at a time. A
-/// window of this program's own, so a pair page (`address_space_layout`'s rule 7), clear of everything
+/// window of this program's own, so a pair page (`moho_abi::layout`'s rule 7), clear of everything
 /// a loader maps into a `std` program. Four MiB, `spawn_protocol::IMAGE_MAXIMUM_PAGES` pages.
-const STAGING_VA: u64 = address_space_layout::pair_page(0x0400_0000);
+const STAGING_VA: u64 = moho_abi::layout::PAIR_PAGES.page(0x0400_0000).start();
 
 /// **Where the names' pages are mapped while they are written** (milestone 1122 (every name travels
 /// on a page)): a window of this program's own, above [`STAGING_VA`]'s four MiB and below the
 /// pages a loader maps into a `std` program, so a pair page as [`STAGING_VA`] is. A mapping
 /// outlives the frame's capability, so each name takes the next page of the window
 /// ([`NAME_PAGES`]); `jig` is one request a run, which sends two names at most.
-const NAME_VA: u64 = address_space_layout::pair_page(0x0900_0000);
+const NAME_VA: u64 = moho_abi::layout::PAIR_PAGES.page(0x0900_0000).start();
 
 /// How many pages [`NAME_VA`]'s window holds.
 const NAME_PAGES: u64 = 16;

@@ -56,7 +56,7 @@ const READY: u64 = 3;
 /// The clock page's capability, when this boot granted one (a server spawned by a test may not).
 const CLOCK: u64 = 4;
 /// Where the kernel maps the clock page, read-only: the address `date` reads it at.
-const CLOCK_VA: u64 = address_space_layout::pair_page(0x00c0_0000);
+const CLOCK_VA: u64 = moho_abi::layout::PAIR_PAGES.page(0x00c0_0000).start();
 
 /// The wall clock, read from the clock page: its reading is the page's offset plus the monotonic
 /// counter, and `None` until the page says the clock is set.
@@ -75,13 +75,13 @@ impl redoxfs_server::WallClock for ClockPageClock {
 }
 
 /// Where the kernel maps the two shared regions: the block channel, a service window on the
-/// address-space map (`partsfoundry/address_space_layout`), above the heap band and below the image band.
+/// address-space map (`moho_abi::layout`), above the heap band and below the image band.
 ///
 /// [`BLK_PAGE`] is `block::MAXIMUM_TRANSFER_BYTES` bytes wide rather than one page (milestone 138 step 4)
 /// and [`FILE_PAGE`] is `file_system::MAXIMUM_TRANSFER_BYTES` bytes wide rather than one page (step 3);
 /// [`FILE_PAGE`] sits above [`BLK_PAGE`] by exactly `block::MAXIMUM_TRANSFER_BYTES` so growing either
 /// region stays inside the 8 MiB nothing else this process maps comes within.
-const BLK_PAGE: u64 = address_space_layout::service_window(0x5000_0000);
+const BLK_PAGE: u64 = moho_abi::layout::SERVICE_WINDOWS.page(0x5000_0000).start();
 const FILE_PAGE: u64 = BLK_PAGE + block::MAXIMUM_TRANSFER_BYTES as u64;
 
 /// One filesystem block, in bytes: the unit [`BLK_PAGE`] is carved into. The transfer unit for
