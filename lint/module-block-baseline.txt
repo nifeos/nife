@@ -3624,11 +3624,8 @@ crates/machine_discovery/src/gic.rs::GICV2_COMPATIBLE
 
 crates/machine_discovery/src/gic.rs::GICV3_COMPATIBLE
 
-crates/machine_discovery/src/gic.rs::Gic
 
-crates/machine_discovery/src/gic.rs::Mismatch
 
-crates/machine_discovery/src/gic.rs::Refusal
 
 crates/machine_discovery/src/gic.rs::confirm
 
@@ -3644,7 +3641,6 @@ crates/machine_discovery/src/interrupt_id.rs::of_node
 
 crates/machine_discovery/src/plic.rs::COMPATIBLES
 
-crates/machine_discovery/src/plic.rs::PlicContexts
 
 crates/machine_discovery/src/plic.rs::from_device_tree
 
@@ -3909,21 +3905,17 @@ crates/machine_discovery/src/x86_64.rs::unpromised
 
 
 
-crates/measured_boot/src/lib.rs::BadLine
 
 crates/measured_boot/src/lib.rs::DIGEST_LEN
 
-crates/measured_boot/src/lib.rs::DIGEST_TEXT_LEN
 
 crates/measured_boot/src/lib.rs::Digest
 
-crates/measured_boot/src/lib.rs::DigestTextError
 
 crates/measured_boot/src/lib.rs::Measurement
 
 crates/measured_boot/src/lib.rs::PROGRAM_MEASUREMENTS
 
-crates/measured_boot/src/lib.rs::SHA256_LABEL
 
 crates/measured_boot/src/lib.rs::Sha256
 
@@ -3943,7 +3935,6 @@ crates/measured_boot/src/lib.rs::manifest_entries
 
 crates/measured_boot/src/lib.rs::new
 
-crates/measured_boot/src/lib.rs::parse_digest
 
 crates/measured_boot/src/lib.rs::sha256
 
@@ -3981,21 +3972,17 @@ crates/memory_regions/src/destroy.rs::destroy_outcome
 
 crates/memory_regions/src/proofs.rs
 
-crates/memory_regions/src/table.rs::DestroyClaim
 
 crates/memory_regions/src/table.rs::NO_PARENT
 
-crates/memory_regions/src/table.rs::RegionTable
 
 crates/memory_regions/src/table.rs::base_page
 
 crates/memory_regions/src/table.rs::bounds
 
-crates/memory_regions/src/table.rs::claim_for_destroy
 
 crates/memory_regions/src/table.rs::has_children
 
-crates/memory_regions/src/table.rs::insert_root
 
 crates/memory_regions/src/table.rs::is_empty
 
@@ -4005,7 +3992,6 @@ crates/memory_regions/src/table.rs::new
 
 crates/memory_regions/src/table.rs::pages
 
-crates/memory_regions/src/table.rs::return_to_parent
 
 crates/memory_regions/src/table.rs::retype_object_page
 
@@ -8345,7 +8331,6 @@ pinned_tls_client/src/lib.rs::ISRG_ROOT_X1_SHA256
 
 pinned_tls_client/src/lib.rs::PinnedPeer
 
-pinned_tls_client/src/lib.rs::Reply
 
 pinned_tls_client/src/lib.rs::SECTIGO_ROOT_E46_SHA256
 

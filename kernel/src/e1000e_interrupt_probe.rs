@@ -33,7 +33,7 @@ use crate::println;
 /// **`ICS`, the interrupt cause set register**: a write sets those bits in `ICR` as if the causes
 /// had risen (OpenBSD's `if_em_hw.h`, `E1000_ICS`).
 #[doc(alias = "E1000_ICS")]
-pub(crate) const INTERRUPT_CAUSE_SET_REGISTER: u64 = 0x0_00c8;
+pub(crate) const INTERRUPT_CAUSE_SET_REGISTER: u32 = 0x0_00c8;
 
 /// Every cause the crate names, which step 2 raises through `ICS`: the two transmit causes, LSC,
 /// the receive sequence error and the three receive causes.

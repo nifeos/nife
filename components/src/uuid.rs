@@ -77,10 +77,6 @@ interfaces_note::carry_interfaces!(&[
         version: moho_abi::VERSION
     },
     interfaces_note::DeclaredInterface {
-        id: address_space_layout::INTERFACE_ID,
-        version: address_space_layout::VERSION
-    },
-    interfaces_note::DeclaredInterface {
         id: byte_sink_contract::INTERFACE_ID,
         version: byte_sink_contract::VERSION
     },

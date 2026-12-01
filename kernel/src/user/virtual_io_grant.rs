@@ -28,10 +28,14 @@ use crate::pci::PciVirtualIoDevice;
 use crate::sync::{InterruptSafeMutualExclusionLock, rank};
 
 /// Where a direct driver's register window starts. The driver reads it from the startup page.
-const REGISTERS_VA: u64 = address_space_layout::pair_page(0x0000_0000_0100_0000);
+const REGISTERS_VA: u64 = moho_abi::layout::PAIR_PAGES
+    .page(0x0000_0000_0100_0000)
+    .start();
 
 /// Where a direct driver's DMA region starts. The driver reads it from the startup page.
-const DMA_VA: u64 = address_space_layout::pair_page(0x0000_0000_0200_0000);
+const DMA_VA: u64 = moho_abi::layout::PAIR_PAGES
+    .page(0x0000_0000_0200_0000)
+    .start();
 
 /// The most DMA pages a direct grant carries, so the mappings fit a fixed array.
 ///

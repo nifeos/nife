@@ -55,10 +55,6 @@ interfaces_note::carry_interfaces!(&[
         version: moho_abi::VERSION
     },
     interfaces_note::DeclaredInterface {
-        id: address_space_layout::INTERFACE_ID,
-        version: address_space_layout::VERSION
-    },
-    interfaces_note::DeclaredInterface {
         id: machine_statistics_contract::INTERFACE_ID,
         version: machine_statistics_contract::VERSION
     },

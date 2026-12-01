@@ -317,7 +317,8 @@ impl Delegated {
 /// answers with, the image's parsed bytes when it is one, and the verb read from its argv.
 struct Resolved {
     manifest: Option<grant_contract::Manifest>,
-    failure: u64,
+    /// The reply a job that is not built answers with: a sentinel and the two words it carries.
+    failure: (u64, u64, u64),
     image_elf: Option<static_elf::Elf<'static>>,
     /// The digest of an image the live generation vouched for, which its zone grants are keyed on
     /// (milestone 892).
@@ -537,7 +538,8 @@ impl Service<'_> {
         };
 
         if req.interruptible {
-            self.spawn_interruptible(req, elf, job.failure);
+            // An image is never interruptible, so only the sentinel word can be due here.
+            self.spawn_interruptible(req, elf, job.failure.0);
         } else if req.wiring.held && req.wiring.image {
             // A held job is built from a program row. An image's region is carved from the image
             // pool, so the two never meet (milestone 933's BUGS). The honest shell never sends both;
@@ -762,7 +764,7 @@ impl Service<'_> {
             ..
         } = *req;
         let mut unvouched = false;
-        let mut refused_by_manifest = false;
+        let mut refused = None;
         let mut image_manifest = None;
         let mut image_digest = None;
         let image_elf = staging.and_then(|_| {
@@ -785,12 +787,12 @@ impl Service<'_> {
                 wiring.program_arguments,
                 kernel_version,
             ) {
-                Some(m) => {
+                Ok(m) => {
                     image_manifest = Some(m);
                     Some(elf)
                 }
-                None => {
-                    refused_by_manifest = true;
+                Err(words) => {
+                    refused = Some(words);
                     None
                 }
             }
@@ -836,13 +838,13 @@ impl Service<'_> {
             prog.map(|p| grant_contract::narrow_by_verb(&p.manifest(), p.verbs(), verb))
         };
         let failure = if unvouched && !presented {
-            spawn_protocol::SPAWN_UNVOUCHED
+            (spawn_protocol::SPAWN_UNVOUCHED, 0, 0)
         } else if !wiring.image && prog.is_some_and(|p| self.absent[p.id() as usize]) {
-            spawn_protocol::SPAWN_NOT_IN_IMAGE
-        } else if refused_by_manifest {
-            spawn_protocol::SPAWN_REFUSED_BY_MANIFEST
+            (spawn_protocol::SPAWN_NOT_IN_IMAGE, 0, 0)
+        } else if let Some(words) = refused {
+            words
         } else {
-            spawn_protocol::SPAWN_FAILED
+            (spawn_protocol::SPAWN_FAILED, 0, 0)
         };
         Resolved {
             manifest,
@@ -1713,7 +1715,13 @@ impl Service<'_> {
     /// Tidy up after a normal job and answer it: delete every capability that was only the means
     /// of building, built or not, give back a window or a region nothing came to hold, and send
     /// what the shell is owed. See `nifeos/record:notes/system-initializer/the-spawn-service.md`, "After the build".
-    fn finish_job(&mut self, req: &Request, ok: bool, failure: u64, left: JobLeftovers) {
+    fn finish_job(
+        &mut self,
+        req: &Request,
+        ok: bool,
+        failure: (u64, u64, u64),
+        left: JobLeftovers,
+    ) {
         let result_ep = self.c.result_ep;
         let JobLeftovers {
             tcb,
@@ -1798,7 +1806,7 @@ impl Service<'_> {
             let (w0, w1, w2) = if ok {
                 spawn_protocol::held_answer(label)
             } else {
-                (failure, 0, 0)
+                failure
             };
             send(result_ep, w0, w1, w2);
             match tcb {
@@ -1807,18 +1815,15 @@ impl Service<'_> {
                 None => {}
             }
         } else if req.wiring.sink || req.wiring.screen {
-            send(
-                result_ep,
-                if ok {
-                    spawn_protocol::SPAWN_OK
-                } else {
-                    failure
-                },
-                0,
-                0,
-            );
+            let (w0, w1, w2) = if ok {
+                (spawn_protocol::SPAWN_OK, 0, 0)
+            } else {
+                failure
+            };
+            send(result_ep, w0, w1, w2);
         } else if !ok {
-            send(result_ep, failure, 0, 0);
+            let (w0, w1, w2) = failure;
+            send(result_ep, w0, w1, w2);
         }
         // The shell drains the second stream to `OPERATION_END_OF_STREAM` before reading anything else, and a
         // child never built cannot end it, so the progenitor does.

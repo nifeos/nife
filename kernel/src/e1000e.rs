@@ -1,9 +1,12 @@
 //! The `e1000e` NIC's control plane: find the controller, confine its DMA to one region, reset
-//! it, read its MAC address, program both rings' bases and enable receive and transmit.
+//! it, read its MAC address, and set up receive and transmit with both left disabled.
 //!
-//! The process (`net_stack`) is handed BAR0's two queue pages and the region; this file keeps what
-//! it must not do, on pages 0 and 5. A ring base shares a page with its tail, so the IOMMU domain
-//! is the whole DMA bound. Every offset and layout is `partsfoundry/e1000e`'s. See nifeos/record:notes/e1000e.md.
+//! The process (`net_stack`) is handed the region and BAR0's first page and two queue pages. Its
+//! data plane (`partsfoundry/e1000e`'s `DataPlane`) owns the region, programs both rings' bases from
+//! it and enables receive and transmit when it starts. This file keeps the reset, the PHY, the
+//! station address on page 5 and the statistics on page 4. The process sets the ring bases, so the
+//! IOMMU domain is the whole DMA bound. Every offset and layout is `partsfoundry/e1000e`'s. See
+//! nifeos/record:notes/e1000e.md.
 
 //! # BUGS
 //! - Two bring-ups share this file (the 82574L's and the I219's), and QEMU proves only one.
@@ -19,6 +22,7 @@
 use core::sync::atomic::{AtomicU64, Ordering};
 
 use e1000e::{layout, registers};
+use memory_address_kinds::VirtualDeviceAddress;
 
 use crate::arch::mmu;
 
@@ -66,7 +70,7 @@ const fn advertised_speeds(
 ) -> ::e1000e::platform_controller_hub::sequence::AdvertisedSpeeds {
     use ::e1000e::platform_controller_hub::sequence::AdvertisedSpeeds;
     match megabits_per_second {
-        None => AdvertisedSpeeds::Every,
+        None => AdvertisedSpeeds::All,
         Some(v) => match v.as_bytes() {
             b"100" => AdvertisedSpeeds::HundredMegabitsPerSecondOnly,
             b"10" => AdvertisedSpeeds::TenMegabitsPerSecondOnly,
@@ -106,7 +110,7 @@ pub enum Absent {
     },
 }
 
-/// A controller reset, programmed, and ready for a data plane.
+/// A controller reset, set up with receive and transmit disabled, and ready for a data plane.
 #[derive(Debug, Clone, Copy)]
 pub struct Found {
     /// BAR0's physical base. The process is mapped `bar0 + RECEIVE_QUEUE_PAGE` and
@@ -186,8 +190,8 @@ pub fn frame_counts() -> Option<FrameCounts> {
 /// Name: provisional, minted 2026-11-28 (UTC) by lane/e1000e-rx-latency.
 #[cfg(feature = "network_bench")]
 pub fn receive_timing_registers() -> Option<[u32; 6]> {
-    const RECEIVE_DELAY_TIMER: u64 = 0x2820;
-    const RECEIVE_ABSOLUTE_DELAY_TIMER: u64 = 0x282c;
+    const RECEIVE_DELAY_TIMER: u32 = 0x2820;
+    const RECEIVE_ABSOLUTE_DELAY_TIMER: u32 = 0x282c;
     let bar0 = BRING_UP_BAR0.load(Ordering::Acquire);
     let c = Controller(mmu::phys_to_virt((bar0 != 0).then_some(bar0)?));
     Some([
@@ -204,7 +208,7 @@ pub fn receive_timing_registers() -> Option<[u32; 6]> {
 /// probe: `ICR`, which the read clears, or `IMS`. `None` before any bring-up; panics on any other
 /// offset. See `kernel/src/e1000e_interrupt_probe.rs`.
 #[cfg(feature = "e1000e_interrupt_probe")]
-pub(crate) fn probe_read(offset: u64) -> Option<u32> {
+pub(crate) fn probe_read(offset: u32) -> Option<u32> {
     assert!(
         offset == registers::INTERRUPT_CAUSE_READ_REGISTER
             || offset == registers::INTERRUPT_SET_MASK_REGISTER
@@ -217,7 +221,7 @@ pub(crate) fn probe_read(offset: u64) -> Option<u32> {
 /// probe: `ICS`, `IMS` or `IMC`. False before any bring-up. Panics on any other offset, so the probe
 /// build has no write that reaches the NVM, the flash or a reset.
 #[cfg(feature = "e1000e_interrupt_probe")]
-pub(crate) fn probe_write(offset: u64, value: u32) -> bool {
+pub(crate) fn probe_write(offset: u32, value: u32) -> bool {
     assert!(
         offset == crate::e1000e_interrupt_probe::INTERRUPT_CAUSE_SET_REGISTER
             || offset == registers::INTERRUPT_SET_MASK_REGISTER
@@ -307,7 +311,9 @@ pub fn bring_up() -> Result<Found, Absent> {
     .ok_or(refused(Error::NoStationAddress))?;
 
     // No multicast groups: the table is unspecified after reset.
-    for k in 0..registers::MULTICAST_TABLE_ARRAY_ENTRIES {
+    // The crate counts the entries in a `u64` and offsets in a `u32`; 128 fits.
+    let entries = u32::try_from(registers::MULTICAST_TABLE_ARRAY_ENTRIES).unwrap_or(0);
+    for k in 0..entries {
         c.w(registers::MULTICAST_TABLE_ARRAY_REGISTER + 4 * k, 0);
     }
     // Legacy receive descriptors, the only format `partsfoundry/e1000e` reads.
@@ -316,8 +322,6 @@ pub fn bring_up() -> Result<Found, Absent> {
         c.r(registers::RECEIVE_FILTER_CONTROL_REGISTER)
             & !::e1000e::RECEIVE_FILTER_CONTROL_EXTENDED_DESCRIPTORS_ENABLE,
     );
-
-    program_rings(&c, region);
 
     c.w(
         registers::TRANSMIT_INTER_PACKET_GAP_REGISTER,
@@ -330,10 +334,11 @@ pub fn bring_up() -> Result<Found, Absent> {
     if pch {
         ::e1000e::platform_controller_hub::sequence::transmit_errata(&mut hw);
     }
-    start_receiving(&c, dev.bar0);
+    configure_receive(&c, dev.bar0);
     if dev.interrupt.is_some() {
-        // Last, so the first interrupt finds rings and `RCTL` programmed; where nothing routed the
-        // interrupt the causes stay masked, and the stack polls.
+        // Receive stays disabled until the process's data plane starts, so no cause can latch
+        // before then; where nothing routed the interrupt the causes stay masked, and the stack
+        // polls.
         ::e1000e::enable_receive_interrupts(&mut hw);
     }
 
@@ -364,12 +369,13 @@ pub fn bring_up() -> Result<Found, Absent> {
     })
 }
 
-/// **Turn the receiver on** once the rings are programmed: clear the statistics counters, publish
-/// `bar0` for [`frame_counts`] and the bench's readers, then write `RCTL`. The interrupt probe build
-/// also unmasks the receive causes, which starts its count of unread messages.
+/// **Set up the receiver, disabled**: clear the statistics counters, publish `bar0` for
+/// [`frame_counts`] and the bench's readers, then write `RCTL` without its enable bit, which the
+/// process's data plane sets once it has programmed the rings. The interrupt probe build also
+/// unmasks the receive causes, which starts its count of unread messages.
 ///
-/// Name: provisional.
-fn start_receiving(c: &Controller, bar0: u64) {
+/// Name: provisional, minted 2026-11-30 (UTC) by lane/e1000e-pin-1145-d4.
+fn configure_receive(c: &Controller, bar0: u64) {
     // Discard whatever the statistics counters hold from before, so the first read after this one
     // counts only what this bring-up's rings carry.
     let _ = read_frame_counts(c);
@@ -429,7 +435,7 @@ fn wait_for_link_checking_it(hw: &mut Bar<'_>) -> bool {
         let up = hw.c.r(registers::DEVICE_STATUS_REGISTER) & ::e1000e::DEVICE_STATUS_LINK_UP != 0;
         let now = crate::arch::timer::now();
         if up && !matches!(last, LinkReport::Up { .. }) {
-            watch.link_status_changed();
+            watch.note_link_status_change();
         }
         if up || now >= next_check {
             next_check = now + interval;
@@ -449,41 +455,6 @@ fn wait_for_link_checking_it(hw: &mut Bar<'_>) -> bool {
 /// last `pass N` line above it.
 fn pass_begins(n: u32, name: &str) {
     crate::println!("  e1000e: pass {n} of 3: {name}");
-}
-
-/// Point the device at both rings, with every head and tail at zero.
-fn program_rings(c: &Controller, region: u64) {
-    // Heads and tails at zero: the process's first act is to post receive buffers by the tail.
-    let rx = region + layout::RECEIVE_RING_OFFSET_BYTES;
-    let tx = region + layout::TRANSMIT_RING_OFFSET_BYTES;
-    c.w(
-        registers::RECEIVE_DESCRIPTOR_BASE_PHYSICAL_ADDRESS_LOW_REGISTER,
-        rx as u32,
-    );
-    c.w(
-        registers::RECEIVE_DESCRIPTOR_BASE_PHYSICAL_ADDRESS_HIGH_REGISTER,
-        (rx >> 32) as u32,
-    );
-    c.w(
-        registers::RECEIVE_DESCRIPTOR_LENGTH_BYTES_REGISTER,
-        u32::from(::e1000e::RECEIVE_ENTRIES) * 16,
-    );
-    c.w(registers::RECEIVE_DESCRIPTOR_HEAD_REGISTER, 0);
-    c.w(registers::RECEIVE_DESCRIPTOR_TAIL_REGISTER, 0);
-    c.w(
-        registers::TRANSMIT_DESCRIPTOR_BASE_PHYSICAL_ADDRESS_LOW_REGISTER,
-        tx as u32,
-    );
-    c.w(
-        registers::TRANSMIT_DESCRIPTOR_BASE_PHYSICAL_ADDRESS_HIGH_REGISTER,
-        (tx >> 32) as u32,
-    );
-    c.w(
-        registers::TRANSMIT_DESCRIPTOR_LENGTH_BYTES_REGISTER,
-        u32::from(::e1000e::TRANSMIT_ENTRIES) * 16,
-    );
-    c.w(registers::TRANSMIT_DESCRIPTOR_HEAD_REGISTER, 0);
-    c.w(registers::TRANSMIT_DESCRIPTOR_TAIL_REGISTER, 0);
 }
 
 /// **The 82574L's quiesce and global reset**, unchanged from before the I219 passes existed.
@@ -560,41 +531,86 @@ fn zero(region: u64) {
 /// this supplies the configuration space and the ring memory it runs against.
 fn flush_descriptor_rings(hw: &mut Bar<'_>, dev: &crate::pci::PciE1000eDevice, region: u64) {
     use ::e1000e::platform_controller_hub::flush;
-    let mut rings = Rings { dev, region };
-    let ring = region + layout::TRANSMIT_RING_OFFSET_BYTES;
-    if let flush::EmptiedRings::ForeignTransmitRing { base } =
-        flush::empty_descriptor_rings(hw, &mut rings, ring)
-    {
-        crate::println!(
+    let mut rings = Rings { dev };
+    match flush::empty_descriptor_rings(hw, &mut rings, &mut Region(region)) {
+        flush::EmptiedRings::ForeignTransmitRing { base } => crate::println!(
             "  e1000e: the rings need flushing and the transmit ring at {base:#x} is not this \
              driver's; skipped, so the reset may hang the device"
-        );
+        ),
+        flush::EmptiedRings::ForeignReceiveRing { base } => crate::println!(
+            "  e1000e: the receive ring needs flushing and the one at {base:#x} is not this \
+             driver's; skipped, so the reset may hang the device"
+        ),
+        _ => {}
     }
 }
 
-/// What the descriptor-ring flush reaches beyond BAR0: the function's configuration space and this
-/// driver's transmit ring in `region`.
+/// What the descriptor-ring flush reaches beyond BAR0 and the region: the function's configuration
+/// space, and the barrier between the region and the device.
 struct Rings<'a> {
     dev: &'a crate::pci::PciE1000eDevice,
-    region: u64,
 }
 
 impl ::e1000e::platform_controller_hub::flush::FlushSupport for Rings<'_> {
     fn descriptor_ring_status(&mut self) -> u16 {
         use ::e1000e::platform_controller_hub::flush::PCI_CONFIGURATION_DESCRIPTOR_RING_STATUS_REGISTER;
         self.dev
-            .config_read32(PCI_CONFIGURATION_DESCRIPTOR_RING_STATUS_REGISTER) as u16
+            .config_read32(u64::from(PCI_CONFIGURATION_DESCRIPTOR_RING_STATUS_REGISTER))
+            as u16
     }
-    fn write_transmit_descriptor(&mut self, index: u16, words: [u64; 2]) {
-        let d = mmu::phys_to_virt(self.region + layout::transmit_descriptor(index)) as *mut u64;
-        // SAFETY: `d` is a 16-byte descriptor inside the transmit ring page of this driver's region
-        // (`layout::transmit_descriptor` reduces its index), in the direct map. The device reads it
-        // only after the tail write that follows, which the barrier orders after these stores.
-        unsafe {
-            core::ptr::write_volatile(d, words[0]);
-            core::ptr::write_volatile(d.add(1), words[1]);
-        }
+    fn barrier(&mut self) {
         crate::arch::direct_memory_access_write_barrier();
+    }
+}
+
+/// The DMA region [`region_for`] allocated, through the direct map, for the flush that runs before
+/// the reset: the one time the kernel lends it to the crate.
+struct Region(u64);
+
+impl Region {
+    /// `offset`'s byte in the direct map, `length` bytes of it inside the region.
+    fn at(&self, offset: u64, length: usize) -> u64 {
+        assert!(offset + length as u64 <= layout::DIRECT_MEMORY_ACCESS_REGION_BYTES);
+        mmu::phys_to_virt(self.0 + offset)
+    }
+}
+
+// SAFETY: the four promises `DirectMemoryAccessRegion` asks for:
+// 1. The IOMMU domain `region_for` builds maps the region identically, and where no IOMMU is active
+//    the device reaches physical memory directly, so the physical base is the bus address. It never
+//    changes.
+// 2. `region_for` allocates it physically contiguous and
+//    `layout::DIRECT_MEMORY_ACCESS_REGION_BYTES` long, and `at` keeps every access inside it.
+// 3. A `Region` lives only for the flush, during a bring-up, which the service refuses while a
+//    previous process that mapped the region lives; nothing else in the kernel touches the region
+//    until `zero` runs after the flush.
+// 4. The region is never freed once allocated (this file's `BUGS`), and the direct map is permanent.
+unsafe impl ::e1000e::DirectMemoryAccessRegion for Region {
+    fn direct_memory_access_bus_address(&self) -> VirtualDeviceAddress {
+        VirtualDeviceAddress::new(self.0)
+    }
+    fn read_u64(&self, offset: u64) -> u64 {
+        // SAFETY: `at` keeps the eight bytes inside the region, in the direct map; every offset
+        // the crate passes is a descriptor's, so 8-byte aligned.
+        unsafe { core::ptr::read_volatile(self.at(offset, 8) as *const u64) }
+    }
+    fn write_u64(&mut self, offset: u64, value: u64) {
+        // SAFETY: as `read_u64`.
+        unsafe { core::ptr::write_volatile(self.at(offset, 8) as *mut u64, value) }
+    }
+    fn read_bytes(&self, offset: u64, out: &mut [u8]) {
+        let from = self.at(offset, out.len()) as *const u8;
+        for (k, byte) in out.iter_mut().enumerate() {
+            // SAFETY: `at` keeps the whole span inside the region, in the direct map.
+            *byte = unsafe { core::ptr::read_volatile(from.add(k)) };
+        }
+    }
+    fn write_bytes(&mut self, offset: u64, source: &[u8]) {
+        let to = self.at(offset, source.len()) as *mut u8;
+        for (k, &byte) in source.iter().enumerate() {
+            // SAFETY: as `read_bytes`.
+            unsafe { core::ptr::write_volatile(to.add(k), byte) };
+        }
     }
 }
 
@@ -603,24 +619,24 @@ struct Controller(u64);
 
 /// The largest offset any `partsfoundry/e1000e` constant reaches, plus the access: the flash data
 /// register at `0xe010` on SPT is the highest. Both parts' BAR0 is 128 KiB.
-const BAR0_BYTES: u64 = 128 * 1024;
+const BAR0_BYTES: u32 = 128 * 1024;
 
 impl Controller {
-    fn r(&self, off: u64) -> u32 {
+    fn r(&self, off: u32) -> u32 {
         assert!(off + 4 <= BAR0_BYTES);
         // SAFETY: BAR0 is device-mapped inside the PCI BAR window `mmu::map_everything` maps, and
         // the assertion keeps `off` inside the 128 KiB BAR both claimed families have.
-        unsafe { core::ptr::read_volatile((self.0 + off) as *const u32) }
+        unsafe { core::ptr::read_volatile((self.0 + u64::from(off)) as *const u32) }
     }
-    fn w(&self, off: u64, v: u32) {
+    fn w(&self, off: u32, v: u32) {
         assert!(off + 4 <= BAR0_BYTES);
         // SAFETY: as `r`.
-        unsafe { core::ptr::write_volatile((self.0 + off) as *mut u32, v) }
+        unsafe { core::ptr::write_volatile((self.0 + u64::from(off)) as *mut u32, v) }
     }
-    fn r16(&self, off: u64) -> u16 {
+    fn r16(&self, off: u32) -> u16 {
         assert!(off + 2 <= BAR0_BYTES);
         // SAFETY: as `r`. Only the SPT flash status word is read this way.
-        unsafe { core::ptr::read_volatile((self.0 + off) as *const u16) }
+        unsafe { core::ptr::read_volatile((self.0 + u64::from(off)) as *const u16) }
     }
 }
 
@@ -632,13 +648,13 @@ struct Bar<'a> {
 }
 
 impl ::e1000e::platform_controller_hub::Hardware for Bar<'_> {
-    fn read(&mut self, off: u64) -> u32 {
+    fn read(&mut self, off: u32) -> u32 {
         self.c.r(off)
     }
-    fn write(&mut self, off: u64, v: u32) {
+    fn write(&mut self, off: u32, v: u32) {
         self.c.w(off, v);
     }
-    fn read_flash_status(&mut self, off: u64) -> u16 {
+    fn read_flash_status(&mut self, off: u32) -> u16 {
         self.c.r16(off)
     }
     fn delay_microseconds(&mut self, microseconds: u64) {
