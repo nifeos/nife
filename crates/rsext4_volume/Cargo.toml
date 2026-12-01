@@ -16,11 +16,11 @@ license = "MIT OR Apache-2.0"
 publish = false
 
 [dependencies]
-# The implementation the adapter mounts, at the pin tools/ext4_oracle holds and for the same
+# The implementation the adapter mounts, at the commit tools/ext4_oracle pins and for the same
 # reasons (pull request #3639, 2026-11-16 UTC; partsfoundry/rsext4, the fork that carries nife's
-# fixes; pinned by `rev` under §305). Every graph that links this crate takes `rsext4` from here,
-# so a bump moves the oracle, the fuzz workspace and the server program together. Default features
-# off, as the oracle takes it.
+# fixes), pinned by `rev` under §305 (git dependencies are allowed on `nifeos/*` and
+# `partsfoundry/*` only, pinned). The oracle names `rsext4` too, so a bump moves both pins in one
+# change. Default features off, as the oracle takes it.
 rsext4 = { version = "0.10.0-partsfoundry.1", git = "https://github.com/partsfoundry/rsext4", rev = "2d5572a3b827c6445d685303902e14577f35e5be", default-features = false }
 # The server's contract side, whose `Volume` and `BlockDevice` this crate implements and adapts.
 ext4_server = { path = "../ext4_server" }
