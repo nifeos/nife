@@ -150,9 +150,19 @@ pub(crate) fn start(
     super::own_interrupt_line_or_report(intid, interrupt_ep, driver, "usb");
 
     Ok(Wiring {
-        report: crate::sched::ipc_receive(report),
+        report: bring_up_report(report),
         attach,
     })
+}
+
+/// **The driver's bring-up report.** Under `xhci_port_probe`, the probe records the driver sends
+/// before it are printed as they arrive, and a thread prints those after it.
+fn bring_up_report(report: RendezvousId) -> [u64; 5] {
+    #[cfg(feature = "xhci_port_probe")]
+    let w = crate::xhci_port_probe::past_records(report);
+    #[cfg(not(feature = "xhci_port_probe"))]
+    let w = crate::sched::ipc_receive(report);
+    w
 }
 
 /// Print the boot line for report `w`: one sentence a person at the bench can

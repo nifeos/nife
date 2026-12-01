@@ -321,9 +321,12 @@ bench = ["dep:coremark", "dep:byte_sink_contract", "dep:primitive_benchmark_cont
 icount = ["bench"]
 # The xHCI port probe (lane maintainer/xenon-usb-no-ports, 2026-10-21): print every root port's
 # `PORTSC` before the firmware handoff, and on a five-second timeline after the USB keyboard
-# driver's scan, as `xhci-probe:` lines. An instrument, off by default and in no gate, for the
-# question of why a bench machine's scan finds no port connected. See kernel/src/xhci_port_probe.rs.
-# Name provisional.
+# driver's scan, as `xhci-probe:` lines, with the scratchpad count, every Supported Protocol's speed
+# ids, and the USB keyboard driver's probe records (milestone 1060 (xHCI checks never run on
+# silicon)). An instrument, off by default; `script/lint` compiles it. `cargo xtask uefi-image
+# --features xhci_port_probe` turns on `components/xhci_port_probe` with it, and only that path
+# does: built any other way, this kernel takes nothing for a record and prints none. See
+# kernel/src/xhci_port_probe.rs. Name provisional.
 xhci_port_probe = []
 # The soak boot (milestone 219): the tour does not halt, it builds a pool of user-mode IPC workers
 # and watches them forever, so `nifeos/record:design/fatal-risks/README.md` risk 5's decisive experiment has something to
