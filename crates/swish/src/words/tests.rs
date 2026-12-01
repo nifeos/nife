@@ -60,7 +60,7 @@ fn a_pattern_off_the_last_component_is_refused() {
     assert_eq!(is_pattern(b"*.txt"), Ok(true));
     assert_eq!(is_pattern(b"docs/*.txt"), Ok(true));
     // Selecting directories to walk is an authority question, not a matching one.
-    assert_eq!(is_pattern(b"*/report.txt"), Err(Refusal::PatternInPath));
+    assert_eq!(is_pattern(b"*/report.txt"), Err(Error::PatternInPath));
 }
 
 #[test]
@@ -151,10 +151,10 @@ fn a_pattern_that_matched_nothing_stops_echo_rather_than_printing_itself() {
     let said = echo(
         b"before *.txt after",
         Status::Ran,
-        &mut |_| Err(Say::Cannot(Refusal::NoMatch)),
+        &mut |_| Err(Say::Cannot(Error::NoMatch)),
         &mut |b| printed.extend_from_slice(b),
     );
-    assert_eq!(said, Say::Cannot(Refusal::NoMatch));
+    assert_eq!(said, Say::Cannot(Error::NoMatch));
     assert_eq!(printed, b"before ");
 }
 
@@ -172,7 +172,7 @@ fn echo_refuses_a_pattern_it_cannot_place_without_reading_a_directory() {
             o,
         )
     });
-    assert_eq!(said, Say::Cannot(Refusal::PatternInPath));
+    assert_eq!(said, Say::Cannot(Error::PatternInPath));
     assert_eq!(asked, 0);
 }
 
@@ -249,14 +249,14 @@ fn a_quoted_operand_is_not_expanded_before_it_is_planned() {
 /// the line does not designate what it looks like it designates.
 #[test]
 fn echo_refuses_a_word_it_cannot_read() {
-    assert_eq!(
+    assert!(matches!(
         shown_say(|o| echo(b"'unclosed", Status::Ran, &mut |_| Ok(NameSet::empty()), o)),
-        Say::Cannot(Refusal::UnclosedQuote),
-    );
-    assert_eq!(
+        Say::Cannot(Error::UnclosedQuote { .. }),
+    ));
+    assert!(matches!(
         shown_say(|o| echo(b"a\"b\"", Status::Ran, &mut |_| Ok(NameSet::empty()), o)),
-        Say::Cannot(Refusal::PartlyQuoted),
-    );
+        Say::Cannot(Error::PartlyQuoted { .. }),
+    ));
 }
 
 /// A directory holding `src/` and `notes.txt`, asked the way the shell asks: a literal word
@@ -265,7 +265,7 @@ fn here_holds(word: &[u8]) -> Result<NameSet, Say> {
     match word {
         b"src" => Ok(NameSet::one(b"src", true).unwrap()),
         b"notes.txt" => Ok(NameSet::one(b"notes.txt", false).unwrap()),
-        _ => Err(Say::Cannot(Refusal::NoMatch)),
+        _ => Err(Say::Cannot(Error::NoMatch)),
     }
 }
 

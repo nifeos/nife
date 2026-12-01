@@ -203,7 +203,7 @@ programs! {
         /// bytes, printed as one line of text.
         ///
         /// It declares [`InputDeclaration::Required`](crate::InputDeclaration::Required), so a line
-        /// that feeds it nothing is [`Refusal::InputRequired`](crate::Refusal::InputRequired) at the
+        /// that feeds it nothing is [`Error::InputRequired`](grant_plan::Error::InputRequired) at the
         /// prompt, and [`OutputDeclaration::Bytes`](crate::OutputDeclaration::Bytes), so `echo a |
         /// wc | wc` composes. With an input and no file, `wc report.txt` is `wc < report.txt`
         /// ([`line::Source::File`](grant_plan::line::Source::File)); see

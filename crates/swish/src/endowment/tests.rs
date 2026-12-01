@@ -13,15 +13,14 @@ use crate::test_support::shown;
 #[test]
 fn a_bound_name_prints_its_own_namespace_row() {
     let mut target = DirectoryPath::root();
-    target.descend(b"logs");
-    target.descend(b"2026");
+    target.descend(b"logs").expect("a nameable component");
+    target.descend(b"2026").expect("a nameable component");
     let mut binds = navigation::Bindings::none();
     binds.add(b"recent", target).unwrap();
-    let holdings = ShellHoldings {
-        directory: true,
-        mounted: None,
-        working_directory: DirectoryPath::root(),
-        binds,
+    let holdings = {
+        let mut h = ShellHoldings::with_directory();
+        *h.binds_mut() = binds;
+        h
     };
     let s = shown(|o| write_holdings(128, holdings, None, None, o));
     assert!(s.contains("namespace: names bound"), "{s}");
@@ -33,12 +32,7 @@ fn a_bound_name_prints_its_own_namespace_row() {
     let empty = shown(|o| {
         write_holdings(
             128,
-            ShellHoldings {
-                directory: true,
-                mounted: None,
-                working_directory: DirectoryPath::root(),
-                binds: navigation::Bindings::none(),
-            },
+            ShellHoldings::with_directory(),
             None,
             None,
             o,
@@ -53,12 +47,7 @@ fn holding_a_directory_changes_exactly_one_line_of_the_endowment() {
     let with = shown(|o| {
         write_holdings(
             128,
-            ShellHoldings {
-                directory: true,
-                mounted: None,
-                working_directory: DirectoryPath::root(),
-                binds: navigation::Bindings::none(),
-            },
+            ShellHoldings::with_directory(),
             None,
             None,
             o,
@@ -80,7 +69,7 @@ fn holding_a_directory_changes_exactly_one_line_of_the_endowment() {
 fn at(components: &[&[u8]]) -> DirectoryPath {
     let mut c = DirectoryPath::root();
     for name in components {
-        assert!(c.descend(name));
+        assert!(c.descend(name).is_ok());
     }
     c
 }
@@ -90,11 +79,10 @@ fn at(components: &[&[u8]]) -> DirectoryPath {
 /// one-grant shell prints exactly the old single row.
 #[test]
 fn a_second_grant_prints_its_row_and_where_it_is_mounted() {
-    let holdings = ShellHoldings {
-        directory: true,
-        mounted: MountedTree::mounted_at(at(&[b"media", b"usb"])),
-        working_directory: DirectoryPath::root(),
-        binds: navigation::Bindings::none(),
+    let holdings = {
+        let mut h = ShellHoldings::with_directory();
+        h.set_mounted(MountedTree::mounted_at(at(&[b"media", b"usb"])));
+        h
     };
     let s = shown(|o| write_holdings(128, holdings, None, None, o));
     assert!(s.contains("cap 4  endpoint  directory"), "{s}");
@@ -106,10 +94,7 @@ fn a_second_grant_prints_its_row_and_where_it_is_mounted() {
     let one_grant = shown(|o| {
         write_holdings(
             128,
-            ShellHoldings {
-                directory: true,
-                ..ShellHoldings::default()
-            },
+            ShellHoldings::with_directory(),
             None,
             None,
             o,
@@ -123,11 +108,11 @@ fn a_second_grant_prints_its_row_and_where_it_is_mounted() {
 /// pointing into it is the mount path. No label reaches the screen.
 #[test]
 fn a_mounted_tree_prints_as_paths_in_the_one_tree() {
-    let mut holdings = ShellHoldings {
-        directory: true,
-        mounted: MountedTree::mounted_at(at(&[b"media", b"usb"])),
-        working_directory: at(&[b"media", b"usb", b"logs"]),
-        binds: navigation::Bindings::none(),
+    let mut holdings = {
+        let mut h = ShellHoldings::with_directory();
+        h.set_mounted(MountedTree::mounted_at(at(&[b"media", b"usb"])));
+        h.set_working_directory(at(&[b"media", b"usb", b"logs"]));
+        h
     };
     assert_eq!(shown(|o| write_pwd(&holdings, o)), "  /media/usb/logs\n");
 
@@ -148,7 +133,7 @@ fn a_mounted_tree_prints_as_paths_in_the_one_tree() {
     );
 
     holdings
-        .bind(b"here", holdings.working_directory)
+        .bind(b"here", holdings.working_directory())
         .expect("a free name");
     let s = shown(|o| write_holdings(128, holdings, None, None, o));
     assert!(s.contains("bind here -> /media/usb/logs"), "{s}");

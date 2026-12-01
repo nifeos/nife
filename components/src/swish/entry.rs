@@ -121,8 +121,10 @@ pub(super) fn interactive(rights: u64) -> ! {
     // at `/disk`. It shares the first tree's page, so it needs nothing mapped of its own.
     if rights != 0 && HOLDS_MOUNTED_TREE.load(core::sync::atomic::Ordering::Relaxed) {
         let mut mount = grant_navigation::DirectoryPath::root();
-        mount.descend(spawn_protocol::MOUNTED_TREE_NAME);
-        nav.holds.mounted = grant_plan::MountedTree::mounted_at(mount);
+        // The mount's name is a constant single component, so this descent cannot be refused.
+        let named = mount.descend(spawn_protocol::MOUNTED_TREE_NAME);
+        debug_assert!(named.is_ok(), "the mount's name is one nameable component");
+        nav.holds.set_mounted(grant_plan::MountedTree::mounted_at(mount));
         nav.second = Some(Tree {
             slot: spawn_protocol::MOUNTED_TREE_SLOT,
             rights: spawn_protocol::MOUNTED_TREE_RIGHTS,

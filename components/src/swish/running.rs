@@ -37,7 +37,7 @@ pub(super) struct Argv {
 /// Nothing is sent either way. The planner already ran `check_words` on the same bytes, so a
 /// refusal here is not expected; it is handled rather than unwrapped because a shell that panics
 /// takes the prompt with it.
-pub(super) fn assemble_argv(cmd: &[u8], stage: usize) -> Result<Argv, Option<Refusal>> {
+pub(super) fn assemble_argv(cmd: &[u8], stage: usize) -> Result<Argv, Option<Error>> {
     let va = ARGV_VA + stage as u64 * spawn_protocol::IMAGE_PAGE;
     let a = fresh_page(va).ok_or(None)?;
     // SAFETY: `va` is one page this shell just mapped read/write, fresh, and nothing else reaches
@@ -101,7 +101,7 @@ pub(super) fn words_grant(
     stage: usize,
 ) -> Result<WordsGrant, Option<&'static [u8]>> {
     let dir = match g.directory.depth() {
-        1 => g.directory.component(0),
+        1 => g.directory.component(0).unwrap_or_default(),
         0 => {
             return Err(Some(
                 b"  its words name things in the root of this shell's namespace, and a caretaker is\n  built by descending into a directory: `cd` into one first\n",
@@ -117,8 +117,8 @@ pub(super) fn words_grant(
     // progenitor builds the caretaker against the tree `spawn_protocol::in_mounted_tree` says.
     let mut routed = [0u8; file_system_contract::grant::MAXIMUM_NAME_BYTES];
     let dir = match g.side {
-        grant_navigation::GrantSide::First => dir,
-        grant_navigation::GrantSide::Second => {
+        grant_navigation::GrantSide::Own => dir,
+        grant_navigation::GrantSide::Mounted => {
             let mount = spawn_protocol::MOUNTED_TREE_NAME;
             let n = mount.len() + 1 + dir.len();
             if n > routed.len() {
@@ -407,7 +407,7 @@ fn plan_image(nav: &mut Nav, spec: ParsedInvocation) -> Option<PlannedImage> {
         say(Say::NoDirectory);
         return None;
     }
-    let (t, handle, size) = open_for_bytes(nav, spec.program)?;
+    let (t, handle, size) = open_for_bytes(nav, spec.program())?;
     let declared = match read_manifest_note(t.slot, handle, size) {
         Ok(d) => d,
         Err(r) => {
@@ -841,7 +841,7 @@ pub(super) fn vouch(nav: &mut Nav, path: Option<&[u8]>) {
 
 /// Print a refusal in the capability model's voice, which is [`swish::write_refusal`]'s job: the
 /// fixed half is `grant_plan`'s and the program name is supplied where one helps.
-pub(super) fn refuse(spec: ParsedInvocation, refusal: Refusal) {
+pub(super) fn refuse(spec: ParsedInvocation, refusal: Error) {
     refused();
     swish::write_refusal(&spec, refusal, &mut print);
 }
@@ -885,7 +885,7 @@ pub(super) fn dir_grant(g: &GrantDir, flags: u64) -> Result<(DirWords, &[u8]), &
     // tree's; the words below say nothing about which tree, so sending them for the second would
     // hand the program a directory of the same name in the *first*. Refused here, with nothing
     // spawned, until the spawn protocol carries the tree (the roadmap block's BUGS entry).
-    if g.side != grant_navigation::GrantSide::First {
+    if g.side != grant_navigation::GrantSide::Own {
         return Err(
             b"  that directory is in a mounted tree, and the progenitor builds a caretaker\n  from the root tree; a grant there is not built\n",
         );
@@ -897,7 +897,7 @@ pub(super) fn dir_grant(g: &GrantDir, flags: u64) -> Result<(DirWords, &[u8]), &
     // directory you hold" (`file_system::NARROW`, §173).
     let dir: &[u8] = match g.directory.depth() {
         0 => b"",
-        1 => g.directory.component(0),
+        1 => g.directory.component(0).unwrap_or_default(),
         _ => {
             return Err(
                 b"  that directory is more than one level down, and the progenitor builds one caretaker \n  per grant; a deeper grant is a chain of them, which is not built\n",
@@ -1540,29 +1540,28 @@ pub(super) fn run(nav: &mut Nav, cmd: &[u8], spec: ParsedInvocation) {
     // **A path runs bytes, not a name** (DECISIONS §219 (how the shell names an installed program to the spawner) option D, milestone 198 (a package manager) rung 3a). A program
     // the image names is a word with no `/` in it; anything with one is a file this shell reads and
     // hands the progenitor as frames. `installed/uptime` and `./a.out` both land here.
-    if spec.program.contains(&b'/') {
+    if spec.program().contains(&b'/') {
         return run_image(nav, spec);
     }
     // **A bare word is the image's, an installed program's, or refused** (DECISIONS §229 (how a
     // bare name at the prompt reaches an installed program), B2). An installed program runs down
     // the same road its path does, so what it is granted and who vouched for it do not depend on
     // how it was named.
-    match bare(nav, spec.program) {
+    match bare(nav, spec.program()) {
         swish::bare::Bare::Installed { path, notice } => {
             // **The spawn line says both when a version set asked for a version that is not live**
             // (milestone 614 (two installed versions of one program, each runnable, and a caller
             // granted the one it needs), ruling 4): what runs, and what the set specified. A
             // preview ([`caps`]) says nothing ran, so it prints no notice.
             if let Some(notice) = notice {
-                swish::bare::write_divergence(spec.program, &notice, &mut print);
+                swish::bare::write_divergence(spec.program(), &notice, &mut print);
             }
-            let mut by_path = spec;
-            by_path.program = path.as_bytes();
+            let by_path = spec.with_program(path.as_bytes());
             return run_image(nav, by_path);
         }
         swish::bare::Bare::Both(path) => {
             refused();
-            return swish::bare::write_both(spec.program, &path, &mut print);
+            return swish::bare::write_both(spec.program(), &path, &mut print);
         }
         swish::bare::Bare::Image | swish::bare::Bare::Unknown => {}
     }

@@ -11,7 +11,7 @@
 //!   ([`background`]).
 //! - A skipped segment leaves `$?` alone, as bash does.
 
-use grant_plan::Refusal;
+use grant_plan::Error;
 use grant_plan::word::Cursor;
 
 use crate::{Status, scope};
@@ -19,7 +19,7 @@ use crate::{Status, scope};
 /// The most commands one line will sequence. A ceiling in the same spirit as
 /// [`grant_plan::line::MAXIMUM_STAGES`]: past it the line is refused rather than silently
 /// truncated, and a line that wants more is better written as several lines. Must match the count
-/// in [`Refusal::TooManySegments`]'s message.
+/// in [`Error::TooManySegments`]'s message.
 ///
 /// Name: ratified 2026-10-27 (#2797).
 pub const MAXIMUM_SEGMENTS: usize = 8;
@@ -97,7 +97,7 @@ impl<'a> Sequence<'a> {
 /// # Examples
 ///
 /// ```
-/// use grant_plan::Refusal;
+/// use grant_plan::Error;
 /// use swish::sequence::{split, Joint};
 /// use swish::Status;
 ///
@@ -116,15 +116,17 @@ impl<'a> Sequence<'a> {
 /// // A connector inside quotes is text, so `echo` can print one.
 /// assert_eq!(split(b"echo 'a && b'").unwrap().len(), 1);
 /// // And a connector with nothing on one side of it is refused rather than skipped.
-/// assert_eq!(split(b"date &&"), Err(Refusal::EmptySegment));
+/// assert_eq!(split(b"date &&"), Err(Error::EmptySegment));
 /// ```
-pub fn split(line: &[u8]) -> Result<Sequence<'_>, Refusal> {
+pub fn split(line: &[u8]) -> Result<Sequence<'_>, Error> {
     let mut segments = [(Joint::First, &b""[..]); MAXIMUM_SEGMENTS];
     let mut n = 0usize;
     let mut c = Cursor::new();
     let mut start = 0usize;
     let mut joint = Joint::First;
     let mut i = 0usize;
+    // Where the last quote opened, which an unclosed one is refused from.
+    let mut opened = 0usize;
     // How deep inside `scope { ... }` the scan is. A connector inside a block belongs to the
     // block, which cuts its own commands when it runs.
     let mut depth = 0usize;
@@ -144,6 +146,9 @@ pub fn split(line: &[u8]) -> Result<Sequence<'_>, Refusal> {
             (false, b'&') if depth == 0 && line.get(i + 1) == Some(&b'&') => (Joint::OnSuccess, 2),
             (false, b'|') if depth == 0 && line.get(i + 1) == Some(&b'|') => (Joint::OnFailure, 2),
             _ => {
+                if !c.is_open() {
+                    opened = i;
+                }
                 c.step(line[i]);
                 i += 1;
                 continue;
@@ -151,13 +156,13 @@ pub fn split(line: &[u8]) -> Result<Sequence<'_>, Refusal> {
         };
         let seg = line[start..i].trim_ascii();
         if seg.is_empty() {
-            return Err(Refusal::EmptySegment);
+            return Err(Error::EmptySegment);
         }
         if scope::has_parenthesized_command(seg) {
-            return Err(Refusal::GroupingParentheses);
+            return Err(Error::GroupingParentheses);
         }
         if n == MAXIMUM_SEGMENTS {
-            return Err(Refusal::TooManySegments);
+            return Err(Error::TooManySegments);
         }
         segments[n] = (joint, seg);
         n += 1;
@@ -166,15 +171,17 @@ pub fn split(line: &[u8]) -> Result<Sequence<'_>, Refusal> {
         joint = found;
     }
     if c.is_open() {
-        return Err(Refusal::UnclosedQuote);
+        // `grant_plan` alone builds its refusals, so the scan hands it the span from the quote that
+        // never closed, which reading refuses as an unclosed quote.
+        grant_plan::word::Word::read(&line[opened..])?;
     }
     if depth > 0 {
-        return Err(Refusal::ScopeMalformed);
+        return Err(Error::ScopeMalformed);
     }
 
     let tail = line[start..].trim_ascii();
     if scope::has_parenthesized_command(tail) {
-        return Err(Refusal::GroupingParentheses);
+        return Err(Error::GroupingParentheses);
     }
     if tail.is_empty() {
         // An empty line is one empty segment, which is a prompt press rather than a mistake. A
@@ -187,11 +194,11 @@ pub fn split(line: &[u8]) -> Result<Sequence<'_>, Refusal> {
                 n: 1, // `segments[0]` is already `(Joint::First, b"")`.
             }),
             (_, Joint::Always) => Ok(Sequence { segments, n }),
-            _ => Err(Refusal::EmptySegment),
+            _ => Err(Error::EmptySegment),
         };
     }
     if n == MAXIMUM_SEGMENTS {
-        return Err(Refusal::TooManySegments);
+        return Err(Error::TooManySegments);
     }
     segments[n] = (joint, tail);
     Ok(Sequence { segments, n: n + 1 })
@@ -352,7 +359,7 @@ mod tests {
         ] {
             assert_eq!(
                 split(line),
-                Err(Refusal::EmptySegment),
+                Err(Error::EmptySegment),
                 "{}",
                 core::str::from_utf8(line).unwrap(),
             );
@@ -371,14 +378,14 @@ mod tests {
 
     #[test]
     fn an_unclosed_quote_takes_the_whole_line_with_it() {
-        assert_eq!(split(b"echo 'a ; b"), Err(Refusal::UnclosedQuote));
-        assert_eq!(split(b"date && echo \"x"), Err(Refusal::UnclosedQuote));
+        assert!(matches!(split(b"echo 'a ; b"), Err(Error::UnclosedQuote { .. })));
+        assert!(matches!(split(b"date && echo \"x"), Err(Error::UnclosedQuote { .. })));
     }
 
     #[test]
     fn there_is_a_ceiling_and_it_refuses_rather_than_truncates() {
         assert_eq!(segs(b"a;b;c;d;e;f;g;h").len(), MAXIMUM_SEGMENTS);
-        assert_eq!(split(b"a;b;c;d;e;f;g;h;i"), Err(Refusal::TooManySegments));
+        assert_eq!(split(b"a;b;c;d;e;f;g;h;i"), Err(Error::TooManySegments));
     }
 
     /// **The condition table**, which is the whole semantics of `&&` and `||` in four rows. Both
@@ -422,7 +429,7 @@ mod scope_tests {
 
     #[test]
     fn a_block_that_never_closes_is_refused() {
-        assert_eq!(split(b"scope { ls ; pwd"), Err(Refusal::ScopeMalformed));
+        assert_eq!(split(b"scope { ls ; pwd"), Err(Error::ScopeMalformed));
     }
 
     /// `( ... )` is refused whole, before any segment is handed on: cutting `(a; b)` at its
@@ -435,7 +442,7 @@ mod scope_tests {
             b"a && (b)",
             b"a | (b) ; c",
         ] {
-            assert_eq!(split(line), Err(Refusal::GroupingParentheses), "{line:?}");
+            assert_eq!(split(line), Err(Error::GroupingParentheses), "{line:?}");
         }
     }
 }

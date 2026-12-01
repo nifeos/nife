@@ -39,12 +39,12 @@
 #![feature(vec_push_within_capacity)]
 
 use file_system_contract::{directory_entry, file_system};
-use grant_plan::expansion::{Expander, NameSet, Resume};
+use grant_plan::expansion::{BatchExpander, Expander, NameSet, Resume};
 use grant_plan::line::{self, Line, Source};
-use grant_plan::navigation::{self as grant_navigation, DirectoryPath, PathRefusal, Step};
+use grant_plan::navigation::{self as grant_navigation, DirectoryPath, PathError, Step};
 use grant_plan::{
     CommandLine, DirectoryGrant as GrantDir, Endowment, Escalation, InterruptAction,
-    ParsedInvocation, Refusal, Streams, TouchOperands,
+    ParsedInvocation, Error, Streams, TouchOperands,
 };
 use program_table::{Program, job_channel_page, spawn_protocol};
 use swish::{Route, Say, Status, Untimed, sequence};

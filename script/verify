@@ -490,6 +490,8 @@ set -- -j "${VERIFY_JOBS:-4}" --output-format=terse "$@"
 CRATES="$(cat <<'TABLE'
 page_tables	4	the address arithmetic, and the page set for an IOMMU domain
 memory_regions	539	the untyped-region accounting, no double-free
+boot_ladder	132	the verdict reader: a count never overflows and a name list holds only plain names
+grant_plan	300	the shell planner: tokens and words stay inside the line, a name set keeps its bounds, a walk never climbs above its root, and one interrupt brings one teardown
 page_frames	18	the physical frame allocator
 allocation_cache	3	the size-class arithmetic: a request lands in a class that holds it, and the heap layout is never empty or smaller
 domain_name_resolution_contract	482	the grant table: any short run of control messages never panics, and a badge is in force only once a message said Granted, in a window that never moves

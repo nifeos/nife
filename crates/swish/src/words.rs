@@ -12,7 +12,7 @@ use super::*;
 /// and must not be refused as one), so nothing asks whether a token is a *nameable* path until it is
 /// established that it is a pattern at all. Once it is, a pattern anywhere but the last component is
 /// refused, because selecting directories to walk is an authority question (notes/glob.md).
-pub fn is_pattern(token: &[u8]) -> Result<bool, Refusal> {
+pub fn is_pattern(token: &[u8]) -> Result<bool, Error> {
     if !byte_glob::has_magic(token) {
         return Ok(false);
     }
@@ -31,7 +31,7 @@ pub fn expansion(
     // A program that hears words has them designated, not expanded (§170 (how a foreign program
     // is told what to do)); `grant_plan::check_words` refuses an unquoted pattern for it.
     if let Some(ProgramArgumentDeclaration::Words(grant)) =
-        Program::from_name(spec.program).map(|p| p.manifest().program_argument)
+        Program::from_name(spec.program()).map(|p| p.manifest().program_argument)
     {
         return designation(spec.line(), grant, expand);
     }
@@ -68,9 +68,17 @@ pub fn designation(
     let mut d = grant_plan::expansion::Designation::none();
     let mut first = true;
     let mut said = Ok(());
-    let walked = grant_plan::for_each_word(line, &mut |w| {
+    let mut walked = Ok(());
+    for w in grant_plan::Words::new(line) {
+        let w = match w {
+            Ok(w) => w.text(),
+            Err(r) => {
+                walked = Err(r);
+                break;
+            }
+        };
         if core::mem::take(&mut first) || w.first() == Some(&b'-') || said.is_err() {
-            return Ok(());
+            continue;
         }
         let mut rest = w;
         while let Some(r) = rest.strip_prefix(b"./") {
@@ -78,7 +86,7 @@ pub fn designation(
         }
         if rest.is_empty() || rest == b"." {
             d.designate_here();
-            return Ok(());
+            continue;
         }
         let name = rest.split(|&b| b == b'/').next().unwrap_or(rest);
         // A quoted word with a glob byte in it is bytes the program hears, never a pattern this
@@ -88,14 +96,14 @@ pub fn designation(
             || name.is_empty()
             || byte_glob::has_magic(name)
         {
-            return Ok(());
+            continue;
         }
-        match resolve(name) {
+        let added = match resolve(name) {
             Ok(set) => match set.iter().next() {
                 Some((found, is_dir)) => d.try_add_name(found, is_dir),
                 None => Ok(()),
             },
-            Err(Say::Cannot(Refusal::NoMatch)) if grant == grant_contract::WordGrant::Create => {
+            Err(Say::Cannot(Error::NoMatch)) if grant == grant_contract::WordGrant::Create => {
                 d.try_add_name(name, false)
             }
             Err(Say::NoDirectory) => {
@@ -108,8 +116,12 @@ pub fn designation(
             }
             // Not here, or not a name at all: inert bytes.
             Err(_) => Ok(()),
+        };
+        if let Err(r) = added {
+            walked = Err(r);
+            break;
         }
-    });
+    }
     match (walked, said) {
         // A shell holding no directory designates nothing, and the planner grants nothing.
         (_, Err(Say::NoDirectory)) => Ok(Expansion::designated(
@@ -217,30 +229,26 @@ pub fn pieces<'a>(
     substitute: &dyn Fn(&[u8]) -> Option<&'a [u8]>,
     each: &mut dyn FnMut(Piece<'a>) -> Result<(), Say>,
 ) -> Result<(), Say> {
-    let mut i = 0;
-    while i < text.len() {
-        let space = i;
-        while i < text.len() && text[i].is_ascii_whitespace() {
-            i += 1;
+    // A word ends at the first bare whitespace, so `echo "two  spaces"` is one word and keeps the
+    // spacing inside it. The bytes between two tokens are the spacing the line was typed with.
+    let mut end = 0;
+    for token in grant_plan::Tokens::new(text) {
+        let at = token.as_ptr() as usize - text.as_ptr() as usize;
+        if at > end {
+            each(Piece::Space(&text[end..at]))?;
         }
-        if i > space {
-            each(Piece::Space(&text[space..i]))?;
-        }
-        let word = i;
-        // A word ends at the first bare whitespace, so `echo "two  spaces"` is one word and keeps
-        // the spacing inside it.
-        i = grant_plan::word::token_end(text, i, &|b| b.is_ascii_whitespace());
-        if i == word {
-            continue;
-        }
-        let token = grant_plan::word::read(&text[word..i]).map_err(Say::Cannot)?;
-        if token.quoted {
-            each(Piece::Quoted(token.text))?;
-        } else if let Some(value) = substitute(token.text) {
+        end = at + token.len();
+        let token = grant_plan::word::Word::read(token).map_err(Say::Cannot)?;
+        if token.is_quoted() {
+            each(Piece::Quoted(token.text()))?;
+        } else if let Some(value) = substitute(token.text()) {
             each(Piece::Substituted(value))?;
         } else {
-            each(Piece::Word(token.text))?;
+            each(Piece::Word(token.text()))?;
         }
+    }
+    if end < text.len() {
+        each(Piece::Space(&text[end..]))?;
     }
     Ok(())
 }
