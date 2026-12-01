@@ -730,7 +730,7 @@ boot_slot = { version = "0.1.0", path = "../crates/boot_slot" }
 # zone database, only fixed offsets. See nifeos/record:notes/calendar.md.
 jiff = { version = "1.0.0", default-features = false }
 grant_contract = { version = "0.1.0", git = "https://github.com/partsfoundry/grant_contract", rev = "f84cd7e6ff2efccbaf18988c584ff9bb7b32e4e7" }
-grant_plan = { version = "0.1.0", git = "https://github.com/partsfoundry/grant_plan", rev = "69aedfbc9adb70d877435c6a62dc4983ef035e0d" }
+grant_plan = { version = "0.1.0", git = "https://github.com/partsfoundry/grant_plan", rev = "c28efb6174166e4bf93b1d4e5af355be3717f8f7" }
 program_table = { version = "0.1.0", path = "../crates/program_table" }
 # A program's manifest carried in its own bytes (milestone 597 (a program carries its manifest in an
 # ELF note), provisional): the shell reads it out of a file it is asked to run, and a program
