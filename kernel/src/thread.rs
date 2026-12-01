@@ -308,6 +308,14 @@ pub struct Thread {
     /// Name: provisional. calef names public items.
     pub placement: u8,
 
+    /// The core that last put this thread into another core's inbox, or [`u8::MAX`] if none has:
+    /// written by `sched::place_on`'s remote branch under `IPC_TABLES`, and read by the stall
+    /// report (`sched::stall_report`) to name the core whose reschedule was lost, long after the
+    /// trace ring has wrapped. Not on the IPC path: a rendezvous wake places its peer locally.
+    ///
+    /// Name: provisional (milestone 1192 (a lost reschedule in a release image reports itself)).
+    pub placed_by: u8,
+
     /// The saved general-purpose state of this thread: one stack pointer. Everything the calling
     /// convention preserves is on the stack it points at, pushed there by `switch_to`. The FP/SIMD
     /// register file is neither here nor on that stack: it is in the TCB page ([`fp_state_of`]).
@@ -728,6 +736,7 @@ impl Thread {
             #[cfg(feature = "soak_test")]
             last_cpu: u8::MAX,
             placement: u8::MAX, // overwritten by the placement decision at spawn or START
+            placed_by: u8::MAX,
             context: core::ptr::null_mut(),
             stack: None,
             space: None,
@@ -782,6 +791,7 @@ impl Thread {
                 #[cfg(feature = "soak_test")]
                 last_cpu: u8::MAX,
                 placement: u8::MAX, // overwritten by the placement decision at spawn or START
+                placed_by: u8::MAX,
                 context: core::ptr::null_mut(),
                 stack: None,
                 space: None,
@@ -905,6 +915,7 @@ impl Thread {
                 #[cfg(feature = "soak_test")]
                 last_cpu: u8::MAX,
                 placement: u8::MAX, // overwritten by the placement decision at spawn or START
+                placed_by: u8::MAX,
                 context,
                 stack: Some(stack),
                 space: None, // a kernel thread until it calls `user::exec`
@@ -951,6 +962,7 @@ impl Thread {
             #[cfg(feature = "soak_test")]
             last_cpu: u8::MAX,
             placement: u8::MAX, // overwritten by the placement decision at spawn or START
+            placed_by: u8::MAX,
             context: core::ptr::null_mut(),
             stack: None,
             space: None,

@@ -3,11 +3,6 @@
 version = 4
 
 [[package]]
-name = "address_space_layout"
-version = "0.1.0"
-source = "git+https://github.com/partsfoundry/address_space_layout?rev=02d497b62915c1fb133ef1de6e76598fa51e67fe#02d497b62915c1fb133ef1de6e76598fa51e67fe"
-
-[[package]]
 name = "aead"
 version = "0.6.1"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -267,7 +262,7 @@ dependencies = [
 name = "current_cpu_contract"
 version = "0.1.0"
 dependencies = [
- "address_space_layout",
+ "moho_abi",
 ]
 
 [[package]]
@@ -566,7 +561,6 @@ dependencies = [
 name = "jig"
 version = "0.1.0"
 dependencies = [
- "address_space_layout",
  "approval_file",
  "capability_manifest_note",
  "entropy_backend",
@@ -642,7 +636,7 @@ checksum = "cf8baf1c55e62ffcace7a9f06f4bd9cd3f0c4beb022d3b367256b91b87513d98"
 [[package]]
 name = "moho_abi"
 version = "0.1.0-pre.1"
-source = "git+https://github.com/nifeos/moho_abi?rev=c4032173dfb35e5bc9397c13cecad6307b352aad#c4032173dfb35e5bc9397c13cecad6307b352aad"
+source = "git+https://github.com/nifeos/moho_abi?rev=44998efbfbc189fc563196a497d6d974260a2f9a#44998efbfbc189fc563196a497d6d974260a2f9a"
 
 [[package]]
 name = "nu-ansi-term"
@@ -1019,9 +1013,9 @@ dependencies = [
 
 [[package]]
 name = "sha2"
-version = "0.11.2"
+version = "0.11.3"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "5b0e5c7d67bc53f435386b2130fdc900488c5703770f6d8a4633060e34288a27"
+checksum = "820083d430c52864bf834423fc988cbcf61685d6f9d22a765a64e3f6cfe3521c"
 dependencies = [
  "cfg-if",
  "cpufeatures",
@@ -1204,7 +1198,6 @@ checksum = "8ecb6da28b8a351d773b68d5825ac39017e680750f980f3a1a85cd8dd28a47c1"
 name = "user_mode_runtime"
 version = "0.1.0"
 dependencies = [
- "address_space_layout",
  "clock_contract",
  "counter_frequency_contract",
  "current_cpu_contract",

@@ -37,6 +37,13 @@ tree, where `name_provenance` parses one block. calef has not named it.
 BUGS. `_document_block` still reads a document's block from a README paragraph opening
 `` `stem` Name: ``, until `helpers/document_name_migrate.py --apply`, run once the lanes of
 milestone 929 (comments in the Linux style across first-party Rust) have merged, moves the last one into its document; then that path goes.
+
+BUGS. `COVERAGE_OWED` holds 27 blocks whose quantifier claims ("every constant below") still hide
+the names they cover from the worklist. `_coverage_problems` reads a claim from the block's first
+sentence only, so a claim made later in a block passes. Items a `macro_rules!` generates (the
+`fixed_slots!` constants) have no source line of their own and never reach the register. The module
+name of a crate's `src/lib.rs` whose directory is a package's own `src` reads as `src` (one case
+today, `tools/glyph_atlas_generator`).
 """
 
 import collections
@@ -366,6 +373,72 @@ def rules_at_pin(read, top):
     return wrapped
 
 
+# Blocks whose first sentence claimed names beyond their own when `_coverage_problems` arrived, as
+# `path::name`. An exception to the gate, and a foot gun: every name these claim is missing from
+# `script/names --unratified`. A row goes in the change that gives each claimed name its own block
+# and rewords the claim; a row with no claim behind it fails, and a row is never added.
+COVERAGE_OWED = frozenset({
+    "crates/capability_witness_contract/src/lib.rs::process_composition",
+    "crates/glyph_atlas/src/lib.rs::glyph_atlas",
+    "crates/hot_swap_contract/src/lib.rs::BROKER_WARN_VA",
+    "crates/line_editor_component/src/lib.rs::line_editor_component",
+    "crates/line_editor_component/src/lib.rs::supervisor",
+    "crates/package_index/src/lib.rs::package_index",
+    "crates/system_manifest/src/lib.rs::system_manifest",
+    "crates/timetable/src/contract.rs::contract",
+    "crates/timetable/src/recurrence.rs::recurrence",
+    "crates/timetable/src/registration.rs::registration",
+    "crates/video_terminal/src/component.rs::component",
+    "crates/video_terminal/src/handoff.rs::handoff",
+    "kernel/src/arch/x86_64/interrupt_controller.rs::GSI_VECTOR_BASE",
+    "kernel/src/bench/keyboard.rs::keyboard",
+    "kernel/src/iommu.rs::AttachError",
+    "kernel/src/system_call/arguments.rs::arguments",
+    "kernel/src/system_call/rendezvous.rs::rendezvous",
+    "kernel/src/user/boot_information.rs::FixedSlot",
+    "system_tests/src/user/device_frame_read_only_tests.rs::device_frame_read_only_tests",
+    "system_tests/src/user/ninth_pass_authority_tests.rs::ninth_pass_authority_tests",
+    "system_tests/src/user/ninth_pass_confinement_tests.rs::ninth_pass_confinement_tests",
+    "system_tests/src/user/ninth_pass_el0_tests.rs::ninth_pass_el0_tests",
+    "system_tests/src/user/ninth_pass_elf_tests.rs::ninth_pass_elf_tests",
+    "system_tests/src/user/ninth_pass_port_tests.rs::ninth_pass_port_tests",
+    "system_tests/src/user/ninth_pass_revocation_tests.rs::ninth_pass_revocation_tests",
+    "system_tests/src/user/tenth_pass_map_gate_tests.rs::tenth_pass_map_gate_tests",
+    "tools/glyph_atlas_generator/src/lib.rs::src",
+})
+
+
+def _coverage_problems(records, read):
+    """A block that claims names it does not sit on, which the worklist cannot see.
+
+    `name_provenance.coverage_claims` says which shapes count, and why each name needs its own block.
+    """
+    problems, files, seen = [], {}, set()
+    for r in records:
+        rel = r["path"].partition(":")[0]
+        if not rel.endswith(".rs"):
+            continue
+        if rel not in files:
+            text = read(rel) or ""
+            defined, blocked = name_provenance.defined_names(text)
+            files[rel] = defined - blocked
+        claims = name_provenance.coverage_claims(r["text"], r["name"], files[rel])
+        if not claims:
+            continue
+        row = f"{rel}::{r['name']}"
+        seen.add(row)
+        if row in COVERAGE_OWED:
+            continue
+        problems.append(f"{r['kind']} {r['name']} ({r['path']}): its block claims "
+                        f"{', '.join(claims)}, and the register reads a block for the one name it "
+                        f"sits on; give each such name its own `/// Name:` paragraph and say only "
+                        f"what this one covers")
+    for row in sorted(COVERAGE_OWED - seen):
+        problems.append(f"{row} is in name_census.COVERAGE_OWED with no claim behind it; remove "
+                        f"the row")
+    return problems
+
+
 def census(paths, read, british=None):
     """`(records, problems, missing, unblocked)` for one tree. See this module's docstring.
 
@@ -434,6 +507,8 @@ def census(paths, read, british=None):
         records.append({"kind": kind, "name": name, "path": path, "status": status, "date": date,
                         "refused": refused, "text": text,
                         "owner": _includer(kind, path, paths, read)})
+
+    problems.extend(_coverage_problems(records, read))
 
     # **Names a rule covers are ratified, and cite the rule** (calef, 2026-10-17 UTC). Applied after
     # the blocks are read, so a covered name's own block still prints beside the rule.

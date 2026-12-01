@@ -143,13 +143,13 @@ const TICK_HERTZ_OFFSET_BYTES: usize = ALLOWANCE_OFFSET_BYTES + 8;
 pub const PAGE_CONTENT_BYTES: usize = TICK_HERTZ_OFFSET_BYTES + 8;
 
 /// How many threads of one process can each have a page: the slots below
-/// [`PAGE_VIRTUAL_ADDRESS`] in `address_space_layout::PROCESS_PAGES`. Slot `k` is at
+/// [`PAGE_VIRTUAL_ADDRESS`] in `moho_abi::layout::PROCESS_PAGES`. Slot `k` is at
 /// [`thread_page_virtual_address`]`(k)`; slot 0 is [`PAGE_VIRTUAL_ADDRESS`] itself, so a process's
 /// first thread reads where every thread read before slots existed.
 ///
 /// Name: ratified 2026-11-19 (UTC).
 pub const THREAD_PAGE_SLOTS: usize =
-    (address_space_layout::PROCESS_PAGES.bytes() / address_space_layout::PAGE_BYTES) as usize;
+    (moho_abi::layout::PROCESS_PAGES.bytes() / moho_abi::layout::PAGE_BYTES) as usize;
 
 /// Where thread page slot `k` is mapped: [`PAGE_VIRTUAL_ADDRESS`] for slot 0, and one page lower
 /// for each slot after it, inside `PROCESS_PAGES` and so inside the stack's last-level table.
@@ -158,20 +158,20 @@ pub const THREAD_PAGE_SLOTS: usize =
 /// Name: ratified 2026-11-19 (UTC). `virtual_address` spelled out, as everywhere.
 pub const fn thread_page_virtual_address(k: usize) -> Option<u64> {
     if k < THREAD_PAGE_SLOTS {
-        Some(PAGE_VIRTUAL_ADDRESS - k as u64 * address_space_layout::PAGE_BYTES)
+        Some(PAGE_VIRTUAL_ADDRESS - k as u64 * moho_abi::layout::PAGE_BYTES)
     } else {
         None
     }
 }
 
 /// The fixed virtual address the kernel maps this page at in every process, the same on all three
-/// architectures: `address_space_layout::CURRENT_CPU_PAGE_VIRTUAL_ADDRESS`, the last page of `PROCESS_PAGES`. One
+/// architectures: `moho_abi::layout::CURRENT_CPU_PAGE_VIRTUAL_ADDRESS`, the last page of `PROCESS_PAGES`. One
 /// page above the stack's top page, it shares the stack's three upper-level page tables, so the
 /// mapping costs only its leaf entry; a page alone in its tables costs a table frame at each level
 /// on every spawn.
 ///
 /// Name: ratified 2026-11-19 (UTC). The page-contract family's name for the page's fixed address.
-pub const PAGE_VIRTUAL_ADDRESS: u64 = address_space_layout::CURRENT_CPU_PAGE_VIRTUAL_ADDRESS;
+pub const PAGE_VIRTUAL_ADDRESS: u64 = moho_abi::layout::CURRENT_CPU_PAGE_VIRTUAL_ADDRESS;
 
 /// Build a fresh page's bytes: the magic, and [`UNSCHEDULED`] for a thread that has not run yet,
 /// with no allowance and no tick. The kernel writes this into a zeroed frame before mapping it
@@ -518,14 +518,14 @@ mod tests {
         assert_eq!(thread_page_virtual_address(0), Some(PAGE_VIRTUAL_ADDRESS));
         for k in 0..THREAD_PAGE_SLOTS {
             let virtual_address = thread_page_virtual_address(k).unwrap();
-            assert!(address_space_layout::PROCESS_PAGES.contains(virtual_address));
+            assert!(moho_abi::layout::PROCESS_PAGES.contains(virtual_address));
         }
         assert_eq!(thread_page_virtual_address(THREAD_PAGE_SLOTS), None);
         assert_eq!(THREAD_PAGE_SLOTS, 16);
         // One page apart, so no two threads share a slot's page.
         assert_eq!(
             thread_page_virtual_address(1),
-            Some(PAGE_VIRTUAL_ADDRESS - address_space_layout::PAGE_BYTES)
+            Some(PAGE_VIRTUAL_ADDRESS - moho_abi::layout::PAGE_BYTES)
         );
     }
 
@@ -561,10 +561,10 @@ mod tests {
     #[allow(clippy::assertions_on_constants)]
     fn the_page_shares_the_stacks_last_level_table() {
         assert_eq!(PAGE_VIRTUAL_ADDRESS % 4096, 0);
-        assert!(address_space_layout::PROCESS_PAGES.contains(PAGE_VIRTUAL_ADDRESS));
+        assert!(moho_abi::layout::PROCESS_PAGES.contains(PAGE_VIRTUAL_ADDRESS));
         assert_eq!(
             PAGE_VIRTUAL_ADDRESS >> 21,
-            address_space_layout::STACK_TOP_PAGE_VIRTUAL_ADDRESS >> 21,
+            moho_abi::layout::STACK_TOP_PAGE_VIRTUAL_ADDRESS >> 21,
             "not in the stack's 2 MiB, so the mapping buys an L3 of its own"
         );
     }

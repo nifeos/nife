@@ -47,6 +47,9 @@ pub const MAXIMUM_CONTEXT_HARTS: usize = crate::riscv64::MAXIMUM_HARTS;
 pub const SUPERVISOR_EXTERNAL_INTERRUPT: u32 = 9;
 
 /// **Each hart's S-mode PLIC context**, as the device tree lays it out.
+///
+/// Name: provisional, minted 2026-08-14 (UTC) with the `plic` module, whose block gives the
+/// reasoning.
 #[derive(Copy, Clone, PartialEq, Eq, Debug)]
 pub struct PlicContexts {
     /// `s[hart]` is hart `hart`'s S-mode context number, or `None` when the tree named none

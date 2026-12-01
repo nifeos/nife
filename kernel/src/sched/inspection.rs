@@ -413,7 +413,8 @@ pub(crate) fn scan_live_thread_stacks() {
 }
 
 /// Print every thread's scheduler state, every rendezvous and notification with a waiter, and every
-/// online core, for diagnosing a hang. Used by the test watchdog and after a budget-expired panic.
+/// online core, for diagnosing a hang. Used by the test watchdog, after a budget-expired panic, and
+/// by every build's stall report (`stall_report`).
 /// What each field can claim is in nifeos/record:notes/scheduler/thread-dump.md.
 ///
 /// Each kind of line is printed by its own function, so this frame holds no formatting arguments
@@ -421,7 +422,6 @@ pub(crate) fn scan_live_thread_stacks() {
 /// deepest point of a kernel thread stack, and `script/stack-depth-check` counts it there.
 ///
 /// Context: takes `IPC_TABLES`, which is free when the hang is a blocked thread.
-#[cfg_attr(not(feature = "system_tests"), allow(dead_code))]
 pub fn dump_threads() {
     let mut guard = IPC_TABLES.lock();
     let Some(sched) = guard.as_mut() else {

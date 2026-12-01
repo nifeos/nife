@@ -16,7 +16,8 @@ use super::*;
 /// after. In the scratch family of [`RNG_DMA_PEEK_VA`], and inside the image staging window
 /// (`image_request`), which is why [`Devices::read`] must unmap it: a page left here makes every
 /// image longer than three MiB fail to stage.
-const BOOT_INFORMATION_PEEK_VIRTUAL_ADDRESS: u64 = address_space_layout::pair_page(0x0fb0_0000);
+const BOOT_INFORMATION_PEEK_VIRTUAL_ADDRESS: u64 =
+    moho_abi::layout::PAIR_PAGES.page(0x0fb0_0000).start();
 
 /// **Every device the boot information page names**, as the slots its capabilities landed in.
 /// A virtio trio is `[transport, interrupt, DMA]`, in `boot_information_contract::Role`'s order.

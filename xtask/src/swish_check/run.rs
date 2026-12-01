@@ -32,7 +32,20 @@ pub(super) enum Probe {
     ///
     /// Name: provisional, minted 2026-11-29 (UTC) by lane/811-supervision-on-boot.
     FileServiceRestart,
+    /// `--lost-reschedule`: the kernel loses every reschedule owed to one core (its
+    /// `lost_reschedule_test` feature), and the boot must print the stall report and the thread
+    /// dump within [`LOST_RESCHEDULE_REPORT_SECONDS`] of the first one lost (milestone 1192 (a
+    /// lost reschedule in a release image reports itself)). One boot, nothing typed: the stranded
+    /// thread may be one the prompt needs.
+    ///
+    /// Name: provisional (milestone 1192's lane, 2026-11-30 UTC).
+    LostReschedule,
 }
+
+/// How long after the first lost reschedule the stall report must print, in seconds: the kernel's
+/// `sched::stall_report::LIMIT_MILLISECONDS` plus the ticks a loaded TCG host can fall behind.
+/// Kept in step with that constant by hand; the probe prints the time it measured.
+pub(super) const LOST_RESCHEDULE_REPORT_SECONDS: u64 = 10 + 20;
 
 /// The pause before Enter under `--input-race`, in ms: well inside the driver's 200 ms hold.
 pub(super) const INPUT_RACE_ENTER_PAUSE_MILLISECONDS: u64 = 50;
@@ -44,6 +57,7 @@ const PROBES: &[(&str, Probe)] = &[
     ("--panic-probe", Probe::Panic),
     ("--input-race", Probe::InputRace),
     ("--file-service-restart", Probe::FileServiceRestart),
+    ("--lost-reschedule", Probe::LostReschedule),
 ];
 
 /// Every word `swish-check` reads; any other is refused. `--graphical` and `--graphical-serial`
@@ -56,6 +70,7 @@ const SWISH_CHECK_FLAGS: &[Flag] = &[
     Flag::Switch("--panic-probe"),
     Flag::Switch("--input-race"),
     Flag::Switch("--file-service-restart"),
+    Flag::Switch("--lost-reschedule"),
     Flag::Switch("--graphical"),
     Flag::Switch("--graphical-serial"),
 ];
@@ -73,6 +88,7 @@ pub(super) fn probe_features() -> &'static str {
         Probe::Flood => "console_flood",
         Probe::FloodDetached => "console_flood,kernel_log_detached",
         Probe::Panic => "kernel_log_panic_probe",
+        Probe::LostReschedule => "lost_reschedule_test",
         Probe::InputRace | Probe::FileServiceRestart => "",
     }
 }

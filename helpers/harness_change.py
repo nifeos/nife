@@ -42,6 +42,12 @@ in the queue; only verify.yml's jobs take this answer.
 A change to a function a harness calls, and not to the harness, does not count, nor does a new
 dependency the harness's crate takes. Either can grow a proof's formula. The rule follows the
 ruling's words; the merge group still proves every such change before it merges.
+
+Nor does a change to a file every Kani cargo parses before it proves anything: `.cargo/config.toml`,
+`rust-toolchain.toml` or a manifest. Kani runs its own pinned nightlies, older than this tree's, so
+a key the tree's cargo accepts can stop every proof job. #4259 met it: `[profile.release]
+trim-paths` passed its pull request and failed every Kani shard in the merge group. Asking each
+Kani cargo to parse the configuration would take seconds on a pull request.
 """
 
 import collections

@@ -17,7 +17,7 @@ use super::*;
 /// [`DIRECT_MEMORY_ACCESS_REGION_BASE_PHYSICAL_ADDRESS_WORD_OFFSET`] back out, as
 /// [`RNG_DMA_PEEK_VA`] does for entropy's.
 const DISK_DIRECT_MEMORY_ACCESS_PEEK_VIRTUAL_ADDRESS: u64 =
-    address_space_layout::pair_page(0x0fa0_0000);
+    moho_abi::layout::PAIR_PAGES.page(0x0fa0_0000).start();
 
 /// `block_driver`'s block-server role. Must match `components/src/block_driver.rs`'s
 /// `VIRTUAL_IO_BLK_SERVER`.
@@ -26,16 +26,17 @@ const BLOCK_SERVER_ROLE: u64 = 32;
 /// Where `block_driver` maps its DMA run. Must match `components/src/block_driver_roles.rs`'s
 /// `DIRECT_MEMORY_ACCESS_BASE_VIRTUAL_ADDRESS`.
 const BLOCK_DRIVER_DIRECT_MEMORY_ACCESS_VIRTUAL_ADDRESS: u64 =
-    address_space_layout::pair_page(0x0090_0000);
+    moho_abi::layout::PAIR_PAGES.page(0x0090_0000).start();
 
 /// Where `redoxfs_server` maps the block channel, the client-window pool above it, and the clock
 /// page. Must match `redoxfs_server/src/bin/redoxfs_server.rs`'s `BLK_PAGE`, `FILE_PAGE` and
 /// `CLOCK_VA`.
 pub(super) const BLOCK_CHANNEL_VIRTUAL_ADDRESS: u64 =
-    address_space_layout::service_window(0x5000_0000);
+    moho_abi::layout::SERVICE_WINDOWS.page(0x5000_0000).start();
 pub(super) const FILE_CHANNEL_VIRTUAL_ADDRESS: u64 =
     BLOCK_CHANNEL_VIRTUAL_ADDRESS + file_system_contract::block::MAXIMUM_TRANSFER_BYTES as u64;
-const FILE_SYSTEM_CLOCK_VIRTUAL_ADDRESS: u64 = address_space_layout::pair_page(0x00c0_0000);
+const FILE_SYSTEM_CLOCK_VIRTUAL_ADDRESS: u64 =
+    moho_abi::layout::PAIR_PAGES.page(0x00c0_0000).start();
 
 /// `redoxfs_server`'s heap, which it retypes from its own region. Must match its `HEAP_MAXIMUM`.
 const FILE_SYSTEM_HEAP_PAGES: u64 = 8 * 1024 * 1024 / process_builder::PAGE;
