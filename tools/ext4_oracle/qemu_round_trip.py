@@ -104,7 +104,7 @@ def debugfs(image, request):
 
 
 def present(image, path):
-    """Does `path` name an inode on the volume? `debugfs stat` says so on stderr when it does not."""
+    """Does `path` name an inode on the volume? `debugfs stat` says so when it does not."""
     done = subprocess.run(['debugfs', '-R', f'stat /{path}', image], capture_output=True,
                           text=True, env=borg.ENVIRONMENT)
     return 'File not found' not in done.stderr and done.returncode == 0
@@ -121,9 +121,9 @@ def judge(work, source, repository, image):
         with open(os.path.join(back, path), 'rb') as f:
             if f.read() != borg.stream(seed, length):
                 sys.exit(f'qemu_round_trip.py: /{path} does not hold what the guest wrote')
-    if sorted(os.listdir(os.path.join(back, 'scratch'))) != [os.path.basename(RENAMED_TO)]:
-        sys.exit(f'qemu_round_trip.py: scratch/ holds {sorted(os.listdir(os.path.join(back, "scratch")))}, '
-                 f'not the renamed file alone')
+    scratch = sorted(os.listdir(os.path.join(back, 'scratch')))
+    if scratch != [os.path.basename(RENAMED_TO)]:
+        sys.exit(f'qemu_round_trip.py: scratch/ holds {scratch}, not the renamed file alone')
     for gone in (RENAMED_FROM, REMOVED[0], REMOVED_DIRECTORY):
         if present(image, gone):
             sys.exit(f'qemu_round_trip.py: /{gone} is still on the volume')
