@@ -266,14 +266,13 @@ pub enum PageUse {
 /// `#[derive(Clone)]` or a `pub` field would hand the kernel back a right to free pages the table
 /// no longer knows it gave out. The repository's lint pins this module's public items; these pin field
 /// visibility and the missing traits, each by its error code, since a bare `compile_fail` passes
-/// on any failure, a typo included. Private fields: a caller cannot build its own claim.
+/// on any failure, a typo included. Private fields: a caller cannot build its own claim. A claim
+/// cannot be duplicated: two claims for one region is two callers in the free loop.
 ///
 /// ```compile_fail,E0451
 /// let claim = memory_regions::DestroyClaim { base_page: 0, pages: 4, parent: memory_regions::NO_PARENT, is_root: true };
 /// let _ = claim.pages();
 /// ```
-///
-/// A claim cannot be duplicated: two claims for one region is two callers in the free loop.
 ///
 /// ```compile_fail,E0599
 /// let mut table = memory_regions::RegionTable::<2>::new();
@@ -290,6 +289,8 @@ pub enum PageUse {
 /// assert_eq!(claim.pages(), 4);
 /// assert!(claim.is_root());
 /// ```
+///
+/// Name: provisional, minted 2026-09-24 (UTC) with the `table` module.
 #[derive(Debug, PartialEq, Eq)]
 #[must_use = "a claim that is dropped without being spent leaks the region's pages"]
 pub struct DestroyClaim {
@@ -349,6 +350,8 @@ impl DestroyClaim {
 /// let claim = table.claim_for_destroy(root).expect("no children left");
 /// assert!(claim.is_root(), "a created region frees to the allocator");
 /// ```
+///
+/// Name: provisional, minted 2026-09-24 (UTC) with the `table` module.
 pub struct RegionTable<const N: usize> {
     table: generational_table::Table<Region, N>,
 }
@@ -401,6 +404,8 @@ impl<const N: usize> RegionTable<N> {
     ///
     /// This is the table half of the kernel's `create`; the allocation itself is the kernel's,
     /// because a crate that can be model-checked cannot also own a physical allocator.
+    ///
+    /// Name: provisional, minted 2026-09-24 (UTC) with the `table` module.
     pub fn insert_root(&mut self, base_page: u64, pages: u64) -> Option<RegionName> {
         self.insert_root_with_ceilings(base_page, pages, Ceilings::UNLIMITED)
     }
@@ -768,6 +773,8 @@ impl<const N: usize> RegionTable<N> {
     /// assert!(table.claim_for_destroy(r).is_some());
     /// assert!(table.claim_for_destroy(r).is_none(), "the name stopped resolving at the first claim");
     /// ```
+    ///
+    /// Name: provisional, minted 2026-09-24 (UTC) with the `table` module.
     pub fn claim_for_destroy(&mut self, name: RegionName) -> Option<DestroyClaim> {
         let r = self.table.get(name)?;
         let is_root = r.parent == NO_PARENT;
@@ -828,6 +835,8 @@ impl<const N: usize> RegionTable<N> {
     ///
     /// # BUGS
     /// - A hole under a live child is not reused while that child lives.
+    ///
+    /// Name: provisional, minted 2026-09-24 (UTC) with the `table` module.
     pub fn return_to_parent(&mut self, claim: DestroyClaim) {
         if claim.is_root {
             return;

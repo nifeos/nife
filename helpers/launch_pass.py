@@ -48,8 +48,10 @@ a crash.
 from __future__ import annotations
 
 import argparse
+import contextlib
 import datetime
 import hashlib
+import io
 import json
 import os
 import re
@@ -783,6 +785,20 @@ def selftest_clean_record(tree, tmp, commit):
 
 
 def selftest():
+    """The cases below, with the messages they provoke on purpose held back unless one fails.
+
+    The cases print the launcher's real stop lines (`stopped: the launcher died ...`), and in a
+    lint log that passes this section they read as the failure of whichever section did fail."""
+    caught = io.StringIO()
+    try:
+        with contextlib.redirect_stderr(caught):
+            return selftest_cases()
+    except BaseException:
+        sys.stderr.write(caught.getvalue())
+        raise
+
+
+def selftest_cases():
     real_tree = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
     selftest_real_prompt(real_tree)
     with tempfile.TemporaryDirectory() as tmp:

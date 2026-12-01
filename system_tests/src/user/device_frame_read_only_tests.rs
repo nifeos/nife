@@ -33,7 +33,7 @@ fn call(slot: u64, method: u64, a0: u64, a1: u64, a2: u64) -> Result<i64, Error>
 }
 
 /// Where the device page goes, clear of the reader's code and stack.
-const VA: u64 = address_space_layout::pair_page(0x0060_0000);
+const VA: u64 = moho_abi::layout::PAIR_PAGES.page(0x0060_0000).start();
 /// What the test writes into the frame first, through the direct map.
 const SENTINEL: u64 = 0x1181_0000_5eed_0001;
 

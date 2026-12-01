@@ -10,14 +10,14 @@
 //!
 //! Name: provisional.
 
-use address_space_layout::pair_page;
 use designware_inter_integrated_circuit::Timing;
+use moho_abi::layout::PAIR_PAGES;
 use startup_page_contract::WindowKind;
 
 /// Where the starter maps the I2C controller's register page, device-typed.
 ///
 /// Name: provisional.
-pub const CONTROLLER_VIRTUAL_ADDRESS: u64 = pair_page(0x0061_0000);
+pub const CONTROLLER_VIRTUAL_ADDRESS: u64 = PAIR_PAGES.page(0x0061_0000).start();
 
 /// [`CONTROLLER_VIRTUAL_ADDRESS`]'s entry on the startup page.
 ///

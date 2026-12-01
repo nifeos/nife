@@ -101,8 +101,8 @@ pub fn build_child_space(
         lo = lo.min(start);
         hi = hi.max(end);
     }
-    if address_space_layout::check_image(lo, hi).is_err()
-        || endow.stack_pages > address_space_layout::MAXIMUM_STACK_PAGES
+    if moho_abi::layout::check_image(lo, hi).is_err()
+        || endow.stack_pages > moho_abi::layout::MAXIMUM_STACK_PAGES
     {
         return Err(());
     }
