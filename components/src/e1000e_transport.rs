@@ -37,6 +37,7 @@ use e1000e::{
     DataPlane, DirectMemoryAccessRegion, Hardware, MAXIMUM_FRAME_BYTES, RECEIVE_QUEUE_PAGE,
     StartError, TAIL_IN_PAGE, TRANSMIT_QUEUE_PAGE, Tails, layout,
 };
+use memory_address_kinds::VirtualDeviceAddress;
 use startup_page_contract::StartupWindow;
 use user_mode_runtime::mapped_window::{MappedWindow, PAGE_BYTES, doorbell_barrier};
 
@@ -106,7 +107,7 @@ fn mapped(window: &StartupWindow) -> MappedWindow {
 /// The region, through its window: every offset bounds-checked by `MappedWindow`. Its bus address
 /// is the physical base the kernel handed over.
 struct Plane {
-    bus_address: u64,
+    bus_address: VirtualDeviceAddress,
 }
 
 // SAFETY: the four promises `DirectMemoryAccessRegion` asks for, each the kernel's
@@ -121,7 +122,7 @@ struct Plane {
 //    while this process lives.
 // 4. The mapping lasts for the life of the process, and the region for the life of the boot.
 unsafe impl DirectMemoryAccessRegion for Plane {
-    fn bus_address(&self) -> u64 {
+    fn direct_memory_access_bus_address(&self) -> VirtualDeviceAddress {
         self.bus_address
     }
     fn read_u64(&self, off: u64) -> u64 {
@@ -210,7 +211,7 @@ impl GigabitNic {
     /// [`StartError`] when the device is already running or its bus mastering is disabled.
     pub fn bring_up(handoff: Handoff) -> Result<GigabitNic, StartError> {
         let region = Plane {
-            bus_address: handoff.data_plane_physical_address,
+            bus_address: VirtualDeviceAddress::new(handoff.data_plane_physical_address),
         };
         // The kernel's handoff refuses a zero or unaligned base, and allocated the region, so it
         // never runs past the top of the address space, which is all `new` panics on.

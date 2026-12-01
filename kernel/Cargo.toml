@@ -188,7 +188,10 @@ pci_configuration_space = { version = "0.1.0", git = "https://github.com/partsfo
 # The `e1000e` NIC family's register map, descriptors and ring logic (milestone 494 (a driver for the
 # network card a PC actually has)): the kernel resets the device and programs the rings' bases from
 # it. The `Handoff` it gives `net_stack` is `driver_process_contract`'s. Same split as `pci` above.
-e1000e = { version = "0.1.0-pre.5", git = "https://github.com/partsfoundry/e1000e", rev = "dc68e7bd4072e04bfed399f8b22f69f9fe3341e0" }
+e1000e = { version = "0.1.0-pre.5", git = "https://github.com/partsfoundry/e1000e", rev = "825c82306f0113b2c58f576a7ba2e0af93ac4f51" }
+# The bus address the device crates (`e1000e`, `designware_ethernet`) ask a DMA region for: one
+# type, so a processor or physical address cannot stand in for it.
+memory_address_kinds = { version = "0.1.0", git = "https://github.com/partsfoundry/memory_address_kinds", rev = "15bc377ed2e6abf1d6ecefaaddfb3003a3a23f90" }
 # The xHCI half of the USB keyboard (milestone 242 (USB host and HID)): the register window the
 # driver is mapped and the handoff it is spawned with. The kernel's extensible_host_controller_interface
 # module is its volatile half, the same split as `pci` above. The window, the
