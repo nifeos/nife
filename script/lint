@@ -3960,12 +3960,13 @@ echo "==> format values move with their version constants"
 python3 helpers/format_values_check.py --selftest
 python3 helpers/format_values_check.py
 
-# Every program of the first cut declares, in its `carry_interfaces!` list, exactly the versioned
+# Every program a spawn can receive as bytes (the first cut, every package recipe's program, the
+# programs seeded to run by path) declares, in its `carry_interfaces!` list, exactly the versioned
 # interfaces its dependency graph links (milestone 956 (the linked interfaces carry checkable
 # versions), condition 4 of milestone 756 (`process-tools`, `core-tools` and `disk-tools` are the
-# first code to leave this repository)). The list is
-# written by hand, and this is what keeps it from drifting from the graph.
-echo "==> the first cut's programs declare what they link"
+# first code to leave this repository)). The list is written by hand, and this is what keeps it
+# from drifting from the graph, and a new fixture from shipping without one.
+echo "==> the programs run as bytes declare what they link"
 # lint-scope: both
 python3 helpers/interface_declarations_check.py --selftest
 python3 helpers/interface_declarations_check.py

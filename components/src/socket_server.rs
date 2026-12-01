@@ -116,12 +116,13 @@ fn serve_designware(role: u64, direct_memory_access_phys: u64, a2: u64) -> ! {
         send(REPORT, BAD_HANDOFF, 0, 0);
         user_mode_runtime::exit();
     };
-    server(
-        Nic::new(NicTransport::DesignWare(
-            designware_ethernet_transport::DesignWareNic::bring_up(handoff),
-        )),
-        a2,
-    )
+    // The control process left the controller configured for this region, so a refusal is the
+    // kernel's bug, and a stack with no running NIC has nothing to serve.
+    let nic = match designware_ethernet_transport::DesignWareNic::bring_up(handoff) {
+        Ok(nic) => nic,
+        Err(why) => panic!("the DesignWare data plane did not start: {why:?}"),
+    };
+    server(Nic::new(NicTransport::DesignWare(nic)), a2)
 }
 
 /// The net server: bring the NIC up, run DHCP, then serve the socket contract.

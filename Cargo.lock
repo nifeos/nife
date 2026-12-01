@@ -259,6 +259,7 @@ dependencies = [
  "machine_discovery",
  "machine_statistics_contract",
  "measured_boot",
+ "memory_address_kinds",
  "memory_region_heap",
  "moho_abi",
  "network_stack",
@@ -413,8 +414,11 @@ dependencies = [
 
 [[package]]
 name = "designware_ethernet"
-version = "0.1.0-pre.1"
-source = "git+https://github.com/partsfoundry/designware_ethernet?rev=b2b72ce0531b10b0ab3a1c90d84008b043e19138#b2b72ce0531b10b0ab3a1c90d84008b043e19138"
+version = "0.1.0-pre.2"
+source = "git+https://github.com/partsfoundry/designware_ethernet?rev=1495f95a86f73ead1dd40efe23ae2a9218bb2381#1495f95a86f73ead1dd40efe23ae2a9218bb2381"
+dependencies = [
+ "memory_address_kinds",
+]
 
 [[package]]
 name = "designware_inter_integrated_circuit"
@@ -428,7 +432,7 @@ source = "git+https://github.com/partsfoundry/designware_mobile_storage?rev=f52f
 [[package]]
 name = "device_tree_blob"
 version = "0.1.0"
-source = "git+https://github.com/partsfoundry/device_tree_blob?rev=96ad52af96e38e38577f91a787f53b789dbdda4f#96ad52af96e38e38577f91a787f53b789dbdda4f"
+source = "git+https://github.com/partsfoundry/device_tree_blob?rev=1998af7762d1958f3bac80764f00b21d39e27a59#1998af7762d1958f3bac80764f00b21d39e27a59"
 
 [[package]]
 name = "device_tree_patch"
@@ -508,7 +512,10 @@ dependencies = [
 [[package]]
 name = "e1000e"
 version = "0.1.0-pre.5"
-source = "git+https://github.com/partsfoundry/e1000e?rev=dc68e7bd4072e04bfed399f8b22f69f9fe3341e0#dc68e7bd4072e04bfed399f8b22f69f9fe3341e0"
+source = "git+https://github.com/partsfoundry/e1000e?rev=825c82306f0113b2c58f576a7ba2e0af93ac4f51#825c82306f0113b2c58f576a7ba2e0af93ac4f51"
+dependencies = [
+ "memory_address_kinds",
+]
 
 [[package]]
 name = "entropy_contract"
@@ -584,6 +591,7 @@ dependencies = [
  "compositor",
  "confined_system_call_fuzzer_contract",
  "coremark",
+ "counter_frequency_contract",
  "credential_contract",
  "current_cpu_contract",
  "domain_name_resolution_contract",
@@ -596,6 +604,7 @@ dependencies = [
  "graphics_contract",
  "hot_swap_contract",
  "hot_swap_server",
+ "interfaces_note",
  "job_mix",
  "loaded_image_check",
  "login_contract",
@@ -605,6 +614,7 @@ dependencies = [
  "nifefs",
  "primitive_benchmark_contract",
  "process_builder",
+ "program_argument_contract",
  "program_table",
  "soak_page",
  "socket_contract",
@@ -922,6 +932,7 @@ dependencies = [
  "machine_statistics_contract",
  "master_boot_record",
  "measured_boot",
+ "memory_address_kinds",
  "memory_corruption_canary_gate",
  "memory_regions",
  "minicov",
@@ -1064,6 +1075,11 @@ name = "memchr"
 version = "2.8.3"
 source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "cf8baf1c55e62ffcace7a9f06f4bd9cd3f0c4beb022d3b367256b91b87513d98"
+
+[[package]]
+name = "memory_address_kinds"
+version = "0.1.0"
+source = "git+https://github.com/partsfoundry/memory_address_kinds?rev=15bc377ed2e6abf1d6ecefaaddfb3003a3a23f90#15bc377ed2e6abf1d6ecefaaddfb3003a3a23f90"
 
 [[package]]
 name = "memory_corruption_canary_gate"

@@ -166,10 +166,7 @@ pub fn discover(tree: &DeviceTreeBlob<'_>, number: PortNumber) -> Result<Option<
         PortNumber::Zero => 0,
         PortNumber::One => 1,
     }];
-    let mut regions = [Region {
-        start: 0,
-        size_bytes: 0,
-    }; 2];
+    let mut regions = [Region::new(0, 0); 2];
     let found = tree.node_register_regions(name, &mut regions)?;
     if found == 0 {
         return Ok(None);
@@ -200,14 +197,8 @@ mod tests {
     #[allow(clippy::type_complexity)]
     fn mainline_port_1() -> (Vec<Region>, Vec<u8>, Vec<u8>, Vec<u8>, Vec<u8>) {
         let regions = vec![
-            Region {
-                start: 0x9_c000_0000,
-                size_bytes: 0x100_0000,
-            },
-            Region {
-                start: 0x2c00_0000,
-                size_bytes: 0x10_0000,
-            },
+            Region::new(0x9_c000_0000, 0x100_0000),
+            Region::new(0x2c00_0000, 0x10_0000),
         ];
         let ranges = cells(&[
             0x8200_0000,

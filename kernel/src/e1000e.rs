@@ -22,6 +22,7 @@
 use core::sync::atomic::{AtomicU64, Ordering};
 
 use e1000e::{layout, registers};
+use memory_address_kinds::VirtualDeviceAddress;
 
 use crate::arch::mmu;
 
@@ -69,7 +70,7 @@ const fn advertised_speeds(
 ) -> ::e1000e::platform_controller_hub::sequence::AdvertisedSpeeds {
     use ::e1000e::platform_controller_hub::sequence::AdvertisedSpeeds;
     match megabits_per_second {
-        None => AdvertisedSpeeds::Every,
+        None => AdvertisedSpeeds::All,
         Some(v) => match v.as_bytes() {
             b"100" => AdvertisedSpeeds::HundredMegabitsPerSecondOnly,
             b"10" => AdvertisedSpeeds::TenMegabitsPerSecondOnly,
@@ -434,7 +435,7 @@ fn wait_for_link_checking_it(hw: &mut Bar<'_>) -> bool {
         let up = hw.c.r(registers::DEVICE_STATUS_REGISTER) & ::e1000e::DEVICE_STATUS_LINK_UP != 0;
         let now = crate::arch::timer::now();
         if up && !matches!(last, LinkReport::Up { .. }) {
-            watch.link_status_changed();
+            watch.note_link_status_change();
         }
         if up || now >= next_check {
             next_check = now + interval;
@@ -585,8 +586,8 @@ impl Region {
 //    until `zero` runs after the flush.
 // 4. The region is never freed once allocated (this file's `BUGS`), and the direct map is permanent.
 unsafe impl ::e1000e::DirectMemoryAccessRegion for Region {
-    fn bus_address(&self) -> u64 {
-        self.0
+    fn direct_memory_access_bus_address(&self) -> VirtualDeviceAddress {
+        VirtualDeviceAddress::new(self.0)
     }
     fn read_u64(&self, offset: u64) -> u64 {
         // SAFETY: `at` keeps the eight bytes inside the region, in the direct map; every offset

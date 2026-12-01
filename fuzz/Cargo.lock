@@ -169,13 +169,16 @@ dependencies = [
 
 [[package]]
 name = "designware_ethernet"
-version = "0.1.0-pre.1"
-source = "git+https://github.com/partsfoundry/designware_ethernet?rev=b2b72ce0531b10b0ab3a1c90d84008b043e19138#b2b72ce0531b10b0ab3a1c90d84008b043e19138"
+version = "0.1.0-pre.2"
+source = "git+https://github.com/partsfoundry/designware_ethernet?rev=1495f95a86f73ead1dd40efe23ae2a9218bb2381#1495f95a86f73ead1dd40efe23ae2a9218bb2381"
+dependencies = [
+ "memory_address_kinds",
+]
 
 [[package]]
 name = "device_tree_blob"
 version = "0.1.0"
-source = "git+https://github.com/partsfoundry/device_tree_blob?rev=96ad52af96e38e38577f91a787f53b789dbdda4f#96ad52af96e38e38577f91a787f53b789dbdda4f"
+source = "git+https://github.com/partsfoundry/device_tree_blob?rev=1998af7762d1958f3bac80764f00b21d39e27a59#1998af7762d1958f3bac80764f00b21d39e27a59"
 
 [[package]]
 name = "device_tree_patch"
@@ -511,6 +514,11 @@ name = "memchr"
 version = "2.8.3"
 source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "cf8baf1c55e62ffcace7a9f06f4bd9cd3f0c4beb022d3b367256b91b87513d98"
+
+[[package]]
+name = "memory_address_kinds"
+version = "0.1.0"
+source = "git+https://github.com/partsfoundry/memory_address_kinds?rev=15bc377ed2e6abf1d6ecefaaddfb3003a3a23f90#15bc377ed2e6abf1d6ecefaaddfb3003a3a23f90"
 
 [[package]]
 name = "memory_region_heap"

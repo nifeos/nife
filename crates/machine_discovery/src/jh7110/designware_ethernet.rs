@@ -112,12 +112,12 @@ pub(crate) const ALWAYS_ON_SYSTEM_CONTROLLER_SIZE_BYTES: u64 = 0x1000;
 /// as the driver crate spelled it. calef has not named it.
 #[doc(alias = "aon")]
 pub const COMPATIBLE_ALWAYS_ON_SYSTEM_CONTROLLER: &[u8] = b"starfive,jh7110-aon-syscon";
-/// The vendor's node name for it, a prefix that matches `aon_syscon@17010000`.
+/// The vendor's node name for it, which names `aon_syscon@17010000`.
 ///
 /// Name: provisional, minted 2026-11-19 (UTC) by lane jh7110-glue-leaves-designware-crates,
 /// as the driver crate spelled it. calef has not named it.
 #[doc(alias = "aon")]
-pub const ALWAYS_ON_SYSTEM_CONTROLLER_NODE: &[u8] = b"aon_syscon@";
+pub const ALWAYS_ON_SYSTEM_CONTROLLER_NODE: &[u8] = b"aon_syscon";
 /// The always-on system controller register holding `gmac0`'s interface select, at byte
 /// offset `0xc` of the controller: mainline's `<&aon_syscon 0xc 0x12>` second cell, the vendor's
 /// `AON_SYSCFG_12`.
@@ -398,10 +398,7 @@ impl SystemController {
 /// calef has not ruled on it.
 pub fn discover(tree: &DeviceTreeBlob<'_>) -> Result<Option<Discovered>, Error> {
     for compatible in COMPATIBLES {
-        let mut regions = [Region {
-            start: 0,
-            size_bytes: 0,
-        }; 1];
+        let mut regions = [Region::new(0, 0); 1];
         if tree.node_register_regions_compatible(compatible, &mut regions)? == 0 {
             continue;
         }
@@ -437,10 +434,7 @@ pub fn discover(tree: &DeviceTreeBlob<'_>) -> Result<Option<Discovered>, Error> 
 /// Name: recorded (milestone 53), which wrote it as
 /// `designware_ethernet::jh7110::discover_aon_syscon`. calef has not ruled on it.
 pub fn discover_aon_syscon(tree: &DeviceTreeBlob<'_>) -> Result<SystemController, Error> {
-    let mut regions = [Region {
-        start: 0,
-        size_bytes: 0,
-    }; 1];
+    let mut regions = [Region::new(0, 0); 1];
     if tree
         .node_register_regions_compatible(COMPATIBLE_ALWAYS_ON_SYSTEM_CONTROLLER, &mut regions)?
         == 1
