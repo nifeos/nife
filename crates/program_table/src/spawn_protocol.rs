@@ -1216,6 +1216,17 @@ mod tests {
         assert_eq!(reaped(6, 9), (6, 9, 0));
     }
 
+    /// The interface refusal puts the declared version before the served one: the shell prints
+    /// word 1 as the bytes' version and word 2 as the kernel's, so swapped words would name them
+    /// backwards. A breaking part of 0xFFFF checks the version word is widened, not sign-extended.
+    #[test]
+    fn an_interface_refusal_is_declared_then_served() {
+        assert_eq!(
+            interface_not_served(0xFFFF_0003, 0x0002_0001),
+            (SPAWN_INTERFACE_NOT_SERVED, 0xFFFF_0003, 0x0002_0001)
+        );
+    }
+
     /// **A release names the job, and only a release is one** (milestone 933). Every wiring flag
     /// at once is still a spawn, and a release with a zero label still reads as a release, so the
     /// progenitor's first test of a request never mistakes one for the other.
