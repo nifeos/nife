@@ -71,7 +71,7 @@ the crates the 2026-09-21 triage never reached come first.
 
 7 missed: 1 killed, 6 equivalent.
 
-- Killed: the `NIFE_BOOT` arm of `types::name` (`every_known_type_has_its_name`).
+- Killed: the `MOHO_BOOT` arm of `name` (then `types::name`, now in `moho_partition_types`) (`every_known_type_has_its_name`).
 - Equivalent, by algebra: `ATTR_REQUIRED`'s `1 << 0` against `1 >> 0`.
 - Equivalent, by disjoint bits: the three `|` to `^` in `v4_from_random` (a masked nibble OR a
   constant in the cleared bits) and `try_from_ascii` (`hi << 4` OR a nibble).
