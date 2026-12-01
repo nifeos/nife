@@ -9,7 +9,9 @@ use crate::user::holding::Holding;
 /// Where the driver expects its DMA page. Must match `DIRECT_MEMORY_ACCESS_BASE_VIRTUAL_ADDRESS` in `components/src/block_driver_roles.rs`. The
 /// driver holds no device registers: it drives the device through a `VirtualIo` capability, so it
 /// cannot point the device outside this DMA region.
-const DMA_VA: u64 = address_space_layout::pair_page(0x0000_0000_0090_0000);
+const DMA_VA: u64 = moho_abi::layout::PAIR_PAGES
+    .page(0x0000_0000_0090_0000)
+    .start();
 
 const ROLE_VIRTUAL_IO_BLK: u64 = 3;
 /// The write-path roles (milestone 32 (a real filesystem) phase 1); must match `block_driver.rs`.
@@ -326,7 +328,9 @@ pub fn start_net_stack(
 /// `components/src/socket_test_client.rs`'s `CATALOGUE_VA`. The one blob is the image's package
 /// catalogue (`package_archive::CATALOG`), handed over as the progenitor's `ChildEndowment::blobs`
 /// does for `login`.
-const NET_CLIENT_CATALOGUE_VA: u64 = address_space_layout::pair_page(0x0000_0000_00C0_0000);
+const NET_CLIENT_CATALOGUE_VA: u64 = moho_abi::layout::PAIR_PAGES
+    .page(0x0000_0000_00C0_0000)
+    .start();
 
 /// Spawn the net server and a client that fetches a package over plain HTTP from the runners'
 /// package peer, checks it against `catalogue` (mapped into the client read-only), then fetches the

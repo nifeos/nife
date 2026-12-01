@@ -1045,42 +1045,73 @@ const LAUNCH_VOLUME_MEBIBYTES: &str = "16";
 
 /// **Write the launch volume** to `<out>/launch.img`: stage `activation/1` and `activation/current`
 /// in `<out>/launch-tree`, make an empty RedoxFS image with the host tool the swish-check seed uses,
-/// and import the tree into it. `None` after saying what failed.
+/// and `put` each file into it. `None` after saying what failed.
+///
+/// `put` rather than `import`, and a fixed date: the volume ships, so two builds of one commit must
+/// write the same bytes (milestone 1193 (every shipped artifact builds the same bytes twice)).
+/// `import` copies the host's owner, mode, times and directory order into every node, and the
+/// clock would date each one. Under `SOURCE_DATE_EPOCH` the tool dates every node and derives the
+/// volume's id from that one number; it is the caller's value, or 0 when there is none.
 fn write_launch_volume(arch: &str, out: &Path, first_generation: &str) -> Option<PathBuf> {
     let tree = out.join("launch-tree");
-    let activation = tree.join(installed_programs::DIRECTORY);
     let _ = std::fs::remove_dir_all(&tree);
     let mut current = [0u8; 16];
+    let mut name = [0u8; 10];
     let staged = installed_programs::format_current(1, &mut current)
         .map_err(|e| format!("{e:?}"))
         .and_then(|n| {
-            let mut name = [0u8; 10];
-            std::fs::create_dir_all(&activation)
-                .and_then(|()| {
-                    std::fs::write(
-                        activation.join(installed_programs::generation_name(1, &mut name)),
-                        first_generation,
-                    )
+            let generation = installed_programs::generation_name(1, &mut name);
+            let files = [
+                (generation, first_generation.as_bytes()),
+                (installed_programs::CURRENT, &current[..n]),
+            ];
+            std::fs::create_dir_all(&tree).map_err(|e| format!("{}: {e}", tree.display()))?;
+            files
+                .into_iter()
+                .map(|(file, bytes)| {
+                    let host = tree.join(file);
+                    match std::fs::write(&host, bytes) {
+                        Ok(()) => Ok((format!("{}/{file}", installed_programs::DIRECTORY), host)),
+                        Err(e) => Err(format!("{}: {e}", host.display())),
+                    }
                 })
-                .and_then(|()| {
-                    std::fs::write(activation.join(installed_programs::CURRENT), &current[..n])
-                })
-                .map_err(|e| format!("{}: {e}", activation.display()))
+                .collect::<Result<Vec<_>, String>>()
         });
-    if let Err(complaint) = staged {
-        eprintln!("base-image ({arch}): cannot stage the launch volume: {complaint}");
-        return None;
-    }
+    let files = match staged {
+        Ok(files) => files,
+        Err(complaint) => {
+            eprintln!("base-image ({arch}): cannot stage the launch volume: {complaint}");
+            return None;
+        }
+    };
     let volume = out.join(LAUNCH_VOLUME);
     let volume_text = volume.display().to_string();
-    let tree_text = tree.display().to_string();
-    if !(crate::disk::redoxfs_host(&["mkfs", &volume_text, LAUNCH_VOLUME_MEBIBYTES])
-        && crate::disk::redoxfs_host(&["import", &volume_text, &tree_text]))
-    {
+    let written = redoxfs_host_dated(&["mkfs", &volume_text, LAUNCH_VOLUME_MEBIBYTES])
+        && files.iter().all(|(path, host)| {
+            redoxfs_host_dated(&["put", &volume_text, path, &host.display().to_string()])
+        });
+    if !written {
         eprintln!("base-image ({arch}): cannot write the launch volume {volume_text}");
         return None;
     }
     Some(volume)
+}
+
+/// `redoxfs_host` with `SOURCE_DATE_EPOCH` set: the caller's, or 0. See [`write_launch_volume`].
+fn redoxfs_host_dated(args: &[&str]) -> bool {
+    let epoch = std::env::var("SOURCE_DATE_EPOCH").unwrap_or_else(|_| "0".to_string());
+    std::process::Command::new("cargo")
+        .args([
+            "run",
+            "--quiet",
+            "--manifest-path",
+            "tools/redoxfs_host/Cargo.toml",
+            "--",
+        ])
+        .args(args)
+        .env("SOURCE_DATE_EPOCH", epoch)
+        .status()
+        .is_ok_and(|s| s.success())
 }
 
 /// **What one carried program's note asks for**, for the composition to check. A program with no

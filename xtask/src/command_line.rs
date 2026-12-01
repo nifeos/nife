@@ -6,6 +6,7 @@ use super::*;
 
 pub(crate) fn main() -> ExitCode {
     let cmd = std::env::args().nth(1).unwrap_or_default();
+    trim_release_paths();
 
     let ok = match cmd.as_str() {
         "build" => build(),
@@ -209,4 +210,27 @@ pub(crate) fn maybe_hvf() {
         unsafe { std::env::set_var("NIFE_ACCEL", "hvf") };
         eprintln!("--- on the real Apple Silicon core via Hypervisor.framework ---");
     }
+}
+
+/// **A release build that xtask runs carries no path of the machine that built it** (milestone
+/// 1193 (every shipped artifact builds the same bytes twice)). Without it, panic locations and
+/// `file!()` hold the absolute paths of the checkout, of `$CARGO_HOME`'s registry and git
+/// checkouts, and of the toolchain's `rust-src`, so two machines (or two checkouts on one) build
+/// different bytes. cargo's `trim-paths` rewrites them to `/rustc/<hash>/`, `<crate>-<version>/`
+/// and paths relative to the workspace. Every cargo that xtask starts inherits it, the separate
+/// `std` workspaces (`jig`, `mdr`, `redoxfs_server`) included.
+///
+/// An environment variable and not `[profile.release]` in `.cargo/config.toml`, because every cargo
+/// that reads that file parses it: Kani's own pinned nightlies predate `trim-paths`' stabilization
+/// and refuse the whole file. Not `--remap-path-prefix` in `RUSTFLAGS`: cargo hashes those flags,
+/// machine paths and all, into every crate's id, which moves symbol names and function order
+/// (milestone 917 (basalt's packages build reproducibly, and the recipe records each package's
+/// digest)). Release only: a debug build ships nowhere, and its diagnostics keep paths a terminal
+/// can open. `script/build-is-reproducible` fails if any shipped artifact misses it.
+///
+/// BUGS: a bare `cargo build --release` outside xtask keeps machine paths. Nothing ships from one.
+fn trim_release_paths() {
+    // SAFETY: `set_var` is unsafe in edition 2024 because it races other threads. This runs first
+    // in `main`, before xtask starts a thread or a child.
+    unsafe { std::env::set_var("CARGO_PROFILE_RELEASE_TRIM_PATHS", "all") };
 }

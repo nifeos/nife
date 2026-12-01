@@ -185,7 +185,6 @@ fn bring_up_port(
     }
     let region = region()?;
     let mut inputs = Inputs::new(
-        region,
         machine_discovery::jh7110::designware_ethernet::BUS_CONFIGURATION,
         e.port.physical_layer_device_bus_address,
         e.port.physical_layer_device,
@@ -196,7 +195,7 @@ fn bring_up_port(
             Some(StationMacAddress::new(octets).ok_or(Error::TreeStationAddressUnusable)?)
         }
     };
-    let control = start_control(e, inputs)?;
+    let control = start_control(e, region, inputs)?;
     r.control = Some(control.0);
     let linked = control.1.map_err(Error::Port)?;
     let account = control.0.account;
@@ -306,16 +305,16 @@ fn control_maps(
 /// on. It holds no capability to any of the pages, so it cannot pass them on.
 fn start_control(
     e: &crate::memory::Jh7110Ethernet,
+    region: u64,
     inputs: Inputs,
 ) -> Result<(ControlReport, Result<bool, port_bring_up::Error>), Error> {
     let [arg0, arg1, arg2] =
-        contract::control_spawn_words(&inputs).ok_or(Error::SettingsUnrepresentable)?;
+        contract::control_spawn_words(region, &inputs).ok_or(Error::SettingsUnrepresentable)?;
     let image =
         crate::user::program("designware_ethernet_control").ok_or(Error::NoControlProgram)?;
     let stack = control_stack()?;
     let base = e.port.registers_physical_address;
     let syscon_page = e.syscon.base_physical_address & !(FRAME_BYTES - 1);
-    let region = inputs.region_physical_address;
     let report = crate::sched::create_rendezvous();
 
     const _: () = assert!(contract::CONTROL_REPORT_SLOT == 0);

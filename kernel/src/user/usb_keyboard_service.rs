@@ -21,10 +21,14 @@ use crate::sched::RendezvousId;
 
 /// Where the driver's register pages are mapped, page `n` of BAR0 at `REGS_VA + n * 4096`. The
 /// driver reads it from the startup page.
-const REGS_VA: u64 = address_space_layout::pair_page(0x0000_0000_0100_0000);
+const REGS_VA: u64 = moho_abi::layout::PAIR_PAGES
+    .page(0x0000_0000_0100_0000)
+    .start();
 
 /// Where the driver's DMA work pages are mapped. The driver reads it from the startup page.
-const DMA_VA: u64 = address_space_layout::pair_page(0x0000_0000_0200_0000);
+const DMA_VA: u64 = moho_abi::layout::PAIR_PAGES
+    .page(0x0000_0000_0200_0000)
+    .start();
 
 /// Stack pages beyond the one every loaded program gets. Enumeration is a call chain six frames
 /// deep, and in a debug build one page overflowed by eight words; three more give it 16 KiB.

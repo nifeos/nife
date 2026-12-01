@@ -59,7 +59,7 @@ pub struct Misfit {
     /// The archive entry's name.
     pub name: String,
     /// Where it falls outside the band.
-    pub placement: address_space_layout::ImagePlacement,
+    pub placement: moho_abi::layout::Error,
 }
 
 impl fmt::Display for Misfit {
@@ -226,7 +226,7 @@ fn programs_fit_the_address_space_map(files: &[(&str, &[u8])]) -> Result<(), Err
         let Some((lo, hi)) = image_span(bytes) else {
             continue;
         };
-        if let Err(placement) = address_space_layout::check_image(lo, hi) {
+        if let Err(placement) = moho_abi::layout::check_image(lo, hi) {
             misfits.push(Misfit {
                 name: String::from(*name),
                 placement,
@@ -243,7 +243,7 @@ fn programs_fit_the_address_space_map(files: &[(&str, &[u8])]) -> Result<(), Err
 /// The page-rounded span of a 64-bit little-endian ELF's `PT_LOAD` segments, or `None` if `bytes`
 /// is not one or has no loadable segment.
 fn image_span(bytes: &[u8]) -> Option<(u64, u64)> {
-    const PAGE: u64 = address_space_layout::PAGE_BYTES;
+    const PAGE: u64 = moho_abi::layout::PAGE_BYTES;
     let u16_at = |o: usize| Some(u16::from_le_bytes(bytes.get(o..o + 2)?.try_into().ok()?));
     let u32_at = |o: usize| Some(u32::from_le_bytes(bytes.get(o..o + 4)?.try_into().ok()?));
     let u64_at = |o: usize| Some(u64::from_le_bytes(bytes.get(o..o + 8)?.try_into().ok()?));
@@ -300,7 +300,7 @@ mod tests {
         vec![
             (
                 "progenitor",
-                elf_at(address_space_layout::IMAGE_BASE_VIRTUAL_ADDRESS),
+                elf_at(moho_abi::layout::IMAGE_BASE_VIRTUAL_ADDRESS),
             ),
             ("jig", b"jig".to_vec()),
             ("mdr", b"mdr".to_vec()),
@@ -373,13 +373,13 @@ mod tests {
     /// `mkfs` was, is named.
     #[test]
     fn an_archive_program_outside_the_image_band_is_named() {
-        let good = elf_at(address_space_layout::IMAGE_BASE_VIRTUAL_ADDRESS);
+        let good = elf_at(moho_abi::layout::IMAGE_BASE_VIRTUAL_ADDRESS);
         let mkfs_as_it_was = elf_at(0x20_0000);
         assert_eq!(
             image_span(&good),
             Some((
-                address_space_layout::IMAGE_BASE_VIRTUAL_ADDRESS,
-                address_space_layout::IMAGE_BASE_VIRTUAL_ADDRESS + 0x2000
+                moho_abi::layout::IMAGE_BASE_VIRTUAL_ADDRESS,
+                moho_abi::layout::IMAGE_BASE_VIRTUAL_ADDRESS + 0x2000
             ))
         );
         assert!(
@@ -416,7 +416,7 @@ mod tests {
         else {
             panic!("programs at 0x200000 fit the band");
         };
-        let placement = address_space_layout::check_image(0x20_0000, 0x20_2000).unwrap_err();
+        let placement = moho_abi::layout::check_image(0x20_0000, 0x20_2000).unwrap_err();
         let line = |name: &str| format!("`{name}` does not fit the address-space map: {placement}");
         assert_eq!(
             refusal.to_string(),

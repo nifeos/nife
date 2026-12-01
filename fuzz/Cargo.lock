@@ -3,11 +3,6 @@
 version = 4
 
 [[package]]
-name = "address_space_layout"
-version = "0.1.0"
-source = "git+https://github.com/partsfoundry/address_space_layout?rev=02d497b62915c1fb133ef1de6e76598fa51e67fe#02d497b62915c1fb133ef1de6e76598fa51e67fe"
-
-[[package]]
 name = "aes"
 version = "0.8.4"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -169,13 +164,16 @@ dependencies = [
 name = "current_cpu_contract"
 version = "0.1.0"
 dependencies = [
- "address_space_layout",
+ "moho_abi",
 ]
 
 [[package]]
 name = "designware_ethernet"
-version = "0.1.0-pre.1"
-source = "git+https://github.com/partsfoundry/designware_ethernet?rev=b2b72ce0531b10b0ab3a1c90d84008b043e19138#b2b72ce0531b10b0ab3a1c90d84008b043e19138"
+version = "0.1.0-pre.2"
+source = "git+https://github.com/partsfoundry/designware_ethernet?rev=1495f95a86f73ead1dd40efe23ae2a9218bb2381#1495f95a86f73ead1dd40efe23ae2a9218bb2381"
+dependencies = [
+ "memory_address_kinds",
+]
 
 [[package]]
 name = "device_tree_blob"
@@ -518,10 +516,14 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "cf8baf1c55e62ffcace7a9f06f4bd9cd3f0c4beb022d3b367256b91b87513d98"
 
 [[package]]
+name = "memory_address_kinds"
+version = "0.1.0"
+source = "git+https://github.com/partsfoundry/memory_address_kinds?rev=15bc377ed2e6abf1d6ecefaaddfb3003a3a23f90#15bc377ed2e6abf1d6ecefaaddfb3003a3a23f90"
+
+[[package]]
 name = "memory_region_heap"
 version = "0.1.0"
 dependencies = [
- "address_space_layout",
  "moho_abi",
  "talc",
  "user_mode_runtime",
@@ -530,7 +532,7 @@ dependencies = [
 [[package]]
 name = "moho_abi"
 version = "0.1.0-pre.1"
-source = "git+https://github.com/nifeos/moho_abi?rev=c4032173dfb35e5bc9397c13cecad6307b352aad#c4032173dfb35e5bc9397c13cecad6307b352aad"
+source = "git+https://github.com/nifeos/moho_abi?rev=44998efbfbc189fc563196a497d6d974260a2f9a#44998efbfbc189fc563196a497d6d974260a2f9a"
 
 [[package]]
 name = "nife_partition_types"
@@ -695,12 +697,12 @@ dependencies = [
 name = "redoxfs_server"
 version = "0.1.0"
 dependencies = [
- "address_space_layout",
  "capability_manifest_note",
  "file_system_contract",
  "file_system_fixture",
  "globally_unique_identifier_partition_table",
  "memory_region_heap",
+ "moho_abi",
  "nife_partition_types",
  "redox_syscall",
  "redoxfs",
@@ -920,7 +922,6 @@ checksum = "e6e4313cd5fcd3dad5cafa179702e2b244f760991f45397d14d4ebf38247da75"
 name = "user_mode_runtime"
 version = "0.1.0"
 dependencies = [
- "address_space_layout",
  "clock_contract",
  "counter_frequency_contract",
  "current_cpu_contract",
@@ -954,8 +955,8 @@ checksum = "0b928f33d975fc6ad9f86c8f283853ad26bdd5b10b7f1542aa2fa15e2289105a"
 name = "video_terminal"
 version = "0.1.0"
 dependencies = [
- "address_space_layout",
  "glyph_atlas",
+ "moho_abi",
 ]
 
 [[package]]

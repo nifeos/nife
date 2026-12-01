@@ -33,6 +33,9 @@ pub const GICV2_COMPATIBLE: &[&[u8]] =
 
 /// **The interrupt controller the tree describes**, with its register blocks in the roles its
 /// binding gives them. Both addresses physical.
+///
+/// Name: provisional, minted 2026-09-19 (UTC) with the `gic` module, whose block gives the
+/// reasoning.
 #[derive(Copy, Clone, PartialEq, Eq, Debug)]
 pub enum Gic {
     /// Memory-mapped distributor and a banked, memory-mapped CPU interface.
@@ -54,6 +57,9 @@ pub enum Gic {
 }
 
 /// Why [`discover`] would not name a controller.
+///
+/// Name: provisional, minted 2026-09-19 (UTC) with the `gic` module, whose block gives the
+/// reasoning.
 #[derive(Copy, Clone, PartialEq, Eq, Debug)]
 pub enum Refusal<'a> {
     /// The blob could not be walked.
@@ -143,6 +149,9 @@ pub fn discover<'a>(dtb: &DeviceTreeBlob<'a>) -> Result<Option<Gic>, Refusal<'a>
 /// Why [`Gic::confirm`] disbelieved the tree: the block it names reported an architecture
 /// revision its binding does not allow. `field` is the revision as read (0 when nothing answered,
 /// which is what a register block that is not the one the tree claims usually says).
+///
+/// Name: provisional, minted 2026-09-19 (UTC) with the `gic` module, whose block gives the
+/// reasoning.
 #[derive(Copy, Clone, PartialEq, Eq, Debug)]
 pub struct Mismatch {
     /// The version the tree claimed.

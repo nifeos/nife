@@ -54,6 +54,9 @@ static BAR_LIMIT: AtomicU64 = AtomicU64::new(0);
 ///
 /// Returns the compiled-in `PCI_ECAM_BUSES` until [`survey`] has run, and what the survey found
 /// afterwards. On both `virt` boards no survey runs and this is 1.
+///
+/// Name: provisional (milestone 320 (every PCI bus the machine has)), with [`ecam_bytes`]. calef
+/// names public items.
 pub(crate) fn ecam_buses() -> u16 {
     match ECAM_BUSES.load(Ordering::Relaxed) {
         0 => PCI_ECAM_BUSES,
@@ -82,6 +85,9 @@ pub fn ecam_bytes() -> u64 {
 /// prints the list rather than a count, because a missing disk hides in an ordinary count. The bus
 /// range it records is contiguous from 0, not the set found (nifeos/record:notes/pcie.md, "More than one bus",
 /// and its `BUGS`).
+///
+/// Name: provisional (milestone 320 (every PCI bus the machine has)), with [`ecam_bytes`]. calef
+/// names public items.
 #[cfg_attr(target_arch = "aarch64", allow(dead_code))]
 pub(crate) fn survey() -> usize {
     if !is_host_bridge_present() {
