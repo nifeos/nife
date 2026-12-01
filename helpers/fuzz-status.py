@@ -325,7 +325,8 @@ def clean_windows(o):
         raise Unknown("state/windows.tsv is not readable")
     count, seeds, last = 0, 0, 0.0
     for r in rows:
-        if len(r) >= 7 and r[6] == "ok":  # only clean rows are read; a held row is never looked at
+        # Only clean rows are read, and only whole ones: a line two rows ran into is skipped.
+        if len(r) == 8 and r[6] == "ok":  # a held row is never looked at
             count += 1
             seeds += int(r[4]) if r[4].isdigit() else 0
             try:
