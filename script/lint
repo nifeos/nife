@@ -3115,6 +3115,9 @@ python3 helpers/document_name_migrate.py --selftest >/dev/null
 python3 helpers/document_name_migrate.py --check
 python3 helpers/name_crossings.py --selftest
 python3 helpers/name_ruled.py --selftest
+# A block that claims names besides its own ("`Arch`, `Flag` and `Words`", "every constant below")
+# hides them from the register; `script/names --check` fails one, and this keeps the detector honest.
+python3 helpers/name_provenance.py --selftest
 
 echo "==> names meet the current naming rules"
 # lint-scope: both
