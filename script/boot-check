@@ -17,7 +17,7 @@
 #
 #   - the default kernel boots at all, in the configuration `cargo xtask run` gives a person
 #   - the machine description printed to its end (`nife machine: ...` is its LAST line)
-#   - the self-test verdict is `nife self-test: N of N passed` with nothing failed
+#   - the self-test verdict is `nife self-test: v1 N of N passed` with nothing failed
 #   - the boot handed over and `swish` came up, which is the ladder's top rung and the stated
 #     terminal state of a default boot
 #

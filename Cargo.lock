@@ -104,7 +104,7 @@ version = "0.1.0"
 [[package]]
 name = "boot_ladder"
 version = "0.1.0"
-source = "git+https://github.com/partsfoundry/boot_ladder?rev=ed235428c6551ddcf673bdb140b972535238fe3b#ed235428c6551ddcf673bdb140b972535238fe3b"
+source = "git+https://github.com/partsfoundry/boot_ladder?rev=aabb6d59eb75c21c6bbbd22a38247b49b0923f8d#aabb6d59eb75c21c6bbbd22a38247b49b0923f8d"
 
 [[package]]
 name = "boot_slot"
