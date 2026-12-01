@@ -20,10 +20,7 @@ fn tree(bytes: &[u8]) -> DeviceTreeBlob<'_> {
     DeviceTreeBlob::from_bytes(bytes).expect("fixture is a valid device tree")
 }
 
-const GICD: Region = Region {
-    start: 0x0800_0000,
-    size_bytes: 0x1_0000,
-};
+const GICD: Region = Region::new(0x0800_0000, 0x1_0000);
 
 /// **The default runner's machine is a GICv2**, and the second block is a CPU interface.
 #[test]
@@ -33,10 +30,7 @@ fn qemu_gic_version_2_is_a_gicv2_with_a_cpu_interface() {
         found,
         Some(Gic::V2 {
             distributor: GICD,
-            cpu_interface: Region {
-                start: 0x0801_0000,
-                size_bytes: 0x1_0000
-            },
+            cpu_interface: Region::new(0x0801_0000, 0x1_0000),
         })
     );
 }
@@ -51,10 +45,7 @@ fn qemu_gic_version_3_is_a_gicv3_with_redistributors() {
         found,
         Some(Gic::V3 {
             distributor: GICD,
-            redistributors: Region {
-                start: 0x080a_0000,
-                size_bytes: 0xf6_0000
-            },
+            redistributors: Region::new(0x080a_0000, 0xf6_0000),
         })
     );
 }
@@ -98,10 +89,7 @@ fn a_gicv3_the_hardware_agrees_with_is_confirmed() {
 fn a_gicv2_claim_over_a_redistributor_is_refused() {
     let wrong = Gic::V2 {
         distributor: GICD,
-        cpu_interface: Region {
-            start: 0x080a_0000,
-            size_bytes: 0xf6_0000,
-        },
+        cpu_interface: Region::new(0x080a_0000, 0xf6_0000),
     };
     assert_eq!(
         wrong.confirm(0),
@@ -199,23 +187,11 @@ fn the_accessors_name_each_block_by_its_role() {
     let v2 = gic::discover(&tree(QEMU_GICV2)).unwrap().unwrap();
     assert_eq!(v2.version(), 2);
     assert_eq!(v2.distributor(), GICD);
-    assert_eq!(
-        v2.second_region(),
-        Region {
-            start: 0x0801_0000,
-            size_bytes: 0x1_0000
-        }
-    );
+    assert_eq!(v2.second_region(), Region::new(0x0801_0000, 0x1_0000));
     let v3 = gic::discover(&tree(QEMU_GICV3)).unwrap().unwrap();
     assert_eq!(v3.version(), 3);
     assert_eq!(v3.distributor(), GICD);
-    assert_eq!(
-        v3.second_region(),
-        Region {
-            start: 0x080a_0000,
-            size_bytes: 0xf6_0000
-        }
-    );
+    assert_eq!(v3.second_region(), Region::new(0x080a_0000, 0xf6_0000));
 }
 
 /// The smallest flattened device tree with one node carrying `compatible` and a two-block `reg`.

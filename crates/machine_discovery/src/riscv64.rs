@@ -649,24 +649,27 @@ impl Isa {
     /// defaults for the kernel to complete.
     pub fn from_device_tree(dt: &DeviceTreeBlob<'_>) -> Result<Isa, Error> {
         let mut extensions = [None; MAXIMUM_HARTS];
-        let harts = dt.node_properties(b"cpu@", b"riscv,isa-extensions", &mut extensions)?;
-
         let mut legacy = [None; MAXIMUM_HARTS];
-        dt.node_properties(b"cpu@", b"riscv,isa", &mut legacy)?;
-
         let mut isa_base = [None; MAXIMUM_HARTS];
-        dt.node_properties(b"cpu@", b"riscv,isa-base", &mut isa_base)?;
-
         let mut mmu_type = [None; MAXIMUM_HARTS];
-        dt.node_properties(b"cpu@", b"mmu-type", &mut mmu_type)?;
-
         // Which harts may speak for the machine at all. A disabled hart never runs kernel code,
         // and neither does one whose own ISA string disclaims supervisor mode, so what they
         // declare says nothing about the machine the kernel schedules on; see the module BUGS.
         // Both gates are needed: mainline JH7110 trees exclude the S7 by `status`, and the vendor
         // tree marks it "okay" so only the missing `s` in `rv64imacu` excludes it.
         let mut status = [None; MAXIMUM_HARTS];
-        dt.node_properties(b"cpu@", b"status", &mut status)?;
+        let mut harts = 0usize;
+        for (i, hart) in crate::cpu_list::cpu_nodes(dt).enumerate() {
+            harts = i + 1;
+            if i >= MAXIMUM_HARTS {
+                continue;
+            }
+            extensions[i] = hart.property(b"riscv,isa-extensions");
+            legacy[i] = hart.property(b"riscv,isa");
+            isa_base[i] = hart.property(b"riscv,isa-base");
+            mmu_type[i] = hart.property(b"mmu-type");
+            status[i] = hart.property(b"status");
+        }
         let enabled = |i: usize| {
             status[i].is_none_or(crate::cpu_list::is_okay)
                 && legacy[i].is_none_or(|s| supervisor_mode_claim(s) != Some(false))

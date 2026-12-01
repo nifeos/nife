@@ -1150,7 +1150,7 @@ pub(crate) struct PciE1000eDevice {
     pub bar0: u64,
     /// The PCIe requester id, the key the IOMMU confines DMA by.
     pub rid: u32,
-    /// The PCI device id, which says which part this is (`e1000e::model_name`).
+    /// The PCI device id, which says which part this is (`e1000e_ethernet::model_name`).
     pub device: u16,
     /// The interrupt number its receive interrupt arrives on, where [`route_e1000e`] routed one.
     pub interrupt: Option<u32>,
@@ -1159,14 +1159,14 @@ pub(crate) struct PciE1000eDevice {
 
 impl PciE1000eDevice {
     /// Read a dword of this function's configuration space. The I219's descriptor-ring flush
-    /// reads its status word at `0xe4` (`e1000e::platform_controller_hub::flush`), which is the one reason a NIC
+    /// reads its status word at `0xe4` (`e1000e_ethernet::platform_controller_hub::flush`), which is the one reason a NIC
     /// driver here needs configuration space after bring-up.
     pub(crate) fn config_read32(&self, off: u64) -> u32 {
         cfg_read32(self.bus_device_function, off)
     }
 }
 
-/// Find the first function `e1000e::is_supported_device` claims and bring its transport up, in
+/// Find the first function `e1000e_ethernet::is_supported_device` claims and bring its transport up, in
 /// [`find_nvme_device`]'s order and for its reasons: BARs placed, then memory decoding and bus
 /// mastering last. `None` if no such function is on the bus.
 ///
@@ -1181,7 +1181,7 @@ pub(crate) fn find_e1000e_device() -> Option<PciE1000eDevice> {
         ecam_buses(),
         &mut |b, o| cfg_read32(b, o),
         &mut |bus_device_function, vendor, device| {
-            if found.is_none() && ::e1000e::is_supported_device(vendor, device) {
+            if found.is_none() && ::e1000e_ethernet::is_supported_device(vendor, device) {
                 found = Some((bus_device_function, device));
             }
         },
@@ -1439,44 +1439,34 @@ fn jh7110_windows(
     }
 }
 
-/// How many `pcie@` nodes [`print_jh7110_tree_nodes`] reports; a JH7110 tree has two.
-#[cfg(target_arch = "riscv64")]
-const JH7110_TREE_NODE_SLOTS: usize = 4;
-
-/// **One line for each `pcie@` node the boot device tree holds**, with the four properties port
+/// **One line for each `pcie` node the boot device tree holds**, with the four properties port
 /// One's discovery reads to accept or refuse it: `compatible`, `reg` (every cell, in hex),
 /// `reg-names` and `linux,pci-domain`, and `status`. A missing property prints `absent`.
 ///
 /// Printed on a JH7110 only, before the port's verdict, so a bench log answers what the firmware's
 /// tree says about the M.2 port without anyone typing `fdt` commands at the firmware prompt
-/// (nifeos/record:notes/jh7110-pci-express-bench.md, step 1). The nodes print in tree order.
+/// (nifeos/record:notes/jh7110-pci-express-bench.md, step 1). The nodes print in tree order; a
+/// node is named `pcie` or `pcie@<unit address>`, and a JH7110 tree has two.
 #[cfg(target_arch = "riscv64")]
 fn print_jh7110_tree_nodes() {
-    const PREFIX: &[u8] = b"pcie@";
     let Ok(tree) = crate::device_tree() else {
         crate::println!("{JH7110_MARKER} tree: unreadable");
         return;
     };
-    let read = |name: &[u8]| {
-        let mut out = [None; JH7110_TREE_NODE_SLOTS];
-        let count = tree.node_properties(PREFIX, name, &mut out).unwrap_or(0);
-        (count, out)
+    let ports = || {
+        tree.nodes()
+            .filter(|node| node.name() == b"pcie" || node.name().starts_with(b"pcie@"))
     };
-    let (count, compatible) = read(b"compatible");
-    let (_, reg) = read(b"reg");
-    let (_, reg_names) = read(b"reg-names");
-    let (_, domain) = read(b"linux,pci-domain");
-    let (_, status) = read(b"status");
-    crate::println!("{JH7110_MARKER} tree: {count} pcie@ node(s)");
-    for index in 0..count.min(JH7110_TREE_NODE_SLOTS) {
+    crate::println!("{JH7110_MARKER} tree: {} pcie@ node(s)", ports().count());
+    for (index, port) in ports().enumerate() {
         crate::println!(
             "{JH7110_MARKER} tree node {index}: compatible {}, reg {}, reg-names {}, \
              linux,pci-domain {}, status {}",
-            TreeStrings(compatible[index]),
-            TreeCells(reg[index]),
-            TreeStrings(reg_names[index]),
-            TreeCells(domain[index]),
-            TreeStrings(status[index]),
+            TreeStrings(port.property(b"compatible")),
+            TreeCells(port.property(b"reg")),
+            TreeStrings(port.property(b"reg-names")),
+            TreeCells(port.property(b"linux,pci-domain")),
+            TreeStrings(port.property(b"status")),
         );
     }
 }
@@ -1662,10 +1652,7 @@ mod tests {
         };
 
         let dt = crate::device_tree().expect("device tree is unreadable");
-        let mut regs = [device_tree_blob::Region {
-            start: 0,
-            size_bytes: 0,
-        }; 1];
+        let mut regs = [device_tree_blob::Region::new(0, 0); 1];
         let n = dt
             .node_register_regions_compatible(b"pci-host-ecam-generic", &mut regs)
             .expect("the bridge's reg parses");

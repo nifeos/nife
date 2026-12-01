@@ -364,10 +364,7 @@ struct Madt {
 fn read_madt(body: &[u8]) -> Madt {
     let mut distributor = 0u64;
     let mut version = 0u8;
-    let mut redistributors = Region {
-        start: 0,
-        size_bytes: 0,
-    };
+    let mut redistributors = Region::new(0, 0);
     let mut cpu_interface = 0u64;
     let mut per_cpu_redistributor = 0u64;
     let mut cpus = [device_tree_from_acpi::Cpu::default(); device_tree_from_acpi::MAXIMUM_CPUS];
@@ -384,10 +381,7 @@ fn read_madt(body: &[u8]) -> Madt {
                 version = v;
             }
             acpi::MadtEntry::GenericRedistributor { address, length } => {
-                redistributors = Region {
-                    start: address,
-                    size_bytes: u64::from(length),
-                };
+                redistributors = Region::new(address, u64::from(length));
             }
             acpi::MadtEntry::GenericInterruptController {
                 mpidr,
@@ -452,20 +446,17 @@ fn gic_from_madt(madt: &Madt) -> Result<Gic, &'static str> {
     // will not guess about.
     let v3 = version >= 3 || redistributors.size_bytes != 0 || per_cpu_redistributor != 0;
     let v2 = version == 2 || (version == 0 && cpu_interface != 0);
-    let distributor = Region {
-        start: madt.distributor,
-        size_bytes: device_tree_from_acpi::GICD_LEN,
-    };
+    let distributor = Region::new(madt.distributor, device_tree_from_acpi::GICD_LEN);
     let gic = if v3 {
         if redistributors.size_bytes == 0 {
             // The per-core spelling: each GICC entry carries its own frame and the MADT states no
             // range. Two 64 KiB frames per core is the GICv3 architecture's own layout, and the
             // frames are contiguous from the first, which is what `GICR_TYPER`'s Last bit then
             // confirms when the kernel walks them.
-            redistributors = Region {
-                start: per_cpu_redistributor,
-                size_bytes: 0x2_0000 * madt.cpu_count.max(1) as u64,
-            };
+            redistributors = Region::new(
+                per_cpu_redistributor,
+                0x2_0000 * madt.cpu_count.max(1) as u64,
+            );
         }
         Gic::V3 {
             distributor,
@@ -474,10 +465,7 @@ fn gic_from_madt(madt: &Madt) -> Result<Gic, &'static str> {
     } else if v2 {
         Gic::V2 {
             distributor,
-            cpu_interface: Region {
-                start: cpu_interface,
-                size_bytes: device_tree_from_acpi::GICC_LEN,
-            },
+            cpu_interface: Region::new(cpu_interface, device_tree_from_acpi::GICC_LEN),
         }
     } else {
         return Err("this machine's MADT names a GIC whose version this loader cannot work out");

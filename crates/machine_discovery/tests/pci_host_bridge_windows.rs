@@ -27,10 +27,7 @@ const QEMU_RISCV64_VIRT: &[u8] =
 #[test]
 fn discovery_finds_the_riscv64_windows_the_constants_named() {
     let dtb = DeviceTreeBlob::from_bytes(QEMU_RISCV64_VIRT).unwrap();
-    let mut regs = [Region {
-        start: 0,
-        size_bytes: 0,
-    }; 2];
+    let mut regs = [Region::new(0, 0); 2];
     assert_eq!(
         dtb.node_register_regions_compatible(b"pci-host-ecam-generic", &mut regs)
             .unwrap(),
@@ -38,10 +35,10 @@ fn discovery_finds_the_riscv64_windows_the_constants_named() {
     );
     assert_eq!(
         regs[0],
-        Region {
-            start: 0x3000_0000,      // was PCI_ECAM_BASE in arch/riscv64/mmu.rs
-            size_bytes: 0x1000_0000, // 256 buses x 1 MB; the kernel maps bus 0's megabyte
-        }
+        Region::new(
+            0x3000_0000, // was PCI_ECAM_BASE in arch/riscv64/mmu.rs
+            0x1000_0000, // 256 buses x 1 MB; the kernel maps bus 0's megabyte
+        )
     );
     let ranges = dtb
         .node_property_compatible(b"pci-host-ecam-generic", b"ranges")
@@ -63,10 +60,7 @@ const JH7110: &[u8] = include_bytes!("fixtures/jh7110.dtb");
 #[test]
 fn the_jh7110_has_no_generic_ecam_bridge_and_discovery_says_none() {
     let dtb = DeviceTreeBlob::from_bytes(JH7110).unwrap();
-    let mut regs = [Region {
-        start: 0,
-        size_bytes: 0,
-    }; 2];
+    let mut regs = [Region::new(0, 0); 2];
     assert_eq!(
         dtb.node_register_regions_compatible(b"pci-host-ecam-generic", &mut regs)
             .unwrap(),
@@ -94,7 +88,7 @@ fn the_jh7110_has_no_generic_ecam_bridge_and_discovery_says_none() {
 fn the_intx_swizzle_matches_the_interrupt_map() {
     let dtb = DeviceTreeBlob::from_bytes(QEMU_RISCV64_VIRT).unwrap();
     let map = dtb
-        .node_property(b"pci@", b"interrupt-map")
+        .node_property(b"pci", b"interrupt-map")
         .unwrap()
         .expect("the pci node has no interrupt-map");
 
@@ -128,10 +122,7 @@ const QEMU_AARCH64_VIRT: &[u8] =
 #[test]
 fn discovery_finds_the_aarch64_windows_the_constants_named() {
     let dtb = DeviceTreeBlob::from_bytes(QEMU_AARCH64_VIRT).unwrap();
-    let mut regs = [Region {
-        start: 0,
-        size_bytes: 0,
-    }; 2];
+    let mut regs = [Region::new(0, 0); 2];
     assert_eq!(
         dtb.node_register_regions_compatible(b"pci-host-ecam-generic", &mut regs)
             .unwrap(),
@@ -139,10 +130,10 @@ fn discovery_finds_the_aarch64_windows_the_constants_named() {
     );
     assert_eq!(
         regs[0],
-        Region {
-            start: 0x40_1000_0000, // was PCI_ECAM_BASE in arch/aarch64/mmu.rs
-            size_bytes: 0x1000_0000,
-        }
+        Region::new(
+            0x40_1000_0000, // was PCI_ECAM_BASE in arch/aarch64/mmu.rs
+            0x1000_0000,
+        )
     );
     let ranges = dtb
         .node_property_compatible(b"pci-host-ecam-generic", b"ranges")
@@ -165,7 +156,7 @@ fn discovery_finds_the_aarch64_windows_the_constants_named() {
 fn the_intx_swizzle_matches_the_aarch64_interrupt_map() {
     let dtb = DeviceTreeBlob::from_bytes(QEMU_AARCH64_VIRT).unwrap();
     let map = dtb
-        .node_property(b"pcie@", b"interrupt-map")
+        .node_property(b"pcie", b"interrupt-map")
         .unwrap()
         .expect("the pcie node has no interrupt-map");
 

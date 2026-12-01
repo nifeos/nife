@@ -808,3 +808,19 @@ riscv64	63ce5c08e	spawn_el0	-0.47	dev-profile opt-level 1 for fixtures, user_mod
 aarch64	d12656a42	*	*	the icount gate counts the release build as it ships, not the opt-level 0 dev build (#4132)
 riscv64	d12656a42	*	*	the icount gate counts the release build as it ships, not the opt-level 0 dev build (#4132)
 x86_64	d12656a42	*	*	the icount gate counts the release build as it ships, not the opt-level 0 dev build (#4132)
+
+# 2026-11-29: decision 1128 step 10 (#4218). The merge carried two saves to each floor file, so the
+# lines name the merge. The merge queue read the old floor exactly on its parent (c88f24428) and the
+# new floor on the merge, so the whole step on these rows is #4218's.
+aarch64	0b19d54a3	null_system_call	*	decision 1128 step 10: null_system_call now times deleting an empty slot, the cheapest defined call, where it timed the refusal of undefined number 0xFFFF; a change of what the row measures
+aarch64	0b19d54a3	ctx_switch	*	decision 1128 step 10: the inline argument check and zeroed refusal words on every trap from EL0
+aarch64	0b19d54a3	map_el0	*	decision 1128 step 10: the inline argument check and zeroed refusal words on every trap from EL0
+aarch64	0b19d54a3	ipc_rtt_el0	*	decision 1128 step 10: the inline argument check and zeroed refusal words on every trap from EL0
+aarch64	0b19d54a3	sink_throughput	*	decision 1128 step 10: the inline argument check and zeroed refusal words on every trap from EL0
+aarch64	0b19d54a3	spawn_el0	*	decision 1128 step 10: the inline argument check and zeroed refusal words on every trap from EL0
+riscv64	0b19d54a3	null_system_call	*	decision 1128 step 10: null_system_call now times deleting an empty slot, the cheapest defined call, where it timed the refusal of undefined number 0xFFFF; a change of what the row measures
+riscv64	0b19d54a3	ctx_switch	*	decision 1128 step 10: the inline argument check and zeroed refusal words on every trap from EL0
+riscv64	0b19d54a3	map_el0	*	decision 1128 step 10: the inline argument check and zeroed refusal words on every trap from EL0
+riscv64	0b19d54a3	ipc_rtt_el0	*	decision 1128 step 10: the inline argument check and zeroed refusal words on every trap from EL0
+riscv64	0b19d54a3	sink_throughput	*	decision 1128 step 10: the inline argument check and zeroed refusal words on every trap from EL0
+riscv64	0b19d54a3	spawn_el0	*	decision 1128 step 10: the inline argument check and zeroed refusal words on every trap from EL0

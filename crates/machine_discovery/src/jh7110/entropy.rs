@@ -24,10 +24,7 @@ use jh7110_entropy::{COMPATIBLES, Discovered};
 /// alone is left. calef has not ruled on it.
 pub fn discover(tree: &DeviceTreeBlob<'_>) -> Result<Option<Discovered>, Error> {
     for compatible in COMPATIBLES {
-        let mut regions = [Region {
-            start: 0,
-            size_bytes: 0,
-        }; 1];
+        let mut regions = [Region::new(0, 0); 1];
         if tree.node_register_regions_compatible(compatible, &mut regions)? == 0 {
             continue;
         }

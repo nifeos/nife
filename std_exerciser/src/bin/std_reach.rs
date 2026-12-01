@@ -35,6 +35,38 @@ capability_manifest_note::carry!(
     zones = &["nife.test"]
 );
 
+// **The interfaces it links, and the version of each** (milestone 956 (the linked interfaces carry
+// checkable versions)): the progenitor refuses these bytes when their ABI entry is not the version
+// it serves, and `helpers/interface_declarations_check.py` holds the list to the link graph.
+// `moho_abi` is not a dependency edge here: `std`'s system calls are compiled from the farm's copy,
+// taken from the main workspace's lock, and the check holds this workspace's lock to the same commit.
+interfaces_note::carry_interfaces!(&[
+    interfaces_note::DeclaredInterface {
+        id: moho_abi::INTERFACE_ID,
+        version: moho_abi::VERSION
+    },
+    interfaces_note::DeclaredInterface {
+        id: capability_manifest_note::INTERFACE_ID,
+        version: capability_manifest_note::NOTE_SET_VERSION
+    },
+    interfaces_note::DeclaredInterface {
+        id: domain_name_resolution_contract::INTERFACE_ID,
+        version: domain_name_resolution_contract::VERSION
+    },
+    interfaces_note::DeclaredInterface {
+        id: grant_contract::INTERFACE_ID,
+        version: grant_contract::VERSION
+    },
+    interfaces_note::DeclaredInterface {
+        id: program_argument_contract::INTERFACE_ID,
+        version: program_argument_contract::VERSION
+    },
+    interfaces_note::DeclaredInterface {
+        id: interfaces_note::INTERFACE_ID,
+        version: interfaces_note::INTERFACES_VERSION
+    },
+]);
+
 fn main() {
     const MSG: &[u8] = b"nife-reach";
     let peer = SocketAddr::from((Ipv4Addr::from(ECHO_PEER_ADDRESS), ECHO_PEER_PORT));

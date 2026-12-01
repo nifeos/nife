@@ -61,10 +61,7 @@ fuzz_target!(|data: &[u8]| {
 
         let tree = DeviceTreeBlob::from_bytes(&out[..n])
             .unwrap_or_else(|e| panic!("the rewritten tree does not parse: {e:?}"));
-        let expected = (end > start).then(|| Region {
-            start,
-            size_bytes: end - start,
-        });
+        let expected = (end > start).then(|| Region::new(start, end - start));
         assert_eq!(
             tree.initial_ramdisk(),
             Ok(expected),

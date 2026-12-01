@@ -117,7 +117,7 @@ compositor = { version = "0.1.0", path = "../crates/compositor" }
 cpu_set = { version = "0.1.0", path = "../crates/cpu_set" }
 current_cpu_contract = { version = "0.1.0", path = "../crates/current_cpu_contract" }
 # Where each device-driver process finds its windows, and the spawn words each one receives: the
-# process layout around the device crates (`e1000e`, `designware_ethernet`,
+# process layout around the device crates (`e1000e`, `designware_ethernet_quality_of_service`,
 # `designware_mobile_storage`, `extensible_host_controller_interface`,
 # `non_volatile_memory_express`), which those crates leave to nife (milestone 857 (crates released
 # on their own)).
@@ -183,13 +183,13 @@ designware_mobile_storage = { version = "0.1.0-pre.3", git = "https://github.com
 # Sector 0 of a card: the MBR's partition entries and the scratch range before the first partition
 # (`kernel/src/storage_bench_steps.rs`). It left `designware_mobile_storage` for a crate of its own.
 master_boot_record = { version = "0.1.0", path = "../crates/master_boot_record" }
-device_tree_blob = { version = "0.1.0", git = "https://github.com/partsfoundry/device_tree_blob", rev = "96ad52af96e38e38577f91a787f53b789dbdda4f" }
+device_tree_blob = { version = "0.1.0", git = "https://github.com/partsfoundry/device_tree_blob", rev = "1998af7762d1958f3bac80764f00b21d39e27a59" }
 pci_configuration_space = { version = "0.1.0", git = "https://github.com/partsfoundry/pci_configuration_space", rev = "fbfe00d3eefc61e3967d094dfe47c255838fe316" }
 # The `e1000e` NIC family's register map, descriptors and ring logic (milestone 494 (a driver for the
 # network card a PC actually has)): the kernel resets the device and programs the rings' bases from
 # it. The `Handoff` it gives `net_stack` is `driver_process_contract`'s. Same split as `pci` above.
-e1000e = { version = "0.1.0-pre.5", git = "https://github.com/partsfoundry/e1000e", rev = "825c82306f0113b2c58f576a7ba2e0af93ac4f51" }
-# The bus address the device crates (`e1000e`, `designware_ethernet`) ask a DMA region for: one
+e1000e_ethernet = { version = "0.1.0-pre.5", git = "https://github.com/partsfoundry/e1000e_ethernet", rev = "adf0ede5a889da02a00322c0f5dfe4040dc5d169" }
+# The bus address the device crates (`e1000e`, `designware_ethernet_quality_of_service`) ask a DMA region for: one
 # type, so a processor or physical address cannot stand in for it.
 memory_address_kinds = { version = "0.1.0", git = "https://github.com/partsfoundry/memory_address_kinds", rev = "15bc377ed2e6abf1d6ecefaaddfb3003a3a23f90" }
 # The xHCI half of the USB keyboard (milestone 242 (USB host and HID)): the register window the

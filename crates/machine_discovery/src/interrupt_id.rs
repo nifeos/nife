@@ -25,8 +25,9 @@ const GIC_SPI_BASE: u32 = 32;
 /// The GIC's PPI bank base: `interrupts = <1 n ...>` means INTID `16 + n`.
 const GIC_PPI_BASE: u32 = 16;
 
-/// **The interrupt id of the first node whose name starts with `node`**, decoded per its interrupt
-/// parent's `#interrupt-cells`. `Ok(None)` when the tree does not say: no such node, no
+/// **The interrupt id of the first node named `node`**, decoded per its interrupt parent's
+/// `#interrupt-cells`. A `node` with no unit address also names a node that has one, so
+/// `b"serial"` names `serial@10000000`. `Ok(None)` when the tree does not say: no such node, no
 /// `interrupts`, no resolvable `interrupt-parent`, or an entry shape this decoder does not
 /// understand (see the module's BUGS). The caller owns the fallback, and should say which source
 /// won, so a bench transcript names the number's origin.
