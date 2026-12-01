@@ -14,6 +14,7 @@
 use driver_process_contract::extensible_host_controller_interface::{
     self as report, MAXIMUM_REGISTER_PAGES, WORK_PAGES,
 };
+use extensible_host_controller_interface::PortSpeed;
 
 use super::*;
 use crate::capability_object::{Rights, interrupt_capability, rendezvous_capability};
@@ -163,7 +164,10 @@ pub(crate) fn describe(w: &[u64; 5]) {
             let (port, speed, vendor, product) = report::keyboard_report_of(w[1]);
             crate::println!(
                 "  usb       : a keyboard on port {port} ({}, {vendor:04x}:{product:04x}); its keys reach the shell",
-                extensible_host_controller_interface::port::speed_name(speed),
+                PortSpeed::new(speed).map_or(
+                    "an unknown speed",
+                    extensible_host_controller_interface::port::speed_name
+                ),
             );
         }
         report::NO_KEYBOARD_FOUND => {
