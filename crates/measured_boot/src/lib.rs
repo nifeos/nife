@@ -275,9 +275,13 @@ pub fn hex(digest: &Digest) -> [u8; DIGEST_LEN * 2] {
 /// The label a [`Digest`] carries in text: `sha256`, the container-image convention's name, then a
 /// colon and the hex (DECISIONS §197's digest ruling, calef, 2026-10-07 UTC: "C"). It lets a second
 /// kind of digest, such as a Merkle root, be added beside this one with its own label.
+///
+/// Name: provisional 2026-10-07 (UTC), lane/digest-label, with [`digest_text`]. Not ratified.
 pub const SHA256_LABEL: &str = "sha256";
 
 /// The length of a digest's text form: the label, a colon, 64 hex characters.
+///
+/// Name: provisional 2026-10-07 (UTC), lane/digest-label, with [`digest_text`]. Not ratified.
 pub const DIGEST_TEXT_LEN: usize = SHA256_LABEL.len() + 1 + DIGEST_LEN * 2;
 
 /// A digest as the text every file and program in this tree writes it in: `sha256:` and 64
@@ -312,6 +316,8 @@ pub fn digest_text(digest: &Digest) -> [u8; DIGEST_TEXT_LEN] {
 /// Why a digest's text did not parse. Each one is a refusal, and they are kept apart so the
 /// diagnostic can say which: a digest from before the label existed, one from a format this
 /// reader does not know, and one that is simply damaged are three different pieces of news.
+///
+/// Name: provisional 2026-10-07 (UTC), lane/digest-label, with [`digest_text`]. Not ratified.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum DigestTextError {
     /// There is no digest at all: an empty field, or a manifest line with no space in it.
@@ -340,6 +346,8 @@ pub enum DigestTextError {
 /// assert_eq!(parse_digest("sha256:abc"), Err(DigestTextError::NotHex));
 /// assert!(parse_digest(&std::format!("sha256:{bare}")).is_ok());
 /// ```
+///
+/// Name: provisional 2026-10-07 (UTC), lane/digest-label, with [`digest_text`]. Not ratified.
 pub fn parse_digest(text: &str) -> Result<Digest, DigestTextError> {
     parse_digest_bytes(text.as_bytes())
 }
@@ -381,6 +389,8 @@ pub const PROGRAM_MEASUREMENTS: &str = "program_measurements";
 pub const PROGENITOR: &str = "progenitor";
 
 /// A manifest line [`manifest_entries`] could not read, and why.
+///
+/// Name: provisional 2026-10-07 (UTC), lane/digest-label, with [`digest_text`]. Not ratified.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct BadLine<'a> {
     /// The line itself, trimmed, so a caller can name it.

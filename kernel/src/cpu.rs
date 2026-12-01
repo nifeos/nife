@@ -215,7 +215,6 @@ impl PerCpu {
 
     /// How many threads this core has taken out of its own inbox since boot. Relaxed: a stale read
     /// answers "has it happened yet" late, not wrongly.
-    #[cfg_attr(not(any(test, feature = "system_tests")), allow(dead_code))]
     pub fn adopted(&self) -> u64 {
         ADOPTED[self.index()].load(Ordering::Relaxed)
     }
@@ -224,6 +223,12 @@ impl PerCpu {
     /// Relaxed and possibly stale by design.
     pub(crate) fn runnable(&self) -> usize {
         self.runq_len.load(Ordering::Relaxed) + self.inbox_len.load(Ordering::Relaxed)
+    }
+
+    /// This core's inbox depth alone: threads placed here and not yet adopted. Relaxed and possibly
+    /// stale.
+    pub(crate) fn inbox_len(&self) -> usize {
+        self.inbox_len.load(Ordering::Relaxed)
     }
 
     /// This core's run-queue backlog alone, for a steal decision (DECISIONS §28.3): a thief never

@@ -255,11 +255,12 @@ TABLE
 #                       waiting: a watchdog is proven by letting time pass (milestone 593 (a wedged
 #                       kernel resets itself)).
 #   crate-probes        builds fifty crates.io crates against the patched `std`, about seven minutes
-#                       cold (2026-10-27 UTC), and needs the network to resolve them. It runs on every
-#                       pull request (milestone 341 (give the three instruments nothing runs a
-#                       caller), §174 (a caller for each of the three uncalled instruments)), and
-#                       seven crates are listed as known failures inside the script, each with its
-#                       reason; any other crate that stops building fails the job.
+#                       cold (2026-10-27 UTC), and needs the network to resolve them. CI runs it
+#                       (milestone 341 (give the three instruments nothing runs a caller), §174 (a
+#                       caller for each of the three uncalled instruments)) as a required check
+#                       whenever `std`'s inputs change (ruled 2026-11-30 UTC; ci.yml's `crate-probes`
+#                       job lists them), and seven crates are listed as known failures inside the
+#                       script, each with its reason; any other crate that stops building fails the job.
 #
 # `script/verify` (Kani, ~47 minutes) and the re-falsification sweep are deliberately absent: they
 # are `verify.yml`, a different workflow with its own sharding, and this table's claim is about the

@@ -54,8 +54,8 @@
 # reads it, and `design/decisions/244` is a closed decision, an account that keeps the name it
 # used (it gains a pointer to this one). The CI job id and the `script/ci-build` row moved,
 # because a job id is navigation and every sibling gate's id is its script's name. The job's
-# display name (`boot file size (...)`), which is what a ruleset would match, did not change;
-# it is not a required check.
+# display name (`boot file size (...)`), which is what the ruleset matches, did not change; it is
+# a required check (ruled 2026-11-30 UTC).
 #
 # BUGS
 #   **The budget is on the total, not on each part**, so a kernel that shrinks can hide an archive

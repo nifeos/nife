@@ -78,3 +78,14 @@ runner = "helpers/qemu-runner-x86_64.sh"
 # not provide. What actually catches a typo is the FS-server build failing with the LLVM error
 # above, which is loud, immediate, and the only consumer there is.
 rustflags = ["-C", "relocation-model=static", "--cfg", "aes_force_soft"]
+
+# **A UEFI application is dated by its content, not by the clock** (milestone 1193 (every shipped
+# artifact builds the same bytes twice)). `lld-link` writes the wall clock into the PE header's
+# timestamp, so `BOOTX64.EFI` differed between any two builds; `/Brepro` makes it a hash of the
+# output. rustc also asks for a `.pdb` (`/DEBUG`), and the PE then records the `.pdb`'s GUID, which
+# `/Brepro` derives from a `.pdb` holding the build directory's paths, so two checkouts still
+# differed. `/DEBUG:NONE`, after rustc's `/DEBUG` on the command line, writes neither. Firmware
+# reads none of it, and nothing here opens the `.pdb` (`-C strip=symbols` does not turn it off for
+# this target, measured).
+[target.'cfg(target_os = "uefi")']
+rustflags = ["-C", "link-arg=/Brepro", "-C", "link-arg=/DEBUG:NONE"]
