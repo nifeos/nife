@@ -74,7 +74,8 @@ pub(crate) fn mkdisk() -> bool {
 /// ([`ext4_server_required`]), the test-only ext4 server program as well, so every leg that builds
 /// the FS server for its archive builds that program beside it.
 pub(crate) fn redoxfs_server_build(triple: &str) -> bool {
-    (!ext4_server_required() || ext4_server_program_build(triple)) && redoxfs_server_only_build(triple)
+    (!ext4_server_required() || ext4_server_program_build(triple))
+        && redoxfs_server_only_build(triple)
 }
 
 /// **Does this run ask for the ext4 leg** (milestone 190 (ext4, read and write))? Set by the CI
