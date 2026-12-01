@@ -1,3 +1,5 @@
+//! Name: provisional, minted 2026-12-01 (UTC) by milestone/1068-amd-vi-interrupt-remapping.
+
 use super::*;
 
 /// **An interrupt remapping table entry delivers exactly the vector granted, to exactly the
