@@ -20,7 +20,13 @@
 //! - QEMU confines nothing without `dma-remap=on`, writes no fault address, and drops the bus.
 //! - At enable, a stale cached entry can be used until the invalidations run, as on Linux.
 //! - No fault interrupt exists; only tests drain the log. QEMU logs no refused interrupt at all.
-//! - A remapped IO APIC line reaches the core as edge; nothing writes the IO APIC's EOI register.
+//! - Under QEMU 11.1.2 a remapped IO APIC line arrives edge-triggered (QEMU sets `trigger_mode`
+//!   0), and nothing writes the IO APIC's EOI register. Silicon is unread, and a MADT override can
+//!   make a legacy line level-triggered there, which would then deliver once.
+//! - A quarantine keeps the device's interrupt grants; it blocks DMA only.
+//! - An id inside the table that no IVRS entry lists has every interrupt aborted, and nothing says
+//!   why. QEMU proves nothing for ids past the table: it reads them unbounded (`amdvi_get_dte`)
+//!   from zeroed memory, so `IV` is clear and the message passes.
 //! - A device keeps every interrupt entry it was granted; a regrant never frees the old one.
 //! - A type 20h IVMD joins every domain but pre-attaches no device; no IVMD has ever run.
 //! - Domain ids are never reused; past 65,535 attaches a boot panics.
@@ -29,9 +35,12 @@
 //! - Two devices behind one alias cannot both work, and at most [`MAXIMUM_ALIASES`] are tracked.
 //! - The root is checked against the 52-bit field, not the unit's real address width.
 
-use machine_discovery::acpi::ivrs::{IvrsUnits, MAXIMUM_TRANSLATION_UNITS};
+use machine_discovery::acpi::ivrs::{IvrsUnits, MAXIMUM_TRANSLATION_UNITS, SpecialDevice};
 use pci_configuration_space::MsiTarget;
 
+// Every message a remapping unit sees goes to the interrupt range's base with no destination,
+// because the interrupt table entry holds it.
+use super::interrupt_controller::LOCAL_APIC_MSI_BASE;
 use crate::arch::mmu::phys_to_virt;
 use crate::sync::{InterruptSafeMutualExclusionLock, rank};
 
@@ -98,7 +107,7 @@ const DTE_BYTES: u64 = 32;
 /// `IV`, bit 128: the interrupt half of the entry is valid. Clear, every message passes untouched.
 const DTE_IV: u64 = 1 << 0;
 /// `IntTabLen`, bits 132:129: log2 of the interrupt table's entry count. 8 is 256 entries, one per
-/// vector.
+/// vector. The constant holds the encoded field, 8 shifted into place, not the count 256.
 #[doc(alias = "IntTabLen")]
 const DTE_INTERRUPT_TABLE_LENGTH_256: u64 = 8 << 1;
 /// `Interrupt Table Root Pointer`, bits 179:134: the table's address, 128-byte aligned.
@@ -125,10 +134,6 @@ const INTERRUPT_ENTRY_REMAP_ENABLE: u32 = 1 << 0;
 const INTERRUPT_ENTRY_DESTINATION_SHIFT: u32 = 8;
 const INTERRUPT_ENTRY_VECTOR_SHIFT: u32 = 16;
 const INTERRUPT_ENTRY_BYTES: u64 = 4;
-
-/// The address of every message a remapping unit sees: the interrupt range's base, with no
-/// destination, because the entry holds it.
-const MESSAGE_ADDRESS_BASE: u64 = 0xfee0_0000;
 
 // Command opcodes, bits 63:60 of the first qword (section 2.4).
 const CMD_COMPLETION_WAIT: u64 = 0x1 << 60;
@@ -181,8 +186,33 @@ const fn remapped_entry(vector: u8, destination: u8) -> u32 {
 
 /// **The DMA half of entry `dte`**, with its interrupt fields cleared: what [`blocked_dte`] and
 /// [`translating_dte`] describe, and what decides whether a device is blocked.
-const fn dma_half(dte: [u64; 4]) -> [u64; 4] {
+const fn direct_memory_access_half(dte: [u64; 4]) -> [u64; 4] {
     [dte[0], dte[1], dte[2] & !DTE_INTERRUPT_FIELDS, dte[3]]
+}
+
+/// **The third quadword with the DMA half of `direct_memory_access` and the interrupt half of
+/// `interrupts`**: what a confinement or a quarantine writes, so neither changes which
+/// interrupts a device may raise. Name: provisional (milestone 1068).
+const fn with_interrupt_half(direct_memory_access: u64, interrupts: u64) -> u64 {
+    (direct_memory_access & !DTE_INTERRUPT_FIELDS) | (interrupts & DTE_INTERRUPT_FIELDS)
+}
+
+/// **The third quadword `old`, remapping through the 256-entry table at `table`**: `IV` set,
+/// `IntCtl` 10b, no pass bit and `IG` clear, and the DMA half of `old` untouched. `table` must fit
+/// the root field; [`Unit::grant_interrupt`] panics on one that does not. Name: provisional
+/// (milestone 1068).
+const fn remapping_through(old: u64, table: u64) -> u64 {
+    (old & !DTE_INTERRUPT_FIELDS)
+        | DTE_IV
+        | DTE_INTERRUPT_CONTROL_REMAP
+        | DTE_INTERRUPT_TABLE_LENGTH_256
+        | table
+}
+
+/// Does the third quadword `q` remap through a table a grant made?
+const fn has_interrupt_table(q: u64) -> bool {
+    q & (DTE_IV | DTE_INTERRUPT_CONTROL) == DTE_IV | DTE_INTERRUPT_CONTROL_REMAP
+        && q & DTE_INTERRUPT_TABLE_ROOT != 0
 }
 
 /// One fault, in the portable shape VT-d's driver returns.
@@ -223,6 +253,13 @@ struct Unit {
     /// cannot say who wrote an entry, and [`attach`] must refuse to hand one device's alias to
     /// another (provisional milestone 767).
     aliases: [Option<(u32, u32)>; MAXIMUM_ALIASES],
+    /// **Which device was granted interrupts in each alias entry's table**, as (entry, device), the
+    /// same way: an entry absent here that has a table holds the grants of the device whose id it
+    /// is. Kept apart from `aliases` because a quarantine resets the DMA half and keeps the
+    /// interrupt half, so it forgets the one and not the other. [`remap_message`] refuses to put
+    /// one device's grant in a table another device's messages are looked up in. Name: provisional
+    /// (milestone 1068).
+    interrupt_aliases: [Option<(u32, u32)>; MAXIMUM_ALIASES],
 }
 
 /// How many alias entries one unit records the holder of. QEMU's machine has none in use; a client
@@ -361,7 +398,8 @@ impl Unit {
     /// table, where the hardware target-aborts).
     fn holder(&self, id: u32) -> Option<u32> {
         if id >= self.entries
-            || dma_half(read_dte(self.device_table, id)) == blocked_dte(self.empty_root)
+            || direct_memory_access_half(read_dte(self.device_table, id))
+                == blocked_dte(self.empty_root)
         {
             return None;
         }
@@ -394,14 +432,35 @@ impl Unit {
         }
     }
 
-    /// **The whole entry of a device nothing was ever granted**: [`blocked_dte`], with every
-    /// message aborted where the unit remaps and passed where it does not.
-    fn blocked_entry(&self) -> [u64; 4] {
-        let mut dte = blocked_dte(self.empty_root);
-        if self.remapping.is_ok() {
-            dte[2] |= DTE_INTERRUPTS_ABORTED;
+    /// **Which device's grants entry `id`'s interrupt table holds**, or `None` when it has no
+    /// table yet (or is past the device table). Name: provisional (milestone 1068).
+    fn interrupt_holder(&self, id: u32) -> Option<u32> {
+        if id >= self.entries || !has_interrupt_table(read_dte(self.device_table, id)[2]) {
+            return None;
         }
-        dte
+        Some(
+            self.interrupt_aliases
+                .iter()
+                .flatten()
+                .find(|&&(entry, _)| entry == id)
+                .map_or(id, |&(_, owner)| owner),
+        )
+    }
+
+    /// Record that `owner`'s grants are in alias entry `entry`'s table. Called only once
+    /// [`remap_message`] has found a free slot or an existing record of `owner`.
+    fn record_interrupt_alias(&mut self, entry: u32, owner: u32) {
+        if self
+            .interrupt_aliases
+            .iter()
+            .flatten()
+            .any(|&(e, o)| e == entry && o == owner)
+        {
+            return;
+        }
+        if let Some(slot) = self.interrupt_aliases.iter_mut().find(|s| s.is_none()) {
+            *slot = Some((entry, owner));
+        }
     }
 
     /// Set entry `id` to the blocked entry and forget who held it. The caller syncs.
@@ -423,7 +482,7 @@ impl Unit {
         let old = read_dte(self.device_table, id);
         let previous = old[1] as u16;
         let mut dte = dte;
-        dte[2] = (dte[2] & !DTE_INTERRUPT_FIELDS) | (old[2] & DTE_INTERRUPT_FIELDS);
+        dte[2] = with_interrupt_half(dte[2], old[2]);
         write_dte(self.device_table, id, dte);
         if self.enabled {
             self.invalidate_entry(id);
@@ -444,14 +503,15 @@ impl Unit {
             return false;
         }
         let old = read_dte(self.device_table, id)[2];
-        let remapped = DTE_IV | DTE_INTERRUPT_CONTROL_REMAP;
-        let new = if old & (DTE_IV | DTE_INTERRUPT_CONTROL) == remapped
-            && old & DTE_INTERRUPT_TABLE_ROOT != 0
-        {
+        let new = if has_interrupt_table(old) {
             old
         } else {
             let table = zeroed_frames(1, "interrupt remapping table");
-            (old & !DTE_INTERRUPT_FIELDS) | remapped | DTE_INTERRUPT_TABLE_LENGTH_256 | table
+            assert!(
+                table & !DTE_INTERRUPT_TABLE_ROOT == 0,
+                "AMD-Vi interrupt table {table:#x} does not fit a device table entry"
+            );
+            remapping_through(old, table)
         };
         let table = new & DTE_INTERRUPT_TABLE_ROOT;
         let entry = phys_to_virt(table + u64::from(vector) * INTERRUPT_ENTRY_BYTES) as *mut u32;
@@ -465,9 +525,10 @@ impl Unit {
         unsafe { core::ptr::write_volatile(entry, wanted) };
         crate::arch::direct_memory_access_write_barrier();
         if new != old {
-            let q2 = phys_to_virt(self.device_table + u64::from(id) * DTE_BYTES + 16) as *mut u64;
+            let third_quadword =
+                phys_to_virt(self.device_table + u64::from(id) * DTE_BYTES + 16) as *mut u64;
             // SAFETY: as in `write_dte`: `id < entries`, checked above.
-            unsafe { core::ptr::write_volatile(q2, new) };
+            unsafe { core::ptr::write_volatile(third_quadword, new) };
             crate::arch::direct_memory_access_write_barrier();
         }
         if !self.enabled {
@@ -548,6 +609,58 @@ fn clear_exclusion_range(unit_base: u64) -> ExclusionFound {
     found
 }
 
+/// **Will this driver drive unit `i`?** `Ok` holds its extended feature register; `Err` is the
+/// reason the boot prints. It only reads, so [`initialize`] asks it of every unit before deciding
+/// whether any remaps interrupts. Name: provisional (milestone 1068).
+fn accepted(ivrs: &IvrsUnits, i: usize) -> Result<u64, &'static str> {
+    let d = ivrs.units()[i];
+    if d.segment != 0 {
+        return Err("not on PCI segment 0, the only configuration space this kernel reads");
+    }
+    // The EFR is defined only when the unit says it has one (`IVinfo.EFRSup`, mirroring the
+    // capability header's bit); without it, read nothing and assume the 2.62 baseline.
+    let efr = if ivrs.ivinfo & 1 != 0 {
+        r64(d.register_base, EXTENDED_FEATURES)
+    } else {
+        0
+    };
+    if (efr >> EFR_HATS_SHIFT) & 0b11 == EFR_HATS_NONE {
+        return Err("no host address translation (EFR.HATS = 11b)");
+    }
+    Ok(efr)
+}
+
+/// **Does every unit remap interrupts, and which IO APIC entry takes the lines?** On only when
+/// every IO APIC in `io_apic_ids` (the MADT's, in its order; `None` when it lists more than the
+/// kernel kept) is named by an IVRS special device entry whose unit is in `accepted`, as Linux's
+/// `check_ioapic_information` (drivers/iommu/amd/init.c, v6.18) requires of every IO APIC. A
+/// machine with none remaps too. `Ok` holds the first IO APIC's entry, the one whose lines the
+/// kernel routes. Name: provisional (milestone 1068).
+fn io_apic_remapping(
+    ivrs: &IvrsUnits,
+    io_apic_ids: Option<&[u8]>,
+    accepted: &[bool],
+) -> Result<Option<SpecialDevice>, &'static str> {
+    let Some(ids) = io_apic_ids else {
+        return Err("the MADT lists more IO APICs than this kernel keeps, so not all were checked");
+    };
+    for &id in ids {
+        let Some(d) = ivrs.io_apic(id) else {
+            return Err(
+                "no IVRS special device entry names an IO APIC the MADT lists, so its messages \
+                 cannot be told apart",
+            );
+        };
+        if !accepted.get(usize::from(d.unit)).copied().unwrap_or(false) {
+            return Err(
+                "the unit an IVRS special device entry names for an IO APIC is not up, so that IO \
+                 APIC's messages would not be remapped",
+            );
+        }
+    }
+    Ok(ids.first().and_then(|&id| ivrs.io_apic(id)))
+}
+
 /// **Give one unit an all-blocked device table, a command ring and an event log**, with the unit
 /// still disabled. `Err` is a unit this driver will not drive, with the reason the boot prints.
 fn set_up(
@@ -555,21 +668,8 @@ fn set_up(
     i: usize,
     remapping: Result<(), &'static str>,
 ) -> Result<Unit, &'static str> {
-    let d = ivrs.units()[i];
-    if d.segment != 0 {
-        return Err("not on PCI segment 0, the only configuration space this kernel reads");
-    }
-    let base = d.register_base;
-    // The EFR is defined only when the unit says it has one (`IVinfo.EFRSup`, mirroring the
-    // capability header's bit); without it, read nothing and assume the 2.62 baseline.
-    let efr = if ivrs.ivinfo & 1 != 0 {
-        r64(base, EXTENDED_FEATURES)
-    } else {
-        0
-    };
-    if (efr >> EFR_HATS_SHIFT) & 0b11 == EFR_HATS_NONE {
-        return Err("no host address translation (EFR.HATS = 11b)");
-    }
+    let efr = accepted(ivrs, i)?;
+    let base = ivrs.units()[i].register_base;
 
     // Firmware may hand over with the unit on. Turn it off before pointing it anywhere new, the
     // same reasoning VT-d's `root_up` gives for clearing `TE`; the base registers may not be
@@ -637,6 +737,7 @@ fn set_up(
         reserved_devices: 0,
         exclusion,
         aliases: [None; MAXIMUM_ALIASES],
+        interrupt_aliases: [None; MAXIMUM_ALIASES],
     })
 }
 
@@ -681,23 +782,19 @@ fn enable(u: &mut Unit) {
 ///    [`crate::iommu::confine`] with no grant of its own, to exactly its reserved regions.
 /// 3. Each unit is enabled and its caches emptied.
 ///
-/// Interrupt remapping is decided before step 1, from `io_apic_id` (the MADT's IO APIC) and the
-/// IVRS's special device entries: on in every unit when an entry names that IO APIC or the MADT
-/// names none, absent in every unit otherwise, the same all-or-nothing Linux takes. One `amd-vi` line per unit.
+/// Interrupt remapping is decided before step 1 by [`io_apic_remapping`], from `io_apic_ids` (every
+/// IO APIC the MADT lists) and the IVRS's special device entries: on in every unit or in none, the
+/// same all-or-nothing Linux takes. One `amd-vi` line per unit.
 ///
 /// Name: provisional. Spelled out under the `init` ruling of 2026-10-26 (UTC), in
 /// nifeos/record:design/naming/acronyms-and-abbreviations.md.
-pub fn initialize(ivrs: &IvrsUnits, io_apic_id: Option<u8>) {
+pub fn initialize(ivrs: &IvrsUnits, io_apic_ids: Option<&[u8]>) {
     record_ivrs(ivrs);
-    // A machine with no IO APIC has no line to tell apart, so it remaps too (VT-d's
-    // `interrupt_remapping_up` and Linux's `check_ioapic_information` agree).
-    let io_apic = match io_apic_id {
-        None => Ok(None),
-        Some(id) => ivrs.io_apic(id).map(Some).ok_or(
-            "no IVRS special device entry names the MADT's IO APIC, so its messages cannot be \
-             told apart",
-        ),
-    };
+    let mut up = [false; MAXIMUM_TRANSLATION_UNITS];
+    for (i, u) in up.iter_mut().enumerate().take(ivrs.units().len()) {
+        *u = accepted(ivrs, i).is_ok();
+    }
+    let io_apic = io_apic_remapping(ivrs, io_apic_ids, &up);
     let remapping = io_apic.map(|_| ());
     {
         let mut g = UNITS.lock();
@@ -827,19 +924,29 @@ pub(crate) fn interrupt_remapping_enabled() -> Option<bool> {
 /// `destination`** (milestone 1068): `0xfee0_0000` with the vector as data, granted in the
 /// interrupt table of every entry [`entries_of`] names, so the unit finds it whichever id the
 /// message arrives under. `Ok(None)` is a requester no remapping unit serves, whose messages no
-/// unit remaps, so the caller writes the compatibility format. Never `Err`: a table has an entry
-/// for every vector. VT-d's [`super::iommu::remap_message`] hands over here. Name: provisional
-/// (milestone 1068).
+/// unit remaps, so the caller writes the compatibility format. VT-d's
+/// [`super::iommu::remap_message`] hands over here. Name: provisional (milestone 1068).
+///
+/// `Err`, printed in capitals, is a grant that would put `rid`'s vector in a table another sender's
+/// messages are looked up in, so that sender could raise it: an id the IVRS names for an IO APIC
+/// or a timer, or an entry whose DMA or interrupt table another device holds (two devices behind
+/// one bridge alias), the same refusal [`attach`] makes. It is also `Err` when no slot is left to
+/// record the alias's holder.
 pub(crate) fn remap_message(
     rid: u32,
     vector: u8,
     destination: u8,
 ) -> Result<Option<MsiTarget>, &'static str> {
-    // Both before the lock: they take `IVRS`, which shares its rank.
+    // All before the lock: they take `IVRS`, which shares its rank.
     let Some(i) = owner_index(rid) else {
         return Ok(None);
     };
     let (own, alias) = entries_of(rid);
+    let ids = [Some(own), alias];
+    let special = ids
+        .into_iter()
+        .flatten()
+        .find(|&x| names_a_special_device(x));
     let mut g = UNITS.lock();
     let Slot::Up(u) = &mut g[i] else {
         return Ok(None);
@@ -847,17 +954,67 @@ pub(crate) fn remap_message(
     if u.remapping.is_err() {
         return Ok(None);
     }
+    let conflict = ids.into_iter().flatten().find_map(|x| {
+        u.holder(x)
+            .filter(|&h| h != rid)
+            .or_else(|| u.interrupt_holder(x).filter(|&h| h != rid))
+            .map(|h| (x, h))
+    });
+    let out_of_slots = alias.is_some_and(|a| {
+        u.interrupt_holder(a) != Some(rid) && !u.interrupt_aliases.iter().any(Option::is_none)
+    });
+    if special.is_some() || conflict.is_some() || out_of_slots {
+        drop(g);
+        return Err(match (special, conflict) {
+            (Some(shared), _) => {
+                crate::println!(
+                    "  amd-vi      : DEVICE {rid:#06x} REACHES THE UNIT AS {shared:#06x}, AN ID \
+                     THE IVRS NAMES FOR AN IO APIC OR A TIMER, so it gets NO INTERRUPT (fail \
+                     closed)"
+                );
+                "its messages carry an id the IVRS names for an IO APIC or a timer"
+            }
+            (None, Some((shared, other))) => {
+                crate::println!(
+                    "  amd-vi      : DEVICES {rid:#06x} AND {other:#06x} BOTH REACH THE UNIT AS \
+                     {shared:#06x}; one interrupt table would serve both, so {rid:#06x} gets NO \
+                     INTERRUPT (fail closed)"
+                );
+                "another device's messages are looked up in the same interrupt table"
+            }
+            (None, None) => {
+                crate::println!(
+                    "  amd-vi      : NO SLOT TO RECORD {rid:#06x}'s INTERRUPT ALIAS \
+                     ({MAXIMUM_ALIASES} in use), so it gets NO INTERRUPT (fail closed)"
+                );
+                "no slot is left to record who holds the alias's interrupt table"
+            }
+        });
+    }
     let mut queued = false;
-    for x in [Some(own), alias].into_iter().flatten() {
+    for x in ids.into_iter().flatten() {
         queued |= u.grant_interrupt(x, vector, destination);
+    }
+    if let Some(a) = alias {
+        u.record_interrupt_alias(a, rid);
     }
     if queued {
         u.sync();
     }
     Ok(Some(MsiTarget {
-        message_address: MESSAGE_ADDRESS_BASE,
+        message_address: LOCAL_APIC_MSI_BASE,
         data: u32::from(vector),
     }))
+}
+
+/// **Does the IVRS name id `id` for an IO APIC or a timer?** Its messages are looked up in that
+/// table, so no PCI function's grant may go there. Name: provisional (milestone 1068).
+fn names_a_special_device(id: u32) -> bool {
+    IVRS.lock().as_ref().is_some_and(|ivrs| {
+        ivrs.special_devices()
+            .iter()
+            .any(|d| u32::from(d.source) == id)
+    })
 }
 
 /// **The IO APIC redirection entry that delivers `vector` to xAPIC id `destination`**, with the
@@ -978,6 +1135,10 @@ pub fn attach(rid: u32, root: u64) {
 /// milestone 767): a quarantine that left the alias translating left the DMA of a device behind a
 /// bridge exactly where it was. If another device shares the alias, it loses its DMA too, which is
 /// unavoidable: the unit cannot tell the two apart.
+///
+/// A quarantine keeps the device's interrupt grants (milestone 1068): [`Unit::set_entry`] leaves
+/// the interrupt half as it was, so the device can still raise the vectors it was granted, and
+/// only those.
 #[cfg_attr(not(test), allow(dead_code))]
 pub(crate) fn quarantine(rid: u32) {
     let Some(i) = owner_index(rid) else {
@@ -1162,7 +1323,7 @@ mod tests {
     /// compares: the interrupt half belongs to milestone 1068's tests, which read it with
     /// `super::read_dte`.
     fn read_dte(table: u64, id: u32) -> [u64; 4] {
-        dma_half(super::read_dte(table, id))
+        direct_memory_access_half(super::read_dte(table, id))
     }
 
     /// **Every unit the IVRS names is translating, with both rings running**, read back from the
@@ -1259,23 +1420,23 @@ mod tests {
                 if offered { "names" } else { "does not name" },
             );
             for id in 0..u.entries {
-                let q2 = super::read_dte(u.device_table, id)[2];
+                let third_quadword = super::read_dte(u.device_table, id)[2];
                 if offered {
                     assert_ne!(
-                        q2 & DTE_IV,
+                        third_quadword & DTE_IV,
                         0,
                         "unit {:#x} entry {id:#x} has IV clear",
                         u.base
                     );
                     assert_ne!(
-                        q2 & DTE_INTERRUPT_CONTROL,
+                        third_quadword & DTE_INTERRUPT_CONTROL,
                         0b01 << 60,
                         "unit {:#x} entry {id:#x} passes every message",
                         u.base
                     );
                 } else {
                     assert_eq!(
-                        q2 & DTE_IV,
+                        third_quadword & DTE_IV,
                         0,
                         "unit {:#x} entry {id:#x} has IV set",
                         u.base
@@ -1310,16 +1471,16 @@ mod tests {
             .expect("the disk's unit remaps, so its message is remapped");
         assert_eq!(
             (target.message_address, target.data),
-            (MESSAGE_ADDRESS_BASE, u32::from(vector))
+            (LOCAL_APIC_MSI_BASE, u32::from(vector))
         );
         let (table, _) = table_of(d.rid);
-        let q2 = super::read_dte(table, d.rid)[2];
+        let third_quadword = super::read_dte(table, d.rid)[2];
         assert_eq!(
-            q2 & (DTE_IV | DTE_INTERRUPT_CONTROL | 0b1111 << 1),
+            third_quadword & (DTE_IV | DTE_INTERRUPT_CONTROL | 0b1111 << 1),
             DTE_IV | DTE_INTERRUPT_CONTROL_REMAP | DTE_INTERRUPT_TABLE_LENGTH_256,
-            "the disk's entry does not remap through a 256-entry table: {q2:#x}"
+            "the disk's entry does not remap through a 256-entry table: {third_quadword:#x}"
         );
-        let root = q2 & DTE_INTERRUPT_TABLE_ROOT;
+        let root = third_quadword & DTE_INTERRUPT_TABLE_ROOT;
         assert_ne!(root, 0);
         // SAFETY: `root` is the table `grant_interrupt` allocated, a whole frame the direct map
         // reaches, and entry 0xc3 of four bytes is inside it.
@@ -1446,6 +1607,152 @@ mod tests {
         );
     }
 
+    /// The interrupt table entry `vector` of device table entry `id`, or `None` when the entry
+    /// has no table.
+    fn interrupt_entry(table: u64, id: u32, vector: u8) -> Option<u32> {
+        let root = super::read_dte(table, id)[2] & DTE_INTERRUPT_TABLE_ROOT;
+        // SAFETY: a nonzero root is a table `grant_interrupt` allocated, a whole frame the direct
+        // map reaches, and 256 entries of four bytes fit it.
+        (root != 0).then(|| unsafe {
+            core::ptr::read_volatile(
+                phys_to_virt(root + u64::from(vector) * INTERRUPT_ENTRY_BYTES) as *const u32,
+            )
+        })
+    }
+
+    /// **Two devices behind one alias never share an interrupt table** (milestone 1068). The
+    /// unit looks both devices' messages up in the alias entry's table, so a grant there for one
+    /// is a vector the other can raise. The second grant is refused both when the first device
+    /// holds the alias's DMA (an attach) and when it holds the alias's interrupt table (a grant),
+    /// and the alias's table never gains the second's vector. Run on ids nothing occupies (the
+    /// runner's bridge is empty), so no device loses an interrupt.
+    ///
+    /// Falsification: replayable `kernel/falsifications/arch.x86_64.amd_vi.tests.two_devices_behind_one_alias_never_share_an_interrupt_table.patch`
+    #[test_case]
+    fn two_devices_behind_one_alias_never_share_an_interrupt_table() {
+        if interrupt_remapping_enabled() != Some(true) {
+            crate::testing::skip!("no AMD-Vi unit remaps interrupts on this machine");
+        }
+        let Some((first, second, alias)) = an_alias_pair() else {
+            crate::testing::skip!("no IVRS alias range here (the AMD-Vi runner adds a pci-bridge)");
+        };
+        let (table, _) = table_of(first);
+        let (first_vector, second_vector) = (0xc4, 0xc5);
+
+        attach(first, zeroed_frames(1, "test root"));
+        assert!(
+            remap_message(second, second_vector, 0).is_err(),
+            "the second device was granted a vector in the alias whose DMA the first holds"
+        );
+        quarantine(first);
+
+        remap_message(first, first_vector, 0)
+            .expect("the first device behind the alias was refused")
+            .expect("the alias's unit remaps, so the message is remapped");
+        assert_eq!(
+            interrupt_entry(table, alias, first_vector),
+            Some(remapped_entry(first_vector, 0)),
+            "the first device's grant is not in the alias's table"
+        );
+        assert!(
+            remap_message(second, second_vector, 0).is_err(),
+            "the second device was granted a vector in the alias table the first holds"
+        );
+        assert_eq!(
+            interrupt_entry(table, alias, second_vector),
+            Some(0),
+            "the second device's vector is in the table the first device's messages use"
+        );
+    }
+
+    /// **No PCI function is granted a vector under an id the IVRS names for an IO APIC or a
+    /// timer** (milestone 1068). Those ids' tables hold the lines the kernel routes; a function
+    /// whose messages carried one would raise them. Every special device entry's id is asked for,
+    /// and each grant is refused with its table entry left as it was.
+    ///
+    /// Falsification: replayable `kernel/falsifications/arch.x86_64.amd_vi.tests.an_io_apic_source_id_is_never_granted_to_a_device.patch`
+    #[test_case]
+    fn an_io_apic_source_id_is_never_granted_to_a_device() {
+        if interrupt_remapping_enabled() != Some(true) {
+            crate::testing::skip!("no AMD-Vi unit remaps interrupts on this machine");
+        }
+        let Some(ivrs) = *IVRS.lock() else {
+            crate::testing::skip!("this machine's ACPI names no IVRS");
+        };
+        let vector = 0xc6;
+        let mut asked = 0;
+        for d in ivrs.special_devices() {
+            let source = u32::from(d.source);
+            let Some(i) = owner_index(source) else {
+                continue;
+            };
+            let table = match &UNITS.lock()[i] {
+                Slot::Up(u) => u.device_table,
+                _ => continue,
+            };
+            let before = interrupt_entry(table, source, vector);
+            assert!(
+                remap_message(source, vector, 0).is_err(),
+                "a device was granted a vector under {source:#06x}, the id of special device \
+                 {} (variety {})",
+                d.handle,
+                d.variety,
+            );
+            assert_eq!(interrupt_entry(table, source, vector), before);
+            asked += 1;
+        }
+        if asked == 0 {
+            crate::testing::skip!("no special device entry names an id a unit here serves");
+        }
+    }
+
+    /// **Remapping is on only when every IO APIC is named by a unit that is up** (milestone
+    /// 1068), the all-or-nothing of Linux's `check_ioapic_information`. Asked of this machine's
+    /// own IVRS with made-up MADTs: its IO APIC alone remaps; a second IO APIC no entry names, its
+    /// unit refused, or a MADT with more IO APICs than were kept each turn it off; no IO APIC at
+    /// all remaps with no line to route.
+    ///
+    /// Falsification: replayable `kernel/falsifications/arch.x86_64.amd_vi.tests.every_io_apic_must_be_named_by_a_unit_that_is_up.patch`
+    #[test_case]
+    fn every_io_apic_must_be_named_by_a_unit_that_is_up() {
+        let Some(ivrs) = *IVRS.lock() else {
+            crate::testing::skip!("this machine's ACPI names no IVRS");
+        };
+        let Some(named) = ivrs
+            .special_devices()
+            .iter()
+            .find(|d| d.variety == SpecialDevice::IO_APIC)
+            .copied()
+        else {
+            crate::testing::skip!("no IVRS special device entry names an IO APIC here");
+        };
+        let unnamed = (0..=u8::MAX)
+            .find(|&id| ivrs.io_apic(id).is_none())
+            .expect("every IO APIC id is named");
+        let up = [true; MAXIMUM_TRANSLATION_UNITS];
+        let mut refused = up;
+        refused[usize::from(named.unit)] = false;
+
+        assert_eq!(
+            io_apic_remapping(&ivrs, Some(&[named.handle]), &up),
+            Ok(Some(named))
+        );
+        assert!(
+            io_apic_remapping(&ivrs, Some(&[named.handle, unnamed]), &up).is_err(),
+            "remapping is on with a second IO APIC no entry names"
+        );
+        assert!(
+            io_apic_remapping(&ivrs, Some(&[unnamed, named.handle]), &up).is_err(),
+            "remapping is on with a first IO APIC no entry names"
+        );
+        assert!(
+            io_apic_remapping(&ivrs, Some(&[named.handle]), &refused).is_err(),
+            "remapping is on although the IO APIC's unit is not up"
+        );
+        assert!(io_apic_remapping(&ivrs, None, &up).is_err());
+        assert_eq!(io_apic_remapping(&ivrs, Some(&[]), &up), Ok(None));
+    }
+
     /// **A firmware exclusion range does not survive `set_up`**: every unit's Exclusion Base and
     /// Limit read zero after boot, and [`clear_exclusion_range`] zeroes a range the test sets as
     /// firmware would (provisional milestone 767 (AMD-Vi hardening before the first AMD boot)).
@@ -1527,7 +1834,7 @@ mod tests {
         let (granted_address, granted_data) = read_message(granted_entry);
         let (own_address, own_data) = read_message(forger_entry);
         assert_eq!(
-            granted_address, MESSAGE_ADDRESS_BASE,
+            granted_address, LOCAL_APIC_MSI_BASE,
             "the first disk's message is not the remapped form"
         );
 
@@ -1574,7 +1881,7 @@ mod tests {
         let destination = u64::from(super::super::interrupt_controller::local_apic_id());
         write_message(
             forger_entry,
-            MESSAGE_ADDRESS_BASE | destination << 12,
+            LOCAL_APIC_MSI_BASE | destination << 12,
             granted.intid,
         );
         assert!(
@@ -1606,5 +1913,99 @@ mod tests {
         for q in [t[0], b[0]] {
             assert_eq!(q & ((0b11111 << 2) | (1 << 63)), 0);
         }
+    }
+}
+
+/// Proofs that an interrupt remapping table entry grants exactly what the kernel asked for, and
+/// that the interrupt fields of a device table entry are exactly Table 7's (milestone 1068; the
+/// AMD-Vi twins of VT-d's two in [`super::iommu`]). They run on an `x86_64` host, where
+/// `crate::arch` is this architecture's.
+#[cfg(kani)]
+mod proofs {
+    use super::*;
+
+    /// **An interrupt remapping table entry delivers exactly the vector granted, to exactly the
+    /// core named** (section 2.2.5.1, Figure 15 and Table 20): in use, a refusal logged
+    /// (`SupIOPF` clear), fixed delivery, no EOI cycle, physical destination, not a guest's, the
+    /// destination in bits 15:8, the vector in 23:16, and the reserved byte zero.
+    ///
+    /// Falsification: attested 2026-12-01. `kernel/falsifications/arch.x86_64.amd_vi.proofs.an_interrupt_entry_delivers_exactly_the_vector_granted.patch`
+    /// The record is `attested` rather than `replayable` because a `#[kani::proof]` compiles for
+    /// the host and only an x86_64 host compiles this module; the `sweep-x86_64` job in
+    /// `.github/workflows/falsifications.yml` replays it with `--sweep-attested`.
+    #[kani::proof]
+    fn an_interrupt_entry_delivers_exactly_the_vector_granted() {
+        let vector: u8 = kani::any();
+        let destination: u8 = kani::any();
+        let entry = remapped_entry(vector, destination);
+        assert!(entry & 1 == 1, "RemapEn: the entry is in use");
+        assert!(entry >> 1 & 1 == 0, "SupIOPF clear: a refusal is logged");
+        assert!(entry >> 2 & 0b111 == 0, "IntType 000b: fixed delivery");
+        assert!(entry >> 5 & 1 == 0, "RqEoi clear: no EOI cycle");
+        assert!(entry >> 6 & 1 == 0, "DM clear: physical destination");
+        assert!(entry >> 7 & 1 == 0, "GuestMode clear");
+        assert!(
+            entry >> 8 & 0xff == u32::from(destination),
+            "the destination named"
+        );
+        assert!(
+            entry >> 16 & 0xff == u32::from(vector),
+            "the vector granted"
+        );
+        assert!(entry >> 24 == 0, "the reserved byte is zero");
+    }
+
+    /// **The interrupt half of a device table entry is exactly Table 7's fields, and the driver's
+    /// writes keep the halves apart** (revision 3.11, Table 7, bits 191:128). The field mask is
+    /// bits 51:0, 58:56 and 63:60 of the third quadword, and nothing of 55:52 or 59. A grant over
+    /// any third quadword keeps its DMA half, sets `IV`, a 256-entry `IntTabLen`, the table root,
+    /// `IntCtl` 10b, and clears `IG` and every pass bit. A confinement or a quarantine keeps the
+    /// interrupt half it found, and neither DMA entry `page_tables::AmdVi` builds touches a field.
+    ///
+    /// Falsification: attested 2026-12-01. `kernel/falsifications/arch.x86_64.amd_vi.proofs.the_interrupt_fields_are_what_table_7_says.patch`
+    /// The record is `attested` for the reason the proof above gives.
+    #[kani::proof]
+    fn the_interrupt_fields_are_what_table_7_says() {
+        const fn bits(high: u32, low: u32) -> u64 {
+            (u64::MAX >> (63 - high)) & (u64::MAX << low)
+        }
+        assert!(DTE_INTERRUPT_FIELDS == bits(51, 0) | bits(58, 56) | bits(63, 60));
+        assert!(DTE_IV == bits(0, 0));
+        assert!(DTE_INTERRUPT_TABLE_LENGTH_256 == 8 << 1);
+        assert!(DTE_INTERRUPT_TABLE_ROOT == bits(51, 6));
+        assert!(DTE_INTERRUPT_CONTROL == bits(61, 60));
+
+        let old: u64 = kani::any();
+        let table: u64 = kani::any();
+        kani::assume(table & !DTE_INTERRUPT_TABLE_ROOT == 0 && table != 0);
+        let new = remapping_through(old, table);
+        assert!(
+            new & !DTE_INTERRUPT_FIELDS == old & !DTE_INTERRUPT_FIELDS,
+            "DMA half kept"
+        );
+        assert!(new & 1 == 1, "IV set");
+        assert!(new >> 1 & 0b1111 == 8, "IntTabLen: 2^8 = 256 entries");
+        assert!(new >> 5 & 1 == 0, "IG clear: a refusal is logged");
+        assert!(new & DTE_INTERRUPT_TABLE_ROOT == table, "the table granted");
+        assert!(new >> 56 & 0b111 == 0, "no INIT, ExtInt or NMI passes");
+        assert!(new >> 60 & 0b11 == 0b10, "IntCtl 10b: remapped");
+        assert!(new >> 62 == 0, "neither LINT passes");
+        assert!(has_interrupt_table(new));
+
+        let dma: u64 = kani::any();
+        let interrupts: u64 = kani::any();
+        let merged = with_interrupt_half(dma, interrupts);
+        assert!(merged & DTE_INTERRUPT_FIELDS == interrupts & DTE_INTERRUPT_FIELDS);
+        assert!(merged & !DTE_INTERRUPT_FIELDS == dma & !DTE_INTERRUPT_FIELDS);
+
+        let root: u64 = kani::any();
+        let domain: u16 = kani::any();
+        if let Some(entry) = page_tables::AmdVi::device_table_entry(root, domain) {
+            assert!(entry[2] & DTE_INTERRUPT_FIELDS == 0);
+        }
+        if let Some(entry) = page_tables::AmdVi::blocked_device_table_entry(root) {
+            assert!(entry[2] & DTE_INTERRUPT_FIELDS == 0);
+        }
+        assert!(DTE_INTERRUPTS_ABORTED & !DTE_INTERRUPT_FIELDS == 0);
     }
 }

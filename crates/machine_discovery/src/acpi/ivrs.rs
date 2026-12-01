@@ -181,9 +181,9 @@ pub struct IvrsUnits {
     /// can say so.
     pub unity_refused: usize,
     /// Every special device entry, in table order. Name: provisional (milestone 1068).
-    pub specials: [SpecialDevice; MAXIMUM_SPECIAL_DEVICES],
+    specials: [SpecialDevice; MAXIMUM_SPECIAL_DEVICES],
     /// How many of [`IvrsUnits::specials`] are recorded. Name: provisional (milestone 1068).
-    pub special_count: usize,
+    special_count: usize,
     /// Something did not fit, or an entry could not be decoded. **When set, a device no recorded
     /// entry names is answered "unknown" rather than "unowned"**, because the entry that names it
     /// may be the one that was dropped. The same rule the DMAR decoder follows.

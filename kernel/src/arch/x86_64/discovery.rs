@@ -206,6 +206,7 @@ fn bring_up_vt_d() {
 /// AMD-Vi's units, copied out of the ACPI walk and brought up.
 #[inline(never)]
 fn bring_up_amd_vi() {
-    let (ivrs, io_apic) = with_acpi(|a| (a.ivrs, a.io_apic));
-    super::amd_vi::initialize(&ivrs, io_apic.map(|(id, _, _)| id));
+    let (ivrs, ids, count) = with_acpi(|a| (a.ivrs, a.io_apic_ids, a.io_apic_count));
+    // `None` when the MADT lists more IO APICs than were kept, which keeps remapping off.
+    super::amd_vi::initialize(&ivrs, ids.get(..count));
 }

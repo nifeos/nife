@@ -242,6 +242,10 @@ const MAXIMUM_MADT_ENTRIES: usize = 256;
 /// the same distinction `read_cpu_list` draws on the device-tree architectures.
 const MAXIMUM_ACPI_CPUS: usize = 32;
 
+/// How many IO APIC ids [`Acpi::io_apic_ids`] keeps. A two-socket server has a few; a client
+/// board has one. Name: provisional (milestone 1068).
+const MAXIMUM_IO_APICS: usize = 16;
+
 /// What the tables said, kept so the APIC and PCI bring-up can read it rather than re-walking.
 ///
 /// Every field is `Option` because a machine is allowed not to have the table it comes from, and
@@ -253,6 +257,14 @@ pub(crate) struct Acpi {
     pub local_apic: Option<u64>,
     /// The first IO APIC's id, physical address and global-interrupt base.
     pub io_apic: Option<(u8, u32, u32)>,
+    /// **The id of every IO APIC the MADT lists**, in the table's own order, the first being
+    /// [`Acpi::io_apic`]'s. Kept so an IOMMU can turn interrupt remapping on only where it can
+    /// tell every IO APIC's messages apart, not only the first's (milestone 1068). Name:
+    /// provisional.
+    pub io_apic_ids: [u8; MAXIMUM_IO_APICS],
+    /// How many IO APICs the MADT lists, past [`MAXIMUM_IO_APICS`] too: a count larger than the
+    /// array says some ids were not kept. Name: provisional (milestone 1068).
+    pub io_apic_count: usize,
     /// **The sixteen legacy ISA interrupts, resolved through the MADT's interrupt source
     /// overrides.**
     ///
@@ -297,6 +309,8 @@ impl Default for Acpi {
         Self {
             local_apic: None,
             io_apic: None,
+            io_apic_ids: [0; MAXIMUM_IO_APICS],
+            io_apic_count: 0,
             isa_interrupts: core::array::from_fn(|interrupt_number| {
                 IsaInterruptRouting::isa_default(interrupt_number as u8)
             }),
@@ -473,6 +487,10 @@ fn read_madt(body: &[u8], into: &mut Acpi) {
                 if into.io_apic.is_none() {
                     into.io_apic = Some((id, address, gsi_base));
                 }
+                if let Some(slot) = into.io_apic_ids.get_mut(into.io_apic_count) {
+                    *slot = id;
+                }
+                into.io_apic_count += 1;
             }
             // Overrides the 32-bit address in the fixed part, and comes after it in the list, which
             // is why this is applied here rather than being read first.

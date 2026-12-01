@@ -393,7 +393,7 @@ pub(crate) fn is_vector_pending(vector: u32) -> bool {
 }
 
 /// The base of the local APIC's message address space, which is where an MSI write goes.
-const LOCAL_APIC_MSI_BASE: u64 = 0xfee0_0000;
+pub(crate) const LOCAL_APIC_MSI_BASE: u64 = 0xfee0_0000;
 
 /// **Is `vector` one this kernel handed out for an MSI?** **Provisional name** (milestone 215).
 /// The trap handler asks so that an MSI can
