@@ -1,0 +1,24 @@
+Falsifies `kernel::arch::x86_64::amd_vi::proofs::the_interrupt_fields_are_what_table_7_says`.
+
+The defect clears only the old table root when a grant first remaps an entry, and keeps every
+other interrupt field it finds. Every entry this kernel writes starts with only `IV` set, so every
+kernel test passes; an entry that held `IG`, a pass bit or another `IntTabLen` would keep it, and
+a pass bit lets that kind of interrupt through unremapped.
+
+Expected to fail: five checks, among them `new >> 1 & 0b1111 == 8`, `new >> 5 & 1 == 0`,
+`new >> 56 & 0b111 == 0` and `new >> 62 == 0`, for a third quadword with those bits set.
+Confirmed red on 2026-12-01 (UTC) on an x86_64 host (5 of 34 checks failed).
+
+diff --git a/kernel/src/arch/x86_64/amd_vi.rs b/kernel/src/arch/x86_64/amd_vi.rs
+index 605290f6e..5886a1cf9 100644
+--- a/kernel/src/arch/x86_64/amd_vi.rs
++++ b/kernel/src/arch/x86_64/amd_vi.rs
+@@ -202,7 +202,7 @@ const fn with_interrupt_half(direct_memory_access: u64, interrupts: u64) -> u64
+ /// the root field; [`Unit::grant_interrupt`] panics on one that does not. Name: provisional
+ /// (milestone 1068).
+ const fn remapping_through(old: u64, table: u64) -> u64 {
+-    (old & !DTE_INTERRUPT_FIELDS)
++    (old & !DTE_INTERRUPT_TABLE_ROOT)
+         | DTE_IV
+         | DTE_INTERRUPT_CONTROL_REMAP
+         | DTE_INTERRUPT_TABLE_LENGTH_256

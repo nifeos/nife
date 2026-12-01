@@ -13,11 +13,11 @@ vector {:#x} by copying its message: interrupt remapping does not confine it", .
 2026-12-01 (UTC), QEMU 11.1.2.
 
 diff --git a/kernel/src/arch/x86_64/amd_vi.rs b/kernel/src/arch/x86_64/amd_vi.rs
-index 94e836524..9dbb70286 100644
+index 605290f6e..4a47dc273 100644
 --- a/kernel/src/arch/x86_64/amd_vi.rs
 +++ b/kernel/src/arch/x86_64/amd_vi.rs
-@@ -454,7 +454,10 @@ impl Unit {
-         {
+@@ -506,7 +506,10 @@ impl Unit {
+         let new = if has_interrupt_table(old) {
              old
          } else {
 -            let table = zeroed_frames(1, "interrupt remapping table");
@@ -25,6 +25,6 @@ index 94e836524..9dbb70286 100644
 +                .map(|x| read_dte(self.device_table, x)[2] & DTE_INTERRUPT_TABLE_ROOT)
 +                .find(|&t| t != 0)
 +                .unwrap_or_else(|| zeroed_frames(1, "interrupt remapping table"));
-             (old & !DTE_INTERRUPT_FIELDS) | remapped | DTE_INTERRUPT_TABLE_LENGTH_256 | table
-         };
-         let table = new & DTE_INTERRUPT_TABLE_ROOT;
+             assert!(
+                 table & !DTE_INTERRUPT_TABLE_ROOT == 0,
+                 "AMD-Vi interrupt table {table:#x} does not fit a device table entry"

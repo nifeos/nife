@@ -1,0 +1,21 @@
+Falsifies `kernel::arch::x86_64::amd_vi::proofs::an_interrupt_entry_delivers_exactly_the_vector_granted`.
+
+The defect sets `SupIOPF`, bit 1 of every interrupt remapping table entry (Table 20). Every grant
+still delivers its vector to its core, and QEMU 11.1.2 logs no refused interrupt either way, so
+every kernel test passes; on silicon a refused message would no longer log an `IO_PAGE_FAULT`.
+
+Expected to fail: `entry >> 1 & 1 == 0`, "SupIOPF clear: a refusal is logged", for every vector
+and destination. Confirmed red on 2026-12-01 (UTC) on an x86_64 host.
+
+diff --git a/kernel/src/arch/x86_64/amd_vi.rs b/kernel/src/arch/x86_64/amd_vi.rs
+index 605290f6e..7884e3e0b 100644
+--- a/kernel/src/arch/x86_64/amd_vi.rs
++++ b/kernel/src/arch/x86_64/amd_vi.rs
+@@ -180,6 +180,7 @@ fn blocked_dte(empty_root: u64) -> [u64; 4] {
+ /// does not need to. Name: provisional (milestone 1068).
+ const fn remapped_entry(vector: u8, destination: u8) -> u32 {
+     INTERRUPT_ENTRY_REMAP_ENABLE
++        | 1 << 1
+         | (destination as u32) << INTERRUPT_ENTRY_DESTINATION_SHIFT
+         | (vector as u32) << INTERRUPT_ENTRY_VECTOR_SHIFT
+ }
