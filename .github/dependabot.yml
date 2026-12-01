@@ -99,6 +99,7 @@ updates:
       - "/tools/ext4_oracle"
       - "/tools/ext4_oracle_fuzz"
       - "/crates/rsext4_volume"
+      - "/tools/ext4_server_program"
       - "/tools/host_reordering_litmus"
       - "/tools/jh7110_entropy_board_check"
     schedule:
