@@ -408,7 +408,12 @@ impl Nav {
             return Say::NoDirectory;
         }
         let (listed, tree, handle, walked) = if token.is_empty() {
-            (self.holds.working_directory(), self.cur(), self.here(), None)
+            (
+                self.holds.working_directory(),
+                self.cur(),
+                self.here(),
+                None,
+            )
         } else {
             let (p, target) = match self.plan_path(token) {
                 Ok(v) => v,
@@ -600,8 +605,7 @@ impl Nav {
         // one invocation is handed.
         let Some(resume) = self.batching.resume else {
             let mut e = Expander::new(pattern);
-            let said =
-                self.each_entry(w.tree, w.handle, &mut |name, is_dir| e.offer(name, is_dir));
+            let said = self.each_entry(w.tree, w.handle, &mut |name, is_dir| e.offer(name, is_dir));
             self.unwind(&w);
             if said != Say::Nothing {
                 return Err(said);

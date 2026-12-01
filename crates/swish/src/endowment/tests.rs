@@ -30,13 +30,7 @@ fn a_bound_name_prints_its_own_namespace_row() {
     // `holding_a_directory_changes_exactly_one_line_of_the_endowment` already pins for the
     // directory row itself.
     let empty = shown(|o| {
-        write_holdings(
-            128,
-            ShellHoldings::with_directory(),
-            None,
-            None,
-            o,
-        );
+        write_holdings(128, ShellHoldings::with_directory(), None, None, o);
     });
     assert!(!empty.contains("namespace:"), "{empty}");
     assert!(!empty.contains("bind "), "{empty}");
@@ -45,13 +39,7 @@ fn a_bound_name_prints_its_own_namespace_row() {
 #[test]
 fn holding_a_directory_changes_exactly_one_line_of_the_endowment() {
     let with = shown(|o| {
-        write_holdings(
-            128,
-            ShellHoldings::with_directory(),
-            None,
-            None,
-            o,
-        );
+        write_holdings(128, ShellHoldings::with_directory(), None, None, o);
     });
     let without = shown(|o| write_holdings(128, ShellHoldings::default(), None, None, o));
     let differing = with
@@ -92,13 +80,7 @@ fn a_second_grant_prints_its_row_and_where_it_is_mounted() {
     );
     assert!(s.contains("namespace: one tree"), "{s}");
     let one_grant = shown(|o| {
-        write_holdings(
-            128,
-            ShellHoldings::with_directory(),
-            None,
-            None,
-            o,
-        );
+        write_holdings(128, ShellHoldings::with_directory(), None, None, o);
     });
     assert!(!one_grant.contains("namespace:"), "{one_grant}");
 }

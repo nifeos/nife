@@ -737,10 +737,7 @@ fn capabilities_of_a_timed_command_previews_the_command_itself() {
 #[test]
 fn a_declarer_shows_where_its_second_stream_goes() {
     let mut e = endowment(Program::Date);
-    e.sink = line::Sink::File(
-        file_grant(b"when.txt"),
-        line::Mode::Truncate,
-    );
+    e.sink = line::Sink::File(file_grant(b"when.txt"), line::Mode::Truncate);
     let s = shown(|o| write_preview(Program::Date, &e, &ShellHoldings::default(), None, o));
     assert!(s.contains("    output   when.txt"), "{s}");
     assert!(

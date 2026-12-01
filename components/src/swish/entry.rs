@@ -124,7 +124,8 @@ pub(super) fn interactive(rights: u64) -> ! {
         // The mount's name is a constant single component, so this descent cannot be refused.
         let named = mount.descend(spawn_protocol::MOUNTED_TREE_NAME);
         debug_assert!(named.is_ok(), "the mount's name is one nameable component");
-        nav.holds.set_mounted(grant_plan::MountedTree::mounted_at(mount));
+        nav.holds
+            .set_mounted(grant_plan::MountedTree::mounted_at(mount));
         nav.second = Some(Tree {
             slot: spawn_protocol::MOUNTED_TREE_SLOT,
             rights: spawn_protocol::MOUNTED_TREE_RIGHTS,

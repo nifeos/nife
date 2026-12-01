@@ -52,7 +52,7 @@ use grant_contract::{OutputDeclaration, ProgramArgumentDeclaration};
 use grant_plan::expansion::{Expansion, NameSet};
 use grant_plan::line::{self, Line};
 use grant_plan::navigation::{self, PathError};
-use grant_plan::{CommandLine, Endowment, ParsedInvocation, Error, ShellHoldings, Streams};
+use grant_plan::{CommandLine, Endowment, Error, ParsedInvocation, ShellHoldings, Streams};
 pub use number::write_num;
 pub use preview::{Vouched, write_capabilities, write_image_capabilities, write_preview};
 use program_table::{Program, spawn_protocol};

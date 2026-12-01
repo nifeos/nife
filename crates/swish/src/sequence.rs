@@ -378,8 +378,14 @@ mod tests {
 
     #[test]
     fn an_unclosed_quote_takes_the_whole_line_with_it() {
-        assert!(matches!(split(b"echo 'a ; b"), Err(Error::UnclosedQuote { .. })));
-        assert!(matches!(split(b"date && echo \"x"), Err(Error::UnclosedQuote { .. })));
+        assert!(matches!(
+            split(b"echo 'a ; b"),
+            Err(Error::UnclosedQuote { .. })
+        ));
+        assert!(matches!(
+            split(b"date && echo \"x"),
+            Err(Error::UnclosedQuote { .. })
+        ));
     }
 
     #[test]

@@ -43,7 +43,12 @@ pub(crate) fn two_dir() -> ! {
     // `/a/inner`: resolves to grant A, one component deep, and opens through slot 0.
     match resolve_labeled(labels, b"/a/inner") {
         Some((0, working_directory)) if working_directory.depth() == 1 => {
-            if dir_open_on(FILE_A, file_system::ROOT, working_directory.component(0).unwrap_or_default()) >= 0 {
+            if dir_open_on(
+                FILE_A,
+                file_system::ROOT,
+                working_directory.component(0).unwrap_or_default(),
+            ) >= 0
+            {
                 v |= t::OPENED_A;
             } else {
                 v |= t::GRANTED_ACCESS_FAILED;
@@ -55,7 +60,12 @@ pub(crate) fn two_dir() -> ! {
     // `/b/secret`: the same claim, through the second grant and slot 1.
     match resolve_labeled(labels, b"/b/secret") {
         Some((1, working_directory)) if working_directory.depth() == 1 => {
-            if dir_open_on(FILE_B, file_system::ROOT, working_directory.component(0).unwrap_or_default()) >= 0 {
+            if dir_open_on(
+                FILE_B,
+                file_system::ROOT,
+                working_directory.component(0).unwrap_or_default(),
+            ) >= 0
+            {
                 v |= t::OPENED_B;
             } else {
                 v |= t::GRANTED_ACCESS_FAILED;
