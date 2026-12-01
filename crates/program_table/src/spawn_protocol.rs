@@ -1189,6 +1189,27 @@ pub const fn interface_not_served(declared: u32, served: u32) -> (u64, u64, u64)
     (SPAWN_INTERFACE_NOT_SERVED, declared as u64, served as u64)
 }
 
+/// **The progenitor's refusal of bytes that declare no binary interface** (ruled 2026-12-01 UTC).
+/// The bytes carry no `INTERFACES` note, or one with no `moho_abi` entry, so nothing says which
+/// system calls they were built against and the kernel cannot judge whether it serves them.
+/// Distinct from [`SPAWN_INTERFACE_NOT_SERVED`], which names a declared version: here there is
+/// none to name. Word 1 is the kernel's version ([`interface_undeclared`]), so the shell can say
+/// what to rebuild against. Nothing is built. Seven below `u64::MAX`, for [`JOB_FAULTED`]'s
+/// reason.
+///
+/// Name: provisional, minted 2026-12-01 (UTC) by lane/spawn-interface-undeclared.
+pub const SPAWN_INTERFACE_UNDECLARED: u64 = u64::MAX - 7;
+
+/// **The three words of [`SPAWN_INTERFACE_UNDECLARED`]**: the word, then the kernel's `moho_abi`
+/// version word (`served`, breaking part in bits 31 to 16 and additions part in bits 15 to 0),
+/// then zero.
+///
+/// Name: provisional, minted 2026-12-01 (UTC) by lane/spawn-interface-undeclared.
+#[must_use]
+pub const fn interface_undeclared(served: u32) -> (u64, u64, u64) {
+    (SPAWN_INTERFACE_UNDECLARED, served as u64, 0)
+}
+
 /// The ack the progenitor sends on the result endpoint when a **supervised** (interruptible) child
 /// started cleanly. An interruptible child reports its own progress and exit through the shared job
 /// frame, not the result endpoint, so the progenitor sends this once as the go-ahead: the shell
@@ -1224,6 +1245,16 @@ mod tests {
         assert_eq!(
             interface_not_served(0xFFFF_0003, 0x0002_0001),
             (SPAWN_INTERFACE_NOT_SERVED, 0xFFFF_0003, 0x0002_0001)
+        );
+    }
+
+    /// The undeclared refusal carries the kernel's version in word 1, where the shell reads it,
+    /// widened rather than sign-extended.
+    #[test]
+    fn an_undeclared_refusal_carries_only_the_served_version() {
+        assert_eq!(
+            interface_undeclared(0xFFFF_0001),
+            (SPAWN_INTERFACE_UNDECLARED, 0xFFFF_0001, 0)
         );
     }
 
@@ -1646,6 +1677,7 @@ mod tests {
             SPAWN_NO_DISPLAY,
             SPAWN_NOT_IN_IMAGE,
             SPAWN_INTERFACE_NOT_SERVED,
+            SPAWN_INTERFACE_UNDECLARED,
         ];
         for (i, a) in all.iter().enumerate() {
             assert!(*a > u64::MAX - 8, "{a:#x}");
