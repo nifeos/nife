@@ -15,8 +15,98 @@
 //! Name: provisional, minted 2026-10-26 (UTC) by lane xhci-names-ratified, after the crate it
 //! serves, as this crate's other modules are named.
 
-use ::extensible_host_controller_interface::{Capabilities, PAGE_BYTES};
+use ::extensible_host_controller_interface::{Capabilities, PortNumber};
+use moho_abi::layout::PAGE_BYTES;
 use startup_page_contract::WindowKind;
+
+/// **The boot-keyboard driver's DMA region layout**: how the kernel and the USB keyboard driver
+/// lay out the structures they share with one xHCI controller, one page each from the region's
+/// base. The pages through [`SCRATCHPAD_ARRAY`](direct_memory_access::SCRATCHPAD_ARRAY) are the driver's own, which is [`WORK_PAGES`]
+/// pages; the controller's scratchpad pages follow and are not mapped into the driver: it writes
+/// their physical addresses into [`SCRATCHPAD_ARRAY`](direct_memory_access::SCRATCHPAD_ARRAY) and never touches them. An input-output
+/// memory management unit (IOMMU), where there is one, confines the device to the whole region.
+///
+/// The `extensible_host_controller_interface` crate fixes no layout, so the layout is nife's
+/// process plan and lives here. It assumes 4 KiB pages, bit 0 of the Page Size register, and a
+/// driver that takes it refuses a controller without that bit.
+///
+/// Name: provisional, minted 2026-12-01 (UTC) by pin-xhci-pre6, after the module the crate
+/// carried until 0.1.0-pre.5.
+pub mod direct_memory_access {
+
+    use moho_abi::layout::PAGE_BYTES;
+
+    /// The device context base address array: one pointer per slot, entry 0 the scratchpad array.
+    ///
+    /// Name: provisional, minted 2026-12-01 (UTC) by pin-xhci-pre6.
+    pub const DEVICE_CONTEXT_ARRAY: u64 = 0;
+    /// The command ring.
+    ///
+    /// Name: provisional, minted 2026-12-01 (UTC) by pin-xhci-pre6.
+    pub const COMMAND_RING: u64 = 1;
+    /// The event ring's one segment.
+    ///
+    /// Name: provisional, minted 2026-12-01 (UTC) by pin-xhci-pre6.
+    pub const EVENT_RING: u64 = 2;
+    /// The event ring segment table (one entry).
+    ///
+    /// Name: provisional, minted 2026-12-01 (UTC) by pin-xhci-pre6.
+    pub const EVENT_SEGMENT_TABLE: u64 = 3;
+    /// The input context, rewritten for each command that takes one.
+    ///
+    /// Name: provisional, minted 2026-12-01 (UTC) by pin-xhci-pre6.
+    pub const INPUT_CONTEXT: u64 = 4;
+    /// The output device context of the one slot this driver drives at a time.
+    ///
+    /// Name: provisional, minted 2026-12-01 (UTC) by pin-xhci-pre6.
+    pub const DEVICE_CONTEXT: u64 = 5;
+    /// Endpoint 0's transfer ring.
+    ///
+    /// Name: provisional, minted 2026-12-01 (UTC) by pin-xhci-pre6.
+    pub const CONTROL_RING: u64 = 6;
+    /// The keyboard's interrupt `IN` transfer ring.
+    ///
+    /// Name: provisional, minted 2026-12-01 (UTC) by pin-xhci-pre6.
+    pub const INTERRUPT_RING: u64 = 7;
+    /// The control transfers' data buffer: descriptors land here.
+    ///
+    /// Name: provisional, minted 2026-12-01 (UTC) by pin-xhci-pre6.
+    pub const CONTROL_BUFFER: u64 = 8;
+    /// The interrupt transfers' buffers: one [`REPORT_SLOT`]-byte slot per queued report.
+    ///
+    /// Name: provisional, minted 2026-12-01 (UTC) by pin-xhci-pre6.
+    pub const REPORT_BUFFERS: u64 = 9;
+    /// The scratchpad buffer array: one pointer per scratchpad page.
+    ///
+    /// Name: provisional, minted 2026-12-01 (UTC) by pin-xhci-pre6.
+    pub const SCRATCHPAD_ARRAY: u64 = 10;
+
+    /// How many transfer request blocks a ring page holds, the last of a producer ring's being its link.
+    ///
+    /// Name: provisional, minted 2026-12-01 (UTC) by pin-xhci-pre6.
+    pub const RING_ENTRIES: u16 = 256;
+    /// The byte stride of one report buffer, a cache line so no two transfers share one.
+    ///
+    /// Name: provisional, minted 2026-12-01 (UTC) by pin-xhci-pre6.
+    pub const REPORT_SLOT: u64 = 64;
+    /// How many interrupt transfers the driver keeps queued, each into its own report slot. More than
+    /// one, so a key arriving while the driver handles the last does not wait for a requeue.
+    ///
+    /// Name: provisional, minted 2026-12-01 (UTC) by pin-xhci-pre6.
+    pub const REPORTS_QUEUED: u16 = 4;
+
+    /// The most scratchpad pages the scratchpad array's one page can name.
+    ///
+    /// Name: provisional, minted 2026-12-01 (UTC) by pin-xhci-pre6.
+    pub const MAXIMUM_SCRATCHPADS: u16 = 512;
+
+    // The queued reports fit their page, the ring holds every one of them and its link, and the
+    // scratchpad array's page names every scratchpad this layout accepts. Checked by the compiler, so
+    // an edit to any one constant that breaks the others fails the build.
+    const _: () = assert!(REPORTS_QUEUED as u64 * REPORT_SLOT <= PAGE_BYTES);
+    const _: () = assert!(REPORTS_QUEUED < RING_ENTRIES - 1);
+    const _: () = assert!(MAXIMUM_SCRATCHPADS as u64 * 8 == PAGE_BYTES);
+}
 
 /// **How many pages of the register file a driver can be mapped**: the bits of [`Handoff`]'s
 /// register mask. 64 KiB, which is the BAR of every Intel xHCI this project has read about; a
@@ -38,7 +128,7 @@ pub const REGISTER_KIND: WindowKind = WindowKind(10);
 pub const WORK_KIND: WindowKind = WindowKind(11);
 
 /// How many pages of the DMA region the driver is mapped: every page of
-/// `extensible_host_controller_interface::direct_memory_access`'s layout, through its scratchpad array. Scratchpad
+/// [`direct_memory_access`]'s layout, through its scratchpad array. Scratchpad
 /// page `n` is at page `WORK_PAGES + n`, and is not mapped.
 ///
 /// Name: provisional (lane maintainer/split-parents-to-zero, 2026-10-13 UTC).
@@ -64,10 +154,21 @@ const INTERRUPTER_BYTES: u64 = 0x20;
 const fn needed_ranges(capabilities: &Capabilities) -> [(u64, u64); 3] {
     // A controller with no ports has no status set to reach, so the first range stops at the end
     // of the operational registers that precede the port sets.
-    let last_register_byte = match capabilities.port_status_and_control(capabilities.maximum_ports)
-    {
+    let last_status_set = match PortNumber::new(capabilities.maximum_ports()) {
+        Some(last_port) => capabilities.port_status_and_control(last_port),
+        None => None,
+    };
+    let last_register_byte = match last_status_set {
         Some(last_status_set) => last_status_set + 0x0f,
-        None => capabilities.operational + OPERATIONAL_REGISTER_BYTES - 1,
+        None => capabilities.operational() + OPERATIONAL_REGISTER_BYTES - 1,
+    };
+    // Doorbell 0 and the doorbell of the last slot always exist, so the zero fallbacks never run.
+    let (first_doorbell, last_doorbell) = match (
+        capabilities.doorbell(0),
+        capabilities.doorbell(capabilities.maximum_slots()),
+    ) {
+        (Some(first), Some(last)) => (first, last),
+        _ => (0, 0),
     };
     [
         (0, last_register_byte),
@@ -75,10 +176,7 @@ const fn needed_ranges(capabilities: &Capabilities) -> [(u64, u64); 3] {
             capabilities.interrupter(0),
             capabilities.interrupter(0) + INTERRUPTER_BYTES - 1,
         ),
-        (
-            capabilities.doorbell(0),
-            capabilities.doorbell(capabilities.maximum_slots) + 3,
-        ),
+        (first_doorbell, last_doorbell + 3),
     ]
 }
 
@@ -407,8 +505,7 @@ mod proofs;
 #[cfg(test)]
 mod tests {
     extern crate std;
-    use ::extensible_host_controller_interface::direct_memory_access::*;
-
+    use super::direct_memory_access::*;
     use super::*;
 
     fn qemu() -> Capabilities {

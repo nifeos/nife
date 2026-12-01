@@ -98,7 +98,7 @@ const SLOT_SECTORS: u64 = 64 * 1024 * 1024 / 512;
 /// new image without destroying the one that is running.
 const SLOTS: usize = 2;
 
-/// **The smallest nife data partition this program will leave behind.** A disk that cannot spare
+/// **The smallest Moho data partition this program will leave behind.** A disk that cannot spare
 /// this after the EFI system partition and the boot slots is refused, rather than installed onto
 /// and then found to be full.
 const DATA_MINIMUM_SECTORS: u64 = 64 * 1024 * 1024 / 512;
@@ -128,7 +128,7 @@ pub(crate) const R_TOO_SMALL: u64 = 0x_53_4D_41_4C_4C;
 pub(crate) const R_NO_BOOT_FILE: u64 = 0x_4E_4F_42_4F_54;
 
 // [`ROLE_SURVEY`]'s other verdict, beside [`R_ALREADY`].
-/// The disk carries no nife data partition: no table at all, or somebody else's.
+/// The disk carries no Moho data partition: no table at all, or somebody else's.
 pub(crate) const R_EMPTY: u64 = 0x_45_4D_50_54_59;
 
 // [`ROLE_CONFIRM`]'s verdicts are [`R_CONFIRMED`], whether this process set the bit or found it
@@ -196,7 +196,7 @@ fn survey() -> ! {
         user_mode_runtime::exit()
     };
     for (_, part) in table.partitions() {
-        if part.type_guid == nife_partition_types::NIFE_DATA {
+        if part.type_guid == moho_partition_types::MOHO_DATA {
             send(REPORT, R_ALREADY, part.first_logical_block_address, 0);
             user_mode_runtime::exit()
         }
@@ -239,7 +239,7 @@ const MAXIMUM_PARTITIONS: usize = 16;
 /// machine started from. Answers [`R_CONFIRMED`], [`R_NO_SLOT`] having written nothing, or
 /// [`R_DISK_FAILED`] with the step that failed.
 ///
-/// `slot` is the index among this disk's `NIFE_BOOT` partitions in table order, counted as
+/// `slot` is the index among this disk's `MOHO_BOOT` partitions in table order, counted as
 /// `uefi_loader`'s chooser counts them (`the_disk_with_slots`) before writing it onto the kernel's
 /// command line. A number that matches no slot is a refusal, never a nearest slot. It is safe to
 /// run twice and to interrupt: the changed bits sit in one 512-byte block, and the backup table is
@@ -285,7 +285,7 @@ fn confirm(slot: u64) -> ! {
                 send(REPORT, R_NO_SLOT, slots, 0);
                 user_mode_runtime::exit()
             }
-            if part.type_guid == nife_partition_types::NIFE_BOOT {
+            if part.type_guid == moho_partition_types::MOHO_BOOT {
                 if slots == slot {
                     at = used;
                 }
@@ -512,7 +512,7 @@ fn write_table(
 ) -> Result<(), u64> {
     let mut entries = [(types::UNUSED, 0u64, 0u64, "", 0u64); 2 + SLOTS];
     entries[0] = (
-        nife_partition_types::NIFE_DATA,
+        moho_partition_types::MOHO_DATA,
         layout.data_first,
         layout.data_last,
         NAMES[0],
@@ -527,7 +527,7 @@ fn write_table(
             State::EMPTY
         };
         entries[1 + i] = (
-            nife_partition_types::NIFE_BOOT,
+            moho_partition_types::MOHO_BOOT,
             layout.slot_first[i],
             layout.slot_last[i],
             NAMES[1 + i],

@@ -259,7 +259,7 @@ fn installed_table(
             eprintln!("rollback-boot: the installed disk's entries are not contiguous");
             return None;
         }
-        if part.type_guid == nife_partition_types::NIFE_BOOT {
+        if part.type_guid == moho_partition_types::MOHO_BOOT {
             slots.push(parts.len());
         }
         parts.push(part);
@@ -384,7 +384,7 @@ fn the_disk_agrees(disk: &Path) -> bool {
 pub(crate) fn slot_states(table: &PartitionTable) -> Vec<State> {
     table
         .partitions()
-        .filter(|(_, p)| p.type_guid == nife_partition_types::NIFE_BOOT)
+        .filter(|(_, p)| p.type_guid == moho_partition_types::MOHO_BOOT)
         .map(|(_, p)| State::from_attributes(p.attributes))
         .collect()
 }

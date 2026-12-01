@@ -5,7 +5,7 @@
 //!
 //! The state is bits 48 to 56 ([`PRIORITY_SHIFT`], [`TRIES_SHIFT`], [`SUCCESSFUL_BIT`]) of a slot
 //! partition's GPT attributes, which UEFI 2.11 section 5.3.3 gives to the owner of the type,
-//! `NIFE_BOOT`; every other bit is preserved. The layout is ChromeOS's (ratified by calef on
+//! `MOHO_BOOT`; every other bit is preserved. The layout is ChromeOS's (ratified by calef on
 //! 2026-09-21). **The chooser decrements `tries` before it hands off**, at a disk write per trial
 //! boot, or a machine that hangs before userspace would retry the same bad image forever.
 
@@ -1229,7 +1229,7 @@ pub mod install {
     ///
     /// Name: provisional, minted 2026-11-29 (UTC) by lane/811-progenitor-nvme-arm.
     pub const R_INSTALLED: u64 = 0x_49_4E_53_54_44;
-    /// The disk already carries a nife data partition. ASCII `HAVIT`.
+    /// The disk already carries a Moho data partition. ASCII `HAVIT`.
     ///
     /// Name: provisional, minted 2026-11-29 (UTC) by lane/811-progenitor-nvme-arm.
     pub const R_ALREADY: u64 = 0x_48_41_56_49_54;

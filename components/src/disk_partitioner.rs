@@ -78,7 +78,8 @@ pub const F_MBR: u64 = 1 << 0;
 pub const F_PRIMARY: u64 = 1 << 1;
 /// The backup table at the far end of the disk agrees with the primary, field by field.
 pub const F_BACKUP: u64 = 1 << 2;
-/// A partition of type `NIFE_DATA` is on the disk (DECISIONS §45).
+/// A partition of type `MOHO_DATA` is on the disk (DECISIONS §45 (a nife partition is
+/// `EC5CC08B-D749-4434-AC38-A274C50385BA`, and that never changes)).
 pub const F_NIFE: u64 = 1 << 3;
 /// Every partition's name decoded as UTF-8 and matched the layout's.
 pub const F_NAMES: u64 = 1 << 4;
@@ -179,7 +180,7 @@ fn partition() -> ! {
         ),
         (types::LINUX_FILESYSTEM, blank::LINUX, blank::NAMES[1]),
         (
-            nife_partition_types::NIFE_DATA,
+            moho_partition_types::MOHO_DATA,
             blank::DATA,
             blank::NAMES[2],
         ),
@@ -333,7 +334,7 @@ fn verify() -> ! {
             partitions += 1; // more entries than the layout has: the count below will say so
             continue;
         }
-        if part.type_guid == nife_partition_types::NIFE_DATA {
+        if part.type_guid == moho_partition_types::MOHO_DATA {
             flags |= F_NIFE;
             data_first_lba = part.first_logical_block_address;
         }

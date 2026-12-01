@@ -262,9 +262,9 @@ dependencies = [
  "memory_address_kinds",
  "memory_region_heap",
  "moho_abi",
+ "moho_partition_types",
  "network_stack",
  "network_time_protocol",
- "nife_partition_types",
  "nifefs",
  "non_volatile_memory_express",
  "pgrep",
@@ -543,8 +543,8 @@ dependencies = [
 
 [[package]]
 name = "extensible_host_controller_interface"
-version = "0.1.0-pre.4"
-source = "git+https://github.com/partsfoundry/extensible_host_controller_interface?rev=a10790e1557aa761b889663f68c8a3541d0c5402#a10790e1557aa761b889663f68c8a3541d0c5402"
+version = "0.1.0-pre.6"
+source = "git+https://github.com/partsfoundry/extensible_host_controller_interface?rev=7a5724b36a327231544eb811b725f866c53ba81a#7a5724b36a327231544eb811b725f866c53ba81a"
 
 [[package]]
 name = "file_allocation_table"
@@ -1123,20 +1123,20 @@ version = "0.1.0-pre.1"
 source = "git+https://github.com/nifeos/moho_abi?rev=44998efbfbc189fc563196a497d6d974260a2f9a#44998efbfbc189fc563196a497d6d974260a2f9a"
 
 [[package]]
+name = "moho_partition_types"
+version = "0.1.0"
+dependencies = [
+ "globally_unique_identifier_partition_table",
+ "uuid",
+]
+
+[[package]]
 name = "network_stack"
 version = "0.1.0"
 
 [[package]]
 name = "network_time_protocol"
 version = "0.1.0"
-
-[[package]]
-name = "nife_partition_types"
-version = "0.1.0"
-dependencies = [
- "globally_unique_identifier_partition_table",
- "uuid",
-]
 
 [[package]]
 name = "nifefs"
@@ -1944,7 +1944,7 @@ dependencies = [
  "globally_unique_identifier_partition_table",
  "machine_discovery",
  "measured_boot",
- "nife_partition_types",
+ "moho_partition_types",
  "nifefs",
  "r-efi",
  "screen_console",
@@ -2109,7 +2109,7 @@ dependencies = [
  "interfaces_note",
  "measured_boot",
  "moho_abi",
- "nife_partition_types",
+ "moho_partition_types",
  "nifefs",
  "object",
  "package_archive",

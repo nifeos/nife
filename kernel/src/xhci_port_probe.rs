@@ -8,7 +8,9 @@
 
 use core::sync::atomic::{AtomicU64, Ordering};
 
-use extensible_host_controller_interface::{Capabilities, extended_capabilities, registers};
+use extensible_host_controller_interface::{
+    Capabilities, PortNumber, extended_capabilities, registers,
+};
 
 /// Where the controller's registers are mapped, from [`before_handoff`] to [`after_report`]; 0
 /// for no controller.
@@ -46,7 +48,7 @@ fn now_milliseconds() -> u64 {
 pub(crate) fn before_handoff(regs_va: u64, bar_bytes: u64) {
     let capabilities = capabilities_of(regs_va);
     REGS_VA.store(regs_va, Ordering::Relaxed);
-    let op = capabilities.operational;
+    let op = capabilities.operational();
     crate::println!(
         "xhci-probe: firmware's  USBCMD={:#010x} USBSTS={:#010x} HCSPARAMS1={:#010x} HCCPARAMS1={:#010x} (PPC={})",
         read(regs_va, op + registers::USB_COMMAND_REGISTER),
@@ -55,7 +57,7 @@ pub(crate) fn before_handoff(regs_va: u64, bar_bytes: u64) {
         read(regs_va, registers::CAPABILITY_PARAMETERS_1_REGISTER),
         (read(regs_va, registers::CAPABILITY_PARAMETERS_1_REGISTER) >> 3) & 1,
     );
-    let mut at = capabilities.extended;
+    let mut at = capabilities.extended();
     for _ in 0..64 {
         if at == 0 || at + 16 > bar_bytes {
             break;
@@ -120,7 +122,7 @@ fn dump(when: &str, regs_va: u64, capabilities: &Capabilities, mut last: Option<
         "xhci-probe: {when} USBSTS={:#010x} IMAN={:#010x} ERDP={:#010x}",
         read(
             regs_va,
-            capabilities.operational + registers::USB_STATUS_REGISTER
+            capabilities.operational() + registers::USB_STATUS_REGISTER
         ),
         read(
             regs_va,
@@ -132,8 +134,13 @@ fn dump(when: &str, regs_va: u64, capabilities: &Capabilities, mut last: Option<
         ),
     );
     let mut connected = 0;
-    for n in 1..=capabilities.maximum_ports {
-        let sc = read(regs_va, capabilities.port_status_and_control(n));
+    for n in 1..=capabilities.maximum_ports() {
+        let Some(status_and_control) =
+            PortNumber::new(n).and_then(|port| capabilities.port_status_and_control(port))
+        else {
+            continue;
+        };
+        let sc = read(regs_va, status_and_control);
         connected += sc & 1;
         if let Some(last) = last.as_deref_mut() {
             let moved = last[n as usize] != sc || when.starts_with("at report");
@@ -156,7 +163,7 @@ fn dump(when: &str, regs_va: u64, capabilities: &Capabilities, mut last: Option<
     }
     crate::println!(
         "xhci-probe: {when} {connected} of {} connected",
-        capabilities.maximum_ports
+        capabilities.maximum_ports()
     );
 }
 
