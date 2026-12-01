@@ -102,6 +102,10 @@ program_table = { version = "0.1.0", path = "../crates/program_table" }
 # (milestone 597 (a program carries its manifest in an ELF note), provisional), for
 # `script/swish-check`'s malformed-note line.
 capability_manifest_note = { version = "0.1.0", path = "../crates/capability_manifest_note" }
+# The `INTERFACES` note `cargo xtask foreign-note` puts beside the manifest note, encoded by the
+# crate whose `carry_interfaces!` writes an in-tree program's. The `moho_abi` version it declares
+# comes from the `moho_abi` dependency above.
+interfaces_note = { version = "0.1.0", git = "https://github.com/partsfoundry/interfaces_note", rev = "62570094367baa0b2daccdd3ddcdc91b03b93b01" }
 # **The archive writer** (milestone 976 (an OS update through a slot), part 4): every initial ramdisk
 # this tool packs is packed by the crate the device updater links, so the host composer and the
 # device write identical bytes (AGENTS.md rule 7). This tool reads the programs in and the file out.

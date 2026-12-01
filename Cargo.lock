@@ -2087,6 +2087,7 @@ dependencies = [
  "graphics_contract",
  "initial_ramdisk_writer",
  "installed_programs",
+ "interfaces_note",
  "measured_boot",
  "moho_abi",
  "nife_partition_types",
