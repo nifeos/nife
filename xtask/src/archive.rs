@@ -267,9 +267,12 @@ fn bin_names(manifest: &str) -> Result<Vec<String>, String> {
 /// **Archive entries packed from outside `components/` and `fixtures/`**, each present only when its
 /// own build ran (see the `initial_ramdisk_*` functions). [`check_declared_programs`] and the
 /// lookup test both read it.
-const BUILT_ELSEWHERE: [&str; 16] = [
+const BUILT_ELSEWHERE: [&str; 17] = [
     "redoxfs_server",
     "mkfs",
+    // Milestone 190 (ext4, read and write): the test-only ext4 server program, packed only when
+    // `NIFE_EXT4_SERVER_REQUIRED` asks for it (`file_server_blobs`).
+    "ext4_server_program",
     "std_exerciser",
     "std_threads",
     "std_heap_contention",
@@ -599,6 +602,14 @@ fn file_server_blobs(target: &str) -> Vec<(&'static str, Vec<u8>)> {
     }
     if let Ok(bytes) = read_stripped(&mkfs_elf(target)) {
         blobs.push(("mkfs", bytes));
+    }
+    // The test-only ext4 server program (milestone 190 (ext4, read and write)), packed only on a
+    // run that asks for it: it links `rsext4`, which reaches test images and nothing else, so a
+    // build left on disk from an earlier run must not reach an ordinary image.
+    if crate::disk::ext4_server_required()
+        && let Ok(bytes) = read_stripped(&crate::disk::ext4_server_program_elf(target))
+    {
+        blobs.push(("ext4_server_program", bytes));
     }
     blobs
 }
