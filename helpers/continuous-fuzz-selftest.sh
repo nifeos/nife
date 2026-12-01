@@ -91,6 +91,22 @@ want "bound ran out" "$(verdict "booting
 continuous-fuzz: $ran_out after 300 s" 0 100)" "held-hang 0 101"
 want "infrastructure" "$(verdict 'booting' 125 100)" "infrastructure 0 101"
 
+# A seed range the driver could not parse is the supervisor's fault, not a finding: each `expect`
+# message the two drivers' `sweep` can panic with is infrastructure, and the window is not held. The
+# messages are read from the sources, so a reworded one fails here rather than on the host.
+range_messages=$(grep -h -o -E 'expect\("NIFE_[A-Z_]*_FUZZ_SEEDS[^"]*"\)' "$here/../system_tests/src/user/"*fuzzer_tests.rs \
+    | sed 's/^expect("\(.*\)")$/\1/')
+[ "$(echo "$range_messages" | grep -c .)" -eq 6 ] || fail "wanted three range messages in each of two drivers, found: $range_messages"
+echo "$range_messages" | while IFS= read -r message; do
+    want "range refused: $message" "$(verdict "panicked at system_tests/src/user/x.rs:1:1:
+$message: ParseIntError { kind: Empty }" 1 100)" "infrastructure 0 101"
+done
+# `sweep` builds no image for a range that is not one.
+for range in ':1000000' '12:' '12:0' 'x:1' '12:1:1' ':'; do
+    "$sup" --valid-range "${range%%:*}" "${range#*:}" 2>/dev/null && fail "range '$range' was taken as valid"
+done
+"$sup" --valid-range 10000000000 1000000 || fail "a good range was refused"
+
 # Each driver's held log names its own seed variable and no other. The supervisor sets one variable
 # per window (`driver_test`), the driver reads it with `option_env!` and prints it on its replay
 # line, and the filer refuses a log whose replay line names another driver's variable (nifeos/nife
@@ -176,6 +192,31 @@ want "failed write file" "$(cat "$seeds/state/next-0")" "12345"
 [ ! -e "$seeds/state/next-0.tmp" ] || fail "failed write: the temporary file was left behind"
 NIFE_FUZZ_HOME="$seeds" "$sup" --write-seed 0 12346 || fail "write: exit non-zero"
 want "write file" "$(cat "$seeds/state/next-0")" "12346"
+
+# The rows of windows.tsv. Four slots append at once; every row must arrive as one whole line.
+rows="$work/rows"
+mkdir -p "$rows/state"
+row() { printf '2026-12-01T00:00:00Z\tconfined\t%s\t%s\t5\t60000\tok\tabcdef1' "$1" "$2"; }
+for slot in 0 1 2 3; do
+    (n=0; while [ "$n" -lt 40 ]; do NIFE_FUZZ_HOME="$rows" "$sup" --append-row "$(row "$slot" "$n")"; n=$((n + 1)); done) &
+done
+wait
+want "concurrent rows" "$(wc -l < "$rows/state/windows.tsv" | tr -d ' ')" 160
+want "concurrent rows whole" "$(awk -F'\t' 'NF != 8' "$rows/state/windows.tsv" | wc -l | tr -d ' ')" 0
+# A row an older writer cut short, with no newline: the next row starts a line of its own, so the
+# piece stays one malformed line that readers skip, and the new row is whole.
+printf '2026-11-21T16:09:00Z\tconfined\t1\t5\t0\t100\tinfrastructur' > "$rows/state/windows.tsv"
+NIFE_FUZZ_HOME="$rows" "$sup" --append-row "$(row 2 7)"
+want "piece then row" "$(sed -n 2p "$rows/state/windows.tsv")" "$(row 2 7)"
+want "piece kept apart" "$(wc -l < "$rows/state/windows.tsv" | tr -d ' ')" 2
+# A write that fails leaves the file as it was, with no piece of the row in it.
+cp "$rows/state/windows.tsv" "$rows/before"
+set +e
+out=$(trap '' XFSZ; ulimit -f 0; NIFE_FUZZ_HOME="$rows" "$sup" --append-row "$(row 3 8)" 2>&1)
+rc=$?
+set -e
+[ "$rc" -ne 0 ] || fail "failed row write: exit 0 ($out)"
+cmp -s "$rows/before" "$rows/state/windows.tsv" || fail "failed row write: the file changed: $(cat "$rows/state/windows.tsv")"
 
 # The disk bounds. A stub `df` reports the free space in $STUB_FREE_KIB and a stub `du` the size of a
 # build directory in $STUB_SIZE_KIB, both in 1024-byte blocks, so no test fills a disk.

@@ -13,6 +13,11 @@
 # range of slots 0 and 2 from the held window on, and keep their earlier ranges and all of slot 1's.
 # The seeds are synthetic.
 #
+# A third dry run plants lines where a row cut short has the next row on its end, as the host's
+# windows.tsv held after a full disk. They must be skipped and counted, make no status of their
+# pieces, and withhold each slot they name. The Filer cases hold the open-cause line: causes parked
+# or to be filed and their held logs, apart from the held logs under causes already filed.
+#
 # Name: provisional, minted 2026-11-01 (UTC) by lane/fuzz-publish-creates-state.
 set -eu
 
@@ -74,9 +79,18 @@ firsts="$(cut -f2 "$ranges" | sort -n | tr '\n' ' ')"
 
 # The Filer line: host-local counts and times, read from a stub filer, a stub systemctl and a stub
 # ledger. Only the filer's closing tally is kept: the cause lines it prints must not reach the report.
+# The stub prints the lines a dry run prints: two parked causes of 4 and 9 held logs, a filed cause
+# of 3 (whose count the publisher must not take as open), a cause to file of 2 when the tally says
+# one is to file, and a refusal. The signatures and the finding id must not reach the report.
 cat > "$work/bin-filer" <<'STUB'
 #!/bin/sh
-echo "fuzz-filer: cause abcdef123456 (budget): 9000 held logs, parked: a budget is filed only when a rule says file"
+echo "fuzz-filer: finding 0123456789abcdef (held 3d) is refused: no window row names it" >&2
+echo "fuzz-filer: cause abcdef123456 (budget): 4 held logs, parked: a budget is filed only when a rule says file"
+echo "fuzz-filer: cause abcdef654321 (hang): 9 held logs, parked: a hang is filed only when a rule says file"
+echo "fuzz-filer: cause fedcba123456 (replay): 3 held logs, one advisory"
+case "$FILER_TALLY" in
+    *", 1 to file"*) echo "fuzz-filer: would file finding 76543210fedcba98 (held 2h) for cause 0a1b2c3d4e5f (crash, 2 held logs)" ;;
+esac
 echo "fuzz-filer: $FILER_TALLY"
 STUB
 cat > "$work/bin-systemctl" <<'STUB'
@@ -98,32 +112,48 @@ filer_line() { # name, want (the whole line), then environment assignments for e
     got="$(grep '^Filer:' "$work/fl/out/$today/report.md")"
     [ "$got" = "Filer: $want" ] || fail "$name: line is '$got', want 'Filer: $want'"
     [ "$(grep -c '^Filer:' "$work/fl/out/$today/report.md")" = 1 ] || fail "$name: not exactly one Filer line"
-    ! grep -q 'abcdef123456\|9000' "$work/fl/out/$today/report.md" || fail "$name: a cause line leaked into the report"
+    ! grep -q 'abcdef\|fedcba\|0a1b2c\|0123456789\|76543210' "$work/fl/out/$today/report.md" || fail "$name: a cause line leaked into the report"
+    open="$(grep '^Open causes:' "$work/fl/out/$today/report.md")"
 }
 
-ok_tally='17 held logs, 17 causes, 1 filed before, 16 parked, 0 suppressed, 0 refused, none to file'
+# 300 held logs: 13 under the two parked causes, 1 refused, 2 suppressed, so 284 under filed causes;
+# with a cause to file, its 2 logs are open too.
+ok_tally='300 held logs, 4 causes, 1 filed before, 2 parked, 2 suppressed, 1 refused, none to file'
+ok_counts='held=300 causes=4 filed=1 parked=2 unfiled=0 suppressed=2 refused=1 open-logs=13 filed-logs=284'
+unknown_counts='held=unknown causes=unknown filed=unknown parked=unknown unfiled=unknown suppressed=unknown refused=unknown open-logs=unknown filed-logs=unknown'
 filer_line "healthy" \
-    "held=17 causes=17 filed=1 parked=16 unfiled=0 ledger-newest=2026-11-07T12:05:00Z timer-enabled=yes timer-last-run=2026-11-17T09:30:00Z" \
+    "$ok_counts ledger-newest=2026-11-07T12:05:00Z timer-enabled=yes timer-last-run=2026-11-17T09:30:00Z" \
     FILER_TALLY="$ok_tally" TIMER_STATE=enabled TIMER_LAST="Tue 2026-11-17 09:30:00 UTC"
+[ "$open" = "Open causes: 2 (0 unfiled, 2 parked), 13 held logs. Held logs under causes already filed: 284. Inputs are not published until the fix merges." ] \
+    || fail "healthy: the open line is '$open'"
 filer_line "causes to file" \
-    "held=20 causes=19 filed=1 parked=16 unfiled=2 ledger-newest=2026-11-07T12:05:00Z timer-enabled=yes timer-last-run=2026-11-17T09:30:00Z" \
-    FILER_TALLY='20 held logs, 19 causes, 1 filed before, 16 parked, 0 suppressed, 0 refused, 2 to file; the dry run sent nothing and wrote nothing' \
+    "held=300 causes=5 filed=1 parked=2 unfiled=1 suppressed=2 refused=1 open-logs=15 filed-logs=282 ledger-newest=2026-11-07T12:05:00Z timer-enabled=yes timer-last-run=2026-11-17T09:30:00Z" \
+    FILER_TALLY='300 held logs, 5 causes, 1 filed before, 2 parked, 2 suppressed, 1 refused, 1 to file; the dry run sent nothing and wrote nothing' \
+    TIMER_STATE=enabled TIMER_LAST="Tue 2026-11-17 09:30:00 UTC"
+[ "$open" = "Open causes: 3 (1 unfiled, 2 parked), 15 held logs. Held logs under causes already filed: 282. Inputs are not published until the fix merges." ] \
+    || fail "causes to file: the open line is '$open'"
+# A tally whose counts cannot add up (fewer held logs than the open causes hold) gives no log split.
+filer_line "counts that do not add up" \
+    "held=5 causes=4 filed=1 parked=2 unfiled=0 suppressed=2 refused=1 open-logs=unknown filed-logs=unknown ledger-newest=2026-11-07T12:05:00Z timer-enabled=yes timer-last-run=2026-11-17T09:30:00Z" \
+    FILER_TALLY='5 held logs, 4 causes, 1 filed before, 2 parked, 2 suppressed, 1 refused, none to file' \
     TIMER_STATE=enabled TIMER_LAST="Tue 2026-11-17 09:30:00 UTC"
 filer_line "timer disabled and never run" \
-    "held=17 causes=17 filed=1 parked=16 unfiled=0 ledger-newest=2026-11-07T12:05:00Z timer-enabled=no timer-last-run=never" \
+    "$ok_counts ledger-newest=2026-11-07T12:05:00Z timer-enabled=no timer-last-run=never" \
     FILER_TALLY="$ok_tally" TIMER_STATE=disabled TIMER_LAST=n/a
 filer_line "systemctl silent" \
-    "held=17 causes=17 filed=1 parked=16 unfiled=0 ledger-newest=2026-11-07T12:05:00Z timer-enabled=unknown timer-last-run=unknown" \
+    "$ok_counts ledger-newest=2026-11-07T12:05:00Z timer-enabled=unknown timer-last-run=unknown" \
     FILER_TALLY="$ok_tally" TIMER_STATE= TIMER_LAST=
 filer_line "no tally" \
-    "held=unknown causes=unknown filed=unknown parked=unknown unfiled=unknown ledger-newest=2026-11-07T12:05:00Z timer-enabled=yes timer-last-run=2026-11-17T09:30:00Z" \
+    "$unknown_counts ledger-newest=2026-11-07T12:05:00Z timer-enabled=yes timer-last-run=2026-11-17T09:30:00Z" \
     FILER_TALLY='the token is refused' TIMER_STATE=enabled TIMER_LAST="Tue 2026-11-17 09:30:00 UTC"
+[ "$open" = "Open causes: unknown; the filer's tally could not be read. Inputs are not published until the fix merges." ] \
+    || fail "no tally: the open line is '$open'"
 filer_line "no ledger" \
-    "held=17 causes=17 filed=1 parked=16 unfiled=0 ledger-newest=none timer-enabled=yes timer-last-run=2026-11-17T09:30:00Z" \
+    "$ok_counts ledger-newest=none timer-enabled=yes timer-last-run=2026-11-17T09:30:00Z" \
     FILER_TALLY="$ok_tally" TIMER_STATE=enabled TIMER_LAST="Tue 2026-11-17 09:30:00 UTC" \
     NIFE_FUZZ_FILER_LEDGER="$work/absent.tsv"
 filer_line "no filer installed" \
-    "held=unknown causes=unknown filed=unknown parked=unknown unfiled=unknown ledger-newest=2026-11-07T12:05:00Z timer-enabled=yes timer-last-run=2026-11-17T09:30:00Z" \
+    "$unknown_counts ledger-newest=2026-11-07T12:05:00Z timer-enabled=yes timer-last-run=2026-11-17T09:30:00Z" \
     NIFE_FUZZ_FILER="$work/absent-filer" TIMER_STATE=enabled TIMER_LAST="Tue 2026-11-17 09:30:00 UTC"
 
 # The publish path refuses a missing or stale token by name, before any gh call. A stub gh on PATH
@@ -240,7 +270,41 @@ second_run "view fails" 1 "cannot tell whether release fuzz-$today exists" error
 # No held finding appears in either asset: the held seed is absent from the report and the table.
 ! grep -q "$held_seed" "$NIFE_FUZZ_HOME/out/$today/report.md" "$ranges" \
     || fail "the held seed appears in a published asset"
-grep -q 'Held findings: 0, oldest 0 days' "$NIFE_FUZZ_HOME/out/$today/report.md" \
-    || fail "the report does not state the held count and age"
+grep -q 'Held directory: 0 files, oldest 0 days' "$NIFE_FUZZ_HOME/out/$today/report.md" \
+    || fail "the report does not state the held directory's count and age"
+grep -q '^Malformed rows skipped: 0$' "$NIFE_FUZZ_HOME/out/$today/report.md" \
+    || fail "the report does not state that no row was skipped"
+
+# Rows run together. The host's windows.tsv holds lines where a row cut short has the next row on its
+# end; both shapes are planted here, with clean windows after them. A malformed line is skipped and
+# counted, no status is made of its pieces, and each slot it names publishes no range from it on.
+NIFE_FUZZ_HOME="$work/joined"
+export NIFE_FUZZ_HOME
+mkdir -p "$NIFE_FUZZ_HOME/state"
+{
+    row() { printf '2000-01-01T00:00:%02dZ\t%s\t%s\t%s\t%s\t60000\t%s\taaaaaaa\n' "$@"; }
+    row 1 kernel-thread 0 100 10 ok
+    row 2 confined 1 200 10 ok
+    row 3 kernel-thread 2 300 10 ok
+    printf '2000-01-01T00:00:04Z\tconfined\t1\t210\t0\t60000\tinfrastructur'
+    row 5 kernel-thread 0 110 0 held-crash
+    printf '2000-01-'
+    row 6 confined 3 400 10 ok
+    row 7 kernel-thread 0 111 10 ok
+    row 8 confined 1 211 10 ok
+    row 9 kernel-thread 2 310 10 ok
+    row 10 confined 3 410 10 ok
+    printf '2000-01-01T00:00:11Z\tconfined\t1\t221\t10\t60000\tok\taaaaaaa\textra\n'
+} > "$NIFE_FUZZ_HOME/state/windows.tsv"
+"$here/fuzz-daily-publish.sh" >/dev/null 2>"$work/stderr" || fail "joined rows: exited non-zero: $(cat "$work/stderr")"
+report="$NIFE_FUZZ_HOME/out/$today/report.md"
+firsts="$(cut -f2 "$NIFE_FUZZ_HOME/out/$today/clean-ranges.tsv" | sort -n | tr '\n' ' ')"
+[ "$firsts" = "100 200 300 310 " ] \
+    || fail "joined rows: published first seeds are '$firsts', want slots 0, 1 and 3 withheld from their joined lines on"
+grep -q '^Malformed rows skipped: 3$' "$report" || fail "joined rows: wanted 3 malformed rows skipped: $(cat "$report")"
+statuses="$(sed -n '/^Windows by status:/,/^Malformed/p' "$report" | grep -E '^[a-z-]+ [0-9]+$' | tr '\n' ' ')"
+[ "$statuses" = "ok 7 " ] || fail "joined rows: statuses are '$statuses', want only the 7 whole ok rows"
+grep -q '^| confined | 3 | 30 |$' "$report" || fail "joined rows: the confined total counts a malformed row: $(cat "$report")"
+grep -q '^Newest window: 2000-01-01T00:00:10Z$' "$report" || fail "joined rows: the newest window is not the newest whole row"
 
 echo "fuzz-daily-publish-selftest: ok"
