@@ -234,7 +234,7 @@ dependencies = [
  "domain_name_resolution_contract",
  "domain_name_system",
  "driver_process_contract",
- "e1000e",
+ "e1000e_ethernet",
  "entropy_contract",
  "environment_contract",
  "extensible_host_controller_interface",
@@ -510,9 +510,9 @@ dependencies = [
 ]
 
 [[package]]
-name = "e1000e"
+name = "e1000e_ethernet"
 version = "0.1.0-pre.5"
-source = "git+https://github.com/partsfoundry/e1000e?rev=825c82306f0113b2c58f576a7ba2e0af93ac4f51#825c82306f0113b2c58f576a7ba2e0af93ac4f51"
+source = "git+https://github.com/partsfoundry/e1000e_ethernet?rev=adf0ede5a889da02a00322c0f5dfe4040dc5d169#adf0ede5a889da02a00322c0f5dfe4040dc5d169"
 dependencies = [
  "memory_address_kinds",
 ]
@@ -908,7 +908,7 @@ dependencies = [
  "device_tree_blob",
  "direct_memory_access_validator",
  "driver_process_contract",
- "e1000e",
+ "e1000e_ethernet",
  "entropy_contract",
  "environment_contract",
  "extensible_host_controller_interface",
@@ -1683,7 +1683,7 @@ dependencies = [
  "domain_name_resolution_contract",
  "domain_name_resolution_fixture",
  "domain_name_system",
- "e1000e",
+ "e1000e_ethernet",
  "entropy_contract",
  "environment_contract",
  "file_system_contract",

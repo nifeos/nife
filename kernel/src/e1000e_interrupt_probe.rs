@@ -12,7 +12,7 @@
 //! Name: provisional.
 //!
 //! # BUGS
-//! - `ICS` is spelled here because `partsfoundry/e1000e` does not name it; it belongs in the crate.
+//! - `ICS` is spelled here because `partsfoundry/e1000e_ethernet` does not name it; it belongs in the crate.
 //! - Every read in step 3 is made with the receive causes enabled. Whether a read with every cause
 //!   masked also clears is not measured.
 //! - Step 4's count is `ICS` writes only while no frames arrive. On hardware the peer starts its
@@ -20,8 +20,8 @@
 
 use core::sync::atomic::{AtomicBool, AtomicU32, AtomicU64, Ordering};
 
-use ::e1000e::registers::INTERRUPT_CAUSE_READ_REGISTER;
-use ::e1000e::{
+use ::e1000e_ethernet::registers::INTERRUPT_CAUSE_READ_REGISTER;
+use ::e1000e_ethernet::{
     INTERRUPT_CAUSE_LINK_STATUS_CHANGE, INTERRUPT_CAUSE_RECEIVE_DESCRIPTOR_MINIMUM_THRESHOLD,
     INTERRUPT_CAUSE_RECEIVE_OVERRUN, INTERRUPT_CAUSE_RECEIVE_SEQUENCE_ERROR,
     INTERRUPT_CAUSE_RECEIVE_TIMER, INTERRUPT_CAUSE_TRANSMIT_DESCRIPTOR_WRITTEN_BACK,

@@ -14,7 +14,7 @@ designware_ethernet
 designware_mobile_storage
 device_tree_blob
 domain_name_system
-e1000e
+e1000e_ethernet
 entropy_contract
 environment_contract
 extensible_host_controller_interface
