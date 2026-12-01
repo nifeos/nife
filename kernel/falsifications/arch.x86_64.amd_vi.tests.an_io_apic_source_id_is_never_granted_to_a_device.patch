@@ -1,0 +1,29 @@
+Falsifies `kernel::arch::x86_64::amd_vi::tests::an_io_apic_source_id_is_never_granted_to_a_device`.
+
+Architecture: x86_64
+Environment: NIFE_IOMMU=amd
+
+The defect: `remap_message` never asks whether the IVRS names the requester's id for an IO APIC
+or a timer, the way it stood at f97566551. A PCI function whose messages carried the IO APIC's
+id is granted its vector in the IO APIC's own table, beside the lines the kernel routes.
+
+Expected to fail: `assert!(remap_message(source, vector, 0).is_err(), "a device was granted a
+vector under {source:#06x}, the id of special device ...")`, for the IO APIC's id 0x00a0.
+Measured 2026-12-01 (UTC), QEMU 11.1.2.
+
+diff --git a/kernel/src/arch/x86_64/amd_vi.rs b/kernel/src/arch/x86_64/amd_vi.rs
+index 605290f6e..ad0f7a2cf 100644
+--- a/kernel/src/arch/x86_64/amd_vi.rs
++++ b/kernel/src/arch/x86_64/amd_vi.rs
+@@ -943,10 +943,7 @@ pub(crate) fn remap_message(
+     };
+     let (own, alias) = entries_of(rid);
+     let ids = [Some(own), alias];
+-    let special = ids
+-        .into_iter()
+-        .flatten()
+-        .find(|&x| names_a_special_device(x));
++    let special: Option<u32> = None;
+     let mut g = UNITS.lock();
+     let Slot::Up(u) = &mut g[i] else {
+         return Ok(None);

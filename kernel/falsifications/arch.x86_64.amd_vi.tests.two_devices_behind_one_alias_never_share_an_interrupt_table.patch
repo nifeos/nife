@@ -1,0 +1,35 @@
+Falsifies `kernel::arch::x86_64::amd_vi::tests::two_devices_behind_one_alias_never_share_an_interrupt_table`.
+
+Architecture: x86_64
+Environment: NIFE_IOMMU=amd
+
+The defect: `remap_message` checks who holds the device's own entry and never the alias's, the
+way it stood at f97566551. Two devices behind one bridge both have their grants put in the
+alias's table, which the unit looks both devices' messages up in, so each can raise the other's
+vectors. Every grant still reads correctly in the table.
+
+Expected to fail: `assert!(remap_message(second, second_vector, 0).is_err(), "the second device
+was granted a vector in the alias whose DMA the first holds")`.
+Measured 2026-12-01 (UTC), QEMU 11.1.2.
+
+diff --git a/kernel/src/arch/x86_64/amd_vi.rs b/kernel/src/arch/x86_64/amd_vi.rs
+index 605290f6e..137414563 100644
+--- a/kernel/src/arch/x86_64/amd_vi.rs
++++ b/kernel/src/arch/x86_64/amd_vi.rs
+@@ -956,13 +956,11 @@ pub(crate) fn remap_message(
+     }
+     let conflict = ids.into_iter().flatten().find_map(|x| {
+         u.holder(x)
+-            .filter(|&h| h != rid)
+-            .or_else(|| u.interrupt_holder(x).filter(|&h| h != rid))
++            .filter(|&h| h != rid && x == own)
++            .or_else(|| u.interrupt_holder(x).filter(|&h| h != rid && x == own))
+             .map(|h| (x, h))
+     });
+-    let out_of_slots = alias.is_some_and(|a| {
+-        u.interrupt_holder(a) != Some(rid) && !u.interrupt_aliases.iter().any(Option::is_none)
+-    });
++    let out_of_slots = false;
+     if special.is_some() || conflict.is_some() || out_of_slots {
+         drop(g);
+         return Err(match (special, conflict) {

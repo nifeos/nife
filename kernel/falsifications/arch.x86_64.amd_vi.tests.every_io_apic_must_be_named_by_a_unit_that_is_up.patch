@@ -1,0 +1,36 @@
+Falsifies `kernel::arch::x86_64::amd_vi::tests::every_io_apic_must_be_named_by_a_unit_that_is_up`.
+
+Architecture: x86_64
+Environment: NIFE_IOMMU=amd
+
+The defect: `io_apic_remapping` asks only whether an IVRS entry names the first IO APIC, and not
+whether its unit is up or whether the other IO APICs are named, the way `initialize` stood at
+f97566551. On a machine with a second IO APIC no entry names, remapping is on and that IO APIC's
+lines are refused; with the named unit refused, remapping is on and the IO APIC's lines go out
+unremapped.
+
+Expected to fail: `assert!(io_apic_remapping(&ivrs, Some(&[named.handle, unnamed]), &up).is_err(),
+"remapping is on with a second IO APIC no entry names")`.
+Measured 2026-12-01 (UTC), QEMU 11.1.2.
+
+diff --git a/kernel/src/arch/x86_64/amd_vi.rs b/kernel/src/arch/x86_64/amd_vi.rs
+index 605290f6e..7b52d1de5 100644
+--- a/kernel/src/arch/x86_64/amd_vi.rs
++++ b/kernel/src/arch/x86_64/amd_vi.rs
+@@ -644,14 +644,14 @@ fn io_apic_remapping(
+     let Some(ids) = io_apic_ids else {
+         return Err("the MADT lists more IO APICs than this kernel keeps, so not all were checked");
+     };
+-    for &id in ids {
++    for &id in ids.iter().take(1) {
+         let Some(d) = ivrs.io_apic(id) else {
+             return Err(
+                 "no IVRS special device entry names an IO APIC the MADT lists, so its messages \
+                  cannot be told apart",
+             );
+         };
+-        if !accepted.get(usize::from(d.unit)).copied().unwrap_or(false) {
++        if false && !accepted.get(usize::from(d.unit)).copied().unwrap_or(false) {
+             return Err(
+                 "the unit an IVRS special device entry names for an IO APIC is not up, so that IO \
+                  APIC's messages would not be remapped",
