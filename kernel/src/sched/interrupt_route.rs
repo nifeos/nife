@@ -8,6 +8,12 @@
 //!   follows the line to its next driver after a free and a rebind, and can take that driver's
 //!   interrupts or unmask its line. Tying the line to a region-backed `Interrupt` object with a
 //!   generational name, so every stale copy goes stale when the line frees, would close this.
+//! - A driver owns its line until it leaves the thread table, which is after its fault is counted
+//!   and after the report it sends before `exit`. A caller that starts the next driver on the same
+//!   line as soon as it sees either can be refused with [`InterruptLineHeld`]; it waits for the
+//!   first driver to be gone (`is_thread_present`), as the kill-mid-write system test does. The
+//!   system tests that start one-shot drivers on one line in turn do not wait, and rely on the
+//!   tests between them.
 //!
 //! Name: provisional (milestone 840's lane, 2026-10-11 UTC; §271 (the scheduler file splits into
 //! submodules of `sched`)).
