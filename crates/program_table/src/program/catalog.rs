@@ -160,7 +160,7 @@ programs! {
     ///
     /// This is deliberately an enum and not a string lookup at the grant boundary: the shell resolves
     /// a typed program once, and everything downstream (the manifest check, the wire id the progenitor decodes)
-    /// speaks the type, not the name. A name that does not resolve is [`Refusal::NoSuchProgram`](crate::Refusal::NoSuchProgram), the
+    /// speaks the type, not the name. A name that does not resolve is [`Error::NoSuchProgram`](crate::Error::NoSuchProgram), the
     /// "there is nothing there to name" shape of no-ambient-authority applied to programs themselves.
     ///
     /// Name: ratified 2026-10-18 (calef: "Yes"), with `PROGRAM_COUNT` and `Endowment::program`.
