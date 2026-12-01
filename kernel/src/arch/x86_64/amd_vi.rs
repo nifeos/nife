@@ -13,7 +13,7 @@
 //! MADT names none), the condition Linux checks too (`check_ioapic_information`,
 //! drivers/iommu/amd/init.c, v6.18); elsewhere the boot says it is absent and why. Where it is on,
 //! every device table entry's interrupt half starts as `IV` set and `IntCtl` 00b, so every message
-//! a device sends is aborted until it is granted one (section 2.2.5, Table 19), the counterpart of
+//! a device sends is aborted until it is granted one (Table 9), the counterpart of
 //! VT-d's clear `CFIS`. A grant gives the device an interrupt table of its own and writes one entry
 //! in it, indexed by the vector: the message the device writes is `0xfee0_0000` with the vector as
 //! data, and the unit looks the data up in the table of the device id the message carries. A
@@ -98,7 +98,7 @@ const DTE_ROOT_MASK: u64 = 0x000f_ffff_ffff_f000;
 const DTE_BYTES: u64 = 32;
 
 // The interrupt half: fields of the third qword, bits 191:128 of the entry (revision 3.11, Table 7
-// and section 2.2.5). `page_tables::AmdVi` leaves the whole qword zero; this driver owns these
+// and Table 9). `page_tables::AmdVi` leaves the whole qword zero; this driver owns these
 // fields and nothing else in it. Names: provisional (milestone 1068).
 /// `IV`, bit 128: the interrupt half of the entry is valid. Clear, every message passes untouched.
 const DTE_IV: u64 = 1 << 0;
@@ -1503,8 +1503,8 @@ mod tests {
     /// is not in use. And a compatibility-format message aimed straight at the first disk's vector
     /// does not land either, since AMD-Vi has no other format and it takes the same lookup. No
     /// fault is asserted: QEMU's model target-aborts the message without an event log entry
-    /// (`amdvi_mem_ir_write`, hw/i386/amd_iommu.c, QEMU 11.1.2), where section 2.5.2 says real
-    /// hardware logs an `IO_PAGE_FAULT` unless `SupIOPF` is set.
+    /// (`amdvi_mem_ir_write`, hw/i386/amd_iommu.c, QEMU 11.1.2), where section 2.5.3 has real
+    /// hardware log an `IO_PAGE_FAULT` event unless `SupIOPF` is set (Table 20).
     ///
     /// Falsification: replayable `kernel/falsifications/arch.x86_64.amd_vi.tests.a_message_forged_from_another_devices_grant_is_refused.patch`
     #[test_case]
