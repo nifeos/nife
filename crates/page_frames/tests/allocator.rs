@@ -280,6 +280,44 @@ fn alloc_contiguous_of_everything_works_exactly_once() {
 }
 
 #[test]
+fn alloc_contiguous_aligned_starts_on_the_boundary() {
+    let mut bits = [0u8; 8];
+    // A base one frame past a 64 KiB boundary, so the index and the address disagree.
+    let base = BASE + FRAME_BYTES;
+    let mut a = PageFrameAllocator::new(base, 64, &mut bits);
+    a.mark_free(base, 64 * FRAME_BYTES);
+
+    let first = a.alloc_contiguous_aligned(2, 16).unwrap();
+    assert_eq!(first.physical_address() % (16 * FRAME_BYTES), 0);
+    assert_eq!(first.physical_address(), BASE + 16 * FRAME_BYTES);
+    assert_eq!(a.stats().used_frames, 2);
+    // The frames below the boundary were skipped, not taken.
+    assert_eq!(a.is_used(PageFrame::from_physical_address(base)), Some(false));
+}
+
+#[test]
+fn alloc_contiguous_aligned_skips_a_used_frame_inside_an_aligned_run() {
+    let mut bits = [0u8; 8];
+    let mut a = allocator(&mut bits);
+    a.mark_used(BASE + 3 * FRAME_BYTES, FRAME_BYTES);
+
+    let first = a.alloc_contiguous_aligned(4, 8).unwrap();
+    assert_eq!(first.physical_address(), BASE + 8 * FRAME_BYTES);
+}
+
+#[test]
+fn alloc_contiguous_aligned_refuses_what_it_cannot_place() {
+    let mut bits = [0u8; 8];
+    let mut a = allocator(&mut bits);
+
+    assert_eq!(a.alloc_contiguous_aligned(1, 3), None, "not a power of two");
+    assert_eq!(a.alloc_contiguous_aligned(0, 1), None);
+    // 64 frames hold exactly one aligned run of 64, and no second one.
+    assert!(a.alloc_contiguous_aligned(64, 64).is_some());
+    assert_eq!(a.alloc_contiguous_aligned(1, 1), None);
+}
+
+#[test]
 fn free_contiguous_returns_the_whole_run() {
     let mut bits = [0u8; 8];
     let mut a = allocator(&mut bits);

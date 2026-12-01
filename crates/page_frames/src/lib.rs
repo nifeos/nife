@@ -280,9 +280,8 @@ impl<'a> PageFrameAllocator<'a> {
     /// looking, and the next `alloc` skips over the run's now-used frames and still answers a free
     /// frame.
     ///
-    /// # BUGS
-    /// - The run has no alignment beyond one frame. A device that needs more cannot ask; an
-    ///   `alloc_contiguous_aligned(count, align_frames)` lands when a caller appears.
+    /// The run has no alignment beyond one frame; [`alloc_contiguous_aligned`](Self::alloc_contiguous_aligned)
+    /// is the call for hardware that needs more.
     #[must_use = "a dropped run stays marked used and is leaked"]
     pub fn alloc_contiguous(&mut self, count: usize) -> Option<PageFrame> {
         if count == 0 || count > self.total {
@@ -309,6 +308,51 @@ impl<'a> PageFrameAllocator<'a> {
             }
         }
 
+        None
+    }
+
+    /// Allocate `count` **physically contiguous** frames whose first frame's physical address is a
+    /// multiple of `align_frames` frames, and return the first. `None` when `align_frames` is not a
+    /// power of two, when `count` is zero, or when no free run that long starts on such an address.
+    ///
+    /// For hardware whose table base register drops the low address bits: a GICv3
+    /// redistributor's `GICR_PENDBASER` keeps bits 51:16, so its pending table starts on a 64 KiB
+    /// boundary, sixteen frames. The alignment is of the physical address, not of the frame's
+    /// index, since the allocator's own base need not be aligned. The scan is O(total), as
+    /// [`alloc_contiguous`](Self::alloc_contiguous)'s is, and leaves the hint where it was for
+    /// the same reason.
+    ///
+    /// Name: provisional, minted 2026-12-01 (UTC) by milestone/1068-gicv3-its.
+    #[must_use = "a dropped run stays marked used and is leaked"]
+    pub fn alloc_contiguous_aligned(
+        &mut self,
+        count: usize,
+        align_frames: usize,
+    ) -> Option<PageFrame> {
+        if count == 0 || count > self.total || !align_frames.is_power_of_two() {
+            return None;
+        }
+        let align_bytes = (align_frames as u64).checked_mul(FRAME_BYTES)?;
+        let mut start = 0usize;
+        while start.checked_add(count)? <= self.total {
+            let address = self.base + start as u64 * FRAME_BYTES;
+            let misalignment = address % align_bytes;
+            if misalignment != 0 {
+                start += ((align_bytes - misalignment) / FRAME_BYTES) as usize;
+                continue;
+            }
+            match (start..start + count).rev().find(|&i| self.is_index_used(i)) {
+                // The run cannot hold any start up to the used frame; the next candidate is past it.
+                Some(used) => start = used + 1,
+                None => {
+                    for j in start..start + count {
+                        self.set(j, true);
+                    }
+                    self.used += count;
+                    return Some(PageFrame(address));
+                }
+            }
+        }
         None
     }
 
@@ -691,6 +735,47 @@ mod verification {
         let count: usize = kani::any();
         if let Some(first) = allocator.alloc_contiguous(count) {
             let first = (first.physical_address() / FRAME_BYTES) as usize;
+            assert!(count >= 1 && first + count <= 8);
+            for j in first..first + count {
+                assert!(before & (1 << j) == 0, "a frame of the run was not free");
+                assert!(
+                    allocator.is_index_used(j),
+                    "a frame of the run was left free"
+                );
+            }
+        }
+    }
+
+    /// **A successful `alloc_contiguous_aligned` returns an aligned run that was all free and is
+    /// now all used.** For every bitmap, every count and every power-of-two alignment, over a base
+    /// one frame past an aligned boundary (so a frame's index and its address disagree), the first
+    /// frame's physical address is a multiple of the alignment and each of the `count` frames was
+    /// free before the call and is used after it.
+    /// Falsification: replayable `crates/page_frames/falsifications/verification.an_aligned_run_is_aligned_was_free_and_is_now_used.patch`
+    #[kani::proof]
+    #[kani::unwind(10)]
+    fn an_aligned_run_is_aligned_was_free_and_is_now_used() {
+        let mut bitmap: [u8; 1] = kani::any();
+        let before = bitmap[0];
+        let base = 0x4000_0000u64 + FRAME_BYTES;
+        let mut allocator = PageFrameAllocator {
+            bitmap: &mut bitmap,
+            base,
+            total: 8,
+            used: 0,
+            hint: 0,
+        };
+        let count: usize = kani::any();
+        let shift: u32 = kani::any();
+        kani::assume(shift <= 3);
+        let align_frames = 1usize << shift;
+        if let Some(first) = allocator.alloc_contiguous_aligned(count, align_frames) {
+            assert!(
+                first
+                    .physical_address()
+                    .is_multiple_of(align_frames as u64 * FRAME_BYTES)
+            );
+            let first = ((first.physical_address() - base) / FRAME_BYTES) as usize;
             assert!(count >= 1 && first + count <= 8);
             for j in first..first + count {
                 assert!(before & (1 << j) == 0, "a frame of the run was not free");

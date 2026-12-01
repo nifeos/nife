@@ -1,0 +1,18 @@
+Falsifies `page_frames::verification::an_aligned_run_is_aligned_was_free_and_is_now_used`.
+
+The defect: `alloc_contiguous_aligned` aligns the frame's index in the bitmap instead of its
+physical address. The two agree only when the allocator's base is itself aligned, so the run starts
+on an index boundary and a misaligned address.
+
+Expected to fail: the harness's assertion that the first frame's physical address is a multiple of
+the alignment. In the kernel a redistributor's `GICR_PENDBASER`, which drops address bits 15:0,
+would point at a pending table that starts below the run it was given.
+
+diff --git a/crates/page_frames/src/lib.rs b/crates/page_frames/src/lib.rs
+--- a/crates/page_frames/src/lib.rs
++++ b/crates/page_frames/src/lib.rs
+@@ -338,3 +338,3 @@
+             let address = self.base + start as u64 * FRAME_BYTES;
+-            let misalignment = address % align_bytes;
++            let misalignment = (start as u64 * FRAME_BYTES) % align_bytes;
+             if misalignment != 0 {
