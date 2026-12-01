@@ -28,7 +28,9 @@
 //!   `extended_attribute::MAXIMUM_VALUE_BYTES` answers `GETXATTR` with `E2BIG`. ext4 allows both.
 //! - A power cut loses up to [`COMMIT_INTERVAL_NANOSECONDS`] of acknowledged writes that no
 //!   `SYNC` covered, as on Linux: the server commits that long after the first uncommitted change.
-//!   The deadline is the serving loop's to wait on, and no on-target loop serves this crate yet.
+//!   The deadline is the serving loop's to wait on. The one on-target loop, the test-only
+//!   `tools/ext4_server_program`, holds no timer: it commits a due deadline only when the next
+//!   request arrives.
 //! - A commit the volume makes on its own (a full journal) leaves the server's deadline running,
 //!   so the deadline then commits once more, with less or nothing to carry.
 //! - `SETXATTR` of a kind other than `RAW` answers `EINVAL`: an ext4 attribute keeps no kind.
