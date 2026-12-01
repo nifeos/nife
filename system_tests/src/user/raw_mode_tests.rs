@@ -130,7 +130,10 @@ fn raw_mode_suppresses_echo_and_delivers_bytes_unbuffered() {
     );
     send_bytes(w.term, b"\r");
     let [n, ..] = sched::ipc_receive(report);
-    assert_eq!(n, 2, "the line reader did not get the two bytes of the line");
+    assert_eq!(
+        n, 2,
+        "the line reader did not get the two bytes of the line"
+    );
     held.release_or_fail("raw_mode_service");
     sched::reclaim_region(endpoints).expect("the endpoint region did not come back");
 }
