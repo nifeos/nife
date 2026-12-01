@@ -14,7 +14,7 @@
 //! - `/cpus` is found by name, not by binding: the specification names the node, and it has no
 //!   `compatible`.
 
-use device_tree_blob::{DeviceTreeBlob, Error};
+use device_tree_blob::{DeviceTreeBlob, Error, Node};
 
 /// The most `cpu@` nodes [`CpuList::from_device_tree`] will record.
 ///
@@ -162,31 +162,29 @@ impl CpuList {
             ..CpuList::default()
         };
 
-        let mut registers = [None; MAXIMUM_CPU_NODES];
-        let mut status = [None; MAXIMUM_CPU_NODES];
-        let mut methods = [None; MAXIMUM_CPU_NODES];
-        let mut isa_strings = [None; MAXIMUM_CPU_NODES];
-        list.described = tree.node_properties(b"cpu@", b"reg", &mut registers)?;
-        tree.node_properties(b"cpu@", b"status", &mut status)?;
-        tree.node_properties(b"cpu@", b"enable-method", &mut methods)?;
-        tree.node_properties(b"cpu@", b"riscv,isa", &mut isa_strings)?;
-
-        list.len = list.described.min(MAXIMUM_CPU_NODES);
-        for i in 0..list.len {
-            list.cpus[i] = Cpu {
+        for (i, cpu) in cpu_nodes(tree).enumerate() {
+            list.described = i + 1;
+            let Some(slot) = list.cpus.get_mut(i) else {
+                continue;
+            };
+            *slot = Cpu {
                 // A `cpu@` node with no `reg` is malformed, and there is no id to invent. Zero is
                 // wrong in the least dangerous direction: it collides with the boot core, which
                 // every caller skips, rather than naming some other core to start.
-                hwid: registers[i]
+                hwid: cpu
+                    .property(b"reg")
                     .and_then(|bytes| hwid_from_reg(bytes, list.address_cells))
                     .unwrap_or(0),
-                usable: status[i].is_none_or(is_okay),
-                supervisor: isa_strings[i]
+                usable: cpu.property(b"status").is_none_or(is_okay),
+                supervisor: cpu
+                    .property(b"riscv,isa")
                     .is_none_or(|s| crate::riscv64::supervisor_mode_claim(s) != Some(false)),
-                enable_method: methods[i]
+                enable_method: cpu
+                    .property(b"enable-method")
                     .map_or(EnableMethod::Unstated, EnableMethod::from_property),
             };
         }
+        list.len = list.described.min(MAXIMUM_CPU_NODES);
 
         list.timebase_hertz = timebase_hertz(tree)?;
         Ok(list)
@@ -247,9 +245,20 @@ fn timebase_hertz(tree: &DeviceTreeBlob<'_>) -> Result<Option<u64>, Error> {
     if let Some(bytes) = tree.node_property(b"cpus", b"timebase-frequency")? {
         return Ok(cells_to_u64(bytes));
     }
-    let mut per_hart = [None; 1];
-    tree.node_properties(b"cpu@", b"timebase-frequency", &mut per_hart)?;
-    Ok(per_hart[0].and_then(cells_to_u64))
+    Ok(cpu_nodes(tree)
+        .next()
+        .and_then(|cpu| cpu.property(b"timebase-frequency"))
+        .and_then(cells_to_u64))
+}
+
+/// Every `cpu` node of the tree, in tree order: a node named `cpu` or `cpu@<unit address>`, which
+/// is how the CPU bindings name each core. Shared with [`crate::riscv64::Isa::from_device_tree`], so
+/// the two walks count the same cores. An iterator rather than a lookup into a slice, because a
+/// machine may describe more cores than any record here holds, and the count past the record is
+/// itself an answer ([`CpuList::described`]).
+pub(crate) fn cpu_nodes<'a>(tree: &DeviceTreeBlob<'a>) -> impl Iterator<Item = Node<'a>> {
+    tree.nodes()
+        .filter(|node| node.name() == b"cpu" || node.name().starts_with(b"cpu@"))
 }
 
 /// A one- or two-cell unsigned value. Both widths appear in the wild for `timebase-frequency`.

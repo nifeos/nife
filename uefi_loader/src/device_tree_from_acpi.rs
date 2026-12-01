@@ -496,14 +496,8 @@ mod tests {
         };
         Machine {
             gic: Gic::V3 {
-                distributor: Region {
-                    start: 0x0800_0000,
-                    size_bytes: GICD_LEN,
-                },
-                redistributors: Region {
-                    start: 0x080a_0000,
-                    size_bytes: 0x00f6_0000,
-                },
+                distributor: Region::new(0x0800_0000, GICD_LEN),
+                redistributors: Region::new(0x080a_0000, 0x00f6_0000),
             },
             cpus,
             cpu_count: 4,
@@ -551,10 +545,7 @@ mod tests {
         );
 
         // `memory::initialize`, second call: RAM.
-        let mut regions = [Region {
-            start: 0,
-            size_bytes: 0,
-        }; MAXIMUM_RAM];
+        let mut regions = [Region::new(0, 0); MAXIMUM_RAM];
         let n = dt
             .memory_regions(&mut regions)
             .expect("the memory nodes parse");
@@ -638,14 +629,8 @@ mod tests {
     fn a_gicv2_machine_reads_back_as_a_gicv2() {
         let mut machine = qemu_virt();
         machine.gic = Gic::V2 {
-            distributor: Region {
-                start: 0x0800_0000,
-                size_bytes: GICD_LEN,
-            },
-            cpu_interface: Region {
-                start: 0x0801_0000,
-                size_bytes: GICC_LEN,
-            },
+            distributor: Region::new(0x0800_0000, GICD_LEN),
+            cpu_interface: Region::new(0x0801_0000, GICC_LEN),
         };
         let (len, out) = built(&machine);
         let dt = DeviceTreeBlob::from_bytes(&out[..len]).expect("a well-formed device tree");

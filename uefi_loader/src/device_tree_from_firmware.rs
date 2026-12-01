@@ -11,10 +11,11 @@
 //! Name: provisional, minted 2026-11-11 (UTC) by lane maintainer/device-tree-copy-checks, after
 //! `device_tree_from_acpi` beside it.
 
-use device_tree_blob::{DeviceTreeBlob, Error};
+use device_tree_blob::{DeviceTreeBlob, Error, ErrorKind};
 
 /// **The bytes of the device tree at `source`**, after `DeviceTreeBlob::from_pointer` has checked its
-/// magic, bounded its `totalsize` by `device_tree_blob::MAXIMUM_TOTAL_SIZE_BYTES` and parsed its header.
+/// magic, bounded its `totalsize` by `device_tree_blob::MAXIMUM_TOTAL_SIZE_BYTES`, parsed its header
+/// and walked its whole structure block.
 /// Refuses with the sentence for the firmware console.
 ///
 /// # Safety
@@ -34,11 +35,14 @@ pub unsafe fn bytes<'a>(source: *const u8) -> Result<&'a [u8], &'static str> {
 
 /// The firmware-console sentence for a tree `from_pointer` refused.
 fn reason(error: Error) -> &'static str {
-    match error {
-        Error::BadMagic(_) => "the firmware's device tree has the wrong magic",
-        Error::TooLarge(_) => "the firmware's device tree claims more than 2 MiB",
-        Error::UnsupportedVersion(_) => "the firmware's device tree is a version too new to read",
-        _ => "the firmware's device tree is truncated",
+    match error.kind() {
+        ErrorKind::BadMagic { .. } => "the firmware's device tree has the wrong magic",
+        ErrorKind::TooLarge { .. } => "the firmware's device tree claims more than 2 MiB",
+        ErrorKind::UnsupportedVersion { .. } => {
+            "the firmware's device tree is a version too new to read"
+        }
+        ErrorKind::Truncated => "the firmware's device tree is truncated",
+        _ => "the firmware's device tree is malformed",
     }
 }
 
@@ -82,6 +86,29 @@ mod tests {
             refused,
             Err("the firmware's device tree is a version too new to read")
         );
+    }
+
+    /// A strings block that runs past the tree's own end is the header promising bytes the tree
+    /// does not have.
+    #[test]
+    fn a_tree_whose_strings_block_runs_past_its_end_is_refused_as_truncated() {
+        let mut tree = QEMU.to_vec();
+        tree[32..36].copy_from_slice(&(QEMU.len() as u32).to_be_bytes());
+        // SAFETY: `tree` is a whole tree in owned memory and outlives the call.
+        let refused = unsafe { bytes(tree.as_ptr()) };
+        assert_eq!(refused, Err("the firmware's device tree is truncated"));
+    }
+
+    /// A structure block that does not open with a node is refused, and not as truncated: every
+    /// block lies inside the tree.
+    #[test]
+    fn a_tree_whose_structure_block_does_not_open_with_a_node_is_refused_as_malformed() {
+        let mut tree = QEMU.to_vec();
+        let structure = u32::from_be_bytes(tree[8..12].try_into().unwrap()) as usize;
+        tree[structure..structure + 4].copy_from_slice(&0xdead_beef_u32.to_be_bytes());
+        // SAFETY: `tree` is a whole tree in owned memory and outlives the call.
+        let refused = unsafe { bytes(tree.as_ptr()) };
+        assert_eq!(refused, Err("the firmware's device tree is malformed"));
     }
 
     /// The buffer is longer than the size claimed, so the slice the old copy would have built is

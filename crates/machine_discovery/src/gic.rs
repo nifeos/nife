@@ -89,10 +89,7 @@ pub enum Refusal<'a> {
 /// GICv3 is asked first. The order would only matter for a node stating both bindings, which no
 /// tree does, but the newer binding is the more specific claim and so is the one to believe.
 pub fn discover<'a>(dtb: &DeviceTreeBlob<'a>) -> Result<Option<Gic>, Refusal<'a>> {
-    let mut regs = [Region {
-        start: 0,
-        size_bytes: 0,
-    }; 4];
+    let mut regs = [Region::new(0, 0); 4];
 
     for compat in GICV3_COMPATIBLE {
         let n = dtb
@@ -142,7 +139,7 @@ pub fn discover<'a>(dtb: &DeviceTreeBlob<'a>) -> Result<Option<Gic>, Refusal<'a>
 
     // Nothing recognised. If the old label is present, the machine HAS an interrupt controller and
     // we do not know how to drive it; guessing is exactly what milestone 222 measured the cost of.
-    match dtb.node_property(b"intc@", b"compatible") {
+    match dtb.node_property(b"intc", b"compatible") {
         Ok(Some(compatible)) => Err(Refusal::UnknownController { compatible }),
         Ok(None) => Ok(None),
         Err(e) => Err(Refusal::Unreadable(e)),

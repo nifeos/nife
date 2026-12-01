@@ -5,7 +5,7 @@ version = 4
 [[package]]
 name = "device_tree_blob"
 version = "0.1.0"
-source = "git+https://github.com/partsfoundry/device_tree_blob?rev=96ad52af96e38e38577f91a787f53b789dbdda4f#96ad52af96e38e38577f91a787f53b789dbdda4f"
+source = "git+https://github.com/partsfoundry/device_tree_blob?rev=1998af7762d1958f3bac80764f00b21d39e27a59#1998af7762d1958f3bac80764f00b21d39e27a59"
 
 [[package]]
 name = "jh7110_clock_and_reset"
