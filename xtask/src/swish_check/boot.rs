@@ -37,7 +37,7 @@ pub(super) fn swish_check_leg(arch: &str) -> bool {
     // themselves on the first boot, so none boots again.
     let one_boot = matches!(
         probe(),
-        Probe::Panic | Probe::InputRace | Probe::FileServiceRestart
+        Probe::Panic | Probe::InputRace | Probe::FileServiceRestart | Probe::LostReschedule
     );
     let first = if probe() == Probe::FileServiceRestart {
         FILE_SERVICE_RESTART_SCRIPT
@@ -272,6 +272,10 @@ fn leg_runner(arch: &str, kvm: bool, uefi_timeout_seconds: u64) -> Command {
         c.arg(esp_dir());
         c.env("NIFE_UEFI_TIMEOUT", uefi_timeout_seconds.to_string());
         c.env_remove("NIFE_NVME");
+        // A lost reschedule needs a second core to be owed one.
+        if probe() == Probe::LostReschedule {
+            c.env("NIFE_SMP", "2");
+        }
         if kvm {
             c.env("NIFE_ACCEL", "kvm");
         }
@@ -397,12 +401,19 @@ pub(super) fn swish_check_boot(
 
     // Everything below must reach the kill, so failures are recorded rather than returned.
     let mut failed: Vec<String> = Vec::new();
-    if drive_the_prompt(&leg, &console, &mut stdin, &gpu_sock, &mut failed) == Driven::PanicProbe {
-        // Nothing else to read: the kernel is halted. Same kill as the end of this function.
+    if drive_the_prompt(&leg, &console, &mut stdin, &gpu_sock, &mut failed) == Driven::ProbeEnded {
+        // Nothing else to read: the kernel is halted or stranded. Same kill as the end of this
+        // function.
         stop_runner(&mut child, x86);
         let _ = reader.join();
+        // A probe's transcript is its evidence (the panic, or the stall report and its dump), so it
+        // prints on failure and under `NIFE_SHOW_TRANSCRIPT` as a leg's does.
+        if !failed.is_empty() || std::env::var_os("NIFE_SHOW_TRANSCRIPT").is_some() {
+            eprintln!("--- swish-check ({arch}) transcript ---");
+            eprintln!("{}", console.seen.lock().expect("transcript lock"));
+        }
         if !failed.is_empty() {
-            eprintln!("--- swish-check ({arch}) panic probe FAILED ---");
+            eprintln!("--- swish-check ({arch}) probe FAILED ---");
             for f in &failed {
                 eprintln!("  {f}");
             }
@@ -466,11 +477,11 @@ impl Leg<'_> {
 }
 
 /// How [`drive_the_prompt`] left the boot: typed at as far as it would go, or ended by the panic
-/// probe, after which the kernel is halted and there is nothing more to read.
+/// or lost-reschedule probe, after which there is nothing more to read.
 #[derive(PartialEq, Eq)]
 enum Driven {
     Typed,
-    PanicProbe,
+    ProbeEnded,
 }
 
 /// **Everything a boot is typed at**: the banner, the progenitor's claims, the script and its line
@@ -483,6 +494,12 @@ fn drive_the_prompt(
     failed: &mut Vec<String>,
 ) -> Driven {
     let (arch, x86) = (leg.arch, leg.x86);
+    // **The lost-reschedule probe waits for the report and types nothing**: the thread it strands
+    // may be one the banner needs, so it does not wait for the banner either.
+    if probe() == Probe::LostReschedule {
+        lost_reschedule_verdict(arch, console, failed);
+        return Driven::ProbeEnded;
+    }
     // The banner is the first claim: the progenitor built the console, the line editor, the input driver and
     // the shell, and gave the shell every capability it needs to say hello. A boot that dies in any
     // of that prints nothing, which is the symptom all three of this milestone's bugs shared.
@@ -533,7 +550,7 @@ fn drive_the_prompt(
     // with a drainer attached (§175's escape), and that the flood lines did too.
     if probe() == Probe::Panic {
         panic_probe_verdict(arch, console, failed);
-        return Driven::PanicProbe;
+        return Driven::ProbeEnded;
     }
     let took = type_script(leg, line_seconds, console, stdin, failed);
     // Each line's time into the job's record too (milestone 808 (every gate accounts for its
@@ -1067,6 +1084,44 @@ fn panic_probe_verdict(arch: &str, console: &Console, failed: &mut Vec<String>) 
     } else {
         failed.push("the panic probe never reached the UART".to_string());
     }
+}
+
+/// **The lost-reschedule probe's verdict**: the kernel said it lost a reschedule, and the stall
+/// report reached the UART within [`LOST_RESCHEDULE_REPORT_SECONDS`], naming a stranded thread and
+/// followed by a whole thread dump.
+fn lost_reschedule_verdict(arch: &str, console: &Console, failed: &mut Vec<String>) {
+    if !console.wait_after(
+        0,
+        "lost_reschedule_test: dropping",
+        SWISH_CHECK_BOOT_SECONDS,
+    ) {
+        failed.push(format!(
+            "no reschedule was lost within {SWISH_CHECK_BOOT_SECONDS}s: the probe's kernel never \
+             placed a thread on another core"
+        ));
+        return;
+    }
+    let lost = Instant::now();
+    if !console.wait_after(0, "STALL: core", LOST_RESCHEDULE_REPORT_SECONDS) {
+        failed.push(format!(
+            "no stall report within {LOST_RESCHEDULE_REPORT_SECONDS}s of the lost reschedule"
+        ));
+        return;
+    }
+    let reported = lost.elapsed();
+    if !console.wait_after(0, "  stranded: tid=", 30) {
+        failed.push("the stall report named no stranded thread".into());
+        return;
+    }
+    if !console.wait_after(0, "--- end thread dump ---", 30) {
+        failed.push("the stall report printed but its thread dump never finished".into());
+        return;
+    }
+    eprintln!(
+        "swish-check ({arch}): lost reschedule: the stall report printed {:.1}s after the first \
+         lost reschedule, and its thread dump finished",
+        reported.as_secs_f64()
+    );
 }
 
 /// **Type every line of `script` the leg does not skip**, each at a fresh prompt, and wait for its
