@@ -247,6 +247,10 @@ static LAST_GPU_DRIVER: core::sync::atomic::AtomicU64 = core::sync::atomic::Atom
 
 /// The shared half of both spawns: [`wire_device`], then spawn `driver_image` at `role` with
 /// `arg2`. Returns `(report endpoint, display endpoint, the surface's physical base)`.
+///
+/// BUGS: the GPU driver it started last is retired before [`wire_device`] runs, because the new
+/// bind would be refused while that driver holds the line. So when `wire_device` then fails, the
+/// old driver is already on its way out and the display has no driver until the next wiring.
 fn wire_driver(
     driver_image: &'static [u8],
     role: u64,

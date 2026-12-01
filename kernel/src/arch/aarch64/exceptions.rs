@@ -482,11 +482,6 @@ fn user_fault(frame: &TrapFrame, esr: u64) -> ! {
     crate::sched::fault(frame.elr, far);
 }
 
-/// Service one hardware interrupt.
-///
-/// Context: interrupt context, interrupts masked by the vector. Records and defers, per §9
-/// (locking):
-/// allocates nothing and takes no lock above rank GIC.
 /// **Hand line `intid`'s interrupt to its driver, or mask it**, before the end-of-interrupt.
 /// Masked either way: before the notification, or a level-triggered line re-fires on the EOI, and
 /// the driver's ACKNOWLEDGE re-enables it (nifeos/record:notes/interrupts.md). A line with no route
@@ -510,6 +505,10 @@ pub(crate) fn deliver_or_mask_line(intid: u32) {
     }
 }
 
+/// Service one hardware interrupt.
+///
+/// Context: interrupt context, interrupts masked by the vector. Records and defers, per §9
+/// (locking): allocates nothing and takes no lock above rank GIC.
 #[doc(alias = "irq")]
 fn handle_interrupt(frame: &mut TrapFrame) {
     // The acknowledge has a side effect: exactly once.
