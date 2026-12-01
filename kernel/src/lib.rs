@@ -72,7 +72,7 @@ mod pci;
 #[cfg_attr(not(any(test, feature = "system_tests")), allow(dead_code))]
 mod non_volatile_memory_express;
 // The `e1000e` NIC's control plane (milestone 494 (a driver for the network card a PC actually
-// has)): reset, MAC address, ring bases, then the queue pages go to `net_stack`. See
+// has)): reset and MAC address, then the region and the queue pages go to `net_stack`. See
 // kernel/src/e1000e.rs. Driven only by the test boot so far, like the NVMe module above.
 #[cfg_attr(not(any(test, feature = "system_tests")), allow(dead_code))]
 mod e1000e;
