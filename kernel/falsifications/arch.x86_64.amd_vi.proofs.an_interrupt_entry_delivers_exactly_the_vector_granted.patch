@@ -7,6 +7,9 @@ every kernel test passes; on silicon a refused message would no longer log an `I
 Expected to fail: `entry >> 1 & 1 == 0`, "SupIOPF clear: a refusal is logged", for every vector
 and destination. Confirmed red on 2026-12-01 (UTC) on an x86_64 host.
 
+The harness belongs to milestone 1068 (the kernel turns interrupt remapping on where an IOMMU
+offers it).
+
 diff --git a/kernel/src/arch/x86_64/amd_vi.rs b/kernel/src/arch/x86_64/amd_vi.rs
 index 605290f6e..7884e3e0b 100644
 --- a/kernel/src/arch/x86_64/amd_vi.rs

@@ -9,6 +9,9 @@ Expected to fail: five checks, among them `new >> 1 & 0b1111 == 8`, `new >> 5 & 
 `new >> 56 & 0b111 == 0` and `new >> 62 == 0`, for a third quadword with those bits set.
 Confirmed red on 2026-12-01 (UTC) on an x86_64 host (5 of 34 checks failed).
 
+The harness belongs to milestone 1068 (the kernel turns interrupt remapping on where an IOMMU
+offers it).
+
 diff --git a/kernel/src/arch/x86_64/amd_vi.rs b/kernel/src/arch/x86_64/amd_vi.rs
 index 605290f6e..5886a1cf9 100644
 --- a/kernel/src/arch/x86_64/amd_vi.rs

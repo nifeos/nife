@@ -243,7 +243,8 @@ const MAXIMUM_MADT_ENTRIES: usize = 256;
 const MAXIMUM_ACPI_CPUS: usize = 32;
 
 /// How many IO APIC ids [`Acpi::io_apic_ids`] keeps. A two-socket server has a few; a client
-/// board has one. Name: provisional (milestone 1068).
+/// board has one. Name: provisional (milestone 1068, the kernel turns interrupt remapping on
+/// where an IOMMU offers it).
 const MAXIMUM_IO_APICS: usize = 16;
 
 /// What the tables said, kept so the APIC and PCI bring-up can read it rather than re-walking.
