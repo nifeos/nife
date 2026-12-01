@@ -206,6 +206,6 @@ fn bring_up_vt_d() {
 /// AMD-Vi's units, copied out of the ACPI walk and brought up.
 #[inline(never)]
 fn bring_up_amd_vi() {
-    let ivrs = with_acpi(|a| a.ivrs);
-    super::amd_vi::initialize(&ivrs);
+    let (ivrs, io_apic) = with_acpi(|a| (a.ivrs, a.io_apic));
+    super::amd_vi::initialize(&ivrs, io_apic.map(|(id, _, _)| id));
 }

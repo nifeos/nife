@@ -1,17 +1,31 @@
 //! **The AMD-Vi driver: AMD's IOMMU, in front of the PCIe bus.** VT-d's counterpart on an AMD
 //! machine, behind the same calls the portable seam makes, which [`super::iommu`] hands over
-//! whenever a unit here is up. Formats are from AMD document 48882 revision 2.62; QEMU 11.1.1 is
-//! the only AMD-Vi this has run on.
+//! whenever a unit here is up. Formats are from AMD document 48882 revision 2.62, and the interrupt
+//! remapping half from revision 3.11 (April 2026); QEMU 11.1.2 is the only AMD-Vi this has run on.
 //!
 //! Default deny: `initialize` fills every device table entry with [`blocked_dte`] before enabling
 //! the unit, and the same entry is the quarantine of §163 (where a confined device's IOMMU fault is
 //! delivered). See nifeos/record:notes/amd-vi.md, which holds the design, QEMU's differences and the detail
 //! of each BUGS entry.
+//!
+//! **Interrupt remapping** (milestone 1068) is on wherever the IVRS names the MADT's IO APIC in a
+//! special device entry (or the MADT names none), the condition Linux checks too (`check_ioapic_information`,
+//! drivers/iommu/amd/init.c, v6.18); elsewhere the boot says it is absent and why. Where it is on,
+//! every device table entry's interrupt half starts as `IV` set and `IntCtl` 00b, so every
+//! message a device sends is aborted until it is granted one (section 2.2.5, Table 19), the
+//! counterpart of VT-d's clear `CFIS`. A grant gives the device an interrupt table of its own and
+//! writes one entry in it, indexed by the vector: the message the device writes is
+//! `0xfee0_0000` with the vector as data, and the unit looks the data up in the table of the
+//! device id the message carries. A message copied from another device's table names an entry
+//! the copier's own table does not enable, and is aborted. The IO APIC's messages carry the
+//! special entry's source id, so its lines are looked up the same way, in that id's table.
 
 //! # BUGS
 //! - QEMU confines nothing without `dma-remap=on`, writes no fault address, and drops the bus.
 //! - At enable, a stale cached entry can be used until the invalidations run, as on Linux.
-//! - Interrupt remapping is never enabled, and no fault interrupt exists; only tests drain the log.
+//! - No fault interrupt exists; only tests drain the log. QEMU logs no refused interrupt at all.
+//! - A remapped IO APIC line reaches the core as edge; nothing writes the IO APIC's EOI register.
+//! - A device keeps every interrupt entry it was granted; a regrant never frees the old one.
 //! - A type 20h IVMD joins every domain but pre-attaches no device; no IVMD has ever run.
 //! - Domain ids are never reused; past 65,535 attaches a boot panics.
 //! - Nothing revokes a device's domain in production, and a re-attach leaks the old tables.
@@ -20,6 +34,7 @@
 //! - The root is checked against the 52-bit field, not the unit's real address width.
 
 use machine_discovery::acpi::ivrs::{IvrsUnits, MAXIMUM_TRANSLATION_UNITS};
+use pci_configuration_space::MsiTarget;
 
 use crate::arch::mmu::phys_to_virt;
 use crate::sync::{InterruptSafeMutualExclusionLock, rank};
@@ -75,20 +90,58 @@ const EFR_HATS_NONE: u64 = 0b11;
 const RING_BYTES: u64 = 4096;
 const RING_LEN_256: u64 = 0b1000 << 56;
 
-// --- Device table entry, 256 bits as four qwords (section 2.2.2.1, Table 7). The two this driver
-// writes are built by `page_tables::AmdVi`, where Kani proves them; these name fields for the tests. ---
+// --- Device table entry, 256 bits as four qwords (section 2.2.2.1, Table 7). The DMA half this
+// driver writes is built by `page_tables::AmdVi`, where Kani proves it. ---
 #[cfg(test)]
 const DTE_ROOT_MASK: u64 = 0x000f_ffff_ffff_f000;
-/// `IV`, bit 128: the interrupt-remapping half of the entry is valid. Never set here.
-#[cfg(test)]
-const DTE_IV: u64 = 1 << 0;
 const DTE_BYTES: u64 = 32;
+
+// The interrupt half: fields of the third qword, bits 191:128 of the entry (revision 3.11, Table 7
+// and section 2.2.5). `page_tables::AmdVi` leaves the whole qword zero; this driver owns these
+// fields and nothing else in it. Names: provisional (milestone 1068).
+/// `IV`, bit 128: the interrupt half of the entry is valid. Clear, every message passes untouched.
+const DTE_IV: u64 = 1 << 0;
+/// `IntTabLen`, bits 132:129: log2 of the interrupt table's entry count. 8 is 256 entries, one per
+/// vector.
+#[doc(alias = "IntTabLen")]
+const DTE_INTERRUPT_TABLE_LENGTH_256: u64 = 8 << 1;
+/// `Interrupt Table Root Pointer`, bits 179:134: the table's address, 128-byte aligned.
+const DTE_INTERRUPT_TABLE_ROOT: u64 = 0x000f_ffff_ffff_ffc0;
+/// `IntCtl`, bits 189:188, set to 10b: fixed and arbitrated messages are remapped through the
+/// table. 00b, the value with every bit clear, aborts them.
+#[doc(alias = "IntCtl")]
+const DTE_INTERRUPT_CONTROL_REMAP: u64 = 0b10 << 60;
+const DTE_INTERRUPT_CONTROL: u64 = 0b11 << 60;
+/// **Every interrupt field of the third qword**: `IV`, `IntTabLen`, `IG`, the table root (bits
+/// 179:128), `InitPass`, `EIntPass`, `NMIPass` (184:186), `IntCtl`, `Lint0Pass` and `Lint1Pass`
+/// (191:188). The rest of the qword (bits 181:180, reserved; 183:182, `GuestPagingMode`; 187,
+/// `HPTMode`) belongs to the DMA half.
+const DTE_INTERRUPT_FIELDS: u64 = 0xf70f_ffff_ffff_ffff;
+
+/// The interrupt half of every entry nothing was granted on a unit that remaps: valid, aborting.
+const DTE_INTERRUPTS_ABORTED: u64 = DTE_IV;
+
+// The interrupt remapping table entry, 32 bits (section 2.2.5.1, Figure 15 and Table 20).
+// Names: provisional (milestone 1068).
+/// `RemapEn`, bit 0: the entry is in use. Clear, a message naming it is target-aborted.
+#[doc(alias = "RemapEn")]
+const INTERRUPT_ENTRY_REMAP_ENABLE: u32 = 1 << 0;
+const INTERRUPT_ENTRY_DESTINATION_SHIFT: u32 = 8;
+const INTERRUPT_ENTRY_VECTOR_SHIFT: u32 = 16;
+const INTERRUPT_ENTRY_BYTES: u64 = 4;
+
+/// The address of every message a remapping unit sees: the interrupt range's base, with no
+/// destination, because the entry holds it.
+const MESSAGE_ADDRESS_BASE: u64 = 0xfee0_0000;
 
 // Command opcodes, bits 63:60 of the first qword (section 2.4).
 const CMD_COMPLETION_WAIT: u64 = 0x1 << 60;
 const CMD_INVALIDATE_DEVTAB_ENTRY: u64 = 0x2 << 60;
 const CMD_INVALIDATE_IOMMU_PAGES: u64 = 0x3 << 60;
 const CMD_INVALIDATE_IOMMU_ALL: u64 = 0x8 << 60;
+/// `INVALIDATE_INTERRUPT_TABLE` (section 2.4.5): the unit forgets the interrupt table entries it
+/// cached for the device id in bits 15:0. Name: provisional (milestone 1068).
+const CMD_INVALIDATE_INTERRUPT_TABLE: u64 = 0x5 << 60;
 /// `COMPLETION_WAIT`'s `s` bit: store the second qword at the address in the first.
 const COMPLETION_WAIT_STORE: u64 = 1 << 0;
 /// `INVALIDATE_IOMMU_PAGES` over a whole domain: `S` and `PDE` set, address `7_FFFF_FFFF_FFFFh`
@@ -118,6 +171,24 @@ fn blocked_dte(empty_root: u64) -> [u64; 4] {
         .unwrap_or_else(|| panic!("AMD-Vi empty root {empty_root:#x} does not fit an entry"))
 }
 
+/// **The interrupt remapping table entry that delivers `vector` to the core whose xAPIC id is
+/// `destination`**: in use, fixed delivery (`IntType` 000b), physical destination mode, no EOI
+/// cycle, logged when refused. A message the device writes with this entry's index as data raises
+/// exactly this vector on exactly this core, whatever else the message says. VT-d's
+/// `remapped_entry` names the requester too; here the table is the requester's own, so the entry
+/// does not need to. Name: provisional (milestone 1068).
+const fn remapped_entry(vector: u8, destination: u8) -> u32 {
+    INTERRUPT_ENTRY_REMAP_ENABLE
+        | (destination as u32) << INTERRUPT_ENTRY_DESTINATION_SHIFT
+        | (vector as u32) << INTERRUPT_ENTRY_VECTOR_SHIFT
+}
+
+/// **The DMA half of entry `dte`**, with its interrupt fields cleared: what [`blocked_dte`] and
+/// [`translating_dte`] describe, and what decides whether a device is blocked.
+const fn dma_half(dte: [u64; 4]) -> [u64; 4] {
+    [dte[0], dte[1], dte[2] & !DTE_INTERRUPT_FIELDS, dte[3]]
+}
+
 /// One fault, in the portable shape VT-d's driver returns.
 pub use super::iommu::Fault;
 
@@ -129,6 +200,11 @@ struct Unit {
     entries: u32,
     /// The empty top-level table every blocked entry points at.
     empty_root: u64,
+    /// **Does this unit remap interrupts?** `Err` says why not, for the boot line. Name:
+    /// provisional (milestone 1068).
+    remapping: Result<(), &'static str>,
+    /// The device id the IO APIC's messages carry, when this unit is the one that sees them.
+    io_apic_source: Option<u16>,
     command_ring: u64,
     /// The offset of the next command slot, as the tail register holds it.
     command_tail: u64,
@@ -288,7 +364,9 @@ impl Unit {
     /// **Which device's DMA entry `id` translates**, or `None` when it is blocked (or past the
     /// table, where the hardware target-aborts).
     fn holder(&self, id: u32) -> Option<u32> {
-        if id >= self.entries || read_dte(self.device_table, id) == blocked_dte(self.empty_root) {
+        if id >= self.entries
+            || dma_half(read_dte(self.device_table, id)) == blocked_dte(self.empty_root)
+        {
             return None;
         }
         Some(
@@ -320,6 +398,16 @@ impl Unit {
         }
     }
 
+    /// **The whole entry of a device nothing was ever granted**: [`blocked_dte`], with every
+    /// message aborted where the unit remaps and passed where it does not.
+    fn blocked_entry(&self) -> [u64; 4] {
+        let mut dte = blocked_dte(self.empty_root);
+        if self.remapping.is_ok() {
+            dte[2] |= DTE_INTERRUPTS_ABORTED;
+        }
+        dte
+    }
+
     /// Set entry `id` to the blocked entry and forget who held it. The caller syncs.
     fn block(&mut self, id: u32) {
         self.forget_alias(id);
@@ -327,20 +415,73 @@ impl Unit {
         self.set_entry(id, dte);
     }
 
-    /// Point device table entry `id` at `dte` and, once the unit reads commands, make it forget
-    /// both the entry and every translation it cached under the entry's previous domain (section
-    /// 2.4.2: `INVALIDATE_DEVTAB_ENTRY` alone leaves the translation cache). The caller syncs. See
-    /// nifeos/record:notes/amd-vi.md.
+    /// Point the DMA half of device table entry `id` at `dte` and, once the unit reads commands,
+    /// make it forget both the entry and every translation it cached under the entry's previous
+    /// domain (section 2.4.2: `INVALIDATE_DEVTAB_ENTRY` alone leaves the translation cache). The
+    /// entry's interrupt half is kept as it is, so a confinement or a quarantine never changes
+    /// which interrupts the device may raise. The caller syncs. See nifeos/record:notes/amd-vi.md.
     fn set_entry(&mut self, id: u32, dte: [u64; 4]) {
         if id >= self.entries {
             return;
         }
-        let previous = read_dte(self.device_table, id)[1] as u16;
+        let old = read_dte(self.device_table, id);
+        let previous = old[1] as u16;
+        let mut dte = dte;
+        dte[2] = (dte[2] & !DTE_INTERRUPT_FIELDS) | (old[2] & DTE_INTERRUPT_FIELDS);
         write_dte(self.device_table, id, dte);
         if self.enabled {
             self.invalidate_entry(id);
             self.invalidate_domain(previous);
         }
+    }
+
+    /// **Let device id `id` raise `vector` on the core whose xAPIC id is `destination`**, and only
+    /// through entry `vector` of its own interrupt table (milestone 1068). The table is made on the
+    /// first grant: a zeroed frame, every entry not in use, named in the entry's interrupt half
+    /// with `IntCtl` set to remap. The entry is written first and the device table entry after, in
+    /// one 64-bit store, as section 2.2.2.2 allows for the interrupt half alone; then, once the
+    /// unit reads commands, it forgets the entry and the table. A grant the tables already hold
+    /// writes nothing, since the IO APIC routes a line again at every acknowledgement. Returns
+    /// whether it queued a command, so the caller syncs only then.
+    fn grant_interrupt(&mut self, id: u32, vector: u8, destination: u8) -> bool {
+        if id >= self.entries {
+            return false;
+        }
+        let old = read_dte(self.device_table, id)[2];
+        let remapped = DTE_IV | DTE_INTERRUPT_CONTROL_REMAP;
+        let new = if old & (DTE_IV | DTE_INTERRUPT_CONTROL) == remapped
+            && old & DTE_INTERRUPT_TABLE_ROOT != 0
+        {
+            old
+        } else {
+            let table = zeroed_frames(1, "interrupt remapping table");
+            (old & !DTE_INTERRUPT_FIELDS) | remapped | DTE_INTERRUPT_TABLE_LENGTH_256 | table
+        };
+        let table = new & DTE_INTERRUPT_TABLE_ROOT;
+        let entry = phys_to_virt(table + u64::from(vector) * INTERRUPT_ENTRY_BYTES) as *mut u32;
+        let wanted = remapped_entry(vector, destination);
+        // SAFETY: `table` is a kernel-owned frame this function allocated, zeroed, for the
+        // entry's table, and 256 entries of four bytes fit it; the direct map reaches it.
+        if new == old && unsafe { core::ptr::read_volatile(entry) } == wanted {
+            return false;
+        }
+        // SAFETY: as for the read above.
+        unsafe { core::ptr::write_volatile(entry, wanted) };
+        crate::arch::direct_memory_access_write_barrier();
+        if new != old {
+            let q2 = phys_to_virt(self.device_table + u64::from(id) * DTE_BYTES + 16) as *mut u64;
+            // SAFETY: as in `write_dte`: `id < entries`, checked above.
+            unsafe { core::ptr::write_volatile(q2, new) };
+            crate::arch::direct_memory_access_write_barrier();
+        }
+        if !self.enabled {
+            return false;
+        }
+        if new != old {
+            self.invalidate_entry(id);
+        }
+        self.command(CMD_INVALIDATE_INTERRUPT_TABLE | u64::from(id), 0);
+        true
     }
 }
 
@@ -413,7 +554,11 @@ fn clear_exclusion_range(unit_base: u64) -> ExclusionFound {
 
 /// **Give one unit an all-blocked device table, a command ring and an event log**, with the unit
 /// still disabled. `Err` is a unit this driver will not drive, with the reason the boot prints.
-fn set_up(ivrs: &IvrsUnits, i: usize) -> Result<Unit, &'static str> {
+fn set_up(
+    ivrs: &IvrsUnits,
+    i: usize,
+    remapping: Result<(), &'static str>,
+) -> Result<Unit, &'static str> {
     let d = ivrs.units()[i];
     if d.segment != 0 {
         return Err("not on PCI segment 0, the only configuration space this kernel reads");
@@ -455,8 +600,12 @@ fn set_up(ivrs: &IvrsUnits, i: usize) -> Result<Unit, &'static str> {
     let entries = (pages * page_frames::FRAME_BYTES / DTE_BYTES) as u32;
     let device_table = zeroed_frames(pages as usize, "device table");
     let empty_root = zeroed_frames(1, "blocked domain root");
+    let mut blocked = blocked_dte(empty_root);
+    if remapping.is_ok() {
+        blocked[2] |= DTE_INTERRUPTS_ABORTED;
+    }
     for id in 0..entries {
-        write_dte(device_table, id, blocked_dte(empty_root));
+        write_dte(device_table, id, blocked);
     }
     let command_ring = zeroed_frames(1, "command ring");
     let event_log = zeroed_frames(1, "event log");
@@ -478,6 +627,8 @@ fn set_up(ivrs: &IvrsUnits, i: usize) -> Result<Unit, &'static str> {
         device_table,
         entries,
         empty_root,
+        remapping,
+        io_apic_source: None,
         command_ring,
         command_tail: 0,
         event_log,
@@ -511,6 +662,9 @@ fn enable(u: &mut Unit) {
     // way QEMU's model turns a device's translation on at all (nifeos/record:notes/amd-vi.md's BUGS).
     for id in 0..u.entries {
         u.invalidate_entry(id);
+        if u.remapping.is_ok() && !u.invalidate_all {
+            u.command(CMD_INVALIDATE_INTERRUPT_TABLE | u64::from(id), 0);
+        }
     }
     if u.invalidate_all {
         u.command(CMD_INVALIDATE_IOMMU_ALL, 0);
@@ -531,12 +685,24 @@ fn enable(u: &mut Unit) {
 ///    [`crate::iommu::confine`] with no grant of its own, to exactly its reserved regions.
 /// 3. Each unit is enabled and its caches emptied.
 ///
-/// One `amd-vi` line per unit.
+/// Interrupt remapping is decided before step 1, from `io_apic_id` (the MADT's IO APIC) and the
+/// IVRS's special device entries: on in every unit when an entry names that IO APIC or the MADT
+/// names none, absent in every unit otherwise, the same all-or-nothing Linux takes. One `amd-vi` line per unit.
 ///
 /// Name: provisional. Spelled out under the `init` ruling of 2026-10-26 (UTC), in
 /// nifeos/record:design/naming/acronyms-and-abbreviations.md.
-pub fn initialize(ivrs: &IvrsUnits) {
+pub fn initialize(ivrs: &IvrsUnits, io_apic_id: Option<u8>) {
     record_ivrs(ivrs);
+    // A machine with no IO APIC has no line to tell apart, so it remaps too (VT-d's
+    // `interrupt_remapping_up` and Linux's `check_ioapic_information` agree).
+    let io_apic = match io_apic_id {
+        None => Ok(None),
+        Some(id) => ivrs.io_apic(id).map(Some).ok_or(
+            "no IVRS special device entry names the MADT's IO APIC, so its messages cannot be \
+             told apart",
+        ),
+    };
+    let remapping = io_apic.map(|_| ());
     {
         let mut g = UNITS.lock();
         assert!(
@@ -544,10 +710,15 @@ pub fn initialize(ivrs: &IvrsUnits) {
             "AMD-Vi initialized twice"
         );
         for i in 0..ivrs.units().len() {
-            g[i] = match set_up(ivrs, i) {
+            g[i] = match set_up(ivrs, i, remapping) {
                 Ok(u) => Slot::Up(u),
                 Err(why) => Slot::Refused(why),
             };
+        }
+        if let Ok(Some(d)) = io_apic
+            && let Some(Slot::Up(u)) = g.get_mut(d.unit as usize)
+        {
+            u.io_apic_source = Some(d.source);
         }
     }
 
@@ -586,13 +757,14 @@ pub fn initialize(ivrs: &IvrsUnits) {
             Slot::Up(u) => crate::println!(
                 "  amd-vi      : unit {:#x} up ({} of {n}, ivhd type {:#x}), {} device table \
                  entries all blocked, translation enabled (status confirmed), {} ivmd device(s) \
-                 mapped, {}",
+                 mapped, {}, {}",
                 d.register_base,
                 i + 1,
                 d.kind,
                 u.entries,
                 u.reserved_devices,
                 u.exclusion,
+                RemappingLine(u),
             ),
             Slot::Refused(why) => crate::println!(
                 "  amd-vi      : unit {:#x} NOT up ({} of {n}): {why}; the devices it serves are \
@@ -601,6 +773,26 @@ pub fn initialize(ivrs: &IvrsUnits) {
                 i + 1,
             ),
             Slot::Absent => {}
+        }
+    }
+}
+
+/// A unit's interrupt remapping, as the boot line and the machine description say it.
+struct RemappingLine<'a>(&'a Unit);
+
+impl core::fmt::Display for RemappingLine<'_> {
+    fn fmt(&self, f: &mut core::fmt::Formatter<'_>) -> core::fmt::Result {
+        match (self.0.remapping, self.0.io_apic_source) {
+            (Ok(()), Some(source)) => write!(
+                f,
+                "interrupt remapping on (every message aborted until granted; IO APIC as \
+                 {source:#06x})"
+            ),
+            (Ok(()), None) => write!(
+                f,
+                "interrupt remapping on (every message aborted until granted)"
+            ),
+            (Err(why), _) => write!(f, "interrupt remapping absent: {why}"),
         }
     }
 }
@@ -616,6 +808,92 @@ fn record_ivrs(ivrs: &IvrsUnits) {
 /// Is any AMD-Vi unit up?
 pub fn is_active() -> bool {
     UNITS.lock().iter().any(|s| matches!(s, Slot::Up(_)))
+}
+
+/// **Does every AMD-Vi unit that is up remap interrupts?** `None` when none is up. VT-d's
+/// [`super::iommu::interrupt_remapping_enabled`] hands over here. Name: provisional (milestone
+/// 1068).
+#[cfg_attr(not(test), allow(dead_code))]
+pub(crate) fn interrupt_remapping_enabled() -> Option<bool> {
+    let g = UNITS.lock();
+    let mut any = false;
+    let mut all = true;
+    for s in g.iter() {
+        if let Slot::Up(u) = s {
+            any = true;
+            all &= u.remapping.is_ok();
+        }
+    }
+    any.then_some(all)
+}
+
+/// **The message requester `rid` must write to deliver `vector` to the core whose xAPIC id is
+/// `destination`** (milestone 1068): `0xfee0_0000` with the vector as data, granted in the
+/// interrupt table of every entry [`entries_of`] names, so the unit finds it whichever id the
+/// message arrives under. `Ok(None)` is a requester no remapping unit serves, whose messages no
+/// unit remaps, so the caller writes the compatibility format. Never `Err`: a table has an entry
+/// for every vector. VT-d's [`super::iommu::remap_message`] hands over here. Name: provisional
+/// (milestone 1068).
+pub(crate) fn remap_message(
+    rid: u32,
+    vector: u8,
+    destination: u8,
+) -> Result<Option<MsiTarget>, &'static str> {
+    // Both before the lock: they take `IVRS`, which shares its rank.
+    let Some(i) = owner_index(rid) else {
+        return Ok(None);
+    };
+    let (own, alias) = entries_of(rid);
+    let mut g = UNITS.lock();
+    let Slot::Up(u) = &mut g[i] else {
+        return Ok(None);
+    };
+    if u.remapping.is_err() {
+        return Ok(None);
+    }
+    let mut queued = false;
+    for x in [Some(own), alias].into_iter().flatten() {
+        queued |= u.grant_interrupt(x, vector, destination);
+    }
+    if queued {
+        u.sync();
+    }
+    Ok(Some(MsiTarget {
+        message_address: MESSAGE_ADDRESS_BASE,
+        data: u32::from(vector),
+    }))
+}
+
+/// **The IO APIC redirection entry that delivers `vector` to xAPIC id `destination`**, with the
+/// line's polarity and trigger mode (milestone 1068). The entry is in the compatibility format,
+/// since AMD-Vi has no other: the IO APIC sends its vector as the message data, and the unit looks
+/// it up in the table of the IO APIC's source id, where this grants it. The destination in the
+/// entry is what the remapping entry says, and the unit ignores it. `Ok(None)` is a machine where
+/// no unit remaps the IO APIC's messages. VT-d's [`super::iommu::remap_io_apic_line`] hands over
+/// here. Name: provisional (milestone 1068).
+pub(crate) fn remap_io_apic_line(
+    vector: u8,
+    destination: u8,
+    active_low: bool,
+    level: bool,
+) -> Result<Option<u64>, &'static str> {
+    let mut g = UNITS.lock();
+    for s in g.iter_mut() {
+        let Slot::Up(u) = s else { continue };
+        let (Ok(()), Some(source)) = (u.remapping, u.io_apic_source) else {
+            continue;
+        };
+        if u.grant_interrupt(u32::from(source), vector, destination) {
+            u.sync();
+        }
+        return Ok(Some(
+            u64::from(vector)
+                | u64::from(active_low) << 13
+                | u64::from(level) << 15
+                | u64::from(destination) << 56,
+        ));
+    }
+    Ok(None)
 }
 
 /// The unit that serves `rid`, when it is one this kernel brought up.
@@ -827,8 +1105,9 @@ pub(crate) fn print_summary() -> bool {
                 any = true;
                 crate::println!(
                     "  iommu            : AMD-Vi unit at {:#018x}, device table default-deny, \
-                     translating, interrupt remapping not enabled",
+                     translating, {}",
                     u.base,
+                    RemappingLine(u),
                 );
             }
             Slot::Refused(why) => {
@@ -879,6 +1158,16 @@ mod tests {
     //! machine: `virtual_io::tests` and `system_tests`' NVMe test.
 
     use super::*;
+    use crate::arch::x86_64::iommu::tests::{
+        read_message, vector_pends_within_wait, write_message,
+    };
+
+    /// **The DMA half of device table entry `id`**, which is what every confinement test below
+    /// compares: the interrupt half belongs to milestone 1068's tests, which read it with
+    /// `super::read_dte`.
+    fn read_dte(table: u64, id: u32) -> [u64; 4] {
+        dma_half(super::read_dte(table, id))
+    }
 
     /// **Every unit the IVRS names is translating, with both rings running**, read back from the
     /// unit's own status register rather than from what this driver wrote.
@@ -945,19 +1234,94 @@ mod tests {
         }
     }
 
-    /// **Interrupt remapping is never enabled**: no entry sets `IV`. The claim VT-d's
-    /// `interrupt_remapping_is_reported_and_never_enabled` makes, on this hardware's terms.
+    /// **Interrupt remapping is on wherever it is offered, and absent everywhere else**
+    /// (milestone 1068; VT-d's test of the same name). Offered is an IVRS special device entry
+    /// naming the MADT's IO APIC, which QEMU writes exactly when `intremap` is on. Where it is on,
+    /// every entry has `IV` set and none lets a message pass untouched (`IntCtl` is abort or
+    /// remap, never pass), so a device no grant names can raise nothing. Where it is absent, no
+    /// entry sets `IV`, because QEMU's model refuses even a valid entry with `intremap` off. On the
+    /// default AMD-Vi runner it is offered, so a unit that stayed off fails rather than passing as
+    /// "not offered"; under `NIFE_INTREMAP=off` the same test checks the other half.
     #[test_case]
-    fn no_entry_enables_interrupt_remapping() {
-        if !is_active() {
-            crate::testing::skip!("no AMD-Vi unit is up");
-        }
-        for s in UNITS.lock().iter() {
+    fn interrupt_remapping_is_on_wherever_it_is_offered() {
+        let Some(ivrs) = *IVRS.lock() else {
+            crate::testing::skip!("this machine's ACPI names no IVRS, so there is no unit to ask");
+        };
+        let offered = ivrs
+            .special_devices()
+            .iter()
+            .any(|d| d.variety == machine_discovery::acpi::ivrs::SpecialDevice::IO_APIC);
+        let g = UNITS.lock();
+        for s in g.iter() {
             let Slot::Up(u) = s else { continue };
+            assert_eq!(
+                u.remapping.is_ok(),
+                offered,
+                "unit {:#x}: remapping {:?}, and the IVRS {} the IO APIC",
+                u.base,
+                u.remapping,
+                if offered { "names" } else { "does not name" },
+            );
             for id in 0..u.entries {
-                assert_eq!(read_dte(u.device_table, id)[2] & DTE_IV, 0, "entry {id:#x}");
+                let q2 = super::read_dte(u.device_table, id)[2];
+                if offered {
+                    assert_ne!(q2 & DTE_IV, 0, "unit {:#x} entry {id:#x} has IV clear", u.base);
+                    assert_ne!(
+                        q2 & DTE_INTERRUPT_CONTROL,
+                        0b01 << 60,
+                        "unit {:#x} entry {id:#x} passes every message",
+                        u.base
+                    );
+                } else {
+                    assert_eq!(q2 & DTE_IV, 0, "unit {:#x} entry {id:#x} has IV set", u.base);
+                }
             }
         }
+        if offered {
+            assert!(
+                g.iter().any(|s| matches!(s, Slot::Up(u) if u.io_apic_source.is_some())),
+                "the IVRS names the IO APIC and no unit took its source id"
+            );
+        }
+    }
+
+    /// **A granted message is looked up in its requester's own table** (milestone 1068). A grant
+    /// for the first PCI disk gives the message `0xfee0_0000` with the vector as data, and the
+    /// disk's device table entry then remaps through a 256-entry table whose entry at that vector
+    /// is in use and names the vector and the destination.
+    #[test_case]
+    fn a_granted_message_is_looked_up_in_its_requesters_own_table() {
+        if interrupt_remapping_enabled() != Some(true) {
+            crate::testing::skip!("no AMD-Vi unit remaps interrupts on this machine");
+        }
+        let Some(d) = crate::pci::find_block_device() else {
+            crate::testing::skip!("no PCI disk to grant a message to");
+        };
+        let vector = 0xc3;
+        let target = remap_message(d.rid, vector, 0)
+            .expect("a table has an entry for every vector")
+            .expect("the disk's unit remaps, so its message is remapped");
+        assert_eq!(
+            (target.message_address, target.data),
+            (MESSAGE_ADDRESS_BASE, u32::from(vector))
+        );
+        let (table, _) = table_of(d.rid);
+        let q2 = super::read_dte(table, d.rid)[2];
+        assert_eq!(
+            q2 & (DTE_IV | DTE_INTERRUPT_CONTROL | 0b1111 << 1),
+            DTE_IV | DTE_INTERRUPT_CONTROL_REMAP | DTE_INTERRUPT_TABLE_LENGTH_256,
+            "the disk's entry does not remap through a 256-entry table: {q2:#x}"
+        );
+        let root = q2 & DTE_INTERRUPT_TABLE_ROOT;
+        assert_ne!(root, 0);
+        // SAFETY: `root` is the table `grant_interrupt` allocated, a whole frame the direct map
+        // reaches, and entry 0xc3 of four bytes is inside it.
+        let entry = unsafe {
+            core::ptr::read_volatile(
+                phys_to_virt(root + u64::from(vector) * INTERRUPT_ENTRY_BYTES) as *const u32,
+            )
+        };
+        assert_eq!(entry, remapped_entry(vector, 0));
     }
 
     /// **Quarantine is the blocked entry, and it takes effect**: a device is attached, then
@@ -1113,6 +1477,114 @@ mod tests {
                 "the base survived the clear"
             );
         }
+    }
+
+    /// **A message forged in one device's MSI-X table, naming a vector granted to another, is
+    /// refused** (milestone 1068; the AMD-Vi twin of VT-d's test of the same name, and the same
+    /// flow). The forger is the second PCI disk and the grant the first's: the test plays the
+    /// component that holds the forger's MSI-X table page.
+    ///
+    /// With interrupts masked, so the local APIC's request register is the witness, it shows
+    /// three things in order. The forger's own message lands on its own vector, so the request
+    /// really raises an interrupt. The first disk's message, copied into the forger's table, does
+    /// not land: the unit looks its data up in the forger's own table, whose entry at that index
+    /// is not in use. And a compatibility-format message aimed straight at the first disk's vector
+    /// does not land either, since AMD-Vi has no other format and it takes the same lookup. No
+    /// fault is asserted: QEMU's model target-aborts the message without an event log entry
+    /// (`amdvi_mem_ir_write`, hw/i386/amd_iommu.c, QEMU 11.1.2), where section 2.5.2 says real
+    /// hardware logs an `IO_PAGE_FAULT` unless `SupIOPF` is set.
+    ///
+    /// Falsification: replayable `kernel/falsifications/arch.x86_64.amd_vi.tests.a_message_forged_from_another_devices_grant_is_refused.patch`
+    #[test_case]
+    fn a_message_forged_from_another_devices_grant_is_refused() {
+        if interrupt_remapping_enabled() != Some(true) {
+            crate::testing::skip!("no AMD-Vi unit remaps interrupts on this machine");
+        }
+        // Quiesce first: finding a disk brings it up again, which grants it a fresh vector and
+        // rewrites its MSI-X entry, so the two disks below are found after the others are found.
+        let Some(forger_rid) = crate::pci::find_block_device_n(1).map(|d| d.rid) else {
+            crate::testing::skip!("two PCI disks are needed, one to grant and one to forge");
+        };
+        crate::virtual_io::quiesce_block_devices_except(forger_rid);
+        let (Some(granted), Some(forger)) = (
+            crate::pci::find_block_device_n(0),
+            crate::pci::find_block_device_n(1),
+        ) else {
+            crate::testing::skip!("two PCI disks are needed, one to grant and one to forge");
+        };
+        assert_ne!(granted.rid, forger.rid);
+        let granted_entry = crate::pci::msix_table_entry(granted.bus_device_function)
+            .expect("the first disk has MSI-X");
+        let forger_entry = crate::pci::msix_table_entry(forger.bus_device_function)
+            .expect("the second disk has MSI-X");
+        let (granted_address, granted_data) = read_message(granted_entry);
+        let (own_address, own_data) = read_message(forger_entry);
+        assert_eq!(
+            granted_address, MESSAGE_ADDRESS_BASE,
+            "the first disk's message is not the remapped form"
+        );
+
+        let dma = crate::memory::alloc_zeroed()
+            .expect("no DMA frame")
+            .physical_address();
+        let id = crate::virtual_io::register(
+            crate::virtual_io::Transport::pci(&forger),
+            dma,
+            page_frames::FRAME_BYTES,
+            Some(forger.rid),
+        )
+        .expect("the IOMMU refused the second disk");
+        let was = super::super::interrupts::disable();
+        let pending = vector_pends_within_wait;
+        assert!(
+            !pending(granted.intid),
+            "the first disk's vector was pending before the test"
+        );
+
+        assert!(
+            crate::virtual_io::provoke_completion(id),
+            "the second disk did not complete"
+        );
+        assert!(
+            pending(forger.intid),
+            "the second disk's own message did not land on its own vector {:#x}: the request \
+             raises no interrupt, and the refusals below would prove nothing",
+            forger.intid,
+        );
+
+        write_message(forger_entry, granted_address, granted_data);
+        assert!(
+            crate::virtual_io::provoke_completion(id),
+            "the second disk did not complete"
+        );
+        assert!(
+            !pending(granted.intid),
+            "the second disk raised the first disk's vector {:#x} by copying its message: \
+             interrupt remapping does not confine it",
+            granted.intid,
+        );
+
+        let destination = u64::from(super::super::interrupt_controller::local_apic_id());
+        write_message(
+            forger_entry,
+            MESSAGE_ADDRESS_BASE | destination << 12,
+            granted.intid,
+        );
+        assert!(
+            crate::virtual_io::provoke_completion(id),
+            "the second disk did not complete"
+        );
+        assert!(
+            !pending(granted.intid),
+            "a compatibility-format message reached vector {:#x} with remapping on",
+            granted.intid,
+        );
+
+        write_message(forger_entry, own_address, own_data);
+        while take_fault().is_some() {}
+        super::super::interrupts::restore(was);
+        crate::virtual_io::unregister(id);
+        crate::memory::free(page_frames::PageFrame::from_physical_address(dma));
     }
 
     /// The two entries this driver writes, spelled against Table 7's bit positions: `V` (0), `TV`

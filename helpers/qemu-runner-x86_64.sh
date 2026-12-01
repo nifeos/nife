@@ -213,8 +213,12 @@ IOMMU="-device intel-iommu${NIFE_INTREMAP:+,intremap=$NIFE_INTREMAP}"
 # every test that reads the unit's own registers would pass, and no DMA would be translated at
 # all. The DMA-escape tests are what notice, which is why they run on this machine too.
 #
-# `intremap` is passed through exactly as for VT-d. The kernel never enables AMD-Vi's interrupt
-# remapping either (every device table entry leaves IV clear), so either value boots the same.
+# `intremap` is passed through exactly as for VT-d, and unset is on: under TCG QEMU resolves its
+# `auto` to on (`x86_iommu_realize`, hw/i386/x86-iommu.c, QEMU 11.1.2). With it on, the IVRS
+# carries the special device entry that names the IO APIC (`build_amd_iommu`, hw/i386/acpi-build.c),
+# which is what the kernel needs before it turns AMD-Vi's interrupt remapping on (milestone 1068).
+# `NIFE_INTREMAP=off` drops that entry, and the boot must then say remapping is absent; the model
+# also refuses a remapped message then, so the kernel must not set `IV` there either.
 #
 # **The AMD-Vi machine also carries an empty conventional `pci-bridge`** (provisional milestone 767
 # (AMD-Vi hardening before the first AMD boot)). A PCIe-to-PCI bridge is where AMD-Vi aliasing
