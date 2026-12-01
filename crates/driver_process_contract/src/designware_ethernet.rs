@@ -10,7 +10,7 @@
 pub use ::designware_ethernet as device;
 use designware_ethernet::bring_up::{Account, AddressSource, Error, Inputs};
 use designware_ethernet::cache_coherence::{Observation, Payload, Verdict};
-use designware_ethernet::link::{Link, Speed};
+use designware_ethernet::link::{Link, LinkSpeed};
 use designware_ethernet::motorcomm_physical_layer_device::{
     PadDriveStrength, Settings, SettingsSource,
 };
@@ -96,14 +96,14 @@ const TREE_NAMES_STATION: u64 = 1 << 48;
 /// station address. `None` when the settings do not fit their word ([`settings_word`]).
 ///
 /// Name: provisional.
-pub fn control_spawn_words(inputs: &Inputs) -> Option<[u64; 3]> {
+pub fn control_spawn_words(region_physical_address: u64, inputs: &Inputs) -> Option<[u64; 3]> {
     let station = match inputs.station_mac_address {
         Some(a) => station_word(a.octets()) | TREE_NAMES_STATION,
         None => 0,
     };
     Some([
         settings_word(inputs.physical_layer_device)?,
-        inputs.region_physical_address | u64::from(inputs.physical_layer_device_bus_address & 0x1f),
+        region_physical_address | u64::from(inputs.physical_layer_device_bus_address & 0x1f),
         station,
     ])
 }
@@ -113,7 +113,10 @@ pub fn control_spawn_words(inputs: &Inputs) -> Option<[u64; 3]> {
 /// spawn, so the control process passes the one its board's discovery module holds.
 ///
 /// Name: provisional.
-pub fn control_inputs(words: [u64; 3], bus_configuration: BusConfiguration) -> Option<Inputs> {
+pub fn control_inputs(
+    words: [u64; 3],
+    bus_configuration: BusConfiguration,
+) -> Option<(u64, Inputs)> {
     let [settings, base, station] = words;
     let physical_layer_device = settings_from_word(settings)?;
     let region_physical_address = base & !(PAGE_BYTES - 1);
@@ -128,13 +131,12 @@ pub fn control_inputs(words: [u64; 3], bus_configuration: BusConfiguration) -> O
         _ => return None,
     };
     let mut inputs = Inputs::new(
-        region_physical_address,
         bus_configuration,
         (base & 0x1f) as u8,
         physical_layer_device,
     );
     inputs.station_mac_address = tree_station;
-    Some(inputs)
+    Some((region_physical_address, inputs))
 }
 
 /// **The control process's report, one message at a time.** It sends [`ACCOUNT_RECORDS`] parts
@@ -260,11 +262,11 @@ const fn source_from_code(c: u64) -> Option<SettingsSource> {
     })
 }
 
-const fn speed_from_code(c: u64) -> Option<Speed> {
+const fn speed_from_code(c: u64) -> Option<LinkSpeed> {
     Some(match c {
-        0 => Speed::Ten,
-        1 => Speed::Hundred,
-        2 => Speed::Thousand,
+        0 => LinkSpeed::TenMegabitsPerSecond,
+        1 => LinkSpeed::HundredMegabitsPerSecond,
+        2 => LinkSpeed::OneGigabitPerSecond,
         _ => return None,
     })
 }
@@ -458,9 +460,9 @@ impl ControlReport {
         if let Some(l) = a.link {
             w[0] |= HAS_LINK;
             let speed = match l.speed {
-                Speed::Ten => 0,
-                Speed::Hundred => 1,
-                Speed::Thousand => 2,
+                LinkSpeed::TenMegabitsPerSecond => 0,
+                LinkSpeed::HundredMegabitsPerSecond => 1,
+                LinkSpeed::OneGigabitPerSecond => 2,
                 // As in `verdict_code`: a code `speed_from_code` refuses.
                 _ => 0xff,
             };
@@ -616,6 +618,8 @@ mod tests {
     }
 
     /// A bus configuration the words never carry, so the round trips below pass it back in.
+    /// The region's physical base the spawn-word tests carry.
+    const REGION: u64 = 0x4012_3000;
     const BUS: BusConfiguration = {
         let mut c = BusConfiguration::new(16, 16);
         c.fixed_burst = true;
@@ -632,7 +636,6 @@ mod tests {
 
     fn inputs(station: Option<StationMacAddress>) -> Inputs {
         let mut i = Inputs::new(
-            0x4012_3000,
             BUS,
             0,
             Settings::new(
@@ -724,8 +727,9 @@ mod tests {
         for station in [None, Some(station([0x6c, 0xcf, 0x39, 0x00, 0x47, 0x2c]))] {
             let mut i = inputs(station);
             i.physical_layer_device_bus_address = 7;
-            let [a0, a1, a2] = control_spawn_words(&i).expect("these settings fit their word");
-            assert_eq!(control_inputs([a0, a1, a2], BUS), Some(i));
+            let [a0, a1, a2] =
+                control_spawn_words(REGION, &i).expect("these settings fit their word");
+            assert_eq!(control_inputs([a0, a1, a2], BUS), Some((REGION, i)));
             assert_eq!(control_inputs([a0, a1 | 0x20, a2], BUS), None);
             assert_eq!(control_inputs([a0, a1 & 0x1f, a2], BUS), None);
             assert_eq!(control_inputs([a0, a1, a2 | 1 << 50], BUS), None);
@@ -826,7 +830,7 @@ mod tests {
                         verdict,
                         Observation::new(0x3400_0080, 0x3000_0080, 0x0000_0441, Payload::Poison),
                     ));
-                    a.link = Some(Link::new(Speed::Hundred, true));
+                    a.link = Some(Link::new(LinkSpeed::HundredMegabitsPerSecond, true));
                     a.link_wait_milliseconds = 2900;
                 }),
                 system_controller: (0x0, 0x1),
@@ -846,7 +850,11 @@ mod tests {
             SettingsSource::MainlineTree,
             SettingsSource::Fallback,
         ] {
-            for speed in [Speed::Ten, Speed::Hundred, Speed::Thousand] {
+            for speed in [
+                LinkSpeed::TenMegabitsPerSecond,
+                LinkSpeed::HundredMegabitsPerSecond,
+                LinkSpeed::OneGigabitPerSecond,
+            ] {
                 for payload in [Payload::Matches, Payload::Poison, Payload::Other] {
                     for full_duplex in [false, true] {
                         for station_origin in [AddressSource::Tree, AddressSource::Registers] {
@@ -889,7 +897,7 @@ mod tests {
                 a.physical_layer_device = Some((1800, SettingsSource::Fallback));
                 a.station_mac_address = Some((station([2, 0, 0, 0, 0, 1]), AddressSource::Tree));
                 a.coherence = Some((Verdict::BusError, Observation::new(1, 2, 3, Payload::Other)));
-                a.link = Some(Link::new(Speed::Ten, false));
+                a.link = Some(Link::new(LinkSpeed::TenMegabitsPerSecond, false));
             }),
             system_controller: (0, 0),
         };
@@ -923,8 +931,8 @@ mod tests {
     fn the_control_spawn_words_carry_the_largest_five_bit_device_number() {
         let mut i = inputs(None);
         i.physical_layer_device_bus_address = 0x1f;
-        let words = control_spawn_words(&i).expect("fits");
-        assert_eq!(control_inputs(words, BUS), Some(i));
+        let words = control_spawn_words(REGION, &i).expect("fits");
+        assert_eq!(control_inputs(words, BUS), Some((REGION, i)));
         assert_eq!(
             control_inputs([words[0], words[1] + 1, words[2]], BUS),
             None

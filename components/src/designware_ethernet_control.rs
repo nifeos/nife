@@ -38,6 +38,7 @@ use driver_process_contract::designware_ethernet::{
     control_inputs,
 };
 use machine_discovery::jh7110::designware_ethernet as jh7110;
+use memory_address_kinds::VirtualDeviceAddress;
 use startup_page_contract::StartupWindow;
 use user_mode_runtime::mapped_window::{MappedWindow, PAGE_BYTES, doorbell_barrier};
 
@@ -64,15 +65,23 @@ fn mapped(window: &StartupWindow) -> MappedWindow {
     unsafe { MappedWindow::new(window.virtual_address(), window.length_bytes()) }
 }
 
-/// The controller, through its first two pages: every offset `MappedWindow` bounds.
-struct Controller;
+/// One 32-bit write to the controller's registers, bounds-checked by [`MappedWindow`].
+fn write_register(offset: u32, value: u32) {
+    mapped(&REGISTERS).write_volatile::<u32>(u64::from(offset), value);
+}
+
+/// The controller, through its first two pages: every offset `MappedWindow` bounds. It also holds
+/// the bus address the device sees the DMA region at, which [`Port::with_region`] lends with it.
+struct Controller {
+    region_bus_address: VirtualDeviceAddress,
+}
 
 impl Hardware for Controller {
     fn read(&mut self, off: u32) -> u32 {
         mapped(&REGISTERS).read_volatile::<u32>(u64::from(off))
     }
     fn write(&mut self, off: u32, v: u32) {
-        mapped(&REGISTERS).write_volatile::<u32>(u64::from(off), v);
+        write_register(off, v);
     }
     fn delay_microseconds(&mut self, microseconds: u64) {
         let until = now_microseconds() + microseconds;
@@ -83,9 +92,18 @@ impl Hardware for Controller {
 }
 
 /// The DMA region, through its window: ordinary cached memory, which is the point of the probe.
-struct Plane;
+struct Plane {
+    bus_address: VirtualDeviceAddress,
+}
 
-impl DirectMemoryAccessRegion for Plane {
+// SAFETY: the spawner maps the region's `layout::DIRECT_MEMORY_ACCESS_REGION_PAGES` pages
+// read/write for the life of the process and nothing else in this process touches them, and
+// `bus_address` is the physical base the spawner allocated, which the JH7110 (no IOMMU) gives the
+// controller unchanged.
+unsafe impl DirectMemoryAccessRegion for Plane {
+    fn direct_memory_access_bus_address(&self) -> VirtualDeviceAddress {
+        self.bus_address
+    }
     fn read_u64(&self, off: u64) -> u64 {
         mapped(&REGION).read_volatile::<u64>(off)
     }
@@ -105,13 +123,13 @@ struct Channel;
 
 impl Tails for Channel {
     fn set_receive_tail(&mut self, tail_pointer_low_bits: u32) {
-        Controller.write(
+        write_register(
             registers::CHANNEL_RECEIVE_DESCRIPTOR_TAIL_POINTER_REGISTER,
             tail_pointer_low_bits,
         );
     }
     fn set_transmit_tail(&mut self, tail_pointer_low_bits: u32) {
-        Controller.write(
+        write_register(
             registers::CHANNEL_TRANSMIT_DESCRIPTOR_TAIL_POINTER_REGISTER,
             tail_pointer_low_bits,
         );
@@ -125,7 +143,12 @@ impl Port for Controller {
     type Region<'a> = Plane;
     type Tails<'a> = Channel;
     fn with_region<R>(&mut self, f: impl FnOnce(&mut Plane, &mut Channel) -> R) -> R {
-        f(&mut Plane, &mut Channel)
+        f(
+            &mut Plane {
+                bus_address: self.region_bus_address,
+            },
+            &mut Channel,
+        )
     }
     fn now_microseconds(&mut self) -> u64 {
         now_microseconds()
@@ -167,12 +190,17 @@ user_mode_runtime::program_entry!(start);
 
 fn start(arg0: u64, arg1: u64, arg2: u64) -> ! {
     // A spawn this process cannot read is no spawner's: say nothing and touch nothing.
-    let Some(inputs) = control_inputs([arg0, arg1, arg2], jh7110::BUS_CONFIGURATION) else {
+    let Some((region_physical_address, inputs)) =
+        control_inputs([arg0, arg1, arg2], jh7110::BUS_CONFIGURATION)
+    else {
         user_mode_runtime::exit()
+    };
+    let mut controller = Controller {
+        region_bus_address: VirtualDeviceAddress::new(region_physical_address),
     };
     let system_controller = select_interface();
     let mut account = Account::default();
-    let outcome = bring_up::bring_up_with_motorcomm_yt8531(&mut Controller, &inputs, &mut account)
+    let outcome = bring_up::bring_up_with_motorcomm_yt8531(&mut controller, &inputs, &mut account)
         .map(|up| up.link.is_some());
     report(
         &ControlReport {
