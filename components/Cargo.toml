@@ -794,7 +794,7 @@ memory_address_kinds = { version = "0.1.0", git = "https://github.com/partsfound
 # usb_keyboard_driver.rs is the volatile shell over these two (milestone 242 (USB host and HID)):
 # descriptors and boot reports, and the xHCI ring and context arithmetic. What it agrees on with the
 # kernel (the handoff, the register window and the bring-up report) is in `driver_process_contract`.
-usb = { package = "universal_serial_bus", version = "0.1.0", git = "https://github.com/partsfoundry/universal_serial_bus", rev = "0fbceff0ce9577cf8beb0b82b0f34360a86a5216" }
+usb = { package = "universal_serial_bus", version = "0.1.0", git = "https://github.com/partsfoundry/universal_serial_bus_host", rev = "0fbceff0ce9577cf8beb0b82b0f34360a86a5216" }
 extensible_host_controller_interface = { version = "0.1.0-pre.4", git = "https://github.com/partsfoundry/extensible_host_controller_interface", rev = "a10790e1557aa761b889663f68c8a3541d0c5402" }
 graphics_contract = { version = "0.1.0", path = "../crates/graphics_contract" }
 # The aperture arithmetic `framebuffer_driver` copies through: the clipped geometry, the stride and
