@@ -27,11 +27,18 @@ milestone 956's block (`TABLE`), and a new interface takes the next unused numbe
 
 The check fails when:
 
-1. A linked crate is in none of the three places, or in two.
+1. A crate a program of `CUT` links is in none of the three places, or in two. The other
+   programs run as bytes are held to the interfaces that already carry an id, and a crate only
+   they link is not yet classified: fixtures and `jig` link crates such as `package_archive`,
+   `installed_programs` and `program_table` whose formats no ruling has yet sorted.
 2. An `INTERFACE_ID` in the tree is not the number the table assigns its interface, two interfaces
    share a number, a retired number returns, or the table assigns one to a crate the tree builds
    and the crate holds no such `INTERFACE_ID`.
-3. A program of a package in `CUT` carries no `carry_interfaces!` list.
+3. A program a spawn can receive as bytes carries no `carry_interfaces!` list. Those are the
+   programs of `CUT`, of a recipe under `packages/`, of `fixtures`' `packaged_only`, and the
+   programs `cargo xtask` seeds onto a disk to be run by path (`spawnable_programs`); a program the
+   boot image carries is started by its program table row and is not one. A program this tree does
+   not build (`rg`, the C programs) links the note `cargo xtask foreign-note` writes instead.
 4. A list misses an interface the program links, or names one it does not.
 5. An entry's version is not read from the same module as its id, or names a constant that module
    does not export as a public `u32` version.
@@ -259,45 +266,135 @@ def crate_interfaces(crate, src):
 FIRST_PARTY_GIT = ('git+https://github.com/partsfoundry/', 'git+https://github.com/nifeos/')
 
 
-def metadata():
+def metadata(workspace='.'):
     # Offline first, so a machine with the registry cached needs no network. A tree whose lockfile
     # names a version this machine has not downloaded (a queued dependency bump, which is what
     # `script/preflight-queue --arm-check` lints over) cannot be read offline, so it retries online
     # and downloads what it lacks; with no network that retry fails too, and the failure is real.
+    manifest = os.path.join(workspace, 'Cargo.toml')
     for flags in (['--offline'], []):
-        run = subprocess.run(['cargo', 'metadata', '--format-version', '1'] + flags,
+        run = subprocess.run(['cargo', 'metadata', '--format-version', '1',
+                              '--manifest-path', manifest] + flags,
                              capture_output=True, text=True)
         if run.returncode == 0:
             return json.loads(run.stdout)
     sys.stderr.write(run.stderr)
-    raise SystemExit('cargo metadata failed offline and online; the dependency graph is unread')
+    raise SystemExit(f'cargo metadata failed offline and online for {manifest}; the dependency '
+                     'graph is unread')
 
 
-def tree_problems():
-    meta = metadata()
-    # A crate that left for its own nifeos repository is read from the checkout Cargo pinned, so
-    # its interface keeps its row in the table and its readers keep declaring it.
-    members = set(meta['workspace_members']) | {
-        p['id'] for p in meta['packages']
-        if (p.get('source') or '').startswith(FIRST_PARTY_GIT)}
-    package = {p['id']: p for p in meta['packages']}
-    by_name = {package[i]['name']: i for i in members}
-    edges = {n['id']: [d['pkg'] for d in n['deps']
-                       if any(k['kind'] is None for k in d['dep_kinds'])]
-             for n in meta['resolve']['nodes']}
+class Graph:
+    """One Cargo workspace's first-party crates, their normal dependencies and their binaries. A
+    crate is first-party when it is a member, a path dependency, or a crate repository that left
+    for its own repository (read from the checkout Cargo pinned, so its interface keeps its row in
+    the table and its readers keep declaring it)."""
 
-    def closure(names):
-        seen, stack = set(), [by_name[n] for n in names]
+    def __init__(self, workspace):
+        meta = metadata(workspace)
+        members = set(meta['workspace_members']) | {
+            p['id'] for p in meta['packages']
+            if p.get('source') is None or (p.get('source') or '').startswith(FIRST_PARTY_GIT)}
+        self.package = {p['id']: p for p in meta['packages']}
+        self.members = members
+        self.by_name = {self.package[i]['name']: i for i in members}
+        self.edges = {n['id']: [d['pkg'] for d in n['deps']
+                                if any(k['kind'] is None for k in d['dep_kinds'])]
+                      for n in meta['resolve']['nodes']}
+        self.bins = {}
+        for i in meta['workspace_members']:
+            for t in self.package[i]['targets']:
+                if 'bin' in t['kind']:
+                    self.bins.setdefault(t['name'], (t['src_path'], self.package[i]['name']))
+
+    def closure(self, names):
+        seen, stack = set(), [self.by_name[n] for n in names]
         while stack:
             i = stack.pop()
             if i not in seen:
                 seen.add(i)
-                stack.extend(edges.get(i, ()))
-        return {package[i]['name'] for i in seen if i in members}
+                stack.extend(self.edges.get(i, ()))
+        return {self.package[i]['name'] for i in seen if i in self.members}
+
+
+# The `std` workspaces whose programs reach a machine as bytes: each builds under the farm's
+# toolchain, apart from the main workspace (their own `Cargo.toml` headers say why).
+STD_WORKSPACES = ('std_exerciser', 'jig')
+
+# Where `cargo xtask` seeds a disk with programs run by path, outside any package. Each seeded
+# program is named there by its build path, which `SEEDED_MAIN` and `SEEDED_STD` read.
+SEEDER = 'xtask/src/disk.rs'
+SEEDED_MAIN = re.compile(r'"target/\{triple\}/\{\}/([a-z0-9_]+)"')
+SEEDED_STD = re.compile(r'crate::farm::([a-z0-9_]+)_elf\b')
+
+
+def spawnable_programs(seeder_text):
+    """`{program: why}` for every program a spawn can receive as bytes, rather than start from the
+    boot image's program table: a program of the first cut, of a package recipe (`program` or
+    `std_program`), in `fixtures`' `packaged_only`, or seeded onto a disk by path. A program the
+    image carries is in the initial ramdisk and started by its table row, and basalt never
+    publishes a base package."""
+    out = {}
+    for name in CUT:
+        with open(f'packages/{name}.package.toml', 'rb') as f:
+            for program in tomllib.load(f).get('programs', []):
+                out.setdefault(program, f'packages/{name}.package.toml, the first cut')
+    for entry in sorted(os.listdir('packages')):
+        path = f'packages/{entry}'
+        if entry.endswith('.recipe.toml'):
+            with open(path, 'rb') as f:
+                for member in tomllib.load(f).get('member', []):
+                    program = member.get('program') or member.get('std_program')
+                    if program:
+                        out.setdefault(program, f'{path}, a package recipe')
+    with open('fixtures/Cargo.toml', 'rb') as f:
+        nife = tomllib.load(f)['package']['metadata']['nife']
+    for program in nife.get('packaged_only', []):
+        out.setdefault(program, 'fixtures/Cargo.toml packaged_only')
+    for program in SEEDED_MAIN.findall(seeder_text) + SEEDED_STD.findall(seeder_text):
+        out.setdefault(program, f'{SEEDER}, seeded onto a disk and run by path')
+    return out
+
+
+def owning_package(program, crate):
+    """The crates of the package that releases `program`, built from the Cargo package `crate`:
+    the package listing the program, or else the one listing its crate. They release together
+    with the program, so none of them is a format between separately released parts."""
+    listing = None
+    for entry in sorted(os.listdir('packages')):
+        if entry.endswith('.package.toml'):
+            with open(f'packages/{entry}', 'rb') as f:
+                pkg = tomllib.load(f)
+            if program in pkg.get('programs', []):
+                return set(pkg.get('crates', []))
+            if crate in pkg.get('crates', []) and listing is None:
+                listing = set(pkg.get('crates', []))
+    return listing or {crate}
+
+
+def locked_source(workspace, crate):
+    """The `source` its `Cargo.lock` records for `crate`, or None."""
+    with open(os.path.join(workspace, 'Cargo.lock'), 'rb') as f:
+        lock = tomllib.load(f)
+    return next((p.get('source') for p in lock.get('package', []) if p['name'] == crate), None)
+
+
+def std_pin_problems():
+    """A `std` program declares `moho_abi::VERSION` from its own workspace's lock, while its system
+    calls come from the copy the farm takes from the main lock: the two must be one commit."""
+    want = locked_source('.', 'moho_abi')
+    return [f'{w}/Cargo.lock: moho_abi is {got}, but the main lock (whose copy std is built '
+            f'from) has {want}; a std program would declare a version it was not built against'
+            for w in STD_WORKSPACES
+            if (got := locked_source(w, 'moho_abi')) is not None and got != want]
+
+
+def tree_problems():
+    tree = Graph('.')
+    graphs = [tree] + [Graph(w) for w in STD_WORKSPACES]
 
     found, versions, interfaces = {}, {}, {}
-    for name, i in by_name.items():
-        src = os.path.join(os.path.dirname(package[i]['manifest_path']), 'src')
+    for name, i in tree.by_name.items():
+        src = os.path.join(os.path.dirname(tree.package[i]['manifest_path']), 'src')
         if os.path.isdir(src):
             for path, (value, consts) in crate_interfaces(name, src).items():
                 found[path] = value
@@ -305,28 +402,37 @@ def tree_problems():
                 interfaces.setdefault(name, set()).add(path)
 
     rows = table_rows(open(record_root.path(TABLE), encoding='utf-8').read())
-    out = id_problems(found, rows, set(by_name))
-    stale = stale_rows(rows, set(by_name))
+    out = id_problems(found, rows, set(tree.by_name))
+    stale = stale_rows(rows, set(tree.by_name))
 
-    bins = {}
-    for i in members:
-        for t in package[i]['targets']:
-            if 'bin' in t['kind']:
-                bins.setdefault(t['name'], t['src_path'])
+    seeder = open(SEEDER, encoding='utf-8').read()
+    programs = spawnable_programs(seeder)
+    if not SEEDED_MAIN.findall(seeder) or not SEEDED_STD.findall(seeder):
+        out.append(f'{SEEDER}: names no seeded program this check can read; update SEEDED_MAIN '
+                   'and SEEDED_STD to how it names them now')
 
-    reached = set()
+    cut = set()
     for name in CUT:
         with open(f'packages/{name}.package.toml', 'rb') as f:
-            pkg = tomllib.load(f)
-        own = set(pkg.get('crates', []))
-        for program in pkg.get('programs', []):
-            if program not in bins:
-                out.append(f'{program}: in packages/{name}.package.toml but no binary target')
-                continue
-            source = open(bins[program], encoding='utf-8').read()
-            linked = closure(named_crates(source, by_name)) - own
+            cut |= set(tomllib.load(f).get('programs', []))
+    out += std_pin_problems()
+
+    reached = set()
+    for program, why in sorted(programs.items()):
+        graph = next((g for g in graphs if program in g.bins), None)
+        if graph is None:
+            out.append(f'{program}: spawnable ({why}) but no binary target this check reads')
+            continue
+        src_path, crate = graph.bins[program]
+        source = open(src_path, encoding='utf-8').read()
+        linked = graph.closure(named_crates(source, graph.by_name)) - owning_package(program, crate)
+        if graph is not tree:
+            # `std`'s system calls are compiled from the farm's copy of `moho_abi`, which no
+            # dependency edge shows.
+            linked.add('moho_abi')
+        if program in cut:
             reached |= linked
-            out += problems(program, source, required(source, linked, interfaces), versions)
+        out += problems(program, source, required(source, linked, interfaces), versions)
     return classification_problems(reached, set(interfaces)) + out, stale
 
 
@@ -418,6 +524,11 @@ def selftest():
         f'the table assigns {n} to {p}, which this tree no longer builds; mark the row retired in '
         f'nifeos/record:{TABLE}' for n, p in ((14, 'fsc::blk'), (15, 'fsc::fs'))]
     assert stale_rows(rows, built) == []
+    seeder = ('let witness = root.join(format!(\n    "target/{triple}/{}/unreachable_network_witness",\n'
+              'let jig = read_if_built(&crate::farm::jig_elf(&farm), "jig")?;\n'
+              'let rg = crate::basalt::ripgrep_elf(&farm);\n')
+    assert SEEDED_MAIN.findall(seeder) == ['unreachable_network_witness']
+    assert SEEDED_STD.findall(seeder) == ['jig']
     print('interface_declarations_check selftest: ok')
 
 
@@ -434,7 +545,8 @@ def main():
     if found:
         return 1
     print('interface declarations: every interface id matches the table, every crate the first '
-          'cut links is classified, and every program declares exactly the interfaces it links')
+          'cut links is classified, and every program run as bytes declares exactly the '
+          'interfaces it links')
     return 0
 
 
