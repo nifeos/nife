@@ -1269,7 +1269,7 @@ fn root_script(name: &str) -> PathBuf {
 }
 
 /// Where the composed kernel is written, and the copy made there. A release kernel is written
-/// stripped of its DWARF, as the tree's own release image embeds it.
+/// stripped of its DWARF and symbol table, as the tree's own release image embeds it.
 fn build_kernel(arch: &str, out: &Path) -> Option<PathBuf> {
     let triple = crate::package::triple(arch).ok()?;
     if !crate::cargo_profiled(&["build", "-p", "kernel", "--target", triple]) {

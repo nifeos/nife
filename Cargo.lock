@@ -2116,6 +2116,7 @@ dependencies = [
  "screen_console",
  "sealed_pair",
  "serial_console",
+ "static_elf",
  "system_manifest",
  "test_times",
  "toml",

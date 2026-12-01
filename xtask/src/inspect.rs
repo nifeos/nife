@@ -151,19 +151,22 @@ fn strip_tag(path: &str) -> &'static str {
     }
 }
 
-/// **Read the program ELF at `path` for packing, with its debug information removed**
-/// (`llvm-objcopy --strip-debug --discard-locals`), and return the stripped bytes.
+/// **Read the ELF at `path` for shipping, with its symbol table and debug information removed**
+/// (`llvm-objcopy --strip-all`), and return the stripped bytes. Every packed program, every
+/// installed one and every release kernel goes through here.
 ///
-/// The initial ramdisk is reserved RAM and a debug build is almost all `.debug_*`, which nothing
-/// reads (`static_elf` parses program headers only; faults are symbolised offline against
-/// `target/`). `--strip-debug`, not `--strip-all`, keeps the symbol table, less its assembler-private
-/// `.L` labels (`--discard-locals`): they name no function or object, and `nightly-2026-11-21`'s
-/// LLVM for riscv64 keeps one per relaxable instruction, which tripled `timetable`'s symbol table
-/// to 1.1 MB and overran `user_timetable_keeper`'s region. A missing `llvm-objcopy`
-/// is a hard failure, because the measured-boot digest (§26 (the fault endpoint)'s phase B.1) is
-/// taken over these bytes, and a build whose bytes depended on installed tools would have a
-/// different trust root on each machine. See nifeos/record:notes/progenitor-and-loading.md, "The archive carries
-/// stripped ELFs".
+/// The initial ramdisk is reserved RAM, and nothing on the machine reads a symbol or a `.debug_*`
+/// section: `static_elf` parses program headers only, and a fault prints raw addresses. They are
+/// named offline against the unstripped ELF of the same commit, which a rebuild reproduces
+/// (`script/build-is-reproducible`); nifeos/record:notes/progenitor-and-loading.md, "The archive
+/// carries stripped ELFs", says how. A missing `llvm-objcopy` is a hard failure, because the
+/// measured-boot digest (§26 (the fault endpoint)'s phase B.1) is taken over these bytes, and a
+/// build whose bytes depended on installed tools would have a different trust root on each machine.
+///
+/// The strip must leave every `PT_NOTE` as it was: the manifest note and the `INTERFACES` note are
+/// what spawn reads, and a program that lost them would be refused. `--strip-all` keeps them,
+/// because a note segment is allocated content and not a section the tool drops, and
+/// [`notes_survive`] refuses the bytes if a strip ever does otherwise.
 pub(crate) fn read_stripped(path: &str) -> std::io::Result<Vec<u8>> {
     let objcopy = llvm_tool("llvm-objcopy").ok_or_else(|| {
         std::io::Error::other("llvm-objcopy not found; the llvm-tools rustup component provides it")
@@ -185,17 +188,45 @@ pub(crate) fn read_stripped(path: &str) -> std::io::Result<Vec<u8>> {
     // binary it wanted rather than objcopy's exit status.
     std::fs::metadata(path)?;
     let status = Command::new(&objcopy)
-        .arg("--strip-debug")
-        .arg("--discard-locals")
+        .arg("--strip-all")
         .arg(path)
         .arg(&dst)
         .status()?;
     if !status.success() {
         return Err(std::io::Error::other(format!(
-            "{objcopy} --strip-debug --discard-locals {path} failed ({status})"
+            "{objcopy} --strip-all {path} failed ({status})"
         )));
     }
-    std::fs::read(&dst)
+    let stripped = std::fs::read(&dst)?;
+    notes_survive(&std::fs::read(path)?, &stripped)
+        .map_err(|e| std::io::Error::other(format!("{path}: {e}")))?;
+    Ok(stripped)
+}
+
+/// **Every `PT_NOTE` segment of `built` is in `stripped`, byte for byte and in order**, or why not.
+///
+/// Program headers only, the way spawn finds the notes (`static_elf::NoteSegments`), so a note the
+/// strip moved out of its segment fails here as it would fail there. An input that is not an ELF64
+/// file has no segments to keep, and then the output must not have any either.
+fn notes_survive(built: &[u8], stripped: &[u8]) -> Result<(), String> {
+    fn segments(elf: &[u8]) -> Result<Vec<&[u8]>, static_elf::NoteError> {
+        let Ok(table) = static_elf::NoteSegments::from_head(elf) else {
+            return Ok(Vec::new());
+        };
+        table.map(|s| Ok(&elf[s.range(elf.len())?])).collect()
+    }
+    let before = segments(built).map_err(|e| format!("its note segments do not read: {e}"))?;
+    let after =
+        segments(stripped).map_err(|e| format!("the strip broke its note segments: {e}"))?;
+    if before != after {
+        return Err(format!(
+            "the strip changed its note segments ({} before, {} after, or their bytes differ), and \
+             spawn reads the manifest and INTERFACES notes from them",
+            before.len(),
+            after.len()
+        ));
+    }
+    Ok(())
 }
 
 #[cfg(test)]
@@ -220,5 +251,38 @@ mod strip_tag_tests {
     fn host_build_is_tagged_host() {
         let p = format!("{CHECKOUT}/target/release/xtask");
         assert_eq!(strip_tag(&p), "host");
+    }
+}
+
+#[cfg(test)]
+mod notes_survive_tests {
+    use super::notes_survive;
+
+    /// An ELF64 header and one `PT_NOTE` holding `note`, or none when `phnum` is 0.
+    fn elf(phnum: u16, note: &[u8]) -> Vec<u8> {
+        let mut v = vec![0u8; 64 + 56];
+        v[0..4].copy_from_slice(b"\x7fELF");
+        v[4] = 2;
+        v[5] = 1;
+        v[32..40].copy_from_slice(&64u64.to_le_bytes());
+        v[54..56].copy_from_slice(&56u16.to_le_bytes());
+        v[56..58].copy_from_slice(&phnum.to_le_bytes());
+        v[64..68].copy_from_slice(&4u32.to_le_bytes());
+        v[72..80].copy_from_slice(&120u64.to_le_bytes());
+        v[96..104].copy_from_slice(&(note.len() as u64).to_le_bytes());
+        v[112..120].copy_from_slice(&4u64.to_le_bytes());
+        v.extend_from_slice(note);
+        v
+    }
+
+    /// The check is the only thing between a strip that drops the notes and an image whose every
+    /// program spawn refuses, and no build exercises its refusal, so this does.
+    #[test]
+    fn a_strip_that_drops_or_changes_a_note_is_refused() {
+        let note = [7u8; 24];
+        let built = elf(1, &note);
+        assert_eq!(notes_survive(&built, &built), Ok(()));
+        assert!(notes_survive(&built, &elf(0, &note)).is_err());
+        assert!(notes_survive(&built, &elf(1, &[8u8; 24])).is_err());
     }
 }
