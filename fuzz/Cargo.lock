@@ -168,9 +168,9 @@ dependencies = [
 ]
 
 [[package]]
-name = "designware_ethernet"
+name = "designware_ethernet_quality_of_service"
 version = "0.1.0-pre.2"
-source = "git+https://github.com/partsfoundry/designware_ethernet?rev=1495f95a86f73ead1dd40efe23ae2a9218bb2381#1495f95a86f73ead1dd40efe23ae2a9218bb2381"
+source = "git+https://github.com/partsfoundry/designware_ethernet_quality_of_service?rev=f247148a542d177365c0c31e3a2942b9499b108e#f247148a542d177365c0c31e3a2942b9499b108e"
 dependencies = [
  "memory_address_kinds",
 ]
@@ -481,7 +481,7 @@ checksum = "13591d77a9b6d941f7e6fcade7f9dfd9e801308752bde50c0a9bb5852778c22c"
 name = "machine_discovery"
 version = "0.1.0"
 dependencies = [
- "designware_ethernet",
+ "designware_ethernet_quality_of_service",
  "device_tree_blob",
  "jh7110_clock_and_reset",
  "jh7110_entropy",

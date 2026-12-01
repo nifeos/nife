@@ -1,6 +1,6 @@
 //! Where the JH7110's first Ethernet port and its AON syscon are, what the board wired to the port,
 //! and the one syscon field that tells the media access controller (MAC) it is talking the reduced
-//! gigabit media-independent interface (RGMII), for `designware_ethernet`.
+//! gigabit media-independent interface (RGMII), for `designware_ethernet_quality_of_service`.
 //!
 //! The port and its physical (PHY) layer device came with milestone 53 (the board's own
 //! peripherals: network and storage on real silicon). The driver crate knows no system-on-chip, so
@@ -20,10 +20,10 @@
 //! Name: provisional, minted 2026-10-25 (UTC) by lane crates-stand-alone-cuts, after the crate it
 //! serves. calef has not named it.
 
-use designware_ethernet::motorcomm_physical_layer_device::{
+use designware_ethernet_quality_of_service::motorcomm_physical_layer_device::{
     PadDriveStrength, Settings, SettingsSource,
 };
-use designware_ethernet::network_interface_controller::BusConfiguration;
+use designware_ethernet_quality_of_service::network_interface_controller::BusConfiguration;
 use device_tree_blob::{DeviceTreeBlob, Error, Region};
 
 /// Mainline's compatible for both ports.

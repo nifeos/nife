@@ -1,7 +1,7 @@
 //! Where the JH7110's peripherals are, read out of the device tree for the drivers that take plain
 //! values.
 //!
-//! The JH7110 device crates (`jh7110_entropy`, `jh7110_clock_and_reset`, `designware_ethernet`,
+//! The JH7110 device crates (`jh7110_entropy`, `jh7110_clock_and_reset`, `designware_ethernet_quality_of_service`,
 //! `designware_mobile_storage`) ship on their own, so none of them reads a device tree: each takes
 //! a register base, a size and a settings value. The two chip crates hold what the chip's trees
 //! call their blocks (compatible strings, node and `reg-names` spellings) and small decoders for

@@ -226,7 +226,7 @@ dependencies = [
  "credential_contract",
  "credentialer",
  "current_cpu_contract",
- "designware_ethernet",
+ "designware_ethernet_quality_of_service",
  "designware_inter_integrated_circuit",
  "designware_mobile_storage",
  "disk_tree",
@@ -413,9 +413,9 @@ dependencies = [
 ]
 
 [[package]]
-name = "designware_ethernet"
+name = "designware_ethernet_quality_of_service"
 version = "0.1.0-pre.2"
-source = "git+https://github.com/partsfoundry/designware_ethernet?rev=1495f95a86f73ead1dd40efe23ae2a9218bb2381#1495f95a86f73ead1dd40efe23ae2a9218bb2381"
+source = "git+https://github.com/partsfoundry/designware_ethernet_quality_of_service?rev=f247148a542d177365c0c31e3a2942b9499b108e#f247148a542d177365c0c31e3a2942b9499b108e"
 dependencies = [
  "memory_address_kinds",
 ]
@@ -498,7 +498,7 @@ source = "git+https://github.com/partsfoundry/domain_name_system?rev=e6f92511e14
 name = "driver_process_contract"
 version = "0.1.0"
 dependencies = [
- "designware_ethernet",
+ "designware_ethernet_quality_of_service",
  "designware_inter_integrated_circuit",
  "driver_process_contract",
  "extensible_host_controller_interface",
@@ -1028,7 +1028,7 @@ dependencies = [
 name = "machine_discovery"
 version = "0.1.0"
 dependencies = [
- "designware_ethernet",
+ "designware_ethernet_quality_of_service",
  "device_tree_blob",
  "jh7110_clock_and_reset",
  "jh7110_entropy",
