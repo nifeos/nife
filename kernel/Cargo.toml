@@ -322,8 +322,8 @@ icount = ["bench"]
 # The xHCI port probe (lane maintainer/xenon-usb-no-ports, 2026-10-21): print every root port's
 # `PORTSC` before the firmware handoff, and on a five-second timeline after the USB keyboard
 # driver's scan, as `xhci-probe:` lines, with the scratchpad count, every Supported Protocol's speed
-# ids, and the USB keyboard driver's probe records (milestone 1060 (xHCI checks never run on
-# silicon)). An instrument, off by default; `script/lint` compiles it. `cargo xtask uefi-image
+# ids, and the USB keyboard driver's probe records (milestone 1060 (the outside review's
+# findings land before its first release)). An instrument, off by default; `script/lint` compiles it. `cargo xtask uefi-image
 # --features xhci_port_probe` turns on `components/xhci_port_probe` with it, and only that path
 # does: built any other way, this kernel takes nothing for a record and prints none. See
 # kernel/src/xhci_port_probe.rs. Name provisional.
