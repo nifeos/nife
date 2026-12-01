@@ -2,7 +2,7 @@
 //! streams a test does not care about, the holdings most tests plan against, and the paths they
 //! name. Imported by name, because `plan` and `plan_against` here shadow the crate's own.
 //!
-//! Name: provisional (milestone 842, 2026-10-11).
+//! Name: provisional (milestone 842 (the grant-plan crate root is split along its seams), 2026-10-11).
 
 use crate::expansion::Expansion;
 use crate::*;

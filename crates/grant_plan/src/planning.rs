@@ -3,7 +3,7 @@
 //!
 //! The crate root re-exports every public item.
 //!
-//! Name: provisional (milestone 842, 2026-10-11), as are its sibling modules' names.
+//! Name: provisional (milestone 842 (the grant-plan crate root is split along its seams), 2026-10-11), as are its sibling modules' names.
 
 use crate::expansion::{Expansion, Name, NameSet};
 use crate::line::{Sink, Source};

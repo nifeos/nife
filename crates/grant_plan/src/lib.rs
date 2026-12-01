@@ -1,5 +1,5 @@
 //!
-//! Name: ratified 2026-08-01 (calef, milestone 63), replacing `capsh`. Refused `capsh` (Linux's
+//! Name: ratified 2026-08-01 (calef, milestone 63 (directory and package names: one spelling per thing)), replacing `capsh`. Refused `capsh` (Linux's
 //! `capsh(1)` is a different tool). Refused `designation`, `designate` and `designator` (the user
 //! designates; this crate's work starts after that). Refused `endow`, `award`, `confer`, `bestow`,
 //! `allot` and `furnish` (grant is already this tree's word, and `endow` is taken by

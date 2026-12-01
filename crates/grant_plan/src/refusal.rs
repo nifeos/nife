@@ -2,7 +2,7 @@
 //! `CapabilityKind`.
 //! The crate root re-exports every public item.
 //!
-//! Name: provisional (milestone 842, 2026-10-11), as are its sibling modules' names.
+//! Name: provisional (milestone 842 (the grant-plan crate root is split along its seams), 2026-10-11), as are its sibling modules' names.
 
 /// Why an invocation was refused, decided at the prompt before any spawn. Each variant maps to one
 /// legible line; [`Error::message`] is the fixed half, host-tested so the wording cannot drift.

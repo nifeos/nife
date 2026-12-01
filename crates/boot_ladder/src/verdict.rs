@@ -82,7 +82,7 @@ impl Check {
 ///
 /// When `name` is not on the list, which in a `const` stops the build.
 ///
-/// Name: provisional (milestone 1063's lane, 2026-11-10 UTC).
+/// Name: provisional (milestone 1063 (the boot self-test's spawning checks run from userspace)'s lane, 2026-11-10 UTC).
 #[must_use]
 pub const fn check(name: &str) -> Check {
     let mut rest = SELF_TEST_CHECKS;

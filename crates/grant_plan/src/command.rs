@@ -2,7 +2,7 @@
 //! directory grants, `rm`'s option bits, and the shell's `ShellHoldings`. `ParsedInvocation` is in `parsing`,
 //! beside the one function that builds it. The crate root re-exports every public item.
 //!
-//! Name: provisional (milestone 842, 2026-10-11), as are its sibling modules' names.
+//! Name: provisional (milestone 842 (the grant-plan crate root is split along its seams), 2026-10-11), as are its sibling modules' names.
 
 use crate::expansion::{Name, NameSet};
 use crate::{Manifest, ParsedInvocation, line, navigation};
