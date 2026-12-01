@@ -109,7 +109,7 @@ pub const F_MBR: u64 = 1 << 2;
 pub const F_PRIMARY: u64 = 1 << 3;
 /// The backup table at the far end of the disk agrees with the primary.
 pub const F_BACKUP: u64 = 1 << 4;
-/// A partition of type `NIFE_DATA` is on the disk (DECISIONS §45).
+/// A partition of type `MOHO_DATA` is on the disk (DECISIONS §45).
 pub const F_NIFE: u64 = 1 << 5;
 /// Every partition's name decoded as UTF-8 (`sgdisk` writes them; macOS does not,
 /// notes/globally-unique-identifier-partition-table.md).
@@ -332,7 +332,7 @@ fn read_table(block_count: u64, partitions: &mut u64, nife_first_lba: &mut u64) 
     let mut named = 0;
     for (_, part) in table.partitions() {
         *partitions += 1;
-        if part.type_guid == nife_partition_types::NIFE_DATA {
+        if part.type_guid == moho_partition_types::MOHO_DATA {
             flags |= F_NIFE;
             *nife_first_lba = part.first_logical_block_address;
         }

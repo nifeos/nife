@@ -535,7 +535,7 @@ version = "0.1.0-pre.1"
 source = "git+https://github.com/nifeos/moho_abi?rev=44998efbfbc189fc563196a497d6d974260a2f9a#44998efbfbc189fc563196a497d6d974260a2f9a"
 
 [[package]]
-name = "nife_partition_types"
+name = "moho_partition_types"
 version = "0.1.0"
 dependencies = [
  "globally_unique_identifier_partition_table",
@@ -703,7 +703,7 @@ dependencies = [
  "globally_unique_identifier_partition_table",
  "memory_region_heap",
  "moho_abi",
- "nife_partition_types",
+ "moho_partition_types",
  "redox_syscall",
  "redoxfs",
  "subtree_scope",

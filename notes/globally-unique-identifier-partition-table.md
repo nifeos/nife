@@ -135,10 +135,10 @@ described twice, by two tools that will not agree for long. `mbr::validate` retu
 `MbrProblem::ExtraRecord` so the message can say what it found rather than "invalid MBR". Relaxing
 this is a decision somebody can make later with the error already named.
 
-## The nife partition type GUID
+## The Moho data partition type GUID
 
-`EC5CC08B-D749-4434-AC38-A274C50385BA`, `globally_unique_identifier_partition_table::guid::types::NIFE_DATA`, a nife data partition
-holding a RedoxFS volume. A random version-4 GUID generated on 2026-07-30 and fixed forever: a
+`EC5CC08B-D749-4434-AC38-A274C50385BA`, `moho_partition_types::MOHO_DATA`, a Moho data partition
+holding the system's store. A random version-4 GUID generated on 2026-07-30 and fixed forever: a
 type GUID's whole job is to not collide with anybody else's and there is no registry to ask. See
 DECISIONS §45 for why it is never to change; the short version is that the recovery story ("the
 board is dead, can I get my data") depends on a `sgdisk -p` five years from now still showing it.
