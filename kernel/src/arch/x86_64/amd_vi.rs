@@ -8,17 +8,18 @@
 //! delivered). See nifeos/record:notes/amd-vi.md, which holds the design, QEMU's differences and the detail
 //! of each BUGS entry.
 //!
-//! **Interrupt remapping** (milestone 1068) is on wherever the IVRS names the MADT's IO APIC in a
-//! special device entry (or the MADT names none), the condition Linux checks too (`check_ioapic_information`,
+//! **Interrupt remapping** (milestone 1068 (the kernel turns interrupt remapping on where an IOMMU
+//! offers it)) is on wherever the IVRS names the MADT's IO APIC in a special device entry (or the
+//! MADT names none), the condition Linux checks too (`check_ioapic_information`,
 //! drivers/iommu/amd/init.c, v6.18); elsewhere the boot says it is absent and why. Where it is on,
-//! every device table entry's interrupt half starts as `IV` set and `IntCtl` 00b, so every
-//! message a device sends is aborted until it is granted one (section 2.2.5, Table 19), the
-//! counterpart of VT-d's clear `CFIS`. A grant gives the device an interrupt table of its own and
-//! writes one entry in it, indexed by the vector: the message the device writes is
-//! `0xfee0_0000` with the vector as data, and the unit looks the data up in the table of the
-//! device id the message carries. A message copied from another device's table names an entry
-//! the copier's own table does not enable, and is aborted. The IO APIC's messages carry the
-//! special entry's source id, so its lines are looked up the same way, in that id's table.
+//! every device table entry's interrupt half starts as `IV` set and `IntCtl` 00b, so every message
+//! a device sends is aborted until it is granted one (section 2.2.5, Table 19), the counterpart of
+//! VT-d's clear `CFIS`. A grant gives the device an interrupt table of its own and writes one entry
+//! in it, indexed by the vector: the message the device writes is `0xfee0_0000` with the vector as
+//! data, and the unit looks the data up in the table of the device id the message carries. A
+//! message copied from another device's table names an entry the copier's own table does not
+//! enable, and is aborted. The IO APIC's messages carry the special entry's source id, so its lines
+//! are looked up the same way, in that id's table.
 
 //! # BUGS
 //! - QEMU confines nothing without `dma-remap=on`, writes no fault address, and drops the bus.
@@ -1265,7 +1266,12 @@ mod tests {
             for id in 0..u.entries {
                 let q2 = super::read_dte(u.device_table, id)[2];
                 if offered {
-                    assert_ne!(q2 & DTE_IV, 0, "unit {:#x} entry {id:#x} has IV clear", u.base);
+                    assert_ne!(
+                        q2 & DTE_IV,
+                        0,
+                        "unit {:#x} entry {id:#x} has IV clear",
+                        u.base
+                    );
                     assert_ne!(
                         q2 & DTE_INTERRUPT_CONTROL,
                         0b01 << 60,
@@ -1273,13 +1279,19 @@ mod tests {
                         u.base
                     );
                 } else {
-                    assert_eq!(q2 & DTE_IV, 0, "unit {:#x} entry {id:#x} has IV set", u.base);
+                    assert_eq!(
+                        q2 & DTE_IV,
+                        0,
+                        "unit {:#x} entry {id:#x} has IV set",
+                        u.base
+                    );
                 }
             }
         }
         if offered {
             assert!(
-                g.iter().any(|s| matches!(s, Slot::Up(u) if u.io_apic_source.is_some())),
+                g.iter()
+                    .any(|s| matches!(s, Slot::Up(u) if u.io_apic_source.is_some())),
                 "the IVRS names the IO APIC and no unit took its source id"
             );
         }

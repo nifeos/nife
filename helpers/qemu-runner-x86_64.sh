@@ -216,7 +216,8 @@ IOMMU="-device intel-iommu${NIFE_INTREMAP:+,intremap=$NIFE_INTREMAP}"
 # `intremap` is passed through exactly as for VT-d, and unset is on: under TCG QEMU resolves its
 # `auto` to on (`x86_iommu_realize`, hw/i386/x86-iommu.c, QEMU 11.1.2). With it on, the IVRS
 # carries the special device entry that names the IO APIC (`build_amd_iommu`, hw/i386/acpi-build.c),
-# which is what the kernel needs before it turns AMD-Vi's interrupt remapping on (milestone 1068).
+# which is what the kernel needs before it turns AMD-Vi's interrupt remapping on
+# (milestone 1068 (the kernel turns interrupt remapping on where an IOMMU offers it)).
 # `NIFE_INTREMAP=off` drops that entry, and the boot must then say remapping is absent; the model
 # also refuses a remapped message then, so the kernel must not set `IV` there either.
 #

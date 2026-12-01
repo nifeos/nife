@@ -45,7 +45,7 @@ pub const MAXIMUM_RESERVED_REGIONS: usize = 8;
 /// rather than by a device id (entry type 48h). A client AMD part has one or two IO APICs and an
 /// HPET; QEMU writes one IO APIC.
 ///
-/// Name: provisional (milestone 1068).
+/// Name: provisional (milestone 1068 (the kernel turns interrupt remapping on where an IOMMU offers it)).
 pub const MAXIMUM_SPECIAL_DEVICES: usize = 8;
 
 /// Four bytes of `IVinfo`, eight reserved.
@@ -119,10 +119,14 @@ pub struct SpecialDevice {
 }
 
 impl SpecialDevice {
-    /// `Variety` 01h: an IO APIC, whose handle is its id in the MADT. Name: provisional.
+    /// `Variety` 01h: an IO APIC, whose handle is its id in the MADT.
+    ///
+    /// Name: provisional (milestone 1068).
     #[doc(alias = "IOAPIC")]
     pub const IO_APIC: u8 = 1;
-    /// `Variety` 02h: an HPET, whose handle is its number in the HPET table. Name: provisional.
+    /// `Variety` 02h: an HPET, whose handle is its number in the HPET table.
+    ///
+    /// Name: provisional (milestone 1068).
     pub const HPET: u8 = 2;
 }
 
@@ -452,7 +456,9 @@ impl IvrsUnits {
         &self.unity[..self.unity_count]
     }
 
-    /// The recorded special devices. Name: provisional (milestone 1068).
+    /// The recorded special devices.
+    ///
+    /// Name: provisional (milestone 1068).
     pub fn special_devices(&self) -> &[SpecialDevice] {
         &self.specials[..self.special_count]
     }
