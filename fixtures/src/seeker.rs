@@ -26,6 +26,64 @@ const MANIFEST: grant_contract::Manifest = grant_contract::Manifest {
 
 capability_manifest_note::carry!(MANIFEST, zones = &["nife.test"]);
 
+// **The interfaces it links, and the version of each** (milestone 956 (the linked interfaces carry
+// checkable versions)): the progenitor refuses these bytes when their ABI entry is not the version
+// it serves, and `helpers/interface_declarations_check.py` holds the list to the link graph.
+interfaces_note::carry_interfaces!(&[
+    interfaces_note::DeclaredInterface {
+        id: moho_abi::INTERFACE_ID,
+        version: moho_abi::VERSION
+    },
+    interfaces_note::DeclaredInterface {
+        id: byte_sink_contract::INTERFACE_ID,
+        version: byte_sink_contract::VERSION
+    },
+    interfaces_note::DeclaredInterface {
+        id: capability_manifest_note::INTERFACE_ID,
+        version: capability_manifest_note::NOTE_SET_VERSION
+    },
+    interfaces_note::DeclaredInterface {
+        id: clock_contract::INTERFACE_ID,
+        version: clock_contract::VERSION
+    },
+    interfaces_note::DeclaredInterface {
+        id: counter_frequency_contract::INTERFACE_ID,
+        version: counter_frequency_contract::VERSION
+    },
+    interfaces_note::DeclaredInterface {
+        id: current_cpu_contract::INTERFACE_ID,
+        version: current_cpu_contract::VERSION
+    },
+    interfaces_note::DeclaredInterface {
+        id: domain_name_resolution_contract::INTERFACE_ID,
+        version: domain_name_resolution_contract::VERSION
+    },
+    interfaces_note::DeclaredInterface {
+        id: entropy_contract::INTERFACE_ID,
+        version: entropy_contract::VERSION
+    },
+    interfaces_note::DeclaredInterface {
+        id: grant_contract::INTERFACE_ID,
+        version: grant_contract::VERSION
+    },
+    interfaces_note::DeclaredInterface {
+        id: program_argument_contract::INTERFACE_ID,
+        version: program_argument_contract::VERSION
+    },
+    interfaces_note::DeclaredInterface {
+        id: socket_contract::INTERFACE_ID,
+        version: socket_contract::VERSION
+    },
+    interfaces_note::DeclaredInterface {
+        id: user_mode_runtime::INTERFACE_ID,
+        version: user_mode_runtime::VERSION
+    },
+    interfaces_note::DeclaredInterface {
+        id: interfaces_note::INTERFACE_ID,
+        version: interfaces_note::INTERFACES_VERSION
+    },
+]);
+
 user_mode_runtime::program_entry!(start);
 
 fn start(_a0: u64, _a1: u64, _a2: u64) -> ! {

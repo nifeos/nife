@@ -67,6 +67,44 @@ capability_manifest_note::carry!(grant_contract::Manifest {
     ..program_table::Program::Jig.manifest()
 });
 
+// **The interfaces it links, and the version of each** (milestone 956 (the linked interfaces carry
+// checkable versions)): the progenitor refuses these bytes when their ABI entry is not the version
+// it serves, and `helpers/interface_declarations_check.py` holds the list to the link graph.
+interfaces_note::carry_interfaces!(&[
+    interfaces_note::DeclaredInterface {
+        id: moho_abi::INTERFACE_ID,
+        version: moho_abi::VERSION
+    },
+    interfaces_note::DeclaredInterface {
+        id: capability_manifest_note::INTERFACE_ID,
+        version: capability_manifest_note::NOTE_SET_VERSION
+    },
+    interfaces_note::DeclaredInterface {
+        id: domain_name_resolution_contract::INTERFACE_ID,
+        version: domain_name_resolution_contract::VERSION
+    },
+    interfaces_note::DeclaredInterface {
+        id: file_system_contract::block::INTERFACE_ID,
+        version: file_system_contract::block::VERSION
+    },
+    interfaces_note::DeclaredInterface {
+        id: file_system_contract::file_system::INTERFACE_ID,
+        version: file_system_contract::file_system::VERSION
+    },
+    interfaces_note::DeclaredInterface {
+        id: grant_contract::INTERFACE_ID,
+        version: grant_contract::VERSION
+    },
+    interfaces_note::DeclaredInterface {
+        id: program_argument_contract::INTERFACE_ID,
+        version: program_argument_contract::VERSION
+    },
+    interfaces_note::DeclaredInterface {
+        id: interfaces_note::INTERFACE_ID,
+        version: interfaces_note::INTERFACES_VERSION
+    },
+]);
+
 /// **Where the staging run is mapped**: one package, read here and handed on a page at a time. A
 /// window of this program's own, so a pair page (`moho_abi::layout`'s rule 7), clear of everything
 /// a loader maps into a `std` program. Four MiB, `spawn_protocol::IMAGE_MAXIMUM_PAGES` pages.

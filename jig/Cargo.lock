@@ -558,21 +558,29 @@ dependencies = [
 ]
 
 [[package]]
+name = "interfaces_note"
+version = "0.1.0"
+source = "git+https://github.com/partsfoundry/interfaces_note?rev=62570094367baa0b2daccdd3ddcdc91b03b93b01#62570094367baa0b2daccdd3ddcdc91b03b93b01"
+
+[[package]]
 name = "jig"
 version = "0.1.0"
 dependencies = [
  "approval_file",
  "capability_manifest_note",
+ "domain_name_resolution_contract",
  "entropy_backend",
  "file_system_contract",
  "grant_contract",
  "http_response",
  "installed_programs",
+ "interfaces_note",
  "measured_boot",
  "moho_abi",
  "package_archive",
  "package_index",
  "pinned_tls_client",
+ "program_argument_contract",
  "program_table",
  "socket_fixture",
  "static_elf",
