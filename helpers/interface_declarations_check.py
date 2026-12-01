@@ -29,11 +29,19 @@ The check fails when:
 
 1. A linked crate is in none of the three places, or in two.
 2. An `INTERFACE_ID` in the tree is not the number the table assigns its interface, two interfaces
-   share a number, a retired number returns, or the table assigns one that the tree does not hold.
+   share a number, a retired number returns, or the table assigns one to a crate the tree builds
+   and the crate holds no such `INTERFACE_ID`.
 3. A program of a package in `CUT` carries no `carry_interfaces!` list.
 4. A list misses an interface the program links, or names one it does not.
 5. An entry's version is not read from the same module as its id, or names a constant that module
    does not export as a public `u32` version.
+
+The table lives in `nifeos/record`, read at the commit basalt pins, so it moves apart from this
+tree. Retiring an interface takes one order that keeps every lint green: nife stops building the
+crate first, then the record marks its row retired. A row assigned to a crate nife no longer builds
+is a warning naming the row to retire, not a failure, so the first step lands. A retired row whose
+crate nife still builds fails, because that is the second step landing first, and while basalt pins
+such a record every pull request's lint fails until the crate is gone.
 
 It reads text and the dependency graph, not the linked bytes: a crate a program reaches only through
 a macro it names by another crate's path is read as that other crate's. The compiler already
@@ -176,9 +184,15 @@ def table_rows(text):
     return [(int(n), path, bool(retired)) for n, retired, path in ROW.findall(text)]
 
 
-def id_problems(found, rows):
+def crate_of(path):
+    """The crate an interface path names: `fsc` for `fsc::blk`."""
+    return path.split('::', 1)[0]
+
+
+def id_problems(found, rows, built):
     """`found` maps each interface path in the tree to its `INTERFACE_ID` text; `rows` is the
-    table. Every number names one interface, once, and the tree and the table agree."""
+    table; `built` is the crates the tree builds. Every number names one interface, once, and the
+    tree and the table agree on every crate the tree builds."""
     out = []
     numbers = [n for n, _, _ in rows]
     for n in sorted({n for n in numbers if numbers.count(n) > 1}):
@@ -192,7 +206,9 @@ def id_problems(found, rows):
         if not text.isdigit():
             out.append(f'{path}: INTERFACE_ID is {text}, not a literal number')
         elif int(text) in retired:
-            out.append(f'{path}: INTERFACE_ID {text} is retired (it named {retired[int(text)]})')
+            out.append(f'{path}: INTERFACE_ID {text} is retired (it named {retired[int(text)]}); '
+                       f'the record retired it while this tree still builds it, so drop the '
+                       f'crate here, or restore its row in nifeos/record:{TABLE}')
         elif path not in assigned:
             out.append(f'{path}: INTERFACE_ID {text} has no row in {TABLE}; take the next unused '
                        'number there')
@@ -202,9 +218,17 @@ def id_problems(found, rows):
         if len(paths) > 1:
             out.append(f'INTERFACE_ID {text} is declared by {", ".join(paths)}')
     for path, n in sorted(assigned.items()):
-        if path not in found:
+        if path not in found and crate_of(path) in built:
             out.append(f'the table assigns {n} to {path}, which carries no INTERFACE_ID')
     return out
+
+
+def stale_rows(rows, built):
+    """The table's live rows whose crate the tree no longer builds: each the record should mark
+    retired, now that this tree has dropped it."""
+    return [f'the table assigns {n} to {path}, which this tree no longer builds; mark the row '
+            f'retired in nifeos/record:{TABLE}'
+            for n, path, retired in rows if not retired and crate_of(path) not in built]
 
 
 def module_path(crate, src, file):
@@ -280,7 +304,9 @@ def tree_problems():
                 versions[path] = consts
                 interfaces.setdefault(name, set()).add(path)
 
-    out = id_problems(found, table_rows(open(record_root.path(TABLE), encoding='utf-8').read()))
+    rows = table_rows(open(record_root.path(TABLE), encoding='utf-8').read())
+    out = id_problems(found, rows, set(by_name))
+    stale = stale_rows(rows, set(by_name))
 
     bins = {}
     for i in members:
@@ -301,7 +327,7 @@ def tree_problems():
             linked = closure(named_crates(source, by_name)) - own
             reached |= linked
             out += problems(program, source, required(source, linked, interfaces), versions)
-    return classification_problems(reached, set(interfaces)) + out
+    return classification_problems(reached, set(interfaces)) + out, stale
 
 
 def selftest():
@@ -363,10 +389,11 @@ def selftest():
     assert rows == [(1, 'moho_abi', False), (3, 'glob', True), (14, 'fsc::blk', False),
                     (15, 'fsc::fs', False)]
     agree = {'moho_abi': '1', 'fsc::blk': '14', 'fsc::fs': '15'}
-    assert id_problems(agree, rows) == []
+    built = {'moho_abi', 'fsc', 'clock', 'glob'}
+    assert id_problems(agree, rows, built) == []
 
     def fires(what, found, rows, expect):
-        got = id_problems(found, rows)
+        got = id_problems(found, rows, built)
         assert any(expect in g for g in got), f'{what}: {got}'
 
     fires('two interfaces sharing a number fail', {**agree, 'clock': '1'},
@@ -382,6 +409,15 @@ def selftest():
           'carries no INTERFACE_ID')
     fires('a number the table assigns twice fails', agree, rows + [(15, 'clock', False)],
           'assigns 15 more than once')
+    # Retiring an interface lands in two repositories, nife first. Between the two, the record
+    # still assigns the number to a crate nife has dropped: a warning, never a failure.
+    assert id_problems({'moho_abi': '1'}, rows, {'moho_abi'}) == []
+    fires('a module the built crate dropped still fails', {'moho_abi': '1', 'fsc::blk': '14'},
+          rows, 'assigns 15 to fsc::fs, which carries no INTERFACE_ID')
+    assert stale_rows(rows, {'moho_abi'}) == [
+        f'the table assigns {n} to {p}, which this tree no longer builds; mark the row retired in '
+        f'nifeos/record:{TABLE}' for n, p in ((14, 'fsc::blk'), (15, 'fsc::fs'))]
+    assert stale_rows(rows, built) == []
     print('interface_declarations_check selftest: ok')
 
 
@@ -389,7 +425,10 @@ def main():
     if '--selftest' in sys.argv:
         selftest()
         return 0
-    found = tree_problems()
+    found, stale = tree_problems()
+    head = '::warning::' if os.environ.get('GITHUB_ACTIONS') else 'warning: '
+    for s in stale:
+        print(f'{head}interface declarations: {s}')
     for p in found:
         print(f'interface declarations: {p}', file=sys.stderr)
     if found:
