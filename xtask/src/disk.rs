@@ -71,10 +71,10 @@ pub(crate) fn mkdisk() -> bool {
 
 /// Build the FS-server ELF for `triple`. Its own workspace, so it takes `--manifest-path` and its
 /// artifacts land under `redoxfs_server/target/`. On a run that asks for the ext4 leg
-/// ([`ext4_server_required`]), the test-only ext4 server program as well, so every leg that builds
+/// ([`is_ext4_server_required`]), the test-only ext4 server program as well, so every leg that builds
 /// the FS server for its archive builds that program beside it.
 pub(crate) fn redoxfs_server_build(triple: &str) -> bool {
-    (!ext4_server_required() || ext4_server_program_build(triple))
+    (!is_ext4_server_required() || ext4_server_program_build(triple))
         && redoxfs_server_only_build(triple)
 }
 
@@ -84,8 +84,8 @@ pub(crate) fn redoxfs_server_build(triple: &str) -> bool {
 /// only then does `system_tests` fail rather than skip when the program or its disk is missing.
 ///
 /// Name: provisional, minted 2026-12-01 (UTC) by lane/190-ext4-server-qemu, for the variable
-/// `NIFE_EXT4_SERVER_REQUIRED`.
-pub(crate) fn ext4_server_required() -> bool {
+/// `NIFE_EXT4_SERVER_REQUIRED` and the predicate.
+pub(crate) fn is_ext4_server_required() -> bool {
     std::env::var_os("NIFE_EXT4_SERVER_REQUIRED").is_some_and(|v| !v.is_empty())
 }
 

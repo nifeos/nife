@@ -606,7 +606,7 @@ fn file_server_blobs(target: &str) -> Vec<(&'static str, Vec<u8>)> {
     // The test-only ext4 server program (milestone 190 (ext4, read and write)), packed only on a
     // run that asks for it: it links `rsext4`, which reaches test images and nothing else, so a
     // build left on disk from an earlier run must not reach an ordinary image.
-    if crate::disk::ext4_server_required()
+    if crate::disk::is_ext4_server_required()
         && let Ok(bytes) = read_stripped(&crate::disk::ext4_server_program_elf(target))
     {
         blobs.push(("ext4_server_program", bytes));
