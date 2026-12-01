@@ -31,6 +31,18 @@ static OWNED_ROUTES: AtomicUsize = AtomicUsize::new(0);
 /// **A bind refused because the line already has a driver**: [`bind_interrupt`]'s error. `intid`
 /// is routed to `holder`, a rendezvous that still exists, and the route is left as it was.
 ///
+/// A route is given back three ways, and after any of them the line binds again:
+///
+/// - its owner leaves the thread table ([`own_interrupt`], released by
+///   [`release_interrupts_owned_by`] from `Threads::remove`), which is how a driver that exits, is
+///   killed or has its region destroyed gives its line back;
+/// - its rendezvous is destroyed (a region-backed one, when the region is reclaimed): a route to a
+///   name that no longer resolves holds nothing;
+/// - binding the same `ep` again is not a second driver, and is allowed.
+///
+/// A route with no owner whose rendezvous lives in the kernel's own chunk (`create_rendezvous`) is
+/// held for the boot, as a device nobody binds is (`virtual_io::bind_to_current_thread`).
+///
 /// Name: provisional (step 1 of milestone 1065 (MSI replaces the interrupt lines on aarch64 and
 /// riscv64)'s lane, 2026-12-01 UTC).
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -45,24 +57,9 @@ pub struct InterruptLineHeld {
 /// Route hardware interrupt `intid` to the rendezvous `ep`: when it fires, whoever is blocked on
 /// `ep` wakes, and if nobody is, the signal is counted so it is not lost.
 ///
-/// **Refused when the line already has a driver** (milestone 1065 step 1): if `intid` is routed to
-/// a rendezvous other than `ep` and that rendezvous still exists, nothing changes and the answer is
-/// [`InterruptLineHeld`]. The first driver keeps its line. Before this, a second bind silently took
-/// the line and the first driver waited for an interrupt that now went elsewhere. A caller that is
-/// refused must not grant an `Interrupt` capability for `intid`: `Interrupt::WAIT` follows the
-/// route, not the capability, so that grant would receive the first driver's interrupts.
-///
-/// A route is given back three ways, and after any of them the line binds again:
-///
-/// - its owner leaves the thread table ([`own_interrupt`], released by
-///   [`release_interrupts_owned_by`] from `Threads::remove`), which is how a driver that exits, is
-///   killed or has its region destroyed gives its line back;
-/// - its rendezvous is destroyed (a region-backed one, when the region is reclaimed): a route to a
-///   name that no longer resolves holds nothing;
-/// - binding the same `ep` again is not a second driver, and is allowed.
-///
-/// A route with no owner whose rendezvous lives in the kernel's own chunk (`create_rendezvous`) is
-/// held for the boot, as a device nobody binds is (`virtual_io::bind_to_current_thread`).
+/// **Refused when the line already has a driver** (milestone 1065 step 1): a live rendezvous
+/// other than `ep` holds `intid`, so nothing changes, the first driver keeps its line, and the
+/// answer is [`InterruptLineHeld`]. A refused caller grants no `Interrupt` capability for `intid`.
 ///
 /// From then on `ep` refuses every send (§101 (notification objects), ruling B), because an
 /// interrupt arrives as `w0 = 1`, a word any sender could forge. The rendezvous refuses
@@ -75,8 +72,7 @@ pub struct InterruptLineHeld {
 /// dropped. A corpse parked with a death message is dropped, as `deliver_death` drops one that
 /// finds `ep` already bound. So the driver's first `RECEIVE` is never handed a sender's words.
 ///
-/// Name: ratified 2026-10-27 (#2797). The refusal and its error are provisional (milestone 1065
-/// step 1, 2026-12-01 UTC).
+/// Name: ratified 2026-10-27 (#2797); the refusal is provisional (2026-12-01 UTC).
 #[doc(alias = "irq")]
 pub fn bind_interrupt(intid: u32, ep: RendezvousId) -> Result<(), InterruptLineHeld> {
     assert!(

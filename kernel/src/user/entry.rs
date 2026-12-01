@@ -78,16 +78,38 @@ pub const DELEGATED_TEST_INTERRUPT: u32 = 10;
 pub const DELEGATED_TEST_INTERRUPT: u32 =
     crate::arch::interrupt_controller::SELF_TEST_VECTOR as u32;
 
-/// Route `intid` to a fresh rendezvous for a builder, or panic naming the rendezvous that keeps it.
+/// **Route a builder's two lines**, the test interrupt and the UART receive interrupt, and answer
+/// the UART's number. Panics naming the rendezvous that keeps a line that is refused.
+///
+/// Name: provisional, minted 2026-12-01 (UTC) by milestone/1065-interrupt-bind-refusal.
 #[cfg_attr(not(feature = "system_tests"), allow(dead_code))]
-fn bind_for_builder(intid: u32) {
-    if let Err(held) = crate::sched::bind_interrupt(intid, crate::sched::create_rendezvous()) {
-        panic!(
-            "interrupt {intid} still has a driver (rendezvous {:#x}) as a builder starts: an earlier \
-             builder's holding was not released, or another driver holds the line",
-            held.holder,
-        );
+fn route_builder_interrupts() -> u32 {
+    let bind_for_builder = |intid: u32| {
+        if let Err(held) = crate::sched::bind_interrupt(intid, crate::sched::create_rendezvous()) {
+            panic!(
+                "interrupt {intid} still has a driver (rendezvous {:#x}) as a builder starts: an \
+                 earlier builder's holding was not released, or another driver holds the line",
+                held.holder,
+            );
+        }
+    };
+    // Routed before the builder exists: the test raises it as soon as this returns, and an
+    // interrupt that fires unrouted is dropped, not queued. The child's WAIT drains the count. A
+    // line that already has a driver is refused (step 1 of milestone 1065 (MSI replaces the
+    // interrupt lines on aarch64 and riscv64)): here that means the last builder was not released,
+    // which is the test's bug, so it fails by name.
+    bind_for_builder(DELEGATED_TEST_INTERRUPT);
+    crate::arch::interrupt_controller::enable(DELEGATED_TEST_INTERRUPT);
+    // And the UART receive interrupt (19d.2c), the machine's own number, printed with its source.
+    // On QEMU RISC-V it is the same source as DELEGATED_TEST_INTERRUPT, and a second bind of it
+    // would be refused, so bind once and grant twice.
+    let (uart_receive_intid, uart_interrupt_source) = uart_interrupt_number_and_source();
+    crate::println!("  uart interrupt   : {uart_receive_intid} ({uart_interrupt_source})");
+    if uart_receive_intid != DELEGATED_TEST_INTERRUPT {
+        bind_for_builder(uart_receive_intid);
+        crate::arch::interrupt_controller::enable(uart_receive_intid);
     }
+    uart_receive_intid
 }
 
 /// **Spawn one of the ELF child builders**, the archive entry `entry`, in the bare world every
@@ -113,22 +135,7 @@ pub fn spawn_elf_child_builder(
         memory::initial_ramdisk_region().expect("no initial ramdisk to hand the builder");
     let initial_ramdisk_pages = initial_ramdisk_len.div_ceil(FRAME_BYTES);
 
-    // Routed before the builder exists: the test raises it as soon as this returns, and an
-    // interrupt that fires unrouted is dropped, not queued. The child's WAIT drains the count. A
-    // line that already has a driver is refused (step 1 of milestone 1065 (MSI replaces the
-    // interrupt lines on aarch64 and riscv64)): here that means the last builder was not released,
-    // which is the test's bug, so it fails by name.
-    bind_for_builder(DELEGATED_TEST_INTERRUPT);
-    crate::arch::interrupt_controller::enable(DELEGATED_TEST_INTERRUPT);
-    // And the UART receive interrupt (19d.2c), the machine's own number, printed with its source.
-    // On QEMU RISC-V it is the same source as DELEGATED_TEST_INTERRUPT, and binding it twice would
-    // leave the first endpoint routed to nothing, so bind once and grant twice.
-    let (uart_receive_intid, uart_interrupt_source) = uart_interrupt_number_and_source();
-    crate::println!("  uart interrupt   : {uart_receive_intid} ({uart_interrupt_source})");
-    if uart_receive_intid != DELEGATED_TEST_INTERRUPT {
-        bind_for_builder(uart_receive_intid);
-        crate::arch::interrupt_controller::enable(uart_receive_intid);
-    }
+    let uart_receive_intid = route_builder_interrupts();
 
     // Measured before the thread exists, so the check decides whether one is created at all
     // (milestone 22 (trusted init) phase B.1). The chain is the progenitor's, two links long: the
