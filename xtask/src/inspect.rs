@@ -158,8 +158,7 @@ fn strip_tag(path: &str) -> &'static str {
 /// The initial ramdisk is reserved RAM, and nothing on the machine reads a symbol or a `.debug_*`
 /// section: `static_elf` parses program headers only, and a fault prints raw addresses. They are
 /// named offline against the unstripped ELF of the same commit, which a rebuild reproduces
-/// (`script/build-is-reproducible`); nifeos/record:notes/progenitor-and-loading.md, "The archive
-/// carries stripped ELFs", says how. A missing `llvm-objcopy` is a hard failure, because the
+/// (`script/build-is-reproducible`); nifeos/record:notes/naming-a-fault-address.md says how. A missing `llvm-objcopy` is a hard failure, because the
 /// measured-boot digest (§26 (the fault endpoint)'s phase B.1) is taken over these bytes, and a
 /// build whose bytes depended on installed tools would have a different trust root on each machine.
 ///
