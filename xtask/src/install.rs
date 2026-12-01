@@ -280,7 +280,7 @@ fn disk_changes(before: &std::path::Path, after: &std::path::Path) -> Option<Vec
         &head[2 * LBA as usize..],
     ) {
         for (i, p) in table.partitions() {
-            let name = nife_partition_types::name(p.type_guid).unwrap_or("unknown type");
+            let name = moho_partition_types::name(p.type_guid).unwrap_or("unknown type");
             regions.push((
                 p.first_logical_block_address,
                 p.last_logical_block_address,

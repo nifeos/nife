@@ -770,9 +770,11 @@ fn it_understands_the_line_disciplines_echo() {
     }
 
     // "hello", ^B ^B, "XY", ^D, ^K, Enter: the editing that emits CSI D, CSI C, CSI K and a
-    // mid-line redraw.
+    // mid-line redraw. The editor echoes only inside a line that `start_line` opened, so the test
+    // opens one with an empty prompt, as a read does.
     let mut ld = line_editor::LineEditor::new();
     let mut echo = Echo(Vec::new());
+    ld.start_line(b"", &mut echo);
     let mut event = None;
     for &b in b"hello\x02\x02XY\x04\x0b\r" {
         event = ld.feed(b, &mut echo);
@@ -801,6 +803,7 @@ fn it_understands_the_line_disciplines_echo() {
 
     // The ^L repaint (CSI 2J, CSI H, the prompt and the line) puts the line back at the top.
     let mut echo = Echo(Vec::new());
+    ld.start_line(b"", &mut echo);
     for &b in b"redraw\x0c" {
         ld.feed(b, &mut echo);
     }

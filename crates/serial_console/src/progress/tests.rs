@@ -92,7 +92,7 @@ fn the_ladder_climbs_banner_machine_self_test_prompt() {
     assert_eq!(progress.reached(), Stage::Banner);
     progress.observe_line("nife machine: aarch64, 4 processor(s), 256 MiB, 100 Hz");
     assert_eq!(progress.reached(), Stage::Machine);
-    progress.observe_line("nife self-test: 5 of 5 passed");
+    progress.observe_line("nife self-test: v1 5 of 5 passed");
     assert_eq!(progress.reached(), Stage::SelfTest);
     assert_eq!(progress.failure(), None, "a green verdict is not a failure");
     progress.observe_line("nife capability shell. naming a resource in a command IS granting it.");
@@ -115,7 +115,7 @@ fn the_verdict_after_the_tour_is_what_a_self_test_wait_waits_for() {
     );
     assert!(progress.has_reached(Stage::CoreRuns));
     progress.observe_line(
-        "nife self-test: 11 of 15 passed, 4 absent: block_device device_interrupt clock true_random_number_generator",
+        "nife self-test: v1 11 of 15 passed, 4 absent: block_device device_interrupt clock true_random_number_generator",
     );
     assert!(progress.has_reached(Stage::SelfTest));
     assert_eq!(
@@ -148,7 +148,7 @@ fn every_architecture_reaches_the_self_test_verdict() {
         let mut progress = BootProgress::default();
         progress.observe_line(banner);
         progress.observe_line(machine);
-        progress.observe_line("nife self-test: 5 of 5 passed");
+        progress.observe_line("nife self-test: v1 5 of 5 passed");
         assert_eq!(
             progress.reached(),
             Stage::SelfTest,
@@ -179,7 +179,7 @@ fn the_machine_line_is_kept_from_first_arrival_only() {
 fn a_failed_verdict_is_announced_with_the_names() {
     let mut progress = BootProgress::default();
     progress.observe_line("nife machine: riscv64, 4 processor(s), 256 MiB, 100 Hz");
-    progress.observe_line("nife self-test: 4 of 5 passed, 1 FAILED: exceptions");
+    progress.observe_line("nife self-test: v1 4 of 5 passed, 1 FAILED: exceptions");
     assert_eq!(
         progress.failure(),
         Some(&Failure::SelfTestFailed("exceptions".to_string())),
@@ -189,7 +189,7 @@ fn a_failed_verdict_is_announced_with_the_names() {
     assert_eq!(progress.reached(), Stage::SelfTest);
     assert_eq!(
         progress.self_test_line(),
-        Some("nife self-test: 4 of 5 passed, 1 FAILED: exceptions"),
+        Some("nife self-test: v1 4 of 5 passed, 1 FAILED: exceptions"),
     );
 }
 
@@ -199,7 +199,7 @@ fn a_failed_verdict_is_announced_with_the_names() {
 #[test]
 fn a_green_verdict_over_the_wrong_set_is_a_failure() {
     let mut progress = BootProgress::default();
-    progress.observe_line("nife self-test: 4 of 4 passed");
+    progress.observe_line("nife self-test: v1 4 of 4 passed");
     assert_eq!(
         progress.failure(),
         Some(&Failure::SelfTestFailed(format!(
@@ -210,7 +210,7 @@ fn a_green_verdict_over_the_wrong_set_is_a_failure() {
 
     let mut right = BootProgress::default();
     right.observe_line(&format!(
-        "nife self-test: {n} of {n} passed",
+        "nife self-test: v1 {n} of {n} passed",
         n = boot_ladder::SELF_TEST_CHECKS.len()
     ));
     assert_eq!(right.failure(), None, "the listed total must stay green");
@@ -221,7 +221,7 @@ fn a_green_verdict_over_the_wrong_set_is_a_failure() {
 #[test]
 fn a_failed_verdict_carries_every_name() {
     let mut progress = BootProgress::default();
-    progress.observe_line("nife self-test: 3 of 5 passed, 2 FAILED: mapping scheduler");
+    progress.observe_line("nife self-test: v1 3 of 5 passed, 2 FAILED: mapping scheduler");
     assert_eq!(
         progress.failure(),
         Some(&Failure::SelfTestFailed("mapping scheduler".to_string())),
@@ -245,7 +245,7 @@ fn the_tours_own_failed_token_is_not_a_self_test_failure() {
 #[test]
 fn a_green_verdict_keeps_its_counts() {
     let green = format!(
-        "nife self-test: {n} of {n} passed",
+        "nife self-test: v1 {n} of {n} passed",
         n = boot_ladder::SELF_TEST_CHECKS.len()
     );
     let mut progress = BootProgress::default();
@@ -256,14 +256,14 @@ fn a_green_verdict_keeps_its_counts() {
     // `0 of 0 passed` is the vacuous pass the counts exist to expose, and since the total is
     // checked against `boot_ladder::SELF_TEST_CHECKS` it is red rather than kept as green.
     let mut vacuous = BootProgress::default();
-    vacuous.observe_line("nife self-test: 0 of 0 passed");
+    vacuous.observe_line("nife self-test: v1 0 of 0 passed");
     assert!(matches!(
         vacuous.failure(),
         Some(Failure::SelfTestFailed(_))
     ));
     assert_eq!(
         vacuous.self_test_line(),
-        Some("nife self-test: 0 of 0 passed"),
+        Some("nife self-test: v1 0 of 0 passed"),
         "the raw line is kept on a red verdict too"
     );
 }
@@ -274,7 +274,7 @@ fn a_green_verdict_keeps_its_counts() {
 #[test]
 fn a_partial_verdict_ratchets_but_does_not_capture() {
     let mut progress = BootProgress::default();
-    progress.observe_partial("nife self-test: 4 of 5 pas");
+    progress.observe_partial("nife self-test: v1 4 of 5 pas");
     assert_eq!(progress.reached(), Stage::SelfTest);
     assert_eq!(progress.self_test_line(), None);
     assert_eq!(
@@ -916,7 +916,7 @@ fn line_feeder_tail_reads_back_the_pending_bytes() {
 fn an_absence_the_board_forbids_is_a_failure() {
     let n = boot_ladder::SELF_TEST_CHECKS.len();
     let line = format!(
-        "nife self-test: {} of {n} passed, 1 absent: true_random_number_generator\n",
+        "nife self-test: v1 {} of {n} passed, 1 absent: true_random_number_generator\n",
         n - 1
     );
 
@@ -943,7 +943,7 @@ fn an_absence_the_board_forbids_is_a_failure() {
 fn absences_and_failures_are_read_apart() {
     let n = boot_ladder::SELF_TEST_CHECKS.len();
     let line = format!(
-        "nife self-test: {} of {n} passed, 2 absent: block_device device_interrupt, 1 FAILED: \
+        "nife self-test: v1 {} of {n} passed, 2 absent: block_device device_interrupt, 1 FAILED: \
         entropy\n",
         n - 3
     );
@@ -953,7 +953,8 @@ fn absences_and_failures_are_read_apart() {
         Some(&Failure::SelfTestFailed("entropy".to_string())),
     );
     assert_eq!(
-        boot_ladder::verdict::ParsedVerdict::in_line(crate::HEADS, &line)
+        boot_ladder::verdict::ParsedVerdict::find_in(crate::HEADS, &line)
+            .unwrap()
             .unwrap()
             .absent_names()
             .collect::<Vec<_>>(),

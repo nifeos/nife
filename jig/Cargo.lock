@@ -83,8 +83,8 @@ dependencies = [
 
 [[package]]
 name = "byte_glob"
-version = "0.1.0"
-source = "git+https://github.com/partsfoundry/byte_glob?rev=a095cd860ae8b6aa678913bdd7b2b32db24cc596#a095cd860ae8b6aa678913bdd7b2b32db24cc596"
+version = "0.1.0-pre.1"
+source = "git+https://github.com/partsfoundry/byte_glob?rev=0df47609df2715101925de7d14537960e5fe1965#0df47609df2715101925de7d14537960e5fe1965"
 
 [[package]]
 name = "capability_manifest_note"
@@ -480,7 +480,7 @@ dependencies = [
 [[package]]
 name = "grant_plan"
 version = "0.1.0"
-source = "git+https://github.com/partsfoundry/grant_plan?rev=69aedfbc9adb70d877435c6a62dc4983ef035e0d#69aedfbc9adb70d877435c6a62dc4983ef035e0d"
+source = "git+https://github.com/partsfoundry/grant_plan?rev=c28efb6174166e4bf93b1d4e5af355be3717f8f7#c28efb6174166e4bf93b1d4e5af355be3717f8f7"
 dependencies = [
  "byte_glob",
  "grant_contract",

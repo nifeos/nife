@@ -286,7 +286,9 @@ pub(super) fn killed_thread(line: &str) -> Option<u64> {
 pub(super) fn without_deliberate_kills(transcript: &str) -> String {
     let named: std::collections::BTreeSet<u64> = transcript
         .lines()
-        .filter_map(|line| boot_ladder::verdict::subject_thread(serial_console::HEADS, line))
+        .filter_map(|line| {
+            boot_ladder::verdict::SubjectLine::thread_in(serial_console::HEADS, line)
+        })
         .collect();
     let lines: Vec<&str> = transcript.split_inclusive('\n').collect();
     let mut kept = String::with_capacity(transcript.len());

@@ -374,7 +374,7 @@ fn read_table(handle: Handle, services: &BootServices, scratch: &mut Scratch) ->
             return None;
         }
         disk.parts[disk.used] = part;
-        if part.type_guid == nife_partition_types::NIFE_BOOT && disk.slots < MAXIMUM_SLOTS {
+        if part.type_guid == moho_partition_types::MOHO_BOOT && disk.slots < MAXIMUM_SLOTS {
             disk.at[disk.slots] = disk.used;
             disk.states[disk.slots] = State::from_attributes(part.attributes);
             disk.slots += 1;

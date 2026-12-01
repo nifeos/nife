@@ -32,7 +32,7 @@
 use core::fmt::{self, Write};
 use core::sync::atomic::Ordering;
 
-use boot_ladder::verdict::{CheckLine, Outcome, SubjectLine, Tally, check};
+use boot_ladder::verdict::{Check, CheckLine, Outcome, SubjectLine, Tally, check};
 use self_test_contract::kernel_half::{KernelHalf, flag, word};
 use self_test_contract::self_test_program::{
     self as contract, entropy_source, header, image, image_virtual_address, message, slot,
@@ -154,52 +154,31 @@ impl Report {
     }
 
     /// Record a check's outcome and write its line.
-    fn record(&mut self, (name, index): (&'static str, usize), ok: bool, detail: fmt::Arguments) {
+    fn record(&mut self, check: Check, ok: bool, detail: fmt::Arguments) {
         let outcome = if ok { Outcome::Passed } else { Outcome::Failed };
-        self.tally.record(index, outcome);
-        self.line(
-            CHECK_LINES_END,
-            CheckLine {
-                name,
-                outcome,
-                detail,
-            },
-        );
+        self.tally.record(check, outcome);
+        self.line(CHECK_LINES_END, CheckLine::new(check, outcome, detail));
     }
 
     /// **Name a thread this program is about to see die on purpose**, so a gate reading the
     /// kernel's report of the kill can tell it from a death nobody meant
     /// (`boot_ladder::Heads::self_test_subject`). Written before the death is taken.
-    fn subject(&mut self, thread: u64, check: &'static str) {
-        self.line(
-            CHECK_LINES_END,
-            SubjectLine {
-                heads: HEADS,
-                thread,
-                check,
-            },
-        );
+    fn subject(&mut self, thread: u64, check: Check) {
+        self.line(CHECK_LINES_END, SubjectLine::new(HEADS, thread, check));
     }
 
     /// Record that the machine has nothing for the check to test, and why.
-    fn absent(&mut self, (name, index): (&'static str, usize), why: fmt::Arguments) {
-        self.tally.record(index, Outcome::Absent);
-        self.line(
-            CHECK_LINES_END,
-            CheckLine {
-                name,
-                outcome: Outcome::Absent,
-                detail: why,
-            },
-        );
+    fn absent(&mut self, check: Check, why: fmt::Arguments) {
+        self.tally.record(check, Outcome::Absent);
+        self.line(CHECK_LINES_END, CheckLine::new(check, Outcome::Absent, why));
     }
 }
 
-/// `check!(name)`: the name and its index in `boot_ladder::SELF_TEST_CHECKS`, a build error when
+/// `check!(name)`: the check called `name` on `boot_ladder::SELF_TEST_CHECKS`, a build error when
 /// the list does not have it.
 macro_rules! check {
     ($name:literal) => {
-        ($name, const { check($name) })
+        const { check($name) }
     };
 }
 
@@ -235,14 +214,14 @@ fn start(_arg0: u64, _arg1: u64, _arg2: u64) -> ! {
     jh7110(&mut r, &half, &grants);
     entropy(&mut r, &half, &images, &grants);
 
-    for name in r.tally.fail_unrecorded() {
+    for check in r.tally.fail_unrecorded() {
         r.line(
             CHECK_LINES_END,
-            CheckLine {
-                name,
-                outcome: Outcome::Failed,
-                detail: format_args!("did not run: the kernel's half did not reach this program"),
-            },
+            CheckLine::new(
+                check,
+                Outcome::Failed,
+                format_args!("did not run: the kernel's half did not reach this program"),
+            ),
         );
     }
     let tally = r.tally;
@@ -514,7 +493,7 @@ fn userspace(r: &mut Report, half: &KernelHalf, images: &Images) {
             return;
         }
     };
-    r.subject(child.tid, "userspace");
+    r.subject(child.tid, check!("userspace"));
     let Some((event, _, _, at)) = child.death(2) else {
         child.end();
         r.record(
@@ -617,7 +596,7 @@ type Death = (u64, u64, u64, u64);
 fn supervised_round(
     r: &mut Report,
     bytes: &[u8],
-    check: &'static str,
+    check: Check,
 ) -> Result<(Death, u64), &'static str> {
     let child = spawn(bytes, &[], &[], [READ_ADDRESS_ROLE, UNMAPPED_ADDRESS, 0])?;
     let tid = child.tid;
@@ -644,7 +623,8 @@ fn supervised(r: &mut Report, images: &Images) {
         );
         return;
     };
-    let ((event, tid, pc, address), child) = match supervised_round(r, bytes, "supervised") {
+    let ((event, tid, pc, address), child) = match supervised_round(r, bytes, check!("supervised"))
+    {
         Ok(m) => m,
         Err(why) => {
             r.record(check!("supervised"), false, format_args!("{why}"));
@@ -675,9 +655,9 @@ fn supervised(r: &mut Report, images: &Images) {
 fn teardown(r: &mut Report, images: &Images) {
     let bytes = images.bytes[image::KERNEL_TEST_SUBJECT];
     let before = free_frames() as i64;
-    let first = supervised_round(r, bytes, "teardown");
+    let first = supervised_round(r, bytes, check!("teardown"));
     let after_first = free_frames() as i64;
-    let second = supervised_round(r, bytes, "teardown");
+    let second = supervised_round(r, bytes, check!("teardown"));
     let after_second = free_frames() as i64;
     let (first_cost, second_cost) = (before - after_first, after_first - after_second);
     match (first, second) {

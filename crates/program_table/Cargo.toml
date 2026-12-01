@@ -17,7 +17,7 @@ workspace = true
 # The manifest types and slot numbers every row is written in.
 grant_contract = { version = "0.1.0", git = "https://github.com/partsfoundry/grant_contract", rev = "f84cd7e6ff2efccbaf18988c584ff9bb7b32e4e7" }
 # The planner: `plan` and `plan_stage` resolve a name here and plan against its manifest there.
-grant_plan = { version = "0.1.0", git = "https://github.com/partsfoundry/grant_plan", rev = "69aedfbc9adb70d877435c6a62dc4983ef035e0d" }
+grant_plan = { version = "0.1.0", git = "https://github.com/partsfoundry/grant_plan", rev = "c28efb6174166e4bf93b1d4e5af355be3717f8f7" }
 
 # Dev dependencies only: host tests pin `spawn_protocol`'s rights words to the filesystem contract's bits
 # and `map_el0`'s budget to the one the primitive benchmark measured, without linking either, and
@@ -28,5 +28,5 @@ program_argument_contract = { version = "0.1.0", git = "https://github.com/parts
 file_system_contract = { version = "0.1.0", git = "https://github.com/partsfoundry/file_system_contract", rev = "aaafd1ed4a134c7d1130ccf75aa83280d0c1ac6b" }
 # The planner's glob fixtures are checked against its matcher, at the revision the planner pins.
 file_system_fixture = { version = "0.1.0", git = "https://github.com/partsfoundry/file_system_contract", rev = "aaafd1ed4a134c7d1130ccf75aa83280d0c1ac6b" }
-byte_glob = { version = "0.1.0", git = "https://github.com/partsfoundry/byte_glob", rev = "a095cd860ae8b6aa678913bdd7b2b32db24cc596" }
+byte_glob = { version = "0.1.0-pre.1", git = "https://github.com/partsfoundry/byte_glob", rev = "0df47609df2715101925de7d14537960e5fe1965" }
 primitive_benchmark_contract = { version = "0.1.0", path = "../primitive_benchmark_contract" }

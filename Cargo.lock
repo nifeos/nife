@@ -104,7 +104,7 @@ version = "0.1.0"
 [[package]]
 name = "boot_ladder"
 version = "0.1.0"
-source = "git+https://github.com/partsfoundry/boot_ladder?rev=ed235428c6551ddcf673bdb140b972535238fe3b#ed235428c6551ddcf673bdb140b972535238fe3b"
+source = "git+https://github.com/partsfoundry/boot_ladder?rev=aabb6d59eb75c21c6bbbd22a38247b49b0923f8d#aabb6d59eb75c21c6bbbd22a38247b49b0923f8d"
 
 [[package]]
 name = "boot_slot"
@@ -115,8 +115,8 @@ dependencies = [
 
 [[package]]
 name = "byte_glob"
-version = "0.1.0"
-source = "git+https://github.com/partsfoundry/byte_glob?rev=a095cd860ae8b6aa678913bdd7b2b32db24cc596#a095cd860ae8b6aa678913bdd7b2b32db24cc596"
+version = "0.1.0-pre.1"
+source = "git+https://github.com/partsfoundry/byte_glob?rev=0df47609df2715101925de7d14537960e5fe1965#0df47609df2715101925de7d14537960e5fe1965"
 
 [[package]]
 name = "byte_sink_contract"
@@ -262,9 +262,9 @@ dependencies = [
  "memory_address_kinds",
  "memory_region_heap",
  "moho_abi",
+ "moho_partition_types",
  "network_stack",
  "network_time_protocol",
- "nife_partition_types",
  "nifefs",
  "non_volatile_memory_express",
  "pgrep",
@@ -689,7 +689,7 @@ dependencies = [
 [[package]]
 name = "grant_plan"
 version = "0.1.0"
-source = "git+https://github.com/partsfoundry/grant_plan?rev=69aedfbc9adb70d877435c6a62dc4983ef035e0d#69aedfbc9adb70d877435c6a62dc4983ef035e0d"
+source = "git+https://github.com/partsfoundry/grant_plan?rev=c28efb6174166e4bf93b1d4e5af355be3717f8f7#c28efb6174166e4bf93b1d4e5af355be3717f8f7"
 dependencies = [
  "byte_glob",
  "grant_contract",
@@ -976,8 +976,8 @@ checksum = "3eaf3ede3fee6db1a4c2ee091bf8a8b4dccdc6d17f656fb07896ee72867612f2"
 
 [[package]]
 name = "line_editor"
-version = "0.1.0"
-source = "git+https://github.com/partsfoundry/line_editor?rev=40d266f3a6c58a33044b36e0edf1575e655e5d29#40d266f3a6c58a33044b36e0edf1575e655e5d29"
+version = "0.1.0-pre.1"
+source = "git+https://github.com/partsfoundry/line_editor?rev=5bbee66203cf80db825b9c087edf469f05fc27cc#5bbee66203cf80db825b9c087edf469f05fc27cc"
 
 [[package]]
 name = "line_editor_component"
@@ -1123,20 +1123,20 @@ version = "0.1.0-pre.1"
 source = "git+https://github.com/nifeos/moho_abi?rev=44998efbfbc189fc563196a497d6d974260a2f9a#44998efbfbc189fc563196a497d6d974260a2f9a"
 
 [[package]]
+name = "moho_partition_types"
+version = "0.1.0"
+dependencies = [
+ "globally_unique_identifier_partition_table",
+ "uuid",
+]
+
+[[package]]
 name = "network_stack"
 version = "0.1.0"
 
 [[package]]
 name = "network_time_protocol"
 version = "0.1.0"
-
-[[package]]
-name = "nife_partition_types"
-version = "0.1.0"
-dependencies = [
- "globally_unique_identifier_partition_table",
- "uuid",
-]
 
 [[package]]
 name = "nifefs"
@@ -1944,7 +1944,7 @@ dependencies = [
  "globally_unique_identifier_partition_table",
  "machine_discovery",
  "measured_boot",
- "nife_partition_types",
+ "moho_partition_types",
  "nifefs",
  "r-efi",
  "screen_console",
@@ -2109,7 +2109,7 @@ dependencies = [
  "interfaces_note",
  "measured_boot",
  "moho_abi",
- "nife_partition_types",
+ "moho_partition_types",
  "nifefs",
  "object",
  "package_archive",

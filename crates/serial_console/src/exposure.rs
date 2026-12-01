@@ -428,7 +428,7 @@ mod tests {
     #[test]
     fn an_absence_fails_the_boot_only_on_the_board_that_has_the_device() {
         let log = format!(
-            "nife on x\nnife self-test: 11 of 13 passed, 2 absent: block_device device_interrupt\n\
+            "nife on x\nnife self-test: v1 11 of 13 passed, 2 absent: block_device device_interrupt\n\
              soak-test: started\n{}",
             beat(5, 400, 9, 2000, (0, 0, 0))
         );
@@ -439,7 +439,7 @@ mod tests {
     #[test]
     fn a_boot_that_never_soaked_produces_no_row_but_is_counted() {
         let boots = read(
-            "U-Boot\nnife on x\nnife self-test: 5 of 5 passed\nnife on x\nsoak-test: started\n",
+            "U-Boot\nnife on x\nnife self-test: v1 5 of 5 passed\nnife on x\nsoak-test: started\n",
         );
         assert_eq!(boots.len(), 2);
         assert!(!boots[0].soaked());

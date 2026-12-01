@@ -266,6 +266,7 @@ impl Terminal {
             }
             proto::OPERATION_READ_LINE_BYTES => {
                 self.pending_stdin = Some(slot);
+                self.open_stdin_line();
                 self.deliver_stdin();
             }
             proto::OPERATION_WRITE => self.write(w0, slot),
@@ -475,6 +476,19 @@ impl Terminal {
 }
 
 impl Terminal {
+    /// **Open a line for a stdin reader that is about to wait for one**, with an empty prompt,
+    /// so what the owner types echoes, as it does at the shell's prompt. The engine echoes only
+    /// inside a line that `start_line` opened and paints typed-ahead bytes when it opens one, so
+    /// a reader that waited without opening a line would take an answer nobody saw typed (the
+    /// `[y/N]` of `jig install`). It opens nothing when the reader will not wait (a line is
+    /// already queued or half drained) or when the shell's own read holds the line it opened.
+    fn open_stdin_line(&mut self) {
+        if self.pending.is_none() && self.queue.stdin.is_drained() && self.queue.count == 0 {
+            self.disc.start_line(b"", &mut self.con);
+            self.con.flush();
+        }
+    }
+
     /// **Answer a parked stdin read** from the line it is draining, or take the next complete line
     /// for it when the shell is not waiting for one: the shell's own read comes first, since a
     /// line typed while it reads is a command.

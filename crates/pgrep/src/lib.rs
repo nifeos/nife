@@ -99,7 +99,7 @@ impl Selector {
             if byte_glob::matches_with(
                 pattern,
                 ps::state_name(code).as_bytes(),
-                byte_glob::LeadingDot::Ordinary,
+                byte_glob::MatchOptions::new().with_leading_dot(byte_glob::LeadingDot::Ordinary),
             ) {
                 mask |= 1 << code;
             }

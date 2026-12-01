@@ -122,7 +122,7 @@ fn wire_servers(
 /// Returns its request endpoint, its readiness endpoint if still undrained, and its transfer
 /// region. `None` when there is no NVMe controller.
 ///
-/// BUGS: the FS server is given the whole disk, not the nife data partition, so it can address the
+/// BUGS: the FS server is given the whole disk, not the Moho data partition, so it can address the
 /// EFI system partition and the table. See nifeos/record:notes/fs-server/kernel-wiring.md.
 fn nvme_disk() -> Option<(RendezvousId, Option<RendezvousId>, u64)> {
     let image = crate::user::program("non_volatile_memory_express")?;
