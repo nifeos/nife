@@ -120,6 +120,13 @@ static RELEASE: AtomicBool = AtomicBool::new(false);
 /// provisional.
 static CONFINEMENT_ATTACKERS: AtomicBool = AtomicBool::new(false);
 
+/// Whether this run's kernel carries `xhci_port_probe`, so the USB keyboard driver must send the
+/// probe records it prints (`components/xhci_port_probe`). Set by `uefi::uefi_kernel`, read by
+/// `archive::build_programs`: the driver's records reach a kernel without the feature as a bogus
+/// bring-up report, so the two never travel apart. Name: provisional, minted 2026-12-01 (UTC) by
+/// lane/1060-xhci-bench-probe.
+static XHCI_PORT_PROBE: AtomicBool = AtomicBool::new(false);
+
 fn build() -> bool {
     // The user program and the disk image first: the kernel boots with the program as an initial
     // ramdisk and reads the disk over virtio, so both have to exist before it runs.

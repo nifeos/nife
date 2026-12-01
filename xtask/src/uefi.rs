@@ -108,6 +108,10 @@ pub(crate) fn uefi_kernel(features: Option<&str>) -> Option<String> {
     let mut build = vec!["build", "-p", "kernel", "--target", X86_TARGET];
     if let Some(list) = features {
         build.extend(["--features", list]);
+        crate::XHCI_PORT_PROBE.store(
+            list.split([',', ' ']).any(|f| f == "xhci_port_probe"),
+            Ordering::Relaxed,
+        );
     }
     if !has_initial_ramdisk_x86() || !cargo_profiled(&build) {
         return None;

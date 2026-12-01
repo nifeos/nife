@@ -38,6 +38,9 @@ pub(crate) fn build_programs(target: &str) -> bool {
     if let Some(feature) = crate::swish_check::probe_program_feature() {
         args.extend(["--features", feature]);
     }
+    if crate::XHCI_PORT_PROBE.load(std::sync::atomic::Ordering::Relaxed) {
+        args.extend(["--features", "components/xhci_port_probe"]);
+    }
     crate::cargo_profiled(&args)
 }
 
