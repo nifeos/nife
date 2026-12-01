@@ -102,16 +102,37 @@ fn raw_mode_suppresses_echo_and_delivers_bytes_unbuffered() {
     );
 
     // The positive control: same bytes, canonical mode, same page. If this did not move, the
-    // negative check above would have been meaningless.
+    // negative check above would have been meaningless. `line_editor` echoes only inside a line
+    // that a read opened, and paints bytes fed before that read when it opens the line, so a
+    // reader parks an `OPERATION_READLINE` with an empty prompt. Whichever of the read and the
+    // bytes arrives first, "hi" lands at the start of the page, so the check waits for it rather
+    // than for an ordering.
     rawmode(w.term, false);
     fill(w.console_phys, SENTINEL, 8);
+    let endpoints = crate::memory_region::create(1).expect("no endpoint region");
+    let report = sched::create_rendezvous_from(endpoints).expect("no report rendezvous");
+    let term = w.term;
+    sched::spawn(move || {
+        let w0 = terminal_contract::req(terminal_contract::OPERATION_READLINE, 0);
+        let r = sched::ipc_call(term, [w0, 0]);
+        sched::ipc_send(report, [r[0], r[1], 0]);
+    })
+    .expect("could not spawn the line reader");
     send_bytes(w.term, b"hi");
+    let deadline = crate::arch::timer::now() + crate::arch::timer::frequency(); // 1 s
+    while read(w.console_phys, 2)[..2] != *b"hi" && crate::arch::timer::now() < deadline {
+        sched::yield_now();
+    }
     assert_eq!(
         &read(w.console_phys, 2)[..2],
         b"hi",
         "canonical mode must still echo: the sentinel methodology itself is broken if this fails",
     );
+    send_bytes(w.term, b"\r");
+    let [n, ..] = sched::ipc_receive(report);
+    assert_eq!(n, 2, "the line reader did not get the two bytes of the line");
     held.release_or_fail("raw_mode_service");
+    sched::reclaim_region(endpoints).expect("the endpoint region did not come back");
 }
 
 /// **Raw mode delivers control bytes literally; it does not interpret them as editing commands.**
