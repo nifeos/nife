@@ -4,20 +4,24 @@
 #
 #     helpers/apt-install.sh clang shellcheck device-tree-compiler ruby
 #
-# Why the fallback exists: a hosted runner's apt sources name azure.archive.ubuntu.com and
-# security.ubuntu.com. When those names do not resolve, `apt-get update` fails, or warns and leaves
-# the package lists empty, and every job that installs a compiler fails with it although nothing in
-# the tree changed. Other hosts can still resolve while Ubuntu's do, so a second mirror is enough.
+# Why the fallback exists: a hosted runner's apt sources name Ubuntu's own archive hosts. When those
+# names do not resolve, `apt-get update` fails, or warns and leaves the package lists empty, and
+# every job that installs a compiler fails with it although nothing in the tree changed. The hosts
+# can also resolve and update cleanly, then refuse connections while a package downloads: CI runs
+# 46673138092 and 46243247945 lost one `.deb` each that way, after apt had tried every host in the
+# runner's mirror list. Other hosts can stay reachable meanwhile, so a second mirror is the
+# fallback.
 #
 # What it does: update against the runner's own sources, with retries. If that update fails, or
 # reports a `Temporary failure resolving` for an ubuntu.com host, rewrite the Ubuntu archive and
-# security sources to mirrors.edge.kernel.org and update again, then install. When no Ubuntu host
-# the sources name resolves at all, it skips the first update, whose retries would spend minutes on
-# DNS timeouts. It reads both source formats: deb822 (`/etc/apt/sources.list.d/*.sources`, which
-# Ubuntu 26.04 uses) and the classic one-line form (`/etc/apt/sources.list`, `*.list`), and the
-# mirror list a `mirror+file:` source names, which is how the hosted image points at its archive
-# (`/etc/apt/apt-mirrors.txt`). The rewrite changes only the machine it runs on, and a hosted runner
-# is discarded after its job.
+# security sources to mirrors.edge.kernel.org and update again, then install. If the install fails
+# against the runner's own sources, rewrite them the same way, update and install once more. When no
+# Ubuntu host the sources name resolves at all, it skips the first update, whose retries would spend
+# minutes on DNS timeouts. It reads both source formats: deb822
+# (`/etc/apt/sources.list.d/*.sources`, which Ubuntu 26.04 uses) and the classic one-line form
+# (`/etc/apt/sources.list`, `*.list`), and the mirror list a `mirror+file:` source names, which is
+# how the hosted image points at its archive (`/etc/apt/apt-mirrors.txt`). The rewrite changes only
+# the machine it runs on, and a hosted runner is discarded after its job.
 #
 # Signature verification stays on. The mirror serves Ubuntu's own signed Release files, and apt
 # checks them against the archive keys the image already trusts, so a mirror can withhold a package
@@ -80,16 +84,30 @@ ubuntu_resolves() {
     return 1
 }
 
-if ! ubuntu_resolves || ! update; then
-    echo "apt-install: the runner's Ubuntu archive is unreachable; switching its sources to $mirror" >&2
+switched=no
+switch_to_mirror() {
+    echo "apt-install: $1; switching its sources to $mirror" >&2
     for file in $(ubuntu_files); do
         # One expression serves every format: deb822's `URIs:` field, a one-line `deb` entry and a
         # mirror list's line each hold the URI as a single token.
         $as_root sed -Ei "s#$ubuntu_uri/?#$mirror#g" "$file"
         echo "apt-install: rewrote $file" >&2
     done
+    switched=yes
     update
+}
+
+install_packages() {
+    # shellcheck disable=SC2086 # $retries is two words on purpose.
+    $as_root apt-get $retries install -y "$@"
+}
+
+if ! ubuntu_resolves || ! update; then
+    switch_to_mirror "the runner's Ubuntu archive is unreachable"
 fi
 
-# shellcheck disable=SC2086 # $retries is two words on purpose.
-$as_root apt-get $retries install -y "$@"
+if ! install_packages "$@"; then
+    [ "$switched" = no ] || exit 1
+    switch_to_mirror "a package could not be fetched from the runner's Ubuntu archive"
+    install_packages "$@"
+fi
