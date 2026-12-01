@@ -2,7 +2,8 @@
 //! on the report endpoint, sent only under `components/xhci_port_probe`, that the kernel's
 //! `xhci_port_probe` prints as `xhci-probe:` lines. The driver has no console, so a check that
 //! only the driver can see (a ring lapping, a stall recovered, a port debounced) reaches the
-//! UART this way. Milestone 1060 (xHCI checks never run on silicon) lists the checks.
+//! UART this way. Milestone 1060 (the outside review's findings land before its first release)
+//! lists the checks.
 //!
 //! A record is three words like the bring-up report, told apart by word 0 ([`probe_record_of`]):
 //! its low 32 bits are [`PROBE_RECORD`] plus a [`ProbeRecordKind`], its high 32 bits a count
@@ -13,14 +14,19 @@
 //! The Protocol Speed ID decode ([`ProtocolSpeed`]) is xHCI specification, and belongs in
 //! `extensible_host_controller_interface`; it is here until that crate carries it.
 //!
-//! Name: provisional, minted 2026-12-01 (UTC) by lane/1060-xhci-bench-probe, for the module and
-//! every item in it.
+//! Name: provisional, minted 2026-12-01 (UTC) by lane/1060-xhci-bench-probe.
 
 /// Word 0's low 32 bits for every probe record, less the kind in the low byte. Distinct from
-/// every bring-up report kind ([`super::KEYBOARD_FOUND`] and its siblings are `0x5542_000n`).
+/// every bring-up report kind
+/// ([`crate::extensible_host_controller_interface::KEYBOARD_FOUND`] and its siblings are
+/// `0x5542_000n`).
+///
+/// Name: provisional, minted 2026-12-01 (UTC) by lane/1060-xhci-bench-probe.
 pub const PROBE_RECORD: u64 = 0x5542_0100;
 
 /// **What a probe record reports**, and what its count and two detail words carry.
+///
+/// Name: provisional, minted 2026-12-01 (UTC) by lane/1060-xhci-bench-probe.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 #[repr(u8)]
 pub enum ProbeRecordKind {
@@ -50,6 +56,8 @@ pub enum ProbeRecordKind {
 
 impl ProbeRecordKind {
     /// The kind for a byte, `None` for a byte that names none.
+    ///
+    /// Name: provisional, minted 2026-12-01 (UTC) by lane/1060-xhci-bench-probe.
     pub const fn from_code(code: u8) -> Option<ProbeRecordKind> {
         Some(match code {
             1 => ProbeRecordKind::Scratchpads,
@@ -66,6 +74,8 @@ impl ProbeRecordKind {
 
 /// **Where an endpoint 0 stall and its recovery stand**, as a [`ProbeRecordKind::ControlStall`]
 /// record's count.
+///
+/// Name: provisional, minted 2026-12-01 (UTC) by lane/1060-xhci-bench-probe.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 #[repr(u8)]
 pub enum ControlStallStep {
@@ -85,6 +95,8 @@ pub enum ControlStallStep {
 
 impl ControlStallStep {
     /// The step for a count, `None` for one that names none.
+    ///
+    /// Name: provisional, minted 2026-12-01 (UTC) by lane/1060-xhci-bench-probe.
     pub const fn from_code(code: u32) -> Option<ControlStallStep> {
         Some(match code {
             1 => ControlStallStep::TransferFailed,
@@ -98,12 +110,16 @@ impl ControlStallStep {
 }
 
 /// Word 0 of a probe record.
+///
+/// Name: provisional, minted 2026-12-01 (UTC) by lane/1060-xhci-bench-probe.
 pub const fn probe_record(kind: ProbeRecordKind, count: u32) -> u64 {
     PROBE_RECORD | kind as u64 | (count as u64) << 32
 }
 
 /// [`probe_record`] back: `(kind, count)`, or `None` for a word 0 that is not a probe record
 /// (a bring-up report's among them).
+///
+/// Name: provisional, minted 2026-12-01 (UTC) by lane/1060-xhci-bench-probe.
 pub const fn probe_record_of(w: u64) -> Option<(ProbeRecordKind, u32)> {
     if w as u32 & !0xff != PROBE_RECORD as u32 {
         return None;
@@ -117,22 +133,30 @@ pub const fn probe_record_of(w: u64) -> Option<(ProbeRecordKind, u32)> {
 /// [`ProbeRecordKind::NoOperationStorm`]'s word 1: completions with Success, laps of the
 /// command ring, and completions for the ring's first entry after a lap (the controller reached
 /// it only by following the link).
+///
+/// Name: provisional, minted 2026-12-01 (UTC) by lane/1060-xhci-bench-probe.
 pub const fn storm_report(successes: u32, laps: u16, wrapped: u16) -> u64 {
     successes as u64 | (laps as u64) << 32 | (wrapped as u64) << 48
 }
 
 /// [`storm_report`] back: `(successes, laps, wrapped)`.
+///
+/// Name: provisional, minted 2026-12-01 (UTC) by lane/1060-xhci-bench-probe.
 pub const fn storm_report_of(w: u64) -> (u32, u16, u16) {
     (w as u32, (w >> 32) as u16, (w >> 48) as u16)
 }
 
 /// [`ProbeRecordKind::Debounce`]'s word 1: whether the connection held still (`false`: the
 /// debounce timed out), how many samples differed from the one before, and how many were taken.
+///
+/// Name: provisional, minted 2026-12-01 (UTC) by lane/1060-xhci-bench-probe.
 pub const fn debounce_report(settled: bool, bounces: u16, samples: u16) -> u64 {
     settled as u64 | (bounces as u64) << 16 | (samples as u64) << 32
 }
 
 /// [`debounce_report`] back: `(settled, bounces, samples)`.
+///
+/// Name: provisional, minted 2026-12-01 (UTC) by lane/1060-xhci-bench-probe.
 pub const fn debounce_report_of(w: u64) -> (bool, u16, u16) {
     (w & 1 != 0, (w >> 16) as u16, (w >> 32) as u16)
 }
@@ -140,20 +164,28 @@ pub const fn debounce_report_of(w: u64) -> (bool, u16, u16) {
 /// **No Op commands that lap the command ring at least twice**: the probe's storm. A ring of
 /// `entries` TRBs holds `entries - 1` commands a lap, the last entry being the link, so two laps
 /// take twice that and one more reaches the first entry of the third.
+///
+/// Name: provisional, minted 2026-12-01 (UTC) by lane/1060-xhci-bench-probe.
 pub const fn no_operation_storm_commands(entries: u16) -> u32 {
     2 * (entries as u32 - 1) + 1
 }
 
 /// The No Op command's TRB type (xHCI 1.2 section 6.4.3.1, Table 6-91), which
 /// `extensible_host_controller_interface::transfer_request_block_type` does not name.
+///
+/// Name: provisional, minted 2026-12-01 (UTC) by lane/1060-xhci-bench-probe.
 pub const NO_OPERATION_COMMAND: u8 = 23;
 
 /// A No Op command TRB: no fields, its type in dword 3 bits 15:10. The ring sets the cycle bit.
+///
+/// Name: provisional, minted 2026-12-01 (UTC) by lane/1060-xhci-bench-probe.
 pub const fn no_operation_command() -> [u32; 4] {
     [0, 0, 0, (NO_OPERATION_COMMAND as u32) << 10]
 }
 
 /// **One Protocol Speed ID dword decoded** (xHCI 1.2 section 7.2.1, Table 7-12).
+///
+/// Name: provisional, minted 2026-12-01 (UTC) by lane/1060-xhci-bench-probe.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct ProtocolSpeed {
     /// `PSIV`, bits 3:0: the speed id a port of this protocol reports in `PORTSC`.
@@ -172,6 +204,8 @@ pub struct ProtocolSpeed {
 
 impl ProtocolSpeed {
     /// Decode one PSI dword.
+    ///
+    /// Name: provisional, minted 2026-12-01 (UTC) by lane/1060-xhci-bench-probe.
     pub const fn decode(dword: u32) -> ProtocolSpeed {
         ProtocolSpeed {
             value: (dword & 0xf) as u8,
@@ -184,6 +218,8 @@ impl ProtocolSpeed {
     }
 
     /// The bit rate in bits a second.
+    ///
+    /// Name: provisional, minted 2026-12-01 (UTC) by lane/1060-xhci-bench-probe.
     pub const fn bits_per_second(&self) -> u64 {
         let mut rate = self.mantissa as u64;
         let mut e = 0;
@@ -198,6 +234,8 @@ impl ProtocolSpeed {
     /// 7.2.2.1.1, Table 7-13: 1 full speed, 2 low speed, 3 high speed, 4 Gen 1 x1,
     /// 5 Gen 2 x1). Only a symmetric id is compared; an asymmetric pair has no
     /// default to match.
+    ///
+    /// Name: provisional, minted 2026-12-01 (UTC) by lane/1060-xhci-bench-probe.
     pub const fn matches_default(&self) -> bool {
         let default = match self.value {
             1 => 12_000_000,
@@ -217,16 +255,15 @@ mod tests {
     use ::extensible_host_controller_interface::{EventRing, ProducerRing, TransferRequestBlock};
 
     use super::*;
+    use crate::extensible_host_controller_interface::{
+        BRING_UP_FAILED, KEYBOARD_FOUND, NO_KEYBOARD_FOUND,
+    };
 
     /// The kernel tells a probe record from the report by word 0 alone, so no report kind may
     /// decode as one, and every kind and count must come back as sent.
     #[test]
     fn a_report_is_never_a_record_and_a_record_round_trips() {
-        for report in [
-            super::super::KEYBOARD_FOUND,
-            super::super::NO_KEYBOARD_FOUND,
-            super::super::BRING_UP_FAILED,
-        ] {
+        for report in [KEYBOARD_FOUND, NO_KEYBOARD_FOUND, BRING_UP_FAILED] {
             assert_eq!(probe_record_of(report), None);
         }
         assert_eq!(probe_record_of(PROBE_RECORD), None);

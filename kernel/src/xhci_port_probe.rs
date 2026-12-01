@@ -6,15 +6,15 @@
 //! reads, and stalls the boot about five seconds. See nifeos/record:notes/bench-boots.md.
 //!
 //! [`record`] prints the driver's probe records (`components/xhci_port_probe`, which xtask turns
-//! on with this feature): what only the driver sees, for milestone 1060 (xHCI checks never run on
-//! silicon). Those sent before the bring-up report print in boot order; [`print_records`] starts
-//! a thread for the rest.
+//! on with this feature): what only the driver sees, for milestone 1060 (the outside review's
+//! findings land before its first release). Those sent before the bring-up report print in boot
+//! order; [`print_records`] starts a thread for the rest.
 //!
 //! Name: provisional, minted 2026-10-21 (UTC) by maintainer/xenon-usb-no-ports.
 
 use core::sync::atomic::{AtomicU32, AtomicU64, Ordering};
 
-use driver_process_contract::extensible_host_controller_interface::probe_record::{
+use driver_process_contract::extensible_host_controller_interface_probe::{
     self as probe, ControlStallStep, ProbeRecordKind, ProtocolSpeed,
 };
 use extensible_host_controller_interface::extended_capabilities::SupportedProtocol;
