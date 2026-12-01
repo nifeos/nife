@@ -109,7 +109,8 @@ pub const F_MBR: u64 = 1 << 2;
 pub const F_PRIMARY: u64 = 1 << 3;
 /// The backup table at the far end of the disk agrees with the primary.
 pub const F_BACKUP: u64 = 1 << 4;
-/// A partition of type `MOHO_DATA` is on the disk (DECISIONS §45).
+/// A partition of type `MOHO_DATA` is on the disk (DECISIONS §45 (a nife partition is
+/// `EC5CC08B-D749-4434-AC38-A274C50385BA`, and that never changes)).
 pub const F_NIFE: u64 = 1 << 5;
 /// Every partition's name decoded as UTF-8 (`sgdisk` writes them; macOS does not,
 /// notes/globally-unique-identifier-partition-table.md).

@@ -7,6 +7,9 @@
 //! well-known types (the Extensible Firmware Interface (EFI) system partition, Linux filesystem and
 //! the rest) are in [`globally_unique_identifier_partition_table::guid::types`], and [`name`]
 //! answers for both sets.
+//!
+//! Name: ratified 2026-12-01 (UTC), with [`MOHO_DATA`] and [`MOHO_BOOT`]: the partitions belong
+//! to the Moho system, not to the kernel.
 
 #![no_std]
 #![forbid(unsafe_code)]
@@ -21,6 +24,8 @@ use uuid::Uuid;
 /// ask. **Never change this value.** A disk written by one release and read by another has only
 /// this number to agree on, and the recovery story ("the board is dead, can I get my
 /// data") depends on a `sgdisk -p` five years from now still showing it.
+///
+/// Name: ratified 2026-12-01 (UTC).
 pub const MOHO_DATA: Uuid = Uuid::from_fields(
     0xEC5C_C08B,
     0xD749,
@@ -36,6 +41,8 @@ pub const MOHO_DATA: Uuid = Uuid::from_fields(
 /// `PartitionTypeGUID` is allowed to modify these bits"*. They carry a boot slot's
 /// priority, tries and confirmed flag, and are ours because this GUID is, which is why a boot
 /// slot is a partition and not a file.
+///
+/// Name: ratified 2026-12-01 (UTC).
 pub const MOHO_BOOT: Uuid = Uuid::from_fields(
     0x1163_1EE3,
     0xE18F,
@@ -49,6 +56,8 @@ pub const MOHO_BOOT: Uuid = Uuid::from_fields(
 /// Answers for the two Moho types, and for every other GUID asks [`types::name`]. It returns
 /// `None` rather than a placeholder: a partition tool should print the raw GUID for an unknown
 /// type, because that is the string a person can look up.
+///
+/// Name: provisional.
 pub fn name(type_identifier: Uuid) -> Option<&'static str> {
     match type_identifier {
         MOHO_DATA => Some("Moho data"),
