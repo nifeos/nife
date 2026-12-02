@@ -569,9 +569,16 @@ mod tests {
         for _ in 0..15 {
             let stale = as_reported.head();
             assert!(as_reported.push().is_some());
-            assert!(as_reported.record_head(stale).is_ok(), "a stale head is still possible");
+            assert!(
+                as_reported.record_head(stale).is_ok(),
+                "a stale head is still possible"
+            );
         }
-        assert_eq!(as_reported.push(), None, "15 commands later, no slot is free");
+        assert_eq!(
+            as_reported.push(),
+            None,
+            "15 commands later, no slot is free"
+        );
 
         let mut by_completion = SubmissionQueue::new(16);
         for _ in 0..100 {
@@ -591,7 +598,11 @@ mod tests {
             assert_eq!(queue.push(), Some(slot));
         }
         assert_eq!(queue.push(), None, "three of four slots in use is full");
-        assert_eq!((queue.head(), queue.tail()), (0, 3), "the refusal changes nothing");
+        assert_eq!(
+            (queue.head(), queue.tail()),
+            (0, 3),
+            "the refusal changes nothing"
+        );
 
         assert!(record_newest_completed(&mut queue, 0).is_ok());
         assert_eq!((queue.head(), queue.tail()), (3, 3));
