@@ -47,13 +47,18 @@ context line names the readiness word, which moved from `file_system_contract::f
 to `file_system_contract::READY`. The mutation is unchanged. Replayed red on aarch64
 the same day, at the vacuity guard this record predicts, then reverted.
 
+Re-cut 2026-12-02 (UTC) by lane/pin-contract-release-review: the readiness word on the hunk's
+context line moved to `file_system_contract::start_conventions::READY`, and the file shifted. The
+mutation is unchanged.
+
 diff --git a/components/src/fs_subtree_caretaker.rs b/components/src/fs_subtree_caretaker.rs
+index 81b116537..8b72dc480 100644
 --- a/components/src/fs_subtree_caretaker.rs
 +++ b/components/src/fs_subtree_caretaker.rs
-@@ -287,7 +287,7 @@ pub extern "C" fn _start(name_lo: u64, name_hi: u64, spec: u64) -> ! {
+@@ -297,7 +297,7 @@ fn start(name_lo: u64, name_hi: u64, spec: u64) -> ! {
      }
  
-     send(REPORT, file_system_contract::READY, 0, 0);
+     send(REPORT, file_system_contract::start_conventions::READY, 0, 0);
 -    serve(r0);
 +    serve(file_system::ROOT);
  }
