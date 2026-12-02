@@ -138,14 +138,22 @@ OVERLAY
 [ -z "${1:-}" ] || exit 2
 d="$(git rev-parse --git-common-dir)"; mkdir -p "$d/info"; echo STALE-BLOCK >>"$d/info/exclude"
 sleep 4321 &
+echo "$$ $!" >"$SLOW_PIDS"
 sleep 4322
 SLOWLINT
 	chmod +x "$tmp/slow/work/script/lint" && fx="$tmp/slow" && fxgit add -A && fxgit commit -q -m slow && fxgit push -q origin main
-out="$(cd "$tmp/slow/work" && env -u PREFLIGHT_LINT -u PREFLIGHT_REPO_DIR PREFLIGHT_BOUND=2 PREFLIGHT_REMOTE="$tmp/slow/origin.git" PREFLIGHT_ENTRIES_JSON="$tmp/none.json" \
-	PREFLIGHT_HEAD="$(git -C "$tmp/slow/work" rev-parse HEAD)" "$root/script/preflight-queue" --arm-check 42 2>&1)"
-[ $? = 2 ] && printf '%s' "$out" | grep -qF "could not tell" || { echo "$me: a lint past its bound was not a could-not-tell: $out" >&2; fail=1; }
-sleep 1
-if pgrep -fx "sleep 432[12]" >/dev/null; then echo "$me: a lint past its bound left a process behind" >&2; pkill -fx "sleep 432[12]"; fail=1; fi
+start="$(date +%s)"
+out="$(cd "$tmp/slow/work" && env -u PREFLIGHT_LINT -u PREFLIGHT_REPO_DIR SLOW_PIDS="$tmp/slow/pids" PREFLIGHT_BOUND=2 PREFLIGHT_REMOTE="$tmp/slow/origin.git" PREFLIGHT_ENTRIES_JSON="$tmp/none.json" \
+	PREFLIGHT_HEAD="$(git -C "$tmp/slow/work" rev-parse HEAD)" timeout 60 "$root/script/preflight-queue" --arm-check 42 2>&1)"
+rc=$?
+# The run ends at the bound (once: the lint is not run again without the PR), says so, and cannot tell.
+[ "$rc" = 2 ] && printf '%s' "$out" | grep -qF "passed its bound of 2 s with #42" && [ $(( $(date +%s) - start )) -lt 30 ] ||
+	{ echo "$me: a lint past its bound was not a prompt could-not-tell naming the bound ($rc): $out" >&2; fail=1; }
+# Only this run's own processes are looked at: the stub lint wrote its pid and its child's to a file.
+[ -s "$tmp/slow/pids" ] || { echo "$me: the slow lint did not run" >&2; fail=1; }
+for pid in $(cat "$tmp/slow/pids" 2>/dev/null); do
+	if kill -0 "$pid" 2>/dev/null; then echo "$me: a lint past its bound left process $pid behind" >&2; kill -9 "$pid" 2>/dev/null; fail=1; fi
+done
 if grep -qs STALE-BLOCK "$tmp/slow/work/.git/info/exclude"; then echo "$me: a lint past its bound left its info/exclude block" >&2; fail=1; fi
 [ "$(git -C "$tmp/slow/work" worktree list | wc -l | tr -d " ")" = 1 ] || { echo "$me: a lint past its bound left the stack worktree" >&2; fail=1; }
 out="$(cd "$tmp/bare/work" && env -u PREFLIGHT_LINT -u PREFLIGHT_REPO_DIR PREFLIGHT_REMOTE="$tmp/bare/origin.git" PREFLIGHT_ENTRIES_JSON="$tmp/none.json" \
