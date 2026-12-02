@@ -29,7 +29,7 @@
 //! Name: ratified 2026-09-13 (calef, working the unratified worklist). Unix's own name, true here:
 //! upstream `printenv` with no arguments prints the whole environment, which is exactly this
 //! program. Refused `env` (`env(1)` also sets variables and runs a command, neither possible here).
-//! Refused `config` and `environment` (generic, and `moho_abi::environment` spends the stem).
+//! Refused `config` and `environment` (generic, and `environment_contract` spends the stem).
 
 #![no_std]
 // Program entry points, not the crates/ library surface milestone 68's ratchet tracks
