@@ -287,7 +287,11 @@ def test_repository_follows_remote_and_repo_dir(mod):
         assert mod.default_repo("upstream") == "partsfoundry/rsext4"
         assert mod.default_repo("origin", "/elsewhere/.git") == "nifeos/record"
         assert mod.default_repo("nowhere") is None
-        assert mod.default_repo("/srv/mirror/heads.git") == "nifeos/nife"  # a path names heads, not the repository
+        d = os.path.dirname(os.path.abspath(__file__))
+        assert mod.default_repo(d) == "nifeos/nife"  # a path that exists names heads, not the repository
+        assert mod.default_repo("https://gitlab.com/a/b") is None and mod.default_repo("origin/main") is None
+        urls[("mirror", None)] = d  # a named remote whose URL is a local path
+        assert mod.default_repo("mirror") == "nifeos/nife"
         os.environ["GH_REPO"] = "x/y"
         assert mod.default_repo("https://github.com/a/b") == "a/b"  # an explicit URL beats the environment
         assert mod.default_repo() == "x/y"

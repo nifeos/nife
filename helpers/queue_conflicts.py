@@ -15,6 +15,8 @@ Three commands, all reached through `script/queue-conflicts`:
   and keeps quiet when nothing is wrong; `script/push` uses it.
 - `shared`: given the scope files of a planned set of lanes, list every path two lanes would both
   write. Exit 1 when there is one. This is the launch check of briefs/run-a-milestone-wide.md.
+- `repository`: print `owner/repo` of this checkout (`GH_REPO`, else the URL of `--remote`, default
+  origin, read from `--repo-dir`); exit 2 when none names a GitHub repository. helpers/arm.sh uses it.
 
 **It touches nothing of the caller's.** The merges happen in a scratch bare repository that borrows
 the caller's objects through `objects/info/alternates`. Nothing is written to a worktree, a branch
@@ -69,8 +71,10 @@ def default_repo(remote="origin", repo_dir=None):
     if re.fullmatch(r"[A-Za-z0-9._-]+/[A-Za-z0-9._-]+", named):
         return named
     out = remote_url(remote, repo_dir)
-    if out is None and remote != "origin" and "/" in remote:
-        out = remote_url("origin", repo_dir)  # `--remote <path>` names where the heads are, not the repository
+    if remote != "origin" and (out is None or parse_remote_url(out) is None):
+        # A path, or a remote whose URL is a path, names where the heads are, not the repository.
+        if os.path.exists(remote) or (out is not None and os.path.exists(out)):
+            out = remote_url("origin", repo_dir)
     return parse_remote_url(out)
 
 
