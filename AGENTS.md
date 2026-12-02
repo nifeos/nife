@@ -248,25 +248,21 @@ the hour is near midnight, put the time in the record too, because a reader cann
 
 ## Comments
 
-Comments follow nife's own convention in all first-party Rust (ruled 2026-10-22 UTC, restated
-2026-12-02 UTC). [§267 (a comment states the constraint as it is now)](https://github.com/nifeos/record/blob/main/design/decisions/0267-a-comment-states-the-constraint-as-it-is-now.md)
-holds the rule and its stages.
+[§267 (a comment states the constraint as it is now)](https://github.com/nifeos/record/blob/main/design/decisions/0267-a-comment-states-the-constraint-as-it-is-now.md)
+holds nife's comment rule for all first-party Rust, and its stages.
 
 - An item's doc comment opens with a summary sentence, then its arguments, what it holds and what
-  it returns or refuses, and links the note that carries its design (`See notes/stack.md`). A
-  function that takes a lock, must run holding one, or runs in interrupt context says so in a
-  sentence.
-- A struct field a lock guards carries the lock's letter, as OpenBSD's `sys/sys/proc.h` does: a
-  legend comment in the file names each lock with one letter (`// Locks that guard struct fields
-  in this file:`), and each guarded field ends with a trailing `// [S]`.
-- A comment inside a function body states a constraint the code can't show: *why* `sp` must be set
+  it returns or refuses, and links its design note (`See notes/stack.md`). It names any lock the
+  function takes or needs held, and whether it runs in interrupt context.
+- A field a lock guards ends with the lock's letter, `// [S]`, which a legend comment in the file
+  names (OpenBSD's `sys/sys/proc.h` convention).
+- A comment inside a function body states a constraint the code cannot show: *why* `sp` must be set
   before the first `bl`, a `// SAFETY:` argument, a memory ordering and what it pairs with.
   Narrative and worked examples go in the doc comment or the note.
 - "The caller must..." becomes an assertion or a type where one fits.
-- History goes in the commit message. Do not write comments that restate the next line.
+- History goes in the commit message. Never restate the next line.
 - A `Name:` provenance block stays where it is, as [design/naming.md](https://github.com/nifeos/record/blob/main/design/naming.md) ("Where a
-  name's provenance lives") shapes it, refusals and dates included. It is neither history nor
-  narrative (calef, 2026-10-22 UTC).
+  name's provenance lives") shapes it, refusals and dates included.
 
 ## Style
 
