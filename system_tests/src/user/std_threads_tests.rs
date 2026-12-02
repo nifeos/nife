@@ -42,6 +42,11 @@ pub(super) struct Setup<'a> {
     pub report: Option<sched::RendezvousId>,
     /// The heap budget in pages; zero is `std_service::BUDGET_PAGES`.
     pub heap_pages: u64,
+    /// Take the program's first output only once every member of its process is asleep: its main
+    /// thread in the send, and every other thread on its own wait. The main thread cannot go on to
+    /// end the process before then, so the threads it leaves behind are ended where they sleep and
+    /// never while they run.
+    pub asleep_before_output: bool,
 }
 
 /// What [`run_as_process_with`] observed once the program had ended.
@@ -99,6 +104,14 @@ pub(super) fn run_as_process_with(
     fill_the_runtime_slots(tid, pid, name, budget, report, setup);
     sched::start_thread_control_block(tid, [0; 4]).expect("start the program");
 
+    if setup.asleep_before_output {
+        assert!(
+            super::wait_for(
+                || sched::rendezvous_waiting_senders(report) != 0 && sched::is_process_asleep(pid)
+            ),
+            "{what}'s threads were not all asleep behind its first output"
+        );
+    }
     let len = drain_until_end(report, pid, out, what);
     assert!(
         super::wait_for(|| !sched::is_thread_present(tid)),
@@ -324,7 +337,13 @@ fn rayons_parallel_sum_runs_on_every_online_core() {
         crate::testing::skip!(super::std_service::NO_STD_EXERCISER);
     };
     let mut got = [0u8; 256];
-    let len = run_as_process(image, "std_rayon", &mut got);
+    // The workers must be asleep when `main` returns: one that is ended while it runs is reaped at
+    // its own switch-out, and the reap of a member ended where it sleeps goes unproved.
+    let setup = Setup {
+        asleep_before_output: true,
+        ..Setup::default()
+    };
+    let len = run_as_process_with(image, "std_rayon", &mut got, &setup).len;
     let text = core::str::from_utf8(&got[..len]).unwrap_or("<not utf-8>");
     let online = u64::from(crate::smp::online_harts_mask().count_ones());
     let line = |key: &str| {
