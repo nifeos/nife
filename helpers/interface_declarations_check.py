@@ -84,9 +84,9 @@ OWED = {}
 
 # Interfaces folded into a module of `moho_abi` by ruling 03b (2026-12-01 UTC) of milestone 1129
 # (the combine review: each crate's interface against the best in its space), each mapped to the
-# crate it left. A fold keeps the crate's id, so while the old crate is still built, or the table's row still
-# names it, the module and the crate share one number and either name matches the row. An entry
-# leaves once nife no longer builds the crate and the row names the module.
+# crate it left. A fold keeps the crate's id, so while the old crate is still built, or the table's
+# row still names it, the module and the crate share one number and either name matches the row. An
+# entry leaves once nife no longer builds the crate and the row names the module.
 FOLDED = {
     'moho_abi::block_roster': 'block_roster_contract',
     'moho_abi::program_argument': 'program_argument_contract',
