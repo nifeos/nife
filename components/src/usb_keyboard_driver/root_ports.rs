@@ -213,8 +213,9 @@ impl Host {
         settled
     }
 
-    /// **Debounce one port** whose connect change just arrived, as Linux's hub driver does before
-    /// it resets a new device: `true` when its connection held for [`port::DEBOUNCE_STABLE_MILLISECONDS`]
+    /// **Debounce one port** whose connect change just arrived, as USB 2.0 section 7.1.7.3 asks of
+    /// the system before it resets a new device (TATTDB; OpenBSD's `uhub_port_connect` sleeps a fixed
+    /// `USB_PORT_POWERUP_DELAY` there instead): `true` when its connection held for [`port::DEBOUNCE_STABLE_MILLISECONDS`]
     /// and it is still connected. A bouncing plug is reset once it stops bouncing, not mid-bounce.
     pub(super) fn debounce(&self, n: PortNumber) -> bool {
         let only = |h: &Host| {

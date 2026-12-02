@@ -57,9 +57,10 @@ pub(crate) struct Found {
 }
 
 /// How many polls of the legacy semaphore before the firmware is declared to have kept the
-/// controller. Roughly a second on hardware, where each MMIO read is around a microsecond; the
-/// xHCI specification gives the BIOS no deadline, and Linux waits one second.
-const FIRMWARE_SPIN_BOUND: u32 = 1_000_000;
+/// controller. Roughly five seconds on hardware, where each MMIO read is around a microsecond; the
+/// xHCI specification gives the BIOS no deadline, and OpenBSD's `xhci_pci_takecontroller`
+/// (`sys/dev/pci/xhci_pci.c`) waits five seconds.
+const FIRMWARE_SPIN_BOUND: u32 = 5_000_000;
 
 /// **Find, take, window and confine the machine's xHCI controller.**
 pub fn bring_up() -> Result<Found, Absent> {
