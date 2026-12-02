@@ -19,8 +19,15 @@
 //! tables, thread control block, address-space root and mapping records of one address space, and
 //! the margin [`MARGIN_PAGES`]; `nifeos/record:notes/system-initializer/budgets.md` says how each was chosen.
 //!
-//! Debug images only, because a debug image is the largest and is what the suites spawn. A `std`
-//! program is built elsewhere and with its own region, so it is skipped.
+//! Debug images by default, because a debug image is the largest and is what the suites spawn. A
+//! `std` program is built elsewhere and with its own region, so it is skipped.
+//!
+//! **`--composed` measures a composed image instead** (milestone 909 (basalt composes the bootable
+//! image from its packages)): the programs in the archive `cargo xtask base-image <arch>` wrote
+//! under [`crate::base_image::composed_directory`], which came out of packages rather than this
+//! tree's `target/`. It builds nothing. Every program the table names must be in that archive, as
+//! every one must be built for the tree's check, so an image that lacks one is refused, naming it,
+//! rather than passed for a program it never saw.
 
 use std::collections::BTreeMap;
 
@@ -150,28 +157,76 @@ pub(crate) fn rows(
     Ok(out)
 }
 
-/// `cargo xtask region-check [--arch aarch64|riscv64|x86_64] [--no-build]`.
-pub(crate) fn region_check() -> bool {
-    let flags = [Flag::Value("--arch"), Flag::Switch("--no-build")];
-    let (arch, build) = match Words::of_this_run("region-check", &flags).and_then(|words| {
-        let arch = words
-            .arch()
-            .map_err(|why| format!("region-check: --arch {why}"))?;
-        Ok((arch.unwrap_or(Arch::Aarch64), !words.has("--no-build")))
-    }) {
-        Ok(read) => read,
-        Err(why) => {
-            eprintln!("{why}");
-            return false;
+/// **Where the measured programs come from**: this tree's build, or a composed image's archive.
+///
+/// Name: provisional, minted 2026-12-02 (UTC) by lane/909-region-check-on-composed-image.
+enum Source {
+    /// `target/<triple>/<profile>/<name>`, built first unless `--no-build`.
+    Tree { build: bool },
+    /// The archive `base-image` wrote for the architecture.
+    Composed,
+}
+
+/// **The words `region-check` reads**: the architecture and where the programs come from. A
+/// composed image is built by `base-image`, not here, so `--composed` with `--no-build` says
+/// nothing more and is refused as a contradiction nobody meant.
+fn read_words(words: &Words) -> Result<(Arch, Source), String> {
+    let arch = words
+        .arch()
+        .map_err(|why| format!("region-check: --arch {why}"))?
+        .unwrap_or(Arch::Aarch64);
+    let source = match (words.has("--composed"), words.has("--no-build")) {
+        (false, no_build) => Source::Tree { build: !no_build },
+        (true, false) => Source::Composed,
+        (true, true) => {
+            return Err(
+                "region-check: --composed builds nothing already; drop --no-build".to_string(),
+            );
         }
     };
+    Ok((arch, source))
+}
+
+/// **Each program's loaded pages, read from a composed archive.** A name the archive does not carry
+/// is left out, and [`rows`] then refuses the check naming it. A member that is not an ELF64 is an
+/// error, naming it.
+fn archive_sizes(archive: &[u8], names: &[&str]) -> Result<BTreeMap<String, u64>, String> {
+    let fs =
+        nifefs::Fs::parse(archive).map_err(|e| format!("the archive does not parse: {e:?}"))?;
+    let mut sizes = BTreeMap::new();
+    for name in names {
+        if let Some(bytes) = fs.read(name) {
+            sizes.insert(
+                name.to_string(),
+                loaded_pages(bytes).map_err(|why| format!("{name} in the archive: {why}"))?,
+            );
+        }
+    }
+    Ok(sizes)
+}
+
+/// `cargo xtask region-check [--arch aarch64|riscv64|x86_64] [--no-build | --composed]`.
+pub(crate) fn region_check() -> bool {
+    let flags = [
+        Flag::Value("--arch"),
+        Flag::Switch("--no-build"),
+        Flag::Switch("--composed"),
+    ];
+    let (arch, source) =
+        match Words::of_this_run("region-check", &flags).and_then(|words| read_words(&words)) {
+            Ok(read) => read,
+            Err(why) => {
+                eprintln!("{why}");
+                return false;
+            }
+        };
     let target = match arch {
         Arch::Aarch64 => TARGET,
         Arch::Riscv64 => RISCV64_TARGET,
         Arch::X86_64 => X86_TARGET,
     };
     let arch = arch.name();
-    if build && !crate::archive::build_programs(target) {
+    if matches!(source, Source::Tree { build: true }) && !crate::archive::build_programs(target) {
         eprintln!("region-check: building the programs failed");
         return false;
     }
@@ -191,24 +246,49 @@ pub(crate) fn region_check() -> bool {
             return false;
         }
     };
-    let mut sizes = BTreeMap::new();
     let mut names: Vec<&str> = Program::ALL.iter().map(|p| p.name()).collect();
     names.push(CARETAKER);
-    for name in names {
-        let path = workspace_root().join(format!("target/{target}/{}/{name}", profile_dir()));
-        let measured = std::fs::read(&path)
-            .map_err(|e| format!("cannot read {}: {e}", path.display()))
-            .and_then(|bytes| loaded_pages(&bytes));
-        // A `std` program is built elsewhere and has no image here; `rows` skips it, and
-        // reports any native program that is missing.
-        if let Ok(pages) = measured {
-            sizes.insert(name.to_string(), pages);
+    let (sizes, measured_from) = match source {
+        Source::Tree { .. } => {
+            let mut sizes = BTreeMap::new();
+            for name in names {
+                let path =
+                    workspace_root().join(format!("target/{target}/{}/{name}", profile_dir()));
+                let measured = std::fs::read(&path)
+                    .map_err(|e| format!("cannot read {}: {e}", path.display()))
+                    .and_then(|bytes| loaded_pages(&bytes));
+                // A `std` program is built elsewhere and has no image here; `rows` skips it, and
+                // reports any native program that is missing.
+                if let Ok(pages) = measured {
+                    sizes.insert(name.to_string(), pages);
+                }
+            }
+            (sizes, "this tree's build".to_string())
         }
-    }
+        Source::Composed => {
+            let path = crate::base_image::composed_directory(arch).join("initrd.img");
+            let read = std::fs::read(&path)
+                .map_err(|e| {
+                    format!(
+                        "--composed, and {} cannot be read ({e}); `cargo xtask base-image {arch}` \
+                         writes it",
+                        path.display()
+                    )
+                })
+                .and_then(|archive| archive_sizes(&archive, &names));
+            match read {
+                Ok(sizes) => (sizes, format!("the composed archive {}", path.display())),
+                Err(why) => {
+                    eprintln!("region-check: {why}");
+                    return false;
+                }
+            }
+        }
+    };
     let table = match rows(&sizes, child_stack, caretaker_stack) {
         Ok(t) => t,
         Err(e) => {
-            eprintln!("region-check: {e}");
+            eprintln!("region-check: {e} in {measured_from}");
             return false;
         }
     };
@@ -230,7 +310,8 @@ pub(crate) fn region_check() -> bool {
         );
     } else {
         println!(
-            "region-check: PASS ({arch}, {} programs, margin {MARGIN_PAGES} pages)",
+            "region-check: PASS ({arch}, {} programs from {measured_from}, margin {MARGIN_PAGES} \
+             pages)",
             table.len()
         );
     }
@@ -273,5 +354,31 @@ mod tests {
     #[test]
     fn a_missing_image_is_an_error_not_a_pass() {
         assert!(rows(&BTreeMap::new(), 12, 4).is_err());
+    }
+
+    /// A composed archive is measured member by member, and a name it does not carry is left out
+    /// for `rows` to refuse rather than counted as fitting.
+    #[test]
+    fn a_composed_archive_is_measured_from_its_members() {
+        let elf = std::fs::read(std::env::current_exe().expect("this test's own path"))
+            .expect("this test's own ELF");
+        let pages = loaded_pages(&elf).expect("the test binary is an ELF64");
+        let entries: [(&str, &[u8]); 2] = [("date", &elf), ("notes", b"not an elf")];
+        let mut image = vec![0u8; nifefs::image_size(&entries)];
+        let used = nifefs::write_image(&entries, &mut image).expect("the archive is written");
+        image.truncate(used);
+        let sizes = archive_sizes(&image, &["date", "top"]).expect("date is measured");
+        assert_eq!(sizes.get("date"), Some(&pages));
+        assert_eq!(
+            sizes.get("top"),
+            None,
+            "a program the archive lacks is not invented"
+        );
+        let why = archive_sizes(&image, &["notes"]).unwrap_err();
+        assert!(
+            why.starts_with("notes in the archive: not an ELF64"),
+            "{why}"
+        );
+        assert!(archive_sizes(b"not an archive", &["date"]).is_err());
     }
 }

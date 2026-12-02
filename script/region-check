@@ -10,6 +10,12 @@
 #     script/region-check                      # aarch64
 #     script/region-check --arch x86_64
 #     script/region-check --no-build           # measure what target/ already holds
+#     script/region-check --composed           # measure the archive `cargo xtask base-image` wrote
+#
+# `--composed` builds nothing: it reads each program out of the archive `cargo xtask base-image
+# <arch>` composed from packages (target/base-image-<arch>/initrd.img), so the programs measured are
+# the ones that image boots, and refuses the check when that archive lacks one. The flag is a
+# provisional name (2026-12-02 UTC, lane/909-region-check-on-composed-image).
 #
 # Name: provisional (2026-11-14, lane program-region-size-check). The family's `-check` suffix is
 # the pass/fail gate's.
