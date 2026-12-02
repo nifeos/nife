@@ -531,8 +531,9 @@ pub fn take_completion(
 /// keeps completing commands but reports a stale head would free no slot, and after `entries - 1`
 /// commands [`SubmissionQueue::push`] would have nothing to hand out. A completion is itself the
 /// proof of consumption: the controller fetched the command before it completed it, and it fetches
-/// in order, so every slot up to the tail is consumed once the newest command completes. The head
-/// then moves to the tail. FreeBSD's `nvme_qpair.c` and OpenBSD's `nvme.c` likewise never wait on
+/// in order, so every slot up to the tail is consumed once the newest command completes, and a
+/// conforming controller's reported head, taken when it posted the completion, is already past
+/// that command. The head then moves to the tail. FreeBSD's `nvme_qpair.c` and OpenBSD's `nvme.c` likewise never wait on
 /// the reported head before reusing a slot: a slot comes free when its command completes, through
 /// FreeBSD's trackers and OpenBSD's command control blocks, each fewer than the ring's entries.
 ///
@@ -549,6 +550,31 @@ pub fn record_newest_completed(
     queue.record_head(reported_head)?;
     // Forward from the head and not past the tail, so `record_head` accepts it.
     queue.record_head(queue.tail())
+}
+
+/// **The data plane's refusal when its I/O submission ring has no free slot**, answered `EAGAIN`
+/// (11) by [`refusal_word`] so the client may ask again. A completion's status field is 15 bits,
+/// so no controller status can take this value, nor [`u16::MAX`], the refusal for a completion
+/// that never arrived or broke the protocol.
+///
+/// Name: provisional, minted 2026-12-02 (UTC) by lane maintainer/nvme-full-submission-ring-bugs.
+pub const SUBMISSION_RING_FULL: u16 = u16::MAX - 1;
+
+// No 15-bit controller status can be the busy refusal.
+const _: () = assert!(SUBMISSION_RING_FULL > 0x7FFF);
+
+/// **The data plane's reply word for a refused command**: `EAGAIN` (11) for
+/// [`SUBMISSION_RING_FULL`], so the client may ask again, and `EIO` (5) for anything else the
+/// device or the protocol refused.
+///
+/// Name: provisional, minted 2026-12-02 (UTC) by lane maintainer/nvme-full-submission-ring-bugs.
+#[must_use]
+pub fn refusal_word(status: u16) -> i64 {
+    if status == SUBMISSION_RING_FULL {
+        file_system_contract::error::word(11) // EAGAIN
+    } else {
+        file_system_contract::error::word(5) // EIO
+    }
 }
 
 #[cfg(kani)]
@@ -589,8 +615,8 @@ mod tests {
         }
     }
 
-    /// A full ring refuses the next command without changing, which the drivers answer as busy;
-    /// the newest command's completion then frees every slot, and the next push succeeds.
+    /// A full ring refuses the next command without changing, and the newest command's completion
+    /// then frees every slot, so the next push succeeds.
     #[test]
     fn a_full_ring_refuses_and_recovers_on_the_next_completion() {
         let mut queue = SubmissionQueue::new(4);
@@ -618,6 +644,19 @@ mod tests {
         for impossible in [2, 3, 9] {
             assert!(record_newest_completed(&mut queue, impossible).is_err());
             assert_eq!((queue.head(), queue.tail()), (0, 1));
+        }
+    }
+
+    /// A full ring is answered `EAGAIN`, so the client may ask again; a controller status, a
+    /// completion that never arrived and a protocol violation are all `EIO`.
+    #[test]
+    fn only_a_full_ring_is_answered_busy() {
+        assert_eq!(
+            refusal_word(SUBMISSION_RING_FULL),
+            file_system_contract::error::word(11)
+        );
+        for status in [1, 0x7FFF, u16::MAX] {
+            assert_eq!(refusal_word(status), file_system_contract::error::word(5));
         }
     }
 

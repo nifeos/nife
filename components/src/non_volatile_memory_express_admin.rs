@@ -21,6 +21,9 @@
 //! - It polls: no interrupt vector, and nothing would confine one aimed from userspace (§86).
 //! - Without an IOMMU nothing bounds the queues it creates; nife trusts it there (§86).
 //! - A refused bring-up exits without resetting the controller.
+//! - An admin completion that arrives after its command timed out puts every later completion one
+//!   command behind, so each is refused as a timeout and the admin ring fills; then every
+//!   `QUEUE_PAIR` request is refused, and only a controller reset, which nothing performs, recovers.
 //!
 //! Name: provisional, minted 2026-11-10 (UTC) by lane/1062-nvme-admin-plane-in-userspace, for the
 //! module and its file. `non_volatile_memory_express_admin` as a program name is 33 bytes, past the
@@ -153,8 +156,8 @@ impl Controller {
         let expect_cid = (cmd.0[0] >> 16) as u16;
         let queues = mapped(&ADMIN_QUEUES);
         // One command in flight frees its slot when it completes, so a full ring means the
-        // commands in it never completed: refused as the completion timeout it is, never a trap.
-        // Only a controller reset frees the admin ring after that.
+        // commands in it never completed or never matched: refused as the completion timeout it
+        // is, never a trap. Only a controller reset frees the admin ring after that (BUGS).
         let Some(slot) = self.admin_sq.push() else {
             return Err(BringUpError::CompletionTimeout);
         };

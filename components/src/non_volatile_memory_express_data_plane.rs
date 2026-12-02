@@ -33,8 +33,8 @@
 
 use driver_process_contract::non_volatile_memory_express::{
     DATA_PLANE_KIND, DATA_PLANE_PAGES, DISK_TREE_WINDOW, DOORBELL_KIND, FIRST_TRANSFER_PAGE,
-    Handoff, IO_COMPLETION_QUEUE_PAGE, IO_SUBMISSION_QUEUE_PAGE, QUEUE_PAIR, client_window,
-    data_plane_slots, record_newest_completed, take_completion,
+    Handoff, IO_COMPLETION_QUEUE_PAGE, IO_SUBMISSION_QUEUE_PAGE, QUEUE_PAIR, SUBMISSION_RING_FULL,
+    client_window, data_plane_slots, record_newest_completed, refusal_word, take_completion,
 };
 use file_system_contract::block;
 use non_volatile_memory_express::{
@@ -90,14 +90,6 @@ fn mapped(window: &StartupWindow) -> MappedWindow {
     // window for the life of the process, which is what `MappedWindow::new` asks.
     unsafe { MappedWindow::new(window.virtual_address(), window.length_bytes()) }
 }
-
-/// **[`Plane::transact`]'s refusal when the I/O submission ring has no free slot**, answered
-/// `EAGAIN` (11) so the client may ask again. A completion's status field is 15 bits, so no
-/// controller status can take this value, nor [`u16::MAX`], the refusal for a completion that
-/// never arrived or broke the protocol.
-///
-/// Name: provisional, minted 2026-12-02 (UTC) by lane maintainer/nvme-full-submission-ring-bugs.
-const SUBMISSION_RING_FULL: u16 = u16::MAX - 1;
 
 /// The bring-up step words this server reports on its readiness endpoint, in the `0xDEAD_..`
 /// shape `entropy_contract::bring_up_failure` established, so a boot transcript reads the same way
@@ -157,9 +149,10 @@ impl Plane {
         let expect_cid = (cmd.0[0] >> 16) as u16;
 
         // One command in flight frees its slot when it completes, so a full ring means the
-        // commands in it never completed and the admin process could not renew the pair after
-        // each. Ask again here, since no later failure would; while it still cannot, the ring
-        // stays full and the request is busy, which the client may retry.
+        // commands in it never completed, or completed against the protocol, and the admin process
+        // could not renew the pair after each. Ask again here, since no later failure would; while
+        // it still cannot, the ring stays full and every request is busy, which the client may
+        // retry but which lasts as long as the admin process cannot create a pair.
         let slot = match self.sq.push() {
             Some(slot) => slot,
             None => match self.renew_queue_pair().then(|| self.sq.push()).flatten() {
@@ -415,23 +408,11 @@ fn run_dma_escape(plane: &mut Plane, victim: u64) -> ! {
         plane.transact(Command::write(cid, NSID, 0, blocks, pages))
     };
     // Word 1 the read-escape status, word 2 the write-escape status: each an Err from a confined
-    // controller (its status, or u16::MAX for no completion), and for the transcript only. The
+    // controller (its status, `SUBMISSION_RING_FULL` for a full ring, or u16::MAX for no completion), and for the transcript only. The
     // kernel test's proof is the IOMMU fault and the untouched canary.
     let code = |r: Result<(), u16>| r.err().unwrap_or(0) as u64;
     send(READY, code(rd), code(wr), 0);
     exit();
-}
-
-/// **The reply word for a refused command**: `EAGAIN` (11) for [`SUBMISSION_RING_FULL`], so the
-/// client may ask again, and `EIO` (5) for anything else the device or the protocol refused.
-///
-/// Name: provisional, minted 2026-12-02 (UTC) by lane maintainer/nvme-full-submission-ring-bugs.
-fn refusal_word(status: u16) -> i64 {
-    if status == SUBMISSION_RING_FULL {
-        file_system_contract::error::word(11) // EAGAIN
-    } else {
-        file_system_contract::error::word(5) // EIO
-    }
 }
 
 /// `count` contiguous blocks, one command each. See this module's `BUGS` for why it is not one
