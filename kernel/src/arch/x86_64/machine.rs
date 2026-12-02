@@ -121,7 +121,8 @@ pub(crate) fn attach_screen(at: usize) -> Option<(Framebuffer, u32, u32)> {
 
 /// **The screen the boot command line describes, with the bytes it spans, when the boot map
 /// reaches all of them.** `None` when the line has no usable `screen=` token
-/// (`Framebuffer::parse`, `Framebuffer::span`) or the screen ends past the boot map. In the second
+/// (`Framebuffer::parse`, which already refuses one with no span) or the screen ends past the boot
+/// map. In the second
 /// case this prints a line naming the framebuffer, and the boot goes on with only the serial
 /// console. `attach_screen` gets its screen from this function, so the check and the parse are
 /// one step.
