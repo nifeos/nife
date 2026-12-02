@@ -282,7 +282,7 @@ fn print_slot(slot: &Slot) {
     if BusWidth::from_lines(slot.bus_width).is_none() {
         say!(
             slot,
-            "bus-width {} is not 1, 4 or 8 lines: identifying at one line",
+            "bus-width {} is not 1, 4 or 8 lines: running the card at one line",
             slot.bus_width
         );
     }

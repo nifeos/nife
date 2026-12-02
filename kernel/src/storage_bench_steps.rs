@@ -21,7 +21,7 @@ use master_boot_record::MasterBootRecord;
 
 /// The slot's widest bus, from the device tree's `bus-width` for it. A count no card bus has is
 /// taken as one line, the width every card is identified at; the bench's transcript says so when
-/// that happens. (Before the driver took a `BusWidth`, any count of four or more meant four lines.)
+/// that happens.
 fn maximum_bus_width(lines: u8) -> BusWidth {
     BusWidth::from_lines(lines).unwrap_or(BusWidth::One)
 }
