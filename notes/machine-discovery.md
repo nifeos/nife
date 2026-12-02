@@ -86,18 +86,13 @@ its `cpu@` node. The PLIC itself is found by binding, never by label: QEMU names
 `plic@c000000` and the JH7110 `interrupt-controller@c000000`.
 
 The binding strings differ by machine. QEMU `virt` lists `sifive,plic-1.0.0` and `riscv,plic0`. The
-VisionFive 2's U-Boot control DTB lists only `riscv,plic0`. The TH1520 lists `thead,th1520-plic` and
-`thead,c900-plic`, as the fixture `tests/fixtures/th1520.dts` of `crates/machine_discovery` records;
-no BSD driver or public TH1520 manual names the first. The parser binds the second, the string
-OpenBSD (`sys/arch/riscv64/dev/plic.c` 1.13, `plic_match`), FreeBSD (`sys/riscv/riscv/plic.c`,
-`compat_data`) and OpenSBI (`lib/utils/irqchip/fdt_irqchip_plic.c`) all match. Its PLIC has the
-standard register layout and two quirks that are firmware's or a driver's, not this parser's. M-mode
-must set bit 0 of the control word at `0x1f_fffc` before S-mode may touch the PLIC, which OpenSBI
-does (`PLIC_FLAG_THEAD_DELEGATION` and `THEAD_PLIC_CTRL_REG` in `lib/utils/irqchip/plic.c`). And an
-edge source must be completed before it is handled, or the next edge is lost. The RISC-V PLIC
-specification 1.0.0 ("Interrupt Gateways") lets a gateway ignore further edges between forwarding a
-request and receiving its completion. FreeBSD's `plic.c` names the T-Head C900 PLIC among those that
-need the flow reordered for that reason, and refuses edge-triggered sources until it does.
+VisionFive 2's U-Boot control DTB lists only `riscv,plic0`. The TH1520 lists `thead,th1520-plic`,
+which no BSD or public manual names, and `thead,c900-plic`, which the parser binds, as OpenBSD's and
+FreeBSD's `plic.c` do. Its PLIC has the standard layout and two quirks for firmware or a driver, not
+this parser. M-mode must set bit 0 of the control word at `0x1f_fffc` before S-mode may touch the
+PLIC, which OpenSBI does (`PLIC_FLAG_THEAD_DELEGATION`). And an edge source must be completed before
+it is handled, or the next edge is lost: a PLIC gateway may ignore edges until the completion
+(RISC-V PLIC specification), and FreeBSD's `plic.c` names the C900 among those.
 
 ## The GIC
 
@@ -119,27 +114,19 @@ QEMU 11.1.1 writes the two bindings this way (`dumpdtb`, both versions of `virt`
 
 `ID_AA64PFR0_EL1.GIC` is not one of the facts. QEMU under Hypervisor.framework on an Apple core
 reports `ID_AA64PFR0_EL1` as `0x1101000010110011`, whose `GIC` field (bits 27:24) is zero, while
-QEMU emulates the GICv3 system registers perfectly well behind it. The field describes the
-physical core, which has Apple's AIC rather than a GIC, and the hypervisor does not rewrite it.
-Like FreeBSD's GICv3 driver (`sys/arm64/arm64/gic_v3.c`, `gic_v3_cpu_enable_sre`), the kernel's
-CPU-interface bring-up sets `ICC_SRE_EL1.SRE` and reads it back, panicking if it will not stick:
-the Arm GIC architecture specification (IHI 0069, the `ICC_SRE_EL1` description) lets a higher
-exception level hold the bit at zero. The field is still the guard at EL2 (`boot.s`), where the
-question is whether the registers exist to be touched at all.
+QEMU still emulates the GICv3 system registers. The field describes the physical core, which has
+Apple's AIC, and the hypervisor leaves it. Like FreeBSD's `gic_v3_cpu_enable_sre`, the kernel's
+CPU-interface bring-up sets `ICC_SRE_EL1.SRE` and reads it back, panicking if it will not stick. The
+field is still the guard at EL2 (`boot.s`), where the question is whether the registers exist to be
+touched at all.
 
-The kernel asks this question only on aarch64. On RISC-V a node named `interrupt-controller@...`
-is the PLIC, and each `cpu@` node has a `riscv,cpu-intc` child. How the kernel drives each version
-is in [interrupts.md](https://github.com/nifeos/record/blob/main/notes/interrupts.md). The binding allows several redistributor regions
+The kernel asks this question only on aarch64; RISC-V has the PLIC above. How the kernel drives
+each version is in [interrupts.md](https://github.com/nifeos/record/blob/main/notes/interrupts.md). The binding allows several redistributor regions
 (`#redistributor-regions`) for machines whose frames are not contiguous; QEMU `virt` needs a second
 only past 123 cores, and the kernel's `cpu::MAXIMUM_CPUS` is eight, so the decoder refuses more than
 one. The GICv2 binding list holds three strings (`arm,gic-400`, `arm,cortex-a15-gic`,
-`arm,cortex-a7-gic`) of the four in OpenBSD's arm64 `ampintc_compatibles`
-(`sys/arch/arm64/dev/ampintc.c` 1.35). It leaves out `arm,cortex-a9-gic`, the controller built
-into the 32-bit Cortex-A9. FreeBSD's `sys/arm/arm/gic_fdt.c` matches the same four plus `arm,gic`
-and `arm,arm11mp-gic`, which it shares with 32-bit Arm. Neither BSD matches `qcom,msm-qgic2`,
-which some Qualcomm arm64 trees state, and neither does this parser. The GICv3 list is
-`arm,gic-v3`. OpenBSD's `agintc_compatibles` (`sys/arch/arm64/dev/agintc.c` 1.68) also lists
-`arm,gic-v4`; this parser does not, because a GICv4 states `arm,gic-v3` as well.
+`arm,cortex-a7-gic`) of the four in OpenBSD's arm64 `ampintc.c`, leaving out the 32-bit Cortex-A9's
+and, as OpenBSD does, `qcom,msm-qgic2`.
 
 ## The screen token
 
