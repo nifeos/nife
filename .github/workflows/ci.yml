@@ -2442,7 +2442,7 @@ jobs:
               "$ORACLE_BIN/ext4_oracle" "$RUNNER_TEMP/ext4-oracle" \
               --server "$ORACLE_BIN/ext4_oracle_server"
       # The kernel read oracle: heavy, so a merge group, `main` and the `full-ci` label run it.
-      - if: steps.merge-group-gate.outputs.skip != 'true' && steps.scope.outputs.skip != 'true' && matrix.arch == 'x86_64' && (github.event_name == 'merge_group' || github.event_name == 'push' || needs.gate.outputs.heavy != 'false')
+      - if: steps.merge-group-gate.outputs.skip != 'true' && steps.scope.outputs.skip != 'true' && matrix.arch == 'x86_64'
         name: Read the corpus with the runner's Linux kernel under KVM and compare it with debugfs
         run: |
           started=$(date +%s)
