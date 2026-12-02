@@ -4,12 +4,18 @@
 //! timing arithmetic, and the device-tree query that finds it and its clocks. The volatile shell is
 //! `kernel/src/drivers/jh7110_watchdog.rs`, which walks these sequences and does nothing else.
 //!
-//! The block is SP805-like: its registers follow the layout of Arm's SP805 watchdog (Arm DDI 0270),
-//! which it resembles and is not shown to be. It counts down twice before it resets, so
-//! [`load_for`] halves the time asked for. Writes are refused until [`UNLOCK_KEY`] is in [`LOCK`], so each sequence
-//! unlocks first and locks last. Sources: Linux's `drivers/watchdog/starfive-wdt.c` and
-//! `StarFive`'s U-Boot `jh7110.dtsi`, read 2026-10-20 (UTC). See `nifeos/record:notes/jh7110-watchdog.md`, which
-//! lists every source and what it gave.
+//! The block resembles Arm's PrimeCell watchdog module, part `SP805`, whose technical reference
+//! manual is Arm document `DDI 0270`: its registers follow that part's layout, though it is not
+//! shown to be that part. It counts down twice before it resets, so [`load_for`] halves the time
+//! asked for. Writes are refused until [`UNLOCK_KEY`] is in [`LOCK`], so each sequence unlocks
+//! first and locks last. Sources: NetBSD's `sys/arch/riscv/starfive/jh7110_wdt.c`
+//! (revision 1.1, commit `b5c3b752fddf`) for the offsets, the control bits and the three
+//! sequences; Arm's `DDI 0270` for what each `SP805` register does; NetBSD's
+//! `sys/arch/riscv/starfive/jh7110_clkc.c` (revision 1.8, commit `f8eb5459e242`) for the core
+//! clock's parent and the clock numbers; the JH7110 technical reference manual (`StarFive`
+//! document `JH7110-TRMEN-001`, preliminary version 2) for the clock's rate and the reset numbers;
+//! and `StarFive`'s U-Boot `jh7110.dtsi` for the vendor binding. OpenBSD has no driver for this
+//! block.
 
 //! # BUGS
 //!
@@ -17,9 +23,8 @@
 //!   card boot is unseen. QEMU has no model of this block, so only a board tests the reset.
 //! - No reset-cause register is known, so a second boot cannot say the watchdog ended the first.
 //! - The core clock's rate is the clock driver's, not the tree's; [`rate_agrees`] checks it.
-//! - `StarFive`'s vendor driver comments `WDOGCONTROL` bit 0 as reset enable and bit 1 as interrupt
-//!   and counter enable, the reverse of [`CONTROL_ENABLE`] and [`CONTROL_RESET_ENABLE`], which follow
-//!   mainline Linux and the bench. The bench ran only the order given here; nothing reconciles the two.
+//! - [`pet_sequence`] has not run on a board: the bench run above did not exercise it. It relies on
+//!   `SP805`'s reload when [`INTERRUPT_CLEAR`] is written, as NetBSD's `jh7110_wdt_tickle` does.
 //!
 //! Name: provisional (milestone 593's lane, 2026-10-20 UTC). calef names crates.
 
@@ -41,31 +46,31 @@ pub const CONTROL: usize = 0x008;
 ///
 /// Name: provisional, minted 2026-10-20 (UTC) by milestone/593-radon-watchdog.
 pub const INTERRUPT_CLEAR: usize = 0x00c;
-/// `WDOGIMS`: nonzero while the first expiry's interrupt is raised, so the next zero resets. The
-/// name is `StarFive`'s vendor driver's (`JH7110_WDOGIMS`, `drivers/watchdog/starfive-wdt.c` in
-/// `starfive-tech/linux` at commit `54b09736222d`, branch `JH7110_VisionFive2_6.1.y_devel`, fetched
-/// 2026-11-01 UTC; its `JH7110_VisionFive2_devel` branch agrees); OpenBSD and
-/// FreeBSD define no register here. Arm's SP805 manual calls offset `0x014` `WDOGMIS`, and
-/// mainline Linux's `starfive-wdt.c` calls it `STARFIVE_WDT_JH7110_IMS`.
+/// `WDOGMIS`: nonzero while the first expiry's interrupt is raised, so the next zero resets. Arm's
+/// `SP805` manual calls offset `0x014` `WDOGMIS`, the masked interrupt status, and NetBSD's
+/// `jh7110_wdt.c` calls it `JH7110_WDT_MIS`.
 ///
-/// Name: provisional, minted 2026-10-20 (UTC) by milestone/593-radon-watchdog; renamed 2026-11-01
-/// (UTC) by `lane/citation-fixes-from-the-audit` from `INTERRUPT_STATUS`. Ruled 2026-11-01 (UTC):
-/// the register takes its name from the first source that confirms it.
+/// Name: provisional, minted 2026-10-20 (UTC) by milestone/593-radon-watchdog. Ruled 2026-11-01
+/// (UTC): the register takes its name from the first source that confirms it, which is Arm's
+/// `SP805` manual.
 #[doc(alias = "interrupt status")]
-pub const WDOGIMS: usize = 0x014;
+#[doc(alias = "masked interrupt status")]
+pub const WDOGMIS: usize = 0x014;
 /// `WDOGLOCK`: [`UNLOCK_KEY`] opens every other register to writes; anything else closes them.
 ///
 /// Name: provisional, minted 2026-10-20 (UTC) by milestone/593-radon-watchdog.
 pub const LOCK: usize = 0xc00;
-/// The unlock key of the SP805 layout (Arm DDI 0270), which this block shares.
+/// The unlock key of the `SP805` layout (Arm `DDI 0270`), which this block shares.
 ///
 /// Name: provisional, minted 2026-10-20 (UTC) by milestone/593-radon-watchdog.
 pub const UNLOCK_KEY: u32 = 0x1acc_e551;
-/// Bit 0 of [`CONTROL`]: the counter runs and its interrupt is live.
+/// Bit 0 of [`CONTROL`]: the counter runs and its interrupt is live. `SP805`'s `INTEN`, NetBSD's
+/// `JH7110_WDT_CONTROL_INTEN`.
 ///
 /// Name: provisional, minted 2026-10-20 (UTC) by milestone/593-radon-watchdog.
 pub const CONTROL_ENABLE: u32 = 0b01;
-/// Bit 1 of [`CONTROL`]: the second expiry asserts reset. Linux's `STARFIVE_WDT_JH7110_RST_EN_SHIFT`.
+/// Bit 1 of [`CONTROL`]: the second expiry asserts reset. `SP805`'s `RESEN`, NetBSD's
+/// `JH7110_WDT_CONTROL_RESEN`.
 ///
 /// Name: provisional, minted 2026-10-20 (UTC) by milestone/593-radon-watchdog.
 pub const CONTROL_RESET_ENABLE: u32 = 1 << 1;
@@ -76,13 +81,16 @@ pub const CONTROL_RESET_ENABLE: u32 = 1 << 1;
 /// Name: provisional, minted 2026-10-20 (UTC) by milestone/593-radon-watchdog.
 pub const WINDOW_USED: u64 = 0x1000;
 
-/// `wdt_core`'s rate: the 24 MHz oscillator it gates (Linux's `JH71X0_GATE(JH7110_SYSCLK_WDT_CORE,
-/// "wdt_core", 0, JH7110_SYSCLK_OSC)`).
+/// `wdt_core`'s rate: the 24 megahertz oscillator it gates. NetBSD's `jh7110_clkc.c` declares
+/// `wdt_core` a gate whose parent is `osc`; the technical reference manual's `SYS CRG` table 124
+/// (`Clock WDT`, offset `0x1ec`) gives it only a gate bit and no divider, and its `System PLL`
+/// section gives the crystal reference as 24 megahertz.
 ///
 /// Name: provisional, minted 2026-10-20 (UTC) by milestone/593-radon-watchdog.
 pub const CORE_CLOCK_HERTZ: u64 = 24_000_000;
 
-/// Mainline's binding, `watchdog@13070000`.
+/// The binding NetBSD's `jh7110_wdt.c` matches (its `compat_data`). The block's 64 KiB window is
+/// at `0x1307_0000`, the `WDT` row of the technical reference manual's system memory map.
 ///
 /// Name: provisional, minted 2026-10-20 (UTC) by milestone/593-radon-watchdog.
 pub const COMPATIBLE_MAINLINE: &[u8] = b"starfive,jh7110-wdt";
@@ -133,10 +141,10 @@ const CLEAR_INTERRUPT: Access = Access::Write {
     value: 1,
 };
 
-/// **Arm the watchdog with `load`**, Linux's `starfive_wdt_start` with the count set inside it:
-/// stop it first so a timer firmware left running cannot expire mid-sequence, enable the reset,
-/// clear a stale interrupt (which would otherwise make the next zero the resetting one), load the
-/// count, and only then start it.
+/// **Arm the watchdog with `load`**, NetBSD's `jh7110_wdt_start`: stop it first so a timer
+/// firmware left running cannot expire mid-sequence, enable the reset, clear a stale interrupt
+/// (which would otherwise make the next zero the resetting one), load the count, and only then
+/// start it.
 ///
 /// Name: provisional, minted 2026-10-20 (UTC) by milestone/593-radon-watchdog.
 #[must_use]
@@ -164,24 +172,17 @@ pub const fn arm_sequence(load: u32) -> [Access; 7] {
     ]
 }
 
-/// **Pet it**, Linux's `starfive_wdt_keepalive`: clear the interrupt, which reloads the counter
-/// and drops a first expiry, then write the count back as Linux does.
+/// **Pet it**, NetBSD's `jh7110_wdt_tickle`: clear the interrupt. `SP805` reloads the counter from
+/// [`LOAD`] on any write to `WDOGINTCLR`, and the clear drops a first expiry, so nothing else is
+/// written.
 ///
 /// Name: provisional, minted 2026-10-20 (UTC) by milestone/593-radon-watchdog.
 #[must_use]
-pub const fn pet_sequence(load: u32) -> [Access; 4] {
-    [
-        UNLOCK,
-        CLEAR_INTERRUPT,
-        Access::Write {
-            offset: LOAD,
-            value: load,
-        },
-        RELOCK,
-    ]
+pub const fn pet_sequence() -> [Access; 3] {
+    [UNLOCK, CLEAR_INTERRUPT, RELOCK]
 }
 
-/// **Stop it**, Linux's `starfive_wdt_stop`: the counter halts and neither expiry can happen.
+/// **Stop it**, NetBSD's `jh7110_wdt_stop`: the counter halts and neither expiry can happen.
 ///
 /// Name: provisional, minted 2026-10-20 (UTC) by milestone/593-radon-watchdog.
 #[must_use]
@@ -274,7 +275,7 @@ pub struct Discovered {
     pub clocks_and_resets: DevicePlan,
 }
 
-/// **Find the JH7110 watchdog in `tree`**, mainline's binding first, then the vendor's. `None`
+/// **Find the JH7110 watchdog in `tree`**, the upstream binding first, then the vendor's. `None`
 /// when the tree names neither, or names one with no `reg` or with `clocks` or `resets` that
 /// `jh7110_clock_and_reset` refuses: there is no constant to fall back on, because a watchdog
 /// nobody described is not one to arm.
