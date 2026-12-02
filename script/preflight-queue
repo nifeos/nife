@@ -395,6 +395,12 @@ if any(n.startswith("lint itself (") for n in with_pr | without):
     cannot_tell("the lint did not run to a section list (%s)" % "; ".join(sorted(with_pr | without)))
 # A section red on the stack already counts as the pull request's too when its text changed.
 bodies_with, bodies_without = section_bodies(out), section_bodies(out_without)
+unread = sorted(n for n in with_pr & without if n not in bodies_with or n not in bodies_without)
+if unread:
+    # The lint names this section differently from its `==>` header (the record lists ids), so
+    # whether the pull request changed it cannot be read: not an exit 3.
+    cannot_tell("lint is red without #%d too in %s, and the text of that red cannot be read to compare"
+                % (PR, "; ".join(unread)))
 added = sorted((with_pr - without) |
                {n for n in with_pr & without if bodies_with.get(n) != bodies_without.get(n)})
 if not added:

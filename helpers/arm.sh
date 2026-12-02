@@ -45,9 +45,10 @@
 # other than 0 and 1: the queue could not be read, the head could not be fetched or merged, the
 # repository is unknown) this refuses, says why and exits 1, and `--despite-conflict` does not
 # override it: that flag covers a conflict the check found, never a check that could not tell.
-# The check fetches heads from the URL of the repository `-R` names (the checkout's `origin` URL
-# with that repository in place of its own), so it works from a checkout of another repository.
-# The lint over the queue, below, is parallel: its exit 2 (or any exit other than 0, 1 and 3: the
+# The conflict check fetches heads from the URL of the repository `-R` names (the checkout's
+# `origin` URL with that repository in place of its own), so it works from a checkout of another
+# repository. The lint over the queue, below, lints the current checkout's tree, so for a `-R`
+# repository with a merge queue run arm.sh from a checkout of it; it is parallel: its exit 2 (or any exit other than 0, 1 and 3: the
 # lint could not be run, or passed its bound) refuses as well, and `--despite-lint` does not
 # override it. Provisional flag name.
 #
@@ -311,7 +312,7 @@ $report
 	;;
 *)
 	printf '%s\n' "$report" >&2
-	echo "$me: NOT ARMED. the queue conflict check could not tell (exit $verdict), so whether #$pr conflicts with the merge queue is unknown (see the report above), and arming it unchecked could put a conflict in the queue. Fix what the report names and arm again (from a checkout of this repository, since the check fetches the head from its origin). --despite-conflict does not cover this: it overrides a conflict the check found, not a check that could not tell." >&2
+	echo "$me: NOT ARMED. the queue conflict check could not tell (exit $verdict), so whether #$pr conflicts with the merge queue is unknown (see the report above), and arming it unchecked could put a conflict in the queue. Fix what the report names and arm again. --despite-conflict does not cover this: it overrides a conflict the check found, not a check that could not tell." >&2
 	exit 1
 	;;
 esac
@@ -333,7 +334,7 @@ lint_status=$?
 # exit 2. That is the conflict already overridden above; any other could-not-tell still refuses.
 if [ "$over_conflict" = 1 ] && [ "$lint_status" = 2 ]; then
 	case "$lint_report" in
-	*"does not merge onto the stack"*)
+	*"does not merge onto the stack (conflict)"*)
 		printf '%s\n' "$lint_report" >&2
 		echo "$me: the lint over the queue has no stack to run on, since #$pr does not merge onto it (armed over the conflict)." >&2
 		lint_status=0
@@ -343,7 +344,7 @@ if [ "$over_conflict" = 1 ] && [ "$lint_status" = 2 ]; then
 fi
 case "$lint_status" in
 0)
-	# Green says nothing; "does not apply" (a repository with no script/lint) says so in one line.
+	# Green says nothing; "does not apply" (no script/lint, or no merge queue) says so in one line.
 	case "$lint_report" in *"does not apply"*) printf '%s\n' "$lint_report" | grep "arm-check: does not apply" >&2 ;; esac
 	;;
 1)

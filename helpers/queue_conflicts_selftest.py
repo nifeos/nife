@@ -11,6 +11,7 @@ the merge removed checks nothing, which is the failure the first draft of this f
 had if it only asserted exit codes of fixtures chosen not to conflict.
 """
 
+import atexit
 import contextlib
 import io
 import json
@@ -357,6 +358,7 @@ def _empty_entries():
     fh = tempfile.NamedTemporaryFile("w", suffix=".json", delete=False)
     fh.write('{"data": {"repository": {"mergeQueue": null}}}')
     fh.close()
+    atexit.register(os.unlink, fh.name)
     return fh.name
 
 

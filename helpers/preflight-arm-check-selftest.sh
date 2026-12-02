@@ -43,6 +43,7 @@ failed=""
   always red (exit 1)"
 [ -n "$failed" ] || { echo "lint: all 2 sections passed"; exit 0; }
 [ "$(cat words* | wc -l)" -le 3 ] || printf '==> the word cap\nwords is %s lines, over the cap of 3\n' "$(cat words* | wc -l)"
+[ ! -e broken ] || printf '==> always red\nthe file broken exists\n'
 echo "lint: some of 2 sections failed. Each one's own output is above its name's ==> line:$failed"
 exit 1
 LINT
@@ -95,6 +96,22 @@ check "an unrelated entry ahead: green" 0 "green" "$mine" 8="$other"
 check "a red stack is not blamed" 3 "red on the stack without #42 too" "$other" 9="$red"
 # Already red in a section, and the pull request makes that same section worse: blamed, not excused.
 check "a worse red in an already red section is blamed" 1 "the word cap" "$mine" 7="$ahead" 8="$extra"
+# A record-style lint names failed ids that its `==>` headers do not carry: the text of an already
+# red section cannot be compared, so that is could-not-tell, not exit 3.
+cat >"$tmp/lint-ids" <<'IDS'
+#!/bin/sh
+echo "==> a prose header"
+echo "detail"
+echo "lint: these sections failed: the_id"
+exit 1
+IDS
+chmod +x "$tmp/lint-ids"
+out="$(PREFLIGHT_REPO_DIR="$fx/work" PREFLIGHT_REMOTE="$fx/origin.git" PREFLIGHT_ENTRIES_JSON="$tmp/entries.json" \
+	PREFLIGHT_HEAD="$mine" PREFLIGHT_LINT="$tmp/lint-ids" "$root/script/preflight-queue" --arm-check 42 2>&1)"
+got=$?
+if [ "$got" != 2 ] || ! printf '%s' "$out" | grep -qF "cannot be read to compare"; then
+	echo "$me: an id-style red: exit $got (want 2): $out" >&2; fail=1
+fi
 # A lint that cannot run is not a red stack: could not tell.
 out="$(PREFLIGHT_REPO_DIR="$fx/work" PREFLIGHT_REMOTE="$fx/origin.git" PREFLIGHT_ENTRIES_JSON="$tmp/entries.json" \
 	PREFLIGHT_HEAD="$mine" PREFLIGHT_LINT="/nonexistent/lint" "$root/script/preflight-queue" --arm-check 42 2>&1)"
