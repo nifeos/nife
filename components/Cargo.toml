@@ -710,7 +710,7 @@ network_stack = { version = "0.1.0", path = "../crates/network_stack" }
 http_response = { version = "0.1.0", path = "../crates/http_response" }
 # Milestone 384 (in a capability system the resolver is a grant): the DNS exchange in
 # `net_stack`'s socket-contract client, against the runners' name server peer.
-domain_name_system = { version = "0.1.0-pre.2", git = "https://github.com/partsfoundry/domain_name_system", rev = "e6f92511e14eddfca687e2597f84e04a03f07455" }
+domain_name_system = { version = "0.1.0-pre.2", git = "https://github.com/partsfoundry/domain_name_stub_resolver", rev = "e6f92511e14eddfca687e2597f84e04a03f07455" }
 # The name resolver's contract with its clients and its spawner (milestone 384, provisional name).
 domain_name_resolution_contract = { version = "0.1.0", path = "../crates/domain_name_resolution_contract" }
 block_roster_contract = { version = "0.1.0-pre.3", git = "https://github.com/partsfoundry/block_roster_contract", rev = "f0c199acc9cf2ca9e01c9350d3124aecf7994654" }

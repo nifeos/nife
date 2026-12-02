@@ -492,7 +492,7 @@ dependencies = [
 [[package]]
 name = "domain_name_system"
 version = "0.1.0-pre.2"
-source = "git+https://github.com/partsfoundry/domain_name_system?rev=e6f92511e14eddfca687e2597f84e04a03f07455#e6f92511e14eddfca687e2597f84e04a03f07455"
+source = "git+https://github.com/partsfoundry/domain_name_stub_resolver?rev=e6f92511e14eddfca687e2597f84e04a03f07455#e6f92511e14eddfca687e2597f84e04a03f07455"
 
 [[package]]
 name = "driver_process_contract"
