@@ -836,10 +836,9 @@ impl Model {
     }
 }
 
-/// The bits of a key that hold its slot index, below the generation, as the kernel's
-/// `capability_object::slot_index` reads them.
-const KEY_INDEX_BITS: u32 = 16;
-const KEY_INDEX_MASK: u64 = (1 << KEY_INDEX_BITS) - 1;
+/// The bits of a key that hold its slot index, below the generation: the kernel's own mask.
+const KEY_INDEX_MASK: u64 = crate::capability_object::KEY_INDEX_MASK;
+const KEY_INDEX_BITS: u32 = KEY_INDEX_MASK.count_ones();
 
 /// The key of slot `s` at `generation`, as the table mints it.
 const fn key_of(generation: u64, s: usize) -> u64 {

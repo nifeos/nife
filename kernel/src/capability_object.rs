@@ -162,7 +162,7 @@ pub(crate) type CapabilityTable = capability_table::CapabilityTable<Object, CAPA
 /// documents; the slot's generation sits above them.
 ///
 /// Name: provisional, minted 2026-12-02 (UTC) by lane pin-capability-table-pre-1.
-const KEY_INDEX_MASK: u64 = 0xFFFF;
+pub const KEY_INDEX_MASK: u64 = 0xFFFF;
 
 // Every slot of a thread's table has an index the mask can hold.
 const _: () = assert!(CAPABILITY_TABLE_SLOTS as u64 - 1 <= KEY_INDEX_MASK);

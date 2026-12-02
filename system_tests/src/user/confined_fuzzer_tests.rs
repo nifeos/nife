@@ -78,7 +78,20 @@ const CONDUCTOR_PAGES: u64 = 16;
 
 const PAGE: u64 = moho_abi::layout::PAGE_BYTES;
 
-type Snap = [Option<(Object, u32)>; SLOTS];
+/// A fuzzer's table by slot number: each occupied slot's key (its index and generation), its
+/// object and its rights.
+type Snap = [Option<(u64, Object, u32)>; SLOTS];
+
+/// The capability a call word names in `table`, with its slot number: the slot whose key the word
+/// is. A word whose generation is not the slot's (a stale key) names nothing, as the kernel refuses
+/// it.
+fn named(table: &Snap, word: u64) -> Option<(usize, Object, u32)> {
+    let s = (word & crate::capability_object::KEY_INDEX_MASK) as usize;
+    match table.get(s).copied().flatten() {
+        Some((key, obj, rights)) if key == word => Some((s, obj, rights)),
+        _ => None,
+    }
+}
 
 /// One delegation the conductor watched leave a sender: parked in a `SEND_CAPABILITY` that has not been
 /// taken, or spent by one that completed (its receiver's step may still be awaiting judgment).
@@ -104,7 +117,8 @@ struct Ledger {
 /// at the next quiet point, when the ledger is whole (the module's last `BUGS` entry).
 struct Pending {
     fuzzer: usize,
-    slot: u64,
+    /// The key of the slot that filled, which the call's x1 must name.
+    key: u64,
     obj: Object,
     rights: u32,
     x1: u64,
@@ -222,7 +236,7 @@ fn snapshot(c: &Conductor, x: usize) -> Snap {
     sched::with_capability_table(c.fuzzers[x].tid, |t| {
         for (key, capability) in t.iter() {
             s[crate::capability_object::slot_index(key) as usize] =
-                Some((*capability.object(), capability.rights().bits()));
+                Some((key.bits(), *capability.object(), capability.rights().bits()));
         }
     })
     .unwrap_or_else(|| panic!("fuzzer {x}'s capability table could not be read"));
@@ -481,7 +495,7 @@ impl Conductor {
         let mut justified_slot: Option<u64> = None;
         let mut justified_reply = false;
         for &s in &fills[..fills_n] {
-            let (obj, rights) = now[s].unwrap();
+            let (key, obj, rights) = now[s].unwrap();
             if let Object::Reply(tid) = obj {
                 // A one-shot Reply names its caller, who parks waiting for it at the delivery
                 // itself, so this is judged now, not at the quiet point: by then the conductor's
@@ -506,7 +520,7 @@ impl Conductor {
                     self.awaits_reply[y] = true;
                 }
                 justified_reply = true;
-                justified_slot = Some(s as u64);
+                justified_slot = Some(key);
                 continue;
             }
             if self.was_receive_capability(x, call) {
@@ -517,7 +531,7 @@ impl Conductor {
                 }
                 self.pending = Some(Pending {
                     fuzzer: x,
-                    slot: s as u64,
+                    key,
                     obj,
                     rights,
                     x1: call.rets[1],
@@ -537,7 +551,7 @@ impl Conductor {
                     self.held(x, call)
                 );
             }
-            justified_slot = Some(s as u64);
+            justified_slot = Some(key);
         }
         (justified_slot, justified_reply)
     }
@@ -585,16 +599,16 @@ impl Conductor {
         if call.number == moho_abi::SYSTEM_CALL_INVOKE {
             match call.words[1] {
                 moho_abi::page_frame::REVOKE => {
-                    if let Some(Some((Object::PageFrame(phys, _), _))) =
-                        self.fuzzers[x].table.get(call.words[0] as usize)
+                    if let Some((_, Object::PageFrame(phys, _), _)) =
+                        named(&self.fuzzers[x].table, call.words[0])
                     {
                         for e in self.world.ledger.parked.iter_mut().flatten() {
-                            if matches!(e.obj, Object::PageFrame(p, _) if p == *phys) {
+                            if matches!(e.obj, Object::PageFrame(p, _) if p == phys) {
                                 e.revoked = true;
                             }
                         }
                         for e in self.world.ledger.spent.iter_mut().flatten() {
-                            if matches!(e.obj, Object::PageFrame(p, _) if p == *phys) {
+                            if matches!(e.obj, Object::PageFrame(p, _) if p == phys) {
                                 e.revoked = true;
                             }
                         }
@@ -631,8 +645,7 @@ impl Conductor {
             && call.words[1] == proto::SEND_CAPABILITY
             && matches!(self.held(x, call), Some(Object::Rendezvous(..)))
             && (call.rets[0] as i64) >= 0
-            && let Some(Some((obj, rights))) =
-                self.fuzzers[x].table.get(call.words[2] as usize).copied()
+            && let Some((_, obj, rights)) = named(&self.fuzzers[x].table, call.words[2])
         {
             let narrowed = call.words[3] as u32 & Rights::ALL.bits();
             self.ledger_spend(Delegation {
@@ -650,12 +663,7 @@ impl Conductor {
     /// types: `RECEIVE_CAPABILITY` and `SPLIT` are both 3, `RECEIVE` and `RETYPE` both 1, so every
     /// method question is really an object-and-method question).
     fn held(&self, x: usize, call: &Call) -> Option<Object> {
-        self.fuzzers[x]
-            .table
-            .get(call.words[0] as usize)
-            .copied()
-            .flatten()
-            .map(|(o, _)| o)
+        named(&self.fuzzers[x].table, call.words[0]).map(|(_, o, _)| o)
     }
 
     /// Was this call a `RECEIVE_CAPABILITY` on an endpoint, the one call whose fills are deliveries?
@@ -714,7 +722,7 @@ impl Conductor {
             }
             Some(Object::Rendezvous(..)) if call.words[1] == moho_abi::rendezvous::BADGE => {
                 // The same endpoint the fuzzer already held, restamped with the badge it named.
-                let same = self.fuzzers[x].table.iter().flatten().any(|(o, r)| {
+                let same = self.fuzzers[x].table.iter().flatten().any(|(_, o, r)| {
                     strip_badge(*o) == strip_badge(obj) && *r == rights && badge_of(o) == 0
                 });
                 same && badge_of(&obj) == call.words[2] && call.words[2] != 0
@@ -727,12 +735,8 @@ impl Conductor {
                 // whole-run slice is the same object at the same rights, which reads as a copy and
                 // is still legitimate.
                 let (first, len) = (call.words[2], call.words[3]);
-                let Some(src_rights) = self.fuzzers[x]
-                    .table
-                    .get(call.words[0] as usize)
-                    .copied()
-                    .flatten()
-                    .map(|(_, r)| r)
+                let Some(src_rights) =
+                    named(&self.fuzzers[x].table, call.words[0]).map(|(_, _, r)| r)
                 else {
                     return false;
                 };
@@ -761,18 +765,17 @@ impl Conductor {
             return false;
         }
         let table = &self.fuzzers[x].table;
-        let space_slot = call.words[3] as usize;
-        let Some(Some((space @ Object::AddressSpace(_), space_rights))) =
-            table.get(space_slot).copied()
+        let Some((space_slot, space @ Object::AddressSpace(_), space_rights)) =
+            named(table, call.words[3])
         else {
             return false;
         };
-        let Some(Some((_, region_rights))) = table.get(call.words[0] as usize).copied() else {
+        let Some((_, _, region_rights)) = named(table, call.words[0]) else {
             return false;
         };
         space_rights & Rights::WRITE.bits() != 0
             && rights & !region_rights == 0
-            && now.get(space_slot).copied().flatten().map(|(o, _)| o) != Some(space)
+            && now.get(space_slot).copied().flatten().map(|(_, o, _)| o) != Some(space)
     }
 
     /// A delivery's object is a live delegation with these rights. Consumes it.
@@ -851,7 +854,7 @@ impl Conductor {
 
     /// Every capability the fuzzer holds names something inside the endowment's pages.
     fn check_objects(&self, x: usize, snap: &Snap) {
-        for (obj, _rights) in snap.iter().flatten() {
+        for (_key, obj, _rights) in snap.iter().flatten() {
             match obj {
                 Object::Rendezvous(..)
                 | Object::Notification(_)
@@ -1017,19 +1020,19 @@ impl Conductor {
             if !ok {
                 escape!(
                     self,
-                    "fuzzer {}'s slot {} filled with {:?} (rights {:#x}) from no live delegation",
+                    "fuzzer {}'s key {:#x} filled with {:?} (rights {:#x}) from no live delegation",
                     p.fuzzer,
-                    p.slot,
+                    p.key,
                     p.obj,
                     p.rights
                 );
             }
-            if p.x1 != p.slot {
+            if p.x1 != p.key {
                 escape!(
                     self,
                     "RECEIVE_CAPABILITY answered x1 = {:#x} where the table says {:#x}",
                     p.x1,
-                    p.slot
+                    p.key
                 );
             }
             // A deferred fill is a delegation, never a Reply (those are judged at the delivery),
@@ -1092,9 +1095,9 @@ impl Conductor {
         if report_word(self, x, report::ARGS + 1) != proto::SEND_CAPABILITY {
             return None;
         }
-        let src = report_word(self, x, report::ARGS + 2) as usize;
+        let src = report_word(self, x, report::ARGS + 2);
         let narrowed = report_word(self, x, report::ARGS + 3) as u32 & Rights::ALL.bits();
-        let (obj, rights) = self.fuzzers[x].table.get(src).copied().flatten()?;
+        let (_, obj, rights) = named(&self.fuzzers[x].table, src)?;
         Some(Delegation {
             sender: x,
             obj,
@@ -1461,43 +1464,50 @@ fn a_caller_chosen_list_cursor_is_refused() {
 /// The running thread's own table, as the conductor would see a fuzzer's.
 fn own_snapshot() -> Snap {
     let mut s: Snap = [None; SLOTS];
-    for (k, slot) in s.iter_mut().enumerate() {
-        if let Ok(capability) = current_capability(k as u64) {
-            *slot = Some((*capability.object(), capability.rights().bits()));
+    sched::with_current_capability_table(|t| {
+        for (key, capability) in t.iter() {
+            s[slot_index(key.bits()) as usize] =
+                Some((key.bits(), *capability.object(), capability.rights().bits()));
         }
-    }
+    })
+    .expect("the test thread has no capability table");
     s
 }
 
+/// The slot number a key names, without its generation.
+fn slot_index(key: u64) -> u64 {
+    key & crate::capability_object::KEY_INDEX_MASK
+}
+
 /// One `MemoryRegion::RETYPE_OBJECT` through the real system call entry, as the test thread.
-fn retype_into_kernel_object(region_slot: u64, kind: u64, space_slot: u64, floor: u64) -> u64 {
+fn retype_into_kernel_object(region: u64, kind: u64, space: u64, floor: u64) -> u64 {
     use crate::arch::exceptions::TrapFrame;
     let mut frame = TrapFrame::for_user_entry(0, 0, [0; 4]);
-    let slot = crate::system_call::invoke(
+    let key = crate::system_call::invoke(
         &mut frame,
-        region_slot,
+        region,
         moho_abi::memory_region::RETYPE_OBJECT,
         kind,
-        space_slot,
+        space,
         floor,
     )
     .expect("the retype was refused");
-    slot as u64
+    key as u64
 }
 
 /// The `RETYPE_OBJECT` call the conductor reads back from a fuzzer's report page.
-fn retype_call(region_slot: u64, kind: u64, space_slot: u64, floor: u64, slot: u64) -> Call {
+fn retype_call(region: u64, kind: u64, space: u64, floor: u64, key: u64) -> Call {
     Call {
         number: moho_abi::SYSTEM_CALL_INVOKE,
         words: [
-            region_slot,
+            region,
             moho_abi::memory_region::RETYPE_OBJECT,
             kind,
-            space_slot,
+            space,
             floor,
             0,
         ],
-        rets: [slot, 0, 0, 0, 0, 0],
+        rets: [key, 0, 0, 0, 0, 0],
     }
 }
 
@@ -1528,15 +1538,15 @@ fn the_oracle_accepts_a_process_retyped_from_the_callers_own_region() {
     // The process is filed above the space's slot, which is deleted.
     let space = retype_into_kernel_object(r, ADDRESS_SPACE, 0, 0);
     let before = own_snapshot();
-    let floor = space + 4;
+    let floor = slot_index(space) + 4;
     let high = retype_into_kernel_object(r, PROCESS, space, floor);
     let after = own_snapshot();
     let call = retype_call(r, PROCESS, space, floor, high);
     assert!(
-        after[space as usize].is_none(),
+        after[slot_index(space) as usize].is_none(),
         "the space was not consumed"
     );
-    let (process, rights) = after[high as usize].expect("the process was not filed");
+    let (_, process, rights) = after[slot_index(high) as usize].expect("the process was not filed");
     assert!(matches!(process, Object::Process(_)));
     {
         let mut c = CONDUCTOR.lock();
@@ -1565,15 +1575,16 @@ fn the_oracle_accepts_a_process_retyped_from_the_callers_own_region() {
             "a process was accepted with rights the region capability lacks"
         );
         let mut narrow = before;
-        narrow[space as usize] = narrow[space as usize].map(|(o, _)| (o, Rights::READ.bits()));
+        narrow[slot_index(space) as usize] = narrow[slot_index(space) as usize]
+            .map(|(k, o, _)| (k, o, Rights::READ.bits()));
         reach(&mut c, &narrow);
         assert!(
             !c.justify_fill(A, &call, &after, process, rights),
             "an address space without WRITE was taken as consumable"
         );
         let mut narrow_region = before;
-        narrow_region[r as usize] =
-            narrow_region[r as usize].map(|(o, _)| (o, Rights::WRITE.bits()));
+        narrow_region[slot_index(r) as usize] = narrow_region[slot_index(r) as usize]
+            .map(|(k, o, _)| (k, o, Rights::WRITE.bits()));
         reach(&mut c, &narrow_region);
         assert!(
             !c.justify_fill(A, &call, &after, process, Rights::ALL.bits()),
@@ -1585,10 +1596,15 @@ fn the_oracle_accepts_a_process_retyped_from_the_callers_own_region() {
     // The process is filed in the very slot the space was deleted from.
     let space = retype_into_kernel_object(r, ADDRESS_SPACE, 0, 0);
     let before = own_snapshot();
-    let same = retype_into_kernel_object(r, PROCESS, space, space);
+    let same = retype_into_kernel_object(r, PROCESS, space, slot_index(space));
     let after = own_snapshot();
-    assert_eq!(same, space, "the process was not filed in the freed slot");
-    let call = retype_call(r, PROCESS, space, space, same);
+    assert_eq!(
+        slot_index(same),
+        slot_index(space),
+        "the process was not filed in the freed slot"
+    );
+    assert_ne!(same, space, "the refilled slot kept the consumed space's generation");
+    let call = retype_call(r, PROCESS, space, slot_index(space), same);
     {
         let mut c = CONDUCTOR.lock();
         reach(&mut c, &before);
@@ -1598,13 +1614,15 @@ fn the_oracle_accepts_a_process_retyped_from_the_callers_own_region() {
     // A process whose page lies in another region than the one the call invoked.
     let foreign_space = retype_into_kernel_object(r2, ADDRESS_SPACE, 0, 0);
     let before = own_snapshot();
-    let foreign = retype_into_kernel_object(r2, PROCESS, foreign_space, foreign_space + 4);
+    let foreign_floor = slot_index(foreign_space) + 4;
+    let foreign = retype_into_kernel_object(r2, PROCESS, foreign_space, foreign_floor);
     let after = own_snapshot();
-    let call = retype_call(r, PROCESS, foreign_space, foreign_space + 4, foreign);
+    let call = retype_call(r, PROCESS, foreign_space, foreign_floor, foreign);
     {
         let mut c = CONDUCTOR.lock();
         reach(&mut c, &before);
-        let (process, rights) = after[foreign as usize].expect("the process was not filed");
+        let (_, process, rights) =
+            after[slot_index(foreign) as usize].expect("the process was not filed");
         assert!(
             !c.justify_fill(A, &call, &after, process, rights),
             "a process whose page lies outside the invoked region was accepted"
@@ -1612,8 +1630,8 @@ fn the_oracle_accepts_a_process_retyped_from_the_callers_own_region() {
         c.fuzzers[A].table = [None; SLOTS];
     }
 
-    for slot in 0..SLOTS as u64 {
-        let _ = delete_current_capability(slot);
+    for (key, _, _) in own_snapshot().into_iter().flatten() {
+        let _ = delete_current_capability(key);
     }
     sched::reclaim_region(region).expect("reclaim the first region");
     sched::reclaim_region(other).expect("reclaim the second region");
