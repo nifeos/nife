@@ -11,13 +11,13 @@ fn pends_within_wait(interrupt: u32) -> bool {
     })
 }
 
-/// **A PCI function's MSI arrives as the LPI the ITS mapped for it** (nifeos/record:design/roadmap/1068,
-/// step 4). The PCI disk at 00:10.0 is given an LPI through [`super::allocate`], its MSI-X entry 0
-/// is pointed at the doorbell with the event the ITS handed back, and one request is completed. With
-/// interrupts masked, the CPU interface's highest pending interrupt is the witness, and taking it
-/// must answer the same INTID. The whole path is exercised: `MAPD`, `MAPTI`, `INV` and `SYNC`, the
-/// configuration and pending tables, the doorbell mapped into the disk's SMMU domain, and LPI
-/// acknowledge and end-of-interrupt.
+/// **A PCI function's MSI arrives as the LPI the ITS mapped for it**
+/// (nifeos/record:design/roadmap/1068, step 4). The PCI disk at 00:10.0 is given an LPI through
+/// [`super::allocate`], its MSI-X entry 0 is pointed at the doorbell with the event the ITS handed
+/// back, and one request is completed. With interrupts masked, the CPU interface's highest pending
+/// interrupt is the witness, and taking it must answer the same INTID. The whole path is
+/// exercised: `MAPD`, `MAPTI`, `INV` and `SYNC`, the configuration and pending tables, the
+/// doorbell mapped into the disk's SMMU domain, and LPI acknowledge and end-of-interrupt.
 ///
 /// Skipped without an ITS (a GICv2, or QEMU under HVF) and with no PCI disk. The LPI goes to the
 /// boot core, so the test runs there or skips.

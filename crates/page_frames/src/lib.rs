@@ -315,8 +315,8 @@ impl<'a> PageFrameAllocator<'a> {
     /// multiple of `align_frames` frames, and return the first. `None` when `align_frames` is not a
     /// power of two, when `count` is zero, or when no free run that long starts on such an address.
     ///
-    /// For hardware whose table base register drops the low address bits: a GICv3
-    /// redistributor's `GICR_PENDBASER` keeps bits 51:16, so its pending table starts on a 64 KiB
+    /// For hardware whose table base register drops the low address bits: a Generic Interrupt
+    /// Controller version 3 (GICv3) redistributor's `GICR_PENDBASER` keeps bits 51:16, so its pending table starts on a 64 KiB
     /// boundary, sixteen frames. The alignment is of the physical address, not of the frame's
     /// index, since the allocator's own base need not be aligned. The scan is O(total), as
     /// [`alloc_contiguous`](Self::alloc_contiguous)'s is, and leaves the hint where it was for
@@ -335,8 +335,8 @@ impl<'a> PageFrameAllocator<'a> {
         let align_bytes = (align_frames as u64).checked_mul(FRAME_BYTES)?;
         let mut start = 0usize;
         while start.checked_add(count)? <= self.total {
-            let address = self.base + start as u64 * FRAME_BYTES;
-            let misalignment = address % align_bytes;
+            let physical_address = self.base + start as u64 * FRAME_BYTES;
+            let misalignment = physical_address % align_bytes;
             if misalignment != 0 {
                 start += ((align_bytes - misalignment) / FRAME_BYTES) as usize;
                 continue;

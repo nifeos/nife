@@ -704,7 +704,9 @@ fn aarch64_suite(hvf: bool, filtered: bool) -> bool {
         // GICv3 first, so the fixtures it may write are remade before the GICv2 suite reads
         // them, and the post-run image checks see the GICv2 suite's writes. A caller who chose a
         // GIC with `NIFE_GIC` gets that machine below and not this extra boot.
-        if std::env::var_os("NIFE_GIC").is_none() && image_selected("kernel") && !aarch64_on_gicv3()
+        if std::env::var_os("NIFE_GIC").is_none()
+            && image_selected("kernel")
+            && !aarch64_on_gicv3_passes()
         {
             return false;
         }
@@ -735,7 +737,7 @@ fn aarch64_suite(hvf: bool, filtered: bool) -> bool {
 /// falsification record's `Environment:` line does.
 ///
 /// Name: provisional, minted 2026-12-01 (UTC) by milestone/1068-gicv3-its.
-fn aarch64_on_gicv3() -> bool {
+fn aarch64_on_gicv3_passes() -> bool {
     eprintln!();
     eprintln!("--- kernel tests, aarch64 on a GICv3 with an ITS in place of the GICv2 ---");
     // SAFETY: `set_var` became unsafe in edition 2024 because it races other threads. xtask

@@ -2,34 +2,27 @@
 //!
 //! A device raises a message-signaled interrupt by writing an event id to the ITS's doorbell,
 //! `GITS_TRANSLATER`. The ITS knows which device wrote it (QEMU's `virt` and the Arm Base System
-//! Architecture carry the requester id as the DeviceID), looks the pair up in that device's own
+//! Architecture carry the requester id as the device id), looks the pair up in that device's own
 //! interrupt translation table, and raises the LPI the kernel put there on the collection's core.
 //! A message names an event, never an interrupt, so one device cannot raise another's LPI by
 //! copying its message: the copy is looked up in the copier's own table. That is what makes the
 //! ITS the remapping table nifeos/record:design/roadmap/1068 asks for on aarch64.
 //!
 //! This driver is the tables and the commands that fill them (Arm IHI 0069, chapter 5; Linux
-//! `drivers/irqchip/irq-gic-v3-its.c`, v6.16):
-//!
-//! - the device table and the collection table, handed to the ITS through `GITS_BASER<n>`;
-//! - the command queue, `GITS_CBASER`, `GITS_CWRITER` and `GITS_CREADR`, and the commands `MAPD`
-//!   (a device's translation table), `MAPC` (a collection's core), `MAPTI` (an event's LPI),
-//!   `INV`, `INVALL` and `SYNC`;
-//! - the LPI configuration and pending tables, which the redistributor reads
-//!   (`gicv3::enable_locality_specific_peripheral_interrupts`).
-//!
-//! [`allocate`] hands out one LPI per call, with the message the device must send to raise it.
-//! Wiring that into `arch::interrupt_controller::alloc_msi_vector`, so drivers' interrupts come
-//! through here, is nifeos/record:design/roadmap/1065, step 2.
-//!
+//! `drivers/irqchip/irq-gic-v3-its.c`, v6.16): the device and collection tables (`GITS_BASER<n>`),
+//! the command queue (`MAPD`, `MAPC`, `MAPTI`, `INV`, `INVALL`, `SYNC`), and the LPI configuration
+//! and pending tables the redistributor reads. [`allocate`] hands out one LPI per call, with the
+//! message that raises it; `arch::interrupt_controller::alloc_msi_vector` comes through here from
+//! nifeos/record:design/roadmap/1065, step 2.
+
 //! # BUGS
 //!
 //! - Every LPI goes to the boot core: one collection, ICID 0, mapped to it. Spreading them is a
 //!   `MAPC` per core and a choice of collection in [`allocate`].
-//! - The DeviceID is taken to be the requester id: the PCI host bridge's `msi-map` is not read.
+//! - The device id is taken to be the requester id: the PCI host bridge's `msi-map` is not read.
 //!   It is the identity on QEMU's `virt`; a board whose map is not would raise the wrong device's
 //!   events, or none.
-//! - A flat device table of at most [`DEVICE_TABLE_PAGES`] pages: a DeviceID past what it covers
+//! - A flat device table of at most [`DEVICE_TABLE_PAGES`] pages: a device id past what it covers
 //!   is refused. A two-level table (`GITS_BASER.Indirect`) would cover any.
 //! - At most [`DEVICES`] devices and [`EVENTS`] events each, and LPIs are never taken back,
 //!   like `x86_64`'s MSI vectors.
@@ -51,7 +44,7 @@ const GITS_CTLR: usize = 0x0000;
 const GITS_CTLR_ENABLED: u32 = 1 << 0;
 const GITS_CTLR_QUIESCENT: u32 = 1 << 31;
 /// `GITS_TYPER`: bit 0 `Physical`, bits 7:4 `ITT_entry_size` (bytes, less one), bits 17:13
-/// `Devbits` (DeviceID bits, less one), bit 19 `PTA` (a redistributor is named by its address).
+/// `Devbits` (device id bits, less one), bit 19 `PTA` (a redistributor is named by its address).
 const GITS_TYPER: usize = 0x0008;
 const GITS_TYPER_PHYSICAL: u64 = 1 << 0;
 #[doc(alias = "GITS_TYPER_PTA")]
@@ -113,12 +106,12 @@ const _: () = assert!((1u64 << IDENTIFIER_BITS) / 8 <= FRAME_BYTES);
 const CONFIGURATION_ENABLED: u8 = 1 << 0;
 const CONFIGURATION_RESERVED_ONE: u8 = 1 << 1;
 
-/// The most pages the flat device table takes: 64 KiB, which covers 8192 DeviceIDs at QEMU's
+/// The most pages the flat device table takes: 64 KiB, which covers 8192 device ids at QEMU's
 /// 8-byte entry, every requester id on buses 0-31.
 pub(crate) const DEVICE_TABLE_PAGES: u64 = 16;
 /// How many devices [`allocate`] keeps a translation table for.
 pub(crate) const DEVICES: usize = 64;
-/// Events per device: an 8-bit EventID, so a 256-entry translation table, which fits one frame at
+/// Events per device: an 8-bit event id, so a 256-entry translation table, which fits one frame at
 /// the largest entry `GITS_TYPER.ITT_entry_size` can name (16 bytes).
 pub(crate) const EVENT_BITS: u32 = 8;
 pub(crate) const EVENTS: u32 = 1 << EVENT_BITS;
@@ -223,7 +216,7 @@ struct Its {
     write: usize,
     /// The boot core's redistributor as a command's `RDbase` names it.
     target: u64,
-    /// How many DeviceIDs the device table covers.
+    /// How many device ids the device table covers.
     device_ids: u64,
     /// The LPI configuration table, physical.
     properties: u64,
@@ -466,13 +459,14 @@ pub(crate) unsafe fn initialize(base: u64) -> Result<(), &'static str> {
 /// **Whether the ITS is up.**
 ///
 /// Name: provisional, minted 2026-12-01 (UTC) by milestone/1068-gicv3-its.
-#[cfg_attr(not(test), allow(dead_code))] // its test calls it; `alloc_msi_vector` will at 1065 step 2
+// Its test calls it; `alloc_msi_vector` will from 1065 step 2.
+#[cfg_attr(not(test), allow(dead_code))]
 pub(crate) fn is_active() -> bool {
     DOORBELL.load(Ordering::Acquire) != 0
 }
 
 /// **Reserve an LPI for device `device`**, a PCI requester id, and answer it with the message
-/// that raises it: the doorbell's address and the event id. `None` without an ITS, for a DeviceID
+/// that raises it: the doorbell's address and the event id. `None` without an ITS, for a device id
 /// past the device table, or once LPIs, devices or the device's events run out.
 ///
 /// In the order Linux's `its_irq_domain_activate` keeps: the device's table mapped (`MAPD`) on its
@@ -481,7 +475,8 @@ pub(crate) fn is_active() -> bool {
 /// raises the LPI.
 ///
 /// Name: provisional, minted 2026-12-01 (UTC) by milestone/1068-gicv3-its.
-#[cfg_attr(not(test), allow(dead_code))] // its test calls it; `alloc_msi_vector` will at 1065 step 2
+// Its test calls it; `alloc_msi_vector` will from 1065 step 2.
+#[cfg_attr(not(test), allow(dead_code))]
 pub(crate) fn allocate(device: u32) -> Option<(u32, pci_configuration_space::MsiTarget)> {
     if !is_active() {
         return None;
@@ -493,12 +488,9 @@ pub(crate) fn allocate(device: u32) -> Option<(u32, pci_configuration_space::Msi
         let its = guard.as_mut()?;
         allocate_locked(its, device, spare)
     };
-    let (interrupt, event, used_spare) = match answer {
-        Some(found) => found,
-        None => {
-            crate::memory::free(spare);
-            return None;
-        }
+    let Some((interrupt, event, used_spare)) = answer else {
+        crate::memory::free(spare);
+        return None;
     };
     if !used_spare {
         crate::memory::free(spare);
@@ -579,9 +571,9 @@ pub(crate) fn configure(interrupt: u32, priority: u8, enabled: bool) {
 mod tests;
 
 /// What the model checker proves of this driver: that every command carries exactly the device,
-/// event, LPI, table and redistributor it was given, and that a flat table is never sized past its
-/// ceiling or its ids. The register sequence of [`initialize`] and the ITS's behavior are not proved;
-/// the QEMU test in `tests.rs` covers them.
+/// event, LPI, table and redistributor it was given, and that a flat table is never sized past
+/// its ceiling or its ids. The register sequence of [`initialize`] and the ITS's behavior are not
+/// proved; the QEMU test in `tests.rs` covers them.
 #[cfg(kani)]
 mod proofs {
     use super::*;
@@ -631,8 +623,8 @@ mod proofs {
         assert!(sync(target)[2] == target << 16 && sync(target)[0] == SYNC);
     }
 
-    /// **A flat table is at least one page, at most its ceiling, and never claims an id the ITS does
-    /// not have or a byte past its pages.** A table sized past the ceiling takes memory the kernel
+    /// **A flat table is at least one page, at most its ceiling, and never claims an id the ITS
+    /// does not have or a byte past its pages.** A table sized past the ceiling takes memory the kernel
     /// did not mean to give; one claiming more entries than its pages hold lets the ITS write
     /// past it.
     ///

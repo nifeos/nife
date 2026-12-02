@@ -9,8 +9,9 @@
 
 //! # BUGS
 //!
-//! - LPIs reach the boot core's redistributor only: [`enable_locality_specific_peripheral_interrupts`] is called for one slot, and
-//!   the ITS (`interrupt_translation_service`) maps every LPI to that core.
+//! - LPIs reach the boot core's redistributor only:
+//!   [`enable_locality_specific_peripheral_interrupts`] is called for one slot, and the ITS
+//!   (`interrupt_translation_service`) maps every LPI to that core.
 //! - No extended SPI or PPI ranges; [`enable`] refuses an INTID past 1019.
 //! - No redistributor power-down; nothing in this kernel powers a core off.
 //! - The frame stride is inferred from `VLPIS`. A board that pads its frames and states a
