@@ -277,8 +277,8 @@ pub(crate) struct DeviceRun {
     pub va: u64,
     /// The first page's physical address. Page-aligned.
     pub phys: u64,
-    /// How many pages. The intermediate page tables come out of the address space's own
-    /// `AS_OVERHEAD`, so a caller bounds this (`display_service`'s `MAXIMUM_APERTURE_PAGES`).
+    /// How many pages. The address space's region grows by the tables and mapping records they need
+    /// (`load`'s `windowed`), so the caller's window is the only bound on it.
     pub pages: u64,
     /// **Map it write-combining** (`page_tables::Flags::user_write_combining`) rather than as
     /// registers. True only for memory the process writes and never reads, which on this tree is
