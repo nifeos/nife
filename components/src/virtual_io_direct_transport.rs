@@ -129,7 +129,9 @@ pub fn is_direct() -> bool {
 }
 
 /// The DMA region's virtual base on a direct grant, or `None` on a mediated one.
-pub(crate) fn region() -> Option<u64> {
+///
+/// Name: provisional, minted 2026-11-11 (UTC) by lane/1062-virtio-direct-transport.
+pub fn region() -> Option<u64> {
     match REGION.load(Ordering::Relaxed) {
         0 => None,
         va => Some(va),
@@ -256,6 +258,71 @@ pub(crate) fn notify(queue: u64) -> i64 {
     // checked lies in the device-typed window.
     unsafe { core::ptr::write_volatile(doorbell as *mut u16, queue as u16) };
     0
+}
+
+/// **A driver's transport on whichever grant it holds**: the mediated system calls on the
+/// `VirtualIo` capability at `slot`, or this module's direct accesses once [`take`] has found a
+/// direct grant. A driver writes its handshake and its rings once, against this, and runs on
+/// either grant.
+///
+/// Name: provisional, minted 2026-12-02 (UTC) by milestone/1202-shared-direct-transport.
+#[derive(Debug, Clone, Copy)]
+pub struct EitherGrant {
+    /// The `VirtualIo` capability's slot, used only on a mediated grant.
+    pub slot: u64,
+}
+
+impl EitherGrant {
+    /// Read a register in the mmio vocabulary.
+    ///
+    /// Name: provisional, minted 2026-12-02 (UTC) by milestone/1202-shared-direct-transport.
+    pub fn read_register(self, offset: u64) -> u32 {
+        if is_direct() {
+            return read(offset);
+        }
+        user_mode_runtime::virtual_io::read_register(self.slot, offset) as u32
+    }
+
+    /// Write a DMA-safe register in the mmio vocabulary: status, features, the interrupt
+    /// acknowledgement.
+    ///
+    /// Name: provisional, minted 2026-12-02 (UTC) by milestone/1202-shared-direct-transport.
+    pub fn write_register(self, offset: u64, value: u32) {
+        if is_direct() {
+            return write(offset, value);
+        }
+        user_mode_runtime::virtual_io::write_register(self.slot, offset, u64::from(value));
+    }
+
+    /// Set up `queue` with `entries` entries at the fixed layout's offsets: the kernel places the
+    /// rings on a mediated grant, this module on a direct one. 0 on success.
+    ///
+    /// Name: provisional, minted 2026-12-02 (UTC) by milestone/1202-shared-direct-transport.
+    pub fn setup_queue(self, entries: u64, queue: u64) -> i64 {
+        if is_direct() {
+            return setup_queue(entries, queue);
+        }
+        user_mode_runtime::virtual_io::setup_queue(self.slot, entries, queue)
+    }
+
+    /// Ring `queue`: through the kernel, which validates the new descriptors, on a mediated
+    /// grant; one doorbell store on a direct one. Negative when the kernel refuses.
+    ///
+    /// Name: provisional, minted 2026-12-02 (UTC) by milestone/1202-shared-direct-transport.
+    pub fn notify(self, queue: u64) -> i64 {
+        if is_direct() {
+            return notify(queue);
+        }
+        user_mode_runtime::virtual_io::notify(self.slot, queue)
+    }
+
+    /// The DMA region's virtual base: the direct grant's window, or `mediated`, the fixed address
+    /// the driver's starter maps a mediated grant's page at.
+    ///
+    /// Name: provisional, minted 2026-12-02 (UTC) by milestone/1202-shared-direct-transport.
+    pub fn region(self, mediated: u64) -> u64 {
+        region().unwrap_or(mediated)
+    }
 }
 
 #[cfg(all(test, not(target_os = "none")))]

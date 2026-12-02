@@ -6,6 +6,8 @@ default-4k	512	equal
 default-4k	4096	equal
 inline-data-4k	512	refused	Ext4Error { kind: UnsupportedFeature, context: Some(Feature { set: Incompatible, bits: 32768 }) }
 inline-data-4k	4096	refused	Ext4Error { kind: UnsupportedFeature, context: Some(Feature { set: Incompatible, bits: 32768 }) }
+large-4k	512	equal
+large-4k	4096	equal
 no-metadata-csum-1k	512	equal
 no-metadata-csum-1k	4096	refused	Ext4Error { kind: BadSuperblock, context: Some(Operation { op: "device:filesystem_geometry" }) }
 no-metadata-csum-4k	512	equal

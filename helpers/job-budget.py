@@ -19,8 +19,9 @@ check a number.
 
 # THE RULE
 
-- Every job in `WORKFLOWS` (`ci.yml` and `verify.yml`) that checks out the tree opens with a step
-  that records `JOB_STARTED_AT`, and closes with an `if: always()` step that runs `check`.
+- Every job in `WORKFLOWS` (`ci.yml`, `verify.yml` and `mutation-gate.yml`) that checks out the
+  tree opens with a step that records `JOB_STARTED_AT`, and closes with an `if: always()` step
+  that runs `check`.
 - `check` warns at 85% of the budget (17 of 20 minutes) and fails above it. The warning never
   changes the exit status. It was 75% until milestone 808 (every gate accounts for its time) moved it
   to the line §254 (a gate prints what each item cost, and a job near its budget warns rather than
@@ -43,8 +44,8 @@ budget does not depend on anyone remembering to give the next job one.
 
 # BUGS
 
-- `ci.yml` and `verify.yml` both have a job named `gate`, so the two share one budget key. Both run
-  in seconds.
+- `ci.yml`, `verify.yml` and `mutation-gate.yml` each have a job named `gate`, so the three share
+  one budget key. All run in seconds.
 - The clock starts at the job's first step, so runner provisioning and image setup before it are not
   counted. That is seconds, not minutes, on hosted runners.
 - A job that hits `timeout-minutes` is killed before its last step runs, so it reports the timeout
@@ -59,7 +60,10 @@ import time
 BUDGET_MINUTES = 20
 WARN_FRACTION = 0.85
 MARGIN_MINUTES = 5
-WORKFLOWS = [".github/workflows/ci.yml", ".github/workflows/verify.yml"]
+# mutation-gate.yml joined when its one job was split into shards (it ran under a 45-minute bound
+# with a 20-minute cap on the mutant run alone, outside this rule); each shard now holds the budget.
+WORKFLOWS = [".github/workflows/ci.yml", ".github/workflows/verify.yml",
+             ".github/workflows/mutation-gate.yml"]
 RATCHET = ".github/ci-job-budgets"
 
 START_MARK = "JOB_STARTED_AT"
