@@ -245,9 +245,9 @@ Its shape:
 
 One IOMMU is often described twice. Section 5.2.2 defines type 10h for backward compatibility and
 11h and 40h for the full feature set, and firmware lists the same unit once per type it supports.
-QEMU writes a 10h and an 11h for its one `amd-iommu`. Linux decodes only the highest type it
-understands (`get_highest_supported_ivhd_type`, read at v6.12), and so does the parser; otherwise
-every unit would be brought up twice over one register file. Where QEMU's table builder
+QEMU writes a 10h and an 11h for its one `amd-iommu`. Section 5.2 has type 11h supersede type 10h,
+so the parser decodes only the highest type it understands; otherwise every unit would be brought
+up twice over one register file. Where QEMU's table builder
 (`build_amd_iommu` in `hw/i386/acpi-build.c`, read at QEMU 11.1.1) decides a choice, the code says
 so, because QEMU is the only AMD-Vi this tree has run on.
 
@@ -258,9 +258,10 @@ Figure 5), so nothing in the IVRS decoder needs the bus.
 A DMAR's ANDD names an ACPI-namespace device, such as an I2C or serial controller with no PCI
 identity, that can issue DMA. The IVRS's type F0h entries are the same thing on AMD. This kernel
 drives no such device, so none is confined. A machine where one matters needs ANDD and the type-5
-scope decoded on Intel, and F0h on AMD. Linux treats an exclusion-range IVMD as a read-write unity
-map too ("treat per-device exclusion ranges as r/w unity-mapped regions", Linux v6.17
-`drivers/iommu/amd/init.c`), and `amd_vi::set_up` clears the exclusion registers. A read-only IVMD is mapped
+scope decoded on Intel, and F0h on AMD. An exclusion-range IVMD is mapped as a read-write unity map,
+since an excluded access goes to memory untranslated with every permission (Table 111,
+`ExclusionRange`, which overrides IR, IW and Unity), and `amd_vi::set_up` clears the exclusion
+registers. A read-only IVMD is mapped
 read-only. QEMU writes no IVMD, so that path has run only in the host tests.
 
 The DMAR decoder skips IOAPIC, HPET and ACPI-namespace device scopes, and does not decode the ATSR,

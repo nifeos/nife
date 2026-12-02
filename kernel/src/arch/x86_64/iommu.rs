@@ -643,8 +643,8 @@ fn root_up(d: &Drhd) -> Result<Unit, &'static str> {
     mfence();
 
     // Firmware may hand over with translation already on (a pre-boot DMA protection setting, or
-    // a kexec). Linux turns it off before reprogramming (`init_dmars`), since a root pointer the
-    // kernel did not build is not one it can reason about; so does this.
+    // a kexec). It goes off before reprogramming, since a root pointer the kernel did not build is
+    // not one it can reason about.
     if r32(base, GSTS) & GSTS_TES != 0 {
         global_command(base, GCMD_TE, false);
         wait_gsts(base, "translation disable", |v| v & GSTS_TES == 0);
@@ -1856,8 +1856,7 @@ pub(super) mod tests {
         }
     }
 
-    /// **A device no unit owns gets no context entry anywhere** (milestone 594's decision, from
-    /// Linux's `-ENODEV`). Before it, `attach` wrote into the one running unit's tables whatever
+    /// **A device no unit owns gets no context entry anywhere** (milestone 594's decision). Before it, `attach` wrote into the one running unit's tables whatever
     /// requester it was handed, so a domain could be "attached" in a table the device's DMA is
     /// never looked up in. Bus 0xfe is empty on every runner; on a DMAR with a catch-all it is
     /// owned all the same, and there is nothing to prove.

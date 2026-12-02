@@ -10,15 +10,16 @@
 //!
 //! **Interrupt remapping** (milestone 1068 (the kernel turns interrupt remapping on where an IOMMU
 //! offers it)) is on wherever the IVRS names the MADT's IO APIC in a special device entry, or the
-//! MADT names none, as Linux's `check_ioapic_information` (drivers/iommu/amd/init.c, v6.18)
-//! requires. Every entry's interrupt half starts as `IV` set and `IntCtl` 00b, which aborts every
+//! MADT names none: 48882 chapter 5 has firmware report the IO APIC, which the machine needs to
+//! boot, as an IVHD special device entry (type 48h). Every entry's interrupt half starts as `IV` set and `IntCtl` 00b, which aborts every
 //! message (Table 9). A grant gives the device a table of its own, so a message copied from another
 //! device names an entry the copier's table never enabled; the IO APIC's lines go in the table of
 //! its special entry's source id.
 
 //! # BUGS
 //! - QEMU confines nothing without `dma-remap=on`, writes no fault address, and drops the bus.
-//! - At enable, a stale cached entry can be used until the invalidations run, as on Linux.
+//! - At enable, a stale cached entry can be used until the invalidations run (section 2.3.1 enables
+//!   the unit before any command can be fetched).
 //! - No fault interrupt exists; only tests drain the log. QEMU logs no refused interrupt at all.
 //! - Under QEMU 11.1.2 a remapped IO APIC line arrives edge-triggered (QEMU sets `trigger_mode`
 //!   0), and nothing writes the IO APIC's EOI register. Silicon is unread, and a MADT override can
@@ -597,7 +598,8 @@ impl core::fmt::Display for ExclusionFound {
 /// Inside an enabled exclusion range every device's access goes to memory untranslated, whatever
 /// its entry says (section 3.3.1, MMIO 0020h and 0028h), and nothing clears it at reset. Both
 /// registers are zeroed, `ExEn` and `Allow` with them. A range an IVMD names is mapped into its
-/// devices' domains instead, as Linux does. QEMU 11.1.1 never consults these registers, so under
+/// devices' domains instead, read-write and one to one, which is what an excluded access gets
+/// (Table 111, `ExclusionRange`). QEMU 11.1.1 never consults these registers, so under
 /// QEMU this is proved to write them and nothing more. See nifeos/record:notes/amd-vi.md.
 fn clear_exclusion_range(unit_base: u64) -> ExclusionFound {
     let found = ExclusionFound {
@@ -632,9 +634,9 @@ fn accepted(ivrs: &IvrsUnits, i: usize) -> Result<u64, &'static str> {
 
 /// **Does every unit remap interrupts, and which IO APIC entry takes the lines?** On only when
 /// every IO APIC in `io_apic_ids` (the MADT's, in its order; `None` when it lists more than the
-/// kernel kept) is named by an IVRS special device entry whose unit is in `accepted`, as Linux's
-/// `check_ioapic_information` (drivers/iommu/amd/init.c, v6.18) requires of every IO APIC. A
-/// machine with none remaps too. `Ok` holds the first IO APIC's entry, the one whose lines the
+/// kernel kept) is named by an IVRS special device entry whose unit is in `accepted`: an IO APIC
+/// no entry names sends messages no unit can tell apart, and 48882 chapter 5 has firmware report
+/// every IO APIC that way. A machine with none remaps too. `Ok` holds the first IO APIC's entry, the one whose lines the
 /// kernel routes. Name: provisional (milestone 1068).
 fn io_apic_remapping(
     ivrs: &IvrsUnits,
@@ -741,13 +743,13 @@ fn set_up(
     })
 }
 
-/// **Turn one unit on and empty its caches.** The command ring and the event log first, then the
-/// unit, as Linux orders it (`early_enable_iommu`, from memory); the unit reads no command until
-/// `IommuEn` is set, so the flush comes after.
+/// **Turn one unit on and empty its caches.** One write to the control register sets `EventLogEn`,
+/// `CmdBufEn` and `IommuEn` together, the last step of 48882 section 2.3.1 ("Data Structure
+/// Initialization"), once `set_up` has written the device table, command buffer and event log
+/// registers; OpenBSD's `ivhd_iommu_init` (`sys/dev/acpi/acpidmar.c` 1.21) does the same. The unit
+/// reads no command until `IommuEn` is set, so the flush comes after.
 fn enable(u: &mut Unit) {
-    let control = r64(u.base, CONTROL) | CONTROL_CMD_BUF_EN | CONTROL_EVENT_LOG_EN;
-    w64(u.base, CONTROL, control);
-    w64(u.base, CONTROL, control | CONTROL_IOMMU_EN);
+    w64(u.base, CONTROL, enabled_control(r64(u.base, CONTROL)));
     let base = u.base;
     spin_until("enable", || {
         r64(base, STATUS) & (STATUS_CMD_BUF_RUN | STATUS_EVENT_LOG_RUN)
@@ -774,6 +776,12 @@ fn enable(u: &mut Unit) {
     u.sync();
 }
 
+/// The control register's value that turns a unit on, given what it reads now: `EventLogEn`,
+/// `CmdBufEn` and `IommuEn` set in one word (section 2.3.1), every other bit kept.
+fn enabled_control(now: u64) -> u64 {
+    now | CONTROL_EVENT_LOG_EN | CONTROL_CMD_BUF_EN | CONTROL_IOMMU_EN
+}
+
 /// **Bring every AMD-Vi unit the IVRS names up, each translating the devices it serves.** Three
 /// steps, in the order VT-d's `initialize` takes and for the same reason:
 ///
@@ -783,8 +791,8 @@ fn enable(u: &mut Unit) {
 /// 3. Each unit is enabled and its caches emptied.
 ///
 /// Interrupt remapping is decided before step 1 by [`io_apic_remapping`], from `io_apic_ids` (every
-/// IO APIC the MADT lists) and the IVRS's special device entries: on in every unit or in none, the
-/// same all-or-nothing Linux takes. One `amd-vi` line per unit.
+/// IO APIC the MADT lists) and the IVRS's special device entries: on in every unit or in none,
+/// since a line some unit does not remap could carry any vector. One `amd-vi` line per unit.
 ///
 /// Name: provisional. Spelled out under the `init` ruling of 2026-10-26 (UTC), in
 /// nifeos/record:design/naming/acronyms-and-abbreviations.md.
@@ -1352,6 +1360,15 @@ mod tests {
         }
     }
 
+    /// **One control write turns a unit on**: `IommuEn` (bit 0), `EventLogEn` (bit 2) and
+    /// `CmdBufEn` (bit 12) together, as 48882 section 2.3.1 has it, and every other bit is kept.
+    #[test_case]
+    fn one_control_write_sets_the_three_enables_and_keeps_the_rest() {
+        assert_eq!(enabled_control(0), 0x1005);
+        assert_eq!(enabled_control(CONTROL_EVENT_INT_EN), 0x100d);
+        assert_eq!(enabled_control(0x1005), 0x1005);
+    }
+
     /// **A device nobody confined has the blocked entry**: the IOMMU's own function, which the
     /// IVRS names and nothing ever attaches. This is the default-deny half of the claim, read
     /// from the table the unit walks.
@@ -1707,7 +1724,7 @@ mod tests {
     }
 
     /// **Remapping is on only when every IO APIC is named by a unit that is up** (milestone
-    /// 1068), the all-or-nothing of Linux's `check_ioapic_information`. Asked of this machine's
+    /// 1068), all or nothing. Asked of this machine's
     /// own IVRS with made-up MADTs: its IO APIC alone remaps; a second IO APIC no entry names, its
     /// unit refused, or a MADT with more IO APICs than were kept each turn it off; no IO APIC at
     /// all remaps with no line to route.
