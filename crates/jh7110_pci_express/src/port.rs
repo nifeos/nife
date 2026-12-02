@@ -14,7 +14,8 @@ pub struct Window {
     pub size_bytes: u64,
 }
 
-/// **Which of the JH7110's two root ports**, as the tree's `linux,pci-domain` numbers them.
+/// **Which of the JH7110's two root ports**, numbered as the technical reference manual's
+/// `PCIE0` and `PCIE1` and as the tree's `linux,pci-domain` property gives them.
 ///
 /// Name: provisional, minted 2026-11-19 (UTC) by lane milestone/163-jh7110-pcie-root-complex.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -51,7 +52,8 @@ impl PortNumber {
         }
     }
 
-    /// The port's PHY window, `pciephy0` or `pciephy1`.
+    /// The port's PHY window, `pciephy0` or `pciephy1`: the `PCIE0 PHY` and `PCIE1 PHY` rows of the
+    /// technical reference manual's system memory map.
     ///
     /// Name: provisional, minted 2026-11-19 (UTC) by lane milestone/163-jh7110-pcie-root-complex.
     #[must_use]
@@ -62,7 +64,15 @@ impl PortNumber {
         }
     }
 
-    /// Mainline's description of the port, for when the tree has no node.
+    /// The port as the upstream device tree describes it, for when the tree has no node. Every
+    /// address is a row of the technical reference manual's system memory map (the `PCIE0`
+    /// controller's `CSR` row and so on), and each memory window is that row's whole size. The
+    /// `PERST#` pins, 26 and 28, are those `StarFive`'s U-Boot tree for the `VisionFive` 2 drives.
+    ///
+    /// The bridge and configuration windows are 1 MiB and 16 MiB (buses 0 to 15), as the upstream
+    /// tree's `reg` gives them and as `machine_discovery` reads them from a board's tree. The
+    /// manual's rows and `StarFive`'s U-Boot `jh7110.dtsi` give 16 MiB and 256 MiB. Both fit the
+    /// rows, and which a board needs is unsettled until one runs the larger windows.
     ///
     /// Name: provisional, minted 2026-11-19 (UTC) by lane milestone/163-jh7110-pcie-root-complex.
     #[must_use]

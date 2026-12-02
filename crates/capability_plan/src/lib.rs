@@ -398,7 +398,7 @@ impl Refusal {
         }
     }
 
-    /// What a person is told. `grant_plan::Refusal::message`'s convention: a sentence about this
+    /// What a person is told. `grant_plan::Error::message`'s convention: a sentence about this
     /// system's model, not a Unix errno translated.
     pub const fn message(self) -> &'static str {
         match self {

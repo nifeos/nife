@@ -454,7 +454,7 @@ pub const fn state_name(state: u64) -> &'static str {
 /// What a negated `moho_abi::Error` means to somebody who typed `ps`.
 ///
 /// **Written as facts about authority, not as errno.** A refusal here must read like the capability
-/// model, which is the same standard `grant_plan::Refusal::message` holds itself to: the reader
+/// model, which is the same standard `grant_plan::Error::message` holds itself to: the reader
 /// should learn what they do not hold, not which branch of a `match` they landed in.
 pub fn refusal(code: i64) -> &'static str {
     match moho_abi::Error::try_from(code).ok() {
