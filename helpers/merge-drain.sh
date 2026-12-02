@@ -356,7 +356,7 @@ no_runs_since() {
 	[ "$(gh api "repos/$REPO/actions/runs?head_sha=$nr_group&event=merge_group&per_page=1" --jq .total_count 2>/dev/null)" = 0 ] || return 1
 	[ "$(gh api "repos/$REPO/commits/$nr_group/check-runs?per_page=1" --jq .total_count 2>/dev/null)" = 0 ] || return 1
 	nr_seen=$(gh api "repos/$REPO/issues/$nr_num/comments" --paginate --jq '.[] | select(.user.type == "Bot") | .body' 2>/dev/null |
-		sed -n "s/.*needs-maintainer:no-runs-seen $nr_group \([0-9]\{10\}\) .*/\1/p" | head -1)
+		sed -n "s/.*needs-maintainer:no-runs-seen $nr_group \([1-9][0-9]\{9\}\) .*/\1/p" | head -1)
 	if [ -z "$nr_seen" ]; then
 		w gh pr comment "$nr_num" --repo "$REPO" --body "$ME: this pull request's merge group (\`$nr_group\`) has no workflow run and no check run yet. If it still has none 10 minutes from now, and the entry is at the head of the queue, the drain dequeues it and enqueues it again (calef, #1833); further back it only waits.
 
@@ -804,7 +804,7 @@ ${REQUEUE_RESULT:-The drain dequeued it and enqueued it again at the back, which
 
 The label comes off when the entry leaves \`AWAITING_CHECKS\` or its group changes."
 		else
-		what="STUCK AT POSITION $position OF THE MERGE QUEUE, A SECOND TIME. The entry was enqueued at $enqueued and still reads \`AWAITING_CHECKS\`, yet its merge group (\`$group\`, head \`$head\`) was quiet: every workflow run finished by $completed, or it had none. The drain already re-queued this pull request once and does not do it twice, so a repeat is not a flake: suspect the pull request or a required check. The group's runs:
+		what="STUCK AT POSITION $position OF THE MERGE QUEUE, A SECOND TIME. The entry was enqueued at $enqueued and still reads \`AWAITING_CHECKS\`, yet its merge group (\`$group\`, head \`$head\`) was quiet: every workflow run finished by $completed. The drain already re-queued this pull request once and does not do it twice, so a repeat is not a flake: suspect the pull request or a required check. The group's runs:
 
 $runlist
 
@@ -981,7 +981,7 @@ needs_maintainer() {
 				fi
 				if requeue_stuck_head "$num" "$qid"; then
 					REQUEUE_RESULT=""
-					echo "$ME: REQUEUED #$num (its merge group finished or never started, and the queue never acted)"
+					echo "$ME: REQUEUED #$num (its merge group had finished, and the queue never acted)"
 				else
 					REQUEUE_RESULT="The drain tried to dequeue and enqueue it again and could not, so a maintainer must."
 					echo "$ME: #$num is stuck at the head and could not be re-queued"

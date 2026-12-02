@@ -8,7 +8,7 @@
 # drain first saw the group empty>` and the output is { completedAt: <since>, runs: [], noRuns: true }, so the
 # same ten-minute test applies. Without `--arg since` there is nothing to say (a group whose
 # workflows have not been created yet is not stuck). 2026-12-02 UTC: nife's queue stood still from
-# 17:14 to 21:06 because two group commits had no check runs at all (lost in a GitHub incident), and
+# 16:20 to 22:00 UTC because two group commits had no check runs at all (lost in a GitHub incident), and
 # nothing was failing or pending, so nothing noticed. The group commit's date is the entry's
 # `enqueuedAt`, not when the group was built, so the caller's `since` is the time of its own marker
 # comment (`no_runs_since` in helpers/merge-drain.sh).

@@ -10,6 +10,7 @@
 #   106 dead and ref gone, but created a minute ago                 -> kept
 #   107 dead, its ref name reused by a group at another commit      -> cancelled
 #   108 dead, ref gone, head_branch null                            -> kept
+#   109 dead-looking, ref gone, but its commit is in main (merged)  -> kept
 #   a dry run cancels nothing and never prints the token.
 #   an unreadable queue cancels nothing; a run of an event other than merge_group is never listed.
 
@@ -32,6 +33,9 @@ case "$*" in
 	;;
 *"actions/runs?event=merge_group&status=queued"*) cat "$STUB_DIR/runs-queued.json" ;;
 *"actions/runs?event=merge_group&status=in_progress"*) cat "$STUB_DIR/runs-in_progress.json" ;;
+*compare/main...*)
+	s="${*##*compare/main...}"; s="${s%% *}"
+	[ "$s" = sha109 ] && echo behind || echo diverged ;;
 *git/ref/heads/*)
 	b="${*##*git/ref/heads/}"; b="${b%% *}"
 	r=$(awk -v b="$b" '$1 == b { print $2 }' "$STUB_DIR/refs")
@@ -87,6 +91,8 @@ run_json() { # <id> <sha> <branch, JSON-quoted or null> <event> <status> [create
 	run_json 107 sha107 '"gh-readonly-queue/main/pr-7-reused"' merge_group in_progress
 	printf ','
 	run_json 108 sha108 null merge_group in_progress
+	printf ','
+	run_json 109 sha109 '"gh-readonly-queue/main/pr-9-merged"' merge_group in_progress
 	printf ']}'
 } >"$STUB_DIR/runs-in_progress.json"
 printf 'gh-readonly-queue/main/pr-3-ref sha102\ngh-readonly-queue/main/pr-7-reused shaNEWER\n' >"$STUB_DIR/refs"
@@ -123,8 +129,9 @@ mutate() { # <name> <file> <sed expression> <the set the mutant would cancel>
 	fi
 }
 mutate "the live-ref test" dead-groups.sh 's#\[ "$dg_ref" = "$dg_sha" \] && continue#:#' "100 102 107"
-mutate "the 404-only test" dead-groups.sh 's#\*) continue ;;#*) ;;#' "100 104 107"
+mutate "the 404-only test" dead-groups.sh '/dg_ref" in/s#\*) continue ;;#*) ;;#' "100 104 107"
 mutate "the re-read of the queue" dead-groups.sh 's#dg_now="$(queue_head_commits)" || continue#dg_now="$dg_heads"#' "100 103 107"
 mutate "the age floor" dead-groups.jq 's# and ((.created_at | fromdateiso8601) < (now - 300))##' "100 106 107"
+mutate "the merged-into-main test" dead-groups.sh 's#ahead | diverged) ;; \*) continue ;; esac#*) ;; esac#' "100 107 109"
 mutate "the branch prefix test" dead-groups.jq 's#startswith("gh-readonly-queue/")#type == "string" or true#' "100 107 108"
 echo "dead merge groups: cancelled only when no queue entry has the head and the ref is gone or elsewhere, with the queue read again first"

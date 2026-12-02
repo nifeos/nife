@@ -124,6 +124,7 @@ queue='{"data":{"repository":{"mergeQueue":{"entries":{"nodes":[
  {"position":3,"state":"AWAITING_CHECKS","headCommit":{"oid":"FULLC"},"pullRequest":{"number":30}},
  {"position":2,"state":"AWAITING_CHECKS","headCommit":{"oid":"EMPTYB"},"pullRequest":{"number":20}},
  {"position":1,"state":"AWAITING_CHECKS","headCommit":{"oid":"EMPTYA"},"pullRequest":{"number":10}},
+ {"position":0,"state":"QUEUED","headCommit":{"oid":"EMPTYB"},"pullRequest":{"number":50}},
  {"position":4,"state":"QUEUED","headCommit":null,"pullRequest":{"number":40}}]}}}}}'
 scan() { # <scan script> <no_runs_since stub body> -> stdout of the scan, calls in $tmp/calls
 	: >"$tmp/calls"
@@ -132,14 +133,17 @@ scan() { # <scan script> <no_runs_since stub body> -> stdout of the scan, calls 
 		. "$1"
 		stuck_heads_scan "$2"' sh "$1" "$queue"
 }
-got=$(scan "$tmp/scan.sh")
-calls=$(cat "$tmp/calls")
-[ "$calls" = "EMPTYA:10" ] || { echo "$me: the scan asked for the clock of '$calls', wanted only the frontmost, EMPTYA:10" >&2; exit 1; }
-[ "$(printf '%s' "$got" | jq -c '[keys[], .["1"].noRuns, .["3"].noRuns]')" = '["1","3",true,null]' ] ||
-	{ echo "$me: the scan answered $got" >&2; exit 1; }
-printf 'x' >"$S/fail"
-[ "$(scan "$tmp/scan.sh")" = '{}' ] || { echo "$me: an unreadable listing was not skipped" >&2; exit 1; }
-rm "$S/fail"
+scan_checks() { # <scan script>
+	got=$(scan "$1")
+	calls=$(cat "$tmp/calls")
+	[ "$calls" = "EMPTYA:10" ] || { echo "$me: the scan asked for the clock of '$calls', wanted only the frontmost, EMPTYA:10" >&2; return 1; }
+	[ "$(printf '%s' "$got" | jq -c '[keys[], .["1"].noRuns, .["3"].noRuns]')" = '["1","3",true,null]' ] ||
+		{ echo "$me: the scan answered $got" >&2; return 1; }
+	touch "$S/fail"
+	[ "$(scan "$1")" = '{}' ] || { rm "$S/fail"; echo "$me: an unreadable listing was not skipped" >&2; return 1; }
+	rm "$S/fail"
+}
+scan_checks "$tmp/scan.sh" || exit 1
 
 # The re-read just before a re-queue (entry_still_empty_head): head of the queue, same group, still empty.
 extract entry_still_empty_head "$here/merge-drain.sh" "$tmp/reread.sh"
@@ -169,49 +173,52 @@ for m in 's/\.position == 1 and //' 's/ and \.headCommit\.oid == \$g//' 's/ and 
 	fi
 done
 
-# Falsification.
-mutate() { # <name> <function> <script> <sed> <check command...>
-	m_name=$1 m_fn=$2 m_sed=$3
-	extract "$m_fn" "$here/merge-drain.sh" "$tmp/orig.sh"
-	sed "$m_sed" "$tmp/orig.sh" >"$tmp/mut.sh"
-	if cmp -s "$tmp/orig.sh" "$tmp/mut.sh"; then
-		echo "$me: the falsification for $m_name no longer finds its line." >&2
-		exit 1
-	fi
-	cp "$tmp/mut.sh" "$tmp/fn.sh"
-	cp "$tmp/mut.sh" "$tmp/scan.sh"
-}
-survives() { # the checks above, rerun against the mutant, must fail
-	if ( set +e; run_checks ) >/dev/null 2>&1; then
-		echo "$me: removing $1 changed no result, so the selftest does not test it." >&2
+# Falsification: each guard, removed in turn, must change a result. A mutant that does not differ
+# from the original, or that the checks still pass, fails the selftest.
+mutant() { # <name> <function> <file for the mutant> <sed expression>
+	extract "$2" "$here/merge-drain.sh" "$tmp/orig.sh"
+	sed "$4" "$tmp/orig.sh" >"$3"
+	if cmp -s "$tmp/orig.sh" "$3"; then
+		echo "$me: the falsification for $1 no longer finds its line." >&2
 		exit 1
 	fi
 }
-run_checks() {
+check_with() { # <function script> <status> <posts>
+	cp "$1" "$tmp/fn.sh"
+	check "$2" "$3" "a clock check"
+}
+clock_checks() { # <function script>
 	set -e
 	echo '[]' >"$S/comments.json"
-	STUB_RUNS=full check 1 0 x
-	STUB_CHECKS=1 check 1 0 x
-	touch "$S/fail"; check 1 0 x; rm -f "$S/fail"
-	check 1 1 x
-	printf '[%s]' "$(comments $((NOW - 599)) GROUPA Bot)" >"$S/comments.json"; check 1 0 x
-	printf '[%s]' "$(comments $((NOW - 600)) GROUPA Bot)" >"$S/comments.json"; check 0 0 x
-	printf '[%s,%s]' "$(comments $((NOW - 700)) GROUPA Bot)" "$(comments $((NOW - 5)) GROUPA Bot)" >"$S/comments.json"; check 0 0 x
-	printf '[%s]' "$(comments $((NOW - 700)) GROUPA User)" >"$S/comments.json"; check 1 1 x
-	printf '[%s]' "$(comments $((NOW - 700)) GROUPB Bot)" >"$S/comments.json"; check 1 1 x
-	printf '[%s]' "$(comments 08 GROUPA Bot)" >"$S/comments.json"; check 1 1 x
-	body=$(cat "$tmp/posted-body" 2>/dev/null || true)
-	echo '[]' >"$S/comments.json"; check 1 1 x
-	body=$(cat "$tmp/posted-body")
-	printf '%s' "$body" | grep -q "no-runs-seen GROUPA $NOW " # the write side carries the group
+	STUB_RUNS=full check_with "$1" 1 0
+	STUB_CHECKS=1 check_with "$1" 1 0
+	touch "$S/fail"; check_with "$1" 1 0; rm -f "$S/fail"
+	check_with "$1" 1 1
+	grep -q "no-runs-seen GROUPA $NOW " "$tmp/posted-body" || exit 1 # the posted marker carries the group
+	printf '[%s]' "$(comments $((NOW - 599)) GROUPA Bot)" >"$S/comments.json"; check_with "$1" 1 0
+	printf '[%s]' "$(comments $((NOW - 600)) GROUPA Bot)" >"$S/comments.json"; check_with "$1" 0 0
+	printf '[%s,%s]' "$(comments $((NOW - 700)) GROUPA Bot)" "$(comments $((NOW - 5)) GROUPA Bot)" >"$S/comments.json"; check_with "$1" 0 0
+	printf '[%s]' "$(comments $((NOW - 700)) GROUPA User)" >"$S/comments.json"; check_with "$1" 1 1
+	printf '[%s]' "$(comments $((NOW - 700)) GROUPB Bot)" >"$S/comments.json"; check_with "$1" 1 1
+	printf '[%s]' "$(comments 08 GROUPA Bot)" >"$S/comments.json"; check_with "$1" 1 1
+	printf '[%s]' "$(comments 0123456789 GROUPA Bot)" >"$S/comments.json"; check_with "$1" 1 1
 }
-extract no_runs_since "$here/merge-drain.sh" "$tmp/fn.sh"
-( set +e; run_checks ) >/dev/null 2>&1 || { echo "$me: the checks fail against the real function" >&2; ( run_checks ) 2>&1 | tail -3 >&2; exit 1; }
-mutate "the ten-minute test (-gt)" no_runs_since x 's/-ge 600/-gt 600/'; survives "the ten-minute test"
-mutate "the ten-minute test (-ge 700)" no_runs_since x 's/-ge 600/-ge 700/'; survives "the ten-minute bound"
-mutate "the empty-listing test" no_runs_since x '0,/= 0 \] || return 1/s//!= 1 ] || return 1/'; survives "the runs test"
-mutate "first-marker choice" no_runs_since x 's/head -1/tail -1/'; survives "the first-marker choice"
-mutate "the group in the posted marker" no_runs_since x 's/no-runs-seen \$nr_group \$(date/no-runs-seen $(date/'; survives "the group in the posted marker"
-mutate "the bot filter" no_runs_since x 's/select(.user.type == "Bot") | //'; survives "the bot filter"
-extract stuck_heads_scan "$here/merge-drain.sh" "$tmp/scan.sh"
+cp "$tmp/fn.sh" "$tmp/fn-real.sh"
+( clock_checks "$tmp/fn-real.sh" ) >/dev/null 2>&1 || { echo "$me: the clock checks fail against the real function" >&2; ( clock_checks "$tmp/fn-real.sh" ) 2>&1 | tail -3 >&2; exit 1; }
+for m in 's/-ge 600/-gt 600/' 's/-ge 600/-ge 700/' '/actions\/runs/s/|| return 1/|| true/' '/check-runs/s/|| return 1/|| true/' \
+	's/head -1/tail -1/' 's/no-runs-seen \$nr_group \$(date/no-runs-seen $(date/' 's/select(.user.type == "Bot") | //' \
+	's/\[1-9\]\[0-9\]\\{9\\}/[0-9]\\{2,10\\}/'; do
+	mutant "the clock mutation '$m'" no_runs_since "$tmp/fn-mut.sh" "$m"
+	if ( clock_checks "$tmp/fn-mut.sh" ) >/dev/null 2>&1; then
+		echo "$me: the clock mutation '$m' changed no result, so the selftest does not test it." >&2
+		exit 1
+	fi
+done
+for m in 's/.state == "AWAITING_CHECKS" and //' 's/ | sort_by(.position)\[\]/[]/' 's/ && \[ -z "$sh_noruns_seen" \]//'; do
+	mutant "the scan mutation '$m'" stuck_heads_scan "$tmp/scan-mut.sh" "$m"
+	if ( scan_checks "$tmp/scan-mut.sh" ) >/dev/null 2>&1; then
+		echo "$me: the scan mutation '$m' changed no result, so the selftest does not test it." >&2
+		exit 1
+	fi
+done
 echo "no-runs clock: a group counts as stuck only when empty at two sightings ten minutes apart, by a bot's marker comment; the scan asks for the frontmost one only"

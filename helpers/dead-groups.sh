@@ -50,6 +50,10 @@ cancel_dead_group_runs() {
 		else
 			case "$dg_ref" in *"HTTP 404"*) ;; *) continue ;; esac
 		fi
+		# A group that merged is part of `main` now, its ref deleted and its head no entry's, yet a
+		# non-required job of it may still run: only a commit that is not in `main` is a dropped group.
+		dg_cmp="$(gh api "repos/$REPO/compare/main...$dg_sha" --jq .status 2>/dev/null </dev/null)" || continue
+		case "$dg_cmp" in ahead | diverged) ;; *) continue ;; esac
 		if dg_cancel "$dg_id"; then
 			[ -z "$dry" ] || continue
 			echo "$ME: CANCELLED run $dg_id ($dg_branch, head $dg_sha is no queue entry's group and its ref is gone)"
