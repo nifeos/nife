@@ -314,12 +314,16 @@ fn a_file_the_copy_leaves_behind_is_refused() {
         "const TABLE: &[u8] = include_bytes!(\"table.bin\");",
         "#[doc = include_str!(\"../README.md\")]\nstruct Readme;",
         "#[cfg(feature = \"x\")]\nmod optional;",
+        "#[cfg(all(loom, feature = \"x\"))]\nmod optional;",
+        "#[cfg(all(not(test), loom))]\nmod optional;",
+        "#[cfg(all(any(loom, test), feature = \"x\"))]\nmod optional;",
     ] {
         assert!(!references_left_behind(refused).is_empty(), "{refused}");
     }
     for allowed in [
         "#[cfg(kani)]\nmod verification;",
         "#[cfg(any(test, kani))]\nmod verification;",
+        "#[cfg(all(test, loom))]\nmod interleavings;",
         "#[cfg(doctest)]\n#[doc = include_str!(\"../README.md\")]\nstruct Readme;",
         "// Read at run time, not with `include_str!`.",
         "mod inline {\n    pub const A: u8 = 1;\n}",

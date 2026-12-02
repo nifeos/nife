@@ -225,7 +225,7 @@ pub(super) fn references_left_behind(body: &str) -> Vec<String> {
 }
 
 /// Whether `attribute` is a `#[cfg(...)]` that std's build never sets: `test`, `kani`, `doctest`,
-/// or an `any(...)` of only those.
+/// an `any(...)` of only those, or an `all(...)` that requires one of them.
 fn is_build_time_only_gate(attribute: &str) -> bool {
     const UNSET: [&str; 3] = ["test", "kani", "doctest"];
     let Some(inner) = attribute
@@ -234,10 +234,17 @@ fn is_build_time_only_gate(attribute: &str) -> bool {
     else {
         return false;
     };
-    match inner.strip_prefix("any(").and_then(|i| i.strip_suffix(')')) {
-        Some(list) => list.split(',').all(|p| UNSET.contains(&p.trim())),
-        None => UNSET.contains(&inner.trim()),
+    let unset = |predicate: &str| UNSET.contains(&predicate.trim());
+    if let Some(list) = inner.strip_prefix("any(").and_then(|i| i.strip_suffix(')')) {
+        return list.split(',').all(unset);
     }
+    // A nested list does not split on its commas, so `all(any(x, test), y)` is refused.
+    if let Some(list) = inner.strip_prefix("all(").and_then(|i| i.strip_suffix(')'))
+        && !list.contains('(')
+    {
+        return list.split(',').any(unset);
+    }
+    unset(inner)
 }
 
 /// Whether `line` (trimmed) declares a module whose body is in another file: `mod x;`, with any
