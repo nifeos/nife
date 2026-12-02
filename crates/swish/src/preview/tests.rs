@@ -278,7 +278,7 @@ fn unusual_page() -> [u8; environment_contract::PAGE_CONTENT_BYTES] {
 fn capabilities_printenv_prints_the_values_on_the_page_the_child_will_read() {
     let bytes = unusual_page();
     // SAFETY: `bytes` is a live buffer of exactly `PAGE_CONTENT_BYTES`, alive for this test.
-    let page = unsafe { ConfigurationPage::new(bytes.as_ptr() as u64) };
+    let page = unsafe { ConfigurationPage::new(&bytes) };
     let s = shown(|o| {
         write_preview(
             Program::Printenv,
@@ -328,7 +328,7 @@ fn capabilities_printenv_prints_the_values_on_the_page_the_child_will_read() {
 fn capabilities_on_a_pipeline_threads_the_page_to_the_stage_that_declares_it() {
     let bytes = unusual_page();
     // SAFETY: as above.
-    let page = unsafe { ConfigurationPage::new(bytes.as_ptr() as u64) };
+    let page = unsafe { ConfigurationPage::new(&bytes) };
     let s = shown(|o| {
         write_capabilities(
             b"printenv | wc",
@@ -354,7 +354,7 @@ fn capabilities_on_a_pipeline_threads_the_page_to_the_stage_that_declares_it() {
 fn the_shells_config_view_is_one_row_and_it_cannot_pass_it_on() {
     let bytes = unusual_page();
     // SAFETY: as above.
-    let page = unsafe { ConfigurationPage::new(bytes.as_ptr() as u64) };
+    let page = unsafe { ConfigurationPage::new(&bytes) };
     let with = shown(|o| write_holdings(128, ShellHoldings::default(), None, Some(page), o));
     assert!(
         with.contains("cap 21 frame     config     READ only, NOT delegable"),

@@ -46,7 +46,7 @@ pub(super) fn capabilities(nav: &mut Nav, tail: &[u8]) {
         .load(core::sync::atomic::Ordering::Relaxed)
         .then(|| unsafe {
             environment_contract::ConfigurationPage::new(
-                grant_contract::SHELL_CONFIGURATION_VIRTUAL_ADDRESS,
+                grant_contract::SHELL_CONFIGURATION_VIRTUAL_ADDRESS as *const _,
             )
         });
     swish::write_capabilities(

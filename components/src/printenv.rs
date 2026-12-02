@@ -108,9 +108,16 @@ fn start(_a0: u64, _a1: u64, _a2: u64) -> ! {
         exit();
     };
 
-    key_line(&page, b"TZ", page.time_zone());
-    key_line(&page, b"LANG", page.locale());
-    key_line(&page, b"TERM", page.terminal_type());
+    // A page that does not carry the magic, a zeroed frame among them, carries no key, so each
+    // key prints as unset.
+    let view = page.view().ok();
+    key_line(&page, b"TZ", view.as_ref().and_then(|v| v.time_zone()));
+    key_line(&page, b"LANG", view.as_ref().and_then(|v| v.locale()));
+    key_line(
+        &page,
+        b"TERM",
+        view.as_ref().and_then(|v| v.terminal_type()),
+    );
 
     send(REPORT, byte_sink_contract::end_of_stream(), 0, 0);
     exit();
@@ -164,7 +171,7 @@ fn config_page() -> Option<ConfigurationPage> {
     }
     // SAFETY: the wiring maps the config page read-only at CONFIG_VA alongside the capability the
     // probe just found, and nothing unmaps it. Without the capability we never build the pointer.
-    Some(unsafe { ConfigurationPage::new(CONFIG_VA) })
+    Some(unsafe { ConfigurationPage::new(CONFIG_VA as *const _) })
 }
 
 /// Send `bytes` and a newline to the output endpoint, 16 bytes per message. `date`'s `line`/

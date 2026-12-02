@@ -95,9 +95,7 @@ fn blank_page() -> u64 {
 
 /// Assemble a page with `builder`, into a fresh frame, and return its physical address.
 fn assembled_page(
-    builder: impl FnOnce(
-        environment_contract::PageBuilder<'static>,
-    ) -> environment_contract::PageBuilder<'static>,
+    builder: impl FnOnce(environment_contract::PageBuilder) -> environment_contract::PageBuilder,
 ) -> u64 {
     let bytes = builder(environment_contract::PageBuilder::new()).build();
     let phys = crate::memory::alloc_zeroed()
