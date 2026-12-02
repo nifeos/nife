@@ -21,9 +21,13 @@ and version), or it is in `NOT_A_FORMAT`.
 
 An interface is the module that holds an `INTERFACE_ID`: the crate itself for `src/lib.rs`, or
 `crate::module` for a module file, so one crate may hold one interface per wire format. A program
-that links such a crate declares each interface module its source names. Naming none of them, it
-declares the crate's own interface when `src/lib.rs` holds one (a program links `moho_abi` for its
-system calls, not for every page format folded into it), and every module's interface otherwise.
+that links such a crate declares each interface module its source names, and naming none of them,
+declares them all. A crate whose `src/lib.rs` holds an interface too is read otherwise, since a
+program links `moho_abi` for its system calls, not for every page format folded into it: the
+program declares the root interface, and each module named by its own source or by the source of
+any other crate it links (a library that reads a page owes its format to every program that links
+it). There a glob import (`moho_abi::*`) or a renamed import (`moho_abi as x`) names every module,
+since the check cannot follow what it brings in.
 The one table of assignments is the "Interface ids" section of
 milestone 956's block (`TABLE`), and a new interface takes the next unused number there.
 
@@ -57,7 +61,8 @@ a macro it names by another crate's path is read as that other crate's. The comp
 refuses an unsorted list.
 
 Name: provisional, minted 2026-11-01 (UTC) by lane
-milestone/956-the-linked-interfaces-carry-checkable-versions. A shared module under `helpers/`,
+milestone/956-the-linked-interfaces-carry-checkable-versions; `FOLDED` provisional, minted
+2026-12-02 (UTC) by lane 1158-block-roster-from-moho-abi. A shared module under `helpers/`,
 which `script/names` puts out of its own scope, so its provenance is this paragraph.
 """
 import json
@@ -142,15 +147,28 @@ def named_modules(source, crate):
     return out
 
 
-def required(source, linked, interfaces):
-    """The interfaces a program must declare: `interfaces` maps a crate to its interface paths."""
+def names_every_module(source, crate):
+    """Whether `source` imports all of `crate` by a glob or under another name."""
+    code = code_of(source)
+    lead = r'(?<![A-Za-z0-9_:])' + re.escape(crate)
+    return bool(re.search(lead + r'::\*', code) or re.search(lead + r'\s+as\s+[A-Za-z_]', code))
+
+
+def required(source, linked, interfaces, reached=''):
+    """The interfaces a program must declare: `interfaces` maps a crate to its interface paths, and
+    `reached` is the source of the other crates the program links."""
     out = set()
     for crate in linked:
         paths = interfaces.get(crate, ())
         modules = {p for p in paths if p != crate}
         out |= {p for p in paths if p == crate}
-        named = modules & named_modules(source, crate)
-        out |= named or (set() if crate in paths else modules)
+        if crate not in paths:
+            # No interface at the root: the modules the program names, or all of them.
+            out |= (modules & named_modules(source, crate)) or modules
+        elif any(names_every_module(text, crate) for text in (source, reached)):
+            out |= modules
+        else:
+            out |= modules & (named_modules(source, crate) | named_modules(reached, crate))
     return out
 
 
@@ -248,11 +266,16 @@ def id_problems(found, rows, built):
 
 def stale_rows(rows, built):
     """The table's live rows whose crate the tree no longer builds: each the record should mark
-    retired, now that this tree has dropped it."""
+    retired, now that this tree has dropped it. And each `FOLDED` entry whose work is done: the
+    tree no longer builds the old crate and the table's row names the module."""
+    live = {path for _, path, retired in rows if not retired}
     return [f'the table assigns {n} to {path}, which this tree no longer builds; mark the row '
             f'retired in nifeos/record:{TABLE}'
             for n, path, retired in rows
-            if not retired and crate_of(path) not in built and path not in FOLDED.values()]
+            if not retired and crate_of(path) not in built and path not in FOLDED.values()] + [
+        f'FOLDED maps {path} to {crate}, which this tree no longer builds, and the table names '
+        f'{path}; remove the entry from helpers/interface_declarations_check.py'
+        for path, crate in sorted(FOLDED.items()) if crate not in built and path in live]
 
 
 def module_path(crate, src, file):
@@ -261,6 +284,26 @@ def module_path(crate, src, file):
     if parts[-1] in ('lib', 'mod'):
         parts = parts[:-1]
     return '::'.join([crate] + parts)
+
+
+TEST_MODULE = re.compile(r'#\[cfg\(test\)\]\s*(?:pub(?:\([^)]*\))?\s+)?mod\b')
+
+
+def without_test_module(text):
+    """`text` cut at its test module; a `#[cfg(test)]` item above the constants (a macro) stays."""
+    return TEST_MODULE.split(text, maxsplit=1)[0]
+
+
+def crate_sources(src):
+    """Every non-test `.rs` file under `src`, joined, each cut at its test module."""
+    out = []
+    for root, dirs, files in os.walk(src):
+        dirs[:] = sorted(d for d in dirs if d != 'tests')
+        for name in sorted(files):
+            if name.endswith('.rs') and name != 'tests.rs':
+                with open(os.path.join(root, name), encoding='utf-8') as f:
+                    out.append(without_test_module(f.read()))
+    return '\n'.join(out)
 
 
 def crate_interfaces(crate, src):
@@ -272,8 +315,7 @@ def crate_interfaces(crate, src):
             if not name.endswith('.rs') or name == 'tests.rs':
                 continue
             file = os.path.join(root, name)
-            # The test module goes; a `#[cfg(test)]` item above the constants (a macro) stays.
-            text = re.split(r'#\[cfg\(test\)\]\s*mod\b', open(file, encoding='utf-8').read(), maxsplit=1)[0]
+            text = without_test_module(open(file, encoding='utf-8').read())
             ids = INTERFACE_ID.findall(text)
             if ids:
                 out[module_path(crate, src, file)] = (ids[0], set(VERSION_CONST.findall(text)))
@@ -411,6 +453,18 @@ def tree_problems():
     graphs = [tree] + [Graph(w) for w in STD_WORKSPACES]
 
     found, versions, interfaces = {}, {}, {}
+    def src_of(graph, name):
+        manifest = graph.package[graph.by_name[name]]['manifest_path']
+        return os.path.join(os.path.dirname(manifest), 'src')
+
+    texts = {}
+
+    def text_of(graph, name):
+        key = src_of(graph, name)
+        if key not in texts:
+            texts[key] = crate_sources(key) if os.path.isdir(key) else ''
+        return texts[key]
+
     for name, i in tree.by_name.items():
         src = os.path.join(os.path.dirname(tree.package[i]['manifest_path']), 'src')
         if os.path.isdir(src):
@@ -450,7 +504,9 @@ def tree_problems():
             linked.add('moho_abi')
         if program in cut:
             reached |= linked
-        out += problems(program, source, required(source, linked, interfaces), versions)
+        # The source of every other crate it links, so a module a library names is owed too.
+        library = '\n'.join(text_of(graph, c) for c in sorted(linked) if c in graph.by_name)
+        out += problems(program, source, required(source, linked, interfaces, library), versions)
     return classification_problems(reached, set(interfaces)) + out, stale
 
 
@@ -508,6 +564,18 @@ def selftest():
     assert required('moho_abi::call(1);', {'moho_abi'}, rooted) == {'moho_abi'}
     assert required('use moho_abi::block_roster::Roster;', {'moho_abi'}, rooted) \
         == {'moho_abi', 'moho_abi::block_roster'}
+    everything = {'moho_abi', 'moho_abi::block_roster', 'moho_abi::program_argument'}
+    # A glob or a renamed import names every module.
+    assert required('use moho_abi::*;', {'moho_abi'}, rooted) == everything
+    assert required('use moho_abi as abi;', {'moho_abi'}, rooted) == everything
+    # A module a linked library names is owed by the program that links the library.
+    assert required('runtime::start();', {'moho_abi', 'runtime'}, rooted,
+                    'use moho_abi::program_argument::ArgumentPage;') \
+        == {'moho_abi', 'moho_abi::program_argument'}
+    assert required('runtime::start();', {'moho_abi', 'runtime'}, rooted, 'use moho_abi::*;') \
+        == everything
+    # With no root interface, a library's naming changes nothing.
+    assert required('use fsc::blk;', {'fsc', 'lib'}, interfaces, 'use fsc::fs;') == {'fsc::blk'}
 
     assert classification_problems({'moho_abi', 'calendar'}, {'moho_abi'}) == []
     assert 'not classified' in classification_problems({'unknown_crate'}, set())[0]
@@ -558,15 +626,21 @@ def selftest():
                                       'program_argument_contract'}) == []
     assert id_problems({'moho_abi': '1', 'moho_abi::block_roster': '5',
                         'moho_abi::program_argument': '18'}, folded, {'moho_abi'}) == []
-    assert stale_rows(folded, {'moho_abi'}) == []
+    assert stale_rows(folded, {'moho_abi', 'program_argument_contract'}) == []
+    assert stale_rows(folded, {'moho_abi'}) == [
+        'FOLDED maps moho_abi::program_argument to program_argument_contract, which this tree no '
+        'longer builds, and the table names moho_abi::program_argument; remove the entry from '
+        'helpers/interface_declarations_check.py']
     assert any('declared by block_roster_contract, clock, moho_abi::block_roster' in g for g in
                id_problems({**both, 'clock': '5'}, folded + [(30, 'clock', False)],
                            {'moho_abi', 'clock'}))
 
-    with_test_macro = ('#[cfg(test)]\nmacro_rules! m { () => {} }\npub const INTERFACE_ID: u64 = 1;\n'
+    with_test_macro = ('#[cfg(test)]\nmacro_rules! m { () => {} }\n'
+                       'pub const INTERFACE_ID: u64 = 1;\n'
                        '#[cfg(test)]\nmod tests { pub const INTERFACE_ID: u64 = 9; }\n')
-    kept = re.split(r'#\[cfg\(test\)\]\s*mod\b', with_test_macro, maxsplit=1)[0]
-    assert INTERFACE_ID.findall(kept) == ['1']
+    assert INTERFACE_ID.findall(without_test_module(with_test_macro)) == ['1']
+    assert without_test_module('a\n#[cfg(test)]\npub(crate) mod tests;\n') == 'a\n'
+    assert without_test_module('a\n#[cfg(test)]\npub mod tests;\n') == 'a\n'
 
     seeder = ('let witness = root.join(format!(\n    "target/{triple}/{}/unreachable_network_witness",\n'
               'let jig = read_if_built(&crate::farm::jig_elf(&farm), "jig")?;\n'
