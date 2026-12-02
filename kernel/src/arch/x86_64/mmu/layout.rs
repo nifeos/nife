@@ -2,39 +2,15 @@
 //! its two translations, the thread-stack area, and the fixed physical addresses of the devices
 //! every PC has.
 //!
-//! # The kernel half, one table
-//!
-//! The kernel half is PML4 slots 256 to 511, 512 GiB each. [`KERNEL_HALF`] lists every region in
-//! it, from the top of the address space down, and the assertions under it hold the layout to four
-//! rules at build time: every region is canonical and in the kernel half, no two overlap, an
-//! unmapped guard slot separates each pair, and the image sits where the code model puts it. The
-//! shape is OpenBSD's amd64 layout (`sys/arch/amd64/include/pmap.h` 1.95 and `vmparam.h` 1.27):
-//!
-//! | Slots | Region | OpenBSD's counterpart |
-//! |---|---|---|
-//! | 511 | the kernel image, at [`KERNEL_VA_BASE`] | `L4_SLOT_KERNBASE` |
-//! | 510 | guard | |
-//! | 379 to 509 | the direct-map window: [`DIRECT_MAP_SLOTS`] slots placed at boot | `L4_SLOT_DIRECT` and `DIRECT_MAP_RESERVED_PML4_SLOTS` |
-//! | 378 | guard | |
-//! | 258 to 377 | unmapped | |
-//! | 257 | guard | |
-//! | 256 | kernel thread stacks, at [`THREAD_STACK_AREA`] | `L4_SLOT_KERN`, where `VM_MIN_KERNEL_ADDRESS` begins |
-//!
-//! # The direct map moves at boot
-//!
-//! `boot.s` picks the direct map's first slot at random from the window before paging is on, as
-//! OpenBSD's `locore0.S` does from `pmap_direct_rand`, and stores the base in [`DIRECT_MAP_BASE`]
-//! before the first Rust instruction. There are [`DIRECT_MAP_START_CHOICES`] starts, so the choice
-//! carries 7 bits. OpenBSD carries 5 (`DIRECT_MAP_START_CHOICES` 32), because its kernel half also
-//! holds the kernel's pageable memory, which grows up from slot 256 toward the window. nife's kernel
-//! half holds only the stacks besides the image and the map, so 128 starts fit, and 128 is the
-//! largest power of two whose window still fits beside one stack slot and three guards. The draw is
-//! `RDRAND` mixed with the time-stamp counter, or the counter alone on a processor without
-//! `RDRAND`, which is weak; [`direct_map_draw_used_rdrand`] says which, and the boot prints it.
-//!
-//! Cut out of `mmu.rs` by lane `maintainer/last-three-over-2000`, which left the parent an index
-//! (§282 (when a file is split, the parent becomes an index)) and under §266 (a Rust source file
-//! stays under 2,000 lines). See nifeos/record:notes/x86-port/kernel-page-tables.md.
+//! The kernel half takes OpenBSD's amd64 shape (`sys/arch/amd64/include/pmap.h` 1.95 and
+//! `vmparam.h` 1.27). [`KERNEL_HALF`] lists every region from the top down: the image at slot 511
+//! (`L4_SLOT_KERNBASE`), a guard at 510, the direct-map window at 379 to 509, a guard at 378,
+//! nothing at 258 to 377, a guard at 257 and the stacks at 256 (`L4_SLOT_KERN`). The assertions
+//! under it hold four rules at build time: every region is canonical and in the kernel half, no two
+//! overlap, a guard slot separates each pair, and the image sits where the code model puts it.
+//! `boot.s` draws the direct map's start at random, as OpenBSD's `locore0.S` does from
+//! `pmap_direct_rand`; [`DIRECT_MAP_START_CHOICES`] says how. See
+//! nifeos/record:notes/x86-port/kernel-page-tables.md.
 //!
 //! Name: provisional (lane `maintainer/last-three-over-2000`, 2026-10-12 UTC), for the module and
 //! the file. Every slot constant below is provisional too (lane `bsd-x86-64-kernel-layout`,
@@ -87,7 +63,12 @@ pub(crate) const DIRECT_MAP_SLOTS: u64 = 4;
 pub(crate) const DIRECT_MAP_BYTES: u64 = DIRECT_MAP_SLOTS * PML4_SLOT_BYTES;
 
 /// **How many first slots `boot.s` chooses among: 128, 7 bits of placement.** A power of two, so
-/// the draw is a mask, as OpenBSD's `DIRECT_MAP_START_MASK` is.
+/// the draw is a mask, as OpenBSD's `DIRECT_MAP_START_MASK` is. OpenBSD chooses among 32, 5 bits,
+/// because its kernel half also holds pageable kernel memory growing up from slot 256; nife's holds
+/// only the stacks, and 128 is the largest power of two whose window fits beside them and three
+/// guards. The draw is `RDRAND` mixed with the time-stamp counter, or the counter alone on a
+/// processor without `RDRAND`, which is weak; [`direct_map_draw_used_rdrand`] says which, and the
+/// boot prints it.
 ///
 /// Name: provisional (lane `bsd-x86-64-kernel-layout`).
 pub(crate) const DIRECT_MAP_START_CHOICES: u64 = 128;
