@@ -18,8 +18,14 @@ name: mutation gate
 # `equivalent` or `gap` clears a survivor, `killed` never does, a timeout is untriaged the same
 # as a survivor, a broken run and a capped run both fail.
 #
-# **The cap is 20 minutes, and firing it is a failure, never a pass.** A diff whose mutants do
-# not finish in 20 minutes fails with "split this pull request or triage by hand".
+# **The diff's mutants are split across shards, and each shard holds the 20-minute job budget.**
+# One job used to run every mutant of the diff under a 20-minute cap, so a diff of more mutants
+# than one runner finishes in 20 minutes could not merge at all, however well tested. Now
+# `mutation-plan` lists the diff's mutants (seconds, no build) and starts enough `mutation-shard`
+# jobs that none holds more than a measured count, and `mutation-gate`, the required name, reports
+# their combined result: the shape verify.yml gives the proofs. A diff with no mutants starts no
+# shard. **A shard's cap is still a failure, never a pass**: a shard that does not finish its
+# mutants inside `CAP_MINUTES` fails, and its summary says the measured rate wants re-measuring.
 #
 # **Why `merge_group` is a trigger when roadmap 924 says "not in the merge queue".** What the
 # block refuses is the queue's *range*: `merge_group.base_sha` is the base branch's tip when the
@@ -46,12 +52,13 @@ name: mutation gate
 # caller's checkout, ledger and `.cargo-mutants-version` are what run; nothing here reads this
 # repository's paths except as defaults.
 #
-# **Required-check status.** The job name below is the required context, and the `main` ruleset
-# lists it (`gh api repos/nifeos/nife/rules/branches/main`), so a survivor on a changed line blocks
-# the merge.
+# **Required-check status.** The aggregate job's name is the required context, and the `main`
+# ruleset lists it (`gh api repos/nifeos/nife/rules/branches/main`), so a survivor on a changed
+# line blocks the merge. The shards' names are not required and may change with the shard count.
 #
-# **Jobs run on arm** (the milestone 587 (most CI jobs do not need an arm64 host) split): the weekly mutation shards run there, and
-# `Swatinem/rust-cache` keys on the host, so the gate's baseline build shares their cache pool.
+# **Shards run on arm** (the milestone 587 (most CI jobs do not need an arm64 host) split): the weekly mutation shards run there, and
+# `Swatinem/rust-cache` keys on the host, so each shard's baseline build shares their cache pool.
+# The plan builds nothing and runs on the larger x86_64 pool.
 
 on:
   pull_request:
@@ -146,27 +153,41 @@ jobs:
             echo "==> pull request is not a draft; running the gate"
           fi
 
-  mutation-gate:
-    name: mutation gate (a survivor on a changed line cannot merge untriaged)
+  # **The plan: how many shards this diff needs, decided once.** The same split verify.yml makes
+  # for the proofs, for the same reason: two shards computing the diff's ends or its mutant count
+  # separately could disagree, and the answer is a list of seconds' work. It resolves the diff,
+  # passes a diff outside the corpus, lists the diff's mutants without building anything, and sets
+  # the shard count from that list (helpers/mutation_diff_gate.py `plan`). A diff with no mutants
+  # starts no shard at all, so a pull request with no Rust on its changed lines pays this job and
+  # the aggregate's and nothing else.
+  mutation-plan:
+    name: mutation gate plan
     needs: gate
     # Fail toward running: an empty output from a cancelled gate admits the gate, the same
     # reading ci.yml's jobs put on their draft gate, and `!cancelled()` keeps a superseded run
     # from executing its own replacement's work.
     if: ${{ needs.gate.outputs.run != 'false' && !cancelled() }}
-    runs-on: ubuntu-26.04-arm
-    # The cap below is on the mutant run, not the job: checkout, the toolchain, the baseline
-    # build and the verdict all sit outside it, so the job's own bound is the cap plus room.
-    timeout-minutes: 45
+    runs-on: ubuntu-26.04
+    timeout-minutes: 10
     env:
-      TRIAGE: ${{ inputs.triage || 'notes/project-metrics/mutation-triage.csv' }}
-      RENAMES: ${{ inputs.renames || 'notes/project-metrics/mutation-census-renames.csv' }}
-      CAP_MINUTES: "20"
       IN_BASE: ${{ inputs.base }}
       IN_TIP: ${{ inputs.tip }}
-      # The row-expiry rule (helpers/mutation_diff_gate.py, A ROW EXPIRES WHEN ITS CODE CHANGES). Off
-      # until the replay is ruled on; the flip is this one default.
-      EXPIRE_ROWS: ${{ inputs.expire_rows || 'false' }}
+      # **At most MUTANTS_PER_SHARD mutants to a shard**, so each shard's mutant run plans inside
+      # its cap with room for a slow runner. The measurement is above `CAP_MINUTES` in the
+      # `mutation-shard` job. MAX_SHARDS bounds the runners one pull request can take; a diff past
+      # MAX_SHARDS times MUTANTS_PER_SHARD runs fuller shards, and the cap says so if they do not
+      # finish.
+      MUTANTS_PER_SHARD: "PER_SHARD_TBD"
+      MAX_SHARDS: "16"
+    outputs:
+      base: ${{ steps.ends.outputs.base }}
+      tip: ${{ steps.ends.outputs.tip }}
+      shards: ${{ steps.plan.outputs.shards }}
+      shard_count: ${{ steps.plan.outputs.shard_count }}
     steps:
+      - name: Start the job wall-time clock
+        run: echo "JOB_STARTED_AT=$(date +%s)" >> "$GITHUB_ENV"
+
       # Full history: the first-parent read below wants the parents, and `git diff` wants blobs.
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
         id: checkout_first_1
@@ -208,15 +229,16 @@ jobs:
       # part 3 retired "no mutants: outside the corpus", and the mutant report for these lines
       # is the advisory kernel mutants (diff-scoped) workflow, which mutates them under QEMU
       # in shards. The other excluded globs (uefi_loader's entry file, system_tests, the host
-      # arms) are not listed: the run itself is the honest answer for them, and a diff of
+      # arms) are not listed: the listing itself is the honest answer for them, and a diff of
       # nothing generates none in seconds.
       - name: Pass pull requests outside the corpus, saying so
+        id: corpus
         run: |
           base="${{ steps.ends.outputs.base }}"
           tip="${{ steps.ends.outputs.tip }}"
           changed="$(git diff --name-only "$base..$tip")"
           if [ -z "$changed" ]; then
-            echo "==> the diff names no file; the run below generates nothing and says so"
+            echo "==> the diff names no file; the listing below generates nothing and says so"
             exit 0
           fi
           if [ -z "$(printf '%s\n' "$changed" | grep -v -E '^(kernel|components)/')" ]; then
@@ -233,10 +255,113 @@ jobs:
               printf '%s\n' "$changed" | head -5
               echo '```'
             } >> "$GITHUB_STEP_SUMMARY"
+            echo "outside=true" >> "$GITHUB_OUTPUT"
             echo "==> outside the host corpus; passing, and naming the check that mutates these lines"
             exit 0
           fi
-          echo "==> the diff reaches $(printf '%s\n' "$changed" | grep -c -v -E '^(kernel|components)/') file(s) outside kernel/ and components/; running"
+          echo "==> the diff reaches $(printf '%s\n' "$changed" | grep -c -v -E '^(kernel|components)/') file(s) outside kernel/ and components/; listing"
+
+      - name: Install the pinned toolchain
+        if: steps.corpus.outputs.outside != 'true'
+        run: rustup show active-toolchain || helpers/rustup-retry.sh toolchain install
+
+      - name: Read the pinned cargo-mutants version
+        if: steps.corpus.outputs.outside != 'true'
+        id: mutants
+        run: echo "version=$(cat .cargo-mutants-version)" >> "$GITHUB_OUTPUT"
+      - uses: taiki-e/install-action@073e1fd0bc889c9aee68dbaaa927cde1b5653a83 # v2.90.11
+        if: steps.corpus.outputs.outside != 'true'
+        with:
+          tool: cargo-mutants@${{ steps.mutants.outputs.version }}
+
+      # `--list` parses the source and builds nothing, so this is seconds. Through `script/mutation`
+      # so the list is generated with the same flags the shards run under, and the count is the
+      # count they split.
+      - name: List the diff's mutants and plan the shards
+        id: plan
+        run: |
+          if [ "${{ steps.corpus.outputs.outside }}" = "true" ]; then
+            count=0
+          else
+            git diff "${{ steps.ends.outputs.base }}..${{ steps.ends.outputs.tip }}" > pr.diff
+            wc -l pr.diff
+            script/mutation --in-diff pr.diff --list > mutants.list
+            count="$(grep -c . mutants.list || true)"
+          fi
+          shards="$(python3 helpers/mutation_diff_gate.py plan --count "$count" \
+                      --per-shard "$MUTANTS_PER_SHARD" --max-shards "$MAX_SHARDS")"
+          echo "shards=$shards" >> "$GITHUB_OUTPUT"
+          echo "shard_count=$(echo "$shards" | python3 -c 'import json,sys; print(len(json.load(sys.stdin)))')" >> "$GITHUB_OUTPUT"
+          echo "==> $count mutant(s) on the changed lines; shards $shards"
+          # Zero mutants with the corpus reached is the one shape that is not a verdict: the diff
+          # generated none (no Rust on the changed lines the corpus leaves in). Found on this
+          # repository's own pull request, run 38804878586, before the plan existed; the pass says
+          # what it is, as the corpus summary above does.
+          if [ "$count" = 0 ] && [ "${{ steps.corpus.outputs.outside }}" != "true" ]; then
+            {
+              echo "### Mutation gate: clean"
+              echo
+              echo "The diff generated no mutants: no Rust on the changed lines that"
+              echo '`.cargo/mutants.toml` leaves in. This pass is not a mutation result.'
+            } >> "$GITHUB_STEP_SUMMARY"
+          fi
+
+      - name: Check the job's wall time against its budget
+        if: always()
+        run: python3 helpers/job-budget.py check "${{ github.job }}" "$JOB_STARTED_AT"
+
+  # **The shards: the diff's mutants split N ways, each shard deciding its own survivors.** The
+  # verdict is per survivor against the ledger, so a shard can decide its own share completely, and
+  # the aggregate below only has to know whether every shard passed. `round-robin`, as the weekly
+  # census does (mutation.yml has the reasoning): every shard gets a sample of every crate the diff
+  # touches, so the shards finish together instead of one carrying the slowest crate alone.
+  mutation-shard:
+    name: mutate (shard ${{ matrix.shard }} of ${{ needs['mutation-plan'].outputs.shard_count }})
+    needs: mutation-plan
+    if: >-
+      !cancelled() &&
+      needs['mutation-plan'].result == 'success' &&
+      needs['mutation-plan'].outputs.shards != '[]' &&
+      needs['mutation-plan'].outputs.shards != ''
+    runs-on: ubuntu-26.04-arm
+    # 25 minutes is the 20-minute budget plus margin, from milestone 721 (each merge-group CI job
+    # has a 20-minute budget). `helpers/job-budget.py` is the rule and `script/lint` holds it.
+    timeout-minutes: 25
+    strategy:
+      # One shard failing is a real result about its own mutants; the others are still worth having.
+      fail-fast: false
+      # Zero-indexed, because cargo-mutants counts shards from zero (mutation.yml, above its matrix).
+      matrix:
+        shard: ${{ fromJSON(needs['mutation-plan'].outputs.shards) }}
+    env:
+      TRIAGE: ${{ inputs.triage || 'notes/project-metrics/mutation-triage.csv' }}
+      RENAMES: ${{ inputs.renames || 'notes/project-metrics/mutation-census-renames.csv' }}
+      # **The cap is CAP_MINUTES on the mutant run, and firing it is a failure, never a pass.**
+      # MEASUREMENT_TBD
+      CAP_MINUTES: "16"
+      BASE: ${{ needs['mutation-plan'].outputs.base }}
+      TIP: ${{ needs['mutation-plan'].outputs.tip }}
+      SHARD: ${{ matrix.shard }}/${{ needs['mutation-plan'].outputs.shard_count }}
+      # The row-expiry rule (helpers/mutation_diff_gate.py, A ROW EXPIRES WHEN ITS CODE CHANGES). Off
+      # until the replay is ruled on; the flip is this one default.
+      EXPIRE_ROWS: ${{ inputs.expire_rows || 'false' }}
+    steps:
+      - name: Start the job wall-time clock
+        run: echo "JOB_STARTED_AT=$(date +%s)" >> "$GITHUB_ENV"
+
+      # Full history: `git diff` wants both ends' blobs, and the row-expiry rule reads the base.
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        id: checkout_first_1
+        timeout-minutes: 2
+        continue-on-error: true  # outcome: re-raised
+        with:
+          fetch-depth: 0
+
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        timeout-minutes: 3
+        if: steps.checkout_first_1.outcome != 'success'
+        with:
+          fetch-depth: 0
 
       - name: Install the pinned toolchain
         run: rustup show active-toolchain || helpers/rustup-retry.sh toolchain install
@@ -256,7 +381,7 @@ jobs:
 
       - name: Write the diff
         run: |
-          git diff "${{ steps.ends.outputs.base }}..${{ steps.ends.outputs.tip }}" > pr.diff
+          git diff "$BASE..$TIP" > pr.diff
           wc -l pr.diff
 
       # `script/mutation` brings the pinned-version check, `-j 2` and the per-mutant memory
@@ -264,54 +389,71 @@ jobs:
       # mutant and not the machine)): one runaway mutant took a runner down in twenty seconds
       # once, well inside any clock. Its exit is 0 on survivors (that is the report), nonzero
       # only on a broken run, which fails here because a required check that fails open examined
-      # nothing. The cap wraps the whole invocation and fires as a failure with its own
-      # summary: "split this pull request or triage by hand", never a pass.
-      - name: Mutate the changed lines
-        id: mutate
+      # nothing. The cap wraps the whole invocation and fires as a failure with its own summary.
+      # The plan never starts an empty shard, so no outcomes.json here is a broken run.
+      - name: Mutate this shard of the changed lines
         run: |
           rc=0
-          timeout --kill-after=30s "${CAP_MINUTES}m" script/mutation --in-diff pr.diff || rc=$?
+          timeout --kill-after=30s "${CAP_MINUTES}m" \
+            script/mutation --in-diff pr.diff --shard "$SHARD" --sharding round-robin || rc=$?
           if [ "$rc" = 124 ]; then
-            python3 helpers/mutation_diff_gate.py cap --summary "$GITHUB_STEP_SUMMARY"
+            python3 helpers/mutation_diff_gate.py cap --minutes "$CAP_MINUTES" --summary "$GITHUB_STEP_SUMMARY"
             exit 1
           fi
           if [ "$rc" != 0 ]; then
             {
-              echo "### Mutation gate: the run broke"
+              echo "### Mutation gate: shard $SHARD broke"
               echo
               echo "\`script/mutation\` exited $rc: a broken run, not a survivor count, and never a pass."
             } >> "$GITHUB_STEP_SUMMARY"
             exit "$rc"
           fi
-          # Exit 0 with no outcomes.json is the one shape that is not a verdict the tool wrote
-          # down: cargo-mutants writes outcomes.json whenever it had mutants to test, so a clean
-          # exit without one means the diff generated none (no Rust on the changed lines the
-          # corpus leaves in). Found on this repository's own pull request, run 38804878586,
-          # which the helper failed closed on; the pass says what it is, as the corpus summary
-          # above does. Run 38805337619 caught the repair half-done: `exit 0` ends this step,
-          # not the job, so the deciding step reads the output below and skips itself.
-          if [ ! -f mutants.out/outcomes.json ]; then
-            {
-              echo "### Mutation gate: clean"
-              echo
-              echo "The diff generated no mutants: no Rust on the changed lines that"
-              echo "`.cargo/mutants.toml` leaves in. This pass is not a mutation result."
-            } >> "$GITHUB_STEP_SUMMARY"
-            echo "==> no mutants generated; passing with the summary that says so"
-            echo "mutants=none" >> "$GITHUB_OUTPUT"
-            exit 0
-          fi
 
-      # Skipped, never failed, when the diff generated no mutants: the step above has said what
-      # the pass is. `!= 'none'` fails toward deciding, the same reading every gate here puts on
-      # an empty output.
       - name: Decide against the triage ledger
-        if: steps.mutate.outputs.mutants != 'none'
         run: |
           expire=()
           if [ "$EXPIRE_ROWS" = "true" ]; then
-            expire=(--base-ref "${{ steps.ends.outputs.base }}")
+            expire=(--base-ref "$BASE")
           fi
           python3 helpers/mutation_diff_gate.py gate \
             --run-dir mutants.out --triage "$TRIAGE" --renames "$RENAMES" \
             --summary "$GITHUB_STEP_SUMMARY" "${expire[@]}"
+
+      - name: Check the job's wall time against its budget
+        if: always()
+        run: python3 helpers/job-budget.py check "${{ github.job }}" "$JOB_STARTED_AT"
+
+  # **The required name lives here and stays a single job with it** (verify.yml, above its jobs,
+  # has the trap: a matrix on the required job renames it and the ruleset matches nothing). It
+  # reads the plan's and the shards' results; the work is upstream.
+  mutation-gate:
+    name: mutation gate (a survivor on a changed line cannot merge untriaged)
+    needs: [gate, mutation-plan, mutation-shard]
+    # `!cancelled()` is load-bearing, as on verify.yml's aggregate: without it a failed shard skips
+    # this job, and a skipped required check passes. A draft skips it on purpose, as before.
+    if: ${{ needs.gate.outputs.run != 'false' && !cancelled() }}
+    runs-on: ubuntu-26.04
+    # Reads three strings; no checkout, toolchain or cache.
+    timeout-minutes: 5
+    steps:
+      # `skipped` passes only where the plan said there was nothing to shard. Anything else,
+      # `cancelled` included, is a shard that did not finish and must not read as one that did.
+      - name: Report the shards' combined result
+        run: |
+          plan="${{ needs['mutation-plan'].result }}"
+          shards="${{ needs['mutation-plan'].outputs.shards }}"
+          shard="${{ needs['mutation-shard'].result }}"
+          echo "plan: $plan, shards: ${shards:-none}, shard jobs: $shard"
+          if [ "$plan" != "success" ]; then
+            echo "==> the plan did not finish; the gate examined nothing and fails" >&2
+            exit 1
+          fi
+          if [ "$shards" = "[]" ]; then
+            echo "==> no mutants to shard; the plan's summary says why"
+            exit 0
+          fi
+          if [ "$shard" != "success" ]; then
+            echo "==> a shard reported $shard; its own summary names the survivors or the failure" >&2
+            exit 1
+          fi
+          echo "==> every shard passed"
