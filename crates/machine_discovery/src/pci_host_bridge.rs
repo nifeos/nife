@@ -40,8 +40,8 @@ pub fn memory_window_32_bit(ranges: &[u8]) -> Option<(u64, u64)> {
         };
         let hi = cell(0);
         let space = (hi >> 24) & 0b11;
-        let prefetchable = hi & (1 << 30) != 0;
-        if space != 0b10 || prefetchable {
+        let prefetch = hi & (1 << 30) != 0;
+        if space != 0b10 || prefetch {
             continue;
         }
         let pci_physical_address = (cell(1) << 32) | cell(2);
@@ -99,12 +99,12 @@ mod tests {
     }
 
     const MEMORY_32_BIT: u32 = 0b10 << 24;
-    const PREFETCHABLE: u32 = 1 << 30;
+    const PREFETCH_BIT: u32 = 1 << 30;
 
     #[test]
     fn the_first_identity_32_bit_window_is_taken_and_the_rest_are_skipped() {
         let mut ranges = entry(0b01 << 24, 0, 0x3000_0000, 0x1_0000); // I/O
-        ranges.extend(entry(MEMORY_32_BIT | PREFETCHABLE, 0x1000, 0x1000, 0x1000));
+        ranges.extend(entry(MEMORY_32_BIT | PREFETCH_BIT, 0x1000, 0x1000, 0x1000));
         ranges.extend(entry(MEMORY_32_BIT, 0x2000, 0x9000, 0x1000)); // translated
         ranges.extend(entry(MEMORY_32_BIT, 0x4000_0000, 0x4000_0000, 0)); // empty
         ranges.extend(entry(MEMORY_32_BIT, 0x4000_0000, 0x4000_0000, 0x4000_0000));

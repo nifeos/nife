@@ -18,9 +18,10 @@ use crate::{
 };
 
 /// The class code an NVMe controller reports: mass storage (`0x01`), non-volatile memory
-/// (`0x08`), the NVM Express programming interface (`0x02`).
+/// (`0x08`), the Non-Volatile Memory Express programming interface (`0x02`).
 ///
-/// Name: provisional.
+/// Name: provisional. Considered: `CLASS_NON_VOLATILE_MEMORY_EXPRESS`, the spelling the crate
+/// used before it dropped the constant; the noun-last form matches the NVMe crate's `CLASS_CODE`.
 pub const NON_VOLATILE_MEMORY_EXPRESS_CLASS: u32 = 0x01_08_02;
 
 /// One thing the bring-up did, in order, for the ordering tests.
