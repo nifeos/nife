@@ -10,6 +10,11 @@
 
 #![allow(unsafe_op_in_unsafe_fn)]
 
+// The whole interface, generated verbatim from the pinned `moho_abi`. It is unstable so every item
+// in it inherits a stability: a trait impl with an associated type (`IntoIterator` on a page reader)
+// makes its `pub` types reachable in rustc's eyes even inside this private module, and std refuses
+// a reachable item with no stability attribute. Nothing outside std can name it either way.
+#[unstable(feature = "nife_platform", issue = "none")]
 pub(crate) mod moho_abi;
 // The net_stack socket-contract wire format (opcodes, frame offsets), generated verbatim from
 // `crates/socket_contract` by `cargo xtask std-src` so the numbers cannot drift from the server.
