@@ -1150,17 +1150,18 @@ def rule_format_crate_diff(files, out, ctx):
         # A layout statement the head makes no more often, anywhere in the crate, than a matching
         # pin does (a return may merge files, as fixtures merged image.rs into lib.rs) moved with
         # the crate. Counts, not pairs: one more statement than the pin fires whichever line it
-        # is, so no order of reading lets a line take a statement another line needed.
+        # is, so no order of reading lets a line take a statement another line needed. A new fn
+        # doc that repeats a statement the pin holds in a struct doc therefore fires too.
         return any(head_sigs[sig] <= sigs[sig] for sigs, head_sigs in is_moved(crate))
 
     # Index 4 of a removed_layout entry: the line sat in the doc of a fn its side changed.
     QUIET = 4
 
-    def take(pool, key, path, kinds=(None,)):
+    def take(pool, key, path, kinds=(None,), places=(True, False)):
         # The same file first, then any other: a pair in place is the likelier reading. `kinds`
         # lists, in order of preference, which removed layout lines may pair (True: one from a
         # changed fn's doc; False: any other; None: either). The file comes before the kind.
-        for want_same in (True, False):
+        for want_same in places:
             for kind in kinds:
                 for entry in pool:
                     if (not entry[2] and entry[0] == key and (entry[1] == path) == want_same
@@ -1189,23 +1190,27 @@ def rule_format_crate_diff(files, out, ctx):
 
     # Layout lines pair in three passes over the whole diff, so no line takes a partner a line
     # read later needed. First, each line that fires without a partner takes a removed line that
-    # would itself fire, or the pin. Second, each line in a changed fn's doc takes a partner,
-    # preferring one of its own kind, or runs the changed-number check. Last, a line still
-    # unpaired from the first pass may take a removed fn doc line nothing else took.
+    # would itself fire, in its own file for every file before any other file, or the pin.
+    # Second, each line in a changed fn's doc takes a removed fn doc line; failing that it runs
+    # the changed-number check, and only then may it take a removed line of another kind. Last, a
+    # line still unpaired from the first pass may take a removed fn doc line nothing else took.
+    # Two accessors that swap their offsets each take the other's removed doc and stay quiet.
     unpaired = []
     for fd, crate, skipped, added in checked:
         for n, line in added:
-            if n in skipped:
-                continue
-            sig = layout_signature(line)
-            if not (take(removed_layout, sig, fd['path'], (False,)) or pinned_layout(crate, sig)):
-                unpaired.append((fd, n, line, sig))
+            if n not in skipped:
+                sig = layout_signature(line)
+                if not take(removed_layout, sig, fd['path'], (False,), (True,)):
+                    unpaired.append((fd, crate, n, line, sig))
+    unpaired = [(fd, n, line, sig) for fd, crate, n, line, sig in unpaired
+                if not (take(removed_layout, sig, fd['path'], (False,), (False,))
+                        or pinned_layout(crate, sig))]
     for fd, crate, skipped, added in checked:
         for n, line in added:
             if n not in skipped:
                 continue
             sig = layout_signature(line)
-            if take(removed_layout, sig, fd['path'], (True, False)) or pinned_layout(crate, sig):
+            if take(removed_layout, sig, fd['path'], (True,)):
                 continue
             # The doc of a function the diff changed: quiet unless the same words now carry other
             # numbers (`offset 8` become `offset 12` in an accessor).
@@ -1215,6 +1220,10 @@ def rule_format_crate_diff(files, out, ctx):
                     entry[2] = True
                     firing.setdefault(fd['path'], []).append((n, line))
                     break
+            else:
+                # A layout line moved from a struct to a fn's doc pairs off. A moved crate's files
+                # are all added, so no removed line and no pin can matter here.
+                take(removed_layout, sig, fd['path'], (False,))
     for fd, n, line, sig in unpaired:
         if not take(removed_layout, sig, fd['path'], (True,)):
             firing.setdefault(fd['path'], []).append((n, line))
@@ -2292,6 +2301,57 @@ diff --git a/crates/nifefs/src/c.rs b/crates/nifefs/src/c.rs
 -pub struct Header { len: u32, flags: u32 }
 """, None),
 
+    ("format-crate: an accessor's offset change fires though another file removes a struct doc of its new offset", """\
+diff --git a/crates/nifefs/src/a.rs b/crates/nifefs/src/a.rs
+--- a/crates/nifefs/src/a.rs
++++ b/crates/nifefs/src/a.rs
+@@ -1,5 +1,5 @@
+ pub const MAGIC: [u8; 8] = *b"CRKR0002";
+-/// The flags sit at offset 12.
+-pub struct Header { len: u32, flags: u32 }
++pub struct Header { len: u32 }
+diff --git a/crates/nifefs/src/b.rs b/crates/nifefs/src/b.rs
+--- a/crates/nifefs/src/b.rs
++++ b/crates/nifefs/src/b.rs
+@@ -1,5 +1,5 @@
+ pub const MAGIC: [u8; 8] = *b"CRKR0002";
+-/// The length is at offset 8.
+-pub fn len(&self) -> u32 { read(self.0, 8) }
++/// The length is at offset 12.
++pub fn len(&self) -> u32 { read(self.0, 12) }
+""", 'format-crate'),
+
+    ("format-crate: an accessor and a struct doc that swap their offsets fire", """\
+diff --git a/crates/nifefs/src/lib.rs b/crates/nifefs/src/lib.rs
+--- a/crates/nifefs/src/lib.rs
++++ b/crates/nifefs/src/lib.rs
+@@ -1,5 +1,5 @@
+ pub const MAGIC: [u8; 8] = *b"CRKR0002";
+-/// The length is at offset 8.
+-pub fn len(&self) -> u32 { read(self.0, 8) }
+-/// The flags sit at offset 12.
+-pub struct Header { len: u32, flags: u32 }
++/// The length is at offset 12.
++pub fn len(&self) -> u32 { read(self.0, 12) }
++/// The flags sit at offset 8.
++pub struct Header { len: u32, flags: u32 }
+""", 'format-crate'),
+
+    ("format-crate: an accessor's offset change beside a struct doc of its new offset removed fires", """\
+diff --git a/crates/nifefs/src/lib.rs b/crates/nifefs/src/lib.rs
+--- a/crates/nifefs/src/lib.rs
++++ b/crates/nifefs/src/lib.rs
+@@ -1,5 +1,5 @@
+ pub const MAGIC: [u8; 8] = *b"CRKR0002";
+-/// The length is at offset 8.
+-pub fn len(&self) -> u32 { read(self.0, 8) }
+-/// The flags sit at offset 12.
+-pub struct Header { len: u32, flags: u32 }
++/// The length is at offset 12.
++pub fn len(&self) -> u32 { read(self.0, 12) }
++pub struct Header { len: u32 }
+""", 'format-crate'),
+
     ("format-crate: a constant value change beside a prose edit (a mixed hunk) fires", """\
 diff --git a/crates/nifefs/src/lib.rs b/crates/nifefs/src/lib.rs
 --- a/crates/nifefs/src/lib.rs
@@ -2588,6 +2648,12 @@ new file mode 100644
      lambda crate: [(_const_keys(['pub const VERSION: u32 = 1;']),
                      _layout_signatures({'lines': [('+', '/// Reads the length at offset 8.'),
                                                    ('+', '/// The length is at offset 8.')]}))]),
+
+    ("format-crate: a returned crate's new fn doc repeating a statement the pin holds once fires",
+     RETURNED_CRATE.format(value=1, extra='+/// The length is at offset 8.\n+pub struct Header(u32);\n'
+                                          '+/// Reads the length at offset 8.\n'), 'format-crate', None,
+     lambda crate: [(_const_keys(['pub const VERSION: u32 = 1;']),
+                     _layout_signatures({'lines': [('+', '/// The length is at offset 8.')]}))]),
 
     ("format-crate: a crate the base already holds has no pin read (the diff is an edit), so it fires",
      RETURNED_CRATE.format(value=1, extra=''), 'format-crate', None, lambda crate: None),
@@ -3071,6 +3137,31 @@ def selftest():
         print(f"  {'ok  ' if ok else 'FAIL'}  pins: a pinned crate is read by package name, a bad pin is refused")
         if not ok:
             bad.append(f"_fetch_crate_constants: {got!r}")
+    # The cited line: a file fires on its earliest unpaired line, and a new statement is cited in
+    # its own file, not a moved one another file took the partner of.
+    cited = [(path, detail) for _r, path, detail in evaluate('''\
+diff --git a/crates/nifefs/src/a.rs b/crates/nifefs/src/a.rs
+--- a/crates/nifefs/src/a.rs
++++ b/crates/nifefs/src/a.rs
+@@ -1,1 +1,4 @@
+ pub const MAGIC: [u8; 8] = *b"CRKR0002";
++/// The crc sits at offset 12.
++pub struct Trailer { crc: u32 }
++pub const VERSION: u32 = 2;
+diff --git a/crates/nifefs/src/b.rs b/crates/nifefs/src/b.rs
+--- a/crates/nifefs/src/b.rs
++++ b/crates/nifefs/src/b.rs
+@@ -1,3 +1,3 @@
+ pub const MAGIC: [u8; 8] = *b"CRKR0002";
+-/// The flags sit at offset 12.
+-pub struct Header { flags: u32 }
++/// The flags sit at offset 12.
++pub struct FileHeader { flags: u32 }
+''')]
+    ok = cited == [('crates/nifefs/src/a.rs', '/// The crc sits at offset 12.')]
+    print(f"  {'ok  ' if ok else 'FAIL'}  format-crate: a file cites its earliest unpaired line, in its own file")
+    if not ok:
+        bad.append(f"format-crate cited line: {cited!r}")
     # keep_common: #3416's criss-cross, a decision file only main changed shows from one base only.
     runs = [[('decisions', 'design/decisions/0004-kernel-shape.md', 'x'),
              ('format-crate', 'crates/a/src/lib.rs', 'y')],
