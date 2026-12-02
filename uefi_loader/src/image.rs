@@ -154,9 +154,13 @@ pub const fn refusal(error: static_elf::Error) -> &'static str {
         BadAlignment { .. } | Truncated { .. } | Duplicate { .. } => {
             "the embedded kernel has a malformed note segment"
         }
-        _ => "the embedded kernel is refused for a reason this loader does not yet name",
+        _ => UNNAMED_REFUSAL,
     }
 }
+
+/// What [`refusal`] says for a variant `static_elf` added after the pin this loader names.
+const UNNAMED_REFUSAL: &str =
+    "the embedded kernel is refused for a reason this loader does not yet name";
 
 /// **Does this ELF still carry DWARF?** True if any section is named `.debug_*`, and also true when
 /// the section table cannot be read, because "could not prove it stripped" must not read as
@@ -368,7 +372,84 @@ mod tests {
             EntryNotExecutable,
         ];
         let mut seen: Vec<&str> = all.iter().map(|e| refusal(*e)).collect();
-        assert!(seen.iter().all(|s| !s.is_empty()));
+        assert!(seen.iter().all(|s| !s.is_empty() && *s != UNNAMED_REFUSAL));
+        seen.sort_unstable();
+        let before = seen.len();
+        seen.dedup();
+        assert_eq!(seen.len(), before, "two refusals share a sentence");
+    }
+
+    /// **Every refusal that carries fields has a sentence of its own too.** Code outside the crate
+    /// cannot build those variants, so each is reached the way a broken build would reach it: a
+    /// forged image with one field spoiled, handed to [`parse`]. Not one may fall through to
+    /// [`UNNAMED_REFUSAL`], which is what deleting its arm would do, and no two may share a sentence.
+    /// The note refusals are reached through `static_elf::NoteSearch`, since the parse reads no notes.
+    #[test]
+    fn every_refusal_with_fields_says_something_of_its_own() {
+        const P: usize = 64;
+        let spoil = |edit: &dyn Fn(&mut Vec<u8>)| {
+            let mut bytes = forge(READABLE | EXECUTABLE, 0x10_2000);
+            edit(&mut bytes);
+            match parse(&bytes) {
+                Ok(_) => panic!("accepted an image that must be refused"),
+                Err(why) => why,
+            }
+        };
+        let put = |v: &mut Vec<u8>, at: usize, value: u64| {
+            v[at..at + 8].copy_from_slice(&value.to_le_bytes());
+        };
+        let mut seen = vec![
+            // WrongMachine: a machine number no build of this loader is for.
+            spoil(&|v| v[18..20].copy_from_slice(&0xfffeu16.to_le_bytes())),
+            // NeedsInterpreter and NeedsDynamicLinking: PT_INTERP and PT_DYNAMIC.
+            spoil(&|v| v[P..P + 4].copy_from_slice(&3u32.to_le_bytes())),
+            spoil(&|v| v[P..P + 4].copy_from_slice(&2u32.to_le_bytes())),
+            // ProgramHeaderEntryTooSmall: e_phentsize one short of ELF64's 56.
+            spoil(&|v| v[54..56].copy_from_slice(&55u16.to_le_bytes())),
+            // ProgramHeadersOffsetOverflow: e_phoff plus the table wraps.
+            spoil(&|v| put(v, 32, u64::MAX)),
+            // ProgramHeadersOutOfBounds: the table starts past the end of the file.
+            spoil(&|v| put(v, 32, 4096)),
+            // TooManyProgramHeaders: more than the crate will read.
+            spoil(&|v| v[56..58].copy_from_slice(&65u16.to_le_bytes())),
+            // MemorySmallerThanFile, EmptySegment: p_memsz under p_filesz, then both zero.
+            spoil(&|v| put(v, P + 40, 0x10)),
+            spoil(&|v| {
+                put(v, P + 32, 0);
+                put(v, P + 40, 0);
+            }),
+            // SegmentOffsetOverflow, SegmentOutOfBounds: p_offset wraps, then runs past the end.
+            spoil(&|v| put(v, P + 8, u64::MAX)),
+            spoil(&|v| put(v, P + 8, 4096)),
+            // VirtualAddressOverflow, PageRoundedEndOverflow: the end wraps, then only its page does.
+            spoil(&|v| put(v, P + 16, u64::MAX - 0x10)),
+            spoil(&|v| put(v, P + 16, 0xffff_ffff_ffff_f010)),
+            // SegmentUnreachable: neither readable nor executable.
+            spoil(&|v| v[P + 4..P + 8].copy_from_slice(&WRITABLE.to_le_bytes())),
+            // EntryNotExecutable: the entry point lies in no segment.
+            spoil(&|v| put(v, 24, 0)),
+            // NotExecutable: a relocatable object rather than an executable.
+            spoil(&|v| v[16..18].copy_from_slice(&1u16.to_le_bytes())),
+            // BadVersion.
+            spoil(&|v| v[6] = 2),
+            // SegmentsOverlap: a second header for the same bytes at the same address.
+            spoil(&|v| {
+                let header: Vec<u8> = v[P..P + 56].to_vec();
+                v.splice(P + 56..P + 56, header);
+                v[56..58].copy_from_slice(&2u16.to_le_bytes());
+                put(v, P + 8, 64 + 2 * 56);
+                put(v, P + 56 + 8, 64 + 2 * 56);
+            }),
+        ];
+        let notes = static_elf::NoteSearch::new(b"GNU", 1).segment(&[], 3);
+        seen.push(match notes {
+            Err(error) => refusal(error),
+            Ok(_) => panic!("a note alignment of 3 was accepted"),
+        });
+        assert!(
+            seen.iter().all(|s| *s != UNNAMED_REFUSAL),
+            "a refusal fell through to the unnamed sentence: {seen:?}"
+        );
         seen.sort_unstable();
         let before = seen.len();
         seen.dedup();
