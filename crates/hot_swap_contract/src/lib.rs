@@ -46,8 +46,8 @@ pub const OPERATION_QUIESCE: u64 = 2;
 
 /// The `OPERATION_QUIESCE` answer's first word. A distinctive constant rather than `0`, so a reply that
 /// was never written cannot be mistaken for an acknowledgement. `terminal_contract` holds the value
-/// (milestone 1165's D7), and this crate takes it from there, so a swappable terminal and its
-/// supervisor read one definition.
+/// (milestone 1165, the `terminal_contract` release review's findings, D7), and this crate takes it
+/// from there, so a swappable terminal and its supervisor read one definition.
 pub use terminal_contract::QUIESCED;
 
 /// What a component replies to a request it does not understand. Never seen in a healthy run; it is
