@@ -424,19 +424,16 @@ fn restarting_a_direct_driver_takes_no_new_vector_or_remapping_entry() {
     let image = crate::user::program("block_driver")
         .expect("no block_driver program in the initial ramdisk");
     let start = || {
-        let (report, _, line) = virtual_io_service::start_attacker_direct(image, true)?;
+        let (report, requester, line) = virtual_io_service::start_attacker_direct(image, true)?;
         let _ = sched::ipc_receive(report);
         while crate::iommu::take_fault().is_some() {}
         the_direct_driver_gives_its_line_back(line);
-        Some(())
+        Some(requester)
     };
     // The first start brings up every disk, so the counts below change only if a restart takes.
-    if start().is_none() {
+    let Some(requester) = start() else {
         crate::testing::skip!("no virtio-pci disk the default grants direct");
-    }
-    let requester = crate::pci::find_block_device()
-        .expect("the disk the driver started on is gone")
-        .rid;
+    };
     assert!(
         (0..=255u8).any(|v| msi_vector_requester(v) == Some(requester)),
         "the disk ({requester:#06x}) holds no MSI vector, so the counts below would prove nothing",
