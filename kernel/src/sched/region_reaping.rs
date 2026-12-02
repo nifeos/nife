@@ -52,8 +52,8 @@ pub(super) fn region_reap_verdict(state: State, standing: bool) -> RegionReap {
 }
 
 /// End one permanently blocked resident of a region being destroyed: unlink it from whatever queue
-/// holds it, delete every outstanding `Reply` capability that names it, and write it to `Finished`
-/// without waking it.
+/// holds it, delete every outstanding `Reply` capability that names it, drop the capability it had
+/// staged to send, and write it to `Finished` without waking it.
 ///
 /// `tid` must be `Blocked` with its wait recorded in `handshake.wait_on`. Waking it would let a
 /// stale `Reply` forge an answer to its next `CALL`. See nifeos/record:notes/region-reaping.md ("Ending a blocked
