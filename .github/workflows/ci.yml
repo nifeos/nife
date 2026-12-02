@@ -1517,7 +1517,8 @@ jobs:
   #
   # The boot is what makes the row worth its minutes: composition can be byte-perfect and still
   # produce an image the kernel refuses, because the archive build writes the measurement manifest
-  # the kernel reads and an empty one makes the trust root refuse to enter the progenitor.
+  # the kernel reads and an empty one makes the trust root refuse to enter the progenitor. The row
+  # then types the shell's check and runs the region check at that image, as basalt's job does.
   base-image:
     name: base-image (an image composed from packages boots to the shell)
     runs-on: ubuntu-26.04-arm
@@ -1525,8 +1526,9 @@ jobs:
     if: ${{ !cancelled() && needs.gate.outputs.run != 'false' && needs.gate.outputs.prose != 'true' && (github.event_name == 'merge_group' || github.event_name == 'push' || needs.gate.outputs.heavy != 'false') }}
     # A hung kernel means QEMU never exits and the runner would block until the 6-hour default.
     # Fail loudly instead. This is the 20-minute budget plus `helpers/job-budget.py`'s margin. The
-    # job took about 2.4 minutes before it ran the shell's check; with the check and basalt's build
-    # it took 7.7 minutes on a warm local machine (basalt's build 2.1, the row 5.6, 2026-12-02 UTC),
+    # job took 2.4 to 2.7 minutes in the queue before it ran the shell's check; with the check and
+    # basalt's build the same work took 7.7 minutes on a warm local machine (basalt's build 2.1, the
+    # row 5.6, 2026-12-02 UTC),
     # and the aarch64 swish-check shard, which does the same work on the tree's own image, takes 9
     # to 11.5 in the queue. If it crosses the budget, the check moves to its own job rather than the
     # number moving.
@@ -1608,11 +1610,11 @@ jobs:
       # A composition failure names the package or the program in its own line, and the boot's
       # serial log is what says how far the image got.
       - name: Upload the boot logs
-        if: always() && hashFiles('target/boot-check-*.log') != ''
+        if: always() && hashFiles('target/base-image-*.log') != ''
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
         with:
           name: base-image-boot-logs
-          path: target/boot-check-*.log
+          path: target/base-image-*.log
       # A hung step leaves this before timeout-minutes discards the job's log (helpers/hang_evidence.py).
       - name: Upload the hang evidence
         if: always() && hashFiles('target/hang-evidence/**') != ''

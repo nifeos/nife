@@ -254,8 +254,9 @@ TABLE
 #                       `boot-check` job after that row.
 #   boot-file-size-check builds the release x86_64 UEFI image (a release kernel and archive, which
 #                       only `stick` and `install-boot` build otherwise) to budget its size.
-#   region-check        is not a row of its own: it is the first step of the two `swish-check-*` ci
-#                       rows, which build the same debug programs, so it costs a read of their ELFs.
+#   region-check        is not a row of its own: it is the first step of the `swish-check-*` ci
+#                       rows, which build the same debug programs, so it costs a read of their ELFs,
+#                       and, as `--composed`, the last step of `base-image`.
 #   stack-frame-check   builds the kernel test binary twice; `-Z emit-stack-sizes` changes the
 #                       build, so the artifacts the `test` check just made cannot be reused.
 #   stack-depth-check   the same build as the row above, sharing its artifacts.
