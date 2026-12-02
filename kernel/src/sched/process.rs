@@ -126,11 +126,6 @@ pub fn create_process_from(region: u64, space: u64) -> Result<ProcessId, moho_ab
 /// - `SlotOccupied` if a slot the embryo holds is already taken in the process's table. Nothing
 ///   moves on a refusal.
 ///
-/// A moved capability keeps its slot number but takes the generation the process's slot has
-/// reached, so the key the joined thread holds for it is the slot number only while that slot has
-/// never been emptied in the process's table. A loader joining a freshly retyped process, the one
-/// use today, meets only slots at generation zero.
-///
 /// # BUGS
 /// - A moved capability's key changes when the process's slot has been emptied before: the embryo
 ///   was endowed with one key and the member holds another, and nothing tells the thread or its
