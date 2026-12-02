@@ -1153,13 +1153,18 @@ def rule_format_crate_diff(files, out, ctx):
                 return True
         return False
 
-    def take(pool, key, path):
-        # The same file first, then any other: a pair in place is the likelier reading.
+    def take(pool, key, path, quiet=None):
+        # The same file first, then any other: a pair in place is the likelier reading. Given
+        # `quiet`, a layout line takes a removed line of its own kind first (a function's doc pairs
+        # with a function's doc), so it leaves the other kind's line to the line that needs it.
+        kinds = (True, False) if quiet is not None else (None,)
         for want_same in (True, False):
-            for entry in pool:
-                if not entry[2] and entry[0] == key and (entry[1] == path) == want_same:
-                    entry[2] = True
-                    return True
+            for want_kind in kinds:
+                for entry in pool:
+                    if (not entry[2] and entry[0] == key and (entry[1] == path) == want_same
+                            and (want_kind is None or (entry[4] == quiet) == want_kind)):
+                        entry[2] = True
+                        return True
         return False
 
     for fd in files:
@@ -1173,24 +1178,30 @@ def rule_format_crate_diff(files, out, ctx):
                         or is_moved(crate)):
                     fired = fired or line
         skipped = fn_doc_lines(fd)
-        for n, prefix, line in changed_lines_outside_tests(fd, (), True):
-            if (prefix == '+' and is_comment_only(line) and is_doc_or_block_comment(line)
-                    and states_layout(line)):
-                # A skipped line still takes its removed partner, so a layout line moved to a
-                # function's doc pairs off; it never fires on its own.
-                sig = layout_signature(line)
-                if not (take(removed_layout, sig, fd['path']) or take_pinned_layout(crate, sig)):
-                    if n not in skipped:
-                        fired = fired or line
-                    else:
-                        # The doc of a function the diff changed: quiet unless the same words
-                        # now carry other numbers (`offset 8` become `offset 12` in an accessor).
-                        for entry in removed_layout:
-                            if (entry[1] == fd['path'] and not entry[2] and entry[4]
-                                    and entry[0][1] == sig[1] and entry[0][0] != sig[0]):
-                                entry[2] = True
-                                fired = fired or line
-                                break
+        added = [(n, line) for n, prefix, line in changed_lines_outside_tests(fd, (), True)
+                 if prefix == '+' and is_comment_only(line) and is_doc_or_block_comment(line)
+                 and states_layout(line)]
+        # A skipped line still takes its removed partner, so a layout line moved to a function's
+        # doc pairs off; it never fires on its own. It takes one only after every line that would
+        # fire without one has had its pick, so it never leaves such a line unpaired.
+        firing = []
+        for n, line in sorted(added, key=lambda entry: entry[0] in skipped):
+            sig = layout_signature(line)
+            if take(removed_layout, sig, fd['path'], n in skipped) or take_pinned_layout(crate, sig):
+                continue
+            if n not in skipped:
+                firing.append((n, line))
+                continue
+            # The doc of a function the diff changed: quiet unless the same words now carry other
+            # numbers (`offset 8` become `offset 12` in an accessor).
+            for entry in removed_layout:
+                if (entry[1] == fd['path'] and not entry[2] and entry[4]
+                        and entry[0][1] == sig[1] and entry[0][0] != sig[0]):
+                    entry[2] = True
+                    firing.append((n, line))
+                    break
+        if firing:
+            fired = fired or min(firing)[1]
         if fired:
             out.append(('format-crate', fd['path'], fired.strip()))
             continue
@@ -2180,6 +2191,34 @@ diff --git a/crates/nifefs/src/lib.rs b/crates/nifefs/src/lib.rs
 -/// A stale line.
 +/// The offset 4 of the header.
 +pub fn header() -> u8 { 4 }
+""", None),
+
+    ("format-crate: a new fn's doc does not take the partner of a struct doc moved below it", """\
+diff --git a/crates/nifefs/src/lib.rs b/crates/nifefs/src/lib.rs
+--- a/crates/nifefs/src/lib.rs
++++ b/crates/nifefs/src/lib.rs
+@@ -1,3 +1,5 @@
+ pub const MAGIC: [u8; 8] = *b"CRKR0002";
++/// Reads the flags at offset 12.
++pub fn flags(h: &FileHeader) -> u32 { 0 }
+-/// The flags sit at offset 12.
+-pub struct Header { len: u32, flags: u32 }
++/// The flags sit at offset 12.
++pub struct FileHeader { len: u32, flags: u32 }
+""", None),
+
+    ("format-crate: a moved struct doc pairs with the struct doc removed, not a removed fn's", """\
+diff --git a/crates/nifefs/src/lib.rs b/crates/nifefs/src/lib.rs
+--- a/crates/nifefs/src/lib.rs
++++ b/crates/nifefs/src/lib.rs
+@@ -1,5 +1,3 @@
+ pub const MAGIC: [u8; 8] = *b"CRKR0002";
+-/// Reads the flags at offset 12.
+-pub fn flags(h: &Header) -> u32 { 0 }
+-/// The flags sit at offset 12.
+-pub struct Header { len: u32, flags: u32 }
++/// The flags sit at offset 12.
++pub struct FileHeader { len: u32, flags: u32 }
 """, None),
 
     ("format-crate: a constant value change beside a prose edit (a mixed hunk) fires", """\
