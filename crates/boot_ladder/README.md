@@ -1,10 +1,5 @@
 # boot_ladder
 
-[![check](https://github.com/partsfoundry/boot_ladder/actions/workflows/ci.yml/badge.svg?branch=main)](https://github.com/partsfoundry/boot_ladder/actions/workflows/ci.yml?query=branch%3Amain)
-[![proofs](https://github.com/partsfoundry/boot_ladder/actions/workflows/proofs.yml/badge.svg?branch=main)](https://github.com/partsfoundry/boot_ladder/actions/workflows/proofs.yml?query=branch%3Amain)
-[![license](https://img.shields.io/badge/license-MIT%20OR%20Apache--2.0-blue.svg)](https://github.com/partsfoundry/boot_ladder#license)
-[![minimum Rust version](https://img.shields.io/badge/rust-1.88%2B-blue.svg)](https://github.com/partsfoundry/boot_ladder/blob/main/Cargo.toml)
-
 The fixed heads of the lines a kernel and its shell print while booting, and the list of self-test
 check names. A program that reads a serial log, a CI transcript or a photograph of a screen then
 keys on the same bytes the kernel wrote. `no_std`, no dependencies, no `unsafe`.
@@ -66,7 +61,7 @@ the shell banner ends in a space or punctuation, so a match is on a boundary. Th
 part of the head. The architecture after the first line is free text; a reader takes it from the
 tail of the machine line (`Heads::machine`).
 
-The tail of a head may change between releases, because it carries numbers. A head never changes.
+The tail of a head may change from one build to the next, because it carries numbers. A head never changes.
 
 ## The verdict
 

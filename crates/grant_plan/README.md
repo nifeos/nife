@@ -1,10 +1,5 @@
 # grant_plan
 
-[![check](https://github.com/partsfoundry/grant_plan/actions/workflows/ci.yml/badge.svg?branch=main)](https://github.com/partsfoundry/grant_plan/actions/workflows/ci.yml?query=branch%3Amain)
-[![proofs](https://github.com/partsfoundry/grant_plan/actions/workflows/proofs.yml/badge.svg?branch=main)](https://github.com/partsfoundry/grant_plan/actions/workflows/proofs.yml?query=branch%3Amain)
-[![license](https://img.shields.io/badge/license-MIT%20OR%20Apache--2.0-blue.svg)](https://github.com/partsfoundry/grant_plan#license)
-[![minimum Rust version](https://img.shields.io/badge/rust-1.88%2B-blue.svg)](https://github.com/partsfoundry/grant_plan/blob/main/Cargo.toml)
-
 The command-line logic of a capability shell, where naming a resource on the line is what grants
 it. `parse` turns a line of bytes into a builtin or a program invocation. `plan_against` places an
 invocation's words into the grants a program's manifest declares and answers an `Endowment`, which
@@ -112,8 +107,7 @@ runs one. A test fails when that count and the source differ.
 The planner reads a line against `grant_contract`'s `Manifest`, and
 `write_argument_page` writes the page `program_argument_contract` lays out. This crate re-exports
 neither, so a caller that writes a manifest, as the example does, depends on `grant_contract` too,
-at the version this crate's `Cargo.toml` names. A breaking release of either is a breaking release
-of this crate, so this crate publishes after both, against versions that crates.io holds.
+at the revision this crate's `Cargo.toml` names. This crate is not published.
 
 ## Building and testing
 
@@ -128,17 +122,9 @@ cargo build --lib --target x86_64-unknown-none   # also aarch64-unknown-none-sof
 The fuzz target `grant_plan_line` runs a whole line through `line::split`, `parse` and
 `plan_against_with_streams`, under a manifest and holdings its first two bytes pick. It checks that
 nothing panics, that every stage lies inside the line in order, and that every refusal has a
-sentence to print. It needs a nightly toolchain and cargo-fuzz (`cargo install --locked
-cargo-fuzz`). The repository tracks the starting inputs in `fuzz/seeds/grant_plan_line`. A run
-writes the new inputs it finds into the first directory on its command line, so give it a scratch
-directory first and the seeds second. Bound the run with libFuzzer's `-max_total_time`, in seconds:
-
-```sh
-mkdir -p "$TMPDIR/grant_plan"
-cargo +nightly fuzz run grant_plan_line "$TMPDIR/grant_plan" fuzz/seeds/grant_plan_line -- -max_total_time=60
-```
-
-A crash input lands in `fuzz/artifacts/`, which git ignores, and the run prints its path.
+sentence to print. It lives in the repository's `fuzz/` workspace, starts from the inputs in
+`fuzz/seeds/grant_plan_line`, and runs from the repository root with
+`script/fuzz --time 60 grant_plan_line`.
 
 ## BUGS
 
