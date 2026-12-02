@@ -104,7 +104,7 @@ fn arming_stops_the_timer_before_loading_and_starts_it_last_with_reset_already_o
 /// The offsets, key and control bits as NetBSD's `jh7110_wdt.c` (revision 1.1) and Arm's `SP805`
 /// manual give them: only a literal here pins them, since every sequence reads the constants.
 #[test]
-fn register_layout_is_netbsds_and_sp805s() {
+fn register_layout_matches_the_driver_and_the_arm_manual() {
     assert_eq!(
         (LOAD, VALUE, CONTROL, INTERRUPT_CLEAR, WDOGMIS, LOCK),
         (0x000, 0x004, 0x008, 0x00c, 0x014, 0xc00)

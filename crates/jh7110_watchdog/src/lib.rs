@@ -13,7 +13,7 @@
 //! sequences; Arm's `DDI 0270` for what each `SP805` register does; NetBSD's
 //! `sys/arch/riscv/starfive/jh7110_clkc.c` (revision 1.8, commit `f8eb5459e242`) for the core
 //! clock's parent and the clock numbers; the JH7110 technical reference manual (`StarFive`
-//! document JH7110-TRMEN-001, preliminary version 2) for the clock's rate and the reset numbers;
+//! document `JH7110-TRMEN-001`, preliminary version 2) for the clock's rate and the reset numbers;
 //! and `StarFive`'s U-Boot `jh7110.dtsi` for the vendor binding. OpenBSD has no driver for this
 //! block.
 
@@ -48,7 +48,7 @@ pub const CONTROL: usize = 0x008;
 /// Name: provisional, minted 2026-10-20 (UTC) by milestone/593-radon-watchdog.
 pub const INTERRUPT_CLEAR: usize = 0x00c;
 /// `WDOGMIS`: nonzero while the first expiry's interrupt is raised, so the next zero resets. Arm's
-/// SP805 manual calls offset `0x014` `WDOGMIS`, the masked interrupt status, and NetBSD's
+/// `SP805` manual calls offset `0x014` `WDOGMIS`, the masked interrupt status, and NetBSD's
 /// `jh7110_wdt.c` calls it `JH7110_WDT_MIS`.
 ///
 /// Name: provisional, minted 2026-10-20 (UTC) by milestone/593-radon-watchdog. Ruled 2026-11-01
@@ -84,7 +84,7 @@ pub const WINDOW_USED: u64 = 0x1000;
 
 /// `wdt_core`'s rate: the 24 megahertz oscillator it gates. NetBSD's `jh7110_clkc.c` declares
 /// `wdt_core` a gate whose parent is `osc`; the technical reference manual's `SYS CRG` table 124
-/// (Clock WDT, offset `0x1ec`) gives it only a gate bit and no divider, and its System PLL section
+/// (`Clock WDT`, offset `0x1ec`) gives it only a gate bit and no divider, and its `System PLL` section
 /// gives the crystal reference as 24 megahertz.
 ///
 /// Name: provisional, minted 2026-10-20 (UTC) by milestone/593-radon-watchdog.
