@@ -1,6 +1,6 @@
 use super::*;
 use crate::capability_object::{
-    Rights, interrupt_capability, rendezvous_capability, virtual_io_capability,
+    Capability, Rights, interrupt_capability, rendezvous_capability, virtual_io_capability,
 };
 use crate::sched::RendezvousId;
 
@@ -197,68 +197,55 @@ fn start(image: &'static [u8], bus: Bus) -> Option<Wiring> {
     // more than one unit those differ (`iommu::scope_of`).
     let confined_by_iommu = rid.is_some_and(|rid| crate::iommu::scope_of(rid).is_confining());
 
-    let ready = crate::sched::create_rendezvous();
-    let request = crate::sched::create_rendezvous();
+    let wiring = Wiring {
+        ready: Some(crate::sched::create_rendezvous()),
+        request: crate::sched::create_rendezvous(),
+        bus,
+        confined_by_iommu,
+        granted_direct: false,
+        clock: None,
+    };
+    match (pci.as_ref(), window) {
+        (Some(d), Some(window)) => spawn_direct(image, d, &window, routed, intid, wiring),
+        _ => spawn_mediated(image, transport, rid, routed, intid, wiring),
+    }
+}
 
-    // Mediated: a `VirtualIo` capability and one page at `DMA_VA`. Direct: the function's structure
-    // pages and a region the IOMMU confines, and slot 2 gets the same stand-in as slot 1.
-    let (slot_2, direct, maps) = match (pci.as_ref(), window) {
-        (Some(d), Some(window)) => {
-            let role = if routed {
-                MODE_VIRTUAL_IO
-            } else {
-                MODE_VIRTUAL_IO_POLLED
-            };
-            let carved =
-                super::virtual_io_grant::carve(d, &window, role as u16, DMA_PAGE_FRAMES as usize)?;
-            (
-                rendezvous_capability(ready, Rights::WRITE),
-                Some(carved),
-                [Mapping {
-                    va: 0,
-                    phys: 0,
-                    flags: Flags::user_data(),
-                }],
-            )
-        }
-        _ => {
-            // Zeroed so no stale descriptor reaches the device, and an unfilled buffer is not
-            // somebody's old page posing as entropy.
-            let dma = crate::memory::alloc_contiguous_zeroed(DMA_PAGE_FRAMES as usize)
-                .expect("no DMA region for the entropy service")
-                .physical_address();
-            let vid =
-                crate::virtual_io::register(transport, dma, DMA_PAGE_FRAMES * FRAME_BYTES, rid)?;
-            (
-                virtual_io_capability(vid),
-                None,
-                [Mapping {
-                    va: DMA_VA,
-                    phys: dma,
-                    flags: Flags::user_data(),
-                }],
-            )
-        }
-    };
-    let granted_direct = direct.is_some();
-    let words = match &direct {
-        Some(carved) => carved.words,
-        None => [
-            MODE_VIRTUAL_IO,
-            maps[0].phys, // the DMA region's PHYSICAL base: descriptors speak physical
-            if routed { 0 } else { POLL_WITHOUT_INTERRUPT },
-        ],
-    };
-    // Slot 1 is the completion interrupt where one was routed. Where none was, it must still be
-    // filled, because grants land in order and the transport belongs at slot 2: it gets a second
-    // copy of slot 3, which grants nothing new, and never an `Interrupt` for a line this service
-    // does not hold, whose `WAIT` would follow the route to another driver's rendezvous.
-    let slot_1 = if routed {
+/// Slot 1 of either grant: the completion interrupt where one was routed. Where none was, it must
+/// still be filled, because grants land in order and the transport belongs at slot 2: it gets a
+/// second copy of slot 3, which grants nothing new, and never an `Interrupt` for a line this
+/// service does not hold, whose `WAIT` would follow the route to another driver's rendezvous.
+fn interrupt_or_stand_in(routed: bool, intid: u32, ready: RendezvousId) -> Capability {
+    if routed {
         interrupt_capability(intid)
     } else {
         rendezvous_capability(ready, Rights::WRITE)
+    }
+}
+
+/// [`start`] on a direct grant of `d`: the function's structure pages and a region the IOMMU
+/// confines, the mode as the handoff's role, and slot 2 the same stand-in as slot 1's. A function of
+/// its own, never inlined, so the carved grant's mappings stay out of [`start`]'s frame.
+#[inline(never)]
+fn spawn_direct(
+    image: &'static [u8],
+    d: &crate::pci::PciVirtualIoDevice,
+    window: &driver_process_contract::virtual_io::RegisterWindow,
+    routed: bool,
+    intid: u32,
+    wiring: Wiring,
+) -> Option<Wiring> {
+    let ready = wiring.ready?;
+    let request = wiring.request;
+    let role = if routed {
+        MODE_VIRTUAL_IO
+    } else {
+        MODE_VIRTUAL_IO_POLLED
     };
+    let carved = super::virtual_io_grant::carve(d, window, role as u16, DMA_PAGE_FRAMES as usize)?;
+    let slot_1 = interrupt_or_stand_in(routed, intid, ready);
     crate::sched::spawn(move || {
+        let words = carved.words;
         run(
             image,
             Spawn {
@@ -268,26 +255,65 @@ fn start(image: &'static [u8], bus: Bus) -> Option<Wiring> {
                 grants: &[
                     rendezvous_capability(request, Rights::READ), // slot 0: RECEIVE client requests
                     slot_1, // slot 1: the completion interrupt, or an unused stand-in
-                    slot_2, // slot 2: the confined transport, or a stand-in on a direct grant
+                    rendezvous_capability(ready, Rights::WRITE), // slot 2: a stand-in
                     rendezvous_capability(ready, Rights::WRITE), // slot 3: signal readiness once
                 ],
-                maps: direct.as_ref().map_or(&maps[..], |carved| carved.maps()),
-                windows: direct
-                    .as_ref()
-                    .map_or(&[][..], |carved| &carved.windows[..]),
+                maps: carved.maps(),
+                windows: &carved.windows,
             },
         )
     })
     .expect("could not spawn the entropy service");
-
     Some(Wiring {
-        ready: Some(ready),
-        request,
-        bus,
-        confined_by_iommu,
-        granted_direct,
-        clock: None,
+        granted_direct: true,
+        ..wiring
     })
+}
+
+/// [`start`] on the mediated grant: a `VirtualIo` capability for `transport` and one page at
+/// `DMA_VA`.
+#[inline(never)]
+fn spawn_mediated(
+    image: &'static [u8],
+    transport: crate::virtual_io::Transport,
+    rid: Option<u32>,
+    routed: bool,
+    intid: u32,
+    wiring: Wiring,
+) -> Option<Wiring> {
+    let ready = wiring.ready?;
+    let request = wiring.request;
+    // Zeroed so no stale descriptor reaches the device, and an unfilled buffer is not somebody's
+    // old page posing as entropy.
+    let dma = crate::memory::alloc_contiguous_zeroed(DMA_PAGE_FRAMES as usize)
+        .expect("no DMA region for the entropy service")
+        .physical_address();
+    let vid = crate::virtual_io::register(transport, dma, DMA_PAGE_FRAMES * FRAME_BYTES, rid)?;
+    let slot_1 = interrupt_or_stand_in(routed, intid, ready);
+    crate::sched::spawn(move || {
+        run(
+            image,
+            Spawn {
+                arg0: MODE_VIRTUAL_IO,
+                arg1: dma, // the DMA region's PHYSICAL base: descriptors speak physical
+                arg2: if routed { 0 } else { POLL_WITHOUT_INTERRUPT },
+                grants: &[
+                    rendezvous_capability(request, Rights::READ), // slot 0: RECEIVE client requests
+                    slot_1, // slot 1: the completion interrupt, or an unused stand-in
+                    virtual_io_capability(vid), // slot 2: the confined transport
+                    rendezvous_capability(ready, Rights::WRITE), // slot 3: signal readiness once
+                ],
+                maps: &[Mapping {
+                    va: DMA_VA,
+                    phys: dma,
+                    flags: Flags::user_data(),
+                }],
+                windows: &[],
+            },
+        )
+    })
+    .expect("could not spawn the entropy service");
+    Some(wiring)
 }
 
 /// Does this machine implement an instruction source `entropy` can use? The kernel's call to

@@ -117,7 +117,9 @@ pub const JOBS_BUDGET_PAGES: u64 = program_table::JOB_POOL_PAGES;
 
 /// **The image pool** (a provisional name), apart from [`JOBS_BUDGET_PAGES`], where an image run by
 /// path or installed is staged and built: the largest image twice (the child's pages, and the copy
-/// §219 (how the shell names an installed program to the spawner) has us hash) and a `std` heap.
+/// §219 (how the shell names an installed program to the spawner) has us hash), a `std` heap, and
+/// two generations of the installed-programs table at their bound (the live one an image is
+/// vouched against, and the next one an install writes beside it; milestone 1009 (a generation of the installed-programs table grows past one page)).
 ///
 /// # BUGS
 ///
@@ -127,7 +129,8 @@ pub const IMAGE_POOL_PAGES: u64 = program_table::image_region_pages(
     spawn_protocol::IMAGE_MAXIMUM_PAGES,
     grant_contract::StartupContract::Std,
     JOB_REGION_PAGES,
-) + spawn_protocol::IMAGE_MAXIMUM_PAGES;
+) + spawn_protocol::IMAGE_MAXIMUM_PAGES
+    + 2 * installed_programs::GENERATION_MAXIMUM_PAGES as u64;
 
 /// **Everything both pools can have built at once, and an image request's views, fit in half the
 /// loader's scratch window**: a job's pages stay mapped there until its region is destroyed. The

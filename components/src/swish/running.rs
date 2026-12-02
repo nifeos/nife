@@ -245,7 +245,9 @@ pub(super) const IMAGE_WINDOW: u64 = moho_abi::layout::PAIR_PAGES
 
 /// **The window this shell writes an image's frames through**, above the name-set pages. At most
 /// [`spawn_protocol::IMAGE_MAXIMUM_PAGES`] pages, which is 4 MiB and so crosses 2 MiB page-table spans.
-const IMAGE_VA: u64 = SET_VA + line::MAXIMUM_STAGES as u64 * spawn_protocol::IMAGE_PAGE;
+/// A generation of the installed-programs table is read through its first pages while a line is
+/// planned, before anything is staged (`read_generation` in `capabilities.rs`).
+pub(super) const IMAGE_VA: u64 = SET_VA + line::MAXIMUM_STAGES as u64 * spawn_protocol::IMAGE_PAGE;
 
 /// The first address past [`IMAGE_WINDOW`].
 pub(super) const IMAGE_WINDOW_END: u64 =
@@ -581,7 +583,7 @@ fn carve_image_grants(
 }
 
 /// The first page of a file whose manifest note is being read, and the note segment it points at.
-/// Statics rather than locals for [`GENERATION_TABLE`]'s reason: two pages on the stack would take
+/// Statics rather than locals because two pages on the stack would take
 /// the frame past the guard page `script/stack-frame-check` holds every frame to.
 static mut NOTE_HEAD: [u8; file_system_contract::PAGE_BYTES] =
     [0; file_system_contract::PAGE_BYTES];
@@ -712,7 +714,7 @@ pub(super) fn open_for_bytes(nav: &mut Nav, path: &[u8]) -> Option<(Tree, u64, u
 
 /// Split [`IMAGE_TABLE_PAGES`] off the budget once per shell, before any staging region, so the
 /// window's page tables never come from the budget above one. `false` if the budget could not pay.
-fn prime_image_window() -> bool {
+pub(super) fn prime_image_window() -> bool {
     use core::sync::atomic::Ordering::Relaxed;
     if IMAGE_TABLES.load(Relaxed) == u64::MAX {
         let Some(tables) = memory_region_split(IMAGE_TABLE_PAGES) else {
@@ -725,7 +727,7 @@ fn prime_image_window() -> bool {
 
 /// Map a frame read/write into [`IMAGE_WINDOW`], its page tables paid from [`IMAGE_TABLES`]. Only
 /// after [`prime_image_window`] has answered `true`.
-fn map_window_frame(frame: u64, va: u64) -> bool {
+pub(super) fn map_window_frame(frame: u64, va: u64) -> bool {
     debug_assert!((IMAGE_WINDOW..IMAGE_WINDOW_END).contains(&va));
     let tables = IMAGE_TABLES.load(core::sync::atomic::Ordering::Relaxed);
     tables != u64::MAX && user_mode_runtime::map_page_frame(frame, va, true, tables)
