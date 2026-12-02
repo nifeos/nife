@@ -78,8 +78,9 @@ yields it, and drops one in a file that an open pull request carrying `architect
    does not either (#4296, boot_ladder and file_system_fixture returning from partsfoundry). A
    changed value, a renamed, added or dropped constant, a layout statement the pin lacks, a crate
    the base does not pin, a layout statement of the pin gone from the head, a value written over
-   more than one line, and a revision that cannot be fetched (the rule reads GitHub, and a network
-   failure asks a person) all still fire.
+   more than one line, and a revision that cannot be fetched (the rule reads GitHub with `gh`'s
+   credentials, so a private repository resolves where `gh` can read it, and a network or
+   permission failure asks a person) all still fire.
 4. **spawnproto**: a `pub const` changed in a file named `spawn_protocol.rs` (the wire layout
    `crates/program_table/src/spawn_protocol.rs` documents; matched by filename rather than the one path in
    the tree today, so a second one elsewhere is still caught). Same-value renames pair off as in
@@ -1036,19 +1037,27 @@ def pinned_constants_from_git(base):
     return pinned
 
 
+# A fetch from GitHub asks `gh` for credentials, so a private crate repository resolves wherever
+# `gh` can read it: from GH_TOKEN in a workflow, from `gh auth login` on a workstation. The empty
+# value first drops every helper the machine's own git configuration names.
+GITHUB_CREDENTIALS = ('-c', 'credential.helper=', '-c', 'credential.helper=!gh auth git-credential')
+
+
 def _fetch_crate_constants(url, rev, crate):
     """(the VERSION/MAGIC keys, the layout signatures) of `crate`'s Rust files in `url` at `rev`, or
-    None on any failure."""
+    None on any failure. A `https://github.com/` URL is fetched with `gh`'s credentials, which
+    answer GitHub's request for them on a private repository."""
     with tempfile.TemporaryDirectory() as tmp:
         env = {k: v for k, v in os.environ.items() if not k.startswith('GIT_')}
         env['GIT_TERMINAL_PROMPT'] = '0'
+        credentials = GITHUB_CREDENTIALS if url.startswith('https://github.com/') else ()
 
         def git(*args):
             return subprocess.run(['git', '-C', tmp, *args], capture_output=True, text=True,
                                   errors='replace', env=env, timeout=120)
         try:
-            if git('init', '-q', '--bare').returncode or git('fetch', '-q', '--depth', '1', url,
-                                                              rev).returncode:
+            if git('init', '-q', '--bare').returncode or git(*credentials, 'fetch', '-q', '--depth',
+                                                              '1', url, rev).returncode:
                 return None
             listing = git('ls-tree', '-r', '--name-only', 'FETCH_HEAD')
             if listing.returncode:
@@ -2948,6 +2957,43 @@ def selftest():
         print(f"  {'ok  ' if ok else 'FAIL'}  pins: a pinned crate is read by package name, a bad pin is refused")
         if not ok:
             bad.append(f"_fetch_crate_constants: {got!r}")
+    # _fetch_crate_constants against GitHub, the network stubbed: a private repository answers only
+    # a fetch that carries gh's credentials, as GitHub answers an unauthenticated one with 401. The
+    # stub serves the fetch from a local repository and passes every other git call through.
+    with tempfile.TemporaryDirectory() as tmp:
+        def sh(*args):
+            return subprocess.run(['git', '-C', tmp, '-c', 'user.name=t', '-c', 'user.email=t@t',
+                                   *args], capture_output=True, text=True)
+        sh('init', '-q')
+        os.makedirs(f'{tmp}/src')
+        open(f'{tmp}/Cargo.toml', 'w').write('[package]\nname = "private_ladder"\n')
+        open(f'{tmp}/src/lib.rs', 'w').write('pub const VERSION: u32 = 3;\n')
+        sh('add', '-A')
+        sh('commit', '-q', '-m', 'x')
+        rev = sh('rev-parse', 'HEAD').stdout.strip()
+        private = 'https://github.com/partsfoundry/private_ladder'
+        fetches = []
+
+        real_run = subprocess.run
+
+        def github(argv, **kwargs):
+            if 'fetch' in argv and private in argv:
+                authenticated = 'credential.helper=!gh auth git-credential' in argv
+                fetches.append(authenticated)
+                if not authenticated:
+                    return subprocess.CompletedProcess(argv, 128, '', 'fatal: Authentication failed')
+                argv = [tmp if a == private else a for a in argv]
+            return real_run(argv, **kwargs)
+        subprocess.run = github
+        try:
+            got = _fetch_crate_constants(private, rev, 'private_ladder')
+        finally:
+            subprocess.run = real_run
+        ok = (got is not None and fetches == [True]
+              and got[0] == _const_keys(['pub const VERSION: u32 = 3;'], 'src/lib.rs'))
+        print(f"  {'ok  ' if ok else 'FAIL'}  pins: a private crate on GitHub is fetched with gh's credentials")
+        if not ok:
+            bad.append(f"_fetch_crate_constants private: {got!r}, fetches {fetches!r}")
     # keep_common: #3416's criss-cross, a decision file only main changed shows from one base only.
     runs = [[('decisions', 'design/decisions/0004-kernel-shape.md', 'x'),
              ('format-crate', 'crates/a/src/lib.rs', 'y')],
