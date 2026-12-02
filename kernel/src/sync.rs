@@ -474,7 +474,7 @@ mod tests {
 
         assert!(
             would_violate(rank::KERNEL_MMU),
-            "rank 50 while holding rank 30 must be refused"
+            "KERNEL_MMU (45) while holding PAGE_FRAMES (30) must be refused"
         );
 
         // Equal: also refused, because equal rank declares no order.
