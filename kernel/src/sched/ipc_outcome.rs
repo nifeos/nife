@@ -9,7 +9,7 @@ use super::*;
 /// `Rendezvous` capability makes ordinary user input. The `'static` is the page's pinning made a
 /// lifetime: while the name resolves the page is pinned and direct-mapped.
 ///
-/// Context: caller holds `IPC_TABLES`, which serializes every access to what it returns.
+/// The caller holds `IPC_TABLES`, which serializes every access to what it returns.
 pub(super) fn rendezvous_of(
     sched: &IpcTables,
     ep: RendezvousId,
@@ -27,7 +27,7 @@ pub(super) fn rendezvous_of(
 /// `#[cold]`: every call site is the miss of a `rendezvous_of`, on `script/fastpath-footprint`'s
 /// closures, so inlined it would put the abort path on the fast path four times over.
 ///
-/// Context: caller holds `IPC_TABLES`.
+/// The caller holds `IPC_TABLES`.
 #[cold]
 #[inline(never)]
 pub(super) fn set_ipc_aborted(sched: &mut IpcTables, tid: ThreadId) {
@@ -44,7 +44,7 @@ pub(super) fn set_ipc_aborted(sched: &mut IpcTables, tid: ThreadId) {
 /// branch, plus the reason that branch reads ([`take_ipc_refused`]). The sender never parked, so
 /// the boot-8 gate is not weakened. `#[cold]` for [`set_ipc_aborted`]'s reason.
 ///
-/// Context: caller holds `IPC_TABLES`.
+/// The caller holds `IPC_TABLES`.
 ///
 /// Name: provisional (milestone 603 (provisional)): calef names public items.
 #[cold]

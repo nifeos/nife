@@ -22,7 +22,7 @@ pub(crate) static ENABLES: AtomicUsize = AtomicUsize::new(0);
 
 /// Move the register file between threads; live to non-live scrubs to [`FpState::INITIAL`].
 ///
-/// Context: just before `arch::switch_to`; interrupts masked, `IPC_TABLES` released.
+/// Runs just before `arch::switch_to`; interrupts masked, `IPC_TABLES` released.
 ///
 /// # Safety
 /// `prev` and `next` must name live, distinct `FpState`s of the outgoing and incoming threads,
@@ -90,7 +90,7 @@ unsafe fn move_the_register_file(
 /// instruction traps forever. Cold, because RISC-V's trap decoder, which calls it, is measured
 /// flat by `script/fastpath-footprint`.
 ///
-/// Context: a synchronous trap from a running thread; takes `IPC_TABLES` through
+/// Runs on a synchronous trap from a running thread; takes `IPC_TABLES` through
 /// `sched::mark_current_fp_live`, which this core cannot already hold.
 #[cold]
 #[inline(never)]

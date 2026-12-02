@@ -73,7 +73,7 @@ static SHOOTDOWN_PENDING: AtomicUsize = AtomicUsize::new(0);
 /// contending for that lock have interrupts masked and a maskable IPI would deadlock them. Nothing
 /// is sent before the local APIC is up or with one core online. See nifeos/record:notes/x86-tlb-shootdown.md.
 ///
-/// Context: masks interrupts for the round and takes `SHOOTDOWN_LOCK`, a raw spin.
+/// Masks interrupts for the round and takes `SHOOTDOWN_LOCK`, a raw spin.
 ///
 /// # BUGS
 /// - One page per round trip outside two batched paths, so a thread reap pays six shootdowns.
@@ -157,7 +157,7 @@ fn broadcast(kind: u8, word: u64) {
 /// already installed the kernel's GS base, but the APIC is hardware ground truth, so the shootdown
 /// does not depend on the paranoid entry being right.
 ///
-/// Context: NMI; takes no lock and prints nothing.
+/// Runs in NMI context; takes no lock and prints nothing.
 pub fn serve_shootdown_nmi() -> bool {
     let me = super::interrupt_controller::local_apic_id() as usize;
     let bit = 1usize << me;

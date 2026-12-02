@@ -85,13 +85,14 @@ phandles and the kernel in hart ids. The `cpu@` nodes give the hart ids, and eac
 its `cpu@` node. The PLIC itself is found by binding, never by label: QEMU names it
 `plic@c000000` and the JH7110 `interrupt-controller@c000000`.
 
-The binding strings differ by machine. QEMU `virt` lists `sifive,plic-1.0.0` and `riscv,plic0`.
-The VisionFive 2's U-Boot control DTB lists only `riscv,plic0`. The TH1520 lists
-`thead,th1520-plic` and `thead,c900-plic` (Linux's `th1520.dtsi`). Its PLIC has the standard
-register layout and two quirks that are firmware's or a driver's, not this parser's. M-mode must
-set bit 0 of the control word at `0x1f_fffc` before S-mode may touch the PLIC, which OpenSBI does
-(`PLIC_FLAG_THEAD_DELEGATION`). And an edge source must be completed before it is handled, or the
-next edge is lost (Linux's `PLIC_QUIRK_EDGE_INTERRUPT`).
+The binding strings differ by machine. QEMU `virt` lists `sifive,plic-1.0.0` and `riscv,plic0`. The
+VisionFive 2's U-Boot control DTB lists only `riscv,plic0`. The TH1520 lists, as the fixture
+`th1520.dts` records, `thead,th1520-plic`, which no BSD driver or OpenSBI matches, and
+`thead,c900-plic`, which the parser binds, as OpenBSD's and FreeBSD's `plic.c` do. Its PLIC has the
+standard layout and two quirks for firmware or a driver, not this parser. M-mode must set bit 0 of
+the control word at `0x1f_fffc` before S-mode may touch the PLIC, which OpenSBI does
+(`PLIC_FLAG_THEAD_DELEGATION`). And an edge source may need completing before it is handled, or the
+next edge is lost: the RISC-V PLIC specification lets a gateway ignore edges until the completion.
 
 ## The GIC
 
@@ -113,21 +114,19 @@ QEMU 11.1.1 writes the two bindings this way (`dumpdtb`, both versions of `virt`
 
 `ID_AA64PFR0_EL1.GIC` is not one of the facts. QEMU under Hypervisor.framework on an Apple core
 reports `ID_AA64PFR0_EL1` as `0x1101000010110011`, whose `GIC` field (bits 27:24) is zero, while
-QEMU emulates the GICv3 system registers perfectly well behind it. The field describes the
-physical core, which has Apple's AIC rather than a GIC, and the hypervisor does not rewrite it.
-Like Linux's GICv3 driver, the kernel's CPU-interface bring-up sets `ICC_SRE_EL1.SRE` and reads it
-back, panicking if it will not stick. The field is still the guard at EL2 (`boot.s`), where the
-question is whether the registers exist to be touched at all.
+QEMU still emulates the GICv3 system registers. The field describes the physical core, which has
+Apple's AIC, and the hypervisor leaves it. The kernel's CPU-interface bring-up sets
+`ICC_SRE_EL1.SRE` and reads it back, as FreeBSD's `gic_v3_cpu_enable_sre` does, and panics if it
+will not stick. The field is still the guard at EL2 (`boot.s`), where the question is whether the
+registers exist at all.
 
-The kernel asks this question only on aarch64. On RISC-V a node named `interrupt-controller@...`
-is the PLIC, and each `cpu@` node has a `riscv,cpu-intc` child. How the kernel drives each version
-is in [interrupts.md](https://github.com/nifeos/record/blob/main/notes/interrupts.md). The binding allows several redistributor regions
+The kernel asks this question only on aarch64; RISC-V has the PLIC above. How the kernel drives
+each version is in [interrupts.md](https://github.com/nifeos/record/blob/main/notes/interrupts.md). The binding allows several redistributor regions
 (`#redistributor-regions`) for machines whose frames are not contiguous; QEMU `virt` needs a second
 only past 123 cores, and the kernel's `cpu::MAXIMUM_CPUS` is eight, so the decoder refuses more than
 one. The GICv2 binding list holds three strings (`arm,gic-400`, `arm,cortex-a15-gic`,
-`arm,cortex-a7-gic`) of the nine in Linux's `IRQCHIP_DECLARE` table in `drivers/irqchip/irq-gic.c`
-at v6.16. It leaves out `qcom,msm-qgic2`, which arm64 trees such as Qualcomm's `msm8916.dtsi`
-carry.
+`arm,cortex-a7-gic`) of the four in OpenBSD's arm64 `ampintc.c`, leaving out the 32-bit Cortex-A9's
+and, as OpenBSD does, `qcom,msm-qgic2`.
 
 ## The screen token
 
@@ -245,9 +244,9 @@ Its shape:
 
 One IOMMU is often described twice. Section 5.2.2 defines type 10h for backward compatibility and
 11h and 40h for the full feature set, and firmware lists the same unit once per type it supports.
-QEMU writes a 10h and an 11h for its one `amd-iommu`. Linux decodes only the highest type it
-understands (`get_highest_supported_ivhd_type`, read at v6.12), and so does the parser; otherwise
-every unit would be brought up twice over one register file. Where QEMU's table builder
+QEMU writes a 10h and an 11h for its one `amd-iommu`. Section 5.2 has software read features from
+the 11h block, and the parser goes further: it decodes only the highest type it understands, or
+every unit would come up twice. Where QEMU's table builder
 (`build_amd_iommu` in `hw/i386/acpi-build.c`, read at QEMU 11.1.1) decides a choice, the code says
 so, because QEMU is the only AMD-Vi this tree has run on.
 
@@ -258,9 +257,9 @@ Figure 5), so nothing in the IVRS decoder needs the bus.
 A DMAR's ANDD names an ACPI-namespace device, such as an I2C or serial controller with no PCI
 identity, that can issue DMA. The IVRS's type F0h entries are the same thing on AMD. This kernel
 drives no such device, so none is confined. A machine where one matters needs ANDD and the type-5
-scope decoded on Intel, and F0h on AMD. Linux treats an exclusion-range IVMD as a read-write unity
-map too ("treat per-device exclusion ranges as r/w unity-mapped regions", Linux v6.17
-`drivers/iommu/amd/init.c`), and `amd_vi::set_up` clears the exclusion registers. A read-only IVMD is mapped
+scope decoded on Intel, and F0h on AMD. The parser maps an exclusion-range IVMD read-write as a
+unity map, since the unit lets an excluded access through untranslated (Table 113, `ExclusionRange`),
+and `amd_vi::set_up` clears the exclusion registers. A read-only IVMD is mapped
 read-only. QEMU writes no IVMD, so that path has run only in the host tests.
 
 The DMAR decoder skips IOAPIC, HPET and ACPI-namespace device scopes, and does not decode the ATSR,

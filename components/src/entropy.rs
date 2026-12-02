@@ -29,6 +29,7 @@
 #![allow(missing_docs)]
 #![no_main]
 
+use components::virtual_io_direct_transport::{self as direct, EitherGrant};
 use entropy_contract as proto;
 use user_mode_runtime::mapped_window::{MappedWindow, PAGE_BYTES};
 use user_mode_runtime::virtual_io::virtual_io_ring_barrier;
@@ -43,8 +44,12 @@ const REQ: u64 = 0;
 /// stand-in this service never uses.
 #[doc(alias = "irq")]
 const INTERRUPT: u64 = 1;
-/// Slot 2, the confined `VirtualIo` transport.
+/// Slot 2, the confined `VirtualIo` transport on a mediated grant. A direct grant fills it with a
+/// stand-in this service never uses.
 const VIRTUAL_IO: u64 = 2;
+
+/// The device's transport, on whichever grant the spawner gave.
+const TRANSPORT: EitherGrant = EitherGrant { slot: VIRTUAL_IO };
 /// Slot 3, a readiness endpoint (WRITE).
 const READY: u64 = 3;
 
@@ -55,6 +60,12 @@ const READY: u64 = 3;
 /// `DMA_VA` below is already on.
 const MODE_VIRTUAL_IO: u64 = 0;
 const MODE_INSTRUCTION: u64 = 1;
+/// A direct grant's role for a service that polls, since a direct grant's three words are its
+/// handoff and leave no `arg2` for [`POLL_WITHOUT_INTERRUPT`]. [`MODE_VIRTUAL_IO`] is the role of
+/// one that waits on its interrupt. Must match `kernel/src/user/entropy_service.rs`.
+///
+/// Name: provisional, minted 2026-12-02 (UTC) by milestone/1202-shared-direct-transport.
+const MODE_VIRTUAL_IO_POLLED: u64 = 2;
 
 // What `arg2` means in `MODE_VIRTUAL_IO`: `POLL_WITHOUT_INTERRUPT` when the spawner routed no
 // interrupt to this service, and slot 1 then holds no `Interrupt`.
@@ -77,14 +88,19 @@ const POLL_YIELDS: usize = 4096;
 const I_REQ: u64 = 0;
 const I_READY: u64 = 1;
 
-/// Where the kernel maps this service's DMA page. Must match `kernel/src/user/entropy_service.rs`.
+/// Where the kernel maps a mediated grant's DMA page. Must match
+/// `kernel/src/user/entropy_service.rs`. A direct grant's region is where its startup page says.
 const DMA_VA: u64 = moho_abi::layout::PAIR_PAGES
     .page(0x0000_0000_0090_0000)
     .start();
 
-// SAFETY: the wiring maps one page read/write at DMA_VA before this program runs (milestone 139;
-// see `user_mode_runtime::mapped_window`, which is what collapsed the hand-rolled r8/w8/r16/w16/r32 below).
-const WINDOW: MappedWindow = unsafe { MappedWindow::new(DMA_VA, PAGE_BYTES) };
+/// The DMA page, bounds-checked (milestone 139 (drive the unsafe count down); see `user_mode_runtime::mapped_window`).
+fn window() -> MappedWindow {
+    // SAFETY: a mediated grant's wiring maps one page read/write at DMA_VA before this program
+    // runs; a direct grant's startup page lists a region of at least one page, which
+    // `direct::take` checked before any access.
+    unsafe { MappedWindow::new(TRANSPORT.region(DMA_VA), PAGE_BYTES) }
+}
 
 // virtio-mmio register offsets. The §18 transport seam speaks this vocabulary on both buses, so
 // this driver runs over PCIe and over mmio without knowing which one it got.
@@ -160,31 +176,31 @@ fn refuses_service(report: u64) -> bool {
 }
 
 fn r8(off: u64) -> u8 {
-    WINDOW.read_volatile::<u8>(off)
+    window().read_volatile::<u8>(off)
 }
 
 fn w8(off: u64, v: u8) {
-    WINDOW.write_volatile::<u8>(off, v);
+    window().write_volatile::<u8>(off, v);
 }
 
 fn r16(off: u64) -> u16 {
-    WINDOW.read_volatile::<u16>(off)
+    window().read_volatile::<u16>(off)
 }
 
 fn w16(off: u64, v: u16) {
-    WINDOW.write_volatile::<u16>(off, v);
+    window().write_volatile::<u16>(off, v);
 }
 
 fn r32(off: u64) -> u32 {
-    WINDOW.read_volatile::<u32>(off)
+    window().read_volatile::<u32>(off)
 }
 
 fn mr(off: u64) -> u32 {
-    user_mode_runtime::virtual_io::read_register(VIRTUAL_IO, off) as u32
+    TRANSPORT.read_register(off)
 }
 
 fn mw(off: u64, v: u32) {
-    user_mode_runtime::virtual_io::write_register(VIRTUAL_IO, off, v as u64);
+    TRANSPORT.write_register(off, v);
 }
 
 fn die(code: u64) -> ! {
@@ -202,10 +218,10 @@ fn die(code: u64) -> ! {
 fn write_desc(addr: u64, len: u32) {
     // Inside the DMA page, at the descriptor table the kernel programmed the queue with; all four
     // writes are bounds-checked by `WINDOW` rather than trusted by hand.
-    WINDOW.write_volatile(Q_DESC, addr);
-    WINDOW.write_volatile(Q_DESC + 8, len);
-    WINDOW.write_volatile::<u16>(Q_DESC + 12, VIRTQ_DESC_F_WRITE);
-    WINDOW.write_volatile::<u16>(Q_DESC + 14, 0);
+    window().write_volatile(Q_DESC, addr);
+    window().write_volatile(Q_DESC + 8, len);
+    window().write_volatile::<u16>(Q_DESC + 12, VIRTQ_DESC_F_WRITE);
+    window().write_volatile::<u16>(Q_DESC + 14, 0);
 }
 
 /// The service's running state: where the device's bytes are and how many of them are still ours
@@ -273,9 +289,9 @@ impl Pool {
         w16(Q_AVAIL + 2, self.avail);
         virtual_io_ring_barrier(); // and the index before the doorbell
 
-        // The kernel walks the descriptor we just published, refuses it if it leaves our region,
-        // and only then rings the device.
-        if user_mode_runtime::virtual_io::notify(VIRTUAL_IO, RNG_Q) < 0 {
+        // On a mediated grant the kernel walks the descriptor we just published, refuses it if it
+        // leaves our region, and only then rings the device; on a direct one this is the doorbell.
+        if TRANSPORT.notify(RNG_Q) < 0 {
             return 0; // the kernel refused our own in-region descriptor: a bug here, not a dry device
         }
 
@@ -375,7 +391,18 @@ impl Pool {
 
 user_mode_runtime::program_entry!(start);
 
-fn start(mode: u64, direct_memory_access_phys: u64, arg2: u64) -> ! {
+fn start(arg0: u64, arg1: u64, arg2: u64) -> ! {
+    // A direct grant's three words are its handoff, and the mode travels in it as the role; a
+    // mediated grant's first word is the mode, its second the DMA page's physical base, its third
+    // the polling flag.
+    let (mode, direct_memory_access_phys, polled) = match direct::take([arg0, arg1, arg2]) {
+        Some(granted) => (
+            MODE_VIRTUAL_IO,
+            granted.physical_address,
+            granted.role == MODE_VIRTUAL_IO_POLLED,
+        ),
+        None => (arg0, arg1, arg2 == POLL_WITHOUT_INTERRUPT),
+    };
     if mode == MODE_INSTRUCTION {
         // No virtio device, no DMA page, no interrupt: no spawner builds this mode unless the
         // kernel confirmed the instruction's feature bit (aarch64's `ID_AA64ISAR0_EL1`, checked at
@@ -393,8 +420,10 @@ fn start(mode: u64, direct_memory_access_phys: u64, arg2: u64) -> ! {
     }
     // **Check what we are talking to**, for the reason the keyboard driver records: a transport
     // that answered every `DeviceID` read with a hardcoded number went unnoticed until a driver
-    // looked. An entropy service that programmed a disk's queue would be worse than most.
-    if mr(DEVICE_ID) != VIRTUAL_IO_ID_ENTROPY {
+    // looked. An entropy service that programmed a disk's queue would be worse than most. A
+    // direct grant's structures carry no device type (virtio-pci keeps it in configuration space,
+    // which the driver is not granted), so there the starter's choice of function is the check.
+    if !direct::is_direct() && mr(DEVICE_ID) != VIRTUAL_IO_ID_ENTROPY {
         die(E_DEVICE_ID);
     }
 
@@ -418,9 +447,11 @@ fn start(mode: u64, direct_memory_access_phys: u64, arg2: u64) -> ! {
         die(E_FEATURES);
     }
 
-    // The kernel programs the queue's ring addresses; this service never writes a queue-address
-    // register, which is the §18 seam and the reason the shadow ring can be trusted.
-    if user_mode_runtime::virtual_io::setup_queue(VIRTUAL_IO, QSIZE as u64, RNG_Q) != 0 {
+    // On a mediated grant the kernel programs the queue's ring addresses, and this service never
+    // writes a queue-address register: the seam of §18 (the PCIe transport: one driver, two buses,
+    // the seam in the kernel), and the reason the shadow ring can be trusted. On a direct grant the
+    // transport writes them, aimed into the region the IOMMU confines.
+    if TRANSPORT.setup_queue(QSIZE as u64, RNG_Q) != 0 {
         die(E_QUEUE);
     }
     mw(
@@ -434,7 +465,7 @@ fn start(mode: u64, direct_memory_access_phys: u64, arg2: u64) -> ! {
         seen: 0,
         cursor: 0,
         filled: 0,
-        polled: arg2 == POLL_WITHOUT_INTERRUPT,
+        polled,
     };
 
     // Fetch the first bufferful before reporting ready, so "the service is up" means "a client

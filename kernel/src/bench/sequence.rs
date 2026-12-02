@@ -61,6 +61,9 @@ pub fn run() -> ! {
     rg_search();
     // Last, so an ordinary boot's search for a keyboard that is not there moves no row above.
     keyboard();
+    // Only in a `--virtual-io` build, after every gated row.
+    #[cfg(feature = "virtual_io_doorbell")]
+    virtual_io_doorbell();
 
     println!("bench: done");
     crate::arch::halt(crate::arch::HaltReason::measurement_boot());

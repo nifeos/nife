@@ -122,9 +122,10 @@ strings.
 
 `LeadingDot::Special`, what `matches` uses: a name beginning with `.` is matched only by a pattern beginning
 with a literal `.`. So `*` does not match `.config`, `?` does not match `.`, and `[.]config` does
-not match `.config` either. That last one is glibc's `FNM_PERIOD` rule exactly, and the reason a
-bracket expression does not count is that the rule exists to stop a *wildcard* reaching a dotfile,
-and a class is a wildcard however few members it has.
+not match `.config` either. That last one is the `FNM_PERIOD` rule as OpenBSD's
+`lib/libc/gen/fnmatch.c` (1.23) states it ("[.abc]" does not match a leading period). A bracket
+expression does not count because the rule exists to stop a *wildcard* reaching a dotfile, and a
+class is a wildcard however few members it has.
 
 This is a policy rather than a matching fact, which is why fnmatch makes it a flag and why
 `LeadingDot::Ordinary` exists. It is the *default* here because of what a match means in this system: `rm *`
@@ -214,8 +215,8 @@ The unit tests exist for these. Every one is a place a real glob implementation 
 | `[]]` | matches `]` | `]` immediately after `[` (or `[!`) is a member, the only way to have one without an escape |
 | `[a-]` | matches `a` and `-` | a `-` with nothing after it inside the body is a member, not a range |
 | `[-a]` | matches `-` and `a` | same rule, other end |
-| `[z-a]` | matches nothing | a reversed range is empty. POSIX says undefined; glibc says empty, which is the answer that cannot surprise anyone into a larger grant |
-| `[\]]` | matches `]` | strict POSIX bracket expressions have no escapes; glibc's fnmatch and bash both honor one, and matching them is worth more than matching the standard nobody implements |
+| `[z-a]` | matches nothing | a reversed range is empty. POSIX says undefined. OpenBSD's `fnmatch.c` tests the byte against both ends, so it is empty there too. Empty is the answer that cannot surprise anyone into a larger grant |
+| `[\]]` | matches `]` | strict POSIX bracket expressions have no escapes. OpenBSD's `fnmatch.c` (unless `FNM_NOESCAPE`) and bash both honor one, and matching them is worth more than matching the standard nobody implements |
 | `a\` | matches `a\` | a trailing backslash has nothing to escape and is itself |
 | `` (empty) | matches only the empty name | |
 | `[[:alpha:]]` | matches `a]`, `:]`, ... | no POSIX classes; see above |

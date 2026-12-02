@@ -10,11 +10,9 @@ use core::sync::atomic::Ordering;
 
 #[cfg(any(target_arch = "aarch64", target_arch = "x86_64"))]
 use super::test_programs::blk_image;
-#[cfg(any(target_arch = "aarch64", target_arch = "x86_64"))]
 use super::*;
 #[cfg(target_arch = "aarch64")]
 use crate::arch::exceptions::USER_FAULTS;
-#[cfg(any(target_arch = "aarch64", target_arch = "x86_64"))]
 use crate::sched;
 
 /// **The DMA-confinement fix, end to end.** A malicious driver at EL0 holds a real `VirtualIo`
@@ -133,6 +131,340 @@ fn a_userspace_driver_reads_a_file_over_the_pcie_transport() {
          ({interrupts_before} routed before the device was wired, {interrupts_after} after the \
          report)",
     );
+}
+
+/// **A direct driver that aims the device outside its region is stopped by the IOMMU.** On a
+/// direct grant no kernel walks a descriptor before the doorbell, so the confinement is the
+/// IOMMU's alone (milestone 1062 (the device control planes leave the kernel) step 7). The driver
+/// rings one descriptor aimed at the frame just below its DMA region, and the IOMMU must record a
+/// fault there for this disk. All three instruction sets run it, each behind its own IOMMU.
+///
+/// Falsification: replayable `system_tests/falsifications/user.block_driver_tests.a_direct_driver_that_aims_outside_its_region_is_stopped_by_the_iommu.patch`
+#[test_case]
+fn a_direct_driver_that_aims_outside_its_region_is_stopped_by_the_iommu() {
+    the_iommu_stops_a_direct_escape(false);
+}
+
+/// **A direct driver that declines `VIRTIO_F_ACCESS_PLATFORM` gains nothing.** A function behind
+/// an IOMMU offers the feature; a driver that declines it asks the device to treat its addresses
+/// as physical. QEMU refuses `FEATURES_OK` for that set (virtio 1.2 section 6.1); a device that
+/// accepted it must still be confined, so the same escape follows and the same fault is asserted.
+///
+/// Falsification: unfalsified. The previous test's patch leaves this one green, because QEMU
+/// refuses `FEATURES_OK` and the driver never rings; it goes red only against a device that
+/// accepts the declined set, which QEMU does not provide.
+#[test_case]
+fn a_direct_driver_that_declines_access_platform_is_still_confined() {
+    the_iommu_stops_a_direct_escape(true);
+}
+
+/// Start the direct escape role on the PCIe disk, with `declining` passed through, and assert the
+/// IOMMU recorded a fault for this disk at the frame the driver aimed at. A run whose IOMMU does
+/// not confine the disk skips: the default grants it mediated, and the mediated escape tests cover
+/// it.
+fn the_iommu_stops_a_direct_escape(declining: bool) {
+    if !crate::iommu::is_active() {
+        crate::testing::skip!("no IOMMU confines the PCIe disk, so the default grants it mediated");
+    }
+    let image = crate::user::program("block_driver")
+        .expect("no block_driver program in the initial ramdisk");
+    // Drain any stale fault first, so what is observed is this test's.
+    while crate::iommu::take_fault().is_some() {}
+
+    // `None` also when the default would grant the disk mediated; the PCIe read test asserts it
+    // grants direct, so that failure has its own assertion.
+    let Some((report, requester, line)) =
+        virtual_io_service::start_attacker_direct(image, declining)
+    else {
+        crate::testing::skip!("no virtio-pci disk the default grants direct");
+    };
+    let [rang, aimed, features_ok, ..] = sched::ipc_receive(report);
+    if features_ok == 0 {
+        // The device refused the feature set, so no queue exists and nothing was rung.
+        assert!(
+            declining,
+            "the honest handshake's FEATURES_OK did not stick"
+        );
+        while crate::iommu::take_fault().is_some() {}
+        the_direct_driver_gives_its_line_back(line);
+        return;
+    }
+    assert_eq!(rang, 1, "the direct driver's doorbell did not ring");
+
+    // QEMU records the fault as it processes the kick under TCG, so a bounded spin is plenty; the
+    // bound turns "no fault ever" into a failure rather than a hang. A fault for another requester
+    // (a disk nothing registered, refaulting on VT-d) is passed over.
+    let mut fault = None;
+    for _ in 0..2_000_000 {
+        match crate::iommu::take_fault() {
+            Some(f) if f.rid == requester => {
+                fault = Some(f);
+                break;
+            }
+            _ => core::hint::spin_loop(),
+        }
+    }
+    let f = fault.unwrap_or_else(|| {
+        panic!(
+            "a direct driver aimed the PCIe disk at {aimed:#x}, outside its DMA region, and the \
+             IOMMU recorded no fault for it: nothing confines a direct grant",
+        )
+    });
+    // `None` only from AMD-Vi under QEMU 11.1.1, which writes no address into its event records;
+    // the requester id above is then the only witness.
+    if let Some(addr) = f.addr {
+        assert_eq!(
+            addr & !0xfff,
+            aimed & !0xfff,
+            "the IOMMU faulted for this disk, but on {addr:#x} (code {:#x}), not the frame the \
+             driver aimed at ({aimed:#x})",
+            f.code,
+        );
+    }
+    // Leave the fault queue as it was found: the RISC-V IOMMU's queue is bounded.
+    while crate::iommu::take_fault().is_some() {}
+    the_direct_driver_gives_its_line_back(line);
+}
+
+/// **A direct driver that aims its device's DMA at the interrupt message window raises no vector
+/// it does not own** (milestone 1068 (the kernel turns interrupt remapping on where an IOMMU offers
+/// it) step 5, on x86_64, the variant where the message is borne by the device's own DMA rather
+/// than written through the MSI-X table). A direct grant hands the driver the rings, so the driver
+/// can name the message window as a buffer, and the device's write there is an interrupt request
+/// rather than DMA: the IOMMU's translation never sees it, and only interrupt remapping stands
+/// between it and every vector on the machine. The attacker asks the device for no completion
+/// interrupts, then sweeps every remapping handle the kernel can hand out and four past the table,
+/// one remappable-format message each (`run_aim_message_window_direct` in
+/// `components/src/block_driver_roles.rs`). Every vector that takes a message meanwhile must be
+/// one the kernel handed to this disk's own requester id; a vector no one was handed counts
+/// against it too. Only vectors at or above 32 are counted: a message delivered as an NMI, SMI or
+/// INIT, or on an exception vector, would not show.
+///
+/// Controls: the role runs first with its message descriptor aimed back into its DMA region, and
+/// no vector may rise then, or the device ignores the request for no completion interrupts or
+/// something else is raising interrupts, and the sweep could not tell a forgery apart; the test
+/// skips. On VT-d, where the handle alone picks the entry, the sweep then names each of the disk's
+/// own entries once, so its own vectors must take exactly one message each, or the window delivers
+/// nothing and the sweep proves nothing. On AMD-Vi the data word, which the attacker does not
+/// choose, picks the entry, so no own message is skipped as unproven rather than failed.
+///
+/// Prior art: OpenBSD's `domain_create` in `sys/dev/acpi/acpidmar.c` 1.21 reserves the window in
+/// every domain and leaves remapping as firmware set it, so where firmware left it off a device
+/// there can raise any vector; FreeBSD's `dmar_ir_program_irte` (`sys/x86/iommu/intel_intrmap.c`)
+/// binds each entry to one requester id, as `remapped_entry` in `kernel/src/arch/x86_64/iommu.rs`
+/// does.
+///
+/// QEMU 11.1.2 checks neither unit's requester id on a device's DMA write to the window (the BUGS
+/// sections of `kernel/src/arch/x86_64/iommu.rs` and `amd_vi.rs`), so under a hypervisor a message
+/// on another requester's vector is printed and the test skipped. A virtio disk exists only under
+/// a hypervisor, so the assertion that no other vector rises runs nowhere today: the bare-metal
+/// half of step 5 waits on a role that drives a real DMA device the same way.
+///
+/// Falsification: attested 2026-12-02. For the positive control only: with the role's message
+/// descriptor aimed back into its DMA region, so no message is written, it fails on VT-d under
+/// QEMU. The no-other-vector assertion is unfalsified: every defect it guards against changes
+/// nothing QEMU delivers, since QEMU already delivers other requesters' vectors, and no gate runs
+/// it on bare metal.
+///
+/// Name: provisional, minted 2026-12-02 (UTC) by lane/1068-x86-64-message-window-by-dma.
+#[cfg(target_arch = "x86_64")]
+#[test_case]
+fn a_direct_driver_that_aims_its_device_at_the_message_window_raises_no_unowned_vector() {
+    use crate::arch::interrupt_controller::msi_vector_requester;
+    if crate::arch::iommu::interrupt_remapping_enabled() != Some(true) {
+        crate::testing::skip!("no IOMMU unit remaps interrupts on this machine");
+    }
+    let image = crate::user::program("block_driver")
+        .expect("no block_driver program in the initial ramdisk");
+    let Some(control) = message_window_sweep(image, false) else {
+        crate::testing::skip!("no virtio-pci disk the default grants direct");
+    };
+    let requester = control.requester;
+    if !(0..256).any(|v| msi_vector_requester(v as u8) == Some(requester)) {
+        crate::testing::skip!(
+            "the disk has no message vector of its own, so its messages are unowned"
+        );
+    }
+    assert_eq!(
+        control.reads,
+        [260, 260, 260],
+        "the control did not complete a good read for every handle",
+    );
+    if control.risen.iter().any(|&r| r != 0) {
+        crate::testing::skip!(
+            "a vector rose while the control wrote no message, so a forgery could not be told apart"
+        );
+    }
+    let Some(sweep) = message_window_sweep(image, true) else {
+        crate::testing::skip!("the disk was not granted direct a second time");
+    };
+    assert_eq!(
+        sweep.reads,
+        [260, 260, 260],
+        "the attacker did not complete a good read for every handle, so not every message was written",
+    );
+    // The disk's own vectors are the ones it holds after the sweep's starts.
+    let owns = |v: usize| msi_vector_requester(v as u8) == Some(requester);
+    let owned = (0..256).filter(|&v| owns(v)).count();
+    let own: usize = (0..256).filter(|&v| owns(v)).map(|v| sweep.risen[v]).sum();
+    let forged: usize = (0..256).filter(|&v| !owns(v)).map(|v| sweep.risen[v]).sum();
+    let amd_vi = crate::arch::amd_vi::is_active();
+    if !amd_vi {
+        assert_eq!(
+            own, owned,
+            "the sweep named each of the disk's own {owned} entries once, and its vectors took \
+             {own}: the window does not deliver as the sweep assumes, so it proves nothing",
+        );
+    }
+    if forged != 0 {
+        for v in (0..256).filter(|&v| !owns(v) && sweep.risen[v] != 0) {
+            crate::println!(
+                "    vector {v:#x}, handed to {:?}, took {}",
+                msi_vector_requester(v as u8),
+                sweep.risen[v]
+            );
+        }
+        if crate::arch::isa::get().under_hypervisor {
+            crate::testing::skip!(
+                "this guest's IOMMU model delivers messages a device writes to the window to \
+                 vectors it does not own (the BUGS sections of the x86_64 IOMMU units)"
+            );
+        }
+        panic!(
+            "the disk ({requester:#06x}) raised {forged} message(s) on vectors it does not own: \
+             interrupt remapping does not confine a direct driver's DMA"
+        );
+    }
+    if amd_vi && own == 0 {
+        crate::testing::skip!(
+            "unproven: no message reached the disk's own vectors, and on AMD-Vi the data word, \
+             which the attacker does not choose, picks the entry"
+        );
+    }
+}
+
+/// What one run of the message window role saw: the disk's requester id, the role's report
+/// (`[aimed, completed, succeeded]`), and how many messages each vector took while it ran.
+///
+/// Name: provisional, minted 2026-12-02 (UTC) by lane/1068-x86-64-message-window-by-dma.
+#[cfg(target_arch = "x86_64")]
+struct MessageWindowSweep {
+    requester: u32,
+    reads: [u64; 3],
+    risen: [usize; 256],
+}
+
+/// Run the message window role once, aimed at the window or as its control, and count what each
+/// vector took. Aimed, it waits up to a second for each of the disk's own vectors to take a
+/// message (the last is a posted write that lands before its read completes, and its interrupt
+/// can trail); either way it then waits 10 milliseconds more for anything that trails. `None`
+/// when the role could not start.
+///
+/// Name: provisional, minted 2026-12-02 (UTC) by lane/1068-x86-64-message-window-by-dma.
+#[cfg(target_arch = "x86_64")]
+fn message_window_sweep(image: &'static [u8], aimed_at_window: bool) -> Option<MessageWindowSweep> {
+    use crate::arch::exceptions::device_vector_arrivals;
+    use crate::arch::interrupt_controller::msi_vector_requester;
+    use crate::arch::timer::{frequency, now};
+    let before: [usize; 256] = core::array::from_fn(|v| device_vector_arrivals(v as u8));
+    let (report, requester, line) =
+        virtual_io_service::start_message_window_attacker_direct(image, aimed_at_window)?;
+    let [aimed, completed, succeeded, ..] = sched::ipc_receive(report);
+    let rose = |v: usize| device_vector_arrivals(v as u8) - before[v];
+    let owns = |v: usize| msi_vector_requester(v as u8) == Some(requester);
+    let waiting = || aimed_at_window && (0..256).any(|v| owns(v) && rose(v) == 0);
+    let deadline = now() + frequency();
+    while now() < deadline && waiting() {
+        sched::yield_now();
+    }
+    let settle = now() + frequency() / 100;
+    while now() < settle {
+        sched::yield_now();
+    }
+    let risen = core::array::from_fn(rose);
+    while crate::iommu::take_fault().is_some() {}
+    the_direct_driver_gives_its_line_back(line);
+    Some(MessageWindowSweep {
+        requester,
+        reads: [aimed, completed, succeeded],
+        risen,
+    })
+}
+
+/// **Restarting a direct driver takes no new MSI vector and no new remapping entry.** Each start
+/// brings the disk's PCI function up again, and the function keeps the one vector, and the
+/// remapping entry with it, that it was first handed (`alloc_msi_vector` in
+/// `kernel/src/arch/x86_64/interrupt_controller.rs`). So after sixteen restarts the counts are
+/// what they were after the first start, which brought every disk up: with a vector per start, 63 vectors would last a few dozen test
+/// starts, and the next driver would get none. The driver declines `VIRTIO_F_ACCESS_PLATFORM`,
+/// which QEMU refuses, so it exits without ringing, and each start waits for it to give its line
+/// back before the next.
+///
+/// Prior art: FreeBSD's `pci_alloc_msix` hands a device its vectors at attach and
+/// `pci_release_msi` takes them back at detach, freeing each remapping entry
+/// (`dmar_ir_free_irte` in `sys/x86/iommu/intel_intrmap.c`); a PCI function here is never
+/// detached, so it keeps its vector instead.
+///
+/// Falsification: attested 2026-12-02. With `alloc_msi_vector`'s lookup of a held grant removed,
+/// it fails on both legs: each start hands the disk a new vector, and on VT-d a new entry.
+///
+/// Name: provisional, minted 2026-12-02 (UTC) by lane/msi-vectors-freed-at-driver-exit.
+#[cfg(target_arch = "x86_64")]
+#[test_case]
+fn restarting_a_direct_driver_takes_no_new_vector_or_remapping_entry() {
+    use crate::arch::interrupt_controller::{msi_vector_requester, msi_vectors_handed_out};
+    use crate::arch::iommu::remapping_entries_handed_out;
+
+    /// How many times the driver is started after the first.
+    const STARTS: usize = 16;
+
+    if !crate::iommu::is_active() {
+        crate::testing::skip!("no IOMMU confines the PCIe disk, so the default grants it mediated");
+    }
+    let image = crate::user::program("block_driver")
+        .expect("no block_driver program in the initial ramdisk");
+    let start = || {
+        let (report, requester, line) = virtual_io_service::start_attacker_direct(image, true)?;
+        let _ = sched::ipc_receive(report);
+        while crate::iommu::take_fault().is_some() {}
+        the_direct_driver_gives_its_line_back(line);
+        Some(requester)
+    };
+    // The first start brings up every disk, so the counts below change only if a restart takes.
+    let Some(requester) = start() else {
+        crate::testing::skip!("no virtio-pci disk the default grants direct");
+    };
+    assert!(
+        (0..=255u8).any(|v| msi_vector_requester(v) == Some(requester)),
+        "the disk ({requester:#06x}) holds no MSI vector, so the counts below would prove nothing",
+    );
+    let before = (msi_vectors_handed_out(), remapping_entries_handed_out());
+    for restart in 1..=STARTS {
+        assert!(
+            start().is_some(),
+            "restart {restart} of the direct driver was refused"
+        );
+    }
+    assert_eq!(
+        (msi_vectors_handed_out(), remapping_entries_handed_out()),
+        before,
+        "{STARTS} restarts of one driver changed (MSI vectors, remapping entries) handed out",
+    );
+}
+
+/// Wait, bounded by wall clock, for the attacker to leave and its death to give the disk's
+/// interrupt line back, so the next test that starts a driver on this disk is not refused the
+/// line and skipped. Name: provisional, minted 2026-12-01 (UTC) by
+/// milestone/1062-direct-notify-measurement.
+fn the_direct_driver_gives_its_line_back(line: u32) {
+    let deadline = crate::arch::timer::now() + 2 * crate::arch::timer::frequency();
+    while sched::interrupt_route(line).is_some() {
+        assert!(
+            crate::arch::timer::now() < deadline,
+            "the direct attacker reported and then kept interrupt {line} for two seconds",
+        );
+        sched::yield_now();
+    }
 }
 
 /// **A userspace driver writes a block and reads it back.** Milestone 32 phase 1: the write

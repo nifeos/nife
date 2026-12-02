@@ -554,17 +554,28 @@ fn with_note_version(bytes: &[u8], version: u32) -> Result<Vec<u8>, String> {
 }
 
 /// **Put a package on the RedoxFS image for the target to install** (milestone 198 rung 3a). Copies
-/// the package the archive build just made for `architecture` (`target/packages/<stem>.nifepkg`,
-/// the same bytes whose digest it packed into the image's catalogue) to [`DOWNLOADED_PACKAGE`], a
+/// the package the archive build just made for `architecture` (`<packages>/<stem>.nifepkg`, the
+/// same bytes whose digest it packed into the image's catalogue) to [`DOWNLOADED_PACKAGE`], a
 /// tampered copy to [`TAMPERED_PACKAGE`], and an unvouched program to [`INSTALLED_UNVOUCHED`].
+///
+/// `packages` is where the test recipes' packages are: `target/packages` for the tree's image, or
+/// for a composed one the copies `base-image` left beside it (`base_image::RECIPES`), so the disk
+/// of a composed image carries only bytes a package build made (milestone 909 (basalt composes the
+/// bootable image from its packages)). The programs run by path come from the `run-by-path`
+/// packages there, and `jig`'s copy from the archive the leg boots ([`SeededPrograms`]).
 ///
 /// **It installs nothing.** Until 2026-09-26 this wrote `activation/` and the program itself,
 /// standing in for an installer; the installer now exists on the target (`package install`), and a
 /// fresh disk has no installed-programs table at all. The one stand-in left is the download: the booted
 /// system's network reaches no package source yet, so the file arrives with the disk. Run after
-/// the archive build, whose outputs it reads, and before the boot.
-pub(crate) fn seed_installed(architecture: &str) -> bool {
-    match stage_installed(architecture) {
+/// the archive build, whose outputs it reads, and before the boot. `archive` is the archive the
+/// leg boots, the tree's or a composed one.
+pub(crate) fn seed_installed(
+    architecture: &str,
+    archive: &str,
+    packages: &std::path::Path,
+) -> bool {
+    match stage_installed(architecture, archive, packages) {
         Ok(tree) => redoxfs_host(&["import", &redoxfs_disk_path(), &tree]),
         Err(complaint) => {
             eprintln!("seed_installed ({architecture}): {complaint}");
@@ -573,34 +584,43 @@ pub(crate) fn seed_installed(architecture: &str) -> bool {
     }
 }
 
-fn stage_installed(architecture: &str) -> Result<String, String> {
+fn stage_installed(
+    architecture: &str,
+    archive: &str,
+    packages: &std::path::Path,
+) -> Result<String, String> {
     let root = workspace_root();
     let stem = format!("uptime-0.1.0-{architecture}");
-    let (package, tampered) = genuine_and_tampered(&root, &stem)?;
-    let programs = SeededPrograms::read(&root, architecture)?;
+    let (package, tampered) = genuine_and_tampered(packages, &stem)?;
+    let (archive, image) = image_lacking_the_packages(archive)?;
+    let programs = SeededPrograms::read(packages, architecture, &archive, &image)?;
 
     // `greeting`, the package whose program no image carries: to the gate's package source, with
     // the lying `uptime`. Every leg fetches it (x86_64 since 2026-10-05, over the `e1000e`).
     let greeting_stem = format!("greeting-0.1.0-{architecture}");
-    let greeting = read_built_package(&root, &greeting_stem)?;
+    let greeting = read_built_package(packages, &greeting_stem)?;
     let noteless_stem = format!("noteless-0.1.0-{architecture}");
-    let noteless = read_built_package(&root, &noteless_stem)?;
+    let noteless = read_built_package(packages, &noteless_stem)?;
     // The second version, whose member bytes differ from 0.1.0's (milestone 614): the row it
     // makes is a second digest, which is the whole point.
     let greeting_v2_stem = format!("greeting-0.2.0-{architecture}");
-    let greeting_v2 = read_built_package(&root, &greeting_v2_stem)?;
+    let greeting_v2 = read_built_package(packages, &greeting_v2_stem)?;
     // Two packages with several programs between them (milestone 919), one name in common.
-    let duet = read_built_package(&root, &format!("duet-0.1.0-{architecture}"))?;
-    let solo = read_built_package(&root, &format!("solo-0.1.0-{architecture}"))?;
-    let dialer = read_built_package(&root, &format!("dialer-0.1.0-{architecture}"))?;
+    let duet = read_built_package(packages, &format!("duet-0.1.0-{architecture}"))?;
+    let solo = read_built_package(packages, &format!("solo-0.1.0-{architecture}"))?;
+    let dialer = read_built_package(packages, &format!("dialer-0.1.0-{architecture}"))?;
     // Built only beside `std_exerciser` (`package::Source::StdProgram`); its lines go with it.
-    let reach = read_built_package(&root, &format!("reach-0.1.0-{architecture}")).ok();
+    let reach_stem = format!("reach-0.1.0-{architecture}");
+    let reach = if packages.join(format!("{reach_stem}.nifepkg")).exists() {
+        Some(read_built_package(packages, &reach_stem)?)
+    } else {
+        None
+    };
     // The approval files' packages (milestone 911 (scripted installs grant only what the owner's
     // approval file allows)): the service ask, the zones ask at two versions.
-    let servant = read_built_package(&root, &format!("servant-0.1.0-{architecture}"))?;
-    let seeker = read_built_package(&root, &format!("seeker-0.1.0-{architecture}"))?;
-    let seeker_v2 = read_built_package(&root, &format!("seeker-0.2.0-{architecture}"))?;
-    let (archive, image) = image_lacking_the_packages(architecture)?;
+    let servant = read_built_package(packages, &format!("servant-0.1.0-{architecture}"))?;
+    let seeker = read_built_package(packages, &format!("seeker-0.1.0-{architecture}"))?;
+    let seeker_v2 = read_built_package(packages, &format!("seeker-0.2.0-{architecture}"))?;
 
     let source = package_source_dir(architecture);
     let _ = std::fs::remove_dir_all(&source);
@@ -708,21 +728,46 @@ fn runner_file_text() -> String {
         .to_string()
 }
 
-/// The package the archive build wrote as `target/packages/<stem>.nifepkg`.
-fn read_built_package(root: &std::path::Path, stem: &str) -> Result<Vec<u8>, String> {
-    let built = root.join(format!("target/packages/{stem}.nifepkg"));
+/// The package a package build wrote as `<packages>/<stem>.nifepkg`: the tree's archive build, or
+/// for a composed image the build whose packages `base-image` composed from.
+fn read_built_package(packages: &std::path::Path, stem: &str) -> Result<Vec<u8>, String> {
+    let built = packages.join(format!("{stem}.nifepkg"));
     std::fs::read(&built).map_err(|e| {
         format!(
-            "could not read {} (the archive build writes it): {e}",
+            "could not read {} (a test build of the packages writes it): {e}",
             built.display()
         )
     })
 }
 
+/// **Member `name` of package `stem` in `packages`**, or `None` when the package is not there
+/// (a `std` recipe the tree did not build is left out, and its lines are skipped). A package that
+/// is there and cannot be read, or lacks the member, is refused. Name: provisional, minted
+/// 2026-12-02 (UTC) by lane/909-recipe-packages-from-basalt.
+fn package_member(
+    packages: &std::path::Path,
+    stem: &str,
+    name: &str,
+) -> Result<Option<Vec<u8>>, String> {
+    if !packages.join(format!("{stem}.nifepkg")).exists() {
+        return Ok(None);
+    }
+    let bytes = read_built_package(packages, stem)?;
+    let parsed = package_archive::Package::parse(&bytes)
+        .map_err(|e| format!("{stem} does not parse: {e:?}"))?;
+    parsed
+        .read(name)
+        .map(|member| Some(member.to_vec()))
+        .ok_or_else(|| format!("{stem} carries no `{name}` member"))
+}
+
 /// **The genuine `uptime` package `stem` names, and a tampered copy of it.**
-fn genuine_and_tampered(root: &std::path::Path, stem: &str) -> Result<(Vec<u8>, Vec<u8>), String> {
-    let built = root.join(format!("target/packages/{stem}.nifepkg"));
-    let package = read_built_package(root, stem)?;
+fn genuine_and_tampered(
+    packages: &std::path::Path,
+    stem: &str,
+) -> Result<(Vec<u8>, Vec<u8>), String> {
+    let built = packages.join(format!("{stem}.nifepkg"));
+    let package = read_built_package(packages, stem)?;
     // Checked here with the target's own parser so a seed that could never install says so on the
     // host, rather than as a refusal at the prompt that reads like the installer's fault.
     let parsed = package_archive::Package::parse(&package)
@@ -760,12 +805,8 @@ fn genuine_and_tampered(root: &std::path::Path, stem: &str) -> Result<(Vec<u8>, 
 /// and only the archive can say. Read the archive this leg boots and refuse to seed if it has
 /// any of them, since every line about them after that would prove nothing. Returns the
 /// archive's path and bytes.
-fn image_lacking_the_packages(architecture: &str) -> Result<(String, Vec<u8>), String> {
-    let archive = match architecture {
-        "aarch64" => crate::archive::initial_ramdisk_path(),
-        "riscv64" => crate::archive::riscv64_initial_ramdisk_path(),
-        _ => crate::archive::x86_initial_ramdisk_path(),
-    };
+fn image_lacking_the_packages(archive: &str) -> Result<(String, Vec<u8>), String> {
+    let archive = archive.to_string();
     let image = std::fs::read(&archive).map_err(|e| format!("could not read {archive}: {e}"))?;
     let fs = nifefs::Fs::parse(&image).map_err(|e| format!("{archive} does not parse: {e:?}"))?;
     for program in ["greeting", "noteless", "alto", "tenor"] {
@@ -779,43 +820,69 @@ fn image_lacking_the_packages(architecture: &str) -> Result<(String, Vec<u8>), S
     Ok((archive, image))
 }
 
+/// **The test recipe whose package carries the native programs the seed writes under
+/// `installed/`** (`packages/run-by-path.recipe.toml`). Never installed. Name: provisional, minted
+/// 2026-12-02 (UTC) by lane/909-recipe-packages-from-basalt.
+pub(crate) const RUN_BY_PATH: &str = "run-by-path";
+
+/// **And the one carrying the `std` programs** (`packages/run-by-path-std.recipe.toml`), built
+/// only beside `std_exerciser`. Name: provisional, as [`RUN_BY_PATH`].
+pub(crate) const RUN_BY_PATH_STD: &str = "run-by-path-std";
+
+/// The one program the seed copies out of the boot archive rather than a package: `jig`, which
+/// every image carries. `helpers/interface_declarations_check.py` reads this line. Name:
+/// provisional, as [`RUN_BY_PATH`].
+const SEEDED_FROM_ARCHIVE: &str = "jig";
+
 /// **The programs the seed writes onto the disk outside any package**: three unvouched ones, and
-/// the farm's builds the script's lines run when they were built.
+/// the `std` programs, `jig` and `rg` the script's lines run by path when they were built.
 struct SeededPrograms {
     unvouched: Vec<u8>,
     asks_an_argument: Vec<u8>,
     malformed: Vec<u8>,
     std_grep: Option<Vec<u8>>,
     ripgrep: Option<Vec<u8>>,
-    jig: Option<Vec<u8>>,
+    jig: Vec<u8>,
     std_echo: Option<Vec<u8>>,
 }
 
 impl SeededPrograms {
-    fn read(root: &std::path::Path, architecture: &str) -> Result<Self, String> {
-        let triple = match architecture {
-            "aarch64" => crate::TARGET,
-            "riscv64" => crate::RISCV64_TARGET,
-            _ => crate::X86_TARGET,
+    /// Read them: the native ones from the `run-by-path` package in `packages`, the `std` ones
+    /// from `run-by-path-std` when the tree built it, `jig` from `image` (the archive the leg boots,
+    /// read from `archive`), and `rg` from basalt's package. None is read from this checkout's
+    /// build directories, so a composed image's disk carries only what a package build made
+    /// (milestone 909 (basalt composes the bootable image from its packages)).
+    fn read(
+        packages: &std::path::Path,
+        architecture: &str,
+        archive: &str,
+        image: &[u8],
+    ) -> Result<Self, String> {
+        let native = format!("{RUN_BY_PATH}-0.1.0-{architecture}");
+        let required = |name: &str| {
+            package_member(packages, &native, name)?.ok_or_else(|| {
+                format!(
+                    "could not read {}/{native}.nifepkg (a test build of the packages writes it)",
+                    packages.display()
+                )
+            })
         };
-        let witness = root.join(format!(
-            "target/{triple}/{}/unreachable_network_witness",
-            crate::profile_dir()
-        ));
-        let unvouched = crate::inspect::read_stripped(&witness.display().to_string())
-            .map_err(|e| format!("could not read {}: {e}", witness.display()))?;
+        let unvouched = required("unreachable_network_witness")?;
         let malformed = with_note_version(&unvouched, 9)?;
-        let demo = root.join(format!(
-            "target/{triple}/{}/least_authority_demo",
-            crate::profile_dir()
-        ));
-        let asks_an_argument = crate::inspect::read_stripped(&demo.display().to_string())
-            .map_err(|e| format!("could not read {}: {e}", demo.display()))?;
+        let asks_an_argument = required("least_authority_demo")?;
+        let std_stem = format!("{RUN_BY_PATH_STD}-0.1.0-{architecture}");
+        let std_grep = package_member(packages, &std_stem, "std_grep")?;
+        let std_echo = package_member(packages, &std_stem, "std_echo")?;
+        let fs =
+            nifefs::Fs::parse(image).map_err(|e| format!("{archive} does not parse: {e:?}"))?;
+        let jig = fs
+            .read(SEEDED_FROM_ARCHIVE)
+            .map(<[u8]>::to_vec)
+            .ok_or_else(|| {
+                format!("{archive} carries no `{SEEDED_FROM_ARCHIVE}`, which every image carries")
+            })?;
         let farm = format!("{architecture}-unknown-nife");
-        let std_grep = read_if_built(&crate::farm::std_grep_elf(&farm), "std_grep")?;
         let ripgrep = read_if_built(&crate::basalt::ripgrep_elf(&farm), "ripgrep")?;
-        let jig = read_if_built(&crate::farm::jig_elf(&farm), "jig")?;
-        let std_echo = read_if_built(&crate::farm::std_echo_elf(&farm), "std_echo")?;
         Ok(Self {
             unvouched,
             asks_an_argument,
@@ -848,9 +915,7 @@ impl SeededPrograms {
         if let Some(bytes) = &self.std_grep {
             write_seed_file(tree.join(INSTALLED_STD_GREP), bytes)?;
         }
-        if let Some(bytes) = &self.jig {
-            write_seed_file(tree.join(INSTALLED_JIG), bytes)?;
-        }
+        write_seed_file(tree.join(INSTALLED_JIG), &self.jig)?;
         if let Some(bytes) = &self.ripgrep {
             write_seed_file(tree.join(INSTALLED_RIPGREP), bytes)?;
             let said = stage_ripgrep_corpus(tree)?;

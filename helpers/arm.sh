@@ -37,9 +37,14 @@
 # `--despite-conflict "<why>"` is the override: it arms over a reported conflict, after posting the
 # reason as a comment on the pull request, since nifeos/record:notes/merge-queue/conflict-precheck.md asks a lane
 # that arms over a conflict to say why there. It refuses an empty reason, and a comment that does not
-# post leaves the pull request unarmed. When the check could not tell (its exit 2: no network, no
-# queue) this arms and says the check did not run, which is how arming behaved before the check
-# existed. Provisional flag name.
+# post leaves the pull request unarmed. When the check could not tell (its exit 2, or any exit
+# other than 0 and 1: the queue could not be read, the head could not be fetched or merged, the
+# repository is unknown) this refuses, says why and exits 1, and `--despite-conflict` does not
+# override it: that flag covers a conflict the check found, never a check that could not tell.
+# The check fetches heads from the current checkout's `origin`, so `-R` naming another repository
+# than that checkout's gets this refusal; run arm.sh from a checkout of the repository. The lint
+# over the queue, below, is not parallel: its exit 2 still arms, since it also reports a stack that
+# is red without this pull request. Provisional flag name.
 #
 # ARM_QUEUE_CHECK replaces the check's command, for helpers/push-requeue-selftest.sh only.
 #
@@ -120,9 +125,13 @@ fi
 # so no step falls back to another repository.
 if [ -z "$repo" ]; then
 	origin="$(git remote get-url origin 2>/dev/null || true)"
-	repo="$(printf '%s' "$origin" | sed -n -e 's#^git@github\.com:\([^/]*/[^/]*\)$#\1#p' \
-		-e 's#^\(ssh://\)\{0,1\}git@github\.com/\([^/]*/[^/]*\)$#\2#p' \
-		-e 's#^https\{0,1\}://\([^/@]*@\)\{0,1\}github\.com/\([^/]*/[^/]*\)$#\2#p' | sed 's#\.git$##;s#/$##')"
+	# One parser for the remote's URL, shared with the conflict check (helpers/queue_conflicts.py).
+	# An exported GH_REPO is ignored here (as it always was): the checkout's origin is the answer.
+	if ! command -v python3 >/dev/null 2>&1; then
+		echo "$me: NOT ARMED. python3 is not on PATH, and it reads the remote's URL and runs the conflict check. Install it and arm again." >&2
+		exit 2
+	fi
+	repo="$(unset GH_REPO; python3 "$here/queue_conflicts.py" repository 2>/dev/null || true)"
 	if [ -z "$repo" ]; then
 		echo "$me: NOT ARMED. could not tell which GitHub repository this checkout is (its origin is '${origin:-unset}'). Pass -R <owner>/<repo>." >&2
 		exit 2
@@ -295,7 +304,8 @@ $report
 	;;
 *)
 	printf '%s\n' "$report" >&2
-	echo "$me: the queue conflict check could not run (exit $verdict), so #$pr is armed unchecked." >&2
+	echo "$me: NOT ARMED. the queue conflict check could not tell (exit $verdict), so whether #$pr conflicts with the merge queue is unknown (see the report above), and arming it unchecked could put a conflict in the queue. Fix what the report names and arm again (from a checkout of this repository, since the check fetches the head from its origin). --despite-conflict does not cover this: it overrides a conflict the check found, not a check that could not tell." >&2
+	exit 1
 	;;
 esac
 
@@ -308,7 +318,10 @@ stack_lint="${ARM_STACK_LINT:-$here/../script/preflight-queue --arm-check}"
 lint_report="$($stack_lint "$pr" 2>&1)"
 lint_status=$?
 case "$lint_status" in
-0) ;;
+0)
+	# Green says nothing; "does not apply" (a repository with no script/lint) says so in one line.
+	case "$lint_report" in *"does not apply"*) printf '%s\n' "$lint_report" | grep "arm-check: does not apply" >&2 ;; esac
+	;;
 1)
 	printf '%s\n' "$lint_report" >&2
 	if [ -z "$despite_lint" ]; then

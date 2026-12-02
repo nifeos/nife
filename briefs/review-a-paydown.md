@@ -22,11 +22,11 @@ itself has no such independence, so its self-check is a first pass and never the
 
 ## The checklist, in order of harm
 
-1. A `Context:` line states the lock and context the code really holds. Open the function and
-   trace each lock it takes or is called under. A `Context:` line naming the wrong lock is the
-   worst defect in the class: a reader who trusts it can take the locks in the wrong order and
-   deadlock. Check also that the line appears only where code holds locks or runs in interrupt
-   context.
+1. A doc comment's sentence about locks, and a field's lock letter, state the lock and context
+   the code really holds. Open the function and trace each lock it takes or is called under; for a
+   field, find the lock its legend letter names and check every write takes it. One naming the
+   wrong lock is the worst defect in the class: a reader who trusts it can take the locks in the
+   wrong order and deadlock.
 2. Every `§N` and milestone gloss names the right target. Open
    `design/decisions/<NNNN>-*.md` or `design/roadmap/<NNNN>-*.md` and compare the gloss with its H1.
    The ratchet checks that a gloss is grounded in some target's words. It cannot see that the
@@ -70,5 +70,5 @@ A finding the lane will not fix in this pull request gets a home before the merg
 
 - The six classes come from fifteen reviews of one milestone. A paydown of another kind (a rename
   sweep, a note split) will have classes of its own, and this list will not find them.
-- Item 1 rests on the reviewer tracing locks by reading. Nothing mechanical checks a `Context:`
-  line against the code, so a wrong one that a reviewer misses ships.
+- Item 1 rests on the reviewer tracing locks by reading. Nothing mechanical checks a lock
+  sentence or a lock letter against the code, so a wrong one that a reviewer misses ships.
