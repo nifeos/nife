@@ -658,8 +658,8 @@ capability_plan = { version = "0.1.0", path = "../crates/capability_plan" }
 hot_swap_contract = { version = "0.1.0", path = "../crates/hot_swap_contract" }
 # The serving loop both swappable programs run; the wire format stays in `hot_swap_contract`.
 hot_swap_server = { version = "0.1.0", path = "../crates/hot_swap_server" }
-grant_contract = { version = "0.1.0", git = "https://github.com/partsfoundry/grant_contract", rev = "f84cd7e6ff2efccbaf18988c584ff9bb7b32e4e7" }
-grant_plan = { version = "0.1.0", git = "https://github.com/partsfoundry/grant_plan", rev = "c28efb6174166e4bf93b1d4e5af355be3717f8f7" }
+grant_contract = { version = "0.1.0", git = "https://github.com/partsfoundry/grant_contract", rev = "58bc6624df862d9a8419abbaf83ccfb72820e8e5" }
+grant_plan = { version = "0.1.0", path = "../crates/grant_plan" }
 program_table = { version = "0.1.0", path = "../crates/program_table" }
 # The soak workload's shared page (milestone 219). The kernel reads what the soaker writes, so the
 # layout and the reply transform live in one crate rather than in two copies.
@@ -681,7 +681,7 @@ static_elf = { version = "0.1.0", git = "https://github.com/partsfoundry/static_
 # given.
 capability_manifest_note = { version = "0.1.0", path = "../crates/capability_manifest_note" }
 file_system_contract = { version = "0.1.0", git = "https://github.com/partsfoundry/file_system_contract", rev = "14cf781bf7d53fef402f034372c1173884bfbebf" }
-file_system_fixture = { version = "0.1.0", git = "https://github.com/partsfoundry/file_system_contract", rev = "14cf781bf7d53fef402f034372c1173884bfbebf" }
+file_system_fixture = { version = "0.1.0", path = "../crates/file_system_fixture" }
 graphics_contract = { version = "0.1.0", path = "../crates/graphics_contract" }
 terminal_contract = { version = "0.1.0", git = "https://github.com/partsfoundry/terminal_contract", rev = "a3927446cdde74ed442537ee2524379da3a22db6" }
 byte_sink_contract = { version = "0.1.0", git = "https://github.com/partsfoundry/byte_sink_contract", rev = "8800b413ec78c42684ba3449dbec5caa341b746a" }

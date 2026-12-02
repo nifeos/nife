@@ -75,6 +75,11 @@ dependencies = [
 ]
 
 [[package]]
+name = "byte_glob"
+version = "0.1.0-pre.1"
+source = "git+https://github.com/partsfoundry/byte_glob?rev=0df47609df2715101925de7d14537960e5fe1965#0df47609df2715101925de7d14537960e5fe1965"
+
+[[package]]
 name = "byte_sink_contract"
 version = "0.1.0"
 source = "git+https://github.com/partsfoundry/byte_sink_contract?rev=8800b413ec78c42684ba3449dbec5caa341b746a#8800b413ec78c42684ba3449dbec5caa341b746a"
@@ -249,7 +254,6 @@ source = "git+https://github.com/partsfoundry/file_system_contract?rev=14cf781bf
 [[package]]
 name = "file_system_fixture"
 version = "0.1.0"
-source = "git+https://github.com/partsfoundry/file_system_contract?rev=14cf781bf7d53fef402f034372c1173884bfbebf#14cf781bf7d53fef402f034372c1173884bfbebf"
 dependencies = [
  "file_system_contract",
 ]
@@ -273,6 +277,7 @@ dependencies = [
  "file_system_contract",
  "globally_unique_identifier_partition_table",
  "grant_contract",
+ "grant_plan",
  "http_response",
  "libfuzzer-sys",
  "machine_discovery",
@@ -336,8 +341,17 @@ version = "0.1.0"
 [[package]]
 name = "grant_contract"
 version = "0.1.0"
-source = "git+https://github.com/partsfoundry/grant_contract?rev=f84cd7e6ff2efccbaf18988c584ff9bb7b32e4e7#f84cd7e6ff2efccbaf18988c584ff9bb7b32e4e7"
+source = "git+https://github.com/partsfoundry/grant_contract?rev=58bc6624df862d9a8419abbaf83ccfb72820e8e5#58bc6624df862d9a8419abbaf83ccfb72820e8e5"
 dependencies = [
+ "program_argument_contract",
+]
+
+[[package]]
+name = "grant_plan"
+version = "0.1.0"
+dependencies = [
+ "byte_glob",
+ "grant_contract",
  "program_argument_contract",
 ]
 
@@ -617,7 +631,7 @@ dependencies = [
 [[package]]
 name = "program_argument_contract"
 version = "0.1.0"
-source = "git+https://github.com/partsfoundry/program_argument_contract?rev=b097970b8650ca8a370018f18ce533c1f22db3e4#b097970b8650ca8a370018f18ce533c1f22db3e4"
+source = "git+https://github.com/partsfoundry/program_argument_contract?rev=e79a28d9f0279b522cd7573cf79cd699254f4d24#e79a28d9f0279b522cd7573cf79cd699254f4d24"
 
 [[package]]
 name = "quote"

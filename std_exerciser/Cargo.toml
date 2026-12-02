@@ -42,7 +42,7 @@ program_argument_contract = { version = "0.1.0", git = "https://github.com/parts
 user_mode_runtime = { version = "0.1.0", path = "../crates/user_mode_runtime" }
 
 file_system_contract = { version = "0.1.0", git = "https://github.com/partsfoundry/file_system_contract", rev = "14cf781bf7d53fef402f034372c1173884bfbebf" }
-file_system_fixture = { version = "0.1.0", git = "https://github.com/partsfoundry/file_system_contract", rev = "14cf781bf7d53fef402f034372c1173884bfbebf" }
+file_system_fixture = { version = "0.1.0", path = "../crates/file_system_fixture" }
 
 # The socket contract's shared fixture (milestone 64's inbound half): the port the runners forward
 # a host port to, the port no test grants, and the two strings the gate trades. Same reasoning as
@@ -60,7 +60,7 @@ walk_pricing = { path = "../crates/walk_pricing" }
 # encoding and the manifest it encodes, both no_std, so a `std` program carries one the same way a
 # native program does. The manifests start from the progenitor's unvouched one, which is nife's
 # program table's; neither links the planner.
-grant_contract = { version = "0.1.0", git = "https://github.com/partsfoundry/grant_contract", rev = "f84cd7e6ff2efccbaf18988c584ff9bb7b32e4e7" }
+grant_contract = { version = "0.1.0", git = "https://github.com/partsfoundry/grant_contract", rev = "58bc6624df862d9a8419abbaf83ccfb72820e8e5" }
 program_table = { path = "../crates/program_table" }
 capability_manifest_note = { path = "../crates/capability_manifest_note" }
 

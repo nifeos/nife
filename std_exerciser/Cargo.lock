@@ -124,7 +124,6 @@ source = "git+https://github.com/partsfoundry/file_system_contract?rev=14cf781bf
 [[package]]
 name = "file_system_fixture"
 version = "0.1.0"
-source = "git+https://github.com/partsfoundry/file_system_contract?rev=14cf781bf7d53fef402f034372c1173884bfbebf#14cf781bf7d53fef402f034372c1173884bfbebf"
 dependencies = [
  "file_system_contract",
 ]
@@ -152,19 +151,18 @@ dependencies = [
 [[package]]
 name = "grant_contract"
 version = "0.1.0"
-source = "git+https://github.com/partsfoundry/grant_contract?rev=f84cd7e6ff2efccbaf18988c584ff9bb7b32e4e7#f84cd7e6ff2efccbaf18988c584ff9bb7b32e4e7"
+source = "git+https://github.com/partsfoundry/grant_contract?rev=58bc6624df862d9a8419abbaf83ccfb72820e8e5#58bc6624df862d9a8419abbaf83ccfb72820e8e5"
 dependencies = [
- "program_argument_contract 0.1.0 (git+https://github.com/partsfoundry/program_argument_contract?rev=b097970b8650ca8a370018f18ce533c1f22db3e4)",
+ "program_argument_contract",
 ]
 
 [[package]]
 name = "grant_plan"
 version = "0.1.0"
-source = "git+https://github.com/partsfoundry/grant_plan?rev=c28efb6174166e4bf93b1d4e5af355be3717f8f7#c28efb6174166e4bf93b1d4e5af355be3717f8f7"
 dependencies = [
  "byte_glob",
  "grant_contract",
- "program_argument_contract 0.1.0 (git+https://github.com/partsfoundry/program_argument_contract?rev=b097970b8650ca8a370018f18ce533c1f22db3e4)",
+ "program_argument_contract",
 ]
 
 [[package]]
@@ -252,11 +250,6 @@ checksum = "985e7ec9bb745e6ce6535b544d84d6cd6f7ad8bd711c398938ae983b91a766d9"
 dependencies = [
  "unicode-ident",
 ]
-
-[[package]]
-name = "program_argument_contract"
-version = "0.1.0"
-source = "git+https://github.com/partsfoundry/program_argument_contract?rev=b097970b8650ca8a370018f18ce533c1f22db3e4#b097970b8650ca8a370018f18ce533c1f22db3e4"
 
 [[package]]
 name = "program_argument_contract"
@@ -370,7 +363,7 @@ dependencies = [
  "grant_contract",
  "interfaces_note",
  "moho_abi",
- "program_argument_contract 0.1.0 (git+https://github.com/partsfoundry/program_argument_contract?rev=e79a28d9f0279b522cd7573cf79cd699254f4d24)",
+ "program_argument_contract",
  "program_table",
  "rayon",
  "socket_fixture",

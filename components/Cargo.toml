@@ -682,7 +682,7 @@ machine_discovery = { version = "0.1.0", path = "../crates/machine_discovery" }
 # The boot ladder's console markers (milestone 268). `swish` prints the last rung; the kernel
 # prints the ones below it and `crates/serial_console` matches all of them, so AGENTS.md rule 7
 # makes the strings a crate rather than copies. `no_std`, no dependencies of its own.
-boot_ladder = { version = "0.1.0", git = "https://github.com/partsfoundry/boot_ladder", rev = "aabb6d59eb75c21c6bbbd22a38247b49b0923f8d" }
+boot_ladder = { version = "0.1.0", path = "../crates/boot_ladder" }
 # What `boot_self_test` and the kernel pass between the two halves of the boot self-test.
 self_test_contract = { version = "0.1.0", path = "../crates/self_test_contract" }
 # `unstable` builds the reboot object, whose reasons `reboot` prints (decision 1128 step 10).
@@ -728,8 +728,8 @@ boot_slot = { version = "0.1.0", path = "../crates/boot_slot" }
 # (thin primitives or whole subsystems); default features off, so no `std`, no `alloc` and no time
 # zone database, only fixed offsets. See nifeos/record:notes/calendar.md.
 jiff = { version = "1.0.0", default-features = false }
-grant_contract = { version = "0.1.0", git = "https://github.com/partsfoundry/grant_contract", rev = "f84cd7e6ff2efccbaf18988c584ff9bb7b32e4e7" }
-grant_plan = { version = "0.1.0", git = "https://github.com/partsfoundry/grant_plan", rev = "c28efb6174166e4bf93b1d4e5af355be3717f8f7" }
+grant_contract = { version = "0.1.0", git = "https://github.com/partsfoundry/grant_contract", rev = "58bc6624df862d9a8419abbaf83ccfb72820e8e5" }
+grant_plan = { version = "0.1.0", path = "../crates/grant_plan" }
 program_table = { version = "0.1.0", path = "../crates/program_table" }
 # A program's manifest carried in its own bytes (milestone 597 (a program carries its manifest in an
 # ELF note), provisional): the shell reads it out of a file it is asked to run, and a program
@@ -775,7 +775,7 @@ measured_boot = { version = "0.1.0", path = "../crates/measured_boot" }
 installed_programs = { version = "0.1.0", path = "../crates/installed_programs" }
 disk_tree = { version = "0.1.0", path = "../crates/disk_tree" }
 file_system_contract = { version = "0.1.0", git = "https://github.com/partsfoundry/file_system_contract", rev = "14cf781bf7d53fef402f034372c1173884bfbebf" }
-file_system_fixture = { version = "0.1.0", git = "https://github.com/partsfoundry/file_system_contract", rev = "14cf781bf7d53fef402f034372c1173884bfbebf" }
+file_system_fixture = { version = "0.1.0", path = "../crates/file_system_fixture" }
 # The NVMe queue arithmetic (milestone 53's crate, milestone 261's consumer):
 # non_volatile_memory_express.rs is the volatile shell of ring copies and doorbell writes over it,
 # the crate/program pair this tree already uses for `jh7110_entropy` and `line_editor`.

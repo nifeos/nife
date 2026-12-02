@@ -22,14 +22,14 @@ const PIPE_REGION_PAGES: u64 = 8;
 /// cannot run spawns nothing. Refusals are said, not returned. See nifeos/record:notes/pipes/the-shell-side.md.
 pub(super) fn pipeline(nav: &mut Nav, l: Line<'_>) {
     // The names on the ends, resolved against where we stand now, exactly as an operand is.
-    let out = match l.output {
+    let out = match l.output() {
         Some(t) => match grant_plan::output_file_grant(t, &holdings(nav)) {
             Ok(g) => Some(g),
             Err(r) => return say(Say::Cannot(r)),
         },
         None => None,
     };
-    let inp = match l.input {
+    let inp = match l.input() {
         Some(t) => match grant_plan::input_file_grant(t, &holdings(nav)) {
             Ok(g) => Some(g),
             Err(r) => return say(Say::Cannot(r)),
@@ -37,7 +37,7 @@ pub(super) fn pipeline(nav: &mut Nav, l: Line<'_>) {
         None => None,
     };
     // `2>` names one destination for the line: one diagnostic rendezvous serves every declarer.
-    let diag_file = match l.diagnostics {
+    let diag_file = match l.diagnostics() {
         Some(t) => match grant_plan::output_file_grant(t, &holdings(nav)) {
             Ok(g) => Some((g, l.diagnostics_mode())),
             Err(r) => return say(Say::Cannot(r)),
@@ -60,20 +60,17 @@ pub(super) fn pipeline(nav: &mut Nav, l: Line<'_>) {
             CommandLine::Run(spec) => {
                 // A name the image and an installed package both have is refused wherever it
                 // stands (§229 (how a bare name at the prompt reaches an installed program), B2).
-                if let swish::bare::Bare::Both(path) = bare(nav, spec.program) {
+                if let swish::bare::Bare::Both(path) = bare(nav, spec.program()) {
                     refused();
-                    return swish::bare::write_both(spec.program, &path, &mut print);
+                    return swish::bare::write_both(spec.program(), &path, &mut print);
                 }
                 let expanded = match expansion(nav, &spec) {
                     Ok(e) => e,
                     Err(Say::Cannot(r)) => return refuse(spec, r),
                     Err(said) => return say(said),
                 };
-                let streams = Streams {
-                    sink: l.stage_sink(i, out),
-                    source: l.stage_source(i, inp),
-                    diagnostics: diag_file,
-                };
+                let mut streams = Streams::new(l.stage_sink(i, out), l.stage_source(i, inp));
+                streams.set_diagnostics(diag_file);
                 match program_table::plan_stage(&spec, &holdings(nav), &expanded, &streams) {
                     Ok((program, e)) => {
                         plans[i] = Some(e);
@@ -83,13 +80,13 @@ pub(super) fn pipeline(nav: &mut Nav, l: Line<'_>) {
                 }
             }
             // A producing builtin, only at the head and only with nothing feeding it: none reads.
-            CommandLine::Echo(_) | CommandLine::Ls(_) | CommandLine::Pwd
+            CommandLine::Echo(_) | CommandLine::List(_) | CommandLine::PrintWorkingDirectory
                 if i == 0 && matches!(l.stage_source(0, inp), Source::None) =>
             {
                 // No manifest, so no second stream for a `2>` to name.
                 if diag_file.is_some() {
                     print(b"  ");
-                    print(Refusal::NoDiagnosticStream.message().as_bytes());
+                    print(Error::NoDiagnosticStream.message().as_bytes());
                     print(b"\n");
                     return;
                 }
@@ -97,7 +94,7 @@ pub(super) fn pipeline(nav: &mut Nav, l: Line<'_>) {
             }
             _ => {
                 print(b"  ");
-                print(Refusal::NotAPipelineStage.message().as_bytes());
+                print(Error::NotAPipelineStage.message().as_bytes());
                 print(b"\n");
                 return;
             }
@@ -264,7 +261,7 @@ fn screen_for_tail(needs_screen: bool) -> Result<Option<u64>, ()> {
 
 /// Say why `check_chain` refused the line, naming the first stage of `plans` that answers while it
 /// reads, by its row in `rows`.
-fn say_chain_refused(plans: &[Option<Endowment>], rows: &[Option<Program>], r: Refusal) {
+fn say_chain_refused(plans: &[Option<Endowment>], rows: &[Option<Program>], r: Error) {
     refused();
     print(b"  ");
     // Named after the first stage that answers while it reads, which is the one a person would
@@ -534,19 +531,19 @@ fn feed(nav: &mut Nav, stage: &[u8], w: &mut dyn ByteOut) {
             }
             said
         }
-        CommandLine::Ls(path) => nav.ls(path, &mut |name, is_dir| {
+        CommandLine::List(path) => nav.ls(path, &mut |name, is_dir| {
             w.push(name);
             if is_dir {
                 w.push(b"/");
             }
             w.push(b"\n");
         }),
-        CommandLine::Pwd => {
+        CommandLine::PrintWorkingDirectory => {
             if nav.dir.is_none() {
                 Say::NoDirectory
             } else {
                 let mut buf = [0u8; grant_navigation::MAXIMUM_RENDERED_PATH_BYTES];
-                let k = nav.holds.working_directory.render(&mut buf);
+                let k = nav.holds.working_directory().render(&mut buf);
                 w.push(&buf[..k]);
                 w.push(b"\n");
                 Say::Nothing
@@ -653,7 +650,7 @@ fn open_at(
             t,
             file_system::Operation::OPENDIR,
             handle,
-            at.component(level),
+            at.component(level).unwrap_or_default(),
             t.rights,
         );
         if r < 0 {

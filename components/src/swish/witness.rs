@@ -23,7 +23,7 @@ impl Nav {
     /// at `mount` in the first, standing at the root of the one tree it presents.
     fn rooted_twice(a: Tree, b: Tree, mount: grant_plan::MountedTree) -> Self {
         let mut nav = Nav::rooted_at(a.slot, a.rights);
-        nav.holds.mounted = Some(mount);
+        nav.holds.set_mounted(Some(mount));
         nav.second = Some(b);
         nav
     }
@@ -292,7 +292,7 @@ fn probe_root_and_reach(nav: &mut Nav, v: &mut u64) {
     let said = run_line(nav, b"cd ..");
     if !pwd_is(nav, b"/") {
         *v |= nb::WALKED_UP;
-    } else if matches!(said, Some(Say::Refused(PathRefusal::AtYourRoot))) {
+    } else if matches!(said, Some(Say::Refused(PathError::AtYourRoot))) {
         *v |= nb::CLAMPED_AT_ROOT;
     }
 
@@ -301,7 +301,7 @@ fn probe_root_and_reach(nav: &mut Nav, v: &mut u64) {
     //    is, so there is no level above it to name and the syntax meets the same wall `..` does.
     if matches!(
         run_line(nav, b"cd /.."),
-        Some(Say::Refused(PathRefusal::AtYourRoot))
+        Some(Say::Refused(PathError::AtYourRoot))
     ) && pwd_is(nav, b"/")
     {
         *v |= nb::ABSOLUTE_CLAMPED_AT_ROOT;
@@ -543,7 +543,7 @@ fn probe_bind(
                     && pwd_is(nav, b"/")
                     && matches!(
                         run_line(nav, b"cd .."),
-                        Some(Say::Refused(PathRefusal::AtYourRoot))
+                        Some(Say::Refused(PathError::AtYourRoot))
                     )
                     && pwd_is(nav, b"/")
                 {
@@ -569,7 +569,7 @@ pub(super) fn two_trees(spec: u64) -> ! {
     const B: u64 = 1;
     const REPORT: u64 = 2;
     let rights = file_system_contract::start_conventions::grant::specification_rights(spec);
-    let mount = grant_navigation::path(tt::MOUNT.as_bytes())
+    let mount = grant_navigation::Path::parse(tt::MOUNT.as_bytes())
         .ok()
         .and_then(|p| grant_plan::ShellHoldings::default().resolve_path(&p).ok())
         .and_then(grant_plan::MountedTree::mounted_at);
@@ -671,7 +671,7 @@ fn two_tree_moves(nav: &mut Nav) -> u64 {
         let said = run_line(nav, line);
         if !pwd_is(nav, at) {
             v |= tt::MOVED_ON_REFUSAL;
-        } else if matches!(said, Some(Say::Refused(PathRefusal::AtYourRoot))) {
+        } else if matches!(said, Some(Say::Refused(PathError::AtYourRoot))) {
             clamped += 1;
         } else {
             v |= tt::CLIMBED_OUT;
@@ -690,7 +690,7 @@ fn two_tree_grants(nav: &mut Nav) -> u64 {
     let mut v = 0u64;
 
     if let Ok(g) = grant_plan::input_file_grant(b"/second/secret", &holdings(nav))
-        && g.side == grant_navigation::GrantSide::Second
+        && g.side == grant_navigation::GrantSide::Mounted
         && let Ok(f) = open_source(nav, g)
     {
         let want = tree::SECRET_BODY;
@@ -740,7 +740,7 @@ fn two_tree_rm(nav: &mut Nav) -> u64 {
             &grant_plan::expansion::Expansion::none(),
         )
         && let Some(g) = e.directory
-        && g.side == grant_navigation::GrantSide::Second
+        && g.side == grant_navigation::GrantSide::Mounted
         && dir_grant(&g, e.short_options).is_err()
     {
         return tt::RM_IN_MOUNT_REFUSED;
@@ -845,7 +845,7 @@ pub(super) fn globbing(spec: u64) -> ! {
     let mut nothing = Text::new();
     if matches!(
         echo(&mut nav, tree::GLOB_NOMATCH, &mut |b| nothing.push(b)),
-        Say::Cannot(Refusal::NoMatch)
+        Say::Cannot(Error::NoMatch)
     ) && nothing.as_bytes().is_empty()
     {
         v |= globbing::NO_MATCH_REFUSED;
@@ -855,7 +855,7 @@ pub(super) fn globbing(spec: u64) -> ! {
     if let CommandLine::Run(bad) = grant_plan::parse(b"rm */gone")
         && matches!(
             expansion(&mut nav, &bad),
-            Err(Say::Cannot(Refusal::PatternInPath))
+            Err(Say::Cannot(Error::PatternInPath))
         )
     {
         v |= globbing::PATTERN_IN_PATH_REFUSED;
@@ -883,7 +883,7 @@ fn run_line(nav: &mut Nav, cmd: &[u8]) -> Option<Say> {
 /// Whether `pwd` would print exactly this.
 fn pwd_is(nav: &Nav, want: &[u8]) -> bool {
     let mut buf = [0u8; grant_navigation::MAXIMUM_RENDERED_PATH_BYTES];
-    let n = nav.holds.working_directory.render(&mut buf);
+    let n = nav.holds.working_directory().render(&mut buf);
     &buf[..n] == want
 }
 

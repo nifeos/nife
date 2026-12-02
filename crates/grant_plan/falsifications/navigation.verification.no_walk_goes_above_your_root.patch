@@ -1,0 +1,20 @@
+Falsifies `grant_plan::navigation::verification::no_walk_goes_above_your_root`.
+
+The defect: a `..` at the root is skipped instead of refused, so a walk that passes above the root succeeds and lands somewhere its steps do not count to.
+
+Expected to fail: the harness's `assert_eq!(result, Err(PathError::AtYourRoot))`.
+
+diff --git a/crates/grant_plan/src/navigation.rs b/crates/grant_plan/src/navigation.rs
+--- a/crates/grant_plan/src/navigation.rs
++++ b/crates/grant_plan/src/navigation.rs
+@@ -492,7 +492,9 @@
+         let mut next = *self;
+         for step in steps {
+             match step {
+-                Step::Up => next.ascend()?,
++                Step::Up => {
++                    let _ = next.ascend();
++                }
+                 Step::Down(name) => next.descend(name)?,
+             }
+         }
