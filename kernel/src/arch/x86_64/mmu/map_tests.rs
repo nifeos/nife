@@ -307,18 +307,51 @@ fn a_loader_module_past_the_direct_map_is_dropped() {
 }
 
 /// **A screen the boot map cannot reach is left out**, so the console never writes through an
-/// address nothing maps. `attach_screen` returns no screen when this refuses. A screen
-/// ending on the boot map's 4 GiB is kept; one past it, one straddling it and one whose span wraps
-/// are refused.
+/// address nothing maps. `attach_screen` takes its span only from
+/// `machine::reachable_screen_span`, so a screen this refuses is one the console never gets. An
+/// 8 MiB screen ending on the boot map's 4 GiB is kept with its span; one starting there, one
+/// straddling it, one whose end wraps and one with no span are refused.
 #[test_case]
 fn a_screen_past_the_boot_map_is_left_out() {
-    use super::super::machine::screen_is_reachable;
+    use machine_discovery::framebuffer::{Framebuffer, PixelOrder};
+
+    use super::super::machine::reachable_screen_span;
 
     const FOUR_GIBIBYTES: u64 = 0x1_0000_0000;
-    assert!(screen_is_reachable(FOUR_GIBIBYTES - 0x80_0000, 0x80_0000));
-    assert!(!screen_is_reachable(FOUR_GIBIBYTES, 0x80_0000));
-    assert!(!screen_is_reachable(FOUR_GIBIBYTES - 0x1000, 0x2000));
-    assert!(!screen_is_reachable(0xc000_0000, u64::MAX));
+    // 2048 rows of 4096 bytes: 8 MiB.
+    let screen = |base: u64| Framebuffer {
+        base,
+        width: 1024,
+        height: 2048,
+        stride: 4096,
+        order: PixelOrder::Bgrx,
+    };
+    const SPAN: u64 = 0x80_0000;
+    assert_eq!(
+        reachable_screen_span(&screen(FOUR_GIBIBYTES - SPAN)),
+        Some(SPAN),
+        "a screen ending on the boot map's end was refused"
+    );
+    for (base, why) in [
+        (FOUR_GIBIBYTES, "starting at the boot map's end"),
+        (FOUR_GIBIBYTES - 0x1000, "straddling the boot map's end"),
+        (u64::MAX - 0x1000, "whose end wraps"),
+    ] {
+        assert_eq!(
+            reachable_screen_span(&screen(base)),
+            None,
+            "a screen {why} was kept"
+        );
+    }
+    let no_span = Framebuffer {
+        width: 0,
+        ..screen(0xc000_0000)
+    };
+    assert_eq!(
+        reachable_screen_span(&no_span),
+        None,
+        "a screen with no span was kept"
+    );
 }
 
 /// **The second clip path**: the claims stop a firmware map whose spans chain past the direct

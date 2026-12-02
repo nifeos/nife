@@ -97,10 +97,8 @@ pub(crate) fn attach_screen(at: usize) -> Option<(Framebuffer, u32, u32)> {
     let info = boot_info(at)?;
     let cmdline = cmdline(&info)?;
     let found = Framebuffer::parse(cmdline)?;
-    let span = found.span()? as u64;
-    if !screen_is_reachable(found.base, span) {
-        return None;
-    }
+    // The span comes only from the check, so no screen reaches the console unchecked.
+    let span = reachable_screen_span(&found)?;
 
     // The screen-hold handshake a gate may ask for (milestone 445 (the screen check stops sampling
     // and starts asking)), armed only once a screen is found, so a machine with none cannot wait.
@@ -123,27 +121,30 @@ pub(crate) fn attach_screen(at: usize) -> Option<(Framebuffer, u32, u32)> {
     Some((found, cols, rows))
 }
 
-/// **Whether the boot map reaches the whole screen at `base`, `span` bytes long.** When it does
-/// not, this prints a line naming the framebuffer and returns false, and the boot goes on with
-/// only the serial console.
+/// **The bytes the screen `found` spans, when the boot map reaches all of them.** `None` when the
+/// description gives no span (`Framebuffer::span`) or the screen ends past the boot map; in the
+/// second case this prints a line naming the framebuffer, and the boot goes on with only the
+/// serial console. `attach_screen` takes its span from here and from nowhere else.
 ///
 /// The bound is the boot map's [`BOOT_DIRECT_MAP_LIMIT`], not the direct map's 2 TiB, because
 /// `console::attach_screen` clears the screen at once, through the boot map, before
 /// `mmu::initialize` builds the fine map. The boot map's 4 GiB lies inside the direct map's 2 TiB,
-/// so a screen this keeps is one the fine map also reaches. The end saturates, so a span that wraps
-/// is refused.
+/// so a screen this keeps is one the fine map also reaches. The end saturates, so a base near the
+/// top of the address space is refused rather than read as a small screen.
 ///
-/// Name: provisional (lane `boot-claim-past-direct-map`).
-pub(super) fn screen_is_reachable(base: u64, span: u64) -> bool {
-    let end = base.saturating_add(span);
+/// Name: provisional (lane `screen-check-call-site`).
+pub(super) fn reachable_screen_span(found: &Framebuffer) -> Option<u64> {
+    let span = found.span()? as u64;
+    let end = found.base.saturating_add(span);
     if end <= BOOT_DIRECT_MAP_LIMIT {
-        return true;
+        return Some(span);
     }
     crate::println!(
-        "  framebuffer      : {base:#x}..{end:#x} lies past the boot map's {} GiB; left out",
+        "  framebuffer      : {:#x}..{end:#x} lies past the boot map's {} GiB; left out",
+        found.base,
         BOOT_DIRECT_MAP_LIMIT >> 30,
     );
-    false
+    None
 }
 
 /// Read memory-map entry `index` of the map `info` describes.
