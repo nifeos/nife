@@ -4,9 +4,9 @@
 //! The controllers came with milestone 53 (the board's own peripherals: network and storage on
 //! real silicon). The driver crate knows no system-on-chip, so every JH7110 fact it needs is here.
 //!
-//! The JH7110's two controllers, as its device trees describe them. The mainline device tree, the
-//! upstream binding sources that FreeBSD carries in `sys/contrib/device-tree`
-//! (`freebsd/freebsd-src` at `f5f924ebd309`), has in `src/riscv/starfive/jh7110.dtsi`
+//! The JH7110's two controllers, as its device trees describe them. The mainline device tree is
+//! the upstream device tree sources, which FreeBSD carries in `sys/contrib/device-tree`
+//! (`freebsd/freebsd-src` at `f5f924ebd309`). Its `src/riscv/starfive/jh7110.dtsi` has
 //! `mmc0: mmc@16010000` and `mmc1: mmc@16020000`, `compatible = "starfive,jh7110-mmc"` (its binding
 //! includes `synopsys-dw-mshc-common.yaml`), `interrupts` 74 and 75 and `fifo-depth = <32>`. The
 //! vendor U-Boot tree the `VisionFive` 2's firmware hands over (`starfive-tech/u-boot`, tag

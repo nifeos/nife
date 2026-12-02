@@ -1,14 +1,15 @@
 //! Where the JH7110's two PCI Express root ports are, as the tree describes them, for
 //! `jh7110_pci_express`.
 //!
-//! The mainline device tree, the upstream binding sources that FreeBSD carries in
-//! `sys/contrib/device-tree` (`freebsd/freebsd-src` at `f5f924ebd309`), has in
-//! `src/riscv/starfive/jh7110.dtsi` `pcie0: pcie@940000000` and `pcie1: pcie@9c0000000`, each
+//! The mainline device tree is the upstream device tree sources, which FreeBSD carries in
+//! `sys/contrib/device-tree` (`freebsd/freebsd-src` at `f5f924ebd309`). Its
+//! `src/riscv/starfive/jh7110.dtsi` has `pcie0: pcie@940000000` and `pcie1: pcie@9c0000000`, each
 //! `compatible = "starfive,jh7110-pcie"`, with two `reg` entries named by `reg-names = "cfg", "apb"`
-//! (the configuration window and the bridge's registers, in that order), `ranges` holding a 32-bit and a 64-bit
-//! prefetchable memory range, `linux,pci-domain` 0 or 1, and `perst-gpios` naming the fundamental
-//! reset pin in the SYS general-purpose input/output (GPIO) controller (`jh7110-common.dtsi`). The chip's tree leaves both `disabled`,
-//! and `jh7110-starfive-visionfive-2.dtsi` marks both `okay`. OpenBSD's `sys/dev/fdt/stfpcie.c`
+//! (the configuration window and the bridge's registers, in that order). Each node's `ranges`
+//! holds a 32-bit and a 64-bit prefetchable memory range, and its `linux,pci-domain` is 0 or 1.
+//! `jh7110-common.dtsi` gives each a `perst-gpios` naming the fundamental reset pin in the SYS
+//! general-purpose input/output (GPIO) controller. The chip's tree leaves both `disabled`, and
+//! `jh7110-starfive-visionfive-2.dtsi` marks both `okay`. OpenBSD's `sys/dev/fdt/stfpcie.c`
 //! (revision 1.4) attaches to that `compatible` and finds both entries by `reg-names`.
 //!
 //! [`discover`] finds the node named for a port in [`NODE_NAMES`] and hands [`RootPort::from_node`]
