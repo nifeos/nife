@@ -100,19 +100,22 @@ enum Painter {
     Terminal,
 }
 
+// Locks that guard struct fields in this file:
+//     C    `CONSOLE`
+
 /// The kernel console: a UART and, where the machine has one, a screen. Both say the same thing,
 /// since the person at the bench and the gate reading the wire want the same line.
 struct KernelConsole {
-    uart: ConsoleUart,
-    screen: Option<Screen>,
+    uart: ConsoleUart,      // [C]
+    screen: Option<Screen>, // [C]
     /// What the screen says, one byte a cell, which a scroll redraws from so nothing reads the
     /// aperture back (see `screen_console::PixelSink`). Outside [`Screen`] because it is 36,000
     /// bytes: here it is laid down at compile time rather than built on the 64 KiB boot stack
     /// (`notes/stack.md`), at that cost on every architecture.
-    cells: Cells,
+    cells: Cells, // [C]
     /// The line being assembled for the kernel's ring (milestone 342 (the kernel and the
     /// `console` server drive one UART from two address spaces)): see [`crate::kernel_log`].
-    line: crate::kernel_log::Line,
+    line: crate::kernel_log::Line, // [C]
 }
 
 /// Write `s` to the UART and, while the kernel paints it, the screen.

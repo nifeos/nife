@@ -248,13 +248,17 @@ the hour is near midnight, put the time in the record too, because a reader cann
 
 ## Comments
 
-Comments follow Linux's convention in all first-party Rust (calef, 2026-10-22 UTC: "Consider 929
-ruled."). [§267 (a comment states the constraint as it is now)](https://github.com/nifeos/record/blob/main/design/decisions/0267-a-comment-states-the-constraint-as-it-is-now.md)
+Comments follow nife's own convention in all first-party Rust (ruled 2026-10-22 UTC, restated
+2026-12-02 UTC). [§267 (a comment states the constraint as it is now)](https://github.com/nifeos/record/blob/main/design/decisions/0267-a-comment-states-the-constraint-as-it-is-now.md)
 holds the rule and its stages.
 
 - An item's doc comment opens with a summary sentence, then its arguments, what it holds and what
   it returns or refuses, and links the note that carries its design (`See notes/stack.md`). A
-  `Context:` line appears only on code that holds locks or runs in interrupt context.
+  function that takes a lock, must run holding one, or runs in interrupt context says so in a
+  sentence.
+- A struct field a lock guards carries the lock's letter, as OpenBSD's `sys/sys/proc.h` does: a
+  legend comment in the file names each lock with one letter (`// Locks that guard struct fields
+  in this file:`), and each guarded field ends with a trailing `// [S]`.
 - A comment inside a function body states a constraint the code can't show: *why* `sp` must be set
   before the first `bl`, a `// SAFETY:` argument, a memory ordering and what it pairs with.
   Narrative and worked examples go in the doc comment or the note.

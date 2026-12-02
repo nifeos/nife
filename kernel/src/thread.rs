@@ -56,12 +56,15 @@ pub(crate) const UNNAMED: ThreadId = u64::MAX;
 static FREE_STACK_ADDRESS_SPACE: InterruptSafeMutualExclusionLock<FreeAddressSpace> =
     InterruptSafeMutualExclusionLock::new(rank::STACK_VA, FreeAddressSpace::new());
 
+// Locks that guard struct fields in this file:
+//     F    `FREE_STACK_ADDRESS_SPACE`
+
 /// A fixed stack of reusable stack-VA ranges. A range is pushed when a thread dies and popped when
 /// one spawns, so the count never exceeds the most threads alive at once; the array is sized from
 /// [`crate::sched::MAXIMUM_THREADS`], and the debug assert is the cross-check.
 struct FreeAddressSpace {
-    vas: [u64; crate::sched::MAXIMUM_THREADS],
-    len: usize,
+    vas: [u64; crate::sched::MAXIMUM_THREADS], // [F]
+    len: usize,                                // [F]
 }
 
 impl FreeAddressSpace {

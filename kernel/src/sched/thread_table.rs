@@ -10,7 +10,7 @@ use super::*;
 /// The most threads that were ever alive at once on this boot, which makes [`MAXIMUM_THREADS`] a
 /// measured number: a refused spawn cannot say how close the suite came.
 ///
-/// Context: updated with `fetch_max` by both inserts, under `IPC_TABLES`. See
+/// Updated with `fetch_max` by both inserts, under `IPC_TABLES`. See
 /// nifeos/record:notes/thread-control-block.md ("The peak").
 pub(super) static PEAK_THREADS: core::sync::atomic::AtomicUsize =
     core::sync::atomic::AtomicUsize::new(0);
@@ -40,7 +40,7 @@ pub(super) const fn slot_of(tid: ThreadId) -> usize {
 /// core running nothing (`cpu::NO_TID`) charges nobody. The idle thread is charged like any other,
 /// and no survey reports it.
 ///
-/// Context: called from [`on_tick`] in interrupt context. Takes no lock and never blocks.
+/// Called from [`on_tick`] in interrupt context. Takes no lock and never blocks.
 pub(super) fn charge_tick() {
     if let Some(counter) = CPU_TICKS.get(slot_of(current_thread_id())) {
         counter.fetch_add(1, Ordering::Relaxed);

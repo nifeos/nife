@@ -179,7 +179,7 @@ impl<T> InterruptSafeMutualExclusionLock<T> {
     /// Panics if this core holds a lock of `self`'s rank or lower. `#[inline]` so each codegen unit
     /// decides for itself, the same on every host (nifeos/record:notes/locking.md).
     ///
-    /// Context: any, interrupt handlers included.
+    /// Runs in any context, interrupt handlers included.
     #[inline]
     pub fn lock(&self) -> InterruptSafeGuard<'_, T> {
         // ORDER: mask first, THEN acquire. Reversing these reintroduces the deadlock.

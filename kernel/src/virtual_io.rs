@@ -603,10 +603,13 @@ struct Device {
 /// thirty-four were needed while no slot came back. Ten bumps of this number are not coming back.
 const MAXIMUM_DEVICES: usize = 12;
 
+// Locks that guard struct fields in this file:
+//     D    `DEVICES`
+
 /// The device table: `generational_table::Table`, the machinery regions and thread ids use, so a
 /// removal bumps the slot's generation and every outstanding name goes stale.
 struct Devices {
-    table: generational_table::Table<Device, MAXIMUM_DEVICES>,
+    table: generational_table::Table<Device, MAXIMUM_DEVICES>, // [D]
 }
 
 /// The device table's typed name for a device id. A temporary adapter: a device is still named
@@ -716,7 +719,7 @@ pub(crate) fn bind_to_current_thread(id: u64) -> bool {
 /// `Threads::remove` calls, so a driver that exits, is killed or has its region destroyed gives
 /// its slot back by the one path they all share.
 ///
-/// Context: runs under `IPC_TABLES` (rank 60) and takes `VIRTIO` (56), the frame allocator and
+/// Runs under `IPC_TABLES` (rank 60) and takes `VIRTIO` (56), the frame allocator and
 /// nothing above them.
 pub(crate) fn release_owned_by(tid: crate::thread::ThreadId) {
     if OWNED.load(core::sync::atomic::Ordering::Acquire) == 0 {

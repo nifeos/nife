@@ -11,7 +11,7 @@ use super::*;
 /// It adopts the context it is running on as this core's idle thread, as [`initialize`] does for
 /// the boot core. The core's run queue is then empty, so it runs its idle thread until work lands.
 ///
-/// Context: interrupts masked (the caller has not enabled them yet); takes `IPC_TABLES`.
+/// Runs with interrupts masked (the caller has not enabled them yet); takes `IPC_TABLES`.
 pub fn adopt_secondary_idle() {
     // This core is about to own threads, so its FP state is set up first, as `initialize` does.
     crate::arch::fp::initialize();
@@ -52,7 +52,7 @@ pub const RESCHED_SGI: u32 = 0;
 
 /// Drain this core's migration inbox into its run queue, and request a reschedule.
 ///
-/// Context: the reschedule-SGI handler, in interrupt context with interrupts masked, which
+/// Runs from the reschedule-SGI handler, in interrupt context with interrupts masked, which
 /// `with_runq` needs. Takes only this core's inbox lock (§11 (SMP)).
 // Out of line: the reschedule IPI is not the system call path, and inlined into `riscv64_trap_body` it
 // grew the entry by 500 bytes (script/fastpath-footprint).
@@ -85,7 +85,7 @@ pub fn drain_inbox() {
 /// orders the thread-table insert before the drain (§11 (SMP)). See
 /// nifeos/record:notes/scheduler/missed-reschedule-poke.md.
 ///
-/// Context: caller holds `IPC_TABLES` (interrupts masked); takes the target's inbox lock.
+/// The caller holds `IPC_TABLES` (interrupts masked); takes the target's inbox lock.
 ///
 /// # BUGS
 /// The `#[must_use]` meant for this answer sits on `spawn_on`, so dropping it here compiles.
@@ -138,7 +138,7 @@ pub(super) fn place_on(target: usize, thread: Unqueued<Thread>) -> Option<usize>
 /// next SGI to that core for any reason (§133), and a proof that depends on no other placement
 /// arriving would be a race.
 ///
-/// Context: caller holds `IPC_TABLES` and the target's inbox lock.
+/// The caller holds `IPC_TABLES` and the target's inbox lock.
 #[cfg(feature = "lost_reschedule_test")]
 fn drops_reschedule(target: usize, tid: ThreadId) -> bool {
     use core::sync::atomic::AtomicUsize;
@@ -179,7 +179,7 @@ pub(super) fn pick_spawn_target() -> usize {
 /// run queue, never the running one, and poke it. An empty queue gives nothing, and the requester
 /// asks again next tick.
 ///
-/// Context: interrupt context (the reschedule-SGI handler), interrupts masked; takes the
+/// Runs in interrupt context (the reschedule-SGI handler), interrupts masked; takes the
 /// requester's inbox lock.
 // Out of line: the reschedule IPI is not the system call path, and inlined into `riscv64_trap_body` it
 // grew the entry by 500 bytes (script/fastpath-footprint).
@@ -279,7 +279,7 @@ pub(super) fn pick_wake_target() -> usize {
 /// the caller sends the reschedule SGI after releasing `IPC_TABLES`; `None` when it stayed local or
 /// the wake was refused or deferred. See nifeos/record:notes/scheduler.md ("Wakes").
 ///
-/// Context: caller holds `IPC_TABLES`.
+/// The caller holds `IPC_TABLES`.
 pub(super) fn wake_load_aware(sched: &mut IpcTables, tid: ThreadId) -> Option<usize> {
     let t = sched.threads.get_mut(tid)?;
     // The decision is `Handshake::try_wake`, which loom searches (nifeos/record:notes/interleaving.md).
