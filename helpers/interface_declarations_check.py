@@ -42,7 +42,8 @@ The check fails when:
    and the crate holds no such `INTERFACE_ID`.
 3. A program a spawn can receive as bytes carries no `carry_interfaces!` list. Those are the
    programs of `CUT`, of a recipe under `packages/`, of `fixtures`' `packaged_only`, and the
-   programs `cargo xtask` seeds onto a disk to be run by path (`spawnable_programs`); a program the
+   programs `cargo xtask` copies out of a boot archive onto a disk to be run by path
+   (`spawnable_programs`); a program the
    boot image carries is started by its program table row and is not one. A program this tree does
    not build (`rg`, the C programs) links the note `cargo xtask foreign-note` writes instead.
 4. A list misses an interface the program links, or names one it does not.
@@ -383,11 +384,11 @@ class Graph:
 # toolchain, apart from the main workspace (their own `Cargo.toml` headers say why).
 STD_WORKSPACES = ('std_exerciser', 'jig')
 
-# Where `cargo xtask` seeds a disk with programs run by path, outside any package. Each seeded
-# program is named there by its build path, which `SEEDED_MAIN` and `SEEDED_STD` read.
+# Where `cargo xtask` seeds a disk with programs run by path. The `run-by-path` recipes carry most
+# of them, and the recipe scan reads those; the rest it copies out of the boot archive by name,
+# which `SEEDED` reads.
 SEEDER = 'xtask/src/disk.rs'
-SEEDED_MAIN = re.compile(r'"target/\{triple\}/\{\}/([a-z0-9_]+)"')
-SEEDED_STD = re.compile(r'crate::farm::([a-z0-9_]+)_elf\b')
+SEEDED = re.compile(r'\bfs\.read\("([a-z0-9_]+)"\)')
 
 
 def spawnable_programs(seeder_text):
@@ -413,7 +414,7 @@ def spawnable_programs(seeder_text):
         nife = tomllib.load(f)['package']['metadata']['nife']
     for program in nife.get('packaged_only', []):
         out.setdefault(program, 'fixtures/Cargo.toml packaged_only')
-    for program in SEEDED_MAIN.findall(seeder_text) + SEEDED_STD.findall(seeder_text):
+    for program in SEEDED.findall(seeder_text):
         out.setdefault(program, f'{SEEDER}, seeded onto a disk and run by path')
     return out
 
@@ -482,9 +483,9 @@ def tree_problems():
 
     seeder = open(SEEDER, encoding='utf-8').read()
     programs = spawnable_programs(seeder)
-    if not SEEDED_MAIN.findall(seeder) or not SEEDED_STD.findall(seeder):
-        out.append(f'{SEEDER}: names no seeded program this check can read; update SEEDED_MAIN '
-                   'and SEEDED_STD to how it names them now')
+    if not SEEDED.findall(seeder):
+        out.append(f'{SEEDER}: names no seeded program this check can read; update SEEDED to how '
+                   'it names them now')
 
     cut = set()
     for name in CUT:
@@ -655,11 +656,11 @@ def selftest():
     assert without_test_module('a\n#[cfg(test)]\npub(crate) mod tests;\n') == 'a\n'
     assert without_test_module('a\n#[cfg(test)]\npub mod tests;\n') == 'a\n'
 
-    seeder = ('let witness = root.join(format!(\n    "target/{triple}/{}/unreachable_network_witness",\n'
-              'let jig = read_if_built(&crate::farm::jig_elf(&farm), "jig")?;\n'
+    seeder = ('let witness = required("unreachable_network_witness")?;\n'
+              'if fs.read(program).is_some() {\n'
+              'let jig = fs.read("jig").map(<[u8]>::to_vec);\n'
               'let rg = crate::basalt::ripgrep_elf(&farm);\n')
-    assert SEEDED_MAIN.findall(seeder) == ['unreachable_network_witness']
-    assert SEEDED_STD.findall(seeder) == ['jig']
+    assert SEEDED.findall(seeder) == ['jig']
     print('interface_declarations_check selftest: ok')
 
 
