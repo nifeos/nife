@@ -313,7 +313,11 @@ that compiles it, and nife's own half (the platform layer, `malloc`, the start o
   predefined macros there, and says so where it does. Its types and limits match the replaced
   header's on all three targets. The exceptions are `WCHAR_MIN`, `WINT_MIN` and `SIG_ATOMIC_MIN`,
   which named macros only GCC predefines and so failed to compile under clang; the file now
-  derives them, and `fixtures/c/c_library_contract.c` checks each derivation as it compiles.
+  derives them, and `fixtures/c/c_library_contract.c` checks the derivations as it compiles
+  (`WCHAR_MIN` and `WINT_MIN` against their types, `SIG_ATOMIC_MIN` against `SIG_ATOMIC_MAX`).
+  BUGS: relibc declares `sig_atomic_t` as `long` (`header/signal/cbindgen.toml`), but
+  `SIG_ATOMIC_MIN` and `SIG_ATOMIC_MAX` follow clang's 32-bit `sig_atomic_t`, as the replaced
+  header's did, so the limits describe a narrower type than the one declared.
 - **`math.h`** is relibc's own Rust `math` module over the `libm` crate (calef, #1896). relibc
   offers it behind its opt-in `math_libm` feature; its default build compiles openlibm instead
   (`USE_RUST_LIBM` empty in its Makefile), which was not seeded.
