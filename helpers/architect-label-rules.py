@@ -47,8 +47,9 @@ yields it, and drops one in a file that an open pull request carrying `architect
    base `Cargo.lock` at a version the requirement admits. So a dep already in the graph at that
    version does not fire (#1597), a features-only change does not, a `path = ` entry never counts,
    and a dep moved to a version nothing at the base uses DOES fire. The base comes from
-   `--base-rev REV`; without it nothing is known and every changed dependency fires. See BUGS for
-   what "external" cannot see: a multi-line inline table. Since calef's ruling of 2026-11-09
+   `--base-rev REV`; without it nothing is known and every changed dependency fires. Manifests
+   are read with a TOML parser, so a dependency in a table of its own (`[dependencies.name]`)
+   counts; a manifest that does not parse is read line by line. Since calef's ruling of 2026-11-09
    (UTC), a dependency on one of our own crates is approved in advance and does not fire when it is
    a git dependency whose URL is `https://github.com/partsfoundry/<repository>` or
    `https://github.com/nifeos/<repository>` (a trailing `.git` is allowed) with `rev` a full 40-hexadecimal-digit commit and no `branch` or `tag`. A branch, a tag,
@@ -287,6 +288,7 @@ import re
 import subprocess
 import sys
 import tempfile
+import tomllib
 
 # ---- parsing a `git diff --unified=<huge>` into one whole-file view per path -------------------
 #
@@ -685,13 +687,72 @@ VERSION_RE = re.compile(r'\bversion\s*=\s*"([^"]*)"')
 BARE_REQ_RE = re.compile(r'^"([^"]*)"')
 
 
-def toml_external_deps(lines):
-    """{(dep_name, requirement)} in a dependency section, on one line, with no `path = ` on it.
+def manifest_dependencies(text):
+    """[(name, value)] for every entry of every dependency table of one Cargo.toml, read with a
+    TOML parser: `[dependencies]`, `[dev-dependencies]`, `[build-dependencies]`, each under
+    `[target.'cfg(...)']`, and `[workspace.dependencies]`. A value is a requirement string or a
+    table, inline or written as `[dependencies.name]`. None when the text is not valid TOML."""
+    try:
+        doc = tomllib.loads(text)
+    except tomllib.TOMLDecodeError:
+        return None
+    tables = [doc, doc.get('workspace', {})]
+    target = doc.get('target', {})
+    if isinstance(target, dict):
+        tables += [t for t in target.values() if isinstance(t, dict)]
+    found = []
+    for table in tables:
+        if not isinstance(table, dict):
+            continue
+        for key in ('dependencies', 'dev-dependencies', 'build-dependencies'):
+            deps = table.get(key, {})
+            if isinstance(deps, dict):
+                found.extend(deps.items())
+    return found
 
-    The requirement is the `version = "..."` string (or the bare `name = "..."` string); a dep with
-    neither (a git or `workspace = true` entry) uses its whole value text, so a changed rev still
-    reads as a change. See the module docstring's BUGS entry for what a multi-line inline table does.
+
+def _pin_of(value):
+    """(url, rev) for a dependency table naming our own repository at a full commit, else None:
+    the table form of `is_pinned_first_party_git`."""
+    if not isinstance(value, dict) or 'branch' in value or 'tag' in value:
+        return None
+    url, rev = value.get('git'), value.get('rev')
+    if not isinstance(url, str) or not isinstance(rev, str):
+        return None
+    url = url[:-4] if url.endswith('.git') else url
+    if FIRST_PARTY_GIT_RE.fullmatch(url) and FULL_COMMIT_RE.fullmatch(rev):
+        return url, rev
+    return None
+
+
+def toml_external_deps(lines):
+    """{(dep_name, requirement)} in a manifest's dependency tables, less in-tree `path`
+    dependencies and our own crates pinned at a full commit.
+
+    The requirement is the `version` string (or the bare `name = "..."` string); a dep with
+    neither (a git or `workspace = true` entry) uses its whole table, keys sorted, so a changed rev
+    still reads as a change. The manifest is read with a TOML parser, so a dependency written as
+    `[dependencies.name]` counts; a file that does not parse is read line by line as before.
     """
+    deps = manifest_dependencies('\n'.join(lines) + '\n')
+    if deps is None:
+        return _toml_external_deps_by_line(lines)
+    external = set()
+    for name, value in deps:
+        if isinstance(value, dict):
+            if 'path' in value or _pin_of(value):
+                continue  # in-tree, or our own crate at a full commit (approved 2026-11-09 UTC)
+            req = value.get('version')
+            external.add((name, req if isinstance(req, str) else
+                          repr(sorted((k, repr(v)) for k, v in value.items()))))
+        else:
+            external.add((name, str(value)))
+    return external
+
+
+def _toml_external_deps_by_line(lines):
+    """toml_external_deps for a manifest that does not parse: each dependency written on one line,
+    with no `path = ` on it."""
     external = set()
     in_deps = False
     for raw in lines:
@@ -769,20 +830,47 @@ class KnownDeps:
         return any(req_matches(req, v) for v in self.locked.get(name, ()))
 
 
-def known_deps_from_git(rev):
+class BaseTree:
+    """The paths at one revision and the text of its Cargo.toml and Cargo.lock files, read once
+    and shared by rule 2 (`known_deps_from_git`) and rule 3 (`pinned_constants_from_git`). Blobs
+    are read in one `git cat-file --batch` and kept by id in `blobs`, which the caller may share
+    across revisions, so a manifest unchanged between merge bases is read once."""
+
+    def __init__(self, rev, blobs=None):
+        listing = subprocess.run(['git', 'ls-tree', '-r', '-z', rev], check=True,
+                                 capture_output=True).stdout.decode('utf-8', 'replace')
+        entries = []   # (path, blob id) of each manifest and lock
+        self.names = []
+        for record in listing.split('\0'):
+            if not record:
+                continue
+            meta, path = record.split('\t', 1)
+            self.names.append(path)
+            if path.endswith(('Cargo.toml', 'Cargo.lock')) and meta.split()[1] == 'blob':
+                entries.append((path, meta.split()[2]))
+        blobs = blobs if blobs is not None else {}
+        wanted = sorted({oid for _path, oid in entries if oid not in blobs})
+        if wanted:
+            out = subprocess.run(['git', 'cat-file', '--batch'], check=True, capture_output=True,
+                                 input=''.join(f'{oid}\n' for oid in wanted).encode()).stdout
+            at = 0
+            for oid in wanted:
+                header_end = out.index(b'\n', at)
+                size = int(out[at:header_end].split()[2])
+                blobs[oid] = out[header_end + 1:header_end + 1 + size].decode('utf-8', 'replace')
+                at = header_end + 1 + size + 1
+        self.manifests = [blobs[oid] for path, oid in entries if path.endswith('Cargo.toml')]
+        self.locks = [blobs[oid] for path, oid in entries if path.endswith('Cargo.lock')]
+
+
+def known_deps_from_git(rev, tree=None):
     """KnownDeps for every Cargo.toml / Cargo.lock at `rev` (vendored ones included).
 
-    Runs `git` when the caller names a base (--base-rev or --against); the selftest builds
-    KnownDeps from literal strings instead.
+    Runs `git` when the caller names a base (--base-rev or --against), unless given the base's
+    `tree` already read; the selftest builds KnownDeps from literal strings instead.
     """
-    names = subprocess.run(['git', 'ls-tree', '-r', '--name-only', rev], check=True,
-                           capture_output=True, text=True).stdout.splitlines()
-    def show(path):
-        return subprocess.run(['git', 'show', f'{rev}:{path}'], check=True,
-                              capture_output=True, text=True).stdout
-    return KnownDeps(
-        manifests=[show(n) for n in names if n.endswith('Cargo.toml')],
-        locks=[show(n) for n in names if n.endswith('Cargo.lock')])
+    tree = tree or BaseTree(rev)
+    return KnownDeps(manifests=tree.manifests, locks=tree.locks)
 
 
 def rule_dependency(fd, out, known):
@@ -996,31 +1084,29 @@ def _new_crate_constants(files, crate):
 
 
 def pinned_dependencies(manifests):
-    """{crate: [(url, rev), ...]} for every first-party git dependency at a full commit."""
+    """{crate: [(url, rev), ...]} for every first-party git dependency at a full commit, inline or
+    in a table of its own. A manifest that does not parse adds nothing, so its pin fetches nothing
+    and rule 3 fires: the safe direction."""
     found = {}
     for text in manifests:
-        for line in text.splitlines():
-            m = re.match(r'^\s*([A-Za-z0-9_-]+)\s*=\s*\{(.*)\}', line)
-            if m and is_pinned_first_party_git(m.group(2)):
-                url = GIT_URL_RE.search(m.group(2)).group(1)
-                pin = (url[:-4] if url.endswith('.git') else url, REV_RE.search(m.group(2)).group(1))
-                pins = found.setdefault(m.group(1), [])
+        for name, value in manifest_dependencies(text) or ():
+            pin = _pin_of(value)
+            if pin:
+                pins = found.setdefault(name, [])
                 if pin not in pins:
                     pins.append(pin)
     return found
 
 
-def pinned_constants_from_git(base):
+def pinned_constants_from_git(base, tree=None):
     """`pinned(crate)` for rule 3, read from the manifests at `base`: the constant keys of the
     crate's own source at each revision the base pins it at, a list of (keys, layout signatures), or None when the
     base pins no such crate or a revision cannot be fetched. A failed fetch leaves the rule firing,
     so a missing network asks a person and never waves a change through. The one place rule 3 runs
     `git` against another repository."""
-    names = subprocess.run(['git', 'ls-tree', '-r', '--name-only', base], check=True,
-                           capture_output=True, text=True).stdout.splitlines()
-    manifests = [subprocess.run(['git', 'show', f'{base}:{n}'], check=True, capture_output=True,
-                                text=True).stdout for n in names if n.endswith('Cargo.toml')]
-    deps = pinned_dependencies(manifests)
+    tree = tree or BaseTree(base)
+    names = tree.names
+    deps = pinned_dependencies(tree.manifests)
     present = {n.split('/')[1] for n in names if n.startswith('crates/') and n.count('/') > 1}
 
     def pinned(crate):
@@ -1629,10 +1715,13 @@ def evaluate_against(main, head, ruled_heads=()):
         return None
     ruled = [(n, h, merge_bases(main, h)) for n, h in ruled_heads]
     runs, covered = [], []
+    blobs = {}   # manifest and lock texts by blob id, read once across the bases
     for base in bases:
+        tree = BaseTree(base, blobs)
         diff = subprocess.run(['git', 'diff', '--unified=1000000', base, head], check=True,
                               capture_output=True).stdout.decode('utf-8', 'replace')
-        kept, cov = drop_ruled(evaluate(diff, known_deps_from_git(base), pinned_constants_from_git(base)),
+        kept, cov = drop_ruled(evaluate(diff, known_deps_from_git(base, tree),
+                                        pinned_constants_from_git(base, tree)),
                                head, base, ruled, git_blob)
         runs.append(kept)
         covered.extend(cov)
@@ -1976,6 +2065,94 @@ diff --git a/kernel/Cargo.toml b/kernel/Cargo.toml
 @@ -1,2 +1,3 @@
  [target.'cfg(target_arch = "aarch64")'.dependencies]
 +aarch64-cpu = "9.0"
+""", 'dependency'),
+
+    ("dependency: a new external crate in a table of its own fires", """\
+diff --git a/entropy_backend/Cargo.toml b/entropy_backend/Cargo.toml
+--- a/entropy_backend/Cargo.toml
++++ b/entropy_backend/Cargo.toml
+@@ -1,2 +1,5 @@
+ [dependencies]
+ getrandom = "0.4"
++
++[dependencies.brand_new]
++version = "1.0"
+""", 'dependency'),
+
+    ("dependency: a known dep moved, in a table of its own, to a version nothing in the base uses fires", """\
+diff --git a/entropy_backend/Cargo.toml b/entropy_backend/Cargo.toml
+--- a/entropy_backend/Cargo.toml
++++ b/entropy_backend/Cargo.toml
+@@ -1,2 +1,5 @@
+ [dependencies.getrandom]
+-version = "0.4"
++version = "0.5"
+""", 'dependency', KNOWN_BASE),
+
+    ("dependency: a known dep's features changed in a table of its own stays quiet", """\
+diff --git a/fuzz/Cargo.toml b/fuzz/Cargo.toml
+--- a/fuzz/Cargo.toml
++++ b/fuzz/Cargo.toml
+@@ -1,2 +1,5 @@
+ [dependencies.redox_syscall]
+ version = "0.9.0"
++features = ["std"]
+""", None, KNOWN_BASE),
+
+    ("dependency: an in-tree path dependency in a table of its own stays quiet", """\
+diff --git a/kernel/Cargo.toml b/kernel/Cargo.toml
+--- a/kernel/Cargo.toml
++++ b/kernel/Cargo.toml
+@@ -1,2 +1,5 @@
+ [dependencies]
++
++[dependencies.calendar]
++version = "0.1.0"
++path = "../crates/calendar"
+""", None),
+
+    ("dependency: a first-party git dependency at a full commit in a table of its own stays quiet", """\
+diff --git a/kernel/Cargo.toml b/kernel/Cargo.toml
+--- a/kernel/Cargo.toml
++++ b/kernel/Cargo.toml
+@@ -1,2 +1,5 @@
+ [dependencies]
++
++[dependencies.e1000e]
++git = "https://github.com/partsfoundry/e1000e"
++rev = "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
+""", None),
+
+    ("dependency: a first-party git dependency on a branch in a table of its own fires", """\
+diff --git a/kernel/Cargo.toml b/kernel/Cargo.toml
+--- a/kernel/Cargo.toml
++++ b/kernel/Cargo.toml
+@@ -1,2 +1,5 @@
+ [dependencies]
++
++[dependencies.e1000e]
++git = "https://github.com/partsfoundry/e1000e"
++branch = "main"
+""", 'dependency'),
+
+    ("dependency: a dev-dependency in a target table of its own fires", """\
+diff --git a/kernel/Cargo.toml b/kernel/Cargo.toml
+--- a/kernel/Cargo.toml
++++ b/kernel/Cargo.toml
+@@ -1,2 +1,5 @@
+ [package]
++
++[target.'cfg(unix)'.dev-dependencies.brand_new]
++version = "1.0"
+""", 'dependency'),
+
+    ("dependency: a dependency whose features name a path is still read", """\
+diff --git a/kernel/Cargo.toml b/kernel/Cargo.toml
+--- a/kernel/Cargo.toml
++++ b/kernel/Cargo.toml
+@@ -1,2 +1,5 @@
+ [dependencies]
++pathfinder = { version = "1.0", features = ["xpath"] }
 """, 'dependency'),
 
     ("format-crate: a MAGIC constant change in a classified crate fires", """\
@@ -2917,6 +3094,7 @@ def selftest():
             bad.append(f"ask {line!r}: wanted {want!r} in {got!r}")
     # pinned_dependencies: a full-commit first-party pin counts; a branch pin or a third party does not.
     got = pinned_dependencies([
+        '[dependencies]\n'
         'a = { version = "0.1.0", git = "https://github.com/partsfoundry/a", rev = "' + 'a' * 40 + '" }\n'
         'b = { git = "https://github.com/partsfoundry/b", branch = "main" }\n'
         'c = { git = "https://github.com/other/c", rev = "' + 'c' * 40 + '" }\n'])
@@ -2924,6 +3102,13 @@ def selftest():
     print(f"  {'ok  ' if ok else 'FAIL'}  pins: only a first-party git dependency at a full commit is read")
     if not ok:
         bad.append(f"pinned_dependencies: {got!r}")
+    # pinned_dependencies reads a pin written as a table of its own, as cargo does.
+    got = pinned_dependencies(['[dependencies.a]\ngit = "https://github.com/partsfoundry/a"\n'
+                               'rev = "' + 'a' * 40 + '"\n'])
+    ok = got == {'a': [('https://github.com/partsfoundry/a', 'a' * 40)]}
+    print(f"  {'ok  ' if ok else 'FAIL'}  pins: a pin in a table of its own is read")
+    if not ok:
+        bad.append(f"pinned_dependencies table: {got!r}")
     # _fetch_crate_constants over a real repository: the package found by name in a subdirectory,
     # a wrong name or a bad revision refused.
     import tempfile
