@@ -850,18 +850,30 @@ fn answered_by<'a>(
 /// written to `target/packages`, where the check's package peer serves them and the disk's seed
 /// reads them. They are what the check installs at the prompt (`greeting`, `duet`, `dialer` and
 /// the rest), so none enters the archive; the image's catalog only vouches for them, as the tree's
-/// image does. `used` is the catalog of the packages the image was composed from, and the two
-/// together must fit the page `jig` is handed.
-fn test_recipe_catalog(arch: &str, used: &str) -> Result<String, String> {
-    let recipes = crate::package::image_catalog(arch)?;
-    let total = used.len() + recipes.len();
-    if total >= 4096 {
+/// image does. [`catalog_fits_a_page`] then holds the whole catalog to the page `jig` is handed.
+fn test_recipe_catalog(arch: &str) -> Result<String, String> {
+    crate::package::image_catalog(arch)
+}
+
+/// **The size bound on a composed catalog**: `jig` is handed the catalog in one 4096-byte page,
+/// with a zero byte after the text, so the text must be strictly shorter than the page. Checked on
+/// every composed catalog, release or test, because the image that ships is the one it guards.
+const CATALOG_PAGE_BYTES: usize = 4096;
+
+/// **Refuse a composed catalog that does not fit the page `jig` is handed**
+/// ([`CATALOG_PAGE_BYTES`]), naming its size, rather than build an image whose `jig` will not
+/// spawn.
+///
+/// Name: provisional, minted 2026-12-02 (UTC) by milestone/909-swish-check-on-composed-image.
+fn catalog_fits_a_page(arch: &str, catalog: &str) -> Result<(), String> {
+    if catalog.len() >= CATALOG_PAGE_BYTES {
         return Err(format!(
-            "the composed {arch} test catalog is {total} bytes, and jig is handed it in one \
-             4096-byte page"
+            "the composed {arch} catalog is {} bytes, and jig is handed it in one \
+             {CATALOG_PAGE_BYTES}-byte page",
+            catalog.len()
         ));
     }
-    Ok(recipes)
+    Ok(())
 }
 
 /// **Compose the archive's entries from packages**: for every program the definition names, the
@@ -970,8 +982,9 @@ fn compose(
         text.push_str(&format!("{stem} {}\n", used[stem]));
     }
     if test {
-        text.push_str(&test_recipe_catalog(arch, &text)?);
+        text.push_str(&test_recipe_catalog(arch)?);
     }
+    catalog_fits_a_page(arch, &text)?;
     Ok(Composed {
         progenitor,
         blobs,
@@ -1872,6 +1885,18 @@ programs = ["progenitor", "swish", "jig"]
             parse_base_packages_arguments(vec!["aarch64".into(), "riscv64".into()]).unwrap_err(),
             "one architecture only, not also riscv64"
         );
+    }
+
+    #[test]
+    fn a_composed_catalog_must_be_shorter_than_the_page_jig_is_handed() {
+        let line = format!("pkg-0.1.0-aarch64 sha256:{}\n", "0".repeat(64));
+        let just_under = "x".repeat(CATALOG_PAGE_BYTES - 1);
+        let full_page = "x".repeat(CATALOG_PAGE_BYTES);
+        assert!(catalog_fits_a_page("aarch64", &line).is_ok());
+        assert!(catalog_fits_a_page("aarch64", &just_under).is_ok());
+        // The zero byte after the text needs the last byte of the page.
+        let refused = catalog_fits_a_page("aarch64", &full_page).unwrap_err();
+        assert!(refused.contains("4096 bytes"), "{refused}");
     }
 
     #[test]
