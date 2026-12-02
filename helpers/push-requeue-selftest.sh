@@ -446,6 +446,7 @@ state false false "" false
 run "lint override, comment fails" nonzero "could not post" -- env ARM_STACK_LINT="$tmp/lint-red" STUB_COMMENT_FAIL=1 "$root/helpers/arm.sh" 42 --despite-lint "why"
 check "lint override, comment fails: merge never called" sh -c "! grep -q 'pr merge' '$tmp/log'"
 state false false "" false
+printf '#!/bin/sh\necho "queue-conflicts: #42 CONFLICTS with the queue."\nexit 1\n' >"$tmp/check-conflict"; chmod +x "$tmp/check-conflict"
 run "stack lint could not tell: refused, and says why" nonzero "NOT ARMED. the lint over the queue could not tell (exit 2)" -- env ARM_STACK_LINT="$tmp/lint-unknown" "$root/helpers/arm.sh" 42
 check "stack lint could not tell: merge never called" sh -c "! grep -q 'pr merge' '$tmp/log'"
 state false false "" false
@@ -453,6 +454,10 @@ run "stack lint could not tell: --despite-lint does not cover it" nonzero "does 
 check "stack lint could not tell, despite: merge never called" sh -c "! grep -q 'pr merge' '$tmp/log'"
 state false false "" false
 run "stack lint missing (127): refused too" nonzero "NOT ARMED. the lint over the queue could not tell (exit 127)" -- env ARM_STACK_LINT="$tmp/lint-missing" "$root/helpers/arm.sh" 42
+check "stack lint missing: merge never called" sh -c "! grep -q 'pr merge' '$tmp/log'"
+state false false "" false
+run "armed over a conflict: the lint is skipped, not refused" 0 "lint over the queue is skipped" -- env ARM_QUEUE_CHECK="$tmp/check-conflict" ARM_STACK_LINT="$tmp/lint-unknown" "$root/helpers/arm.sh" 42 --despite-conflict "the entry ahead is leaving"
+check "armed over a conflict: merge called" logged "pr merge 42"
 state true false "" false
 run "requeue onto a red stack is not re-armed" nonzero "NOT re-armed" -- env ARM_STACK_LINT="$tmp/lint-red" "$root/script/push" --requeue
 state false false "" false
