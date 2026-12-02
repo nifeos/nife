@@ -6,8 +6,9 @@
 #
 # relibc generates each header from its module's Rust with cbindgen, one `cbindgen.toml` per
 # module plus `cbindgen.globdefs.toml` (relibc's Makefile, `headers` target). This is that loop,
-# unchanged apart from the paths. The headers that are not generated (`stdint.h`, `features.h`,
-# `sys/param.h` and the rest) are relibc's `include/` as seeded, and this leaves them alone.
+# unchanged apart from the paths. The headers that are not generated (`features.h`, `sys/param.h`
+# and the rest) are relibc's `include/` as seeded, `stdint.h` is OpenBSD's (vendor/README.md), and
+# this leaves them all alone.
 #
 # It needs cbindgen 0.29.0 on PATH (`cargo install cbindgen --version 0.29.0 --locked`), the version
 # the committed headers came from. cbindgen is a tool run by hand, not a build dependency: no build
