@@ -222,7 +222,7 @@ pub fn phys_to_virt(pa: u64) -> u64 {
 }
 
 /// **Whether the direct map reaches the physical range `lo..hi`.** When it does not, this prints
-/// one line naming `what` and saying the boot goes on without it, and returns false.
+/// one line naming `what` and saying it is left out, and returns false.
 ///
 /// Every range the loader or the firmware hands this kernel passes here before anything records it
 /// or maps it, because past [`DIRECT_MAP_BYTES`] the kernel has no address for it: the initial
@@ -245,7 +245,7 @@ pub(crate) fn direct_map_reaches(what: &str, lo: u64, hi: u64) -> bool {
         return true;
     }
     crate::println!(
-        "  {what:<17}: {lo:#x}..{hi:#x} lies past the direct map's {} GiB; booting without it",
+        "  {what:<17}: {lo:#x}..{hi:#x} lies past the direct map's {} GiB; left out",
         DIRECT_MAP_BYTES >> 30,
     );
     false
