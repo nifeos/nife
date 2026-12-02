@@ -456,10 +456,10 @@ impl Handoff {
             .filter(|bytes| *bytes >= 512)
     }
 
-    /// **The Base Address Register 0 (BAR0) offset of queue `queue_id`'s `role` doorbell**, by
-    /// [`Capabilities::doorbell`]'s arithmetic at this handoff's stride. The data plane is not
-    /// mapped the page that holds `CAP`, so this rebuilds the one field of it that arithmetic
-    /// reads, the Doorbell Stride in bits 35:32 (NVMe 1.4 section 3.1.1), from
+    /// **Where queue `queue_id`'s `role` doorbell sits in Base Address Register 0 (BAR0)**, in bytes
+    /// from its start, by [`Capabilities::doorbell`]'s arithmetic at this handoff's stride. The data
+    /// plane is not mapped the page that holds `CAP`, so this rebuilds the one field of it that
+    /// arithmetic reads, the Doorbell Stride (`CAP.DSTRD`, NVMe 1.4 section 3.1.1), from
     /// [`Handoff::dstrd`].
     ///
     /// Name: provisional, minted 2026-12-02 (UTC) by lane/pin-nvme-pre-6.
