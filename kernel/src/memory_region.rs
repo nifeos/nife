@@ -378,7 +378,7 @@ pub fn region_bounds(region: u64) -> Option<(u64, u64)> {
 /// (`sched::reclaim_region`): reap the objects with `IPC_TABLES`, unpin, then [`destroy`].
 ///
 /// Separate from [`destroy`], which reaps no objects and refuses a pinned region. The reap
-/// (`reap_region_objects` under `IPC_TABLES`, then the address-space sweep) releases both before
+/// (`reap_region_objects` under `IPC_TABLES`, then the address-space sweep) drops its locks before
 /// the pin clears; [`destroy`] takes `IPC_TABLES` again for its revoke (`revoke::revoke_region`),
 /// so it must never run under `IPC_TABLES`. See nifeos/record:notes/memory-regions.md.
 pub fn unpin(region: u64) {
