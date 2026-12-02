@@ -2,7 +2,8 @@
 //! it uses, as a library module so a host test can run it over a recording device
 //! (`virtio_specification` in this crate's tests). The `net_stack` program's transport
 //! (`virtual_io_net_transport.rs`) holds the live device and the DMA page; it calls
-//! [`bring_up_device`] and reads these values.
+//! [`bring_up_device`] and reads these values. The configuration registers past `Status` are here
+//! too, for the block driver and the direct transport, which share them.
 //!
 //! Name: provisional, minted 2026-11-29 (UTC) by lane milestone/1113-virtio-register-map-test.
 
@@ -50,6 +51,25 @@ pub const INTERRUPT_ACKNOWLEDGE_REGISTER: u64 = 0x064;
 ///
 /// Name: provisional, minted 2026-11-29 (UTC) by lane milestone/1113-virtio-register-map-test.
 pub const STATUS_REGISTER: u64 = 0x070;
+
+/// (`ConfigGeneration`, virtio 1.2 section 4.2.2) The configuration generation: the device changes
+/// it whenever the device-specific configuration changes, so a multi-word configuration read is
+/// consistent when it reads the same value before and after. Name: provisional.
+///
+/// BUGS: the kernel's mediated Peripheral Component Interconnect (PCI) transport answers 0 for
+/// this offset (`kernel/src/virtual_io.rs`), so on that grant the bracket in the block driver's `capacity_sectors`
+/// always holds and checks nothing. The mmio transport and the direct grant
+/// (`virtual_io_direct_transport`) read the device's real generation.
+#[doc(alias = "ConfigGeneration")]
+pub const CONFIGURATION_GENERATION_REGISTER: u64 = 0x0fc;
+
+/// (`Config`) The virtio-mmio device configuration window; virtio-blk's capacity (u64, in 512-byte
+/// sectors) is at its start. Reads are DMA-safe, so the kernel's `READ_REGISTER` permits this
+/// offset.
+///
+/// Name: provisional, minted 2026-11-22 (UTC) by lane 1113-finish-review.
+#[doc(alias = "Config")]
+pub const DEVICE_CONFIGURATION_REGISTER: u64 = 0x100;
 
 /// The device status bit `ACKNOWLEDGE` (virtio 1.2 section 2.1).
 ///
