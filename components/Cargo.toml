@@ -675,7 +675,7 @@ driver_process_contract = { version = "0.1.0", path = "../crates/driver_process_
 startup_page_contract = { version = "0.1.0", path = "../crates/startup_page_contract" }
 # radon's SD/MMC driver (milestone 53): designware_mobile_storage.rs is its register window and
 # serve loop over it.
-designware_mobile_storage = { version = "0.1.0-pre.4", git = "https://github.com/partsfoundry/designware_mobile_storage", rev = "054a2985b7382ad928ff8e099e002a94d7afd8f0" }
+designware_mobile_storage = { version = "0.1.0-pre.5", git = "https://github.com/partsfoundry/designware_mobile_storage", rev = "ec73e8973320ae193472753226b20d1d1f3caea8" }
 # The JH7110 facts `designware_ethernet_control` needs and the driver crate does not hold: the
 # board's bus configuration and the always-on syscon's interface-select field.
 machine_discovery = { version = "0.1.0", path = "../crates/machine_discovery" }

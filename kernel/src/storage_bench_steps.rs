@@ -361,6 +361,8 @@ pub const fn scratch_pattern_byte(logical_block_address: u64, i: usize) -> u8 {
 pub enum ScratchWriteVerdict {
     /// No MBR, a GPT disk, or no gap before the first partition: nothing was written.
     Refused,
+    /// A buffer is shorter than the scratch range: nothing was read or written.
+    BufferTooShort,
     /// The pattern was written, read back intact, and the original contents written back and read
     /// back intact: `(first sector, count, the original was all zero)`.
     Verified(u32, u32, bool),
@@ -394,10 +396,9 @@ pub fn run_scratch_write_test<R: RegisterWindowAndClock, D: DirectMemoryAccessRe
     let blocks = count as usize;
     let original = original.as_chunks_mut::<BLOCK_BYTES>().0;
     let scratch = scratch.as_chunks_mut::<BLOCK_BYTES>().0;
-    // A buffer too short for the range is refused before any command goes out, as the crate
-    // refuses a block range the card cannot hold.
+    // Refused before any command goes out.
     if original.len() < blocks || scratch.len() < blocks {
-        return ScratchWriteVerdict::Failed(0, BlockTransferError::Range);
+        return ScratchWriteVerdict::BufferTooShort;
     }
     let logical_block_address = u64::from(first);
     let (original, scratch) = (&mut original[..blocks], &mut scratch[..blocks]);
@@ -679,12 +680,12 @@ mod tests {
         write!(
             t,
             "{}",
-            ReadOnlyProbeFailure::Read(7, BlockTransferError::Range)
+            ReadOnlyProbeFailure::Read(7, BlockTransferError::NoBlocks)
         )
         .unwrap();
         assert_eq!(
             &t.0[..t.1],
-            b"reading block 7 failed: the buffer holds no block, or the block range runs past what the card can address".as_slice()
+            b"reading block 7 failed: the buffer holds no block".as_slice()
         );
     }
     /// Sectors on the fake card: a 4 KiB card. The partition starts at sector 4, so the scratch
@@ -1093,12 +1094,11 @@ mod tests {
         });
     }
 
-    /// A buffer shorter than the range is refused as phase 0 before any command goes out, for
+    /// A buffer shorter than the range is refused before any command goes out, for
     /// either buffer; a longer one is fine.
     #[test_case]
     fn the_write_test_refuses_buffers_too_small_for_its_range_before_touching_the_card() {
         with_buffers(|b| {
-            let short = BlockTransferError::Range;
             for (original_len, scratch_len) in
                 [(GAP_BYTES - BLOCK_BYTES, GAP_BYTES), (GAP_BYTES, 0)]
             {
@@ -1111,7 +1111,7 @@ mod tests {
                     &mut b.original[..original_len],
                     &mut b.scratch[..scratch_len],
                 );
-                assert_eq!(verdict, ScratchWriteVerdict::Failed(0, short));
+                assert_eq!(verdict, ScratchWriteVerdict::BufferTooShort);
                 let fake = host.into_registers();
                 assert_eq!(fake.commands, 0);
                 assert!(fake.is_untouched(false));
