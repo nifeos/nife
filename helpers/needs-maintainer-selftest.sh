@@ -277,13 +277,25 @@ expect "stuck-head.jq read a listing that omits workflow_runs as a group with no
 	"$(printf '%s' '{"total_count":0}' | jq -c --arg since 2026-12-02T17:14:00Z -f "$here/stuck-head.jq")" ""
 expect "stuck-head.jq reported an unfinished group because of its commit date" \
 	"$(jq '.workflow_runs[0].status = "in_progress"' "$fx/stuck-head-runs-1824.json" | jq -c --arg since 2026-12-02T17:14:00Z -f "$here/stuck-head.jq")" ""
-nr_fx=$(mktemp)
-jq -c '.data.repository.mergeQueue.entries.nodes[0].stuckHead = {completedAt: "2026-10-07T17:01:00Z", runs: [], noRuns: true}' "$fx/stuck-head.json" >"$nr_fx"
-nr_got=$(jq -c --arg l needs-maintainer --argjson now "$(jq -n '"2026-10-07T19:30:00Z" | fromdateiso8601')" \
-	"$program"'[ nm_decide($l; $now; 30; {}) | select(.number == 1824) | .causes[0] | [.cause, .noRuns] ]' \
-	"$nr_fx")
-rm -f "$nr_fx"
-expect "a group with no runs was not reported as stuck, or was re-queued" "$nr_got" '[["stuck-head",true]]'
+nr_decide() { # <jq edit of the fixture>: the 1824 entry's causes, as [cause, noRuns] pairs
+	nr_fx=$(mktemp)
+	jq -c '.data.repository.mergeQueue.entries.nodes[0].stuckHead = {completedAt: "2026-10-07T17:01:00Z", runs: [], noRuns: true}
+		| '"$1" "$fx/stuck-head.json" >"$nr_fx"
+	jq -c --arg l needs-maintainer --argjson now "$(jq -n '"2026-10-07T19:30:00Z" | fromdateiso8601')" \
+		"${2:-$program}"'[ nm_decide($l; $now; 30; {}) | select(.number == 1824) | .causes[0] | [.cause, .noRuns] ]' "$nr_fx"
+	rm -f "$nr_fx"
+}
+# calef, #1833, 2026-12-02 UTC, option C: re-queued at the head of the queue, the first time only.
+expect "an empty group at the head was not re-queued" "$(nr_decide .)" '[["stuck-head-requeue",true]]'
+expect "an empty group further back was acted on" "$(nr_decide '.data.repository.mergeQueue.entries.nodes[0].position = 2')" '[]'
+expect "a second stall of an empty group was re-queued again" \
+	"$(nr_decide '.data.repository.pullRequests.nodes += [(.data.repository.pullRequests.nodes[0] | .number = 1824 | .comments = {nodes: [{body: "<!-- needs-maintainer:stuck-head-requeue:g -->"}]})]')" \
+	'[["stuck-head",true]]'
+# Falsification: without the position test an empty group further back is acted on.
+nr_mut=$(printf '%s' "$program" | sed 's/ or \.position == 1)/ or true)/')
+[ "$nr_mut" != "$program" ] || { echo "$me: the position test of an empty group is not where the falsification looks." >&2; exit 1; }
+[ "$(nr_decide '.data.repository.mergeQueue.entries.nodes[0].position = 2' "$nr_mut")" != '[]' ] ||
+	{ echo "$me: removing the head-of-queue test changed nothing, so the selftest does not test it." >&2; exit 1; }
 stuck_want='["1824:requeue:stuck-head-requeue","1853:clear","1860:label:stuck-head"]'
 stuck_decide() {
 	jq -c --arg l needs-maintainer --argjson now "$(jq -n '"2026-10-07T19:30:00Z" | fromdateiso8601')" \

@@ -52,6 +52,7 @@ case "$*" in
 *"actions/runs?head_sha=FULL"*) answer "$S/runs-full.json" ;;
 *"actions/runs?head_sha="*) answer "$S/runs-${STUB_RUNS:-empty}.json" ;;
 *check-runs*) answer "$S/checks-${STUB_CHECKS:-0}.json" ;;
+*graphql*) answer "$S/queue-now.json" ;;
 *issues/*/comments*) answer "$S/comments.json" ;;
 *) echo "stub gh: unexpected $*" >&2; exit 1 ;;
 esac
@@ -139,6 +140,34 @@ calls=$(cat "$tmp/calls")
 printf 'x' >"$S/fail"
 [ "$(scan "$tmp/scan.sh")" = '{}' ] || { echo "$me: an unreadable listing was not skipped" >&2; exit 1; }
 rm "$S/fail"
+
+# The re-read just before a re-queue (entry_still_empty_head): head of the queue, same group, still empty.
+extract entry_still_empty_head "$here/merge-drain.sh" "$tmp/reread.sh"
+qnow() { # <position> <state> <group> <pr>
+	printf '{"data":{"repository":{"mergeQueue":{"entries":{"nodes":[{"position":%s,"state":"%s","headCommit":{"oid":"%s"},"pullRequest":{"number":%s}}]}}}}}' "$1" "$2" "$3" "$4" >"$S/queue-now.json"
+}
+reread() { # <script> -> status
+	PATH="$tmp/bin:$PATH" REPO=nifeos/nife sh -c '. "$1"; entry_still_empty_head 7 EMPTYA' sh "$1" >/dev/null 2>&1 && echo 0 || echo 1
+}
+reread_checks() {
+	qnow 1 AWAITING_CHECKS EMPTYA 7; [ "$(reread "$1")" = 0 ] || { echo "$me: the re-read refused an empty group at the head" >&2; return 1; }
+	qnow 2 AWAITING_CHECKS EMPTYA 7; [ "$(reread "$1")" = 1 ] || { echo "$me: the re-read allowed an entry that is not at the head" >&2; return 1; }
+	qnow 1 AWAITING_CHECKS OTHER 7; [ "$(reread "$1")" = 1 ] || { echo "$me: the re-read allowed a different group" >&2; return 1; }
+	qnow 1 AWAITING_CHECKS EMPTYA 8; [ "$(reread "$1")" = 1 ] || { echo "$me: the re-read allowed another pull request" >&2; return 1; }
+	qnow 1 QUEUED EMPTYA 7; [ "$(reread "$1")" = 1 ] || { echo "$me: the re-read allowed a queued entry" >&2; return 1; }
+	qnow 1 AWAITING_CHECKS EMPTYA 7; STUB_CHECKS=1 reread_one "$1" || return 1
+	touch "$S/fail"; [ "$(reread "$1")" = 1 ] || { rm "$S/fail"; echo "$me: the re-read allowed an unreadable queue" >&2; return 1; }; rm "$S/fail"
+}
+reread_one() { [ "$(STUB_CHECKS=1 reread "$1")" = 1 ] || { echo "$me: the re-read allowed a group with a check run" >&2; return 1; }; }
+reread_checks "$tmp/reread.sh" || exit 1
+for m in 's/\.position == 1 and //' 's/ and \.headCommit\.oid == \$g//' 's/ and \.pullRequest\.number == \$n//' 's/ and \.state == "AWAITING_CHECKS"//' 's/check-runs?per_page=1" --jq \.total_count 2>\/dev\/null)" = 0 \]/check-runs?per_page=1" --jq .total_count 2>\/dev\/null)" != 7 ]/'; do
+	sed "$m" "$tmp/reread.sh" >"$tmp/reread-mut.sh"
+	! cmp -s "$tmp/reread.sh" "$tmp/reread-mut.sh" || { echo "$me: the re-read falsification '$m' finds no line" >&2; exit 1; }
+	if ( reread_checks "$tmp/reread-mut.sh" ) >/dev/null 2>&1; then
+		echo "$me: the re-read falsification '$m' changed no result" >&2
+		exit 1
+	fi
+done
 
 # Falsification.
 mutate() { # <name> <function> <script> <sed> <check command...>
