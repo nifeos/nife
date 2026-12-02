@@ -2323,8 +2323,9 @@ jobs:
   # move an outcome with no change in the tree; the step prints the version it booted. It builds its
   # own copy of the corpus. Measured at 21 seconds on a developer machine, corpus included.
   # Its QEMU is the pinned one from the cache, and busybox-static, cpio and zstd are on the hosted
-  # image, so no large download depends on an Ubuntu mirror: installing `qemu-system-x86` with apt
-  # took 672 of the job's 971 seconds when the mirror was slow (run 46914396298).
+  # image, so on a cache hit it downloads nothing large from an Ubuntu mirror. The packaged
+  # `qemu-system-x86` is 46.6 MB with what it recommends, and a slow mirror takes 672 seconds to
+  # send that (run 46914396298). A cache miss builds QEMU, whose build packages do come from apt.
   #
   # The crash sweeps of milestones 190 and 997, on the x86_64 leg only: `ext4_oracle_crash` records
   # a workload through `rsext4`, then cuts, tears, reorders within each flush interval and drops its
