@@ -318,7 +318,7 @@ pub fn current_capability_slots() -> (usize, usize) {
 /// Context: takes the running thread's own table lock.
 ///
 /// Name: provisional, minted 2026-12-02 (UTC) by lane pin-capability-table-pre-1.
-#[cfg(any(test, feature = "system_tests"))]
+#[cfg(feature = "system_tests")]
 pub fn with_current_capability_table<R>(
     read: impl FnOnce(&crate::capability_object::CapabilityTable) -> R,
 ) -> Option<R> {
