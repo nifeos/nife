@@ -229,7 +229,7 @@ def crate_of(path):
     return path.split('::', 1)[0]
 
 
-def id_problems(found, rows, built):
+def id_problems(found, rows, built, folded=FOLDED):
     """`found` maps each interface path in the tree to its `INTERFACE_ID` text; `rows` is the
     table; `built` is the crates the tree builds. Every number names one interface, once, and the
     tree and the table agree on every crate the tree builds."""
@@ -238,7 +238,7 @@ def id_problems(found, rows, built):
     for n in sorted({n for n in numbers if numbers.count(n) > 1}):
         out.append(f'the table assigns {n} more than once')
     assigned = {path: n for n, path, retired in rows if not retired}
-    other = {**FOLDED, **{crate: path for path, crate in FOLDED.items()}}
+    other = {**folded, **{crate: path for path, crate in folded.items()}}
     for path in list(other):
         if path in assigned:
             assigned.setdefault(other[path], assigned[path])
@@ -267,7 +267,7 @@ def id_problems(found, rows, built):
     return out
 
 
-def stale_rows(rows, built):
+def stale_rows(rows, built, folded=FOLDED):
     """The table's live rows whose crate the tree no longer builds: each the record should mark
     retired, now that this tree has dropped it. And each `FOLDED` entry whose work is done: the
     tree no longer builds the old crate and the table's row names the module."""
@@ -275,10 +275,10 @@ def stale_rows(rows, built):
     return [f'the table assigns {n} to {path}, which this tree no longer builds; mark the row '
             f'retired in nifeos/record:{TABLE}'
             for n, path, retired in rows
-            if not retired and crate_of(path) not in built and path not in FOLDED.values()] + [
+            if not retired and crate_of(path) not in built and path not in folded.values()] + [
         f'FOLDED maps {path} to {crate}, which this tree no longer builds, and the table names '
         f'{path}; remove the entry from helpers/interface_declarations_check.py'
-        for path, crate in sorted(FOLDED.items()) if crate not in built and path in live]
+        for path, crate in sorted(folded.items()) if crate not in built and path in live]
 
 
 def module_path(crate, src, file):
@@ -629,28 +629,24 @@ def selftest():
     # A fold keeps the number: module and old crate share it while both exist, either name
     # matches the row, and the old crate's row is not reported for retiring. The map here is the
     # test's own, so the cases hold as entries leave the real one.
-    kept = dict(FOLDED)
-    FOLDED.clear()
-    FOLDED.update({'moho_abi::block_roster': 'block_roster_contract',
-                   'moho_abi::program_argument': 'program_argument_contract'})
+    mapped = {'moho_abi::block_roster': 'block_roster_contract',
+              'moho_abi::program_argument': 'program_argument_contract'}
     folded = [(1, 'moho_abi', False), (5, 'block_roster_contract', False),
               (18, 'moho_abi::program_argument', False)]
     both = {'moho_abi': '1', 'moho_abi::block_roster': '5', 'block_roster_contract': '5',
             'moho_abi::program_argument': '18', 'program_argument_contract': '18'}
     assert id_problems(both, folded, {'moho_abi', 'block_roster_contract',
-                                      'program_argument_contract'}) == []
+                                      'program_argument_contract'}, mapped) == []
     assert id_problems({'moho_abi': '1', 'moho_abi::block_roster': '5',
-                        'moho_abi::program_argument': '18'}, folded, {'moho_abi'}) == []
-    assert stale_rows(folded, {'moho_abi', 'program_argument_contract'}) == []
-    assert stale_rows(folded, {'moho_abi'}) == [
+                        'moho_abi::program_argument': '18'}, folded, {'moho_abi'}, mapped) == []
+    assert stale_rows(folded, {'moho_abi', 'program_argument_contract'}, mapped) == []
+    assert stale_rows(folded, {'moho_abi'}, mapped) == [
         'FOLDED maps moho_abi::program_argument to program_argument_contract, which this tree no '
         'longer builds, and the table names moho_abi::program_argument; remove the entry from '
         'helpers/interface_declarations_check.py']
     assert any('declared by block_roster_contract, clock, moho_abi::block_roster' in g for g in
                id_problems({**both, 'clock': '5'}, folded + [(30, 'clock', False)],
-                           {'moho_abi', 'clock'}))
-    FOLDED.clear()
-    FOLDED.update(kept)
+                           {'moho_abi', 'clock'}, mapped))
 
     with_test_macro = ('#[cfg(test)]\nmacro_rules! m { () => {} }\n'
                        'pub const INTERFACE_ID: u64 = 1;\n'
