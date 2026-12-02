@@ -220,12 +220,12 @@ pub(super) const NET_STACK_ROLE_SERVER: u64 = 0;
 /// through the console's two-endpoint protocol.
 pub(super) const LINE_EDITOR_MODE_CONSOLE: u64 = 0;
 /// `line_editor.rs`'s own `MODE_DISPLAY`: the `graphical_terminal` session's wiring, prints through
-/// `display_terminal`'s `OPERATION_WRITE`/one-`CALL` contract instead.
+/// `display_terminal`'s `Operation::WRITE`/one-`CALL` contract instead.
 pub(super) const LINE_EDITOR_MODE_DISPLAY: u64 = 1;
 
 // The VAs each program hardcodes; they must match console.rs / input.rs / line_editor.rs / swish.rs.
 pub(super) const CON_SHARED_VA: u64 = moho_abi::layout::PAIR_PAGES.page(0x0060_0000).start(); // console reads text here; line_editor writes it
-/// Where the console maps the page `display_terminal` reads an `OPERATION_WRITE`'s bytes from, when a
+/// Where the console maps the page `display_terminal` reads an `Operation::WRITE`'s bytes from, when a
 /// screen was wired beside the UART. Must match `components/src/console.rs`'s `SCREEN_OUT_VA`.
 pub(super) const CON_SCREEN_OUT_VA: u64 = moho_abi::layout::PAIR_PAGES.page(0x0068_0000).start();
 /// `console.rs`'s own `MODE_SCREEN`: [`LINE_EDITOR_MODE_CONSOLE`]'s reasoning, one program over.

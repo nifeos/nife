@@ -836,7 +836,7 @@ pub(super) struct FileIn {
 
 impl FileIn {
     /// **Stream the file over the sink contract**, which is the whole of `<`: the head stage
-    /// receives `OPERATION_BYTES` until `Operation::END_OF_STREAM` on a rendezvous, as from a `|`.
+    /// receives `Operation::BYTES` until `Operation::END_OF_STREAM` on a rendezvous, as from a `|`.
     fn stream_into(&mut self, pipe: u64) {
         let mut w = SinkWriter::new(pipe);
         let mut off = 0u64;

@@ -321,7 +321,7 @@ fn shell_grants(
 
 /// **Serve the terminal until the shell says it is finished**, collecting everything it printed.
 ///
-/// One `OPERATION_WRITE` at a time, replied the way the real line discipline replies (the byte
+/// One `Operation::WRITE` at a time, replied the way the real line discipline replies (the byte
 /// count), because the shell blocks on that reply and a test that answered differently would be
 /// testing a terminal nobody has.
 pub fn transcript(w: &Wiring, sentinel: &[u8], out: &mut [u8]) -> usize {
@@ -336,7 +336,7 @@ pub fn transcript(w: &Wiring, sentinel: &[u8], out: &mut [u8]) -> usize {
             panic!("the shell sent the terminal something that was not a CALL");
         };
         let n = terminal_contract::len(w0);
-        if terminal_contract::operation(w0) == terminal_contract::OPERATION_WRITE {
+        if terminal_contract::operation(w0) == terminal_contract::Operation::WRITE {
             let mut buf = TRANSCRIPT.lock();
             let at = WRITTEN.load(Ordering::SeqCst);
             let n = n.min(buf.len().saturating_sub(at));

@@ -314,7 +314,7 @@ fn a_bitmap_font_and_a_vt_engine_put_readable_text_on_the_scanout() {
 
     // Scroll past the grid's height (the paint path, 2026-09-30). The fast path moves pixel rows
     // rather than re-rendering them, and this comparison is the witness that a moved picture is the
-    // right one. One `OPERATION_WRITE` per line scrolls once per present; then the tail, several
+    // right one. One `Operation::WRITE` per line scrolls once per present; then the tail, several
     // lines in one write, scrolls several times in one present.
     video_terminal::script::write_scroller(|bytes| w.print(bytes));
     video_terminal::script::feed_scroller(expect, None);

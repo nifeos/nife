@@ -7,7 +7,7 @@
 
 //! # Capability contract
 //!
-//! - slot 0: the terminal rendezvous (CALL: `OPERATION_WRITE` / `OPERATION_READLINE`).
+//! - slot 0: the terminal rendezvous (CALL: `Operation::WRITE` / `Operation::READ_LINE`).
 //! - slot 1: a spawn rendezvous (direct the progenitor to start a program; `program_table::spawn_protocol`).
 //! - slot 2: a result rendezvous (receive a spawned program's answer).
 //! - slot 3: an untyped budget, the memory it grants with `--mem`.

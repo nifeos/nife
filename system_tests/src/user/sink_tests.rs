@@ -399,11 +399,11 @@ fn a_destroyed_sink_ends_the_writer_and_an_absent_one_does_not() {
 
 /// The same indifferent writer, a third destination: the terminal (milestone 50's last remainder).
 ///
-/// The terminal's endpoint also carries `OPERATION_READLINE`, and `WRITE` on it is the right to
+/// The terminal's endpoint also carries `Operation::READ_LINE`, and `WRITE` on it is the right to
 /// `CALL`, so a child handed it as output would hold the keyboard. Its sink is a separate endpoint
 /// served by `terminal_sink_caretaker`, holding the sink `READ` and a terminal endpoint `WRITE`;
 /// the kernel serves the terminal contract on the far side here, so the transcript is asserted byte
-/// for byte through a real adapter speaking `terminal_contract::OPERATION_PRINT`. The writer holds
+/// for byte through a real adapter speaking `terminal_contract::Operation::PRINT`. The writer holds
 /// one capability, to the adapter, so it cannot read a line. See nifeos/record:notes/sink-protocol.md, "The
 /// terminal's sink adapter, and the wall it hit".
 #[test_case]
@@ -442,7 +442,7 @@ fn the_terminal_is_a_sink_like_any_other_and_the_writer_cannot_tell() {
 
     let report = spawn_writer(writer, Some(sink_ep), 1, endpoints);
 
-    // The terminal, played by this test. `OPERATION_PRINT` carries up to eight bytes in its second word,
+    // The terminal, played by this test. `Operation::PRINT` carries up to eight bytes in its second word,
     // which is the terminal contract's request shape (a served request arrives with the reply
     // capability and two data words), so a sixteen-byte sink message arrives as two calls.
     let mut got = [0u8; fixture::TRANSCRIPT.len()];
@@ -459,7 +459,7 @@ fn the_terminal_is_a_sink_like_any_other_and_the_writer_cannot_tell() {
         };
         assert_eq!(
             terminal_contract::operation(w0),
-            terminal_contract::OPERATION_PRINT,
+            terminal_contract::Operation::PRINT,
             "the adapter sent the terminal something other than a print",
         );
         let len = terminal_contract::len(w0).min(8);

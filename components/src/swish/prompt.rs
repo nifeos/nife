@@ -156,7 +156,7 @@ pub(super) fn apropos(nav: &mut Nav, term: &[u8]) -> Say {
     Say::Nothing
 }
 
-/// Read a command line with the terminal's own editor: stage the prompt, CALL `OPERATION_READLINE`, and
+/// Read a command line with the terminal's own editor: stage the prompt, CALL `Operation::READ_LINE`, and
 /// block until the terminal has a line. Kept for a terminal that refuses raw mode, where the shell
 /// cannot edit its own line; [`edit_line`] is the path every real boot takes.
 fn read_line(prompt: &[u8], out: &mut [u8]) -> (usize, u64) {
@@ -164,10 +164,11 @@ fn read_line(prompt: &[u8], out: &mut [u8]) -> (usize, u64) {
     let (len, flags) = loop {
         let r = call(
             TERM,
-            proto::req(proto::OPERATION_READLINE, prompt.len() as u64),
+            proto::request(proto::Operation::READ_LINE, prompt.len())
+                .expect("a count the operation takes"),
             0,
         );
-        // The terminal is being replaced and handed this read back (FLAG_RETRY, milestone 23 (a capability-routed component OS with live replacement)).
+        // The terminal is being replaced and handed this read back (ReplyFlags::RETRY, milestone 23 (a capability-routed component OS with live replacement)).
         // Ask again, unchanged: whichever terminal answers resumes the line where it was.
         if !proto::is_retry(r.0, r.1) {
             break r;
@@ -183,7 +184,7 @@ fn read_line(prompt: &[u8], out: &mut [u8]) -> (usize, u64) {
 // ---- the shell edits its own line (DECISIONS §227 (how Tab reaches the shell) option D) ----
 
 /// **The line editor, in this process** (milestone 47 (navigation and naming), §227 option D).
-/// The same sans-IO engine the terminal runs, fed from `OPERATION_READRAW`, so a Tab reaches the process
+/// The same sans-IO engine the terminal runs, fed from `Operation::READ_RAW`, so a Tab reaches the process
 /// that holds the authority completion needs. A `static` for `line_editor`'s own reason: the
 /// engine is a few KiB and this shell's stack has run out before (notes/pipes.md).
 static mut EDITOR: line_editor::LineEditor = line_editor::LineEditor::new();
@@ -201,21 +202,26 @@ static RAW: core::sync::atomic::AtomicBool = core::sync::atomic::AtomicBool::new
 /// Ask the terminal for raw mode, or leave it. `false` when the terminal refused, which a terminal
 /// without raw mode does; the caller then reads lines the old way.
 fn set_raw(on: bool) -> bool {
-    let (r, _) = call(TERM, proto::req(proto::OPERATION_RAWMODE, on as u64), 0);
+    let (r, _) = call(
+        TERM,
+        proto::request(proto::Operation::RAW_MODE, usize::from(on))
+            .expect("a count the operation takes"),
+        0,
+    );
     let ok = r == 0;
     RAW.store(on && ok, core::sync::atomic::Ordering::Relaxed);
     ok
 }
 
 /// Leave raw mode before a supervised job, so its `^C` is counted where [`watch`] polls for it.
-/// Switching discards whatever was typed ahead into the raw queue, which is `OPERATION_RAWMODE`'s contract.
+/// Switching discards whatever was typed ahead into the raw queue, which is `Operation::RAW_MODE`'s contract.
 pub(super) fn leave_raw() {
     if RAW.load(core::sync::atomic::Ordering::Relaxed) {
         set_raw(false);
     }
 }
 
-/// **Echo, staged in the output page and sent with `OPERATION_WRITE`.** The terminal translates `\n` to
+/// **Echo, staged in the output page and sent with `Operation::WRITE`.** The terminal translates `\n` to
 /// `\r\n` on output, and the engine already writes `\r\n`, so a `\r` right before a `\n` is dropped
 /// here rather than doubled there.
 struct Echo {
@@ -227,7 +233,8 @@ impl Echo {
         if self.used > 0 {
             call(
                 TERM,
-                proto::req(proto::OPERATION_WRITE, self.used as u64),
+                proto::request(proto::Operation::WRITE, self.used)
+                    .expect("a count the operation takes"),
                 0,
             );
             self.used = 0;
@@ -251,7 +258,7 @@ impl line_editor::Sink for Echo {
 }
 
 /// **Read a command line, editing it here.** Same answer shape as [`read_line`]: the length and
-/// the `FLAG_EOF` / `FLAG_INTERRUPTED` a terminal would have replied with. `^C` arrives as a byte
+/// the `ReplyFlags::EOF` / `ReplyFlags::INTERRUPTED` a terminal would have replied with. `^C` arrives as a byte
 /// and the engine discards the line, exactly as the terminal's copy did.
 pub(super) fn edit_line(nav: &mut Nav, prompt: &[u8], out: &mut [u8]) -> (usize, u64) {
     if !RAW.load(core::sync::atomic::Ordering::Relaxed) && !set_raw(true) {
@@ -269,8 +276,12 @@ pub(super) fn edit_line(nav: &mut Nav, prompt: &[u8], out: &mut [u8]) -> (usize,
     echo.flush();
     loop {
         if ahead.1 == ahead.2 {
-            let (n, packed) = call(TERM, proto::req(proto::OPERATION_READRAW, 0), 0);
-            // The terminal is being replaced and handed this read back (FLAG_RETRY, milestone 23
+            let (n, packed) = call(
+                TERM,
+                proto::request(proto::Operation::READ_RAW, 0).expect("a count the operation takes"),
+                0,
+            );
+            // The terminal is being replaced and handed this read back (ReplyFlags::RETRY, milestone 23
             // (a capability-routed component OS with live replacement)). The line lives in this
             // process, so nothing was lost and nothing needs painting: ask again. A replacement
             // that starts outside raw mode answers the next read `BAD_REQUEST`, handled below.
@@ -304,12 +315,12 @@ pub(super) fn edit_line(nav: &mut Nav, prompt: &[u8], out: &mut [u8]) -> (usize,
                 }
                 line_editor::Event::Eof => {
                     echo.flush();
-                    return (0, proto::FLAG_EOF);
+                    return (0, u64::from(proto::ReplyFlags::EOF));
                 }
                 // At the prompt there is no foreground job, so ^Z abandons the line as ^C does.
                 line_editor::Event::Interrupt | line_editor::Event::Suspend => {
                     echo.flush();
-                    return (0, proto::FLAG_INTERRUPTED);
+                    return (0, u64::from(proto::ReplyFlags::INTERRUPTED));
                 }
                 line_editor::Event::Tab => complete_word(nav, disc, &mut echo),
                 // Event is non_exhaustive; a later event this prompt does not know is ignored.

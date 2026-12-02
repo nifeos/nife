@@ -131,13 +131,13 @@ pub(super) fn interactive(rights: u64) -> ! {
     let mut line = [0u8; 128];
     loop {
         let (n, flags) = edit_line(&mut nav, b"$ ", &mut line);
-        if flags & proto::FLAG_INTERRUPTED != 0 {
+        if proto::ReplyFlags::from(flags).contains(proto::ReplyFlags::INTERRUPTED) {
             // ^C at the prompt: the terminal discarded the line. Account for this interrupt so it
             // does not leak into the next job's watch, then come back for the next line.
             CONSUMED.store(intr_count(), core::sync::atomic::Ordering::Relaxed);
             continue;
         }
-        if flags & proto::FLAG_EOF != 0 {
+        if proto::ReplyFlags::from(flags).contains(proto::ReplyFlags::EOF) {
             // ^D on an empty line. This shell is the session; there is nowhere to exit to.
             print(b"  (end of input; this shell has nowhere to exit to)\n");
             continue;

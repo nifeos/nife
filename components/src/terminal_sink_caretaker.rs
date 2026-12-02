@@ -1,10 +1,10 @@
 //! **The terminal, as a sink** (milestone 50 (pipes and redirection: one sink protocol, and `|`
 //! turns out to be an endpoint)'s last remainder; DECISIONS §67 (a program's second stream is a
 //! declaration)). A caretaker: it holds the terminal endpoint and hands out a sink, speaking the
-//! sink contract to its clients and `OPERATION_PRINT` `CALL`s to `line_editor`, so a program whose
+//! sink contract to its clients and `Operation::PRINT` `CALL`s to `line_editor`, so a program whose
 //! output slot holds this process writes to the screen and cannot tell. It keeps the endpoint back
-//! because it also carries `OPERATION_READLINE`, and a sink capability that can read the keyboard
-//! is not a sink capability. `OPERATION_PRINT` carries the bytes in the request's own words, so it
+//! because it also carries `Operation::READ_LINE`, and a sink capability that can read the keyboard
+//! is not a sink capability. `Operation::PRINT` carries the bytes in the request's own words, so it
 //! maps no page. See nifeos/record:notes/sink-protocol.md, "The terminal's sink adapter", for why it is a process
 //! and why it needed that opcode.
 
@@ -16,7 +16,7 @@
 //! - `Operation::END_OF_STREAM` ends a writer, not the terminal; nothing notices a client dead mid-message.
 //!
 //! Name: ratified 2026-08-03 (calef), replacing `terminal_sink`. It holds the terminal endpoint,
-//! which also carries `OPERATION_READLINE`, and hands out a sink that cannot read, which is the caretaker
+//! which also carries `Operation::READ_LINE`, and hands out a sink that cannot read, which is the caretaker
 //! shape exactly; naming it one also proves that shape generalizes beyond `fs_`, where every other
 //! member lives, so a reader stops taking caretaker for a filesystem concept. The full form keeps
 //! both facts a shorter name would have forced a choice between: the client learns it gets a sink,
@@ -71,7 +71,8 @@ fn print(bytes: &[u8]) {
         }
         call(
             TERM,
-            proto::req(proto::OPERATION_PRINT, chunk.len() as u64),
+            proto::request(proto::Operation::PRINT, chunk.len())
+                .expect("a count the operation takes"),
             w1,
         );
     }

@@ -8,7 +8,7 @@
 //! application's output page and its own pixels: no device, interrupt, DMA authority, physical
 //! address, or way to name another client's anything. With a control endpoint it can be replaced
 //! live, by `video_terminal::component`'s `OPERATION_QUIESCE`/`START_ABSORB` exchange, and it takes
-//! the quiesce only on its supervisor's `terminal_contract::SUPERVISOR_BADGE` copy.
+//! the quiesce only on its supervisor's `terminal_contract::Badge::SUPERVISOR` copy.
 
 //! # One endpoint, and why input does not ring the doorbell
 //!
@@ -16,7 +16,7 @@
 //! keystrokes share the served endpoint, told apart by opcode; an application holding it can forge
 //! a keystroke into its own terminal and gains nothing. In [`MODE_WINDOW`] the compositor delivers
 //! a keystroke by `CALL`ing this process, so ringing the doorbell in answer would deadlock; the
-//! input source's own `COMMIT` shows it. `OPERATION_WRITE` does ring, since its blocked caller is
+//! input source's own `COMMIT` shows it. `Operation::WRITE` does ring, since its blocked caller is
 //! the application. See nifeos/record:notes/glyphs/terminal-and-proof.md.
 //!
 //! Name: ratified 2026-08-01 (calef, milestone 63), replacing `vterm`. Refused `vterm` (an
@@ -73,7 +73,7 @@ const _: () = assert!(OUT_PAGE_FRAME == SURFACE_FRAME + 1);
 const SURFACE_VA: u64 = moho_abi::layout::PAIR_PAGES
     .page(0x0000_0000_0060_0000)
     .start();
-/// The page an application writes the bytes of an `OPERATION_WRITE` into. The terminal contract's
+/// The page an application writes the bytes of an `Operation::WRITE` into. The terminal contract's
 /// "control by message, bulk by shared page" split (DECISIONS §10 (process model: capability-based, microkernel. Untyped memory deferred.)), the same one `file_system_contract` makes.
 const OUT_VA: u64 = moho_abi::layout::PAIR_PAGES
     .page(0x0000_0000_0a00_0000)
@@ -328,11 +328,11 @@ impl Wiring {
 
 /// **The handoff run, as this instance holds it** (milestone 23's `display_terminal` swap). It
 /// comes from the machine's swap reserve, so it is never mapped at build: a supervisor sends it
-/// with `CTL_HANDOFF` (`video_terminal::component`'s module note has the exchange).
+/// with `Control::HANDOFF` (`video_terminal::component`'s module note has the exchange).
 struct HandoffRun {
     /// A run is mapped at `HANDOFF_ADDRESS`. True from the message that brought it until the reserve it
     /// came from is destroyed, which unmaps it from under this flag: the supervisor sends a plain
-    /// `CTL_HANDOFF` only within the swap that sent the run, so the flag is never read stale.
+    /// `Control::HANDOFF` only within the swap that sent the run, so the flag is never read stale.
     mapped: bool,
 }
 
@@ -352,7 +352,7 @@ impl HandoffRun {
         }
     }
 
-    /// Map the run a `CTL_HANDOFF` carried, or keep the one already mapped. `false` when no run
+    /// Map the run a `Control::HANDOFF` carried, or keep the one already mapped. `false` when no run
     /// came and none is mapped, or it would not map.
     fn take(&mut self, delivered: Delivered) -> bool {
         match delivered {
@@ -378,17 +378,24 @@ impl HandoffRun {
     /// supervisor collects it and resumes the incumbent.
     fn absorb(&mut self) {
         let req = receive_request(component::CONTROL);
-        let verdict = if req.w0 == proto::CTL_HANDOFF && self.take(req.delivered) {
+        let verdict = if proto::Control::from(req.w0) == proto::Control::HANDOFF
+            && self.take(req.delivered)
+        {
             term().absorb_handoff(self.bytes())
         } else {
             Err(handoff::Refusal::NoBlob)
         };
         match verdict {
             Ok(()) => {
-                send(component::SUPERVISOR, proto::NOTE_ABSORBED, 0, 0);
+                send(
+                    component::SUPERVISOR,
+                    u64::from(proto::Note::ABSORBED),
+                    0,
+                    0,
+                );
             }
             Err(refusal) => {
-                // `terminal_contract::NOTE_NOT_ABSORBED`'s codes: 0 no blob, 1 malformed (a grid
+                // `terminal_contract::Note::NOT_ABSORBED`'s codes: 0 no blob, 1 malformed (a grid
                 // of another shape is one: its cells would land on the wrong rows), otherwise the
                 // layout found.
                 let code = match refusal {
@@ -396,33 +403,38 @@ impl HandoffRun {
                     handoff::Refusal::Geometry | handoff::Refusal::Malformed => 1,
                     handoff::Refusal::Layout(l) => u64::from(l),
                 };
-                send(component::SUPERVISOR, proto::NOTE_NOT_ABSORBED, code, 0);
+                send(
+                    component::SUPERVISOR,
+                    u64::from(proto::Note::NOT_ABSORBED),
+                    code,
+                    0,
+                );
                 user_mode_runtime::exit();
             }
         }
     }
 
     /// **Quiesced: wait for the supervisor's word.** Write the blob when the run comes, go back to
-    /// serving on `CTL_RESUME`, leave on `CTL_QUIT`. Anything else on the control endpoint is
+    /// serving on `Control::RESUME`, leave on `Control::QUIT`. Anything else on the control endpoint is
     /// ignored: only the supervisor holds it.
     fn quiesced(&mut self) {
         loop {
             let req = receive_request(component::CONTROL);
-            match req.w0 {
-                proto::CTL_HANDOFF => {
+            match proto::Control::from(req.w0) {
+                proto::Control::HANDOFF => {
                     let written = if self.take(req.delivered) {
                         term().write_handoff(self.bytes())
                     } else {
                         None
                     };
                     let (note, len) = match written {
-                        Some(len) => (proto::NOTE_WRITTEN, len as u64),
-                        None => (proto::NOTE_NOT_WRITTEN, 0),
+                        Some(len) => (proto::Note::WRITTEN, len as u64),
+                        None => (proto::Note::NOT_WRITTEN, 0),
                     };
-                    send(component::SUPERVISOR, note, len, 0);
+                    send(component::SUPERVISOR, u64::from(note), len, 0);
                 }
-                proto::CTL_RESUME => return,
-                proto::CTL_QUIT => user_mode_runtime::exit(),
+                proto::Control::RESUME => return,
+                proto::Control::QUIT => user_mode_runtime::exit(),
                 _ => {}
             }
         }
@@ -527,7 +539,7 @@ fn start(mode: u64, control: u64, start: u64) -> ! {
     // A replacement becomes its incumbent before it paints, so its first picture is the
     // incumbent's screen rendered from the absorbed state, not a blank one.
     let mut handoff = HandoffRun { mapped: false };
-    if supervised && start & proto::START_ABSORB != 0 {
+    if supervised && proto::StartFlags::from(start).contains(proto::StartFlags::ABSORB) {
         handoff.absorb();
     }
 
@@ -565,7 +577,7 @@ fn start(mode: u64, control: u64, start: u64) -> ! {
     );
 
     loop {
-        // The one wait point. An application's `OPERATION_WRITE` and an input source's `OPERATION_BYTES` both
+        // The one wait point. An application's `Operation::WRITE` and an input source's `Operation::BYTES` both
         // arrive here and are told apart by opcode, because there is no wait-any to tell them apart
         // by endpoint (DECISIONS §33).
         //
@@ -576,20 +588,21 @@ fn start(mode: u64, control: u64, start: u64) -> ! {
         let reply_slot = req.delivered.into_reply();
         let mut r0: u64 = 0;
         // The supervisor's badge carries a quiesce and nothing else, and nothing else carries a
-        // quiesce (`proto::SUPERVISOR_BADGE`): a quiesce from an application would stop this
-        // terminal until a supervisor that never asked said `CTL_RESUME`. Other badges are
+        // quiesce (`proto::Badge::SUPERVISOR`): a quiesce from an application would stop this
+        // terminal until a supervisor that never asked said `Control::RESUME`. Other badges are
         // served as unbadged.
         //
-        // A first word with a reserved bit set is refused before either (`proto::decode`), so a
-        // later version can give the bits a meaning.
-        let Some((operation, _)) = proto::decode(w0) else {
+        // A first word with a reserved bit set, an operation the contract does not define or a
+        // count outside the operation's range is refused before either (`proto::Request::decode`),
+        // so a later version can give the bits a meaning.
+        let Ok(proto::Request { operation, .. }) = proto::Request::decode(w0) else {
             if let Some(to) = reply_slot {
                 reply(to, proto::BAD_REQUEST, 0);
             }
             continue;
         };
-        let from_supervisor = req.badge == proto::SUPERVISOR_BADGE;
-        if from_supervisor != (operation == proto::OPERATION_QUIESCE) {
+        let from_supervisor = proto::Badge::from(req.badge) == proto::Badge::SUPERVISOR;
+        if from_supervisor != (operation == proto::Operation::QUIESCE) {
             if let Some(to) = reply_slot {
                 reply(to, proto::BAD_REQUEST, 0);
             }
@@ -600,7 +613,7 @@ fn start(mode: u64, control: u64, start: u64) -> ! {
             // performs no newline translation, deliberately: `line_editor::expand_output` already put
             // `\r\n` on the wire for a Unix `\n`, and a second translation here would move the
             // carriage twice. The engine treats a bare `LF` as a line feed, which is what a VT does.
-            proto::OPERATION_WRITE => {
+            proto::Operation::WRITE => {
                 let n = proto::len(w0).min(4096);
                 for i in 0..n {
                     let b = [out_byte(i)];
@@ -613,7 +626,7 @@ fn start(mode: u64, control: u64, start: u64) -> ! {
             // The driver half: one to eight raw wire bytes, packed little-endian in the second word.
             // Byte for byte the framing `input.rs` sends and the compositor forwards, so this
             // terminal is a focusable compositor client without either contract changing.
-            proto::OPERATION_BYTES => {
+            proto::Operation::BYTES => {
                 let n = proto::len(w0).min(8);
                 for k in 0..n {
                     let b = [((w1 >> (8 * k)) & 0xff) as u8];
@@ -626,17 +639,17 @@ fn start(mode: u64, control: u64, start: u64) -> ! {
             }
             // A supervisor's quiesce (milestone 23). Every request queued ahead of it has been
             // served, and nothing is parked here to hand back, so the answer is immediate. From
-            // here until `CTL_RESUME` this instance reads only its control endpoint.
-            proto::OPERATION_QUIESCE if supervised => {
+            // here until `Control::RESUME` this instance reads only its control endpoint.
+            proto::Operation::QUIESCE if supervised => {
                 if let Some(to) = reply_slot {
                     reply(to, proto::QUIESCED, 0);
                 }
                 handoff.quiesced();
                 continue;
             }
-            // `OPERATION_READLINE` and `OPERATION_INTRCOUNT` are the line discipline's, and this component is not
+            // `Operation::READ_LINE` and `Operation::INTERRUPT_COUNT` are the line discipline's, and this component is not
             // one: it renders a stream and echoes keystrokes. A client that wants edited lines puts
-            // `line_editor` in front of this and prints its echo through `OPERATION_WRITE`, which needs no new
+            // `line_editor` in front of this and prints its echo through `Operation::WRITE`, which needs no new
             // protocol because `line_editor`'s echo is exactly a byte stream this engine parses (the
             // `video_terminal` crate's interoperability test proves that on the host). Recorded as a limit in
             // nifeos/record:notes/glyphs.md rather than half-implemented.

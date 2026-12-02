@@ -575,10 +575,10 @@ fn graphical_terminal_session_children(
 
     let arm = match kbd {
         Some(k) => start_keyboard_arm(l, &s.kbd_driver, d, k, (term, out))?,
-        // Only the raw half: a copy badged `proto::RAW_ONLY_BADGE`, so the session cannot send a
+        // Only the raw half: a copy badged `proto::Badge::RAW_ONLY`, so the session cannot send a
         // line the boot shell would run with its own authority.
         None => {
-            let raw = user_mode_runtime::badge(boot_terminal, proto::RAW_ONLY_BADGE);
+            let raw = user_mode_runtime::badge(boot_terminal, u64::from(proto::Badge::RAW_ONLY));
             let Ok(raw) = u64::try_from(raw) else {
                 drop_capabilities(&[term, out]);
                 return Err(());

@@ -476,16 +476,26 @@ fn map_page_frame(slot: u64, va: u64) -> bool {
 /// the foreground, so only a `^Z` typed while it is watched suspends it.
 static SUSPENDS_SEEN: core::sync::atomic::AtomicU64 = core::sync::atomic::AtomicU64::new(0);
 
-/// Ask the terminal how many `^Z` it has seen (`proto::OPERATION_SUSPEND_COUNT`). A terminal that
+/// Ask the terminal how many `^Z` it has seen (`proto::Operation::SUSPEND_COUNT`). A terminal that
 /// does not count them answers `BAD_REQUEST`, read here as a count that never moves.
 fn suspend_count() -> u64 {
-    let n = call(TERM, proto::req(proto::OPERATION_SUSPEND_COUNT, 0), 0).0;
+    let n = call(
+        TERM,
+        proto::request(proto::Operation::SUSPEND_COUNT, 0).expect("a count the operation takes"),
+        0,
+    )
+    .0;
     if n == proto::BAD_REQUEST { 0 } else { n }
 }
 
-/// Ask the terminal how many `^C` it has seen (a non-blocking poll; see `proto::OPERATION_INTRCOUNT`).
+/// Ask the terminal how many `^C` it has seen (a non-blocking poll; see `proto::Operation::INTERRUPT_COUNT`).
 pub(super) fn intr_count() -> u64 {
-    call(TERM, proto::req(proto::OPERATION_INTRCOUNT, 0), 0).0
+    call(
+        TERM,
+        proto::request(proto::Operation::INTERRUPT_COUNT, 0).expect("a count the operation takes"),
+        0,
+    )
+    .0
 }
 
 // ---- background jobs (milestone 48 (job control), phase one) ----

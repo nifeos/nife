@@ -2,10 +2,10 @@
 //! keyboard is not a UART); nifeos/record:notes/usb.md): a confined userspace xHCI driver that finds a boot
 //! keyboard on a root port and turns its reports into the bytes a terminal understands.
 //! ```text
-//!   a USB keyboard ──xHCI (PCIe, behind the IOMMU)──► usb_keyboard_driver ──OPERATION_BYTES, CALL──► line_editor
+//!   a USB keyboard ──xHCI (PCIe, behind the IOMMU)──► usb_keyboard_driver ──Operation::BYTES, CALL──► line_editor
 //! ```
 //! It is milestone 192 (a keyboard on real silicon)'s option B: a third keystroke source beside
-//! `input` (the UART) and `keyboard_driver` (virtio-input), in the same `OPERATION_BYTES` framing
+//! `input` (the UART) and `keyboard_driver` (virtio-input), in the same `Operation::BYTES` framing
 //! to the same terminal endpoint, so nothing downstream can tell which source a key came from.
 //! What it does, in order, is nifeos/record:notes/usb.md, "What the driver does, in order".
 
@@ -1119,7 +1119,7 @@ impl Host {
     }
 }
 
-/// **Bytes for the line discipline, eight to a `CALL`**: `OPERATION_BYTES` packs up to eight in
+/// **Bytes for the line discipline, eight to a `CALL`**: `Operation::BYTES` packs up to eight in
 /// one word, the framing `input` and `keyboard_driver` already use on the same endpoint.
 struct Typed {
     out: u64,
@@ -1154,7 +1154,7 @@ impl Typed {
         }
         call(
             self.out,
-            proto::req(proto::OPERATION_BYTES, self.n as u64),
+            proto::request(proto::Operation::BYTES, self.n).expect("a count the operation takes"),
             word,
         );
         self.n = 0;

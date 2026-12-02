@@ -119,7 +119,7 @@ pub const DISPLAY: Requirements = Requirements {
 /// kernel's own test: one list both builders and the supervisor read (AGENTS.md rule 7).
 /// The supervisor holds every object a `line_editor` is built from, with `GRANT`, and the terminal
 /// endpoint with `WRITE` too, so it can send `OPERATION_QUIESCE` through the copy it badges
-/// `terminal_contract::SUPERVISOR_BADGE`.
+/// `terminal_contract::Badge::SUPERVISOR`.
 ///
 /// Start arguments: the output sink's mode (`MODE_CONSOLE` = 0 or `MODE_DISPLAY` = 1), the
 /// lengths of the images copied to [`ELF_VA`](supervisor::ELF_VA) and

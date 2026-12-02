@@ -6,7 +6,7 @@
 //! compositor, and that mapping is its power to type (DECISIONS §33 (the compositor's authority is
 //! memory, not messages)): the doorbell it rings is content-free, and focus is the compositor's
 //! decision. In [`MODE_DIRECT`], for a boot with one terminal, it holds one fixed `CALL` capability
-//! to `line_editor` and sends the UART driver's [`terminal_contract::OPERATION_BYTES`] framing:
+//! to `line_editor` and sends the UART driver's [`terminal_contract::Operation::BYTES`] framing:
 //! narrower authority, not looser. See notes/line-discipline.md and nifeos/record:notes/glyphs.md.
 
 //! Reuse: write, under §46 (thin primitives or whole subsystems). Ruled by calef on 2026-10-24
@@ -193,7 +193,7 @@ fn ring_publish(tail: u32) {
     RING.write_volatile::<u32>(ring::TAIL, tail);
 }
 
-/// **[`MODE_DIRECT`]: send whatever is buffered as one `OPERATION_BYTES` `CALL`.** Byte for byte the
+/// **[`MODE_DIRECT`]: send whatever is buffered as one `Operation::BYTES` `CALL`.** Byte for byte the
 /// framing `components/src/input.rs`'s `drain` already uses to feed the same endpoint from the UART side;
 /// a keyboard and a serial line are both "one input source" to `line_editor`, and neither contract
 /// had to grow anything to carry the other's bytes. A no-op if nothing is buffered, so a caller need
@@ -206,7 +206,11 @@ fn direct_send(buf: &[u8], n: &mut usize) {
     for (i, &b) in buf[..*n].iter().enumerate() {
         word |= (b as u64) << (8 * i);
     }
-    call(OUT, proto::req(proto::OPERATION_BYTES, *n as u64), word);
+    call(
+        OUT,
+        proto::request(proto::Operation::BYTES, *n).expect("a count the operation takes"),
+        word,
+    );
     *n = 0;
 }
 
@@ -342,7 +346,7 @@ struct Events {
     seen: u16,           // used-ring index already drained
     avail: u16,          // our avail-ring index
     tail: u32,           // our end of the compositor's input ring (MODE_RING)
-    direct_buf: [u8; 8], // buffered bytes awaiting one OPERATION_BYTES CALL (MODE_DIRECT)
+    direct_buf: [u8; 8], // buffered bytes awaiting one Operation::BYTES CALL (MODE_DIRECT)
     direct_n: usize,
 }
 
