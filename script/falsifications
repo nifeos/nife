@@ -137,7 +137,7 @@
 #   script/falsifications --affected-since <base> --shard k/n   replay one of those shards
 #   script/falsifications --compile-since <base>    compile, under each booting record's patch, the
 #                                           kernel and the programs, when a diff touches that patch or
-#                                           a file it rewrites (verify.yml, in the merge queue)
+#                                           a file it rewrites (verify.yml, wherever the proofs run)
 #   script/falsifications --plan-compile-since <base>   name those records; their count is the last line
 #   script/falsifications --compile [package]       the same for every booting record
 #   script/falsifications --mutants --file <rs> [--arch A] [--limit N] [--offset K] [--tiers T] [--budget S] [--out F]
@@ -891,7 +891,7 @@ def architecture_problem(body):
     Name: provisional, minted 2026-12-02 (UTC) by lane/kernel-falsifications-compile-in-queue.
     """
     head = body.split("diff --git")[0]
-    said = re.findall(r"^[ \t]*architectures?[ \t]*:.*$", head, re.M | re.I)
+    said = re.findall(r"^[^\w\n]*architectures?[^\w\n]*:.*$", head, re.M | re.I)
     if not said:
         return None
     if len(said) > 1:
@@ -1243,6 +1243,8 @@ def selftest():
         ("words", "Architecture: all three\n", 1),
         ("an unknown ISA", "Architecture: aarch64, sparc\n", 1),
         ("a misspelled key", "Architectures: aarch64, x86_64\n", 1),
+        ("a listed key", "- Architecture: riscv64\n", 1),
+        ("a bold key", "**Architecture:** riscv64\n", 1),
         ("two lines", "Architecture: aarch64\nArchitecture: x86_64\n", 1),
         ("prose naming an architecture", "The architecture does not matter.\n", 0),
         ("a line in the diff is not the head's", "x\ndiff --git a/b b/b\nArchitecture: all\n", 0),
@@ -2311,7 +2313,7 @@ def compile_patched(todo):
     """Apply each record's patch, check every leg it names, revert. Non-zero when one fails."""
     d = dirty()
     if d:
-        print("script/falsifications --compile-since refuses to run on a dirty working tree, because "
+        print("script/falsifications --compile refuses to run on a dirty working tree, because "
               "it applies and reverts patches:\n%s" % d)
         return 2
     began = time.monotonic()
