@@ -1518,7 +1518,8 @@ jobs:
   # The boot is what makes the row worth its minutes: composition can be byte-perfect and still
   # produce an image the kernel refuses, because the archive build writes the measurement manifest
   # the kernel reads and an empty one makes the trust root refuse to enter the progenitor. The row
-  # then types the shell's check and runs the region check at that image, as basalt's job does.
+  # then types the shell's check at that image, as basalt's job does, and runs the region check,
+  # which basalt's job does not.
   base-image:
     name: base-image (an image composed from packages boots to the shell)
     runs-on: ubuntu-26.04-arm
