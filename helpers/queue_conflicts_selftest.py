@@ -11,6 +11,7 @@ the merge removed checks nothing, which is the failure the first draft of this f
 had if it only asserted exit codes of fixtures chosen not to conflict.
 """
 
+import atexit
 import contextlib
 import io
 import json
@@ -320,6 +321,45 @@ def test_remote_url_forms(mod):
                       ("http://github.com/a/b", "a/b"), ("git@github.com:a/b c", None), ("https://github.com/a/b?x", None), ("git@gitlab.com:a/b.git", None),
                       ("https://github.com/a", None), ("/srv/git/a.git", None), ("", None), (None, None)]:
         assert mod.parse_remote_url(url) == want, (url, mod.parse_remote_url(url))
+
+
+def test_target_url_follows_the_named_repository(mod):
+    """`--repo` naming another repository than the checkout's fetches from that repository's URL."""
+    cases = (("git@github.com:nifeos/nife.git", "nifeos/basalt", "git@github.com:nifeos/basalt.git"),
+             ("https://github.com/nifeos/nife.git", "partsfoundry/rsext4", "https://github.com/partsfoundry/rsext4.git"),
+             ("https://tok@github.com/nifeos/nife/", "nifeos/basalt", "https://tok@github.com/nifeos/basalt/"),
+             ("ssh://git@github.com/nifeos/nife", "nifeos/basalt", "ssh://git@github.com/nifeos/basalt"),
+             ("git@github.com:nifeos/nife.git", "NifeOS/Nife", "git@github.com:nifeos/nife.git"),
+             ("/srv/git/x.git", "nifeos/basalt", "/srv/git/x.git"))
+    for url, repo, want in cases:
+        assert mod.target_url(url, repo) == want, (url, repo, mod.target_url(url, repo))
+
+
+def test_check_fetches_from_the_named_repository(mod):
+    """cmd_check fetches the heads of `--repo` from that repository's URL, not the checkout's origin."""
+    seen = []
+    real_scratch, real_url = mod.scratch_repo, mod.remote_url
+    mod.remote_url = lambda remote, repo_dir=None: "git@github.com:nifeos/nife.git"
+    def fake_scratch(source, remote, main_ref, shas):
+        seen.append(remote)
+        raise RuntimeError("stop here")
+    mod.scratch_repo = fake_scratch
+    try:
+        err = io.StringIO()
+        with contextlib.redirect_stderr(err), contextlib.redirect_stdout(io.StringIO()):
+            mod.main(["check", "--pr", "7", "--head", "a" * 40, "--repo", "nifeos/basalt",
+                      "--entries-json", _empty_entries()])
+    finally:
+        mod.scratch_repo, mod.remote_url = real_scratch, real_url
+    assert seen == ["git@github.com:nifeos/basalt.git"], seen
+
+
+def _empty_entries():
+    fh = tempfile.NamedTemporaryFile("w", suffix=".json", delete=False)
+    fh.write('{"data": {"repository": {"mergeQueue": null}}}')
+    fh.close()
+    atexit.register(os.unlink, fh.name)
+    return fh.name
 
 
 def test_repo_dir_without_pr_refuses(mod):
