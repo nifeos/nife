@@ -1145,7 +1145,7 @@ version = "0.1.0"
 [[package]]
 name = "non_volatile_memory_express"
 version = "0.1.0-pre.6"
-source = "git+https://github.com/partsfoundry/non_volatile_memory_express?rev=224356f64e8363420a8bc1eed28255748ad38499#224356f64e8363420a8bc1eed28255748ad38499"
+source = "git+https://github.com/partsfoundry/non_volatile_memory_express?rev=db8bca698272e1f64aafa34cfbc928270b484a34#db8bca698272e1f64aafa34cfbc928270b484a34"
 
 [[package]]
 name = "nu-ansi-term"
