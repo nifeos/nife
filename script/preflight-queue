@@ -166,6 +166,17 @@ if [ "${1:-}" = "--arm-check" ]; then
     caller="$(git rev-parse --show-toplevel 2>/dev/null || true)"
     cd "$(dirname "$0")/.."
     [ -n "$caller" ] && [ -z "${PREFLIGHT_REPO_DIR:-}" ] && PREFLIGHT_REPO_DIR="$caller"
+    # helpers/arm.sh -R <repository> sets GH_REPO. The queue and the pull request are then that
+    # repository's, but the main, the heads and the lint are this checkout's: when the checkout's
+    # origin is another repository the check cannot tell, and says so (instead of failing in a fetch).
+    if [ -n "${GH_REPO:-}" ]; then
+        have="$(env -u GH_REPO python3 helpers/queue_conflicts.py repository --remote "${PREFLIGHT_REMOTE:-origin}" \
+            ${PREFLIGHT_REPO_DIR:+--repo-dir "$PREFLIGHT_REPO_DIR"} 2>/dev/null || true)"
+        if [ -n "$have" ] && [ "$(printf '%s' "$have" | tr '[:upper:]' '[:lower:]')" != "$(printf '%s' "$GH_REPO" | tr '[:upper:]' '[:lower:]')" ]; then
+            echo "preflight-queue --arm-check: could not tell: this checkout is $have, not $GH_REPO, and the lint over the queue runs on a checkout's own main and tree. Run it from a checkout of $GH_REPO." >&2
+            exit 2
+        fi
+    fi
     exec env ${PREFLIGHT_REPO_DIR:+PREFLIGHT_REPO_DIR="$PREFLIGHT_REPO_DIR"} python3 - "$@" <<'PY'
 import atexit, json, os, re, shutil, signal, subprocess, sys, tempfile, time
 

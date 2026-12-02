@@ -50,6 +50,7 @@ LINT
 chmod +x "$tmp/lint"
 
 fail=0
+unset GH_REPO
 # check <name> <want exit> <fragment> <pull request head> <entries ahead: number=sha ...>
 check() {
 	name="$1"; want="$2"; frag="$3"; head="$4"; shift 4
@@ -69,6 +70,14 @@ check() {
 	fi
 }
 
+# `-R` another repository (GH_REPO) than this checkout's origin: could not tell, and says which is which.
+git init -q "$tmp/elsewhere" && git -C "$tmp/elsewhere" remote add origin git@github.com:nifeos/nife.git
+out="$(GH_REPO=nifeos/record PREFLIGHT_REPO_DIR="$tmp/elsewhere" PREFLIGHT_ENTRIES_JSON="$tmp/entries.json" \
+	PREFLIGHT_HEAD="$mine" PREFLIGHT_LINT="$tmp/lint" "$root/script/preflight-queue" --arm-check 42 2>&1)"
+got=$?
+if [ "$got" != 2 ] || ! printf '%s' "$out" | grep -qF "this checkout is nifeos/nife, not nifeos/record"; then
+	echo "$me: a checkout of another repository: exit $got (want 2): $out" >&2; fail=1
+fi
 # A repository with no merge queue (its `mergeQueue` is null): the check does not apply, exit 0.
 printf 'null' >"$tmp/noqueue.json"
 out="$(PREFLIGHT_REPO_DIR="$fx/work" PREFLIGHT_REMOTE="$fx/origin.git" PREFLIGHT_ENTRIES_JSON="$tmp/noqueue.json" \
