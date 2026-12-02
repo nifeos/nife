@@ -14,6 +14,7 @@
 use driver_process_contract::extensible_host_controller_interface::{
     self as report, MAXIMUM_REGISTER_PAGES, WORK_PAGES,
 };
+use extensible_host_controller_interface::PortSpeed;
 
 use super::*;
 use crate::capability_object::{Rights, interrupt_capability, rendezvous_capability};
@@ -30,8 +31,9 @@ const DMA_VA: u64 = moho_abi::layout::PAIR_PAGES
     .page(0x0000_0000_0200_0000)
     .start();
 
-/// Stack pages beyond the one every loaded program gets. Enumeration is a call chain six frames
-/// deep, and in a debug build one page overflowed by eight words; three more give it 16 KiB.
+/// Stack pages beyond the one every loaded program gets. The deepest call chain brings up a hub
+/// found by another hub's status change, and in a debug build its frames add up to 13.7 KiB
+/// (aarch64, the largest, summed from the disassembly); three more pages give it 16 KiB.
 const EXTRA_STACK_PAGES: usize = 3;
 
 /// The most mappings one spawn makes: every work page, every register page, and the stack.
@@ -165,15 +167,39 @@ fn bring_up_report(report: RendezvousId) -> [u64; 5] {
     w
 }
 
+/// **Where a keyboard is**: its root port, then the hub port at each tier of its route, as
+/// `1.3.2` for a keyboard on port 2 of a hub on port 3 of a hub on root port 1.
+struct PortPath {
+    port: u8,
+    route: u32,
+}
+
+impl core::fmt::Display for PortPath {
+    fn fmt(&self, f: &mut core::fmt::Formatter<'_>) -> core::fmt::Result {
+        write!(f, "{}", self.port)?;
+        let mut route = self.route;
+        while route & 0xf != 0 {
+            write!(f, ".{}", route & 0xf)?;
+            route >>= 4;
+        }
+        Ok(())
+    }
+}
+
 /// Print the boot line for report `w`: one sentence a person at the bench can
 /// act on, in the `  usb       :` column every boot line here uses.
 pub(crate) fn describe(w: &[u64; 5]) {
     match w[0] {
         report::KEYBOARD_FOUND => {
             let (port, speed, vendor, product) = report::keyboard_report_of(w[1]);
+            let (_, route) = report::keyboard_route_of(w[2]);
             crate::println!(
-                "  usb       : a keyboard on port {port} ({}, {vendor:04x}:{product:04x}); its keys reach the shell",
-                extensible_host_controller_interface::port::speed_name(speed),
+                "  usb       : a keyboard on port {} ({}, {vendor:04x}:{product:04x}); its keys reach the shell",
+                PortPath { port, route },
+                PortSpeed::new(speed).map_or(
+                    "an unknown speed",
+                    extensible_host_controller_interface::port::speed_name
+                ),
             );
         }
         report::NO_KEYBOARD_FOUND => {

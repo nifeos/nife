@@ -22,7 +22,8 @@
 //!   `initialize`.
 //! - An RMRR naming a bridge is mapped only once the device below it is confined.
 //! - The graphics unit translates with only its RMRR mapped; scanout needs the RMRR to cover it.
-//! - A remapping entry is never freed, like the MSI vector it carries; one table holds 256.
+//! - One table holds 256 entries, and an entry stays for the boot: a PCI function's with the MSI
+//!   vector it keeps, an IO APIC line's with the line.
 //! - Destinations are 8-bit xAPIC ids (`IRTA.EIME` clear); an x2APIC machine is not handled.
 //! - A device behind a PCIe-to-PCI bridge raises its MSIs under the bridge's requester id, which
 //!   its remapping entry does not name, so they are refused.
@@ -30,6 +31,10 @@
 //! - Invalidation is always global, which is correct and expensive with many devices.
 //! - `RWBF` and protected-memory disabling have never run, because QEMU sets neither.
 //! - One Fault Recording Register per unit is read, so one device's faults can hide another's.
+//! - QEMU checks no source id on a device's DMA write to the message window (`vtd_mem_ir_write`
+//!   takes its unspecified attributes as no source id), so a direct driver there can raise any
+//!   present entry; only bare metal proves the requester id check for DMA-borne messages, and
+//!   no test runs there yet, since the test drives a virtio disk.
 
 use machine_discovery::acpi::{
     DmarUnits, Drhd, InterruptRemappingClaims, MAXIMUM_RESERVED_REGION_DEVICES,
@@ -228,7 +233,8 @@ struct InvalidationQueue {
 /// naming a vector, a destination and the requester id allowed to raise it.
 struct RemappingTable {
     base: u64,
-    /// The next entry to hand out. Entries are never freed (this module's BUGS).
+    /// The next entry to hand out. An entry stays for the boot (this module's BUGS), and a function
+    /// brought up again reuses the one it holds (`interrupt_controller::alloc_msi_vector`).
     next: u16,
 }
 
@@ -473,6 +479,18 @@ const fn remappable_message(handle: u16) -> MsiTarget {
     }
 }
 
+/// **The remapping entry `message` names**, the inverse of [`remappable_message`], or `None` for a
+/// message in the compatibility format.
+///
+/// Name: provisional, minted 2026-12-02 (UTC) by lane/msi-vectors-freed-at-driver-exit.
+const fn remappable_handle(message: MsiTarget) -> Option<u16> {
+    let address = message.message_address;
+    if address & MESSAGE_REMAPPABLE_FORMAT == 0 {
+        return None;
+    }
+    Some((((address >> 5) & 0x7fff) | ((address >> 2) & 1) << 15) as u16)
+}
+
 /// **The IO APIC redirection entry that raises remapping entry `handle`**, unmasked, with the
 /// line's own polarity and trigger mode and the entry's vector.
 const fn remappable_redirection_entry(
@@ -497,22 +515,25 @@ enum Slot {
     Refused(&'static str),
 }
 
+// Locks that guard struct fields in this file:
+//     I    `IOMMU`
+
 /// Every unit, indexed as `machine_discovery::acpi::DmarUnits::units` lists them, and each
 /// unit's context tables beside it rather than inside [`Unit`], so a unit is a few dozen bytes to
 /// build on the boot stack and only this static holds the 4 KiB of table pointers per unit.
 struct Units {
-    slots: [Slot; MAXIMUM_TRANSLATION_UNITS],
+    slots: [Slot; MAXIMUM_TRANSLATION_UNITS], // [I]
     /// Per unit, one context-table root per PCI bus, allocated the first time a device on that
     /// bus is attached. `None` is the default-deny state: a bus with no table here has no
     /// root-table entry pointing at one either, so every device on it faults.
-    ctx: [[Option<u64>; 256]; MAXIMUM_TRANSLATION_UNITS],
+    ctx: [[Option<u64>; 256]; MAXIMUM_TRANSLATION_UNITS], // [I]
     /// The unit the IO APIC's lines reach and the requester id its messages carry, from the
     /// DMAR's IO APIC scope. `None` on a machine with no IO APIC, or one whose IO APIC no scope
     /// names, where no unit remaps.
-    io_apic: Option<(usize, u16)>,
+    io_apic: Option<(usize, u16)>, // [I]
     /// The remapping entry each redirection entry raises, by redirection index, or
     /// [`NO_HANDLE`] before [`remap_io_apic_line`] first routes it.
-    io_apic_handles: [u16; 256],
+    io_apic_handles: [u16; 256], // [I]
 }
 
 /// The value in [`Units::io_apic_handles`] for a line with no remapping entry yet.
@@ -643,8 +664,8 @@ fn root_up(d: &Drhd) -> Result<Unit, &'static str> {
     mfence();
 
     // Firmware may hand over with translation already on (a pre-boot DMA protection setting, or
-    // a kexec). Linux turns it off before reprogramming (`init_dmars`), since a root pointer the
-    // kernel did not build is not one it can reason about; so does this.
+    // an earlier kernel that never turned it off). This kernel turns it off before reprogramming,
+    // since a root pointer it did not build is not one it can reason about.
     if r32(base, GSTS) & GSTS_TES != 0 {
         global_command(base, GCMD_TE, false);
         wait_gsts(base, "translation disable", |v| v & GSTS_TES == 0);
@@ -735,7 +756,7 @@ fn remapping_up(u: &mut Unit) -> Result<(), &'static str> {
 /// DMAR's `INTR_REMAP` and a DMAR scope naming `io_apic_id` are both required, since without the
 /// scope the IO APIC's own messages could not be verified.
 ///
-/// Context: takes the `IOMMU` lock; resolving the IO APIC's scope path reads configuration space,
+/// Takes the `IOMMU` lock; resolving the IO APIC's scope path reads configuration space,
 /// so that happens before it.
 fn interrupt_remapping_up(
     dmar: &DmarUnits,
@@ -890,7 +911,7 @@ fn copy_recorded_dmar(out: &mut Option<DmarUnits>) {
 
 /// The index of the unit that owns `rid`, when that unit is one this kernel could ask. `None` is
 /// a device no unit owns, or a DMAR recorded only in part. Resolving a scope path reads
-/// configuration space, so this runs with neither lock held across it.
+/// configuration space, so this runs with neither unit lock held across it.
 fn owner_index(rid: u32) -> Option<usize> {
     let mut recorded = None;
     copy_recorded_dmar(&mut recorded);
@@ -983,13 +1004,33 @@ pub(crate) fn scope_of(rid: u32) -> crate::iommu::Scope {
     }
 }
 
+/// **How many remapping entries the VT-d units have handed out**, summed over every unit that
+/// remaps, for the system test that restarts a driver and checks that the count stays put. Zero
+/// where no unit remaps, and on AMD-Vi, whose entries sit at their vector's index in each device's
+/// own table, so the MSI vector count already bounds them.
+///
+/// Name: provisional, minted 2026-12-02 (UTC) by lane/msi-vectors-freed-at-driver-exit.
+#[cfg(any(test, feature = "system_tests"))]
+pub fn remapping_entries_handed_out() -> u32 {
+    IOMMU
+        .lock()
+        .iter()
+        .map(|slot| match slot {
+            Slot::Up(u) => u
+                .remapping
+                .as_ref()
+                .map_or(0, |table| u32::from(table.next)),
+            _ => 0,
+        })
+        .sum()
+}
+
 /// **Does every VT-d or AMD-Vi unit that is up remap interrupts?** `None` when no unit is up, which is a
 /// different answer from "a unit that does not". Every unit, because a unit that does not leaves
 /// its own devices' messages unremapped. The confinement tests ask it before they forge a message.
 ///
 /// Name: provisional (milestone 1068, 2026-11-11 UTC).
-#[cfg_attr(not(test), allow(dead_code))]
-pub(crate) fn interrupt_remapping_enabled() -> Option<bool> {
+pub fn interrupt_remapping_enabled() -> Option<bool> {
     if super::amd_vi::is_active() {
         return super::amd_vi::interrupt_remapping_enabled();
     }
@@ -1039,6 +1080,45 @@ pub(crate) fn remap_message(
         remapped_entry(vector, destination, rid as u16, false),
     );
     Ok(Some(remappable_message(handle)))
+}
+
+/// **Aim the message `held`, which requester `rid` already holds for `vector`, at the core whose
+/// xAPIC id is `destination`**, keeping the message itself: the entry it names is rewritten in
+/// place, so a function brought up again on another core is served there without taking a second
+/// entry. `Ok(Some)` is the message to program, `Ok(None)` a requester no remapping unit serves (the
+/// caller writes the compatibility format again), and `Err` what [`remap_message`] refuses. On
+/// AMD-Vi this is [`super::amd_vi::remap_message`] again, which rewrites the entry the vector
+/// indexes.
+///
+/// Name: provisional, minted 2026-12-02 (UTC) by lane/msi-vectors-freed-at-driver-exit.
+pub(crate) fn reaim_message(
+    rid: u32,
+    held: MsiTarget,
+    vector: u8,
+    destination: u8,
+) -> Result<Option<MsiTarget>, &'static str> {
+    if super::amd_vi::is_active() {
+        return super::amd_vi::remap_message(rid, vector, destination);
+    }
+    let Some(handle) = remappable_handle(held) else {
+        return Ok(None);
+    };
+    // Before the lock: `owner_index` reads configuration space.
+    let Some(i) = owner_index(rid) else {
+        return Ok(None);
+    };
+    let mut g = IOMMU.lock();
+    let Slot::Up(u) = &mut g.slots[i] else {
+        return Ok(None);
+    };
+    if u.remapping.is_none() {
+        return Ok(None);
+    }
+    u.write_remapping_entry(
+        handle,
+        remapped_entry(vector, destination, rid as u16, false),
+    );
+    Ok(Some(held))
 }
 
 /// **The IO APIC redirection entry that delivers `vector` to xAPIC id `destination` for
@@ -1731,7 +1811,7 @@ pub(super) mod tests {
         if super::super::amd_vi::is_active() || interrupt_remapping_enabled() != Some(true) {
             crate::testing::skip!("no VT-d unit remaps interrupts on this machine");
         }
-        // Quiesce first: finding a disk brings it up again, which grants it a fresh vector and
+        // Quiesce first: finding a disk brings it up again, which aims its vector at this core and
         // rewrites its MSI-X entry, so the two disks below are found after the others are found.
         let Some(forger_rid) = crate::pci::find_block_device_n(1).map(|d| d.rid) else {
             crate::testing::skip!("two PCI disks are needed, one to grant and one to forge");
@@ -1856,8 +1936,8 @@ pub(super) mod tests {
         }
     }
 
-    /// **A device no unit owns gets no context entry anywhere** (milestone 594's decision, from
-    /// Linux's `-ENODEV`). Before it, `attach` wrote into the one running unit's tables whatever
+    /// **A device no unit owns gets no context entry anywhere** (milestone 594's decision). Before
+    /// it, `attach` wrote into the one running unit's tables whatever
     /// requester it was handed, so a domain could be "attached" in a table the device's DMA is
     /// never looked up in. Bus 0xfe is empty on every runner; on a DMAR with a catch-all it is
     /// owned all the same, and there is nothing to prove.

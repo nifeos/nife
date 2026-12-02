@@ -103,10 +103,10 @@ if [ -n "$NIFE_DISK" ]; then
     # The GPT-partitioned image (milestone 57), the fourth mmio block device, at slot 3, and first on
     # the command line for the same reversal reason. The twin of the aarch64 runner's block; see it
     # for why the bytes come from the `sgdisk` fixture rather than from our own writer. `virt` here
-    # has eight mmio transports and this run uses SEVEN of them (five disks, a NIC, an RNG), which
-    # is worth knowing before adding an eighth: QEMU silently drops a virtio-mmio device past the
-    # last transport, and the symptom is a test skipping because `find_block_device_n` came back
-    # empty rather than an error from the emulator.
+    # has eight mmio transports and this run uses SEVEN of them (five disks, a NIC, an RNG), and the
+    # ext4 leg's disk below is the eighth, which is worth knowing before adding a ninth: QEMU
+    # silently drops a virtio-mmio device past the last transport, and the symptom is a test
+    # skipping because `find_block_device_n` came back empty rather than an error from the emulator.
     GPT_DISK_IMG="${NIFE_DISK%.img}-gpt.img"
     GPT_MMIO=""
     if [ -f "$GPT_DISK_IMG" ]; then
@@ -125,7 +125,21 @@ if [ -n "$NIFE_DISK" ]; then
     if [ -f "$BLANK_DISK_IMG" ]; then
         BLANK_MMIO="-drive file=$BLANK_DISK_IMG,if=none,format=raw,id=hd5 -device virtio-blk-device,drive=hd5"
     fi
-    DISK="$BLANK_MMIO $GPT_MMIO $CRASH_MMIO $REDOXFS_MMIO -drive file=$NIFE_DISK,if=none,format=raw,id=hd0 -device virtio-blk-device,drive=hd0 -drive file=$PCI_DISK,if=none,format=raw,id=hd1 -device virtio-blk-pci,drive=hd1,disable-legacy=on,iommu_platform=on,addr=0x10.0"
+    # The ext4 disk (milestone 190 (ext4, read and write)), the SIXTH mmio block device, at slot 5,
+    # FIRST on the command line for the reversal reason above. Unlike the five fixtures it is not
+    # derived from NIFE_DISK: it is attached only when NIFE_EXT4_DISK names it, which only the
+    # ext4 leg (`tools/ext4_oracle/qemu_round_trip.py`) sets, since Linux's `mkfs.ext4` made it and
+    # Linux's tools judge it after the run. A named file that is missing is an error. Name
+    # provisional, minted 2026-12-01 (UTC) by lane/190-ext4-server-qemu.
+    EXT4_MMIO=""
+    if [ -n "$NIFE_EXT4_DISK" ]; then
+        if [ ! -f "$NIFE_EXT4_DISK" ]; then
+            echo "qemu-runner-riscv64: NIFE_EXT4_DISK=$NIFE_EXT4_DISK does not exist" >&2
+            exit 1
+        fi
+        EXT4_MMIO="-drive file=$NIFE_EXT4_DISK,if=none,format=raw,id=hd6 -device virtio-blk-device,drive=hd6"
+    fi
+    DISK="$EXT4_MMIO $BLANK_MMIO $GPT_MMIO $CRASH_MMIO $REDOXFS_MMIO -drive file=$NIFE_DISK,if=none,format=raw,id=hd0 -device virtio-blk-device,drive=hd0 -drive file=$PCI_DISK,if=none,format=raw,id=hd1 -device virtio-blk-pci,drive=hd1,disable-legacy=on,iommu_platform=on,addr=0x10.0"
 fi
 
 # **Modern virtio-mmio is a property of the BUS, not of the disks, so the switch that selects it
@@ -256,9 +270,23 @@ fi
 # attached, that is this one. script/swish-check's USB keyboard boot is the one user.
 # NIFE_USB_KEYBOARD_OPTS is appended to the usb-kbd device (`,usb_version=1` makes it full speed),
 # NIFE_USB_CONTROLLER_OPTS to the controller (`,msix=off,msi=on` leaves it MSI only, as an Intel PCH is).
+# NIFE_USB_HUBS=<n> chains n of QEMU's usb-hub (a full-speed USB 1.1 hub) from root port 1, each
+# on port 1 of the one before, and puts the keyboard on port 1 of the last: `1.1` for one hub.
 USBKBD=""
 if [ -n "$NIFE_USB_KEYBOARD" ]; then
-    USBKBD="-device qemu-xhci,id=xhci${NIFE_USB_CONTROLLER_OPTS:-} -device usb-kbd,bus=xhci.0${NIFE_USB_KEYBOARD_OPTS:-}"
+    USBKBD="-device qemu-xhci,id=xhci${NIFE_USB_CONTROLLER_OPTS:-}"
+    USBKBD_PORT=""
+    if [ -n "${NIFE_USB_HUBS:-}" ]; then
+        USBKBD_PORT="1"
+        i=0
+        while [ "$i" -lt "$NIFE_USB_HUBS" ]; do
+            USBKBD="$USBKBD -device usb-hub,bus=xhci.0,port=$USBKBD_PORT"
+            USBKBD_PORT="$USBKBD_PORT.1"
+            i=$((i + 1))
+        done
+        USBKBD_PORT=",port=$USBKBD_PORT"
+    fi
+    USBKBD="$USBKBD -device usb-kbd,bus=xhci.0$USBKBD_PORT${NIFE_USB_KEYBOARD_OPTS:-}"
 fi
 
 

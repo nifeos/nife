@@ -18,7 +18,7 @@ use super::*;
 /// once `IPC_TABLES` is released. Returns the new thread's id, or `None` if the thread table or the
 /// kernel budget is full.
 ///
-/// Context: takes `IPC_TABLES`, and sends the SGI after releasing it.
+/// Takes `IPC_TABLES`, and sends the SGI after releasing it.
 pub fn spawn_on<F: FnOnce() + Send + 'static>(target: usize, f: F) -> Option<ThreadId> {
     let (id, remote) = {
         let mut guard = IPC_TABLES.lock();

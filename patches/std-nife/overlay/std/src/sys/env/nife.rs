@@ -15,7 +15,7 @@
 //! inert-configuration page this process was granted (`rt::CONFIG_SLOT`, `rt::CONFIG_PAGE`), if
 //! any, and pushes its keys into [`ENV`]. A program granted no such page is seeded with nothing,
 //! so `env::var("TZ")` answers `Err` for a program nobody handed a timezone to. See
-//! `environment_contract` for why this needs no seqlock and for the closed domains the keys are
+//! `moho_abi::environment` for why this needs no seqlock and for the closed domains the keys are
 //! validated against.
 
 //! # BUGS
@@ -31,7 +31,7 @@ use core::sync::atomic::{AtomicU8, Ordering};
 
 use crate::ffi::{OsStr, OsString};
 use crate::sync::Mutex;
-use crate::sys::pal::nife::envproto::ConfigurationPage;
+use crate::sys::pal::nife::moho_abi::environment::ConfigurationPage;
 use crate::sys::pal::nife::rt;
 use crate::{fmt, io, vec};
 
@@ -133,10 +133,14 @@ pub fn seed() {
     }
     // SAFETY: the loader maps the config page read-only at `rt::CONFIG_PAGE` alongside the
     // capability the probe just found in `rt::CONFIG_SLOT`, and nothing unmaps or writes it
-    // (the page has exactly one writer, and it is not this process; see `environment_contract`'s docs).
-    let page = unsafe { ConfigurationPage::new(rt::CONFIG_PAGE) };
+    // (the page has exactly one writer, and it is not this process; see `moho_abi::environment`'s docs).
+    let page = unsafe { ConfigurationPage::new(rt::CONFIG_PAGE as *const _) };
+    // A page without the magic carries no key, so it seeds nothing.
+    let Ok(view) = page.view() else {
+        return;
+    };
     let mut guard = ENV.lock().unwrap_or_else(|e| e.into_inner());
-    for (key, value) in [("TZ", page.time_zone()), ("LANG", page.locale()), ("TERM", page.terminal_type())] {
+    for (key, value) in [("TZ", view.time_zone()), ("LANG", view.locale()), ("TERM", view.terminal_type())] {
         if let Some(v) = value {
             guard.push((OsString::from(key), OsString::from(v)));
         }

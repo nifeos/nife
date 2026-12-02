@@ -19,7 +19,8 @@ use driver_process_contract::extensible_host_controller_interface_probe::{
 };
 use extensible_host_controller_interface::extended_capabilities::SupportedProtocol;
 use extensible_host_controller_interface::{
-    Capabilities, completion, extended_capabilities, port, registers, transfer_request_block_type,
+    Capabilities, CompletionCode, PortNumber, PortSpeed, extended_capabilities, port, registers,
+    transfer_request_block_type,
 };
 
 /// Where the controller's registers are mapped, from [`before_handoff`] to [`after_report`]; 0
@@ -66,7 +67,7 @@ fn now_milliseconds() -> u64 {
 pub(crate) fn before_handoff(regs_va: u64, bar_bytes: u64) {
     let capabilities = capabilities_of(regs_va);
     REGS_VA.store(regs_va, Ordering::Relaxed);
-    let op = capabilities.operational;
+    let op = capabilities.operational();
     crate::println!(
         "xhci-probe: firmware's  USBCMD={:#010x} USBSTS={:#010x} HCSPARAMS1={:#010x} HCCPARAMS1={:#010x} (PPC={})",
         read(regs_va, op + registers::USB_COMMAND_REGISTER),
@@ -76,7 +77,7 @@ pub(crate) fn before_handoff(regs_va: u64, bar_bytes: u64) {
         (read(regs_va, registers::CAPABILITY_PARAMETERS_1_REGISTER) >> 3) & 1,
     );
     scratchpads(regs_va, &capabilities);
-    let mut at = capabilities.extended;
+    let mut at = capabilities.extended();
     let mut found = 0;
     let mut non_default = 0;
     for _ in 0..64 {
@@ -94,10 +95,10 @@ pub(crate) fn before_handoff(regs_va: u64, bar_bytes: u64) {
                     SupportedProtocol::decode([head, read(regs_va, at + 4), read(regs_va, at + 8)]);
                 if let Some(slot) = PROTOCOLS.get(found) {
                     slot.store(
-                        u32::from(p.major_revision) << 24
-                            | u32::from(p.minor_revision) << 16
-                            | u32::from(p.port_count) << 8
-                            | u32::from(p.first_port_number),
+                        u32::from(p.major_revision()) << 24
+                            | u32::from(p.minor_revision()) << 16
+                            | u32::from(p.port_count()) << 8
+                            | u32::from(p.first_port_number().map_or(0, PortNumber::get)),
                         Ordering::Relaxed,
                     );
                     found += 1;
@@ -127,14 +128,14 @@ pub(crate) fn before_handoff(regs_va: u64, bar_bytes: u64) {
 /// Check 4's first half: what the controller asks for, and the region that holds it.
 fn scratchpads(regs_va: u64, capabilities: &Capabilities) {
     let raw = read(regs_va, registers::STRUCTURAL_PARAMETERS_2_REGISTER);
-    SCRATCHPADS.store(capabilities.scratchpads.into(), Ordering::Relaxed);
+    SCRATCHPADS.store(capabilities.scratchpads().into(), Ordering::Relaxed);
     crate::println!(
         "xhci-probe: scratchpads HCSPARAMS2={raw:#010x} Max Scratchpad Buffers={} (Hi={} Lo={}); the DMA region is {} pages, {} of them the driver's",
-        capabilities.scratchpads,
+        capabilities.scratchpads(),
         raw >> 27,
         (raw >> 21) & 0x1f,
         driver_process_contract::extensible_host_controller_interface::region_pages(
-            capabilities.scratchpads
+            capabilities.scratchpads()
         ),
         driver_process_contract::extensible_host_controller_interface::WORK_PAGES,
     );
@@ -143,17 +144,19 @@ fn scratchpads(regs_va: u64, capabilities: &Capabilities) {
 /// Check 8: one Supported Protocol capability at `at`, and each of its Protocol Speed ID
 /// dwords decoded. How many ids differ from the default id of the same value.
 fn speed_ids(regs_va: u64, at: u64, bar_bytes: u64, p: &SupportedProtocol) -> u32 {
-    let last = (u16::from(p.first_port_number) + u16::from(p.port_count)).saturating_sub(1);
+    let last = (u16::from(p.first_port_number().map_or(0, PortNumber::get))
+        + u16::from(p.port_count()))
+    .saturating_sub(1);
     crate::println!(
         "xhci-probe: protocol    USB {}.{:02x} name {:?}: ports {}..={last}, PSIC={}",
-        p.major_revision,
-        p.minor_revision,
-        core::str::from_utf8(&p.name).unwrap_or("?"),
-        p.first_port_number,
-        p.speed_id_count,
+        p.major_revision(),
+        p.minor_revision(),
+        core::str::from_utf8(&p.name()).unwrap_or("?"),
+        p.first_port_number().map_or(0, PortNumber::get),
+        p.speed_id_count(),
     );
     let mut non_default = 0;
-    for i in 0..u64::from(p.speed_id_count) {
+    for i in 0..u64::from(p.speed_id_count()) {
         let off = at + 0x10 + 4 * i;
         if off + 4 > bar_bytes {
             break;
@@ -164,8 +167,8 @@ fn speed_ids(regs_va: u64, at: u64, bar_bytes: u64, p: &SupportedProtocol) -> u3
         non_default += u32::from(!default);
         crate::println!(
             "xhci-probe: psi         USB {}.{:02x} PSI {i} = {dword:#010x}: PSIV={} PSIE={} PSIM={} ({} b/s) PLT={} PFD={} LP={}; {}",
-            p.major_revision,
-            p.minor_revision,
+            p.major_revision(),
+            p.minor_revision(),
             s.value,
             s.exponent,
             s.mantissa,
@@ -273,7 +276,7 @@ fn connect(n: u8, sc: u32, when: u64) {
     let protocol = protocol_of(n);
     let speed = port::speed_of(sc);
     crate::println!(
-        "xhci-probe: connect     port {n} (USB {}.{:02x}) at {}: PORTSC={sc:#010x} CCS={} PED={} speed id {speed} ({})",
+        "xhci-probe: connect     port {n} (USB {}.{:02x}) at {}: PORTSC={sc:#010x} CCS={} PED={} speed id {} ({})",
         protocol.map_or(0, |p| p.0),
         protocol.map_or(0, |p| p.1),
         match when {
@@ -283,7 +286,8 @@ fn connect(n: u8, sc: u32, when: u64) {
         },
         sc & 1,
         (sc >> 1) & 1,
-        port::speed_name(speed),
+        speed.map_or(0, PortSpeed::get),
+        speed.map_or("none", port::speed_name),
     );
     let regs_va = REGS_VA.load(Ordering::Relaxed);
     if protocol.is_none_or(|p| p.0 != 3) || regs_va == 0 {
@@ -291,8 +295,10 @@ fn connect(n: u8, sc: u32, when: u64) {
     }
     let capabilities = capabilities_of(regs_va);
     let mut others = 0;
-    for m in 1..=capabilities.maximum_ports {
-        let Some(at) = capabilities.port_status_and_control(m) else {
+    for m in 1..=capabilities.maximum_ports() {
+        let Some(at) =
+            PortNumber::new(m).and_then(|port| capabilities.port_status_and_control(port))
+        else {
             continue;
         };
         if protocol_of(m).is_some_and(|p| p.0 == 2) && read(regs_va, at) & 1 != 0 {
@@ -315,18 +321,18 @@ fn stall(step: u32, code: u8, detail: u64) {
             detail as u8,
             (detail >> 8) as u8,
             (detail >> 16) as u16,
-            completion::name(code),
+            CompletionCode::new(code).name(),
         ),
         Some(ControlStallStep::ResetEndpoint) => crate::println!(
             "xhci-probe: ep0 stall   Reset Endpoint slot {} endpoint {}: {} ({code})",
             detail as u8,
             (detail >> 8) as u8,
-            completion::name(code),
+            CompletionCode::new(code).name(),
         ),
         Some(ControlStallStep::SetDequeue) => crate::println!(
             "xhci-probe: ep0 stall   Set TR Dequeue Pointer {:#x}: {} ({code})",
             detail,
-            completion::name(code),
+            CompletionCode::new(code).name(),
         ),
         Some(ControlStallStep::Answered) => crate::println!(
             "xhci-probe: ep0 stall   the device ANSWERED bRequest={:#04x} wValue={:#06x} with {code} bytes",
@@ -335,7 +341,7 @@ fn stall(step: u32, code: u8, detail: u64) {
         ),
         Some(ControlStallStep::Reread) => crate::println!(
             "xhci-probe: ep0 stall   device descriptor read again: {} ({code}), {} bytes, {:04x}:{:04x}",
-            completion::name(code),
+            CompletionCode::new(code).name(),
             detail as u16,
             (detail >> 16) as u16,
             (detail >> 32) as u16,
@@ -404,7 +410,7 @@ fn dump(when: &str, regs_va: u64, capabilities: &Capabilities, mut last: Option<
         "xhci-probe: {when} USBSTS={:#010x} IMAN={:#010x} ERDP={:#010x}",
         read(
             regs_va,
-            capabilities.operational + registers::USB_STATUS_REGISTER
+            capabilities.operational() + registers::USB_STATUS_REGISTER
         ),
         read(
             regs_va,
@@ -416,11 +422,13 @@ fn dump(when: &str, regs_va: u64, capabilities: &Capabilities, mut last: Option<
         ),
     );
     let mut connected = 0;
-    for n in 1..=capabilities.maximum_ports {
-        let Some(at) = capabilities.port_status_and_control(n) else {
+    for n in 1..=capabilities.maximum_ports() {
+        let Some(status_and_control) =
+            PortNumber::new(n).and_then(|port| capabilities.port_status_and_control(port))
+        else {
             continue;
         };
-        let sc = read(regs_va, at);
+        let sc = read(regs_va, status_and_control);
         connected += sc & 1;
         if let Some(last) = last.as_deref_mut() {
             let moved = last[n as usize] != sc || when.starts_with("at report");
@@ -443,7 +451,7 @@ fn dump(when: &str, regs_va: u64, capabilities: &Capabilities, mut last: Option<
     }
     crate::println!(
         "xhci-probe: {when} {connected} of {} connected",
-        capabilities.maximum_ports
+        capabilities.maximum_ports()
     );
 }
 

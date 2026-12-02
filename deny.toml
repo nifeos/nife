@@ -220,7 +220,10 @@ deny = [
     # UTC). That is not the §46 ruling on whether nife ships it, so nothing else may take it yet.
     # `rsext4-fuzz`, its own fuzz target bodies, reaches it in one more graph: the ext4 fuzz
     # workspace (tools/ext4_oracle_fuzz), host-only and unpublished, and nothing else may take that.
-    { crate = "rsext4", wrappers = ["ext4_oracle", "rsext4-fuzz"], reason = "host-only oracle dependency (#3639); not the §46 adoption ruling" },
+    # `rsext4_volume` (crates/rsext4_volume) is the oracle's adapter from `rsext4` to
+    # `ext4_server`'s volume, a crate of its own so a test-only QEMU image's server program links
+    # the adapter the oracle judges (test-only image ruled 2026-11-28 UTC).
+    { crate = "rsext4", wrappers = ["ext4_oracle", "rsext4-fuzz", "rsext4_volume"], reason = "host-only oracle dependency (#3639); not the §46 adoption ruling" },
     { crate = "rsext4-fuzz", wrappers = ["ext4_oracle_fuzz"], reason = "rsext4's fuzz targets, for the host-only ext4 fuzz workspace (#3639)" },
     # `lamfat` (rust-fatfs's main line, republished) is the test oracle of
     # `partsfoundry/file_allocation_table`, a dev-dependency there, ruled 2026-10-25 (UTC) for milestone
@@ -241,6 +244,10 @@ skip = [
     # are in `components`. Neither version is ours to choose, and bitflags is macros over an
     # integer, so two copies cost compile time and no behavior. Drops when smoltcp takes bitflags 2.
     { crate = "bitflags@1.3.2", reason = "smoltcp 0.14's; pulldown-cmark takes 2.x. Goes away when smoltcp moves to bitflags 2" },
+    # The test-only `tools/ext4_server_program` links talc, which takes lock_api 0.4, and `rsext4`,
+    # whose `spinning_top` 0.4 takes lock_api 0.5. Neither version is ours to choose, and the image
+    # never ships (milestone 190 (ext4, read and write), its QEMU leg). No other graph holds both.
+    { crate = "lock_api@0.4.14", reason = "talc's, beside rsext4's lock_api 0.5 in the test-only ext4_server_program; goes away when talc or spinning_top moves" },
 ]
 
 [sources]

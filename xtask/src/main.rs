@@ -84,6 +84,7 @@ use crate::swish_check::swish_check;
 use crate::uefi::{uefi_boot_command, uefi_image_command, uefi_test_command};
 
 mod command_line;
+mod composed_catalog;
 mod profile;
 
 use command_line::*;

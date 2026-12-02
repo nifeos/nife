@@ -27,6 +27,9 @@ pub const NO_TID: ThreadId = u64::MAX;
 /// Name: ratified 2026-10-27 (#2797).
 pub const MAXIMUM_CPUS: usize = current_cpu_contract::CPU_ID_BOUND;
 
+// Locks that guard struct fields in this file:
+//     i    `inbox`, this block's own migration inbox
+
 /// One core's private data.
 ///
 /// Each block starts on its own [`FALSE_SHARING_SPAN`] on every architecture, and its size stays a
@@ -85,7 +88,7 @@ pub struct PerCpu {
     /// This core's inbox length, mirrored the same way and updated under the inbox lock. Counted in
     /// [`runnable`](Self::runnable) so a core with a full inbox and an empty run queue does not
     /// read as idle to placers and thieves.
-    inbox_len: AtomicUsize,
+    inbox_len: AtomicUsize, // [i]
 
     /// A pending work-steal request from an idle core (§28): this core hands one runnable thread to
     /// the requester's inbox at its next scheduler entry. One request at a time per victim.
@@ -178,7 +181,7 @@ impl PerCpu {
     /// Interrupts must be masked (debug-asserted): with single-owner access, that makes the `&mut`
     /// exclusive. Afterwards it mirrors the queue's length into `runq_len`.
     ///
-    /// Context: interrupts masked, including the reschedule-SGI handler's inbox drain; takes no
+    /// Runs with interrupts masked, including the reschedule-SGI handler's inbox drain; takes no
     /// lock.
     pub(crate) fn with_runq<R>(&self, f: impl FnOnce(&mut Queue<Thread>) -> R) -> R {
         debug_assert!(
@@ -195,7 +198,7 @@ impl PerCpu {
 
     /// Record this core's inbox length after a push or drain.
     ///
-    /// Context: the inbox lock held, by the pushing core or this core's drain.
+    /// Runs with the inbox lock held, by the pushing core or this core's drain.
     pub(crate) fn note_inbox_len(&self, len: usize) {
         self.inbox_len.store(len, Ordering::Relaxed);
     }
@@ -208,7 +211,7 @@ impl PerCpu {
 
     /// Count `n` threads adopted from this core's inbox onto its run queue.
     ///
-    /// Context: the owning core's drain, under the inbox lock.
+    /// Runs from the owning core's drain, under the inbox lock.
     pub(crate) fn note_adopted(&self, n: u64) {
         ADOPTED[self.index()].fetch_add(n, Ordering::Relaxed);
     }

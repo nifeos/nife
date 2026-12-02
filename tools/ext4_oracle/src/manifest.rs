@@ -4,7 +4,7 @@
 //!
 //! Name: provisional, minted 2026-11-26 (UTC) by milestone/190-ext4-server-read-only. calef names
 //! files.
-use rsext4::XattrNamespace;
+pub use rsext4_volume::namespace;
 
 /// FNV-1a-64, the hash `debugfs_manifest.py` prints for content and attribute values.
 ///
@@ -30,20 +30,4 @@ pub fn hex(bytes: &[u8]) -> String {
 /// Name: provisional, minted 2026-11-26 (UTC) by milestone/190-ext4-server-read-only.
 pub fn hex_or_text(p: &[u8]) -> String {
     String::from_utf8(p.to_vec()).unwrap_or_else(|_| hex(p))
-}
-
-/// The prefix an attribute's name carries in its namespace, or its whole name for the two POSIX
-/// access-control lists, which have no name of their own.
-///
-/// Name: provisional, minted 2026-11-26 (UTC) by milestone/190-ext4-server-read-only.
-pub fn namespace(attribute_namespace: XattrNamespace) -> String {
-    match attribute_namespace {
-        XattrNamespace::User => "user.".into(),
-        XattrNamespace::Trusted => "trusted.".into(),
-        XattrNamespace::Security => "security.".into(),
-        XattrNamespace::System => "system.".into(),
-        XattrNamespace::PosixAclAccess => "system.posix_acl_access".into(),
-        XattrNamespace::PosixAclDefault => "system.posix_acl_default".into(),
-        other => format!("{other:?}."),
-    }
 }

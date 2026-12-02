@@ -51,7 +51,7 @@ pub fn is_current_space(space: u64) -> bool {
 /// `Gone` if the wait ended without a wake. The system call layer has checked the flags, the alignment
 /// and that `space` is the caller's.
 ///
-/// Context: reads the word and parks under one hold of `IPC_TABLES`, which `WAKE` also takes, so a
+/// Reads the word and parks under one hold of `IPC_TABLES`, which `WAKE` also takes, so a
 /// waker's store is either seen here or finds this thread parked (nifeos/record:notes/address-wait.md). The load is
 /// `Acquire`, pairing with the waker's store.
 ///

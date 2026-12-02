@@ -83,7 +83,7 @@ const PROGRAM_PACKAGES: [&str; 2] = ["components", "fixtures"];
 /// Refuses, rather than packing a partial archive, when a `[[bin]]` block has a shape
 /// [`bin_names`] does not understand, and when [`check_declared_programs`] fails. See
 /// nifeos/record:notes/adding-a-program/the-archives.md.
-fn declared_programs() -> Result<&'static [String], String> {
+pub(crate) fn declared_programs() -> Result<&'static [String], String> {
     // Read once per `xtask` run: `test` packs three archives, and they must pack the same list.
     static DECLARED: std::sync::OnceLock<Result<Vec<String>, String>> = std::sync::OnceLock::new();
     let declared = DECLARED.get_or_init(|| {
@@ -219,7 +219,7 @@ pub(crate) fn fixture_programs() -> Result<Vec<String>, String> {
 /// from every archive. So a key it does not know inside a `[[bin]]` block is an error naming the key.
 /// `required-features` in particular would mean cargo does not build the binary by default, which
 /// is a thing the packer has to be taught rather than guess.
-fn bin_names(manifest: &str) -> Result<Vec<String>, String> {
+pub(crate) fn bin_names(manifest: &str) -> Result<Vec<String>, String> {
     let mut names = Vec::new();
     let mut in_bin = false;
     let mut current: Option<String> = None;
@@ -278,9 +278,12 @@ fn bin_names(manifest: &str) -> Result<Vec<String>, String> {
 /// **Archive entries packed from outside `components/` and `fixtures/`**, each present only when its
 /// own build ran (see the `initial_ramdisk_*` functions). [`check_declared_programs`] and the
 /// lookup test both read it.
-const BUILT_ELSEWHERE: [&str; 16] = [
+const BUILT_ELSEWHERE: [&str; 17] = [
     "redoxfs_server",
     "mkfs",
+    // Milestone 190 (ext4, read and write): the test-only ext4 server program, packed only when
+    // `NIFE_EXT4_SERVER_REQUIRED` asks for it (`file_server_blobs`).
+    "ext4_server_program",
     "std_exerciser",
     "std_threads",
     "std_heap_contention",
@@ -610,6 +613,14 @@ fn file_server_blobs(target: &str) -> Vec<(&'static str, Vec<u8>)> {
     }
     if let Ok(bytes) = read_stripped(&mkfs_elf(target)) {
         blobs.push(("mkfs", bytes));
+    }
+    // The test-only ext4 server program (milestone 190 (ext4, read and write)), packed only on a
+    // run that asks for it: it links `rsext4`, which reaches test images and nothing else, so a
+    // build left on disk from an earlier run must not reach an ordinary image.
+    if crate::disk::is_ext4_server_required()
+        && let Ok(bytes) = read_stripped(&crate::disk::ext4_server_program_elf(target))
+    {
+        blobs.push(("ext4_server_program", bytes));
     }
     blobs
 }

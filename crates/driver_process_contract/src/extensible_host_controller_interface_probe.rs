@@ -251,10 +251,10 @@ impl ProtocolSpeed {
 
 #[cfg(test)]
 mod tests {
-    use ::extensible_host_controller_interface::direct_memory_access::RING_ENTRIES;
     use ::extensible_host_controller_interface::{EventRing, ProducerRing, TransferRequestBlock};
 
     use super::*;
+    use crate::extensible_host_controller_interface::direct_memory_access::RING_ENTRIES;
     use crate::extensible_host_controller_interface::{
         BRING_UP_FAILED, KEYBOARD_FOUND, NO_KEYBOARD_FOUND,
     };
@@ -300,7 +300,13 @@ mod tests {
         let mut links = 0;
         let mut at_entry_zero_after_a_lap = 0;
         for _ in 0..no_operation_storm_commands(RING_ENTRIES) {
-            let p = ring.enqueue(TransferRequestBlock(no_operation_command()));
+            let p = ring
+                .try_enqueue(TransferRequestBlock::from_double_words(
+                    no_operation_command(),
+                ))
+                .expect("every earlier command was reported complete");
+            ring.complete(ring.entry_physical_address(p.index))
+                .expect("the command just placed is outstanding");
             assert_eq!(p.transfer_request_block.kind(), NO_OPERATION_COMMAND);
             if links > 0 && p.index == 0 {
                 at_entry_zero_after_a_lap += 1;

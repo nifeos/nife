@@ -34,6 +34,7 @@ mod bench;
 mod channel;
 mod crash;
 mod directory_attacker;
+mod ext4_workload;
 mod extended_attributes;
 mod file_attacker;
 mod name_set_attributes;

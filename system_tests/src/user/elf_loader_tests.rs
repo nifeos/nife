@@ -86,12 +86,12 @@ fn an_elf_that_asks_for_a_writable_executable_page_is_refused() {
         static_elf::READABLE | static_elf::WRITABLE | static_elf::EXECUTABLE,
     );
 
-    assert_eq!(
-        load(&image, 0, &[]).err(),
-        Some(LoadError::NotLoadable(
-            static_elf::Error::WritableAndExecutable
-        )),
-    );
+    assert!(matches!(
+        load(&image, 0, &[]),
+        Err(LoadError::NotLoadable(
+            static_elf::Error::WritableAndExecutable { .. }
+        ))
+    ),);
 }
 
 /// **An image too large for the map is told it is too large** (milestone 206 (a program image has under 896 KiB), DECISIONS §171 (where a program image starts) option
@@ -209,7 +209,8 @@ fn the_initial_ramdisk_holds_a_native_executable() {
     // And one of them has a .bss: memsz > filesz. If this is not true, the test below is
     // vacuous, and we would never know.
     assert!(
-        e.segments().any(|s| s.memory_bytes as usize > s.data.len()),
+        e.segments()
+            .any(|s| s.memory_bytes() as usize > s.data().len()),
         "no segment has a .bss, so the zero-fill is untested",
     );
 }
