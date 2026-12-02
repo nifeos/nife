@@ -579,32 +579,40 @@ pub struct QueuePairCursors {
 }
 
 impl QueuePairCursors {
-    /// The cursors into the empty pair `handoff` describes.
-    pub fn new(handoff: &Handoff) -> Self {
+    /// The cursors into the empty pair `pair` describes.
+    ///
+    /// Name: provisional, minted 2026-12-02 (UTC) by lane maintainer/nvme-review-follow-ups.
+    pub fn new(pair: &Handoff) -> Self {
         let mut cursors = Self { rings: None };
-        cursors.renew(Some(handoff));
+        cursors.renew(Some(pair));
         cursors
     }
 
     /// **Take the outcome of a renewal**: cursors into the fresh pair, or none when there is no
     /// handoff. Whether there is a pair.
-    pub fn renew(&mut self, handoff: Option<&Handoff>) -> bool {
-        self.rings = handoff.map(|handoff| {
+    ///
+    /// Name: provisional, minted 2026-12-02 (UTC) by lane maintainer/nvme-review-follow-ups.
+    pub fn renew(&mut self, pair: Option<&Handoff>) -> bool {
+        self.rings = pair.map(|pair| {
             (
-                SubmissionQueue::new(handoff.entries),
-                CompletionQueue::new(handoff.entries),
+                SubmissionQueue::new(pair.entries),
+                CompletionQueue::new(pair.entries),
             )
         });
         self.rings.is_some()
     }
 
     /// Claim the next submission slot. `None` when the ring is full or the last renewal failed.
+    ///
+    /// Name: provisional, minted 2026-12-02 (UTC) by lane maintainer/nvme-review-follow-ups.
     #[must_use]
     pub fn push(&mut self) -> Option<u16> {
         self.rings.as_mut()?.0.push()
     }
 
     /// The rings to submit and poll through, or `None` when the last renewal failed.
+    ///
+    /// Name: provisional, minted 2026-12-02 (UTC) by lane maintainer/nvme-review-follow-ups.
     pub fn rings(&mut self) -> Option<(&mut SubmissionQueue, &mut CompletionQueue)> {
         self.rings
             .as_mut()
