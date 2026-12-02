@@ -720,14 +720,12 @@ fi
 # is the pattern and the caveat, and every harness using one lists what it assumes.
 #
 # **A row whose own manifest carries `[package.metadata.kani]` is proved from its package's
-# directory** (2026-12-02 UTC). `cargo kani` reads that table from the manifest of the directory it
-# runs in, not from the package `-p` names, so from the repository root a crate's own Kani flags
-# never reach CBMC and nothing says so. grant_plan's `--max-field-sensitivity-array-size 1024` was
-# lost this way when the crate came back into the tree: its expansion harness unwound a loop nine
-# times instead of four and outgrew 12 GiB, where the crate's own repository proved it in seconds.
-# Measured with `--verbose`: the flag is on CBMC's command line from `crates/grant_plan` and absent
-# from the root. Every other row runs from the root exactly as before. script/falsifications
-# replays a harness from the same directory, for the same reason.
+# directory.** `cargo kani` reads that table from the manifest of the directory it runs in, not
+# from the package `-p` names, so from the repository root a crate's own Kani flags never reach
+# CBMC and nothing says so. Without grant_plan's `--max-field-sensitivity-array-size 1024`, its
+# expansion harness unwinds a loop nine times instead of four and outgrows 12 GiB. Every other row
+# runs from the root. script/falsifications replays a harness from the same directory, for the
+# same reason.
 KANI_HOMES="$(python3 -c '
 # Read the workspace members straight from the manifests rather than through `cargo metadata`:
 # the Kani selftests stand a stub in for cargo, and every cargo call there counts as a proof.
