@@ -228,7 +228,7 @@ checksum = "d902046e6a28a1e4c3cab97258a0ce11e994903f01c2d97a9447a0b3df85f4f6"
 [[package]]
 name = "rsext4"
 version = "0.10.0-partsfoundry.1"
-source = "git+https://github.com/partsfoundry/rsext4?rev=2d5572a3b827c6445d685303902e14577f35e5be#2d5572a3b827c6445d685303902e14577f35e5be"
+source = "git+https://github.com/partsfoundry/rsext4?rev=dd1499cd33e0e0cbacae6cfa873d00d1b8ef3c8b#dd1499cd33e0e0cbacae6cfa873d00d1b8ef3c8b"
 dependencies = [
  "bitflags",
  "spinning_top",
