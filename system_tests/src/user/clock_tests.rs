@@ -164,8 +164,14 @@ fn an_unknown_opcode_is_answered_rather_than_fatal() {
         crate::testing::skip!(clock_service::NO_RTC);
     }
     let (w, _) = start();
-    let r = crate::sched::ipc_call(w.propose, [request(Operation::from(0xff)), 0]);
-    assert_eq!(r[..2], [Code::UnknownOperation.word().cast_unsigned(), 0]);
+    // The operation is judged before the reserved bits.
+    for sent in [
+        request(Operation::from(0xff)),
+        request(Operation::from(0xff)) | 1,
+    ] {
+        let r = crate::sched::ipc_call(w.propose, [sent, 0]);
+        assert_eq!(r[..2], [Code::UnknownOperation.word().cast_unsigned(), 0]);
+    }
 
     // A bit the contract reserves is refused as bad input, whichever word sets it.
     for sent in [

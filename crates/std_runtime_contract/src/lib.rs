@@ -1,7 +1,7 @@
 //! **The std runtime contract**: where a `std` program on nife finds each authority it was given.
 //!
 //! Name: ratified 2026-10-18 (calef): "Yes". The suffix follows `environment_contract` and
-//! `moho_abi::clock`, which the same PAL reads; the stem says which runtime.
+//! `clock_contract`, which the same PAL reads; the stem says which runtime.
 //!
 //! A native program reads its capabilities by position in its spawner's list. std is written once
 //! for every program and cannot, so a `std` program's slots are **fixed by number**, and an empty

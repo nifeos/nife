@@ -56,8 +56,8 @@ const PROPOSE: u64 = 3;
 /// Slot 4: the entropy service's endpoint (WRITE): "you may obtain randomness", naming no device.
 const ENTROPY: u64 = 4;
 
-/// A sample was accepted and proposed. `w1` is the `moho_abi::clock::Status` the service answered with,
-/// `w2` the nanoseconds proposed.
+/// A sample was accepted and proposed. `w1` is the reply word the service answered with, a
+/// `moho_abi::clock::Status` or a refusal, and `w2` the nanoseconds proposed.
 pub(crate) const RPT_SYNCED: u64 = 1;
 /// A reply arrived and `Query::accept` refused it. `w1` is a [`reject_code`], `w2` the number of
 /// requests sent. **Nothing was proposed.**

@@ -207,8 +207,8 @@ fn an_ntp_exchange_reaches_the_clock_as_a_proposal() {
         reported,
     );
     assert_eq!(
-        Status::from(reported[1]),
-        Status::ACCEPTED,
+        Status::from_reply(reported[1]),
+        Ok(Status::ACCEPTED),
         "the clock service refused a half-second correction",
     );
 
@@ -341,8 +341,8 @@ fn a_proposal_outside_the_policy_is_refused_by_the_service() {
              {reported:?}); the refusal under test is the service's, not the client's",
         );
         assert_eq!(
-            Status::from(reported[1]),
-            want,
+            Status::from_reply(reported[1]),
+            Ok(want),
             "the service answered {} to a server claiming {what}",
             reported[1],
         );

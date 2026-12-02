@@ -1,5 +1,6 @@
 //! The clock service's process layout: where it finds the clock page and the registers of the
-//! real-time clock (RTC), and the word its startup report opens with. Linked by the service, by the
+//! real-time clock (RTC), which RTC it is told the machine has, and the word its startup report
+//! opens with. Linked by the service, by the
 //! progenitor's tree plan that builds it on a real boot, and by the kernel, which still builds it
 //! for the system tests.
 //!

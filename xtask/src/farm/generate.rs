@@ -223,7 +223,7 @@ pub(super) fn inline_modules(
 /// maintainer would fix before it leaves), item 12). Without this, a second file added in a crate's
 /// own repository breaks std's build with an error that points at the copy, not at the crate.
 /// An item whose attributes include `#[cfg(test)]`, `#[cfg(kani)]` or `#[cfg(doctest)]` (or an
-/// `any(...)` of only those) is allowed: nothing sets them when std builds, so the file it names is
+/// `any(...)` of only those, or an `all(...)` that requires one) is allowed: nothing sets them when std builds, so the file it names is
 /// never read. A comment line is skipped. A line inside a string literal reads as code, so a false
 /// refusal there fails loudly, never silently.
 pub(super) fn references_left_behind(body: &str) -> Vec<String> {
