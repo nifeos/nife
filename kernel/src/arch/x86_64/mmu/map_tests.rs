@@ -307,51 +307,45 @@ fn a_loader_module_past_the_direct_map_is_dropped() {
 }
 
 /// **A screen the boot map cannot reach is left out**, so the console never writes through an
-/// address nothing maps. `attach_screen` takes its span only from
-/// `machine::reachable_screen_span`, so a screen this refuses is one the console never gets. An
-/// 8 MiB screen ending on the boot map's 4 GiB is kept with its span; one starting there, one
-/// straddling it, one whose end wraps and one with no span are refused.
+/// address nothing maps. `attach_screen` gets its screen only from
+/// `machine::screen_from_command_line`, so the test feeds that function the boot command line
+/// itself. The function keeps an 8 MiB screen well inside the boot map and one ending on its
+/// 4 GiB, each with its span, and refuses one starting at 4 GiB, one straddling it, one whose end
+/// wraps and one with no span.
 #[test_case]
 fn a_screen_past_the_boot_map_is_left_out() {
-    use machine_discovery::framebuffer::{Framebuffer, PixelOrder};
+    use super::super::machine::screen_from_command_line;
 
-    use super::super::machine::reachable_screen_span;
-
-    const FOUR_GIBIBYTES: u64 = 0x1_0000_0000;
     // 2048 rows of 4096 bytes: 8 MiB.
-    let screen = |base: u64| Framebuffer {
-        base,
-        width: 1024,
-        height: 2048,
-        stride: 4096,
-        order: PixelOrder::Bgrx,
-    };
     const SPAN: u64 = 0x80_0000;
-    assert_eq!(
-        reachable_screen_span(&screen(FOUR_GIBIBYTES - SPAN)),
-        Some(SPAN),
-        "a screen ending on the boot map's end was refused"
-    );
-    for (base, why) in [
-        (FOUR_GIBIBYTES, "starting at the boot map's end"),
-        (FOUR_GIBIBYTES - 0x1000, "straddling the boot map's end"),
-        (u64::MAX - 0x1000, "whose end wraps"),
+    for (line, base) in [
+        ("quiet screen=0xc0000000,1024,2048,4096,bgrx", 0xc000_0000),
+        ("screen=0xff800000,1024,2048,4096,bgrx", 0xff80_0000),
     ] {
-        assert_eq!(
-            reachable_screen_span(&screen(base)),
-            None,
-            "a screen {why} was kept"
+        let (found, span) = screen_from_command_line(line)
+            .unwrap_or_else(|| panic!("a screen inside the boot map was refused: {line}"));
+        assert_eq!((found.base, span), (base, SPAN), "{line}");
+    }
+    for (line, why) in [
+        (
+            "screen=0x100000000,1024,2048,4096,bgrx",
+            "starting at the boot map's end",
+        ),
+        (
+            "screen=0xfffff000,1024,2048,4096,bgrx",
+            "straddling the boot map's end",
+        ),
+        (
+            "screen=0xfffffffffffff000,1024,2048,4096,bgrx",
+            "whose end wraps",
+        ),
+        ("screen=0xc0000000,0,2048,4096,bgrx", "with no span"),
+    ] {
+        assert!(
+            screen_from_command_line(line).is_none(),
+            "a screen {why} was kept: {line}"
         );
     }
-    let no_span = Framebuffer {
-        width: 0,
-        ..screen(0xc000_0000)
-    };
-    assert_eq!(
-        reachable_screen_span(&no_span),
-        None,
-        "a screen with no span was kept"
-    );
 }
 
 /// **The second clip path**: the claims stop a firmware map whose spans chain past the direct
