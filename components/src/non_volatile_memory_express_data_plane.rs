@@ -27,6 +27,12 @@
 //! - A PRP aimed backwards from its run's physical base could overwrite the admin ring; not an
 //!   escape, and §86 option 4's doorbell validator would close it.
 //! - One command per filesystem block (`physical_region_page_pair` builds no PRP list); bulk trails virtio.
+//! - A controller can panic this server. One that keeps completing commands but reports a stale
+//!   submission-queue head, one [`SubmissionQueue::record_head`] still accepts, frees no ring slot,
+//!   so once the ring is full `push().expect` in `transact` traps and the disk goes down for every
+//!   client. A completion refused for its head or its command identifier answers `EIO` without
+//!   renewing the pair, so repeated refusals reach the same trap. The cure is to answer a full ring
+//!   with `EIO` and a fresh pair, as a command that never completed already is.
 //!
 //! Name: provisional, minted 2026-11-10 (UTC) by lane/1062-nvme-admin-plane-in-userspace, for the
 //! module and its file. The program's name is ratified; this module's is not.

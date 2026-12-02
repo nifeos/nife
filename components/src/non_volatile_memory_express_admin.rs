@@ -21,6 +21,10 @@
 //! - It polls: no interrupt vector, and nothing would confine one aimed from userspace (§86).
 //! - Without an IOMMU nothing bounds the queues it creates; nife trusts it there (§86).
 //! - A refused bring-up exits without resetting the controller.
+//! - A controller can panic this process. One that keeps completing commands but reports a stale
+//!   submission-queue head, one [`SubmissionQueue::record_head`] still accepts, frees no admin ring
+//!   slot, so once the ring is full `push().expect` in `transact` traps where it should refuse the
+//!   controller.
 //!
 //! Name: provisional, minted 2026-11-10 (UTC) by lane/1062-nvme-admin-plane-in-userspace, for the
 //! module and its file. `non_volatile_memory_express_admin` as a program name is 33 bytes, past the
