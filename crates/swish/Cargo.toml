@@ -34,7 +34,7 @@ std_runtime_contract = { version = "0.1.0", path = "../std_runtime_contract" }
 # `ConfigurationPage`, so `caps` prints the inert-configuration values a child would read (milestone 47
 # (navigation and naming), DECISIONS §111 (inert configuration is a validated page)) from the
 # shell's own view of the same page, from `moho_abi::environment`.
-moho_abi = { version = "0.1.0-pre.1", git = "https://github.com/nifeos/moho_abi", rev = "141fe265905bda91217169353f8e3249dffef609" }
+moho_abi = { version = "0.1.0-pre.1", git = "https://github.com/nifeos/moho_abi", rev = "212d4b4813a0d77496a05c08244248e805d4c94d" }
 
 # `lookup_name` and `stem_parts`, so a bare word at the prompt resolves through the live activation
 # set exactly as the progenitor records it (DECISIONS §229 (how a bare name at the prompt reaches an

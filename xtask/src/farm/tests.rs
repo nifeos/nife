@@ -237,8 +237,8 @@ fn a_copied_crate_resolves_through_its_manifest_path() {
 #[test]
 fn a_missing_or_doubled_package_is_refused() {
     let one = r#"{"packages": [{"name": "moho_abi", "manifest_path": "/a/moho_abi/Cargo.toml"}]}"#;
-    let missing = package_directories(one, &["moho_abi", "clock_contract"]).unwrap_err();
-    assert!(missing.contains("clock_contract"), "{missing}");
+    let missing = package_directories(one, &["moho_abi", "entropy_contract"]).unwrap_err();
+    assert!(missing.contains("entropy_contract"), "{missing}");
     let two = r#"{"packages": [{"name": "moho_abi", "manifest_path": "/a/moho_abi/Cargo.toml"},
                               {"name": "moho_abi", "manifest_path": "/b/moho_abi/Cargo.toml"}]}"#;
     let doubled = package_directories(two, &["moho_abi"]).unwrap_err();

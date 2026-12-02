@@ -6,8 +6,8 @@
 //!
 //! Name: provisional (milestone 877, 2026-10-12), as are its sibling modules' names.
 
-use clock_contract::NANOSECONDS_PER_SECOND;
 use grant_plan::Endowment;
+use moho_abi::clock::NANOSECONDS_PER_SECOND;
 
 use crate::{Admission, Registry, Schedule, recurrence};
 

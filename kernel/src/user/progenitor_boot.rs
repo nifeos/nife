@@ -321,7 +321,7 @@ fn grant_boot_slots(
 fn grant_real_time_clock(information: &mut BootInformation) {
     #[cfg(target_arch = "x86_64")]
     let granted = {
-        use clock_contract::real_time_clock::{DATA_PORT, INDEX_PORT};
+        use driver_process_contract::clock::real_time_clock::{DATA_PORT, INDEX_PORT};
         Some((
             Kind::COMPLEMENTARY_METAL_OXIDE_SEMICONDUCTOR_REAL_TIME_CLOCK,
             crate::capability_object::port_range_capability(
@@ -335,8 +335,12 @@ fn grant_real_time_clock(information: &mut BootInformation) {
     #[cfg(not(target_arch = "x86_64"))]
     let granted = crate::memory::rtc_region().and_then(|(physical_address, _, kind)| {
         let kind = match kind {
-            clock_contract::real_time_clock::PL031 => Kind::PRIME_CELL_REAL_TIME_CLOCK,
-            clock_contract::real_time_clock::GOLDFISH => Kind::GOLDFISH_REAL_TIME_CLOCK,
+            driver_process_contract::clock::real_time_clock::PL031 => {
+                Kind::PRIME_CELL_REAL_TIME_CLOCK
+            }
+            driver_process_contract::clock::real_time_clock::GOLDFISH => {
+                Kind::GOLDFISH_REAL_TIME_CLOCK
+            }
             _ => return None,
         };
         Some((

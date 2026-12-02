@@ -97,6 +97,8 @@ OWED = {}
 # row still names it, the module and the crate share one number and either name matches the row. An
 # entry leaves once nife no longer builds the crate and the row names the module.
 FOLDED = {
+    'moho_abi::byte_sink': 'byte_sink_contract',
+    'moho_abi::clock': 'clock_contract',
     'moho_abi::program_argument': 'program_argument_contract',
 }
 

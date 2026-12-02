@@ -1,7 +1,7 @@
 //! **The std runtime contract**: where a `std` program on nife finds each authority it was given.
 //!
 //! Name: ratified 2026-10-18 (calef): "Yes". The suffix follows `environment_contract` and
-//! `clock_contract`, which the same PAL reads; the stem says which runtime.
+//! `moho_abi::clock`, which the same PAL reads; the stem says which runtime.
 //!
 //! A native program reads its capabilities by position in its spawner's list. std is written once
 //! for every program and cannot, so a `std` program's slots are **fixed by number**, and an empty
@@ -142,7 +142,7 @@ pub const SLOTS: u64 = 31;
 /// Where the loader maps the page a std program shares with its file service: one file block,
 /// carrying a name out on `OPEN` and file bytes both ways on `READ` and `WRITE`.
 pub const FS_PAGE: u64 = 0x1100_0000;
-/// Where the loader maps the wall-clock page, read-only (`clock_contract`'s layout).
+/// Where the loader maps the wall-clock page, read-only (`moho_abi::clock`'s layout).
 pub const CLOCK_PAGE: u64 = 0x1200_0000;
 /// Where the loader maps the inert-configuration page, read-only (`moho_abi::environment`'s layout).
 pub const CONFIG_PAGE: u64 = 0x1300_0000;
