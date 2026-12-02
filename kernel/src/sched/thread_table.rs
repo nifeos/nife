@@ -256,6 +256,13 @@ impl Threads {
     /// access derives from, not a `&mut Thread` from `get_mut`. `get_mut` is called again on
     /// queued threads, and each call would invalidate a token derived from an earlier one. See
     /// nifeos/record:notes/thread-control-block.md ("Queue tokens").
+    ///
+    /// # BUGS
+    /// The third obligation leaves out each core's run queue, which `drain_inbox` and
+    /// `serve_steal_request` change without `IPC_TABLES`, while a core holding `IPC_TABLES` may form
+    /// a `&mut Thread` on a Ready thread through `get_mut` or an `iter_mut` sweep. The crate's rule 3
+    /// allows no reference to a queued node across a queue operation. Only the queue reads `link`, so
+    /// nothing observes the overlap today; the fix is to reach queued threads by pointer only.
     fn mint_token(&mut self, name: ThreadId) {
         let Some(node) = self.pointer(name).and_then(core::ptr::NonNull::new) else {
             return;

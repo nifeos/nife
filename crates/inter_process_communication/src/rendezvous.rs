@@ -26,10 +26,10 @@ use super::*;
 /// let mut server = ThreadControlBlock { link: Link::new() }; // declared first, so they outlive `ep`
 /// let mut client = ThreadControlBlock { link: Link::new() };
 /// let mut ep: Rendezvous<ThreadControlBlock> = Rendezvous::new();
-/// // SAFETY: live locals declared before `ep`, on no queue, each minted once from its own place.
-/// let (server_token, client_token) = unsafe {
-///     (Unqueued::new(NonNull::new_unchecked(&raw mut server)), Unqueued::new(NonNull::new_unchecked(&raw mut client)))
-/// };
+/// // Each local's place, taken once by `&raw mut`; the locals are not named again.
+/// let (server, client) = (NonNull::new(&raw mut server).unwrap(), NonNull::new(&raw mut client).unwrap());
+/// // SAFETY: both point to live locals declared before `ep`, on no queue, each minted once.
+/// let (server_token, client_token) = unsafe { (Unqueued::new(server), Unqueued::new(client)) };
 /// // A receive with nobody sending queues, giving up its token; the caller blocks it.
 /// assert_eq!(ep.receive(server_token), ReceiveVerdict::Blocked);
 /// assert!(!ep.is_idle() && ep.one_queue_invariant_holds());
@@ -37,8 +37,8 @@ use super::*;
 /// // A send that finds a receiver rendezvouses instead of queuing, and both tokens come back.
 /// match ep.send(client_token) {
 ///     SendVerdict::Rendezvous(receiver, sender) => {
-///         assert!(receiver == NonNull::from(&mut server));
-///         assert!(sender == NonNull::from(&mut client));
+///         assert!(receiver == server);
+///         assert!(sender == client);
 ///     }
 ///     other => panic!("{other:?}"),
 /// }
@@ -432,9 +432,9 @@ impl<T: Node> Rendezvous<T> {
     /// assert!(ep.signal().is_none());
     /// assert!(ep.signal().is_none());
     ///
-    /// // SAFETY: `driver` is a live local declared before `ep`, on no queue, minted once.
-    /// let token = unsafe { Unqueued::new(NonNull::new_unchecked(&raw mut driver)) };
-    ///
+    /// let driver = NonNull::new(&raw mut driver).unwrap(); // its place, not named again
+    /// // SAFETY: `driver` points to a live local declared before `ep`, on no queue, minted once.
+    /// let token = unsafe { Unqueued::new(driver) };
     /// // The driver's next two receives drain them, and it never blocks: each hands its token back.
     /// let ReceiveVerdict::Signal(token) = ep.receive(token) else { panic!("not drained") };
     /// let ReceiveVerdict::Signal(token) = ep.receive(token) else { panic!("not drained") };
@@ -442,7 +442,7 @@ impl<T: Node> Rendezvous<T> {
     /// assert_eq!(ep.receive(token), ReceiveVerdict::Blocked);
     ///
     /// // And a signal arriving now wakes it, already dequeued, with its token.
-    /// assert!(ep.signal().is_some_and(|t| t == NonNull::from(&mut driver)));
+    /// assert!(ep.signal().is_some_and(|t| t == driver));
     /// assert!(ep.is_idle());
     /// ```
     ///

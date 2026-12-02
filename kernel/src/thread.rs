@@ -411,7 +411,7 @@ pub struct Thread {
     /// Ready threads are on exactly one run queue or inbox, Blocked threads on at most one
     /// endpoint queue, Running/Finished threads on none. Touched only by the queue that holds
     /// the thread, under that queue's synchronization.
-    pub(crate) link: intrusive_queue::Link<Thread>,
+    link: intrusive_queue::Link<Thread>,
 
     /// This thread's queue token while no queue holds it (`intrusive_queue::Unqueued`). Every live
     /// thread has one token, minted when the table inserts it, and it is always on a queue or here.
