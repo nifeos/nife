@@ -123,7 +123,7 @@ pub fn bind_interrupt(intid: u32, ep: RendezvousId) -> Result<(), InterruptLineH
 
 /// The rendezvous `intid` is routed to, if that rendezvous still exists: the line's holder.
 ///
-/// Context: caller holds `IPC_TABLES` (passes what it guards).
+/// The caller holds `IPC_TABLES` (passes what it guards).
 fn live_route(sched: Option<&IpcTables>, intid: u32) -> Option<RendezvousId> {
     let holder = match INTERRUPT_ROUTES[intid as usize].load(Ordering::Acquire) {
         0 => return None,
@@ -218,7 +218,7 @@ pub fn retire_interrupt_driver(intid: u32, driver: ThreadId) -> bool {
 /// an interrupt that arrives with no route is masked by the handler, and the next driver's bind is
 /// followed by its own `enable`.
 ///
-/// Context: caller holds `IPC_TABLES`, which is what makes the owner table consistent with
+/// The caller holds `IPC_TABLES`, which is what makes the owner table consistent with
 /// [`bind_interrupt`]'s check.
 pub(super) fn release_interrupts_owned_by(tid: ThreadId) {
     if OWNED_ROUTES.load(Ordering::Acquire) == 0 {
@@ -238,7 +238,7 @@ pub(super) fn release_interrupts_owned_by(tid: ThreadId) {
 /// [`set_ipc_refused`] makes the system call layer answer `NotPermitted`), then woken. A corpse is
 /// waiting on nothing now; it is left dead, and its death message is dropped.
 ///
-/// Context: caller holds `IPC_TABLES`; `tid` has left the sender queue and holds its token.
+/// The caller holds `IPC_TABLES`; `tid` has left the sender queue and holds its token.
 ///
 /// Name: provisional (2026-11-11 UTC): calef names public items.
 #[cold]
@@ -274,7 +274,7 @@ pub fn interrupt_route(intid: u32) -> Option<RendezvousId> {
 /// signal so the next `RECEIVE` returns at once. An interrupt never waits for a receiver and is
 /// never lost while the receiver is busy. A stale `ep` drops it.
 ///
-/// Context: interrupt context. Takes `IPC_TABLES`, which the interrupted code cannot hold, because
+/// Runs in interrupt context. Takes `IPC_TABLES`, which the interrupted code cannot hold, because
 /// `InterruptSafeMutualExclusionLock` masks interrupts while held (§9 (locking)); sends any SGI after releasing
 /// it.
 ///

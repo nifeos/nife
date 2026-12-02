@@ -1,5 +1,5 @@
 //! **The kernel's own object budget**: one untyped region, carved once at first use, that every
-//! kernel-owned object draws from (kernel endpoints, kernel thread stacks, kernel TCB pages).
+//! kernel-owned object draws from (kernel thread stacks and kernel TCB pages).
 //!
 //! After the carve the kernel cannot spend beyond it, so the frame allocator's count does not move
 //! when kernel threads come and go, and a steady-state test asserts exactly zero. Dead object pages
@@ -11,9 +11,9 @@ use page_frames::FRAME_BYTES;
 use crate::sync::{InterruptSafeMutualExclusionLock, rank};
 
 /// The carve: 8192 pages (32 MiB). A thread costs 7 pages here (six of stack, see thread.rs
-/// `STACK_PAGES`, and one of TCB), so `sched::MAXIMUM_THREADS` (1024) takes 7168, endpoints about
-/// 60, and the rest is slack. Exhaustion fails the spawn or create cleanly; raising this is the fix
-/// when the image legitimately needs more. See nifeos/record:notes/kernel-budget.md.
+/// `STACK_PAGES`, and one of TCB), so `sched::MAXIMUM_THREADS` (1024) takes 7168, and the rest is
+/// slack. Exhaustion fails the spawn cleanly; raising this is the fix when the image legitimately
+/// needs more. See nifeos/record:notes/kernel-budget.md.
 const KERNEL_OBJ_PAGES: u64 = 8192;
 
 // A full thread table must fit the carve, or the thread ceiling moves down to here unannounced.
@@ -21,19 +21,24 @@ const _: () = assert!(
     KERNEL_OBJ_PAGES as usize >= (crate::thread::STACK_PAGES + 1) * crate::sched::MAXIMUM_THREADS
 );
 
+// Locks that guard struct fields in this file:
+//     P    `POOL`
+
 struct Pool {
     /// The region id, once carved. Lazy: the first object need triggers the carve, which is
     /// early (the idle thread's stack) and cannot fragment-fail at that point.
-    region: Option<u64>,
+    region: Option<u64>, // [P]
     /// Dead object pages, ready for reuse. Bounded by the carve itself.
-    free: [u64; KERNEL_OBJ_PAGES as usize],
-    free_len: usize,
+    free: [u64; KERNEL_OBJ_PAGES as usize], // [P]
+    free_len: usize, // [P]
 }
 
-/// Rank note: taken alone or under `IPC_TABLES` (`create_rendezvous` holds `IPC_TABLES`, then this, then the
-/// region lock: 60 -> 59 -> 58, a legal descent). Shares 59 with INBOX and MAPPINGS, with which
-/// it is never nested: inboxes are scheduling traffic, the mapping registry is user-space
-/// bookkeeping, and this is the kernel shopping for its own pages.
+/// Rank note: taken alone or under `IPC_TABLES`. A kernel spawn claims pages under it
+/// (`Threads::insert_in_place`, `KernelStack::new`), and `Threads::remove` and a stack's drop
+/// recycle them under it. [`page`] takes `MEMORY_REGION` once, beneath this, to create the region
+/// (60 -> 59 -> 58, a legal descent), and retypes each page after releasing this. Shares 59 with
+/// INBOX and MAPPINGS, with which it is never nested: inboxes are scheduling traffic, the mapping
+/// registry is user-space bookkeeping, and this is the kernel shopping for its own pages.
 static POOL: InterruptSafeMutualExclusionLock<Pool> = InterruptSafeMutualExclusionLock::new(
     rank::KMEM,
     Pool {

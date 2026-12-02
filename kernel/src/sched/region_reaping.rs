@@ -59,7 +59,7 @@ pub(super) fn region_reap_verdict(state: State, standing: bool) -> RegionReap {
 /// stale `Reply` forge an answer to its next `CALL`. See nifeos/record:notes/region-reaping.md ("Ending a blocked
 /// resident") and nifeos/record:notes/blocked-thread-teardown.md.
 ///
-/// Context: caller holds `IPC_TABLES`.
+/// The caller holds `IPC_TABLES`.
 pub(super) fn finish_blocked_resident(sched: &mut IpcTables, tid: ThreadId) {
     debug_assert!(
         sched
@@ -128,7 +128,7 @@ pub(super) fn finish_blocked_resident(sched: &mut IpcTables, tid: ThreadId) {
 /// (its kill is armed) or stands on its kernel stack; otherwise every resident is removed. See
 /// nifeos/record:notes/region-reaping.md ("The phases of `reap_region_objects`").
 ///
-/// Context: takes `IPC_TABLES`, so it must run outside any teardown `Drop`.
+/// Takes `IPC_TABLES`, so it must run outside any teardown `Drop`.
 pub(super) fn reap_region_objects(base: u64, end: u64) -> Result<(), ()> {
     let mut guard = IPC_TABLES.lock();
     let Some(sched) = guard.as_mut() else {
@@ -323,7 +323,7 @@ pub fn last_reclaim_refusal() -> Option<ReclaimRefusal> {
 /// the objects in `region`, reap the address spaces it ends, unpin it and return its memory. `Err`
 /// if it has children, its name is stale or a resident refuses (`last_reclaim_refusal` says which).
 ///
-/// Context: takes `IPC_TABLES`, then the address-space registry's lock; never inside a `Drop`.
+/// Takes `IPC_TABLES`, then the address-space registry's lock; never inside a `Drop`.
 ///
 /// # BUGS (in full in nifeos/record:notes/region-reaping.md)
 /// - `Err` and `Ok` both end what they find, so `reclaim_region(r).is_err()` dooms the answer.
@@ -408,7 +408,7 @@ const fn survey_includes(
 /// from. Returns `NotSupervised`, `StillAlive`, or `WrongState` when the reclaim refuses. See
 /// nifeos/record:notes/region-reaping.md ("The supervised reap").
 ///
-/// Context: takes and releases `IPC_TABLES`, yielding while the corpse is still on its core.
+/// Takes and releases `IPC_TABLES`, yielding while the corpse is still on its core.
 pub fn reap_supervised(ep: RendezvousId, tid: ThreadId) -> Result<(), moho_abi::Error> {
     let region = loop {
         let guard = IPC_TABLES.lock();
@@ -449,7 +449,7 @@ pub fn reap_supervised(ep: RendezvousId, tid: ThreadId) -> Result<(), moho_abi::
 /// `InvalidArgument`, before the walk. See nifeos/record:notes/process-view.md and
 /// nifeos/record:notes/region-reaping.md ("The survey").
 ///
-/// Context: takes `IPC_TABLES` for one entry and releases it before returning.
+/// Takes `IPC_TABLES` for one entry and releases it before returning.
 pub fn survey_supervised(
     ep: RendezvousId,
     cursor: u64,
@@ -489,7 +489,7 @@ pub fn survey_supervised(
 /// The slot is the walk's own and equals the tid's low word. Milliseconds keep `TICK_HERTZ` out of
 /// the ABI; at 100 Hz the value moves in steps of ten.
 ///
-/// Context: called under `IPC_TABLES` with the thread in hand, so the slot is live.
+/// Called under `IPC_TABLES` with the thread in hand, so the slot is live.
 pub(super) fn survey_cpu_time(slot: usize) -> u64 {
     let ticks = CPU_TICKS.get(slot).map_or(0, |c| c.load(Ordering::Relaxed));
     // Multiplied first; overflows only past 1.8e16 ticks, 5.8 million years of CPU at 100 Hz.
@@ -516,7 +516,7 @@ fn process_key(t: &Thread) -> (bool, u64) {
 /// its key). That costs at most the square of the domain, bounded by `MAXIMUM_THREADS`, and
 /// leaks neither a `ProcessId` nor an address (§313 (`ENUMERATE` on a domain covers which of its threads share a process)).
 ///
-/// Context: called under `IPC_TABLES` with `of` in the domain.
+/// Called under `IPC_TABLES` with `of` in the domain.
 fn survey_process(threads: &Threads, ep: RendezvousId, of: &Thread) -> u64 {
     let target = process_key(of);
     let mut ordinal = 0u64;

@@ -74,8 +74,8 @@ bottom directory's say 1. That is why `PageFormat::table_entry` takes the level.
 
 `IR` (bit 61) and `IW` (bit 62) are combined by AND down the walk and through the device table
 entry, so a directory grants both. `FC` (bit 60) makes the IOMMU clear the PCI No Snoop attribute,
-so DMA stays coherent with the CPU caches whatever the device asks. Linux sets it on every leaf too
-(`drivers/iommu/amd/io_pgtable.c`, read at v6.12). Bit 60 is reserved in a directory entry, so only
+so DMA stays coherent with the CPU caches whatever the device asks (48882 section 2.2.3, PTE bit
+60). Bit 60 is reserved in a directory entry, so only
 leaves carry it.
 
 The device table entry lives in this crate rather than in the kernel's driver. Its claims are bit
@@ -167,18 +167,21 @@ reachable, so not a leak.
 
 ## T-Head memory types
 
-Before Svpbmt was ratified, T-Head put a memory type in PTE bits 63:59, which standard Sv39
-reserves. With `MAEE` set the core reads them on every leaf:
+Before Svpbmt was ratified, T-Head put a memory type in PTE bits 63:60, which standard Sv39
+reserves. With `MAEE` set the core reads them on every leaf. The bits come from T-Head's
+`XTheadMae` specification (thead-extension-spec, `xtheadmae.adoc`, version 1.0) and OpenBSD's
+riscv64 `include/pte.h`:
 
 | bit | name | meaning |
 |---|---|---|
 | 63 | SO | strongly ordered |
 | 62 | C | cacheable |
 | 61 | B | bufferable |
-| 60 | SH | shareable |
-| 59 | SEC | trustable (not used here) |
+| 60 | SH | `SH` in OpenBSD, unexpanded; `T`, trustable, in the specification |
 
-A leaf with all five clear is undefined for normal memory, so plain `Sv39` on that core runs on
-behavior nobody promised. `Sv39Mae` is a type rather than a switch inside `Sv39`. The kernel
+Memory carries C, B and SH, and a device SO and SH, as OpenBSD's riscv64 `pmap.c` sets
+`pmap_pma` and `pmap_io`; in the specification's table they are cacheable memory and
+non-bufferable device. Bit 59 stays clear. The specification lists no memory type with SO, C and B
+all clear, so plain `Sv39` on that core runs on behavior nobody promised. `Sv39Mae` is a type rather than a switch inside `Sv39`. The kernel
 chooses it per machine at compile time, the way it chooses the early console. A type keeps the
 crate free of global state, and the kernel checks at boot that the hart agrees with it.

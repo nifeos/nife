@@ -68,6 +68,12 @@ pub(super) fn report(line: &str) {
     out.flush().unwrap();
 }
 
+/// Add `line` to the report without showing it on the console, for a role whose report is too
+/// long for the serial line to carry in reasonable time.
+pub(super) fn record(line: &str) {
+    REPORTED.lock().unwrap().push_str(&format!("{line}\n"));
+}
+
 /// Write the report, ended by a zero byte, to [`REPORT`].
 pub(super) fn flush_report() {
     let mut text = REPORTED.lock().unwrap().clone().into_bytes();
@@ -473,6 +479,11 @@ pub(super) fn run() {
         .expect("the kernel command line names a role");
     let parts: Vec<&str> = spec.split(',').collect();
     fs::create_dir_all(MOUNT).unwrap();
+    if parts[0] == "read" {
+        super::read::guest(DEVICE, MOUNT);
+        flush_report();
+        return;
+    }
     if parts[0].starts_with("m-") {
         super::maturity::guest(&parts);
         flush_report();

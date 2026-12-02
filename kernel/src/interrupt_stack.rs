@@ -113,7 +113,7 @@ pub fn initialize() {
 /// nesting test asks about the whole region because a core only ever stands on its own slot.
 /// `#[inline(always)]` so the debug build the icount tripwire measures adds no call per system call.
 ///
-/// Context: every trap, from each architecture's dispatcher, interrupts included; no lock.
+/// Runs on every trap, from each architecture's dispatcher, interrupts included; no lock.
 #[inline(always)]
 pub(crate) fn top_for_trap(from_user: bool) -> u64 {
     if from_user || !ARMED.load(Ordering::Acquire) {

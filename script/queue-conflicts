@@ -6,11 +6,12 @@
 #     script/queue-conflicts --pr 3194             check pull request 3194
 #     script/queue-conflicts --advisory            print a conflict only, always exit 0 (script/push)
 #     script/queue-conflicts shared SCOPE...       list paths that two lanes' scope files both name
+#     script/queue-conflicts repository            print owner/repo of this checkout (helpers/arm.sh)
 #
 # `check` merges the pull request's head, with `git merge-tree` in a scratch repository, against
 # main plus every entry ahead of it in the merge queue (GraphQL `mergeQueue(branch: "main")`), and
 # names each conflicting file and the entries ahead that changed it. Exit 0 when clean, 1 on a
-# conflict, 2 when it could not tell. helpers/arm.sh runs it and refuses on exit 1; a conflict you
+# conflict, 2 when it could not tell. helpers/arm.sh runs it and refuses on exit 1 and on exit 2 (a check that could not tell never arms); a conflict you
 # arm costs the pull request its place and a full run of checks
 # (nifeos/record:notes/coes/2026-11-03-merge-queue-backlog.md).
 # It reads your worktrees and branches and writes none of them.
@@ -19,7 +20,7 @@
 # per line (a trailing `/` names a directory); the lane is the file's name. Exit 1 lists the paths
 # in more than one scope. Run it before the first claim.
 #
-# Escape hatch: `helpers/arm.sh <n> --despite-conflict "<why>"` arms over a reported conflict and
+# Escape hatch: `helpers/arm.sh <n> --despite-conflict "<why>"` arms over a reported conflict (not over exit 2) and
 # posts the reason on the pull request. script/push skips its advisory run when
 # NIFE_SKIP_QUEUE_CHECK=1.
 #
@@ -33,7 +34,7 @@ case "${1:-}" in
     sed -n "3,26p" "$0" | sed 's/^# \{0,1\}//'
     exit 0
     ;;
-shared)
+shared | repository)
     exec python3 "$(dirname "$0")/../helpers/queue_conflicts.py" "$@"
     ;;
 esac

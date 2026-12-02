@@ -56,7 +56,7 @@ pub(super) fn address_space_invoke(
 /// `NotPermitted` for a page the space already maps so that this shape would leave it writable
 /// through one mapping and executable through another ([`map_refusal`]).
 ///
-/// Context: takes `USER_SPACES` (rank `ADDRESS_SPACES`), then the mapping hold (`MAPPINGS`), and
+/// Takes `USER_SPACES` (rank `ADDRESS_SPACES`), then the mapping hold (`MAPPINGS`), and
 /// keeps both to the end of the run; beneath them, the caller's capability table for the frame
 /// read and `MEMORY_REGION` for each page table retyped. Never `IPC_TABLES`.
 #[inline(never)]
@@ -187,7 +187,7 @@ fn device_flags(rights: Rights, mode: u64) -> Result<page_tables::Flags, Error> 
 /// consumed or changed (both as §162's 2026-10-05 amendment rules). The TLB flush is
 /// `mmu::unmap_user_at`'s, the function every revoke unmaps with. See nifeos/record:notes/unmap.md.
 ///
-/// Context: takes `USER_SPACES` (rank `ADDRESS_SPACES`), then the mapping hold (`MAPPINGS`), the
+/// Takes `USER_SPACES` (rank `ADDRESS_SPACES`), then the mapping hold (`MAPPINGS`), the
 /// order `MAP_INTO` takes them, so the two are ordered whole on one `va`.
 #[inline(never)]
 fn address_space_unmap(name: u64, va: u64) -> Result<i64, Error> {

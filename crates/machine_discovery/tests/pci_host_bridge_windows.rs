@@ -4,8 +4,8 @@
 //! `pci-host-ecam-generic` node's `reg` and `ranges`; the parse is
 //! `pci_configuration_space::memory_window_32_bit`); the tests here run the same reads over the fixture trees and pin the
 //! answers, so a QEMU layout change fails on the host before the kernel maps the wrong window
-//! on the machine. What is still a hardcode under witness: `PCI_INTERRUPT_NUMBER_BASE` in each
-//! kernel/src/arch/*/mmu.rs and the swizzle in `pci_configuration_space` (`intx_interrupt_number`);
+//! on the machine. What is still a hardcode under witness: `PCI_INTERRUPT_NUMBER_BASE` in
+//! kernel/src/arch/{aarch64,riscv64}/mmu.rs and the swizzle in `pci_configuration_space` (`intx_interrupt_number`);
 //! the kernel is bare-metal and cannot be a dev-dependency, so those values are asserted as
 //! literals, the same hardcode-with-a-witness pattern as the UART test in the `device_tree_blob`
 //! crate. The tests live here, not in `pci_configuration_space`, because they read fixtures of two

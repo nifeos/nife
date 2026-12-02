@@ -80,8 +80,9 @@ pub(super) const SSTATUS_FS_DIRTY: u64 = 0b11 << 13;
 /// `sstatus.VS`, bits 10:9, the vector unit's enable. Nothing saves vector state, so [`initialize`]
 /// turns it Off; a hart without V hardwires it to zero.
 const SSTATUS_VS: u64 = 0b11 << 9;
-/// `XTheadVector`'s `VS`, bits 24:23 (Linux's `SR_VS_THEAD`), where the C906 and C910 keep vector
-/// 0.7.1's enable. Cleared only on a T-Head hart; elsewhere these bits are reserved.
+/// `XTheadVector`'s `VS`, bits 24:23 of `sstatus` (T-Head's `XTheadVector` specification), where
+/// the C906 and C910 keep vector 0.7.1's enable. Cleared only on a T-Head hart; elsewhere these
+/// bits are reserved.
 const SSTATUS_XTHEADVECTOR_VS: u64 = 0b11 << 23;
 
 /// Put this hart into the state this module assumes: FP and both vector enables off.
