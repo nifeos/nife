@@ -855,6 +855,36 @@ fn test_recipe_catalog(arch: &str) -> Result<String, String> {
     crate::package::image_catalog(arch)
 }
 
+/// **Add the test recipes' catalog lines to a composed catalog, once each.** A line already
+/// there, word for word, is not added again, so composing from a directory an earlier `--test`
+/// run already wrote recipe lines into (`--from target/packages`) gives the same catalog every
+/// time; a stem already there under another digest is refused, because the catalog would then
+/// vouch for two builds of one package.
+///
+/// Name: provisional, minted 2026-12-02 (UTC) by milestone/909-swish-check-on-composed-image.
+fn add_recipe_lines(catalog: &mut String, recipes: &str) -> Result<(), String> {
+    for line in recipes.lines().filter(|line| !line.trim().is_empty()) {
+        let stem = line.split(' ').next().unwrap_or_default();
+        let present = catalog
+            .lines()
+            .find(|kept| kept.split(' ').next() == Some(stem));
+        match present {
+            Some(kept) if kept == line => {}
+            Some(kept) => {
+                return Err(format!(
+                    "`{stem}` is in the composed catalog as `{kept}` and the test recipes built \
+                     `{line}`"
+                ));
+            }
+            None => {
+                catalog.push_str(line);
+                catalog.push('\n');
+            }
+        }
+    }
+    Ok(())
+}
+
 /// **The size bound on a composed catalog**: `jig` is handed the catalog in one 4096-byte page,
 /// with a zero byte after the text, so the text must be strictly shorter than the page. Checked on
 /// every composed catalog, release or test, because the image that ships is the one it guards.
@@ -982,7 +1012,7 @@ fn compose(
         text.push_str(&format!("{stem} {}\n", used[stem]));
     }
     if test {
-        text.push_str(&test_recipe_catalog(arch)?);
+        add_recipe_lines(&mut text, &test_recipe_catalog(arch)?)?;
     }
     catalog_fits_a_page(arch, &text)?;
     Ok(Composed {
@@ -1885,6 +1915,28 @@ programs = ["progenitor", "swish", "jig"]
             parse_base_packages_arguments(vec!["aarch64".into(), "riscv64".into()]).unwrap_err(),
             "one architecture only, not also riscv64"
         );
+    }
+
+    #[test]
+    fn adding_the_test_recipes_twice_leaves_one_line_each() {
+        let digest = |d: char| format!("sha256:{}", d.to_string().repeat(64));
+        let mut catalog = format!("base-swish-0.1.0-aarch64 {}\n", digest('a'));
+        let recipes = format!(
+            "uptime-0.1.0-aarch64 {}\ngreeting-0.3.0-aarch64 {}\n",
+            digest('b'),
+            digest('c')
+        );
+        add_recipe_lines(&mut catalog, &recipes).unwrap();
+        let once = catalog.clone();
+        add_recipe_lines(&mut catalog, &recipes).unwrap();
+        assert_eq!(catalog, once);
+        assert_eq!(catalog.lines().count(), 3);
+        assert!(parse_catalog(&catalog).is_ok());
+        // The same stem under another digest is two builds of one package.
+        let rebuilt = format!("uptime-0.1.0-aarch64 {}\n", digest('d'));
+        let refused = add_recipe_lines(&mut catalog, &rebuilt).unwrap_err();
+        assert!(refused.contains("uptime-0.1.0-aarch64"), "{refused}");
+        assert_eq!(catalog, once);
     }
 
     #[test]
