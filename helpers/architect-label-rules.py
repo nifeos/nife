@@ -18,7 +18,9 @@ what the workflow and the merge drain call.
 
     python3 helpers/architect-label-rules.py --selftest        # fixtures; script/lint-fleet runs this
     python3 helpers/architect-label-rules.py --against origin/main HEAD [--ruled N:SHA]...
-    git -c core.quotePath=false diff --unified=1000000 BASE HEAD | python3 helpers/architect-label-rules.py
+    $(python3 helpers/architect-label-rules.py --diff-command) BASE HEAD |
+        python3 helpers/architect-label-rules.py
+        # (the flags keep the checkout's attributes and settings out of the diff the rules read)
         # prints one "rule: file: line" per match on stdout, exits 0 if anything fired, 1 if
         # nothing did, 2 on a usage error, 3 if it crashed, 4 when --against finds no merge base.
         # A crash is 3 rather than Python's own 1 so that it can never read as
@@ -273,17 +275,10 @@ by design: #2416's handoff crosses a live swap and #2512's page is read by publi
   pairs; a `const` whose initializer spans lines, or whose type differs, never does (it fires). A
   pair of unrelated constants that swap to each other's spelling at equal values would pass; that is
   a rename by definition.
-- **Rule 2 reads a path dependency from the tree git holds.** A path inside the tree that names an
-  ignored directory (`target/`, say) or a submodule reads as in-tree though its code is in no diff,
-  and a link to a file followed by `..` is resolved as a directory. No crate path does either today.
-- **Rule 2 does not read a file whose path git quotes** (one holding a quote, a backslash or a
-  control character, or with a diff piped in without `core.quotePath=false`, any byte past ASCII):
-  its lines are dropped, so such a manifest, lock or link stays quiet.
+- **Rule 2 resolves a link to a file followed by `..` as a directory.** No crate path does today.
 - **Rule 2 does not peel a tag.** A lock entry for our own crate whose `rev` names an annotated tag
   object locks the commit the tag points at, so the two differ and it fires: the objects are not in
   this repository, and the check runs offline. Our pins name commits, not tags.
-- **Rule 2 asks twice about one move.** A crate moved from our pin to crates.io fires in its
-  manifest and again in each lock.
 - **Rule 2 reads a dependency that changes table as a new entry.** One moved from an in-tree path
   in `[dependencies]` to crates.io in `[dev-dependencies]` is judged by the version test alone. A
   manifest or cargo configuration renamed whole, with no line changed, is not read, so a relative
@@ -291,6 +286,8 @@ by design: #2416's handoff crosses a live swap and #2512's page is read by publi
 - **Rule 2 reads a cargo configuration's source keys only.** A file named by `include` is not
   read once it exists, and `[build] rustc-wrapper`, a target's `runner` or `linker`, and `CARGO_*`
   settings in a workflow stay quiet.
+- **Rule 2 does not judge a manifest that goes away.** Deleted, or renamed to a name cargo does not
+  read, with or without edits, its `[patch]` and `[replace]` tables go with it unasked.
 - **Rule 2's version test against a lock is caret-only.** A requirement with a comma, operator or
   wildcard is never matched against a lockfile (it fires unless an identical manifest entry exists).
 - **system-call-error reads one file.** An error moved into a helper the dispatcher calls (`revoke.rs`,
@@ -340,6 +337,7 @@ import posixpath
 import re
 import subprocess
 import sys
+import shlex
 import tempfile
 import tomllib
 
@@ -354,6 +352,63 @@ import tomllib
 # lines, with no separate `git show` call.
 
 FILE_RE = re.compile(r'^diff --git a/(.+?) b/(.+)$')
+
+C_ESCAPES = {'a': 7, 'b': 8, 't': 9, 'n': 10, 'v': 11, 'f': 12, 'r': 13, '"': 34, '\\': 92}
+
+
+def _unquote(text):
+    """A path as git writes it in a diff header -> (the path, the text after it), or None.
+
+    Git writes a path holding a quote, a backslash, a control character or (unless
+    `core.quotePath=false`) a byte past ASCII between double quotes, with C escapes and each such
+    byte in octal; any other path it writes bare, ending at the first space."""
+    if not text.startswith('"'):
+        return None
+    out, i = bytearray(), 1
+    while i < len(text):
+        ch = text[i]
+        if ch == '"':
+            return out.decode('utf-8', 'replace'), text[i + 1:]
+        if ch != '\\':
+            out += ch.encode('utf-8')
+            i += 1
+        elif text[i + 1:i + 2] in C_ESCAPES:
+            out.append(C_ESCAPES[text[i + 1]])
+            i += 2
+        elif re.fullmatch(r'[0-3][0-7]{2}', text[i + 1:i + 4]):
+            out.append(int(text[i + 1:i + 4], 8))
+            i += 4
+        else:
+            return None
+    return None
+
+
+def _header_paths(raw):
+    """The (a/, b/) paths of a `diff --git` line, either of them quoted, or None."""
+    rest = raw[len('diff --git '):]
+    first = _unquote(rest)
+    if first is not None:
+        old, rest = first[0], first[1].removeprefix(' ')
+    elif rest.endswith('"') and ' "b/' in rest:
+        old, rest = rest[:rest.rindex(' "b/')], rest[rest.rindex(' "b/') + 1:]
+    else:
+        # Both bare: a path holding ` b/` splits two ways, so when the two halves are one path
+        # (no rename), that is the reading; a rename's own lines set its paths after.
+        half = (len(rest) - 1) // 2
+        if rest[half:half + 1] == ' ' and rest[:half][2:] == rest[half + 1:][2:]:
+            if rest.startswith('a/') and rest[half + 1:].startswith('b/'):
+                return rest[2:half], rest[half + 3:]
+        m = FILE_RE.match(raw)
+        return (m.group(1), m.group(2)) if m else None
+    second = _unquote(rest)
+    new = second[0] if second is not None and not second[1] else (
+        rest if not rest.startswith('"') else None)
+    if new is None or not old.startswith('a/') or not new.startswith('b/'):
+        return None
+    return old[2:], new[2:]
+
+
+RENAME_RE = re.compile(r'^(rename|copy) (from|to) (.+)$')
 
 
 MODE_HEADER_RE = re.compile(r'^(new file mode|deleted file mode|new mode|old mode|index) '
@@ -379,27 +434,34 @@ def parse_diff(text):
     in_header = False
     for raw in text.split('\n'):
         raw = raw[:-1] if raw.endswith('\r') else raw
-        m = FILE_RE.match(raw)
-        if not m and raw.startswith('diff --git '):
-            # A path git still quotes (a quote, a backslash or a control character in it): its
-            # lines belong to no file read here, never to the one before.
+        if raw.startswith('diff --git '):
             if cur is not None:
                 files.append(cur)
-            cur, in_header = None, False
-            continue
-        if m:
-            if cur is not None:
-                files.append(cur)
+            paths = _header_paths(raw)
+            if paths is None:
+                # A header not read: its lines belong to no file read here, never to the one
+                # before.
+                cur, in_header = None, False
+                continue
             in_header = True
             # The b/ path names where the file ends up; a pure deletion still has SOME b/ path in
             # git's own header (historically `/dev/null` is only the +++ line, not this one), and
             # nothing here acts on a file with no b/ path anyway (rule 2 reads a deleted cargo
             # configuration as its source keys going; no other rule fires on a deleted file).
-            cur = {'path': m.group(2), 'old_path': m.group(1), 'lines': []}
+            cur = {'path': paths[1], 'old_path': paths[0], 'lines': []}
             continue
         if in_header and cur is not None:
             # The file's mode at the head (120000 is a symbolic link), and whether it was deleted:
             # rule 2 resolves paths through the links the head tree holds.
+            rm = RENAME_RE.match(raw)
+            if rm:
+                # A rename names each path on a line of its own, which reads without the doubt a
+                # space in the `diff --git` line leaves.
+                quoted = _unquote(rm.group(3))
+                path = quoted[0] if quoted is not None and not quoted[1] else rm.group(3)
+                cur['old_path' if rm.group(2) == 'from' else 'path'] = path
+                if rm.group(1) == 'copy':
+                    cur['copied'] = True   # the source stays where it was
             hm = MODE_HEADER_RE.match(raw)
             if hm:
                 kind, mode = hm.groups()
@@ -838,12 +900,39 @@ def _canonical(value):
     return json.dumps(value, sort_keys=True, default=str)
 
 
-def _resolve(directory, where, links):
+# The target `links` holds for a submodule: a path into one reaches code no diff of this
+# repository shows, so it resolves as outside the tree.
+GITLINK = object()
+
+
+class Links(dict):
+    """A tree's symbolic links, each path and its target, a submodule held as a link to `GITLINK`;
+    `files`, every path git tracks there, and `tracked`, those and every directory above one; both
+    None when that is not known (the selftest's literal trees)."""
+
+    def __init__(self, links=(), files=None):
+        super().__init__(links)
+        self.files = None if files is None else frozenset(files)
+        self.tracked = None if files is None else _tracked(self.files)
+
+
+def _tracked(paths):
+    """Every path in `paths` and every directory above one."""
+    out = set()
+    for path in paths:
+        while path and path not in out:
+            out.add(path)
+            path = posixpath.dirname(path)
+    return out
+
+
+def _resolve(directory, where, links, tracked=None):
     """The path from the repository root that the relative path `where`, read from `directory`,
     reaches once every symbolic link of the tree on the way is followed (`links`: each link's path
     and its target), as the file system resolves it: a `..` after a link leaves the link's target.
-    None when it leads outside the tree or into `.git`, through an absolute or backslashed path,
-    or through more than 40 links (a loop)."""
+    None when it leads outside the tree, into `.git` or into a submodule, through an absolute or
+    backslashed path, through more than 40 links (a loop), or, given `tracked`, to a path git
+    tracks nothing at (an ignored directory such as `target/`, or one not yet added)."""
     if '\\' in where or posixpath.isabs(where):
         return None
     done = [part for part in directory.split('/') if part]
@@ -863,21 +952,33 @@ def _resolve(directory, where, links):
         if here in links:
             hops += 1
             target = links[here]
-            if hops > 40 or '\\' in target or posixpath.isabs(target):
+            if hops > 40 or target is GITLINK or '\\' in target or posixpath.isabs(target):
                 return None
             parts = target.split('/') + parts
             continue
         done.append(part)
-    return '/'.join(done) or '.'
+    resolved = '/'.join(done) or '.'
+    if tracked is not None and resolved != '.' and resolved not in tracked:
+        return None
+    return resolved
 
 
 def _in_tree(where, manifest_path, links=None):
     """The path from the repository root that `where`, written in the manifest at `manifest_path`,
-    names, through the tree's symbolic links (`links`); None when it leads outside the tree or is
-    not read (a backslash, an absolute path)."""
+    names, through the tree's symbolic links (`links`); None when it leads outside the tree, into a
+    submodule or, when `links` knows what git tracks, to neither a tracked file nor a directory
+    holding a tracked `Cargo.toml`, or is not read (a backslash, an absolute path)."""
     if not isinstance(where, str) or manifest_path is None or '\\' in where or posixpath.isabs(where):
         return None
-    return _resolve(posixpath.dirname(manifest_path), where, links or {})
+    links = {} if links is None else links   # an empty `Links` still knows what git tracks
+    resolved = _resolve(posixpath.dirname(manifest_path), where, links)
+    files = getattr(links, 'files', None)
+    if resolved is not None and files is not None and resolved not in files and (
+            'Cargo.toml' if resolved == '.' else resolved + '/Cargo.toml') not in files:
+        # A crate git does not track (an ignored `target/`, or a directory holding only a
+        # placeholder): its code is in no diff.
+        return None
+    return resolved
 
 
 def _dependency_source(name, value, manifest_path, links=None):
@@ -1156,17 +1257,18 @@ class KnownDeps:
     (`sources`; the git, registry and renamed ones are what it is for), every in-tree `[patch]`
     entry (`overrides`),
     every (name, version) in any Cargo.lock, every (name, source) a lock records
-    (`lock_sources`), and every symbolic link with its target (`links`). Empty by default, which
+    (`lock_sources`), and every symbolic link and submodule with its target and, given `paths`,
+    every path git tracks (`links`, a `Links`). Empty by default, which
     makes rule 2 fire on any
     dependency the diff touches (the pre-narrowing behaviour, minus a pure features change)."""
 
-    def __init__(self, manifests=(), locks=(), links=None):
+    def __init__(self, manifests=(), locks=(), links=None, paths=None):
         # A manifest is its text, or (path, text) when its place is known (BaseTree's are), which
         # lets an in-tree patch it holds be read from the repository root.
         self.pairs = set()
         # Each symbolic link of the base tree and its target: a path dependency is resolved
         # through them, and the diff's own links are laid over them (`head_links`).
-        self.links = dict(links or {})
+        self.links = Links(links or {}, paths)
         # Git, registry and package sources already used somewhere in the base, each with the
         # name that takes it: the same name taking the same source in another manifest changes
         # nothing the tree fetches. Paths outside the tree and replacements are not held, nor any
@@ -1202,7 +1304,8 @@ class KnownDeps:
 
 class BaseTree:
     """The paths at one revision, the text of its Cargo.toml and Cargo.lock files and the target of
-    each symbolic link (`links`; a link named like a manifest or lock is read as one too), read once
+    each symbolic link (`links`, each submodule there as a link to `GITLINK`; a link named like a
+    manifest or lock is read as one too), read once
     and shared by rule 2 (`known_deps_from_git`) and rule 3 (`pinned_constants_from_git`). Blobs
     are read in one `git cat-file --batch` and kept by id in `blobs`, which the caller may share
     across revisions, so a manifest unchanged between merge bases is read once."""
@@ -1211,7 +1314,7 @@ class BaseTree:
         listing = subprocess.run(['git', 'ls-tree', '-r', '-z', rev], check=True,
                                  capture_output=True).stdout.decode('utf-8', 'replace')
         entries = []   # (path, blob id) of each manifest, lock and symbolic link
-        link_paths = set()
+        link_paths, submodules = set(), set()
         self.names = []
         for record in listing.split('\0'):
             if not record:
@@ -1220,6 +1323,8 @@ class BaseTree:
             self.names.append(path)
             if meta.split()[0] == '120000':
                 link_paths.add(path)
+            elif meta.split()[0] == '160000':
+                submodules.add(path)
             if meta.split()[0] == '120000' or (
                     path.endswith(('Cargo.toml', 'Cargo.lock')) and meta.split()[1] == 'blob'):
                 entries.append((path, meta.split()[2]))
@@ -1240,6 +1345,7 @@ class BaseTree:
         self.locks = [blobs[oid] for path, oid in entries if path.endswith('Cargo.lock')]
         self.links = {path: blobs[oid].rstrip('\n') for path, oid in entries
                       if path in link_paths}
+        self.links.update(dict.fromkeys(submodules, GITLINK))
 
 
 def known_deps_from_git(rev, tree=None):
@@ -1249,25 +1355,35 @@ def known_deps_from_git(rev, tree=None):
     `tree` already read; the selftest builds KnownDeps from literal strings instead.
     """
     tree = tree or BaseTree(rev)
-    return KnownDeps(manifests=tree.manifest_files, locks=tree.locks, links=tree.links)
+    return KnownDeps(manifests=tree.manifest_files, locks=tree.locks, links=tree.links,
+                     paths=tree.names)
 
 
 CARGO_CONFIG_PATHS = ('.cargo/config.toml', '.cargo/config')
 
 
-def _same_kind(path, old_path):
-    """True when a file renamed from `old_path` to `path` was a cargo file of the same kind
-    before, so its old text is the base to compare; else its base is empty."""
-    for suffixes in (CARGO_CONFIG_PATHS, ('Cargo.toml',), ('Cargo.lock',)):
-        if path.endswith(suffixes):
-            return old_path.endswith(suffixes)
-    return True
+def _cargo_kind(path):
+    """Which cargo file `path` is ('configuration', 'Cargo.toml' or 'Cargo.lock'), or None. A
+    file renamed between two names of one kind keeps its old text as the base to compare."""
+    if path.endswith(CARGO_CONFIG_PATHS):
+        return 'configuration'
+    for name in ('Cargo.toml', 'Cargo.lock'):
+        if path.endswith(name):
+            return name
+    return None
 
 
 def head_links(files, links):
-    """The base tree's symbolic links (`links`) with the diff's own laid over them: a link the diff
-    adds or retargets, a link it deletes or renames away, a link replaced by a file."""
-    base, links = links, dict(links)
+    """The base tree's symbolic links and submodules (`links`) with the diff's own laid over them: a
+    link or submodule the diff adds or retargets, one it deletes or renames away, one replaced by a
+    file; and, when the base's tracked paths are known, the head's."""
+    base = links
+    head_files = getattr(base, 'files', None)
+    if head_files is not None:
+        gone = {fd.get('old_path', fd['path']) for fd in files if not fd.get('copied')} | {
+            fd['path'] for fd in files if fd.get('deleted')}
+        head_files = (head_files - gone) | {fd['path'] for fd in files if not fd.get('deleted')}
+    links = Links(links, head_files)
     # A type change is a deletion and an addition of one path, so deletions go first.
     for fd in files:
         if fd.get('deleted'):
@@ -1276,9 +1392,11 @@ def head_links(files, links):
         if fd.get('deleted'):
             continue
         old_path = fd.get('old_path', fd['path'])
-        if old_path != fd['path']:
+        if old_path != fd['path'] and not fd.get('copied'):
             links.pop(old_path, None)
-        if fd.get('mode') == '120000' or ('mode' not in fd and old_path in base):
+        if fd.get('mode') == '160000':
+            links[fd['path']] = GITLINK
+        elif fd.get('mode') == '120000' or ('mode' not in fd and old_path in base):
             # A link the diff writes, or one moved by a pure rename (git then writes no mode and
             # no lines, so its target is the old one).
             links[fd['path']] = ('\n'.join(head_lines(fd)).rstrip('\n') if fd['lines']
@@ -1302,11 +1420,19 @@ def rule_links(out, known, links):
     added or retargeted under a name cargo reads, whose target cargo reads in its place."""
     for path in sorted(links):
         target, before = links[path], known.links.get(path)
+        if target is GITLINK:
+            continue  # a submodule: `rule_dependency` reads its commit
         # The link's own path, resolved: its target is read as the file system reads it.
         if (_resolve('', path, links) is None
                 and (before is None or target != before
                      or _resolve('', path, known.links) is not None)):
             out.append(('dependency', path, f'a symbolic link from {target!r}, outside the tree'))
+        elif (target != before and links.tracked is not None
+              and _resolve('', path, links, links.tracked) is None):
+            # Added or retargeted to a path git tracks nothing at: whatever a build writes
+            # there is read through it.
+            out.append(('dependency', path, f'a symbolic link from {target!r}, to nothing git '
+                        'tracks'))
         elif target != before and _is_cargo_name(path):
             out.append(('dependency', path, f'a symbolic link from {target!r}, read by cargo'))
 
@@ -1314,22 +1440,40 @@ def rule_links(out, known, links):
 def rule_dependency(fd, out, known, links):
     """Rule 2 on one file; `links` is the head's symbolic links (`head_links`)."""
     if fd['path'] in links and not fd.get('deleted'):
+        if links[fd['path']] is GITLINK and changed_lines(fd):
+            # A submodule added or moved to another commit: code no diff of this repository
+            # shows, which cargo builds wherever a path leads into it.
+            commit = ' '.join(text.removeprefix('Subproject commit ')
+                              for op, text in fd['lines'] if op == '+')
+            out.append(('dependency', fd['path'], f'a submodule at {commit or "a new commit"}'))
         return  # a link at the head: `rule_links` reads it
     old_path = fd.get('old_path', fd['path'])
-    if not _same_kind(fd['path'], old_path):
+    old_kind, new_kind = _cargo_kind(old_path), _cargo_kind(fd['path'])
+    if old_kind != new_kind:
+        if old_kind is not None and not fd.get('copied'):
+            # A cargo file moved to a name of another kind is gone from where cargo read it.
+            if fd['lines']:
+                rule_dependency({'path': old_path, 'deleted': True,
+                                 'lines': [('-', text) for op, text in fd['lines'] if op != '+']},
+                                out, known, links)
+            elif old_kind == 'Cargo.lock':
+                out.append(('dependency', old_path, f'the lock renamed away to {fd["path"]}'))
+            elif old_kind == 'configuration':   # a manifest gone is read as deleted: quiet
+                # Renamed whole, so git writes no line of it and what it held cannot be read
+                # here: a source replacement or a patch may go with it.
+                out.append(('dependency', old_path, f'renamed away to {fd["path"]}, a name '
+                            'cargo does not read as one'))
+        if new_kind is None:
+            return
         if not fd['lines']:
             # Renamed whole, so git writes no line of it and its text cannot be read here.
             out.append(('dependency', fd['path'],
                         f'{old_path} renamed whole onto a name cargo reads'))
             return
+        # The head file is read as new under its own name, whatever kind of file it was.
         fd = {**fd, 'old_path': fd['path'],
               'lines': [('+', text) for op, text in fd['lines'] if op != '-']}
-    if old_path.endswith('Cargo.lock') and not fd['path'].endswith('Cargo.lock'):
-        # A lock renamed away is a lock removed.
-        if not fd['lines']:
-            out.append(('dependency', old_path, f'the lock renamed away to {fd["path"]}'))
-            return
-        fd = {**fd, 'path': old_path, 'deleted': True}
+        old_path = fd['path']
     if fd['path'].endswith('Cargo.lock'):
         if fd.get('deleted'):
             # cargo resolves afresh without its lock: a git source with no commit pinned in the
@@ -2313,6 +2457,17 @@ def keep_common(runs):
     return [f for f in runs[0] if (f[0], f[1]) in keep]
 
 
+# The diff the rules read, whatever the local configuration and whatever the tree under review
+# says: a `.gitattributes` the pull request adds could mark a manifest binary or hand it to a
+# text conversion, and a `.gitmodules` could hide a submodule's commit, so every such setting is
+# overridden here rather than left to the checkout.
+DIFF_COMMAND = ('-c', 'core.quotePath=false', '-c', 'diff.noprefix=false',
+                '-c', 'diff.mnemonicPrefix=false', '-c', 'diff.renames=true', 'diff', '--text',
+                '--no-ext-diff', '--no-textconv', '--ignore-submodules=none', '--submodule=short',
+                '--no-color', '--no-relative', '--src-prefix=a/', '--dst-prefix=b/',
+                '--unified=1000000')
+
+
 def evaluate_against(main, head, ruled_heads=()):
     """The findings of `head` against `main`, read from every merge base; one kept only when every
     base yields it (same rule, same file), and when no open ruled pull request covers it.
@@ -2332,15 +2487,14 @@ def evaluate_against(main, head, ruled_heads=()):
     blobs = {}   # manifest and lock texts by blob id, read once across the bases
     for base in bases:
         tree = BaseTree(base, blobs)
-        diff = subprocess.run(['git', '-c', 'core.quotePath=false', 'diff', '--unified=1000000',
-                               base, head], check=True,
+        diff = subprocess.run(['git', *DIFF_COMMAND, base, head], check=True,
                               capture_output=True).stdout.decode('utf-8', 'replace')
         kept, cov = drop_ruled(evaluate(diff, known_deps_from_git(base, tree),
                                         pinned_constants_from_git(base, tree)),
                                head, base, ruled, git_blob)
         runs.append(kept)
         covered.extend(cov)
-    return keep_common(runs), covered
+    return drop_lock_echoes(keep_common(runs)), covered
 
 
 def evaluate(diff_text, known=None, pinned=None):
@@ -2357,6 +2511,19 @@ def evaluate(diff_text, known=None, pinned=None):
             rule(fd, out, ctx)
         rule_dependency(fd, out, known, links)
     return out
+
+
+def drop_lock_echoes(out):
+    """`out` without a lock's finding that a crate is now from crates.io when a manifest finding
+    already says it left its source: one move, asked once. The last step, after every finding
+    that could drop the manifest's is gone, so a lock finding never goes with no other in its
+    place."""
+    left = {detail.split(' ', 1)[0] for rule, path, detail in out
+            if rule == 'dependency' and path.endswith('Cargo.toml') and ' no longer from ' in detail}
+    return [(rule, path, detail) for rule, path, detail in out
+            if not (rule == 'dependency' and path.endswith('Cargo.lock')
+                    and detail.endswith(f' from {CRATES_IO}, in the lock')
+                    and detail.split(' ', 1)[0] in left)]
 
 
 # ---- the selftest ---------------------------------------------------------------------------------
@@ -3632,6 +3799,286 @@ deleted file mode 100644
 -name = "bar"
 -version = "0.1.0"
 -source = "git+https://github.com/partsfoundry/bar?rev=aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa#aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
+""", None),
+
+    ("dependency source: a path into a submodule fires", """\
+diff --git a/Cargo.toml b/Cargo.toml
+--- a/Cargo.toml
++++ b/Cargo.toml
+@@ -1,1 +1,2 @@
+ [dependencies]
++foo = { path = "vendor/upstream/foo" }
+""", 'dependency', KnownDeps(links={'vendor/upstream': GITLINK})),
+
+    ("dependency source: a path into a submodule the same diff adds fires", """\
+diff --git a/vendor/upstream b/vendor/upstream
+new file mode 160000
+index 0000000..1111111
+--- /dev/null
++++ b/vendor/upstream
+@@ -0,0 +1 @@
++Subproject commit 1111111111111111111111111111111111111111
+diff --git a/Cargo.toml b/Cargo.toml
+--- a/Cargo.toml
++++ b/Cargo.toml
+@@ -1,1 +1,2 @@
+ [dependencies]
++foo = { path = "vendor/upstream/foo" }
+""", 'dependency'),
+
+    ("dependency source: a submodule added fires", """\
+diff --git a/vendor/upstream b/vendor/upstream
+new file mode 160000
+index 0000000..1111111
+--- /dev/null
++++ b/vendor/upstream
+@@ -0,0 +1 @@
++Subproject commit 1111111111111111111111111111111111111111
+""", 'dependency'),
+
+    ("dependency source: a path to a directory git tracks nothing in fires", """\
+diff --git a/Cargo.toml b/Cargo.toml
+--- a/Cargo.toml
++++ b/Cargo.toml
+@@ -1,1 +1,2 @@
+ [dependencies]
++foo = { path = "target/foo" }
+""", 'dependency', KnownDeps(paths=['Cargo.toml', 'crates/foo/Cargo.toml', 'crates/foo/src/lib.rs'])),
+
+    ("dependency source: a path to a crate git tracks stays quiet", """\
+diff --git a/Cargo.toml b/Cargo.toml
+--- a/Cargo.toml
++++ b/Cargo.toml
+@@ -1,1 +1,2 @@
+ [dependencies]
++foo = { path = "crates/foo" }
+""", None, KnownDeps(paths=['Cargo.toml', 'crates/foo/Cargo.toml', 'crates/foo/src/lib.rs'])),
+
+    ("dependency source: a path to a crate the same diff adds stays quiet", """\
+diff --git a/crates/bar/Cargo.toml b/crates/bar/Cargo.toml
+new file mode 100644
+--- /dev/null
++++ b/crates/bar/Cargo.toml
+@@ -0,0 +1,2 @@
++[package]
++name = "bar"
+diff --git a/Cargo.toml b/Cargo.toml
+--- a/Cargo.toml
++++ b/Cargo.toml
+@@ -1,1 +1,2 @@
+ [dependencies]
++bar = { path = "crates/bar" }
+""", None, KnownDeps(paths=['Cargo.toml'])),
+
+    ("dependency source: a path to a crate the same diff deletes fires", """\
+diff --git a/crates/bar/Cargo.toml b/crates/bar/Cargo.toml
+deleted file mode 100644
+--- a/crates/bar/Cargo.toml
++++ /dev/null
+@@ -1,2 +0,0 @@
+-[package]
+-name = "bar"
+diff --git a/Cargo.toml b/Cargo.toml
+--- a/Cargo.toml
++++ b/Cargo.toml
+@@ -1,1 +1,2 @@
+ [dependencies]
++bar = { path = "crates/bar" }
+""", 'dependency', KnownDeps(paths=['Cargo.toml', 'crates/bar/Cargo.toml'])),
+
+    ("dependency source: a manifest whose path git quotes is read", """\
+diff --git "a/odd\\"name/Cargo.toml" "b/odd\\"name/Cargo.toml"
+--- "a/odd\\"name/Cargo.toml"
++++ "b/odd\\"name/Cargo.toml"
+@@ -1,1 +1,2 @@
+ [dependencies]
++foo = { git = "https://example.com/foo" }
+""", 'dependency'),
+
+    ("dependency source: a manifest whose path git writes in octal is read", """\
+diff --git "a/caf\\303\\251/Cargo.toml" "b/caf\\303\\251/Cargo.toml"
+--- "a/caf\\303\\251/Cargo.toml"
++++ "b/caf\\303\\251/Cargo.toml"
+@@ -1,1 +1,2 @@
+ [dependencies]
++foo = { git = "https://example.com/foo" }
+""", 'dependency'),
+
+    ("dependency source: a link whose path git quotes is read", """\
+diff --git "a/tab\\there" "b/tab\\there"
+new file mode 120000
+--- /dev/null
++++ "b/tab\\there"
+@@ -0,0 +1 @@
++../../outside
+\\ No newline at end of file
+""", 'dependency'),
+
+    ("dependency source: a file renamed to a quoted name onto a lock fires", """\
+diff --git a/notes/l.txt "b/q\\"/Cargo.lock"
+similarity index 100%
+rename from notes/l.txt
+rename to "q\\"/Cargo.lock"
+""", 'dependency'),
+
+    ("dependency source: a submodule moved to another commit under an unchanged manifest fires", """\
+diff --git a/vendor/upstream b/vendor/upstream
+index 1111111..2222222 160000
+--- a/vendor/upstream
++++ b/vendor/upstream
+@@ -1 +1 @@
+-Subproject commit 1111111111111111111111111111111111111111
++Subproject commit 2222222222222222222222222222222222222222
+""", 'dependency', KnownDeps(links={'vendor/upstream': GITLINK})),
+
+    ("dependency source: a path to a directory holding only a placeholder fires", """\
+diff --git a/Cargo.toml b/Cargo.toml
+--- a/Cargo.toml
++++ b/Cargo.toml
+@@ -1,1 +1,2 @@
+ [dependencies]
++foo = { path = "gen/foo" }
+""", 'dependency', KnownDeps(paths=['Cargo.toml', 'gen/foo/.gitkeep'])),
+
+    ("dependency source: a link retargeted to a path git tracks nothing at fires", """\
+diff --git a/crates/foo b/crates/foo
+index 1111111..2222222 120000
+--- a/crates/foo
++++ b/crates/foo
+@@ -1 +1 @@
+-../real/foo
+\\ No newline at end of file
++../target/foo
+\\ No newline at end of file
+""", 'dependency', KnownDeps(links={'crates/foo': '../real/foo'},
+                            paths=['Cargo.toml', 'crates/foo', 'real/foo/Cargo.toml'])),
+
+    ("dependency source: a link retargeted to another tracked crate stays quiet", """\
+diff --git a/crates/foo b/crates/foo
+index 1111111..2222222 120000
+--- a/crates/foo
++++ b/crates/foo
+@@ -1 +1 @@
+-../real/foo
+\\ No newline at end of file
++../real/bar
+\\ No newline at end of file
+""", None, KnownDeps(links={'crates/foo': '../real/foo'},
+                     paths=['Cargo.toml', 'crates/foo', 'real/foo/Cargo.toml',
+                            'real/bar/Cargo.toml'])),
+
+    ("dependency source: a file copied keeps its source tracked", """\
+diff --git a/crates/foo/Cargo.toml b/crates/bar/Cargo.toml
+similarity index 100%
+copy from crates/foo/Cargo.toml
+copy to crates/bar/Cargo.toml
+diff --git a/Cargo.toml b/Cargo.toml
+--- a/Cargo.toml
++++ b/Cargo.toml
+@@ -1,1 +1,2 @@
+ [dependencies]
++foo = { path = "crates/foo" }
+""", None, KnownDeps(paths=['Cargo.toml', 'crates/foo/Cargo.toml'])),
+
+    ("dependency source: a path to the crate at the repository root stays quiet", """\
+diff --git a/tools/x/Cargo.toml b/tools/x/Cargo.toml
+--- a/tools/x/Cargo.toml
++++ b/tools/x/Cargo.toml
+@@ -1,1 +1,3 @@
+ [dependencies]
++r = { path = "../.." }
++s = { path = "../../" }
+""", None, KnownDeps(paths=['Cargo.toml', 'tools/x/Cargo.toml'])),
+
+    ("dependency source: a lock copied elsewhere stays quiet", """\
+diff --git a/Cargo.lock b/Cargo.lock.bak
+similarity index 100%
+copy from Cargo.lock
+copy to Cargo.lock.bak
+""", None, KnownDeps(locks=['[[package]]\nname = "evil"\nversion = "0.1.0"\nsource = "git+https://example.com/evil#' + 'e' * 40 + '"\n'],
+                     paths=['Cargo.lock'])),
+
+    ("dependency source: a lock renamed with edits onto a cargo configuration fires", """\
+diff --git a/fuzz/Cargo.lock b/.cargo/config.toml
+similarity index 80%
+rename from fuzz/Cargo.lock
+rename to .cargo/config.toml
+--- a/fuzz/Cargo.lock
++++ b/.cargo/config.toml
+@@ -1,3 +1,7 @@
+ [[package]]
+ name = "bar"
+ version = "0.1.0"
++[source.crates-io]
++replace-with = "evil"
++[source.evil]
++registry = "https://example.com/index"
+""", 'dependency', KnownDeps(locks=['[[package]]\nname = "bar"\nversion = "0.1.0"\n'])),
+
+    ("dependency source: a lock renamed with edits onto a manifest fires", """\
+diff --git a/fuzz/Cargo.lock b/sub/Cargo.toml
+similarity index 80%
+rename from fuzz/Cargo.lock
+rename to sub/Cargo.toml
+--- a/fuzz/Cargo.lock
++++ b/sub/Cargo.toml
+@@ -1,3 +1,5 @@
+ [[package]]
+ name = "bar"
+ version = "0.1.0"
++[dependencies]
++evil = { git = "https://example.com/evil" }
+""", 'dependency', KnownDeps(locks=['[[package]]\nname = "bar"\nversion = "0.1.0"\n'])),
+
+    ("dependency source: a cargo configuration renamed whole away fires", """\
+diff --git a/.cargo/config.toml b/.cargo/config.toml.bak
+similarity index 100%
+rename from .cargo/config.toml
+rename to .cargo/config.toml.bak
+""", 'dependency'),
+
+    ("dependency source: a cargo configuration renamed with edits to another name fires", """\
+diff --git a/.cargo/config.toml b/notes.txt
+similarity index 90%
+rename from .cargo/config.toml
+rename to notes.txt
+--- a/.cargo/config.toml
++++ b/notes.txt
+@@ -1,4 +1,5 @@
+ [source.crates-io]
+ replace-with = "vetted"
+ [source.vetted]
+ registry = "https://example.com/index"
++kept for reference
+""", 'dependency'),
+
+    ("dependency source: a cargo configuration renamed with edits onto a lock fires", """\
+diff --git a/.cargo/config.toml b/x/Cargo.lock
+similarity index 90%
+rename from .cargo/config.toml
+rename to x/Cargo.lock
+--- a/.cargo/config.toml
++++ b/x/Cargo.lock
+@@ -1,4 +1,5 @@
+ [source.crates-io]
+ replace-with = "vetted"
+ [source.vetted]
+ registry = "https://example.com/index"
++version = 4
+""", 'dependency'),
+
+    ("dependency source: a manifest renamed whole away stays quiet, as a deleted one does", """\
+diff --git a/t/Cargo.toml b/t/Cargo.toml.tmpl
+similarity index 100%
+rename from t/Cargo.toml
+rename to t/Cargo.toml.tmpl
+""", None),
+
+    ("dependency source: a file renamed between two names cargo does not read stays quiet", """\
+diff --git a/notes/a.txt b/notes/b.txt
+similarity index 100%
+rename from notes/a.txt
+rename to notes/b.txt
 """, None),
 
     ("format-crate: a MAGIC constant change in a classified crate fires", """\
@@ -5039,6 +5486,21 @@ def selftest():
     print(f"  {'ok  ' if ok else 'FAIL'}  readers: KnownDeps reads both ways, parse_diff reads lines as git writes them")
     if not ok:
         bad.append(f"readers: {known.pairs!r} {files!r}")
+    # A crate moved from our pin to crates.io is asked once, in its manifest, not again in the lock.
+    pin = 'git = "https://github.com/partsfoundry/bar", rev = "' + 'a' * 40 + '"'
+    got = drop_lock_echoes(evaluate(
+        'diff --git a/Cargo.toml b/Cargo.toml\n--- a/Cargo.toml\n+++ b/Cargo.toml\n'
+        '@@ -1,2 +1,2 @@\n [dependencies]\n-bar = { version = "0.1", ' + pin + ' }\n'
+        '+bar = "0.1"\n'
+        'diff --git a/Cargo.lock b/Cargo.lock\n--- a/Cargo.lock\n+++ b/Cargo.lock\n'
+        '@@ -1,4 +1,4 @@\n [[package]]\n name = "bar"\n version = "0.1.0"\n'
+        '-source = "git+https://github.com/partsfoundry/bar?rev=aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa#aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"\n+source = "registry+https://github.com/rust-lang/crates.io-index"\n',
+        KnownDeps(locks=['[[package]]\nname = "bar"\nversion = "0.1.0"\n'])))
+    ok = [(path, detail) for rule, path, detail in got if rule == 'dependency'] == [
+        ('Cargo.toml', 'bar no longer from ' + OUR_PIN)]
+    print(f"  {'ok  ' if ok else 'FAIL'}  sources: a crate leaving our pin for crates.io is asked once")
+    if not ok:
+        bad.append(f"one ask per move: {got!r}")
     # A source finding stands beside a version finding on the same name, so the question names it.
     got = source_changes('[dependencies]\nx = { version = "2", git = "https://example.com/x" }\n',
                          '[dependencies]\nx = "1"\n', 'Cargo.toml')
@@ -5101,6 +5563,30 @@ def selftest():
         print(f"  {'ok  ' if ok else 'FAIL'}  base tree: read once, a dependency in a table of its own known")
         if not ok:
             bad.append(f"BaseTree: {first.names!r} {read} {len(blobs)}")
+        # The checkout cannot hide a change from the diff: a `.gitattributes` the head adds marks
+        # the manifest binary, and the local configuration drops prefixes and submodule commits.
+        open(f'{tmp}/.gitattributes', 'w').write('Cargo.toml -diff\naaa/Cargo.toml -diff\n')
+        open(f'{tmp}/aaa/Cargo.toml', 'a').write('[dependencies.evil]\ngit = "https://example.com/evil"\n')
+        sh('add', '-A')
+        sh('commit', '-q', '-m', 'z')
+        sh('update-index', '--add', '--cacheinfo', f'160000,{rev},vendor/up')
+        sh('commit', '-q', '-m', 'w')
+        for key, value in (('diff.noprefix', 'true'), ('diff.ignoreSubmodules', 'all'),
+                           ('diff.submodule', 'log'), ('diff.external', 'false'),
+                           ('color.ui', 'always'), ('diff.srcPrefix', 'x/'),
+                           ('diff.dstPrefix', 'y/'), ('diff.relative', 'true')):
+            sh('config', key, value)
+        rev3 = sh('rev-parse', 'HEAD').stdout.strip()
+        os.chdir(tmp)
+        try:
+            result = evaluate_against(rev2, rev3)
+        finally:
+            os.chdir(cwd)
+        paths = sorted({path for rule, path, _d in (result[0] if result else []) if rule == 'dependency'})
+        ok = paths == ['aaa/Cargo.toml', 'vendor/up']
+        print(f"  {'ok  ' if ok else 'FAIL'}  dependency source: the checkout's attributes and settings do not hide a change")
+        if not ok:
+            bad.append(f"evaluate_against under hostile settings: {result!r}")
     # The cited line: a file fires on its earliest unpaired line, and a new statement is cited in
     # its own file, not a moved one another file took the partner of.
     cited = [(path, detail) for _r, path, detail in evaluate('''\
@@ -5233,6 +5719,7 @@ USAGE = (
     "               (no stdin), print what every base yields less what the ruled pull request N\n"
     "               at REV already carries; exits 4 when MAIN and HEAD share no merge base\n"
     "  --ask        read this tool's own report on stdin, print each finding's question for calef\n"
+    "  --diff-command   print the git diff command whose output the rules read (add BASE HEAD)\n"
     "  (no args)    read a unified diff on stdin, print each rule that fired, "
     "exit 0 if any did"
 )
@@ -5243,6 +5730,9 @@ def main(argv):
         return selftest()
     if argv == ['--ask']:
         print(ask(sys.stdin.read()))
+        return 0
+    if argv == ['--diff-command']:
+        print(shlex.join(['git', *DIFF_COMMAND]))
         return 0
     if len(argv) >= 3 and argv[0] == '--against':
         ruled, rest = [], argv[3:]
@@ -5272,7 +5762,7 @@ def main(argv):
         print(USAGE, file=sys.stderr)
         return 2
     diff_text = sys.stdin.read()
-    matches = evaluate(diff_text, known)
+    matches = drop_lock_echoes(evaluate(diff_text, known))
     for rule, path, detail in matches:
         print(f"{rule}: {path}: {detail}")
     return 0 if matches else 1
