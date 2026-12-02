@@ -1152,7 +1152,7 @@ impl UnroutedTestLine {
     /// AIA, whose mask is the APLIC's own: a level source is sent once and pended again only by
     /// its driver's acknowledgement, with no claim for this test to watch.
     fn find() -> Option<Self> {
-        if crate::memory::aia().is_some() {
+        if crate::memory::advanced_interrupt_architecture().is_some() {
             return None;
         }
         Some(Self { intid: 60 })

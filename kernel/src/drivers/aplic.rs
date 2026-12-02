@@ -1,36 +1,22 @@
 //! APLIC driver: one supervisor-level interrupt domain of the RISC-V Advanced Platform-Level
 //! Interrupt Controller, in MSI delivery mode.
 //!
-//! The APLIC takes a device's wire and, in MSI delivery mode, writes the wire's chosen identity
-//! into one hart's IMSIC interrupt file. Nothing here claims or completes: the IMSIC takes the
-//! claim, through `stopei`. What this driver owns is each source's mode, target and enable bit,
+//! The APLIC writes each wire's chosen identity into one hart's IMSIC interrupt file. The IMSIC
+//! takes the claim, through `stopei`; this driver owns each source's mode, target and enable bit,
 //! and the one write a level source needs after service. See
 //! nifeos/record:notes/interrupts/controller-drivers.md.
-//!
-//! The register model (RISC-V Advanced Interrupt Architecture 1.0, chapter 4, "Advanced
-//! Platform-Level Interrupt Controller"), all 32-bit MMIO from the domain's base:
-//!
-//! ```text
-//!   base + 0x0000              domaincfg: IE (bit 8) enables the domain, DM (bit 2) picks MSIs
-//!   base + 0x0000 + 4*source   sourcecfg[source], source 1 to 1023: the source mode
-//!   base + 0x1cdc              setipnum: write a source to set its pending bit
-//!   base + 0x1f00 + 4*k        clrie[k]: write ones to disable sources 32k to 32k+31
-//!   base + 0x1edc              setienum: write a source to enable it
-//!   base + 0x3000 + 4*source   target[source]: hart index (bits 31:18), guest (17:12), EIID (10:0)
-//! ```
 //!
 //! Prior art: OpenBSD's `sys/arch/riscv64/dev/aplic.c` (`aplic_attach`, `aplic_intr_establish`,
 //! `aplic_intr`), which this follows, and FreeBSD's `sys/riscv/riscv/aplic.c` as a cross-check.
 //! Where this differs: `aplic_attach` writes zero to every `setie` to disable the sources, which
-//! the specification defines as changing nothing ("Set interrupt-enable bits"), so [`initialize`] writes ones
-//! to every `clrie` instead.
+//! the specification defines as changing nothing ("Set interrupt-enable bits"), so
+//! [`initialize`] writes ones to every `clrie` instead.
 //!
 //! # BUGS
 //!
-//! - Every source is configured `Level1`, active high, whatever its device tree `interrupts`
-//!   cell says. Every source QEMU `virt` wires is level high (cell value 4). An edge source
-//!   would still be forwarded once per rising edge in MSI mode, and [`retrigger`] would do nothing
-//!   to it, since its input is not held high.
+//! - Every source is configured level high, whatever its device tree `interrupts` cell says, as
+//!   every source QEMU `virt` wires is. An edge source would still be forwarded once per rising
+//!   edge, and [`retrigger`] would do nothing to it.
 //!
 //! Name: provisional, minted 2026-12-02 (UTC) by milestone/1065-riscv64-aia. `aplic` is the
 //! specification's and both BSDs' name for the controller, as `plic` is beside it.
@@ -40,15 +26,24 @@ use core::sync::atomic::{AtomicUsize, Ordering};
 /// The domain's MMIO base (a kernel virtual address in the direct map), stored by [`initialize`].
 static APLIC_BASE: AtomicUsize = AtomicUsize::new(0);
 
+// The registers, all 32-bit MMIO from the domain's base (RISC-V Advanced Interrupt Architecture
+// 1.0, chapter 4, "Advanced Platform-Level Interrupt Controller").
+/// `domaincfg`: IE (bit 8) enables the domain, DM (bit 2) picks MSI delivery.
 const DOMAINCFG: usize = 0x0000;
 const DOMAINCFG_INTERRUPT_ENABLE: u32 = 1 << 8;
 const DOMAINCFG_MSI_DELIVERY: u32 = 1 << 2;
+/// `sourcecfg[source]` at `4 * source`, source 1 to 1023: the source mode.
 const SOURCECFG_BASE: usize = 0x0000;
 /// `sourcecfg.SM = 6`: active, level-sensitive, asserted when high.
 const SOURCE_MODE_LEVEL_HIGH: u32 = 6;
+/// `setipnum`: write a source to set its pending bit.
 const SETIPNUM: usize = 0x1cdc;
+/// `clrie[k]` at `0x1f00 + 4k`: write ones to disable sources 32k to 32k+31.
 const CLEAR_ENABLE_BASE: usize = 0x1f00;
+/// `setienum`: write a source to enable it.
 const SETIENUM: usize = 0x1edc;
+/// `target[source]` at `0x3000 + 4 * source`: hart index (bits 31:18), guest (17:12), identity
+/// (10:0).
 const TARGET_BASE: usize = 0x3000;
 const TARGET_HART_INDEX_SHIFT: u32 = 18;
 /// The highest source number any APLIC has.

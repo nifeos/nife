@@ -1,19 +1,10 @@
-//! The IMSIC's supervisor interrupt file on this hart: the RISC-V AIA's message-signalled half.
+//! The IMSIC's supervisor interrupt file on this hart: the RISC-V AIA's message-signaled half.
 //!
 //! Each hart has its own interrupt file, a set of pending and enable bits, one per identity, that
 //! a device sets by writing the identity to the file's page. The hart reads them through CSRs
 //! only, so this lives under `arch/` beside the instructions it uses; the page is the device's
 //! side, and `drivers::aplic` is the one device the kernel itself points at it. See
 //! nifeos/record:notes/interrupts/controller-drivers.md.
-//!
-//! The registers (RISC-V Advanced Interrupt Architecture 1.0, chapter 3, "Incoming MSI
-//! Controller"), reached through `siselect` and `sireg`:
-//!
-//! ```text
-//!   0x70         eidelivery: 1 delivers the file's interrupts to the hart
-//!   0x72         eithreshold: 0 lets every enabled identity through
-//!   0xc0 + 2k    eie[k] on RV64: enable bits for identities 64k to 64k+63
-//! ```
 //!
 //! Prior art: OpenBSD's `sys/arch/riscv64/dev/imsic.c` (`imsic_attach`, `imsic_intr`) and
 //! FreeBSD's `sys/riscv/riscv/imsic.c` (`imsic_intr`). Where this differs: both BSDs enable an
@@ -30,9 +21,14 @@
 use super::instructions::read_sireg;
 use super::instructions::{claim_stopei, write_sireg, write_siselect};
 
+// The registers, reached through `siselect` and `sireg` (RISC-V Advanced Interrupt Architecture
+// 1.0, chapter 3, "Incoming MSI Controller").
+/// `eidelivery`: 1 delivers the file's interrupts to the hart.
 const EIDELIVERY: u64 = 0x70;
 const EIDELIVERY_ENABLE: u64 = 1;
+/// `eithreshold`: 0 lets every enabled identity through.
 const EITHRESHOLD: u64 = 0x72;
+/// `eie[k]` at `0xc0 + 2k` on RV64: the enable bits for identities 64k to 64k+63.
 const EIE_BASE: u64 = 0xc0;
 /// `stopei` carries the identity in bits 26:16.
 const STOPEI_IDENTITY_SHIFT: u32 = 16;
@@ -44,7 +40,8 @@ const STOPEI_IDENTITY_MASK: u64 = 0x7ff;
 ///
 /// Context: interrupts masked, since each access is a `siselect` then a `sireg`.
 pub(super) fn open_this_hart(identities: u32) {
-    // `identities + 1` is a multiple of 64 (`machine_discovery::aia`), so each register is whole.
+    // `identities + 1` is a multiple of 64 (`machine_discovery::advanced_interrupt_architecture`),
+    // so each register is whole.
     // Bit 0 of `eie0` is identity 0, which is read-only zero.
     for k in 0..u64::from(identities + 1).div_ceil(64) {
         write_siselect(EIE_BASE + 2 * k);

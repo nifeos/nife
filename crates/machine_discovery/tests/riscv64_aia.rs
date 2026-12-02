@@ -5,7 +5,7 @@
 //! the machine `NIFE_AIA=1` boots. It has two IMSICs and two APLICs, machine and supervisor level,
 //! and these tests hold that the supervisor pair is the one found.
 
-use machine_discovery::aia::{self, Aia};
+use machine_discovery::advanced_interrupt_architecture::{self, AdvancedInterruptArchitecture};
 
 const QEMU_VIRT_AIA_SMP4: &[u8] = include_bytes!("fixtures/qemu-riscv64-virt-aia-smp4.dtb");
 const QEMU_VIRT_SMP4: &[u8] = include_bytes!("fixtures/qemu-riscv64-virt-smp4.dtb");
@@ -14,8 +14,8 @@ fn tree(bytes: &[u8]) -> device_tree_blob::DeviceTreeBlob<'_> {
     device_tree_blob::DeviceTreeBlob::from_bytes(bytes).expect("fixture is a valid device tree")
 }
 
-fn qemu_aia() -> Aia {
-    aia::discover(&tree(QEMU_VIRT_AIA_SMP4))
+fn qemu_aia() -> AdvancedInterruptArchitecture {
+    advanced_interrupt_architecture::discover(&tree(QEMU_VIRT_AIA_SMP4))
         .expect("the AIA parses")
         .expect("the AIA machine has a supervisor IMSIC")
 }
@@ -47,13 +47,13 @@ fn each_harts_message_goes_to_its_own_page() {
             "hart {hart}'s file index"
         );
         assert_eq!(
-            files.message_address(hart),
+            files.message_physical_address(hart),
             Some(0x2800_0000 + 0x1000 * hart as u64),
             "hart {hart}'s message address"
         );
     }
     assert_eq!(
-        files.message_address(4),
+        files.message_physical_address(4),
         None,
         "no fifth hart, no fifth file"
     );
@@ -63,7 +63,9 @@ fn each_harts_message_goes_to_its_own_page() {
 /// domain at 0x0c00_0000 delegates every source to the child at 0x0d00_0000.
 #[test]
 fn the_supervisor_aplic_is_the_child_domain() {
-    let aplic = qemu_aia().aplic.expect("the AIA machine has an APLIC");
+    let aplic = qemu_aia()
+        .platform_controller
+        .expect("the AIA machine has an APLIC");
     assert_eq!(aplic.region.start, 0x0d00_0000);
     assert_eq!(aplic.region.size_bytes, 0x8000);
     assert_eq!(aplic.sources, 96, "QEMU's riscv,num-sources");
@@ -73,5 +75,8 @@ fn the_supervisor_aplic_is_the_child_domain() {
 /// the PLIC.
 #[test]
 fn a_plic_machine_answers_none() {
-    assert_eq!(aia::discover(&tree(QEMU_VIRT_SMP4)), Ok(None));
+    assert_eq!(
+        advanced_interrupt_architecture::discover(&tree(QEMU_VIRT_SMP4)),
+        Ok(None)
+    );
 }

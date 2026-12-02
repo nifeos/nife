@@ -7,20 +7,19 @@
 //! files, else the PLIC. See nifeos/record:notes/riscv-port/traps.md.
 //!
 //! Under the AIA an interrupt number is an IMSIC identity. A wired source keeps its APLIC source
-//! number as its identity, and the numbers above the APLIC's sources are the message-signalled
-//! vectors [`alloc_msi_vector`] hands out, so a PCI function gets a vector of its own rather than
-//! a share of an INTx line.
+//! number; the numbers above the sources are the message vectors [`alloc_msi_vector`] hands out,
+//! so a PCI function gets a vector of its own rather than a share of an INTx line.
 //!
 //! # BUGS
 //!
 //! - Under the AIA a message vector is never handed back, as on x86: [`alloc_msi_vector`] bumps.
-//!   QEMU `virt`'s 255 identities less its 96 wired sources leave 159 vectors.
-//! - Under the AIA only identities below the route table's bound (256) are used, whatever the
-//!   interrupt file holds, so a wired source numbered 256 or above cannot be routed.
+//! - Under the AIA only identities below the route table's bound (256) are used, so a wired source
+//!   numbered 256 or above cannot be routed.
 //! - A message vector stays on the hart it was first given, and a wired source on the hart it was
 //!   first armed at; nothing moves either when that hart goes offline.
 //!
-//! Name: ratified 2026-10-27 (#2797). `interrupts` already names the masking module, so this one names the controller.
+//! Name: ratified 2026-10-27 (#2797). `interrupts` already names the masking module, so this one
+//! names the controller.
 
 use core::sync::atomic::{AtomicU16, AtomicU32, AtomicU64, AtomicUsize, Ordering};
 
@@ -174,7 +173,7 @@ static AIA_IDENTITIES: AtomicU32 = AtomicU32::new(0);
 /// The APLIC's wired sources, 1 to this; 0 where the AIA has no APLIC.
 static APLIC_SOURCES: AtomicU32 = AtomicU32::new(0);
 
-/// The next message-signalled identity [`alloc_msi_vector`] hands out: one past the wired sources,
+/// The next message-signaled identity [`alloc_msi_vector`] hands out: one past the wired sources,
 /// set by [`initialize`]. `u32::MAX`, which no bound admits, until then and on a PLIC machine.
 static MSI_NEXT: AtomicU32 = AtomicU32::new(u32::MAX);
 
@@ -198,7 +197,7 @@ fn next_interrupt_hart() -> usize {
     crate::smp::nth_online(NEXT_INTERRUPT_HART.fetch_add(1, Ordering::Relaxed))
 }
 
-/// **`enable` under the AIA.** A message-signalled identity needs nothing: its enable bit is on in
+/// **`enable` under the AIA.** A message-signaled identity needs nothing: its enable bit is on in
 /// every interrupt file, and its device sends again when it has more to say. A wired source is
 /// pointed at a hart the first time, at `hart` or else the next online one, with its own number as
 /// its identity; after that the call is its driver's ACKNOWLEDGE, which re-pends the source in
@@ -214,7 +213,9 @@ fn enable_identity(intid: u32, hart: Option<usize>) {
         return;
     }
     let hart = hart.unwrap_or_else(next_interrupt_hart);
-    let Some(index) = crate::memory::aia().and_then(|a| a.interrupt_files.hart_index(hart)) else {
+    let index = crate::memory::advanced_interrupt_architecture()
+        .and_then(|a| a.interrupt_files.hart_index(hart));
+    let Some(index) = index else {
         crate::println!("  aplic: hart {hart} has no interrupt file; source {intid} stays off");
         APLIC_ARMED[word].fetch_and(!bit, Ordering::AcqRel);
         return;
@@ -257,7 +258,7 @@ pub(crate) fn take_external_interrupts() {
 pub(crate) fn alloc_msi_vector(
     _requester_id: u32,
 ) -> Option<(u32, pci_configuration_space::MsiTarget)> {
-    let files = crate::memory::aia()?.interrupt_files;
+    let files = crate::memory::advanced_interrupt_architecture()?.interrupt_files;
     let last = AIA_IDENTITIES
         .load(Ordering::Relaxed)
         .min(ROUTABLE_IDENTITIES - 1);
@@ -267,7 +268,7 @@ pub(crate) fn alloc_msi_vector(
         })
         .ok()?;
     let hart = next_interrupt_hart();
-    let Some(message_address) = files.message_address(hart) else {
+    let Some(message_address) = files.message_physical_address(hart) else {
         crate::println!("  msi: hart {hart} has no interrupt file; identity {identity} is lost");
         return None;
     };
@@ -306,9 +307,9 @@ pub(crate) fn device_line_interrupts() -> Option<u64> {
 /// Name: provisional. Spelled out under the `init` ruling of 2026-10-26 (UTC), in
 /// nifeos/record:design/naming/acronyms-and-abbreviations.md.
 pub fn initialize() {
-    if let Some(aia) = crate::memory::aia() {
+    if let Some(aia) = crate::memory::advanced_interrupt_architecture() {
         let identities = aia.interrupt_files.identities;
-        if let Some(aplic) = aia.aplic {
+        if let Some(aplic) = aia.platform_controller {
             // SAFETY: `mmu::initialize` mapped the APLIC domain device-typed in the direct map, and
             // this is its virtual address there; this kernel is the domain's only driver.
             unsafe {
@@ -363,7 +364,7 @@ pub(crate) fn send_reschedule(target_cpu: usize) {
     allow(dead_code)
 )]
 pub(crate) fn print_summary() {
-    if let Some(aia) = crate::memory::aia() {
+    if let Some(aia) = crate::memory::advanced_interrupt_architecture() {
         let files = aia.interrupt_files;
         crate::println!(
             "  interrupts       : AIA, {} supervisor interrupt files at {:#018x} with {} identities",
@@ -371,7 +372,7 @@ pub(crate) fn print_summary() {
             files.region.start,
             files.identities,
         );
-        if let Some(aplic) = aia.aplic {
+        if let Some(aplic) = aia.platform_controller {
             crate::println!(
                 "                     APLIC at {:#018x}, {} sources by message",
                 aplic.region.start,

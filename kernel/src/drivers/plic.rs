@@ -184,7 +184,7 @@ mod tests {
     /// priorities are restored.
     #[test_case]
     fn setting_one_enable_bit_leaves_its_neighbours_alone() {
-        if crate::memory::aia().is_some() {
+        if crate::memory::advanced_interrupt_architecture().is_some() {
             crate::testing::skip!("the AIA, not a PLIC, on this machine");
         }
         const A: u32 = 80;
@@ -259,7 +259,7 @@ mod tests {
     fn the_enable_path_restores_the_interrupt_state_it_found() {
         use crate::arch::interrupts;
 
-        if crate::memory::aia().is_some() {
+        if crate::memory::advanced_interrupt_architecture().is_some() {
             crate::testing::skip!("the AIA, not a PLIC, on this machine");
         }
         const PROBE: u32 = 80;
