@@ -4,7 +4,10 @@ use pci_configuration_space::{
 };
 
 use crate::simulation::{Event, Simulated};
-use crate::{Block, Failure, LINK_POLLS, PortNumber, Window, bridge, bring_up, glue, root_port};
+use crate::{
+    Block, Failure, LINK_POLL_INTERVAL_MILLISECONDS, LINK_POLLS, PortNumber, Window, bridge,
+    bring_up, glue, root_port,
+};
 
 fn walk_all(simulated: &Simulated) -> Vec<Function> {
     let mut found = Vec::new();
@@ -36,7 +39,7 @@ fn configure(simulated: &mut Simulated, memory: Window) -> root_port::Configured
 }
 
 #[test]
-fn configuration_window_encodes_as_linux_programs_it() {
+fn configuration_window_encodes_as_the_drivers_program_it() {
     // 16 MiB at 0x9_4000_0000: log2 is 24, so the size field is 23 and the low word is
     // 0x4000_0000 | 23 << 1 | 1.
     let entry = bridge::outbound_window(0, 0x9_4000_0000, 0, 0x100_0000).unwrap();
@@ -83,7 +86,7 @@ fn bring_up_trains_the_link_and_programs_three_windows() {
 }
 
 #[test]
-fn bring_up_follows_linux_order() {
+fn bring_up_sets_the_glue_and_clocks_before_the_pins_and_windows() {
     let mut simulated = Simulated::new(PortNumber::One);
     let port = PortNumber::One.mainline();
     bring_up(&mut simulated, &port).unwrap();
@@ -118,6 +121,31 @@ fn bring_up_follows_linux_order() {
     assert!(clocks < first_pin_word);
     assert!(first_pin_word < root_port_enable);
     assert!(root_port_enable < configuration_entry);
+    let last_outbound_word = simulated
+        .events
+        .iter()
+        .rposition(|event| {
+            // The outbound table: eight entries of 0x20 bytes from 0x800.
+            matches!(event, Event::Write(Block::Bridge, offset, _)
+                if (bridge::OUTBOUND_SOURCE_LOW..bridge::OUTBOUND_SOURCE_LOW + 8 * 0x20)
+                    .contains(offset))
+        })
+        .expect("an outbound entry was written");
+    let inbound_size = position(&|event| {
+        matches!(
+            event,
+            Event::Write(Block::Bridge, bridge::INBOUND_SOURCE_LOW, _)
+        )
+    });
+    let inbound_high_word = position(&|event| {
+        matches!(
+            event,
+            Event::Write(Block::Bridge, bridge::INBOUND_SOURCE_HIGH, _)
+        )
+    });
+    assert!(configuration_entry < last_outbound_word);
+    assert!(last_outbound_word < inbound_size);
+    assert!(inbound_size < inbound_high_word);
     // Three functions disabled through the bridge's miscellaneous word.
     let disables = simulated
         .events
@@ -347,9 +375,9 @@ fn ports_map_from_their_domain() {
 }
 
 #[test]
-fn register_fields_hold_the_values_linux_names() {
-    // Linux's spellings, from `pcie-plda.h` and `pcie-starfive.c` at the cited commit, as numbers.
-    // The simulation reads these same constants, so only a literal here pins them.
+fn register_fields_hold_the_values_their_sources_name() {
+    // OpenBSD's, NetBSD's and FreeBSD's spellings at the cited revisions, and the manual's fields,
+    // as numbers. The simulation reads these same constants, so only a literal here pins them.
     use crate::physical_layer;
     assert_eq!(bridge::ROOT_PORT_ENABLE, 0x1);
     assert_eq!(bridge::CLASS_PCI_TO_PCI_BRIDGE, 0x0604_0000);
@@ -368,6 +396,59 @@ fn register_fields_hold_the_values_linux_names() {
     assert_eq!(physical_layer::MODE_MASK, 0x0030_0000);
     assert_eq!(physical_layer::USB3_BUS_WIDTH, 0x8);
     assert_eq!(physical_layer::USB_POWER_DOWN_RESET_SPLIT, 0x0002_0000);
+    assert_eq!(bridge::INBOUND_SOURCE_LOW, 0x600);
+    assert_eq!(bridge::INBOUND_SOURCE_HIGH, 0x604);
+    assert_eq!(bridge::INBOUND_SIZE_ORDER, 0x25 << 1);
+}
+
+/// OpenBSD's and NetBSD's drivers read the link status 100 times, 1 millisecond apart: about 100
+/// milliseconds in all. A budget of 10 reads 90 milliseconds apart waited 900.
+#[test]
+fn the_link_poll_budget_is_a_hundred_reads_a_millisecond_apart() {
+    assert_eq!(LINK_POLLS, 100);
+    assert_eq!(LINK_POLL_INTERVAL_MILLISECONDS, 1);
+}
+
+/// NetBSD's `jh7110_pcie_atr_init` and FreeBSD's `jh7110_pcie_set_atr` open inbound entry 0 over
+/// 2^38 bytes from bus address 0, setting the size in what the word already holds.
+#[test]
+fn bring_up_opens_the_inbound_window_over_all_of_memory() {
+    let mut simulated = Simulated::new(PortNumber::One);
+    simulated
+        .words
+        .insert((Block::Bridge, bridge::INBOUND_SOURCE_LOW), 0x1);
+    simulated
+        .words
+        .insert((Block::Bridge, bridge::INBOUND_SOURCE_HIGH), 0xdead);
+    bring_up(&mut simulated, &PortNumber::One.mainline()).unwrap();
+    assert_eq!(
+        simulated.words[&(Block::Bridge, bridge::INBOUND_SOURCE_LOW)],
+        0x1 | (0x25 << 1)
+    );
+    assert_eq!(
+        simulated.words[&(Block::Bridge, bridge::INBOUND_SOURCE_HIGH)],
+        0
+    );
+    assert_eq!(
+        bridge::translated_size_bytes(0x25 << 1 | bridge::TRANSLATION_ENABLE),
+        Some(1 << 38)
+    );
+}
+
+/// The size field is set, never toggled: a board whose earlier firmware already opened the window
+/// keeps it open through a second bring-up.
+#[test]
+fn bring_up_keeps_an_inbound_window_earlier_firmware_opened() {
+    let open = (0x25 << 1) | bridge::TRANSLATION_ENABLE;
+    let mut simulated = Simulated::new(PortNumber::One);
+    simulated
+        .words
+        .insert((Block::Bridge, bridge::INBOUND_SOURCE_LOW), open);
+    bring_up(&mut simulated, &PortNumber::One.mainline()).unwrap();
+    assert_eq!(
+        simulated.words[&(Block::Bridge, bridge::INBOUND_SOURCE_LOW)],
+        open
+    );
 }
 
 #[test]

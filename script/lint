@@ -3648,7 +3648,7 @@ echo "==> the comment-block ratchet (calef's 40-line cap on a comment block, 202
 # other two ratchets' are. Its lexer is adapted from the note's own, so the gate and the
 # measurement read the same tree. The blocks over their directory's cap are held one row each in
 # lint/comment-block-baseline.tsv; they may only shrink, swept a milestone's worth at a time, and
-# an unlisted block meets the cap outright. Milestone 929 (comments in the Linux style across
+# an unlisted block meets the cap outright. Milestone 929 (comments across
 # first-party Rust) steps each directory's cap from 40 to 20 to 10 and holds its in-body comment
 # lines to a ceiling, in the same file.
 python3 helpers/comment_block_ratchet.py --selftest

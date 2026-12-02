@@ -348,13 +348,37 @@ pub(crate) fn scope_of(_rid: u32) -> crate::iommu::Scope {
     }
 }
 
-/// **Firmware-reserved DMA regions for requester `rid`: none on this architecture as this tree
-/// brings it up** (milestone 594 (every VT-d unit translates its own devices)). The VT-d driver reports its RMRRs here so
-/// [`crate::iommu::confine`] can map them into every domain. The SMMUv3 counterpart is an IORT RMR node or a device tree `reserved-memory` region with `iommu-addresses`; this tree reads neither, and no machine it boots publishes one.
+/// **Regions every domain maps besides its grant, for requester `rid`: the ITS's doorbell page**,
+/// when a GICv3 ITS is up (milestone 594 (every VT-d unit translates its own devices) made the
+/// hook; nifeos/record:design/roadmap/1068, step 4, fills it here). A device's MSI write passes
+/// through the SMMU like any other, so a domain without the doorbell faults the message instead of
+/// raising the LPI. Mapping it lets a device write any event id there, which is safe: the ITS looks
+/// the event up in that device's own translation table, so a device raises only its own LPIs. The
+/// same page for every `rid`, writable.
+///
+/// Firmware-reserved regions, VT-d's RMRRs on `x86_64`, would come here too: the SMMUv3
+/// counterpart is an IORT RMR node or a device tree `reserved-memory` region with
+/// `iommu-addresses`, and this tree reads neither, since no machine it boots publishes one.
+///
+/// # BUGS
+///
+/// - The ITS's doorbell page is mapped into a domain as Normal write-back memory, because
+///   `DirectMemoryAccessRegion` has no device attribute. QEMU ignores the attribute. On hardware a
+///   message write must leave the SMMU as Device memory, so a board with an SMMU in front of its
+///   ITS needs the attribute first.
+/// - `crate::iommu::confine` drops a reserved region past its fixed array, so a device granted more
+///   regions than any caller grants today would lose the doorbell, and its messages would fault.
 pub(crate) fn for_each_reserved_region(
     _rid: u32,
-    _each: &mut dyn FnMut(page_tables::domain::DirectMemoryAccessRegion),
+    each: &mut dyn FnMut(page_tables::domain::DirectMemoryAccessRegion),
 ) {
+    if let Some(doorbell) = crate::drivers::interrupt_translation_service::doorbell_page() {
+        each(page_tables::domain::DirectMemoryAccessRegion {
+            base: doorbell,
+            size: page_frames::FRAME_BYTES,
+            writable: true,
+        });
+    }
 }
 
 /// Push one 16-byte command and (for our uses) wait for the SMMU to consume it. The queue is far

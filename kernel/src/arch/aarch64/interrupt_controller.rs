@@ -14,7 +14,7 @@ use core::sync::atomic::{AtomicU8, AtomicUsize, Ordering};
 use machine_discovery::gic::Gic;
 
 use super::gic_cpu_interface;
-use crate::drivers::{gic, gicv3};
+use crate::drivers::{gic, gicv3, interrupt_translation_service};
 
 /// Which GIC this machine has: 0 before [`initialize`], then 2 or 3.
 static VERSION: AtomicU8 = AtomicU8::new(0);
@@ -88,6 +88,11 @@ fn target_cpu(intid: u32) -> usize {
 /// `IRQHandler` protocol), and by the timer on each core. An SPI goes to its [`target_cpu`]; an SGI
 /// or a PPI (INTID below 32) is enabled on the calling core and takes no target.
 pub fn enable(intid: u32) {
+    if interrupt_translation_service::is_locality_specific_peripheral_interrupt(intid) {
+        // An LPI is edge-triggered and enabled once, when it is mapped; like an `x86_64` MSI
+        // vector, it has nothing to unmask on ACKNOWLEDGE.
+        return;
+    }
     let target = if intid < 32 { 0 } else { target_cpu(intid) };
     if is_v3() {
         gicv3::enable(
@@ -105,6 +110,10 @@ pub fn enable(intid: u32) {
 /// userspace driver, undone by [`enable`] when the driver ACKs. A PPI is masked on the calling
 /// core.
 pub(crate) fn disable(intid: u32) {
+    if interrupt_translation_service::is_locality_specific_peripheral_interrupt(intid) {
+        // See `enable`: an edge does not repeat, so there is no level to hold off.
+        return;
+    }
     if is_v3() {
         gicv3::disable(crate::cpu::id(), intid);
     } else {
@@ -122,14 +131,27 @@ pub(crate) fn is_enabled(intid: u32) -> bool {
     }
 }
 
+/// **The INTID of this core's highest-priority pending interrupt, not taken.** Tests only, and
+/// only on a GICv3, whose `ICC_HPPIR1_EL1` it reads: with interrupts masked, the witness that a
+/// message reached this core.
+#[cfg(test)]
+pub(crate) fn highest_pending() -> u32 {
+    assert!(
+        is_v3(),
+        "highest_pending reads a GICv3 CPU interface register"
+    );
+    gic_cpu_interface::highest_pending()
+}
+
 /// **Take the interrupt.** Acknowledging has a side effect, so exactly once per interrupt. Returns
 /// [`SPURIOUS`] when there is nothing to take; on a GICv3 all four special INTIDs (1020-1023) are
-/// folded into it, because none of them is an interrupt this kernel can complete.
+/// folded into it, because none of them is an interrupt this kernel can complete. An LPI (8192 and
+/// up) is returned as itself.
 #[inline(always)]
 pub(crate) fn acknowledge() -> u32 {
     if is_v3() {
         let intid = gic_cpu_interface::acknowledge();
-        if intid >= gicv3::SPECIAL_FIRST {
+        if (gicv3::SPECIAL_FIRST..=gicv3::SPECIAL_LAST).contains(&intid) {
             SPURIOUS
         } else {
             intid
@@ -163,8 +185,10 @@ pub fn send_sgi(intid: u32, target_cpu: usize) {
 /// **Reserve a vector a PCI function may deliver an MSI-X message on**, the arch contract's
 /// milestone-215 name. `None`: a PCI function on QEMU's `virt` raises INTx through the swizzle
 /// (`pci_configuration_space::intx_interrupt_number`) onto `mmu::PCI_INTERRUPT_NUMBER_BASE`, and `kernel/src/pci.rs`
-/// falls back to that. A GICv3
-/// ITS would implement MSI here on a board that needs it. See
+/// falls back to that. On a GICv3 with an ITS, `interrupt_translation_service::allocate` can
+/// answer instead; routing drivers' interrupts through it is
+/// nifeos/record:design/roadmap/1065, step 2, which also widens `sched::interrupt_route` past
+/// INTID 255 to admit the LPIs it returns. See
 /// nifeos/record:design/roadmap/0215-x86-64-pci-interrupt-routing.md.
 pub(crate) fn alloc_msi_vector(
     _requester_id: u32,
@@ -233,6 +257,15 @@ pub fn initialize() {
             // and the whole redistributor region are mapped device memory that nothing else drives.
             unsafe { gicv3::initialize(gicd, second_virt, second.size_bytes) };
             initialize_this_cpu();
+            if let Some((its, _)) = crate::memory::interrupt_translation_service_region() {
+                // SAFETY: the tree named an ITS here, `mmu::initialize` mapped its two frames as
+                // device memory, and nothing else drives it.
+                if let Err(why) = unsafe { interrupt_translation_service::initialize(its) } {
+                    crate::println!(
+                        "  its: not used ({why}); PCI functions keep their wired lines"
+                    );
+                }
+            }
         }
     }
 }

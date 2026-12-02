@@ -10,8 +10,9 @@
 
 //! # BUGS
 //!
-//! - No ITS, so no LPIs or message-signaled interrupts (milestone 317 (the interrupt-remapping
-//!   flags, and where MSI confinement actually lives) wants them).
+//! - LPIs reach the boot core's redistributor only:
+//!   [`enable_locality_specific_peripheral_interrupts`] is called for one slot, and the ITS
+//!   (`interrupt_translation_service`) maps every LPI to that core.
 //! - No extended SPI or PPI ranges; [`enable`] refuses an INTID past 1019.
 //! - No redistributor power-down; nothing in this kernel powers a core off.
 //! - The frame stride is inferred from `VLPIS`. A board that pads its frames and states a
@@ -37,6 +38,12 @@ const GICD_CTLR_RWP: u32 = 1 << 31; // register write pending
 /// `GICD_TYPER`. `ITLinesNumber`, bits 4:0: the distributor implements 32 * (N + 1) INTIDs.
 const GICD_TYPER: usize = 0x0004;
 const GICD_TYPER_IT_LINES: u32 = 0x1f;
+/// `GICD_TYPER.LPIS`, bit 17: the GIC implements LPIs.
+#[doc(alias = "GICD_TYPER_LPIS")]
+const GICD_TYPER_LOCALITY_SPECIFIC_PERIPHERAL_INTERRUPTS: u32 = 1 << 17;
+/// `GICD_TYPER.IDbits`, bits 23:19: the GIC implements INTIDs of this many bits, less one.
+#[doc(alias = "GICD_TYPER_IDBITS")]
+const GICD_TYPER_IDENTIFIER_BITS_SHIFT: u32 = 19;
 /// `GICD_IGROUPRn`: group, one BIT per interrupt. Ones mean Group 1, the only group this kernel
 /// takes.
 const GICD_IGROUPR: usize = 0x0080;
@@ -59,15 +66,43 @@ const PIDR2: usize = 0xffe8;
 
 // A redistributor's first frame, `RD_base`: control, identity and power.
 
-/// `GICR_CTLR`. Bit 3 is `RWP`.
+/// `GICR_CTLR`. Bit 3 is `RWP`; bit 0 `EnableLPIs` turns the LPI tables on, and once set may
+/// never clear again (Arm IHI 0069, `GICR_CTLR`).
 const GICR_CTLR: usize = 0x0000;
 const GICR_CTLR_RWP: u32 = 1 << 3;
+#[doc(alias = "GICR_CTLR_ENABLE_LPIS")]
+const GICR_CTLR_ENABLE_LOCALITY_SPECIFIC_PERIPHERAL_INTERRUPTS: u32 = 1 << 0;
 /// `GICR_TYPER`, 64 bits. Bits 63:32: this frame's core, as Aff3.Aff2.Aff1.Aff0, one byte each.
 /// Bit 4 `Last`: last frame in the region. Bit 1 `VLPIS`: virtual LPIs, which doubles the frame
 /// stride.
 const GICR_TYPER: usize = 0x0008;
 const GICR_TYPER_VLPIS: u64 = 1 << 1;
 const GICR_TYPER_LAST: u64 = 1 << 4;
+/// `GICR_TYPER.PLPIS`, bit 0: this redistributor takes physical LPIs.
+#[doc(alias = "GICR_TYPER_PLPIS")]
+const GICR_TYPER_PHYSICAL_LOCALITY_SPECIFIC_PERIPHERAL_INTERRUPTS: u64 = 1 << 0;
+/// `GICR_TYPER.Processor_Number`, bits 23:8: the number an ITS names this redistributor by when
+/// `GITS_TYPER.PTA` is clear.
+const GICR_TYPER_PROCESSOR_NUMBER_SHIFT: u32 = 8;
+/// `GICR_PROPBASER`: the LPI configuration table, one byte per LPI. Physical address in bits
+/// 51:12, `IDbits` in 4:0, `InnerCache` in 9:7, `Shareability` in 11:10.
+#[doc(alias = "GICR_PROPBASER")]
+const GICR_PROPERTIES_BASE: usize = 0x0070;
+/// `GICR_PENDBASER`: the LPI pending table, one bit per INTID. Physical address in bits 51:16, so
+/// 64 KiB aligned; `InnerCache` and `Shareability` where `GICR_PROPBASER` has them; bit 62 `PTZ`
+/// says the table is all zeros.
+#[doc(alias = "GICR_PENDBASER")]
+const GICR_PENDING_BASE: usize = 0x0078;
+const GICR_PENDING_BASE_TABLE_ZERO: u64 = 1 << 62;
+/// The physical-address field both table registers carry: bits 51:12 (`GICR_PENDBASER` reads
+/// 15:12 as zero, which the 64 KiB alignment its caller gives already says).
+const GICR_TABLE_ADDRESS: u64 = 0x000f_ffff_ffff_f000;
+/// `InnerCache` 0b111, read-allocate write-allocate write-back, at bits 9:7 of both table registers.
+const GICR_TABLE_INNER_WRITE_BACK: u64 = 0b111 << 7;
+/// `Shareability`, bits 11:10 of both table registers: 0b01 is Inner Shareable, and 0b00, which a
+/// redistributor that cannot snoop reads back, is Non-shareable.
+const GICR_TABLE_SHAREABILITY: u64 = 0b11 << 10;
+const GICR_TABLE_INNER_SHAREABLE: u64 = 0b01 << 10;
 /// `GICR_WAKER`. Bit 1 `ProcessorSleep`, bit 2 `ChildrenAsleep`. Out of reset a redistributor is
 /// asleep and delivers nothing to its core, so waking it is the first thing a core does.
 const GICR_WAKER: usize = 0x0014;
@@ -141,10 +176,12 @@ const DEFAULT_PRIORITY: u8 = 0xff;
 
 /// The priority an enabled line gets, the same value the GICv2 driver gives the timer. Lower is
 /// more urgent, and the CPU interface's mask lets everything below `0xff` through.
-const ENABLED_PRIORITY: u8 = 0x80;
+pub(crate) const ENABLED_PRIORITY: u8 = 0x80;
 
 /// The first of the four special INTIDs (1020-1023) an acknowledge can return. 1023 is "spurious".
 pub(crate) const SPECIAL_FIRST: u32 = 1020;
+/// The last special INTID. Past it, from 8192, are the LPIs.
+pub(crate) const SPECIAL_LAST: u32 = 1023;
 
 /// How many redistributors this driver remembers, one per slot the caller names. The aarch64
 /// adapter asserts at compile time that `cpu::MAXIMUM_CPUS` fits, so the kernel's core count and
@@ -401,4 +438,94 @@ pub(crate) fn disable(slot: usize, intid: u32) {
         GICD_CTLR_RWP,
         "distributor disable of a line",
     );
+}
+
+/// **How many INTID bits this GIC implements, when it implements LPIs**: `GICD_TYPER.IDbits` plus
+/// one, which is at least 14 on a GIC with LPIs, so INTIDs 8192 and up exist. `None` without
+/// `GICD_TYPER.LPIS`.
+///
+/// Name: provisional, minted 2026-12-01 (UTC) by milestone/1068-gicv3-its.
+#[doc(alias = "LPI")]
+pub(crate) fn locality_specific_peripheral_interrupt_identifier_bits() -> Option<u32> {
+    let typer: u32 = gicd().read(GICD_TYPER);
+    if typer & GICD_TYPER_LOCALITY_SPECIFIC_PERIPHERAL_INTERRUPTS == 0 {
+        return None;
+    }
+    Some(((typer >> GICD_TYPER_IDENTIFIER_BITS_SHIFT) & 0x1f) + 1)
+}
+
+/// **`slot`'s redistributor as an ITS names it in `MAPC` and `SYNC`**: its physical address when
+/// `physical` (`GITS_TYPER.PTA` set), otherwise its `GICR_TYPER.Processor_Number`. Either way the
+/// value the command's `RDbase` field, bits 51:16, holds, so the address is shifted down 16.
+///
+/// Name: provisional, minted 2026-12-01 (UTC) by milestone/1068-gicv3-its.
+pub(crate) fn redistributor_target(slot: usize, physical: bool) -> u64 {
+    let (ctl, _) = rd(slot);
+    if physical {
+        crate::arch::mmu::virt_to_phys(ctl.0) >> 16
+    } else {
+        (ctl.read::<u64>(GICR_TYPER) >> GICR_TYPER_PROCESSOR_NUMBER_SHIFT) & 0xffff
+    }
+}
+
+/// **Turn LPIs on in `slot`'s redistributor**: point it at `properties` (the configuration table,
+/// one byte per LPI) and `pending` (the pending table, one bit per INTID, 64 KiB aligned and
+/// zeroed), both physical, both covering INTIDs of `identifier_bits` bits, then set `EnableLPIs`.
+/// The order is OpenBSD's in `agintc_attach` (`agintc.c` 1.68): the configuration table's base, the
+/// pending table's with `PTZ` set, then `EnableLPIs`.
+///
+/// Both tables are asked for as write-back and Inner Shareable, the attributes the kernel's own
+/// stores to them have. A redistributor that reads back Non-shareable cannot snoop those stores,
+/// and is refused rather than driven with cache maintenance on every configuration write; so is
+/// one whose LPIs firmware already enabled, since `EnableLPIs` cannot be cleared to reprogram it.
+///
+/// Name: provisional, minted 2026-12-01 (UTC) by milestone/1068-gicv3-its.
+#[doc(alias = "LPI")]
+pub(crate) fn enable_locality_specific_peripheral_interrupts(
+    slot: usize,
+    properties: u64,
+    pending: u64,
+    identifier_bits: u32,
+) -> Result<(), &'static str> {
+    let (ctl, _) = rd(slot);
+    if ctl.read::<u64>(GICR_TYPER) & GICR_TYPER_PHYSICAL_LOCALITY_SPECIFIC_PERIPHERAL_INTERRUPTS
+        == 0
+    {
+        return Err("the redistributor takes no physical LPIs");
+    }
+    if ctl.read::<u32>(GICR_CTLR) & GICR_CTLR_ENABLE_LOCALITY_SPECIFIC_PERIPHERAL_INTERRUPTS != 0 {
+        return Err(
+            "firmware left the redistributor's LPIs enabled, and they cannot be reprogrammed",
+        );
+    }
+    assert!(
+        properties & !GICR_TABLE_ADDRESS == 0 && pending.is_multiple_of(FRAME),
+        "gicv3: LPI tables at {properties:#x} and {pending:#x} are not aligned"
+    );
+    // The redistributor reads both tables from memory: publish the zeroes before it learns where
+    // they are.
+    crate::arch::direct_memory_access_write_barrier();
+    let attributes = GICR_TABLE_INNER_WRITE_BACK | GICR_TABLE_INNER_SHAREABLE;
+    ctl.write(
+        GICR_PROPERTIES_BASE,
+        properties | attributes | u64::from(identifier_bits - 1),
+    );
+    ctl.write(
+        GICR_PENDING_BASE,
+        pending | attributes | GICR_PENDING_BASE_TABLE_ZERO,
+    );
+    let shareable = |offset| ctl.read::<u64>(offset) & GICR_TABLE_SHAREABILITY != 0;
+    if !shareable(GICR_PROPERTIES_BASE) || !shareable(GICR_PENDING_BASE) {
+        return Err("the redistributor's LPI tables read back Non-shareable");
+    }
+    ctl.write(
+        GICR_CTLR,
+        ctl.read::<u32>(GICR_CTLR) | GICR_CTLR_ENABLE_LOCALITY_SPECIFIC_PERIPHERAL_INTERRUPTS,
+    );
+    wait_for_rwp(
+        || ctl.read(GICR_CTLR),
+        GICR_CTLR_RWP,
+        "redistributor LPI enable",
+    );
+    Ok(())
 }
