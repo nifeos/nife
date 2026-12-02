@@ -71,11 +71,27 @@ const SWISH_CHECK_FLAGS: &[Flag] = &[
     Flag::Switch("--input-race"),
     Flag::Switch("--file-service-restart"),
     Flag::Switch("--lost-reschedule"),
+    Flag::Switch("--composed"),
     Flag::Switch("--graphical"),
     Flag::Switch("--graphical-serial"),
 ];
 
 static PROBE: std::sync::OnceLock<Probe> = std::sync::OnceLock::new();
+
+static COMPOSED: std::sync::OnceLock<bool> = std::sync::OnceLock::new();
+
+/// **Whether the legs boot a composed image** (`--composed`; milestone 909 (basalt composes the
+/// bootable image from its packages)): the kernel, archive and, on x86_64, boot file that `cargo
+/// xtask base-image <arch> --test` wrote under [`crate::base_image::composed_directory`], rather than the
+/// image this tree's own build packs. Nothing of the image is built here; the disk, its seed and
+/// the package source are, as for every leg, so the run still needs this tree's build state:
+/// `base-image <arch> --test` run in this checkout for the same architecture, last, which writes
+/// the recipe packages the seed reads to `target/packages`. `--release` must match how the image
+/// was composed, because it picks the profile the seed's programs are read from. The flag is a
+/// provisional name (milestone 909's lane, 2026-12-02 UTC).
+pub(super) fn composed() -> bool {
+    *COMPOSED.get().unwrap_or(&false)
+}
 
 pub(super) fn probe() -> Probe {
     *PROBE.get().unwrap_or(&Probe::None)
@@ -158,6 +174,15 @@ pub(crate) fn swish_check() -> bool {
         }
     };
     let _ = PROBE.set(probe);
+    // A probe is a kernel or program feature built into the image, and a composed image is built by
+    // `base-image`, which takes none, so the two together would boot without the probe and pass.
+    if words.has("--composed") && probe != Probe::None {
+        eprintln!(
+            "swish-check: --composed boots the image `base-image` wrote, which carries no probe"
+        );
+        return false;
+    }
+    let _ = COMPOSED.set(words.has("--composed"));
     // x86_64 boots under OVMF rather than PVH; see `swish_check_leg`.
     let legs = match words.arch() {
         Ok(None) => ArchLegs::ALL,

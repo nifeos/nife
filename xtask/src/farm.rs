@@ -43,7 +43,7 @@ mod toolchain;
 pub(crate) use aborts::std_aborts;
 use copied::*;
 use exerciser::STD_TARGETS;
-pub(crate) use exerciser::{build_jig, build_mdr, std_exerciser};
+pub(crate) use exerciser::{build_jig, build_mdr, build_std_exerciser, std_exerciser};
 use generate::*;
 use patch::*;
 pub(crate) use programs::*;
