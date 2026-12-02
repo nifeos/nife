@@ -66,7 +66,9 @@ yields it, and drops one in a file that an open pull request carrying `architect
    column (the two tells the brief names). A crate whose code did not move does not fire at all.
    Otherwise firing is on a changed `VERSION`/`MAGIC` constant line, or a changed doc or block
    comment line (`//!`, `///`, `/* */`) outside test code that states a layout (a markdown table
-   row, `offset`, `width`, `bit N`, an `N..M` range). A plain `//` comment, a line under `#[test]`
+   row, `offset`, `width`, `bit N`, an `N..M` range). A doc comment block directly above an added `fn`
+   describes that function, not a byte of a format, and never counts (nife#4344: a new method's doc named
+   a register `offset`). A plain `//` comment, a line under `#[test]`
    or `#[cfg(test)]`, and a removed/added pair (in one file or across the diff) with the same
    constant or the same numbers and layout words do not fire: an identifier renamed in the
    sentence, a constant moved to another crate, `pub(crate)` widened to `pub`.
@@ -844,14 +846,40 @@ def test_code_mask(lines):
     return mask
 
 
-def changed_lines_outside_tests(fd):
-    """changed_lines(fd), less those inside test code on their own side of the diff."""
+ADDED_FN_RE = re.compile(r'^\+\s*(?:pub(?:\([^)]*\))?\s+)?(?:(?:const|async|unsafe)\s+)*fn\s')
+
+
+def added_fn_doc_lines(fd):
+    """Indexes into fd['lines'] of the added doc comment lines that sit directly above an added `fn`
+    (attributes between them allowed). The block describes the function the diff adds, a value it
+    returns or a thing it does, not a byte of any format: a constant or a field carries the layout,
+    and those are code the other checks read (nife#4344: `/// **The BAR0 offset of a doorbell**`
+    above a new method moved no byte of the handoff)."""
+    lines, found, block = fd['lines'], set(), []
+    for i, (prefix, line) in enumerate(lines):
+        t = line.strip()
+        if prefix == '+' and t.startswith(('///', '/**', '*')) and not t.startswith('//!'):
+            block.append(i)
+        elif prefix == '+' and t.startswith('#['):
+            continue
+        else:
+            if prefix == '+' and block and ADDED_FN_RE.match('+' + line):
+                found.update(block)
+            block = []
+    return found
+
+
+def changed_lines_outside_tests(fd, skip=()):
+    """changed_lines(fd), less those inside test code on their own side of the diff, and less the
+    lines of fd['lines'] at the indexes in `skip`."""
     head_mask = iter(test_code_mask(head_lines(fd)))
     base_mask = iter(test_code_mask(base_lines(fd)))
     left = []
-    for prefix, line in fd['lines']:
+    for n, (prefix, line) in enumerate(fd['lines']):
         in_head = next(head_mask) if prefix != '-' else False
         in_base = next(base_mask) if prefix != '+' else False
+        if n in skip:
+            continue
         if prefix == '+' and not in_head or prefix == '-' and not in_base:
             left.append((prefix, line))
     return left
@@ -943,7 +971,7 @@ def rule_format_crate_diff(files, out, ctx):
             if prefix == '+' and not is_comment_only(line) and VERSION_OR_MAGIC_CONST_RE.match(line):
                 if not take(removed_consts, _const_key(line, renames, '+'), fd['path']):
                     fired = fired or line
-        for prefix, line in changed_lines_outside_tests(fd):
+        for prefix, line in changed_lines_outside_tests(fd, added_fn_doc_lines(fd)):
             if (prefix == '+' and is_comment_only(line) and is_doc_or_block_comment(line)
                     and states_layout(line)):
                 if not take(removed_layout, layout_signature(line), fd['path']):
@@ -1789,6 +1817,46 @@ diff --git a/crates/nifefs/src/lib.rs b/crates/nifefs/src/lib.rs
  pub const MAGIC: [u8; 8] = *b"CRKR0002";
 -fn clamp(a: u64) -> u64 { a }
 +fn clamp(a: u64) -> u64 { a.min(9) }
+""", None),
+
+    ("format-crate: nife#4344's shape, a doc line naming a register offset above a new method, stays quiet", """\
+diff --git a/crates/nifefs/src/lib.rs b/crates/nifefs/src/lib.rs
+--- a/crates/nifefs/src/lib.rs
++++ b/crates/nifefs/src/lib.rs
+@@ -1,3 +1,10 @@
+ pub const MAGIC: [u8; 8] = *b"CRKR0002";
+ pub const OFFSET_LEN: usize = 8;
++/// **The Base Address Register 0 (BAR0) offset of queue queue_id's role doorbell**, by
++/// the stride the device reports.
++#[must_use]
++pub fn doorbell(&self, queue_id: u16) -> usize {
++    self.stride * usize::from(queue_id)
++}
+ fn clamp(a: u64) -> u64 { a }
+""", None),
+
+    ("format-crate: an edit to the field comment fires beside a documented new method", """\
+diff --git a/crates/nifefs/src/lib.rs b/crates/nifefs/src/lib.rs
+--- a/crates/nifefs/src/lib.rs
++++ b/crates/nifefs/src/lib.rs
+@@ -1,4 +1,10 @@
+ pub const MAGIC: [u8; 8] = *b"CRKR0002";
+-/// offset 8: length
++/// offset 8: length, offset 12: flags
+ pub struct Header { len: u32, flags: u32 }
++/// The flags sit at offset 12.
++pub fn flags_at() -> usize { 12 }
+""", 'format-crate'),
+
+    ("format-crate: a numbered offset doc line above an added method alone stays quiet", """\
+diff --git a/crates/nifefs/src/lib.rs b/crates/nifefs/src/lib.rs
+--- a/crates/nifefs/src/lib.rs
++++ b/crates/nifefs/src/lib.rs
+@@ -1,3 +1,5 @@
+ pub const MAGIC: [u8; 8] = *b"CRKR0002";
+ pub struct Header { len: u32, flags: u32 }
++/// The flags sit at offset 12.
++pub fn flags_at() -> usize { 12 }
 """, None),
 
     ("format-crate: a constant value change beside a prose edit (a mixed hunk) fires", """\
