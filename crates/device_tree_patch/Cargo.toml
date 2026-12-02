@@ -17,4 +17,4 @@ workspace = true
 # **The reader the kernel decodes with**, used to read the rewritten tree back before reporting
 # success, so a tree this accepts is a tree the kernel finds its archive in. Ours, in this
 # workspace, no dependencies of its own; not a §46 (thin primitives or whole subsystems) decision.
-device_tree_blob = { version = "0.1.0", git = "https://github.com/partsfoundry/device_tree_blob", rev = "1998af7762d1958f3bac80764f00b21d39e27a59" }
+device_tree_blob = { version = "0.1.0-pre.1", git = "https://github.com/partsfoundry/device_tree_blob", rev = "3b07534e6ad806f769e9a69b7938d7f2f287cda2" }

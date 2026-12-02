@@ -317,3 +317,35 @@ pub fn first_ethernet_port_transmit_parent(
     }
     Ok(Ok(None))
 }
+
+#[cfg(test)]
+mod tests {
+    use super::parse_register_property;
+
+    /// Four cells are a 64-bit address and a 64-bit size, so each high cell lands above bit 31.
+    #[test]
+    fn four_register_cells_join_into_two_64_bit_values() {
+        let property = [0, 0, 0, 1, 0x12, 0x05, 0, 0, 0, 0, 0, 2, 0, 1, 0, 0];
+        assert_eq!(
+            parse_register_property(&property),
+            Some((0x1_1205_0000, 0x2_0001_0000))
+        );
+    }
+
+    #[test]
+    fn two_register_cells_are_the_address_and_the_size() {
+        assert_eq!(
+            parse_register_property(&[0x12, 0x05, 0, 0, 0, 1, 0, 0]),
+            Some((0x1205_0000, 0x1_0000))
+        );
+    }
+
+    /// Every other length is "not stated", including the ones a partial property would have.
+    #[test]
+    fn a_register_property_of_any_other_length_is_not_stated() {
+        let cells = [0u8; 24];
+        for length in (0..=cells.len()).filter(|&length| length != 8 && length != 16) {
+            assert_eq!(parse_register_property(&cells[..length]), None, "{length}");
+        }
+    }
+}
