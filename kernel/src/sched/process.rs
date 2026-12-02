@@ -273,6 +273,20 @@ pub(super) fn report_if_supervised(sched: &mut IpcTables, tid: ThreadId) {
     deliver_death(sched, tid, ep, msg, label);
 }
 
+/// [`report_if_supervised`], for a finished member whose process has ended. A resident its own
+/// region's owner takes from a live process has no end to report. Caller holds `IPC_TABLES`.
+pub(super) fn report_if_ended(sched: &mut IpcTables, tid: ThreadId) {
+    if sched
+        .threads
+        .get(tid)
+        .and_then(|t| t.process)
+        .and_then(|pid| process_of(sched, pid))
+        .is_some_and(|p| p.ended)
+    {
+        report_if_supervised(sched, tid);
+    }
+}
+
 /// **The killed-thread conversion's half**: a killed member that has just become `Finished` at its
 /// own preemption reports its process's end if it is supervised. Caller holds `IPC_TABLES`; `tid`
 /// is the current thread, so its token is the one the switch is holding.
@@ -686,7 +700,7 @@ pub fn process_threads_started(pid: ProcessId) -> Option<u32> {
 
 /// **Strand a member for a test**: `pid` ended and `tid` killed while `tid` stays parked, which is
 /// what a member mid-way into blocking when its process ended looks like once its switch-out is
-/// done. The race cannot be staged on demand; this stages its outcome for [`reap_corpses`].
+/// done. The race cannot be staged on demand; this stages its outcome, with an exit as the end.
 #[cfg(feature = "system_tests")]
 pub fn strand_member(pid: ProcessId, tid: ThreadId) {
     let mut guard = IPC_TABLES.lock();
@@ -695,6 +709,7 @@ pub fn strand_member(pid: ProcessId, tid: ThreadId) {
     };
     if let Some(process) = process_of(sched, pid) {
         process.ended = true;
+        process.ended_by = [moho_abi::fault::EVENT_EXIT, 0, 0];
     }
     if let Some(t) = sched.threads.get_mut(tid) {
         t.killed = true;

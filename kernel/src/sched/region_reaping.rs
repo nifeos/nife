@@ -160,8 +160,15 @@ pub(super) fn reap_region_objects(base: u64, end: u64) -> Result<(), ()> {
         if let Some(rendezvous) = rendezvous_of(sched, name.to_bits()) {
             rendezvous.drain_waiters(|w| {
                 let tid = hold_token(w);
-                set_ipc_aborted(sched, tid);
-                wake(sched, tid);
+                // A corpse whose unread report goes with the rendezvous waits on nothing now.
+                if let Some(t) = sched.threads.get_mut(tid)
+                    && t.handshake.state == State::Dead
+                {
+                    t.handshake.wait_on = None;
+                } else {
+                    set_ipc_aborted(sched, tid);
+                    wake(sched, tid);
+                }
             });
         }
         sched.rendezvous_table.remove(name);
@@ -179,7 +186,9 @@ pub(super) fn reap_region_objects(base: u64, end: u64) -> Result<(), ()> {
     process::reap_region(sched, base, end);
 
     // Finish phase: end each resident still `Blocked` and off its core, which an armed kill would
-    // never reach. Each pass writes one to `Finished`, so the rescan terminates.
+    // never reach. A member its process's end marked killed on its way into a block reports that end,
+    // as [`process::reap_corpses`] makes it. Each pass writes one to `Finished` or `Dead`, so the
+    // rescan terminates.
     loop {
         let doomed = sched
             .threads
@@ -194,6 +203,7 @@ pub(super) fn reap_region_objects(base: u64, end: u64) -> Result<(), ()> {
             .map(|t| t.id);
         let Some(tid) = doomed else { break };
         finish_blocked_resident(sched, tid);
+        process::report_if_ended(sched, tid);
     }
 
     // Refuse phase: arm the kill on every resident that can still run, and refuse without arming
