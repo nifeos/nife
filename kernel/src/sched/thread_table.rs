@@ -277,8 +277,10 @@ impl Threads {
         }
     }
 
-    /// Remove and destroy: drop the TCB in place (its stack, address space, and quota token go
-    /// with it), kill the name so no copy of the `ThreadId` ever resolves again, then recycle the page.
+    /// Remove and destroy: drop the TCB in place (its quota token, and any kernel stack the reaper
+    /// has not already taken, go with it), kill the name so no copy of the `ThreadId` ever resolves
+    /// again, then recycle the page. The address space is not freed here: `space` is a
+    /// `BoundSpace` copy, and the address-space registry owns the space.
     pub(super) fn remove(&mut self, tid: ThreadId) {
         let Some(&ThreadControlBlockPointer(ptr)) = self.table.get(thread_entry(tid)) else {
             return;
@@ -289,8 +291,8 @@ impl Threads {
         let from_kmem = unsafe { (*ptr).thread_control_block_kmem };
         // SAFETY: as above.
         let paid_by = unsafe { (*ptr).thread_control_block_region };
-        // SAFETY: as above. Drop first (KernelStack's unmap-and-recycle, AddressSpace teardown,
-        // the QuotaToken), then kill the name, then the page goes home: nothing can reach the
+        // SAFETY: as above. Drop first (a KernelStack still held is unmapped and recycled, and the
+        // QuotaToken goes), then kill the name, then the page goes home: nothing can reach the
         // dropped Thread afterward.
         unsafe { core::ptr::drop_in_place(ptr) };
         self.table.remove(thread_entry(tid));
