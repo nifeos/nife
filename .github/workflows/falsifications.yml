@@ -141,6 +141,11 @@ jobs:
       # A swish-check record boots what `script/ci-build swish-check-*` boots, so it needs that
       # row's two inputs: the std exerciser and basalt's packages (`rg` among them). Without them
       # swish-check refuses in CI rather than skip lines, and the record reports `ERROR` in 0.2 s.
+      # The packages are built from this tree, as the merge queue's swish-check rows build them:
+      # the published ones lag a change to the system call numbers, and a walk that dies before the
+      # record's own line reports `ERROR`. aarch64 only, the one leg whose records this sweep boots.
+      - name: Build basalt's delivered programs from this tree
+        run: cargo xtask basalt-build aarch64 && echo "NIFE_BASALT_REPOSITORY=$GITHUB_WORKSPACE/target/basalt-built" >> "$GITHUB_ENV"
       - name: Build the std exerciser and fetch basalt's packages
         run: cargo xtask std-exerciser && cargo xtask basalt-fetch
 
@@ -345,6 +350,9 @@ jobs:
       - name: Open /dev/kvm to the runner user
         run: helpers/open-kvm.sh
 
+      # From this tree, for the reason the sweep job above gives.
+      - name: Build basalt's delivered programs from this tree
+        run: cargo xtask basalt-build x86_64 && echo "NIFE_BASALT_REPOSITORY=$GITHUB_WORKSPACE/target/basalt-built" >> "$GITHUB_ENV"
       - name: Build the std exerciser and fetch basalt's packages
         run: cargo xtask std-exerciser && cargo xtask basalt-fetch
 

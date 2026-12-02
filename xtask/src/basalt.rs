@@ -47,7 +47,8 @@
 //! this way reads the candidate's wire formats. The five merge-group rows that run basalt's
 //! programs (`swish-check`, `swish-check-x86_64`, `rg-threads`, `rg-threads-x86_64` and
 //! `base-image`) each build the architectures they run and hand the result to `basalt-fetch` with
-//! [`crate::disk::BASALT_REPOSITORY`]. A change that breaks a wire format a delivered program reads
+//! [`crate::disk::BASALT_REPOSITORY`], and `falsifications.yml`'s two sweep jobs do the same for the
+//! swish-check records they replay. A change that breaks a wire format a delivered program reads
 //! lands in one pull request, with the rebuilt program tested in its merge group.
 //!
 //! The build root is a directory of its own for each run, under the system's temporary directory,
@@ -67,10 +68,10 @@
 
 //! # BUGS
 //!
-//! - **Only the merge queue and a push to `main` build from the tree.** A pull request's `full-ci`
-//!   run and a local `script/ci-build` fetch the published programs, so a change that breaks a
-//!   delivered program's wire format is red there and green in its merge group. To see what the
-//!   queue sees, run `cargo xtask basalt-build aarch64 riscv64 x86_64` and set
+//! - **Only the merge queue, a push to `main` and the falsification sweep build from the tree.** A
+//!   pull request's `full-ci` run and a local `script/ci-build` fetch the published programs, so a
+//!   change that breaks a delivered program's wire format is red there and green in its merge group.
+//!   To see what the queue sees, run `cargo xtask basalt-build aarch64 riscv64 x86_64` and set
 //!   `NIFE_BASALT_REPOSITORY` to the directory it prints.
 //! - **The digest check's refusal is read as success.** basalt's build fails (exit status 1) when a
 //!   package differs from the digest its recipe records, which a package built from any tree but
