@@ -21,8 +21,11 @@ pub(crate) const KEY_RIGHTSHIFT: u16 = 54;
 pub(crate) const KEY_LEFTCTRL: u16 = 29;
 /// `KEY_RIGHTCTRL`.
 pub(crate) const KEY_RIGHTCTRL: u16 = 97;
-/// `KEY_CAPSLOCK`.
-pub(crate) const KEY_CAPSLOCK: u16 = 58;
+/// Caps Lock, evdev's `KEY_CAPSLOCK`.
+///
+/// Name: provisional. `KEY_CAPSLOCK` was the other candidate; the word gate refuses `capslock`.
+#[doc(alias = "KEY_CAPSLOCK")]
+pub(crate) const KEY_CAPITALS_LOCK: u16 = 58;
 
 /// The highest evdev code this table knows. Above it, [`byte`] answers `None`.
 ///
@@ -178,7 +181,7 @@ pub struct Keyboard {
     control: bool,
     right_control: bool,
     /// Caps Lock is on: each press of the key changes it, and nothing else does.
-    capslock: bool,
+    capitals_lock: bool,
 }
 
 impl Keyboard {
@@ -189,7 +192,7 @@ impl Keyboard {
             right: false,
             control: false,
             right_control: false,
-            capslock: false,
+            capitals_lock: false,
         }
     }
 
@@ -231,10 +234,10 @@ impl Keyboard {
             }
             return None;
         }
-        if code == KEY_CAPSLOCK {
+        if code == KEY_CAPITALS_LOCK {
             // Only the press: a held key's own auto-repeat would otherwise flip the state each time.
             if value == 1 {
-                self.capslock = !self.capslock;
+                self.capitals_lock = !self.capitals_lock;
             }
             return None;
         }
@@ -250,7 +253,7 @@ impl Keyboard {
         byte(code, self.shift()).map(|b| {
             Bytes::one(if control && (0x40..0x7f).contains(&b) {
                 b & 0x1f
-            } else if self.capslock && b.is_ascii_alphabetic() {
+            } else if self.capitals_lock && b.is_ascii_alphabetic() {
                 b ^ 0x20 // the bit that tells an ASCII letter's two cases apart
             } else {
                 b
@@ -286,7 +289,7 @@ mod tests {
     /// **Caps Lock inverts shift on letters**: capitals without shift, small letters with it, and
     /// the press after next puts both back.
     #[test]
-    fn capslock_inverts_shift_on_every_letter() {
+    fn capitals_lock_inverts_shift_on_every_letter() {
         let mut k = Keyboard::new();
         let mut letters = 0;
         for code in 0..=MAXIMUM_CODE {
@@ -296,8 +299,8 @@ mod tests {
             letters += 1;
             let capital = small.to_ascii_uppercase();
             for (plain, shifted) in [(capital, small), (small, capital)] {
-                assert_eq!(k.event(EV_KEY, KEY_CAPSLOCK, 1), None);
-                assert_eq!(k.event(EV_KEY, KEY_CAPSLOCK, 0), None);
+                assert_eq!(k.event(EV_KEY, KEY_CAPITALS_LOCK, 1), None);
+                assert_eq!(k.event(EV_KEY, KEY_CAPITALS_LOCK, 0), None);
                 assert_eq!(k.event(EV_KEY, code, 1), Some(Bytes::one(plain)));
                 k.event(EV_KEY, KEY_LEFTSHIFT, 1);
                 assert_eq!(k.event(EV_KEY, code, 1), Some(Bytes::one(shifted)));
@@ -310,9 +313,9 @@ mod tests {
     /// Caps Lock is not shift: every other key sends what it sent before, with and without shift,
     /// the digits, the punctuation and a cluster key among them.
     #[test]
-    fn capslock_changes_no_key_but_a_letter() {
+    fn capitals_lock_changes_no_key_but_a_letter() {
         let mut k = Keyboard::new();
-        k.event(EV_KEY, KEY_CAPSLOCK, 1);
+        k.event(EV_KEY, KEY_CAPITALS_LOCK, 1);
         for shift in [false, true] {
             k.event(EV_KEY, KEY_RIGHTSHIFT, u32::from(shift));
             for code in 0..=MAXIMUM_CODE {
@@ -329,9 +332,9 @@ mod tests {
     /// A control chord is the same character with Caps Lock on, with and without shift: `^C` must
     /// still interrupt.
     #[test]
-    fn capslock_leaves_control_chords_alone() {
+    fn capitals_lock_leaves_control_chords_alone() {
         let mut k = Keyboard::new();
-        k.event(EV_KEY, KEY_CAPSLOCK, 1);
+        k.event(EV_KEY, KEY_CAPITALS_LOCK, 1);
         k.event(EV_KEY, KEY_LEFTCTRL, 1);
         assert_eq!(k.event(EV_KEY, 46, 1), Some(Bytes::one(0x03))); // KEY_C
         k.event(EV_KEY, KEY_LEFTSHIFT, 1);
@@ -344,12 +347,12 @@ mod tests {
     /// Holding Caps Lock toggles once: neither its auto-repeat nor its release toggles again, and
     /// letters typed while it is down already have the new case.
     #[test]
-    fn a_held_capslock_toggles_once() {
+    fn a_held_capitals_lock_toggles_once() {
         let mut k = Keyboard::new();
-        assert_eq!(k.event(EV_KEY, KEY_CAPSLOCK, 1), None);
+        assert_eq!(k.event(EV_KEY, KEY_CAPITALS_LOCK, 1), None);
         assert_eq!(k.event(EV_KEY, 30, 1), Some(Bytes::one(b'A')));
         for value in [2, 2, 2, 0] {
-            assert_eq!(k.event(EV_KEY, KEY_CAPSLOCK, value), None);
+            assert_eq!(k.event(EV_KEY, KEY_CAPITALS_LOCK, value), None);
             assert_eq!(k.event(EV_KEY, 30, 1), Some(Bytes::one(b'A')));
         }
         // A repeated letter keeps the case too.

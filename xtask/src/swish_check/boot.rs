@@ -74,7 +74,7 @@ const USB_KEYBOARD_KEYS: [&str; 11] = ["e", "c", "h", "o", "spc", "h", "e", "l",
 /// What [`usb_keyboard_boot`] types next: `echo ` in small letters, `hel` after a press of Caps
 /// Lock, and `lo` after a second press. The line that comes back tells whether each press changed
 /// the case.
-const USB_KEYBOARD_CAPSLOCK_KEYS: [&str; 13] = [
+const USB_KEYBOARD_CAPITALS_LOCK_KEYS: [&str; 13] = [
     "e",
     "c",
     "h",
@@ -221,7 +221,7 @@ fn type_on_the_usb_keyboard(
             "`echo hello` typed on the USB keyboard did not come back as `hello`".to_string(),
         );
     }
-    if !typed_answers(&USB_KEYBOARD_CAPSLOCK_KEYS, "echo HELlo\nHELlo\n") {
+    if !typed_answers(&USB_KEYBOARD_CAPITALS_LOCK_KEYS, "echo HELlo\nHELlo\n") {
         return Some(
             "`echo HELlo` typed with two presses of Caps Lock did not come back as `HELlo`"
                 .to_string(),
