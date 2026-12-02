@@ -42,8 +42,13 @@ pub(crate) fn parse_catalog(text: &str) -> Result<BTreeMap<String, String>, Stri
 /// reads them. They are what the check installs at the prompt (`greeting`, `duet`, `dialer` and
 /// the rest), so none enters the archive; the image's catalog only vouches for them, as the tree's
 /// image does. [`catalog_fits_a_page`] then holds the whole catalog to the page `jig` is handed.
-pub(crate) fn test_recipe_catalog(arch: &str) -> Result<String, String> {
-    crate::package::image_catalog(arch)
+///
+/// Every recipe for `arch` is vouched for, so one whose program is not built refuses the catalog,
+/// naming the program ([`crate::package::Unbuilt::Refuse`]), rather than leaving it out or
+/// vouching for whatever an earlier build left in `target/`; `base-image --from <dir> --test`
+/// builds them first ([`crate::package::build_recipe_programs`]).
+pub(crate) fn test_recipe_catalog(root: &std::path::Path, arch: &str) -> Result<String, String> {
+    crate::package::recipe_catalog(root, arch, crate::package::Unbuilt::Refuse)
 }
 
 /// **Add the test recipes' catalog lines to a composed catalog, once each.** A guard: the
@@ -158,5 +163,60 @@ mod tests {
         // The zero byte after the text needs the last byte of the page.
         let refused = catalog_fits_a_page("aarch64", &full_page).unwrap_err();
         assert!(refused.contains("4096 bytes"), "{refused}");
+    }
+
+    /// A workspace root with one recipe per kind of built member and an empty `target/`, as a
+    /// checkout that composes `base-image --from <dir> --test` without having built anything is.
+    fn unbuilt_root(name: &str) -> std::path::PathBuf {
+        let root = std::env::temp_dir().join(format!("nife-{name}-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&root);
+        std::fs::create_dir_all(root.join("packages")).unwrap();
+        std::fs::create_dir_all(root.join("target")).unwrap();
+        root
+    }
+
+    fn recipe(root: &std::path::Path, stem: &str, member: &str) {
+        std::fs::write(
+            root.join(format!("packages/{stem}.recipe.toml")),
+            format!(
+                "name = \"{stem}\"\nversion = \"0.1.0\"\narchitecture = \"aarch64\"\n\n\
+                 [[member]]\n{member}\n"
+            ),
+        )
+        .unwrap();
+    }
+
+    /// **A composed test image never vouches for its tree's leftovers** (milestone 909): with
+    /// nothing built, the test recipes' catalog refuses, naming the program and the verb that
+    /// builds it, where the tree's own image catalog leaves the `std` recipe out without a word.
+    #[test]
+    fn an_unbuilt_test_recipe_refuses_the_composed_catalog() {
+        let root = unbuilt_root("composed-unbuilt-std");
+        recipe(&root, "reach", "std_program = \"std_reach\"\nas = \"bin/reach\"");
+        let refused = test_recipe_catalog(&root, "aarch64").unwrap_err();
+        assert!(
+            refused.contains("std_exerciser/target/aarch64-unknown-nife/release/std_reach")
+                && refused.contains("is not built")
+                && refused.contains("cargo xtask base-packages aarch64 --test"),
+            "{refused}"
+        );
+        assert_eq!(
+            crate::package::recipe_catalog(&root, "aarch64", crate::package::Unbuilt::LeaveOut)
+                .unwrap(),
+            "",
+            "the tree's own image still leaves an unbuilt std program's recipe out"
+        );
+        let _ = std::fs::remove_dir_all(&root);
+
+        let root = unbuilt_root("composed-unbuilt-program");
+        recipe(&root, "dialer", "program = \"dialer\"");
+        let refused = test_recipe_catalog(&root, "aarch64").unwrap_err();
+        assert!(
+            refused.starts_with("packages/dialer.recipe.toml: ")
+                && refused.contains("/dialer is not built")
+                && refused.contains("cargo xtask base-packages aarch64 --test"),
+            "{refused}"
+        );
+        let _ = std::fs::remove_dir_all(&root);
     }
 }

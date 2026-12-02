@@ -92,7 +92,8 @@ enum Source {
     /// resolved from `std_exerciser/target/<arch>-unknown-nife/release/` (milestone 892 (a std
     /// program at the prompt holds the network and a resolver)). Optional where the exerciser is:
     /// the image's catalog leaves out a recipe whose `std` program was not built, so its package is
-    /// in the image exactly when the gate's lines for it can run. Key name provisional.
+    /// in the image exactly when the gate's lines for it can run. A composed test image's catalog
+    /// refuses instead ([`Unbuilt::Refuse`]). Key name provisional.
     StdProgram(String),
     /// A path relative to the repository root, read stripped as a program: for a program built by
     /// a workspace of its own (`jig`, `mdr`, the RedoxFS server), whose build does not put it in
@@ -383,25 +384,17 @@ fn definition_recipe(
 /// The three places are the three builds that put a base program where [`program_path`] looks,
 /// and `test` adds its two.
 pub(crate) fn build_base_programs(triple: &str, arch: &str, test: bool) -> bool {
-    if !crate::cargo_profiled(&["build", "-p", "components", "--target", triple]) {
-        eprintln!("package: building components for {arch} failed");
-        return false;
-    }
-    // The fixtures package's programs, when the image a test boots carries them: the boot self-test
-    // and the shell's check run them, and they live in their own crate of this workspace.
-    if test && !crate::cargo_profiled(&["build", "-p", "fixtures", "--target", triple]) {
-        eprintln!("package: building fixtures for {arch} failed");
+    let built = if test {
+        build_recipe_programs(triple, arch)
+    } else {
+        build_components(triple, arch)
+    };
+    if !built {
         return false;
     }
     // `jig` and `mdr` are `std` programs on nife's own ABI, so their target is the `-unknown-nife`
     // one, not the bare-metal triple the kernel and `components` use.
     let std_triple = format!("{arch}-unknown-nife");
-    // And the `std` program the test image's `fixtures` package carries beside them,
-    // `std_exerciser`, which the patched farm builds.
-    if test && let Err(e) = crate::farm::build_std_exerciser(&std_triple) {
-        eprintln!("package: {e}");
-        return false;
-    }
     for built in [
         crate::farm::build_jig(&std_triple),
         crate::farm::build_mdr(&std_triple),
@@ -413,6 +406,38 @@ pub(crate) fn build_base_programs(triple: &str, arch: &str, test: bool) -> bool 
     }
     if !crate::disk::redoxfs_server_build(triple) {
         eprintln!("package: building the RedoxFS server for {arch} failed");
+        return false;
+    }
+    true
+}
+
+fn build_components(triple: &str, arch: &str) -> bool {
+    let built = crate::cargo_profiled(&["build", "-p", "components", "--target", triple]);
+    if !built {
+        eprintln!("package: building components for {arch} failed");
+    }
+    built
+}
+
+/// **Build every program a test recipe under `packages/` packs**, for one architecture:
+/// `components` and `fixtures` (`dialer`, `greeting`, `uptime` and the rest) and the
+/// `std_exerciser` workspace (`std_reach`). A test image's catalog vouches for each recipe
+/// ([`Unbuilt::Refuse`]), so `base-image --from <dir> --test` calls this before reading them,
+/// rather than vouching for whatever an earlier build left in `target/`. Name provisional.
+pub(crate) fn build_recipe_programs(triple: &str, arch: &str) -> bool {
+    if !build_components(triple, arch) {
+        return false;
+    }
+    // The fixtures package's programs, when the image a test boots carries them: the boot self-test
+    // and the shell's check run them, and they live in their own crate of this workspace.
+    if !crate::cargo_profiled(&["build", "-p", "fixtures", "--target", triple]) {
+        eprintln!("package: building fixtures for {arch} failed");
+        return false;
+    }
+    // And the `std` program the test image's `fixtures` package carries beside them,
+    // `std_exerciser`, which the patched farm builds for nife's own ABI.
+    if let Err(e) = crate::farm::build_std_exerciser(&format!("{arch}-unknown-nife")) {
+        eprintln!("package: {e}");
         return false;
     }
     true
@@ -556,7 +581,32 @@ fn write_out(root: &std::path::Path, built: &Built) -> Result<PathBuf, String> {
 /// package fetched over plain HTTP is checked against a digest that never crossed the network.
 /// Every archive build therefore runs the producer end to end.
 pub(crate) fn image_catalog(architecture: &str) -> Result<String, String> {
-    let root = workspace_root();
+    recipe_catalog(&workspace_root(), architecture, Unbuilt::LeaveOut)
+}
+
+/// **What a recipe catalog does with a recipe whose program is not built.**
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(crate) enum Unbuilt {
+    /// The tree's own image: a recipe whose `std` program was not built is left out, and the
+    /// gate's lines for it are skipped the same way (`Source::StdProgram`).
+    LeaveOut,
+    /// **A composed test image** (milestone 909 (basalt composes the bootable image from its
+    /// packages)): every recipe for the architecture is vouched for, so one whose program is not
+    /// built refuses the catalog, naming it, instead of shrinking it quietly. `base-image --test`
+    /// builds the programs first ([`build_recipe_programs`]), so a refusal here is a build that
+    /// did not put a program where it is looked for. Name provisional.
+    Refuse,
+}
+
+/// **The catalog lines of every recipe under `root`'s `packages/` for `architecture`**, each
+/// package built and written to `root`'s `target/packages`. [`image_catalog`] is this over the
+/// workspace, leaving out an unbuilt `std` program's recipe; `unbuilt` says whether to.
+pub(crate) fn recipe_catalog(
+    root: &std::path::Path,
+    architecture: &str,
+    unbuilt: Unbuilt,
+) -> Result<String, String> {
+    let root = root.to_path_buf();
     let dir = root.join("packages");
     let mut recipes: Vec<PathBuf> = std::fs::read_dir(&dir)
         .map_err(|e| format!("could not read {}: {e}", dir.display()))?
@@ -575,6 +625,21 @@ pub(crate) fn image_catalog(architecture: &str) -> Result<String, String> {
         let recipe = parse_recipe(&text)?;
         if recipe.architecture != architecture {
             continue;
+        }
+        if unbuilt == Unbuilt::Refuse {
+            for (_, source) in &recipe.members {
+                if let Some(built) = built_program_path(&root, architecture, source)?
+                    && !built.exists()
+                {
+                    return Err(format!(
+                        "{}: the test image's catalog vouches for this recipe, and its program {} \
+                         is not built; `cargo xtask base-packages {architecture} --test` builds \
+                         every test recipe's program",
+                        relative(&root, &path),
+                        relative(&root, &built),
+                    ));
+                }
+            }
         }
         // A `std` program that was not built leaves its package out, and the gate's lines for it
         // are skipped the same way (`Source::StdProgram`).
@@ -721,6 +786,24 @@ fn resolve(root: &std::path::Path, architecture: &str, source: &Source) -> Resul
             }
         }
     }
+}
+
+/// Where a member built by a program build is looked for, or `None` for a member read from a
+/// committed file.
+fn built_program_path(
+    root: &std::path::Path,
+    architecture: &str,
+    source: &Source,
+) -> Result<Option<PathBuf>, String> {
+    Ok(match source {
+        Source::File(_) | Source::Elf(_) => None,
+        Source::StdProgram(name) => Some(std_program_path(root, architecture, name)),
+        Source::Program(name) => Some(root.join(format!(
+            "target/{}/{}/{name}",
+            triple(architecture)?,
+            profile_dir()
+        ))),
+    })
 }
 
 /// Where `cargo xtask std-exerciser` leaves the `std` program `name` for `architecture`.
