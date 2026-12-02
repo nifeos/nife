@@ -1825,7 +1825,7 @@ impl Service<'_> {
             let (w0, w1, w2) = failure;
             send(result_ep, w0, w1, w2);
         }
-        // The shell drains the second stream to `OPERATION_END_OF_STREAM` before reading anything else, and a
+        // The shell drains the second stream to `Operation::END_OF_STREAM` before reading anything else, and a
         // child never built cannot end it, so the progenitor does.
         if !ok && let Some(ep) = req.delegated.diagnostics {
             send(ep, byte_sink_contract::end_of_stream(), 0, 0);

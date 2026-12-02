@@ -135,12 +135,12 @@ fn start(_a0: u64, _a1: u64, _a2: u64) -> ! {
     loop {
         let (w0, w1, w2) = receive(SINK);
         let mut buf = [0u8; byte_sink_contract::MAXIMUM_INLINE_BYTES];
-        match byte_sink_contract::unpack(
+        match byte_sink_contract::Message::decode(
             byte_sink_contract::MessageWords::new(w0, w1, w2),
             &mut buf,
         ) {
-            byte_sink_contract::Message::Bytes(0) => {}
-            byte_sink_contract::Message::Bytes(n) => {
+            Ok(byte_sink_contract::Message::Bytes(0)) => {}
+            Ok(byte_sink_contract::Message::Bytes(n)) => {
                 put(&buf[..n]);
                 let wrote = fs_call(
                     file_system::request(file_system::WRITE, handle, n as u64),
@@ -154,8 +154,8 @@ fn start(_a0: u64, _a1: u64, _a2: u64) -> ! {
                 }
                 off += n as u64;
             }
-            byte_sink_contract::Message::EndOfStream => break,
-            byte_sink_contract::Message::Malformed => {
+            Ok(byte_sink_contract::Message::EndOfStream) => break,
+            Err(_) => {
                 send(REPORT, fixture::BAD, w0, off);
                 exit();
             }

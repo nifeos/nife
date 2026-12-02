@@ -105,7 +105,7 @@ fn wc_counts(out: RendezvousId, what: &str) -> (u64, u64, u64) {
 ///
 /// The indifference claim on the input side, where a source is the sink contract received rather
 /// than sent. One `wc` ELF is spawned twice with identical grants except slot 1: a pipe (this test
-/// sends the transcript sixteen bytes at a time, then `OPERATION_END_OF_STREAM`) and a file (`file_sink`
+/// sends the transcript sixteen bytes at a time, then `Operation::END_OF_STREAM`) and a file (`file_sink`
 /// writes it to the RedoxFS image and `file_source` streams it back, `wc < report.txt` without the
 /// shell). `wc` holds nothing that could tell which. The answers must be equal and must equal the
 /// transcript, because two arms broken the same way would satisfy equality alone.
@@ -178,7 +178,7 @@ fn one_reader_two_sources_and_the_same_answer() {
     let [code, total, ..] = crate::sched::ipc_receive(wrote);
     assert_eq!(
         code,
-        fixture::code(byte_sink_contract::Sent::Ok),
+        fixture::code(Ok(())),
         "the writer did not deliver the transcript to the file sink",
     );
     let [done, wrote_total, ..] = crate::sched::ipc_receive(file_sink.report);
@@ -355,10 +355,7 @@ fn a_destroyed_sink_ends_the_writer_and_an_absent_one_does_not() {
     let [class, total, ..] = crate::sched::ipc_receive(report);
     assert_eq!(
         (class, total as usize),
-        (
-            fixture::code(byte_sink_contract::Sent::Ok),
-            fixture::TRANSCRIPT.len()
-        ),
+        (fixture::code(Ok(())), fixture::TRANSCRIPT.len()),
         "a writer whose sink stayed put must classify Ok",
     );
 
@@ -377,7 +374,7 @@ fn a_destroyed_sink_ends_the_writer_and_an_absent_one_does_not() {
     let [class, total, ..] = crate::sched::ipc_receive(report);
     assert_eq!(
         class,
-        fixture::code(byte_sink_contract::Sent::Gone),
+        fixture::code(Err(byte_sink_contract::SendError::Gone)),
         "a writer whose sink was destroyed classified {class} rather than Gone. Before \
          milestone 50 this arrived as NoSuchSlot, indistinguishable from never having had a \
          sink, which is exactly why `yes | head` could not end.",
@@ -393,7 +390,7 @@ fn a_destroyed_sink_ends_the_writer_and_an_absent_one_does_not() {
     let [class, total, ..] = crate::sched::ipc_receive(report);
     assert_eq!(
         (class, total),
-        (fixture::code(byte_sink_contract::Sent::NoSink), 0),
+        (fixture::code(Err(byte_sink_contract::SendError::NoSink)), 0),
         "a program with an empty output slot must keep running and print into the void, which \
          is what every OS does to a process whose stdout is closed",
     );
@@ -488,10 +485,7 @@ fn the_terminal_is_a_sink_like_any_other_and_the_writer_cannot_tell() {
     let [class, total, ..] = crate::sched::ipc_receive(report);
     assert_eq!(
         (class, total as usize),
-        (
-            fixture::code(byte_sink_contract::Sent::Ok),
-            fixture::TRANSCRIPT.len()
-        ),
+        (fixture::code(Ok(())), fixture::TRANSCRIPT.len()),
         "the writer should have classified a terminal exactly as it classifies a pipe and a file",
     );
     held.release_or_fail("terminal_sink_caretaker");

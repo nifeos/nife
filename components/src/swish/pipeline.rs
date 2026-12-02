@@ -518,7 +518,7 @@ fn spawn_stages(
 /// as a spawned program cannot tell what is in its output slot.
 pub(super) trait ByteOut {
     fn push(&mut self, bytes: &[u8]);
-    /// Say the stream is over. On a pipe that is `OPERATION_END_OF_STREAM`; on a file it is the last write.
+    /// Say the stream is over. On a pipe that is `Operation::END_OF_STREAM`; on a file it is the last write.
     fn finish(&mut self);
 }
 
@@ -597,7 +597,7 @@ impl SinkWriter {
                 words.word_one,
                 words.word_two
             )),
-            byte_sink_contract::Sent::Ok
+            Ok(())
         ) {
             self.stopped = true;
         }
@@ -836,7 +836,7 @@ pub(super) struct FileIn {
 
 impl FileIn {
     /// **Stream the file over the sink contract**, which is the whole of `<`: the head stage
-    /// receives `OPERATION_BYTES` until `OPERATION_END_OF_STREAM` on a rendezvous, as from a `|`.
+    /// receives `OPERATION_BYTES` until `Operation::END_OF_STREAM` on a rendezvous, as from a `|`.
     fn stream_into(&mut self, pipe: u64) {
         let mut w = SinkWriter::new(pipe);
         let mut off = 0u64;
@@ -891,16 +891,16 @@ fn drain_into(f: &mut FileOut) {
             return;
         }
         let mut buf = [0u8; byte_sink_contract::MAXIMUM_INLINE_BYTES];
-        match byte_sink_contract::unpack(
+        match byte_sink_contract::Message::decode(
             byte_sink_contract::MessageWords::new(w0, w1, w2),
             &mut buf,
         ) {
-            byte_sink_contract::Message::Bytes(n) => f.push(&buf[..n]),
-            byte_sink_contract::Message::EndOfStream => {
+            Ok(byte_sink_contract::Message::Bytes(n)) => f.push(&buf[..n]),
+            Ok(byte_sink_contract::Message::EndOfStream) => {
                 f.finish();
                 return;
             }
-            byte_sink_contract::Message::Malformed => {
+            Err(_) => {
                 f.finish();
                 print(b"  (that program sent something this shell cannot read as bytes)\n");
                 return;

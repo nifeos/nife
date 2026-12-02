@@ -67,7 +67,7 @@ pub mod severity {
 /// | 24 | `severity`, syslog's level | the writer's framing bits, or inferred |
 /// | 25 | `flags` ([`record::flags`]) | the service |
 /// | 26..28 | `len`, the text's length | the service |
-/// | 28 | `kind`, the body kind (`byte_sink_contract::KIND_TEXT`) | the writer's framing bits |
+/// | 28 | `kind`, the body kind (`byte_sink_contract::Kind::TEXT`) | the writer's framing bits |
 /// | 29..32 | zero | reserved, and refused when not zero |
 pub mod record {
     /// The header's length. F1's 32 bytes with one spare byte spent on `kind`.
@@ -772,7 +772,7 @@ mod tests {
         ] {
             assert!(
                 operation > 1,
-                "opcode {operation:#x} collides with OPERATION_BYTES or OPERATION_END_OF_STREAM"
+                "opcode {operation:#x} collides with Operation::BYTES or Operation::END_OF_STREAM"
             );
         }
         let w = control::word(

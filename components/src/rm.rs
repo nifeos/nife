@@ -364,7 +364,7 @@ fn text(bytes: &[u8]) {
 ///
 /// This program's manifest declares [`grant_contract::OutputDeclaration::Bytes`], the sink contract:
 /// self-framing byte messages ending in `(end_of_stream(), 0, 0)`, which the shell reads through
-/// `byte_sink_contract::unpack`, so `rm -rv logs | wc` works. The contract reserves the end of
+/// `byte_sink_contract::Message::decode`, so `rm -rv logs | wc` works. The contract reserves the end of
 /// stream's other two words, so the status and the count cannot ride there; they go to
 /// [`VERDICT`]. A `SEND` returns only once its message is received, so the verdict cannot overtake
 /// the text: when it goes out, the reader already holds every line and the end. With no verdict
