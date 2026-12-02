@@ -4,19 +4,20 @@
 //! The controllers came with milestone 53 (the board's own peripherals: network and storage on
 //! real silicon). The driver crate knows no system-on-chip, so every JH7110 fact it needs is here.
 //!
-//! The JH7110's two controllers, as its device trees describe them (read 2026-10-06 UTC). Mainline
-//! Linux's `arch/riscv/boot/dts/starfive/jh7110.dtsi` has `mmc0: mmc@16010000` and
-//! `mmc1: mmc@16020000`, `compatible = "starfive,jh7110-mmc"` (its binding includes
-//! `synopsys-dw-mshc-common.yaml`), `interrupts` 74 and 75 and `fifo-depth = <32>`. The vendor
-//! U-Boot tree the `VisionFive` 2's firmware hands over (`starfive-tech/u-boot`, tag `VF2_v2.10.4` at commit
-//! `1ae835c25e3d`, and branch `JH7110_VisionFive2_devel` at `c4c67bb66ae6`, both fetched 2026-11-01
-//! UTC) has `sdio0@16010000` and `sdio1@16020000`, `compatible = "snps,dw-mshc"`, and no
-//! `interrupts`. Mainline is `torvalds/linux` at `cbbddb6b08cc`. On a
-//! `VisionFive` 2 `mmc0` is the 8-bit eMMC socket and `mmc1` the 4-bit microSD slot. Mainline's
-//! `jh7110-common.dtsi` and the vendor branch head's `starfive_visionfive2.dts` assign both a 50 megahertz
-//! card clock source; the vendor tag `VF2_v2.10.4` assigns none.
-//! The part is `DW_mshc` (Linux's `dw_mmc`), not the `SDHCI`-compatible `DWC_mshc`
-//! (`sdhci-of-dwcmshc`).
+//! The JH7110's two controllers, as its device trees describe them. The mainline device tree, the
+//! upstream binding sources that FreeBSD carries in `sys/contrib/device-tree`
+//! (`freebsd/freebsd-src` at `f5f924ebd309`), has in `src/riscv/starfive/jh7110.dtsi`
+//! `mmc0: mmc@16010000` and `mmc1: mmc@16020000`, `compatible = "starfive,jh7110-mmc"` (its binding
+//! includes `synopsys-dw-mshc-common.yaml`), `interrupts` 74 and 75 and `fifo-depth = <32>`. The
+//! vendor U-Boot tree the `VisionFive` 2's firmware hands over (`starfive-tech/u-boot`, tag
+//! `VF2_v2.10.4` at commit `1ae835c25e3d`, and branch `JH7110_VisionFive2_devel` at `c4c67bb66ae6`,
+//! both fetched 2026-11-01 UTC) has `sdio0@16010000` and `sdio1@16020000`,
+//! `compatible = "snps,dw-mshc"`, and no `interrupts`. On a `VisionFive` 2 `mmc0` is the 8-bit eMMC
+//! socket and `mmc1` the 4-bit microSD slot. Mainline's `jh7110-common.dtsi` and the vendor branch
+//! head's `starfive_visionfive2.dts` assign both a 50 megahertz card clock source; the vendor tag
+//! `VF2_v2.10.4` assigns none. The part is `DW_mshc`, the controller OpenBSD's
+//! `sys/dev/fdt/dwmmc.c` (revision 1.33) drives and matches by both compatibles, not the
+//! `SDHCI`-compatible `DWC_mshc`.
 //!
 //! [`discover`] finds the node named for a slot in [`NODE_NAMES`] and hands [`Slot::from_node`] its
 //! `reg` and its properties.
