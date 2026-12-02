@@ -86,13 +86,13 @@ its `cpu@` node. The PLIC itself is found by binding, never by label: QEMU names
 `plic@c000000` and the JH7110 `interrupt-controller@c000000`.
 
 The binding strings differ by machine. QEMU `virt` lists `sifive,plic-1.0.0` and `riscv,plic0`. The
-VisionFive 2's U-Boot control DTB lists only `riscv,plic0`. The TH1520 lists `thead,th1520-plic`,
-which no BSD or public manual names, and `thead,c900-plic`, which the parser binds, as OpenBSD's and
-FreeBSD's `plic.c` do. Its PLIC has the standard layout and two quirks for firmware or a driver, not
-this parser. M-mode must set bit 0 of the control word at `0x1f_fffc` before S-mode may touch the
-PLIC, which OpenSBI does (`PLIC_FLAG_THEAD_DELEGATION`). And an edge source must be completed before
-it is handled, or the next edge is lost: a PLIC gateway may ignore edges until the completion
-(RISC-V PLIC specification), and FreeBSD's `plic.c` names the C900 among those.
+VisionFive 2's U-Boot control DTB lists only `riscv,plic0`. The TH1520 lists, as the fixture
+`th1520.dts` records, `thead,th1520-plic`, which no BSD driver or OpenSBI matches, and
+`thead,c900-plic`, which the parser binds, as OpenBSD's and FreeBSD's `plic.c` do. Its PLIC has the
+standard layout and two quirks for firmware or a driver, not this parser. M-mode must set bit 0 of
+the control word at `0x1f_fffc` before S-mode may touch the PLIC, which OpenSBI does
+(`PLIC_FLAG_THEAD_DELEGATION`). And an edge source must be completed before it is handled, or the
+next edge is lost: the RISC-V PLIC specification lets a gateway ignore edges until the completion.
 
 ## The GIC
 
@@ -115,10 +115,10 @@ QEMU 11.1.1 writes the two bindings this way (`dumpdtb`, both versions of `virt`
 `ID_AA64PFR0_EL1.GIC` is not one of the facts. QEMU under Hypervisor.framework on an Apple core
 reports `ID_AA64PFR0_EL1` as `0x1101000010110011`, whose `GIC` field (bits 27:24) is zero, while
 QEMU still emulates the GICv3 system registers. The field describes the physical core, which has
-Apple's AIC, and the hypervisor leaves it. Like FreeBSD's `gic_v3_cpu_enable_sre`, the kernel's
-CPU-interface bring-up sets `ICC_SRE_EL1.SRE` and reads it back, panicking if it will not stick. The
-field is still the guard at EL2 (`boot.s`), where the question is whether the registers exist to be
-touched at all.
+Apple's AIC, and the hypervisor leaves it. The kernel's CPU-interface bring-up sets
+`ICC_SRE_EL1.SRE` and reads it back, as FreeBSD's `gic_v3_cpu_enable_sre` does, and panics if it
+will not stick. The field is still the guard at EL2 (`boot.s`), where the question is whether the
+registers exist to be touched at all.
 
 The kernel asks this question only on aarch64; RISC-V has the PLIC above. How the kernel drives
 each version is in [interrupts.md](https://github.com/nifeos/record/blob/main/notes/interrupts.md). The binding allows several redistributor regions

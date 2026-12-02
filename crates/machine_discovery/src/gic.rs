@@ -14,8 +14,8 @@
 //!
 //! - One redistributor region: several is [`Refusal::SeveralRedistributorRegions`].
 //! - The GICv2 list is three of the four strings OpenBSD's arm64 `ampintc.c` (1.35) matches; the
-//!   fourth, `arm,cortex-a9-gic`, is the 32-bit Cortex-A9's. It leaves out `qcom,msm-qgic2`, which
-//!   some Qualcomm arm64 trees state and neither BSD matches.
+//!   fourth, `arm,cortex-a9-gic`, is the 32-bit Cortex-A9's. Like OpenBSD and NetBSD, it leaves out
+//!   `qcom,msm-qgic2`, which FreeBSD's `gic_fdt.c` binds on arm64.
 //! - The ITS is not read; milestone 317 (the interrupt-remapping flags) says why it matters.
 //! - This is aarch64's question: on RISC-V an `interrupt-controller@...` node is the PLIC.
 //!
