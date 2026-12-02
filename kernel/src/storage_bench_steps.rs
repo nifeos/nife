@@ -15,9 +15,15 @@
 use designware_mobile_storage::host_controller::{HostController, RegisterWindowAndClock};
 use designware_mobile_storage::internal_direct_memory_access::DirectMemoryAccessRegion;
 use designware_mobile_storage::sd::{
-    self, BLOCK_BYTES, BlockTransferError, Card, InitializationError,
+    self, BLOCK_BYTES, BlockTransferError, BusWidth, Card, InitializationError,
 };
 use master_boot_record::MasterBootRecord;
+
+/// The slot's widest bus, from the device tree's `bus-width` for it. A count no card bus has is
+/// taken as one line, the width every card is identified at.
+fn maximum_bus_width(lines: u8) -> BusWidth {
+    BusWidth::from_lines(lines).unwrap_or(BusWidth::One)
+}
 
 // The registers and fields below are the ones the bench reads for its transcript and the driver
 // does not export, because a caller of the driver never needs them. Each is from the register map
@@ -217,10 +223,11 @@ pub fn run_read_only_probe<R: RegisterWindowAndClock, D: DirectMemoryAccessRegio
     buffer: &mut [u8],
     timed_blocks: u64,
 ) -> Result<ReadOnlyProbeReport, ReadOnlyProbeFailure> {
-    let card = sd::identify(host, bus_width).map_err(ReadOnlyProbeFailure::Initialization)?;
-    let mut sector = [0u8; BLOCK_BYTES];
+    let card = sd::identify(host, maximum_bus_width(bus_width))
+        .map_err(ReadOnlyProbeFailure::Initialization)?;
+    let mut sector = [[0u8; BLOCK_BYTES]];
     sd::read_blocks(host, &card, 0, &mut sector).map_err(|e| ReadOnlyProbeFailure::Read(0, e))?;
-    let master_boot_record = MasterBootRecord::parse(&sector);
+    let master_boot_record = MasterBootRecord::parse(&sector[0]);
     let first = master_boot_record
         .and_then(first_partition_start_of)
         .map_or(0, u64::from);
@@ -229,8 +236,8 @@ pub fn run_read_only_probe<R: RegisterWindowAndClock, D: DirectMemoryAccessRegio
     if first != 0 {
         sd::read_blocks(host, &card, first, &mut sector)
             .map_err(|e| ReadOnlyProbeFailure::Read(first, e))?;
-        partition_boot_signature = sector[510..512] == [0x55, 0xaa];
-        file_system_type.copy_from_slice(&sector[82..90]);
+        partition_boot_signature = sector[0][510..512] == [0x55, 0xaa];
+        file_system_type.copy_from_slice(&sector[0][82..90]);
     }
     let (timed, timed_microseconds) = timed_read(host, &card, first, buffer, timed_blocks)?;
     Ok(ReadOnlyProbeReport {
@@ -253,11 +260,12 @@ fn timed_read<R: RegisterWindowAndClock, D: DirectMemoryAccessRegion>(
     buffer: &mut [u8],
     timed_blocks: u64,
 ) -> Result<(u64, u64), ReadOnlyProbeFailure> {
-    let per = (buffer.len() / BLOCK_BYTES) as u64;
+    let buffer = buffer.as_chunks_mut::<BLOCK_BYTES>().0;
+    let per = buffer.len() as u64;
     let mut timed = 0u64;
     let start = host.registers_mut().now_microseconds();
     if per > 0 {
-        while timed < timed_blocks && first + timed + per <= card.blocks {
+        while timed < timed_blocks && first + timed + per <= card.blocks() {
             sd::read_blocks(host, card, first + timed, buffer)
                 .map_err(|e| ReadOnlyProbeFailure::Read(first + timed, e))?;
             timed += per;
@@ -309,10 +317,15 @@ pub fn internal_direct_memory_access_read<
     timed_blocks: u64,
 ) -> Result<InternalDirectMemoryAccessReport, ReadOnlyProbeFailure> {
     let (card, first) = (&report.card, report.timed_from);
-    let n = reference.len().min(buffer.len());
-    sd::read_blocks(host, card, first, &mut buffer[..n])
-        .map_err(|e| ReadOnlyProbeFailure::Read(first, e))?;
-    // An empty reference never gets here: a read of no blocks is refused as `Length`.
+    let n = reference.len().min(buffer.len()) / BLOCK_BYTES * BLOCK_BYTES;
+    sd::read_blocks(
+        host,
+        card,
+        first,
+        buffer[..n].as_chunks_mut::<BLOCK_BYTES>().0,
+    )
+    .map_err(|e| ReadOnlyProbeFailure::Read(first, e))?;
+    // A reference shorter than a block never gets here: a read of no blocks is refused as `Range`.
     let matches = buffer[..n] == reference[..n];
     let (timed_blocks, timed_microseconds) = timed_read(host, card, first, buffer, timed_blocks)?;
     Ok(InternalDirectMemoryAccessReport {
@@ -372,22 +385,21 @@ pub fn run_scratch_write_test<R: RegisterWindowAndClock, D: DirectMemoryAccessRe
     else {
         return ScratchWriteVerdict::Refused;
     };
-    let bytes = count as usize * BLOCK_BYTES;
-    if original.len() < bytes || scratch.len() < bytes {
-        return ScratchWriteVerdict::Failed(0, BlockTransferError::Length);
+    let blocks = count as usize;
+    let original = original.as_chunks_mut::<BLOCK_BYTES>().0;
+    let scratch = scratch.as_chunks_mut::<BLOCK_BYTES>().0;
+    // A buffer too short for the range is refused before any command goes out, as the crate
+    // refuses a block range the card cannot hold.
+    if original.len() < blocks || scratch.len() < blocks {
+        return ScratchWriteVerdict::Failed(0, BlockTransferError::Range);
     }
     let logical_block_address = u64::from(first);
-    let (original, scratch) = (&mut original[..bytes], &mut scratch[..bytes]);
+    let (original, scratch) = (&mut original[..blocks], &mut scratch[..blocks]);
     if let Err(e) = sd::read_blocks(host, card, logical_block_address, original) {
         return ScratchWriteVerdict::Failed(0, e);
     }
-    let blank = original.iter().all(|&b| b == 0);
-    for (s, block) in scratch
-        .as_chunks_mut::<BLOCK_BYTES>()
-        .0
-        .iter_mut()
-        .enumerate()
-    {
+    let blank = original.as_flattened().iter().all(|&b| b == 0);
+    for (s, block) in scratch.iter_mut().enumerate() {
         for (i, b) in block.iter_mut().enumerate() {
             *b = scratch_pattern_byte(logical_block_address + s as u64, i);
         }
@@ -396,14 +408,13 @@ pub fn run_scratch_write_test<R: RegisterWindowAndClock, D: DirectMemoryAccessRe
     if let Err(e) = sd::write_blocks(host, card, logical_block_address, scratch) {
         verdict = Some(ScratchWriteVerdict::Failed(1, e));
     } else {
-        let mut back = [0u8; BLOCK_BYTES];
+        let mut back = [[0u8; BLOCK_BYTES]];
         for s in 0..u64::from(count) {
             if let Err(e) = sd::read_blocks(host, card, logical_block_address + s, &mut back) {
                 verdict = Some(ScratchWriteVerdict::Failed(2, e));
                 break;
             }
-            let at = s as usize * BLOCK_BYTES;
-            if back[..] != scratch[at..at + BLOCK_BYTES] {
+            if back[0] != scratch[s as usize] {
                 verdict = Some(ScratchWriteVerdict::PatternMismatch(
                     logical_block_address + s,
                 ));
@@ -419,10 +430,8 @@ pub fn run_scratch_write_test<R: RegisterWindowAndClock, D: DirectMemoryAccessRe
         return ScratchWriteVerdict::Failed(4, e);
     }
     if let Some(s) = scratch
-        .as_chunks::<BLOCK_BYTES>()
-        .0
         .iter()
-        .zip(original.as_chunks::<BLOCK_BYTES>().0)
+        .zip(original.iter())
         .position(|(a, b)| a != b)
     {
         return ScratchWriteVerdict::RestoreMismatch(logical_block_address + s as u64);
@@ -548,12 +557,15 @@ pub fn read_matrix<R: RegisterWindowAndClock>(
 ) -> Result<(), InitializationError> {
     for &hertz in &MATRIX_HERTZ {
         for &blocks in &MATRIX_BLOCKS {
-            let card = sd::identify(host, bus_width)?;
+            let card = sd::identify(host, maximum_bus_width(bus_width))?;
             let card_hertz = host
                 .set_clock(hertz)
                 .map_err(InitializationError::Controller)?;
-            let len = blocks as usize * BLOCK_BYTES;
-            let Some(dst) = buffer.get_mut(..len) else {
+            let Some(dst) = buffer
+                .as_chunks_mut::<BLOCK_BYTES>()
+                .0
+                .get_mut(..blocks as usize)
+            else {
                 continue;
             };
             host.registers_mut().clear();
@@ -584,9 +596,6 @@ pub fn read_matrix<R: RegisterWindowAndClock>(
 
 #[cfg(test)]
 mod tests {
-    use designware_mobile_storage::card::CardIdentification;
-    use designware_mobile_storage::sd::CardKind;
-
     use super::*;
 
     #[cfg(feature = "storage_read_matrix")]
@@ -650,7 +659,7 @@ mod tests {
     #[test_case]
     fn the_read_failure_names_its_block() {
         use core::fmt::Write;
-        struct Text([u8; 96], usize);
+        struct Text([u8; 128], usize);
         impl Write for Text {
             fn write_str(&mut self, s: &str) -> core::fmt::Result {
                 self.0[self.1..self.1 + s.len()].copy_from_slice(s.as_bytes());
@@ -658,16 +667,16 @@ mod tests {
                 Ok(())
             }
         }
-        let mut t = Text([0; 96], 0);
+        let mut t = Text([0; 128], 0);
         write!(
             t,
             "{}",
-            ReadOnlyProbeFailure::Read(7, BlockTransferError::Length)
+            ReadOnlyProbeFailure::Read(7, BlockTransferError::Range)
         )
         .unwrap();
         assert_eq!(
             &t.0[..t.1],
-            b"reading block 7 failed: the buffer is empty or not a whole number of blocks"
+            b"reading block 7 failed: the buffer holds no block, or the block range runs past what the card can address".as_slice()
         );
     }
     /// Sectors on the fake card: a 4 KiB card, so the tests fit a kernel thread's 24 KiB stack. The
@@ -701,9 +710,11 @@ mod tests {
     }
 
     /// **A fake controller with a card behind it**: just the registers the polled data path of
-    /// `HostController` reads and writes (the command, the response, the raw interrupt status, the
-    /// queue), `CMD13`, `CMD17`, `CMD18`, `CMD24` and `CMD25`, and a card that is an array. It is
-    /// not the crate's simulator and models no timing, identification or error bits. The faults are
+    /// `HostController` reads and writes (the command, the responses, the raw interrupt status, the
+    /// queue), `CMD13`, `CMD17`, `CMD18`, `CMD24` and `CMD25`, and a card that is an array. It
+    /// answers identification as a standard-capacity SD card of `FAKE_SECTORS` sectors, addressed
+    /// in bytes, because only the driver makes a `Card`. It is not the crate's simulator and models
+    /// no timing or error bits beyond the faults. The faults are
     /// the ones the write test must report: a data command whose response carries an error, a write
     /// the card accepts and drops, and a write that lands with one sector damaged.
     struct FakeCard<'a> {
@@ -713,7 +724,8 @@ mod tests {
         raw_interrupt_status: u32,
         byte_count: u32,
         argument: u32,
-        response: u32,
+        /// `RESP0` to `RESP3`: a short response is word 0.
+        response: [u32; 4],
         read_at: usize,
         read_end: usize,
         write_at: usize,
@@ -741,7 +753,8 @@ mod tests {
         const BYTE_COUNT: u32 = 0x020;
         const ARGUMENT: u32 = 0x028;
         const COMMAND: u32 = 0x02c;
-        const RESPONSE: u32 = 0x030;
+        const RESPONSE_0: u32 = 0x030;
+        const RESPONSE_3: u32 = 0x03c;
         const RAW_INTERRUPT_STATUS: u32 = 0x044;
         const VERSION: u32 = 0x06c;
         const HARDWARE_CONFIGURATION: u32 = 0x070;
@@ -754,6 +767,12 @@ mod tests {
         const AUTOMATIC_STOP_DONE: u32 = 1 << 14;
         /// An error bit in a response, one `sd::read_blocks` and `write_blocks` refuse.
         const STATUS_ERROR: u32 = 1 << 31;
+        /// `ACMD41`'s answer: powered up (bit 31), no high-capacity bit, so a standard-capacity
+        /// card addressed in bytes.
+        const OPERATION_CONDITIONS: u32 = 1 << 31 | 0x00ff_8000;
+        /// A version 1 CSD, `RESP0` first: `READ_BL_LEN` (bits 83:80) 9, `C_SIZE` (bits 73:62) 1
+        /// and `C_SIZE_MULT` (bits 49:47) 0, so (1 + 1) * 2^2 = 8 blocks of 512 bytes.
+        const CARD_SPECIFIC_DATA: [u32; 4] = [0, 1 << 30, 9 << 16, 0];
 
         fn new(sectors: &'a mut [u8; FAKE_BYTES], blank_gap: bool) -> FakeCard<'a> {
             for (at, b) in sectors.iter_mut().enumerate() {
@@ -766,7 +785,7 @@ mod tests {
                 raw_interrupt_status: 0,
                 byte_count: 0,
                 argument: 0,
-                response: 0,
+                response: [0; 4],
                 read_at: 0,
                 read_end: 0,
                 write_at: 0,
@@ -794,15 +813,24 @@ mod tests {
         fn start_command(&mut self, index: u32) {
             self.commands += 1;
             self.raw_interrupt_status = Self::COMMAND_DONE;
-            self.response = 0;
+            self.response = match index {
+                // `CMD8` echoes the check pattern; `ACMD41` reports powered up.
+                8 => [self.argument, 0, 0, 0],
+                41 => [Self::OPERATION_CONDITIONS, 0, 0, 0],
+                // `CMD3` gives relative card address 1; `CMD9` the CSD. `CMD2`'s CID is zeros.
+                3 => [1 << 16, 0, 0, 0],
+                9 => Self::CARD_SPECIFIC_DATA,
+                _ => [0; 4],
+            };
             let (n, data) = (self.data_commands, matches!(index, 17 | 18 | 24 | 25));
             if data {
                 self.data_commands += 1;
                 if self.fail_data_command == Some(n) {
-                    self.response = Self::STATUS_ERROR;
+                    self.response[0] = Self::STATUS_ERROR;
                 }
             }
-            let at = self.argument as usize * BLOCK_BYTES;
+            // A standard-capacity card: the argument is a byte address.
+            let at = self.argument as usize;
             match index {
                 17 | 18 => {
                     self.read_at = at;
@@ -852,7 +880,9 @@ mod tests {
             let writing = self.write_received < self.write_length;
             match offset {
                 Self::CONTROL => self.control,
-                Self::RESPONSE => self.response,
+                Self::RESPONSE_0..=Self::RESPONSE_3 => {
+                    self.response[((offset - Self::RESPONSE_0) / 4) as usize]
+                }
                 Self::RAW_INTERRUPT_STATUS => {
                     self.raw_interrupt_status
                         | if reading { Self::RECEIVE_REQUEST } else { 0 }
@@ -898,26 +928,15 @@ mod tests {
         }
     }
 
-    /// A block-addressed card of `FAKE_SECTORS` sectors, and a controller over `fake` with a
-    /// 128-word queue.
+    /// A controller over `fake` with a 128-word queue, and the card the driver identified behind
+    /// it: `FAKE_SECTORS` sectors, four data lines. The command count starts again at zero after
+    /// identification, so a test counts only the commands the step under test sent.
     fn host_over(fake: FakeCard<'_>) -> (HostController<FakeCard<'_>>, Card) {
-        let (host, _) = HostController::new(fake, 50_000_000, Some(128)).unwrap();
-        let card = Card {
-            kind: CardKind::SdHighCapacity,
-            relative_card_address: 1,
-            operation_conditions: 0,
-            card_identification_raw: [0; 4],
-            card_specific_data_raw: [0; 4],
-            card_identification: CardIdentification {
-                manufacturer: 0,
-                name: [0; 6],
-                serial: 0,
-            },
-            blocks: FAKE_SECTORS as u64,
-            block_addressed: true,
-            bus_width: 4,
-            clock_hertz: TRANSFER_HERTZ,
-        };
+        let (mut host, _) = HostController::new(fake, 50_000_000, Some(128)).unwrap();
+        let card = sd::identify(&mut host, BusWidth::Four).unwrap();
+        assert_eq!(card.blocks(), FAKE_SECTORS as u64);
+        assert_eq!(card.bus_width(), BusWidth::Four);
+        host.registers_mut().commands = 0;
         (host, card)
     }
 
@@ -973,7 +992,10 @@ mod tests {
         let failed = timed_read(&mut host, &card, 0, &mut buffer, 16);
         assert!(matches!(
             failed,
-            Err(ReadOnlyProbeFailure::Read(6, BlockTransferError::Status(_)))
+            Err(ReadOnlyProbeFailure::Read(
+                6,
+                BlockTransferError::Status { .. }
+            ))
         ));
         // Nothing is read once a command failed.
         assert_eq!(host.into_registers().data_commands, 4);
@@ -997,7 +1019,7 @@ mod tests {
     /// either buffer; a longer one is fine.
     #[test_case]
     fn the_write_test_refuses_buffers_too_small_for_its_range_before_touching_the_card() {
-        let short = BlockTransferError::Length;
+        let short = BlockTransferError::Range;
         for (original_len, scratch_len) in [(GAP_BYTES - BLOCK_BYTES, GAP_BYTES), (GAP_BYTES, 0)] {
             let mut store = [0u8; FAKE_BYTES];
             let (mut host, card) = host_over(FakeCard::new(&mut store, false));
@@ -1031,7 +1053,7 @@ mod tests {
             assert!(
                 matches!(
                     verdict,
-                    ScratchWriteVerdict::Failed(p, BlockTransferError::Status(_)) if usize::from(p) == phase
+                    ScratchWriteVerdict::Failed(p, BlockTransferError::Status { .. }) if usize::from(p) == phase
                 ),
                 "phase {phase}: {verdict:?}"
             );

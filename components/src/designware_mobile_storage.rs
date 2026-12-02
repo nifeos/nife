@@ -30,7 +30,7 @@
 #![no_main]
 
 use designware_mobile_storage::host_controller::{HostController, RegisterWindowAndClock};
-use designware_mobile_storage::sd::{self, Card};
+use designware_mobile_storage::sd::{self, BusWidth, Card};
 use designware_mobile_storage::{command as c, registers};
 use driver_process_contract::designware_mobile_storage::Handoff;
 use file_system_contract::block;
@@ -122,12 +122,15 @@ fn start(arg0: u64, arg1: u64, arg2: u64) -> ! {
         send(READY, STEP_CONTROLLER, 0, 0);
         exit();
     };
-    let Ok(card) = sd::identify(&mut host, h.bus_width) else {
+    // The slot's data lines from the device tree; a count the driver does not know falls back to
+    // one line, which every card answers on.
+    let bus_width = BusWidth::from_lines(h.bus_width).unwrap_or(BusWidth::One);
+    let Ok(card) = sd::identify(&mut host, bus_width) else {
         send(READY, STEP_IDENTIFY, 0, 0);
         exit();
     };
-    if h.window.first.saturating_add(h.window.sectors) > card.blocks {
-        send(READY, STEP_WINDOW, card.blocks, 0);
+    if h.window.first.saturating_add(h.window.sectors) > card.blocks() {
+        send(READY, STEP_WINDOW, card.blocks(), 0);
         exit();
     }
     // Read the window's first block before saying ready, `non_volatile_memory_express`'s
@@ -142,7 +145,7 @@ fn start(arg0: u64, arg1: u64, arg2: u64) -> ! {
         READY,
         report,
         h.window.sectors * sd::BLOCK_BYTES as u64,
-        card.blocks,
+        card.blocks(),
     );
     serve(host, card, h)
 }
@@ -163,7 +166,10 @@ fn transfer_blocks(
     if write && !h.window.writable {
         return file_system_contract::error::word(EROFS);
     }
-    let buf = &mut transfer()[..count * block::BLOCK_BYTES];
+    // The transfer region is whole pages, so whole 512-byte blocks.
+    let buf = transfer()[..count * block::BLOCK_BYTES]
+        .as_chunks_mut::<{ sd::BLOCK_BYTES }>()
+        .0;
     let r = if write {
         sd::write_blocks(host, card, lba, buf)
     } else {
@@ -203,7 +209,7 @@ fn serve(mut host: HostController<Page>, card: Card, h: Handoff) -> ! {
             block::FLUSH => {
                 let status = host.send_command(&c::Command::new(
                     c::SEND_STATUS,
-                    u32::from(card.relative_card_address) << 16,
+                    u32::from(card.relative_card_address()) << 16,
                     c::Response::R1,
                 ));
                 match status {

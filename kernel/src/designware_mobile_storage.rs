@@ -84,7 +84,12 @@ impl Region {
     }
 }
 
-impl DirectMemoryAccessRegion for Region {
+// SAFETY: the trait's four promises. (1) The JH7110 puts no IOMMU or bus offset between the
+// controller and memory, so the bus address is the physical address of the run. (2) `allocate`
+// took `bytes` of physically contiguous pages, and neither field changes. (3) The run is fresh
+// from the allocator and reached only through this value's methods; `Region` is neither `Clone`
+// nor `Copy`. (4) The run is never freed, so it stays mapped for as long as the value lives.
+unsafe impl DirectMemoryAccessRegion for Region {
     fn direct_memory_access_bus_address(&self) -> u64 {
         self.phys
     }
