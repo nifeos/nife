@@ -757,7 +757,15 @@ fn bring_up(
             | pci_configuration_space::COMMAND_BUS_MASTER_ENABLE) as u32,
     );
 
-    let (intid, msix_vector) = function_interrupt(bus_device_function, &bars, false)?;
+    // A function refused an interrupt stops decoding and mastering, as it was found.
+    let Some((intid, msix_vector)) = function_interrupt(bus_device_function, &bars, false) else {
+        cfg_write32(
+            bus_device_function,
+            pci_configuration_space::COMMAND_REGISTER,
+            u32::from(cmd),
+        );
+        return None;
+    };
 
     Some(PciVirtualIoDevice {
         bus_device_function,
@@ -800,7 +808,8 @@ fn function_interrupt(
 ///
 /// On x86_64 `None` refuses the function, loudly: the kernel interprets no AML, so it cannot
 /// learn which IO APIC input a function's INTx pin drives, and a swizzle onto interrupt 0 names the
-/// PIT's line, which would arm the driver on the timer. A function that cannot be heard is better not brought up than brought up deaf.
+/// PIT's line, which would arm the driver on the timer. A function that cannot be heard is better
+/// not brought up than brought up deaf.
 ///
 /// Name: provisional, minted 2026-12-02 (UTC) by lane/msi-band-spent-refuses-the-function.
 fn bind_function_interrupt(
@@ -812,7 +821,7 @@ fn bind_function_interrupt(
     match granted {
         Some((intid, target)) => {
             // No fallback to INTx when MSI is refused: a machine that answered `Some` is x86_64,
-            // where no INTx route is known ([`bind_function_interrupt`]).
+            // where no INTx route is known (this function's doc).
             if msi_fallback
                 && pci_configuration_space::msix_capability(bus_device_function, &mut |b, o| {
                     cfg_read32(b, o)
@@ -828,8 +837,8 @@ fn bind_function_interrupt(
         #[cfg(target_arch = "x86_64")]
         None => {
             crate::println!(
-                "  pci: no MSI vector is left for {:02x}:{:02x}.{}, and this kernel cannot route \
-                 INTx on x86_64; the function is not brought up",
+                "  pci: no MSI vector could be had for {:02x}:{:02x}.{}, and this kernel cannot \
+                 route INTx on x86_64; the function is not brought up",
                 bus_device_function.bus,
                 bus_device_function.device,
                 bus_device_function.function
@@ -1154,7 +1163,15 @@ pub(crate) fn find_xhci_device() -> Option<PciXhciDevice> {
             | pci_configuration_space::COMMAND_BUS_MASTER_ENABLE) as u32,
     );
 
-    let (intid, _) = function_interrupt(bus_device_function, &bars, true)?;
+    // A function refused an interrupt stops decoding and mastering, as it was found.
+    let Some((intid, _)) = function_interrupt(bus_device_function, &bars, true) else {
+        cfg_write32(
+            bus_device_function,
+            pci_configuration_space::COMMAND_REGISTER,
+            u32::from(cmd),
+        );
+        return None;
+    };
 
     // The MSI-X table's and pending-bit array's byte ranges in BAR0, whether or not this machine
     // uses MSI-X: a driver that could write the table could enable and aim it, whatever this
@@ -1733,9 +1750,10 @@ mod tests {
                 }
             },
         );
-        let Some(bus_device_function) = with_a_pin else {
-            crate::testing::skip!("no function on this machine declares an INTx pin");
-        };
+        // q35's virtio functions declare INTA, so a machine with none cannot tell the old swizzle
+        // from a refusal; that is a failure, not a skip.
+        let bus_device_function =
+            with_a_pin.expect("no function on this machine declares an INTx pin");
         assert_eq!(
             bind_function_interrupt(bus_device_function, &[const { None }; 6], false, None),
             None,
