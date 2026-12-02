@@ -52,8 +52,10 @@ pub mod rank {
     /// `IPC_TABLES`; a holder takes nothing. See nifeos/record:notes/locking.md for why that order is the speed.
     pub const CAPABILITY_TABLE: u32 = 57;
 
-    /// The kernel's own object budget, the region kernel stacks draw from. Above `MEMORY_REGION`,
-    /// which it retypes from while held; below `IPC_TABLES`, under which spawn and the reaper run.
+    /// The kernel's own object budget, which kernel stacks and TCB pages draw from. Above
+    /// `MEMORY_REGION`, which it takes once, while held, to create its region (each page is
+    /// retyped after release); below `IPC_TABLES`, under which spawn claims pages and the thread
+    /// table's removal recycles them.
     pub const KMEM: u32 = 59;
 
     /// The virtio transport table, taken from a system call with no other lock held, and from the thread
