@@ -28,9 +28,9 @@ use universal_serial_bus_host::request::{
 
 use super::{Attached, DMA, Fail, Host, REPORT, control_buffer, mapped, send};
 
-/// `DEVICE_QUALIFIER` (USB 2.0 Table 9-5), which a full- or low-speed-only device, and a USB 3
-/// device at 5 Gb/s or faster, answers with a Request Error (a stall): USB 2.0 section 9.6.2, USB 3.2
-/// section 9.4.3.
+/// `DEVICE_QUALIFIER` (USB 2.0 Table 9-5), which a full- or low-speed-only device answers with a
+/// Request Error (a stall): USB 2.0 section 9.6.2. A USB 3 drive on xenon answered it with 10 bytes
+/// at speed id 4 (`bench/xenon-2026-12-02`), so a USB 3 device is not counted on to refuse it.
 const DEVICE_QUALIFIER: u8 = 6;
 
 /// **The fallback request every device must refuse**: a standard device-to-host request with

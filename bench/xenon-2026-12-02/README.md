@@ -56,8 +56,7 @@ write-one-to-clear events for a BAR write and a PCI command write; every enable 
 
 Ten debounce lines: one for every port at boot and nine for hot plugs (port 5 three times, port 7
 four times, ports 4 and 21 once each). Each settled after 100 ms with 0 bounces in 4 samples. None
-timed out. No bounce was seen, so "after its last bounce" is not exercised. The three
-devices present at boot were found at the scan that followed the boot line.
+timed out. No bounce was seen, so "after its last bounce" is not exercised.
 
 ### USB 3 and the twin
 
@@ -80,8 +79,9 @@ of those read full speed before any reset, and was not attached because a keyboa
 The second read full speed, then high speed after its reset. `PORTSC`'s speed field is invalid on a
 USB 2 port until after a reset (xHCI 1.2 Table 5-27, section 5.4.8), so the full speed readings mean
 nothing. No descriptor of the port 7 device was read. The operator says the keyboard was next in the
-drive's jack, and it came up on port 7. So port 21 pairs with port 7, by that inference. Nothing
-appeared on a USB 2 port after the first connect, so port 19's twin is not known. Speed id 5 was not
+drive's jack, and it came up on port 7. So port 21 pairs with port 7, by that inference. No USB 2
+port connected between the first connect and the keyboard's move to port 4, so port 19's twin is
+not known. Speed id 5 was not
 presented.
 
 ### Scratchpads and contexts
@@ -123,6 +123,6 @@ was not measured. The driver treats id 4 as SuperSpeed, which the table does not
 
 ## Also observed
 
-- Caps Lock does not work on the keyboard. It is milestone 1213 (nifeos/record#332).
+- Caps Lock does not work on the keyboard, by the operator's report (nifeos/record#332).
 - The 4K screen shows 10 rows of text: the terminal covers the top 546 rows of pixels, 137x10 cells
   at scale 2, and the log says the screen is too large to map whole. A separate lane has it.
