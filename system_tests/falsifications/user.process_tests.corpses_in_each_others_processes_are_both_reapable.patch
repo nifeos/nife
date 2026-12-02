@@ -2,7 +2,7 @@ Falsifies `system_tests::user::process_tests::corpses_in_each_others_processes_a
 
 Architecture: aarch64, riscv64, x86_64
 
-The defect: a corpse outside the region stays a member of the region's process, and so holds the region
+The defect: a corpse outside the region counts as a member that can still run, and so holds the region
 until the corpse is reaped.
 
 Expected to fail: "a corpse waited for the other to be reaped".
@@ -10,12 +10,13 @@ Expected to fail: "a corpse waited for the other to be reaped".
 diff --git a/kernel/src/sched/process.rs b/kernel/src/sched/process.rs
 --- a/kernel/src/sched/process.rs
 +++ b/kernel/src/sched/process.rs
-@@ -514,7 +514,7 @@ pub(super) fn reap_region(sched: &mut IpcTables, base: u64, end_: u64) {
-                     && !t.handshake.on_cpu
-                     && !t.being_reaped
-                     && !doomed(crate::arch::mmu::virt_to_phys(&raw const **t as u64));
--                (corpse || t.handshake.state == State::Embryo)
-+                ((corpse && false) || t.handshake.state == State::Embryo)
-                     && t.process
-                         .and_then(|pid| processes.get(process_entry(pid)))
-                         .is_some_and(|entry| doomed(entry.address()))
+@@ -558,7 +558,8 @@ fn elsewhere(processes: &ProcessTable, t: &Thread, base: u64, end_: u64) -> bool
+ 
+ /// Can `t` never run again, with no core standing on it and no reaper holding it?
+ fn is_detachable_corpse(t: &Thread) -> bool {
+-    matches!(t.handshake.state, State::Dead | State::Finished)
++    false
++        && matches!(t.handshake.state, State::Dead | State::Finished)
+         && !t.handshake.on_cpu
+         && !t.being_reaped
+ }

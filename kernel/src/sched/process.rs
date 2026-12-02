@@ -478,10 +478,11 @@ pub fn destroy(pid: ProcessId) -> Result<(), moho_abi::Error> {
 }
 
 /// **Tear down every process whose page lies in `[base, end)`**, a region being destroyed. Each is
-/// ended; an embryo member, and a corpse outside the region, is detached (its own table and no space
-/// again, so it can neither start into a page that is gone nor reach it); a running member refuses
-/// this pass, ended and killed ([`member_outside`]), and the owner's retry finds it gone. A process
-/// with no member left loses its name, and its space falls to the registry sweep that follows
+/// ended; an embryo member is detached (its own table and no space again, so it can neither start
+/// into a page that is gone nor reach it); a member elsewhere left parked and killed is finished. A
+/// corpse elsewhere is left for [`detach_corpses_outside`]; a member that can still run refuses this
+/// pass, ended and killed ([`member_outside`]), and the owner's retry finds it gone. A process with no
+/// member left loses its name, and its space falls to the registry sweep that follows
 /// ([`forget_empty`] does the forgetting, once this region's own threads are gone). Caller holds
 /// `IPC_TABLES`.
 pub(super) fn reap_region(sched: &mut IpcTables, base: u64, end_: u64) {
@@ -501,58 +502,120 @@ pub(super) fn reap_region(sched: &mut IpcTables, base: u64, end_: u64) {
             [moho_abi::fault::EVENT_EXIT, 0, 0],
         );
     }
-    // Detach each member of a doomed process that is an embryo, or a corpse outside and off its
-    // core. `leave` clears its `process`, so each is found once. An outside corpse must not hold the
-    // region: it waits for its own region's reclaim, and two regions could hold each other's.
+    // A member elsewhere whose process ended while it was on its way into a block is left parked and
+    // killed, with nothing to wake it: finished here, as [`reap_corpses`] does. A pending wake is
+    // left to its waker, whose thread then spends the kill. Residents are the caller's finish phase.
     loop {
         let processes = &sched.processes;
-        let detachable = sched
+        let stranded = sched
             .threads
             .iter_mut()
             .find(|t| {
-                let corpse = matches!(t.handshake.state, State::Dead | State::Finished)
+                t.killed
+                    && t.handshake.state == State::Blocked
                     && !t.handshake.on_cpu
+                    && !t.handshake.wake_pending
                     && !t.being_reaped
-                    && !doomed(crate::arch::mmu::virt_to_phys(&raw const **t as u64));
-                (corpse || t.handshake.state == State::Embryo)
-                    && t.process
-                        .and_then(|pid| processes.get(process_entry(pid)))
-                        .is_some_and(|entry| doomed(entry.address()))
+                    && elsewhere(processes, t, base, end_)
             })
             .map(|t| t.id);
-        let Some(tid) = detachable else { break };
-        let Some(ptr) = sched.threads.pointer(tid) else {
+        let Some(tid) = stranded else { break };
+        finish_blocked_resident(sched, tid);
+        report_if_supervised(sched, tid);
+    }
+    // Detach each embryo of a doomed process. `detach` clears its `process`, so each is found once.
+    loop {
+        let processes = &sched.processes;
+        let embryo = sched
+            .threads
+            .iter_mut()
+            .find(|t| {
+                t.handshake.state == State::Embryo && member_of_doomed(processes, t, base, end_)
+            })
+            .map(|t| t.id);
+        let Some(tid) = embryo else { break };
+        if !detach(sched, tid) {
             break;
-        };
-        // SAFETY: a live thread's page pointer under IPC_TABLES, and no core stands on the thread;
-        // field writes only.
-        unsafe {
-            (*ptr).capability_table = crate::thread::own_capability_table_of(ptr);
-            (*ptr).space = None;
         }
-        let _ = leave(sched, tid);
     }
 }
 
-/// A thread outside `[base, end)` that is still a member of a process whose page is inside it, once
-/// [`reap_region`] has detached every member that cannot run again. It is killed and about to leave.
-/// Caller holds `IPC_TABLES`.
+/// The process registry, [`IpcTables::processes`].
+type ProcessTable = generational_table::Table<ProcessPageAddress, MAXIMUM_PROCESSES>;
+
+/// Is `t` a member of a process whose page is in `[base, end)`?
+fn member_of_doomed(processes: &ProcessTable, t: &Thread, base: u64, end_: u64) -> bool {
+    t.process
+        .and_then(|pid| processes.get(process_entry(pid)))
+        .is_some_and(|entry| (base..end_).contains(&entry.address()))
+}
+
+/// [`member_of_doomed`], for a thread whose own page is outside `[base, end)`.
+fn elsewhere(processes: &ProcessTable, t: &Thread, base: u64, end_: u64) -> bool {
+    !(base..end_).contains(&crate::arch::mmu::virt_to_phys(t as *const Thread as u64))
+        && member_of_doomed(processes, t, base, end_)
+}
+
+/// Can `t` never run again, with no core standing on it and no reaper holding it?
+fn is_detachable_corpse(t: &Thread) -> bool {
+    matches!(t.handshake.state, State::Dead | State::Finished)
+        && !t.handshake.on_cpu
+        && !t.being_reaped
+}
+
+/// Take `tid`, which no core stands on, out of its process, with its own capability table and no
+/// space. `false` if it is not there. Caller holds `IPC_TABLES`.
+fn detach(sched: &mut IpcTables, tid: ThreadId) -> bool {
+    let Some(ptr) = sched.threads.pointer(tid) else {
+        return false;
+    };
+    // SAFETY: a live thread's page pointer under IPC_TABLES, and no core stands on the thread;
+    // field writes only.
+    unsafe {
+        (*ptr).capability_table = crate::thread::own_capability_table_of(ptr);
+        (*ptr).space = None;
+    }
+    let _ = leave(sched, tid);
+    true
+}
+
+/// **Detach the corpses outside `[base, end)` from the processes inside it**, the last thing a pass
+/// does before it removes anything. An outside corpse must not hold the region: it waits for its own
+/// region's reclaim, and two regions could hold each other's. Until a pass is sure to succeed it
+/// stays a member, so [`reap_corpses`] still frees it early. Caller holds `IPC_TABLES` and has had
+/// [`member_outside`] refuse nothing.
+///
+/// Name: provisional, minted 2026-12-02 (UTC) by lane/reap-refusal-keeps-the-corpse.
+#[cold]
+#[inline(never)]
+pub(super) fn detach_corpses_outside(sched: &mut IpcTables, base: u64, end_: u64) {
+    loop {
+        let processes = &sched.processes;
+        let corpse = sched
+            .threads
+            .iter_mut()
+            .find(|t| is_detachable_corpse(t) && elsewhere(processes, t, base, end_))
+            .map(|t| t.id);
+        let Some(tid) = corpse else { break };
+        if !detach(sched, tid) {
+            break;
+        }
+    }
+}
+
+/// A thread outside `[base, end)` that is still a member of a process whose page is inside it and
+/// is not a corpse [`detach_corpses_outside`] takes. It is killed, and either runs on until it
+/// spends the kill, stands on its own kernel stack, or is being reaped. Caller holds `IPC_TABLES`.
 ///
 /// Name: provisional, minted 2026-12-02 (UTC) by lane/reap-refusal-keeps-the-corpse.
 #[cold]
 #[inline(never)]
 pub(super) fn member_outside(sched: &mut IpcTables, base: u64, end_: u64) -> Option<&Thread> {
-    let doomed = |phys: u64| base <= phys && phys < end_;
     let processes = &sched.processes;
     sched
         .threads
         .iter_mut()
-        .find(|t| {
-            !doomed(crate::arch::mmu::virt_to_phys(&raw const **t as u64))
-                && t.process
-                    .and_then(|pid| processes.get(process_entry(pid)))
-                    .is_some_and(|entry| doomed(entry.address()))
-        })
+        .find(|t| !is_detachable_corpse(t) && elsewhere(processes, t, base, end_))
         .map(|t| &*t)
 }
 

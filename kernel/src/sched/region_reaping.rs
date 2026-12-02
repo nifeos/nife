@@ -126,7 +126,10 @@ pub(super) fn finish_blocked_resident(sched: &mut IpcTables, tid: ThreadId) {
 /// Removes the region's rendezvous, notifications, timers and processes on every pass and ends each
 /// `Blocked` resident in place. `Err`, with the region still pinned, if a resident can still run
 /// (its kill is armed) or stands on its kernel stack, or a member of one of its processes elsewhere
-/// does; otherwise every resident is removed. A refusal removes no thread. See
+/// does; otherwise every resident is removed. A refused pass removes no thread and keeps each corpse's
+/// report and supervision, but what it did first stays done: those objects are gone and their waiters
+/// aborted, each process is ended and its embryos detached, blocked residents and members are
+/// finished, and kills are armed. See
 /// nifeos/record:notes/region-reaping.md ("The phases of `reap_region_objects`").
 ///
 /// Takes `IPC_TABLES`, so it must run outside any teardown `Drop`.
@@ -172,7 +175,7 @@ pub(super) fn reap_region_objects(base: u64, end: u64) -> Result<(), ()> {
     reap_region_notifications(sched, base, end);
     // An armed timer has no waiter to abort; it just never fires.
     reap_region_timers(sched, base, end);
-    // Processes: ended, members that cannot run again detached.
+    // Processes: ended, embryos detached, parked members elsewhere finished.
     process::reap_region(sched, base, end);
 
     // Finish phase: end each resident still `Blocked` and off its core, which an armed kill would
@@ -230,6 +233,8 @@ pub(super) fn reap_region_objects(base: u64, end: u64) -> Result<(), ()> {
         record_refusal(ReclaimRefusal::resident(t));
         return Err(());
     }
+    // Nothing refuses the pass any more.
+    process::detach_corpses_outside(sched, base, end);
     // Removal phase: every resident is `Embryo`, `Finished` or `Dead`. Rescan, one at a time.
     loop {
         let doomed = sched
