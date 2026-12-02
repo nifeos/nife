@@ -264,6 +264,11 @@ by design: #2416's handoff crosses a live swap and #2512's page is read by publi
 - **The test-code mask counts braces.** A raw string or a multi-line string holding an unbalanced
   `{` or `}` misplaces where a test module ends. Leaving a test region late hides a layout comment
   after it; the fixtures cover one-line strings and char literals only.
+- **Rule 3 pairs a fn's doc lines by signature, not by fn.** A new fn whose doc states an offset
+  an accessor's removed doc stated, read before that accessor, takes the removed line, and the
+  accessor's own offset change (`offset 12` become `offset 16`) then finds no line to compare and
+  stays quiet. Two accessors that swap offsets stay quiet the same way. Pairing a fn's doc with
+  the removed doc of the fn of the same name would close both.
 - **Code that moved without moving a byte still fires.** A proof module moved verbatim to a new
   file (#2181), a refactor (#2540, #2897), assertions added (#2867), doc attributes added (#2762),
   and a crate split (#2749, #2997) change code tokens, so the crate is not quiet. Measured at 8 of
@@ -1188,13 +1193,15 @@ def rule_format_crate_diff(files, out, ctx):
                  and states_layout(line)]
         checked.append((fd, crate, skipped, added))
 
-    # Layout lines pair in three passes over the whole diff, so no line takes a partner a line
-    # read later needed. First, each line that fires without a partner takes a removed line that
+    # Layout lines pair in three passes over the whole diff, so a line that fires without a partner
+    # never loses one to a fn doc line. First, each line that fires without a partner takes a removed line that
     # would itself fire, in its own file for every file before any other file, or the pin.
     # Second, each line in a changed fn's doc takes a removed fn doc line; failing that it runs
     # the changed-number check, and only then may it take a removed line of another kind. Last, a
     # line still unpaired from the first pass may take a removed fn doc line nothing else took.
-    # Two accessors that swap their offsets each take the other's removed doc and stay quiet.
+    # Two accessors that swap their offsets each take the other's removed doc and stay quiet, as
+    # does an accessor whose doc changes its words with its numbers, or one whose removed doc a new
+    # fn's doc read before it takes (see BUGS).
     unpaired = []
     for fd, crate, skipped, added in checked:
         for n, line in added:
@@ -2349,6 +2356,40 @@ diff --git a/crates/nifefs/src/lib.rs b/crates/nifefs/src/lib.rs
 -pub struct Header { len: u32, flags: u32 }
 +/// The length is at offset 12.
 +pub fn len(&self) -> u32 { read(self.0, 12) }
++pub struct Header { len: u32 }
+""", 'format-crate'),
+
+    ("format-crate: a struct doc in one file does not take another file's removed accessor doc before it changes", """\
+diff --git a/crates/nifefs/src/a.rs b/crates/nifefs/src/a.rs
+--- a/crates/nifefs/src/a.rs
++++ b/crates/nifefs/src/a.rs
+@@ -1,5 +1,5 @@
+ pub const MAGIC: [u8; 8] = *b"CRKR0002";
++/// The length is at offset 8.
++pub struct Header { len: u32 }
+diff --git a/crates/nifefs/src/b.rs b/crates/nifefs/src/b.rs
+--- a/crates/nifefs/src/b.rs
++++ b/crates/nifefs/src/b.rs
+@@ -1,5 +1,5 @@
+ pub const MAGIC: [u8; 8] = *b"CRKR0002";
+-/// The length is at offset 8.
+-pub fn len(&self) -> u32 { read(self.0, 8) }
++/// The length is at offset 12.
++pub fn len(&self) -> u32 { read(self.0, 12) }
+""", 'format-crate'),
+
+    ("format-crate: a struct doc moved into a fn doc whose number changed fires", """\
+diff --git a/crates/nifefs/src/lib.rs b/crates/nifefs/src/lib.rs
+--- a/crates/nifefs/src/lib.rs
++++ b/crates/nifefs/src/lib.rs
+@@ -1,5 +1,5 @@
+ pub const MAGIC: [u8; 8] = *b"CRKR0002";
+-/// The flags sit at offset 12.
+-pub struct Header { len: u32, flags: u32 }
+-/// The flags sit at offset 8.
+-pub fn flags(h: &Header) -> u32 { 0 }
++/// The flags sit at offset 12.
++pub fn flags(h: &Header) -> u32 { 1 }
 +pub struct Header { len: u32 }
 """, 'format-crate'),
 
