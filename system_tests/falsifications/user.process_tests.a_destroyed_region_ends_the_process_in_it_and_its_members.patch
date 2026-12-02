@@ -24,5 +24,5 @@ diff --git a/kernel/src/sched/process.rs b/kernel/src/sched/process.rs
 +        let Some(_pid) = live else { break };
 +        break;
      }
-     // Detach each embryo member of a doomed process. `leave` clears its `process`, so each is
-     // found once.
+     // Detach each member of a doomed process that is an embryo or a corpse off its core. `leave`
+     // clears its `process`, so each is found once. A corpse must not hold the region: it waits for
