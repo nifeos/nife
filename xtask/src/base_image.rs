@@ -160,7 +160,8 @@ fn plan(arguments: &Arguments, arch: &str, root: &Path) -> Option<Plan> {
 
     // The packages: built here from the tree, or named by the caller. A test image composed from
     // the caller's packages takes its test recipes' packages from there too ([`vouched_recipes`]),
-    // so nothing is built here and the catalog vouches only for what the caller's build made.
+    // so no program or package is built here (the kernel still is) and the catalog vouches only
+    // for what the caller's build made.
     let packages = match arguments.from.as_deref() {
         Some(dir) => {
             if !Path::new(dir).is_dir() {
@@ -904,23 +905,7 @@ fn compose(
             std::fs::read(&path).map_err(|e| format!("could not read {}: {e}", path.display()))?;
         let package = Package::parse(&bytes)
             .map_err(|e| format!("{}: not a package: {e:?}", path.display()))?;
-        let member = format!("bin/{program}");
-        let carried = (0..package.len())
-            .find(|index| package.member_name(*index) == Some(member.as_str()))
-            .and_then(|index| {
-                Some(package_archive::Program {
-                    name: program,
-                    bytes: package.member(index)?,
-                    digest: package.member_digest(index)?,
-                    member: index,
-                })
-            })
-            .ok_or_else(|| {
-                format!(
-                    "{stem} carries no `{member}`, so package `{owner}` does not own `{program}` \
-                     as its definition says"
-                )
-            })?;
+        let carried = carried_program(&package, &stem, owner, program)?;
         let asks = asks_of_carried(&carried)?;
         if let Some((path, approval)) = &approval {
             extras
@@ -954,10 +939,15 @@ fn compose(
         text.push_str(&format!("{stem} {}\n", used[stem]));
     }
     let recipes = if test {
-        let stems = crate::package::recipe_stems(root, arch)?;
-        let lines = vouched_recipes(arch, dir, catalog_path, &catalog, &archives, &stems)?;
-        add_recipe_lines(&mut text, &lines)?;
-        stems
+        test_recipes(
+            root,
+            arch,
+            dir,
+            catalog_path,
+            &catalog,
+            &archives,
+            &mut text,
+        )?
     } else {
         Vec::new()
     };
@@ -976,6 +966,51 @@ fn compose(
         first_generation,
         recipes,
     })
+}
+
+/// **Program `program`'s member of package `owner`** (the archive `stem`), or a refusal saying the
+/// package does not own it as its definition says.
+fn carried_program<'a>(
+    package: &'a Package,
+    stem: &str,
+    owner: &str,
+    program: &'a str,
+) -> Result<package_archive::Program<'a>, String> {
+    let member = format!("bin/{program}");
+    (0..package.len())
+        .find(|index| package.member_name(*index) == Some(member.as_str()))
+        .and_then(|index| {
+            Some(package_archive::Program {
+                name: program,
+                bytes: package.member(index)?,
+                digest: package.member_digest(index)?,
+                member: index,
+            })
+        })
+        .ok_or_else(|| {
+            format!(
+                "{stem} carries no `{member}`, so package `{owner}` does not own `{program}` as \
+                 its definition says"
+            )
+        })
+}
+
+/// **The test catalog's recipe lines**: every recipe of this tree for `arch`, each read from
+/// `dir` and held to the handed catalog by [`vouched_recipes`], appended to `text`. Returns the
+/// stems, which [`write_recipe_packages`] copies beside the image.
+fn test_recipes(
+    root: &Path,
+    arch: &str,
+    dir: &Path,
+    catalog_path: &Path,
+    catalog: &BTreeMap<String, String>,
+    archives: &BTreeMap<String, Vec<(String, Archive)>>,
+    text: &mut String,
+) -> Result<Vec<String>, String> {
+    let stems = crate::package::recipe_stems(root, arch)?;
+    let lines = vouched_recipes(arch, dir, catalog_path, catalog, archives, &stems)?;
+    add_recipe_lines(text, &lines)?;
+    Ok(stems)
 }
 
 /// **The catalog lines of this tree's test recipes, each taken from the packages in `dir`**
@@ -1023,7 +1058,7 @@ pub(crate) const RECIPES: &str = "recipes";
 /// **Copy the recipe packages [`vouched_recipes`] read from `dir` to `<out>/`[`RECIPES`]**,
 /// replacing what an earlier composition left there, so the shell's check reads exactly the
 /// packages this image's catalog vouches for. `stems` empty (a release image) removes the
-/// directory.
+/// directory. Name: provisional (milestone 909's lane, 2026-12-02 UTC).
 fn write_recipe_packages(dir: &Path, out: &Path, stems: &[String]) -> Result<(), String> {
     let recipes = out.join(RECIPES);
     match std::fs::remove_dir_all(&recipes) {

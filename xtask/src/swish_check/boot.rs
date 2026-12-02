@@ -351,6 +351,13 @@ fn composed_image_is_whole(arch: &str, dir: &std::path::Path) -> Result<(), Stri
             archive.display()
         ));
     }
+    let recipes = dir.join(crate::base_image::RECIPES);
+    if !recipes.is_dir() {
+        return Err(format!(
+            "no {} (only a `--test` composition writes the recipe packages the seed reads)",
+            recipes.display()
+        ));
+    }
     Ok(())
 }
 
@@ -1908,8 +1915,8 @@ mod tests {
     }
 
     #[test]
-    fn a_composed_image_is_whole_only_when_its_boot_file_is_no_older_than_its_archive() {
-        let whole = image_with("whole", &["initrd.img", "kernel"]);
+    fn a_composed_image_is_whole_only_with_its_recipes_and_a_boot_file_no_older_than_its_archive() {
+        let whole = image_with("whole", &["initrd.img", "kernel", "recipes/r.nifepkg"]);
         assert_eq!(composed_image_is_whole("aarch64", &whole), Ok(()));
 
         let no_archive = image_with("no-archive", &["kernel"]);
@@ -1923,20 +1930,41 @@ mod tests {
         let refused = composed_image_is_whole("aarch64", &no_kernel).unwrap_err();
         assert!(refused.ends_with("kernel"), "{refused}");
 
-        let stale = image_with("stale", &["initrd.img", "kernel"]);
+        let stale = image_with("stale", &["initrd.img", "kernel", "recipes/r.nifepkg"]);
         age(&stale, "kernel");
         let refused = composed_image_is_whole("aarch64", &stale).unwrap_err();
         assert!(refused.contains("is older than"), "{refused}");
 
         // x86_64 boots the loader in `esp/`, not the kernel beside it.
-        let x86 = image_with("x86", &["initrd.img", "kernel", "esp/EFI/BOOT/BOOTX64.EFI"]);
+        let x86 = image_with(
+            "x86",
+            &[
+                "initrd.img",
+                "kernel",
+                "esp/EFI/BOOT/BOOTX64.EFI",
+                "recipes/r.nifepkg",
+            ],
+        );
         assert_eq!(composed_image_is_whole("x86_64", &x86), Ok(()));
         age(&x86, "esp/EFI/BOOT/BOOTX64.EFI");
         assert!(composed_image_is_whole("x86_64", &x86).is_err());
         let x86_no_loader = image_with("x86-no-loader", &["initrd.img", "kernel"]);
         assert!(composed_image_is_whole("x86_64", &x86_no_loader).is_err());
 
-        for dir in [whole, no_archive, no_kernel, stale, x86, x86_no_loader] {
+        // A release composition copies no recipe packages, and the seed needs them.
+        let release = image_with("release", &["initrd.img", "kernel"]);
+        let refused = composed_image_is_whole("aarch64", &release).unwrap_err();
+        assert!(refused.contains("--test"), "{refused}");
+
+        for dir in [
+            whole,
+            no_archive,
+            no_kernel,
+            stale,
+            x86,
+            x86_no_loader,
+            release,
+        ] {
             let _ = std::fs::remove_dir_all(dir);
         }
     }

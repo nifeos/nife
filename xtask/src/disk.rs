@@ -737,15 +737,17 @@ fn read_built_package(packages: &std::path::Path, stem: &str) -> Result<Vec<u8>,
 
 /// **Member `name` of package `stem` in `packages`**, or `None` when the package is not there
 /// (a `std` recipe the tree did not build is left out, and its lines are skipped). A package that
-/// is there and lacks the member is refused.
+/// is there and cannot be read, or lacks the member, is refused. Name: provisional (milestone
+/// 909's lane, 2026-12-02 UTC).
 fn package_member(
     packages: &std::path::Path,
     stem: &str,
     name: &str,
 ) -> Result<Option<Vec<u8>>, String> {
-    let Ok(bytes) = read_built_package(packages, stem) else {
+    if !packages.join(format!("{stem}.nifepkg")).exists() {
         return Ok(None);
-    };
+    }
+    let bytes = read_built_package(packages, stem)?;
     let parsed = package_archive::Package::parse(&bytes)
         .map_err(|e| format!("{stem} does not parse: {e:?}"))?;
     parsed
@@ -830,7 +832,7 @@ struct SeededPrograms {
     malformed: Vec<u8>,
     std_grep: Option<Vec<u8>>,
     ripgrep: Option<Vec<u8>>,
-    jig: Option<Vec<u8>>,
+    jig: Vec<u8>,
     std_echo: Option<Vec<u8>>,
 }
 
@@ -863,7 +865,10 @@ impl SeededPrograms {
         let std_echo = package_member(packages, &std_stem, "std_echo")?;
         let fs =
             nifefs::Fs::parse(image).map_err(|e| format!("{archive} does not parse: {e:?}"))?;
-        let jig = fs.read("jig").map(<[u8]>::to_vec);
+        let jig = fs
+            .read("jig")
+            .map(<[u8]>::to_vec)
+            .ok_or_else(|| format!("{archive} carries no `jig`, which every image carries"))?;
         let farm = format!("{architecture}-unknown-nife");
         let ripgrep = read_if_built(&crate::basalt::ripgrep_elf(&farm), "ripgrep")?;
         Ok(Self {
@@ -898,9 +903,7 @@ impl SeededPrograms {
         if let Some(bytes) = &self.std_grep {
             write_seed_file(tree.join(INSTALLED_STD_GREP), bytes)?;
         }
-        if let Some(bytes) = &self.jig {
-            write_seed_file(tree.join(INSTALLED_JIG), bytes)?;
-        }
+        write_seed_file(tree.join(INSTALLED_JIG), &self.jig)?;
         if let Some(bytes) = &self.ripgrep {
             write_seed_file(tree.join(INSTALLED_RIPGREP), bytes)?;
             let said = stage_ripgrep_corpus(tree)?;

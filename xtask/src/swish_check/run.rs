@@ -83,11 +83,9 @@ static COMPOSED: std::sync::OnceLock<bool> = std::sync::OnceLock::new();
 /// **Whether the legs boot a composed image** (`--composed`; milestone 909 (basalt composes the
 /// bootable image from its packages)): the kernel, archive and, on x86_64, boot file that `cargo
 /// xtask base-image <arch> --test` wrote under [`crate::base_image::composed_directory`], rather than the
-/// image this tree's own build packs. Nothing of the image is built here; the disk, its seed and
-/// the package source are, as for every leg, so the run still needs this tree's build state:
-/// `base-image <arch> --test` run in this checkout for the same architecture, last, which writes
-/// the recipe packages the seed reads to `target/packages`. `--release` must match how the image
-/// was composed, because it picks the profile the seed's programs are read from. The flag is a
+/// image this tree's own build packs. Nothing of the image is built here, and the disk's seed
+/// comes from that composition too: the recipe packages its catalog vouches for, which
+/// `base-image` copies to `recipes/` beside the image, and `jig` from its archive. The flag is a
 /// provisional name (milestone 909's lane, 2026-12-02 UTC).
 pub(super) fn composed() -> bool {
     *COMPOSED.get().unwrap_or(&false)
