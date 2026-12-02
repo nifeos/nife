@@ -147,10 +147,10 @@ const E_QUEUE: u8 = 0x04;
 
 /// The virtio steps above are this backend's own, and `entropy_contract` reserves `0x01..=0x0f` for
 /// exactly that. The three steps every backend shares (`STEP_NO_FIRST_BYTES`, `STEP_FIRST_ALL_ZERO`,
-/// `STEP_FIRST_ALL_SAME`) start at `0x10`, and this assert is what keeps a fifth virtio step from silently becoming one
-/// of them: a report word decodes to one step or it decodes to a lie. `Step` has no `const`
-/// accessor, so the bound is the literal `0x10`, the value of `STEP_NO_FIRST_BYTES`.
-const _: () = assert!(E_QUEUE < 0x10);
+/// `STEP_FIRST_ALL_SAME`) start at `0x10`, and this assert is what keeps a fifth virtio step from
+/// silently becoming one of them: a report word decodes to one step or it decodes to a lie. The
+/// bound is read from the report word of `STEP_NO_FIRST_BYTES`, the lowest shared step.
+const _: () = assert!((E_QUEUE as u64) < proto::bring_up_failure(proto::STEP_NO_FIRST_BYTES) & 0xff);
 
 /// Whether a readiness report condemns the source for the rest of the boot: a first draw of
 /// zeros, or of one value repeated. An empty draw is not condemned, since a source that answered
