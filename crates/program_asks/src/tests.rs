@@ -168,10 +168,10 @@ fn a_program_built_for_another_machine_still_has_its_note_read() {
         static_elf::MACHINE_X86_64
     };
     bytes[18..20].copy_from_slice(&foreign.to_le_bytes());
-    assert_eq!(
-        static_elf::Elf::parse(&bytes).err(),
-        Some(static_elf::Error::WrongMachine)
-    );
+    assert!(matches!(
+        static_elf::Elf::parse(&bytes),
+        Err(static_elf::Error::WrongMachine { .. })
+    ));
     let p = package_archive::Program {
         name: "abroad",
         bytes: &bytes,
