@@ -257,7 +257,7 @@ fn the_iommu_stops_a_direct_escape(declining: bool) {
 /// Name: provisional, minted 2026-12-02 (UTC) by lane/1068-x86-64-message-window-by-dma.
 #[cfg(target_arch = "x86_64")]
 #[test_case]
-fn a_direct_driver_that_aims_its_dma_at_the_message_window_raises_no_unowned_vector() {
+fn a_direct_driver_that_aims_its_device_at_the_message_window_raises_no_unowned_vector() {
     use crate::arch::exceptions::device_vector_arrivals;
     use crate::arch::interrupt_controller::msi_vector_requester;
     if crate::arch::iommu::interrupt_remapping_enabled() != Some(true) {
@@ -294,7 +294,7 @@ fn a_direct_driver_that_aims_its_dma_at_the_message_window_raises_no_unowned_vec
     }
     while crate::iommu::take_fault().is_some() {}
     the_direct_driver_gives_its_line_back(line);
-    let guest = core::arch::x86_64::__cpuid(1).ecx & 1 << 31 != 0;
+    let guest = crate::arch::isa::get().under_hypervisor;
     if guest && forged != 0 {
         crate::println!(
             "    this guest's IOMMU model delivered {forged} messages the disk wrote to other \

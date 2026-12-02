@@ -21,9 +21,7 @@
 //! - At enable, a stale cached entry can be used until the invalidations run (section 2.3.1 enables
 //!   the unit before any command can be fetched).
 //! - No fault interrupt exists; only tests drain the log. QEMU logs no refused interrupt at all.
-//! - QEMU looks a device's DMA write to the message window up in the IO APIC's table, not the
-//!   device's (`amdvi_mem_ir_write` takes its unspecified attributes as the IO APIC), so the
-//!   per-device table is proved for DMA-borne messages only on bare metal.
+//! - QEMU takes a device's DMA write to the message window as the IO APIC's (`amdvi_mem_ir_write`).
 //! - Under QEMU 11.1.2 a remapped IO APIC line arrives edge-triggered (QEMU sets `trigger_mode`
 //!   0), and nothing writes the IO APIC's EOI register. Silicon is unread, and a MADT override can
 //!   make a legacy line level-triggered there, which would then deliver once.
