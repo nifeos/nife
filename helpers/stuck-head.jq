@@ -9,7 +9,9 @@
 # same ten-minute test applies. Without `--arg since` there is nothing to say (a group whose
 # workflows have not been created yet is not stuck). 2026-12-02 UTC: nife's queue stood still from
 # 17:14 to 21:06 because two group commits had no check runs at all (lost in a GitHub incident), and
-# nothing was failing or pending, so nothing noticed.
+# nothing was failing or pending, so nothing noticed. The group commit's date is the entry's
+# `enqueuedAt`, not when the group was built, so the caller confirms the group is still empty a
+# minute later before it acts on a no-run verdict.
 # The age test and the cause are helpers/needs-maintainer.jq's (`nm_stuck_head`); this file must not
 # call `gh`, so the selftest can feed it the recorded response for #1824's group.
 #
@@ -18,9 +20,12 @@
 # 29 minutes to finish, but GitHub merges or ejects it within 0.2 to 0.6 minutes of the last run
 # completing (four merges measured 2026-10-07, see nifeos/record:notes/queue-ejection.md).
 
-.workflow_runs as $r
-| if ($r | length) == 0 then
-    ($ARGS.named.since // "" | select(. != "")) | { completedAt: ., runs: [], noRuns: true }
+# An error body ({"message": ...}) has no `workflow_runs` array and says nothing about the group.
+(.total_count == 0) as $none
+| (.workflow_runs | if type == "array" then . else null end) as $r
+| if $r == null then empty
+  elif ($r | length) == 0 then
+    (if $none then ($ARGS.named.since // "" | select(. != "")) | { completedAt: ., runs: [], noRuns: true } else empty end)
   elif ($r | all(.status == "completed")) then
     { completedAt: ($r | map(.updated_at) | max),
       runs: ($r | map({ id, name, conclusion, attempt: .run_attempt, url: .html_url })) }

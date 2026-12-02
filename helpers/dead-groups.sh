@@ -8,8 +8,7 @@
 # and the queue is read again just before each cancel, because a group can be made between the
 # listing and the cancel. Anything unreadable (the queue, the ref) cancels nothing.
 #
-# Needs from the caller: REPO ("owner/name"), ME, the function `w` (a write that honors
-# --dry-run), DEAD_GROUPS_JQ (the path of dead-groups.jq), `gh` and `jq`.
+# Needs from the caller: REPO ("owner/name"), ME, `dry` (non-empty for a dry run), DEAD_GROUPS_JQ (the path of dead-groups.jq), `gh` and `jq`.
 # Prints "<ME>: CANCELLED run <id> (<branch>, ...)" for each one.
 
 # One head commit oid per line, for every entry of main's queue; nonzero when the queue is unreadable.
@@ -18,12 +17,24 @@ queue_head_commits() {
 		--jq '.data.repository | if . == null then error("no repository") else (.mergeQueue.entries.nodes // [])[] | .headCommit.oid // empty end' 2>/dev/null
 }
 
+# The App's token cannot cancel a run (it has no actions scope); the drain's own token can, the one
+# rerun_run uses. Never echoes the token, and never sets an empty one.
+dg_cancel() {
+	if [ -n "$dry" ]; then
+		echo "$ME: (dry run) would cancel run $1"
+	elif [ -n "$MERGE_DRAIN_RERUN_TOKEN" ]; then
+		GH_TOKEN="$MERGE_DRAIN_RERUN_TOKEN" gh api -X POST "repos/$REPO/actions/runs/$1/cancel" >/dev/null 2>&1
+	else
+		gh api -X POST "repos/$REPO/actions/runs/$1/cancel" >/dev/null 2>&1
+	fi
+}
+
 cancel_dead_group_runs() {
 	dg_heads="$(queue_head_commits)" || return 0
 	dg_json="$(printf '%s\n' "$dg_heads" | jq -R -s -c 'split("\n") | map(select(. != ""))')" || return 0
 	dg_list="$(
 		for dg_status in queued in_progress; do
-			gh api "repos/$REPO/actions/runs?event=merge_group&status=$dg_status&per_page=100" 2>/dev/null || exit 1
+			gh api "repos/$REPO/actions/runs?event=merge_group&status=$dg_status&per_page=100" 2>/dev/null
 		done | jq -s -r --argjson heads "$dg_json" -f "$DEAD_GROUPS_JQ"
 	)" || return 0
 	[ -n "$dg_list" ] || return 0
@@ -31,14 +42,14 @@ cancel_dead_group_runs() {
 		# Re-read the queue: a group made since the listing is live.
 		dg_now="$(queue_head_commits)" || continue
 		printf '%s\n' "$dg_now" | grep -qx "$dg_sha" && continue
-		# The ref: gone means the queue deleted it with the group. Any other failure cancels nothing.
-		if dg_out="$(gh api "repos/$REPO/git/ref/heads/$dg_branch" 2>&1)"; then
-			continue
+		# The ref: gone means the queue deleted it with the group; a ref at another commit is a later
+		# group that reused the name. Any other failure cancels nothing.
+		if dg_ref="$(gh api "repos/$REPO/git/ref/heads/$dg_branch" --jq .object.sha 2>&1)"; then
+			[ "$dg_ref" = "$dg_sha" ] && continue
+		else
+			case "$dg_ref" in *"HTTP 404"*) ;; *) continue ;; esac
 		fi
-		case "$dg_out" in *"HTTP 404"*) ;; *) continue ;; esac
-		# The App's token cannot cancel a run (it has no actions scope); the drain's own token can,
-		# the one rerun_run uses.
-		if w env GH_TOKEN="${MERGE_DRAIN_RERUN_TOKEN:-${GH_TOKEN:-}}" gh api -X POST "repos/$REPO/actions/runs/$dg_id/cancel"; then
+		if dg_cancel "$dg_id"; then
 			echo "$ME: CANCELLED run $dg_id ($dg_branch, head $dg_sha is no queue entry's group and its ref is gone)"
 		else
 			echo "$ME: run $dg_id of a dead merge group ($dg_branch) could not be cancelled"

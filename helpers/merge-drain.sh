@@ -338,6 +338,16 @@ rerun_run() {
 	fi
 }
 
+# Is this queue entry's merge group still without a workflow run or a check run a minute later, and
+# still the entry's group? The group commit's date is the entry's `enqueuedAt`, so it cannot say
+# when the group was built; a group made a few seconds ago has no runs yet and is not stuck.
+group_still_empty() {
+	sleep "${MERGE_DRAIN_CONFIRM_SECONDS:-60}"
+	queue_head_commits | grep -qx "$1" || return 1
+	[ "$(gh api "repos/$REPO/actions/runs?head_sha=$1&event=merge_group&per_page=1" --jq .total_count 2>/dev/null)" = 0 ] || return 1
+	[ "$(gh api "repos/$REPO/commits/$1/check-runs?per_page=1" --jq .total_count 2>/dev/null)" = 0 ]
+}
+
 # The candidates: eligible, BLOCKED, nothing still running, and a CANCELLED check at the head. The
 # rollup is the cheap filter, so the runs API is asked only for a pull request in this shape.
 rerun_cancelled_duplicates() {
@@ -433,7 +443,10 @@ group_runs() {
 # and re-enqueue it by hand. calef ruled that the drain does that itself, for that case only, and
 # only the first time: a second stall of the same pull request gets `needs-maintainer` and no
 # re-queue (the decision in helpers/needs-maintainer.jq reads its own earlier marker comment).
-# THIS IS A FOOT GUN TO EXTEND. Do not add a second caller or a second cause that re-queues; the
+# 2026-12-02 UTC, at the coordinator's request after a four-hour stall: the same function also
+# serves a merge group that has no run at all (`noRuns`, helpers/stuck-head.jq), confirmed twice a
+# minute apart, one entry per pass. It is still one caller; the cause is the same name.
+# THIS IS A FOOT GUN TO EXTEND. Do not add a second caller or a third cause that re-queues; the
 # selftest (section 5) cuts this function out before it forbids every other arm and enqueue, and
 # requires exactly one caller. The App's token can do it: `dequeue_held` already dequeues under
 # the same `pull-requests: write`, and `enqueuePullRequest` reached GitHub's eligibility logic
@@ -710,7 +723,7 @@ The drain already reran the workflow that owns them once, or none owns them, so 
 		completed=$(printf '%s' "$c" | jq -r '.completed')
 		runlist=$(printf '%s' "$c" | jq -r '.runs | map("- \(.name) (run \(.id)): \(.conclusion), attempt \(.attempt), \(.url)") | join("\n")')
 		[ "$(printf '%s' "$c" | jq -r '.noRuns')" = true ] && runlist="(none: the merge group has no workflow run and no check run at all, so its checks were never started. The remedy is to dequeue the entry and enqueue it again.)"
-		what="STUCK AT POSITION $position OF THE MERGE QUEUE, AND RE-QUEUED. The entry was enqueued at $enqueued and still read \`AWAITING_CHECKS\`, yet every workflow run of its merge group (\`$group\`, head \`$head\`) had finished by $completed, more than 10 minutes before. GitHub merges or ejects a finished group within a minute, so a required check never posted and nothing would move it, with everything behind it waiting (#1824, 2026-10-07). The group's runs:
+		what="STUCK AT POSITION $position OF THE MERGE QUEUE, AND RE-QUEUED. The entry was enqueued at $enqueued and still read \`AWAITING_CHECKS\`, yet its merge group (\`$group\`, head \`$head\`) was quiet: every workflow run had finished by $completed, or it had none, more than 10 minutes before. GitHub merges or ejects a finished group within a minute, so a required check never posted and nothing would move it, with everything behind it waiting (#1824, 2026-10-07). The group's runs:
 
 $runlist
 
@@ -725,7 +738,7 @@ ${REQUEUE_RESULT:-The drain dequeued it and enqueued it again at the back, which
 		id=$(printf '%s' "$c" | jq -r '.id')
 		runlist=$(printf '%s' "$c" | jq -r '.runs | map("- \(.name) (run \(.id)): \(.conclusion), attempt \(.attempt), \(.url)") | join("\n")')
 		[ "$(printf '%s' "$c" | jq -r '.noRuns')" = true ] && runlist="(none: the merge group has no workflow run and no check run at all, so its checks were never started. Dequeue the entry and enqueue it again.)"
-		what="STUCK AT POSITION $position OF THE MERGE QUEUE, A SECOND TIME. The entry was enqueued at $enqueued and still reads \`AWAITING_CHECKS\`, yet every workflow run of its merge group (\`$group\`, head \`$head\`) finished by $completed. The drain already re-queued this pull request once and does not do it twice, so a repeat is not a flake: suspect the pull request or a required check. The group's runs:
+		what="STUCK AT POSITION $position OF THE MERGE QUEUE, A SECOND TIME. The entry was enqueued at $enqueued and still reads \`AWAITING_CHECKS\`, yet its merge group (\`$group\`, head \`$head\`) was quiet: every workflow run finished by $completed, or it had none. The drain already re-queued this pull request once and does not do it twice, so a repeat is not a flake: suspect the pull request or a required check. The group's runs:
 
 $runlist
 
@@ -866,6 +879,7 @@ needs_maintainer() {
 	# into the entry as `stuckHead` (the `stuck-head` cause). One API call per such entry; the age
 	# test is the decision's.
 	stuck='{}'
+	noruns_seen=""
 	for row in $(printf '%s' "$resp" | jq -r '.data.repository.mergeQueue.entries.nodes[]?
 			| select(.state == "AWAITING_CHECKS" and .headCommit.oid != null) | "\(.position):\(.headCommit.oid)"'); do
 		pos=${row%%:*}
@@ -875,6 +889,13 @@ needs_maintainer() {
 		sh_=$(gh api "repos/$REPO/actions/runs?head_sha=$group&event=merge_group&per_page=100" 2>/dev/null |
 			jq -c --arg since "$since" -f "$STUCK_JQ" 2>/dev/null) || sh_=""
 		[ -n "$sh_" ] || continue
+		if [ "$(printf '%s' "$sh_" | jq -r '.noRuns // false')" = true ]; then
+			# One no-run entry per pass, the frontmost: re-queueing it rebuilds every group behind it,
+			# which would make this one's verdict stale (the dequeue rule, maintainer skill).
+			[ -z "$noruns_seen" ] || continue
+			group_still_empty "$group" || continue
+			noruns_seen=1
+		fi
 		stuck=$(printf '%s' "$stuck" | jq -c --arg p "$pos" --argjson v "$sh_" '. + {($p): $v}')
 	done
 	resp=$(printf '%s' "$resp" | jq -c --argjson s "$stuck" \
@@ -906,7 +927,7 @@ needs_maintainer() {
 				qid=$(printf '%s' "$rec" | jq -r '.causes[] | select(.cause == "stuck-head-requeue") | .id')
 				if requeue_stuck_head "$num" "$qid"; then
 					REQUEUE_RESULT=""
-					echo "$ME: REQUEUED #$num (its merge group finished and the queue never acted)"
+					echo "$ME: REQUEUED #$num (its merge group finished or never started, and the queue never acted)"
 				else
 					REQUEUE_RESULT="The drain tried to dequeue and enqueue it again and could not, so a maintainer must."
 					echo "$ME: #$num is stuck at the head and could not be re-queued"

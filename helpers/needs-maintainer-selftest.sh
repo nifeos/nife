@@ -263,12 +263,17 @@ fi
 # 2f'. A merge group with no workflow run at all (nife, 2026-12-02 UTC: two group commits lost their
 #     checks in a GitHub incident and the queue stood still for four hours). The verdict comes from
 #     the group commit's date, and only when the caller gives one.
-nr='{"workflow_runs":[]}'
+nr='{"total_count":0,"workflow_runs":[]}'
 expect "stuck-head.jq did not report a group with no runs, given its commit date" \
 	"$(printf '%s' "$nr" | jq -c --arg since 2026-12-02T17:14:00Z -f "$here/stuck-head.jq")" \
 	'{"completedAt":"2026-12-02T17:14:00Z","runs":[],"noRuns":true}'
 expect "stuck-head.jq reported a group with no runs and no commit date" \
 	"$(printf '%s' "$nr" | jq -c --arg since "" -f "$here/stuck-head.jq")$(printf '%s' "$nr" | jq -c -f "$here/stuck-head.jq")" ""
+# An API error body is not an empty group: a rate limit would otherwise re-queue every old entry.
+expect "stuck-head.jq read an error body as a group with no runs" \
+	"$(printf '%s' '{"message":"API rate limit exceeded"}' | jq -c --arg since 2026-12-02T17:14:00Z -f "$here/stuck-head.jq")" ""
+expect "stuck-head.jq read a listing that omits workflow_runs as a group with no runs" \
+	"$(printf '%s' '{"total_count":0}' | jq -c --arg since 2026-12-02T17:14:00Z -f "$here/stuck-head.jq")" ""
 expect "stuck-head.jq reported an unfinished group because of its commit date" \
 	"$(jq '.workflow_runs[0].status = "in_progress"' "$fx/stuck-head-runs-1824.json" | jq -c --arg since 2026-12-02T17:14:00Z -f "$here/stuck-head.jq")" ""
 nr_fx=$(mktemp)
