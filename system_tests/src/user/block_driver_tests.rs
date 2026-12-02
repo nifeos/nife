@@ -255,13 +255,10 @@ fn the_iommu_stops_a_direct_escape(declining: bool) {
 /// does.
 ///
 /// QEMU 11.1.2 checks neither unit's requester id on a device's DMA write to the window (the BUGS
-/// sections of `kernel/src/arch/x86_64/iommu.rs` and `amd_vi.rs`): `vtd_mem_ir_write` takes the
-/// write's unspecified attributes as no source id, so `vtd_irte_get` skips the entry's source
-/// check and the write reaches every present entry, and `amdvi_mem_ir_write` takes it as the IO
-/// APIC's and delivers nothing. So under a hypervisor a message on another requester's vector is
-/// printed and the test skipped. The device is a virtio disk, which exists only under a
-/// hypervisor, so the assertion that no other vector rises runs nowhere today: the bare-metal half
-/// of step 5 waits on a role that drives a real DMA device the same way.
+/// sections of `kernel/src/arch/x86_64/iommu.rs` and `amd_vi.rs`), so under a hypervisor a message
+/// on another requester's vector is printed and the test skipped. A virtio disk exists only under
+/// a hypervisor, so the assertion that no other vector rises runs nowhere today: the bare-metal
+/// half of step 5 waits on a role that drives a real DMA device the same way.
 ///
 /// Falsification: attested 2026-12-02. For the positive control only: with the role's message
 /// descriptor aimed back into its DMA region, so no message is written, it fails on VT-d under
