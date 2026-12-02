@@ -242,7 +242,16 @@ def test_repository_follows_the_checkout(mod):
         with contextlib.redirect_stderr(io.StringIO()):
             assert mod.main(["check", "--pr", "297"]) == 2
         assert seen and seen[0][:4] == ["pr", "view", "-R", "nifeos/record"], seen
+        seen.clear()
+        with contextlib.redirect_stderr(io.StringIO()):
+            mod.main(["check"])
+        assert seen and seen[0][:3] == ["pr", "view", "--json"], seen  # no number: no -R
+        os.environ["GH_REPO"] = "github.com/nifeos/nife"  # host-qualified: ignored, origin used
+        assert mod.default_repo() == "nifeos/record"
+        del os.environ["GH_REPO"]
         mod.subprocess.run = fake_run(None)
+        with contextlib.redirect_stderr(io.StringIO()):
+            assert mod.main(["check", "--advisory"]) == 0
         err = io.StringIO()
         with contextlib.redirect_stderr(err):
             assert mod.main(["check", "--pr", "297"]) == 2

@@ -40,7 +40,6 @@ import sys
 import tempfile
 
 
-
 def default_repo():
     """The repository of the current checkout: `GH_REPO`, else the `origin` remote; None when neither names one.
 
@@ -48,7 +47,7 @@ def default_repo():
     repository (nifeos/record#297 was read as nife's merged #297, and the check stood down).
     """
     named = os.environ.get("GH_REPO", "")
-    if named:
+    if re.fullmatch(r"[A-Za-z0-9._-]+/[A-Za-z0-9._-]+", named):
         return named
     out = subprocess.run(["git", "remote", "get-url", "origin"], capture_output=True, text=True)
     url = out.stdout.strip() if out.returncode == 0 else ""
@@ -210,7 +209,8 @@ def cmd_check(args):
         number = args.pr
         head = args.head
         if number is None or head is None:
-            which = ["-R", args.repo] + ([str(number)] if number else []) if args.repo else \
+            # `gh` takes -R only with a number; with none it reads the current branch.
+            which = ["-R", args.repo, str(number)] if number and args.repo else \
                 ([str(number)] if number else [])
             view = gh_json(["pr", "view"] + which + ["--json", "number,headRefOid,state,isDraft"])
             if view.get("state") != "OPEN":
