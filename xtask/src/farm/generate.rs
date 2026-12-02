@@ -105,9 +105,31 @@ pub(super) fn std_generate_modules() -> bool {
     true
 }
 
+/// The modules a copied crate root names that std has no use for: each is copied empty, so its file
+/// is not read. `start_conventions` is `file_system_contract`'s caretaker start conventions, whose
+/// modules are nested out of line and name their own crate, neither of which a copy can carry.
+const MODULES_LEFT_OUT: [&str; 1] = ["start_conventions"];
+
+/// `body` with each column-0 `pub mod x;` of [`MODULES_LEFT_OUT`] made an empty inline module, so
+/// the doc comment above it still has an item. The names are provisional.
+pub(super) fn empty_modules_left_out(body: &str) -> String {
+    MODULES_LEFT_OUT.iter().fold(body.to_string(), |body, name| {
+        body.lines()
+            .map(|line| {
+                if line == format!("pub mod {name};") {
+                    format!("pub mod {name} {{}}")
+                } else {
+                    line.to_string()
+                }
+            })
+            .collect::<Vec<_>>()
+            .join("\n")
+    })
+}
+
 /// One copied file's text as std takes it, before the doc-example strip: `text`, read from `src`,
 /// without its crate-level inner attributes and its trailing `#[cfg(test)]` module, with each
-/// column-0 `pub mod x;` inlined. Refuses a file whose `pub mod` file cannot be read, and one that
+/// column-0 `pub mod x;` inlined, or emptied when it is one of [`MODULES_LEFT_OUT`]. Refuses a file whose `pub mod` file cannot be read, and one that
 /// still names a source file the copy leaves behind ([`references_left_behind`]).
 pub(super) fn copied_body(src: &Path, text: &str) -> Result<String, String> {
     let mut body: String = text
@@ -118,6 +140,7 @@ pub(super) fn copied_body(src: &Path, text: &str) -> Result<String, String> {
     if let Some(idx) = body.find("\n#[cfg(test)]\nmod tests") {
         body.truncate(idx);
     }
+    let body = empty_modules_left_out(&body);
     let modules = out_of_line_modules(src, &body);
     let body = inline_modules(&body, |name| {
         let (_, path) = modules.iter().find(|(n, _)| n == name)?;

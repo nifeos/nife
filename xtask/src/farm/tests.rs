@@ -194,6 +194,17 @@ fn an_out_of_line_module_is_inlined_as_it_was_written_inline() {
     assert!(inline_modules("pub mod gone;", |_| None).is_err());
 }
 
+/// A module std has no use for is copied empty, whatever is around it, and no other line changes.
+#[test]
+fn a_module_left_out_is_copied_empty() {
+    assert_eq!(
+        empty_modules_left_out("/// Docs.\npub mod start_conventions;\npub mod error;"),
+        "/// Docs.\npub mod start_conventions {}\npub mod error;"
+    );
+    let unchanged = "    pub mod start_conventions;\npub mod start_conventions_two;";
+    assert_eq!(empty_modules_left_out(unchanged), unchanged);
+}
+
 /// A copied crate that has left the tree resolves to Cargo's checkout of its pin, read from the
 /// package's `manifest_path`, and is stamped under a name that does not say where that checkout
 /// is. A crate still in the tree resolves to `crates/<name>` and keeps its tree-relative name, so

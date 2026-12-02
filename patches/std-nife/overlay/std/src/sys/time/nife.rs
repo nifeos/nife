@@ -123,14 +123,13 @@ impl SystemTime {
             )
         };
         let r = page.read();
-        if !clockproto::state::is_known(r.state) {
+        let Some(nanos) = r.wall_nanoseconds(monotonic_nanos()) else {
             panic!(
                 "SystemTime::now() on nife: the machine does not know what time it is (no \
                  RTC, or an RTC reading outside the sanity window). Reporting 1970 instead would \
                  be the lie this refusal exists to replace (DECISIONS §42, §43)."
             );
-        }
-        let nanos = clockproto::wall_nanoseconds(r.offset_nanoseconds, monotonic_nanos());
+        };
         SystemTime(Duration::new(
             nanos / clockproto::NANOSECONDS_PER_SECOND,
             (nanos % clockproto::NANOSECONDS_PER_SECOND) as u32,

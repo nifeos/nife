@@ -150,7 +150,7 @@ fn name_at(off: usize, len: usize, buf: &mut [u8; grant::MAXIMUM_NAME_BYTES]) ->
 /// installed in `table`, and closed again when the table is full.
 fn forward_one(
     table: &mut Table,
-    v: verb::Verb,
+    v: &verb::Verb,
     code: file_system::Operation,
     server_handle: u64,
     n: u64,
