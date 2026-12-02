@@ -68,9 +68,9 @@
 <path class="seg s0" d="M567.5,324.0 V173.7 Q567.5,169.7 571.5,169.7 H593.3 Q597.3,169.7 597.3,173.7 V324.0 Z"><title>2026W48, falsification on record: 232</title></path>
 <text class="mut" x="582.4" y="342" font-size="10" text-anchor="middle">2026W48</text>
 <text class="fg val" x="582.4" y="164.7" font-size="10" text-anchor="middle">232</text>
-<path class="seg s0" d="M612.6,324.0 V172.4 Q612.6,168.4 616.6,168.4 H638.3 Q642.3,168.4 642.3,172.4 V324.0 Z"><title>2026W49, falsification on record: 234</title></path>
+<path class="seg s0" d="M612.6,324.0 V171.1 Q612.6,167.1 616.6,167.1 H638.3 Q642.3,167.1 642.3,171.1 V324.0 Z"><title>2026W49, falsification on record: 236</title></path>
 <text class="mut" x="627.5" y="342" font-size="10" text-anchor="middle">2026W49</text>
-<text class="fg val" x="627.5" y="163.4" font-size="10" text-anchor="middle">234</text>
+<text class="fg val" x="627.5" y="162.1" font-size="10" text-anchor="middle">236</text>
 <rect class="s2" x="672" y="64" width="11" height="11" rx="2"/>
 <text class="fg" y="74" font-size="11"><tspan x="689" dy="0">unfalsified</tspan></text>
 <rect class="s1" x="672" y="83" width="11" height="11" rx="2"/>
