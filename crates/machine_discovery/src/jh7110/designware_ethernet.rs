@@ -11,7 +11,7 @@
 //! The shape follows OpenBSD's `if_dwqe_fdt.c` (`dwqe_fdt_attach`, `dwqe_setup_jh7110`), read for
 //! facts: the controller's address picks the port, the `phy-mode` picks the interface select, the
 //! physical layer device's node supplies its delays. The board's U-Boot hands over **the vendor's
-//! own tree**, not mainline Linux's, and the two spell the controller differently (vendor
+//! own tree**, not the mainline device tree, and the two spell the controller differently (vendor
 //! compatible, physical layer device as register values, interface select in board code). Both
 //! are read here, and their shared facts agree. A constant copied from a source spells out what
 //! the source abbreviates, and the source's spelling, `JH7110_` prefix included, is in its

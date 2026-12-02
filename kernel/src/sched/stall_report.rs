@@ -64,7 +64,7 @@ enum Stall {
 
 /// **Check this core for a runnable thread it has not run**, and report one held past the limit.
 ///
-/// Context: interrupt context, from [`on_tick`], on the owning core.
+/// Runs in interrupt context, from [`on_tick`], on the owning core.
 #[inline(never)]
 pub(super) fn tick() {
     let id = cpu::id();
@@ -140,7 +140,7 @@ fn report(id: usize, stall: Stall) {
 /// Print each thread in core `id`'s inbox and the core that placed it there, which owed the
 /// reschedule. The trace ring's `PlaceRemote` record of it has long since wrapped.
 ///
-/// Context: takes `IPC_TABLES`, then core `id`'s inbox lock, `place_on`'s order.
+/// Takes `IPC_TABLES`, then core `id`'s inbox lock, `place_on`'s order.
 fn name_stranded(id: usize) {
     let guard = IPC_TABLES.lock();
     if guard.is_none() {

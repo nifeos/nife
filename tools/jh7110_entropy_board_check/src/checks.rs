@@ -189,7 +189,6 @@ fn outcome_name(outcome: &GenerationOutcome) -> &'static str {
         GenerationOutcome::NotReady => "not_ready",
         GenerationOutcome::Unseeded => "unseeded",
         GenerationOutcome::WrongOutputWidth => "wrong_output_width",
-        // An outcome a later crate adds: named generically until this tool learns it.
         _ => "unknown",
     }
 }

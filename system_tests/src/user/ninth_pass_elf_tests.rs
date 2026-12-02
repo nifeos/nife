@@ -82,11 +82,13 @@ fn a_benign_first_segment_does_not_smuggle_a_writable_executable_second() {
         static_elf::READABLE | static_elf::WRITABLE | static_elf::EXECUTABLE,
     );
 
-    assert_eq!(
-        load(&image, 0, &[]).err(),
-        Some(LoadError::NotLoadable(
-            static_elf::Error::WritableAndExecutable
-        )),
+    assert!(
+        matches!(
+            load(&image, 0, &[]),
+            Err(LoadError::NotLoadable(
+                static_elf::Error::WritableAndExecutable { .. }
+            ))
+        ),
         "a second, writable-executable segment loaded behind a benign first one: the W^X check \
          did not reach every segment",
     );

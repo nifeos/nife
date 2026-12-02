@@ -8,28 +8,35 @@
 use device_tree_blob::{DeviceTreeBlob, Error, Region};
 use jh7110_entropy::COMPATIBLES;
 
-/// The JH7110 TRNG as the tree describes it: what [`discover`] reads from the one node whose
-/// `compatible` matched, so an unrelated node under the other spelling never contributes.
+/// **Where the tree puts the TRNG**: its register window, its interrupt line if the tree gives
+/// one, which spelling matched, and what `status` says. [`discover`] fills it in, reading every
+/// property from the one node whose `compatible` matched.
 ///
-/// Name: provisional, minted 2026-12-02 (UTC) by lane pin-bsd-rederive-crates, keeping the name the
-/// type had in `jh7110_entropy`, whose API no longer takes or returns it. calef has not named it.
+/// Name: provisional, minted 2026-12-02 (UTC) by lane pin-jh7110-entropy-pre-3, after the
+/// `Discovered` of `designware_ethernet` here and of the `jh7110_watchdog` crate. calef has not
+/// named it.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct Discovered {
     /// Physical base address of the register window (`reg`'s address cell).
     #[doc(alias = "reg")]
     pub registers_physical_address: u64,
-    /// Size of the register window in bytes (`reg`'s size cell).
+    /// Size of the register window in bytes (`reg`'s size cell). The binding's example claims
+    /// `0x4000`; `jh7110_entropy::registers` uses only the low `0x68` of it.
     #[doc(alias = "reg")]
     pub registers_bytes: u64,
-    /// The platform-level interrupt controller's line, if the tree names one. `None` is not an
-    /// error: a tree with `reg` but no `interrupts` still names a device a polling driver can use.
+    /// The PLIC interrupt line, if the tree names one. `None` is not an error: a tree with `reg`
+    /// but no `interrupts` still names a real device, one a poll-only driver can still use.
     #[doc(alias = "interrupts")]
     pub interrupt_line: Option<u32>,
-    /// Which `compatible` matched, one of [`COMPATIBLES`]. The spelling says which firmware's tree
-    /// is in hand: the vendor U-Boot's control tree, or the mainline one.
+    /// Which `compatible` string matched, one of [`COMPATIBLES`]. The two spellings say which
+    /// firmware's tree is in hand: the vendor U-Boot's control tree, or something fuller.
     pub compatible: &'static [u8],
-    /// Whether the node's `status` is `okay` or absent. A caller reports this and need not act on
-    /// it: the vendor control tree marks the TRNG disabled because U-Boot has no driver for it.
+    /// What the node's `status` property says, decoded by `jh7110_entropy::is_status_okay`: may
+    /// this device be used?
+    ///
+    /// **A caller reports this and need not act on it.** The vendor control tree marks the TRNG
+    /// disabled because U-Boot has no driver for it, so the caller decides. A node the firmware
+    /// calls disabled is the first suspect when the window reads all zeros.
     pub status_okay: bool,
 }
 

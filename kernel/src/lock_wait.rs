@@ -63,9 +63,8 @@ fn bump(counter: &AtomicU64, by: u64) {
 
 /// Count one contended acquisition of a lock of `rank` that spun for `ticks`.
 ///
-/// Context: `InterruptSafeMutualExclusionLock::lock`, after the contended lock is taken; interrupts masked, that
-/// lock
-/// held.
+/// Runs in `InterruptSafeMutualExclusionLock::lock`, after the contended lock is taken, with
+/// interrupts masked and that lock held.
 pub(crate) fn contended(rank: u32, ticks: u64) {
     if !ARMED.load(Ordering::Relaxed) {
         return;
@@ -97,14 +96,14 @@ pub(crate) fn enter_current_capability() {
 
 /// End `current_capability`'s mark: it holds its lock now.
 ///
-/// Context: holding the running thread's capability-table lock, when it has a table.
+/// Runs holding the running thread's capability-table lock, when it has a table.
 pub(crate) fn leave_current_capability() {
     here().in_current_capability.store(false, Ordering::Relaxed);
 }
 
 /// Count one reap whose kernel-stack free took `ticks`.
 ///
-/// Context: `sched::reap_switched_out`, with no lock held.
+/// Runs from `sched::process::reap_corpse`, with no lock held.
 pub(crate) fn stack_freed(ticks: u64) {
     if !ARMED.load(Ordering::Relaxed) {
         return;
@@ -116,7 +115,7 @@ pub(crate) fn stack_freed(ticks: u64) {
 
 /// Count `ticks` of the reaper's final critical section, removing the thread.
 ///
-/// Context: `sched::reap_switched_out`, holding `IPC_TABLES`.
+/// Runs from `sched::process::reap_corpse`, holding `IPC_TABLES`.
 pub(crate) fn reaped(ticks: u64) {
     if !ARMED.load(Ordering::Relaxed) {
         return;

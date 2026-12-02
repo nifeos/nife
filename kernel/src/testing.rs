@@ -1144,6 +1144,14 @@ pub fn runner(tests: &[&dyn Testable]) {
             tests.len()
         );
     }
+    // Where `boot.s` drew the direct map, so a failing run's log shows the slot it ran with. Every
+    // test boot comes through here, the system-test image's too, filtered or not; only a test
+    // image prints it, since the place is what the draw keeps secret.
+    #[cfg(target_arch = "x86_64")]
+    println!(
+        "direct map at PML4 slot {} this run",
+        (crate::arch::mmu::direct_map_base() >> 39) & 0x1ff
+    );
     println!();
 
     // A filter that selects nothing fails the run: "ok. 0 passed" for a typo would prove nothing.
