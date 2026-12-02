@@ -297,7 +297,7 @@ fn a_direct_driver_that_aims_its_device_at_the_message_window_raises_no_unowned_
     let guest = crate::arch::isa::get().under_hypervisor;
     if guest && forged != 0 {
         crate::println!(
-            "    this guest's IOMMU model delivered {forged} messages the disk wrote to other \
+            "    this guest's IOMMU model delivered {forged} of the disk's messages to other \
              requesters' vectors: it does not check the requester id of a DMA write to the \
              message window; bare metal does (nifeos/record:notes/iommu/interrupt-remapping.md)"
         );
@@ -306,8 +306,8 @@ fn a_direct_driver_that_aims_its_device_at_the_message_window_raises_no_unowned_
     assert_eq!(
         forged,
         0,
-        "the disk ({requester:#06x}) raised {forged} messages on vectors other requesters own, the \
-         first on {:#x}: interrupt remapping does not confine a direct driver's DMA",
+        "the disk ({requester:#06x}) raised {forged} message(s) on vectors other requesters own, \
+         the first on {:#x}: interrupt remapping does not confine a direct driver's DMA",
         first.unwrap_or(0),
     );
 }
