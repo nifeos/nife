@@ -28,13 +28,13 @@ pub(crate) fn print_summary() {
         );
     } else {
         crate::println!(
-            "  mmu              : fine W^X 4-level map installed (cr3 {:#x}), image {:#x}, direct map {:#x}",
+            "  mmu              : fine W^X 4-level map installed (cr3 {:#x}), image {:#x}",
             current_root(),
             KERNEL_VA_BASE,
-            direct_map_base(),
         );
-        // Where the direct map landed this boot, and what drew it: the counter alone is a weak
-        // draw, said aloud rather than left for a reader of boot.s to find.
+        // What drew the direct map's place, not the place: every line here reaches the kernel
+        // ring, which the log service reads, and the base is what the draw keeps secret. The
+        // counter alone is a weak draw, said aloud rather than left for a reader of boot.s to find.
         crate::println!(
             "                  : direct map placed at boot, one of {} starts ({})",
             DIRECT_MAP_START_CHOICES,

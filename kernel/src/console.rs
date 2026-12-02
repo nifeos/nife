@@ -198,7 +198,10 @@ pub(crate) fn print_summary() {
     crate::println!();
     match screen {
         Some((pixels, len)) => crate::println!(
-            "                  : and a screen, {len} bytes of framebuffer at {pixels:#018x}",
+            // The physical address: on x86_64 the virtual one is in the direct map, whose
+            // drawn base the kernel ring would hand to the log service.
+            "                  : and a screen, {len} bytes of framebuffer at physical {:#018x}",
+            crate::arch::mmu::virt_to_phys(pixels as u64),
         ),
         None => crate::println!("                  : no screen; this console is the UART alone"),
     }

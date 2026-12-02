@@ -53,8 +53,8 @@ const KERNEL_IMAGE_SLOT: u64 = 511;
 /// The map covers physical 0 up to [`DIRECT_MAP_BYTES`], so it bounds the RAM nife can use and the
 /// highest device register it can reach. 2 TiB is a thousand times the suite's machines and over a
 /// hundred times xenon's 16.7 GiB, and RAM above it is clipped, as OpenBSD clips it
-/// (`machdep.c`'s `max_dm_size`), rather than mapped. A slot more would cost the window one start,
-/// and with it the power of two the draw needs.
+/// (`machdep.c`'s `max_dm_size`), rather than mapped. The half has room for a wider map: at 128
+/// starts the window fits up to 124 slots, so a larger machine changes this one constant.
 ///
 /// Name: provisional (lane `bsd-x86-64-kernel-layout`).
 pub(crate) const DIRECT_MAP_SLOTS: u64 = 4;
@@ -64,9 +64,8 @@ pub(crate) const DIRECT_MAP_BYTES: u64 = DIRECT_MAP_SLOTS * PML4_SLOT_BYTES;
 
 /// **How many first slots `boot.s` chooses among: 128, 7 bits of placement.** A power of two, so
 /// the draw is a mask, as OpenBSD's `DIRECT_MAP_START_MASK` is. OpenBSD chooses among 32, 5 bits,
-/// because its kernel half also holds pageable kernel memory growing up from slot 256; nife's holds
-/// only the stacks, and 128 is the largest power of two whose window fits beside them and three
-/// guards. The draw is `RDRAND` mixed with the time-stamp counter, or the counter alone on a
+/// and `pmap.h` gives no reason. 128 is the largest power of two whose window fits in the half
+/// beside the image, the stacks and the guards. The draw is `RDRAND` mixed with the time-stamp counter, or the counter alone on a
 /// processor without `RDRAND`, which is weak; [`direct_map_draw_used_rdrand`] says which, and the
 /// boot prints it.
 ///
@@ -215,6 +214,10 @@ pub(crate) const fn direct_map_window() -> (u64, u64) {
 /// [`DIRECT_MAP_BYTES`], which the map does not reach.
 #[inline(always)]
 pub fn phys_to_virt(pa: u64) -> u64 {
+    debug_assert!(
+        pa <= DIRECT_MAP_BYTES,
+        "phys_to_virt({pa:#x}) lies past the direct map's end"
+    );
     pa + direct_map_base()
 }
 
@@ -304,6 +307,37 @@ mod tests {
         assert_eq!(phys_to_virt(0x1000), base + 0x1000);
         assert_eq!(virt_to_phys(phys_to_virt(0x1000)), 0x1000);
         assert_eq!(virt_to_phys(KERNEL_VA_BASE + 0x1000), 0x1000);
+    }
+
+    /// The live kernel root holds the table's regions and nothing else in the kernel half: the
+    /// stack slot, the four drawn direct-map slots and the image slot. Every guard, the empty
+    /// slots and the rest of the window are absent.
+    #[test_case]
+    fn the_live_kernel_half_has_only_the_table_s_slots() {
+        let root = super::super::kernel_map::KERNEL_ROOT.load(Ordering::Relaxed);
+        assert_ne!(root, 0, "the fine kernel map is not installed yet");
+        let first_drawn = (direct_map_base() >> 39) & 0x1ff;
+        // SAFETY: `root` is the fine kernel table `initialize` built, one page of 512 entries,
+        // and the direct map reaches it, as it reaches every table frame.
+        let entries = unsafe { core::slice::from_raw_parts(phys_to_virt(root) as *const u64, 512) };
+        for slot in 256..512u64 {
+            let present = entries[slot as usize] & 1 != 0;
+            let named = slot == THREAD_STACK_AREA >> 39 & 0x1ff
+                || slot == KERNEL_IMAGE_SLOT
+                || (first_drawn..first_drawn + DIRECT_MAP_SLOTS).contains(&slot);
+            assert!(
+                !present || named,
+                "PML4 slot {slot} is present but no region names it"
+            );
+        }
+        assert!(
+            entries[first_drawn as usize] & 1 != 0,
+            "the drawn slot {first_drawn} is absent"
+        );
+        assert!(
+            entries[KERNEL_IMAGE_SLOT as usize] & 1 != 0,
+            "the image slot is absent"
+        );
     }
 
     /// The table in the module header, as numbers: the window is slots 379 to 509, the stacks are

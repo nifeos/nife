@@ -43,10 +43,11 @@
 #      we do not write must read as not-present or the CPU walks into garbage.
 #   2. Fill them: 4 GiB identity-mapped with 2 MiB pages, the first GiB aliased at KERNEL_VA_BASE
 #      (where the image is linked), and the same 4 GiB aliased again at a slot drawn at random from
-#      the direct-map window (where `mmu::phys_to_virt` points). The identity half is not a convenience, it is what keeps
-#      `mov cr0, eax` from being the last instruction ever fetched: paging comes on between one
-#      instruction and the next, and the next one's address is still low. The direct map is not a
-#      convenience either; see step 2e for why it has to exist before Rust runs.
+#      the direct-map window (where `mmu::phys_to_virt` points). The identity half is not a
+#      convenience, it is what keeps `mov cr0, eax` from being the last instruction ever fetched:
+#      paging comes on between one instruction and the next, and the next one's address is still
+#      low. The direct map is not a convenience either; see step 2e for why it has to exist before
+#      Rust runs.
 #   3. CR4.PAE, then CR3, then EFER.LME, then CR0.PG. The CPU only enters long mode when PG is set
 #      *while* LME is set and PAE is on; any other order either faults or silently enters 32-bit
 #      paging, which then walks our 4-level table as a 3-level one and triple-faults.

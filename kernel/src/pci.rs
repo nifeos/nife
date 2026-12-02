@@ -270,6 +270,19 @@ fn adopt(
     else {
         return false;
     };
+    // x86_64's direct map ends at `DIRECT_MAP_BYTES`, and a BAR past it has no address there: it
+    // moves into the kernel's window like one that overlaps RAM.
+    #[cfg(target_arch = "x86_64")]
+    if hi > mmu::DIRECT_MAP_BYTES {
+        crate::println!(
+            "  pci: {:02x}:{:02x}.{} BAR{index} at {:#x} lies past the direct map; moving it",
+            bus_device_function.bus,
+            bus_device_function.device,
+            bus_device_function.function,
+            bar.base_physical_address,
+        );
+        return false;
+    }
     if overlaps_ram(lo, hi) {
         crate::println!(
             "  pci: {:02x}:{:02x}.{} BAR{index} at {:#x} overlaps RAM; moving it",

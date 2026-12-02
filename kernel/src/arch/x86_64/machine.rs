@@ -331,8 +331,8 @@ impl Default for Acpi {
 /// How far the boot page tables' direct map reaches: the low 4 GiB.
 ///
 /// `boot.s` builds 2048 2 MiB page-directory entries under a four-entry PDPT that both PML4[0]
-/// (identity) and the direct map's first slot (the one `phys_to_virt` names) point at. The ACPI walk runs
-/// before `mmu::initialize`, so this bound, not the fine map's, applies. Firmware puts its tables
+/// (identity) and the direct map's first slot (the one `phys_to_virt` names) point at. The ACPI
+/// walk runs before `mmu::initialize`, so this bound, not the fine map's, applies. Firmware puts its tables
 /// near the top of RAM, which the suite's `-m 256M` does not exercise; see
 /// nifeos/record:notes/x86-port/acpi-and-pci.md.
 const BOOT_DIRECT_MAP_LIMIT: u64 = 0x1_0000_0000;

@@ -4,9 +4,10 @@
 //! Two kernel bases, unlike aarch64 and RISC-V: `code-model: kernel` pins the image at
 //! [`KERNEL_VA_BASE`] (PML4[511]), so the direct map of physical memory has PML4 slots of its own,
 //! at [`direct_map_base`], drawn at boot from a window below the image (`layout.rs` has the table).
-//! `boot.s` installs the direct map's entry before the first Rust instruction, so [`phys_to_virt`] means one thing for the machine's whole
-//! life, and [`initialize`] drops the boot identity map. See nifeos/record:notes/x86-port/kernel-page-tables.md,
-//! which holds the design and the detail of each BUGS entry.
+//! `boot.s` installs the direct map's entry before the first Rust instruction, so
+//! [`phys_to_virt`] means one thing for the machine's whole life, and [`initialize`] drops the boot
+//! identity map. See nifeos/record:notes/x86-port/kernel-page-tables.md, which holds the design and
+//! the detail of each BUGS entry.
 
 //! # BUGS
 //!
