@@ -6,6 +6,7 @@
 #     script/queue-conflicts --pr 3194             check pull request 3194
 #     script/queue-conflicts --advisory            print a conflict only, always exit 0 (script/push)
 #     script/queue-conflicts shared SCOPE...       list paths that two lanes' scope files both name
+#     script/queue-conflicts repository            print owner/repo of this checkout (helpers/arm.sh)
 #
 # `check` merges the pull request's head, with `git merge-tree` in a scratch repository, against
 # main plus every entry ahead of it in the merge queue (GraphQL `mergeQueue(branch: "main")`), and
@@ -33,7 +34,7 @@ case "${1:-}" in
     sed -n "3,26p" "$0" | sed 's/^# \{0,1\}//'
     exit 0
     ;;
-shared)
+shared | repository)
     exec python3 "$(dirname "$0")/../helpers/queue_conflicts.py" "$@"
     ;;
 esac

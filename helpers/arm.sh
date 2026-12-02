@@ -125,9 +125,13 @@ fi
 # so no step falls back to another repository.
 if [ -z "$repo" ]; then
 	origin="$(git remote get-url origin 2>/dev/null || true)"
-	repo="$(printf '%s' "$origin" | sed -n -e 's#^git@github\.com:\([^/]*/[^/]*\)$#\1#p' \
-		-e 's#^\(ssh://\)\{0,1\}git@github\.com/\([^/]*/[^/]*\)$#\2#p' \
-		-e 's#^https\{0,1\}://\([^/@]*@\)\{0,1\}github\.com/\([^/]*/[^/]*\)$#\2#p' | sed 's#\.git$##;s#/$##')"
+	# One parser for the remote's URL, shared with the conflict check (helpers/queue_conflicts.py).
+	# An exported GH_REPO is ignored here (as it always was): the checkout's origin is the answer.
+	if ! command -v python3 >/dev/null 2>&1; then
+		echo "$me: NOT ARMED. python3 is not on PATH, and it reads the remote's URL and runs the conflict check. Install it and arm again." >&2
+		exit 2
+	fi
+	repo="$(unset GH_REPO; python3 "$here/queue_conflicts.py" repository 2>/dev/null || true)"
 	if [ -z "$repo" ]; then
 		echo "$me: NOT ARMED. could not tell which GitHub repository this checkout is (its origin is '${origin:-unset}'). Pass -R <owner>/<repo>." >&2
 		exit 2
