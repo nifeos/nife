@@ -709,9 +709,9 @@ impl Host {
     }
 }
 
-/// **The bus speed `universal_serial_bus_host` checks endpoint 0's packet size against**, from an xHCI port speed
-/// (xHCI 1.2 Table 7-13). Low and high speed are told apart by the default packet size the
-/// controller crate gives each one. `None` for a speed it does not know.
+/// **The bus speed `universal_serial_bus_host` checks endpoint 0's packet size against**, from an
+/// xHCI port speed (xHCI 1.2 Table 7-13). Low and high speed are told apart by the default packet
+/// size the controller crate gives each one. `None` for a speed it does not know.
 fn bus_speed(speed: PortSpeed) -> Option<descriptor::Speed> {
     if context::is_superspeed(speed) {
         return Some(descriptor::Speed::Super);
