@@ -193,7 +193,7 @@ fn iommu_register_claims(each: &mut dyn FnMut(Claim)) {
 }
 
 /// The loader-reserved half of [`direct_map_claims`]: the low megabyte, every reserved entry below
-/// [`firmware_fill_ceiling`], and the initial ramdisk.
+/// [`firmware_fill_ceiling`] and below [`DIRECT_MAP_BYTES`], and the initial ramdisk.
 ///
 /// Physical page 0 is deliberately left out, so that `phys_to_virt(0)` faults instead of quietly
 /// naming the interrupt vector table.
@@ -216,6 +216,8 @@ fn firmware_claims(each: &mut dyn FnMut(Claim)) {
     let Some(info) = super::machine::boot_info(crate::DTB.load(Ordering::Relaxed)) else {
         return;
     };
+    // A reserved entry past the direct map is clipped as RAM past it is, rather than claimed and
+    // refused by `map_everything`'s bound.
     let ceiling = firmware_fill_ceiling(|span| {
         for i in 0..info.memmap_entries as usize {
             let Some(e) = super::machine::memory_map_entry(&info, i) else {
@@ -226,7 +228,8 @@ fn firmware_claims(each: &mut dyn FnMut(Claim)) {
                 e.end().next_multiple_of(PAGE_SIZE),
             );
         }
-    });
+    })
+    .min(DIRECT_MAP_BYTES);
 
     for i in 0..info.memmap_entries as usize {
         let Some(e) = super::machine::memory_map_entry(&info, i) else {
