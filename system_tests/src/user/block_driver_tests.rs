@@ -297,7 +297,9 @@ fn a_direct_driver_that_aims_its_device_at_the_message_window_raises_no_unowned_
     while crate::iommu::take_fault().is_some() {}
     the_direct_driver_gives_its_line_back(line);
     if !(0..256).any(owns) {
-        crate::testing::skip!("the disk has no message vector of its own, so its messages are unowned");
+        crate::testing::skip!(
+            "the disk has no message vector of its own, so its messages are unowned"
+        );
     }
     assert_eq!(
         (aimed, completed, succeeded),
