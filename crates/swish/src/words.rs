@@ -70,7 +70,13 @@ pub fn designation(
     let mut said = Ok(());
     let mut walked = Ok(());
     for w in grant_plan::Words::new(line) {
+        // An unquoted pattern is refused before any word is looked up, as the planner refuses it
+        // in the words a program hears: the shell expands no pattern into a program's words.
         let w = match w {
+            Ok(w) if !w.is_quoted() && byte_glob::has_magic(w.text()) => {
+                walked = Err(Error::PatternInArguments);
+                break;
+            }
             Ok(w) => w.text(),
             Err(r) => {
                 walked = Err(r);

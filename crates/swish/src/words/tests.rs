@@ -345,3 +345,36 @@ fn dotdot_absolute_and_quoted_glob_words_are_refused_before_the_directory_is_ask
     }
     assert!(asked.is_empty(), "the directory was asked about {asked:?}");
 }
+
+/// **An unquoted pattern refuses the line, and is never looked up.** The shell expands no pattern
+/// into a program's words, so `rg sub/*.rs` is refused here, as the planner refuses it, before the
+/// directory is asked about the pattern's first component. Words ahead of it are asked as usual;
+/// the refusal means none of them is granted.
+#[test]
+fn an_unquoted_pattern_is_refused_before_the_directory_is_asked() {
+    let ro = grant_contract::WordGrant::ReadOnly;
+    let mut asked = Vec::new();
+    let mut holds_all = |w: &[u8]| {
+        asked.push(w.to_vec());
+        Ok(NameSet::one(w, false).unwrap())
+    };
+    for line in [
+        &b"rg src sub/*.rs"[..],
+        b"rg *.txt",
+        b"rg notes.txt needle?",
+    ] {
+        assert!(
+            matches!(
+                designation(line, ro, &mut holds_all),
+                Err(Say::Cannot(Error::PatternInArguments))
+            ),
+            "{}",
+            String::from_utf8_lossy(line)
+        );
+    }
+    assert_eq!(
+        asked,
+        [b"src".to_vec(), b"notes.txt".to_vec()],
+        "the directory was asked about {asked:?}"
+    );
+}
