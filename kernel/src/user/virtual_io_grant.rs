@@ -160,6 +160,35 @@ pub(crate) fn carve(
         (1..=MAXIMUM_DATA_PLANE_PAGES).contains(&pages),
         "a direct grant of {pages} DMA pages"
     );
+    carve_region(d, window, role, pages, true).map(|(direct, _)| direct)
+}
+
+/// **[`carve`] for a region too long for [`Mapping`]s**: a direct grant whose `pages` DMA pages
+/// are confined and listed in the startup page but left out of [`Direct::maps`], for the spawner
+/// to map as one spawn-time run at the listed address, as the GPU's does (its region holds the
+/// scanout surface, far past [`MAXIMUM_DATA_PLANE_PAGES`]). Returns the grant and the region's
+/// physical base.
+///
+/// Name: provisional, minted 2026-12-02 (UTC) by milestone/1202-shared-direct-transport.
+pub(crate) fn carve_unmapped(
+    d: &PciVirtualIoDevice,
+    window: &RegisterWindow,
+    role: u16,
+    pages: usize,
+) -> Option<(Direct, u64)> {
+    assert!(pages >= 1, "a direct grant of no DMA pages");
+    carve_region(d, window, role, pages, false)
+}
+
+/// The body of [`carve`] and [`carve_unmapped`]: `mapped` says whether the region's pages go in
+/// the mappings.
+fn carve_region(
+    d: &PciVirtualIoDevice,
+    window: &RegisterWindow,
+    role: u16,
+    pages: usize,
+    mapped: bool,
+) -> Option<(Direct, u64)> {
     let carved = CARVED
         .lock()
         .iter()
@@ -223,7 +252,8 @@ pub(crate) fn carve(
             flags: Flags::user_device(),
         };
     }
-    for k in 0..pages {
+    let mapped_pages = if mapped { pages } else { 0 };
+    for k in 0..mapped_pages {
         maps[registers.len() + k] = Mapping {
             va: DMA_VA + k as u64 * FRAME_BYTES,
             phys: dma + k as u64 * FRAME_BYTES,
@@ -241,9 +271,9 @@ pub(crate) fn carve(
         role,
         data_plane_physical_address: dma,
     };
-    Some(Direct {
+    let direct = Direct {
         maps,
-        count: registers.len() + pages,
+        count: registers.len() + mapped_pages,
         windows: [
             startup_page_contract::Window {
                 kind: contract::REGISTER_KIND,
@@ -257,7 +287,8 @@ pub(crate) fn carve(
             },
         ],
         words: handoff.pack(),
-    })
+    };
+    Some((direct, dma))
 }
 
 /// **Reset `d`** before its region goes to a new driver: write zero to the device status and wait
