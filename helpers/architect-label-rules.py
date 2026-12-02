@@ -54,10 +54,12 @@ yields it, and drops one in a file that an open pull request carrying `architect
    on its own: its dependencies cannot all be read. A change of where cargo fetches a dependency
    fires even at a known name and version: a `git` or `registry` source or a `package =` rename
    entering a dependency (unless a base manifest already gives that same name that same source), a
-   source leaving a dependency that stays (a move from crates.io onto our own pinned crate or an
-   in-tree path excepted), a `path` leading outside the tree, any `[patch]` or `[replace]` entry
-   added, changed or removed, and a change of the `patch`, `source`, `registries`, `registry` or
-   `paths` keys of a `.cargo/config.toml`. Since calef's ruling of 2026-11-09
+   source leaving a dependency that stays (a move among crates.io, our own pinned crate, an in-tree
+   path and the workspace entry excepted, so long as it does not land on crates.io), a `path`
+   leading outside the tree, any `[patch]` or `[replace]` entry added, changed or removed (an
+   in-tree patch some base manifest already holds excepted), and a change of the `patch`, `source`,
+   `registries`, `registry`, `paths`, `include`, `http` or `net` keys of a `.cargo/config.toml` or
+   `.cargo/config`. Since calef's ruling of 2026-11-09
    (UTC), a dependency on one of our own crates is approved in advance and does not fire when it is
    a git dependency whose URL is `https://github.com/partsfoundry/<repository>` or
    `https://github.com/nifeos/<repository>` (a trailing `.git` is allowed) with `rev` a full 40-hexadecimal-digit commit and no `branch` or `tag`. A branch, a tag,
@@ -265,6 +267,10 @@ by design: #2416's handoff crosses a live swap and #2512's page is read by publi
 - **Rule 2 reads a path dependency lexically.** A path that stays inside the tree by its spelling
   but passes through an in-tree symbolic link to somewhere outside it reads as in-tree. No crate
   path crosses a symbolic link today.
+- **Rule 2 pools a dependency's sources by name across its tables.** A name that leaves a table
+  with a git source but stays in another from crates.io fires as a source leaving; two tables that
+  swap their sources stay quiet. A manifest renamed whole, with no line changed, is not read, so a
+  relative `path` that now leads outside the tree stays quiet.
 - **Rule 2 does not read source changes held only in a `Cargo.lock`.** A floating git dependency's
   commit moves in the lock alone. Every git source in the root lock carries a `rev` today, and a
   third-party git dependency without one already fires when it enters a manifest.
@@ -357,7 +363,8 @@ def parse_diff(text):
             in_header = True
             # The b/ path names where the file ends up; a pure deletion still has SOME b/ path in
             # git's own header (historically `/dev/null` is only the +++ line, not this one), and
-            # nothing here acts on a file with no b/ path anyway (no rule fires on a deleted file).
+            # nothing here acts on a file with no b/ path anyway (rule 2 reads a deleted cargo
+            # configuration as its source keys going; no other rule fires on a deleted file).
             cur = {'path': m.group(2), 'old_path': m.group(1), 'lines': []}
             continue
         if cur is None:
@@ -772,7 +779,9 @@ SOURCE_KEYS = ('git', 'rev', 'branch', 'tag', 'registry', 'registry-index', 'pac
 # rule approves by itself: crates.io under its own name, one of our own crates pinned at a full
 # commit (its rev may move), and a path inside the tree (its code is in the diff).
 CRATES_IO, OUR_PIN, IN_TREE = 'crates.io', 'our crate pinned at a full commit', 'a path inside the tree'
-QUIET_SOURCES = {OUR_PIN, IN_TREE}
+# `workspace = true`: the source is the workspace's own entry, read where it is written.
+WORKSPACE = 'the workspace entry'
+QUIET_SOURCES = {OUR_PIN, IN_TREE, WORKSPACE}
 
 
 def _canonical(value):
@@ -780,23 +789,29 @@ def _canonical(value):
     return json.dumps(value, sort_keys=True, default=str)
 
 
+def _in_tree(where, manifest_path):
+    """The path from the repository root that `where`, written in the manifest at `manifest_path`,
+    names; None when it leads outside the tree or is not read (a backslash, an absolute path)."""
+    if not isinstance(where, str) or manifest_path is None or '\\' in where or posixpath.isabs(where):
+        return None
+    joined = posixpath.normpath(posixpath.join(posixpath.dirname(manifest_path), where))
+    return None if joined == '..' or joined.startswith('../') else joined
+
+
 def _dependency_source(name, value, manifest_path):
-    """Where cargo fetches one dependency entry, as a text; None for `workspace = true`, whose
-    source is the workspace's own entry, read where it is written."""
+    """Where cargo fetches one dependency entry, as a text."""
     if not isinstance(value, dict):
         return CRATES_IO
     if value.get('workspace') is True:
-        return None
-    if _pin_of(value):
-        return OUR_PIN
+        return WORKSPACE
+    if _pin_of(value) and not any(k in value for k in ('path', 'registry', 'registry-index')):
+        return OUR_PIN  # a `package =` beside it names a crate of that same repository
     if 'path' in value:
         where = value['path']
         extra = [k for k in (*SOURCE_KEYS, 'base') if k in value
                  and not (k == 'package' and value[k] == name)]
-        if isinstance(where, str) and manifest_path is not None and not extra and '\\' not in where:
-            joined = posixpath.normpath(posixpath.join(posixpath.dirname(manifest_path), where))
-            if not posixpath.isabs(where) and joined != '..' and not joined.startswith('../'):
-                return IN_TREE
+        if not extra and _in_tree(where, manifest_path) is not None:
+            return IN_TREE
         # Outside the tree, a path beside a source or a `base` (cargo's path bases), a Windows
         # spelling, or a path not read: a person looks.
         return f'path {_canonical(value)}'
@@ -813,7 +828,10 @@ def manifest_sources(text, manifest_path=None):
     the `git`, `rev`, `branch`, `tag`, `registry`, `registry-index` and `package` fields, or the
     whole entry of a `path` that leads outside the tree (only `IN_TREE` when `manifest_path` says
     where the manifest sits). The second holds every `[patch.<source>]` and `[replace]` entry, keyed
-    by its table and name, its value as one canonical text."""
+    by its table and name, its value as one canonical text; an entry that is only an in-tree `path`
+    reads as the path from the repository root, so the same patch in two manifests reads the same.
+    A source is compared as its whole entry where it has no fields of its own (a `path` outside the
+    tree, a patch, a replacement), so a features change on one of those reads as a change."""
     try:
         doc = tomllib.loads(text.removeprefix('\ufeff'))
     except tomllib.TOMLDecodeError:
@@ -829,7 +847,10 @@ def manifest_sources(text, manifest_path=None):
         for registry, entries in patch.items():
             if isinstance(entries, dict):
                 for name, value in entries.items():
-                    overrides[f'[patch.{registry}] {name}'] = _canonical(value)
+                    root = (_in_tree(value.get('path'), manifest_path)
+                            if isinstance(value, dict) and set(value) == {'path'} else None)
+                    overrides[f'[patch.{registry}] {name}'] = (
+                        _canonical({'path from the root': root}) if root else _canonical(value))
             else:
                 overrides[f'[patch.{registry}]'] = _canonical(entries)
     elif 'patch' in doc:
@@ -843,14 +864,18 @@ def manifest_sources(text, manifest_path=None):
     return sources, overrides
 
 
-def source_changes(head_text, base_text, path, base_path=None, known_sources=frozenset()):
+def source_changes(head_text, base_text, path, base_path=None, known_sources=frozenset(),
+                   known_overrides=frozenset()):
     """[detail] for each change of where cargo fetches code between two readings of a Cargo.toml.
 
     For a dependency the head has: a source entering it (unless it is crates.io, which the version
     test above judges, or one of `QUIET_SOURCES`, or the same name already takes it somewhere in the base tree, `known_sources`), or a source
-    leaving it while the name stays (unless the one leaving is crates.io, so a move onto our own
-    pinned crate or an in-tree path stays quiet). A dependency removed outright changes nothing.
-    And every `[patch]` or `[replace]` entry added, changed or removed."""
+    leaving it while the name stays (unless the one leaving is crates.io, or the one leaving is one
+    of `QUIET_SOURCES` and so is all the name now has: moving a crate between an in-tree path, our
+    own pin and the workspace entry stays quiet). A dependency removed outright changes nothing.
+    And every `[patch]` or `[replace]` entry added, changed or removed, unless it is added or
+    changed to an entry some base manifest already holds (`known_overrides`, the shared patch of
+    a vendored crate)."""
     head = manifest_sources(head_text, path) or ({}, {})
     base = manifest_sources(base_text, base_path or path) or ({}, {})
     out = []
@@ -861,8 +886,12 @@ def source_changes(head_text, base_text, path, base_path=None, known_sources=fro
                 out.append(f'{name} from {source}')
         if before:
             for source in sorted(before - now - {CRATES_IO}):
+                if source in QUIET_SOURCES and now <= QUIET_SOURCES:
+                    continue
                 out.append(f'{name} no longer from {source}')
     for entry in sorted(set(head[1]) | set(base[1])):
+        if entry in head[1] and (entry, head[1][entry]) in known_overrides:
+            continue
         if entry not in base[1]:
             out.append(f'{entry} added: {head[1][entry]}')
         elif entry not in head[1]:
@@ -872,13 +901,15 @@ def source_changes(head_text, base_text, path, base_path=None, known_sources=fro
     return out
 
 
-# The keys of a cargo configuration file that change where code comes from.
-CARGO_CONFIG_SOURCE_KEYS = ('patch', 'source', 'registries', 'registry', 'paths')
+# The keys of a cargo configuration file that change where code comes from or whom a fetch trusts,
+# and `include`, which pulls more configuration in from a file this rule does not read.
+CARGO_CONFIG_SOURCE_KEYS = ('patch', 'source', 'registries', 'registry', 'paths', 'include',
+                            'http', 'net')
 
 
 def cargo_config_sources(text):
-    """{key: canonical value} of the source keys of a `.cargo/config.toml`; None when it does not
-    parse."""
+    """{key: canonical value} of the source keys of a `.cargo/config.toml` or `.cargo/config`;
+    None when it does not parse."""
     try:
         doc = tomllib.loads(text.removeprefix('\ufeff'))
     except tomllib.TOMLDecodeError:
@@ -973,24 +1004,31 @@ def req_matches(req, version):
 
 class KnownDeps:
     """What the base tree already depends on: every non-path (name, requirement) in any manifest,
-    every (name, source) of a git, registry or renamed dependency in any manifest (`sources`), and
-    every (name, version) in any Cargo.lock. Empty by default, which makes rule 2 fire on any
+    every (name, source) of a dependency in any manifest other than a path (`sources`; the git,
+    registry and renamed ones are what it is for), every in-tree `[patch]` entry (`overrides`),
+    and every (name, version) in any Cargo.lock. Empty by default, which makes rule 2 fire on any
     dependency the diff touches (the pre-narrowing behaviour, minus a pure features change)."""
 
     def __init__(self, manifests=(), locks=()):
+        # A manifest is its text, or (path, text) when its place is known (BaseTree's are), which
+        # lets an in-tree patch it holds be read from the repository root.
         self.pairs = set()
         # Git, registry and package sources already used somewhere in the base, each with the
         # name that takes it: the same name taking the same source in another manifest changes
         # nothing the tree fetches. Patches, replacements and paths are not held here, so each
         # one a manifest gains fires.
         self.sources = set()
-        for text in manifests:
+        self.overrides = set()
+        for manifest in manifests:
+            path, text = manifest if isinstance(manifest, tuple) else (None, manifest)
             lines = text.split('\n')
             self.pairs |= toml_external_deps(lines) | _toml_external_deps_by_line(lines)
-            read = manifest_sources(text)
+            read = manifest_sources(text, path)
             if read:
                 self.sources |= {(name, source) for name, found in read[0].items()
                                  for source in found if not source.startswith('path ')}
+                self.overrides |= {(entry, value) for entry, value in read[1].items()
+                                   if value.startswith('{"path from the root"')}
         self.locked = {}
         for text in locks:
             for name, vs in lock_versions(text).items():
@@ -1032,6 +1070,8 @@ class BaseTree:
                 blobs[oid] = out[header_end + 1:header_end + 1 + size].decode('utf-8', 'replace')
                 at = header_end + 1 + size + 1
         self.manifests = [blobs[oid] for path, oid in entries if path.endswith('Cargo.toml')]
+        self.manifest_files = [(path, blobs[oid]) for path, oid in entries
+                               if path.endswith('Cargo.toml')]
         self.locks = [blobs[oid] for path, oid in entries if path.endswith('Cargo.lock')]
 
 
@@ -1042,7 +1082,7 @@ def known_deps_from_git(rev, tree=None):
     `tree` already read; the selftest builds KnownDeps from literal strings instead.
     """
     tree = tree or BaseTree(rev)
-    return KnownDeps(manifests=tree.manifests, locks=tree.locks)
+    return KnownDeps(manifests=tree.manifest_files, locks=tree.locks)
 
 
 def rule_dependency(fd, out, known):
@@ -1078,8 +1118,10 @@ def rule_dependency(fd, out, known):
     # A change of where cargo fetches code, at a known name and version too: each is a supply
     # chain change, so a person approves it. Reported beside a version finding on the same name,
     # so the question names the source.
+    if not any(line.strip() for line in head):
+        return  # a manifest deleted: its dependencies and patches go with it
     for detail in source_changes('\n'.join(head), '\n'.join(base), fd['path'],
-                                 fd.get('old_path'), known.sources):
+                                 fd.get('old_path'), known.sources, known.overrides):
         out.append(('dependency', fd['path'], detail))
 
 
@@ -2852,6 +2894,82 @@ diff --git a/.cargo/config.toml b/.cargo/config.toml
 -target = "x86_64-unknown-none"
 +target = "aarch64-unknown-none"
 """, None),
+
+    ("dependency source: a crate moved from an in-tree path onto our pin stays quiet", """\
+diff --git a/kernel/Cargo.toml b/kernel/Cargo.toml
+--- a/kernel/Cargo.toml
++++ b/kernel/Cargo.toml
+@@ -1,2 +1,2 @@
+ [dependencies]
+-x = { path = "../crates/x" }
++x = { git = "https://github.com/partsfoundry/x", rev = "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa" }
+""", None),
+
+    ("dependency source: a crate moved from our pin to an in-tree path stays quiet", """\
+diff --git a/kernel/Cargo.toml b/kernel/Cargo.toml
+--- a/kernel/Cargo.toml
++++ b/kernel/Cargo.toml
+@@ -1,2 +1,2 @@
+ [dependencies]
+-x = { git = "https://github.com/partsfoundry/x", rev = "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa" }
++x = { path = "../crates/x" }
+""", None),
+
+    ("dependency source: our pin beside a registry fires", """\
+diff --git a/kernel/Cargo.toml b/kernel/Cargo.toml
+--- a/kernel/Cargo.toml
++++ b/kernel/Cargo.toml
+@@ -1,2 +1,2 @@
+ [dependencies]
+-x = { git = "https://github.com/partsfoundry/x", rev = "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa" }
++x = { git = "https://github.com/partsfoundry/x", rev = "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa", registry = "y" }
+""", 'dependency'),
+
+    ("dependency source: a dependency moved from the workspace entry to crates.io fires", """\
+diff --git a/kernel/Cargo.toml b/kernel/Cargo.toml
+--- a/kernel/Cargo.toml
++++ b/kernel/Cargo.toml
+@@ -1,2 +1,2 @@
+ [dependencies]
+-getrandom = { workspace = true }
++getrandom = "0.4"
+""", 'dependency', KNOWN_BASE),
+
+    ("dependency source: a new manifest repeating the tree-wide in-tree patch stays quiet", """\
+diff --git a/tools/b/Cargo.toml b/tools/b/Cargo.toml
+--- /dev/null
++++ b/tools/b/Cargo.toml
+@@ -0,0 +1,2 @@
++[patch.crates-io]
++talc = { path = "../../vendor/talc" }
+""", None, KnownDeps(manifests=[('tools/a/Cargo.toml', '[patch.crates-io]\ntalc = { path = "../../vendor/talc" }\n')])),
+
+    ("dependency source: a new manifest patching to another in-tree copy fires", """\
+diff --git a/tools/b/Cargo.toml b/tools/b/Cargo.toml
+--- /dev/null
++++ b/tools/b/Cargo.toml
+@@ -0,0 +1,2 @@
++[patch.crates-io]
++talc = { path = "../../vendor/talc-other" }
+""", 'dependency', KnownDeps(manifests=[('tools/a/Cargo.toml', '[patch.crates-io]\ntalc = { path = "../../vendor/talc" }\n')])),
+
+    ("dependency source: a deleted manifest takes its patch with it quietly", """\
+diff --git a/tools/b/Cargo.toml b/tools/b/Cargo.toml
+--- a/tools/b/Cargo.toml
++++ b/tools/b/Cargo.toml
+@@ -1,2 +0,0 @@
+-[patch.crates-io]
+-talc = { path = "../../vendor/talc" }
+""", None),
+
+    ("dependency source: a cargo configuration that includes another file fires", """\
+diff --git a/.cargo/config.toml b/.cargo/config.toml
+--- a/.cargo/config.toml
++++ b/.cargo/config.toml
+@@ -1,1 +1,2 @@
++include = ["more.toml"]
+ [build]
+""", 'dependency'),
 
     ("format-crate: a MAGIC constant change in a classified crate fires", """\
 diff --git a/crates/nifefs/src/lib.rs b/crates/nifefs/src/lib.rs
