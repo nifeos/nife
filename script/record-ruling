@@ -94,8 +94,9 @@ if [ -z "$repo" ]; then
 fi
 if [ -z "$repo" ]; then
 	here="$(CDPATH='' cd -- "$(dirname -- "$0")" && pwd)"
-	origin="$(git -C "$here" remote get-url origin 2>/dev/null || true)"
-	repo="$(printf '%s' "$origin" | sed -n 's#^.*github\.com[:/]\([^/][^/]*/[^/][^/]*\)$#\1#p' | sed 's#\.git$##')"
+	# The remote's URL is read by one parser, shared with helpers/arm.sh and the conflict check
+	# (helpers/queue_conflicts.py repository), from the checkout this script lives in.
+	repo="$(unset GH_REPO; python3 "$here/../helpers/queue_conflicts.py" repository --repo-dir "$here" 2>/dev/null || true)"
 fi
 case "$repo" in
 */*/* | */ | /* | '') repo="" ;;

@@ -96,8 +96,9 @@ run no-ruling 2 pr "needs-architect"
 
 # Which repository: --repo wins over GH_REPO, which wins over the origin remote of the checkout the
 # script lives in; with none of them it refuses. The graphql call carries `-f o=<owner> -f n=<name>`.
-mkdir "$tmp/co" "$tmp/co/script"
+mkdir "$tmp/co" "$tmp/co/script" "$tmp/co/helpers"
 cp "$tool" "$tmp/co/script/record-ruling"
+cp "$here/queue_conflicts.py" "$tmp/co/helpers/queue_conflicts.py"
 git -C "$tmp/co" init -q
 git -C "$tmp/co" remote add origin git@github.com:acme/widgets.git
 target() { # name want-owner/repo command...; run the copy and check which repository it named
@@ -115,6 +116,14 @@ target gh-repo-wins o2/r2 GH_REPO=o2/r2 sh "$tmp/co/script/record-ruling" 7 --te
 target flag-wins o3/r3 GH_REPO=o2/r2 sh "$tmp/co/script/record-ruling" 7 --repo o3/r3 --text Yes.
 git -C "$tmp/co" remote set-url origin https://github.com/acme/gadgets.git
 target origin-https acme/gadgets sh "$tmp/co/script/record-ruling" 7 --text Yes.
+git -C "$tmp/co" remote set-url origin ssh://git@github.com/acme/gizmos.git
+target origin-ssh-url acme/gizmos sh "$tmp/co/script/record-ruling" 7 --text Yes.
+git -C "$tmp/co" remote set-url origin https://example.com/github.com/acme/widgets.git
+: >"$tmp/log"
+name=not-github
+env -u GH_REPO STUB_LOG="$tmp/log" STUB_LABELS="$tmp/labels" STUB_KIND=pr PATH="$tmp:$PATH" sh "$tmp/co/script/record-ruling" 7 --text Yes. >/dev/null 2>&1
+[ "$?" = 2 ] || { echo "FAIL not-github: want exit 2" >&2; fail=1; }
+lacks log addComment
 git -C "$tmp/co" remote remove origin
 : >"$tmp/log"
 name=no-repo
