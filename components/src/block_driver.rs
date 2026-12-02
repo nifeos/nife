@@ -48,7 +48,7 @@ fn start(arg0: u64, arg1: u64, arg2: u64) -> ! {
     // A direct grant's three words are its handoff, and the role travels in it; a mediated
     // grant's first word is the role and its second the DMA page's physical base.
     let (role, direct_memory_access_physical_address) =
-        match roles::direct::take([arg0, arg1, arg2]) {
+        match components::virtual_io_direct_transport::take([arg0, arg1, arg2]) {
             Some(granted) => (granted.role, granted.physical_address),
             None => (arg0, arg1),
         };
