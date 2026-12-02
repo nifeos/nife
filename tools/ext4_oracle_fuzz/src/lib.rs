@@ -4,10 +4,9 @@
 //!
 //! The corpus is what `tools/ext4_oracle/corpus/make-corpus.sh` builds, read from the directory
 //! [`IMAGES_VARIABLE`] names (`script/fuzz` builds it and sets the variable). Each image is 64 MiB
-//! (the large profile's 5 GiB) and mostly zero, far past what a libFuzzer input should be, so an
-//! input never carries an image: it chooses one, and the bytes it changes. An input is small, a
-//! run of it starts from an image e2fsprogs wrote and `e2fsck` passed, and each corruption lands
-//! on a block that holds something.
+//! and mostly zero, far past what a libFuzzer input should be, so an input never carries an image:
+//! it chooses one, and the bytes it changes. An input is small, a run of it starts from an image
+//! e2fsprogs wrote and `e2fsck` passed, and each corruption lands on a block that holds something.
 //!
 //! Name: provisional, minted 2026-11-26 (UTC) by lane/ext4-fuzz-rotation. calef names things.
 
@@ -47,28 +46,20 @@ pub struct Template {
 
 impl Template {
     fn read(path: &Path) -> Template {
-        // Read a block at a time: the large profile is 5 GiB, almost all holes, and only its
-        // nonzero blocks are kept.
-        let cannot =
-            |e: std::io::Error| -> ! { refuse(&format!("cannot read {}: {e}", path.display())) };
-        let file = std::fs::File::open(path).unwrap_or_else(|e| cannot(e));
-        let size = file.metadata().unwrap_or_else(|e| cannot(e)).len();
-        let mut file = std::io::BufReader::with_capacity(1 << 20, file);
+        let bytes = std::fs::read(path)
+            .unwrap_or_else(|e| refuse(&format!("cannot read {}: {e}", path.display())));
         let mut blocks = HashMap::new();
-        let mut whole = Box::new([0; BLOCK]);
-        for index in 0..size.div_ceil(BLOCK as u64) {
-            let length = (size - index * BLOCK as u64).min(BLOCK as u64) as usize;
-            whole.fill(0);
-            std::io::Read::read_exact(&mut file, &mut whole[..length])
-                .unwrap_or_else(|e| cannot(e));
-            if whole.iter().any(|&b| b != 0) {
-                blocks.insert(index, std::mem::replace(&mut whole, Box::new([0; BLOCK])));
+        for (index, chunk) in bytes.chunks(BLOCK).enumerate() {
+            if chunk.iter().any(|&b| b != 0) {
+                let mut whole = Box::new([0; BLOCK]);
+                whole[..chunk.len()].copy_from_slice(chunk);
+                blocks.insert(index as u64, whole);
             }
         }
         let mut nonzero: Vec<u64> = blocks.keys().copied().collect();
         nonzero.sort_unstable();
         Template {
-            size,
+            size: bytes.len() as u64,
             blocks,
             nonzero,
         }
