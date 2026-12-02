@@ -66,7 +66,7 @@ screen_hold = []
 # It is not "in between" the two shapes §46 allows: `static_elf` is ours, in its own repository, with no
 # dependencies of its own, and the alternative to depending on it is the duplicate this milestone
 # deleted.
-static_elf = { version = "0.1.0", git = "https://github.com/partsfoundry/static_elf", rev = "3a5d560a529ed1e813c7b3c5c20a0a83ccde1695" }
+static_elf = { version = "0.1.0", git = "https://github.com/partsfoundry/static_elf", rev = "c41b5bdf67aa6e045b3a7c8d8bcb8e5c5d6e7d56" }
 
 # **The painter the kernel uses, so the loader's last word and the kernel's first are the same
 # letters** (milestone 243's early-boot half). The loader paints one line into the framebuffer as

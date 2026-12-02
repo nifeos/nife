@@ -22,6 +22,32 @@
 
 use static_elf::{Elf, Segment};
 
+/// **Where one `PT_LOAD` segment runs and where it ships**: the three numbers [`physical_span`] and
+/// [`physical_entry`] read from a [`Segment`]. A `Segment` can only come from `Elf::parse`, so the
+/// arithmetic here takes these instead, and its tests state segments without forging an ELF.
+///
+/// Name: provisional. Considered: taking `Segment` directly, which leaves the arithmetic testable
+/// only through forged images.
+#[derive(Debug, Clone, Copy)]
+pub struct SegmentPlacement {
+    /// `p_vaddr`, where the segment runs.
+    pub virtual_address: u64,
+    /// `p_paddr`, where the segment ships.
+    pub physical_address: u64,
+    /// `p_memsz`, the bytes it occupies in memory.
+    pub memory_bytes: u64,
+}
+
+impl From<Segment<'_>> for SegmentPlacement {
+    fn from(segment: Segment<'_>) -> Self {
+        Self {
+            virtual_address: segment.virtual_address(),
+            physical_address: segment.physical_address(),
+            memory_bytes: segment.memory_bytes(),
+        }
+    }
+}
+
 /// The `[first, last)` physical range every `PT_LOAD` falls in, page-aligned outwards.
 ///
 /// The firmware is asked for it in one `AllocatePages(AllocateAddress)` call: the segments are
@@ -30,8 +56,8 @@ use static_elf::{Elf, Segment};
 /// loader places at `p_paddr`, and on this image they are unrelated
 /// (`static_elf::Segment::physical_address`). `None` when there is no `PT_LOAD`, which `Elf::parse` cannot produce; a return value rather than an
 /// `unwrap`, because this function is public and must be panic-free on its own terms.
-pub fn physical_span<'a>(
-    segments: impl Iterator<Item = Segment<'a>>,
+pub fn physical_span(
+    segments: impl Iterator<Item = SegmentPlacement>,
     page_size: u64,
 ) -> Option<(u64, u64)> {
     let mut first = u64::MAX;
@@ -65,7 +91,7 @@ pub fn physical_span<'a>(
 ///
 /// `None` when no segment contains the entry, which `Elf::parse` refuses before this runs
 /// (`EntryNotExecutable`); a return value rather than a panic for [`physical_span`]'s reason.
-pub fn physical_entry<'a>(entry: u64, segments: impl Iterator<Item = Segment<'a>>) -> Option<u64> {
+pub fn physical_entry(entry: u64, segments: impl Iterator<Item = SegmentPlacement>) -> Option<u64> {
     segments
         .filter(|s| entry >= s.virtual_address && entry - s.virtual_address < s.memory_bytes)
         .map(|s| s.physical_address + (entry - s.virtual_address))
@@ -77,9 +103,9 @@ pub fn physical_entry<'a>(entry: u64, segments: impl Iterator<Item = Segment<'a>
 ///
 /// Worded for somebody standing at a machine that will not boot: every one means **the build is
 /// wrong**, not that a hostile file arrived, since the only ELF this loader sees is the kernel
-/// `build.rs` embedded in it. Exhaustive on purpose, with no `_` arm: `static_elf::Error` is a shared
-/// definition, so growing it should break this build rather than silently print the wrong sentence
-/// (rung one of AGENTS.md's ladder, for the price of a match).
+/// `build.rs` embedded in it. Every variant the crate has today gets its own sentence. The crate
+/// marks `static_elf::Error` non-exhaustive, so the match needs a last arm, and a variant the crate
+/// adds later reaches it with a general sentence until a pin bump names it here.
 pub const fn refusal(error: static_elf::Error) -> &'static str {
     use static_elf::Error::*;
     match error {
@@ -88,20 +114,44 @@ pub const fn refusal(error: static_elf::Error) -> &'static str {
         Not64Bit => "the embedded kernel is not ELF64",
         NotLittleEndian => "the embedded kernel is not little-endian",
         BadVersion => "the embedded kernel's ELF version is not 1",
-        WrongMachine => "the embedded kernel is for a different architecture than this loader",
+        WrongMachine { .. } => {
+            "the embedded kernel is for a different architecture than this loader"
+        }
         NeedsRelocation => "the embedded kernel is a PIE and nothing here relocates it",
         NotExecutable => "the embedded kernel is not an executable",
-        ProgramHeadersOutOfBounds => "the embedded kernel's program header table is out of bounds",
-        SegmentOutOfBounds => "an embedded kernel segment runs past the end of the file",
-        MemorySmallerThanFile => "an embedded kernel segment has more bytes than memory",
-        WritableAndExecutable => {
+        ProgramHeaderEntryTooSmall { .. } => {
+            "the embedded kernel's program header entries are smaller than ELF64's"
+        }
+        ProgramHeadersOffsetOverflow => {
+            "the embedded kernel's program header table offset overflows"
+        }
+        ProgramHeadersOutOfBounds { .. } => {
+            "the embedded kernel's program header table is out of bounds"
+        }
+        SegmentOutOfBounds { .. } => "an embedded kernel segment runs past the end of the file",
+        SegmentOffsetOverflow { .. } => "an embedded kernel segment's file offset overflows",
+        MemorySmallerThanFile { .. } => "an embedded kernel segment has more bytes than memory",
+        WritableAndExecutable { .. } => {
             "the embedded kernel ships a writable-executable segment (see kernel/link-x86_64.ld)"
         }
-        SegmentUnreachable => "an embedded kernel segment is neither readable nor executable",
-        SegmentsOverlap => "two embedded kernel segments want the same page",
+        SegmentUnreachable { .. } => {
+            "an embedded kernel segment is neither readable nor executable"
+        }
+        SegmentsOverlap { .. } => "two embedded kernel segments want the same page",
         EntryNotExecutable => "the embedded kernel's entry point is not in an executable segment",
-        VirtualAddressOverflow => "an embedded kernel segment's address arithmetic overflows",
-        TooManyProgramHeaders => "the embedded kernel has more program headers than we will read",
+        VirtualAddressOverflow { .. } => {
+            "an embedded kernel segment's address arithmetic overflows"
+        }
+        PageRoundedEndOverflow { .. } => {
+            "an embedded kernel segment's end overflows when rounded up to a page"
+        }
+        TooManyProgramHeaders { .. } => {
+            "the embedded kernel has more program headers than we will read"
+        }
+        BadAlignment { .. } | Truncated { .. } | Duplicate { .. } => {
+            "the embedded kernel has a malformed note segment"
+        }
+        _ => "the embedded kernel is refused for a reason this loader does not yet name",
     }
 }
 
@@ -169,40 +219,34 @@ mod tests {
 
     use super::*;
 
-    /// `Segment`'s fields are all public, so the span can be tested against hand-built segments
-    /// rather than against a forged ELF. The forging belongs to `static_elf`'s own tests, which is
+    /// [`SegmentPlacement`]'s fields are all public, so the span can be tested against hand-built
+    /// segments rather than against a forged ELF. The forging belongs to `static_elf`'s own tests, which is
     /// where `Elf::parse` is proved; what is under test here is the arithmetic over `p_paddr`.
-    fn seg(paddr: u64, memsz: u64) -> Segment<'static> {
-        Segment {
+    fn seg(paddr: u64, memsz: u64) -> SegmentPlacement {
+        SegmentPlacement {
             virtual_address: paddr + 0xffff_ffff_8000_0000,
             physical_address: paddr,
             memory_bytes: memsz,
-            flags: READABLE | EXECUTABLE,
-            data: &[],
         }
     }
 
     #[test]
     fn a_high_half_entry_is_entered_where_its_bytes_are() {
         // aarch64's shape: `_start` at 0xffff_0000_4008_0000, loaded at 0x4008_0000.
-        let text = Segment {
+        let text = SegmentPlacement {
             virtual_address: 0xffff_0000_4008_0000,
             physical_address: 0x4008_0000,
             memory_bytes: 0x2_0000,
-            flags: READABLE | EXECUTABLE,
-            data: &[],
         };
         assert_eq!(
             physical_entry(0xffff_0000_4008_0040, [text].into_iter()),
             Some(0x4008_0040)
         );
         // x86_64's shape: `.boot` is linked where it loads, so the translation is the identity.
-        let boot = Segment {
+        let boot = SegmentPlacement {
             virtual_address: 0x200_0000,
             physical_address: 0x200_0000,
             memory_bytes: 0x1000,
-            flags: READABLE | EXECUTABLE,
-            data: &[],
         };
         assert_eq!(
             physical_entry(0x200_0010, [boot].into_iter()),
@@ -216,19 +260,15 @@ mod tests {
     /// wrong physical page. Milestone 326 (turn a mutation score upward), 2026-09-24.
     #[test]
     fn an_entry_at_a_segments_end_belongs_to_the_next_segment() {
-        let first = Segment {
+        let first = SegmentPlacement {
             virtual_address: 0xffff_0000_4008_0000,
             physical_address: 0x4008_0000,
             memory_bytes: 0x1000,
-            flags: READABLE | EXECUTABLE,
-            data: &[],
         };
-        let second = Segment {
+        let second = SegmentPlacement {
             virtual_address: 0xffff_0000_4008_1000,
             physical_address: 0x5000_0000,
             memory_bytes: 0x1000,
-            flags: READABLE | EXECUTABLE,
-            data: &[],
         };
         assert_eq!(
             physical_entry(0xffff_0000_4008_1000, [first, second].into_iter()),
@@ -271,12 +311,10 @@ mod tests {
     /// firmware for a megabyte of real-mode memory it does not own.
     #[test]
     fn a_segment_that_ships_high_and_runs_low_is_spanned_where_it_ships() {
-        let trampoline = Segment {
+        let trampoline = SegmentPlacement {
             virtual_address: 0x8000,
             physical_address: 0x16_6000,
             memory_bytes: 0xe0,
-            flags: READABLE | EXECUTABLE,
-            data: &[],
         };
         assert_eq!(
             physical_span([seg(0x10_0000, 0x14), trampoline].into_iter(), 4096),
@@ -308,9 +346,10 @@ mod tests {
         );
     }
 
-    /// Every refusal has its own sentence, and none of them is empty. The value of the exhaustive
-    /// match is that adding a variant to `static_elf::Error` fails this build; the value of this test is
-    /// that nobody satisfies that by pasting the same string.
+    /// Every refusal this test can build has its own sentence, and none of them is empty, so
+    /// nobody fills a new arm by pasting the same string. The crate marks the variants that carry
+    /// fields non-exhaustive, so code outside it cannot build them; this covers the unit variants,
+    /// and `a_refused_image_arrives_as_this_loaders_sentence` reaches one with fields by parsing.
     #[test]
     fn every_refusal_says_something_of_its_own() {
         use static_elf::Error::*;
@@ -320,18 +359,10 @@ mod tests {
             Not64Bit,
             NotLittleEndian,
             BadVersion,
-            WrongMachine,
             NeedsRelocation,
             NotExecutable,
-            ProgramHeadersOutOfBounds,
-            SegmentOutOfBounds,
-            MemorySmallerThanFile,
-            WritableAndExecutable,
-            SegmentUnreachable,
-            SegmentsOverlap,
+            ProgramHeadersOffsetOverflow,
             EntryNotExecutable,
-            VirtualAddressOverflow,
-            TooManyProgramHeaders,
         ];
         let mut seen: Vec<&str> = all.iter().map(|e| refusal(*e)).collect();
         assert!(seen.iter().all(|s| !s.is_empty()));
@@ -345,15 +376,8 @@ mod tests {
     /// refused, and the sentence a person reads names the file to go and edit.
     #[test]
     fn a_writable_executable_segment_is_named_by_the_file_that_causes_it() {
-        assert!(refusal(static_elf::Error::WritableAndExecutable).contains("link-x86_64.ld"));
-        let s = Segment {
-            virtual_address: 0x1000,
-            physical_address: 0x1000,
-            memory_bytes: 0x1000,
-            flags: READABLE | WRITABLE | EXECUTABLE,
-            data: &[],
-        };
-        assert!(s.is_writable() && s.is_executable());
+        let bytes = forge(READABLE | WRITABLE | EXECUTABLE, 0x10_2000);
+        assert!(parse(&bytes).is_err_and(|sentence| sentence.contains("link-x86_64.ld")));
     }
 
     /// One `PT_LOAD` segment, forged by hand, with the flags and the physical address the caller
@@ -409,10 +433,10 @@ mod tests {
         assert_eq!(elf.entry(), 0x10_2000 + 0xffff_ffff_8000_0000);
         let segments: Vec<_> = elf.segments().collect();
         assert_eq!(segments.len(), 1);
-        assert_eq!(segments[0].physical_address, 0x10_2000);
-        assert_eq!(segments[0].memory_bytes, 0x20);
+        assert_eq!(segments[0].physical_address(), 0x10_2000);
+        assert_eq!(segments[0].memory_bytes(), 0x20);
         assert_eq!(
-            physical_span(elf.segments(), 4096),
+            physical_span(elf.segments().map(SegmentPlacement::from), 4096),
             Some((0x10_2000, 0x10_3000))
         );
     }
@@ -430,9 +454,10 @@ mod tests {
             Ok(_) => panic!("accepted an image that must be refused"),
             Err(why) => why,
         };
-        assert_eq!(
-            sentence(&bytes),
-            refusal(static_elf::Error::WritableAndExecutable)
+        assert!(
+            sentence(&bytes).contains("writable-executable"),
+            "{}",
+            sentence(&bytes)
         );
         assert_eq!(sentence(&[]), refusal(static_elf::Error::TooSmall));
     }

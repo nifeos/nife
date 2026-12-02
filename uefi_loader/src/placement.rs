@@ -24,10 +24,14 @@ pub(crate) fn place_kernel(
     // `static_elf::Elf::parse` validates everything before this loader moves a byte: bounds, overlap,
     // W^X, the entry point inside an executable segment.
     let kernel = image::parse(embedded::KERNEL)?;
-    let (start, end) = image::physical_span(kernel.segments(), PAGE)
-        .ok_or("the embedded kernel has no loadable segments")?;
-    let entry = image::physical_entry(kernel.entry(), kernel.segments())
-        .ok_or("the embedded kernel's entry point is in no segment")?;
+    let (start, end) =
+        image::physical_span(kernel.segments().map(image::SegmentPlacement::from), PAGE)
+            .ok_or("the embedded kernel has no loadable segments")?;
+    let entry = image::physical_entry(
+        kernel.entry(),
+        kernel.segments().map(image::SegmentPlacement::from),
+    )
+    .ok_or("the embedded kernel's entry point is in no segment")?;
 
     // `AllocateAddress`, not `AllocateMaxAddress`: the kernel is linked for exactly this range
     // (`kernel/link-<arch>.ld`'s `PHYS_START`) and there is nowhere else to put it. A firmware that

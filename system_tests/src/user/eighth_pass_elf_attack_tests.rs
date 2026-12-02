@@ -88,11 +88,13 @@ fn an_elf_whose_segment_arithmetic_overflows_is_refused_as_an_overflow() {
         16,
     );
 
-    assert_eq!(
-        load(&image, 0, &[]).err(),
-        Some(LoadError::NotLoadable(
-            static_elf::Error::VirtualAddressOverflow
-        )),
+    assert!(
+        matches!(
+            load(&image, 0, &[]),
+            Err(LoadError::NotLoadable(
+                static_elf::Error::VirtualAddressOverflow { .. }
+            ))
+        ),
         "a segment whose vaddr plus memsz overflows u64 was accepted (or wrapped): the loader \
          trusted arithmetic a hostile image did",
     );
@@ -172,11 +174,13 @@ fn an_elf_dressing_writable_executable_in_vendor_bits_is_refused() {
         16,
     );
 
-    assert_eq!(
-        load(&image, 0, &[]).err(),
-        Some(LoadError::NotLoadable(
-            static_elf::Error::WritableAndExecutable
-        )),
+    assert!(
+        matches!(
+            load(&image, 0, &[]),
+            Err(LoadError::NotLoadable(
+                static_elf::Error::WritableAndExecutable { .. }
+            ))
+        ),
         "OS/vendor flag bits turned a writable executable request into one the loader stopped \
          checking",
     );

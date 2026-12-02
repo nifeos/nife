@@ -133,7 +133,7 @@ installed_programs = { version = "0.1.0", path = "../crates/installed_programs" 
 program_asks = { version = "0.1.0", path = "../crates/program_asks" }
 # The program-header reader spawn finds the notes with, so the strip is checked to keep every note
 # segment the way spawn will look for it (`inspect::notes_survive`).
-static_elf = { version = "0.1.0", git = "https://github.com/partsfoundry/static_elf", rev = "3a5d560a529ed1e813c7b3c5c20a0a83ccde1695" }
+static_elf = { version = "0.1.0", git = "https://github.com/partsfoundry/static_elf", rev = "c41b5bdf67aa6e045b3a7c8d8bcb8e5c5d6e7d56" }
 # Recipes and package declarations are TOML (calef, 2026-09-27; JSON refused for having no comments,
 # YAML too). A §46 (thin primitives or whole subsystems) dependency, taken rather than written: it is
 # host-only and never on the shipping graph, no target reads a recipe, it parses a format calef chose
