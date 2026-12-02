@@ -20,6 +20,8 @@
 //! - `TCO_EN` in `SMI_EN` is left as firmware set it, so its SMI handler could pet the timer.
 //! - Nothing halts the timer at boot; a firmware that leaves it counting resets an unarmed kernel.
 //! - The ACPI `WDAT` table, where firmware describes a watchdog for the OS, is not read.
+//! - `find` turns the ICH9's ACPI decode on (`ACPI_CNTL.ACPI_EN`) when firmware left it off. No BSD
+//!   driver does this, and no datasheet copy at hand confirms the bit.
 
 use core::fmt;
 
@@ -75,8 +77,8 @@ const INTEL: u32 = 0x8086;
 const ICH9_LPC: u32 = 0x2918;
 /// The `SMBus` controllers whose TCO block is version 4 and that this kernel has a machine for or a
 /// sibling of: Kaby Lake PCH-H (xenon's Q270), Sunrise Point H and LP. OpenBSD pcidevs names them
-/// `200SERIES_SMB`, `100SERIES_SMB` and `100SERIES_LP_SMB`; FreeBSD's table puts Sunrise Point-LP
-/// at version 4.
+/// `200SERIES_SMB`, `100SERIES_SMB` and `100SERIES_LP_SMB`. FreeBSD's table puts Sunrise Point-LP
+/// at version 4 and lists neither PCH-H part, so their version rests on the datasheet alone.
 const SPT_SMBUS: [u32; 3] = [0xa2a3, 0xa123, 0x9d23];
 
 /// ICH9 LPC config: `PMBASE`, the ACPI power-management I/O base (bits 15:7).
@@ -120,19 +122,21 @@ const TCO_TMR: u16 = 0x12;
 const TIMEOUT: u16 = 1 << 3;
 /// `TCO2_STS` bit 1: the second timeout happened, and with `NO_REBOOT` clear the chipset reset.
 const SECOND_TO_STS: u16 = 1 << 1;
-/// `TCO2_STS` bit 2, version 2 only: set with `SECOND_TO_STS`. Cleared by a write of its own,
-/// after `SECOND_TO_STS`'s (FreeBSD `ichwd_sts_reset`, below version 4).
+/// `TCO2_STS` bit 2, version 2 only: set with `SECOND_TO_STS`. A write of its own clears it, after
+/// the one that clears `SECOND_TO_STS` (FreeBSD `ichwd_sts_reset`, below version 4).
 const BOOT_STS: u16 = 1 << 2;
 /// `TCO1_CNT` bit 11: 1 halts the timer, 0 lets it count.
 const TCO_TMR_HALT: u16 = 1 << 11;
-/// `TCO1_CNT` bit 9, `NMI2SMI_EN`: the one bit a write to `TCO1_CNT` carries over. Every other bit
-/// is written as zero, never read back and rewritten: bit 8, `NMI_NOW`, raises an NMI when written
-/// as one, and bit 12, `TCO_LOCK`, ignores a zero once set (FreeBSD `TCO_CNT_PRESERVE`).
+/// `TCO1_CNT` bit 9, `NMI2SMI_EN`: the one bit a write to `TCO1_CNT` carries over (FreeBSD
+/// `TCO_CNT_PRESERVE`, which `ichwd_tmr_enable` and `ichwd_tmr_disable` mask with). A write puts
+/// zero in every other bit rather than echoing what it read, so it never writes bit 8, `NMI_NOW`,
+/// as a one.
 const TCO_CNT_PRESERVE: u16 = 1 << 9;
 /// `TCO_TMR` bits 9:0.
 const TMR_MASK: u16 = 0x3ff;
-/// "Values of 0000h or 0001h will be ignored" (datasheet); FreeBSD's `TCO_RLD_TMR_MIN` is 4,
-/// because the ICH5 datasheet gives 4, and so is this.
+/// "Values of 0000h or 0001h will be ignored" (datasheet), so 2 would do here. FreeBSD's
+/// `TCO_RLD_TMR_MIN` is 4, the ICH5 datasheet's minimum, kept for every chipset out of caution, and
+/// so is this.
 const TMR_MINIMUM: u16 = 4;
 
 /// Tenths of a second per tick, so the arithmetic stays in integers.
@@ -260,7 +264,7 @@ pub(crate) struct Armed {
 /// **Look for a TCO watchdog on this machine**, through the chipset's configuration space.
 ///
 /// Reads only, except in two places: it turns the ICH9's ACPI I/O decode on if firmware left it
-/// off (`ACPI_CNTL.ACPI_EN`, the bit the datasheet gives for that decode), and it unhides the PCH's
+/// off (`ACPI_CNTL.ACPI_EN`; no BSD driver does this, see BUGS), and it unhides the PCH's
 /// P2SB bridge for the two reads that find `SBREG_BAR`, then hides it again (FreeBSD
 /// `ichwd_identify` does the same for version 4).
 ///
@@ -479,8 +483,8 @@ impl Tco {
 
 /// The word to write to `TCO1_CNT` to halt the timer or let it count, given what it reads now.
 ///
-/// Carries `NMI2SMI_EN` over and writes every other bit as zero, so a set `NMI_NOW` is never
-/// written back as an NMI request.
+/// Carries `NMI2SMI_EN` over and puts zero in every other bit, so the word never echoes a set
+/// `NMI_NOW` back.
 fn control(now: u16, halt: bool) -> u16 {
     let kept = now & TCO_CNT_PRESERVE;
     if halt { kept | TCO_TMR_HALT } else { kept }
@@ -490,7 +494,7 @@ fn control(now: u16, halt: bool) -> u16 {
 mod tests {
     use super::*;
 
-    /// `NMI_NOW` and `TCO_LOCK` read as one are written back as zero, halting or not.
+    /// `NMI_NOW` and `TCO_LOCK` read as one go back as zero, halting or not.
     #[test_case]
     fn the_control_word_carries_only_nmi2smi_en() {
         let nmi_now = 1 << 8;
