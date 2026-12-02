@@ -38,8 +38,13 @@
 //! - **No key repeat, no lock keys, no LEDs** (`partsfoundry/universal_serial_bus_host`'s BUGS): holding a key types it once.
 //! - **Bring-up polls the event ring**, with bounds from the specification (nifeos/record:notes/usb.md).
 //!   A wait that reaches its bound fails the step it was in; it never hangs.
-//! - **Only port changes and hub status changes survive a command wait**; a key pressed meanwhile
-//!   is lost (nifeos/record:notes/usb.md).
+//! - **A key pressed while a port is brought up is typed when that ends.** The driver takes no
+//!   other work meanwhile, and the keyboard holds what does not fit in the reads queued.
+//! - **Every hub port is looked at in turn**, at least a tenth of a second each, so a hub that
+//!   claims 255 ports delays the boot by half a minute.
+//! - **A slot the controller refuses to disable** has its page used again all the same.
+//! - **A hub whose port status replies are refused** names the port again at each interval, and
+//!   the driver asks again each time.
 //! - **A lying controller can silence the keyboard.** A transfer event naming a TRB or a buffer
 //!   this driver never queued is dropped without queuing a report buffer again, so a few of them
 //!   use up the queue. It could do that anyway by staying silent.
@@ -81,12 +86,12 @@ use universal_serial_bus_host::descriptor::{
     self, ConfigurationHeader, DescriptorError, DeviceDescriptor,
 };
 use universal_serial_bus_host::hub::{
-    HUB_DESCRIPTOR_MAXIMUM_BYTES, HubChange, HubDescriptor, HubError, HubStatus, PortAction,
+    self, HUB_DESCRIPTOR_MAXIMUM_BYTES, HubChange, HubDescriptor, HubError, HubStatus, PortAction,
     PortConnection, PortConnectionError, PortFeature, PortProgress, StatusChange, StatusReplyError,
     clear_hub_change, clear_port_feature, find_hub, get_hub_descriptor, get_hub_status,
     power_on_every_port,
 };
-use universal_serial_bus_host::request::SetupPacket;
+use universal_serial_bus_host::request::{self, Recipient, RequestKind, RequestType, SetupPacket};
 use user_mode_runtime::mapped_window::MappedWindow;
 use user_mode_runtime::{
     call, exit, interrupt_acknowledge, interrupt_wait, monotonic_nanoseconds, receive_capability,
@@ -141,6 +146,18 @@ const NANOSECONDS_PER_MILLISECOND: u64 = 1_000_000;
 /// controller crate has no bound for a transfer; this is USB 2.0's for a standard request (section
 /// 9.2.6.4, five seconds) and Linux's `USB_CTRL_GET_TIMEOUT`.
 const CONTROL_TRANSFER_TIMEOUT_MILLISECONDS: u64 = 5000;
+
+/// **How long one hub port may take** to settle, reset and recover. A hub that reports a new
+/// connection at every reset would restart that work without end, and the port plan leaves giving
+/// up to its host. Two of the plan's longest runs: a one second debounce, a half second reset and
+/// a quarter second recovery each, rounded up.
+/// Name: provisional, minted 2026-12-02 (UTC) by milestone/1209-usb-hubs.
+const HUB_PORT_TIMEOUT_MILLISECONDS: u64 = 4000;
+
+/// The report detail of a hub port that took longer than [`HUB_PORT_TIMEOUT_MILLISECONDS`], beside
+/// [`port_code`]'s.
+/// Name: provisional, minted 2026-12-02 (UTC) by milestone/1209-usb-hubs.
+const HUB_PORT_TIMED_OUT: u32 = 21;
 
 /// **How long to wait for the controller to leave the halted state** after setting
 /// [`registers::COMMAND_RUN`]. The specification sets no bound, and the controller crate has none;
@@ -225,11 +242,13 @@ enum Role {
 struct HubState {
     descriptor: HubDescriptor,
     endpoint: DeviceContextIndex,
+    /// The status change endpoint's `bEndpointAddress`.
+    address: u8,
     status: ProducerRing,
 }
 
-/// A hub status change read that completed: the TRB, the bytes not moved, and the code.
-type StatusCompletion = (u64, u32, CompletionCode);
+/// An interrupt endpoint read that completed: the TRB, the bytes not moved, and the code.
+type ReadCompletion = (u64, u32, CompletionCode);
 
 /// **The driver's whole state.**
 struct Host {
@@ -243,8 +262,11 @@ struct Host {
     /// Every device holding a slot, by device page.
     devices: [Option<Device>; DEVICES],
     /// A hub's status change read that completed and has not been looked at, by device page.
-    statuses: [Option<StatusCompletion>; DEVICES],
+    statuses: [Option<ReadCompletion>; DEVICES],
     keyboard: Option<Attached>,
+    /// The served keyboard's report reads that completed and have not been looked at, oldest
+    /// first. There are never more reads outstanding than this holds.
+    reports: [Option<ReadCompletion>; direct_memory_access::REPORTS_QUEUED as usize],
     /// The served keyboard's vendor, product and speed, for the report.
     found: Option<(u16, u16, u8)>,
     /// The last refusal met while looking for a keyboard, as [`report::failure_report`] packs it.
@@ -390,7 +412,8 @@ impl Host {
         })
     }
 
-    /// **Keep what an event says for later**: a port change, or a hub's status change read.
+    /// **Keep what an event says for later**: a port change, a hub's status change read, or a
+    /// keyboard report read.
     /// Everything else is dropped.
     fn remember(&mut self, e: &Event) {
         match *e {
@@ -403,16 +426,25 @@ impl Host {
                 endpoint,
                 ..
             } => {
-                if let Some(d) = self.hub_status_of(slot, endpoint) {
-                    self.statuses[d] = Some((transfer_request_block, residual_bytes, code));
+                let completion = (transfer_request_block, residual_bytes, code);
+                if self
+                    .keyboard
+                    .is_some_and(|k| Some(k.slot) == slot && Some(k.dci) == endpoint)
+                {
+                    // No room only when the controller reports a read it was never given.
+                    if let Some(free) = self.reports.iter_mut().find(|r| r.is_none()) {
+                        *free = Some(completion);
+                    }
+                } else if let Some(d) = self.hub_status_of(slot, endpoint) {
+                    self.statuses[d] = Some(completion);
                 }
             }
             _ => {}
         }
     }
 
-    /// Poll for an event `wanted` accepts until the [`deadline`] `end`, remembering port changes
-    /// and hub status changes and dropping the rest. `None` once `end` passes, however many other
+    /// Poll for an event `wanted` accepts until the [`deadline`] `end`, remembering port
+    /// changes, hub status changes and keyboard reports and dropping the rest. `None` once `end` passes, however many other
     /// events keep arriving.
     fn wait_for(&mut self, end: u64, wanted: &dyn Fn(&Event) -> bool) -> Option<Event> {
         loop {
@@ -470,7 +502,8 @@ impl Host {
     }
 
     /// **One control transfer on endpoint 0 of device `d`**, data into the control buffer. The
-    /// number of bytes the data stage moved, on success.
+    /// number of bytes the data stage moved, on success. A device that does not answer in time is
+    /// given back, with every device below it.
     fn transfer(&mut self, d: usize, setup: SetupPacket) -> Result<usize, Fail> {
         let Some(device) = self.devices.get(d).copied().flatten() else {
             return Err((BringUpStep::TransferTimeout, u32::from(setup.request)));
@@ -484,6 +517,11 @@ impl Host {
         );
         if let Some(device) = self.devices[d].as_mut() {
             device.control = ring;
+        }
+        if matches!(moved, Err((BringUpStep::TransferTimeout, _))) {
+            // The controller may still run the transfer, into the control buffer every device
+            // shares. Disabling the slot stops it.
+            self.tear_down_below(device.parent, device.port);
         }
         moved
     }
@@ -861,10 +899,12 @@ impl Host {
             self.phys(direct_memory_access::INPUT_CONTEXT),
             device.slot,
         ))?;
-        if let Some(device) = self.devices[d].as_mut() {
-            device.context = slot_context;
-            device.role = Role::Keyboard;
-        }
+        let Some(configured) = self.devices[d].as_mut() else {
+            // It did not answer one of the requests above, and was given back.
+            return Err((BringUpStep::TransferTimeout, 0));
+        };
+        configured.context = slot_context;
+        configured.role = Role::Keyboard;
 
         let attached = Attached {
             device: d,
@@ -955,13 +995,21 @@ impl Host {
             device.role = Role::Hub(HubState {
                 descriptor: hub_descriptor,
                 endpoint,
+                address: hub.endpoint,
                 status,
             });
         }
         self.queue_status(d);
 
         for setup in power_on_every_port(&hub_descriptor) {
-            self.transfer(d, setup)?;
+            // A port whose power request is refused reads as unpowered and is refused in its turn.
+            // A hub that does not answer has been given back.
+            match self.transfer(d, setup) {
+                Err((BringUpStep::TransferFailed, _)) => {}
+                answered => {
+                    answered?;
+                }
+            }
         }
         sleep_milliseconds(u64::from(
             hub_descriptor.power_on_to_power_good_milliseconds(),
@@ -1087,10 +1135,24 @@ impl Host {
         let _ = self.transfer(d, clear_port_feature(port, PortFeature::Enable));
     }
 
-    /// Carry out `plan`'s requests on hub `d` and its waits, to the plan's end.
-    fn drive_port(&mut self, d: usize, mut plan: PortConnection) -> Result<PortProgress, Fail> {
+    /// Carry out `plan` on hub `d`'s port to its end. However it fails, the hub may have enabled
+    /// the port with a device at address 0, and what was on it before may be gone, so the devices
+    /// on the port are given back and the port is disabled.
+    fn drive_port(&mut self, d: usize, plan: PortConnection) -> Result<PortProgress, Fail> {
         let port = plan.port();
-        loop {
+        let end = self.run_plan(d, plan);
+        if end.is_err() {
+            self.tear_down_below(Some(d), port.get());
+            self.disable_port(d, port);
+        }
+        end
+    }
+
+    /// Carry out `plan`'s requests on hub `d` and its waits, until it ends or
+    /// [`HUB_PORT_TIMEOUT_MILLISECONDS`] pass.
+    fn run_plan(&mut self, d: usize, mut plan: PortConnection) -> Result<PortProgress, Fail> {
+        let end = deadline(HUB_PORT_TIMEOUT_MILLISECONDS);
+        while !past(end) {
             let n = match plan.next_action() {
                 PortAction::Request(setup) => self.transfer(d, setup)?,
                 PortAction::Wait { milliseconds } => {
@@ -1103,22 +1165,10 @@ impl Host {
             match plan.consume(reply) {
                 Ok(PortProgress::Continue(next)) => plan = next,
                 Ok(end) => return Ok(end),
-                Err(refusal) => {
-                    // After these three the hub may have enabled the port, with a device at
-                    // address 0, and whatever was on it before is gone.
-                    if matches!(
-                        refusal,
-                        PortConnectionError::ConnectionUnstable
-                            | PortConnectionError::ResetTimedOut
-                            | PortConnectionError::NotEnabled
-                    ) {
-                        self.tear_down_below(Some(d), port.get());
-                        self.disable_port(d, port);
-                    }
-                    return Err((BringUpStep::HubFailed, port_code(refusal)));
-                }
+                Err(refusal) => return Err((BringUpStep::HubFailed, port_code(refusal))),
             }
         }
+        Err((BringUpStep::HubFailed, HUB_PORT_TIMED_OUT))
     }
 
     /// Remember why a device below hub `d` was refused, for the report.
@@ -1140,6 +1190,7 @@ impl Host {
         if self.keyboard.is_some_and(|k| k.device == d) {
             self.keyboard = None;
             self.found = None;
+            self.reports = [None; direct_memory_access::REPORTS_QUEUED as usize];
         }
     }
 
@@ -1212,8 +1263,7 @@ fn bus_speed(speed: PortSpeed) -> Option<descriptor::Speed> {
     }
 }
 
-/// A refused configuration as one report word: 1 to 3 as before the crate split its refusals, 7
-/// for a configuration read short of its total length, and 15 for a refusal this driver does not
+/// A refused configuration as one report word: 1 to 3, 7 for a configuration read short of its total length, and 15 for a refusal this driver does not
 /// know.
 fn descriptor_code(r: DescriptorError) -> u32 {
     match r {
@@ -1272,6 +1322,22 @@ fn port_code(r: PortConnectionError) -> u32 {
     }
 }
 
+/// `CLEAR_FEATURE(ENDPOINT_HALT)` on the endpoint at `address` (USB 2.0 section 9.4.1; the
+/// feature selector is 0, Table 9-6).
+fn clear_endpoint_halt(address: u8) -> SetupPacket {
+    SetupPacket {
+        request_type: RequestType::new(
+            request::Direction::HostToDevice,
+            RequestKind::Standard,
+            Recipient::Endpoint,
+        ),
+        request: hub::CLEAR_FEATURE,
+        value: 0,
+        index: u16::from(address),
+        length: 0,
+    }
+}
+
 /// **The xHCI speed id of a device a hub port reports** (xHCI 1.2 Table 7-13's defaults). `None`
 /// for USB 3 speeds, which a USB 2 hub never reports.
 fn port_speed(speed: descriptor::Speed) -> Option<PortSpeed> {
@@ -1316,6 +1382,7 @@ impl Host {
             devices: [None; DEVICES],
             statuses: [None; DEVICES],
             keyboard: None,
+            reports: [None; direct_memory_access::REPORTS_QUEUED as usize],
             found: None,
             refused: 0,
             last: BootReport::RELEASED,
@@ -1577,26 +1644,12 @@ impl Host {
                 self.tear_down_below(None, n.get());
                 continue;
             }
-            if changed & port::CONNECT_CHANGE != 0 && self.keyboard.is_none() {
+            if changed & port::CONNECT_CHANGE != 0 {
                 // A connect change on a port that still holds devices is a replug.
                 self.tear_down_below(None, n.get());
-                if self.debounce(n) {
+                if self.keyboard.is_none() && self.debounce(n) {
                     let _ = self.attach(n);
                 }
-            }
-        }
-    }
-
-    /// **Look at every hub status change read that completed**, a bounded number of them, so a
-    /// hub that never stops changing cannot keep the driver from its keyboard. What is left waits
-    /// for the next interrupt.
-    fn service_hubs(&mut self) {
-        for _ in 0..4 * DEVICES {
-            let Some(d) = self.statuses.iter().position(Option::is_some) else {
-                return;
-            };
-            if let Some((trb, residual, code)) = self.statuses[d].take() {
-                self.status_arrived(d, trb, residual, code);
             }
         }
     }
@@ -1625,11 +1678,13 @@ impl Host {
             state.status = hub.status;
         }
         if code != CompletionCode::SUCCESS && code != CompletionCode::SHORT_PACKET {
-            // A halted endpoint: reset it and queue a fresh read. A hub that left is noticed by
-            // the port change above it instead, and this fails harmlessly.
-            if self
-                .recover(slot, hub.endpoint, hub.status.dequeue_pointer())
-                .is_ok()
+            // A halted endpoint: clear the halt on both sides and queue a fresh read. A hub that
+            // left is noticed by the port change above it instead, and this fails harmlessly.
+            let cleared = self.transfer(d, clear_endpoint_halt(hub.address));
+            if cleared.is_ok()
+                && self
+                    .recover(slot, hub.endpoint, hub.status.dequeue_pointer())
+                    .is_ok()
             {
                 self.queue_status(d);
             }
@@ -1705,6 +1760,37 @@ impl Host {
                 self.tear_down_below(Some(d), port.get());
             }
             _ => {}
+        }
+    }
+
+    /// **Type every keyboard report that arrived**, oldest first.
+    fn service_reports(&mut self, out: u64) {
+        while let Some((trb, residual, code)) = self.reports[0].take() {
+            self.reports.rotate_left(1);
+            self.report_arrived(out, trb, residual, code);
+        }
+    }
+
+    /// **Do everything the events taken so far ask for**, and everything that arrives meanwhile,
+    /// until nothing remembered is left. Keyboard reports go first each time round, so a hub that
+    /// never stops changing does not keep the driver from its keyboard.
+    fn service(&mut self, out: u64) {
+        loop {
+            while let Some(e) = self.poll_event() {
+                self.remember(&e);
+                self.service_reports(out);
+            }
+            self.service_reports(out);
+            if self.ports_changed {
+                self.ports_changed = false;
+                self.service_ports();
+            } else if let Some(d) = self.statuses.iter().position(Option::is_some) {
+                if let Some((trb, residual, code)) = self.statuses[d].take() {
+                    self.status_arrived(d, trb, residual, code);
+                }
+            } else if self.reports[0].is_none() {
+                return;
+            }
         }
     }
 
@@ -1879,7 +1965,7 @@ fn start(arg0: u64, arg1: u64, arg2: u64) -> ! {
     let (_, out, _) = receive_capability(ATTACH);
     // Status reads that completed during the walk: until each is looked at, its hub has no read
     // queued, and no change it makes raises the interrupt this loop waits for.
-    host.service_hubs();
+    host.service(out);
 
     loop {
         interrupt_wait(INTERRUPT);
@@ -1894,30 +1980,10 @@ fn start(arg0: u64, arg1: u64, arg2: u64) -> ! {
             host.op(registers::USB_STATUS_REGISTER),
             registers::STATUS_EVENT_INTERRUPT | registers::STATUS_PORT_CHANGE,
         );
-        while let Some(e) = host.poll_event() {
-            match e {
-                Event::Transfer {
-                    transfer_request_block: trb,
-                    residual_bytes: residual,
-                    code,
-                    slot,
-                    endpoint,
-                    ..
-                } if host
-                    .keyboard
-                    .is_some_and(|k| Some(k.slot) == slot && Some(k.dci) == endpoint) =>
-                {
-                    host.report_arrived(out, trb, residual, code);
-                }
-                other => host.remember(&other),
-            }
-        }
+        // The service takes its events off the ring whether the line is acknowledged yet or not,
+        // and one that lands after it raises the interrupt again.
         interrupt_acknowledge(INTERRUPT);
-        if host.ports_changed {
-            host.ports_changed = false;
-            host.service_ports();
-        }
-        host.service_hubs();
+        host.service(out);
     }
 }
 

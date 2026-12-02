@@ -31,8 +31,9 @@ const DMA_VA: u64 = moho_abi::layout::PAIR_PAGES
     .page(0x0000_0000_0200_0000)
     .start();
 
-/// Stack pages beyond the one every loaded program gets. Enumeration is a call chain six frames
-/// deep, and in a debug build one page overflowed by eight words; three more give it 16 KiB.
+/// Stack pages beyond the one every loaded program gets. The deepest call chain brings up a hub
+/// found by another hub's status change, and in a debug build its frames add up to 13.7 KiB
+/// (aarch64, the largest, summed from the disassembly); three more pages give it 16 KiB.
 const EXTRA_STACK_PAGES: usize = 3;
 
 /// The most mappings one spawn makes: every work page, every register page, and the stack.
