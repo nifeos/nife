@@ -581,11 +581,11 @@ pub struct QueuePairCursors {
 impl QueuePairCursors {
     /// The cursors into the empty pair `pair` describes.
     ///
-    /// Name: provisional, minted 2026-12-02 (UTC) by lane maintainer/nvme-review-follow-ups.
-    ///
     /// # Panics
     ///
     /// On fewer than two entries, which [`Handoff::unpack`] refuses.
+    ///
+    /// Name: provisional, minted 2026-12-02 (UTC) by lane maintainer/nvme-review-follow-ups.
     pub fn new(pair: &Handoff) -> Self {
         Self {
             rings: Some((
@@ -630,7 +630,8 @@ impl QueuePairCursors {
 }
 
 /// **The data plane's status when no submission slot is free after one renewal**: the
-/// ring is full, or the renewal failed and there is no pair ([`QueuePairCursors`]).
+/// renewal failed, so there is no pair ([`QueuePairCursors`]); a renewal that succeeds empties the
+/// ring.
 /// The client is answered `EIO` for it, as for every refusal (see [`refusal_word`]); the status
 /// only keeps that apart from a lost completion in the boot transcript. A completion's
 /// status field is 15 bits, so no controller status can take this value, nor [`u16::MAX`], the

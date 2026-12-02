@@ -28,7 +28,8 @@
 //!   escape, and §86 option 4's doorbell validator would close it.
 //! - One command per filesystem block (`physical_region_page_pair` builds no PRP list); bulk trails virtio.
 //! - Nothing stops a second holder of `CONTROL` from renewing the pair under this server's cursors,
-//!   which would leave them in zeroed rings without their knowing; only this server asks today.
+//!   after which a zeroed entry could again make a command that never ran return `Ok`, as
+//!   [`QueuePairCursors`] describes. Only this server asks today.
 //!
 //! Name: provisional, minted 2026-11-10 (UTC) by lane/1062-nvme-admin-plane-in-userspace, for the
 //! module and its file. The program's name is ratified; this module's is not.
