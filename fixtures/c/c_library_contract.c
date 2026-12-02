@@ -31,6 +31,7 @@
 #include <sys/resource.h>
 #include <sys/select.h>
 #include <sys/shm.h>
+#include <sys/utsname.h>
 #include <syslog.h>
 #include <time.h>
 #include <unistd.h>
@@ -190,6 +191,18 @@ static void check_sync_write(void) {
     check(POSIX_MADV_DONTNEED == 4, "POSIX_MADV_DONTNEED", "is not Linux's 4");
 }
 
+/* The release is the Moho interface version, its breaking part and its additions part. */
+static void check_uname(void) {
+    struct utsname names;
+    int got = uname(&names);
+    check(got == 0 && strcmp(names.sysname, "Moho") == 0, "uname's system name", "is not Moho");
+    unsigned breaking = 0, additions = 0;
+    char rest = 0;
+    check(got == 0 && sscanf(names.release, "%u.%u%c", &breaking, &additions, &rest) == 2,
+          "uname's release", "is not breaking.additions");
+    check(got == 0 && names.version[0] != 0, "uname's version", "is empty");
+}
+
 static void check_refusals(void) {
     check(dlopen("engine.so", RTLD_LAZY) == NULL && dlerror() != NULL && dlerror() == NULL,
           "dlopen refuses, dlerror says why once", "it did not");
@@ -212,6 +225,7 @@ int main(void) {
     check_rusage();
     check_select();
     check_sync_write();
+    check_uname();
     check_refusals();
     printf("contract: %d failed\n", failed);
     return failed != 0;

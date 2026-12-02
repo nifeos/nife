@@ -90,7 +90,7 @@ as if it were something else (BUGS).
 | files | a process-local table from `int` to a `std::fs::File`, a directory or a standard stream. `open`, `read`, `write`, `pread`, `pwrite`, `lseek`, `fstat`, `stat`, `fsync`, `ftruncate`, `unlink`, `mkdir`, `rmdir`, `rename`, `access`, `getcwd` |
 | clock | `CLOCK_REALTIME` from the clock page (`SystemTime`), `CLOCK_MONOTONIC` from the counter (`Instant`), `nanosleep` real |
 | memory | `malloc` on `std`'s heap; anonymous `mmap` from the same heap; `brk` refused |
-| process | `exit`, `atexit`, `getenv`, `uname` (`nife`); `getpid` 0 and the user and group calls 65534 (`nobody`), because nife issues no process identifier and attaches no identity to a process; `fork` and `exec*` refused (§264 (`fork` is declined for good)) |
+| process | `exit`, `atexit`, `getenv`, `uname` (system name `Moho`, release the Moho interface version the program was built for); `getpid` 0 and the user and group calls 65534 (`nobody`), because nife issues no process identifier and attaches no identity to a process; `fork` and `exec*` refused (§264 (`fork` is declined for good)) |
 | signals | `sigaction` records, `sigprocmask` masks, and `raise` (or `kill` of this process) delivers synchronously; nothing else ever sends one |
 | threads | `pthread_create` is `std::thread::Builder::spawn`; mutexes, condition variables, read-write locks, barriers, semaphores and `pthread_once` are relibc's, waiting through `address_wait.rs`; keys, `errno` and the locale per thread |
 | pipes and sockets | `pipe`, `pipe2` and `socketpair(AF_UNIX, SOCK_STREAM)` are byte queues in the process; `poll` and `select` wait on any of them; every other socket call is `ENOSYS` until stage 3, and so is `getaddrinfo` |
