@@ -37,9 +37,14 @@
 # `--despite-conflict "<why>"` is the override: it arms over a reported conflict, after posting the
 # reason as a comment on the pull request, since nifeos/record:notes/merge-queue/conflict-precheck.md asks a lane
 # that arms over a conflict to say why there. It refuses an empty reason, and a comment that does not
-# post leaves the pull request unarmed. When the check could not tell (its exit 2: no network, no
-# queue) this arms and says the check did not run, which is how arming behaved before the check
-# existed. Provisional flag name.
+# post leaves the pull request unarmed. When the check could not tell (its exit 2, or any exit
+# other than 0 and 1: the queue could not be read, the head could not be fetched or merged, the
+# repository is unknown) this refuses, says why and exits 1, and `--despite-conflict` does not
+# override it: that flag covers a conflict the check found, never a check that could not tell.
+# The check fetches heads from the current checkout's `origin`, so `-R` naming another repository
+# than that checkout's gets this refusal; run arm.sh from a checkout of the repository. The lint
+# over the queue, below, is not parallel: its exit 2 still arms, since it also reports a stack that
+# is red without this pull request. Provisional flag name.
 #
 # ARM_QUEUE_CHECK replaces the check's command, for helpers/push-requeue-selftest.sh only.
 #
@@ -295,7 +300,8 @@ $report
 	;;
 *)
 	printf '%s\n' "$report" >&2
-	echo "$me: the queue conflict check could not run (exit $verdict), so #$pr is armed unchecked." >&2
+	echo "$me: NOT ARMED. the queue conflict check could not tell (exit $verdict), so whether #$pr conflicts with the merge queue is unknown (see the report above), and arming it unchecked could put a conflict in the queue. Fix what the report names and arm again (from a checkout of this repository, since the check fetches the head from its origin). --despite-conflict does not cover this: it overrides a conflict the check found, not a check that could not tell." >&2
+	exit 1
 	;;
 esac
 

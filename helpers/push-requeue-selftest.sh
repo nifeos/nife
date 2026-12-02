@@ -302,8 +302,13 @@ state false false "" false
 run "override needs a reason" nonzero "needs the reason" -- "$root/helpers/arm.sh" 42 --despite-conflict " "
 run "unknown argument" nonzero "usage" -- "$root/helpers/arm.sh" 42 --force
 state false false "" false
-run "check could not tell: armed, and says so" 0 "armed unchecked" -- env ARM_QUEUE_CHECK="$tmp/check-unknown" "$root/helpers/arm.sh" 42
-check "check could not tell: merge called" logged "pr merge 42 --auto --merge"
+run "check could not tell: refused, and says why" nonzero "NOT ARMED. the queue conflict check could not tell" -- env ARM_QUEUE_CHECK="$tmp/check-unknown" "$root/helpers/arm.sh" 42
+check "check could not tell: merge never called" sh -c "! grep -q 'pr merge' '$tmp/log'"
+run "check could not tell: --despite-conflict does not cover it" nonzero "does not cover this" -- env ARM_QUEUE_CHECK="$tmp/check-unknown" "$root/helpers/arm.sh" 42 --despite-conflict "x"
+check "check could not tell, despite: merge never called" sh -c "! grep -q 'pr merge' '$tmp/log'"
+printf '#!/bin/sh\nexit 127\n' >"$tmp/check-missing"; chmod +x "$tmp/check-missing"
+run "check missing (127): refused too" nonzero "NOT ARMED. the queue conflict check could not tell (exit 127)" -- env ARM_QUEUE_CHECK="$tmp/check-missing" "$root/helpers/arm.sh" 42
+check "check missing: merge never called" sh -c "! grep -q 'pr merge' '$tmp/log'"
 
 # 12. Two ways into the queue that per-pull-request CI cannot see (the proposal "lint fails in the
 # queue after passing on the pull request"). First the lint check on the head: a draft's run skips
