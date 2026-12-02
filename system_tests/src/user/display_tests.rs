@@ -341,9 +341,9 @@ fn a_bitmap_font_and_a_vt_engine_put_readable_text_on_the_scanout() {
 
 /// **A key pressed on a real device becomes the byte a terminal receives** (milestone 29's input).
 ///
-/// A confined virtio-input driver, behind the GPU's PCIe transport and IOMMU domain, checks the
-/// device ID, posts device-writable event buffers, takes a real key event by interrupt, maps it
-/// with `video_terminal::keymap` and publishes the byte in the compositor's input ring. The host
+/// A confined virtio-input driver, on a direct grant behind the IOMMU, posts device-writable event
+/// buffers, takes a real key event by interrupt, maps it with `video_terminal::keymap` and
+/// publishes the byte in the compositor's input ring. The host
 /// presses `video_terminal::script::HOST_KEY` with `sendkey`. The driver holds no client endpoint
 /// and rings a content-free doorbell, so it cannot choose who receives a key. From the ring onward
 /// is `compositor_tests::focus_routes_a_keystroke_to_one_terminals_grid_and_not_its_neighbours`, at
@@ -363,6 +363,11 @@ fn a_keystroke_from_a_virtual_io_keyboard_becomes_a_terminal_byte() {
         crate::iommu::is_active(),
         "a keyboard is present but the IOMMU is not active: the device's event buffers are \
          unconfined, and a keyboard's buffers are where every keystroke lands",
+    );
+    assert!(
+        w.granted_direct,
+        "the IOMMU confines the keyboard, so its starter should grant it directly, yet it fell \
+         back to the mediated grant (milestone 1202 (direct transports for the other four virtio drivers))",
     );
 
     let [tag, buffers, ..] = sched::ipc_receive(w.report);
