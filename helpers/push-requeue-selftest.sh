@@ -108,7 +108,8 @@ export ARM_QUEUE_CHECK
 printf '#!/bin/sh\necho "arm-check $*" >>"$STUB_DIR/log"\nexit 0\n' >"$tmp/lint-green"
 printf '#!/bin/sh\necho "arm-check $*" >>"$STUB_DIR/log"\necho "#$1 makes lint red: the prose ratchet"\nexit 1\n' >"$tmp/lint-red"
 printf '#!/bin/sh\necho "could not tell: the stack is red without it"\nexit 2\n' >"$tmp/lint-unknown"
-chmod +x "$tmp/lint-green" "$tmp/lint-red" "$tmp/lint-unknown"
+printf '#!/bin/sh\nexit 127\n' >"$tmp/lint-missing"
+chmod +x "$tmp/lint-green" "$tmp/lint-red" "$tmp/lint-unknown" "$tmp/lint-missing"
 ARM_STACK_LINT="$tmp/lint-green"
 export ARM_STACK_LINT
 
@@ -430,8 +431,8 @@ run "failed-checks override needs a reason" nonzero "needs the reason" -- "$root
 run "failed-checks override needs an argument" nonzero "needs the reason" -- "$root/helpers/arm.sh" 42 --despite-failed-checks
 
 # 13. Lint over the queue it joins (the architect's ruling of 2026-11-11 on question A): a red the
-# pull request adds refuses, --despite-lint posts its reason and arms, and "could not tell" arms and
-# says so.
+# pull request adds refuses, --despite-lint posts its reason and arms, and "could not tell" refuses
+# and --despite-lint does not cover it.
 state false false "" false
 run "stack lint is asked about this pull request" 0 "armed" -- "$root/helpers/arm.sh" 42
 check "stack lint: called with the number" logged "arm-check 42"
@@ -445,7 +446,13 @@ state false false "" false
 run "lint override, comment fails" nonzero "could not post" -- env ARM_STACK_LINT="$tmp/lint-red" STUB_COMMENT_FAIL=1 "$root/helpers/arm.sh" 42 --despite-lint "why"
 check "lint override, comment fails: merge never called" sh -c "! grep -q 'pr merge' '$tmp/log'"
 state false false "" false
-run "stack lint could not tell: armed, and says so" 0 "armed with that unchecked" -- env ARM_STACK_LINT="$tmp/lint-unknown" "$root/helpers/arm.sh" 42
+run "stack lint could not tell: refused, and says why" nonzero "NOT ARMED. the lint over the queue could not tell (exit 2)" -- env ARM_STACK_LINT="$tmp/lint-unknown" "$root/helpers/arm.sh" 42
+check "stack lint could not tell: merge never called" sh -c "! grep -q 'pr merge' '$tmp/log'"
+state false false "" false
+run "stack lint could not tell: --despite-lint does not cover it" nonzero "does not cover this" -- env ARM_STACK_LINT="$tmp/lint-unknown" "$root/helpers/arm.sh" 42 --despite-lint "x"
+check "stack lint could not tell, despite: merge never called" sh -c "! grep -q 'pr merge' '$tmp/log'"
+state false false "" false
+run "stack lint missing (127): refused too" nonzero "NOT ARMED. the lint over the queue could not tell (exit 127)" -- env ARM_STACK_LINT="$tmp/lint-missing" "$root/helpers/arm.sh" 42
 state true false "" false
 run "requeue onto a red stack is not re-armed" nonzero "NOT re-armed" -- env ARM_STACK_LINT="$tmp/lint-red" "$root/script/push" --requeue
 state false false "" false

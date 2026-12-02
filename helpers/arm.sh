@@ -43,8 +43,9 @@
 # override it: that flag covers a conflict the check found, never a check that could not tell.
 # The check fetches heads from the current checkout's `origin`, so `-R` naming another repository
 # than that checkout's gets this refusal; run arm.sh from a checkout of the repository. The lint
-# over the queue, below, is not parallel: its exit 2 still arms, since it also reports a stack that
-# is red without this pull request. Provisional flag name.
+# over the queue, below, is parallel: its exit 2 (or any exit other than 0 and 1: the lint could not
+# be run, passed its bound, or the stack is red without this pull request too) refuses as well, and
+# `--despite-lint` does not override it. Provisional flag name.
 #
 # ARM_QUEUE_CHECK replaces the check's command, for helpers/push-requeue-selftest.sh only.
 #
@@ -312,8 +313,8 @@ esac
 # **Lint over the queue it joins** (the architect's ruling of 2026-11-11 (UTC) on question A of the
 # proposal "lint fails in the queue after passing on the pull request"). `script/preflight-queue
 # --arm-check` lints the pull request on `main` plus every queued entry. Exit 0 green, 1 the pull
-# request adds a failing section, 2 could not tell. `--despite-lint "<why>"` arms over a 1 after
-# posting the reason. ARM_STACK_LINT replaces the command, for helpers/push-requeue-selftest.sh only.
+# request adds a failing section, 2 (or anything else) could not tell and refuses. `--despite-lint
+# "<why>"` arms over a 1 after posting the reason, never over a could-not-tell. ARM_STACK_LINT replaces the command, for helpers/push-requeue-selftest.sh only.
 stack_lint="${ARM_STACK_LINT:-$here/../script/preflight-queue --arm-check}"
 lint_report="$($stack_lint "$pr" 2>&1)"
 lint_status=$?
@@ -337,7 +338,8 @@ $lint_report
 	;;
 *)
 	printf '%s\n' "$lint_report" >&2
-	echo "$me: lint over the queue could not tell (exit $lint_status), so #$pr is armed with that unchecked." >&2
+	echo "$me: NOT ARMED. the lint over the queue could not tell (exit $lint_status), so whether #$pr makes lint red on main plus the queue is unknown (see the report above), and arming it unchecked could put a red entry in the queue. Fix what the report names and arm again. --despite-lint does not cover this: it overrides a red the check found, not a check that could not tell." >&2
+	exit 1
 	;;
 esac
 
