@@ -25,12 +25,17 @@ use crate::arch::interrupts;
 /// Two locks at the same rank never nest. Why each rank sits where it does, and which locks it is
 /// taken under, is in nifeos/record:notes/locking.md, "The ranks, and why each sits where it does".
 pub mod rank {
-    /// The user-built address spaces, behind `Object::AddressSpace`. Top of the order: a `MAP_INTO`
-    /// takes `MEMORY_REGION` and `MAPPINGS` under it, and never `IPC_TABLES`.
+    /// The user-built address spaces, behind `Object::AddressSpace`. Top of the order. A `MAP_INTO`
+    /// takes `MAPPINGS`, the caller's capability table and `MEMORY_REGION` under it, and an
+    /// `UNMAP` takes `MAPPINGS`; neither takes `IPC_TABLES`. `IPC_TABLES` is taken under it to bind
+    /// a space (`CONFIGURE`, and `RETYPE_OBJECT` of a process, through
+    /// `user::bind_user_address_space`) and by the region sweep
+    /// (`user::reap_address_spaces_in_region`).
     pub const ADDRESS_SPACES: u32 = 61;
 
-    /// The thread table and the endpoints. Above everything that frees, because the reaper drops a
-    /// dead thread's kernel stack while holding it; nothing under it allocates.
+    /// The thread table and the endpoints. Above the locks a kernel stack takes, because spawn
+    /// builds a new thread's stack, and a region's reclaim drops a dead thread's, while holding
+    /// it. The reaper releases it before it drops a stack (`sched::process::reap_corpse`).
     pub const IPC_TABLES: u32 = 60;
 
     /// A core's migration inbox, locked by another core to hand it a thread. Below `IPC_TABLES`,
@@ -69,8 +74,8 @@ pub mod rank {
     #[cfg_attr(not(target_arch = "x86_64"), allow(dead_code))]
     pub const MSI_GRANTS: u32 = 55;
 
-    /// The free list of thread-stack virtual addresses. Below `IPC_TABLES`, because a
-    /// `KernelStack`'s `Drop` runs from the reaper.
+    /// The free list of thread-stack virtual addresses. Below `IPC_TABLES`, because spawn builds a
+    /// `KernelStack` and a region's reclaim drops one while holding it.
     pub const STACK_VA: u32 = 55;
 
     /// The `e1000e`'s interrupt route, held while its one vector is allocated and programmed
@@ -85,7 +90,10 @@ pub mod rank {
     pub const MAPPINGS: u32 = 59;
 
     /// The kernel's own page tables (`mmu::map_page` / `unmap_page`), shared by every core. Below
-    /// `IPC_TABLES` and `STACK_VA`, whose holders map and unmap stacks; above the allocators.
+    /// `IPC_TABLES`, because spawn maps a thread's kernel stack, and a region's reclaim unmaps a
+    /// dead one, while holding it; above the allocators, because a new mapping takes table frames.
+    /// `STACK_VA` is released before a stack is mapped and taken after it is unmapped, so the two
+    /// never nest.
     pub(crate) const KERNEL_MMU: u32 = 45;
 
     pub(crate) const PAGE_FRAMES: u32 = 30;
