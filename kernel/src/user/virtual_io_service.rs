@@ -17,13 +17,13 @@ const DMA_VA: u64 = moho_abi::layout::PAIR_PAGES
     .page(0x0000_0000_0090_0000)
     .start();
 
-const ROLE_VIRTUAL_IO_BLK: u64 = 3;
+const ROLE_VIRTUAL_IO_BLK: u64 = BlockDriverRole::Read as u64;
 /// The write-path roles (milestone 32 (a real filesystem) phase 1); must match `block_driver.rs`.
-const ROLE_VIRTUAL_IO_BLK_WRITE: u64 = 30;
+const ROLE_VIRTUAL_IO_BLK_WRITE: u64 = BlockDriverRole::Write as u64;
 const ROLE_VIRTUAL_IO_BLK_WRITE_ABANDON: u64 = 31;
 /// The virtio-net driver role (milestone 30 (the network stack as a confined component)); must
 /// match `block_driver.rs`.
-const ROLE_VIRTUAL_IO_NET: u64 = 40;
+const ROLE_VIRTUAL_IO_NET: u64 = BlockDriverRole::NetworkRoundTrip as u64;
 
 /// Start a driver role against a discovered transport, and return its report endpoint and the
 /// driver thread, which owns the interrupt line until it leaves the thread table.

@@ -63,9 +63,9 @@ const OUT: u64 = 3;
 
 /// `arg0`: the compositor-mediated wiring (rung two), ring-and-doorbell. The default, and the only
 /// mode this driver had before milestone 177.
-const MODE_RING: u64 = 0;
+const MODE_RING: u64 = KeyboardRole::Ring as u64;
 /// `arg0`: milestone 177's direct wiring, a fixed `CALL` to `line_editor`. See the module note.
-const MODE_DIRECT: u64 = 1;
+const MODE_DIRECT: u64 = KeyboardRole::Direct as u64;
 
 /// Where the kernel maps a mediated grant's DMA page, and the compositor's input ring. A direct
 /// grant's region is where its startup page says.

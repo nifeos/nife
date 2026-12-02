@@ -158,7 +158,7 @@ const RESOURCE_ID: u32 = 1;
 const SCANOUT_ID: u32 = 0;
 
 /// The entry role that attacks its own confinement instead of serving (see [`run_backing_escape`]).
-/// Must match `ROLE_BACKING_ESCAPE` in `kernel/src/user/display_service.rs`.
+/// A mediated grant's first word; must match `DisplayRole::BackingEscape`'s number.
 const ROLE_BACKING_ESCAPE: u64 = 1;
 
 /// Failure codes reported to the spawner, so a bring-up failure names its step instead of hanging.

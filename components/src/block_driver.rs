@@ -29,20 +29,21 @@ use components::block_driver_roles as roles;
 use driver_process_contract::device_hand_off::{BlockDriverRole, DirectRole};
 pub use user_mode_runtime::{invoke, send};
 
-/// Role numbers, matching `kernel/src/user/virtual_io_service.rs` and, for a direct grant's roles,
-/// [`BlockDriverRole`]. This binary is the only thing that
-/// dispatches on them since milestone 291.
-const VIRTUAL_IO_BLK: u64 = 3;
+/// Role numbers: [`BlockDriverRole`]'s for a role a direct grant starts, and the others match
+/// `kernel/src/user/virtual_io_service.rs`. This binary is the only thing that dispatches on them
+/// since milestone 291.
+const VIRTUAL_IO_BLK: u64 = BlockDriverRole::Read as u64;
 const VIRTUAL_IO_ATTACK: u64 = 8;
 const VIRTUAL_IO_ATTACK_INDIRECT: u64 = 13;
-const VIRTUAL_IO_ATTACK_DIRECT: u64 = 14;
-const VIRTUAL_IO_ATTACK_DIRECT_DECLINING: u64 = 15;
-const VIRTUAL_IO_DOORBELL_BENCH: u64 = 16;
-const VIRTUAL_IO_AIM_MESSAGE_WINDOW_DIRECT: u64 = 17;
-const VIRTUAL_IO_AIM_MESSAGE_WINDOW_CONTROL_DIRECT: u64 = 18;
-const VIRTUAL_IO_BLK_WRITE: u64 = 30;
+const VIRTUAL_IO_ATTACK_DIRECT: u64 = BlockDriverRole::Attack as u64;
+const VIRTUAL_IO_ATTACK_DIRECT_DECLINING: u64 = BlockDriverRole::AttackDeclining as u64;
+const VIRTUAL_IO_DOORBELL_BENCH: u64 = BlockDriverRole::DoorbellBench as u64;
+const VIRTUAL_IO_AIM_MESSAGE_WINDOW_DIRECT: u64 = BlockDriverRole::AimMessageWindow as u64;
+const VIRTUAL_IO_AIM_MESSAGE_WINDOW_CONTROL_DIRECT: u64 =
+    BlockDriverRole::AimMessageWindowControl as u64;
+const VIRTUAL_IO_BLK_WRITE: u64 = BlockDriverRole::Write as u64;
 const VIRTUAL_IO_BLK_WRITE_ABANDON: u64 = 31;
-const VIRTUAL_IO_NET: u64 = 40;
+const VIRTUAL_IO_NET: u64 = BlockDriverRole::NetworkRoundTrip as u64;
 /// The block server (milestone 32 phase 2): serves blocks over blk IPC to the FS server.
 const VIRTUAL_IO_BLK_SERVER: u64 = 32;
 

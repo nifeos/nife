@@ -2,7 +2,7 @@
 //! a window nor the three spawn words carry. The starter writes it on a page of its own, which it
 //! maps read-only and lists on the startup page as [`crate::virtual_io::DEVICE_HAND_OFF_KIND`]; the
 //! driver only reads it. It names the virtio device type and the role, and then holds that role's
-//! own block: the network server's port grant, the hostile display driver's target. [`write`] and
+//! own block: the network server's port grant, the hostile display driver's target. [`write()`] and
 //! [`read`] are the one definition both sides use.
 //!
 //! The record is not in the DMA region because the device can write that region. Ruled
@@ -31,7 +31,7 @@
 //! bit that is set, and any byte past the block that is not zero, so a later format cannot be
 //! misread as this one.
 //!
-//! Name: provisional, minted 2026-12-02 (UTC) by milestone/1202-shared-direct-transport.
+//! Name: provisional, minted 2026-12-02 (UTC) by milestone/1202-device-hand-off.
 
 /// The record layout's version. A reader refuses every other.
 ///
@@ -54,7 +54,11 @@ const RESERVED_OFFSET_BYTES: usize = 12;
 const BLOCK_OFFSET_BYTES: usize = 16;
 
 /// The longest block a role has.
-const MAXIMUM_BLOCK_BYTES: usize = 8;
+const MAXIMUM_BLOCK_BYTES: usize = if NetworkServerBlock::BYTES > BackingEscapeBlock::BYTES {
+    NetworkServerBlock::BYTES
+} else {
+    BackingEscapeBlock::BYTES
+};
 
 /// The shortest page a record is written to or read from: the header and the longest block.
 ///
@@ -143,6 +147,23 @@ pub struct NetworkServerBlock {
     pub ports: PortGrant,
 }
 
+impl NetworkServerBlock {
+    const BYTES: usize = 8;
+    const ZERO: Self = NetworkServerBlock {
+        ports: PortGrant::from_word(0),
+    };
+
+    fn encode(self) -> [u8; Self::BYTES] {
+        self.ports.word().to_le_bytes()
+    }
+
+    fn decode(bytes: [u8; Self::BYTES]) -> Self {
+        NetworkServerBlock {
+            ports: PortGrant::from_word(u64::from_le_bytes(bytes)),
+        }
+    }
+}
+
 /// **The hostile display driver's block**, 8 bytes.
 ///
 /// Name: provisional, minted 2026-12-02 (UTC) by milestone/1202-device-hand-off.
@@ -152,18 +173,36 @@ pub struct BackingEscapeBlock {
     pub victim: VictimFrame,
 }
 
-mod sealed {
-    use super::Refusal;
+impl BackingEscapeBlock {
+    const BYTES: usize = 8;
+    const ZERO: Self = BackingEscapeBlock {
+        victim: VictimFrame::at(0),
+    };
 
-    /// A block's bytes, or nothing for a role without arguments.
+    fn encode(self) -> [u8; Self::BYTES] {
+        self.victim.physical_address().to_le_bytes()
+    }
+
+    fn decode(bytes: [u8; Self::BYTES]) -> Self {
+        BackingEscapeBlock {
+            victim: VictimFrame::at(u64::from_le_bytes(bytes)),
+        }
+    }
+}
+
+mod sealed {
+    /// A program's roles, and the block each has.
     ///
     /// Name: provisional, minted 2026-12-02 (UTC) by milestone/1202-device-hand-off.
-    pub trait BlockEncoding: Sized {
-        /// Write the role's block at the start of `block`, which is zero.
+    pub trait RoleBlock: Sized + 'static {
+        /// Every role the program runs, each once; a block's fields here mean nothing.
+        const ROLES: &'static [Self];
+        /// The length of the role's block: 0 for a role without arguments.
+        fn block_bytes(self) -> usize;
+        /// Write the role's block over `block`, which is [`Self::block_bytes`] long.
         fn write_block(self, block: &mut [u8]);
-        /// The role `device_type` and `role` name together, with its block read from the start of
-        /// `block`, and the block's length.
-        fn read_block(device_type: u32, role: u32, block: &[u8]) -> Result<(Self, usize), Refusal>;
+        /// The same role with the block `block` holds, which is [`Self::block_bytes`] long.
+        fn with_block(self, block: &[u8]) -> Self;
     }
 }
 
@@ -171,7 +210,7 @@ mod sealed {
 /// arguments, so a role cannot be started with another role's.
 ///
 /// Name: provisional, minted 2026-12-02 (UTC) by milestone/1202-device-hand-off.
-pub trait DirectRole: sealed::BlockEncoding + Copy {
+pub trait DirectRole: sealed::RoleBlock + Copy {
     /// The virtio device type the role drives (virtio 1.2 section 5).
     ///
     /// Name: provisional, minted 2026-12-02 (UTC) by milestone/1202-device-hand-off.
@@ -200,7 +239,8 @@ pub fn write<R: DirectRole>(role: R, page: &mut [u8]) {
         .copy_from_slice(&role.device_type().to_le_bytes());
     page[ROLE_OFFSET_BYTES..RESERVED_OFFSET_BYTES]
         .copy_from_slice(&u32::from(role.number()).to_le_bytes());
-    role.write_block(&mut page[BLOCK_OFFSET_BYTES..]);
+    let block = &mut page[BLOCK_OFFSET_BYTES..];
+    role.write_block(&mut block[..role.block_bytes()]);
 }
 
 /// **Read the record on `page`, the whole page**, for a driver that runs `R`'s roles and whose spawn
@@ -223,14 +263,23 @@ pub fn read<R: DirectRole>(page: &[u8], role: u16) -> Result<R, Refusal> {
     let device_type = u32::from_le_bytes(word(page, DEVICE_TYPE_OFFSET_BYTES));
     let found = u32::from_le_bytes(word(page, ROLE_OFFSET_BYTES));
     let block = &page[BLOCK_OFFSET_BYTES..];
-    let (value, length) = R::read_block(device_type, found, block)?;
-    if found != u32::from(role) {
-        return Err(Refusal::WrongRole(found));
+    let mut of_the_type = R::ROLES
+        .iter()
+        .filter(|r| r.device_type() == device_type)
+        .peekable();
+    if of_the_type.peek().is_none() {
+        return Err(Refusal::WrongDeviceType(device_type));
     }
-    if block[length..].iter().any(|&byte| byte != 0) {
+    let of_the_number = of_the_type.find(|r| u32::from(r.number()) == found);
+    let known = match of_the_number {
+        Some(known) if found == u32::from(role) => *known,
+        _ => return Err(Refusal::WrongRole(found)),
+    };
+    let (block, rest) = block.split_at(known.block_bytes());
+    if rest.iter().any(|&byte| byte != 0) {
         return Err(Refusal::BytesPastTheBlock);
     }
-    Ok(value)
+    Ok(known.with_block(block))
 }
 
 /// **The network server's role**, `net_stack`'s virtio entry.
@@ -254,25 +303,26 @@ impl DirectRole for NetworkServerRole {
     }
 }
 
-impl sealed::BlockEncoding for NetworkServerRole {
-    fn write_block(self, block: &mut [u8]) {
+impl sealed::RoleBlock for NetworkServerRole {
+    const ROLES: &'static [Self] = &[NetworkServerRole::Serve(NetworkServerBlock::ZERO)];
+
+    fn block_bytes(self) -> usize {
         match self {
-            NetworkServerRole::Serve(b) => {
-                block[..8].copy_from_slice(&b.ports.word().to_le_bytes());
-            }
+            NetworkServerRole::Serve(_) => NetworkServerBlock::BYTES,
         }
     }
 
-    fn read_block(device_type: u32, role: u32, block: &[u8]) -> Result<(Self, usize), Refusal> {
-        match (device_type, role) {
-            (NETWORK_DEVICE_TYPE, 0) => Ok((
-                NetworkServerRole::Serve(NetworkServerBlock {
-                    ports: PortGrant::from_word(u64::from_le_bytes(word(block, 0))),
-                }),
-                8,
-            )),
-            (NETWORK_DEVICE_TYPE, _) => Err(Refusal::WrongRole(role)),
-            _ => Err(Refusal::WrongDeviceType(device_type)),
+    fn write_block(self, block: &mut [u8]) {
+        match self {
+            NetworkServerRole::Serve(b) => block.copy_from_slice(&b.encode()),
+        }
+    }
+
+    fn with_block(self, block: &[u8]) -> Self {
+        match self {
+            NetworkServerRole::Serve(_) => {
+                NetworkServerRole::Serve(NetworkServerBlock::decode(word(block, 0)))
+            }
         }
     }
 }
@@ -281,23 +331,24 @@ impl sealed::BlockEncoding for NetworkServerRole {
 ///
 /// Name: provisional, minted 2026-12-02 (UTC) by milestone/1202-device-hand-off.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[repr(u16)]
 pub enum BlockDriverRole {
     /// Role 3: read a block.
-    Read,
+    Read = 3,
     /// Role 14: aim a descriptor outside the region.
-    Attack,
+    Attack = 14,
     /// Role 15: [`Self::Attack`], first declining `VIRTIO_F_ACCESS_PLATFORM`.
-    AttackDeclining,
+    AttackDeclining = 15,
     /// Role 16: time the doorbell.
-    DoorbellBench,
+    DoorbellBench = 16,
     /// Role 17: aim writes at the interrupt message window.
-    AimMessageWindow,
+    AimMessageWindow = 17,
     /// Role 18: [`Self::AimMessageWindow`]'s control, which writes no message.
-    AimMessageWindowControl,
+    AimMessageWindowControl = 18,
     /// Role 30: write a block and read it back.
-    Write,
+    Write = 30,
     /// Role 40: one round trip with the address server on a network device.
-    NetworkRoundTrip,
+    NetworkRoundTrip = 40,
 }
 
 impl DirectRole for BlockDriverRole {
@@ -315,35 +366,30 @@ impl DirectRole for BlockDriverRole {
     }
 
     fn number(self) -> u16 {
-        match self {
-            BlockDriverRole::Read => 3,
-            BlockDriverRole::Attack => 14,
-            BlockDriverRole::AttackDeclining => 15,
-            BlockDriverRole::DoorbellBench => 16,
-            BlockDriverRole::AimMessageWindow => 17,
-            BlockDriverRole::AimMessageWindowControl => 18,
-            BlockDriverRole::Write => 30,
-            BlockDriverRole::NetworkRoundTrip => 40,
-        }
+        self as u16
     }
 }
 
-impl sealed::BlockEncoding for BlockDriverRole {
+impl sealed::RoleBlock for BlockDriverRole {
+    const ROLES: &'static [Self] = &[
+        BlockDriverRole::Read,
+        BlockDriverRole::Attack,
+        BlockDriverRole::AttackDeclining,
+        BlockDriverRole::DoorbellBench,
+        BlockDriverRole::AimMessageWindow,
+        BlockDriverRole::AimMessageWindowControl,
+        BlockDriverRole::Write,
+        BlockDriverRole::NetworkRoundTrip,
+    ];
+
+    fn block_bytes(self) -> usize {
+        0
+    }
+
     fn write_block(self, _: &mut [u8]) {}
 
-    fn read_block(device_type: u32, role: u32, _: &[u8]) -> Result<(Self, usize), Refusal> {
-        match (device_type, role) {
-            (BLOCK_DEVICE_TYPE, 3) => Ok((BlockDriverRole::Read, 0)),
-            (BLOCK_DEVICE_TYPE, 14) => Ok((BlockDriverRole::Attack, 0)),
-            (BLOCK_DEVICE_TYPE, 15) => Ok((BlockDriverRole::AttackDeclining, 0)),
-            (BLOCK_DEVICE_TYPE, 16) => Ok((BlockDriverRole::DoorbellBench, 0)),
-            (BLOCK_DEVICE_TYPE, 17) => Ok((BlockDriverRole::AimMessageWindow, 0)),
-            (BLOCK_DEVICE_TYPE, 18) => Ok((BlockDriverRole::AimMessageWindowControl, 0)),
-            (BLOCK_DEVICE_TYPE, 30) => Ok((BlockDriverRole::Write, 0)),
-            (NETWORK_DEVICE_TYPE, 40) => Ok((BlockDriverRole::NetworkRoundTrip, 0)),
-            (BLOCK_DEVICE_TYPE | NETWORK_DEVICE_TYPE, _) => Err(Refusal::WrongRole(role)),
-            _ => Err(Refusal::WrongDeviceType(device_type)),
-        }
+    fn with_block(self, _: &[u8]) -> Self {
+        self
     }
 }
 
@@ -351,11 +397,12 @@ impl sealed::BlockEncoding for BlockDriverRole {
 ///
 /// Name: provisional, minted 2026-12-02 (UTC) by milestone/1202-device-hand-off.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[repr(u16)]
 pub enum EntropyRole {
     /// Role 0: wait for the completion interrupt.
-    Interrupt,
+    Interrupt = 0,
     /// Role 2: poll the used ring.
-    Polled,
+    Polled = 2,
 }
 
 impl DirectRole for EntropyRole {
@@ -364,23 +411,21 @@ impl DirectRole for EntropyRole {
     }
 
     fn number(self) -> u16 {
-        match self {
-            EntropyRole::Interrupt => 0,
-            EntropyRole::Polled => 2,
-        }
+        self as u16
     }
 }
 
-impl sealed::BlockEncoding for EntropyRole {
+impl sealed::RoleBlock for EntropyRole {
+    const ROLES: &'static [Self] = &[EntropyRole::Interrupt, EntropyRole::Polled];
+
+    fn block_bytes(self) -> usize {
+        0
+    }
+
     fn write_block(self, _: &mut [u8]) {}
 
-    fn read_block(device_type: u32, role: u32, _: &[u8]) -> Result<(Self, usize), Refusal> {
-        match (device_type, role) {
-            (ENTROPY_DEVICE_TYPE, 0) => Ok((EntropyRole::Interrupt, 0)),
-            (ENTROPY_DEVICE_TYPE, 2) => Ok((EntropyRole::Polled, 0)),
-            (ENTROPY_DEVICE_TYPE, _) => Err(Refusal::WrongRole(role)),
-            _ => Err(Refusal::WrongDeviceType(device_type)),
-        }
+    fn with_block(self, _: &[u8]) -> Self {
+        self
     }
 }
 
@@ -408,27 +453,32 @@ impl DirectRole for DisplayRole {
     }
 }
 
-impl sealed::BlockEncoding for DisplayRole {
-    fn write_block(self, block: &mut [u8]) {
+impl sealed::RoleBlock for DisplayRole {
+    const ROLES: &'static [Self] = &[
+        DisplayRole::Serve,
+        DisplayRole::BackingEscape(BackingEscapeBlock::ZERO),
+    ];
+
+    fn block_bytes(self) -> usize {
         match self {
-            DisplayRole::Serve => {}
-            DisplayRole::BackingEscape(b) => {
-                block[..8].copy_from_slice(&b.victim.physical_address().to_le_bytes());
-            }
+            DisplayRole::Serve => 0,
+            DisplayRole::BackingEscape(_) => BackingEscapeBlock::BYTES,
         }
     }
 
-    fn read_block(device_type: u32, role: u32, block: &[u8]) -> Result<(Self, usize), Refusal> {
-        match (device_type, role) {
-            (DISPLAY_DEVICE_TYPE, 0) => Ok((DisplayRole::Serve, 0)),
-            (DISPLAY_DEVICE_TYPE, 1) => Ok((
-                DisplayRole::BackingEscape(BackingEscapeBlock {
-                    victim: VictimFrame::at(u64::from_le_bytes(word(block, 0))),
-                }),
-                8,
-            )),
-            (DISPLAY_DEVICE_TYPE, _) => Err(Refusal::WrongRole(role)),
-            _ => Err(Refusal::WrongDeviceType(device_type)),
+    fn write_block(self, block: &mut [u8]) {
+        match self {
+            DisplayRole::Serve => {}
+            DisplayRole::BackingEscape(b) => block.copy_from_slice(&b.encode()),
+        }
+    }
+
+    fn with_block(self, block: &[u8]) -> Self {
+        match self {
+            DisplayRole::Serve => DisplayRole::Serve,
+            DisplayRole::BackingEscape(_) => {
+                DisplayRole::BackingEscape(BackingEscapeBlock::decode(word(block, 0)))
+            }
         }
     }
 }
@@ -437,11 +487,12 @@ impl sealed::BlockEncoding for DisplayRole {
 ///
 /// Name: provisional, minted 2026-12-02 (UTC) by milestone/1202-device-hand-off.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[repr(u16)]
 pub enum KeyboardRole {
     /// Role 0: events go to the shared ring.
-    Ring,
+    Ring = 0,
     /// Role 1: bytes go to the terminal by `CALL`.
-    Direct,
+    Direct = 1,
 }
 
 impl DirectRole for KeyboardRole {
@@ -450,23 +501,21 @@ impl DirectRole for KeyboardRole {
     }
 
     fn number(self) -> u16 {
-        match self {
-            KeyboardRole::Ring => 0,
-            KeyboardRole::Direct => 1,
-        }
+        self as u16
     }
 }
 
-impl sealed::BlockEncoding for KeyboardRole {
+impl sealed::RoleBlock for KeyboardRole {
+    const ROLES: &'static [Self] = &[KeyboardRole::Ring, KeyboardRole::Direct];
+
+    fn block_bytes(self) -> usize {
+        0
+    }
+
     fn write_block(self, _: &mut [u8]) {}
 
-    fn read_block(device_type: u32, role: u32, _: &[u8]) -> Result<(Self, usize), Refusal> {
-        match (device_type, role) {
-            (INPUT_DEVICE_TYPE, 0) => Ok((KeyboardRole::Ring, 0)),
-            (INPUT_DEVICE_TYPE, 1) => Ok((KeyboardRole::Direct, 0)),
-            (INPUT_DEVICE_TYPE, _) => Err(Refusal::WrongRole(role)),
-            _ => Err(Refusal::WrongDeviceType(device_type)),
-        }
+    fn with_block(self, _: &[u8]) -> Self {
+        self
     }
 }
 
@@ -665,26 +714,31 @@ mod tests {
         }
     }
 
-    /// **Any byte past the block is refused**, to the page's last, and for a role with no arguments
-    /// the block's own place is past it.
+    /// **Any byte past the block is refused**, to the page's last, for every role; for one with no
+    /// arguments the block's own place is past it.
     #[test]
     fn a_byte_past_the_block_is_refused() {
-        for at in 16..PAGE {
-            let mut page = written(DisplayRole::Serve);
-            page[at] = 1;
-            assert_eq!(
-                read::<DisplayRole>(&page, 0),
-                Err(Refusal::BytesPastTheBlock)
-            );
+        fn check<R: DirectRole + PartialEq + core::fmt::Debug>(role: R, block: usize) {
+            for at in 16 + block..PAGE {
+                let mut page = written(role);
+                page[at] = 1;
+                assert_eq!(
+                    read::<R>(&page, role.number()),
+                    Err(Refusal::BytesPastTheBlock),
+                    "{role:?}, byte {at}"
+                );
+            }
         }
-        for at in 24..PAGE {
-            let mut page = written(SERVER);
-            page[at] = 1;
-            assert_eq!(
-                read::<NetworkServerRole>(&page, 0),
-                Err(Refusal::BytesPastTheBlock)
-            );
+        check(SERVER, 8);
+        check(DisplayRole::Serve, 0);
+        check(ESCAPE, 8);
+        for &role in <BlockDriverRole as sealed::RoleBlock>::ROLES {
+            check(role, 0);
         }
+        check(EntropyRole::Interrupt, 0);
+        check(EntropyRole::Polled, 0);
+        check(KeyboardRole::Ring, 0);
+        check(KeyboardRole::Direct, 0);
     }
 
     /// **A buffer shorter than the record is refused**, not read past.
