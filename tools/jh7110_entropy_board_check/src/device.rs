@@ -38,7 +38,7 @@ impl Trng {
     }
 
     /// Reads the 32-bit register at `offset`.
-    pub(crate) fn read(&mut self, offset: u64) -> u32 {
+    pub(crate) fn read(&mut self, offset: u32) -> u32 {
         #[cfg(feature = "model")]
         {
             self.model.read(offset)
@@ -48,12 +48,12 @@ impl Trng {
             // SAFETY: `base` is the TRNG window from the device tree (or the binding's address),
             // reached physically, and `offset` is one of the crate's register offsets, inside the
             // window's 0x4000 bytes.
-            unsafe { core::ptr::read_volatile((self.base + offset) as *const u32) }
+            unsafe { core::ptr::read_volatile((self.base + u64::from(offset)) as *const u32) }
         }
     }
 
     /// Writes `value` to the 32-bit register at `offset`.
-    pub(crate) fn write(&mut self, offset: u64, value: u32) {
+    pub(crate) fn write(&mut self, offset: u32, value: u32) {
         #[cfg(feature = "model")]
         {
             self.model.write(offset, value);
@@ -61,7 +61,7 @@ impl Trng {
         #[cfg(not(feature = "model"))]
         {
             // SAFETY: as in `read`.
-            unsafe { core::ptr::write_volatile((self.base + offset) as *mut u32, value) }
+            unsafe { core::ptr::write_volatile((self.base + u64::from(offset)) as *mut u32, value) }
         }
     }
 
@@ -81,7 +81,7 @@ impl Trng {
     pub(crate) fn random_numbers(&mut self) -> [u32; 8] {
         let mut words = [0u32; 8];
         for (i, word) in words.iter_mut().enumerate() {
-            *word = self.read(RANDOM_NUMBER_0_REGISTER + 4 * i as u64);
+            *word = self.read(RANDOM_NUMBER_0_REGISTER + 4 * i as u32);
         }
         words
     }

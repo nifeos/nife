@@ -248,21 +248,22 @@ the hour is near midnight, put the time in the record too, because a reader cann
 
 ## Comments
 
-Comments follow Linux's convention in all first-party Rust (calef, 2026-10-22 UTC: "Consider 929
-ruled."). [§267 (a comment states the constraint as it is now)](https://github.com/nifeos/record/blob/main/design/decisions/0267-a-comment-states-the-constraint-as-it-is-now.md)
-holds the rule and its stages.
+[§267 (a comment states the constraint as it is now)](https://github.com/nifeos/record/blob/main/design/decisions/0267-a-comment-states-the-constraint-as-it-is-now.md)
+holds nife's comment rule for first-party Rust, and its stages.
 
 - An item's doc comment opens with a summary sentence, then its arguments, what it holds and what
-  it returns or refuses, and links the note that carries its design (`See notes/stack.md`). A
-  `Context:` line appears only on code that holds locks or runs in interrupt context.
-- A comment inside a function body states a constraint the code can't show: *why* `sp` must be set
+  it returns or refuses, and links its design note. It names any lock the function takes or needs
+  held, and whether it runs in interrupt context.
+- A field a lock guards, from inside or outside its struct, ends with the lock's letter, `// [S]`;
+  a legend above the struct names each lock (OpenBSD `sys/sys/proc.h`).
+- A comment inside a function body states a constraint the code cannot show: *why* `sp` must be set
   before the first `bl`, a `// SAFETY:` argument, a memory ordering and what it pairs with.
-  Narrative and worked examples go in the doc comment or the note.
+  Narrative and examples go in the doc comment or the note.
 - "The caller must..." becomes an assertion or a type where one fits.
-- History goes in the commit message. Do not write comments that restate the next line.
+- History goes in the commit message. Never restate the next line.
 - A `Name:` provenance block stays where it is, as [design/naming.md](https://github.com/nifeos/record/blob/main/design/naming.md) ("Where a
   name's provenance lives") shapes it, refusals and dates included. It is neither history nor
-  narrative (calef, 2026-10-22 UTC).
+  narrative.
 
 ## Style
 
@@ -287,8 +288,7 @@ These rules bind every note, which is prose an architect rereads for months:
 
 ## Environment
 
-- macOS on Apple Silicon (itself aarch64, which is a nice coincidence: kernel assembly is the same
-  ISA the laptop runs)
+- macOS on Apple Silicon (aarch64, so kernel assembly is the laptop's own ISA)
 - QEMU via Homebrew: `qemu-system-aarch64`, `qemu-system-riscv64`, `qemu-system-x86_64`
 - Rust nightly, pinned in `rust-toolchain.toml` (needed for `custom_test_frameworks`)
 - Targets: `aarch64-unknown-none-softfloat`, `riscv64imac-unknown-none-elf`, `x86_64-unknown-none`

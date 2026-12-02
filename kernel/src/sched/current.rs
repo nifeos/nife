@@ -38,7 +38,7 @@ pub(super) static CURRENT_CAPABILITIES: [CurrentCapabilities; cpu::MAXIMUM_CPUS]
 /// beside another's table. Forced inline on riscv64 and `x86_64` and given a `.text.hot` section on
 /// aarch64, so it lands beside its IPC callers whatever LLVM decides.
 ///
-/// Context: caller holds `IPC_TABLES`.
+/// The caller holds `IPC_TABLES`.
 ///
 /// # Safety
 ///

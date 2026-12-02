@@ -116,7 +116,7 @@ pub fn timer_cancel(id: TimerId) -> Result<bool, moho_abi::Error> {
 /// Rescans rather than lists, so no buffer bounds how many fire in one tick; O(timers) per firing,
 /// paid only on a due tick. `#[cold]` and out of line, so its bytes stay out of `on_tick`'s.
 ///
-/// Context: the tick, in interrupt context on the interrupt stack; takes `IPC_TABLES`. Legal for
+/// Runs from the tick, in interrupt context on the interrupt stack; takes `IPC_TABLES`. Legal for
 /// [`signal_notification_from_interrupt`]'s reason.
 #[cold]
 #[inline(never)]

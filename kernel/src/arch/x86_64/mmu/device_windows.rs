@@ -60,17 +60,3 @@ pub const VIRTUAL_IO_INTERRUPT_NUMBER_BASE: u32 = 0;
 /// stands, `pci::place_bars`), and every byte of it is mapped with 4 KiB leaves at boot.
 #[cfg_attr(not(any(test, feature = "system_tests")), allow(dead_code))]
 pub const PCI_BAR_MAPPED: u64 = 0x20_0000;
-
-/// The first interrupt a PCI function raises: zero, and nothing on this architecture reads it.
-///
-/// A function's interrupt is bound by `arch::x86_64::interrupt_controller::alloc_msi_vector`, which
-/// hands
-/// `kernel/src/pci.rs` the address and data for the function's MSI-X table, so there is no
-/// board-specific routing to encode. q35's legacy INTx reaches an IO APIC input named only in AML,
-/// which this tree cannot interpret. The constant survives because portable code names it; `pci.rs`
-/// reaches it only when `alloc_msi_vector` answers `None`, which it never does here.
-///
-/// Name: ratified 2026-10-27 (#2797).
-#[cfg_attr(not(any(test, feature = "system_tests")), allow(dead_code))]
-#[doc(alias = "irq")]
-pub const PCI_INTERRUPT_NUMBER_BASE: u32 = 0;
