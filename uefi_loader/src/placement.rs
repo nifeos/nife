@@ -61,9 +61,9 @@ pub(crate) fn place_kernel(
         // handed out separately.
         unsafe {
             ptr::copy_nonoverlapping(
-                segment.data.as_ptr(),
-                segment.physical_address as *mut u8,
-                segment.data.len(),
+                segment.data().as_ptr(),
+                segment.physical_address() as *mut u8,
+                segment.data().len(),
             );
         }
     }
