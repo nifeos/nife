@@ -30,8 +30,7 @@ use driver_process_contract::device_hand_off::{BlockDriverRole, DirectRole};
 pub use user_mode_runtime::{invoke, send};
 
 /// Role numbers: [`BlockDriverRole`]'s for a role a direct grant starts, and the others match
-/// `kernel/src/user/virtual_io_service.rs`. This binary is the only thing that dispatches on them
-/// since milestone 291.
+/// `kernel/src/user/virtual_io_service.rs`. This binary is the only thing that dispatches on them.
 const VIRTUAL_IO_BLK: u64 = BlockDriverRole::Read as u64;
 const VIRTUAL_IO_ATTACK: u64 = 8;
 const VIRTUAL_IO_ATTACK_INDIRECT: u64 = 13;
