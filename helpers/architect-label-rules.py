@@ -861,40 +861,54 @@ def test_code_mask(lines):
     return mask
 
 
-FN_LINE_RE = re.compile(r'^\s*(?:pub(?:\([^)]*\))?\s+)?(?:(?:const|async|unsafe)\s+)*(?:extern\s+"[^"]*"\s+)?fn\s')
+# A function's head, qualifiers in the order Rust takes them: `default` (specialization), `const`,
+# `async`, `unsafe`, then `extern` with or without an ABI string (`extern fn` is `extern "C" fn`).
+FN_LINE_RE = re.compile(r'^\s*(?:pub(?:\([^)]*\))?\s+)?(?:(?:default|const|async|unsafe)\s+)*'
+                        r'(?:extern\s+(?:"[^"]*"\s+)?)?fn\s')
 # A table row is a layout statement wherever it sits; the words offset and width, a bit number or a
 # range above a function describe the function (nife#4344 also cited `bits 35:32` of a register).
 # Doc comments only: a `/** */` or `/*! */` block is never skipped.
 STRONG_LAYOUT_RE = re.compile(r'^\s*///\s*\|.*\|\s*$')
 
 
+def _bracket_balance(line):
+    """`[` less `]` in a line's code, string and char literals and a `//` tail removed."""
+    code = STRING_OR_CHAR_RE.sub('""', line).split('//')[0]
+    return code.count('[') - code.count(']')
+
+
 def fn_doc_lines(fd):
     """Indexes into fd['lines'] of changed `///` doc lines directly above a changed `fn` on the same
-    side of the diff (attributes between them allowed) that are not table rows.
+    side of the diff that are not table rows.
 
     Such a block describes the function the diff adds, changes or removes: a value it returns or a
     thing it does, not a byte of a format (nife#4344: `/// **The BAR0 offset of a doorbell**` above a
-    new method moved no byte of the handoff). Only a table row keeps counting. Both sides are read,
-    so a function that moves or changes keeps its doc paired; the caller still compares what a
-    skipped line says before and after (`rule_format_crate_diff`)."""
-    found, block, side = set(), [], None
-    for i, (prefix, line) in enumerate(fd['lines']):
-        t = line.strip()
-        if prefix not in '+-':
-            block, side = [], None
-            continue
-        if t.startswith('///') and not t.startswith('////'):
-            if side not in (None, prefix):
-                block = []
-            side = prefix
-            if not STRONG_LAYOUT_RE.search(line):
-                block.append(i)
-        elif t.startswith('#[') and side in (None, prefix):
-            continue
-        else:
-            if block and prefix == side and FN_LINE_RE.match(line):
+    new method moved no byte of the handoff). Only a table row keeps counting. Each side is read as
+    the file it is, unchanged lines included: a doc block runs over `///` lines and attributes (one
+    spanning lines, such as a `#[cfg_attr(` closed lines later, included) to the item they precede,
+    and its lines a side changed are skipped when that item is a `fn` the same side changed. Both
+    sides are read, so a function that moves or changes keeps its doc paired; the caller still
+    compares what a skipped line says before and after (`rule_format_crate_diff`)."""
+    found = set()
+    for side in '+-':
+        block, open_brackets = [], 0
+        for i, (prefix, line) in enumerate(fd['lines']):
+            if prefix not in (' ', side):
+                continue  # a line only the other side has
+            t = line.strip()
+            if open_brackets > 0:
+                open_brackets += _bracket_balance(line)  # inside an attribute spanning lines
+                continue
+            if t.startswith('///') and not t.startswith('////'):
+                if prefix == side and not STRONG_LAYOUT_RE.search(line):
+                    block.append(i)
+                continue
+            if t.startswith('#['):
+                open_brackets = _bracket_balance(line)
+                continue
+            if prefix == side and FN_LINE_RE.match(line):
                 found.update(block)
-            block, side = [], None
+            block = []
     return found
 
 
@@ -2181,6 +2195,82 @@ diff --git a/crates/nifefs/src/lib.rs b/crates/nifefs/src/lib.rs
 +/// The offset 4 of the header.
 +pub fn header() -> u8 { 4 }
 """, None),
+
+    ("format-crate: a multi-line cfg_attr between a new fn's doc and the fn stays quiet", """\
+diff --git a/crates/nifefs/src/lib.rs b/crates/nifefs/src/lib.rs
+--- a/crates/nifefs/src/lib.rs
++++ b/crates/nifefs/src/lib.rs
+@@ -1,2 +1,8 @@
+ pub const MAGIC: [u8; 8] = *b"CRKR0002";
++/// The flags sit at offset 12.
++#[cfg_attr(
++    feature = "std",
++    must_use = "the offset [of the flags]"
++)]
++pub fn flags_at() -> usize { 12 }
+""", None),
+
+    ("format-crate: the doc of a new `pub extern fn` with no ABI string stays quiet", """\
+diff --git a/crates/nifefs/src/lib.rs b/crates/nifefs/src/lib.rs
+--- a/crates/nifefs/src/lib.rs
++++ b/crates/nifefs/src/lib.rs
+@@ -1,2 +1,4 @@
+ pub const MAGIC: [u8; 8] = *b"CRKR0002";
++/// The flags sit at offset 12.
++pub unsafe extern fn flags_at() -> usize { 12 }
+""", None),
+
+    ("format-crate: the doc of a new `default fn` in an impl stays quiet", """\
+diff --git a/crates/nifefs/src/lib.rs b/crates/nifefs/src/lib.rs
+--- a/crates/nifefs/src/lib.rs
++++ b/crates/nifefs/src/lib.rs
+@@ -1,3 +1,5 @@
+ pub const MAGIC: [u8; 8] = *b"CRKR0002";
+ impl<T> Flags for T {
++    /// The flags sit at offset 12.
++    default fn flags_at(&self) -> usize { 12 }
+ }
+""", None),
+
+    ("format-crate: a line added to a changed fn's doc above an unchanged doc line stays quiet", """\
+diff --git a/crates/nifefs/src/lib.rs b/crates/nifefs/src/lib.rs
+--- a/crates/nifefs/src/lib.rs
++++ b/crates/nifefs/src/lib.rs
+@@ -1,4 +1,5 @@
+ pub const MAGIC: [u8; 8] = *b"CRKR0002";
++/// The flags sit at offset 12.
+ /// Returns the flags.
+ #[inline]
+-pub fn flags(&self) -> u32 { 0 }
++pub fn flags(&self) -> u32 { read(self.0, 12) }
+""", None),
+
+    ("format-crate: an offset line added above an unchanged fn still fires", """\
+diff --git a/crates/nifefs/src/lib.rs b/crates/nifefs/src/lib.rs
+--- a/crates/nifefs/src/lib.rs
++++ b/crates/nifefs/src/lib.rs
+@@ -1,4 +1,5 @@
+ pub const MAGIC: [u8; 8] = *b"CRKR0002";
++/// The flags sit at offset 12.
+ /// Returns the flags.
+ pub fn flags(&self) -> u32 { read(self.0, 12) }
+-fn clamp(a: u64) -> u64 { a }
++fn clamp(a: u64) -> u64 { a.min(9) }
+""", 'format-crate'),
+
+    ("format-crate: an offset line above a multi-line attribute on a struct still fires", """\
+diff --git a/crates/nifefs/src/lib.rs b/crates/nifefs/src/lib.rs
+--- a/crates/nifefs/src/lib.rs
++++ b/crates/nifefs/src/lib.rs
+@@ -1,2 +1,7 @@
+ pub const MAGIC: [u8; 8] = *b"CRKR0002";
++/// The flags sit at offset 12.
++#[cfg_attr(
++    feature = "std",
++    derive(Debug)
++)]
++pub struct Header { len: u32, flags: u32 }
+""", 'format-crate'),
 
     ("format-crate: a constant value change beside a prose edit (a mixed hunk) fires", """\
 diff --git a/crates/nifefs/src/lib.rs b/crates/nifefs/src/lib.rs
