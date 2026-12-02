@@ -156,14 +156,35 @@ pub(crate) fn start(
     })
 }
 
+/// **Where a keyboard is**: its root port, then the hub port at each tier of its route, as
+/// `1.3.2` for a keyboard on port 2 of a hub on port 3 of a hub on root port 1.
+struct PortPath {
+    port: u8,
+    route: u32,
+}
+
+impl core::fmt::Display for PortPath {
+    fn fmt(&self, f: &mut core::fmt::Formatter<'_>) -> core::fmt::Result {
+        write!(f, "{}", self.port)?;
+        let mut route = self.route;
+        while route & 0xf != 0 {
+            write!(f, ".{}", route & 0xf)?;
+            route >>= 4;
+        }
+        Ok(())
+    }
+}
+
 /// Print the boot line for report `w`: one sentence a person at the bench can
 /// act on, in the `  usb       :` column every boot line here uses.
 pub(crate) fn describe(w: &[u64; 5]) {
     match w[0] {
         report::KEYBOARD_FOUND => {
             let (port, speed, vendor, product) = report::keyboard_report_of(w[1]);
+            let (_, route) = report::keyboard_route_of(w[2]);
             crate::println!(
-                "  usb       : a keyboard on port {port} ({}, {vendor:04x}:{product:04x}); its keys reach the shell",
+                "  usb       : a keyboard on port {} ({}, {vendor:04x}:{product:04x}); its keys reach the shell",
+                PortPath { port, route },
                 PortSpeed::new(speed).map_or(
                     "an unknown speed",
                     extensible_host_controller_interface::port::speed_name

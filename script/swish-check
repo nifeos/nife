@@ -37,7 +37,7 @@
 # shell` UART system as every other boot, so the only differences are a virtio-gpu, typing
 # `graphical_terminal` at the prompt, and reading the screen back (a QEMU screendump decoded
 # against the same atlas the guest drew from). A launch ends the boot it is typed into (the
-# shell waits on the session), so each leg is three boots, and a fourth for the USB keyboard:
+# shell waits on the session), so each leg is three boots, and three more for the USB keyboard:
 #
 #   1. The full script, **no gpu**: its `graphical_terminal` line requires the refusal sentence,
 #      which is the headless half of milestone 632 (graphics on demand)'s claim, on all three ISAs, at no extra boot.
@@ -56,6 +56,9 @@
 #      architectures, x86_64 included): no script, `echo hello` pressed on the keyboard with
 #      `sendkey`, and `hello` required back. Full speed, and on x86_64 MSI with no MSI-X, as
 #      xenon's controller is. nifeos/record:notes/usb.md.
+#   5. The same keyboard **behind a hub** (USB hubs, nifeos/record#243; QEMU's full-speed
+#      `usb-hub`), and the boot line must name the hub port: `port 1.1`.
+#   6. The same keyboard **behind two chained hubs**, at `port 1.1.1`.
 #
 # Both launches make the same two assertions, the session's `$ ` prompt on the screen and one key
 # echoed beside it, and neither can tell which source the key came from, which is the property
