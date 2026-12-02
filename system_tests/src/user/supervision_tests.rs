@@ -1,4 +1,5 @@
 use moho_abi::fault::{EVENT_EXIT, EVENT_FAULT, FAULT_RENDEZVOUS_SLOT};
+use moho_abi::rendezvous::NO_CAPABILITY;
 
 /// The child's addresses, its two stubs and the faulting pc are the kernel's
 /// (`user::supervised_child`), so the boot self-test's `supervised` and `teardown` checks and these
@@ -119,6 +120,38 @@ fn a_faulting_child_reports_to_its_supervisor_and_is_reaped_then_respawned() {
         "the respawned child was never reaped, so its region could not be reclaimed",
     );
     sched::reclaim_region(endpoints).expect("the endpoint region did not come back");
+}
+
+/// **`RECEIVE_CAPABILITY` collects an unread death as plain `RECEIVE` does.** The death is parked
+/// before the supervisor receives. Afterwards the corpse waits on nothing, so the hang dump does not
+/// show it queued, and it is reaped. The words are the documented ones: the event, no capability,
+/// the child, the faulting address, and a zero `x4`.
+///
+/// Falsification: replayable `system_tests/falsifications/user.supervision_tests.receive_capability_collects_an_unread_death.patch`
+#[test_case]
+fn receive_capability_collects_an_unread_death() {
+    let endpoints = crate::memory_region::create(1).expect("no endpoint region");
+    let fault_ep = sched::create_rendezvous_from(endpoints).expect("no fault rendezvous");
+    let (child, region) = build_child(FAULT_STUB, None, Some(fault_ep));
+    assert!(
+        super::wait_for(|| sched::rendezvous_waiting_senders(fault_ep) == 1),
+        "the death was never queued",
+    );
+    assert_eq!(
+        sched::inter_process_communication_receive_capability(fault_ep),
+        [EVENT_FAULT, NO_CAPABILITY, child, BAD_ADDR, 0],
+        "the delivered words are not a death's",
+    );
+    assert!(
+        sched::take_delivered_death(child).is_some(),
+        "the corpse still waits in a queue its message has left",
+    );
+    for region in [region, endpoints] {
+        assert!(
+            super::wait_for(|| sched::reclaim_region(region).is_ok()),
+            "a region did not come back",
+        );
+    }
 }
 
 /// **A clean exit flows too, distinguished by the event code.** The other half of §26's "both
