@@ -25,6 +25,7 @@ const BENCH_FLAGS: &[Flag] = &[
     Flag::Switch("--real"),
     Flag::Switch("--smp"),
     Flag::Switch("--keyboard"),
+    Flag::Switch("--virtual-io"),
     Flag::Switch("--riscv64"),
     Flag::Switch("--x86"),
     Flag::Switch("--restamp"),
@@ -113,19 +114,34 @@ pub(crate) fn bench() -> bool {
         );
         return false;
     }
-    let features = match &extra_features {
+    // `--virtual-io`: time a mediated `NOTIFY` against a direct doorbell on the PCIe disk, for the
+    // four `virtual_io_*` rows (milestone 1062 (the device control planes leave the kernel) step 7).
+    // No baseline holds them, so it reports and never gates. Under icount the two `post` rows are
+    // exact instruction counts, but a read waits on the device, whose timing is not part of the
+    // instruction clock; `--real` (or `--release`) boots plain TCG on the wall clock instead, on
+    // every architecture, for the two `read` rows (`virtual_io_wall_clock`).
+    if virtual_io() && (check || save || keyboard()) {
+        eprintln!(
+            "bench: --virtual-io reports the virtual_io rows and never gates; no --check/--save/--keyboard"
+        );
+        return false;
+    }
+    let mut features = match &extra_features {
         Some(f) => format!("bench,{f}"),
         None => "bench".to_string(),
     };
+    if virtual_io() {
+        features.push_str(",virtual_io_doorbell");
+    }
 
     // **`--restamp`: carry the floor across a nightly bump without re-saving it** (milestone 598 (a
     // nightly bump restamps the floors it proves it did not move), calef 2026-09-26). It runs this
     // leg twice, under the stamped nightly and under the pin, and never writes a number; see
     // `restamp.rs`. It is its own mode rather than a modifier, so it refuses the others.
     if std::env::args().any(|a| a == "--restamp") {
-        if real || check || save || keyboard() {
+        if real || check || save || keyboard() || virtual_io() {
             eprintln!(
-                "bench: --restamp is a mode of its own; drop --check, --save, --real and --keyboard"
+                "bench: --restamp is a mode of its own; drop --check, --save, --real, --keyboard and --virtual-io"
             );
             return false;
         }
@@ -140,7 +156,7 @@ fn leg(real: bool, check: bool, save: bool, features: &str) -> bool {
     // RISC-V has its own kernel target, runner and initial ramdisk, and no disk or HVF; the
     // instrument, parsing, table and gate are shared through `run_bench`.
     if std::env::args().any(|a| a == "--riscv64") {
-        return bench_riscv64(check, save, features);
+        return bench_riscv64(real, check, save, features);
     }
 
     // x86_64 gates under icount like the other two (milestone 161 (the x86_64 kernel port)); see
@@ -181,7 +197,11 @@ fn leg(real: bool, check: bool, save: bool, features: &str) -> bool {
     // sleep=off: under icount, virtual time never waits for the wall clock.
     let mut cmd = Command::new(RUNNER);
     cmd.arg(kernel_elf());
-    if real {
+    if virtual_io_wall_clock(real) {
+        cmd.env_remove("NIFE_ACCEL");
+        cmd.env("NIFE_SMP", "1");
+        eprintln!("--- bench: aarch64, single hart, plain TCG on the wall clock (statistical) ---");
+    } else if real {
         cmd.env("NIFE_ACCEL", "hvf");
         if smp {
             // Primitives in this run are not per-core clean (the reap-heavy ones inflate under
@@ -230,11 +250,12 @@ fn leg(real: bool, check: bool, save: bool, features: &str) -> bool {
 /// disk (the bench boot runs no virtio); the riscv initial ramdisk carries
 /// `os_primitives_benchmarker` and `coremark`. Its baseline is `bench/baseline-riscv64.txt`.
 /// `cargo xtask bench --riscv64 [--check|--save]`.
-fn bench_riscv64(check: bool, save: bool, features: &str) -> bool {
+fn bench_riscv64(real: bool, check: bool, save: bool, features: &str) -> bool {
     // `cargo_profiled`, so the kernel is built in the profile `bench` chose, and booted from that
     // profile's directory (nifeos/nife#4122: a plain `cargo build` here booted a dev kernel under
     // every flag).
     if !has_initial_ramdisk_riscv64()
+        || (virtual_io() && !mkdisk())
         || !cargo_profiled(&[
             "build",
             "-p",
@@ -252,24 +273,38 @@ fn bench_riscv64(check: bool, save: bool, features: &str) -> bool {
     let mut cmd = Command::new("helpers/qemu-runner-riscv64.sh");
     cmd.arg(format!("target/{RISCV64_TARGET}/{}/kernel", profile_dir()));
     // icount pins `rdtime` to the instruction stream; sleep=off never waits on the wall clock.
-    cmd.args(["-icount", "shift=0,sleep=off"]);
+    // `--virtual-io --real` alone drops it (`virtual_io_wall_clock`); every other `--real` here is
+    // still the icount run it always was.
+    let wall_clock = virtual_io_wall_clock(real);
+    if !wall_clock {
+        cmd.args(["-icount", "shift=0,sleep=off"]);
+    }
     cmd.env("NIFE_INITIAL_RAMDISK", riscv64_initial_ramdisk_path());
     // `host::cargo` exports `NIFE_DISK` for every child, and the riscv64 runner treats one naming
     // a missing file as fatal. Removing it moves rows by at most 0.05%
     // (nifeos/record:notes/benchmarks/drift-since-the-2026-09-26-floors.md). `boot_check.rs` does the same.
-    cmd.env_remove("NIFE_DISK");
+    // `--virtual-io` keeps it: its rows read the PCIe disk.
+    if virtual_io() {
+        cmd.env("NIFE_DISK", disk_path());
+    } else {
+        cmd.env_remove("NIFE_DISK");
+    }
     // One hart: a parent waiting on a spawned child leaves its hart in `wfi`, and under `-icount`
     // that jumps virtual time to the next tick, quantizing the spawn primitives.
     cmd.env("NIFE_SMP", "1");
-    eprintln!(
-        "--- bench: riscv64, single hart, TCG + icount (deterministic instruction counts) ---"
-    );
+    if wall_clock {
+        eprintln!("--- bench: riscv64, single hart, plain TCG on the wall clock (statistical) ---");
+    } else {
+        eprintln!(
+            "--- bench: riscv64, single hart, TCG + icount (deterministic instruction counts) ---"
+        );
+    }
 
     let monitor = attach_keyboard(&mut cmd, "riscv64");
 
     run_bench(
         cmd,
-        false,
+        wall_clock,
         check,
         save,
         workspace_root().join("bench/baseline-riscv64.txt"),
@@ -291,7 +326,7 @@ fn bench_riscv64(check: bool, save: bool, features: &str) -> bool {
 fn bench_x86(real: bool, check: bool, save: bool, features: &str) -> bool {
     // `--keyboard` needs `keyboard_driver`, and the plain x86_64 bench boot has no initial ramdisk.
     // Built before the kernel, whose build measures the archive's programs.
-    if keyboard() && !has_initial_ramdisk_x86() {
+    if (keyboard() || virtual_io()) && (!has_initial_ramdisk_x86() || !mkdisk()) {
         return false;
     }
     // As in `bench_riscv64`: the profile `bench` chose, and its directory (nifeos/nife#4122).
@@ -335,8 +370,11 @@ fn bench_x86(real: bool, check: bool, save: bool, features: &str) -> bool {
         );
     }
 
-    if keyboard() {
+    if keyboard() || virtual_io() {
         cmd.env("NIFE_INITIAL_RAMDISK", x86_initial_ramdisk_path());
+    }
+    if virtual_io() {
+        cmd.env("NIFE_DISK", disk_path());
     }
     let monitor = attach_keyboard(&mut cmd, "x86_64");
 
@@ -498,6 +536,23 @@ fn running_qemu(binary: &str) -> Option<String> {
 /// table (and, off the deterministic icount instrument, save or check against `baseline`). Shared by
 /// the aarch64 and RISC-V bench paths so the parsing, the table, and the regression gate are one
 /// implementation. `real` only chooses the "ns are fiction" footer.
+/// Whether this invocation is `--virtual-io`, which times a mediated `NOTIFY` against a direct
+/// doorbell (`kernel/src/bench/virtual_io_doorbell.rs`).
+///
+/// Name: provisional, minted 2026-12-01 (UTC) by milestone/1062-direct-notify-measurement.
+fn virtual_io() -> bool {
+    std::env::args().any(|a| a == "--virtual-io")
+}
+
+/// Whether this `--virtual-io` run boots plain TCG on the wall clock (`--real` or `--release`)
+/// rather than icount, on every architecture alike, HVF included: the read rows wait on the
+/// device, and one instrument across the three keeps the mediated and direct reads comparable.
+///
+/// Name: provisional, minted 2026-12-02 (UTC) by milestone/1062-direct-notify-measurement.
+fn virtual_io_wall_clock(real: bool) -> bool {
+    virtual_io() && real
+}
+
 /// Whether this invocation is `--keyboard`, which times `keyboard_driver`.
 fn keyboard() -> bool {
     std::env::args().any(|a| a == "--keyboard")

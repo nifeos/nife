@@ -10,11 +10,9 @@ use core::sync::atomic::Ordering;
 
 #[cfg(any(target_arch = "aarch64", target_arch = "x86_64"))]
 use super::test_programs::blk_image;
-#[cfg(any(target_arch = "aarch64", target_arch = "x86_64"))]
 use super::*;
 #[cfg(target_arch = "aarch64")]
 use crate::arch::exceptions::USER_FAULTS;
-#[cfg(any(target_arch = "aarch64", target_arch = "x86_64"))]
 use crate::sched;
 
 /// **The DMA-confinement fix, end to end.** A malicious driver at EL0 holds a real `VirtualIo`
@@ -133,6 +131,108 @@ fn a_userspace_driver_reads_a_file_over_the_pcie_transport() {
          ({interrupts_before} routed before the device was wired, {interrupts_after} after the \
          report)",
     );
+}
+
+/// **A direct driver that aims the device outside its region is stopped by the IOMMU.** On a
+/// direct grant no kernel walks a descriptor before the doorbell, so the confinement is the
+/// IOMMU's alone (milestone 1062 (the device control planes leave the kernel) step 7). The driver
+/// rings one descriptor aimed at the frame just below its DMA region, and the IOMMU must record a
+/// fault there for this disk. All three instruction sets run it, each behind its own IOMMU.
+#[test_case]
+fn a_direct_driver_that_aims_outside_its_region_is_stopped_by_the_iommu() {
+    the_iommu_stops_a_direct_escape(false);
+}
+
+/// **A direct driver that declines `VIRTIO_F_ACCESS_PLATFORM` gains nothing.** A function behind
+/// an IOMMU offers the feature; a driver that declines it asks the device to treat its addresses
+/// as physical. QEMU refuses `FEATURES_OK` for that set (virtio 1.2 section 6.1); a device that
+/// accepted it must still be confined, so the same escape follows and the same fault is asserted.
+#[test_case]
+fn a_direct_driver_that_declines_access_platform_is_still_confined() {
+    the_iommu_stops_a_direct_escape(true);
+}
+
+/// Start the direct escape role on the PCIe disk, with `declining` passed through, and assert the
+/// IOMMU recorded a fault for this disk at the frame the driver aimed at. A run whose IOMMU does
+/// not confine the disk skips: the default grants it mediated, and the mediated escape tests cover
+/// it.
+fn the_iommu_stops_a_direct_escape(declining: bool) {
+    if !crate::iommu::is_active() {
+        crate::testing::skip!("no IOMMU confines the PCIe disk, so the default grants it mediated");
+    }
+    let image = crate::user::program("block_driver")
+        .expect("no block_driver program in the initial ramdisk");
+    // Drain any stale fault first, so what is observed is this test's.
+    while crate::iommu::take_fault().is_some() {}
+
+    // `None` also when the default would grant the disk mediated; the PCIe read test asserts it
+    // grants direct, so that failure has its own assertion.
+    let Some((report, requester, line)) =
+        virtual_io_service::start_attacker_direct(image, declining)
+    else {
+        crate::testing::skip!("no virtio-pci disk the default grants direct");
+    };
+    let [rang, aimed, features_ok, ..] = sched::ipc_receive(report);
+    if features_ok == 0 {
+        // The device refused the feature set, so no queue exists and nothing was rung.
+        assert!(
+            declining,
+            "the honest handshake's FEATURES_OK did not stick"
+        );
+        while crate::iommu::take_fault().is_some() {}
+        the_direct_driver_gives_its_line_back(line);
+        return;
+    }
+    assert_eq!(rang, 1, "the direct driver's doorbell did not ring");
+
+    // QEMU records the fault as it processes the kick under TCG, so a bounded spin is plenty; the
+    // bound turns "no fault ever" into a failure rather than a hang. A fault for another requester
+    // (a disk nothing registered, refaulting on VT-d) is passed over.
+    let mut fault = None;
+    for _ in 0..2_000_000 {
+        match crate::iommu::take_fault() {
+            Some(f) if f.rid == requester => {
+                fault = Some(f);
+                break;
+            }
+            _ => core::hint::spin_loop(),
+        }
+    }
+    let f = fault.unwrap_or_else(|| {
+        panic!(
+            "a direct driver aimed the PCIe disk at {aimed:#x}, outside its DMA region, and the \
+             IOMMU recorded no fault for it: nothing confines a direct grant",
+        )
+    });
+    // `None` only from AMD-Vi under QEMU 11.1.1, which writes no address into its event records;
+    // the requester id above is then the only witness.
+    if let Some(addr) = f.addr {
+        assert_eq!(
+            addr & !0xfff,
+            aimed & !0xfff,
+            "the IOMMU faulted for this disk, but on {addr:#x} (code {:#x}), not the frame the \
+             driver aimed at ({aimed:#x})",
+            f.code,
+        );
+    }
+    // Leave the fault queue as it was found: the RISC-V IOMMU's queue is bounded.
+    while crate::iommu::take_fault().is_some() {}
+    the_direct_driver_gives_its_line_back(line);
+}
+
+/// Wait, bounded by wall clock, for the attacker to leave and its death to give the disk's
+/// interrupt line back, so the next test that starts a driver on this disk is not refused the
+/// line and skipped. Name: provisional, minted 2026-12-01 (UTC) by
+/// milestone/1062-direct-notify-measurement.
+fn the_direct_driver_gives_its_line_back(line: u32) {
+    let deadline = crate::arch::timer::now() + 2 * crate::arch::timer::frequency();
+    while sched::interrupt_route(line).is_some() {
+        assert!(
+            crate::arch::timer::now() < deadline,
+            "the direct attacker reported and then kept interrupt {line} for two seconds",
+        );
+        sched::yield_now();
+    }
 }
 
 /// **A userspace driver writes a block and reads it back.** Milestone 32 phase 1: the write
