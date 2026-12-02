@@ -192,7 +192,11 @@ mod tests {
     #[test]
     fn an_unbuilt_test_recipe_refuses_the_composed_catalog() {
         let root = unbuilt_root("composed-unbuilt-std");
-        recipe(&root, "reach", "std_program = \"std_reach\"\nas = \"bin/reach\"");
+        recipe(
+            &root,
+            "reach",
+            "std_program = \"std_reach\"\nas = \"bin/reach\"",
+        );
         let refused = test_recipe_catalog(&root, "aarch64").unwrap_err();
         assert!(
             refused.contains("std_exerciser/target/aarch64-unknown-nife/release/std_reach")
