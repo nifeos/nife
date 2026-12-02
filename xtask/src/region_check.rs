@@ -214,6 +214,58 @@ fn archive_sizes(archive: &[u8], names: &[&str]) -> Result<BTreeMap<String, u64>
     Ok(sizes)
 }
 
+/// The two stack sizes the job layout adds to each image, read from the system initializer's
+/// source so the check and the layout cannot disagree.
+fn stack_constants() -> Result<(u64, u64), String> {
+    let layout_path = workspace_root().join("crates/system_initializer/src/layout.rs");
+    let text = std::fs::read_to_string(&layout_path)
+        .map_err(|e| format!("cannot read {}: {e}", layout_path.display()))?;
+    Ok((
+        layout_constant(&text, "CHILD_STACK_PAGES")?,
+        layout_constant(&text, "CARETAKER_STACK_PAGES")?,
+    ))
+}
+
+/// **The loaded pages of each program in `names`**, from this tree's build or from the composed
+/// archive, and a phrase naming which.
+fn measure(
+    source: Source,
+    arch: &str,
+    target: &str,
+    names: &[&str],
+) -> Result<(BTreeMap<String, u64>, String), String> {
+    match source {
+        Source::Tree { .. } => {
+            let mut sizes = BTreeMap::new();
+            for name in names {
+                let path =
+                    workspace_root().join(format!("target/{target}/{}/{name}", profile_dir()));
+                let measured = std::fs::read(&path)
+                    .map_err(|e| format!("cannot read {}: {e}", path.display()))
+                    .and_then(|bytes| loaded_pages(&bytes));
+                // A `std` program is built elsewhere and has no image here; `rows` skips it, and
+                // reports any native program that is missing.
+                if let Ok(pages) = measured {
+                    sizes.insert((*name).to_string(), pages);
+                }
+            }
+            Ok((sizes, "this tree's build".to_string()))
+        }
+        Source::Composed => {
+            let path = crate::base_image::composed_directory(arch).join("initrd.img");
+            let archive = std::fs::read(&path).map_err(|e| {
+                format!(
+                    "--composed, and {} cannot be read ({e}); `cargo xtask base-image {arch}` \
+                     writes it",
+                    path.display()
+                )
+            })?;
+            let sizes = archive_sizes(&archive, names)?;
+            Ok((sizes, format!("the composed archive {}", path.display())))
+        }
+    }
+}
+
 /// `cargo xtask region-check [--arch aarch64|riscv64|x86_64] [--no-build | --composed]`.
 pub(crate) fn region_check() -> bool {
     let flags = [
@@ -239,16 +291,7 @@ pub(crate) fn region_check() -> bool {
         eprintln!("region-check: building the programs failed");
         return false;
     }
-    let layout_path = workspace_root().join("crates/system_initializer/src/layout.rs");
-    let constants = std::fs::read_to_string(&layout_path)
-        .map_err(|e| format!("cannot read {}: {e}", layout_path.display()))
-        .and_then(|text| {
-            Ok((
-                layout_constant(&text, "CHILD_STACK_PAGES")?,
-                layout_constant(&text, "CARETAKER_STACK_PAGES")?,
-            ))
-        });
-    let (child_stack, caretaker_stack) = match constants {
+    let (child_stack, caretaker_stack) = match stack_constants() {
         Ok(c) => c,
         Err(e) => {
             eprintln!("region-check: {e}");
@@ -257,41 +300,11 @@ pub(crate) fn region_check() -> bool {
     };
     let mut names: Vec<&str> = Program::ALL.iter().map(|p| p.name()).collect();
     names.push(CARETAKER);
-    let (sizes, measured_from) = match source {
-        Source::Tree { .. } => {
-            let mut sizes = BTreeMap::new();
-            for name in names {
-                let path =
-                    workspace_root().join(format!("target/{target}/{}/{name}", profile_dir()));
-                let measured = std::fs::read(&path)
-                    .map_err(|e| format!("cannot read {}: {e}", path.display()))
-                    .and_then(|bytes| loaded_pages(&bytes));
-                // A `std` program is built elsewhere and has no image here; `rows` skips it, and
-                // reports any native program that is missing.
-                if let Ok(pages) = measured {
-                    sizes.insert(name.to_string(), pages);
-                }
-            }
-            (sizes, "this tree's build".to_string())
-        }
-        Source::Composed => {
-            let path = crate::base_image::composed_directory(arch).join("initrd.img");
-            let read = std::fs::read(&path)
-                .map_err(|e| {
-                    format!(
-                        "--composed, and {} cannot be read ({e}); `cargo xtask base-image {arch}` \
-                         writes it",
-                        path.display()
-                    )
-                })
-                .and_then(|archive| archive_sizes(&archive, &names));
-            match read {
-                Ok(sizes) => (sizes, format!("the composed archive {}", path.display())),
-                Err(why) => {
-                    eprintln!("region-check: {why}");
-                    return false;
-                }
-            }
+    let (sizes, measured_from) = match measure(source, arch, target, &names) {
+        Ok(measured) => measured,
+        Err(why) => {
+            eprintln!("region-check: {why}");
+            return false;
         }
     };
     let table = match rows(&sizes, child_stack, caretaker_stack) {
