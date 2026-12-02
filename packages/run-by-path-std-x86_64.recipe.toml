@@ -1,10 +1,5 @@
-# run-by-path-std, as a package: the `std` programs the shell's check writes to the disk under
-# `installed/` and runs by path, unvouched (`xtask/src/disk.rs`): `std_echo` (milestone 205's
-# foreign program told what to do, and the large copy made from it) and `std_grep` (its
-# designation half). Built from the `std_exerciser` workspace, so a tree that did not build it
-# leaves this package out and the check skips its lines, as it does `reach`'s. Never installed
-# (milestone 909 (basalt composes the bootable image from its packages)). Name: provisional
-# 2026-12-02 (UTC).
+# run-by-path-std, as an x86_64 package. The same package as `run-by-path-std.recipe`, which says
+# why it exists.
 
 name = "run-by-path-std"
 version = "0.1.0"

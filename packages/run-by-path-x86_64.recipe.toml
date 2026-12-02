@@ -1,10 +1,5 @@
-# run-by-path, as a package: the native programs the shell's check writes to the disk under
-# `installed/` and runs by path, unvouched (`xtask/src/disk.rs`): `unreachable_network_witness`
-# (milestone 202's unvouched child, and the malformed-note copy made from it) and
-# `least_authority_demo` (milestone 597's note asking for an argument). The seed reads them from
-# this package, so a composed test image's disk carries the bytes a package build made, and the
-# check never installs it (milestone 909 (basalt composes the bootable image from its packages)).
-# Name: provisional 2026-12-02 (UTC).
+# run-by-path, as an x86_64 package. The same package as `run-by-path.recipe`, which says why it
+# exists.
 
 name = "run-by-path"
 version = "0.1.0"
