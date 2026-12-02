@@ -96,8 +96,6 @@ OWED = {}
 # row still names it, the module and the crate share one number and either name matches the row. An
 # entry leaves once nife no longer builds the crate and the row names the module.
 FOLDED = {
-    'moho_abi::block_roster': 'block_roster_contract',
-    'moho_abi::environment': 'environment_contract',
     'moho_abi::program_argument': 'program_argument_contract',
 }
 
@@ -629,7 +627,12 @@ def selftest():
     assert stale_rows(rows, built) == []
 
     # A fold keeps the number: module and old crate share it while both exist, either name
-    # matches the row, and the old crate's row is not reported for retiring.
+    # matches the row, and the old crate's row is not reported for retiring. The map here is the
+    # test's own, so the cases hold as entries leave the real one.
+    kept = dict(FOLDED)
+    FOLDED.clear()
+    FOLDED.update({'moho_abi::block_roster': 'block_roster_contract',
+                   'moho_abi::program_argument': 'program_argument_contract'})
     folded = [(1, 'moho_abi', False), (5, 'block_roster_contract', False),
               (18, 'moho_abi::program_argument', False)]
     both = {'moho_abi': '1', 'moho_abi::block_roster': '5', 'block_roster_contract': '5',
@@ -646,6 +649,8 @@ def selftest():
     assert any('declared by block_roster_contract, clock, moho_abi::block_roster' in g for g in
                id_problems({**both, 'clock': '5'}, folded + [(30, 'clock', False)],
                            {'moho_abi', 'clock'}))
+    FOLDED.clear()
+    FOLDED.update(kept)
 
     with_test_macro = ('#[cfg(test)]\nmacro_rules! m { () => {} }\n'
                        'pub const INTERFACE_ID: u64 = 1;\n'
