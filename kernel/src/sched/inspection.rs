@@ -320,26 +320,41 @@ pub fn conductor_move(ep: RendezvousId, word: u64) -> ConductorMove {
     }
 }
 
-/// [`conductor_move`]'s collect, made as a plain `RECEIVE` makes it (test support, milestone 779): so the confined fuzzer's conductor answers some `CALL`s through the path a
-/// plain receiver takes, and judges that the caller comes back `Gone` (§246 (a plain `RECEIVE`
-/// never takes a capability), PROVISIONAL number). Never parks, for `conductor_move`'s reason.
+/// What [`conductor_take_plain`] collected (test support, milestone 779).
 ///
-/// Under one hold of `IPC_TABLES`: collect one queued sender as `ipc_receive` would (no capability
-/// is filed anywhere; a caller or a corpse goes through [`collected_without_serving`]), answering
-/// `Took` shaped as `conductor_move`'s, with `NO_CAPABILITY` in word 1 and no tag; else nothing.
+/// Name: provisional, minted 2026-12-02 (UTC) by lane/confined-fuzzer-plain-receive-oracle.
+#[cfg(feature = "system_tests")]
+pub struct PlainTake {
+    /// The sender's words, shaped as [`ConductorMove::Took`]'s: `NO_CAPABILITY` in word 1, the
+    /// badge in word 3, and no tag.
+    pub words: [u64; 5],
+    /// The thread collected.
+    pub sender: ThreadId,
+    /// Whether the sender has something to return when it resumes, read under the collect's own
+    /// hold, so a wake its core defers still counts. A collected caller must be released `Gone`.
+    pub released: bool,
+}
+
+/// **Collect one queued sender on `ep` as a plain `RECEIVE` does** (test support, milestone 779),
+/// never parking, for [`conductor_move`]'s reason.
+///
+/// Under one hold of `IPC_TABLES`, the sender is taken as `ipc_receive` takes it: no capability is
+/// filed anywhere, and a caller or a corpse goes through [`collected_without_serving`], so the
+/// confined fuzzer's conductor can judge that a `CALL` meeting a plain `RECEIVE` is answered
+/// `Gone` (§246 (a plain `RECEIVE` never takes a capability), PROVISIONAL number). `None` when
+/// nobody is queued, or for a pending interrupt signal (taken, as a receive takes it; no fuzzer
+/// can bind one).
 ///
 /// Takes `IPC_TABLES`.
 ///
 /// Name: provisional, minted 2026-12-02 (UTC) by lane/confined-fuzzer-plain-receive-oracle.
 #[cfg(feature = "system_tests")]
-pub fn conductor_take_plain(ep: RendezvousId) -> ConductorMove {
+pub fn conductor_take_plain(ep: RendezvousId) -> Option<PlainTake> {
     let mut guard = IPC_TABLES.lock();
     let sched = guard.as_mut().expect("no scheduler");
     let current = current_thread_id();
     let me = thread_control_block_ptr(sched, current);
-    let Some(rendezvous) = rendezvous_of(sched, ep) else {
-        return ConductorMove::None; // a stale name: nobody is parked anywhere
-    };
+    let rendezvous = rendezvous_of(sched, ep)?; // a stale name: nobody is parked anywhere
     match rendezvous.receive(take_token(sched, current)) {
         inter_process_communication::ReceiveVerdict::FromSender(sender, token) => {
             hold_token(token);
@@ -361,11 +376,15 @@ pub fn conductor_take_plain(ep: RendezvousId) -> ConductorMove {
                 trace::record(trace::Event::Served, sender, 2);
                 wake(sched, sender);
             }
-            ConductorMove::Took([msg[0], NO_CAPABILITY, msg[1], msg[3], 0])
+            Some(PlainTake {
+                words: [msg[0], NO_CAPABILITY, msg[1], msg[3], 0],
+                sender,
+                released: sched.threads.get(sender).unwrap().handshake.is_delivered(),
+            })
         }
         inter_process_communication::ReceiveVerdict::Signal(token) => {
             hold_token(token);
-            ConductorMove::Took([1, NO_CAPABILITY, 0, 0, 0])
+            None
         }
         inter_process_communication::ReceiveVerdict::Blocked => {
             // This hold queued `current`; this hold takes it back, token and all.
@@ -373,7 +392,7 @@ pub fn conductor_take_plain(ep: RendezvousId) -> ConductorMove {
                 .remove_receiver(me)
                 .expect("the receive above queued this thread under this same hold");
             hold_token(token);
-            ConductorMove::None
+            None
         }
     }
 }
