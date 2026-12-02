@@ -123,6 +123,31 @@ fx="$tmp/flag"; fxgit add -A; fxgit commit -q -m flag; fxgit push -q origin main
 out="$(cd "$tmp/flag/work" && env -u PREFLIGHT_LINT -u PREFLIGHT_REPO_DIR PREFLIGHT_REMOTE="$tmp/flag/origin.git" PREFLIGHT_ENTRIES_JSON="$tmp/none.json" \
 	PREFLIGHT_HEAD="$(git -C "$tmp/flag/work" rev-parse HEAD)" "$root/script/preflight-queue" --arm-check 42 2>&1)"
 [ $? = 0 ] && printf '%s' "$out" | grep -qF "green with #42" || { echo "$me: a lint that takes --no-cargo was not given it: $out" >&2; fail=1; }
+# A lint that outlives the bound: its whole process group ends (the child it started too), and what it
+# left behind, a block in info/exclude that the stub overlay helper names, is undone. The stub lint
+# writes the block, starts `sleep 4321` in the background and sleeps itself; a flagless lint, as above.
+mkdir "$tmp/slow" && other_repo "$tmp/slow" && mkdir "$tmp/slow/work/helpers" &&
+	cat >"$tmp/slow/work/helpers/nife_tree.py" <<'OVERLAY' && cat >"$tmp/slow/work/script/lint" <<'SLOWLINT' &&
+import subprocess, sys, os
+if sys.argv[1:2] == ["unoverlay"]:
+    path = os.path.join(subprocess.check_output(["git", "rev-parse", "--git-common-dir"], text=True).strip(), "info", "exclude")
+    kept = [l for l in open(path) if "STALE-BLOCK" not in l] if os.path.exists(path) else []
+    open(path, "w").write("".join(kept))
+OVERLAY
+#!/bin/sh
+[ -z "${1:-}" ] || exit 2
+d="$(git rev-parse --git-common-dir)"; mkdir -p "$d/info"; echo STALE-BLOCK >>"$d/info/exclude"
+sleep 4321 &
+sleep 4322
+SLOWLINT
+	chmod +x "$tmp/slow/work/script/lint" && fx="$tmp/slow" && fxgit add -A && fxgit commit -q -m slow && fxgit push -q origin main
+out="$(cd "$tmp/slow/work" && env -u PREFLIGHT_LINT -u PREFLIGHT_REPO_DIR PREFLIGHT_BOUND=2 PREFLIGHT_REMOTE="$tmp/slow/origin.git" PREFLIGHT_ENTRIES_JSON="$tmp/none.json" \
+	PREFLIGHT_HEAD="$(git -C "$tmp/slow/work" rev-parse HEAD)" "$root/script/preflight-queue" --arm-check 42 2>&1)"
+[ $? = 2 ] && printf '%s' "$out" | grep -qF "could not tell" || { echo "$me: a lint past its bound was not a could-not-tell: $out" >&2; fail=1; }
+sleep 1
+if pgrep -fx "sleep 432[12]" >/dev/null; then echo "$me: a lint past its bound left a process behind" >&2; pkill -fx "sleep 432[12]"; fail=1; fi
+if grep -qs STALE-BLOCK "$tmp/slow/work/.git/info/exclude"; then echo "$me: a lint past its bound left its info/exclude block" >&2; fail=1; fi
+[ "$(git -C "$tmp/slow/work" worktree list | wc -l | tr -d " ")" = 1 ] || { echo "$me: a lint past its bound left the stack worktree" >&2; fail=1; }
 out="$(cd "$tmp/bare/work" && env -u PREFLIGHT_LINT -u PREFLIGHT_REPO_DIR PREFLIGHT_REMOTE="$tmp/bare/origin.git" PREFLIGHT_ENTRIES_JSON="$tmp/none.json" \
 	PREFLIGHT_HEAD="$(git -C "$tmp/bare/work" rev-parse HEAD)" "$root/script/preflight-queue" --arm-check 42 2>&1)"
 [ $? = 0 ] && printf '%s' "$out" | grep -qF "does not apply" || { echo "$me: a repository with no lint was not skipped plainly: $out" >&2; fail=1; }

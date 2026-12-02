@@ -152,7 +152,8 @@ set -e
 # For helpers/preflight-arm-check-selftest.sh, each input can be replaced: PREFLIGHT_REPO_DIR (the
 # repository whose objects it uses, default the caller's checkout, or this one outside any), PREFLIGHT_REMOTE (default origin),
 # PREFLIGHT_ENTRIES_JSON (a file holding the queue as `[{number, headRefOid}]` in order),
-# PREFLIGHT_HEAD (the pull request's head commit) and PREFLIGHT_LINT (the lint command).
+# PREFLIGHT_HEAD (the pull request's head commit) and PREFLIGHT_LINT (the lint command) and PREFLIGHT_BOUND (seconds the lint may run, default 1200; past it the lint's whole
+# process group is ended and the stack's overlay, if any, is undone).
 if [ "${1:-}" = "--arm-check" ]; then
     # The repository is the caller's, not this script's: helpers/arm.sh run from a record checkout
     # asks about a record pull request, so it is that checkout's main and its own lint that count.
@@ -161,7 +162,7 @@ if [ "${1:-}" = "--arm-check" ]; then
     cd "$(dirname "$0")/.."
     [ -n "$caller" ] && [ -z "${PREFLIGHT_REPO_DIR:-}" ] && PREFLIGHT_REPO_DIR="$caller"
     exec env ${PREFLIGHT_REPO_DIR:+PREFLIGHT_REPO_DIR="$PREFLIGHT_REPO_DIR"} python3 - "$@" <<'PY'
-import atexit, json, os, re, shutil, subprocess, sys, tempfile
+import atexit, json, os, re, shutil, signal, subprocess, sys, tempfile, time
 
 if len(sys.argv) != 3 or not sys.argv[2].isdigit():
     print("usage: script/preflight-queue --arm-check <pull request number>", file=sys.stderr)
@@ -170,7 +171,7 @@ PR = int(sys.argv[2])
 REPO = os.environ.get("PREFLIGHT_REPO_DIR") or os.getcwd()
 REMOTE = os.environ.get("PREFLIGHT_REMOTE", "origin")
 LINT = os.environ.get("PREFLIGHT_LINT")
-BOUND = 1200
+BOUND = int(os.environ.get("PREFLIGHT_BOUND") or 1200)
 ME = "preflight-queue --arm-check"
 
 
@@ -216,11 +217,43 @@ tmp = tempfile.mkdtemp(prefix="preflight-arm-check.")
 wt = os.path.join(tmp, "stack")
 
 
+lint_group = []  # the process group of a lint that is running, so every exit path can end it
+
+
+def end_lint_group():
+    """End the lint's whole process group: TERM first, so a lint's own traps run, then KILL."""
+    for pgid in lint_group:
+        for sig, wait in ((signal.SIGTERM, 5), (signal.SIGKILL, 0)):
+            try:
+                os.killpg(pgid, sig)
+            except (ProcessLookupError, PermissionError):
+                break
+            deadline = time.time() + wait
+            while time.time() < deadline:
+                try:
+                    os.killpg(pgid, 0)
+                except (ProcessLookupError, PermissionError):
+                    break
+                time.sleep(0.1)
+    del lint_group[:]
+
+
 def cleanup():
+    end_lint_group()
+    # A lint that overlays files (the record's links nife's tree and names them in info/exclude) is
+    # undone here too, so no exit path, a kill or a timeout included, leaves its block behind.
+    if os.path.exists(os.path.join(wt, "helpers", "nife_tree.py")):
+        run(["python3", "helpers/nife_tree.py", "unoverlay", "."], cwd=wt)
     run(["git", "worktree", "remove", "--force", wt])
     shutil.rmtree(tmp, ignore_errors=True)
 
 
+def on_signal(signum, _frame):
+    sys.exit(128 + signum)
+
+
+for _sig in (signal.SIGINT, signal.SIGTERM, signal.SIGHUP):
+    signal.signal(_sig, on_signal)
 atexit.register(cleanup)
 if run(["git", "worktree", "add", "-q", "--detach", wt, main]).returncode != 0:
     cannot_tell("could not make a worktree at main")
@@ -269,11 +302,18 @@ if not LINT:
 def lint(label):
     """Run the lint command in the stack worktree. Returns (exit status, failing sections, log)."""
     log = os.path.join(tmp, label + ".log")
+    # Its own session, so the bound ends the lint and everything it started, not just `sh -c`.
+    proc = subprocess.Popen(["sh", "-c", LINT], cwd=wt, stdout=subprocess.PIPE, stderr=subprocess.STDOUT,
+                            stdin=subprocess.DEVNULL, text=True, start_new_session=True)
+    lint_group.append(proc.pid)
     try:
-        r = run(["sh", "-c", LINT], cwd=wt, timeout=BOUND)
-        out, rc = r.stdout + r.stderr, r.returncode
+        out, _ = proc.communicate(timeout=BOUND)
+        rc = proc.returncode
     except subprocess.TimeoutExpired:
+        end_lint_group()
+        proc.communicate()
         out, rc = "lint passed its bound of %d s" % BOUND, 124
+    del lint_group[:]
     open(log, "w").write(out)
     failed = set(re.findall(r"^  (.+) \(exit \d+\)$", out.split("sections failed")[-1], re.M)) \
         if "sections failed" in out else set()

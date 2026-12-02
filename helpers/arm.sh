@@ -318,7 +318,10 @@ stack_lint="${ARM_STACK_LINT:-$here/../script/preflight-queue --arm-check}"
 lint_report="$($stack_lint "$pr" 2>&1)"
 lint_status=$?
 case "$lint_status" in
-0) ;;
+0)
+	# Green says nothing; "does not apply" (a repository with no script/lint) says so in one line.
+	case "$lint_report" in *"does not apply"*) printf '%s\n' "$lint_report" | grep "does not apply" >&2 ;; esac
+	;;
 1)
 	printf '%s\n' "$lint_report" >&2
 	if [ -z "$despite_lint" ]; then
