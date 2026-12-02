@@ -602,8 +602,7 @@ pub fn read_matrix<R: RegisterWindowAndClock>(
 
 #[cfg(test)]
 mod tests {
-    use core::cell::SyncUnsafeCell;
-    use core::sync::atomic::{AtomicBool, Ordering};
+    use test_and_set_lock::SpinLock;
 
     use super::*;
 
@@ -688,7 +687,8 @@ mod tests {
             b"reading block 7 failed: the buffer holds no block, or the block range runs past what the card can address".as_slice()
         );
     }
-    /// Sectors on the fake card: a 4 KiB card. The partition starts at sector 4, so the scratch range is sectors 1 to 3.
+    /// Sectors on the fake card: a 4 KiB card. The partition starts at sector 4, so the scratch
+    /// range is sectors 1 to 3.
     const FAKE_SECTORS: usize = 8;
     const FAKE_BYTES: usize = FAKE_SECTORS * BLOCK_BYTES;
     const GAP_FIRST: u32 = 1;
@@ -696,8 +696,9 @@ mod tests {
     const GAP_BYTES: usize = GAP_COUNT as usize * BLOCK_BYTES;
 
     /// Everything these tests hold that is sized in blocks: the card and the buffers the steps under
-    /// test take. In a static, because the suite runs on the boot stack, where the unoptimized
-    /// build copies a value at every move and the card alone would be most of its spare depth.
+    /// test take. In a static, because the suite runs on the boot stack and the unoptimized build
+    /// copies a value at every move, so these on the stack take it to tens of KiB
+    /// (`stack::report_high_water` holds the limit).
     struct Buffers {
         sectors: [u8; FAKE_BYTES],
         write_buffer: [u8; GAP_BYTES],
@@ -705,27 +706,25 @@ mod tests {
         scratch: [u8; GAP_BYTES + BLOCK_BYTES],
     }
 
-    static BUFFERS: SyncUnsafeCell<Buffers> = SyncUnsafeCell::new(Buffers {
+    static BUFFERS: SpinLock<Buffers> = SpinLock::new(Buffers {
         sectors: [0; FAKE_BYTES],
         write_buffer: [0; GAP_BYTES],
         original: [0; GAP_BYTES + BLOCK_BYTES],
         scratch: [0; GAP_BYTES + BLOCK_BYTES],
     });
 
-    /// Whether a test holds `BUFFERS`.
-    static BUFFERS_HELD: AtomicBool = AtomicBool::new(false);
+    /// What a buffer holds before a step fills it: no fake card's content, all zero or all odd.
+    const STALE: u8 = 0xa6;
 
     /// Run `body` with `BUFFERS` to itself. The suite runs one test at a time, so a second holder is
     /// a bug in these tests and fails the one that asked.
     fn with_buffers(body: impl FnOnce(&mut Buffers)) {
-        assert!(
-            !BUFFERS_HELD.swap(true, Ordering::Acquire),
-            "two tests want the fake card's buffers"
-        );
-        // SAFETY: the swap above let exactly one caller through, and nothing else names `BUFFERS`,
-        // so this is the only reference until the store below, after `body` is done with it.
-        body(unsafe { &mut *BUFFERS.get() });
-        BUFFERS_HELD.store(false, Ordering::Release);
+        let mut buffers = BUFFERS
+            .try_lock()
+            .expect("two tests want the fake card's buffers");
+        buffers.original.fill(STALE);
+        buffers.scratch.fill(STALE);
+        body(&mut buffers);
     }
 
     /// What the fake card holds before a test: odd (so never zero) and different for each sector,
@@ -990,12 +989,15 @@ mod tests {
         MasterBootRecord::parse(&table_sector(4))
     }
 
-    /// Run the write test over `fake` with exactly-sized buffers.
+    /// Run the write test over `fake` with the first `GAP_BYTES` of each buffer,
+    /// exactly the range, stale beforehand.
     fn write_test<'a>(
         fake: FakeCard<'a>,
         original: &mut [u8],
         scratch: &mut [u8],
     ) -> (ScratchWriteVerdict, FakeCard<'a>) {
+        original.fill(STALE);
+        scratch.fill(STALE);
         let (mut host, card) = host_over(fake);
         let verdict = run_scratch_write_test(
             &mut host,
@@ -1029,10 +1031,10 @@ mod tests {
     #[test_case]
     fn a_card_with_no_gap_is_refused_and_not_written() {
         with_buffers(|b| {
-            for tables in [no_table as fn() -> _, first_at_sector_one, protective] {
+            for make_table in [no_table as fn() -> _, first_at_sector_one, protective] {
                 let (mut host, card) =
                     host_over(FakeCard::new(&mut b.sectors, &mut b.write_buffer, false));
-                let table = tables();
+                let table = make_table();
                 let verdict = run_scratch_write_test(
                     &mut host,
                     &card,
