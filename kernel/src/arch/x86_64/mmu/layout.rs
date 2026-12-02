@@ -223,6 +223,35 @@ pub fn phys_to_virt(pa: u64) -> u64 {
     pa + direct_map_base()
 }
 
+/// **Whether the direct map reaches the physical range `lo..hi`.** When it does not, this prints
+/// one line naming `what` and saying it is left out, and returns false.
+///
+/// The initial ramdisk and the boot file pass here before anything records them
+/// (`machine::reachable_loader_modules`), because past [`DIRECT_MAP_BYTES`] the kernel has no
+/// address for them. A refused module is never recorded, reserved, mapped or read, so a module
+/// past the map costs that module and not the boot.
+///
+/// OpenBSD's amd64 kernel never meets the ramdisk case: its ramdisk is an array inside the kernel
+/// image (`rd_root_image`, `sys/dev/rd.c` 1.14). For memory past the map, `init_x86_64` discards
+/// it (`sys/arch/amd64/amd64/machdep.c` 1.316, under `max_dm_size`), and this does the same with
+/// a range the boot names: it is left out, and the boot line says so.
+///
+/// `hi` is one past the last byte; an empty range (`hi <= lo`) is reached when `hi` is. A caller
+/// with a start and a size passes `start.saturating_add(size)`, so a size that wraps is refused
+/// rather than read as a small range.
+///
+/// Name: provisional (lane `boot-claim-past-direct-map`).
+pub(crate) fn direct_map_reaches(what: &str, lo: u64, hi: u64) -> bool {
+    if hi <= DIRECT_MAP_BYTES {
+        return true;
+    }
+    crate::println!(
+        "  {what:<17}: {lo:#x}..{hi:#x} lies past the direct map's {} GiB; left out",
+        DIRECT_MAP_BYTES >> 30,
+    );
+    false
+}
+
 /// The physical address behind kernel virtual address `va`.
 ///
 /// **Two branches, because this architecture has two kernel bases** (see the module header). An
