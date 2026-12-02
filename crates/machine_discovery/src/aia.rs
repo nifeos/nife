@@ -1,0 +1,310 @@
+//! Where are the RISC-V Advanced Interrupt Architecture's supervisor-level parts? The IMSIC's
+//! interrupt files and the APLIC domain that forwards wired sources to them, read from the device
+//! tree.
+//!
+//! The AIA (RISC-V Advanced Interrupt Architecture, version 1.0) has two parts a supervisor
+//! drives. The **IMSIC** (incoming message-signalled interrupt controller) gives each hart an
+//! interrupt file: a 4 KiB page a device writes an identity into, and a set of pending and enable
+//! bits the hart reaches through `siselect`/`sireg`. The **APLIC** (advanced platform-level
+//! interrupt controller) takes wired sources and, in MSI delivery mode, turns each into a write to
+//! one of those pages. A machine usually has two of each, machine level and supervisor level; this
+//! module answers only for the supervisor level, which is the one a kernel in S-mode owns.
+//!
+//! The bindings followed are `riscv,imsics.yaml` and `riscv,aplic.yaml` in the device tree
+//! bindings, and QEMU `virt`'s `aia=aplic-imsic` tree is the fixture. The supervisor-level IMSIC is
+//! the one whose `interrupts-extended` raises interrupt 9 (supervisor external) in each hart's
+//! `riscv,cpu-intc`; entry *k* of that list is the hart whose interrupt file has index *k*. The
+//! supervisor-level APLIC is the one whose `msi-parent` names that IMSIC.
+//!
+//! Prior art: OpenBSD's `imsic_attach` (`sys/arch/riscv64/dev/imsic.c`) and FreeBSD's
+//! `imsic_parse_fdt_msi_config` (`sys/riscv/riscv/imsic.c`) read the same properties. Both assume a hart's file index is its hart id; this module reads the index from
+//! `interrupts-extended` instead, which is what the binding defines.
+//!
+//! # BUGS
+//!
+//! - One interrupt-file group only: a tree whose IMSIC has more than one `reg` region (several
+//!   groups, as a multi-socket machine would) is refused with [`Refusal::SeveralGroups`].
+//! - Guest interrupt files are counted in the stride (`riscv,guest-index-bits`) but never offered.
+//! - A hart id at or above [`MAXIMUM_HARTS`] is not recorded, and so has no file.
+//!
+//! Name: provisional, minted 2026-12-02 (UTC) by milestone/1065-riscv64-aia: `aia` for the module,
+//! `Aia`, `InterruptFiles` and `AdvancedPlatformInterruptController` for the records, `Refusal`
+//! for the error. `aia`, `imsic` and `aplic` are the specification's and both BSDs' names for the
+//! hardware, which the BSD-first naming rule keeps.
+
+use device_tree_blob::{DeviceTreeBlob, Error, Region};
+
+use crate::plic::SUPERVISOR_EXTERNAL_INTERRUPT;
+
+/// The most harts whose interrupt file this module records, indexed by hart id; matches
+/// [`crate::riscv64::MAXIMUM_HARTS`].
+///
+/// Name: provisional (this module's block).
+pub const MAXIMUM_HARTS: usize = crate::riscv64::MAXIMUM_HARTS;
+
+/// The `compatible` an IMSIC carries. QEMU writes `qemu,imsics` before it.
+///
+/// Name: provisional, minted 2026-12-02 (UTC) by milestone/1065-riscv64-aia.
+pub const IMSIC_COMPATIBLE: &[u8] = b"riscv,imsics";
+
+/// The `compatible` an APLIC carries. QEMU writes `qemu,aplic` before it.
+///
+/// Name: provisional, minted 2026-12-02 (UTC) by milestone/1065-riscv64-aia.
+pub const APLIC_COMPATIBLE: &[u8] = b"riscv,aplic";
+
+/// One interrupt file is one 4 KiB page (AIA specification, chapter 3, "Interrupt files").
+const FILE_SHIFT: u32 = 12;
+
+/// **The supervisor-level IMSIC**: where each hart's interrupt file is, and how many identities a
+/// file holds.
+///
+/// Name: provisional (this module's block).
+#[derive(Copy, Clone, PartialEq, Eq, Debug)]
+pub struct InterruptFiles {
+    /// The physical address of interrupt file index 0, and the length of the whole group.
+    pub region: Region,
+    /// `riscv,num-ids`: the highest identity a file implements. Identity 0 is never an interrupt,
+    /// so a file takes identities 1 to this inclusive.
+    pub identities: u32,
+    /// `riscv,guest-index-bits`: how many guest files sit beside each hart's supervisor file,
+    /// as a power of two. It widens the stride between harts' files.
+    pub guest_index_bits: u32,
+    /// The IMSIC node's `phandle`, which an APLIC's `msi-parent` names.
+    pub phandle: u32,
+    /// `index[hart]`: the hart's interrupt file index, or `None` where the tree gave none.
+    index: [Option<u16>; MAXIMUM_HARTS],
+}
+
+impl InterruptFiles {
+    /// Hart `hart`'s interrupt file index, or `None` when the tree did not list it.
+    ///
+    /// Name: provisional, minted 2026-12-02 (UTC) by milestone/1065-riscv64-aia.
+    pub fn hart_index(&self, hart: usize) -> Option<usize> {
+        self.index.get(hart).copied().flatten().map(usize::from)
+    }
+
+    /// **Where a message to hart `hart`'s supervisor file is written**: the file's physical
+    /// address, `base + index << (12 + guest_index_bits)` (AIA specification, chapter 3, "Interrupt
+    /// files and their memory-mapped registers"; OpenBSD's `imsic_intr_establish_msi`, FreeBSD's
+    /// `imsic_msi_map_msi`). The device writes the identity, little-endian, to its first word,
+    /// `seteipnum_le`. `None` for a hart with no file, or a file that would lie outside the region.
+    ///
+    /// Name: provisional, minted 2026-12-02 (UTC) by milestone/1065-riscv64-aia.
+    pub fn message_address(&self, hart: usize) -> Option<u64> {
+        let index = self.hart_index(hart)? as u64;
+        let offset = index.checked_shl(FILE_SHIFT + self.guest_index_bits)?;
+        let end = offset.checked_add(1 << FILE_SHIFT)?;
+        (end <= self.region.size_bytes).then(|| self.region.start + offset)
+    }
+
+    /// How many harts have a file recorded.
+    ///
+    /// Name: provisional, minted 2026-12-02 (UTC) by milestone/1065-riscv64-aia.
+    pub fn len(&self) -> usize {
+        self.index.iter().filter(|i| i.is_some()).count()
+    }
+
+    /// Whether no hart has a file recorded.
+    ///
+    /// Name: provisional, minted 2026-12-02 (UTC) by milestone/1065-riscv64-aia.
+    pub fn is_empty(&self) -> bool {
+        self.len() == 0
+    }
+}
+
+/// **The supervisor-level APLIC domain**, which forwards wired sources to [`InterruptFiles`] by
+/// message.
+///
+/// Name: provisional (this module's block).
+#[derive(Copy, Clone, PartialEq, Eq, Debug)]
+pub struct AdvancedPlatformInterruptController {
+    /// The domain's register block.
+    pub region: Region,
+    /// `riscv,num-sources`: the highest source number. Sources are 1 to this inclusive.
+    pub sources: u32,
+}
+
+/// **The supervisor-level AIA**: its interrupt files, and the APLIC domain that feeds them, where
+/// the tree names one.
+///
+/// Name: provisional (this module's block).
+#[derive(Copy, Clone, PartialEq, Eq, Debug)]
+pub struct Aia {
+    pub interrupt_files: InterruptFiles,
+    pub aplic: Option<AdvancedPlatformInterruptController>,
+}
+
+/// **Why a tree's AIA is not one this module will describe.**
+///
+/// Name: provisional (this module's block).
+#[derive(Copy, Clone, PartialEq, Eq, Debug)]
+pub enum Refusal {
+    /// The tree itself could not be read.
+    Tree(Error),
+    /// The supervisor IMSIC lists more than one register region: several groups. See BUGS.
+    SeveralGroups,
+    /// The IMSIC has no `reg`, no `phandle`, or no `riscv,num-ids`.
+    Incomplete,
+    /// `riscv,num-ids` is outside the specification's 63 to 2047, or one less than a multiple of 64
+    /// it is not (AIA specification, chapter 3, "Interrupt identities").
+    Identities(u32),
+    /// `riscv,guest-index-bits` above the specification's 6 bits.
+    GuestIndexBits(u32),
+    /// A listed hart's file lies outside the IMSIC's region.
+    FileOutsideRegion { hart: usize },
+    /// The APLIC's `riscv,num-sources` is outside the specification's 1 to 1023.
+    Sources(u32),
+}
+
+impl From<Error> for Refusal {
+    fn from(e: Error) -> Self {
+        Refusal::Tree(e)
+    }
+}
+
+/// One big-endian cell, or `None` for a value too short to hold one.
+fn cell(value: &[u8]) -> Option<u32> {
+    Some(u32::from_be_bytes(value.get(..4)?.try_into().ok()?))
+}
+
+/// Does a `compatible` value list `wanted` among its zero-separated strings?
+fn lists(value: &[u8], wanted: &[u8]) -> bool {
+    value.split(|&b| b == 0).any(|s| s == wanted)
+}
+
+/// `(phandle of each hart's riscv,cpu-intc, that hart's id)`, read from `/cpus`: the intc is a
+/// child of its `cpu@` node, so the pair is read from the nesting rather than from tree order.
+fn hart_controllers(dt: &DeviceTreeBlob<'_>) -> [Option<(u32, u64)>; MAXIMUM_HARTS] {
+    let mut out = [None; MAXIMUM_HARTS];
+    let Some(cpus) = dt.find_node(b"/cpus") else {
+        return out;
+    };
+    let address_cells = cpus.property(b"#address-cells").and_then(cell).unwrap_or(1);
+    let mut n = 0;
+    for cpu in cpus.children() {
+        if !cpu.name().starts_with(b"cpu@") || n == MAXIMUM_HARTS {
+            continue;
+        }
+        let Some(reg) = cpu.property(b"reg") else {
+            continue;
+        };
+        let hart = match address_cells {
+            1 => cell(reg).map(u64::from),
+            2 if reg.len() >= 8 => Some(u64::from_be_bytes(reg[..8].try_into().unwrap_or([0; 8]))),
+            _ => None,
+        };
+        let Some(hart) = hart else {
+            continue;
+        };
+        for controller in cpu.children() {
+            let is_intc = controller
+                .property(b"compatible")
+                .is_some_and(|c| lists(c, b"riscv,cpu-intc"));
+            if let (true, Some(phandle)) = (is_intc, controller.property(b"phandle").and_then(cell))
+            {
+                out[n] = Some((phandle, hart));
+                n += 1;
+            }
+        }
+    }
+    out
+}
+
+/// **Read the supervisor-level AIA.** `Ok(None)` for a tree with no supervisor IMSIC (a PLIC
+/// machine, or aarch64), so the caller falls back to whatever else the tree names.
+///
+/// Name: provisional, minted 2026-12-02 (UTC) by milestone/1065-riscv64-aia.
+pub fn discover(dt: &DeviceTreeBlob<'_>) -> Result<Option<Aia>, Refusal> {
+    let controllers = hart_controllers(dt);
+
+    // The supervisor IMSIC: the first whose `interrupts-extended` raises supervisor external
+    // interrupts. Its entries are two cells, the intc's phandle and the interrupt number.
+    let Some(imsic) = dt.nodes().find(|node| {
+        node.property(b"compatible")
+            .is_some_and(|c| lists(c, IMSIC_COMPATIBLE))
+            && node
+                .property(b"interrupts-extended")
+                .and_then(|e| e.get(4..8))
+                .and_then(cell)
+                == Some(SUPERVISOR_EXTERNAL_INTERRUPT)
+    }) else {
+        return Ok(None);
+    };
+
+    let mut regions = [Region::new(0, 0); 2];
+    let found = dt.node_register_regions(imsic.name(), &mut regions)?;
+    if found > 1 {
+        return Err(Refusal::SeveralGroups);
+    }
+    let (Some(phandle), Some(identities), 1) = (
+        imsic.property(b"phandle").and_then(cell),
+        imsic.property(b"riscv,num-ids").and_then(cell),
+        found,
+    ) else {
+        return Err(Refusal::Incomplete);
+    };
+    if !(63..=2047).contains(&identities) || (identities + 1) % 64 != 0 {
+        return Err(Refusal::Identities(identities));
+    }
+    let guest_index_bits = imsic
+        .property(b"riscv,guest-index-bits")
+        .and_then(cell)
+        .unwrap_or(0);
+    if guest_index_bits > 6 {
+        return Err(Refusal::GuestIndexBits(guest_index_bits));
+    }
+
+    let mut files = InterruptFiles {
+        region: regions[0],
+        identities,
+        guest_index_bits,
+        phandle,
+        index: [None; MAXIMUM_HARTS],
+    };
+    let entries = imsic.property(b"interrupts-extended").unwrap_or(&[]);
+    for (index, entry) in entries.as_chunks::<8>().0.iter().enumerate() {
+        let (Some(intc), Some(interrupt)) = (cell(&entry[..4]), cell(&entry[4..])) else {
+            continue;
+        };
+        if interrupt != SUPERVISOR_EXTERNAL_INTERRUPT || index > usize::from(u16::MAX) {
+            continue;
+        }
+        let hart = controllers
+            .iter()
+            .flatten()
+            .find(|(phandle, _)| *phandle == intc)
+            .map(|&(_, hart)| hart as usize);
+        if let Some(hart) = hart.filter(|&h| h < MAXIMUM_HARTS) {
+            files.index[hart] = Some(index as u16);
+            if files.message_address(hart).is_none() {
+                return Err(Refusal::FileOutsideRegion { hart });
+            }
+        }
+    }
+
+    // The supervisor APLIC: the one whose MSIs go to this IMSIC.
+    let mut aplic = None;
+    let feeder = dt.nodes().find(|node| {
+        node.property(b"compatible")
+            .is_some_and(|c| lists(c, APLIC_COMPATIBLE))
+            && node.property(b"msi-parent").and_then(cell) == Some(phandle)
+    });
+    if let Some(node) = feeder {
+        let mut region = [Region::new(0, 0); 1];
+        let sources = node.property(b"riscv,num-sources").and_then(cell);
+        if let (1, Some(sources)) = (dt.node_register_regions(node.name(), &mut region)?, sources) {
+            if !(1..=1023).contains(&sources) {
+                return Err(Refusal::Sources(sources));
+            }
+            aplic = Some(AdvancedPlatformInterruptController {
+                region: region[0],
+                sources,
+            });
+        }
+    }
+
+    Ok(Some(Aia {
+        interrupt_files: files,
+        aplic,
+    }))
+}
