@@ -313,21 +313,21 @@ fn spawn_std(
     // **The inert-configuration page** (milestone 47's environment-variable fork, DECISIONS
     // §111). Unlike the clock, nothing here runs a service: the page is assembled once, into a
     // frame nothing else can see, and only mapped read-only afterward, so there is no seqlock
-    // and no readiness handshake to wait on (see `environment_contract`'s own docs for why). The values are
+    // and no readiness handshake to wait on (see `moho_abi::environment`'s own docs for why). The values are
     // the conservative universal defaults ("no clock service configured this program's locale
     // or terminal, so tell it the least assuming thing"), the same posture `date` takes when no
     // clock service is running: an honest baseline rather than a guess. There is no shell here
     // yet to hold a *different* default and pass it explicitly (the "inheritance with
     // visibility" shape the roadmap names); that arrives with whatever program first declares it
     // wants this page through `grant_contract::Manifest`, which none does today.
-    let config_bytes = environment_contract::PageBuilder::new()
+    let config_bytes = moho_abi::environment::PageBuilder::new()
         .time_zone("UTC")
-        .expect("UTC is not a recognized environment_contract::domain::KNOWN_TIME_ZONES member")
+        .expect("UTC is not a recognized moho_abi::environment::domain::KNOWN_TIME_ZONES member")
         .locale("C")
-        .expect("C is not a recognized environment_contract::domain::KNOWN_LOCALES member")
+        .expect("C is not a recognized moho_abi::environment::domain::KNOWN_LOCALES member")
         .terminal_type("dumb")
         .expect(
-            "dumb is not a recognized environment_contract::domain::KNOWN_TERMINAL_TYPES member",
+            "dumb is not a recognized moho_abi::environment::domain::KNOWN_TERMINAL_TYPES member",
         )
         .build();
     // Zeroed, so nothing left behind by a previous occupant of this physical page is visible
