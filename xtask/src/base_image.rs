@@ -33,14 +33,8 @@
 //!   from those crates. The binary claim is about the ramdisk, which is 909's "Done when".
 //! - **The base image names no approval file** until a base program's note asks (909's `BUGS`).
 //! - **`--boot` attaches no launch volume** (`launch.img`); milestone 990's `BUGS` says why.
-//! - **The catalog lists only the packages the image used.** `jig` needs the fetched index for
-//!   anything else, which is what `SOURCES_ENTRY` is for. A `--test` image's catalog also lists
-//!   the test recipes' packages (`packages/*.recipe.toml`), built from this tree when the image is
-//!   composed, because the shell's check installs them at the prompt; none enters the archive.
-//! - **A `--test` image carries every program the tree's own image packs** (the `fixtures`
-//!   package, `std_exerciser`, and programs such as `least_authority_demo` that the base definition
-//!   leaves to later installs), so `cargo xtask swish-check --composed` can type its whole script
-//!   at it. Each still comes from the package that owns it.
+//! - **The catalog lists only the packages the image used**, and under `--test` the test recipes'
+//!   too; `jig` needs the fetched index for anything else, which is what `SOURCES_ENTRY` is for.
 //! - **A package's digest is checked against the catalog it was handed.** That catalog's trust is
 //!   the build that wrote it; the base packages record no digest of their own yet (909's BUGS).
 //!
