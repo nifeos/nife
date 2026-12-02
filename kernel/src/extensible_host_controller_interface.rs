@@ -57,10 +57,10 @@ pub(crate) struct Found {
 }
 
 /// How many polls of the legacy semaphore before the firmware is declared to have kept the
-/// controller. Roughly five seconds on hardware, where each MMIO read is around a microsecond; the
-/// xHCI specification gives the BIOS no deadline, and OpenBSD's `xhci_pci_takecontroller`
-/// (`sys/dev/pci/xhci_pci.c`) waits five seconds and then takes it anyway, as this does.
-const FIRMWARE_SPIN_BOUND: u32 = 5_000_000;
+/// controller. About a second where each MMIO read takes a microsecond, and shorter or longer as the
+/// read does: xHCI 1.2 section 4.22.1 says the wait should not exceed one second. OpenBSD's
+/// `xhci_pci_takecontroller` (`sys/dev/pci/xhci_pci.c`) waits five.
+const FIRMWARE_SPIN_BOUND: u32 = 1_000_000;
 
 /// **Find, take, window and confine the machine's xHCI controller.**
 pub fn bring_up() -> Result<Found, Absent> {
@@ -142,8 +142,8 @@ pub fn bring_up() -> Result<Found, Absent> {
 /// raise. A PC's firmware drives the keyboard itself until this happens, through SMIs that stop the
 /// whole machine; QEMU's controller has no such capability and this does nothing there.
 ///
-/// A firmware that never lets go is reported and the boot goes on, which is Linux's choice too: the
-/// controller is reset by the driver next, and the firmware's SMI handler then fights a controller
+/// A firmware that never lets go is reported and the boot goes on, as OpenBSD's
+/// `xhci_pci_takecontroller` does: the controller is reset by the driver next, and the firmware's SMI handler then fights a controller
 /// it no longer understands, which is a degraded machine rather than a dead one.
 fn take_from_firmware(regs_va: u64, capabilities: &Capabilities, bar_bytes: u64) {
     let mut read = |off: u64| -> u32 {

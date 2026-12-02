@@ -49,9 +49,9 @@ pub(super) fn control_buffer() -> MappedWindow {
 pub(super) const NANOSECONDS_PER_MILLISECOND: u64 = 1_000_000;
 
 /// **How long to wait for a control transfer's status stage** after ringing its doorbell. The
-/// controller crate has no bound for a transfer; this is USB 2.0's for a standard request (section
-/// 9.2.6.1, five seconds), and OpenBSD's default for any transfer (`USBD_DEFAULT_TIMEOUT`,
-/// `sys/dev/usb/usbdi.h`).
+/// controller crate has no bound for a transfer; this is USB 2.0's upper limit for any command
+/// (section 9.2.6.1, five seconds), and OpenBSD's default for a control request
+/// (`USBD_DEFAULT_TIMEOUT`, `sys/dev/usb/usbdi.h`).
 pub(super) const CONTROL_TRANSFER_TIMEOUT_MILLISECONDS: u64 = 5000;
 
 /// **How long one hub port may take** to settle, reset and recover. A hub that reports a new
