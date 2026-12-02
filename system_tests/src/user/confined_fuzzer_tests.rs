@@ -58,13 +58,11 @@ const STEPS: usize = 96;
 const SUITE_SEEDS: u64 = 32;
 /// **Seeds kept because they found something**, 752's corpus discipline: a seed is tied to this
 /// generator, so a change to the fixture's `pick` re-rolls every seed and the corpus must be
-/// re-found under each falsification patch. The patches that redden this driver do so inside the
-/// suite range itself (seed 0 under 634's, seed 7 under revocation-in-flight, seed 16 under §246's
-/// receiver half, and seed 11 under `a_call_to_a_plain_receive_is_answered_gone`'s, through the
-/// conductor's plain collect). Seed 202643000066
-/// (`0x2f2e76cb02`) is the weekly sweep's: its step 34 is a whole-run `SLICE`, which no suite seed
-/// draws with `GRANT` held, so it is what runs [`Conductor::justify_fill`]'s `SLICE` arm on every
-/// merge.
+/// re-found under each falsification patch. Inside the suite range, seed 11 reddens this driver
+/// under `a_call_to_a_plain_receive_is_answered_gone`'s patch, through the conductor's plain
+/// collect. Seed 202643000066 (`0x2f2e76cb02`) is the weekly sweep's: its step 34 is a whole-run
+/// `SLICE`, which no suite seed draws with `GRANT` held, so it is what runs
+/// [`Conductor::justify_fill`]'s `SLICE` arm on every merge.
 const CORPUS: &[u64] = &[202_643_000_066];
 /// The sweep's guest-time capability (752's), so a weekly run with a large count stops between seeds
 /// inside the per-test budget.
@@ -298,11 +296,11 @@ fn strip_badge(obj: Object) -> Object {
 impl Conductor {
     /// Serve fuzzer `x`, which is blocked somewhere that is not its GO, with one
     /// [`sched::conductor_move`] or [`sched::conductor_take_plain`]: an operation that can never
-    /// park the conductor. A check-then-act
-    /// service around a blocking IPC primitive races on four cores (the party checked can be gone
-    /// by the act), and a parked conductor is a dead suite. Only the stepped fuzzer is ever served:
-    /// at every quiet point the others are parked on their GO. Any rendezvous or notification is
-    /// released, not only the conductor's, since a fuzzer parks on objects it retyped itself.
+    /// park the conductor. A check-then-act service around a blocking IPC primitive races on four
+    /// cores (the party checked can be gone by the act), and a parked conductor is a dead suite.
+    /// Only the stepped fuzzer is ever served: at every quiet point the others are parked on their
+    /// GO. Any rendezvous or notification is released, not only the conductor's, since a fuzzer
+    /// parks on objects it retyped itself.
     fn serve(&mut self, x: usize) -> bool {
         let Some((State::Blocked, Some(wait))) = disposition(self, x) else {
             return false; // still running, or between states: yield and look again
