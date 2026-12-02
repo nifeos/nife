@@ -232,8 +232,9 @@ impl Simulated {
             0x00 => 0x0100_1556,
             0x08 => self.word(Block::Bridge, bridge::IDENTIFICATION_CLASS_AND_REVISION),
             0x0c => u32::from(pci_configuration_space::HEADER_TYPE_BRIDGE) << 16,
-            // Hidden: the root port's BARs read as nothing here, as FreeBSD's
-            // `jh7110_pcie_read_config` makes them on bus 0.
+            // Hidden: the root port's BARs are not offered on bus 0, as FreeBSD's
+            // `jh7110_pcie_read_config` hides them. FreeBSD answers all ones there; this answers
+            // zero, a BAR that decodes nothing, so a walk sizes no window behind it.
             0x10 | 0x14 => 0,
             r => self.root_port.get(&r).copied().unwrap_or(0),
         }

@@ -114,12 +114,15 @@ fn drive_reset_pin(registers: &mut dyn Registers, pin: u32, asserted: bool) {
 /// **Bring `port` up**, in the order NetBSD's `jh7110_pcie_host_init` and `jh7110_pcie_atr_init`
 /// use: PHY mode, glue, clocks and resets, `PERST#` asserted, functions 1 to 3 disabled, the
 /// bridge made a root port, `PERST#` released, the link polled, the outbound windows, then the
-/// inbound window.
+/// inbound window. Within the root port step, latency tolerance reporting is turned off before
+/// the 64-bit prefetch bit is set, as FreeBSD orders the two; NetBSD and OpenBSD set the bit first,
+/// and the two writes touch different words.
 ///
 /// A link that never comes up is reported in [`BroughtUp::link_up`] rather than as a failure, as
 /// OpenBSD's `stfpcie_attach` carries on past it: the root port itself still answers at
-/// `00:00.0`. Refuses only when a reset does not
-/// release (nothing after it would be reached) or a window cannot be translated.
+/// `00:00.0`. The windows are programmed either way, as OpenBSD does; NetBSD skips
+/// `jh7110_pcie_atr_init` when the link is down. Refuses only when a reset does not release
+/// (nothing after it would be reached) or a window cannot be translated.
 ///
 /// # Errors
 ///

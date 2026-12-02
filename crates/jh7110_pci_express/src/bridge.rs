@@ -67,8 +67,8 @@ pub const PREFETCH_WINDOW_64_BIT: u32 = 1 << 3;
 /// Name: provisional, minted 2026-11-19 (UTC) by lane milestone/163-jh7110-pcie-root-complex.
 #[doc(alias = "PMSG_SUPPORT_RX")]
 pub const MESSAGE_RECEPTION: u32 = 0x3f0;
-/// [`MESSAGE_RECEPTION`]: forward latency tolerance reporting messages. The bring-up clears it,
-/// because the forwarding address is uninitialized and a forwarded message wedges the bus.
+/// [`MESSAGE_RECEPTION`]: forward latency tolerance reporting messages. The bring-up clears it, as
+/// OpenBSD's, NetBSD's and FreeBSD's drivers do; none of them says why.
 ///
 /// Name: provisional, minted 2026-11-19 (UTC) by lane milestone/163-jh7110-pcie-root-complex.
 #[doc(alias = "PMSG_LTR_SUPPORT")]
@@ -170,12 +170,12 @@ pub const TRANSLATION_SIZE_ORDER_MASK: u32 = 0x3f << 1;
 /// [`OUTBOUND_INTERFACE`]: memory reads and writes.
 ///
 /// Name: provisional, minted 2026-11-19 (UTC) by lane milestone/163-jh7110-pcie-root-complex.
-#[doc(alias = "PCIE_TX_RX_INTERFACE")]
+#[doc(alias = "PCIE_TXRX_INTERFACE")]
 pub const INTERFACE_TRANSMIT_RECEIVE: u32 = 0;
 /// [`OUTBOUND_INTERFACE`]: configuration reads and writes, addressed as ECAM is.
 ///
 /// Name: provisional, minted 2026-11-19 (UTC) by lane milestone/163-jh7110-pcie-root-complex.
-#[doc(alias = "PCIE_CONFIG_INTERFACE")]
+#[doc(alias = "PCIE_CONF_INTERFACE")]
 pub const INTERFACE_CONFIGURATION: u32 = 1;
 
 /// The first inbound translation entry's source word: PCI Express window 0, which maps what a
@@ -190,13 +190,13 @@ pub const INBOUND_SOURCE_LOW: u32 = 0x600;
 /// Name: provisional, minted 2026-12-02 (UTC) by lane lane/bsd-jh7110-pci-express.
 #[doc(alias = "ATR0_PCIE_WIN0_SRC_ADDR")]
 pub const INBOUND_SOURCE_HIGH: u32 = 0x604;
-/// The size field the bring-up sets in [`INBOUND_SOURCE_LOW`], already shifted: `0x25`, a window
-/// of 2^38 bytes (256 GiB) from bus address 0, so that a device's direct memory access reaches all
-/// of memory. NetBSD's `jh7110_pcie_atr_init` and FreeBSD's `jh7110_pcie_set_atr` write it;
-/// OpenBSD's driver leaves the entry as it finds it.
+/// The size field the bring-up sets in [`INBOUND_SOURCE_LOW`], already shifted: `0x25` (FreeBSD's
+/// `ATR0_PCIE_ATR_SIZE`, which its driver shifts as it writes), a window of 2^38 bytes (256 GiB)
+/// from bus address 0, so that a device's direct memory access reaches all of memory. NetBSD's
+/// `jh7110_pcie_atr_init` and FreeBSD's `jh7110_pcie_set_atr` write it; OpenBSD's driver leaves the
+/// entry as it finds it.
 ///
 /// Name: provisional, minted 2026-12-02 (UTC) by lane lane/bsd-jh7110-pci-express.
-#[doc(alias = "ATR0_PCIE_ATR_SIZE")]
 pub const INBOUND_SIZE_ORDER: u32 = 0x25 << 1;
 
 /// The smallest window an entry translates: 4 KiB, the granule its source address keeps.

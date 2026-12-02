@@ -121,13 +121,31 @@ fn bring_up_sets_the_glue_and_clocks_before_the_pins_and_windows() {
     assert!(clocks < first_pin_word);
     assert!(first_pin_word < root_port_enable);
     assert!(root_port_enable < configuration_entry);
-    let inbound_entry = position(&|event| {
+    let last_outbound_word = simulated
+        .events
+        .iter()
+        .rposition(|event| {
+            // The outbound table: eight entries of 0x20 bytes from 0x800.
+            matches!(event, Event::Write(Block::Bridge, offset, _)
+                if (bridge::OUTBOUND_SOURCE_LOW..bridge::OUTBOUND_SOURCE_LOW + 8 * 0x20)
+                    .contains(offset))
+        })
+        .expect("an outbound entry was written");
+    let inbound_size = position(&|event| {
         matches!(
             event,
             Event::Write(Block::Bridge, bridge::INBOUND_SOURCE_LOW, _)
         )
     });
-    assert!(configuration_entry < inbound_entry);
+    let inbound_high_word = position(&|event| {
+        matches!(
+            event,
+            Event::Write(Block::Bridge, bridge::INBOUND_SOURCE_HIGH, _)
+        )
+    });
+    assert!(configuration_entry < last_outbound_word);
+    assert!(last_outbound_word < inbound_size);
+    assert!(inbound_size < inbound_high_word);
     // Three functions disabled through the bridge's miscellaneous word.
     let disables = simulated
         .events

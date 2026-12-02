@@ -11,7 +11,8 @@
 //! reads a device tree or touches memory: the caller supplies a [`Registers`] implementation over
 //! the five windows a bring-up writes.
 //!
-//! Three BSDs drive this controller, and every offset, bit and step here agrees with them:
+//! Three BSDs drive this controller, and every offset, bit and step here that they cover agrees
+//! with them:
 //! OpenBSD's `sys/arch/riscv64/dev/stfpcie.c` (revision 1.4), `stfpciephy.c` (revision 1.2) and
 //! `stfpinctrl.c` (revision 1.4); NetBSD's `sys/arch/riscv/starfive/jh7110_pcie.c` (revision 1.3)
 //! and `jh7110_pciephy.c` (revision 1.3); and FreeBSD's `sys/riscv/starfive/jh7110_pcie.c` (commit

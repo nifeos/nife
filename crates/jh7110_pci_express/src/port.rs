@@ -64,12 +64,15 @@ impl PortNumber {
         }
     }
 
-    /// The upstream device tree binding's description of the port, for when the tree has no node.
-    /// Every address is a row of the technical reference manual's system memory map (the `PCIE0`
+    /// The port as the upstream device tree describes it, for when the tree has no node. Every
+    /// address is a row of the technical reference manual's system memory map (the `PCIE0`
     /// controller's `CSR` row and so on), and each memory window is that row's whole size. The
-    /// bridge and configuration windows are smaller than their rows (1 MiB of 16 MiB, and 16 MiB,
-    /// buses 0 to 15, of 256 MiB), as the binding gives them. The `PERST#` pins, 26 and 28, are
-    /// those `StarFive`'s U-Boot tree for the `VisionFive` 2 drives.
+    /// `PERST#` pins, 26 and 28, are those `StarFive`'s U-Boot tree for the `VisionFive` 2 drives.
+    ///
+    /// The bridge and configuration windows are 1 MiB and 16 MiB (buses 0 to 15), as the upstream
+    /// tree's `reg` gives them and as `machine_discovery` reads them from a board's tree. The
+    /// manual's rows and `StarFive`'s U-Boot `jh7110.dtsi` give 16 MiB and 256 MiB. Both fit the
+    /// rows, and which a board needs is unsettled until one runs the larger windows.
     ///
     /// Name: provisional, minted 2026-11-19 (UTC) by lane milestone/163-jh7110-pcie-root-complex.
     #[must_use]
