@@ -102,15 +102,18 @@ impl PageMapSource {
     }
 }
 
+// Locks that guard struct fields in this file:
+//     S    `SPACES`
+
 /// A live address space, as revocation sees it: where its tables root, which region pays for its
 /// records, its TLB tag, and its chain of log pages.
 struct SpaceLog {
-    root: u64,
-    region: u64,
+    root: u64,   // [S]
+    region: u64, // [S]
     /// The space's TLB tag, which [`revoke_region`] flushes after cutting a table out of it: a cut
     /// takes a whole span, and only a flush by tag reaches every page and every cached walk in it.
-    asid: u16,
-    log: chain::LogChain,
+    asid: u16, // [S]
+    log: chain::LogChain, // [S]
 }
 
 impl SpaceLog {
@@ -246,9 +249,6 @@ pub(crate) const MAXIMUM_SPACES: usize = crate::sched::MAXIMUM_THREADS + 32;
 /// live in the spaces' own regions.
 static SPACES: InterruptSafeMutualExclusionLock<Registry> =
     InterruptSafeMutualExclusionLock::new(rank::MAPPINGS, Registry::new());
-
-// Locks that guard struct fields in this file:
-//     S    `SPACES`
 
 /// The registry array plus one past its highest live slot, so a walk costs the occupied prefix
 /// rather than [`MAXIMUM_SPACES`], which grows with `sched::MAXIMUM_THREADS` (nifeos/record:notes/mapping-log.md
@@ -710,7 +710,8 @@ fn unmap_matching(phys: u64, spare: u64, object: Option<u64>) {
 /// Test-only outside an `initial_ramdisk` build; kept as the one-page primitive the revocation
 /// tests drive.
 ///
-/// Takes the same locks as [`revoke_page_frame_run`].
+/// Takes `IPC_TABLES` (each `CAPABILITY_TABLE` beneath it) for the capability pass and releases
+/// it, then `SPACES` for the one page's unmap.
 #[cfg_attr(
     not(all(any(test, feature = "system_tests"), initial_ramdisk)),
     allow(dead_code)

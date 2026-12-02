@@ -16,13 +16,16 @@ use super::*;
 const MAXIMUM_USER_SPACES: usize = crate::revoke::MAXIMUM_SPACES;
 const _: () = assert!(MAXIMUM_USER_SPACES >= crate::revoke::MAXIMUM_SPACES);
 
+// Locks that guard struct fields in this file:
+//     U    `USER_SPACES`
+
 /// **One registry entry: a space, and what holds it if anything does** (§249; name provisional).
 ///
 /// One holder per space: a thread that is a process of its own, or a process whose members share
 /// the space by joining it (`BIND`, milestone 812). A second holder is refused.
 struct Registered {
-    space: AddressSpace,
-    bound: Option<Holder>,
+    space: AddressSpace,   // [U]
+    bound: Option<Holder>, // [U]
 }
 
 /// **What holds a space** (milestone 812; name provisional): a thread that is a process of its own,

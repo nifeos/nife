@@ -73,19 +73,22 @@ const UART_BASE: usize = crate::arch::mmu::phys_to_virt(UART_PHYS) as usize;
 #[cfg(target_arch = "x86_64")]
 const UART_BASE: usize = UART_PORT;
 
+// Locks that guard struct fields in this file:
+//     C    `CONSOLE`
+
 /// The screen half of the console, when the machine has one: a framebuffer this kernel was told
 /// about by whoever booted it, plus the cursor walking across it. Held inside [`KernelConsole`],
 /// so the UART lock serialises the screen too and the panic path has one lock to break.
 struct Screen {
     /// The cursor and the geometry. Holds no pixels; see the `screen_console` crate.
-    console: ScreenConsole,
+    console: ScreenConsole, // [C]
     /// Who paints it now. See [`Painter`].
-    painter: Painter,
+    painter: Painter, // [C]
     /// The framebuffer's address in the kernel's direct map, and its length in bytes. A raw
     /// address, turned into a slice for one write at a time, so no mutable borrow of device memory
     /// lives in a `static`.
-    pixels: usize,
-    len: usize,
+    pixels: usize, // [C]
+    len: usize, // [C]
 }
 
 /// Who paints the screen. Exactly one writer at a time: [`KernelConsole::write_str`] paints only
@@ -99,9 +102,6 @@ enum Painter {
     /// panic takes it back ([`reclaim_screen_for_panic`]).
     Terminal,
 }
-
-// Locks that guard struct fields in this file:
-//     C    `CONSOLE`
 
 /// The kernel console: a UART and, where the machine has one, a screen. Both say the same thing,
 /// since the person at the bench and the gate reading the wire want the same line.

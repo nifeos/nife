@@ -87,9 +87,9 @@ pub(crate) fn open_context(context: usize) {
 /// Serializes the per-context enable-bit words, the one read-modify-write in this driver: two
 /// interleaved updates lose one, and a lost enable masks a device forever.
 ///
-/// An `InterruptSafeMutualExclusionLock` at [`rank::INTERRUPT_CONTROLLER`], a leaf taken holding
-/// nothing, never by an interrupt handler. It guards `()`, not [`PLIC_BASE`], so claim/complete
-/// never takes it. See nifeos/record:notes/interrupts/controller-drivers.md and
+/// It is an `InterruptSafeMutualExclusionLock` at [`rank::INTERRUPT_CONTROLLER`], a leaf taken
+/// holding nothing, never by an interrupt handler. It guards `()`, not [`PLIC_BASE`], so
+/// claim/complete never takes it. See nifeos/record:notes/interrupts/controller-drivers.md and
 /// nifeos/record:notes/arch-audit.md finding 3.
 static ENABLE_BITS: InterruptSafeMutualExclusionLock<()> =
     InterruptSafeMutualExclusionLock::new(rank::INTERRUPT_CONTROLLER, ());

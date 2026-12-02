@@ -58,6 +58,8 @@ static FREE_STACK_ADDRESS_SPACE: InterruptSafeMutualExclusionLock<FreeAddressSpa
 
 // Locks that guard struct fields in this file:
 //     F    `FREE_STACK_ADDRESS_SPACE`
+//     T    `IPC_TABLES`, from outside: a `Thread` field is touched only with it held
+// `Thread::next` carries no letter: the queue that holds the thread guards it.
 
 /// A fixed stack of reusable stack-VA ranges. A range is pushed when a thread dies and popped when
 /// one spawns, so the count never exceeds the most threads alive at once; the array is sized from
@@ -285,13 +287,13 @@ pub enum Wait {
 }
 
 pub struct Thread {
-    pub id: ThreadId,
+    pub id: ThreadId, // [T]
 
     /// The block/wake handshake: `state` plus the `on_cpu`, `wake_pending`, `wait_on`, `ipc_served`
     /// and `ipc_aborted` protocol, embedded from `crates/wake_handshake` so the kernel calls the
     /// transitions loom checks. Every access is under `IPC_TABLES`; the crate's header carries the
     /// protocol's rules, races and BUGS.
-    pub handshake: thread_wake_handshake::Handshake<Wait>,
+    pub handshake: thread_wake_handshake::Handshake<Wait>, // [T]
 
     /// Which core this thread last ran on, or [`u8::MAX`] if it has never run: written at every
     /// `switch_in` to count migrations, which `trace::Event::PlaceRemote` cannot see because a
@@ -299,7 +301,7 @@ pub struct Thread {
     /// sits in `schedule()`'s switch and costs `ipc_fastpath` more footprint than
     /// `script/fastpath-footprint` allows. See nifeos/record:notes/thread-control-block.md.
     #[cfg(feature = "soak_test")]
-    pub last_cpu: u8,
+    pub last_cpu: u8, // [T]
 
     /// Which core this thread was placed on when it started, or [`u8::MAX`] if it has not started:
     /// the fact `moho_abi::survey::record::PLACEMENT` reports. Written once, at
@@ -309,7 +311,7 @@ pub struct Thread {
     /// (`cpu_set`). See nifeos/record:notes/thread-control-block.md.
     ///
     /// Name: provisional. calef names public items.
-    pub placement: u8,
+    pub placement: u8, // [T]
 
     /// The core that last put this thread into another core's inbox, or [`u8::MAX`] if none has:
     /// written by `sched::place_on`'s remote branch under `IPC_TABLES`, and read by the stall
@@ -317,12 +319,12 @@ pub struct Thread {
     /// trace ring has wrapped. Not on the IPC path: a rendezvous wake places its peer locally.
     ///
     /// Name: provisional (milestone 1192 (a lost reschedule in a release image reports itself)).
-    pub placed_by: u8,
+    pub placed_by: u8, // [T]
 
     /// The saved general-purpose state of this thread: one stack pointer. Everything the calling
     /// convention preserves is on the stack it points at, pushed there by `switch_to`. The FP/SIMD
     /// register file is neither here nor on that stack: it is in the TCB page ([`fp_state_of`]).
-    pub context: *mut Context,
+    pub context: *mut Context, // [T]
 
     /// The kernel stack, `None` for the boot thread, which runs on the stack `boot.s` set up. Never
     /// read: it exists to be dropped, and its `Drop` unmaps and frees the stack (§38 (a suppression
@@ -331,7 +333,7 @@ pub struct Thread {
     /// inter-processor interrupt on riscv64 and x86_64; [`Thread::being_reaped`] keeps the thread
     /// from looking gone meanwhile.
     #[allow(dead_code)]
-    pub stack: Option<KernelStack>,
+    pub stack: Option<KernelStack>, // [T]
 
     /// This thread's kernel stack and address space have been taken out and are being freed without
     /// `IPC_TABLES` held (name provisional). Set by the reaper between taking them and removing the
@@ -339,7 +341,7 @@ pub struct Thread {
     /// is still standing on this stack" and refuses `DESTROY` until the reaper is done, because an
     /// owner that sees `DESTROY` succeed may spend the memory at once
     /// (nifeos/record:notes/job-mix/null-system-call-under-load.md).
-    pub being_reaped: bool,
+    pub being_reaped: bool, // [T]
 
     /// The low half of memory, as far as this thread is concerned; `None` for a kernel thread. The
     /// context switch installs it on the way in, because the translation-table register is global
@@ -347,7 +349,7 @@ pub struct Thread {
     /// space: the address-space registry owns every space, and the switch must not take its lock.
     /// The reaper takes the space out of the registry by this name unless the region sweep took it
     /// first.
-    pub space: Option<crate::user::BoundSpace>,
+    pub space: Option<crate::user::BoundSpace>, // [T]
 
     // The capability table is not a field: it lives past this struct in the same page, behind its
     // own lock. See [`capability_table_of`].
@@ -355,7 +357,7 @@ pub struct Thread {
     /// message here before blocking and the receiver collects it later, so it cannot be a stack
     /// local. Ordinary IPC uses three words; the top two carry the five-word fault/exit message a
     /// corpse delivers to its supervisor (§26 (the fault endpoint), `moho_abi`'s `fault` module).
-    pub mailbox: [u64; 5],
+    pub mailbox: [u64; 5], // [T]
 
     /// **A slot in a spawner's quota, or `None` for a thread nobody bounded.** Reaped with the
     /// thread, which is how the slot comes back. See [`QuotaToken`].
@@ -364,7 +366,7 @@ pub struct Thread {
     /// It is `None` on every thread today, because `sched::spawn_with_quota` has had no caller since
     /// §28 retired the kernel-wired shell; see that function for why the mechanism stays.
     #[allow(dead_code)]
-    pub quota: Option<QuotaToken>,
+    pub quota: Option<QuotaToken>, // [T]
 
     /// A capability parked here mid-delegation: a `SEND_CAPABILITY` with no receiver waiting blocks with
     /// it here, and the receiver `take()`s it into its own table. `None` for every ordinary send.
@@ -376,7 +378,7 @@ pub struct Thread {
     ///
     /// Name: provisional, minted 2026-10-27 (UTC) by lane capability-sweep-3. Spelled out from
     /// `outgoing_capability` under the capability ruling of 2026-10-06 (UTC).
-    pub outgoing_capability: Option<crate::capability_object::Capability>,
+    pub outgoing_capability: Option<crate::capability_object::Capability>, // [T]
 
     /// Did the delivery this thread is about to read install a capability? Set by the paths that
     /// put one in this thread's table while it was parked in `RECEIVE_CAPABILITY` (`inter_process_communication_send_capability`,
@@ -386,7 +388,7 @@ pub struct Thread {
     ///
     /// Name: provisional, minted 2026-10-27 (UTC) by lane capability-sweep-3. Spelled out from
     /// `capability_delivered` under the capability ruling of 2026-10-06 (UTC).
-    pub capability_delivered: bool,
+    pub capability_delivered: bool, // [T]
 
     /// Is the receive this thread is parked in a `RECEIVE_CAPABILITY`? Set at `inter_process_communication_receive_capability`'s park and
     /// cleared at its resume, so a plain `RECEIVE` parks with it `false`. A sender meeting a parked
@@ -396,7 +398,7 @@ pub struct Thread {
     // Name: provisional, this lane's; calef names public items.
     /// Name: provisional, minted 2026-10-27 (UTC) by lane capability-sweep-3. Spelled out from
     /// `receiving_capability` under the capability ruling of 2026-10-06 (UTC).
-    pub receiving_capability: bool,
+    pub receiving_capability: bool, // [T]
 
     /// **Why the last aborted send was aborted, when the reason was a refusal** (milestone 603
     /// (provisional), DECISIONS §101 (notification objects) ruling B). Set beside `handshake.abort()` when a `SEND`,
@@ -404,7 +406,7 @@ pub struct Thread {
     /// the system call layer only after `take_ipc_aborted` has already said `true`. So an IPC that was
     /// not aborted never reads it, which is what keeps the refusal off the fastpath: the system call
     /// layer's common case is the one branch it already had.
-    pub ipc_refused: bool,
+    pub ipc_refused: bool, // [T]
 
     /// **The intrusive queue link** (milestone 14 phases A.2/A.3; nifeos/record:notes/intrusive-queues.md).
     /// When this thread is on a run queue, a migration inbox, or an endpoint wait queue, this
@@ -422,12 +424,12 @@ pub struct Thread {
     /// deferred wake, a corpse, or an idle thread off its CPU. See nifeos/record:notes/thread-control-block.md.
     ///
     /// Name: provisional (milestone 139, round 10): calef names fields a reader meets.
-    pub(crate) own_token: Option<intrusive_queue::Unqueued<Thread>>,
+    pub(crate) own_token: Option<intrusive_queue::Unqueued<Thread>>, // [T]
 
     /// **Where this thread's EL0 execution begins** (milestone 19c.3), set by `ThreadControlBlock::CONFIGURE`
     /// on an embryo, consumed by `START` to build the entry context. `(0, 0)` for a kernel
     /// thread, which never drops to EL0 and runs its closure instead.
-    pub(crate) entry: (u64, u64), // (entry_va, user_sp)
+    pub(crate) entry: (u64, u64), // [T] (entry_va, user_sp)
 
     /// May this thread read the CPU's cycle counter from user mode. Set once, on an embryo, by
     /// `sched::grant_cycle_counter`, so a program cannot acquire a timing instrument it was not
@@ -436,7 +438,7 @@ pub struct Thread {
     /// only under `test` or `cycle_counter_grant`, whose cost `kernel/Cargo.toml`'s feature block
     /// records. Field name provisional.
     #[cfg(any(test, feature = "system_tests", feature = "cycle_counter_grant"))]
-    pub(crate) cycle_counter_grant: bool,
+    pub(crate) cycle_counter_grant: bool, // [T]
 
     /// The x86 I/O ports this thread may reach from ring 3, as `(base, count)`, or `None`. Set when
     /// a `PortRange` capability is inserted (`sched::thread_control_block_insert_capability`), cleared by
@@ -445,13 +447,13 @@ pub struct Thread {
     /// when it differs, so a switch between non-holders costs one compare. `x86_64` only. Field
     /// name provisional.
     #[cfg(target_arch = "x86_64")]
-    pub(crate) port_range_grant: Option<(u16, u16)>,
+    pub(crate) port_range_grant: Option<(u16, u16)>, // [T]
 
     /// **The child's four start words** (milestone 19d (run a real workload) and 19e): the words
     /// `START` hands the new EL0 thread in its first four argument registers, so a loader can pass
     /// a child its role plus data (a worker's input, a driver's DMA address). All zero for a kernel
     /// thread.
-    pub(crate) start_args: [u64; 4],
+    pub(crate) start_args: [u64; 4], // [T]
 
     /// This thread's thread pointer (`TPIDR_EL0`, `tp` or the `FS` base), which a program's
     /// thread-local storage hangs off. `CONFIGURE` gives the first value,
@@ -460,14 +462,14 @@ pub struct Thread {
     /// every writer checks, because `x86_64`'s `wrmsr` faults on a non-canonical value. Where
     /// userspace can write the register itself, this copy can lag while the thread runs;
     /// `arch::thread_pointer` says which copy is live. Field name provisional.
-    pub(crate) thread_pointer: u64,
+    pub(crate) thread_pointer: u64, // [T]
 
     /// **The process this thread joined**, or `None` for a thread that is a process of its own
     /// (milestone 812 (`std::thread::spawn` runs real threads in one address space), §269 (how
     /// threads share a process) forks 3 and 5). Set once, at a `CONFIGURE` given a process
     /// capability, and cleared only if the process's page is reclaimed before this embryo starts.
     /// *(Field name provisional.)*
-    pub(crate) process: Option<crate::sched::ProcessId>,
+    pub(crate) process: Option<crate::sched::ProcessId>, // [T]
 
     /// **Where this thread's capabilities are**: its own table, in its own TCB page, or its
     /// process's, in the process's page (milestone 812). Written by `initialize_capability_table`
@@ -475,18 +477,18 @@ pub struct Thread {
     /// under the same lock or by the core this thread runs on. A process page is never reclaimed
     /// while a member points here (`sched::process`), so the pointer cannot outlive what it names.
     /// *(Field name provisional.)*
-    pub(crate) capability_table: *const CapabilityTableLock,
+    pub(crate) capability_table: *const CapabilityTableLock, // [T]
 
     /// **This thread's current-CPU page slot in its process's space**, as `(space name, slot)`, or
     /// `None` for a thread that is a process of its own and reads its space's slot 0 (milestone 812,
     /// §269 fork 6). Given back when the thread is reaped. *(Field name provisional.)*
-    pub(crate) thread_page: Option<(u64, u8)>,
+    pub(crate) thread_page: Option<(u64, u8)>, // [T]
 
     /// **Did this thread's TCB page come from `kmem`** (recycle it on death) or from a user
     /// process's own region (leave it; the region reclaims it at destroy)? True for every
     /// kernel-created thread; false for a user-retyped TCB (19c.3). The page-origin half of the
     /// same owned-vs-borrowed question kernel stacks answered with "one owner" (nifeos/record:notes/thread-control-block.md).
-    pub(crate) thread_control_block_kmem: bool,
+    pub(crate) thread_control_block_kmem: bool, // [T]
 
     /// **Marked for forcible teardown** (DECISIONS §16 amendment): a region's owner called
     /// `MemoryRegion::DESTROY` while this thread was still live in it, so the thread is doomed. The
@@ -495,7 +497,7 @@ pub struct Thread {
     /// yanking it out of a queue or stopping another core: each core reaps its own on the timer.
     /// This is the forcible tier of `^C` (§24), where the shell's escalation retries `DESTROY`
     /// until the killed thread has self-terminated and the region is object-free.
-    pub(crate) killed: bool,
+    pub(crate) killed: bool, // [T]
     /// **`ThreadControlBlock::SUSPEND` has been ordered and `RESUME` has not** (DECISIONS §300 (the
     /// paused state, a TCB verb, silent)).
     /// The order is recorded here and carried out where the thread next meets the scheduler:
@@ -503,20 +505,20 @@ pub struct Thread {
     /// than switching into it, so no path to a CPU runs a thread with this set. A thread parked
     /// that way is `Blocked` on [`Wait::Resume`]. `nifeos/record:notes/suspend-and-resume.md` has the cases.
     /// Name: provisional (lane/48-tcb-suspend-resume, 2026-10-18 UTC).
-    pub(crate) suspend_requested: bool,
+    pub(crate) suspend_requested: bool, // [T]
     /// **An armed kill waits** (`sched::defer_kill`): this kernel thread is building a user address
     /// space that is still a local on its own stack, and a thread converted to a corpse here is never
     /// resumed, so that local would never be dropped. `schedule` leaves [`killed`](Self::killed)
     /// armed while this is set, and `sched::allow_kill` carries it out once the space is adopted and
     /// the reaper can free it. Name: provisional (lane/frame-ledger-overrun, 2026-10-22 UTC).
-    pub(crate) kill_deferred: bool,
+    pub(crate) kill_deferred: bool, // [T]
     /// **Where this thread's fault/exit is reported** (milestone 22, DECISIONS §26), or `None` for
     /// an unsupervised thread. Set once at `START` from the child's reserved fault slot
     /// (`moho_abi`'s `FAULT_RENDEZVOUS_SLOT`) and never afterward: supervision is granted at spawn
     /// only, so the relationship is fixed and visible in how the thread was built (§26.2). When the
     /// thread faults or exits, the kernel delivers a five-word message here and the corpse goes
     /// `Dead` until reaped; a thread with `None` dies and is reaped immediately, today's behavior.
-    pub(crate) fault_ep: Option<crate::sched::RendezvousId>,
+    pub(crate) fault_ep: Option<crate::sched::RendezvousId>, // [T]
     /// The label the builder set on this thread's supervision capability, or `0` (§148 (resolves by
     /// asking the kernel), ruling R3). Read at `START` from the badge in the reserved fault slot,
     /// which is consumed then, so the child never learns it. It travels only with the death
@@ -525,7 +527,7 @@ pub struct Thread {
     ///
     /// Name: provisional, milestone 105 (the two forks)'s lane, 2026-10-05 (UTC). Chosen to sit beside `fault_ep` and `fault_msg`;
     /// `fault_badge` was considered and set aside, because §148 calls the word a label.
-    pub(crate) fault_label: u64,
+    pub(crate) fault_label: u64, // [T]
 
     /// **The untyped region this TCB's page was retyped out of** (DECISIONS §32), or `None` for a
     /// kernel-created thread whose page came from `kmem`. Recorded at `create_thread_control_block`, which is the one
@@ -536,13 +538,13 @@ pub struct Thread {
     ///
     /// It goes stale like any other region name (the slot's generation bumps at destroy), so a
     /// second reap of the same corpse finds nothing to reclaim rather than somebody else's region.
-    pub(crate) thread_control_block_region: Option<u64>,
+    pub(crate) thread_control_block_region: Option<u64>, // [T]
 
     /// **The fault/exit message this thread's corpse carries** (milestone 22), retained after death
     /// so a test can prove a `Dead` TCB still holds its fault-time state. Set when the thread dies
     /// with a `fault_ep`; `None` while it lives. The words are the §26 format
     /// `[event, tid, pc, addr, reserved]`, the same five the supervisor received.
-    pub(crate) fault_msg: Option<[u64; 5]>,
+    pub(crate) fault_msg: Option<[u64; 5]>, // [T]
 
     /// **The notification bound to this thread** (milestone 151, DECISIONS §101 (notification objects)), or `None`. Set
     /// once by `Notification::BIND`, never cleared: §101 has no unbind. A signal on it wakes this
@@ -552,7 +554,7 @@ pub struct Thread {
     /// A generational name, so a destroyed notification leaves this `Some` and stale: every reader
     /// resolves it and treats a miss as unbound, which is also what lets `BIND` succeed again on a
     /// thread whose notification is gone. *(Field name provisional.)*
-    pub(crate) bound_notification: Option<crate::sched::NotificationId>,
+    pub(crate) bound_notification: Option<crate::sched::NotificationId>, // [T]
 }
 
 /// **Where a thread's FP/SIMD register file lives: the free space of its own TCB page**

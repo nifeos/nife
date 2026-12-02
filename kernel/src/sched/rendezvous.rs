@@ -899,7 +899,7 @@ pub(crate) fn ipc_reply_capability(
 /// Run by [`strand_reply_caller`] before it wakes a caller, and by [`finish_blocked_resident`] on
 /// a caller it ends. O(threads x slots), on teardown paths only. See nifeos/record:notes/scheduler/rendezvous.md.
 ///
-/// The caller holds `IPC_TABLES`; takes each capability table's lock beneath it.
+/// Runs with `IPC_TABLES` held and takes each capability table's lock beneath it.
 pub(super) fn delete_reply_capabilities_naming(sched: &mut IpcTables, caller: ThreadId) {
     let target = crate::capability_object::Object::Reply(caller);
     for (t, table) in sched.threads.iter_mut_with_capabilities() {
@@ -920,7 +920,7 @@ pub(super) fn delete_reply_capabilities_naming(sched: &mut IpcTables, caller: Th
 /// returns whether this did anything. `#[cold]` because every caller is a teardown, one of them
 /// the top of [`schedule`]. See nifeos/record:notes/scheduler/rendezvous.md and nifeos/record:notes/blocked-thread-teardown.md.
 ///
-/// The caller holds `IPC_TABLES`; takes capability-table locks beneath it.
+/// Runs with `IPC_TABLES` held and takes capability-table locks beneath it.
 #[cold]
 #[inline(never)]
 pub(super) fn strand_reply_caller(sched: &mut IpcTables, caller: ThreadId) -> bool {
@@ -946,7 +946,7 @@ pub(super) fn strand_reply_caller(sched: &mut IpcTables, caller: ThreadId) -> bo
 /// Reads the table once into an array of [`crate::capability_object::CAPABILITY_TABLE_SLOTS`] victims in this
 /// `#[inline(never)]` frame, then acts. See nifeos/record:notes/scheduler/rendezvous.md.
 ///
-/// The caller holds `IPC_TABLES`; takes capability-table locks beneath it.
+/// Runs with `IPC_TABLES` held and takes capability-table locks beneath it.
 #[cold]
 #[inline(never)]
 pub(super) fn strand_callers_of(sched: &mut IpcTables, tid: ThreadId) {
@@ -983,7 +983,7 @@ pub(super) fn strand_callers_of(sched: &mut IpcTables, tid: ThreadId) {
 /// not on `wait_on`, which a wake deferred behind `on_cpu` leaves in place. See
 /// nifeos/record:notes/scheduler/rendezvous.md.
 ///
-/// The caller holds `IPC_TABLES`; takes capability-table locks beneath it.
+/// Runs with `IPC_TABLES` held and takes capability-table locks beneath it.
 #[cold]
 #[inline(never)]
 pub(super) fn strand_callers_awaiting(sched: &mut IpcTables, ep: RendezvousId) {

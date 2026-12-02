@@ -559,37 +559,40 @@ const VIRTQ_DESC_F_NEXT: u16 = 1;
 #[cfg(test)]
 const VIRTQ_DESC_F_INDIRECT: u16 = 4;
 
+// Locks that guard struct fields in this file:
+//     D    `DEVICES`
+
 /// One block device the kernel operates the transport for.
 struct Device {
     /// This slot's generational name: what an `Object::VirtualIo` capability carries, and what
     /// [`unregister`] takes. Kept in the entry so a walk by owner can name the device it finds.
-    name: u64,
+    name: u64, // [D]
     /// The thread whose death releases this device (see [`bind_to_current_thread`]), or `None`
     /// for a device that lives for the boot.
-    owner: Option<crate::thread::ThreadId>,
-    transport: Transport,
-    direct_memory_access_base: u64,
-    direct_memory_access_size: u64,
+    owner: Option<crate::thread::ThreadId>, // [D]
+    transport: Transport,           // [D]
+    direct_memory_access_base: u64, // [D]
+    direct_memory_access_size: u64, // [D]
     /// The last available-ring index we have already validated and forwarded, **per queue**.
     /// Descriptors are only ever *added* by the driver, so we validate the new ones each notify;
     /// RX and TX advance independently, so each queue keeps its own high-water mark.
-    last_avail: [u16; MAXIMUM_QUEUES],
+    last_avail: [u16; MAXIMUM_QUEUES], // [D]
     /// Which 32-bit word of the feature bits the driver's next `DRIVER_FEATURES` write targets
     /// (`DRIVER_FEATURES_SEL`: 0 = features 0..31, 1 = 32..63). Tracked so a feature write can have
     /// the ring-layout features the validator cannot police stripped from whichever word carries
     /// them. See `sanitize_driver_features`.
-    driver_features_sel: u32,
+    driver_features_sel: u32, // [D]
     /// Physical base of the kernel-private shadow page: the descriptor table and available ring
     /// the device reads, copied here by `notify` after validation, so the bytes the device reads
     /// are the bytes the kernel validated. See nifeos/record:notes/dma.md, "The shadow descriptor ring".
-    shadow_base: u64,
+    shadow_base: u64, // [D]
     /// Whether another entry for the same hardware has reset the device since this entry's driver
     /// last touched it. Set by [`write_register`] when another entry's driver resets the device and
     /// the reset reads back; cleared whenever this entry's driver writes a register, sets up a
     /// queue or notifies. While it is set the device holds nothing this entry programmed, so
     /// [`unregister`] frees the entry without resetting the device, which would wipe the newer
     /// driver's queues and lose the request it has in flight. Name: provisional.
-    superseded: bool,
+    superseded: bool, // [D]
 }
 
 /// The most virtio transports the kernel drives **at once**. Fixed-size, so probing never allocates.
@@ -602,9 +605,6 @@ struct Device {
 /// Twelve: the full kernel and system suites pass on all three architectures at twelve, where
 /// thirty-four were needed while no slot came back. Ten bumps of this number are not coming back.
 const MAXIMUM_DEVICES: usize = 12;
-
-// Locks that guard struct fields in this file:
-//     D    `DEVICES`
 
 /// The device table: `generational_table::Table`, the machinery regions and thread ids use, so a
 /// removal bumps the slot's generation and every outstanding name goes stale.

@@ -85,7 +85,7 @@ pub fn drain_inbox() {
 /// orders the thread-table insert before the drain (§11 (SMP)). See
 /// nifeos/record:notes/scheduler/missed-reschedule-poke.md.
 ///
-/// The caller holds `IPC_TABLES` (interrupts masked); takes the target's inbox lock.
+/// Runs with `IPC_TABLES` held (interrupts masked) and takes the target's inbox lock.
 ///
 /// # BUGS
 /// The `#[must_use]` meant for this answer sits on `spawn_on`, so dropping it here compiles.

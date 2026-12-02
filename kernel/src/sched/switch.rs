@@ -327,7 +327,7 @@ pub fn schedule() {
 /// thread never reaches `depart`, so this is the one place its callers are freed before its
 /// capability table goes. See nifeos/record:notes/scheduler/switch.md.
 ///
-/// The caller holds `IPC_TABLES`; takes capability-table locks beneath it. `current` is
+/// Runs with `IPC_TABLES` held and takes capability-table locks beneath it. `current` is
 /// killed, and running or parked.
 #[cold]
 #[inline(never)]

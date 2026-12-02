@@ -68,11 +68,14 @@ pub(super) struct ThreadControlBlockPointer(*mut Thread);
 // SAFETY: see the type's doc; sending the pointer is sound because dereferencing it is gated.
 unsafe impl Send for ThreadControlBlockPointer {}
 
+// Locks that guard struct fields in this file:
+//     T    `IPC_TABLES`, from outside: the table is a field of `IpcTables`
+
 /// The thread table: generational names (`partsfoundry/generational_table`, notes/generational-names.md) over
 /// page-resident TCBs, each at the start of one page that never moves, so the context-switch
 /// assembly and the intrusive queues may hold pointers into it. See nifeos/record:notes/thread-control-block.md.
 pub(super) struct Threads {
-    pub(super) table: generational_table::Table<ThreadControlBlockPointer, MAXIMUM_THREADS>,
+    pub(super) table: generational_table::Table<ThreadControlBlockPointer, MAXIMUM_THREADS>, // [T]
 }
 
 /// The table's typed name for a thread id. A temporary adapter: `ThreadId` is still a `u64`
