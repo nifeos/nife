@@ -1,0 +1,25 @@
+Falsifies `system_tests::user::block_driver_tests::a_direct_driver_that_aims_outside_its_region_is_stopped_by_the_iommu`.
+
+Architecture: aarch64, riscv64, x86_64
+
+The defect: `iommu::confine` maps one frame more than the grant, the one just below the first
+region, so the frame the direct driver aims at is inside its domain and the device's write lands.
+
+Expected to fail: "the IOMMU recorded no fault for it: nothing confines a direct grant" (replayed
+on aarch64, 2026-12-02 UTC).
+
+diff --git a/kernel/src/iommu.rs b/kernel/src/iommu.rs
+index 95bd5311e..6cbda0d0b 100644
+--- a/kernel/src/iommu.rs
++++ b/kernel/src/iommu.rs
+@@ -189,6 +189,10 @@ pub(crate) fn confine(rid: u32, regions: &[DirectMemoryAccessRegion]) -> Result<
+         regions.len()
+     );
+     all[..regions.len()].copy_from_slice(regions);
++    if let Some(first) = all.first_mut() {
++        first.base -= 0x1000;
++        first.size += 0x1000;
++    }
+     let mut n = regions.len();
+     crate::arch::iommu::for_each_reserved_region(rid, &mut |r| {
+         let overlaps = all[..n].iter().any(|g| {
