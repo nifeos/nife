@@ -93,7 +93,7 @@
 #             that the drain recovers a stuck head itself, a narrow exception to #1564: the FIRST
 #             stall of a pull request is `stuck-head-requeue`, which carries no label and makes the
 #             shell dequeue the entry and enqueue it again at the back. A SECOND stall (the drain's
-#             own earlier `needs-maintainer:stuck-head` comment is on the pull request) is plain
+#             own earlier `needs-maintainer:stuck-head-requeue` comment is on the pull request) is plain
 #             `stuck-head`: label and comment, no re-queue. Keyed on the group's head commit, so
 #             every stall gets its own comment. Do not extend this to another cause.
 #   hold-no-ask, ask-no-hold, surface-no-hold   the architect queue's invariant broken

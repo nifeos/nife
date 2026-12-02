@@ -29,7 +29,7 @@
 #     again first). The one exception to "it never acts on the queue" below (calef, #1833).
 #   - Cancels the unfinished runs of a merge group the queue dropped (`cancel_dead_group_runs`,
 #     helpers/dead-groups.sh; log line "CANCELLED run"), only when no entry has the group's head and
-#     its ref is gone.
+#     its ref is gone and its commit is not in `main`.
 #   - Runs helpers/lane-claim-check.sh, which reports a pushed lane branch with no pull request.
 #
 # # What it stopped doing, and why (milestone 727 (a queue eviction goes to a maintainer session), provisional; calef's rulings on #1564)

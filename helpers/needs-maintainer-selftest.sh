@@ -288,6 +288,9 @@ nr_decide() { # <jq edit of the fixture>: the 1824 entry's causes, as [cause, no
 # calef, #1833, 2026-12-02 UTC, option C: re-queued at the head of the queue, the first time only.
 expect "an empty group at the head was not re-queued" "$(nr_decide .)" '[["stuck-head-requeue",true]]'
 expect "an empty group further back was acted on" "$(nr_decide '.data.repository.mergeQueue.entries.nodes[0].position = 2')" '[]'
+expect "a plain stuck-head report used up the one re-queue" \
+	"$(nr_decide '.data.repository.pullRequests.nodes += [(.data.repository.pullRequests.nodes[0] | .number = 1824 | .comments = {nodes: [{body: "<!-- needs-maintainer:stuck-head:g -->"}]})]')" \
+	'[["stuck-head-requeue",true]]'
 expect "a second stall of an empty group was re-queued again" \
 	"$(nr_decide '.data.repository.pullRequests.nodes += [(.data.repository.pullRequests.nodes[0] | .number = 1824 | .comments = {nodes: [{body: "<!-- needs-maintainer:stuck-head-requeue:g -->"}]})]')" \
 	'[["stuck-head",true]]'
@@ -440,6 +443,10 @@ if printf '%s\n' "$readonly_fns" | grep -q -e dequeuePullRequest -e enqueuePullR
 	exit 1
 fi
 [ -n "$readonly_fns" ] || { echo "$me: the read-only functions of the no-run path are not found." >&2; exit 1; }
+# Executed dequeues (a tab-indented `gh api graphql` line; the comment texts are space-indented):
+# exactly two, one in dequeue_held and one in requeue_stuck_head.
+dequeues=$(grep -v '^[[:space:]]*#' "$f" | grep -c "^	*\(w \)\{0,1\}gh api graphql.*dequeuePullRequest" || true)
+[ "$dequeues" = 2 ] || { echo "$me: merge-drain.sh executes $dequeues dequeues, wanted 2 (dequeue_held and requeue_stuck_head)." >&2; exit 1; }
 planted=$(mktemp)
 sed 's|^no_runs_since() {|no_runs_since() {\
 	gh api graphql -f query="mutation{dequeuePullRequest(input:{id:1}){clientMutationId}}"|' "$f" >"$planted"
