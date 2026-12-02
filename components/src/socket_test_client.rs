@@ -369,35 +369,19 @@ fn name_resolution() -> ! {
 /// address of, carried to a connection. `OK`, or `0xE1` with the case in the next nibble and the
 /// stage in the last.
 fn against_the_name_server() -> u64 {
-    // SAFETY: one thread, and this function is the only code that names `TCP_REPLY_BUFFER`; it
-    // takes the reference once per call and drops it before returning.
-    let buffer = unsafe { &mut *core::ptr::addr_of_mut!(TCP_REPLY_BUFFER) };
     let mut resolved = None;
     for (case, (host, expect)) in NAME_SERVER_CASES.iter().enumerate() {
         let code = |stage: u64| 0xE100 | ((case as u64) << 4) | stage;
         let Ok(query) = Query::new(NAME_SERVER_TXID, host) else {
             return code(0x0);
         };
-        let verdict = match ask_over_tcp(&query, buffer) {
-            Ok(verdict) => verdict,
+        match ask_over_tcp(&query, expect) {
+            Ok(true) => {}
+            Ok(false) => return code(0xF), // the lie was believed, or the truth refused
             Err(stage) => return code(stage),
-        };
-        match (expect, verdict) {
-            (Expect::Address(want), Ok(answer))
-                if answer
-                    .ipv4_addresses()
-                    .eq([core::net::Ipv4Addr::from(*want)]) =>
-            {
-                resolved.get_or_insert(*want);
-            }
-            (Expect::Refused(want), Err(got)) if *want == got => {}
-            (
-                Expect::RefusedPointerForward,
-                Err(ReplyError::Malformed(domain_name_stub_resolver::Error::PointerForward {
-                    ..
-                })),
-            ) => {}
-            _ => return code(0xF), // the wrong verdict: the lie was believed, or the truth refused
+        }
+        if let Expect::Address(address) = expect {
+            resolved.get_or_insert(*address);
         }
     }
     match resolved {
@@ -406,16 +390,13 @@ fn against_the_name_server() -> u64 {
     }
 }
 
-/// One query on socket 0 over TCP: the reply's verdict, or the stage that stopped the exchange.
-/// The answer borrows `buffer`, which holds the reply.
-fn ask_over_tcp<'a>(
-    query: &Query,
-    buffer: &'a mut [u8],
-) -> Result<Result<domain_name_stub_resolver::Answer<'a>, ReplyError>, u64> {
+/// One query on socket 0 over TCP: whether the reply's verdict is `expect`, or the stage that
+/// stopped the exchange.
+fn ask_over_tcp(query: &Query, expect: &Expect) -> Result<bool, u64> {
     if open(OPERATION_OPEN_TCP, SOCKET, 0) != REPLY_OK {
         return Err(0x1);
     }
-    let verdict = exchange_over_tcp(query, buffer);
+    let verdict = exchange_over_tcp(query, expect);
     let _ = close(SOCKET);
     verdict
 }
@@ -425,10 +406,7 @@ fn ask_over_tcp<'a>(
 static mut TCP_REPLY_BUFFER: [u8; 2 + domain_name_stub_resolver::MAXIMUM_TCP_MESSAGE_BYTES] =
     [0; 2 + domain_name_stub_resolver::MAXIMUM_TCP_MESSAGE_BYTES];
 
-fn exchange_over_tcp<'a>(
-    query: &Query,
-    buffer: &'a mut [u8],
-) -> Result<Result<domain_name_stub_resolver::Answer<'a>, ReplyError>, u64> {
+fn exchange_over_tcp(query: &Query, expect: &Expect) -> Result<bool, u64> {
     SHARED_FRAME.set_destination(NAME_SERVER_IP, domain_name_stub_resolver::PORT);
     if on(SOCKET, OPERATION_CONNECT, 0).0 != CONNECT_ESTABLISHED {
         return Err(0x2);
@@ -439,7 +417,10 @@ fn exchange_over_tcp<'a>(
     if on(SOCKET, OPERATION_SEND, n as u64).0 != n as u64 {
         return Err(0x4);
     }
-    let mut reply = TcpReply::new(buffer);
+    // SAFETY: one thread, and this function is the only code that names `TCP_REPLY_BUFFER`; it
+    // takes the reference once per call and drops it before returning.
+    let buf = unsafe { &mut *core::ptr::addr_of_mut!(TCP_REPLY_BUFFER) };
+    let mut reply = TcpReply::new(buf);
     let mut chunk = [0u8; MAXIMUM_PAYLOAD_BYTES];
     loop {
         let (got, _) = on(SOCKET, OPERATION_RECEIVE, 0);
@@ -455,7 +436,17 @@ fn exchange_over_tcp<'a>(
         }
     }
     let message = reply.message().ok_or(0x7u64)?;
-    Ok(query.accept(message))
+    Ok(match (expect, query.accept(message)) {
+        (Expect::Address(want), Ok(answer)) => answer
+            .ipv4_addresses()
+            .eq([core::net::Ipv4Addr::from(*want)]),
+        (Expect::Refused(want), Err(got)) => *want == got,
+        (
+            Expect::RefusedPointerForward,
+            Err(ReplyError::Malformed(domain_name_stub_resolver::Error::PointerForward { .. })),
+        ) => true,
+        _ => false,
+    })
 }
 
 /// Connect to `address` on the echo peer's port and see one payload come back: the resolved address
