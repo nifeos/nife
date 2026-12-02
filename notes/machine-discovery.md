@@ -91,7 +91,7 @@ VisionFive 2's U-Boot control DTB lists only `riscv,plic0`. The TH1520 lists, as
 `thead,c900-plic`, which the parser binds, as OpenBSD's and FreeBSD's `plic.c` do. Its PLIC has the
 standard layout and two quirks for firmware or a driver, not this parser. M-mode must set bit 0 of
 the control word at `0x1f_fffc` before S-mode may touch the PLIC, which OpenSBI does
-(`PLIC_FLAG_THEAD_DELEGATION`). And an edge source must be completed before it is handled, or the
+(`PLIC_FLAG_THEAD_DELEGATION`). And an edge source may need completing before it is handled, or the
 next edge is lost: the RISC-V PLIC specification lets a gateway ignore edges until the completion.
 
 ## The GIC
