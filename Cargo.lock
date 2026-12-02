@@ -520,7 +520,7 @@ dependencies = [
 [[package]]
 name = "entropy_contract"
 version = "0.1.0-pre.1"
-source = "git+https://github.com/partsfoundry/entropy_contract?rev=ef3174f0bc0a57fa9c118b2e061c9053e9bd6aa4#ef3174f0bc0a57fa9c118b2e061c9053e9bd6aa4"
+source = "git+https://github.com/partsfoundry/entropy_contract?rev=6b95a4cf246ebdd7e6c473681cd5af1e6cea6433#6b95a4cf246ebdd7e6c473681cd5af1e6cea6433"
 
 [[package]]
 name = "environment_contract"
