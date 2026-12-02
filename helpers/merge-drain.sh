@@ -26,6 +26,9 @@
 #     AWAITING_CHECKS (the `stuck-head` cause): the first time, `requeue_stuck_head` dequeues it
 #     and enqueues it again at the back; the second time it only labels. The one exception to
 #     "it never acts on the queue" below (calef, #1833).
+#   - Cancels the unfinished runs of a merge group the queue dropped (`cancel_dead_group_runs`,
+#     helpers/dead-groups.sh; log line "CANCELLED run"), only when no entry has the group's head and
+#     its ref is gone.
 #   - Runs helpers/lane-claim-check.sh, which reports a pushed lane branch with no pull request.
 #
 # # What it stopped doing, and why (milestone 727 (a queue eviction goes to a maintainer session), provisional; calef's rulings on #1564)
@@ -338,14 +341,27 @@ rerun_run() {
 	fi
 }
 
-# Is this queue entry's merge group still without a workflow run or a check run a minute later, and
-# still the entry's group? The group commit's date is the entry's `enqueuedAt`, so it cannot say
-# when the group was built; a group made a few seconds ago has no runs yet and is not stuck.
-group_still_empty() {
-	sleep "${MERGE_DRAIN_CONFIRM_SECONDS:-60}"
-	queue_head_commits | grep -qx "$1" || return 1
-	[ "$(gh api "repos/$REPO/actions/runs?head_sha=$1&event=merge_group&per_page=1" --jq .total_count 2>/dev/null)" = 0 ] || return 1
-	[ "$(gh api "repos/$REPO/commits/$1/check-runs?per_page=1" --jq .total_count 2>/dev/null)" = 0 ]
+# When did this queue entry's merge group first show no workflow run and no check run? The group
+# commit's date is the entry's `enqueuedAt`, not when the group was built, so no field says. The drain
+# keeps its own clock: the first pass that sees the group empty posts a marker comment on the pull
+# request, and a later pass that sees the same group still empty, 10 minutes after the marker, prints
+# the marker's time (ISO 8601) and returns 0. Anything else returns 1 and prints nothing.
+#   $1 the group head commit   $2 the pull request number
+no_runs_since() {
+	nr_group=$1
+	nr_num=$2
+	[ "$(gh api "repos/$REPO/actions/runs?head_sha=$nr_group&event=merge_group&per_page=1" --jq .total_count 2>/dev/null)" = 0 ] || return 1
+	[ "$(gh api "repos/$REPO/commits/$nr_group/check-runs?per_page=1" --jq .total_count 2>/dev/null)" = 0 ] || return 1
+	nr_seen=$(gh api "repos/$REPO/issues/$nr_num/comments" --paginate --jq '.[].body' 2>/dev/null |
+		sed -n "s/.*needs-maintainer:no-runs-seen $nr_group \([0-9][0-9]*\).*/\1/p" | head -1)
+	if [ -z "$nr_seen" ]; then
+		w gh pr comment "$nr_num" --repo "$REPO" --body "$ME: this pull request's merge group (\`$nr_group\`) has no workflow run and no check run yet. If it still has none 10 minutes from now, the drain dequeues the entry and enqueues it again once.
+
+<!-- needs-maintainer:no-runs-seen $nr_group $(date +%s) -->"
+		return 1
+	fi
+	[ $(($(date +%s) - nr_seen)) -ge 600 ] || return 1
+	jq -n -r --argjson e "$nr_seen" '$e | todate'
 }
 
 # The candidates: eligible, BLOCKED, nothing still running, and a CANCELLED check at the head. The
@@ -444,8 +460,8 @@ group_runs() {
 # only the first time: a second stall of the same pull request gets `needs-maintainer` and no
 # re-queue (the decision in helpers/needs-maintainer.jq reads its own earlier marker comment).
 # 2026-12-02 UTC, at the coordinator's request after a four-hour stall: the same function also
-# serves a merge group that has no run at all (`noRuns`, helpers/stuck-head.jq), confirmed twice a
-# minute apart, one entry per pass. It is still one caller; the cause is the same name.
+# serves a merge group that has no run at all (`noRuns`, helpers/stuck-head.jq), seen empty twice, ten minutes apart (a marker
+# comment), one entry per pass. It is still one caller; the cause is the same name.
 # THIS IS A FOOT GUN TO EXTEND. Do not add a second caller or a third cause that re-queues; the
 # selftest (section 5) cuts this function out before it forbids every other arm and enqueue, and
 # requires exactly one caller. The App's token can do it: `dequeue_held` already dequeues under
@@ -880,22 +896,24 @@ needs_maintainer() {
 	# test is the decision's.
 	stuck='{}'
 	noruns_seen=""
-	for row in $(printf '%s' "$resp" | jq -r '.data.repository.mergeQueue.entries.nodes[]?
-			| select(.state == "AWAITING_CHECKS" and .headCommit.oid != null) | "\(.position):\(.headCommit.oid)"'); do
+	for row in $(printf '%s' "$resp" | jq -r '[.data.repository.mergeQueue.entries.nodes[]?
+			| select(.state == "AWAITING_CHECKS" and .headCommit.oid != null)] | sort_by(.position)[]
+			| "\(.position):\(.headCommit.oid):\(.pullRequest.number)"'); do
 		pos=${row%%:*}
-		group=${row#*:}
-		# A group with no runs at all is judged from when its commit was made (stuck-head.jq).
-		since=$(gh api "repos/$REPO/commits/$group" --jq .commit.committer.date 2>/dev/null) || since=""
-		sh_=$(gh api "repos/$REPO/actions/runs?head_sha=$group&event=merge_group&per_page=100" 2>/dev/null |
-			jq -c --arg since "$since" -f "$STUCK_JQ" 2>/dev/null) || sh_=""
-		[ -n "$sh_" ] || continue
-		if [ "$(printf '%s' "$sh_" | jq -r '.noRuns // false')" = true ]; then
-			# One no-run entry per pass, the frontmost: re-queueing it rebuilds every group behind it,
-			# which would make this one's verdict stale (the dequeue rule, maintainer skill).
-			[ -z "$noruns_seen" ] || continue
-			group_still_empty "$group" || continue
+		rest=${row#*:}
+		group=${rest%%:*}
+		prnum=${rest#*:}
+		runs_body=$(gh api "repos/$REPO/actions/runs?head_sha=$group&event=merge_group&per_page=100" 2>/dev/null) || continue
+		# A group with no runs at all is judged from the drain's own marker (no_runs_since), one
+		# entry per pass, the frontmost: re-queueing it rebuilds every group behind it, which would
+		# make a later entry's verdict stale (the dequeue rule, maintainer skill).
+		since=""
+		if [ "$(printf '%s' "$runs_body" | jq -r '.total_count // -1' 2>/dev/null)" = 0 ] && [ -z "$noruns_seen" ]; then
 			noruns_seen=1
+			since=$(no_runs_since "$group" "$prnum") || since=""
 		fi
+		sh_=$(printf '%s' "$runs_body" | jq -c --arg since "$since" -f "$STUCK_JQ" 2>/dev/null) || sh_=""
+		[ -n "$sh_" ] || continue
 		stuck=$(printf '%s' "$stuck" | jq -c --arg p "$pos" --argjson v "$sh_" '. + {($p): $v}')
 	done
 	resp=$(printf '%s' "$resp" | jq -c --argjson s "$stuck" \
@@ -998,8 +1016,8 @@ pass() {
 	unblocked_drafts || true
 	release_unblocked_labels || true
 	rerun_cancelled_duplicates || true
-	cancel_dead_group_runs || true
 	needs_maintainer || true
+	cancel_dead_group_runs || true
 }
 
 pass
