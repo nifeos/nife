@@ -223,7 +223,7 @@ if [ -n "$repo_dir" ]; then
         echo "claim: --repo-dir $repo_dir is not a git checkout" >&2
         exit 2
     }
-    # Foreign means another repository, judged by the shared .git and not by the path, so a lane
+    # Foreign means another repository, judged by the shared .git and then by the origin, not by the path, so a lane
     # worktree, a symlink or the main checkout of this very repository are not foreign (they need
     # no GitHub origin either). An empty answer is never a match.
     target_common="$(git -C "$target" rev-parse --path-format=absolute --git-common-dir 2>/dev/null || true)"
@@ -233,6 +233,13 @@ if [ -n "$repo_dir" ]; then
             echo "claim: --repo-dir $repo_dir has no GitHub origin (or python3 is missing); cannot tell the repository" >&2
             exit 2
         }
+        # A separate clone of this very repository (the same GitHub origin, a .git of its own) is
+        # this repository's lane, not a foreign one: nife's rules apply. The origin of this
+        # checkout may be absent (a fixture); then nothing matches and the clone stays foreign.
+        own_repo="$(unset GH_REPO; python3 "$repo_root/helpers/queue_conflicts.py" repository --repo-dir "$repo_root" 2>/dev/null || true)"
+        if [ -n "$own_repo" ] && [ "$target_repo" = "$own_repo" ]; then
+            target_repo=""
+        fi
     fi
 fi
 # A bare issue number means the target's issue, not the caller's.

@@ -112,6 +112,16 @@ rm -f "$work/called"
 sh "$claim" milestone/9999-claim-selftest --new-work --repo-dir "$work/lnk/self" >/dev/null 2>&1 || true
 grep -q '^gh pr list' "$work/called" 2>/dev/null || fail "--repo-dir: this repository, by a symlink, was treated as another"
 rm -f "$work/called"
+# A separate clone of this repository (its own .git, the same origin) is not foreign either: nife's
+# milestone check runs for it. A clone with another origin stays foreign (the record run above).
+own_url="$("$real_git" -C "$root" remote get-url origin 2>/dev/null || true)"
+if [ -n "$own_url" ]; then
+    mkdir -p "$work/sep/clone" && "$real_git" -C "$work/sep/clone" init -q &&
+        "$real_git" -C "$work/sep/clone" remote add origin "$own_url"
+    sh "$claim" milestone/9999-claim-selftest --new-work --repo-dir "$work/sep/clone" >/dev/null 2>&1 || true
+    grep -q '^gh pr list' "$work/called" 2>/dev/null || fail "--repo-dir: a separate clone of this repository was treated as another"
+    rm -f "$work/called"
+fi
 # A bare --issue N with --repo-dir asks about the target repository's issue (the stub gh answers
 # only that path, so naming nife's would be refused as a different call).
 printf '#!/bin/sh\ncase "$*" in\n"api repos/acme/record/issues/12") echo '"'"'{"state":"open","assignees":[{"login":"someone"}],"labels":[]}'"'"'; exit 0 ;;\n"api --paginate"*) exit 0 ;;\n"api graphql"*) echo '"'"'{"data":{"repository":{"issue":{"closedByPullRequestsReferences":{"nodes":[]}}}}}'"'"'; exit 0 ;;\nesac\necho "gh $*" >> "%s/called"\nexit 97\n' "$work" > "$work/bin/gh"
