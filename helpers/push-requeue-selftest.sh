@@ -108,7 +108,8 @@ export ARM_QUEUE_CHECK
 printf '#!/bin/sh\necho "arm-check $*" >>"$STUB_DIR/log"\nexit 0\n' >"$tmp/lint-green"
 printf '#!/bin/sh\necho "arm-check $*" >>"$STUB_DIR/log"\necho "#$1 makes lint red: the prose ratchet"\nexit 1\n' >"$tmp/lint-red"
 printf '#!/bin/sh\necho "could not tell: the stack is red without it"\nexit 2\n' >"$tmp/lint-unknown"
-chmod +x "$tmp/lint-green" "$tmp/lint-red" "$tmp/lint-unknown"
+printf '#!/bin/sh\necho "preflight-queue --arm-check: does not apply: this repository has no script/lint to run over the queue"\nexit 0\n' >"$tmp/lint-na"
+chmod +x "$tmp/lint-na" "$tmp/lint-green" "$tmp/lint-red" "$tmp/lint-unknown"
 ARM_STACK_LINT="$tmp/lint-green"
 export ARM_STACK_LINT
 
@@ -446,6 +447,8 @@ run "lint override, comment fails" nonzero "could not post" -- env ARM_STACK_LIN
 check "lint override, comment fails: merge never called" sh -c "! grep -q 'pr merge' '$tmp/log'"
 state false false "" false
 run "stack lint could not tell: armed, and says so" 0 "armed with that unchecked" -- env ARM_STACK_LINT="$tmp/lint-unknown" "$root/helpers/arm.sh" 42
+state false false "" false
+run "stack lint does not apply: armed, and says so" 0 "does not apply" -- env ARM_STACK_LINT="$tmp/lint-na" "$root/helpers/arm.sh" 42
 state true false "" false
 run "requeue onto a red stack is not re-armed" nonzero "NOT re-armed" -- env ARM_STACK_LINT="$tmp/lint-red" "$root/script/push" --requeue
 state false false "" false
