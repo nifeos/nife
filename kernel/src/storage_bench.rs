@@ -265,7 +265,8 @@ fn card_clock(slot: &Slot) -> u32 {
     }
 }
 
-fn probe(slot: &Slot, write: bool) -> Outcome {
+/// Print what the device tree says of the slot, and that a `bus-width` no card bus has is not used.
+fn print_slot(slot: &Slot) {
     say!(
         slot,
         "{:#x}+{:#x}, compatible {}, status {}, bus-width {}, fifo-depth {:?}, ciu {} Hz, interrupt {:?}",
@@ -285,6 +286,10 @@ fn probe(slot: &Slot, write: bool) -> Outcome {
             slot.bus_width
         );
     }
+}
+
+fn probe(slot: &Slot, write: bool) -> Outcome {
+    print_slot(slot);
 
     let Some(brought) =
         crate::user::jh7110_clock_and_reset_service::bring_up(slot.registers_physical_address)
