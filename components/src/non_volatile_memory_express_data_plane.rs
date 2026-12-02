@@ -27,6 +27,11 @@
 //! - A PRP aimed backwards from its run's physical base could overwrite the admin ring; not an
 //!   escape, and §86 option 4's doorbell validator would close it.
 //! - One command per filesystem block (`physical_region_page_pair` builds no PRP list); bulk trails virtio.
+//! - After a renewal that fails halfway, the admin process has zeroed the I/O rings without
+//!   creating the pair again, and this server keeps its old cursors. On an odd completion lap a
+//!   zeroed entry reads as owned, with command identifier 0, head 0 and status 0, so when the
+//!   expected identifier has wrapped to 0 and the recorded head is 0, a command that never ran
+//!   returns `Ok`. Reasoned from the code, not reproduced.
 //!
 //! Name: provisional, minted 2026-11-10 (UTC) by lane/1062-nvme-admin-plane-in-userspace, for the
 //! module and its file. The program's name is ratified; this module's is not.
@@ -408,8 +413,9 @@ fn run_dma_escape(plane: &mut Plane, victim: u64) -> ! {
         plane.transact(Command::write(cid, NSID, 0, blocks, pages))
     };
     // Word 1 the read-escape status, word 2 the write-escape status: each an Err from a confined
-    // controller (its status, `SUBMISSION_RING_FULL` for a full ring, or u16::MAX for no completion), and for the transcript only. The
-    // kernel test's proof is the IOMMU fault and the untouched canary.
+    // controller (its status, `SUBMISSION_RING_FULL` for a full ring, or u16::MAX for no
+    // completion), and for the transcript only. The kernel test's proof is the IOMMU fault and the
+    // untouched canary.
     let code = |r: Result<(), u16>| r.err().unwrap_or(0) as u64;
     send(READY, code(rd), code(wr), 0);
     exit();

@@ -22,8 +22,11 @@
 //! - Without an IOMMU nothing bounds the queues it creates; nife trusts it there (§86).
 //! - A refused bring-up exits without resetting the controller.
 //! - An admin completion that arrives after its command timed out puts every later completion one
-//!   command behind, so each is refused as a timeout and the admin ring fills; then every
-//!   `QUEUE_PAIR` request is refused, and only a controller reset, which nothing performs, recovers.
+//!   command behind, so each is refused as a timeout. `QUEUE_PAIR` is refused from that first late
+//!   completion on, not only once the admin ring fills, and only a controller reset, which nothing
+//!   performs, recovers. The controller still executes each refused command while
+//!   `has_submission_queue` and `has_completion_queue` stay as they were, so a refused renewal can
+//!   delete the I/O pair under the data plane.
 //!
 //! Name: provisional, minted 2026-11-10 (UTC) by lane/1062-nvme-admin-plane-in-userspace, for the
 //! module and its file. `non_volatile_memory_express_admin` as a program name is 33 bytes, past the
@@ -202,7 +205,7 @@ impl Controller {
             non_volatile_memory_express::doorbell(0, Doorbell::CompletionHead, self.dstrd),
             new_head as u32,
         );
-        // A head the controller cannot have reached, or a completion for another command, is a
+        // A completion for another command, or a head the controller cannot have reached, is a
         // protocol violation: refuse the controller rather than misattribute a completion.
         if c.command_id != expect_cid
             || record_newest_completed(&mut self.admin_sq, c.submission_queue_head).is_err()

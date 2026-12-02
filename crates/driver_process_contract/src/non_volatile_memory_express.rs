@@ -533,9 +533,10 @@ pub fn take_completion(
 /// proof of consumption: the controller fetched the command before it completed it, and it fetches
 /// in order, so every slot up to the tail is consumed once the newest command completes, and a
 /// conforming controller's reported head, taken when it posted the completion, is already past
-/// that command. The head then moves to the tail. FreeBSD's `nvme_qpair.c` and OpenBSD's `nvme.c` likewise never wait on
-/// the reported head before reusing a slot: a slot comes free when its command completes, through
-/// FreeBSD's trackers and OpenBSD's command control blocks, each fewer than the ring's entries.
+/// that command. The head then moves to the tail. FreeBSD's `nvme_qpair.c` and OpenBSD's
+/// `nvme.c` likewise never wait on the reported head before reusing a slot: a slot comes free when
+/// its command completes, through FreeBSD's trackers and OpenBSD's command control blocks, each
+/// fewer than the ring's entries.
 ///
 /// # Errors
 ///
@@ -561,7 +562,7 @@ pub fn record_newest_completed(
 /// Name: provisional, minted 2026-12-02 (UTC) by lane maintainer/nvme-full-submission-ring-bugs.
 pub const SUBMISSION_RING_FULL: u16 = u16::MAX - 1;
 
-// No 15-bit controller status can be the busy refusal.
+// No 15-bit controller status can be the full-ring status.
 const _: () = assert!(SUBMISSION_RING_FULL > 0x7FFF);
 
 /// **The data plane's reply word for a refused command**: `EIO` (5), whatever the device or the
