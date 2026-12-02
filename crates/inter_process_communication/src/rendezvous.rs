@@ -15,20 +15,28 @@ use super::*;
 ///
 /// ```
 /// # use core::ptr::NonNull;
-/// # use intrusive_queue::{Node, Unqueued};
+/// # use intrusive_queue::{Link, Node, Unqueued};
 /// # use inter_process_communication::{Rendezvous, ReceiveVerdict, SendVerdict};
-/// # struct ThreadControlBlock { next: Option<NonNull<ThreadControlBlock>> }
-/// # // SAFETY: plain field storage, which is the whole of the `Node` contract.
+/// # struct ThreadControlBlock { link: Link<ThreadControlBlock> }
+/// # // SAFETY: `link` projects to the `link` field by `&raw mut`, forms no reference and does
+/// # // nothing else, which is the whole of the `Node` contract.
 /// # unsafe impl Node for ThreadControlBlock {
-/// #     fn next(&self) -> Option<NonNull<Self>> { self.next }
-/// #     fn set_next(&mut self, next: Option<NonNull<Self>>) { self.next = next; }
+/// #     unsafe fn link(this: NonNull<Self>) -> NonNull<Link<Self>> {
+/// #         // SAFETY: `this` is a live node (the caller's promise), and a field of a non-null
+/// #         // pointer to a live value is non-null.
+/// #         unsafe { NonNull::new_unchecked(&raw mut (*this.as_ptr()).link) }
+/// #     }
 /// # }
-/// let mut server = ThreadControlBlock { next: None }; // declared first, so they outlive `ep`
-/// let mut client = ThreadControlBlock { next: None };
+/// let mut server = ThreadControlBlock { link: Link::new() }; // declared first, so they outlive `ep`
+/// let mut client = ThreadControlBlock { link: Link::new() };
 /// let mut ep: Rendezvous<ThreadControlBlock> = Rendezvous::new();
-/// // SAFETY: both are live locals declared before `ep`, on no queue, each minted once.
+/// // SAFETY: both are live locals declared before `ep`, on no queue, each minted once, from
+/// // `&raw mut` on the local and not from a reference (the token's provenance clause).
 /// let (server_token, client_token) = unsafe {
-///     (Unqueued::new(NonNull::from(&mut server)), Unqueued::new(NonNull::from(&mut client)))
+///     (
+///         Unqueued::new(NonNull::new_unchecked(&raw mut server)),
+///         Unqueued::new(NonNull::new_unchecked(&raw mut client)),
+///     )
 /// };
 /// // A receive with nobody sending queues, giving up its token; the caller blocks it.
 /// assert_eq!(ep.receive(server_token), ReceiveVerdict::Blocked);
@@ -417,14 +425,19 @@ impl<T: Node> Rendezvous<T> {
     ///
     /// ```
     /// # use core::ptr::NonNull;
-    /// # use intrusive_queue::{Node, Unqueued};
+    /// # use intrusive_queue::{Link, Node, Unqueued};
     /// # use inter_process_communication::{Rendezvous, ReceiveVerdict};
-    /// # struct ThreadControlBlock { next: Option<NonNull<ThreadControlBlock>> }
+    /// # struct ThreadControlBlock { link: Link<ThreadControlBlock> }
+    /// # // SAFETY: `link` projects to the `link` field by `&raw mut`, forms no reference and does
+    /// # // nothing else, which is the whole of the `Node` contract.
     /// # unsafe impl Node for ThreadControlBlock {
-    /// #     fn next(&self) -> Option<NonNull<Self>> { self.next }
-    /// #     fn set_next(&mut self, next: Option<NonNull<Self>>) { self.next = next; }
+    /// #     unsafe fn link(this: NonNull<Self>) -> NonNull<Link<Self>> {
+    /// #         // SAFETY: `this` is a live node (the caller's promise), and a field of a
+    /// #         // non-null pointer to a live value is non-null.
+    /// #         unsafe { NonNull::new_unchecked(&raw mut (*this.as_ptr()).link) }
+    /// #     }
     /// # }
-    /// let mut driver = ThreadControlBlock { next: None };
+    /// let mut driver = ThreadControlBlock { link: Link::new() };
     /// let mut ep: Rendezvous<ThreadControlBlock> = Rendezvous::new();
     ///
     /// // Two interrupts arrive with nobody in receive. Neither is dropped; both are counted.
@@ -432,7 +445,7 @@ impl<T: Node> Rendezvous<T> {
     /// assert!(ep.signal().is_none());
     ///
     /// // SAFETY: `driver` is a live local declared before `ep`, on no queue, minted once.
-    /// let token = unsafe { Unqueued::new(NonNull::from(&mut driver)) };
+    /// let token = unsafe { Unqueued::new(NonNull::new_unchecked(&raw mut driver)) };
     ///
     /// // The driver's next two receives drain them, and it never blocks: each hands its token back.
     /// let ReceiveVerdict::Signal(token) = ep.receive(token) else { panic!("not drained") };

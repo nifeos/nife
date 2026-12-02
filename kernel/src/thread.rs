@@ -404,13 +404,14 @@ pub struct Thread {
     pub ipc_refused: bool,
 
     /// **The intrusive queue link** (milestone 14 phases A.2/A.3; nifeos/record:notes/intrusive-queues.md).
-    /// When this thread is on a run queue, a migration inbox, or an endpoint wait queue, this
-    /// points at the next thread in it; `None` otherwise. One link, so a thread can be on at most
-    /// one queue, which is not a limitation but the scheduler's state machine made physical:
+    /// When this thread is on a run queue, a migration inbox, or an endpoint wait queue, the
+    /// link holds the next thread in it, and the queue alone reads or writes it. One link, so a
+    /// thread can be on at most one queue, which is not a limitation but the scheduler's state
+    /// machine made physical:
     /// Ready threads are on exactly one run queue or inbox, Blocked threads on at most one
     /// endpoint queue, Running/Finished threads on none. Touched only by the queue that holds
     /// the thread, under that queue's synchronization.
-    pub(crate) next: Option<core::ptr::NonNull<Thread>>,
+    pub(crate) link: intrusive_queue::Link<Thread>,
 
     /// This thread's queue token while no queue holds it (`intrusive_queue::Unqueued`). Every live
     /// thread has one token, minted when the table inserts it, and it is always on a queue or here.
@@ -709,13 +710,15 @@ pub(crate) unsafe fn initialize_capability_table(thread: *mut Thread) {
     }
 }
 
-// SAFETY: plain storage of the link, nothing else, which is all the queue's contract asks.
+// SAFETY: `link` projects to the one `link` field by `&raw mut`, forms no reference to the
+// thread and does nothing else, which is the whole of the `Node` contract.
 unsafe impl intrusive_queue::Node for Thread {
-    fn next(&self) -> Option<core::ptr::NonNull<Self>> {
-        self.next
-    }
-    fn set_next(&mut self, next: Option<core::ptr::NonNull<Self>>) {
-        self.next = next;
+    unsafe fn link(
+        this: core::ptr::NonNull<Self>,
+    ) -> core::ptr::NonNull<intrusive_queue::Link<Self>> {
+        // SAFETY: `this` points to a live `Thread` (the caller's promise under `Node::link`), so
+        // the projection stays inside it, and a field of a non-null pointer is non-null.
+        unsafe { core::ptr::NonNull::new_unchecked(&raw mut (*this.as_ptr()).link) }
     }
 }
 
@@ -747,7 +750,7 @@ impl Thread {
             receiving_capability: false,
             ipc_refused: false,
             being_reaped: false,
-            next: None,
+            link: intrusive_queue::Link::new(),
             own_token: None,
             entry: (0, 0), // a kernel thread; never enters EL0 by this path
             start_args: [0; 4],
@@ -802,7 +805,7 @@ impl Thread {
                 receiving_capability: false,
                 ipc_refused: false,
                 being_reaped: false,
-                next: None,
+                link: intrusive_queue::Link::new(),
                 own_token: None,
                 entry: (0, 0), // a kernel thread; never enters EL0 by this path
                 start_args: [0; 4],
@@ -926,7 +929,7 @@ impl Thread {
                 receiving_capability: false,
                 ipc_refused: false,
                 being_reaped: false,
-                next: None,
+                link: intrusive_queue::Link::new(),
                 own_token: None,
                 entry: (0, 0), // a kernel thread; becomes a user process via exec, not this path
                 start_args: [0; 4],
@@ -973,7 +976,7 @@ impl Thread {
             receiving_capability: false,
             ipc_refused: false,
             being_reaped: false,
-            next: None,
+            link: intrusive_queue::Link::new(),
             own_token: None,
             entry: (0, 0),
             start_args: [0; 4],

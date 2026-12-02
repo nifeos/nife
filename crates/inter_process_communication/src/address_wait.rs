@@ -11,18 +11,22 @@
 //!
 //! ```
 //! use core::ptr::NonNull;
-//! use intrusive_queue::{Node, Unqueued};
+//! use intrusive_queue::{Link, Node, Unqueued};
 //! use inter_process_communication::address_wait::{AddressWaitTable, Key};
 //!
-//! struct Thread { next: Option<NonNull<Thread>>, key: Key }
-//! // SAFETY: plain field storage, which is the whole of the `Node` contract.
+//! struct Thread { link: Link<Thread>, key: Key }
+//! // SAFETY: `link` projects to the `link` field by `&raw mut`, forms no reference and does
+//! // nothing else, which is the whole of the `Node` contract.
 //! unsafe impl Node for Thread {
-//!     fn next(&self) -> Option<NonNull<Self>> { self.next }
-//!     fn set_next(&mut self, next: Option<NonNull<Self>>) { self.next = next; }
+//!     unsafe fn link(this: NonNull<Self>) -> NonNull<Link<Self>> {
+//!         // SAFETY: `this` is a live `Thread` (the caller's promise), and a field of a
+//!         // non-null pointer to a live value is non-null.
+//!         unsafe { NonNull::new_unchecked(&raw mut (*this.as_ptr()).link) }
+//!     }
 //! }
 //!
 //! let word = Key { address_space: 7, virtual_address: 0x1000 };
-//! let mut a = Thread { next: None, key: word };
+//! let mut a = Thread { link: Link::new(), key: word };
 //! // The token's pointer comes from the place itself, and `a` is not named again.
 //! let pointer_a = NonNull::new(&raw mut a).unwrap();
 //! let mut address_waits: AddressWaitTable<Thread, 4> = AddressWaitTable::new();
@@ -168,20 +172,22 @@ impl<T: Node, const BUCKETS: usize> AddressWaitTable<T, BUCKETS> {
 
 #[cfg(test)]
 mod tests {
+    use intrusive_queue::Link;
+
     use super::*;
 
     struct T {
-        next: Option<NonNull<T>>,
+        link: Link<T>,
         key: Key,
     }
 
-    // SAFETY: plain field storage.
+    // SAFETY: `link` projects to the one `link` field by `&raw mut`, forms no reference to the
+    // node and does nothing else, which is the whole of the `Node` contract.
     unsafe impl Node for T {
-        fn next(&self) -> Option<NonNull<Self>> {
-            self.next
-        }
-        fn set_next(&mut self, next: Option<NonNull<Self>>) {
-            self.next = next;
+        unsafe fn link(this: NonNull<Self>) -> NonNull<Link<Self>> {
+            // SAFETY: `this` points to a live `T` (the caller's promise under `Node::link`), so
+            // the projection stays inside it, and a field of a non-null pointer is non-null.
+            unsafe { NonNull::new_unchecked(&raw mut (*this.as_ptr()).link) }
         }
     }
 
@@ -230,7 +236,10 @@ mod tests {
         let a = key(1, 0x1000);
         let b = key(1, 0x1004);
         let c = key(2, 0x1000); // the same address in another space is another address wait
-        let mut threads = [a, b, a, c, a].map(|key| T { next: None, key });
+        let mut threads = [a, b, a, c, a].map(|key| T {
+            link: Link::new(),
+            key,
+        });
         let pointers = element_pointers(&raw mut threads);
         let mut f = OneBucket::new();
         park_all(&mut f, &pointers);
@@ -258,7 +267,10 @@ mod tests {
     #[test]
     fn remove_unlinks_exactly_the_victim() {
         let a = key(1, 0x2000);
-        let mut threads = [a, a, a].map(|key| T { next: None, key });
+        let mut threads = [a, a, a].map(|key| T {
+            link: Link::new(),
+            key,
+        });
         let pointers = element_pointers(&raw mut threads);
         let mut f = OneBucket::new();
         assert!(f.is_empty(), "a new table has no waiter");
