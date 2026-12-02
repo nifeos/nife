@@ -291,7 +291,7 @@ dependencies = [
  "timetable_store",
  "tock-registers",
  "top",
- "universal_serial_bus",
+ "universal_serial_bus_host",
  "uptime",
  "user_mode_runtime",
  "uuid",
@@ -1967,9 +1967,9 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "e6e4313cd5fcd3dad5cafa179702e2b244f760991f45397d14d4ebf38247da75"
 
 [[package]]
-name = "universal_serial_bus"
+name = "universal_serial_bus_host"
 version = "0.1.0"
-source = "git+https://github.com/partsfoundry/universal_serial_bus_host?rev=0fbceff0ce9577cf8beb0b82b0f34360a86a5216#0fbceff0ce9577cf8beb0b82b0f34360a86a5216"
+source = "git+https://github.com/partsfoundry/universal_serial_bus_host?rev=2d89f9ec9d3f2c8667861d38b70679d0340d67fc#2d89f9ec9d3f2c8667861d38b70679d0340d67fc"
 
 [[package]]
 name = "uptime"
