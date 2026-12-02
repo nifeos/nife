@@ -242,7 +242,8 @@ fn spawn_direct(
     } else {
         MODE_VIRTUAL_IO_POLLED
     };
-    let carved = super::virtual_io_grant::carve(d, window, role as u16, DMA_PAGE_FRAMES as usize)?;
+    let carved =
+        super::virtual_io_grant::carve(d, window, role as u16, DMA_PAGE_FRAMES as usize, [0; 4])?;
     let slot_1 = interrupt_or_stand_in(routed, intid, ready);
     crate::sched::spawn(move || {
         let words = carved.words;

@@ -226,7 +226,7 @@ user_mode_runtime::program_entry!(start);
 
 fn start(arg0: u64, arg1: u64, arg2: u64) -> ! {
     // A direct grant's three words are its handoff, and the mode travels in it as the role.
-    let granted = direct::take([arg0, arg1, arg2]);
+    let granted = direct::take([arg0, arg1, arg2], |_| VIRTUAL_IO_ID_INPUT);
     let mode = granted.map_or(arg0, |g| g.role);
     if mode != MODE_RING && mode != MODE_DIRECT {
         die(E_MODE);
@@ -291,8 +291,8 @@ fn bring_up_device() {
     }
     // Check what we are talking to: a keyboard driver that skipped this would happily program a
     // disk's queues. A direct grant's structures carry no device type (virtio-pci keeps it in
-    // configuration space, which the driver is not granted), so there the starter's choice of
-    // function is the check.
+    // configuration space, which the driver is not granted), so there `direct::take` checked the
+    // type the device handoff record names before any register access.
     if !direct::is_direct() && mr(DEVICE_ID) != VIRTUAL_IO_ID_INPUT {
         die(E_DEVICE_ID);
     }

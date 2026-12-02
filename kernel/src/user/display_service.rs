@@ -142,7 +142,8 @@ pub fn start(
 ///
 /// Returns `(report endpoint, the victim frame's physical address)`, or `None` if no GPU is on the
 /// bus. The driver gets the honest driver's world exactly, and no client. The kernel picks the
-/// victim frame, passes it in `arg2`, and never frees it, since a device has been told to read it.
+/// victim frame, passes it (in `arg2` on a mediated grant, in the device handoff record on a direct
+/// one), and never frees it, since a device has been told to read it.
 /// See nifeos/record:notes/framebuffer-contract/kernel-wiring.md.
 pub fn start_backing_escape(driver_image: &'static [u8]) -> Option<(RendezvousId, u64)> {
     let victim = crate::memory::alloc()
@@ -265,15 +266,14 @@ fn wire_driver(
         // `false` when the last driver already gave the line back by leaving: nothing to retire.
         let _retired = crate::sched::retire_interrupt_driver(d.intid, last - 1);
     }
-    // The GPU driver itself, on a function the IOMMU confines, gets the direct grant (milestone
-    // 1202 (direct transports for the other four virtio drivers)). The escape role stays on the
-    // mediated grant: its victim frame rides in `arg2`, which a direct handoff fills, and the IOMMU
-    // refuses its backing on either grant.
-    if role == 0
-        && let Some(d) = crate::pci::find_gpu_device()
+    // Either role, on a function the IOMMU confines, gets the direct grant (milestone 1202
+    // (direct transports for the other four virtio drivers)). A direct handoff fills all three
+    // spawn words, so the escape role's victim frame rides as the first role argument of the
+    // device handoff record instead of in `arg2`.
+    if let Some(d) = crate::pci::find_gpu_device()
         && let Ok(window) = super::virtual_io_grant::choose(&d)
     {
-        return wire_direct_driver(driver_image, &d, &window);
+        return wire_direct_driver(driver_image, &d, &window, role, arg2);
     }
     LAST_GPU_GRANT_DIRECT.store(false, core::sync::atomic::Ordering::Relaxed);
     let GpuDevice {
@@ -347,16 +347,24 @@ pub fn was_last_driver_granted_direct() -> bool {
 /// [`wire_driver`]'s GPU driver on a direct grant of `d`: the function's structure pages, and the
 /// whole DMA run confined by the IOMMU and mapped where the startup page lists it, too long for
 /// [`Mapping`]s and so a spawn-time run. Slot 2 gets a stand-in the driver never uses, and slot 5,
-/// the run the driver maps itself on a mediated grant, stays empty. `None` when
+/// the run the driver maps itself on a mediated grant, stays empty. `role` travels in the handoff
+/// and `argument`, the escape role's victim frame, in the device handoff record. `None` when
 /// [`super::virtual_io_grant::carve_unmapped`] finds no run, the IOMMU refuses the function, or the
 /// line already has a driver.
 fn wire_direct_driver(
     driver_image: &'static [u8],
     d: &crate::pci::PciVirtualIoDevice,
     window: &driver_process_contract::virtual_io::RegisterWindow,
+    role: u64,
+    argument: u64,
 ) -> Option<(RendezvousId, RendezvousId, u64)> {
-    let (direct, dma) =
-        super::virtual_io_grant::carve_unmapped(d, window, 0, DMA_PAGE_FRAMES as usize)?;
+    let (direct, dma) = super::virtual_io_grant::carve_unmapped(
+        d,
+        window,
+        role as u16,
+        DMA_PAGE_FRAMES as usize,
+        [argument, 0, 0, 0],
+    )?;
     let surface = dma + FRAME_BYTES; // page 1 onward: the frames the client also maps
     let interrupt_ep = crate::sched::create_rendezvous();
     // A line that already has a driver is refused (milestone 1065 step 1). The carved run stays

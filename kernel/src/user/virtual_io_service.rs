@@ -145,8 +145,16 @@ pub fn start_net(image: &'static [u8]) -> Option<RendezvousId> {
 
 /// The same net driver over the PCIe transport, behind the IOMMU (§20): the NIC is confined in
 /// hardware to its DMA region and shadow page, `iommu_platform=on`, as the disk is.
+///
+/// It takes the grant the default gives it (`virtual_io_grant::choose`, milestone 1202): direct
+/// where the IOMMU confines the function, mediated otherwise.
 pub fn start_net_pci(image: &'static [u8]) -> Option<RendezvousId> {
     let d = crate::pci::find_net_device()?;
+    if let Ok(window) = super::virtual_io_grant::choose(&d) {
+        PCI_NET_GRANT.store(2, core::sync::atomic::Ordering::Relaxed);
+        return wire_direct(image, &d, &window, ROLE_VIRTUAL_IO_NET);
+    }
+    PCI_NET_GRANT.store(1, core::sync::atomic::Ordering::Relaxed);
     wire(
         image,
         crate::virtual_io::Transport::pci(&d),
@@ -192,7 +200,7 @@ pub fn start_net_server_pci(image: &'static [u8]) -> Option<(RendezvousId, Holdi
         image,
         crate::virtual_io::Transport::pci(&d),
         d.intid,
-        Some(d.rid),
+        Some(&d),
         socket_contract::NO_PORT_GRANT,
     )?;
     Some((report, holding))
@@ -200,7 +208,9 @@ pub fn start_net_server_pci(image: &'static [u8]) -> Option<(RendezvousId, Holdi
 
 /// [`wire`] for the net server: the same confined transport, interrupt, DMA page and report
 /// endpoint, plus a heap budget, extra stack pages, a retransmit timer and a `Stack` endpoint (slot
-/// 4) where clients' socket-contract requests arrive. `listen_grant` goes in `arg2`.
+/// 4) where clients' socket-contract requests arrive. A PCIe function (`pci`) the IOMMU confines is
+/// granted direct ([`NetGrant`]), and `listen_grant` rides in its device handoff record; on a
+/// mediated grant it goes in `arg2`.
 ///
 /// Returns `(report endpoint, stack endpoint, what ends the service)`, or `None` when the IOMMU
 /// refuses to attach the NIC. A caller with no client ignores the stack. See
@@ -209,21 +219,13 @@ fn wire_net_server(
     image: &'static [u8],
     transport: crate::virtual_io::Transport,
     intid: u32,
-    rid: Option<u32>,
+    pci: Option<&crate::pci::PciVirtualIoDevice>,
     listen_grant: u64,
 ) -> Option<(RendezvousId, RendezvousId, Holding)> {
     use crate::capability_object::memory_region_capability;
 
-    // Zeroed so stale RAM cannot look like a valid descriptor to the device before the driver
-    // writes the real ones.
-    let dma = crate::memory::alloc_zeroed()
-        .expect("no DMA frame for the net server")
-        .physical_address();
     // First, so a refused NIC leaves nothing else behind.
-    let Some(vid) = crate::virtual_io::register(transport, dma, FRAME_BYTES, rid) else {
-        crate::memory::free(page_frames::PageFrame::from_physical_address(dma));
-        return None;
-    };
+    let grant = NetGrant::new(transport, pci, listen_grant)?;
 
     // The endpoints come out of a region of their own, or the service cannot be ended: `net_stack`
     // blocks in `receive_capability(STACK)` forever, a `Blocked` thread never reaches the `schedule()` that
@@ -236,8 +238,7 @@ fn wire_net_server(
     // and everything made so far goes back.
     if !super::route_interrupt_or_report(intid, interrupt_ep, "net server") {
         crate::memory_region::destroy(ep_region);
-        crate::virtual_io::unregister(vid);
-        crate::memory::free(page_frames::PageFrame::from_physical_address(dma));
+        grant.give_back();
         return None;
     }
     crate::arch::interrupt_controller::enable(intid);
@@ -260,35 +261,49 @@ fn wire_net_server(
         va: 0,
         phys: 0,
         flags: Flags::user_data(),
-    }; NET_SERVER_STACK_PAGES as usize + 1];
-    maps[0] = Mapping {
-        va: DMA_VA,
-        phys: dma,
-        flags: Flags::user_data(),
-    };
+    }; NET_SERVER_MAPS];
+    let granted = grant.maps();
+    maps[..granted.len()].copy_from_slice(granted);
     for k in 0..NET_SERVER_STACK_PAGES as usize {
         let phys =
             crate::memory_region::retype_page(stack_region).expect("no frame for the net stack");
-        maps[k + 1] = Mapping {
+        maps[granted.len() + k] = Mapping {
             va: USER_STACK_VA - (k as u64 + 1) * FRAME_BYTES,
             phys,
             flags: Flags::user_data(),
         };
     }
+    let map_count = granted.len() + NET_SERVER_STACK_PAGES as usize;
+    // The closure carries copies, not the grant, whose direct form outgrows a spawn closure.
+    let (words, vid) = (grant.words(), grant.mediated());
+    let mut windows = [startup_page_contract::Window {
+        kind: startup_page_contract::WindowKind(0),
+        virtual_address: 0,
+        pages: 1,
+    }; 3];
+    let window_count = grant.windows().len();
+    windows[..window_count].copy_from_slice(grant.windows());
 
     let tid = crate::sched::spawn(move || {
-        // The driver's death gives the slot back (§16, amendment of 2026-10-27).
-        crate::virtual_io::bind_to_current_thread(vid);
+        // The driver's death gives a mediated slot back (§16, amendment of 2026-10-27).
+        if let Some(vid) = vid {
+            crate::virtual_io::bind_to_current_thread(vid);
+        }
+        // Slot 2 on a direct grant is a stand-in that keeps the server's slots where its contract
+        // puts them.
+        let transport = vid.map_or(rendezvous_capability(report, Rights::WRITE), |vid| {
+            virtual_io_capability(vid)
+        });
         run_with_own_space(
             image,
             Spawn {
-                arg0: 0, // net_stack is its own binary; no role selector
-                arg1: dma,
-                arg2: listen_grant, // which ports this stack's clients may listen on, if any
+                arg0: words[0],
+                arg1: words[1],
+                arg2: words[2],
                 grants: &[
                     rendezvous_capability(report, Rights::WRITE), // slot 0: report the acquired address
                     interrupt_capability(intid), // slot 1: WAIT / ACKNOWLEDGE the interrupt
-                    virtual_io_capability(vid),  // slot 2: the confined transport
+                    transport,                   // slot 2: the confined transport
                     memory_region_capability(budget), // slot 3: the heap's budget
                     rendezvous_capability(stack, Rights::READ), // slot 4: serve clients' requests
                     notification_capability(wake, INTERFACE_RIGHTS), // slot 5: bound; arm it, poll it
@@ -297,8 +312,8 @@ fn wire_net_server(
                     // capability)); slot 8, its own address space, `run_with_own_space` adds.
                     rendezvous_capability(stack, Rights::WRITE.union(Rights::GRANT)),
                 ],
-                maps: &maps,
-                windows: &[],
+                maps: &maps[..map_count],
+                windows: &windows[..window_count],
             },
             socket_contract::stack_slots::OWN_ADDRESS_SPACE_SLOT,
         )
@@ -316,6 +331,132 @@ fn wire_net_server(
     held.add_region_after_death(budget);
     held.add_region_after_death(stack_region);
     Some((report, stack, held))
+}
+
+/// Which grant the PCIe NIC's last driver or server was given: 0 before any, 1 mediated, 2 direct.
+static PCI_NET_GRANT: core::sync::atomic::AtomicU8 = core::sync::atomic::AtomicU8::new(0);
+
+/// **Whether the PCIe NIC's last driver or server was granted direct**, or `None` before any
+/// started. The network tests ask it to hold a confining runner to the default (milestone 1202).
+///
+/// Name: provisional, minted 2026-12-02 (UTC) by milestone/1202-shared-direct-transport.
+pub fn pci_net_was_granted_direct() -> Option<bool> {
+    match PCI_NET_GRANT.load(core::sync::atomic::Ordering::Relaxed) {
+        0 => None,
+        grant => Some(grant == 2),
+    }
+}
+
+/// The most pages a net server is mapped beyond its image: a direct grant's, then its stack's.
+const NET_SERVER_MAPS: usize = driver_process_contract::virtual_io::MAXIMUM_REGISTER_PAGES
+    + 1 // its one DMA page
+    + 1 // the device handoff record
+    + NET_SERVER_STACK_PAGES as usize;
+
+/// **How the net server reaches its NIC**: through a `VirtualIo` capability the kernel mediates,
+/// or, on a PCIe function the IOMMU confines, a direct grant (milestone 1202) whose device handoff
+/// record carries the port grant.
+///
+/// Name: provisional, minted 2026-12-02 (UTC) by milestone/1202-shared-direct-transport.
+enum NetGrant {
+    /// The registered transport and its one DMA page.
+    Mediated {
+        vid: u64,
+        dma: u64,
+        maps: [Mapping; 1],
+        listen_grant: u64,
+    },
+    /// The carved grant.
+    Direct(super::virtual_io_grant::Direct),
+}
+
+impl NetGrant {
+    /// Grant `transport` direct when `pci` names a function [`super::virtual_io_grant::choose`]
+    /// grants direct, mediated otherwise. `None` when the IOMMU refuses the function or no frame is
+    /// free.
+    fn new(
+        transport: crate::virtual_io::Transport,
+        pci: Option<&crate::pci::PciVirtualIoDevice>,
+        listen_grant: u64,
+    ) -> Option<NetGrant> {
+        if pci.is_some() {
+            PCI_NET_GRANT.store(1, core::sync::atomic::Ordering::Relaxed);
+        }
+        if let Some(d) = pci
+            && let Ok(window) = super::virtual_io_grant::choose(d)
+        {
+            PCI_NET_GRANT.store(2, core::sync::atomic::Ordering::Relaxed);
+            // Role 0, the net server; the port grant is the record's first role argument.
+            return super::virtual_io_grant::carve(d, &window, 0, 1, [listen_grant, 0, 0, 0])
+                .map(NetGrant::Direct);
+        }
+        // Zeroed so stale RAM cannot look like a valid descriptor to the device before the driver
+        // writes the real ones.
+        let dma = crate::memory::alloc_zeroed()
+            .expect("no DMA frame for the net server")
+            .physical_address();
+        let Some(vid) =
+            crate::virtual_io::register(transport, dma, FRAME_BYTES, pci.map(|d| d.rid))
+        else {
+            crate::memory::free(page_frames::PageFrame::from_physical_address(dma));
+            return None;
+        };
+        let maps = [Mapping {
+            va: DMA_VA,
+            phys: dma,
+            flags: Flags::user_data(),
+        }];
+        Some(NetGrant::Mediated {
+            vid,
+            dma,
+            maps,
+            listen_grant,
+        })
+    }
+
+    /// Undo [`Self::new`] for a server that never starts. A carved region stays the function's, as
+    /// it does across grants.
+    fn give_back(self) {
+        if let NetGrant::Mediated { vid, dma, .. } = self {
+            crate::virtual_io::unregister(vid);
+            crate::memory::free(page_frames::PageFrame::from_physical_address(dma));
+        }
+    }
+
+    /// The registered transport's id on a mediated grant.
+    fn mediated(&self) -> Option<u64> {
+        match self {
+            NetGrant::Mediated { vid, .. } => Some(*vid),
+            NetGrant::Direct(_) => None,
+        }
+    }
+
+    /// The three spawn words: no role selector (net_stack is its own binary), the DMA page and
+    /// the port grant on a mediated grant; the packed handoff on a direct one.
+    fn words(&self) -> [u64; 3] {
+        match self {
+            NetGrant::Mediated {
+                dma, listen_grant, ..
+            } => [0, *dma, *listen_grant],
+            NetGrant::Direct(direct) => direct.words,
+        }
+    }
+
+    /// The grant's pages: the DMA page, or the direct grant's register, DMA and record pages.
+    fn maps(&self) -> &[Mapping] {
+        match self {
+            NetGrant::Mediated { maps, .. } => maps,
+            NetGrant::Direct(direct) => direct.maps(),
+        }
+    }
+
+    /// The startup page's windows: none on a mediated grant.
+    fn windows(&self) -> &[startup_page_contract::Window] {
+        match self {
+            NetGrant::Mediated { .. } => &[],
+            NetGrant::Direct(direct) => &direct.windows,
+        }
+    }
 }
 
 /// The client's budget, in pages: it mints one shared frame and pays for that frame's own page
@@ -385,9 +526,9 @@ fn start_net_stack_with(
     pci: bool,
     listen_grant: u64,
 ) -> Option<(RendezvousId, Holding)> {
-    let (transport, intid, rid) = if pci {
+    let (transport, intid, device) = if pci {
         let d = crate::pci::find_net_device()?;
-        (crate::virtual_io::Transport::pci(&d), d.intid, Some(d.rid))
+        (crate::virtual_io::Transport::pci(&d), d.intid, Some(d))
     } else {
         let dev = crate::virtual_io::find_net_device()?;
         (
@@ -400,7 +541,7 @@ fn start_net_stack_with(
     };
 
     let (net_stack_report, stack, mut held) =
-        wire_net_server(image, transport, intid, rid, listen_grant)?;
+        wire_net_server(image, transport, intid, device.as_ref(), listen_grant)?;
     let cli_report = spawn_stack_client(image, cli_arg, cli_arg1, blob, stack, &mut held);
 
     // net_stack reports its DHCP lease with a blocking `send`; until it is received, net_stack
@@ -674,7 +815,7 @@ fn wire_direct(
     window: &driver_process_contract::virtual_io::RegisterWindow,
     role: u64,
 ) -> Option<RendezvousId> {
-    let direct = super::virtual_io_grant::carve(d, window, role as u16, 1)?;
+    let direct = super::virtual_io_grant::carve(d, window, role as u16, 1, [0; 4])?;
     let interrupt_ep = crate::sched::create_rendezvous();
     // A line that already has a driver is refused (milestone 1065 step 1). The carved region stays
     // the function's, as it does across grants.

@@ -18,7 +18,10 @@
 
 use core::sync::atomic::{AtomicU64, Ordering};
 
-use driver_process_contract::virtual_io::{DATA_PLANE_KIND, HandOff, REGISTER_KIND};
+use driver_process_contract::device_hand_off::{DeviceHandOff, ROLE_ARGUMENT_WORDS};
+use driver_process_contract::virtual_io::{
+    DATA_PLANE_KIND, DEVICE_HAND_OFF_KIND, HandOff, REGISTER_KIND,
+};
 
 // The mmio offsets the drivers read and write (virtio 1.2 section 4.2.2).
 use crate::virtual_io_net_registers::{
@@ -65,8 +68,8 @@ static WORDS: [AtomicU64; 3] = [const { AtomicU64::new(0) }; 3];
 /// Each queue's doorbell, as a virtual address, zero until [`setup_queue`] resolves it.
 static DOORBELLS: [AtomicU64; QUEUES] = [const { AtomicU64::new(0) }; QUEUES];
 
-/// **What a direct grant gives the driver to run**: its role, and its DMA region's physical and
-/// virtual bases.
+/// **What a direct grant gives the driver to run**: its role, its DMA region's physical and
+/// virtual bases, and the role arguments its device handoff record carries.
 ///
 /// Name: provisional, minted 2026-11-11 (UTC) by lane/1062-virtio-direct-transport.
 #[derive(Debug, Clone, Copy)]
@@ -77,17 +80,25 @@ pub struct Granted {
     pub physical_address: u64,
     /// Where the region is mapped.
     pub virtual_address: u64,
+    /// The record's role arguments, in the role's own meaning (the network server's port grant is
+    /// the first).
+    ///
+    /// Name: provisional, minted 2026-12-02 (UTC) by milestone/1202-shared-direct-transport.
+    pub role_arguments: [u64; ROLE_ARGUMENT_WORDS],
 }
 
-/// **Take a direct grant, if this process holds one**: the startup page lists a register window
-/// and a DMA region, and `words` are a handoff whose structures fit the window. `None` for a
-/// process granted mediated, whose startup page lists no register window; a direct grant whose
-/// words do not unpack, or do not fit, panics, because no kernel sends them.
+/// **Take a direct grant, if this process holds one**: the startup page lists a register window,
+/// a DMA region and a device handoff record, `words` are a handoff whose structures fit the
+/// window, and the record names the virtio device type `device_type` gives for the handoff's role
+/// (virtio 1.2 section 5). `None` for a process granted mediated, whose startup page lists no
+/// register window. A direct grant whose words do not unpack or do not fit, or whose record is
+/// missing, refused or names another device, panics before any register access: no kernel sends
+/// one, and a driver that went on would drive a device it does not know.
 ///
 /// Called once, first thing in `_start`, before any register access.
 ///
 /// Name: provisional, minted 2026-11-11 (UTC) by lane/1062-virtio-direct-transport.
-pub fn take(words: [u64; 3]) -> Option<Granted> {
+pub fn take(words: [u64; 3], device_type: impl FnOnce(u64) -> u32) -> Option<Granted> {
     // SAFETY: every spawner maps a startup page at its address, read-only, for the process's
     // life; a process the kernel builds by hand is never this driver.
     let page = unsafe { startup_page_contract::StartupPage::mapped() }?;
@@ -109,6 +120,23 @@ pub fn take(words: [u64; 3]) -> Option<Granted> {
         hand_off.fits(registers.pages),
         "the handoff's structures fit the register window"
     );
+    let record = page
+        .window(DEVICE_HAND_OFF_KIND)
+        .expect("a direct grant lists its device handoff record");
+    // SAFETY: the startup page lists the record's page, and the kernel checks that every listed
+    // window's first page is mapped before the process runs; the starter maps it read-only for
+    // the process's life.
+    let bytes = unsafe {
+        core::slice::from_raw_parts(
+            record.virtual_address as *const u8,
+            moho_abi::layout::PAGE_BYTES as usize,
+        )
+    };
+    let expected = device_type(u64::from(hand_off.role));
+    let record = match DeviceHandOff::parse_for(bytes, expected) {
+        Ok(record) => record,
+        Err(refusal) => panic!("a direct grant's device handoff record is refused: {refusal:?}"),
+    };
     REGISTERS.store(registers.virtual_address, Ordering::Relaxed);
     REGION.store(region.virtual_address, Ordering::Relaxed);
     for (slot, word) in WORDS.iter().zip(words) {
@@ -118,6 +146,7 @@ pub fn take(words: [u64; 3]) -> Option<Granted> {
         role: u64::from(hand_off.role),
         physical_address: hand_off.data_plane_physical_address,
         virtual_address: region.virtual_address,
+        role_arguments: record.role_arguments,
     })
 }
 

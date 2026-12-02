@@ -134,6 +134,13 @@ fn a_userspace_driver_completes_a_dhcp_round_trip_over_virtual_io_net_pci() {
         0x0A00_0200,
         "the DHCP OFFER's yiaddr {yiaddr:#010x} over PCIe is not in QEMU slirp's 10.0.2.0/24",
     );
+    // Milestone 1202 (direct transports for the other four virtio drivers): a NIC the runner's
+    // IOMMU confines is granted direct, its port grant in the device handoff record.
+    assert!(
+        virtual_io_service::pci_net_was_granted_direct() == Some(true)
+            || !crate::iommu::is_active(),
+        "the runner's IOMMU confines the PCI NIC, yet the default granted it mediated",
+    );
 }
 
 /// **The net server: smoltcp running DHCP over the confined NIC** (milestone 30, piece 3). The
@@ -188,6 +195,13 @@ fn the_net_server_acquires_a_dhcp_lease_over_smoltcp_pci() {
         addr & 0xffff_ff00,
         0x0A00_0200,
         "smoltcp's DHCP lease {addr:#010x} over PCIe is not in QEMU slirp's 10.0.2.0/24",
+    );
+    // Milestone 1202 (direct transports for the other four virtio drivers): a NIC the runner's
+    // IOMMU confines is granted direct, its port grant in the device handoff record.
+    assert!(
+        virtual_io_service::pci_net_was_granted_direct() == Some(true)
+            || !crate::iommu::is_active(),
+        "the runner's IOMMU confines the PCI NIC, yet the default granted it mediated",
     );
     net.release_or_fail("a net test's net_stack");
 }
@@ -281,6 +295,13 @@ fn an_accept_nobody_answers_ends_at_the_stacks_bound() {
     assert!(
         waited_milliseconds >= 15_000,
         "the accept was refused after {waited_milliseconds} ms, before net_stack's 15 s bound",
+    );
+    // The LISTEN that preceded the accept needed the port grant, which a direct grant carries in
+    // its device handoff record (milestone 1202), not in a spawn word.
+    assert!(
+        virtual_io_service::pci_net_was_granted_direct() == Some(true)
+            || !crate::iommu::is_active(),
+        "the runner's IOMMU confines the PCI NIC, yet the default granted it mediated",
     );
     net.release_or_fail("a net test's net_stack");
 }

@@ -1,6 +1,8 @@
 //! **Which grant a starter gives a virtio driver, and the direct grant's carve-out.** Mediated:
 //! a `VirtualIo` capability, and the kernel validates every descriptor on `NOTIFY`. Direct: the
-//! function's structure pages and a DMA region the IOMMU confines. See
+//! function's structure pages, a DMA region the IOMMU confines, and a read-only device handoff
+//! record (`driver_process_contract::device_hand_off`, milestone 1202) that names the
+//! device type and carries the role's arguments. See
 //! nifeos/record:design/roadmap/1062-the-device-control-planes-leave-the-kernel.md, "Step 7".
 //!
 //! The default, ruled 2026-11-11 (UTC), lives here: [`choose`] grants direct only when the active
@@ -16,6 +18,7 @@
 //!
 //! Name: provisional, minted 2026-11-11 (UTC) by lane/1062-virtio-direct-starter.
 
+use driver_process_contract::device_hand_off::{DeviceHandOff, ROLE_ARGUMENT_WORDS};
 use driver_process_contract::virtual_io::{
     self as contract, HandOff, RegisterWindow, WindowRefusal,
 };
@@ -32,6 +35,12 @@ const REGISTERS_VA: u64 = moho_abi::layout::PAIR_PAGES
 /// Where a direct driver's DMA region starts. The driver reads it from the startup page.
 const DMA_VA: u64 = moho_abi::layout::PAIR_PAGES
     .page(0x0000_0000_0200_0000)
+    .start();
+
+/// Where a direct driver's device handoff record sits, one read-only page past the largest DMA
+/// region a starter grants (the GPU's). The driver reads it from the startup page.
+const HAND_OFF_VA: u64 = moho_abi::layout::PAIR_PAGES
+    .page(0x0000_0000_0300_0000)
     .start();
 
 /// The most DMA pages a direct grant carries, so the mappings fit a fixed array.
@@ -51,12 +60,21 @@ const RESET_POLLS: u32 = 100_000;
 /// How many functions [`carve`] remembers a region for: more than any runner attaches.
 const MAXIMUM_CARVED_FUNCTIONS: usize = 8;
 
-/// **Each function's DMA region**, by requester id, with its page count. `iommu::confine` runs
-/// once per function per boot (a second attach leaks the first domain's tables), so a function
-/// granted direct again gets its first region back, reset and zeroed.
-static CARVED: InterruptSafeMutualExclusionLock<
-    [Option<(u32, u64, usize)>; MAXIMUM_CARVED_FUNCTIONS],
-> = InterruptSafeMutualExclusionLock::new(rank::VIRTUAL_IO, [None; MAXIMUM_CARVED_FUNCTIONS]);
+/// **One function's carve-out**, kept for the boot: its requester id, its DMA region and the
+/// region's page count, and the frame that holds its device handoff record.
+#[derive(Clone, Copy)]
+struct Carved {
+    rid: u32,
+    dma: u64,
+    pages: usize,
+    record: u64,
+}
+
+/// **Each function's DMA region and record frame**, by requester id. `iommu::confine` runs once
+/// per function per boot (a second attach leaks the first domain's tables), so a function granted
+/// direct again gets its first region back, reset and zeroed, and its record frame rewritten.
+static CARVED: InterruptSafeMutualExclusionLock<[Option<Carved>; MAXIMUM_CARVED_FUNCTIONS]> =
+    InterruptSafeMutualExclusionLock::new(rank::VIRTUAL_IO, [None; MAXIMUM_CARVED_FUNCTIONS]);
 
 /// **Why a function gets the mediated grant.**
 ///
@@ -121,17 +139,17 @@ pub(crate) fn choose(d: &PciVirtualIoDevice) -> Result<RegisterWindow, Mediated>
 /// Name: provisional, minted 2026-11-11 (UTC) by lane/1062-virtio-direct-starter.
 #[derive(Clone, Copy)]
 pub(crate) struct Direct {
-    maps: [Mapping; contract::MAXIMUM_REGISTER_PAGES + MAXIMUM_DATA_PLANE_PAGES],
+    maps: [Mapping; contract::MAXIMUM_REGISTER_PAGES + MAXIMUM_DATA_PLANE_PAGES + 1],
     count: usize,
-    /// The register window, then the DMA region.
-    pub windows: [startup_page_contract::Window; 2],
+    /// The register window, the DMA region, then the device handoff record.
+    pub windows: [startup_page_contract::Window; 3],
     /// The spawn words, [`HandOff::pack`]'s, the DMA region's physical base among them.
     pub words: [u64; 3],
 }
 
 impl Direct {
     /// Every page the driver is mapped beyond its image: the register pages, device memory, then
-    /// the DMA region, normal memory.
+    /// the DMA region, normal memory, then the device handoff record, read-only.
     ///
     /// Name: provisional, minted 2026-11-11 (UTC) by lane/1062-virtio-direct-starter.
     pub(crate) fn maps(&self) -> &[Mapping] {
@@ -141,8 +159,10 @@ impl Direct {
 
 /// **Carve out a direct grant of `d`** for a driver that runs `role`, with `pages` pages of DMA,
 /// in the step 7 order: confine the function to a zeroed region before any queue exists, map the
-/// window's pages and nothing else of its BARs, and pack the handoff. `None` when no contiguous run
-/// of `pages` is free, or when the IOMMU refuses to attach the function. The region is never returned to the allocator, because the domain maps it
+/// window's pages and nothing else of its BARs, pack the handoff, and write the device handoff
+/// record (`d`'s device type and `role_arguments`) on a page the driver maps read-only. `None`
+/// when no contiguous run of `pages` or no record frame is free, or when the IOMMU refuses to
+/// attach the function. The region is never returned to the allocator, because the domain maps it
 /// for as long as the function lives; a function granted again gets the same region, after
 /// [`reset`] has stopped the device and the region is zeroed.
 ///
@@ -152,12 +172,13 @@ pub(crate) fn carve(
     window: &RegisterWindow,
     role: u16,
     pages: usize,
+    role_arguments: [u64; ROLE_ARGUMENT_WORDS],
 ) -> Option<Direct> {
     assert!(
         (1..=MAXIMUM_DATA_PLANE_PAGES).contains(&pages),
         "a direct grant of {pages} DMA pages"
     );
-    carve_region(d, window, role, pages, true).map(|(direct, _)| direct)
+    carve_region(d, window, role, pages, role_arguments, true).map(|(direct, _)| direct)
 }
 
 /// **[`carve`] for a region too long for [`Mapping`]s**: a direct grant whose `pages` DMA pages
@@ -172,9 +193,10 @@ pub(crate) fn carve_unmapped(
     window: &RegisterWindow,
     role: u16,
     pages: usize,
+    role_arguments: [u64; ROLE_ARGUMENT_WORDS],
 ) -> Option<(Direct, u64)> {
     assert!(pages >= 1, "a direct grant of no DMA pages");
-    carve_region(d, window, role, pages, false)
+    carve_region(d, window, role, pages, role_arguments, false)
 }
 
 /// The body of [`carve`] and [`carve_unmapped`]: `mapped` says whether the region's pages go in
@@ -184,63 +206,26 @@ fn carve_region(
     window: &RegisterWindow,
     role: u16,
     pages: usize,
+    role_arguments: [u64; ROLE_ARGUMENT_WORDS],
     mapped: bool,
 ) -> Option<(Direct, u64)> {
-    let carved = CARVED
-        .lock()
-        .iter()
-        .flatten()
-        .find(|(rid, ..)| *rid == d.rid)
-        .copied();
-    let dma = match carved {
-        Some((_, dma, carved_pages)) if pages <= carved_pages => {
-            reset(d);
-            // SAFETY: `dma` is this function's region of `carved_pages` frames, which no other
-            // owner holds, and the reset has stopped the device writing it.
-            unsafe {
-                core::ptr::write_bytes(
-                    mmu::phys_to_virt(dma) as *mut u8,
-                    0,
-                    carved_pages * FRAME_BYTES as usize,
-                );
-            }
-            dma
-        }
-        _ => {
-            let dma = crate::memory::alloc_contiguous_zeroed(pages)?.physical_address();
-            let confined = crate::iommu::confine(
-                d.rid,
-                &[page_tables::domain::DirectMemoryAccessRegion {
-                    base: dma,
-                    size: pages as u64 * FRAME_BYTES,
-                    writable: true,
-                }],
-            );
-            if confined.is_err() {
-                // The device stays blocked, and the region goes back: no domain maps it.
-                for k in 0..pages as u64 {
-                    crate::memory::free(page_frames::PageFrame::from_physical_address(
-                        dma + k * FRAME_BYTES,
-                    ));
-                }
-                return None;
-            }
-            let mut table = CARVED.lock();
-            let slot = table
-                .iter()
-                .position(|c| c.is_some_and(|(rid, ..)| rid == d.rid))
-                .or_else(|| table.iter().position(Option::is_none));
-            if let Some(slot) = slot {
-                table[slot] = Some((d.rid, dma, pages));
-            }
-            dma
-        }
+    let Carved { dma, record, .. } = region(d, pages)?;
+    // SAFETY: `record` is this function's record frame, which only this module writes and the
+    // driver maps read-only.
+    let page = unsafe {
+        core::slice::from_raw_parts_mut(mmu::phys_to_virt(record) as *mut u8, FRAME_BYTES as usize)
     };
+    page.fill(0);
+    DeviceHandOff {
+        device_type: d.device_type,
+        role_arguments,
+    }
+    .write(page);
     let mut maps = [Mapping {
         va: 0,
         phys: 0,
         flags: Flags::user_data(),
-    }; contract::MAXIMUM_REGISTER_PAGES + MAXIMUM_DATA_PLANE_PAGES];
+    }; contract::MAXIMUM_REGISTER_PAGES + MAXIMUM_DATA_PLANE_PAGES + 1];
     let registers = window.pages();
     for (n, page) in registers.iter().enumerate() {
         maps[n] = Mapping {
@@ -257,6 +242,11 @@ fn carve_region(
             flags: Flags::user_data(),
         };
     }
+    maps[registers.len() + mapped_pages] = Mapping {
+        va: HAND_OFF_VA,
+        phys: record,
+        flags: Flags::user_read_only_data(),
+    };
     let handoff = HandOff {
         common: window.common,
         notify: window.notify,
@@ -270,7 +260,7 @@ fn carve_region(
     };
     let direct = Direct {
         maps,
-        count: registers.len() + mapped_pages,
+        count: registers.len() + mapped_pages + 1,
         windows: [
             startup_page_contract::Window {
                 kind: contract::REGISTER_KIND,
@@ -282,10 +272,83 @@ fn carve_region(
                 virtual_address: DMA_VA,
                 pages: pages as u32,
             },
+            startup_page_contract::Window {
+                kind: contract::DEVICE_HAND_OFF_KIND,
+                virtual_address: HAND_OFF_VA,
+                pages: 1,
+            },
         ],
         words: handoff.pack(),
     };
     Some((direct, dma))
+}
+
+/// **`d`'s DMA region of at least `pages` pages and its record frame**: the ones carved for it
+/// earlier this boot, after [`reset`] and with the region zeroed, or a new zeroed region the IOMMU
+/// confines `d` to and a new record frame. `None` when no contiguous run of `pages` or no frame is
+/// free, or when the IOMMU refuses to attach the function.
+fn region(d: &PciVirtualIoDevice, pages: usize) -> Option<Carved> {
+    let carved = CARVED
+        .lock()
+        .iter()
+        .flatten()
+        .find(|c| c.rid == d.rid)
+        .copied();
+    if let Some(c) = carved.filter(|c| pages <= c.pages) {
+        reset(d);
+        // SAFETY: `c.dma` is this function's region of `c.pages` frames, which no other owner
+        // holds, and the reset has stopped the device writing it.
+        unsafe {
+            core::ptr::write_bytes(
+                mmu::phys_to_virt(c.dma) as *mut u8,
+                0,
+                c.pages * FRAME_BYTES as usize,
+            );
+        }
+        return Some(c);
+    }
+    let record = crate::memory::alloc_zeroed()?.physical_address();
+    let free = |base: u64, n: usize| {
+        for k in 0..n as u64 {
+            crate::memory::free(page_frames::PageFrame::from_physical_address(
+                base + k * FRAME_BYTES,
+            ));
+        }
+    };
+    let Some(dma) = crate::memory::alloc_contiguous_zeroed(pages).map(|f| f.physical_address())
+    else {
+        free(record, 1);
+        return None;
+    };
+    let confined = crate::iommu::confine(
+        d.rid,
+        &[page_tables::domain::DirectMemoryAccessRegion {
+            base: dma,
+            size: pages as u64 * FRAME_BYTES,
+            writable: true,
+        }],
+    );
+    if confined.is_err() {
+        // The device stays blocked, and the frames go back: no domain maps them.
+        free(dma, pages);
+        free(record, 1);
+        return None;
+    }
+    let c = Carved {
+        rid: d.rid,
+        dma,
+        pages,
+        record,
+    };
+    let mut table = CARVED.lock();
+    let slot = table
+        .iter()
+        .position(|e| e.is_some_and(|e| e.rid == d.rid))
+        .or_else(|| table.iter().position(Option::is_none));
+    if let Some(slot) = slot {
+        table[slot] = Some(c);
+    }
+    Some(c)
 }
 
 /// **Reset `d`** before its region goes to a new driver: write zero to the device status and wait
@@ -353,8 +416,9 @@ mod tests {
 
     /// **The carve-out maps the window and the region and nothing else**, on the machine's PCI
     /// disk: every register mapping is a page of a structure the capability list names, the DMA
-    /// mappings are the region, the windows list exactly them, and the handoff unpacks to the
-    /// window's offsets and the region's base.
+    /// mappings are the region, the record is one read-only page that reads back as the disk's,
+    /// the windows list exactly them, and the handoff unpacks to the window's offsets and the
+    /// region's base.
     #[test_case]
     fn a_direct_grant_maps_the_structure_pages_and_its_region_only() {
         let Some(d) = crate::pci::find_block_device() else {
@@ -369,10 +433,11 @@ mod tests {
                 panic!("the runners' PCI disk is confined, yet the starter chose mediated: {why:?}")
             }
         };
-        let direct = carve(&d, &window, 3, 2).expect("two pages for the DMA region");
+        let arguments = [7, 0, 0, u64::MAX];
+        let direct = carve(&d, &window, 3, 2, arguments).expect("two pages for the DMA region");
         let maps = direct.maps();
         let registers = window.pages().len();
-        assert_eq!(maps.len(), registers + 2);
+        assert_eq!(maps.len(), registers + 3);
         for (n, page) in window.pages().iter().enumerate() {
             assert_eq!(maps[n].va, REGISTERS_VA + n as u64 * FRAME_BYTES);
             assert_eq!(
@@ -383,6 +448,34 @@ mod tests {
         assert_eq!(maps[registers + 1].va, DMA_VA + FRAME_BYTES);
         assert_eq!(direct.windows[0].pages as usize, registers);
         assert_eq!(direct.windows[1].pages, 2);
+
+        // The device handoff record: one page past the region, read-only, listed third.
+        let record = maps[registers + 2];
+        assert_eq!(record.va, HAND_OFF_VA);
+        assert!(record.flags == Flags::user_read_only_data());
+        assert_eq!(
+            direct.windows[2],
+            startup_page_contract::Window {
+                kind: contract::DEVICE_HAND_OFF_KIND,
+                virtual_address: HAND_OFF_VA,
+                pages: 1,
+            }
+        );
+        // SAFETY: `record.phys` is the record frame `carve` just wrote, which nothing else writes.
+        let bytes = unsafe {
+            core::slice::from_raw_parts(
+                mmu::phys_to_virt(record.phys) as *const u8,
+                FRAME_BYTES as usize,
+            )
+        };
+        let block = 2; // virtio 1.2 section 5
+        assert_eq!(
+            DeviceHandOff::parse_for(bytes, block),
+            Ok(DeviceHandOff {
+                device_type: block,
+                role_arguments: arguments,
+            })
+        );
 
         let h = HandOff::unpack(direct.words).expect("the handoff a starter packs unpacks");
         assert_eq!(

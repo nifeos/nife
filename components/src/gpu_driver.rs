@@ -310,7 +310,8 @@ fn initialize(direct_memory_access_phys: u64) -> (u32, u32) {
         die(E_NOT_VIRTUAL_IO); // not "virt": we are not talking to a virtio device at all
     }
     // A direct grant's structures carry no device type (virtio-pci keeps it in configuration space,
-    // which the driver is not granted), so there the starter's choice of function is the check.
+    // which the driver is not granted), so there `direct::take` checked the type the device
+    // handoff record names before any register access.
     if !direct::is_direct() && mr(DEVICE_ID) != VIRTUAL_IO_ID_GPU {
         die(E_NOT_GPU); // the kernel handed us something that is not a GPU
     }
@@ -451,7 +452,8 @@ fn surface_pixel(i: usize) -> u32 {
 
 /// Attack this driver's own confinement: bring the device up honestly, then attach `victim`, a
 /// frame the kernel left out of this device's IOMMU domain, as the resource's backing, and report
-/// the device's response code. `direct_memory_access_phys` is the region's physical base.
+/// the device's response code. `direct_memory_access_phys` is the region's physical base. Runs on
+/// either grant; on a direct one the IOMMU is the only barrier there is.
 ///
 /// A virtio-gpu's backing addresses ride in a command payload the kernel does not parse (§18 (the
 /// PCIe transport: the seam in the kernel) keeps device knowledge out of the transport), so the
@@ -493,7 +495,7 @@ user_mode_runtime::program_entry!(start);
 
 fn start(arg0: u64, arg1: u64, arg2: u64) -> ! {
     // A direct grant's three words are its handoff, and the role travels in it.
-    let granted = direct::take([arg0, arg1, arg2]);
+    let granted = direct::take([arg0, arg1, arg2], |_| VIRTUAL_IO_ID_GPU);
     let role = granted.map_or(arg0, |g| g.role);
     // **The DMA region is ours to place** (milestone 108): one `PageFrame` capability naming the
     // whole [`DMA_PAGE_FRAMES`]-page run (DECISIONS §102), mapped read/write out of our own budget
@@ -529,7 +531,10 @@ fn start(arg0: u64, arg1: u64, arg2: u64) -> ! {
     // differs from the honest driver by one field, and sharing the bring-up is what makes it a fair
     // test rather than a different program that fails for its own reasons.
     if role == ROLE_BACKING_ESCAPE {
-        run_backing_escape(direct_memory_access_phys, arg2);
+        // A mediated grant's third word is the victim; a direct grant's handoff fills all three,
+        // and the device handoff record carries it instead.
+        let victim = granted.map_or(arg2, |g| g.role_arguments[0]);
+        run_backing_escape(direct_memory_access_phys, victim);
     }
 
     let (dw, dh) = initialize(direct_memory_access_phys);
