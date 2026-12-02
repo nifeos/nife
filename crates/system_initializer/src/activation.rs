@@ -737,7 +737,7 @@ struct EditContext<'a> {
     /// reply's third follower and the name after it; [`Ask::NONE`] when the refusal names no ask.
     ask: &'a core::cell::Cell<Ask>,
     /// **Where the next generation is written**, or the one a rollback returns to is read: the
-    /// image pool, at [`NEXT_GENERATION_VIRTUAL_ADDRESS`] (milestone 1009).
+    /// image pool, at [`NEXT_GENERATION_VIRTUAL_ADDRESS`] (milestone 1009 (a generation of the installed-programs table grows past one page)).
     next: Carving,
 }
 

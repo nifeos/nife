@@ -119,7 +119,7 @@ pub const JOBS_BUDGET_PAGES: u64 = program_table::JOB_POOL_PAGES;
 /// path or installed is staged and built: the largest image twice (the child's pages, and the copy
 /// §219 (how the shell names an installed program to the spawner) has us hash), a `std` heap, and
 /// two generations of the installed-programs table at their bound (the live one an image is
-/// vouched against, and the next one an install writes beside it; milestone 1009).
+/// vouched against, and the next one an install writes beside it; milestone 1009 (a generation of the installed-programs table grows past one page)).
 ///
 /// # BUGS
 ///
