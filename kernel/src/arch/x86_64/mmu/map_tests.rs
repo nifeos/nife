@@ -257,6 +257,70 @@ impl core::fmt::Write for Line {
     }
 }
 
+/// **A loader module past the direct map is dropped, not recorded.** The loader may put the
+/// initial ramdisk or the boot file anywhere in RAM; one at or past 2 TiB has no direct-map
+/// address, so a recorded one would become a fine-map claim nothing can map, which panics.
+/// `bring_up_memory` records and reserves exactly what `machine::reachable_loader_modules` keeps,
+/// so a module this drops is one nothing records, reserves or reads. The cases are a module past
+/// the bound, one straddling it by a page, one whose size wraps, one ending on the bound exactly
+/// (kept), and each module refused while the other is kept. Each refusal prints its line.
+#[test_case]
+fn a_loader_module_past_the_direct_map_is_dropped() {
+    use machine_discovery::x86_64::Module;
+
+    use super::super::machine::reachable_loader_modules;
+
+    let module = |addr: u64, size: u64| Module {
+        addr,
+        size,
+        cmdline: 0,
+    };
+    let inside = module(DIRECT_MAP_BYTES - 0x10_0000, 0x10_0000);
+    for (past, why) in [
+        (
+            module(DIRECT_MAP_BYTES, 0x10_0000),
+            "at the direct map's end",
+        ),
+        (
+            module(DIRECT_MAP_BYTES - 0x1000, 0x2000),
+            "straddling the direct map's end",
+        ),
+        (module(0x100_0000, u64::MAX), "whose size wraps"),
+    ] {
+        let kept = reachable_loader_modules(Some(past), Some(inside));
+        assert!(kept.initial_ramdisk.is_none(), "a ramdisk {why} was kept");
+        assert_eq!(
+            kept.boot_file,
+            Some(inside),
+            "a reachable boot file was dropped"
+        );
+        let kept = reachable_loader_modules(Some(inside), Some(past));
+        assert!(kept.boot_file.is_none(), "a boot file {why} was kept");
+        assert_eq!(
+            kept.initial_ramdisk,
+            Some(inside),
+            "a reachable ramdisk was dropped"
+        );
+    }
+    let kept = reachable_loader_modules(None, None);
+    assert!(kept.initial_ramdisk.is_none() && kept.boot_file.is_none());
+}
+
+/// **A screen the boot map cannot reach is left out**, so the console never writes through an
+/// address nothing maps. `attach_screen` returns no screen when this refuses. A screen
+/// ending on the boot map's 4 GiB is kept; one past it, one straddling it and one whose span wraps
+/// are refused.
+#[test_case]
+fn a_screen_past_the_boot_map_is_left_out() {
+    use super::super::machine::screen_is_reachable;
+
+    const FOUR_GIBIBYTES: u64 = 0x1_0000_0000;
+    assert!(screen_is_reachable(FOUR_GIBIBYTES - 0x80_0000, 0x80_0000));
+    assert!(!screen_is_reachable(FOUR_GIBIBYTES, 0x80_0000));
+    assert!(!screen_is_reachable(FOUR_GIBIBYTES - 0x1000, 0x2000));
+    assert!(!screen_is_reachable(0xc000_0000, u64::MAX));
+}
+
 /// **The second clip path**: the claims stop a firmware map whose spans chain past the direct
 /// map's end at that end, and xenon's map, far below it, keeps its own ceiling.
 #[test_case]
