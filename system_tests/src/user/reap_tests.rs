@@ -111,7 +111,7 @@ fn handle_of(slot: u64) -> u64 {
         crate::capability_object::occupied_key(table, slot)
     })
     .flatten()
-    .map_or(slot, capability_table::Key::bits)
+    .map_or(slot, |key| key.bits())
 }
 
 /// **The supervisor cannot construct anything, audited slot by slot.**
