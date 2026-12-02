@@ -6,7 +6,7 @@
 //! `art/bench/xenon-2026-09-05-first-light.jpg`: 33 of the 38 entries the machine reports, every
 //! one the photograph shows.
 
-use super::{LOCAL_APIC_PHYS, firmware_fill_ceiling};
+use super::{DIRECT_MAP_BYTES, LOCAL_APIC_PHYS, firmware_fill_ceiling, reservation_ceiling};
 
 /// xenon's memory map: `(start, end, usable)`, physical, in the order the firmware wrote it.
 /// **Not sorted**, and that is faithful rather than sloppy: the low `0xa0000..0x100000`
@@ -255,4 +255,37 @@ impl core::fmt::Write for Line {
         self.len = end;
         Ok(())
     }
+}
+
+/// **The second clip path**: a firmware map whose spans chain past the direct map's end is
+/// claimed only up to that end, and xenon's map, far below it, keeps its own ceiling.
+#[test_case]
+fn the_reservation_ceiling_stops_at_the_direct_map() {
+    const GIBIBYTE: u64 = 1 << 30;
+    let past = [
+        (0x0, 0xa_0000, true),
+        (0xa_0000, 0x10_0000, false),
+        (0x10_0000, 4 * GIBIBYTE, true),
+        (4 * GIBIBYTE, DIRECT_MAP_BYTES + 64 * GIBIBYTE, false),
+    ];
+    assert_eq!(ceiling(&past), DIRECT_MAP_BYTES + 64 * GIBIBYTE);
+    let clipped = reservation_ceiling(|span| {
+        for &(start, end, _) in &past {
+            span(start, end);
+        }
+    });
+    assert_eq!(
+        clipped, DIRECT_MAP_BYTES,
+        "the ceiling runs past the direct map"
+    );
+    let xenon = reservation_ceiling(|span| {
+        for &(start, end, _) in XENON {
+            span(start, end);
+        }
+    });
+    assert_eq!(
+        xenon,
+        ceiling(XENON),
+        "a map inside the direct map is not cut"
+    );
 }

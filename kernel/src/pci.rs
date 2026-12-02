@@ -1650,6 +1650,37 @@ mod tests {
     #[cfg(target_arch = "x86_64")]
     use super::*;
 
+    /// **The third clip path**: a BAR that ends past the direct map is refused, to be moved into
+    /// the kernel's window, before anything maps it. Both cases return at the bound's check, so
+    /// the test maps nothing.
+    #[cfg(target_arch = "x86_64")]
+    #[test_case]
+    fn a_bar_past_the_direct_map_is_refused() {
+        let nowhere = BusDeviceFunction {
+            bus: 0xff,
+            device: 0x1f,
+            function: 7,
+        };
+        let past = pci_configuration_space::Bar {
+            base_physical_address: mmu::DIRECT_MAP_BYTES,
+            size_bytes: 0x1000,
+            is_64_bit: true,
+        };
+        assert!(
+            !adopt(nowhere, 0, &past),
+            "a BAR wholly past the map was adopted"
+        );
+        let straddling = pci_configuration_space::Bar {
+            base_physical_address: mmu::DIRECT_MAP_BYTES - 0x1000,
+            size_bytes: 0x2000,
+            is_64_bit: true,
+        };
+        assert!(
+            !adopt(nowhere, 0, &straddling),
+            "a BAR across the map's end was adopted"
+        );
+    }
+
     /// The discovered PCIe windows are the machine's own, and on QEMU `virt` they equal the old
     /// `PCI_ECAM_BASE` and `PCI_BAR_BASE` constants. A fresh parse of the live DTB must agree with
     /// what `memory::initialize` recorded. The JH7110's answer (no generic-ECAM node, no window) is

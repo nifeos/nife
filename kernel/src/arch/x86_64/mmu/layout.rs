@@ -2,8 +2,10 @@
 //! its two translations, the thread-stack area, and the fixed physical addresses of the devices
 //! every PC has.
 //!
-//! The kernel half takes OpenBSD's amd64 shape (`sys/arch/amd64/include/pmap.h` 1.95 and
-//! `vmparam.h` 1.27). [`KERNEL_HALF`] lists every region from the top down: the image at slot 511
+//! The kernel half follows OpenBSD amd64's order (`sys/arch/amd64/include/pmap.h` 1.95 and
+//! `vmparam.h` 1.27): the image in the last slot, a direct-map window drawn below it, and kernel
+//! space from slot 256. OpenBSD's window is 35 slots directly under the image, with no guard
+//! slots; the guards and the 131-slot window are nife's own. [`KERNEL_HALF`] lists every region from the top down: the image at slot 511
 //! (`L4_SLOT_KERNBASE`), a guard at 510, the direct-map window at 379 to 509, a guard at 378,
 //! nothing at 258 to 377, a guard at 257 and the stacks at 256 (`L4_SLOT_KERN`). The assertions
 //! under it hold four rules at build time: every region is canonical and in the kernel half, no two
@@ -229,12 +231,18 @@ pub fn phys_to_virt(pa: u64) -> u64 {
 /// `memory::image_start` hands this a linker symbol, and `sched`/`kmem` hand it pointers that came
 /// out of [`phys_to_virt`].
 ///
-/// It is the exact inverse of [`phys_to_virt`] over the direct map.
+/// It is the exact inverse of [`phys_to_virt`] over the direct map. **Not for any other kernel
+/// address**: below the direct map's base, such as a thread stack's, the subtraction wraps to a
+/// meaningless physical address, which a debug build refuses.
 #[inline(always)]
 pub fn virt_to_phys(va: u64) -> u64 {
     if va >= KERNEL_VA_BASE {
         va - KERNEL_VA_BASE
     } else {
+        debug_assert!(
+            va >= direct_map_base(),
+            "virt_to_phys({va:#x}) lies below the direct map"
+        );
         va - direct_map_base()
     }
 }

@@ -509,4 +509,16 @@ mod tests {
         assert_eq!(control(nmi_now, true), TCO_TMR_HALT);
         assert_eq!(control(nmi_now | tco_lock, false), 0);
     }
+
+    /// **The fourth clip path**: a register past the direct map is `Unmappable`, refused before
+    /// the mapper sees it, so the test maps nothing.
+    #[test_case]
+    fn a_register_past_the_direct_map_is_unmappable() {
+        for phys in [mmu::DIRECT_MAP_BYTES, mmu::DIRECT_MAP_BYTES + 0x4c] {
+            assert!(
+                matches!(map(phys), Err(Absent::Unmappable { phys: p }) if p == phys),
+                "{phys:#x} past the direct map was not refused"
+            );
+        }
+    }
 }
