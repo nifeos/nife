@@ -286,13 +286,16 @@ fn the_reserved_address_wait_forms_and_foreign_words_are_refused() {
         moho_abi::address_space::ADDRESS_WAIT,
         moho_abi::address_space::ADDRESS_WAKE,
     ] {
+        // Asked of a capability without READ: the flags are judged first, so an admitted form gets
+        // the next check's `NotPermitted`. Through `reader` it would get the last check's
+        // `InvalidArgument`, which reads the same as a refused form.
         for (flags, what) in [
             (WIDTH_32_BITS, "a shared address wait"),
             (PRIVATE | WIDTH_64_BITS, "a 64-bit address wait"),
             (good | 1 << 8, "an unknown flag"),
         ] {
             assert_eq!(
-                call(reader, method, VA, flags, 0),
+                call(writer, method, VA, flags, 0),
                 Err(Error::InvalidArgument),
                 "method {method}: {what} was not refused as a form this kernel does not answer",
             );

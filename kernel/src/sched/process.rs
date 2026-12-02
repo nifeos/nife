@@ -592,6 +592,26 @@ pub fn process_threads_started(pid: ProcessId) -> Option<u32> {
     process_of(sched, pid).map(|p| p.started)
 }
 
+/// **Is every member of `pid` blocked and off its core?** For a test that must end a process while
+/// its threads sleep. False for a name that no longer resolves and for a process with no member.
+///
+/// Name: provisional, lane/weekly-sweep-2026-11-30 (#4403), 2026-12-02 (UTC).
+#[cfg(feature = "system_tests")]
+pub fn is_process_asleep(pid: ProcessId) -> bool {
+    let mut guard = IPC_TABLES.lock();
+    let Some(sched) = guard.as_mut() else {
+        return false;
+    };
+    let members = process_of(sched, pid).map_or(0, |p| p.members);
+    let asleep = sched
+        .threads
+        .iter_mut()
+        .filter(|t| t.process == Some(pid) && t.handshake.state == State::Blocked)
+        .filter(|t| !t.handshake.on_cpu && !t.handshake.wake_pending)
+        .count();
+    members != 0 && asleep == members as usize
+}
+
 /// **Strand a member for a test**: `pid` ended and `tid` killed while `tid` stays parked, which is
 /// what a member mid-way into blocking when its process ended looks like once its switch-out is
 /// done. The race cannot be staged on demand; this stages its outcome for [`reap_corpses`].
