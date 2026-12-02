@@ -496,5 +496,5 @@ fn missing_and_doubled_properties() {
         sources: None,
         ..Machine::default()
     };
-    assert_eq!(no_sources.accepted().platform_controller, None);
+    assert_eq!(no_sources.refused(), Refusal::Incomplete);
 }

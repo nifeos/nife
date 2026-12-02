@@ -155,7 +155,7 @@ pub fn enable(intid: u32) {
 
 /// **Arm `intid` at the boot hart**: the console UART's line and the virtio devices' at boot, which
 /// the boot-hart lottery pins there (nifeos/record:notes/harts-and-pes.md). Arms again if the
-/// source was already armed elsewhere.
+/// source was already armed elsewhere. Nothing to do for a message vector, which is already on.
 ///
 /// Name: provisional, minted 2026-12-02 (UTC) by milestone/1065-riscv64-aia.
 pub(crate) fn enable_at_boot_hart(intid: u32) {
@@ -198,7 +198,7 @@ static MSI_GRANTS: crate::sync::InterruptSafeMutualExclusionLock<
 /// The route table's bound: an identity at or past it cannot be routed to a driver.
 ///
 /// Name: provisional, minted 2026-12-02 (UTC) by milestone/1065-riscv64-aia.
-pub(super) const ROUTABLE_IDENTITIES: u32 = 256;
+pub(super) const ROUTABLE_IDENTITIES: u32 = crate::sched::MAXIMUM_INTID as u32;
 
 /// One bit per APLIC source, set once [`enable_identity`] has pointed the source at a hart.
 static APLIC_ARMED: [AtomicU64; 16] = [const { AtomicU64::new(0) }; 16];
@@ -220,15 +220,16 @@ fn next_interrupt_hart() -> usize {
 /// **`enable` under the AIA.** A message-signaled identity needs nothing: its enable bit is on in
 /// every interrupt file, and its device sends again when it has more to say. A wired source is
 /// pointed at a hart the first time, at `hart` or else the next online one, with its own number as
-/// its identity; after that the call is its driver's ACKNOWLEDGE, which re-pends the source in
-/// case its line is still high (`drivers::aplic::retrigger`). An `hart` names one to arm at again.
+/// its identity; after that the call is its driver's ACKNOWLEDGE, which re-pends the source in case
+/// its line is still high (`drivers::aplic::retrigger`). A `hart` that is `Some` arms it there
+/// again.
 fn enable_identity(intid: u32, hart: Option<usize>) {
     if intid == 0 || intid > APLIC_SOURCES.load(Ordering::Relaxed) {
         return;
     }
-    if intid > AIA_IDENTITIES.load(Ordering::Relaxed) {
+    if intid > AIA_IDENTITIES.load(Ordering::Relaxed) || intid >= ROUTABLE_IDENTITIES {
         crate::println!(
-            "  aplic: source {intid} is past the interrupt file's identities; it stays off"
+            "  aplic: source {intid} is past the interrupt file or the route table; it stays off"
         );
         return;
     }
@@ -276,14 +277,14 @@ pub(crate) fn take_external_interrupts() {
 /// Reserve a vector the PCI function whose requester id is `requester_id` may deliver an MSI or
 /// MSI-X message on: the first free IMSIC identity above the APLIC's sources, at the next online
 /// hart's interrupt file, with the identity as the message data (RISC-V AIA, "MSI encoding"). A
-/// function that already holds one is handed the same identity and message again.
-/// `None` on a PLIC machine, where PCI functions
-/// raise INTx onto PLIC inputs from `mmu::PCI_INTERRUPT_NUMBER_BASE` and `kernel/src/pci.rs` falls
-/// back to them, and once the identities run out.
+/// function that already holds one is handed the same identity and message again. `None` on a PLIC
+/// machine, where PCI functions raise INTx onto PLIC inputs from `mmu::PCI_INTERRUPT_NUMBER_BASE`,
+/// and once the identities run out, when `kernel/src/pci.rs` refuses the function.
 ///
 /// The message is edge-like, so `enable` and a driver's ACKNOWLEDGE have nothing to do for it.
 /// Follows OpenBSD's `imsic_intr_establish_msi` (sys/arch/riscv64/dev/imsic.c), which also takes
-/// the first free identity and names the file by the target hart. See
+/// the first free identity and names the file by the target hart; keeping it for the requester is
+/// x86_64's `alloc_msi_vector`'s rule. See
 /// nifeos/record:notes/riscv-port/traps.md.
 pub(crate) fn alloc_msi_vector(
     requester_id: u32,
@@ -493,8 +494,9 @@ mod tests {
     /// **A message vector is above the wired sources, routable, and addressed to a hart's file.**
     /// A vector equal to a wired source would wake that source's driver for the function's
     /// message, one at or past the route table's bound would be dropped as spurious, and a message
-    /// written anywhere but an interrupt file's first word would be lost. A function brought up again
-    /// keeps its vector. Takes one identity for a requester no function has, never handed back.
+    /// written anywhere but an interrupt file's first word would be lost. A function brought up
+    /// again keeps its vector, and another's differs. Takes two identities for requesters no
+    /// function has, never handed back, so it does not reach the upper bound.
     #[test_case]
     fn message_vectors_are_above_the_wired_sources_and_routable() {
         // Past the 16 bits of a bus, device and function, so no function's vector is taken.
@@ -514,6 +516,9 @@ mod tests {
             Some((identity, target)),
             "a function brought up again was handed another vector"
         );
+        if let Some((other, _)) = alloc_msi_vector(NO_FUNCTION + 1) {
+            assert_ne!(other, identity, "two functions were handed one vector");
+        }
         assert!(
             identity > APLIC_SOURCES.load(Ordering::Relaxed),
             "vector {identity} is a wired source's number",

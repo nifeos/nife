@@ -770,7 +770,8 @@ fn the_kernel_refuses_an_indirect_descriptor_escape() {
 /// the disk QEMU attached as `virtio-blk-pci`: found by ECAM enumeration, BARs placed by the
 /// kernel, registers reached through the virtio-pci common-config block, the completion
 /// interrupt arriving as INTx through the PLIC (the swizzled line, so this is also P3's
-/// proof) or, under the AIA, as the function's own MSI-X message, and the same shadow-ring
+/// proof) or, under the AIA, as a message, since the kernel takes no INTx there
+/// (the count does not say which vector), and the same shadow-ring
 /// confinement in the path. The driver cannot tell which
 /// bus it is on; this test is the transport seam's contract, held against real device
 /// behaviour on both sides.

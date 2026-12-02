@@ -293,8 +293,8 @@ fn classify(frame: &TrapFrame, code: u64) -> UserFault {
     }
 }
 
-/// Unmask supervisor external interrupts (`sie.SEIE`, bit 9), the PLIC's or the IMSIC's deliveries. They are taken
-/// only while `sstatus.SIE` is on.
+/// Unmask supervisor external interrupts (`sie.SEIE`, bit 9), the PLIC's or the IMSIC's deliveries.
+/// They are taken only while `sstatus.SIE` is on.
 pub(crate) fn enable_external() {
     const SEIE: u64 = 1 << 9;
     // Setting sie.SEIE only unmasks the external-interrupt source; it takes effect under SIE.

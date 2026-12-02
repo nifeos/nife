@@ -96,7 +96,10 @@ impl InterruptFiles {
         let index = self.hart_index(hart)? as u64;
         let offset = index.checked_shl(FILE_SHIFT + self.guest_index_bits)?;
         let end = offset.checked_add(1 << FILE_SHIFT)?;
-        (end <= self.region.size_bytes).then(|| self.region.start + offset)
+        if end > self.region.size_bytes {
+            return None;
+        }
+        self.region.start.checked_add(offset)
     }
 
     /// How many harts have a file recorded.
@@ -145,7 +148,8 @@ pub enum Refusal {
     Tree(Error),
     /// The supervisor IMSIC lists more than one register region: several groups. See BUGS.
     SeveralGroups,
-    /// The IMSIC has no `reg`, no `phandle`, or no `riscv,num-ids`.
+    /// The IMSIC has no `reg`, no `phandle`, or no `riscv,num-ids`; or the APLIC that feeds it has
+    /// no `reg`, or more than one, or no `riscv,num-sources`.
     Incomplete,
     /// `riscv,num-ids` is outside the specification's 63 to 2047, or one less than a multiple of 64
     /// it is not (AIA specification, chapter 3, "Interrupt identities").
@@ -316,25 +320,24 @@ pub fn discover(
             && node.property(b"msi-parent").and_then(cell) == Some(phandle)
     });
     if let Some(node) = feeder {
-        let mut region = [Region::new(0, 0); 1];
+        let mut region = [Region::new(0, 0); 2];
         let sources = node.property(b"riscv,num-sources").and_then(cell);
-        if let (1, Some(sources)) = (
-            device_tree.node_register_regions(node.name(), &mut region)?,
-            sources,
-        ) {
-            if !(1..=1023).contains(&sources) {
-                return Err(Refusal::Sources(sources));
-            }
-            if region[0].size_bytes < PLATFORM_CONTROLLER_REGISTER_BYTES {
-                return Err(Refusal::RegisterBlockTooSmall {
-                    size_bytes: region[0].size_bytes,
-                });
-            }
-            platform_controller = Some(AdvancedPlatformInterruptController {
-                region: region[0],
-                sources,
+        let found = device_tree.node_register_regions(node.name(), &mut region)?;
+        let (1, Some(sources)) = (found, sources) else {
+            return Err(Refusal::Incomplete);
+        };
+        if !(1..=1023).contains(&sources) {
+            return Err(Refusal::Sources(sources));
+        }
+        if region[0].size_bytes < PLATFORM_CONTROLLER_REGISTER_BYTES {
+            return Err(Refusal::RegisterBlockTooSmall {
+                size_bytes: region[0].size_bytes,
             });
         }
+        platform_controller = Some(AdvancedPlatformInterruptController {
+            region: region[0],
+            sources,
+        });
     }
 
     Ok(Some(AdvancedInterruptArchitecture {
