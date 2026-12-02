@@ -15,7 +15,7 @@
 //! whole as every name does.
 
 use pci_configuration_space::{
-    BusDeviceFunction, ConfigurationAccess, VIRTUAL_IO_CAPABILITY_COMMON,
+    BusDeviceFunction, ConfigurationAccess, MsixCapabilityError, VIRTUAL_IO_CAPABILITY_COMMON,
     VIRTUAL_IO_CAPABILITY_DEVICE, VIRTUAL_IO_CAPABILITY_INTERRUPT_STATUS,
     VIRTUAL_IO_CAPABILITY_NOTIFY,
 };
@@ -139,27 +139,31 @@ pub fn structures<A: ConfigurationAccess + ?Sized>(
 /// **The MSI-X table and pending-bit array of a function, as byte ranges of their BARs**, whether
 /// or not this machine delivers the function's interrupt by MSI-X: a driver that could write the
 /// table could enable it and aim it. A function without MSI-X withholds nothing, two empty ranges.
-/// Nor does one whose capability puts the table or the array in a base address register that does
-/// not exist: no register window maps such a register, so there is nothing to keep out of one.
+///
+/// # Errors
+///
+/// [`MsixCapabilityError`] when the capability puts its table or its array in a base address
+/// register that does not exist. One of the two may still be in a register a window maps, and the
+/// capability as a whole is not to be believed, so the caller refuses the function.
 ///
 /// Name: provisional, minted 2026-11-11 (UTC) by lane/1062-virtio-direct-contract.
 pub fn withheld<A: ConfigurationAccess + ?Sized>(
     function: BusDeviceFunction,
     access: &mut A,
-) -> [Withheld; 2] {
+) -> Result<[Withheld; 2], MsixCapabilityError> {
     let none = Withheld {
         bar: 0,
         start: 0,
         end: 0,
     };
-    let Ok(Some(c)) = pci_configuration_space::msix_capability(function, access) else {
-        return [none; 2];
+    let Some(c) = pci_configuration_space::msix_capability(function, access)? else {
+        return Ok([none; 2]);
     };
     let (table, pending) = (
         u64::from(c.table_offset()),
         u64::from(c.pending_bit_array_offset()),
     );
-    [
+    Ok([
         Withheld {
             bar: c.table_bar(),
             start: table,
@@ -171,7 +175,7 @@ pub fn withheld<A: ConfigurationAccess + ?Sized>(
             start: pending,
             end: pending + u64::from(c.table_entries()).div_ceil(64) * 8,
         },
-    ]
+    ])
 }
 
 /// **A byte range of one BAR the driver must never be mapped**: the MSI-X table or the pending-bit
@@ -698,9 +702,6 @@ mod tests {
         assert!(register_window(&qemu(), &QEMU_BARS, &[]).is_ok());
     }
 
-    /// QEMU's capability list for a modern `virtio-blk-pci`, in the fake configuration space
-    /// `pci_configuration_space`'s tests build: the four vendor capabilities, then MSI-X with its table at
-    /// `table_offset` in `table_bar` and its pending bits at 0x800 of BAR 1.
     /// **A configuration space that only reads**: each read answers `F`, and a write changes
     /// nothing, which is all the capability walks here need.
     struct ReadOnly<F>(F);
@@ -713,6 +714,9 @@ mod tests {
         fn write(&mut self, _: BusDeviceFunction, _: u32, _: u32) {}
     }
 
+    /// QEMU's capability list for a modern `virtio-blk-pci`, in the fake configuration space
+    /// `pci_configuration_space`'s tests build: the four vendor capabilities, then MSI-X with its table at
+    /// `table_offset` in `table_bar` and its pending bits at 0x800 of BAR 1.
     fn configuration_space(
         table_bar: u32,
         table_offset: u32,
@@ -871,7 +875,7 @@ mod tests {
         let (structures, multiplier) = structures(FUNCTION, &mut read).unwrap();
         assert_eq!(structures, qemu_four_pages());
         assert_eq!(multiplier, 4);
-        let withheld = withheld(FUNCTION, &mut read);
+        let withheld = withheld(FUNCTION, &mut read).unwrap();
         assert_eq!(withheld, qemu_interrupt_table_of_two_entries());
         assert!(register_window(&structures, &QEMU_BARS, &withheld).is_ok());
     }
@@ -884,12 +888,36 @@ mod tests {
         let mut read = configuration_space(4, 0x1800);
         let (structures, _) = structures(FUNCTION, &mut read).unwrap();
         assert_eq!(
-            register_window(&structures, &QEMU_BARS, &withheld(FUNCTION, &mut read)),
+            register_window(
+                &structures,
+                &QEMU_BARS,
+                &withheld(FUNCTION, &mut read).unwrap()
+            ),
             Err(WindowRefusal::SharesTheInterruptPage {
                 bar: 4,
                 offset: 0x1000
             })
         );
+    }
+
+    /// **A capability with one structure in no register is refused whole**, whichever structure it
+    /// is: the other one is still in a register a window maps.
+    #[test]
+    fn an_interrupt_capability_naming_no_register_is_an_error_and_not_an_empty_range() {
+        let mut table_nowhere = configuration_space(6, 0);
+        assert!(matches!(
+            withheld(FUNCTION, &mut table_nowhere),
+            Err(MsixCapabilityError::TableBarOutOfRange { bar: 6, .. })
+        ));
+        let mut inner = configuration_space(4, 0x1000);
+        let mut array_nowhere = ReadOnly(move |function, offset| match offset {
+            0x8c => 0x800 | 7,
+            _ => inner.read(function, offset),
+        });
+        assert!(matches!(
+            withheld(FUNCTION, &mut array_nowhere),
+            Err(MsixCapabilityError::PendingBitArrayBarOutOfRange { bar: 7, .. })
+        ));
     }
 
     /// A function without MSI-X withholds nothing, and one missing a structure has no window.
@@ -906,6 +934,7 @@ mod tests {
         });
         assert!(
             withheld(FUNCTION, &mut read)
+                .unwrap()
                 .iter()
                 .all(|w| w.start == w.end)
         );

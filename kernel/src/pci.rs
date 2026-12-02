@@ -19,7 +19,9 @@
 use core::sync::atomic::{AtomicU16, AtomicU64, Ordering};
 
 use page_tables::PAGE_SIZE;
-use pci_configuration_space::{Bar, BarSlot, BusDeviceFunction, ConfigurationAccess, walk};
+use pci_configuration_space::{
+    Bar, BarError, BarSlot, BarSpace, BusDeviceFunction, ConfigurationAccess, walk,
+};
 
 use crate::arch::mmu::{self, PCI_BAR_MAPPED, PCI_ECAM_BUSES};
 
@@ -234,26 +236,64 @@ fn is_host_bridge_present() -> bool {
     true
 }
 
-/// Size the BARs of `bus_device_function` with [`pci_configuration_space::read_bars`], saying which ones it refused and why. A
-/// refused BAR is absent from the result, so a driver that needs it finds no BAR there.
+/// Size the memory BARs of `bus_device_function` with [`pci_configuration_space::read_bars`],
+/// saying which BARs it refused and why. A refused BAR is absent from the result, so a driver that
+/// needs it finds no BAR there.
 fn read_bars(bus_device_function: BusDeviceFunction) -> [Option<Bar>; 6] {
+    memory_bars(bus_device_function, &mut Ecam, &mut |index, reason| {
+        crate::println!(
+            "  pci: {:02x}:{:02x}.{} BAR{index} refused ({reason:?}); leaving it out",
+            bus_device_function.bus(),
+            bus_device_function.device(),
+            bus_device_function.function(),
+        );
+    })
+}
+
+/// **The memory BARs of a function**, by slot, with each refused slot and its reason passed to
+/// `refused`. An I/O BAR is left out: its base is a port number, and [`place_bars`] maps and moves
+/// what it is given as physical memory.
+///
+/// The crate sizes an I/O BAR too, by writing all-ones to it, so I/O decoding is off for as long as
+/// the sizing lasts and then put back as it was. Memory decoding is left as the caller has it.
+///
+/// Name: provisional. Considered: a filter at each caller, which every new caller would have to
+/// remember.
+fn memory_bars<A: ConfigurationAccess + ?Sized>(
+    bus_device_function: BusDeviceFunction,
+    access: &mut A,
+    refused: &mut dyn FnMut(usize, BarError),
+) -> [Option<Bar>; 6] {
+    // The upper half of this dword is STATUS, whose error bits are write-1-to-clear, so it is
+    // written as zero.
+    let command = access.read(
+        bus_device_function,
+        pci_configuration_space::COMMAND_REGISTER,
+    ) & 0xffff;
+    access.write(
+        bus_device_function,
+        pci_configuration_space::COMMAND_REGISTER,
+        command & !COMMAND_IO_SPACE_ENABLE,
+    );
     let mut bars = [None; 6];
-    let mut ecam = Ecam;
-    let slots = pci_configuration_space::read_bars(bus_device_function, &mut ecam);
-    for (index, slot) in slots.enumerate() {
+    for (index, slot) in pci_configuration_space::read_bars(bus_device_function, access).enumerate()
+    {
         match slot {
-            Ok(BarSlot::Bar(bar)) => bars[index] = Some(bar),
+            Ok(BarSlot::Bar(bar)) if bar.space() == BarSpace::Memory => bars[index] = Some(bar),
             Ok(_) => {}
-            Err(reason) => crate::println!(
-                "  pci: {:02x}:{:02x}.{} BAR{index} refused ({reason:?}); leaving it out",
-                bus_device_function.bus(),
-                bus_device_function.device(),
-                bus_device_function.function(),
-            ),
+            Err(reason) => refused(index, reason),
         }
     }
+    access.write(
+        bus_device_function,
+        pci_configuration_space::COMMAND_REGISTER,
+        command,
+    );
     bars
 }
+
+/// Command register bit 0, I/O Space Enable (PCI Local Bus Specification 3.0, section 6.2.2).
+const COMMAND_IO_SPACE_ENABLE: u32 = 1 << 0;
 
 /// **A BAR where this kernel left it**: its physical base and size in bytes, after [`place_bars`]
 /// kept, adopted or moved it.
@@ -264,6 +304,21 @@ fn read_bars(bus_device_function: BusDeviceFunction) -> [Option<Bar>; 6] {
 struct PlacedBar {
     base_physical_address: u64,
     size_bytes: u64,
+}
+
+/// Say that a function is refused because its MSI-X capability is.
+///
+/// Name: provisional.
+fn say_msix_refused(
+    bus_device_function: BusDeviceFunction,
+    reason: pci_configuration_space::MsixCapabilityError,
+) {
+    crate::println!(
+        "  pci: {:02x}:{:02x}.{} MSI-X capability refused ({reason:?}); leaving the function out",
+        bus_device_function.bus(),
+        bus_device_function.device(),
+        bus_device_function.function(),
+    );
 }
 
 /// Place every unassigned BAR of `bus_device_function` at a size-aligned address drawn from the shared cursor,
@@ -696,24 +751,22 @@ pub(crate) fn bar_census() -> (usize, usize) {
     let (mut functions, mut stranded) = (0usize, 0usize);
     for function in walk(&mut Ecam, 0, ecam_buses()) {
         let bus_device_function = function.bus_device_function();
-        {
-            functions += 1;
-            // The raw BAR registers, not `pci_configuration_space::read_bars`, which sizes them by writing all-ones.
-            // Unsized, so only a BAR's first page is checked against RAM; `adopt` refuses the rest.
-            let stuck = (0..6).any(|i| {
-                let raw = cfg_read32(
-                    bus_device_function,
-                    pci_configuration_space::BAR0_REGISTER + i * 4,
-                );
-                let base = u64::from(raw & !0xf);
-                raw & 1 == 0
-                    && base != 0
-                    && !(lo..hi).contains(&base)
-                    && overlaps_ram(base, base + PAGE_SIZE)
-            });
-            if stuck {
-                stranded += 1;
-            }
+        functions += 1;
+        // The raw BAR registers, not `pci_configuration_space::read_bars`, which sizes them by writing all-ones.
+        // Unsized, so only a BAR's first page is checked against RAM; `adopt` refuses the rest.
+        let stuck = (0..6).any(|i| {
+            let raw = cfg_read32(
+                bus_device_function,
+                pci_configuration_space::BAR0_REGISTER + i * 4,
+            );
+            let base = u64::from(raw & !0xf);
+            raw & 1 == 0
+                && base != 0
+                && !(lo..hi).contains(&base)
+                && overlaps_ram(base, base + PAGE_SIZE)
+        });
+        if stuck {
+            stranded += 1;
         }
     }
     (functions, stranded)
@@ -735,20 +788,18 @@ fn find_virtual_io_bdf(
     let mut found: Option<BusDeviceFunction> = None;
     for function in walk(&mut Ecam, 0, ecam_buses()) {
         let (bus_device_function, device) = (function.bus_device_function(), function.device_id());
-        {
-            if function.vendor_id() == VIRTUAL_IO_VENDOR {
-                if device == modern {
-                    found = Some(bus_device_function);
-                    break;
-                } else if Some(device) == transitional {
-                    crate::println!(
-                        "  pci: {kind} at {:02x}:{:02x}.{} is transitional (legacy); \
-                         we drive modern only",
-                        bus_device_function.bus(),
-                        bus_device_function.device(),
-                        bus_device_function.function(),
-                    );
-                }
+        if function.vendor_id() == VIRTUAL_IO_VENDOR {
+            if device == modern {
+                found = Some(bus_device_function);
+                break;
+            } else if Some(device) == transitional {
+                crate::println!(
+                    "  pci: {kind} at {:02x}:{:02x}.{} is transitional (legacy); \
+                     we drive modern only",
+                    bus_device_function.bus(),
+                    bus_device_function.device(),
+                    bus_device_function.function(),
+                );
             }
         }
     }
@@ -789,13 +840,18 @@ fn bring_up(
         .device
         .as_ref()
         .and_then(|s| Some((resolve(s)?, s.length)));
+    // Where its MSI-X structures are decides what a driver may be mapped, so a function that does not
+    // say is refused before it decodes anything.
+    let withheld = driver_process_contract::virtual_io::withheld(bus_device_function, &mut Ecam)
+        .map_err(|reason| say_msix_refused(bus_device_function, reason))
+        .ok()?;
     let direct = PciVirtualIoDirect {
         structures,
         bar_bases: core::array::from_fn(|n| {
             bars[n].as_ref().map_or(0, |b| b.base_physical_address)
         }),
         bar_bytes: core::array::from_fn(|n| bars[n].as_ref().map_or(0, |b| b.size_bytes)),
-        withheld: driver_process_contract::virtual_io::withheld(bus_device_function, &mut Ecam),
+        withheld,
     };
 
     // The upper half of this dword is STATUS, whose error bits are write-1-to-clear, so it is
@@ -1177,7 +1233,8 @@ pub(crate) struct PciXhciDevice {
 /// Find the first xHCI controller on the bus and bring its transport up, the
 /// [`find_nvme_device`] shape plus an interrupt: size and place the BARs, enable memory decoding and
 /// bus mastering, resolve how its interrupt arrives. `None` if no function carries the xHCI class
-/// code, or one does and has no BAR0 or no interrupt this machine can route.
+/// code, or one does and has no BAR0, an MSI-X capability naming a BAR that does not exist, or no
+/// interrupt this machine can route.
 ///
 /// Bus-Master before confinement, as [`find_nvme_device`] does and for its reason: on a machine
 /// with an IOMMU the controller cannot reach a byte until `iommu::confine` maps its region.
@@ -1192,6 +1249,34 @@ pub(crate) fn find_xhci_device() -> Option<PciXhciDevice> {
     let bars = place_bars(bus_device_function, &read_bars(bus_device_function))?;
     let bar = bars[0].as_ref()?;
     let (bar0, bar_bytes) = (bar.base_physical_address, bar.size_bytes);
+
+    // The MSI-X table's and pending-bit array's byte ranges in BAR0, whether or not this machine
+    // uses MSI-X: a driver that could write the table could enable and aim it, whatever this
+    // kernel chose. A capability naming a BAR that does not exist does not say where they are, so
+    // its function is refused, before it decodes anything.
+    let mut withheld = [(0, 0); 2];
+    if let Some(capability) =
+        pci_configuration_space::msix_capability(bus_device_function, &mut Ecam)
+            .map_err(|reason| say_msix_refused(bus_device_function, reason))
+            .ok()?
+    {
+        if capability.table_bar() == 0 {
+            let at = u64::from(capability.table_offset());
+            withheld[0] = (
+                at,
+                at + u64::from(capability.table_entries())
+                    * pci_configuration_space::MSIX_ENTRY_BYTES,
+            );
+        }
+        if capability.pending_bit_array_bar() == 0 {
+            let at = u64::from(capability.pending_bit_array_offset());
+            // One bit per entry, in whole quadwords.
+            withheld[1] = (
+                at,
+                at + u64::from(capability.table_entries()).div_ceil(64) * 8,
+            );
+        }
+    }
 
     let cmd = cfg_read32(
         bus_device_function,
@@ -1213,31 +1298,6 @@ pub(crate) fn find_xhci_device() -> Option<PciXhciDevice> {
         );
         return None;
     };
-
-    // The MSI-X table's and pending-bit array's byte ranges in BAR0, whether or not this machine
-    // uses MSI-X: a driver that could write the table could enable and aim it, whatever this
-    // kernel chose.
-    let mut withheld = [(0, 0); 2];
-    if let Ok(Some(capability)) =
-        pci_configuration_space::msix_capability(bus_device_function, &mut Ecam)
-    {
-        if capability.table_bar() == 0 {
-            let at = u64::from(capability.table_offset());
-            withheld[0] = (
-                at,
-                at + u64::from(capability.table_entries())
-                    * pci_configuration_space::MSIX_ENTRY_BYTES,
-            );
-        }
-        if capability.pending_bit_array_bar() == 0 {
-            let at = u64::from(capability.pending_bit_array_offset());
-            // One bit per entry, in whole quadwords.
-            withheld[1] = (
-                at,
-                at + u64::from(capability.table_entries()).div_ceil(64) * 8,
-            );
-        }
-    }
 
     Some(PciXhciDevice {
         bar0,
@@ -1359,10 +1419,10 @@ fn route_e1000e_for_the_probe(bus_device_function: BusDeviceFunction) {
         pci_configuration_space::COMMAND_REGISTER,
     ) >> 16) as u16;
     if status & (1 << 4) != 0 {
-        let mut at = (cfg_read32(
+        let mut at = cfg_read32(
             bus_device_function,
             pci_configuration_space::CAPABILITIES_POINTER_REGISTER,
-        ) & 0xfc,);
+        ) & 0xfc;
         // 48 hops is the most a 256-byte space can hold past its header, so a cycle ends here.
         for _ in 0..48 {
             if at == 0 || count == identifiers.len() {
@@ -1714,7 +1774,6 @@ pub(crate) fn initialize_iommu() {
 
 #[cfg(test)]
 mod tests {
-    #[cfg(target_arch = "x86_64")]
     use super::*;
 
     /// **The third clip path**: `adopt` refuses a BAR that ends past the direct map, so the
@@ -1822,6 +1881,58 @@ mod tests {
         }
     }
 
+    /// A function with an I/O BAR of 32 ports at 0xc000, and 4 KiB of memory at 0x4000_0000 behind
+    /// it. Its command register decodes both spaces. Each BAR write is taken only while I/O
+    /// decoding is off, so sizing with it on would find no region.
+    struct PortsThenMemory {
+        command: u32,
+        bars: [u32; 2],
+    }
+
+    impl ConfigurationAccess for PortsThenMemory {
+        fn read(&mut self, _: BusDeviceFunction, offset: u32) -> u32 {
+            match offset {
+                pci_configuration_space::COMMAND_REGISTER => self.command,
+                pci_configuration_space::BAR0_REGISTER => self.bars[0] & 0xffff_ffe0 | 1,
+                0x14 => self.bars[1] & 0xffff_f000,
+                _ => 0,
+            }
+        }
+
+        fn write(&mut self, _: BusDeviceFunction, offset: u32, value: u32) {
+            let quiet = self.command & COMMAND_IO_SPACE_ENABLE == 0;
+            match offset {
+                pci_configuration_space::COMMAND_REGISTER => self.command = value,
+                pci_configuration_space::BAR0_REGISTER if quiet => self.bars[0] = value,
+                0x14 if quiet => self.bars[1] = value,
+                _ => {}
+            }
+        }
+    }
+
+    /// An I/O BAR is sized with I/O decoding off and left out, and the memory BAR behind it keeps
+    /// its slot. The command register ends as it began.
+    #[test_case]
+    fn an_io_bar_is_not_placed_as_memory() {
+        let mut access = PortsThenMemory {
+            command: 0x0007,
+            bars: [0xc000, 0x4000_0000],
+        };
+        let function = BusDeviceFunction::new(0, 1, 0).expect("device 1 is in range");
+        let mut refusals = 0;
+        let bars = memory_bars(function, &mut access, &mut |_, _| refusals += 1);
+        assert_eq!(refusals, 0);
+        assert!(bars[0].is_none(), "the I/O BAR was taken as memory");
+        let memory = bars[1].expect("the memory BAR was sized");
+        assert_eq!(
+            (memory.base_physical_address(), memory.size_bytes()),
+            (0x4000_0000, 0x1000)
+        );
+        assert!(bars[2..].iter().all(Option::is_none));
+        assert_eq!(access.command, 0x0007);
+        assert_eq!(access.bars, [0xc001, 0x4000_0000]);
+    }
+
     /// The window ACPI's MCFG named decodes real PCI configuration space once
     /// `arch::x86_64::machine::enable_pcie_ecam` has run. The host bridge (0:0.0) is on every
     /// x86_64 machine whatever `-device` flags are passed, and before `enable_pcie_ecam` its
@@ -1840,29 +1951,27 @@ mod tests {
         for function in walk(&mut Ecam, 0, ecam_buses()) {
             let bus_device_function = function.bus_device_function();
             let (vendor, device) = (function.vendor_id(), function.device_id());
+            count += 1;
+            if (
+                bus_device_function.bus(),
+                bus_device_function.device(),
+                bus_device_function.function(),
+            ) == (0, 0, 0)
             {
-                count += 1;
-                if (
-                    bus_device_function.bus(),
-                    bus_device_function.device(),
-                    bus_device_function.function(),
-                ) == (0, 0, 0)
-                {
-                    // The ids are a diagnostic, not a pass condition: a real machine's bridge
-                    // answers an id other than q35's.
-                    assert_ne!(
-                        vendor, 0xffff,
-                        "bus 0 device 0 function 0 read back all-ones, which is what an absent \
-                         device looks like; the ECAM window is not decoding"
-                    );
-                    assert_ne!(
-                        vendor, 0x0000,
-                        "bus 0 device 0 function 0 read back zero, which is neither a device nor \
-                         the absent pattern; the window is reading memory rather than config space"
-                    );
-                    crate::println!("    host bridge: vendor {vendor:#06x}, device {device:#06x}");
-                    found_host_bridge = true;
-                }
+                // The ids are a diagnostic, not a pass condition: a real machine's bridge
+                // answers an id other than q35's.
+                assert_ne!(
+                    vendor, 0xffff,
+                    "bus 0 device 0 function 0 read back all-ones, which is what an absent \
+                     device looks like; the ECAM window is not decoding"
+                );
+                assert_ne!(
+                    vendor, 0x0000,
+                    "bus 0 device 0 function 0 read back zero, which is neither a device nor \
+                     the absent pattern; the window is reading memory rather than config space"
+                );
+                crate::println!("    host bridge: vendor {vendor:#06x}, device {device:#06x}");
+                found_host_bridge = true;
             }
         }
         assert!(
