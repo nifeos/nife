@@ -31,7 +31,7 @@ workspace = true
 # stub every access (milestone 707 (aarch64 registers spelled the way riscv64 and x86_64
 # spell them), §46).
 # `unstable` builds the reboot object, which the kernel serves (decision 1128 step 10).
-moho_abi = { version = "0.1.0-pre.1", git = "https://github.com/nifeos/moho_abi", rev = "80d3a021c1ed92295ad02a8e6a4eb0b4a145ebad", features = ["unstable"] }
+moho_abi = { version = "0.1.0-pre.1", git = "https://github.com/nifeos/moho_abi", rev = "d8ec566df5fca675d3d48eba1dc9afae7257ff24", features = ["unstable"] }
 address_space_identifier = { version = "0.1.0", path = "../crates/address_space_identifier" }
 # The corruption canary's arm/check/disarm serialization (2026-08-15), lifted out of `sched.rs`
 # after its hand-written two-flag protocol raced: the kernel calls the loom-searched gate rather
@@ -91,7 +91,6 @@ startup_page_contract = { version = "0.1.0", path = "../crates/startup_page_cont
 # The block-device roster (milestone 57). The kernel writes the page and the surveyor reads it, and
 # the kernel's own tests read it back through this crate rather than by trusting the count the
 # program sent home, so no party has its own copy of the layout.
-block_roster_contract = { version = "0.1.0-pre.3", git = "https://github.com/partsfoundry/block_roster_contract", rev = "f0c199acc9cf2ca9e01c9350d3124aecf7994654" }
 # The boot ladder's console markers (milestone 268): the exact bytes each rung of the boot prints.
 # The kernel prints them and `serial_console` matches them, so AGENTS.md rule 7 makes them a crate
 # rather than two copies of a literal. That is not hypothetical here: the one marker that existed

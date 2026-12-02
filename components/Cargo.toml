@@ -686,7 +686,7 @@ boot_ladder = { version = "0.1.0", git = "https://github.com/partsfoundry/boot_l
 # What `boot_self_test` and the kernel pass between the two halves of the boot self-test.
 self_test_contract = { version = "0.1.0", path = "../crates/self_test_contract" }
 # `unstable` builds the reboot object, whose reasons `reboot` prints (decision 1128 step 10).
-moho_abi = { version = "0.1.0-pre.1", git = "https://github.com/nifeos/moho_abi", rev = "80d3a021c1ed92295ad02a8e6a4eb0b4a145ebad", features = ["unstable"] }
+moho_abi = { version = "0.1.0-pre.1", git = "https://github.com/nifeos/moho_abi", rev = "d8ec566df5fca675d3d48eba1dc9afae7257ff24", features = ["unstable"] }
 # Named here so the first cut's `carry_interfaces!` lists can read these interfaces' ids and
 # versions (milestone 956 (the linked interfaces carry checkable versions)); each program already
 # links them through `user_mode_runtime` or `grant_plan`.
@@ -713,7 +713,6 @@ http_response = { version = "0.1.0", path = "../crates/http_response" }
 domain_name_system = { version = "0.1.0-pre.2", git = "https://github.com/partsfoundry/domain_name_system", rev = "e6f92511e14eddfca687e2597f84e04a03f07455" }
 # The name resolver's contract with its clients and its spawner (milestone 384, provisional name).
 domain_name_resolution_contract = { version = "0.1.0", path = "../crates/domain_name_resolution_contract" }
-block_roster_contract = { version = "0.1.0-pre.3", git = "https://github.com/partsfoundry/block_roster_contract", rev = "f0c199acc9cf2ca9e01c9350d3124aecf7994654" }
 globally_unique_identifier_partition_table = { version = "0.1.0", path = "../crates/globally_unique_identifier_partition_table" }
 moho_partition_types = { version = "0.1.0", path = "../crates/moho_partition_types" }
 # RFC 9562's UUID: what `uuid` prints and what `disk_partitioner` and `system_installer` stamp

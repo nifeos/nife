@@ -93,11 +93,6 @@ dependencies = [
 ]
 
 [[package]]
-name = "block_roster_contract"
-version = "0.1.0-pre.3"
-source = "git+https://github.com/partsfoundry/block_roster_contract?rev=f0c199acc9cf2ca9e01c9350d3124aecf7994654#f0c199acc9cf2ca9e01c9350d3124aecf7994654"
-
-[[package]]
 name = "boot_information_contract"
 version = "0.1.0"
 
@@ -214,7 +209,6 @@ checksum = "0c9ea0ac24bc397ab3c98583a3c9ba74fa56b09a4449bbe172b9b1ddb016027a"
 name = "components"
 version = "0.1.0"
 dependencies = [
- "block_roster_contract",
  "boot_ladder",
  "boot_slot",
  "byte_sink_contract",
@@ -892,7 +886,6 @@ version = "0.1.0"
 dependencies = [
  "address_space_identifier",
  "base_digest_contract",
- "block_roster_contract",
  "boot_information_contract",
  "boot_ladder",
  "boot_slot",
@@ -1120,7 +1113,7 @@ dependencies = [
 [[package]]
 name = "moho_abi"
 version = "0.1.0-pre.1"
-source = "git+https://github.com/nifeos/moho_abi?rev=80d3a021c1ed92295ad02a8e6a4eb0b4a145ebad#80d3a021c1ed92295ad02a8e6a4eb0b4a145ebad"
+source = "git+https://github.com/nifeos/moho_abi?rev=d8ec566df5fca675d3d48eba1dc9afae7257ff24#d8ec566df5fca675d3d48eba1dc9afae7257ff24"
 
 [[package]]
 name = "moho_partition_types"
@@ -1670,7 +1663,6 @@ dependencies = [
 name = "system_tests"
 version = "0.1.0"
 dependencies = [
- "block_roster_contract",
  "byte_sink_contract",
  "byte_sink_fixture",
  "c_program_fixture",
