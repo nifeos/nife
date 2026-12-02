@@ -179,9 +179,11 @@ $ helpers/c-library-headers.sh stdio
   `helpers/c-library-cflags.sh`, plus `-D__nife__`, which the headers' `target_os = "nife"` arms
   test. No compiler defines it, because none has a nife target.
 - **The startup path**: `std`'s, as above, rather than relibc's `crt0` and dynamic linker.
-- **The ABI values**: Linux's generic ones (open flags, clock ids, `errno`, `struct stat`), by
-  extending each of relibc's Linux `cfg` arms to nife, so a program's compile-time assumptions
-  match the commonest platform.
+- **The ABI values**: Linux's generic ones (open flags, clock ids, `struct stat`), by extending
+  each of relibc's Linux `cfg` arms to nife, so a program's compile-time assumptions match the
+  commonest platform. Error numbers are the exception: they are FreeBSD's (`sys/sys/errno.h`),
+  as nife numbers its errors everywhere, from the `errno` module's own nife arm
+  (`vendor/relibc/header/errno/nife.rs`).
 - **Dependencies**: relibc's own (about thirty crates) are replaced except `libm`, which `math.h`
   needs (calef, #1896); that is relibc's opt-in Rust `math` module rather than its default,
   openlibm, and `jiff` (ruled 2026-11-12, UTC), which takes the place of `chrono`. The rest were

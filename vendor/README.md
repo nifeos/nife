@@ -287,7 +287,10 @@ that compiles it, and nife's own half (the platform layer, `malloc`, the start o
   every header module above not listed. The thirty-odd crates relibc depends on are gone too except
   `libm`; c_library/README.md says what replaced each.
 - **How it diverges:** every edit says `nife:` where it is, with its reason. The kinds: relibc's
-  Linux `cfg` arms are extended to `target_os = "nife"` (nife takes Linux's generic C ABI values);
+  Linux `cfg` arms are extended to `target_os = "nife"` (nife takes Linux's generic C ABI values),
+  except for error numbers, which are FreeBSD's: `header/errno` has its own nife arm (`nife.rs`,
+  FreeBSD's names, numbers and messages under FreeBSD's notice) and keeps relibc's table for its
+  other targets;
   `#[thread_local]` statics become `std`'s `thread_local!` (stage 1 made them single cells; nife's
   thread pointer names `std`'s block, which an ELF thread-local would misread); `setjmp` saves no
   float registers (a soft-float process has none); `poll` and `FIONBIO` call the platform layer;
