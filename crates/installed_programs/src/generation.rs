@@ -822,6 +822,55 @@ pub fn foreign_change<'a>(
 /// Name: ratified 2026-10-07 (calef, §258 (names for two installed versions of one program)).
 pub const NO_VERSION: &str = "-";
 
+/// **The most bytes a generation may hold**: 64 KiB, sixteen pages (milestone 1009 (a generation
+/// of the installed-programs table grows past one page), ruled 2026-11-01 (UTC)). Every reader
+/// takes a generation in as many pages as it holds, up to this, and refuses a larger one by its
+/// number and this bound ([`write_past_bound`]); it never truncates one or reads it as a shorter
+/// table. Every writer writes within it, so a generation past it is refused before it is written.
+/// About 650 installed rows, or 600 base rows; streaming the table is to be revisited if one nears it.
+///
+/// Name: provisional, minted 2026-12-02 (UTC) by lane
+/// milestone/1009-a-generation-grows-past-one-page.
+pub const GENERATION_MAXIMUM_BYTES: usize = 64 * 1024;
+
+/// [`GENERATION_MAXIMUM_BYTES`] in 4 KiB pages, the unit a reader takes a generation in.
+///
+/// Name: provisional, minted 2026-12-02 (UTC) by lane
+/// milestone/1009-a-generation-grows-past-one-page.
+pub const GENERATION_MAXIMUM_PAGES: usize = GENERATION_MAXIMUM_BYTES / 4096;
+
+/// **The refusal of a generation past the bound**, for a reader that has a line to say it on:
+/// `generation <number> holds <size> bytes, more than the 64 KiB a generation may hold, so it was
+/// not read`. A reader that cannot speak (the progenitor's vouch) refuses by vouching for nothing.
+///
+/// Name: provisional, minted 2026-12-02 (UTC) by lane
+/// milestone/1009-a-generation-grows-past-one-page.
+pub fn write_past_bound(number: u32, size: u64, out: &mut dyn FnMut(&[u8])) {
+    out(b"generation ");
+    write_decimal(u64::from(number), out);
+    out(b" holds ");
+    write_decimal(size, out);
+    out(b" bytes, more than the ");
+    write_decimal((GENERATION_MAXIMUM_BYTES / 1024) as u64, out);
+    out(b" KiB a generation may hold, so it was not read");
+}
+
+/// `n` in decimal, for [`write_past_bound`].
+fn write_decimal(n: u64, out: &mut dyn FnMut(&[u8])) {
+    let mut digits = [0u8; 20];
+    let mut at = digits.len();
+    let mut n = n;
+    loop {
+        at -= 1;
+        digits[at] = b'0' + (n % 10) as u8;
+        n /= 10;
+        if n == 0 {
+            break;
+        }
+    }
+    out(&digits[at..]);
+}
+
 /// The file name of generation `number` in [`DIRECTORY`]: its decimal digits, no padding.
 ///
 /// Name: provisional, minted 2026-09-25 (UTC) by milestone/198-rung-3a-image.
