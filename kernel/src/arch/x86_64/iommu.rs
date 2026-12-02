@@ -479,6 +479,18 @@ const fn remappable_message(handle: u16) -> MsiTarget {
     }
 }
 
+/// **The remapping entry `message` names**, the inverse of [`remappable_message`], or `None` for a
+/// message in the compatibility format.
+///
+/// Name: provisional, minted 2026-12-02 (UTC) by lane/msi-vectors-freed-at-driver-exit.
+const fn remappable_handle(message: MsiTarget) -> Option<u16> {
+    let address = message.message_address;
+    if address & MESSAGE_REMAPPABLE_FORMAT == 0 {
+        return None;
+    }
+    Some((((address >> 5) & 0x7fff) | ((address >> 2) & 1) << 15) as u16)
+}
+
 /// **The IO APIC redirection entry that raises remapping entry `handle`**, unmasked, with the
 /// line's own polarity and trigger mode and the entry's vector.
 const fn remappable_redirection_entry(
@@ -899,7 +911,7 @@ fn copy_recorded_dmar(out: &mut Option<DmarUnits>) {
 
 /// The index of the unit that owns `rid`, when that unit is one this kernel could ask. `None` is
 /// a device no unit owns, or a DMAR recorded only in part. Resolving a scope path reads
-/// configuration space, so this runs with neither lock held across it.
+/// configuration space, so this runs with neither unit lock held across it.
 fn owner_index(rid: u32) -> Option<usize> {
     let mut recorded = None;
     copy_recorded_dmar(&mut recorded);
@@ -1068,6 +1080,45 @@ pub(crate) fn remap_message(
         remapped_entry(vector, destination, rid as u16, false),
     );
     Ok(Some(remappable_message(handle)))
+}
+
+/// **Aim the message `held`, which requester `rid` already holds for `vector`, at the core whose
+/// xAPIC id is `destination`**, keeping the message itself: the entry it names is rewritten in
+/// place, so a function brought up again on another core is served there without taking a second
+/// entry. `Ok(Some)` is the message to program, `Ok(None)` a requester no remapping unit serves (the
+/// caller writes the compatibility format again), and `Err` what [`remap_message`] refuses. On
+/// AMD-Vi this is [`super::amd_vi::remap_message`] again, which rewrites the entry the vector
+/// indexes.
+///
+/// Name: provisional, minted 2026-12-02 (UTC) by lane/msi-vectors-freed-at-driver-exit.
+pub(crate) fn reaim_message(
+    rid: u32,
+    held: MsiTarget,
+    vector: u8,
+    destination: u8,
+) -> Result<Option<MsiTarget>, &'static str> {
+    if super::amd_vi::is_active() {
+        return super::amd_vi::remap_message(rid, vector, destination);
+    }
+    let Some(handle) = remappable_handle(held) else {
+        return Ok(None);
+    };
+    // Before the lock: `owner_index` reads configuration space.
+    let Some(i) = owner_index(rid) else {
+        return Ok(None);
+    };
+    let mut g = IOMMU.lock();
+    let Slot::Up(u) = &mut g.slots[i] else {
+        return Ok(None);
+    };
+    if u.remapping.is_none() {
+        return Ok(None);
+    }
+    u.write_remapping_entry(
+        handle,
+        remapped_entry(vector, destination, rid as u16, false),
+    );
+    Ok(Some(held))
 }
 
 /// **The IO APIC redirection entry that delivers `vector` to xAPIC id `destination` for
@@ -1760,7 +1811,7 @@ pub(super) mod tests {
         if super::super::amd_vi::is_active() || interrupt_remapping_enabled() != Some(true) {
             crate::testing::skip!("no VT-d unit remaps interrupts on this machine");
         }
-        // Quiesce first: finding a disk brings it up again, which grants it a fresh vector and
+        // Quiesce first: finding a disk brings it up again, which aims its vector at this core and
         // rewrites its MSI-X entry, so the two disks below are found after the others are found.
         let Some(forger_rid) = crate::pci::find_block_device_n(1).map(|d| d.rid) else {
             crate::testing::skip!("two PCI disks are needed, one to grant and one to forge");

@@ -4,12 +4,13 @@
 //!
 //! # BUGS
 //! - One IO APIC: [`route_gsi`] refuses a GSI a second owns (proved, unit-tested, never booted).
-//! - Every line targets the core that armed it, and every MSI the core that first armed its
-//!   function, in physical mode; nothing is distributed.
+//! - Every line targets the core that armed it, and every MSI the core that last brought its
+//!   function up, in physical mode; nothing is distributed.
 //! - Revoking a driver's `Interrupt` does not [`mask_gsi`], so a dead driver's COM1 line stays
 //!   armed.
 //! - A PCI function keeps its MSI vector for the boot, so the band of 63 bounds how many
-//!   functions take MSI; a 64th gets INTx.
+//!   functions take MSI. A 64th is bound to the INTx swizzle of `PCI_INTERRUPT_NUMBER_BASE` 0,
+//!   which is not its line, so its driver never hears it.
 //!
 //! Name: ratified 2026-10-27 (#2797). `interrupts` already names the masking module, so this one names the controller.
 
@@ -385,7 +386,7 @@ pub fn msi_vector_requester(vector: u8) -> Option<u32> {
 /// Name: provisional, minted 2026-12-02 (UTC) by lane/msi-vectors-freed-at-driver-exit.
 #[cfg(any(test, feature = "system_tests"))]
 pub fn msi_vectors_handed_out() -> u32 {
-    MSI_NEXT.load(Ordering::Acquire)
+    MSI_NEXT.load(Ordering::Relaxed)
 }
 
 /// How many MSI vectors this band holds: 0xc0..0xff, stopping short of [`SPURIOUS_VECTOR`].
@@ -394,8 +395,8 @@ pub(crate) const MSI_VECTORS: u32 = SPURIOUS_VECTOR as u32 - MSI_VECTOR_BASE as 
 /// Reserve a vector the PCI function whose requester id is `requester_id` may deliver an MSI or
 /// MSI-X message on, and say where to send it. A function that already holds one is handed the same
 /// vector and message again, with no new remapping entry, so bringing a function up again at a
-/// driver's restart takes nothing from the band or the remapping table. The message still names
-/// the core that first armed the function.
+/// driver's restart takes nothing from the band or the remapping table. The entry it names, or the
+/// compatibility address, is aimed afresh at the core bringing the function up.
 ///
 /// Returns the intid a driver binds, which here is the vector, and the message; `None` when the
 /// band is spent or the IOMMU's remapping table is full (aarch64 and riscv64 always answer
@@ -411,12 +412,36 @@ pub(crate) const MSI_VECTORS: u32 = SPURIOUS_VECTOR as u32 - MSI_VECTOR_BASE as 
 /// Name: provisional (milestone 215).
 pub fn alloc_msi_vector(requester_id: u32) -> Option<(u32, pci_configuration_space::MsiTarget)> {
     let mut grants = MSI_GRANTS.lock();
-    let held = grants
-        .iter()
-        .position(|grant| grant.is_some_and(|grant| grant.requester_id == requester_id));
-    if let Some(offset) = held {
-        let grant = grants[offset]?;
-        return Some((u32::from(MSI_VECTOR_BASE) + offset as u32, grant.target));
+    let held = grants.iter().enumerate().find_map(|(offset, grant)| {
+        grant
+            .filter(|grant| grant.requester_id == requester_id)
+            .map(|grant| (offset, grant))
+    });
+    if let Some((offset, grant)) = held {
+        let vector = u32::from(MSI_VECTOR_BASE) + offset as u32;
+        let destination = local_apic_id();
+        let target = match super::iommu::reaim_message(
+            requester_id,
+            grant.target,
+            vector as u8,
+            destination,
+        ) {
+            Ok(Some(remapped)) => remapped,
+            Ok(None) => compatibility_message(vector, destination),
+            Err(why) => {
+                // The entry still names the core it named before, so the old message stays
+                // good there.
+                crate::println!(
+                    "  msi: requester {requester_id:#06x} keeps its vector on its old core: {why}"
+                );
+                grant.target
+            }
+        };
+        grants[offset] = Some(MsiGrant {
+            requester_id,
+            target,
+        });
+        return Some((vector, target));
     }
     let offset = MSI_NEXT.load(Ordering::Relaxed);
     if offset >= MSI_VECTORS {
@@ -428,10 +453,7 @@ pub fn alloc_msi_vector(requester_id: u32) -> Option<(u32, pci_configuration_spa
     let destination = local_apic_id();
     let target = match super::iommu::remap_message(requester_id, vector as u8, destination) {
         Ok(Some(remapped)) => remapped,
-        Ok(None) => pci_configuration_space::MsiTarget {
-            message_address: LOCAL_APIC_MSI_BASE | ((destination as u64) << 12),
-            data: vector,
-        },
+        Ok(None) => compatibility_message(vector, destination),
         Err(why) => {
             drop(grants);
             crate::println!("  msi: requester {requester_id:#06x} gets no vector: {why}");
@@ -444,6 +466,17 @@ pub fn alloc_msi_vector(requester_id: u32) -> Option<(u32, pci_configuration_spa
     });
     MSI_NEXT.store(offset + 1, Ordering::Release);
     Some((vector, target))
+}
+
+/// **The compatibility-format message that delivers `vector` to the core whose local APIC id is
+/// `destination`**: physical destination, `Fixed` delivery, edge trigger.
+///
+/// Name: provisional, minted 2026-12-02 (UTC) by lane/msi-vectors-freed-at-driver-exit.
+fn compatibility_message(vector: u32, destination: u8) -> pci_configuration_space::MsiTarget {
+    pci_configuration_space::MsiTarget {
+        message_address: LOCAL_APIC_MSI_BASE | (u64::from(destination) << 12),
+        data: vector,
+    }
 }
 
 /// **Has `vector` reached this core's local APIC and not yet been taken?** Its bit in the

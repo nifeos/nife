@@ -1837,7 +1837,7 @@ mod tests {
         if interrupt_remapping_enabled() != Some(true) {
             crate::testing::skip!("no AMD-Vi unit remaps interrupts on this machine");
         }
-        // Quiesce first: finding a disk brings it up again, which grants it a fresh vector and
+        // Quiesce first: finding a disk brings it up again, which aims its vector at this core and
         // rewrites its MSI-X entry, so the two disks below are found after the others are found.
         let Some(forger_rid) = crate::pci::find_block_device_n(1).map(|d| d.rid) else {
             crate::testing::skip!("two PCI disks are needed, one to grant and one to forge");
