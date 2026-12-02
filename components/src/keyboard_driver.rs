@@ -38,6 +38,7 @@
 #![no_main]
 
 use components::virtual_io_direct_transport::{self as direct, EitherGrant};
+use driver_process_contract::device_hand_off::{DirectRole, KeyboardRole};
 use terminal_contract as proto;
 use user_mode_runtime::mapped_window::{MappedWindow, PAGE_BYTES};
 use user_mode_runtime::virtual_io::virtual_io_ring_barrier;
@@ -226,8 +227,8 @@ user_mode_runtime::program_entry!(start);
 
 fn start(arg0: u64, arg1: u64, arg2: u64) -> ! {
     // A direct grant's three words are its handoff, and the mode travels in it as the role.
-    let granted = direct::take([arg0, arg1, arg2], |_| VIRTUAL_IO_ID_INPUT);
-    let mode = granted.map_or(arg0, |g| g.role);
+    let granted = direct::take::<KeyboardRole>([arg0, arg1, arg2]);
+    let mode = granted.map_or(arg0, |g| u64::from(g.role.number()));
     if mode != MODE_RING && mode != MODE_DIRECT {
         die(E_MODE);
     }

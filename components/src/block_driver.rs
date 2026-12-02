@@ -26,9 +26,11 @@
 // The runtime re-exports the calls this skeleton's own code once spelled `crate::`'s; since 291
 // the driver logic is the library's `block_driver_roles` and takes `user_mode_runtime` itself.
 use components::block_driver_roles as roles;
+use driver_process_contract::device_hand_off::{BlockDriverRole, DirectRole};
 pub use user_mode_runtime::{invoke, send};
 
-/// Role numbers, matching `kernel/src/user/virtual_io_service.rs`. This binary is the only thing that
+/// Role numbers, matching `kernel/src/user/virtual_io_service.rs` and, for a direct grant's roles,
+/// [`BlockDriverRole`]. This binary is the only thing that
 /// dispatches on them since milestone 291.
 const VIRTUAL_IO_BLK: u64 = 3;
 const VIRTUAL_IO_ATTACK: u64 = 8;
@@ -41,11 +43,6 @@ const VIRTUAL_IO_AIM_MESSAGE_WINDOW_CONTROL_DIRECT: u64 = 18;
 const VIRTUAL_IO_BLK_WRITE: u64 = 30;
 const VIRTUAL_IO_BLK_WRITE_ABANDON: u64 = 31;
 const VIRTUAL_IO_NET: u64 = 40;
-/// The virtio device types the roles drive (virtio 1.2 section 5): role [`VIRTUAL_IO_NET`] a
-/// network device, every other a block device. A direct grant's device handoff record must name
-/// the one the role drives.
-const VIRTUAL_IO_ID_NETWORK: u32 = 1;
-const VIRTUAL_IO_ID_BLOCK: u32 = 2;
 /// The block server (milestone 32 phase 2): serves blocks over blk IPC to the FS server.
 const VIRTUAL_IO_BLK_SERVER: u64 = 32;
 
@@ -55,14 +52,8 @@ fn start(arg0: u64, arg1: u64, arg2: u64) -> ! {
     // A direct grant's three words are its handoff, and the role travels in it; a mediated
     // grant's first word is the role and its second the DMA page's physical base.
     let (role, direct_memory_access_physical_address) =
-        match components::virtual_io_direct_transport::take([arg0, arg1, arg2], |role| {
-            if role == VIRTUAL_IO_NET {
-                VIRTUAL_IO_ID_NETWORK
-            } else {
-                VIRTUAL_IO_ID_BLOCK
-            }
-        }) {
-            Some(granted) => (granted.role, granted.physical_address),
+        match components::virtual_io_direct_transport::take::<BlockDriverRole>([arg0, arg1, arg2]) {
+            Some(granted) => (u64::from(granted.role.number()), granted.physical_address),
             None => (arg0, arg1),
         };
     match role {

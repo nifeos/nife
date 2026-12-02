@@ -18,7 +18,7 @@
 
 use core::sync::atomic::{AtomicU64, Ordering};
 
-use driver_process_contract::device_hand_off::{DeviceHandOff, ROLE_ARGUMENT_WORDS};
+use driver_process_contract::device_hand_off::{self, DirectRole};
 use driver_process_contract::virtual_io::{
     DATA_PLANE_KIND, DEVICE_HAND_OFF_KIND, HandOff, REGISTER_KIND,
 };
@@ -68,37 +68,32 @@ static WORDS: [AtomicU64; 3] = [const { AtomicU64::new(0) }; 3];
 /// Each queue's doorbell, as a virtual address, zero until [`setup_queue`] resolves it.
 static DOORBELLS: [AtomicU64; QUEUES] = [const { AtomicU64::new(0) }; QUEUES];
 
-/// **What a direct grant gives the driver to run**: its role, its DMA region's physical and
-/// virtual bases, and the role arguments its device handoff record carries.
+/// **What a direct grant gives the driver to run**: its role, with the arguments its device
+/// handoff record carries, and its DMA region's physical and virtual bases.
 ///
 /// Name: provisional, minted 2026-11-11 (UTC) by lane/1062-virtio-direct-transport.
 #[derive(Debug, Clone, Copy)]
-pub struct Granted {
-    /// The role to run, in the driver's own numbering.
-    pub role: u64,
+pub struct Granted<R> {
+    /// The role to run, with its arguments.
+    pub role: R,
     /// The DMA region's physical base, which every descriptor names.
     pub physical_address: u64,
     /// Where the region is mapped.
     pub virtual_address: u64,
-    /// The record's role arguments, in the role's own meaning (the network server's port grant is
-    /// the first).
-    ///
-    /// Name: provisional, minted 2026-12-02 (UTC) by milestone/1202-shared-direct-transport.
-    pub role_arguments: [u64; ROLE_ARGUMENT_WORDS],
 }
 
 /// **Take a direct grant, if this process holds one**: the startup page lists a register window,
 /// a DMA region and a device handoff record, `words` are a handoff whose structures fit the
-/// window, and the record names the virtio device type `device_type` gives for the handoff's role
-/// (virtio 1.2 section 5). `None` for a process granted mediated, whose startup page lists no
+/// window, and the record names the handoff's role, one of `R`'s, and the virtio device type that
+/// role drives. `None` for a process granted mediated, whose startup page lists no
 /// register window. A direct grant whose words do not unpack or do not fit, or whose record is
-/// missing, refused or names another device, panics before any register access: no kernel sends
-/// one, and a driver that went on would drive a device it does not know.
+/// missing or refused ([`device_hand_off::read`]), panics before any register access: no kernel
+/// sends one, and a driver that went on would drive a device it does not know.
 ///
 /// Called once, first thing in `_start`, before any register access.
 ///
 /// Name: provisional, minted 2026-11-11 (UTC) by lane/1062-virtio-direct-transport.
-pub fn take(words: [u64; 3], device_type: impl FnOnce(u64) -> u32) -> Option<Granted> {
+pub fn take<R: DirectRole>(words: [u64; 3]) -> Option<Granted<R>> {
     // SAFETY: every spawner maps a startup page at its address, read-only, for the process's
     // life; a process the kernel builds by hand is never this driver.
     let page = unsafe { startup_page_contract::StartupPage::mapped() }?;
@@ -132,9 +127,8 @@ pub fn take(words: [u64; 3], device_type: impl FnOnce(u64) -> u32) -> Option<Gra
             moho_abi::layout::PAGE_BYTES as usize,
         )
     };
-    let expected = device_type(u64::from(hand_off.role));
-    let record = match DeviceHandOff::parse_for(bytes, expected) {
-        Ok(record) => record,
+    let role = match device_hand_off::read(bytes, hand_off.role) {
+        Ok(role) => role,
         Err(refusal) => panic!("a direct grant's device handoff record is refused: {refusal:?}"),
     };
     REGISTERS.store(registers.virtual_address, Ordering::Relaxed);
@@ -143,10 +137,9 @@ pub fn take(words: [u64; 3], device_type: impl FnOnce(u64) -> u32) -> Option<Gra
         slot.store(word, Ordering::Relaxed);
     }
     Some(Granted {
-        role: u64::from(hand_off.role),
+        role,
         physical_address: hand_off.data_plane_physical_address,
         virtual_address: region.virtual_address,
-        role_arguments: record.role_arguments,
     })
 }
 

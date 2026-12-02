@@ -2,7 +2,7 @@
 //! `VirtualIo` capability, and the kernel validates every descriptor on `NOTIFY`. Direct: the
 //! function's structure pages, a DMA region the IOMMU confines, and a read-only device handoff
 //! record (`driver_process_contract::device_hand_off`, milestone 1202 (direct transports for the
-//! other four virtio drivers)) that names the device type and carries the role's arguments. See
+//! other four virtio drivers)) that names the device type and the role, with its block. See
 //! nifeos/record:design/roadmap/1062-the-device-control-planes-leave-the-kernel.md, "Step 7".
 //!
 //! The default, ruled 2026-11-11 (UTC), lives here: [`choose`] grants direct only when the active
@@ -18,7 +18,7 @@
 //!
 //! Name: provisional, minted 2026-11-11 (UTC) by lane/1062-virtio-direct-starter.
 
-use driver_process_contract::device_hand_off::{DeviceHandOff, ROLE_ARGUMENT_WORDS};
+use driver_process_contract::device_hand_off::{self, DirectRole};
 use driver_process_contract::virtual_io::{
     self as contract, HandOff, RegisterWindow, WindowRefusal,
 };
@@ -163,7 +163,7 @@ impl Direct {
 /// **Carve out a direct grant of `d`** for a driver that runs `role`, with `pages` pages of DMA,
 /// in the step 7 order: confine the function to a zeroed region before any queue exists, map the
 /// window's pages and nothing else of its BARs, pack the handoff, and write the device handoff
-/// record (`d`'s device type and `role_arguments`) on a page the driver maps read-only. `None`
+/// record (`role`, with its arguments) on a page the driver maps read-only. `None`
 /// when no contiguous run of `pages` or no record frame is free, or when the IOMMU refuses to
 /// attach the function. The region is never returned to the allocator, because the domain maps it
 /// for as long as the function lives; a function granted again gets the same region, after
@@ -173,15 +173,14 @@ impl Direct {
 pub(crate) fn carve(
     d: &PciVirtualIoDevice,
     window: &RegisterWindow,
-    role: u16,
+    role: impl DirectRole,
     pages: usize,
-    role_arguments: [u64; ROLE_ARGUMENT_WORDS],
 ) -> Option<Direct> {
     assert!(
         (1..=MAXIMUM_DATA_PLANE_PAGES).contains(&pages),
         "a direct grant of {pages} DMA pages"
     );
-    carve_region(d, window, role, pages, role_arguments, true).map(|(direct, _)| direct)
+    carve_region(d, window, role, pages, true).map(|(direct, _)| direct)
 }
 
 /// **[`carve`] for a region too long for [`Mapping`]s**: a direct grant whose `pages` DMA pages
@@ -194,12 +193,11 @@ pub(crate) fn carve(
 pub(crate) fn carve_unmapped(
     d: &PciVirtualIoDevice,
     window: &RegisterWindow,
-    role: u16,
+    role: impl DirectRole,
     pages: usize,
-    role_arguments: [u64; ROLE_ARGUMENT_WORDS],
 ) -> Option<(Direct, u64)> {
     assert!(pages >= 1, "a direct grant of no DMA pages");
-    carve_region(d, window, role, pages, role_arguments, false)
+    carve_region(d, window, role, pages, false)
 }
 
 /// The body of [`carve`] and [`carve_unmapped`]: `mapped` says whether the region's pages go in
@@ -207,23 +205,22 @@ pub(crate) fn carve_unmapped(
 fn carve_region(
     d: &PciVirtualIoDevice,
     window: &RegisterWindow,
-    role: u16,
+    role: impl DirectRole,
     pages: usize,
-    role_arguments: [u64; ROLE_ARGUMENT_WORDS],
     mapped: bool,
 ) -> Option<(Direct, u64)> {
+    assert_eq!(
+        d.device_type,
+        role.device_type(),
+        "a starter grants a role the device type it drives"
+    );
     let Carved { dma, record, .. } = region(d, pages)?;
     // SAFETY: `record` is this function's record frame, which only this module writes and the
     // driver maps read-only.
     let page = unsafe {
         core::slice::from_raw_parts_mut(mmu::phys_to_virt(record) as *mut u8, FRAME_BYTES as usize)
     };
-    page.fill(0);
-    DeviceHandOff {
-        device_type: d.device_type,
-        role_arguments,
-    }
-    .write(page);
+    device_hand_off::write(role, page);
     let mut maps = [Mapping {
         va: 0,
         phys: 0,
@@ -258,7 +255,7 @@ fn carve_region(
         notify_off_multiplier: d.notify_mult,
         interrupt_vector: (d.msix_vector != pci_configuration_space::VIRTUAL_IO_MSIX_NO_VECTOR)
             .then_some(d.msix_vector),
-        role,
+        role: role.number(),
         data_plane_physical_address: dma,
     };
     let direct = Direct {
@@ -403,6 +400,8 @@ fn reset(d: &PciVirtualIoDevice) {
 
 #[cfg(test)]
 mod tests {
+    use driver_process_contract::device_hand_off::BlockDriverRole;
+
     use super::*;
 
     fn some_window() -> Result<RegisterWindow, WindowRefusal> {
@@ -465,7 +464,8 @@ mod tests {
                 panic!("the runners' PCI disk is confined, yet the starter chose mediated: {why:?}")
             }
         };
-        let direct = carve(&d, &window, 3, 2, arguments).expect("two pages for the DMA region");
+        let direct =
+            carve(&d, &window, BlockDriverRole::Read, 2).expect("two pages for the DMA region");
         // A mediated grant in between replaces the domain, and the next direct one takes it back
         // on the same region.
         let domain_maps_region = || {
@@ -478,7 +478,8 @@ mod tests {
         assert!(domain_maps_region());
         domain_replaced(d.rid);
         assert!(!domain_maps_region());
-        let again = carve(&d, &window, 3, 2, arguments).expect("the region is kept for the boot");
+        let again =
+            carve(&d, &window, BlockDriverRole::Read, 2).expect("the region is kept for the boot");
         assert!(domain_maps_region());
         assert_eq!(again.words, direct.words);
         let maps = direct.maps();
@@ -514,13 +515,9 @@ mod tests {
                 FRAME_BYTES as usize,
             )
         };
-        let block = 2; // virtio 1.2 section 5
         assert_eq!(
-            DeviceHandOff::parse_for(bytes, block),
-            Ok(DeviceHandOff {
-                device_type: block,
-                role_arguments: arguments,
-            })
+            device_hand_off::read::<BlockDriverRole>(bytes, BlockDriverRole::Read.number()),
+            Ok(BlockDriverRole::Read)
         );
 
         let h = HandOff::unpack(direct.words).expect("the handoff a starter packs unpacks");

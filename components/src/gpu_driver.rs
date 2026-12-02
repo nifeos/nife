@@ -33,6 +33,7 @@
 #![no_main]
 
 use components::virtual_io_direct_transport::{self as direct, EitherGrant};
+use driver_process_contract::device_hand_off::DisplayRole;
 use graphics_contract as gfx;
 use user_mode_runtime::mapped_window::{MappedWindow, WindowInteger};
 use user_mode_runtime::virtual_io::virtual_io_ring_barrier;
@@ -495,8 +496,14 @@ user_mode_runtime::program_entry!(start);
 
 fn start(arg0: u64, arg1: u64, arg2: u64) -> ! {
     // A direct grant's three words are its handoff, and the role travels in it.
-    let granted = direct::take([arg0, arg1, arg2], |_| VIRTUAL_IO_ID_GPU);
-    let role = granted.map_or(arg0, |g| g.role);
+    let granted = direct::take::<DisplayRole>([arg0, arg1, arg2]);
+    // The escape role's target: in the role's block on a direct grant, in the third word on a
+    // mediated one.
+    let victim = match granted.map(|g| g.role) {
+        Some(DisplayRole::BackingEscape(block)) => Some(block.victim.physical_address()),
+        Some(DisplayRole::Serve) => None,
+        None => (arg0 == ROLE_BACKING_ESCAPE).then_some(arg2),
+    };
     // **The DMA region is ours to place** (milestone 108): one `PageFrame` capability naming the
     // whole [`DMA_PAGE_FRAMES`]-page run (DECISIONS §102), mapped read/write out of our own budget
     // in one `MAP` call. Before either role, because the rings live in the first page of it and the
@@ -530,10 +537,7 @@ fn start(arg0: u64, arg1: u64, arg2: u64) -> ! {
     // Two roles in one binary, for the reason the blk attackers ride with the blk driver: the attack
     // differs from the honest driver by one field, and sharing the bring-up is what makes it a fair
     // test rather than a different program that fails for its own reasons.
-    if role == ROLE_BACKING_ESCAPE {
-        // A mediated grant's third word is the victim; a direct grant's handoff fills all three,
-        // and the device handoff record carries it instead.
-        let victim = granted.map_or(arg2, |g| g.role_arguments[0]);
+    if let Some(victim) = victim {
         run_backing_escape(direct_memory_access_phys, victim);
     }
 

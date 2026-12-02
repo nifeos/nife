@@ -4,6 +4,9 @@
 //!
 //! Name: provisional (lane maintainer/split-parents-to-zero, 2026-10-13 UTC).
 
+use components::virtual_io_direct_transport as direct;
+use driver_process_contract::device_hand_off::NetworkServerRole;
+
 use super::*;
 
 pub(crate) const REPORT: u64 = 0;
@@ -52,8 +55,8 @@ user_mode_runtime::program_entry!(start);
 /// role runs a socket-contract client in the same binary (nifeos/record:notes/net.md, "One binary, one archive
 /// entry").
 ///
-/// `a2` (the third spawn word on a mediated grant, the device handoff record's first role argument
-/// on a direct one) is the server's **grant word**, both port authorities in one spawn argument: the TCP
+/// `a2` (the third spawn word on a mediated grant, the port grant in the device handoff record's
+/// block on a direct one) is the server's **grant word**, both port authorities in one word: the TCP
 /// listen range in the low half (milestone 107 (the socket contract learns to accept), `socket_contract::listen_grant`) and the fixed-UDP
 /// bind range in the high half (milestone 55 (time Machine: SMB3 with Apple's extensions, and mDNS)'s stack half, `socket_contract::udp_bind_grant`).
 /// Whoever spawns the server decides both; a server spawned with zero (`NO_PORT_GRANT`, which
@@ -62,17 +65,14 @@ user_mode_runtime::program_entry!(start);
 fn start(arg0: u64, arg1: u64, arg2: u64) -> ! {
     // A direct grant's three words are its handoff (milestone 1202 (direct transports for the other
     // four virtio drivers)), so the virtio-net server's role, 0, travels in it, and its port grant
-    // rides as the first role argument of the device handoff record. Every other role, and a
+    // is its block in the device handoff record. Every other role, and a
     // mediated grant, lists no register window.
     let (role, direct_memory_access_phys, a2) =
-        match components::virtual_io_direct_transport::take([arg0, arg1, arg2], |_| {
-            VIRTUAL_IO_ID_NETWORK
-        }) {
-            Some(granted) => (
-                granted.role,
-                granted.physical_address,
-                granted.role_arguments[0],
-            ),
+        match direct::take::<NetworkServerRole>([arg0, arg1, arg2]) {
+            Some(granted) => {
+                let NetworkServerRole::Serve(block) = granted.role;
+                (0, granted.physical_address, block.ports.word())
+            }
             None => (arg0, arg1, arg2),
         };
     // Every role enters here, and a client runs on its spawner's small stack
@@ -93,10 +93,6 @@ fn start(arg0: u64, arg1: u64, arg2: u64) -> ! {
         socket_test_client::run(role, direct_memory_access_phys)
     }
 }
-
-/// The virtio device type a direct grant's record must name for this server: a network device
-/// (virtio 1.2 section 5).
-const VIRTUAL_IO_ID_NETWORK: u32 = 1;
 
 #[inline(never)]
 fn serve_virtual_io(direct_memory_access_phys: u64, a2: u64) -> ! {

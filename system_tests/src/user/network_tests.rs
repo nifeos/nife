@@ -228,7 +228,7 @@ fn a_client_completes_a_udp_round_trip_through_the_socket_contract() {
         net_stack_image(),
         NET_TEST_UDP_TFTP,
         false,
-        socket_contract::NO_PORT_GRANT,
+        virtual_io_service::NO_PORTS,
     ) else {
         crate::testing::skip!("no virtio-net device attached");
     };
@@ -253,7 +253,7 @@ fn a_client_completes_a_udp_round_trip_through_the_socket_contract_pci() {
         net_stack_image(),
         NET_TEST_UDP_TFTP,
         true,
-        socket_contract::NO_PORT_GRANT,
+        virtual_io_service::NO_PORTS,
     ) else {
         crate::testing::skip!("no virtio-net-pci device attached");
     };
@@ -281,7 +281,10 @@ fn an_accept_nobody_answers_ends_at_the_stacks_bound() {
         net_stack_image(),
         NET_TEST_TCP_ACCEPT_UNHEARD,
         true,
-        socket_contract::listen_grant(NET_LISTEN_PORT, NET_LISTEN_PORT),
+        virtual_io_service::network_server_block(socket_contract::listen_grant(
+            NET_LISTEN_PORT,
+            NET_LISTEN_PORT,
+        )),
     ) else {
         crate::testing::skip!("no virtio-net-pci device attached");
     };
@@ -329,7 +332,7 @@ fn a_name_resolves_through_the_stack_and_a_real_one_when_the_host_answers() {
         net_stack_image(),
         NET_TEST_NAME_RESOLUTION,
         false,
-        socket_contract::NO_PORT_GRANT,
+        virtual_io_service::NO_PORTS,
     ) else {
         crate::testing::skip!("no virtio-net device attached");
     };
@@ -372,7 +375,7 @@ fn a_client_echoes_over_tcp_through_the_socket_contract() {
         net_stack_image(),
         NET_TEST_TCP_ECHO,
         false,
-        socket_contract::NO_PORT_GRANT,
+        virtual_io_service::NO_PORTS,
     ) else {
         crate::testing::skip!("no virtio-net device attached");
     };
@@ -435,7 +438,7 @@ fn a_client_echoes_over_tcp_through_the_socket_contract_pci() {
         net_stack_image(),
         NET_TEST_TCP_ECHO,
         true,
-        socket_contract::NO_PORT_GRANT,
+        virtual_io_service::NO_PORTS,
     ) else {
         crate::testing::skip!("no virtio-net-pci device attached");
     };
@@ -463,7 +466,7 @@ fn a_reopened_socket_id_connects_again_over_tcp() {
         net_stack_image(),
         NET_TEST_TCP_REOPEN,
         false,
-        socket_contract::NO_PORT_GRANT,
+        virtual_io_service::NO_PORTS,
     ) else {
         crate::testing::skip!("no virtio-net device attached");
     };
@@ -497,8 +500,10 @@ fn a_host_process_connects_to_the_guest_and_is_answered() {
         net_stack_image(),
         NET_TEST_TCP_ACCEPT,
         false,
-        socket_contract::listen_grant(NET_LISTEN_PORT, NET_LISTEN_PORT)
-            | socket_contract::udp_bind_grant(NET_UDP_GRANT_BOTTOM, NET_UDP_GRANT_TOP),
+        virtual_io_service::network_server_block(
+            socket_contract::listen_grant(NET_LISTEN_PORT, NET_LISTEN_PORT)
+                | socket_contract::udp_bind_grant(NET_UDP_GRANT_BOTTOM, NET_UDP_GRANT_TOP),
+        ),
     ) else {
         crate::testing::skip!("no virtio-net device attached");
     };
@@ -567,7 +572,7 @@ fn std_net_runs_over_the_socket_contract() {
     let Some((report, writer, net)) = virtual_io_service::start_net_std(
         net_stack_image(),
         std_exerciser_image(),
-        socket_contract::NO_PORT_GRANT,
+        virtual_io_service::NO_PORTS,
     ) else {
         crate::testing::skip!("no virtio-net device attached");
     };
@@ -595,7 +600,10 @@ fn a_std_program_serves_a_granted_listening_port() {
     let Some((report, writer, net)) = virtual_io_service::start_net_std(
         net_stack_image(),
         std_exerciser_image(),
-        socket_contract::listen_grant(NET_LISTEN_PORT, NET_LISTEN_PORT),
+        virtual_io_service::network_server_block(socket_contract::listen_grant(
+            NET_LISTEN_PORT,
+            NET_LISTEN_PORT,
+        )),
     ) else {
         crate::testing::skip!("no virtio-net device attached");
     };

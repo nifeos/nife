@@ -44,7 +44,7 @@ pub const REGISTER_KIND: WindowKind = WindowKind(12);
 /// Name: provisional, minted 2026-11-11 (UTC) by lane/1062-virtio-direct-contract.
 pub const DATA_PLANE_KIND: WindowKind = WindowKind(13);
 /// The device handoff record's entry on the startup page: one read-only page holding a
-/// [`DeviceHandOff`](crate::device_hand_off::DeviceHandOff), which the starter writes and the
+/// [record](crate::device_hand_off), which the starter writes and the
 /// driver only reads.
 ///
 /// Name: provisional, minted 2026-12-02 (UTC) by milestone/1202-shared-direct-transport.

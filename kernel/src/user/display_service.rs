@@ -10,6 +10,10 @@
 
 use core::num::NonZeroU64;
 
+use driver_process_contract::device_hand_off::{
+    BackingEscapeBlock, DirectRole, DisplayRole, VictimFrame,
+};
+
 use super::*;
 use crate::capability_object::{
     Rights, interrupt_capability, memory_region_capability, page_frame_run_capability,
@@ -27,9 +31,6 @@ const DMA_PAGE_FRAMES: u64 = 1 + graphics_contract::SURFACE_PAGE_FRAMES as u64;
 const SURFACE_RUN: NonZeroU64 = page_frame_run_len(graphics_contract::SURFACE_PAGE_FRAMES as u64);
 const DMA_RUN: NonZeroU64 = page_frame_run_len(DMA_PAGE_FRAMES);
 const ONE_PAGE_RUN: NonZeroU64 = NonZeroU64::MIN;
-
-/// The driver binary's escape-attempt role; must match `components/src/gpu_driver.rs` `ROLE_BACKING_ESCAPE`.
-const ROLE_BACKING_ESCAPE: u64 = 1;
 
 /// The budget, in pages, every program on this path draws its page tables from.
 ///
@@ -96,7 +97,7 @@ pub fn start(
     driver_image: &'static [u8],
     client_image: &'static [u8],
 ) -> Option<(RendezvousId, RendezvousId)> {
-    let (driver_report, display_ep, surface) = wire_driver(driver_image, 0, 0)?;
+    let (driver_report, display_ep, surface) = wire_driver(driver_image, DisplayRole::Serve)?;
 
     let client_report = crate::sched::create_rendezvous();
     let budget =
@@ -149,7 +150,12 @@ pub fn start_backing_escape(driver_image: &'static [u8]) -> Option<(RendezvousId
     let victim = crate::memory::alloc()
         .expect("no victim frame for the backing-escape test")
         .physical_address();
-    let (report, _, _) = wire_driver(driver_image, ROLE_BACKING_ESCAPE, victim)?;
+    let (report, _, _) = wire_driver(
+        driver_image,
+        DisplayRole::BackingEscape(BackingEscapeBlock {
+            victim: VictimFrame::at(victim),
+        }),
+    )?;
     Some((report, victim))
 }
 
@@ -246,16 +252,15 @@ fn free_dma(dma: u64) {
 /// retire, because on a shared INTx line another PCI function's driver can own the same line.
 static LAST_GPU_DRIVER: core::sync::atomic::AtomicU64 = core::sync::atomic::AtomicU64::new(0);
 
-/// The shared half of both spawns: [`wire_device`], then spawn `driver_image` at `role` with
-/// `arg2`. Returns `(report endpoint, display endpoint, the surface's physical base)`.
+/// The shared half of both spawns: [`wire_device`], then spawn `driver_image` at `role`.
+/// Returns `(report endpoint, display endpoint, the surface's physical base)`.
 ///
 /// BUGS: the GPU driver it started last is retired before [`wire_device`] runs, because the new
 /// bind would be refused while that driver holds the line. So when `wire_device` then fails, the
 /// old driver is already on its way out and the display has no driver until the next wiring.
 fn wire_driver(
     driver_image: &'static [u8],
-    role: u64,
-    arg2: u64,
+    role: DisplayRole,
 ) -> Option<(RendezvousId, RendezvousId, u64)> {
     // One GPU: a driver this function started earlier and left serving is replaced, not refused
     // (milestone 1065 step 1). A line held for the boot, by a progenitor's driver, stays held.
@@ -268,12 +273,12 @@ fn wire_driver(
     }
     // Either role, on a function the IOMMU confines, gets the direct grant (milestone 1202
     // (direct transports for the other four virtio drivers)). A direct handoff fills all three
-    // spawn words, so the escape role's victim frame rides as the first role argument of the
-    // device handoff record instead of in `arg2`.
+    // spawn words, so the escape role's victim frame is its block in the device handoff
+    // record instead of the third word.
     if let Some(d) = crate::pci::find_gpu_device()
         && let Ok(window) = super::virtual_io_grant::choose(&d)
     {
-        return wire_direct_driver(driver_image, &d, &window, role, arg2);
+        return wire_direct_driver(driver_image, &d, &window, role);
     }
     LAST_GPU_GRANT_DIRECT.store(false, core::sync::atomic::Ordering::Relaxed);
     let GpuDevice {
@@ -284,6 +289,11 @@ fn wire_driver(
         surface,
     } = wire_device()?;
 
+    // The escape role's victim frame; unused (0) by the GPU driver.
+    let arg2 = match role {
+        DisplayRole::Serve => 0,
+        DisplayRole::BackingEscape(block) => block.victim.physical_address(),
+    };
     let display_ep = crate::sched::create_rendezvous(); // client WRITE (CALL) -> driver READ
     let driver_report = crate::sched::create_rendezvous();
 
@@ -313,10 +323,10 @@ fn wire_driver(
         run(
             driver_image,
             Spawn {
-                arg0: role, // 0 = the GPU driver; 1 = the escape attempt
+                arg0: u64::from(role.number()), // 0 = the GPU driver; 1 = the escape attempt
                 // The region's first page carries its address, as for a progenitor-built driver.
                 arg1: 0,
-                arg2,        // the escape role's victim frame; unused (0) by the GPU driver
+                arg2,
                 grants: &[], // every one of them is placed above, at its own slot
                 maps: &[],
                 windows: &[],
@@ -348,23 +358,17 @@ pub fn was_last_driver_granted_direct() -> bool {
 /// whole DMA run confined by the IOMMU and mapped where the startup page lists it, too long for
 /// [`Mapping`]s and so a spawn-time run. Slot 2 gets a stand-in the driver never uses, and slot 5,
 /// the run the driver maps itself on a mediated grant, stays empty. `role` travels in the handoff
-/// and `argument`, the escape role's victim frame, in the device handoff record. `None` when
+/// and, with its arguments, in the device handoff record. `None` when
 /// [`super::virtual_io_grant::carve_unmapped`] finds no run, the IOMMU refuses the function, or the
 /// line already has a driver.
 fn wire_direct_driver(
     driver_image: &'static [u8],
     d: &crate::pci::PciVirtualIoDevice,
     window: &driver_process_contract::virtual_io::RegisterWindow,
-    role: u64,
-    argument: u64,
+    role: DisplayRole,
 ) -> Option<(RendezvousId, RendezvousId, u64)> {
-    let (direct, dma) = super::virtual_io_grant::carve_unmapped(
-        d,
-        window,
-        role as u16,
-        DMA_PAGE_FRAMES as usize,
-        [argument, 0, 0, 0],
-    )?;
+    let (direct, dma) =
+        super::virtual_io_grant::carve_unmapped(d, window, role, DMA_PAGE_FRAMES as usize)?;
     let surface = dma + FRAME_BYTES; // page 1 onward: the frames the client also maps
     let interrupt_ep = crate::sched::create_rendezvous();
     // A line that already has a driver is refused (milestone 1065 step 1). The carved run stays
@@ -433,7 +437,7 @@ fn wire_direct_driver(
 /// The caller must receive `FLUSHED` on the report endpoint after the client's first flush, or
 /// the driver never serves a second one; see [`start_terminal`].
 pub fn start_driver(driver_image: &'static [u8]) -> Option<(RendezvousId, RendezvousId, u64)> {
-    wire_driver(driver_image, 0, 0)
+    wire_driver(driver_image, DisplayRole::Serve)
 }
 
 /// What the kernel keeps after wiring a display terminal onto the scanout.
@@ -491,7 +495,7 @@ pub fn start_terminal(
         "video_terminal::script's geometry and the scanout's have drifted apart",
     );
 
-    let (driver_report, display_ep, surface) = wire_driver(driver_image, 0, 0)?;
+    let (driver_report, display_ep, surface) = wire_driver(driver_image, DisplayRole::Serve)?;
     let t = spawn_terminal(
         SURFACE_RUN,
         term_image,

@@ -1,3 +1,5 @@
+use driver_process_contract::device_hand_off::KeyboardRole;
+
 use super::*;
 use crate::capability_object::{
     Rights, interrupt_capability, rendezvous_capability, virtual_io_capability,
@@ -183,8 +185,9 @@ fn start_direct(
     window: &driver_process_contract::virtual_io::RegisterWindow,
 ) -> Option<Wiring> {
     // The role is the mode: a direct handoff fills all three spawn words, and the kernel's stand-in
-    // compositor wants the ring mode, 0.
-    let direct = super::virtual_io_grant::carve(d, window, 0, DMA_PAGE_FRAMES as usize, [0; 4])?;
+    // compositor wants the ring mode.
+    let direct =
+        super::virtual_io_grant::carve(d, window, KeyboardRole::Ring, DMA_PAGE_FRAMES as usize)?;
     let interrupt_ep = crate::sched::create_rendezvous();
     // A line that already has a driver is refused (milestone 1065 step 1). The carved region stays
     // the function's, as it does across grants.
