@@ -11,7 +11,8 @@
 
 use pci_configuration_space::{
     BUS_NUMBERS_REGISTER, BusDeviceFunction, COMMAND_BUS_MASTER_ENABLE,
-    COMMAND_MEMORY_SPACE_ENABLE, COMMAND_REGISTER, HEADER_TYPE_BRIDGE, HEADER_TYPE_REGISTER,
+    COMMAND_MEMORY_SPACE_ENABLE, COMMAND_REGISTER, ConfigurationAccess, HEADER_TYPE_BRIDGE,
+    VENDOR_ID_REGISTER, header_type,
 };
 
 use crate::Window;
@@ -19,10 +20,9 @@ use crate::Window;
 /// The root port's address: bus 0, device 0, function 0.
 ///
 /// Name: provisional, minted 2026-11-19 (UTC) by lane milestone/163-jh7110-pcie-root-complex.
-pub const LOCATION: BusDeviceFunction = BusDeviceFunction {
-    bus: 0,
-    device: 0,
-    function: 0,
+pub const LOCATION: BusDeviceFunction = match BusDeviceFunction::new(0, 0, 0) {
+    Ok(location) => location,
+    Err(_) => panic!("device 0, function 0 is in range"),
 };
 
 /// The bus [`configure`] puts behind the root port.
@@ -34,17 +34,17 @@ pub const SECONDARY_BUS: u8 = 1;
 ///
 /// Name: provisional, minted 2026-11-19 (UTC) by lane milestone/163-jh7110-pcie-root-complex.
 #[doc(alias = "PCI_IO_BASE")]
-pub const INPUT_OUTPUT_BASE_AND_LIMIT: u64 = 0x1c;
+pub const INPUT_OUTPUT_BASE_AND_LIMIT: u32 = 0x1c;
 /// The type 1 header's memory base and limit word.
 ///
 /// Name: provisional, minted 2026-11-19 (UTC) by lane milestone/163-jh7110-pcie-root-complex.
 #[doc(alias = "PCI_MEMORY_BASE")]
-pub const MEMORY_BASE_AND_LIMIT: u64 = 0x20;
+pub const MEMORY_BASE_AND_LIMIT: u32 = 0x20;
 /// The type 1 header's prefetchable memory base and limit word.
 ///
 /// Name: provisional, minted 2026-11-19 (UTC) by lane milestone/163-jh7110-pcie-root-complex.
 #[doc(alias = "PCI_PREF_MEMORY_BASE")]
-pub const PREFETCH_BASE_AND_LIMIT: u64 = 0x24;
+pub const PREFETCH_BASE_AND_LIMIT: u32 = 0x24;
 
 /// A base above its limit, which forwards nothing: base `0xf0`, limit `0x00` in the I/O word.
 /// The secondary status half is written zero, which clears nothing, as its bits clear on a one.
@@ -110,42 +110,38 @@ pub enum Configured {
     WindowUnusable,
 }
 
-/// **Configure the root port to forward bus [`SECONDARY_BUS`] and `memory`**, through `read32` and
-/// `write32`, the caller's configuration accessors (`BusDeviceFunction`, byte offset of an aligned word).
+/// **Configure the root port to forward bus [`SECONDARY_BUS`] and `memory`**, through `access`,
+/// the caller's way into configuration space.
 ///
 /// Writes the bus numbers, the memory window, closes the I/O and prefetchable windows, and turns on
 /// memory decoding and bus mastering, so the BARs the kernel places behind it are reachable and
 /// the controller behind it can reach memory. Idempotent.
 ///
 /// Name: provisional, minted 2026-11-19 (UTC) by lane milestone/163-jh7110-pcie-root-complex.
-pub fn configure(
-    read32: &mut dyn FnMut(BusDeviceFunction, u64) -> u32,
-    write32: &mut dyn FnMut(BusDeviceFunction, u64, u32),
-    memory: Window,
-) -> Configured {
-    if read32(LOCATION, 0) & 0xffff == 0xffff {
+pub fn configure<A: ConfigurationAccess + ?Sized>(access: &mut A, memory: Window) -> Configured {
+    if access.read(LOCATION, VENDOR_ID_REGISTER) & 0xffff == 0xffff {
         return Configured::Absent;
     }
-    let header_type = ((read32(LOCATION, HEADER_TYPE_REGISTER & !3) >> 16) & 0x7f) as u8;
+    let header_type = header_type(LOCATION, access);
     if header_type != HEADER_TYPE_BRIDGE {
         return Configured::NotABridge { header_type };
     }
     let Some(memory_word) = memory_base_and_limit(memory) else {
         return Configured::WindowUnusable;
     };
-    let before = read32(LOCATION, BUS_NUMBERS_REGISTER);
-    write32(LOCATION, BUS_NUMBERS_REGISTER, bus_numbers(before));
-    write32(LOCATION, MEMORY_BASE_AND_LIMIT, memory_word);
-    write32(LOCATION, INPUT_OUTPUT_BASE_AND_LIMIT, INPUT_OUTPUT_CLOSED);
-    write32(LOCATION, PREFETCH_BASE_AND_LIMIT, PREFETCH_CLOSED);
-    let command = read32(LOCATION, COMMAND_REGISTER) & 0xffff;
-    write32(
+    let before = access.read(LOCATION, BUS_NUMBERS_REGISTER);
+    access.write(LOCATION, BUS_NUMBERS_REGISTER, bus_numbers(before));
+    access.write(LOCATION, MEMORY_BASE_AND_LIMIT, memory_word);
+    access.write(LOCATION, INPUT_OUTPUT_BASE_AND_LIMIT, INPUT_OUTPUT_CLOSED);
+    access.write(LOCATION, PREFETCH_BASE_AND_LIMIT, PREFETCH_CLOSED);
+    let command = access.read(LOCATION, COMMAND_REGISTER) & 0xffff;
+    access.write(
         LOCATION,
         COMMAND_REGISTER,
         command | u32::from(COMMAND_MEMORY_SPACE_ENABLE | COMMAND_BUS_MASTER_ENABLE),
     );
     Configured::Forwarding {
-        bus_numbers: read32(LOCATION, BUS_NUMBERS_REGISTER),
-        memory_base_and_limit: read32(LOCATION, MEMORY_BASE_AND_LIMIT),
+        bus_numbers: access.read(LOCATION, BUS_NUMBERS_REGISTER),
+        memory_base_and_limit: access.read(LOCATION, MEMORY_BASE_AND_LIMIT),
     }
 }

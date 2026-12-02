@@ -41,6 +41,9 @@ pub mod interrupt_id;
 // The JH7110's peripherals, found for the device crates that take plain values (milestone 857
 // (crates released on their own)).
 pub mod jh7110;
+// A generic PCI host bridge as a device tree describes it: its 32-bit memory window and how its
+// legacy interrupt pins reach lines. Host logic over the tree, like `interrupt_id` above.
+pub mod pci_host_bridge;
 pub mod plic;
 pub mod riscv64;
 // The third architecture's boot handoff (milestone 161). Not an ISA record like the two beside it:

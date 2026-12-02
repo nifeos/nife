@@ -2,18 +2,18 @@
 //!
 //! The kernel's PCIe windows come from the tree at boot (`memory::initialize` reads the
 //! `pci-host-ecam-generic` node's `reg` and `ranges`; the parse is
-//! `pci_configuration_space::memory_window_32_bit`); the tests here run the same reads over the fixture trees and pin the
-//! answers, so a QEMU layout change fails on the host before the kernel maps the wrong window
+//! `machine_discovery::pci_host_bridge::memory_window_32_bit`); the tests here run the same reads
+//! over the fixture trees and pin the answers, so a QEMU layout change fails on the host before the kernel maps the wrong window
 //! on the machine. What is still a hardcode under witness: `PCI_INTERRUPT_NUMBER_BASE` in each
-//! kernel/src/arch/*/mmu.rs and the swizzle in `pci_configuration_space` (`intx_interrupt_number`);
+//! kernel/src/arch/*/mmu.rs and the swizzle in `pci_host_bridge::intx_interrupt_number`;
 //! the kernel is bare-metal and cannot be a dev-dependency, so those values are asserted as
 //! literals, the same hardcode-with-a-witness pattern as the UART test in the `device_tree_blob`
-//! crate. The tests live here, not in `pci_configuration_space`, because they read fixtures of two
-//! other crates and pin constants only the kernel carries; the decoder crate keeps its own tests
-//! over inlined cells.
+//! crate. The tests read fixtures of another crate and pin constants only the kernel carries; the
+//! module keeps its own tests over inlined cells.
 
 use device_tree_blob::{DeviceTreeBlob, Region};
-use pci_configuration_space::{intx_interrupt_number, memory_window_32_bit};
+use machine_discovery::pci_host_bridge::{intx_interrupt_number, memory_window_32_bit};
+use pci_configuration_space::{BusDeviceFunction, InterruptPin};
 
 const QEMU_RISCV64_VIRT: &[u8] =
     include_bytes!("../../machine_discovery/tests/fixtures/qemu-riscv64-virt.dtb");
@@ -75,7 +75,7 @@ fn the_jh7110_has_no_generic_ecam_bridge_and_discovery_says_none() {
     );
 }
 
-/// `intx_interrupt_number`'s swizzle formula reproduces every entry of the machine's own
+/// `intx_interrupt_number`'s swizzle reproduces every entry of the machine's own
 /// `interrupt-map`.
 ///
 /// The map is the authoritative routing table: entries of six 32-bit cells here
@@ -105,7 +105,7 @@ fn the_intx_swizzle_matches_the_interrupt_map() {
         let plic_input = cell(at + 5);
         assert_eq!(
             // 32 = PCI_INTERRUPT_NUMBER_BASE in arch/riscv64/mmu.rs
-            intx_interrupt_number(32, dev, pin),
+            intx_interrupt_number(32, on_the_root_bus(dev), pin_from(pin)),
             plic_input,
             "swizzle disagrees with the machine for device {dev} pin {pin}",
         );
@@ -175,9 +175,25 @@ fn the_intx_swizzle_matches_the_aarch64_interrupt_map() {
         assert_eq!(gic_type, 0, "PCI INTx must arrive as an SPI");
         assert_eq!(
             // 35 = PCI_INTERRUPT_NUMBER_BASE in arch/aarch64/mmu.rs
-            intx_interrupt_number(35, dev, pin),
+            intx_interrupt_number(35, on_the_root_bus(dev), pin_from(pin)),
             32 + spi, // SPIs start at INTID 32
             "swizzle disagrees with the machine for device {dev} pin {pin}",
         );
+    }
+}
+
+/// Function 0 of `device` on bus 0, where both machines put every slot their `interrupt-map` routes.
+fn on_the_root_bus(device: u8) -> BusDeviceFunction {
+    BusDeviceFunction::new(0, device, 0).expect("a map entry names a device below 32")
+}
+
+/// The pin a map entry's pin cell names, 1 to 4.
+fn pin_from(cell: u8) -> InterruptPin {
+    match cell {
+        1 => InterruptPin::A,
+        2 => InterruptPin::B,
+        3 => InterruptPin::C,
+        4 => InterruptPin::D,
+        other => panic!("an interrupt-map pin cell reads {other}, outside 1 to 4"),
     }
 }

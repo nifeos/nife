@@ -15,7 +15,7 @@
 //! whole as every name does.
 
 use pci_configuration_space::{
-    BusDeviceFunction, VIRTUAL_IO_CAPABILITY_COMMON, VIRTUAL_IO_CAPABILITY_DEVICE,
+    BusDeviceFunction, ConfigurationAccess, VIRTUAL_IO_CAPABILITY_COMMON, VIRTUAL_IO_CAPABILITY_DEVICE,
     VIRTUAL_IO_CAPABILITY_INTERRUPT_STATUS, VIRTUAL_IO_CAPABILITY_NOTIFY,
 };
 use startup_page_contract::WindowKind;
@@ -96,16 +96,16 @@ pub struct Structures {
 /// `None` for a function that lacks a common configuration, a notify structure or an ISR byte. The
 /// first capability of each type wins, as virtio 1.2 section 4.1.4 tells a driver to prefer it.
 ///
-/// `read32` reads the function's configuration space, as [`pci_configuration_space::virtual_io_capabilities`] takes it.
+/// `access` reaches the function's configuration space, as [`pci_configuration_space::virtual_io_capabilities`] takes it.
 ///
 /// Name: provisional, minted 2026-11-11 (UTC) by lane/1062-virtio-direct-contract.
-pub fn structures(
+pub fn structures<A: ConfigurationAccess + ?Sized>(
     function: BusDeviceFunction,
-    read32: &mut dyn FnMut(BusDeviceFunction, u64) -> u32,
+    access: &mut A,
 ) -> Option<(Structures, u32)> {
     let (mut common, mut notify, mut interrupt_status, mut device) = (None, None, None, None);
     let mut multiplier = 0;
-    pci_configuration_space::virtual_io_capabilities(function, read32, &mut |c| {
+    pci_configuration_space::virtual_io_capabilities(function, access, &mut |c| {
         let s = Structure {
             bar: c.bar,
             offset: u64::from(c.offset),
@@ -138,35 +138,37 @@ pub fn structures(
 /// **The MSI-X table and pending-bit array of a function, as byte ranges of their BARs**, whether
 /// or not this machine delivers the function's interrupt by MSI-X: a driver that could write the
 /// table could enable it and aim it. A function without MSI-X withholds nothing, two empty ranges.
+/// Nor does one whose capability puts the table or the array in a base address register that does
+/// not exist: no register window maps such a register, so there is nothing to keep out of one.
 ///
 /// Name: provisional, minted 2026-11-11 (UTC) by lane/1062-virtio-direct-contract.
-pub fn withheld(
+pub fn withheld<A: ConfigurationAccess + ?Sized>(
     function: BusDeviceFunction,
-    read32: &mut dyn FnMut(BusDeviceFunction, u64) -> u32,
+    access: &mut A,
 ) -> [Withheld; 2] {
     let none = Withheld {
         bar: 0,
         start: 0,
         end: 0,
     };
-    let Some(c) = pci_configuration_space::msix_capability(function, read32) else {
+    let Ok(Some(c)) = pci_configuration_space::msix_capability(function, access) else {
         return [none; 2];
     };
     let (table, pending) = (
-        u64::from(c.table_offset),
-        u64::from(c.pending_bit_array_offset),
+        u64::from(c.table_offset()),
+        u64::from(c.pending_bit_array_offset()),
     );
     [
         Withheld {
-            bar: c.table_bar,
+            bar: c.table_bar(),
             start: table,
-            end: table + u64::from(c.table_entries) * pci_configuration_space::MSIX_ENTRY_BYTES,
+            end: table + u64::from(c.table_entries()) * pci_configuration_space::MSIX_ENTRY_BYTES,
         },
         // One bit per entry, in whole quadwords.
         Withheld {
-            bar: c.pending_bit_array_bar,
+            bar: c.pending_bit_array_bar(),
             start: pending,
-            end: pending + u64::from(c.table_entries).div_ceil(64) * 8,
+            end: pending + u64::from(c.table_entries()).div_ceil(64) * 8,
         },
     ]
 }
@@ -698,13 +700,25 @@ mod tests {
     /// QEMU's capability list for a modern `virtio-blk-pci`, in the fake configuration space
     /// `pci_configuration_space`'s tests build: the four vendor capabilities, then MSI-X with its table at
     /// `table_offset` in `table_bar` and its pending bits at 0x800 of BAR 1.
+    /// **A configuration space that only reads**: each read answers `F`, and a write changes
+    /// nothing, which is all the capability walks here need.
+    struct ReadOnly<F>(F);
+
+    impl<F: FnMut(BusDeviceFunction, u32) -> u32> ConfigurationAccess for ReadOnly<F> {
+        fn read(&mut self, function: BusDeviceFunction, offset: u32) -> u32 {
+            (self.0)(function, offset)
+        }
+
+        fn write(&mut self, _: BusDeviceFunction, _: u32, _: u32) {}
+    }
+
     fn configuration_space(
         table_bar: u32,
         table_offset: u32,
-    ) -> impl FnMut(BusDeviceFunction, u64) -> u32 {
+    ) -> ReadOnly<impl FnMut(BusDeviceFunction, u32) -> u32> {
         let vendor =
             |next: u32, kind: u32, length: u32| 0x09 | next << 8 | length << 16 | kind << 24;
-        let space: std::collections::HashMap<u64, u32> = [
+        let space: std::collections::HashMap<u32, u32> = [
             (0x04, 0x0010 << 16),
             (0x34, 0x40),
             (0x40, vendor(0x50, 1, 16)),
@@ -731,17 +745,17 @@ mod tests {
         ]
         .into_iter()
         .collect();
-        move |_, offset| *space.get(&(offset & !3)).unwrap_or(&0)
+        ReadOnly(move |_, offset| *space.get(&(offset & !3)).unwrap_or(&0))
     }
 
     /// [`configuration_space`] with a second capability of every virtio type after the MSI-X one,
     /// each naming BAR 5 and a notify multiplier of 8, as a device that lists a structure twice.
     fn configuration_space_listing_each_structure_twice()
-    -> impl FnMut(BusDeviceFunction, u64) -> u32 {
+    -> ReadOnly<impl FnMut(BusDeviceFunction, u32) -> u32> {
         let vendor =
             |next: u32, kind: u32, length: u32| 0x09 | next << 8 | length << 16 | kind << 24;
         let mut first = configuration_space(1, 0);
-        let second: std::collections::HashMap<u64, u32> = [
+        let second: std::collections::HashMap<u32, u32> = [
             // MSI-X, two entries, now pointing on to the second list.
             (0x84, 0x11 | 0x90 << 8 | 1 << 16),
             (0x90, vendor(0xa0, 1, 16)),
@@ -764,10 +778,10 @@ mod tests {
         ]
         .into_iter()
         .collect();
-        move |f, offset| match second.get(&(offset & !3)) {
+        ReadOnly(move |f, offset| match second.get(&(offset & !3)) {
             Some(word) => *word,
-            None => first(f, offset),
-        }
+            None => first.read(f, offset),
+        })
     }
 
     /// **The first capability of each type is the structure**, as virtio 1.2 section 4.1.4 has a
@@ -843,10 +857,9 @@ mod tests {
         );
     }
 
-    const FUNCTION: BusDeviceFunction = BusDeviceFunction {
-        bus: 0,
-        device: 3,
-        function: 0,
+    const FUNCTION: BusDeviceFunction = match BusDeviceFunction::new(0, 3, 0) {
+        Ok(function) => function,
+        Err(_) => panic!("device 3, function 0 is in range"),
     };
 
     /// A modern function's capability list reads as QEMU's layout, and its window maps the four
@@ -882,14 +895,14 @@ mod tests {
     #[test]
     fn a_list_without_an_interrupt_table_withholds_nothing_and_one_without_interrupt_status_names_no_structures()
      {
-        let mut read = |_: BusDeviceFunction, offset: u64| match offset {
+        let mut read = ReadOnly(|_: BusDeviceFunction, offset: u32| match offset {
             0x04 => 0x0010 << 16,
             0x34 => 0x40,
             0x40 => 0x09 | 16 << 16 | 1 << 24,
             0x44 => 4,
             0x4c => 0x1000,
             _ => 0,
-        };
+        });
         assert!(
             withheld(FUNCTION, &mut read)
                 .iter()
