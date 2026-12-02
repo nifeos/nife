@@ -298,11 +298,11 @@ fn serve(mut pool: Pool, refuse: bool) -> ! {
             proto::GET if !refuse && proto::request_is_well_formed(w0) => {
                 let mut bytes = [0u8; proto::MAXIMUM_BYTES as usize];
                 let wanted = proto::requested_bytes(w0).min(proto::MAXIMUM_BYTES) as usize;
-                let served = match pool.take_into(&mut bytes[..wanted], &mut || generate().ok_or(()))
-                {
-                    Ok(()) => wanted,
-                    Err(error) => error.bytes_served,
-                };
+                let served =
+                    match pool.take_into(&mut bytes[..wanted], &mut || generate().ok_or(())) {
+                        Ok(()) => wanted,
+                        Err(error) => error.bytes_served,
+                    };
                 proto::reply(&bytes[..served])
             }
             _ => (proto::NO_ENTROPY, 0),
