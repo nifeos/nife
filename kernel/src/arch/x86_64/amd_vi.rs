@@ -637,8 +637,9 @@ fn accepted(ivrs: &IvrsUnits, i: usize) -> Result<u64, &'static str> {
 /// every IO APIC in `io_apic_ids` (the MADT's, in its order; `None` when it lists more than the
 /// kernel kept) is named by an IVRS special device entry whose unit is in `accepted`: an IO APIC
 /// no entry names sends messages no unit can tell apart. 48882 rev 3.11 chapter 5 has firmware
-/// report the IO APIC that way; requiring it of every IO APIC is this kernel's own rule. A machine with none remaps too. `Ok` holds the first IO APIC's entry, the one whose lines the
-/// kernel routes. Name: provisional (milestone 1068).
+/// report the IO APIC that way; requiring it of every IO APIC is this kernel's own rule. A machine
+/// with none remaps too. `Ok` holds the first IO APIC's entry, the one whose lines the kernel
+/// routes. Name: provisional (milestone 1068).
 fn io_apic_remapping(
     ivrs: &IvrsUnits,
     io_apic_ids: Option<&[u8]>,
@@ -744,11 +745,12 @@ fn set_up(
     })
 }
 
-/// **Turn one unit on and empty its caches.** One write to the control register sets `EventLogEn`,
-/// `CmdBufEn` and `IommuEn` together, the step that ends the base sequence of 48882 rev 3.11 section 2.3.1
-/// ("Data Structure Initialization"), once `set_up` has written the device table, command buffer and event log
-/// registers; OpenBSD's `ivhd_iommu_init` (`sys/dev/acpi/acpidmar.c` 1.21) sets the same three bits in
-/// one write, along with others this kernel sets elsewhere. The unit
+/// **Turn one unit on and empty its caches.** One write to the control register sets
+/// `EventLogEn`, `CmdBufEn` and `IommuEn` together, the step that ends the base sequence of 48882
+/// rev 3.11 section 2.3.1 ("Data Structure Initialization"), once `set_up` has written the device
+/// table, command buffer and event log registers. OpenBSD's `ivhd_iommu_init`
+/// (`sys/dev/acpi/acpidmar.c` 1.21) sets the same three bits in one write, along with others this
+/// kernel does not set. The unit
 /// reads no command until `IommuEn` is set, so the flush comes after.
 fn enable(u: &mut Unit) {
     w64(u.base, CONTROL, enabled_control(r64(u.base, CONTROL)));
