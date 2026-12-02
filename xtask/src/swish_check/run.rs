@@ -95,6 +95,39 @@ pub(super) fn probe() -> Probe {
     *PROBE.get().unwrap_or(&Probe::None)
 }
 
+/// **The probe the words name**, or [`Probe::None`]: at most one, and none with `--composed`
+/// ([`probe_on_composed`]). A pure function over the words, so the refusals are host-tested.
+fn read_probe(words: &Words) -> Result<Probe, String> {
+    let (flag, probe) = match PROBES
+        .iter()
+        .filter(|(flag, _)| words.has(flag))
+        .collect::<Vec<_>>()[..]
+    {
+        [] => (None, Probe::None),
+        [(flag, probe)] => (Some(*flag), *probe),
+        _ => return Err("swish-check: name one probe at a time".to_string()),
+    };
+    probe_on_composed(words.has("--composed"), flag)?;
+    Ok(probe)
+}
+
+/// **A probe is refused on a composed image, by name** (milestone 909 (basalt composes the
+/// bootable image from its packages)). A probe is a kernel or program feature built into the image
+/// the leg boots, and `base-image` composes its image from packages, which carry none, so the two
+/// together would boot an image without the probe and pass. `flag` is the probe's flag, or `None`.
+///
+/// Name: provisional, minted 2026-12-02 (UTC) by lane/909-region-check-on-composed-image.
+fn probe_on_composed(composed: bool, flag: Option<&str>) -> Result<(), String> {
+    match (composed, flag) {
+        (true, Some(flag)) => Err(format!(
+            "swish-check: {flag} cannot run with --composed: the probe is a feature built into \
+             the kernel or a program, and the composed image came from packages that carry no \
+             probe; run `script/swish-check {flag}` on this tree's image instead"
+        )),
+        _ => Ok(()),
+    }
+}
+
 /// The kernel features a probe adds, comma-separated, or empty.
 pub(super) fn probe_features() -> &'static str {
     match probe() {
@@ -159,27 +192,14 @@ pub(crate) fn swish_check() -> bool {
         );
         return false;
     }
-    let probe = match PROBES
-        .iter()
-        .filter(|(flag, _)| words.has(flag))
-        .collect::<Vec<_>>()[..]
-    {
-        [] => Probe::None,
-        [(_, probe)] => *probe,
-        _ => {
-            eprintln!("swish-check: name one probe at a time");
+    let probe = match read_probe(&words) {
+        Ok(probe) => probe,
+        Err(why) => {
+            eprintln!("{why}");
             return false;
         }
     };
     let _ = PROBE.set(probe);
-    // A probe is a kernel or program feature built into the image, and a composed image is built by
-    // `base-image`, which takes none, so the two together would boot without the probe and pass.
-    if words.has("--composed") && probe != Probe::None {
-        eprintln!(
-            "swish-check: --composed boots the image `base-image` wrote, which carries no probe"
-        );
-        return false;
-    }
     let _ = COMPOSED.set(words.has("--composed"));
     // x86_64 boots under OVMF rather than PVH; see `swish_check_leg`.
     let legs = match words.arch() {
@@ -213,4 +233,54 @@ pub(crate) fn swish_check() -> bool {
         return false;
     }
     true
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn read(words: &[&str]) -> Result<Probe, String> {
+        Words::read(
+            "swish-check",
+            words.iter().map(|w| w.to_string()),
+            SWISH_CHECK_FLAGS,
+        )
+        .and_then(|words| read_probe(&words))
+    }
+
+    /// Every probe is refused on a composed image, read from the words as `swish-check` reads
+    /// them, and the refusal names it; without `--composed` the probe is read, and `--composed`
+    /// alone names none.
+    #[test]
+    fn every_probe_is_refused_on_a_composed_image_by_name() {
+        for (flag, probe) in PROBES {
+            let why = read(&["--composed", flag]).err().expect("refused");
+            assert!(
+                why.starts_with(&format!("swish-check: {flag} cannot run")),
+                "{why}"
+            );
+            assert!(read(&[flag]) == Ok(*probe), "{flag} alone");
+        }
+        assert!(read(&["--composed"]) == Ok(Probe::None));
+    }
+
+    /// **Every switch that is not a probe is named here**, so a probe flag added to
+    /// [`SWISH_CHECK_FLAGS`] without a row in [`PROBES`] fails this test rather than booting a
+    /// composed image without the refusal.
+    #[test]
+    fn every_switch_but_these_is_a_probe() {
+        const NOT_PROBES: [&str; 4] = [
+            "--release",
+            "--composed",
+            "--graphical",
+            "--graphical-serial",
+        ];
+        for flag in SWISH_CHECK_FLAGS {
+            let Flag::Switch(name) = flag else { continue };
+            assert!(
+                NOT_PROBES.contains(name) || PROBES.iter().any(|(probe, _)| probe == name),
+                "{name} is a switch, and neither a probe nor named as not one"
+            );
+        }
+    }
 }
