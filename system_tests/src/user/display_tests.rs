@@ -9,7 +9,8 @@ use crate::sched;
 /// position-sensitive digest, so a blank, stale, shifted, transposed or truncated surface fails.
 /// Two witnesses in two address spaces digest it, the client after the flush and the driver after
 /// the device reported the transfer, and the kernel checks both against its own value. The backing
-/// attach succeeded under translation, and the IOMMU domain maps exactly the driver's DMA region.
+/// attach succeeded under translation, and the IOMMU domain maps exactly the driver's DMA region,
+/// granted directly.
 /// This proves the framebuffer, not the scanout (`-display none`); `cargo xtask`'s scanout check
 /// proves that from the host (nifeos/record:notes/framebuffer-contract.md, "What the test proves, and the one
 /// thing it does not" and "Proving the scanout, from the host").
@@ -40,6 +41,11 @@ fn a_confined_userspace_driver_puts_a_known_pattern_in_a_framebuffer() {
         crate::iommu::is_active(),
         "a virtio-gpu is present but the IOMMU is not active: the GPU's pixel reads are \
          unconfined (is iommu=smmuv3 / -device riscv-iommu-pci or iommu_platform=on missing?)",
+    );
+    assert!(
+        display_service::was_last_driver_granted_direct(),
+        "the IOMMU confines the GPU, so its starter should grant it directly, yet it fell back to \
+         the mediated grant (milestone 1202 (direct transports for the other four virtio drivers))",
     );
 
     // 1. The driver came up: device enumerated, resource created and backed, scanout set. Taken
