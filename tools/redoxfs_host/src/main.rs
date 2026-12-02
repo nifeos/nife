@@ -40,7 +40,7 @@ fn usage() -> ExitCode {
     eprintln!();
     eprintln!("VOLUME is IMAGE, or DEVICE with one of:");
     eprintln!("       --partition N          the partition number `partitions` prints (1-based)");
-    eprintln!("       --partition-type GUID  its type GUID, e.g. for a nife data partition");
+    eprintln!("       --partition-type GUID  its type GUID, e.g. for a Moho data partition");
     ExitCode::FAILURE
 }
 

@@ -141,10 +141,10 @@ memory_corruption_canary_gate	kernel	kernel
 memory_region_heap	userspace	components,fixtures,redoxfs_server
 memory_regions	kernel	kernel
 moho_abi	shared	retired
+moho_partition_types	userspace	components,redoxfs_server,uefi_loader
 name_resolution_protocol	userspace	retired
 network_stack	userspace	components
 network_time_protocol	userspace	components,fixtures
-nife_partition_types	userspace	components,redoxfs_server,uefi_loader
 nifefs	shared	components,fixtures,kernel
 non_volatile_memory_express	shared	retired
 non_volatile_memory_express_contract	shared	retired
@@ -168,6 +168,7 @@ program_asks	userspace	components,fixtures
 program_table	shared	components,fixtures,jig,kernel,std_exerciser
 ps	userspace	components
 regions	kernel	retired
+rsext4_volume	host	-
 screen_console	shared	components,kernel,uefi_loader
 sealed_pair	host	-
 self_test_contract	shared	components,fixtures,kernel

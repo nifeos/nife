@@ -81,15 +81,15 @@ pub(crate) fn blank_check_after_run() -> bool {
     }
     if !parts
         .iter()
-        .any(|(_, p)| p.type_guid == nife_partition_types::NIFE_DATA)
+        .any(|(_, p)| p.type_guid == moho_partition_types::MOHO_DATA)
     {
-        eprintln!("BLANK IMAGE CHECK FAILED: no nife data partition on the guest's disk");
+        eprintln!("BLANK IMAGE CHECK FAILED: no Moho data partition on the guest's disk");
         return false;
     }
 
     // The filesystem inside it, opened by the pinned engine on the host, at the offset the tool
     // works out from the same table this function just checked.
-    let data_type = format!("{:X}", nife_partition_types::NIFE_DATA);
+    let data_type = format!("{:X}", moho_partition_types::MOHO_DATA);
     let out = capture(
         "cargo",
         &[

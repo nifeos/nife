@@ -15,6 +15,7 @@ dependencies = [
  "ext4_server",
  "file_system_contract",
  "rsext4",
+ "rsext4_volume",
  "write_log_damage",
 ]
 
@@ -66,6 +67,15 @@ dependencies = [
  "bitflags",
  "spinning_top",
  "thiserror",
+]
+
+[[package]]
+name = "rsext4_volume"
+version = "0.0.0"
+dependencies = [
+ "ext4_server",
+ "file_system_contract",
+ "rsext4",
 ]
 
 [[package]]

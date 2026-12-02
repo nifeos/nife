@@ -7,6 +7,13 @@
 #     helpers/arm.sh <pull request number> --despite-conflict "<why>"
 #     helpers/arm.sh <pull request number> --despite-failed-checks "<why>"
 #     helpers/arm.sh <pull request number> --despite-lint "<why>"
+#     helpers/arm.sh <pull request number> -R <owner>/<repo>
+#
+# The pull request is in the repository of the current checkout, read from its `origin` remote, or
+# in the one `-R <owner>/<repo>` names. Every lookup, the conflict check and the lint over the queue
+# use that repository, so arming from a worktree of another repository (nifeos/record, say) reads that
+# repository's pull request and queue and never nifeos/nife's pull request of the same number. A
+# checkout whose `origin` is not a GitHub repository, with no `-R`, is refused.
 #
 # Refuses a draft, a pull request that is not open, and one wearing a hold label
 # (helpers/hold-labels.sh: `needs-architect`, `held-by-lane`, `held-for-red-trunk`), naming the label,
@@ -57,20 +64,26 @@ here="$(CDPATH='' cd -- "$(dirname -- "$0")" && pwd)"
 . "$here/pr-queue-state.sh"
 
 me="arm"
-usage='usage: helpers/arm.sh <pull request number> [--despite-conflict "<why>"] [--despite-failed-checks "<why>"] [--despite-lint "<why>"]'
-case "${1:-}" in
-'' | *[!0-9]* | -*)
-	echo "$usage" >&2
-	exit 2
-	;;
-esac
-pr="$1"
-shift
+usage='usage: helpers/arm.sh <pull request number> [-R <owner>/<repo>] [--despite-conflict "<why>"] [--despite-failed-checks "<why>"] [--despite-lint "<why>"]'
+pr=
+repo=
 despite=
 despite_failed=
 despite_lint=
 while [ "$#" -gt 0 ]; do
 	case "$1" in
+	-R | --repo)
+		if [ "$#" -lt 2 ]; then
+			echo "$usage" >&2
+			exit 2
+		fi
+		if ! printf '%s' "$2" | grep -Eq '^[A-Za-z0-9._-]+/[A-Za-z0-9._-]+$'; then
+			echo "$me: NOT ARMED. -R wants <owner>/<repo>, not '$2'." >&2
+			exit 2
+		fi
+		repo="$2"
+		shift 2
+		;;
 	--despite-conflict | --despite-failed-checks | --despite-lint)
 		if [ "$#" -lt 2 ] || [ -z "$(printf '%s' "$2" | tr -d '[:space:]')" ]; then
 			echo "$me: NOT ARMED. $1 needs the reason, which goes on the pull request." >&2
@@ -83,12 +96,40 @@ while [ "$#" -gt 0 ]; do
 		esac
 		shift 2
 		;;
-	*)
+	'' | *[!0-9]* | -*)
 		echo "$usage" >&2
 		exit 2
 		;;
+	*)
+		if [ -n "$pr" ]; then
+			echo "$usage" >&2
+			exit 2
+		fi
+		pr="$1"
+		shift
+		;;
 	esac
 done
+if [ -z "$pr" ]; then
+	echo "$usage" >&2
+	exit 2
+fi
+
+# The repository: `-R`, else the current checkout's `origin`. `gh` reads GH_REPO for its `{owner}` and
+# `{repo}` placeholders and for every command below, and the conflict check is given the same name,
+# so no step falls back to another repository.
+if [ -z "$repo" ]; then
+	origin="$(git remote get-url origin 2>/dev/null || true)"
+	repo="$(printf '%s' "$origin" | sed -n -e 's#^git@github\.com:\([^/]*/[^/]*\)$#\1#p' \
+		-e 's#^\(ssh://\)\{0,1\}git@github\.com/\([^/]*/[^/]*\)$#\2#p' \
+		-e 's#^https\{0,1\}://\([^/@]*@\)\{0,1\}github\.com/\([^/]*/[^/]*\)$#\2#p' | sed 's#\.git$##;s#/$##')"
+	if [ -z "$repo" ]; then
+		echo "$me: NOT ARMED. could not tell which GitHub repository this checkout is (its origin is '${origin:-unset}'). Pass -R <owner>/<repo>." >&2
+		exit 2
+	fi
+fi
+GH_REPO="$repo"
+export GH_REPO
 
 if ! view="$(pr_state_by_number "$pr")" || [ -z "$view" ] || [ "$view" = null ]; then
 	echo "$me: NOT ARMED. could not read #$pr from GitHub." >&2
@@ -232,7 +273,7 @@ fi
 
 # The conflict check. Exit 0 clean, 1 conflict, 2 could not tell (script/queue-conflicts).
 check="${ARM_QUEUE_CHECK:-$here/../script/queue-conflicts}"
-report="$("$check" --pr "$pr" 2>&1)"
+report="$("$check" --pr "$pr" --repo "$repo" 2>&1)"
 verdict=$?
 case "$verdict" in
 0) ;;

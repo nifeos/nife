@@ -61,7 +61,7 @@ periodic_deadline = { version = "0.1.0", path = "../crates/periodic_deadline" }
 # manifest the prompt checks against rather than from a second copy of an ordering. Same rule as
 # `terminal_contract` and `video_terminal` below: no party has its own copy of a shared definition.
 # The spawn protocol's slots are the program table's.
-grant_plan = { version = "0.1.0", git = "https://github.com/partsfoundry/grant_plan", rev = "69aedfbc9adb70d877435c6a62dc4983ef035e0d" }
+grant_plan = { version = "0.1.0", git = "https://github.com/partsfoundry/grant_plan", rev = "c28efb6174166e4bf93b1d4e5af355be3717f8f7" }
 program_table = { version = "0.1.0", path = "../crates/program_table" }
 # The wall-clock contract (milestone 51, DECISIONS §43). The kernel discovers the RTC by
 # `compatible` and names the binding with these constants, and its clock tests read the shared page
@@ -96,7 +96,7 @@ block_roster_contract = { version = "0.1.0-pre.3", git = "https://github.com/par
 # The kernel prints them and `serial_console` matches them, so AGENTS.md rule 7 makes them a crate
 # rather than two copies of a literal. That is not hypothetical here: the one marker that existed
 # before this crate WAS two copies of a literal, one inside a single architecture's arm.
-boot_ladder = { version = "0.1.0", git = "https://github.com/partsfoundry/boot_ladder", rev = "ed235428c6551ddcf673bdb140b972535238fe3b" }
+boot_ladder = { version = "0.1.0", git = "https://github.com/partsfoundry/boot_ladder", rev = "aabb6d59eb75c21c6bbbd22a38247b49b0923f8d" }
 # The page the kernel hands the self-test program for its half of the boot self-test.
 self_test_contract = { version = "0.1.0", path = "../crates/self_test_contract" }
 # The per-test time record's grammar (milestone 807 (the kernel suite reports what each test cost), §254 (a gate prints what each item cost), Fork 1): the test runner prints it and
@@ -196,7 +196,7 @@ memory_address_kinds = { version = "0.1.0", git = "https://github.com/partsfound
 # driver is mapped and the handoff it is spawned with. The kernel's extensible_host_controller_interface
 # module is its volatile half, the same split as `pci` above. The window, the
 # handoff and the driver's bring-up report are `driver_process_contract`'s.
-extensible_host_controller_interface = { version = "0.1.0-pre.4", git = "https://github.com/partsfoundry/extensible_host_controller_interface", rev = "a10790e1557aa761b889663f68c8a3541d0c5402" }
+extensible_host_controller_interface = { version = "0.1.0-pre.6", git = "https://github.com/partsfoundry/extensible_host_controller_interface", rev = "7a5724b36a327231544eb811b725f866c53ba81a" }
 static_elf = { version = "0.1.0", git = "https://github.com/partsfoundry/static_elf", rev = "3a5d560a529ed1e813c7b3c5c20a0a83ccde1695" }
 page_frames = { version = "0.1.0", path = "../crates/page_frames" }
 intrusive_queue = { version = "0.1.0", git = "https://github.com/partsfoundry/intrusive_queue", rev = "10d1fa2893c1cab6db3901f79a1ab2bc0029170b" }
@@ -319,6 +319,11 @@ bench = ["dep:coremark", "dep:byte_sink_contract", "dep:primitive_benchmark_cont
 # untouched either way, which is the property that actually mattered: a baseline forced to be
 # re-saved by an unrelated instrument is a tripwire that just lost its history.
 icount = ["bench"]
+# The doorbell bench (milestone 1062 (the device control planes leave the kernel) step 7): the bench
+# boot also times a mediated `NOTIFY` against a direct doorbell on the PCIe disk, as the
+# `virtual_io_*` rows. `script/bench --virtual-io` turns it on and never gates them. See
+# kernel/src/bench/virtual_io_doorbell.rs. Name provisional.
+virtual_io_doorbell = ["bench"]
 # The xHCI port probe (lane maintainer/xenon-usb-no-ports, 2026-10-21): print every root port's
 # `PORTSC` before the firmware handoff, and on a five-second timeline after the USB keyboard
 # driver's scan, as `xhci-probe:` lines. An instrument, off by default and in no gate, for the

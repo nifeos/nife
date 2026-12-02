@@ -45,6 +45,8 @@ cargo fmt --manifest-path tools/redoxfs_host/Cargo.toml "$@"
 cargo fmt --manifest-path tools/glyph_atlas_generator/Cargo.toml "$@"
 cargo fmt --manifest-path tools/ext4_oracle/Cargo.toml "$@"
 cargo fmt --manifest-path tools/ext4_oracle_fuzz/Cargo.toml "$@"
+cargo fmt --manifest-path crates/rsext4_volume/Cargo.toml "$@"
+cargo fmt --manifest-path tools/ext4_server_program/Cargo.toml "$@"
 cargo fmt --manifest-path tools/host_reordering_litmus/Cargo.toml "$@"
 cargo fmt --manifest-path tools/jh7110_entropy_board_check/Cargo.toml "$@"
 

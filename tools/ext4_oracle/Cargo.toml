@@ -42,5 +42,8 @@ write_log_damage = { path = "../../crates/write_log_damage" }
 # `rsext4` mount above, through file-service requests, and is the one place the two meet. The
 # crate is in the ext4-oracle test package with this one, so nothing that ships links it.
 ext4_server = { path = "../../crates/ext4_server" }
+# The server path's `rsext4` adapter, re-exported as `ext4_oracle_manifest::volume`. A crate of
+# its own, `no_std`, so the on-target server program links the adapter this oracle judges.
+rsext4_volume = { path = "../../crates/rsext4_volume" }
 # The wire the server path speaks, at the revision `ext4_server` is built against.
 file_system_contract = { version = "0.1.0", git = "https://github.com/partsfoundry/file_system_contract", rev = "aaafd1ed4a134c7d1130ccf75aa83280d0c1ac6b" }

@@ -1,0 +1,4 @@
+rsext the upstream crate this adapts is named rsext4, and the crate's name says which one it adapts
+ext the file system's own name, ext4, as Linux and e2fsprogs spell it
+inode the file system's own term for a file's record, as ext4's specification and rsext4 name it
+unmount the operation's name in Linux, rsext4 and every Unix, the opposite of mount

@@ -25,7 +25,7 @@
 //! - **Root ports only.** A keyboard behind a hub, or with one inside it, is not found; the hub
 //!   is refused as not a keyboard.
 //! - **One keyboard.** The first found is served; a second is ignored until the first is unplugged.
-//! - **No key repeat, no lock keys, no LEDs** (`partsfoundry/universal_serial_bus`'s BUGS): holding a key types it once.
+//! - **No key repeat, no lock keys, no LEDs** (`partsfoundry/universal_serial_bus_host`'s BUGS): holding a key types it once.
 //! - **Bring-up polls the event ring**, with bounds from the specification (nifeos/record:notes/usb.md).
 //!   A wait that reaches its bound fails the step it was in; it never hangs.
 //! - **Only port changes survive a command wait**; a key pressed meanwhile is lost (nifeos/record:notes/usb.md).
@@ -48,14 +48,15 @@
 #![no_main]
 
 use driver_process_contract::extensible_host_controller_interface::{
-    self as report, BringUpStep, Handoff,
+    self as report, BringUpStep, Handoff, direct_memory_access,
 };
 use extensible_host_controller_interface::{
     COMMAND_COMPLETION_TIMEOUT_MILLISECONDS, CONTROLLER_RESET_TIMEOUT_MILLISECONDS, Capabilities,
-    Event, EventRing, HALT_TIMEOUT_MILLISECONDS, PAGE_BYTES, ProducerRing, TransferRequestBlock,
-    TransferRequestBlockPlacement, TransferType, completion, context, direct_memory_access, port,
-    registers,
+    CompletionCode, DeviceContextIndex, Direction, Event, EventRing, HALT_TIMEOUT_MILLISECONDS,
+    PortNumber, PortSpeed, ProducerRing, SlotId, TransferByteCount, TransferRequestBlock,
+    TransferRequestBlockPlacement, TransferType, context, port, registers,
 };
+use moho_abi::layout::PAGE_BYTES;
 use startup_page_contract::StartupWindow;
 use terminal_contract as proto;
 use usb::boot_keyboard::{BootReport, REPORT_BYTES, changes, evdev_code};
@@ -160,9 +161,9 @@ type Fail = (BringUpStep, u32);
 /// The keyboard being served.
 #[derive(Clone, Copy)]
 struct Attached {
-    slot: u8,
-    port: u8,
-    dci: u8,
+    slot: SlotId,
+    port: PortNumber,
+    dci: DeviceContextIndex,
 }
 
 /// **The driver's whole state.**
@@ -180,6 +181,11 @@ struct Host {
     found: Option<(u16, u16, u8)>,
     last: BootReport,
     keys: Keyboard,
+}
+
+/// Every root port number of a controller with `maximum` ports, from 1.
+fn ports(maximum: u8) -> impl Iterator<Item = PortNumber> {
+    (1..=maximum).filter_map(PortNumber::new)
 }
 
 fn deadline(milliseconds: u64) -> u64 {
@@ -212,33 +218,38 @@ impl Host {
     }
 
     fn op(&self, off: u64) -> u64 {
-        self.capabilities.operational + off
+        self.capabilities.operational() + off
     }
 
     fn phys(&self, page: u64) -> u64 {
         self.dma_phys + page * PAGE_BYTES
     }
 
-    fn ring_doorbell(&self, slot: u8, target: u32) {
+    /// Ring doorbell `doorbell` (0 is the command ring's, a slot's number is that slot's). A
+    /// doorbell the controller does not have is not rung.
+    fn ring_doorbell(&self, doorbell: u8, target: u32) {
         barrier();
-        self.set_reg(self.capabilities.doorbell(slot), target);
+        if let Some(at) = self.capabilities.doorbell(doorbell) {
+            self.set_reg(at, target);
+        }
     }
 
     /// Write one TRB, the cycle dword last.
     fn write_trb(page: u64, index: u16, t: TransferRequestBlock) {
         let at = page * PAGE_BYTES + u64::from(index) * 16;
-        mapped(&DMA).write_volatile::<u32>(at, t.0[0]);
-        mapped(&DMA).write_volatile::<u32>(at + 4, t.0[1]);
-        mapped(&DMA).write_volatile::<u32>(at + 8, t.0[2]);
+        let words = t.double_words();
+        mapped(&DMA).write_volatile::<u32>(at, words[0]);
+        mapped(&DMA).write_volatile::<u32>(at + 4, words[1]);
+        mapped(&DMA).write_volatile::<u32>(at + 8, words[2]);
         barrier();
-        mapped(&DMA).write_volatile::<u32>(at + 12, t.0[3]);
+        mapped(&DMA).write_volatile::<u32>(at + 12, words[3]);
     }
 
     fn read_trb(page: u64, index: u16) -> TransferRequestBlock {
         let at = page * PAGE_BYTES + u64::from(index) * 16;
         let d3 = mapped(&DMA).read_volatile::<u32>(at + 12);
         barrier();
-        TransferRequestBlock([
+        TransferRequestBlock::from_double_words([
             mapped(&DMA).read_volatile::<u32>(at),
             mapped(&DMA).read_volatile::<u32>(at + 4),
             mapped(&DMA).read_volatile::<u32>(at + 8),
@@ -273,7 +284,9 @@ impl Host {
             ..
         } = e
         {
-            self.commands.complete(transfer_request_block);
+            // A completion that names no outstanding command (a stale or foreign one) changes
+            // nothing, and the event itself is still returned.
+            let _ = self.commands.complete(transfer_request_block);
         }
         Some(e)
     }
@@ -311,10 +324,11 @@ impl Host {
         Some(p)
     }
 
-    /// **One command, to its completion.** The slot the completion names, on success.
+    /// **One command, to its completion.** The slot the completion names (`None` for a command
+    /// that names none), on success.
     /// A full command ring is a [`BringUpStep::CommandTimeout`]: earlier commands were never
     /// completed.
-    fn command(&mut self, trb: TransferRequestBlock) -> Result<u8, Fail> {
+    fn command(&mut self, trb: TransferRequestBlock) -> Result<Option<SlotId>, Fail> {
         let Some(p) = Host::place(&mut self.commands, direct_memory_access::COMMAND_RING, trb)
         else {
             return Err((BringUpStep::CommandTimeout, trb.kind() as u32));
@@ -325,8 +339,10 @@ impl Host {
             deadline(COMMAND_COMPLETION_TIMEOUT_MILLISECONDS),
             &|e| matches!(e, Event::Command { transfer_request_block, .. } if *transfer_request_block == at),
         ) {
-            Some(Event::Command { code, slot, .. }) if code == completion::SUCCESS => Ok(slot),
-            Some(Event::Command { code, .. }) => Err((BringUpStep::CommandFailed, u32::from(code))),
+            Some(Event::Command { code, slot, .. }) if code == CompletionCode::SUCCESS => Ok(slot),
+            Some(Event::Command { code, .. }) => {
+                Err((BringUpStep::CommandFailed, u32::from(code.get())))
+            }
             _ => Err((BringUpStep::CommandTimeout, trb.kind() as u32)),
         }
     }
@@ -334,7 +350,7 @@ impl Host {
     /// **One control transfer on endpoint 0 of `slot`**, data into the control buffer. The number
     /// of bytes the data stage moved, on success. A full control ring is a
     /// [`BringUpStep::TransferTimeout`]: earlier transfers were never completed.
-    fn transfer(&mut self, slot: u8, setup: SetupPacket) -> Result<usize, Fail> {
+    fn transfer(&mut self, slot: SlotId, setup: SetupPacket) -> Result<usize, Fail> {
         let timeout = (BringUpStep::TransferTimeout, u32::from(setup.request));
         let len = setup.length.min(PAGE_BYTES as u16);
         let inbound = setup.is_device_to_host();
@@ -350,7 +366,7 @@ impl Host {
         let stages = 2 + usize::from(len > 0);
         if (0..stages).any(|_| {
             trial
-                .try_enqueue(TransferRequestBlock::status(false))
+                .try_enqueue(TransferRequestBlock::status(Direction::Out))
                 .is_none()
         }) {
             return Err(timeout);
@@ -366,10 +382,18 @@ impl Host {
         let mut data_at = None;
         if len > 0 {
             let buffer = self.phys(direct_memory_access::CONTROL_BUFFER);
+            let Some(count) = TransferByteCount::new(u32::from(len)) else {
+                return Err(timeout);
+            };
+            let direction = if inbound {
+                Direction::In
+            } else {
+                Direction::Out
+            };
             let Some(p) = Host::place(
                 &mut self.control,
                 ring,
-                TransferRequestBlock::data(buffer, len, inbound),
+                TransferRequestBlock::data(buffer, count, direction),
             ) else {
                 return Err(timeout);
             };
@@ -378,25 +402,32 @@ impl Host {
         let Some(p) = Host::place(
             &mut self.control,
             ring,
-            TransferRequestBlock::status(len > 0 && inbound),
+            TransferRequestBlock::status(if len > 0 && inbound {
+                Direction::In
+            } else {
+                Direction::Out
+            }),
         ) else {
             return Err(timeout);
         };
         let status_at = self.control.entry_physical_address(p.index);
-        self.ring_doorbell(slot, 1);
+        self.ring_doorbell(slot.get(), 1);
 
         let mut moved = usize::from(len);
         // One deadline for the whole transfer, so events for its earlier stages cannot keep
         // renewing it.
         let end = deadline(CONTROL_TRANSFER_TIMEOUT_MILLISECONDS);
         loop {
-            let e = self.wait_for(
-                end,
-                &|e| matches!(e, Event::Transfer { slot: s, endpoint: 1, .. } if *s == slot),
-            );
+            let e = self.wait_for(end, &|e| {
+                matches!(
+                    e,
+                    Event::Transfer { slot: s, endpoint: Some(endpoint), .. }
+                        if *s == Some(slot) && *endpoint == context::endpoint_index(0)
+                )
+            });
             let Some(Event::Transfer {
                 transfer_request_block: trb,
-                residual,
+                residual_bytes: residual,
                 code,
                 ..
             }) = e
@@ -405,28 +436,33 @@ impl Host {
             };
             // A stall consumed the TRB it names too; the reset and dequeue move in `recover`
             // abandon the rest, and the next transfer's completion frees them.
-            self.control.complete(trb);
+            let _ = self.control.complete(trb);
             match code {
-                completion::SUCCESS | completion::SHORT_PACKET if trb == status_at => {
+                CompletionCode::SUCCESS | CompletionCode::SHORT_PACKET if trb == status_at => {
                     barrier();
                     return Ok(moved);
                 }
-                completion::SUCCESS | completion::SHORT_PACKET if Some(trb) == data_at => {
+                CompletionCode::SUCCESS | CompletionCode::SHORT_PACKET if Some(trb) == data_at => {
                     moved = usize::from(len).saturating_sub(residual as usize);
                 }
-                completion::SUCCESS | completion::SHORT_PACKET => {}
+                CompletionCode::SUCCESS | CompletionCode::SHORT_PACKET => {}
                 code => {
                     // A stall halts the endpoint; until it is reset and its ring moved past what
                     // the failed transfer left, nothing else on endpoint 0 runs.
-                    self.recover(slot, 1, true)?;
-                    return Err((BringUpStep::TransferFailed, u32::from(code)));
+                    self.recover(slot, context::endpoint_index(0), true)?;
+                    return Err((BringUpStep::TransferFailed, u32::from(code.get())));
                 }
             }
         }
     }
 
     /// Reset a halted endpoint and point it at the ring's next free entry.
-    fn recover(&mut self, slot: u8, dci: u8, control: bool) -> Result<(), Fail> {
+    fn recover(
+        &mut self,
+        slot: SlotId,
+        dci: DeviceContextIndex,
+        control: bool,
+    ) -> Result<(), Fail> {
         self.command(TransferRequestBlock::reset_endpoint(slot, dci))?;
         let pointer = if control {
             self.control.dequeue_pointer()
@@ -439,14 +475,14 @@ impl Host {
 
     fn input_context(&self, index: u8, words: [u32; 8]) {
         let at = direct_memory_access::INPUT_CONTEXT * PAGE_BYTES
-            + context::input_offset(index, self.capabilities.context_bytes);
+            + context::input_offset(index, self.capabilities.context_bytes());
         for (i, w) in words.iter().enumerate() {
             mapped(&DMA).write_volatile::<u32>(at + 4 * i as u64, *w);
         }
     }
 
     /// **Bring one connected root port's device up to a served keyboard**, or say why not.
-    fn attach(&mut self, port_number: u8) -> Result<Attached, Fail> {
+    fn attach(&mut self, port_number: PortNumber) -> Result<Attached, Fail> {
         let Some(portsc) = self.capabilities.port_status_and_control(port_number) else {
             // No such port, so its status reads as all zeros: not enabled.
             return Err((BringUpStep::PortNotEnabled, 0));
@@ -459,7 +495,7 @@ impl Host {
             let end = deadline(port::RESET_TIMEOUT_MILLISECONDS);
             while self.reg(portsc) & port::RESET_CHANGE == 0 {
                 if past(end) {
-                    return Err((BringUpStep::PortResetTimeout, port_number.into()));
+                    return Err((BringUpStep::PortResetTimeout, u32::from(port_number.get())));
                 }
                 core::hint::spin_loop();
             }
@@ -469,11 +505,16 @@ impl Host {
                 return Err((BringUpStep::PortNotEnabled, sc));
             }
         }
-        let speed = port::speed_of(self.reg(portsc));
-        let Some(packet0) = port::default_control_packet(speed) else {
-            return Err((BringUpStep::UnknownSpeed, speed.into()));
+        let Some(speed) = port::speed_of(self.reg(portsc)) else {
+            return Err((BringUpStep::UnknownSpeed, 0));
         };
-        let slot = self.command(TransferRequestBlock::enable_slot())?;
+        let Some(packet0) = port::default_control_packet(speed) else {
+            return Err((BringUpStep::UnknownSpeed, u32::from(speed.get())));
+        };
+        // The controller names the slot it chose; a success that names none is a failure.
+        let Some(slot) = self.command(TransferRequestBlock::enable_slot())? else {
+            return Err((BringUpStep::CommandFailed, 0));
+        };
         match self.configure(slot, port_number, speed, packet0) {
             Ok(a) => Ok(a),
             Err(f) => {
@@ -485,7 +526,13 @@ impl Host {
 
     /// **Give the device in `slot` fresh rings and contexts, then address it**: the slot context
     /// and endpoint 0, at the packet size its speed implies until its descriptor says otherwise.
-    fn address(&mut self, slot: u8, port_number: u8, speed: u8, packet0: u16) -> Result<(), Fail> {
+    fn address(
+        &mut self,
+        slot: SlotId,
+        port_number: PortNumber,
+        speed: PortSpeed,
+        packet0: u16,
+    ) -> Result<(), Fail> {
         // Fresh rings and contexts for this device: a stale TRB carrying the new lap's cycle bit
         // would be run by the controller as if it had just been written.
         for page in [
@@ -505,13 +552,16 @@ impl Host {
             direct_memory_access::RING_ENTRIES,
         );
         mapped(&DMA).write_volatile::<u64>(
-            direct_memory_access::DEVICE_CONTEXT_ARRAY * PAGE_BYTES + 8 * u64::from(slot),
+            direct_memory_access::DEVICE_CONTEXT_ARRAY * PAGE_BYTES + 8 * u64::from(slot.get()),
             self.phys(direct_memory_access::DEVICE_CONTEXT),
         );
 
         // Address Device: the slot context and endpoint 0.
         self.input_context(0, context::input_control(0b11, 0));
-        self.input_context(1, context::slot(speed, port_number, 1));
+        self.input_context(
+            1,
+            context::slot(speed, port_number, context::endpoint_index(0)),
+        );
         self.input_context(
             2,
             context::control_endpoint(packet0, self.control.dequeue_pointer()),
@@ -525,9 +575,9 @@ impl Host {
 
     fn configure(
         &mut self,
-        slot: u8,
-        port_number: u8,
-        speed: u8,
+        slot: SlotId,
+        port_number: PortNumber,
+        speed: PortSpeed,
         packet0: u16,
     ) -> Result<Attached, Fail> {
         self.address(slot, port_number, speed, packet0)?;
@@ -599,10 +649,10 @@ impl Host {
         // Configure Endpoint: the interrupt IN endpoint, its ring, its interval.
         let dci = context::endpoint_index(keyboard.endpoint);
         zero_page(direct_memory_access::INPUT_CONTEXT);
-        self.input_context(0, context::input_control(1 | 1 << dci, 0));
+        self.input_context(0, context::input_control(1 | 1 << dci.get(), 0));
         self.input_context(1, context::slot(speed, port_number, dci));
         self.input_context(
-            dci + 1,
+            dci.get() + 1,
             context::endpoint(
                 context::EndpointType::InterruptIn,
                 keyboard.maximum_packet_bytes,
@@ -633,33 +683,36 @@ impl Host {
         // and without this the next one types as if they were still down.
         self.last = BootReport::RELEASED;
         self.keys = Keyboard::new();
-        self.found = Some((device.vendor, device.product, speed));
+        self.found = Some((device.vendor, device.product, speed.get()));
         Ok(attached)
     }
 
     /// Queue one report read into `buffer`. Nothing is queued when the interrupt ring is full,
     /// which only a controller that completes TRBs it never consumed can bring about.
     fn queue_report(&mut self, k: Attached, buffer: u64) {
+        let Some(count) = TransferByteCount::new(REPORT_BYTES as u32) else {
+            return;
+        };
         if Host::place(
             &mut self.interrupt,
             direct_memory_access::INTERRUPT_RING,
-            TransferRequestBlock::normal(buffer, REPORT_BYTES as u16),
+            TransferRequestBlock::normal(buffer, count),
         )
         .is_some()
         {
-            self.ring_doorbell(k.slot, u32::from(k.dci));
+            self.ring_doorbell(k.slot.get(), u32::from(k.dci.get()));
         }
     }
 }
 
-/// **The bus speed `usb` checks endpoint 0's packet size against**, from an xHCI port speed id
-/// (xHCI 1.2 Table 7-13). The controller crate exports only the full-speed id, so the others are
-/// told apart by the default packet size it gives each one. `None` for an id it does not know.
-fn bus_speed(speed: u8) -> Option<descriptor::Speed> {
+/// **The bus speed `usb` checks endpoint 0's packet size against**, from an xHCI port speed
+/// (xHCI 1.2 Table 7-13). Low and high speed are told apart by the default packet size the
+/// controller crate gives each one. `None` for a speed it does not know.
+fn bus_speed(speed: PortSpeed) -> Option<descriptor::Speed> {
     if context::is_superspeed(speed) {
         return Some(descriptor::Speed::Super);
     }
-    if speed == port::speed::FULL {
+    if speed == PortSpeed::FULL {
         return Some(descriptor::Speed::Full);
     }
     match port::default_control_packet(speed) {
@@ -760,12 +813,12 @@ impl Host {
         }
         if u64::from(dma_pages)
             < driver_process_contract::extensible_host_controller_interface::region_pages(
-                self.capabilities.scratchpads,
+                self.capabilities.scratchpads(),
             )
         {
             return Err((
                 BringUpStep::RegionTooSmall,
-                self.capabilities.scratchpads.into(),
+                self.capabilities.scratchpads().into(),
             ));
         }
         Ok(())
@@ -780,8 +833,8 @@ impl Host {
         self.set_reg(config, (self.reg(config) & !0xff) | 1);
 
         // The slot array, its entry 0 the scratchpad array when the controller wants one.
-        if self.capabilities.scratchpads > 0 {
-            for i in 0..u64::from(self.capabilities.scratchpads) {
+        if self.capabilities.scratchpads() > 0 {
+            for i in 0..u64::from(self.capabilities.scratchpads()) {
                 mapped(&DMA).write_volatile::<u64>(
                     direct_memory_access::SCRATCHPAD_ARRAY * PAGE_BYTES + 8 * i,
                     phys(
@@ -858,7 +911,7 @@ impl Host {
     /// then wait [`port::POWER_ON_WAIT_MILLISECONDS`] before anything changes a port's state.
     fn power_ports(&self) {
         let mut powered = false;
-        for n in 1..=self.capabilities.maximum_ports {
+        for n in ports(self.capabilities.maximum_ports()) {
             let Some(at) = self.capabilities.port_status_and_control(n) else {
                 continue;
             };
@@ -888,11 +941,11 @@ impl Host {
     /// **Debounce one port** whose connect change just arrived, as Linux's hub driver does before
     /// it resets a new device: `true` when its connection held for [`port::DEBOUNCE_STABLE_MILLISECONDS`]
     /// and it is still connected. A bouncing plug is reset once it stops bouncing, not mid-bounce.
-    fn debounce(&self, n: u8) -> bool {
+    fn debounce(&self, n: PortNumber) -> bool {
         let only = |h: &Host| {
             let mut bits = [0u32; 8];
             if h.port_status(n) & port::CONNECTED != 0 {
-                bits[usize::from(n / 32)] = 1 << (n % 32);
+                bits[usize::from(n.get() / 32)] = 1 << (n.get() % 32);
             }
             bits
         };
@@ -918,13 +971,15 @@ impl Host {
                 port::DebounceVerdict::Pending => {}
                 port::DebounceVerdict::Settled => return true,
                 port::DebounceVerdict::TimedOut => return false,
+                // A verdict this driver does not know is a reason to stop waiting.
+                _ => return false,
             }
         }
     }
 
     /// Port `n`'s status and control register, or 0 for a port the controller does not have (so it
     /// reads as not connected and with no change pending).
-    fn port_status(&self, n: u8) -> u32 {
+    fn port_status(&self, n: PortNumber) -> u32 {
         self.capabilities
             .port_status_and_control(n)
             .map_or(0, |at| self.reg(at))
@@ -933,9 +988,9 @@ impl Host {
     /// Every root port's `CCS`, one bit per port.
     fn connections(&self) -> port::Connections {
         let mut bits = [0u32; 8];
-        for n in 1..=self.capabilities.maximum_ports {
+        for n in ports(self.capabilities.maximum_ports()) {
             if self.port_status(n) & port::CONNECTED != 0 {
-                bits[usize::from(n / 32)] |= 1 << (n % 32);
+                bits[usize::from(n.get() / 32)] |= 1 << (n.get() % 32);
             }
         }
         bits
@@ -945,7 +1000,7 @@ impl Host {
     fn scan(&mut self) -> (u8, u64) {
         let mut connected = 0;
         let mut refused = 0;
-        for n in 1..=self.capabilities.maximum_ports {
+        for n in ports(self.capabilities.maximum_ports()) {
             if self.port_status(n) & port::CONNECTED == 0 {
                 continue;
             }
@@ -955,7 +1010,7 @@ impl Host {
             }
             match self.attach(n) {
                 Ok(k) => self.keyboard = Some(k),
-                Err((step, detail)) => refused = report::failure_report(step, n, detail),
+                Err((step, detail)) => refused = report::failure_report(step, n.get(), detail),
             }
         }
         (connected, refused)
@@ -964,7 +1019,7 @@ impl Host {
     /// **A port changed**: give back the slot of a keyboard that left, and look at a port that
     /// gained a device when nothing is being served.
     fn service_ports(&mut self) {
-        for n in 1..=self.capabilities.maximum_ports {
+        for n in ports(self.capabilities.maximum_ports()) {
             let Some(at) = self.capabilities.port_status_and_control(n) else {
                 continue;
             };
@@ -993,14 +1048,14 @@ impl Host {
     }
 
     /// **One interrupt-endpoint completion**: decode the report, type what changed, requeue.
-    fn report_arrived(&mut self, out: u64, trb: u64, residual: u32, code: u8) {
+    fn report_arrived(&mut self, out: u64, trb: u64, residual: u32, code: CompletionCode) {
         let Some(k) = self.keyboard else { return };
-        if code != completion::SUCCESS && code != completion::SHORT_PACKET {
+        if code != CompletionCode::SUCCESS && code != CompletionCode::SHORT_PACKET {
             // A halted endpoint: reset it and queue fresh reads. A device that left is noticed by
             // its port change instead, and this fails harmlessly. The failed TRB and those before
             // it are consumed; the reads after it are abandoned by the dequeue move, and the next
             // completion frees them.
-            self.interrupt.complete(trb);
+            let _ = self.interrupt.complete(trb);
             if self.recover(k.slot, k.dci, false).is_ok() {
                 for i in 0..direct_memory_access::REPORTS_QUEUED {
                     self.queue_report(
@@ -1022,11 +1077,12 @@ impl Host {
         }
         // A completion for a TRB that is not outstanding (one already reported, or never queued)
         // queues nothing, so the reads outstanding never exceed the ring.
-        if !self.interrupt.complete(trb) {
+        if self.interrupt.complete(trb).is_err() {
             return;
         }
         let sent = Host::read_trb(direct_memory_access::INTERRUPT_RING, index as u16);
-        let buffer = u64::from(sent.0[0]) | u64::from(sent.0[1]) << 32;
+        let words = sent.double_words();
+        let buffer = u64::from(words[0]) | u64::from(words[1]) << 32;
         let Some(offset) = buffer.checked_sub(self.phys(direct_memory_access::REPORT_BUFFERS))
         else {
             return;
@@ -1135,13 +1191,13 @@ fn start(arg0: u64, arg1: u64, arg2: u64) -> ! {
         (Some(k), Some((vendor, product, speed))) => send(
             REPORT,
             report::KEYBOARD_FOUND,
-            report::keyboard_report(k.port, speed, vendor, product),
-            u64::from(k.dci),
+            report::keyboard_report(k.port.get(), speed, vendor, product),
+            u64::from(k.dci.get()),
         ),
         _ => send(
             REPORT,
             report::NO_KEYBOARD_FOUND,
-            report::ports_report(host.capabilities.maximum_ports, connected, settled),
+            report::ports_report(host.capabilities.maximum_ports(), connected, settled),
             refused,
         ),
     };
@@ -1168,13 +1224,14 @@ fn start(arg0: u64, arg1: u64, arg2: u64) -> ! {
             match e {
                 Event::Transfer {
                     transfer_request_block: trb,
-                    residual,
+                    residual_bytes: residual,
                     code,
                     slot,
                     endpoint,
+                    ..
                 } if host
                     .keyboard
-                    .is_some_and(|k| k.slot == slot && k.dci == endpoint) =>
+                    .is_some_and(|k| Some(k.slot) == slot && Some(k.dci) == endpoint) =>
                 {
                     host.report_arrived(out, trb, residual, code);
                 }

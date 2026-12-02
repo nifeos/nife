@@ -122,7 +122,7 @@ fn wire_servers(
 /// Returns its request endpoint, its readiness endpoint if still undrained, and its transfer
 /// region. `None` when there is no NVMe controller.
 ///
-/// BUGS: the FS server is given the whole disk, not the nife data partition, so it can address the
+/// BUGS: the FS server is given the whole disk, not the Moho data partition, so it can address the
 /// EFI system partition and the table. See nifeos/record:notes/fs-server/kernel-wiring.md.
 fn nvme_disk() -> Option<(RendezvousId, Option<RendezvousId>, u64)> {
     let image = crate::user::program("non_volatile_memory_express")?;
@@ -286,7 +286,7 @@ fn server_maps(slot: usize) -> &'static mut [Mapping; SERVER_MAPS_LEN] {
         "FS server slot {slot}'s mapping list was claimed twice; one server per slot per boot",
     );
     let lists = SERVER_MAPS.get();
-    // SAFETY: `slot` is below `FS_SERVERS` (every caller passes a literal 0, 1 or 2, and indexing
+    // SAFETY: `slot` is below `FS_SERVERS` (every caller passes a literal 0, 1 or 2, or `ext4::EXT4_SLOT`, and indexing
     // checks it), and the claim bit above guarantees this is the only live reference to this
     // slot's list for the life of the boot; the other slots' lists are disjoint elements.
     unsafe { &mut (*lists)[slot] }

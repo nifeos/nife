@@ -1,7 +1,9 @@
 //! **An `rsext4` mount as `ext4_server`'s [`Volume`]**, over any block device the server can read.
-//! The server path (`bin/ext4_oracle_server.rs`) serves an image file through it, and the ext4
-//! fuzz targets (`tools/ext4_oracle_fuzz`) serve the generated corpus through it, so the two judge
-//! the same adapter. The server write path (`bin/ext4_oracle_server_write.rs`) mounts it writable.
+//! The oracle's server path (`tools/ext4_oracle`, `bin/ext4_oracle_server.rs`) serves an image
+//! file through it, the ext4 fuzz targets (`tools/ext4_oracle_fuzz`) serve the generated corpus
+//! through it, and the test-only server program (`ext4_server_program`) serves a virtio disk
+//! through it under QEMU, so all three judge the same adapter. The oracle's write path
+//! (`bin/ext4_oracle_server_write.rs`) and the server program mount it writable.
 //!
 //! The device is read and written as the block capability serves one, in whole 4,096-byte blocks,
 //! through [`Sectors`], which asks the device its logical block size once
@@ -10,12 +12,25 @@
 //! [`mount_writable`] mounts read-write, replaying the journal, and refuses a device whose sectors
 //! do not take writes.
 //!
-//! This module is the one place `rsext4` meets `ext4_server`: the crate links no ext4 code, and
-//! `rsext4` stays host-only in this tool (ruled on pull request #3639, 2026-11-16 UTC).
+//! This crate is the one place `rsext4` meets `ext4_server`: that crate links no ext4 code. It is
+//! `no_std` with `alloc`, so the program that runs it on target links the same adapter the host
+//! tools judge. `rsext4` reaches only host tools and test images (ruled on pull request #3639,
+//! 2026-11-16 UTC, and for a test-only QEMU image on 2026-11-28 UTC): this crate is in the
+//! ext4-oracle test package, and `deny.toml` names it among `rsext4`'s wrappers.
 //!
-//! Name: provisional, minted 2026-11-26 (UTC) by lane/ext4-fuzz-rotation. calef names files.
-use std::cell::Cell;
-use std::rc::Rc;
+//! Name: provisional, minted 2026-11-26 (UTC) by lane/ext4-fuzz-rotation as the oracle's
+//! `volume` module; the crate name is provisional, minted 2026-12-01 (UTC) by
+//! lane/190-ext4-server-qemu. calef names crates.
+
+#![no_std]
+
+extern crate alloc;
+
+use alloc::format;
+use alloc::rc::Rc;
+use alloc::string::String;
+use alloc::vec::Vec;
+use core::cell::Cell;
 
 use ext4_server::{
     BlockDevice, DirectoryEntry, ErrorNumber, NodeId, NodeKind, NodeStatus, Removed, Sectors,
@@ -25,7 +40,22 @@ use file_system_contract::directory;
 use rsext4::error::Ext4Result;
 use rsext4::*;
 
-use crate::namespace;
+/// The prefix an attribute's name carries in its namespace, or its whole name for the two
+/// access-control lists of POSIX (the Portable Operating System Interface), which have no name of
+/// their own.
+///
+/// Name: provisional, minted 2026-11-26 (UTC) by milestone/190-ext4-server-read-only.
+pub fn namespace(attribute_namespace: XattrNamespace) -> String {
+    match attribute_namespace {
+        XattrNamespace::User => "user.".into(),
+        XattrNamespace::Trusted => "trusted.".into(),
+        XattrNamespace::Security => "security.".into(),
+        XattrNamespace::System => "system.".into(),
+        XattrNamespace::PosixAclAccess => "system.posix_acl_access".into(),
+        XattrNamespace::PosixAclDefault => "system.posix_acl_default".into(),
+        other => format!("{other:?}."),
+    }
+}
 
 /// **Mount `blocks` read-only, with journal replay off**, as the server's volume, or the error
 /// `rsext4` refuses the mount with. `Ext4Error::io` when the device answers its logical block
@@ -63,8 +93,8 @@ fn open<B: BlockDevice>(sectors: Sectors<B>, writable: bool) -> Result<Ext4Volum
     } else {
         MountOptions::read_only_no_journal_replay()
     };
-    Ext4::mount(device, services, options).map(|fs| Ext4Volume {
-        fs,
+    Ext4::mount(device, services, options).map(|file_system| Ext4Volume {
+        file_system,
         writable,
         flushes,
     })
@@ -124,13 +154,13 @@ impl Clock for FixedClock {
     }
 }
 
-type Fs<B> = Ext4<Device<B>, MountedServices<(), NoopObserver, ()>>;
+type Mounted<B> = Ext4<Device<B>, MountedServices<(), NoopObserver, ()>>;
 
 /// An `rsext4` mount as the server's [`Volume`].
 ///
 /// Name: provisional, minted 2026-11-26 (UTC) by lane/ext4-fuzz-rotation.
 pub struct Ext4Volume<B: BlockDevice> {
-    fs: Fs<B>,
+    file_system: Mounted<B>,
     writable: bool,
     flushes: Rc<Cell<u64>>,
 }
@@ -140,7 +170,7 @@ impl<B: BlockDevice> Ext4Volume<B> {
     ///
     /// Name: provisional, minted 2026-11-28 (UTC) by lane/190-ext4-server-write-oracle.
     pub fn unmount(mut self) -> Result<(), Ext4Error> {
-        self.fs.unmount()
+        self.file_system.unmount()
     }
 }
 
@@ -163,7 +193,7 @@ const CONTEXT: MutationContext = MutationContext::new(0, 0, 0, 0);
 
 /// The errno a client sees for an `rsext4` error: the ones the contract tells apart, and `EIO`
 /// for every other, corruption and checksum failures included.
-fn errno(error: Ext4Error) -> ErrorNumber {
+fn error_number(error: Ext4Error) -> ErrorNumber {
     match error.kind() {
         Ext4ErrorKind::NotFound => 2,
         Ext4ErrorKind::NotDirectory => directory::ENOTDIR,
@@ -195,7 +225,7 @@ fn removed(outcome: UnlinkOutcome) -> Removed {
 }
 
 fn inode_number(node: NodeId) -> Result<InodeNumber, ErrorNumber> {
-    InodeNumber::from_u64(node).map_err(errno)
+    InodeNumber::from_u64(node).map_err(error_number)
 }
 
 impl<B: BlockDevice> Ext4Volume<B> {
@@ -220,35 +250,46 @@ impl<B: BlockDevice> Ext4Volume<B> {
 
 impl<B: BlockDevice> Volume for Ext4Volume<B> {
     fn root(&self) -> NodeId {
-        u64::from(self.fs.root_inode().raw())
+        u64::from(self.file_system.root_inode().raw())
     }
 
     fn lookup(
         &mut self,
-        dir: NodeId,
+        directory: NodeId,
         name: &[u8],
     ) -> Result<Option<(NodeId, NodeKind)>, ErrorNumber> {
         let name = FileName::new(name).map_err(|_| directory::EINVAL)?;
         let found = self
-            .fs
-            .lookup_child(inode_number(dir)?, name)
-            .map_err(errno)?;
-        Ok(found.map(|info| (u64::from(info.number.raw()), kind_of(info.file_type()))))
+            .file_system
+            .lookup_child(inode_number(directory)?, name)
+            .map_err(error_number)?;
+        Ok(found.map(|information| {
+            (
+                u64::from(information.number.raw()),
+                kind_of(information.file_type()),
+            )
+        }))
     }
 
-    fn list(&mut self, dir: NodeId) -> Result<Vec<DirectoryEntry>, ErrorNumber> {
-        let dir = inode_number(dir)?;
+    fn list(&mut self, directory: NodeId) -> Result<Vec<DirectoryEntry>, ErrorNumber> {
+        let directory = inode_number(directory)?;
         let mut entries = Vec::new();
         let mut cursor = DirectoryCursor::Start;
         loop {
-            let batch = self.fs.read_directory(dir, cursor, 256).map_err(errno)?;
+            let batch = self
+                .file_system
+                .read_directory(directory, cursor, 256)
+                .map_err(error_number)?;
             let Some(last) = batch.last() else { break };
             cursor = last.next_cursor;
             for entry in batch {
                 let kind = match entry.file_type {
-                    DirectoryEntryType::Unknown => {
-                        kind_of(self.fs.inode(entry.inode).map_err(errno)?.file_type())
-                    }
+                    DirectoryEntryType::Unknown => kind_of(
+                        self.file_system
+                            .inode(entry.inode)
+                            .map_err(error_number)?
+                            .file_type(),
+                    ),
                     known => kind_of(known),
                 };
                 entries.push(DirectoryEntry {
@@ -265,22 +306,28 @@ impl<B: BlockDevice> Volume for Ext4Volume<B> {
     }
 
     fn status(&mut self, node: NodeId) -> Result<NodeStatus, ErrorNumber> {
-        let info = self.fs.inode(inode_number(node)?).map_err(errno)?;
+        let information = self
+            .file_system
+            .inode(inode_number(node)?)
+            .map_err(error_number)?;
         Ok(NodeStatus {
-            kind: kind_of(info.file_type()),
-            size_bytes: info.size,
-            modification_seconds: info.mtime.sec,
+            kind: kind_of(information.file_type()),
+            size_bytes: information.size,
+            modification_seconds: information.mtime.sec,
         })
     }
 
     fn read(&mut self, node: NodeId, offset: u64, out: &mut [u8]) -> Result<usize, ErrorNumber> {
-        self.fs
+        self.file_system
             .read_inode(inode_number(node)?, offset, out)
-            .map_err(errno)
+            .map_err(error_number)
     }
 
     fn extended_attribute_names(&mut self, node: NodeId) -> Result<Vec<Vec<u8>>, ErrorNumber> {
-        let names = self.fs.list_xattrs(inode_number(node)?).map_err(errno)?;
+        let names = self
+            .file_system
+            .list_xattrs(inode_number(node)?)
+            .map_err(error_number)?;
         Ok(names
             .into_iter()
             .map(|n| [namespace(n.namespace).into_bytes(), n.name].concat())
@@ -302,14 +349,14 @@ impl<B: BlockDevice> Volume for Ext4Volume<B> {
         let Some((space, within)) = Self::split_attribute(name) else {
             return Ok(None);
         };
-        self.fs
+        self.file_system
             .get_xattr(inode_number(node)?, space, within)
             .map(Some)
-            .map_err(errno)
+            .map_err(error_number)
     }
 
     fn statistics(&mut self) -> VolumeStatistics {
-        let s = self.fs.statfs();
+        let s = self.file_system.statfs();
         VolumeStatistics {
             block_bytes: s.block_size,
             total_blocks: s.total_blocks,
@@ -323,35 +370,35 @@ impl<B: BlockDevice> Volume for Ext4Volume<B> {
 
     fn create_file(&mut self, directory: NodeId, name: &[u8]) -> Result<NodeId, ErrorNumber> {
         let name = FileName::new(name).map_err(|_| directory::EINVAL)?;
-        let permissions = FilePermissions::new(FILE_PERMISSIONS).map_err(errno)?;
-        let info = self
-            .fs
+        let permissions = FilePermissions::new(FILE_PERMISSIONS).map_err(error_number)?;
+        let information = self
+            .file_system
             .create_regular_file(CONTEXT, inode_number(directory)?, name, permissions)
-            .map_err(errno)?;
-        Ok(u64::from(info.number.raw()))
+            .map_err(error_number)?;
+        Ok(u64::from(information.number.raw()))
     }
 
     fn create_directory(&mut self, directory: NodeId, name: &[u8]) -> Result<NodeId, ErrorNumber> {
         let name = FileName::new(name).map_err(|_| directory::EINVAL)?;
-        let permissions = FilePermissions::new(DIRECTORY_PERMISSIONS).map_err(errno)?;
-        let info = self
-            .fs
+        let permissions = FilePermissions::new(DIRECTORY_PERMISSIONS).map_err(error_number)?;
+        let information = self
+            .file_system
             .create_directory(CONTEXT, inode_number(directory)?, name, permissions)
-            .map_err(errno)?;
-        Ok(u64::from(info.number.raw()))
+            .map_err(error_number)?;
+        Ok(u64::from(information.number.raw()))
     }
 
     fn write(&mut self, node: NodeId, offset: u64, data: &[u8]) -> Result<usize, ErrorNumber> {
-        self.fs
+        self.file_system
             .write_inode(inode_number(node)?, offset, data)
-            .map_err(errno)?;
+            .map_err(error_number)?;
         Ok(data.len())
     }
 
     fn set_len(&mut self, node: NodeId, size: u64) -> Result<(), ErrorNumber> {
-        self.fs
+        self.file_system
             .truncate_inode(inode_number(node)?, size)
-            .map_err(errno)
+            .map_err(error_number)
     }
 
     fn rename(
@@ -364,7 +411,7 @@ impl<B: BlockDevice> Volume for Ext4Volume<B> {
         let from_name = FileName::new(from_name).map_err(|_| directory::EINVAL)?;
         let to_name = FileName::new(to_name).map_err(|_| directory::EINVAL)?;
         let outcome = self
-            .fs
+            .file_system
             .rename(
                 inode_number(from_directory)?,
                 from_name,
@@ -372,30 +419,30 @@ impl<B: BlockDevice> Volume for Ext4Volume<B> {
                 to_name,
                 RenameOptions::REPLACE,
             )
-            .map_err(errno)?;
+            .map_err(error_number)?;
         Ok(outcome.replaced.map(removed))
     }
 
     fn remove_file(&mut self, directory: NodeId, name: &[u8]) -> Result<Removed, ErrorNumber> {
         let name = FileName::new(name).map_err(|_| directory::EINVAL)?;
-        self.fs
+        self.file_system
             .unlink(inode_number(directory)?, name)
             .map(removed)
-            .map_err(errno)
+            .map_err(error_number)
     }
 
     fn remove_directory(&mut self, directory: NodeId, name: &[u8]) -> Result<Removed, ErrorNumber> {
         let name = FileName::new(name).map_err(|_| directory::EINVAL)?;
-        self.fs
+        self.file_system
             .remove_empty_directory(inode_number(directory)?, name)
             .map(removed)
-            .map_err(errno)
+            .map_err(error_number)
     }
 
     fn release(&mut self, node: NodeId) -> Result<(), ErrorNumber> {
-        self.fs
+        self.file_system
             .reap_unlinked_inode(inode_number(node)?)
-            .map_err(errno)
+            .map_err(error_number)
     }
 
     fn set_extended_attribute(
@@ -405,7 +452,7 @@ impl<B: BlockDevice> Volume for Ext4Volume<B> {
         value: &[u8],
     ) -> Result<(), ErrorNumber> {
         let (space, within) = Self::split_attribute(name).ok_or(NOT_SUPPORTED)?;
-        self.fs
+        self.file_system
             .set_xattr(
                 inode_number(node)?,
                 space,
@@ -413,7 +460,7 @@ impl<B: BlockDevice> Volume for Ext4Volume<B> {
                 value,
                 XattrSetMode::Upsert,
             )
-            .map_err(errno)
+            .map_err(error_number)
     }
 
     fn remove_extended_attribute(
@@ -429,32 +476,32 @@ impl<B: BlockDevice> Volume for Ext4Volume<B> {
             return Ok(false);
         }
         let (space, within) = Self::split_attribute(name).ok_or(NOT_SUPPORTED)?;
-        self.fs
+        self.file_system
             .remove_xattr(inode_number(node)?, space, within)
-            .map_err(errno)?;
+            .map_err(error_number)?;
         Ok(true)
     }
 
     fn set_modified(&mut self, node: NodeId, seconds: Option<u64>) -> Result<(), ErrorNumber> {
         let time = match seconds {
-            None => FixedClock.now().map_err(errno)?,
+            None => FixedClock.now().map_err(error_number)?,
             Some(s) => Ext4Timestamp::new(i64::try_from(s).map_err(|_| VALUE_TOO_LARGE)?, 0),
         };
         let update = InodeMetadataUpdate {
             mtime: Some(time),
             ..InodeMetadataUpdate::default()
         };
-        self.fs
+        self.file_system
             .update_inode_metadata(inode_number(node)?, update)
             .map(|_| ())
             .map_err(|e| match e.kind() {
                 Ext4ErrorKind::Overflow | Ext4ErrorKind::InvalidInput => VALUE_TOO_LARGE,
-                _ => errno(e),
+                _ => error_number(e),
             })
     }
 
     fn sync(&mut self) -> Result<u64, ErrorNumber> {
-        self.fs.sync().map_err(errno)?;
+        self.file_system.sync().map_err(error_number)?;
         Ok(self.flushes.get())
     }
 }

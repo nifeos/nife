@@ -151,7 +151,7 @@ pub enum Failure {
     MeasuredBootRefused,
     /// `[PANIC] ...`: our own panic handler (`kernel/src/panic.rs`), carrying its message.
     KernelPanic(String),
-    /// **`nife self-test: 4 of 5 passed, 1 FAILED: <names>`**: a check did not pass on this
+    /// **`nife self-test: v1 4 of 5 passed, 1 FAILED: <names>`**: a check did not pass on this
     /// machine, carrying the names of the ones that did not.
     ///
     /// A failure and not a stage, so a degraded board does not read as a good one. **The boot did
@@ -601,7 +601,7 @@ impl BootProgress {
             Some(Failure::KernelPanic(
                 line[at + "[PANIC] ".len()..].to_string(),
             ))
-        } else if complete && let Some(verdict) = ParsedVerdict::in_line(HEADS, line) {
+        } else if complete && let Some(Ok(verdict)) = ParsedVerdict::find_in(HEADS, line) {
             // The verdict grammar is `boot_ladder`'s, shared with the program that prints it. A
             // list of failed checks makes it red before anything else is asked of it.
             if verdict.is_red() {
@@ -620,16 +620,14 @@ impl BootProgress {
                     "{name} (absent on {}, which has the device for it)",
                     self.board.name
                 )))
-            } else if verdict.total != boot_ladder::SELF_TEST_CHECKS.len()
-                && !boot_ladder::EARLIER_SELF_TEST_CHECK_COUNTS.contains(&verdict.total)
-            {
+            } else if !verdict.has_known_total() {
                 // A total that is neither `SELF_TEST_CHECKS`'s length nor an earlier one is a
                 // kernel built against a list this tree never had, so its `4 of 4 passed` is not
                 // green.
                 Some(Failure::SelfTestFailed(format!(
                     "the verdict counted {} checks and boot_ladder lists {}",
-                    verdict.total,
-                    boot_ladder::SELF_TEST_CHECKS.len()
+                    verdict.total(),
+                    boot_ladder::verdict::SELF_TEST_CHECK_COUNT
                 )))
             } else {
                 None
