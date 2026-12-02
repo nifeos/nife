@@ -27,7 +27,16 @@
 //! under [`crate::base_image::composed_directory`], which came out of packages rather than this
 //! tree's `target/`. It builds nothing. Every program the table names must be in that archive, as
 //! every one must be built for the tree's check, so an image that lacks one is refused, naming it,
-//! rather than passed for a program it never saw.
+//! rather than passed for a program it never saw. Only an image composed with `--test` carries
+//! every program the table names; one composed without it is refused on its first missing test
+//! program.
+//!
+//! What a composed image is held to is still this tree's: the regions come from this tree's
+//! `program_table` and the stacks from its `layout.rs`, as in the tree's mode. So `--composed`
+//! answers whether the programs the image carries fit the regions this tree hands out, which is
+//! the question when the image was composed from packages this tree built; for packages built at
+//! another commit it measures their programs against this tree's limits, not their own. A member
+//! the table does not name is not a program the table spawns into a job region, and is not read.
 
 use std::collections::BTreeMap;
 
@@ -131,7 +140,7 @@ pub(crate) fn rows(
         sizes
             .get(name)
             .copied()
-            .ok_or_else(|| format!("{name}: no built image to measure"))
+            .ok_or_else(|| format!("no image of `{name}` to measure"))
     };
     let mut out = Vec::new();
     for program in Program::ALL {
@@ -356,13 +365,37 @@ mod tests {
         assert!(rows(&BTreeMap::new(), 12, 4).is_err());
     }
 
+    /// **A little-endian ELF64 with one `PT_LOAD` segment** of `memory_bytes` at `virtual_address`,
+    /// so the pages it loads are known without a build, on any host.
+    fn elf_with_one_load(virtual_address: u64, memory_bytes: u64) -> Vec<u8> {
+        let mut v = vec![0u8; 64 + 56];
+        v[0..4].copy_from_slice(&[0x7f, b'E', b'L', b'F']);
+        v[4] = 2; // 64-bit
+        v[5] = 1; // little-endian
+        v[6] = 1; // version
+        v[16..18].copy_from_slice(&2u16.to_le_bytes()); // executable
+        v[18..20].copy_from_slice(&0xb7u16.to_le_bytes()); // aarch64
+        v[20..24].copy_from_slice(&1u32.to_le_bytes());
+        v[32..40].copy_from_slice(&64u64.to_le_bytes()); // program headers at 64
+        v[52..54].copy_from_slice(&64u16.to_le_bytes());
+        v[54..56].copy_from_slice(&56u16.to_le_bytes());
+        v[56..58].copy_from_slice(&1u16.to_le_bytes());
+        v[64..68].copy_from_slice(&1u32.to_le_bytes()); // PT_LOAD
+        v[80..88].copy_from_slice(&virtual_address.to_le_bytes());
+        v[88..96].copy_from_slice(&virtual_address.to_le_bytes());
+        v[104..112].copy_from_slice(&memory_bytes.to_le_bytes());
+        v[112..120].copy_from_slice(&4096u64.to_le_bytes());
+        v
+    }
+
     /// A composed archive is measured member by member, and a name it does not carry is left out
     /// for `rows` to refuse rather than counted as fitting.
     #[test]
     fn a_composed_archive_is_measured_from_its_members() {
-        let elf = std::fs::read(std::env::current_exe().expect("this test's own path"))
-            .expect("this test's own ELF");
-        let pages = loaded_pages(&elf).expect("the test binary is an ELF64");
+        // Three pages: the segment starts 16 bytes before a page boundary and runs two pages on.
+        let elf = elf_with_one_load(0x40_0ff0, 2 * 4096);
+        assert_eq!(loaded_pages(&elf), Ok(3));
+        let pages = 3;
         let entries: [(&str, &[u8]); 2] = [("date", &elf), ("notes", b"not an elf")];
         let mut image = vec![0u8; nifefs::image_size(&entries)];
         let used = nifefs::write_image(&entries, &mut image).expect("the archive is written");
@@ -380,5 +413,32 @@ mod tests {
             "{why}"
         );
         assert!(archive_sizes(b"not an archive", &["date"]).is_err());
+        let refusal = rows(&sizes, 12, 4).unwrap_err();
+        assert!(refusal.starts_with("no image of `"), "{refusal}");
+    }
+
+    /// `--composed` and `--no-build` together are refused; each alone reads as itself.
+    #[test]
+    fn composed_with_no_build_is_refused() {
+        let flags = [
+            Flag::Value("--arch"),
+            Flag::Switch("--no-build"),
+            Flag::Switch("--composed"),
+        ];
+        let read = |words: &[&str]| {
+            Words::read("region-check", words.iter().map(|w| w.to_string()), &flags)
+                .and_then(|words| read_words(&words))
+        };
+        assert!(matches!(
+            read(&["--composed"]),
+            Ok((Arch::Aarch64, Source::Composed))
+        ));
+        assert!(matches!(
+            read(&["--no-build"]),
+            Ok((_, Source::Tree { build: false }))
+        ));
+        assert!(matches!(read(&[]), Ok((_, Source::Tree { build: true }))));
+        let why = read(&["--composed", "--no-build"]).err().expect("refused");
+        assert!(why.contains("drop --no-build"), "{why}");
     }
 }

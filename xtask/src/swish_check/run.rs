@@ -97,6 +97,22 @@ pub(super) fn probe() -> Probe {
     *PROBE.get().unwrap_or(&Probe::None)
 }
 
+/// **The probe the words name**, or [`Probe::None`]: at most one, and none with `--composed`
+/// ([`probe_on_composed`]). A pure function over the words, so the refusals are host-tested.
+fn read_probe(words: &Words) -> Result<Probe, String> {
+    let (flag, probe) = match PROBES
+        .iter()
+        .filter(|(flag, _)| words.has(flag))
+        .collect::<Vec<_>>()[..]
+    {
+        [] => (None, Probe::None),
+        [(flag, probe)] => (Some(*flag), *probe),
+        _ => return Err("swish-check: name one probe at a time".to_string()),
+    };
+    probe_on_composed(words.has("--composed"), flag)?;
+    Ok(probe)
+}
+
 /// **A probe is refused on a composed image, by name** (milestone 909 (basalt composes the
 /// bootable image from its packages)). A probe is a kernel or program feature built into the image
 /// the leg boots, and `base-image` composes its image from packages, which carry none, so the two
@@ -178,23 +194,14 @@ pub(crate) fn swish_check() -> bool {
         );
         return false;
     }
-    let (flag, probe) = match PROBES
-        .iter()
-        .filter(|(flag, _)| words.has(flag))
-        .collect::<Vec<_>>()[..]
-    {
-        [] => (None, Probe::None),
-        [(flag, probe)] => (Some(*flag), *probe),
-        _ => {
-            eprintln!("swish-check: name one probe at a time");
+    let probe = match read_probe(&words) {
+        Ok(probe) => probe,
+        Err(why) => {
+            eprintln!("{why}");
             return false;
         }
     };
     let _ = PROBE.set(probe);
-    if let Err(why) = probe_on_composed(words.has("--composed"), flag) {
-        eprintln!("{why}");
-        return false;
-    }
     let _ = COMPOSED.set(words.has("--composed"));
     // x86_64 boots under OVMF rather than PVH; see `swish_check_leg`.
     let legs = match words.arch() {
@@ -234,18 +241,48 @@ pub(crate) fn swish_check() -> bool {
 mod tests {
     use super::*;
 
-    /// Every probe is refused on a composed image, and the refusal names it; without a probe, or
-    /// without `--composed`, nothing is refused.
+    fn read(words: &[&str]) -> Result<Probe, String> {
+        Words::read(
+            "swish-check",
+            words.iter().map(|w| w.to_string()),
+            SWISH_CHECK_FLAGS,
+        )
+        .and_then(|words| read_probe(&words))
+    }
+
+    /// Every probe is refused on a composed image, read from the words as `swish-check` reads
+    /// them, and the refusal names it; without `--composed` the probe is read, and `--composed`
+    /// alone names none.
     #[test]
     fn every_probe_is_refused_on_a_composed_image_by_name() {
-        for (flag, _) in PROBES {
-            let why = probe_on_composed(true, Some(flag)).unwrap_err();
+        for (flag, probe) in PROBES {
+            let why = read(&["--composed", flag]).err().expect("refused");
             assert!(
                 why.starts_with(&format!("swish-check: {flag} cannot run")),
                 "{why}"
             );
-            assert_eq!(probe_on_composed(false, Some(flag)), Ok(()));
+            assert!(read(&[flag]) == Ok(*probe), "{flag} alone");
         }
-        assert_eq!(probe_on_composed(true, None), Ok(()));
+        assert!(read(&["--composed"]) == Ok(Probe::None));
+    }
+
+    /// **Every switch that is not a probe is named here**, so a probe flag added to
+    /// [`SWISH_CHECK_FLAGS`] without a row in [`PROBES`] fails this test rather than booting a
+    /// composed image without the refusal.
+    #[test]
+    fn every_switch_but_these_is_a_probe() {
+        const NOT_PROBES: [&str; 4] = [
+            "--release",
+            "--composed",
+            "--graphical",
+            "--graphical-serial",
+        ];
+        for flag in SWISH_CHECK_FLAGS {
+            let Flag::Switch(name) = flag else { continue };
+            assert!(
+                NOT_PROBES.contains(name) || PROBES.iter().any(|(probe, _)| probe == name),
+                "{name} is a switch, and neither a probe nor named as not one"
+            );
+        }
     }
 }
