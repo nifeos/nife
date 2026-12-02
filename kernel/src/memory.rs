@@ -691,6 +691,8 @@ pub(crate) fn plic_region() -> Option<(u64, u64)> {
 /// The supervisor-level AIA the device tree names: the IMSIC's interrupt files and the APLIC
 /// domain that feeds them, physical addresses. `None` on a PLIC machine or before `initialize`.
 /// RISC-V's `mmu::initialize` maps both device-typed.
+///
+/// Name: provisional, minted 2026-12-02 (UTC) by milestone/1065-riscv64-aia.
 #[cfg(target_arch = "riscv64")]
 pub(crate) fn advanced_interrupt_architecture()
 -> Option<machine_discovery::advanced_interrupt_architecture::AdvancedInterruptArchitecture> {

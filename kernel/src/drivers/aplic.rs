@@ -92,9 +92,11 @@ pub unsafe fn initialize(base: usize, sources: u32) {
 }
 
 /// **Forward `source` to the interrupt file at `hart_index` as identity `identity`**, and enable
-/// it. The order is OpenBSD's `aplic_intr_establish`: mode, then target, then enable. A level
-/// source already asserted is forwarded at once, since enabling it with its pending bit set
-/// sends the message.
+/// it. The order is OpenBSD's `aplic_intr_establish`: mode, then target, then enable, then set
+/// the pending bit by number. A write to `sourcecfg` may or may not pend a source whose wire is
+/// already high (AIA specification, chapter 4, "Source configurations"), so without the last write
+/// a level source asserted before this call, or armed again while still asserted, would never be
+/// forwarded. The write does nothing to a wire that is low.
 ///
 /// Name: provisional, minted 2026-12-02 (UTC) by milestone/1065-riscv64-aia.
 pub fn arm(source: u32, hart_index: usize, identity: u32) {
@@ -105,6 +107,7 @@ pub fn arm(source: u32, hart_index: usize, identity: u32) {
         ((hart_index as u32) << TARGET_HART_INDEX_SHIFT) | (identity & IDENTITY_MASK),
     );
     write(SETIENUM, source);
+    write(SETIPNUM, source);
 }
 
 /// **Forward `source` again if its wire is still asserted**: the end of service for a level

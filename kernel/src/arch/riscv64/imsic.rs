@@ -39,6 +39,8 @@ const STOPEI_IDENTITY_MASK: u64 = 0x7ff;
 /// that arrived before this is taken once `sie.SEIE` opens.
 ///
 /// Context: interrupts masked, since each access is a `siselect` then a `sireg`.
+///
+/// Name: provisional, minted 2026-12-02 (UTC) by milestone/1065-riscv64-aia.
 pub(super) fn open_this_hart(identities: u32) {
     // `identities + 1` is a multiple of 64 (`machine_discovery::advanced_interrupt_architecture`),
     // so each register is whole.
@@ -54,6 +56,8 @@ pub(super) fn open_this_hart(identities: u32) {
 }
 
 /// **Take the highest identity pending on this hart**, claiming it, or `None` when nothing is.
+///
+/// Name: provisional, minted 2026-12-02 (UTC) by milestone/1065-riscv64-aia.
 #[inline(always)]
 pub(super) fn claim() -> Option<u32> {
     let top = claim_stopei();

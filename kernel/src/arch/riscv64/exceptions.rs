@@ -410,9 +410,10 @@ pub fn msi_messages(intid: u32) -> usize {
 }
 
 /// **Wake the driver routed to AIA identity `identity`**, holding nothing: an IMSIC claim needs no
-/// completion. A wired source is forwarded again only when its driver's ACKNOWLEDGE asks
-/// (`drivers::aplic::retrigger`), and a message-signaled one only when its device writes again,
-/// so a driver that has not acknowledged hears nothing more, as under the PLIC's held claim.
+/// completion. A wired source held high is forwarded again only when its driver's ACKNOWLEDGE
+/// asks (`drivers::aplic::retrigger`), and a message-signaled one only when its device writes
+/// again. Unlike the PLIC's held claim this is no mask: a level wire that falls and rises again
+/// before the ACKNOWLEDGE is forwarded on the rising edge, and the route holds it as pending.
 ///
 /// Name: provisional, minted 2026-12-02 (UTC) by milestone/1065-riscv64-aia.
 #[doc(alias = "irq")]

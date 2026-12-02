@@ -469,8 +469,8 @@ where
     }
 
     // 6a. The AIA, where the device tree names one: every hart's supervisor interrupt file, which
-    //     the kernel never writes but maps so the region is reserved and visible, and the APLIC
-    //     domain it programs.
+    //     the kernel maps device-typed though it never writes there, and the APLIC domain it
+    //     programs.
     if let Some(aia) = memory::advanced_interrupt_architecture() {
         let files = aia.interrupt_files.region;
         direct_map(

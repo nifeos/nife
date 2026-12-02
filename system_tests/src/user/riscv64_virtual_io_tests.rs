@@ -770,7 +770,8 @@ fn the_kernel_refuses_an_indirect_descriptor_escape() {
 /// the disk QEMU attached as `virtio-blk-pci`: found by ECAM enumeration, BARs placed by the
 /// kernel, registers reached through the virtio-pci common-config block, the completion
 /// interrupt arriving as INTx through the PLIC (the swizzled line, so this is also P3's
-/// proof), and the same shadow-ring confinement in the path. The driver cannot tell which
+/// proof) or, under the AIA, as the function's own MSI-X message, and the same shadow-ring
+/// confinement in the path. The driver cannot tell which
 /// bus it is on; this test is the transport seam's contract, held against real device
 /// behaviour on both sides.
 #[test_case]
@@ -806,7 +807,7 @@ fn a_userspace_driver_reads_a_file_over_the_pcie_transport() {
     let interrupts_after = ROUTED_INTERRUPTS.load(Ordering::Relaxed);
     assert!(
         interrupts_after > interrupts_before,
-        "the read completed but no INTx interrupt was delivered through the PLIC \
+        "the read completed but no interrupt was delivered, INTx or MSI-X \
          ({interrupts_before} routed before the device was wired, {interrupts_after} after the \
          report)",
     );

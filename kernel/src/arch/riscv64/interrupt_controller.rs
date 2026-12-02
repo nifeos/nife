@@ -13,8 +13,8 @@
 //! # BUGS
 //!
 //! - Under the AIA a message vector is never handed back, as on x86: [`alloc_msi_vector`] bumps.
-//! - Under the AIA only identities below the route table's bound (256) are used, so a wired source
-//!   numbered 256 or above cannot be routed.
+//! - Under the AIA a wired source's identity is its number, so a source at or above the route
+//!   table's bound (256), or past the interrupt file's identities, is never armed.
 //! - A message vector stays on the hart it was first given, and a wired source on the hart it was
 //!   first armed at; nothing moves either when that hart goes offline.
 //!
@@ -178,6 +178,8 @@ static APLIC_SOURCES: AtomicU32 = AtomicU32::new(0);
 static MSI_NEXT: AtomicU32 = AtomicU32::new(u32::MAX);
 
 /// The route table's bound: an identity at or past it cannot be routed to a driver.
+///
+/// Name: provisional, minted 2026-12-02 (UTC) by milestone/1065-riscv64-aia.
 pub(super) const ROUTABLE_IDENTITIES: u32 = 256;
 
 /// One bit per APLIC source, set once [`enable_identity`] has pointed the source at a hart.
@@ -206,6 +208,12 @@ fn enable_identity(intid: u32, hart: Option<usize>) {
     if intid == 0 || intid > APLIC_SOURCES.load(Ordering::Relaxed) {
         return;
     }
+    if intid > AIA_IDENTITIES.load(Ordering::Relaxed) {
+        crate::println!(
+            "  aplic: source {intid} is past the interrupt file's identities; it stays off"
+        );
+        return;
+    }
     let (word, bit) = (intid as usize / 64, 1u64 << (intid % 64));
     let armed = APLIC_ARMED[word].fetch_or(bit, Ordering::AcqRel) & bit != 0;
     if armed && hart.is_none() {
@@ -229,6 +237,8 @@ fn enable_identity(intid: u32, hart: Option<usize>) {
 /// Under the PLIC, one claim on this hart's context, held until the driver's completion. Under the
 /// AIA, every identity this hart's interrupt file has pending, each claimed through `stopei`, as
 /// FreeBSD's `imsic_intr` (sys/riscv/riscv/imsic.c) loops.
+///
+/// Name: provisional, minted 2026-12-02 (UTC) by milestone/1065-riscv64-aia.
 #[inline(never)]
 pub(crate) fn take_external_interrupts() {
     if is_aia() {
@@ -428,10 +438,10 @@ mod tests {
         }
     }
 
-    /// **Every online hart delivers its interrupt file under the AIA.** A hart that skipped
+    /// **This hart's interrupt file delivers under the AIA.** A hart that skipped
     /// [`initialize_this_cpu`]'s opening would take no message, and a vector given to it would be
-    /// lost silently. Each hart's own CSRs are only readable on that hart, so this checks the hart
-    /// it runs on.
+    /// lost silently. A hart's CSRs are readable only on that hart, so this checks the one it runs
+    /// on; the other harts open theirs by the same call.
     #[test_case]
     fn this_harts_interrupt_file_delivers_under_the_aia() {
         if !is_aia() {
@@ -443,9 +453,11 @@ mod tests {
         assert!(delivering, "eidelivery is off on hart {}", crate::cpu::id());
     }
 
-    /// **Message vectors start above the wired sources and stay routable.** A vector equal to a
-    /// wired source would wake that source's driver for the function's message, and one at or past
-    /// the route table's bound would be dropped as spurious.
+    /// **A message vector is above the wired sources, routable, and addressed to a hart's file.**
+    /// A vector equal to a wired source would wake that source's driver for the function's
+    /// message, one at or past the route table's bound would be dropped as spurious, and a message
+    /// written anywhere but an interrupt file's first word would be lost. Takes one identity, which
+    /// is never handed back.
     #[test_case]
     fn message_vectors_are_above_the_wired_sources_and_routable() {
         if !is_aia() {
@@ -455,14 +467,29 @@ mod tests {
             );
             return;
         }
-        let next = MSI_NEXT.load(Ordering::Relaxed);
+        let Some((identity, target)) = alloc_msi_vector(0) else {
+            crate::testing::skip!("the message identities are all taken");
+        };
         assert!(
-            next > APLIC_SOURCES.load(Ordering::Relaxed),
-            "the next vector {next} is a wired source's number",
+            identity > APLIC_SOURCES.load(Ordering::Relaxed),
+            "vector {identity} is a wired source's number",
         );
         assert!(
-            next <= ROUTABLE_IDENTITIES,
-            "the next vector {next} is past the route table"
+            identity < ROUTABLE_IDENTITIES && identity <= AIA_IDENTITIES.load(Ordering::Relaxed),
+            "vector {identity} is past the route table or the interrupt file"
+        );
+        assert_eq!(
+            target.data, identity,
+            "the message data is not the identity"
+        );
+        let files = crate::memory::advanced_interrupt_architecture()
+            .expect("an AIA machine")
+            .interrupt_files;
+        assert!(
+            (0..machine_discovery::advanced_interrupt_architecture::MAXIMUM_HARTS)
+                .any(|hart| files.message_physical_address(hart) == Some(target.message_address)),
+            "the message address {:#x} is no hart's interrupt file",
+            target.message_address,
         );
     }
 }

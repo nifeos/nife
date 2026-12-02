@@ -12,8 +12,9 @@ Expected to fail: the second assertion, "an interrupt raised while its line was 
 delivered after the ACKNOWLEDGE unmasked it", because the second raise of the console UART's
 transmit-empty line is never routed.
 
-The test runs on the PLIC; under the AIA (`NIFE_AIA=1`) there is no claim to forget, and it
-skips. riscv64 only. aarch64's GIC and x86_64's self-IPI have no claim to forget, and this file is
+The patch breaks the PLIC path only, and the replay is on the default PLIC run. Under the AIA
+(`NIFE_AIA=1`) the test passes for another reason: the second raise is a rising edge, which the
+APLIC forwards by itself, so this patch cannot turn it red there. riscv64 only. aarch64's GIC and x86_64's self-IPI have no claim to forget, and this file is
 riscv64's, which neither of their kernels compiles.
 
 diff --git a/kernel/src/arch/riscv64/interrupt_controller.rs b/kernel/src/arch/riscv64/interrupt_controller.rs

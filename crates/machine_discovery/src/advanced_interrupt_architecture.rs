@@ -26,6 +26,8 @@
 //!   groups, as a multi-socket machine would) is refused with [`Refusal::SeveralGroups`].
 //! - Guest interrupt files are counted in the stride (`riscv,guest-index-bits`) but never offered.
 //! - A hart id at or above [`MAXIMUM_HARTS`] is not recorded, and so has no file.
+//! - Each node's `reg` is read again by its name, the first match at any depth, so a tree with two
+//!   IMSIC or APLIC nodes of one name under different parents may give the wrong region.
 //!
 //! Name: provisional, minted 2026-12-02 (UTC) by milestone/1065-riscv64-aia:
 //! `advanced_interrupt_architecture` for the module (alias `aia`, the specification's and both
@@ -85,7 +87,7 @@ impl InterruptFiles {
 
     /// **Where a message to hart `hart`'s supervisor file is written**: the file's physical
     /// address, `base + index << (12 + guest_index_bits)` (AIA specification, chapter 3, "Interrupt
-    /// files and their memory-mapped registers"; OpenBSD's `imsic_intr_establish_msi`, FreeBSD's
+    /// files and their memory-mapped registers"; OpenBSD's `imsic_msi_addr`, FreeBSD's
     /// `imsic_msi_map_msi`). The device writes the identity, little-endian, to its first word,
     /// `seteipnum_le`. `None` for a hart with no file, or a file that would lie outside the region.
     ///
@@ -148,13 +150,26 @@ pub enum Refusal {
     /// `riscv,num-ids` is outside the specification's 63 to 2047, or one less than a multiple of 64
     /// it is not (AIA specification, chapter 3, "Interrupt identities").
     Identities(u32),
-    /// `riscv,guest-index-bits` above the specification's 6 bits.
+    /// `riscv,guest-index-bits` above 6, the width of the guest index an APLIC's `target` register
+    /// holds (AIA specification, chapter 4, "Interrupt targets"). The binding allows 7.
     GuestIndexBits(u32),
     /// A listed hart's file lies outside the IMSIC's region.
     FileOutsideRegion { hart: usize },
     /// The APLIC's `riscv,num-sources` is outside the specification's 1 to 1023.
     Sources(u32),
+    /// The APLIC's register block is shorter than the 16 KiB its registers span, up to `target`
+    /// for source 1023.
+    ///
+    /// Name: provisional, minted 2026-12-02 (UTC) by milestone/1065-riscv64-aia.
+    RegisterBlockTooSmall { size_bytes: u64 },
 }
+
+/// The bytes an APLIC domain's registers span: `target[1023]` ends at 0x4000.
+const PLATFORM_CONTROLLER_REGISTER_BYTES: u64 = 0x4000;
+
+/// The largest hart index an APLIC's `target` register holds, bits 31:18 (AIA specification,
+/// chapter 4, "Interrupt targets").
+const HART_INDEX_MAXIMUM: usize = (1 << 14) - 1;
 
 impl From<Error> for Refusal {
     fn from(e: Error) -> Self {
@@ -276,7 +291,7 @@ pub fn discover(
         else {
             continue;
         };
-        if interrupt != SUPERVISOR_EXTERNAL_INTERRUPT || index > usize::from(u16::MAX) {
+        if interrupt != SUPERVISOR_EXTERNAL_INTERRUPT || index > HART_INDEX_MAXIMUM {
             continue;
         }
         let hart = controllers
@@ -308,6 +323,11 @@ pub fn discover(
         ) {
             if !(1..=1023).contains(&sources) {
                 return Err(Refusal::Sources(sources));
+            }
+            if region[0].size_bytes < PLATFORM_CONTROLLER_REGISTER_BYTES {
+                return Err(Refusal::RegisterBlockTooSmall {
+                    size_bytes: region[0].size_bytes,
+                });
             }
             platform_controller = Some(AdvancedPlatformInterruptController {
                 region: region[0],

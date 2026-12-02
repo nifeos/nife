@@ -359,8 +359,9 @@ CPU="${NIFE_CPU:-rv64}"
 # **NIFE_AIA=1 swaps the PLIC for the AIA** (milestone 1065 (MSI replaces the interrupt lines on
 # aarch64 and riscv64)): `aia=aplic-imsic` gives every hart an IMSIC interrupt file and puts an
 # APLIC in MSI delivery mode in front of the wired sources, so a PCI function gets an MSI vector of
-# its own. The kernel reads which from the device tree (`machine_discovery::aia`). The default
-# stays the PLIC, which every recorded measurement and the JH7110 have. Unset or 0 keeps it.
+# its own. The kernel reads which from the device tree
+# (`machine_discovery::advanced_interrupt_architecture`). The default stays the PLIC, which every
+# recorded measurement and the JH7110 have. Unset or 0 keeps it.
 # Name: provisional.
 case "${NIFE_AIA:-0}" in
     0) MACHINE="virt" ;;

@@ -198,6 +198,8 @@ pub(super) fn set_sstatus_sie() {
 ///
 /// The pair is two instructions, so a caller keeps interrupts masked between them: a trap that
 /// touched `siselect` would leave the second access on the wrong register.
+///
+/// Name: provisional, minted 2026-12-02 (UTC) by milestone/1065-riscv64-aia.
 #[inline(always)]
 #[doc(alias = "siselect")]
 pub(super) fn write_siselect(register: u64) {
@@ -207,6 +209,8 @@ pub(super) fn write_siselect(register: u64) {
 
 /// **Supervisor Indirect Register Alias** (`sireg`, RISC-V Advanced Interrupt Architecture).
 /// `csrw sireg` (CSR `0x151`): write the interrupt-file register [`write_siselect`] chose.
+///
+/// Name: provisional, minted 2026-12-02 (UTC) by milestone/1065-riscv64-aia.
 #[inline(always)]
 #[doc(alias = "sireg")]
 pub(super) fn write_sireg(value: u64) {
@@ -215,6 +219,8 @@ pub(super) fn write_sireg(value: u64) {
 }
 
 /// **Supervisor Indirect Register Alias** (`sireg`), read: `csrr sireg` (CSR `0x151`). Tests only.
+///
+/// Name: provisional, minted 2026-12-02 (UTC) by milestone/1065-riscv64-aia.
 #[cfg(test)]
 #[inline(always)]
 #[doc(alias = "sireg")]
@@ -231,6 +237,8 @@ pub(super) fn read_sireg() -> u64 {
 /// above the threshold, and claim it, clearing its pending bit, in one instruction. The identity
 /// is in bits 26:16, the same number again in bits 10:0; zero means nothing was pending. A model
 /// returns a pending identity and forgets it.
+///
+/// Name: provisional, minted 2026-12-02 (UTC) by milestone/1065-riscv64-aia.
 #[inline(always)]
 #[doc(alias = "stopei")]
 pub(super) fn claim_stopei() -> u64 {
