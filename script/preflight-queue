@@ -194,6 +194,8 @@ def cannot_tell(msg):
 
 def unexpected(kind, value, tb):
     # An uncaught exception would exit 1, which arm.sh reads as "the pull request is red".
+    import traceback
+    traceback.print_exception(kind, value, tb, file=sys.stderr)
     say("could not tell: unexpected %s: %s" % (kind.__name__, value))
     sys.exit(2)
 
@@ -214,13 +216,18 @@ def gh_json(args):
 
 
 if os.environ.get("PREFLIGHT_ENTRIES_JSON"):
-    entries = json.load(open(os.environ["PREFLIGHT_ENTRIES_JSON"]))
+    entries = json.load(open(os.environ["PREFLIGHT_ENTRIES_JSON"]))  # `null`: no merge queue
 else:
     q = gh_json(["api", "graphql", "-F", "owner={owner}", "-F", "name={repo}", "-f",
                  "query=query($owner:String!,$name:String!){repository(owner:$owner,name:$name){"
                  "mergeQueue(branch:\"main\"){entries(first:100){nodes{position pullRequest{number headRefOid}}}}}}"])
-    nodes = sorted(q["data"]["repository"]["mergeQueue"]["entries"]["nodes"], key=lambda e: e["position"])
-    entries = [e["pullRequest"] for e in nodes]
+    queue = q["data"]["repository"]["mergeQueue"]
+    entries = None if queue is None else [
+        e["pullRequest"] for e in sorted(queue["entries"]["nodes"], key=lambda e: e["position"])]
+if entries is None:
+    # A repository with no merge queue (null `mergeQueue`): nothing is stacked, so nothing to check.
+    say("does not apply: this repository has no merge queue to run the lint over")
+    sys.exit(0)
 head = os.environ.get("PREFLIGHT_HEAD") or gh_json(
     ["pr", "view", str(PR), "--json", "headRefOid"])["headRefOid"]
 # An entry already in the queue is checked against the entries ahead of it, not behind.

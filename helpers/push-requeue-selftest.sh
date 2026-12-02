@@ -25,8 +25,9 @@ d="$STUB_DIR"
 echo "gh $*" >>"$d/log"
 get() { cat "$d/$1" 2>/dev/null; }
 pr() {
-	jq -n --arg q "$(get queued)" --arg a "$(get auto)" --arg dr "$(get draft)" --arg labels "$(get labels)" --arg body "$(get body)" '
-		{number: 42, id: "PR_42", state: "OPEN", isDraft: ($dr == "true"), headRefOid: "h1",
+	jq -n --arg q "$(get queued)" --arg a "$(get auto)" --arg dr "$(get draft)" --arg labels "$(get labels)" --arg body "$(get body)" --arg merged "$(get merged)" '
+		{number: 42, id: "PR_42", state: (if $merged == "true" then "MERGED" else "OPEN" end),
+		 mergeCommit: (if $merged == "true" then {oid: "abc1234def"} else null end), isDraft: ($dr == "true"), headRefOid: "h1",
 		 mergeQueueEntry: (if $q == "true" then {state: "QUEUED"} else null end),
 		 autoMergeRequest: (if $a == "true" then {enabledAt: "x"} else null end),
 		 labels: {nodes: ($labels | split(" ") | map(select(. != "") | {name: .}))},
@@ -63,7 +64,7 @@ case "$*" in
 		jq -n --argjson p "$(pr)" '{data:{repository:{pullRequest:$p,pullRequests:{nodes:[$p]}}}}'
 	fi
 	;;
-"pr merge"*) [ -n "$STUB_MERGE_NOOP" ] || echo true >"$d/queued" ;;
+"pr merge"*) if [ -n "$STUB_MERGE_IMMEDIATE" ]; then echo true >"$d/merged"; else [ -n "$STUB_MERGE_NOOP" ] || echo true >"$d/queued"; fi ;;
 "pr comment"*) [ -z "$STUB_COMMENT_FAIL" ] || exit 1 ;;
 *) echo "stub gh: unexpected: $*" >&2; exit 1 ;;
 esac
@@ -135,15 +136,15 @@ state() { # queued auto labels draft
 	rm -f "$tmp/log" "$tmp/noPR"
 	printf '%s\n' "$1" >"$tmp/queued"; printf '%s\n' "$2" >"$tmp/auto"
 	printf '%s\n' "$3" >"$tmp/labels"; printf '%s\n' "$4" >"$tmp/draft"
-	rm -f "$tmp/lint" "$tmp/removals" "$tmp/runlog" "$tmp/body" "$tmp"/issue-*
+	rm -f "$tmp/merged" "$tmp/lint" "$tmp/removals" "$tmp/runlog" "$tmp/body" "$tmp"/issue-*
 }
 logged() { grep -qF -- "$1" "$tmp/log" 2>/dev/null; }
 check() { # name command-that-must-succeed
 	name="$1"; shift
 	"$@" || { echo "$me: $name" >&2; fail=1; }
 }
-STUB_MERGE_NOOP='' STUB_GRAPHQL_FAIL='' STUB_COMMENT_FAIL='' STUB_CHECKS_FAIL=''
-export STUB_MERGE_NOOP STUB_GRAPHQL_FAIL STUB_COMMENT_FAIL STUB_CHECKS_FAIL
+STUB_MERGE_IMMEDIATE='' STUB_MERGE_NOOP='' STUB_GRAPHQL_FAIL='' STUB_COMMENT_FAIL='' STUB_CHECKS_FAIL=''
+export STUB_MERGE_IMMEDIATE STUB_MERGE_NOOP STUB_GRAPHQL_FAIL STUB_COMMENT_FAIL STUB_CHECKS_FAIL
 unset STUB_REMOTE
 
 # 1. A queued pull request: dequeue, push, arm, in that order, and armed at the end.
@@ -458,8 +459,21 @@ state false false "" false
 run "stack lint missing (127): refused too" nonzero "NOT ARMED. the lint over the queue could not tell (exit 127)" -- env ARM_STACK_LINT="$tmp/lint-missing" "$root/helpers/arm.sh" 42
 check "stack lint missing: merge never called" sh -c "! grep -q 'pr merge' '$tmp/log'"
 state false false "" false
-run "armed over a conflict: the lint is skipped, not refused" 0 "lint over the queue is skipped" -- env ARM_QUEUE_CHECK="$tmp/check-conflict" ARM_STACK_LINT="$tmp/lint-unknown" "$root/helpers/arm.sh" 42 --despite-conflict "the entry ahead is leaving"
+# --despite-conflict covers the conflict refusal only: the queue lint still runs.
+run "armed over a conflict: a red lint still refuses" nonzero "makes lint red" -- env ARM_QUEUE_CHECK="$tmp/check-conflict" ARM_STACK_LINT="$tmp/lint-red" "$root/helpers/arm.sh" 42 --despite-conflict "the entry ahead is leaving"
+check "armed over a conflict: the lint ran" logged "arm-check 42"
+check "armed over a conflict, red lint: merge never called" sh -c "! grep -q 'pr merge' '$tmp/log'"
+state false false "" false
+run "armed over a conflict: a could-not-tell still refuses" nonzero "could not tell (exit 2)" -- env ARM_QUEUE_CHECK="$tmp/check-conflict" ARM_STACK_LINT="$tmp/lint-unknown" "$root/helpers/arm.sh" 42 --despite-conflict "x"
+state false false "" false
+printf '#!/bin/sh\necho "arm-check $*" >>"$STUB_DIR/log"\necho "preflight-queue --arm-check: could not tell: #42 at abc does not merge onto the stack (conflict)"\nexit 2\n' >"$tmp/lint-notmerge"; chmod +x "$tmp/lint-notmerge"
+run "armed over a conflict: does-not-merge is the overridden conflict" 0 "does not merge onto it" -- env ARM_QUEUE_CHECK="$tmp/check-conflict" ARM_STACK_LINT="$tmp/lint-notmerge" "$root/helpers/arm.sh" 42 --despite-conflict "the entry ahead is leaving"
 check "armed over a conflict: merge called" logged "pr merge 42"
+state false false "" false
+run "does-not-merge without an override still refuses" nonzero "could not tell (exit 2)" -- env ARM_STACK_LINT="$tmp/lint-notmerge" "$root/helpers/arm.sh" 42
+# GitHub merged it at once (no queue, checks already green): that is not "NOT ARMED".
+state false false "" false
+run "merged at once: reports the merge" 0 "merged at abc1234def" -- env STUB_MERGE_IMMEDIATE=1 "$root/helpers/arm.sh" 42
 state false false "" false
 run "stack lint does not apply: armed, and says so" 0 "does not apply" -- env ARM_STACK_LINT="$tmp/lint-na" "$root/helpers/arm.sh" 42
 state false false "" false

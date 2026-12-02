@@ -34,20 +34,22 @@
 # queue it joins (`script/preflight-queue --arm-check`) and refuses a red it adds, which
 # `--despite-lint "<why>"` overrides the same way, and refuses when it could not tell (it never arms
 # a pull request it could not lint). A stack that is red without the pull request and gains no new
-# red from it (exit 3) arms with a line saying so. Each rule and its cases are at its check, below.
+# red from it (exit 3) arms with a line saying so. Each rule and its cases are at its check,
+# below.
 #
 # `--despite-conflict "<why>"` is the override: it arms over a reported conflict, after posting the
-# reason as a comment on the pull request, since nifeos/record:notes/merge-queue/conflict-precheck.md asks a lane
-# that arms over a conflict to say why there. It refuses an empty reason, and a comment that does not
-# post leaves the pull request unarmed. When the check could not tell (its exit 2, or any exit
+# reason as a comment on the pull request, since
+# nifeos/record:notes/merge-queue/conflict-precheck.md asks a lane that arms over a conflict to say
+# why there. It refuses an empty reason, and a comment that does not post leaves the pull request
+# unarmed. When the check could not tell (its exit 2, or any exit
 # other than 0 and 1: the queue could not be read, the head could not be fetched or merged, the
 # repository is unknown) this refuses, says why and exits 1, and `--despite-conflict` does not
 # override it: that flag covers a conflict the check found, never a check that could not tell.
-# The check fetches heads from the current checkout's `origin`, so `-R` naming another repository
-# than that checkout's gets this refusal; run arm.sh from a checkout of the repository. The lint
-# over the queue, below, is parallel: its exit 2 (or any exit other than 0, 1 and 3: the lint could
-# not be run, or passed its bound) refuses as well, and
-# `--despite-lint` does not override it. Provisional flag name.
+# The check fetches heads from the URL of the repository `-R` names (the checkout's `origin` URL
+# with that repository in place of its own), so it works from a checkout of another repository.
+# The lint over the queue, below, is parallel: its exit 2 (or any exit other than 0, 1 and 3: the
+# lint could not be run, or passed its bound) refuses as well, and `--despite-lint` does not
+# override it. Provisional flag name.
 #
 # ARM_QUEUE_CHECK replaces the check's command, for helpers/push-requeue-selftest.sh only.
 #
@@ -320,17 +322,24 @@ esac
 # request adds a failing section, 3 the stack is red without it too and it adds nothing (it arms,
 # saying so), 2 (or anything else) could not tell and refuses. `--despite-lint
 # "<why>"` arms over a 1 after posting the reason, never over a could-not-tell. Armed over a
-# conflict (`--despite-conflict`), the lint is skipped: the pull request is not in the stack. ARM_STACK_LINT replaces the command, for helpers/push-requeue-selftest.sh only.
+# conflict (`--despite-conflict`), the lint still runs: the override covers the conflict refusal and
+# nothing else. Its one could-not-tell that is then let through is "does not merge onto the stack",
+# which is the conflict itself, already overridden and posted. ARM_STACK_LINT replaces the command,
+# for helpers/push-requeue-selftest.sh only.
 stack_lint="${ARM_STACK_LINT:-$here/../script/preflight-queue --arm-check}"
-# A pull request armed over a conflict does not merge onto the stack, so the lint has no stack to
-# run on and would only say so again: it is skipped, and the line below says it was.
-if [ "$over_conflict" = 1 ]; then
-	lint_report=""
-	lint_status=0
-	echo "$me: the lint over the queue is skipped, since #$pr does not merge onto the queue (armed over the conflict)."
-else
-	lint_report="$($stack_lint "$pr" 2>&1)"
-	lint_status=$?
+lint_report="$($stack_lint "$pr" 2>&1)"
+lint_status=$?
+# Armed over a conflict, the pull request may not merge onto the stack, and the lint says so with
+# exit 2. That is the conflict already overridden above; any other could-not-tell still refuses.
+if [ "$over_conflict" = 1 ] && [ "$lint_status" = 2 ]; then
+	case "$lint_report" in
+	*"does not merge onto the stack"*)
+		printf '%s\n' "$lint_report" >&2
+		echo "$me: the lint over the queue has no stack to run on, since #$pr does not merge onto it (armed over the conflict)." >&2
+		lint_status=0
+		lint_report=""
+		;;
+	esac
 fi
 case "$lint_status" in
 0)
@@ -373,7 +382,12 @@ fi
 
 tries="${ARM_VERIFY_TRIES:-5}"
 while :; do
-	if after="$(pr_state_by_number "$pr")" && printf '%s' "$after" | armed; then
+	if after="$(pr_state_by_number "$pr")" && [ "$(printf '%s' "$after" | jq -r '.state // empty')" = MERGED ]; then
+		# GitHub merged it at once (nothing to wait for): a merged pull request has no queue entry.
+		echo "$me: #$pr merged at $(printf '%s' "$after" | jq -r '.mergeCommit // "an unknown commit"')."
+		exit 0
+	fi
+	if [ -n "${after:-}" ] && printf '%s' "$after" | armed; then
 		echo "$me: #$pr armed ($(printf '%s' "$after" | jq -r 'if .isInMergeQueue then "in the merge queue" else "auto-merge enabled" end'))."
 		exit 0
 	fi

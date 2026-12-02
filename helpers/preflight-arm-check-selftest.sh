@@ -68,12 +68,21 @@ check() {
 	fi
 }
 
+# A repository with no merge queue (its `mergeQueue` is null): the check does not apply, exit 0.
+printf 'null' >"$tmp/noqueue.json"
+out="$(PREFLIGHT_REPO_DIR="$fx/work" PREFLIGHT_REMOTE="$fx/origin.git" PREFLIGHT_ENTRIES_JSON="$tmp/noqueue.json" \
+	PREFLIGHT_HEAD="$mine" PREFLIGHT_LINT="$tmp/lint" "$root/script/preflight-queue" --arm-check 42 2>&1)"
+got=$?
+if [ "$got" != 0 ] || ! printf '%s' "$out" | grep -qF "does not apply: this repository has no merge queue"; then
+	echo "$me: no merge queue: exit $got (want 0, does not apply): $out" >&2; fail=1
+fi
 # An unexpected exception must read as could-not-tell (exit 2), never as exit 1, which means "red".
 printf '{bad' >"$tmp/bad.json"
 out="$(PREFLIGHT_REPO_DIR="$fx/work" PREFLIGHT_REMOTE="$fx/origin.git" PREFLIGHT_ENTRIES_JSON="$tmp/bad.json" \
 	PREFLIGHT_HEAD="$mine" PREFLIGHT_LINT="$tmp/lint" "$root/script/preflight-queue" --arm-check 42 2>&1)"
 got=$?
-if [ "$got" != 2 ] || ! printf '%s' "$out" | grep -qF "could not tell: unexpected"; then
+if [ "$got" != 2 ] || ! printf '%s' "$out" | grep -qF "could not tell: unexpected" ||
+	! printf '%s' "$out" | grep -qF "Traceback"; then
 	echo "$me: an unexpected exception: exit $got (want 2): $out" >&2; fail=1
 fi
 # The ruling's case: green alone, red on top of the entry ahead, and the section is named.
