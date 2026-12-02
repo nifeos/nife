@@ -695,9 +695,9 @@ mod tests {
     const GAP_COUNT: u32 = 3;
     const GAP_BYTES: usize = GAP_COUNT as usize * BLOCK_BYTES;
 
-    /// Everything these tests hold that is sized in blocks: the card and the buffers the steps under
-    /// test take. In a static, because the suite runs on the boot stack and the unoptimized build
-    /// copies a value at every move, so these on the stack take it to tens of KiB
+    /// Everything these tests hold that is sized in blocks: the card and the buffers the steps
+    /// under test take. In a static, because the suite runs on the boot stack and the unoptimized
+    /// build copies a value at every move, so on the stack these would be held several times over
     /// (`stack::report_high_water` holds the limit).
     struct Buffers {
         sectors: [u8; FAKE_BYTES],
@@ -713,11 +713,12 @@ mod tests {
         scratch: [0; GAP_BYTES + BLOCK_BYTES],
     });
 
-    /// What a buffer holds before a step fills it: no fake card's content, all zero or all odd.
+    /// What a buffer holds before a step fills it, a value no fake card holds: a gap's bytes are all
+    /// zero or all odd.
     const STALE: u8 = 0xa6;
 
-    /// Run `body` with `BUFFERS` to itself. The suite runs one test at a time, so a second holder is
-    /// a bug in these tests and fails the one that asked.
+    /// Run `body` with `BUFFERS` to itself. The suite runs one test at a time, so a second holder
+    /// is a bug in these tests and fails the one that asked.
     fn with_buffers(body: impl FnOnce(&mut Buffers)) {
         let mut buffers = BUFFERS
             .try_lock()
@@ -989,8 +990,8 @@ mod tests {
         MasterBootRecord::parse(&table_sector(4))
     }
 
-    /// Run the write test over `fake` with the first `GAP_BYTES` of each buffer,
-    /// exactly the range, stale beforehand.
+    /// Run the write test over `fake` with the first `GAP_BYTES` of each buffer, exactly the range,
+    /// stale beforehand.
     fn write_test<'a>(
         fake: FakeCard<'a>,
         original: &mut [u8],
