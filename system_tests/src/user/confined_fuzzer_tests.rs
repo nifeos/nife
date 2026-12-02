@@ -56,15 +56,13 @@ const STEPS: usize = 96;
 const SUITE_SEEDS: u64 = 32;
 /// **Seeds kept because they found something**, 752's corpus discipline: a seed is tied to this
 /// generator, so a change to the fixture's `pick` re-rolls every seed and the corpus must be
-/// re-found under each falsification patch. Seed 52 is the first a 400-seed sweep found red under
-/// `a_call_to_a_plain_receive_is_answered_gone`'s patch (§246 (a plain `RECEIVE` never takes a
-/// capability)'s caller half); the other patches
-/// that redden this driver first do so inside the suite range itself (seed 0 under 634's,
-/// seed 7 under revocation-in-flight, seed 16 under §246's receiver half). Seed 202643000066
-/// (`0x2f2e76cb02`) is the weekly sweep's: its step 34 is a whole-run `SLICE`, which no suite seed
-/// draws with `GRANT` held, so it is what runs [`Conductor::justify_fill`]'s `SLICE` arm on every
-/// merge.
-const CORPUS: &[u64] = &[52, 202_643_000_066];
+/// re-found under each falsification patch. The plain-`SEND`-to-`RECEIVE_CAPABILITY` patch reddens
+/// this driver inside the suite range (seed 2). The caller half of §246 (a plain `RECEIVE` never
+/// takes a capability) reddens no seed below 2931, and its receiver half and revocation-in-flight
+/// redden no suite seed, so their own tests stand alone. Seed 288 (`0x120`) draws a whole-run
+/// `SLICE` with `GRANT` held at step 27, which no suite seed does, so it is what runs
+/// [`Conductor::justify_fill`]'s `SLICE` arm on every merge.
+const CORPUS: &[u64] = &[288];
 /// The sweep's guest-time capability (752's), so a weekly run with a large count stops between seeds
 /// inside the per-test budget.
 const SWEEP_SECONDS: u64 = 60;
