@@ -212,6 +212,49 @@ def test_falsified(mod):
         mod.merge_tree = real
 
 
+def test_repository_follows_the_checkout(mod):
+    """No --repo: GH_REPO, else origin, names the repository; a fixed default read another repository's
+    pull request of the same number (nifeos/record#297 as nife's merged #297) and the check stood down."""
+    saved = os.environ.get("GH_REPO")
+    real_run, real_gh = mod.subprocess.run, mod.gh_json
+
+    def fake_run(origin):
+        def run(cmd, **kw):
+            if cmd[:3] == ["git", "remote", "get-url"]:
+                return subprocess.CompletedProcess(cmd, 0 if origin else 2, (origin or "") + "\n", "")
+            return real_run(cmd, **kw)
+        return run
+    try:
+        os.environ["GH_REPO"] = "nifeos/record"
+        assert mod.default_repo() == "nifeos/record"
+        del os.environ["GH_REPO"]
+        for url, want in [("git@github.com:nifeos/record.git", "nifeos/record"),
+                          ("ssh://git@github.com/nifeos/record", "nifeos/record"),
+                          ("https://github.com/nifeos/record.git", "nifeos/record"),
+                          ("https://x@github.com/a/b/", "a/b"), ("/srv/git/x.git", None), (None, None)]:
+            mod.subprocess.run = fake_run(url)
+            assert mod.default_repo() == want, (url, mod.default_repo())
+        # main() hands gh the repository it found, and refuses when it finds none.
+        seen = []
+        mod.gh_json = lambda a: (seen.append(a), {"number": 297, "headRefOid": "x", "state": "MERGED",
+                                                   "isDraft": False})[1]
+        mod.subprocess.run = fake_run("git@github.com:nifeos/record.git")
+        with contextlib.redirect_stderr(io.StringIO()):
+            assert mod.main(["check", "--pr", "297"]) == 2
+        assert seen and seen[0][:4] == ["pr", "view", "-R", "nifeos/record"], seen
+        mod.subprocess.run = fake_run(None)
+        err = io.StringIO()
+        with contextlib.redirect_stderr(err):
+            assert mod.main(["check", "--pr", "297"]) == 2
+        assert "could not tell which GitHub repository" in err.getvalue()
+    finally:
+        mod.subprocess.run, mod.gh_json = real_run, real_gh
+        if saved is None:
+            os.environ.pop("GH_REPO", None)
+        else:
+            os.environ["GH_REPO"] = saved
+
+
 def run(mod):
     tests = [v for k, v in sorted(globals().items()) if k.startswith("test_")]
     for fn in tests:
