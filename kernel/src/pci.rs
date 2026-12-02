@@ -253,8 +253,9 @@ fn overlaps_ram(lo: u64, hi: u64) -> bool {
 /// Take a BAR the machine already placed, and map it where it stands. True when it was adopted,
 /// false when the caller must place it instead.
 ///
-/// Refuses a BAR that overlaps RAM, and one with a page that fails to map for any reason other than
-/// `AlreadyMapped`, which is success here and nowhere else in this tree. Unreachable on the
+/// Refuses three kinds of BAR: on x86_64, one that ends past the direct map; one that overlaps RAM;
+/// and one with a page that fails to map for any reason other than `AlreadyMapped`, which is
+/// success here and nowhere else in this tree. Unreachable on the
 /// device-tree architectures, where every BAR arrives zero. See nifeos/record:notes/pcie.md, "Placing BARs, and
 /// routing interrupts".
 fn adopt(

@@ -440,8 +440,9 @@ boot_gdt_pointer:
     .long boot_gdt                      # a 32-bit base, because lgdt runs in 32-bit mode
 
 # ---------------------------------------------------------------------------------------------
-# The boot page tables. NOLOAD (see link-x86_64.ld), so these are 28 KiB of reserved physical
-# address space rather than 28 KiB of zeros in the image; the trampoline zeroes them itself.
+# The boot page tables. NOLOAD (see link-x86_64.ld), so these 28 KiB and the draw's two words, 32
+# KiB once page-aligned, are reserved physical address space rather than zeros in the image; the
+# trampoline zeroes them itself.
 #
 # boot_pd is FOUR contiguous pages and the code above depends on that adjacency: it walks the low
 # PDPT writing boot_pd, boot_pd+4096, boot_pd+8192, boot_pd+12288.

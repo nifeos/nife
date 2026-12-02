@@ -51,10 +51,10 @@ const KERNEL_IMAGE_SLOT: u64 = 511;
 /// `DIRECT_MAP_PML4_SLOTS`.**
 ///
 /// The map covers physical 0 up to [`DIRECT_MAP_BYTES`], so it bounds the RAM nife can use and the
-/// highest device register it can reach. 2 TiB is a thousand times the suite's machines and over a
-/// hundred times xenon's 16.7 GiB, and RAM above it is clipped, as OpenBSD clips it
+/// highest device register it can reach. 2 TiB is over 8000 times the suite's 256 MiB machines and
+/// over a hundred times xenon's 16.7 GiB, and RAM above it is clipped, as OpenBSD clips it
 /// (`machdep.c`'s `max_dm_size`), rather than mapped. The half has room for a wider map: at 128
-/// starts the window fits up to 124 slots, so a larger machine changes this one constant.
+/// starts the window fits up to 125 slots, so a larger machine changes this one constant.
 ///
 /// Name: provisional (lane `bsd-x86-64-kernel-layout`).
 pub(crate) const DIRECT_MAP_SLOTS: u64 = 4;
@@ -65,9 +65,9 @@ pub(crate) const DIRECT_MAP_BYTES: u64 = DIRECT_MAP_SLOTS * PML4_SLOT_BYTES;
 /// **How many first slots `boot.s` chooses among: 128, 7 bits of placement.** A power of two, so
 /// the draw is a mask, as OpenBSD's `DIRECT_MAP_START_MASK` is. OpenBSD chooses among 32, 5 bits,
 /// and `pmap.h` gives no reason. 128 is the largest power of two whose window fits in the half
-/// beside the image, the stacks and the guards. The draw is `RDRAND` mixed with the time-stamp counter, or the counter alone on a
-/// processor without `RDRAND`, which is weak; [`direct_map_draw_used_rdrand`] says which, and the
-/// boot prints it.
+/// beside the image, the stacks and the guards. The draw is `RDRAND` mixed with the time-stamp
+/// counter, or the counter alone on a processor without `RDRAND`, which is weak;
+/// [`direct_map_draw_used_rdrand`] says which, and the boot prints it.
 ///
 /// Name: provisional (lane `bsd-x86-64-kernel-layout`).
 pub(crate) const DIRECT_MAP_START_CHOICES: u64 = 128;
