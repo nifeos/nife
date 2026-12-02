@@ -137,8 +137,8 @@ fn test_package_programs() -> Result<Vec<String>, String> {
     Ok(programs)
 }
 
-/// **Read the definition and locate the packages**, adding the fixtures package's programs to a
-/// test image. `None` when a step refused, having said why.
+/// **Read the definition and locate the packages**, adding a test image's programs
+/// ([`with_test_programs`]). `None` when a step refused, having said why.
 fn plan(arguments: &Arguments, arch: &str, root: &Path) -> Option<Plan> {
     let definition = match read_definition(root) {
         Ok(definition) => definition,
@@ -210,6 +210,8 @@ pub(crate) fn compose_release_x86_64() -> Option<PathBuf> {
 /// **Where `base-image` writes an architecture's image when no `--out` names a place**:
 /// `kernel`, `initrd.img` and, on x86_64, `esp/`. `cargo xtask swish-check --composed` boots what
 /// it finds here.
+///
+/// Name: provisional, minted 2026-12-02 (UTC) by milestone/909-swish-check-on-composed-image.
 pub(crate) fn composed_dir(arch: &str) -> PathBuf {
     workspace_root().join(format!("target/base-image-{arch}"))
 }
@@ -338,8 +340,9 @@ fn run(arguments: &Arguments) -> bool {
 /// `target/packages` with its catalog. The half of `base-image` a builder that composes elsewhere
 /// runs first (milestone 909); it builds no image and no kernel.
 ///
-/// `--test` adds the `fixtures` package, the one the composed test image's boot self-test runs and
-/// no release image carries. A builder that composes with `--test` asks for the same set here; the
+/// `--test` adds the packages only the composed test image carries: `fixtures` (with
+/// `std_exerciser`), whose programs the boot self-test and the shell's check run, and `demos`, which
+/// owns a program the check types at. No release image carries either. A builder that composes with `--test` asks for the same set here; the
 /// two flags are one decision, which is why [`with_test_programs`] is their one reader.
 pub(crate) fn base_packages() -> bool {
     let (arch, test) = match parse_base_packages_arguments(std::env::args().skip(2).collect()) {
@@ -371,7 +374,7 @@ pub(crate) fn base_packages() -> bool {
     println!(
         "base-packages: every package in {DEFINITION}{} for {arch} is in target/packages",
         if test {
-            " and the test image's `fixtures`"
+            " and the test image's own"
         } else {
             ""
         }
@@ -679,7 +682,8 @@ fn parse_catalog(text: &str) -> Result<BTreeMap<String, String>, String> {
 struct Composed {
     /// `(entry name, bytes)`, in the order `packages/base-image.toml` lists them.
     blobs: Vec<(String, Vec<u8>)>,
-    /// The catalog lines of exactly the packages the image used.
+    /// The catalog lines of exactly the packages the image used, and under `--test` the test
+    /// recipes' after them ([`test_recipe_catalog`]).
     catalog: String,
     /// `(stem, digest)` for each package the image used.
     packages: Vec<(String, String)>,
@@ -1239,8 +1243,9 @@ fn granted_name(grant: &installed_programs::Granted<'_>) -> String {
 ///
 /// The programs' builds come first, because a package is packed from what the tree built:
 /// `components` for the native programs, the `std` farm's TLS graph for `jig` and `mdr`, and the
-/// RedoxFS server's workspace for the file server and `mkfs`. `test` adds `fixtures`, which the
-/// composed test image carries and the release image does not.
+/// RedoxFS server's workspace for the file server and `mkfs`. `test` adds the test image's own
+/// packages ([`with_test_programs`]) and the `std_exerciser` build, which the release image does
+/// without.
 fn build_packages(root: &Path, arch: &str, definition: &Definition, test: bool) -> bool {
     let Ok(triple) = crate::package::triple(arch) else {
         eprintln!("base-image: unknown architecture {arch}");

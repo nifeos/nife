@@ -217,7 +217,7 @@ TABLE
 #                       test-only server program packed and a sixth disk attached, which nothing
 #                       else boots, so nothing warm is shared. They need borg 1.4.4 on the path, as
 #                       tools/ext4_oracle/borg_round_trip.py does.
-#   base-image          builds fifteen packages from this tree's own definitions, composes an image
+#   base-image          builds the base packages from this tree's own definitions, composes an image
 #                       from them and boots it to the shell (milestone 909 (basalt composes the
 #                       bootable image from its packages)). It passes `--test`, so the image also
 #                       carries the `fixtures` package's programs: the kernel's boot self-test runs

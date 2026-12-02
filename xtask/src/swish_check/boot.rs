@@ -328,6 +328,33 @@ fn leg_archive(arch: &str) -> String {
     }
 }
 
+/// **Whether `base-image` left a whole image for `arch`**: the archive, then the file that boots
+/// it (`esp/EFI/BOOT/BOOTX64.EFI` on x86_64, `kernel` elsewhere), written no earlier than the
+/// archive. `Err` says which is missing or older.
+fn composed_image_is_whole(arch: &str) -> Result<(), String> {
+    let dir = crate::base_image::composed_dir(arch);
+    let archive = dir.join("initrd.img");
+    let boots = if arch == "x86_64" {
+        dir.join("esp/EFI/BOOT/BOOTX64.EFI")
+    } else {
+        dir.join("kernel")
+    };
+    let written = |path: &std::path::Path| {
+        std::fs::metadata(path)
+            .and_then(|m| m.modified())
+            .map_err(|_| format!("no {}", path.display()))
+    };
+    let archive_written = written(&archive)?;
+    if written(&boots)? < archive_written {
+        return Err(format!(
+            "{} is older than {}",
+            boots.display(),
+            archive.display()
+        ));
+    }
+    Ok(())
+}
+
 /// Whether the archive a leg boots carries an entry named `program`. False when the archive
 /// cannot be read or parsed, which the seed then reports in its own words.
 fn leg_archive_carries(arch: &str, program: &str) -> bool {
@@ -687,16 +714,26 @@ impl OptionalPrograms {
         // Said once per leg, on the first boot: the second boot types no `std` line.
         if fresh && !std_built {
             if std::env::var_os("CI").is_some() {
+                let first = if composed() {
+                    "the composed image's `fixtures` package carries it"
+                } else {
+                    "`test` builds it first"
+                };
                 eprintln!(
                     "swish-check ({arch}): no std_exerciser was built for this architecture, and in CI \
-                     `test` builds it first; refusing to skip its line"
+                     {first}; refusing to skip its line"
                 );
                 return None;
             }
-            eprintln!(
-                "swish-check ({arch}): skipping `std_exerciser`: it is not built here (`cargo xtask \
-                 std-exerciser` builds it; `script/test` runs that)"
-            );
+            let builds = if composed() {
+                format!(
+                    "the composed image has none (`cargo xtask base-image {arch} --test` packs it)"
+                )
+            } else {
+                "it is not built here (`cargo xtask std-exerciser` builds it; `script/test` runs that)"
+                    .to_string()
+            };
+            eprintln!("swish-check ({arch}): skipping `std_exerciser`: {builds}");
         }
         // **`rg` and its package come from basalt** (milestone 810 (`ripgrep` is packaged in basalt
         // and installed with `jig`)): `cargo xtask basalt-fetch` fetches basalt's published package
@@ -764,12 +801,15 @@ fn build_leg(arch: &str, fresh: bool) -> bool {
     let target = if riscv64 { RISCV64_TARGET } else { TARGET };
     if fresh && composed() {
         // **A composed image is not built here** (milestone 909 (basalt composes the bootable
-        // image from its packages)): `base-image` composed and wrote it, kernel included. The disk and its seed are the leg's, and built as for the tree's
-        // image; the FS server is not, because the image carries the package's own.
+        // image from its packages)): `base-image` composed and wrote it, kernel included. The
+        // disk and its seed are the leg's, and built as for the tree's image; the FS server is
+        // not, because the image carries the package's own. What boots must be what was seeded
+        // from: a compose that failed after writing the archive leaves an older kernel or boot
+        // file beside it, which is refused rather than booted.
         let archive = leg_archive(arch);
-        if !std::path::Path::new(&archive).exists() {
+        if let Err(why) = composed_image_is_whole(arch) {
             eprintln!(
-                "swish-check ({arch}): --composed and no {archive}; `cargo xtask base-image {arch} \
+                "swish-check ({arch}): --composed, and {why}; `cargo xtask base-image {arch} \
                  --test` writes it"
             );
             return false;

@@ -9,7 +9,9 @@
 #   script/swish-check --arch aarch64 --composed
 #                                          boot the image `cargo xtask base-image aarch64 --test`
 #                                          composed from packages (target/base-image-<arch>/), not
-#                                          the tree's; no probe. basalt's composed job runs it
+#                                          the tree's; no probe. Run base-image for that
+#                                          architecture last, in this checkout: the disk's seed
+#                                          reads what it wrote. basalt's composed job runs it
 #                                          (milestone 909 (basalt composes the bootable image
 #                                          from its packages)). Name: provisional.
 #

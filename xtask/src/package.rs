@@ -202,7 +202,7 @@ pub(crate) fn package_named(name: &str, arch: &str, version: &str) -> bool {
 ///
 /// [`package_named`] takes the list from the definition's `programs` line. `fixtures` is the one
 /// package whose definition names a crate and no programs, because its membership is its
-/// manifest's 79 `[[bin]]` blocks and no release image carries them; `cargo xtask base-image
+/// manifest's `[[bin]]` blocks (and `std_exerciser`) and no release image carries them; `cargo xtask base-image
 /// --test` passes that list here (milestone 909 (basalt composes the bootable image from its
 /// packages)).
 pub(crate) fn package_members(name: &str, arch: &str, version: &str, programs: &[String]) -> bool {
@@ -377,11 +377,11 @@ fn definition_recipe(
 
 /// **Build the programs the base packages contain**, for one architecture (milestone 909 (basalt
 /// composes the bootable image from its packages)): `components`, the two `std` programs every
-/// image ships, and the RedoxFS server with `mkfs`.
+/// image ships, and the RedoxFS server with `mkfs`; under `test`, also `fixtures` and the
+/// `std_exerciser` workspace, which only a test image carries.
 ///
-/// The three places are the three builds that put a base program where [`program_path`] looks.
-/// `fixtures` is not built: no base package contains a fixtures program, and the image's own
-/// packaging is what decides that, not this build.
+/// The three places are the three builds that put a base program where [`program_path`] looks,
+/// and `test` adds its two.
 pub(crate) fn build_base_programs(triple: &str, arch: &str, test: bool) -> bool {
     if !crate::cargo_profiled(&["build", "-p", "components", "--target", triple]) {
         eprintln!("package: building components for {arch} failed");
