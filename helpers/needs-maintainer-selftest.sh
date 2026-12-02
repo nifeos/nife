@@ -261,21 +261,21 @@ if [ -n "$(jq '.workflow_runs[0].status = "in_progress"' "$fx/stuck-head-runs-18
 	exit 1
 fi
 # 2f'. A merge group with no workflow run at all (nife, 2026-12-02 UTC: two group commits lost their
-#     checks in a GitHub incident and the queue stood still for four hours). The verdict comes from
+#     checks in a GitHub incident and the queue stood still from 16:20 to 22:00). The verdict comes from
 #     the time the caller gives (the drain's marker comment), and only when it gives one. The cause
 #     is plain `stuck-head`, never a re-queue.
 nr='{"total_count":0,"workflow_runs":[]}'
-expect "stuck-head.jq did not report a group with no runs, given its commit date" \
+expect "stuck-head.jq did not report a group with no runs, given the marker time" \
 	"$(printf '%s' "$nr" | jq -c --arg since 2026-12-02T17:14:00Z -f "$here/stuck-head.jq")" \
 	'{"completedAt":"2026-12-02T17:14:00Z","runs":[],"noRuns":true}'
-expect "stuck-head.jq reported a group with no runs and no commit date" \
+expect "stuck-head.jq reported a group with no runs and no marker time" \
 	"$(printf '%s' "$nr" | jq -c --arg since "" -f "$here/stuck-head.jq")$(printf '%s' "$nr" | jq -c -f "$here/stuck-head.jq")" ""
-# An API error body is not an empty group: a rate limit would otherwise re-queue every old entry.
+# An API error body is not an empty group: a rate limit would otherwise report every old entry.
 expect "stuck-head.jq read an error body as a group with no runs" \
 	"$(printf '%s' '{"message":"API rate limit exceeded"}' | jq -c --arg since 2026-12-02T17:14:00Z -f "$here/stuck-head.jq")" ""
 expect "stuck-head.jq read a listing that omits workflow_runs as a group with no runs" \
 	"$(printf '%s' '{"total_count":0}' | jq -c --arg since 2026-12-02T17:14:00Z -f "$here/stuck-head.jq")" ""
-expect "stuck-head.jq reported an unfinished group because of its commit date" \
+expect "stuck-head.jq reported an unfinished group because of the marker time" \
 	"$(jq '.workflow_runs[0].status = "in_progress"' "$fx/stuck-head-runs-1824.json" | jq -c --arg since 2026-12-02T17:14:00Z -f "$here/stuck-head.jq")" ""
 nr_fx=$(mktemp)
 jq -c '.data.repository.mergeQueue.entries.nodes[0].stuckHead = {completedAt: "2026-10-07T17:01:00Z", runs: [], noRuns: true}' "$fx/stuck-head.json" >"$nr_fx"
@@ -294,7 +294,7 @@ stuck_decide() {
 expect "the stuck-head cause decided wrong" "$(stuck_decide "$program")" "$stuck_want"
 for m in 'def nm_stuck_head_minutes: 10;|def nm_stuck_head_minutes: 0;|the ten-minute threshold' \
 	'.state == "AWAITING_CHECKS" and .stuckHead|.stuckHead|the AWAITING_CHECKS test' \
-	'contains("needs-maintainer:stuck-head")|contains("NEVER-MATCHES")|the earlier-stall marker (a second stall would re-queue forever)' \
+	'contains("needs-maintainer:stuck-head-requeue")|contains("NEVER-MATCHES")|the earlier-stall marker (a second stall would re-queue forever)' \
 	'elif .requeue then "requeue"|elif false then "requeue"|the requeue action'; do
 	mutated=$(printf '%s' "$program" | awk -v from="${m%%|*}" -v to="$(printf '%s' "$m" | cut -d'|' -f2)" '
 		{ n = index($0, from); if (n) { $0 = substr($0, 1, n - 1) to substr($0, n + length(from)); hit = 1 } print }
@@ -410,6 +410,30 @@ sed 's|^dequeue_held() {|dequeue_held() {\
 if [ -z "$(armers_in "$planted")" ]; then
 	rm -f "$planted"
 	echo "$me: section 5 no longer catches a helpers/arm.sh call planted in dequeue_held, so it guards nothing." >&2
+	exit 1
+fi
+rm -f "$planted"
+
+# 5a. The sourced dead-groups.sh is part of the drain: it never arms or enqueues either, and neither
+#     it nor the read-only functions of the no-run path (no_runs_since, stuck_heads_scan,
+#     entry_still_empty_head) may dequeue. Only dequeue_held and requeue_stuck_head do.
+dg_file="$here/dead-groups.sh"
+if [ -n "$(armers_in "$dg_file")" ] || grep -v '^[[:space:]]*#' "$dg_file" | grep -q -e dequeuePullRequest -e enqueuePullRequest; then
+	echo "$me: dead-groups.sh arms, enqueues or dequeues, which only dequeue_held and requeue_stuck_head may." >&2
+	exit 1
+fi
+readonly_fns=$(awk '/^(no_runs_since|stuck_heads_scan|entry_still_empty_head)\(\) \{/ { p = 1 } p { print } p && /^\}/ { p = 0 }' "$f" | grep -v '^[[:space:]]*#')
+if printf '%s\n' "$readonly_fns" | grep -q -e dequeuePullRequest -e enqueuePullRequest -e 'gh pr merge'; then
+	echo "$me: a read-only function of the no-run path dequeues or enqueues." >&2
+	exit 1
+fi
+[ -n "$readonly_fns" ] || { echo "$me: the read-only functions of the no-run path are not found." >&2; exit 1; }
+planted=$(mktemp)
+sed 's|^no_runs_since() {|no_runs_since() {\
+	gh api graphql -f query="mutation{dequeuePullRequest(input:{id:1}){clientMutationId}}"|' "$f" >"$planted"
+if ! awk '/^(no_runs_since|stuck_heads_scan|entry_still_empty_head)\(\) \{/ { p = 1 } p { print } p && /^\}/ { p = 0 }' "$planted" | grep -q dequeuePullRequest; then
+	rm -f "$planted"
+	echo "$me: the read-only gate of the no-run path no longer sees a planted dequeue." >&2
 	exit 1
 fi
 rm -f "$planted"

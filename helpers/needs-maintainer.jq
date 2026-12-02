@@ -373,7 +373,7 @@ def nm_stuck_head($now; $prs):
   | select(.pullRequest.state == "OPEN" and .state == "AWAITING_CHECKS" and .stuckHead != null
            and (.stuckHead.completedAt | nm_ts) <= $now - nm_stuck_head_minutes * 60)
   | ([ $prs[] | select(.number == $e.pullRequest.number) | .comments.nodes[]?
-       | select(.body | contains("needs-maintainer:stuck-head")) ] | length) as $prior
+       | select(.body | contains("needs-maintainer:stuck-head-requeue")) ] | length) as $prior
   | { number: .pullRequest.number, labeled: false,
       causes: [ { cause: (if $prior == 0 and ((.stuckHead.noRuns // false) | not) then "stuck-head-requeue" else "stuck-head" end),
                   key: .headCommit.oid, head: .pullRequest.headRefOid,
