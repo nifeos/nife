@@ -1700,7 +1700,7 @@ fn the_oracle_accepts_a_process_retyped_from_the_callers_own_region() {
 
     oracle_refuses_a_process_from_another_region(r, r2);
 
-    for (key, _, _) in own_snapshot().into_iter().flatten() {
+    for &(key, _, _) in own_snapshot().iter().flatten() {
         let _ = delete_current_capability(key);
     }
     sched::reclaim_region(region).expect("reclaim the first region");
