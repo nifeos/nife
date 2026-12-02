@@ -10,6 +10,14 @@
 
 #![allow(unsafe_op_in_unsafe_fn)]
 
+// The whole interface, generated verbatim from the pinned `moho_abi`. It is unstable so every item
+// in it inherits a stability: an impl of a public trait on a type this module does not own
+// (`IntoIterator for &Roster`, `IntoIterator for &ArgumentPage`, `From<Transport> for u32`) is
+// public in rustc's eyes whatever module holds it, so the types it names count as reachable, and
+// std refuses a reachable item with no stability attribute. Nothing outside std can name it either
+// way. The feature name `nife_platform` is provisional (minted 2026-12-02 UTC by lane
+// 1158-block-roster-from-moho-abi).
+#[unstable(feature = "nife_platform", issue = "none")]
 pub(crate) mod moho_abi;
 // The net_stack socket-contract wire format (opcodes, frame offsets), generated verbatim from
 // `crates/socket_contract` by `cargo xtask std-src` so the numbers cannot drift from the server.
@@ -38,13 +46,6 @@ pub(crate) mod entropyproto;
 // belongs to the sinks; hence the allow.
 #[allow(dead_code)]
 pub(crate) mod sinkproto;
-// The inert-configuration contract (milestone 47's environment-variable fork, DECISIONS §111):
-// the config page's layout and the closed, validated domains TZ/LANG/TERM are checked against,
-// generated verbatim from `src/lib.rs` of the `environment_contract` package by the same xtask step. `sys/env` is a
-// *reader* of the page; `PageBuilder` and the domain tables belong to whoever assembles one
-// (init, or today's kernel test harness standing in for it), hence the allow.
-#[allow(dead_code)]
-pub(crate) mod envproto;
 // The argument page (milestone 205 (how a foreign program is told what to do), DECISIONS §170):
 // the byte argv's layout, generated verbatim from `src/lib.rs` of the pinned `partsfoundry/program_argument_contract` by the same
 // xtask step. `sys/args` is a *reader*; `PageBuilder` belongs to whoever assembles a page (the

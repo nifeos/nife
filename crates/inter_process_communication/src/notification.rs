@@ -21,17 +21,15 @@ use intrusive_queue::{Node, Queue, Unqueued};
 ///
 /// ```
 /// use core::ptr::NonNull;
-/// use intrusive_queue::{Node, Unqueued};
+/// use intrusive_queue::{Link, Node, Unqueued};
 /// use inter_process_communication::notification::{Notification, SignalVerdict, WaitVerdict};
-/// # struct ThreadControlBlock {
-/// #     next: Option<NonNull<ThreadControlBlock>>,
-/// # }
-/// # // SAFETY: plain field storage, which is the whole of the `Node` contract.
-/// # unsafe impl Node for ThreadControlBlock {
-/// #     fn next(&self) -> Option<NonNull<Self>> { self.next }
-/// #     fn set_next(&mut self, next: Option<NonNull<Self>>) { self.next = next; }
-/// # }
-/// let mut waiter = ThreadControlBlock { next: None };
+/// # struct ThreadControlBlock { link: Link<ThreadControlBlock> }
+/// # // SAFETY: `link` projects to the `link` field by `&raw mut` and does nothing else.
+/// # unsafe impl Node for ThreadControlBlock { unsafe fn link(t: NonNull<Self>) -> NonNull<Link<Self>> {
+/// #     // SAFETY: `t` is live (the caller's promise), so the address of its field is non-null.
+/// #     unsafe { NonNull::new_unchecked(&raw mut (*t.as_ptr()).link) }
+/// # } }
+/// let mut waiter = ThreadControlBlock { link: Link::new() };
 /// let waiter = NonNull::new(&raw mut waiter).unwrap();
 /// let mut n: Notification<ThreadControlBlock> = Notification::new();
 /// // Two signals with nobody waiting accumulate into one word. Neither is lost.
@@ -309,10 +307,12 @@ mod verification {
     #[kani::unwind(3)]
     fn every_operation_preserves_the_invariant() {
         let (mut w, mut me) = (N::new(), N::new());
-        let waiter = NonNull::from(&mut w);
+        // Each local's place, taken once by `&raw mut`; the locals are not named again.
+        let (w, me) = (&raw mut w, &raw mut me);
+        let waiter = NonNull::new(w).unwrap();
         let mut n: Notification<N> = Notification::new();
-        // SAFETY: two distinct fresh nodes declared before `n`, each minted once.
-        let (w, me) = unsafe { (mint(&raw mut w), mint(&raw mut me)) };
+        // SAFETY: two distinct fresh nodes declared before `n`, each minted once from its place.
+        let (w, me) = unsafe { (mint(w), mint(me)) };
         seed(&mut n, w);
         match kani::any::<u8>() {
             0 => {
@@ -356,10 +356,12 @@ mod verification {
     #[kani::proof]
     fn a_waiter_is_woken_before_the_bound_receiver() {
         let mut w = N::new();
-        let waiter = NonNull::from(&mut w);
+        let w = &raw mut w; // its place, taken once; the local is not named again
+        let waiter = NonNull::new(w).unwrap();
         let mut n: Notification<N> = Notification::new();
-        // SAFETY: `w` is a fresh node declared before `n`, minted once; `waiter` is only compared.
-        seed(&mut n, unsafe { mint(&raw mut w) });
+        // SAFETY: `w` points to a fresh node declared before `n`, minted once; `waiter` is only
+        // compared.
+        seed(&mut n, unsafe { mint(w) });
         let had_waiter = !n.waiters.is_empty();
         let bits: u64 = kani::any();
         kani::assume(bits != 0);

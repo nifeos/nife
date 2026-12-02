@@ -144,7 +144,7 @@ pub const SLOTS: u64 = 31;
 pub const FS_PAGE: u64 = 0x1100_0000;
 /// Where the loader maps the wall-clock page, read-only (`clock_contract`'s layout).
 pub const CLOCK_PAGE: u64 = 0x1200_0000;
-/// Where the loader maps the inert-configuration page, read-only (`environment_contract`'s layout).
+/// Where the loader maps the inert-configuration page, read-only (`moho_abi::environment`'s layout).
 pub const CONFIG_PAGE: u64 = 0x1300_0000;
 /// Where the loader maps the argument page, read-only (`program_argument_contract`'s layout). One page
 /// above the configuration page, following its pattern. Provisional, like [`ARGS_SLOT`].

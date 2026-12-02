@@ -2,10 +2,10 @@
 //!
 //! The kernel's PCIe windows come from the tree at boot (`memory::initialize` reads the
 //! `pci-host-ecam-generic` node's `reg` and `ranges`; the parse is
-//! `machine_discovery::pci_host_bridge::memory_window_32_bit`); the tests here run the same reads
-//! over the fixture trees and pin the answers, so a QEMU layout change fails on the host before the kernel maps the wrong window
-//! on the machine. What is still a hardcode under witness: `PCI_INTERRUPT_NUMBER_BASE` in each
-//! kernel/src/arch/*/mmu.rs and the swizzle in `pci_host_bridge::intx_interrupt_number`;
+//! `machine_discovery::pci_host_bridge::memory_window_32_bit`); the tests here run the same reads over the fixture trees and pin the
+//! answers, so a QEMU layout change fails on the host before the kernel maps the wrong window
+//! on the machine. What is still a hardcode under witness: `PCI_INTERRUPT_NUMBER_BASE` in
+//! kernel/src/arch/{aarch64,riscv64}/mmu.rs and the swizzle in `pci_host_bridge::intx_interrupt_number`;
 //! the kernel is bare-metal and cannot be a dev-dependency, so those values are asserted as
 //! literals, the same hardcode-with-a-witness pattern as the UART test in the `device_tree_blob`
 //! crate. The tests read fixtures of another crate and pin constants only the kernel carries; the

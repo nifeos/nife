@@ -139,6 +139,11 @@ def main():
                 fast = re.search(rb'^Fast link dest: "(.*)"$', stat, re.M)
                 content = (fast.group(1) if fast else data).hex()
             else:
+                if b'Size of inline data' in stat:
+                    # debugfs 1.47 dumps the inline area as stored, whatever the file's size:
+                    # 60 bytes for a 6-byte file, 60 for a 256 KiB hole. Past what it holds, a
+                    # file reads as zeros up to its size.
+                    data = data[:size].ljust(size, b'\0')
                 content = f'{len(data)}:{fnv(data):016x}'
         if kind in ('RegularFile', 'Directory'):
             if b'Size of inline data' in stat:
