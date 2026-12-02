@@ -65,8 +65,8 @@ unsafe extern "C" {
     fn ioctl(fd: c_int, request: c_ulong, ...) -> c_int;
 }
 
-/// `MS_RDONLY` from `<sys/mount.h>`.
-const MS_RDONLY: c_ulong = 1;
+/// `MS_RDONLY` from `<sys/mount.h>`: mount read-only.
+const MOUNT_READ_ONLY: c_ulong = 1;
 /// `FS_IOC_FIEMAP` from `<linux/fs.h>`: `_IOWR('f', 11, struct fiemap)`.
 const FS_IOC_FIEMAP: c_ulong = 0xc020_660b;
 /// `FS_IOC_GETFLAGS` from `<linux/fs.h>`: `_IOR('f', 1, long)`; ext4 writes an `int`.
@@ -200,7 +200,7 @@ pub(super) fn guest(device: &str, at: &str) {
             d.as_ptr(),
             m.as_ptr(),
             c"ext4".as_ptr(),
-            MS_RDONLY,
+            MOUNT_READ_ONLY,
             std::ptr::null(),
         )
     };
