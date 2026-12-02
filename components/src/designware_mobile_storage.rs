@@ -122,8 +122,8 @@ fn start(arg0: u64, arg1: u64, arg2: u64) -> ! {
         send(READY, STEP_CONTROLLER, 0, 0);
         exit();
     };
-    // The slot's data lines from the device tree; a count the driver does not know falls back to
-    // one line, which every card answers on.
+    // The slot's data lines from the device tree. `Handoff::unpack` already refused a count other
+    // than 1, 4 or 8, so the fallback to one line is never taken.
     let bus_width = BusWidth::from_lines(h.bus_width).unwrap_or(BusWidth::One);
     let Ok(card) = sd::identify(&mut host, bus_width) else {
         send(READY, STEP_IDENTIFY, 0, 0);

@@ -19,7 +19,7 @@ use designware_mobile_storage::internal_direct_memory_access::{
     DirectMemoryAccessRegion, InternalDirectMemoryAccess, NewEngineErrorKind,
 };
 use designware_mobile_storage::sd::{
-    self, BLOCK_BYTES, BlockTransferError, CardKind, InitializationError,
+    self, BLOCK_BYTES, BlockTransferError, BusWidth, CardKind, InitializationError,
 };
 use machine_discovery::jh7110::designware_mobile_storage::Slot;
 
@@ -278,6 +278,13 @@ fn probe(slot: &Slot, write: bool) -> Outcome {
         slot.card_interface_unit_hertz,
         slot.interrupt,
     );
+    if BusWidth::from_lines(slot.bus_width).is_none() {
+        say!(
+            slot,
+            "bus-width {} is not 1, 4 or 8 lines: identifying at one line",
+            slot.bus_width
+        );
+    }
 
     let Some(brought) =
         crate::user::jh7110_clock_and_reset_service::bring_up(slot.registers_physical_address)

@@ -20,7 +20,8 @@ use designware_mobile_storage::sd::{
 use master_boot_record::MasterBootRecord;
 
 /// The slot's widest bus, from the device tree's `bus-width` for it. A count no card bus has is
-/// taken as one line, the width every card is identified at.
+/// taken as one line, the width every card is identified at; the bench's transcript says so when
+/// that happens. (Before the driver took a `BusWidth`, any count of four or more meant four lines.)
 fn maximum_bus_width(lines: u8) -> BusWidth {
     BusWidth::from_lines(lines).unwrap_or(BusWidth::One)
 }
@@ -260,7 +261,8 @@ fn timed_read<R: RegisterWindowAndClock, D: DirectMemoryAccessRegion>(
     buffer: &mut [u8],
     timed_blocks: u64,
 ) -> Result<(u64, u64), ReadOnlyProbeFailure> {
-    let buffer = buffer.as_chunks_mut::<BLOCK_BYTES>().0;
+    let (buffer, rest) = buffer.as_chunks_mut::<BLOCK_BYTES>();
+    debug_assert!(rest.is_empty(), "the transfer buffer is whole blocks");
     let per = buffer.len() as u64;
     let mut timed = 0u64;
     let start = host.registers_mut().now_microseconds();
@@ -317,6 +319,10 @@ pub fn internal_direct_memory_access_read<
     timed_blocks: u64,
 ) -> Result<InternalDirectMemoryAccessReport, ReadOnlyProbeFailure> {
     let (card, first) = (&report.card, report.timed_from);
+    debug_assert!(
+        reference.len().is_multiple_of(BLOCK_BYTES) && buffer.len().is_multiple_of(BLOCK_BYTES),
+        "the reference and the transfer buffer are whole blocks"
+    );
     let n = reference.len().min(buffer.len()) / BLOCK_BYTES * BLOCK_BYTES;
     sd::read_blocks(
         host,
