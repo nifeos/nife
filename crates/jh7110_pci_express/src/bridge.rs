@@ -1,9 +1,13 @@
-//! **The `PLDA` `XpressRICH` bridge**: the registers in the controller's `apb` window, and the address
-//! translation (ATR) table that maps the processor's windows onto PCI Express addresses.
+//! **The `PLDA` `XpressRICH` bridge**: the registers in the controller's `apb` window, and the
+//! address translation (ATR) table that maps the processor's windows onto PCI Express addresses.
 //!
-//! Transcribed from Linux's `drivers/pci/controller/plda/pcie-plda.h` and `pcie-plda-host.c`
-//! (see the crate documentation for the revision). No BSD drives this controller, so each
-//! constant carries the Linux spelling as its alias.
+//! Every offset and bit agrees with the three BSD drivers for this controller: OpenBSD's
+//! `sys/arch/riscv64/dev/stfpcie.c` (revision 1.4), NetBSD's
+//! `sys/arch/riscv/starfive/jh7110_pcie.c` (revision 1.3) and FreeBSD's
+//! `sys/riscv/starfive/jh7110_pcie.c` (commit `c0771d8c78b4`). Where they leave a field's meaning
+//! open, Microchip's `PolarFire` system-on-chip bare-metal library, which drives the same bridge,
+//! settles it: `pf_pcie_regs.h` and `pf_pcie_types.h` at commit `3b8e2574ff56`. Each constant's
+//! alias is the spelling one of those sources uses.
 //!
 //! Name: provisional, minted 2026-11-19 (UTC) by lane milestone/163-jh7110-pcie-root-complex,
 //! after the controller's product name. calef has not named it.
@@ -16,18 +20,18 @@ pub const GENERAL_SETTINGS: u32 = 0x80;
 /// [`GENERAL_SETTINGS`]: the controller is a root port.
 ///
 /// Name: provisional, minted 2026-11-19 (UTC) by lane milestone/163-jh7110-pcie-root-complex.
-#[doc(alias = "RP_ENABLE")]
+#[doc(alias = "PORT_TYPE_RP")]
 pub const ROOT_PORT_ENABLE: u32 = 1 << 0;
 
 /// The root port's identification word: class in bits 31:8, revision in 7:0.
 ///
 /// Name: provisional, minted 2026-11-19 (UTC) by lane milestone/163-jh7110-pcie-root-complex.
-#[doc(alias = "PCIE_PCI_IDS_DW1")]
+#[doc(alias = "PCI_IDS_DW1")]
 pub const IDENTIFICATION_CLASS_AND_REVISION: u32 = 0x9c;
 /// [`IDENTIFICATION_CLASS_AND_REVISION`]: the revision field, which the bring-up keeps.
 ///
 /// Name: provisional, minted 2026-11-19 (UTC) by lane milestone/163-jh7110-pcie-root-complex.
-#[doc(alias = "REVISION_ID_MASK")]
+#[doc(alias = "REV_ID_MASK")]
 pub const REVISION_MASK: u32 = 0xff;
 /// The class and subclass a PCI-to-PCI bridge reports, `0x0604`, shifted to where
 /// [`IDENTIFICATION_CLASS_AND_REVISION`] holds it (programming interface 0).
@@ -39,7 +43,7 @@ pub const CLASS_PCI_TO_PCI_BRIDGE: u32 = 0x0604 << 16;
 /// The miscellaneous word.
 ///
 /// Name: provisional, minted 2026-11-19 (UTC) by lane milestone/163-jh7110-pcie-root-complex.
-#[doc(alias = "PCI_MISC")]
+#[doc(alias = "PCIE_PCI_IOV_DW0")]
 pub const MISCELLANEOUS: u32 = 0xb4;
 /// [`MISCELLANEOUS`]: disable the physical function the `StarFive` glue currently selects.
 ///
@@ -50,7 +54,7 @@ pub const PHYSICAL_FUNCTION_DISABLE: u32 = 1 << 15;
 /// The window capabilities word.
 ///
 /// Name: provisional, minted 2026-11-19 (UTC) by lane milestone/163-jh7110-pcie-root-complex.
-#[doc(alias = "PCIE_WINROM")]
+#[doc(alias = "PCIE_BAR_WIN")]
 pub const WINDOW_CAPABILITIES: u32 = 0xfc;
 /// [`WINDOW_CAPABILITIES`]: the prefetchable window takes 64-bit addresses.
 ///
@@ -93,7 +97,7 @@ pub const MESSAGE_SIGNALED_INTERRUPT_STATUS: u32 = 0x194;
 /// [`LOCAL_INTERRUPT_STATUS`]: the four legacy interrupt lines, A to D, bits 24 to 27.
 ///
 /// Name: provisional, minted 2026-11-19 (UTC) by lane milestone/163-jh7110-pcie-root-complex.
-#[doc(alias = "PM_MSI_INT_INTX_MASK")]
+#[doc(alias = "PM_MSI_INT_INTX")]
 pub const LEGACY_INTERRUPTS: u32 = 0xf << 24;
 /// [`LOCAL_INTERRUPT_STATUS`]: a message-signaled interrupt arrived.
 ///
@@ -154,12 +158,14 @@ pub const OUTBOUND_ENTRIES: u32 = 8;
 /// [`OUTBOUND_SOURCE_LOW`]: the entry is in use.
 ///
 /// Name: provisional, minted 2026-11-19 (UTC) by lane milestone/163-jh7110-pcie-root-complex.
-#[doc(alias = "ATR_IMPL_ENABLE")]
+#[doc(alias = "ATR_IMPL")]
 pub const TRANSLATION_ENABLE: u32 = 1 << 0;
-/// [`OUTBOUND_SOURCE_LOW`]: the size field, bits 6:1, holding `log2(size) - 1`.
+/// [`OUTBOUND_SOURCE_LOW`]: the size field, bits 6:1, holding `log2(size) - 1`: `PolarFire`'s
+/// `pf_pcie_types.h` gives a window of `2^(ATR_SIZE + 1)` bytes, and FreeBSD's
+/// `jh7110_pcie_set_atr` writes `ilog2(size) - 1`.
 ///
 /// Name: provisional, minted 2026-11-19 (UTC) by lane milestone/163-jh7110-pcie-root-complex.
-#[doc(alias = "ATR_SIZE_MASK")]
+#[doc(alias = "PLDA_ATR_SIZE_MASK")]
 pub const TRANSLATION_SIZE_ORDER_MASK: u32 = 0x3f << 1;
 /// [`OUTBOUND_INTERFACE`]: memory reads and writes.
 ///
@@ -172,20 +178,40 @@ pub const INTERFACE_TRANSMIT_RECEIVE: u32 = 0;
 #[doc(alias = "PCIE_CONFIG_INTERFACE")]
 pub const INTERFACE_CONFIGURATION: u32 = 1;
 
+/// The first inbound translation entry's source word: PCI Express window 0, which maps what a
+/// device addresses on the bus onto the processor's address space. Laid out as
+/// [`OUTBOUND_SOURCE_LOW`] is.
+///
+/// Name: provisional, minted 2026-12-02 (UTC) by lane lane/bsd-jh7110-pci-express.
+#[doc(alias = "ATR0_PCIE_WIN0_SRCADDR_PARAM")]
+pub const INBOUND_SOURCE_LOW: u32 = 0x600;
+/// The inbound entry's source address, bits 63:32.
+///
+/// Name: provisional, minted 2026-12-02 (UTC) by lane lane/bsd-jh7110-pci-express.
+#[doc(alias = "ATR0_PCIE_WIN0_SRC_ADDR")]
+pub const INBOUND_SOURCE_HIGH: u32 = 0x604;
+/// The size field the bring-up sets in [`INBOUND_SOURCE_LOW`], already shifted: `0x25`, a window
+/// of 2^38 bytes (256 GiB) from bus address 0, so that a device's direct memory access reaches all
+/// of memory. NetBSD's `jh7110_pcie_atr_init` and FreeBSD's `jh7110_pcie_set_atr` write it;
+/// OpenBSD's driver leaves the entry as it finds it.
+///
+/// Name: provisional, minted 2026-12-02 (UTC) by lane lane/bsd-jh7110-pci-express.
+#[doc(alias = "ATR0_PCIE_ATR_SIZE")]
+pub const INBOUND_SIZE_ORDER: u32 = 0x25 << 1;
+
 /// The smallest window an entry translates: 4 KiB, the granule its source address keeps.
 ///
 /// Name: provisional, minted 2026-11-19 (UTC) by lane milestone/163-jh7110-pcie-root-complex.
 pub const MINIMUM_TRANSLATION_BYTES: u64 = 0x1000;
 
-/// **One outbound translation entry's five words**, as `(offset, value)` pairs in the order Linux's
-/// `plda_pcie_setup_window` writes them, for entry `index` mapping `size_bytes` of the processor's
-/// address space at `processor_physical_address` onto `pci_bus_address`.
+/// **One outbound translation entry's five words**, as `(offset, value)` pairs in the order
+/// FreeBSD's `jh7110_pcie_set_atr` writes them, for entry `index` mapping `size_bytes` of the
+/// processor's address space at `processor_physical_address` onto `pci_bus_address`.
 ///
-/// Entry 0 carries configuration requests and every other entry memory requests, as Linux assigns
-/// them. Refuses (`None`) an index past the table, a size that is not a power of two of at least
-/// [`MINIMUM_TRANSLATION_BYTES`].
-/// The source address keeps its low 12 bits clear, as the hardware reads them as the size and
-/// enable fields.
+/// Entry 0 carries configuration requests and every other entry memory requests, as all three BSD
+/// drivers assign them. Refuses (`None`) an index past the table, a size that is not a power of two
+/// of at least [`MINIMUM_TRANSLATION_BYTES`]. The source address keeps its low 12 bits clear, as
+/// the hardware reads them as the size and enable fields.
 ///
 /// Name: provisional, minted 2026-11-19 (UTC) by lane milestone/163-jh7110-pcie-root-complex.
 #[must_use]
