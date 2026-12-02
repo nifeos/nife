@@ -51,13 +51,21 @@ const RESET_POLLS: u32 = 100_000;
 /// How many functions [`carve`] remembers a region for: more than any runner attaches.
 const MAXIMUM_CARVED_FUNCTIONS: usize = 8;
 
-/// **Each function's DMA region**, by requester id, with its page count and whether the function's
-/// IOMMU domain still maps it. A function granted direct again gets its first region back, reset
+/// A function's DMA region: the requester id, the region's base and page count, and whether the
+/// function's IOMMU domain still maps it.
+#[derive(Clone, Copy)]
+struct Carved {
+    rid: u32,
+    dma: u64,
+    pages: usize,
+    confined: bool,
+}
+
+/// **Each function's DMA region**, by requester id. A function granted direct again gets its first region back, reset
 /// and zeroed, and is confined to it again only when a mediated grant replaced the domain in
 /// between ([`domain_replaced`]): each attach leaks the tables of the one before.
-static CARVED: InterruptSafeMutualExclusionLock<
-    [Option<(u32, u64, usize, bool)>; MAXIMUM_CARVED_FUNCTIONS],
-> = InterruptSafeMutualExclusionLock::new(rank::VIRTUAL_IO, [None; MAXIMUM_CARVED_FUNCTIONS]);
+static CARVED: InterruptSafeMutualExclusionLock<[Option<Carved>; MAXIMUM_CARVED_FUNCTIONS]> =
+    InterruptSafeMutualExclusionLock::new(rank::VIRTUAL_IO, [None; MAXIMUM_CARVED_FUNCTIONS]);
 
 /// **Why a function gets the mediated grant.**
 ///
@@ -191,12 +199,17 @@ fn carve_region(
         .lock()
         .iter()
         .flatten()
-        .find(|(rid, ..)| *rid == d.rid)
+        .find(|c| c.rid == d.rid)
         .copied();
     let dma = match carved {
-        Some((_, dma, carved_pages, mapped)) if pages <= carved_pages => {
+        Some(Carved {
+            dma,
+            pages: carved_pages,
+            confined,
+            ..
+        }) if pages <= carved_pages => {
             reset(d);
-            if !mapped {
+            if !confined {
                 confine_to(d.rid, dma, carved_pages).ok()?;
                 remember(d.rid, dma, carved_pages);
             }
@@ -296,10 +309,15 @@ fn remember(rid: u32, dma: u64, pages: usize) {
     let mut table = CARVED.lock();
     let slot = table
         .iter()
-        .position(|c| c.is_some_and(|(r, ..)| r == rid))
+        .position(|c| c.is_some_and(|c| c.rid == rid))
         .or_else(|| table.iter().position(Option::is_none));
     if let Some(slot) = slot {
-        table[slot] = Some((rid, dma, pages, true));
+        table[slot] = Some(Carved {
+            rid,
+            dma,
+            pages,
+            confined: true,
+        });
     }
 }
 
@@ -309,8 +327,8 @@ fn remember(rid: u32, dma: u64, pages: usize) {
 /// Name: provisional, minted 2026-12-02 (UTC) by milestone/1202-shared-direct-transport.
 pub(crate) fn domain_replaced(rid: u32) {
     for c in CARVED.lock().iter_mut().flatten() {
-        if c.0 == rid {
-            c.3 = false;
+        if c.rid == rid {
+            c.confined = false;
         }
     }
 }
@@ -404,7 +422,7 @@ mod tests {
                 .lock()
                 .iter()
                 .flatten()
-                .any(|&(rid, _, _, mapped)| rid == d.rid && mapped)
+                .any(|c| c.rid == d.rid && c.confined)
         };
         assert!(domain_maps_region());
         domain_replaced(d.rid);
