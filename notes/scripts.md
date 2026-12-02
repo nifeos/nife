@@ -103,7 +103,7 @@ Full rows: [analysis-and-supply-chain.md](https://github.com/nifeos/record/blob/
 | `script/fuzz` | Coverage-guided fuzzing of the byte parsers. |
 | `script/fuzz-status [--host]` | Is the continuous fuzz working? |
 | `script/undefined-behavior-check` | The host-logic tests under Miri. |
-| `script/stack-frame-check` | One kernel function's frame, gated at the 4096-byte guard page. `script/lint` runs it as its `stack-frames` section (not in CI, which has a job for it), so a lane meets it before pushing. |
+| `script/stack-frame-check` | One kernel function's frame, gated at the 4096-byte guard page. |
 | `script/region-check` | Each spawnable program against its job region. |
 | `script/stack-depth-check` | How deep a kernel thread stack can get, by walking the call graph. |
 | `script/build-is-reproducible` | The same commit builds the same shipped bytes, from any path and under any home directory. |

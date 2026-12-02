@@ -257,9 +257,10 @@ TABLE
 #   region-check        is not a row of its own: it is the first step of the `swish-check-*` ci
 #                       rows, which build the same debug programs, so it costs a read of their ELFs,
 #                       and, as `--composed`, the last step of `base-image`.
-#   stack-frame-check   builds the kernel test binary twice; `-Z emit-stack-sizes` changes the
+#   stack-frame-check   builds two test images per architecture; `-Z emit-stack-sizes` changes the
 #                       build, so the artifacts the `test` check just made cannot be reused.
-#                       `script/lint` runs it too, outside CI, so a lane meets it before pushing.
+#                       `script/lint` runs it too, outside CI and only when the change can move a
+#                       frame, so a lane meets it before pushing.
 #   stack-depth-check   the same build as the row above, sharing its artifacts.
 #   supply-chain        advisories and licences are a property of the dependency graph on the day
 #                       it is audited, not of the diff; `cargo-deny` also wants the network.

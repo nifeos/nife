@@ -817,18 +817,20 @@ fi
 # clippy nor a passing test shows it.
 #
 # CI's own lint job skips it, since that job would only repeat the other. So does a change that
-# touches no file the builds or the check read: the list is what `cargo` compiles from (Rust,
-# assembly, linker scripts, included tables, manifests, lock files, the toolchain pin) plus the check itself. A base
-# that cannot be found runs the check.
+# touches no file that can change a frame: what `cargo` compiles code from (Rust, assembly, linker
+# scripts, included tables, manifests, lock files, the toolchain pin), plus the check itself. A base
+# or a list of changed files that git cannot give runs the check.
 echo "==> stack frames: no kernel frame over the guard page"
 # lint-id: stack-frames
 # lint-scope: code
 # lint-lane: stack_frames
 # lint-target-dir: stack_frames
-frames_base=$(git merge-base origin/main HEAD 2>/dev/null) || frames_base=
+frames_base=$(git merge-base origin/main HEAD 2>/dev/null) &&
+    frames_changed=$(git -c core.quotePath=false diff --name-only "$frames_base") &&
+    frames_new=$(git -c core.quotePath=false ls-files --others --exclude-standard) || frames_base=
 if [ -n "${GITHUB_ACTIONS:-}" ]; then
     echo "lint: the stack-frame check runs in CI's own stack-frame-check job, not here"
-elif [ -n "$frames_base" ] && ! { git diff --name-only "$frames_base"; git ls-files --others --exclude-standard; } \
+elif [ -n "$frames_base" ] && ! printf '%s\n' "$frames_changed" "$frames_new" \
     | grep -E '\.(rs|s|S|ld|in|toml|lock)$|^script/stack-frame-check$' >/dev/null; then
     echo "lint: nothing changed since $frames_base can change a stack frame; the check was not run"
 else
