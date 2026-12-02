@@ -30,6 +30,9 @@
 //! - Invalidation is always global, which is correct and expensive with many devices.
 //! - `RWBF` and protected-memory disabling have never run, because QEMU sets neither.
 //! - One Fault Recording Register per unit is read, so one device's faults can hide another's.
+//! - QEMU checks no source id on a device's DMA write to the message window (`vtd_mem_ir_write`
+//!   takes its unspecified attributes as no source id), so a direct driver there can raise any
+//!   present entry; only bare metal proves the requester id check for DMA-borne messages.
 
 use machine_discovery::acpi::{
     DmarUnits, Drhd, InterruptRemappingClaims, MAXIMUM_RESERVED_REGION_DEVICES,

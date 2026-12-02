@@ -340,6 +340,28 @@ const MAXIMUM_REDIRECTION_ENTRIES: u32 = (MSI_VECTOR_BASE - GSI_VECTOR_BASE) as 
 /// ourselves).
 static MSI_NEXT: AtomicU32 = AtomicU32::new(0);
 
+/// **The requester id each MSI vector was handed to, plus one**, by offset from
+/// [`MSI_VECTOR_BASE`]; 0 for a vector not handed out. Vectors are never returned, so the record
+/// is for good. Kept for the system tests only, which read it to tell a device's own vectors from
+/// every other's.
+///
+/// Name: provisional, minted 2026-12-02 (UTC) by lane/1068-x86-64-message-window-by-dma.
+#[cfg(any(test, feature = "system_tests"))]
+static MSI_REQUESTERS: [AtomicU32; MSI_VECTORS as usize] =
+    [const { AtomicU32::new(0) }; MSI_VECTORS as usize];
+
+/// **The requester id MSI vector `vector` was handed to**, or `None` for a vector outside the MSI
+/// band or not handed out. System tests only.
+///
+/// Name: provisional, minted 2026-12-02 (UTC) by lane/1068-x86-64-message-window-by-dma.
+#[cfg(any(test, feature = "system_tests"))]
+pub fn msi_vector_requester(vector: u8) -> Option<u32> {
+    vector
+        .checked_sub(MSI_VECTOR_BASE)
+        .and_then(|k| MSI_REQUESTERS.get(usize::from(k)))
+        .and_then(|r| r.load(Ordering::Relaxed).checked_sub(1))
+}
+
 /// How many MSI vectors this band holds: 0xc0..0xff, stopping short of [`SPURIOUS_VECTOR`].
 pub(crate) const MSI_VECTORS: u32 = SPURIOUS_VECTOR as u32 - MSI_VECTOR_BASE as u32;
 
@@ -366,6 +388,8 @@ pub fn alloc_msi_vector(requester_id: u32) -> Option<(u32, pci_configuration_spa
         return None;
     }
     let vector = MSI_VECTOR_BASE as u32 + offset;
+    #[cfg(any(test, feature = "system_tests"))]
+    MSI_REQUESTERS[offset as usize].store(requester_id + 1, Ordering::Relaxed);
     let destination = local_apic_id();
     let target = match super::iommu::remap_message(requester_id, vector as u8, destination) {
         Ok(Some(remapped)) => remapped,

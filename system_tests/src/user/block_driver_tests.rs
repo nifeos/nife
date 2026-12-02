@@ -226,6 +226,92 @@ fn the_iommu_stops_a_direct_escape(declining: bool) {
     the_direct_driver_gives_its_line_back(line);
 }
 
+/// **A direct driver that aims its device's DMA at the interrupt message window raises no vector
+/// it does not own** (milestone 1068 (the kernel turns interrupt remapping on where an IOMMU offers
+/// it) step 5, on x86_64). A direct grant hands the driver the rings, so the driver can name the
+/// message window as a buffer, and the device's write there is an interrupt request rather than
+/// DMA: the IOMMU's translation never sees it, and only interrupt remapping stands between it and
+/// every vector on the machine. The attacker sweeps every remapping handle the kernel can hand out,
+/// one remappable-format message each (`run_aim_message_window_direct` in
+/// `components/src/block_driver_roles.rs`), and every vector that takes a message meanwhile must be
+/// one the kernel handed to this disk's own requester id (an entry that names it, so remapping
+/// lets it through, as it lets its own completions through).
+///
+/// Prior art: OpenBSD's `domain_create` in `sys/dev/acpi/acpidmar.c` 1.21 carves the window out of
+/// every domain and never turns remapping on, so a device there can raise any vector; FreeBSD's
+/// `dmar_ir_program_irte` (`sys/x86/iommu/intel_intrmap.c`) binds each entry to one requester id,
+/// as `remapped_entry` in `kernel/src/arch/x86_64/iommu.rs` does.
+///
+/// QEMU checks neither unit's requester id on a device's DMA write to the window: its DMA carries
+/// unspecified attributes, which `vtd_mem_ir_write` (`hw/i386/intel_iommu.c`) takes as no source
+/// id, so `vtd_irte_get` skips the entry's source check, and which `amdvi_mem_ir_write`
+/// (`hw/i386/amd_iommu.c`) takes as the IO APIC. So in a guest, a message that reaches another
+/// requester's vector is printed as the model's gap, and the assertion holds on bare metal only,
+/// the way `a_message_forged_from_another_devices_grant_is_refused` treats the compatibility
+/// format (nifeos/record:notes/iommu/interrupt-remapping.md).
+///
+/// Falsification: unfalsified. Every defect that would let the forged messages through (an entry
+/// with no source check, remapping left off) changes nothing QEMU delivers, since QEMU already
+/// delivers them; the test can go red only on bare metal, which no gate runs.
+///
+/// Name: provisional, minted 2026-12-02 (UTC) by lane/1068-x86-64-message-window-by-dma.
+#[cfg(target_arch = "x86_64")]
+#[test_case]
+fn a_direct_driver_that_aims_its_dma_at_the_message_window_raises_no_unowned_vector() {
+    use crate::arch::exceptions::device_vector_arrivals;
+    use crate::arch::interrupt_controller::msi_vector_requester;
+    if crate::iommu::interrupt_remapping_enabled() != Some(true) {
+        crate::testing::skip!("no IOMMU unit remaps interrupts on this machine");
+    }
+    let image = crate::user::program("block_driver")
+        .expect("no block_driver program in the initial ramdisk");
+    let before: [usize; 256] = core::array::from_fn(|v| device_vector_arrivals(v as u8));
+    let Some((report, requester, line)) =
+        virtual_io_service::start_message_window_attacker_direct(image)
+    else {
+        crate::testing::skip!("no virtio-pci disk the default grants direct");
+    };
+    let [aimed, completed, ..] = sched::ipc_receive(report);
+    assert_eq!(
+        (aimed, completed),
+        (256, 256),
+        "the attacker did not complete a read for every handle, so not every message was written",
+    );
+    // The last message is a posted write that landed before the read completed; a few
+    // milliseconds let its interrupt reach this core.
+    let settle = crate::arch::timer::now() + crate::arch::timer::frequency() / 100;
+    while crate::arch::timer::now() < settle {
+        sched::yield_now();
+    }
+    let mut forged = 0;
+    let mut first = None;
+    for (v, b) in before.iter().enumerate() {
+        let rose = device_vector_arrivals(v as u8) - b;
+        if rose != 0 && msi_vector_requester(v as u8) != Some(requester) {
+            forged += rose;
+            first.get_or_insert(v);
+        }
+    }
+    while crate::iommu::take_fault().is_some() {}
+    the_direct_driver_gives_its_line_back(line);
+    let guest = core::arch::x86_64::__cpuid(1).ecx & 1 << 31 != 0;
+    if guest && forged != 0 {
+        crate::println!(
+            "    this guest's IOMMU model delivered {forged} messages the disk wrote to other \
+             requesters' vectors: it does not check the requester id of a DMA write to the \
+             message window; bare metal does (nifeos/record:notes/iommu/interrupt-remapping.md)"
+        );
+        return;
+    }
+    assert_eq!(
+        forged,
+        0,
+        "the disk ({requester:#06x}) raised {forged} messages on vectors other requesters own, the \
+         first on {:#x}: interrupt remapping does not confine a direct driver's DMA",
+        first.unwrap_or(0),
+    );
+}
+
 /// Wait, bounded by wall clock, for the attacker to leave and its death to give the disk's
 /// interrupt line back, so the next test that starts a driver on this disk is not refused the
 /// line and skipped. Name: provisional, minted 2026-12-01 (UTC) by

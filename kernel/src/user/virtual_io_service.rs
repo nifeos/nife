@@ -788,6 +788,40 @@ pub fn start_attacker_direct(
     Some((wire_direct(image, &d, &window, role)?, d.rid, d.intid))
 }
 
+/// The message window role, `run_aim_message_window_direct` in
+/// `components/src/block_driver_roles.rs`.
+#[cfg(target_arch = "x86_64")]
+const ROLE_VIRTUAL_IO_AIM_MESSAGE_WINDOW_DIRECT: u64 = 17;
+
+/// **Spawn a direct driver that aims the PCIe disk's DMA at the interrupt message window**, one
+/// remappable-format message for every remapping handle (milestone 1068 step 5, on x86_64). The
+/// other disks are quiesced first, as for [`start_attacker_direct`], so every message delivered
+/// while it runs is either the attacker's own or a forgery. Returns the report endpoint, the
+/// disk's requester id and its interrupt line, which stays held until the driver has left; or
+/// `None` when there is no PCIe disk, the line already has a driver, or the default would grant
+/// the disk mediated.
+///
+/// Name: provisional, minted 2026-12-02 (UTC) by lane/1068-x86-64-message-window-by-dma.
+#[cfg(target_arch = "x86_64")]
+pub fn start_message_window_attacker_direct(
+    image: &'static [u8],
+) -> Option<(RendezvousId, u32, u32)> {
+    let d = crate::pci::find_block_device()?;
+    let window = super::virtual_io_grant::choose(&d).ok()?;
+    crate::virtual_io::quiesce_block_devices_except(d.rid);
+    while crate::iommu::take_fault().is_some() {}
+    Some((
+        wire_direct(
+            image,
+            &d,
+            &window,
+            ROLE_VIRTUAL_IO_AIM_MESSAGE_WINDOW_DIRECT,
+        )?,
+        d.rid,
+        d.intid,
+    ))
+}
+
 /// The doorbell bench role, `run_doorbell_bench` in `components/src/block_driver_roles.rs`.
 #[cfg(feature = "virtual_io_doorbell")]
 const ROLE_VIRTUAL_IO_DOORBELL_BENCH: u64 = 16;
