@@ -24,7 +24,7 @@ code, so one patch serves every leg.
 diff --git a/kernel/src/system_call/page_frame.rs b/kernel/src/system_call/page_frame.rs
 --- a/kernel/src/system_call/page_frame.rs
 +++ b/kernel/src/system_call/page_frame.rs
-@@ -110,9 +110,10 @@
+@@ -108,9 +108,10 @@ pub(super) fn page_frame_map(slot: u64, va: u64, mode: u64, ut_slot: u64) -> Res
  pub(super) fn page_frame_slice(slot: u64, first: u64, len: u64) -> Result<i64, Error> {
      // The source is read under the table lock the slice is filed under, so no reclamation sweep
      // falls between the read and the filing (`sched::Delegation`).
@@ -33,14 +33,12 @@ diff --git a/kernel/src/system_call/page_frame.rs b/kernel/src/system_call/page_
      crate::delegation_pause::here(); // no lock held
 -    let slot = sched::grant_derived(slot, |src| {
 +    let copy = (|src: crate::capability_object::Capability| {
-         let Object::PageFrame(phys, count) = src.object else {
+         let Object::PageFrame(phys, count) = *src.object() else {
              return Err(Error::WrongObject);
          };
-@@ -128,9 +128,10 @@
-         }
-         let base = phys + first * page_frames::FRAME_BYTES;
+@@ -128,7 +129,8 @@ pub(super) fn page_frame_slice(slot: u64, first: u64, len: u64) -> Result<i64, E
          Ok(crate::capability_object::page_frame_run_capability(
-             base, len, src.rights,
+             base, len, src.rights(),
          ))
 -    })?;
 +    })(src)?;

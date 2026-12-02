@@ -151,11 +151,11 @@ fn a_badge_is_grant_gated_and_mints_no_wider_right() {
         .expect("BADGE refused a GRANT holder") as u64;
     let minted = current_capability(badged).expect("nothing at the minted slot");
     assert_eq!(
-        minted.rights,
+        minted.rights(),
         Rights::WRITE.union(Rights::GRANT),
         "a badged copy carried rights its source lacked: BADGE widened on minting (claim 26/§14)",
     );
-    match minted.object {
+    match *minted.object() {
         Object::Rendezvous(named, badge) => {
             assert_eq!(named, ep, "the badged copy named a different endpoint");
             assert_eq!(

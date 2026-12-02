@@ -151,11 +151,43 @@ const _: () = assert!(
     CAPABILITY_TABLE_SLOTS <= capability_table::MAXIMUM_SLOTS,
     "a capability table has at most capability_table::MAXIMUM_SLOTS slots"
 );
-// The table's layout, pinned: 64 slots of 32 bytes, the free-slot set of four `u64` words (one per
-// 64 of `MAXIMUM_SLOTS`, whatever this table's size) and three `u16` counts, rounded to eight. If
-// this fires, `crate::thread`'s page-fit check is the next thing to read.
-const _: () = assert!(core::mem::size_of::<CapabilityTable>() == 2088);
+// The table's layout, pinned: 64 slots of 32 bytes, a `u64` generation counter per slot, the
+// free-slot and retired-slot sets of four `u64` words each (one per 64 of `MAXIMUM_SLOTS`,
+// whatever this table's size) and three `u16` counts, rounded to eight. If this fires,
+// `crate::thread`'s page-fit check is the next thing to read.
+const _: () = assert!(core::mem::size_of::<CapabilityTable>() == 2632);
 pub(crate) type CapabilityTable = capability_table::CapabilityTable<Object, CAPABILITY_TABLE_SLOTS>;
+
+/// The bits of a [`capability_table::Key`] that hold its slot index, the low 16 as that type
+/// documents; the slot's generation sits above them.
+///
+/// Name: provisional, minted 2026-12-02 (UTC) by lane pin-capability-table-pre-1.
+const KEY_INDEX_MASK: u64 = 0xFFFF;
+
+// Every slot of a thread's table has an index the mask can hold.
+const _: () = assert!(CAPABILITY_TABLE_SLOTS as u64 - 1 <= KEY_INDEX_MASK);
+
+/// **The slot number a key names**, without its generation: what the kernel's own fixed-slot
+/// conventions (the fault slot, a joining embryo's slots) compare, since they name a slot by its
+/// number and not by a key somebody was handed.
+///
+/// Name: provisional, minted 2026-12-02 (UTC) by lane pin-capability-table-pre-1.
+pub const fn slot_index(key: capability_table::Key) -> u64 {
+    key.bits() & KEY_INDEX_MASK
+}
+
+/// **The key of the occupied slot numbered `index`** in `table`, at whatever generation that slot
+/// has reached, or `None` when the slot is empty or past the table. For a fixed-slot convention
+/// only: a handle a holder passes in is a whole key, and `Key::from_bits` reads it, so a key from
+/// before a removal is refused rather than found.
+///
+/// Name: provisional, minted 2026-12-02 (UTC) by lane pin-capability-table-pre-1.
+pub fn occupied_key(table: &CapabilityTable, index: u64) -> Option<capability_table::Key> {
+    table
+        .iter()
+        .map(|(key, _)| key)
+        .find(|&key| slot_index(key) == index)
+}
 
 /// The progenitor's peak capability count on `script/swish-check`'s aarch64 and riscv64 legs: 44
 /// of [`CAPABILITY_TABLE_SLOTS`], on the boot with a gpu and a virtio keyboard (2026-11-29 UTC).
@@ -238,12 +270,12 @@ fn announce_peak(_peak: usize, _ceiling: usize) {}
 // supervisor wrote it to.
 const _: () = assert!(CAPABILITY_TABLE_SLOTS as u64 == moho_abi::CAPABILITY_TABLE_SLOTS);
 
-pub use capability_table::{Error, Rights};
+pub use capability_table::{Error, Key, Rights};
 
 // The rights vocabulary is written twice, in two crates that cannot see each other: `moho_abi::rights`
 // is what userspace names a right with, `capability_table::Rights` what the kernel means by one. These
 // make a right added to one and not the other a compile error rather than a delegation that drops a
-// bit at `from_bits`. See nifeos/record:notes/capability-objects.md.
+// bit at `from_bits_truncate`. See nifeos/record:notes/capability-objects.md.
 const _: () = assert!(Rights::READ.bits() as u64 == moho_abi::rights::READ);
 const _: () = assert!(Rights::WRITE.bits() as u64 == moho_abi::rights::WRITE);
 const _: () = assert!(Rights::GRANT.bits() as u64 == moho_abi::rights::GRANT);
@@ -258,7 +290,7 @@ const _: () = assert!(Rights::BIND.bits() as u64 == moho_abi::rights::BIND);
 /// `Rights::ALL` then.
 ///
 /// Name: provisional, minted 2026-11-25 (UTC) by lane kernel-takes-sized-capability-table.
-pub const INTERFACE_RIGHTS: Rights = Rights::from_bits(moho_abi::rights::ALL as u32);
+pub const INTERFACE_RIGHTS: Rights = Rights::from_bits_truncate(moho_abi::rights::ALL as u32);
 
 // **`INTERFACE_RIGHTS` is exactly the ABI's vocabulary and no more.** Both directions are
 // load-bearing and they fail differently. A bit in `moho_abi::rights` that is missing here is a
@@ -285,7 +317,7 @@ const _: () = assert!(INTERFACE_RIGHTS.union(Rights::REVOKE).bits() == Rights::A
 ///
 /// Name: provisional, minted 2026-11-25 (UTC) by lane kernel-takes-sized-capability-table.
 pub const fn interface_rights(word: u64) -> Rights {
-    Rights::from_bits(word as u32).intersect(INTERFACE_RIGHTS)
+    Rights::from_bits_truncate(word as u32).intersection(INTERFACE_RIGHTS)
 }
 
 // `moho_abi::rights` is `u64` and `Rights` is `u32`, and the system call path narrows with `a1 as u32`
@@ -323,10 +355,7 @@ impl Object {
 /// Name: provisional, minted 2026-10-27 (UTC) by lane capability-sweep-3. Spelled out from
 /// `rendezvous_capability` under the capability ruling of 2026-10-06 (UTC).
 pub fn rendezvous_capability(ep: crate::sched::RendezvousId, rights: Rights) -> Capability {
-    Capability {
-        object: Object::Rendezvous(ep, 0),
-        rights,
-    }
+    Capability::new(Object::Rendezvous(ep, 0), rights)
 }
 
 /// An endpoint capability carrying a **badge** (milestone 599, provisional). The kernel delivers
@@ -342,10 +371,7 @@ pub fn rendezvous_capability_badged(
     rights: Rights,
     badge: u64,
 ) -> Capability {
-    Capability {
-        object: Object::Rendezvous(ep, badge),
-        rights,
-    }
+    Capability::new(Object::Rendezvous(ep, badge), rights)
 }
 
 /// A capability naming a hardware interrupt. `READ` lets the holder `WAIT` and `ACKNOWLEDGE` it.
@@ -353,10 +379,7 @@ pub fn rendezvous_capability_badged(
 /// Name: ratified 2026-10-27 (#2797).
 #[doc(alias = "irq")]
 pub fn interrupt_capability(intid: u32) -> Capability {
-    Capability {
-        object: Object::Interrupt(intid),
-        rights: Rights::READ,
-    }
+    Capability::new(Object::Interrupt(intid), Rights::READ)
 }
 
 /// An interrupt capability with explicit rights (milestone 19d.2b): the progenitor holds one with `GRANT`
@@ -366,10 +389,7 @@ pub fn interrupt_capability(intid: u32) -> Capability {
 #[cfg_attr(not(any(test, feature = "system_tests")), allow(dead_code))]
 #[doc(alias = "irq")]
 pub fn interrupt_capability_rights(intid: u32, rights: Rights) -> Capability {
-    Capability {
-        object: Object::Interrupt(intid),
-        rights,
-    }
+    Capability::new(Object::Interrupt(intid), rights)
 }
 
 /// A capability to an untyped region with every interface right but `GRANT`: the spend-only budget a leaf
@@ -381,10 +401,7 @@ pub fn interrupt_capability_rights(intid: u32, rights: Rights) -> Capability {
 /// Name: provisional, minted 2026-10-27 (UTC) by lane capability-sweep-3. Spelled out from
 /// `memory_region_capability` under the capability ruling of 2026-10-06 (UTC).
 pub fn memory_region_capability(region: u64) -> Capability {
-    Capability {
-        object: Object::MemoryRegion(region),
-        rights: SPEND_ONLY,
-    }
+    Capability::new(Object::MemoryRegion(region), SPEND_ONLY)
 }
 
 /// **A budget whose holder lends what it carves from it**: every interface right, `GRANT` included. Since
@@ -397,16 +414,13 @@ pub fn memory_region_capability(region: u64) -> Capability {
 /// Name: provisional (milestone 824's lane, 2026-10-12 UTC).
 #[cfg_attr(not(any(test, feature = "system_tests")), allow(dead_code))]
 pub fn memory_region_lending_capability(region: u64) -> Capability {
-    Capability {
-        object: Object::MemoryRegion(region),
-        rights: INTERFACE_RIGHTS,
-    }
+    Capability::new(Object::MemoryRegion(region), INTERFACE_RIGHTS)
 }
 
 /// The rights of the spend-only budget [`memory_region_capability`] mints: [`INTERFACE_RIGHTS`] without
 /// `GRANT`, the kernel's spelling of `moho_abi::rights::SPEND_ONLY`, which a userspace builder hands its
 /// leaves. Name: provisional (milestone 824's lane, 2026-10-12 UTC).
-pub const SPEND_ONLY: Rights = Rights::from_bits(moho_abi::rights::SPEND_ONLY as u32);
+pub const SPEND_ONLY: Rights = Rights::from_bits_truncate(moho_abi::rights::SPEND_ONLY as u32);
 
 // `moho_abi::rights::ALL` is what userspace hands a builder and `INTERFACE_RIGHTS` what the kernel's
 // root budget carries; a right added to one and not the other would make a builder's objects
@@ -421,10 +435,7 @@ const _: () = assert!(INTERFACE_RIGHTS.bits() as u64 == moho_abi::rights::ALL);
 /// Name: provisional, minted 2026-10-27 (UTC) by lane capability-sweep-3. Spelled out from
 /// `memory_region_capability_rights` under the capability ruling of 2026-10-06 (UTC).
 pub fn memory_region_capability_rights(region: u64, rights: Rights) -> Capability {
-    Capability {
-        object: Object::MemoryRegion(region),
-        rights,
-    }
+    Capability::new(Object::MemoryRegion(region), rights)
 }
 
 /// The delegable root untyped the kernel hands the progenitor at boot, with [`INTERFACE_RIGHTS`]. Every
@@ -440,10 +451,7 @@ pub fn memory_region_root_capability(region: u64) -> Capability {
 
 /// A capability to a virtio device's transport. `WRITE` lets the holder operate it.
 pub(crate) fn virtual_io_capability(id: u64) -> Capability {
-    Capability {
-        object: Object::VirtualIo(id),
-        rights: Rights::WRITE,
-    }
+    Capability::new(Object::VirtualIo(id), Rights::WRITE)
 }
 
 /// A virtio transport capability with explicit rights (DECISIONS §120's 2026-08-26 amendment):
@@ -451,10 +459,7 @@ pub(crate) fn virtual_io_capability(id: u64) -> Capability {
 /// [`interrupt_capability_rights`]'s own reason one object type over.
 #[cfg_attr(not(any(test, feature = "system_tests")), allow(dead_code))]
 pub(crate) fn virtual_io_capability_rights(id: u64, rights: Rights) -> Capability {
-    Capability {
-        object: Object::VirtualIo(id),
-        rights,
-    }
+    Capability::new(Object::VirtualIo(id), rights)
 }
 
 /// A capability naming a contiguous range of x86 I/O ports (milestone 299). `WRITE` lets the holder
@@ -468,10 +473,7 @@ pub(crate) fn virtual_io_capability_rights(id: u64, rights: Rights) -> Capabilit
 /// `port_range_capability` under the capability ruling of 2026-10-06 (UTC).
 #[cfg(target_arch = "x86_64")]
 pub fn port_range_capability(base: u16, count: u16, rights: Rights) -> Capability {
-    Capability {
-        object: Object::PortRange(base, count),
-        rights,
-    }
+    Capability::new(Object::PortRange(base, count), rights)
 }
 
 /// A capability naming a thread under construction (milestone 19c (run a real workload), step 19c.3), for tests that build one by
@@ -481,10 +483,7 @@ pub fn port_range_capability(base: u16, count: u16, rights: Rights) -> Capabilit
 /// `thread_control_block_capability` under the capability ruling of 2026-10-06 (UTC).
 #[cfg_attr(not(feature = "system_tests"), allow(dead_code))]
 pub fn thread_control_block_capability(tid: crate::thread::ThreadId, rights: Rights) -> Capability {
-    Capability {
-        object: Object::ThreadControlBlock(tid),
-        rights,
-    }
+    Capability::new(Object::ThreadControlBlock(tid), rights)
 }
 
 /// A capability naming a notification (milestone 151). `RETYPE_OBJECT` mints one with its budget's
@@ -493,10 +492,7 @@ pub fn thread_control_block_capability(tid: crate::thread::ThreadId, rights: Rig
 /// Name: provisional, minted 2026-10-27 (UTC) by lane capability-sweep-3. Spelled out from
 /// `notification_capability` under the capability ruling of 2026-10-06 (UTC).
 pub fn notification_capability(id: crate::sched::NotificationId, rights: Rights) -> Capability {
-    Capability {
-        object: Object::Notification(id),
-        rights,
-    }
+    Capability::new(Object::Notification(id), rights)
 }
 
 /// **The one reboot capability** (milestone 805), for the boot that grants it to the progenitor.
@@ -504,10 +500,7 @@ pub fn notification_capability(id: crate::sched::NotificationId, rights: Rights)
 /// Name: ratified 2026-10-06 (calef, #1783: "I don't think we should abbreviate capability as
 /// cap."), from `reboot_cap`.
 pub fn reboot_capability(rights: Rights) -> Capability {
-    Capability {
-        object: Object::Reboot,
-        rights,
-    }
+    Capability::new(Object::Reboot, rights)
 }
 
 /// A capability naming a timer (milestone 106). `RETYPE_OBJECT` mints one with its budget's rights
@@ -516,20 +509,14 @@ pub fn reboot_capability(rights: Rights) -> Capability {
 /// Name: provisional, minted 2026-10-27 (UTC) by lane capability-sweep-3. Spelled out from
 /// `timer_capability` under the capability ruling of 2026-10-06 (UTC).
 pub fn timer_capability(id: crate::sched::TimerId, rights: Rights) -> Capability {
-    Capability {
-        object: Object::Timer(id),
-        rights,
-    }
+    Capability::new(Object::Timer(id), rights)
 }
 
 /// A capability naming a process (milestone 812), for tests that build one by hand. `RETYPE_OBJECT`
 /// mints its own with its budget's rights, `BIND` among them when the budget has it (milestone 824).
 #[cfg_attr(not(feature = "system_tests"), allow(dead_code))]
 pub fn process_capability(id: crate::sched::ProcessId, rights: Rights) -> Capability {
-    Capability {
-        object: Object::Process(id),
-        rights,
-    }
+    Capability::new(Object::Process(id), rights)
 }
 
 /// A capability naming an address space under construction (milestone 19b). `RETYPE_OBJECT` mints one
@@ -538,20 +525,14 @@ pub fn process_capability(id: crate::sched::ProcessId, rights: Rights) -> Capabi
 /// Name: provisional, minted 2026-10-27 (UTC) by lane capability-sweep-3. Spelled out from
 /// `address_space_capability` under the capability ruling of 2026-10-06 (UTC).
 pub fn address_space_capability(name: u64, rights: Rights) -> Capability {
-    Capability {
-        object: Object::AddressSpace(name),
-        rights,
-    }
+    Capability::new(Object::AddressSpace(name), rights)
 }
 
 /// A one-shot reply capability naming the caller `tid` (milestone 12). Minted with `WRITE` (may
 /// answer) and **no `GRANT`** (cannot be delegated onward), so it is non-transferable as well as
 /// single-use. The kernel is the only minter, at a `CALL` rendezvous.
 pub(crate) fn reply_capability(tid: crate::thread::ThreadId) -> Capability {
-    Capability {
-        object: Object::Reply(tid),
-        rights: Rights::WRITE,
-    }
+    Capability::new(Object::Reply(tid), Rights::WRITE)
 }
 
 /// A capability naming a device's MMIO page (milestone 19d.2). `WRITE` lets the holder map it
@@ -572,10 +553,7 @@ pub fn device_frame_capability(phys: u64, rights: Rights) -> Capability {
 /// [`page_frame_run_capability`].
 #[cfg_attr(not(feature = "system_tests"), allow(dead_code))] // milestone 811 (the boot services leave the kernel) calls it for xHCI
 pub fn device_frame_run_capability(phys: u64, count: NonZeroU64, rights: Rights) -> Capability {
-    Capability {
-        object: Object::DeviceFrame(phys, count),
-        rights,
-    }
+    Capability::new(Object::DeviceFrame(phys, count), rights)
 }
 
 /// A capability naming one physical page at `phys`, a run of 1. `READ` maps it read-only, `WRITE`
@@ -586,10 +564,7 @@ pub fn device_frame_run_capability(phys: u64, count: NonZeroU64, rights: Rights)
 /// Name: provisional, minted 2026-10-27 (UTC) by lane capability-sweep-3. Spelled out from
 /// `page_frame_capability` under the capability ruling of 2026-10-06 (UTC).
 pub fn page_frame_capability(phys: u64, rights: Rights) -> Capability {
-    Capability {
-        object: Object::PageFrame(phys, NonZeroU64::MIN),
-        rights,
-    }
+    Capability::new(Object::PageFrame(phys, NonZeroU64::MIN), rights)
 }
 
 /// A capability naming a run of `count` contiguous physical pages from `phys`: one capability for a
@@ -600,10 +575,7 @@ pub fn page_frame_capability(phys: u64, rights: Rights) -> Capability {
 /// Name: provisional, minted 2026-10-27 (UTC) by lane capability-sweep-3. Spelled out from
 /// `page_frame_run_capability` under the capability ruling of 2026-10-06 (UTC).
 pub fn page_frame_run_capability(phys: u64, count: NonZeroU64, rights: Rights) -> Capability {
-    Capability {
-        object: Object::PageFrame(phys, count),
-        rights,
-    }
+    Capability::new(Object::PageFrame(phys, count), rights)
 }
 
 /// `n` pages as a run length, refusing zero. `const`, so a caller passing a literal or a `const`

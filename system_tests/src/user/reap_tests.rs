@@ -101,9 +101,17 @@ fn receive_death(slot: u64) -> [u64; 5] {
 /// a reap that handed authority back would have to put it somewhere, and every path that gives a
 /// process a capability lands it in a slot.
 fn occupied_slots() -> usize {
-    (0..moho_abi::CAPABILITY_TABLE_SLOTS)
-        .filter(|&s| sched::current_capability(s).is_ok())
-        .count()
+    sched::current_capability_slots().0
+}
+
+/// The handle the supervisor would hold for the slot numbered `slot`: the key of what fills it, or
+/// for an empty slot the number itself, which names nothing.
+fn handle_of(slot: u64) -> u64 {
+    sched::with_capability_table(sched::current(), |table| {
+        crate::capability_object::occupied_key(table, slot)
+    })
+    .flatten()
+    .map_or(slot, crate::capability_object::Key::bits)
 }
 
 /// **The supervisor cannot construct anything, audited slot by slot.**
@@ -118,7 +126,7 @@ fn occupied_slots() -> usize {
 /// `SEND_CAPABILITY`'s on an rendezvous.
 fn assert_can_only_supervise(expected: &[u64]) {
     let mut frame = TrapFrame::for_user_entry(0, 0, [0; 4]);
-    for slot in 0..moho_abi::CAPABILITY_TABLE_SLOTS {
+    for slot in (0..moho_abi::CAPABILITY_TABLE_SLOTS).map(handle_of) {
         match sched::current_capability(slot) {
             Err(_) => {
                 for object_type in [
@@ -147,7 +155,7 @@ fn assert_can_only_supervise(expected: &[u64]) {
                      confinement claim is only about a capability table it fully accounts for",
                 );
                 assert!(
-                    matches!(capability.object, Object::Rendezvous(..)),
+                    matches!(*capability.object(), Object::Rendezvous(..)),
                     "the supervisor holds a non-rendezvous capability in slot {slot}",
                 );
             }

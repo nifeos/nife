@@ -27,7 +27,7 @@ pub(super) fn page_frame_map(slot: u64, va: u64, mode: u64, ut_slot: u64) -> Res
     let frame = hold
         .current_capability(slot)
         .map_err(|_| Error::NoSuchSlot)?;
-    let Object::PageFrame(phys, count) = frame.object else {
+    let Object::PageFrame(phys, count) = *frame.object() else {
         return Err(Error::NoSuchSlot);
     };
     let count = count.get();
@@ -42,12 +42,12 @@ pub(super) fn page_frame_map(slot: u64, va: u64, mode: u64, ut_slot: u64) -> Res
     }
     // Where a narrowed frame is confined: READ alone maps it to look, never to change it.
     let flags = if mode == moho_abi::address_space::MAP_READ_WRITE {
-        if !frame.rights.allows(Rights::WRITE) {
+        if !frame.rights().allows(Rights::WRITE) {
             return Err(Error::NotPermitted);
         }
         page_tables::Flags::user_data()
     } else {
-        if !frame.rights.allows(Rights::READ) {
+        if !frame.rights().allows(Rights::READ) {
             return Err(Error::NotPermitted);
         }
         page_tables::Flags::user_read_only_data()
@@ -55,10 +55,10 @@ pub(super) fn page_frame_map(slot: u64, va: u64, mode: u64, ut_slot: u64) -> Res
     // Under the hold only for the refusal order: a region destroyed after this read refuses to
     // retype, because it is generational (§16 (object revocation)).
     let ut = sched::current_capability(ut_slot).map_err(|_| Error::NoSuchSlot)?;
-    let Object::MemoryRegion(region) = ut.object else {
+    let Object::MemoryRegion(region) = *ut.object() else {
         return Err(Error::WrongObject);
     };
-    if !ut.rights.allows(Rights::WRITE) {
+    if !ut.rights().allows(Rights::WRITE) {
         return Err(Error::NotPermitted);
     }
     let root = mmu::current_user_root();
@@ -111,10 +111,10 @@ pub(super) fn page_frame_slice(slot: u64, first: u64, len: u64) -> Result<i64, E
     #[cfg(feature = "system_tests")]
     crate::delegation_pause::here(); // no lock held
     let slot = sched::grant_derived(slot, |src| {
-        let Object::PageFrame(phys, count) = src.object else {
+        let Object::PageFrame(phys, count) = *src.object() else {
             return Err(Error::WrongObject);
         };
-        if !src.rights.allows(Rights::GRANT) {
+        if !src.rights().allows(Rights::GRANT) {
             return Err(Error::NotPermitted);
         }
         let (Some(end), Some(len)) = (first.checked_add(len), core::num::NonZeroU64::new(len))
@@ -126,7 +126,9 @@ pub(super) fn page_frame_slice(slot: u64, first: u64, len: u64) -> Result<i64, E
         }
         let base = phys + first * page_frames::FRAME_BYTES;
         Ok(crate::capability_object::page_frame_run_capability(
-            base, len, src.rights,
+            base,
+            len,
+            src.rights(),
         ))
     })?;
     Ok(slot as i64)

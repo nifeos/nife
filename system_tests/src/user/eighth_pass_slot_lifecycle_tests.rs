@@ -151,13 +151,14 @@ fn deleting_one_capability_leaves_its_neighbors_alone_and_mints_nothing_stale() 
         sched::grant(rendezvous_capability(ep, Rights::WRITE)).expect("grant the WRITE cap");
     let rights_before = current_capability(first)
         .expect("the READ cap vanished")
-        .rights;
+        .rights();
 
     delete_current_capability(second).expect("delete the WRITE cap");
 
     let survivor = current_capability(first).expect("deleting one slot emptied another");
     assert_eq!(
-        survivor.rights, rights_before,
+        survivor.rights(),
+        rights_before,
         "deleting one capability changed another's rights",
     );
 
@@ -189,7 +190,7 @@ fn deleting_one_capability_leaves_its_neighbors_alone_and_mints_nothing_stale() 
     assert_eq!(
         current_capability(regranted)
             .expect("the regranted slot is empty")
-            .rights,
+            .rights(),
         Rights::READ,
         "a slot regranted with READ alone carried a right from its deleted tenant: stale rights \
          survived a delete and a regrant",

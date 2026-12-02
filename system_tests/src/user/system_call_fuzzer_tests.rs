@@ -1008,7 +1008,7 @@ fn abstract_capability(
     w: &World,
     tids: &[ThreadId; ACTORS],
 ) -> Option<ModelCapability> {
-    let obj = match c.object {
+    let obj = match *c.object() {
         Object::Rendezvous(id, _) => Obj::Ep(w.eps.iter().position(|&e| e == id)?),
         Object::Notification(id) if id == w.note => Obj::Note,
         Object::PageFrame(phys, n) if n.get() == 1 => {
@@ -1017,19 +1017,19 @@ fn abstract_capability(
         Object::Reply(tid) => Obj::Reply(tids.iter().position(|&t| t == tid)?),
         _ => return None,
     };
-    let badge = match c.object {
+    let badge = match *c.object() {
         Object::Rendezvous(_, b) => b,
         _ => 0,
     };
     Some(ModelCapability {
         obj,
-        rights: c.rights.bits(),
+        rights: c.rights().bits(),
         badge,
     })
 }
 
 fn real_capability(m: ModelCapability, w: &World) -> Capability {
-    let rights = Rights::from_bits(m.rights);
+    let rights = Rights::from_bits_truncate(m.rights);
     match m.obj {
         Obj::Ep(e) => {
             crate::capability_object::rendezvous_capability_badged(w.eps[e], rights, m.badge)
@@ -1240,7 +1240,7 @@ impl Run<'_> {
             // The mail is rewritten by the actor's next command, so editing it in place is safe.
             let mut mail = MAIL[b].lock();
             for t in mail.table.iter_mut() {
-                if matches!(t, Some(c) if matches!(c.object, Object::PageFrame(..))) {
+                if matches!(t, Some(c) if matches!(*c.object(), Object::PageFrame(..))) {
                     *t = None;
                 }
             }

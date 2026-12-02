@@ -25,21 +25,21 @@ pub(super) fn address_space_invoke(
         // `ENUMERATE`, not `WRITE`: seeing a space is not shaping it (DECISIONS §114 (`pmap`
         // gets its listing: `ENUMERATE` extends to the address-space object)).
         moho_abi::address_space::LIST => {
-            if !capability.rights.allows(Rights::ENUMERATE) {
+            if !capability.rights().allows(Rights::ENUMERATE) {
                 return Err(Error::NotPermitted);
             }
             address_space_list(frame, name, a0)
         }
         // `WRITE`, the right `MAP_INTO` takes: shaping a space is one right in both directions.
         moho_abi::address_space::UNMAP => {
-            if !capability.rights.allows(Rights::WRITE) {
+            if !capability.rights().allows(Rights::WRITE) {
                 return Err(Error::NotPermitted);
             }
             address_space_unmap(name, a0)
         }
         // §269 (how threads share a process) fork 2.
         moho_abi::address_space::ADDRESS_WAIT | moho_abi::address_space::ADDRESS_WAKE => {
-            address_space_address_wait(capability.rights, name, method, a0, a1, a2)
+            address_space_address_wait(capability.rights(), name, method, a0, a1, a2)
         }
         _ => Err(Error::WrongObject),
     }
@@ -67,7 +67,7 @@ fn address_space_layout_into(
     mode: u64,
     frame_slot: u64,
 ) -> Result<i64, Error> {
-    if !capability.rights.allows(Rights::WRITE) {
+    if !capability.rights().allows(Rights::WRITE) {
         return Err(Error::NotPermitted);
     }
     // The frame is read under the hold that maps and records it, so no sweep falls between the
@@ -79,28 +79,28 @@ fn address_space_layout_into(
         let frame = hold
             .current_capability(frame_slot)
             .map_err(|_| Error::NoSuchSlot)?;
-        let (phys, count, flags) = match frame.object {
+        let (phys, count, flags) = match *frame.object() {
             Object::DeviceFrame(phys, count) => {
-                (phys, count.get(), device_flags(frame.rights, mode)?)
+                (phys, count.get(), device_flags(frame.rights(), mode)?)
             }
             Object::PageFrame(phys, count) => {
                 // Code is W^X (`user_code` is never writable), so it needs only READ.
                 let flags = match mode {
                     moho_abi::address_space::MAP_READ_WRITE => {
-                        if !frame.rights.allows(Rights::WRITE) {
+                        if !frame.rights().allows(Rights::WRITE) {
                             return Err(Error::NotPermitted);
                         }
                         page_tables::Flags::user_data()
                     }
                     moho_abi::address_space::MAP_CODE => {
-                        if !frame.rights.allows(Rights::READ) {
+                        if !frame.rights().allows(Rights::READ) {
                             return Err(Error::NotPermitted);
                         }
                         page_tables::Flags::user_code()
                     }
                     // `MAP_READ_ONLY`, the one mode left.
                     _ => {
-                        if !frame.rights.allows(Rights::READ) {
+                        if !frame.rights().allows(Rights::READ) {
                             return Err(Error::NotPermitted);
                         }
                         page_tables::Flags::user_read_only_data()

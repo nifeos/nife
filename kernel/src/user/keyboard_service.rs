@@ -217,9 +217,9 @@ impl Wiring {
         let m = crate::sched::inter_process_communication_receive_capability(self.doorbell);
         let arrived = crate::arch::timer::now();
         let crate::capability_object::Object::Reply(caller) =
-            crate::sched::current_capability(m[1])
+            *crate::sched::current_capability(m[1])
                 .expect("the keyboard driver's ring was not a CALL")
-                .object
+                .object()
         else {
             panic!("the keyboard driver rang without a reply capability");
         };

@@ -61,8 +61,8 @@ pub(super) fn delete_page_frame_capabilities_where(
         return;
     };
     for (t, capabilities) in sched.threads.iter_mut_with_capabilities() {
-        capabilities.lock().delete_matching(&matches);
-        if matches!(t.outgoing_capability, Some(c) if matches(&c.object)) {
+        capabilities.lock().remove_matching(&matches);
+        if matches!(t.outgoing_capability, Some(c) if matches(c.object())) {
             t.outgoing_capability = None;
         }
     }
@@ -95,9 +95,9 @@ pub(crate) fn delete_device_frame_capabilities_from_others(
             continue;
         }
         let mut table = owned.lock();
-        table.delete_matching(&overlaps);
+        table.remove_matching(&overlaps);
         drop(table);
-        if matches!(t.outgoing_capability, Some(c) if overlaps(&c.object)) {
+        if matches!(t.outgoing_capability, Some(c) if overlaps(c.object())) {
             t.outgoing_capability = None;
         }
     }
@@ -161,10 +161,10 @@ pub(super) fn delete_port_range_capabilities_impl(base: u16, count: u16, keeper:
                 continue;
             }
             let mut table = capabilities.lock();
-            table.delete_matching(|object| *object == target);
+            table.remove_matching(|object| *object == target);
             drop(table);
             // A `PortRange` in flight is in no table; see `delete_page_frame_capabilities_where`.
-            if matches!(t.outgoing_capability, Some(c) if c.object == target) {
+            if matches!(t.outgoing_capability, Some(c) if *c.object() == target) {
                 t.outgoing_capability = None;
             }
             // Forget the cached grant if it named the revoked range, so switching to this thread
@@ -196,15 +196,12 @@ pub(super) fn delete_port_range_capabilities_impl(base: u16, count: u16, keeper:
 /// Name: provisional, minted 2026-10-27 (UTC) by lane capability-sweep-3. Spelled out from
 /// `delete_current_capability` under the capability ruling of 2026-10-06 (UTC).
 pub fn delete_current_capability(slot: u64) -> Result<(), crate::capability_object::Error> {
-    // Read before the delete, under the same hold: a deleted slot names nothing.
-    let deleted = {
-        let mut t = current_capabilities().ok_or(crate::capability_object::Error::NoSuchSlot)?;
-        let capability = t.get(slot)?;
-        t.delete(slot)?;
-        capability
-    };
+    // The removal hands back what it took, so the x86 grant check below reads the same capability.
+    let deleted = current_capabilities()
+        .ok_or(crate::capability_object::Error::NoSuchSlot)?
+        .remove(capability_table::Key::from_bits(slot))?;
     #[cfg(target_arch = "x86_64")]
-    if let crate::capability_object::Object::PortRange(base, count) = deleted.object {
+    if let crate::capability_object::Object::PortRange(base, count) = *deleted.object() {
         let mut guard = IPC_TABLES.lock();
         let current = current_thread_id();
         let held = guard
@@ -251,7 +248,7 @@ pub fn current_capability(
     #[cfg(feature = "lock_wait")]
     crate::lock_wait::leave_current_capability();
     match table {
-        Some(table) => table.get(slot),
+        Some(table) => table.get(capability_table::Key::from_bits(slot)),
         None => Err(crate::capability_object::Error::NoSuchSlot),
     }
 }
@@ -266,7 +263,7 @@ pub fn grant(
 ) -> Result<u64, crate::capability_object::Error> {
     let slot = current_capabilities()
         .map_or(Err(crate::capability_object::Error::NoFreeSlot), |mut t| {
-            t.insert(capability)
+            t.insert(capability).map(capability_table::Key::bits)
         })?;
     #[cfg(target_arch = "x86_64")]
     install_current_port_grant(capability);
@@ -285,11 +282,11 @@ pub fn grant(
 /// milestone 1062 (the device control planes leave the kernel), step 6.
 #[cfg(target_arch = "x86_64")]
 fn install_current_port_grant(capability: crate::capability_object::Capability) {
-    let crate::capability_object::Object::PortRange(base, count) = capability.object else {
+    let crate::capability_object::Object::PortRange(base, count) = *capability.object() else {
         return;
     };
     if !capability
-        .rights
+        .rights()
         .allows(crate::capability_object::Rights::WRITE)
     {
         return;
@@ -311,7 +308,7 @@ fn install_current_port_grant(capability: crate::capability_object::Capability) 
 /// Name: provisional, minted 2026-10-22 (UTC) by lane/321-repeat-count.
 #[cfg(any(test, feature = "system_tests"))]
 pub fn current_capability_slots() -> (usize, usize) {
-    current_capabilities().map_or((0, 0), |t| (t.used(), t.capacity()))
+    current_capabilities().map_or((0, 0), |t| (t.len(), t.capacity()))
 }
 
 /// Hand the current thread a capability at an explicit `slot`, leaving lower slots empty.
@@ -325,6 +322,7 @@ pub fn grant_at(
 ) -> Result<u64, crate::capability_object::Error> {
     current_capabilities().map_or(Err(crate::capability_object::Error::NoFreeSlot), |mut t| {
         t.insert_at(slot, capability)
+            .map(capability_table::Key::bits)
     })
 }
 
@@ -336,7 +334,7 @@ pub fn grant_at(
 /// a run placed with [`grant_at`] and absent from `Spawn::grants` is still counted.
 pub(crate) fn current_mappable_pages() -> u64 {
     current_capabilities().map_or(0, |t| {
-        t.iter().map(|(_, c)| c.object.mappable_pages()).sum()
+        t.iter().map(|(_, c)| c.object().mappable_pages()).sum()
     })
 }
 
@@ -349,6 +347,7 @@ pub(crate) fn grant_from(
 ) -> Result<u64, crate::capability_object::Error> {
     current_capabilities().map_or(Err(crate::capability_object::Error::NoFreeSlot), |mut t| {
         t.insert_at_or_above(floor, capability)
+            .map(capability_table::Key::bits)
     })
 }
 
@@ -379,7 +378,7 @@ impl Delegation {
         // two refusals of the rule (no `GRANT`, a wider request) are one answer on the system
         // call surface. The copy is filed by the caller, in whichever table receives it.
         table
-            .derive(self.slot, self.rights)
+            .derive(capability_table::Key::from_bits(self.slot), self.rights)
             .map_err(delegation_refusal)
     }
 }
@@ -392,7 +391,9 @@ impl Delegation {
 #[inline(never)]
 fn delegation_refusal(error: crate::capability_object::Error) -> moho_abi::Error {
     match error {
-        crate::capability_object::Error::NoSuchSlot => moho_abi::Error::NoSuchSlot,
+        crate::capability_object::Error::NoSuchSlot | crate::capability_object::Error::StaleKey => {
+            moho_abi::Error::NoSuchSlot
+        }
         _ => moho_abi::Error::NotPermitted,
     }
 }
@@ -408,7 +409,12 @@ pub(crate) fn grant_derived(
     ) -> Result<crate::capability_object::Capability, moho_abi::Error>,
 ) -> Result<u64, moho_abi::Error> {
     let mut table = current_capabilities().ok_or(moho_abi::Error::NoSuchSlot)?;
-    let src = table.get(slot).map_err(|_| moho_abi::Error::NoSuchSlot)?;
+    let src = table
+        .get(capability_table::Key::from_bits(slot))
+        .map_err(|_| moho_abi::Error::NoSuchSlot)?;
     let copy = derive(src)?;
-    table.insert(copy).map_err(|_| moho_abi::Error::TableFull)
+    table
+        .insert(copy)
+        .map(capability_table::Key::bits)
+        .map_err(|_| moho_abi::Error::TableFull)
 }

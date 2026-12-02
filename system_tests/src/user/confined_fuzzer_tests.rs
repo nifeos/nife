@@ -220,10 +220,9 @@ fn report_word(c: &Conductor, x: usize, i: usize) -> u64 {
 fn snapshot(c: &Conductor, x: usize) -> Snap {
     let mut s: Snap = [None; SLOTS];
     sched::with_capability_table(c.fuzzers[x].tid, |t| {
-        for (k, slot) in s.iter_mut().enumerate() {
-            if let Ok(capability) = t.get(k as u64) {
-                *slot = Some((capability.object, capability.rights.bits()));
-            }
+        for (key, capability) in t.iter() {
+            s[crate::capability_object::slot_index(key) as usize] =
+                Some((*capability.object(), capability.rights().bits()));
         }
     })
     .unwrap_or_else(|| panic!("fuzzer {x}'s capability table could not be read"));
@@ -351,7 +350,7 @@ impl Conductor {
                     // 706 (a `CALL` server can tell a Reply from a delegation)'s falsification
                     // removes it); the Reply in the conductor's own table is the thing itself.
                     if let Ok(capability) = current_capability(x1) {
-                        match capability.object {
+                        match *capability.object() {
                             Object::Reply(caller) => sched::ipc_reply(caller, [0, 0]),
                             ref obj => {
                                 if self.ledger_revoke_mark(obj) {
@@ -1464,7 +1463,7 @@ fn own_snapshot() -> Snap {
     let mut s: Snap = [None; SLOTS];
     for (k, slot) in s.iter_mut().enumerate() {
         if let Ok(capability) = current_capability(k as u64) {
-            *slot = Some((capability.object, capability.rights.bits()));
+            *slot = Some((*capability.object(), capability.rights().bits()));
         }
     }
     s

@@ -115,7 +115,7 @@ fn a_slice_maps_only_its_window() {
         0,
     )
     .expect("a four-page pool") as u64;
-    let Object::PageFrame(base, _) = sched::current_capability(pool).expect("the pool").object
+    let Object::PageFrame(base, _) = *sched::current_capability(pool).expect("the pool").object()
     else {
         panic!("RETYPE must mint a PageFrame");
     };
@@ -124,7 +124,7 @@ fn a_slice_maps_only_its_window() {
         .expect("page 2 of four is inside the pool") as u64;
     let capability = sched::current_capability(slice).expect("the slice");
     assert_eq!(
-        capability.object,
+        *capability.object(),
         Object::PageFrame(
             base + 2 * page_tables::PAGE_SIZE,
             crate::capability_object::page_frame_run_len(1)
@@ -197,9 +197,9 @@ fn retype_mints_a_run_and_a_refused_run_moves_nothing() {
 
     let run = invoke(&mut trap, slot, moho_abi::memory_region::RETYPE, 3, 0, 0)
         .expect("three pages fit in four") as u64;
-    let Object::PageFrame(phys, count) = sched::current_capability(run)
+    let Object::PageFrame(phys, count) = *sched::current_capability(run)
         .expect("the run's cap")
-        .object
+        .object()
     else {
         panic!("RETYPE must mint a PageFrame");
     };
@@ -230,7 +230,7 @@ fn retype_mints_a_run_and_a_refused_run_moves_nothing() {
 
     let one = invoke(&mut trap, slot, moho_abi::memory_region::RETYPE, 0, 0, 0)
         .expect("the last page, asked for the way every existing caller asks") as u64;
-    let Object::PageFrame(last, one_count) = sched::current_capability(one).expect("cap").object
+    let Object::PageFrame(last, one_count) = *sched::current_capability(one).expect("cap").object()
     else {
         panic!("RETYPE must mint a PageFrame");
     };
@@ -270,7 +270,7 @@ fn split_inherits_the_parent_capabilitys_rights_never_widening() {
     assert!(
         !sched::current_capability(parent)
             .unwrap()
-            .rights
+            .rights()
             .allows(Rights::GRANT),
         "the parent capability must lack GRANT for this test to mean anything",
     );
@@ -280,15 +280,15 @@ fn split_inherits_the_parent_capabilitys_rights_never_widening() {
         .expect("split succeeds: the parent holds WRITE") as u64;
     let child = sched::current_capability(child_slot).expect("the child capability exists");
     assert!(
-        !child.rights.allows(Rights::GRANT),
+        !child.rights().allows(Rights::GRANT),
         "escalation: a GRANT-less untyped split into a GRANT-bearing child",
     );
     // Without GRANT it cannot be delegated: `SEND_CAPABILITY` and `CAPABILITY_INSERT` both refuse.
     assert!(
-        !child.rights.allows(Rights::GRANT),
+        !child.rights().allows(Rights::GRANT),
         "a spend-only child must be un-delegatable",
     );
-    let Object::MemoryRegion(child_region) = child.object else {
+    let Object::MemoryRegion(child_region) = *child.object() else {
         panic!("SPLIT must mint an untyped");
     };
 
@@ -303,10 +303,10 @@ fn split_inherits_the_parent_capabilitys_rights_never_widening() {
         .expect("split the root") as u64;
     let root_child = sched::current_capability(root_child_slot).expect("root child exists");
     assert!(
-        root_child.rights.allows(Rights::GRANT),
+        root_child.rights().allows(Rights::GRANT),
         "a delegable root must split into delegable children",
     );
-    let Object::MemoryRegion(root_child_region) = root_child.object else {
+    let Object::MemoryRegion(root_child_region) = *root_child.object() else {
         panic!("SPLIT must mint an untyped");
     };
 

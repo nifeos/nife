@@ -285,7 +285,7 @@ pub fn conductor_move(ep: RendezvousId, word: u64) -> ConductorMove {
                         .unwrap()
                         .outgoing_capability
                         .take();
-                    let is_reply = matches!(capability, Some(c) if matches!(c.object, crate::capability_object::Object::Reply(_)));
+                    let is_reply = matches!(capability, Some(c) if matches!(*c.object(), crate::capability_object::Object::Reply(_)));
                     let slot = match capability {
                         Some(c) => {
                             deliver_capability(sched.threads.capabilities(current).unwrap(), c)
