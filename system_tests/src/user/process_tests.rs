@@ -832,9 +832,9 @@ fn corpses_in_each_others_processes_are_both_reapable() {
 /// address wait. Destroying the process's region ends that member where it is blocked and succeeds
 /// at once; the member's own region comes back afterwards.
 ///
-/// Falsification: replayable `system_tests/falsifications/user.process_tests.a_blocked_member_elsewhere_does_not_hold_its_processs_region.patch`
+/// Falsification: replayable `system_tests/falsifications/user.process_tests.a_blocked_member_elsewhere_does_not_hold_the_region_of_its_process.patch`
 #[test_case]
-fn a_blocked_member_elsewhere_does_not_hold_its_processs_region() {
+fn a_blocked_member_elsewhere_does_not_hold_the_region_of_its_process() {
     let region = crate::memory_region::create(32).expect("no region");
     let threads = crate::memory_region::create(2).expect("no thread region");
     let (space, _) = lay_out(region, &[super::address_wait_tests::WAITER]);
