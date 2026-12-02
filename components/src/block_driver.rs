@@ -37,6 +37,7 @@ const VIRTUAL_IO_ATTACK_DIRECT: u64 = 14;
 const VIRTUAL_IO_ATTACK_DIRECT_DECLINING: u64 = 15;
 const VIRTUAL_IO_DOORBELL_BENCH: u64 = 16;
 const VIRTUAL_IO_AIM_MESSAGE_WINDOW_DIRECT: u64 = 17;
+const VIRTUAL_IO_AIM_MESSAGE_WINDOW_CONTROL_DIRECT: u64 = 18;
 const VIRTUAL_IO_BLK_WRITE: u64 = 30;
 const VIRTUAL_IO_BLK_WRITE_ABANDON: u64 = 31;
 const VIRTUAL_IO_NET: u64 = 40;
@@ -69,7 +70,10 @@ fn start(arg0: u64, arg1: u64, arg2: u64) -> ! {
             roles::run_doorbell_bench(direct_memory_access_physical_address)
         }
         VIRTUAL_IO_AIM_MESSAGE_WINDOW_DIRECT => {
-            roles::run_aim_message_window_direct(direct_memory_access_physical_address)
+            roles::run_aim_message_window_direct(direct_memory_access_physical_address, true)
+        }
+        VIRTUAL_IO_AIM_MESSAGE_WINDOW_CONTROL_DIRECT => {
+            roles::run_aim_message_window_direct(direct_memory_access_physical_address, false)
         }
         VIRTUAL_IO_BLK_WRITE => roles::run_write(direct_memory_access_physical_address),
         VIRTUAL_IO_BLK_WRITE_ABANDON => {

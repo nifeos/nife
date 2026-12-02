@@ -388,8 +388,6 @@ pub fn alloc_msi_vector(requester_id: u32) -> Option<(u32, pci_configuration_spa
         return None;
     }
     let vector = MSI_VECTOR_BASE as u32 + offset;
-    #[cfg(any(test, feature = "system_tests"))]
-    MSI_REQUESTERS[offset as usize].store(requester_id + 1, Ordering::Relaxed);
     let destination = local_apic_id();
     let target = match super::iommu::remap_message(requester_id, vector as u8, destination) {
         Ok(Some(remapped)) => remapped,
@@ -402,6 +400,8 @@ pub fn alloc_msi_vector(requester_id: u32) -> Option<(u32, pci_configuration_spa
             return None;
         }
     };
+    #[cfg(any(test, feature = "system_tests"))]
+    MSI_REQUESTERS[offset as usize].store(requester_id + 1, Ordering::Relaxed);
     Some((vector, target))
 }
 

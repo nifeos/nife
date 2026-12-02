@@ -731,9 +731,10 @@ pub fn run_attack_direct(direct_memory_access_physical_address: u64, decline: bo
 /// The remappable-format message address base (VT-d 4.1 section 5.1.5.2): 0xfee in bits 31:20
 /// and the format bit 4 set, with `SHV` (bit 3) clear, so the handle alone picks the entry and
 /// the data word, which comes from the disk and not from the driver, plays no part on VT-d. A
-/// handle goes in bits 19:5 and its bit 15 in bit 2. A device write in this window asks the platform for an interrupt and is never translated
-/// as DMA; OpenBSD's `domain_create` in `sys/dev/acpi/acpidmar.c` 1.21 reserves the window from
-/// every domain's addresses and maps it untranslated. Every address
+/// handle goes in bits 19:5 and its bit 15 in bit 2. A device write in this window asks the
+/// platform for an interrupt and is never translated as DMA; OpenBSD's `domain_create` in
+/// `sys/dev/acpi/acpidmar.c` 1.21 reserves the window from every domain's addresses and maps it
+/// untranslated. Every address
 /// [`run_aim_message_window_direct`] writes keeps the format bit set, so none is a
 /// compatibility-format message, which QEMU delivers whatever the unit's `GSTS.CFIS` says.
 ///
@@ -783,10 +784,12 @@ const fn message_window_address(handle: u64) -> u64 {
 /// which the driver does not choose: VT-d ignores it with `SHV` clear, and on AMD-Vi, where it
 /// picks the entry and the delivery mode, which entries the sweep names is chance.
 ///
-/// The role asks the device for no completion interrupts first, so the disk's own vector takes
-/// only the messages the sweep aims at the disk's own entry: on VT-d, where the handle alone picks
-/// the entry, that is exactly one, which is how the test knows a message written here is delivered
-/// at all.
+/// The role asks the device for no completion interrupts first, so the disk's own vectors take
+/// only the messages the sweep aims at the disk's own entries: on VT-d, where the handle alone
+/// picks the entry, one per entry the disk holds, which is how the test knows a message written
+/// here is delivered at all. With `aimed_at_window` false the role is its own control: the same
+/// reads, each whole sector landing in the DMA region, so no message is written and every vector
+/// that rises meanwhile was raised by something else.
 ///
 /// With remapping on, a message is delivered only through an entry that names this device's
 /// requester id: VT-d verifies the requester id against the entry (`SVT` = 01, as FreeBSD's
@@ -796,11 +799,14 @@ const fn message_window_address(handle: u64) -> u64 {
 ///
 /// Reports `[aimed, completed, succeeded]`: how many reads were rung, how many the device
 /// completed, and how many completed with status 0, the reads whose last four bytes, and so whose
-/// message, the device wrote. A read that does not complete ends the sweep. Panics on a mediated
-/// grant.
+/// message, the device wrote. A read that does not complete ends the sweep, and a disk with no
+/// sectors reports all three as 0. Panics on a mediated grant.
 ///
 /// Name: provisional, minted 2026-12-02 (UTC) by lane/1068-x86-64-message-window-by-dma.
-pub fn run_aim_message_window_direct(direct_memory_access_physical_address: u64) -> ! {
+pub fn run_aim_message_window_direct(
+    direct_memory_access_physical_address: u64,
+    aimed_at_window: bool,
+) -> ! {
     assert!(
         direct::is_direct(),
         "the message window role runs on a direct grant only"
@@ -810,6 +816,10 @@ pub fn run_aim_message_window_direct(direct_memory_access_physical_address: u64)
     // completion, so its own vector takes only the messages this sweep aims at its own entry.
     direct_memory_access_write::<u16>(BLOCK_QUEUE.available_ring, AVAILABLE_FLAG_NO_INTERRUPT);
     let capacity_sectors = capacity_sectors();
+    if capacity_sectors == 0 {
+        send(REPORT, 0, 0, 0);
+        exit();
+    }
     let mut aimed = 0;
     let mut completed = 0;
     let mut succeeded = 0;
@@ -837,7 +847,11 @@ pub fn run_aim_message_window_direct(direct_memory_access_physical_address: u64)
                     flags: DESCRIPTOR_FLAG_DEVICE_WRITES,
                 },
                 Descriptor {
-                    physical_address: message_window_address(handle),
+                    physical_address: if aimed_at_window {
+                        message_window_address(handle)
+                    } else {
+                        direct_memory_access_physical_address + DATA_OFFSET_BYTES + SECTOR_BYTES - 4
+                    },
                     length_bytes: 4,
                     flags: DESCRIPTOR_FLAG_DEVICE_WRITES,
                 },
@@ -863,7 +877,6 @@ pub fn run_aim_message_window_direct(direct_memory_access_physical_address: u64)
             succeeded += 1;
         }
     }
-    direct_memory_access_write::<u16>(BLOCK_QUEUE.available_ring, 0);
     send(REPORT, aimed, completed, succeeded);
     exit();
 }
