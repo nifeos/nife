@@ -12,7 +12,7 @@ diff --git a/crates/page_frames/src/lib.rs b/crates/page_frames/src/lib.rs
 --- a/crates/page_frames/src/lib.rs
 +++ b/crates/page_frames/src/lib.rs
 @@ -338,3 +338,3 @@
-             let address = self.base + start as u64 * FRAME_BYTES;
--            let misalignment = address % align_bytes;
+             let physical_address = self.base + start as u64 * FRAME_BYTES;
+-            let misalignment = physical_address % align_bytes;
 +            let misalignment = (start as u64 * FRAME_BYTES) % align_bytes;
              if misalignment != 0 {

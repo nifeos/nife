@@ -352,7 +352,7 @@ impl<'a> PageFrameAllocator<'a> {
                         self.set(j, true);
                     }
                     self.used += count;
-                    return Some(PageFrame(address));
+                    return Some(PageFrame(physical_address));
                 }
             }
         }
