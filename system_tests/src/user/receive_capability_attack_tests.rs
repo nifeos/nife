@@ -290,9 +290,7 @@ fn a_send_capability_collected_by_a_plain_receive_stages_nothing_for_a_later_pla
 
 /// How many slots of the running thread's capability table hold something.
 fn held() -> usize {
-    (0..crate::capability_object::CAPABILITY_TABLE_SLOTS as u64)
-        .filter(|&slot| sched::current_capability(slot).is_ok())
-        .count()
+    sched::current_capability_slots().0
 }
 
 /// What one round of [`a_call_server_tells_its_reply_from_a_delegation_on_both_arrival_orders`]
@@ -378,10 +376,8 @@ fn a_call_server_tells_its_reply_from_a_delegation_on_both_arrival_orders() {
                 round.received.fetch_add(1, Ordering::SeqCst);
                 if x4 == moho_abi::rendezvous::REPLY_DELIVERED {
                     // The tag's claim, checked against the table: the slot is a Reply.
-                    if let Ok(crate::capability_object::Capability {
-                        object: crate::capability_object::Object::Reply(caller),
-                        ..
-                    }) = sched::current_capability(x1)
+                    if let Ok(crate::capability_object::Object::Reply(caller)) =
+                        sched::current_capability(x1).map(|c| *c.object())
                     {
                         sched::ipc_reply(caller, [CallServerRound::ANSWER, 0]);
                     }

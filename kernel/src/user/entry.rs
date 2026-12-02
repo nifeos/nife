@@ -316,7 +316,7 @@ fn run_with(image: &[u8], spawn: Spawn, device: Option<DeviceRun>, own_space: Op
     let granted_runs: u64 = spawn
         .grants
         .iter()
-        .map(|g| g.object.mappable_pages())
+        .map(|g| g.object().mappable_pages())
         .sum::<u64>()
         + crate::sched::current_mappable_pages();
     let windowed = spawn.maps.len() as u64 + device.as_ref().map_or(0, |d| d.pages) + granted_runs;

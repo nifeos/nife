@@ -125,6 +125,16 @@ pub fn create_process_from(region: u64, space: u64) -> Result<ProcessId, moho_ab
 /// - `Gone` if the process has ended or no longer resolves: nothing joins a process that is over.
 /// - `SlotOccupied` if a slot the embryo holds is already taken in the process's table. Nothing
 ///   moves on a refusal.
+///
+/// # BUGS
+/// - A moved capability's key changes when the process's slot has been emptied before: the embryo
+///   was endowed with one key and the member holds another, and nothing tells the thread or its
+///   loader. The join cannot refuse first, since `capability_table` 0.1.0-pre.1 does not say what
+///   generation an empty slot has reached, and undoing a move advances both slots further. No
+///   loader today endows a thread for a process that already has members; one that does needs the
+///   new keys reported back, or a refusal the table can check before anything moves.
+/// - A process slot the table has retired (after 2^48 - 1 removals) refuses the move, and the
+///   capability is dropped.
 pub(super) fn join(
     sched: &mut IpcTables,
     tid: ThreadId,
@@ -145,34 +155,35 @@ pub(super) fn join(
         .ok_or(moho_abi::Error::NoSuchSlot)?;
     // SAFETY: a live embryo's page pointer and this process's page, under IPC_TABLES. The two
     // tables are locked one at a time, never nested, since they share a rank; and slot by slot,
-    // not copied whole, because a table is two kilobytes and this runs on a kernel stack.
+    // not copied whole, because a table is over two kilobytes and this runs on a kernel stack.
     unsafe {
         let own = &*crate::thread::own_capability_table_of(ptr);
         let shared = &*table_at(phys);
-        let slots = 0..moho_abi::CAPABILITY_TABLE_SLOTS;
-        let held = |table: &CapabilityTableLock, slot| {
-            let guard = table.lock();
-            guard.get(slot).is_ok()
+        // The occupied slots of a table by number, one bit each: a table has
+        // `CAPABILITY_TABLE_SLOTS` (64) slots, so one word holds them all.
+        const _: () =
+            assert!(crate::capability_object::CAPABILITY_TABLE_SLOTS <= u64::BITS as usize);
+        let held = |table: &CapabilityTableLock| {
+            table.lock().iter().fold(0u64, |slots, (key, _)| {
+                slots | 1 << crate::capability_object::slot_index(key)
+            })
         };
-        if slots
-            .clone()
-            .any(|slot| held(own, slot) && held(shared, slot))
-        {
+        if held(own) & held(shared) != 0 {
             return Err(moho_abi::Error::SlotOccupied);
         }
-        for slot in slots {
-            let carried = {
-                let guard = own.lock();
-                guard.get(slot).ok()
+        // Each pass moves the lowest slot the embryo still holds, so the walk ends within one
+        // pass per slot. A capability lands at the same number, at the generation the process's
+        // slot has reached.
+        for _ in 0..crate::capability_object::CAPABILITY_TABLE_SLOTS {
+            let Some((key, capability)) = own.lock().iter().next() else {
+                break;
             };
-            if let Some(capability) = carried {
-                {
-                    let mut guard = shared.lock();
-                    let _ = guard.insert_at(slot, capability);
-                }
-                let mut guard = own.lock();
-                let _ = guard.delete(slot);
+            {
+                let mut guard = shared.lock();
+                let _ = guard.insert_at(crate::capability_object::slot_index(key), capability);
             }
+            let mut guard = own.lock();
+            let _ = guard.remove(key);
         }
         (*ptr).process = Some(pid);
         (*ptr).capability_table = table_at(phys);

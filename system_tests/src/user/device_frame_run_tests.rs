@@ -129,7 +129,7 @@ fn spawn_receiver(ep: u64) {
             .expect("grant the neighbor");
         let [_word, slot, ..] = inter_process_communication_receive_capability(ep);
         if let Ok(c) = current_capability(slot)
-            && let Object::DeviceFrame(phys, count) = c.object
+            && let Object::DeviceFrame(phys, count) = *c.object()
         {
             RECEIVED_BASE.store(phys, Ordering::SeqCst);
             RECEIVED_COUNT.store(count.get(), Ordering::SeqCst);
@@ -197,7 +197,7 @@ fn assert_revoked_whole(root: u64, base: u64, run_slot: u64) {
     );
     assert!(
         current_capability(run_slot).is_ok_and(
-            |c| c.object == Object::DeviceFrame(base, NonZeroU64::new(RUN).expect("a run"))
+            |c| *c.object() == Object::DeviceFrame(base, NonZeroU64::new(RUN).expect("a run"))
         ),
         "the take-back deleted the invoker's own capability, so the device has no owner",
     );
