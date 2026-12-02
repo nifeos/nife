@@ -14,6 +14,7 @@ set -eu
 root="$(cd "$(dirname "$0")/.." && pwd)"
 claim="$root/script/claim"
 work=$(mktemp -d)
+work=$(cd "$work" && pwd -P)
 trap 'rm -rf "$work"' EXIT
 export NIFE_WORKTREES="$work/worktrees"
 real_git=$(command -v git)
@@ -93,12 +94,24 @@ printf '#!/bin/sh\ncase "$*" in *"remote get-url"*|*"--show-toplevel"*|*git-comm
     "$real_git" "$work" > "$work/bin/git"
 rm -f "$work/called"
 set +e
-out=$(env -u NIFE_WORKTREES sh "$claim" "maintainer/claim-selftest-rd-$$" --new-work --repo-dir "$work/rec/record" 2>&1)
+out=$(sh "$claim" "maintainer/claim-selftest-rd-$$" --new-work --repo-dir "$work/rec/record" 2>&1)
 set -e
 grep -q "^git -C $work/rec/record worktree add $work/rec/record-worktrees/claim-selftest-rd-$$ " "$work/called" \
     || fail "--repo-dir: worktree add was not cut in the target beside it ($(cat "$work/called" 2>/dev/null) / $out)"
 grep -q "^git -C $root " "$work/called" && fail "--repo-dir: git ran in this script's own checkout ($(cat "$work/called"))"
 rm -f "$work/called"
+# The lane root of another repository ignores $NIFE_WORKTREES (the run above had it set), a
+# milestone branch there skips nife's open-pull-request check, and a checkout of this repository
+# given by another path is not foreign: that check runs.
+mkdir -p "$work/lnk" && ln -s "$root" "$work/lnk/self"
+printf '#!/bin/sh\necho "gh $*" >> "%s/called"\nexit 97\n' "$work" > "$work/bin/gh"
+sh "$claim" milestone/9999-claim-selftest --new-work --repo-dir "$work/rec/record" >/dev/null 2>&1 || true
+grep -q '^gh pr list' "$work/called" 2>/dev/null && fail "--repo-dir: another repository was checked against nife's milestones"
+rm -f "$work/called"
+sh "$claim" milestone/9999-claim-selftest --new-work --repo-dir "$work/lnk/self" >/dev/null 2>&1 || true
+grep -q '^gh pr list' "$work/called" 2>/dev/null || fail "--repo-dir: this repository, by a symlink, was treated as another"
+rm -f "$work/called"
+set +e; out=$(sh "$claim" "$branch" --new-work --repo-dir "" 2>&1); [ $? = 2 ] || fail "--repo-dir with an empty value was accepted ($out)"; set -e
 "$real_git" -C "$work/rec/record" remote set-url origin https://example.com/github.com/acme/record.git
 expect "repo-dir without a GitHub origin" 2 "cannot tell the repository" "$branch" --new-work --repo-dir "$work/rec/record"
 expect "repo-dir that is not a checkout" 2 "not a git checkout" "$branch" --new-work --repo-dir "$work/caller"

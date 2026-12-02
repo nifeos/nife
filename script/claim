@@ -90,10 +90,13 @@ usage: script/claim <branch-name> (--debt-paydown | --new-work) [--worktree <dir
                      request later if a better title turns up mid-work.
   --repo-dir <dir>  the checkout to cut the lane from, when it is not the one this script lives in
                      (a record lane: `script/claim lane/x --new-work --repo-dir ../record`). Its
-                     worktree root is `<its directory name>-worktrees` beside it, and the draft
-                     opens in the repository its origin names (helpers/queue_conflicts.py
-                     repository), which a non-GitHub origin refuses. Milestone numbers are nife's,
-                     so the open-pull-request check for them runs only for nife's own checkout.
+                     relative <dir> is read from the current directory. A checkout of another
+                     repository gets its lane root at `<its directory name>-worktrees` beside it
+                     ($NIFE_WORKTREES does not apply), and the draft opens in the repository its
+                     origin names (helpers/queue_conflicts.py repository), which a non-GitHub
+                     origin refuses. Another repository gets no `nife.fleet` opt-in and no
+                     milestone-number check (milestone numbers are nife's); a checkout of this
+                     repository, by whatever path, is not another repository.
   --debt-paydown    the work repairs, cleans up, fixes a record or brings the tree up to a
                      standard it already has (nifeos/record:notes/debt-paydown.md); the draft gets the
                      debt-paydown label. Exactly one of this or --new-work is required.
@@ -125,7 +128,7 @@ while [ $# -gt 0 ]; do
             [ $# -ge 2 ] || { echo "claim: --worktree needs a path" >&2; exit 2; }
             # Anchored to the caller's directory now, because three later uses disagree about a
             # relative path: `[ -e ]` and the claim's `cd` read it from here, while `git -C
-            # "$repo_root" worktree add` reads it from the tree this script lives in. Run from the
+            # "$target" worktree add` reads it from the tree it is cut from. Run from the
             # main checkout as a lane worktree's script/claim, `../nife-worktrees/x` would land at
             # `nife-worktrees/nife-worktrees/x`. helpers/claim-selftest.sh holds it to that.
             case "$2" in
@@ -135,6 +138,7 @@ while [ $# -gt 0 ]; do
             shift 2 ;;
         --repo-dir)
             [ $# -ge 2 ] || { echo "claim: --repo-dir needs a checkout" >&2; exit 2; }
+            [ -n "$2" ] || { echo "claim: --repo-dir needs a checkout, not an empty value" >&2; exit 2; }
             repo_dir="$2"; shift 2 ;;
         --title)
             [ $# -ge 2 ] || { echo "claim: --title needs text" >&2; exit 2; }
@@ -222,7 +226,12 @@ if [ -n "$repo_dir" ]; then
         echo "claim: --repo-dir $repo_dir has no GitHub origin (or python3 is missing); cannot tell the repository" >&2
         exit 2
     }
-    [ "$target" = "$repo_root" ] && target_repo=""
+    # Foreign means another repository, judged by the shared .git and not by the path, so a lane
+    # worktree, a symlink or the main checkout of this very repository are not foreign.
+    if [ "$(git -C "$target" rev-parse --path-format=absolute --git-common-dir)" = \
+        "$(git -C "$repo_root" rev-parse --path-format=absolute --git-common-dir)" ]; then
+        target_repo=""
+    fi
 fi
 # A bare issue number means the target's issue, not the caller's.
 if [ -n "$target_repo" ] && [ -n "$issue_number" ] && [ -z "$issue_repo" ]; then
@@ -302,7 +311,8 @@ if [ -z "$worktree" ]; then
     lanes_name=nife-worktrees
     [ -z "$target_repo" ] || lanes_name="$(basename "$main_checkout")-worktrees"
     default_root="$(cd "$main_checkout/.." && pwd)/$lanes_name"
-    worktree="${NIFE_WORKTREES:-$default_root}/$slug"
+    # $NIFE_WORKTREES is nife's lane root; another repository's lanes stay beside its checkout.
+    if [ -n "$target_repo" ]; then worktree="$default_root/$slug"; else worktree="${NIFE_WORKTREES:-$default_root}/$slug"; fi
 fi
 
 if [ -e "$worktree" ]; then
@@ -389,7 +399,7 @@ Co-Authored-By: ${NIFE_CLAIM_MODEL:-Claude Code} <noreply@anthropic.com>"
     closes=""
     [ -n "$issue_number" ] && closes="
 Closes $issue_ref"
-    pr_url="$(gh pr create --draft ${label:+--label "$label"} --title "$claim_text" --body "**Lane:** \`$branch\`, written by an agent; $author
+    pr_url="$(gh pr create ${target_repo:+--repo "$target_repo"} --draft ${label:+--label "$label"} --title "$claim_text" --body "**Lane:** \`$branch\`, written by an agent; $author
 
 Claim commit only so far. Classified at claim: \`${kind#--}\`.$closes")"
     echo "$pr_url"
