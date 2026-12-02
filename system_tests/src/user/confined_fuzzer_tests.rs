@@ -12,7 +12,9 @@
 //! # BUGS
 //!
 //! - Interrupt and death deliveries are unreachable and fuzzer-to-fuzzer arrival orders are
-//!   closed, so four recorded falsifications (in `receive_capability_attack_tests`) cannot redden it.
+//!   closed, so the recorded falsifications that need them (in `receive_capability_attack_tests`)
+//!   cannot redden it. A `CALL` meets a plain `RECEIVE` only sender-first, when the conductor
+//!   collects a queued `CALL` the plain way, so that record reddens it on its sender-first half.
 //! - `GO` (slot 0) is never fuzzed, and no thread or timer is made (retypes are rewritten to a
 //!   rendezvous to keep the seed the reproducer), so those methods are out of reach.
 //! - Badges are checked only on the server endpoint; copies minted from the shared one are unknown.
@@ -152,6 +154,13 @@ struct Conductor {
     /// entry would deliver its own CALL to itself later. An uncollected caller is drained like
     /// any queued sender instead.
     awaits_reply: [bool; FUZZERS],
+    /// Which fuzzers' `CALL` the conductor collected as a plain `RECEIVE` collects it, and so is
+    /// owed `Gone` (§246 (a plain `RECEIVE` never takes a capability), PROVISIONAL number).
+    answered_gone: [bool; FUZZERS],
+    /// Queued `CALL`s collected so far this seed. Every other one goes the plain way, starting
+    /// with the first on an odd seed and the second on an even one: most seeds queue one `CALL`
+    /// at most, so the seed's parity is what splits the suite between the two collects.
+    calls_taken: u64,
     seed: u64,
     step: usize,
     /// A deterministic word for the conductor's releases, so a replay sends the same ones. Starts
@@ -189,6 +198,8 @@ static CONDUCTOR: test_and_set_lock::SpinLock<Conductor> =
         }; FUZZERS],
         pending: None,
         awaits_reply: [false; FUZZERS],
+        answered_gone: [false; FUZZERS],
+        calls_taken: 0,
         seed: 0,
         step: 0,
         relay: 3,
@@ -314,7 +325,12 @@ impl Conductor {
                     sched::ipc_reply(self.fuzzers[x].tid, [0, 0]);
                     true
                 } else {
-                    self.move_on(ep, 0, false)
+                    self.calls_taken += 1;
+                    if (self.seed + self.calls_taken) % 2 == 0 {
+                        self.take_call_plain(x, ep)
+                    } else {
+                        self.move_on(ep, 0, false)
+                    }
                 }
             }
             Wait::Notification(n) => sched::notification_signal(n, 1).is_ok(),
@@ -372,6 +388,40 @@ impl Conductor {
         }
     }
 
+    /// Collect fuzzer `x`'s queued `CALL` on `ep` as a plain `RECEIVE` collects it, with
+    /// [`sched::conductor_take_plain`], and judge the answer: the caller is released at once, so it
+    /// is never left parked on a Reply that exists nowhere, and [`Conductor::collect`] checks that
+    /// its `CALL` came back `Gone`. Without this, no `CALL` in the suite ever met a plain `RECEIVE`:
+    /// only the stepped fuzzer runs, and the conductor collected every `CALL` as
+    /// `RECEIVE_CAPABILITY` does.
+    fn take_call_plain(&mut self, x: usize, ep: RendezvousId) -> bool {
+        let sched::ConductorMove::Took([_w0, _x1, _w2, badge, _tag]) =
+            sched::conductor_take_plain(ep)
+        else {
+            return false;
+        };
+        if ep == self.world.server && !self.known_badge(badge) {
+            escape!(
+                self,
+                "the server endpoint delivered badge {badge:#x}, which no fuzzer holds"
+            );
+        }
+        // Released under the collect's own hold, so a correct kernel never shows this; the
+        // fuzzer cannot park on a Reply again before its next step.
+        if matches!(
+            disposition(self, x),
+            Some((State::Blocked, Some(Wait::Rendezvous(_, WaitRole::Reply))))
+        ) {
+            escape!(
+                self,
+                "a plain RECEIVE collected fuzzer {x}'s CALL and left it parked on a Reply that \
+                 exists nowhere"
+            );
+        }
+        self.answered_gone[x] = true;
+        true
+    }
+
     fn known_badge(&self, badge: u64) -> bool {
         badge == BADGE_A
             || badge == BADGE_B
@@ -422,6 +472,14 @@ impl Conductor {
         let now = snapshot(self, x);
         // However its CALL came back, it came back: it no longer awaits a reply.
         self.awaits_reply[x] = false;
+        if core::mem::take(&mut self.answered_gone[x]) && call.rets[0] as i64 != Error::Gone as i64
+        {
+            escape!(
+                self,
+                "fuzzer {x}'s CALL met a plain RECEIVE and came back {:#x}, not Gone",
+                call.rets[0]
+            );
+        }
 
         self.check_witness(x, &call, &now);
 
@@ -478,6 +536,15 @@ impl Conductor {
                 fills[fills_n] = s;
                 fills_n += 1;
             }
+        }
+        if fills_n > 0 && self.was_plain_receive(x, call) {
+            escape!(
+                self,
+                "fuzzer {x}'s plain RECEIVE filled slot {} with {:?}: a plain RECEIVE takes no \
+                 capability",
+                fills[0],
+                now[fills[0]]
+            );
         }
         let mut justified_slot: Option<u64> = None;
         let mut justified_reply = false;
@@ -663,6 +730,13 @@ impl Conductor {
     fn was_receive_capability(&self, x: usize, call: &Call) -> bool {
         call.number == moho_abi::SYSTEM_CALL_INVOKE
             && call.words[1] == proto::RECEIVE_CAPABILITY
+            && matches!(self.held(x, call), Some(Object::Rendezvous(..)))
+    }
+
+    /// Was this call a plain `RECEIVE` on an endpoint, which never fills a slot?
+    fn was_plain_receive(&self, x: usize, call: &Call) -> bool {
+        call.number == moho_abi::SYSTEM_CALL_INVOKE
+            && call.words[1] == moho_abi::rendezvous::RECEIVE
             && matches!(self.held(x, call), Some(Object::Rendezvous(..)))
     }
 
@@ -1225,6 +1299,8 @@ fn run_seed(image: &'static [u8], seed: u64) {
         c.step = 0;
         c.relay = 3;
         c.pending = None;
+        c.answered_gone = [false; FUZZERS];
+        c.calls_taken = 0;
         c.world = World {
             conductor_region,
             own,
