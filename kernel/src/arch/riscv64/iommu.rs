@@ -107,23 +107,26 @@ pub struct Fault {
     pub addr: Option<u64>,
 }
 
+// Locks that guard struct fields in this file:
+//     I    `IOMMU`
+
 struct Iommu {
-    base: u64,
+    base: u64, // [I]
     /// The device directory's root frame: [`ROOT_ENTRIES`] non-leaf entries, each invalid until
     /// its leaf exists.
-    ddt: u64,
+    ddt: u64, // [I]
     /// The device context size: 64 bytes with `MSI_FLAT`, else 32, decided once at init.
-    dc_bytes: u64,
+    dc_bytes: u64, // [I]
     /// `CAPS.MSI_FLAT`: whether this unit offers the flat MSI page table, for the machine
     /// description. A capability, kept apart from the layout [`Self::dc_bytes`] it implies.
-    msi_flat: bool,
-    cq: u64,
-    cq_tail: u32,
+    msi_flat: bool, // [I]
+    cq: u64,   // [I]
+    cq_tail: u32, // [I]
     // Read by take_fault (the confinement test); no production fault handler yet.
     #[cfg_attr(not(any(test, feature = "system_tests")), allow(dead_code))]
-    fq: u64,
+    fq: u64, // [I]
     #[cfg_attr(not(any(test, feature = "system_tests")), allow(dead_code))]
-    fq_head: u32,
+    fq_head: u32, // [I]
 }
 
 static IOMMU: InterruptSafeMutualExclusionLock<Option<Iommu>> =
@@ -437,7 +440,7 @@ fn leaf_at(s: &mut Iommu, index: usize) -> Option<u64> {
 /// leaf with no frame free with [`AttachError::NoFrameForTable`]. A refused device keeps no valid
 /// context, so it faults on every transaction.
 ///
-/// Context: takes the `IOMMU` lock, and allocates a leaf's frame under it.
+/// Takes the `IOMMU` lock, and allocates a leaf's frame under it.
 pub fn attach(rid: u32, root: u64, pscid: u16) -> Result<(), AttachError> {
     let mut g = IOMMU.lock();
     let s = g.as_mut().expect("IOMMU attach before initialize");
@@ -481,7 +484,7 @@ pub fn attach(rid: u32, root: u64, pscid: u16) -> Result<(), AttachError> {
 /// Pop one fault from the fault queue, or `None`. The confinement test drains it to prove the
 /// hardware stopped a DMA escape.
 ///
-/// Context: takes the `IOMMU` lock.
+/// Takes the `IOMMU` lock.
 #[cfg_attr(not(any(test, feature = "system_tests")), allow(dead_code))]
 pub fn take_fault() -> Option<Fault> {
     let mut g = IOMMU.lock();

@@ -17,10 +17,10 @@ use jh7110_entropy::{
     COMPATIBLES, CONTROL_COMMAND_GENERATE, CONTROL_COMMAND_RESEED, GenerationOutcome,
     INTERRUPT_STATUS_AGE_ALARM, INTERRUPT_STATUS_DOCUMENTED_BITS_MASK,
     INTERRUPT_STATUS_LINEAR_FEEDBACK_SHIFT_REGISTER_LOCKUP, INTERRUPT_STATUS_RANDOM_NUMBER_READY,
-    INTERRUPT_STATUS_REQUEST_ALARM, INTERRUPT_STATUS_SEED_DONE, MODE_256_BIT_OUTPUT,
-    STATUS_256_BIT_OUTPUT, STATUS_GENERATING, STATUS_LAST_RESEED_MASK, STATUS_LAST_RESEED_SHIFT,
-    STATUS_MISSION_MODE, STATUS_NONCE_MODE, STATUS_RESEEDING, STATUS_SEEDED,
-    STATUS_SERVICE_REQUEST, generation_outcome, is_status_okay,
+    INTERRUPT_STATUS_REQUEST_ALARM, INTERRUPT_STATUS_SEED_DONE, InterruptStatus,
+    MODE_256_BIT_OUTPUT, STATUS_256_BIT_OUTPUT, STATUS_GENERATING, STATUS_LAST_RESEED_MASK,
+    STATUS_LAST_RESEED_SHIFT, STATUS_MISSION_MODE, STATUS_NONCE_MODE, STATUS_RESEEDING,
+    STATUS_SEEDED, STATUS_SERVICE_REQUEST, Status, generation_outcome, is_status_okay,
 };
 
 use crate::console::{Hex, configure, record};
@@ -138,7 +138,11 @@ impl Run {
             } else {
                 [0; 8]
             };
-            match generation_outcome(status, interrupt_status, words) {
+            match generation_outcome(
+                Status::from_bits(status),
+                InterruptStatus::from_bits(interrupt_status),
+                words,
+            ) {
                 GenerationOutcome::Ready(bytes) => {
                     self.trng.acknowledge(INTERRUPT_STATUS_RANDOM_NUMBER_READY);
                     return Generated::Ready(bytes);
@@ -185,6 +189,7 @@ fn outcome_name(outcome: &GenerationOutcome) -> &'static str {
         GenerationOutcome::NotReady => "not_ready",
         GenerationOutcome::Unseeded => "unseeded",
         GenerationOutcome::WrongOutputWidth => "wrong_output_width",
+        _ => "unknown",
     }
 }
 

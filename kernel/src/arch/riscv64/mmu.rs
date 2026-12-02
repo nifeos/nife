@@ -426,6 +426,30 @@ where
     map_range(m, data_start(), bss_end(), Flags::kernel_data())
 }
 
+/// Map every hart's supervisor interrupt file, device-typed though the kernel never writes there,
+/// and the APLIC domain it programs. Maps nothing without an AIA.
+fn map_advanced_interrupt_architecture<A, P>(m: &mut Mapper<A, P, Format>) -> Result<(), MapError>
+where
+    A: FnMut() -> Option<u64>,
+    P: Fn(u64) -> *mut PageTable,
+{
+    let Some(aia) = memory::advanced_interrupt_architecture() else {
+        return Ok(());
+    };
+    let files = aia.interrupt_files.region;
+    direct_map(
+        m,
+        files.start,
+        files.start + files.size_bytes,
+        Flags::device(),
+    )?;
+    if let Some(aplic) = aia.platform_controller {
+        let r = aplic.region;
+        direct_map(m, r.start, r.start + r.size_bytes, Flags::device())?;
+    }
+    Ok(())
+}
+
 /// Build every mapping the kernel needs in `m`: the direct map of RAM, the W^X kernel sections, the
 /// stacks, and the devices the device tree names. See nifeos/record:notes/riscv-port/memory.md.
 fn map_everything<A, P>(m: &mut Mapper<A, P, Format>) -> Result<(), MapError>
@@ -468,22 +492,8 @@ where
         direct_map(m, start, start + size, Flags::device())?;
     }
 
-    // 6a. The AIA, where the device tree names one: every hart's supervisor interrupt file, which
-    //     the kernel maps device-typed though it never writes there, and the APLIC domain it
-    //     programs.
-    if let Some(aia) = memory::advanced_interrupt_architecture() {
-        let files = aia.interrupt_files.region;
-        direct_map(
-            m,
-            files.start,
-            files.start + files.size_bytes,
-            Flags::device(),
-        )?;
-        if let Some(aplic) = aia.platform_controller {
-            let r = aplic.region;
-            direct_map(m, r.start, r.start + r.size_bytes, Flags::device())?;
-        }
-    }
+    // 6a. The AIA, where the device tree names one.
+    map_advanced_interrupt_architecture(m)?;
 
     // 6b. The JH7110's STG clock and reset generator, which ungates the TRNG.
     if let Some(crg) = memory::jh7110_clock_and_reset() {
@@ -986,7 +996,7 @@ static KERNEL_MMU: crate::sync::InterruptSafeMutualExclusionLock<()> =
 
 /// The kernel's live page tables, as a `Mapper` rooted at `KERNEL_ROOT`, which every hart shares.
 ///
-/// Context: call only while holding [`KERNEL_MMU`].
+/// Call only while holding [`KERNEL_MMU`].
 #[allow(clippy::type_complexity)]
 fn kernel_mapper() -> Mapper<impl FnMut() -> Option<u64>, fn(u64) -> *mut PageTable, Format> {
     let root = KERNEL_ROOT.load(Ordering::Relaxed);
@@ -1004,7 +1014,7 @@ fn kernel_mapper() -> Mapper<impl FnMut() -> Option<u64>, fn(u64) -> *mut PageTa
 
 /// Map one page into the kernel's own (high-half) address space.
 ///
-/// Context: takes [`KERNEL_MMU`].
+/// Takes [`KERNEL_MMU`].
 pub(crate) fn map_page(va: u64, pa: u64, flags: Flags) -> Result<(), MapError> {
     let _guard = KERNEL_MMU.lock(); // exclusive: two harts must not mutate the tables at once
     kernel_mapper().map(va, pa, flags)
@@ -1013,7 +1023,7 @@ pub(crate) fn map_page(va: u64, pa: u64, flags: Flags) -> Result<(), MapError> {
 /// Remove one page at `va` from the kernel's space, invalidate it on every hart, and return the
 /// frame, which the caller frees.
 ///
-/// Context: takes [`KERNEL_MMU`].
+/// Takes [`KERNEL_MMU`].
 pub(crate) fn unmap_page(va: u64) -> Result<u64, MapError> {
     let _guard = KERNEL_MMU.lock(); // exclusive: see map_page
     let (pa, flush) = kernel_mapper().unmap(va)?;
@@ -1043,7 +1053,7 @@ pub(crate) fn is_enabled() -> bool {
 
 /// Translate a kernel virtual address through the live kernel tables.
 ///
-/// Context: takes [`KERNEL_MMU`].
+/// Takes [`KERNEL_MMU`].
 pub fn translate(va: u64) -> Option<(u64, Flags)> {
     let _guard = KERNEL_MMU.lock();
     kernel_mapper().translate(va)

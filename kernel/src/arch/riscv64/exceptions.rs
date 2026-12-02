@@ -338,7 +338,7 @@ unsafe extern "C" {
 /// Picks the stack [`riscv64_trap_body`] runs on, then runs any deferred `schedule()` on the
 /// interrupted thread's own stack. See `kernel/src/interrupt_stack.rs`.
 ///
-/// Context: interrupt context, with interrupts masked.
+/// Runs in interrupt context, with interrupts masked.
 #[unsafe(no_mangle)]
 // In the pinned hot section: milestone 796 (pin the hot trap path's placement).
 #[cfg_attr(
@@ -394,7 +394,7 @@ pub(crate) fn deliver_or_hold_source(source: u32, ctx: usize) {
 /// [`ROUTED_INTERRUPTS`].
 ///
 /// Name: provisional, minted 2026-12-02 (UTC) by milestone/1065-riscv64-aia, after x86_64's.
-#[cfg(any(test, feature = "system_tests"))]
+#[cfg(feature = "system_tests")]
 static MSI_MESSAGES: [AtomicUsize; super::interrupt_controller::ROUTABLE_IDENTITIES as usize] =
     [const { AtomicUsize::new(0) }; super::interrupt_controller::ROUTABLE_IDENTITIES as usize];
 
@@ -402,7 +402,7 @@ static MSI_MESSAGES: [AtomicUsize; super::interrupt_controller::ROUTABLE_IDENTIT
 /// for an identity past the route table. System tests only.
 ///
 /// Name: provisional, minted 2026-12-02 (UTC) by milestone/1065-riscv64-aia, after x86_64's.
-#[cfg(any(test, feature = "system_tests"))]
+#[cfg(feature = "system_tests")]
 pub fn msi_messages(intid: u32) -> usize {
     MSI_MESSAGES
         .get(intid as usize)
@@ -421,7 +421,7 @@ pub fn msi_messages(intid: u32) -> usize {
 pub(crate) fn deliver_identity(identity: u32) {
     if let Some(ep) = crate::sched::interrupt_route(identity) {
         ROUTED_INTERRUPTS.fetch_add(1, Ordering::Relaxed);
-        #[cfg(any(test, feature = "system_tests"))]
+        #[cfg(feature = "system_tests")]
         if let Some(count) = MSI_MESSAGES.get(identity as usize) {
             count.fetch_add(1, Ordering::Relaxed);
         }
@@ -436,7 +436,7 @@ pub(crate) fn deliver_identity(identity: u32) {
 ///
 /// Returns whether the caller owes a deferred `schedule()`: true for an interrupt, else false.
 ///
-/// Context: interrupt context, with interrupts masked; it may not call `schedule()` when on the
+/// Runs in interrupt context, with interrupts masked; it may not call `schedule()` when on the
 /// interrupt stack (a trap from S-mode).
 #[unsafe(no_mangle)]
 // In the pinned hot section: milestone 796 (pin the hot trap path's placement).

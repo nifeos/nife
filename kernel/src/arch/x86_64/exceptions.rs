@@ -290,6 +290,38 @@ pub fn msi_messages(intid: u32) -> usize {
         .map_or(0, |count| count.load(Ordering::Relaxed))
 }
 
+/// **How many messages arrived on each vector of the device bands, routed or not, counted for the
+/// system tests only**: the MSI band, the IO APIC band and any other vector at or above 32 that
+/// nothing claims. A test that forges messages reads it to see which vectors a forgery reached,
+/// whoever owns them (`system_tests`' message window test). Compiled out elsewhere, as
+/// [`MSI_MESSAGES`] is.
+///
+/// Name: provisional, minted 2026-12-02 (UTC) by lane/1068-x86-64-message-window-by-dma.
+#[cfg(any(test, feature = "system_tests"))]
+static DEVICE_VECTOR_ARRIVALS: [AtomicUsize; 256] = [const { AtomicUsize::new(0) }; 256];
+
+/// How many messages have arrived on `vector` since boot, routed or not, if it is a vector of a
+/// device band; 0 for any other, and always 0 below 32, where the exception vectors are and no
+/// message is counted. System tests only.
+///
+/// Name: provisional, minted 2026-12-02 (UTC) by lane/1068-x86-64-message-window-by-dma.
+#[cfg(any(test, feature = "system_tests"))]
+pub fn device_vector_arrivals(vector: u8) -> usize {
+    DEVICE_VECTOR_ARRIVALS[usize::from(vector)].load(Ordering::Relaxed)
+}
+
+/// Count one arrival on `vector` in [`DEVICE_VECTOR_ARRIVALS`]; nothing outside the system tests.
+///
+/// Name: provisional, minted 2026-12-02 (UTC) by lane/1068-x86-64-message-window-by-dma.
+#[inline(always)]
+#[cfg_attr(not(any(test, feature = "system_tests")), allow(unused_variables))]
+fn count_device_vector_arrival(vector: u64) {
+    #[cfg(any(test, feature = "system_tests"))]
+    if let Some(count) = DEVICE_VECTOR_ARRIVALS.get(vector as usize) {
+        count.fetch_add(1, Ordering::Relaxed);
+    }
+}
+
 /// **How many user-mode faults were taken.**
 pub static USER_FAULTS: AtomicUsize = AtomicUsize::new(0);
 
@@ -768,6 +800,7 @@ pub(crate) unsafe extern "C" fn x86_trap_body(frame: *mut TrapFrame) -> bool {
         // write that already
         // happened, so the driver's `Interrupt::ACKNOWLEDGE` is a no-op.
         v if super::interrupt_controller::is_msi_vector(v) => {
+            count_device_vector_arrival(v);
             #[cfg(feature = "e1000e_interrupt_probe")]
             crate::e1000e_interrupt_probe::message(v);
             match crate::sched::interrupt_route(v as u32) {
@@ -795,6 +828,7 @@ pub(crate) unsafe extern "C" fn x86_trap_body(frame: *mut TrapFrame) -> bool {
         // bound. An IO APIC drops an edge that arrives while its entry is masked, so only a level
         // line is held off.
         v if super::interrupt_controller::is_device_vector(v) => {
+            count_device_vector_arrival(v);
             DEVICE_INTERRUPTS.fetch_add(1, Ordering::Relaxed);
             deliver_or_mask_device_vector(v);
             super::interrupt_controller::end_of_interrupt();
@@ -812,6 +846,7 @@ pub(crate) unsafe extern "C" fn x86_trap_body(frame: *mut TrapFrame) -> bool {
         // acknowledged rather than fatal: an unowned interrupt that is not acknowledged wedges the
         // local APIC, which turns a stray line into a dead machine.
         v if v >= 32 => {
+            count_device_vector_arrival(v);
             SPURIOUS_INTERRUPTS.fetch_add(1, Ordering::Relaxed);
             super::interrupt_controller::end_of_interrupt();
             true

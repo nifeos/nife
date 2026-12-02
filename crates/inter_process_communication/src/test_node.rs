@@ -15,27 +15,28 @@
 //! Name: provisional, minted 2026-11-20 (UTC) by 1095-ipc-outstanding-findings. Considered:
 //! `test_support`, which says less about what the module holds.
 
+use intrusive_queue::Link;
+
 use super::*;
 
 /// A minimal node: a link and nothing else.
 pub(crate) struct N {
-    next: Option<NonNull<N>>,
+    link: Link<N>,
 }
 
 impl N {
     pub(crate) fn new() -> Self {
-        N { next: None }
+        N { link: Link::new() }
     }
 }
 
-// SAFETY: `next` and `set_next` read and write the same `next` field and nothing else, which is
-// the whole of the `Node` contract.
+// SAFETY: `link` projects to the one `link` field by `&raw mut`, forms no reference to the node
+// and does nothing else, which is the whole of the `Node` contract.
 unsafe impl Node for N {
-    fn next(&self) -> Option<NonNull<Self>> {
-        self.next
-    }
-    fn set_next(&mut self, next: Option<NonNull<Self>>) {
-        self.next = next;
+    unsafe fn link(this: NonNull<Self>) -> NonNull<Link<Self>> {
+        // SAFETY: `this` points to a live `N` (the caller's promise under `Node::link`), so the
+        // projection stays inside it, and a field of a non-null pointer is non-null.
+        unsafe { NonNull::new_unchecked(&raw mut (*this.as_ptr()).link) }
     }
 }
 

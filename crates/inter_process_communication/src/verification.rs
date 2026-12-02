@@ -79,12 +79,13 @@ fn signal_preserves_the_invariant() {
 #[kani::unwind(3)]
 fn a_bound_rendezvous_never_yields_a_sender() {
     let (mut s, mut r, mut other, mut me) = (N::new(), N::new(), N::new(), N::new());
-    let sender_pointer = NonNull::from(&mut s);
+    // Each local's place, taken once by `&raw mut`; the locals are not named again.
+    let (s, r, other, me) = (&raw mut s, &raw mut r, &raw mut other, &raw mut me);
+    let sender_pointer = NonNull::new(s).unwrap();
     let mut e: Rendezvous<N> = Rendezvous::new();
-    // SAFETY: four distinct fresh locals declared before `e`, each minted once. `sender_pointer` is
-    // only ever compared.
-    let (s, r, other, me) =
-        unsafe { (mint(&mut s), mint(&mut r), mint(&mut other), mint(&mut me)) };
+    // SAFETY: four distinct fresh locals declared before `e`, each minted once from its place.
+    // `sender_pointer` is only ever compared.
+    let (s, r, other, me) = unsafe { (mint(s), mint(r), mint(other), mint(me)) };
     seed(&mut e, s, r);
 
     let sender_was_queued = e.debug_counts().queued_senders > 0;
@@ -122,11 +123,13 @@ fn a_bound_rendezvous_never_yields_a_sender() {
 #[kani::proof]
 fn send_rendezvous_iff_a_receiver_waited() {
     let (mut s, mut r, mut me) = (N::new(), N::new(), N::new());
-    let receiver_ptr = NonNull::from(&mut r);
+    // Each local's place, taken once by `&raw mut`; the locals are not named again.
+    let (s, r, me) = (&raw mut s, &raw mut r, &raw mut me);
+    let receiver_ptr = NonNull::new(r).unwrap();
     let mut e: Rendezvous<N> = Rendezvous::new();
-    // SAFETY: three distinct fresh locals declared before `e`, each minted once. `receiver_ptr`
-    // is only ever compared, never dereferenced.
-    let (s, r, me) = unsafe { (mint(&raw mut s), mint(&raw mut r), mint(&raw mut me)) };
+    // SAFETY: three distinct fresh locals declared before `e`, each minted once from its place.
+    // `receiver_ptr` is only ever compared, never dereferenced.
+    let (s, r, me) = unsafe { (mint(s), mint(r), mint(me)) };
     seed(&mut e, s, r);
 
     let had_receiver = e.debug_counts().queued_receivers > 0;
@@ -160,11 +163,13 @@ fn send_rendezvous_iff_a_receiver_waited() {
 #[kani::proof]
 fn a_token_comes_back_exactly_when_its_node_did_not_queue() {
     let (mut s, mut r, mut me) = (N::new(), N::new(), N::new());
-    let me_ptr = NonNull::from(&mut me);
+    // Each local's place, taken once by `&raw mut`; the locals are not named again.
+    let (s, r, me) = (&raw mut s, &raw mut r, &raw mut me);
+    let me_ptr = NonNull::new(me).unwrap();
     let mut e: Rendezvous<N> = Rendezvous::new();
-    // SAFETY: three distinct fresh locals declared before `e`, each minted once. `me_ptr` is
-    // only ever compared.
-    let (s, r, me) = unsafe { (mint(&raw mut s), mint(&raw mut r), mint(&raw mut me)) };
+    // SAFETY: three distinct fresh locals declared before `e`, each minted once from its place.
+    // `me_ptr` is only ever compared.
+    let (s, r, me) = unsafe { (mint(s), mint(r), mint(me)) };
     seed(&mut e, s, r);
     let RendezvousCounts {
         queued_senders: senders,
@@ -203,12 +208,14 @@ fn a_token_comes_back_exactly_when_its_node_did_not_queue() {
 #[kani::unwind(3)]
 fn removing_a_waiter_preserves_the_invariant() {
     let (mut s, mut r, mut stranger) = (N::new(), N::new(), N::new());
-    let (sender_ptr, receiver_ptr) = (NonNull::from(&mut s), NonNull::from(&mut r));
-    let stranger_ptr = NonNull::from(&mut stranger);
+    // Each local's place, taken once by `&raw mut`; the locals are not named again.
+    let (s, r, stranger) = (&raw mut s, &raw mut r, &raw mut stranger);
+    let (sender_ptr, receiver_ptr) = (NonNull::new(s).unwrap(), NonNull::new(r).unwrap());
+    let stranger_ptr = NonNull::new(stranger).unwrap();
     let mut e: Rendezvous<N> = Rendezvous::new();
-    // SAFETY: two distinct fresh locals declared before `e`, each minted once. The three
-    // pointers above are only ever compared.
-    let (s, r) = unsafe { (mint(&raw mut s), mint(&raw mut r)) };
+    // SAFETY: two distinct fresh locals declared before `e`, each minted once from its place. The
+    // three pointers above are only ever compared.
+    let (s, r) = unsafe { (mint(s), mint(r)) };
     seed(&mut e, s, r);
 
     // A symbolic victim: one of the two nodes `seed` may have queued, or a third that is on no

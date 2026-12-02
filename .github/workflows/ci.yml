@@ -1517,17 +1517,22 @@ jobs:
   #
   # The boot is what makes the row worth its minutes: composition can be byte-perfect and still
   # produce an image the kernel refuses, because the archive build writes the measurement manifest
-  # the kernel reads and an empty one makes the trust root refuse to enter the progenitor.
+  # the kernel reads and an empty one makes the trust root refuse to enter the progenitor. The row
+  # then types the shell's check at that image, as basalt's job does, and runs the region check,
+  # which basalt's job does not.
   base-image:
     name: base-image (an image composed from packages boots to the shell)
     runs-on: ubuntu-26.04-arm
     needs: gate
     if: ${{ !cancelled() && needs.gate.outputs.run != 'false' && needs.gate.outputs.prose != 'true' && (github.event_name == 'merge_group' || github.event_name == 'push' || needs.gate.outputs.heavy != 'false') }}
     # A hung kernel means QEMU never exits and the runner would block until the 6-hour default.
-    # Fail loudly instead. This is the 20-minute budget plus `helpers/job-budget.py`'s margin, with
-    # no measured run behind it yet: the row is new in this lane, so the first green run is what
-    # replaces this comment with a measurement. If it crosses the budget, the package legs split
-    # the way `test` and `swish-check` did rather than the number moving.
+    # Fail loudly instead. This is the 20-minute budget plus `helpers/job-budget.py`'s margin. The
+    # job took 2.4 to 2.7 minutes in the queue before it ran the shell's check; with the check and
+    # basalt's build the same work took 7.7 minutes on a warm local machine (basalt's build 2.1, the
+    # row 5.6, 2026-12-02 UTC),
+    # and the aarch64 swish-check shard, which does the same work on the tree's own image, takes 9
+    # to 11.5 in the queue. If it crosses the budget, the check moves to its own job rather than the
+    # number moving.
     timeout-minutes: 25
     steps:
       - name: Start the job wall-time clock
@@ -1578,8 +1583,18 @@ jobs:
         env:
           NIFE_SKIP_LINT_TOOLS: "1"
 
+      # **The shell's check runs on the composed image too** (milestone 909 (basalt composes the
+      # bootable image from its packages)): the row composes through `--from`, the path basalt's
+      # composed job takes, and types `swish-check --composed` at the result, so a change that
+      # would break basalt's check fails here first. Its legs install basalt's programs, so in the
+      # queue and on main they are built from this tree as the swish-check shards build theirs
+      # (milestone 1115 (the gate builds basalt's delivered programs from the candidate tree)).
+      - if: steps.merge-group-gate.outputs.skip != 'true' && (github.event_name == 'merge_group' || github.event_name == 'push')
+        name: Build basalt's delivered programs from this tree
+        run: cargo xtask basalt-build aarch64 && echo "NIFE_BASALT_REPOSITORY=$GITHUB_WORKSPACE/target/basalt-built" >> "$GITHUB_ENV"
       # One row of `script/ci-build`'s table: build the base packages from this tree's own
-      # definitions, compose the image from them, and boot it to the swish prompt.
+      # definitions, compose the image from them, boot it to the swish prompt, and run the shell's
+      # check on it.
       - if: steps.merge-group-gate.outputs.skip != 'true'
         run: helpers/hang_evidence.py run -- script/ci-build base-image
         env:
@@ -1596,11 +1611,11 @@ jobs:
       # A composition failure names the package or the program in its own line, and the boot's
       # serial log is what says how far the image got.
       - name: Upload the boot logs
-        if: always() && hashFiles('target/boot-check-*.log') != ''
+        if: always() && hashFiles('target/base-image-*.log') != ''
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
         with:
           name: base-image-boot-logs
-          path: target/boot-check-*.log
+          path: target/base-image-*.log
       # A hung step leaves this before timeout-minutes discards the job's log (helpers/hang_evidence.py).
       - name: Upload the hang evidence
         if: always() && hashFiles('target/hang-evidence/**') != ''
@@ -2278,13 +2293,15 @@ jobs:
   # Milestone 190 (ext4, read and write) phase 1: what `rsext4` reads from each generated image,
   # against what `debugfs` reads, held to tools/ext4_oracle/expected.txt. The tool and its pinned
   # `rsext4` are a workspace of their own, host-only (ruled on #3639, 2026-11-16 UTC). Measured at
-  # 25 seconds for the corpus and the fourteen comparisons on a developer machine, plus the build.
+  # 25 seconds for the corpus and the sixteen comparisons on a developer machine, plus the build.
+  # The corpus holds one volume over 1 GiB (`large-4k`, 5 GiB in 40 block groups, sparse): it adds
+  # about 100 MiB of disk to each of the job's work directories that build it and seconds to each step.
   # The same corpus judges the server path: `ext4_oracle_server` reads each image only through
   # file-service requests to crates/ext4_server over an `rsext4` mount, held to
   # tools/ext4_oracle/server-expected.txt.
   # Its write half, in the same job: the cases in tools/ext4_oracle/write-cases.txt, applied through
-  # `rsext4` to fresh copies of three corpus images, each judged by `e2fsck -fn` and read back by
-  # `debugfs`, held to tools/ext4_oracle/write-expected.txt. Measured at 100 seconds for 48 runs on a
+  # `rsext4` to fresh copies of four corpus images, each judged by `e2fsck -fn` and read back by
+  # `debugfs`, held to tools/ext4_oracle/write-expected.txt. Measured at 80 seconds for 64 runs on a
   # developer machine, about 5 minutes of processor time, so a four-core runner takes 2 to 3 minutes.
   # The same cases judge the server's write half: `ext4_oracle_server_write` makes each operation
   # as file-service requests to crates/ext4_server over a read-write `rsext4` mount, held to
@@ -2297,6 +2314,16 @@ jobs:
   # group only when the change touches what the oracle builds or reads (the `scope` step's paths),
   # and otherwise finishes green in seconds; a push to `main` always runs it. `subtree_scope` is a
   # partsfoundry crate now, and its pin is in crates/ext4_server/Cargo.toml, which the scope watches.
+  #
+  # The kernel read oracle, on the x86_64 leg only and only where heavy gates run (a merge group,
+  # `main`, or a pull request with the `full-ci` label): tools/ext4_oracle/kernel_compare.py boots
+  # the runner's own Linux kernel under KVM once per image and sector size, through
+  # `ext4_oracle_linux read`, mounts the image read-only, and holds what Linux reads against the
+  # same `debugfs` manifests to tools/ext4_oracle/kernel-expected.txt. Linux checks the oracle's
+  # manifests and never models nife's code. The images are the same on every architecture, so one
+  # leg covers all three. The kernel is the hosted image's own and unpinned, so an image update can
+  # move an outcome with no change in the tree; the step prints the version it booted. It builds its
+  # own copy of the corpus. Measured at 21 seconds on a developer machine, corpus included.
   #
   # The crash sweeps of milestones 190 and 997, on the x86_64 leg only: `ext4_oracle_crash` records
   # a workload through `rsext4`, then cuts, tears, reorders within each flush interval and drops its
@@ -2431,6 +2458,20 @@ jobs:
           helpers/hang_evidence.py run -- python3 -I tools/ext4_oracle/compare.py \
               "$ORACLE_BIN/ext4_oracle" "$RUNNER_TEMP/ext4-oracle" \
               --server "$ORACLE_BIN/ext4_oracle_server"
+      # The kernel read oracle: heavy, so a merge group, `main` and the `full-ci` label run it.
+      - if: steps.merge-group-gate.outputs.skip != 'true' && steps.scope.outputs.skip != 'true' && matrix.arch == 'x86_64' && (github.event_name == 'merge_group' || github.event_name == 'push' || needs.gate.outputs.heavy != 'false')
+        name: Read the corpus with the runner's Linux kernel under KVM and compare it with debugfs
+        run: |
+          started=$(date +%s)
+          helpers/open-kvm.sh
+          helpers/apt-install.sh qemu-system-x86 busybox-static cpio zstd
+          kernel="$RUNNER_TEMP/ext4-kernel-oracle-vmlinuz"
+          sudo cp "/boot/vmlinuz-$(uname -r)" "$kernel"
+          sudo chown "$(id -u)" "$kernel"
+          helpers/hang_evidence.py run -- python3 -I tools/ext4_oracle/kernel_compare.py \
+              "$ORACLE_BIN/ext4_oracle_linux" "$kernel" "/lib/modules/$(uname -r)" \
+              "$RUNNER_TEMP/ext4-kernel-oracle"
+          echo "==> kernel read oracle: $(( $(date +%s) - started )) s, install included"
       - if: steps.merge-group-gate.outputs.skip != 'true' && steps.scope.outputs.skip != 'true' && matrix.arch == 'x86_64'
         name: Cut, tear, reorder and drop the writes of a workload through rsext4, and judge each image with e2fsck and debugfs
         run: |

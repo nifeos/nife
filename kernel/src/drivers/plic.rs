@@ -87,10 +87,10 @@ pub(crate) fn open_context(context: usize) {
 /// Serializes the per-context enable-bit words, the one read-modify-write in this driver: two
 /// interleaved updates lose one, and a lost enable masks a device forever.
 ///
-/// Context: an `InterruptSafeMutualExclusionLock` at [`rank::INTERRUPT_CONTROLLER`], a leaf taken holding
-/// nothing, never by
-/// an interrupt handler. It guards `()`, not [`PLIC_BASE`], so claim/complete never takes it. See
-/// nifeos/record:notes/interrupts/controller-drivers.md and nifeos/record:notes/arch-audit.md finding 3.
+/// It is an `InterruptSafeMutualExclusionLock` at [`rank::INTERRUPT_CONTROLLER`], a leaf taken
+/// holding nothing, never by an interrupt handler. It guards `()`, not [`PLIC_BASE`], so
+/// claim/complete never takes it. See nifeos/record:notes/interrupts/controller-drivers.md and
+/// nifeos/record:notes/arch-audit.md finding 3.
 static ENABLE_BITS: InterruptSafeMutualExclusionLock<()> =
     InterruptSafeMutualExclusionLock::new(rank::INTERRUPT_CONTROLLER, ());
 
@@ -111,7 +111,7 @@ fn set_enable_bit(source: u32, context: usize, on: bool) {
 /// `context` is a hart's S-mode context, chosen by the affinity policy in
 /// `arch::interrupt_controller`.
 ///
-/// Context: takes [`ENABLE_BITS`].
+/// Takes [`ENABLE_BITS`].
 ///
 /// The enable bit first and the priority second: QEMU's PLIC re-evaluates a pending source on a
 /// priority write but not on an enable write, so the other order leaves an early interrupt pending

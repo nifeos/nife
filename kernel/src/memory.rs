@@ -693,7 +693,7 @@ pub(crate) fn plic_region() -> Option<(u64, u64)> {
 /// RISC-V's `mmu::initialize` maps both device-typed.
 ///
 /// Name: provisional, minted 2026-12-02 (UTC) by milestone/1065-riscv64-aia.
-#[cfg(target_arch = "riscv64")]
+#[cfg_attr(not(target_arch = "riscv64"), allow(dead_code))] // the AIA is riscv's; Kani compiles its IOMMU driver on aarch64
 pub(crate) fn advanced_interrupt_architecture()
 -> Option<machine_discovery::advanced_interrupt_architecture::AdvancedInterruptArchitecture> {
     *ADVANCED_INTERRUPT_ARCHITECTURE.lock()
@@ -1111,6 +1111,9 @@ static BOOT_FILE_SIZE: AtomicUsize = AtomicUsize::new(0);
 
 use core::sync::atomic::AtomicUsize;
 
+// Locks that guard struct fields in this file:
+//     R    `RAM`
+
 /// The RAM map, kept so the MMU can map it.
 ///
 /// One lock for the whole map: it is a constant computed at boot, written once while
@@ -1118,8 +1121,8 @@ use core::sync::atomic::AtomicUsize;
 /// heap.
 #[derive(Clone, Copy)]
 struct RamMap {
-    regions: [(u64, u64); MAXIMUM_REGIONS],
-    count: usize,
+    regions: [(u64, u64); MAXIMUM_REGIONS], // [R]
+    count: usize,                           // [R]
 }
 
 static RAM: InterruptSafeMutualExclusionLock<RamMap> = InterruptSafeMutualExclusionLock::new(
@@ -1142,7 +1145,6 @@ static PLIC_REGION: InterruptSafeMutualExclusionLock<Option<(u64, u64)>> =
 
 /// The supervisor-level AIA, from the device tree (milestone 1065). `None` on a PLIC machine and
 /// until `initialize` has run.
-#[cfg(target_arch = "riscv64")]
 static ADVANCED_INTERRUPT_ARCHITECTURE: InterruptSafeMutualExclusionLock<
     Option<machine_discovery::advanced_interrupt_architecture::AdvancedInterruptArchitecture>,
 > = InterruptSafeMutualExclusionLock::new(rank::RAM, None);

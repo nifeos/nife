@@ -12,11 +12,11 @@
 //!
 //! # BUGS
 //!
-//! - Under the AIA a message vector is never handed back, as on x86: [`alloc_msi_vector`] bumps.
+//! - Under the AIA a message vector is never handed back, as on x86: [`alloc_msi_vector`] gives a
+//!   function the vector it holds each time it is brought up, and no other function ever gets it.
 //! - Under the AIA a wired source's identity is its number, so a source at or above the route
 //!   table's bound (256), or past the interrupt file's identities, is never armed.
-//! - A message vector stays on the hart it was first given, and a wired source on the hart it was
-//!   first armed at; nothing moves either when that hart goes offline.
+//! - A vector or wired source stays on its first hart, even when that hart goes offline.
 //!
 //! Name: ratified 2026-10-27 (#2797). `interrupts` already names the masking module, so this one
 //! names the controller.
@@ -173,9 +173,27 @@ static AIA_IDENTITIES: AtomicU32 = AtomicU32::new(0);
 /// The APLIC's wired sources, 1 to this; 0 where the AIA has no APLIC.
 static APLIC_SOURCES: AtomicU32 = AtomicU32::new(0);
 
-/// The next message-signaled identity [`alloc_msi_vector`] hands out: one past the wired sources,
-/// set by [`initialize`]. `u32::MAX`, which no bound admits, until then and on a PLIC machine.
-static MSI_NEXT: AtomicU32 = AtomicU32::new(u32::MAX);
+/// **What one message identity was handed out for**: the requester id of the PCI function it
+/// belongs to, and the message that raises it.
+///
+/// Name: provisional, minted 2026-12-02 (UTC) by milestone/1065-riscv64-aia, after x86_64's.
+#[derive(Clone, Copy)]
+struct MsiGrant {
+    requester_id: u32,
+    target: pci_configuration_space::MsiTarget,
+}
+
+/// **Every message identity handed out, indexed by identity**, so a function brought up again is
+/// handed the one it holds, as on x86_64: a function is brought up at every driver start, and
+/// restarts must not spend the band.
+///
+/// Name: provisional, minted 2026-12-02 (UTC) by milestone/1065-riscv64-aia, after x86_64's.
+static MSI_GRANTS: crate::sync::InterruptSafeMutualExclusionLock<
+    [Option<MsiGrant>; ROUTABLE_IDENTITIES as usize],
+> = crate::sync::InterruptSafeMutualExclusionLock::new(
+    crate::sync::rank::MSI_GRANTS,
+    [None; ROUTABLE_IDENTITIES as usize],
+);
 
 /// The route table's bound: an identity at or past it cannot be routed to a driver.
 ///
@@ -255,9 +273,11 @@ pub(crate) fn take_external_interrupts() {
     }
 }
 
-/// Reserve a vector a PCI function may deliver an MSI or MSI-X message on: the next free IMSIC
-/// identity above the APLIC's sources, at the next online hart's interrupt file, with the identity
-/// as the message data (RISC-V AIA, "MSI encoding"). `None` on a PLIC machine, where PCI functions
+/// Reserve a vector the PCI function whose requester id is `requester_id` may deliver an MSI or
+/// MSI-X message on: the first free IMSIC identity above the APLIC's sources, at the next online
+/// hart's interrupt file, with the identity as the message data (RISC-V AIA, "MSI encoding"). A
+/// function that already holds one is handed the same identity and message again.
+/// `None` on a PLIC machine, where PCI functions
 /// raise INTx onto PLIC inputs from `mmu::PCI_INTERRUPT_NUMBER_BASE` and `kernel/src/pci.rs` falls
 /// back to them, and once the identities run out.
 ///
@@ -266,29 +286,47 @@ pub(crate) fn take_external_interrupts() {
 /// the first free identity and names the file by the target hart. See
 /// nifeos/record:notes/riscv-port/traps.md.
 pub(crate) fn alloc_msi_vector(
-    _requester_id: u32,
+    requester_id: u32,
 ) -> Option<(u32, pci_configuration_space::MsiTarget)> {
+    if !is_aia() {
+        return None;
+    }
     let files = crate::memory::advanced_interrupt_architecture()?.interrupt_files;
-    let last = AIA_IDENTITIES
-        .load(Ordering::Relaxed)
-        .min(ROUTABLE_IDENTITIES - 1);
-    let identity = MSI_NEXT
-        .try_update(Ordering::Relaxed, Ordering::Relaxed, |n| {
-            (n <= last).then_some(n + 1)
-        })
-        .ok()?;
+    let first = APLIC_SOURCES.load(Ordering::Relaxed) as usize + 1;
+    // Identities run to the file's highest inclusive, and only those the route table holds.
+    let end = AIA_IDENTITIES.load(Ordering::Relaxed) as usize + 1;
+    let mut grants = MSI_GRANTS.lock();
+    let held = grants.iter().enumerate().find_map(|(identity, grant)| {
+        grant
+            .filter(|grant| grant.requester_id == requester_id)
+            .map(|grant| (identity as u32, grant.target))
+    });
+    if held.is_some() {
+        return held;
+    }
+    let (identity, slot) = grants
+        .iter_mut()
+        .enumerate()
+        .take(end)
+        .skip(first)
+        .find(|(_, grant)| grant.is_none())?;
     let hart = next_interrupt_hart();
     let Some(message_address) = files.message_physical_address(hart) else {
-        crate::println!("  msi: hart {hart} has no interrupt file; identity {identity} is lost");
+        drop(grants);
+        crate::println!(
+            "  msi: hart {hart} has no interrupt file; requester {requester_id:#06x} gets no vector"
+        );
         return None;
     };
-    Some((
-        identity,
-        pci_configuration_space::MsiTarget {
-            message_address,
-            data: identity,
-        },
-    ))
+    let target = pci_configuration_space::MsiTarget {
+        message_address,
+        data: identity as u32,
+    };
+    *slot = Some(MsiGrant {
+        requester_id,
+        target,
+    });
+    Some((identity as u32, target))
 }
 
 /// The PLIC context of the boot hart's S-mode, derived because OpenSBI elects the boot hart by
@@ -330,7 +368,6 @@ pub fn initialize() {
             }
             APLIC_SOURCES.store(aplic.sources, Ordering::Relaxed);
         }
-        MSI_NEXT.store(APLIC_SOURCES.load(Ordering::Relaxed) + 1, Ordering::Relaxed);
         // Last, so no path reads the AIA as chosen before the domain is up.
         AIA_IDENTITIES.store(identities, Ordering::Release);
     } else if let Some((plic_phys, _)) = crate::memory::plic_region() {
@@ -456,20 +493,27 @@ mod tests {
     /// **A message vector is above the wired sources, routable, and addressed to a hart's file.**
     /// A vector equal to a wired source would wake that source's driver for the function's
     /// message, one at or past the route table's bound would be dropped as spurious, and a message
-    /// written anywhere but an interrupt file's first word would be lost. Takes one identity, which
-    /// is never handed back.
+    /// written anywhere but an interrupt file's first word would be lost. A function brought up again
+    /// keeps its vector. Takes one identity for a requester no function has, never handed back.
     #[test_case]
     fn message_vectors_are_above_the_wired_sources_and_routable() {
+        // Past the 16 bits of a bus, device and function, so no function's vector is taken.
+        const NO_FUNCTION: u32 = 1 << 16;
         if !is_aia() {
             assert!(
-                alloc_msi_vector(0).is_none(),
+                alloc_msi_vector(NO_FUNCTION).is_none(),
                 "a PLIC machine has no vectors"
             );
             return;
         }
-        let Some((identity, target)) = alloc_msi_vector(0) else {
+        let Some((identity, target)) = alloc_msi_vector(NO_FUNCTION) else {
             crate::testing::skip!("the message identities are all taken");
         };
+        assert_eq!(
+            alloc_msi_vector(NO_FUNCTION),
+            Some((identity, target)),
+            "a function brought up again was handed another vector"
+        );
         assert!(
             identity > APLIC_SOURCES.load(Ordering::Relaxed),
             "vector {identity} is a wired source's number",

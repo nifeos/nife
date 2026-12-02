@@ -73,19 +73,22 @@ const UART_BASE: usize = crate::arch::mmu::phys_to_virt(UART_PHYS) as usize;
 #[cfg(target_arch = "x86_64")]
 const UART_BASE: usize = UART_PORT;
 
+// Locks that guard struct fields in this file:
+//     C    `CONSOLE`
+
 /// The screen half of the console, when the machine has one: a framebuffer this kernel was told
 /// about by whoever booted it, plus the cursor walking across it. Held inside [`KernelConsole`],
 /// so the UART lock serialises the screen too and the panic path has one lock to break.
 struct Screen {
     /// The cursor and the geometry. Holds no pixels; see the `screen_console` crate.
-    console: ScreenConsole,
+    console: ScreenConsole, // [C]
     /// Who paints it now. See [`Painter`].
-    painter: Painter,
+    painter: Painter, // [C]
     /// The framebuffer's address in the kernel's direct map, and its length in bytes. A raw
     /// address, turned into a slice for one write at a time, so no mutable borrow of device memory
     /// lives in a `static`.
-    pixels: usize,
-    len: usize,
+    pixels: usize, // [C]
+    len: usize, // [C]
 }
 
 /// Who paints the screen. Exactly one writer at a time: [`KernelConsole::write_str`] paints only
@@ -103,16 +106,16 @@ enum Painter {
 /// The kernel console: a UART and, where the machine has one, a screen. Both say the same thing,
 /// since the person at the bench and the gate reading the wire want the same line.
 struct KernelConsole {
-    uart: ConsoleUart,
-    screen: Option<Screen>,
+    uart: ConsoleUart,      // [C]
+    screen: Option<Screen>, // [C]
     /// What the screen says, one byte a cell, which a scroll redraws from so nothing reads the
     /// aperture back (see `screen_console::PixelSink`). Outside [`Screen`] because it is 36,000
     /// bytes: here it is laid down at compile time rather than built on the 64 KiB boot stack
     /// (`notes/stack.md`), at that cost on every architecture.
-    cells: Cells,
+    cells: Cells, // [C]
     /// The line being assembled for the kernel's ring (milestone 342 (the kernel and the
     /// `console` server drive one UART from two address spaces)): see [`crate::kernel_log`].
-    line: crate::kernel_log::Line,
+    line: crate::kernel_log::Line, // [C]
 }
 
 /// Write `s` to the UART and, while the kernel paints it, the screen.
@@ -198,7 +201,10 @@ pub(crate) fn print_summary() {
     crate::println!();
     match screen {
         Some((pixels, len)) => crate::println!(
-            "                  : and a screen, {len} bytes of framebuffer at {pixels:#018x}",
+            // The physical address: on x86_64 the virtual one is in the direct map, whose
+            // drawn base the kernel ring would hand to the log service.
+            "                  : and a screen, {len} bytes of framebuffer at physical {:#018x}",
+            crate::arch::mmu::virt_to_phys(pixels as u64),
         ),
         None => crate::println!("                  : no screen; this console is the UART alone"),
     }

@@ -21,7 +21,7 @@ pub(super) enum RendezvousFailure {
 /// `RETYPE_OBJECT` system call and the kernel's own [`create_rendezvous`]. Returns the name, or which
 /// limit refused it; a refusal spends nothing.
 ///
-/// Context: takes `IPC_TABLES`, and `MEMORY_REGION` beneath it.
+/// Takes `IPC_TABLES`, and `MEMORY_REGION` beneath it.
 pub(super) fn try_create_rendezvous_from(region: u64) -> Result<RendezvousId, RendezvousFailure> {
     let mut guard = IPC_TABLES.lock();
     let sched = guard.as_mut().ok_or(RendezvousFailure::RegistryFull)?;
@@ -79,7 +79,7 @@ pub fn create_rendezvous_from(region: u64) -> Result<RendezvousId, moho_abi::Err
 /// freed, so a test endpoint made here would cost the boot a page for good. A test carves from a
 /// region it owns with [`create_rendezvous_from`]. See nifeos/record:notes/scheduler/rendezvous.md.
 ///
-/// Context: takes `IPC_TABLES` (a new chunk is carved under it) and releases it before
+/// Takes `IPC_TABLES` (a new chunk is carved under it) and releases it before
 /// `try_create_rendezvous_from` takes it again.
 pub(crate) fn create_rendezvous() -> RendezvousId {
     loop {
@@ -152,7 +152,7 @@ pub(super) fn wide(m: [u64; 3], badge: u64) -> [u64; 5] {
 /// A stale `ep` sets the abort flag and an interrupt-carrying one the refusal flag, instead.
 /// See nifeos/record:notes/scheduler/rendezvous.md.
 ///
-/// Context: takes `IPC_TABLES`; may block.
+/// Takes `IPC_TABLES`; may block.
 #[inline(always)]
 pub fn ipc_send(ep: RendezvousId, msg: [u64; 3]) {
     ipc_send_badged(ep, msg, 0);
@@ -382,7 +382,7 @@ pub(super) fn call_meets_plain_receive(
 /// takes a capability), PROVISIONAL number), the sender-first half of [`call_meets_plain_receive`],
 /// and `set_ipc_aborted` drops the Reply in its `outgoing_capability`, the only copy.
 ///
-/// Context: caller holds `IPC_TABLES`; `rendezvous.receive` has already popped `sender`.
+/// The caller holds `IPC_TABLES`; `rendezvous.receive` has already popped `sender`.
 #[cold]
 #[inline(never)]
 pub(super) fn collected_without_serving(sched: &mut IpcTables, sender: ThreadId) {
@@ -405,7 +405,7 @@ pub(super) fn collected_without_serving(sched: &mut IpcTables, sender: ThreadId)
 /// thread gets it, and no ordinary message writes it, so a child cannot forge one. See
 /// nifeos/record:notes/scheduler/rendezvous.md.
 ///
-/// Context: caller holds `IPC_TABLES`.
+/// The caller holds `IPC_TABLES`.
 ///
 /// Name: provisional, milestone 105 (the two forks)'s lane, 2026-10-05 (UTC). An alternative, `deliver_fault_label`, was suggested
 /// to match its siblings `deliver_death` and `deliver_capability`.
@@ -722,7 +722,7 @@ pub fn ipc_call(ep: RendezvousId, msg: [u64; 2]) -> [u64; 3] {
 /// [`inter_process_communication_receive_capability`] in word 3; a plain [`ipc_call`] passes 0. A separate name, so the many
 /// `ipc_call(ep, msg)` sites and the fastpath's shape are unchanged.
 ///
-/// Context: takes `IPC_TABLES`, and the server's capability-table lock beneath it. Blocks until
+/// Takes `IPC_TABLES`, and the server's capability-table lock beneath it. Blocks until
 /// replied, unless the call is refused or aborted.
 // In the pinned hot section: milestone 796 (pin the hot trap path's placement).
 #[cfg_attr(
@@ -815,7 +815,7 @@ pub fn ipc_call_badged(ep: RendezvousId, msg: [u64; 2], badge: u64) -> [u64; 3] 
 /// [`ipc_call`], reached by invoking the one-shot Reply capability, which carries the caller's `tid`.
 /// A `caller` that is gone, or is not parked awaiting a reply, gets nothing.
 ///
-/// Context: takes `IPC_TABLES`.
+/// Takes `IPC_TABLES`.
 // In the pinned hot section: milestone 796 (pin the hot trap path's placement).
 #[cfg_attr(target_os = "none", unsafe(link_section = ".text.hot.sched.ipc_reply"))]
 pub fn ipc_reply(caller: ThreadId, msg: [u64; 2]) {
@@ -849,7 +849,7 @@ pub fn ipc_reply(caller: ThreadId, msg: [u64; 2]) {
 /// waiting. `Ok(true)`: the copy is in the caller's table. `Ok(false)`: the caller was not awaiting
 /// a reply, or its full table got the words and `NO_CAPABILITY`. Out of line, off the `REPLY` round trip.
 ///
-/// Context: takes `IPC_TABLES`, and capability-table locks beneath it.
+/// Takes `IPC_TABLES`, and capability-table locks beneath it.
 #[inline(never)]
 pub(crate) fn ipc_reply_capability(
     caller: ThreadId,
@@ -899,7 +899,7 @@ pub(crate) fn ipc_reply_capability(
 /// Run by [`strand_reply_caller`] before it wakes a caller, and by [`finish_blocked_resident`] on
 /// a caller it ends. O(threads x slots), on teardown paths only. See nifeos/record:notes/scheduler/rendezvous.md.
 ///
-/// Context: caller holds `IPC_TABLES`; takes each capability table's lock beneath it.
+/// Runs with `IPC_TABLES` held and takes each capability table's lock beneath it.
 pub(super) fn delete_reply_capabilities_naming(sched: &mut IpcTables, caller: ThreadId) {
     let target = crate::capability_object::Object::Reply(caller);
     for (t, table) in sched.threads.iter_mut_with_capabilities() {
@@ -920,7 +920,7 @@ pub(super) fn delete_reply_capabilities_naming(sched: &mut IpcTables, caller: Th
 /// returns whether this did anything. `#[cold]` because every caller is a teardown, one of them
 /// the top of [`schedule`]. See nifeos/record:notes/scheduler/rendezvous.md and nifeos/record:notes/blocked-thread-teardown.md.
 ///
-/// Context: caller holds `IPC_TABLES`; takes capability-table locks beneath it.
+/// Runs with `IPC_TABLES` held and takes capability-table locks beneath it.
 #[cold]
 #[inline(never)]
 pub(super) fn strand_reply_caller(sched: &mut IpcTables, caller: ThreadId) -> bool {
@@ -946,7 +946,7 @@ pub(super) fn strand_reply_caller(sched: &mut IpcTables, caller: ThreadId) -> bo
 /// Reads the table once into an array of [`crate::capability_object::CAPABILITY_TABLE_SLOTS`] victims in this
 /// `#[inline(never)]` frame, then acts. See nifeos/record:notes/scheduler/rendezvous.md.
 ///
-/// Context: caller holds `IPC_TABLES`; takes capability-table locks beneath it.
+/// Runs with `IPC_TABLES` held and takes capability-table locks beneath it.
 #[cold]
 #[inline(never)]
 pub(super) fn strand_callers_of(sched: &mut IpcTables, tid: ThreadId) {
@@ -983,7 +983,7 @@ pub(super) fn strand_callers_of(sched: &mut IpcTables, tid: ThreadId) {
 /// not on `wait_on`, which a wake deferred behind `on_cpu` leaves in place. See
 /// nifeos/record:notes/scheduler/rendezvous.md.
 ///
-/// Context: caller holds `IPC_TABLES`; takes capability-table locks beneath it.
+/// Runs with `IPC_TABLES` held and takes capability-table locks beneath it.
 #[cold]
 #[inline(never)]
 pub(super) fn strand_callers_awaiting(sched: &mut IpcTables, ep: RendezvousId) {

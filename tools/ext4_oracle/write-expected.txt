@@ -1,48 +1,64 @@
 create	default-4k	4096	applied	clean	equal
 create	default-4k	512	applied	clean	equal
 create	default-1k	512	applied	clean	equal
+create	large-4k	4096	applied	clean	equal
 overwrite	default-4k	4096	applied	clean	equal
 overwrite	default-4k	512	applied	clean	equal
 overwrite	default-1k	512	applied	clean	equal
+overwrite	large-4k	4096	applied	clean	equal
 append	default-4k	4096	applied	clean	equal
 append	default-4k	512	applied	clean	equal
 append	default-1k	512	applied	clean	equal
+append	large-4k	4096	applied	clean	equal
 truncate	default-4k	4096	applied	clean	equal
 truncate	default-4k	512	applied	clean	equal
 truncate	default-1k	512	applied	clean	equal
+truncate	large-4k	4096	applied	clean	equal
 rename	default-4k	4096	applied	clean	equal
 rename	default-4k	512	applied	clean	equal
 rename	default-1k	512	applied	clean	equal
+rename	large-4k	4096	applied	clean	equal
 unlink	default-4k	4096	applied	clean	equal
 unlink	default-4k	512	applied	clean	equal
 unlink	default-1k	512	applied	clean	equal
+unlink	large-4k	4096	applied	clean	equal
 mkdir-rmdir	default-4k	4096	applied	clean	equal
 mkdir-rmdir	default-4k	512	applied	clean	equal
 mkdir-rmdir	default-1k	512	applied	clean	equal
+mkdir-rmdir	large-4k	4096	applied	clean	equal
 links	default-4k	4096	applied	clean	equal
 links	default-4k	512	applied	clean	equal
 links	default-1k	512	applied	clean	equal
+links	large-4k	4096	applied	clean	equal
 inode-bitmap-padding	default-4k	4096	applied	clean	equal
 inode-bitmap-padding	default-4k	512	applied	clean	equal
 inode-bitmap-padding	default-1k	512	applied	clean	equal
+inode-bitmap-padding	large-4k	4096	applied	clean	equal
 htree-growth	default-4k	4096	applied	clean	equal
 htree-growth	default-4k	512	applied	clean	equal
 htree-growth	default-1k	512	applied	clean	equal
+htree-growth	large-4k	4096	applied	clean	equal
 directory-past-inline-extents	default-4k	4096	applied	exit0:Inode 3070 extent tree (at level 1) could be narrower.  Optimize? no	equal
 directory-past-inline-extents	default-4k	512	applied	exit0:Inode 3070 extent tree (at level 1) could be narrower.  Optimize? no	equal
 directory-past-inline-extents	default-1k	512	applied	exit0:Inode 3070 extent tree (at level 1) could be narrower.  Optimize? no	equal
+directory-past-inline-extents	large-4k	4096	applied	exit0:Inode 3070 extent tree (at level 1) could be narrower.  Optimize? no	equal
 truncate-depth-2-to-zero	default-4k	4096	applied	clean	equal
 truncate-depth-2-to-zero	default-4k	512	applied	clean	equal
 truncate-depth-2-to-zero	default-1k	512	applied	clean	equal
+truncate-depth-2-to-zero	large-4k	4096	applied	clean	equal
 truncate-depth-2-inside-a-block	default-4k	4096	applied	exit0:Inode 3070 extent tree (at level 1) could be shorter.  Optimize? no	equal
 truncate-depth-2-inside-a-block	default-4k	512	applied	exit0:Inode 3070 extent tree (at level 1) could be shorter.  Optimize? no	equal
 truncate-depth-2-inside-a-block	default-1k	512	applied	exit0:Inode 3070 extent tree (at level 1) could be shorter.  Optimize? no	equal
+truncate-depth-2-inside-a-block	large-4k	4096	applied	exit0:Inode 3070 extent tree (at level 1) could be shorter.  Optimize? no	equal
 truncate-linux-depth-2	default-4k	4096	applied	clean	equal
 truncate-linux-depth-2	default-4k	512	applied	clean	equal
 truncate-linux-depth-2	default-1k	512	applied	clean	equal
+truncate-linux-depth-2	large-4k	4096	applied	clean	equal
 extended-attributes	default-4k	4096	applied	clean	equal
 extended-attributes	default-4k	512	applied	clean	equal
 extended-attributes	default-1k	512	applied	clean	equal
+extended-attributes	large-4k	4096	applied	clean	equal
 sync-between	default-4k	4096	applied	clean	equal
 sync-between	default-4k	512	applied	clean	equal
 sync-between	default-1k	512	applied	clean	equal
+sync-between	large-4k	4096	applied	clean	equal

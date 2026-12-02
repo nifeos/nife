@@ -16,13 +16,6 @@ pub(crate) fn std_exerciser_elf(triple: &str) -> PathBuf {
     ))
 }
 
-/// **`std_echo`**, the second binary of the same workspace (milestone 205 (how a foreign program is
-/// told what to do)): built by the same `cargo xtask std-exerciser`, and put on the disk to be run
-/// by path.
-pub(crate) fn std_echo_elf(triple: &str) -> PathBuf {
-    workspace_root().join(format!("std_exerciser/target/{triple}/release/std_echo"))
-}
-
 /// **`std_threads`**, milestone 812 (`std::thread::spawn` runs real threads in one address
 /// space)'s exit test as an ordinary `std` program: built by the same `cargo xtask std-exerciser`
 /// and packed into each archive beside `std_exerciser`.
@@ -42,12 +35,6 @@ pub(crate) fn std_heap_contention_elf(triple: &str) -> PathBuf {
 /// packed beside `std_threads`.
 pub(crate) fn std_rayon_elf(triple: &str) -> PathBuf {
     workspace_root().join(format!("std_exerciser/target/{triple}/release/std_rayon"))
-}
-
-/// **`std_grep`**, the workspace's third binary (milestone 205's designation half), put on the disk
-/// to be run by path.
-pub(crate) fn std_grep_elf(triple: &str) -> PathBuf {
-    workspace_root().join(format!("std_exerciser/target/{triple}/release/std_grep"))
 }
 
 /// **`std_resolve`**, the same workspace's fourth binary (milestone 801 (packages over the

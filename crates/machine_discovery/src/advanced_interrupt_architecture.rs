@@ -198,7 +198,7 @@ fn hart_controllers(device_tree: &DeviceTreeBlob<'_>) -> [Option<(u32, u64)>; MA
     let hart_id_cells = cpus.property(b"#address-cells").and_then(cell).unwrap_or(1);
     let mut n = 0;
     for cpu in cpus.children() {
-        if !cpu.name().starts_with(b"cpu@") || n == MAXIMUM_HARTS {
+        if !cpu.name().starts_with(b"cpu@") {
             continue;
         }
         let Some(register) = cpu.property(b"reg") else {
@@ -206,9 +206,7 @@ fn hart_controllers(device_tree: &DeviceTreeBlob<'_>) -> [Option<(u32, u64)>; MA
         };
         let hart = match hart_id_cells {
             1 => cell(register).map(u64::from),
-            2 if register.len() >= 8 => Some(u64::from_be_bytes(
-                register[..8].try_into().unwrap_or([0; 8]),
-            )),
+            2 => register.first_chunk().map(|id| u64::from_be_bytes(*id)),
             _ => None,
         };
         let Some(hart) = hart else {
@@ -218,11 +216,12 @@ fn hart_controllers(device_tree: &DeviceTreeBlob<'_>) -> [Option<(u32, u64)>; MA
             let is_hart_controller = controller
                 .property(b"compatible")
                 .is_some_and(|c| lists(c, b"riscv,cpu-intc"));
-            if let (true, Some(phandle)) = (
+            if let (true, Some(phandle), Some(slot)) = (
                 is_hart_controller,
                 controller.property(b"phandle").and_then(cell),
+                out.get_mut(n),
             ) {
-                out[n] = Some((phandle, hart));
+                *slot = Some((phandle, hart));
                 n += 1;
             }
         }
@@ -298,9 +297,11 @@ pub fn discover(
             .iter()
             .flatten()
             .find(|(phandle, _)| *phandle == hart_controller)
-            .map(|&(_, hart)| hart as usize);
-        if let Some(hart) = hart.filter(|&h| h < MAXIMUM_HARTS) {
-            files.index[hart] = Some(index as u16);
+            .and_then(|&(_, hart)| usize::try_from(hart).ok());
+        if let Some(hart) = hart
+            && let Some(slot) = files.index.get_mut(hart)
+        {
+            *slot = Some(index as u16);
             if files.message_physical_address(hart).is_none() {
                 return Err(Refusal::FileOutsideRegion { hart });
             }
