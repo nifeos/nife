@@ -95,8 +95,9 @@ usage: script/claim <branch-name> (--debt-paydown | --new-work) [--worktree <dir
                      origin names (helpers/queue_conflicts.py repository), which a non-GitHub
                      origin refuses. Another repository gets no `nife.fleet` opt-in and no
                      milestone-number check (milestone numbers are nife's); a checkout of this
-                     repository (a worktree or symlink of it, sharing its .git) is not another repository; a separate
-                     clone is. Another repository still gets the stash block and the lane root's
+                     repository is not another repository: a worktree or symlink of it (sharing its .git), or a
+                     separate clone whose origin names the same GitHub repository (its lanes go
+                     beside that clone, and the opt-in is set there). A clone with another origin is. Another repository still gets the stash block and the lane root's
                      .cargo/config.toml.
   --debt-paydown    the work repairs, cleans up, fixes a record or brings the tree up to a
                      standard it already has (nifeos/record:notes/debt-paydown.md); the draft gets the
@@ -237,7 +238,11 @@ if [ -n "$repo_dir" ]; then
         # this repository's lane, not a foreign one: nife's rules apply. The origin of this
         # checkout may be absent (a fixture); then nothing matches and the clone stays foreign.
         own_repo="$(unset GH_REPO; python3 "$repo_root/helpers/queue_conflicts.py" repository --repo-dir "$repo_root" 2>/dev/null || true)"
-        if [ -n "$own_repo" ] && [ "$target_repo" = "$own_repo" ]; then
+        # GitHub names are case-insensitive, so the comparison is too.
+        lower_target="$(printf '%s' "$target_repo" | tr '[:upper:]' '[:lower:]')"
+        lower_own="$(printf '%s' "$own_repo" | tr '[:upper:]' '[:lower:]')"
+        if [ -n "$own_repo" ] && [ "$lower_target" = "$lower_own" ]; then
+            own_repo_known="$own_repo"
             target_repo=""
         fi
     fi
@@ -262,7 +267,7 @@ milestone/[0-9]*-*)
   if [ -z "$target_repo" ]; then
     claim_n="${branch#milestone/}"
     claim_n="$(expr "${claim_n%%-*}" + 0)"
-    if open_prs="$(gh pr list --state open --limit 300 --json number,headRefName,title \
+    if open_prs="$(gh pr list ${own_repo_known:+--repo "$own_repo_known"} --state open --limit 300 --json number,headRefName,title \
             --jq '.[] | "\(.number)\t\(.headRefName)\t\(.title)"' 2>/dev/null)"; then
         holders="$(printf '%s\n' "$open_prs" | awk -F '\t' -v n="$claim_n" -v self="$branch" '
             $2 == self { next }
@@ -369,9 +374,9 @@ fi
 # fleet tooling), provisional), so that a stranger's push asks GitHub nothing. A machine that cuts
 # lanes is a fleet machine, and this is the one command every lane's cut goes through, so the
 # opt-in is set here. It lives in the shared .git's config, which every worktree reads.
-if [ -z "$target_repo" ] && [ "$(git -C "$repo_root" config --bool nife.fleet 2>/dev/null)" != true ]; then
+if [ -z "$target_repo" ] && [ "$(git -C "$target" config --bool nife.fleet 2>/dev/null)" != true ]; then
     echo "==> opting this clone in to the fleet's pre-push checks (git config nife.fleet true)"
-    git -C "$repo_root" config nife.fleet true
+    git -C "$target" config nife.fleet true
 fi
 # The same machine shares one stash stack across every lane, so `git stash` is blocked here for all
 # of them (milestone 118 (CLAUDE.md has a budget)'s budget rule 3; helpers/stash-block.sh). An existing stash leaves it

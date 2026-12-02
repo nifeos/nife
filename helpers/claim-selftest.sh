@@ -115,11 +115,19 @@ rm -f "$work/called"
 # A separate clone of this repository (its own .git, the same origin) is not foreign either: nife's
 # milestone check runs for it. A clone with another origin stays foreign (the record run above).
 own_url="$("$real_git" -C "$root" remote get-url origin 2>/dev/null || true)"
-if [ -n "$own_url" ]; then
+# Only where this checkout's origin names a GitHub repository (a mirror or a path origin has no
+# repository to match against, and such a clone stays foreign).
+if [ -n "$own_url" ] && (unset GH_REPO; python3 "$root/helpers/queue_conflicts.py" repository --repo-dir "$root" >/dev/null 2>&1); then
     mkdir -p "$work/sep/clone" && "$real_git" -C "$work/sep/clone" init -q &&
         "$real_git" -C "$work/sep/clone" remote add origin "$own_url"
     sh "$claim" milestone/9999-claim-selftest --new-work --repo-dir "$work/sep/clone" >/dev/null 2>&1 || true
     grep -q '^gh pr list' "$work/called" 2>/dev/null || fail "--repo-dir: a separate clone of this repository was treated as another"
+    rm -f "$work/called"
+    # The same repository under another spelling of its name (GitHub ignores case) matches too.
+    upper_url="$(printf '%s' "$own_url" | sed 's/nifeos/NifeOS/; s/nife\.git/Nife.git/; s/nife$/Nife/')"
+    "$real_git" -C "$work/sep/clone" remote set-url origin "$upper_url"
+    sh "$claim" milestone/9999-claim-selftest --new-work --repo-dir "$work/sep/clone" >/dev/null 2>&1 || true
+    grep -q '^gh pr list' "$work/called" 2>/dev/null || fail "--repo-dir: a clone whose origin differs only in case was treated as another"
     rm -f "$work/called"
 fi
 # A bare --issue N with --repo-dir asks about the target repository's issue (the stub gh answers
