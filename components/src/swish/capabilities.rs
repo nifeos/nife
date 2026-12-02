@@ -277,7 +277,13 @@ pub(super) fn with_live_table<R>(nav: &Nav, f: impl FnOnce(&str, u32) -> Option<
             .and_then(installed_programs::parse_current)?;
         let mut name = [0u8; 10];
         let generation = installed_programs::generation_name(number, &mut name);
-        let h = nav.name_call_in(t, file_system::OPEN, act, generation.as_bytes(), 0);
+        let h = nav.name_call_in(
+            t,
+            file_system::Operation::OPEN,
+            act,
+            generation.as_bytes(),
+            0,
+        );
         if h < 0 {
             return None;
         }
@@ -328,7 +334,8 @@ fn read_generation<R>(
 ) -> Option<R> {
     let size = call(
         t.slot,
-        file_system::request(file_system::FSTAT, handle, 0),
+        file_system::request(file_system::Operation::FSTAT, handle, 0)
+            .expect("a request the contract packs"),
         0,
     )
     .0 as i64;
@@ -371,7 +378,8 @@ fn read_generation<R>(
                 let want = (size - done).min(PAGE);
                 let n = call(
                     t.slot,
-                    file_system::request(file_system::READ, handle, want),
+                    file_system::request(file_system::Operation::READ, handle, want)
+                        .expect("a request the contract packs"),
                     done,
                 )
                 .0 as i64;

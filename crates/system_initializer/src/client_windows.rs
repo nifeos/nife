@@ -629,7 +629,8 @@ impl FsCalls {
     fn read_whole(&self, handle: u64, at: Carving) -> Result<ReadGeneration, ()> {
         let size = call(
             self.ep,
-            fs_operation::request(fs_operation::FSTAT, handle, 0),
+            fs_operation::request(fs_operation::Operation::FSTAT, handle, 0)
+                .expect("a request the contract packs"),
             0,
         )
         .0 as i64;
@@ -644,7 +645,8 @@ impl FsCalls {
             let want = (len - done).min(PAGE_BYTES);
             let n = call(
                 self.ep,
-                fs_operation::request(fs_operation::READ, handle, want as u64),
+                fs_operation::request(fs_operation::Operation::READ, handle, want as u64)
+                    .expect("a request the contract packs"),
                 done as u64,
             )
             .0 as i64;
