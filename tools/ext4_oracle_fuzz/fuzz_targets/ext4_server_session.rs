@@ -105,9 +105,8 @@ const ATTRIBUTES: &[&[u8]] = &[
     b"user.\0",
 ];
 
-/// The verbs a session draws from: every code the contract defines, mutating ones included, and
-/// a few it does not.
-const CODES: &[u64] = &[
+/// The verbs a session draws from: every code the contract defines, mutating ones included.
+const DEFINED_CODES: &[file_system::Operation] = &[
     file_system::Operation::OPEN,
     file_system::Operation::READ,
     file_system::Operation::WRITE,
@@ -131,19 +130,14 @@ const CODES: &[u64] = &[
     file_system::Operation::SET_MODIFICATION_TIME,
     file_system::Operation::SET_MODIFICATION_TIME_AT_UNIX_SECONDS,
     file_system::Operation::NARROW,
-    64,
-    65,
-    66,
-    0,
-    24,
-    63,
-    67,
-    0xff,
 ];
+
+/// The codes outside [`DEFINED_CODES`] a session also draws from.
+const OTHER_CODES: &[u8] = &[64, 65, 66, 0, 24, 63, 67, 0xff];
 
 /// Whether the name a verb carries is a path the walk resolves (as opposed to an attribute
 /// name, or no name).
-fn takes_path(code: u64) -> bool {
+fn takes_path(code: file_system::Operation) -> bool {
     matches!(
         code,
         file_system::Operation::OPEN
@@ -181,7 +175,7 @@ fn step_rights(u: &mut Unstructured) -> Result<u64> {
 
 /// One request as drawn: its verb, handle, name, second word and length.
 struct Drawn {
-    code: u64,
+    code: file_system::Operation,
     handle: u64,
     name: Vec<u8>,
     w1: u64,
@@ -189,7 +183,11 @@ struct Drawn {
 }
 
 fn draw(u: &mut Unstructured, held: &BTreeSet<u64>) -> Result<Drawn> {
-    let code = *u.choose(CODES)?;
+    let drawn = u.choose_index(DEFINED_CODES.len() + OTHER_CODES.len())?;
+    let code = match DEFINED_CODES.get(drawn) {
+        Some(code) => *code,
+        None => OTHER_CODES[drawn - DEFINED_CODES.len()].into(),
+    };
     let handle = match u.int_in_range(0..=5)? {
         0 | 1 => file_system::ROOT,
         2..=4 if !held.is_empty() => *held.iter().nth(u.choose_index(held.len())?).unwrap(),
@@ -227,7 +225,7 @@ fn draw(u: &mut Unstructured, held: &BTreeSet<u64>) -> Result<Drawn> {
 
 /// Rules 1 and 2 for a request whose answer they settle: whether the request is done with.
 fn refused_as_it_must_be(
-    code: u64,
+    code: file_system::Operation,
     handle: u64,
     answer: Reply,
     r0: i64,
@@ -239,15 +237,15 @@ fn refused_as_it_must_be(
             assert_eq!(
                 answer,
                 Err(directory::EROFS),
-                "mutating verb {code} answered {r0}"
+                "mutating verb {code:?} answered {r0}"
             );
             return true;
         }
-        Some(_) if matches!(code, 64..=66) => {
+        Some(_) if matches!(u8::from(code), 64..=66) => {
             assert_eq!(
                 answer,
                 Err(directory::EINVAL),
-                "binding verb {code} answered {r0}"
+                "binding verb {code:?} answered {r0}"
             );
             return true;
         }
@@ -255,7 +253,7 @@ fn refused_as_it_must_be(
             assert_eq!(
                 answer,
                 Err(directory::EINVAL),
-                "unknown code {code} answered {r0}"
+                "unknown code {code:?} answered {r0}"
             );
             return true;
         }
@@ -274,7 +272,7 @@ fn refused_as_it_must_be(
     if handle != file_system::ROOT && !held.contains(&handle) {
         assert!(
             answer.is_err(),
-            "verb {code} on handle {handle}, never minted, answered {r0}"
+            "verb {code:?} on handle {handle}, never minted, answered {r0}"
         );
         return true;
     }
@@ -318,7 +316,7 @@ fn session(u: &mut Unstructured) -> Result<()> {
                     && !name
                         .split(|&b| b == b'/')
                         .any(|c| c == extended_attribute::STORE_DIRECTORY.as_bytes()),
-                "verb {code} succeeded through path {name:?}"
+                "verb {code:?} succeeded through path {name:?}"
             );
         }
 
@@ -361,7 +359,7 @@ fn session(u: &mut Unstructured) -> Result<()> {
             | file_system::Operation::GET_VOLUME_STATISTICS => {
                 assert!(
                     value as usize <= PAGE,
-                    "verb {code} filled {value} bytes of a page"
+                    "verb {code:?} filled {value} bytes of a page"
                 );
             }
             file_system::Operation::GETXATTR => {

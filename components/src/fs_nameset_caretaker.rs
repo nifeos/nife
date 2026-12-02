@@ -145,6 +145,42 @@ fn name_at(off: usize, len: usize, buf: &mut [u8; grant::MAXIMUM_NAME_BYTES]) ->
     len
 }
 
+/// Forward one verb to the file system server and answer `(result, second reply word)`: the
+/// second word is `OPEN`'s file size and 0 for every other verb. A handle the server mints is
+/// installed in `table`, and closed again when the table is full.
+fn forward_one(
+    table: &mut Table,
+    v: verb::Verb,
+    code: file_system::Operation,
+    server_handle: u64,
+    n: u64,
+    second: u64,
+) -> (i64, u64) {
+    let (r0, r1) = call(
+        FS,
+        file_system::request(code, server_handle, n).expect("a request the contract packs"),
+        second,
+    );
+    let r = r0 as i64;
+    let size = if code == file_system::Operation::OPEN {
+        r1
+    } else {
+        0
+    };
+    if !v.mints_handle() || r < 0 {
+        return (r, size);
+    }
+    if let Some(client) = table.install(r as u64) {
+        return (client as i64, size);
+    }
+    forward(
+        file_system::request(file_system::Operation::CLOSE, r as u64, 0)
+            .expect("a request the contract packs"),
+        0,
+    );
+    (error::word(EMFILE), size)
+}
+
 /// Serve [`CLIENT`] forever: `fs_subtree_caretaker`'s dispatch, plus one question asked in one
 /// place, whether a name in the granted directory `dir` is in `set`.
 ///
@@ -264,30 +300,9 @@ fn serve(dir: u64, set: &[u8]) -> ! {
             // word only for the verbs that read it.
             let n = if v.carries_len() { len as u64 } else { 0 };
             let second = if v.carries_second_word() { w1 } else { 0 };
-            let (r0, r1) = call(
-                FS,
-                file_system::request(code, server_handle, n).expect("a request the contract packs"),
-                second,
-            );
-            let r = r0 as i64;
-            if code == file_system::Operation::OPEN {
-                size = r1;
-            }
-            if !v.mints_handle() || r < 0 {
-                r
-            } else {
-                match table.install(r as u64) {
-                    Some(client) => client as i64,
-                    None => {
-                        forward(
-                            file_system::request(file_system::Operation::CLOSE, r as u64, 0)
-                                .expect("a request the contract packs"),
-                            0,
-                        );
-                        error::word(EMFILE)
-                    }
-                }
-            }
+            let (answer, word) = forward_one(&mut table, v, code, server_handle, n, second);
+            size = word;
+            answer
         };
         reply(reply_slot, r, size);
     }

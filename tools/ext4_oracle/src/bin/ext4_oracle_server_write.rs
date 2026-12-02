@@ -121,7 +121,13 @@ struct Client {
 
 impl Client {
     /// Send one request; an errno when the first reply word is negative.
-    fn call(&mut self, op: u64, handle: u64, len: usize, w1: u64) -> Result<u64, ErrorNumber> {
+    fn call(
+        &mut self,
+        op: file_system::Operation,
+        handle: u64,
+        len: usize,
+        w1: u64,
+    ) -> Result<u64, ErrorNumber> {
         let w0 =
             file_system::request(op, handle, len as u64).expect("a request the contract packs");
         let (r0, _) = self.server.handle(0, w0, w1, &mut self.window);
@@ -132,7 +138,13 @@ impl Client {
         }
     }
 
-    fn named(&mut self, op: u64, handle: u64, name: &[u8], w1: u64) -> Result<u64, ErrorNumber> {
+    fn named(
+        &mut self,
+        op: file_system::Operation,
+        handle: u64,
+        name: &[u8],
+        w1: u64,
+    ) -> Result<u64, ErrorNumber> {
         self.window[..name.len()].copy_from_slice(name);
         self.call(op, handle, name.len(), w1)
     }

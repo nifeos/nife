@@ -8,6 +8,9 @@ use super::*;
 /// generation this writes replaces the whole table, which no test here needs more of.
 pub fn install_for_test(program: &str, name: &str, version: &str, bytes: &[u8]) {
     use file_system_contract::{PAGE_BYTES, directory, file_system};
+    let first_word = |operation, handle, count| {
+        file_system::request(operation, handle, count).expect("a request the contract packs")
+    };
     let (fs_ep, fs_page_frame) = root_directory(
         blk_server_image(),
         crate::user::program("redoxfs_server").expect("no redoxfs_server in the initial ramdisk"),
@@ -20,11 +23,7 @@ pub fn install_for_test(program: &str, name: &str, version: &str, bytes: &[u8]) 
     let call = |w: [u64; 2]| crate::sched::ipc_call(fs_ep, w)[0] as i64;
     let named = |page: &mut [u8], verb: file_system::Operation, at: u64, name: &str, w1: u64| {
         page[..name.len()].copy_from_slice(name.as_bytes());
-        call([
-            file_system::request(verb, at, name.len() as u64)
-                .expect("a request the contract packs"),
-            w1,
-        ])
+        call([first_word(verb, at, name.len() as u64), w1])
     };
     // A directory under `at`, made if it is not there.
     let dir = |page: &mut [u8], at: u64, name: &str| {
@@ -57,39 +56,26 @@ pub fn install_for_test(program: &str, name: &str, version: &str, bytes: &[u8]) 
         assert!(h >= 0, "could not open or create {file} ({h})");
         let h = h as u64;
         assert_eq!(
-            call([
-                file_system::request(file_system::Operation::TRUNCATE, h, 0)
-                    .expect("a request the contract packs"),
-                0
-            ]),
+            call([first_word(file_system::Operation::TRUNCATE, h, 0), 0]),
             0,
             "could not truncate {file}"
         );
         for (k, chunk) in contents.chunks(PAGE_BYTES).enumerate() {
             page[..chunk.len()].copy_from_slice(chunk);
             let wrote = call([
-                file_system::request(file_system::Operation::WRITE, h, chunk.len() as u64)
-                    .expect("a request the contract packs"),
+                first_word(file_system::Operation::WRITE, h, chunk.len() as u64),
                 (k * PAGE_BYTES) as u64,
             ]);
             assert_eq!(wrote, chunk.len() as i64, "short write of {file}");
         }
-        call([
-            file_system::request(file_system::Operation::CLOSE, h, 0)
-                .expect("a request the contract packs"),
-            0,
-        ]);
+        call([first_word(file_system::Operation::CLOSE, h, 0), 0]);
     };
     let packages = dir(page, file_system::ROOT, installed_programs::PACKAGES);
     let n = dir(page, packages, name);
     let v = dir(page, n, version);
     put(page, v, program, bytes);
     for h in [v, n, packages] {
-        call([
-            file_system::request(file_system::Operation::CLOSE, h, 0)
-                .expect("a request the contract packs"),
-            0,
-        ]);
+        call([first_word(file_system::Operation::CLOSE, h, 0), 0]);
     }
 
     // The row and its pointer: the bytes' path is its package and version columns, and its
@@ -121,9 +107,5 @@ pub fn install_for_test(program: &str, name: &str, version: &str, bytes: &[u8]) 
         installed_programs::CURRENT,
         &current[..current_len],
     );
-    call([
-        file_system::request(file_system::Operation::CLOSE, activation, 0)
-            .expect("a request the contract packs"),
-        0,
-    ]);
+    call([first_word(file_system::Operation::CLOSE, activation, 0), 0]);
 }

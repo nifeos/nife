@@ -322,6 +322,37 @@ fn rename_refuses_a_refused_name_in_either_operand_and_changes_nothing() {
     );
 }
 
+/// RENAME between directories refuses the store name in either operand, from the handle `sub`.
+fn rename_refuses_the_store_name(srv: &mut Server<DiskMemory>, window: &mut [u8], sub: u32) {
+    use file_system_contract::extended_attribute::STORE_DIRECTORY;
+
+    let sub_rename = |srv: &mut Server<DiskMemory>, window: &mut [u8], src: &[u8], dst: &[u8]| {
+        window[..src.len()].copy_from_slice(src);
+        window[src.len()..src.len() + dst.len()].copy_from_slice(dst);
+        let w1 = file_system::rename_destination(file_system::ROOT, dst.len() as u64)
+            .expect("a request the contract packs");
+        srv.handle(
+            0,
+            file_system::request(file_system::Operation::RENAME, sub as u64, src.len() as u64)
+                .expect("a request the contract packs"),
+            w1,
+            window,
+            &mut NoEdges,
+        )
+        .0
+    };
+    assert_eq!(
+        sub_rename(srv, window, b"inner", STORE_DIRECTORY.as_bytes()),
+        -(EINVAL as i64),
+        "RENAME took the store name as a destination from a subdirectory",
+    );
+    assert_eq!(
+        sub_rename(srv, window, STORE_DIRECTORY.as_bytes(), b"anywhere"),
+        -(EINVAL as i64),
+        "RENAME took the store name as a source from a subdirectory",
+    );
+}
+
 /// **The reserved store name is refused at every depth, by every name-taking verb, and listed in no
 /// directory.** The root-level arms above drive `handle` with the name under the root; this one
 /// drives each verb from a subdirectory handle, drives the path-taking verbs (`OPEN`, `OPENDIR`)
@@ -391,37 +422,7 @@ fn the_store_name_is_refused_at_every_depth_and_listed_nowhere() {
         }
     }
 
-    // RENAME between directories, the store name in either operand.
-    let sub_rename = |srv: &mut Server<DiskMemory>, window: &mut [u8], src: &[u8], dst: &[u8]| {
-        window[..src.len()].copy_from_slice(src);
-        window[src.len()..src.len() + dst.len()].copy_from_slice(dst);
-        let w1 = file_system::rename_destination(file_system::ROOT, dst.len() as u64)
-            .expect("a request the contract packs");
-        srv.handle(
-            0,
-            file_system::request(file_system::Operation::RENAME, sub as u64, src.len() as u64)
-                .expect("a request the contract packs"),
-            w1,
-            window,
-            &mut NoEdges,
-        )
-        .0
-    };
-    assert_eq!(
-        sub_rename(&mut srv, &mut window, b"inner", STORE_DIRECTORY.as_bytes()),
-        -(EINVAL as i64),
-        "RENAME took the store name as a destination from a subdirectory",
-    );
-    assert_eq!(
-        sub_rename(
-            &mut srv,
-            &mut window,
-            STORE_DIRECTORY.as_bytes(),
-            b"anywhere"
-        ),
-        -(EINVAL as i64),
-        "RENAME took the store name as a source from a subdirectory",
-    );
+    rename_refuses_the_store_name(&mut srv, &mut window, sub);
 
     // A node with that name in the subdirectory, made under the server, is not listed.
     srv.fs

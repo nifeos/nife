@@ -46,7 +46,14 @@ struct Client {
 type Reply = core::result::Result<u64, i32>;
 
 impl Client {
-    fn call(&mut self, code: u64, handle: u64, name: &[u8], len: u64, w1: u64) -> (Reply, u64) {
+    fn call(
+        &mut self,
+        code: file_system::Operation,
+        handle: u64,
+        name: &[u8],
+        len: u64,
+        w1: u64,
+    ) -> (Reply, u64) {
         self.window[..name.len()].copy_from_slice(name);
         let (r0, r1) = self
             .server
@@ -92,7 +99,10 @@ impl Client {
                 break;
             }
             let before = all.len();
-            for (name, is_directory) in directory_entry::iter(&self.window[..filled]) {
+            for directory_entry::Entry {
+                name, is_directory, ..
+            } in directory_entry::iter(&self.window[..filled])
+            {
                 assert!(
                     !name.is_empty()
                         && name != b"."

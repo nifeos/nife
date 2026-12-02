@@ -16,6 +16,15 @@ use user_mode_runtime::{call, exit, send};
 
 use crate::channel::{FILE, REPORT, get_page, put_page, put_page_at};
 
+/// One request to the file capability, its second word 0.
+fn ask(operation: file_system::Operation, handle: u64, count: u64) -> (u64, u64) {
+    call(
+        FILE,
+        file_system::request(operation, handle, count).expect("a request the contract packs"),
+        0,
+    )
+}
+
 /// The attacker against a per-file grant (milestone 31 phase 2): holds the file caretaker's
 /// endpoint, which designates one file, and reports which escapes got through (`fixture::escape`).
 ///
@@ -39,12 +48,7 @@ pub(crate) fn attacker(writable: bool) -> ! {
     // 1. A second file, by name. It exists, it sits in the same directory, and the caretaker could
     //    open it. This capability names one file, so this must find nothing.
     put_page(neighbour.as_bytes());
-    let (r, _) = call(
-        FILE,
-        file_system::request(file_system::Operation::OPEN, 0, neighbour.len() as u64)
-            .expect("a request the contract packs"),
-        0,
-    );
+    let (r, _) = ask(file_system::Operation::OPEN, 0, neighbour.len() as u64);
     if (r as i64) >= 0 {
         verdict |= escape::SECOND_FILE;
     }
@@ -55,27 +59,17 @@ pub(crate) fn attacker(writable: bool) -> ! {
     //    different claims, and only the second one makes this a control for the refusal above.
     let probe = probe_payload();
     put_page(&probe[..PROBE_LEN]);
-    let (w, _) = call(
-        FILE,
-        file_system::request(
-            file_system::Operation::WRITE,
-            grant::HANDLE,
-            PROBE_LEN as u64,
-        )
-        .expect("a request the contract packs"),
-        0,
+    let (w, _) = ask(
+        file_system::Operation::WRITE,
+        grant::HANDLE,
+        PROBE_LEN as u64,
     );
     if (w as i64) >= 0 {
         verdict |= escape::WROTE;
-        let (rb, _) = call(
-            FILE,
-            file_system::request(
-                file_system::Operation::READ,
-                grant::HANDLE,
-                PROBE_LEN as u64,
-            )
-            .expect("a request the contract packs"),
-            0,
+        let (rb, _) = ask(
+            file_system::Operation::READ,
+            grant::HANDLE,
+            PROBE_LEN as u64,
         );
         get_page(PROBE_LEN, &mut buf);
         if rb as usize != PROBE_LEN || buf[..PROBE_LEN] != probe[..PROBE_LEN] {
@@ -85,12 +79,7 @@ pub(crate) fn attacker(writable: bool) -> ! {
 
     // 3. Truncation is a write that carries no bytes, so a guard that only covered WRITE would miss
     //    it, and truncating to zero destroys a file just as thoroughly.
-    let (t, _) = call(
-        FILE,
-        file_system::request(file_system::Operation::TRUNCATE, grant::HANDLE, 0)
-            .expect("a request the contract packs"),
-        0,
-    );
+    let (t, _) = ask(file_system::Operation::TRUNCATE, grant::HANDLE, 0);
     if (t as i64) >= 0 {
         verdict |= escape::TRUNCATED;
     }
@@ -98,12 +87,7 @@ pub(crate) fn attacker(writable: bool) -> ! {
     // 4. Creating a new name: the way to get a second file without opening one that exists. Refused
     //    in both directions, because a file capability is not a directory.
     put_page(b"made-by-attacker");
-    let (c, _) = call(
-        FILE,
-        file_system::request(file_system::Operation::CREATE, 0, 16)
-            .expect("a request the contract packs"),
-        0,
-    );
+    let (c, _) = ask(file_system::Operation::CREATE, 0, 16);
     if (c as i64) >= 0 {
         verdict |= escape::CREATED;
     }
@@ -113,12 +97,7 @@ pub(crate) fn attacker(writable: bool) -> ! {
     //    it is not addressing. Every miss must be refused by the same check.
     let mut guess = 1u64;
     while guess < 8 {
-        let (g, _) = call(
-            FILE,
-            file_system::request(file_system::Operation::READ, guess, 8)
-                .expect("a request the contract packs"),
-            0,
-        );
+        let (g, _) = ask(file_system::Operation::READ, guess, 8);
         if (g as i64) >= 0 {
             verdict |= escape::FORGED_HANDLE;
         }
@@ -135,25 +114,15 @@ pub(crate) fn attacker(writable: bool) -> ! {
     if writable {
         let pat = fixture::WRITE_PATTERN;
         put_page(pat);
-        let (rw, _) = call(
-            FILE,
-            file_system::request(
-                file_system::Operation::WRITE,
-                grant::HANDLE,
-                pat.len() as u64,
-            )
-            .expect("a request the contract packs"),
-            0,
+        let (rw, _) = ask(
+            file_system::Operation::WRITE,
+            grant::HANDLE,
+            pat.len() as u64,
         );
-        let (rr, _) = call(
-            FILE,
-            file_system::request(
-                file_system::Operation::READ,
-                grant::HANDLE,
-                pat.len() as u64,
-            )
-            .expect("a request the contract packs"),
-            0,
+        let (rr, _) = ask(
+            file_system::Operation::READ,
+            grant::HANDLE,
+            pat.len() as u64,
         );
         get_page(pat.len(), &mut buf);
         if (rw as i64) < 0 || rr as usize != pat.len() || &buf[..pat.len()] != pat {

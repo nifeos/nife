@@ -89,7 +89,7 @@ fn errno_text(e: ErrorNumber) -> String {
 impl Client {
     fn call(
         &mut self,
-        op: u64,
+        op: file_system::Operation,
         handle: u64,
         len: usize,
         w1: u64,
@@ -102,7 +102,7 @@ impl Client {
 
     fn named(
         &mut self,
-        op: u64,
+        op: file_system::Operation,
         handle: u64,
         name: &[u8],
         w1: u64,
@@ -127,7 +127,10 @@ impl Client {
             if filled == 0 {
                 return Ok(all);
             }
-            all.extend(directory_entry::iter(&self.window[..filled]).map(|(n, d)| (n.to_vec(), d)));
+            all.extend(
+                directory_entry::iter(&self.window[..filled])
+                    .map(|entry| (entry.name.to_vec(), entry.is_directory)),
+            );
         }
     }
 
