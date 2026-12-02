@@ -199,23 +199,24 @@ fn start_direct(
     let report = crate::sched::create_rendezvous();
     let doorbell = crate::sched::create_rendezvous();
 
-    // The grant's pages, then the input ring.
-    let mut maps = [Mapping {
-        va: 0,
-        phys: 0,
-        flags: Flags::user_data(),
-    };
-        driver_process_contract::virtual_io::MAXIMUM_REGISTER_PAGES
-            + super::virtual_io_grant::MAXIMUM_DATA_PLANE_PAGES
-            + 1];
-    let granted = direct.maps().len();
-    maps[..granted].copy_from_slice(direct.maps());
-    maps[granted] = Mapping {
-        va: RING_VA,
-        phys: ring,
-        flags: Flags::user_data(),
-    };
     let driver = crate::sched::spawn(move || {
+        // The grant's pages, then the input ring. Built here, on the new thread's stack, so the
+        // spawner's frame holds the grant once and stays under the guard page.
+        let mut maps = [Mapping {
+            va: 0,
+            phys: 0,
+            flags: Flags::user_data(),
+        };
+            driver_process_contract::virtual_io::MAXIMUM_REGISTER_PAGES
+                + super::virtual_io_grant::MAXIMUM_DATA_PLANE_PAGES
+                + 1];
+        let granted = direct.maps().len();
+        maps[..granted].copy_from_slice(direct.maps());
+        maps[granted] = Mapping {
+            va: RING_VA,
+            phys: ring,
+            flags: Flags::user_data(),
+        };
         let words = direct.words;
         run(
             image,
