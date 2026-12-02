@@ -582,24 +582,33 @@ impl QueuePairCursors {
     /// The cursors into the empty pair `pair` describes.
     ///
     /// Name: provisional, minted 2026-12-02 (UTC) by lane maintainer/nvme-review-follow-ups.
+    ///
+    /// # Panics
+    ///
+    /// On fewer than two entries, which [`Handoff::unpack`] refuses.
     pub fn new(pair: &Handoff) -> Self {
-        let mut cursors = Self { rings: None };
-        cursors.renew(Some(pair));
-        cursors
+        Self {
+            rings: Some((
+                SubmissionQueue::new(pair.entries),
+                CompletionQueue::new(pair.entries),
+            )),
+        }
     }
 
-    /// **Take the outcome of a renewal**: cursors into the fresh pair, or none when there is no
-    /// handoff. Whether there is a pair.
+    /// **Take the admin process's reply to a renewal**: cursors into the fresh pair the words
+    /// describe, which is returned, or none when they describe no pair. Taking the words, rather
+    /// than a pair already unpacked, leaves a caller no failure it could forget to pass on.
     ///
     /// Name: provisional, minted 2026-12-02 (UTC) by lane maintainer/nvme-review-follow-ups.
-    pub fn renew(&mut self, pair: Option<&Handoff>) -> bool {
+    pub fn renew(&mut self, words: [u64; 2]) -> Option<Handoff> {
+        let pair = Handoff::unpack(words);
         self.rings = pair.map(|pair| {
             (
                 SubmissionQueue::new(pair.entries),
                 CompletionQueue::new(pair.entries),
             )
         });
-        self.rings.is_some()
+        pair
     }
 
     /// Claim the next submission slot. `None` when the ring is full or the last renewal failed.
@@ -623,7 +632,7 @@ impl QueuePairCursors {
 /// **The data plane's status when no submission slot is free after one renewal**: the
 /// ring is full, or the renewal failed and there is no pair ([`QueuePairCursors`]).
 /// The client is answered `EIO` for it, as for every refusal (see [`refusal_word`]); the status
-/// only keeps a full ring apart from a lost completion in the boot transcript. A completion's
+/// only keeps that apart from a lost completion in the boot transcript. A completion's
 /// status field is 15 bits, so no controller status can take this value, nor [`u16::MAX`], the
 /// status for a completion that never arrived or broke the protocol.
 ///
@@ -762,12 +771,12 @@ mod tests {
 
         for commands in 0..9 {
             let mut cursors = after(commands);
-            assert!(!cursors.renew(None));
+            assert!(cursors.renew([0, 0]).is_none());
             assert_eq!(completed_by_a_zeroed_entry(&mut cursors), None);
             assert_eq!(cursors.push(), None, "no pair, no slot");
             assert!(cursors.rings().is_none(), "no pair, nothing to poll");
 
-            assert!(cursors.renew(Some(&FOUR_ENTRIES)));
+            assert!(cursors.renew(FOUR_ENTRIES.pack()).is_some());
             assert_eq!(
                 completed_by_a_zeroed_entry(&mut cursors),
                 None,
@@ -784,7 +793,7 @@ mod tests {
             assert_eq!(cursors.push(), Some(slot));
         }
         assert!(cursors.push().is_none());
-        assert!(cursors.renew(Some(&FOUR_ENTRIES)));
+        assert!(cursors.renew(FOUR_ENTRIES.pack()).is_some());
         assert_eq!(cursors.push(), Some(0));
     }
 

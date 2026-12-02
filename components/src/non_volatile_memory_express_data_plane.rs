@@ -27,6 +27,8 @@
 //! - A PRP aimed backwards from its run's physical base could overwrite the admin ring; not an
 //!   escape, and §86 option 4's doorbell validator would close it.
 //! - One command per filesystem block (`physical_region_page_pair` builds no PRP list); bulk trails virtio.
+//! - Nothing stops a second holder of `CONTROL` from renewing the pair under this server's cursors,
+//!   which would leave them in zeroed rings without their knowing; only this server asks today.
 //!
 //! Name: provisional, minted 2026-11-10 (UTC) by lane/1062-nvme-admin-plane-in-userspace, for the
 //! module and its file. The program's name is ratified; this module's is not.
@@ -122,11 +124,11 @@ impl Plane {
     /// when the admin process could not create one, and the old cursors are dropped: it may have
     /// zeroed the rings they point into ([`QueuePairCursors`]).
     fn renew_queue_pair(&mut self) -> bool {
-        let handoff = take_queue_pair();
-        if let Some(handoff) = handoff {
-            self.handoff = handoff;
-        }
-        self.pair.renew(handoff.as_ref())
+        let Some(handoff) = self.pair.renew(request_queue_pair()) else {
+            return false;
+        };
+        self.handoff = handoff;
+        true
     }
 
     fn next_cid(&mut self) -> CommandId {
@@ -257,11 +259,11 @@ impl Plane {
     }
 }
 
-/// One [`QUEUE_PAIR`] call: the handoff that came back with the new pair, or `None` when the
-/// admin process could not create one.
-fn take_queue_pair() -> Option<Handoff> {
+/// One [`QUEUE_PAIR`] call: the reply's two words, which [`Handoff::unpack`] reads as the new
+/// pair's handoff, or refuses when the admin process could not create one.
+fn request_queue_pair() -> [u64; 2] {
     let (w0, w1) = call(data_plane_slots::CONTROL, QUEUE_PAIR, 0);
-    Handoff::unpack([w0, w1])
+    [w0, w1]
 }
 
 /// **The data plane**: ask for a queue pair, prove one read, report, serve. `physical` is its
@@ -269,7 +271,7 @@ fn take_queue_pair() -> Option<Handoff> {
 pub(crate) fn run(physical: u64) -> ! {
     // The run, the doorbell page and the pair the admin process creates are the whole of what
     // this process is given; no pair is reported rather than acted on.
-    let Some(handoff) = take_queue_pair() else {
+    let Some(handoff) = Handoff::unpack(request_queue_pair()) else {
         send(READY, STEP_NO_QUEUE_PAIR, 0, 0);
         exit();
     };
@@ -408,7 +410,7 @@ fn run_dma_escape(plane: &mut Plane, victim: u64) -> ! {
         plane.transact(Command::write(cid, NSID, 0, blocks, pages))
     };
     // Word 1 the read-escape status, word 2 the write-escape status: each an Err from a confined
-    // controller (its status, `SUBMISSION_RING_FULL` for a full ring, or u16::MAX for no
+    // controller (its status, `SUBMISSION_RING_FULL` for no free slot, or u16::MAX for no
     // completion), and for the transcript only. The kernel test's proof is the IOMMU fault and the
     // untouched canary.
     let code = |r: Result<(), u16>| r.err().unwrap_or(0) as u64;
