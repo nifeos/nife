@@ -99,7 +99,6 @@ version = "0.1.0"
 [[package]]
 name = "boot_ladder"
 version = "0.1.0"
-source = "git+https://github.com/partsfoundry/boot_ladder?rev=aabb6d59eb75c21c6bbbd22a38247b49b0923f8d#aabb6d59eb75c21c6bbbd22a38247b49b0923f8d"
 
 [[package]]
 name = "boot_slot"
@@ -548,7 +547,6 @@ source = "git+https://github.com/partsfoundry/file_system_contract?rev=aaafd1ed4
 [[package]]
 name = "file_system_fixture"
 version = "0.1.0"
-source = "git+https://github.com/partsfoundry/file_system_contract?rev=aaafd1ed4a134c7d1130ccf75aa83280d0c1ac6b#aaafd1ed4a134c7d1130ccf75aa83280d0c1ac6b"
 dependencies = [
  "file_system_contract",
 ]
@@ -677,7 +675,6 @@ dependencies = [
 [[package]]
 name = "grant_plan"
 version = "0.1.0"
-source = "git+https://github.com/partsfoundry/grant_plan?rev=c28efb6174166e4bf93b1d4e5af355be3717f8f7#c28efb6174166e4bf93b1d4e5af355be3717f8f7"
 dependencies = [
  "byte_glob",
  "grant_contract",

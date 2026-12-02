@@ -32,7 +32,7 @@ fn two_dir_witness() -> Option<u64> {
             b: (file_system_fixture::tree::OTHER, TWO_TREE_RIGHTS),
             role: 10, // ROLE_TWO_DIR
             arg: 0,
-            // In a debug build the chain through `two_dir` and `TwoRoots::resolve_absolute` is
+            // In a debug build the chain through `two_dir` and its `resolve_labeled` is
             // about 5 KiB, because each resolved path is a 512-byte `DirectoryPath` held by value.
             // The one mapped page faults; three leave about 7 KiB.
             stack_pages: 2,
@@ -77,7 +77,7 @@ fn a_process_holding_two_directory_capabilities_reaches_both_and_crosses_neither
         leaked, 0,
         "the two-directory witness reported an escape it must not have (verdict {v:#x}): a set \
          bit above OPENED_A|OPENED_B means it crossed from one grant into the other, or that \
-         TwoRoots::resolve let `/a/../b` through",
+         the witness's label resolution let `/a/../b` through",
     );
     assert_eq!(
         v, want,
