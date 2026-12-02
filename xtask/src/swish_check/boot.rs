@@ -764,8 +764,8 @@ fn build_leg(arch: &str, fresh: bool) -> bool {
     let x86 = arch == "x86_64";
     let target = if riscv64 { RISCV64_TARGET } else { TARGET };
     if fresh && composed() {
-        // **A composed image is not built here** (milestone 909): `base-image` composed and wrote
-        // it, kernel included. The disk and its seed are the leg's, and built as for the tree's
+        // **A composed image is not built here** (milestone 909 (basalt composes the bootable
+        // image from its packages)): `base-image` composed and wrote it, kernel included. The disk and its seed are the leg's, and built as for the tree's
         // image; the FS server is not, because the image carries the package's own.
         let archive = leg_archive(arch);
         if !std::path::Path::new(&archive).exists() {

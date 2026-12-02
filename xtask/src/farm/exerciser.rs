@@ -95,8 +95,9 @@ pub(crate) fn std_exerciser() -> bool {
 
 /// **Build the `std_exerciser` workspace for one `triple`, farm first**, into the directory
 /// [`std_exerciser`] builds it into, without the other targets, `jig`, `mdr` or the abort sweep.
-/// A composed test image (milestone 909, `cargo xtask base-image --test`) carries `std_exerciser`
-/// in its `fixtures` package and needs only its own architecture's.
+/// A composed test image (`cargo xtask base-image --test`; milestone 909 (basalt composes the
+/// bootable image from its packages)) carries `std_exerciser` in its `fixtures` package and needs
+/// only its own architecture's.
 ///
 /// Name: provisional, minted 2026-12-02 (UTC) by milestone/909-swish-check-on-composed-image.
 pub(crate) fn build_std_exerciser(triple: &str) -> Result<(), String> {

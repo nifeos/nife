@@ -10,7 +10,8 @@
 #                                          boot the image `cargo xtask base-image aarch64 --test`
 #                                          composed from packages (target/base-image-<arch>/), not
 #                                          the tree's; no probe. basalt's composed job runs it
-#                                          (milestone 909). Name: provisional.
+#                                          (milestone 909 (basalt composes the bootable image
+#                                          from its packages)). Name: provisional.
 #
 # **`--input-race` is the input driver's proof.** Enter lands while the driver holds, the window
 # in which a driver that cleared the PL011's interrupt after draining would strand a byte in the
