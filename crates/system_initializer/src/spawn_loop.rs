@@ -752,12 +752,7 @@ impl Service<'_> {
     /// then with `program_table::UNVOUCHED_MANIFEST` (§219 D); a program with a verb table is narrowed
     /// by the line's verb. See `nifeos/record:notes/system-initializer/the-spawn-service.md`, "Images".
     fn resolve(&mut self, req: &Request, staging: Option<u64>) -> Resolved {
-        let Channels {
-            own_ut,
-            images_ut,
-            fs,
-            ..
-        } = self.c;
+        let (fs, budgets) = (self.c.fs, (self.c.own_ut, self.c.images_ut));
         let Request {
             w0,
             arg,
@@ -774,7 +769,7 @@ impl Service<'_> {
         let mut image_digest = None;
         let image_elf = staging.and_then(|_| {
             let bytes = staged_image(spawn_protocol::image_len(w0));
-            let (vouch, digest) = vouched(bytes, fs, (own_ut, images_ut), &mut self.fs_mapped);
+            let (vouch, digest) = vouched(bytes, fs, budgets, &mut self.fs_mapped);
             unvouched = vouch == program_table::Vouch::Unvouched;
             image_digest = (!unvouched).then_some(digest);
             let elf = if !unvouched || presented {
@@ -1664,15 +1659,10 @@ impl Service<'_> {
         let Ok(asked) = capability_manifest_note::zones(note) else {
             return (out, false);
         };
-        let Channels {
-            own_ut,
-            images_ut,
-            fs,
-            ..
-        } = self.c;
+        let (fs, budgets) = (self.c.fs, (self.c.own_ut, self.c.images_ut));
         let (spawn, fs_mapped) = (&mut self.spawn, &mut self.fs_mapped);
         let (mut n, mut failed) = (0, false);
-        granted_zones((fs, own_ut, images_ut, fs_mapped), &digest, asked, |zone| {
+        granted_zones((fs, budgets, fs_mapped), &digest, asked, |zone| {
             if failed || n == out.len() {
                 return;
             }

@@ -621,7 +621,7 @@ pub(super) fn activate(
         let at = Carving {
             pool: a.images_ut,
             window: LIVE_GENERATION_VIRTUAL_ADDRESS,
-            own_ut: a.own_ut,
+            own_untyped: a.own_ut,
         };
         let next = at.at(NEXT_GENERATION_VIRTUAL_ADDRESS);
         let answer = match files.live_generation(act_h, at) {

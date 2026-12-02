@@ -10,7 +10,7 @@ use super::*;
 
 /// **Where the progenitor reads the live generation**, in its own address space: sixteen pages,
 /// clear of every other window it maps (the `0x0f00_0000` pages above, the loader's scratch window
-/// at `0x1000_0000`). The page tables behind it come from `own_ut` once and are reused.
+/// at `0x1000_0000`). The page tables behind it come from `own_untyped` once and are reused.
 ///
 /// Name: provisional, minted 2026-12-02 (UTC) by lane
 /// milestone/1009-a-generation-grows-past-one-page.
@@ -55,7 +55,7 @@ impl GenerationPages {
     /// Carve `bytes` rounded up to whole pages (at least one, at most the bound) from `pool` and
     /// map them at `window`. `None` past the bound, or when the pool or the map refused; whatever
     /// was carved is given back.
-    pub(super) fn carve(pool: u64, window: u64, bytes: usize, own_ut: u64) -> Option<Self> {
+    pub(super) fn carve(pool: u64, window: u64, bytes: usize, own_untyped: u64) -> Option<Self> {
         if bytes > installed_programs::GENERATION_MAXIMUM_BYTES {
             return None;
         }
@@ -68,7 +68,7 @@ impl GenerationPages {
         };
         for i in 0..pages {
             let page = retype_page_frame(region).ok()?;
-            let mapped = map_page_frame(page, window + i * PAGE_BYTES as u64, true, own_ut);
+            let mapped = map_page_frame(page, window + i * PAGE_BYTES as u64, true, own_untyped);
             // The mapping outlives the capability; the region's destroy revokes both.
             capability_delete(page);
             if !mapped {
@@ -111,14 +111,14 @@ impl Drop for GenerationPages {
 /// milestone/1009-a-generation-grows-past-one-page.
 pub(super) struct ReadGeneration {
     pub(super) pages: GenerationPages,
-    pub(super) len: usize,
+    pub(super) length_bytes: usize,
 }
 
 impl ReadGeneration {
     /// The table's bytes.
     pub(super) fn bytes(&mut self) -> &[u8] {
-        let len = self.len;
-        &self.pages.bytes()[..len]
+        let length_bytes = self.length_bytes;
+        &self.pages.bytes()[..length_bytes]
     }
 }
 
@@ -131,13 +131,13 @@ impl ReadGeneration {
 pub(super) struct Carving {
     pub(super) pool: u64,
     pub(super) window: u64,
-    pub(super) own_ut: u64,
+    pub(super) own_untyped: u64,
 }
 
 impl Carving {
     /// Carve `bytes` at this window; see [`GenerationPages::carve`].
     pub(super) fn carve(self, bytes: usize) -> Option<GenerationPages> {
-        GenerationPages::carve(self.pool, self.window, bytes, self.own_ut)
+        GenerationPages::carve(self.pool, self.window, bytes, self.own_untyped)
     }
 
     /// The same pool at the other window.
@@ -163,7 +163,12 @@ pub(super) fn write_next<E>(
     let first = (live_len + PAGE_BYTES).min(bound);
     let mut pages = at.carve(first).ok_or(None)?;
     match write(pages.bytes()) {
-        Ok(len) => return Ok(ReadGeneration { pages, len }),
+        Ok(len) => {
+            return Ok(ReadGeneration {
+                pages,
+                length_bytes: len,
+            });
+        }
         Err(e) if !(too_small(&e) && first < bound) => return Err(Some(e)),
         Err(_) => {}
     }
@@ -171,7 +176,10 @@ pub(super) fn write_next<E>(
     drop(pages);
     let mut pages = at.carve(bound).ok_or(None)?;
     match write(pages.bytes()) {
-        Ok(len) => Ok(ReadGeneration { pages, len }),
+        Ok(len) => Ok(ReadGeneration {
+            pages,
+            length_bytes: len,
+        }),
         Err(e) => Err(Some(e)),
     }
 }

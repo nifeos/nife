@@ -612,7 +612,10 @@ impl FsCalls {
             unsafe { core::ptr::copy_nonoverlapping(Self::page(), out[done..].as_mut_ptr(), want) };
             done += want;
         }
-        Ok(ReadGeneration { pages, len })
+        Ok(ReadGeneration {
+            pages,
+            length_bytes: len,
+        })
     }
 
     /// **Write generation `number` whole, then make it live, then make that durable.** The order

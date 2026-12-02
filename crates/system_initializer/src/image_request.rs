@@ -751,12 +751,12 @@ pub(super) fn vouched(
 /// note did not ask for, so a `grant` line for a zone the bytes never asked is skipped. A table that
 /// cannot be read grants none.
 pub(super) fn granted_zones(
-    (fs, own_ut, images_ut, fs_mapped): (Option<Fs>, u64, u64, &mut bool),
+    (fs, budgets, fs_mapped): (Option<Fs>, (u64, u64), &mut bool),
     digest: &measured_boot::Digest,
     asked: capability_manifest_note::Zones<'_>,
     mut each: impl FnMut(&str),
 ) {
-    with_live_table(fs, (own_ut, images_ut), fs_mapped, |table| {
+    with_live_table(fs, budgets, fs_mapped, |table| {
         for grant in installed_programs::grants(table) {
             let Ok(grant) = grant else {
                 return;
@@ -797,7 +797,7 @@ fn with_live_table<R>(
     let at = Carving {
         pool: images_ut,
         window: LIVE_GENERATION_VIRTUAL_ADDRESS,
-        own_ut,
+        own_untyped: own_ut,
     };
     let answer = match files.live_generation(d as u64, at) {
         Ok((_, None)) => Some(f("")),
