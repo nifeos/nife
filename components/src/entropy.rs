@@ -140,23 +140,24 @@ const REFILL_TRIES: usize = 4;
 const WAIT_WAKEUPS: usize = 64;
 
 /// Bring-up failures, in a `0xDEAD_...` word so a failure names its step instead of hanging.
-const E_MAGIC: u64 = 0x01;
-const E_DEVICE_ID: u64 = 0x02;
-const E_FEATURES: u64 = 0x03;
-const E_QUEUE: u64 = 0x04;
+const E_MAGIC: u8 = 0x01;
+const E_DEVICE_ID: u8 = 0x02;
+const E_FEATURES: u8 = 0x03;
+const E_QUEUE: u8 = 0x04;
 
 /// The virtio steps above are this backend's own, and `entropy_contract` reserves `0x01..=0x0f` for
 /// exactly that. The three steps every backend shares (`STEP_NO_FIRST_BYTES`, `STEP_FIRST_ALL_ZERO`,
 /// `STEP_FIRST_ALL_SAME`) start at `0x10`, and this assert is what keeps a fifth virtio step from silently becoming one
-/// of them: a report word decodes to one step or it decodes to a lie.
-const _: () = assert!(E_QUEUE < proto::STEP_NO_FIRST_BYTES);
+/// of them: a report word decodes to one step or it decodes to a lie. `Step` has no `const`
+/// accessor, so the bound is the literal `0x10`, the value of `STEP_NO_FIRST_BYTES`.
+const _: () = assert!(E_QUEUE < 0x10);
 
 /// Whether a readiness report condemns the source for the rest of the boot: a first draw of
 /// zeros, or of one value repeated. An empty draw is not condemned, since a source that answered
 /// nothing may start answering.
 fn refuses_service(report: u64) -> bool {
-    Ok(report) == proto::bring_up_failure(proto::STEP_FIRST_ALL_ZERO)
-        || Ok(report) == proto::bring_up_failure(proto::STEP_FIRST_ALL_SAME)
+    report == proto::bring_up_failure(proto::STEP_FIRST_ALL_ZERO)
+        || report == proto::bring_up_failure(proto::STEP_FIRST_ALL_SAME)
 }
 
 fn r8(off: u64) -> u8 {
@@ -187,10 +188,10 @@ fn mw(off: u64, v: u32) {
     user_mode_runtime::virtual_io::write_register(VIRTUAL_IO, off, v as u64);
 }
 
-fn die(code: u64) -> ! {
+fn die(code: u8) -> ! {
     send(
         READY,
-        proto::bring_up_failure(code).unwrap_or(proto::BRING_UP_FAILED),
+        proto::bring_up_failure(proto::Step::from(code)),
         0,
         0,
     );
