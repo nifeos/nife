@@ -45,27 +45,39 @@ pub const READY: u64 = 0x_c10c_c0de;
 pub mod real_time_clock {
     /// No RTC in the device tree. The clock service still runs and still serves proposals; it just
     /// starts out not knowing what time it is, which is a state the contract has.
+    ///
+    /// Name: provisional, minted 2026-12-02 (UTC) by lane/pin-contract-release-review.
     pub const NONE: u64 = 0;
     /// `arm,pl031`, QEMU `virt` on aarch64 at `0x9010000`. One 32-bit register at offset 0, `DR`,
     /// reading **seconds** since the Unix epoch.
+    ///
+    /// Name: provisional, minted 2026-12-02 (UTC) by lane/pin-contract-release-review.
     pub const PL031: u64 = 1;
     /// `google,goldfish-rtc`, QEMU `virt` on riscv64 at `0x101000`. Two 32-bit registers,
     /// `TIME_LOW` at 0 and `TIME_HIGH` at 4, together **nanoseconds** since the Unix epoch. Read
     /// `TIME_LOW` first: it latches `TIME_HIGH`, and reading them the other way round gives a value
     /// that is correct except across the low word's wrap, which is a bug that shows up once every
     /// four seconds and looks like a 4-second jump.
+    ///
+    /// Name: provisional, minted 2026-12-02 (UTC) by lane/pin-contract-release-review.
     pub const GOLDFISH: u64 = 2;
     /// **The `x86_64` CMOS RTC**, a clock behind two fixed I/O ports, [`INDEX_PORT`] and
     /// [`DATA_PORT`], with no page. `PL031` and `GOLDFISH` name a register layout the clock
     /// service reads through a mapping it holds; this one names the two ports the service reads
     /// through one grant that covers both, which must allow writes because x86's I/O permission
     /// bitmap cannot permit `in` without `out`.
+    ///
+    /// Name: provisional, minted 2026-12-02 (UTC) by lane/pin-contract-release-review.
     pub const CMOS: u64 = 3;
 
     /// The CMOS index port: write a register number here before reaching it at [`DATA_PORT`].
     /// The lower of the two ports a [`CMOS`] binding's grant covers.
+    ///
+    /// Name: provisional, minted 2026-12-02 (UTC) by lane/pin-contract-release-review.
     pub const INDEX_PORT: u16 = 0x70;
 
     /// The CMOS data port: reads and writes the register [`INDEX_PORT`] last named.
+    ///
+    /// Name: provisional, minted 2026-12-02 (UTC) by lane/pin-contract-release-review.
     pub const DATA_PORT: u16 = 0x71;
 }
