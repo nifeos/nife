@@ -18,6 +18,11 @@ const DMA_PAGE_FRAMES: u64 = 1;
 /// rule 7 does not apply), the same footing `DMA_VA` above is already on.
 const MODE_VIRTUAL_IO: u64 = 0;
 const MODE_INSTRUCTION: u64 = 1;
+/// A direct grant's role for a service that polls: the handoff fills all three spawn words, so the
+/// polling flag travels as the role. Must match `components/src/entropy.rs`.
+///
+/// Name: provisional, minted 2026-12-02 (UTC) by milestone/1202-shared-direct-transport.
+const MODE_VIRTUAL_IO_POLLED: u64 = 2;
 
 // What `Spawn::arg2` means in `MODE_VIRTUAL_IO`: no interrupt was routed, so the service polls.
 use driver_process_contract::entropy::POLL_WITHOUT_INTERRUPT;
@@ -48,6 +53,11 @@ pub struct Wiring {
     pub bus: Bus,
     /// True when the device sat behind an IOMMU, which on this machine means the PCIe wiring.
     pub confined_by_iommu: bool,
+    /// True when the service drives the function itself on a direct grant, behind the IOMMU,
+    /// rather than through the kernel's `VirtualIo` mediation.
+    ///
+    /// Name: provisional, minted 2026-12-02 (UTC) by milestone/1202-shared-direct-transport.
+    pub granted_direct: bool,
     /// What the clock and reset server said of the TRNG's bring-up, only on the call that did the
     /// wiring, as with [`Wiring::ready`]. `None` on every backend but [`Bus::Jh7110`], and on that
     /// one when no server runs. Read only by the riscv64 boot tour; not `cfg`-gated, so `Wiring`
@@ -79,6 +89,12 @@ static CONFINED: [core::sync::atomic::AtomicBool; 4] = [
     core::sync::atomic::AtomicBool::new(false),
     core::sync::atomic::AtomicBool::new(false),
 ];
+static DIRECT: [core::sync::atomic::AtomicBool; 4] = [
+    core::sync::atomic::AtomicBool::new(false),
+    core::sync::atomic::AtomicBool::new(false),
+    core::sync::atomic::AtomicBool::new(false),
+    core::sync::atomic::AtomicBool::new(false),
+];
 
 impl Bus {
     const fn index(self) -> usize {
@@ -103,12 +119,14 @@ pub fn ensure(image: &'static [u8], bus: Bus) -> Option<Wiring> {
             request: REQUEST[i].load(Ordering::Relaxed),
             bus,
             confined_by_iommu: CONFINED[i].load(Ordering::Relaxed),
+            granted_direct: DIRECT[i].load(Ordering::Relaxed),
             clock: None,
         });
     }
     let w = start(image, bus)?;
     REQUEST[i].store(w.request, Ordering::Relaxed);
     CONFINED[i].store(w.confined_by_iommu, Ordering::Relaxed);
+    DIRECT[i].store(w.granted_direct, Ordering::Relaxed);
     WIRED[i].store(true, Ordering::Release);
     Some(w)
 }
@@ -122,7 +140,7 @@ fn start(image: &'static [u8], bus: Bus) -> Option<Wiring> {
     if bus == Bus::Jh7110 {
         return start_jh7110(image);
     }
-    let (transport, intid, rid, shared_line) = match bus {
+    let (transport, intid, rid, shared_line, pci) = match bus {
         Bus::Instruction | Bus::Jh7110 => {
             unreachable!("the two early returns above handle these; see start()'s first lines")
         }
@@ -135,6 +153,7 @@ fn start(image: &'static [u8], bus: Bus) -> Option<Wiring> {
                 d.intid,
                 None,
                 false,
+                None,
             )
         }
         Bus::Pci => {
@@ -146,15 +165,16 @@ fn start(image: &'static [u8], bus: Bus) -> Option<Wiring> {
                 // No MSI-X vector of its own: the function raises an INTx line it shares with up
                 // to three others.
                 d.msix_vector == pci_configuration_space::VIRTUAL_IO_MSIX_NO_VECTOR,
+                Some(d),
             )
         }
     };
 
-    // Zeroed so no stale descriptor reaches the device, and an unfilled buffer is not somebody's
-    // old page posing as entropy.
-    let dma = crate::memory::alloc_contiguous_zeroed(DMA_PAGE_FRAMES as usize)
-        .expect("no DMA region for the entropy service")
-        .physical_address();
+    // A PCI function the IOMMU confines gets the direct grant (milestone 1202 (direct transports
+    // for the other four virtio drivers)); every other device the mediated one.
+    let window = pci
+        .as_ref()
+        .and_then(|d| super::virtual_io_grant::choose(d).ok());
 
     // **One driver per line** (step 1 of milestone 1065 (MSI replaces the interrupt lines on
     // aarch64 and riscv64)): a second bind is refused. This service is wired once and lives for
@@ -176,16 +196,59 @@ fn start(image: &'static [u8], bus: Bus) -> Option<Wiring> {
     // Asked of the unit that owns the device, not of "is any IOMMU up": on a VT-d machine with
     // more than one unit those differ (`iommu::scope_of`).
     let confined_by_iommu = rid.is_some_and(|rid| crate::iommu::scope_of(rid).is_confining());
-    let vid = crate::virtual_io::register(transport, dma, DMA_PAGE_FRAMES * FRAME_BYTES, rid)?;
 
     let ready = crate::sched::create_rendezvous();
     let request = crate::sched::create_rendezvous();
 
-    let maps = [Mapping {
-        va: DMA_VA,
-        phys: dma,
-        flags: Flags::user_data(),
-    }];
+    // Mediated: a `VirtualIo` capability and one page at `DMA_VA`. Direct: the function's structure
+    // pages and a region the IOMMU confines, and slot 2 gets the same stand-in as slot 1.
+    let (slot_2, direct, maps) = match (pci.as_ref(), window) {
+        (Some(d), Some(window)) => {
+            let role = if routed {
+                MODE_VIRTUAL_IO
+            } else {
+                MODE_VIRTUAL_IO_POLLED
+            };
+            let carved =
+                super::virtual_io_grant::carve(d, &window, role as u16, DMA_PAGE_FRAMES as usize)?;
+            (
+                rendezvous_capability(ready, Rights::WRITE),
+                Some(carved),
+                [Mapping {
+                    va: 0,
+                    phys: 0,
+                    flags: Flags::user_data(),
+                }],
+            )
+        }
+        _ => {
+            // Zeroed so no stale descriptor reaches the device, and an unfilled buffer is not
+            // somebody's old page posing as entropy.
+            let dma = crate::memory::alloc_contiguous_zeroed(DMA_PAGE_FRAMES as usize)
+                .expect("no DMA region for the entropy service")
+                .physical_address();
+            let vid =
+                crate::virtual_io::register(transport, dma, DMA_PAGE_FRAMES * FRAME_BYTES, rid)?;
+            (
+                virtual_io_capability(vid),
+                None,
+                [Mapping {
+                    va: DMA_VA,
+                    phys: dma,
+                    flags: Flags::user_data(),
+                }],
+            )
+        }
+    };
+    let granted_direct = direct.is_some();
+    let words = match &direct {
+        Some(carved) => carved.words,
+        None => [
+            MODE_VIRTUAL_IO,
+            maps[0].phys, // the DMA region's PHYSICAL base: descriptors speak physical
+            if routed { 0 } else { POLL_WITHOUT_INTERRUPT },
+        ],
+    };
     // Slot 1 is the completion interrupt where one was routed. Where none was, it must still be
     // filled, because grants land in order and the transport belongs at slot 2: it gets a second
     // copy of slot 3, which grants nothing new, and never an `Interrupt` for a line this service
@@ -199,17 +262,19 @@ fn start(image: &'static [u8], bus: Bus) -> Option<Wiring> {
         run(
             image,
             Spawn {
-                arg0: MODE_VIRTUAL_IO,
-                arg1: dma, // the DMA region's PHYSICAL base: descriptors speak physical
-                arg2: if routed { 0 } else { POLL_WITHOUT_INTERRUPT },
+                arg0: words[0],
+                arg1: words[1],
+                arg2: words[2],
                 grants: &[
                     rendezvous_capability(request, Rights::READ), // slot 0: RECEIVE client requests
                     slot_1, // slot 1: the completion interrupt, or an unused stand-in
-                    virtual_io_capability(vid), // slot 2: the confined transport
+                    slot_2, // slot 2: the confined transport, or a stand-in on a direct grant
                     rendezvous_capability(ready, Rights::WRITE), // slot 3: signal readiness once
                 ],
-                maps: &maps,
-                windows: &[],
+                maps: direct.as_ref().map_or(&maps[..], |carved| carved.maps()),
+                windows: direct
+                    .as_ref()
+                    .map_or(&[][..], |carved| &carved.windows[..]),
             },
         )
     })
@@ -220,6 +285,7 @@ fn start(image: &'static [u8], bus: Bus) -> Option<Wiring> {
         request,
         bus,
         confined_by_iommu,
+        granted_direct,
         clock: None,
     })
 }
@@ -291,6 +357,7 @@ fn start_instruction(image: &'static [u8]) -> Option<Wiring> {
         bus: Bus::Instruction,
         // Not a device, so nothing for an IOMMU to confine.
         confined_by_iommu: false,
+        granted_direct: false,
         clock: None,
     })
 }
@@ -371,6 +438,7 @@ fn start_jh7110(image: &'static [u8]) -> Option<Wiring> {
         bus: Bus::Jh7110,
         // This device never touches memory, so there is no DMA for an IOMMU to confine.
         confined_by_iommu: false,
+        granted_direct: false,
         clock,
     })
 }
