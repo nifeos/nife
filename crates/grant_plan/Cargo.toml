@@ -29,7 +29,9 @@ manual_let_else = "warn"
 doc_markdown = "warn"
 
 # A name set's byte array is longer than CBMC tracks element by element by default (64), so without
-# this every read of it is symbolic and the expansion harnesses run out of memory.
+# this every read of it is symbolic and the expansion harnesses run out of memory. Kani reads this
+# table from the manifest where it runs, so script/verify and script/falsifications run this crate
+# from its own directory.
 [package.metadata.kani]
 flags = { cbmc-args = ["--max-field-sensitivity-array-size", "1024"] }
 unstable = { unstable-options = true }

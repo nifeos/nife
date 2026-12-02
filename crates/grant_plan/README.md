@@ -146,11 +146,6 @@ A crash input lands in `fuzz/artifacts/`, which git ignores, and the run prints 
   grant. The planner refuses or batches a larger match, and never truncates it.
 - This crate states the name and set bounds as its own constants, so the planner does not link a
   filesystem contract. A consumer that links both pins the two together in its own tests.
-- Under Kani, `a_batch_is_the_front_of_the_byte_order` unwinds the loop in `NameSet::insert` 9
-  times when this crate is built as a member of nife's workspace, and 4 times when the same source is
-  built as a root package; the larger formula does not fit in 12 GiB. The mechanism is unexplained.
-  The profiles, `.cargo/config.toml`, toolchain, lock file, dependency features and codegen flags
-  were each ruled out by bisection, and a two-line workspace that lists only this crate reproduces it.
 
 ## Minimum Rust version
 

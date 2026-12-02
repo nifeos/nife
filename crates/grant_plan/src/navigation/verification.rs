@@ -95,7 +95,7 @@ fn a_walk_moves_all_the_way_or_not_at_all() {
 }
 
 /// Falsification: replayable `crates/grant_plan/falsifications/navigation.verification.no_walk_goes_above_your_root.patch`
-/// For any position up to two levels deep and any walk of up to two valid steps, a walk that
+/// For any position up to two levels deep and any walk of up to three valid steps, a walk that
 /// would pass above the root is refused as [`PathError::AtYourRoot`], and every other walk lands
 /// at the depth its steps count to. There is no level above the root to reach, and no `..` is
 /// silently ignored.
@@ -104,9 +104,7 @@ fn a_walk_moves_all_the_way_or_not_at_all() {
 fn no_walk_goes_above_your_root() {
     let walks = Walks {
         choices: &[Step::Up, Step::Down(b"a")],
-        // Two steps, not MAXIMUM_STEPS (three): as a member of this workspace the three-step
-        // formula outgrows 12 GiB, and two is the largest that fits (3.8 GiB, 48 seconds).
-        longest: 2,
+        longest: MAXIMUM_STEPS,
     };
     for_any_walk(&walks, &|mut here, steps| {
         let mut depth = here.depth() as isize;
