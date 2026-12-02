@@ -79,8 +79,9 @@ fn a_client_obtains_unpredictable_bytes_from_a_virtual_io_rng_over_mmio() {
     assert_unpredictable(&words, "mmio");
 }
 
-/// **The same service, the same binary, over PCIe** (DECISIONS §18), and behind the IOMMU while
-/// it is there. An entropy source's buffer is the one page in memory whose contents must not be
+/// **The same service, the same binary, over PCIe** (DECISIONS §18 (the PCIe transport: one driver,
+/// two buses, the seam in the kernel)), behind the IOMMU while it is there, and then on the direct
+/// grant. An entropy source's buffer is the one page in memory whose contents must not be
 /// guessable, so an unconfined device writing it is worth asserting against rather than hoping.
 ///
 /// Falsification: unfalsified. Nobody has yet broken the code it guards to watch this test go
@@ -98,6 +99,14 @@ fn a_client_obtains_unpredictable_bytes_from_a_virtual_io_rng_over_pcie() {
         "the PCIe RNG is present but not behind the IOMMU: the buffer the device writes the \
          system's key material into is unconfined (is iommu_platform=on missing from the \
          runner's virtio-rng-pci line?)",
+    );
+    // A confined function that offers `VIRTIO_F_ACCESS_PLATFORM` gets the direct grant (milestone
+    // 1202 (direct transports for the other four virtio drivers)): the service drives it itself
+    // and the IOMMU, not the kernel, confines it. Every runner's virtio-rng-pci line offers it.
+    assert!(
+        w.granted_direct,
+        "the PCIe RNG is confined, yet its service was granted mediated: the starter did not ask \
+         virtual_io_grant::choose, or choose refused the function",
     );
     let words = draw(&w);
     assert_unpredictable(&words, "pcie");

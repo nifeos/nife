@@ -755,6 +755,62 @@ pub fn start_attacker(image: &'static [u8]) -> Option<RendezvousId> {
     Some(report)
 }
 
+/// The direct escape roles, `run_attack_direct` in `components/src/block_driver_roles.rs`: the
+/// honest handshake, then the one that declines `VIRTIO_F_ACCESS_PLATFORM`.
+const ROLE_VIRTUAL_IO_ATTACK_DIRECT: u64 = 14;
+const ROLE_VIRTUAL_IO_ATTACK_DIRECT_DECLINING: u64 = 15;
+
+/// **Spawn a driver that tries to escape a direct grant** of the PCIe disk: it rings a descriptor
+/// aimed just below its DMA region, which no kernel walks first, so the IOMMU is all that stands
+/// in the way. With `declining`, it first declines `VIRTIO_F_ACCESS_PLATFORM`. Returns the report
+/// endpoint, the disk's requester id, which the IOMMU's fault names, and its interrupt line, which
+/// stays held until the driver has left; or `None` when there is no PCIe disk, the line already
+/// has a driver, or the default would grant the disk mediated ([`super::virtual_io_grant::choose`]).
+///
+/// Name: provisional, minted 2026-12-01 (UTC) by milestone/1062-direct-notify-measurement.
+pub fn start_attacker_direct(
+    image: &'static [u8],
+    declining: bool,
+) -> Option<(RendezvousId, u32, u32)> {
+    let d = crate::pci::find_block_device()?;
+    let window = super::virtual_io_grant::choose(&d).ok()?;
+    // On VT-d a disk nothing registered refaults default-deny on every retry, and with one fault
+    // recording register its records can crowd out the attacker's one fault: reset the others,
+    // then drain what they left, before the attacker exists.
+    #[cfg(target_arch = "x86_64")]
+    crate::virtual_io::quiesce_block_devices_except(d.rid);
+    while crate::iommu::take_fault().is_some() {}
+    let role = if declining {
+        ROLE_VIRTUAL_IO_ATTACK_DIRECT_DECLINING
+    } else {
+        ROLE_VIRTUAL_IO_ATTACK_DIRECT
+    };
+    Some((wire_direct(image, &d, &window, role)?, d.rid, d.intid))
+}
+
+/// The doorbell bench role, `run_doorbell_bench` in `components/src/block_driver_roles.rs`.
+#[cfg(feature = "virtual_io_doorbell")]
+const ROLE_VIRTUAL_IO_DOORBELL_BENCH: u64 = 16;
+
+/// **Start the doorbell bench on the PCIe disk**, granted direct when `direct` is set and mediated
+/// otherwise, whatever the default would choose. `None` when there is no PCIe disk, when a direct
+/// grant is asked of a function the default would not grant direct, when the IOMMU refuses the
+/// function, or when the disk's interrupt line already has a driver. Returns the report endpoint
+/// and that line, which the driver holds until it has left.
+///
+/// Name: provisional, minted 2026-12-01 (UTC) by milestone/1062-direct-notify-measurement.
+#[cfg(feature = "virtual_io_doorbell")]
+pub fn start_doorbell_bench(image: &'static [u8], direct: bool) -> Option<(RendezvousId, u32)> {
+    let d = crate::pci::find_block_device()?;
+    let report = if direct {
+        let window = super::virtual_io_grant::choose(&d).ok()?;
+        wire_direct(image, &d, &window, ROLE_VIRTUAL_IO_DOORBELL_BENCH)
+    } else {
+        wire_mediated_pci(image, &d, ROLE_VIRTUAL_IO_DOORBELL_BENCH)
+    }?;
+    Some((report, d.intid))
+}
+
 const ROLE_VIRTUAL_IO_ATTACK_INDIRECT: u64 = 13;
 
 /// Spawn a malicious driver that tries the indirect-descriptor escape: it negotiates

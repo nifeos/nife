@@ -33,6 +33,9 @@ pub use user_mode_runtime::{invoke, send};
 const VIRTUAL_IO_BLK: u64 = 3;
 const VIRTUAL_IO_ATTACK: u64 = 8;
 const VIRTUAL_IO_ATTACK_INDIRECT: u64 = 13;
+const VIRTUAL_IO_ATTACK_DIRECT: u64 = 14;
+const VIRTUAL_IO_ATTACK_DIRECT_DECLINING: u64 = 15;
+const VIRTUAL_IO_DOORBELL_BENCH: u64 = 16;
 const VIRTUAL_IO_BLK_WRITE: u64 = 30;
 const VIRTUAL_IO_BLK_WRITE_ABANDON: u64 = 31;
 const VIRTUAL_IO_NET: u64 = 40;
@@ -45,7 +48,7 @@ fn start(arg0: u64, arg1: u64, arg2: u64) -> ! {
     // A direct grant's three words are its handoff, and the role travels in it; a mediated
     // grant's first word is the role and its second the DMA page's physical base.
     let (role, direct_memory_access_physical_address) =
-        match roles::direct::take([arg0, arg1, arg2]) {
+        match components::virtual_io_direct_transport::take([arg0, arg1, arg2]) {
             Some(granted) => (granted.role, granted.physical_address),
             None => (arg0, arg1),
         };
@@ -54,6 +57,15 @@ fn start(arg0: u64, arg1: u64, arg2: u64) -> ! {
         VIRTUAL_IO_ATTACK => roles::run_attack(direct_memory_access_physical_address),
         VIRTUAL_IO_ATTACK_INDIRECT => {
             roles::run_attack_indirect(direct_memory_access_physical_address)
+        }
+        VIRTUAL_IO_ATTACK_DIRECT => {
+            roles::run_attack_direct(direct_memory_access_physical_address, false)
+        }
+        VIRTUAL_IO_ATTACK_DIRECT_DECLINING => {
+            roles::run_attack_direct(direct_memory_access_physical_address, true)
+        }
+        VIRTUAL_IO_DOORBELL_BENCH => {
+            roles::run_doorbell_bench(direct_memory_access_physical_address)
         }
         VIRTUAL_IO_BLK_WRITE => roles::run_write(direct_memory_access_physical_address),
         VIRTUAL_IO_BLK_WRITE_ABANDON => {

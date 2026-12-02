@@ -186,13 +186,9 @@ pub(super) fn file_digest(t: Tree, handle: u64, size: u64) -> Option<measured_bo
     Some(hash.finalize())
 }
 
-/// One page of a generation table, read by [`live_generation_listing`]. A static rather than a
-/// local because a page on the stack would take `caps`'s frame over the 4 KiB guard page
-/// `script/stack-frame-check` holds every frame to; [`RANKED`] is here for the same reason.
-pub(super) static mut GENERATION_TABLE: [u8; file_system_contract::PAGE_BYTES] =
-    [0; file_system_contract::PAGE_BYTES];
-
-/// One page for the nearest version set, a static for [`GENERATION_TABLE`]'s reason. Provisional;
+/// One page for the nearest version set. A static rather than a local because a page on the stack
+/// would take the caller's frame over the 4 KiB guard page `script/stack-frame-check` holds every
+/// frame to. Provisional;
 /// the file it holds (`.jig-versions`) was ratified 2026-10-07, and this static's name was not.
 static mut VERSION_SET: [u8; file_system_contract::PAGE_BYTES] =
     [0; file_system_contract::PAGE_BYTES];
@@ -247,9 +243,10 @@ pub(super) fn live_generation_listing(
 }
 
 /// **Read the live generation and hand it to `f`**, with its number: `activation/current`, then the
-/// generation it names, read as the progenitor reads them (`crates/system_initializer`'s
-/// `FsCalls::live_generation`). `None` on every way of failing to read it, which is the
-/// progenitor's rule too: a table that cannot be read vouches for nothing and names nothing.
+/// generation it names, read whole as the progenitor reads them (`crates/system_initializer`'s
+/// `FsCalls::live_generation`, milestone 1009 (a generation of the installed-programs table grows
+/// past one page)). `None` on every way of failing to read it, which is the progenitor's rule too: a
+/// table that cannot be read vouches for nothing and names nothing.
 pub(super) fn with_live_table<R>(nav: &Nav, f: impl FnOnce(&str, u32) -> Option<R>) -> Option<R> {
     nav.dir?;
     // The first tree's, whichever tree this shell stands in: the activation table is the system's.
@@ -279,15 +276,14 @@ pub(super) fn with_live_table<R>(nav: &Nav, f: impl FnOnce(&str, u32) -> Option<
             .and_then(installed_programs::parse_current)?;
         let mut name = [0u8; 10];
         let generation = installed_programs::generation_name(number, &mut name);
-        // SAFETY: this shell is one thread and `GENERATION_TABLE` is used here and nowhere else,
-        // so no other reference to it can exist while this one does.
-        let table = unsafe { &mut *core::ptr::addr_of_mut!(GENERATION_TABLE) };
-        let n = read_named(nav, t, act, generation.as_bytes(), table)?;
-        // A page and not a byte more, the progenitor's rule: a full page may have been cut short.
-        if n >= table.len() {
+        let h = nav.name_call_in(t, file_system::OPEN, act, generation.as_bytes(), 0);
+        if h < 0 {
             return None;
         }
-        f(core::str::from_utf8(&table[..n]).ok()?, number)
+        let h = h as u64;
+        let read = read_generation(t, h, number, f);
+        nav.close_in(t, h);
+        read
     })();
     nav.close_in(t, act);
     found
@@ -309,6 +305,94 @@ pub(super) fn bare(nav: &Nav, word: &[u8]) -> swish::bare::Bare {
         Some(swish::bare::resolve(word, image, Some(text), set))
     })
     .unwrap_or_else(|| swish::bare::resolve(word, image, None, None))
+}
+
+// A generation is read through the image window's staging pages: every read is made while a
+// line is planned, before anything of it is staged, and gives its pages back before it returns.
+const _: () = assert!(
+    installed_programs::GENERATION_MAXIMUM_PAGES as u64 <= spawn_protocol::IMAGE_MAXIMUM_PAGES
+);
+
+/// **Read the open generation `handle` whole and hand it to `f`** (milestone 1009 (a generation of
+/// the installed-programs table grows past one page)): `FSTAT` for its size, as many pages as that
+/// holds carved off [`BUDGET`] and mapped where an image is staged (`IMAGE_VA` in `running.rs`),
+/// one `READ` per page at its offset, then the pages given back. A generation past
+/// `installed_programs::GENERATION_MAXIMUM_BYTES` is refused, with the sentence
+/// `installed_programs::write_past_bound` writes, and never cut short.
+fn read_generation<R>(
+    t: Tree,
+    handle: u64,
+    number: u32,
+    f: impl FnOnce(&str, u32) -> Option<R>,
+) -> Option<R> {
+    let size = call(
+        t.slot,
+        file_system::request(file_system::FSTAT, handle, 0),
+        0,
+    )
+    .0 as i64;
+    let size = u64::try_from(size).ok()?;
+    if size > installed_programs::GENERATION_MAXIMUM_BYTES as u64 {
+        print(b"  ");
+        installed_programs::write_past_bound(number, size, &mut |s| print(s));
+        print(b"\n");
+        return None;
+    }
+    if size == 0 {
+        return f("", number);
+    }
+    // The window's tables first, once, so that the pages below are the budget's latest carve.
+    if !prime_image_window() {
+        return None;
+    }
+    let pages = size.div_ceil(PAGE);
+    let region = memory_region_split(pages)?;
+    let mut mapped = true;
+    for i in 0..pages {
+        let Ok(frame) = u64::try_from(user_mode_runtime::retype_into_page_frame(region)) else {
+            mapped = false;
+            break;
+        };
+        mapped = map_window_frame(frame, IMAGE_VA + i * PAGE);
+        // The mapping outlives the capability; the region's destroy revokes both.
+        capability_delete(frame);
+        if !mapped {
+            break;
+        }
+    }
+    let found = mapped
+        .then(|| {
+            // SAFETY: every page of the `size` bytes from `IMAGE_VA` was just mapped
+            // read/write, and stays mapped until the region is destroyed below.
+            let window = unsafe { MappedWindow::new(IMAGE_VA, pages * PAGE) };
+            let mut done = 0u64;
+            while done < size {
+                let want = (size - done).min(PAGE);
+                let n = call(
+                    t.slot,
+                    file_system::request(file_system::READ, handle, want),
+                    done,
+                )
+                .0 as i64;
+                // A short read is a table this shell cannot vouch was read whole.
+                if n != want as i64 {
+                    return None;
+                }
+                for at in 0..want {
+                    window.write_volatile::<u8>(done + at, FS_WINDOW.read_volatile::<u8>(at));
+                }
+                done += want;
+            }
+            // SAFETY: as above; nothing else writes the window while this borrow lives, and it
+            // ends before the region is destroyed.
+            let bytes =
+                unsafe { core::slice::from_raw_parts(IMAGE_VA as *const u8, size as usize) };
+            f(core::str::from_utf8(bytes).ok()?, number)
+        })
+        .flatten();
+    user_mode_runtime::destroy_memory_region(region);
+    capability_delete(region);
+    found
 }
 
 /// Open `name` under the directory handle `at` in tree `t`, read up to `out.len()` bytes of it (one `READ`,

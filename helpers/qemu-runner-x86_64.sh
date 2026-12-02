@@ -321,6 +321,17 @@ if [ -n "$NIFE_DISK" ]; then
     if [ -f "$BLANK_DISK_IMG" ]; then
         DISK="$DISK -drive file=$BLANK_DISK_IMG,if=none,format=raw,id=hd5 -device virtio-blk-pci,drive=hd5,disable-legacy=on,iommu_platform=on"
     fi
+    # The ext4 disk (milestone 190 (ext4, read and write)), ordinal 5, after the blank one. Attached
+    # only when NIFE_EXT4_DISK names it, which only the ext4 leg
+    # (`tools/ext4_oracle/qemu_round_trip.py`) sets; a named file that is missing is an error. Name
+    # provisional, minted 2026-12-01 (UTC) by lane/190-ext4-server-qemu.
+    if [ -n "$NIFE_EXT4_DISK" ]; then
+        if [ ! -f "$NIFE_EXT4_DISK" ]; then
+            echo "qemu-runner-x86_64: NIFE_EXT4_DISK=$NIFE_EXT4_DISK does not exist" >&2
+            exit 1
+        fi
+        DISK="$DISK -drive file=$NIFE_EXT4_DISK,if=none,format=raw,id=hd6 -device virtio-blk-pci,drive=hd6,disable-legacy=on,iommu_platform=on"
+    fi
 fi
 
 # **NIFE_PCIE_ROOT_PORT puts the NVMe controller behind a PCIe root port** instead of directly on

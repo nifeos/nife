@@ -170,7 +170,8 @@ _start:
     # direct map at one base: `code-model: kernel` pins every kernel symbol to the top 2 GiB, so
     # KERNEL_VA_BASE is 0xffffffff80000000 and there is no room above it for a map of physical
     # memory. The kernel image therefore keeps that base and the direct map gets its own,
-    # DIRECT_MAP_BASE = 0xffff888000000000, which is Linux's and which decomposes as PML4[273].
+    # DIRECT_MAP_BASE = 0xffff888000000000, which decomposes as PML4[273] (see mmu/layout.rs for
+    # why that slot).
     #
     # Establishing it HERE rather than when mmu::initialize builds the fine tables is what removes the
     # sequencing hazard the roadmap warned about: the frame allocator's bitmap, the PVH structure

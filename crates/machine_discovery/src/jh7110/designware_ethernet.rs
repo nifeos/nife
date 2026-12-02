@@ -11,7 +11,7 @@
 //! The shape follows OpenBSD's `if_dwqe_fdt.c` (`dwqe_fdt_attach`, `dwqe_setup_jh7110`), read for
 //! facts: the controller's address picks the port, the `phy-mode` picks the interface select, the
 //! physical layer device's node supplies its delays. The board's U-Boot hands over **the vendor's
-//! own tree**, not mainline Linux's, and the two spell the controller differently (vendor
+//! own tree**, not the mainline device tree, and the two spell the controller differently (vendor
 //! compatible, physical layer device as register values, interface select in board code). Both
 //! are read here, and their shared facts agree. A constant copied from a source spells out what
 //! the source abbreviates, and the source's spelling, `JH7110_` prefix included, is in its
@@ -55,7 +55,9 @@ pub const GMAC0_REGISTERS_PHYSICAL_ADDRESS: u64 = 0x1603_0000;
 pub const GMAC1_REGISTERS_PHYSICAL_ADDRESS: u64 = 0x1604_0000;
 
 /// The DMA system bus mode's burst-length bits for 256, 128, 64 and 32 beats, bits 7 to 4
-/// (`DMA_SYSBUS_MODE_BLEN256` to `BLEN32` in Linux's `dwmac4_dma.h`, read for facts): what
+/// (`GMAC_SYS_BUS_MODE_BLEN_256` to `BLEN_32` in OpenBSD's `sys/dev/ic/dwqereg.h`, commit
+/// `59ec3ab4d107`; `sys/dev/fdt/if_dwqe_fdt.c`, revision 1.21, reads `snps,blen` into `sc_blen`,
+/// and `dwqe.c` maps each burst length there to its bit): what
 /// `snps,blen = <256 128 64 32 0 0 0>` permits.
 ///
 /// Name: provisional, minted 2026-11-19 (UTC) by lane jh7110-glue-leaves-designware-crates. calef

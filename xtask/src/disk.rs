@@ -70,8 +70,52 @@ pub(crate) fn mkdisk() -> bool {
 // ===========================================================================================
 
 /// Build the FS-server ELF for `triple`. Its own workspace, so it takes `--manifest-path` and its
-/// artifacts land under `redoxfs_server/target/`.
+/// artifacts land under `redoxfs_server/target/`. On a run that asks for the ext4 leg
+/// ([`is_ext4_server_required`]), the test-only ext4 server program as well, so every leg that builds
+/// the FS server for its archive builds that program beside it.
 pub(crate) fn redoxfs_server_build(triple: &str) -> bool {
+    (!is_ext4_server_required() || ext4_server_program_build(triple))
+        && redoxfs_server_only_build(triple)
+}
+
+/// **Does this run ask for the ext4 leg** (milestone 190 (ext4, read and write))? Set by the CI
+/// job that runs it, through `tools/ext4_oracle/qemu_round_trip.py`. Only then is
+/// `ext4_server_program` built and packed, so `rsext4` reaches a test image and nothing else, and
+/// only then does `system_tests` fail rather than skip when the program or its disk is missing.
+///
+/// Name: provisional, minted 2026-12-01 (UTC) by lane/190-ext4-server-qemu, for the variable
+/// `NIFE_EXT4_SERVER_REQUIRED` and the predicate.
+pub(crate) fn is_ext4_server_required() -> bool {
+    std::env::var_os("NIFE_EXT4_SERVER_REQUIRED").is_some_and(|v| !v.is_empty())
+}
+
+/// Build the test-only ext4 server program for `triple`: its own workspace, like the FS server.
+pub(crate) fn ext4_server_program_build(triple: &str) -> bool {
+    run(
+        "cargo",
+        &[
+            "build",
+            "--manifest-path",
+            "tools/ext4_server_program/Cargo.toml",
+            "--release",
+            "--target",
+            triple,
+        ],
+    )
+}
+
+/// The test-only ext4 server program's ELF for a target triple.
+pub(crate) fn ext4_server_program_elf(triple: &str) -> String {
+    workspace_root()
+        .join(format!(
+            "tools/ext4_server_program/target/{triple}/release/ext4_server_program"
+        ))
+        .display()
+        .to_string()
+}
+
+/// The FS server's own build, which [`redoxfs_server_build`] wraps.
+fn redoxfs_server_only_build(triple: &str) -> bool {
     run(
         "cargo",
         &[
