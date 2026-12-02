@@ -425,8 +425,8 @@ fn build_components(triple: &str, arch: &str) -> bool {
 /// `components` and `fixtures` (`dialer`, `greeting`, `uptime` and the rest) and the
 /// `std_exerciser` workspace (`std_reach`). A test image's catalog vouches for each recipe
 /// ([`Unbuilt::Refuse`]), so `base-image --from <dir> --test` calls this before reading them;
-/// `recipe_programs_are_built_by_the_recipe_builds` holds every recipe to these three builds. Name:
-/// provisional.
+/// `recipe_programs_are_built_by_the_recipe_builds` holds every recipe to these three builds.
+/// Name: provisional.
 pub(crate) fn build_recipe_programs(triple: &str, arch: &str) -> bool {
     if !build_components(triple, arch) {
         return false;
@@ -792,7 +792,7 @@ fn resolve(root: &std::path::Path, architecture: &str, source: &Source) -> Resul
 
 /// **[`Unbuilt::Refuse`] for one recipe**: each `program` and `std_program` member must be where
 /// the recipe builds put it, and an `elf` member is refused, because no build a test image runs
-/// vouches for it.
+/// vouches for it. Name: provisional.
 fn refuse_unbuilt(
     root: &std::path::Path,
     architecture: &str,
@@ -929,6 +929,8 @@ fn parse_recipe(text: &str) -> Result<Recipe, String> {
 
 #[cfg(test)]
 mod tests {
+    use super::*;
+
     /// **Every test recipe's program is made by [`build_recipe_programs`]** (milestone 909): each
     /// `program` is a `[[bin]]` of `components` or `fixtures`, each `std_program` a binary of the
     /// `std_exerciser` workspace, and no recipe packs an `elf` member. Without this, a recipe
@@ -967,8 +969,6 @@ mod tests {
         }
         assert!(checked > 0, "no recipe names a program");
     }
-
-    use super::*;
 
     const RECIPE: &str = r#"
 # a comment
