@@ -16,12 +16,6 @@
 //!   level-one table of two frames, which the frame allocator cannot align.
 //! - A leaf, once allocated, is never freed, so the table grows by two frames per 64 requester ids
 //!   ever attached and shrinks never.
-//! - The ITS's doorbell page is mapped into a domain as Normal write-back memory, because
-//!   `DirectMemoryAccessRegion` has no device attribute. QEMU ignores the attribute. On hardware a
-//!   message write must leave the SMMU as Device memory, so a board with an SMMU in front of its
-//!   ITS needs the attribute first.
-//! - `crate::iommu::confine` drops a reserved region past its fixed array, so a device granted more
-//!   regions than any caller grants today would lose the doorbell, and its messages would fault.
 
 use crate::arch::mmu::phys_to_virt;
 use crate::iommu::AttachError;
@@ -365,6 +359,15 @@ pub(crate) fn scope_of(_rid: u32) -> crate::iommu::Scope {
 /// Firmware-reserved regions, VT-d's RMRRs on `x86_64`, would come here too: the SMMUv3
 /// counterpart is an IORT RMR node or a device tree `reserved-memory` region with
 /// `iommu-addresses`, and this tree reads neither, since no machine it boots publishes one.
+///
+/// # BUGS
+///
+/// - The ITS's doorbell page is mapped into a domain as Normal write-back memory, because
+///   `DirectMemoryAccessRegion` has no device attribute. QEMU ignores the attribute. On hardware a
+///   message write must leave the SMMU as Device memory, so a board with an SMMU in front of its
+///   ITS needs the attribute first.
+/// - `crate::iommu::confine` drops a reserved region past its fixed array, so a device granted more
+///   regions than any caller grants today would lose the doorbell, and its messages would fault.
 pub(crate) fn for_each_reserved_region(
     _rid: u32,
     each: &mut dyn FnMut(page_tables::domain::DirectMemoryAccessRegion),
