@@ -1,4 +1,4 @@
-//! `.cargo/mutants.toml` keeps cargo-mutants out of every `src/**/verification.rs`. That is sound
+//! The repository's `.cargo/mutants.toml` keeps cargo-mutants out of every `**/src/**/verification.rs`. That is sound
 //! only while each such file is a module declared under `#[cfg(kani)]`, which `cargo test` never
 //! compiles, so no test could catch a mutant in it and Kani checks it instead. This test holds
 //! the exclusion to that: a `verification.rs` that ordinary builds compile fails here.
@@ -64,13 +64,13 @@ fn declares_only_under_kani(text: &str) -> bool {
 #[test]
 fn every_excluded_file_is_a_module_only_kani_compiles() {
     let root = Path::new(env!("CARGO_MANIFEST_DIR"));
-    // The package leaves `.cargo` out, and where there is no exclusion there is nothing to hold.
-    let Ok(configuration) = fs::read_to_string(root.join(".cargo/mutants.toml")) else {
-        return;
-    };
+    let configuration_path = root.join("../../.cargo/mutants.toml");
+    let configuration = fs::read_to_string(&configuration_path)
+        .unwrap_or_else(|error| panic!("{}: {error}", configuration_path.display()));
     assert!(
-        configuration.contains(r#"exclude_globs = ["src/**/verification.rs"]"#),
-        "the exclusion this test checks is not the one in .cargo/mutants.toml:\n{configuration}"
+        configuration.contains(r#""**/src/**/verification.rs","#),
+        "the exclusion this test checks is not in {}",
+        configuration_path.display()
     );
     let src = root.join("src");
     let mut files = Vec::new();
