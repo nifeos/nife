@@ -13,7 +13,8 @@ use jh7110_entropy::COMPATIBLES;
 /// property from the one node whose `compatible` matched.
 ///
 /// Name: provisional, minted 2026-12-02 (UTC) by lane pin-jh7110-entropy-pre-3, after the
-/// `Discovered` of the other JH7110 discovery modules. calef has not named it.
+/// `Discovered` of `designware_ethernet` here and of the `jh7110_watchdog` crate. calef has not
+/// named it.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct Discovered {
     /// Physical base address of the register window (`reg`'s address cell).

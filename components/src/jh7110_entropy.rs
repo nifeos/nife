@@ -219,7 +219,7 @@ fn generate() -> Option<[u8; 32]> {
                 // would not change the width: the device is reported as answering nothing.
                 GenerationOutcome::WrongOutputWidth => return None,
                 // The enum is `#[non_exhaustive]`. A refusal this driver does not know is no
-                // answer, never a reason to read the words.
+                // answer, never a reason to serve the words.
                 _ => return None,
             }
         }
