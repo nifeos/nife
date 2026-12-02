@@ -91,6 +91,7 @@ impl BringUpReport {
     ///
     /// Name: provisional. Moved with the type; considered: keeping the crate's spelling.
     #[must_use]
+    #[cfg_attr(not(any(feature = "soak_test", test)), allow(dead_code))] // only the soak reads it
     pub fn all_resets_are_released(&self) -> bool {
         self.resets_released == self.resets
     }
@@ -100,6 +101,7 @@ impl BringUpReport {
     ///
     /// Name: provisional. Moved with the type; considered: keeping the crate's spelling.
     #[must_use]
+    #[cfg_attr(not(any(feature = "soak_test", test)), allow(dead_code))] // only the soak reads it
     pub fn has_clocks_running(&self) -> bool {
         self.clocks > 0
             && self.clock_after[..self.clocks]
