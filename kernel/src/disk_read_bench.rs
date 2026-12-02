@@ -228,10 +228,13 @@ fn print_scope(rid: u32, scope: crate::iommu::Scope) -> bool {
 
 /// One request through the disk tree's window: `operation` over `blocks` blocks from `first`.
 /// Returns the server's status word.
-fn call(disk: &Wiring, operation: u64, blocks: usize, first: u64) -> i64 {
+fn call(disk: &Wiring, operation: block::Operation, blocks: usize, first: u64) -> i64 {
     crate::sched::ipc_call_badged(
         disk.request,
-        [block::request(operation, blocks), first],
+        [
+            block::request(operation, blocks).expect("a block count the contract packs"),
+            first,
+        ],
         DISK_TREE_WINDOW,
     )[0] as i64
 }

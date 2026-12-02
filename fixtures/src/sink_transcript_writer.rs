@@ -17,7 +17,7 @@
 //!
 //! `a0 = 0` means "until the sink stops taking it", for the destroyed-sink test: like a producer in
 //! `yes | head`, it cannot know when its reader will die. An empty slot 0 is a case ("you were
-//! never given one"): it runs on and classifies [`Err(byte_sink_contract::SendError::NoSink)`], as a process
+//! never given one"): it runs on and classifies [`byte_sink_contract::SendError::NoSink`], as a process
 //! whose stdout is closed runs to completion anywhere.
 
 //! # EXAMPLES

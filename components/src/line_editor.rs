@@ -327,7 +327,7 @@ impl Terminal {
                 Event::Line => self.queue.push(self.disc.line(), 0, &mut self.con),
                 Event::Eof => {
                     self.queue
-                        .push(&[], u64::from(proto::ReplyFlags::EOF), &mut self.con)
+                        .push(&[], u64::from(proto::ReplyFlags::EOF), &mut self.con);
                 }
                 Event::Interrupt => {
                     // ^C: the discipline discarded the edit line. We discard the type-ahead
