@@ -60,6 +60,7 @@ fn run_hackbench(line: &str, out: &mut [u8]) -> usize {
                 (std_runtime_contract::CLOCK_SLOT, clock_page),
             ],
             heap_pages: HEAP_PAGES,
+            asleep_before_output: false,
             ..Default::default()
         },
     )
@@ -136,6 +137,7 @@ pub(super) fn run_in_grant(
             ],
             report: Some(report),
             heap_pages,
+            asleep_before_output: false,
         },
     )
     .len;

@@ -61,6 +61,7 @@ fn run_rg_as_process(rights: u64, line: &str, out: &mut [u8]) -> Option<(usize, 
             read_pages: &[(std_runtime_contract::ARGS_SLOT, args)],
             report: Some(report),
             heap_pages: RG_HEAP_PAGES,
+            asleep_before_output: false,
         },
     );
     assert!(

@@ -60,8 +60,8 @@
 //! # Environment
 //!
 //! When [`crate::disk::BASALT_REPOSITORY`] names a repository, as basalt's own `packages` workflow
-//! does with the one it just built and nife's merge-group rows do with [`built_repository`],
-//! nothing is fetched: that repository's packages are accepted under its own index and their
+//! does with the one it just built and nife's merge-group rows and falsification sweep do with
+//! [`built_repository`], nothing is fetched: that repository's packages are accepted under its own index and their
 //! programs taken from it. Without a network a local run says what it could not fetch, succeeds,
 //! and skips every line and test of basalt's programs. In CI (`CI` set) a failed fetch fails the
 //! row.
@@ -224,7 +224,7 @@ pub(crate) fn fetch() -> bool {
 }
 
 /// **Where `cargo xtask basalt-build` writes the repository it built**, in basalt's layout, which
-/// the merge-group rows name in [`crate::disk::BASALT_REPOSITORY`].
+/// the merge-group rows and the falsification sweep name in [`crate::disk::BASALT_REPOSITORY`].
 pub(crate) fn built_repository() -> PathBuf {
     workspace_root().join("target/basalt-built")
 }

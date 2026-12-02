@@ -143,7 +143,7 @@ jobs:
       # swish-check refuses in CI rather than skip lines, and the record reports `ERROR` in 0.2 s.
       # The packages are built from this tree, as the merge queue's swish-check rows build them:
       # the published ones lag a change to the system call numbers, and a walk that dies before the
-      # record's own line reports `ERROR`. aarch64 only, the one leg whose records this sweep boots.
+      # record's own line reports `ERROR`. aarch64 only: every swish-check record this sweep replays boots that leg.
       - name: Build basalt's delivered programs from this tree
         run: cargo xtask basalt-build aarch64 && echo "NIFE_BASALT_REPOSITORY=$GITHUB_WORKSPACE/target/basalt-built" >> "$GITHUB_ENV"
       - name: Build the std exerciser and fetch basalt's packages
