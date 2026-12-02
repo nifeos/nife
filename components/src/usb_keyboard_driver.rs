@@ -47,6 +47,7 @@
 #![allow(missing_docs)]
 #![no_main]
 
+use components::usb_control_transfer::status_stage_direction;
 use driver_process_contract::extensible_host_controller_interface::{
     self as report, BringUpStep, Handoff, direct_memory_access,
 };
@@ -371,7 +372,9 @@ impl Host {
         let stages = 2 + usize::from(len > 0);
         if (0..stages).any(|_| {
             trial
-                .try_enqueue(TransferRequestBlock::status(Direction::Out))
+                .try_enqueue(TransferRequestBlock::status(status_stage_direction(
+                    transfer_type,
+                )))
                 .is_none()
         }) {
             return Err(timeout);
@@ -407,11 +410,7 @@ impl Host {
         let Some(p) = Host::place(
             &mut self.control,
             ring,
-            TransferRequestBlock::status(if len > 0 && inbound {
-                Direction::In
-            } else {
-                Direction::Out
-            }),
+            TransferRequestBlock::status(status_stage_direction(transfer_type)),
         ) else {
             return Err(timeout);
         };
