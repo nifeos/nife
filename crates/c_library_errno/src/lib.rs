@@ -5,8 +5,8 @@
 //! so every failure arrives as a `std::io::Error` and leaves as an `errno`. This crate is that
 //! translation alone, so it is proven on the host. The mapping is by meaning: a missing grant is
 //! `EACCES` (SQLite reads it as read-only), `Unsupported` is `ENOSYS`, and anything with no closer
-//! meaning is `EIO`. The numbers are Linux's generic ones, and `c_library` checks at compile time
-//! that its `errno.h` agrees. See `nifeos/record:notes/c-library.md`, "The errno a C program sees".
+//! meaning is `EIO`. The numbers are FreeBSD's (`sys/sys/errno.h`), as nife numbers its errors, and
+//! `c_library` checks at compile time that its `errno.h` agrees. See `nifeos/record:notes/c-library.md`, "The errno a C program sees".
 //!
 //! Name: ratified 2026-10-18 (calef). The C library's crate name plus the one thing this holds.
 //! `errno` is C's own identifier, kept whole as a foreign name (design/decisions/0154's table).
@@ -18,16 +18,16 @@
 
 use std::io::ErrorKind;
 
-/// Linux's generic errno values, the subset this mapping produces.
+/// FreeBSD's errno values, the subset this mapping produces.
 // Each constant is its POSIX name, and the name is its documentation (`errno.h`).
 #[allow(missing_docs)]
 pub mod value {
     pub const EPERM: i32 = 1;
     pub const ENOENT: i32 = 2;
-    pub const E2BIG: i32 = 7;
     pub const EINTR: i32 = 4;
     pub const EIO: i32 = 5;
-    pub const EAGAIN: i32 = 11;
+    pub const E2BIG: i32 = 7;
+    pub const EDEADLK: i32 = 11;
     pub const ENOMEM: i32 = 12;
     pub const EACCES: i32 = 13;
     pub const EBUSY: i32 = 16;
@@ -44,25 +44,25 @@ pub mod value {
     pub const EROFS: i32 = 30;
     pub const EMLINK: i32 = 31;
     pub const EPIPE: i32 = 32;
-    pub const EDEADLK: i32 = 35;
-    pub const ENAMETOOLONG: i32 = 36;
-    pub const ENOSYS: i32 = 38;
-    pub const ENOTEMPTY: i32 = 39;
-    pub const ELOOP: i32 = 40;
-    pub const EILSEQ: i32 = 84;
-    pub const EADDRINUSE: i32 = 98;
-    pub const EADDRNOTAVAIL: i32 = 99;
-    pub const ENETDOWN: i32 = 100;
-    pub const ENETUNREACH: i32 = 101;
-    pub const ECONNABORTED: i32 = 103;
-    pub const ECONNRESET: i32 = 104;
-    pub const ENOTCONN: i32 = 107;
-    pub const ETIMEDOUT: i32 = 110;
-    pub const ECONNREFUSED: i32 = 111;
-    pub const EHOSTUNREACH: i32 = 113;
-    pub const EINPROGRESS: i32 = 115;
-    pub const ESTALE: i32 = 116;
-    pub const EDQUOT: i32 = 122;
+    pub const EAGAIN: i32 = 35;
+    pub const EINPROGRESS: i32 = 36;
+    pub const EADDRINUSE: i32 = 48;
+    pub const EADDRNOTAVAIL: i32 = 49;
+    pub const ENETDOWN: i32 = 50;
+    pub const ENETUNREACH: i32 = 51;
+    pub const ECONNABORTED: i32 = 53;
+    pub const ECONNRESET: i32 = 54;
+    pub const ENOTCONN: i32 = 57;
+    pub const ETIMEDOUT: i32 = 60;
+    pub const ECONNREFUSED: i32 = 61;
+    pub const ELOOP: i32 = 62;
+    pub const ENAMETOOLONG: i32 = 63;
+    pub const EHOSTUNREACH: i32 = 65;
+    pub const ENOTEMPTY: i32 = 66;
+    pub const EDQUOT: i32 = 69;
+    pub const ESTALE: i32 = 70;
+    pub const ENOSYS: i32 = 78;
+    pub const EILSEQ: i32 = 86;
 }
 
 use value::*;
@@ -211,8 +211,9 @@ mod tests {
 
     /// **This table is the inverse of `std`'s.** A C program's `errno` and the `std` error nife
     /// started from must name the same failure, and `std`'s Unix port already says which `errno`
-    /// means which kind (`decode_error_kind`). On a Linux host, where `errno` has the numbers
-    /// `errno.h` declares, every kind mapped here decodes back to itself. This found four
+    /// means which kind (`decode_error_kind`). On a FreeBSD host, where `errno` has the numbers
+    /// nife's `errno.h` declares, every kind mapped here decodes back to itself; on any other host
+    /// only the sign is checked. This found four
     /// disagreements when it was written (`InvalidFilename` mapped to `EINVAL`, and three kinds
     /// falling through to `EIO`).
     #[test]
@@ -220,7 +221,7 @@ mod tests {
         for kind in DECODED {
             let n = errno_for(kind);
             assert!(n > 0, "{kind:?} maps to {n}");
-            #[cfg(target_os = "linux")]
+            #[cfg(target_os = "freebsd")]
             assert_eq!(
                 std::io::Error::from_raw_os_error(n).kind(),
                 kind,
@@ -239,14 +240,56 @@ mod tests {
         assert_eq!(errno_for(ErrorKind::OutOfMemory), ENOMEM);
     }
 
-    /// **The numbers are Linux's**, which is what nife's `errno.h` says (it is relibc's Linux
-    /// arm, `vendor/relibc/header/errno/mod.rs`). `c_library` asserts at compile time that its
-    /// constants equal these; this pins these to the published values.
+    /// **The numbers are FreeBSD's**, which is what nife's `errno.h` says (its nife arm,
+    /// `vendor/relibc/header/errno/nife.rs`). `c_library` asserts at compile time that its
+    /// constants equal these; this pins every one of them to FreeBSD's `sys/sys/errno.h`.
     #[test]
-    fn the_numbers_are_linuxs_generic_ones() {
-        assert_eq!(
-            (EPERM, ENOENT, EIO, EACCES, EEXIST, EINVAL, ENOSYS),
-            (1, 2, 5, 13, 17, 22, 38)
-        );
+    fn the_numbers_are_freebsds() {
+        let pinned = [
+            (EPERM, 1),
+            (ENOENT, 2),
+            (EINTR, 4),
+            (EIO, 5),
+            (E2BIG, 7),
+            (EDEADLK, 11),
+            (ENOMEM, 12),
+            (EACCES, 13),
+            (EBUSY, 16),
+            (EEXIST, 17),
+            (EXDEV, 18),
+            (ENOTDIR, 20),
+            (EISDIR, 21),
+            (EINVAL, 22),
+            (EMFILE, 24),
+            (ETXTBSY, 26),
+            (EFBIG, 27),
+            (ENOSPC, 28),
+            (ESPIPE, 29),
+            (EROFS, 30),
+            (EMLINK, 31),
+            (EPIPE, 32),
+            (EAGAIN, 35),
+            (EINPROGRESS, 36),
+            (EADDRINUSE, 48),
+            (EADDRNOTAVAIL, 49),
+            (ENETDOWN, 50),
+            (ENETUNREACH, 51),
+            (ECONNABORTED, 53),
+            (ECONNRESET, 54),
+            (ENOTCONN, 57),
+            (ETIMEDOUT, 60),
+            (ECONNREFUSED, 61),
+            (ELOOP, 62),
+            (ENAMETOOLONG, 63),
+            (EHOSTUNREACH, 65),
+            (ENOTEMPTY, 66),
+            (EDQUOT, 69),
+            (ESTALE, 70),
+            (ENOSYS, 78),
+            (EILSEQ, 86),
+        ];
+        for (i, (constant, freebsd)) in pinned.into_iter().enumerate() {
+            assert_eq!(constant, freebsd, "entry {i} of the pinned table");
+        }
     }
 }
