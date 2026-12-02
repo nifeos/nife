@@ -262,7 +262,8 @@ if [ -n "$(jq '.workflow_runs[0].status = "in_progress"' "$fx/stuck-head-runs-18
 fi
 # 2f'. A merge group with no workflow run at all (nife, 2026-12-02 UTC: two group commits lost their
 #     checks in a GitHub incident and the queue stood still for four hours). The verdict comes from
-#     the group commit's date, and only when the caller gives one.
+#     the time the caller gives (the drain's marker comment), and only when it gives one. The cause
+#     is plain `stuck-head`, never a re-queue.
 nr='{"total_count":0,"workflow_runs":[]}'
 expect "stuck-head.jq did not report a group with no runs, given its commit date" \
 	"$(printf '%s' "$nr" | jq -c --arg since 2026-12-02T17:14:00Z -f "$here/stuck-head.jq")" \
@@ -282,7 +283,7 @@ nr_got=$(jq -c --arg l needs-maintainer --argjson now "$(jq -n '"2026-10-07T19:3
 	"$program"'[ nm_decide($l; $now; 30; {}) | select(.number == 1824) | .causes[0] | [.cause, .noRuns] ]' \
 	"$nr_fx")
 rm -f "$nr_fx"
-expect "a group with no runs was not re-queued as stuck" "$nr_got" '[["stuck-head-requeue",true]]'
+expect "a group with no runs was not reported as stuck, or was re-queued" "$nr_got" '[["stuck-head",true]]'
 stuck_want='["1824:requeue:stuck-head-requeue","1853:clear","1860:label:stuck-head"]'
 stuck_decide() {
 	jq -c --arg l needs-maintainer --argjson now "$(jq -n '"2026-10-07T19:30:00Z" | fromdateiso8601')" \

@@ -45,8 +45,8 @@ architect: see [ARCHITECTS.md](../../../ARCHITECTS.md).
 - Dequeueing. A removal rebuilds the merge group of every entry behind the one removed, and the
   builds in progress there are thrown away. Never dequeue an entry while another group builds
   behind it unless the entry would fail: its own group has a failed check, it conflicts with `main`
-  or an entry ahead, or its group has no check runs ten minutes after it formed (the merge drain
-  dequeues and enqueues that one itself, once). A push is not a reason: use `script/push
+  or an entry ahead, or its group has no check runs ten minutes after the merge drain first saw it empty (the drain
+  labels it and names this remedy; a finished-group stall it dequeues and enqueues itself, once). A push is not a reason: use `script/push
   --requeue`. When several entries must come out, remove them in one sweep, the one farthest from
   the head first, and enqueue them again in their old order, so no group is rebuilt twice. Look at
   the queue and the group's runs first; an entry that merely looks slow is not failing.
