@@ -32,9 +32,12 @@ name: architect label
 # `pull_request_target`, for the same fork-safety reason `coe-architect-label.yml`'s header gives:
 # the risk that trigger carries is base-repo token privilege against a fork-controlled event, which
 # nothing here is worth) and hands a `git diff` to the actual predicate,
-# `helpers/architect-label-rules.py`, which is pure text-in, text-out and has its own `--selftest`
-# (wired into `script/lint`, so it costs nothing there and needs no repository or subprocess to
-# run).
+# `helpers/architect-label-rules.py`, which reads the diff as text and has its own `--selftest`
+# (wired into `script/lint`, which needs no network: its fetch cases use local repositories). One rule reaches past the
+# diff: rule 3 compares a format crate's constants with the crate at the revision the base pins, and
+# fetches that revision from the crate's repository (`git fetch --depth 1` into a scratch directory).
+# A fetch that fails leaves the rule firing, so the label errs toward being added; the job needs
+# network access to the crate repositories, not only the checkout.
 #
 # **The six rules live in that script's own docstring, not duplicated here.** A comment here
 # describing them would drift from the code the moment either changed without the other; the
