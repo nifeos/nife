@@ -100,7 +100,7 @@ impl Rng {
                         w
                     } else {
                         let generation = (w >> 32) % 5;
-                        generation << KEY_INDEX_BITS | (w >> 8) % (ENDOWED + 8)
+                        (generation << KEY_INDEX_BITS) | ((w >> 8) % (ENDOWED + 8))
                     }
                 }
             },
