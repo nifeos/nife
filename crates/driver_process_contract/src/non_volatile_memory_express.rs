@@ -645,6 +645,13 @@ mod tests {
         }
     }
 
+    /// A full ring and a lost completion are different statuses, so the boot transcript can tell
+    /// them apart.
+    #[test]
+    fn a_full_ring_is_not_a_lost_completion() {
+        assert_ne!(SUBMISSION_RING_FULL, u16::MAX);
+    }
+
     /// Every refusal is answered `EIO`: a full ring, a controller status, a completion that never
     /// arrived and a protocol violation alike, so the block protocol gains no error code.
     #[test]
