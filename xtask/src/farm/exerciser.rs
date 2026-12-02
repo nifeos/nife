@@ -24,7 +24,8 @@ pub(super) const STD_TARGETS: [&str; 3] = [
 /// [`std_exerciser_elf`], the recipes' `std_program` members (`package::std_program_path`), and
 /// the dep-info [`std_aborts`] reads. An inherited `CARGO_TARGET_DIR` (AGENTS.md tells every lane
 /// to export one) would move the build away from all of them, so the sweep would judge stale
-/// evidence and the archive pack stale ELFs. `inherited` is the exported value, if any; the notes are empty unless it named elsewhere.
+/// evidence and the archive pack stale ELFs. `inherited` is the exported value, if any; the notes
+/// are empty unless it named elsewhere.
 /// See nifeos/record:notes/std.md, "Each worktree has its own toolchain name".
 ///
 /// Name: provisional, minted 2026-10-18 (UTC) by maintainer/names-comply-free-crates. Refused

@@ -610,7 +610,12 @@ fn stage_installed(
     let solo = read_built_package(packages, &format!("solo-0.1.0-{architecture}"))?;
     let dialer = read_built_package(packages, &format!("dialer-0.1.0-{architecture}"))?;
     // Built only beside `std_exerciser` (`package::Source::StdProgram`); its lines go with it.
-    let reach = read_built_package(packages, &format!("reach-0.1.0-{architecture}")).ok();
+    let reach_stem = format!("reach-0.1.0-{architecture}");
+    let reach = if packages.join(format!("{reach_stem}.nifepkg")).exists() {
+        Some(read_built_package(packages, &reach_stem)?)
+    } else {
+        None
+    };
     // The approval files' packages (milestone 911 (scripted installs grant only what the owner's
     // approval file allows)): the service ask, the zones ask at two versions.
     let servant = read_built_package(packages, &format!("servant-0.1.0-{architecture}"))?;
@@ -737,8 +742,8 @@ fn read_built_package(packages: &std::path::Path, stem: &str) -> Result<Vec<u8>,
 
 /// **Member `name` of package `stem` in `packages`**, or `None` when the package is not there
 /// (a `std` recipe the tree did not build is left out, and its lines are skipped). A package that
-/// is there and cannot be read, or lacks the member, is refused. Name: provisional (milestone
-/// 909's lane, 2026-12-02 UTC).
+/// is there and cannot be read, or lacks the member, is refused. Name: provisional, minted
+/// 2026-12-02 (UTC) by lane/909-recipe-packages-from-basalt.
 fn package_member(
     packages: &std::path::Path,
     stem: &str,

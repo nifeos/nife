@@ -1058,7 +1058,7 @@ pub(crate) const RECIPES: &str = "recipes";
 /// **Copy the recipe packages [`vouched_recipes`] read from `dir` to `<out>/`[`RECIPES`]**,
 /// replacing what an earlier composition left there, so the shell's check reads exactly the
 /// packages this image's catalog vouches for. `stems` empty (a release image) removes the
-/// directory. Name: provisional (milestone 909's lane, 2026-12-02 UTC).
+/// directory. Name: provisional, minted 2026-12-02 (UTC) by lane/909-recipe-packages-from-basalt.
 fn write_recipe_packages(dir: &Path, out: &Path, stems: &[String]) -> Result<(), String> {
     let recipes = out.join(RECIPES);
     match std::fs::remove_dir_all(&recipes) {

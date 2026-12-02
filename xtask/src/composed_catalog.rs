@@ -46,8 +46,8 @@ pub(crate) fn parse_catalog(text: &str) -> Result<BTreeMap<String, String>, Stri
 /// Every recipe for `arch` is vouched for, so one whose program is not built refuses the catalog,
 /// naming the program ([`crate::package::Unbuilt::Refuse`]), rather than leaving it out without a
 /// word. `base-packages <arch> --test` and `base-image <arch> --test` run this after building
-/// every recipe's program; `base-image --from <dir> --test` builds no program or package and takes the packages
-/// this wrote from `<dir>` (`base_image::vouched_recipes`).
+/// every recipe's program; `base-image --from <dir> --test` builds no program or package and takes
+/// the packages this wrote from `<dir>` (`base_image::vouched_recipes`).
 pub(crate) fn test_recipe_catalog(root: &std::path::Path, arch: &str) -> Result<String, String> {
     crate::package::recipe_catalog(root, arch, crate::package::Unbuilt::Refuse)
 }
