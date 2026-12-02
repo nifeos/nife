@@ -264,6 +264,55 @@ def test_repository_follows_the_checkout(mod):
             os.environ["GH_REPO"] = saved
 
 
+def test_repository_honours_remote_and_repo_dir(mod):
+    """--remote and --repo-dir pick the URL default_repo reads, as cmd_check already does for the objects;
+    a remote that is itself a URL is parsed, and `repository` prints the answer helpers/arm.sh uses."""
+    saved = os.environ.pop("GH_REPO", None)
+    real_run = mod.subprocess.run
+    urls = {("origin", None): "git@github.com:nifeos/nife.git",
+            ("upstream", None): "https://github.com/partsfoundry/rsext4",
+            ("origin", "/elsewhere/.git"): "ssh://git@github.com/nifeos/record.git"}
+    calls = []
+
+    def run(cmd, **kw):
+        if cmd[0] == "git" and cmd[-3:-1] == ["remote", "get-url"]:
+            calls.append(cmd)
+            where = cmd[2] if cmd[1] == "-C" else None
+            url = urls.get((cmd[-1], where))
+            return subprocess.CompletedProcess(cmd, 0 if url else 2, (url or "") + "\n", "")
+        return real_run(cmd, **kw)
+    mod.subprocess.run = run
+    try:
+        assert mod.default_repo() == "nifeos/nife"
+        assert mod.default_repo("upstream") == "partsfoundry/rsext4"
+        assert mod.default_repo("origin", "/elsewhere/.git") == "nifeos/record"
+        assert mod.default_repo("nowhere") is None
+        calls.clear()
+        assert mod.default_repo("https://github.com/a/b.git") == "a/b" and not calls  # a URL needs no git
+        out = io.StringIO()
+        with contextlib.redirect_stdout(out):
+            assert mod.main(["repository", "--remote", "upstream"]) == 0
+        assert out.getvalue() == "partsfoundry/rsext4\n", out.getvalue()
+        out = io.StringIO()
+        with contextlib.redirect_stdout(out):
+            assert mod.main(["repository", "--repo-dir", "/elsewhere/.git"]) == 0
+        assert out.getvalue() == "nifeos/record\n"
+        assert mod.main(["repository", "--remote", "nowhere"]) == 2
+    finally:
+        mod.subprocess.run = real_run
+        if saved is not None:
+            os.environ["GH_REPO"] = saved
+
+
+def test_remote_url_forms(mod):
+    for url, want in [("git@github.com:a/b.git", "a/b"), ("git@github.com:a/b", "a/b"),
+                      ("ssh://git@github.com/a/b.git", "a/b"), ("https://github.com/a/b", "a/b"),
+                      ("https://github.com/a/b.git/", "a/b"), ("https://tok@github.com/a/b.git", "a/b"),
+                      ("http://github.com/a/b", "a/b"), ("git@gitlab.com:a/b.git", None),
+                      ("https://github.com/a", None), ("/srv/git/a.git", None), ("", None), (None, None)]:
+        assert mod.parse_remote_url(url) == want, (url, mod.parse_remote_url(url))
+
+
 def run(mod):
     tests = [v for k, v in sorted(globals().items()) if k.startswith("test_")]
     for fn in tests:

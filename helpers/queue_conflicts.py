@@ -40,20 +40,38 @@ import sys
 import tempfile
 
 
-def default_repo():
-    """The repository of the current checkout: `GH_REPO`, else the `origin` remote; None when neither names one.
+REMOTE_URL_RE = re.compile(r"^(?:git@github\.com:|ssh://git@github\.com/|https?://(?:[^/@]*@)?github\.com/)"
+                           r"([^/]+/[^/]+?)(?:\.git)?/?$")
 
+
+def parse_remote_url(url):
+    """`owner/repo` of a GitHub remote URL (scp-style ssh, ssh://, http(s) with or without a user), else None.
+
+    helpers/arm.sh asks this function (`queue_conflicts.py repository`) instead of keeping a second
+    parser, so the two cannot disagree about which repository a checkout is.
+    """
+    m = REMOTE_URL_RE.match((url or "").strip())
+    return m.group(1) if m else None
+
+
+def default_repo(remote="origin", repo_dir=None):
+    """The repository to ask GitHub about: `GH_REPO`, else the URL of `remote` read from `repo_dir`.
+
+    `remote` is a remote name or a URL (what `check --remote` takes); `repo_dir` is the git directory
+    the check reads (default: the current checkout). None when nothing names a GitHub repository.
     A fixed default read nifeos/nife's pull request of the same number from a checkout of another
     repository (nifeos/record#297 was read as nife's merged #297, and the check stood down).
     """
     named = os.environ.get("GH_REPO", "")
     if re.fullmatch(r"[A-Za-z0-9._-]+/[A-Za-z0-9._-]+", named):
         return named
-    out = subprocess.run(["git", "remote", "get-url", "origin"], capture_output=True, text=True)
-    url = out.stdout.strip() if out.returncode == 0 else ""
-    m = re.match(r"^(?:git@github\.com:|ssh://git@github\.com/|https?://(?:[^/@]*@)?github\.com/)"
-                 r"([^/]+/[^/]+?)(?:\.git)?/?$", url)
-    return m.group(1) if m else None
+    direct = parse_remote_url(remote)
+    if direct:
+        return direct
+    cmd = ["git"] + (["-C", repo_dir] if repo_dir else []) + ["remote", "get-url", remote]
+    out = subprocess.run(cmd, capture_output=True, text=True)
+    return parse_remote_url(out.stdout) if out.returncode == 0 else None
+
 
 QUERY = """query($owner: String!, $name: String!) {
   repository(owner: $owner, name: $name) {
@@ -298,17 +316,25 @@ def main(argv):
     c = sub.add_parser("check", help="merge a pull request against main and the entries ahead of it")
     c.add_argument("--pr", type=int, help="pull request number (default: the current branch's)")
     c.add_argument("--head", help="head commit to test (default: the pull request's head on GitHub)")
-    c.add_argument("--repo", default=None, help="owner/repo (default: GH_REPO, else the origin remote)")
+    c.add_argument("--repo", default=None, help="owner/repo (default: GH_REPO, else the URL of --remote)")
     c.add_argument("--remote", help="git remote or path holding main and the heads (default: origin)")
     c.add_argument("--main-ref", default="refs/heads/main")
     c.add_argument("--repo-dir", help="git directory whose objects the scratch repository borrows")
     c.add_argument("--entries-json", help="read the queue from this GraphQL response instead of GitHub")
     c.add_argument("--advisory", action="store_true", help="print only a conflict; always exit 0")
+    r = sub.add_parser("repository", help="print owner/repo of this checkout (GH_REPO, else the remote's URL)")
+    r.add_argument("--remote", help="remote name or URL (default: origin)")
+    r.add_argument("--repo-dir", help="git directory to read the remote from")
     s = sub.add_parser("shared", help="list paths two planned lanes would both write")
     s.add_argument("scope_files", nargs="+", help="one file per lane, one path per line")
     args = parser.parse_args(argv)
+    if args.cmd == "repository":
+        found = default_repo(args.remote or "origin", args.repo_dir)
+        if found:
+            print(found)
+        return 0 if found else 2
     if args.cmd == "check" and args.repo is None:
-        args.repo = default_repo()
+        args.repo = default_repo(args.remote or "origin", args.repo_dir)
         if args.repo is None and not args.entries_json:
             print("queue-conflicts: could not tell which GitHub repository this is; pass --repo "
                   "<owner>/<repo>. Nothing was checked.", file=sys.stderr)
