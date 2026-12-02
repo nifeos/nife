@@ -307,10 +307,12 @@ mod verification {
     #[kani::unwind(3)]
     fn every_operation_preserves_the_invariant() {
         let (mut w, mut me) = (N::new(), N::new());
-        let waiter = NonNull::from(&mut w);
+        // Each local's place, taken once by `&raw mut`; the locals are not named again.
+        let (w, me) = (&raw mut w, &raw mut me);
+        let waiter = NonNull::new(w).unwrap();
         let mut n: Notification<N> = Notification::new();
-        // SAFETY: two distinct fresh nodes declared before `n`, each minted once.
-        let (w, me) = unsafe { (mint(&raw mut w), mint(&raw mut me)) };
+        // SAFETY: two distinct fresh nodes declared before `n`, each minted once from its place.
+        let (w, me) = unsafe { (mint(w), mint(me)) };
         seed(&mut n, w);
         match kani::any::<u8>() {
             0 => {
@@ -354,10 +356,12 @@ mod verification {
     #[kani::proof]
     fn a_waiter_is_woken_before_the_bound_receiver() {
         let mut w = N::new();
-        let waiter = NonNull::from(&mut w);
+        let w = &raw mut w; // its place, taken once; the local is not named again
+        let waiter = NonNull::new(w).unwrap();
         let mut n: Notification<N> = Notification::new();
-        // SAFETY: `w` is a fresh node declared before `n`, minted once; `waiter` is only compared.
-        seed(&mut n, unsafe { mint(&raw mut w) });
+        // SAFETY: `w` points to a fresh node declared before `n`, minted once; `waiter` is only
+        // compared.
+        seed(&mut n, unsafe { mint(w) });
         let had_waiter = !n.waiters.is_empty();
         let bits: u64 = kani::any();
         kani::assume(bits != 0);
