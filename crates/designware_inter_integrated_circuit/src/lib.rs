@@ -176,7 +176,7 @@ pub struct Timing {
 /// (`IC_CON_SPD_SS`, bit 1 set), bit 5 is restart enable (`IC_CON_RE`) and bit 6 is slave disable
 /// (`IC_CON_SD`).
 const STANDARD_MODE_CONTROL: u32 = 0b0110_0011;
-/// Standard mode's minimum SCL high time, in nanoseconds.
+/// Standard mode's minimum serial clock line (SCL) high time, in nanoseconds.
 const STANDARD_HIGH_NANOSECONDS: u128 = 4_000;
 /// Standard mode's minimum SCL low time, in nanoseconds.
 const STANDARD_LOW_NANOSECONDS: u128 = 4_700;
@@ -190,8 +190,9 @@ const MINIMUM_STANDARD_HIGH_COUNT: u32 = 1 + 6;
 /// `I2C_MIN_SCL_LCNT(spk)`, the spike suppression length plus 8, at the length 1 as
 /// [`MINIMUM_STANDARD_HIGH_COUNT`] takes it.
 const MINIMUM_STANDARD_LOW_COUNT: u32 = 1 + 8;
-/// The `SDA` hold a device provides to bridge SCL's undefined falling edge, in nanoseconds.
-const STANDARD_SDA_HOLD_NANOSECONDS: u128 = 300;
+/// The serial data (SDA) line hold a device provides to bridge SCL's undefined falling edge, in
+/// nanoseconds.
+const STANDARD_SERIAL_DATA_HOLD_NANOSECONDS: u128 = 300;
 /// The bus rate this module programs, in hertz.
 const STANDARD_BUS_HERTZ: u128 = 100_000;
 
@@ -206,10 +207,9 @@ const fn counts(clock_frequency: u64, period_nanoseconds: u128) -> u32 {
 }
 
 /// **The 100 kHz standard-mode programming for a `DesignWare` I2C controller**: counts of the
-/// controller's input clock for the I2C standard mode's minimum serial clock line (SCL) high time (4000 ns) and
-/// minimum SCL low time (4700 ns), stretched so one SCL period is at least 10 microseconds, and a
-/// 300 ns hold on the `SDA` (serial data) line, in input-clock counts. The control word is master mode, restart enable, slave
-/// disable, standard speed.
+/// controller's input clock for standard mode's minimum SCL high time (4000 ns) and minimum SCL low
+/// time (4700 ns), stretched so one SCL period is at least 10 microseconds, and a 300 ns SDA hold.
+/// The control word is master mode, restart enable, slave disable, standard speed.
 ///
 /// The limits are the I2C-bus specification's standard-mode figures (the `NXP` specification and
 /// user manual `UM10204`, table of timing characteristics: `tHIGH` 4.0 us, `tLOW` 4.7 us, and the
@@ -229,23 +229,18 @@ const fn counts(clock_frequency: u64, period_nanoseconds: u128) -> u32 {
 ///
 /// `clock_frequency` is the controller's input clock in hertz, the databook's `ic_clk`.
 ///
-/// The controller spends a few cycles more than the programmed count in each phase (Linux's
-/// `i2c_dw_scl_hcnt` and `i2c_dw_scl_lcnt` account for `HCNT + 3` and `LCNT + 1`), so the bus runs
-/// slightly under 100 kHz, which is the safe direction. The high count is never below 7 and the low
-/// count never below 9, the smallest counts the controller accepts; only an input clock under
-/// 2 MHz reaches either floor, and there the bus runs slower still.
+/// The controller spends a few cycles more than the programmed count in each phase, so the bus runs
+/// slightly under 100 kHz, the safe direction. The high count is never below 7 and the low count
+/// never below 9, the smallest the controller accepts; only an input clock under 2 megahertz
+/// reaches either floor, and there the bus runs slower still.
 ///
-/// Each phase is rounded up to a whole count, so it never falls short of its specification
-/// minimum: the high count covers 4000 ns and the low count covers 4700 ns. Those two alone make a
-/// bus faster than 100 kHz, so the fill is this crate's choice and as simple as it can be: when the two
-/// minimums add to fewer counts than one 10 microsecond period, the whole shortfall goes to the
-/// low count. A longer low time is always legal (standard mode has no maximum, and a slave may
-/// hold SCL low for longer anyway), and the high count stays at the specification minimum. The
-/// result guarantees that `high_count + low_count` counts never span less than 10 microseconds, so the bus
-/// never runs faster than 100 kHz, and that each phase meets its minimum. Rise and fall times on
-/// the wire only add to the period. An input clock below 100 kHz still yields the floor counts
-/// and cannot reach 100 kHz; a caller that logs the computed input clock makes that case visible
-/// as one.
+/// Each phase is rounded up to a whole count, so it never falls short of its minimum. Those two
+/// minimums alone make a bus faster than 100 kHz, so when they add to fewer counts than one
+/// 10 microsecond period the whole shortfall goes to the low count: a longer low time is always
+/// legal (standard mode has no maximum), and the high count stays at its minimum. So
+/// `high_count + low_count` never spans less than 10 microseconds, and each phase meets its
+/// minimum. Rise and fall times only add to the period. An input clock below 100 kHz still yields
+/// the floor counts and cannot reach 100 kHz.
 ///
 /// Name: provisional. Moved here from `jh7110_clock_and_reset`, which no longer holds it, and
 /// returns this crate's [`Timing`] rather than its own `StandardMode` of the same four words;
@@ -268,7 +263,7 @@ pub const fn standard_mode_100_kilohertz(clock_frequency: u64) -> Timing {
         control: STANDARD_MODE_CONTROL,
         high_count,
         low_count,
-        data_hold: counts(clock_frequency, STANDARD_SDA_HOLD_NANOSECONDS),
+        data_hold: counts(clock_frequency, STANDARD_SERIAL_DATA_HOLD_NANOSECONDS),
     }
 }
 
