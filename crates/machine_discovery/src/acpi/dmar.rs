@@ -399,8 +399,8 @@ pub struct DmarUnits {
     pub rmrr_scopes: [DeviceScope; MAXIMUM_RESERVED_REGION_DEVICES],
     pub rmrr_scope_count: usize,
     /// RMRRs the table held and this decoder refused because they break section 8.4's
-    /// well-formedness rule. Such a region is skipped, as OpenBSD's `acpidmar_rmrr` skips one with
-    /// its limit below its base, and the count is what lets the boot print say so. Name:
+    /// well-formedness rule. The decoder skips such a region, as OpenBSD's `acpidmar_rmrr` skips one
+    /// with its limit below its base, and the count is what lets the boot print say so. Name:
     /// provisional, from milestone 594 (every VT-d unit translates its own devices).
     pub rmrrs_refused: usize,
     /// Something in the table did not fit the arrays above: a ninth DRHD or RMRR, a scope past its
@@ -600,8 +600,8 @@ impl DmarUnits {
     /// **The unit an IO APIC's interrupts reach, and the requester id they carry**, for the IO
     /// APIC whose id is `controller_id`: `(index into` [`DmarUnits::units`]`, source id)`. `None`
     /// when no DRHD scope names it, or its path names hardware not on this machine; a VT-d unit
-    /// cannot then verify the IO APIC's messages, and VT-d 8.3.1.1 requires every IO APIC the
-    /// MADT lists to be named in a scope wherever `INTR_REMAP` is set. `bridge` is [`DmarUnits::owner`]'s.
+    /// cannot then verify the IO APIC's messages, and VT-d 8.3.1.1 requires a scope to name every
+    /// IO APIC the MADT lists wherever `INTR_REMAP` is set. `bridge` is [`DmarUnits::owner`]'s.
     ///
     /// Name: provisional (milestone 1068, 2026-11-11 UTC).
     #[doc(alias = "IOAPIC")]
@@ -679,7 +679,8 @@ impl DmarUnits {
 
     /// **Every RMRR the firmware declared for `bus:dev.func` on `segment`**, each passed to `each`
     /// once. A region names a device by an endpoint scope, or by a sub-hierarchy scope above it
-    /// (VT-d 8.3.1: a sub-hierarchy scope covers the bridge and every device below it). The kernel adds every one to the device's DMA domain,
+    /// (VT-d 8.3.1: a sub-hierarchy scope covers the bridge and every device below it). The kernel
+    /// adds every one to the device's DMA domain,
     /// because section 3.16 asks for the identity map in *the* translation the device uses, and a
     /// domain built without them would fault the firmware's own DMA the moment it was attached.
     /// Name: provisional (milestone 594).

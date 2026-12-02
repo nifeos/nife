@@ -245,9 +245,9 @@ Its shape:
 
 One IOMMU is often described twice. Section 5.2.2 defines type 10h for backward compatibility and
 11h and 40h for the full feature set, and firmware lists the same unit once per type it supports.
-QEMU writes a 10h and an 11h for its one `amd-iommu`. Section 5.2 has type 11h take the place of
-10h, so the parser decodes only the highest type it understands, or every unit would come up
-twice. Where QEMU's table builder
+QEMU writes a 10h and an 11h for its one `amd-iommu`. Section 5.2 has software read features from
+the 11h block, and the parser goes further: it decodes only the highest type it understands, or
+every unit would come up twice. Where QEMU's table builder
 (`build_amd_iommu` in `hw/i386/acpi-build.c`, read at QEMU 11.1.1) decides a choice, the code says
 so, because QEMU is the only AMD-Vi this tree has run on.
 
@@ -259,7 +259,7 @@ A DMAR's ANDD names an ACPI-namespace device, such as an I2C or serial controlle
 identity, that can issue DMA. The IVRS's type F0h entries are the same thing on AMD. This kernel
 drives no such device, so none is confined. A machine where one matters needs ANDD and the type-5
 scope decoded on Intel, and F0h on AMD. The parser maps an exclusion-range IVMD read-write as a
-unity map, since the unit lets an excluded access through untranslated (Table 111, `ExclusionRange`),
+unity map, since the unit lets an excluded access through untranslated (Table 113, `ExclusionRange`),
 and `amd_vi::set_up` clears the exclusion registers. A read-only IVMD is mapped
 read-only. QEMU writes no IVMD, so that path has run only in the host tests.
 
