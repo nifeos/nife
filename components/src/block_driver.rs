@@ -64,7 +64,9 @@ fn start(arg0: u64, arg1: u64, arg2: u64) -> ! {
         VIRTUAL_IO_ATTACK_DIRECT_DECLINING => {
             roles::run_attack_direct(direct_memory_access_physical_address, true)
         }
-        VIRTUAL_IO_DOORBELL_BENCH => roles::run_doorbell_bench(direct_memory_access_physical_address),
+        VIRTUAL_IO_DOORBELL_BENCH => {
+            roles::run_doorbell_bench(direct_memory_access_physical_address)
+        }
         VIRTUAL_IO_BLK_WRITE => roles::run_write(direct_memory_access_physical_address),
         VIRTUAL_IO_BLK_WRITE_ABANDON => {
             roles::run_write_abandon(direct_memory_access_physical_address)
