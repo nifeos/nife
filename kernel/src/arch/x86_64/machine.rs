@@ -98,6 +98,15 @@ pub(crate) fn attach_screen(at: usize) -> Option<(Framebuffer, u32, u32)> {
     let cmdline = cmdline(&info)?;
     let found = Framebuffer::parse(cmdline)?;
     let span = found.span()? as u64;
+    // A screen past the direct map has no address the console could write through: refused here,
+    // before anything records it, and the boot goes on with the serial console alone.
+    if !crate::arch::mmu::direct_map_reaches(
+        "framebuffer",
+        found.base,
+        found.base.saturating_add(span),
+    ) {
+        return None;
+    }
 
     // The screen-hold handshake a gate may ask for (milestone 445 (the screen check stops sampling
     // and starts asking)), armed only once a screen is found, so a machine with none cannot wait.
@@ -758,6 +767,15 @@ const MAXIMUM_RAM_REGIONS: usize = 16;
 /// trampoline has to be copied, since a STARTUP IPI's vector can only name a page below this line.
 const LOW_MEGABYTE: u64 = 0x0010_0000;
 
+/// Whether the direct map reaches all of loader module `m`; when it does not, the boot line names
+/// it as `what` and the caller boots without it (`mmu::direct_map_reaches`). [`Module::end`]
+/// saturates, so a size that wraps is refused rather than read as a small module.
+///
+/// Name: provisional (lane `boot-claim-past-direct-map`).
+pub(super) fn reachable(what: &str, m: &Module) -> bool {
+    crate::arch::mmu::direct_map_reaches(what, m.addr, m.end())
+}
+
 /// **Bring the frame allocator up from what the loader described.**
 ///
 /// The x86 counterpart of `memory::initialize`'s device-tree front end: it turns the PVH memory map
@@ -806,20 +824,22 @@ pub(crate) fn bring_up_memory(info: &BootInfo) -> usize {
     // Each reservation is fatal to miss: the image includes the boot page tables the CPU walks
     // (`.boot_scratch` lies inside its bounds), and the ramdisk sits in RAM the loader left
     // unreserved. The array is sliced to its count, since a zero `Region` would also be taken.
+    // A module the direct map cannot reach is refused, not recorded: the kernel has no address
+    // for its bytes, so it boots without it, and nothing reserves what nothing will read.
     let mut forbidden = [device_tree_blob::Region::new(0, 0); 3];
     forbidden[0] = device_tree_blob::Region::new(
         crate::memory::image_start(),
         crate::memory::image_end() - crate::memory::image_start(),
     );
     let mut forbidden_count = 1;
-    if let Some(m) = initial_ramdisk(info) {
+    if let Some(m) = initial_ramdisk(info).filter(|m| reachable("initial ramdisk", m)) {
         forbidden[forbidden_count] = device_tree_blob::Region::new(m.addr, m.size);
         forbidden_count += 1;
         crate::memory::record_initial_ramdisk(m.addr, m.size);
     }
     // The boot file, which an installer will write to a disk. `handoff::e820_kind` already reports
     // the UEFI loader's `LOADER_DATA` as reserved; this covers a less careful loader.
-    if let Some(m) = boot_file(info) {
+    if let Some(m) = boot_file(info).filter(|m| reachable("boot file", m)) {
         forbidden[forbidden_count] = device_tree_blob::Region::new(m.addr, m.size);
         forbidden_count += 1;
         crate::memory::record_boot_file(m.addr, m.size);

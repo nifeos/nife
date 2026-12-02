@@ -17,6 +17,9 @@
 //! - `CR4.PCIDE` is off, so [`flush_asid`] flushes everything; turning it on needs `INVPCID` first.
 //! - The cacheable fill follows the firmware map only while it is contiguous.
 //! - An aperture firmware also reports as usable RAM panics, naming both ranges, on purpose.
+//! - A device register window past 2 TiB (an IOMMU unit's, the PCI configuration window, an
+//!   APIC's) is left out of the fine map with a line naming it, and the first read through it
+//!   faults.
 
 use core::sync::atomic::{AtomicBool, AtomicU8, AtomicU64, AtomicUsize, Ordering};
 

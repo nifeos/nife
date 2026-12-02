@@ -6,7 +6,7 @@
 //! `art/bench/xenon-2026-09-05-first-light.jpg`: 33 of the 38 entries the machine reports, every
 //! one the photograph shows.
 
-use super::{LOCAL_APIC_PHYS, firmware_fill_ceiling};
+use super::{DIRECT_MAP_BYTES, LOCAL_APIC_PHYS, firmware_fill_ceiling};
 
 /// xenon's memory map: `(start, end, usable)`, physical, in the order the firmware wrote it.
 /// **Not sorted**, and that is faithful rather than sloppy: the low `0xa0000..0x100000`
@@ -255,4 +255,63 @@ impl core::fmt::Write for Line {
         self.len = end;
         Ok(())
     }
+}
+
+/// **A boot module past the direct map is refused, not mapped.** The loader may put the initial
+/// ramdisk anywhere in RAM; one at or past 2 TiB has no direct-map address, so a recorded one would
+/// become a fine-map claim nothing can map. `machine::reachable` is the gate `bring_up_memory` puts
+/// each module through before recording it, so a refusal here is a module nothing records, maps
+/// or reads. The four cases are the module past the bound, one straddling it by a page, one whose
+/// size wraps, and one ending on the bound exactly, which the map does reach. Each refusal prints
+/// its line.
+#[test_case]
+fn a_boot_module_past_the_direct_map_is_refused() {
+    use super::super::machine::reachable;
+    use machine_discovery::x86_64::Module;
+
+    let module = |addr: u64, size: u64| Module {
+        addr,
+        size,
+        cmdline: 0,
+    };
+    assert!(
+        !reachable("initial ramdisk", &module(DIRECT_MAP_BYTES, 0x10_0000)),
+        "a ramdisk at the direct map's end was kept"
+    );
+    assert!(
+        !reachable(
+            "initial ramdisk",
+            &module(DIRECT_MAP_BYTES - 0x1000, 0x2000)
+        ),
+        "a ramdisk straddling the direct map's end was kept"
+    );
+    assert!(
+        !reachable("initial ramdisk", &module(0x100_0000, u64::MAX)),
+        "a ramdisk whose size wraps was read as a small one"
+    );
+    assert!(
+        reachable(
+            "initial ramdisk",
+            &module(DIRECT_MAP_BYTES - 0x10_0000, 0x10_0000)
+        ),
+        "a ramdisk ending on the direct map's end was refused, though the map reaches it"
+    );
+}
+
+/// **The fine map's own check refuses a device window past the direct map** instead of
+/// panicking, and still reaches an empty range and one ending on the bound. This is the check
+/// `map_everything` asks of every claim.
+#[test_case]
+fn a_claim_past_the_direct_map_is_left_out_not_a_panic() {
+    assert!(!super::direct_map_reaches(
+        "pci bar window",
+        DIRECT_MAP_BYTES,
+        DIRECT_MAP_BYTES + 0x1000
+    ));
+    assert!(super::direct_map_reaches(
+        "pci bar window",
+        DIRECT_MAP_BYTES - 0x1000,
+        DIRECT_MAP_BYTES
+    ));
+    assert!(super::direct_map_reaches("empty", 0x1000, 0x1000));
 }

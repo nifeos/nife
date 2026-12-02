@@ -92,17 +92,13 @@ where
             return;
         }
         // The direct map reaches DIRECT_MAP_BYTES and no further; past it, `phys_to_virt` names
-        // the window's unmapped slots or the guard below the image. RAM above the bound was clipped
-        // when the allocator came up (`machine::bring_up_memory`), so a claim here is a device
-        // window or a firmware range, and mapping it would put it over something else.
-        assert!(
-            c.hi <= DIRECT_MAP_BYTES,
-            "{} at {:#x}..{:#x} lies past the direct map's {} GiB, which cannot reach it",
-            c.what,
-            c.lo,
-            c.hi,
-            DIRECT_MAP_BYTES >> 30,
-        );
+        // the window's unmapped slots or the guard below the image, so mapping such a claim would
+        // put it over something else. RAM, firmware reservations and the boot's own ranges were
+        // clipped or refused before they got here; what remains is a device window, which is left
+        // out with a printed line rather than stopping the boot.
+        if !direct_map_reaches(c.what, c.lo, c.hi) {
+            return;
+        }
         // Blocks for memory, pages for devices: the MTRRs are not read (the BUGS of
         // nifeos/record:notes/x86-port/kernel-page-tables.md).
         let result = if c.guarded {
