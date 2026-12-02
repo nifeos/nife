@@ -28,6 +28,7 @@ const QEMU_RISCV64_VIRT: &[u8] = include_bytes!("fixtures/qemu-riscv64-virt.dtb"
 const PMIC_BUS_RADON: &[u8] = include_bytes!("fixtures/jh7110-pmic-bus-radon.dtb");
 const PMIC_BUS_MAINLINE: &[u8] = include_bytes!("fixtures/jh7110-pmic-bus-mainline.dtb");
 const PMIC_BUS_FOREIGN: &[u8] = include_bytes!("fixtures/jh7110-pmic-bus-foreign.dtb");
+const PMIC_BUS_TWO_CELL: &[u8] = include_bytes!("fixtures/jh7110-pmic-bus-two-cell.dtb");
 const PMIC_BUS_OVERFULL: &[u8] = include_bytes!("fixtures/jh7110-pmic-bus-overfull.dtb");
 
 /// The Ethernet ports as mainline's v1.3B tree describes them, and as the vendor tree radon serves.
@@ -108,9 +109,9 @@ fn mainlines_pmic_bus_gives_the_same_plan_through_syscrg() {
 
 #[test]
 fn a_bus_naming_only_foreign_specifiers_falls_back_and_says_so() {
-    // Wrong domain, out of bounds twice, and a two-cell provider that leaves the list's stride
-    // unknown (the trailing `<&syscrg 143>` included: refusing is the safe direction). The crate
-    // refuses such lists whole, so the constant plan is used, and `from_tree` says it was.
+    // Each specifier is whole and has a one-cell provider: the wrong domain, a clock past the last
+    // one and a reset past the last one. None is a step, so the constant plan is used, and
+    // `from_tree` says it was.
     let tree = tree(PMIC_BUS_FOREIGN);
     let bus = pmic_bus(&tree).unwrap();
     assert_eq!(bus.plan(), CONSTANT_PLAN);
@@ -119,9 +120,24 @@ fn a_bus_naming_only_foreign_specifiers_falls_back_and_says_so() {
         bus.power_management_chip,
         Some(COMPATIBLE_POWER_MANAGEMENT_CHIP_MAINLINE)
     );
-    // Every specifier of the refused lists: 36 bytes of `clocks` as five eight-byte strides, then
-    // syscrg 126 in `resets`.
+    assert_eq!(bus.skipped, 2 + 1);
+}
+
+#[test]
+fn a_two_cell_provider_leaves_the_whole_list_untrusted() {
+    // Both lists are whole strides, and the first and last specifiers are the real gate. A stride
+    // through a two-cell specifier reads its second cell as a handle, so the crate refuses the
+    // lists, and the constant plan is used.
+    let tree = tree(PMIC_BUS_TWO_CELL);
+    let bus = pmic_bus(&tree).unwrap();
+    assert_eq!(bus.plan(), CONSTANT_PLAN);
+    assert!(!bus.from_tree);
+    // 40 bytes of `clocks` as five eight-byte strides, then the one reset.
     assert_eq!(bus.skipped, 5 + 1);
+    assert_eq!(
+        bus.controller_physical_window,
+        Some((0x1205_0000, 0x1_0000))
+    );
 }
 
 #[test]

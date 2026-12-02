@@ -67,8 +67,9 @@ pub struct BringUpReport {
     /// How many status reads the deassert took. A count equal to the caller's poll limit means the
     /// line never came out.
     pub polls: u32,
-    /// Steps whose identifier this domain rejected, which would mean the plan and the domain
-    /// disagree: a programming error, not a hardware condition. Nonzero here invalidates the rest.
+    /// Steps whose identifier this domain rejected, or whose parent is too wide for the field,
+    /// which would mean the plan and the domain disagree: a programming error, not a hardware
+    /// condition. Nonzero here invalidates the rest.
     pub rejected: usize,
     /// How many `DeassertReset` steps the plan took. The fields above describe the last of them;
     /// this and [`BringUpReport::resets_released`] cover a plan with more than one (`gmac0`'s
@@ -91,7 +92,7 @@ impl BringUpReport {
     ///
     /// Name: provisional. Moved with the type; considered: keeping the crate's spelling.
     #[must_use]
-    #[cfg_attr(not(any(feature = "soak_test", test)), allow(dead_code))] // only the soak reads it
+    #[cfg_attr(not(any(soak_watchdog, test)), allow(dead_code))] // only the soak reads it
     pub fn all_resets_are_released(&self) -> bool {
         self.resets_released == self.resets
     }
@@ -101,7 +102,7 @@ impl BringUpReport {
     ///
     /// Name: provisional. Moved with the type; considered: keeping the crate's spelling.
     #[must_use]
-    #[cfg_attr(not(any(feature = "soak_test", test)), allow(dead_code))] // only the soak reads it
+    #[cfg_attr(not(any(soak_watchdog, test)), allow(dead_code))] // only the soak reads it
     pub fn has_clocks_running(&self) -> bool {
         self.clocks > 0
             && self.clock_after[..self.clocks]

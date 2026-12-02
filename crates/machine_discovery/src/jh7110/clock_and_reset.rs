@@ -144,14 +144,15 @@ pub struct PowerManagementChipBus {
     /// Clock or reset specifiers the bus named that are **not** a SYS-domain gate or line, and
     /// were skipped rather than written: the vendor tree's virtual clock 298 is the expected one.
     /// When the crate refuses the lists (a partial specifier, or a provider of other than one
-    /// cell), every specifier in them is counted here and the constant plan is used.
+    /// cell), their eight-byte strides are counted here, the last partial one included, and the
+    /// constant plan is used.
     pub skipped: usize,
     /// True when the bus named more usable steps than the plan holds.
     pub truncated: bool,
     /// **The I2C controller's register window**, the `reg` of the PMIC's parent bus node, when the
-    /// tree states it. The direct reset write needs it. Both fallback paths keep it, since it
-    /// describes the bus and not the plan; a tree that names no `reg` leaves it `None` and the
-    /// caller does not attempt the write.
+    /// tree states it. The direct reset write needs it. Every fallback path for a tree with a PMIC
+    /// keeps it, since it describes the bus and not the plan; a tree that names no `reg` leaves it
+    /// `None` and the caller does not attempt the write.
     pub controller_physical_window: Option<(u64, u64)>,
     /// **The PMIC's 7-bit I2C address**, the PMIC node's own `reg`: `0x36` in both trees. `None`
     /// when the tree names no known PMIC at all.
@@ -197,7 +198,7 @@ impl PowerManagementChipBus {
 
 /// One `reg` property's first address and size, from the cells either tree spelling uses: four
 /// cells (`<hi lo size-hi size-lo>`) or two (`<addr size>`). Big-endian, as every device tree
-/// cell is. `None` for a shorter or partial property, which the caller treats as "not stated".
+/// cell is. `None` for a property of any other length, which the caller treats as "not stated".
 fn parse_register_property(cells: &[u8]) -> Option<(u64, u64)> {
     let big_endian_word = |at: usize| -> u64 {
         u64::from(u32::from_be_bytes([
