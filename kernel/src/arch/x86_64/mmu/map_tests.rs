@@ -307,18 +307,45 @@ fn a_loader_module_past_the_direct_map_is_dropped() {
 }
 
 /// **A screen the boot map cannot reach is left out**, so the console never writes through an
-/// address nothing maps. `attach_screen` returns no screen when this refuses. A screen
-/// ending on the boot map's 4 GiB is kept; one past it, one straddling it and one whose span wraps
-/// are refused.
+/// address nothing maps. `attach_screen` gets its screen only from
+/// `machine::screen_from_command_line`, so the test feeds that function the boot command line
+/// itself. The function keeps an 8 MiB screen well inside the boot map and one ending on its
+/// 4 GiB, each with its span, and refuses one starting at 4 GiB, one straddling it, one whose end
+/// wraps and one with no span.
 #[test_case]
 fn a_screen_past_the_boot_map_is_left_out() {
-    use super::super::machine::screen_is_reachable;
+    use super::super::machine::screen_from_command_line;
 
-    const FOUR_GIBIBYTES: u64 = 0x1_0000_0000;
-    assert!(screen_is_reachable(FOUR_GIBIBYTES - 0x80_0000, 0x80_0000));
-    assert!(!screen_is_reachable(FOUR_GIBIBYTES, 0x80_0000));
-    assert!(!screen_is_reachable(FOUR_GIBIBYTES - 0x1000, 0x2000));
-    assert!(!screen_is_reachable(0xc000_0000, u64::MAX));
+    // 2048 rows of 4096 bytes: 8 MiB.
+    const SPAN: u64 = 0x80_0000;
+    for (line, base) in [
+        ("quiet screen=0xc0000000,1024,2048,4096,bgrx", 0xc000_0000),
+        ("screen=0xff800000,1024,2048,4096,bgrx", 0xff80_0000),
+    ] {
+        let (found, span) = screen_from_command_line(line)
+            .unwrap_or_else(|| panic!("a screen inside the boot map was refused: {line}"));
+        assert_eq!((found.base, span), (base, SPAN), "{line}");
+    }
+    for (line, why) in [
+        (
+            "screen=0x100000000,1024,2048,4096,bgrx",
+            "starting at the boot map's end",
+        ),
+        (
+            "screen=0xfffff000,1024,2048,4096,bgrx",
+            "straddling the boot map's end",
+        ),
+        (
+            "screen=0xfffffffffffff000,1024,2048,4096,bgrx",
+            "whose end wraps",
+        ),
+        ("screen=0xc0000000,0,2048,4096,bgrx", "with no span"),
+    ] {
+        assert!(
+            screen_from_command_line(line).is_none(),
+            "a screen {why} was kept: {line}"
+        );
+    }
 }
 
 /// **The second clip path**: the claims stop a firmware map whose spans chain past the direct
