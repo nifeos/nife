@@ -385,10 +385,10 @@ class Graph:
 STD_WORKSPACES = ('std_exerciser', 'jig')
 
 # Where `cargo xtask` seeds a disk with programs run by path. The `run-by-path` recipes carry most
-# of them, and the recipe scan reads those; the rest it copies out of the boot archive by name,
-# which `SEEDED` reads.
+# of them, and the recipe scan reads those; the one it copies out of the boot archive is named by
+# the constant `SEEDED` reads.
 SEEDER = 'xtask/src/disk.rs'
-SEEDED = re.compile(r'\bfs\.read\("([a-z0-9_]+)"\)')
+SEEDED = re.compile(r'\bconst SEEDED_FROM_ARCHIVE: &str = "([a-z0-9_]+)";')
 
 
 def spawnable_programs(seeder_text):
@@ -658,7 +658,7 @@ def selftest():
 
     seeder = ('let witness = required("unreachable_network_witness")?;\n'
               'if fs.read(program).is_some() {\n'
-              'let jig = fs.read("jig").map(<[u8]>::to_vec);\n'
+              'const SEEDED_FROM_ARCHIVE: &str = "jig";\n'
               'let rg = crate::basalt::ripgrep_elf(&farm);\n')
     assert SEEDED.findall(seeder) == ['jig']
     print('interface_declarations_check selftest: ok')

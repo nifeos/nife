@@ -824,6 +824,11 @@ pub(crate) const RUN_BY_PATH: &str = "run-by-path";
 /// only beside `std_exerciser`. Name: provisional, as [`RUN_BY_PATH`].
 pub(crate) const RUN_BY_PATH_STD: &str = "run-by-path-std";
 
+/// The one program the seed copies out of the boot archive rather than a package: `jig`, which
+/// every image carries. `helpers/interface_declarations_check.py` reads this line. Name:
+/// provisional, as [`RUN_BY_PATH`].
+const SEEDED_FROM_ARCHIVE: &str = "jig";
+
 /// **The programs the seed writes onto the disk outside any package**: three unvouched ones, and
 /// the `std` programs, `jig` and `rg` the script's lines run by path when they were built.
 struct SeededPrograms {
@@ -866,9 +871,11 @@ impl SeededPrograms {
         let fs =
             nifefs::Fs::parse(image).map_err(|e| format!("{archive} does not parse: {e:?}"))?;
         let jig = fs
-            .read("jig")
+            .read(SEEDED_FROM_ARCHIVE)
             .map(<[u8]>::to_vec)
-            .ok_or_else(|| format!("{archive} carries no `jig`, which every image carries"))?;
+            .ok_or_else(|| {
+                format!("{archive} carries no `{SEEDED_FROM_ARCHIVE}`, which every image carries")
+            })?;
         let farm = format!("{architecture}-unknown-nife");
         let ripgrep = read_if_built(&crate::basalt::ripgrep_elf(&farm), "ripgrep")?;
         Ok(Self {
