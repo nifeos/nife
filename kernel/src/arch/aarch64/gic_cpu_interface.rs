@@ -3,10 +3,10 @@
 //!
 //! # BUGS
 //!
-//! - **Only `ICC_AP1R0_EL1` is cleared**, and not `AP1R1`-`AP1R3`, which exist past five
-//!   priority bits. No BSD clears any of them; Arm IHI 0069 (`ICC_AP1R<n>_EL1`) permits writing 0.
-//!   Firmware here took no interrupts, those registers matter only past 32 active priority levels,
-//!   and no write rests on an untested `PRIbits` read.
+//! - **Only `ICC_AP1R0_EL1` is cleared**, and not `AP1R1`-`AP1R3`, which exist past five priority
+//!   bits. OpenBSD, NetBSD and FreeBSD clear none of them at bring-up; Arm IHI 0069
+//!   (`ICC_AP1R<n>_EL1`) permits writing 0. Firmware here took no interrupts, those registers
+//!   matter only past 32 active priority levels, and no write rests on an untested `PRIbits` read.
 //! - **Aff0 above 15 needs `ICC_CTLR_EL1.RSS`.** [`send_sgi`] refuses one; `smp.rs` seats none.
 //!
 //! Name: provisional (`gic_cpu_interface`), named for the GIC architecture's own term for this half
@@ -104,8 +104,8 @@ pub(crate) fn end_of_interrupt(intid: u32) {
 /// Raise SGI `intid` (0-15) on the core whose `MPIDR_EL1` is `mpidr`.
 ///
 /// `ICC_SGI1R_EL1` names a target as a cluster (Aff3.Aff2.Aff1) plus a 16-bit list of Aff0 values
-/// in it, the encoding OpenBSD's `agintc_send_ipi` builds: Aff3 at bit 48, Aff2 at 32, INTID at 24, Aff1
-/// at 16, the target list in bits 15:0.
+/// in it, the encoding OpenBSD's `agintc_send_ipi` builds: Aff3 at bit 48, Aff2 at 32, INTID at 24,
+/// Aff1 at 16, the target list in bits 15:0.
 pub(crate) fn send_sgi(intid: u32, mpidr: u64) {
     assert!(intid < 16, "SGIs are INTID 0-15");
     let aff0 = mpidr & 0xff;
@@ -119,7 +119,8 @@ pub(crate) fn send_sgi(intid: u32, mpidr: u64) {
     let value = (aff3 << 48) | (aff2 << 32) | (u64::from(intid) << 24) | (aff1 << 16) | (1 << aff0);
     // SAFETY: the interface is enabled. `dsb ishst` makes this core's earlier stores (an inbox the
     // target is about to read) visible before the SGI can arrive; `isb` issues the write before
-    // anything after it. FreeBSD has both: `intr_ipi_send`, `gic_v3_ipi_send`. The `dsb` orders memory, so no `nomem`.
+    // anything after it. FreeBSD has both: `intr_ipi_send`, `gic_v3_ipi_send`. The `dsb` orders
+    // memory, so no `nomem`.
     unsafe {
         asm!(
             "dsb ishst",

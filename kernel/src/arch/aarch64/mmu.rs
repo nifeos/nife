@@ -22,7 +22,8 @@ pub type Format = Aarch64;
 // ---- the translation registers' fields ----
 //
 // Each from the Arm Architecture Reference Manual (Arm DDI 0487), under the register's own
-// heading, and checked against OpenBSD's `sys/arch/arm64/include/armreg.h`.
+// heading, and the `SCTLR` and `TCR` fields checked against OpenBSD's
+// `sys/arch/arm64/include/armreg.h`.
 
 /// `SCTLR_EL1.M`, bit 0: stage 1 translation at EL1 and EL0 is on (Arm DDI 0487, `SCTLR_EL1`).
 const SCTLR_M: u64 = 1 << 0;

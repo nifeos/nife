@@ -134,9 +134,9 @@ impl Frame {
 }
 
 /// Priority for every line nobody has enabled yet: the lowest there is, as OpenBSD's
-/// `agintc_attach` and NetBSD's `gicv3_dist_enable` set it. Nothing at `0xff` passes the CPU
-/// interface's mask, so a line enabled behind this driver's back is not delivered; [`enable`]
-/// replaces it with [`ENABLED_PRIORITY`].
+/// `agintc_attach` and `agintc_cpuinit` set it, and NetBSD's `gicv3_dist_enable` and
+/// `gicv3_redist_enable`. Nothing at `0xff` passes the CPU interface's mask, so a line enabled
+/// behind this driver's back is not delivered; [`enable`] replaces it with [`ENABLED_PRIORITY`].
 const DEFAULT_PRIORITY: u8 = 0xff;
 
 /// The priority an enabled line gets, the same value the GICv2 driver gives the timer. Lower is
@@ -205,7 +205,7 @@ pub(crate) unsafe fn identification(gicd: u64) -> u32 {
 /// Bring the distributor up: every SPI Group 1, disabled, inactive, at the default priority, then
 /// affinity routing and both non-secure groups on. The boot core does this once; the private half
 /// is per core ([`initialize_this_cpu`]). FreeBSD's `gic_v3_dist_init` and NetBSD's
-/// `gicv3_dist_enable` take the same steps: off, configure, wait, on. SPIs are routed when they are
+/// `gicv3_dist_enable` take the same order: off, configure, wait, on. SPIs are routed when they are
 /// enabled, not here.
 ///
 /// # Safety
@@ -226,7 +226,7 @@ pub unsafe fn initialize(distributor: u64, redistributors: u64, redistributors_s
 
     // Capped at 1020: INTIDs 1020-1023 are special.
     let lines = (32 * ((d.read::<u32>(GICD_TYPER) & GICD_TYPER_IT_LINES) + 1)).min(1020) as usize;
-    for reg in 1..lines / 32 {
+    for reg in 1..lines.div_ceil(32) {
         d.write(GICD_IGROUPR + 4 * reg, !0u32);
         d.write(GICD_ICACTIVER + 4 * reg, !0u32);
         d.write(GICD_ICENABLER + 4 * reg, !0u32);
@@ -272,7 +272,7 @@ pub(crate) fn initialize_this_cpu(slot: usize, affinity: u32) {
         let frame = unsafe { Frame::new(at) };
         let arch_rev = (frame.read::<u32>(PIDR2) >> 4) & 0xf;
         if !(3..=4).contains(&arch_rev) {
-            break None; // not a redistributor: FreeBSD's `gic_v3_redist_find` refuses it too
+            break None; // not a redistributor: FreeBSD's `gic_v3_redist_find` checks each region
         }
         let typer: u64 = frame.read(GICR_TYPER);
         if (typer >> 32) as u32 == affinity {

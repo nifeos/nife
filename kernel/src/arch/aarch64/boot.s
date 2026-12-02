@@ -301,15 +301,16 @@ enter_el1:
     //
     //    **Every field is zero except HPMN (bits 4:0), and HPMN is not zero on purpose.** It says
     //    how many event counters EL1 may use, and zero is a RESERVED value unless the part has
-    //    FEAT_HPMN0, which the Cortex-A57 on argon (Armv8.0) does not: the Arm ARM makes the
-    //    split CONSTRAINED UNPREDICTABLE, and EL1's `PMCR_EL0.N` reads HPMN back. This wrote 0 from
-    //    2026-09-02, when the drop was built, until milestone 74's boot line found it on
-    //    2026-09-19 by printing `0 event counters visible` under `NIFE_EL2=1` and 6 without it. So HPMN is
-    //    `PMCR_EL0.N` read at EL2, where N is the real count (Arm DDI 0487, `MDCR_EL2.HPMN`); no BSD
-    //    sets it. Gated on `ID_AA64DFR0_EL1.PMUVer` like every other PMU
-    //    access in this kernel, because `PMCR_EL0` is UNDEFINED without PMUv3; there, HPMN is
-    //    RES0 and zero is right. The cycle counter is not an event counter and never depended on
-    //    this; nothing in this kernel uses an event counter yet either.
+    //    FEAT_HPMN0, which the Cortex-A57 on argon (Armv8.0) does not: the Arm ARM makes the split
+    //    CONSTRAINED UNPREDICTABLE, and EL1's `PMCR_EL0.N` reads HPMN back. This wrote 0 from
+    //    2026-09-02, when the drop was built, until milestone 74's boot line found it on 2026-09-19
+    //    by printing `0 event counters visible` under `NIFE_EL2=1` and 6 without it. So HPMN is
+    //    `PMCR_EL0.N` read at EL2, where N is the real count (Arm DDI 0487, `MDCR_EL2.HPMN`), as
+    //    FreeBSD's hypervisor does (`vmm_reset.c`); no BSD boot drop sets it. Gated on
+    //    `ID_AA64DFR0_EL1.PMUVer` like every other PMU access in this kernel, because `PMCR_EL0` is
+    //    UNDEFINED without PMUv3; there, HPMN is RES0 and zero is right. The cycle counter is not
+    //    an event counter and never depended on this; nothing in this kernel uses an event counter
+    //    yet either.
     mov     x0, xzr
     mrs     x1, id_aa64dfr0_el1
     ubfx    x1, x1, #8, #4              // PMUVer
@@ -360,11 +361,12 @@ enter_el1:
     //     every EL1 write of `ICC_SRE_EL1.SRE` read back as zero, and `ICC_SRE_EL2.SRE` (bit 0) is
     //     this level's own switch. Both set, then `isb` and read back; only if SRE stuck is
     //     `ICH_HCR_EL2` zeroed, which turns the virtual CPU interface off so nothing is diverted to
-    //     it. OpenBSD and FreeBSD set the same two bits and neither reads them back nor writes
-    //     `ICH_HCR_EL2`. The guard is NetBSD's `drop_to_el1` one: `ID_AA64PFR0_EL1.GIC`
-    //     (bits 27:24) zero means the core has no system-register interface, the registers do not exist, and touching
-    //     them is UNDEFINED. So a GICv2 machine, argon's, skips the whole step. `gic_cpu_interface::initialize_this_cpu`
-    //     asserts the EL1 half actually stuck.
+    //     it. OpenBSD and FreeBSD set the same two bits in their drops, and neither reads them back
+    //     nor writes `ICH_HCR_EL2`: those rest on Arm IHI 0069's entries for `ICC_SRE_EL2` and
+    //     `ICH_HCR_EL2`. The guard is NetBSD's `drop_to_el1` one: `ID_AA64PFR0_EL1.GIC` (bits
+    //     27:24) zero means the core has no system-register interface, the registers do not exist,
+    //     and touching them is UNDEFINED. So a GICv2 machine, argon's, skips the whole step.
+    //     `gic_cpu_interface::initialize_this_cpu` asserts the EL1 half actually stuck.
     mrs     x0, id_aa64pfr0_el1
     ubfx    x0, x0, #24, #4
     cbz     x0, 8f
