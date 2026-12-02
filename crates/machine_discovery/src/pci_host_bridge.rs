@@ -23,6 +23,9 @@ use pci_configuration_space::{BusDeviceFunction, InterruptPin};
 /// not translated: a caller that writes one number into both a BAR and its page tables needs an
 /// identity window, and both QEMU `virt` boards state identity windows. A ragged length returns
 /// `None` rather than a guess.
+///
+/// Name: provisional. Considered: `pci_memory_window`; the 32-bit qualifier says which of a
+/// bridge's windows it is, and a caller needing the 64-bit one gets a sibling.
 #[must_use]
 pub fn memory_window_32_bit(ranges: &[u8]) -> Option<(u64, u64)> {
     const ENTRY: usize = 7 * 4;
@@ -59,8 +62,15 @@ pub fn memory_window_32_bit(ranges: &[u8]) -> Option<(u64, u64)> {
 ///
 /// The rotation is the root bus's; a function behind a bridge is swizzled at each bridge on the
 /// way up first, which this does not do.
+///
+/// Name: provisional. Considered: `legacy_interrupt_line`; INTx is the PCI specification's own
+/// name for these pins, and the word `interrupt_number` matches the kernel's other line numbers.
 #[must_use]
-pub const fn intx_interrupt_number(base: u32, function: BusDeviceFunction, pin: InterruptPin) -> u32 {
+pub const fn intx_interrupt_number(
+    base: u32,
+    function: BusDeviceFunction,
+    pin: InterruptPin,
+) -> u32 {
     base.saturating_add(pin.swizzle(function) as u32 - 1)
 }
 
@@ -70,8 +80,9 @@ mod verification;
 #[cfg(test)]
 mod tests {
     extern crate std;
-    use super::*;
     use std::vec::Vec;
+
+    use super::*;
 
     /// One `ranges` entry: `phys.hi`, the PCI address, the CPU address and the size.
     fn entry(hi: u32, pci: u64, cpu: u64, size: u64) -> Vec<u8> {
@@ -119,7 +130,10 @@ mod tests {
                 InterruptPin::A,
             )
         };
-        assert_eq!([line(0), line(1), line(2), line(3), line(4)], [32, 33, 34, 35, 32]);
+        assert_eq!(
+            [line(0), line(1), line(2), line(3), line(4)],
+            [32, 33, 34, 35, 32]
+        );
         assert_eq!(
             intx_interrupt_number(
                 u32::MAX,

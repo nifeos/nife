@@ -36,12 +36,12 @@
 //! - The root is checked against the 52-bit field, not the unit's real address width.
 
 use machine_discovery::acpi::ivrs::{IvrsUnits, MAXIMUM_TRANSLATION_UNITS, SpecialDevice};
-use pci_configuration_space::MsiTarget;
 
 // Every message a remapping unit sees goes to the interrupt range's base with no destination,
 // because the interrupt table entry holds it.
 use super::interrupt_controller::LOCAL_APIC_MSI_BASE;
 use crate::arch::mmu::phys_to_virt;
+use crate::pci::MsiTarget;
 use crate::sync::{InterruptSafeMutualExclusionLock, rank};
 
 // --- MMIO register offsets (section 3.3.1). ---

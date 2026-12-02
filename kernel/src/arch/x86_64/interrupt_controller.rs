@@ -358,7 +358,7 @@ pub(crate) const MSI_VECTORS: u32 = SPURIOUS_VECTOR as u32 - MSI_VECTOR_BASE as 
 /// `Interrupt::ACKNOWLEDGE` have nothing to do. See nifeos/record:notes/x86-port/traps.md.
 ///
 /// Name: provisional (milestone 215).
-pub fn alloc_msi_vector(requester_id: u32) -> Option<(u32, pci_configuration_space::MsiTarget)> {
+pub fn alloc_msi_vector(requester_id: u32) -> Option<(u32, crate::pci::MsiTarget)> {
     let offset = MSI_NEXT.fetch_add(1, Ordering::Relaxed);
     if offset >= MSI_VECTORS {
         // Do not hand back a vector outside the band: it would land on the spurious vector or on
@@ -369,7 +369,7 @@ pub fn alloc_msi_vector(requester_id: u32) -> Option<(u32, pci_configuration_spa
     let destination = local_apic_id();
     let target = match super::iommu::remap_message(requester_id, vector as u8, destination) {
         Ok(Some(remapped)) => remapped,
-        Ok(None) => pci_configuration_space::MsiTarget {
+        Ok(None) => crate::pci::MsiTarget {
             message_address: LOCAL_APIC_MSI_BASE | ((destination as u64) << 12),
             data: vector,
         },

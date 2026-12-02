@@ -15,8 +15,9 @@
 //! whole as every name does.
 
 use pci_configuration_space::{
-    BusDeviceFunction, ConfigurationAccess, VIRTUAL_IO_CAPABILITY_COMMON, VIRTUAL_IO_CAPABILITY_DEVICE,
-    VIRTUAL_IO_CAPABILITY_INTERRUPT_STATUS, VIRTUAL_IO_CAPABILITY_NOTIFY,
+    BusDeviceFunction, ConfigurationAccess, VIRTUAL_IO_CAPABILITY_COMMON,
+    VIRTUAL_IO_CAPABILITY_DEVICE, VIRTUAL_IO_CAPABILITY_INTERRUPT_STATUS,
+    VIRTUAL_IO_CAPABILITY_NOTIFY,
 };
 use startup_page_contract::WindowKind;
 

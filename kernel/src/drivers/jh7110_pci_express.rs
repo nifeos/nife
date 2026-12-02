@@ -26,7 +26,7 @@ use jh7110_pci_express::{
     Block, Port, PortNumber, Registers, SYSTEM_GENERAL_PURPOSE_INPUT_OUTPUT,
     SYSTEM_TOP_GROUP_CONTROLLER,
 };
-use pci_configuration_space::BusDeviceFunction;
+use pci_configuration_space::{BusDeviceFunction, ConfigurationAccess};
 
 /// One bus of configuration space in the ECAM layout.
 const BUS_BYTES: u64 = 0x10_0000;
@@ -184,13 +184,10 @@ impl<'a> Controller<'a> {
     fn configuration_word(
         &self,
         bus_device_function: BusDeviceFunction,
-        offset: u64,
+        offset: u32,
     ) -> Option<*mut u32> {
-        let at = bus_device_function.ecam_offset() + (offset & !3);
-        (bus_device_function.device < 32
-            && bus_device_function.function < 8
-            && offset < FUNCTION_BYTES
-            && at < self.windows.configuration.bytes)
+        let at = u64::from(bus_device_function.ecam_offset()) + u64::from(offset & !3);
+        (u64::from(offset) < FUNCTION_BYTES && at < self.windows.configuration.bytes)
             .then(|| (self.windows.configuration.virtual_address + at as usize) as *mut u32)
     }
 
@@ -199,7 +196,7 @@ impl<'a> Controller<'a> {
     ///
     /// Name: provisional, minted 2026-11-19 (UTC) by lane lane/163-jh7110-pcie-kernel-wiring.
     #[must_use]
-    pub fn configuration_read(&self, bus_device_function: BusDeviceFunction, offset: u64) -> u32 {
+    pub fn configuration_read(&self, bus_device_function: BusDeviceFunction, offset: u32) -> u32 {
         match self.configuration_word(bus_device_function, offset) {
             // SAFETY: `configuration_word` bounded the address inside the mapped `cfg` buses,
             // which `new`'s contract makes a device mapping of this port's window.
@@ -215,13 +212,25 @@ impl<'a> Controller<'a> {
     pub fn configuration_write(
         &self,
         bus_device_function: BusDeviceFunction,
-        offset: u64,
+        offset: u32,
         value: u32,
     ) {
         if let Some(word) = self.configuration_word(bus_device_function, offset) {
             // SAFETY: as `configuration_read`.
             unsafe { core::ptr::write_volatile(word, value) }
         }
+    }
+}
+
+/// The root port's configuration space as `jh7110_pci_express::root_port::configure` reads it,
+/// through [`Controller::configuration_read`] and [`Controller::configuration_write`].
+impl ConfigurationAccess for Controller<'_> {
+    fn read(&mut self, function: BusDeviceFunction, offset: u32) -> u32 {
+        self.configuration_read(function, offset)
+    }
+
+    fn write(&mut self, function: BusDeviceFunction, offset: u32, value: u32) {
+        self.configuration_write(function, offset, value);
     }
 }
 

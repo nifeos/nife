@@ -284,7 +284,7 @@ impl Pool {
         // stale, coalesced or a previous operator's, so the loop re-checks the ring, and it is
         // bounded so a silent device is an honest "no entropy" rather than a hang. Where PCI INTx
         // lines are shared (four ways on both `virt` boards,
-        // `pci_configuration_space::intx_interrupt_number` swizzling modulo 4), a line has one
+        // `machine_discovery::pci_host_bridge::intx_interrupt_number` swizzling modulo 4), a line has one
         // driver (`sched::bind_interrupt` refuses a second), so this service is spawned polled and
         // yields between looks, for at most [`POLL_MILLISECONDS`], instead of waiting.
         let mut len = 0;

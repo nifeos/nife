@@ -139,9 +139,7 @@ pub fn enable(intid: u32) {
 /// PCI functions here raise INTx onto PLIC inputs from `mmu::PCI_INTERRUPT_NUMBER_BASE`, which
 /// `kernel/src/pci.rs` falls back to. A board with the AIA's IMSIC would implement this. See
 /// nifeos/record:notes/riscv-port/traps.md.
-pub(crate) fn alloc_msi_vector(
-    _requester_id: u32,
-) -> Option<(u32, pci_configuration_space::MsiTarget)> {
+pub(crate) fn alloc_msi_vector(_requester_id: u32) -> Option<(u32, crate::pci::MsiTarget)> {
     None
 }
 

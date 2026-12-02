@@ -241,8 +241,7 @@ fn the_non_volatile_memory_express_bar_sizes_through_the_configured_port() {
     let port = PortNumber::One.mainline();
     bring_up(&mut simulated, &port).unwrap();
     configure(&mut simulated, port.memory_32_bit);
-    let bar0 = BusDeviceFunction::new(1, 0, 0).unwrap().ecam_offset()
-        + 0x10;
+    let bar0 = BusDeviceFunction::new(1, 0, 0).unwrap().ecam_offset() + 0x10;
     simulated.configuration_write(bar0, 0xffff_ffff);
     let sized = simulated.configuration_read(bar0);
     assert_eq!(!(sized & !0xf) + 1, crate::simulation::ENDPOINT_BAR_BYTES);
