@@ -56,8 +56,6 @@ def project(oracle):
         if len(f) > 13 and f[13] != 'none':
             kept = [a for a in f[13].split(',') if a.split('=', 1)[0] != INLINE_STORE]
             f[13] = ','.join(kept) if kept else 'none'
-        if f[0] == '/attributes/large' and f[7] == '6' and os.environ.get('RUNNER_TEMP'):
-            f[12] = '6:0000000000000000'  # PLANT, removed before merge
         lines.append('\t'.join(f))
     return '\n'.join(lines) + '\n'
 
