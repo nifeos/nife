@@ -22,6 +22,8 @@
 #include <libgen.h>
 #include <netdb.h>
 #include <pthread.h>
+#include <signal.h>
+#include <stdint.h>
 #include <stdio.h>
 #include <string.h>
 #include <sys/mman.h>
@@ -32,6 +34,24 @@
 #include <syslog.h>
 #include <time.h>
 #include <unistd.h>
+#include <wchar.h>
+
+/*
+ * stdint.h's three derived minimums, checked where the program is compiled: clang predefines the
+ * maximum of wchar_t, wint_t and sig_atomic_t but not the minimum, so stdint.h derives each, and a
+ * wrong derivation fails the build on the ISA where it is wrong. wchar_t is unsigned on aarch64 and
+ * wint_t on riscv64, so each branch is taken on some target. SIG_ATOMIC_MIN is checked only
+ * against SIG_ATOMIC_MAX, not against sig_atomic_t: relibc declares that type long, wider than
+ * the limits clang gives (vendor/README.md).
+ */
+#define STDINT_SAME_TYPE(value, type) _Generic((value), type: 1, default: 0)
+_Static_assert(WCHAR_MIN == ((wchar_t)-1 < 0 ? -WCHAR_MAX - 1 : 0), "WCHAR_MIN is wchar_t's");
+_Static_assert(STDINT_SAME_TYPE(WCHAR_MIN + 0, __typeof__((wchar_t)0 + 0)), "WCHAR_MIN's type");
+_Static_assert(WINT_MIN == ((wint_t)-1 < 0 ? -WINT_MAX - 1 : 0), "WINT_MIN is wint_t's");
+_Static_assert(STDINT_SAME_TYPE(WINT_MIN + 0, __typeof__((wint_t)0 + 0)), "WINT_MIN's type");
+_Static_assert(SIG_ATOMIC_MIN == -SIG_ATOMIC_MAX - 1, "SIG_ATOMIC_MIN is two's complement");
+_Static_assert(INT64_MIN == -INT64_MAX - 1 && UINT64_C(1) << 63 == (uint64_t)INT64_MAX + 1,
+               "the 64-bit limits come from the compiler");
 
 static int failed;
 

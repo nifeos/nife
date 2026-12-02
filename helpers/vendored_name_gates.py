@@ -219,6 +219,8 @@ UNIT_STD = {
     'subsec_millis', 'subsec_micros', 'subsec_nanos',
     'from_secs', 'from_millis', 'from_micros', 'from_nanos', 'from_secs_f32', 'from_secs_f64',
     'checked_as_nanos', 'abs_diff_secs',
+    # std::os::unix::fs::MetadataExt
+    'atime_nsec', 'ctime_nsec', 'mtime_nsec',
     # smoltcp's time types
     'total_millis', 'total_micros',
 }

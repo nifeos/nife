@@ -627,7 +627,7 @@ bench = false
 packaged_only = ["greeting", "noteless", "greeting_v2", "alto", "tenor", "dialer", "servant", "seeker", "seeker_v2"]
 
 [dependencies]
-moho_abi = { version = "0.1.0-pre.1", git = "https://github.com/nifeos/moho_abi", rev = "44998efbfbc189fc563196a497d6d974260a2f9a" }
+moho_abi = { version = "0.1.0-pre.1", git = "https://github.com/nifeos/moho_abi", rev = "141fe265905bda91217169353f8e3249dffef609" }
 # **What a program run as bytes declares it links** (milestone 956 (the linked interfaces carry
 # checkable versions)): `carry_interfaces!` and the id and version of each interface it names that
 # no other dependency here already brings into scope.
@@ -675,7 +675,7 @@ timetable = { version = "0.1.0", path = "../crates/timetable" }
 compositor = { version = "0.1.0", path = "../crates/compositor" }
 coremark = { version = "0.1.0", path = "../crates/coremark" }
 nifefs = { version = "0.1.0", path = "../crates/nifefs" }
-static_elf = { version = "0.1.0", git = "https://github.com/partsfoundry/static_elf", rev = "3a5d560a529ed1e813c7b3c5c20a0a83ccde1695" }
+static_elf = { version = "0.1.0", git = "https://github.com/partsfoundry/static_elf", rev = "3b31044315460d94b91a9796472a7bba31fd1829" }
 # The fixtures that carry a manifest note (milestone 597 (a program carries its manifest in an ELF
 # note), provisional): `greeting`, and the unvouched witness whose note asks for what it will not be
 # given.

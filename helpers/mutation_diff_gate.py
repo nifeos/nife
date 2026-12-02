@@ -10,13 +10,16 @@ its own findings. The rule the block states, and this module enforces:
 
     python3 helpers/mutation_diff_gate.py gate --run-dir mutants.out --triage CSV \\
         [--renames CSV] [--summary FILE] [--base-ref REV]
-    python3 helpers/mutation_diff_gate.py cap --summary FILE
+    python3 helpers/mutation_diff_gate.py cap [--minutes N] --summary FILE
+    python3 helpers/mutation_diff_gate.py plan --count N --per-shard P --max-shards M
     python3 helpers/mutation_diff_gate.py --selftest      # fixtures, no git, no cargo; script/lint
 
 `gate` reads a finished `cargo mutants --in-diff` run directory and the triage ledger, and fails
-when a survivor of the diff has no row that clears it. `cap` is what the workflow runs when the
-diff's own mutant run hits the 20-minute cap, and always fails: a cap is a failure, never a pass.
-The workflow that wires both to a pull request is .github/workflows/mutation-gate.yml.
+when a survivor of the diff has no row that clears it. `cap` is what the workflow runs when a
+shard's mutant run hits its cap, and always fails: a cap is a failure, never a pass. `plan` prints
+the zero-indexed shard list, as JSON, for a diff of N mutants: enough shards that none holds more
+than P, at most M, and none for a diff of none, so a pull request with no mutants starts no shard.
+The workflow that wires all three to a pull request is .github/workflows/mutation-gate.yml.
 
 A ROW EXPIRES WHEN ITS CODE CHANGES (part 2 of the proposal a survivor accepted once is not accepted
 forever). With `--base-ref REV` the gate also reads the triage file as it stood at REV, and a survivor
@@ -51,6 +54,7 @@ Name: provisional, minted 2026-10-15 for milestone 924; calef has not ruled on i
 """
 
 import argparse
+import json
 import collections
 import pathlib
 import subprocess
@@ -59,12 +63,30 @@ import tempfile
 
 from mutation_inflow import load_renames, parse_mutant, read_triage, resolve
 
-CAP_MINUTES = 20
-CAP_TEXT = (
-    "### Mutation gate: the diff's mutants did not finish inside the cap\n\n"
-    f"A diff whose mutants do not finish in {CAP_MINUTES} minutes fails, never passes. "
-    "Split this pull request or triage by hand.\n"
-)
+CAP_MINUTES = 16
+
+
+def cap_text(minutes=CAP_MINUTES):
+    """The summary a capped shard writes. The plan gave the shard a mutant count measured to finish
+    inside the cap, so a capped shard ran slower than that measurement: the per-shard figure in the
+    workflow wants re-measuring, or the pull request splitting, or the survivors triaging by hand."""
+    return (
+        "### Mutation gate: this shard's mutants did not finish inside the cap\n\n"
+        f"A shard whose mutants do not finish in {minutes} minutes fails, never passes. The plan "
+        "sized the shards from a measured rate (`MUTANTS_PER_SHARD` in "
+        ".github/workflows/mutation-gate.yml), so this shard ran slower than that rate: re-measure "
+        "and lower the figure, or split this pull request or triage by hand.\n"
+    )
+
+
+def plan(count, per_shard, max_shards):
+    """The zero-indexed shard list for `count` mutants: ceil(count / per_shard), at least one when
+    there is any mutant, at most `max_shards`, and none for none."""
+    if count < 0 or per_shard < 1 or max_shards < 1:
+        raise ValueError(f"plan wants count >= 0 and per-shard, max-shards >= 1; got {count}, "
+                         f"{per_shard}, {max_shards}")
+    n = min(-(-count // per_shard), max_shards)
+    return list(range(n))
 
 
 def read_survivors(run_dir):
@@ -178,12 +200,20 @@ def main(argv):
     gate_p.add_argument("--summary")
     gate_p.add_argument("--base-ref", help="a revision whose triage file a cleared row must differ from")
     cap_p = sub.add_parser("cap", help="report the cap failure; always exits 1")
+    cap_p.add_argument("--minutes", type=int, default=CAP_MINUTES)
     cap_p.add_argument("--summary")
+    plan_p = sub.add_parser("plan", help="print the shard list for a diff of N mutants")
+    plan_p.add_argument("--count", type=int, required=True)
+    plan_p.add_argument("--per-shard", type=int, required=True)
+    plan_p.add_argument("--max-shards", type=int, required=True)
     args = ap.parse_args(argv)
 
     try:
+        if args.cmd == "plan":
+            print(json.dumps(plan(args.count, args.per_shard, args.max_shards), separators=(",", ":")))
+            return 0
         if args.cmd == "cap":
-            code, text = 1, CAP_TEXT
+            code, text = 1, cap_text(args.minutes)
         else:
             code, text = run_gate(args.run_dir, args.triage, args.renames, args.base_ref)
     except (ValueError, FileNotFoundError) as e:
@@ -297,9 +327,26 @@ def selftest():
         assert len(stale) == 3, stale
         assert "its row is unchanged" in render(stale, 5, 2)
 
-        # The cap always fails, with the message that names the two ways out.
-        assert main(["cap"]) == 1
-        assert "Split this pull request or triage by hand" in CAP_TEXT
+        # The cap always fails, with the message that names the ways out and the shard's minutes.
+        assert main(["cap", "--minutes", "16"]) == 1
+        assert "split this pull request or triage by hand" in cap_text(16)
+        assert "in 16 minutes" in cap_text(16)
+
+        # The plan: no shard for no mutants, one for a small diff, enough that none holds more
+        # than the per-shard figure, and never more than the bound.
+        assert plan(0, 200, 16) == []
+        assert plan(1, 200, 16) == [0]
+        assert plan(200, 200, 16) == [0]
+        assert plan(201, 200, 16) == [0, 1]
+        assert plan(1600, 200, 16) == list(range(8))
+        assert plan(10_000, 200, 16) == list(range(16))
+        for bad in ((-1, 200, 16), (5, 0, 16), (5, 200, 0)):
+            try:
+                plan(*bad)
+            except ValueError:
+                pass
+            else:
+                raise AssertionError(f"plan{bad} was accepted")
 
     print("mutation_diff_gate selftest: ok")
     return 0

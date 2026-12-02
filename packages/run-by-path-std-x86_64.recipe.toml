@@ -1,0 +1,16 @@
+# run-by-path-std, as an x86_64 package. The same package as `run-by-path-std.recipe`, which says
+# why it exists.
+
+name = "run-by-path-std"
+version = "0.1.0"
+architecture = "x86_64"
+
+[[member]]
+std_program = "std_echo"
+
+[[member]]
+std_program = "std_grep"
+
+[[member]]
+name = "run-by-path-std.license"
+file = "LICENSE-MIT"

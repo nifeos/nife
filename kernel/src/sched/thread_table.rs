@@ -10,7 +10,7 @@ use super::*;
 /// The most threads that were ever alive at once on this boot, which makes [`MAXIMUM_THREADS`] a
 /// measured number: a refused spawn cannot say how close the suite came.
 ///
-/// Context: updated with `fetch_max` by both inserts, under `IPC_TABLES`. See
+/// Updated with `fetch_max` by both inserts, under `IPC_TABLES`. See
 /// nifeos/record:notes/thread-control-block.md ("The peak").
 pub(super) static PEAK_THREADS: core::sync::atomic::AtomicUsize =
     core::sync::atomic::AtomicUsize::new(0);
@@ -40,7 +40,7 @@ pub(super) const fn slot_of(tid: ThreadId) -> usize {
 /// core running nothing (`cpu::NO_TID`) charges nobody. The idle thread is charged like any other,
 /// and no survey reports it.
 ///
-/// Context: called from [`on_tick`] in interrupt context. Takes no lock and never blocks.
+/// Called from [`on_tick`] in interrupt context. Takes no lock and never blocks.
 pub(super) fn charge_tick() {
     if let Some(counter) = CPU_TICKS.get(slot_of(current_thread_id())) {
         counter.fetch_add(1, Ordering::Relaxed);
@@ -68,11 +68,14 @@ pub(super) struct ThreadControlBlockPointer(*mut Thread);
 // SAFETY: see the type's doc; sending the pointer is sound because dereferencing it is gated.
 unsafe impl Send for ThreadControlBlockPointer {}
 
+// Locks that guard struct fields in this file:
+//     T    `IPC_TABLES`, from outside: the table is a field of `IpcTables`
+
 /// The thread table: generational names (`partsfoundry/generational_table`, notes/generational-names.md) over
 /// page-resident TCBs, each at the start of one page that never moves, so the context-switch
 /// assembly and the intrusive queues may hold pointers into it. See nifeos/record:notes/thread-control-block.md.
 pub(super) struct Threads {
-    pub(super) table: generational_table::Table<ThreadControlBlockPointer, MAXIMUM_THREADS>,
+    pub(super) table: generational_table::Table<ThreadControlBlockPointer, MAXIMUM_THREADS>, // [T]
 }
 
 /// The table's typed name for a thread id. A temporary adapter: `ThreadId` is still a `u64`
@@ -256,6 +259,13 @@ impl Threads {
     /// access derives from, not a `&mut Thread` from `get_mut`. `get_mut` is called again on
     /// queued threads, and each call would invalidate a token derived from an earlier one. See
     /// nifeos/record:notes/thread-control-block.md ("Queue tokens").
+    ///
+    /// # BUGS
+    /// The third obligation leaves out each core's run queue, which `drain_inbox` and
+    /// `serve_steal_request` change without `IPC_TABLES`, while a core holding `IPC_TABLES` may form
+    /// a `&mut Thread` on a Ready thread through `get_mut` or an `iter_mut` sweep. The crate's rule 3
+    /// allows no reference to a queued node across a queue operation. Only the queue reads `link`, so
+    /// nothing observes the overlap today; the fix is to reach queued threads by pointer only.
     fn mint_token(&mut self, name: ThreadId) {
         let Some(node) = self.pointer(name).and_then(core::ptr::NonNull::new) else {
             return;
@@ -267,8 +277,10 @@ impl Threads {
         }
     }
 
-    /// Remove and destroy: drop the TCB in place (its stack, address space, and quota token go
-    /// with it), kill the name so no copy of the `ThreadId` ever resolves again, then recycle the page.
+    /// Remove and destroy: drop the TCB in place (its quota token, and any kernel stack the reaper
+    /// has not already taken, go with it), kill the name so no copy of the `ThreadId` ever resolves
+    /// again, then recycle the page. The address space is not freed here: `space` is a
+    /// `BoundSpace` copy, and the address-space registry owns the space.
     pub(super) fn remove(&mut self, tid: ThreadId) {
         let Some(&ThreadControlBlockPointer(ptr)) = self.table.get(thread_entry(tid)) else {
             return;
@@ -279,8 +291,8 @@ impl Threads {
         let from_kmem = unsafe { (*ptr).thread_control_block_kmem };
         // SAFETY: as above.
         let paid_by = unsafe { (*ptr).thread_control_block_region };
-        // SAFETY: as above. Drop first (KernelStack's unmap-and-recycle, AddressSpace teardown,
-        // the QuotaToken), then kill the name, then the page goes home: nothing can reach the
+        // SAFETY: as above. Drop first (a KernelStack still held is unmapped and recycled, and the
+        // QuotaToken goes), then kill the name, then the page goes home: nothing can reach the
         // dropped Thread afterward.
         unsafe { core::ptr::drop_in_place(ptr) };
         self.table.remove(thread_entry(tid));

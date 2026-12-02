@@ -61,18 +61,21 @@ const RESET_POLLS: u32 = 100_000;
 const MAXIMUM_CARVED_FUNCTIONS: usize = 8;
 
 /// **One function's carve-out**, kept for the boot: its requester id, its DMA region and the
-/// region's page count, and the frame that holds its device handoff record.
+/// region's page count, the frame that holds its device handoff record, and whether the function's
+/// IOMMU domain still maps the region.
 #[derive(Clone, Copy)]
 struct Carved {
     rid: u32,
     dma: u64,
     pages: usize,
     record: u64,
+    confined: bool,
 }
 
-/// **Each function's DMA region and record frame**, by requester id. `iommu::confine` runs once
-/// per function per boot (a second attach leaks the first domain's tables), so a function granted
-/// direct again gets its first region back, reset and zeroed, and its record frame rewritten.
+/// **Each function's DMA region and record frame**, by requester id. A function granted direct
+/// again gets its first region back, reset and zeroed, and its record frame rewritten. It is
+/// confined to the region again only when a mediated grant replaced the domain in between
+/// ([`domain_replaced`]): each attach leaks the tables of the one before.
 static CARVED: InterruptSafeMutualExclusionLock<[Option<Carved>; MAXIMUM_CARVED_FUNCTIONS]> =
     InterruptSafeMutualExclusionLock::new(rank::VIRTUAL_IO, [None; MAXIMUM_CARVED_FUNCTIONS]);
 
@@ -296,6 +299,13 @@ fn region(d: &PciVirtualIoDevice, pages: usize) -> Option<Carved> {
         .copied();
     if let Some(c) = carved.filter(|c| pages <= c.pages) {
         reset(d);
+        if !c.confined {
+            confine_to(d.rid, c.dma, c.pages).ok()?;
+            remember(Carved {
+                confined: true,
+                ..c
+            });
+        }
         // SAFETY: `c.dma` is this function's region of `c.pages` frames, which no other owner
         // holds, and the reset has stopped the device writing it.
         unsafe {
@@ -320,15 +330,7 @@ fn region(d: &PciVirtualIoDevice, pages: usize) -> Option<Carved> {
         free(record, 1);
         return None;
     };
-    let confined = crate::iommu::confine(
-        d.rid,
-        &[page_tables::domain::DirectMemoryAccessRegion {
-            base: dma,
-            size: pages as u64 * FRAME_BYTES,
-            writable: true,
-        }],
-    );
-    if confined.is_err() {
+    if confine_to(d.rid, dma, pages).is_err() {
         // The device stays blocked, and the frames go back: no domain maps them.
         free(dma, pages);
         free(record, 1);
@@ -339,16 +341,46 @@ fn region(d: &PciVirtualIoDevice, pages: usize) -> Option<Carved> {
         dma,
         pages,
         record,
+        confined: true,
     };
+    remember(c);
+    Some(c)
+}
+
+/// Confine `rid` to the `pages` frames at `dma`, writable.
+fn confine_to(rid: u32, dma: u64, pages: usize) -> Result<(), crate::iommu::AttachError> {
+    crate::iommu::confine(
+        rid,
+        &[page_tables::domain::DirectMemoryAccessRegion {
+            base: dma,
+            size: pages as u64 * FRAME_BYTES,
+            writable: true,
+        }],
+    )
+}
+
+/// Enter `c` in [`CARVED`], in place of its function's last entry.
+fn remember(c: Carved) {
     let mut table = CARVED.lock();
     let slot = table
         .iter()
-        .position(|e| e.is_some_and(|e| e.rid == d.rid))
+        .position(|e| e.is_some_and(|e| e.rid == c.rid))
         .or_else(|| table.iter().position(Option::is_none));
     if let Some(slot) = slot {
         table[slot] = Some(c);
     }
-    Some(c)
+}
+
+/// **A mediated grant confined `rid` to its own region**, so the next direct grant of the function
+/// must confine it to its carved region again. `virtual_io::register` calls this.
+///
+/// Name: provisional, minted 2026-12-02 (UTC) by milestone/1202-shared-direct-transport.
+pub(crate) fn domain_replaced(rid: u32) {
+    for c in CARVED.lock().iter_mut().flatten() {
+        if c.rid == rid {
+            c.confined = false;
+        }
+    }
 }
 
 /// **Reset `d`** before its region goes to a new driver: write zero to the device status and wait
@@ -433,8 +465,22 @@ mod tests {
                 panic!("the runners' PCI disk is confined, yet the starter chose mediated: {why:?}")
             }
         };
-        let arguments = [7, 0, 0, u64::MAX];
         let direct = carve(&d, &window, 3, 2, arguments).expect("two pages for the DMA region");
+        // A mediated grant in between replaces the domain, and the next direct one takes it back
+        // on the same region.
+        let domain_maps_region = || {
+            CARVED
+                .lock()
+                .iter()
+                .flatten()
+                .any(|c| c.rid == d.rid && c.confined)
+        };
+        assert!(domain_maps_region());
+        domain_replaced(d.rid);
+        assert!(!domain_maps_region());
+        let again = carve(&d, &window, 3, 2, arguments).expect("the region is kept for the boot");
+        assert!(domain_maps_region());
+        assert_eq!(again.words, direct.words);
         let maps = direct.maps();
         let registers = window.pages().len();
         assert_eq!(maps.len(), registers + 3);

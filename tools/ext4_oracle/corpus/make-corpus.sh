@@ -33,18 +33,29 @@ printf '[defaults]\n\tbase_features = ^has_journal\n[fs_types]\n\text4 = {\n\t\t
 default_features=has_journal,extent,huge_file,flex_bg,metadata_csum,metadata_csum_seed,64bit,dir_nlink,extra_isize,orphan_file,sparse_super,large_file,filetype,resize_inode,dir_index,ext_attr
 no_checksum_features=has_journal,extent,huge_file,flex_bg,^metadata_csum,uninit_bg,64bit,dir_nlink,extra_isize,orphan_file,sparse_super,large_file,filetype,resize_inode,dir_index,ext_attr
 
-# name, block size, feature list
+# name, block size, volume size, inode count, feature list
+#
+# `large-4k` is the volume over 1 GiB: 5 GiB at 4 KiB blocks is 40 block groups of 128 MiB in three
+# flex_bg groups of 16 (the last one short), with resize-reserved descriptor blocks, and its high
+# groups start past byte 2^32. 8,320 inodes are 208 per group (13 inode-table blocks), so the
+# tree's 3,000-odd inodes, and the blocks libext2fs places near them, spread over about 15 groups
+# instead of filling group 0, and the write cases' 3,000-entry fill still has inodes to take.
+# Every profile already has `64bit` (64-byte descriptors); a block number past 2^32 would need a
+# 16 TiB volume at 4 KiB blocks, which no runner can hold, so the corpus does not reach one. The
+# image is sparse: the tree, the metadata and the journal are under 100 MiB of disk. The profile
+# name is provisional, minted 2026-12-02 (UTC) by lane/190-large-volume.
 profiles="
-default-4k 4096 $default_features
-default-2k 2048 $default_features
-default-1k 1024 $default_features
-no-metadata-csum-4k 4096 $no_checksum_features
-no-metadata-csum-1k 1024 $no_checksum_features
-inline-data-4k 4096 $default_features,inline_data
-no-orphan-file-4k 4096 $(echo "$default_features" | sed 's/,orphan_file//')
+default-4k 4096 64M 8192 $default_features
+default-2k 2048 64M 8192 $default_features
+default-1k 1024 64M 8192 $default_features
+no-metadata-csum-4k 4096 64M 8192 $no_checksum_features
+no-metadata-csum-1k 1024 64M 8192 $no_checksum_features
+inline-data-4k 4096 64M 8192 $default_features,inline_data
+no-orphan-file-4k 4096 64M 8192 $(echo "$default_features" | sed 's/,orphan_file//')
+large-4k 4096 5G 8320 $default_features
 "
 
-echo "$profiles" | while read -r name block features; do
+echo "$profiles" | while read -r name block size inodes features; do
     [ -n "$name" ] || continue
     tree="$out/$name.tree"
     image="$out/$name.img"
@@ -53,9 +64,9 @@ echo "$profiles" | while read -r name block features; do
     mkdir "$tree" "$attributes"
     python3 -I "$here/populate.py" "$tree" "$block" "$attributes"
     MKE2FS_CONFIG=$config SOURCE_DATE_EPOCH=1600000000 E2FSPROGS_FAKE_TIME=1600000000 mke2fs -q -F -t ext4 \
-        -b "$block" -I 256 -N 8192 -O "$features" \
+        -b "$block" -I 256 -N "$inodes" -O "$features" \
         -U 0b5f4a3e-1900-4e1a-8f00-000000000190 -E hash_seed=0b5f4a3e-1900-4e1a-8f00-0000000001a5 \
-        -d "$tree" "$image" 64M
+        -d "$tree" "$image" "$size"
     # Times mke2fs -d cannot write: a nanosecond part, a time before 1970 (negative seconds) and a
     # time past 2106 (an epoch bit in the extra field). Each extra field is nanoseconds << 2 | epoch,
     # and Linux reads the seconds field as signed, so 0xffffff9c with epoch 0 is 100 seconds before

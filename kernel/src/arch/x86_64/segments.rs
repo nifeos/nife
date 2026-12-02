@@ -321,7 +321,7 @@ unsafe fn write_range_bits(iomap: *mut u8, base: u16, count: u16, deny: bool) {
 /// TSS on each `in`/`out`, so no `ltr` is needed. `#[cold]` keeps the body out of the IPC
 /// fastpath's footprint (`script/fastpath-footprint`). See nifeos/record:notes/x86-port/traps.md.
 ///
-/// Context: interrupts masked and `sched::IPC_TABLES` held (the switch path; the single-hart bench
+/// Runs with interrupts masked and `sched::IPC_TABLES` held (the switch path; the single-hart bench
 /// boot calls it bare); touches only this core's TSS.
 #[cold]
 pub fn set_port_range_grant(grant: Option<(u16, u16)>) {
@@ -332,7 +332,7 @@ pub fn set_port_range_grant(grant: Option<(u16, u16)>) {
 /// revocation broadcast names its core from the local APIC id register (`mmu::serve_shootdown_nmi`
 /// says why). The two numbers agree on this port, and the sender `debug_assert`s it.
 ///
-/// Context: a core's bitmap is written only by a thread holding `sched::IPC_TABLES`, or by an NMI
+/// A core's bitmap is written only by a thread holding `sched::IPC_TABLES`, or by an NMI
 /// such a thread sent, so a revocation cannot interleave with a switch-path install
 /// (`sched::install_port_grant` runs inside the lock). The exception is `bench_*`, whose boot pins
 /// one hart and sends nothing.

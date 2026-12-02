@@ -1,11 +1,15 @@
 /dts-v1/;
 
 /*
- * The watchdog as mainline Linux describes it (milestone 593 (a wedged kernel resets itself),
- * provisional): arch/riscv/boot/dts/starfive/jh7110.dtsi, read 2026-10-20 (UTC). Numbers written
- * out from include/dt-bindings/clock/starfive,jh7110-crg.h and its reset twin:
- * JH7110_SYSCLK_WDT_APB 122, JH7110_SYSCLK_WDT_CORE 123, JH7110_SYSRST_WDT_APB 109,
- * JH7110_SYSRST_WDT_CORE 110.
+ * The watchdog under the binding NetBSD's jh7110_wdt.c matches (milestone 593 (a wedged kernel
+ * resets itself), provisional), its clocks and resets through the system clock and reset
+ * generator. The window, 64 KiB at 0x13070000, is the WDT row of the JH7110 technical reference
+ * manual's system memory map. Clock numbers from NetBSD's sys/arch/riscv/starfive/jh7110_clkc.c
+ * (revision 1.8): JH7110_SYSCLK_WDT_APB 122, JH7110_SYSCLK_WDT_CORE 123. Reset numbers from the
+ * manual's SYS CRG table 194 (Software RESET 3, offset 0x304, word 3 counting from jh7110_clkc.c's
+ * JH7110_SYSRST_ASSERT at 0x2f8), bits 13 (rstn_u0_dskit_wdt_rstn_apb) and 14
+ * (rstn_u0_dskit_wdt_rstn_wdt), numbered 32 * word + bit as jh7110_clkc.c numbers its resets: 109
+ * and 110.
  *
  * Regenerate with:
  *

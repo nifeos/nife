@@ -407,7 +407,7 @@ const TRNG_VA: u64 = moho_abi::layout::PAIR_PAGES
 /// not settle that: AGENTS.md puts public function names in an architect's hands, and calef has
 /// not ruled on this one.
 #[cfg(target_arch = "riscv64")]
-pub fn jh7110_trng_device() -> Option<jh7110_entropy::Discovered> {
+pub fn jh7110_trng_device() -> Option<machine_discovery::jh7110::entropy::Discovered> {
     machine_discovery::jh7110::entropy::discover(&crate::device_tree().ok()?)
         .ok()
         .flatten()
@@ -415,7 +415,7 @@ pub fn jh7110_trng_device() -> Option<jh7110_entropy::Discovered> {
 
 /// See the riscv64 arm: no JH7110 anywhere but a JH7110.
 #[cfg(not(target_arch = "riscv64"))]
-pub fn jh7110_trng_device() -> Option<jh7110_entropy::Discovered> {
+pub fn jh7110_trng_device() -> Option<machine_discovery::jh7110::entropy::Discovered> {
     None
 }
 

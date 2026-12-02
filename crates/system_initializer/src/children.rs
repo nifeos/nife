@@ -484,17 +484,17 @@ const SCREEN_IN_VA: u64 = moho_abi::layout::PAIR_PAGES
 /// `script/swish-check`'s graphical launch, not counted; it comes out of [`JOBS_BUDGET_PAGES`] for
 /// the life of the session. How it was measured is in `nifeos/record:notes/system-initializer/budgets.md`.
 /// The session's `terminal_supervisor` takes `line_editor_component::supervisor::BUDGET_PAGES` of
-/// it whole, so that term is added rather than folded into the measured 432: a larger line editor
+/// it whole, so that term is added rather than folded into the measured 464: a larger line editor
 /// instance grows the session with it instead of leaving it short.
 ///
 /// # BUGS
 ///
 /// - On `x86_64` this is unmeasured and ungated: there is no graphical leg.
 pub(super) const GRAPHICAL_TERMINAL_SESSION_PAGES: u64 =
-    432 + line_editor_component::supervisor::BUDGET_PAGES;
+    464 + line_editor_component::supervisor::BUDGET_PAGES;
 // Written out so a changed operator in the sum is a build error, the reason
 // `line_editor_component`'s own sums are.
-const _: () = assert!(GRAPHICAL_TERMINAL_SESSION_PAGES == 592);
+const _: () = assert!(GRAPHICAL_TERMINAL_SESSION_PAGES == 624);
 
 /// Drop every capability named, freeing the slots: a builder's means, spent once the children hold
 /// their own copies or the build failed, so a failed spawn costs no slot for the rest of the boot.
@@ -974,8 +974,8 @@ pub(super) fn segment_pages(bytes: &[u8]) -> Option<u64> {
     Some(
         elf.segments()
             .map(|s| {
-                let (start, end) = s.page_range(process_builder::PAGE_BYTES);
-                (end - start) / process_builder::PAGE
+                let pages = s.page_range(process_builder::PAGE_BYTES);
+                (pages.end - pages.start) / process_builder::PAGE
             })
             .sum(),
     )
