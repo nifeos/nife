@@ -1517,17 +1517,22 @@ jobs:
   #
   # The boot is what makes the row worth its minutes: composition can be byte-perfect and still
   # produce an image the kernel refuses, because the archive build writes the measurement manifest
-  # the kernel reads and an empty one makes the trust root refuse to enter the progenitor.
+  # the kernel reads and an empty one makes the trust root refuse to enter the progenitor. The row
+  # then types the shell's check at that image, as basalt's job does, and runs the region check,
+  # which basalt's job does not.
   base-image:
     name: base-image (an image composed from packages boots to the shell)
     runs-on: ubuntu-26.04-arm
     needs: gate
     if: ${{ !cancelled() && needs.gate.outputs.run != 'false' && needs.gate.outputs.prose != 'true' && (github.event_name == 'merge_group' || github.event_name == 'push' || needs.gate.outputs.heavy != 'false') }}
     # A hung kernel means QEMU never exits and the runner would block until the 6-hour default.
-    # Fail loudly instead. This is the 20-minute budget plus `helpers/job-budget.py`'s margin, with
-    # no measured run behind it yet: the row is new in this lane, so the first green run is what
-    # replaces this comment with a measurement. If it crosses the budget, the package legs split
-    # the way `test` and `swish-check` did rather than the number moving.
+    # Fail loudly instead. This is the 20-minute budget plus `helpers/job-budget.py`'s margin. The
+    # job took 2.4 to 2.7 minutes in the queue before it ran the shell's check; with the check and
+    # basalt's build the same work took 7.7 minutes on a warm local machine (basalt's build 2.1, the
+    # row 5.6, 2026-12-02 UTC),
+    # and the aarch64 swish-check shard, which does the same work on the tree's own image, takes 9
+    # to 11.5 in the queue. If it crosses the budget, the check moves to its own job rather than the
+    # number moving.
     timeout-minutes: 25
     steps:
       - name: Start the job wall-time clock
@@ -1578,8 +1583,18 @@ jobs:
         env:
           NIFE_SKIP_LINT_TOOLS: "1"
 
+      # **The shell's check runs on the composed image too** (milestone 909 (basalt composes the
+      # bootable image from its packages)): the row composes through `--from`, the path basalt's
+      # composed job takes, and types `swish-check --composed` at the result, so a change that
+      # would break basalt's check fails here first. Its legs install basalt's programs, so in the
+      # queue and on main they are built from this tree as the swish-check shards build theirs
+      # (milestone 1115 (the gate builds basalt's delivered programs from the candidate tree)).
+      - if: steps.merge-group-gate.outputs.skip != 'true' && (github.event_name == 'merge_group' || github.event_name == 'push')
+        name: Build basalt's delivered programs from this tree
+        run: cargo xtask basalt-build aarch64 && echo "NIFE_BASALT_REPOSITORY=$GITHUB_WORKSPACE/target/basalt-built" >> "$GITHUB_ENV"
       # One row of `script/ci-build`'s table: build the base packages from this tree's own
-      # definitions, compose the image from them, and boot it to the swish prompt.
+      # definitions, compose the image from them, boot it to the swish prompt, and run the shell's
+      # check on it.
       - if: steps.merge-group-gate.outputs.skip != 'true'
         run: helpers/hang_evidence.py run -- script/ci-build base-image
         env:
@@ -1596,11 +1611,11 @@ jobs:
       # A composition failure names the package or the program in its own line, and the boot's
       # serial log is what says how far the image got.
       - name: Upload the boot logs
-        if: always() && hashFiles('target/boot-check-*.log') != ''
+        if: always() && hashFiles('target/base-image-*.log') != ''
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
         with:
           name: base-image-boot-logs
-          path: target/boot-check-*.log
+          path: target/base-image-*.log
       # A hung step leaves this before timeout-minutes discards the job's log (helpers/hang_evidence.py).
       - name: Upload the hang evidence
         if: always() && hashFiles('target/hang-evidence/**') != ''

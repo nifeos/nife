@@ -103,7 +103,7 @@ pub(crate) fn leave_current_capability() {
 
 /// Count one reap whose kernel-stack free took `ticks`.
 ///
-/// Runs from `sched::reap_switched_out`, with no lock held.
+/// Runs from `sched::process::reap_corpse`, with no lock held.
 pub(crate) fn stack_freed(ticks: u64) {
     if !ARMED.load(Ordering::Relaxed) {
         return;
@@ -115,7 +115,7 @@ pub(crate) fn stack_freed(ticks: u64) {
 
 /// Count `ticks` of the reaper's final critical section, removing the thread.
 ///
-/// Runs from `sched::reap_switched_out`, holding `IPC_TABLES`.
+/// Runs from `sched::process::reap_corpse`, holding `IPC_TABLES`.
 pub(crate) fn reaped(ticks: u64) {
     if !ARMED.load(Ordering::Relaxed) {
         return;

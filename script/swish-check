@@ -11,7 +11,8 @@
 #                                          composed from packages (target/base-image-<arch>/), not
 #                                          the tree's; no probe. Run base-image for that
 #                                          architecture last, in this checkout: the disk's seed
-#                                          reads what it wrote. basalt's composed job runs it
+#                                          reads what it wrote. basalt's composed job and nife's
+#                                          `base-image` row run it
 #                                          (milestone 909 (basalt composes the bootable image
 #                                          from its packages)). Name: provisional.
 #

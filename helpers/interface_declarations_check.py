@@ -42,7 +42,8 @@ The check fails when:
    and the crate holds no such `INTERFACE_ID`.
 3. A program a spawn can receive as bytes carries no `carry_interfaces!` list. Those are the
    programs of `CUT`, of a recipe under `packages/`, of `fixtures`' `packaged_only`, and the
-   programs `cargo xtask` seeds onto a disk to be run by path (`spawnable_programs`); a program the
+   programs `cargo xtask` copies out of a boot archive onto a disk to be run by path
+   (`spawnable_programs`); a program the
    boot image carries is started by its program table row and is not one. A program this tree does
    not build (`rg`, the C programs) links the note `cargo xtask foreign-note` writes instead.
 4. A list misses an interface the program links, or names one it does not.
@@ -96,8 +97,6 @@ OWED = {}
 # row still names it, the module and the crate share one number and either name matches the row. An
 # entry leaves once nife no longer builds the crate and the row names the module.
 FOLDED = {
-    'moho_abi::block_roster': 'block_roster_contract',
-    'moho_abi::environment': 'environment_contract',
     'moho_abi::program_argument': 'program_argument_contract',
 }
 
@@ -231,7 +230,7 @@ def crate_of(path):
     return path.split('::', 1)[0]
 
 
-def id_problems(found, rows, built):
+def id_problems(found, rows, built, folded=FOLDED):
     """`found` maps each interface path in the tree to its `INTERFACE_ID` text; `rows` is the
     table; `built` is the crates the tree builds. Every number names one interface, once, and the
     tree and the table agree on every crate the tree builds."""
@@ -240,7 +239,7 @@ def id_problems(found, rows, built):
     for n in sorted({n for n in numbers if numbers.count(n) > 1}):
         out.append(f'the table assigns {n} more than once')
     assigned = {path: n for n, path, retired in rows if not retired}
-    other = {**FOLDED, **{crate: path for path, crate in FOLDED.items()}}
+    other = {**folded, **{crate: path for path, crate in folded.items()}}
     for path in list(other):
         if path in assigned:
             assigned.setdefault(other[path], assigned[path])
@@ -269,7 +268,7 @@ def id_problems(found, rows, built):
     return out
 
 
-def stale_rows(rows, built):
+def stale_rows(rows, built, folded=FOLDED):
     """The table's live rows whose crate the tree no longer builds: each the record should mark
     retired, now that this tree has dropped it. And each `FOLDED` entry whose work is done: the
     tree no longer builds the old crate and the table's row names the module."""
@@ -277,10 +276,10 @@ def stale_rows(rows, built):
     return [f'the table assigns {n} to {path}, which this tree no longer builds; mark the row '
             f'retired in nifeos/record:{TABLE}'
             for n, path, retired in rows
-            if not retired and crate_of(path) not in built and path not in FOLDED.values()] + [
+            if not retired and crate_of(path) not in built and path not in folded.values()] + [
         f'FOLDED maps {path} to {crate}, which this tree no longer builds, and the table names '
         f'{path}; remove the entry from helpers/interface_declarations_check.py'
-        for path, crate in sorted(FOLDED.items()) if crate not in built and path in live]
+        for path, crate in sorted(folded.items()) if crate not in built and path in live]
 
 
 def module_path(crate, src, file):
@@ -385,11 +384,11 @@ class Graph:
 # toolchain, apart from the main workspace (their own `Cargo.toml` headers say why).
 STD_WORKSPACES = ('std_exerciser', 'jig')
 
-# Where `cargo xtask` seeds a disk with programs run by path, outside any package. Each seeded
-# program is named there by its build path, which `SEEDED_MAIN` and `SEEDED_STD` read.
+# Where `cargo xtask` seeds a disk with programs run by path. The `run-by-path` recipes carry most
+# of them, and the recipe scan reads those; the one it copies out of the boot archive is named by
+# the constant `SEEDED` reads.
 SEEDER = 'xtask/src/disk.rs'
-SEEDED_MAIN = re.compile(r'"target/\{triple\}/\{\}/([a-z0-9_]+)"')
-SEEDED_STD = re.compile(r'crate::farm::([a-z0-9_]+)_elf\b')
+SEEDED = re.compile(r'\bconst SEEDED_FROM_ARCHIVE: &str = "([a-z0-9_]+)";')
 
 
 def spawnable_programs(seeder_text):
@@ -415,7 +414,7 @@ def spawnable_programs(seeder_text):
         nife = tomllib.load(f)['package']['metadata']['nife']
     for program in nife.get('packaged_only', []):
         out.setdefault(program, 'fixtures/Cargo.toml packaged_only')
-    for program in SEEDED_MAIN.findall(seeder_text) + SEEDED_STD.findall(seeder_text):
+    for program in SEEDED.findall(seeder_text):
         out.setdefault(program, f'{SEEDER}, seeded onto a disk and run by path')
     return out
 
@@ -484,9 +483,9 @@ def tree_problems():
 
     seeder = open(SEEDER, encoding='utf-8').read()
     programs = spawnable_programs(seeder)
-    if not SEEDED_MAIN.findall(seeder) or not SEEDED_STD.findall(seeder):
-        out.append(f'{SEEDER}: names no seeded program this check can read; update SEEDED_MAIN '
-                   'and SEEDED_STD to how it names them now')
+    if not SEEDED.findall(seeder):
+        out.append(f'{SEEDER}: names no seeded program this check can read; update SEEDED to how '
+                   'it names them now')
 
     cut = set()
     for name in CUT:
@@ -629,23 +628,26 @@ def selftest():
     assert stale_rows(rows, built) == []
 
     # A fold keeps the number: module and old crate share it while both exist, either name
-    # matches the row, and the old crate's row is not reported for retiring.
+    # matches the row, and the old crate's row is not reported for retiring. The map here is the
+    # test's own, so the cases hold as entries leave the real one.
+    mapped = {'moho_abi::block_roster': 'block_roster_contract',
+              'moho_abi::program_argument': 'program_argument_contract'}
     folded = [(1, 'moho_abi', False), (5, 'block_roster_contract', False),
               (18, 'moho_abi::program_argument', False)]
     both = {'moho_abi': '1', 'moho_abi::block_roster': '5', 'block_roster_contract': '5',
             'moho_abi::program_argument': '18', 'program_argument_contract': '18'}
     assert id_problems(both, folded, {'moho_abi', 'block_roster_contract',
-                                      'program_argument_contract'}) == []
+                                      'program_argument_contract'}, mapped) == []
     assert id_problems({'moho_abi': '1', 'moho_abi::block_roster': '5',
-                        'moho_abi::program_argument': '18'}, folded, {'moho_abi'}) == []
-    assert stale_rows(folded, {'moho_abi', 'program_argument_contract'}) == []
-    assert stale_rows(folded, {'moho_abi'}) == [
+                        'moho_abi::program_argument': '18'}, folded, {'moho_abi'}, mapped) == []
+    assert stale_rows(folded, {'moho_abi', 'program_argument_contract'}, mapped) == []
+    assert stale_rows(folded, {'moho_abi'}, mapped) == [
         'FOLDED maps moho_abi::program_argument to program_argument_contract, which this tree no '
         'longer builds, and the table names moho_abi::program_argument; remove the entry from '
         'helpers/interface_declarations_check.py']
     assert any('declared by block_roster_contract, clock, moho_abi::block_roster' in g for g in
                id_problems({**both, 'clock': '5'}, folded + [(30, 'clock', False)],
-                           {'moho_abi', 'clock'}))
+                           {'moho_abi', 'clock'}, mapped))
 
     with_test_macro = ('#[cfg(test)]\nmacro_rules! m { () => {} }\n'
                        'pub const INTERFACE_ID: u64 = 1;\n'
@@ -654,11 +656,11 @@ def selftest():
     assert without_test_module('a\n#[cfg(test)]\npub(crate) mod tests;\n') == 'a\n'
     assert without_test_module('a\n#[cfg(test)]\npub mod tests;\n') == 'a\n'
 
-    seeder = ('let witness = root.join(format!(\n    "target/{triple}/{}/unreachable_network_witness",\n'
-              'let jig = read_if_built(&crate::farm::jig_elf(&farm), "jig")?;\n'
+    seeder = ('let witness = required("unreachable_network_witness")?;\n'
+              'if fs.read(program).is_some() {\n'
+              'const SEEDED_FROM_ARCHIVE: &str = "jig";\n'
               'let rg = crate::basalt::ripgrep_elf(&farm);\n')
-    assert SEEDED_MAIN.findall(seeder) == ['unreachable_network_witness']
-    assert SEEDED_STD.findall(seeder) == ['jig']
+    assert SEEDED.findall(seeder) == ['jig']
     print('interface_declarations_check selftest: ok')
 
 
