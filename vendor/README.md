@@ -306,6 +306,14 @@ that compiles it, and nife's own half (the platform layer, `malloc`, the start o
   the unsafe census and the contract check, in milestone 868 (relibc's seed comes under the unsafe
   gates). This entry is removed when it lands. The code that is nife's, `c_library/`, is under
   every gate now.
+- **`stdint.h`** is OpenBSD's `sys/sys/stdint.h` (revision 1.11, `openbsd/src` commit
+  `bf198cc6eba0`, ISC, its notice kept in the file), not the header relibc ships, which is GCC's
+  under the GPL with the runtime library exception. OpenBSD takes each type and machine-dependent
+  limit from its `<machine/_types.h>`; nife has no such header, so the adapted file names clang's
+  predefined macros there, and says so where it does. Its types and limits match the replaced
+  header's on all three targets. The exceptions are `WCHAR_MIN`, `WINT_MIN` and `SIG_ATOMIC_MIN`,
+  which named macros only GCC predefines and so failed to compile under clang; the file now
+  derives them, and `fixtures/c/c_library_contract.c` checks each derivation as it compiles.
 - **`math.h`** is relibc's own Rust `math` module over the `libm` crate (calef, #1896). relibc
   offers it behind its opt-in `math_libm` feature; its default build compiles openlibm instead
   (`USE_RUST_LIBM` empty in its Makefile), which was not seeded.
