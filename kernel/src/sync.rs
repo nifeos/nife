@@ -25,12 +25,17 @@ use crate::arch::interrupts;
 /// Two locks at the same rank never nest. Why each rank sits where it does, and which locks it is
 /// taken under, is in nifeos/record:notes/locking.md, "The ranks, and why each sits where it does".
 pub mod rank {
-    /// The user-built address spaces, behind `Object::AddressSpace`. Top of the order: a `MAP_INTO`
-    /// takes `MEMORY_REGION` and `MAPPINGS` under it, and never `IPC_TABLES`.
+    /// The user-built address spaces, behind `Object::AddressSpace`. Top of the order. A `MAP_INTO`
+    /// takes `MAPPINGS`, the caller's capability table and `MEMORY_REGION` under it, and an
+    /// `UNMAP` takes `MAPPINGS`; neither takes `IPC_TABLES`. `IPC_TABLES` is taken under it to bind
+    /// a space (`CONFIGURE`, and `RETYPE_OBJECT` of a process, through
+    /// `user::bind_user_address_space`) and by the region sweep
+    /// (`user::reap_address_spaces_in_region`).
     pub const ADDRESS_SPACES: u32 = 61;
 
-    /// The thread table and the endpoints. Above everything that frees, because the reaper drops a
-    /// dead thread's kernel stack while holding it; nothing under it allocates.
+    /// The thread table and the endpoints. Above the locks a kernel stack takes, because spawn
+    /// builds a new thread's stack, and a region's reclaim drops a dead thread's, while holding
+    /// it. The reaper releases it before it drops a stack (`sched::process::reap_corpse`).
     pub const IPC_TABLES: u32 = 60;
 
     /// A core's migration inbox, locked by another core to hand it a thread. Below `IPC_TABLES`,
@@ -47,8 +52,10 @@ pub mod rank {
     /// `IPC_TABLES`; a holder takes nothing. See nifeos/record:notes/locking.md for why that order is the speed.
     pub const CAPABILITY_TABLE: u32 = 57;
 
-    /// The kernel's own object budget, the region kernel stacks draw from. Above `MEMORY_REGION`,
-    /// which it retypes from while held; below `IPC_TABLES`, under which spawn and the reaper run.
+    /// The kernel's own object budget, which kernel stacks and TCB pages draw from. Above
+    /// `MEMORY_REGION`, which it takes once, while held, to create its region (each page is
+    /// retyped after release); below `IPC_TABLES`, under which spawn claims pages and the thread
+    /// table's removal recycles them.
     pub const KMEM: u32 = 59;
 
     /// The virtio transport table, taken from a system call with no other lock held, and from the thread
@@ -60,8 +67,17 @@ pub mod rank {
     /// domain's page-table frames are allocated before it is taken (`crate::iommu::confine`).
     pub const IOMMU: u32 = 54;
 
-    /// The free list of thread-stack virtual addresses. Below `IPC_TABLES`, because a
-    /// `KernelStack`'s `Drop` runs from the reaper.
+    /// The MSI vectors handed out on `x86_64`, held while a vector is looked up or handed out
+    /// (`arch::x86_64::interrupt_controller::alloc_msi_vector`). Below `E1000E_ROUTE` and
+    /// `VIRTUAL_IO`, and above `IOMMU`, which a new vector takes for its remapping entry. It
+    /// shares `STACK_VA`'s rank, and the two never nest.
+    ///
+    /// Name: provisional, minted 2026-12-02 (UTC) by lane/msi-vectors-freed-at-driver-exit.
+    #[cfg_attr(not(target_arch = "x86_64"), allow(dead_code))]
+    pub const MSI_GRANTS: u32 = 55;
+
+    /// The free list of thread-stack virtual addresses. Below `IPC_TABLES`, because spawn builds a
+    /// `KernelStack` and a region's reclaim drops one while holding it.
     pub const STACK_VA: u32 = 55;
 
     /// The `e1000e`'s interrupt route, held while its one vector is allocated and programmed
@@ -76,7 +92,10 @@ pub mod rank {
     pub const MAPPINGS: u32 = 59;
 
     /// The kernel's own page tables (`mmu::map_page` / `unmap_page`), shared by every core. Below
-    /// `IPC_TABLES` and `STACK_VA`, whose holders map and unmap stacks; above the allocators.
+    /// `IPC_TABLES`, because spawn maps a thread's kernel stack, and a region's reclaim unmaps a
+    /// dead one, while holding it; above the allocators, because a new mapping takes table frames.
+    /// `STACK_VA` is released before a stack is mapped and taken after it is unmapped, so the two
+    /// never nest.
     pub(crate) const KERNEL_MMU: u32 = 45;
 
     pub(crate) const PAGE_FRAMES: u32 = 30;
@@ -455,7 +474,7 @@ mod tests {
 
         assert!(
             would_violate(rank::KERNEL_MMU),
-            "rank 50 while holding rank 30 must be refused"
+            "KERNEL_MMU (45) while holding PAGE_FRAMES (30) must be refused"
         );
 
         // Equal: also refused, because equal rank declares no order.

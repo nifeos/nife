@@ -33,8 +33,8 @@
 //!   from those crates. The binary claim is about the ramdisk, which is 909's "Done when".
 //! - **The base image names no approval file** until a base program's note asks (909's `BUGS`).
 //! - **`--boot` attaches no launch volume** (`launch.img`); milestone 990's `BUGS` says why.
-//! - **The catalog lists only the packages the image used.** `jig` needs the fetched index for
-//!   anything else, which is what `SOURCES_ENTRY` is for.
+//! - **The catalog lists only the packages the image used**, and under `--test` the test recipes'
+//!   too; `jig` needs the fetched index for anything else, which is what `SOURCES_ENTRY` is for.
 //! - **A package's digest is checked against the catalog it was handed.** That catalog's trust is
 //!   the build that wrote it; the base packages record no digest of their own yet (909's BUGS).
 //!
@@ -45,6 +45,9 @@ use std::path::{Path, PathBuf};
 
 use package_archive::Package;
 
+use crate::composed_catalog::{
+    add_recipe_lines, catalog_fits_a_page, parse_catalog, test_recipe_catalog,
+};
 use crate::host::workspace_root;
 
 /// The file that says which programs an image carries.
@@ -54,7 +57,7 @@ const DEFINITION: &str = "packages/base-image.toml";
 const CATALOG: &str = "catalog";
 
 /// The package whose programs a test image adds: `fixtures`, the test programs every archive
-/// build packs. Its definition names its crate rather than 79 programs, so `--test` takes the
+/// build packs. Its definition names its crate rather than its programs, so `--test` takes the
 /// `[[bin]]` blocks `fixtures/Cargo.toml` declares (milestone 909).
 const TEST_PACKAGE: &str = "fixtures";
 
@@ -99,23 +102,46 @@ struct Plan {
     out: PathBuf,
 }
 
-/// **The definition a test image carries**: `packages/base-image.toml`'s programs plus the
-/// `fixtures` package's, which no definition lists. The kernel's boot self-test runs two of them
-/// and the shell's check types at the others, and a release image carries none.
+/// **The definition a test image carries**: `packages/base-image.toml`'s programs, then the
+/// `fixtures` package's ([`test_package_programs`]), which no definition lists, then every other
+/// program this tree's own image packs. The kernel's boot self-test runs two of the fixtures and the
+/// shell's check types at the rest, and a release image carries none of them.
+///
+/// The last group is what lets the shell's check run on a composed image (milestone 909): it types
+/// at `least_authority_demo` and `graphical_terminal`, which the tree's image carries and the base
+/// definition leaves to packages installed later. Each still comes from the package that owns it.
 ///
 /// `test` false returns the definition unchanged. A refusal says what could not be read; the
 /// caller puts its verb in front of it.
 fn with_test_programs(mut definition: Definition, test: bool) -> Result<Definition, String> {
     if test {
-        definition
-            .programs
-            .extend(crate::archive::fixture_programs()?);
+        for program in test_package_programs()?
+            .into_iter()
+            .chain(crate::archive::declared_programs()?.iter().cloned())
+        {
+            if !definition.programs.contains(&program) {
+                definition.programs.push(program);
+            }
+        }
     }
     Ok(definition)
 }
 
-/// **Read the definition and locate the packages**, adding the fixtures package's programs to a
-/// test image. `None` when a step refused, having said why.
+/// **The `std` programs the `fixtures` package carries in a test image**: the shell's check types
+/// at `std_exerciser`, which the patched farm builds (`cargo xtask std-exerciser`) rather than this
+/// workspace, so `fixtures/Cargo.toml` cannot list it.
+const TEST_STD_PROGRAMS: [&str; 1] = ["std_exerciser"];
+
+/// **The programs of the test image's `fixtures` package**: the `[[bin]]` blocks
+/// `fixtures/Cargo.toml` declares, then [`TEST_STD_PROGRAMS`].
+fn test_package_programs() -> Result<Vec<String>, String> {
+    let mut programs = crate::archive::fixture_programs()?;
+    programs.extend(TEST_STD_PROGRAMS.iter().map(|p| p.to_string()));
+    Ok(programs)
+}
+
+/// **Read the definition and locate the packages**, adding a test image's programs
+/// ([`with_test_programs`]). `None` when a step refused, having said why.
 fn plan(arguments: &Arguments, arch: &str, root: &Path) -> Option<Plan> {
     let definition = match read_definition(root) {
         Ok(definition) => definition,
@@ -132,9 +158,29 @@ fn plan(arguments: &Arguments, arch: &str, root: &Path) -> Option<Plan> {
         }
     };
 
-    // The packages: built here from the tree, or named by the caller.
+    // The packages: built here from the tree, or named by the caller. A test image composed from
+    // the caller's packages takes its test recipes' packages from there too ([`vouched_recipes`]),
+    // so no program or package is built here (the kernel still is) and the catalog vouches only
+    // for what the caller's build made.
     let packages = match arguments.from.as_deref() {
-        Some(dir) => PathBuf::from(dir),
+        Some(dir) => {
+            if !Path::new(dir).is_dir() {
+                eprintln!("base-image: --from {dir} is not a directory");
+                return None;
+            }
+            let catalog = arguments
+                .catalog
+                .as_deref()
+                .map_or_else(|| Path::new(dir).join(CATALOG), PathBuf::from);
+            if !catalog.is_file() {
+                eprintln!(
+                    "base-image: the catalog {} is not a file",
+                    catalog.display()
+                );
+                return None;
+            }
+            PathBuf::from(dir)
+        }
         None => {
             if !build_packages(root, arch, &definition, arguments.test) {
                 return None;
@@ -148,7 +194,7 @@ fn plan(arguments: &Arguments, arch: &str, root: &Path) -> Option<Plan> {
     };
     let out = match arguments.out.as_deref() {
         Some(dir) => PathBuf::from(dir),
-        None => root.join(format!("target/base-image-{arch}")),
+        None => composed_directory(arch),
     };
     Some(Plan {
         definition,
@@ -181,7 +227,16 @@ pub(crate) fn compose_release_x86_64() -> Option<PathBuf> {
         release: true,
         ..Arguments::default()
     };
-    run(&arguments).then(|| workspace_root().join("target/base-image-x86_64"))
+    run(&arguments).then(|| composed_directory("x86_64"))
+}
+
+/// **Where `base-image` writes an architecture's image when no `--out` names a place**:
+/// `kernel`, `initrd.img`, on x86_64 `esp/`, and for a test image [`RECIPES`]`/`. `cargo xtask
+/// swish-check --composed` boots what it finds here and seeds its disk from the recipe packages.
+///
+/// Name: provisional, minted 2026-12-02 (UTC) by milestone/909-swish-check-on-composed-image.
+pub(crate) fn composed_directory(arch: &str) -> PathBuf {
+    workspace_root().join(format!("target/base-image-{arch}"))
 }
 
 /// **Write the files that sit beside the archive**: the system manifest and the launch volume's
@@ -282,6 +337,10 @@ fn run(arguments: &Arguments) -> bool {
     if !write_companions(arch, &out, &composed) {
         return false;
     }
+    if let Err(complaint) = write_recipe_packages(&packages, &out, &composed.recipes) {
+        eprintln!("base-image ({arch}): {complaint}");
+        return false;
+    }
 
     // The kernel last: it reads the measurement manifest the archive build just wrote.
     let Some(kernel) = build_kernel(arch, &out) else {
@@ -308,9 +367,14 @@ fn run(arguments: &Arguments) -> bool {
 /// `target/packages` with its catalog. The half of `base-image` a builder that composes elsewhere
 /// runs first (milestone 909); it builds no image and no kernel.
 ///
-/// `--test` adds the `fixtures` package, the one the composed test image's boot self-test runs and
-/// no release image carries. A builder that composes with `--test` asks for the same set here; the
-/// two flags are one decision, which is why [`with_test_programs`] is their one reader.
+/// `--test` adds the packages only the composed test image carries: `fixtures` (with
+/// `std_exerciser`), whose programs the boot self-test and the shell's check run, and `demos`, which
+/// owns a program the check types at. No release image carries either. It also packs every test
+/// recipe under `packages/` (`greeting`, `dialer`, `run-by-path` and the rest), which the test
+/// image's catalog vouches for and the shell's check installs or seeds, so
+/// `base-image --from <dir> --test` composes from `<dir>` alone. A builder that composes
+/// with `--test` asks for the same set here; the two flags are one decision, which is why
+/// [`with_test_programs`] is their one reader.
 pub(crate) fn base_packages() -> bool {
     let (arch, test) = match parse_base_packages_arguments(std::env::args().skip(2).collect()) {
         Ok(arguments) => arguments,
@@ -341,7 +405,7 @@ pub(crate) fn base_packages() -> bool {
     println!(
         "base-packages: every package in {DEFINITION}{} for {arch} is in target/packages",
         if test {
-            " and the test image's `fixtures`"
+            " and the test image's own"
         } else {
             ""
         }
@@ -464,7 +528,7 @@ fn parse_definition(text: &str) -> Result<Definition, String> {
 /// last.
 ///
 /// `test` adds the `fixtures` package's programs, which no definition lists: the package names its
-/// crate and the manifest names its 79 programs, so they are read from `fixtures/Cargo.toml` by
+/// crate and the manifest names its programs, so they are read from `fixtures/Cargo.toml` by
 /// the same reader every archive build uses ([`crate::archive::fixture_programs`]).
 fn program_owners(root: &Path, test: bool) -> Result<BTreeMap<String, String>, String> {
     let dir = root.join("packages");
@@ -500,7 +564,7 @@ fn program_owners(root: &Path, test: bool) -> Result<BTreeMap<String, String>, S
         }
     }
     if test {
-        for program in crate::archive::fixture_programs()? {
+        for program in test_package_programs()? {
             if let Some(claimed) = owners.insert(program.clone(), TEST_PACKAGE.to_string()) {
                 return Err(format!(
                     "`{program}` is a `{TEST_PACKAGE}` program and is declared by package \
@@ -616,40 +680,12 @@ fn read_archives(dir: &Path) -> Result<BTreeMap<String, Vec<(String, Archive)>>,
     Ok(packages)
 }
 
-/// Parse a catalog: `<stem> sha256:<64 hex>` lines, blank lines and `#` comments skipped, as
-/// `cargo xtask package` writes it. Anything else is refused, because a line nobody reads is a
-/// package nobody vouches for.
-fn parse_catalog(text: &str) -> Result<BTreeMap<String, String>, String> {
-    let mut lines = BTreeMap::new();
-    for (number, raw) in text.lines().enumerate() {
-        let line = raw.trim();
-        if line.is_empty() || line.starts_with('#') {
-            continue;
-        }
-        let mut words = line.split(' ');
-        let (Some(stem), Some(digest), None) = (words.next(), words.next(), words.next()) else {
-            return Err(format!(
-                "line {}: {line:?} is not `<stem> sha256:<hex>`",
-                number + 1
-            ));
-        };
-        let digest = measured_boot::parse_digest(digest)
-            .map_err(|why| format!("line {}: {why:?}: {digest}", number + 1))?;
-        if lines
-            .insert(stem.to_string(), crate::package::digest_label(&digest))
-            .is_some()
-        {
-            return Err(format!("line {}: `{stem}` is listed twice", number + 1));
-        }
-    }
-    Ok(lines)
-}
-
 /// What [`compose`] produced: the archive's entries and the catalog that goes into it.
 struct Composed {
     /// `(entry name, bytes)`, in the order `packages/base-image.toml` lists them.
     blobs: Vec<(String, Vec<u8>)>,
-    /// The catalog lines of exactly the packages the image used.
+    /// The catalog lines of exactly the packages the image used, and under `--test` the test
+    /// recipes' after them ([`vouched_recipes`]).
     catalog: String,
     /// `(stem, digest)` for each package the image used.
     packages: Vec<(String, String)>,
@@ -658,6 +694,8 @@ struct Composed {
     /// **Generation 1 of the image's installed-programs table**: the text the launch volume holds
     /// as `activation/1` (milestone 990 (the base image's first installed-programs table)).
     first_generation: String,
+    /// The stems of the test recipes' packages the catalog vouches for, empty for a release image.
+    recipes: Vec<String>,
 }
 
 /// The system manifest's file name beside the composed image (milestone 976 part 6; provisional).
@@ -867,23 +905,7 @@ fn compose(
             std::fs::read(&path).map_err(|e| format!("could not read {}: {e}", path.display()))?;
         let package = Package::parse(&bytes)
             .map_err(|e| format!("{}: not a package: {e:?}", path.display()))?;
-        let member = format!("bin/{program}");
-        let carried = (0..package.len())
-            .find(|index| package.member_name(*index) == Some(member.as_str()))
-            .and_then(|index| {
-                Some(package_archive::Program {
-                    name: program,
-                    bytes: package.member(index)?,
-                    digest: package.member_digest(index)?,
-                    member: index,
-                })
-            })
-            .ok_or_else(|| {
-                format!(
-                    "{stem} carries no `{member}`, so package `{owner}` does not own `{program}` \
-                     as its definition says"
-                )
-            })?;
+        let carried = carried_program(&package, &stem, owner, program)?;
         let asks = asks_of_carried(&carried)?;
         if let Some((path, approval)) = &approval {
             extras
@@ -916,6 +938,20 @@ fn compose(
     for stem in &order {
         text.push_str(&format!("{stem} {}\n", used[stem]));
     }
+    let recipes = if test {
+        test_recipes(
+            root,
+            arch,
+            dir,
+            catalog_path,
+            &catalog,
+            &archives,
+            &mut text,
+        )?
+    } else {
+        Vec::new()
+    };
+    catalog_fits_a_page(arch, &text)?;
     Ok(Composed {
         progenitor,
         blobs,
@@ -928,7 +964,119 @@ fn compose(
             })
             .collect(),
         first_generation,
+        recipes,
     })
+}
+
+/// **Program `program`'s member of package `owner`** (the archive `stem`), or a refusal saying the
+/// package does not own it as its definition says.
+fn carried_program<'a>(
+    package: &'a Package,
+    stem: &str,
+    owner: &str,
+    program: &'a str,
+) -> Result<package_archive::Program<'a>, String> {
+    let member = format!("bin/{program}");
+    (0..package.len())
+        .find(|index| package.member_name(*index) == Some(member.as_str()))
+        .and_then(|index| {
+            Some(package_archive::Program {
+                name: program,
+                bytes: package.member(index)?,
+                digest: package.member_digest(index)?,
+                member: index,
+            })
+        })
+        .ok_or_else(|| {
+            format!(
+                "{stem} carries no `{member}`, so package `{owner}` does not own `{program}` as \
+                 its definition says"
+            )
+        })
+}
+
+/// **The test catalog's recipe lines**: every recipe of this tree for `arch`, each read from
+/// `dir` and held to the handed catalog by [`vouched_recipes`], appended to `text`. Returns the
+/// stems, which [`write_recipe_packages`] copies beside the image.
+fn test_recipes(
+    root: &Path,
+    arch: &str,
+    dir: &Path,
+    catalog_path: &Path,
+    catalog: &BTreeMap<String, String>,
+    archives: &BTreeMap<String, Vec<(String, Archive)>>,
+    text: &mut String,
+) -> Result<Vec<String>, String> {
+    let stems = crate::package::recipe_stems(root, arch)?;
+    let lines = vouched_recipes(arch, dir, catalog_path, catalog, archives, &stems)?;
+    add_recipe_lines(text, &lines)?;
+    Ok(stems)
+}
+
+/// **The catalog lines of this tree's test recipes, each taken from the packages in `dir`**
+/// (milestone 909 (basalt composes the bootable image from its packages)). A test image's catalog
+/// vouches for every package its shell's check installs or seeds (`greeting`, `dialer`,
+/// `run-by-path` and the rest), and `stems` ([`crate::package::recipe_stems`]) names them. Each
+/// must be in `dir` and in the catalog the composer was handed, at the same digest, as a base
+/// package must: a composed image vouches only for packages a package build made, never for
+/// programs built in the composing checkout. `cargo xtask base-packages <arch> --test` packs them.
+///
+/// Name: provisional, minted 2026-12-02 (UTC) by lane/909-recipe-packages-from-basalt.
+fn vouched_recipes(
+    arch: &str,
+    dir: &Path,
+    catalog_path: &Path,
+    catalog: &BTreeMap<String, String>,
+    archives: &BTreeMap<String, Vec<(String, Archive)>>,
+    stems: &[String],
+) -> Result<String, String> {
+    let mut lines = String::new();
+    for stem in stems {
+        let archive = archives
+            .values()
+            .flatten()
+            .find_map(|(found, archive)| (found == stem).then_some(archive))
+            .ok_or_else(|| {
+                format!(
+                    "`{stem}` is one of this tree's test recipes and {} holds no \
+                     `{stem}.nifepkg`; `cargo xtask base-packages {arch} --test` packs it",
+                    dir.display()
+                )
+            })?;
+        check_vouched(catalog_path, catalog, stem, &archive.digest)?;
+        lines.push_str(&format!("{stem} {}\n", archive.digest));
+    }
+    Ok(lines)
+}
+
+/// **Where a composed test image's recipe packages are copied**, under its directory: the
+/// packages its catalog vouches for and the shell's check seeds its disk from and serves
+/// (`crate::disk`). Name: provisional, minted 2026-12-02 (UTC) by
+/// lane/909-recipe-packages-from-basalt.
+pub(crate) const RECIPES: &str = "recipes";
+
+/// **Copy the recipe packages [`vouched_recipes`] read from `dir` to `<out>/`[`RECIPES`]**,
+/// replacing what an earlier composition left there, so the shell's check reads exactly the
+/// packages this image's catalog vouches for. `stems` empty (a release image) removes the
+/// directory. Name: provisional, minted 2026-12-02 (UTC) by lane/909-recipe-packages-from-basalt.
+fn write_recipe_packages(dir: &Path, out: &Path, stems: &[String]) -> Result<(), String> {
+    let recipes = out.join(RECIPES);
+    match std::fs::remove_dir_all(&recipes) {
+        Ok(()) => {}
+        Err(e) if e.kind() == std::io::ErrorKind::NotFound => {}
+        Err(e) => return Err(format!("could not remove {}: {e}", recipes.display())),
+    }
+    if stems.is_empty() {
+        return Ok(());
+    }
+    std::fs::create_dir_all(&recipes)
+        .map_err(|e| format!("could not create {}: {e}", recipes.display()))?;
+    for stem in stems {
+        let name = format!("{stem}.nifepkg");
+        std::fs::copy(dir.join(&name), recipes.join(&name))
+            .map_err(|e| format!("could not copy {name} to {}: {e}", recipes.display()))?;
+    }
+    Ok(())
 }
 
 /// **The first generation of the programs [`compose`] took**: `blobs` and `rows` in one order, and how
@@ -1187,8 +1335,9 @@ fn granted_name(grant: &installed_programs::Granted<'_>) -> String {
 ///
 /// The programs' builds come first, because a package is packed from what the tree built:
 /// `components` for the native programs, the `std` farm's TLS graph for `jig` and `mdr`, and the
-/// RedoxFS server's workspace for the file server and `mkfs`. `test` adds `fixtures`, which the
-/// composed test image carries and the release image does not.
+/// RedoxFS server's workspace for the file server and `mkfs`. `test` adds the test image's own
+/// packages ([`with_test_programs`]) and the `std_exerciser` build, which the release image does
+/// without.
 fn build_packages(root: &Path, arch: &str, definition: &Definition, test: bool) -> bool {
     let Ok(triple) = crate::package::triple(arch) else {
         eprintln!("base-image: unknown architecture {arch}");
@@ -1217,7 +1366,7 @@ fn build_packages(root: &Path, arch: &str, definition: &Definition, test: bool) 
     }
     for package in packages {
         let packed = if test && package == TEST_PACKAGE {
-            match crate::archive::fixture_programs() {
+            match test_package_programs() {
                 Ok(programs) => {
                     crate::package::package_members(&package, arch, &definition.version, &programs)
                 }
@@ -1232,6 +1381,12 @@ fn build_packages(root: &Path, arch: &str, definition: &Definition, test: bool) 
         if !packed {
             return false;
         }
+    }
+    // A test image's recipe packages beside the base ones, with their catalog lines, so a builder
+    // that composes elsewhere composes from packages alone ([`vouched_recipes`]).
+    if test && let Err(complaint) = test_recipe_catalog(root, arch) {
+        eprintln!("base-image ({arch}): {complaint}");
+        return false;
     }
     true
 }
@@ -1282,7 +1437,10 @@ fn build_kernel(arch: &str, out: &Path) -> Option<PathBuf> {
         crate::uefi::strip_kernel(&built, &kernel)?;
         return Some(kernel);
     }
-    if let Err(e) = std::fs::copy(&built, &kernel) {
+    // Written as new bytes rather than `fs::copy`, which keeps the source's modification time on
+    // some hosts: `swish-check --composed` refuses a kernel older than the archive beside it, and
+    // a kernel the compose did not relink would otherwise carry its old link time.
+    if let Err(e) = std::fs::read(&built).and_then(|bytes| std::fs::write(&kernel, bytes)) {
         eprintln!(
             "base-image ({arch}): could not copy {} to {}: {e}",
             built.display(),
@@ -1307,597 +1465,4 @@ fn runner(arch: &str) -> Option<&'static str> {
 }
 
 #[cfg(test)]
-mod tests {
-    use super::*;
-
-    const DEFINITION: &str = r#"
-# what the image carries
-version = "0.1.0"
-programs = ["progenitor", "swish", "jig"]
-"#;
-
-    #[test]
-    fn the_image_definition_reads_as_what_it_says() {
-        let definition = parse_definition(DEFINITION).unwrap();
-        assert_eq!(definition.version, "0.1.0");
-        assert_eq!(definition.programs, ["progenitor", "swish", "jig"]);
-    }
-
-    #[test]
-    fn a_definition_missing_its_parts_is_named() {
-        assert_eq!(
-            parse_definition("programs = [\"swish\"]").unwrap_err(),
-            "no version"
-        );
-        assert_eq!(
-            parse_definition("version = \"0.1.0\"").unwrap_err(),
-            "no programs"
-        );
-        assert_eq!(
-            parse_definition("version = \"0.1.0\"\nprograms = []").unwrap_err(),
-            "programs is empty; an image carries at least a progenitor"
-        );
-        assert_eq!(
-            parse_definition("version = \"0.1.0\"\nprograms = [\"a\", \"a\"]").unwrap_err(),
-            "`a` is listed twice"
-        );
-        assert_eq!(
-            parse_definition("version = \"0.1.0\"\nprograms = [\"a\"]\nmembers = [\"a\"]")
-                .unwrap_err(),
-            "unknown key members"
-        );
-    }
-
-    #[test]
-    fn the_image_definition_may_name_an_approval_file() {
-        let named = parse_definition(
-            "version = \"0.1.0\"\nprograms = [\"swish\"]\n\
-             approval = \"packages/base-image.approval.toml\"",
-        )
-        .unwrap();
-        assert_eq!(
-            named.approval.as_deref(),
-            Some("packages/base-image.approval.toml")
-        );
-        assert_eq!(
-            parse_definition("version = \"0.1.0\"\nprograms = [\"swish\"]")
-                .unwrap()
-                .approval,
-            None
-        );
-        assert_eq!(
-            parse_definition("version = \"0.1.0\"\nprograms = [\"swish\"]\napproval = 3")
-                .unwrap_err(),
-            "approval is a non-empty path"
-        );
-    }
-
-    /// Two rows of a composed image, one program each from two packages.
-    fn two_rows() -> [installed_programs::Entry<'static>; 2] {
-        let row = |program, package, byte| installed_programs::Entry {
-            program,
-            version: "0.1.0",
-            package,
-            digest: [byte; 32],
-            manager: installed_programs::OWNER,
-        };
-        [row("swish", "swish", 1), row("jig", "jig", 2)]
-    }
-
-    /// The lines of `table` that are default pointers, by program.
-    fn pointers(table: &str) -> Vec<&str> {
-        table
-            .lines()
-            .filter_map(|l| l.strip_prefix("default "))
-            .filter_map(|l| l.split(' ').next())
-            .collect()
-    }
-
-    #[test]
-    fn a_base_row_has_no_pointer_and_an_installed_row_has_one() {
-        let rows = two_rows().map(|r| base_row(r.program, r.digest));
-        let base = first_generation(&rows, &[], None).unwrap();
-        // The base names no bare word: the image already holds its names (section 229).
-        assert_eq!(pointers(&base), Vec::<&str>::new());
-        for row in &rows {
-            assert_eq!(installed_programs::lookup(&base, row.program), Ok(None));
-        }
-        // An installed program on top of the base gains its pointer, and the base rows stay without.
-        let installed = installed_programs::Entry {
-            program: "ripgrep",
-            version: "14.1.0",
-            package: "ripgrep",
-            digest: [7; 32],
-            manager: installed_programs::OWNER,
-        };
-        let mut out = vec![0u8; 4096];
-        let n = installed_programs::with_entry(&base, &installed, false, &mut out).unwrap();
-        let table = std::str::from_utf8(&out[..n]).unwrap();
-        assert_eq!(pointers(table), ["ripgrep"]);
-        // Every row has a pointer exactly when it is an installed row, not a base one.
-        for entry in installed_programs::entries(table).flatten() {
-            let installed_row = entry.package != installed_programs::OWNER;
-            assert_eq!(
-                pointers(table).contains(&entry.program),
-                installed_row,
-                "{}",
-                entry.program
-            );
-            assert_eq!(
-                installed_programs::lookup(table, entry.program)
-                    .unwrap()
-                    .is_some(),
-                installed_row
-            );
-        }
-        // The base rows still vouch by digest.
-        for row in &rows {
-            assert!(
-                installed_programs::lookup_digest(table, &row.digest)
-                    .unwrap()
-                    .is_some()
-            );
-        }
-    }
-
-    #[test]
-    fn a_test_image_is_answered_by_an_approval_that_lets_only_the_fixtures_ask_for_the_network() {
-        let owners = [
-            "swish".to_string(),
-            "fixtures".to_string(),
-            "swish".to_string(),
-        ];
-        let text = test_approval_text(owners.iter());
-        let file = approval_file::File::parse(&text).unwrap();
-        let path = Path::new("test");
-        let network = [installed_programs::Granted::Network];
-        assert!(
-            extra_asks(path, &file, "fixtures", &network)
-                .unwrap()
-                .is_empty()
-        );
-        assert_eq!(
-            extra_asks(path, &file, "swish", &network).unwrap(),
-            ["network"]
-        );
-    }
-
-    /// An ELF64 image for `machine` with one `PT_NOTE` holding `note`, which is all the note
-    /// reader needs: no loadable segment, as the composer never runs it.
-    fn image_with_note(machine: u16, note: &[u8]) -> Vec<u8> {
-        let mut v = vec![0u8; 64 + 56];
-        v[0..4].copy_from_slice(&[0x7f, b'E', b'L', b'F']);
-        v[4] = 2;
-        v[5] = 1;
-        v[6] = 1;
-        v[16..18].copy_from_slice(&2u16.to_le_bytes());
-        v[18..20].copy_from_slice(&machine.to_le_bytes());
-        v[32..40].copy_from_slice(&64u64.to_le_bytes());
-        v[54..56].copy_from_slice(&56u16.to_le_bytes());
-        v[56..58].copy_from_slice(&1u16.to_le_bytes());
-        v[64..68].copy_from_slice(&4u32.to_le_bytes());
-        v[72..80].copy_from_slice(&120u64.to_le_bytes());
-        v[96..104].copy_from_slice(&(note.len() as u64).to_le_bytes());
-        v[112..120].copy_from_slice(&4u64.to_le_bytes());
-        v.extend_from_slice(note);
-        v
-    }
-
-    /// A machine that is not the host's, so the parser that checks the machine refuses it.
-    fn foreign_machine() -> u16 {
-        if cfg!(target_arch = "aarch64") {
-            0x3e
-        } else {
-            0xb7
-        }
-    }
-
-    fn network_note() -> Vec<u8> {
-        let manifest = grant_contract::Manifest {
-            network: true,
-            ..program_table::Program::Uptime.manifest()
-        };
-        capability_manifest_note::Note::of(&manifest).0.to_vec()
-    }
-
-    fn carried<'b>(name: &'b str, bytes: &'b [u8]) -> package_archive::Program<'b> {
-        package_archive::Program {
-            name,
-            bytes,
-            digest: [3; 32],
-            member: 0,
-        }
-    }
-
-    #[test]
-    fn a_foreign_machines_program_asking_past_the_approval_is_refused_on_any_host() {
-        let bytes = image_with_note(foreign_machine(), &network_note());
-        let program = carried("seeker", &bytes);
-        let asks = asks_of_carried(&program).unwrap();
-        assert_eq!(asks, [installed_programs::Granted::Network]);
-        let nothing = approval_file::File::parse(
-            "approval = \"test\"\n\n[package.core-tools]\nupdate = false\nremove = false\n",
-        )
-        .unwrap();
-        let extras = extra_asks(Path::new("approval.toml"), &nothing, "core-tools", &asks).unwrap();
-        assert_eq!(extras, ["network"]);
-    }
-
-    #[test]
-    fn a_program_with_a_malformed_note_is_refused_naming_it() {
-        let mut note = network_note();
-        note.truncate(note.len() - 8);
-        let bytes = image_with_note(foreign_machine(), &note);
-        let refusal = asks_of_carried(&carried("seeker", &bytes)).unwrap_err();
-        assert!(refusal.contains("seeker"), "{refusal}");
-        let refusal = asks_of_carried(&carried("plain", b"not an elf")).unwrap_err();
-        assert!(refusal.contains("plain"), "{refusal}");
-    }
-
-    #[test]
-    fn a_program_with_no_note_asks_for_nothing() {
-        let bytes = image_with_note(foreign_machine(), &[]);
-        assert_eq!(asks_of_carried(&carried("bare", &bytes)).unwrap(), []);
-    }
-
-    #[test]
-    fn the_first_generation_vouches_for_every_carried_program() {
-        let rows = two_rows().map(|r| base_row(r.program, r.digest));
-        let table = first_generation(&rows, &[], None).unwrap();
-        for row in &rows {
-            let found = installed_programs::lookup_digest(&table, &row.digest)
-                .unwrap()
-                .unwrap();
-            assert_eq!(
-                (found.program, found.version, found.package, found.manager),
-                (
-                    row.program,
-                    installed_programs::NO_VERSION,
-                    installed_programs::OWNER,
-                    installed_programs::OWNER
-                )
-            );
-        }
-        // No approval file answered it, so the generation records no answer.
-        assert_eq!(installed_programs::answered(&table), Ok(None));
-    }
-
-    #[test]
-    fn the_first_generation_names_the_approval_that_answered_it() {
-        let rows = two_rows();
-        let grants = [installed_programs::Grant {
-            digest: [2; 32],
-            what: installed_programs::Granted::Network,
-        }];
-        let answered = installed_programs::Answered::Approval("base-image", [9; 32]);
-        let table = first_generation(&rows, &grants, Some(&answered)).unwrap();
-        assert_eq!(installed_programs::answered(&table), Ok(Some(answered)));
-        assert_eq!(
-            installed_programs::network_granted(&table, &[2; 32]),
-            Ok(true)
-        );
-        assert_eq!(
-            installed_programs::network_granted(&table, &[1; 32]),
-            Ok(false)
-        );
-    }
-
-    #[test]
-    fn a_grant_no_approval_file_answered_is_refused() {
-        let rows = two_rows();
-        let grants = [installed_programs::Grant {
-            digest: [2; 32],
-            what: installed_programs::Granted::Network,
-        }];
-        assert_eq!(
-            first_generation(&rows, &grants, None),
-            Err("`jig` asks for network, and the image names no approval file to allow it".into())
-        );
-    }
-
-    #[test]
-    fn a_package_asking_past_its_entry_is_refused() {
-        use installed_programs::Granted;
-        let path = Path::new("approval.toml");
-        let asks = [Granted::Network, Granted::Zone("example.net")];
-        let nothing = approval_file::File::parse(
-            "approval = \"test\"\n\n[package.core-tools]\nupdate = false\nremove = false\n",
-        )
-        .unwrap();
-        let extras = BTreeMap::from([(
-            "core-tools".to_string(),
-            extra_asks(path, &nothing, "core-tools", &asks)
-                .unwrap()
-                .into_iter()
-                .collect::<BTreeSet<_>>(),
-        )]);
-        let refusal = check_approval(path, &extras).unwrap_err();
-        assert!(
-            refusal.contains("package `core-tools` asks for"),
-            "{refusal}"
-        );
-        assert!(refusal.contains("network"), "{refusal}");
-        assert!(refusal.contains("zone \"example.net\""), "{refusal}");
-
-        let allowed = approval_file::File::parse(
-            "approval = \"test\"\n\n[package.core-tools]\n\
-             network = true\nzones = [\"example.net\"]\nupdate = false\nremove = false\n",
-        )
-        .unwrap();
-        let none = extra_asks(path, &allowed, "core-tools", &asks).unwrap();
-        assert!(none.is_empty(), "{none:?}");
-        let extras = BTreeMap::from([("core-tools".to_string(), BTreeSet::new())]);
-        assert_eq!(check_approval(path, &extras), Ok(()));
-    }
-
-    #[test]
-    fn the_base_images_approval_file_parses() {
-        // The first cut lives in the tree, so it is held to the grammar it will be read with. It is
-        // not yet wired into `packages/base-image.toml`, so this is the only reader it has.
-        let path = workspace_root().join("packages/base-image.approval.toml");
-        let text = std::fs::read_to_string(&path).unwrap();
-        let file = approval_file::File::parse(&text).unwrap();
-        assert_eq!(file.name(), "base-image");
-        assert!(file.entry("jig").is_some(), "jig is a base package");
-        let definition = read_definition(&workspace_root()).unwrap();
-        let owners = program_owners(&workspace_root(), false).unwrap();
-        for program in &definition.programs {
-            let package = owners.get(program).unwrap();
-            assert!(
-                file.entry(package).is_some(),
-                "every base package needs an entry: {package} (for {program})"
-            );
-        }
-    }
-
-    #[test]
-    fn the_base_image_carries_every_program_the_install_path_enters() {
-        // `kernel/src/user/install_service.rs` enters these by name on a stick's install and on
-        // every boot a chooser started (the trial boot's confirmation). A composed image missing
-        // one installs nothing or confirms nothing, and the second fails silently: the update
-        // boots, then rolls back once its tries run out (milestone 976 (an OS update is a set of packages that
-        // lands through a slot)).
-        let source =
-            std::fs::read_to_string(workspace_root().join("kernel/src/user/install_service.rs"))
-                .unwrap();
-        let named: BTreeSet<&str> = source
-            .split("program(\"")
-            .skip(1)
-            .filter_map(|rest| rest.split_once("\")").map(|(name, _)| name))
-            .collect();
-        assert!(
-            named.contains("system_installer"),
-            "the install path no longer names system_installer; update this test's reading"
-        );
-        let definition = read_definition(&workspace_root()).unwrap();
-        for program in named {
-            assert!(
-                definition.programs.iter().any(|p| p == program),
-                "packages/base-image.toml must carry `{program}`, which the kernel's install \
-                 path enters by name"
-            );
-        }
-    }
-
-    #[test]
-    fn a_catalog_is_checked_line_by_line() {
-        let catalog = parse_catalog(
-            "# a comment\n\nuptime-0.1.0-aarch64 sha256:\
-             7d8e7d1f6e1a5d3c5b10b1f1e0b9a7c3d4e5f60718293a4b5c6d7e8f90123456\n",
-        )
-        .unwrap();
-        assert_eq!(catalog.len(), 1);
-        let hex = "a".repeat(64);
-        assert_eq!(
-            parse_catalog(&format!("uptime-0.1.0-aarch64 {hex}")).unwrap_err(),
-            "line 1: Unlabeled: aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
-        );
-        assert_eq!(
-            parse_catalog("uptime-0.1.0-aarch64").unwrap_err(),
-            "line 1: \"uptime-0.1.0-aarch64\" is not `<stem> sha256:<hex>`"
-        );
-        let line = format!("uptime-0.1.0-aarch64 sha256:{hex}");
-        assert_eq!(
-            parse_catalog(&format!("{line}\n{line}")).unwrap_err(),
-            "line 2: `uptime-0.1.0-aarch64` is listed twice"
-        );
-    }
-
-    fn composed_of(packages: &[(&str, &str)], progenitor: &str) -> Composed {
-        Composed {
-            blobs: Vec::new(),
-            catalog: String::new(),
-            packages: packages
-                .iter()
-                .map(|(stem, digest)| (stem.to_string(), digest.to_string()))
-                .collect(),
-            progenitor: progenitor.to_string(),
-            first_generation: String::new(),
-        }
-    }
-
-    #[test]
-    fn the_system_manifest_lists_each_package_and_the_progenitors() {
-        let init = format!("sha256:{}", "1".repeat(64));
-        let shell = format!("sha256:{}", "2".repeat(64));
-        let composed = composed_of(
-            &[("shell-0.1.0-x86_64", &shell), ("init-0.1.0-x86_64", &init)],
-            "init-0.1.0-x86_64",
-        );
-        assert_eq!(
-            system_manifest_text(&composed).unwrap(),
-            format!(
-                "version 1\nprogenitor init-0.1.0-x86_64\ninit-0.1.0-x86_64 {init}\nshell-0.1.0-x86_64 {shell}\n"
-            )
-        );
-    }
-
-    #[test]
-    fn the_system_manifest_refuses_a_missing_progenitor_and_a_bad_digest() {
-        let init = format!("sha256:{}", "1".repeat(64));
-        let composed = composed_of(&[("init-0.1.0-x86_64", &init)], "absent-0.1.0-x86_64");
-        assert_eq!(
-            system_manifest_text(&composed).unwrap_err(),
-            "system manifest: the progenitor `absent-0.1.0-x86_64` is not among the packages"
-        );
-        let composed = composed_of(&[("init-0.1.0-x86_64", "sha256:zz")], "init-0.1.0-x86_64");
-        assert!(
-            system_manifest_text(&composed)
-                .unwrap_err()
-                .starts_with("init-0.1.0-x86_64: digest sha256:zz is unreadable")
-        );
-    }
-
-    #[test]
-    fn the_arguments_read_as_flags_and_a_bare_architecture() {
-        assert_eq!(
-            parse_arguments(vec!["aarch64".into(), "--boot".into()]).unwrap(),
-            Arguments {
-                arch: Some("aarch64".into()),
-                boot: true,
-                ..Arguments::default()
-            }
-        );
-        assert_eq!(
-            parse_arguments(vec![
-                "riscv64".into(),
-                "--from".into(),
-                "/tmp/p".into(),
-                "--catalog".into(),
-                "/tmp/i".into(),
-                "--out".into(),
-                "/tmp/o".into(),
-            ])
-            .unwrap(),
-            Arguments {
-                arch: Some("riscv64".into()),
-                from: Some("/tmp/p".into()),
-                catalog: Some("/tmp/i".into()),
-                out: Some("/tmp/o".into()),
-                boot: false,
-                release: false,
-                test: false,
-            }
-        );
-        assert_eq!(
-            parse_arguments(vec!["--from".into()]).unwrap_err(),
-            "--from needs a value"
-        );
-        assert_eq!(
-            parse_arguments(vec!["aarch64".into(), "--nonsense".into()]).unwrap_err(),
-            "unknown argument --nonsense"
-        );
-    }
-
-    #[test]
-    fn base_packages_arguments_read_as_an_architecture_and_a_test_flag() {
-        assert_eq!(
-            parse_base_packages_arguments(vec!["aarch64".into()]).unwrap(),
-            ("aarch64".into(), false)
-        );
-        assert_eq!(
-            parse_base_packages_arguments(vec!["x86_64".into(), "--test".into()]).unwrap(),
-            ("x86_64".into(), true)
-        );
-        assert_eq!(
-            parse_base_packages_arguments(vec!["--test".into(), "riscv64".into()]).unwrap(),
-            ("riscv64".into(), true)
-        );
-        assert_eq!(
-            parse_base_packages_arguments(vec![]).unwrap_err(),
-            "no architecture"
-        );
-        assert_eq!(
-            parse_base_packages_arguments(vec!["aarch64".into(), "--from".into()]).unwrap_err(),
-            "unknown argument --from"
-        );
-        assert_eq!(
-            parse_base_packages_arguments(vec!["aarch64".into(), "riscv64".into()]).unwrap_err(),
-            "one architecture only, not also riscv64"
-        );
-    }
-
-    #[test]
-    fn a_test_definition_carries_the_fixtures_package() {
-        // `base-packages --test` and `base-image --test` ask for one set, so both read it here.
-        let definition = parse_definition(DEFINITION).unwrap();
-        assert_eq!(
-            with_test_programs(definition.clone(), false).unwrap(),
-            definition
-        );
-        let test = with_test_programs(definition, true).unwrap();
-        assert!(test.programs.iter().any(|p| p == "progenitor"));
-        assert!(test.programs.iter().any(|p| p == "kernel_test_subject"));
-    }
-
-    #[test]
-    fn a_program_two_packages_claim_is_refused() {
-        // The tree's own definitions: every claimed program has one owner. This is the invariant
-        // the image depends on, checked here so a split that duplicates one fails in milliseconds.
-        let owners = program_owners(&workspace_root(), false).unwrap();
-        assert!(owners.contains_key("progenitor"));
-        assert!(owners.contains_key("jig"));
-        // A test image adds the fixtures package's programs, which no definition lists.
-        assert!(!owners.contains_key("kernel_test_subject"));
-        let test = program_owners(&workspace_root(), true).unwrap();
-        assert_eq!(
-            test.get("kernel_test_subject").map(String::as_str),
-            Some("fixtures")
-        );
-    }
-
-    /// A directory laid out as `base-image x86_64` leaves it, with a boot file of `efi_bytes`.
-    /// The kernel and archive are small text files: the script's `.debug_` probe finds nothing in
-    /// bytes `llvm-objdump` cannot read, which leaves the size as the only thing under test.
-    fn composed_directory(name: &str, efi_bytes: u64) -> PathBuf {
-        let dir = std::env::temp_dir().join(format!("nife-{name}-{}", std::process::id()));
-        let boot = dir.join("esp/EFI/BOOT");
-        std::fs::create_dir_all(&boot).unwrap();
-        std::fs::File::create(boot.join("BOOTX64.EFI"))
-            .unwrap()
-            .set_len(efi_bytes)
-            .unwrap();
-        std::fs::write(dir.join("kernel"), "kernel").unwrap();
-        std::fs::write(dir.join("initrd.img"), "archive").unwrap();
-        dir
-    }
-
-    fn size_check(dir: &Path) -> (bool, String) {
-        let output = std::process::Command::new(root_script("boot-file-size-check"))
-            .arg("--composed")
-            .arg(dir)
-            .output()
-            .unwrap();
-        let text = String::from_utf8_lossy(&output.stdout).into_owned()
-            + &String::from_utf8_lossy(&output.stderr);
-        (output.status.success(), text)
-    }
-
-    #[test]
-    fn the_composed_boot_file_is_held_to_the_size_check() {
-        let small = composed_directory("composed-small", 1 << 20);
-        let (passed, text) = size_check(&small);
-        assert!(passed, "a 1 MiB boot file passes: {text}");
-        assert!(text.contains("boot-file-size-check: PASS"), "{text}");
-
-        let large = composed_directory("composed-large", 17 << 20);
-        let (passed, text) = size_check(&large);
-        assert!(!passed, "a 17 MiB boot file is over the budget: {text}");
-        assert!(text.contains("over the"), "{text}");
-
-        let missing =
-            std::env::temp_dir().join(format!("nife-composed-none-{}", std::process::id()));
-        let (passed, text) = size_check(&missing);
-        assert!(!passed && text.contains("is missing"), "{text}");
-        for dir in [small, large] {
-            let _ = std::fs::remove_dir_all(dir);
-        }
-    }
-
-    #[test]
-    fn release_is_a_flag_of_the_composer() {
-        let parsed = parse_arguments(vec!["x86_64".into(), "--release".into()]).unwrap();
-        assert!(parsed.release);
-        assert!(!parse_arguments(vec!["x86_64".into()]).unwrap().release);
-    }
-}
+mod tests;

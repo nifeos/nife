@@ -663,7 +663,7 @@ pub(crate) fn register(
 
     // Confine the device in hardware before it is entered in the table. Done outside the DEVICES
     // lock: building the domain allocates page-table frames, and the IOMMU attach takes its own
-    // lock, so keeping both off the VIRTIO rank keeps the lock order a plain leaf (sync::rank).
+    // lock, so keeping both off the VIRTUAL_IO rank keeps the lock order a plain leaf (sync::rank).
     if let Some(rid) = rid
         && crate::iommu::is_active()
     {
@@ -719,8 +719,8 @@ pub(crate) fn bind_to_current_thread(id: u64) -> bool {
 /// `Threads::remove` calls, so a driver that exits, is killed or has its region destroyed gives
 /// its slot back by the one path they all share.
 ///
-/// Runs under `IPC_TABLES` (rank 60) and takes `VIRTIO` (56), the frame allocator and
-/// nothing above them.
+/// Runs under `IPC_TABLES` (rank 60) and takes `DEVICES` (`VIRTUAL_IO`, 56), the frame allocator
+/// and nothing above them.
 pub(crate) fn release_owned_by(tid: crate::thread::ThreadId) {
     if OWNED.load(core::sync::atomic::Ordering::Acquire) == 0 {
         return;

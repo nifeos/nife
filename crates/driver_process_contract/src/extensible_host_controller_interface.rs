@@ -369,7 +369,7 @@ pub enum BringUpStep {
     BadDeviceDescriptor = 14,
     /// `bMaxPacketSize0` is not a size the specification allows at this speed.
     BadControlPacket = 15,
-    /// The configuration had no boot keyboard; the detail is the `usb::Refusal` code.
+    /// The configuration had no boot keyboard; the detail is the refusal code the driver gives it.
     NotABootKeyboard = 16,
     /// The handoff words were not ones a kernel sends.
     BadHandoff = 17,

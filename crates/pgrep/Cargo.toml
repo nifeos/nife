@@ -11,7 +11,7 @@ license.workspace = true
 # `nifeos/record:notes/process-view.md`.
 
 [dependencies]
-moho_abi = { version = "0.1.0-pre.1", git = "https://github.com/nifeos/moho_abi", rev = "80d3a021c1ed92295ad02a8e6a4eb0b4a145ebad" }
+moho_abi = { version = "0.1.0-pre.1", git = "https://github.com/nifeos/moho_abi", rev = "141fe265905bda91217169353f8e3249dffef609" }
 byte_glob = { version = "0.1.0-pre.1", git = "https://github.com/partsfoundry/byte_glob", rev = "0df47609df2715101925de7d14537960e5fe1965" }
 ps = { version = "0.1.0", path = "../ps" }
 
