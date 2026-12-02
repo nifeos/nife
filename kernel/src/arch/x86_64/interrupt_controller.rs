@@ -9,8 +9,8 @@
 //! - Revoking a driver's `Interrupt` does not [`mask_gsi`], so a dead driver's COM1 line stays
 //!   armed.
 //! - A PCI function keeps its MSI vector for the boot, so the band of 63 bounds how many
-//!   functions take MSI. A 64th is bound to the INTx swizzle of `PCI_INTERRUPT_NUMBER_BASE` 0,
-//!   which is not its line, so its driver never hears it.
+//!   functions take MSI. A 64th is not brought up (`pci::bind_function_interrupt`), because with
+//!   no AML interpreted the kernel cannot learn which input its INTx pin drives.
 //!
 //! Name: ratified 2026-10-27 (#2797). `interrupts` already names the masking module, so this one names the controller.
 
@@ -399,8 +399,8 @@ pub(crate) const MSI_VECTORS: u32 = SPURIOUS_VECTOR as u32 - MSI_VECTOR_BASE as 
 /// compatibility address, is aimed afresh at the core bringing the function up.
 ///
 /// Returns the intid a driver binds, which here is the vector, and the message; `None` when the
-/// band is spent or the IOMMU's remapping table is full (aarch64 and riscv64 always answer
-/// `None`, and `kernel/src/pci.rs` uses INTx). Where the function's IOMMU unit remaps interrupts,
+/// band is spent or the IOMMU's remapping table is full, and `kernel/src/pci.rs` then refuses the
+/// function (aarch64 and riscv64 always answer `None`, and there `kernel/src/pci.rs` uses INTx). Where the function's IOMMU unit remaps interrupts,
 /// the message names a remapping entry that holds the vector and this core as destination and that
 /// only `requester_id` may raise ([`super::iommu::remap_message`]): on VT-d a remappable-format
 /// message naming a shared table's entry, on AMD-Vi `0xfee0_0000` with the vector as data, looked
