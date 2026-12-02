@@ -261,7 +261,7 @@ mod mae_tests {
     /// constants, so a wrong constant cannot agree with itself: memory is `0x7 << 60` (`pmap_pma`,
     /// C, B and SH), a device `(1 << 63) | (1 << 60)` (`pmap_io`, SO and SH).
     #[test]
-    fn memory_and_devices_carry_the_openbsd_memory_types() {
+    fn memory_and_devices_carry_the_specified_memory_types() {
         for flags in ALL {
             let want = if flags.is_device() {
                 0x9000_0000_0000_0000
