@@ -346,12 +346,12 @@ def main(argv):
         if found:
             print(found)
         return 0 if found else 2
-    if args.cmd == "check" and args.repo_dir and args.pr is None:
+    if args.cmd == "check" and args.repo_dir and not args.pr:
         # Without a number the pull request is the current branch's, read from the working directory;
         # --repo-dir names another checkout, and the queue and objects of one with the branch of the
         # other is a mixed answer. Name the pull request, or run from the checkout.
         print("queue-conflicts: --repo-dir needs --pr: without a number the pull request is the one "
-              "for the current directory's branch, which may belong to another repository. "
+              "for the current directory's branch, which may belong to another checkout. "
               "Nothing was checked.", file=sys.stderr)
         return 0 if args.advisory else 2
     if args.cmd == "check" and args.repo is None:
