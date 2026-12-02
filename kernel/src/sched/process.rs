@@ -130,6 +130,15 @@ pub fn create_process_from(region: u64, space: u64) -> Result<ProcessId, moho_ab
 /// reached, so the key the joined thread holds for it is the slot number only while that slot has
 /// never been emptied in the process's table. A loader joining a freshly retyped process, the one
 /// use today, meets only slots at generation zero.
+///
+/// # BUGS
+/// - A moved capability's key changes when the process's slot has been emptied before: the embryo
+///   was endowed with one key and the member holds another, and nothing tells the thread or its
+///   loader. The join cannot refuse first, since `capability_table` 0.1.0-pre.1 does not say what
+///   generation an empty slot has reached, and undoing a move advances both slots further. No
+///   process today has a slot emptied before its first member joins; a loader that endows a
+///   thread for an older process needs the new keys reported back, or a refusal the table can
+///   check before anything moves.
 pub(super) fn join(
     sched: &mut IpcTables,
     tid: ThreadId,
@@ -156,6 +165,7 @@ pub(super) fn join(
         let shared = &*table_at(phys);
         // The occupied slots of a table by number, one bit each: a table has
         // `CAPABILITY_TABLE_SLOTS` (64) slots, so one word holds them all.
+        const _: () = assert!(crate::capability_object::CAPABILITY_TABLE_SLOTS <= u64::BITS as usize);
         let held = |table: &CapabilityTableLock| {
             table.lock().iter().fold(0u64, |slots, (key, _)| {
                 slots | 1 << crate::capability_object::slot_index(key)
