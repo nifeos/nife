@@ -11,9 +11,11 @@
 //! unlocks first and locks last. Sources: NetBSD's `sys/arch/riscv/starfive/jh7110_wdt.c`
 //! (revision 1.1, commit `b5c3b752fddf`) for the offsets, the control bits and the three
 //! sequences; Arm's `DDI 0270` for what each `SP805` register does; NetBSD's
-//! `sys/arch/riscv/starfive/jh7110_clkc.c` (revision 1.8) for the core clock's parent; and
-//! `StarFive`'s U-Boot `jh7110.dtsi` for the vendor binding. OpenBSD has no driver for this block.
-//! `nifeos/record:notes/jh7110-watchdog.md` lists every source and what it gave.
+//! `sys/arch/riscv/starfive/jh7110_clkc.c` (revision 1.8, commit `f8eb5459e242`) for the core
+//! clock's parent and the clock numbers; the JH7110 technical reference manual (`StarFive`
+//! document JH7110-TRMEN-001, preliminary version 2) for the clock's rate and the reset numbers;
+//! and `StarFive`'s U-Boot `jh7110.dtsi` for the vendor binding. OpenBSD has no driver for this
+//! block.
 
 //! # BUGS
 //!
@@ -21,10 +23,9 @@
 //!   card boot is unseen. QEMU has no model of this block, so only a board tests the reset.
 //! - No reset-cause register is known, so a second boot cannot say the watchdog ended the first.
 //! - The core clock's rate is the clock driver's, not the tree's; [`rate_agrees`] checks it.
-//! - `StarFive`'s vendor driver comments `WDOGCONTROL` bit 0 as reset enable and bit 1 as interrupt
-//!   and counter enable, the reverse of [`CONTROL_ENABLE`] and [`CONTROL_RESET_ENABLE`]. Those follow
-//!   `SP805`'s `INTEN` and `RESEN`, NetBSD's `JH7110_WDT_CONTROL_INTEN` and `_RESEN`, and the bench,
-//!   which ran only the order given here.
+//! - [`pet_sequence`] has not run on a board. The bench run above walked an older pet that also
+//!   rewrote [`LOAD`]; the present one relies on `SP805`'s reload when [`INTERRUPT_CLEAR`] is
+//!   written, as NetBSD's `jh7110_wdt_tickle` does.
 //!
 //! Name: provisional (milestone 593's lane, 2026-10-20 UTC). calef names crates.
 
@@ -51,7 +52,8 @@ pub const INTERRUPT_CLEAR: usize = 0x00c;
 /// `jh7110_wdt.c` calls it `JH7110_WDT_MIS`.
 ///
 /// Name: provisional, minted 2026-10-20 (UTC) by milestone/593-radon-watchdog. Ruled 2026-11-01
-/// (UTC): the register takes its name from the first source that confirms it.
+/// (UTC): the register takes its name from the first source that confirms it, which is Arm's
+/// `SP805` manual.
 #[doc(alias = "interrupt status")]
 #[doc(alias = "masked interrupt status")]
 pub const WDOGMIS: usize = 0x014;
@@ -81,14 +83,15 @@ pub const CONTROL_RESET_ENABLE: u32 = 1 << 1;
 pub const WINDOW_USED: u64 = 0x1000;
 
 /// `wdt_core`'s rate: the 24 megahertz oscillator it gates. NetBSD's `jh7110_clkc.c` declares
-/// `wdt_core` a gate whose parent is `osc`, and the clock table of the JH7110's technical reference
-/// manual (its `SYS CRG`) gives it no divider.
+/// `wdt_core` a gate whose parent is `osc`; the technical reference manual's `SYS CRG` table 124
+/// (Clock WDT, offset `0x1ec`) gives it only a gate bit and no divider, and its System PLL section
+/// gives the crystal reference as 24 megahertz.
 ///
 /// Name: provisional, minted 2026-10-20 (UTC) by milestone/593-radon-watchdog.
 pub const CORE_CLOCK_HERTZ: u64 = 24_000_000;
 
-/// The binding the JH7110's upstream device tree uses, `watchdog@13070000`, and the one NetBSD's
-/// `jh7110_wdt.c` matches.
+/// The binding NetBSD's `jh7110_wdt.c` matches (its `compat_data`), on the node
+/// `watchdog@13070000`.
 ///
 /// Name: provisional, minted 2026-10-20 (UTC) by milestone/593-radon-watchdog.
 pub const COMPATIBLE_MAINLINE: &[u8] = b"starfive,jh7110-wdt";

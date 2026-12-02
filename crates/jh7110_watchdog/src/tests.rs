@@ -101,6 +101,18 @@ fn arming_stops_the_timer_before_loading_and_starts_it_last_with_reset_already_o
     assert!(reset_on < start);
 }
 
+/// The offsets, key and control bits as NetBSD's `jh7110_wdt.c` (revision 1.1) and Arm's `SP805`
+/// manual give them: only a literal here pins them, since every sequence reads the constants.
+#[test]
+fn register_layout_is_netbsds_and_sp805s() {
+    assert_eq!(
+        (LOAD, VALUE, CONTROL, INTERRUPT_CLEAR, WDOGMIS, LOCK),
+        (0x000, 0x004, 0x008, 0x00c, 0x014, 0xc00)
+    );
+    assert_eq!(UNLOCK_KEY, 0x1acc_e551);
+    assert_eq!((CONTROL_ENABLE, CONTROL_RESET_ENABLE), (1, 2));
+}
+
 #[test]
 fn a_pet_clears_the_interrupt_so_a_first_expiry_does_not_carry_into_a_reset() {
     assert_eq!(pet_sequence()[1], CLEAR_INTERRUPT);
