@@ -173,9 +173,6 @@ jh7110_pci_express = { version = "0.1.0", path = "../crates/jh7110_pci_express" 
 # The wire the kernel's starters speak to the JH7110 clock and reset server (§320 (the JH7110
 # clock and reset wire)).
 jh7110_clock_and_reset_contract = { version = "0.1.0", path = "../crates/jh7110_clock_and_reset_contract" }
-# The report `drivers::jh7110_clock_and_reset` fills as it walks a plan, kept with the server's own
-# walk so both are host-tested in one place. Pure logic, no_std, no unsafe.
-jh7110_clock_and_reset_devices = { version = "0.1.0", path = "../crates/jh7110_clock_and_reset_devices" }
 # The PMIC route's standard-mode timing, which its starter derives and passes in the spawn words
 # (`kernel/src/user/power_management_chip_route_service.rs`); the kernel drives no I2C itself.
 designware_inter_integrated_circuit = { version = "0.1.0", path = "../crates/designware_inter_integrated_circuit" }

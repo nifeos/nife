@@ -160,6 +160,9 @@ pub struct PowerManagementChipBus {
 
 impl PowerManagementChipBus {
     /// The steps to walk, clocks before resets.
+    ///
+    /// Name: provisional. Moved here from `jh7110_clock_and_reset` with the type; considered:
+    /// keeping the crate's spelling.
     #[must_use]
     pub fn plan(&self) -> &[Step] {
         &self.steps[..self.step_entries]
@@ -167,6 +170,9 @@ impl PowerManagementChipBus {
 
     /// **The plan when the tree names no known PMIC**: the constant I2C5 plan, with `from_tree`
     /// false and `power_management_chip` `None`.
+    ///
+    /// Name: provisional. Moved here from `jh7110_clock_and_reset` with the type; considered:
+    /// keeping the crate's spelling.
     #[must_use]
     pub fn without_power_management_chip() -> Self {
         PowerManagementChipBus::fallback(None, 0)
