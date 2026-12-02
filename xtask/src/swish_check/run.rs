@@ -82,7 +82,7 @@ static COMPOSED: std::sync::OnceLock<bool> = std::sync::OnceLock::new();
 
 /// **Whether the legs boot a composed image** (`--composed`; milestone 909 (basalt composes the
 /// bootable image from its packages)): the kernel, archive and, on x86_64, boot file that `cargo
-/// xtask base-image <arch> --test` wrote under [`crate::base_image::composed_dir`], rather than the
+/// xtask base-image <arch> --test` wrote under [`crate::base_image::composed_directory`], rather than the
 /// image this tree's own build packs. Nothing of the image is built here; the disk, its seed and
 /// the package source are, as for every leg, so the run still needs this tree's build state:
 /// `base-image <arch> --test` run in this checkout for the same architecture, last, which writes

@@ -270,7 +270,7 @@ fn leg_runner(arch: &str, kvm: bool, uefi_timeout_seconds: u64) -> Command {
         // it only ever fires on a leg that has already failed.
         let mut c = Command::new("helpers/qemu-uefi-x86_64.sh");
         c.arg(if composed() {
-            crate::base_image::composed_dir(arch).join("esp")
+            crate::base_image::composed_directory(arch).join("esp")
         } else {
             esp_dir()
         });
@@ -300,7 +300,7 @@ fn leg_runner(arch: &str, kvm: bool, uefi_timeout_seconds: u64) -> Command {
             RUNNER
         });
         if composed() {
-            let dir = crate::base_image::composed_dir(arch);
+            let dir = crate::base_image::composed_directory(arch);
             c.arg(dir.join("kernel"));
         } else {
             c.arg(format!("target/{target}/{}/kernel", profile_dir()));
@@ -316,7 +316,7 @@ fn leg_runner(arch: &str, kvm: bool, uefi_timeout_seconds: u64) -> Command {
 /// the disk's seed reads.
 fn leg_archive(arch: &str) -> String {
     if composed() {
-        return crate::base_image::composed_dir(arch)
+        return crate::base_image::composed_directory(arch)
             .join("initrd.img")
             .display()
             .to_string();
@@ -332,7 +332,7 @@ fn leg_archive(arch: &str) -> String {
 /// it (`esp/EFI/BOOT/BOOTX64.EFI` on x86_64, `kernel` elsewhere), written no earlier than the
 /// archive. `Err` says which is missing or older.
 fn composed_image_is_whole(arch: &str) -> Result<(), String> {
-    let dir = crate::base_image::composed_dir(arch);
+    let dir = crate::base_image::composed_directory(arch);
     let archive = dir.join("initrd.img");
     let boots = if arch == "x86_64" {
         dir.join("esp/EFI/BOOT/BOOTX64.EFI")
