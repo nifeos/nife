@@ -143,8 +143,9 @@ pub fn bring_up() -> Result<Found, Absent> {
 /// whole machine; QEMU's controller has no such capability and this does nothing there.
 ///
 /// A firmware that never lets go is reported and the boot goes on, as OpenBSD's
-/// `xhci_pci_takecontroller` does: the controller is reset by the driver next, and the firmware's SMI handler then fights a controller
-/// it no longer understands, which is a degraded machine rather than a dead one.
+/// `xhci_pci_takecontroller` does: the controller is reset by the driver next, and the firmware's
+/// SMI handler then fights a controller it no longer understands, which is a degraded machine rather
+/// than a dead one.
 fn take_from_firmware(regs_va: u64, capabilities: &Capabilities, bar_bytes: u64) {
     let mut read = |off: u64| -> u32 {
         // SAFETY: `find_extended` bounds `off + 4` by `bar_bytes`, inside the mapped BAR.
