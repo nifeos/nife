@@ -158,9 +158,32 @@ fn plan(arguments: &Arguments, arch: &str, root: &Path) -> Option<Plan> {
         }
     };
 
-    // The packages: built here from the tree, or named by the caller.
+    // The packages: built here from the tree, or named by the caller. A test image composed from
+    // the caller's packages still carries this tree's test recipes in its catalog, so their
+    // programs are built here first, and a checkout that built nothing composes the same image as
+    // one that did. The directory and catalog are checked before that build, which takes minutes.
     let packages = match arguments.from.as_deref() {
-        Some(dir) => PathBuf::from(dir),
+        Some(dir) => {
+            if !Path::new(dir).is_dir() {
+                eprintln!("base-image: --from {dir} is not a directory");
+                return None;
+            }
+            let catalog = arguments
+                .catalog
+                .as_deref()
+                .map_or_else(|| Path::new(dir).join(CATALOG), PathBuf::from);
+            if !catalog.is_file() {
+                eprintln!(
+                    "base-image: the catalog {} is not a file",
+                    catalog.display()
+                );
+                return None;
+            }
+            if arguments.test && !build_recipe_programs(arch) {
+                return None;
+            }
+            PathBuf::from(dir)
+        }
         None => {
             if !build_packages(root, arch, &definition, arguments.test) {
                 return None;
@@ -926,7 +949,7 @@ fn compose(
         text.push_str(&format!("{stem} {}\n", used[stem]));
     }
     if test {
-        add_recipe_lines(&mut text, &test_recipe_catalog(arch)?)?;
+        add_recipe_lines(&mut text, &test_recipe_catalog(root, arch)?)?;
     }
     catalog_fits_a_page(arch, &text)?;
     Ok(Composed {
@@ -1192,6 +1215,18 @@ fn granted_name(grant: &installed_programs::Granted<'_>) -> String {
         Granted::Zone("") => "zone \".\" (the root)".to_string(),
         Granted::Zone(zone) => format!("zone \"{zone}\""),
         Granted::Directory(name, rights) => format!("directory \"{name}\" ({})", rights.spell()),
+    }
+}
+
+/// **Build the programs this tree's test recipes pack** for a test image composed from the
+/// caller's packages ([`crate::package::build_recipe_programs`]). `false` after saying what failed.
+fn build_recipe_programs(arch: &str) -> bool {
+    match crate::package::triple(arch) {
+        Ok(triple) => crate::package::build_recipe_programs(triple, arch),
+        Err(complaint) => {
+            eprintln!("base-image: {complaint}");
+            false
+        }
     }
 }
 

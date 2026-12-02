@@ -208,7 +208,7 @@ pub(crate) fn fixture_programs() -> Result<Vec<String>, String> {
 /// from every archive. So a key it does not know inside a `[[bin]]` block is an error naming the key.
 /// `required-features` in particular would mean cargo does not build the binary by default, which
 /// is a thing the packer has to be taught rather than guess.
-fn bin_names(manifest: &str) -> Result<Vec<String>, String> {
+pub(crate) fn bin_names(manifest: &str) -> Result<Vec<String>, String> {
     let mut names = Vec::new();
     let mut in_bin = false;
     let mut current: Option<String> = None;
