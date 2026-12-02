@@ -3,13 +3,11 @@
 //! build that writes the image, the client that reads it through the filesystem server, and the
 //! test that asserts the client's report all read these constants, so the three agree.
 //!
-//! The reasons behind the values are in the repository's `docs/`: `witnesses.md`, `benchmarks.md`
+//! The reasons behind the values are in this crate's `docs/`: `witnesses.md`, `benchmarks.md`
 //! and `image.md`.
 //!
 //! # BUGS
 //!
-//! - The dependency on `file_system_contract` is a path inside this repository's workspace, so this
-//!   crate builds only beside it.
 //! - Much of the crate describes the QEMU test runs of the stack it was written for (the
 //!   witnesses, the benchmark phases), not a filesystem in general. A third party gets the file names and the shapes as examples.
 //! - The harness in [`image`] stages and verifies the image, and nothing more. The programs that

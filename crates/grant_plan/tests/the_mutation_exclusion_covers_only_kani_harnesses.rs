@@ -1,7 +1,8 @@
-//! The repository's `.cargo/mutants.toml` keeps cargo-mutants out of every `**/src/**/verification.rs`. That is sound
-//! only while each such file is a module declared under `#[cfg(kani)]`, which `cargo test` never
-//! compiles, so no test could catch a mutant in it and Kani checks it instead. This test holds
-//! the exclusion to that: a `verification.rs` that ordinary builds compile fails here.
+//! The repository's `.cargo/mutants.toml` keeps cargo-mutants out of every
+//! `**/src/**/verification.rs`. That is sound only while each such file is a module declared under
+//! `#[cfg(kani)]`, which `cargo test` never compiles, so no test could catch a mutant in it and
+//! Kani checks it instead. This test holds the exclusion to that: a `verification.rs` that ordinary
+//! builds compile fails here.
 
 // Not under Miri: this test reads the repository's own files, which Miri's isolation refuses. It
 // checks source text, not the crate's behavior, so Miri has nothing to find in it.

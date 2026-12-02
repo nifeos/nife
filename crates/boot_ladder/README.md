@@ -61,7 +61,8 @@ the shell banner ends in a space or punctuation, so a match is on a boundary. Th
 part of the head. The architecture after the first line is free text; a reader takes it from the
 tail of the machine line (`Heads::machine`).
 
-The tail of a head may change from one build to the next, because it carries numbers. A head never changes.
+The tail of a head may change from one build to the next, because it carries numbers. A head
+never changes.
 
 ## The verdict
 
@@ -155,7 +156,6 @@ total.`, and `cargo kani` exits 1. Each patch's opening lines name the check it 
 ## BUGS
 
 - Nothing gates that a program uses `Heads` rather than a head spelled as a literal; review does.
-  After the crate leaves its first consumer's repository, only that consumer's own lint can.
 - `Heads::shell_banner` is the shell's banner, not its `$ ` prompt, which is too weak to key on in a
   log. A reader that needs the prompt waits for the banner and then looks for `$ `.
 - Nothing checks that every program of one system builds its `Heads` from the same name; each

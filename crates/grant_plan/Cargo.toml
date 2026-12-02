@@ -15,7 +15,7 @@ publish = false     # the default; the allowlist lint holds the exception (crate
 # manifest, with no input or output and no system call.
 
 [lints.rust]
-# `cfg(kani)` is set by the Kani model checker, which the shared workflows run over this crate.
+# `cfg(kani)` is set by the Kani model checker, which script/verify runs over this crate.
 unexpected_cfgs = { level = "warn", check-cfg = ['cfg(kani)'] }
 unsafe_op_in_unsafe_fn = "warn"
 missing_docs = "warn"
