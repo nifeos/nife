@@ -636,10 +636,18 @@ pub fn inter_process_communication_receive_capability(ep: RendezvousId) -> [u64;
                         None => NO_CAPABILITY,
                     };
                     if !is_reply {
-                        // Collected: the sender's rendezvous is complete (the boot-8 gate).
-                        sched.threads.get_mut(sender).unwrap().handshake.serve();
-                        trace::record(trace::Event::Served, sender, 4);
-                        wake(sched, sender);
+                        let s = sched.threads.get_mut(sender).unwrap();
+                        if s.handshake.state == State::Dead {
+                            // A corpse waits on nothing now and is never woken, as in
+                            // [`collected_without_serving`]; only a plain `RECEIVE` is documented
+                            // to deliver its label.
+                            s.handshake.wait_on = None;
+                        } else {
+                            // Collected: the sender's rendezvous is complete (the boot-8 gate).
+                            s.handshake.serve();
+                            trace::record(trace::Event::Served, sender, 4);
+                            wake(sched, sender);
+                        }
                     }
                     // x0 = word0, x1 = the delivered slot, x2 = word1 (a CALL's second word; 0 for a plain
                     // SEND_CAPABILITY, whose sender parked mailbox[1] = 0), x3 = the sender's badge (msg[3],
