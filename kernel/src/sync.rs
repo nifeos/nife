@@ -53,9 +53,9 @@ pub mod rank {
     pub const CAPABILITY_TABLE: u32 = 57;
 
     /// The kernel's own object budget, which kernel stacks and TCB pages draw from. Above
-    /// `MEMORY_REGION`, which carves its region once while it is held (each page is retyped after
-    /// release); below `IPC_TABLES`, under which spawn claims pages and the thread table's removal
-    /// recycles them.
+    /// `MEMORY_REGION`, which it takes once, while held, to create its region (each page is
+    /// retyped after release); below `IPC_TABLES`, under which spawn claims pages and the thread
+    /// table's removal recycles them.
     pub const KMEM: u32 = 59;
 
     /// The virtio transport table, taken from a system call with no other lock held, and from the thread
