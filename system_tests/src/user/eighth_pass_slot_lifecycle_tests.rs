@@ -1,8 +1,8 @@
 //! **A consumed capability stays consumed, and deleting one disturbs nothing else** (an eighth
 //! outsider pass at the confinement claim, claims 4, 5 and 2's slot half).
 //!
-//! Claims 4 and 5 are proved on host logic (`capability_table::a_deleted_capability_stays_deleted`,
-//! `delete_touches_only_its_slot`). This module drives the live kernel, `delete_current_capability` then
+//! Claims 4 and 5 are proved on host logic (`capability_table::a_removed_capability_stays_removed`,
+//! `remove_touches_only_its_slot`). This module drives the live kernel, `delete_current_capability` then
 //! `system_call::invoke`, with a stale slot number, an out-of-range index forged in a register, and a
 //! deleted slot the table hands out again. Nothing blocks, and the frame and region ledgers end
 //! flat. Cross-ISA (DECISIONS §19 (architectural parity is a tenet)). See
@@ -181,11 +181,27 @@ fn deleting_one_capability_leaves_its_neighbors_alone_and_mints_nothing_stale() 
     // The freed slot, filled again, carries exactly what the new grant asked: nothing of the old
     // tenant survives. The regrant lands in the just-freed slot (first-free), and that is the
     // worst case for staleness, so it is asserted rather than hoped for.
+    // The handle is a key, the slot number under a generation the delete advanced, so the slot
+    // is compared and the old key must be refused rather than reach the new tenant.
     let regranted =
         sched::grant(rendezvous_capability(ep, Rights::READ)).expect("grant the narrow cap");
+    let slot_of = |key: u64| key & crate::capability_object::KEY_INDEX_MASK;
     assert_eq!(
-        regranted, second,
+        slot_of(regranted),
+        slot_of(second),
         "the regrant did not land in the just-freed slot; the staleness attack needs that slot",
+    );
+    assert_ne!(
+        regranted, second,
+        "the regrant was handed the deleted capability's key, so that key still reaches the slot",
+    );
+    assert!(
+        current_capability(second).is_err(),
+        "the deleted capability's key resolved to the slot's new tenant",
+    );
+    assert!(
+        delete_current_capability(second).is_err(),
+        "the deleted capability's key deleted the slot's new tenant",
     );
     assert_eq!(
         current_capability(regranted)
