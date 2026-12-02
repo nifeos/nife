@@ -83,6 +83,38 @@ check "a conflicting entry ahead is left out" 0 "left out: #10 (conflict)" "$oth
 check "a pull request that conflicts: could not tell" 2 "does not merge" "$clash" 7="$ahead"
 # Already queued: only the entries ahead of it count, not those behind.
 check "queued: entries behind it are not ahead" 0 "green" "$mine" 42="$mine" 7="$ahead"
+# Another repository: the check runs from the caller's checkout, with that repository's main and its
+# own lint. This one's lint takes no flag (the record's shape: `--no-cargo` is refused) and names the
+# failed ids on one line. A repository with no script/lint is not checked, and says so.
+other_repo() { # dir: a bare origin and a work tree whose main holds `broken` iff $2 is red
+	git init -q --bare -b main "$1/origin.git" >/dev/null 2>&1 && git init -q -b main "$1/work" >/dev/null 2>&1 || return 1
+	fx="$1" ; fxgit remote add origin "$1/origin.git"
+	[ "${2:-}" = nolint ] || { mkdir -p "$1/work/script" && cat >"$1/work/script/lint" <<'RLINT'
+#!/bin/sh
+[ -z "${1:-}" ] || { echo "usage: script/lint [--list | --section <id>]" >&2; exit 2; }
+if [ -e broken ]; then echo "lint: these sections failed: always_red" >&2; exit 1; fi
+echo "lint: every section passed"
+RLINT
+	chmod +x "$1/work/script/lint"; }
+	printf 'x\n' >"$1/work/file" && fxgit add -A && fxgit commit -q -m base && fxgit push -q origin main
+}
+fx_main="$fx"
+mkdir "$tmp/own" "$tmp/bare" && other_repo "$tmp/own" && other_repo "$tmp/bare" nolint ||
+	{ echo "$me: could not build the second fixtures" >&2; fail=1; }
+printf '[]' >"$tmp/none.json"
+ownhead="$(git -C "$tmp/own/work" rev-parse HEAD)"
+out="$(cd "$tmp/own/work" && env -u PREFLIGHT_LINT PREFLIGHT_REMOTE="$tmp/own/origin.git" PREFLIGHT_ENTRIES_JSON="$tmp/none.json" \
+	PREFLIGHT_HEAD="$ownhead" "$root/script/preflight-queue" --arm-check 42 2>&1)"
+[ $? = 0 ] && printf '%s' "$out" | grep -qF "green with #42" || { echo "$me: the caller's own lint was not run: $out" >&2; fail=1; }
+fx="$tmp/own"; git -C "$tmp/own/work" checkout -q -b red; : >"$tmp/own/work/broken"; fxgit add -A; fxgit commit -q -m red; fxgit push -q origin red
+redhead="$(git -C "$tmp/own/work" rev-parse HEAD)"
+out="$(cd "$tmp/own/work" && env -u PREFLIGHT_LINT PREFLIGHT_REMOTE="$tmp/own/origin.git" PREFLIGHT_ENTRIES_JSON="$tmp/none.json" \
+	PREFLIGHT_HEAD="$redhead" "$root/script/preflight-queue" --arm-check 42 2>&1)"
+[ $? = 1 ] && printf '%s' "$out" | grep -qF "always_red" || { echo "$me: a red the caller's own lint adds was not blamed: $out" >&2; fail=1; }
+out="$(cd "$tmp/bare/work" && env -u PREFLIGHT_LINT PREFLIGHT_REMOTE="$tmp/bare/origin.git" PREFLIGHT_ENTRIES_JSON="$tmp/none.json" \
+	PREFLIGHT_HEAD="$(git -C "$tmp/bare/work" rev-parse HEAD)" "$root/script/preflight-queue" --arm-check 42 2>&1)"
+[ $? = 0 ] && printf '%s' "$out" | grep -qF "does not apply" || { echo "$me: a repository with no lint was not skipped plainly: $out" >&2; fail=1; }
+fx="$fx_main"
 out="$("$root/script/preflight-queue" --arm-check nope 2>&1)"
 [ $? = 2 ] || { echo "$me: a non-number was not refused: $out" >&2; fail=1; }
 # No worktree is left behind.
