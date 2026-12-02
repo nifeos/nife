@@ -184,9 +184,10 @@ fn two_entropy_services_on_two_devices_do_not_produce_the_same_bytes() {
 
 /// **The count in a reply is the truth about the reply.** A short request gets exactly that
 /// many bytes and leaves the rest of the caller's buffer alone, so a caller cannot be handed
-/// padding it mistakes for entropy; an oversized one is clamped and answered rather than
-/// refused; and an opcode the service does not implement is answered with nothing rather than
-/// killing the service, which the draw afterwards proves.
+/// padding it mistakes for entropy; an oversized one, which `entropy_contract::request` cannot
+/// build, is answered with nothing, as the contract's `Request::decode` refuses it; and an opcode
+/// the service does not implement is answered with nothing rather than killing the service, which
+/// the draw afterwards proves.
 #[test_case]
 fn a_reply_never_delivers_more_bytes_than_it_says() {
     let Some(w) = start(Bus::Mmio) else {
@@ -201,17 +202,21 @@ fn a_reply_never_delivers_more_bytes_than_it_says() {
         "the service wrote past the count it reported",
     );
 
-    let mut big = [0u8; 8];
+    // The word `request` refuses to build: the GET operation and a count of 200.
+    let oversized =
+        (u64::from(entropy_contract::Operation::GET) << entropy_contract::OPERATION_SHIFT) | 200;
+    let r = crate::sched::ipc_call(w.request, [oversized, 0]);
     assert_eq!(
-        w.get(200, &mut big),
-        entropy_contract::MAXIMUM_BYTES as usize,
-        "an oversized request should be clamped and answered, not refused",
+        r[0],
+        entropy_contract::NO_ENTROPY,
+        "an oversized request should be refused with no bytes, not clamped",
     );
 
     let r = crate::sched::ipc_call(
         w.request,
         [
-            entropy_contract::request(0xff, 8).expect("0xff fits the operation byte"),
+            entropy_contract::request(entropy_contract::Operation::from(0xff), 8)
+                .expect("eight bytes is a count a request carries"),
             0,
         ],
     );
@@ -225,7 +230,7 @@ fn a_reply_never_delivers_more_bytes_than_it_says() {
         let r = crate::sched::ipc_call(
             w.request,
             [
-                entropy_contract::request(entropy_contract::GET, 8)
+                entropy_contract::request(entropy_contract::Operation::GET, 8)
                     .expect("GET is a defined operation")
                     | (1 << bit),
                 0,

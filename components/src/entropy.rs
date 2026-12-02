@@ -349,9 +349,9 @@ impl Pool {
     /// bytes a client asked for can straddle two device requests; gathering across them keeps a
     /// short device read invisible. A count below `n` means the device went dry part-way, never
     /// padding; zero means it was dry from the start.
-    fn take(&mut self, n: u64) -> (u64, u64) {
-        let n = n.min(proto::MAXIMUM_BYTES);
-        let mut bytes = [0u8; proto::MAXIMUM_BYTES as usize];
+    fn take(&mut self, n: usize) -> (u64, u64) {
+        let n = n.min(proto::MAXIMUM_BYTES) as u64;
+        let mut bytes = [0u8; proto::MAXIMUM_BYTES];
         let mut got = 0;
         while got < n {
             if self.cursor == self.filled && !self.refill() {
@@ -469,18 +469,16 @@ fn serve(mut pool: Pool, refuse: bool) -> ! {
             // same way for the same reason.)
             continue;
         };
-        let (count, word) = match proto::operation(w0) {
+        let (count, word) = match proto::Request::decode(w0) {
             // `refuse` is a device this service condemned at bring-up for answering with zeros. It
             // is answered the way a dry device is: `NO_ENTROPY` already means the one thing a
             // client has to know, which is that it is not getting randomness here.
-            proto::GET if !refuse && proto::request_is_well_formed(w0) => {
-                pool.take(proto::requested_bytes(w0))
-            }
-            // There is exactly one operation, and the reply's first word is a byte count with no
-            // room in it for an error code. So an unknown opcode is answered "you got nothing",
-            // which is true. A second operation would be the moment to widen the reply, and that
-            // is a contract change rather than a branch added here. A request with a reserved bit
-            // set is answered the same way, because the contract says so.
+            Ok(asked) if !refuse => pool.take(asked.byte_count),
+            // `decode` refuses an unknown operation, a reserved bit and a count of zero or past
+            // `MAXIMUM_BYTES`. The reply's first word is a byte count with no room in it for an
+            // error code, so each is answered "you got nothing", which is true. A second operation
+            // would be the moment to widen the reply, and that is a contract change rather than a
+            // branch added here.
             _ => (proto::NO_ENTROPY, 0),
         };
         reply(capability, count, word);
@@ -591,7 +589,7 @@ fn serve_instruction() -> ! {
         I_READY,
         report,
         u64::from(first.is_some()),
-        first.map_or(0, |_| proto::MAXIMUM_BYTES),
+        first.map_or(0, |_| proto::MAXIMUM_BYTES as u64),
     );
     // Eight zero bytes, or eight equal bytes, out of `RDSEED`/`RNDRRS` condemn the source for the boot,
     // the same rule the two device backends follow. The false-positive probability is 2^-64 here rather than the
@@ -605,14 +603,11 @@ fn serve_instruction() -> ! {
             // Same reasoning as `serve`'s identical line: nobody is waiting for an answer.
             continue;
         };
-        let (count, word) = match proto::operation(w0) {
-            proto::GET if !refuse && proto::request_is_well_formed(w0) => match instr::draw() {
+        let (count, word) = match proto::Request::decode(w0) {
+            Ok(asked) if !refuse => match instr::draw() {
                 // The draw is eight bytes; the reply carries only the count asked for, and zeros
                 // above it.
-                Some(bytes) => {
-                    let count = proto::requested_bytes(w0) as usize;
-                    proto::reply(&bytes[..count])
-                }
+                Some(bytes) => proto::reply(&bytes[..asked.byte_count]),
                 None => (proto::NO_ENTROPY, 0),
             },
             _ => (proto::NO_ENTROPY, 0),

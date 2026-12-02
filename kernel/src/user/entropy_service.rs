@@ -403,11 +403,11 @@ impl Wiring {
 
     /// Play a client: ask for `n` random bytes over the request endpoint, the one a userspace
     /// client holds, and copy what arrives into `out`. Returns how many landed.
-    pub fn get(&self, n: u64, out: &mut [u8]) -> usize {
+    pub fn get(&self, n: usize, out: &mut [u8]) -> usize {
         let r = crate::sched::ipc_call(
             self.request,
             [
-                entropy_contract::request(entropy_contract::GET, n)
+                entropy_contract::request(entropy_contract::Operation::GET, n)
                     .expect("GET is a defined operation"),
                 0,
             ],
@@ -429,7 +429,7 @@ impl Wiring {
         while got < out.len() {
             let n = self.get(entropy_contract::MAXIMUM_BYTES, &mut out[got..]);
             got += n;
-            if n == 0 || (n as u64) < entropy_contract::MAXIMUM_BYTES {
+            if n == 0 || n < entropy_contract::MAXIMUM_BYTES {
                 break;
             }
         }

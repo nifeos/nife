@@ -144,7 +144,7 @@ fn the_std_copy_drops_doc_examples_and_keeps_the_prose() {
 //! # Examples
 //!
 //! ```
-//! # use entropy_contract::GET;
+//! # use entropy_contract::Operation::GET;
 //! assert_eq!(GET, 1);
 //! ```
 //!
