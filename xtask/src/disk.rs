@@ -813,7 +813,6 @@ fn image_lacking_the_packages(archive: &str) -> Result<(String, Vec<u8>), String
     Ok((archive, image))
 }
 
-
 /// **The test recipe whose package carries the native programs the seed writes under
 /// `installed/`** (`packages/run-by-path.recipe.toml`). Never installed. Name: provisional, minted
 /// 2026-12-02 (UTC) by lane/909-recipe-packages-from-basalt.
@@ -862,7 +861,8 @@ impl SeededPrograms {
         let std_stem = format!("{RUN_BY_PATH_STD}-0.1.0-{architecture}");
         let std_grep = package_member(packages, &std_stem, "std_grep")?;
         let std_echo = package_member(packages, &std_stem, "std_echo")?;
-        let fs = nifefs::Fs::parse(image).map_err(|e| format!("{archive} does not parse: {e:?}"))?;
+        let fs =
+            nifefs::Fs::parse(image).map_err(|e| format!("{archive} does not parse: {e:?}"))?;
         let jig = fs.read("jig").map(<[u8]>::to_vec);
         let farm = format!("{architecture}-unknown-nife");
         let ripgrep = read_if_built(&crate::basalt::ripgrep_elf(&farm), "ripgrep")?;

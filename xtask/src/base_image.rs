@@ -2065,7 +2065,10 @@ programs = ["progenitor", "swish", "jig"]
         let only_dialer = parse_catalog(&format!("{dialer} {}\n", digest(&dialer))).unwrap();
         let refused =
             vouched_recipes("aarch64", &dir, &path, &only_dialer, &archives, &stems).unwrap_err();
-        assert!(refused.contains("lists no `greeting-0.1.0-aarch64`"), "{refused}");
+        assert!(
+            refused.contains("lists no `greeting-0.1.0-aarch64`"),
+            "{refused}"
+        );
         let other = parse_catalog(&format!(
             "{dialer} {}\n{greeting} {}\n",
             digest(&dialer),
@@ -2074,7 +2077,10 @@ programs = ["progenitor", "swish", "jig"]
         .unwrap();
         let refused =
             vouched_recipes("aarch64", &dir, &path, &other, &archives, &stems).unwrap_err();
-        assert!(refused.starts_with("greeting-0.1.0-aarch64: the catalog records"), "{refused}");
+        assert!(
+            refused.starts_with("greeting-0.1.0-aarch64: the catalog records"),
+            "{refused}"
+        );
 
         // The copies beside the image are exactly the vouched packages, and a release image
         // leaves none behind.
@@ -2087,7 +2093,10 @@ programs = ["progenitor", "swish", "jig"]
             .map(|e| e.unwrap().file_name().to_string_lossy().into_owned())
             .collect();
         copied.sort();
-        assert_eq!(copied, [format!("{dialer}.nifepkg"), format!("{greeting}.nifepkg")]);
+        assert_eq!(
+            copied,
+            [format!("{dialer}.nifepkg"), format!("{greeting}.nifepkg")]
+        );
         write_recipe_packages(&dir, &out, &[]).unwrap();
         assert!(!out.join(RECIPES).exists());
         let _ = std::fs::remove_dir_all(&dir);
