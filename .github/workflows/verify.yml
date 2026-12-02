@@ -689,9 +689,9 @@ jobs:
   # **A booting falsification is compiled before it is replayed** (provisional). A kernel-test or
   # swish-check record boots only in the weekly sweep. This compiles, under its patch and for each
   # leg it names, every such record whose patch or a file that patch rewrites is in the diff, and
-  # starts no runner when there is none. It runs where the proofs run: in the queue, on a push to
-  # main, and on a pull request that carries `full-ci`. The measured cost, and what `cargo check`
-  # cannot see, are in script/falsifications.
+  # starts no runner when there is none. It runs in the queue, on a push to main, on a
+  # dispatch, and on a pull request that carries `full-ci`. The measured cost, and what `cargo
+  # check` cannot see, are in script/falsifications.
   compile-falsifications:
     name: compile the booting falsifications this change touches
     needs: [gate, scope]

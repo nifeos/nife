@@ -137,7 +137,8 @@
 #   script/falsifications --affected-since <base> --shard k/n   replay one of those shards
 #   script/falsifications --compile-since <base>    compile, under each booting record's patch, the
 #                                           kernel and the programs, when a diff touches that patch or
-#                                           a file it rewrites (verify.yml, wherever the proofs run)
+#                                           a file it rewrites (verify.yml: the merge queue, a push to
+#                                           main, a dispatch, a pull request with `full-ci`)
 #   script/falsifications --plan-compile-since <base>   name those records; their count is the last line
 #   script/falsifications --compile [package]       the same for every booting record
 #   script/falsifications --mutants --file <rs> [--arch A] [--limit N] [--offset K] [--tiers T] [--budget S] [--out F]
