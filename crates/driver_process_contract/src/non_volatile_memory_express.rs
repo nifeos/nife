@@ -8,6 +8,7 @@
 //! serves, as this crate's other modules are named.
 
 use ::non_volatile_memory_express::registers::FIRST_DOORBELL_REGISTER;
+use ::non_volatile_memory_express::{ImpossibleHeadError, SubmissionQueue};
 use startup_page_contract::WindowKind;
 
 // ---------------------------------------------------------------------------------------------
@@ -521,6 +522,35 @@ pub fn take_completion(
     ]))
 }
 
+/// **Record that the newest command on `queue` completed**, where its completion reported
+/// `reported_head` as the submission queue head. Both NVMe processes call this once per completion
+/// of the one command they keep in flight, after matching its command identifier.
+///
+/// The reported head is checked first, through [`SubmissionQueue::record_head`], and an impossible
+/// one is refused with the ring unchanged. A possible one is not enough, though: a controller that
+/// keeps completing commands but reports a stale head would free no slot, and after `entries - 1`
+/// commands [`SubmissionQueue::push`] would have nothing to hand out. A completion is itself the
+/// proof of consumption: the controller fetched the command before it completed it, and it fetches
+/// in order, so every slot up to the tail is consumed once the newest command completes. The head
+/// then moves to the tail. FreeBSD's `nvme_qpair.c` and OpenBSD's `nvme.c` likewise never wait on
+/// the reported head before reusing a slot: a slot comes free when its command completes, through
+/// FreeBSD's trackers and OpenBSD's command control blocks, each fewer than the ring's entries.
+///
+/// # Errors
+///
+/// [`ImpossibleHeadError`] for a reported head the controller cannot have reached. The caller
+/// treats the pair as lost, as for a completion that never arrived.
+///
+/// Name: provisional, minted 2026-12-02 (UTC) by lane maintainer/nvme-full-submission-ring-bugs.
+pub fn record_newest_completed(
+    queue: &mut SubmissionQueue,
+    reported_head: u16,
+) -> Result<(), ImpossibleHeadError> {
+    queue.record_head(reported_head)?;
+    // Forward from the head and not past the tail, so `record_head` accepts it.
+    queue.record_head(queue.tail())
+}
+
 #[cfg(kani)]
 mod proofs;
 
@@ -529,6 +559,56 @@ mod tests {
     use ::non_volatile_memory_express::{Doorbell, doorbell};
 
     use super::*;
+
+    /// A controller that completes every command but reports the head it had before it: recorded
+    /// as reported, the ring fills after `entries - 1` commands and `push` has nothing to hand out;
+    /// recorded through [`record_newest_completed`], it never fills.
+    #[test]
+    fn a_stale_head_fills_the_ring_only_without_the_completion() {
+        let mut as_reported = SubmissionQueue::new(16);
+        for _ in 0..15 {
+            let stale = as_reported.head();
+            assert!(as_reported.push().is_some());
+            assert!(as_reported.record_head(stale).is_ok(), "a stale head is still possible");
+        }
+        assert_eq!(as_reported.push(), None, "15 commands later, no slot is free");
+
+        let mut by_completion = SubmissionQueue::new(16);
+        for _ in 0..100 {
+            let stale = by_completion.head();
+            assert!(by_completion.push().is_some());
+            assert!(record_newest_completed(&mut by_completion, stale).is_ok());
+            assert_eq!(by_completion.head(), by_completion.tail());
+        }
+    }
+
+    /// A full ring refuses the next command without changing, which the drivers answer as busy;
+    /// the newest command's completion then frees every slot, and the next push succeeds.
+    #[test]
+    fn a_full_ring_refuses_and_recovers_on_the_next_completion() {
+        let mut queue = SubmissionQueue::new(4);
+        for slot in 0..3 {
+            assert_eq!(queue.push(), Some(slot));
+        }
+        assert_eq!(queue.push(), None, "three of four slots in use is full");
+        assert_eq!((queue.head(), queue.tail()), (0, 3), "the refusal changes nothing");
+
+        assert!(record_newest_completed(&mut queue, 0).is_ok());
+        assert_eq!((queue.head(), queue.tail()), (3, 3));
+        assert_eq!(queue.push(), Some(3), "the ring takes commands again");
+    }
+
+    /// A head the controller cannot have reached is refused, and the ring keeps its state, so the
+    /// caller can renew the pair rather than trust it.
+    #[test]
+    fn an_impossible_head_is_refused_and_changes_nothing() {
+        let mut queue = SubmissionQueue::new(4);
+        assert_eq!(queue.push(), Some(0));
+        for impossible in [2, 3, 9] {
+            assert!(record_newest_completed(&mut queue, impossible).is_err());
+            assert_eq!((queue.head(), queue.tail()), (0, 1));
+        }
+    }
 
     /// The boot slot word is the one just below the physical base's, which is the page's last
     /// (`moho_abi::virtual_io`'s offset, 4088, which this crate does not depend on): a word that

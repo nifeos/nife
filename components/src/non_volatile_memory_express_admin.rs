@@ -21,10 +21,6 @@
 //! - It polls: no interrupt vector, and nothing would confine one aimed from userspace (§86).
 //! - Without an IOMMU nothing bounds the queues it creates; nife trusts it there (§86).
 //! - A refused bring-up exits without resetting the controller.
-//! - A controller can panic this process. One that keeps completing commands but reports a stale
-//!   submission-queue head, one [`SubmissionQueue::record_head`] still accepts, frees no admin ring
-//!   slot, so once the ring is full `push().expect` in `transact` traps where it should refuse the
-//!   controller.
 //!
 //! Name: provisional, minted 2026-11-10 (UTC) by lane/1062-nvme-admin-plane-in-userspace, for the
 //! module and its file. `non_volatile_memory_express_admin` as a program name is 33 bytes, past the
@@ -36,7 +32,7 @@ use driver_process_contract::non_volatile_memory_express::{
     ADMINISTRATION_SUBMISSION_QUEUE_PAGE, ADMINISTRATION_WINDOW_PAGES, AdministrationReport,
     BringUpError, Handoff, IDENTIFY_PAGE, IO_COMPLETION_QUEUE_PAGE, IO_SUBMISSION_QUEUE_PAGE,
     MAXIMUM_DOORBELL_STRIDE, QUEUE_PAIR, REGISTER_KIND, REGISTER_PAGES, RETIRE,
-    administration_slots, take_completion,
+    administration_slots, record_newest_completed, take_completion,
 };
 use non_volatile_memory_express::{
     Capabilities, Command, Completion, CompletionQueue, Doorbell, IdentifyNamespace,
@@ -156,10 +152,12 @@ impl Controller {
     fn transact(&mut self, cmd: Command) -> Result<(), BringUpError> {
         let expect_cid = (cmd.0[0] >> 16) as u16;
         let queues = mapped(&ADMIN_QUEUES);
-        let slot = self
-            .admin_sq
-            .push()
-            .expect("one command in flight per queue, so the admin ring cannot be full");
+        // One command in flight frees its slot when it completes, so a full ring means the
+        // commands in it never completed: refused as the completion timeout it is, never a trap.
+        // Only a controller reset frees the admin ring after that.
+        let Some(slot) = self.admin_sq.push() else {
+            return Err(BringUpError::CompletionTimeout);
+        };
         queues.write_volatile(
             ADMINISTRATION_SUBMISSION_QUEUE_PAGE * PAGE_BYTES + slot as u64 * 64,
             cmd.0,
@@ -203,7 +201,8 @@ impl Controller {
         );
         // A head the controller cannot have reached, or a completion for another command, is a
         // protocol violation: refuse the controller rather than misattribute a completion.
-        if self.admin_sq.record_head(c.submission_queue_head).is_err() || c.command_id != expect_cid
+        if c.command_id != expect_cid
+            || record_newest_completed(&mut self.admin_sq, c.submission_queue_head).is_err()
         {
             return Err(BringUpError::CompletionTimeout);
         }
