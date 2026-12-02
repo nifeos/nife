@@ -270,7 +270,7 @@ fn announce_peak(_peak: usize, _ceiling: usize) {}
 // supervisor wrote it to.
 const _: () = assert!(CAPABILITY_TABLE_SLOTS as u64 == moho_abi::CAPABILITY_TABLE_SLOTS);
 
-pub use capability_table::{Error, Key, Rights};
+pub use capability_table::{Error, Rights};
 
 // The rights vocabulary is written twice, in two crates that cannot see each other: `moho_abi::rights`
 // is what userspace names a right with, `capability_table::Rights` what the kernel means by one. These

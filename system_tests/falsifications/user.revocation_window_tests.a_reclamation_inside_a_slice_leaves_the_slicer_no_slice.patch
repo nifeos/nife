@@ -36,9 +36,11 @@ diff --git a/kernel/src/system_call/page_frame.rs b/kernel/src/system_call/page_
          let Object::PageFrame(phys, count) = *src.object() else {
              return Err(Error::WrongObject);
          };
-@@ -128,7 +129,8 @@ pub(super) fn page_frame_slice(slot: u64, first: u64, len: u64) -> Result<i64, E
+@@ -128,9 +129,10 @@ pub(super) fn page_frame_slice(slot: u64, first: u64, len: u64) -> Result<i64, E
          Ok(crate::capability_object::page_frame_run_capability(
-             base, len, src.rights(),
+             base,
+             len,
+             src.rights(),
          ))
 -    })?;
 +    })(src)?;
