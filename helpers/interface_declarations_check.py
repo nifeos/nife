@@ -21,8 +21,10 @@ and version), or it is in `NOT_A_FORMAT`.
 
 An interface is the module that holds an `INTERFACE_ID`: the crate itself for `src/lib.rs`, or
 `crate::module` for a module file, so one crate may hold one interface per wire format. A program
-that links such a crate declares each interface module its source names; naming none of them, it
-declares them all. The one table of assignments is the "Interface ids" section of
+that links such a crate declares each interface module its source names. Naming none of them, it
+declares the crate's own interface when `src/lib.rs` holds one (a program links `moho_abi` for its
+system calls, not for every page format folded into it), and every module's interface otherwise.
+The one table of assignments is the "Interface ids" section of
 milestone 956's block (`TABLE`), and a new interface takes the next unused number there.
 
 The check fails when:
@@ -79,6 +81,15 @@ TABLE = 'design/roadmap/0956-the-linked-interfaces-carry-checkable-versions.md'
 # Linked crates that define a run-time format exchanged between separately released parts, still
 # owed an `INTERFACE_ID` and a version. A crate leaves this table in the change that gives it both.
 OWED = {}
+
+# Interfaces folded into a module of `moho_abi` (ruling 03b of milestone 1129, 2026-12-01 UTC), each
+# mapped to the crate it left. A fold keeps the crate's id, so while the old crate is still built,
+# or the table's row still names it, the module and the crate share one number and either name
+# matches the row. An entry leaves once nife no longer builds the crate and the row names the module.
+FOLDED = {
+    'moho_abi::block_roster': 'block_roster_contract',
+    'moho_abi::program_argument': 'program_argument_contract',
+}
 
 # Linked crates that define no run-time format another released part reads: a Rust API only.
 NOT_A_FORMAT = {
@@ -138,7 +149,7 @@ def required(source, linked, interfaces):
         modules = {p for p in paths if p != crate}
         out |= {p for p in paths if p == crate}
         named = modules & named_modules(source, crate)
-        out |= named or modules
+        out |= named or (set() if crate in paths else modules)
     return out
 
 
@@ -205,6 +216,10 @@ def id_problems(found, rows, built):
     for n in sorted({n for n in numbers if numbers.count(n) > 1}):
         out.append(f'the table assigns {n} more than once')
     assigned = {path: n for n, path, retired in rows if not retired}
+    other = {**FOLDED, **{crate: path for path, crate in FOLDED.items()}}
+    for path in list(other):
+        if path in assigned:
+            assigned.setdefault(other[path], assigned[path])
     retired = {n: path for n, path, gone in rows if gone}
     owners = {}
     for path, value in sorted(found.items()):
@@ -222,10 +237,10 @@ def id_problems(found, rows, built):
         elif assigned[path] != int(text):
             out.append(f'{path}: INTERFACE_ID {text}, but the table assigns {assigned[path]}')
     for text, paths in sorted(owners.items()):
-        if len(paths) > 1:
+        if len(paths) > 1 and not (len(paths) == 2 and other.get(paths[0]) == paths[1]):
             out.append(f'INTERFACE_ID {text} is declared by {", ".join(paths)}')
     for path, n in sorted(assigned.items()):
-        if path not in found and crate_of(path) in built:
+        if path not in found and other.get(path) not in found and crate_of(path) in built:
             out.append(f'the table assigns {n} to {path}, which carries no INTERFACE_ID')
     return out
 
@@ -235,7 +250,8 @@ def stale_rows(rows, built):
     retired, now that this tree has dropped it."""
     return [f'the table assigns {n} to {path}, which this tree no longer builds; mark the row '
             f'retired in nifeos/record:{TABLE}'
-            for n, path, retired in rows if not retired and crate_of(path) not in built]
+            for n, path, retired in rows
+            if not retired and crate_of(path) not in built and path not in FOLDED.values()]
 
 
 def module_path(crate, src, file):
@@ -255,7 +271,8 @@ def crate_interfaces(crate, src):
             if not name.endswith('.rs') or name == 'tests.rs':
                 continue
             file = os.path.join(root, name)
-            text = open(file, encoding='utf-8').read().split('#[cfg(test)]', 1)[0]
+            # The test module goes; a `#[cfg(test)]` item above the constants (a macro) stays.
+            text = re.split(r'#\[cfg\(test\)\]\s*mod\b', open(file, encoding='utf-8').read(), maxsplit=1)[0]
             ids = INTERFACE_ID.findall(text)
             if ids:
                 out[module_path(crate, src, file)] = (ids[0], set(VERSION_CONST.findall(text)))
@@ -485,6 +502,11 @@ def selftest():
     assert required('use fsc::blk;\nfsc::req::x();', {'fsc'}, interfaces) == {'fsc::blk'}
     assert required('use other::x;', {'fsc'}, interfaces) == {'fsc::blk', 'fsc::fs'}
     assert required('fsc::helper(1);', {'fsc'}, interfaces) == {'fsc::blk', 'fsc::fs'}
+    # A crate whose root holds an interface owes only that one and the modules a program names.
+    rooted = {'moho_abi': {'moho_abi', 'moho_abi::block_roster', 'moho_abi::program_argument'}}
+    assert required('moho_abi::call(1);', {'moho_abi'}, rooted) == {'moho_abi'}
+    assert required('use moho_abi::block_roster::Roster;', {'moho_abi'}, rooted) \
+        == {'moho_abi', 'moho_abi::block_roster'}
 
     assert classification_problems({'moho_abi', 'calendar'}, {'moho_abi'}) == []
     assert 'not classified' in classification_problems({'unknown_crate'}, set())[0]
@@ -524,6 +546,27 @@ def selftest():
         f'the table assigns {n} to {p}, which this tree no longer builds; mark the row retired in '
         f'nifeos/record:{TABLE}' for n, p in ((14, 'fsc::blk'), (15, 'fsc::fs'))]
     assert stale_rows(rows, built) == []
+
+    # A fold keeps the number: module and old crate share it while both exist, either name
+    # matches the row, and the old crate's row is not reported for retiring.
+    folded = [(1, 'moho_abi', False), (5, 'block_roster_contract', False),
+              (18, 'moho_abi::program_argument', False)]
+    both = {'moho_abi': '1', 'moho_abi::block_roster': '5', 'block_roster_contract': '5',
+            'moho_abi::program_argument': '18', 'program_argument_contract': '18'}
+    assert id_problems(both, folded, {'moho_abi', 'block_roster_contract',
+                                      'program_argument_contract'}) == []
+    assert id_problems({'moho_abi': '1', 'moho_abi::block_roster': '5',
+                        'moho_abi::program_argument': '18'}, folded, {'moho_abi'}) == []
+    assert stale_rows(folded, {'moho_abi'}) == []
+    assert any('declared by block_roster_contract, clock, moho_abi::block_roster' in g for g in
+               id_problems({**both, 'clock': '5'}, folded + [(30, 'clock', False)],
+                           {'moho_abi', 'clock'}))
+
+    with_test_macro = ('#[cfg(test)]\nmacro_rules! m { () => {} }\npub const INTERFACE_ID: u64 = 1;\n'
+                       '#[cfg(test)]\nmod tests { pub const INTERFACE_ID: u64 = 9; }\n')
+    kept = re.split(r'#\[cfg\(test\)\]\s*mod\b', with_test_macro, maxsplit=1)[0]
+    assert INTERFACE_ID.findall(kept) == ['1']
+
     seeder = ('let witness = root.join(format!(\n    "target/{triple}/{}/unreachable_network_witness",\n'
               'let jig = read_if_built(&crate::farm::jig_elf(&farm), "jig")?;\n'
               'let rg = crate::basalt::ripgrep_elf(&farm);\n')
