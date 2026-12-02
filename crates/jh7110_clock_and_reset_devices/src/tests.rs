@@ -55,7 +55,7 @@ impl Fake {
             WindowName::AlwaysOn,
         ] {
             let d = w.domain().unwrap();
-            for id in (0..d.resets).step_by(32) {
+            for id in (0..d.resets()).step_by(32) {
                 f.words[slot(w)][(d.reset_bit(id).unwrap().assert_offset / 4) as usize] = !0;
             }
         }
@@ -92,9 +92,13 @@ impl Windows for Fake {
         }
         // A status word reads as the complement of its assert word, less the stuck bits.
         if let Some(d) = window.domain() {
-            let words = 4 * d.resets.div_ceil(32) as u64;
-            if (d.reset_status..d.reset_status + words).contains(&offset) {
-                let assert = self.word(window, offset - d.reset_status + d.reset_assert);
+            let words = 4 * d.resets().div_ceil(32) as u64;
+            if (u64::from(d.reset_status())..u64::from(d.reset_status()) + words).contains(&offset)
+            {
+                let assert = self.word(
+                    window,
+                    offset - u64::from(d.reset_status()) + u64::from(d.reset_assert()),
+                );
                 return !assert & !self.stuck[slot(window)];
             }
         }
@@ -165,7 +169,7 @@ fn the_ethernet_port_comes_up_as_the_ruling_example_says() {
     // SYS 108, 111, 109, then the parent of AON 5, then AON 3, 2, 5, then AON resets 0 and 1.
     let clocks: Vec<_> = f.writes().into_iter().map(|(w, o, _)| (w, o)).collect();
     use WindowName::{AlwaysOn, System};
-    let r0 = ALWAYS_ON.reset_bit(0).unwrap().assert_offset;
+    let r0 = u64::from(ALWAYS_ON.reset_bit(0).unwrap().assert_offset);
     assert_eq!(
         clocks,
         [
@@ -185,7 +189,7 @@ fn the_ethernet_port_comes_up_as_the_ruling_example_says() {
         (transmit & CLOCK_MULTIPLEXER_MASK) >> 24,
         ETHERNET_TRANSMIT_PARENT
     );
-    assert!(is_clock_enabled(transmit));
+    assert!(ClockWord::from_bits(transmit).is_enabled());
 }
 
 #[test]
@@ -196,11 +200,11 @@ fn no_reset_is_released_before_every_clock_is_enabled() {
         let writes = f.writes();
         let first_reset = writes.iter().position(|&(w, o, _)| {
             let r = w.domain().unwrap();
-            o >= r.reset_assert && o < r.reset_assert + 16
+            o >= u64::from(r.reset_assert()) && o < u64::from(r.reset_assert()) + 16
         });
         let last_clock = writes
             .iter()
-            .rposition(|&(w, o, _)| o < 4 * u64::from(w.domain().unwrap().clocks));
+            .rposition(|&(w, o, _)| o < 4 * u64::from(w.domain().unwrap().clocks()));
         if let (Some(reset), Some(clock)) = (first_reset, last_clock) {
             assert!(clock < reset, "{d:?}: a reset before a clock");
         }
@@ -220,10 +224,10 @@ fn a_parent_is_chosen_while_its_clock_is_still_gated() {
         .collect();
     assert_eq!(stores.len(), 2);
     assert!(
-        !is_clock_enabled(stores[0]),
+        !ClockWord::from_bits(stores[0]).is_enabled(),
         "the parent store ran a live clock"
     );
-    assert!(is_clock_enabled(stores[1]));
+    assert!(ClockWord::from_bits(stores[1]).is_enabled());
 }
 
 #[test]
@@ -232,7 +236,7 @@ fn a_reset_store_keeps_the_other_31_lines_of_its_word() {
     entropy_source().bring_up(&mut f, 1);
     let bit = SYSTEM_TOP_GROUP.reset_bit(3).unwrap();
     assert_eq!(
-        f.word(WindowName::SystemTopGroup, bit.assert_offset),
+        f.word(WindowName::SystemTopGroup, u64::from(bit.assert_offset)),
         !bit.mask
     );
 }
@@ -263,7 +267,7 @@ fn one_device_never_touches_another_devices_bits() {
         let mine: Vec<(WindowName, u32)> = (0..).map_while(|i| d.clock(i)).collect();
         for (w, o, v) in f.writes() {
             let domain = w.domain().unwrap();
-            if o < 4 * u64::from(domain.clocks) {
+            if o < 4 * u64::from(domain.clocks()) {
                 assert!(
                     mine.contains(&(w, (o / 4) as u32)),
                     "{d:?} wrote clock word {o:#x}"
@@ -274,7 +278,7 @@ fn one_device_never_touches_another_devices_bits() {
                     .map_while(|i| d.reset(i))
                     .filter(|&(rw, _)| rw == w)
                     .filter_map(|(_, r)| domain.reset_bit(r))
-                    .filter(|b| b.assert_offset == o)
+                    .filter(|b| u64::from(b.assert_offset) == o)
                     .map(|b| b.mask)
                     .fold(0, |a, m| a | m);
                 assert_eq!(
@@ -299,7 +303,7 @@ fn a_dead_window_reads_as_clocks_not_running_and_resets_held() {
     let polls = f
         .log
         .iter()
-        .filter(|a| **a == Access::Read(WindowName::SystemTopGroup, bit.status_offset))
+        .filter(|a| **a == Access::Read(WindowName::SystemTopGroup, u64::from(bit.status_offset)))
         .count();
     assert_eq!(polls, 1 + 3);
 }
@@ -329,7 +333,7 @@ fn a_read_reaches_the_devices_own_words_and_nothing_past_them() {
     assert_eq!(d.clock(0), Some((WindowName::System, 108)));
     assert_eq!(d.clock(5), Some((WindowName::AlwaysOn, 5)));
     assert_eq!(d.clock(6), None);
-    assert!(is_clock_enabled(d.read_clock(&mut f, 5).unwrap()));
+    assert!(ClockWord::from_bits(d.read_clock(&mut f, 5).unwrap()).is_enabled());
     assert_eq!(d.read_clock(&mut f, 9), None);
     assert_eq!(d.reset(1), Some((WindowName::AlwaysOn, 1)));
     assert_eq!(d.read_reset(&mut f, 1), Some(true));
@@ -363,13 +367,13 @@ fn a_rate_is_the_fastest_at_or_below_the_ask_and_keeps_the_enable_bit() {
     let card = Device::at(0x1602_0000).unwrap();
     let rate = card.set_rate(&mut f, 50_000_000).unwrap();
     assert_eq!(rate.parent_hertz, 594_000_000);
-    assert_eq!(clock_divider(rate.after), 12);
+    assert_eq!(ClockWord::from_bits(rate.after).divider(), 12);
     assert_eq!(rate.hertz, 49_500_000);
-    assert!(is_clock_enabled(rate.after));
+    assert!(ClockWord::from_bits(rate.after).is_enabled());
     // Gated while the divider moved.
     let stores: Vec<u32> = f.writes().into_iter().map(|(_, _, v)| v).collect();
     assert_eq!(stores.len(), 2);
-    assert!(!is_clock_enabled(stores[0]));
+    assert!(!ClockWord::from_bits(stores[0]).is_enabled());
 }
 
 #[test]
@@ -401,19 +405,9 @@ fn each_domain_ends_where_its_last_word_does() {
     assert_eq!(domain_end(&SYSTEM), 0x318);
     assert_eq!(domain_end(&ALWAYS_ON), 0x40);
     // Domains the chip does not have, where the clocks or the assert words end last instead.
-    let clocks_last = Domain {
-        reset_assert: 0x10,
-        reset_status: 0x14,
-        resets: 32,
-        clocks: 100,
-    };
+    let clocks_last = Domain::new(0x10, 0x14, 32, 100);
     assert_eq!(domain_end(&clocks_last), 0x190);
-    let asserts_last = Domain {
-        reset_assert: 0x100,
-        reset_status: 0x10,
-        resets: 32,
-        clocks: 1,
-    };
+    let asserts_last = Domain::new(0x100, 0x10, 32, 1);
     assert_eq!(domain_end(&asserts_last), 0x104);
 }
 
@@ -523,7 +517,7 @@ fn a_rate_exactly_the_slowest_divider_reaches_is_served() {
     // 594 megahertz over 15.
     let rate = card.set_rate(&mut f, 39_600_000).unwrap();
     assert_eq!(rate.hertz, 39_600_000);
-    assert_eq!(clock_divider(rate.after), 15);
+    assert_eq!(ClockWord::from_bits(rate.after).divider(), 15);
 }
 
 #[test]
@@ -585,7 +579,7 @@ fn a_reply_carries_the_bring_up_summary_one_clock_word_and_one_reset_bit() {
     );
     let (status, word) = answer(&mut f, entropy, request(READ_CLOCK, 1), 0, 1);
     assert_eq!(status, Status::Done);
-    assert!(is_clock_enabled(word as u32));
+    assert!(ClockWord::from_bits(word as u32).is_enabled());
     assert_eq!(
         answer(&mut f, entropy, request(READ_CLOCK, 2), 0, 1),
         (Status::IndexOutOfRange, 0)
@@ -614,4 +608,150 @@ fn a_reply_to_set_rate_is_the_hertz_or_the_refusal() {
         answer(&mut f, ethernet, request(SET_RATE, 0), 50_000_000, 1),
         (Status::NoRatedClock, 0)
     );
+}
+
+// The kernel walk's report, moved here from `jh7110_clock_and_reset` with its tests.
+
+#[test]
+fn a_report_of_zeros_is_not_a_report_of_success() {
+    // This is the shape of a first bring-up on a VisionFive 2, one level up: a window with nothing behind it accepts
+    // every store and reads back zero, so `has_clocks_running` must be false on the *after*
+    // words rather than on the fact that the writes returned.
+    let dead = BringUpReport {
+        clocks: 2,
+        had_reset: true,
+        ..BringUpReport::default()
+    };
+    assert!(!dead.has_clocks_running());
+    assert!(!dead.was_already_up());
+    assert!(!dead.released);
+}
+
+#[test]
+fn a_report_with_no_clock_steps_claims_nothing() {
+    // `clocks: 0` must not read as "all zero of my clocks are running", which is what a bare
+    // `.iter().all()` would say. A plan that enabled nothing has proven nothing.
+    assert!(!BringUpReport::default().has_clocks_running());
+    assert!(!BringUpReport::default().was_already_up());
+}
+
+#[test]
+fn clocks_running_does_not_imply_already_up_while_the_reset_is_still_asserted() {
+    // Every existing "clocks true" fixture also has the reset already released, so the
+    // `!self.had_reset || ...` clause in `was_already_up` never gets to matter: had_reset is
+    // true and the release check is true, and deleting the `!` leaves that OR true either
+    // way. Force the reset bit still SET in `reset_assert_before` (not yet deasserted) so the
+    // real answer is false and only the reset half of the OR can produce it.
+    let clocked_but_held = BringUpReport {
+        clock_before: [CLOCK_ENABLE, CLOCK_ENABLE, 0, 0],
+        clock_after: [CLOCK_ENABLE, CLOCK_ENABLE, 0, 0],
+        clocks: 2,
+        had_reset: true,
+        reset_assert_before: 1 << jh7110_clock_and_reset::SYSTEM_TOP_GROUP_RESET_SECURITY_ADVANCED_HIGH_PERFORMANCE_BUS,
+        reset_assert_after: 0,
+        ..BringUpReport::default()
+    };
+    assert!(clocked_but_held.has_clocks_running());
+    assert!(
+        !clocked_but_held.was_already_up(),
+        "the reset bit was still asserted before this ran"
+    );
+}
+
+#[test]
+fn an_unrelated_bit_in_the_before_word_does_not_defeat_the_release_check() {
+    // Complements the test above: here the target reset bit IS already clear (so the real
+    // answer is true), but `reset_assert_before` carries an unrelated bit the mask does not
+    // cover. `&` ignores it; `|` does not, which is what this catches.
+    let released_with_noise = BringUpReport {
+        clock_before: [CLOCK_ENABLE, CLOCK_ENABLE, 0, 0],
+        clock_after: [CLOCK_ENABLE, CLOCK_ENABLE, 0, 0],
+        clocks: 2,
+        had_reset: true,
+        reset_assert_before: 0x8000,
+        reset_assert_after: 0x8000
+            ^ (1 << jh7110_clock_and_reset::SYSTEM_TOP_GROUP_RESET_SECURITY_ADVANCED_HIGH_PERFORMANCE_BUS),
+        ..BringUpReport::default()
+    };
+    assert_eq!(
+        released_with_noise.reset_mask(),
+        1 << jh7110_clock_and_reset::SYSTEM_TOP_GROUP_RESET_SECURITY_ADVANCED_HIGH_PERFORMANCE_BUS
+    );
+    assert!(
+        released_with_noise.was_already_up(),
+        "the target bit was already clear; the noise bit must not matter"
+    );
+}
+
+#[test]
+fn reset_mask_recovers_the_bit_that_changed_between_the_two_assert_words() {
+    let r = BringUpReport {
+        reset_assert_before: 0b1010,
+        reset_assert_after: 0b0010,
+        ..BringUpReport::default()
+    };
+    assert_eq!(
+        r.reset_mask(),
+        0b1000,
+        "the bit that differs, not 0 or 1 or their union"
+    );
+}
+
+#[test]
+fn the_firmware_having_already_done_it_is_a_distinguishable_outcome() {
+    // The one result that would refute the premise that the clocks were gated: the clocks were
+    // already on and the reset already released before anything here ran, so the TRNG's zeros have
+    // some other cause. A log of a bring-up has to be able to say this, which is why the report
+    // keeps `before` words at all.
+    let up = BringUpReport {
+        clock_before: [CLOCK_ENABLE | 4, CLOCK_ENABLE | 4, 0, 0],
+        clock_after: [CLOCK_ENABLE | 4, CLOCK_ENABLE | 4, 0, 0],
+        clocks: 2,
+        had_reset: true,
+        reset_assert_before: 0,
+        reset_assert_after: 0,
+        reset_status_after: 1 << jh7110_clock_and_reset::SYSTEM_TOP_GROUP_RESET_SECURITY_ADVANCED_HIGH_PERFORMANCE_BUS,
+        released: true,
+        polls: 1,
+        ..BringUpReport::default()
+    };
+    assert!(up.has_clocks_running());
+    assert!(up.was_already_up());
+}
+
+#[test]
+fn a_device_this_run_actually_started_is_not_reported_as_already_up() {
+    let started = BringUpReport {
+        clock_before: [0, 0, 0, 0],
+        clock_after: [CLOCK_ENABLE, CLOCK_ENABLE, 0, 0],
+        clocks: 2,
+        had_reset: true,
+        reset_assert_before: 1 << jh7110_clock_and_reset::SYSTEM_TOP_GROUP_RESET_SECURITY_ADVANCED_HIGH_PERFORMANCE_BUS,
+        reset_assert_after: 0,
+        reset_status_after: 1 << jh7110_clock_and_reset::SYSTEM_TOP_GROUP_RESET_SECURITY_ADVANCED_HIGH_PERFORMANCE_BUS,
+        released: true,
+        polls: 3,
+        ..BringUpReport::default()
+    };
+    assert!(started.has_clocks_running());
+    assert!(!started.was_already_up(), "this run is what turned it on");
+}
+
+/// `all_resets_are_released` compares the two counts, so a plan with one reset that read back still
+/// asserted is not released, and a plan with no reset step is (vacuously) released.
+#[test]
+fn all_resets_are_released_counts_the_released_against_the_planned() {
+    assert!(BringUpReport::default().all_resets_are_released());
+    let one_of_two = BringUpReport {
+        resets: 2,
+        resets_released: 1,
+        ..BringUpReport::default()
+    };
+    assert!(!one_of_two.all_resets_are_released());
+    let both = BringUpReport {
+        resets: 2,
+        resets_released: 2,
+        ..BringUpReport::default()
+    };
+    assert!(both.all_resets_are_released());
 }

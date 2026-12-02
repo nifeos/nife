@@ -10,7 +10,8 @@
 //!
 //! # BUGS
 //!
-//! - Standard mode only, from a [`Timing`] the caller computed; there is no fast mode.
+//! - Standard mode only, from a [`Timing`] the caller computed (with
+//!   [`standard_mode_100_kilohertz`], or by hand); there is no fast mode.
 //! - Every bound is a count of register reads, not a duration.
 //! - One controller has run it: the JH7110's I2C5, on radon, as the kernel's own copy of this
 //!   sequence before this crate held it.
@@ -167,6 +168,108 @@ pub struct Timing {
     pub low_count: u32,
     /// [`DATA_HOLD`].
     pub data_hold: u32,
+}
+
+/// The `IC_CON` word for a standard-speed master, written as one literal so no operator is left
+/// to mutate (the fields do not overlap, so `|` and `^` would give the same word). Bit 0 is
+/// master mode (`IC_CON_MM`), the speed field in bits 2:1 holds `0b01` for standard speed
+/// (`IC_CON_SPD_SS`, bit 1 set), bit 5 is restart enable (`IC_CON_RE`) and bit 6 is slave disable
+/// (`IC_CON_SD`).
+const STANDARD_MODE_CONTROL: u32 = 0b0110_0011;
+/// Standard mode's minimum SCL high time, in nanoseconds.
+const STANDARD_HIGH_NANOSECONDS: u128 = 4_000;
+/// Standard mode's minimum SCL low time, in nanoseconds.
+const STANDARD_LOW_NANOSECONDS: u128 = 4_700;
+/// The smallest `IC_SS_SCL_HCNT` the controller accepts. \[zephyr-dw-header\]'s
+/// `I2C_MIN_SCL_HCNT(spk)` gives the spike suppression length plus 6 (section 2.14.1 of the
+/// databook it cites, for a controller built without `IC_CLK_FREQ_OPTIMIZATION`; one built with it
+/// accepts less). This crate does not program `IC_FS_SPKLEN`, so it takes the length 1, the
+/// shortest that suppresses a spike.
+const MINIMUM_STANDARD_HIGH_COUNT: u32 = 1 + 6;
+/// The smallest `IC_SS_SCL_LCNT` the controller accepts: \[zephyr-dw-header\]'s
+/// `I2C_MIN_SCL_LCNT(spk)`, the spike suppression length plus 8, at the length 1 as
+/// [`MINIMUM_STANDARD_HIGH_COUNT`] takes it.
+const MINIMUM_STANDARD_LOW_COUNT: u32 = 1 + 8;
+/// The `SDA` hold a device provides to bridge SCL's undefined falling edge, in nanoseconds.
+const STANDARD_SDA_HOLD_NANOSECONDS: u128 = 300;
+/// The bus rate this module programs, in hertz.
+const STANDARD_BUS_HERTZ: u128 = 100_000;
+
+/// The smallest count of input-clock periods lasting at least `period_nanoseconds`, never below 1 (zero is
+/// not a count a controller can be programmed with) and never above `u32::MAX`.
+const fn counts(clock_frequency: u64, period_nanoseconds: u128) -> u32 {
+    let ticks = (clock_frequency as u128 * period_nanoseconds).div_ceil(1_000_000_000);
+    // The saturation subtracts the excess instead of comparing, so no boundary is left to
+    // mutate: `ticks` minus whatever lies above `u32::MAX` is `min(ticks, u32::MAX)`.
+    let ticks = ticks - ticks.saturating_sub(u32::MAX as u128);
+    if ticks == 0 { 1 } else { ticks as u32 }
+}
+
+/// **The 100 kHz standard-mode programming for a `DesignWare` I2C controller**: counts of the
+/// controller's input clock for the I2C standard mode's minimum serial clock line (SCL) high time (4000 ns) and
+/// minimum SCL low time (4700 ns), stretched so one SCL period is at least 10 microseconds, and a
+/// 300 ns hold on the `SDA` (serial data) line, in input-clock counts. The control word is master mode, restart enable, slave
+/// disable, standard speed.
+///
+/// The limits are the I2C-bus specification's standard-mode figures (the `NXP` specification and
+/// user manual `UM10204`, table of timing characteristics: `tHIGH` 4.0 us, `tLOW` 4.7 us, and the
+/// 300 ns internal `SDA` hold a device must provide to bridge the undefined falling edge of SCL).
+/// The counts treat a phase as lasting at least its count of input-clock periods, which is how the
+/// `DesignWare` databook's `IC_SS_SCL_HCNT` and `IC_SS_SCL_LCNT` registers are described. No
+/// permissively licensed driver that this crate could cite states the equations (OpenBSD's
+/// `dwiic.c` takes the counts from firmware and FreeBSD has no `DesignWare` I2C driver), so they
+/// are derived here from those two sources and from nothing else. The smallest counts the
+/// controller accepts come from Zephyr's driver (\[zephyr-dw-header\]).
+///
+/// [zephyr-dw-header]: https://github.com/zephyrproject-rtos/zephyr/blob/1b3f4f14ad2002beb743dba17b455a1f0c688639/drivers/i2c/i2c_dw.h
+///
+/// 100 kHz rather than a faster mode, because the `AXP15060`'s datasheet timing is met by every
+/// standard-mode controller and the failure this answers was OpenSBI trusting a controller at
+/// reset defaults; slower than the specification floor is safe, faster is not.
+///
+/// `clock_frequency` is the controller's input clock in hertz, the databook's `ic_clk`.
+///
+/// The controller spends a few cycles more than the programmed count in each phase (Linux's
+/// `i2c_dw_scl_hcnt` and `i2c_dw_scl_lcnt` account for `HCNT + 3` and `LCNT + 1`), so the bus runs
+/// slightly under 100 kHz, which is the safe direction. The high count is never below 7 and the low
+/// count never below 9, the smallest counts the controller accepts; only an input clock under
+/// 2 MHz reaches either floor, and there the bus runs slower still.
+///
+/// Each phase is rounded up to a whole count, so it never falls short of its specification
+/// minimum: the high count covers 4000 ns and the low count covers 4700 ns. Those two alone make a
+/// bus faster than 100 kHz, so the fill is this crate's choice and as simple as it can be: when the two
+/// minimums add to fewer counts than one 10 microsecond period, the whole shortfall goes to the
+/// low count. A longer low time is always legal (standard mode has no maximum, and a slave may
+/// hold SCL low for longer anyway), and the high count stays at the specification minimum. The
+/// result guarantees that `high_count + low_count` counts never span less than 10 microseconds, so the bus
+/// never runs faster than 100 kHz, and that each phase meets its minimum. Rise and fall times on
+/// the wire only add to the period. An input clock below 100 kHz still yields the floor counts
+/// and cannot reach 100 kHz; a caller that logs the computed input clock makes that case visible
+/// as one.
+///
+/// Name: provisional. Moved here from `jh7110_clock_and_reset`, which no longer holds it, and
+/// returns this crate's [`Timing`] rather than its own `StandardMode` of the same four words;
+/// considered: keeping a second type with the same fields.
+#[must_use]
+pub const fn standard_mode_100_kilohertz(clock_frequency: u64) -> Timing {
+    // Each count is the larger of the specification's and the controller's minimum, written as the
+    // controller's floor plus whatever the specification's count exceeds it by.
+    let high_count = MINIMUM_STANDARD_HIGH_COUNT
+        + counts(clock_frequency, STANDARD_HIGH_NANOSECONDS)
+            .saturating_sub(MINIMUM_STANDARD_HIGH_COUNT);
+    let minimum_low_count = MINIMUM_STANDARD_LOW_COUNT
+        + counts(clock_frequency, STANDARD_LOW_NANOSECONDS)
+            .saturating_sub(MINIMUM_STANDARD_LOW_COUNT);
+    let period = counts(clock_frequency, 1_000_000_000 / STANDARD_BUS_HERTZ);
+    let shortfall = period.saturating_sub(high_count);
+    // The larger of the two, written as the minimum plus whatever the shortfall exceeds it by.
+    let low_count = minimum_low_count + shortfall.saturating_sub(minimum_low_count);
+    Timing {
+        control: STANDARD_MODE_CONTROL,
+        high_count,
+        low_count,
+        data_hold: counts(clock_frequency, STANDARD_SDA_HOLD_NANOSECONDS),
+    }
 }
 
 /// How a transfer ended, when it did not end well. Every field is a register word, because the

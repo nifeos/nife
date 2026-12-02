@@ -23,7 +23,7 @@
 //!
 //! Name: provisional (milestone 593's lane, 2026-10-20 UTC). calef names crates.
 
-use jh7110_clock_and_reset::DevicePlan;
+use jh7110_clock_and_reset::{DevicePlan, DeviceProperties};
 
 /// `WDOGLOAD`: the count the timer starts from, and reloads from at each zero.
 ///
@@ -275,8 +275,9 @@ pub struct Discovered {
 }
 
 /// **Find the JH7110 watchdog in `tree`**, mainline's binding first, then the vendor's. `None`
-/// when the tree names neither, or names one with no `reg`: there is no constant to fall back on,
-/// because a watchdog nobody described is not one to arm.
+/// when the tree names neither, or names one with no `reg` or with `clocks` or `resets` that
+/// `jh7110_clock_and_reset` refuses: there is no constant to fall back on, because a watchdog
+/// nobody described is not one to arm.
 ///
 /// # Errors
 ///
@@ -291,15 +292,24 @@ pub fn discover(
         if tree.node_register_regions_compatible(compatible, &mut reg)? == 0 {
             continue;
         }
+        let properties = DeviceProperties {
+            clocks: tree.node_property_compatible(compatible, b"clocks")?,
+            resets: tree.node_property_compatible(compatible, b"resets")?,
+        };
+        let clocks_and_resets = match DevicePlan::from_specifiers(properties, |phandle, name| {
+            tree.pointer_handle_property(phandle, name)
+        }) {
+            Ok(plan) => plan,
+            Err(jh7110_clock_and_reset::Error::Lookup { source, .. }) => return Err(source),
+            // Lists that are not whole one-cell specifiers describe no clock or reset this
+            // crate could trust, so the node is passed over like one with no `reg`.
+            Err(_) => continue,
+        };
         return Ok(Some(Discovered {
             base: reg[0].start,
             size: reg[0].size_bytes,
             compatible,
-            clocks_and_resets: DevicePlan::from_specifiers(
-                tree.node_property_compatible(compatible, b"clocks")?,
-                tree.node_property_compatible(compatible, b"resets")?,
-                |phandle, name| tree.pointer_handle_property(phandle, name),
-            )?,
+            clocks_and_resets,
         }));
     }
     Ok(None)

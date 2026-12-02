@@ -344,7 +344,7 @@ fn clock_plan(hertz: u64) -> bool {
                     ok = false;
                     continue;
                 };
-                let word = (base + offset) as *mut u32;
+                let word = (base + u64::from(offset)) as *mut u32;
                 // SAFETY: the STG window both published trees give, reached physically, and an
                 // offset `clock_offset` bounded inside it. A read-modify-write of a word that holds
                 // this one clock, as the kernel's driver does it.
@@ -364,8 +364,8 @@ fn clock_plan(hertz: u64) -> bool {
                     ok = false;
                     continue;
                 };
-                let assert = (base + line.assert_offset) as *mut u32;
-                let status = (base + line.status_offset) as *const u32;
+                let assert = (base + u64::from(line.assert_offset)) as *mut u32;
+                let status = (base + u64::from(line.status_offset)) as *const u32;
                 // SAFETY: as above; `reset_bit` bounded both offsets inside the window. The assert
                 // word holds 32 resets, so only this line's bit is cleared.
                 let (before, status_before) = unsafe {

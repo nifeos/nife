@@ -712,7 +712,7 @@ pub(crate) fn jh7110_clock_and_reset() -> Option<jh7110_clock_and_reset::WindowL
 #[cfg_attr(not(target_arch = "riscv64"), allow(dead_code))] // no JH7110 anywhere but a JH7110
 pub(crate) fn jh7110_pmic_bus() -> Option<(
     jh7110_clock_and_reset::WindowLocation,
-    jh7110_clock_and_reset::PowerManagementChipBus,
+    machine_discovery::jh7110::clock_and_reset::PowerManagementChipBus,
 )> {
     *JH7110_PMIC_BUS.lock()
 }
@@ -1137,7 +1137,7 @@ static JH7110_CRG: InterruptSafeMutualExclusionLock<
 static JH7110_PMIC_BUS: InterruptSafeMutualExclusionLock<
     Option<(
         jh7110_clock_and_reset::WindowLocation,
-        jh7110_clock_and_reset::PowerManagementChipBus,
+        machine_discovery::jh7110::clock_and_reset::PowerManagementChipBus,
     )>,
 > = InterruptSafeMutualExclusionLock::new(rank::RAM, None);
 

@@ -18,9 +18,8 @@
 //! or a JH7110 TRNG, and `memory::jh7110_pci_express` and `memory::jh7110_watchdog` only when the
 //! tree names their own nodes, so QEMU's `virt` never reaches this driver.
 
-use jh7110_clock_and_reset::{
-    BringUpReport, CLOCK_ENABLE, Domain, MAXIMUM_RECORDED_CLOCKS, Step, is_deasserted, with_parent,
-};
+use jh7110_clock_and_reset::{CLOCK_ENABLE, ClockWord, Domain, Step, is_deasserted};
+use jh7110_clock_and_reset_devices::{BringUpReport, MAXIMUM_RECORDED_CLOCKS};
 
 /// How many times [`bring_up`] reads the status word before giving up on a deassert.
 ///
@@ -75,9 +74,15 @@ pub unsafe fn bring_up(base: usize, domain: &Domain, plan: &[Step]) -> BringUpRe
                 // SAFETY: as `EnableClock`: a mapped device window per this function's contract,
                 // and `clock_offset` bounded the offset inside the domain.
                 let before = unsafe { core::ptr::read_volatile(reg) };
+                // A parent wider than the multiplexer field is refused and nothing is stored.
+                let Ok(word) = ClockWord::from_bits(before).with_parent(parent) else {
+                    report.rejected += 1;
+                    continue;
+                };
                 // SAFETY: as above. A read-modify-write of this clock's own word, replacing only
-                // the parent field (`with_parent`), so the enable bit and divider are kept.
-                unsafe { core::ptr::write_volatile(reg, with_parent(before, parent)) };
+                // the parent field (`ClockWord::with_parent`), so the enable bit and divider are
+                // kept.
+                unsafe { core::ptr::write_volatile(reg, word.to_bits()) };
                 // SAFETY: as above; read back, for `EnableClock`'s reason.
                 report.select_parent_after = unsafe { core::ptr::read_volatile(reg) };
                 report.select_parent_before = before;
