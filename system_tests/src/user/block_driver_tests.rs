@@ -231,28 +231,39 @@ fn the_iommu_stops_a_direct_escape(declining: bool) {
 /// it) step 5, on x86_64). A direct grant hands the driver the rings, so the driver can name the
 /// message window as a buffer, and the device's write there is an interrupt request rather than
 /// DMA: the IOMMU's translation never sees it, and only interrupt remapping stands between it and
-/// every vector on the machine. The attacker sweeps every remapping handle the kernel can hand out,
-/// one remappable-format message each (`run_aim_message_window_direct` in
-/// `components/src/block_driver_roles.rs`), and every vector that takes a message meanwhile must be
-/// one the kernel handed to this disk's own requester id (an entry that names it, so remapping
-/// lets it through, as it lets its own completions through).
+/// every vector on the machine. The attacker asks the device for no completion interrupts, then
+/// sweeps every remapping handle the kernel can hand out and four past the table, one
+/// remappable-format message each (`run_aim_message_window_direct` in
+/// `components/src/block_driver_roles.rs`). Every vector that takes a message meanwhile must be
+/// one the kernel handed to this disk's own requester id; a vector no one was handed counts
+/// against it too. Only vectors at or above 32 are counted: a message delivered as an NMI, SMI or
+/// INIT, or on an exception vector, would not show.
 ///
-/// Prior art: OpenBSD's `domain_create` in `sys/dev/acpi/acpidmar.c` 1.21 carves the window out of
-/// every domain and never turns remapping on, so a device there can raise any vector; FreeBSD's
-/// `dmar_ir_program_irte` (`sys/x86/iommu/intel_intrmap.c`) binds each entry to one requester id,
-/// as `remapped_entry` in `kernel/src/arch/x86_64/iommu.rs` does.
+/// Positive control: on VT-d, where the handle alone picks the entry, the sweep names the disk's
+/// own entry once, so the disk's own vectors must take at least one message, or the window
+/// delivers nothing and the sweep proves nothing. On AMD-Vi the data word, which the attacker does
+/// not choose, picks the entry, so a missing own message is printed as unproven rather than
+/// failed.
 ///
-/// QEMU checks neither unit's requester id on a device's DMA write to the window: its DMA carries
-/// unspecified attributes, which `vtd_mem_ir_write` (`hw/i386/intel_iommu.c`) takes as no source
-/// id, so `vtd_irte_get` skips the entry's source check, and which `amdvi_mem_ir_write`
-/// (`hw/i386/amd_iommu.c`) takes as the IO APIC. So in a guest, a message that reaches another
-/// requester's vector is printed as the model's gap, and the assertion holds on bare metal only,
-/// the way `a_message_forged_from_another_devices_grant_is_refused` treats the compatibility
-/// format (nifeos/record:notes/iommu/interrupt-remapping.md).
+/// Prior art: OpenBSD's `domain_create` in `sys/dev/acpi/acpidmar.c` 1.21 reserves the window in
+/// every domain and never enables remapping itself, so a device there can raise any vector;
+/// FreeBSD's `dmar_ir_program_irte` (`sys/x86/iommu/intel_intrmap.c`) binds each entry to one
+/// requester id, as `remapped_entry` in `kernel/src/arch/x86_64/iommu.rs` does.
 ///
-/// Falsification: unfalsified. Every defect that would let the forged messages through (an entry
-/// with no source check, remapping left off) changes nothing QEMU delivers, since QEMU already
-/// delivers them; the test can go red only on bare metal, which no gate runs.
+/// QEMU 10.2 checks neither unit's requester id on a device's DMA write to the window: the write
+/// carries unspecified attributes, which `vtd_mem_ir_write` (`hw/i386/intel_iommu.c`) takes as no
+/// source id, so `vtd_irte_get` skips the entry's source check, and which `amdvi_mem_ir_write`
+/// (`hw/i386/amd_iommu.c`) takes as the IO APIC's, delivering nothing. So under a hypervisor a
+/// message on another requester's vector is printed as the model's gap
+/// (nifeos/record:notes/iommu/interrupt-remapping.md). The device is a virtio disk, which exists
+/// only under a hypervisor, so the assertion that no other vector rises runs nowhere today: the
+/// bare-metal half of step 5 waits on a role that drives a real DMA device the same way.
+///
+/// Falsification: with the role's message descriptor aimed back into its DMA region, so no
+/// message is written, the positive control fails on VT-d under QEMU (the completions, asked to
+/// raise nothing, raise nothing). The no-other-vector assertion is unfalsified: every defect it guards against changes
+/// nothing QEMU delivers, since QEMU already delivers other requesters' vectors, and no gate runs
+/// it on bare metal.
 ///
 /// Name: provisional, minted 2026-12-02 (UTC) by lane/1068-x86-64-message-window-by-dma.
 #[cfg(target_arch = "x86_64")]
@@ -271,43 +282,63 @@ fn a_direct_driver_that_aims_its_device_at_the_message_window_raises_no_unowned_
     else {
         crate::testing::skip!("no virtio-pci disk the default grants direct");
     };
-    let [aimed, completed, ..] = sched::ipc_receive(report);
-    assert_eq!(
-        (aimed, completed),
-        (256, 256),
-        "the attacker did not complete a read for every handle, so not every message was written",
-    );
-    // The last message is a posted write that landed before the read completed; a few
+    let [aimed, completed, succeeded, ..] = sched::ipc_receive(report);
+    // The last message is a posted write that landed before its read completed; a few
     // milliseconds let its interrupt reach this core.
     let settle = crate::arch::timer::now() + crate::arch::timer::frequency() / 100;
     while crate::arch::timer::now() < settle {
         sched::yield_now();
     }
-    let mut forged = 0;
-    let mut first = None;
-    for (v, b) in before.iter().enumerate() {
-        let rose = device_vector_arrivals(v as u8) - b;
-        if rose != 0 && msi_vector_requester(v as u8) != Some(requester) {
-            forged += rose;
-            first.get_or_insert(v);
-        }
-    }
+    let owns = |v: usize| msi_vector_requester(v as u8) == Some(requester);
+    let rose = |v: usize| device_vector_arrivals(v as u8) - before[v];
+    let own: usize = (0..256).filter(|&v| owns(v)).map(rose).sum();
+    let forged: usize = (0..256).filter(|&v| !owns(v)).map(rose).sum();
+    let first = (0..256).find(|&v| !owns(v) && rose(v) != 0);
     while crate::iommu::take_fault().is_some() {}
     the_direct_driver_gives_its_line_back(line);
+    if !(0..256).any(owns) {
+        crate::testing::skip!("the disk has no message vector of its own, so its messages are unowned");
+    }
+    assert_eq!(
+        (aimed, completed, succeeded),
+        (260, 260, 260),
+        "the attacker did not complete a good read for every handle, so not every message was written",
+    );
     let guest = crate::arch::isa::get().under_hypervisor;
+    if own == 0 {
+        if crate::arch::amd_vi::is_active() {
+            crate::println!(
+                "    unproven: no message reached the disk's own vectors; on AMD-Vi the data word \
+                 picks the entry, and this guest's model delivers no message a device writes to the \
+                 window (nifeos/record:notes/iommu/interrupt-remapping.md)"
+            );
+            return;
+        }
+        panic!(
+            "the message the sweep aimed at the disk's own entry never arrived, so the window \
+             delivers nothing and the sweep proves nothing"
+        );
+    }
     if guest && forged != 0 {
+        for v in (0..256).filter(|&v| !owns(v) && rose(v) != 0) {
+            crate::println!(
+                "    vector {v:#x}, handed to {:?}, took {}",
+                msi_vector_requester(v as u8),
+                rose(v)
+            );
+        }
         crate::println!(
-            "    this guest's IOMMU model delivered {forged} of the disk's messages to other \
-             requesters' vectors: it does not check the requester id of a DMA write to the \
-             message window; bare metal does (nifeos/record:notes/iommu/interrupt-remapping.md)"
+            "    this guest's IOMMU model delivered at least {forged} of the disk's messages to \
+             vectors it does not own, and {own} to its own: it does not check the requester id of a DMA write to the \
+             message window (nifeos/record:notes/iommu/interrupt-remapping.md)"
         );
         return;
     }
     assert_eq!(
         forged,
         0,
-        "the disk ({requester:#06x}) raised {forged} message(s) on vectors other requesters own, \
-         the first on {:#x}: interrupt remapping does not confine a direct driver's DMA",
+        "the disk ({requester:#06x}) raised {forged} message(s) on vectors it does not own, the \
+         first on {:#x}: interrupt remapping does not confine a direct driver's DMA",
         first.unwrap_or(0),
     );
 }

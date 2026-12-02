@@ -301,7 +301,8 @@ pub fn msi_messages(intid: u32) -> usize {
 static DEVICE_VECTOR_ARRIVALS: [AtomicUsize; 256] = [const { AtomicUsize::new(0) }; 256];
 
 /// How many messages have arrived on `vector` since boot, routed or not, if it is a vector of a
-/// device band; 0 for any other. System tests only.
+/// device band; 0 for any other, and always 0 below 32, where the exception vectors are and no
+/// message is counted. System tests only.
 ///
 /// Name: provisional, minted 2026-12-02 (UTC) by lane/1068-x86-64-message-window-by-dma.
 #[cfg(any(test, feature = "system_tests"))]
@@ -310,10 +311,13 @@ pub fn device_vector_arrivals(vector: u8) -> usize {
 }
 
 /// Count one arrival on `vector` in [`DEVICE_VECTOR_ARRIVALS`]; nothing outside the system tests.
+///
+/// Name: provisional, minted 2026-12-02 (UTC) by lane/1068-x86-64-message-window-by-dma.
 #[inline(always)]
-fn count_device_vector_arrival(_vector: u64) {
+#[cfg_attr(not(any(test, feature = "system_tests")), allow(unused_variables))]
+fn count_device_vector_arrival(vector: u64) {
     #[cfg(any(test, feature = "system_tests"))]
-    if let Some(count) = DEVICE_VECTOR_ARRIVALS.get(_vector as usize) {
+    if let Some(count) = DEVICE_VECTOR_ARRIVALS.get(vector as usize) {
         count.fetch_add(1, Ordering::Relaxed);
     }
 }
