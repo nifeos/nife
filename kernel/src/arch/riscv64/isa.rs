@@ -73,9 +73,11 @@ pub fn initialize(dtb_ptr: usize) {
     probe_thead();
 }
 
-/// T-Head's JEDEC vendor id, as `mvendorid` reports it (Linux's `THEAD_VENDOR_ID`).
+/// T-Head's JEDEC vendor id, as `mvendorid` reports it: 0x5B7 in T-Head's `XTheadSxStatus`
+/// specification, and OpenBSD's `CPU_VENDOR_THEAD` in riscv64 `pmap.c`.
 const THEAD_VENDOR_ID: usize = 0x5b7;
-/// `th.sxstatus.MAEE`: the hart reads memory types from PTE bits 63:59.
+/// `th.sxstatus.MAEE`, bit 21 (T-Head's `XTheadMae` specification, "Availability"): the hart reads
+/// memory types from PTE bits 63:60.
 const TH_SXSTATUS_MAEE: u64 = 1 << 21;
 
 /// What [`probe_thead`] found: `0` before it ran, then [`NOT_THEAD`], [`THEAD`] or

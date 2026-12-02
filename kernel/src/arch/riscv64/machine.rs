@@ -13,8 +13,9 @@
 #[cfg(not(feature = "board_th1520"))]
 pub(crate) const CONSOLE_UART_PHYS: u64 = 0x1000_0000;
 /// The T-Head TH1520's UART0 (Scaleway's EM-RV1, the Lichee Pi 4A). 40 bits up, past what a
-/// `pa + KERNEL_VA_BASE` direct map can name, so it is reached through `mmu`'s device window. From
-/// Linux's `th1520.dtsi` (`serial@ffe7014000`); not yet read off the machine's own tree.
+/// `pa + KERNEL_VA_BASE` direct map can name, so it is reached through `mmu`'s device window. The
+/// address is the board device tree's `serial@ffe7014000`; no BSD driver or public TH1520 manual
+/// was found to confirm it, and it is not yet read off the machine's own tree.
 #[cfg(feature = "board_th1520")]
 pub(crate) const CONSOLE_UART_PHYS: u64 = 0xff_e701_4000;
 
