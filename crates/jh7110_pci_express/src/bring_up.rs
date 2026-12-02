@@ -360,7 +360,8 @@ fn program_windows(registers: &mut dyn Registers, port: &Port) -> Result<u32, Fa
 
 /// Inbound entry 0 opened over the first 2^38 bytes of bus addresses, so a device's direct memory
 /// access reaches memory: the size set in what the entry holds, then source address 0. NetBSD's
-/// `jh7110_pcie_atr_init` and FreeBSD's `jh7110_pcie_set_atr` both do this, in this order.
+/// `jh7110_pcie_atr_init` and FreeBSD's `jh7110_pcie_set_atr` both do this, in this order. Neither clears the old size or sets
+/// the entry's enable bit, so both rely on reset or earlier firmware leaving the entry enabled.
 fn open_inbound_window(registers: &mut dyn Registers) {
     let source = registers.read(Block::Bridge, bridge::INBOUND_SOURCE_LOW);
     registers.write(

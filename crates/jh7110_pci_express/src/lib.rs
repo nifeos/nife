@@ -11,9 +11,12 @@
 //! reads a device tree or touches memory: the caller supplies a [`Registers`] implementation over
 //! the five windows a bring-up writes.
 //!
-//! Three BSDs drive this controller, and every offset, bit and step here that they cover agrees
-//! with them:
-//! OpenBSD's `sys/arch/riscv64/dev/stfpcie.c` (revision 1.4), `stfpciephy.c` (revision 1.2) and
+//! Three BSDs drive this controller, and every offset and bit here that they cover agrees with
+//! them. Where they differ in a value or a step, the code follows one of them: a window's size
+//! field is its base-2 logarithm less one (FreeBSD, and `PolarFire`), where OpenBSD and NetBSD's
+//! memory windows write one more; the identification word keeps its revision, which OpenBSD
+//! overwrites; and the outbound windows come after `PERST#` is released, where OpenBSD programs
+//! them before. The three are OpenBSD's `sys/arch/riscv64/dev/stfpcie.c` (revision 1.4), `stfpciephy.c` (revision 1.2) and
 //! `stfpinctrl.c` (revision 1.4); NetBSD's `sys/arch/riscv/starfive/jh7110_pcie.c` (revision 1.3)
 //! and `jh7110_pciephy.c` (revision 1.3); and FreeBSD's `sys/riscv/starfive/jh7110_pcie.c` (commit
 //! `c0771d8c78b4`). Microchip's `PolarFire` system-on-chip bare-metal library (`pf_pcie_regs.h` and

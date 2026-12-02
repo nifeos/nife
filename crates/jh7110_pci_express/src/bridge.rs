@@ -1,7 +1,8 @@
 //! **The `PLDA` `XpressRICH` bridge**: the registers in the controller's `apb` window, and the
 //! address translation (ATR) table that maps the processor's windows onto PCI Express addresses.
 //!
-//! Every offset and bit agrees with the three BSD drivers for this controller: OpenBSD's
+//! Every offset and bit agrees with the three BSD drivers for this controller, though not every
+//! value written (the crate's header lists where they differ): OpenBSD's
 //! `sys/arch/riscv64/dev/stfpcie.c` (revision 1.4), NetBSD's
 //! `sys/arch/riscv/starfive/jh7110_pcie.c` (revision 1.3) and FreeBSD's
 //! `sys/riscv/starfive/jh7110_pcie.c` (commit `c0771d8c78b4`). Where they leave a field's meaning
