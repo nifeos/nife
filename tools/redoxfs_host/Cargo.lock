@@ -209,7 +209,6 @@ source = "git+https://github.com/partsfoundry/file_system_contract?rev=aaafd1ed4
 [[package]]
 name = "file_system_fixture"
 version = "0.1.0"
-source = "git+https://github.com/partsfoundry/file_system_contract?rev=aaafd1ed4a134c7d1130ccf75aa83280d0c1ac6b#aaafd1ed4a134c7d1130ccf75aa83280d0c1ac6b"
 dependencies = [
  "file_system_contract",
 ]
@@ -384,7 +383,7 @@ dependencies = [
 [[package]]
 name = "moho_abi"
 version = "0.1.0-pre.1"
-source = "git+https://github.com/nifeos/moho_abi?rev=44998efbfbc189fc563196a497d6d974260a2f9a#44998efbfbc189fc563196a497d6d974260a2f9a"
+source = "git+https://github.com/nifeos/moho_abi?rev=141fe265905bda91217169353f8e3249dffef609#141fe265905bda91217169353f8e3249dffef609"
 
 [[package]]
 name = "moho_partition_types"

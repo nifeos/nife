@@ -54,7 +54,7 @@ static TICK_SAMPLES: [TickSamples; cpu::MAXIMUM_CPUS] = [NO_TICK_SAMPLES; cpu::M
 /// there, and many places is a thread making slow progress. System tests only: the fuzz drivers'
 /// budgets are the reader, and every other build keeps the tick as it was.
 ///
-/// Context: interrupt context, from the timer interrupt, on the owning core only.
+/// Runs in interrupt context, from the timer interrupt, on the owning core only.
 ///
 /// Name: provisional, minted 2026-11-11 (UTC) by lane fuzz-budget-waits.
 #[cfg(feature = "system_tests")]
@@ -102,7 +102,7 @@ pub(super) fn dump_tick_samples(c: usize) {
 /// `script/fastpath-footprint` counts flat, so inlined bytes here would be charged to every
 /// system call (nifeos/record:notes/benchmarks/fastpath-footprint-gate.md).
 ///
-/// Context: interrupt context, from the timer interrupt. Takes `IPC_TABLES` only when a timer is
+/// Runs in interrupt context, from the timer interrupt. Takes `IPC_TABLES` only when a timer is
 /// due.
 #[inline(never)]
 pub fn on_tick() {

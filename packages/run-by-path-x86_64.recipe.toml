@@ -1,0 +1,16 @@
+# run-by-path, as an x86_64 package. The same package as `run-by-path.recipe`, which says why it
+# exists.
+
+name = "run-by-path"
+version = "0.1.0"
+architecture = "x86_64"
+
+[[member]]
+program = "unreachable_network_witness"
+
+[[member]]
+program = "least_authority_demo"
+
+[[member]]
+name = "run-by-path.license"
+file = "LICENSE-MIT"

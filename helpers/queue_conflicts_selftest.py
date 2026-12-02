@@ -11,6 +11,7 @@ the merge removed checks nothing, which is the failure the first draft of this f
 had if it only asserted exit codes of fixtures chosen not to conflict.
 """
 
+import atexit
 import contextlib
 import io
 import json
@@ -210,6 +211,166 @@ def test_falsified(mod):
         raise SystemExit("queue_conflicts selftest: passes with merge-tree replaced by a no-op")
     finally:
         mod.merge_tree = real
+
+
+def test_repository_follows_the_checkout(mod):
+    """No --repo: GH_REPO, else origin, names the repository; a fixed default read another repository's
+    pull request of the same number (nifeos/record#297 as nife's merged #297) and the check stood down."""
+    saved = os.environ.get("GH_REPO")
+    real_run, real_gh = mod.subprocess.run, mod.gh_json
+
+    def fake_run(origin):
+        def run(cmd, **kw):
+            if cmd[:3] == ["git", "remote", "get-url"]:
+                return subprocess.CompletedProcess(cmd, 0 if origin else 2, (origin or "") + "\n", "")
+            return real_run(cmd, **kw)
+        return run
+    try:
+        os.environ["GH_REPO"] = "nifeos/record"
+        assert mod.default_repo() == "nifeos/record"
+        del os.environ["GH_REPO"]
+        for url, want in [("git@github.com:nifeos/record.git", "nifeos/record"),
+                          ("ssh://git@github.com/nifeos/record", "nifeos/record"),
+                          ("https://github.com/nifeos/record.git", "nifeos/record"),
+                          ("https://x@github.com/a/b/", "a/b"), ("/srv/git/x.git", None), (None, None)]:
+            mod.subprocess.run = fake_run(url)
+            assert mod.default_repo() == want, (url, mod.default_repo())
+        # main() hands gh the repository it found, and refuses when it finds none.
+        seen = []
+        mod.gh_json = lambda a: (seen.append(a), {"number": 297, "headRefOid": "x", "state": "MERGED",
+                                                   "isDraft": False})[1]
+        mod.subprocess.run = fake_run("git@github.com:nifeos/record.git")
+        with contextlib.redirect_stderr(io.StringIO()):
+            assert mod.main(["check", "--pr", "297"]) == 2
+        assert seen and seen[0][:4] == ["pr", "view", "-R", "nifeos/record"], seen
+        seen.clear()
+        with contextlib.redirect_stderr(io.StringIO()):
+            mod.main(["check"])
+        assert seen and seen[0][:3] == ["pr", "view", "--json"], seen  # no number: no -R
+        os.environ["GH_REPO"] = "github.com/nifeos/nife"  # host-qualified: ignored, origin used
+        assert mod.default_repo() == "nifeos/record"
+        del os.environ["GH_REPO"]
+        mod.subprocess.run = fake_run(None)
+        with contextlib.redirect_stderr(io.StringIO()):
+            assert mod.main(["check", "--advisory"]) == 0
+        err = io.StringIO()
+        with contextlib.redirect_stderr(err):
+            assert mod.main(["check", "--pr", "297"]) == 2
+        assert "could not tell which GitHub repository" in err.getvalue()
+    finally:
+        mod.subprocess.run, mod.gh_json = real_run, real_gh
+        if saved is None:
+            os.environ.pop("GH_REPO", None)
+        else:
+            os.environ["GH_REPO"] = saved
+
+
+def test_repository_follows_remote_and_repo_dir(mod):
+    """--remote and --repo-dir pick the URL default_repo reads, as cmd_check does for the objects (it reads the URL the same way);
+    a remote that is itself a URL is parsed, and `repository` prints the answer helpers/arm.sh uses."""
+    saved = os.environ.pop("GH_REPO", None)
+    real_run = mod.subprocess.run
+    urls = {("origin", None): "git@github.com:nifeos/nife.git",
+            ("upstream", None): "https://github.com/partsfoundry/rsext4",
+            ("origin", "/elsewhere/.git"): "ssh://git@github.com/nifeos/record.git"}
+    calls = []
+
+    def run(cmd, **kw):
+        if cmd[0] == "git" and cmd[-3:-1] == ["remote", "get-url"]:
+            calls.append(cmd)
+            where = cmd[2] if cmd[1] == "-C" else None
+            url = urls.get((cmd[-1], where))
+            return subprocess.CompletedProcess(cmd, 0 if url else 2, (url or "") + "\n", "")
+        return real_run(cmd, **kw)
+    mod.subprocess.run = run
+    try:
+        assert mod.default_repo() == "nifeos/nife"
+        assert mod.default_repo("upstream") == "partsfoundry/rsext4"
+        assert mod.default_repo("origin", "/elsewhere/.git") == "nifeos/record"
+        assert mod.default_repo("nowhere") is None
+        d = os.path.dirname(os.path.abspath(__file__))
+        assert mod.default_repo(d) == "nifeos/nife"  # a path that exists names heads, not the repository
+        assert mod.default_repo("https://gitlab.com/a/b") is None and mod.default_repo("origin/main") is None
+        urls[("mirror", None)] = d  # a named remote whose URL is a local path
+        assert mod.default_repo("mirror") == "nifeos/nife"
+        os.environ["GH_REPO"] = "x/y"
+        assert mod.default_repo("https://github.com/a/b") == "a/b"  # an explicit URL beats the environment
+        assert mod.default_repo() == "x/y"
+        del os.environ["GH_REPO"]
+        calls.clear()
+        assert mod.default_repo("https://github.com/a/b.git") == "a/b" and not calls  # a URL needs no git
+        out = io.StringIO()
+        with contextlib.redirect_stdout(out):
+            assert mod.main(["repository", "--remote", "upstream"]) == 0
+        assert out.getvalue() == "partsfoundry/rsext4\n", out.getvalue()
+        out = io.StringIO()
+        with contextlib.redirect_stdout(out):
+            assert mod.main(["repository", "--repo-dir", "/elsewhere/.git"]) == 0
+        assert out.getvalue() == "nifeos/record\n"
+        assert mod.main(["repository", "--remote", "nowhere"]) == 2
+    finally:
+        mod.subprocess.run = real_run
+        if saved is not None:
+            os.environ["GH_REPO"] = saved
+
+
+def test_remote_url_forms(mod):
+    for url, want in [("git@github.com:a/b.git", "a/b"), ("git@github.com:a/b", "a/b"),
+                      ("ssh://git@github.com/a/b.git", "a/b"), ("https://github.com/a/b", "a/b"),
+                      ("https://github.com/a/b.git/", "a/b"), ("https://tok@github.com/a/b.git", "a/b"),
+                      ("http://github.com/a/b", "a/b"), ("git@github.com:a/b c", None), ("https://github.com/a/b?x", None), ("git@gitlab.com:a/b.git", None),
+                      ("https://github.com/a", None), ("/srv/git/a.git", None), ("", None), (None, None)]:
+        assert mod.parse_remote_url(url) == want, (url, mod.parse_remote_url(url))
+
+
+def test_target_url_follows_the_named_repository(mod):
+    """`--repo` naming another repository than the checkout's fetches from that repository's URL."""
+    cases = (("git@github.com:nifeos/nife.git", "nifeos/basalt", "git@github.com:nifeos/basalt.git"),
+             ("https://github.com/nifeos/nife.git", "partsfoundry/rsext4", "https://github.com/partsfoundry/rsext4.git"),
+             ("https://tok@github.com/nifeos/nife/", "nifeos/basalt", "https://tok@github.com/nifeos/basalt/"),
+             ("ssh://git@github.com/nifeos/nife", "nifeos/basalt", "ssh://git@github.com/nifeos/basalt"),
+             ("git@github.com:nifeos/nife.git", "NifeOS/Nife", "git@github.com:nifeos/nife.git"),
+             ("/srv/git/x.git", "nifeos/basalt", "/srv/git/x.git"))
+    for url, repo, want in cases:
+        assert mod.target_url(url, repo) == want, (url, repo, mod.target_url(url, repo))
+
+
+def test_check_fetches_from_the_named_repository(mod):
+    """cmd_check fetches the heads of `--repo` from that repository's URL, not the checkout's origin."""
+    seen = []
+    real_scratch, real_url = mod.scratch_repo, mod.remote_url
+    mod.remote_url = lambda remote, repo_dir=None: "git@github.com:nifeos/nife.git"
+    def fake_scratch(source, remote, main_ref, shas):
+        seen.append(remote)
+        raise RuntimeError("stop here")
+    mod.scratch_repo = fake_scratch
+    try:
+        err = io.StringIO()
+        with contextlib.redirect_stderr(err), contextlib.redirect_stdout(io.StringIO()):
+            mod.main(["check", "--pr", "7", "--head", "a" * 40, "--repo", "nifeos/basalt",
+                      "--entries-json", _empty_entries()])
+    finally:
+        mod.scratch_repo, mod.remote_url = real_scratch, real_url
+    assert seen == ["git@github.com:nifeos/basalt.git"], seen
+
+
+def _empty_entries():
+    fh = tempfile.NamedTemporaryFile("w", suffix=".json", delete=False)
+    fh.write('{"data": {"repository": {"mergeQueue": null}}}')
+    fh.close()
+    atexit.register(os.unlink, fh.name)
+    return fh.name
+
+
+def test_repo_dir_without_pr_refuses(mod):
+    """--repo-dir with no --pr would pair that checkout's objects with the current branch's pull request."""
+    for extra, want in ((["--advisory"], 0), ([], 2)):
+        out, err = io.StringIO(), io.StringIO()
+        with contextlib.redirect_stdout(out), contextlib.redirect_stderr(err):
+            code = mod.main(["check", "--repo-dir", "/elsewhere/.git", "--repo", "a/b",
+                             "--entries-json", "/nonexistent", *extra])
+        assert code == want, (extra, code)
+        assert "--repo-dir needs --pr" in err.getvalue(), err.getvalue()
 
 
 def run(mod):

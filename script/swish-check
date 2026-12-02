@@ -6,6 +6,15 @@
 #   script/swish-check --release           the optimised build a stick carries (not in CI; x86_64 untried)
 #   script/swish-check --input-race        the input driver holds 200 ms after each drain and Enter
 #                                          follows each line by 50 ms (first boot only; aarch64 in CI)
+#   script/swish-check --arch aarch64 --composed
+#                                          boot the image `cargo xtask base-image aarch64 --test`
+#                                          composed from packages (target/base-image-<arch>/), not
+#                                          the tree's; no probe. Run base-image for that
+#                                          architecture last, in this checkout: the disk's seed
+#                                          reads what it wrote. basalt's composed job and nife's
+#                                          `base-image` row run it
+#                                          (milestone 909 (basalt composes the bootable image
+#                                          from its packages)). Name: provisional.
 #
 # **`--input-race` is the input driver's proof.** Enter lands while the driver holds, the window
 # in which a driver that cleared the PL011's interrupt after draining would strand a byte in the

@@ -49,7 +49,7 @@ pub fn argument_fault(pc: u64, what: u64) -> ! {
 /// by [`deliver_death`], and the thread is marked `Dead`, kept intact until its supervisor reaps
 /// it. Either way it still runs on its own kernel stack, so it only marks state and switches away.
 ///
-/// Context: takes `IPC_TABLES`, and releases it before the final `schedule()`.
+/// Takes `IPC_TABLES`, and releases it before the final `schedule()`.
 pub(super) fn depart(event: u64, pc: u64, addr: u64, whole: bool) -> ! {
     {
         let mut guard = IPC_TABLES.lock();
@@ -99,7 +99,7 @@ pub(super) fn depart(event: u64, pc: u64, addr: u64, whole: bool) -> ! {
 /// (a supervisor restarts by asking)), handed over by [`hand_over_label`] or collected later in
 /// [`collected_without_serving`].
 ///
-/// Context: caller holds `IPC_TABLES`, with the corpse already `Dead` and `msg` in its mailbox.
+/// The caller holds `IPC_TABLES`, with the corpse already `Dead` and `msg` in its mailbox.
 pub(super) fn deliver_death(
     sched: &mut IpcTables,
     corpse: ThreadId,

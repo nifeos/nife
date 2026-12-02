@@ -111,7 +111,7 @@ fn took_a_death(watched: &mut [Watched]) -> Result<bool, Died> {
 /// program faulted, or exited when it was not expected to. An expected exit is consumed and the
 /// wait goes on.
 ///
-/// Context: blocks in `RECEIVE`; the caller must be the only receiver on `report`.
+/// Blocks in `RECEIVE`; the caller must be the only receiver on `report`.
 ///
 /// Name: provisional, minted 2026-11-29 (UTC) by lane/bench-relay-dead-program.
 pub fn receive(report: RendezvousId, watched: &mut [Watched]) -> Result<[u64; 5], Died> {
@@ -128,7 +128,7 @@ pub fn receive(report: RendezvousId, watched: &mut [Watched]) -> Result<[u64; 5]
 /// hides; an exit is what is expected. A message that is not a death (a late byte from a program
 /// that has already sent its end of stream) is dropped.
 ///
-/// Context: blocks in `RECEIVE` until each watched program has exited; the caller must be the only
+/// Blocks in `RECEIVE` until each watched program has exited; the caller must be the only
 /// receiver on `report`.
 ///
 /// Name: provisional, minted 2026-11-29 (UTC) by lane/bench-relay-dead-program.

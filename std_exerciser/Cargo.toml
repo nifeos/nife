@@ -34,7 +34,7 @@ publish = false
 # no other dependency here already brings into scope. `moho_abi` must be the main
 # lock's commit, the one `std`'s copy is built from.
 interfaces_note = { version = "0.1.0", git = "https://github.com/partsfoundry/interfaces_note", rev = "62570094367baa0b2daccdd3ddcdc91b03b93b01" }
-moho_abi = { version = "0.1.0-pre.1", git = "https://github.com/nifeos/moho_abi", rev = "44998efbfbc189fc563196a497d6d974260a2f9a" }
+moho_abi = { version = "0.1.0-pre.1", git = "https://github.com/nifeos/moho_abi", rev = "141fe265905bda91217169353f8e3249dffef609" }
 program_argument_contract = { version = "0.1.0", git = "https://github.com/partsfoundry/program_argument_contract", rev = "b097970b8650ca8a370018f18ce533c1f22db3e4" }
 
 # Delivers `link.ld` (the image layout every program links with), through its build script. Linked
@@ -42,7 +42,7 @@ program_argument_contract = { version = "0.1.0", git = "https://github.com/parts
 user_mode_runtime = { version = "0.1.0", path = "../crates/user_mode_runtime" }
 
 file_system_contract = { version = "0.1.0", git = "https://github.com/partsfoundry/file_system_contract", rev = "aaafd1ed4a134c7d1130ccf75aa83280d0c1ac6b" }
-file_system_fixture = { version = "0.1.0", git = "https://github.com/partsfoundry/file_system_contract", rev = "aaafd1ed4a134c7d1130ccf75aa83280d0c1ac6b" }
+file_system_fixture = { version = "0.1.0", path = "../crates/file_system_fixture" }
 
 # The socket contract's shared fixture (milestone 64's inbound half): the port the runners forward
 # a host port to, the port no test grants, and the two strings the gate trades. Same reasoning as

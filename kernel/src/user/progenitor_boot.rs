@@ -212,8 +212,8 @@ fn progenitor_address_space(
     let content: u64 = elf
         .segments()
         .map(|seg| {
-            let (s, e) = seg.page_range(FRAME_PAGE_BYTES);
-            (e - s) / FRAME_BYTES
+            let pages = seg.page_range(FRAME_PAGE_BYTES);
+            (pages.end - pages.start) / FRAME_BYTES
         })
         .sum::<u64>()
         + 1

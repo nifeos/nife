@@ -1,371 +1,263 @@
-/* Seeded from relibc (MIT, vendor/relibc/LICENSE) at 893a3b9133ac, 2026-10-10 (UTC), for milestone 835 (vendor/README.md). */
-/* Copyright (C) 2008-2018 Free Software Foundation, Inc.
-
-This file is part of GCC.
-
-GCC is free software; you can redistribute it and/or modify
-it under the terms of the GNU General Public License as published by
-the Free Software Foundation; either version 3, or (at your option)
-any later version.
-
-GCC is distributed in the hope that it will be useful,
-but WITHOUT ANY WARRANTY; without even the implied warranty of
-MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.  See the
-GNU General Public License for more details.
-
-Under Section 7 of GPL version 3, you are granted additional
-permissions described in the GCC Runtime Library Exception, version
-3.1, as published by the Free Software Foundation.
-
-You should have received a copy of the GNU General Public License and
-a copy of the GCC Runtime Library Exception along with this program;
-see the files COPYING3 and COPYING.RUNTIME respectively.  If not, see
-<http://www.gnu.org/licenses/>.  */
+/* Adapted from OpenBSD sys/sys/stdint.h 1.11 (ISC, below; openbsd/src bf198cc6eba0) for nife's C library, replacing the header relibc ships (vendor/README.md). */
+/*	$OpenBSD: stdint.h,v 1.11 2019/01/25 00:19:26 millert Exp $	*/
 
 /*
- * ISO C Standard:  7.18  Integer types  <stdint.h>
+ * Copyright (c) 1997, 2005 Todd C. Miller <millert@openbsd.org>
+ *
+ * Permission to use, copy, modify, and distribute this software for any
+ * purpose with or without fee is hereby granted, provided that the above
+ * copyright notice and this permission notice appear in all copies.
+ *
+ * THE SOFTWARE IS PROVIDED "AS IS" AND THE AUTHOR DISCLAIMS ALL WARRANTIES
+ * WITH REGARD TO THIS SOFTWARE INCLUDING ALL IMPLIED WARRANTIES OF
+ * MERCHANTABILITY AND FITNESS. IN NO EVENT SHALL THE AUTHOR BE LIABLE FOR
+ * ANY SPECIAL, DIRECT, INDIRECT, OR CONSEQUENTIAL DAMAGES OR ANY DAMAGES
+ * WHATSOEVER RESULTING FROM LOSS OF USE, DATA OR PROFITS, WHETHER IN AN
+ * ACTION OF CONTRACT, NEGLIGENCE OR OTHER TORTIOUS ACTION, ARISING OUT OF
+ * OR IN CONNECTION WITH THE USE OR PERFORMANCE OF THIS SOFTWARE.
+ */
+
+/*
+ * nife: OpenBSD takes each type and each machine-dependent limit from its
+ * <machine/_types.h>. nife's C library has no such header: its one compiler,
+ * clang, predefines the same facts for every target (__INT64_TYPE__,
+ * __INT_FAST16_MAX__, __WCHAR_MAX__ and the rest), and the Rust side agrees
+ * with clang on them because both follow the target's ABI. So where OpenBSD
+ * names a __int64_t or an __INT_FAST16_MAX, this header names the compiler's
+ * macro. The fixed limits of the 8-, 16- and 32-bit types are OpenBSD's own.
+ * The 64-bit limits and the constant macros come from the compiler too,
+ * because on an LP64 target int64_t is long, and OpenBSD's LL suffix would give
+ * INT64_MAX and INT64_C() the type long long. The section numbers are those of
+ * C99 (7.18), as OpenBSD's are; C11 and C17 number the header 7.20.
  */
 
 #ifndef _STDINT_H
 #define _STDINT_H
 
-/* 7.8.1.1 Exact-width integer types */
+/* 7.18.1.1 Exact-width integer types (also in sys/types.h) */
+typedef	__INT8_TYPE__		int8_t;
+typedef	__UINT8_TYPE__		uint8_t;
+typedef	__INT16_TYPE__		int16_t;
+typedef	__UINT16_TYPE__		uint16_t;
+typedef	__INT32_TYPE__		int32_t;
+/* nife: relibc's split header, which other headers include alone. */
+#include <bits/uint32-t.h>
+typedef	__INT64_TYPE__		int64_t;
+typedef	__UINT64_TYPE__		uint64_t;
 
-#ifdef __INT8_TYPE__
-typedef __INT8_TYPE__ int8_t;
-#endif
-#ifdef __INT16_TYPE__
-typedef __INT16_TYPE__ int16_t;
-#endif
-#ifdef __INT32_TYPE__
-typedef __INT32_TYPE__ int32_t;
-#endif
-#ifdef __INT64_TYPE__
-typedef __INT64_TYPE__ int64_t;
-#endif
-#ifdef __UINT8_TYPE__
-typedef __UINT8_TYPE__ uint8_t;
-typedef __UINT8_TYPE__ u_int8_t;
-#endif
-#ifdef __UINT16_TYPE__
-typedef __UINT16_TYPE__ uint16_t;
-typedef __UINT16_TYPE__ u_int16_t;
-#endif
-#include <bits/uint32-t.h> // for uint32_t
-#ifdef __UINT64_TYPE__
-typedef __UINT64_TYPE__ uint64_t;
-typedef __UINT64_TYPE__ u_int64_t;
-// Required by openlibm
-typedef __UINT64_TYPE__ __uint64_t;
-#endif
+/* nife: the BSD spellings relibc's code and openlibm use. */
+typedef	__UINT8_TYPE__		u_int8_t;
+typedef	__UINT16_TYPE__		u_int16_t;
+typedef	__UINT64_TYPE__		u_int64_t;
+typedef	__UINT64_TYPE__		__uint64_t;
 
-/* 7.8.1.2 Minimum-width integer types */
+/* 7.18.1.2 Minimum-width integer types */
+typedef	__INT_LEAST8_TYPE__	int_least8_t;
+typedef	__UINT_LEAST8_TYPE__	uint_least8_t;
+typedef	__INT_LEAST16_TYPE__	int_least16_t;
+typedef	__UINT_LEAST16_TYPE__	uint_least16_t;
+typedef	__INT_LEAST32_TYPE__	int_least32_t;
+typedef	__UINT_LEAST32_TYPE__	uint_least32_t;
+typedef	__INT_LEAST64_TYPE__	int_least64_t;
+typedef	__UINT_LEAST64_TYPE__	uint_least64_t;
 
-typedef __INT_LEAST8_TYPE__ int_least8_t;
-typedef __INT_LEAST16_TYPE__ int_least16_t;
-typedef __INT_LEAST32_TYPE__ int_least32_t;
-typedef __INT_LEAST64_TYPE__ int_least64_t;
-typedef __UINT_LEAST8_TYPE__ uint_least8_t;
-typedef __UINT_LEAST16_TYPE__ uint_least16_t;
-typedef __UINT_LEAST32_TYPE__ uint_least32_t;
-typedef __UINT_LEAST64_TYPE__ uint_least64_t;
+/* 7.18.1.3 Fastest minimum-width integer types */
+typedef	__INT_FAST8_TYPE__	int_fast8_t;
+typedef	__UINT_FAST8_TYPE__	uint_fast8_t;
+typedef	__INT_FAST16_TYPE__	int_fast16_t;
+typedef	__UINT_FAST16_TYPE__	uint_fast16_t;
+typedef	__INT_FAST32_TYPE__	int_fast32_t;
+typedef	__UINT_FAST32_TYPE__	uint_fast32_t;
+typedef	__INT_FAST64_TYPE__	int_fast64_t;
+typedef	__UINT_FAST64_TYPE__	uint_fast64_t;
 
-/* 7.8.1.3 Fastest minimum-width integer types */
+/* 7.18.1.4 Integer types capable of holding object pointers */
+/* nife: relibc's split header, which other headers include alone. */
+#include <bits/intptr-t.h>
+typedef	__UINTPTR_TYPE__	uintptr_t;
 
-typedef __INT_FAST8_TYPE__ int_fast8_t;
-typedef __INT_FAST16_TYPE__ int_fast16_t;
-typedef __INT_FAST32_TYPE__ int_fast32_t;
-typedef __INT_FAST64_TYPE__ int_fast64_t;
-typedef __UINT_FAST8_TYPE__ uint_fast8_t;
-typedef __UINT_FAST16_TYPE__ uint_fast16_t;
-typedef __UINT_FAST32_TYPE__ uint_fast32_t;
-typedef __UINT_FAST64_TYPE__ uint_fast64_t;
+/* 7.18.1.5 Greatest-width integer types */
+typedef	__INTMAX_TYPE__		intmax_t;
+typedef	__UINTMAX_TYPE__	uintmax_t;
 
-/* 7.8.1.4 Integer types capable of holding object pointers */
+/*
+ * 7.18.2 Limits of specified-width integer types.
+ *
+ * The following object-like macros specify the minimum and maximum limits
+ * of integer types corresponding to the typedef names defined above.
+ */
 
-#include <bits/intptr-t.h> // for intptr_t
-#ifdef __UINTPTR_TYPE__
-typedef __UINTPTR_TYPE__ uintptr_t;
-#endif
+/* 7.18.2.1 Limits of exact-width integer types */
+#define	INT8_MIN		(-0x7f - 1)
+#define	INT16_MIN		(-0x7fff - 1)
+#define	INT32_MIN		(-0x7fffffff - 1)
+#define	INT64_MIN		(-INT64_MAX - 1)
 
-/* 7.8.1.5 Greatest-width integer types */
+#define	INT8_MAX		0x7f
+#define	INT16_MAX		0x7fff
+#define	INT32_MAX		0x7fffffff
+#define	INT64_MAX		__INT64_MAX__
 
-typedef __INTMAX_TYPE__ intmax_t;
-typedef __UINTMAX_TYPE__ uintmax_t;
+#define	UINT8_MAX		0xff
+#define	UINT16_MAX		0xffff
+#define	UINT32_MAX		0xffffffffU
+#define	UINT64_MAX		__UINT64_MAX__
 
-#if (!defined __cplusplus || __cplusplus >= 201103L \
-     || defined __STDC_LIMIT_MACROS)
+/* 7.18.2.2 Limits of minimum-width integer types */
+#define	INT_LEAST8_MIN		INT8_MIN
+#define	INT_LEAST16_MIN		INT16_MIN
+#define	INT_LEAST32_MIN		INT32_MIN
+#define	INT_LEAST64_MIN		INT64_MIN
 
-/* 7.18.2 Limits of specified-width integer types */
+#define	INT_LEAST8_MAX		INT8_MAX
+#define	INT_LEAST16_MAX		INT16_MAX
+#define	INT_LEAST32_MAX		INT32_MAX
+#define	INT_LEAST64_MAX		INT64_MAX
 
-#ifdef __INT8_MAX__
-# undef INT8_MAX
-# define INT8_MAX __INT8_MAX__
-# undef INT8_MIN
-# define INT8_MIN (-INT8_MAX - 1)
-#endif
-#ifdef __UINT8_MAX__
-# undef UINT8_MAX
-# define UINT8_MAX __UINT8_MAX__
-#endif
-#ifdef __INT16_MAX__
-# undef INT16_MAX
-# define INT16_MAX __INT16_MAX__
-# undef INT16_MIN
-# define INT16_MIN (-INT16_MAX - 1)
-#endif
-#ifdef __UINT16_MAX__
-# undef UINT16_MAX
-# define UINT16_MAX __UINT16_MAX__
-#endif
-#ifdef __INT32_MAX__
-# undef INT32_MAX
-# define INT32_MAX __INT32_MAX__
-# undef INT32_MIN
-# define INT32_MIN (-INT32_MAX - 1)
-#endif
-#ifdef __UINT32_MAX__
-# undef UINT32_MAX
-# define UINT32_MAX __UINT32_MAX__
-#endif
-#ifdef __INT64_MAX__
-# undef INT64_MAX
-# define INT64_MAX __INT64_MAX__
-# undef INT64_MIN
-# define INT64_MIN (-INT64_MAX - 1)
-#endif
-#ifdef __UINT64_MAX__
-# undef UINT64_MAX
-# define UINT64_MAX __UINT64_MAX__
-#endif
+#define	UINT_LEAST8_MAX		UINT8_MAX
+#define	UINT_LEAST16_MAX	UINT16_MAX
+#define	UINT_LEAST32_MAX	UINT32_MAX
+#define	UINT_LEAST64_MAX	UINT64_MAX
 
-#undef INT_LEAST8_MAX
-#define INT_LEAST8_MAX __INT_LEAST8_MAX__
-#undef INT_LEAST8_MIN
-#define INT_LEAST8_MIN (-INT_LEAST8_MAX - 1)
-#undef UINT_LEAST8_MAX
-#define UINT_LEAST8_MAX __UINT_LEAST8_MAX__
-#undef INT_LEAST16_MAX
-#define INT_LEAST16_MAX __INT_LEAST16_MAX__
-#undef INT_LEAST16_MIN
-#define INT_LEAST16_MIN (-INT_LEAST16_MAX - 1)
-#undef UINT_LEAST16_MAX
-#define UINT_LEAST16_MAX __UINT_LEAST16_MAX__
-#undef INT_LEAST32_MAX
-#define INT_LEAST32_MAX __INT_LEAST32_MAX__
-#undef INT_LEAST32_MIN
-#define INT_LEAST32_MIN (-INT_LEAST32_MAX - 1)
-#undef UINT_LEAST32_MAX
-#define UINT_LEAST32_MAX __UINT_LEAST32_MAX__
-#undef INT_LEAST64_MAX
-#define INT_LEAST64_MAX __INT_LEAST64_MAX__
-#undef INT_LEAST64_MIN
-#define INT_LEAST64_MIN (-INT_LEAST64_MAX - 1)
-#undef UINT_LEAST64_MAX
-#define UINT_LEAST64_MAX __UINT_LEAST64_MAX__
+/* 7.18.2.3 Limits of fastest minimum-width integer types */
+#define	INT_FAST8_MIN		(-__INT_FAST8_MAX__ - 1)
+#define	INT_FAST16_MIN		(-__INT_FAST16_MAX__ - 1)
+#define	INT_FAST32_MIN		(-__INT_FAST32_MAX__ - 1)
+#define	INT_FAST64_MIN		(-__INT_FAST64_MAX__ - 1)
 
-#undef INT_FAST8_MAX
-#define INT_FAST8_MAX __INT_FAST8_MAX__
-#undef INT_FAST8_MIN
-#define INT_FAST8_MIN (-INT_FAST8_MAX - 1)
-#undef UINT_FAST8_MAX
-#define UINT_FAST8_MAX __UINT_FAST8_MAX__
-#undef INT_FAST16_MAX
-#define INT_FAST16_MAX __INT_FAST16_MAX__
-#undef INT_FAST16_MIN
-#define INT_FAST16_MIN (-INT_FAST16_MAX - 1)
-#undef UINT_FAST16_MAX
-#define UINT_FAST16_MAX __UINT_FAST16_MAX__
-#undef INT_FAST32_MAX
-#define INT_FAST32_MAX __INT_FAST32_MAX__
-#undef INT_FAST32_MIN
-#define INT_FAST32_MIN (-INT_FAST32_MAX - 1)
-#undef UINT_FAST32_MAX
-#define UINT_FAST32_MAX __UINT_FAST32_MAX__
-#undef INT_FAST64_MAX
-#define INT_FAST64_MAX __INT_FAST64_MAX__
-#undef INT_FAST64_MIN
-#define INT_FAST64_MIN (-INT_FAST64_MAX - 1)
-#undef UINT_FAST64_MAX
-#define UINT_FAST64_MAX __UINT_FAST64_MAX__
+#define	INT_FAST8_MAX		__INT_FAST8_MAX__
+#define	INT_FAST16_MAX		__INT_FAST16_MAX__
+#define	INT_FAST32_MAX		__INT_FAST32_MAX__
+#define	INT_FAST64_MAX		__INT_FAST64_MAX__
 
-#ifdef __INTPTR_MAX__
-# undef INTPTR_MAX
-# define INTPTR_MAX __INTPTR_MAX__
-# undef INTPTR_MIN
-# define INTPTR_MIN (-INTPTR_MAX - 1)
-#endif
-#ifdef __UINTPTR_MAX__
-# undef UINTPTR_MAX
-# define UINTPTR_MAX __UINTPTR_MAX__
+#define	UINT_FAST8_MAX		__UINT_FAST8_MAX__
+#define	UINT_FAST16_MAX		__UINT_FAST16_MAX__
+#define	UINT_FAST32_MAX		__UINT_FAST32_MAX__
+#define	UINT_FAST64_MAX		__UINT_FAST64_MAX__
+
+/* 7.18.2.4 Limits of integer types capable of holding object pointers */
+#define	INTPTR_MIN		(-__INTPTR_MAX__ - 1)
+#define	INTPTR_MAX		__INTPTR_MAX__
+#define	UINTPTR_MAX		__UINTPTR_MAX__
+
+/* 7.18.2.5 Limits of greatest-width integer types */
+#define	INTMAX_MIN		(-__INTMAX_MAX__ - 1)
+#define	INTMAX_MAX		__INTMAX_MAX__
+#define	UINTMAX_MAX		__UINTMAX_MAX__
+
+/*
+ * 7.18.3 Limits of other integer types.
+ *
+ * The following object-like macros specify the minimum and maximum limits
+ * of integer types corresponding to types specified in other standard
+ * header files.
+ */
+
+/* Limits of ptrdiff_t */
+#define	PTRDIFF_MIN		(-__PTRDIFF_MAX__ - 1)
+#define	PTRDIFF_MAX		__PTRDIFF_MAX__
+
+/* Limits of sig_atomic_t (see the note on wchar_t below) */
+#define	SIG_ATOMIC_MIN		(-__SIG_ATOMIC_MAX__ - 1)
+#define	SIG_ATOMIC_MAX		__SIG_ATOMIC_MAX__
+
+/* Limit of size_t */
+#ifndef	SIZE_MAX
+#define	SIZE_MAX		__SIZE_MAX__
 #endif
 
-#undef INTMAX_MAX
-#define INTMAX_MAX __INTMAX_MAX__
-#undef INTMAX_MIN
-#define INTMAX_MIN (-INTMAX_MAX - 1)
-#undef UINTMAX_MAX
-#define UINTMAX_MAX __UINTMAX_MAX__
+/*
+ * nife: clang gives the maximum of these three types and not the minimum,
+ * so the minimum is 0 for an unsigned type and -MAX - 1 for a signed one.
+ * wchar_t is unsigned on aarch64 and wint_t on riscv64.
+ */
 
-/* 7.18.3 Limits of other integer types */
-
-#undef PTRDIFF_MAX
-#define PTRDIFF_MAX __PTRDIFF_MAX__
-#undef PTRDIFF_MIN
-#define PTRDIFF_MIN (-PTRDIFF_MAX - 1)
-
-#undef SIG_ATOMIC_MAX
-#define SIG_ATOMIC_MAX __SIG_ATOMIC_MAX__
-#undef SIG_ATOMIC_MIN
-#define SIG_ATOMIC_MIN __SIG_ATOMIC_MIN__
-
-#undef SIZE_MAX
-#define SIZE_MAX __SIZE_MAX__
-
-#undef WCHAR_MAX
-#define WCHAR_MAX __WCHAR_MAX__
-#undef WCHAR_MIN
-#define WCHAR_MIN __WCHAR_MIN__
-
-#undef WINT_MAX
-#define WINT_MAX __WINT_MAX__
-#undef WINT_MIN
-#define WINT_MIN __WINT_MIN__
-
-#endif /* (!defined __cplusplus || __cplusplus >= 201103L
-	   || defined __STDC_LIMIT_MACROS)  */
-
-#if (!defined __cplusplus || __cplusplus >= 201103L \
-     || defined __STDC_CONSTANT_MACROS)
-
-#undef INT8_C
-#define INT8_C(c) __INT8_C(c)
-#undef INT16_C
-#define INT16_C(c) __INT16_C(c)
-#undef INT32_C
-#define INT32_C(c) __INT32_C(c)
-#undef INT64_C
-#define INT64_C(c) __INT64_C(c)
-#undef UINT8_C
-#define UINT8_C(c) __UINT8_C(c)
-#undef UINT16_C
-#define UINT16_C(c) __UINT16_C(c)
-#undef UINT32_C
-#define UINT32_C(c) __UINT32_C(c)
-#undef UINT64_C
-#define UINT64_C(c) __UINT64_C(c)
-#undef INTMAX_C
-#define INTMAX_C(c) __INTMAX_C(c)
-#undef UINTMAX_C
-#define UINTMAX_C(c) __UINTMAX_C(c)
-
-#endif /* (!defined __cplusplus || __cplusplus >= 201103L
-	   || defined __STDC_CONSTANT_MACROS) */
-
-#ifdef __STDC_WANT_IEC_60559_BFP_EXT__
-/* TS 18661-1 widths of integer types.  */
-
-#ifdef __INT8_TYPE__
-# undef INT8_WIDTH
-# define INT8_WIDTH 8
-#endif
-#ifdef __UINT8_TYPE__
-# undef UINT8_WIDTH
-# define UINT8_WIDTH 8
-#endif
-#ifdef __INT16_TYPE__
-# undef INT16_WIDTH
-# define INT16_WIDTH 16
-#endif
-#ifdef __UINT16_TYPE__
-# undef UINT16_WIDTH
-# define UINT16_WIDTH 16
-#endif
-#ifdef __INT32_TYPE__
-# undef INT32_WIDTH
-# define INT32_WIDTH 32
-#endif
-#ifdef __UINT32_TYPE__
-# undef UINT32_WIDTH
-# define UINT32_WIDTH 32
-#endif
-#ifdef __INT64_TYPE__
-# undef INT64_WIDTH
-# define INT64_WIDTH 64
-#endif
-#ifdef __UINT64_TYPE__
-# undef UINT64_WIDTH
-# define UINT64_WIDTH 64
-#endif
-
-#undef INT_LEAST8_WIDTH
-#define INT_LEAST8_WIDTH __INT_LEAST8_WIDTH__
-#undef UINT_LEAST8_WIDTH
-#define UINT_LEAST8_WIDTH __INT_LEAST8_WIDTH__
-#undef INT_LEAST16_WIDTH
-#define INT_LEAST16_WIDTH __INT_LEAST16_WIDTH__
-#undef UINT_LEAST16_WIDTH
-#define UINT_LEAST16_WIDTH __INT_LEAST16_WIDTH__
-#undef INT_LEAST32_WIDTH
-#define INT_LEAST32_WIDTH __INT_LEAST32_WIDTH__
-#undef UINT_LEAST32_WIDTH
-#define UINT_LEAST32_WIDTH __INT_LEAST32_WIDTH__
-#undef INT_LEAST64_WIDTH
-#define INT_LEAST64_WIDTH __INT_LEAST64_WIDTH__
-#undef UINT_LEAST64_WIDTH
-#define UINT_LEAST64_WIDTH __INT_LEAST64_WIDTH__
-
-#undef INT_FAST8_WIDTH
-#define INT_FAST8_WIDTH __INT_FAST8_WIDTH__
-#undef UINT_FAST8_WIDTH
-#define UINT_FAST8_WIDTH __INT_FAST8_WIDTH__
-#undef INT_FAST16_WIDTH
-#define INT_FAST16_WIDTH __INT_FAST16_WIDTH__
-#undef UINT_FAST16_WIDTH
-#define UINT_FAST16_WIDTH __INT_FAST16_WIDTH__
-#undef INT_FAST32_WIDTH
-#define INT_FAST32_WIDTH __INT_FAST32_WIDTH__
-#undef UINT_FAST32_WIDTH
-#define UINT_FAST32_WIDTH __INT_FAST32_WIDTH__
-#undef INT_FAST64_WIDTH
-#define INT_FAST64_WIDTH __INT_FAST64_WIDTH__
-#undef UINT_FAST64_WIDTH
-#define UINT_FAST64_WIDTH __INT_FAST64_WIDTH__
-
-#ifdef __INTPTR_TYPE__
-# undef INTPTR_WIDTH
-# define INTPTR_WIDTH __INTPTR_WIDTH__
-#endif
-#ifdef __UINTPTR_TYPE__
-# undef UINTPTR_WIDTH
-# define UINTPTR_WIDTH __INTPTR_WIDTH__
-#endif
-
-#undef INTMAX_WIDTH
-#define INTMAX_WIDTH __INTMAX_WIDTH__
-#undef UINTMAX_WIDTH
-#define UINTMAX_WIDTH __INTMAX_WIDTH__
-
-#undef PTRDIFF_WIDTH
-#define PTRDIFF_WIDTH __PTRDIFF_WIDTH__
-
-#undef SIG_ATOMIC_WIDTH
-#define SIG_ATOMIC_WIDTH __SIG_ATOMIC_WIDTH__
-
-#undef SIZE_WIDTH
-#define SIZE_WIDTH __SIZE_WIDTH__
-
-#undef WCHAR_WIDTH
-#define WCHAR_WIDTH __WCHAR_WIDTH__
-
-#undef WINT_WIDTH
-#define WINT_WIDTH __WINT_WIDTH__
-
-#ifdef __ILP32__
-#define SIZE_MAX UINT32_MAX
+/* Limits of wchar_t */
+#ifndef	WCHAR_MIN
+#ifdef	__WCHAR_UNSIGNED__
+#define	WCHAR_MIN		0U
 #else
-#define SIZE_MAX UINT64_MAX
+#define	WCHAR_MIN		(-__WCHAR_MAX__ - 1)
 #endif
+#endif
+#ifndef	WCHAR_MAX
+#define	WCHAR_MAX		__WCHAR_MAX__
 #endif
 
-#endif /* _GCC_STDINT_H */
+/* Limits of wint_t */
+#ifdef	__WINT_UNSIGNED__
+#define	WINT_MIN		0U
+#else
+#define	WINT_MIN		(-__WINT_MAX__ - 1)
+#endif
+#define	WINT_MAX		__WINT_MAX__
+
+/*
+ * 7.18.4 Macros for integer constants.
+ *
+ * The following function-like macros expand to integer constants
+ * suitable for initializing objects that have integer types corresponding
+ * to types defined in <stdint.h>.  The argument in any instance of
+ * these macros shall be a decimal, octal, or hexadecimal constant with
+ * a value that does not exceed the limits for the corresponding type.
+ */
+
+/* 7.18.4.1 Macros for minimum-width integer constants. */
+#define	INT8_C(_c)		(_c)
+#define	INT16_C(_c)		(_c)
+#define	INT32_C(_c)		(_c)
+#define	INT64_C(_c)		__INT64_C(_c)
+
+#define	UINT8_C(_c)		(_c)
+#define	UINT16_C(_c)		(_c)
+#define	UINT32_C(_c)		__UINT32_C(_c)
+#define	UINT64_C(_c)		__UINT64_C(_c)
+
+/* 7.18.4.2 Macros for greatest-width integer constants. */
+#define	INTMAX_C(_c)		__INTMAX_C(_c)
+#define	UINTMAX_C(_c)		__UINTMAX_C(_c)
+
+/*
+ * nife: the width macros of ISO/IEC TS 18661-1, which C23 (7.22.2) makes
+ * unconditional. OpenBSD has none; a program asks for them as the TS says.
+ */
+#ifdef __STDC_WANT_IEC_60559_BFP_EXT__
+#define	INT8_WIDTH		8
+#define	UINT8_WIDTH		8
+#define	INT16_WIDTH		16
+#define	UINT16_WIDTH		16
+#define	INT32_WIDTH		32
+#define	UINT32_WIDTH		32
+#define	INT64_WIDTH		64
+#define	UINT64_WIDTH		64
+
+#define	INT_LEAST8_WIDTH	__INT_LEAST8_WIDTH__
+#define	UINT_LEAST8_WIDTH	__INT_LEAST8_WIDTH__
+#define	INT_LEAST16_WIDTH	__INT_LEAST16_WIDTH__
+#define	UINT_LEAST16_WIDTH	__INT_LEAST16_WIDTH__
+#define	INT_LEAST32_WIDTH	__INT_LEAST32_WIDTH__
+#define	UINT_LEAST32_WIDTH	__INT_LEAST32_WIDTH__
+#define	INT_LEAST64_WIDTH	__INT_LEAST64_WIDTH__
+#define	UINT_LEAST64_WIDTH	__INT_LEAST64_WIDTH__
+
+#define	INT_FAST8_WIDTH		__INT_FAST8_WIDTH__
+#define	UINT_FAST8_WIDTH	__INT_FAST8_WIDTH__
+#define	INT_FAST16_WIDTH	__INT_FAST16_WIDTH__
+#define	UINT_FAST16_WIDTH	__INT_FAST16_WIDTH__
+#define	INT_FAST32_WIDTH	__INT_FAST32_WIDTH__
+#define	UINT_FAST32_WIDTH	__INT_FAST32_WIDTH__
+#define	INT_FAST64_WIDTH	__INT_FAST64_WIDTH__
+#define	UINT_FAST64_WIDTH	__INT_FAST64_WIDTH__
+
+#define	INTPTR_WIDTH		__INTPTR_WIDTH__
+#define	UINTPTR_WIDTH		__INTPTR_WIDTH__
+#define	INTMAX_WIDTH		__INTMAX_WIDTH__
+#define	UINTMAX_WIDTH		__INTMAX_WIDTH__
+#define	PTRDIFF_WIDTH		__PTRDIFF_WIDTH__
+#define	SIG_ATOMIC_WIDTH	__SIG_ATOMIC_WIDTH__
+#define	SIZE_WIDTH		__SIZE_WIDTH__
+#define	WCHAR_WIDTH		__WCHAR_WIDTH__
+#define	WINT_WIDTH		__WINT_WIDTH__
+#endif
+
+#endif /* _STDINT_H */

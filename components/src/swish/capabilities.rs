@@ -15,19 +15,18 @@ use super::*;
 /// read a pattern needs and the terminal to print to.
 pub(super) fn capabilities(nav: &mut Nav, tail: &[u8]) {
     if let Some(spec) = plain_line(tail) {
-        if spec.program.contains(&b'/') {
+        if spec.program().contains(&b'/') {
             return capabilities_image(nav, spec);
         }
         // A bare word previews what running it would do (§229 (how a bare name at the prompt
         // reaches an installed program), B2), through the same resolution [`run`] uses.
-        match bare(nav, spec.program) {
+        match bare(nav, spec.program()) {
             swish::bare::Bare::Installed { path, .. } => {
-                let mut by_path = spec;
-                by_path.program = path.as_bytes();
+                let by_path = spec.with_program(path.as_bytes());
                 return capabilities_image(nav, by_path);
             }
             swish::bare::Bare::Both(path) => {
-                return swish::bare::write_both(spec.program, &path, &mut print);
+                return swish::bare::write_both(spec.program(), &path, &mut print);
             }
             swish::bare::Bare::Image | swish::bare::Bare::Unknown => {}
         }
@@ -45,8 +44,8 @@ pub(super) fn capabilities(nav: &mut Nav, tail: &[u8]) {
     let config = HOLDS_CONFIG
         .load(core::sync::atomic::Ordering::Relaxed)
         .then(|| unsafe {
-            environment_contract::ConfigurationPage::new(
-                grant_contract::SHELL_CONFIGURATION_VIRTUAL_ADDRESS,
+            moho_abi::environment::ConfigurationPage::new(
+                grant_contract::SHELL_CONFIGURATION_VIRTUAL_ADDRESS as *const _,
             )
         });
     swish::write_capabilities(
@@ -79,7 +78,7 @@ fn plain_line(tail: &[u8]) -> Option<ParsedInvocation<'_>> {
     let [stage] = l.stages() else {
         return None;
     };
-    if l.output.is_some() || l.input.is_some() || l.diagnostics.is_some() {
+    if l.output().is_some() || l.input().is_some() || l.diagnostics().is_some() {
         return None;
     }
     match grant_plan::parse(stage) {
@@ -96,7 +95,7 @@ fn capabilities_image(nav: &mut Nav, spec: ParsedInvocation) {
     if nav.dir.is_none() {
         return say(Say::NoDirectory);
     }
-    let Some((t, handle, size)) = open_for_bytes(nav, spec.program) else {
+    let Some((t, handle, size)) = open_for_bytes(nav, spec.program()) else {
         return;
     };
     let declared = match read_manifest_note(t.slot, handle, size) {
@@ -148,7 +147,7 @@ fn capabilities_image(nav: &mut Nav, spec: ParsedInvocation) {
     let text = measured_boot::digest_text(&digest);
     let vouched_by = live_generation_listing(nav, &digest);
     swish::write_image_capabilities(
-        spec.program,
+        spec.program(),
         &text,
         vouched_by,
         HOLDS_RUN_UNVOUCHED.load(core::sync::atomic::Ordering::Relaxed),
@@ -202,7 +201,7 @@ static mut VERSION_SET: [u8; file_system_contract::PAGE_BYTES] =
 /// there is none, or one that is not text, or one that fills a page.
 fn nearest_version_set(nav: &Nav) -> Option<&'static str> {
     nav.dir?;
-    let (side, pos) = nav.holds.serving_tree(&nav.holds.working_directory);
+    let (side, pos) = nav.holds.serving_tree(&nav.holds.working_directory());
     let t = nav.tree(side);
     // SAFETY: this shell is one thread and `VERSION_SET` is used here and nowhere else, so no
     // other reference to it can exist while this one does; the returned borrow is dropped before

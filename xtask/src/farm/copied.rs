@@ -34,7 +34,7 @@ pub(super) struct CopiedFile {
 /// Every file [`std_generate_modules`] copies, in the order it copies them.
 ///
 /// Name: provisional, minted 2026-11-11 (UTC) by lane/farm-sources-from-cargo-metadata.
-pub(super) const COPIED_FILES: [CopiedFile; 14] = [
+pub(super) const COPIED_FILES: [CopiedFile; 13] = [
     CopiedFile {
         package: "moho_abi",
         file: "src/lib.rs",
@@ -85,14 +85,6 @@ pub(super) const COPIED_FILES: [CopiedFile; 14] = [
         package: "entropy_contract",
         file: "src/lib.rs",
         destination: "sys/pal/nife/entropyproto.rs",
-    },
-    // The inert-configuration contract (milestone 47's environment-variable fork, DECISIONS
-    // §111), so `sys/env`'s seeding reads the config page with the same layout and the same
-    // validated domains whoever assembles a page uses.
-    CopiedFile {
-        package: "environment_contract",
-        file: "src/lib.rs",
-        destination: "sys/pal/nife/envproto.rs",
     },
     // The argument page (milestone 205 (how a foreign program is told what to do), DECISIONS
     // §170), so `sys/args` reads the argv with the layout the shell assembles it in.
