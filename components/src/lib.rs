@@ -24,6 +24,7 @@ pub mod block_driver_roles;
 #[cfg(all(test, not(target_os = "none")))]
 mod virtual_io_specification;
 
+pub mod virtual_io_direct_transport;
 pub mod virtual_io_net_registers;
 
 #[cfg(all(test, target_os = "none"))]
