@@ -191,7 +191,7 @@ struct Terminal {
     resuming_line: bool,
     /// The control endpoint's slot, named by the second start argument, `0` when no supervisor
     /// that can replace this instance built it (milestone 23 (a capability-routed component OS with
-    /// live replacement)). With one, `OPERATION_QUIESCE` on a `proto::Badge::SUPERVISOR` copy
+    /// live replacement)). With one, `Operation::QUIESCE` on a `proto::Badge::SUPERVISOR` copy
     /// answers any parked read with `ReplyFlags::RETRY`, replies, and waits for `Control::RESUME` or
     /// `Control::QUIT`. Without one, or on any other copy, it is refused.
     control: u64,
@@ -203,7 +203,7 @@ impl Terminal {
     /// Read a predecessor's handoff blob and tell the supervisor whether it took; exits on a refusal.
     fn absorb(&mut self) {
         let notify = self.control + 1;
-        // SAFETY: a supervisor passes START_ABSORB only alongside StartFlags::HANDOFF, having mapped the
+        // SAFETY: a supervisor passes StartFlags::ABSORB only alongside StartFlags::HANDOFF, having mapped the
         // handoff page read/write at HANDOFF_VA before starting us.
         let page = unsafe { core::slice::from_raw_parts(HANDOFF_VA as *const u8, HANDOFF_BYTES) };
         let absorbed = line_editor::handoff::Reader::new(page).map_err(|e| match e {
@@ -422,7 +422,7 @@ impl Terminal {
         deliver(self.queue, &mut self.pending);
     }
 
-    /// `OPERATION_QUIESCE` with a control endpoint: release parked readers, write the handoff
+    /// `Operation::QUIESCE` with a control endpoint: release parked readers, write the handoff
     /// blob, reply, and wait on the control endpoint; exits unless told to resume.
     fn quiesce(&mut self, slot: Reply) {
         // A reply capability cannot leave this process, so a parked reader is answered

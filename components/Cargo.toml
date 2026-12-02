@@ -70,7 +70,7 @@ bench = false
 
 # `terminal_sink_caretaker` (milestone 50's last remainder): the terminal as a destination for the sink
 # contract. A caretaker in `fs_file_caretaker`'s shape, and a separate process for a capability
-# reason rather than a scheduling one: the terminal endpoint also carries OPERATION_READLINE, so a child
+# reason rather than a scheduling one: the terminal endpoint also carries Operation::READ_LINE, so a child
 # handed it as its output slot would hold the keyboard. **Provisional name.**
 [[bin]]
 name = "terminal_sink_caretaker"
@@ -350,7 +350,7 @@ test = false
 bench = false
 
 # The USB keyboard driver (milestone 242 (USB host and HID)): a confined userspace xHCI driver that
-# finds a boot keyboard on a root port and feeds the line discipline the same OPERATION_BYTES framing
+# finds a boot keyboard on a root port and feeds the line discipline the same Operation::BYTES framing
 # `input` and `keyboard_driver` use. The kernel starts it on a machine with an xHCI controller and
 # an IOMMU that confines it. Name: provisional.
 [[bin]]

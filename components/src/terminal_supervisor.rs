@@ -475,11 +475,11 @@ impl<'a> Child<'a> {
     /// **Move the live instance to the other place**: steps 1 to 4, or 2' for a hung incumbent.
     /// ```text
     ///   1 BUILT      lay the replacement out, wired like the incumbent, not started.
-    ///   2 QUIESCED   OPERATION_QUIESCE within QUIESCE_BOUND_MILLISECONDS: the FIFO drains everything ahead,
+    ///   2 QUIESCED   Operation::QUIESCE within QUIESCE_BOUND_MILLISECONDS: the FIFO drains everything ahead,
     ///                a parked reader is answered ReplyFlags::RETRY, the blob is written.
-    ///   3 ABSORBING  start the replacement with START_ABSORB; it reads the blob before it serves.
-    ///   4 COMMIT     NOTE_ABSORBED: tell the incumbent Control::QUIT and collect it.
-    ///     or UNDO    NOTE_NOT_ABSORBED: collect the refuser and tell the incumbent Control::RESUME.
+    ///   3 ABSORBING  start the replacement with StartFlags::ABSORB; it reads the blob before it serves.
+    ///   4 COMMIT     Note::ABSORBED: tell the incumbent Control::QUIT and collect it.
+    ///     or UNDO    Note::NOT_ABSORBED: collect the refuser and tell the incumbent Control::RESUME.
     ///   2' HUNG      no answer: start it empty, destroy the incumbent's region; REPLACED_HUNG.
     /// ```
     fn hop(&mut self, sup: &Supervisor) -> Option<Hop> {
@@ -644,7 +644,7 @@ impl Supervisor<'_> {
         user_mode_runtime::exit()
     }
 
-    /// **`OPERATION_QUIESCE` on `served`, with a deadline a `CALL` cannot have.** Builds a
+    /// **`Operation::QUIESCE` on `served`, with a deadline a `CALL` cannot have.** Builds a
     /// stand-in, starts it to make the call, arms the timer, and waits on the notification both of
     /// them signal. The stand-in is built before the clock starts, so the bound measures the
     /// incumbent and not a build. The bound, `QUIESCE_BOUND_MILLISECONDS` (250 ms), is wall time, about
