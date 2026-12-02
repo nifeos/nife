@@ -11,8 +11,9 @@ ring's tail pointer is kept. Each fact here is also the reason for a line of cod
 
 The register map in `registers.rs` is transcribed from OpenBSD's `sys/dev/ic/dwqereg.h` (commit
 `59ec3ab4d107`, 2026-07-31). That is the header OpenBSD's JH7110 driver is built on. Two bits come
-from elsewhere: Linux's `stmmac/dwmac4.h` names `CONFIG_LM` (the crate's `MAC_CONFIGURATION_LOOPBACK_MODE`), which OpenBSD does not, and U-Boot's
-`dwc_eth_qos.h` gives the receive buffer size field, `DMA_CH0_RX_CONTROL_RBSZ_SHIFT`, which OpenBSD never
+from elsewhere, both from U-Boot's `drivers/net/dwc_eth_qos.h` (commit `acbb408dcd59`): it names
+`EQOS_MAC_CONFIGURATION_LM`, bit 12 (the crate's `MAC_CONFIGURATION_LOOPBACK_MODE`), which no BSD
+header names, and it gives the receive buffer size field, `DMA_CH0_RX_CONTROL_RBSZ_SHIFT`, which OpenBSD never
 writes. Only what the driver uses is transcribed.
 
 | page | holds |
@@ -68,10 +69,11 @@ It sets the RGMII delays, the receive pad drive strengths, the clock output, and
 inversion chosen per negotiated speed. Two registers, `MOTORCOMM_EXTENDED_SLEEP_CONTROL_1_REGISTER` and `MOTORCOMM_EXTENDED_CLOCK_GATING_REGISTER`, keep OpenBSD's names (`EXT_SLEEP_CTRL`, `EXT_CLK_GATE`) as aliases, which FreeBSD's `mcommphy.c`
 also names. The receive clock enable the driver clears in the clock gating register is bit 12,
 which NetBSD's `sys/dev/mii/mcommphy.c` (revision 1.6) names `YT8521_RX_CLK_EN`. The sleep switch
-it clears in sleep control 1 is bit 15, which no BSD driver and no public Motorcomm document names:
-OpenBSD, NetBSD and FreeBSD each name only bit 14 of that register, the PLL-on-in-sleep bit, so
-bit 15 stays as the driver has it, unsettled until a public datasheet names it. Each constant's
-comment says why the driver writes it.
+it clears in sleep control 1 is bit 15, which no BSD driver names and no public Motorcomm document
+found names: OpenBSD, NetBSD and FreeBSD each name only bit 14 of that register, the PLL-on-in-sleep
+bit. Bit 15 has no BSD or vendor source yet, so it stays as the driver has it, unsettled. The
+crate's own comments on these two constants still cite a Linux driver; re-citing them belongs to
+the crate's repository.
 
 ## The receive tail pointer, and the slot that is never the device's
 

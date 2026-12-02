@@ -56,7 +56,8 @@ pub const GMAC1_REGISTERS_PHYSICAL_ADDRESS: u64 = 0x1604_0000;
 
 /// The DMA system bus mode's burst-length bits for 256, 128, 64 and 32 beats, bits 7 to 4
 /// (`GMAC_SYS_BUS_MODE_BLEN_256` to `BLEN_32` in OpenBSD's `sys/dev/ic/dwqereg.h`, commit
-/// `59ec3ab4d107`, whose `dwqe.c` maps each `snps,blen` entry to its bit): what
+/// `59ec3ab4d107`; `sys/dev/fdt/if_dwqe_fdt.c`, revision 1.21, reads `snps,blen` into `sc_blen`,
+/// and `dwqe.c` maps each burst length there to its bit): what
 /// `snps,blen = <256 128 64 32 0 0 0>` permits.
 ///
 /// Name: provisional, minted 2026-11-19 (UTC) by lane jh7110-glue-leaves-designware-crates. calef
