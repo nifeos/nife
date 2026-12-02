@@ -21,7 +21,7 @@ nifefs = { version = "0.1.0", path = "../nifefs" }
 # The console's kernel-line words (milestone 1180 (the boot takes its lease when it comes)): the
 # lease's lines reach the console as the kernel's do, above the shell's raw-mode prompt.
 system_log_contract = { version = "0.1.0", path = "../system_log_contract" }
-static_elf = { version = "0.1.0", git = "https://github.com/partsfoundry/static_elf", rev = "3a5d560a529ed1e813c7b3c5c20a0a83ccde1695" }
+static_elf = { version = "0.1.0", git = "https://github.com/partsfoundry/static_elf", rev = "3b31044315460d94b91a9796472a7bba31fd1829" }
 # The manifests and slot numbers a child is endowed by, and the spawn protocol's wire form with the
 # program table it names: the protocol init decodes on the other side of the spawn channel. This
 # crate is that other side, and it plans no line, so it does not link the planner.
