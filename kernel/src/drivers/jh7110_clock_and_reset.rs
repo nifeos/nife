@@ -18,7 +18,7 @@
 //! or a JH7110 TRNG, and `memory::jh7110_pci_express` and `memory::jh7110_watchdog` only when the
 //! tree names their own nodes, so QEMU's `virt` never reaches this driver.
 
-use jh7110_clock_and_reset::{CLOCK_ENABLE, ClockWord, Domain, Step, is_deasserted};
+use jh7110_clock_and_reset::{CLOCK_ENABLE, ClockWord, Domain, Plan, Step, is_deasserted};
 
 /// How many `EnableClock` steps a report keeps words for. Two is what the TRNG needs; four is
 /// slack for the next device, and a plan with more simply stops recording rather than growing the
@@ -141,17 +141,17 @@ impl BringUpReport {
 const POLL_LIMIT: u32 = 1_000_000;
 
 /// Run `plan` against the clock-and-reset window at `base`, a kernel virtual address in the
-/// direct map. `domain` bounds every identifier the plan names, so a wrong-domain plan counts
-/// `rejected` steps rather than storing. Idempotent, since firmware may have done some of it.
+/// direct map. `domain` is the plan's own domain, by its type, and bounds every identifier the plan
+/// names: one past its end counts as `rejected` rather than storing. Idempotent, since firmware may have done some of it.
 ///
 /// # Safety
 ///
 /// `base` must be a mapped, device-typed window of at least `domain`'s extent, belonging to a
 /// JH7110 clock-and-reset generator (see the module's `SAFETY`).
-pub unsafe fn bring_up(base: usize, domain: &Domain, plan: &[Step]) -> BringUpReport {
+pub unsafe fn bring_up<D>(base: usize, domain: &Domain<D>, plan: Plan<'_, D>) -> BringUpReport {
     let mut report = BringUpReport::default();
 
-    for step in plan {
+    for step in plan.steps() {
         match *step {
             Step::EnableClock(index) => {
                 let Some(offset) = domain.clock_offset(index) else {
@@ -255,7 +255,8 @@ mod tests {
 
     /// The TRNG's reset line in the system top group, the bit these reports are about.
     const RESET_BIT: u32 =
-        jh7110_clock_and_reset::SYSTEM_TOP_GROUP_RESET_SECURITY_ADVANCED_HIGH_PERFORMANCE_BUS;
+        jh7110_clock_and_reset::SYSTEM_TOP_GROUP_RESET_SECURITY_ADVANCED_HIGH_PERFORMANCE_BUS
+            .index();
 
     #[test_case]
     fn a_report_of_zeros_is_not_a_report_of_success() {

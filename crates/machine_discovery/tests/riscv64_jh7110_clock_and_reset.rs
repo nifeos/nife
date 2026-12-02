@@ -8,8 +8,8 @@
 use jh7110_clock_and_reset::{
     ALWAYS_ON_WINDOW, COMPATIBLE_SYSTEM_CLOCK_AND_RESET_GENERATOR,
     COMPATIBLE_SYSTEM_TOP_GROUP_CLOCK_AND_RESET_GENERATOR, COMPATIBLE_VENDOR_CLOCK_GENERATOR,
-    GMAC0_TRANSMIT_PARENT_REDUCED_MEDIA_INDEPENDENT_INTERFACE_RTX, SYSTEM_TOP_GROUP_WINDOW,
-    SYSTEM_WINDOW, Step,
+    ClockId, GMAC0_TRANSMIT_PARENT_REDUCED_MEDIA_INDEPENDENT_INTERFACE_RTX, ResetId,
+    SYSTEM_TOP_GROUP_WINDOW, SYSTEM_WINDOW, Step, System,
 };
 use machine_discovery::jh7110::clock_and_reset::{
     COMPATIBLE_POWER_MANAGEMENT_CHIP_MAINLINE, COMPATIBLE_POWER_MANAGEMENT_CHIP_VENDOR, discover,
@@ -36,7 +36,10 @@ const GMAC_MAINLINE: &[u8] = include_bytes!("fixtures/jh7110-gmac-mainline.dtb")
 const GMAC_VENDOR: &[u8] = include_bytes!("fixtures/jh7110-gmac-vendor.dtb");
 
 /// The plan a tree that names nothing usable gets: I2C5's one gate, then its one reset.
-const CONSTANT_PLAN: &[Step] = &[Step::EnableClock(143), Step::DeassertReset(81)];
+const CONSTANT_PLAN: &[Step<System>] = &[
+    Step::EnableClock(ClockId::new(143)),
+    Step::DeassertReset(ResetId::new(81)),
+];
 
 fn tree(bytes: &[u8]) -> device_tree_blob::DeviceTreeBlob<'_> {
     device_tree_blob::DeviceTreeBlob::from_bytes(bytes).expect("fixture parses")
@@ -51,8 +54,11 @@ fn radons_pmic_bus_is_one_real_gate_and_one_reset_and_the_virtual_clock_is_skipp
     let tree = tree(PMIC_BUS_RADON);
     let bus = pmic_bus(&tree).unwrap();
     assert_eq!(
-        bus.plan(),
-        &[Step::EnableClock(143), Step::DeassertReset(81)]
+        bus.plan().steps(),
+        &[
+            Step::EnableClock(ClockId::new(143)),
+            Step::DeassertReset(ResetId::new(81))
+        ]
     );
     assert!(bus.from_tree);
     assert_eq!(
@@ -89,7 +95,7 @@ fn mainlines_pmic_bus_gives_the_same_plan_through_syscrg() {
     // agreement that lets the constant fallback exist at all.
     let tree = tree(PMIC_BUS_MAINLINE);
     let bus = pmic_bus(&tree).unwrap();
-    assert_eq!(bus.plan(), CONSTANT_PLAN);
+    assert_eq!(bus.plan().steps(), CONSTANT_PLAN);
     assert!(bus.from_tree);
     assert_eq!(
         bus.power_management_chip,
@@ -114,7 +120,7 @@ fn a_bus_naming_only_foreign_specifiers_falls_back_and_says_so() {
     // `from_tree` says it was.
     let tree = tree(PMIC_BUS_FOREIGN);
     let bus = pmic_bus(&tree).unwrap();
-    assert_eq!(bus.plan(), CONSTANT_PLAN);
+    assert_eq!(bus.plan().steps(), CONSTANT_PLAN);
     assert!(!bus.from_tree);
     assert_eq!(
         bus.power_management_chip,
@@ -125,12 +131,12 @@ fn a_bus_naming_only_foreign_specifiers_falls_back_and_says_so() {
 
 #[test]
 fn a_two_cell_provider_leaves_the_whole_list_untrusted() {
-    // Both lists are whole strides, and the first and last specifiers are the real gate. A stride
-    // through a two-cell specifier reads its second cell as a handle, so the crate refuses the
-    // lists, and the constant plan is used.
+    // Both lists are whole strides, and the first and last specifiers are the real gate. A JH7110
+    // provider of two cells fits no binding, so the crate refuses the lists, and the constant plan
+    // is used.
     let tree = tree(PMIC_BUS_TWO_CELL);
     let bus = pmic_bus(&tree).unwrap();
-    assert_eq!(bus.plan(), CONSTANT_PLAN);
+    assert_eq!(bus.plan().steps(), CONSTANT_PLAN);
     assert!(!bus.from_tree);
     // 40 bytes of `clocks` as five eight-byte strides, then the one reset.
     assert_eq!(bus.skipped, 5 + 1);
@@ -145,15 +151,15 @@ fn a_bus_with_more_gates_than_the_plan_holds_keeps_the_first_and_says_so() {
     let tree = tree(PMIC_BUS_OVERFULL);
     let bus = pmic_bus(&tree).unwrap();
     assert_eq!(
-        bus.plan(),
+        bus.plan().steps(),
         &[
-            Step::EnableClock(140),
-            Step::EnableClock(141),
-            Step::EnableClock(142),
-            Step::EnableClock(143)
+            Step::EnableClock(ClockId::new(140)),
+            Step::EnableClock(ClockId::new(141)),
+            Step::EnableClock(ClockId::new(142)),
+            Step::EnableClock(ClockId::new(143))
         ]
     );
-    assert_eq!(bus.plan().len(), 4);
+    assert_eq!(bus.plan().steps().len(), 4);
     assert!(bus.truncated);
     assert!(bus.from_tree);
     assert_eq!(bus.skipped, 0);
@@ -163,7 +169,7 @@ fn a_bus_with_more_gates_than_the_plan_holds_keeps_the_first_and_says_so() {
 fn qemus_virt_board_has_no_pmic_and_gets_the_constant_plan_unclaimed() {
     let tree = tree(QEMU_RISCV64_VIRT);
     let bus = pmic_bus(&tree).unwrap();
-    assert_eq!(bus.plan(), CONSTANT_PLAN);
+    assert_eq!(bus.plan().steps(), CONSTANT_PLAN);
     assert!(!bus.from_tree);
     assert_eq!(bus.power_management_chip, None);
     assert!(!discover_sys(&tree).unwrap().from_tree);
