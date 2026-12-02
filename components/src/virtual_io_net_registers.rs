@@ -54,12 +54,14 @@ pub const STATUS_REGISTER: u64 = 0x070;
 
 /// (`ConfigGeneration`, virtio 1.2 section 4.2.2) The configuration generation: the device changes
 /// it whenever the device-specific configuration changes, so a multi-word configuration read is
-/// consistent when it reads the same value before and after. Name: provisional.
+/// consistent when it reads the same value before and after.
 ///
 /// BUGS: the kernel's mediated Peripheral Component Interconnect (PCI) transport answers 0 for
 /// this offset (`kernel/src/virtual_io.rs`), so on that grant the bracket in the block driver's `capacity_sectors`
 /// always holds and checks nothing. The mmio transport and the direct grant
 /// (`virtual_io_direct_transport`) read the device's real generation.
+///
+/// Name: provisional.
 #[doc(alias = "ConfigGeneration")]
 pub const CONFIGURATION_GENERATION_REGISTER: u64 = 0x0fc;
 
