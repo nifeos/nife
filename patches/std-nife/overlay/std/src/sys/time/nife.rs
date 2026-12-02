@@ -74,7 +74,7 @@ fn page() -> Option<ClockPage> {
     // SAFETY: the loader maps the clock page read-only at CLOCK_PAGE alongside the capability the
     // probe just found in CLOCK_SLOT, and nothing unmaps it. Without the capability we never build
     // the pointer at all, which is what keeps the unmapped case from faulting.
-    is_granted().then(|| unsafe { ClockPage::new(rt::CLOCK_PAGE) })
+    is_granted().then(|| unsafe { ClockPage::new(rt::CLOCK_PAGE as *const _) })
 }
 
 #[derive(Copy, Clone, PartialEq, Eq, PartialOrd, Ord, Debug, Hash)]
