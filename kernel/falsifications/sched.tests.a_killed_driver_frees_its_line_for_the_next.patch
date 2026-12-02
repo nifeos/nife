@@ -10,7 +10,7 @@ index 02c2d6f46..ea16ec4dc 100644
 --- a/kernel/src/sched/interrupt_route.rs
 +++ b/kernel/src/sched/interrupt_route.rs
 @@ -215,7 +215,7 @@ pub fn retire_interrupt_driver(intid: u32, driver: ThreadId) -> bool {
- /// Context: caller holds `IPC_TABLES`, which is what makes the owner table consistent with
+ /// The caller holds `IPC_TABLES`, which is what makes the owner table consistent with
  /// [`bind_interrupt`]'s check.
  pub(super) fn release_interrupts_owned_by(tid: ThreadId) {
 -    if OWNED_ROUTES.load(Ordering::Acquire) == 0 {

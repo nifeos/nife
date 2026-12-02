@@ -42,8 +42,10 @@ pub mod reset;
 pub mod segments;
 pub mod semihosting;
 // The Intel TCO watchdog (milestone 593 (a wedged kernel resets itself), provisional number). Only
-// the watchdog soak drives it, so only that build compiles it; see its own header.
-#[cfg(soak_watchdog)]
+// the watchdog soak drives it, so only that build and the test build compile it; see its own
+// header.
+#[cfg(any(soak_watchdog, test))]
+#[cfg_attr(not(soak_watchdog), allow(dead_code))]
 pub mod tco;
 pub mod thread_pointer;
 pub mod timer;
