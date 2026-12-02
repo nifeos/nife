@@ -62,7 +62,7 @@ fn qemus_virt_board_has_no_watchdog_and_nothing_is_invented() {
 fn every_sequence_unlocks_first_and_locks_last() {
     for seq in [
         &arm_sequence(7)[..],
-        &pet_sequence(7)[..],
+        &pet_sequence()[..],
         &disarm_sequence()[..],
     ] {
         assert_eq!(seq[0], UNLOCK);
@@ -103,15 +103,14 @@ fn arming_stops_the_timer_before_loading_and_starts_it_last_with_reset_already_o
 
 #[test]
 fn a_pet_clears_the_interrupt_so_a_first_expiry_does_not_carry_into_a_reset() {
-    let seq = pet_sequence(9);
-    assert_eq!(seq[1], CLEAR_INTERRUPT);
-    assert_eq!(
-        seq[2],
-        Access::Write {
-            offset: LOAD,
-            value: 9
-        }
-    );
+    assert_eq!(pet_sequence()[1], CLEAR_INTERRUPT);
+}
+
+/// The clear alone reloads the counter from `LOAD` (SP805), so a pet writes nothing else, and
+/// above all not `LOAD`, which `arm_sequence` alone sets.
+#[test]
+fn a_pet_is_the_unlock_the_clear_and_the_relock_and_nothing_else() {
+    assert_eq!(pet_sequence(), [UNLOCK, CLEAR_INTERRUPT, RELOCK]);
 }
 
 #[test]
@@ -159,10 +158,10 @@ fn relocking_writes_something_other_than_the_key() {
     assert_ne!(value, UNLOCK_KEY);
 }
 
-/// `STARFIVE_WDT_EN_SHIFT 0` and `STARFIVE_WDT_JH7110_RST_EN_SHIFT 1`. With the reset bit
-/// wrong, the arm sequence sets nothing that resets and the wedge is never recovered.
+/// SP805's `INTEN` at bit 0 and `RESEN` at bit 1, as NetBSD's `jh7110_wdt.c` has them. With the
+/// reset bit wrong, the arm sequence sets nothing that resets and the wedge is never recovered.
 #[test]
-fn the_control_bits_are_linuxs_enable_at_bit_0_and_reset_at_bit_1() {
+fn the_control_bits_are_sp805s_enable_at_bit_0_and_reset_at_bit_1() {
     assert_eq!((CONTROL_ENABLE, CONTROL_RESET_ENABLE), (0b01, 0b10));
 }
 
