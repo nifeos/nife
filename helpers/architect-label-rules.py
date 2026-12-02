@@ -268,6 +268,8 @@ by design: #2416's handoff crosses a live swap and #2512's page is read by publi
   string and char literals, so a string spanning lines inside an attribute can leave it reading an
   attribute as open. It stops at the first line that starts an item, or after
   `ATTRIBUTE_LINES_MAXIMUM` lines, and then lets the doc count: a misread fires, the safe direction.
+  A real attribute longer than that, or one with an inner line starting with an item keyword
+  (`type = "x"` inside `link(`), is abandoned the same way and fires.
   A literal that closes the misread inside that window, before any item, can still carry a doc to
   the next fn; the fixtures cover one such shape, and it needs a string spanning lines with an
   unbalanced bracket in an attribute.
@@ -883,8 +885,8 @@ ATTRIBUTE_LITERAL_RE = re.compile(r'r(#*)"(?:.*?)"\1|"(?:\\.|[^"\\])*"|\'(?:\\.|
 # The start of an item: a line inside an attribute that matches is code the attribute never closed
 # over, so the reading has lost track of the brackets.
 ITEM_START_RE = re.compile(r'^\s*(?:pub(?:\([^)]*\))?\s+)?(?:(?:default|const|async|unsafe)\s+)*'
-                           r'(?:extern\s+(?:"[^"]*"\s+)?)?(?:fn|struct|enum|union|trait|impl|mod|'
-                           r'static|type)\b')
+                           r'(?:extern\s+(?:"[^"]*"\s+)?)?(?:(?:fn|struct|enum|union|trait|impl|mod|'
+                           r'static|type|const|use|extern\s+crate)\b|macro_rules!)')
 # An attribute left open this many lines is a misread literal, not an attribute.
 ATTRIBUTE_LINES_MAXIMUM = 12
 
@@ -914,7 +916,8 @@ def fn_doc_lines(fd):
     the file it is, unchanged lines included: a doc block runs over `///` lines and attributes (one
     spanning lines, such as a `#[cfg_attr(` closed lines later, included) to the item they precede,
     and its lines a side changed are skipped when that item is a `fn` the same side changed. An item
-    written on an attribute's own line (`#[repr(C)] struct Header`) ends the block there. Both
+    written on an attribute's own line (`#[repr(C)] struct Header`) ends the block there, and so does
+    any other line, a blank one included. Both
     sides are read, so a function that moves or changes keeps its doc paired; the caller still
     compares what a skipped line says before and after (`rule_format_crate_diff`)."""
     found = set()
@@ -923,6 +926,7 @@ def fn_doc_lines(fd):
         for i, (prefix, line) in enumerate(fd['lines']):
             if prefix not in (' ', side):
                 continue  # a line only the other side has
+            rest = None
             if depth > 0:
                 attribute_lines += 1
                 if attribute_lines > ATTRIBUTE_LINES_MAXIMUM or ITEM_START_RE.match(line):
@@ -937,11 +941,12 @@ def fn_doc_lines(fd):
                 if prefix == side and not STRONG_LAYOUT_RE.search(line):
                     block.append(i)
                 continue
+            attribute = False
             while t.startswith('#['):
                 depth, rest = _close_attribute(t, 0)
-                attribute_lines = 0
+                attribute, attribute_lines = True, 0
                 t = rest.strip() if rest is not None else ''
-            if depth > 0 or not t:
+            if (attribute or depth > 0 or rest is not None) and not t:
                 continue  # an attribute, open or closed, with nothing after it on the line
             if prefix == side and FN_LINE_RE.match(t):
                 found.update(block)
@@ -2420,6 +2425,81 @@ diff --git a/crates/nifefs/src/lib.rs b/crates/nifefs/src/lib.rs
 -pub fn len(&self) -> u32 { read(self.0, 8) }
 +pub fn len(&self) -> u32 { read(self.0, 12) }
 """, 'format-crate'),
+
+    ("format-crate: an offset line a blank line separates from a new fn still fires", """\
+diff --git a/crates/nifefs/src/lib.rs b/crates/nifefs/src/lib.rs
+--- a/crates/nifefs/src/lib.rs
++++ b/crates/nifefs/src/lib.rs
+@@ -1,2 +1,8 @@
+ pub const MAGIC: [u8; 8] = *b"CRKR0002";
++/// The flags sit at offset 12.
++
++pub fn flags(&self) -> u32 { 1 }
+""", 'format-crate'),
+
+    ("format-crate: an offset line an unchanged blank line separates from a changed fn still fires", """\
+diff --git a/crates/nifefs/src/lib.rs b/crates/nifefs/src/lib.rs
+--- a/crates/nifefs/src/lib.rs
++++ b/crates/nifefs/src/lib.rs
+@@ -1,2 +1,8 @@
+ pub const MAGIC: [u8; 8] = *b"CRKR0002";
++/// The flags sit at offset 12.
+ 
+-pub fn flags(&self) -> u32 { 0 }
++pub fn flags(&self) -> u32 { 1 }
+""", 'format-crate'),
+
+    ("format-crate: an attribute misread as open stops at the next item, so a later fn's doc stays quiet", """\
+diff --git a/crates/nifefs/src/lib.rs b/crates/nifefs/src/lib.rs
+--- a/crates/nifefs/src/lib.rs
++++ b/crates/nifefs/src/lib.rs
+@@ -1,2 +1,8 @@
+ pub const MAGIC: [u8; 8] = *b"CRKR0002";
++/// Says hello.
++#[doc = "see [the
++table"]
++pub fn hello() {}
++/// The flags sit at offset 12.
++pub fn flags_at() -> usize { 12 }
+""", None),
+
+    ("format-crate: an attribute misread as open stops after its line limit, so a later fn's doc stays quiet", """\
+diff --git a/crates/nifefs/src/lib.rs b/crates/nifefs/src/lib.rs
+--- a/crates/nifefs/src/lib.rs
++++ b/crates/nifefs/src/lib.rs
+@@ -1,2 +1,8 @@
+ pub const MAGIC: [u8; 8] = *b"CRKR0002";
++/// Says hello.
++#[doc = "see [the
++table"]
++    0,
++    0,
++    0,
++    0,
++    0,
++    0,
++    0,
++    0,
++    0,
++    0,
++    0,
++    0,
++    0,
++    0,
++/// The flags sit at offset 12.
++pub fn flags_at() -> usize { 12 }
+""", None),
+
+    ("format-crate: a bracket in a comment after an attribute keeps the fn's doc quiet", """\
+diff --git a/crates/nifefs/src/lib.rs b/crates/nifefs/src/lib.rs
+--- a/crates/nifefs/src/lib.rs
++++ b/crates/nifefs/src/lib.rs
+@@ -1,2 +1,8 @@
+ pub const MAGIC: [u8; 8] = *b"CRKR0002";
++/// The flags sit at offset 12.
++#[inline] // see [1
++pub fn flags_at() -> usize { 12 }
+""", None),
 
     ("format-crate: a constant value change beside a prose edit (a mixed hunk) fires", """\
 diff --git a/crates/nifefs/src/lib.rs b/crates/nifefs/src/lib.rs
