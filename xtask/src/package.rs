@@ -423,8 +423,9 @@ fn build_components(triple: &str, arch: &str) -> bool {
 
 /// **Build every program a test recipe under `packages/` packs**, for one architecture:
 /// `components` and `fixtures` (`dialer`, `greeting`, `uptime` and the rest) and the
-/// `std_exerciser` workspace (`std_reach`). A test image's catalog vouches for each recipe
-/// ([`Unbuilt::Refuse`]), so `base-image --from <dir> --test` calls this before reading them;
+/// `std_exerciser` workspace (`std_reach`, `std_echo`, `std_grep`). A test image's catalog vouches
+/// for each recipe ([`Unbuilt::Refuse`]), so a test build of the base packages calls this
+/// ([`build_base_programs`]) before packing them;
 /// `recipe_programs_are_built_by_the_recipe_builds` holds every recipe to these three builds.
 /// Name: provisional.
 pub(crate) fn build_recipe_programs(triple: &str, arch: &str) -> bool {
@@ -599,10 +600,45 @@ pub(crate) enum Unbuilt {
     /// packages)): every recipe for the architecture is vouched for, so one whose program is not
     /// built refuses the catalog, naming it, before any package is written, instead of shrinking
     /// it quietly. An `elf` member is refused outright, because no build a test image runs
-    /// vouches for it. `base-image --test` builds the programs first (with `--from`,
-    /// [`build_recipe_programs`]; without it, [`build_base_programs`]), so a refusal here is a
-    /// recipe naming a program those builds do not make.
+    /// vouches for it. `base-packages --test` and `base-image --test` build the programs first
+    /// ([`build_base_programs`]), so a refusal here is a recipe naming a program those builds do
+    /// not make.
     Refuse,
+}
+
+/// **The stems of every recipe under `root`'s `packages/` for `architecture`**,
+/// `<name>-<version>-<architecture>`, sorted: the packages a test image's catalog vouches for
+/// (milestone 909 (basalt composes the bootable image from its packages)). Reads the recipes and
+/// builds nothing, so a composer handed packages another build made can ask which of them it must
+/// find. Name: provisional.
+pub(crate) fn recipe_stems(
+    root: &std::path::Path,
+    architecture: &str,
+) -> Result<Vec<String>, String> {
+    let dir = root.join("packages");
+    let mut stems = Vec::new();
+    for entry in
+        std::fs::read_dir(&dir).map_err(|e| format!("could not read {}: {e}", dir.display()))?
+    {
+        let path = entry
+            .map_err(|e| format!("could not read {}: {e}", dir.display()))?
+            .path();
+        if !path
+            .file_name()
+            .and_then(|n| n.to_str())
+            .is_some_and(|n| n.ends_with(".recipe.toml"))
+        {
+            continue;
+        }
+        let text = std::fs::read_to_string(&path)
+            .map_err(|e| format!("could not read {}: {e}", path.display()))?;
+        let recipe = parse_recipe(&text).map_err(|e| format!("{}: {e}", path.display()))?;
+        if recipe.architecture == architecture {
+            stems.push(format!("{}-{}-{architecture}", recipe.name, recipe.version));
+        }
+    }
+    stems.sort();
+    Ok(stems)
 }
 
 /// **The catalog lines of every recipe under `root`'s `packages/` for `architecture`**, each
