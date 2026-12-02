@@ -46,7 +46,7 @@ rsext4_volume = { path = "../../crates/rsext4_volume" }
 # The wire, at the revision `ext4_server` is built against.
 file_system_contract = { version = "0.1.0", git = "https://github.com/partsfoundry/file_system_contract", rev = "aaafd1ed4a134c7d1130ccf75aa83280d0c1ac6b" }
 # The user address-space map: the block and file channels are service windows on it.
-moho_abi = { version = "0.1.0-pre.1", git = "https://github.com/nifeos/moho_abi", rev = "80d3a021c1ed92295ad02a8e6a4eb0b4a145ebad" }
+moho_abi = { version = "0.1.0-pre.1", git = "https://github.com/nifeos/moho_abi", rev = "d8ec566df5fca675d3d48eba1dc9afae7257ff24" }
 # The system call runtime and the heap, as every EL0 program here takes them.
 user_mode_runtime = { version = "0.1.0", path = "../../crates/user_mode_runtime" }
 memory_region_heap = { version = "0.1.0", path = "../../crates/memory_region_heap" }

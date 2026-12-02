@@ -320,6 +320,83 @@ pub fn conductor_move(ep: RendezvousId, word: u64) -> ConductorMove {
     }
 }
 
+/// What [`conductor_take_plain`] collected (test support, milestone 779).
+///
+/// Name: provisional, minted 2026-12-02 (UTC) by lane/confined-fuzzer-plain-receive-oracle.
+#[cfg(feature = "system_tests")]
+pub struct PlainTake {
+    /// The sender's words, shaped as [`ConductorMove::Took`]'s: `NO_CAPABILITY` in word 1, the
+    /// badge in word 3, and no tag.
+    pub words: [u64; 5],
+    /// The thread collected.
+    pub sender: ThreadId,
+    /// Whether the sender has something to return when it resumes, read under the collect's own
+    /// hold, so a wake its core defers still counts. A collected caller must be released `Gone`.
+    pub released: bool,
+}
+
+/// **Collect one queued sender on `ep` as a plain `RECEIVE` does** (test support, milestone 779),
+/// never parking, for [`conductor_move`]'s reason.
+///
+/// Under one hold of `IPC_TABLES`, the sender is taken as `ipc_receive` takes it: no capability is
+/// filed anywhere, and a caller or a corpse goes through [`collected_without_serving`], so the
+/// confined fuzzer's conductor can judge that a `CALL` meeting a plain `RECEIVE` is answered
+/// `Gone` (§246 (a plain `RECEIVE` never takes a capability), PROVISIONAL number). `None` when
+/// nobody is queued, or for a pending interrupt signal (taken, as a receive takes it; no fuzzer
+/// can bind one).
+///
+/// Takes `IPC_TABLES`.
+///
+/// Name: provisional, minted 2026-12-02 (UTC) by lane/confined-fuzzer-plain-receive-oracle.
+#[cfg(feature = "system_tests")]
+pub fn conductor_take_plain(ep: RendezvousId) -> Option<PlainTake> {
+    let mut guard = IPC_TABLES.lock();
+    let sched = guard.as_mut().expect("no scheduler");
+    let current = current_thread_id();
+    let me = thread_control_block_ptr(sched, current);
+    let rendezvous = rendezvous_of(sched, ep)?; // a stale name: nobody is parked anywhere
+    match rendezvous.receive(take_token(sched, current)) {
+        inter_process_communication::ReceiveVerdict::FromSender(sender, token) => {
+            hold_token(token);
+            let sender = hold_token(sender);
+            let s = sched.threads.get(sender).unwrap();
+            let msg = s.mailbox;
+            // `ipc_receive`'s test: a caller (its outgoing capability is the Reply its `CALL`
+            // minted) or a corpse is not woken as a completed send.
+            let leave_blocked = matches!(
+                s.outgoing_capability,
+                Some(c) if matches!(c.object, crate::capability_object::Object::Reply(_))
+            ) || s.handshake.state == State::Dead;
+            if leave_blocked {
+                collected_without_serving(sched, sender);
+            } else {
+                let s = sched.threads.get_mut(sender).unwrap();
+                s.outgoing_capability = None; // a plain RECEIVE delivers no capability
+                s.handshake.serve();
+                trace::record(trace::Event::Served, sender, 2);
+                wake(sched, sender);
+            }
+            Some(PlainTake {
+                words: [msg[0], NO_CAPABILITY, msg[1], msg[3], 0],
+                sender,
+                released: sched.threads.get(sender).unwrap().handshake.is_delivered(),
+            })
+        }
+        inter_process_communication::ReceiveVerdict::Signal(token) => {
+            hold_token(token);
+            None
+        }
+        inter_process_communication::ReceiveVerdict::Blocked => {
+            // This hold queued `current`; this hold takes it back, token and all.
+            let token = rendezvous
+                .remove_receiver(me)
+                .expect("the receive above queued this thread under this same hold");
+            hold_token(token);
+            None
+        }
+    }
+}
+
 /// Whether `tid` is still in the thread table (test support): the narrow question "was this
 /// thread reaped". [`thread_count`] moves whenever any thread anywhere is reaped, so a test that
 /// waits on it waits for the whole system to hold still. The name is generational, so `false`
