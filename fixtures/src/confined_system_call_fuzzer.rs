@@ -13,10 +13,10 @@
 //!
 //! `SYSTEM_CALL_INVOKE` on any slot but [`GO`] with any method the interface defines, biased toward the
 //! endowment; `SYSTEM_CALL_CAPABILITY_DELETE`; and `SYSTEM_CALL_YIELD`. Words are small integers, slot
-//! numbers, rights masks, page-aligned addresses in the playground, report page, image and stack,
-//! the ABI's tag values, and raw random words, each cut to the bits its method defines (and an
-//! enumerated word to one of its values), because decision 1128 step 10 kills a caller for any
-//! other call. The methods and their bits are the kernel's own list,
+//! numbers and keys at small generations, rights masks, page-aligned addresses in the playground,
+//! report page, image and stack, the ABI's tag values, and raw random words, each cut to the bits
+//! its method defines (and an enumerated word to one of its values), because decision 1128 step 10
+//! kills a caller for any other call. The methods and their bits are the kernel's own list,
 //! `kernel/src/system_call/method_entries.in`, so the two cannot drift. It is spawned with
 //! `user::run` and enters through `svc`/`ecall`/`system_call`, so it reaches what milestone 752 (a
 //! seeded system call driver with a shadow model)'s kernel threads skip by entering at
@@ -54,6 +54,10 @@ use user_mode_runtime::{exit, raw_system_call, receive};
 
 const SLOTS: u64 = moho_abi::CAPABILITY_TABLE_SLOTS;
 const PAGE: u64 = moho_abi::layout::PAGE_BYTES;
+/// The bits of a capability key that hold its slot index; the slot's generation sits above them.
+///
+/// Name: provisional, minted 2026-12-02 (UTC) by lane pin-capability-table-pre-1.
+const KEY_INDEX_BITS: u32 = 16;
 
 fn splitmix(x: u64) -> u64 {
     let mut z = x.wrapping_add(0x9E37_79B9_7F4A_7C15);
@@ -74,7 +78,14 @@ impl Rng {
     }
 
     /// A slot: mostly the endowment and the slots just above it, where delegations land; sometimes
-    /// anywhere in the table; sometimes past it. Never [`GO`].
+    /// anywhere in the table; sometimes past it; sometimes a key at a small generation. Never [`GO`].
+    ///
+    /// A key is a slot index in its low [`KEY_INDEX_BITS`] and a generation above, and the kernel
+    /// advances a slot's generation each time the slot is emptied, so a bare number names a slot
+    /// only until its first removal. The keyed draw names one of the slots above with a generation
+    /// from 0 to 4: the current key of a slot emptied a few times, a stale one, or one the slot has
+    /// not reached yet. It is cut from the same one draw the raw random word was, so every other
+    /// draw of a seed is the one it was before the keyed draw existed.
     fn slot(&mut self) -> u64 {
         let s = match self.below(10) {
             0..=4 => self.below(ENDOWED),
@@ -83,7 +94,15 @@ impl Rng {
             _ => match self.below(3) {
                 0 => SLOTS,
                 1 => u64::MAX,
-                _ => self.next(),
+                _ => {
+                    let w = self.next();
+                    if w & 1 == 0 {
+                        w
+                    } else {
+                        let generation = (w >> 32) % 5;
+                        generation << KEY_INDEX_BITS | (w >> 8) % (ENDOWED + 8)
+                    }
+                }
             },
         };
         if s == GO { GO + 1 } else { s }
