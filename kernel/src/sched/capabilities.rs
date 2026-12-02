@@ -264,7 +264,8 @@ pub fn current_capability(
 /// - **Until the answer's shape changes, a key with bit 63 set reads as an error.** A method that
 ///   answers a key (`RETYPE`, `RETYPE_OBJECT`, `SPLIT`, `SLICE`, `BADGE`, `CAPABILITY_INSERT`)
 ///   puts it whole in word 0, where a negative `i64` is a refusal, so the capability is installed
-///   and its holder is told of an error. A slot needs 2^47 reuses to reach such a key; it is
+///   and the caller is told of an error. `grant_from`, `grant_derived` and
+///   `thread_control_block_insert_from` share this. A slot needs 2^47 reuses to reach such a key; it is
 ///   retired only at generation 2^48 - 1. The keys `RECEIVE_CAPABILITY` and `CALL` answer travel in
 ///   words 1 and 2 and are not affected. Step 11 of
 ///   nifeos/record:design/roadmap/1128-moho-rulings-implementation-plan.md moves every answer's

@@ -131,9 +131,10 @@ pub fn create_process_from(region: u64, space: u64) -> Result<ProcessId, moho_ab
 ///   was endowed with one key and the member holds another, and nothing tells the thread or its
 ///   loader. The join cannot refuse first, since `capability_table` 0.1.0-pre.1 does not say what
 ///   generation an empty slot has reached, and undoing a move advances both slots further. No
-///   process today has a slot emptied before its first member joins; a loader that endows a
-///   thread for an older process needs the new keys reported back, or a refusal the table can
-///   check before anything moves.
+///   loader today endows a thread for a process that already has members; one that does needs the
+///   new keys reported back, or a refusal the table can check before anything moves.
+/// - A process slot the table has retired (after 2^48 - 1 removals) refuses the move, and the
+///   capability is dropped.
 pub(super) fn join(
     sched: &mut IpcTables,
     tid: ThreadId,
