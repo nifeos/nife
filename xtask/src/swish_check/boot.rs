@@ -71,13 +71,33 @@ const USB_KEYBOARD_FOUND: &str = "  usb       : a keyboard on port ";
 /// What [`usb_keyboard_boot`] types, as QEMU's `sendkey` names the keys.
 const USB_KEYBOARD_KEYS: [&str; 11] = ["e", "c", "h", "o", "spc", "h", "e", "l", "l", "o", "ret"];
 
+/// What [`usb_keyboard_boot`] types next: `echo ` in small letters, `hel` after a press of Caps
+/// Lock, and `lo` after a second press. The line that comes back tells whether each press changed
+/// the case.
+const USB_KEYBOARD_CAPS_LOCK_KEYS: [&str; 13] = [
+    "e",
+    "c",
+    "h",
+    "o",
+    "spc",
+    "caps_lock",
+    "h",
+    "e",
+    "l",
+    "caps_lock",
+    "l",
+    "o",
+    "ret",
+];
+
 /// **The USB keyboard boot** (milestone 242 (USB host and HID, because on commodity hardware the
 /// keyboard is not a UART)): the image the first boot built, with an xHCI controller and a USB
 /// keyboard attached and nothing else that could type, `echo hello` typed through the QEMU monitor's
-/// `sendkey`, and `hello` required back. On all three architectures, behind each one's IOMMU, which
+/// `sendkey`, and `hello` required back, then `echo HELlo` typed with Caps Lock and `HELlo` back.
+/// On all three architectures, behind each one's IOMMU, which
 /// the kernel refuses to hand the controller over without. The keyboard enumerates at full speed,
-/// as real keyboards do. Returns true when `hello` came back. It does not prove a real keyboard, a
-/// hub or a low-speed device. The name is provisional. See nifeos/record:notes/swish-check-boot.md.
+/// as real keyboards do. Returns true when both lines came back. It does not prove a real keyboard,
+/// a hub, a low-speed device, or that a Caps Lock light is lit. The name is provisional. See nifeos/record:notes/swish-check-boot.md.
 fn usb_keyboard_boot(arch: &str) -> bool {
     let x86 = arch == "x86_64";
     let kvm = x86 && kvm_is_usable();
@@ -116,8 +136,8 @@ fn usb_keyboard_boot(arch: &str) -> bool {
     match failed {
         None => {
             eprintln!(
-                "swish-check ({arch}): `echo hello` typed on a USB keyboard answered `hello`, \
-                 through the xHCI driver behind the IOMMU"
+                "swish-check ({arch}): `echo hello` typed on a USB keyboard answered `hello`, and \
+                 Caps Lock turned capitals on and off, through the xHCI driver behind the IOMMU"
             );
             true
         }
@@ -160,8 +180,9 @@ fn usb_keyboard_runner(arch: &str, kvm: bool, uefi_timeout_seconds: u64) -> Comm
     cmd
 }
 
-/// The USB keyboard boot's three steps once its runner is up: a prompt, the driver's `usb` line,
-/// and `echo hello` typed through `sendkey` coming back as `hello`. `None` when all three held,
+/// The USB keyboard boot's four steps once its runner is up: a prompt, the driver's `usb` line,
+/// `echo hello` typed through `sendkey` coming back as `hello`, and the Caps Lock line. `None` when
+/// all four held,
 /// otherwise the first that did not, in words for the failure line.
 fn type_on_the_usb_keyboard(
     seen: &Arc<Mutex<String>>,
@@ -187,18 +208,23 @@ fn type_on_the_usb_keyboard(
             USB_KEYBOARD_FOUND.trim()
         ));
     }
-    let mark = seen.lock().expect("transcript lock").len();
-    for key in USB_KEYBOARD_KEYS {
-        sendkey(sock, key);
-        std::thread::sleep(Duration::from_millis(200));
-    }
-    if !wait(
-        mark,
-        &|t| t.contains("echo hello\nhello\n"),
-        SWISH_CHECK_LINE_SECONDS,
-    ) {
+    let typed_answers = |keys: &[&str], answer: &str| -> bool {
+        let mark = seen.lock().expect("transcript lock").len();
+        for key in keys {
+            sendkey(sock, key);
+            std::thread::sleep(Duration::from_millis(200));
+        }
+        wait(mark, &|t| t.contains(answer), SWISH_CHECK_LINE_SECONDS)
+    };
+    if !typed_answers(&USB_KEYBOARD_KEYS, "echo hello\nhello\n") {
         return Some(
             "`echo hello` typed on the USB keyboard did not come back as `hello`".to_string(),
+        );
+    }
+    if !typed_answers(&USB_KEYBOARD_CAPS_LOCK_KEYS, "echo HELlo\nHELlo\n") {
+        return Some(
+            "`echo HELlo` typed with two presses of Caps Lock did not come back as `HELlo`"
+                .to_string(),
         );
     }
     None

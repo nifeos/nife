@@ -63,7 +63,8 @@
 #      44 of 64 capability slots (`kernel/src/capability_object.rs`), a boot nothing else makes.
 #   4. **A USB keyboard on an xHCI controller** (milestone 242 (USB host and HID), all three
 #      architectures, x86_64 included): no script, `echo hello` pressed on the keyboard with
-#      `sendkey`, and `hello` required back. Full speed, and on x86_64 MSI with no MSI-X, as
+#      `sendkey`, and `hello` required back; then `echo HELlo`, its capitals typed with Caps Lock.
+#      Full speed, and on x86_64 MSI with no MSI-X, as
 #      xenon's controller is. nifeos/record:notes/usb.md.
 #
 # Both launches make the same two assertions, the session's `$ ` prompt on the screen and one key
