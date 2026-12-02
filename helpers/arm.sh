@@ -38,8 +38,8 @@
 # reason as a comment on the pull request, since nifeos/record:notes/merge-queue/conflict-precheck.md asks a lane
 # that arms over a conflict to say why there. It refuses an empty reason, and a comment that does not
 # post leaves the pull request unarmed. When the check could not tell (its exit 2: no network, no
-# queue) this arms and says the check did not run, which is how arming behaved before the check
-# existed. Provisional flag name.
+# queue) this refuses, says why and exits 1, and `--despite-conflict` does not override it: that
+# flag covers a conflict the check found, never a check that did not run. Provisional flag name.
 #
 # ARM_QUEUE_CHECK replaces the check's command, for helpers/push-requeue-selftest.sh only.
 #
@@ -295,7 +295,8 @@ $report
 	;;
 *)
 	printf '%s\n' "$report" >&2
-	echo "$me: the queue conflict check could not run (exit $verdict), so #$pr is armed unchecked." >&2
+	echo "$me: NOT ARMED. the queue conflict check could not tell (exit $verdict), so whether #$pr conflicts with the merge queue is unknown (above), and arming it unchecked could put a conflict in the queue. Fix what the report names (network, queue access) and arm again. --despite-conflict does not cover this: it overrides a conflict the check found, not a check that did not run." >&2
+	exit 1
 	;;
 esac
 
