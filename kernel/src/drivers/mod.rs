@@ -34,9 +34,10 @@ pub mod pl011;
 #[cfg(target_arch = "riscv64")]
 pub mod plic;
 
-// The APLIC, the RISC-V AIA's wired-interrupt half (milestone 1065), in MSI delivery mode. Gated
-// to riscv64 for the PLIC's reason. Pure MMIO Rust; the IMSIC half is CSRs and so lives in
-// `arch/riscv64/imsic.rs`, and `arch::interrupt_controller` picks between the two controllers.
+// The APLIC, the RISC-V AIA's wired-interrupt half (milestone 1065 (MSI replaces the interrupt
+// lines on aarch64 and riscv64)), in MSI delivery mode. Gated to riscv64 for the PLIC's reason.
+// Pure MMIO Rust; the IMSIC half is CSRs and so lives in `arch/riscv64/imsic.rs`, and
+// `arch::interrupt_controller` picks between the two controllers.
 #[cfg(target_arch = "riscv64")]
 pub mod aplic;
 

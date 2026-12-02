@@ -13,7 +13,8 @@
 //!   So under the AIA every domain maps every hart's whole interrupt file
 //!   ([`for_each_reserved_region`]), and a confined function can write any identity to any hart,
 //!   forging another device's interrupt. The MSI page table would narrow each function to its own
-//!   identities (journey step 8, milestone 1068).
+//!   identities (journey step 8, milestone 1068 (the kernel turns interrupt remapping on where an
+//!   IOMMU offers it)).
 //! - Untestable on owned silicon: no board ships the ratified IOMMU, so the base context format
 //!   has never run, and what `MODE = Off` does to an MSI-shaped write is a reading of the spec.
 //! - The two-level directory holds requester ids 0 to 32767 in the extended format, buses 0 to
