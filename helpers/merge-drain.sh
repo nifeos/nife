@@ -706,6 +706,7 @@ The drain already reran the workflow that owns them once, or none owns them, so 
 		enqueued=$(printf '%s' "$c" | jq -r '.enqueued')
 		completed=$(printf '%s' "$c" | jq -r '.completed')
 		runlist=$(printf '%s' "$c" | jq -r '.runs | map("- \(.name) (run \(.id)): \(.conclusion), attempt \(.attempt), \(.url)") | join("\n")')
+		[ "$(printf '%s' "$c" | jq -r '.noRuns')" = true ] && runlist="(none: the merge group has no workflow run and no check run at all, so its checks were never started. The remedy is to dequeue the entry and enqueue it again.)"
 		what="STUCK AT POSITION $position OF THE MERGE QUEUE, AND RE-QUEUED. The entry was enqueued at $enqueued and still read \`AWAITING_CHECKS\`, yet every workflow run of its merge group (\`$group\`, head \`$head\`) had finished by $completed, more than 10 minutes before. GitHub merges or ejects a finished group within a minute, so a required check never posted and nothing would move it, with everything behind it waiting (#1824, 2026-10-07). The group's runs:
 
 $runlist
@@ -720,6 +721,7 @@ ${REQUEUE_RESULT:-The drain dequeued it and enqueued it again at the back, which
 		completed=$(printf '%s' "$c" | jq -r '.completed')
 		id=$(printf '%s' "$c" | jq -r '.id')
 		runlist=$(printf '%s' "$c" | jq -r '.runs | map("- \(.name) (run \(.id)): \(.conclusion), attempt \(.attempt), \(.url)") | join("\n")')
+		[ "$(printf '%s' "$c" | jq -r '.noRuns')" = true ] && runlist="(none: the merge group has no workflow run and no check run at all, so its checks were never started. Dequeue the entry and enqueue it again.)"
 		what="STUCK AT POSITION $position OF THE MERGE QUEUE, A SECOND TIME. The entry was enqueued at $enqueued and still reads \`AWAITING_CHECKS\`, yet every workflow run of its merge group (\`$group\`, head \`$head\`) finished by $completed. The drain already re-queued this pull request once and does not do it twice, so a repeat is not a flake: suspect the pull request or a required check. The group's runs:
 
 $runlist
@@ -865,8 +867,10 @@ needs_maintainer() {
 			| select(.state == "AWAITING_CHECKS" and .headCommit.oid != null) | "\(.position):\(.headCommit.oid)"'); do
 		pos=${row%%:*}
 		group=${row#*:}
+		# A group with no runs at all is judged from when its commit was made (stuck-head.jq).
+		since=$(gh api "repos/$REPO/commits/$group" --jq .commit.committer.date 2>/dev/null) || since=""
 		sh_=$(gh api "repos/$REPO/actions/runs?head_sha=$group&event=merge_group&per_page=100" 2>/dev/null |
-			jq -c -f "$STUCK_JQ" 2>/dev/null) || sh_=""
+			jq -c --arg since "$since" -f "$STUCK_JQ" 2>/dev/null) || sh_=""
 		[ -n "$sh_" ] || continue
 		stuck=$(printf '%s' "$stuck" | jq -c --arg p "$pos" --argjson v "$sh_" '. + {($p): $v}')
 	done

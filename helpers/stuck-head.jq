@@ -2,9 +2,14 @@
 # 2026-10-07 UTC; the name is provisional.
 #
 # Input: the body of `GET /repos/{repo}/actions/runs?head_sha=<group head>&event=merge_group`.
-# Output: nothing while any run is unfinished or there are no runs at all (a group whose workflows
-# have not been created yet is not stuck), else
+# Output: nothing while any run is unfinished, else
 #   { completedAt: <latest updated_at>, runs: [{ id, name, conclusion, attempt, url }...] }
+# A group with no runs at all is stuck only once it is old: the caller passes `--arg since <when the
+# group commit was made>` and the output is { completedAt: <since>, runs: [], noRuns: true }, so the
+# same ten-minute test applies. Without `--arg since` there is nothing to say (a group whose
+# workflows have not been created yet is not stuck). 2026-12-02 UTC: nife's queue stood still from
+# 17:14 to 21:06 because two group commits had no check runs at all (lost in a GitHub incident), and
+# nothing was failing or pending, so nothing noticed.
 # The age test and the cause are helpers/needs-maintainer.jq's (`nm_stuck_head`); this file must not
 # call `gh`, so the selftest can feed it the recorded response for #1824's group.
 #
@@ -13,7 +18,10 @@
 # 29 minutes to finish, but GitHub merges or ejects it within 0.2 to 0.6 minutes of the last run
 # completing (four merges measured 2026-10-07, see nifeos/record:notes/queue-ejection.md).
 
-.workflow_runs
-| select(length > 0 and all(.status == "completed"))
-| { completedAt: (map(.updated_at) | max),
-    runs: map({ id, name, conclusion, attempt: .run_attempt, url: .html_url }) }
+.workflow_runs as $r
+| if ($r | length) == 0 then
+    ($ARGS.named.since // "" | select(. != "")) | { completedAt: ., runs: [], noRuns: true }
+  elif ($r | all(.status == "completed")) then
+    { completedAt: ($r | map(.updated_at) | max),
+      runs: ($r | map({ id, name, conclusion, attempt: .run_attempt, url: .html_url })) }
+  else empty end

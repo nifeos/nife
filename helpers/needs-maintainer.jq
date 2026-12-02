@@ -80,7 +80,8 @@
 #             2026-10-07 (UTC): CI finished `failure` with every job green, and the required cpu
 #             matrix job was never created. Keyed on the head, so one comment per head.
 #   stuck-head  a merge-queue entry that reads `AWAITING_CHECKS` although every workflow run of its
-#             merge group has completed, and the last of them did so `nm_stuck_head_minutes` (10)
+#             merge group has completed (or the group has no workflow run at all, `noRuns`: the
+#             clock then starts at the group commit, 2026-12-02 UTC), and the last of them did so `nm_stuck_head_minutes` (10)
 #             ago. #1824 sat at the head of the queue from 16:38 to 19:42 UTC on 2026-10-07: its
 #             runs were done by 17:01, CI and verify `failure` with every listed job green, so a
 #             required check never posted and GitHub neither merged nor ejected it, and everything
@@ -376,7 +377,7 @@ def nm_stuck_head($now; $prs):
       causes: [ { cause: (if $prior == 0 then "stuck-head-requeue" else "stuck-head" end),
                   key: .headCommit.oid, head: .pullRequest.headRefOid,
                   group: .headCommit.oid, position: .position, enqueued: .enqueuedAt,
-                  completed: .stuckHead.completedAt, runs: .stuckHead.runs, id: .pullRequest.id } ] };
+                  completed: .stuckHead.completedAt, runs: .stuckHead.runs, noRuns: (.stuckHead.noRuns // false), id: .pullRequest.id } ] };
 
 def nm_decide($label; $now; $minutes; $blockers):
   .data as $d

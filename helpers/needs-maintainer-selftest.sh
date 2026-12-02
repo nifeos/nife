@@ -260,6 +260,24 @@ if [ -n "$(jq '.workflow_runs[0].status = "in_progress"' "$fx/stuck-head-runs-18
 	echo "$me: stuck-head.jq called a group with a running run, or no runs, finished." >&2
 	exit 1
 fi
+# 2f'. A merge group with no workflow run at all (nife, 2026-12-02 UTC: two group commits lost their
+#     checks in a GitHub incident and the queue stood still for four hours). The verdict comes from
+#     the group commit's date, and only when the caller gives one.
+nr='{"workflow_runs":[]}'
+expect "stuck-head.jq did not report a group with no runs, given its commit date" \
+	"$(printf '%s' "$nr" | jq -c --arg since 2026-12-02T17:14:00Z -f "$here/stuck-head.jq")" \
+	'{"completedAt":"2026-12-02T17:14:00Z","runs":[],"noRuns":true}'
+expect "stuck-head.jq reported a group with no runs and no commit date" \
+	"$(printf '%s' "$nr" | jq -c --arg since "" -f "$here/stuck-head.jq")$(printf '%s' "$nr" | jq -c -f "$here/stuck-head.jq")" ""
+expect "stuck-head.jq reported an unfinished group because of its commit date" \
+	"$(jq '.workflow_runs[0].status = "in_progress"' "$fx/stuck-head-runs-1824.json" | jq -c --arg since 2026-12-02T17:14:00Z -f "$here/stuck-head.jq")" ""
+nr_fx=$(mktemp)
+jq -c '.data.repository.mergeQueue.entries.nodes[0].stuckHead = {completedAt: "2026-10-07T17:01:00Z", runs: [], noRuns: true}' "$fx/stuck-head.json" >"$nr_fx"
+nr_got=$(jq -c --arg l needs-maintainer --argjson now "$(jq -n '"2026-10-07T19:30:00Z" | fromdateiso8601')" \
+	"$program"'[ nm_decide($l; $now; 30; {}) | select(.number == 1824) | .causes[0] | [.cause, .noRuns] ]' \
+	"$nr_fx")
+rm -f "$nr_fx"
+expect "a group with no runs was not re-queued as stuck" "$nr_got" '[["stuck-head-requeue",true]]'
 stuck_want='["1824:requeue:stuck-head-requeue","1853:clear","1860:label:stuck-head"]'
 stuck_decide() {
 	jq -c --arg l needs-maintainer --argjson now "$(jq -n '"2026-10-07T19:30:00Z" | fromdateiso8601')" \
