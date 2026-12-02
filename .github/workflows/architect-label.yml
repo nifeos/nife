@@ -31,10 +31,15 @@ name: architect label
 # path, on both sides of the diff. So this workflow checks the repository out (still never
 # `pull_request_target`, for the same fork-safety reason `coe-architect-label.yml`'s header gives:
 # the risk that trigger carries is base-repo token privilege against a fork-controlled event, which
-# nothing here is worth) and hands a `git diff` to the actual predicate,
-# `helpers/architect-label-rules.py`, which is pure text-in, text-out and has its own `--selftest`
-# (wired into `script/lint`, so it costs nothing there and needs no repository or subprocess to
-# run).
+# nothing here is worth) and gives the actual predicate,
+# `helpers/architect-label-rules.py`, the base and the head (`--against`), from which it makes the
+# diffs itself. The script has its own `--selftest`, which `script/lint-fleet` runs and which needs
+# no network: its fetch cases use local repositories. Only rule 3 reaches the network: when a
+# format crate appears whole in the diff, the base pins it as a git dependency, and an added
+# constant or layout line has no removed partner, the rule compares it with the crate at the pinned
+# revision, fetched from the crate's repository (`git fetch --depth 1` into a scratch directory,
+# unauthenticated). A fetch that fails leaves the rule firing, so the label errs toward being added;
+# the job needs network access to the crate repositories, not only the checkout.
 #
 # **The six rules live in that script's own docstring, not duplicated here.** A comment here
 # describing them would drift from the code the moment either changed without the other; the
