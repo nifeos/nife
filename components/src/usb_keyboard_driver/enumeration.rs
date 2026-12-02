@@ -47,9 +47,9 @@ impl Host {
             if sc & port::ENABLED == 0 {
                 return Err((BringUpStep::PortNotEnabled, sc));
             }
+            #[cfg(feature = "xhci_port_probe")]
+            self.probe_connect(port_number, 2);
         }
-        #[cfg(feature = "xhci_port_probe")]
-        self.probe_connect(port_number, 2);
         let Some(speed) = port::speed_of(self.reg(portsc)) else {
             return Err((BringUpStep::UnknownSpeed, 0));
         };

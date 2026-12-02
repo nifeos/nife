@@ -17,7 +17,8 @@ use driver_process_contract::extensible_host_controller_interface_probe::{
     self as probe, ProbeRecordKind,
 };
 use extensible_host_controller_interface::{
-    CompletionCode, PortNumber, SlotId, TransferRequestBlock, registers,
+    CompletionCode, DeviceContextIndex, PortNumber, SlotId, TransferRequestBlock, context,
+    registers,
 };
 use moho_abi::layout::PAGE_BYTES;
 use universal_serial_bus_host::descriptor::{self, DeviceDescriptor};
@@ -220,12 +221,17 @@ impl Host {
         );
     }
 
-    /// Check 7: each recovery command's completion code.
+    /// Check 7: each recovery command's completion code, on endpoint 0 alone: an interrupt
+    /// endpoint is also recovered, when its device is unplugged.
     pub(super) fn probe_recovery(
+        dci: DeviceContextIndex,
         step: ControlStallStep,
         result: &Result<Option<SlotId>, Fail>,
         detail: u64,
     ) {
+        if dci != context::endpoint_index(0) {
+            return;
+        }
         record(
             ProbeRecordKind::ControlStall,
             step as u32,

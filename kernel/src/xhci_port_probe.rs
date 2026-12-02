@@ -113,13 +113,17 @@ pub(crate) fn before_handoff(regs_va: u64, bar_bytes: u64) {
         }
         at += next;
     }
-    if non_default == 0 {
+    if found == 0 {
+        crate::println!(
+            "xhci-probe: speed ids   no Supported Protocol capability was found, so none were read"
+        );
+    } else if non_default == 0 {
         crate::println!(
             "xhci-probe: speed ids   every port reports the default speed ids (xHCI 1.2 Table 7-13)"
         );
     } else {
         crate::println!(
-            "xhci-probe: speed ids   this controller defines {non_default} speed ids that differ from the defaults"
+            "xhci-probe: speed ids   this controller defines {non_default} speed ids that are not default ids 1 to 5 as xHCI 1.2 Table 7-13 gives them"
         );
     }
     dump("firmware's ", regs_va, &capabilities, None);
@@ -132,8 +136,8 @@ fn scratchpads(regs_va: u64, capabilities: &Capabilities) {
     crate::println!(
         "xhci-probe: scratchpads HCSPARAMS2={raw:#010x} Max Scratchpad Buffers={} (Hi={} Lo={}); the DMA region is {} pages, {} of them the driver's",
         capabilities.scratchpads(),
-        raw >> 27,
         (raw >> 21) & 0x1f,
+        raw >> 27,
         driver_process_contract::extensible_host_controller_interface::region_pages(
             capabilities.scratchpads()
         ),
@@ -179,7 +183,7 @@ fn speed_ids(regs_va: u64, at: u64, bar_bytes: u64, p: &SupportedProtocol) -> u3
             if default {
                 "the default id"
             } else {
-                "NOT the default id"
+                "NOT one of default ids 1 to 5"
             },
         );
     }
@@ -367,7 +371,7 @@ pub(crate) fn past_records(report: crate::sched::RendezvousId) -> [u64; 5] {
 /// **Print every probe record the driver sends after its bring-up report**, on a thread of its
 /// own: they arrive while the driver serves keystrokes, which nothing else waits for.
 fn print_records(report: crate::sched::RendezvousId) {
-    let _ = crate::sched::spawn(move || {
+    let spawned = crate::sched::spawn(move || {
         loop {
             let w = crate::sched::ipc_receive(report);
             if !record(&w) {
@@ -375,6 +379,12 @@ fn print_records(report: crate::sched::RendezvousId) {
             }
         }
     });
+    if spawned.is_none() {
+        // The driver's next record then waits for a receiver that never comes.
+        crate::println!(
+            "xhci-probe: no thread for later records; the keyboard stops at the driver's next one"
+        );
+    }
 }
 
 /// Step 2: the ports after the driver's reset and scan, and how they move over five seconds.

@@ -649,7 +649,7 @@ cargo clippy -p kernel --features disk_read_bench --target x86_64-unknown-none -
 # `xhci_port_probe` (milestone 1060 (the outside review's findings land before its first
 # release)'s bench boot) on x86_64,
 # kernel and driver halves together, for `network_bench`'s reason: no gate builds the bench image,
-# and the kernel half had already stopped compiling before this line existed.
+# so nothing else here compiles either half.
 echo "==> clippy: kernel --features xhci_port_probe (x86_64, the binary only; see the note above)"
 # lint-scope: code
 # lint-lane: x86_64

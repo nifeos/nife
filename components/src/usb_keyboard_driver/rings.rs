@@ -353,6 +353,7 @@ impl Host {
         let reset = self.command(TransferRequestBlock::reset_endpoint(slot, dci));
         #[cfg(feature = "xhci_port_probe")]
         Host::probe_recovery(
+            dci,
             probe::ControlStallStep::ResetEndpoint,
             &reset,
             u64::from(slot.get()) | u64::from(dci.get()) << 8,
@@ -360,7 +361,7 @@ impl Host {
         reset?;
         let moved = self.command(TransferRequestBlock::set_dequeue(pointer, slot, dci));
         #[cfg(feature = "xhci_port_probe")]
-        Host::probe_recovery(probe::ControlStallStep::SetDequeue, &moved, pointer);
+        Host::probe_recovery(dci, probe::ControlStallStep::SetDequeue, &moved, pointer);
         moved?;
         Ok(())
     }
