@@ -57,8 +57,11 @@ crate nife still builds fails, because that is the second step landing first, an
 such a record every pull request's lint fails until the crate is gone.
 
 It reads text and the dependency graph, not the linked bytes: a crate a program reaches only through
-a macro it names by another crate's path is read as that other crate's. The compiler already
-refuses an unsorted list.
+a macro it names by another crate's path is read as that other crate's. A crate with no interface at
+its root is read from the program's own source only, so a program that names one of its modules
+does not owe another module that a library it links reads (`disk_partitioner` names
+`file_system_contract::block`, and `file_system_fixture`, which it links, names
+`file_system_contract::file_system`). The compiler already refuses an unsorted list.
 
 Name: provisional, minted 2026-11-01 (UTC) by lane
 milestone/956-the-linked-interfaces-carry-checkable-versions; `FOLDED` provisional, minted
@@ -151,7 +154,8 @@ def names_every_module(source, crate):
     """Whether `source` imports all of `crate` by a glob or under another name."""
     code = code_of(source)
     lead = r'(?<![A-Za-z0-9_:])' + re.escape(crate)
-    return bool(re.search(lead + r'::\*', code) or re.search(lead + r'\s+as\s+[A-Za-z_]', code))
+    return bool(re.search(lead + r'::\*', code) or re.search(lead + r'\s+as\s+[A-Za-z_]', code)
+                or re.search(lead + r'::\{[^}]*(?:\*|\bself\s+as\b)', code))
 
 
 def required(source, linked, interfaces, reached=''):
@@ -497,7 +501,8 @@ def tree_problems():
             continue
         src_path, crate = graph.bins[program]
         source = open(src_path, encoding='utf-8').read()
-        linked = graph.closure(named_crates(source, graph.by_name)) - owning_package(program, crate)
+        closure = graph.closure(named_crates(source, graph.by_name))
+        linked = closure - owning_package(program, crate)
         if graph is not tree:
             # `std`'s system calls are compiled from the farm's copy of `moho_abi`, which no
             # dependency edge shows.
@@ -505,7 +510,10 @@ def tree_problems():
         if program in cut:
             reached |= linked
         # The source of every other crate it links, so a module a library names is owed too.
-        library = '\n'.join(text_of(graph, c) for c in sorted(linked) if c in graph.by_name)
+        # A crate of the program's own package counts here: it is not a format between released
+        # parts, but a `moho_abi` module it names is linked into the program all the same.
+        library = '\n'.join(text_of(graph, c) for c in sorted(closure | linked)
+                             if c in graph.by_name)
         out += problems(program, source, required(source, linked, interfaces, library), versions)
     return classification_problems(reached, set(interfaces)) + out, stale
 
@@ -568,6 +576,9 @@ def selftest():
     # A glob or a renamed import names every module.
     assert required('use moho_abi::*;', {'moho_abi'}, rooted) == everything
     assert required('use moho_abi as abi;', {'moho_abi'}, rooted) == everything
+    for grouped in ('use moho_abi::{*};', 'use moho_abi::{call, *};',
+                    'use moho_abi::{self as abi};'):
+        assert required(grouped, {'moho_abi'}, rooted) == everything, grouped
     # A module a linked library names is owed by the program that links the library.
     assert required('runtime::start();', {'moho_abi', 'runtime'}, rooted,
                     'use moho_abi::program_argument::ArgumentPage;') \
