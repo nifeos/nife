@@ -5,8 +5,9 @@
 //! [`grant_contract::Manifest::configuration`] in place of [`grant_contract::Manifest::clock`]. The page
 //! is mapped `READ`-only, so there is no `printenv -s TZ=...`: the missing authority is a page
 //! permission, not a check here. "No grant" is told apart from an unset key by checking for the
-//! capability before printing anything, as `date` does: `moho_abi::environment::ConfigurationPage`
-//! answers `None` both for a key never set and for a page nobody assembled.
+//! capability before printing anything, as `date` does: `moho_abi::environment::ConfigurationPage::view`
+//! refuses a page nobody assembled and answers `None` for a key never set, and `printenv` prints
+//! both as unset.
 
 //! # EXAMPLES
 //! ```text
