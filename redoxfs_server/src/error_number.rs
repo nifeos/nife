@@ -6,8 +6,7 @@
 //! [`to_wire`] once, where a RedoxFS error becomes a reply word; `mkfs` applies it to the number
 //! its failure report carries.
 //!
-//! Name: provisional, minted 2026-12-02 (UTC) by lane/errno-freebsd, for the module and its two
-//! functions.
+//! Name: provisional, minted 2026-12-02 (UTC) by lane/errno-freebsd.
 
 use file_system_contract::extended_attribute;
 use syscall::error;
@@ -106,6 +105,8 @@ const BY_NAME: [(i32, i32); 84] = [
 const INPUT_OUTPUT_ERROR: i32 = 5;
 
 /// The contract's number (FreeBSD's) for an engine error number.
+///
+/// Name: provisional, minted 2026-12-02 (UTC) by lane/errno-freebsd.
 pub fn to_wire(engine: i32) -> i32 {
     BY_NAME
         .iter()
