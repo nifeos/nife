@@ -106,8 +106,9 @@ pub(super) fn run_as_process_with(
 
     if setup.asleep_before_output {
         assert!(
-            // The program's whole run up to its first output is inside this wait.
-            super::process_tests::wait_for(300, || {
+            // The program's whole run up to its first output is inside this wait, and the limit is
+            // under the 60 s no-progress watchdog, so a failure prints this line.
+            super::process_tests::wait_for(40, || {
                 sched::rendezvous_waiting_senders(report) != 0 && sched::is_process_asleep(pid)
             }),
             "{what}'s threads were not all asleep behind its first output"

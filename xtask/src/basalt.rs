@@ -61,10 +61,10 @@
 //!
 //! When [`crate::disk::BASALT_REPOSITORY`] names a repository, as basalt's own `packages` workflow
 //! does with the one it just built and nife's merge-group rows and falsification sweep do with
-//! [`built_repository`], nothing is fetched: that repository's packages are accepted under its own index and their
-//! programs taken from it. Without a network a local run says what it could not fetch, succeeds,
-//! and skips every line and test of basalt's programs. In CI (`CI` set) a failed fetch fails the
-//! row.
+//! [`built_repository`], nothing is fetched: that repository's packages are accepted under its own
+//! index and their programs taken from it. Without a network a local run says what it could not
+//! fetch, succeeds, and skips every line and test of basalt's programs. In CI (`CI` set) a failed
+//! fetch fails the row.
 
 //! # BUGS
 //!
