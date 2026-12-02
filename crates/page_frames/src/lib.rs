@@ -329,33 +329,37 @@ impl<'a> PageFrameAllocator<'a> {
         count: usize,
         align_frames: usize,
     ) -> Option<PageFrame> {
-        if count == 0 || count > self.total || !align_frames.is_power_of_two() {
+        if !align_frames.is_power_of_two() {
             return None;
         }
         let align_bytes = (align_frames as u64).checked_mul(FRAME_BYTES)?;
-        let mut start = 0usize;
-        while start.checked_add(count)? <= self.total {
-            let physical_address = self.base + start as u64 * FRAME_BYTES;
-            let misalignment = physical_address % align_bytes;
-            if misalignment != 0 {
-                start += ((align_bytes - misalignment) / FRAME_BYTES) as usize;
+
+        let mut run_start = 0;
+        let mut run = 0;
+
+        for i in 0..self.total {
+            if self.is_index_used(i) {
+                run = 0;
                 continue;
             }
-            match (start..start + count)
-                .rev()
-                .find(|&i| self.is_index_used(i))
-            {
-                // The run cannot hold any start up to the used frame; the next candidate is past it.
-                Some(used) => start = used + 1,
-                None => {
-                    for j in start..start + count {
-                        self.set(j, true);
-                    }
-                    self.used += count;
-                    return Some(PageFrame(physical_address));
+            if run == 0 {
+                let physical_address = self.base + i as u64 * FRAME_BYTES;
+                if !physical_address.is_multiple_of(align_bytes) {
+                    continue;
                 }
+                run_start = i;
+            }
+
+            run += 1;
+            if run == count {
+                for j in run_start..run_start + count {
+                    self.set(j, true);
+                }
+                self.used += count;
+                return Some(PageFrame(self.base + run_start as u64 * FRAME_BYTES));
             }
         }
+
         None
     }
 

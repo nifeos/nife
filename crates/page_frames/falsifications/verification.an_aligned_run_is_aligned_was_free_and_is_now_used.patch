@@ -11,8 +11,8 @@ would point at a pending table that starts below the run it was given.
 diff --git a/crates/page_frames/src/lib.rs b/crates/page_frames/src/lib.rs
 --- a/crates/page_frames/src/lib.rs
 +++ b/crates/page_frames/src/lib.rs
-@@ -338,3 +338,3 @@
-             let physical_address = self.base + start as u64 * FRAME_BYTES;
--            let misalignment = physical_address % align_bytes;
-+            let misalignment = (start as u64 * FRAME_BYTES) % align_bytes;
-             if misalignment != 0 {
+@@ -345,3 +345,3 @@
+             if run == 0 {
+-                let physical_address = self.base + i as u64 * FRAME_BYTES;
++                let physical_address = i as u64 * FRAME_BYTES;
+                 if !physical_address.is_multiple_of(align_bytes) {

@@ -291,6 +291,14 @@ fn alloc_contiguous_aligned_starts_on_the_boundary() {
     assert_eq!(first.physical_address() % (16 * FRAME_BYTES), 0);
     assert_eq!(first.physical_address(), BASE + 16 * FRAME_BYTES);
     assert_eq!(a.stats().used_frames, 2);
+    // Exactly the run is taken: both its frames, and neither neighbor.
+    for (index, used) in [(14, false), (15, true), (16, true), (17, false)] {
+        assert_eq!(
+            a.is_used(PageFrame::from_physical_address(base + index * FRAME_BYTES)),
+            Some(used),
+            "frame {index}"
+        );
+    }
     // The frames below the boundary were skipped, not taken.
     assert_eq!(
         a.is_used(PageFrame::from_physical_address(base)),
@@ -315,6 +323,14 @@ fn alloc_contiguous_aligned_refuses_what_it_cannot_place() {
 
     assert_eq!(a.alloc_contiguous_aligned(1, 3), None, "not a power of two");
     assert_eq!(a.alloc_contiguous_aligned(0, 1), None);
+    assert_eq!(a.alloc_contiguous_aligned(65, 1), None);
+    assert_eq!(a.alloc_contiguous_aligned(usize::MAX, 1), None);
+    assert_eq!(
+        a.alloc_contiguous_aligned(1, 1 << 63),
+        None,
+        "alignment in bytes overflows"
+    );
+    assert_eq!(a.stats().used_frames, 0, "a refusal takes nothing");
     // 64 frames hold exactly one aligned run of 64, and no second one.
     assert!(a.alloc_contiguous_aligned(64, 64).is_some());
     assert_eq!(a.alloc_contiguous_aligned(1, 1), None);
