@@ -112,7 +112,7 @@ pub enum Part {
     /// Steps run against the always-on window, in the order the silicon needs.
     AlwaysOn(Plan<'static, AlwaysOn>),
     /// The first gigabit Ethernet controller's steps, against the SYS and always-on windows.
-    Gmac0(Gmac0BringUp),
+    FirstEthernetPort(Gmac0BringUp),
 }
 
 impl Part {
@@ -122,7 +122,7 @@ impl Part {
             Part::SystemTopGroup(plan) => plan.steps().get(index).map(system_top_group),
             Part::System(plan) => plan.steps().get(index).map(system),
             Part::AlwaysOn(plan) => plan.steps().get(index).map(always_on),
-            Part::Gmac0(bring_up) => {
+            Part::FirstEthernetPort(bring_up) => {
                 bring_up
                     .steps()
                     .iter()
@@ -219,7 +219,7 @@ pub const DEVICES: [Device; 5] = [
     },
     Device {
         base_physical_address: 0x1603_0000,
-        parts: &[Part::Gmac0(Gmac0BringUp {
+        parts: &[Part::FirstEthernetPort(Gmac0BringUp {
             select_transmit_parent: Some(
                 GMAC0_TRANSMIT_PARENT_REDUCED_MEDIA_INDEPENDENT_INTERFACE_RTX,
             ),

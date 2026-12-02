@@ -43,13 +43,13 @@ fn slot(w: WindowName) -> usize {
 struct Any;
 
 fn domain(w: WindowName) -> Option<Domain<Any>> {
-    fn untyped<D>(d: &Domain<D>) -> Domain<Any> {
+    fn any_domain<D>(d: &Domain<D>) -> Domain<Any> {
         Domain::new(d.reset_assert(), d.reset_status(), d.resets(), d.clocks())
     }
     match w {
-        WindowName::SystemTopGroup => Some(untyped(&SYSTEM_TOP_GROUP)),
-        WindowName::System => Some(untyped(&SYSTEM)),
-        WindowName::AlwaysOn => Some(untyped(&ALWAYS_ON)),
+        WindowName::SystemTopGroup => Some(any_domain(&SYSTEM_TOP_GROUP)),
+        WindowName::System => Some(any_domain(&SYSTEM)),
+        WindowName::AlwaysOn => Some(any_domain(&ALWAYS_ON)),
         WindowName::SystemController => None,
     }
 }
