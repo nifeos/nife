@@ -30,7 +30,7 @@ use file_system_contract::{block, error, extended_attribute, file_system, operat
 use redoxfs::Disk;
 use syscall::error::{EINVAL, EPERM, Error, Result};
 
-use crate::{NameCopy, Server};
+use crate::{NameCopy, Server, error_number};
 
 /// One filesystem block, in bytes: the size of every reply whose length the server chooses.
 const BLOCK: usize = block::BLOCK_BYTES;
@@ -74,7 +74,7 @@ impl<D: Disk> Server<D> {
             return if code == file_system::SYNC {
                 (edges.sync(), 0)
             } else {
-                (error::word(EPERM), 0)
+                (error::word(error_number::to_wire(EPERM)), 0)
             };
         }
         // A bound badge's handles go through `subtree_scope` (milestone 606 (a directory walk costs
@@ -93,7 +93,7 @@ impl<D: Disk> Server<D> {
         };
         let handle = match admitted {
             Ok(h) => h,
-            Err(e) => return (error::word(e.errno), 0),
+            Err(e) => return (error::word(error_number::to_wire(e.errno)), 0),
         };
         // Two clamps (milestone 138 (close the read gap) step 3): a reply length this server
         // chooses stays inside the one page every client maps, and only `READ` and `WRITE`, whose
@@ -131,8 +131,9 @@ impl<D: Disk> Server<D> {
             (file_system::OPEN, Ok(h)) => self.fstat(*h as u32).unwrap_or(0),
             _ => 0,
         };
-        // The one error-mapping site: RedoxFS's Error -> the negated-errno wire value.
-        (result.unwrap_or_else(|e| error::word(e.errno)), size)
+        // The one error-mapping site: RedoxFS's Error, in the engine's numbering, -> FreeBSD's
+        // number, negated, as the wire carries it.
+        (result.unwrap_or_else(|e| error::word(error_number::to_wire(e.errno))), size)
     }
 
     /// **The file and directory verbs**: open, read, write, create, list, rename and remove. Any
@@ -324,7 +325,7 @@ impl<D: Disk> Server<D> {
         // measured 127 KiB high-water on a 397 KiB grant (nifeos/record:notes/fs-server.md).
         let mut name = [0u8; extended_attribute::MAXIMUM_NAME_BYTES];
         if len > name.len() {
-            Err(Error::new(extended_attribute::ERANGE))
+            Err(Error::new(syscall::error::ERANGE))
         } else {
             name[..len].copy_from_slice(&window[..len]);
             // The server refuses a value that will not fit rather than writing past it.

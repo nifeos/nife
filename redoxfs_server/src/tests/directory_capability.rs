@@ -671,7 +671,9 @@ fn a_symbolic_link_is_never_followed_or_opened() {
     .expect("populate");
     let mut srv = Server::open(fs.disk).expect("open");
     let errno = |r: Result<u32>| r.err().map(|e| e.errno);
-    let eloop = subtree_scope::Refusal::Symlink.errno();
+    // In the engine's numbering, as every `Server` method answers; `error_number` puts it on the
+    // wire as `subtree_scope`'s own number.
+    let eloop = syscall::error::ELOOP;
     assert_eq!(
         errno(srv.open_file_path(0, &named("sub/link/secret"), directory::rights::READ)),
         Some(eloop)

@@ -591,15 +591,15 @@ impl<D: Disk> Server<D> {
     /// page, larger than [`extended_attribute::MAXIMUM_VALUE_BYTES`], so it cannot fire there.
     pub fn get_xattr(&mut self, handle: u32, name: &[u8], out: &mut [u8]) -> Result<(u32, usize)> {
         if !extended_attribute::is_valid_name(name) {
-            return Err(Error::new(extended_attribute::ERANGE));
+            return Err(Error::new(syscall::error::ERANGE));
         }
         let ptr = self.node_at(handle, directory::rights::READ, EBADF)?;
         self.look(|transaction| {
             let blob = read_attrs(transaction, ptr.id())?;
             let (kind, value) = extended_attribute::store::get(&blob, name)
-                .ok_or(Error::new(extended_attribute::ENODATA))?;
+                .ok_or(Error::new(syscall::error::ENODATA))?;
             if out.len() < value.len() {
-                return Err(Error::new(extended_attribute::ERANGE));
+                return Err(Error::new(syscall::error::ERANGE));
             }
             out[..value.len()].copy_from_slice(value);
             Ok((kind, value.len()))
@@ -617,10 +617,10 @@ impl<D: Disk> Server<D> {
         // buffer from a length it invented. `store::set` checks again, and that is the copy the host
         // tests exercise; this one is the boundary.
         if !extended_attribute::is_valid_name(name) {
-            return Err(Error::new(extended_attribute::ERANGE));
+            return Err(Error::new(syscall::error::ERANGE));
         }
         if value.len() > extended_attribute::MAXIMUM_VALUE_BYTES {
-            return Err(Error::new(extended_attribute::E2BIG));
+            return Err(Error::new(syscall::error::E2BIG));
         }
         let ptr = self.node_at(handle, directory::rights::WRITE, EROFS)?;
         let now = self.stamp();
@@ -657,7 +657,7 @@ impl<D: Disk> Server<D> {
     /// caller asked about one specific thing.
     pub fn remove_xattr(&mut self, handle: u32, name: &[u8]) -> Result<()> {
         if !extended_attribute::is_valid_name(name) {
-            return Err(Error::new(extended_attribute::ERANGE));
+            return Err(Error::new(syscall::error::ERANGE));
         }
         let ptr = self.node_at(handle, directory::rights::WRITE, EROFS)?;
         let now = self.stamp();
