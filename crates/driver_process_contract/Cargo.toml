@@ -32,7 +32,7 @@ file_system_contract = { version = "0.1.0", git = "https://github.com/partsfound
 # The NVMe handoff's doorbell stride bound is checked against the crate's doorbell arithmetic.
 non_volatile_memory_express = { version = "0.1.0-pre.5", git = "https://github.com/partsfoundry/non_volatile_memory_express", rev = "51c32b8ac4ef5767659470932ac5ed55626af59b" }
 # The virtio window is drawn from the function's capability list, which `pci` walks.
-pci_configuration_space = { version = "0.1.0", git = "https://github.com/partsfoundry/pci_configuration_space", rev = "f5a057fa038bd403c9b279df7f56be11ed6205de" }
+pci_configuration_space = { version = "0.1.0", git = "https://github.com/partsfoundry/pci_configuration_space", rev = "4871a75b7af99969cbbe814b90a67ca2f3f46086" }
 # Each window's kind is a startup page entry kind.
 startup_page_contract = { version = "0.1.0", path = "../startup_page_contract" }
 
