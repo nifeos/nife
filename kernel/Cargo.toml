@@ -32,9 +32,10 @@ workspace = true
 # spell them), §46).
 # `unstable` builds the reboot object, which the kernel serves (decision 1128 step 10). The
 # kernel-side std program wiring assembles the inert-configuration page with
-# `moho_abi::environment::PageBuilder` (milestone 47's environment-variable fork, DECISIONS §111) and
-# maps it read-only into a std program the same way it does the clock page, so no party has its own
-# copy of the layout or the validated domains.
+# `moho_abi::environment::PageBuilder` (milestone 47 (navigation and naming) forked environment
+# variables into DECISIONS §111 (inert configuration is a read-only page)) and maps it read-only
+# into a std program the same way it does the clock page, so no party has its own copy of the layout
+# or the validated domains.
 moho_abi = { version = "0.1.0-pre.1", git = "https://github.com/nifeos/moho_abi", rev = "141fe265905bda91217169353f8e3249dffef609", features = ["unstable"] }
 address_space_identifier = { version = "0.1.0", path = "../crates/address_space_identifier" }
 # The corruption canary's arm/check/disarm serialization (2026-08-15), lifted out of `sched.rs`
