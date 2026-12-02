@@ -1,6 +1,8 @@
 Falsifies `system_tests::user::system_call_fuzzer_tests::seeded_system_calls_agree_with_the_shadow_model`.
 
-Architecture: aarch64, riscv64, x86_64 (the hunk is portable scheduler code).
+Architecture: aarch64, riscv64, x86_64
+
+Every leg: the hunk is portable scheduler code.
 
 The defect is the one `revocation_in_flight_tests` records, applied unchanged: the revocation sweep
 for `PageFrame` stops reading `Thread::outgoing_cap`, so a frame staged in a parked `SEND_CAPABILITY`
