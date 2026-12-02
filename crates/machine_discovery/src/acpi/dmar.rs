@@ -400,7 +400,8 @@ pub struct DmarUnits {
     pub rmrr_scope_count: usize,
     /// RMRRs the table held and this decoder refused because they break section 8.4's
     /// well-formedness rule. Such a region is skipped, as OpenBSD's `acpidmar_rmrr` skips one with
-    /// its limit below its base, and the count is what lets the boot print say so. Name: provisional (milestone 594, every VT-d unit translates its own devices).
+    /// its limit below its base, and the count is what lets the boot print say so. Name:
+    /// provisional, from milestone 594 (every VT-d unit translates its own devices).
     pub rmrrs_refused: usize,
     /// Something in the table did not fit the arrays above: a ninth DRHD or RMRR, a scope past its
     /// array, a path deeper than [`MAXIMUM_SCOPE_PATH`], or a scope whose length disagrees with its
