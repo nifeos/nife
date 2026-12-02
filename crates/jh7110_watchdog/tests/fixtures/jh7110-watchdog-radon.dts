@@ -10,11 +10,11 @@
  * written out because the vendor headers are not vendored here: JH7110_DSKIT_WDT_CLK_WDT 123,
  * JH7110_DSKIT_WDT_CLK_APB 122, RSTN_U0_DSKIT_WDT_APB 109, RSTN_U0_DSKIT_WDT_CORE 110.
  *
- * What this fixture holds: the vendor binding `starfive,dskit-wdt`, not mainline's; the core clock
- * named before the bus clock; clocks from `clkgen` and resets from the separate `rstgen`. The two
- * provider nodes keep only the `compatible` and cell-count properties the discovery reads; their
- * windows, `status` and the watchdog's own interrupt, `clock-frequency` and `timeout-sec` are left
- * out because no test reads them.
+ * What this fixture holds: the vendor binding `starfive,dskit-wdt`, not the upstream one; the core
+ * clock named before the bus clock; clocks from `clkgen` and resets from the separate `rstgen`. The
+ * two provider nodes keep only the `compatible` and cell-count properties the discovery reads;
+ * their windows, `status` and the watchdog's own interrupt, `clock-frequency` and `timeout-sec` are
+ * left out because no test reads them.
  *
  * Regenerate with:
  *

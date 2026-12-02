@@ -40,6 +40,7 @@ mod devices;
 mod endowment;
 mod fault;
 mod file_service_tree;
+mod generation_pages;
 mod image_request;
 mod layout;
 mod measurement;
@@ -63,6 +64,7 @@ pub use endowment::{BootEndowment, MountedTreeGrant};
 use fault::*;
 use file_service_tree::*;
 use file_system_contract::{directory, file_system as fs_operation};
+use generation_pages::*;
 use image_request::*;
 use layout::*;
 pub use layout::{

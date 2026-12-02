@@ -11,23 +11,19 @@ on this leg, so the roster owes 1", with `left: 0`, `right: 1`. Confirmed red on
 on aarch64 with `script/test --arch aarch64 --no-host --test
 the_disk_surveyor_reads_a_table_gptfdisk_wrote`.
 
-Re-cut 2026-12-02 (UTC) by lane/pin-contract-release-review: `block_roster_contract` now builds an
-entry with `Device::new` and a typed `Transport`, so the removed loop reads so. The mutation is
-unchanged.
-
 diff --git a/kernel/src/user/disk_service.rs b/kernel/src/user/disk_service.rs
-index ed922bda4..e47405419 100644
+index 4b19c36ea..2ff83f91f 100644
 --- a/kernel/src/user/disk_service.rs
 +++ b/kernel/src/user/disk_service.rs
 @@ -101,13 +101,6 @@ fn devices() -> (
-         out[n] = Device::new(Transport::VIRTUAL_IO_PCI, i as u32);
+         out[n] = block_roster::Device::new(Transport::VIRTUAL_IO_PCI, i as u32);
          n += 1;
      }
 -    for i in 0..crate::pci::count_non_volatile_memory_express_controllers() {
 -        if n == out.len() {
 -            break;
 -        }
--        out[n] = Device::new(Transport::NON_VOLATILE_MEMORY_EXPRESS, i as u32);
+-        out[n] = block_roster::Device::new(Transport::NON_VOLATILE_MEMORY_EXPRESS, i as u32);
 -        n += 1;
 -    }
      (out, n)

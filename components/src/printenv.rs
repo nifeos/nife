@@ -5,8 +5,9 @@
 //! [`grant_contract::Manifest::configuration`] in place of [`grant_contract::Manifest::clock`]. The page
 //! is mapped `READ`-only, so there is no `printenv -s TZ=...`: the missing authority is a page
 //! permission, not a check here. "No grant" is told apart from an unset key by checking for the
-//! capability before printing anything, as `date` does: `environment_contract::ConfigurationPage`
-//! answers `None` both for a key never set and for a page nobody assembled.
+//! capability before printing anything, as `date` does: `moho_abi::environment::ConfigurationPage::view`
+//! refuses a page nobody assembled and answers `None` for a key never set, and `printenv` prints
+//! both as unset.
 
 //! # EXAMPLES
 //! ```text
@@ -38,7 +39,7 @@
 #![allow(missing_docs)]
 #![no_main]
 
-use environment_contract::ConfigurationPage;
+use moho_abi::environment::ConfigurationPage;
 use user_mode_runtime::{exit, is_granted, send};
 
 /// Slot 0: where the output goes. An endpoint with `WRITE`, and the same 16-bytes-per-message
@@ -82,8 +83,8 @@ interfaces_note::carry_interfaces!(&[
         version: entropy_contract::VERSION
     },
     interfaces_note::DeclaredInterface {
-        id: environment_contract::INTERFACE_ID,
-        version: environment_contract::VERSION
+        id: moho_abi::environment::INTERFACE_ID,
+        version: moho_abi::environment::VERSION
     },
     interfaces_note::DeclaredInterface {
         id: socket_contract::INTERFACE_ID,

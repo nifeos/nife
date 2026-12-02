@@ -208,7 +208,7 @@ pub(crate) fn read_stripped(path: &str) -> std::io::Result<Vec<u8>> {
 /// strip moved out of its segment fails here as it would fail there. An input that is not an ELF64
 /// file has no segments to keep, and then the output must not have any either.
 fn notes_survive(built: &[u8], stripped: &[u8]) -> Result<(), String> {
-    fn segments(elf: &[u8]) -> Result<Vec<&[u8]>, static_elf::NoteError> {
+    fn segments(elf: &[u8]) -> Result<Vec<&[u8]>, static_elf::Error> {
         let Ok(table) = static_elf::NoteSegments::from_head(elf) else {
             return Ok(Vec::new());
         };

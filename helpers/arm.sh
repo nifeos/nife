@@ -7,6 +7,13 @@
 #     helpers/arm.sh <pull request number> --despite-conflict "<why>"
 #     helpers/arm.sh <pull request number> --despite-failed-checks "<why>"
 #     helpers/arm.sh <pull request number> --despite-lint "<why>"
+#     helpers/arm.sh <pull request number> -R <owner>/<repo>
+#
+# The pull request is in the repository of the current checkout, read from its `origin` remote, or
+# in the one `-R <owner>/<repo>` names. Every lookup, the conflict check and the lint over the queue
+# use that repository, so arming from a worktree of another repository (nifeos/record, say) reads that
+# repository's pull request and queue and never nifeos/nife's pull request of the same number. A
+# checkout whose `origin` is not a GitHub repository, with no `-R`, is refused.
 #
 # Refuses a draft, a pull request that is not open, and one wearing a hold label
 # (helpers/hold-labels.sh: `needs-architect`, `held-by-lane`, `held-for-red-trunk`), naming the label,
@@ -30,9 +37,14 @@
 # `--despite-conflict "<why>"` is the override: it arms over a reported conflict, after posting the
 # reason as a comment on the pull request, since nifeos/record:notes/merge-queue/conflict-precheck.md asks a lane
 # that arms over a conflict to say why there. It refuses an empty reason, and a comment that does not
-# post leaves the pull request unarmed. When the check could not tell (its exit 2: no network, no
-# queue) this arms and says the check did not run, which is how arming behaved before the check
-# existed. Provisional flag name.
+# post leaves the pull request unarmed. When the check could not tell (its exit 2, or any exit
+# other than 0 and 1: the queue could not be read, the head could not be fetched or merged, the
+# repository is unknown) this refuses, says why and exits 1, and `--despite-conflict` does not
+# override it: that flag covers a conflict the check found, never a check that could not tell.
+# The check fetches heads from the current checkout's `origin`, so `-R` naming another repository
+# than that checkout's gets this refusal; run arm.sh from a checkout of the repository. The lint
+# over the queue, below, is not parallel: its exit 2 still arms, since it also reports a stack that
+# is red without this pull request. Provisional flag name.
 #
 # ARM_QUEUE_CHECK replaces the check's command, for helpers/push-requeue-selftest.sh only.
 #
@@ -57,20 +69,26 @@ here="$(CDPATH='' cd -- "$(dirname -- "$0")" && pwd)"
 . "$here/pr-queue-state.sh"
 
 me="arm"
-usage='usage: helpers/arm.sh <pull request number> [--despite-conflict "<why>"] [--despite-failed-checks "<why>"] [--despite-lint "<why>"]'
-case "${1:-}" in
-'' | *[!0-9]* | -*)
-	echo "$usage" >&2
-	exit 2
-	;;
-esac
-pr="$1"
-shift
+usage='usage: helpers/arm.sh <pull request number> [-R <owner>/<repo>] [--despite-conflict "<why>"] [--despite-failed-checks "<why>"] [--despite-lint "<why>"]'
+pr=
+repo=
 despite=
 despite_failed=
 despite_lint=
 while [ "$#" -gt 0 ]; do
 	case "$1" in
+	-R | --repo)
+		if [ "$#" -lt 2 ]; then
+			echo "$usage" >&2
+			exit 2
+		fi
+		if ! printf '%s' "$2" | grep -Eq '^[A-Za-z0-9._-]+/[A-Za-z0-9._-]+$'; then
+			echo "$me: NOT ARMED. -R wants <owner>/<repo>, not '$2'." >&2
+			exit 2
+		fi
+		repo="$2"
+		shift 2
+		;;
 	--despite-conflict | --despite-failed-checks | --despite-lint)
 		if [ "$#" -lt 2 ] || [ -z "$(printf '%s' "$2" | tr -d '[:space:]')" ]; then
 			echo "$me: NOT ARMED. $1 needs the reason, which goes on the pull request." >&2
@@ -83,12 +101,44 @@ while [ "$#" -gt 0 ]; do
 		esac
 		shift 2
 		;;
-	*)
+	'' | *[!0-9]* | -*)
 		echo "$usage" >&2
 		exit 2
 		;;
+	*)
+		if [ -n "$pr" ]; then
+			echo "$usage" >&2
+			exit 2
+		fi
+		pr="$1"
+		shift
+		;;
 	esac
 done
+if [ -z "$pr" ]; then
+	echo "$usage" >&2
+	exit 2
+fi
+
+# The repository: `-R`, else the current checkout's `origin`. `gh` reads GH_REPO for its `{owner}` and
+# `{repo}` placeholders and for every command below, and the conflict check is given the same name,
+# so no step falls back to another repository.
+if [ -z "$repo" ]; then
+	origin="$(git remote get-url origin 2>/dev/null || true)"
+	# One parser for the remote's URL, shared with the conflict check (helpers/queue_conflicts.py).
+	# An exported GH_REPO is ignored here (as it always was): the checkout's origin is the answer.
+	if ! command -v python3 >/dev/null 2>&1; then
+		echo "$me: NOT ARMED. python3 is not on PATH, and it reads the remote's URL and runs the conflict check. Install it and arm again." >&2
+		exit 2
+	fi
+	repo="$(unset GH_REPO; python3 "$here/queue_conflicts.py" repository 2>/dev/null || true)"
+	if [ -z "$repo" ]; then
+		echo "$me: NOT ARMED. could not tell which GitHub repository this checkout is (its origin is '${origin:-unset}'). Pass -R <owner>/<repo>." >&2
+		exit 2
+	fi
+fi
+GH_REPO="$repo"
+export GH_REPO
 
 if ! view="$(pr_state_by_number "$pr")" || [ -z "$view" ] || [ "$view" = null ]; then
 	echo "$me: NOT ARMED. could not read #$pr from GitHub." >&2
@@ -232,7 +282,7 @@ fi
 
 # The conflict check. Exit 0 clean, 1 conflict, 2 could not tell (script/queue-conflicts).
 check="${ARM_QUEUE_CHECK:-$here/../script/queue-conflicts}"
-report="$("$check" --pr "$pr" 2>&1)"
+report="$("$check" --pr "$pr" --repo "$repo" 2>&1)"
 verdict=$?
 case "$verdict" in
 0) ;;
@@ -254,7 +304,8 @@ $report
 	;;
 *)
 	printf '%s\n' "$report" >&2
-	echo "$me: the queue conflict check could not run (exit $verdict), so #$pr is armed unchecked." >&2
+	echo "$me: NOT ARMED. the queue conflict check could not tell (exit $verdict), so whether #$pr conflicts with the merge queue is unknown (see the report above), and arming it unchecked could put a conflict in the queue. Fix what the report names and arm again (from a checkout of this repository, since the check fetches the head from its origin). --despite-conflict does not cover this: it overrides a conflict the check found, not a check that could not tell." >&2
+	exit 1
 	;;
 esac
 
@@ -267,7 +318,10 @@ stack_lint="${ARM_STACK_LINT:-$here/../script/preflight-queue --arm-check}"
 lint_report="$($stack_lint "$pr" 2>&1)"
 lint_status=$?
 case "$lint_status" in
-0) ;;
+0)
+	# Green says nothing; "does not apply" (a repository with no script/lint) says so in one line.
+	case "$lint_report" in *"does not apply"*) printf '%s\n' "$lint_report" | grep "arm-check: does not apply" >&2 ;; esac
+	;;
 1)
 	printf '%s\n' "$lint_report" >&2
 	if [ -z "$despite_lint" ]; then

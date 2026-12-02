@@ -1,0 +1,28 @@
+# Its own workspace root, deliberately NOT a member of the nife workspace, for the reason
+# tools/ext4_oracle is one: `rsext4` below is ruled for host tools and test images only, and a
+# lockfile of its own keeps it out of the graph any shipped program is built from. deny.toml's
+# `wrappers` entry names this crate among the few that may take `rsext4`, and the package-boundary
+# rule refuses a link to it from anything outside a test package (packages/ext4-oracle.package.toml).
+# `script/fmt` reaches it by --manifest-path; the CI job `ext4 read oracle` lints it, and every
+# graph that links it (the oracle, the ext4 fuzz workspace, the on-target server program) builds it.
+[workspace]
+
+# Name: provisional, minted 2026-12-01 (UTC) by lane/190-ext4-server-qemu. calef names crates.
+[package]
+name = "rsext4_volume"
+version = "0.0.0"
+edition = "2024"
+license = "MIT OR Apache-2.0"
+publish = false
+
+[dependencies]
+# The implementation the adapter mounts, at the commit tools/ext4_oracle pins and for the same
+# reasons (pull request #3639, 2026-11-16 UTC; partsfoundry/rsext4, the fork that carries nife's
+# fixes), pinned by `rev` under §305 (git dependencies are allowed on `nifeos/*` and
+# `partsfoundry/*` only, pinned). The oracle names `rsext4` too, so a bump moves both pins in one
+# change. Default features off, as the oracle takes it.
+rsext4 = { version = "0.10.0-partsfoundry.1", git = "https://github.com/partsfoundry/rsext4", rev = "dd1499cd33e0e0cbacae6cfa873d00d1b8ef3c8b", default-features = false }
+# The server's contract side, whose `Volume` and `BlockDevice` this crate implements and adapts.
+ext4_server = { path = "../ext4_server" }
+# The wire, at the revision `ext4_server` is built against.
+file_system_contract = { version = "0.1.0", git = "https://github.com/partsfoundry/file_system_contract", rev = "aaafd1ed4a134c7d1130ccf75aa83280d0c1ac6b" }

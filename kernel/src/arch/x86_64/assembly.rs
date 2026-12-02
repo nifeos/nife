@@ -7,7 +7,13 @@ use super::*;
 
 // The 32-bit entry (_start), the long-mode transition, the .bss zeroing, and the stack handoff to
 // `kernel_main`.
-global_asm!(include_str!("boot.s"));
+// boot.s draws the direct map's first slot (its step 2e), so it takes the window from the one
+// table of slots in mmu/layout.rs rather than repeating the numbers.
+global_asm!(
+    include_str!("boot.s"),
+    DIRECT_MAP_START_MASK = const mmu::DIRECT_MAP_START_MASK,
+    DIRECT_MAP_WINDOW_FIRST_SLOT = const mmu::DIRECT_MAP_WINDOW_FIRST_SLOT,
+);
 
 // The context switch and the two first-run trampolines (the asm half of context.rs).
 global_asm!(include_str!("context.s"));

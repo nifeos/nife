@@ -24,8 +24,9 @@
  * KERNEL_VA_BASE IS NOT A FREE CHOICE. `x86_64-unknown-none` has `code-model: kernel`, which
  * promises LLVM that every symbol is in the top 2 GiB of the address space so it may use the
  * sign-extended 32-bit relocations that make kernel code compact. 0xffffffff80000000 is that model's
- * base, exactly as it is for Linux. Moving it breaks every relocation in the image, silently, in a
- * way that looks like random corruption. See nifeos/record:notes/x86-port/boot.md.
+ * base, in PML4 slot 511, OpenBSD's `L4_SLOT_KERNBASE` (sys/arch/amd64/include/pmap.h 1.95). Moving
+ * it breaks every relocation in the image, silently, in a way that looks like random corruption.
+ * See nifeos/record:notes/x86-port/boot.md.
  *
  * PHYS_START WAS 1 MiB AND IS NOW 32 MiB, and the reason is firmware rather than specification
  * (milestone 195). 1 MiB is the LOWEST address a multiboot image may be loaded at, because the
@@ -124,10 +125,11 @@ SECTIONS
         . = ALIGN(4096);
     }
 
-    /* The boot page tables and the 32-bit stack: reserved address space rather than image bytes,
-     * because 28 KiB of zeros in the ELF would be 28 KiB QEMU copies for nothing. NOLOAD means the
-     * loader is told nothing about them, so boot.s zeroes them itself before filling them in
-     * (`rep stosd`); do not add anything here that expects to arrive pre-zeroed from the loader. */
+    /* The boot page tables and the direct-map draw's two words: reserved address space rather than
+     * image bytes, because 32 KiB of zeros in the ELF would be 32 KiB QEMU copies for nothing.
+     * NOLOAD means the loader is told nothing about them, so boot.s zeroes them itself before
+     * filling them in (`rep stosd`); do not add anything here that expects to arrive pre-zeroed
+     * from the loader. */
     .boot_scratch (NOLOAD) : ALIGN(4096) {
         __boot_scratch_start = .;
         *(.bss.boot)

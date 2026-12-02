@@ -155,8 +155,11 @@ swish-check-riscv64|ci|cargo xtask std-exerciser && cargo xtask basalt-fetch && 
 swish-check-x86_64|ci|cargo xtask std-exerciser && cargo xtask basalt-fetch && script/region-check --arch x86_64 && script/swish-check --arch x86_64
 rg-threads-aarch64-riscv64|ci|cargo xtask basalt-fetch && NIFE_RIPGREP_REQUIRED=1 cargo test -p walk_pricing && NIFE_RIPGREP_REQUIRED=1 NIFE_SMP=4 script/test --arch aarch64,riscv64 --test ripgrep && NIFE_IOPING_REQUIRED=1 NIFE_HACKBENCH_REQUIRED=1 NIFE_SPEEDTEST1_REQUIRED=1 script/test --arch aarch64,riscv64 --test unmodified_
 rg-threads-x86_64|ci|cargo xtask basalt-fetch && NIFE_RIPGREP_REQUIRED=1 NIFE_SMP=4 script/test --arch x86_64 --test ripgrep && NIFE_IOPING_REQUIRED=1 NIFE_HACKBENCH_REQUIRED=1 NIFE_SPEEDTEST1_REQUIRED=1 script/test --arch x86_64 --test unmodified_
+ext4-server-qemu-aarch64|ci|python3 -I tools/ext4_oracle/qemu_round_trip.py aarch64 target/ext4-server-qemu-aarch64
+ext4-server-qemu-riscv64|ci|python3 -I tools/ext4_oracle/qemu_round_trip.py riscv64 target/ext4-server-qemu-riscv64
+ext4-server-qemu-x86_64|ci|python3 -I tools/ext4_oracle/qemu_round_trip.py x86_64 target/ext4-server-qemu-x86_64
 boot-check|local|script/boot-check
-base-image|ci|cargo xtask base-image aarch64 --test --boot
+base-image|ci|cargo xtask basalt-fetch && cargo xtask base-packages aarch64 --test && cargo xtask base-image aarch64 --from target/packages --test --boot && script/swish-check --arch aarch64 --composed && script/region-check --arch aarch64 --composed
 release-uefi-boot|ci|cargo xtask uefi-boot --release
 acpi-boot|ci|cargo xtask acpi-boot
 netboot-rehearsal|ci|cargo xtask uefi-image --release && script/netboot-rehearsal --check && script/netboot-rehearsal && script/netboot-rehearsal --mac 02:00:00:00:00:01
@@ -207,7 +210,14 @@ TABLE
 #                       `rg`'s one-core test comes along. Each `NIFE_<PROGRAM>_REQUIRED` refuses
 #                       its program's skip. An exception to the rows' names, kept because a row of
 #                       its own would provision a runner for it.
-#   base-image          builds fifteen packages from this tree's own definitions, composes an image
+#   ext4-server-qemu-aarch64, -riscv64 and -x86_64  `ext4_server` writes a drive Linux's
+#                       `mkfs.ext4` formatted, under QEMU, and Linux's `e2fsck -fn`, `debugfs` and
+#                       `borg check` judge it afterwards (milestone 190 (ext4, read and write), its
+#                       QEMU leg). Each rebuilds its architecture's test image with the
+#                       test-only server program packed and a sixth disk attached, which nothing
+#                       else boots, so nothing warm is shared. They need borg 1.4.4 on the path, as
+#                       tools/ext4_oracle/borg_round_trip.py does.
+#   base-image          builds the base packages from this tree's own definitions, composes an image
 #                       from them and boots it to the shell (milestone 909 (basalt composes the
 #                       bootable image from its packages)). It passes `--test`, so the image also
 #                       carries the `fixtures` package's programs: the kernel's boot self-test runs
@@ -215,7 +225,14 @@ TABLE
 #                       `components`, the std farm, the RedoxFS server and the kernel, so nothing
 #                       another row built is warm, and a developer names it when touching
 #                       composition. It runs one architecture here because nife proves the verb;
-#                       basalt's workflow, the customer, composes and boots all three.
+#                       basalt's workflow, the customer, composes and boots all three. It composes
+#                       through `--from`, the path basalt takes, from the packages `base-packages`
+#                       just wrote, and then types the shell's check at that image (`swish-check
+#                       --composed`), so a nife change that breaks basalt's composed check fails in
+#                       nife's queue rather than at basalt's next pin bump. `region-check
+#                       --composed` then measures that image's regions. `basalt-fetch` comes
+#                       first because in CI the check refuses to skip the lines that install from
+#                       basalt.
 #   fastpath-footprint  builds two RELEASE kernels, which no other check builds, so there is
 #                       nothing warm to share and a developer would wait for a cold build.
 #   release-uefi-boot   boots the release x86_64 UEFI image under OVMF to the shell, the profile
@@ -237,8 +254,9 @@ TABLE
 #                       `boot-check` job after that row.
 #   boot-file-size-check builds the release x86_64 UEFI image (a release kernel and archive, which
 #                       only `stick` and `install-boot` build otherwise) to budget its size.
-#   region-check        is not a row of its own: it is the first step of the two `swish-check-*` ci
-#                       rows, which build the same debug programs, so it costs a read of their ELFs.
+#   region-check        is not a row of its own: it is the first step of the `swish-check-*` ci
+#                       rows, which build the same debug programs, so it costs a read of their ELFs,
+#                       and, as `--composed`, the last step of `base-image`.
 #   stack-frame-check   builds the kernel test binary twice; `-Z emit-stack-sizes` changes the
 #                       build, so the artifacts the `test` check just made cannot be reused.
 #   stack-depth-check   the same build as the row above, sharing its artifacts.

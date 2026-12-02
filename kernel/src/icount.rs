@@ -41,7 +41,7 @@ pub mod tick_trace {
     /// `DEADLINE` word handed to SBI on riscv64), `arrival` the counter as the handler first read
     /// it, and `done` the counter after the next deadline is armed. Called from `rearm`.
     ///
-    /// Context: the timer interrupt handler; takes no lock.
+    /// Runs from the timer interrupt handler; takes no lock.
     pub(crate) fn record(fired: u64, arrival: u64, done: u64) {
         if crate::cpu::id() != 0 {
             return;

@@ -261,8 +261,8 @@ fn printenv_says_the_config_page_is_not_on_the_line() {
 
 /// A page assembled with values nobody boots with, so a test that passes cannot be reading the
 /// boot's defaults by coincidence. `LANG` is left out, so the unset spelling is exercised too.
-fn unusual_page() -> [u8; environment_contract::PAGE_CONTENT_BYTES] {
-    environment_contract::PageBuilder::new()
+fn unusual_page() -> [u8; moho_abi::environment::PAGE_CONTENT_BYTES] {
+    moho_abi::environment::PageBuilder::new()
         .time_zone("America/Los_Angeles")
         .unwrap()
         .terminal_type("xterm-256color")

@@ -37,6 +37,7 @@
 #![allow(missing_docs)]
 #![no_main]
 
+use components::virtual_io_direct_transport::{self as direct, EitherGrant};
 use terminal_contract as proto;
 use user_mode_runtime::mapped_window::{MappedWindow, PAGE_BYTES};
 use user_mode_runtime::virtual_io::virtual_io_ring_barrier;
@@ -48,8 +49,13 @@ const REPORT: u64 = 0;
 /// Slot 1, an `Interrupt`: the device's event interrupt.
 #[doc(alias = "irq")]
 const INTERRUPT: u64 = 1;
-/// Slot 2, a `VirtualIo`: the confined transport, and the only way this driver can reach the device.
+/// Slot 2, a `VirtualIo`: the confined transport, and the only way this driver can reach the device,
+/// on a mediated grant. A direct grant (milestone 1202 (direct transports for the other four virtio
+/// drivers)) fills it with a stand-in this driver never uses.
 const VIRTUAL_IO: u64 = 2;
+
+/// The device's transport, on whichever grant the spawner gave.
+const TRANSPORT: EitherGrant = EitherGrant { slot: VIRTUAL_IO };
 /// Slot 3, held `WRITE`: the compositor's doorbell in [`MODE_RING`], `line_editor`'s served
 /// endpoint in [`MODE_DIRECT`], chosen by `arg0` as `display_terminal`'s `PRESENT` slot is.
 const OUT: u64 = 3;
@@ -60,7 +66,8 @@ const MODE_RING: u64 = 0;
 /// `arg0`: milestone 177's direct wiring, a fixed `CALL` to `line_editor`. See the module note.
 const MODE_DIRECT: u64 = 1;
 
-/// Where the kernel maps this driver's DMA page and the compositor's input ring.
+/// Where the kernel maps a mediated grant's DMA page, and the compositor's input ring. A direct
+/// grant's region is where its startup page says.
 const DMA_VA: u64 = moho_abi::layout::PAIR_PAGES
     .page(0x0000_0000_0090_0000)
     .start();
@@ -69,8 +76,13 @@ const RING_VA: u64 = moho_abi::layout::PAIR_PAGES
     .page(0x0000_0000_0082_0000)
     .start();
 
-// SAFETY: the wiring maps one page read/write at DMA_VA before this program runs (milestone 139).
-const DMA: MappedWindow = unsafe { MappedWindow::new(DMA_VA, PAGE_BYTES) };
+/// The DMA page, bounds-checked (milestone 139 (drive the unsafe count down)).
+fn dma() -> MappedWindow {
+    // SAFETY: a mediated grant's wiring maps one page read/write at DMA_VA before this program
+    // runs; a direct grant's startup page lists a region of at least one page, which
+    // `direct::take` checked before any access.
+    unsafe { MappedWindow::new(TRANSPORT.region(DMA_VA), PAGE_BYTES) }
+}
 // SAFETY: the wiring maps one page read/write at RING_VA, shared with the compositor, before this
 // program runs.
 const RING: MappedWindow = unsafe { MappedWindow::new(RING_VA, PAGE_BYTES) };
@@ -134,33 +146,33 @@ fn event_buf(i: usize) -> u64 {
 }
 
 fn r16(off: u64) -> u16 {
-    DMA.read_volatile::<u16>(off)
+    dma().read_volatile::<u16>(off)
 }
 
 fn r32(off: u64) -> u32 {
-    DMA.read_volatile::<u32>(off)
+    dma().read_volatile::<u32>(off)
 }
 
 fn w16(off: u64, v: u16) {
-    DMA.write_volatile::<u16>(off, v);
+    dma().write_volatile::<u16>(off, v);
 }
 
 fn mr(off: u64) -> u32 {
-    user_mode_runtime::virtual_io::read_register(VIRTUAL_IO, off) as u32
+    TRANSPORT.read_register(off)
 }
 
 fn mw(off: u64, v: u32) {
-    user_mode_runtime::virtual_io::write_register(VIRTUAL_IO, off, v as u64);
+    TRANSPORT.write_register(off, v);
 }
 
 fn write_desc(i: u64, addr: u64, len: u32, flags: u16) {
     let b = EQ_DESC + i * 16;
     // Inside the DMA page, at the descriptor table the kernel programmed the queue with; all four
     // writes are bounds-checked by `DMA` rather than trusted by hand.
-    DMA.write_volatile(b, addr);
-    DMA.write_volatile(b + 8, len);
-    DMA.write_volatile(b + 12, flags);
-    DMA.write_volatile::<u16>(b + 14, 0);
+    dma().write_volatile(b, addr);
+    dma().write_volatile(b + 8, len);
+    dma().write_volatile(b + 12, flags);
+    dma().write_volatile::<u16>(b + 14, 0);
 }
 
 fn die(code: u64) -> ! {
@@ -216,7 +228,10 @@ fn direct_send(buf: &[u8], n: &mut usize) {
 
 user_mode_runtime::program_entry!(start);
 
-fn start(mode: u64, _arg1: u64, _arg2: u64) -> ! {
+fn start(arg0: u64, arg1: u64, arg2: u64) -> ! {
+    // A direct grant's three words are its handoff, and the mode travels in it as the role.
+    let granted = direct::take([arg0, arg1, arg2]);
+    let mode = granted.map_or(arg0, |g| g.role);
     if mode != MODE_RING && mode != MODE_DIRECT {
         die(E_MODE);
     }
@@ -225,14 +240,18 @@ fn start(mode: u64, _arg1: u64, _arg2: u64) -> ! {
     // the base into its tail
     // (`moho_abi::virtual_io::DIRECT_MEMORY_ACCESS_REGION_BASE_PHYSICAL_ADDRESS_WORD_OFFSET`, past
     // `EVENT_BASE`'s eight records).
-    // SAFETY: the page is mapped read/write at `DMA_VA` before `_start` runs (the spawner's `maps`),
-    // and the offset is inside it.
-    let direct_memory_access_phys = unsafe {
-        core::ptr::read_volatile(
-            (DMA_VA
-                + moho_abi::virtual_io::DIRECT_MEMORY_ACCESS_REGION_BASE_PHYSICAL_ADDRESS_WORD_OFFSET)
-                as *const u64,
-        )
+    // A direct grant's handoff carries the base instead.
+    let direct_memory_access_phys = match granted {
+        Some(g) => g.physical_address,
+        // SAFETY: the page is mapped read/write at `DMA_VA` before `_start` runs (the spawner's
+        // `maps`), and the offset is inside it.
+        None => unsafe {
+            core::ptr::read_volatile(
+                (DMA_VA
+                    + moho_abi::virtual_io::DIRECT_MEMORY_ACCESS_REGION_BASE_PHYSICAL_ADDRESS_WORD_OFFSET)
+                    as *const u64,
+            )
+        },
     };
     bring_up_device();
     let avail = post_event_buffers(direct_memory_access_phys);
@@ -275,8 +294,10 @@ fn bring_up_device() {
         die(E_MAGIC);
     }
     // Check what we are talking to: a keyboard driver that skipped this would happily program a
-    // disk's queues.
-    if mr(DEVICE_ID) != VIRTUAL_IO_ID_INPUT {
+    // disk's queues. A direct grant's structures carry no device type (virtio-pci keeps it in
+    // configuration space, which the driver is not granted), so there the starter's choice of
+    // function is the check.
+    if !direct::is_direct() && mr(DEVICE_ID) != VIRTUAL_IO_ID_INPUT {
         die(E_DEVICE_ID);
     }
 
@@ -300,9 +321,11 @@ fn bring_up_device() {
         die(E_FEATURES);
     }
 
-    // The kernel programs the queue's ring addresses; this driver never writes a queue address
-    // register, which is the §18 seam and the reason the shadow ring can be trusted.
-    if user_mode_runtime::virtual_io::setup_queue(VIRTUAL_IO, QSIZE as u64, EVENT_Q) != 0 {
+    // On a mediated grant the kernel programs the queue's ring addresses, and this driver never
+    // writes a queue address register: the seam of §18 (the PCIe transport: one driver, two buses,
+    // the seam in the kernel), and the reason the shadow ring can be trusted. On a direct grant the
+    // transport writes them, into the region the IOMMU confines.
+    if TRANSPORT.setup_queue(QSIZE as u64, EVENT_Q) != 0 {
         die(E_QUEUE);
     }
     mw(
@@ -334,7 +357,7 @@ fn post_event_buffers(direct_memory_access_phys: u64) -> u16 {
     virtual_io_ring_barrier();
     // The kernel validates the newly published descriptors and copies them into the shadow ring
     // the device actually reads.
-    user_mode_runtime::virtual_io::notify(VIRTUAL_IO, EVENT_Q);
+    TRANSPORT.notify(EVENT_Q);
     avail
 }
 
@@ -417,7 +440,7 @@ impl Events {
         self.avail = self.avail.wrapping_add(1);
         w16(EQ_AVAIL + 2, self.avail);
         virtual_io_ring_barrier();
-        user_mode_runtime::virtual_io::notify(VIRTUAL_IO, EVENT_Q);
+        TRANSPORT.notify(EVENT_Q);
     }
 
     /// After a drain: send the direct batch, or publish the ring and ring the compositor's

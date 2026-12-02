@@ -36,9 +36,9 @@ const BENCH_BYTES: u64 = 8 << 30;
 /// The configurations the sweep measures, by the name the guest knows them.
 const CONFIGS: [&str; 3] = ["ext4", "ext4-journal", "btrfs"];
 
-/// The programs the guest runs, found on the host's `PATH` (or in `/usr/sbin` and `/sbin`) and
-/// copied with the libraries `ldd` names, at the path the guest calls them by.
-const PROGRAMS: [(&str, &str); 6] = [
+/// The programs the sweep's guest runs, found on the host's `PATH` (or in `/usr/sbin` and `/sbin`)
+/// and copied with the libraries `ldd` names, at the path the guest calls them by.
+pub(super) const PROGRAMS: [(&str, &str); 6] = [
     ("busybox", "/bin/busybox"),
     ("mke2fs", "/sbin/mke2fs"),
     ("e2fsck", "/sbin/e2fsck"),
@@ -57,23 +57,35 @@ fn find(name: &str) -> PathBuf {
         .unwrap_or_else(|| panic!("{name} is not installed on the host"))
 }
 
-/// The modules btrfs needs, as the module directory's `modprobe` orders them.
-fn module_order(modules: &Path) -> Vec<PathBuf> {
+/// The modules the sweep's guest loads: btrfs, which a distribution kernel builds as a module.
+pub(super) const MODULES: [&str; 1] = ["btrfs"];
+
+/// The modules `wanted` needs, as the module directory's `modprobe` orders them, each once. A
+/// module the kernel has built in needs none.
+fn module_order(modules: &Path, wanted: &[&str]) -> Vec<PathBuf> {
     // `<base>/lib/modules/<version>`: modprobe takes `<base>` and `<version>`.
     let base = modules.ancestors().nth(3).unwrap();
     let version = modules.file_name().unwrap().to_str().unwrap();
-    let out = Command::new(find("modprobe"))
-        .args(["-d"])
-        .arg(base)
-        .args(["-S", version, "--show-depends", "btrfs"])
-        .output()
-        .expect("modprobe runs");
-    assert!(out.status.success(), "modprobe --show-depends btrfs");
-    String::from_utf8_lossy(&out.stdout)
-        .lines()
-        .filter_map(|l| l.strip_prefix("insmod "))
-        .map(|p| PathBuf::from(p.trim()))
-        .collect()
+    let mut order: Vec<PathBuf> = Vec::new();
+    for module in wanted {
+        let out = Command::new(find("modprobe"))
+            .args(["-d"])
+            .arg(base)
+            .args(["-S", version, "--show-depends", module])
+            .output()
+            .expect("modprobe runs");
+        assert!(out.status.success(), "modprobe --show-depends {module}");
+        for line in String::from_utf8_lossy(&out.stdout).lines() {
+            let Some(path) = line.strip_prefix("insmod ") else {
+                continue;
+            };
+            let path = PathBuf::from(path.trim());
+            if !order.contains(&path) {
+                order.push(path);
+            }
+        }
+    }
+    order
 }
 
 fn copy_into(root: &Path, from: &Path, to: &str) {
@@ -97,21 +109,29 @@ fn copy_program(root: &Path, from: &Path, to: &str) {
     }
 }
 
-/// The guest: a kernel and an initramfs holding this program, the programs above, the host's
-/// `mke2fs.conf` and the btrfs modules.
+/// The guest: a kernel and an initramfs holding this program, the programs its role needs, the
+/// host's `mke2fs.conf` and the modules it loads.
 pub(super) struct Guest {
     kernel: PathBuf,
     initramfs: PathBuf,
 }
 
 impl Guest {
-    pub(super) fn build(work: &Path, kernel: &Path, modules: &Path) -> Guest {
+    /// Build the initramfs in `work`. The build copies `programs` as it copies [`PROGRAMS`], and
+    /// loads `wanted`, the modules it finds in `modules`, a kernel's `/lib/modules/<version>`.
+    pub(super) fn build(
+        work: &Path,
+        kernel: &Path,
+        modules: &Path,
+        programs: &[(&str, &str)],
+        wanted: &[&str],
+    ) -> Guest {
         let root = work.join("initramfs");
         let _ = fs::remove_dir_all(&root);
         for dir in ["proc", "sys", "dev", "mnt", "tmp", "etc", "modules"] {
             fs::create_dir_all(root.join(dir)).unwrap();
         }
-        for (from, to) in PROGRAMS {
+        for (from, to) in programs {
             copy_program(&root, &find(from), to);
         }
         copy_program(&root, &std::env::current_exe().unwrap(), "/bin/oracle");
@@ -120,7 +140,7 @@ impl Guest {
         }
         copy_into(&root, Path::new("/etc/mke2fs.conf"), "/etc/mke2fs.conf");
         let mut order = String::new();
-        for module in module_order(modules) {
+        for module in module_order(modules, wanted) {
             let name = module.file_name().unwrap().to_str().unwrap();
             let plain = name.trim_end_matches(".zst");
             let target = root.join("modules").join(plain);

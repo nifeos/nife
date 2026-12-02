@@ -97,9 +97,9 @@ pub fn build_child_space(
     // here, cleanly, rather than half-built at the first stack page it would have collided with.
     let (mut lo, mut hi) = (u64::MAX, 0);
     for seg in elf.segments() {
-        let (start, end) = seg.page_range(PAGE_BYTES);
-        lo = lo.min(start);
-        hi = hi.max(end);
+        let pages = seg.page_range(PAGE_BYTES);
+        lo = lo.min(pages.start);
+        hi = hi.max(pages.end);
     }
     if moho_abi::layout::check_image(lo, hi).is_err()
         || endow.stack_pages > moho_abi::layout::MAXIMUM_STACK_PAGES
@@ -141,17 +141,17 @@ fn lay_out_child(
         } else {
             moho_abi::address_space::MAP_READ_ONLY
         };
-        let (start, end) = seg.page_range(PAGE_BYTES);
-        let mut va = start;
-        while va < end {
-            let file_lo = seg.virtual_address;
-            let file_hi = seg.virtual_address + seg.data.len() as u64;
+        let pages = seg.page_range(PAGE_BYTES);
+        let mut va = pages.start;
+        while va < pages.end {
+            let file_lo = seg.virtual_address();
+            let file_hi = seg.virtual_address() + seg.data().len() as u64;
             let lo = va.max(file_lo);
             let hi = (va + PAGE).min(file_hi);
             let src = if lo < hi {
                 Some((
                     (lo - va) as usize,
-                    &seg.data[(lo - file_lo) as usize..(hi - file_lo) as usize],
+                    &seg.data()[(lo - file_lo) as usize..(hi - file_lo) as usize],
                 ))
             } else {
                 None

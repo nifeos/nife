@@ -728,12 +728,12 @@ pub(super) fn staged_image(len: u64) -> &'static [u8] {
 pub(super) fn vouched(
     bytes: &[u8],
     fs: Option<Fs>,
-    own_ut: u64,
+    (own_ut, images_ut): (u64, u64),
     fs_mapped: &mut bool,
 ) -> (program_table::Vouch, measured_boot::Digest) {
     use program_table::Vouch;
     let digest = measured_boot::sha256(bytes);
-    let vouch = with_live_table(fs, own_ut, fs_mapped, |table| {
+    let vouch = with_live_table(fs, (own_ut, images_ut), fs_mapped, |table| {
         match installed_programs::lookup_digest(table, &digest) {
             // A grant that cannot be read grants nothing; the row still vouches.
             Ok(Some(_)) => Vouch::Vouched {
@@ -751,12 +751,12 @@ pub(super) fn vouched(
 /// note did not ask for, so a `grant` line for a zone the bytes never asked is skipped. A table that
 /// cannot be read grants none.
 pub(super) fn granted_zones(
-    (fs, own_ut, fs_mapped): (Option<Fs>, u64, &mut bool),
+    (fs, budgets, fs_mapped): (Option<Fs>, (u64, u64), &mut bool),
     digest: &measured_boot::Digest,
     asked: capability_manifest_note::Zones<'_>,
     mut each: impl FnMut(&str),
 ) {
-    with_live_table(fs, own_ut, fs_mapped, |table| {
+    with_live_table(fs, budgets, fs_mapped, |table| {
         for grant in installed_programs::grants(table) {
             let Ok(grant) = grant else {
                 return;
@@ -773,11 +773,14 @@ pub(super) fn granted_zones(
 
 /// **Read the live generation of the activation set and hand it to `f`**, or `None` on every way of
 /// failing to read it: no disk, no `activation` directory, a `current` that does not parse, a
-/// generation that is not text or is larger than a page.
+/// generation that is not text or holds more than `installed_programs::GENERATION_MAXIMUM_BYTES`.
+/// The table is read into as many pages as it holds, carved from the image pool (`images_ut`)
+/// and given back before this returns (milestone 1009 (a generation of the installed-programs
+/// table grows past one page)).
 #[inline(never)]
 fn with_live_table<R>(
     fs: Option<Fs>,
-    own_ut: u64,
+    (own_ut, images_ut): (u64, u64),
     fs_mapped: &mut bool,
     f: impl FnOnce(&str) -> R,
 ) -> Option<R> {
@@ -791,9 +794,14 @@ fn with_live_table<R>(
     if d < 0 {
         return None;
     }
-    let mut table = [0u8; PAGE_BYTES];
-    let answer = match files.live_generation(d as u64, &mut table) {
-        Ok((_, n)) => core::str::from_utf8(&table[..n]).ok().map(f),
+    let at = Carving {
+        pool: images_ut,
+        window: LIVE_GENERATION_VIRTUAL_ADDRESS,
+        own_untyped: own_ut,
+    };
+    let answer = match files.live_generation(d as u64, at) {
+        Ok((_, None)) => Some(f("")),
+        Ok((_, Some(mut table))) => core::str::from_utf8(table.bytes()).ok().map(f),
         Err(()) => None,
     };
     files.close(d);

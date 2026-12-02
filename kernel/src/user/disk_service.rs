@@ -1,17 +1,17 @@
 //! The block-device roster, the disk surveyor, and the blank disk's partitioner and `mkfs`.
 //!
-//! The kernel's part is two separate authorities. It writes one roster page (`block_roster_contract`) that
-//! lists every block device and is handed out read-only, a listing and not a handle. It hands one
-//! device to one process: a block server owns one disk's DMA and transport
-//! (`fs_service::spawn_block_server`), and a client holds an endpoint to it and a page they share.
-//! The kernel never reads a partition table.
+//! The kernel's part is two separate authorities. It writes one roster page
+//! (`moho_abi::block_roster`) that lists every block device and is handed out read-only, a listing
+//! and not a handle. It hands one device to one process: a block server owns one disk's DMA and
+//! transport (`fs_service::spawn_block_server`), and a client holds an endpoint to it and a page
+//! they share. The kernel never reads a partition table.
 //!
 //! Every page is a `PageFrame` capability the program maps itself, out of a budget it also holds;
 //! only the stack is wired at spawn. See nifeos/record:notes/block-devices.md.
 
 use core::sync::atomic::{AtomicBool, AtomicU64, Ordering};
 
-use block_roster_contract::{Device, Transport};
+use moho_abi::block_roster::{self, Transport};
 
 use super::*;
 use crate::capability_object::{
@@ -80,32 +80,32 @@ pub struct Wiring {
 /// comes last so that adding it moved no virtio entry. A device is listed whether or not a server
 /// has been wired for it.
 fn devices() -> (
-    [Device; block_roster_contract::entry_capacity(FRAME_BYTES as usize)],
+    [block_roster::Device; block_roster::entry_capacity(FRAME_BYTES as usize)],
     usize,
 ) {
-    let mut out = [Device::new(Transport::VIRTUAL_IO_MEMORY_MAPPED_IO, 0);
-        block_roster_contract::entry_capacity(FRAME_BYTES as usize)];
+    let mut out = [block_roster::Device::new(Transport::VIRTUAL_IO_MEMORY_MAPPED_IO, 0);
+        block_roster::entry_capacity(FRAME_BYTES as usize)];
     let mut n = 0;
 
     for i in 0..crate::virtual_io::count_block_devices() {
         if n == out.len() {
             break;
         }
-        out[n] = Device::new(Transport::VIRTUAL_IO_MEMORY_MAPPED_IO, i as u32);
+        out[n] = block_roster::Device::new(Transport::VIRTUAL_IO_MEMORY_MAPPED_IO, i as u32);
         n += 1;
     }
     for i in 0..crate::pci::count_block_devices() {
         if n == out.len() {
             break;
         }
-        out[n] = Device::new(Transport::VIRTUAL_IO_PCI, i as u32);
+        out[n] = block_roster::Device::new(Transport::VIRTUAL_IO_PCI, i as u32);
         n += 1;
     }
     for i in 0..crate::pci::count_non_volatile_memory_express_controllers() {
         if n == out.len() {
             break;
         }
-        out[n] = Device::new(Transport::NON_VOLATILE_MEMORY_EXPRESS, i as u32);
+        out[n] = block_roster::Device::new(Transport::NON_VOLATILE_MEMORY_EXPRESS, i as u32);
         n += 1;
     }
     (out, n)
@@ -122,7 +122,7 @@ fn roster_page() -> (u64, usize) {
     };
     page.fill(0);
     let (devs, n) = devices();
-    block_roster_contract::write(page, &devs[..n]).expect("the roster page sizes its own array");
+    block_roster::write(page, &devs[..n]).expect("the roster page sizes its own array");
     (phys, n)
 }
 

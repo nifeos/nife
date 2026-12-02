@@ -25,7 +25,7 @@
 //! - **Root ports only.** A keyboard behind a hub, or with one inside it, is not found; the hub
 //!   is refused as not a keyboard.
 //! - **One keyboard.** The first found is served; a second is ignored until the first is unplugged.
-//! - **No key repeat, no lock keys, no LEDs** (`partsfoundry/universal_serial_bus`'s BUGS): holding a key types it once.
+//! - **No key repeat, no lock keys, no LEDs** (`partsfoundry/universal_serial_bus_host`'s BUGS): holding a key types it once.
 //! - **Bring-up polls the event ring**, with bounds from the specification (nifeos/record:notes/usb.md).
 //!   A wait that reaches its bound fails the step it was in; it never hangs.
 //! - **Only port changes survive a command wait**; a key pressed meanwhile is lost (nifeos/record:notes/usb.md).
@@ -59,9 +59,14 @@ use extensible_host_controller_interface::{
 use moho_abi::layout::PAGE_BYTES;
 use startup_page_contract::StartupWindow;
 use terminal_contract as proto;
-use usb::boot_keyboard::{BootReport, REPORT_BYTES, changes, evdev_code};
-use usb::descriptor::{self, ConfigurationHeader, DeviceDescriptor};
-use usb::request::SetupPacket;
+use universal_serial_bus_host::boot_keyboard::{
+    BootKeyboardError, BootReport, KeyAction, REPORT_BYTES, changes, evdev_code,
+    find_boot_keyboard, set_boot_protocol, set_idle_forever,
+};
+use universal_serial_bus_host::descriptor::{
+    self, ConfigurationHeader, DescriptorError, DeviceDescriptor,
+};
+use universal_serial_bus_host::request::SetupPacket;
 use user_mode_runtime::mapped_window::MappedWindow;
 use user_mode_runtime::{
     call, exit, interrupt_acknowledge, interrupt_wait, monotonic_nanoseconds, receive_capability,
@@ -629,22 +634,21 @@ impl Host {
         )?;
         // SAFETY: as above.
         let header = ConfigurationHeader::parse(&unsafe { control_buffer().as_slice() }[..n])
-            .map_err(|r| (BringUpStep::NotABootKeyboard, refusal_code(r)))?;
+            .map_err(|r| (BringUpStep::NotABootKeyboard, descriptor_code(r)))?;
         let total = header.total_length.min(PAGE_BYTES as u16);
         let n = self.transfer(
             slot,
             SetupPacket::get_descriptor(descriptor::CONFIGURATION, 0, total),
         )?;
         // SAFETY: as above.
-        let keyboard =
-            usb::descriptor::find_boot_keyboard(&unsafe { control_buffer().as_slice() }[..n])
-                .map_err(|r| (BringUpStep::NotABootKeyboard, refusal_code(r)))?;
+        let keyboard = find_boot_keyboard(&unsafe { control_buffer().as_slice() }[..n])
+            .map_err(|r| (BringUpStep::NotABootKeyboard, boot_keyboard_code(r)))?;
 
         self.transfer(slot, SetupPacket::set_configuration(keyboard.configuration))?;
         // Both tolerated when stalled: some keyboards refuse SET_PROTOCOL and report boot anyway,
         // and SET_IDLE is optional for a boot device (HID 1.11 section 7.2.4).
-        let _ = self.transfer(slot, SetupPacket::set_boot_protocol(keyboard.interface));
-        let _ = self.transfer(slot, SetupPacket::set_idle_forever(keyboard.interface));
+        let _ = self.transfer(slot, set_boot_protocol(keyboard.interface));
+        let _ = self.transfer(slot, set_idle_forever(keyboard.interface));
 
         // Configure Endpoint: the interrupt IN endpoint, its ring, its interval.
         let dci = context::endpoint_index(keyboard.endpoint);
@@ -705,9 +709,9 @@ impl Host {
     }
 }
 
-/// **The bus speed `usb` checks endpoint 0's packet size against**, from an xHCI port speed
-/// (xHCI 1.2 Table 7-13). Low and high speed are told apart by the default packet size the
-/// controller crate gives each one. `None` for a speed it does not know.
+/// **The bus speed `universal_serial_bus_host` checks endpoint 0's packet size against**, from an
+/// xHCI port speed (xHCI 1.2 Table 7-13). Low and high speed are told apart by the default packet
+/// size the controller crate gives each one. `None` for a speed it does not know.
 fn bus_speed(speed: PortSpeed) -> Option<descriptor::Speed> {
     if context::is_superspeed(speed) {
         return Some(descriptor::Speed::Super);
@@ -722,15 +726,28 @@ fn bus_speed(speed: PortSpeed) -> Option<descriptor::Speed> {
     }
 }
 
-/// A `usb::Refusal` as one report word.
-fn refusal_code(r: usb::Refusal) -> u32 {
+/// A refused configuration as one report word: 1 to 3 as before the crate split its refusals, 7
+/// for a configuration read short of its total length, and 15 for a refusal this driver does not
+/// know.
+fn descriptor_code(r: DescriptorError) -> u32 {
     match r {
-        usb::Refusal::Truncated => 1,
-        usb::Refusal::NotThatDescriptor => 2,
-        usb::Refusal::Malformed { .. } => 3,
-        usb::Refusal::NoBootKeyboard => 4,
-        usb::Refusal::NoInterruptIn { .. } => 5,
-        usb::Refusal::PacketTooSmall { .. } => 6,
+        DescriptorError::Truncated => 1,
+        DescriptorError::NotThatDescriptor => 2,
+        DescriptorError::Malformed { .. } => 3,
+        DescriptorError::Incomplete { .. } => 7,
+        _ => 15,
+    }
+}
+
+/// Why a configuration had no boot keyboard, as one report word: a refused configuration as
+/// [`descriptor_code`] says, then 4 to 6.
+fn boot_keyboard_code(r: BootKeyboardError) -> u32 {
+    match r {
+        BootKeyboardError::Descriptor(d) => descriptor_code(d),
+        BootKeyboardError::NoBootKeyboard => 4,
+        BootKeyboardError::NoInterruptIn { .. } => 5,
+        BootKeyboardError::PacketTooSmall { .. } => 6,
+        _ => 15,
     }
 }
 
@@ -1101,17 +1118,18 @@ impl Host {
         if let Some(now) = BootReport::parse(&bytes[..got]) {
             let mut typed = Typed::new(out);
             let keys = &mut self.keys;
-            changes(&self.last, &now, &mut |usage, pressed| {
+            for change in changes(&self.last, &now) {
                 // A usage with no evdev code has no key to press, so it is skipped here.
-                let Some(code) = evdev_code(usage) else {
-                    return;
+                let Some(code) = evdev_code(change.usage) else {
+                    continue;
                 };
+                let pressed = change.action == KeyAction::Press;
                 if let Some(b) = keys.event(EV_KEY, code, u32::from(pressed)) {
                     for &c in b.as_slice() {
                         typed.push(c);
                     }
                 }
-            });
+            }
             typed.flush();
             self.last = now;
         }

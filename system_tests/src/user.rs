@@ -143,7 +143,7 @@ mod date_tests;
 ///
 /// The program that makes the inert-configuration page visible, and the first spawnable,
 /// shell-facing program to declare [`grant_contract::Manifest::configuration`]. One portable binary
-/// over `environment_contract`, so **both ISAs run literally these tests** (DECISIONS §19). A
+/// over `moho_abi::environment`, so **both ISAs run literally these tests** (DECISIONS §19). A
 /// spawned process given the capability `crates/system_initializer` would grant reads the three
 /// validated keys back unchanged; a page nobody assembled (a zeroed frame) reads as no
 /// configuration rather than three empty strings; and a process granted no capability answers
@@ -477,6 +477,13 @@ mod capability_tests;
 /// per-file grants.
 #[cfg(all(test, initial_ramdisk))]
 mod filesystem_tests;
+
+/// **`ext4_server` writes a Linux-formatted drive** (milestone 190 (ext4, read and write), its
+/// QEMU leg): the test-only server program on the disk `mkfs.ext4` made, a scripted workload
+/// through the file-service contract, and a clean unmount Linux's tools then judge. Skips unless
+/// the ext4 leg attached the disk and packed the program.
+#[cfg(all(test, initial_ramdisk))]
+mod ext4_server_tests;
 
 /// **The network path**: virtio-net, DHCP, the socket contract, name resolution, TCP, HTTP and
 /// `std::net`. aarch64 only; the RISC-V twins are in `riscv64_virtual_io_tests`.

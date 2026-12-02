@@ -39,6 +39,7 @@ dependencies = [
  "ext4_server",
  "file_system_contract",
  "rsext4",
+ "rsext4_volume",
  "write_log_damage",
 ]
 
@@ -145,7 +146,7 @@ checksum = "f8dcc9c7d52a811697d2151c701e0d08956f92b0e24136cf4cf27b57a6a0d9bf"
 [[package]]
 name = "rsext4"
 version = "0.10.0-partsfoundry.1"
-source = "git+https://github.com/partsfoundry/rsext4?rev=2d5572a3b827c6445d685303902e14577f35e5be#2d5572a3b827c6445d685303902e14577f35e5be"
+source = "git+https://github.com/partsfoundry/rsext4?rev=dd1499cd33e0e0cbacae6cfa873d00d1b8ef3c8b#dd1499cd33e0e0cbacae6cfa873d00d1b8ef3c8b"
 dependencies = [
  "bitflags",
  "spinning_top",
@@ -155,9 +156,18 @@ dependencies = [
 [[package]]
 name = "rsext4-fuzz"
 version = "0.0.0"
-source = "git+https://github.com/partsfoundry/rsext4?rev=2d5572a3b827c6445d685303902e14577f35e5be#2d5572a3b827c6445d685303902e14577f35e5be"
+source = "git+https://github.com/partsfoundry/rsext4?rev=dd1499cd33e0e0cbacae6cfa873d00d1b8ef3c8b#dd1499cd33e0e0cbacae6cfa873d00d1b8ef3c8b"
 dependencies = [
  "libfuzzer-sys",
+ "rsext4",
+]
+
+[[package]]
+name = "rsext4_volume"
+version = "0.0.0"
+dependencies = [
+ "ext4_server",
+ "file_system_contract",
  "rsext4",
 ]
 

@@ -109,7 +109,7 @@ impl Model {
     }
 
     /// A read of the register at `offset`.
-    pub(crate) fn read(&mut self, offset: u64) -> u32 {
+    pub(crate) fn read(&mut self, offset: u32) -> u32 {
         self.tick();
         match offset {
             STATUS_REGISTER => self.status,
@@ -129,7 +129,7 @@ impl Model {
     }
 
     /// A write of `value` to the register at `offset`.
-    pub(crate) fn write(&mut self, offset: u64, value: u32) {
+    pub(crate) fn write(&mut self, offset: u32, value: u32) {
         match offset {
             CONTROL_REGISTER if value == CONTROL_COMMAND_GENERATE && self.pending.is_none() => {
                 self.status |= STATUS_GENERATING;
