@@ -19,9 +19,11 @@ pub const KERNEL_VA_BASE: u64 = 0xffff_ffff_8000_0000;
 
 /// **The base of the direct map: where physical address `pa` is readable as `pa + this`.**
 ///
-/// `0xffff888000000000`, Linux's `page_offset_base`. It must be canonically high, clear of
-/// PML4[511] where the image lives and of the low half ring 3 gets, with room above it for all of
-/// physical memory (it has 64 TiB). `boot.s` installs its PML4 entry before any Rust runs, so the
+/// `0xffff888000000000`, PML4[273]. It must be canonically high, clear of PML4[511] where the
+/// image lives and of the low half ring 3 gets, with room above it for all of physical memory (it
+/// has 64 TiB, slots 273 to 400). Any slot that meets those three rules would do; OpenBSD's amd64
+/// layout (`sys/arch/amd64/include/pmap.h` 1.95) puts its direct map in the slots just below the
+/// image instead (`L4_SLOT_DIRECT`), and keeps the image at PML4[511] as this kernel does. `boot.s` installs its PML4 entry before any Rust runs, so the
 /// arithmetic below is valid from the first instruction. See nifeos/record:notes/x86-port/kernel-page-tables.md.
 ///
 /// Name: provisional (milestone 161 (the `x86_64` kernel port)): calef names the constants, and
@@ -32,8 +34,9 @@ pub const DIRECT_MAP_BASE: u64 = 0xffff_8880_0000_0000;
 /// **Where kernel thread stacks live, virtually** (`thread.rs`'s `STACK_AREA`): PML4[402], which
 /// is nothing else's (the image is PML4[511] and the direct map PML4[273]).
 ///
-/// `0xffff_c900_0000_0000` is Linux's `VMALLOC_START`. The other architectures' expression,
-/// `KERNEL_VA_BASE | 0x10_0000_0000`, is the identity here, because this `KERNEL_VA_BASE` already
+/// `0xffff_c900_0000_0000` is the second slot past the direct map's 64 TiB, so slot 401 stays
+/// empty between them and a stack can never run into physical memory. The other architectures'
+/// expression, `KERNEL_VA_BASE | 0x10_0000_0000`, is the identity here, because this `KERNEL_VA_BASE` already
 /// has those bits set, and would put every stack over `.text`. See
 /// nifeos/record:notes/x86-port/kernel-page-tables.md.
 ///
@@ -58,6 +61,10 @@ const _: () = {
         (KERNEL_VA_BASE >> 39) & 0x1ff != DIRECT_MAP_PML4_INDEX,
         "the image and the direct map must not share a PML4 entry"
     );
+    assert!(
+        (THREAD_STACK_AREA >> 39) & 0x1ff == DIRECT_MAP_PML4_INDEX + (1 << (46 - 39)) + 1,
+        "the stack area is the second slot past the direct map's 64 TiB, one empty slot between"
+    );
 };
 
 /// The kernel's view of physical address `pa`: its address in the direct map.
@@ -75,7 +82,7 @@ pub const fn phys_to_virt(pa: u64) -> u64 {
 /// address at or above [`KERNEL_VA_BASE`] is part of the kernel image, linked there by
 /// link-x86_64.ld; anything else in the high half is a direct-map address. Both callers exist:
 /// `memory::image_start` hands this a linker symbol, and `sched`/`kmem` hand it pointers that came
-/// out of [`phys_to_virt`]. Linux's `__pa()` makes the same distinction for the same reason.
+/// out of [`phys_to_virt`].
 ///
 /// It is the exact inverse of [`phys_to_virt`] over the direct map, now for **all** of physical
 /// memory rather than the low 2 GiB the single-base arithmetic could reach.
