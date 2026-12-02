@@ -680,8 +680,8 @@ static_elf = { version = "0.1.0", git = "https://github.com/partsfoundry/static_
 # note), provisional): `greeting`, and the unvouched witness whose note asks for what it will not be
 # given.
 capability_manifest_note = { version = "0.1.0", path = "../crates/capability_manifest_note" }
-file_system_contract = { version = "0.1.0", git = "https://github.com/partsfoundry/file_system_contract", rev = "aaafd1ed4a134c7d1130ccf75aa83280d0c1ac6b" }
-file_system_fixture = { version = "0.1.0", git = "https://github.com/partsfoundry/file_system_contract", rev = "aaafd1ed4a134c7d1130ccf75aa83280d0c1ac6b" }
+file_system_contract = { version = "0.1.0", git = "https://github.com/partsfoundry/file_system_contract", rev = "14cf781bf7d53fef402f034372c1173884bfbebf" }
+file_system_fixture = { version = "0.1.0", git = "https://github.com/partsfoundry/file_system_contract", rev = "14cf781bf7d53fef402f034372c1173884bfbebf" }
 graphics_contract = { version = "0.1.0", path = "../crates/graphics_contract" }
 terminal_contract = { version = "0.1.0", git = "https://github.com/partsfoundry/terminal_contract", rev = "a3927446cdde74ed442537ee2524379da3a22db6" }
 byte_sink_contract = { version = "0.1.0", git = "https://github.com/partsfoundry/byte_sink_contract", rev = "8800b413ec78c42684ba3449dbec5caa341b746a" }

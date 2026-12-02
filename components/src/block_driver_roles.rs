@@ -190,7 +190,7 @@ const BLOCK_REQUEST_FLUSH: u32 = 4;
 const FEATURE_BLOCK_FLUSH_LOW_WORD: u32 = 1 << 9;
 
 /// (`VIRTIO_BLK_F_BLK_SIZE`) Feature bit 6, in the low feature word: the device reports its block
-/// size in `blk_size`, which `block::GET_LOGICAL_BLOCK_BYTES` answers from. Without it the server
+/// size in `blk_size`, which `block::Operation::GET_LOGICAL_BLOCK_BYTES` answers from. Without it the server
 /// answers 512, the size virtio counts every request in.
 ///
 /// Name: provisional, minted 2026-11-28 (UTC) by lane/190-logical-block-size.
@@ -1411,7 +1411,7 @@ pub(crate) const DEVICE_CONFIGURATION_REGISTER: u64 = 0x100;
 /// Name: provisional, minted 2026-11-19 (UTC) by lane 1113-names-qemu-test. Renamed from
 /// `run_blk_server`, because `blk` is a failing abbreviation (nifeos/record:design/naming.md).
 pub fn run_block_server(direct_memory_access_physical_address: u64) -> ! {
-    // Whether VIRTIO_BLK_F_FLUSH was negotiated decides `block::FLUSH`: a device round trip, or a
+    // Whether VIRTIO_BLK_F_FLUSH was negotiated decides `block::Operation::FLUSH`: a device round trip, or a
     // loud refusal, never a yes that does nothing.
     let negotiated = handshake_with_features(&mut LiveDevice, 0, true);
     let can_flush = negotiated.flush;
@@ -1422,9 +1422,14 @@ pub fn run_block_server(direct_memory_access_physical_address: u64) -> ! {
     let logical_block_bytes = logical_block_bytes(negotiated.block_size.then(read_block_size));
     // The device is up: signal readiness, so a hang here (bring-up) is distinct from a hang in the
     // first read completion. SEND rendezvous, so this also paces the test past bring-up.
-    send(BLOCK_READY_ENDPOINT, file_system_contract::READY, 0, 0);
-    // How many device flushes have completed. Answered back on every successful `block::FLUSH`, so a
-    // client can tell a real round trip from a constant yes: see `file_system_contract::block::FLUSH`.
+    send(
+        BLOCK_READY_ENDPOINT,
+        file_system_contract::start_conventions::READY,
+        0,
+        0,
+    );
+    // How many device flushes have completed. Answered back on every successful `block::Operation::FLUSH`, so a
+    // client can tell a real round trip from a constant yes: see `file_system_contract::block::Operation::FLUSH`.
     let mut flushes: i64 = 0;
     loop {
         // RECEIVE_CAPABILITY: (first word, the Reply, second word = the starting block index). The Reply is
@@ -1444,14 +1449,14 @@ pub fn run_block_server(direct_memory_access_physical_address: u64) -> ! {
             continue;
         };
         let count = count as u64;
-        let operation = file_system_contract::operation(first_word);
+        let operation = block::operation(first_word);
         let answer: i64 = match operation {
-            block::READ | block::WRITE => {
+            block::Operation::READ | block::Operation::WRITE => {
                 match transfer_first_sector(block, count, capacity_sectors) {
                     // EINVAL: some block of the request lies past the end of the disk.
                     None => file_system_contract::error::word(22),
                     Some(sector) => {
-                        let done = if operation == block::READ {
+                        let done = if operation == block::Operation::READ {
                             block_read(direct_memory_access_physical_address, sector, count)
                         } else {
                             block_write(direct_memory_access_physical_address, sector, count)
@@ -1465,12 +1470,12 @@ pub fn run_block_server(direct_memory_access_physical_address: u64) -> ! {
                     }
                 }
             }
-            block::GET_SIZE_BYTES => disk_size_bytes(capacity_sectors),
-            block::GET_LOGICAL_BLOCK_BYTES => logical_block_bytes,
+            block::Operation::GET_SIZE_BYTES => disk_size_bytes(capacity_sectors),
+            block::Operation::GET_LOGICAL_BLOCK_BYTES => logical_block_bytes,
             // The one verb that can refuse for a reason outside this program. A device that never
             // offered the feature gets EOPNOTSUPP rather than a zero, because a zero here is a lie
-            // about somebody's data; see `file_system_contract::block::FLUSH`.
-            block::FLUSH => {
+            // about somebody's data; see `file_system_contract::block::Operation::FLUSH`.
+            block::Operation::FLUSH => {
                 if !can_flush {
                     -95 // EOPNOTSUPP: this device has no flush, and pretending otherwise is the bug
                 } else if block_flush(direct_memory_access_physical_address) {

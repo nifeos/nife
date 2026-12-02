@@ -104,9 +104,9 @@ pub(super) const CARETAKER_STACK_PAGES: u64 = 4;
 pub(super) const FS_CLIENT_PAGE_VA: u64 = moho_abi::layout::PAIR_PAGES.page(0x0060_0000).start();
 
 /// **Where a caretaker reads its grant page, read-only**: the granted directory's name and, for
-/// `fs_nameset_caretaker`, the name set (`file_system_contract::grant::write_page`).
+/// `fs_nameset_caretaker`, the name set (`file_system_contract::start_conventions::grant::write_page`).
 pub(super) const GRANT_PAGE_VA: u64 = moho_abi::layout::PAIR_PAGES
-    .page(file_system_contract::grant::PAGE_VIRTUAL_ADDRESS)
+    .page(file_system_contract::start_conventions::grant::PAGE_VIRTUAL_ADDRESS)
     .start();
 
 /// **The job pool**: six live native jobs and one `std` program's region

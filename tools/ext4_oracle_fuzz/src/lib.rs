@@ -177,6 +177,7 @@ pub fn request(operation: u64, handle: u64, len: u64) -> u64 {
         handle & file_system::MAXIMUM_HANDLE,
         len & file_system::MAXIMUM_LENGTH_BYTES,
     )
+    .expect("a request the contract packs")
 }
 
 /// **A reply's first word as a result**, checking the rule every reply keeps: a negative word is

@@ -7,7 +7,7 @@
 //! the granted directory and nowhere below it. `start_granted_set` in
 //! `kernel/src/user/fs_service/set_grant.rs` wires its slots, passes the rights in the `START`
 //! words, and maps the grant page at [`SET_VA`]: the directory's name, then the set
-//! ([`file_system_contract::grant::write_page`]).
+//! ([`file_system_contract::start_conventions::grant::write_page`]).
 //! Why it is a third caretaker is in nifeos/record:notes/glob-grant/third-caretaker.md.
 
 //! # BUGS
@@ -25,7 +25,8 @@
 #![allow(missing_docs)]
 #![no_main]
 
-use file_system_contract::{directory_entry, error, file_system, grant, nameset, operation, verb};
+use file_system_contract::start_conventions::{grant, nameset};
+use file_system_contract::{directory_entry, error, file_system, verb};
 use user_mode_runtime::mapped_window::MappedWindow;
 use user_mode_runtime::{Reply, call, receive_request, send};
 
@@ -165,7 +166,7 @@ fn serve(dir: u64, set: &[u8]) -> ! {
             continue;
         };
         let len = file_system::request_length_bytes(w0).min(PAGE);
-        let code = operation(w0);
+        let code = file_system::operation(w0);
         let asked = file_system::request_handle(w0);
         let Some(server_handle) = table.get(asked) else {
             reply(reply_slot, error::word(EBADF), 0);
@@ -188,12 +189,14 @@ fn serve(dir: u64, set: &[u8]) -> ! {
 
         // A name outside the set is refused before anything is forwarded, so the refusal cannot
         // be told apart from a name not on the disk. `RENAME` needs both halves, below.
-        if filtered && v.takes_name() && v.operand == verb::Operand::Name {
+        if filtered && v.takes_name() && v.operand() == verb::Operand::Name {
             let mut buf = [0u8; grant::MAXIMUM_NAME_BYTES];
             // `OPEN` and `OPENDIR` may carry a relative path (milestone 606 (a directory walk
             // costs what it does on Linux), ruling A). Only its first component is a name in this
             // directory, so only it is checked and written back.
-            let first = if code == file_system::OPEN || code == file_system::OPENDIR {
+            let first = if code == file_system::Operation::OPEN
+                || code == file_system::Operation::OPENDIR
+            {
                 first_component(len)
             } else {
                 len
@@ -212,22 +215,23 @@ fn serve(dir: u64, set: &[u8]) -> ! {
         // `OPEN`'s second reply word is the file's size (milestone 606 (a directory walk costs
         // what it does on Linux), ruling B), passed through untouched; every other verb's is 0.
         let mut size = 0u64;
-        let r: i64 = if code == file_system::CLOSE {
+        let r: i64 = if code == file_system::Operation::CLOSE {
             if asked == file_system::ROOT {
                 error::word(EINVAL)
             } else {
                 table.0[asked as usize] = None;
                 forward(
-                    file_system::request(file_system::CLOSE, server_handle, 0),
+                    file_system::request(file_system::Operation::CLOSE, server_handle, 0)
+                        .expect("a request the contract packs"),
                     0,
                 )
             }
-        } else if code == file_system::READDIR && filtered {
+        } else if code == file_system::Operation::READDIR && filtered {
             // At the granted directory `READDIR` is answered from the set, which is the namespace.
             // It is not gated on the grant's `ENUMERATE`: a listing here reveals exactly the set,
             // which the command line already printed (nifeos/record:notes/glob-grant.md).
             list(set, w1 as usize)
-        } else if v.operand == verb::Operand::Rename {
+        } else if v.operand() == verb::Operand::Rename {
             // `RENAME` needs both names in the set: renaming a matched name onto an unmatched one
             // destroys a name this capability was never granted. So a set capability cannot move a
             // name out of the set, and `mv *.txt` is not expressible (nifeos/record:notes/glob-grant.md).
@@ -247,8 +251,10 @@ fn serve(dir: u64, set: &[u8]) -> ! {
             match destination_handle {
                 _ if !(src_ok && dst_ok) => error::word(ENOENT),
                 Some(d) => forward(
-                    file_system::request(code, server_handle, len as u64),
-                    file_system::rename_destination(d, destination_length_bytes as u64),
+                    file_system::request(code, server_handle, len as u64)
+                        .expect("a request the contract packs"),
+                    file_system::rename_destination(d, destination_length_bytes as u64)
+                        .expect("a request the contract packs"),
                 ),
                 None => error::word(EBADF),
             }
@@ -257,19 +263,27 @@ fn serve(dir: u64, set: &[u8]) -> ! {
             // length travels only for the verbs whose length field counts something, and the second
             // word only for the verbs that read it.
             let n = if v.carries_len() { len as u64 } else { 0 };
-            let second = if v.carries_w1 { w1 } else { 0 };
-            let (r0, r1) = call(FS, file_system::request(code, server_handle, n), second);
+            let second = if v.carries_second_word() { w1 } else { 0 };
+            let (r0, r1) = call(
+                FS,
+                file_system::request(code, server_handle, n).expect("a request the contract packs"),
+                second,
+            );
             let r = r0 as i64;
-            if code == file_system::OPEN {
+            if code == file_system::Operation::OPEN {
                 size = r1;
             }
-            if !v.mints_handle || r < 0 {
+            if !v.mints_handle() || r < 0 {
                 r
             } else {
                 match table.install(r as u64) {
                     Some(client) => client as i64,
                     None => {
-                        forward(file_system::request(file_system::CLOSE, r as u64, 0), 0);
+                        forward(
+                            file_system::request(file_system::Operation::CLOSE, r as u64, 0)
+                                .expect("a request the contract packs"),
+                            0,
+                        );
                         error::word(EMFILE)
                     }
                 }
@@ -288,7 +302,7 @@ fn list(set: &[u8], cursor: usize) -> i64 {
     let mut off = 0usize;
     let mut rec = [0u8; directory_entry::record_len(grant::MAXIMUM_NAME_BYTES)];
     for (name, is_dir) in nameset::iter(set).skip(cursor) {
-        let Some(n) = directory_entry::encode(&mut rec, name, is_dir) else {
+        let Some(n) = directory_entry::encode(name, is_dir, &mut rec) else {
             break;
         };
         if off + n > PAGE {
@@ -327,19 +341,21 @@ fn start(name_lo: u64, name_hi: u64, spec: u64) -> ! {
     // through the handle this one request minted. An empty name is a channel the progenitor already
     // bound to the directory (milestone 946 (a granted file name can be longer than sixteen bytes)), whose root is the granted directory and whose rights
     // the server holds it to, so there is nothing to descend into. With no name to descend by, the
-    // handle is narrowed to the granted rights by `file_system::NARROW` (the root of the shell's namespace,
-    // or a bound root; §173 (narrowing the root of the shell's namespace)), and by `file_system::OPENDIR` otherwise.
+    // handle is narrowed to the granted rights by `file_system::Operation::NARROW` (the root of the shell's namespace,
+    // or a bound root; §173 (narrowing the root of the shell's namespace)), and by `file_system::Operation::OPENDIR` otherwise.
     let (r0, _) = if n == 0 {
         call(
             FS,
-            file_system::request(file_system::NARROW, file_system::ROOT, 0),
+            file_system::request(file_system::Operation::NARROW, file_system::ROOT, 0)
+                .expect("a request the contract packs"),
             grant::specification_rights(spec),
         )
     } else {
         put_at(0, name);
         call(
             FS,
-            file_system::request(file_system::OPENDIR, file_system::ROOT, n as u64),
+            file_system::request(file_system::Operation::OPENDIR, file_system::ROOT, n as u64)
+                .expect("a request the contract packs"),
             grant::specification_rights(spec),
         )
     };
@@ -354,7 +370,7 @@ fn start(name_lo: u64, name_hi: u64, spec: u64) -> ! {
         panic!();
     }
 
-    send(REPORT, file_system_contract::READY, 0, 0);
+    send(REPORT, file_system_contract::start_conventions::READY, 0, 0);
     serve(dir, set);
 }
 

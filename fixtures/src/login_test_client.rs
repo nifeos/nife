@@ -422,10 +422,11 @@ fn prove_the_directory(behavior: u64, identity: &[u8], dir_ep: u64, region: u64)
     let (r0, _) = call(
         dir_ep,
         file_system_contract::file_system::request(
-            file_system_contract::file_system::READDIR,
+            file_system_contract::file_system::Operation::READDIR,
             file_system_contract::file_system::ROOT,
             0,
-        ),
+        )
+        .expect("a request the contract packs"),
         0,
     );
     // `call` returns the reply word as a `u64`; a negative errno reads as a huge one
@@ -597,19 +598,36 @@ fn store_schedule(dir: u64, doc: &[u8]) -> bool {
     put_page(name);
     let (mut h, _) = call(
         dir,
-        file_system::request(file_system::CREATE, file_system::ROOT, name.len() as u64),
+        file_system::request(
+            file_system::Operation::CREATE,
+            file_system::ROOT,
+            name.len() as u64,
+        )
+        .expect("a request the contract packs"),
         0,
     );
     if (h as i64) < 0 {
         put_page(name);
         h = call(
             dir,
-            file_system::request(file_system::OPEN, file_system::ROOT, name.len() as u64),
+            file_system::request(
+                file_system::Operation::OPEN,
+                file_system::ROOT,
+                name.len() as u64,
+            )
+            .expect("a request the contract packs"),
             0,
         )
         .0;
         if (h as i64) < 0
-            || (call(dir, file_system::request(file_system::TRUNCATE, h, 0), 0).0 as i64) < 0
+            || (call(
+                dir,
+                file_system::request(file_system::Operation::TRUNCATE, h, 0)
+                    .expect("a request the contract packs"),
+                0,
+            )
+            .0 as i64)
+                < 0
         {
             return false;
         }
@@ -617,10 +635,16 @@ fn store_schedule(dir: u64, doc: &[u8]) -> bool {
     put_page(doc);
     let (w, _) = call(
         dir,
-        file_system::request(file_system::WRITE, h, doc.len() as u64),
+        file_system::request(file_system::Operation::WRITE, h, doc.len() as u64)
+            .expect("a request the contract packs"),
         0,
     );
-    let _ = call(dir, file_system::request(file_system::CLOSE, h, 0), 0);
+    let _ = call(
+        dir,
+        file_system::request(file_system::Operation::CLOSE, h, 0)
+            .expect("a request the contract packs"),
+        0,
+    );
     w as i64 == doc.len() as i64
 }
 
@@ -653,7 +677,7 @@ fn get_page(n: usize, out: &mut [u8]) {
 
 /// `CREATE` [`MARKER_NAME`] under `dir` and `WRITE` `content` into it, then `CLOSE` the handle.
 /// `true` only if every step succeeded. Create is create, not create-or-open
-/// (`file_system_contract::file_system::CREATE`'s own contract), so this fails loudly rather than overwriting a marker a
+/// (`file_system_contract::file_system::Operation::CREATE`'s own contract), so this fails loudly rather than overwriting a marker a
 /// previous run left behind, which would silently defeat the isolation proof this behaviour exists
 /// for.
 fn write_marker(dir: u64, content: &[u8]) -> bool {
@@ -661,10 +685,11 @@ fn write_marker(dir: u64, content: &[u8]) -> bool {
     let (h, _) = call(
         dir,
         file_system_contract::file_system::request(
-            file_system_contract::file_system::CREATE,
+            file_system_contract::file_system::Operation::CREATE,
             0,
             MARKER_NAME.len() as u64,
-        ),
+        )
+        .expect("a request the contract packs"),
         0,
     );
     if (h as i64) < 0 {
@@ -674,16 +699,22 @@ fn write_marker(dir: u64, content: &[u8]) -> bool {
     let (w, _) = call(
         dir,
         file_system_contract::file_system::request(
-            file_system_contract::file_system::WRITE,
+            file_system_contract::file_system::Operation::WRITE,
             h,
             content.len() as u64,
-        ),
+        )
+        .expect("a request the contract packs"),
         0,
     );
     let ok = w as i64 == content.len() as i64;
     let _ = call(
         dir,
-        file_system_contract::file_system::request(file_system_contract::file_system::CLOSE, h, 0),
+        file_system_contract::file_system::request(
+            file_system_contract::file_system::Operation::CLOSE,
+            h,
+            0,
+        )
+        .expect("a request the contract packs"),
         0,
     );
     ok
@@ -697,10 +728,11 @@ fn is_absent(dir: u64, name: &str) -> bool {
     let (r0, _) = call(
         dir,
         file_system_contract::file_system::request(
-            file_system_contract::file_system::OPEN,
+            file_system_contract::file_system::Operation::OPEN,
             0,
             name.len() as u64,
-        ),
+        )
+        .expect("a request the contract packs"),
         0,
     );
     (r0 as i64) < 0
@@ -715,10 +747,11 @@ fn read_marker(dir: u64) -> Option<u64> {
     let (h, _) = call(
         dir,
         file_system_contract::file_system::request(
-            file_system_contract::file_system::OPEN,
+            file_system_contract::file_system::Operation::OPEN,
             0,
             MARKER_NAME.len() as u64,
-        ),
+        )
+        .expect("a request the contract packs"),
         0,
     );
     if (h as i64) < 0 {
@@ -726,12 +759,22 @@ fn read_marker(dir: u64) -> Option<u64> {
     }
     let (n, _) = call(
         dir,
-        file_system_contract::file_system::request(file_system_contract::file_system::READ, h, 16),
+        file_system_contract::file_system::request(
+            file_system_contract::file_system::Operation::READ,
+            h,
+            16,
+        )
+        .expect("a request the contract packs"),
         0,
     );
     let _ = call(
         dir,
-        file_system_contract::file_system::request(file_system_contract::file_system::CLOSE, h, 0),
+        file_system_contract::file_system::request(
+            file_system_contract::file_system::Operation::CLOSE,
+            h,
+            0,
+        )
+        .expect("a request the contract packs"),
         0,
     );
     if (n as i64) < 0 {
@@ -755,10 +798,11 @@ fn teardown_directory(dir: u64, region: u64) -> u64 {
     let (r0, _) = call(
         dir,
         file_system_contract::file_system::request(
-            file_system_contract::file_system::READDIR,
+            file_system_contract::file_system::Operation::READDIR,
             file_system_contract::file_system::ROOT,
             0,
-        ),
+        )
+        .expect("a request the contract packs"),
         0,
     );
     if (r0 as i64) < 0 {

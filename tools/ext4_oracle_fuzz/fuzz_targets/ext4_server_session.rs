@@ -108,29 +108,29 @@ const ATTRIBUTES: &[&[u8]] = &[
 /// The verbs a session draws from: every code the contract defines, mutating ones included, and
 /// a few it does not.
 const CODES: &[u64] = &[
-    file_system::OPEN,
-    file_system::READ,
-    file_system::WRITE,
-    file_system::CLOSE,
-    file_system::FSTAT,
-    file_system::CREATE,
-    file_system::TRUNCATE,
-    file_system::OPENDIR,
-    file_system::READDIR,
-    file_system::MKDIR,
-    file_system::RENAME,
-    file_system::UNLINK,
-    file_system::RMDIR,
-    file_system::GETXATTR,
-    file_system::SETXATTR,
-    file_system::LISTXATTR,
-    file_system::REMOVEXATTR,
-    file_system::GET_VOLUME_STATISTICS,
-    file_system::SYNC,
-    file_system::GET_MODIFICATION_TIME_UNIX_SECONDS,
-    file_system::SET_MODIFICATION_TIME,
-    file_system::SET_MODIFICATION_TIME_AT_UNIX_SECONDS,
-    file_system::NARROW,
+    file_system::Operation::OPEN,
+    file_system::Operation::READ,
+    file_system::Operation::WRITE,
+    file_system::Operation::CLOSE,
+    file_system::Operation::FSTAT,
+    file_system::Operation::CREATE,
+    file_system::Operation::TRUNCATE,
+    file_system::Operation::OPENDIR,
+    file_system::Operation::READDIR,
+    file_system::Operation::MKDIR,
+    file_system::Operation::RENAME,
+    file_system::Operation::UNLINK,
+    file_system::Operation::RMDIR,
+    file_system::Operation::GETXATTR,
+    file_system::Operation::SETXATTR,
+    file_system::Operation::LISTXATTR,
+    file_system::Operation::REMOVEXATTR,
+    file_system::Operation::GET_VOLUME_STATISTICS,
+    file_system::Operation::SYNC,
+    file_system::Operation::GET_MODIFICATION_TIME_UNIX_SECONDS,
+    file_system::Operation::SET_MODIFICATION_TIME,
+    file_system::Operation::SET_MODIFICATION_TIME_AT_UNIX_SECONDS,
+    file_system::Operation::NARROW,
     64,
     65,
     66,
@@ -146,7 +146,9 @@ const CODES: &[u64] = &[
 fn takes_path(code: u64) -> bool {
     matches!(
         code,
-        file_system::OPEN | file_system::OPENDIR | file_system::GET_MODIFICATION_TIME_UNIX_SECONDS
+        file_system::Operation::OPEN
+            | file_system::Operation::OPENDIR
+            | file_system::Operation::GET_MODIFICATION_TIME_UNIX_SECONDS
     )
 }
 
@@ -194,18 +196,24 @@ fn draw(u: &mut Unstructured, held: &BTreeSet<u64>) -> Result<Drawn> {
         _ => u.int_in_range(0..=file_system::MAXIMUM_HANDLE)?,
     };
     let mut name: Vec<u8> = match code {
-        file_system::GETXATTR => u.choose(ATTRIBUTES)?.to_vec(),
+        file_system::Operation::GETXATTR => u.choose(ATTRIBUTES)?.to_vec(),
         _ if takes_path(code) || u.ratio(1, 4)? => path(u)?,
         _ => Vec::new(),
     };
     name.truncate(PAGE);
     let w1: u64 = match code {
-        file_system::OPEN | file_system::OPENDIR | file_system::NARROW => step_rights(u)?,
-        file_system::READ | file_system::READDIR => u.int_in_range(0..=1 << 21)?,
+        file_system::Operation::OPEN
+        | file_system::Operation::OPENDIR
+        | file_system::Operation::NARROW => step_rights(u)?,
+        file_system::Operation::READ | file_system::Operation::READDIR => {
+            u.int_in_range(0..=1 << 21)?
+        }
         _ => u.arbitrary()?,
     };
     let len = match code {
-        file_system::READ => u.int_in_range(0..=file_system::MAXIMUM_TRANSFER_BYTES as u64 + 1)?,
+        file_system::Operation::READ => {
+            u.int_in_range(0..=file_system::MAXIMUM_TRANSFER_BYTES as u64 + 1)?
+        }
         _ => name.len() as u64,
     };
     Ok(Drawn {
@@ -255,7 +263,7 @@ fn refused_as_it_must_be(
     }
 
     // Rule 2: ROOT stays bound, and no handle but ROOT and the held ones does anything.
-    if code == file_system::CLOSE && handle == file_system::ROOT {
+    if code == file_system::Operation::CLOSE && handle == file_system::ROOT {
         assert_eq!(
             answer,
             Err(directory::EINVAL),
@@ -270,7 +278,7 @@ fn refused_as_it_must_be(
         );
         return true;
     }
-    if code == file_system::CLOSE {
+    if code == file_system::Operation::CLOSE {
         assert_eq!(answer, Ok(0), "CLOSE of held handle {handle} answered {r0}");
     }
     false
@@ -315,7 +323,9 @@ fn session(u: &mut Unstructured) -> Result<()> {
         }
 
         match code {
-            file_system::OPEN | file_system::OPENDIR | file_system::NARROW => {
+            file_system::Operation::OPEN
+            | file_system::Operation::OPENDIR
+            | file_system::Operation::NARROW => {
                 assert!(
                     (1..=file_system::MAXIMUM_HANDLE).contains(&value),
                     "minted handle {value} is out of range"
@@ -327,11 +337,11 @@ fn session(u: &mut Unstructured) -> Result<()> {
                     held.len()
                 );
             }
-            file_system::CLOSE => {
+            file_system::Operation::CLOSE => {
                 held.remove(&handle);
             }
             // Rules 4 and 5: bounds, and a stable read.
-            file_system::READ => {
+            file_system::Operation::READ => {
                 let n = value as usize;
                 assert!(
                     n as u64 <= len && n <= window.len(),
@@ -346,13 +356,15 @@ fn session(u: &mut Unstructured) -> Result<()> {
                     "the same READ answered other bytes"
                 );
             }
-            file_system::READDIR | file_system::LISTXATTR | file_system::GET_VOLUME_STATISTICS => {
+            file_system::Operation::READDIR
+            | file_system::Operation::LISTXATTR
+            | file_system::Operation::GET_VOLUME_STATISTICS => {
                 assert!(
                     value as usize <= PAGE,
                     "verb {code} filled {value} bytes of a page"
                 );
             }
-            file_system::GETXATTR => {
+            file_system::Operation::GETXATTR => {
                 let n = extended_attribute::reply_value_len(r0);
                 assert!(n <= PAGE, "GETXATTR filled {n} bytes of a page");
             }

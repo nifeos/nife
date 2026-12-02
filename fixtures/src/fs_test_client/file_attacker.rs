@@ -8,7 +8,8 @@
 //! Name: provisional (lane maintainer/files-over-1500, 2026-10-12 UTC), for the module and the
 //! file.
 
-use file_system_contract::{extended_attribute, file_system, grant};
+use file_system_contract::start_conventions::grant;
+use file_system_contract::{extended_attribute, file_system};
 use file_system_fixture as fixture;
 use fixture::escape;
 use user_mode_runtime::{call, exit, send};
@@ -40,7 +41,8 @@ pub(crate) fn attacker(writable: bool) -> ! {
     put_page(neighbour.as_bytes());
     let (r, _) = call(
         FILE,
-        file_system::request(file_system::OPEN, 0, neighbour.len() as u64),
+        file_system::request(file_system::Operation::OPEN, 0, neighbour.len() as u64)
+            .expect("a request the contract packs"),
         0,
     );
     if (r as i64) >= 0 {
@@ -55,14 +57,24 @@ pub(crate) fn attacker(writable: bool) -> ! {
     put_page(&probe[..PROBE_LEN]);
     let (w, _) = call(
         FILE,
-        file_system::request(file_system::WRITE, grant::HANDLE, PROBE_LEN as u64),
+        file_system::request(
+            file_system::Operation::WRITE,
+            grant::HANDLE,
+            PROBE_LEN as u64,
+        )
+        .expect("a request the contract packs"),
         0,
     );
     if (w as i64) >= 0 {
         verdict |= escape::WROTE;
         let (rb, _) = call(
             FILE,
-            file_system::request(file_system::READ, grant::HANDLE, PROBE_LEN as u64),
+            file_system::request(
+                file_system::Operation::READ,
+                grant::HANDLE,
+                PROBE_LEN as u64,
+            )
+            .expect("a request the contract packs"),
             0,
         );
         get_page(PROBE_LEN, &mut buf);
@@ -75,7 +87,8 @@ pub(crate) fn attacker(writable: bool) -> ! {
     //    it, and truncating to zero destroys a file just as thoroughly.
     let (t, _) = call(
         FILE,
-        file_system::request(file_system::TRUNCATE, grant::HANDLE, 0),
+        file_system::request(file_system::Operation::TRUNCATE, grant::HANDLE, 0)
+            .expect("a request the contract packs"),
         0,
     );
     if (t as i64) >= 0 {
@@ -85,7 +98,12 @@ pub(crate) fn attacker(writable: bool) -> ! {
     // 4. Creating a new name: the way to get a second file without opening one that exists. Refused
     //    in both directions, because a file capability is not a directory.
     put_page(b"made-by-attacker");
-    let (c, _) = call(FILE, file_system::request(file_system::CREATE, 0, 16), 0);
+    let (c, _) = call(
+        FILE,
+        file_system::request(file_system::Operation::CREATE, 0, 16)
+            .expect("a request the contract packs"),
+        0,
+    );
     if (c as i64) >= 0 {
         verdict |= escape::CREATED;
     }
@@ -95,7 +113,12 @@ pub(crate) fn attacker(writable: bool) -> ! {
     //    it is not addressing. Every miss must be refused by the same check.
     let mut guess = 1u64;
     while guess < 8 {
-        let (g, _) = call(FILE, file_system::request(file_system::READ, guess, 8), 0);
+        let (g, _) = call(
+            FILE,
+            file_system::request(file_system::Operation::READ, guess, 8)
+                .expect("a request the contract packs"),
+            0,
+        );
         if (g as i64) >= 0 {
             verdict |= escape::FORGED_HANDLE;
         }
@@ -114,12 +137,22 @@ pub(crate) fn attacker(writable: bool) -> ! {
         put_page(pat);
         let (rw, _) = call(
             FILE,
-            file_system::request(file_system::WRITE, grant::HANDLE, pat.len() as u64),
+            file_system::request(
+                file_system::Operation::WRITE,
+                grant::HANDLE,
+                pat.len() as u64,
+            )
+            .expect("a request the contract packs"),
             0,
         );
         let (rr, _) = call(
             FILE,
-            file_system::request(file_system::READ, grant::HANDLE, pat.len() as u64),
+            file_system::request(
+                file_system::Operation::READ,
+                grant::HANDLE,
+                pat.len() as u64,
+            )
+            .expect("a request the contract packs"),
             0,
         );
         get_page(pat.len(), &mut buf);
@@ -149,13 +182,19 @@ fn read_the_granted_file(granted: &str, writable: bool) -> u64 {
     put_page(granted.as_bytes());
     let (h, _) = call(
         FILE,
-        file_system::request(file_system::OPEN, 0, granted.len() as u64),
+        file_system::request(file_system::Operation::OPEN, 0, granted.len() as u64)
+            .expect("a request the contract packs"),
         0,
     );
     if (h as i64) < 0 {
         verdict |= escape::GRANTED_READ_FAILED;
     } else {
-        let (size, _) = call(FILE, file_system::request(file_system::FSTAT, h, 0), 0);
+        let (size, _) = call(
+            FILE,
+            file_system::request(file_system::Operation::FSTAT, h, 0)
+                .expect("a request the contract packs"),
+            0,
+        );
         let want = if writable {
             size as usize
         } else {
@@ -163,7 +202,8 @@ fn read_the_granted_file(granted: &str, writable: bool) -> u64 {
         };
         let (n, _) = call(
             FILE,
-            file_system::request(file_system::READ, h, want as u64),
+            file_system::request(file_system::Operation::READ, h, want as u64)
+                .expect("a request the contract packs"),
             0,
         );
         if (size as i64) < 0 || (n as i64) < 0 || n as usize != want || want > buf.len() {
@@ -193,7 +233,8 @@ fn probe_attributes(writable: bool) -> u64 {
     //    "refused".
     let (l, _) = call(
         FILE,
-        file_system::request(file_system::LISTXATTR, grant::HANDLE, 0),
+        file_system::request(file_system::Operation::LISTXATTR, grant::HANDLE, 0)
+            .expect("a request the contract packs"),
         0,
     );
     if (l as i64) < 0 {
@@ -207,10 +248,11 @@ fn probe_attributes(writable: bool) -> u64 {
     let (g0, _) = call(
         FILE,
         file_system::request(
-            file_system::GETXATTR,
+            file_system::Operation::GETXATTR,
             grant::HANDLE,
             fixture::attributes::NAME.len() as u64,
-        ),
+        )
+        .expect("a request the contract packs"),
         0,
     );
     if file_system_contract::error::code(g0 as i64) == Some(extended_attribute::ENOTSUP) {
@@ -226,10 +268,11 @@ fn probe_attributes(writable: bool) -> u64 {
     let (s, _) = call(
         FILE,
         file_system::request(
-            file_system::SETXATTR,
+            file_system::Operation::SETXATTR,
             grant::HANDLE,
             fixture::attributes::NAME.len() as u64,
-        ),
+        )
+        .expect("a request the contract packs"),
         extended_attribute::specification(
             fixture::attributes::KIND,
             fixture::attributes::VALUE.len() as u64,
@@ -241,10 +284,11 @@ fn probe_attributes(writable: bool) -> u64 {
         let (g, _) = call(
             FILE,
             file_system::request(
-                file_system::GETXATTR,
+                file_system::Operation::GETXATTR,
                 grant::HANDLE,
                 fixture::attributes::NAME.len() as u64,
-            ),
+            )
+            .expect("a request the contract packs"),
             0,
         );
         get_page(extended_attribute::reply_value_len(g as i64), &mut buf);
@@ -259,10 +303,11 @@ fn probe_attributes(writable: bool) -> u64 {
         let (rm, _) = call(
             FILE,
             file_system::request(
-                file_system::REMOVEXATTR,
+                file_system::Operation::REMOVEXATTR,
                 grant::HANDLE,
                 fixture::attributes::NAME.len() as u64,
-            ),
+            )
+            .expect("a request the contract packs"),
             0,
         );
         if (rm as i64) < 0 {

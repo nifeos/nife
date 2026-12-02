@@ -115,7 +115,7 @@ pub(super) fn words_grant(
     };
     // **A directory in the mounted tree is named through the mount** (milestone 834 (ioping on nife and Linux)): the
     // progenitor builds the caretaker against the tree `spawn_protocol::in_mounted_tree` says.
-    let mut routed = [0u8; file_system_contract::grant::MAXIMUM_NAME_BYTES];
+    let mut routed = [0u8; file_system_contract::start_conventions::grant::MAXIMUM_NAME_BYTES];
     let dir = match g.side {
         grant_navigation::GrantSide::First => dir,
         grant_navigation::GrantSide::Second => {
@@ -136,7 +136,7 @@ pub(super) fn words_grant(
         caretaker: (
             0,
             0,
-            file_system_contract::grant::specification(0, grant.rights()),
+            file_system_contract::start_conventions::grant::specification(0, grant.rights()),
         ),
         child: (0, 0, 0),
     };
@@ -149,7 +149,7 @@ pub(super) fn words_grant(
 }
 
 /// **Write a grant's directory and, when `with_names`, its names onto a fresh page**, through grant
-/// window `stage`, as `file_system_contract::grant::write_page` lays it out: what the progenitor
+/// window `stage`, as `file_system_contract::start_conventions::grant::write_page` lays it out: what the progenitor
 /// copies into the caretaker. `Err(Some(sentence))` is a page the encoding refuses, which the
 /// planner's own bounds make unexpected, and `Err(None)` the budget. Out of line, so the set it
 /// encodes stays off its callers' frames.
@@ -162,7 +162,8 @@ fn grant_page(
 ) -> Result<Argv, Option<&'static [u8]>> {
     let va = SET_VA + stage as u64 * spawn_protocol::IMAGE_PAGE;
     let page = fresh_page(va).ok_or(None)?;
-    let mut list = [(&b""[..], false); file_system_contract::nameset::MAXIMUM_NAMES];
+    let mut list =
+        [(&b""[..], false); file_system_contract::start_conventions::nameset::MAXIMUM_NAMES];
     let mut n = 0;
     if with_names {
         for (name, is_dir) in g.names.iter() {
@@ -170,12 +171,14 @@ fn grant_page(
             n += 1;
         }
     }
-    let mut set = [0u8; file_system_contract::nameset::MAXIMUM_BYTES];
+    let mut set = [0u8; file_system_contract::start_conventions::nameset::MAXIMUM_BYTES];
     // SAFETY: `va` is one page this shell just mapped read/write, fresh, and nothing else reaches
     // it until the frame is sent; the borrow ends before this function returns.
     let out = unsafe { &mut *(va as *mut [u8; spawn_protocol::IMAGE_PAGE as usize]) };
-    let written = file_system_contract::nameset::encode(&list[..n], &mut set)
-        .and_then(|len| file_system_contract::grant::write_page(dir, true, &set[..len], out));
+    let written = file_system_contract::start_conventions::nameset::encode(&list[..n], &mut set)
+        .and_then(|len| {
+            file_system_contract::start_conventions::grant::write_page(dir, true, &set[..len], out)
+        });
     match written {
         Some(()) => Ok(page),
         None => {
@@ -188,7 +191,7 @@ fn grant_page(
 }
 
 /// **Write `name` alone onto a fresh page**, through grant window 0, as
-/// `file_system_contract::grant::write_page` lays it out: a vouch's name (milestone 1122 (every
+/// `file_system_contract::start_conventions::grant::write_page` lays it out: a vouch's name (milestone 1122 (every
 /// name travels on a page)). Window 0 is free, since no line is being started while a vouch is
 /// asked. `None` when the budget cannot pay for the page or the name is longer than a page
 /// carries, which [`vouched_name`](grant_plan::vouched_name) has already ruled out.
@@ -197,7 +200,7 @@ fn name_page(name: &[u8]) -> Option<Argv> {
     // SAFETY: `SET_VA` is one page this shell just mapped read/write, fresh, and nothing else
     // reaches it until the frame is sent; the borrow ends before this function returns.
     let out = unsafe { &mut *(SET_VA as *mut [u8; spawn_protocol::IMAGE_PAGE as usize]) };
-    match file_system_contract::grant::write_page(name, false, &[], out) {
+    match file_system_contract::start_conventions::grant::write_page(name, false, &[], out) {
         Some(()) => Some(page),
         None => {
             release_argv(page, true);
@@ -643,7 +646,8 @@ fn read_at(dir: u64, handle: u64, offset: u64, out: &mut [u8]) -> Option<()> {
         let want = (out.len() - done).min(PAGE as usize) as u64;
         let n = call(
             dir,
-            file_system::request(file_system::READ, handle, want),
+            file_system::request(file_system::Operation::READ, handle, want)
+                .expect("a request the contract packs"),
             offset + done as u64,
         )
         .0 as i64;
@@ -688,7 +692,7 @@ pub(super) fn open_for_bytes(nav: &mut Nav, path: &[u8]) -> Option<(Tree, u64, u
         }
     };
     let t = w.tree;
-    let opened = nav.name_call_in(t, file_system::OPEN, w.handle, name, 0);
+    let opened = nav.name_call_in(t, file_system::Operation::OPEN, w.handle, name, 0);
     nav.unwind(&w);
     if opened < 0 {
         say(Say::Failed(-opened as i32));
@@ -697,7 +701,8 @@ pub(super) fn open_for_bytes(nav: &mut Nav, path: &[u8]) -> Option<(Tree, u64, u
     let handle = opened as u64;
     let size = call(
         t.slot,
-        file_system::request(file_system::FSTAT, handle, 0),
+        file_system::request(file_system::Operation::FSTAT, handle, 0)
+            .expect("a request the contract packs"),
         0,
     )
     .0 as i64;
@@ -751,7 +756,8 @@ fn send_frames(dir: u64, handle: u64, pages: u64, staging: u64) -> bool {
             let window = unsafe { MappedWindow::new(va, PAGE) };
             let n = call(
                 dir,
-                file_system::request(file_system::READ, handle, PAGE),
+                file_system::request(file_system::Operation::READ, handle, PAGE)
+                    .expect("a request the contract packs"),
                 i * PAGE,
             )
             .0 as i64;
@@ -847,7 +853,7 @@ pub(super) fn refuse(spec: ParsedInvocation, refusal: Refusal) {
 }
 
 /// One process's three `START` argument words, written by this shell and forwarded by the
-/// progenitor without being read. `file_system_contract::grant`'s layout: two words of name, both
+/// progenitor without being read. `file_system_contract::start_conventions::grant`'s layout: two words of name, both
 /// zero since every name travels on the grant page, and a spec carrying either a rights mask (a
 /// caretaker's) or an option mask (a program's).
 type StartWords = (u64, u64, u64);
@@ -875,7 +881,7 @@ pub(super) struct DirWords {
 /// The operand always rides a set of that one name (milestone 1122), which `fs_nameset_caretaker`
 /// serves and [`spawn_dir_grant`] writes on the grant page, and the program is told
 /// `grant::WHOLE_NAMESPACE`. Nothing between here and the process decodes the words. The namespace
-/// root travels as an empty directory name, which the caretaker narrows with `file_system::NARROW`
+/// root travels as an empty directory name, which the caretaker narrows with `file_system::Operation::NARROW`
 /// (§173 (narrowing the root of the shell's namespace)). Refused with nothing spawned: a second
 /// tree, a directory deeper than one level, and a set of more than one name. See
 /// `nifeos/record:notes/swish-language/running.md`, "The directory grant".
@@ -894,7 +900,7 @@ pub(super) fn dir_grant(g: &GrantDir, flags: u64) -> Result<(DirWords, &[u8]), &
     // deeper path is a *chain* of caretakers (DECISIONS §92 names it as the case supervision was
     // chosen for) and the progenitor builds one. **The root of this shell's namespace has no name
     // to descend into, so its grant is an empty name**, which the caretaker reads as "narrow the
-    // directory you hold" (`file_system::NARROW`, §173).
+    // directory you hold" (`file_system::Operation::NARROW`, §173).
     let dir: &[u8] = match g.directory.depth() {
         0 => b"",
         1 => g.directory.component(0),
@@ -917,12 +923,16 @@ pub(super) fn dir_grant(g: &GrantDir, flags: u64) -> Result<(DirWords, &[u8]), &
         file_system_contract::directory::rights::REMOVE
     };
     // `fs_nameset_caretaker::_start(name_lo, name_hi, spec)`, the rights alone.
-    let caretaker = (0, 0, file_system_contract::grant::specification(0, rights));
+    let caretaker = (
+        0,
+        0,
+        file_system_contract::start_conventions::grant::specification(0, rights),
+    );
     // `rm::_start(spec, name_lo, name_hi)`, whose spec carries the options where a caretaker's
     // carries rights: both are "what this process was started with".
     let child = (
-        file_system_contract::grant::specification(
-            file_system_contract::grant::WHOLE_NAMESPACE,
+        file_system_contract::start_conventions::grant::specification(
+            file_system_contract::start_conventions::grant::WHOLE_NAMESPACE,
             flags,
         ),
         0,

@@ -67,7 +67,8 @@ fn open_refuses_every_refused_name_and_opens_a_legal_one() {
         let len = stage(&mut window, name);
         let (r0, _) = srv.handle(
             0,
-            file_system::request(file_system::OPEN, file_system::ROOT, len),
+            file_system::request(file_system::Operation::OPEN, file_system::ROOT, len)
+                .expect("a request the contract packs"),
             0,
             &mut window,
             &mut NoEdges,
@@ -81,7 +82,8 @@ fn open_refuses_every_refused_name_and_opens_a_legal_one() {
     let len = stage(&mut window, b"motd");
     let (r0, _) = srv.handle(
         0,
-        file_system::request(file_system::OPEN, file_system::ROOT, len),
+        file_system::request(file_system::Operation::OPEN, file_system::ROOT, len)
+            .expect("a request the contract packs"),
         0,
         &mut window,
         &mut NoEdges,
@@ -99,7 +101,8 @@ fn opendir_refuses_every_refused_name_and_descends_a_legal_one() {
         let len = stage(&mut window, name);
         let (r0, _) = srv.handle(
             0,
-            file_system::request(file_system::OPENDIR, file_system::ROOT, len),
+            file_system::request(file_system::Operation::OPENDIR, file_system::ROOT, len)
+                .expect("a request the contract packs"),
             file_system_contract::directory::rights::ALL,
             &mut window,
             &mut NoEdges,
@@ -113,7 +116,8 @@ fn opendir_refuses_every_refused_name_and_descends_a_legal_one() {
     let len = stage(&mut window, b"sub");
     let (r0, _) = srv.handle(
         0,
-        file_system::request(file_system::OPENDIR, file_system::ROOT, len),
+        file_system::request(file_system::Operation::OPENDIR, file_system::ROOT, len)
+            .expect("a request the contract packs"),
         file_system_contract::directory::rights::ALL,
         &mut window,
         &mut NoEdges,
@@ -130,12 +134,16 @@ fn create_and_mkdir_refuse_every_refused_name_and_change_nothing() {
     let mut srv = server_with_tree();
     let before = root_listing(&mut srv);
     let mut window = vec![0u8; file_system::MAXIMUM_TRANSFER_BYTES];
-    for &code in &[file_system::CREATE, file_system::MKDIR] {
+    for &code in &[
+        file_system::Operation::CREATE,
+        file_system::Operation::MKDIR,
+    ] {
         for &name in REFUSED {
             let len = stage(&mut window, name);
             let (r0, _) = srv.handle(
                 0,
-                file_system::request(code, file_system::ROOT, len),
+                file_system::request(code, file_system::ROOT, len)
+                    .expect("a request the contract packs"),
                 0,
                 &mut window,
                 &mut NoEdges,
@@ -143,7 +151,7 @@ fn create_and_mkdir_refuse_every_refused_name_and_change_nothing() {
             assert_eq!(
                 r0,
                 -(EINVAL as i64),
-                "verb {code} acted on the refused name {name:?}",
+                "verb {code:?} acted on the refused name {name:?}",
             );
         }
     }
@@ -156,7 +164,8 @@ fn create_and_mkdir_refuse_every_refused_name_and_change_nothing() {
     let len = stage(&mut window, b"made-file");
     let (r0, _) = srv.handle(
         0,
-        file_system::request(file_system::CREATE, file_system::ROOT, len),
+        file_system::request(file_system::Operation::CREATE, file_system::ROOT, len)
+            .expect("a request the contract packs"),
         0,
         &mut window,
         &mut NoEdges,
@@ -165,7 +174,8 @@ fn create_and_mkdir_refuse_every_refused_name_and_change_nothing() {
     let len = stage(&mut window, b"made-dir");
     let (r0, _) = srv.handle(
         0,
-        file_system::request(file_system::MKDIR, file_system::ROOT, len),
+        file_system::request(file_system::Operation::MKDIR, file_system::ROOT, len)
+            .expect("a request the contract packs"),
         0,
         &mut window,
         &mut NoEdges,
@@ -181,12 +191,16 @@ fn unlink_and_rmdir_refuse_every_refused_name_and_remove_nothing() {
     let mut srv = server_with_tree();
     let before = root_listing(&mut srv);
     let mut window = vec![0u8; file_system::MAXIMUM_TRANSFER_BYTES];
-    for &code in &[file_system::UNLINK, file_system::RMDIR] {
+    for &code in &[
+        file_system::Operation::UNLINK,
+        file_system::Operation::RMDIR,
+    ] {
         for &name in REFUSED {
             let len = stage(&mut window, name);
             let (r0, _) = srv.handle(
                 0,
-                file_system::request(code, file_system::ROOT, len),
+                file_system::request(code, file_system::ROOT, len)
+                    .expect("a request the contract packs"),
                 0,
                 &mut window,
                 &mut NoEdges,
@@ -194,7 +208,7 @@ fn unlink_and_rmdir_refuse_every_refused_name_and_remove_nothing() {
             assert_eq!(
                 r0,
                 -(EINVAL as i64),
-                "verb {code} acted on the refused name {name:?}",
+                "verb {code:?} acted on the refused name {name:?}",
             );
         }
     }
@@ -206,22 +220,23 @@ fn unlink_and_rmdir_refuse_every_refused_name_and_remove_nothing() {
 }
 
 /// **The mtime verbs act on no refused name.** All three take a name under a directory handle
-/// ([`file_system::GET_MODIFICATION_TIME_UNIX_SECONDS`], [`file_system::SET_MODIFICATION_TIME`], [`file_system::SET_MODIFICATION_TIME_AT_UNIX_SECONDS`]); the refused name is `EINVAL` before
+/// ([`file_system::Operation::GET_MODIFICATION_TIME_UNIX_SECONDS`], [`file_system::Operation::SET_MODIFICATION_TIME`], [`file_system::Operation::SET_MODIFICATION_TIME_AT_UNIX_SECONDS`]); the refused name is `EINVAL` before
 /// any node is touched, and `motd`'s mtime reads back to prove the arm is live.
 #[test]
 fn the_mtime_verbs_refuse_every_refused_name() {
     let mut srv = server_with_tree();
     let mut window = vec![0u8; file_system::MAXIMUM_TRANSFER_BYTES];
     for &code in &[
-        file_system::GET_MODIFICATION_TIME_UNIX_SECONDS,
-        file_system::SET_MODIFICATION_TIME,
-        file_system::SET_MODIFICATION_TIME_AT_UNIX_SECONDS,
+        file_system::Operation::GET_MODIFICATION_TIME_UNIX_SECONDS,
+        file_system::Operation::SET_MODIFICATION_TIME,
+        file_system::Operation::SET_MODIFICATION_TIME_AT_UNIX_SECONDS,
     ] {
         for &name in REFUSED {
             let len = stage(&mut window, name);
             let (r0, _) = srv.handle(
                 0,
-                file_system::request(code, file_system::ROOT, len),
+                file_system::request(code, file_system::ROOT, len)
+                    .expect("a request the contract packs"),
                 0,
                 &mut window,
                 &mut NoEdges,
@@ -229,7 +244,7 @@ fn the_mtime_verbs_refuse_every_refused_name() {
             assert_eq!(
                 r0,
                 -(EINVAL as i64),
-                "verb {code} acted on the refused name {name:?}",
+                "verb {code:?} acted on the refused name {name:?}",
             );
         }
     }
@@ -237,10 +252,11 @@ fn the_mtime_verbs_refuse_every_refused_name() {
     let (r0, _) = srv.handle(
         0,
         file_system::request(
-            file_system::GET_MODIFICATION_TIME_UNIX_SECONDS,
+            file_system::Operation::GET_MODIFICATION_TIME_UNIX_SECONDS,
             file_system::ROOT,
             len,
-        ),
+        )
+        .expect("a request the contract packs"),
         0,
         &mut window,
         &mut NoEdges,
@@ -263,10 +279,16 @@ fn rename_refuses_a_refused_name_in_either_operand_and_changes_nothing() {
     let rename = |srv: &mut Server<DiskMemory>, window: &mut [u8], src: &[u8], dst: &[u8]| -> i64 {
         window[..src.len()].copy_from_slice(src);
         window[src.len()..src.len() + dst.len()].copy_from_slice(dst);
-        let w1 = file_system::rename_destination(file_system::ROOT, dst.len() as u64);
+        let w1 = file_system::rename_destination(file_system::ROOT, dst.len() as u64)
+            .expect("a request the contract packs");
         srv.handle(
             0,
-            file_system::request(file_system::RENAME, file_system::ROOT, src.len() as u64),
+            file_system::request(
+                file_system::Operation::RENAME,
+                file_system::ROOT,
+                src.len() as u64,
+            )
+            .expect("a request the contract packs"),
             w1,
             window,
             &mut NoEdges,
@@ -317,20 +339,20 @@ fn the_store_name_is_refused_at_every_depth_and_listed_nowhere() {
 
     // Every verb whose operand is a name, from the subdirectory handle.
     for &code in &[
-        file_system::OPEN,
-        file_system::OPENDIR,
-        file_system::CREATE,
-        file_system::MKDIR,
-        file_system::UNLINK,
-        file_system::RMDIR,
-        file_system::GET_MODIFICATION_TIME_UNIX_SECONDS,
-        file_system::SET_MODIFICATION_TIME,
-        file_system::SET_MODIFICATION_TIME_AT_UNIX_SECONDS,
+        file_system::Operation::OPEN,
+        file_system::Operation::OPENDIR,
+        file_system::Operation::CREATE,
+        file_system::Operation::MKDIR,
+        file_system::Operation::UNLINK,
+        file_system::Operation::RMDIR,
+        file_system::Operation::GET_MODIFICATION_TIME_UNIX_SECONDS,
+        file_system::Operation::SET_MODIFICATION_TIME,
+        file_system::Operation::SET_MODIFICATION_TIME_AT_UNIX_SECONDS,
     ] {
         let len = stage(&mut window, STORE_DIRECTORY.as_bytes());
         let (r0, _) = srv.handle(
             0,
-            file_system::request(code, sub as u64, len),
+            file_system::request(code, sub as u64, len).expect("a request the contract packs"),
             0,
             &mut window,
             &mut NoEdges,
@@ -338,7 +360,7 @@ fn the_store_name_is_refused_at_every_depth_and_listed_nowhere() {
         assert_eq!(
             r0,
             -(EINVAL as i64),
-            "verb {code} took the store name in a subdirectory"
+            "verb {code:?} took the store name in a subdirectory"
         );
     }
 
@@ -348,16 +370,24 @@ fn the_store_name_is_refused_at_every_depth_and_listed_nowhere() {
         format!("{STORE_DIRECTORY}/x"),
         format!("sub/{STORE_DIRECTORY}/x"),
     ] {
-        for &code in &[file_system::OPEN, file_system::OPENDIR] {
+        for &code in &[
+            file_system::Operation::OPEN,
+            file_system::Operation::OPENDIR,
+        ] {
             let len = stage(&mut window, path.as_bytes());
             let (r0, _) = srv.handle(
                 0,
-                file_system::request(code, file_system::ROOT, len),
+                file_system::request(code, file_system::ROOT, len)
+                    .expect("a request the contract packs"),
                 0,
                 &mut window,
                 &mut NoEdges,
             );
-            assert_eq!(r0, -(EINVAL as i64), "verb {code} walked the path {path:?}");
+            assert_eq!(
+                r0,
+                -(EINVAL as i64),
+                "verb {code:?} walked the path {path:?}"
+            );
         }
     }
 
@@ -365,10 +395,12 @@ fn the_store_name_is_refused_at_every_depth_and_listed_nowhere() {
     let sub_rename = |srv: &mut Server<DiskMemory>, window: &mut [u8], src: &[u8], dst: &[u8]| {
         window[..src.len()].copy_from_slice(src);
         window[src.len()..src.len() + dst.len()].copy_from_slice(dst);
-        let w1 = file_system::rename_destination(file_system::ROOT, dst.len() as u64);
+        let w1 = file_system::rename_destination(file_system::ROOT, dst.len() as u64)
+            .expect("a request the contract packs");
         srv.handle(
             0,
-            file_system::request(file_system::RENAME, sub as u64, src.len() as u64),
+            file_system::request(file_system::Operation::RENAME, sub as u64, src.len() as u64)
+                .expect("a request the contract packs"),
             w1,
             window,
             &mut NoEdges,

@@ -21,7 +21,7 @@ pub enum Say {
     /// The verb needs an operand and got none.
     NeedsAName,
     /// **`touch -t`'s operand did not parse as an RFC 3339 instant, or names one this wire cannot
-    /// carry** (a pre-1970 instant: `file_system_contract::file_system::SET_MODIFICATION_TIME_AT_UNIX_SECONDS`'s value is an unsigned
+    /// carry** (a pre-1970 instant: `file_system_contract::file_system::Operation::SET_MODIFICATION_TIME_AT_UNIX_SECONDS`'s value is an unsigned
     /// seconds count). DECISIONS §112. Not a [`Say::Failed`], deliberately: this is refused before
     /// any wire request is made, so there is no errno the filesystem chose and `directory::explain`
     /// would have nothing true to say about it.

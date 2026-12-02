@@ -92,7 +92,8 @@ fn dir_open_on(ep: u64, parent: u64, name: &[u8]) -> i64 {
     put_page(name);
     call(
         ep,
-        file_system::request(file_system::OPEN, parent, name.len() as u64),
+        file_system::request(file_system::Operation::OPEN, parent, name.len() as u64)
+            .expect("a request the contract packs"),
         0,
     )
     .0 as i64

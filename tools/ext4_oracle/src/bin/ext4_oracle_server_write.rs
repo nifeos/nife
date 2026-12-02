@@ -122,7 +122,8 @@ struct Client {
 impl Client {
     /// Send one request; an errno when the first reply word is negative.
     fn call(&mut self, op: u64, handle: u64, len: usize, w1: u64) -> Result<u64, ErrorNumber> {
-        let w0 = file_system::request(op, handle, len as u64);
+        let w0 =
+            file_system::request(op, handle, len as u64).expect("a request the contract packs");
         let (r0, _) = self.server.handle(0, w0, w1, &mut self.window);
         if r0 < 0 {
             Err((-r0) as ErrorNumber)
@@ -138,7 +139,7 @@ impl Client {
 
     fn close(&mut self, handle: u64) -> Result<(), ErrorNumber> {
         if handle != file_system::ROOT {
-            self.call(file_system::CLOSE, handle, 0, 0)?;
+            self.call(file_system::Operation::CLOSE, handle, 0, 0)?;
         }
         Ok(())
     }
@@ -150,7 +151,7 @@ impl Client {
             return Ok(file_system::ROOT);
         }
         self.named(
-            file_system::OPENDIR,
+            file_system::Operation::OPENDIR,
             file_system::ROOT,
             below.as_bytes(),
             rights::PARENT_RIGHTS,
@@ -168,7 +169,7 @@ impl Client {
     fn node(&mut self, path: &str) -> Result<u64, ErrorNumber> {
         let below = path.trim_start_matches('/').as_bytes();
         match self.named(
-            file_system::OPEN,
+            file_system::Operation::OPEN,
             file_system::ROOT,
             below,
             rights::READ | rights::WRITE,
@@ -184,7 +185,12 @@ impl Client {
         while done < data.len() {
             let take = (data.len() - done).min(file_system::MAXIMUM_TRANSFER_BYTES);
             self.window[..take].copy_from_slice(&data[done..done + take]);
-            let wrote = self.call(file_system::WRITE, handle, take, offset + done as u64)?;
+            let wrote = self.call(
+                file_system::Operation::WRITE,
+                handle,
+                take,
+                offset + done as u64,
+            )?;
             if wrote == 0 {
                 return Err(ext4_server::INPUT_OUTPUT_ERROR);
             }
@@ -219,7 +225,7 @@ impl Client {
 
     fn create(&mut self, path: &str) -> Result<u64, ErrorNumber> {
         self.in_parent(path, |c, parent, name| {
-            c.named(file_system::CREATE, parent, name, 0)
+            c.named(file_system::Operation::CREATE, parent, name, 0)
         })
     }
 }
@@ -276,7 +282,12 @@ fn apply(c: &mut Client, line: &str) -> Result<(), Refused> {
     match word(&words, 0)? {
         "mkdir" => {
             let made = c.in_parent(word(&words, 1)?, |c, parent, name| {
-                c.named(file_system::MKDIR, parent, name, rights::PARENT_RIGHTS)
+                c.named(
+                    file_system::Operation::MKDIR,
+                    parent,
+                    name,
+                    rights::PARENT_RIGHTS,
+                )
             })?;
             c.close(made)?;
         }
@@ -302,7 +313,8 @@ fn apply(c: &mut Client, line: &str) -> Result<(), Refused> {
         "truncate" => {
             let size = number(&words, 2)?;
             c.with_node(word(&words, 1)?, |c, h| {
-                c.call(file_system::TRUNCATE, h, 0, size).map(|_| ())
+                c.call(file_system::Operation::TRUNCATE, h, 0, size)
+                    .map(|_| ())
             })?;
         }
         "rename" => {
@@ -311,17 +323,18 @@ fn apply(c: &mut Client, line: &str) -> Result<(), Refused> {
             let end = from_name.len() + to_name.len();
             c.window[..from_name.len()].copy_from_slice(from_name);
             c.window[from_name.len()..end].copy_from_slice(to_name);
-            let w1 = file_system::rename_destination(to, to_name.len() as u64);
-            let renamed = c.call(file_system::RENAME, from, from_name.len(), w1);
+            let w1 = file_system::rename_destination(to, to_name.len() as u64)
+                .expect("a request the contract packs");
+            let renamed = c.call(file_system::Operation::RENAME, from, from_name.len(), w1);
             c.close(from)?;
             c.close(to)?;
             renamed?;
         }
         "unlink" | "rmdir" => {
             let op = if words[0] == "unlink" {
-                file_system::UNLINK
+                file_system::Operation::UNLINK
             } else {
-                file_system::RMDIR
+                file_system::Operation::RMDIR
             };
             c.in_parent(word(&words, 1)?, |c, parent, name| {
                 c.named(op, parent, name, 0)
@@ -337,13 +350,15 @@ fn apply(c: &mut Client, line: &str) -> Result<(), Refused> {
                 c.window[name.len()..end].copy_from_slice(&value);
                 let w1 =
                     extended_attribute::specification(extended_attribute::RAW, value.len() as u64);
-                c.call(file_system::SETXATTR, h, name.len(), w1).map(|_| ())
+                c.call(file_system::Operation::SETXATTR, h, name.len(), w1)
+                    .map(|_| ())
             })?;
         }
         "removexattr" => {
             let name = word(&words, 2)?.as_bytes().to_vec();
             c.with_node(word(&words, 1)?, |c, h| {
-                c.named(file_system::REMOVEXATTR, h, &name, 0).map(|_| ())
+                c.named(file_system::Operation::REMOVEXATTR, h, &name, 0)
+                    .map(|_| ())
             })?;
         }
         "put" => {
@@ -354,7 +369,7 @@ fn apply(c: &mut Client, line: &str) -> Result<(), Refused> {
             written?;
         }
         "sync" => {
-            c.call(file_system::SYNC, file_system::ROOT, 0, 0)?;
+            c.call(file_system::Operation::SYNC, file_system::ROOT, 0, 0)?;
         }
         _ => return Err(Refused::Server(directory::EINVAL)),
     }

@@ -29,7 +29,7 @@ dependencies = [
 [[package]]
 name = "file_system_contract"
 version = "0.1.0"
-source = "git+https://github.com/partsfoundry/file_system_contract?rev=aaafd1ed4a134c7d1130ccf75aa83280d0c1ac6b#aaafd1ed4a134c7d1130ccf75aa83280d0c1ac6b"
+source = "git+https://github.com/partsfoundry/file_system_contract?rev=14cf781bf7d53fef402f034372c1173884bfbebf#14cf781bf7d53fef402f034372c1173884bfbebf"
 
 [[package]]
 name = "lock_api"
@@ -86,7 +86,7 @@ dependencies = [
 [[package]]
 name = "subtree_scope"
 version = "0.1.0"
-source = "git+https://github.com/partsfoundry/subtree_scope?rev=11a992d694aeecdb9959a01d58596b53f47b6847#11a992d694aeecdb9959a01d58596b53f47b6847"
+source = "git+https://github.com/partsfoundry/subtree_scope?rev=8005bc00f80c3cb167790df49f5cdb1dfe565936#8005bc00f80c3cb167790df49f5cdb1dfe565936"
 dependencies = [
  "file_system_contract",
 ]

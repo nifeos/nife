@@ -188,7 +188,7 @@ impl Nav {
     pub(super) fn name_call_in(
         &self,
         t: Tree,
-        verb: u64,
+        verb: file_system::Operation,
         handle: u64,
         name: &[u8],
         w1: u64,
@@ -196,7 +196,8 @@ impl Nav {
         put_page(name);
         call(
             t.slot,
-            file_system::request(verb, handle, name.len() as u64),
+            file_system::request(verb, handle, name.len() as u64)
+                .expect("a request the contract packs"),
             w1,
         )
         .0 as i64
@@ -213,7 +214,8 @@ impl Nav {
     pub(super) fn close_in(&self, t: Tree, handle: u64) {
         call(
             t.slot,
-            file_system::request(file_system::CLOSE, handle, 0),
+            file_system::request(file_system::Operation::CLOSE, handle, 0)
+                .expect("a request the contract packs"),
             0,
         );
     }
@@ -255,7 +257,13 @@ impl Nav {
     /// **One level further down a walk**: one `OPENDIR` on the walk's own tree. A level that
     /// cannot be opened closes everything the walk opened before it.
     fn descend(&self, w: &mut Walk, name: &[u8]) -> Result<(), Say> {
-        let r = self.name_call_in(w.tree, file_system::OPENDIR, w.handle, name, w.tree.rights);
+        let r = self.name_call_in(
+            w.tree,
+            file_system::Operation::OPENDIR,
+            w.handle,
+            name,
+            w.tree.rights,
+        );
         if r < 0 {
             self.unwind(w);
             return Err(Say::Failed(-r as i32));
@@ -456,7 +464,7 @@ impl Nav {
     /// there, and a shell that silently moved you would be doing two things under one word.
     pub(super) fn mkdir(&mut self, token: &[u8]) -> Say {
         self.act(token, |nav, t, handle, name| {
-            let r = nav.name_call_in(t, file_system::MKDIR, handle, name, t.rights);
+            let r = nav.name_call_in(t, file_system::Operation::MKDIR, handle, name, t.rights);
             if r < 0 {
                 Say::Failed(-r as i32)
             } else {
@@ -488,10 +496,10 @@ impl Nav {
     }
 
     /// **`touch`**: create an empty file if the name is not there (a no-op if it already is), then
-    /// bump its modification time. Bare `touch` sets it to now (`file_system::SET_MODIFICATION_TIME`, needs only the
-    /// `WRITE` this shell already holds); `-t` asserts a caller-chosen instant (`file_system::SET_MODIFICATION_TIME_AT_UNIX_SECONDS`,
+    /// bump its modification time. Bare `touch` sets it to now (`file_system::Operation::SET_MODIFICATION_TIME`, needs only the
+    /// `WRITE` this shell already holds); `-t` asserts a caller-chosen instant (`file_system::Operation::SET_MODIFICATION_TIME_AT_UNIX_SECONDS`,
     /// needs `WRITE` **and** `SET_MODIFICATION_TIME_AT`, DECISIONS §112 (`touch`'s two behaviors need two rights)). The create half is `mkdir`'s shape, one
-    /// right narrower: `file_system::CREATE` mints a name and this builtin gives the handle straight back,
+    /// right narrower: `file_system::Operation::CREATE` mints a name and this builtin gives the handle straight back,
     /// because touching a file is not opening it.
     ///
     /// **Milestone 47 built the create half first and the mtime half here**, in that order, because
@@ -511,7 +519,7 @@ impl Nav {
         };
 
         self.act(args.name, |nav, t, handle, name| {
-            let r = nav.name_call_in(t, file_system::CREATE, handle, name, 0);
+            let r = nav.name_call_in(t, file_system::Operation::CREATE, handle, name, 0);
             if r >= 0 {
                 nav.close_in(t, r as u64);
             } else {
@@ -529,10 +537,16 @@ impl Nav {
             }
 
             let r = match at_seconds {
-                None => nav.name_call_in(t, file_system::SET_MODIFICATION_TIME, handle, name, 0),
+                None => nav.name_call_in(
+                    t,
+                    file_system::Operation::SET_MODIFICATION_TIME,
+                    handle,
+                    name,
+                    0,
+                ),
                 Some(seconds) => nav.name_call_in(
                     t,
-                    file_system::SET_MODIFICATION_TIME_AT_UNIX_SECONDS,
+                    file_system::Operation::SET_MODIFICATION_TIME_AT_UNIX_SECONDS,
                     handle,
                     name,
                     seconds,
@@ -637,7 +651,8 @@ impl Nav {
         for _ in 0..ROUNDS {
             let n = call(
                 t.slot,
-                file_system::request(file_system::READDIR, handle, 0),
+                file_system::request(file_system::Operation::READDIR, handle, 0)
+                    .expect("a request the contract packs"),
                 cursor,
             )
             .0 as i64;
@@ -650,8 +665,8 @@ impl Nav {
             let n = (n as usize).min(buf.len());
             get_page(n, &mut buf);
             let mut seen = 0u64;
-            for (name, is_dir) in directory_entry::iter(&buf[..n]) {
-                each(name, is_dir);
+            for entry in directory_entry::iter(&buf[..n]) {
+                each(entry.name, entry.is_directory);
                 seen += 1;
             }
             if seen == 0 {

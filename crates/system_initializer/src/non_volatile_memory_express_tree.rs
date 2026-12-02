@@ -236,12 +236,14 @@ pub(super) fn start_tree(
 
 /// What one report from the tree means while it brings the disk up: a program ready, or the
 /// service refused. The admin process says ready in its own words, and the clock service in its
-/// own word; the others say [`file_system_contract::READY`]. Anything this boot cannot read
+/// own word; the others say [`file_system_contract::start_conventions::READY`]. Anything this boot cannot read
 /// refuses the service, since the data plane and the disk tree each say a refusal in words of
 /// their own and may not exit after.
 fn verdict(w0: u64, [w1, w2]: [u64; 2]) -> Option<bool> {
     match w0 {
-        file_system_contract::READY | driver_process_contract::clock::READY => Some(true),
+        file_system_contract::start_conventions::READY | driver_process_contract::clock::READY => {
+            Some(true)
+        }
         supervision_contract::REPORT_CONSTRUCTION_AUTHORITY_DROPPED
         | supervision_contract::REPORT_SERVER_RAN
         | supervision_contract::REPORT_SUP_SAW_DEATH => None,

@@ -14,7 +14,7 @@ use super::*;
 ///
 /// `fs_subtree_caretaker` for a directory, or `fs_nameset_caretaker` when `set` names any names
 /// (`spawn_protocol::NAMESET_BIT`). Either way the caretaker reads the directory `name` and the set
-/// on a grant page written here from the job's `region` (`file_system_contract::grant::write_page`),
+/// on a grant page written here from the job's `region` (`file_system_contract::start_conventions::grant::write_page`),
 /// and its `START` words carry only the rights: `care_words` that still carry a name are refused
 /// before anything is built. A set only narrows the directory it names, so it is taken for any
 /// program: a program that hears words is granted the names its words designated, and `rm` the
@@ -32,7 +32,7 @@ pub(super) fn build_grant(
     (name, set): (&[u8], &[u8]),
     manifest: Option<grant_contract::Manifest>,
 ) -> Option<u64> {
-    use file_system_contract::grant as gr;
+    use file_system_contract::start_conventions::grant as gr;
     if !gr::words_carry_no_name(care_words.0, care_words.1, care_words.2) {
         return None;
     }
@@ -43,7 +43,7 @@ pub(super) fn build_grant(
         _ => gr::specification_rights(care_words.2),
     };
     let words = (0, 0, gr::specification(0, rights));
-    let caretaker = if file_system_contract::nameset::count(set) != 0 {
+    let caretaker = if file_system_contract::start_conventions::nameset::count(set) != 0 {
         care.nameset.as_ref()
     } else {
         care.subtree.as_ref()
@@ -55,7 +55,7 @@ pub(super) fn build_grant(
 }
 
 /// **Write a caretaker's grant page on a page from the child's `region`**: the directory `name`
-/// and the name `set`, `file_system_contract::grant::write_page`'s layout. `None` when the region
+/// and the name `set`, `file_system_contract::start_conventions::grant::write_page`'s layout. `None` when the region
 /// cannot pay for the page or the two do not fit, which the shell's own bounds make unexpected.
 fn grant_page(own_ut: u64, region: u64, name: &[u8], set: &[u8]) -> Option<u64> {
     let page = retype_page_frame(region).ok()?;
@@ -68,7 +68,7 @@ fn grant_page(own_ut: u64, region: u64, name: &[u8], set: &[u8]) -> Option<u64> 
     let out = unsafe {
         core::slice::from_raw_parts_mut(ours as *mut u8, spawn_protocol::IMAGE_PAGE as usize)
     };
-    let written = file_system_contract::grant::write_page(name, true, set, out);
+    let written = file_system_contract::start_conventions::grant::write_page(name, true, set, out);
     // Written, and the child's from here: give our window onto it up (milestone 95 (an unmap
     // primitive), §249 (a running address space stays nameable)).
     process_builder::give_up_own_page(ours);
@@ -136,7 +136,7 @@ pub(super) fn build_caretaker(
     // The one bounded wait: the caretaker answers `READY` or `DESCENT_REFUSED`, never nothing.
     let (verdict, _, _) = receive(ready);
     capability_delete(ready);
-    if verdict == file_system_contract::READY {
+    if verdict == file_system_contract::start_conventions::READY {
         Some(narrow_ep)
     } else {
         // A refused descent; the caretaker has already exited.
@@ -1076,7 +1076,7 @@ pub(super) fn announce_tree_report(console: u64, kind: u64, w1: u64) {
             b"supervision: root_supervisor did NOT drop its construction budget; it can still build",
             None,
         ),
-        (file_system_contract::READY, _) => (b"supervision: a supervised program is ready", None),
+        (file_system_contract::start_conventions::READY, _) => (b"supervision: a supervised program is ready", None),
         (driver_process_contract::clock::READY, _) => {
             (b"supervision: the clock service is ready", None)
         }

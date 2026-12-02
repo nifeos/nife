@@ -41,7 +41,7 @@ fn run_rm(rights: u64, name: &str, flags: u64) -> Option<Outcome> {
             // `rm` is started with a **grant's** three words rather than a role and a number:
             // the spec (the options where a caretaker's rights ride), then two name words, zero
             // because the operand is the set.
-            role: file_system_contract::grant::specification(0, flags),
+            role: file_system_contract::start_conventions::grant::specification(0, flags),
             arg: 0,
             arg2: 0,
             // Measured the way `spawn_fs_client` asks for: the recursion is real stack, each

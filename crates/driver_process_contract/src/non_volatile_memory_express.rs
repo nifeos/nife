@@ -442,7 +442,7 @@ impl Handoff {
         ]
     }
 
-    /// The namespace's formatted logical block size in bytes, as `block::GET_LOGICAL_BLOCK_BYTES`
+    /// The namespace's formatted logical block size in bytes, as `block::Operation::GET_LOGICAL_BLOCK_BYTES`
     /// answers it: one 4,096-byte filesystem block divided by [`Handoff::blocks_per_transfer`].
     /// `None` for a count that does not divide it into a power of two, which no namespace
     /// `parse_identify_namespace` admits produces.

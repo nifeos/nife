@@ -168,7 +168,8 @@ pub(super) fn file_digest(t: Tree, handle: u64, size: u64) -> Option<measured_bo
     while at < size {
         let n = call(
             t.slot,
-            file_system::request(file_system::READ, handle, PAGE),
+            file_system::request(file_system::Operation::READ, handle, PAGE)
+                .expect("a request the contract packs"),
             at,
         )
         .0 as i64;
@@ -257,7 +258,7 @@ pub(super) fn with_live_table<R>(nav: &Nav, f: impl FnOnce(&str, u32) -> Option<
     let t = nav.first();
     let act = nav.name_call_in(
         t,
-        file_system::OPENDIR,
+        file_system::Operation::OPENDIR,
         file_system::ROOT,
         installed_programs::DIRECTORY.as_bytes(),
         file_system_contract::directory::rights::READ,
@@ -321,14 +322,15 @@ pub(super) fn read_named(
     name: &[u8],
     out: &mut [u8],
 ) -> Option<usize> {
-    let h = nav.name_call_in(t, file_system::OPEN, at, name, 0);
+    let h = nav.name_call_in(t, file_system::Operation::OPEN, at, name, 0);
     if h < 0 {
         return None;
     }
     let want = (out.len() as u64).min(PAGE);
     let n = call(
         t.slot,
-        file_system::request(file_system::READ, h as u64, want),
+        file_system::request(file_system::Operation::READ, h as u64, want)
+            .expect("a request the contract packs"),
         0,
     )
     .0 as i64;

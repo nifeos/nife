@@ -273,19 +273,32 @@ pub(super) fn user(nav: &mut Nav, verb: grant_plan::UserVerb<'_>) {
         print(b"  user: the suspended list is full\n");
         return;
     };
-    let mut h = nav.name_call_in(t, file_system::CREATE, file_system::ROOT, file, 0);
+    let mut h = nav.name_call_in(
+        t,
+        file_system::Operation::CREATE,
+        file_system::ROOT,
+        file,
+        0,
+    );
     if h < 0 {
-        h = nav.name_call_in(t, file_system::OPEN, file_system::ROOT, file, 0);
+        h = nav.name_call_in(t, file_system::Operation::OPEN, file_system::ROOT, file, 0);
     }
     if h < 0 {
         return say(Say::Failed(-h as i32));
     }
     let h = h as u64;
-    let truncated = call(t.slot, file_system::request(file_system::TRUNCATE, h, 0), 0).0 as i64;
+    let truncated = call(
+        t.slot,
+        file_system::request(file_system::Operation::TRUNCATE, h, 0)
+            .expect("a request the contract packs"),
+        0,
+    )
+    .0 as i64;
     put_page(&edited[..n]);
     let wrote = call(
         t.slot,
-        file_system::request(file_system::WRITE, h, n as u64),
+        file_system::request(file_system::Operation::WRITE, h, n as u64)
+            .expect("a request the contract packs"),
         0,
     )
     .0 as i64;

@@ -651,7 +651,7 @@ fn open_at(
     for level in 0..at.depth() {
         let r = nav.name_call_in(
             t,
-            file_system::OPENDIR,
+            file_system::Operation::OPENDIR,
             handle,
             at.component(level),
             t.rights,
@@ -682,18 +682,19 @@ fn open_sink(nav: &mut Nav, g: grant_plan::FileGrant, mode: line::Mode) -> Resul
     let (dir_handle, opened) = open_at(nav, t, g.directory, &mut tmp)?;
     let name = g.name.as_bytes();
     let dir = t.slot;
-    let mut handle = nav.name_call_in(t, file_system::CREATE, dir_handle, name, 0);
+    let mut handle = nav.name_call_in(t, file_system::Operation::CREATE, dir_handle, name, 0);
     // A file this shell just created is empty, so neither operator has anything to do to it. Only
     // the name that was already there needs a decision.
     let mut off = 0u64;
     if handle < 0 {
-        handle = nav.name_call_in(t, file_system::OPEN, dir_handle, name, 0);
+        handle = nav.name_call_in(t, file_system::Operation::OPEN, dir_handle, name, 0);
         if handle >= 0 {
             let r = match mode {
                 line::Mode::Truncate => {
                     call(
                         dir,
-                        file_system::request(file_system::TRUNCATE, handle as u64, 0),
+                        file_system::request(file_system::Operation::TRUNCATE, handle as u64, 0)
+                            .expect("a request the contract packs"),
                         0,
                     )
                     .0 as i64
@@ -701,7 +702,8 @@ fn open_sink(nav: &mut Nav, g: grant_plan::FileGrant, mode: line::Mode) -> Resul
                 line::Mode::Append => {
                     let size = call(
                         dir,
-                        file_system::request(file_system::FSTAT, handle as u64, 0),
+                        file_system::request(file_system::Operation::FSTAT, handle as u64, 0)
+                            .expect("a request the contract packs"),
                         0,
                     )
                     .0 as i64;
@@ -741,7 +743,13 @@ pub(super) fn open_source(nav: &mut Nav, g: grant_plan::FileGrant) -> Result<Fil
     let t = nav.tree(g.side);
     let mut tmp = [0u64; grant_navigation::MAXIMUM_DEPTH];
     let (dir_handle, opened) = open_at(nav, t, g.directory, &mut tmp)?;
-    let handle = nav.name_call_in(t, file_system::OPEN, dir_handle, g.name.as_bytes(), 0);
+    let handle = nav.name_call_in(
+        t,
+        file_system::Operation::OPEN,
+        dir_handle,
+        g.name.as_bytes(),
+        0,
+    );
     for h in tmp.iter().take(opened) {
         nav.close_in(t, *h);
     }
@@ -781,7 +789,8 @@ impl FileOut {
         put_page(&self.buf[..self.n]);
         let r = call(
             self.dir,
-            file_system::request(file_system::WRITE, self.handle, self.n as u64),
+            file_system::request(file_system::Operation::WRITE, self.handle, self.n as u64)
+                .expect("a request the contract packs"),
             self.off,
         )
         .0 as i64;
@@ -822,7 +831,8 @@ impl ByteOut for FileOut {
         self.flush();
         call(
             self.dir,
-            file_system::request(file_system::CLOSE, self.handle, 0),
+            file_system::request(file_system::Operation::CLOSE, self.handle, 0)
+                .expect("a request the contract packs"),
             0,
         );
     }
@@ -844,7 +854,8 @@ impl FileIn {
         loop {
             let got = call(
                 self.dir,
-                file_system::request(file_system::READ, self.handle, FILE_CHUNK as u64),
+                file_system::request(file_system::Operation::READ, self.handle, FILE_CHUNK as u64)
+                    .expect("a request the contract packs"),
                 off,
             )
             .0 as i64;
@@ -864,7 +875,8 @@ impl FileIn {
         w.finish();
         call(
             self.dir,
-            file_system::request(file_system::CLOSE, self.handle, 0),
+            file_system::request(file_system::Operation::CLOSE, self.handle, 0)
+                .expect("a request the contract packs"),
             0,
         );
     }

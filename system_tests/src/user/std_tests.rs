@@ -198,7 +198,7 @@ pub(super) fn assert_a_kill_mid_transaction_recovers(
     redoxfs_server_image: &'static [u8],
     client_image: &'static [u8],
 ) {
-    use file_system_contract::READY;
+    use file_system_contract::start_conventions::READY;
     use file_system_fixture::{SUCCESS, crash};
     // The caller has already established the disk is there (`fs_service::is_crash_disk_present`)
     // and skipped its own `#[test_case]` if it is not. This `expect` is that guard restated where

@@ -245,7 +245,7 @@ pub trait Volume {
     }
 
     /// Make every change so far durable on the device, and return the block server's count of
-    /// completed flushes, as `file_system::SYNC` replies.
+    /// completed flushes, as `file_system::Operation::SYNC` replies.
     ///
     /// Name: provisional, minted 2026-11-28 (UTC) by milestone/190-ext4-server-write-half.
     fn sync(&mut self) -> Result<u64, ErrorNumber> {
