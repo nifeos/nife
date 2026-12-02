@@ -115,7 +115,7 @@ pub(crate) fn bench() -> bool {
         return false;
     }
     // `--virtual-io`: time a mediated `NOTIFY` against a direct doorbell on the PCIe disk, for the
-    // four `virtual_io_*` rows (milestone 1062 (the device control planes leave the kernel) step 7).
+    // six `virtual_io_*` rows (milestone 1062 (the device control planes leave the kernel) step 7).
     // No baseline holds them, so it reports and never gates. Under icount the two `post` rows are
     // exact instruction counts, but a read waits on the device, whose timing is not part of the
     // instruction clock; `--real` (or `--release`) boots plain TCG on the wall clock instead, on

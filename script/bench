@@ -25,11 +25,11 @@
 #                            --riscv64 and --x86, never gates. See
 #                            nifeos/record:notes/benchmarks/kernel-bench-harness.md, "The keyboard rows"
 #   script/bench --virtual-io  read the PCIe disk on a mediated grant and then a direct one, for the
-#                            four virtual_io_* rows (milestone 1062 step 7); composes with
+#                            six virtual_io_* rows (milestone 1062 step 7); composes with
 #                            --riscv64 and --x86, never gates. Under icount the post rows are exact
-#                            and the read rows are not (they wait on the device); add --release
-#                            (or --real) to boot plain TCG on the wall clock, on every architecture,
-#                            for the read rows
+#                            and the read and poll rows are not (they wait on the device); add
+#                            --release (or --real) to boot plain TCG on the wall clock, on every
+#                            architecture, for those
 #
 # **All three architectures, each against its own baseline.** With no architecture flag the
 # instrument is aarch64 and the baseline is `bench/baseline-aarch64.txt`; `--riscv64` and `--x86`
