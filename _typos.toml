@@ -63,6 +63,9 @@ NIFE = "NIFE"
 # writes the legacy format; Linux's `defines.h` spells it `E1000_RFCTL_EXTEN` (milestone 494 (a
 # driver for the network card a PC actually has)).
 EXTEN = "EXTEN"
+# `GITS_TRANSLATER`, the GICv3 ITS register a device writes its message to (Arm IHI 0069), the
+# doorbell `drivers::interrupt_translation_service` maps into every SMMU domain.
+TRANSLATER = "TRANSLATER"
 # `HCR_EL2.TGE`, Trap General Exceptions (Arm ARM), the bit nifeos/record:notes/arm-plan-under-hvf.md measures
 # HVF ignoring; `tge` names the probe that does it.
 TGE = "TGE"
