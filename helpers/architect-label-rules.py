@@ -54,12 +54,13 @@ yields it, and drops one in a file that an open pull request carrying `architect
    on its own: its dependencies cannot all be read. A change of where cargo fetches a dependency
    fires even at a known name and version: a `git` or `registry` source or a `package =` rename
    entering a dependency (unless a base manifest already gives that same name that same source), a
-   source leaving a dependency that stays (a move among crates.io, our own pinned crate, an in-tree
-   path and the workspace entry excepted, so long as it does not land on crates.io), a `path`
-   leading outside the tree, any `[patch]` or `[replace]` entry added, changed or removed (an
-   in-tree patch some base manifest already holds excepted), and a change of the `patch`, `source`,
-   `registries`, `registry`, `paths`, `include`, `http` or `net` keys of a `.cargo/config.toml` or
-   `.cargo/config`. Since calef's ruling of 2026-11-09
+   source leaving a dependency that stays (a move from crates.io onto, or between, our own pinned
+   crate and an in-tree path is excepted; a move from one of those to crates.io fires), a `path`
+   leading outside the tree, any `[patch]` or `[replace]` entry added, changed or removed (one
+   added or changed in any manifest to an in-tree patch some base manifest already holds
+   excepted), and a change of the `patch`, `source`, `registries`, `registry`, `paths`,
+   `include`, `http`, `net` or `unstable` keys of a `.cargo/config.toml` or `.cargo/config`.
+   Since calef's ruling of 2026-11-09
    (UTC), a dependency on one of our own crates is approved in advance and does not fire when it is
    a git dependency whose URL is `https://github.com/partsfoundry/<repository>` or
    `https://github.com/nifeos/<repository>` (a trailing `.git` is allowed) with `rev` a full 40-hexadecimal-digit commit and no `branch` or `tag`. A branch, a tag,
@@ -265,12 +266,16 @@ by design: #2416's handoff crosses a live swap and #2512's page is read by publi
   pair of unrelated constants that swap to each other's spelling at equal values would pass; that is
   a rename by definition.
 - **Rule 2 reads a path dependency lexically.** A path that stays inside the tree by its spelling
-  but passes through an in-tree symbolic link to somewhere outside it reads as in-tree. No crate
-  path crosses a symbolic link today.
-- **Rule 2 pools a dependency's sources by name across its tables.** A name that leaves a table
-  with a git source but stays in another from crates.io fires as a source leaving; two tables that
-  swap their sources stay quiet. A manifest renamed whole, with no line changed, is not read, so a
-  relative `path` that now leads outside the tree stays quiet.
+  reads as in-tree even when it passes through an in-tree symbolic link to somewhere outside, or
+  names an ignored directory (`target/`, say) whose code is in no diff. No crate path does either
+  today.
+- **Rule 2 reads a dependency that changes table as a new entry.** One moved from an in-tree path
+  in `[dependencies]` to crates.io in `[dev-dependencies]` is judged by the version test alone. A
+  manifest or cargo configuration renamed whole, with no line changed, is not read, so a relative
+  `path` that now leads outside the tree stays quiet.
+- **Rule 2 reads a cargo configuration's source keys only.** A file named by `include` is not
+  read once it exists, and `[build] rustc-wrapper`, a target's `runner` or `linker`, and `CARGO_*`
+  settings in a workflow stay quiet.
 - **Rule 2 does not read source changes held only in a `Cargo.lock`.** A floating git dependency's
   commit moves in the lock alone. Every git source in the root lock carries a `rev` today, and a
   third-party git dependency without one already fires when it enters a manifest.
@@ -744,19 +749,25 @@ def manifest_dependencies(text):
         doc = tomllib.loads(text.removeprefix('\ufeff'))
     except tomllib.TOMLDecodeError:
         return None
-    tables = [doc, doc.get('workspace', {})]
+    return [(name, value) for _table, name, value in _dependency_entries(doc)]
+
+
+def _dependency_entries(doc):
+    """[(table, name, value)] for every entry of every dependency table of a parsed Cargo.toml;
+    `table` names where it sits (`target.<cfg>.dev-dependencies`, say)."""
+    tables = [('', doc), ('workspace.', doc.get('workspace', {}))]
     target = doc.get('target', {})
     if isinstance(target, dict):
-        tables += [t for t in target.values() if isinstance(t, dict)]
+        tables += [(f'target.{cfg}.', t) for cfg, t in target.items() if isinstance(t, dict)]
     found = []
-    for table in tables:
+    for prefix, table in tables:
         if not isinstance(table, dict):
             continue
         for key in ('dependencies', 'dev-dependencies', 'build-dependencies',
                     'dev_dependencies', 'build_dependencies'):   # the last two: edition 2021 and before
             deps = table.get(key, {})
             if isinstance(deps, dict):
-                found.extend(deps.items())
+                found.extend((prefix + key, name, value) for name, value in deps.items())
     return found
 
 
@@ -779,9 +790,10 @@ SOURCE_KEYS = ('git', 'rev', 'branch', 'tag', 'registry', 'registry-index', 'pac
 # rule approves by itself: crates.io under its own name, one of our own crates pinned at a full
 # commit (its rev may move), and a path inside the tree (its code is in the diff).
 CRATES_IO, OUR_PIN, IN_TREE = 'crates.io', 'our crate pinned at a full commit', 'a path inside the tree'
-# `workspace = true`: the source is the workspace's own entry, read where it is written.
+# `workspace = true`: the source is the workspace's own entry, which this rule judges where it is
+# written but does not follow, so a move onto it fires (no `[workspace.dependencies]` exists today).
 WORKSPACE = 'the workspace entry'
-QUIET_SOURCES = {OUR_PIN, IN_TREE, WORKSPACE}
+QUIET_SOURCES = {OUR_PIN, IN_TREE}
 
 
 def _canonical(value):
@@ -808,8 +820,7 @@ def _dependency_source(name, value, manifest_path):
         return OUR_PIN  # a `package =` beside it names a crate of that same repository
     if 'path' in value:
         where = value['path']
-        extra = [k for k in (*SOURCE_KEYS, 'base') if k in value
-                 and not (k == 'package' and value[k] == name)]
+        extra = [k for k in (*SOURCE_KEYS, 'base') if k in value and k != 'package']
         if not extra and _in_tree(where, manifest_path) is not None:
             return IN_TREE
         # Outside the tree, a path beside a source or a `base` (cargo's path bases), a Windows
@@ -821,10 +832,10 @@ def _dependency_source(name, value, manifest_path):
 
 
 def manifest_sources(text, manifest_path=None):
-    """({name: {source}}, {entry: value}) for one Cargo.toml, or None when it does not parse.
+    """({(table, name): {source}}, {entry: value}) for one Cargo.toml, or None when it does not parse.
 
-    The first holds where cargo fetches each dependency, from every dependency table (a name in
-    several tables may have several sources): `CRATES_IO`, `OUR_PIN`, `IN_TREE`, or a text naming
+    The first holds where cargo fetches each dependency of each dependency table: `CRATES_IO`,
+    `OUR_PIN`, `IN_TREE`, `WORKSPACE`, or a text naming
     the `git`, `rev`, `branch`, `tag`, `registry`, `registry-index` and `package` fields, or the
     whole entry of a `path` that leads outside the tree (only `IN_TREE` when `manifest_path` says
     where the manifest sits). The second holds every `[patch.<source>]` and `[replace]` entry, keyed
@@ -837,10 +848,8 @@ def manifest_sources(text, manifest_path=None):
     except tomllib.TOMLDecodeError:
         return None
     sources = {}
-    for name, value in manifest_dependencies(text) or ():
-        source = _dependency_source(name, value, manifest_path)
-        if source is not None:
-            sources.setdefault(name, set()).add(source)
+    for table, name, value in _dependency_entries(doc):
+        sources.setdefault((table, name), set()).add(_dependency_source(name, value, manifest_path))
     overrides = {}
     patch = doc.get('patch', {})
     if isinstance(patch, dict):
@@ -868,19 +877,20 @@ def source_changes(head_text, base_text, path, base_path=None, known_sources=fro
                    known_overrides=frozenset()):
     """[detail] for each change of where cargo fetches code between two readings of a Cargo.toml.
 
+    Each dependency is read per table, so one that moves to another table is a new entry there.
     For a dependency the head has: a source entering it (unless it is crates.io, which the version
-    test above judges, or one of `QUIET_SOURCES`, or the same name already takes it somewhere in the base tree, `known_sources`), or a source
-    leaving it while the name stays (unless the one leaving is crates.io, or the one leaving is one
-    of `QUIET_SOURCES` and so is all the name now has: moving a crate between an in-tree path, our
-    own pin and the workspace entry stays quiet). A dependency removed outright changes nothing.
+    test judges, or one of `QUIET_SOURCES`, or the same name already takes it somewhere in the base
+    tree, `known_sources`), or a source leaving it while it stays (unless the one leaving is
+    crates.io, or is one of `QUIET_SOURCES` and so is all it now has: moving a crate between an
+    in-tree path and our own pin stays quiet). A dependency removed outright changes nothing.
     And every `[patch]` or `[replace]` entry added, changed or removed, unless it is added or
     changed to an entry some base manifest already holds (`known_overrides`, the shared patch of
     a vendored crate)."""
     head = manifest_sources(head_text, path) or ({}, {})
     base = manifest_sources(base_text, base_path or path) or ({}, {})
     out = []
-    for name in sorted(head[0]):
-        now, before = head[0][name], base[0].get(name, set())
+    for table, name in sorted(head[0]):
+        now, before = head[0][table, name], base[0].get((table, name), set())
         for source in sorted(now - before - QUIET_SOURCES - {CRATES_IO}):
             if (name, source) not in known_sources:
                 out.append(f'{name} from {source}')
@@ -904,7 +914,7 @@ def source_changes(head_text, base_text, path, base_path=None, known_sources=fro
 # The keys of a cargo configuration file that change where code comes from or whom a fetch trusts,
 # and `include`, which pulls more configuration in from a file this rule does not read.
 CARGO_CONFIG_SOURCE_KEYS = ('patch', 'source', 'registries', 'registry', 'paths', 'include',
-                            'http', 'net')
+                            'http', 'net', 'unstable')
 
 
 def cargo_config_sources(text):
@@ -1004,8 +1014,9 @@ def req_matches(req, version):
 
 class KnownDeps:
     """What the base tree already depends on: every non-path (name, requirement) in any manifest,
-    every (name, source) of a dependency in any manifest other than a path (`sources`; the git,
-    registry and renamed ones are what it is for), every in-tree `[patch]` entry (`overrides`),
+    every (name, source) of a dependency in any manifest other than a path outside the tree
+    (`sources`; the git, registry and renamed ones are what it is for), every in-tree `[patch]`
+    entry (`overrides`),
     and every (name, version) in any Cargo.lock. Empty by default, which makes rule 2 fire on any
     dependency the diff touches (the pre-narrowing behaviour, minus a pure features change)."""
 
@@ -1015,8 +1026,8 @@ class KnownDeps:
         self.pairs = set()
         # Git, registry and package sources already used somewhere in the base, each with the
         # name that takes it: the same name taking the same source in another manifest changes
-        # nothing the tree fetches. Patches, replacements and paths are not held here, so each
-        # one a manifest gains fires.
+        # nothing the tree fetches. Paths outside the tree and replacements are not held, nor any
+        # patch but an in-tree one (`overrides`), so each of those a manifest gains fires.
         self.sources = set()
         self.overrides = set()
         for manifest in manifests:
@@ -1025,7 +1036,7 @@ class KnownDeps:
             self.pairs |= toml_external_deps(lines) | _toml_external_deps_by_line(lines)
             read = manifest_sources(text, path)
             if read:
-                self.sources |= {(name, source) for name, found in read[0].items()
+                self.sources |= {(name, source) for (_table, name), found in read[0].items()
                                  for source in found if not source.startswith('path ')}
                 self.overrides |= {(entry, value) for entry, value in read[1].items()
                                    if value.startswith('{"path from the root"')}
@@ -1085,8 +1096,23 @@ def known_deps_from_git(rev, tree=None):
     return KnownDeps(manifests=tree.manifest_files, locks=tree.locks)
 
 
+CARGO_CONFIG_PATHS = ('.cargo/config.toml', '.cargo/config')
+
+
+def _same_kind(path, old_path):
+    """True when a file renamed from `old_path` to `path` was a cargo file of the same kind
+    before, so its old text is the base to compare; else its base is empty."""
+    for suffixes in (CARGO_CONFIG_PATHS, ('Cargo.toml',)):
+        if path.endswith(suffixes):
+            return old_path.endswith(suffixes)
+    return True
+
+
 def rule_dependency(fd, out, known):
-    if fd['path'].endswith(('.cargo/config.toml', '.cargo/config')):
+    if not _same_kind(fd['path'], fd.get('old_path', fd['path'])):
+        fd = {**fd, 'old_path': fd['path'],
+              'lines': [('+', text) for op, text in fd['lines'] if op != '-']}
+    if fd['path'].endswith(CARGO_CONFIG_PATHS):
         head = cargo_config_sources('\n'.join(head_lines(fd)))
         base = cargo_config_sources('\n'.join(base_lines(fd))) or {}
         if head is None and any(line.strip() for line in head_lines(fd)):
@@ -1916,10 +1942,17 @@ def _section(path):
     return f"§{m.group(1)} ({m.group(2).replace('-', ' ')})" if m else path
 
 
+def _is_source_change(detail):
+    """True when a dependency finding names a change of source rather than a crate and version."""
+    return ' from ' in detail or detail.startswith(('[patch', '[replace]', 'cargo configuration'))
+
+
 QUESTIONS = {
     'abi-surface': lambda p, d: (
         f"Does this add or change a system call number, object type or method (`{d}`)?"),
     'dependency': lambda p, d: (
+        f"Do you approve this change of where cargo fetches code (`{d}`), in `{p}`?"
+        if _is_source_change(d) else
         f"Do you approve taking `{d}` as a dependency (§46), in `{p}`?"),
     'format-crate': lambda p, d: (
         f"Does this change the bytes of `{_crate(p)}`'s format (a version, magic value or field "
@@ -1941,8 +1974,8 @@ QUESTIONS = {
 WHY_ONE_WAY = {
     'abi-surface': "every program is compiled against these numbers, and a program built before "
                    "the change keeps the old one",
-    'dependency': "code nife ships or builds with would come from outside the organization, "
-                  "and §46 rules each third-party crate",
+    'dependency': "code nife ships or builds with would come from outside the organization, or "
+                  "from a new place, and §46 rules each third-party crate and its source",
     'format-crate': "a program built from another commit may read these bytes: an installed "
                     "package, a stored file, a page a previous kernel wrote, a live swap",
     'spawnproto': "the spawner and every program it starts agree on these values",
@@ -1952,8 +1985,8 @@ WHY_ONE_WAY = {
 }
 RELEASED_BY = {
     'abi-surface': "\"nothing moved\" (a rename or move), or approval of the new or changed value",
-    'dependency': "approval of the crate at that version (§46), or \"already approved\" naming "
-                  "the ruling that covers it",
+    'dependency': "approval of the crate at that version and from that source (§46), or "
+                  "\"already approved\" naming the ruling that covers it",
     'format-crate': "\"no bytes moved\"; or approval of the new layout, saying either "
                     "\"provisional, in-image\" (every reader and writer ships in one image from one "
                     "commit and nothing persists it) or that older readers must keep working",
@@ -2970,6 +3003,50 @@ diff --git a/.cargo/config.toml b/.cargo/config.toml
 +include = ["more.toml"]
  [build]
 """, 'dependency'),
+
+    ("dependency source: a file renamed onto a cargo configuration is read from empty", """\
+diff --git a/notes/sample.toml b/.cargo/config.toml
+similarity index 80%
+rename from notes/sample.toml
+rename to .cargo/config.toml
+--- a/notes/sample.toml
++++ b/.cargo/config.toml
+@@ -1,2 +1,3 @@
++# the build's mirror
+ [source.crates-io]
+ replace-with = "mirror"
+""", 'dependency'),
+
+    ("dependency source: a crate moved from an in-tree path onto the workspace entry fires", """\
+diff --git a/kernel/Cargo.toml b/kernel/Cargo.toml
+--- a/kernel/Cargo.toml
++++ b/kernel/Cargo.toml
+@@ -1,2 +1,2 @@
+ [dependencies]
+-libc = { path = "../crates/libc" }
++libc = { workspace = true }
+""", 'dependency', KNOWN_BASE),
+
+    ("dependency source: a crate leaving an in-tree path for crates.io fires though another table keeps the path", """\
+diff --git a/kernel/Cargo.toml b/kernel/Cargo.toml
+--- a/kernel/Cargo.toml
++++ b/kernel/Cargo.toml
+@@ -1,2 +1,4 @@
+ [dependencies]
+-libc = { path = "../crates/libc" }
++libc = "0.2"
++[dev-dependencies]
++libc = { path = "../crates/libc" }
+""", 'dependency', KNOWN_BASE),
+
+    ("dependency source: an in-tree path under a package rename stays quiet", """\
+diff --git a/kernel/Cargo.toml b/kernel/Cargo.toml
+--- a/kernel/Cargo.toml
++++ b/kernel/Cargo.toml
+@@ -1,1 +1,2 @@
+ [dependencies]
++foo = { path = "../crates/foo-rs", package = "foo-rs" }
+""", None),
 
     ("format-crate: a MAGIC constant change in a classified crate fires", """\
 diff --git a/crates/nifefs/src/lib.rs b/crates/nifefs/src/lib.rs
