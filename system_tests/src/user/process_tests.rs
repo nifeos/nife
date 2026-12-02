@@ -119,6 +119,27 @@ const EXITER: &[u32] = &[0x0000_0513, 0x0000_0893, 0x0000_0073, 0x0000_006F];
 #[cfg(target_arch = "x86_64")]
 const EXITER: &[u32] = &[0xC031_FF31, 0xFEEB_050F];
 
+/// **The delegator**: invokes slot, method and two arguments as its start arguments give them, with
+/// a zero third argument, then branches to itself.
+#[cfg(target_arch = "aarch64")]
+const DELEGATOR: &[u32] = &[
+    0xD280_0004, // mov  x4, #0
+    0xD280_0048, // mov  x8, #2            (SYSTEM_CALL_INVOKE)
+    0xD400_0001, // svc  #0
+    0x1400_0000, // b    .
+];
+#[cfg(target_arch = "riscv64")]
+const DELEGATOR: &[u32] = &[
+    0x0000_0713, // li   a4, 0
+    0x0020_0893, // li   a7, 2             (SYSTEM_CALL_INVOKE)
+    0x0000_0073, // ecall
+    0x0000_006F, // j    .
+];
+/// `mov r10, rcx; mov eax, 2; system call; jmp .`. A start argument arrives in `rcx`, which the
+/// system call overwrites, and `r8` starts zero.
+#[cfg(target_arch = "x86_64")]
+const DELEGATOR: &[u32] = &[0xB8CA_8949, 0x0000_0002, 0xFEEB_050F];
+
 /// **The spinner**: a branch to itself. It never system calls, so only its process's end stops it.
 #[cfg(target_arch = "aarch64")]
 pub(super) const SPINNER: &[u32] = &[0x1400_0000];
@@ -422,6 +443,75 @@ fn a_members_exit_ends_its_process_and_the_supervisor_hears() {
         "the space outlived its region"
     );
     for slot in [process, spinner_tcb, exiter_tcb] {
+        let _ = sched::delete_current_capability(slot);
+    }
+    sched::reclaim_region(endpoints).expect("the endpoint region did not come back");
+}
+
+/// **A delegation a member was blocked sending dies with the member.** Its death is the only thing
+/// its supervisor collects: `RECEIVE_CAPABILITY` installs nothing for a capability the member staged
+/// for another endpoint.
+///
+/// Falsification: replayable `system_tests/falsifications/user.process_tests.a_finished_members_staged_delegation_does_not_reach_its_supervisor.patch`
+#[test_case]
+fn a_finished_members_staged_delegation_does_not_reach_its_supervisor() {
+    let region = crate::memory_region::create(32).expect("no region");
+    let endpoints = crate::memory_region::create(3).expect("no endpoint region");
+    let supervisor = sched::create_rendezvous_from(endpoints).expect("no rendezvous");
+    let door = sched::create_rendezvous_from(endpoints).expect("no rendezvous");
+    let secret = sched::create_rendezvous_from(endpoints).expect("no rendezvous");
+    let (space, _) = lay_out(region, &[DELEGATOR, EXITER]);
+    let (process, pid) = create_process(region, space);
+
+    let (delegator, delegator_tcb) = join(region, process, 0, STACK_VA);
+    for (slot, rendezvous, rights) in [
+        (FAULT_RENDEZVOUS_SLOT, supervisor, Rights::READ),
+        (0, door, Rights::WRITE),
+        (1, secret, Rights::ALL),
+    ] {
+        sched::thread_control_block_insert_capability(
+            delegator,
+            crate::capability_object::rendezvous_capability(rendezvous, rights),
+            Some(slot),
+        )
+        .expect("insert a capability");
+    }
+    let rights = moho_abi::rights::READ | moho_abi::rights::WRITE;
+    let delegate = [0, moho_abi::rendezvous::SEND_CAPABILITY, 1, rights];
+    sched::start_thread_control_block(delegator, delegate).expect("start the delegator");
+    assert!(
+        wait_for(5, || sched::rendezvous_waiting_senders(door) == 1),
+        "the delegator never blocked in SEND_CAPABILITY",
+    );
+    let (exiter, exiter_tcb) = join(region, process, 1, STACK_B_VA);
+    sched::start_thread_control_block(exiter, [0; 4]).expect("start the exiter");
+    assert!(
+        wait_for(5, || sched::rendezvous_waiting_senders(supervisor) == 1),
+        "the delegator's death was never queued",
+    );
+    let msg = sched::inter_process_communication_receive_capability(supervisor);
+    assert_eq!(
+        msg[1],
+        moho_abi::rendezvous::NO_CAPABILITY,
+        "the supervisor was handed the delegation meant for another endpoint",
+    );
+    assert_eq!(
+        [msg[0], msg[2]],
+        [EVENT_EXIT, delegator],
+        "the delivered words are not the delegator's death",
+    );
+
+    assert!(
+        wait_for(5, || !sched::is_thread_present(exiter)),
+        "the exiter never left"
+    );
+    sched::reap_supervised(supervisor, delegator).expect("the delegator was not reapable");
+    assert!(
+        wait_for(5, || sched::process_state(pid)
+            .is_none_or(|(m, ended)| m == 0 && ended)),
+        "the process did not end with its members",
+    );
+    for slot in [process, delegator_tcb, exiter_tcb] {
         let _ = sched::delete_current_capability(slot);
     }
     sched::reclaim_region(endpoints).expect("the endpoint region did not come back");

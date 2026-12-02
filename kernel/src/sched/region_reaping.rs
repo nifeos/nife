@@ -117,6 +117,9 @@ pub(super) fn finish_blocked_resident(sched: &mut IpcTables, tid: ThreadId) {
         t.killed = true;
         t.handshake.state = State::Finished;
         t.handshake.wait_on = None;
+        // A delegation staged for the rendezvous it waited on would otherwise go with its death
+        // message to its supervisor ([`process::report_if_supervised`]).
+        t.outgoing_capability = None;
     }
 }
 
