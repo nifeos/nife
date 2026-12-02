@@ -33,12 +33,27 @@ Name: provisional. Run `python3 helpers/queue_conflicts.py --selftest` for the t
 import argparse
 import json
 import os
+import re
 import shutil
 import subprocess
 import sys
 import tempfile
 
-REPO_DEFAULT = "nifeos/nife"
+
+def default_repo():
+    """The repository of the current checkout: `GH_REPO`, else the `origin` remote; None when neither names one.
+
+    A fixed default read nifeos/nife's pull request of the same number from a checkout of another
+    repository (nifeos/record#297 was read as nife's merged #297, and the check stood down).
+    """
+    named = os.environ.get("GH_REPO", "")
+    if re.fullmatch(r"[A-Za-z0-9._-]+/[A-Za-z0-9._-]+", named):
+        return named
+    out = subprocess.run(["git", "remote", "get-url", "origin"], capture_output=True, text=True)
+    url = out.stdout.strip() if out.returncode == 0 else ""
+    m = re.match(r"^(?:git@github\.com:|ssh://git@github\.com/|https?://(?:[^/@]*@)?github\.com/)"
+                 r"([^/]+/[^/]+?)(?:\.git)?/?$", url)
+    return m.group(1) if m else None
 
 QUERY = """query($owner: String!, $name: String!) {
   repository(owner: $owner, name: $name) {
@@ -194,7 +209,9 @@ def cmd_check(args):
         number = args.pr
         head = args.head
         if number is None or head is None:
-            which = ["-R", args.repo, str(number)] if number else []
+            # `gh` takes -R only with a number; with none it reads the current branch.
+            which = ["-R", args.repo, str(number)] if number and args.repo else \
+                ([str(number)] if number else [])
             view = gh_json(["pr", "view"] + which + ["--json", "number,headRefOid,state,isDraft"])
             if view.get("state") != "OPEN":
                 if not args.advisory:
@@ -281,7 +298,7 @@ def main(argv):
     c = sub.add_parser("check", help="merge a pull request against main and the entries ahead of it")
     c.add_argument("--pr", type=int, help="pull request number (default: the current branch's)")
     c.add_argument("--head", help="head commit to test (default: the pull request's head on GitHub)")
-    c.add_argument("--repo", default=REPO_DEFAULT)
+    c.add_argument("--repo", default=None, help="owner/repo (default: GH_REPO, else the origin remote)")
     c.add_argument("--remote", help="git remote or path holding main and the heads (default: origin)")
     c.add_argument("--main-ref", default="refs/heads/main")
     c.add_argument("--repo-dir", help="git directory whose objects the scratch repository borrows")
@@ -290,6 +307,12 @@ def main(argv):
     s = sub.add_parser("shared", help="list paths two planned lanes would both write")
     s.add_argument("scope_files", nargs="+", help="one file per lane, one path per line")
     args = parser.parse_args(argv)
+    if args.cmd == "check" and args.repo is None:
+        args.repo = default_repo()
+        if args.repo is None and not args.entries_json:
+            print("queue-conflicts: could not tell which GitHub repository this is; pass --repo "
+                  "<owner>/<repo>. Nothing was checked.", file=sys.stderr)
+            return 0 if args.advisory else 2
     return cmd_check(args) if args.cmd == "check" else cmd_shared(args)
 
 
