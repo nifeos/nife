@@ -98,9 +98,8 @@ jh7110_clock_and_reset_devices abbreviations 1
 jh7110_pci_express abbreviations 1
 jh7110_watchdog abbreviations 15
 jh7110_watchdog inflated_wording 1
-jh7110_watchdog prose_acronyms 5
-jh7110_watchdog readme_acronyms 2
-jh7110_watchdog register_names 2
+jh7110_watchdog prose_acronyms 3
+jh7110_watchdog register_names 1
 job_mix abbreviations 3
 job_mix prose_acronyms 9
 job_mix readme_acronyms 4

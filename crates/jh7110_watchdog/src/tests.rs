@@ -161,7 +161,7 @@ fn relocking_writes_something_other_than_the_key() {
 /// SP805's `INTEN` at bit 0 and `RESEN` at bit 1, as NetBSD's `jh7110_wdt.c` has them. With the
 /// reset bit wrong, the arm sequence sets nothing that resets and the wedge is never recovered.
 #[test]
-fn the_control_bits_are_sp805s_enable_at_bit_0_and_reset_at_bit_1() {
+fn the_control_bits_put_enable_at_bit_0_and_reset_at_bit_1() {
     assert_eq!((CONTROL_ENABLE, CONTROL_RESET_ENABLE), (0b01, 0b10));
 }
 

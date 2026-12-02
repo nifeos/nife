@@ -4,12 +4,13 @@
 //! timing arithmetic, and the device-tree query that finds it and its clocks. The volatile shell is
 //! `kernel/src/drivers/jh7110_watchdog.rs`, which walks these sequences and does nothing else.
 //!
-//! The block is SP805-like: its registers follow the layout of Arm's SP805 watchdog (Arm DDI 0270),
-//! which it resembles and is not shown to be. It counts down twice before it resets, so
+//! The block resembles Arm's PrimeCell watchdog module, part `SP805`, whose technical reference
+//! manual is Arm document `DDI 0270`: its registers follow that part's layout, which it resembles
+//! and is not shown to be. It counts down twice before it resets, so
 //! [`load_for`] halves the time asked for. Writes are refused until [`UNLOCK_KEY`] is in [`LOCK`], so each sequence
 //! unlocks first and locks last. Sources: NetBSD's `sys/arch/riscv/starfive/jh7110_wdt.c`
 //! (revision 1.1, commit `b5c3b752fddf`) for the offsets, the control bits and the three
-//! sequences; Arm DDI 0270 for what each SP805 register does; NetBSD's
+//! sequences; Arm's `DDI 0270` for what each `SP805` register does; NetBSD's
 //! `sys/arch/riscv/starfive/jh7110_clkc.c` (revision 1.8) for the core clock's parent; and
 //! `StarFive`'s U-Boot `jh7110.dtsi` for the vendor binding. OpenBSD has no driver for this block.
 //! `nifeos/record:notes/jh7110-watchdog.md` lists every source and what it gave.
@@ -22,7 +23,7 @@
 //! - The core clock's rate is the clock driver's, not the tree's; [`rate_agrees`] checks it.
 //! - `StarFive`'s vendor driver comments `WDOGCONTROL` bit 0 as reset enable and bit 1 as interrupt
 //!   and counter enable, the reverse of [`CONTROL_ENABLE`] and [`CONTROL_RESET_ENABLE`]. Those follow
-//!   SP805's `INTEN` and `RESEN`, NetBSD's `JH7110_WDT_CONTROL_INTEN` and `_RESEN`, and the bench,
+//!   `SP805`'s `INTEN` and `RESEN`, NetBSD's `JH7110_WDT_CONTROL_INTEN` and `_RESEN`, and the bench,
 //!   which ran only the order given here.
 //!
 //! Name: provisional (milestone 593's lane, 2026-10-20 UTC). calef names crates.
@@ -58,7 +59,7 @@ pub const WDOGMIS: usize = 0x014;
 ///
 /// Name: provisional, minted 2026-10-20 (UTC) by milestone/593-radon-watchdog.
 pub const LOCK: usize = 0xc00;
-/// The unlock key of the SP805 layout (Arm DDI 0270), which this block shares.
+/// The unlock key of the `SP805` layout (Arm `DDI 0270`), which this block shares.
 ///
 /// Name: provisional, minted 2026-10-20 (UTC) by milestone/593-radon-watchdog.
 pub const UNLOCK_KEY: u32 = 0x1acc_e551;
@@ -79,8 +80,9 @@ pub const CONTROL_RESET_ENABLE: u32 = 1 << 1;
 /// Name: provisional, minted 2026-10-20 (UTC) by milestone/593-radon-watchdog.
 pub const WINDOW_USED: u64 = 0x1000;
 
-/// `wdt_core`'s rate: the 24 MHz oscillator it gates. NetBSD's `jh7110_clkc.c` declares
-/// `wdt_core` a gate whose parent is `osc`, and the TRM's SYS CRG table gives it no divider.
+/// `wdt_core`'s rate: the 24 megahertz oscillator it gates. NetBSD's `jh7110_clkc.c` declares
+/// `wdt_core` a gate whose parent is `osc`, and the clock table of the JH7110's technical reference
+/// manual (its `SYS CRG`) gives it no divider.
 ///
 /// Name: provisional, minted 2026-10-20 (UTC) by milestone/593-radon-watchdog.
 pub const CORE_CLOCK_HERTZ: u64 = 24_000_000;
