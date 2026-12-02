@@ -4,14 +4,14 @@
 //!
 //! The kernel half follows OpenBSD amd64's order (`sys/arch/amd64/include/pmap.h` 1.95 and
 //! `vmparam.h` 1.27): the image in the last slot, a direct-map window drawn below it, and kernel
-//! space from slot 256. OpenBSD's window is 35 slots directly under the image, with no guard
-//! slots; the guards and the 131-slot window are nife's own. [`KERNEL_HALF`] lists every region from the top down: the image at slot 511
-//! (`L4_SLOT_KERNBASE`), a guard at 510, the direct-map window at 379 to 509, a guard at 378,
-//! nothing at 258 to 377, a guard at 257 and the stacks at 256 (`L4_SLOT_KERN`). The assertions
-//! under it hold four rules at build time: every region is canonical and in the kernel half, no two
-//! overlap, a guard slot separates each pair, and the image sits where the code model puts it.
-//! `boot.s` draws the direct map's start at random, as OpenBSD's `locore0.S` does from
-//! `pmap_direct_rand`; [`DIRECT_MAP_START_CHOICES`] says how. See
+//! space from slot 256. OpenBSD's window is 35 slots directly under the image, with no guard slots;
+//! the guards and the 131-slot window are nife's own. [`KERNEL_HALF`] lists every region from the
+//! top down: the image at slot 511 (`L4_SLOT_KERNBASE`), a guard at 510, the direct-map window at
+//! 379 to 509, a guard at 378, nothing at 258 to 377, a guard at 257 and the stacks at 256
+//! (`L4_SLOT_KERN`). The assertions under it hold four rules at build time: every region is
+//! canonical and in the kernel half, no two overlap, a guard slot separates each pair, and the
+//! image sits where the code model puts it. `boot.s` draws the direct map's start at random, as
+//! OpenBSD's `locore0.S` does from `pmap_direct_rand`; [`DIRECT_MAP_START_CHOICES`] says how. See
 //! nifeos/record:notes/x86-port/kernel-page-tables.md.
 //!
 //! Name: provisional (lane `maintainer/last-three-over-2000`, 2026-10-12 UTC), for the module and
@@ -232,8 +232,9 @@ pub fn phys_to_virt(pa: u64) -> u64 {
 /// out of [`phys_to_virt`].
 ///
 /// It is the exact inverse of [`phys_to_virt`] over the direct map. **Not for any other kernel
-/// address**: below the direct map's base, such as a thread stack's, the subtraction wraps to a
-/// meaningless physical address, which a debug build refuses.
+/// address.** Below the direct map's base, such as a thread stack's, the subtraction overflows and
+/// panics in every build; past the map's end it would return a physical address the map does not
+/// reach. A debug build names the address in either case.
 #[inline(always)]
 pub fn virt_to_phys(va: u64) -> u64 {
     if va >= KERNEL_VA_BASE {
@@ -243,7 +244,12 @@ pub fn virt_to_phys(va: u64) -> u64 {
             va >= direct_map_base(),
             "virt_to_phys({va:#x}) lies below the direct map"
         );
-        va - direct_map_base()
+        let pa = va - direct_map_base();
+        debug_assert!(
+            pa <= DIRECT_MAP_BYTES,
+            "virt_to_phys({va:#x}) lies past the direct map's end"
+        );
+        pa
     }
 }
 
@@ -298,11 +304,6 @@ mod tests {
     #[test_case]
     fn the_direct_map_lies_on_a_slot_in_its_window() {
         let base = direct_map_base();
-        // Where the draw landed, so a failing run's log shows the slot it ran with.
-        crate::println!(
-            "  direct map at PML4 slot {} this run",
-            (base >> 39) & 0x1ff
-        );
         let (window_start, window_end) = direct_map_window();
         assert_eq!(
             base % PML4_SLOT_BYTES,

@@ -510,8 +510,9 @@ mod tests {
         assert_eq!(control(nmi_now | tco_lock, false), 0);
     }
 
-    /// **The fourth clip path**: a register past the direct map is `Unmappable`, refused before
-    /// the mapper sees it, so the test maps nothing.
+    /// **The fourth clip path**: `map` answers `Unmappable` for a register past the direct map
+    /// before the mapper sees it, so the test maps nothing. The second address shares the first's
+    /// page and checks that the answer names the register, not its page.
     #[test_case]
     fn a_register_past_the_direct_map_is_unmappable() {
         for phys in [mmu::DIRECT_MAP_BYTES, mmu::DIRECT_MAP_BYTES + 0x4c] {

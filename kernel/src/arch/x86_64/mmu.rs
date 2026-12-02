@@ -19,8 +19,9 @@
 //! - An aperture firmware also reports as usable RAM panics, naming both ranges, on purpose.
 //! - The direct map reaches 2 TiB ([`DIRECT_MAP_BYTES`]). RAM past it goes unused, with a line at
 //!   boot saying so.
-//! - A claim past 2 TiB other than RAM, a firmware reservation, a PCI BAR or the TCO registers
-//!   panics in `map_everything`; the initial ramdisk is one.
+//! - Any other claim past 2 TiB panics in `map_everything`; the initial ramdisk is one. RAM and
+//!   firmware reservations are clipped; a PCI BAR and the TCO registers are refused where they
+//!   map.
 //! - Without `RDRAND`, the direct map's place is drawn from the time-stamp counter alone, which
 //!   is weak; the boot says so.
 

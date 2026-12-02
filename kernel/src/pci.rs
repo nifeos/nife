@@ -1650,9 +1650,9 @@ mod tests {
     #[cfg(target_arch = "x86_64")]
     use super::*;
 
-    /// **The third clip path**: a BAR that ends past the direct map is refused, to be moved into
-    /// the kernel's window, before anything maps it. Both cases return at the bound's check, so
-    /// the test maps nothing.
+    /// **The third clip path**: `adopt` refuses a BAR that ends past the direct map, so the
+    /// caller moves it into the kernel's window. Both cases return at the bound's check, before
+    /// anything maps or reads configuration space; the test log shows the two refusal lines.
     #[cfg(target_arch = "x86_64")]
     #[test_case]
     fn a_bar_past_the_direct_map_is_refused() {

@@ -770,12 +770,24 @@ const LOW_MEGABYTE: u64 = 0x0010_0000;
 /// tests can hand it a machine with more RAM than QEMU gives them.
 ///
 /// Name: provisional (lane `direct-map-follow-ups`).
-fn usable_ram_span(addr: u64, end: u64) -> (Option<(u64, u64)>, Option<(u64, u64)>) {
+fn usable_ram_span(addr: u64, end: u64) -> UsableRam {
     let start = addr.max(LOW_MEGABYTE);
     let clipped = end.min(crate::arch::mmu::DIRECT_MAP_BYTES);
-    let unused = (end > clipped).then(|| (clipped.max(addr), end));
-    let kept = (clipped > start).then_some((start, clipped));
-    (kept, unused)
+    UsableRam {
+        kept: (clipped > start).then_some((start, clipped)),
+        unused: (end > clipped).then(|| (clipped.max(addr), end)),
+    }
+}
+
+/// [`usable_ram_span`]'s answer: each range is `(start, end)`, physical, end exclusive.
+///
+/// Name: provisional (lane `direct-map-follow-ups`).
+#[derive(Debug, PartialEq, Eq)]
+struct UsableRam {
+    /// What the allocator may hand out.
+    kept: Option<(u64, u64)>,
+    /// The tail past the direct map, which goes unused.
+    unused: Option<(u64, u64)>,
 }
 
 /// **Bring the frame allocator up from what the loader described.**
@@ -800,7 +812,7 @@ pub(crate) fn bring_up_memory(info: &BootInfo) -> usize {
         if !e.is_usable_ram() {
             continue;
         }
-        let (kept, unused) = usable_ram_span(e.addr, e.end());
+        let UsableRam { kept, unused } = usable_ram_span(e.addr, e.end());
         if let Some((lo, hi)) = unused {
             crate::println!(
                 "  memory           : {:#x}..{:#x} lies past the direct map's {} GiB and is not used",
@@ -906,40 +918,45 @@ mod tests {
 
     const GIBIBYTE: u64 = 1 << 30;
 
-    /// The first clip path: RAM past the direct map is cut off and reported, RAM inside it is
-    /// kept whole, and an entry wholly past it keeps nothing.
+    fn span(kept: Option<(u64, u64)>, unused: Option<(u64, u64)>) -> UsableRam {
+        UsableRam { kept, unused }
+    }
+
+    /// The first clip path: the allocator keeps RAM inside the direct map whole, cuts RAM that
+    /// crosses the map's end at it and reports the tail, and keeps nothing of an entry wholly past
+    /// it.
     #[test_case]
     fn ram_past_the_direct_map_is_clipped_and_reported() {
+        let end = DIRECT_MAP_BYTES;
         assert_eq!(
             usable_ram_span(4 * GIBIBYTE, 16 * GIBIBYTE),
-            (Some((4 * GIBIBYTE, 16 * GIBIBYTE)), None),
-            "RAM inside the map is kept whole"
+            span(Some((4 * GIBIBYTE, 16 * GIBIBYTE)), None),
+            "RAM inside the map lost a part"
         );
         assert_eq!(
-            usable_ram_span(4 * GIBIBYTE, DIRECT_MAP_BYTES),
-            (Some((4 * GIBIBYTE, DIRECT_MAP_BYTES)), None),
-            "RAM ending at the map's end is kept whole"
+            usable_ram_span(4 * GIBIBYTE, end),
+            span(Some((4 * GIBIBYTE, end)), None),
+            "RAM ending at the map's end lost a part"
         );
         assert_eq!(
-            usable_ram_span(4 * GIBIBYTE, DIRECT_MAP_BYTES + 8 * GIBIBYTE),
-            (
-                Some((4 * GIBIBYTE, DIRECT_MAP_BYTES)),
-                Some((DIRECT_MAP_BYTES, DIRECT_MAP_BYTES + 8 * GIBIBYTE))
-            ),
-            "RAM straddling the map's end is cut at it"
+            usable_ram_span(4 * GIBIBYTE, end + 8 * GIBIBYTE),
+            span(Some((4 * GIBIBYTE, end)), Some((end, end + 8 * GIBIBYTE))),
+            "RAM across the map's end was not cut at it"
         );
         assert_eq!(
-            usable_ram_span(DIRECT_MAP_BYTES + GIBIBYTE, DIRECT_MAP_BYTES + 8 * GIBIBYTE),
-            (
-                None,
-                Some((DIRECT_MAP_BYTES + GIBIBYTE, DIRECT_MAP_BYTES + 8 * GIBIBYTE))
-            ),
-            "RAM wholly past the map keeps nothing"
+            usable_ram_span(end + GIBIBYTE, end + 8 * GIBIBYTE),
+            span(None, Some((end + GIBIBYTE, end + 8 * GIBIBYTE))),
+            "RAM wholly past the map kept a part"
         );
         assert_eq!(
             usable_ram_span(0, 0xa_0000),
-            (None, None),
-            "the low megabyte is still clipped"
+            span(None, None),
+            "RAM wholly in the low megabyte kept a part"
+        );
+        assert_eq!(
+            usable_ram_span(0, 2 * LOW_MEGABYTE),
+            span(Some((LOW_MEGABYTE, 2 * LOW_MEGABYTE)), None),
+            "RAM across the low megabyte's top was not cut at it"
         );
     }
 }

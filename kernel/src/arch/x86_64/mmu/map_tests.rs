@@ -257,8 +257,8 @@ impl core::fmt::Write for Line {
     }
 }
 
-/// **The second clip path**: a firmware map whose spans chain past the direct map's end is
-/// claimed only up to that end, and xenon's map, far below it, keeps its own ceiling.
+/// **The second clip path**: the claims stop a firmware map whose spans chain past the direct
+/// map's end at that end, and xenon's map, far below it, keeps its own ceiling.
 #[test_case]
 fn the_reservation_ceiling_stops_at_the_direct_map() {
     const GIBIBYTE: u64 = 1 << 30;
