@@ -51,11 +51,11 @@ mod trng {
         /// handle that holds the address, never a reference to device memory. NetBSD's
         /// `sys/arch/riscv/starfive/jh7110_trng.c` (revision 1.2) gives the same offset for every
         /// register it defines; it has no `0x60` or `0x64`, which come from the TRM alone.
-        /// OpenBSD's `sys/arch/riscv64/dev/stfrng.c` (revision 1.1) puts `MODE` at 0x0c, which is
-        /// `SMODE` in the TRM; this block follows the TRM. Unlike the NS16550's, this layout has no runtime stride or
-        /// width: the TRM's [memory map] gives the block one 16 KiB window at `0x1600_C000`, and
-        /// every register is a 32-bit word. Only the registers this driver touches are named;
-        /// the rest are padding here.
+        /// OpenBSD's `sys/arch/riscv64/dev/stfrng.c` (revision 1.1) puts `MODE` at `0x0c`, which
+        /// is `SMODE` in the TRM; this block follows the TRM. Unlike the NS16550's, this layout has
+        /// no runtime stride or width: the TRM's [memory map] gives the block one 16 KiB window at
+        /// `0x1600_C000`, and every register is a 32-bit word. Only the registers this driver
+        /// touches are named; the rest are padding here.
         ///
         /// [register map]: https://doc-en.rvspace.org/JH7110/TRM/JH7110_TRM/control_registers_trng.html
         /// [memory map]: https://doc-en.rvspace.org/JH7110/TRM/JH7110_TRM/system_memory_map.html
@@ -100,9 +100,9 @@ const REQ: u64 = 0;
 const READY: u64 = 1;
 
 /// Where the spawner maps the TRNG's register page (a device-typed mapping, the same mechanism
-/// `console.rs`'s `UART_VA` uses), placed by the spawner (rule 2). One page: the TRM's memory map gives
-/// the block 16 KiB (`0x4000`), but `jh7110_entropy::registers` reaches only `0x68`. **Must match
-/// `kernel/src/user/entropy_service.rs`'s `TRNG_VA`.**
+/// `console.rs`'s `UART_VA` uses), placed by the spawner (rule 2). One page: the TRM's memory map
+/// gives the block 16 KiB (`0x4000`), but `jh7110_entropy::registers` reaches only `0x68`. **Must
+/// match `kernel/src/user/entropy_service.rs`'s `TRNG_VA`.**
 /// Provisional and distinct from the `0x0090_0000` DMA convention `entropy.rs` and
 /// `keyboard_driver.rs` share, so the two backends cannot collide if a wiring ever needs both
 /// mapped in different processes at once.
