@@ -67,14 +67,22 @@ check() {
 	fi
 }
 
+# An unexpected exception must read as could-not-tell (exit 2), never as exit 1, which means "red".
+printf '{bad' >"$tmp/bad.json"
+out="$(PREFLIGHT_REPO_DIR="$fx/work" PREFLIGHT_REMOTE="$fx/origin.git" PREFLIGHT_ENTRIES_JSON="$tmp/bad.json" \
+	PREFLIGHT_HEAD="$mine" PREFLIGHT_LINT="$tmp/lint" "$root/script/preflight-queue" --arm-check 42 2>&1)"
+got=$?
+if [ "$got" != 2 ] || ! printf '%s' "$out" | grep -qF "could not tell: unexpected"; then
+	echo "$me: an unexpected exception: exit $got (want 2): $out" >&2; fail=1
+fi
 # The ruling's case: green alone, red on top of the entry ahead, and the section is named.
 check "alone on main: green" 0 "green with #42" "$mine"
 check "on top of the entry ahead: red" 1 "the word cap" "$mine" 7="$ahead"
 check "the red names what the section said" 1 "over the cap of 3" "$mine" 7="$ahead"
 # An unrelated entry ahead changes nothing.
 check "an unrelated entry ahead: green" 0 "green" "$mine" 8="$other"
-# A stack already red without the pull request is not its fault: could not tell.
-check "a red stack is not blamed" 2 "red on the stack without #42 too" "$other" 9="$red"
+# A stack already red without the pull request is not its fault: exit 3, the pull request adds nothing.
+check "a red stack is not blamed" 3 "red on the stack without #42 too" "$other" 9="$red"
 # Red already, and the pull request adds a second red: blamed for that one only.
 check "a red it adds on a red stack is blamed" 1 "the word cap" "$mine" 7="$ahead" 9="$red"
 # An entry ahead that conflicts with the stack is left out, as the queue would leave it.
@@ -83,6 +91,83 @@ check "a conflicting entry ahead is left out" 0 "left out: #10 (conflict)" "$oth
 check "a pull request that conflicts: could not tell" 2 "does not merge" "$clash" 7="$ahead"
 # Already queued: only the entries ahead of it count, not those behind.
 check "queued: entries behind it are not ahead" 0 "green" "$mine" 42="$mine" 7="$ahead"
+# Another repository (second fixtures; the cases unset PREFLIGHT_REPO_DIR and PREFLIGHT_LINT so the
+# caller's checkout and its own lint are what run): the check runs from the caller's checkout, with that repository's main and its
+# own lint. This one's lint takes no flag (the record's shape: `--no-cargo` is refused) and names the
+# failed ids on one line. A repository with no script/lint is not checked, and says so.
+other_repo() { # dir: a bare origin and a work tree whose main holds `broken` iff $2 is red
+	git init -q --bare -b main "$1/origin.git" >/dev/null 2>&1 && git init -q -b main "$1/work" >/dev/null 2>&1 || return 1
+	fx="$1" ; fxgit remote add origin "$1/origin.git"
+	[ "${2:-}" = nolint ] || { mkdir -p "$1/work/script" && cat >"$1/work/script/lint" <<'RLINT'
+#!/bin/sh
+[ -z "${1:-}" ] || { echo "usage: script/lint [--list | --section <id>]" >&2; exit 2; }
+if [ -e broken ]; then echo "lint: these sections failed: always_red" >&2; exit 1; fi
+echo "lint: every section passed"
+RLINT
+	chmod +x "$1/work/script/lint"; }
+	printf 'x\n' >"$1/work/file" && fxgit add -A && fxgit commit -q -m base && fxgit push -q origin main
+}
+fx_main="$fx"
+mkdir "$tmp/own" "$tmp/bare" && other_repo "$tmp/own" && other_repo "$tmp/bare" nolint ||
+	{ echo "$me: could not build the second fixtures" >&2; fail=1; }
+printf '[]' >"$tmp/none.json"
+ownhead="$(git -C "$tmp/own/work" rev-parse HEAD)"
+out="$(cd "$tmp/own/work" && env -u PREFLIGHT_LINT -u PREFLIGHT_REPO_DIR PREFLIGHT_REMOTE="$tmp/own/origin.git" PREFLIGHT_ENTRIES_JSON="$tmp/none.json" \
+	PREFLIGHT_HEAD="$ownhead" "$root/script/preflight-queue" --arm-check 42 2>&1)"
+[ $? = 0 ] && printf '%s' "$out" | grep -qF "green with #42" || { echo "$me: the caller's own lint was not run: $out" >&2; fail=1; }
+fx="$tmp/own"; git -C "$tmp/own/work" checkout -q -b red; : >"$tmp/own/work/broken"; fxgit add -A; fxgit commit -q -m red; fxgit push -q origin red
+redhead="$(git -C "$tmp/own/work" rev-parse HEAD)"
+out="$(cd "$tmp/own/work" && env -u PREFLIGHT_LINT -u PREFLIGHT_REPO_DIR PREFLIGHT_REMOTE="$tmp/own/origin.git" PREFLIGHT_ENTRIES_JSON="$tmp/none.json" \
+	PREFLIGHT_HEAD="$redhead" "$root/script/preflight-queue" --arm-check 42 2>&1)"
+[ $? = 1 ] && printf '%s' "$out" | grep -qF "always_red" || { echo "$me: a red the caller's own lint adds was not blamed: $out" >&2; fail=1; }
+# A lint that takes --no-cargo (nife's shape) is run with it: this one fails without the flag.
+mkdir "$tmp/flag" && other_repo "$tmp/flag" && cat >"$tmp/flag/work/script/lint" <<'FLINT'
+#!/bin/sh
+[ "${1:-}" = "--no-cargo" ] || { echo "full lint needs cargo" >&2; exit 1; }
+[ "${2:-}" != "--list" ] || exit 0
+echo "lint: all 1 sections passed"
+FLINT
+fx="$tmp/flag"; fxgit add -A; fxgit commit -q -m flag; fxgit push -q origin main
+out="$(cd "$tmp/flag/work" && env -u PREFLIGHT_LINT -u PREFLIGHT_REPO_DIR PREFLIGHT_REMOTE="$tmp/flag/origin.git" PREFLIGHT_ENTRIES_JSON="$tmp/none.json" \
+	PREFLIGHT_HEAD="$(git -C "$tmp/flag/work" rev-parse HEAD)" "$root/script/preflight-queue" --arm-check 42 2>&1)"
+[ $? = 0 ] && printf '%s' "$out" | grep -qF "green with #42" || { echo "$me: a lint that takes --no-cargo was not given it: $out" >&2; fail=1; }
+# A lint that outlives the bound: its whole process group ends (the child it started too), and what it
+# left behind, a block in info/exclude that the stub overlay helper names, is undone. The stub lint
+# writes the block, starts `sleep 4321` in the background and sleeps itself; a flagless lint, as above.
+mkdir "$tmp/slow" && other_repo "$tmp/slow" && mkdir "$tmp/slow/work/helpers" &&
+	cat >"$tmp/slow/work/helpers/nife_tree.py" <<'OVERLAY' && cat >"$tmp/slow/work/script/lint" <<'SLOWLINT' &&
+import subprocess, sys, os
+if sys.argv[1:2] == ["unoverlay"]:
+    path = os.path.join(subprocess.check_output(["git", "rev-parse", "--git-common-dir"], text=True).strip(), "info", "exclude")
+    kept = [l for l in open(path) if "STALE-BLOCK" not in l] if os.path.exists(path) else []
+    open(path, "w").write("".join(kept))
+OVERLAY
+#!/bin/sh
+[ -z "${1:-}" ] || exit 2
+d="$(git rev-parse --git-common-dir)"; mkdir -p "$d/info"; echo STALE-BLOCK >>"$d/info/exclude"
+sleep 4321 &
+echo "$$ $!" >"$SLOW_PIDS"
+sleep 4322
+SLOWLINT
+	chmod +x "$tmp/slow/work/script/lint" && fx="$tmp/slow" && fxgit add -A && fxgit commit -q -m slow && fxgit push -q origin main
+start="$(date +%s)"
+out="$(cd "$tmp/slow/work" && env -u PREFLIGHT_LINT -u PREFLIGHT_REPO_DIR SLOW_PIDS="$tmp/slow/pids" PREFLIGHT_BOUND=2 PREFLIGHT_REMOTE="$tmp/slow/origin.git" PREFLIGHT_ENTRIES_JSON="$tmp/none.json" \
+	PREFLIGHT_HEAD="$(git -C "$tmp/slow/work" rev-parse HEAD)" timeout 60 "$root/script/preflight-queue" --arm-check 42 2>&1)"
+rc=$?
+# The run ends at the bound (once: the lint is not run again without the PR), says so, and cannot tell.
+[ "$rc" = 2 ] && printf '%s' "$out" | grep -qF "passed its bound of 2 s with #42" && [ $(( $(date +%s) - start )) -lt 30 ] ||
+	{ echo "$me: a lint past its bound was not a prompt could-not-tell naming the bound ($rc): $out" >&2; fail=1; }
+# Only this run's own processes are looked at: the stub lint wrote its pid and its child's to a file.
+[ -s "$tmp/slow/pids" ] || { echo "$me: the slow lint did not run" >&2; fail=1; }
+for pid in $(cat "$tmp/slow/pids" 2>/dev/null); do
+	if kill -0 "$pid" 2>/dev/null; then echo "$me: a lint past its bound left process $pid behind" >&2; kill -9 "$pid" 2>/dev/null; fail=1; fi
+done
+if grep -qs STALE-BLOCK "$tmp/slow/work/.git/info/exclude"; then echo "$me: a lint past its bound left its info/exclude block" >&2; fail=1; fi
+[ "$(git -C "$tmp/slow/work" worktree list | wc -l | tr -d " ")" = 1 ] || { echo "$me: a lint past its bound left the stack worktree" >&2; fail=1; }
+out="$(cd "$tmp/bare/work" && env -u PREFLIGHT_LINT -u PREFLIGHT_REPO_DIR PREFLIGHT_REMOTE="$tmp/bare/origin.git" PREFLIGHT_ENTRIES_JSON="$tmp/none.json" \
+	PREFLIGHT_HEAD="$(git -C "$tmp/bare/work" rev-parse HEAD)" "$root/script/preflight-queue" --arm-check 42 2>&1)"
+[ $? = 0 ] && printf '%s' "$out" | grep -qF "does not apply" || { echo "$me: a repository with no lint was not skipped plainly: $out" >&2; fail=1; }
+fx="$fx_main"
 out="$("$root/script/preflight-queue" --arm-check nope 2>&1)"
 [ $? = 2 ] || { echo "$me: a non-number was not refused: $out" >&2; fail=1; }
 # No worktree is left behind.

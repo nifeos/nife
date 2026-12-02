@@ -46,13 +46,6 @@ pub(crate) mod entropyproto;
 // belongs to the sinks; hence the allow.
 #[allow(dead_code)]
 pub(crate) mod sinkproto;
-// The inert-configuration contract (milestone 47's environment-variable fork, DECISIONS §111):
-// the config page's layout and the closed, validated domains TZ/LANG/TERM are checked against,
-// generated verbatim from `src/lib.rs` of the `environment_contract` package by the same xtask step. `sys/env` is a
-// *reader* of the page; `PageBuilder` and the domain tables belong to whoever assembles one
-// (init, or today's kernel test harness standing in for it), hence the allow.
-#[allow(dead_code)]
-pub(crate) mod envproto;
 // The argument page (milestone 205 (how a foreign program is told what to do), DECISIONS §170):
 // the byte argv's layout, generated verbatim from `src/lib.rs` of the pinned `partsfoundry/program_argument_contract` by the same
 // xtask step. `sys/args` is a *reader*; `PageBuilder` belongs to whoever assembles a page (the

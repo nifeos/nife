@@ -133,25 +133,41 @@ set -e
 # of the proposal "lint fails in the queue after passing on the pull request"). In a temporary
 # detached worktree it merges `main`, then every queued entry in queue order (an entry that
 # conflicts with the stack is left out, as the queue would leave it), then the pull request, and runs
-# `script/lint --no-cargo` there. On a red it runs the same lint on the stack without the pull
-# request and compares the failing sections, because a red the stack already has is not the pull
-# request's. Exit 0: lint is green with it. Exit 1: it adds at least one failing section, which it
+# `script/lint --no-cargo` there (the repository's own `script/lint` whole when it refuses that
+# flag). On a red it runs the same lint on the stack without the pull request and compares the
+# failing sections, because a red the stack already has is not the pull request's. Exit 0: lint is green with it. Exit 1: it adds at least one failing section, which it
 # names. Exit 2: it could not tell (no queue read, a fetch failed, the pull request conflicts with
-# the stack, or every failing section fails without it too), and it says which.
+# the stack, or a lint ran past its bound), and it says which. Exit 3: the stack is red without the
+# pull request too and the pull request adds no failing section (it could tell, and the red is not
+# the pull request's).
 #
-# `--no-cargo` because every lint failure the queue met in the week the proposal measured was a
+# `--no-cargo`, for nife, because every lint failure the queue met in the week the proposal measured was a
 # section that runs no cargo, and that mode takes about a minute and no heavy slot; the queue's own
 # lint still runs every section. No heavy slot is taken and the shared scratch worktree is not used,
 # so lanes arming at once do not wait on each other.
 #
+# The repository is the one the caller stands in (`git rev-parse --show-toplevel`), so a record pull
+# request is checked against the record's `main` with the record's own `script/lint`, which takes no
+# flag and runs whole. A repository with no `script/lint` gets one plain line, `does not apply`, and
+# exit 0.
+#
+# PREFLIGHT_BOUND is the seconds a lint may run (default 1200); past it the lint's whole process
+# group is ended, the stack's overlay if any is undone, and the answer is exit 2.
+#
 # For helpers/preflight-arm-check-selftest.sh, each input can be replaced: PREFLIGHT_REPO_DIR (the
-# repository whose objects it uses, default this one), PREFLIGHT_REMOTE (default origin),
-# PREFLIGHT_ENTRIES_JSON (a file holding the queue as `[{number, headRefOid}]` in order),
-# PREFLIGHT_HEAD (the pull request's head commit) and PREFLIGHT_LINT (the lint command).
+# repository whose objects it uses, default the caller's checkout, or this one outside any),
+# PREFLIGHT_REMOTE (default origin), PREFLIGHT_ENTRIES_JSON (a file holding the queue as
+# `[{number, headRefOid}]` in order), PREFLIGHT_HEAD (the pull request's head commit) and
+# PREFLIGHT_LINT (the lint command).
 if [ "${1:-}" = "--arm-check" ]; then
+    # The repository is the caller's, not this script's: helpers/arm.sh run from a record checkout
+    # asks about a record pull request, so it is that checkout's main and its own lint that count.
+    # PREFLIGHT_REPO_DIR (the selftest's) wins; a caller outside any checkout gets this one.
+    caller="$(git rev-parse --show-toplevel 2>/dev/null || true)"
     cd "$(dirname "$0")/.."
-    exec python3 - "$@" <<'PY'
-import atexit, json, os, re, shutil, subprocess, sys, tempfile
+    [ -n "$caller" ] && [ -z "${PREFLIGHT_REPO_DIR:-}" ] && PREFLIGHT_REPO_DIR="$caller"
+    exec env ${PREFLIGHT_REPO_DIR:+PREFLIGHT_REPO_DIR="$PREFLIGHT_REPO_DIR"} python3 - "$@" <<'PY'
+import atexit, json, os, re, shutil, signal, subprocess, sys, tempfile, time
 
 if len(sys.argv) != 3 or not sys.argv[2].isdigit():
     print("usage: script/preflight-queue --arm-check <pull request number>", file=sys.stderr)
@@ -159,8 +175,11 @@ if len(sys.argv) != 3 or not sys.argv[2].isdigit():
 PR = int(sys.argv[2])
 REPO = os.environ.get("PREFLIGHT_REPO_DIR") or os.getcwd()
 REMOTE = os.environ.get("PREFLIGHT_REMOTE", "origin")
-LINT = os.environ.get("PREFLIGHT_LINT", "script/lint --no-cargo")
-BOUND = 1200
+LINT = os.environ.get("PREFLIGHT_LINT")
+try:
+    BOUND = int(os.environ.get("PREFLIGHT_BOUND") or 1200)
+except ValueError:
+    BOUND = 1200
 ME = "preflight-queue --arm-check"
 
 
@@ -171,6 +190,15 @@ def say(msg):
 def cannot_tell(msg):
     say("could not tell: " + msg)
     sys.exit(2)
+
+
+def unexpected(kind, value, tb):
+    # An uncaught exception would exit 1, which arm.sh reads as "the pull request is red".
+    say("could not tell: unexpected %s: %s" % (kind.__name__, value))
+    sys.exit(2)
+
+
+sys.excepthook = unexpected
 
 
 def run(args, cwd=REPO, timeout=None):
@@ -206,11 +234,50 @@ tmp = tempfile.mkdtemp(prefix="preflight-arm-check.")
 wt = os.path.join(tmp, "stack")
 
 
+lint_group = []  # the lint processes that are running (each leads its own group), so every exit can end them
+
+
+def end_lint_group():
+    """End the lint's whole process group: TERM first, so a lint's own traps run, then KILL."""
+    for proc in lint_group:
+        pgid = proc.pid
+        for sig, wait in ((signal.SIGTERM, 5), (signal.SIGKILL, 0)):
+            try:
+                os.killpg(pgid, sig)
+            except (ProcessLookupError, PermissionError):
+                break
+            deadline = time.time() + wait
+            while time.time() < deadline:
+                # The leader is reaped by poll(), so a dead group is seen at once; an unreaped
+                # leader would keep the group looking alive for the whole wait.
+                if proc.poll() is not None:
+                    try:
+                        os.killpg(pgid, 0)
+                    except (ProcessLookupError, PermissionError):
+                        break
+                time.sleep(0.05)
+    del lint_group[:]
+
+
 def cleanup():
+    # A second signal while this runs must not cut it short.
+    for _s in (signal.SIGINT, signal.SIGTERM, signal.SIGHUP, signal.SIGQUIT):
+        signal.signal(_s, signal.SIG_IGN)
+    end_lint_group()
+    # A lint that overlays files (the record's links nife's tree and names them in info/exclude) is
+    # undone here too, so no exit path, a kill or a timeout included, leaves its block behind.
+    if os.path.exists(os.path.join(wt, "helpers", "nife_tree.py")):
+        run(["python3", "helpers/nife_tree.py", "unoverlay", "."], cwd=wt)
     run(["git", "worktree", "remove", "--force", wt])
     shutil.rmtree(tmp, ignore_errors=True)
 
 
+def on_signal(signum, _frame):
+    sys.exit(128 + signum)
+
+
+for _sig in (signal.SIGINT, signal.SIGTERM, signal.SIGHUP, signal.SIGQUIT):
+    signal.signal(_sig, on_signal)
 atexit.register(cleanup)
 if run(["git", "worktree", "add", "-q", "--detach", wt, main]).returncode != 0:
     cannot_tell("could not make a worktree at main")
@@ -242,32 +309,73 @@ if why:
     cannot_tell("#%d at %s does not merge onto the stack (%s)" % (PR, head[:9], why))
 
 
+if not LINT:
+    # nife's lint has the pre-push set, `--no-cargo`; another repository's own script/lint (the
+    # record's) takes no flag and is the whole of its gate, so it runs as it is. No script/lint at
+    # all means the check does not apply to that repository.
+    lint_script = os.path.join(wt, "script", "lint")
+    if not os.path.exists(lint_script):
+        say("does not apply: this repository has no script/lint to run over the queue")
+        sys.exit(0)
+    # Asked, not guessed from the text: a lint that takes the flag lists its sections with it, and
+    # one that does not (the record's) refuses it, so a comment naming the flag decides nothing.
+    try:
+        probe = subprocess.run(["sh", "script/lint", "--no-cargo", "--list"], cwd=wt, capture_output=True,
+                               stdin=subprocess.DEVNULL, timeout=60, start_new_session=True)
+        LINT = "script/lint --no-cargo" if probe.returncode == 0 else "script/lint"
+    except subprocess.TimeoutExpired:
+        LINT = "script/lint"
+
+
 def lint(label):
     """Run the lint command in the stack worktree. Returns (exit status, failing sections, log)."""
     log = os.path.join(tmp, label + ".log")
+    # Its own session, so the bound ends the lint and everything it started, not just `sh -c`.
+    proc = subprocess.Popen(["sh", "-c", LINT], cwd=wt, stdout=subprocess.PIPE, stderr=subprocess.STDOUT,
+                            stdin=subprocess.DEVNULL, text=True, start_new_session=True)
+    lint_group.append(proc)
     try:
-        r = run(["sh", "-c", LINT], cwd=wt, timeout=BOUND)
-        out, rc = r.stdout + r.stderr, r.returncode
+        out, _ = proc.communicate(timeout=BOUND)
+        rc = proc.returncode
     except subprocess.TimeoutExpired:
-        out, rc = "lint passed its bound of %d s" % BOUND, 124
+        end_lint_group()
+        try:
+            out, _ = proc.communicate(timeout=5)
+        except subprocess.TimeoutExpired:
+            # A descendant that left the session still holds the pipe: let go of it.
+            proc.stdout.close()
+            out = ""
+        out = (out or "") + "\nlint passed its bound of %d s" % BOUND
+        rc = 124
+    del lint_group[:]
     open(log, "w").write(out)
     failed = set(re.findall(r"^  (.+) \(exit \d+\)$", out.split("sections failed")[-1], re.M)) \
         if "sections failed" in out else set()
+    # The record's lint names the failed section ids on one line: `lint: these sections failed: a b`.
+    for m in re.finditer(r"^lint: these sections failed:(.*)$", out, re.M):
+        failed |= set(m.group(1).split())
     if rc != 0 and not failed:
         failed = {"lint itself (exit %d, no section list)" % rc}
     return rc, failed, out
 
 
 rc, with_pr, out = lint("with")
+if rc == 124:
+    cannot_tell("lint passed its bound of %d s with #%d on top" % (BOUND, PR))
 if rc == 0:
     say("lint is green with #%d on top" % PR)
     sys.exit(0)
 run(["git", "reset", "-q", "--hard", stack], cwd=wt)
 run(["git", "clean", "-q", "-fd"], cwd=wt)
-_, without, _ = lint("without")
+rc_without, without, _ = lint("without")
+if rc_without == 124:
+    cannot_tell("lint passed its bound of %d s on the stack without #%d" % (BOUND, PR))
 added = sorted(with_pr - without)
 if not added:
-    cannot_tell("lint is red on the stack without #%d too, in: %s" % (PR, "; ".join(sorted(without))))
+    # The check could tell: the red is the stack's own and the pull request adds no section to it.
+    say("lint is red on the stack without #%d too, and #%d adds no failing section, in: %s"
+        % (PR, PR, "; ".join(sorted(without))))
+    sys.exit(3)
 say("#%d at %s makes lint red on main plus %s. The sections it adds:" % (PR, head[:9], ahead))
 for name in added:
     print("  " + name)

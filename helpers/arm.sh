@@ -33,7 +33,8 @@
 # the reason. After the conflict check it lints the pull request over the
 # queue it joins (`script/preflight-queue --arm-check`) and refuses a red it adds, which
 # `--despite-lint "<why>"` overrides the same way, and refuses when it could not tell (it never arms
-# a pull request it could not lint). Each rule and its cases are at its check, below.
+# a pull request it could not lint). A stack that is red without the pull request and gains no new
+# red from it (exit 3) arms with a line saying so. Each rule and its cases are at its check, below.
 #
 # `--despite-conflict "<why>"` is the override: it arms over a reported conflict, after posting the
 # reason as a comment on the pull request, since nifeos/record:notes/merge-queue/conflict-precheck.md asks a lane
@@ -44,8 +45,8 @@
 # override it: that flag covers a conflict the check found, never a check that could not tell.
 # The check fetches heads from the current checkout's `origin`, so `-R` naming another repository
 # than that checkout's gets this refusal; run arm.sh from a checkout of the repository. The lint
-# over the queue, below, is parallel: its exit 2 (or any exit other than 0 and 1: the lint could not
-# be run, passed its bound, or the stack is red without this pull request too) refuses as well, and
+# over the queue, below, is parallel: its exit 2 (or any exit other than 0, 1 and 3: the lint could
+# not be run, or passed its bound) refuses as well, and
 # `--despite-lint` does not override it. Provisional flag name.
 #
 # ARM_QUEUE_CHECK replaces the check's command, for helpers/push-requeue-selftest.sh only.
@@ -315,7 +316,8 @@ esac
 # **Lint over the queue it joins** (the architect's ruling of 2026-11-11 (UTC) on question A of the
 # proposal "lint fails in the queue after passing on the pull request"). `script/preflight-queue
 # --arm-check` lints the pull request on `main` plus every queued entry. Exit 0 green, 1 the pull
-# request adds a failing section, 2 (or anything else) could not tell and refuses. `--despite-lint
+# request adds a failing section, 3 the stack is red without it too and it adds nothing (it arms,
+# saying so), 2 (or anything else) could not tell and refuses. `--despite-lint
 # "<why>"` arms over a 1 after posting the reason, never over a could-not-tell. Armed over a
 # conflict (`--despite-conflict`), the lint is skipped: the pull request is not in the stack. ARM_STACK_LINT replaces the command, for helpers/push-requeue-selftest.sh only.
 stack_lint="${ARM_STACK_LINT:-$here/../script/preflight-queue --arm-check}"
@@ -330,7 +332,10 @@ else
 	lint_status=$?
 fi
 case "$lint_status" in
-0) ;;
+0)
+	# Green says nothing; "does not apply" (a repository with no script/lint) says so in one line.
+	case "$lint_report" in *"does not apply"*) printf '%s\n' "$lint_report" | grep "arm-check: does not apply" >&2 ;; esac
+	;;
 1)
 	printf '%s\n' "$lint_report" >&2
 	if [ -z "$despite_lint" ]; then
@@ -346,6 +351,12 @@ $lint_report
 		exit 1
 	fi
 	echo "$me: arming #$pr over the lint failure; the reason is on the pull request."
+	;;
+3)
+	# The stack is red without this pull request too and it adds no failing section: the check could
+	# tell, and the red is not this pull request's. It arms, saying so.
+	printf '%s\n' "$lint_report" >&2
+	echo "$me: the lint over the queue is red without #$pr too and #$pr adds no failing section (see above), so it is armed." >&2
 	;;
 *)
 	printf '%s\n' "$lint_report" >&2

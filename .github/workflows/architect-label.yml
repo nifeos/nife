@@ -38,8 +38,9 @@ name: architect label
 # format crate appears whole in the diff, the base pins it as a git dependency, and an added
 # constant or layout line has no removed partner, the rule compares it with the crate at the pinned
 # revision, fetched from the crate's repository (`git fetch --depth 1` into a scratch directory,
-# unauthenticated). A fetch that fails leaves the rule firing, so the label errs toward being added;
-# the job needs network access to the crate repositories, not only the checkout.
+# with `gh`'s credentials, so the step's GH_TOKEN). That token reads public repositories and this
+# one, so any other private crate repository resolves only under a token that can read it. A fetch that fails leaves the rule firing, so the label errs toward being added; the job
+# needs network access to the crate repositories, not only the checkout.
 #
 # **The six rules live in that script's own docstring, not duplicated here.** A comment here
 # describing them would drift from the code the moment either changed without the other; the
