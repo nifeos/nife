@@ -1208,8 +1208,11 @@ pub(crate) fn provoke_completion(id: u64) -> bool {
 }
 
 /// Test hook: reset every block device but the one whose requester id is `keep`, so none of them
-/// DMAs, faults or interrupts while a confinement test reads the IOMMU's fault records.
-#[cfg(all(test, target_arch = "x86_64"))]
+/// DMAs, faults or interrupts while a confinement test reads the IOMMU's fault records. Also called
+/// by `user::virtual_io_service::start_attacker_direct`, which the system tests' direct escape test
+/// drives.
+#[cfg(target_arch = "x86_64")]
+#[cfg_attr(not(any(test, feature = "system_tests")), allow(dead_code))]
 pub(crate) fn quiesce_block_devices_except(keep: u32) {
     // Bounded at 8 so a discovery bug is a fast loop, not a hang.
     for n in 0..8 {

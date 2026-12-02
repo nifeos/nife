@@ -145,7 +145,7 @@ esac
 pinned="$(cat .cargo-mutants-version)"
 installed="$(cargo mutants --version 2>/dev/null | awk '{print $2}')"
 if [ "$installed" != "$pinned" ]; then
-    echo "==> Installing cargo-mutants $pinned (have: ${installed:-none})"
+    echo "==> Installing cargo-mutants $pinned (have: ${installed:-none})" >&2
     cargo install --locked "cargo-mutants@$pinned"
 fi
 
@@ -209,9 +209,12 @@ set -f
 rc=0
 cargo mutants --workspace -j 2 $bare_excludes "$@" -- -- --test-threads=4 || rc=$?
 set +f
+# Every status line goes to stderr, so stdout carries only what cargo-mutants printed: the
+# mutation gate's plan counts the lines of `--list` as mutants, and one status line there made a
+# diff with no Rust read as one mutant and start a shard that had nothing to test.
 case "$rc" in
-    0) echo "==> mutants: every mutant caught" ;;
-    2|3) echo "==> mutants: survivors found (exit $rc); a report, not a gate. Triage per the note:" ;;
+    0) echo "==> mutants: every mutant caught" >&2 ;;
+    2|3) echo "==> mutants: survivors found (exit $rc); a report, not a gate. Triage per the note:" >&2 ;;
     *) echo "==> mutants: run FAILED (exit $rc): this is a broken run, not a survivor count" >&2
        # Exit 4 is the unmutated tree failing its own tests, and since milestone 277 this script
        # imposes a memory ceiling that could be the cause: an honest test binary that needs more

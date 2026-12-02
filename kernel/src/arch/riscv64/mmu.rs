@@ -131,8 +131,9 @@ struct BootTable([u64; page_tables::ENTRIES]);
 const fn boot_table() -> BootTable {
     // Sv39 gigapage leaf: V R W X A D set.
     const LEAF: u64 = (1 << 0) | (1 << 1) | (1 << 2) | (1 << 3) | (1 << 6) | (1 << 7);
-    // With `XTheadMae` on every leaf names a T-Head memory type (Linux's `_PAGE_PMA_THEAD` and
-    // `_PAGE_IO_THEAD`). Elsewhere bits 63:59 are reserved, and a set one is a page fault.
+    // With `XTheadMae` on every leaf names a T-Head memory type: C, B and SH for memory, SO and SH
+    // for a device, as `page_tables::Sv39Mae` and OpenBSD's riscv64 `pmap.c` set them. Elsewhere
+    // bits 63:59 are reserved, and a set one is a page fault.
     #[cfg(feature = "board_th1520")]
     const MEMORY: u64 = 0b0111 << 60;
     #[cfg(feature = "board_th1520")]

@@ -31,7 +31,7 @@ workspace = true
 # stub every access (milestone 707 (aarch64 registers spelled the way riscv64 and x86_64
 # spell them), §46).
 # `unstable` builds the reboot object, which the kernel serves (decision 1128 step 10).
-moho_abi = { version = "0.1.0-pre.1", git = "https://github.com/nifeos/moho_abi", rev = "44998efbfbc189fc563196a497d6d974260a2f9a", features = ["unstable"] }
+moho_abi = { version = "0.1.0-pre.1", git = "https://github.com/nifeos/moho_abi", rev = "80d3a021c1ed92295ad02a8e6a4eb0b4a145ebad", features = ["unstable"] }
 address_space_identifier = { version = "0.1.0", path = "../crates/address_space_identifier" }
 # The corruption canary's arm/check/disarm serialization (2026-08-15), lifted out of `sched.rs`
 # after its hand-written two-flag protocol raced: the kernel calls the loom-searched gate rather
@@ -183,7 +183,7 @@ designware_mobile_storage = { version = "0.1.0-pre.3", git = "https://github.com
 # Sector 0 of a card: the MBR's partition entries and the scratch range before the first partition
 # (`kernel/src/storage_bench_steps.rs`). It left `designware_mobile_storage` for a crate of its own.
 master_boot_record = { version = "0.1.0", path = "../crates/master_boot_record" }
-device_tree_blob = { version = "0.1.0", git = "https://github.com/partsfoundry/device_tree_blob", rev = "1998af7762d1958f3bac80764f00b21d39e27a59" }
+device_tree_blob = { version = "0.1.0-pre.1", git = "https://github.com/partsfoundry/device_tree_blob", rev = "3b07534e6ad806f769e9a69b7938d7f2f287cda2" }
 pci_configuration_space = { version = "0.1.0", git = "https://github.com/partsfoundry/pci_configuration_space", rev = "4871a75b7af99969cbbe814b90a67ca2f3f46086" }
 # The `e1000e` NIC family's register map, descriptors and ring logic (milestone 494 (a driver for the
 # network card a PC actually has)): the kernel resets the device and programs the rings' bases from
@@ -197,7 +197,7 @@ memory_address_kinds = { version = "0.1.0", git = "https://github.com/partsfound
 # module is its volatile half, the same split as `pci` above. The window, the
 # handoff and the driver's bring-up report are `driver_process_contract`'s.
 extensible_host_controller_interface = { version = "0.1.0-pre.6", git = "https://github.com/partsfoundry/extensible_host_controller_interface", rev = "7a5724b36a327231544eb811b725f866c53ba81a" }
-static_elf = { version = "0.1.0", git = "https://github.com/partsfoundry/static_elf", rev = "3a5d560a529ed1e813c7b3c5c20a0a83ccde1695" }
+static_elf = { version = "0.1.0", git = "https://github.com/partsfoundry/static_elf", rev = "3b31044315460d94b91a9796472a7bba31fd1829" }
 page_frames = { version = "0.1.0", path = "../crates/page_frames" }
 intrusive_queue = { version = "0.1.0", git = "https://github.com/partsfoundry/intrusive_queue", rev = "10d1fa2893c1cab6db3901f79a1ab2bc0029170b" }
 inter_process_communication = { version = "0.1.0", path = "../crates/inter_process_communication" }
@@ -319,6 +319,11 @@ bench = ["dep:coremark", "dep:byte_sink_contract", "dep:primitive_benchmark_cont
 # untouched either way, which is the property that actually mattered: a baseline forced to be
 # re-saved by an unrelated instrument is a tripwire that just lost its history.
 icount = ["bench"]
+# The doorbell bench (milestone 1062 (the device control planes leave the kernel) step 7): the bench
+# boot also times a mediated `NOTIFY` against a direct doorbell on the PCIe disk, as the
+# `virtual_io_*` rows. `script/bench --virtual-io` turns it on and never gates them. See
+# kernel/src/bench/virtual_io_doorbell.rs. Name provisional.
+virtual_io_doorbell = ["bench"]
 # The xHCI port probe (lane maintainer/xenon-usb-no-ports, 2026-10-21): print every root port's
 # `PORTSC` before the firmware handoff, and on a five-second timeline after the USB keyboard
 # driver's scan, as `xhci-probe:` lines. An instrument, off by default and in no gate, for the
