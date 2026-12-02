@@ -10,6 +10,8 @@
 //! Name: provisional (lane maintainer/near-ceiling-splits, 2026-10-12 UTC), for the module and the
 //! file.
 
+use inter_process_communication::address_wait::AddressWaitTable;
+
 use super::*;
 
 /// A synchronous IPC rendezvous point: the two wait queues and the pending-signal count.
@@ -45,35 +47,37 @@ pub(super) type Rendezvous = inter_process_communication::Rendezvous<Thread>;
 /// Name: ratified 2026-10-27 (#2797).
 pub const MAXIMUM_THREADS: usize = 1024;
 
+// Locks that guard struct fields in this file:
+//     T    `IPC_TABLES`
+
 pub(super) struct IpcTables {
     /// The thread table: generational names over page-resident TCBs. See [`Threads`] and
     /// nifeos/record:notes/thread-control-block.md.
-    pub(super) threads: Threads,
+    pub(super) threads: Threads, // [T]
     /// The rendezvous registry: generational name to the physical address of the page the
     /// rendezvous lives at, retyped from a region that stays pinned while it lives.
     pub(super) rendezvous_table:
-        generational_table::Table<RendezvousPageAddress, MAXIMUM_RENDEZVOUS>,
+        generational_table::Table<RendezvousPageAddress, MAXIMUM_RENDEZVOUS>, // [T]
     /// The kernel's current object chunk, where its own endpoints (boot services, tests) are
     /// retyped from. Carved on the first [`create_rendezvous`] and replaced when it fills; a filled
     /// chunk's handle is forgotten, because no path tears a kernel chunk down.
-    pub(super) kernel_ep_region: Option<u64>,
+    pub(super) kernel_ep_region: Option<u64>, // [T]
     /// How many chunks have been carved, so growth is bounded.
-    pub(super) kernel_ep_chunks: usize,
+    pub(super) kernel_ep_chunks: usize, // [T]
     /// The notification registry (§101 (notification objects)): name to the page a
     /// [`NotificationPage`] lives at, retyped from its creator's region.
     pub(super) notification_table:
-        generational_table::Table<NotificationPageAddress, MAXIMUM_NOTIFICATIONS>,
+        generational_table::Table<NotificationPageAddress, MAXIMUM_NOTIFICATIONS>, // [T]
     /// The timer registry (§147 (a timer a userspace service cannot hold)): name to the page a
     /// [`TimerPage`] lives at. The expiry walk iterates it.
-    pub(super) timer_table: generational_table::Table<TimerPageAddress, MAXIMUM_TIMERS>,
+    pub(super) timer_table: generational_table::Table<TimerPageAddress, MAXIMUM_TIMERS>, // [T]
     /// The address wait queues (§269 (how threads share a process) fork 2): threads parked in
     /// `AddressSpace::WAIT`, by `(space, address)`. Under this lock so that the check of the word,
     /// the park, and a waker's take are one order. See `address_wait.rs`.
-    pub(super) address_waits:
-        inter_process_communication::address_wait::AddressWaitTable<Thread, ADDRESS_WAIT_BUCKETS>,
+    pub(super) address_waits: AddressWaitTable<Thread, ADDRESS_WAIT_BUCKETS>, // [T]
     /// The process registry: name to the physical address of a process's page.
     pub(super) processes:
-        generational_table::Table<ProcessPageAddress, { process::MAXIMUM_PROCESSES }>,
+        generational_table::Table<ProcessPageAddress, { process::MAXIMUM_PROCESSES }>, // [T]
 }
 
 /// How many buckets the address wait table hashes into: a wake walks one, four waiters each on average
@@ -87,7 +91,7 @@ pub(crate) const MAXIMUM_RENDEZVOUS: usize = 2048;
 /// kernel's own chunks, which only rises. [`MAXIMUM_RENDEZVOUS`]'s instrument; it reports and does
 /// not gate. The measured peaks are in nifeos/record:notes/ipc-tables-lock-inventory.md.
 ///
-/// Context: updated at the one insert, under `IPC_TABLES`.
+/// Updated at the one insert, under `IPC_TABLES`.
 pub(super) static PEAK_RENDEZVOUS: core::sync::atomic::AtomicUsize =
     core::sync::atomic::AtomicUsize::new(0);
 pub(super) static KERNEL_CHUNK_RENDEZVOUS: core::sync::atomic::AtomicUsize =
@@ -278,7 +282,7 @@ pub(super) static EMPTY_INSTALLED_TABLES: IpcTablesImage = IpcTablesImage(Some(I
     kernel_ep_chunks: 0,
     notification_table: generational_table::Table::new(),
     timer_table: generational_table::Table::new(),
-    address_waits: inter_process_communication::address_wait::AddressWaitTable::new(),
+    address_waits: AddressWaitTable::new(),
     processes: generational_table::Table::new(),
 }));
 

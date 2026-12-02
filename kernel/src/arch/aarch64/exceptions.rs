@@ -507,7 +507,7 @@ pub(crate) fn deliver_or_mask_line(intid: u32) {
 
 /// Service one hardware interrupt.
 ///
-/// Context: interrupt context, interrupts masked by the vector. Records and defers, per §9
+/// Runs in interrupt context, interrupts masked by the vector. Records and defers, per §9
 /// (locking): allocates nothing and takes no lock above rank GIC.
 #[doc(alias = "irq")]
 fn handle_interrupt(frame: &mut TrapFrame) {
