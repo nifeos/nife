@@ -124,6 +124,13 @@ name=not-github
 env -u GH_REPO STUB_LOG="$tmp/log" STUB_LABELS="$tmp/labels" STUB_KIND=pr PATH="$tmp:$PATH" sh "$tmp/co/script/record-ruling" 7 --text Yes. >/dev/null 2>&1
 [ "$?" = 2 ] || { echo "FAIL not-github: want exit 2" >&2; fail=1; }
 lacks log addComment
+git -C "$tmp/co" remote set-url origin git@github.com:acme/widgets.git
+mv "$tmp/co/helpers/queue_conflicts.py" "$tmp/co/helpers/queue_conflicts.off"
+: >"$tmp/log"
+name=no-helper
+env -u GH_REPO STUB_LOG="$tmp/log" STUB_LABELS="$tmp/labels" STUB_KIND=pr PATH="$tmp:$PATH" sh "$tmp/co/script/record-ruling" 7 --text Yes. >/dev/null 2>&1
+[ "$?" = 2 ] || { echo "FAIL no-helper: want exit 2" >&2; fail=1; }
+lacks log addComment
 git -C "$tmp/co" remote remove origin
 : >"$tmp/log"
 name=no-repo

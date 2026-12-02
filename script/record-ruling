@@ -104,7 +104,7 @@ case "$repo" in
 *) repo="" ;;
 esac
 if [ -z "$repo" ]; then
-	echo "record-ruling: cannot tell the repository; pass --repo <owner/repo> or set GH_REPO." >&2
+	echo "record-ruling: cannot tell the repository (the origin URL needs python3 and helpers/queue_conflicts.py); pass --repo <owner/repo> or set GH_REPO." >&2
 	exit 2
 fi
 

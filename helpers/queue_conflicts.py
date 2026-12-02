@@ -16,7 +16,8 @@ Three commands, all reached through `script/queue-conflicts`:
 - `shared`: given the scope files of a planned set of lanes, list every path two lanes would both
   write. Exit 1 when there is one. This is the launch check of briefs/run-a-milestone-wide.md.
 - `repository`: print `owner/repo` of this checkout (`GH_REPO`, else the URL of `--remote`, default
-  origin, read from `--repo-dir`); exit 2 when none names a GitHub repository. helpers/arm.sh uses it.
+  origin, read from `--repo-dir`); exit 2 when none names a GitHub repository. helpers/arm.sh and
+  script/record-ruling use it.
 
 **It touches nothing of the caller's.** The merges happen in a scratch bare repository that borrows
 the caller's objects through `objects/info/alternates`. Nothing is written to a worktree, a branch
@@ -49,8 +50,8 @@ REMOTE_URL_RE = re.compile(r"^(?:git@github\.com:|ssh://git@github\.com/|https?:
 def parse_remote_url(url):
     """`owner/repo` of a GitHub remote URL (scp-style ssh, ssh://, http(s) with or without a user), else None.
 
-    helpers/arm.sh asks this function (`queue_conflicts.py repository`) instead of keeping a second
-    parser, so the two read a remote URL the same way.
+    helpers/arm.sh and script/record-ruling ask this function (`queue_conflicts.py repository`)
+    instead of keeping a second parser, so they read a remote URL the same way.
     """
     m = REMOTE_URL_RE.match((url or "").strip())
     return m.group(1) if m else None
