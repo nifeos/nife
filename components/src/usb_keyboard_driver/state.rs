@@ -50,7 +50,7 @@ pub(super) const NANOSECONDS_PER_MILLISECOND: u64 = 1_000_000;
 
 /// **How long to wait for a control transfer's status stage** after ringing its doorbell. The
 /// controller crate has no bound for a transfer; this is USB 2.0's for a standard request (section
-/// 9.2.6.4, five seconds), and OpenBSD's default for any transfer (`USBD_DEFAULT_TIMEOUT`,
+/// 9.2.6.1, five seconds), and OpenBSD's default for any transfer (`USBD_DEFAULT_TIMEOUT`,
 /// `sys/dev/usb/usbdi.h`).
 pub(super) const CONTROL_TRANSFER_TIMEOUT_MILLISECONDS: u64 = 5000;
 
@@ -68,7 +68,7 @@ pub(super) const HUB_PORT_TIMED_OUT: u32 = 21;
 
 /// **How long to wait for the controller to leave the halted state** after setting
 /// [`registers::COMMAND_RUN`]. The specification sets no bound, the controller crate has none,
-/// and OpenBSD's `xhci_init` (`sys/dev/usb/xhci.c`) sets the bit without waiting. This waits because
+/// and OpenBSD's `xhci_config` (`sys/dev/usb/xhci.c`) sets the bit without waiting. This waits because
 /// a controller that never runs is then refused by name rather than by the first command's silence;
 /// it takes the bound on the opposite transition, [`HALT_TIMEOUT_MILLISECONDS`].
 pub(super) const RUN_TIMEOUT_MILLISECONDS: u64 = HALT_TIMEOUT_MILLISECONDS;

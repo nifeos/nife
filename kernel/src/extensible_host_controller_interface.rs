@@ -59,7 +59,7 @@ pub(crate) struct Found {
 /// How many polls of the legacy semaphore before the firmware is declared to have kept the
 /// controller. Roughly five seconds on hardware, where each MMIO read is around a microsecond; the
 /// xHCI specification gives the BIOS no deadline, and OpenBSD's `xhci_pci_takecontroller`
-/// (`sys/dev/pci/xhci_pci.c`) waits five seconds.
+/// (`sys/dev/pci/xhci_pci.c`) waits five seconds and then takes it anyway, as this does.
 const FIRMWARE_SPIN_BOUND: u32 = 5_000_000;
 
 /// **Find, take, window and confine the machine's xHCI controller.**
