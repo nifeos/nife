@@ -10,10 +10,10 @@ by `.github/workflows/architect-label.yml`.
 
 This module is a predicate: it reads a unified diff (as `git diff --unified=1000000 base head`
 produces, so every file's diff is one hunk holding the WHOLE file, changed lines marked) and reports
-which of six rules fired, and where. With a diff on stdin it never talks to GitHub and runs `git`
-only for `--base-rev`; that split is what makes `--selftest` below run against literal fixture
-strings, no repository and no subprocess required, cheap enough for `script/lint-fleet` to run on
-every invocation. `--against MAIN HEAD` makes the diffs itself, one from each merge base, and is
+which of six rules fired, and where. With a diff on stdin it never talks to GitHub; `--against` and
+`--base-rev` run `git`, and rule 3 may fetch a crate from the network. `--selftest` below runs
+against literal fixture strings plus a small temporary git repository, with no network, cheap
+enough for `script/lint-fleet` to run on every invocation. `--against MAIN HEAD` makes the diffs itself, one from each merge base, and is
 what the workflow and the merge drain call.
 
     python3 helpers/architect-label-rules.py --selftest        # fixtures; script/lint-fleet runs this
@@ -772,8 +772,8 @@ class KnownDeps:
 def known_deps_from_git(rev):
     """KnownDeps for every Cargo.toml / Cargo.lock at `rev` (vendored ones included).
 
-    The one place this tool runs `git`, and only when the caller names a base with --base-rev;
-    the selftest builds KnownDeps from literal strings instead.
+    Runs `git` when the caller names a base (--base-rev or --against); the selftest builds
+    KnownDeps from literal strings instead.
     """
     names = subprocess.run(['git', 'ls-tree', '-r', '--name-only', rev], check=True,
                            capture_output=True, text=True).stdout.splitlines()
@@ -2993,7 +2993,7 @@ def selftest():
 
 USAGE = (
     "usage: python3 helpers/architect-label-rules.py [--selftest]\n"
-    "  --selftest   run the fixtures above; no stdin, no git, no repository\n"
+    "  --selftest   run the fixtures above; no stdin, no network\n"
     "  --base-rev REV   with a diff on stdin: rule 2 skips a dependency REV already has\n"
     "  --against MAIN HEAD [--ruled N:REV]...   diff HEAD from every merge base with MAIN itself\n"
     "               (no stdin), print what every base yields less what the ruled pull request N\n"
