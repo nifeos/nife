@@ -223,7 +223,7 @@ fn enable_identity(intid: u32, hart: Option<usize>) {
     crate::drivers::aplic::arm(intid, index, intid);
 }
 
-/// **Take this hart's pending external interrupts** and wake their drivers: the S_EXTERNAL arm of
+/// **Take this hart's pending external interrupts** and wake their drivers: the `S_EXTERNAL` arm of
 /// the trap body, out of line so the hot section carries one call for either controller.
 ///
 /// Under the PLIC, one claim on this hart's context, held until the driver's completion. Under the

@@ -21,8 +21,8 @@ fn qemu_aia() -> AdvancedInterruptArchitecture {
 }
 
 /// **The supervisor files, not the machine ones.** QEMU puts the machine-level IMSIC at
-/// 0x2400_0000 and the supervisor-level one at 0x2800_0000; a lookup by `compatible` alone finds
-/// whichever comes first in the tree.
+/// `0x2400_0000` and the supervisor-level one at `0x2800_0000`; a lookup by `compatible` alone
+/// finds whichever comes first in the tree.
 #[test]
 fn the_supervisor_interrupt_files_are_found() {
     let files = qemu_aia().interrupt_files;
@@ -60,7 +60,7 @@ fn each_harts_message_goes_to_its_own_page() {
 }
 
 /// **The supervisor APLIC is the one that feeds the supervisor files**: QEMU's root (machine)
-/// domain at 0x0c00_0000 delegates every source to the child at 0x0d00_0000.
+/// domain at `0x0c00_0000` delegates every source to the child at `0x0d00_0000`.
 #[test]
 fn the_supervisor_aplic_is_the_child_domain() {
     let aplic = qemu_aia()
