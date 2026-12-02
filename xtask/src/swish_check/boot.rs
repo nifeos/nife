@@ -1,4 +1,4 @@
-//! **One leg, booted and typed at**: the per-architecture leg, the USB keyboard boot, and
+//! **One leg, booted and typed at**: the per-architecture leg, and
 //! `swish_check_boot`, which boots the system and types every script.
 //!
 //! Cut out of `swish_check.rs` unchanged by milestone 847 (the swish-check harness is split
@@ -12,10 +12,6 @@ use std::sync::{Arc, Mutex};
 use std::time::{Duration, Instant};
 
 use super::*;
-
-mod usb_keyboard;
-
-use usb_keyboard::{USB_HUB_CHAINS, usb_keyboard_boot};
 
 /// One architecture's leg of [`swish_check`]: `aarch64`, `riscv64` or `x86_64`. Returns true
 /// when every boot of the leg passed.
@@ -87,7 +83,7 @@ pub(super) fn transcript_tail(transcript: &str, chars: usize) -> String {
 /// **Poll `done` every 100 ms until it holds or `seconds` pass**, and say which. Every wait in this
 /// file is one of these, because a boot that hangs is exactly the failure the gate is for, and a
 /// gate that hangs with it reports nothing.
-fn wait_until(seconds: u64, mut done: impl FnMut() -> bool) -> bool {
+pub(super) fn wait_until(seconds: u64, mut done: impl FnMut() -> bool) -> bool {
     let deadline = Instant::now() + Duration::from_secs(seconds);
     while Instant::now() < deadline {
         if done() {
@@ -101,7 +97,7 @@ fn wait_until(seconds: u64, mut done: impl FnMut() -> bool) -> bool {
 /// A reader thread over the runner's stdout that keeps one transcript, with the line editor's
 /// carriage returns dropped. The USB keyboard boot reads it whole; [`Console::read`] is the
 /// swish-check boot's, which also takes the gauges out.
-fn read_console_plain(
+pub(super) fn read_console_plain(
     mut stdout: std::process::ChildStdout,
 ) -> (Arc<Mutex<String>>, std::thread::JoinHandle<()>) {
     let seen = Arc::new(Mutex::new(String::new()));
@@ -128,7 +124,7 @@ fn read_console_plain(
 /// The runner directly rather than through `cargo run`, so the process this owns **is** QEMU (the
 /// runner script `exec`s it). A `cargo run` in between would leave the emulator alive when the kill
 /// lands on cargo, which is the leak CLAUDE.md's QEMU rule exists about.
-fn leg_runner(arch: &str, kvm: bool, uefi_timeout_seconds: u64) -> Command {
+pub(super) fn leg_runner(arch: &str, kvm: bool, uefi_timeout_seconds: u64) -> Command {
     let riscv64 = arch == "riscv64";
     if arch == "x86_64" {
         // OVMF, one core (the runner's default; the tour is where the second core is gated). The

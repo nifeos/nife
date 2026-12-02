@@ -3,6 +3,9 @@
 //!
 //! Name: provisional, minted 2026-12-02 (UTC) by milestone/1209-usb-hubs.
 
+use std::sync::{Arc, Mutex};
+use std::time::Duration;
+
 use super::*;
 
 /// The boot line the kernel prints when the USB keyboard driver configured a keyboard. Spelled
