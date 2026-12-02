@@ -1611,30 +1611,34 @@ fn the_oracle_accepts_a_process_retyped_from_the_callers_own_region() {
         assert_eq!(c.judge_fills(A, &call, &after), (Some(same), false));
     }
 
-    // A process whose page lies in another region than the one the call invoked.
-    let foreign_space = retype_into_kernel_object(r2, ADDRESS_SPACE, 0, 0);
-    let before = own_snapshot();
-    let foreign_floor = slot_index(foreign_space) + 4;
-    let foreign = retype_into_kernel_object(r2, PROCESS, foreign_space, foreign_floor);
-    let after = own_snapshot();
-    let call = retype_call(r, PROCESS, foreign_space, foreign_floor, foreign);
-    {
-        let mut c = CONDUCTOR.lock();
-        reach(&mut c, &before);
-        let (_, process, rights) =
-            after[slot_index(foreign) as usize].expect("the process was not filed");
-        assert!(
-            !c.justify_fill(A, &call, &after, process, rights),
-            "a process whose page lies outside the invoked region was accepted"
-        );
-        c.fuzzers[A].table = [None; SLOTS];
-    }
+    oracle_refuses_a_process_from_another_region(r, r2);
 
     for (key, _, _) in own_snapshot().into_iter().flatten() {
         let _ = delete_current_capability(key);
     }
     sched::reclaim_region(region).expect("reclaim the first region");
     sched::reclaim_region(other).expect("reclaim the second region");
+}
+
+/// The last step of the test above: a process retyped from region `r2` is refused when the call
+/// it is judged against invoked region `r`, since its page lies outside the invoked region.
+fn oracle_refuses_a_process_from_another_region(r: u64, r2: u64) {
+    use moho_abi::object_type::{ADDRESS_SPACE, PROCESS};
+    let foreign_space = retype_into_kernel_object(r2, ADDRESS_SPACE, 0, 0);
+    let before = own_snapshot();
+    let foreign_floor = slot_index(foreign_space) + 4;
+    let foreign = retype_into_kernel_object(r2, PROCESS, foreign_space, foreign_floor);
+    let after = own_snapshot();
+    let call = retype_call(r, PROCESS, foreign_space, foreign_floor, foreign);
+    let mut c = CONDUCTOR.lock();
+    c.fuzzers[A].table = before;
+    let (_, process, rights) =
+        after[slot_index(foreign) as usize].expect("the process was not filed");
+    assert!(
+        !c.justify_fill(A, &call, &after, process, rights),
+        "a process whose page lies outside the invoked region was accepted"
+    );
+    c.fuzzers[A].table = [None; SLOTS];
 }
 
 /// **A confined fuzzer's random system calls never move its reach outside its endowment** (milestone
