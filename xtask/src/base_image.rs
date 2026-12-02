@@ -57,7 +57,7 @@ const DEFINITION: &str = "packages/base-image.toml";
 const CATALOG: &str = "catalog";
 
 /// The package whose programs a test image adds: `fixtures`, the test programs every archive
-/// build packs. Its definition names its crate rather than 79 programs, so `--test` takes the
+/// build packs. Its definition names its crate rather than its programs, so `--test` takes the
 /// `[[bin]]` blocks `fixtures/Cargo.toml` declares (milestone 909).
 const TEST_PACKAGE: &str = "fixtures";
 
@@ -345,8 +345,9 @@ fn run(arguments: &Arguments) -> bool {
 ///
 /// `--test` adds the packages only the composed test image carries: `fixtures` (with
 /// `std_exerciser`), whose programs the boot self-test and the shell's check run, and `demos`, which
-/// owns a program the check types at. No release image carries either. A builder that composes with `--test` asks for the same set here; the
-/// two flags are one decision, which is why [`with_test_programs`] is their one reader.
+/// owns a program the check types at. No release image carries either. A builder that composes
+/// with `--test` asks for the same set here; the two flags are one decision, which is why
+/// [`with_test_programs`] is their one reader.
 pub(crate) fn base_packages() -> bool {
     let (arch, test) = match parse_base_packages_arguments(std::env::args().skip(2).collect()) {
         Ok(arguments) => arguments,
@@ -500,7 +501,7 @@ fn parse_definition(text: &str) -> Result<Definition, String> {
 /// last.
 ///
 /// `test` adds the `fixtures` package's programs, which no definition lists: the package names its
-/// crate and the manifest names its 79 programs, so they are read from `fixtures/Cargo.toml` by
+/// crate and the manifest names its programs, so they are read from `fixtures/Cargo.toml` by
 /// the same reader every archive build uses ([`crate::archive::fixture_programs`]).
 fn program_owners(root: &Path, test: bool) -> Result<BTreeMap<String, String>, String> {
     let dir = root.join("packages");
@@ -1295,7 +1296,10 @@ fn build_kernel(arch: &str, out: &Path) -> Option<PathBuf> {
         crate::uefi::strip_kernel(&built, &kernel)?;
         return Some(kernel);
     }
-    if let Err(e) = std::fs::copy(&built, &kernel) {
+    // Written as new bytes rather than `fs::copy`, which keeps the source's modification time on
+    // some hosts: `swish-check --composed` refuses a kernel older than the archive beside it, and
+    // a kernel the compose did not relink would otherwise carry its old link time.
+    if let Err(e) = std::fs::read(&built).and_then(|bytes| std::fs::write(&kernel, bytes)) {
         eprintln!(
             "base-image ({arch}): could not copy {} to {}: {e}",
             built.display(),
@@ -1851,7 +1855,7 @@ programs = ["progenitor", "swish", "jig"]
     /// A directory laid out as `base-image x86_64` leaves it, with a boot file of `efi_bytes`.
     /// The kernel and archive are small text files: the script's `.debug_` probe finds nothing in
     /// bytes `llvm-objdump` cannot read, which leaves the size as the only thing under test.
-    fn composed_directory(name: &str, efi_bytes: u64) -> PathBuf {
+    fn size_check_directory(name: &str, efi_bytes: u64) -> PathBuf {
         let dir = std::env::temp_dir().join(format!("nife-{name}-{}", std::process::id()));
         let boot = dir.join("esp/EFI/BOOT");
         std::fs::create_dir_all(&boot).unwrap();
@@ -1877,12 +1881,12 @@ programs = ["progenitor", "swish", "jig"]
 
     #[test]
     fn the_composed_boot_file_is_held_to_the_size_check() {
-        let small = composed_directory("composed-small", 1 << 20);
+        let small = size_check_directory("composed-small", 1 << 20);
         let (passed, text) = size_check(&small);
         assert!(passed, "a 1 MiB boot file passes: {text}");
         assert!(text.contains("boot-file-size-check: PASS"), "{text}");
 
-        let large = composed_directory("composed-large", 17 << 20);
+        let large = size_check_directory("composed-large", 17 << 20);
         let (passed, text) = size_check(&large);
         assert!(!passed, "a 17 MiB boot file is over the budget: {text}");
         assert!(text.contains("over the"), "{text}");

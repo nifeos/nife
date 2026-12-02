@@ -202,8 +202,8 @@ pub(crate) fn package_named(name: &str, arch: &str, version: &str) -> bool {
 ///
 /// [`package_named`] takes the list from the definition's `programs` line. `fixtures` is the one
 /// package whose definition names a crate and no programs, because its membership is its
-/// manifest's `[[bin]]` blocks (and `std_exerciser`) and no release image carries them; `cargo xtask base-image
-/// --test` passes that list here (milestone 909 (basalt composes the bootable image from its
+/// manifest's `[[bin]]` blocks (and `std_exerciser`) and no release image carries them; `cargo
+/// xtask base-image --test` passes that list here (milestone 909 (basalt composes the bootable image from its
 /// packages)).
 pub(crate) fn package_members(name: &str, arch: &str, version: &str, programs: &[String]) -> bool {
     let root = workspace_root();
@@ -592,10 +592,11 @@ pub(crate) fn image_catalog(architecture: &str) -> Result<String, String> {
     // a catalog that does not fit. So a catalog that outgrows the page fails here, at the build,
     // naming the size, rather than as a `jig` that will not spawn. Strictly less than a page,
     // because the zero byte after the text is where it ends.
-    if catalog.len() >= 4096 {
+    if catalog.len() >= crate::composed_catalog::CATALOG_PAGE_BYTES {
         return Err(format!(
-            "the {architecture} catalog is {} bytes, and jig is handed it in one 4096-byte page",
-            catalog.len()
+            "the {architecture} catalog is {} bytes, and jig is handed it in one {}-byte page",
+            catalog.len(),
+            crate::composed_catalog::CATALOG_PAGE_BYTES
         ));
     }
     Ok(catalog)

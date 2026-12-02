@@ -46,11 +46,12 @@ pub(crate) fn test_recipe_catalog(arch: &str) -> Result<String, String> {
     crate::package::image_catalog(arch)
 }
 
-/// **Add the test recipes' catalog lines to a composed catalog, once each.** A line already
-/// there, word for word, is not added again, so composing from a directory an earlier `--test`
-/// run already wrote recipe lines into (`--from target/packages`) gives the same catalog every
-/// time; a stem already there under another digest is refused, because the catalog would then
-/// vouch for two builds of one package.
+/// **Add the test recipes' catalog lines to a composed catalog, once each.** A guard: the
+/// composed catalog holds only the lines of the packages the image used, and no recipe today
+/// shares a stem with a base package, so neither branch below is reached by any current tree. It
+/// keeps the catalog well formed if one ever does: a line already there, word for word, is not
+/// added again, and a stem already there under another digest is refused, because the catalog
+/// would then vouch for two builds of one package.
 ///
 /// Name: provisional, minted 2026-12-02 (UTC) by milestone/909-swish-check-on-composed-image.
 pub(crate) fn add_recipe_lines(catalog: &mut String, recipes: &str) -> Result<(), String> {
@@ -79,7 +80,7 @@ pub(crate) fn add_recipe_lines(catalog: &mut String, recipes: &str) -> Result<()
 /// **The size bound on a composed catalog**: `jig` is handed the catalog in one 4096-byte page,
 /// with a zero byte after the text, so the text must be strictly shorter than the page. Checked on
 /// every composed catalog, release or test, because the image that ships is the one it guards.
-const CATALOG_PAGE_BYTES: usize = 4096;
+pub(crate) const CATALOG_PAGE_BYTES: usize = 4096;
 
 /// **Refuse a composed catalog that does not fit the page `jig` is handed**
 /// ([`CATALOG_PAGE_BYTES`]), naming its size, rather than build an image whose `jig` will not
