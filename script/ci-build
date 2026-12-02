@@ -259,6 +259,7 @@ TABLE
 #                       and, as `--composed`, the last step of `base-image`.
 #   stack-frame-check   builds the kernel test binary twice; `-Z emit-stack-sizes` changes the
 #                       build, so the artifacts the `test` check just made cannot be reused.
+#                       `script/lint` runs it too, outside CI, so a lane meets it before pushing.
 #   stack-depth-check   the same build as the row above, sharing its artifacts.
 #   supply-chain        advisories and licences are a property of the dependency graph on the day
 #                       it is audited, not of the diff; `cargo-deny` also wants the network.
