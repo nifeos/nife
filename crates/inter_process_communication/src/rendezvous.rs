@@ -18,25 +18,17 @@ use super::*;
 /// # use intrusive_queue::{Link, Node, Unqueued};
 /// # use inter_process_communication::{Rendezvous, ReceiveVerdict, SendVerdict};
 /// # struct ThreadControlBlock { link: Link<ThreadControlBlock> }
-/// # // SAFETY: `link` projects to the `link` field by `&raw mut`, forms no reference and does
-/// # // nothing else, which is the whole of the `Node` contract.
-/// # unsafe impl Node for ThreadControlBlock {
-/// #     unsafe fn link(this: NonNull<Self>) -> NonNull<Link<Self>> {
-/// #         // SAFETY: `this` is a live node (the caller's promise), and a field of a non-null
-/// #         // pointer to a live value is non-null.
-/// #         unsafe { NonNull::new_unchecked(&raw mut (*this.as_ptr()).link) }
-/// #     }
-/// # }
+/// # // SAFETY: `link` projects to the `link` field by `&raw mut` and does nothing else.
+/// # unsafe impl Node for ThreadControlBlock { unsafe fn link(t: NonNull<Self>) -> NonNull<Link<Self>> {
+/// #     // SAFETY: `t` is live (the caller's promise), so the address of its field is non-null.
+/// #     unsafe { NonNull::new_unchecked(&raw mut (*t.as_ptr()).link) }
+/// # } }
 /// let mut server = ThreadControlBlock { link: Link::new() }; // declared first, so they outlive `ep`
 /// let mut client = ThreadControlBlock { link: Link::new() };
 /// let mut ep: Rendezvous<ThreadControlBlock> = Rendezvous::new();
-/// // SAFETY: both are live locals declared before `ep`, on no queue, each minted once, from
-/// // `&raw mut` on the local and not from a reference (the token's provenance clause).
+/// // SAFETY: live locals declared before `ep`, on no queue, each minted once from its own place.
 /// let (server_token, client_token) = unsafe {
-///     (
-///         Unqueued::new(NonNull::new_unchecked(&raw mut server)),
-///         Unqueued::new(NonNull::new_unchecked(&raw mut client)),
-///     )
+///     (Unqueued::new(NonNull::new_unchecked(&raw mut server)), Unqueued::new(NonNull::new_unchecked(&raw mut client)))
 /// };
 /// // A receive with nobody sending queues, giving up its token; the caller blocks it.
 /// assert_eq!(ep.receive(server_token), ReceiveVerdict::Blocked);
@@ -428,15 +420,11 @@ impl<T: Node> Rendezvous<T> {
     /// # use intrusive_queue::{Link, Node, Unqueued};
     /// # use inter_process_communication::{Rendezvous, ReceiveVerdict};
     /// # struct ThreadControlBlock { link: Link<ThreadControlBlock> }
-    /// # // SAFETY: `link` projects to the `link` field by `&raw mut`, forms no reference and does
-    /// # // nothing else, which is the whole of the `Node` contract.
-    /// # unsafe impl Node for ThreadControlBlock {
-    /// #     unsafe fn link(this: NonNull<Self>) -> NonNull<Link<Self>> {
-    /// #         // SAFETY: `this` is a live node (the caller's promise), and a field of a
-    /// #         // non-null pointer to a live value is non-null.
-    /// #         unsafe { NonNull::new_unchecked(&raw mut (*this.as_ptr()).link) }
-    /// #     }
-    /// # }
+    /// # // SAFETY: `link` projects to the `link` field by `&raw mut` and does nothing else.
+    /// # unsafe impl Node for ThreadControlBlock { unsafe fn link(t: NonNull<Self>) -> NonNull<Link<Self>> {
+    /// #     // SAFETY: `t` is live (the caller's promise), so the address of its field is non-null.
+    /// #     unsafe { NonNull::new_unchecked(&raw mut (*t.as_ptr()).link) }
+    /// # } }
     /// let mut driver = ThreadControlBlock { link: Link::new() };
     /// let mut ep: Rendezvous<ThreadControlBlock> = Rendezvous::new();
     ///

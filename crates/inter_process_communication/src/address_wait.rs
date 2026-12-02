@@ -15,16 +15,13 @@
 //! use inter_process_communication::address_wait::{AddressWaitTable, Key};
 //!
 //! struct Thread { link: Link<Thread>, key: Key }
-//! // SAFETY: `link` projects to the `link` field by `&raw mut`, forms no reference and does
-//! // nothing else, which is the whole of the `Node` contract.
+//! // SAFETY: `link` projects to the `link` field by `&raw mut` and does nothing else.
 //! unsafe impl Node for Thread {
 //!     unsafe fn link(this: NonNull<Self>) -> NonNull<Link<Self>> {
-//!         // SAFETY: `this` is a live `Thread` (the caller's promise), and a field of a
-//!         // non-null pointer to a live value is non-null.
+//!         // SAFETY: `this` is live (the caller's promise), so its field's address is non-null.
 //!         unsafe { NonNull::new_unchecked(&raw mut (*this.as_ptr()).link) }
 //!     }
 //! }
-//!
 //! let word = Key { address_space: 7, virtual_address: 0x1000 };
 //! let mut a = Thread { link: Link::new(), key: word };
 //! // The token's pointer comes from the place itself, and `a` is not named again.

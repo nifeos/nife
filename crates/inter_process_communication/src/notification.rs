@@ -23,18 +23,12 @@ use intrusive_queue::{Node, Queue, Unqueued};
 /// use core::ptr::NonNull;
 /// use intrusive_queue::{Link, Node, Unqueued};
 /// use inter_process_communication::notification::{Notification, SignalVerdict, WaitVerdict};
-/// # struct ThreadControlBlock {
-/// #     link: Link<ThreadControlBlock>,
-/// # }
-/// # // SAFETY: `link` projects to the `link` field by `&raw mut`, forms no reference and does
-/// # // nothing else, which is the whole of the `Node` contract.
-/// # unsafe impl Node for ThreadControlBlock {
-/// #     unsafe fn link(this: NonNull<Self>) -> NonNull<Link<Self>> {
-/// #         // SAFETY: `this` is a live node (the caller's promise), and a field of a non-null
-/// #         // pointer to a live value is non-null.
-/// #         unsafe { NonNull::new_unchecked(&raw mut (*this.as_ptr()).link) }
-/// #     }
-/// # }
+/// # struct ThreadControlBlock { link: Link<ThreadControlBlock> }
+/// # // SAFETY: `link` projects to the `link` field by `&raw mut` and does nothing else.
+/// # unsafe impl Node for ThreadControlBlock { unsafe fn link(t: NonNull<Self>) -> NonNull<Link<Self>> {
+/// #     // SAFETY: `t` is live (the caller's promise), so the address of its field is non-null.
+/// #     unsafe { NonNull::new_unchecked(&raw mut (*t.as_ptr()).link) }
+/// # } }
 /// let mut waiter = ThreadControlBlock { link: Link::new() };
 /// let waiter = NonNull::new(&raw mut waiter).unwrap();
 /// let mut n: Notification<ThreadControlBlock> = Notification::new();
