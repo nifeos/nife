@@ -10,15 +10,12 @@ Expected to fail: "a corpse waited for the other to be reaped".
 diff --git a/kernel/src/sched/process.rs b/kernel/src/sched/process.rs
 --- a/kernel/src/sched/process.rs
 +++ b/kernel/src/sched/process.rs
-@@ -509,10 +509,7 @@ pub(super) fn reap_region(sched: &mut IpcTables, base: u64, end_: u64) {
-             .threads
-             .iter_mut()
-             .find(|t| {
--                matches!(
--                    t.handshake.state,
--                    State::Embryo | State::Dead | State::Finished
--                ) && !t.handshake.on_cpu
-+                matches!(t.handshake.state, State::Embryo) && !t.handshake.on_cpu
+@@ -514,7 +514,7 @@ pub(super) fn reap_region(sched: &mut IpcTables, base: u64, end_: u64) {
+                     && !t.handshake.on_cpu
                      && !t.being_reaped
+                     && !doomed(crate::arch::mmu::virt_to_phys(&raw const **t as u64));
+-                (corpse || t.handshake.state == State::Embryo)
++                ((corpse && false) || t.handshake.state == State::Embryo)
                      && t.process
                          .and_then(|pid| processes.get(process_entry(pid)))
+                         .is_some_and(|entry| doomed(entry.address()))

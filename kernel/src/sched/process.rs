@@ -478,11 +478,12 @@ pub fn destroy(pid: ProcessId) -> Result<(), moho_abi::Error> {
 }
 
 /// **Tear down every process whose page lies in `[base, end)`**, a region being destroyed. Each is
-/// ended; a member that cannot run again is detached (its own table and no space again, so it can
-/// neither start into a page that is gone nor reach it); a running member refuses this pass, ended
-/// and killed ([`member_outside`]), and the owner's retry finds it gone. A process with no member left loses its name, and its
-/// space falls to the registry sweep that follows ([`forget_empty`] does the forgetting, once this
-/// region's own threads are gone). Caller holds `IPC_TABLES`.
+/// ended; an embryo member, and a corpse outside the region, is detached (its own table and no space
+/// again, so it can neither start into a page that is gone nor reach it); a running member refuses
+/// this pass, ended and killed ([`member_outside`]), and the owner's retry finds it gone. A process
+/// with no member left loses its name, and its space falls to the registry sweep that follows
+/// ([`forget_empty`] does the forgetting, once this region's own threads are gone). Caller holds
+/// `IPC_TABLES`.
 pub(super) fn reap_region(sched: &mut IpcTables, base: u64, end_: u64) {
     let doomed = |phys: u64| base <= phys && phys < end_;
     // End each one still live. `end` marks it ended, so each is found once.
@@ -500,20 +501,20 @@ pub(super) fn reap_region(sched: &mut IpcTables, base: u64, end_: u64) {
             [moho_abi::fault::EVENT_EXIT, 0, 0],
         );
     }
-    // Detach each member of a doomed process that is an embryo or a corpse off its core. `leave`
-    // clears its `process`, so each is found once. A corpse must not hold the region: it waits for
-    // its own region's reclaim, and two regions could hold each other's.
+    // Detach each member of a doomed process that is an embryo, or a corpse outside and off its
+    // core. `leave` clears its `process`, so each is found once. An outside corpse must not hold the
+    // region: it waits for its own region's reclaim, and two regions could hold each other's.
     loop {
         let processes = &sched.processes;
         let detachable = sched
             .threads
             .iter_mut()
             .find(|t| {
-                matches!(
-                    t.handshake.state,
-                    State::Embryo | State::Dead | State::Finished
-                ) && !t.handshake.on_cpu
+                let corpse = matches!(t.handshake.state, State::Dead | State::Finished)
+                    && !t.handshake.on_cpu
                     && !t.being_reaped
+                    && !doomed(crate::arch::mmu::virt_to_phys(&raw const **t as u64));
+                (corpse || t.handshake.state == State::Embryo)
                     && t.process
                         .and_then(|pid| processes.get(process_entry(pid)))
                         .is_some_and(|entry| doomed(entry.address()))
