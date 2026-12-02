@@ -2,12 +2,13 @@
 //!
 //! The driver half of the net server (milestone 30 (the network stack as a confined component),
 //! piece 3): it brings the NIC up through the confined `VirtualIo` capability or, on a direct
-//! grant, its own registers (milestone 1202), manages the receive and transmit rings, and moves
-//! Ethernet frames across them for `net_stack`'s `Nic`, which presents smoltcp's `phy::Device` over
-//! this NIC and the `e1000e` one. smoltcp does the TCP/IP. Everything the device DMAs stays inside
-//! the one page the spawn service maps, which the kernel's validator (mediated) or the IOMMU
-//! (direct) confines as it does the disk's; so the MTU is small (`MTU`), and full 1514-byte buffers cannot
-//! be posted: a recorded caveat, not a bug (nifeos/record:notes/net.md, nifeos/record:notes/net/the-driver-and-dhcp.md).
+//! grant, its own registers (milestone 1202 (direct transports for the other four virtio drivers)),
+//! manages the receive and transmit rings, and moves Ethernet frames across them for `net_stack`'s
+//! `Nic`, which presents smoltcp's `phy::Device` over this NIC and the `e1000e` one. smoltcp does
+//! the TCP/IP. Everything the device DMAs stays inside the one page the spawn service maps, which
+//! the kernel's validator (mediated) or the IOMMU (direct) confines as it does the disk's; so the
+//! MTU is small (`MTU`), and full 1514-byte buffers cannot be posted: a recorded caveat, not a bug
+//! (nifeos/record:notes/net.md, nifeos/record:notes/net/the-driver-and-dhcp.md).
 //!
 //! Reuse: write, under §46 (thin primitives or whole subsystems). Ruled by calef on 2026-10-24
 //! (UTC), option D, on milestone 784 (reuse what the tree wrote)'s items (c1) to (c4).

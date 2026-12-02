@@ -12,9 +12,9 @@
 #![cfg_attr(not(test), no_std)]
 
 pub mod clock;
-pub mod device_hand_off;
 pub mod designware_ethernet;
 pub mod designware_mobile_storage;
+pub mod device_hand_off;
 pub mod e1000e;
 pub mod entropy;
 pub mod extensible_host_controller_interface;

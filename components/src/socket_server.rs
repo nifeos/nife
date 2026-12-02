@@ -60,9 +60,10 @@ user_mode_runtime::program_entry!(start);
 /// every outbound-only test uses) refuses every `LISTEN` and every `BIND_UDP`. The client half
 /// ignores it.
 fn start(arg0: u64, arg1: u64, arg2: u64) -> ! {
-    // A direct grant's three words are its handoff (milestone 1202), so the virtio-net server's
-    // role, 0, travels in it, and its port grant rides as the first role argument of the device
-    // handoff record. Every other role, and a mediated grant, lists no register window.
+    // A direct grant's three words are its handoff (milestone 1202 (direct transports for the other
+    // four virtio drivers)), so the virtio-net server's role, 0, travels in it, and its port grant
+    // rides as the first role argument of the device handoff record. Every other role, and a
+    // mediated grant, lists no register window.
     let (role, direct_memory_access_phys, a2) =
         match components::virtual_io_direct_transport::take([arg0, arg1, arg2], |_| {
             VIRTUAL_IO_ID_NET

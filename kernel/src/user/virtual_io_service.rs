@@ -146,8 +146,9 @@ pub fn start_net(image: &'static [u8]) -> Option<RendezvousId> {
 /// The same net driver over the PCIe transport, behind the IOMMU (§20): the NIC is confined in
 /// hardware to its DMA region and shadow page, `iommu_platform=on`, as the disk is.
 ///
-/// It takes the grant the default gives it (`virtual_io_grant::choose`, milestone 1202): direct
-/// where the IOMMU confines the function, mediated otherwise.
+/// It takes the grant the default gives it (`virtual_io_grant::choose`, milestone 1202 (direct
+/// transports for the other four virtio drivers)): direct where the IOMMU confines the function,
+/// mediated otherwise.
 pub fn start_net_pci(image: &'static [u8]) -> Option<RendezvousId> {
     let d = crate::pci::find_net_device()?;
     if let Ok(window) = super::virtual_io_grant::choose(&d) {

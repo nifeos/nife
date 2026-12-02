@@ -49,7 +49,6 @@ pub const DATA_PLANE_KIND: WindowKind = WindowKind(13);
 /// Name: provisional, minted 2026-12-02 (UTC) by milestone/1202-shared-direct-transport.
 pub const DEVICE_HAND_OFF_KIND: WindowKind = WindowKind(14);
 
-
 /// **The bytes of the common configuration structure** a virtio 1.0 device must present, through
 /// `queue_device` (virtio 1.2 section 4.1.4.3). A shorter structure is refused.
 ///
