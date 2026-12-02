@@ -177,11 +177,11 @@ riscv64 `include/pte.h`:
 | 63 | SO | strongly ordered |
 | 62 | C | cacheable |
 | 61 | B | bufferable |
-| 60 | SH | shareable in OpenBSD; `T`, trustable, in the specification |
+| 60 | SH | `SH` in OpenBSD, unexpanded; `T`, trustable, in the specification |
 
 Memory carries C, B and SH, and a device SO and SH, as OpenBSD's riscv64 `pmap.c` sets
 `pmap_pma` and `pmap_io`; in the specification's table they are cacheable memory and
-non-bufferable device. Bit 59 stays clear. A leaf with all four clear is undefined for normal memory, so plain `Sv39` on that core runs on
-behavior nobody promised. `Sv39Mae` is a type rather than a switch inside `Sv39`. The kernel
+non-bufferable device. Bit 59 stays clear. The specification lists no memory type with SO, C and B
+all clear, so plain `Sv39` on that core runs on behavior nobody promised. `Sv39Mae` is a type rather than a switch inside `Sv39`. The kernel
 chooses it per machine at compile time, the way it chooses the early console. A type keeps the
 crate free of global state, and the kernel checks at boot that the hart agrees with it.

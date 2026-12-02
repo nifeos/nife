@@ -126,7 +126,7 @@ fn probe_thead() {
             println!(
                 "nife cannot run on this machine: this T-Head hart reads memory types from PTE"
             );
-            println!("  bits 63:59 (th.sxstatus.MAEE is set), and this kernel writes zero there.");
+            println!("  bits 63:60 (th.sxstatus.MAEE is set), and this kernel writes zero there.");
             println!("  Build with --features board_th1520 (script/board-image --th1520).");
         }
         panic!("the page-table format this kernel was built for does not match the hart");
