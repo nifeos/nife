@@ -26,7 +26,11 @@
 //! `/lib/modules/<version>`, `<work>` a directory for images and logs, `<expected>` a table to hold
 //! the sweep to (`linux-crash-expected.txt`), and `<tree.tar>` the tree the untar benchmark extracts.
 //! The host needs KVM, QEMU, e2fsprogs, btrfs-progs, a static busybox, zstd and cpio, as a
-//! GitHub-hosted Ubuntu runner can install. CI does not run it: the sweep is about 2,700 boots.
+//! GitHub-hosted Ubuntu runner can install. CI runs neither the sweep (about 2,700 boots) nor the
+//! benchmark.
+//!
+//! `read` mounts each image of an ext4 read-oracle corpus read-only and writes its manifest, for
+//! `kernel_compare.py` to hold to `debugfs` (see `read`). Merge-group CI runs it.
 //!
 //! `maturity` runs the maturity sweeps of `rsext4` against Linux ext4 (see `maturity`).
 //!
@@ -36,6 +40,7 @@ mod guest;
 mod host;
 mod maturity;
 mod model;
+mod read;
 
 use std::path::Path;
 
@@ -44,21 +49,46 @@ fn main() {
     let args: Vec<String> = std::env::args().collect();
     let usage = "usage: ext4_oracle_linux sweep <work> <kernel> <modules> [<expected>]\n       \
                  ext4_oracle_linux bench <work> <kernel> <modules> <tree.tar> [<runs>]\n       \
-                 ext4_oracle_linux maturity <work> <kernel> <modules> [<workload>|all] [<runs>]";
+                 ext4_oracle_linux maturity <work> <kernel> <modules> [<workload>|all] [<runs>]\n       \
+                 ext4_oracle_linux read <work> <kernel> <modules> <corpus>";
     match args.get(1).map(String::as_str) {
         Some("guest") => guest::run(),
         Some("maturity") if args.len() >= 5 => {
             let work = Path::new(&args[2]);
             std::fs::create_dir_all(work).unwrap();
-            let guest = host::Guest::build(work, Path::new(&args[3]), Path::new(&args[4]));
+            let guest = host::Guest::build(
+                work,
+                Path::new(&args[3]),
+                Path::new(&args[4]),
+                &host::PROGRAMS,
+                &host::MODULES,
+            );
             let only = args.get(5).map(String::as_str).filter(|w| *w != "all");
             let runs = args.get(6).map_or(3, |r| r.parse().expect("a run count"));
             maturity::sweep(&guest, work, only, runs);
         }
+        Some("read") if args.len() == 6 => {
+            let work = Path::new(&args[2]);
+            std::fs::create_dir_all(work).unwrap();
+            let guest = host::Guest::build(
+                work,
+                Path::new(&args[3]),
+                Path::new(&args[4]),
+                &read::PROGRAMS,
+                &read::MODULES,
+            );
+            read::read(&guest, work, Path::new(&args[5]));
+        }
         Some(mode @ ("sweep" | "bench")) if args.len() >= 5 => {
             let work = Path::new(&args[2]);
             std::fs::create_dir_all(work).unwrap();
-            let guest = host::Guest::build(work, Path::new(&args[3]), Path::new(&args[4]));
+            let guest = host::Guest::build(
+                work,
+                Path::new(&args[3]),
+                Path::new(&args[4]),
+                &host::PROGRAMS,
+                &host::MODULES,
+            );
             if mode == "sweep" {
                 host::sweep(&guest, work, args.get(5).map(Path::new));
             } else {

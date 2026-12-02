@@ -2298,6 +2298,14 @@ jobs:
   # and otherwise finishes green in seconds; a push to `main` always runs it. `subtree_scope` is a
   # partsfoundry crate now, and its pin is in crates/ext4_server/Cargo.toml, which the scope watches.
   #
+  # The kernel read oracle, on the x86_64 leg only and only where heavy gates run (a merge group,
+  # `main`, or a pull request with the `full-ci` label): tools/ext4_oracle/kernel_compare.py boots
+  # the runner's own Linux kernel under KVM once per image and sector size, through
+  # `ext4_oracle_linux read`, mounts the image read-only, and holds what Linux reads against the
+  # same `debugfs` manifests to tools/ext4_oracle/kernel-expected.txt. Linux checks the oracle's
+  # manifests and never models nife's code. The images are the same on every architecture, so one
+  # leg covers all three. Measured at 21 seconds on a developer machine, corpus included.
+  #
   # The crash sweeps of milestones 190 and 997, on the x86_64 leg only: `ext4_oracle_crash` records
   # a workload through `rsext4`, then cuts, tears, reorders within each flush interval and drops its
   # writes with the damage model in crates/write_log_damage, and judges each image with `e2fsck`
@@ -2431,6 +2439,20 @@ jobs:
           helpers/hang_evidence.py run -- python3 -I tools/ext4_oracle/compare.py \
               "$ORACLE_BIN/ext4_oracle" "$RUNNER_TEMP/ext4-oracle" \
               --server "$ORACLE_BIN/ext4_oracle_server"
+      # The kernel read oracle: heavy, so a merge group, `main` and the `full-ci` label run it.
+      - if: steps.merge-group-gate.outputs.skip != 'true' && steps.scope.outputs.skip != 'true' && matrix.arch == 'x86_64' && (github.event_name == 'merge_group' || github.event_name == 'push' || needs.gate.outputs.heavy != 'false')
+        name: Read the corpus with the runner's Linux kernel under KVM and compare it with debugfs
+        run: |
+          started=$(date +%s)
+          helpers/open-kvm.sh
+          helpers/apt-install.sh qemu-system-x86 busybox-static cpio zstd
+          kernel="$RUNNER_TEMP/ext4-kernel-oracle-vmlinuz"
+          sudo cp "/boot/vmlinuz-$(uname -r)" "$kernel"
+          sudo chown "$(id -u)" "$kernel"
+          helpers/hang_evidence.py run -- python3 -I tools/ext4_oracle/kernel_compare.py \
+              "$ORACLE_BIN/ext4_oracle_linux" "$kernel" "/lib/modules/$(uname -r)" \
+              "$RUNNER_TEMP/ext4-kernel-oracle"
+          echo "==> kernel read oracle: $(( $(date +%s) - started )) s, install included"
       - if: steps.merge-group-gate.outputs.skip != 'true' && steps.scope.outputs.skip != 'true' && matrix.arch == 'x86_64'
         name: Cut, tear, reorder and drop the writes of a workload through rsext4, and judge each image with e2fsck and debugfs
         run: |

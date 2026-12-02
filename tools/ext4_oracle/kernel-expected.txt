@@ -1,0 +1,19 @@
+# The kernel read oracle's outcomes (kernel_compare.py): Linux against debugfs, per image and
+# logical sector size. Measured with the Ubuntu kernel 7.0.0-44-generic and e2fsprogs 1.47.2.
+# Linux refuses a 1,024- or 2,048-byte block on a 4,096-byte sector with EINVAL (errno 22).
+default-1k	512	equal
+default-1k	4096	refused	errno 22
+default-2k	512	equal
+default-2k	4096	refused	errno 22
+default-4k	512	equal
+default-4k	4096	equal
+inline-data-4k	512	equal
+inline-data-4k	4096	equal
+large-4k	512	equal
+large-4k	4096	equal
+no-metadata-csum-1k	512	equal
+no-metadata-csum-1k	4096	refused	errno 22
+no-metadata-csum-4k	512	equal
+no-metadata-csum-4k	4096	equal
+no-orphan-file-4k	512	equal
+no-orphan-file-4k	4096	equal
