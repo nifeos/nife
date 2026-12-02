@@ -1524,10 +1524,12 @@ jobs:
     needs: gate
     if: ${{ !cancelled() && needs.gate.outputs.run != 'false' && needs.gate.outputs.prose != 'true' && (github.event_name == 'merge_group' || github.event_name == 'push' || needs.gate.outputs.heavy != 'false') }}
     # A hung kernel means QEMU never exits and the runner would block until the 6-hour default.
-    # Fail loudly instead. This is the 20-minute budget plus `helpers/job-budget.py`'s margin, with
-    # no measured run behind it yet: the row is new in this lane, so the first green run is what
-    # replaces this comment with a measurement. If it crosses the budget, the package legs split
-    # the way `test` and `swish-check` did rather than the number moving.
+    # Fail loudly instead. This is the 20-minute budget plus `helpers/job-budget.py`'s margin. The
+    # job took about 2.4 minutes before it ran the shell's check; with the check and basalt's build
+    # it took 7.7 minutes on a warm local machine (basalt's build 2.1, the row 5.6, 2026-12-02 UTC),
+    # and the aarch64 swish-check shard, which does the same work on the tree's own image, takes 9
+    # to 11.5 in the queue. If it crosses the budget, the check moves to its own job rather than the
+    # number moving.
     timeout-minutes: 25
     steps:
       - name: Start the job wall-time clock
@@ -1578,8 +1580,18 @@ jobs:
         env:
           NIFE_SKIP_LINT_TOOLS: "1"
 
+      # **The shell's check runs on the composed image too** (milestone 909 (basalt composes the
+      # bootable image from its packages)): the row composes through `--from`, the path basalt's
+      # composed job takes, and types `swish-check --composed` at the result, so a change that
+      # would break basalt's check fails here first. Its legs install basalt's programs, so in the
+      # queue and on main they are built from this tree as the swish-check shards build theirs
+      # (milestone 1115 (the gate builds basalt's delivered programs from the candidate tree)).
+      - if: steps.merge-group-gate.outputs.skip != 'true' && (github.event_name == 'merge_group' || github.event_name == 'push')
+        name: Build basalt's delivered programs from this tree
+        run: cargo xtask basalt-build aarch64 && echo "NIFE_BASALT_REPOSITORY=$GITHUB_WORKSPACE/target/basalt-built" >> "$GITHUB_ENV"
       # One row of `script/ci-build`'s table: build the base packages from this tree's own
-      # definitions, compose the image from them, and boot it to the swish prompt.
+      # definitions, compose the image from them, boot it to the swish prompt, and run the shell's
+      # check on it.
       - if: steps.merge-group-gate.outputs.skip != 'true'
         run: helpers/hang_evidence.py run -- script/ci-build base-image
         env:
