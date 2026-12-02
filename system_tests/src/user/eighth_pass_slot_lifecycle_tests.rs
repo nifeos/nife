@@ -83,10 +83,12 @@ fn a_consumed_capability_cannot_be_used_again_even_by_number() {
         current_capability(writer).is_err(),
         "the deleted slot still held a capability",
     );
+    // The first delete advanced the slot's generation, so the key is now stale.
     assert_eq!(
         delete_current_capability(writer),
-        Err(crate::capability_object::Error::NoSuchSlot),
-        "deleting the same capability a second time succeeded: the first delete left something",
+        Err(crate::capability_object::Error::StaleKey),
+        "deleting the same capability a second time did not find its key stale: the first delete \
+         left something",
     );
 
     // Positive control: a fresh READ capability receives through the same dispatcher a message
