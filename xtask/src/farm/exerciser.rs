@@ -75,25 +75,7 @@ pub(crate) fn std_exerciser() -> bool {
         .iter()
         .flat_map(|t| manifests.iter().map(move |m| (t, m)))
     {
-        let spec = s(workspace_root().join(format!("targets/{triple}.json")));
-        let ok = Command::new("cargo")
-            .env("RUSTUP_TOOLCHAIN", farm_dir())
-            .env("CARGO_TARGET_DIR", &target_dir)
-            .args([
-                "build",
-                "--release",
-                "--manifest-path",
-                manifest,
-                "-Zjson-target-spec",
-                "-Zbuild-std=core,alloc,std,panic_abort",
-                "-Zbuild-std-features=compiler-builtins-mem",
-                "--target",
-                &spec,
-            ])
-            .status()
-            .map(|st| st.success())
-            .unwrap_or(false);
-        if !ok {
+        if !build_exerciser_workspace(manifest, triple, &target_dir) {
             eprintln!("std-exerciser: building {manifest} for {triple} failed");
             return false;
         }
@@ -109,6 +91,53 @@ pub(crate) fn std_exerciser() -> bool {
     // The sweep reads the dep-info this build just wrote, which exists only after a build; that is
     // why it runs here and not in `script/lint`.
     std_aborts()
+}
+
+/// **Build the `std_exerciser` workspace for one `triple`, farm first**, into the directory
+/// [`std_exerciser`] builds it into, without the other targets, `jig`, `mdr` or the abort sweep.
+/// A composed test image (milestone 909, `cargo xtask base-image --test`) carries `std_exerciser`
+/// in its `fixtures` package and needs only its own architecture's.
+///
+/// Name: provisional, minted 2026-12-02 (UTC) by milestone/909-swish-check-on-composed-image.
+pub(crate) fn build_std_exerciser(triple: &str) -> Result<(), String> {
+    if !std_src() {
+        return Err(format!(
+            "building std_exerciser for {triple}: the std farm did not build"
+        ));
+    }
+    let manifest = s(workspace_root().join("std_exerciser/Cargo.toml"));
+    let inherited_target_dir = std::env::var("CARGO_TARGET_DIR").ok();
+    let (target_dir, notes) = exerciser_target_directory(inherited_target_dir.as_deref());
+    for note in &notes {
+        eprintln!("std-exerciser: {note}");
+    }
+    if build_exerciser_workspace(&manifest, triple, &target_dir) {
+        Ok(())
+    } else {
+        Err(format!("building {manifest} for {triple} failed"))
+    }
+}
+
+/// One `cargo build` of an exerciser workspace for one custom target, on the farm.
+fn build_exerciser_workspace(manifest: &str, triple: &str, target_dir: &std::path::Path) -> bool {
+    let spec = s(workspace_root().join(format!("targets/{triple}.json")));
+    Command::new("cargo")
+        .env("RUSTUP_TOOLCHAIN", farm_dir())
+        .env("CARGO_TARGET_DIR", target_dir)
+        .args([
+            "build",
+            "--release",
+            "--manifest-path",
+            manifest,
+            "-Zjson-target-spec",
+            "-Zbuild-std=core,alloc,std,panic_abort",
+            "-Zbuild-std-features=compiler-builtins-mem",
+            "--target",
+            &spec,
+        ])
+        .status()
+        .map(|st| st.success())
+        .unwrap_or(false)
 }
 
 /// **Build `jig` for `triple`, farm first** (milestone 809 (the package client becomes a

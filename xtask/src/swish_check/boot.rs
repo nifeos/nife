@@ -269,7 +269,11 @@ fn leg_runner(arch: &str, kvm: bool, uefi_timeout_seconds: u64) -> Command {
         // with `qemu-bounded.sh`; the bound the caller passes is every wait it makes added up, so
         // it only ever fires on a leg that has already failed.
         let mut c = Command::new("helpers/qemu-uefi-x86_64.sh");
-        c.arg(esp_dir());
+        c.arg(if composed() {
+            crate::base_image::composed_dir(arch).join("esp")
+        } else {
+            esp_dir()
+        });
         c.env("NIFE_UEFI_TIMEOUT", uefi_timeout_seconds.to_string());
         c.env_remove("NIFE_NVME");
         // A lost reschedule needs a second core to be owed one.
@@ -295,18 +299,41 @@ fn leg_runner(arch: &str, kvm: bool, uefi_timeout_seconds: u64) -> Command {
         } else {
             RUNNER
         });
-        c.arg(format!("target/{target}/{}/kernel", profile_dir()));
+        if composed() {
+            let dir = crate::base_image::composed_dir(arch);
+            c.arg(dir.join("kernel"));
+        } else {
+            c.arg(format!("target/{target}/{}/kernel", profile_dir()));
+        }
         c.env("NIFE_NVME", &nvme);
-        c.env(
-            "NIFE_INITIAL_RAMDISK",
-            if riscv64 {
-                riscv64_initial_ramdisk_path()
-            } else {
-                initial_ramdisk_path()
-            },
-        );
+        c.env("NIFE_INITIAL_RAMDISK", leg_archive(arch));
         c
     }
+}
+
+/// **The archive a leg boots**: the one this tree packs for `arch`, or under `--composed` the one
+/// `base-image` composed from packages. The x86_64 boot file embeds its archive; this is the copy
+/// the disk's seed reads.
+fn leg_archive(arch: &str) -> String {
+    if composed() {
+        return crate::base_image::composed_dir(arch)
+            .join("initrd.img")
+            .display()
+            .to_string();
+    }
+    match arch {
+        "aarch64" => initial_ramdisk_path(),
+        "riscv64" => riscv64_initial_ramdisk_path(),
+        _ => crate::archive::x86_initial_ramdisk_path(),
+    }
+}
+
+/// Whether the archive a leg boots carries an entry named `program`. False when the archive
+/// cannot be read or parsed, which the seed then reports in its own words.
+fn leg_archive_carries(arch: &str, program: &str) -> bool {
+    std::fs::read(leg_archive(arch)).is_ok_and(|bytes| {
+        nifefs::Fs::parse(&bytes).is_ok_and(|fs| fs.read(program).is_some())
+    })
 }
 
 /// **Stop a leg's runner and reap it.** SIGTERM rather than `kill()`'s SIGKILL on x86_64: that
@@ -648,7 +675,14 @@ impl OptionalPrograms {
         // image and the line would answer "could not spawn", which is a fact about this checkout rather
         // than the boot, so the line is skipped and says why. **Not in CI**, where `test` always builds
         // it first: a missing image there means the build broke, and skipping would hide exactly that.
-        let std_built = crate::farm::std_exerciser_elf(&format!("{arch}-unknown-nife")).exists();
+        //
+        // A composed image (`--composed`) carries it only if its `fixtures` package did, so there
+        // the archive the leg boots is what is asked, not the farm's build directory.
+        let std_built = if composed() {
+            leg_archive_carries(arch, "std_exerciser")
+        } else {
+            crate::farm::std_exerciser_elf(&format!("{arch}-unknown-nife")).exists()
+        };
         // `jig` is not optional: every archive builds it for its own target and refuses to pack
         // without it (`initial_ramdisk_writer::SHIPPED_STD_PROGRAMS`), so its lines are never skipped.
         // Said once per leg, on the first boot: the second boot types no `std` line.
@@ -729,6 +763,22 @@ fn build_leg(arch: &str, fresh: bool) -> bool {
     let riscv64 = arch == "riscv64";
     let x86 = arch == "x86_64";
     let target = if riscv64 { RISCV64_TARGET } else { TARGET };
+    if fresh && composed() {
+        // **A composed image is not built here** (milestone 909): `base-image` composed and wrote
+        // it, kernel included. The disk and its seed are the leg's, and built as for the tree's
+        // image; the FS server is not, because the image carries the package's own.
+        let archive = leg_archive(arch);
+        if !std::path::Path::new(&archive).exists() {
+            eprintln!(
+                "swish-check ({arch}): --composed and no {archive}; `cargo xtask base-image {arch} \
+                 --test` writes it"
+            );
+            return false;
+        }
+        return mkdisk()
+            && mkredoxfs_of(SWISH_CHECK_DISK_MEBIBYTES)
+            && crate::disk::seed_installed(arch, &archive);
+    }
     !fresh
         || if x86 {
         // `uefi_image` packs the archive, builds the kernel against it, and stages the loader;
@@ -748,7 +798,7 @@ fn build_leg(arch: &str, fresh: bool) -> bool {
     } // After the archive build, whose packages it copies: a package the image's catalog
     // vouches for, a tampered copy, and an unvouched program, on the disk for the installer's
     // lines in the script (milestone 198 rung 3a).
-    && crate::disk::seed_installed(arch)
+    && crate::disk::seed_installed(arch, &leg_archive(arch))
     && (x86
         || if probe_features().is_empty() {
             crate::cargo_profiled(&["build", "-p", "kernel", "--target", target])

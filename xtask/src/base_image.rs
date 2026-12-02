@@ -34,7 +34,13 @@
 //! - **The base image names no approval file** until a base program's note asks (909's `BUGS`).
 //! - **`--boot` attaches no launch volume** (`launch.img`); milestone 990's `BUGS` says why.
 //! - **The catalog lists only the packages the image used.** `jig` needs the fetched index for
-//!   anything else, which is what `SOURCES_ENTRY` is for.
+//!   anything else, which is what `SOURCES_ENTRY` is for. A `--test` image's catalog also lists
+//!   the test recipes' packages (`packages/*.recipe.toml`), built from this tree when the image is
+//!   composed, because the shell's check installs them at the prompt; none enters the archive.
+//! - **A `--test` image carries every program the tree's own image packs** (the `fixtures`
+//!   package, `std_exerciser`, and programs such as `least_authority_demo` that the base definition
+//!   leaves to later installs), so `cargo xtask swish-check --composed` can type its whole script
+//!   at it. Each still comes from the package that owns it.
 //! - **A package's digest is checked against the catalog it was handed.** That catalog's trust is
 //!   the build that wrote it; the base packages record no digest of their own yet (909's BUGS).
 //!
@@ -99,19 +105,42 @@ struct Plan {
     out: PathBuf,
 }
 
-/// **The definition a test image carries**: `packages/base-image.toml`'s programs plus the
-/// `fixtures` package's, which no definition lists. The kernel's boot self-test runs two of them
-/// and the shell's check types at the others, and a release image carries none.
+/// **The definition a test image carries**: `packages/base-image.toml`'s programs, then the
+/// `fixtures` package's ([`test_package_programs`]), which no definition lists, then every other
+/// program this tree's own image packs. The kernel's boot self-test runs two of the fixtures and the
+/// shell's check types at the rest, and a release image carries none of them.
+///
+/// The last group is what lets the shell's check run on a composed image (milestone 909): it types
+/// at `least_authority_demo` and `graphical_terminal`, which the tree's image carries and the base
+/// definition leaves to packages installed later. Each still comes from the package that owns it.
 ///
 /// `test` false returns the definition unchanged. A refusal says what could not be read; the
 /// caller puts its verb in front of it.
 fn with_test_programs(mut definition: Definition, test: bool) -> Result<Definition, String> {
     if test {
-        definition
-            .programs
-            .extend(crate::archive::fixture_programs()?);
+        for program in test_package_programs()?
+            .into_iter()
+            .chain(crate::archive::declared_programs()?.iter().cloned())
+        {
+            if !definition.programs.contains(&program) {
+                definition.programs.push(program);
+            }
+        }
     }
     Ok(definition)
+}
+
+/// **The `std` programs the `fixtures` package carries in a test image**: the shell's check types
+/// at `std_exerciser`, which the patched farm builds (`cargo xtask std-exerciser`) rather than this
+/// workspace, so `fixtures/Cargo.toml` cannot list it.
+const TEST_STD_PROGRAMS: [&str; 1] = ["std_exerciser"];
+
+/// **The programs of the test image's `fixtures` package**: the `[[bin]]` blocks
+/// `fixtures/Cargo.toml` declares, then [`TEST_STD_PROGRAMS`].
+fn test_package_programs() -> Result<Vec<String>, String> {
+    let mut programs = crate::archive::fixture_programs()?;
+    programs.extend(TEST_STD_PROGRAMS.iter().map(|p| p.to_string()));
+    Ok(programs)
 }
 
 /// **Read the definition and locate the packages**, adding the fixtures package's programs to a
@@ -148,7 +177,7 @@ fn plan(arguments: &Arguments, arch: &str, root: &Path) -> Option<Plan> {
     };
     let out = match arguments.out.as_deref() {
         Some(dir) => PathBuf::from(dir),
-        None => root.join(format!("target/base-image-{arch}")),
+        None => composed_dir(arch),
     };
     Some(Plan {
         definition,
@@ -181,7 +210,14 @@ pub(crate) fn compose_release_x86_64() -> Option<PathBuf> {
         release: true,
         ..Arguments::default()
     };
-    run(&arguments).then(|| workspace_root().join("target/base-image-x86_64"))
+    run(&arguments).then(|| composed_dir("x86_64"))
+}
+
+/// **Where `base-image` writes an architecture's image when no `--out` names a place**:
+/// `kernel`, `initrd.img` and, on x86_64, `esp/`. `cargo xtask swish-check --composed` boots what
+/// it finds here.
+pub(crate) fn composed_dir(arch: &str) -> PathBuf {
+    workspace_root().join(format!("target/base-image-{arch}"))
 }
 
 /// **Write the files that sit beside the archive**: the system manifest and the launch volume's
@@ -500,7 +536,7 @@ fn program_owners(root: &Path, test: bool) -> Result<BTreeMap<String, String>, S
         }
     }
     if test {
-        for program in crate::archive::fixture_programs()? {
+        for program in test_package_programs()? {
             if let Some(claimed) = owners.insert(program.clone(), TEST_PACKAGE.to_string()) {
                 return Err(format!(
                     "`{program}` is a `{TEST_PACKAGE}` program and is declared by package \
@@ -811,6 +847,25 @@ fn answered_by<'a>(
     }
 }
 
+/// **The test image's recipe packages** (milestone 909, the shell's check on a composed image):
+/// the catalog lines of every `packages/*.recipe.toml` for `arch`, each built from this tree and
+/// written to `target/packages`, where the check's package peer serves them and the disk's seed
+/// reads them. They are what the check installs at the prompt (`greeting`, `duet`, `dialer` and
+/// the rest), so none enters the archive; the image's catalog only vouches for them, as the tree's
+/// image does. `used` is the catalog of the packages the image was composed from, and the two
+/// together must fit the page `jig` is handed.
+fn test_recipe_catalog(arch: &str, used: &str) -> Result<String, String> {
+    let recipes = crate::package::image_catalog(arch)?;
+    let total = used.len() + recipes.len();
+    if total >= 4096 {
+        return Err(format!(
+            "the composed {arch} test catalog is {total} bytes, and jig is handed it in one \
+             4096-byte page"
+        ));
+    }
+    Ok(recipes)
+}
+
 /// **Compose the archive's entries from packages**: for every program the definition names, the
 /// member `bin/<program>` of the package that owns it, checked against the catalog.
 /// **Compose one architecture's archive from the packages the definition names.** Each program
@@ -915,6 +970,9 @@ fn compose(
     let mut text = String::new();
     for stem in &order {
         text.push_str(&format!("{stem} {}\n", used[stem]));
+    }
+    if test {
+        text.push_str(&test_recipe_catalog(arch, &text)?);
     }
     Ok(Composed {
         progenitor,
@@ -1217,7 +1275,7 @@ fn build_packages(root: &Path, arch: &str, definition: &Definition, test: bool) 
     }
     for package in packages {
         let packed = if test && package == TEST_PACKAGE {
-            match crate::archive::fixture_programs() {
+            match test_package_programs() {
                 Ok(programs) => {
                     crate::package::package_members(&package, arch, &definition.version, &programs)
                 }
@@ -1828,6 +1886,15 @@ programs = ["progenitor", "swish", "jig"]
         let test = with_test_programs(definition, true).unwrap();
         assert!(test.programs.iter().any(|p| p == "progenitor"));
         assert!(test.programs.iter().any(|p| p == "kernel_test_subject"));
+        // The shell's check types at these, so a composed test image must carry them too
+        // (`swish-check --composed`): a tree program the base definition leaves out, and the
+        // `std` program the `fixtures` package carries.
+        assert!(test.programs.iter().any(|p| p == "least_authority_demo"));
+        assert!(test.programs.iter().any(|p| p == "std_exerciser"));
+        let mut unique = test.programs.clone();
+        unique.sort();
+        unique.dedup();
+        assert_eq!(unique.len(), test.programs.len(), "a test program is listed twice");
     }
 
     #[test]

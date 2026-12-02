@@ -562,9 +562,10 @@ fn with_note_version(bytes: &[u8], version: u32) -> Result<Vec<u8>, String> {
 /// standing in for an installer; the installer now exists on the target (`package install`), and a
 /// fresh disk has no installed-programs table at all. The one stand-in left is the download: the booted
 /// system's network reaches no package source yet, so the file arrives with the disk. Run after
-/// the archive build, whose outputs it reads, and before the boot.
-pub(crate) fn seed_installed(architecture: &str) -> bool {
-    match stage_installed(architecture) {
+/// the archive build, whose outputs it reads, and before the boot. `archive` is the archive the
+/// leg boots, the tree's or a composed one.
+pub(crate) fn seed_installed(architecture: &str, archive: &str) -> bool {
+    match stage_installed(architecture, archive) {
         Ok(tree) => redoxfs_host(&["import", &redoxfs_disk_path(), &tree]),
         Err(complaint) => {
             eprintln!("seed_installed ({architecture}): {complaint}");
@@ -573,7 +574,7 @@ pub(crate) fn seed_installed(architecture: &str) -> bool {
     }
 }
 
-fn stage_installed(architecture: &str) -> Result<String, String> {
+fn stage_installed(architecture: &str, archive: &str) -> Result<String, String> {
     let root = workspace_root();
     let stem = format!("uptime-0.1.0-{architecture}");
     let (package, tampered) = genuine_and_tampered(&root, &stem)?;
@@ -600,7 +601,7 @@ fn stage_installed(architecture: &str) -> Result<String, String> {
     let servant = read_built_package(&root, &format!("servant-0.1.0-{architecture}"))?;
     let seeker = read_built_package(&root, &format!("seeker-0.1.0-{architecture}"))?;
     let seeker_v2 = read_built_package(&root, &format!("seeker-0.2.0-{architecture}"))?;
-    let (archive, image) = image_lacking_the_packages(architecture)?;
+    let (archive, image) = image_lacking_the_packages(archive)?;
 
     let source = package_source_dir(architecture);
     let _ = std::fs::remove_dir_all(&source);
@@ -760,12 +761,8 @@ fn genuine_and_tampered(root: &std::path::Path, stem: &str) -> Result<(Vec<u8>, 
 /// and only the archive can say. Read the archive this leg boots and refuse to seed if it has
 /// any of them, since every line about them after that would prove nothing. Returns the
 /// archive's path and bytes.
-fn image_lacking_the_packages(architecture: &str) -> Result<(String, Vec<u8>), String> {
-    let archive = match architecture {
-        "aarch64" => crate::archive::initial_ramdisk_path(),
-        "riscv64" => crate::archive::riscv64_initial_ramdisk_path(),
-        _ => crate::archive::x86_initial_ramdisk_path(),
-    };
+fn image_lacking_the_packages(archive: &str) -> Result<(String, Vec<u8>), String> {
+    let archive = archive.to_string();
     let image = std::fs::read(&archive).map_err(|e| format!("could not read {archive}: {e}"))?;
     let fs = nifefs::Fs::parse(&image).map_err(|e| format!("{archive} does not parse: {e:?}"))?;
     for program in ["greeting", "noteless", "alto", "tenor"] {

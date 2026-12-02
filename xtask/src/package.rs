@@ -396,6 +396,12 @@ pub(crate) fn build_base_programs(triple: &str, arch: &str, test: bool) -> bool 
     // `jig` and `mdr` are `std` programs on nife's own ABI, so their target is the `-unknown-nife`
     // one, not the bare-metal triple the kernel and `components` use.
     let std_triple = format!("{arch}-unknown-nife");
+    // And the `std` program the test image's `fixtures` package carries beside them,
+    // `std_exerciser`, which the patched farm builds.
+    if test && let Err(e) = crate::farm::build_std_exerciser(&std_triple) {
+        eprintln!("package: {e}");
+        return false;
+    }
     for built in [
         crate::farm::build_jig(&std_triple),
         crate::farm::build_mdr(&std_triple),
