@@ -1287,6 +1287,85 @@ jobs:
         if: always()
         run: python3 helpers/job-budget.py check "${{ github.job }}" "$JOB_STARTED_AT"
 
+  # The QEMU leg of milestone 190 (ext4, read and write): `ext4_server` reads and writes a drive
+  # Linux formatted, on each architecture, and Linux's tools judge it afterwards. Each leg runs
+  # tools/ext4_oracle/qemu_round_trip.py, which formats a 64 MiB image with `mkfs.ext4` holding
+  # a borg repository and a script, boots the kernel suite filtered to `ext4_server_` with the
+  # image as a sixth virtio disk and the test-only server program packed, and then holds it to
+  # `e2fsck -fn`, `debugfs` and `borg check --verify-data`. The launch volume stays RedoxFS; only
+  # these legs pack the program or attach the disk. A heavy gate: it runs in the merge group, on a
+  # push to `main` and on a pull request carrying `full-ci`, as the clause above `test-host` says.
+  # Every leg runs on arm64, x86_64 under TCG as in `test-shard`. A matrix, because none of its
+  # names is a required context; a required one would want fixed names, as `rg-threads` says.
+  ext4-server-qemu:
+    name: ext4-server-qemu (${{ matrix.arch }}; ext4_server writes a drive mkfs.ext4 made, e2fsck and borg check judge it)
+    runs-on: ubuntu-26.04-arm
+    needs: gate
+    if: ${{ !cancelled() && needs.gate.outputs.run != 'false' && needs.gate.outputs.prose != 'true' && (github.event_name == 'merge_group' || github.event_name == 'push' || needs.gate.outputs.heavy != 'false') }}
+    # 25 minutes is the 20-minute budget plus margin (calef, 2026-10-03 UTC);
+    # `helpers/job-budget.py` is the rule and `script/lint` holds it.
+    timeout-minutes: 25
+    strategy:
+      fail-fast: false
+      matrix:
+        arch: [aarch64, riscv64, x86_64]
+    steps:
+      - name: Start the job wall-time clock
+        run: echo "JOB_STARTED_AT=$(date +%s)" >> "$GITHUB_ENV"
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        id: checkout_first_1
+        timeout-minutes: 2
+        continue-on-error: true  # outcome: re-raised
+
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        timeout-minutes: 3
+        if: steps.checkout_first_1.outcome != 'success'
+      # A merge group runs no draft gate job, so this job asks the gate's prose question
+      # itself; a prose-only group skips every step below (helpers/prose_only.py, MERGE GROUPS).
+      - name: In a merge group, is this change prose that no build or test reads?
+        id: merge-group-gate
+        if: github.event_name == 'merge_group'
+        env:
+          BASE_SHA: ${{ github.event.merge_group.base_sha }}
+        run: python3 helpers/prose_only.py merge-group "$BASE_SHA"
+      # QEMU, built from source and cached, for the `swish-check` job's reasons above.
+      - if: steps.merge-group-gate.outputs.skip != 'true'
+        name: Cache QEMU
+        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6
+        with:
+          path: ~/.cache/nife-qemu
+          key: qemu-ubuntu-26.04-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('.qemu-version') }}
+      - if: steps.merge-group-gate.outputs.skip != 'true'
+        name: Build QEMU if the cache missed
+        run: script/ci-qemu
+      - if: steps.merge-group-gate.outputs.skip != 'true'
+        name: Put it on PATH
+        run: echo "$HOME/.cache/nife-qemu/bin" >> "$GITHUB_PATH"
+      - if: steps.merge-group-gate.outputs.skip != 'true'
+        run: script/bootstrap
+        env:
+          NIFE_SKIP_LINT_TOOLS: "1"
+      # borg is pinned to the Ubuntu 26.04 package's exact version, which borg_round_trip.py also
+      # requires, as in `ext4-read-oracle-leg`; e2fsprogs is the runner image's own.
+      - if: steps.merge-group-gate.outputs.skip != 'true'
+        name: Install the pinned borg, and show the e2fsprogs
+        run: |
+          helpers/apt-install.sh borgbackup=1.4.4-3
+          borg --version
+          mke2fs -V
+      - if: steps.merge-group-gate.outputs.skip != 'true'
+        run: helpers/hang_evidence.py run -- script/ci-build ext4-server-qemu-${{ matrix.arch }}
+      # A hung step leaves this before timeout-minutes discards the job's log (helpers/hang_evidence.py).
+      - name: Upload the hang evidence
+        if: always() && hashFiles('target/hang-evidence/**') != ''
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
+        with:
+          name: hang-evidence-${{ github.job }}-${{ matrix.arch }}
+          path: target/hang-evidence/
+      - name: Check the job's wall time against its budget
+        if: always()
+        run: python3 helpers/job-budget.py check "${{ github.job }}" "$JOB_STARTED_AT"
+
   boot-check:
     name: boot-check (the default kernels' interactive boot)
     runs-on: ubuntu-26.04-arm
@@ -2237,6 +2316,9 @@ jobs:
   # boots no guest. The corpus, `debugfs` and `e2fsck` run natively on every leg; only the code
   # under test changes architecture.
   #
+  # The adapter from `rsext4` to the server's volume is a crate of its own (crates/rsext4_volume),
+  # linted here on every leg.
+  #
   # The ext4 fuzz targets (tools/ext4_oracle_fuzz) link the same adapter and `rsext4`, so their
   # clippy runs here too, once, on the x86_64 leg and for the host; `script/fuzz` runs the targets
   # themselves in the `fuzz-shard` rotation.
@@ -2298,7 +2380,7 @@ jobs:
           BASE_SHA: ${{ github.event.pull_request.base.sha || github.event.merge_group.base_sha }}
         run: |
           case "${{ github.event_name }}" in pull_request | merge_group) ;; *) exit 0 ;; esac
-          if git diff --quiet "$BASE_SHA" HEAD -- tools/ext4_oracle tools/ext4_oracle_fuzz crates/ext4_server crates/write_log_damage .github/workflows/ci.yml; then
+          if git diff --quiet "$BASE_SHA" HEAD -- tools/ext4_oracle tools/ext4_oracle_fuzz crates/rsext4_volume crates/ext4_server crates/write_log_damage .github/workflows/ci.yml; then
               echo "skip=true" >> "$GITHUB_OUTPUT"
               echo "==> ext4-read-oracle: nothing the oracle builds or reads changed"
           fi
@@ -2319,6 +2401,7 @@ jobs:
         name: Lint and test the reader and the writer
         run: |
           cargo clippy --locked --manifest-path tools/ext4_oracle/Cargo.toml --target ${{ matrix.target }} --all-targets -- -D warnings
+          cargo clippy --locked --manifest-path crates/rsext4_volume/Cargo.toml --target ${{ matrix.target }} --all-targets -- -D warnings
           if [ "${{ matrix.arch }}" = x86_64 ]; then
               cargo clippy --locked --manifest-path tools/ext4_oracle_fuzz/Cargo.toml --all-targets -- -D warnings
           fi

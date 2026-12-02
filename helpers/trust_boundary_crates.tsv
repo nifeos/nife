@@ -168,6 +168,7 @@ program_asks	userspace	components,fixtures
 program_table	shared	components,fixtures,jig,kernel,std_exerciser
 ps	userspace	components
 regions	kernel	retired
+rsext4_volume	host	-
 screen_console	shared	components,kernel,uefi_loader
 sealed_pair	host	-
 self_test_contract	shared	components,fixtures,kernel

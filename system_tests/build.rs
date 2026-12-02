@@ -64,6 +64,10 @@ fn main() {
         // controller on all three legs, and the roster test owes exactly one NVMe entry when it
         // did. The value is the image's path; only whether it is set is read.
         ("NIFE_NVME", "NIFE_NVME_ATTACHED"),
+        // Set only by the ext4 leg (milestone 190 (ext4, read and write)), which packs the test-only
+        // ext4 server program and attaches the disk Linux made: there, a missing program or disk
+        // fails `ext4_server_tests` rather than skipping it. Name provisional.
+        ("NIFE_EXT4_SERVER_REQUIRED", "NIFE_EXT4_SERVER_REQUIRED"),
     ] {
         println!("cargo::rerun-if-env-changed={host}");
         println!(

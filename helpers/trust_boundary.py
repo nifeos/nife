@@ -28,7 +28,9 @@ resolver's `src/wire.rs`) seeds nothing, because the rest of that crate and its 
 come with it.
 
 `system_tests` is not a root. It is a test image that links the kernel, its own source is outside
-this split (`rust_source.trust_bucket`'s BUGS), and a crate only it reaches is `host` here.
+this split (`rust_source.trust_bucket`'s BUGS), and a crate only it reaches is `host` here. A
+`crates/` directory that is a workspace of its own (`crates/rsext4_volume`) is `host` for the same
+reason: only host tools and test images build it.
 
 Name: provisional (this file and the table), minted 2026-10-20 UTC by the lane
 maintainer/unsafe-trust-unclassified.
@@ -162,7 +164,18 @@ def derive():
         sys.exit(f'trust_boundary: no crate copied into std found in {STD_GENERATOR}; '
                  'its package: and file: lines changed shape, so this derivation must follow them')
     root_meta = cargo_metadata('Cargo.toml', '--locked', '--all-features')
-    return classify(root_meta, root, seeds, std_copied)
+    table = classify(root_meta, root, seeds, std_copied)
+    for crate in own_workspace_crates():
+        table.setdefault(crate, ('host', '-'))
+    return table
+
+
+def own_workspace_crates():
+    """The `crates/` directories that are workspaces of their own, so the root `cargo metadata`
+    never sees them. No root reaches one: the root workspace cannot name it, and a workspace that
+    does (an oracle, a fuzz harness, a test-only program packed into a test image) is not a root."""
+    return sorted(m.parent.name for m in pathlib.Path('crates').glob('*/Cargo.toml')
+                  if re.search(r'^\[workspace\]', m.read_text(), re.M))
 
 
 RETIRED = 'retired'
