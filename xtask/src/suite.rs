@@ -701,6 +701,13 @@ fn aarch64_suite(hvf: bool, filtered: bool) -> bool {
     } else if filtered {
         filtered_leg("aarch64", TARGET)
     } else {
+        // GICv3 first, so the fixtures it may write are remade before the GICv2 suite reads
+        // them, and the post-run image checks see the GICv2 suite's writes. A caller who chose a
+        // GIC with `NIFE_GIC` gets that machine below and not this extra boot.
+        if std::env::var_os("NIFE_GIC").is_none() && image_selected("kernel") && !aarch64_on_gicv3()
+        {
+            return false;
+        }
         // The environment `cargo()` sets, since this child is spawned by the recorder.
         runner_env();
         (!image_selected("kernel")
@@ -715,6 +722,39 @@ fn aarch64_suite(hvf: bool, filtered: bool) -> bool {
                     &["test", "-p", "system_tests", "--target", TARGET],
                 ))
     }
+}
+
+/// **The kernel's own tests again, on a GICv3 with an ITS** (nifeos/record:design/roadmap/1068,
+/// step 4). The TCG default is a GICv2 for the reasons `helpers/qemu-runner-aarch64.sh` gives,
+/// so without this boot nothing in the suite drives a GICv3, its redistributors or the ITS that
+/// turns a PCI function's message into an LPI, and the ITS test would only ever skip. The kernel
+/// image alone: it holds the interrupt controller, the ITS and the IOMMU tests, and the system
+/// image's second boot would add minutes to every queue run for tests that do not touch the GIC.
+/// Returns the verdict; the fixtures are remade afterwards so the GICv2 suite starts clean.
+/// Skipped under `--test`; a caller wanting one test here sets `NIFE_GIC=3` for the run, as a
+/// falsification record's `Environment:` line does.
+///
+/// Name: provisional, minted 2026-12-01 (UTC) by milestone/1068-gicv3-its.
+fn aarch64_on_gicv3() -> bool {
+    eprintln!();
+    eprintln!("--- kernel tests, aarch64 on a GICv3 with an ITS in place of the GICv2 ---");
+    // SAFETY: `set_var` became unsafe in edition 2024 because it races other threads. xtask
+    // is single-threaded here: this runs on the main thread before the child that reads it
+    // is spawned, and the only thread xtask ever starts (the transcript reader in
+    // swish_check_leg) copies pipe bytes into a String and never touches the environment.
+    unsafe { std::env::set_var("NIFE_GIC", "3") };
+    runner_env();
+    let gicv3 = time_record::cargo_test(
+        &time_record::leg("aarch64"),
+        "kernel",
+        &["test", "-p", "kernel", "--target", TARGET],
+    );
+    // Removed whether or not it passed, so every later boot gets the GICv2 machine.
+    //
+    // SAFETY: as above. Single-threaded, on the main thread, and the child that read it
+    // has already exited.
+    unsafe { std::env::remove_var("NIFE_GIC") };
+    gicv3 && mkredoxfs() && mkredoxfs_crash() && mkgptdisk() && mkblankdisk() && mknvmedisk()
 }
 
 /// **The aarch64 leg's images**: the FS server, the userspace archive, the RedoxFS, GPT, blank and

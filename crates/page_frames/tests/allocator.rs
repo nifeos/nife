@@ -292,7 +292,10 @@ fn alloc_contiguous_aligned_starts_on_the_boundary() {
     assert_eq!(first.physical_address(), BASE + 16 * FRAME_BYTES);
     assert_eq!(a.stats().used_frames, 2);
     // The frames below the boundary were skipped, not taken.
-    assert_eq!(a.is_used(PageFrame::from_physical_address(base)), Some(false));
+    assert_eq!(
+        a.is_used(PageFrame::from_physical_address(base)),
+        Some(false)
+    );
 }
 
 #[test]

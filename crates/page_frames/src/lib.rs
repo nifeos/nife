@@ -341,7 +341,10 @@ impl<'a> PageFrameAllocator<'a> {
                 start += ((align_bytes - misalignment) / FRAME_BYTES) as usize;
                 continue;
             }
-            match (start..start + count).rev().find(|&i| self.is_index_used(i)) {
+            match (start..start + count)
+                .rev()
+                .find(|&i| self.is_index_used(i))
+            {
                 // The run cannot hold any start up to the used frame; the next candidate is past it.
                 Some(used) => start = used + 1,
                 None => {

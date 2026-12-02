@@ -845,7 +845,7 @@ fn program_msi(
 /// read back from configuration space as placed, plus the table's offset. `None` for a function
 /// with no MSI-X. The interrupt confinement tests write it, as a component holding the table's
 /// page could.
-#[cfg(all(test, target_arch = "x86_64"))]
+#[cfg(all(test, any(target_arch = "x86_64", target_arch = "aarch64")))]
 pub(crate) fn msix_table_entry(bus_device_function: BusDeviceFunction) -> Option<u64> {
     let capability = pci_configuration_space::msix_capability(bus_device_function, &mut |b, o| {
         cfg_read32(b, o)
@@ -859,6 +859,49 @@ pub(crate) fn msix_table_entry(bus_device_function: BusDeviceFunction) -> Option
         0
     };
     Some((high | u64::from(low & !0xf)) + u64::from(capability.table_offset))
+}
+
+/// **Point MSI-X table entry 0 of `bus_device_function` at `target` and enable MSI-X**, or with
+/// `None` disable MSI-X again so the function returns to its wired line. Tests only: the ITS test
+/// routes a disk by hand, as `function_interrupt` will once `alloc_msi_vector` answers on aarch64.
+/// `false`, having touched nothing, for a function with no MSI-X.
+#[cfg(all(test, target_arch = "aarch64"))]
+pub(crate) fn route_by_msix(
+    bus_device_function: BusDeviceFunction,
+    target: Option<pci_configuration_space::MsiTarget>,
+) -> bool {
+    let (Some(entry), Some(capability)) = (
+        msix_table_entry(bus_device_function),
+        pci_configuration_space::msix_capability(bus_device_function, &mut |b, o| cfg_read32(b, o)),
+    ) else {
+        return false;
+    };
+    let head = cfg_read32(bus_device_function, capability.capability_offset);
+    let control = match target {
+        Some(target) => {
+            let at = mmu::phys_to_virt(entry);
+            // SAFETY: `msix_table_entry` read the entry's address back from a placed BAR, which
+            // `mmu::map_everything` maps as device memory; the four words are one MSI-X entry.
+            unsafe {
+                core::ptr::write_volatile(at as *mut u32, target.message_address as u32);
+                core::ptr::write_volatile(
+                    (at + 4) as *mut u32,
+                    (target.message_address >> 32) as u32,
+                );
+                core::ptr::write_volatile((at + 8) as *mut u32, target.data);
+                core::ptr::write_volatile((at + 12) as *mut u32, 0);
+            }
+            ((head >> 16) as u16 | pci_configuration_space::MSIX_ENABLE)
+                & !pci_configuration_space::MSIX_FUNCTION_MASK
+        }
+        None => (head >> 16) as u16 & !pci_configuration_space::MSIX_ENABLE,
+    };
+    cfg_write32(
+        bus_device_function,
+        capability.capability_offset,
+        (head & 0xffff) | (u32::from(control) << 16),
+    );
+    true
 }
 
 /// The INTx path: read the function's interrupt pin and swizzle it onto this board's controller.

@@ -81,7 +81,9 @@ pub mod rank {
     /// The interrupt controller: the GIC on aarch64, the PLIC on RISC-V. Taken by the interrupt
     /// handler,
     /// which may print while holding it. One rank for two drivers that never coexist; `x86_64`
-    /// never takes it. See nifeos/record:notes/locking.md.
+    /// never takes it. A GICv3's ITS (`drivers::interrupt_translation_service`) takes it too, never
+    /// while the GIC's own lock is held nor the reverse, and allocates no frame under it. See
+    /// nifeos/record:notes/locking.md.
     ///
     /// Name: ratified 2026-10-27 (#2797).
     #[cfg_attr(target_arch = "x86_64", allow(dead_code))] // the GIC and PLIC drivers are its only takers
