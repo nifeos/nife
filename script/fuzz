@@ -13,7 +13,7 @@
 #   script/fuzz --list                           the targets and what each one is for
 #   script/fuzz --shard 2/3                      the second of three interleaved slices of the targets
 #
-# **Seeds are passed as read-only corpus directories, never copied.**
+# **Seeds are passed as read-only corpus directories, never copied** into the tree.
 # `crates/machine_discovery/tests/fixtures` holds real device trees dumped from the boards we
 # boot, and `crates/globally_unique_identifier_partition_table/tests/fixtures` holds two real disks
 # formatted by `sgdisk` and by Apple's Disk Utility. Those are already in the tree with their own
@@ -178,28 +178,39 @@ prepare_ext4() {
     sh "$rsext4_fuzz/make-seeds.sh" "$ext4_inputs/rsext4-seeds" > /dev/null
 }
 
-# The `moho_abi` checkout the root lockfile pins, copied under target/ so that a run writes nothing
-# into cargo's own checkout. Made once per run, and never committed. `target` (the build) and
-# `corpus` survive from one run to the next when the pin is unchanged.
-moho_abi_copy="target/moho-abi-fuzz"
-moho_abi_ready=""
+# The `moho_abi` checkout the fuzz lockfile pins, copied under target/ so that a run writes nothing
+# into cargo's own checkout. Copied once per pin, so `target` (the build) and `corpus` inside the copy
+# survive from one run to the next; the marker is written last, so an interrupted copy is redone.
+# Only a git checkout is taken, because its directory is named for its commit and so names the copy.
+# The copy builds with `moho_abi`'s own `fuzz/Cargo.lock`, which is checked in that repository and not
+# by this one's supply-chain gate.
+moho_abi_copy=""
 prepare_moho_abi() {
-    if [ -n "$moho_abi_ready" ]; then
+    if [ -n "$moho_abi_copy" ]; then
         return
     fi
-    moho_abi_ready=1
-    moho_abi_source=$(cargo metadata --format-version 1 --locked |
-        python3 -c 'import json, os, sys; print(next(os.path.dirname(p["manifest_path"]) for p in json.load(sys.stdin)["packages"] if p["name"] == "moho_abi"))')
+    moho_abi_metadata=$(cargo metadata --manifest-path fuzz/Cargo.toml --format-version 1 --locked)
+    moho_abi_source=$(printf '%s\n' "$moho_abi_metadata" |
+        python3 -c 'import json, os, sys; print("\n".join(os.path.dirname(p["manifest_path"]) for p in json.load(sys.stdin)["packages"] if p["name"] == "moho_abi"))')
+    case "$moho_abi_source" in
+        *"
+"*) echo "script/fuzz: more than one moho_abi in fuzz/Cargo.lock:" "$moho_abi_source" >&2; exit 1 ;;
+        */git/checkouts/*) ;;
+        *) echo "script/fuzz: the block_roster targets need a git pin of moho_abi, not '$moho_abi_source'" >&2; exit 1 ;;
+    esac
     if [ ! -d "$moho_abi_source/fuzz" ]; then
         echo "script/fuzz: the pinned moho_abi has no fuzz directory: $moho_abi_source" >&2
         exit 1
     fi
-    # The checkout's directory is named for its commit, so the copy is keyed by it and a changed
-    # pin starts from a fresh one.
-    moho_abi_copy="$moho_abi_copy/$(basename "$moho_abi_source")"
-    echo "==> fuzz: moho_abi's fuzz workspace, from $moho_abi_source, in $moho_abi_copy"
-    mkdir -p "$moho_abi_copy"
-    cp -R "$moho_abi_source/." "$moho_abi_copy/"
+    moho_abi_copy="target/moho-abi-fuzz/$(basename "$moho_abi_source")"
+    if [ ! -e "$moho_abi_copy/.copied" ]; then
+        echo "==> fuzz: copying moho_abi's fuzz workspace from $moho_abi_source to $moho_abi_copy"
+        rm -rf "$moho_abi_copy"
+        mkdir -p "$moho_abi_copy"
+        cp -R "$moho_abi_source/." "$moho_abi_copy/"
+        rm -rf "$moho_abi_copy/.git"
+        : > "$moho_abi_copy/.copied"
+    fi
 }
 
 for target in $targets; do
