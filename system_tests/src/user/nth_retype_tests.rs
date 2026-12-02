@@ -128,6 +128,66 @@ fn scratch_tables(
     tables
 }
 
+/// **`tables_built_within` reports the tables of the space it is asked about, in the range it is
+/// asked about.** The one map of a fresh space builds that space's tables out of its own region, so
+/// every table reported for the mapped address lies in that region, and a range without the address
+/// reports none. Without this, an answer of nothing would leave `login`'s sweep comparing nothing
+/// it excluded.
+///
+/// Name: provisional.
+#[test_case]
+fn the_tables_a_map_built_are_reported_for_its_own_space_and_range() {
+    let region = crate::memory_region::create(16).expect("a region for the space");
+    let name = user_address_space_create(region).expect("no address space");
+    let root = user_address_space_root(name).expect("no root");
+    let page = crate::memory_region::create(1).expect("a region for the page");
+    let frame = crate::memory_region::retype_page(page).expect("a page to map");
+    let va = 0x40_0000u64;
+    let before = crate::memory_region::usage(region)
+        .expect("the region is live")
+        .0;
+    user_address_space_map(
+        name,
+        va,
+        frame,
+        page_tables::Flags::user_data(),
+        crate::revoke::PageMapSource::NoCapability,
+    )
+    .expect("the page maps");
+    let after = crate::memory_region::usage(region)
+        .expect("the region is live")
+        .0;
+    let (base, size) = crate::memory_region::region_bounds(region).expect("the region has bounds");
+    let count = |vas| {
+        let (mut inside, mut outside) = (0u64, 0u64);
+        crate::revoke::tables_built_within(root, vas, |table| {
+            if table >= base && table - base < size {
+                inside += 1;
+            } else {
+                outside += 1;
+            }
+        });
+        (inside, outside)
+    };
+    let built = count(va..va + page_tables::PAGE_SIZE);
+    let elsewhere = count(va + page_tables::PAGE_SIZE..va + 2 * page_tables::PAGE_SIZE);
+
+    let _ = sched::reclaim_region(region);
+    crate::memory_region::destroy(page);
+
+    assert!(built.0 > 0, "a first map reported no table of its own");
+    assert_eq!(built.1, 0, "a table of some other space was reported");
+    assert!(
+        built.0 <= after - before,
+        "more tables were reported than the map spent pages"
+    );
+    assert_eq!(
+        elsewhere,
+        (0, 0),
+        "a range the map does not touch has a table"
+    );
+}
+
 /// What `tid` holds in `slot`, read under the capability table's lock and nothing else.
 fn slot_of(
     tid: crate::thread::ThreadId,
