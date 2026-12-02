@@ -16,6 +16,12 @@
 //!   level-one table of two frames, which the frame allocator cannot align.
 //! - A leaf, once allocated, is never freed, so the table grows by two frames per 64 requester ids
 //!   ever attached and shrinks never.
+//! - The ITS's doorbell page is mapped into a domain as Normal write-back memory, because
+//!   `DirectMemoryAccessRegion` has no device attribute. QEMU ignores the attribute. On hardware a
+//!   message write must leave the SMMU as Device memory, so a board with an SMMU in front of its
+//!   ITS needs the attribute first.
+//! - `crate::iommu::confine` drops a reserved region past its fixed array, so a device granted more
+//!   regions than any caller grants today would lose the doorbell, and its messages would fault.
 
 use crate::arch::mmu::phys_to_virt;
 use crate::iommu::AttachError;

@@ -8,8 +8,8 @@
 //! copying its message: the copy is looked up in the copier's own table. That is what makes the
 //! ITS the remapping table nifeos/record:design/roadmap/1068 asks for on aarch64.
 //!
-//! This driver is the tables and the commands that fill them (Arm IHI 0069, chapter 5; Linux
-//! `drivers/irqchip/irq-gic-v3-its.c`, v6.16): the device and collection tables (`GITS_BASER<n>`),
+//! This driver is the tables and the commands that fill them (Arm IHI 0069, chapter 5; OpenBSD
+//! `sys/arch/arm64/dev/agintc.c` 1.68, its `agintcmsi` half): the device and collection tables (`GITS_BASER<n>`),
 //! the command queue (`MAPD`, `MAPC`, `MAPTI`, `INV`, `INVALL`, `SYNC`), and the LPI configuration
 //! and pending tables the redistributor reads. [`allocate`] hands out one LPI per call, with the
 //! message that raises it; `arch::interrupt_controller::alloc_msi_vector` comes through here from
@@ -26,6 +26,10 @@
 //!   is refused. A two-level table (`GITS_BASER.Indirect`) would cover any.
 //! - At most [`DEVICES`] devices and [`EVENTS`] events each, and LPIs are never taken back,
 //!   like `x86_64`'s MSI vectors.
+//! - An LPI is never disabled: `arch::interrupt_controller::disable` leaves LPIs alone, so the
+//!   "masked" that `exceptions::deliver_or_mask_line` prints for an unrouted one is untrue, and a
+//!   routed one is not masked until its driver acknowledges it. Nothing routes one until
+//!   nifeos/record:design/roadmap/1065, step 2, which must settle both.
 //! - An ITS or redistributor that reads back Non-shareable is refused rather than driven with
 //!   cache maintenance, so a non-coherent GIC keeps every device on its wired line.
 //!
@@ -43,9 +47,10 @@ use crate::sync::{InterruptSafeMutualExclusionLock, rank};
 const GITS_CTLR: usize = 0x0000;
 const GITS_CTLR_ENABLED: u32 = 1 << 0;
 const GITS_CTLR_QUIESCENT: u32 = 1 << 31;
-/// `GITS_TYPER`: bit 0 `Physical`, bits 7:4 `ITT_entry_size` (bytes, less one), bits 17:13
-/// `Devbits` (device id bits, less one), bit 19 `PTA` (a redistributor is named by its address).
+/// `GITS_TYPER`: bit 0 `Physical`, bits 7:4 `ITT_entry_size` (bytes, less one), bits 12:8
+/// `ID_bits` (event id bits, less one), bits 17:13 `Devbits` (device id bits, less one), bit 19 `PTA` (a redistributor is named by its address).
 const GITS_TYPER: usize = 0x0008;
+const GITS_TYPER_EVENT_BITS_SHIFT: u32 = 8;
 const GITS_TYPER_PHYSICAL: u64 = 1 << 0;
 #[doc(alias = "GITS_TYPER_PTA")]
 const GITS_TYPER_PHYSICAL_TARGET_ADDRESSES: u64 = 1 << 19;
@@ -89,7 +94,8 @@ const INNER_SHAREABLE: u64 = 0b01 << 10;
 #[doc(alias = "LPI")]
 pub(crate) const FIRST_LOCALITY_SPECIFIC_PERIPHERAL_INTERRUPT: u32 = 8192;
 /// The INTID width the redistributor is told to cover: 14 bits, so LPIs 8192-16383 and an 8 KiB
-/// configuration table. Linux asks for 16 bits; 8192 LPIs is far past what a `virt` attaches.
+/// configuration table. OpenBSD's `agintc_attach` asks for the same 8192 LPIs, the fewest an
+/// implementation with LPIs may support.
 const IDENTIFIER_BITS: u32 = 14;
 const LOCALITY_SPECIFIC_PERIPHERAL_INTERRUPTS: u32 =
     (1 << IDENTIFIER_BITS) - FIRST_LOCALITY_SPECIFIC_PERIPHERAL_INTERRUPT;
@@ -377,6 +383,9 @@ pub(crate) unsafe fn initialize(base: u64) -> Result<(), &'static str> {
     if typer & GITS_TYPER_PHYSICAL == 0 {
         return Err("the ITS translates no physical LPIs");
     }
+    if ((typer >> GITS_TYPER_EVENT_BITS_SHIFT) & 0x1f) as u32 + 1 < EVENT_BITS {
+        return Err("the ITS's event ids are too narrow for a device's table");
+    }
     let device_id_bits = ((typer >> 13) & 0x1f) as u32 + 1;
 
     // Each table the ITS asks for. Devices and collections get memory; a vPE table, which only
@@ -399,6 +408,8 @@ pub(crate) unsafe fn initialize(base: u64) -> Result<(), &'static str> {
             | table
             | INNER_SHAREABLE
             | (pages - 1);
+        // The ITS reads the table from memory: publish the zeroes before it learns the address.
+        crate::arch::direct_memory_access_write_barrier();
         its.write_register(offset, value);
         let given = its.read(offset);
         if given & GITS_TABLE_PAGE_SIZE != 0 || given & GITS_TABLE_ADDRESS != table {
@@ -416,6 +427,8 @@ pub(crate) unsafe fn initialize(base: u64) -> Result<(), &'static str> {
     }
 
     its.queue = frames(1, 1, "no frame for the ITS command queue")?;
+    // As for the tables above.
+    crate::arch::direct_memory_access_write_barrier();
     its.write_register(
         GITS_COMMAND_QUEUE_BASE,
         VALID | INNER_WRITE_BACK | its.queue | INNER_SHAREABLE,
@@ -451,8 +464,9 @@ pub(crate) unsafe fn initialize(base: u64) -> Result<(), &'static str> {
     let target = its.target;
     its.run(&[map_collection(COLLECTION, target), sync(target)]);
 
-    DOORBELL.store(base + GITS_TRANSLATE, Ordering::Release);
+    // The doorbell last: [`is_active`] reads it, and an ITS that is active is one `allocate` finds.
     *ITS.lock() = Some(its);
+    DOORBELL.store(base + GITS_TRANSLATE, Ordering::Release);
     Ok(())
 }
 
@@ -469,10 +483,12 @@ pub(crate) fn is_active() -> bool {
 /// that raises it: the doorbell's address and the event id. `None` without an ITS, for a device id
 /// past the device table, or once LPIs, devices or the device's events run out.
 ///
-/// In the order Linux's `its_irq_domain_activate` keeps: the device's table mapped (`MAPD`) on its
-/// first LPI, the LPI's configuration byte written and enabled, the event mapped to it (`MAPTI`),
-/// the configuration re-read (`INV`), and a `SYNC` so that when this returns a message already
-/// raises the LPI.
+/// In the order OpenBSD's `agintc_intr_establish_msi` keeps: the device's table mapped (`MAPD`) on
+/// its first LPI, the LPI's configuration byte written and enabled, the event mapped to it
+/// (`MAPTI`), and a `SYNC` so that when this returns a message already raises the LPI. Before the
+/// `SYNC` comes an `INV`, which OpenBSD leaves out and FreeBSD's `gicv3_its_enable_intr` issues
+/// after it writes a configuration byte: a redistributor may have cached the byte while the LPI
+/// was disabled.
 ///
 /// Name: provisional, minted 2026-12-01 (UTC) by milestone/1068-gicv3-its.
 // Its test calls it; `alloc_msi_vector` will from 1065 step 2.
@@ -485,8 +501,9 @@ pub(crate) fn allocate(device: u32) -> Option<(u32, pci_configuration_space::Msi
     let spare = crate::memory::alloc_zeroed()?;
     let answer = {
         let mut guard = ITS.lock();
-        let its = guard.as_mut()?;
-        allocate_locked(its, device, spare)
+        guard
+            .as_mut()
+            .and_then(|its| allocate_locked(its, device, spare))
     };
     let Some((interrupt, event, used_spare)) = answer else {
         crate::memory::free(spare);

@@ -448,7 +448,8 @@ pub(crate) fn redistributor_target(slot: usize, physical: bool) -> u64 {
 /// **Turn LPIs on in `slot`'s redistributor**: point it at `properties` (the configuration table,
 /// one byte per LPI) and `pending` (the pending table, one bit per INTID, 64 KiB aligned and
 /// zeroed), both physical, both covering INTIDs of `identifier_bits` bits, then set `EnableLPIs`.
-/// Linux's `its_cpu_init_lpis` (v6.16) with the tables it shares across cores given here instead.
+/// The order is OpenBSD's in `agintc_attach` (`agintc.c` 1.68): the configuration table's base, the
+/// pending table's with `PTZ` set, then `EnableLPIs`.
 ///
 /// Both tables are asked for as write-back and Inner Shareable, the attributes the kernel's own
 /// stores to them have. A redistributor that reads back Non-shareable cannot snoop those stores,
@@ -478,6 +479,9 @@ pub(crate) fn enable_locality_specific_peripheral_interrupts(
         properties & !GICR_TABLE_ADDRESS == 0 && pending.is_multiple_of(FRAME),
         "gicv3: LPI tables at {properties:#x} and {pending:#x} are not aligned"
     );
+    // The redistributor reads both tables from memory: publish the zeroes before it learns where
+    // they are.
+    crate::arch::direct_memory_access_write_barrier();
     let attributes = GICR_TABLE_INNER_WRITE_BACK | GICR_TABLE_INNER_SHAREABLE;
     ctl.write(
         GICR_PROPERTIES_BASE,
