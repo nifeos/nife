@@ -83,7 +83,8 @@ check "a conflicting entry ahead is left out" 0 "left out: #10 (conflict)" "$oth
 check "a pull request that conflicts: could not tell" 2 "does not merge" "$clash" 7="$ahead"
 # Already queued: only the entries ahead of it count, not those behind.
 check "queued: entries behind it are not ahead" 0 "green" "$mine" 42="$mine" 7="$ahead"
-# Another repository: the check runs from the caller's checkout, with that repository's main and its
+# Another repository (second fixtures; the cases unset PREFLIGHT_REPO_DIR and PREFLIGHT_LINT so the
+# caller's checkout and its own lint are what run): the check runs from the caller's checkout, with that repository's main and its
 # own lint. This one's lint takes no flag (the record's shape: `--no-cargo` is refused) and names the
 # failed ids on one line. A repository with no script/lint is not checked, and says so.
 other_repo() { # dir: a bare origin and a work tree whose main holds `broken` iff $2 is red
@@ -103,15 +104,26 @@ mkdir "$tmp/own" "$tmp/bare" && other_repo "$tmp/own" && other_repo "$tmp/bare" 
 	{ echo "$me: could not build the second fixtures" >&2; fail=1; }
 printf '[]' >"$tmp/none.json"
 ownhead="$(git -C "$tmp/own/work" rev-parse HEAD)"
-out="$(cd "$tmp/own/work" && env -u PREFLIGHT_LINT PREFLIGHT_REMOTE="$tmp/own/origin.git" PREFLIGHT_ENTRIES_JSON="$tmp/none.json" \
+out="$(cd "$tmp/own/work" && env -u PREFLIGHT_LINT -u PREFLIGHT_REPO_DIR PREFLIGHT_REMOTE="$tmp/own/origin.git" PREFLIGHT_ENTRIES_JSON="$tmp/none.json" \
 	PREFLIGHT_HEAD="$ownhead" "$root/script/preflight-queue" --arm-check 42 2>&1)"
 [ $? = 0 ] && printf '%s' "$out" | grep -qF "green with #42" || { echo "$me: the caller's own lint was not run: $out" >&2; fail=1; }
 fx="$tmp/own"; git -C "$tmp/own/work" checkout -q -b red; : >"$tmp/own/work/broken"; fxgit add -A; fxgit commit -q -m red; fxgit push -q origin red
 redhead="$(git -C "$tmp/own/work" rev-parse HEAD)"
-out="$(cd "$tmp/own/work" && env -u PREFLIGHT_LINT PREFLIGHT_REMOTE="$tmp/own/origin.git" PREFLIGHT_ENTRIES_JSON="$tmp/none.json" \
+out="$(cd "$tmp/own/work" && env -u PREFLIGHT_LINT -u PREFLIGHT_REPO_DIR PREFLIGHT_REMOTE="$tmp/own/origin.git" PREFLIGHT_ENTRIES_JSON="$tmp/none.json" \
 	PREFLIGHT_HEAD="$redhead" "$root/script/preflight-queue" --arm-check 42 2>&1)"
 [ $? = 1 ] && printf '%s' "$out" | grep -qF "always_red" || { echo "$me: a red the caller's own lint adds was not blamed: $out" >&2; fail=1; }
-out="$(cd "$tmp/bare/work" && env -u PREFLIGHT_LINT PREFLIGHT_REMOTE="$tmp/bare/origin.git" PREFLIGHT_ENTRIES_JSON="$tmp/none.json" \
+# A lint that takes --no-cargo (nife's shape) is run with it: this one fails without the flag.
+mkdir "$tmp/flag" && other_repo "$tmp/flag" && cat >"$tmp/flag/work/script/lint" <<'FLINT'
+#!/bin/sh
+[ "${1:-}" = "--no-cargo" ] || { echo "full lint needs cargo" >&2; exit 1; }
+[ "${2:-}" != "--list" ] || exit 0
+echo "lint: all 1 sections passed"
+FLINT
+fx="$tmp/flag"; fxgit add -A; fxgit commit -q -m flag; fxgit push -q origin main
+out="$(cd "$tmp/flag/work" && env -u PREFLIGHT_LINT -u PREFLIGHT_REPO_DIR PREFLIGHT_REMOTE="$tmp/flag/origin.git" PREFLIGHT_ENTRIES_JSON="$tmp/none.json" \
+	PREFLIGHT_HEAD="$(git -C "$tmp/flag/work" rev-parse HEAD)" "$root/script/preflight-queue" --arm-check 42 2>&1)"
+[ $? = 0 ] && printf '%s' "$out" | grep -qF "green with #42" || { echo "$me: a lint that takes --no-cargo was not given it: $out" >&2; fail=1; }
+out="$(cd "$tmp/bare/work" && env -u PREFLIGHT_LINT -u PREFLIGHT_REPO_DIR PREFLIGHT_REMOTE="$tmp/bare/origin.git" PREFLIGHT_ENTRIES_JSON="$tmp/none.json" \
 	PREFLIGHT_HEAD="$(git -C "$tmp/bare/work" rev-parse HEAD)" "$root/script/preflight-queue" --arm-check 42 2>&1)"
 [ $? = 0 ] && printf '%s' "$out" | grep -qF "does not apply" || { echo "$me: a repository with no lint was not skipped plainly: $out" >&2; fail=1; }
 fx="$fx_main"

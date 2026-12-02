@@ -133,13 +133,13 @@ set -e
 # of the proposal "lint fails in the queue after passing on the pull request"). In a temporary
 # detached worktree it merges `main`, then every queued entry in queue order (an entry that
 # conflicts with the stack is left out, as the queue would leave it), then the pull request, and runs
-# `script/lint --no-cargo` there. On a red it runs the same lint on the stack without the pull
+# `script/lint --no-cargo` there (the repository's own `script/lint` whole when it refuses that flag). On a red it runs the same lint on the stack without the pull
 # request and compares the failing sections, because a red the stack already has is not the pull
 # request's. Exit 0: lint is green with it. Exit 1: it adds at least one failing section, which it
 # names. Exit 2: it could not tell (no queue read, a fetch failed, the pull request conflicts with
 # the stack, or every failing section fails without it too), and it says which.
 #
-# `--no-cargo` because every lint failure the queue met in the week the proposal measured was a
+# `--no-cargo`, for nife, because every lint failure the queue met in the week the proposal measured was a
 # section that runs no cargo, and that mode takes about a minute and no heavy slot; the queue's own
 # lint still runs every section. No heavy slot is taken and the shared scratch worktree is not used,
 # so lanes arming at once do not wait on each other.
@@ -150,7 +150,7 @@ set -e
 # exit 0.
 #
 # For helpers/preflight-arm-check-selftest.sh, each input can be replaced: PREFLIGHT_REPO_DIR (the
-# repository whose objects it uses, default this one), PREFLIGHT_REMOTE (default origin),
+# repository whose objects it uses, default the caller's checkout, or this one outside any), PREFLIGHT_REMOTE (default origin),
 # PREFLIGHT_ENTRIES_JSON (a file holding the queue as `[{number, headRefOid}]` in order),
 # PREFLIGHT_HEAD (the pull request's head commit) and PREFLIGHT_LINT (the lint command).
 if [ "${1:-}" = "--arm-check" ]; then
@@ -159,8 +159,8 @@ if [ "${1:-}" = "--arm-check" ]; then
     # PREFLIGHT_REPO_DIR (the selftest's) wins; a caller outside any checkout gets this one.
     caller="$(git rev-parse --show-toplevel 2>/dev/null || true)"
     cd "$(dirname "$0")/.."
-    [ -n "$caller" ] && [ -z "${PREFLIGHT_REPO_DIR:-}" ] && PREFLIGHT_REPO_DIR="$caller" && export PREFLIGHT_REPO_DIR
-    exec python3 - "$@" <<'PY'
+    [ -n "$caller" ] && [ -z "${PREFLIGHT_REPO_DIR:-}" ] && PREFLIGHT_REPO_DIR="$caller"
+    exec env ${PREFLIGHT_REPO_DIR:+PREFLIGHT_REPO_DIR="$PREFLIGHT_REPO_DIR"} python3 - "$@" <<'PY'
 import atexit, json, os, re, shutil, subprocess, sys, tempfile
 
 if len(sys.argv) != 3 or not sys.argv[2].isdigit():
@@ -260,7 +260,10 @@ if not LINT:
     if not os.path.exists(lint_script):
         say("does not apply: this repository has no script/lint to run over the queue")
         sys.exit(0)
-    LINT = "script/lint --no-cargo" if "--no-cargo" in open(lint_script).read() else "script/lint"
+    # Asked, not guessed from the text: a lint that takes the flag lists its sections with it, and
+    # one that does not (the record's) refuses it, so a comment naming the flag decides nothing.
+    probe = run(["sh", "script/lint", "--no-cargo", "--list"], cwd=wt)
+    LINT = "script/lint --no-cargo" if probe.returncode == 0 else "script/lint"
 
 
 def lint(label):
