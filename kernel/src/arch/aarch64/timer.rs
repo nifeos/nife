@@ -294,7 +294,7 @@ pub mod miss_detail {
 
 /// The tick handler: count, re-arm, return. Re-arming is what lowers the line.
 ///
-/// Context: interrupt context, interrupts masked; records and defers (DECISIONS §9).
+/// Runs in interrupt context, interrupts masked; records and defers (DECISIONS §9).
 pub(crate) fn tick() {
     TICKS[cpu::id()].fetch_add(1, Ordering::Relaxed);
     // Test builds: fail fast on a hung test rather than block the run.

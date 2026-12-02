@@ -1,4 +1,4 @@
-//! What the kernel and the USB keyboard driver (`components/src/usb_keyboard_driver.rs`) agree on
+//! What the kernel and the USB keyboard driver (`components/src/usb_keyboard_driver/`) agree on
 //! about one xHCI controller: which pages of its register file the driver is mapped
 //! ([`register_window`]), the three spawn words ([`Handoff`]), and how many pages of the DMA region
 //! are the driver's ([`WORK_PAGES`], [`region_pages`]). The register and ring arithmetic is
@@ -21,8 +21,9 @@ use startup_page_contract::WindowKind;
 
 /// **The boot-keyboard driver's DMA region layout**: how the kernel and the USB keyboard driver
 /// lay out the structures they share with one xHCI controller, one page each from the region's
-/// base. The pages through [`SCRATCHPAD_ARRAY`](direct_memory_access::SCRATCHPAD_ARRAY) are the driver's own, which is [`WORK_PAGES`]
-/// pages; the controller's scratchpad pages follow and are not mapped into the driver: it writes
+/// base, then one [`DEVICE_PAGES`](direct_memory_access::DEVICE_PAGES) page for each device the
+/// driver holds a slot for. The pages through the last device page are the driver's own, which
+/// is [`WORK_PAGES`] pages; the controller's scratchpad pages follow and are not mapped into the driver: it writes
 /// their physical addresses into [`SCRATCHPAD_ARRAY`](direct_memory_access::SCRATCHPAD_ARRAY) and never touches them. An input-output
 /// memory management unit (IOMMU), where there is one, confines the device to the whole region.
 ///
@@ -56,30 +57,64 @@ pub mod direct_memory_access {
     ///
     /// Name: provisional, minted 2026-12-01 (UTC) by pin-xhci-pre6.
     pub const INPUT_CONTEXT: u64 = 4;
-    /// The output device context of the one slot this driver drives at a time.
-    ///
-    /// Name: provisional, minted 2026-12-01 (UTC) by pin-xhci-pre6.
-    pub const DEVICE_CONTEXT: u64 = 5;
-    /// Endpoint 0's transfer ring.
-    ///
-    /// Name: provisional, minted 2026-12-01 (UTC) by pin-xhci-pre6.
-    pub const CONTROL_RING: u64 = 6;
     /// The keyboard's interrupt `IN` transfer ring.
     ///
     /// Name: provisional, minted 2026-12-01 (UTC) by pin-xhci-pre6.
-    pub const INTERRUPT_RING: u64 = 7;
+    pub const INTERRUPT_RING: u64 = 5;
     /// The control transfers' data buffer: descriptors land here.
     ///
     /// Name: provisional, minted 2026-12-01 (UTC) by pin-xhci-pre6.
-    pub const CONTROL_BUFFER: u64 = 8;
+    pub const CONTROL_BUFFER: u64 = 6;
     /// The interrupt transfers' buffers: one [`REPORT_SLOT`]-byte slot per queued report.
     ///
     /// Name: provisional, minted 2026-12-01 (UTC) by pin-xhci-pre6.
-    pub const REPORT_BUFFERS: u64 = 9;
+    pub const REPORT_BUFFERS: u64 = 7;
     /// The scratchpad buffer array: one pointer per scratchpad page.
     ///
     /// Name: provisional, minted 2026-12-01 (UTC) by pin-xhci-pre6.
-    pub const SCRATCHPAD_ARRAY: u64 = 10;
+    pub const SCRATCHPAD_ARRAY: u64 = 8;
+    /// **The first of the device pages**, [`MAXIMUM_DEVICES`] of them: one for each device the
+    /// driver holds a slot for, a hub or the keyboard. Each holds that device's output device
+    /// context at [`DEVICE_CONTEXT_OFFSET_BYTES`], its endpoint 0 ring at [`CONTROL_RING_OFFSET_BYTES`], and,
+    /// for a hub, its status change ring at [`STATUS_RING_OFFSET_BYTES`] and the buffer that ring fills
+    /// at [`STATUS_BUFFER_OFFSET_BYTES`].
+    ///
+    /// Name: provisional, minted 2026-12-02 (UTC) by milestone/1209-usb-hubs.
+    pub const DEVICE_PAGES: u64 = 9;
+    /// **How many devices the driver holds a slot for at once**: the keyboard and up to eight
+    /// hubs above it, which reaches a keyboard behind any route of five hubs with three to spare
+    /// for hubs beside them that hold no keyboard.
+    ///
+    /// Name: provisional, minted 2026-12-02 (UTC) by milestone/1209-usb-hubs.
+    pub const MAXIMUM_DEVICES: u8 = 9;
+    /// Where a device page holds the device's output device context: at most 32 contexts of 64
+    /// bytes, so 2,048 bytes.
+    ///
+    /// Name: provisional, minted 2026-12-02 (UTC) by milestone/1209-usb-hubs.
+    pub const DEVICE_CONTEXT_OFFSET_BYTES: u64 = 0;
+    /// Where a device page holds endpoint 0's transfer ring, [`CONTROL_RING_ENTRIES`] entries.
+    ///
+    /// Name: provisional, minted 2026-12-02 (UTC) by milestone/1209-usb-hubs.
+    pub const CONTROL_RING_OFFSET_BYTES: u64 = 2048;
+    /// How many transfer request blocks endpoint 0's ring holds, its link included.
+    ///
+    /// Name: provisional, minted 2026-12-02 (UTC) by milestone/1209-usb-hubs.
+    pub const CONTROL_RING_ENTRIES: u16 = 64;
+    /// Where a hub's device page holds its status change endpoint's ring, [`STATUS_RING_ENTRIES`]
+    /// entries.
+    ///
+    /// Name: provisional, minted 2026-12-02 (UTC) by milestone/1209-usb-hubs.
+    pub const STATUS_RING_OFFSET_BYTES: u64 = 3072;
+    /// How many transfer request blocks a hub's status change ring holds, its link included. The
+    /// driver keeps one read queued.
+    ///
+    /// Name: provisional, minted 2026-12-02 (UTC) by milestone/1209-usb-hubs.
+    pub const STATUS_RING_ENTRIES: u16 = 16;
+    /// Where a hub's device page holds the buffer its status change reads land in: one bit per
+    /// port and one for the hub, so at most 32 bytes for 255 ports.
+    ///
+    /// Name: provisional, minted 2026-12-02 (UTC) by milestone/1209-usb-hubs.
+    pub const STATUS_BUFFER_OFFSET_BYTES: u64 = 3584;
 
     /// How many transfer request blocks a ring page holds, the last of a producer ring's being its link.
     ///
@@ -106,6 +141,16 @@ pub mod direct_memory_access {
     const _: () = assert!(REPORTS_QUEUED as u64 * REPORT_SLOT <= PAGE_BYTES);
     const _: () = assert!(REPORTS_QUEUED < RING_ENTRIES - 1);
     const _: () = assert!(MAXIMUM_SCRATCHPADS as u64 * 8 == PAGE_BYTES);
+    // A device page's four parts follow each other without overlap and fit the page: the
+    // largest device context, the control ring, the status ring and a 32-byte status buffer.
+    const _: () = assert!(DEVICE_CONTEXT_OFFSET_BYTES + 32 * 64 <= CONTROL_RING_OFFSET_BYTES);
+    const _: () = assert!(
+        CONTROL_RING_OFFSET_BYTES + CONTROL_RING_ENTRIES as u64 * 16 <= STATUS_RING_OFFSET_BYTES
+    );
+    const _: () = assert!(
+        STATUS_RING_OFFSET_BYTES + STATUS_RING_ENTRIES as u64 * 16 <= STATUS_BUFFER_OFFSET_BYTES
+    );
+    const _: () = assert!(STATUS_BUFFER_OFFSET_BYTES + 32 <= PAGE_BYTES);
 }
 
 /// **How many pages of the register file a driver can be mapped**: the bits of [`Handoff`]'s
@@ -128,11 +173,12 @@ pub const REGISTER_KIND: WindowKind = WindowKind(10);
 pub const WORK_KIND: WindowKind = WindowKind(11);
 
 /// How many pages of the DMA region the driver is mapped: every page of
-/// [`direct_memory_access`]'s layout, through its scratchpad array. Scratchpad
+/// [`direct_memory_access`]'s layout, through its last device page. Scratchpad
 /// page `n` is at page `WORK_PAGES + n`, and is not mapped.
 ///
 /// Name: provisional (lane maintainer/split-parents-to-zero, 2026-10-13 UTC).
-pub const WORK_PAGES: u64 = 11;
+pub const WORK_PAGES: u64 =
+    direct_memory_access::DEVICE_PAGES + direct_memory_access::MAXIMUM_DEVICES as u64;
 
 /// The region's length in pages for a controller asking for `scratchpads` pages.
 ///
@@ -315,7 +361,8 @@ pub fn register_window(
 
 /// Word 0: a boot keyboard is configured and its reports are queued. Word 1 is
 /// [`keyboard_report`]'s
-/// packing; word 2 is the interface and endpoint.
+/// packing; word 2 is [`keyboard_route`]'s, the endpoint and the hubs between the port and the
+/// keyboard.
 ///
 /// Name: ratified 2026-10-25 (#2720). Refused `KEYBOARD` (the word reports that a keyboard was
 /// found, not a keyboard).
@@ -369,10 +416,20 @@ pub enum BringUpStep {
     BadDeviceDescriptor = 14,
     /// `bMaxPacketSize0` is not a size the specification allows at this speed.
     BadControlPacket = 15,
-    /// The configuration had no boot keyboard; the detail is the `usb::Refusal` code.
+    /// The configuration had no boot keyboard; the detail is the refusal code the driver gives it.
     NotABootKeyboard = 16,
     /// The handoff words were not ones a kernel sends.
     BadHandoff = 17,
+    /// A hub, or a port on one, could not be brought up; the detail is the refusal code the
+    /// driver gives it.
+    ///
+    /// Name: provisional, minted 2026-12-02 (UTC) by milestone/1209-usb-hubs.
+    HubFailed = 18,
+    /// A device was found with no device page or slot left for it, or behind more hubs than a
+    /// route names.
+    ///
+    /// Name: provisional, minted 2026-12-02 (UTC) by milestone/1209-usb-hubs.
+    NoRoomForDevice = 19,
 }
 
 impl BringUpStep {
@@ -398,6 +455,8 @@ impl BringUpStep {
             15 => BringUpStep::BadControlPacket,
             16 => BringUpStep::NotABootKeyboard,
             17 => BringUpStep::BadHandoff,
+            18 => BringUpStep::HubFailed,
+            19 => BringUpStep::NoRoomForDevice,
             _ => return None,
         })
     }
@@ -431,6 +490,10 @@ impl BringUpStep {
                 "the device is not a keyboard that speaks the boot protocol"
             }
             BringUpStep::BadHandoff => "the driver was handed words no kernel sends",
+            BringUpStep::HubFailed => "a hub, or a port on one, could not be brought up",
+            BringUpStep::NoRoomForDevice => {
+                "a device was found with no room left for it, or behind too many hubs"
+            }
         }
     }
 }
@@ -458,6 +521,23 @@ pub const fn keyboard_report(port: u8, speed: u8, vendor: u16, product: u16) -> 
 /// Name: ratified 2026-10-25 (#2720). Refused `keyboard_of` (the same reason as `keyboard`).
 pub const fn keyboard_report_of(w: u64) -> (u8, u8, u16, u16) {
     (w as u8, (w >> 8) as u8, (w >> 16) as u16, (w >> 32) as u16)
+}
+
+/// [`KEYBOARD_FOUND`]'s word 2: the device context index of the keyboard's interrupt endpoint
+/// in the low byte, and above it the route string from the root port to the keyboard (xHCI 1.2
+/// section 8.9): one hub port per four bits, the hub nearest the root port lowest, 0 for a
+/// keyboard on the root port itself.
+///
+/// Name: provisional, minted 2026-12-02 (UTC) by milestone/1209-usb-hubs.
+pub const fn keyboard_route(endpoint: u8, route: u32) -> u64 {
+    endpoint as u64 | ((route & 0xf_ffff) as u64) << 8
+}
+
+/// [`keyboard_route`] back: `(endpoint, route)`.
+///
+/// Name: provisional, minted 2026-12-02 (UTC) by milestone/1209-usb-hubs.
+pub const fn keyboard_route_of(w: u64) -> (u8, u32) {
+    (w as u8, (w >> 8) as u32 & 0xf_ffff)
 }
 
 /// [`NO_KEYBOARD_FOUND`]'s word 1: how many root ports there are, how many had a device at the
@@ -561,14 +641,14 @@ mod tests {
     fn the_handoff_round_trips_and_refuses_what_no_kernel_sends() {
         let h = Handoff {
             data_plane_physical_address: 0x4000_0000,
-            direct_memory_access_pages: 12,
+            direct_memory_access_pages: 19,
             registers: 0b0111,
         };
         assert_eq!(Handoff::unpack(h.pack()), Some(h));
-        assert_eq!(Handoff::unpack([0x4000_0001, 12 | 7 << 32, 0]), None);
-        assert_eq!(Handoff::unpack([0, 12 | 7 << 32, 0]), None);
+        assert_eq!(Handoff::unpack([0x4000_0001, 19 | 7 << 32, 0]), None);
+        assert_eq!(Handoff::unpack([0, 19 | 7 << 32, 0]), None);
         assert_eq!(Handoff::unpack([0x4000_0000, 3 | 7 << 32, 0]), None);
-        assert_eq!(Handoff::unpack([0x4000_0000, 12 | 6 << 32, 0]), None);
+        assert_eq!(Handoff::unpack([0x4000_0000, 19 | 6 << 32, 0]), None);
     }
 
     /// A doorbell range that runs onto a withheld page is refused at the first needed byte on it,
@@ -616,15 +696,14 @@ mod tests {
             EVENT_RING,
             EVENT_SEGMENT_TABLE,
             INPUT_CONTEXT,
-            DEVICE_CONTEXT,
-            CONTROL_RING,
             INTERRUPT_RING,
             CONTROL_BUFFER,
             REPORT_BUFFERS,
             SCRATCHPAD_ARRAY,
         ];
+        let devices = (0..u64::from(MAXIMUM_DEVICES)).map(|d| DEVICE_PAGES + d);
         let mut seen = [false; WORK_PAGES as usize];
-        for p in pages {
+        for p in pages.into_iter().chain(devices) {
             assert!(p < WORK_PAGES, "page {p} is outside the mapped work pages");
             assert!(!seen[p as usize], "page {p} is used twice");
             seen[p as usize] = true;
@@ -648,16 +727,24 @@ mod tests {
         }
         assert_eq!(BringUpStep::from_code(0), None);
         // Every code a driver sends names its step, and no two steps read the same.
-        for code in 1..=17u8 {
+        for code in 1..=19u8 {
             let step = BringUpStep::from_code(code).unwrap();
-            for other in code + 1..=17 {
+            for other in code + 1..=19 {
                 assert_ne!(
                     step.sentence(),
                     BringUpStep::from_code(other).unwrap().sentence()
                 );
             }
         }
-        assert_eq!(BringUpStep::from_code(18), None);
+        assert_eq!(BringUpStep::from_code(20), None);
+        assert_eq!(
+            keyboard_route_of(keyboard_route(3, 0x1_2345)),
+            (3, 0x1_2345)
+        );
+        assert_eq!(
+            keyboard_route_of(keyboard_route(255, 0xf_ffff)),
+            (255, 0xf_ffff)
+        );
         assert_eq!(
             keyboard_report_of(keyboard_report(5, 1, 0x0627, 1)),
             (5, 1, 0x0627, 1)

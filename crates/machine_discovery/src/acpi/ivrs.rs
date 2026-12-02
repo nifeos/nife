@@ -4,7 +4,9 @@
 //!
 //! An IVHD describes one IOMMU and the device ids it serves; an IVMD, memory a device keeps DMA-ing
 //! into. Firmware lists one IOMMU once per IVHD type it supports, so [`IvrsUnits::parse`] decodes
-//! only the highest type it understands, as Linux does. Ownership is by 16-bit device id, so
+//! only the highest type it understands. 48882 rev 3.11 section 5.2 has software read a unit's
+//! features from its type 11h block rather than its 10h one; taking the highest type for 40h too is
+//! this parser's own rule. Ownership is by 16-bit device id, so
 //! [`IvrsUnits::owner_index`] needs no bus. See `nifeos/record:notes/amd-vi.md` and `notes/machine-discovery.md`
 //! ("ACPI").
 
@@ -466,8 +468,9 @@ impl IvrsUnits {
 
     /// **The special device entry of the IO APIC whose MADT id is `id`**, which says which unit
     /// its messages reach and the device id they carry. `None` when no entry names it: the unit
-    /// cannot then tell its messages apart, which is why Linux refuses interrupt remapping on such
-    /// a machine (`check_ioapic_information` in drivers/iommu/amd/init.c, v6.18).
+    /// cannot then tell its messages apart, so interrupt remapping stays off on such a machine.
+    /// 48882 rev 3.11 chapter 5 has firmware report the IO APIC, which the machine needs to boot, in
+    /// an IVHD special device entry (type 48h).
     ///
     /// Name: provisional (milestone 1068).
     pub fn io_apic(&self, id: u8) -> Option<SpecialDevice> {

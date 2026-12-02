@@ -144,10 +144,13 @@ impl PageFormat for Sv39 {
 
 /// **Sv39 with T-Head's memory-type bits** (`XTheadMae`): the format a C906 or C910 walks once
 /// firmware has set `MAEE` in `th.mxstatus`, as OpenSBI does on the TH1520. The core then reads
-/// PTE bits 63:59, reserved in standard Sv39, on every leaf (SO, C, B, SH below; SEC unused), and
-/// all five clear is undefined for normal memory. The values are Linux's (`_PAGE_PMA_THEAD`,
-/// `_PAGE_IO_THEAD` in `arch/riscv/include/asm/pgtable-64.h`): memory is C, B and SH, a device
-/// SO and SH, and pointer entries carry none.
+/// PTE bits 63:60, reserved in standard Sv39, on every leaf (SO, C, B, SH below), and the
+/// specification lists no memory type with SO, C and B all clear. Bit 59 stays clear. The bits and the memory-type table come
+/// from T-Head's `XTheadMae` specification (thead-extension-spec `xtheadmae.adoc`, version 1.0);
+/// the values are OpenBSD's (`sys/arch/riscv64/riscv64/pmap.c` 1.49, `pmap_bootstrap`, with the
+/// bits from `include/pte.h` 1.5): memory is C, B and SH (`pmap_pma`, the specification's cacheable
+/// memory), a device SO and SH (`pmap_io`, its non-bufferable device), and pointer entries carry
+/// none.
 ///
 /// Everything else is delegated to [`Sv39`]; the kernel picks the type per machine at compile
 /// time (`board_th1520`). See notes/paging.md, "T-Head memory types".
@@ -163,9 +166,11 @@ const MAE_SO: u64 = 1 << 63;
 const MAE_C: u64 = 1 << 62;
 /// Bufferable: writes may be merged and posted.
 const MAE_B: u64 = 1 << 61;
-/// Shareable: coherent across harts.
+/// `SH` in OpenBSD (`PTE_THEAD_SH`), which does not expand the name; the `XTheadMae` specification
+/// names bit 60 `T`, trustable. OpenBSD sets it on every leaf.
 const MAE_SH: u64 = 1 << 60;
-/// All five memory-type bits, which a decoder must mask and a pointer must never set.
+/// The four memory-type bits and bit 59 below them, which a decoder must mask and a pointer must
+/// never set.
 const MAE_MASK: u64 = 0b11111 << 59;
 
 /// **The memory-type bits share no bit with each other or with anything a standard Sv39 leaf
@@ -252,11 +257,11 @@ mod mae_tests {
         Flags::user_device(),
     ];
 
-    /// **Linux's two values, bit for bit.** Written as literals rather than through this file's
-    /// constants, so a wrong constant cannot agree with itself: memory is `0x7 << 60`
-    /// (`_PAGE_PMA_THEAD`), a device `(1 << 63) | (1 << 60)` (`_PAGE_IO_THEAD`).
+    /// **OpenBSD's two values, bit for bit.** Written as literals rather than through this file's
+    /// constants, so a wrong constant cannot agree with itself: memory is `0x7 << 60` (`pmap_pma`,
+    /// C, B and SH), a device `(1 << 63) | (1 << 60)` (`pmap_io`, SO and SH).
     #[test]
-    fn memory_and_devices_carry_linuxs_memory_types() {
+    fn memory_and_devices_carry_the_specified_memory_types() {
         for flags in ALL {
             let want = if flags.is_device() {
                 0x9000_0000_0000_0000
@@ -288,8 +293,8 @@ mod mae_tests {
         }
     }
 
-    /// **A pointer entry carries no memory type.** T-Head defines the bits on leaves only, and
-    /// Linux sets them only through a leaf's protection bits.
+    /// **A pointer entry carries no memory type.** OpenBSD's `pmap` adds the bits only to a leaf's
+    /// attributes, and builds its pointer entries without them.
     #[test]
     fn a_pointer_carries_no_memory_type() {
         let e = Sv39Mae::table_entry(0x8100_0000, 0);

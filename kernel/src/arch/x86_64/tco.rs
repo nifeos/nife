@@ -7,6 +7,11 @@
 //! reset, so the next boot reports how the last one ended. [`find`] returns a [`Tco`] value, and
 //! nothing here keeps a static. See nifeos/record:notes/x86-port/tco-watchdog.md, which holds the register map,
 //! its sources and the detail of each BUGS entry.
+//!
+//! The registers and their bits are the Intel ICH9 and 100/200-series PCH datasheets'. The prior
+//! art is FreeBSD's `sys/dev/ichwd/ichwd.c` and `ichwd.h` (freebsd/freebsd-src main at
+//! `6dc813301a17`), which drives TCO versions 1 to 4. OpenBSD's `ichwdt.c` drives the 6300ESB's
+//! separate watchdog, not this one.
 
 //! # BUGS
 //!
@@ -15,6 +20,8 @@
 //! - `TCO_EN` in `SMI_EN` is left as firmware set it, so its SMI handler could pet the timer.
 //! - Nothing halts the timer at boot; a firmware that leaves it counting resets an unarmed kernel.
 //! - The ACPI `WDAT` table, where firmware describes a watchdog for the OS, is not read.
+//! - `find` turns the ICH9's ACPI decode on (`ACPI_CNTL.ACPI_EN`) when firmware left it off. No BSD
+//!   driver does this, and no datasheet copy at hand confirms the bit.
 
 use core::fmt;
 
@@ -65,11 +72,13 @@ const P2SB_FUNCTION: u8 = 1;
 const SMBUS_FUNCTION: u8 = 4;
 
 const INTEL: u32 = 0x8086;
-/// The ICH9 LPC bridge QEMU's `q35` presents (`lpc_ich.c`: `LPC_ICH9`, TCO version 2).
+/// The ICH9 LPC bridge QEMU's `q35` presents: TCO version 2 (FreeBSD `DEVICEID_ICH9`, OpenBSD
+/// pcidevs `82801IB_LPC`).
 const ICH9_LPC: u32 = 0x2918;
-/// The `SMBus` controllers whose TCO `i2c-i801.c` registers as version 4 (`FEATURE_TCO_SPT`) and
-/// that this kernel has a machine for or a sibling of: Kaby Lake PCH-H (xenon's Q270), Sunrise
-/// Point H and LP.
+/// The `SMBus` controllers whose TCO block is version 4 and that this kernel has a machine for or a
+/// sibling of: Kaby Lake PCH-H (xenon's Q270), Sunrise Point H and LP. OpenBSD pcidevs names them
+/// `200SERIES_SMB`, `100SERIES_SMB` and `100SERIES_LP_SMB`. FreeBSD's table puts Sunrise Point-LP
+/// at version 4 and lists neither PCH-H part, so their version rests on the datasheet alone.
 const SPT_SMBUS: [u32; 3] = [0xa2a3, 0xa123, 0x9d23];
 
 /// ICH9 LPC config: `PMBASE`, the ACPI power-management I/O base (bits 15:7).
@@ -113,13 +122,21 @@ const TCO_TMR: u16 = 0x12;
 const TIMEOUT: u16 = 1 << 3;
 /// `TCO2_STS` bit 1: the second timeout happened, and with `NO_REBOOT` clear the chipset reset.
 const SECOND_TO_STS: u16 = 1 << 1;
-/// `TCO2_STS` bit 2, version 2 only: set with `SECOND_TO_STS`. Linux clears it on version 2.
+/// `TCO2_STS` bit 2, version 2 only: set with `SECOND_TO_STS`. A write of its own clears it, after
+/// the one that clears `SECOND_TO_STS` (FreeBSD `ichwd_sts_reset`, below version 4).
 const BOOT_STS: u16 = 1 << 2;
 /// `TCO1_CNT` bit 11: 1 halts the timer, 0 lets it count.
 const TCO_TMR_HALT: u16 = 1 << 11;
+/// `TCO1_CNT` bit 9, `NMI2SMI_EN`: the one bit a write to `TCO1_CNT` carries over (FreeBSD
+/// `TCO_CNT_PRESERVE`, which `ichwd_tmr_enable` and `ichwd_tmr_disable` mask with). A write puts
+/// zero in every other bit rather than echoing what it read, so it never writes bit 8, `NMI_NOW`,
+/// as a one.
+const TCO_CNT_PRESERVE: u16 = 1 << 9;
 /// `TCO_TMR` bits 9:0.
 const TMR_MASK: u16 = 0x3ff;
-/// "Values of 0000h or 0001h will be ignored" (datasheet); Linux refuses below 4.
+/// "Values of 0000h or 0001h will be ignored" (datasheet), so 2 would do here. FreeBSD's
+/// `TCO_RLD_TMR_MIN` is 4, the ICH5 datasheet's minimum, kept for every chipset out of caution, and
+/// so is this.
 const TMR_MINIMUM: u16 = 4;
 
 /// Tenths of a second per tick, so the arithmetic stays in integers.
@@ -246,9 +263,10 @@ pub(crate) struct Armed {
 
 /// **Look for a TCO watchdog on this machine**, through the chipset's configuration space.
 ///
-/// Reads only, except in two places Linux also writes: it turns the ICH9's ACPI I/O decode on if
-/// firmware left it off (`lpc_ich_enable_acpi_space`), and it unhides the PCH's P2SB bridge for
-/// the two reads that find `SBREG_BAR`, then hides it again (`p2sb_bar`).
+/// Reads only, except in two places: it turns the ICH9's ACPI I/O decode on if firmware left it
+/// off (`ACPI_CNTL.ACPI_EN`; no BSD driver does this, see BUGS), and it unhides the PCH's
+/// P2SB bridge for the two reads that find `SBREG_BAR`, then hides it again (FreeBSD
+/// `ichwd_identify` does the same for version 4).
 ///
 /// Name: provisional (milestone 593), 2026-09-25. calef names public items.
 pub fn find() -> Result<Tco, Absent> {
@@ -270,8 +288,8 @@ fn find_ich9() -> Result<Tco, Absent> {
     }
     let cntl = config_read(CHIPSET_DEVICE, LPC_FUNCTION, ACPI_CNTL);
     if cntl & ACPI_EN == 0 {
-        // SAFETY: setting ACPI_EN turns on the decode of the PMBASE firmware already assigned;
-        // Linux's `lpc_ich_enable_acpi_space` does exactly this, preserving the other bits.
+        // SAFETY: setting ACPI_EN turns on the decode of the PMBASE firmware already assigned,
+        // and the other bits keep what firmware wrote.
         unsafe { config_write(CHIPSET_DEVICE, LPC_FUNCTION, ACPI_CNTL, cntl | ACPI_EN) };
     }
     let rcba = config_read(CHIPSET_DEVICE, LPC_FUNCTION, RCBA);
@@ -297,8 +315,8 @@ fn find_pch() -> Result<Tco, Absent> {
         return Err(Absent::TcoDecodeOff { tcobase, tcoctl });
     }
     // The P2SB bridge is hidden by firmware on most boards, and a hidden device answers all ones
-    // to everything except `P2SBC` itself. Unhide, read, and put it back as it was (Linux
-    // `p2sb.c`, which writes the whole dword the same way).
+    // to everything except `P2SBC` itself. Unhide, read, and put back the dword firmware left, so a
+    // bridge firmware left visible stays visible.
     let p2sbc = config_read(CHIPSET_DEVICE, P2SB_FUNCTION, P2SBC);
     let hidden = p2sbc & P2SBC_HIDE != 0;
     if hidden {
@@ -331,6 +349,10 @@ fn find_pch() -> Result<Tco, Absent> {
 /// `pci::adopt`'s reason: the same page, the same flags.
 fn map(phys: u64) -> Result<(), Absent> {
     let page = phys & !(PAGE_SIZE - 1);
+    // The direct map ends at `DIRECT_MAP_BYTES`; a register past it has no address there.
+    if page >= mmu::DIRECT_MAP_BYTES {
+        return Err(Absent::Unmappable { phys });
+    }
     match mmu::map_page(mmu::phys_to_virt(page), page, page_tables::Flags::device()) {
         Ok(()) | Err(page_tables::MapError::AlreadyMapped) => Ok(()),
         Err(_) => Err(Absent::Unmappable { phys }),
@@ -381,9 +403,10 @@ impl Tco {
 
     /// **Arm the watchdog so the machine resets `reset_after_seconds` after the last [`pet`].**
     ///
-    /// Linux's `iTCO_wdt_start` order, with the status read added in front: note whether the last
-    /// boot ended in this watchdog's reset, clear the status, load the count, clear `NO_REBOOT`
-    /// and check it stayed clear, reload, then release the halt and check it released.
+    /// Note whether the last boot ended in this watchdog's reset, halt the timer so a
+    /// half-programmed count cannot fire, clear the status, load the count, clear `NO_REBOOT` and
+    /// check it stayed clear, reload, then release the halt and check it released. A new count
+    /// takes effect at a reload (FreeBSD `ichwd_tmr_set`), so the reload comes after it.
     ///
     /// [`pet`]: Tco::pet
     pub(crate) fn arm(&self, reset_after_seconds: u64) -> Result<Armed, ArmError> {
@@ -399,7 +422,7 @@ impl Tco {
         let previous = self.read16(TCO2_STS) & SECOND_TO_STS != 0;
 
         // Halt while it is being set up, so a half-programmed timer cannot fire.
-        self.write16(TCO1_CNT, self.read16(TCO1_CNT) | TCO_TMR_HALT);
+        self.write16(TCO1_CNT, control(self.read16(TCO1_CNT), true));
         self.write16(TCO1_STS, TIMEOUT);
         self.write16(TCO2_STS, SECOND_TO_STS);
         if self.generation == Generation::Ich9 {
@@ -422,7 +445,7 @@ impl Tco {
         }
 
         self.pet();
-        self.write16(TCO1_CNT, self.read16(TCO1_CNT) & !TCO_TMR_HALT);
+        self.write16(TCO1_CNT, control(self.read16(TCO1_CNT), false));
         let cnt = self.read16(TCO1_CNT);
         if cnt & TCO_TMR_HALT != 0 {
             return Err(ArmError::WouldNotStart { cnt });
@@ -437,7 +460,8 @@ impl Tco {
 
     /// **Pet the watchdog**: reload the count. Any write to `TCO_RLD` does it on versions 2 and 4,
     /// and it also forgets a first timeout: the datasheet's `SECOND_TO_STS` needs a second timeout
-    /// "before the `TCO_RLD` register was written". Linux's `iTCO_wdt_ping` is this one write.
+    /// "before the `TCO_RLD` register was written". FreeBSD's `ichwd_tmr_reload` is this one
+    /// write.
     pub(crate) fn pet(&self) {
         self.write16(TCO_RLD, 1);
     }
@@ -453,11 +477,49 @@ impl Tco {
         self.read16(TCO_TMR) & TMR_MASK
     }
 
-    /// **Stop it**: halt the timer and set `NO_REBOOT` again, Linux's `iTCO_wdt_stop`. Returns
-    /// whether the halt took.
+    /// **Stop it**: halt the timer and set `NO_REBOOT` again. Returns whether the halt took.
     pub(crate) fn disarm(&self) -> bool {
-        self.write16(TCO1_CNT, self.read16(TCO1_CNT) | TCO_TMR_HALT);
+        self.write16(TCO1_CNT, control(self.read16(TCO1_CNT), true));
         self.set_no_reboot(true);
         self.read16(TCO1_CNT) & TCO_TMR_HALT != 0
+    }
+}
+
+/// The word to write to `TCO1_CNT` to halt the timer or let it count, given what it reads now.
+///
+/// Carries `NMI2SMI_EN` over and puts zero in every other bit, so the word never echoes a set
+/// `NMI_NOW` back.
+fn control(now: u16, halt: bool) -> u16 {
+    let kept = now & TCO_CNT_PRESERVE;
+    if halt { kept | TCO_TMR_HALT } else { kept }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    /// `NMI_NOW` and `TCO_LOCK` read as one go back as zero, halting or not.
+    #[test_case]
+    fn the_control_word_carries_only_nmi2smi_en() {
+        let nmi_now = 1 << 8;
+        let tco_lock = 1 << 12;
+        let now = nmi_now | tco_lock | TCO_CNT_PRESERVE | TCO_TMR_HALT;
+        assert_eq!(control(now, true), TCO_CNT_PRESERVE | TCO_TMR_HALT);
+        assert_eq!(control(now, false), TCO_CNT_PRESERVE);
+        assert_eq!(control(nmi_now, true), TCO_TMR_HALT);
+        assert_eq!(control(nmi_now | tco_lock, false), 0);
+    }
+
+    /// **The fourth clip path**: `map` answers `Unmappable` for a register past the direct map
+    /// before the mapper sees it, so the test maps nothing. The second address shares the first's
+    /// page and checks that the answer names the register, not its page.
+    #[test_case]
+    fn a_register_past_the_direct_map_is_unmappable() {
+        for phys in [mmu::DIRECT_MAP_BYTES, mmu::DIRECT_MAP_BYTES + 0x4c] {
+            assert!(
+                matches!(map(phys), Err(Absent::Unmappable { phys: p }) if p == phys),
+                "{phys:#x} past the direct map was not refused"
+            );
+        }
     }
 }

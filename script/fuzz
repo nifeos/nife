@@ -163,6 +163,10 @@ prepare_ext4() {
     mkdir -p "$ext4_inputs"
     echo "==> fuzz: building the generated ext4 corpus and rsext4's seeds in $ext4_inputs"
     tools/ext4_oracle/corpus/make-corpus.sh "$ext4_inputs/images" > /dev/null
+    # Every template is read whole into memory on a target's first input, under libFuzzer's
+    # timeout. The 5 GiB `large-4k` volume holds the same tree as the 64 MiB images and takes
+    # longer to read than the timeout allows, so the fuzz targets start from the 64 MiB images only.
+    rm -f "$ext4_inputs/images/large-4k.img"
     rsext4_fuzz=$(cargo metadata --manifest-path tools/ext4_oracle_fuzz/Cargo.toml --format-version 1 --locked |
         python3 -c 'import json, os, sys; print(next(os.path.dirname(p["manifest_path"]) for p in json.load(sys.stdin)["packages"] if p["name"] == "rsext4-fuzz"))')
     sh "$rsext4_fuzz/make-seeds.sh" "$ext4_inputs/rsext4-seeds" > /dev/null

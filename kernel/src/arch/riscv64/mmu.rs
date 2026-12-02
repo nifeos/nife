@@ -131,8 +131,9 @@ struct BootTable([u64; page_tables::ENTRIES]);
 const fn boot_table() -> BootTable {
     // Sv39 gigapage leaf: V R W X A D set.
     const LEAF: u64 = (1 << 0) | (1 << 1) | (1 << 2) | (1 << 3) | (1 << 6) | (1 << 7);
-    // With `XTheadMae` on every leaf names a T-Head memory type (Linux's `_PAGE_PMA_THEAD` and
-    // `_PAGE_IO_THEAD`). Elsewhere bits 63:59 are reserved, and a set one is a page fault.
+    // With `XTheadMae` on every leaf names a T-Head memory type: C, B and SH for memory, SO and SH
+    // for a device, as `page_tables::Sv39Mae` and OpenBSD's riscv64 `pmap.c` set them. Elsewhere
+    // bits 63:59 are reserved, and a set one is a page fault.
     #[cfg(feature = "board_th1520")]
     const MEMORY: u64 = 0b0111 << 60;
     #[cfg(feature = "board_th1520")]
@@ -968,7 +969,7 @@ static KERNEL_MMU: crate::sync::InterruptSafeMutualExclusionLock<()> =
 
 /// The kernel's live page tables, as a `Mapper` rooted at `KERNEL_ROOT`, which every hart shares.
 ///
-/// Context: call only while holding [`KERNEL_MMU`].
+/// Call only while holding [`KERNEL_MMU`].
 #[allow(clippy::type_complexity)]
 fn kernel_mapper() -> Mapper<impl FnMut() -> Option<u64>, fn(u64) -> *mut PageTable, Format> {
     let root = KERNEL_ROOT.load(Ordering::Relaxed);
@@ -986,7 +987,7 @@ fn kernel_mapper() -> Mapper<impl FnMut() -> Option<u64>, fn(u64) -> *mut PageTa
 
 /// Map one page into the kernel's own (high-half) address space.
 ///
-/// Context: takes [`KERNEL_MMU`].
+/// Takes [`KERNEL_MMU`].
 pub(crate) fn map_page(va: u64, pa: u64, flags: Flags) -> Result<(), MapError> {
     let _guard = KERNEL_MMU.lock(); // exclusive: two harts must not mutate the tables at once
     kernel_mapper().map(va, pa, flags)
@@ -995,7 +996,7 @@ pub(crate) fn map_page(va: u64, pa: u64, flags: Flags) -> Result<(), MapError> {
 /// Remove one page at `va` from the kernel's space, invalidate it on every hart, and return the
 /// frame, which the caller frees.
 ///
-/// Context: takes [`KERNEL_MMU`].
+/// Takes [`KERNEL_MMU`].
 pub(crate) fn unmap_page(va: u64) -> Result<u64, MapError> {
     let _guard = KERNEL_MMU.lock(); // exclusive: see map_page
     let (pa, flush) = kernel_mapper().unmap(va)?;
@@ -1025,7 +1026,7 @@ pub(crate) fn is_enabled() -> bool {
 
 /// Translate a kernel virtual address through the live kernel tables.
 ///
-/// Context: takes [`KERNEL_MMU`].
+/// Takes [`KERNEL_MMU`].
 pub fn translate(va: u64) -> Option<(u64, Flags)> {
     let _guard = KERNEL_MMU.lock();
     kernel_mapper().translate(va)
