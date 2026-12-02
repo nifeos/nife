@@ -331,9 +331,9 @@ impl Default for Acpi {
 /// How far the boot page tables' direct map reaches: the low 4 GiB.
 ///
 /// `boot.s` builds 2048 2 MiB page-directory entries under a four-entry PDPT that both PML4[0]
-/// (identity) and PML4[273] (the direct map `phys_to_virt` names) point at. The ACPI walk runs
-/// before `mmu::initialize`, so this bound, not the fine map's, applies. Firmware puts its tables
-/// near the top of RAM, which the suite's `-m 256M` does not exercise; see
+/// (identity) and the direct map's first slot (the one `phys_to_virt` names) point at. The ACPI
+/// walk runs before `mmu::initialize`, so this bound, not the fine map's, applies. Firmware puts its
+/// tables near the top of RAM, which the suite's `-m 256M` does not exercise; see
 /// nifeos/record:notes/x86-port/acpi-and-pci.md.
 const BOOT_DIRECT_MAP_LIMIT: u64 = 0x1_0000_0000;
 
@@ -784,7 +784,18 @@ pub(crate) fn bring_up_memory(info: &BootInfo) -> usize {
         // the one that cannot be undone by a later `mark_free`, and the allocator's own rule is
         // that reserving has to win, which means order would otherwise matter.
         let start = e.addr.max(LOW_MEGABYTE);
-        let end = e.end();
+        // And clip what lies past the direct map, as OpenBSD clips RAM above its `max_dm_size`
+        // (sys/arch/amd64/amd64/machdep.c 1.316): the kernel reaches a frame only through that
+        // map, so a frame past it is one it could hand out and never touch.
+        let end = e.end().min(crate::arch::mmu::DIRECT_MAP_BYTES);
+        if e.end() > end {
+            crate::println!(
+                "  memory           : {:#x}..{:#x} lies past the direct map's {} GiB and is not used",
+                end.max(e.addr),
+                e.end(),
+                crate::arch::mmu::DIRECT_MAP_BYTES >> 30,
+            );
+        }
         if end <= start {
             continue;
         }

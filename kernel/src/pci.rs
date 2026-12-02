@@ -253,8 +253,9 @@ fn overlaps_ram(lo: u64, hi: u64) -> bool {
 /// Take a BAR the machine already placed, and map it where it stands. True when it was adopted,
 /// false when the caller must place it instead.
 ///
-/// Refuses a BAR that overlaps RAM, and one with a page that fails to map for any reason other than
-/// `AlreadyMapped`, which is success here and nowhere else in this tree. Unreachable on the
+/// Refuses three kinds of BAR: on x86_64, one that ends past the direct map; one that overlaps RAM;
+/// and one with a page that fails to map for any reason other than `AlreadyMapped`, which is
+/// success here and nowhere else in this tree. Unreachable on the
 /// device-tree architectures, where every BAR arrives zero. See nifeos/record:notes/pcie.md, "Placing BARs, and
 /// routing interrupts".
 fn adopt(
@@ -270,6 +271,19 @@ fn adopt(
     else {
         return false;
     };
+    // x86_64's direct map ends at `DIRECT_MAP_BYTES`, and a BAR past it has no address there: it
+    // moves into the kernel's window like one that overlaps RAM.
+    #[cfg(target_arch = "x86_64")]
+    if hi > mmu::DIRECT_MAP_BYTES {
+        crate::println!(
+            "  pci: {:02x}:{:02x}.{} BAR{index} at {:#x} lies past the direct map; moving it",
+            bus_device_function.bus,
+            bus_device_function.device,
+            bus_device_function.function,
+            bar.base_physical_address,
+        );
+        return false;
+    }
     if overlaps_ram(lo, hi) {
         crate::println!(
             "  pci: {:02x}:{:02x}.{} BAR{index} at {:#x} overlaps RAM; moving it",
