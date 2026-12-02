@@ -52,7 +52,7 @@ mod trng {
         /// are in NetBSD's `sys/arch/riscv/starfive/jh7110_trng.c` (revision 1.2). OpenBSD's
         /// `sys/arch/riscv64/dev/stfrng.c` puts `MODE` at 0x0c, which is `SMODE` in the TRM; this
         /// block follows the TRM. Unlike the NS16550's, this layout has no runtime stride or
-        /// width: the TRM's [memory map] gives the block one 16 KiB window at 0x1600_C000, and
+        /// width: the TRM's [memory map] gives the block one 16 KiB window at `0x1600_C000`, and
         /// every register is a 32-bit word. Only the registers this driver touches are named;
         /// the rest are padding here.
         ///
