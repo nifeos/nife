@@ -331,7 +331,7 @@ pub fn internal_direct_memory_access_read<
         buffer[..n].as_chunks_mut::<BLOCK_BYTES>().0,
     )
     .map_err(|e| ReadOnlyProbeFailure::Read(first, e))?;
-    // A reference shorter than a block never gets here: a read of no blocks is refused as `Range`.
+    // A reference shorter than a block never gets here: a read of no blocks is refused as `NoBlocks`.
     let matches = buffer[..n] == reference[..n];
     let (timed_blocks, timed_microseconds) = timed_read(host, card, first, buffer, timed_blocks)?;
     Ok(InternalDirectMemoryAccessReport {
@@ -396,7 +396,7 @@ pub fn run_scratch_write_test<R: RegisterWindowAndClock, D: DirectMemoryAccessRe
     let blocks = count as usize;
     let original = original.as_chunks_mut::<BLOCK_BYTES>().0;
     let scratch = scratch.as_chunks_mut::<BLOCK_BYTES>().0;
-    // Refused before any command goes out.
+    // Checked before any command goes out.
     if original.len() < blocks || scratch.len() < blocks {
         return ScratchWriteVerdict::BufferTooShort;
     }
@@ -714,8 +714,8 @@ mod tests {
         scratch: [0; GAP_BYTES + BLOCK_BYTES],
     });
 
-    /// What a buffer holds before a step fills it, a value no fake card holds: a gap's bytes are all
-    /// zero or all odd.
+    /// What a buffer holds before a step fills it, a value no fake card holds: a
+    /// gap's bytes are all zero or all odd.
     const STALE: u8 = 0xa6;
 
     /// Run `body` with `BUFFERS` to itself. The suite runs one test at a time, so a second holder
