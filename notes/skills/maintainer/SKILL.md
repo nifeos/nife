@@ -42,6 +42,14 @@ architect: see [ARCHITECTS.md](../../../ARCHITECTS.md).
   worktree, delete the branch, leave no QEMU. Holds merge authority when an
   architect grants it. This role gates and merges; it does not write the code or resolve the
   conflicts itself, as the next section says.
+- Dequeueing. A removal rebuilds the merge group of every entry behind the one removed, and the
+  builds in progress there are thrown away. Never dequeue an entry while another group builds
+  behind it unless the entry would fail: its own group has a failed check, it conflicts with `main`
+  or an entry ahead, or its group has no check runs ten minutes after it formed (the merge drain
+  dequeues and enqueues that one itself, once). A push is not a reason: use `script/push
+  --requeue`. When several entries must come out, remove them in one sweep, the one farthest from
+  the head first, and enqueue them again in their old order, so no group is rebuilt twice. Look at
+  the queue and the group's runs first; an entry that merely looks slow is not failing.
 - Steward. Runs on an interval and holds a *lent* authority: it merges what has earned it: green on
   every check, from a developer briefed this session, touching no system call surface, no
   `nifeos/record:design/decisions/` section and no dependency addition. It cleans up behind finished work (delete

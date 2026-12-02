@@ -317,6 +317,9 @@ release_unblocked_labels() {
 # passes the workflow's own token as MERGE_DRAIN_RERUN_TOKEN for this one call, and a laptop run
 # uses whatever `gh` is logged in as.
 CANCELLED_JQ="$(dirname "$0")/cancelled-duplicate.jq"
+DEAD_GROUPS_JQ="$(dirname "$0")/dead-groups.jq"
+# shellcheck source=helpers/dead-groups.sh
+. "$(dirname "$0")/dead-groups.sh"
 # The runs still owed a rerun at `$1` (a head SHA): "<id> <workflow name>" per line.
 cancelled_duplicate_runs() {
 	gh api "repos/$REPO/actions/runs?head_sha=$1&event=pull_request&per_page=100" 2>/dev/null |
@@ -974,6 +977,7 @@ pass() {
 	unblocked_drafts || true
 	release_unblocked_labels || true
 	rerun_cancelled_duplicates || true
+	cancel_dead_group_runs || true
 	needs_maintainer || true
 }
 
