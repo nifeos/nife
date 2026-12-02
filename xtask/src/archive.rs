@@ -72,7 +72,7 @@ const PROGRAM_PACKAGES: [&str; 2] = ["components", "fixtures"];
 /// Refuses, rather than packing a partial archive, when a `[[bin]]` block has a shape
 /// [`bin_names`] does not understand, and when [`check_declared_programs`] fails. See
 /// nifeos/record:notes/adding-a-program/the-archives.md.
-fn declared_programs() -> Result<&'static [String], String> {
+pub(crate) fn declared_programs() -> Result<&'static [String], String> {
     // Read once per `xtask` run: `test` packs three archives, and they must pack the same list.
     static DECLARED: std::sync::OnceLock<Result<Vec<String>, String>> = std::sync::OnceLock::new();
     let declared = DECLARED.get_or_init(|| {
