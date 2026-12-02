@@ -49,7 +49,9 @@ yields it, and drops one in a file that an open pull request carrying `architect
    and a dep moved to a version nothing at the base uses DOES fire. The base comes from
    `--base-rev REV`; without it nothing is known and every changed dependency fires. Manifests
    are read with a TOML parser, so a dependency in a table of its own (`[dependencies.name]`)
-   counts; a manifest that does not parse is read line by line. Since calef's ruling of 2026-11-09
+   counts, and with main's line reading as well, so a dependency either reading sees entering
+   fires. A head manifest that stops parsing as TOML 1.0 (a TOML 1.1 trailing comma, say) fires
+   on its own: its dependencies cannot be read. Since calef's ruling of 2026-11-09
    (UTC), a dependency on one of our own crates is approved in advance and does not fire when it is
    a git dependency whose URL is `https://github.com/partsfoundry/<repository>` or
    `https://github.com/nifeos/<repository>` (a trailing `.git` is allowed) with `rev` a full 40-hexadecimal-digit commit and no `branch` or `tag`. A branch, a tag,
@@ -253,6 +255,11 @@ by design: #2416's handoff crosses a live swap and #2512's page is read by publi
   pairs; a `const` whose initializer spans lines, or whose type differs, never does (it fires). A
   pair of unrelated constants that swap to each other's spelling at equal values would pass; that is
   a rename by definition.
+- **Rule 2 compares a dependency by name and version only.** A known name and version that
+  gains a `git` source (`x = { version = "1", git = "..." }`), a `package =` rename onto another
+  crate, a `path` leading outside the tree, and `[patch]` or `[replace]` entries all stay quiet,
+  as they did before the manifests were parsed. The parsed table now holds each of these, so the
+  rule could read them.
 - **Rule 2's lock test is caret-only.** A requirement with a comma, operator or wildcard is never
   matched against a lockfile (it fires unless an identical manifest entry exists).
 - **system-call-error reads one file.** An error moved into a helper the dispatcher calls (`revoke.rs`,
@@ -310,14 +317,21 @@ def parse_diff(text):
     ...`, `Binary files ... differ`) start with none of ' +-' and are silently dropped; so are the
     `--- a/x` / `+++ b/x` file markers and `@@ ... @@` hunk markers, since the file path already
     came from the `diff --git` line and this tool never needs a hunk's line numbers.
+
+    Lines split at `\n` alone (a trailing `\r` dropped), as git writes them: `str.splitlines`
+    would also split inside a line at U+2028 or a form feed. A `---`/`+++` marker is one only
+    before a file's first hunk, so an added line whose text starts `++ ` is kept.
     """
     files = []
     cur = None
-    for raw in text.splitlines():
+    in_header = False
+    for raw in text.split('\n'):
+        raw = raw[:-1] if raw.endswith('\r') else raw
         m = FILE_RE.match(raw)
         if m:
             if cur is not None:
                 files.append(cur)
+            in_header = True
             # The b/ path names where the file ends up; a pure deletion still has SOME b/ path in
             # git's own header (historically `/dev/null` is only the +++ line, not this one), and
             # nothing here acts on a file with no b/ path anyway (no rule fires on a deleted file).
@@ -325,7 +339,10 @@ def parse_diff(text):
             continue
         if cur is None:
             continue
-        if raw.startswith('--- ') or raw.startswith('+++ ') or raw.startswith('@@'):
+        if raw.startswith('@@'):
+            in_header = False
+            continue
+        if in_header and (raw.startswith('--- ') or raw.startswith('+++ ')):
             continue
         if raw[:1] in ('+', '-', ' '):
             cur['lines'].append((raw[0], raw[1:]))
@@ -690,10 +707,11 @@ BARE_REQ_RE = re.compile(r'^"([^"]*)"')
 def manifest_dependencies(text):
     """[(name, value)] for every entry of every dependency table of one Cargo.toml, read with a
     TOML parser: `[dependencies]`, `[dev-dependencies]`, `[build-dependencies]`, each under
-    `[target.'cfg(...)']`, and `[workspace.dependencies]`. A value is a requirement string or a
-    table, inline or written as `[dependencies.name]`. None when the text is not valid TOML."""
+    `[target.'cfg(...)']`, and `[workspace.dependencies]`; cargo still reads `dev_dependencies` and
+    `build_dependencies` before edition 2024, so they count too. A value is a requirement string or
+    a table, inline or written as `[dependencies.name]`. None when the text is not valid TOML."""
     try:
-        doc = tomllib.loads(text)
+        doc = tomllib.loads(text.removeprefix('\ufeff'))
     except tomllib.TOMLDecodeError:
         return None
     tables = [doc, doc.get('workspace', {})]
@@ -704,7 +722,8 @@ def manifest_dependencies(text):
     for table in tables:
         if not isinstance(table, dict):
             continue
-        for key in ('dependencies', 'dev-dependencies', 'build-dependencies'):
+        for key in ('dependencies', 'dev-dependencies', 'build-dependencies',
+                    'dev_dependencies', 'build_dependencies'):   # the last two: edition 2021 and before
             deps = table.get(key, {})
             if isinstance(deps, dict):
                 found.extend(deps.items())
@@ -876,7 +895,18 @@ def known_deps_from_git(rev, tree=None):
 def rule_dependency(fd, out, known):
     if not fd['path'].endswith('Cargo.toml'):
         return
-    changed = toml_external_deps(head_lines(fd)) - toml_external_deps(base_lines(fd))
+    head, base = head_lines(fd), base_lines(fd)
+    if (any(line.strip() for line in head) and manifest_dependencies('\n'.join(head)) is None
+            and (not any(line.strip() for line in base)
+                 or manifest_dependencies('\n'.join(base)) is not None)):
+        # The head no longer parses (cargo may still read it: TOML 1.1, say), so its dependencies
+        # cannot be read: a person looks.
+        out.append(('dependency', fd['path'], 'the manifest does not parse as TOML 1.0'))
+        return
+    # The parser's reading, and the line reading main used, each compared side to side: a
+    # dependency either one sees entering fires, so this rule is never quieter than the line one.
+    changed = toml_external_deps(head) - toml_external_deps(base)
+    changed |= _toml_external_deps_by_line(head) - _toml_external_deps_by_line(base)
     for name, req in sorted(changed):
         if not known.has(name, req):
             out.append(('dependency', fd['path'], f'{name} {req}'))
@@ -2155,6 +2185,62 @@ diff --git a/kernel/Cargo.toml b/kernel/Cargo.toml
 +pathfinder = { version = "1.0", features = ["xpath"] }
 """, 'dependency'),
 
+    ("dependency: a legacy dev_dependencies table is read", """\
+diff --git a/kernel/Cargo.toml b/kernel/Cargo.toml
+--- a/kernel/Cargo.toml
++++ b/kernel/Cargo.toml
+@@ -1,2 +1,5 @@
+ [package]
+ edition = "2021"
++
++[dev_dependencies]
++brand_new = "1.0"
+""", 'dependency'),
+
+    ("dependency: an added line starting ++ inside a string does not hide the table after it", """\
+diff --git a/kernel/Cargo.toml b/kernel/Cargo.toml
+--- a/kernel/Cargo.toml
++++ b/kernel/Cargo.toml
+@@ -1,1 +1,10 @@
+ [package]
++description = \"\"\"
++++ \"\"\"
++
++[dependencies.brand_new]
++version = "1.0"
++
++[package.metadata.z]
++y = \"\"\"
++++ \"\"\"
+""", 'dependency'),
+
+    ("dependency: a line separator inside a string does not split the line", """\
+diff --git a/kernel/Cargo.toml b/kernel/Cargo.toml
+--- a/kernel/Cargo.toml
++++ b/kernel/Cargo.toml
+@@ -1,1 +1,7 @@
+ [package]
++description = \"\"\"a\u2028b\"\"\"
++
++[dependencies.brand_new]
++version = "1.0"
++
++[package.metadata.z]
++y = \"\"\"\u2028\"\"\"
+""", 'dependency'),
+
+    ("dependency: a manifest that stops parsing fires", """\
+diff --git a/kernel/Cargo.toml b/kernel/Cargo.toml
+--- a/kernel/Cargo.toml
++++ b/kernel/Cargo.toml
+@@ -1,2 +1,4 @@
+ [package.metadata]
+-m = { a = 1 }
++m = { a = 1, }
++[dependencies.brand_new]
++version = "1.0"
+""", 'dependency'),
+
     ("format-crate: a MAGIC constant change in a classified crate fires", """\
 diff --git a/crates/nifefs/src/lib.rs b/crates/nifefs/src/lib.rs
 --- a/crates/nifefs/src/lib.rs
@@ -3133,6 +3219,28 @@ def selftest():
         print(f"  {'ok  ' if ok else 'FAIL'}  pins: a pinned crate is read by package name, a bad pin is refused")
         if not ok:
             bad.append(f"_fetch_crate_constants: {got!r}")
+        # BaseTree: every path listed, both manifests read once, and a second revision reads only
+        # the blob it changed.
+        open(f'{tmp}/aaa/Cargo.toml', 'a').write('[dependencies.brand_new]\nversion = "1.0"\n')
+        sh('commit', '-q', '-am', 'y')
+        rev2 = sh('rev-parse', 'HEAD').stdout.strip()
+        cwd = os.getcwd()
+        os.chdir(tmp)
+        try:
+            blobs = {}
+            first = BaseTree(rev, blobs)
+            read = len(blobs)
+            second = BaseTree(rev2, blobs)
+            known = known_deps_from_git(rev2, second)
+        finally:
+            os.chdir(cwd)
+        ok = (sorted(first.names) == ['aaa/Cargo.toml', 'aaa/src/lib.rs', 'ladder/Cargo.toml',
+                                      'ladder/src/lib.rs']
+              and len(first.manifests) == 2 and read == 2 and len(blobs) == 3
+              and known.has('brand_new', '1.0') and not known.has('brand_new', '2.0'))
+        print(f"  {'ok  ' if ok else 'FAIL'}  base tree: read once, a dependency in a table of its own known")
+        if not ok:
+            bad.append(f"BaseTree: {first.names!r} {read} {len(blobs)}")
     # keep_common: #3416's criss-cross, a decision file only main changed shows from one base only.
     runs = [[('decisions', 'design/decisions/0004-kernel-shape.md', 'x'),
              ('format-crate', 'crates/a/src/lib.rs', 'y')],
