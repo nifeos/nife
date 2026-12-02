@@ -17,11 +17,18 @@
 //! - `CR4.PCIDE` is off, so [`flush_asid`] flushes everything; turning it on needs `INVPCID` first.
 //! - The cacheable fill follows the firmware map only while it is contiguous.
 //! - An aperture firmware also reports as usable RAM panics, naming both ranges, on purpose.
+//! - The direct map reaches 2 TiB ([`DIRECT_MAP_BYTES`]). RAM past it goes unused, with a line at
+//!   boot saying so.
+//! - A loader module past 2 TiB (the initial ramdisk, the boot file) is left out, with a line
+//!   naming it, and the boot goes on without it. RAM and firmware reservations are clipped; a PCI
+//!   BAR and the TCO registers are refused where they map.
 //! - A device register window the boot cannot reach stops the boot: an IOMMU unit's past 2 TiB
 //!   panics in `map_everything`, naming it, and a PCI configuration window or an APIC above 4 GiB
 //!   faults earlier, under the boot map.
 //! - A screen whose aperture ends above 4 GiB is left out, since the boot map stops there; such a
 //!   machine boots with the serial console alone, and one with no serial port boots dark.
+//! - Without `RDRAND`, the direct map's place is drawn from the time-stamp counter alone, which
+//!   is weak; the boot says so.
 
 use core::sync::atomic::{AtomicBool, AtomicU8, AtomicU64, AtomicUsize, Ordering};
 

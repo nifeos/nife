@@ -2,14 +2,16 @@
 //! its two translations, the thread-stack area, and the fixed physical addresses of the devices
 //! every PC has.
 //!
-//! The kernel half takes OpenBSD's amd64 shape (`sys/arch/amd64/include/pmap.h` 1.95 and
-//! `vmparam.h` 1.27). [`KERNEL_HALF`] lists every region from the top down: the image at slot 511
-//! (`L4_SLOT_KERNBASE`), a guard at 510, the direct-map window at 379 to 509, a guard at 378,
-//! nothing at 258 to 377, a guard at 257 and the stacks at 256 (`L4_SLOT_KERN`). The assertions
-//! under it hold four rules at build time: every region is canonical and in the kernel half, no two
-//! overlap, a guard slot separates each pair, and the image sits where the code model puts it.
-//! `boot.s` draws the direct map's start at random, as OpenBSD's `locore0.S` does from
-//! `pmap_direct_rand`; [`DIRECT_MAP_START_CHOICES`] says how. See
+//! The kernel half follows OpenBSD amd64's order (`sys/arch/amd64/include/pmap.h` 1.95 and
+//! `vmparam.h` 1.27): the image in the last slot, a direct-map window drawn below it, and kernel
+//! space from slot 256. OpenBSD's window is 35 slots directly under the image, with no guard slots;
+//! the guards and the 131-slot window are nife's own. [`KERNEL_HALF`] lists every region from the
+//! top down: the image at slot 511 (`L4_SLOT_KERNBASE`), a guard at 510, the direct-map window at
+//! 379 to 509, a guard at 378, nothing at 258 to 377, a guard at 257 and the stacks at 256
+//! (`L4_SLOT_KERN`). The assertions under it hold four rules at build time: every region is
+//! canonical and in the kernel half, no two overlap, a guard slot separates each pair, and the
+//! image sits where the code model puts it. `boot.s` draws the direct map's start at random, as
+//! OpenBSD's `locore0.S` does from `pmap_direct_rand`; [`DIRECT_MAP_START_CHOICES`] says how. See
 //! nifeos/record:notes/x86-port/kernel-page-tables.md.
 //!
 //! Name: provisional (lane `maintainer/last-three-over-2000`, 2026-10-12 UTC), for the module and
@@ -258,13 +260,25 @@ pub(crate) fn direct_map_reaches(what: &str, lo: u64, hi: u64) -> bool {
 /// `memory::image_start` hands this a linker symbol, and `sched`/`kmem` hand it pointers that came
 /// out of [`phys_to_virt`].
 ///
-/// It is the exact inverse of [`phys_to_virt`] over the direct map.
+/// It is the exact inverse of [`phys_to_virt`] over the direct map. **Not for any other kernel
+/// address.** Below the direct map's base, such as a thread stack's, the subtraction overflows and
+/// panics in every build; past the map's end it would return a physical address the map does not
+/// reach. A debug build names the address in either case.
 #[inline(always)]
 pub fn virt_to_phys(va: u64) -> u64 {
     if va >= KERNEL_VA_BASE {
         va - KERNEL_VA_BASE
     } else {
-        va - direct_map_base()
+        debug_assert!(
+            va >= direct_map_base(),
+            "virt_to_phys({va:#x}) lies below the direct map"
+        );
+        let pa = va - direct_map_base();
+        debug_assert!(
+            pa <= DIRECT_MAP_BYTES,
+            "virt_to_phys({va:#x}) lies past the direct map's end"
+        );
+        pa
     }
 }
 

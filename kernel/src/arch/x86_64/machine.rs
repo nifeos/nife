@@ -817,6 +817,38 @@ pub(super) struct LoaderModules {
     pub(super) boot_file: Option<Module>,
 }
 
+/// **What the allocator may hand out of one usable-RAM entry, `addr..end`**: the part kept, and
+/// the tail past the direct map that is not used, each `None` when empty.
+///
+/// The low megabyte comes off the bottom rather than being reserved afterwards. Either works;
+/// clipping is the one a later `mark_free` cannot undo, and the allocator's own rule is that
+/// reserving has to win, which means order would otherwise matter. What lies past
+/// [`DIRECT_MAP_BYTES`](crate::arch::mmu::DIRECT_MAP_BYTES) comes off the top, as OpenBSD clips RAM
+/// above its `max_dm_size` (sys/arch/amd64/amd64/machdep.c 1.316): the kernel reaches a frame only
+/// through that map, so a frame past it is one it could hand out and never touch. Pure, so the
+/// tests can hand it a machine with more RAM than QEMU gives them.
+///
+/// Name: provisional (lane `direct-map-follow-ups`).
+fn usable_ram_span(addr: u64, end: u64) -> UsableRam {
+    let start = addr.max(LOW_MEGABYTE);
+    let clipped = end.min(crate::arch::mmu::DIRECT_MAP_BYTES);
+    UsableRam {
+        kept: (clipped > start).then_some((start, clipped)),
+        unused: (end > clipped).then(|| (clipped.max(addr), end)),
+    }
+}
+
+/// [`usable_ram_span`]'s answer: each range is `(start, end)`, physical, end exclusive.
+///
+/// Name: provisional (lane `direct-map-follow-ups`).
+#[derive(Debug, PartialEq, Eq)]
+struct UsableRam {
+    /// What the allocator may hand out.
+    kept: Option<(u64, u64)>,
+    /// The tail past the direct map, which goes unused.
+    unused: Option<(u64, u64)>,
+}
+
 /// **Bring the frame allocator up from what the loader described.**
 ///
 /// The x86 counterpart of `memory::initialize`'s device-tree front end: it turns the PVH memory map
@@ -839,25 +871,18 @@ pub(crate) fn bring_up_memory(info: &BootInfo) -> usize {
         if !e.is_usable_ram() {
             continue;
         }
-        // Clip the low megabyte off rather than reserving it afterwards. Either works; clipping is
-        // the one that cannot be undone by a later `mark_free`, and the allocator's own rule is
-        // that reserving has to win, which means order would otherwise matter.
-        let start = e.addr.max(LOW_MEGABYTE);
-        // And clip what lies past the direct map, as OpenBSD clips RAM above its `max_dm_size`
-        // (sys/arch/amd64/amd64/machdep.c 1.316): the kernel reaches a frame only through that
-        // map, so a frame past it is one it could hand out and never touch.
-        let end = e.end().min(crate::arch::mmu::DIRECT_MAP_BYTES);
-        if e.end() > end {
+        let UsableRam { kept, unused } = usable_ram_span(e.addr, e.end());
+        if let Some((lo, hi)) = unused {
             crate::println!(
                 "  memory           : {:#x}..{:#x} lies past the direct map's {} GiB and is not used",
-                end.max(e.addr),
-                e.end(),
+                lo,
+                hi,
                 crate::arch::mmu::DIRECT_MAP_BYTES >> 30,
             );
         }
-        if end <= start {
+        let Some((start, end)) = kept else {
             continue;
-        }
+        };
         ram[count] = device_tree_blob::Region::new(start, end - start);
         count += 1;
     }
@@ -946,4 +971,54 @@ pub fn top_of_low_dram() -> Option<u64> {
     };
     let tolud = u64::from(raw & 0xfff0_0000);
     (tolud != 0).then_some(tolud)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::arch::mmu::DIRECT_MAP_BYTES;
+
+    const GIBIBYTE: u64 = 1 << 30;
+
+    fn span(kept: Option<(u64, u64)>, unused: Option<(u64, u64)>) -> UsableRam {
+        UsableRam { kept, unused }
+    }
+
+    /// The first clip path: the allocator keeps RAM inside the direct map whole, cuts RAM that
+    /// crosses the map's end at it and reports the tail, and keeps nothing of an entry wholly past
+    /// it.
+    #[test_case]
+    fn ram_past_the_direct_map_is_clipped_and_reported() {
+        let end = DIRECT_MAP_BYTES;
+        assert_eq!(
+            usable_ram_span(4 * GIBIBYTE, 16 * GIBIBYTE),
+            span(Some((4 * GIBIBYTE, 16 * GIBIBYTE)), None),
+            "RAM inside the map lost a part"
+        );
+        assert_eq!(
+            usable_ram_span(4 * GIBIBYTE, end),
+            span(Some((4 * GIBIBYTE, end)), None),
+            "RAM ending at the map's end lost a part"
+        );
+        assert_eq!(
+            usable_ram_span(4 * GIBIBYTE, end + 8 * GIBIBYTE),
+            span(Some((4 * GIBIBYTE, end)), Some((end, end + 8 * GIBIBYTE))),
+            "RAM across the map's end was not cut at it"
+        );
+        assert_eq!(
+            usable_ram_span(end + GIBIBYTE, end + 8 * GIBIBYTE),
+            span(None, Some((end + GIBIBYTE, end + 8 * GIBIBYTE))),
+            "RAM wholly past the map kept a part"
+        );
+        assert_eq!(
+            usable_ram_span(0, 0xa_0000),
+            span(None, None),
+            "RAM wholly in the low megabyte kept a part"
+        );
+        assert_eq!(
+            usable_ram_span(0, 2 * LOW_MEGABYTE),
+            span(Some((LOW_MEGABYTE, 2 * LOW_MEGABYTE)), None),
+            "RAM across the low megabyte's top was not cut at it"
+        );
+    }
 }

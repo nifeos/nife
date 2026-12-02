@@ -376,15 +376,9 @@ def load(root):
 # empties.
 _DEVICE_OWNERS = ("the owner's spelling: QEMU device names, the devicetree's `virtio,mmio`, Linux "
                   "module names and captured device output")
-_BLOCK_ROSTER = ("partsfoundry/block_roster_contract defines these constants, and its own repository "
-                 "renames them first; nife follows when its pin moves")
-_TRANSPORTS = frozenset({"TRANSPORT_VIRTIO_MEMORY_MAPPED_IO", "TRANSPORT_VIRTIO_PCI"})
 VIRTIO_BOUNDARY = {
     "vendor/": "vendored third-party code keeps its upstream's names",
     "bench/": "bench logs and captured fixtures keep what the device and the host printed, " + _DEVICE_OWNERS,
-    "components/src/disk_surveyor.rs": (_BLOCK_ROSTER, _TRANSPORTS),
-    "kernel/src/user/disk_service.rs": (_BLOCK_ROSTER, _TRANSPORTS),
-    "system_tests/src/user/disk_tests.rs": (_BLOCK_ROSTER, _TRANSPORTS),
 }
 _VIRTIO = re.compile(r"virtio", re.I)
 _IDENTIFIER = re.compile(r"[A-Za-z_][A-Za-z0-9_]*")

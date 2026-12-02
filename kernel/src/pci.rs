@@ -596,7 +596,7 @@ pub(crate) fn find_rng_device() -> Option<PciVirtualIoDevice> {
 /// How many modern virtio-blk functions are on the bus (milestone 57's roster).
 ///
 /// Reads config space and nothing else: bring-up sizes BARs and enables decoding, which would
-/// disturb whichever driver owns the function (`block_roster_contract`).
+/// disturb whichever driver owns the function (`moho_abi::block_roster`).
 pub fn count_block_devices() -> usize {
     if !is_host_bridge_present() {
         return 0;
@@ -1649,6 +1649,37 @@ pub(crate) fn initialize_iommu() {
 mod tests {
     #[cfg(target_arch = "x86_64")]
     use super::*;
+
+    /// **The third clip path**: `adopt` refuses a BAR that ends past the direct map, so the
+    /// caller moves it into the kernel's window. Both cases return at the bound's check, before
+    /// anything maps or reads configuration space; the test log shows the two refusal lines.
+    #[cfg(target_arch = "x86_64")]
+    #[test_case]
+    fn a_bar_past_the_direct_map_is_refused() {
+        let nowhere = BusDeviceFunction {
+            bus: 0xff,
+            device: 0x1f,
+            function: 7,
+        };
+        let past = pci_configuration_space::Bar {
+            base_physical_address: mmu::DIRECT_MAP_BYTES,
+            size_bytes: 0x1000,
+            is_64_bit: true,
+        };
+        assert!(
+            !adopt(nowhere, 0, &past),
+            "a BAR wholly past the map was adopted"
+        );
+        let straddling = pci_configuration_space::Bar {
+            base_physical_address: mmu::DIRECT_MAP_BYTES - 0x1000,
+            size_bytes: 0x2000,
+            is_64_bit: true,
+        };
+        assert!(
+            !adopt(nowhere, 0, &straddling),
+            "a BAR across the map's end was adopted"
+        );
+    }
 
     /// The discovered PCIe windows are the machine's own, and on QEMU `virt` they equal the old
     /// `PCI_ECAM_BASE` and `PCI_BAR_BASE` constants. A fresh parse of the live DTB must agree with
