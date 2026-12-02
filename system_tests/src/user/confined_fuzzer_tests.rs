@@ -1575,16 +1575,16 @@ fn the_oracle_accepts_a_process_retyped_from_the_callers_own_region() {
             "a process was accepted with rights the region capability lacks"
         );
         let mut narrow = before;
-        narrow[slot_index(space) as usize] = narrow[slot_index(space) as usize]
-            .map(|(k, o, _)| (k, o, Rights::READ.bits()));
+        narrow[slot_index(space) as usize] =
+            narrow[slot_index(space) as usize].map(|(k, o, _)| (k, o, Rights::READ.bits()));
         reach(&mut c, &narrow);
         assert!(
             !c.justify_fill(A, &call, &after, process, rights),
             "an address space without WRITE was taken as consumable"
         );
         let mut narrow_region = before;
-        narrow_region[slot_index(r) as usize] = narrow_region[slot_index(r) as usize]
-            .map(|(k, o, _)| (k, o, Rights::WRITE.bits()));
+        narrow_region[slot_index(r) as usize] =
+            narrow_region[slot_index(r) as usize].map(|(k, o, _)| (k, o, Rights::WRITE.bits()));
         reach(&mut c, &narrow_region);
         assert!(
             !c.justify_fill(A, &call, &after, process, Rights::ALL.bits()),
@@ -1603,7 +1603,10 @@ fn the_oracle_accepts_a_process_retyped_from_the_callers_own_region() {
         slot_index(space),
         "the process was not filed in the freed slot"
     );
-    assert_ne!(same, space, "the refilled slot kept the consumed space's generation");
+    assert_ne!(
+        same, space,
+        "the refilled slot kept the consumed space's generation"
+    );
     let call = retype_call(r, PROCESS, space, slot_index(space), same);
     {
         let mut c = CONDUCTOR.lock();

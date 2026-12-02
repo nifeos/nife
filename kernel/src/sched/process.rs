@@ -160,7 +160,8 @@ pub(super) fn join(
         let shared = &*table_at(phys);
         // The occupied slots of a table by number, one bit each: a table has
         // `CAPABILITY_TABLE_SLOTS` (64) slots, so one word holds them all.
-        const _: () = assert!(crate::capability_object::CAPABILITY_TABLE_SLOTS <= u64::BITS as usize);
+        const _: () =
+            assert!(crate::capability_object::CAPABILITY_TABLE_SLOTS <= u64::BITS as usize);
         let held = |table: &CapabilityTableLock| {
             table.lock().iter().fold(0u64, |slots, (key, _)| {
                 slots | 1 << crate::capability_object::slot_index(key)
