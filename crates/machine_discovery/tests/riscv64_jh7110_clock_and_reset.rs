@@ -147,6 +147,26 @@ fn a_two_cell_provider_leaves_the_whole_list_untrusted() {
 }
 
 #[test]
+fn another_chips_two_cell_provider_is_stepped_over_and_the_rest_is_used() {
+    // The same tree with the two-cell provider's `compatible` made another chip's.
+    let mut bytes = PMIC_BUS_TWO_CELL.to_vec();
+    let ours = b"starfive,jh7110-syscrg";
+    let at = bytes
+        .windows(ours.len())
+        .rposition(|window| window == ours)
+        .expect("the two-cell provider is the last node");
+    bytes[at..at + ours.len()].copy_from_slice(b"othermake,any-clockgen");
+    let bus = pmic_bus(&tree(&bytes)).unwrap();
+    let gate = Step::EnableClock(ClockId::new(143));
+    assert_eq!(
+        bus.plan().steps(),
+        &[gate, gate, Step::DeassertReset(ResetId::new(81))]
+    );
+    assert!(bus.from_tree);
+    assert_eq!(bus.skipped, 2);
+}
+
+#[test]
 fn a_bus_with_more_gates_than_the_plan_holds_keeps_the_first_and_says_so() {
     let tree = tree(PMIC_BUS_OVERFULL);
     let bus = pmic_bus(&tree).unwrap();

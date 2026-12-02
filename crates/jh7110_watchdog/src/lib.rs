@@ -269,6 +269,7 @@ const MAXIMUM_STEPS: usize = 4;
 ///
 /// Name: provisional; considered: `WatchdogPlan`.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[non_exhaustive]
 pub struct ClocksAndResets {
     steps: [Step<System>; MAXIMUM_STEPS],
     step_entries: usize,

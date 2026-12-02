@@ -526,6 +526,22 @@ fn a_step_its_domain_rejects_is_counted_refused_and_never_stored() {
 }
 
 #[test]
+fn a_parent_wider_than_the_multiplexer_field_is_counted_refused_and_never_stored() {
+    const TOO_WIDE: &[Part] = &[Part::SystemTopGroup(Plan::new(&[Step::SelectParent {
+        clock: ClockId::new(0),
+        parent: 64,
+    }]))];
+    let bad = Device {
+        base_physical_address: 0,
+        parts: TOO_WIDE,
+        rated_clock: None,
+    };
+    let mut f = Fake::new();
+    assert_eq!(bad.bring_up(&mut f, 1).refused, 1);
+    assert!(f.writes().is_empty());
+}
+
+#[test]
 fn a_rate_exactly_the_slowest_divider_reaches_is_served() {
     let mut f = radon_like();
     let card = Device::at(0x1602_0000).unwrap();

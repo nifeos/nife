@@ -100,7 +100,7 @@ pub trait Windows {
 
 /// **One share of a device's bring-up**: a plan and the domain it is of, or the first Ethernet
 /// port's steps, which cross two domains. The domain is part of each plan's type, so a plan cannot
-/// be put against another domain's window.
+/// be put in another domain's variant; which window a variant means is this type's own table.
 ///
 /// Name: provisional.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]

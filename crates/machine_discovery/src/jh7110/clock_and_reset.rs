@@ -147,8 +147,8 @@ pub struct PowerManagementChipBus {
     /// Clock or reset specifiers the bus named that are **not** a SYS-domain gate or line, and
     /// were skipped rather than written: the vendor tree's virtual clock 298 is the expected one.
     /// When the crate refuses the lists (a partial specifier, a JH7110 provider of other than
-    /// one cell, or a provider whose cell count it cannot read), their eight-byte strides are counted here, the last partial one included, and the
-    /// constant plan is used.
+    /// one cell, or a provider whose cell count it cannot read), their eight-byte strides are
+    /// counted here, the last partial one included, and the constant plan is used.
     pub skipped: usize,
     /// True when the bus named more usable steps than the plan holds.
     pub truncated: bool,
@@ -282,8 +282,8 @@ pub fn pmic_bus(tree: &DeviceTreeBlob<'_>) -> Result<PowerManagementChipBus, Err
                 Err(jh7110_clock_and_reset::Error::Lookup { source, .. }) => return Err(source),
                 Err(_) => {
                     // The lists are not whole specifiers, so none of them is trusted.
-                    let specifiers = |list: Option<&[u8]>| list.map_or(0, |l| l.len().div_ceil(8));
-                    bus.skipped = specifiers(clocks) + specifiers(resets);
+                    let strides = |list: Option<&[u8]>| list.map_or(0, |l| l.len().div_ceil(8));
+                    bus.skipped = strides(clocks) + strides(resets);
                     return Ok(bus);
                 }
             }

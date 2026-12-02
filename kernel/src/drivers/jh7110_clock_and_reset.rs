@@ -142,7 +142,8 @@ const POLL_LIMIT: u32 = 1_000_000;
 
 /// Run `plan` against the clock-and-reset window at `base`, a kernel virtual address in the
 /// direct map. `domain` is the plan's own domain, by its type, and bounds every identifier the plan
-/// names: one past its end counts as `rejected` rather than storing. Idempotent, since firmware may have done some of it.
+/// names: one past its end counts as `rejected` rather than storing. Idempotent, since firmware may
+/// have done some of it.
 ///
 /// # Safety
 ///
