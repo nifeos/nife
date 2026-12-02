@@ -430,6 +430,8 @@ impl Error {
     /// starts `by` bytes into the bytes the caller was given. A refusal with no offset is unchanged.
     ///
     /// A caller that reads a word out of a longer line uses it to report the offset in that line.
+    ///
+    /// Name: provisional, minted 2026-12-02 (UTC) by lane/return-boot-ladder-grant-plan-fixture.
     pub fn shifted(self, by: usize) -> Self {
         match self {
             Error::UnclosedQuote { offset } => Error::UnclosedQuote {
