@@ -119,6 +119,8 @@ pub const fn refusal(error: static_elf::Error) -> &'static str {
         }
         NeedsRelocation => "the embedded kernel is a PIE and nothing here relocates it",
         NotExecutable => "the embedded kernel is not an executable",
+        NeedsInterpreter { .. } => "the embedded kernel names a program interpreter",
+        NeedsDynamicLinking { .. } => "the embedded kernel carries dynamic linking information",
         ProgramHeaderEntryTooSmall { .. } => {
             "the embedded kernel's program header entries are smaller than ELF64's"
         }
@@ -131,6 +133,7 @@ pub const fn refusal(error: static_elf::Error) -> &'static str {
         SegmentOutOfBounds { .. } => "an embedded kernel segment runs past the end of the file",
         SegmentOffsetOverflow { .. } => "an embedded kernel segment's file offset overflows",
         MemorySmallerThanFile { .. } => "an embedded kernel segment has more bytes than memory",
+        EmptySegment { .. } => "an embedded kernel segment occupies no memory",
         WritableAndExecutable { .. } => {
             "the embedded kernel ships a writable-executable segment (see kernel/link-x86_64.ld)"
         }

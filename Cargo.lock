@@ -1529,7 +1529,7 @@ dependencies = [
 [[package]]
 name = "static_elf"
 version = "0.1.0"
-source = "git+https://github.com/partsfoundry/static_elf?rev=c41b5bdf67aa6e045b3a7c8d8bcb8e5c5d6e7d56#c41b5bdf67aa6e045b3a7c8d8bcb8e5c5d6e7d56"
+source = "git+https://github.com/partsfoundry/static_elf?rev=3b31044315460d94b91a9796472a7bba31fd1829#3b31044315460d94b91a9796472a7bba31fd1829"
 
 [[package]]
 name = "std_runtime_contract"
