@@ -58,6 +58,12 @@ paths = [
     "packages/reach.recipe.toml",
     "packages/reach-riscv64.recipe.toml",
     "packages/reach-x86_64.recipe.toml",
+    "packages/run-by-path.recipe.toml",
+    "packages/run-by-path-riscv64.recipe.toml",
+    "packages/run-by-path-x86_64.recipe.toml",
+    "packages/run-by-path-std.recipe.toml",
+    "packages/run-by-path-std-riscv64.recipe.toml",
+    "packages/run-by-path-std-x86_64.recipe.toml",
 ]
 # `redoxfs` since the fuzz-service-handlers lane (2026-10-04 UTC): `fuzz`'s
 # `redoxfs_server_session` target links the file server's core and the engine under it, to replay

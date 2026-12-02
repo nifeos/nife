@@ -143,7 +143,7 @@ mod date_tests;
 ///
 /// The program that makes the inert-configuration page visible, and the first spawnable,
 /// shell-facing program to declare [`grant_contract::Manifest::configuration`]. One portable binary
-/// over `environment_contract`, so **both ISAs run literally these tests** (DECISIONS §19). A
+/// over `moho_abi::environment`, so **both ISAs run literally these tests** (DECISIONS §19). A
 /// spawned process given the capability `crates/system_initializer` would grant reads the three
 /// validated keys back unchanged; a page nobody assembled (a zeroed frame) reads as no
 /// configuration rather than three empty strings; and a process granted no capability answers

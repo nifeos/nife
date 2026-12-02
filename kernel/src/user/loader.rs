@@ -64,9 +64,9 @@ fn check_image_band(elf: &Elf) -> Result<(), LoadError> {
     let mut lo = u64::MAX;
     let mut hi = 0;
     for seg in elf.segments() {
-        let (start, end) = seg.page_range(FRAME_PAGE_BYTES);
-        lo = lo.min(start);
-        hi = hi.max(end);
+        let pages = seg.page_range(FRAME_PAGE_BYTES);
+        lo = lo.min(pages.start);
+        hi = hi.max(pages.end);
     }
     if lo == u64::MAX || mmu::KERNEL_VA_BASE <= lo {
         return Ok(());
@@ -99,8 +99,8 @@ pub fn load(
     let content: u64 = elf
         .segments()
         .map(|seg| {
-            let (start, end) = seg.page_range(FRAME_PAGE_BYTES);
-            (end - start) / FRAME_BYTES
+            let pages = seg.page_range(FRAME_PAGE_BYTES);
+            (pages.end - pages.start) / FRAME_BYTES
         })
         .sum::<u64>()
         + 1
@@ -226,22 +226,22 @@ pub fn map_segments(space: &mut AddressSpace, elf: &Elf) -> Result<(), LoadError
             Flags::user_read_only_data()
         };
 
-        let (start, end) = seg.page_range(FRAME_PAGE_BYTES);
-        let mut va = start;
-        while va < end {
+        let pages = seg.page_range(FRAME_PAGE_BYTES);
+        let mut va = pages.start;
+        while va < pages.end {
             let page = space.map_new(va, flags).map_err(LoadError::Unmappable)?;
 
             // Which of the file's bytes land in this page? An intersection, because `p_vaddr`
             // need not be page-aligned.
-            let file_lo = seg.virtual_address;
-            let file_hi = seg.virtual_address + seg.data.len() as u64;
+            let file_lo = seg.virtual_address();
+            let file_hi = seg.virtual_address() + seg.data().len() as u64;
             let lo = va.max(file_lo);
             let hi = (va + FRAME_BYTES).min(file_hi);
             if lo < hi {
                 let dst = (lo - va) as usize;
                 let src = (lo - file_lo) as usize;
                 let n = (hi - lo) as usize;
-                page[dst..dst + n].copy_from_slice(&seg.data[src..src + n]);
+                page[dst..dst + n].copy_from_slice(&seg.data()[src..src + n]);
             }
 
             if seg.is_executable() {

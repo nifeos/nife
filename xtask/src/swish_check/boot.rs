@@ -269,7 +269,11 @@ fn leg_runner(arch: &str, kvm: bool, uefi_timeout_seconds: u64) -> Command {
         // with `qemu-bounded.sh`; the bound the caller passes is every wait it makes added up, so
         // it only ever fires on a leg that has already failed.
         let mut c = Command::new("helpers/qemu-uefi-x86_64.sh");
-        c.arg(esp_dir());
+        c.arg(if composed() {
+            crate::base_image::composed_directory(arch).join("esp")
+        } else {
+            esp_dir()
+        });
         c.env("NIFE_UEFI_TIMEOUT", uefi_timeout_seconds.to_string());
         c.env_remove("NIFE_NVME");
         // A lost reschedule needs a second core to be owed one.
@@ -295,18 +299,73 @@ fn leg_runner(arch: &str, kvm: bool, uefi_timeout_seconds: u64) -> Command {
         } else {
             RUNNER
         });
-        c.arg(format!("target/{target}/{}/kernel", profile_dir()));
+        if composed() {
+            let dir = crate::base_image::composed_directory(arch);
+            c.arg(dir.join("kernel"));
+        } else {
+            c.arg(format!("target/{target}/{}/kernel", profile_dir()));
+        }
         c.env("NIFE_NVME", &nvme);
-        c.env(
-            "NIFE_INITIAL_RAMDISK",
-            if riscv64 {
-                riscv64_initial_ramdisk_path()
-            } else {
-                initial_ramdisk_path()
-            },
-        );
+        c.env("NIFE_INITIAL_RAMDISK", leg_archive(arch));
         c
     }
+}
+
+/// **The archive a leg boots**: the one this tree packs for `arch`, or under `--composed` the one
+/// `base-image` composed from packages. The x86_64 boot file embeds its archive; this is the copy
+/// the disk's seed reads.
+fn leg_archive(arch: &str) -> String {
+    if composed() {
+        return crate::base_image::composed_directory(arch)
+            .join("initrd.img")
+            .display()
+            .to_string();
+    }
+    match arch {
+        "aarch64" => initial_ramdisk_path(),
+        "riscv64" => riscv64_initial_ramdisk_path(),
+        _ => crate::archive::x86_initial_ramdisk_path(),
+    }
+}
+
+/// **Whether `base-image` left a whole image for `arch` in `dir`**: the archive, then the file that
+/// boots it (`esp/EFI/BOOT/BOOTX64.EFI` on x86_64, `kernel` elsewhere), written no earlier than the
+/// archive. `Err` says which is missing or older.
+fn composed_image_is_whole(arch: &str, dir: &std::path::Path) -> Result<(), String> {
+    let archive = dir.join("initrd.img");
+    let boots = if arch == "x86_64" {
+        dir.join("esp/EFI/BOOT/BOOTX64.EFI")
+    } else {
+        dir.join("kernel")
+    };
+    let written = |path: &std::path::Path| {
+        std::fs::metadata(path)
+            .and_then(|m| m.modified())
+            .map_err(|_| format!("no {}", path.display()))
+    };
+    let archive_written = written(&archive)?;
+    if written(&boots)? < archive_written {
+        return Err(format!(
+            "{} is older than {}",
+            boots.display(),
+            archive.display()
+        ));
+    }
+    let recipes = dir.join(crate::base_image::RECIPES);
+    if !recipes.is_dir() {
+        return Err(format!(
+            "no {} (only a `--test` composition writes the recipe packages the seed reads)",
+            recipes.display()
+        ));
+    }
+    Ok(())
+}
+
+/// Whether the archive a leg boots carries an entry named `program`. False when the archive
+/// cannot be read or parsed, which the seed then reports in its own words.
+fn leg_archive_carries(arch: &str, program: &str) -> bool {
+    std::fs::read(leg_archive(arch))
+        .is_ok_and(|bytes| nifefs::Fs::parse(&bytes).is_ok_and(|fs| fs.read(program).is_some()))
 }
 
 /// **Stop a leg's runner and reap it.** SIGTERM rather than `kill()`'s SIGKILL on x86_64: that
@@ -648,22 +707,39 @@ impl OptionalPrograms {
         // image and the line would answer "could not spawn", which is a fact about this checkout rather
         // than the boot, so the line is skipped and says why. **Not in CI**, where `test` always builds
         // it first: a missing image there means the build broke, and skipping would hide exactly that.
-        let std_built = crate::farm::std_exerciser_elf(&format!("{arch}-unknown-nife")).exists();
+        //
+        // A composed image (`--composed`) carries it only if its `fixtures` package did, so there
+        // the archive the leg boots is what is asked, not the farm's build directory.
+        let std_built = if composed() {
+            leg_archive_carries(arch, "std_exerciser")
+        } else {
+            crate::farm::std_exerciser_elf(&format!("{arch}-unknown-nife")).exists()
+        };
         // `jig` is not optional: every archive builds it for its own target and refuses to pack
         // without it (`initial_ramdisk_writer::SHIPPED_STD_PROGRAMS`), so its lines are never skipped.
         // Said once per leg, on the first boot: the second boot types no `std` line.
         if fresh && !std_built {
             if std::env::var_os("CI").is_some() {
+                let first = if composed() {
+                    "the composed image's `fixtures` package carries it"
+                } else {
+                    "`test` builds it first"
+                };
                 eprintln!(
                     "swish-check ({arch}): no std_exerciser was built for this architecture, and in CI \
-                     `test` builds it first; refusing to skip its line"
+                     {first}; refusing to skip its line"
                 );
                 return None;
             }
-            eprintln!(
-                "swish-check ({arch}): skipping `std_exerciser`: it is not built here (`cargo xtask \
-                 std-exerciser` builds it; `script/test` runs that)"
-            );
+            let builds = if composed() {
+                format!(
+                    "the composed image has none (`cargo xtask base-image {arch} --test` packs it)"
+                )
+            } else {
+                "it is not built here (`cargo xtask std-exerciser` builds it; `script/test` runs that)"
+                    .to_string()
+            };
+            eprintln!("swish-check ({arch}): skipping `std_exerciser`: {builds}");
         }
         // **`rg` and its package come from basalt** (milestone 810 (`ripgrep` is packaged in basalt
         // and installed with `jig`)): `cargo xtask basalt-fetch` fetches basalt's published package
@@ -729,6 +805,31 @@ fn build_leg(arch: &str, fresh: bool) -> bool {
     let riscv64 = arch == "riscv64";
     let x86 = arch == "x86_64";
     let target = if riscv64 { RISCV64_TARGET } else { TARGET };
+    if fresh && composed() {
+        // **A composed image is not built here** (milestone 909 (basalt composes the bootable
+        // image from its packages)): `base-image` composed and wrote it, kernel included. The
+        // disk and its seed are the leg's, and built as for the tree's image; the FS server is
+        // not, because the image carries the package's own. What boots must be what was seeded
+        // from: a compose that failed after writing the archive leaves an older kernel or boot
+        // file beside it, which is refused rather than booted.
+        let archive = leg_archive(arch);
+        if let Err(why) =
+            composed_image_is_whole(arch, &crate::base_image::composed_directory(arch))
+        {
+            eprintln!(
+                "swish-check ({arch}): --composed, and {why}; `cargo xtask base-image {arch} \
+                 --test` writes it"
+            );
+            return false;
+        }
+        return mkdisk()
+            && mkredoxfs_of(SWISH_CHECK_DISK_MEBIBYTES)
+            && crate::disk::seed_installed(
+                arch,
+                &archive,
+                &crate::base_image::composed_directory(arch).join(crate::base_image::RECIPES),
+            );
+    }
     !fresh
         || if x86 {
         // `uefi_image` packs the archive, builds the kernel against it, and stages the loader;
@@ -748,7 +849,11 @@ fn build_leg(arch: &str, fresh: bool) -> bool {
     } // After the archive build, whose packages it copies: a package the image's catalog
     // vouches for, a tampered copy, and an unvouched program, on the disk for the installer's
     // lines in the script (milestone 198 rung 3a).
-    && crate::disk::seed_installed(arch)
+    && crate::disk::seed_installed(
+        arch,
+        &leg_archive(arch),
+        &crate::host::workspace_root().join("target/packages"),
+    )
     && (x86
         || if probe_features().is_empty() {
             crate::cargo_profiled(&["build", "-p", "kernel", "--target", target])
@@ -1780,4 +1885,87 @@ fn report_leg_passed(leg: &Leg) {
          {jobs} jobs through bounded budgets, the progenitor's job pool and the shell's own, after \
          the progenitor gave its construction budget away{std_ran}"
     );
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    /// A directory holding `files`, each written in the order given, so a later one is no older.
+    fn image_with(name: &str, files: &[&str]) -> std::path::PathBuf {
+        let dir = std::env::temp_dir().join(format!("nife-whole-{name}-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&dir);
+        for file in files {
+            let path = dir.join(file);
+            std::fs::create_dir_all(path.parent().unwrap()).unwrap();
+            std::fs::write(&path, b"x").unwrap();
+        }
+        dir
+    }
+
+    /// Set `file`'s modification time an hour before now.
+    fn age(dir: &std::path::Path, file: &str) {
+        let hour_ago = std::time::SystemTime::now() - std::time::Duration::from_secs(3600);
+        std::fs::File::options()
+            .write(true)
+            .open(dir.join(file))
+            .unwrap()
+            .set_modified(hour_ago)
+            .unwrap();
+    }
+
+    #[test]
+    fn a_composed_image_is_whole_only_with_its_recipes_and_a_boot_file_no_older_than_its_archive() {
+        let whole = image_with("whole", &["initrd.img", "kernel", "recipes/r.nifepkg"]);
+        assert_eq!(composed_image_is_whole("aarch64", &whole), Ok(()));
+
+        let no_archive = image_with("no-archive", &["kernel"]);
+        let refused = composed_image_is_whole("riscv64", &no_archive).unwrap_err();
+        assert!(
+            refused.starts_with("no ") && refused.ends_with("initrd.img"),
+            "{refused}"
+        );
+
+        let no_kernel = image_with("no-kernel", &["initrd.img"]);
+        let refused = composed_image_is_whole("aarch64", &no_kernel).unwrap_err();
+        assert!(refused.ends_with("kernel"), "{refused}");
+
+        let stale = image_with("stale", &["initrd.img", "kernel", "recipes/r.nifepkg"]);
+        age(&stale, "kernel");
+        let refused = composed_image_is_whole("aarch64", &stale).unwrap_err();
+        assert!(refused.contains("is older than"), "{refused}");
+
+        // x86_64 boots the loader in `esp/`, not the kernel beside it.
+        let x86 = image_with(
+            "x86",
+            &[
+                "initrd.img",
+                "kernel",
+                "esp/EFI/BOOT/BOOTX64.EFI",
+                "recipes/r.nifepkg",
+            ],
+        );
+        assert_eq!(composed_image_is_whole("x86_64", &x86), Ok(()));
+        age(&x86, "esp/EFI/BOOT/BOOTX64.EFI");
+        assert!(composed_image_is_whole("x86_64", &x86).is_err());
+        let x86_no_loader = image_with("x86-no-loader", &["initrd.img", "kernel"]);
+        assert!(composed_image_is_whole("x86_64", &x86_no_loader).is_err());
+
+        // A release composition copies no recipe packages, and the seed needs them.
+        let release = image_with("release", &["initrd.img", "kernel"]);
+        let refused = composed_image_is_whole("aarch64", &release).unwrap_err();
+        assert!(refused.contains("--test"), "{refused}");
+
+        for dir in [
+            whole,
+            no_archive,
+            no_kernel,
+            stale,
+            x86,
+            x86_no_loader,
+            release,
+        ] {
+            let _ = std::fs::remove_dir_all(dir);
+        }
+    }
 }

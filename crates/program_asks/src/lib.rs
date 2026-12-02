@@ -56,7 +56,7 @@ use installed_programs::{Grant, Granted};
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum UnreadableNote {
     /// The bytes are not a little-endian ELF64 file, or a `PT_NOTE` in them is malformed.
-    Elf(static_elf::NoteError),
+    Elf(static_elf::Error),
     /// The program's manifest note is there, and its descriptor does not decode.
     Manifest(capability_manifest_note::Error),
     /// A zone the manifest asks for is not text.
@@ -87,7 +87,7 @@ pub fn checked_asked_grants_of<'b>(
     for seg in static_elf::NoteSegments::from_head(bytes).map_err(UnreadableNote::Elf)? {
         let range = seg.range(bytes.len()).map_err(UnreadableNote::Elf)?;
         if let Some(d) = search
-            .segment(&bytes[range], seg.alignment)
+            .segment(&bytes[range], seg.alignment())
             .map_err(UnreadableNote::Elf)?
         {
             note = Some(d);

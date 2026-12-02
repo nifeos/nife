@@ -12,7 +12,7 @@ use super::*;
 /// writes one. Panics if a fresh table refuses an insert or the idle thread cannot be built. See
 /// nifeos/record:notes/scheduler/switch.md.
 ///
-/// Context: takes `IPC_TABLES` twice. The idle thread is built in place under the second hold.
+/// Takes `IPC_TABLES` twice. The idle thread is built in place under the second hold.
 ///
 /// Name: provisional. Spelled out under the `init` ruling of 2026-10-26 (UTC), in
 /// nifeos/record:design/naming/acronyms-and-abbreviations.md.
@@ -94,7 +94,7 @@ pub fn initialize() {
 /// from a `&mut Thread`; that the pointee outlives its time on the queue stays the caller's rule.
 /// See nifeos/record:notes/scheduler/switch.md.
 ///
-/// Context: caller holds `IPC_TABLES`.
+/// The caller holds `IPC_TABLES`.
 pub(super) fn thread_control_block_ptr(
     sched: &mut IpcTables,
     tid: ThreadId,
@@ -177,7 +177,7 @@ pub(super) fn install_cycle_counter_grant(granted: bool) {
 /// for `install_cycle_counter_grant`'s reason. See DECISIONS §152 (the port-range capability) and
 /// nifeos/record:notes/scheduler/switch.md.
 ///
-/// Context: caller holds `IPC_TABLES` with interrupts masked.
+/// The caller holds `IPC_TABLES` with interrupts masked.
 #[cfg(target_arch = "x86_64")]
 pub(super) fn install_port_grant(grant: Option<(u16, u16)>) {
     crate::arch::segments::set_port_range_grant(grant);
@@ -189,7 +189,7 @@ pub(super) fn install_port_grant(grant: Option<(u16, u16)>) {
 /// interrupt handler (a preemption); the two paths are identical from here down. Returns when some
 /// later switch comes back to this thread. See nifeos/record:notes/scheduler/switch.md.
 ///
-/// Context: takes `IPC_TABLES`, never across the switch; masks interrupts across the decision
+/// Takes `IPC_TABLES`, never across the switch; masks interrupts across the decision
 /// and the switch. Must not run on an interrupt stack.
 // In the pinned hot section: milestone 796 (pin the hot trap path's placement).
 #[cfg_attr(target_os = "none", unsafe(link_section = ".text.hot.sched.schedule"))]
@@ -327,7 +327,7 @@ pub fn schedule() {
 /// thread never reaches `depart`, so this is the one place its callers are freed before its
 /// capability table goes. See nifeos/record:notes/scheduler/switch.md.
 ///
-/// Context: caller holds `IPC_TABLES`; takes capability-table locks beneath it. `current` is
+/// Runs with `IPC_TABLES` held and takes capability-table locks beneath it. `current` is
 /// killed, and running or parked.
 #[cold]
 #[inline(never)]
@@ -396,7 +396,7 @@ pub(super) fn heal_self_pop(sched: &mut IpcTables, current: ThreadId) {
 /// `user_thread_entry`), the two ways a thread resumes, on the core that recorded
 /// `switched_from`. See DECISIONS §11 (per-CPU run queues) and nifeos/record:notes/scheduler/switch.md.
 ///
-/// Context: called with interrupts masked; takes `IPC_TABLES`. The reap arm releases it while
+/// Called with interrupts masked; takes `IPC_TABLES`. The reap arm releases it while
 /// the stack and address space are freed, then takes it again.
 // In the pinned hot section: milestone 796 (pin the hot trap path's placement).
 #[cfg_attr(
@@ -472,7 +472,7 @@ pub(super) fn reap_switched_out(
 /// Returns false when there is no scheduler or no current thread, which the caller must turn into
 /// a fault: the flag is what stops the same instruction taking the same trap forever.
 ///
-/// Context: takes `IPC_TABLES` from a trap handler; the trap came from a running thread, and the
+/// Takes `IPC_TABLES` from a trap handler; the trap came from a running thread, and the
 /// kernel is built `softfloat`, so this core cannot already hold it. See nifeos/record:notes/scheduler/switch.md.
 pub fn mark_current_fp_live() -> bool {
     let mut guard = IPC_TABLES.lock();

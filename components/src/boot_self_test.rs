@@ -631,10 +631,9 @@ fn supervised(r: &mut Report, images: &Images) {
             return;
         }
     };
-    let in_code = elf.segments().any(|s| {
-        let (start, end) = s.page_range(process_builder::PAGE_BYTES);
-        s.is_executable() && (start..end).contains(&pc)
-    });
+    let in_code = elf
+        .segments()
+        .any(|s| s.is_executable() && s.page_range(process_builder::PAGE_BYTES).contains(&pc));
     let ok = event == moho_abi::fault::EVENT_FAULT
         && tid == child
         && in_code
