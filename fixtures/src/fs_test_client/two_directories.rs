@@ -23,6 +23,11 @@ use crate::channel::put_page;
 /// through [`resolve_labeled`] and then open on the named caretaker; `/a/../b` is refused by it
 /// before any request is sent; and neither caretaker's tree is reachable
 /// through the other's endpoint, asked directly of each (nifeos/record:notes/dir-capability.md).
+///
+/// The label resolution is this witness's own: `grant_plan` composes no two-root namespace, and
+/// no shipped program resolves one. So the `/a/../b` check holds only [`resolve_labeled`] to its
+/// rule. The confinement claim rests on the last two checks, which ask each caretaker for the
+/// other's tree over the wire and involve no resolution at all.
 pub(crate) fn two_dir() -> ! {
     use file_system_fixture::endpoint_boundary as t;
     use fixture::tree;
