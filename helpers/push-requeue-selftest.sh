@@ -230,7 +230,10 @@ state false false "" false
 run "origin https with a user and a trailing slash" 0 "armed" -- env STUB_ORIGIN=https://tok@github.com/nifeos/record.git/ ARM_QUEUE_CHECK="$tmp/check-log" "$root/helpers/arm.sh" 42
 check "origin https user: check told the repository" logged "check --pr 42 --repo nifeos/record"
 state false false "" false
-run "origin that is not GitHub is refused" nonzero "could not tell which GitHub repository" -- env STUB_ORIGIN=git@gitlab.com:nifeos/record.git ARM_QUEUE_CHECK="$tmp/check-log" "$root/helpers/arm.sh" 42
+run "origin on another host is refused" nonzero "could not tell which GitHub repository" -- env STUB_ORIGIN=git@gitlab.com:nifeos/record.git ARM_QUEUE_CHECK="$tmp/check-log" "$root/helpers/arm.sh" 42
+state false false "" false
+run "an exported GH_REPO does not override origin" 0 "armed" -- env GH_REPO=someone/else STUB_ORIGIN=git@github.com:nifeos/record.git ARM_QUEUE_CHECK="$tmp/check-log" "$root/helpers/arm.sh" 42
+check "exported GH_REPO: check told origin's repository" logged "check --pr 42 --repo nifeos/record"
 state false false "" false
 run "-R wins over origin" 0 "armed" -- env STUB_ORIGIN=git@github.com:nifeos/nife.git ARM_QUEUE_CHECK="$tmp/check-log" "$root/helpers/arm.sh" -R nifeos/record 42
 check "-R: check told the repository" logged "check --pr 42 --repo nifeos/record"

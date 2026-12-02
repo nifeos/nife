@@ -121,7 +121,12 @@ fi
 if [ -z "$repo" ]; then
 	origin="$(git remote get-url origin 2>/dev/null || true)"
 	# One parser for the remote's URL, shared with the conflict check (helpers/queue_conflicts.py).
-	repo="$(python3 "$here/queue_conflicts.py" repository 2>/dev/null || true)"
+	# An exported GH_REPO is ignored here (as it always was): the checkout's origin is the answer.
+	if ! command -v python3 >/dev/null 2>&1; then
+		echo "$me: NOT ARMED. python3 is not on PATH, and it reads the remote's URL and runs the conflict check. Pass -R <owner>/<repo> to name the repository." >&2
+		exit 2
+	fi
+	repo="$(env -u GH_REPO python3 "$here/queue_conflicts.py" repository 2>/dev/null || true)"
 	if [ -z "$repo" ]; then
 		echo "$me: NOT ARMED. could not tell which GitHub repository this checkout is (its origin is '${origin:-unset}'). Pass -R <owner>/<repo>." >&2
 		exit 2

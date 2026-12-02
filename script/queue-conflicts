@@ -33,7 +33,7 @@ case "${1:-}" in
     sed -n "3,26p" "$0" | sed 's/^# \{0,1\}//'
     exit 0
     ;;
-shared)
+shared | repository)
     exec python3 "$(dirname "$0")/../helpers/queue_conflicts.py" "$@"
     ;;
 esac

@@ -7,7 +7,7 @@ kept 13 entries it already knew were UNMERGEABLE until a merge moved `main`. The
 knowable before any arm: `git merge-tree` answers in milliseconds, and the queue lists what is
 ahead. See nifeos/record:notes/coes/2026-11-03-merge-queue-backlog.md, action 6, and nifeos/record:notes/merge-queue.md.
 
-Two commands, both reached through `script/queue-conflicts`:
+Three commands, all reached through `script/queue-conflicts`:
 
 - `check`: merge a pull request's head against `main` plus every entry ahead of it in the queue,
   and say which files conflict and which entries ahead touch them. Exit 0 clean, 1 conflict,
@@ -41,14 +41,14 @@ import tempfile
 
 
 REMOTE_URL_RE = re.compile(r"^(?:git@github\.com:|ssh://git@github\.com/|https?://(?:[^/@]*@)?github\.com/)"
-                           r"([^/]+/[^/]+?)(?:\.git)?/?$")
+                           r"([A-Za-z0-9._-]+/[A-Za-z0-9._-]+?)(?:\.git)?/?$")
 
 
 def parse_remote_url(url):
     """`owner/repo` of a GitHub remote URL (scp-style ssh, ssh://, http(s) with or without a user), else None.
 
     helpers/arm.sh asks this function (`queue_conflicts.py repository`) instead of keeping a second
-    parser, so the two cannot disagree about which repository a checkout is.
+    parser, so the two read a remote URL the same way.
     """
     m = REMOTE_URL_RE.match((url or "").strip())
     return m.group(1) if m else None
@@ -62,15 +62,23 @@ def default_repo(remote="origin", repo_dir=None):
     A fixed default read nifeos/nife's pull request of the same number from a checkout of another
     repository (nifeos/record#297 was read as nife's merged #297, and the check stood down).
     """
-    named = os.environ.get("GH_REPO", "")
-    if re.fullmatch(r"[A-Za-z0-9._-]+/[A-Za-z0-9._-]+", named):
-        return named
     direct = parse_remote_url(remote)
     if direct:
         return direct
+    named = os.environ.get("GH_REPO", "")
+    if re.fullmatch(r"[A-Za-z0-9._-]+/[A-Za-z0-9._-]+", named):
+        return named
+    out = remote_url(remote, repo_dir)
+    if out is None and remote != "origin" and "/" in remote:
+        out = remote_url("origin", repo_dir)  # `--remote <path>` names where the heads are, not the repository
+    return parse_remote_url(out)
+
+
+def remote_url(remote, repo_dir=None):
+    """The URL git has for the remote `remote` in `repo_dir` (default: the current checkout), else None."""
     cmd = ["git"] + (["-C", repo_dir] if repo_dir else []) + ["remote", "get-url", remote]
     out = subprocess.run(cmd, capture_output=True, text=True)
-    return parse_remote_url(out.stdout) if out.returncode == 0 else None
+    return out.stdout.strip() if out.returncode == 0 else None
 
 
 QUERY = """query($owner: String!, $name: String!) {
@@ -220,9 +228,9 @@ def report(result, number, out):
 def cmd_check(args):
     repo_root = args.repo_dir or git(None, "rev-parse", "--git-common-dir", check=False).stdout.strip() or None
     remote = args.remote or "origin"
-    url = subprocess.run(["git", "remote", "get-url", remote], capture_output=True, text=True)
-    if url.returncode == 0:
-        remote = url.stdout.strip()
+    url = remote_url(remote, args.repo_dir)
+    if url:
+        remote = url
     try:
         number = args.pr
         head = args.head
@@ -316,7 +324,7 @@ def main(argv):
     c = sub.add_parser("check", help="merge a pull request against main and the entries ahead of it")
     c.add_argument("--pr", type=int, help="pull request number (default: the current branch's)")
     c.add_argument("--head", help="head commit to test (default: the pull request's head on GitHub)")
-    c.add_argument("--repo", default=None, help="owner/repo (default: GH_REPO, else the URL of --remote)")
+    c.add_argument("--repo", default=None, help="owner/repo (default: a --remote URL, else GH_REPO, else the URL of --remote read from --repo-dir)")
     c.add_argument("--remote", help="git remote or path holding main and the heads (default: origin)")
     c.add_argument("--main-ref", default="refs/heads/main")
     c.add_argument("--repo-dir", help="git directory whose objects the scratch repository borrows")

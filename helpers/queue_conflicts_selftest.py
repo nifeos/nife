@@ -264,8 +264,8 @@ def test_repository_follows_the_checkout(mod):
             os.environ["GH_REPO"] = saved
 
 
-def test_repository_honours_remote_and_repo_dir(mod):
-    """--remote and --repo-dir pick the URL default_repo reads, as cmd_check already does for the objects;
+def test_repository_follows_remote_and_repo_dir(mod):
+    """--remote and --repo-dir pick the URL default_repo reads, as cmd_check does for the objects (it reads the URL the same way);
     a remote that is itself a URL is parsed, and `repository` prints the answer helpers/arm.sh uses."""
     saved = os.environ.pop("GH_REPO", None)
     real_run = mod.subprocess.run
@@ -287,6 +287,11 @@ def test_repository_honours_remote_and_repo_dir(mod):
         assert mod.default_repo("upstream") == "partsfoundry/rsext4"
         assert mod.default_repo("origin", "/elsewhere/.git") == "nifeos/record"
         assert mod.default_repo("nowhere") is None
+        assert mod.default_repo("/srv/mirror/heads.git") == "nifeos/nife"  # a path names heads, not the repository
+        os.environ["GH_REPO"] = "x/y"
+        assert mod.default_repo("https://github.com/a/b") == "a/b"  # an explicit URL beats the environment
+        assert mod.default_repo() == "x/y"
+        del os.environ["GH_REPO"]
         calls.clear()
         assert mod.default_repo("https://github.com/a/b.git") == "a/b" and not calls  # a URL needs no git
         out = io.StringIO()
@@ -308,7 +313,7 @@ def test_remote_url_forms(mod):
     for url, want in [("git@github.com:a/b.git", "a/b"), ("git@github.com:a/b", "a/b"),
                       ("ssh://git@github.com/a/b.git", "a/b"), ("https://github.com/a/b", "a/b"),
                       ("https://github.com/a/b.git/", "a/b"), ("https://tok@github.com/a/b.git", "a/b"),
-                      ("http://github.com/a/b", "a/b"), ("git@gitlab.com:a/b.git", None),
+                      ("http://github.com/a/b", "a/b"), ("git@github.com:a/b c", None), ("https://github.com/a/b?x", None), ("git@gitlab.com:a/b.git", None),
                       ("https://github.com/a", None), ("/srv/git/a.git", None), ("", None), (None, None)]:
         assert mod.parse_remote_url(url) == want, (url, mod.parse_remote_url(url))
 
