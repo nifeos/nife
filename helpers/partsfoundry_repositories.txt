@@ -31,7 +31,7 @@ non_volatile_memory_express
 program_argument_contract
 rsext4
 terminal_contract
-universal_serial_bus
+universal_serial_bus_host
 capability_manifest_note
 jh7110_clock_and_reset
 socket_contract

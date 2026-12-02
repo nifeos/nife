@@ -349,6 +349,10 @@ fn find_pch() -> Result<Tco, Absent> {
 /// `pci::adopt`'s reason: the same page, the same flags.
 fn map(phys: u64) -> Result<(), Absent> {
     let page = phys & !(PAGE_SIZE - 1);
+    // The direct map ends at `DIRECT_MAP_BYTES`; a register past it has no address there.
+    if page >= mmu::DIRECT_MAP_BYTES {
+        return Err(Absent::Unmappable { phys });
+    }
     match mmu::map_page(mmu::phys_to_virt(page), page, page_tables::Flags::device()) {
         Ok(()) | Err(page_tables::MapError::AlreadyMapped) => Ok(()),
         Err(_) => Err(Absent::Unmappable { phys }),
