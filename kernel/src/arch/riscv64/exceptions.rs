@@ -293,7 +293,7 @@ fn classify(frame: &TrapFrame, code: u64) -> UserFault {
     }
 }
 
-/// Unmask supervisor external interrupts (`sie.SEIE`, bit 9), the PLIC's deliveries. They are taken
+/// Unmask supervisor external interrupts (`sie.SEIE`, bit 9), the PLIC's or the IMSIC's deliveries. They are taken
 /// only while `sstatus.SIE` is on.
 pub(crate) fn enable_external() {
     const SEIE: u64 = 1 << 9;
@@ -387,6 +387,49 @@ pub(crate) fn deliver_or_hold_source(source: u32, ctx: usize) {
     }
 }
 
+/// **How many routed messages each AIA identity delivered, counted for the system tests only**, so
+/// a test can tell one device's interrupts from every other's (`system_tests`' `e1000e_tests`), as
+/// x86_64's counter of the same name does. A wired source's identity counts too, since the APLIC
+/// forwards it as a message. Compiled out elsewhere, to keep the interrupt path's shared writes to
+/// [`ROUTED_INTERRUPTS`].
+///
+/// Name: provisional, minted 2026-12-02 (UTC) by milestone/1065-riscv64-aia, after x86_64's.
+#[cfg(any(test, feature = "system_tests"))]
+static MSI_MESSAGES: [AtomicUsize; super::interrupt_controller::ROUTABLE_IDENTITIES as usize] =
+    [const { AtomicUsize::new(0) }; super::interrupt_controller::ROUTABLE_IDENTITIES as usize];
+
+/// How many routed messages AIA identity `intid` has delivered since boot; 0 under the PLIC and
+/// for an identity past the route table. System tests only.
+///
+/// Name: provisional, minted 2026-12-02 (UTC) by milestone/1065-riscv64-aia, after x86_64's.
+#[cfg(any(test, feature = "system_tests"))]
+pub fn msi_messages(intid: u32) -> usize {
+    MSI_MESSAGES
+        .get(intid as usize)
+        .map_or(0, |count| count.load(Ordering::Relaxed))
+}
+
+/// **Wake the driver routed to AIA identity `identity`**, holding nothing: an IMSIC claim needs no
+/// completion. A wired source is forwarded again only when its driver's ACKNOWLEDGE asks
+/// (`drivers::aplic::retrigger`), and a message-signalled one only when its device writes again,
+/// so a driver that has not acknowledged hears nothing more, as under the PLIC's held claim.
+///
+/// Name: provisional, minted 2026-12-02 (UTC) by milestone/1065-riscv64-aia.
+#[doc(alias = "irq")]
+#[inline(never)]
+pub(crate) fn deliver_identity(identity: u32) {
+    if let Some(ep) = crate::sched::interrupt_route(identity) {
+        ROUTED_INTERRUPTS.fetch_add(1, Ordering::Relaxed);
+        #[cfg(any(test, feature = "system_tests"))]
+        if let Some(count) = MSI_MESSAGES.get(identity as usize) {
+            count.fetch_add(1, Ordering::Relaxed);
+        }
+        crate::sched::interrupt_notify(ep);
+    } else {
+        SPURIOUS_INTERRUPTS.fetch_add(1, Ordering::Relaxed);
+    }
+}
+
 /// The trap handler proper, run on the interrupt stack when there is one. Fans out on `scause`:
 /// system call, first FP use, S-mode breakpoint, interrupt or fault.
 ///
@@ -413,16 +456,9 @@ extern "C" fn riscv64_trap_body(frame: &mut TrapFrame) -> bool {
                 crate::sched::sample_tick(frame.sepc);
                 crate::sched::on_tick();
             }
-            // The claim is the mask until the driver's completion. The source stays enabled: the
-            // JH7110's PLIC drops a completion for a disabled source (drivers/plic.rs).
-            S_EXTERNAL => {
-                // Claim against this hart's own context; affinity may route a source to any hart.
-                let ctx = super::interrupt_controller::this_s_context();
-                let source = crate::drivers::plic::claim(ctx);
-                if source != 0 {
-                    deliver_or_hold_source(source, ctx);
-                }
-            }
+            // The PLIC's claim or the IMSIC's, whichever this machine has, out of line. Either way
+            // the driver's acknowledgement, not a mask, is what lets the source interrupt again.
+            S_EXTERNAL => super::interrupt_controller::take_external_interrupts(),
             // A reschedule IPI: clear `sip.SSIP`, or it re-fires as soon as interrupts reopen.
             S_SOFTWARE => {
                 clear_software_interrupt();

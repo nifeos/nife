@@ -775,9 +775,8 @@ fn function_interrupt(
 ) -> Option<(u32, u16)> {
     match crate::arch::interrupt_controller::alloc_msi_vector(bus_device_function.requester_id()) {
         Some((intid, target)) => {
-            // No fallback to INTx: on a machine that answered `Some`, `PCI_INTERRUPT_NUMBER_BASE`
-            // is 0 and the
-            // swizzle would resolve to the PIT's line, arming the driver on the timer.
+            // No fallback to INTx: on x86_64 `PCI_INTERRUPT_NUMBER_BASE` is 0 and the swizzle
+            // would resolve to the PIT's line, arming the driver on the timer.
             if msi_fallback
                 && pci_configuration_space::msix_capability(bus_device_function, &mut |b, o| {
                     cfg_read32(b, o)
@@ -1227,9 +1226,9 @@ pub(crate) fn e1000e_interrupt() -> Option<u32> {
 }
 
 /// **Route the `e1000e`'s interrupt by plain MSI**, and answer its interrupt number. `None`, having
-/// routed nothing, where no vector exists: aarch64 and riscv64 answer none from `alloc_msi_vector`,
-/// so their stack keeps polling (milestone 1065 (MSI replaces the interrupt lines on aarch64 and
-/// riscv64)), and so does a function without MSI. The interrupt-probe build hands the route to its probe instead.
+/// routed nothing, where no vector exists: aarch64, and riscv64 without the AIA, answer none from
+/// `alloc_msi_vector`, so their stack keeps polling (milestone 1065 (MSI replaces the interrupt
+/// lines on aarch64 and riscv64)), and so does a function without MSI. The interrupt-probe build hands the route to its probe instead.
 ///
 /// Plain MSI even where the function has MSI-X too: the I219 offers MSI alone, so one route serves
 /// both parts and QEMU's 82574L proves the one xenon takes. The vector is taken once per boot and

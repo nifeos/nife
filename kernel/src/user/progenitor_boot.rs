@@ -152,25 +152,16 @@ pub fn boot_progenitor(archive: &'static [u8]) -> Result<crate::thread::ThreadId
     .expect("start");
 
     // riscv64 arms only once the driver is running, because the boot-hart lottery forbids arming
-    // earlier (`nifeos/record:notes/harts-and-pes.md`, [`VirtualIoBootGrant::intid`]): the UART's PLIC source, the
+    // earlier (`nifeos/record:notes/harts-and-pes.md`, [`VirtualIoBootGrant::intid`]): the UART's source, the
     // virtio-rng device's and the NIC's, all pinned to the boot hart, then external interrupts.
     #[cfg(target_arch = "riscv64")]
     {
-        crate::drivers::plic::enable(
-            uart_interrupt_number,
-            crate::arch::interrupt_controller::boot_s_context(),
-        );
+        crate::arch::interrupt_controller::enable_at_boot_hart(uart_interrupt_number);
         if let Some(g) = &virtual_io_rng {
-            crate::drivers::plic::enable(
-                g.intid,
-                crate::arch::interrupt_controller::boot_s_context(),
-            );
+            crate::arch::interrupt_controller::enable_at_boot_hart(g.intid);
         }
         if let Some(g) = &virtual_io_net {
-            crate::drivers::plic::enable(
-                g.intid,
-                crate::arch::interrupt_controller::boot_s_context(),
-            );
+            crate::arch::interrupt_controller::enable_at_boot_hart(g.intid);
         }
         crate::arch::exceptions::enable_external();
     }

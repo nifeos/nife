@@ -156,6 +156,16 @@ fn record_interrupt_controllers(dtb: &device_tree_blob::DeviceTreeBlob<'_>) {
             *PLIC_REGION.lock() = Some((plic[0].start, plic[0].size_bytes));
         }
     }
+
+    // The RISC-V AIA's supervisor-level interrupt files and APLIC (milestone 1065 (MSI replaces
+    // the interrupt lines on aarch64 and riscv64)), found by binding and told apart from the machine-level pair by
+    // what they raise (`machine_discovery::aia`). A tree the parser refuses is a machine this
+    // kernel cannot take interrupts on, so the refusal is fatal and named.
+    #[cfg(target_arch = "riscv64")]
+    match machine_discovery::aia::discover(dtb) {
+        Ok(found) => *AIA.lock() = found,
+        Err(refusal) => panic!("cannot read the device tree's AIA: {refusal:?}"),
+    }
 }
 
 /// Record where the tree puts the devices the kernel drives or maps later: the JH7110's
@@ -678,6 +688,14 @@ pub(crate) fn plic_region() -> Option<(u64, u64)> {
     *PLIC_REGION.lock()
 }
 
+/// The supervisor-level AIA the device tree names: the IMSIC's interrupt files and the APLIC
+/// domain that feeds them, physical addresses. `None` on a PLIC machine or before `initialize`.
+/// RISC-V's `mmu::initialize` maps both device-typed.
+#[cfg(target_arch = "riscv64")]
+pub(crate) fn aia() -> Option<machine_discovery::aia::Aia> {
+    *AIA.lock()
+}
+
 /// **The JH7110's SD/MMC controllers** (milestone 53 (the board's own peripherals: network and
 /// storage on real silicon)): slot 0 (the eMMC socket) and slot 1 (the microSD slot), each `None`
 /// when the tree does not describe it, and the whole answer `None` on every machine that is not a
@@ -1117,6 +1135,12 @@ static GIC_REGIONS: InterruptSafeMutualExclusionLock<Option<machine_discovery::g
 /// The PLIC's single register block, from the device tree (milestone 20). `None` on aarch64 (no such
 /// node) and until `initialize` has run.
 static PLIC_REGION: InterruptSafeMutualExclusionLock<Option<(u64, u64)>> =
+    InterruptSafeMutualExclusionLock::new(rank::RAM, None);
+
+/// The supervisor-level AIA, from the device tree (milestone 1065). `None` on a PLIC machine and
+/// until `initialize` has run.
+#[cfg(target_arch = "riscv64")]
+static AIA: InterruptSafeMutualExclusionLock<Option<machine_discovery::aia::Aia>> =
     InterruptSafeMutualExclusionLock::new(rank::RAM, None);
 
 /// The JH7110's SD/MMC controllers (milestone 53). `None` until `initialize`, and on every machine

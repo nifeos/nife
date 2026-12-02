@@ -189,6 +189,57 @@ pub(super) fn set_sstatus_sie() {
     unsafe { asm!("csrsi sstatus, 2", options(nomem, nostack, preserves_flags)) };
 }
 
+// ---- the IMSIC's supervisor interrupt file ----
+
+/// **Supervisor Indirect Register Select** (`siselect`, RISC-V Advanced Interrupt Architecture,
+/// "Indirect access to interrupt-file registers").
+/// `csrw siselect` (CSR `0x150`): pick which interrupt-file register [`write_sireg`] and
+/// [`read_sireg`] reach. A model keeps the value for the next `sireg` access.
+///
+/// The pair is two instructions, so a caller keeps interrupts masked between them: a trap that
+/// touched `siselect` would leave the second access on the wrong register.
+#[inline(always)]
+#[doc(alias = "siselect")]
+pub(super) fn write_siselect(register: u64) {
+    // SAFETY: selects an indirect register. No memory effect.
+    unsafe { asm!("csrw 0x150, {}", in(reg) register, options(nomem, nostack, preserves_flags)) };
+}
+
+/// **Supervisor Indirect Register Alias** (`sireg`, RISC-V Advanced Interrupt Architecture).
+/// `csrw sireg` (CSR `0x151`): write the interrupt-file register [`write_siselect`] chose.
+#[inline(always)]
+#[doc(alias = "sireg")]
+pub(super) fn write_sireg(value: u64) {
+    // SAFETY: writes an interrupt-file register. No memory effect.
+    unsafe { asm!("csrw 0x151, {}", in(reg) value, options(nomem, nostack, preserves_flags)) };
+}
+
+/// **Supervisor Indirect Register Alias** (`sireg`), read: `csrr sireg` (CSR `0x151`). Tests only.
+#[cfg(test)]
+#[inline(always)]
+#[doc(alias = "sireg")]
+pub(super) fn read_sireg() -> u64 {
+    let v: u64;
+    // SAFETY: reads an interrupt-file register. No side effects.
+    unsafe { asm!("csrr {}, 0x151", out(reg) v, options(nomem, nostack, preserves_flags)) };
+    v
+}
+
+/// **Supervisor Top External Interrupt** (`stopei`, RISC-V Advanced Interrupt Architecture,
+/// "Top external interrupt CSR").
+/// `csrrw stopei, zero` (CSR `0x15c`): read the highest-priority identity pending and enabled
+/// above the threshold, and claim it, clearing its pending bit, in one instruction. The identity
+/// is in bits 26:16, the same number again in bits 10:0; zero means nothing was pending. A model
+/// returns a pending identity and forgets it.
+#[inline(always)]
+#[doc(alias = "stopei")]
+pub(super) fn claim_stopei() -> u64 {
+    let v: u64;
+    // SAFETY: claims an interrupt-file identity. No memory effect.
+    unsafe { asm!("csrrw {}, 0x15c, zero", out(reg) v, options(nomem, nostack, preserves_flags)) };
+    v
+}
+
 // ---- interrupt enables, pending bits and the trap vector ----
 
 /// **Supervisor Interrupt-Enable Register** (`sie`, RISC-V Privileged Architecture).

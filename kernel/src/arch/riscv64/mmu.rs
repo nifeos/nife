@@ -468,6 +468,23 @@ where
         direct_map(m, start, start + size, Flags::device())?;
     }
 
+    // 6a. The AIA, where the device tree names one: every hart's supervisor interrupt file, which
+    //     the kernel never writes but maps so the region is reserved and visible, and the APLIC
+    //     domain it programs.
+    if let Some(aia) = memory::aia() {
+        let files = aia.interrupt_files.region;
+        direct_map(
+            m,
+            files.start,
+            files.start + files.size_bytes,
+            Flags::device(),
+        )?;
+        if let Some(aplic) = aia.aplic {
+            let r = aplic.region;
+            direct_map(m, r.start, r.start + r.size_bytes, Flags::device())?;
+        }
+    }
+
     // 6b. The JH7110's STG clock and reset generator, which ungates the TRNG.
     if let Some(crg) = memory::jh7110_clock_and_reset() {
         direct_map_device_window(m, crg.base_physical_address, crg.size_bytes)?;

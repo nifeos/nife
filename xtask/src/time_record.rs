@@ -385,6 +385,10 @@ pub(crate) fn leg(arch: &str) -> String {
         name.push_str(" iommu=");
         name.push_str(&iommu);
     }
+    // `0` is the runner's own default, the PLIC, so only `1` makes a different machine.
+    if std::env::var("NIFE_AIA").is_ok_and(|aia| aia == "1") {
+        name.push_str(" aia");
+    }
     name
 }
 
