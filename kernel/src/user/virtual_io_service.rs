@@ -794,9 +794,10 @@ pub fn start_attacker_direct(
 const ROLE_VIRTUAL_IO_AIM_MESSAGE_WINDOW_DIRECT: u64 = 17;
 
 /// **Spawn a direct driver that aims the PCIe disk's DMA at the interrupt message window**, one
-/// remappable-format message for every remapping handle (milestone 1068 step 5, on x86_64). The
-/// other disks are quiesced first, as for [`start_attacker_direct`], so every message delivered
-/// while it runs is either the attacker's own or a forgery. Returns the report endpoint, the
+/// remappable-format message for every remapping handle (milestone 1068 (the kernel turns
+/// interrupt remapping on where an IOMMU offers it) step 5, on x86_64). The other disks are
+/// quiesced first, as for [`start_attacker_direct`], so every message delivered while it runs is
+/// either the attacker's own or a forgery. Returns the report endpoint, the
 /// disk's requester id and its interrupt line, which stays held until the driver has left; or
 /// `None` when there is no PCIe disk, the line already has a driver, or the default would grant
 /// the disk mediated.

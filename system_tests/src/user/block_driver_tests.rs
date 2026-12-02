@@ -260,7 +260,7 @@ fn the_iommu_stops_a_direct_escape(declining: bool) {
 fn a_direct_driver_that_aims_its_dma_at_the_message_window_raises_no_unowned_vector() {
     use crate::arch::exceptions::device_vector_arrivals;
     use crate::arch::interrupt_controller::msi_vector_requester;
-    if crate::iommu::interrupt_remapping_enabled() != Some(true) {
+    if crate::arch::iommu::interrupt_remapping_enabled() != Some(true) {
         crate::testing::skip!("no IOMMU unit remaps interrupts on this machine");
     }
     let image = crate::user::program("block_driver")

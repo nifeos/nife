@@ -992,7 +992,7 @@ pub(crate) fn scope_of(rid: u32) -> crate::iommu::Scope {
 ///
 /// Name: provisional (milestone 1068, 2026-11-11 UTC).
 #[cfg_attr(not(test), allow(dead_code))]
-pub(crate) fn interrupt_remapping_enabled() -> Option<bool> {
+pub fn interrupt_remapping_enabled() -> Option<bool> {
     if super::amd_vi::is_active() {
         return super::amd_vi::interrupt_remapping_enabled();
     }
