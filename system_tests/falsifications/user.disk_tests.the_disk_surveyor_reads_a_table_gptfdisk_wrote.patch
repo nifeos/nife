@@ -11,7 +11,6 @@ on this leg, so the roster owes 1", with `left: 0`, `right: 1`. Confirmed red on
 on aarch64 with `script/test --arch aarch64 --no-host --test
 the_disk_surveyor_reads_a_table_gptfdisk_wrote`.
 
-
 diff --git a/kernel/src/user/disk_service.rs b/kernel/src/user/disk_service.rs
 index 4b19c36ea..2ff83f91f 100644
 --- a/kernel/src/user/disk_service.rs
