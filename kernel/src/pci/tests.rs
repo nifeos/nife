@@ -106,7 +106,7 @@ fn the_discovered_pci_windows_are_the_machines_own_and_match_the_old_constants()
     }
 }
 
-/// A function with an I/O BAR of 32 ports at 0xc000, and 4 KiB of memory at 0x4000_0000 behind
+/// A function with an I/O BAR of 32 ports at `0xc000`, and 4 KiB of memory at `0x4000_0000` behind
 /// it. Its command register decodes both spaces. Each BAR write is taken only while I/O
 /// decoding is off, so with it on the I/O BAR would be sized wrongly and the memory BAR refused.
 struct PortsThenMemory {
