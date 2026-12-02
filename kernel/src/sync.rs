@@ -25,8 +25,10 @@ use crate::arch::interrupts;
 /// Two locks at the same rank never nest. Why each rank sits where it does, and which locks it is
 /// taken under, is in nifeos/record:notes/locking.md, "The ranks, and why each sits where it does".
 pub mod rank {
-    /// The user-built address spaces, behind `Object::AddressSpace`. Top of the order: a `MAP_INTO`
-    /// takes `MEMORY_REGION` and `MAPPINGS` under it, and never `IPC_TABLES`.
+    /// The user-built address spaces, behind `Object::AddressSpace`. Top of the order. A `MAP_INTO`
+    /// takes `MAPPINGS`, the caller's capability table and `MEMORY_REGION` under it, and an `UNMAP`
+    /// takes `MAPPINGS`; neither takes `IPC_TABLES`. `CONFIGURE` binds a space to a thread by taking
+    /// `IPC_TABLES` under it (`user::bind_user_address_space`).
     pub const ADDRESS_SPACES: u32 = 61;
 
     /// The thread table and the endpoints. Above everything that frees, because the reaper drops a
@@ -85,7 +87,9 @@ pub mod rank {
     pub const MAPPINGS: u32 = 59;
 
     /// The kernel's own page tables (`mmu::map_page` / `unmap_page`), shared by every core. Below
-    /// `IPC_TABLES` and `STACK_VA`, whose holders map and unmap stacks; above the allocators.
+    /// `IPC_TABLES`, because the reaper unmaps a dead thread's kernel stack while holding it; above
+    /// the allocators, because a new mapping takes table frames. `STACK_VA` is released before a
+    /// new stack is mapped, so the two never nest.
     pub(crate) const KERNEL_MMU: u32 = 45;
 
     pub(crate) const PAGE_FRAMES: u32 = 30;
