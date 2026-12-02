@@ -8,9 +8,10 @@
 //!
 //! # BUGS
 //!
-//! - Some guarded fields carry no lock letter yet (§267 rule 4): a payload that is a tuple, an
-//!   `Option` or `()`, a struct from another crate (`REGIONS`' `RegionTable`, `ASIDS`), and every
-//!   lock outside the kernel. Each crate letters its own structs in its own repository.
+//! - Some guarded fields carry no lock letter yet (§267 (a comment states the constraint as it is
+//!   now), rule 4): a payload that is a tuple, an `Option` or `()`, a struct from another crate
+//!   (`REGIONS`' `RegionTable`, `ASIDS`), and every lock outside the kernel. Each crate letters its
+//!   own structs in its own repository.
 
 use core::mem::ManuallyDrop;
 use core::ops::{Deref, DerefMut};
