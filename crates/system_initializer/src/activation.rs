@@ -615,18 +615,32 @@ pub(super) fn activate(
             return Answer::from((S::StoreFailed, 0));
         }
         let act_h = act as u64;
-        let mut old = [0u8; PAGE_BYTES];
-        let answer = match files.live_generation(act_h, &mut old) {
+        // The live generation's pages and the next one's, both carved from the image pool after
+        // the staged package and given back before it, in the order they were carved (milestone
+        // 1009 (a generation of the installed-programs table grows past one page)).
+        let at = Carving {
+            pool: a.images_ut,
+            window: LIVE_GENERATION_VIRTUAL_ADDRESS,
+            own_ut: a.own_ut,
+        };
+        let next = at.at(NEXT_GENERATION_VIRTUAL_ADDRESS);
+        let answer = match files.live_generation(act_h, at) {
             Err(()) => Answer::from((S::StoreFailed, 0)),
             // A live table that is not text is a table nothing can edit, the same answer as one
             // that cannot be read.
-            Ok((live, n)) => match core::str::from_utf8(&old[..n]) {
-                Ok(table) => edit(
-                    &files, act_h, verb, live, table, staging, a.catalog, a.manager, named,
-                    a.allowed, &answered, store,
-                ),
-                Err(_) => Answer::from((S::StoreFailed, live)),
-            },
+            Ok((live, mut old)) => {
+                let table = match old.as_mut().map(|t| core::str::from_utf8(t.bytes())) {
+                    None => Ok(""),
+                    Some(text) => text,
+                };
+                match table {
+                    Ok(table) => edit(
+                        &files, act_h, verb, live, table, staging, a.catalog, a.manager, named,
+                        a.allowed, &answered, store, next,
+                    ),
+                    Err(_) => Answer::from((S::StoreFailed, live)),
+                }
+            }
         };
         files.close(act);
         answer
@@ -659,6 +673,7 @@ fn edit(
     allowed: Option<&installed_programs::approval::Document<'_>>,
     answered: &installed_programs::Answered<'_>,
     store: Option<&mut [u8; PAGE_BYTES]>,
+    next: Carving,
 ) -> Answer {
     use spawn_protocol::Activation;
     let refused = core::cell::Cell::new(([0u8; spawn_protocol::MAXIMUM_HOLDER_NAME_BYTES], 0usize));
@@ -673,16 +688,16 @@ fn edit(
         answered,
         refused: &refused,
         ask: &ask,
+        next,
     };
-    let mut new = [0u8; PAGE_BYTES];
     let mut answer = match verb {
-        Activation::Rollback => rollback(&cx, &mut new).into(),
-        Activation::Remove => remove(&cx, named, &mut new).into(),
+        Activation::Rollback => rollback(&cx).into(),
+        Activation::Remove => remove(&cx, named).into(),
         // **The owner's vouch** (DECISIONS §221 ruling 1; §195 clause 3). The digest is this
         // process's hash of its own copy, the one a spawn of the same file computes, so the entry
         // is found by the next run of those bytes and by nothing else.
-        Activation::Vouch => vouch(&cx, staging, named, &mut new).into(),
-        Activation::Install => install(&cx, staging, catalog, store, &mut new),
+        Activation::Vouch => vouch(&cx, staging, named).into(),
+        Activation::Install => install(&cx, staging, catalog, store),
         // **The owner's approval** (milestone 911): the records are stored beside the
         // generations, never as rows in them, and no generation is written. The spawn endpoint
         // does not take either: the console compiles through `jig`, which sends on its installer
@@ -721,6 +736,9 @@ struct EditContext<'a> {
     /// **Where the owner's `--approved` check's refused ask is named** (milestone 911), for the
     /// reply's third follower and the name after it; [`Ask::NONE`] when the refusal names no ask.
     ask: &'a core::cell::Cell<Ask>,
+    /// **Where the next generation is written**, or the one a rollback returns to is read: the
+    /// image pool, at [`NEXT_GENERATION_VIRTUAL_ADDRESS`] (milestone 1009).
+    next: Carving,
 }
 
 impl EditContext<'_> {
@@ -751,10 +769,7 @@ impl EditContext<'_> {
 
 /// **Rollback**: make the generation one below the live one current, if this manager may undo
 /// every row that differs.
-fn rollback(
-    cx: &EditContext,
-    new: &mut [u8; PAGE_BYTES],
-) -> (spawn_protocol::ActivationStatus, u32) {
+fn rollback(cx: &EditContext) -> (spawn_protocol::ActivationStatus, u32) {
     use spawn_protocol::ActivationStatus as S;
     // The verbs read the context by field; the refused package's name is theirs to write.
     let files = cx.files;
@@ -770,11 +785,12 @@ fn rollback(
     }
     let back = live - 1;
     // A manager may undo only its own rows and the owner's (`installed_programs::foreign_change`).
-    // The generation below is read into `new`, which a rollback never writes.
-    let Ok(n) = files.generation(act, back, new) else {
+    // The generation below is read where the next one would be written, since a rollback writes
+    // none.
+    let Ok(mut below) = files.generation(act, back, cx.next) else {
         return (S::StoreFailed, live);
     };
-    let Ok(older) = core::str::from_utf8(&new[..n]) else {
+    let Ok(older) = core::str::from_utf8(below.bytes()) else {
         return (S::StoreFailed, live);
     };
     match installed_programs::foreign_change(older, table, manager) {
@@ -826,11 +842,7 @@ fn rollback(
 }
 
 /// **Remove**: write a new generation without the named package, or without one version of it.
-fn remove(
-    cx: &EditContext,
-    named: &[u8],
-    new: &mut [u8; PAGE_BYTES],
-) -> (spawn_protocol::ActivationStatus, u32) {
+fn remove(cx: &EditContext, named: &[u8]) -> (spawn_protocol::ActivationStatus, u32) {
     use spawn_protocol::ActivationStatus as S;
     // The verbs borrow the context, since the refused package's name is theirs to write.
     let files = cx.files;
@@ -871,20 +883,20 @@ fn remove(
             return refused_not_approved(cx, package);
         }
     }
-    let n = match installed_programs::without_package(
-        table,
-        package,
-        version,
-        &cx.answered_of(),
-        new,
+    let answered = cx.answered_of();
+    let mut new = match write_next(
+        cx.next,
+        table.len(),
+        |out| installed_programs::without_package(table, package, version, &answered, out),
+        |e| *e == installed_programs::Error::TooSmall,
     ) {
-        Ok(n) => n,
-        Err(installed_programs::Error::NotInstalled) => return (S::NotInstalled, live),
-        Err(installed_programs::Error::SeveralVersions) => return (S::Ambiguous, live),
+        Ok(new) => new,
+        Err(Some(installed_programs::Error::NotInstalled)) => return (S::NotInstalled, live),
+        Err(Some(installed_programs::Error::SeveralVersions)) => return (S::Ambiguous, live),
         Err(_) => return (S::StoreFailed, live),
     };
     let m = cx.next();
-    if !files.commit(act, m, Some(&new[..n])) {
+    if !files.commit(act, m, Some(new.bytes())) {
         return (S::StoreFailed, live);
     }
     (S::Done, m)
@@ -896,7 +908,6 @@ fn vouch(
     cx: &EditContext,
     staging: Option<(u64, u64)>,
     named: &[u8],
-    new: &mut [u8; PAGE_BYTES],
 ) -> (spawn_protocol::ActivationStatus, u32) {
     use spawn_protocol::ActivationStatus as S;
     // The verbs borrow the context, since the refused package's name is theirs to write.
@@ -924,13 +935,18 @@ fn vouch(
         manager,
     };
     // A vouch claims no name, so whether the image carries one does not matter to it.
-    let n = match installed_programs::with_entry(table, &entry, false, new) {
-        Ok(n) => n,
-        Err(installed_programs::Error::BadName) => return (S::NotExecutable, live),
+    let mut new = match write_next(
+        cx.next,
+        table.len(),
+        |out| installed_programs::with_entry(table, &entry, false, out),
+        |e| *e == installed_programs::Error::TooSmall,
+    ) {
+        Ok(new) => new,
+        Err(Some(installed_programs::Error::BadName)) => return (S::NotExecutable, live),
         Err(_) => return (S::StoreFailed, live),
     };
     let m = cx.next();
-    if !files.commit(act, m, Some(&new[..n])) {
+    if !files.commit(act, m, Some(new.bytes())) {
         return (S::StoreFailed, live);
     }
     (S::Done, m)
@@ -1020,7 +1036,6 @@ fn install(
     staging: Option<(u64, u64)>,
     catalog: &str,
     store: Option<&mut [u8; PAGE_BYTES]>,
-    new: &mut [u8; PAGE_BYTES],
 ) -> Answer {
     use package_archive::Refusal;
     use spawn_protocol::ActivationStatus as S;
@@ -1040,10 +1055,17 @@ fn install(
     let got = match package_archive::installable(catalog, bytes) {
         Ok(got) => got,
         Err(Refusal::NoProgram | Refusal::ProgramName) => return no_program,
-        Err(_) => match indexed(files, act, bytes, new) {
-            Ok(got) => got,
-            Err(Refusal::NoProgram | Refusal::ProgramName) => return no_program,
-            Err(_) => return Answer::from((S::NotCataloged, live)),
+        // The index copy is read into one page where the next generation will be written,
+        // given back before that is carved.
+        Err(_) => match cx.next.carve(PAGE_BYTES).map(|mut scratch| {
+            let got = indexed(files, act, bytes, scratch.page());
+            drop(scratch);
+            got
+        }) {
+            None => return Answer::from((S::StoreFailed, live)),
+            Some(Ok(got)) => got,
+            Some(Err(Refusal::NoProgram | Refusal::ProgramName)) => return no_program,
+            Some(Err(_)) => return Answer::from((S::NotCataloged, live)),
         },
     };
     let package = got.package();
@@ -1078,19 +1100,27 @@ fn install(
         return refusal;
     }
     let answered = cx.answered_of();
-    let n = match installed_programs::with_entries_granting(
-        table,
-        rows,
-        image,
-        granted,
-        Some(&answered),
-        new,
+    let mut new = match write_next(
+        cx.next,
+        table.len(),
+        |out| {
+            installed_programs::with_entries_granting(
+                table,
+                rows,
+                image,
+                granted,
+                Some(&answered),
+                out,
+            )
+        },
+        |refused| refused.error == installed_programs::Error::TooSmall,
     ) {
-        Ok(n) => n,
-        Err(refused) => return Answer::refused(&refused, &got, live),
+        Ok(new) => new,
+        Err(Some(refused)) => return Answer::refused(&refused, &got, live),
+        Err(None) => return Answer::from((S::StoreFailed, live)),
     };
     let m = cx.next();
-    if !files.commit(act, m, Some(&new[..n])) {
+    if !files.commit(act, m, Some(new.bytes())) {
         return Answer::from((S::StoreFailed, live));
     }
     Answer::from((S::Done, m))
