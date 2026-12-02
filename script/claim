@@ -89,14 +89,15 @@ usage: script/claim <branch-name> (--debt-paydown | --new-work) [--worktree <dir
                      commit. Default: the branch name itself; `gh pr edit` renames the pull
                      request later if a better title turns up mid-work.
   --repo-dir <dir>  the checkout to cut the lane from, when it is not the one this script lives in
-                     (a record lane: `script/claim lane/x --new-work --repo-dir ../record`). Its
-                     relative <dir> is read from the current directory. A checkout of another
+                     (a record lane: `script/claim lane/x --new-work --repo-dir ../record`). A relative <dir> is read from the current directory. A checkout of another
                      repository gets its lane root at `<its directory name>-worktrees` beside it
                      ($NIFE_WORKTREES does not apply), and the draft opens in the repository its
                      origin names (helpers/queue_conflicts.py repository), which a non-GitHub
                      origin refuses. Another repository gets no `nife.fleet` opt-in and no
                      milestone-number check (milestone numbers are nife's); a checkout of this
-                     repository, by whatever path, is not another repository.
+                     repository (a worktree or symlink of it, sharing its .git) is not another repository; a separate
+                     clone is. Another repository still gets the stash block and the lane root's
+                     .cargo/config.toml.
   --debt-paydown    the work repairs, cleans up, fixes a record or brings the tree up to a
                      standard it already has (nifeos/record:notes/debt-paydown.md); the draft gets the
                      debt-paydown label. Exactly one of this or --new-work is required.
@@ -218,19 +219,20 @@ nife_check_branch_name_shape "$branch" claim || exit 1
 target="$repo_root"
 target_repo=""
 if [ -n "$repo_dir" ]; then
-    target="$(cd "$repo_dir" 2>/dev/null && git rev-parse --show-toplevel 2>/dev/null)" || {
+    target="$(CDPATH='' cd -- "$repo_dir" 2>/dev/null && git rev-parse --show-toplevel 2>/dev/null)" || {
         echo "claim: --repo-dir $repo_dir is not a git checkout" >&2
         exit 2
     }
-    target_repo="$(unset GH_REPO; python3 "$repo_root/helpers/queue_conflicts.py" repository --repo-dir "$target" 2>/dev/null)" || {
-        echo "claim: --repo-dir $repo_dir has no GitHub origin (or python3 is missing); cannot tell the repository" >&2
-        exit 2
-    }
     # Foreign means another repository, judged by the shared .git and not by the path, so a lane
-    # worktree, a symlink or the main checkout of this very repository are not foreign.
-    if [ "$(git -C "$target" rev-parse --path-format=absolute --git-common-dir)" = \
-        "$(git -C "$repo_root" rev-parse --path-format=absolute --git-common-dir)" ]; then
-        target_repo=""
+    # worktree, a symlink or the main checkout of this very repository are not foreign (they need
+    # no GitHub origin either). An empty answer is never a match.
+    target_common="$(git -C "$target" rev-parse --path-format=absolute --git-common-dir 2>/dev/null || true)"
+    own_common="$(git -C "$repo_root" rev-parse --path-format=absolute --git-common-dir 2>/dev/null || true)"
+    if [ -z "$target_common" ] || [ "$target_common" != "$own_common" ]; then
+        target_repo="$(unset GH_REPO; python3 "$repo_root/helpers/queue_conflicts.py" repository --repo-dir "$target" 2>/dev/null)" || {
+            echo "claim: --repo-dir $repo_dir has no GitHub origin (or python3 is missing); cannot tell the repository" >&2
+            exit 2
+        }
     fi
 fi
 # A bare issue number means the target's issue, not the caller's.

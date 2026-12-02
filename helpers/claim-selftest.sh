@@ -18,6 +18,7 @@ work=$(cd "$work" && pwd -P)
 trap 'rm -rf "$work"' EXIT
 export NIFE_WORKTREES="$work/worktrees"
 real_git=$(command -v git)
+unset GIT_DIR GIT_WORK_TREE GIT_INDEX_FILE
 mkdir "$work/bin"
 for tool in git gh; do
     printf '#!/bin/sh\necho "%s $*" >> "%s/called"\nexit 97\n' "$tool" "$work" > "$work/bin/$tool"
@@ -111,6 +112,12 @@ rm -f "$work/called"
 sh "$claim" milestone/9999-claim-selftest --new-work --repo-dir "$work/lnk/self" >/dev/null 2>&1 || true
 grep -q '^gh pr list' "$work/called" 2>/dev/null || fail "--repo-dir: this repository, by a symlink, was treated as another"
 rm -f "$work/called"
+# A bare --issue N with --repo-dir asks about the target repository's issue (the stub gh answers
+# only that path, so naming nife's would be refused as a different call).
+printf '#!/bin/sh\ncase "$*" in\n"api repos/acme/record/issues/12") echo '"'"'{"state":"open","assignees":[{"login":"someone"}],"labels":[]}'"'"'; exit 0 ;;\n"api --paginate"*) exit 0 ;;\n"api graphql"*) echo '"'"'{"data":{"repository":{"issue":{"closedByPullRequestsReferences":{"nodes":[]}}}}}'"'"'; exit 0 ;;\nesac\necho "gh $*" >> "%s/called"\nexit 97\n' "$work" > "$work/bin/gh"
+"$real_git" -C "$work/rec/record" remote set-url origin git@github.com:acme/record.git
+set +e; out=$(GH_REPO=nifeos/nife sh "$claim" "$branch" --new-work --issue 12 --repo-dir "$work/rec/record" 2>&1); set -e
+printf '%s' "$out" | grep -q "assigned to @someone" || fail "--repo-dir: a bare --issue was not the target's issue ($out)"
 set +e; out=$(sh "$claim" "$branch" --new-work --repo-dir "" 2>&1); [ $? = 2 ] || fail "--repo-dir with an empty value was accepted ($out)"; set -e
 "$real_git" -C "$work/rec/record" remote set-url origin https://example.com/github.com/acme/record.git
 expect "repo-dir without a GitHub origin" 2 "cannot tell the repository" "$branch" --new-work --repo-dir "$work/rec/record"
