@@ -118,7 +118,7 @@ QEMU still emulates the GICv3 system registers. The field describes the physical
 Apple's AIC, and the hypervisor leaves it. The kernel's CPU-interface bring-up sets
 `ICC_SRE_EL1.SRE` and reads it back, as FreeBSD's `gic_v3_cpu_enable_sre` does, and panics if it
 will not stick. The field is still the guard at EL2 (`boot.s`), where the question is whether the
-registers exist to be touched at all.
+registers exist at all.
 
 The kernel asks this question only on aarch64; RISC-V has the PLIC above. How the kernel drives
 each version is in [interrupts.md](https://github.com/nifeos/record/blob/main/notes/interrupts.md). The binding allows several redistributor regions
