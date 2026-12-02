@@ -297,6 +297,12 @@ where
         direct_map(m, smmu, smmu + smmu_size, Flags::device())?;
     }
 
+    // 10. The GICv3 ITS's registers, only when the device tree has the node. Its second 64 KiB
+    // frame holds `GITS_TRANSLATER`, the doorbell a device writes; the kernel never does.
+    if let Some((its, its_size)) = memory::interrupt_translation_service_region() {
+        direct_map(m, its, its + its_size, Flags::device())?;
+    }
+
     Ok(())
 }
 

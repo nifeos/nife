@@ -57,6 +57,15 @@ def parse_remote_url(url):
     return m.group(1) if m else None
 
 
+def target_url(url, repo):
+    """`url` (a GitHub remote URL) pointed at `repo` (`owner/name`) instead, in the same scheme; else `url`."""
+    m = REMOTE_URL_RE.match((url or "").strip())
+    if not m or m.group(1).lower() == repo.lower():
+        return url
+    url = url.strip()
+    return url[:m.start(1)] + repo + url[m.end(1):]
+
+
 def default_repo(remote="origin", repo_dir=None):
     """The repository to ask GitHub about: `GH_REPO`, else the URL of `remote` read from `repo_dir`.
 
@@ -234,6 +243,9 @@ def cmd_check(args):
     repo_root = args.repo_dir or git(None, "rev-parse", "--git-common-dir", check=False).stdout.strip() or None
     remote = args.remote or "origin"
     url = remote_url(remote, args.repo_dir)
+    if url and args.repo and not args.remote:
+        # `--repo` names another repository than this checkout's: fetch its heads from there.
+        url = target_url(url, args.repo)
     if url:
         remote = url
     try:

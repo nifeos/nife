@@ -8,6 +8,7 @@
 //! serves, as this crate's other modules are named.
 
 use ::non_volatile_memory_express::registers::FIRST_DOORBELL_REGISTER;
+use ::non_volatile_memory_express::{ImpossibleHeadError, SubmissionQueue};
 use startup_page_contract::WindowKind;
 
 // ---------------------------------------------------------------------------------------------
@@ -521,6 +522,59 @@ pub fn take_completion(
     ]))
 }
 
+/// **Record that the newest command on `queue` completed**, where its completion reported
+/// `reported_head` as the submission queue head. Both NVMe processes call this once per completion
+/// of the one command they keep in flight, after matching its command identifier.
+///
+/// The reported head is checked first, through [`SubmissionQueue::record_head`], and an impossible
+/// one is refused with the ring unchanged. A possible one is not enough, though: a controller that
+/// keeps completing commands but reports a stale head would free no slot, and after `entries - 1`
+/// commands [`SubmissionQueue::push`] would have nothing to hand out. A completion is itself the
+/// proof of consumption: the controller fetched the command before it completed it, and it fetches
+/// in order, so every slot up to the tail is consumed once the newest command completes, and a
+/// conforming controller's reported head, taken when it posted the completion, is already past
+/// that command. The head then moves to the tail. FreeBSD's `nvme_qpair.c` and OpenBSD's
+/// `nvme.c` likewise never wait on the reported head before reusing a slot: a slot comes free when
+/// its command completes, through FreeBSD's trackers and OpenBSD's command control blocks, each
+/// fewer than the ring's entries.
+///
+/// # Errors
+///
+/// [`ImpossibleHeadError`] for a reported head the controller cannot have reached. The caller
+/// treats the pair as lost, as for a completion that never arrived.
+///
+/// Name: provisional, minted 2026-12-02 (UTC) by lane maintainer/nvme-full-submission-ring-bugs.
+pub fn record_newest_completed(
+    queue: &mut SubmissionQueue,
+    reported_head: u16,
+) -> Result<(), ImpossibleHeadError> {
+    queue.record_head(reported_head)?;
+    // Forward from the head and not past the tail, so `record_head` accepts it.
+    queue.record_head(queue.tail())
+}
+
+/// **The data plane's status when its I/O submission ring has no free slot after one renewal**.
+/// The client is answered `EIO` for it, as for every refusal (see [`refusal_word`]); the status
+/// only keeps a full ring apart from a lost completion in the boot transcript. A completion's
+/// status field is 15 bits, so no controller status can take this value, nor [`u16::MAX`], the
+/// status for a completion that never arrived or broke the protocol.
+///
+/// Name: provisional, minted 2026-12-02 (UTC) by lane maintainer/nvme-full-submission-ring-bugs.
+pub const SUBMISSION_RING_FULL: u16 = u16::MAX - 1;
+
+// No 15-bit controller status can be the full-ring status.
+const _: () = assert!(SUBMISSION_RING_FULL > 0x7FFF);
+
+/// **The data plane's reply word for a refused command**: `EIO` (5), whatever the device or the
+/// protocol refused, a full submission ring included. A distinct answer a client could retry would
+/// add an error code to the block protocol, which is a contract change of its own.
+///
+/// Name: provisional, minted 2026-12-02 (UTC) by lane maintainer/nvme-full-submission-ring-bugs.
+#[must_use]
+pub fn refusal_word(_status: u16) -> i64 {
+    file_system_contract::error::word(5) // EIO
+}
+
 #[cfg(kani)]
 mod proofs;
 
@@ -529,6 +583,83 @@ mod tests {
     use ::non_volatile_memory_express::{Doorbell, doorbell};
 
     use super::*;
+
+    /// A controller that completes every command but reports the head it had before it: recorded
+    /// as reported, the ring fills after `entries - 1` commands and `push` has nothing to hand out;
+    /// recorded through [`record_newest_completed`], it never fills.
+    #[test]
+    fn a_stale_head_fills_the_ring_only_without_the_completion() {
+        let mut as_reported = SubmissionQueue::new(16);
+        for _ in 0..15 {
+            let stale = as_reported.head();
+            assert!(as_reported.push().is_some());
+            assert!(
+                as_reported.record_head(stale).is_ok(),
+                "a stale head is still possible"
+            );
+        }
+        assert_eq!(
+            as_reported.push(),
+            None,
+            "15 commands later, no slot is free"
+        );
+
+        let mut by_completion = SubmissionQueue::new(16);
+        for _ in 0..100 {
+            let stale = by_completion.head();
+            assert!(by_completion.push().is_some());
+            assert!(record_newest_completed(&mut by_completion, stale).is_ok());
+            assert_eq!(by_completion.head(), by_completion.tail());
+        }
+    }
+
+    /// A full ring refuses the next command without changing, and the newest command's completion
+    /// then frees every slot, so the next push succeeds.
+    #[test]
+    fn a_full_ring_refuses_and_recovers_on_the_next_completion() {
+        let mut queue = SubmissionQueue::new(4);
+        for slot in 0..3 {
+            assert_eq!(queue.push(), Some(slot));
+        }
+        assert_eq!(queue.push(), None, "three of four slots in use is full");
+        assert_eq!(
+            (queue.head(), queue.tail()),
+            (0, 3),
+            "the refusal changes nothing"
+        );
+
+        assert!(record_newest_completed(&mut queue, 0).is_ok());
+        assert_eq!((queue.head(), queue.tail()), (3, 3));
+        assert_eq!(queue.push(), Some(3), "the ring takes commands again");
+    }
+
+    /// A head the controller cannot have reached is refused, and the ring keeps its state, so the
+    /// caller can renew the pair rather than trust it.
+    #[test]
+    fn an_impossible_head_is_refused_and_changes_nothing() {
+        let mut queue = SubmissionQueue::new(4);
+        assert_eq!(queue.push(), Some(0));
+        for impossible in [2, 3, 9] {
+            assert!(record_newest_completed(&mut queue, impossible).is_err());
+            assert_eq!((queue.head(), queue.tail()), (0, 1));
+        }
+    }
+
+    /// A full ring and a lost completion are different statuses, so the boot transcript can tell
+    /// them apart.
+    #[test]
+    fn a_full_ring_is_not_a_lost_completion() {
+        assert_ne!(SUBMISSION_RING_FULL, u16::MAX);
+    }
+
+    /// Every refusal is answered `EIO`: a full ring, a controller status, a completion that never
+    /// arrived and a protocol violation alike, so the block protocol gains no error code.
+    #[test]
+    fn every_refusal_is_answered_as_an_input_output_error() {
+        for status in [SUBMISSION_RING_FULL, 1, 0x7FFF, u16::MAX] {
+            assert_eq!(refusal_word(status), file_system_contract::error::word(5));
+        }
+    }
 
     /// The boot slot word is the one just below the physical base's, which is the page's last
     /// (`moho_abi::virtual_io`'s offset, 4088, which this crate does not depend on): a word that

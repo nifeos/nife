@@ -34,7 +34,7 @@ pub enum Route<'a> {
     /// A line with `>`, `<` or `|` on it, already split into stages.
     Pipeline(Line<'a>),
     /// The line cannot be split at all, so there is nothing to run.
-    Cannot(Refusal),
+    Cannot(Error),
 }
 
 /// **Read one line and decide what it is.**
@@ -62,7 +62,7 @@ pub fn route(cmd: &[u8]) -> Route<'_> {
     // `( ... )` groups nothing here (§160, §312 (swish has one way to do each job)). Said before the line is split, since a stage
     // starting with `(` would otherwise be a program named `(`.
     if scope::has_parenthesized_command(cmd) {
-        return Route::Cannot(Refusal::GroupingParentheses);
+        return Route::Cannot(Error::GroupingParentheses);
     }
     match grant_plan::parse(cmd) {
         CommandLine::Scope(tail) => return Route::Scope(tail),
