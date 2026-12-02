@@ -32,7 +32,8 @@ use entropy_contract as proto;
 use jh7110_entropy::{
     CONTROL_COMMAND_GENERATE, CONTROL_COMMAND_RESEED, GenerationOutcome,
     INTERRUPT_STATUS_DOCUMENTED_BITS_MASK, INTERRUPT_STATUS_RANDOM_NUMBER_READY,
-    INTERRUPT_STATUS_SEED_DONE, MODE_256_BIT_OUTPUT, Pool, generation_outcome,
+    INTERRUPT_STATUS_SEED_DONE, InterruptStatus, MODE_256_BIT_OUTPUT, Pool, Status,
+    generation_outcome,
 };
 use tock_registers::{Mmio64, Read, Write};
 use user_mode_runtime::{receive_request, reply, send};
@@ -186,22 +187,24 @@ fn reseed_and_wait() -> bool {
 }
 
 /// Ask the device for 32 fresh bytes, retrying a hardware-reported lockup or an unseeded core by
-/// reseeding, bounded by [`LOCKUP_RETRIES`]. `None` if the device never produced an answer inside
-/// the bound: this driver's whole failure mode, reported to callers as [`proto::NO_ENTROPY`]
+/// reseeding, bounded by [`LOCKUP_RETRIES`]. [`NoAnswer`] if the device never produced an answer
+/// inside the bound: this driver's whole failure mode, reported to callers as [`proto::NO_ENTROPY`]
 /// rather than a hang.
 ///
 /// `RAND_RDY` is acknowledged on both sides of the command: before the write, because a bit
 /// standing from the previous generation would satisfy the first poll and hand back the previous
 /// answer, and after the words are read, so the next call starts from a clean register.
-fn generate() -> Option<[u8; 32]> {
+fn generate() -> Result<[u8; 32], NoAnswer> {
     for _ in 0..=LOCKUP_RETRIES {
         ack(INTERRUPT_STATUS_RANDOM_NUMBER_READY);
         regs().CTRL().set(CONTROL_COMMAND_GENERATE);
         for _ in 0..POLL_TRIES {
-            match generation_outcome(regs().STAT().get(), regs().ISTAT().get(), rand_words()) {
+            let status = Status::from_bits(regs().STAT().get());
+            let interrupt_status = InterruptStatus::from_bits(regs().ISTAT().get());
+            match generation_outcome(status, interrupt_status, rand_words()) {
                 GenerationOutcome::Ready(bytes) => {
                     ack(INTERRUPT_STATUS_RANDOM_NUMBER_READY);
-                    return Some(bytes);
+                    return Ok(bytes);
                 }
                 // Both of these mean "the core is not in a state to answer, seed it and ask
                 // again", and they are bounded together because a device that keeps returning to
@@ -214,12 +217,18 @@ fn generate() -> Option<[u8; 32]> {
                 // `STAT.R256` is clear, so the words hold a 128-bit answer that the crate refuses
                 // to serve. `initialize` set `MODE.R256` and nothing here clears it, so a reseed
                 // would not change the width: the device is reported as answering nothing.
-                GenerationOutcome::WrongOutputWidth => return None,
+                GenerationOutcome::WrongOutputWidth => return Err(NoAnswer),
+                // The crate may add an outcome; one this driver does not know is not an answer.
+                _ => return Err(NoAnswer),
             }
         }
     }
-    None
+    Err(NoAnswer)
 }
+
+/// The device gave no answer [`generate`] could serve: the one failure the pool's generator
+/// reports, answered to a client as [`proto::NO_ENTROPY`].
+struct NoAnswer;
 
 user_mode_runtime::program_entry!(start);
 
@@ -233,11 +242,12 @@ fn start(_arg0: u64, _arg1: u64, _arg2: u64) -> ! {
     // Draw the first 32 bytes before reporting, as `entropy.rs` does, so "up" means a client that
     // asks will be answered. The bytes decide the word, so a device whose clock is gated cannot
     // report itself ready holding zeros.
-    let first = generate();
+    let first = generate().ok();
     let report = proto::readiness(first.into_iter().flatten());
     let mut pool = Pool::new();
     if let Some(bytes) = first {
-        pool.refill(&mut || Some(bytes));
+        // A generator that returns the bytes already in hand cannot refuse.
+        let _ = pool.refill(&mut || Ok::<_, NoAnswer>(bytes));
     }
     // Word 2 is always `(STAT << 32) | ISTAT`, read now, whatever word 0 says, so the number a
     // bench session reads first means one thing. All zeros says the window read as nothing (a gated
@@ -285,13 +295,16 @@ fn serve(mut pool: Pool, refuse: bool) -> ! {
             // `refuse` is a device this driver condemned at bring-up (see `_start`). It is
             // answered exactly the way a dry device is, because `NO_ENTROPY` already means the one
             // thing a client has to know: it is not getting randomness here.
-            // The crate's `take_into` fills the slice it is given and answers how much of it it
-            // filled, so the reply is built from those bytes through the contract's `reply`,
+            // The crate's `take_into` fills the slice it is given, or on a refusal says how much of
+            // it it filled, so the reply is built from those bytes through the contract's `reply`,
             // which makes the zero tail past the count the contract's guarantee.
             proto::GET if !refuse && proto::request_is_well_formed(w0) => {
                 let mut bytes = [0u8; proto::MAXIMUM_BYTES as usize];
                 let wanted = proto::requested_bytes(w0).min(proto::MAXIMUM_BYTES) as usize;
-                let served = pool.take_into(&mut bytes[..wanted], &mut generate);
+                let served = match pool.take_into(&mut bytes[..wanted], &mut generate) {
+                    Ok(()) => wanted,
+                    Err(error) => error.bytes_served,
+                };
                 proto::reply(&bytes[..served])
             }
             _ => (proto::NO_ENTROPY, 0),
@@ -305,7 +318,7 @@ fn serve(mut pool: Pool, refuse: bool) -> ! {
 /// is the only one that depends on both, so it is where the agreement can be checked, and a
 /// compile-time assert is the rung this project reaches for when a fact can be made unrepresentable
 /// rather than remembered.
-const _: () = assert!(jh7110_entropy::WORD_BYTES == proto::MAXIMUM_BYTES);
+const _: () = assert!(jh7110_entropy::WORD_BYTES == proto::MAXIMUM_BYTES as usize);
 
 user_mode_runtime::panic_handler!();
 

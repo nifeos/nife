@@ -6,7 +6,32 @@
 //! serves. calef has not named it.
 
 use device_tree_blob::{DeviceTreeBlob, Error, Region};
-use jh7110_entropy::{COMPATIBLES, Discovered};
+use jh7110_entropy::COMPATIBLES;
+
+/// The JH7110 TRNG as the tree describes it: what [`discover`] reads from the one node whose
+/// `compatible` matched, so an unrelated node under the other spelling never contributes.
+///
+/// Name: provisional, minted 2026-12-02 (UTC) by lane pin-bsd-rederive-crates, keeping the name the
+/// type had in `jh7110_entropy`, whose API no longer takes or returns it. calef has not named it.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct Discovered {
+    /// Physical base address of the register window (`reg`'s address cell).
+    #[doc(alias = "reg")]
+    pub registers_physical_address: u64,
+    /// Size of the register window in bytes (`reg`'s size cell).
+    #[doc(alias = "reg")]
+    pub registers_bytes: u64,
+    /// The platform-level interrupt controller's line, if the tree names one. `None` is not an
+    /// error: a tree with `reg` but no `interrupts` still names a device a polling driver can use.
+    #[doc(alias = "interrupts")]
+    pub interrupt_line: Option<u32>,
+    /// Which `compatible` matched, one of [`COMPATIBLES`]. The spelling says which firmware's tree
+    /// is in hand: the vendor U-Boot's control tree, or the mainline one.
+    pub compatible: &'static [u8],
+    /// Whether the node's `status` is `okay` or absent. A caller reports this and need not act on
+    /// it: the vendor control tree marks the TRNG disabled because U-Boot has no driver for it.
+    pub status_okay: bool,
+}
 
 /// Find the JH7110 TRNG in `tree`, if it is there at all.
 ///

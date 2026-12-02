@@ -383,8 +383,8 @@ source = "git+https://github.com/partsfoundry/jh7110_clock_and_reset?rev=29ef3bb
 
 [[package]]
 name = "jh7110_entropy"
-version = "0.3.0-pre.2"
-source = "git+https://github.com/partsfoundry/jh7110_entropy?rev=eac91efd0381cc4cd7556a53e512bcfb2eeaaf17#eac91efd0381cc4cd7556a53e512bcfb2eeaaf17"
+version = "0.3.0-pre.3"
+source = "git+https://github.com/partsfoundry/jh7110_entropy?rev=f0cd1be03a8dc8d885e2d453de9d57b8160fb998#f0cd1be03a8dc8d885e2d453de9d57b8160fb998"
 
 [[package]]
 name = "jh7110_pci_express"
