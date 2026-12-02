@@ -166,7 +166,12 @@ fn start(role: u64, _a1: u64, _a2: u64) -> ! {
     match FileSystem::create_reserved_with_uuid(disk, None, &[], 0, 0, uuid) {
         Ok(fs) => drop(fs),
         Err(e) => {
-            send(REPORT, R_FAILED, 1, redoxfs_server::error_number::to_wire(e.errno) as u64);
+            send(
+                REPORT,
+                R_FAILED,
+                1,
+                redoxfs_server::error_number::to_wire(e.errno) as u64,
+            );
             user_mode_runtime::exit()
         }
     }
@@ -179,7 +184,12 @@ fn start(role: u64, _a1: u64, _a2: u64) -> ! {
     }) {
         Ok(s) => s,
         Err(e) => {
-            send(REPORT, R_FAILED, 2, redoxfs_server::error_number::to_wire(e.errno) as u64);
+            send(
+                REPORT,
+                R_FAILED,
+                2,
+                redoxfs_server::error_number::to_wire(e.errno) as u64,
+            );
             user_mode_runtime::exit()
         }
     };
@@ -197,7 +207,12 @@ fn start(role: u64, _a1: u64, _a2: u64) -> ! {
             user_mode_runtime::exit()
         }
         Err(e) => {
-            send(REPORT, R_FAILED, 4, redoxfs_server::error_number::to_wire(e.errno) as u64);
+            send(
+                REPORT,
+                R_FAILED,
+                4,
+                redoxfs_server::error_number::to_wire(e.errno) as u64,
+            );
             user_mode_runtime::exit()
         }
     }

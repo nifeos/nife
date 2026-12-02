@@ -125,8 +125,9 @@ pub(crate) fn from_wire(wire: i32) -> i32 {
 
 #[cfg(test)]
 mod tests {
-    use super::*;
     use file_system_contract::directory;
+
+    use super::*;
 
     /// **The translation is one-to-one**: no two engine numbers share a wire number, so
     /// [`from_wire`] undoes [`to_wire`] for every name in the table.

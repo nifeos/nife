@@ -133,7 +133,10 @@ impl<D: Disk> Server<D> {
         };
         // The one error-mapping site: RedoxFS's Error, in the engine's numbering, -> FreeBSD's
         // number, negated, as the wire carries it.
-        (result.unwrap_or_else(|e| error::word(error_number::to_wire(e.errno))), size)
+        (
+            result.unwrap_or_else(|e| error::word(error_number::to_wire(e.errno))),
+            size,
+        )
     }
 
     /// **The file and directory verbs**: open, read, write, create, list, rename and remove. Any
