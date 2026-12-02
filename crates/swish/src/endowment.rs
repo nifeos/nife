@@ -120,16 +120,22 @@ fn write_bind_row(entry: &navigation::BindEntry, out: &mut dyn FnMut(&[u8])) {
 
 /// **The three inert-configuration keys, one per line**, in `printenv`'s spelling (`KEY=value`,
 /// or `KEY (unset)` for a key the page does not carry). A page nobody assembled reads as three
-/// unset keys, which is what [`ConfigurationPage`] answers for it and what the child would see.
+/// unset keys, which is how this function reads the refusal [`ConfigurationPage::view`] returns
+/// for it, and what the child would see.
 pub(super) fn write_config_values(
     page: &ConfigurationPage,
     indent: &[u8],
     out: &mut dyn FnMut(&[u8]),
 ) {
+    // A page without the magic carries no key: `view` refuses it, and each key reads as unset.
+    let view = page.view().ok();
     for (key, value) in [
-        (b"TZ".as_slice(), page.time_zone()),
-        (b"LANG".as_slice(), page.locale()),
-        (b"TERM".as_slice(), page.terminal_type()),
+        (b"TZ".as_slice(), view.as_ref().and_then(|v| v.time_zone())),
+        (b"LANG".as_slice(), view.as_ref().and_then(|v| v.locale())),
+        (
+            b"TERM".as_slice(),
+            view.as_ref().and_then(|v| v.terminal_type()),
+        ),
     ] {
         out(indent);
         out(key);

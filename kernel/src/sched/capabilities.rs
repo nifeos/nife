@@ -16,7 +16,7 @@ use super::*;
 /// does not. A `count` of 0 deletes nothing. Reclamation wants
 /// [`delete_page_frame_capabilities_overlapping`] instead. See nifeos/record:notes/capability-lifecycle.md.
 ///
-/// Context: takes `IPC_TABLES`, then each table's lock.
+/// Takes `IPC_TABLES`, then each table's lock.
 pub(crate) fn delete_page_frame_capabilities(phys: u64, count: u64) {
     let Some(count) = core::num::NonZeroU64::new(count) else {
         return;
@@ -33,7 +33,7 @@ pub(crate) fn delete_page_frame_capabilities(phys: u64, count: u64) {
 /// saturates, so a run near `u64::MAX` overlaps everything rather than wrapping out. See
 /// nifeos/record:notes/capability-lifecycle.md.
 ///
-/// Context: takes `IPC_TABLES`, then each table's lock.
+/// Takes `IPC_TABLES`, then each table's lock.
 pub(crate) fn delete_page_frame_capabilities_overlapping(base: u64, size: u64) {
     let end = base.saturating_add(size);
     delete_page_frame_capabilities_where(|object| match object {
@@ -52,7 +52,7 @@ pub(crate) fn delete_page_frame_capabilities_overlapping(base: u64, size: u64) {
 /// alive. The send still delivers its data word and the receiver sees `NO_CAPABILITY`. See
 /// nifeos/record:notes/capability-lifecycle.md.
 ///
-/// Context: takes `IPC_TABLES`, then each table's lock.
+/// Takes `IPC_TABLES`, then each table's lock.
 pub(super) fn delete_page_frame_capabilities_where(
     matches: impl Fn(&crate::capability_object::Object) -> bool,
 ) {
@@ -74,7 +74,7 @@ pub(super) fn delete_page_frame_capabilities_where(
 /// [`crate::revoke::revoke_device_from_others`] has the reasoning, and why overlap and not
 /// equality.
 ///
-/// Context: takes `IPC_TABLES`, then each table's lock.
+/// Takes `IPC_TABLES`, then each table's lock.
 pub(crate) fn delete_device_frame_capabilities_from_others(
     phys: u64,
     count: core::num::NonZeroU64,
@@ -147,7 +147,7 @@ pub fn delete_port_range_capabilities(base: u16, count: u16) {
 /// The body of both port-range sweeps. `keeper` is the thread spared (the take-back's invoker), or
 /// `None` for the whole-machine sweep. `x86_64` only.
 ///
-/// Context: takes `IPC_TABLES`, then each table's lock, and sends the TSS broadcast under it.
+/// Takes `IPC_TABLES`, then each table's lock, and sends the TSS broadcast under it.
 #[cfg(target_arch = "x86_64")]
 pub(super) fn delete_port_range_capabilities_impl(base: u16, count: u16, keeper: Option<ThreadId>) {
     {
@@ -187,7 +187,7 @@ pub(super) fn delete_port_range_capabilities_impl(base: u16, count: u16, keeper:
 /// `PortRange` behind the thread's cached grant also drops the grant and resets this core's TSS
 /// bitmap. Returns the table's error for an empty slot. See nifeos/record:notes/capability-lifecycle.md.
 ///
-/// Context: takes the thread's own table lock; on `x86_64` a deleted `PortRange` then takes
+/// Takes the thread's own table lock; on `x86_64` a deleted `PortRange` then takes
 /// `IPC_TABLES`.
 ///
 /// # BUGS
@@ -276,7 +276,7 @@ pub fn grant(
 /// not a `PortRange`, or lacks `WRITE`, changes nothing (the bitmap cannot permit `in` without
 /// `out`, §121 (what a device capability is when the device has no page)). `x86_64` only.
 ///
-/// Context: takes `IPC_TABLES`, as every TSS bitmap writer does, after the table lock is dropped.
+/// Takes `IPC_TABLES`, as every TSS bitmap writer does, after the table lock is dropped.
 ///
 /// Name: provisional, minted 2026-11-10 (UTC) by lane/cmos-read-in-the-clock-service for
 /// milestone 1062 (the device control planes leave the kernel), step 6.

@@ -72,7 +72,7 @@ const PROGRAM_PACKAGES: [&str; 2] = ["components", "fixtures"];
 /// Refuses, rather than packing a partial archive, when a `[[bin]]` block has a shape
 /// [`bin_names`] does not understand, and when [`check_declared_programs`] fails. See
 /// nifeos/record:notes/adding-a-program/the-archives.md.
-fn declared_programs() -> Result<&'static [String], String> {
+pub(crate) fn declared_programs() -> Result<&'static [String], String> {
     // Read once per `xtask` run: `test` packs three archives, and they must pack the same list.
     static DECLARED: std::sync::OnceLock<Result<Vec<String>, String>> = std::sync::OnceLock::new();
     let declared = DECLARED.get_or_init(|| {
@@ -208,7 +208,7 @@ pub(crate) fn fixture_programs() -> Result<Vec<String>, String> {
 /// from every archive. So a key it does not know inside a `[[bin]]` block is an error naming the key.
 /// `required-features` in particular would mean cargo does not build the binary by default, which
 /// is a thing the packer has to be taught rather than guess.
-fn bin_names(manifest: &str) -> Result<Vec<String>, String> {
+pub(crate) fn bin_names(manifest: &str) -> Result<Vec<String>, String> {
     let mut names = Vec::new();
     let mut in_bin = false;
     let mut current: Option<String> = None;

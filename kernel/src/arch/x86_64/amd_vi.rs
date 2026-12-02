@@ -21,6 +21,7 @@
 //! - At enable, a stale cached entry can be used until the invalidations run (section 2.3.1 enables
 //!   the unit before any command can be fetched).
 //! - No fault interrupt exists; only tests drain the log. QEMU logs no refused interrupt at all.
+//! - QEMU takes a device's DMA write to the message window as the IO APIC's (`amdvi_mem_ir_write`).
 //! - Under QEMU 11.1.2 a remapped IO APIC line arrives edge-triggered (QEMU sets `trigger_mode`
 //!   0), and nothing writes the IO APIC's EOI register. Silicon is unread, and a MADT override can
 //!   make a legacy line level-triggered there, which would then deliver once.
@@ -1836,7 +1837,7 @@ mod tests {
         if interrupt_remapping_enabled() != Some(true) {
             crate::testing::skip!("no AMD-Vi unit remaps interrupts on this machine");
         }
-        // Quiesce first: finding a disk brings it up again, which grants it a fresh vector and
+        // Quiesce first: finding a disk brings it up again, which aims its vector at this core and
         // rewrites its MSI-X entry, so the two disks below are found after the others are found.
         let Some(forger_rid) = crate::pci::find_block_device_n(1).map(|d| d.rid) else {
             crate::testing::skip!("two PCI disks are needed, one to grant and one to forge");

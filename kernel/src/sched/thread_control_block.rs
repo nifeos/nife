@@ -155,7 +155,7 @@ pub fn supervise_current_thread(ep: RendezvousId, label: u64) {
 /// words it just received were this death, which the words alone cannot say: a byte-sink message
 /// with a count of 1 or 2 has the same first word as a death message.
 ///
-/// Context: takes and releases `IPC_TABLES`, yielding while the corpse is still on its core.
+/// Takes and releases `IPC_TABLES`, yielding while the corpse is still on its core.
 ///
 /// Name: provisional, minted 2026-11-29 (UTC) by lane/bench-relay-dead-program.
 #[cfg(any(feature = "system_tests", feature = "bench"))]
@@ -309,7 +309,7 @@ pub enum Binder {
 /// since the sweep asks about every bound space on every scan. A scheduler not yet built answers
 /// `CanRun`, so nothing is freed on a guess.
 ///
-/// Context: takes `IPC_TABLES`. The region sweep's `process::with_holders` asks under the
+/// Takes `IPC_TABLES`. The region sweep's `process::with_holders` asks under the
 /// address-space registry's lock (61 above 60); this entry's callers are system tests.
 #[cfg_attr(not(feature = "system_tests"), allow(dead_code))] // the region sweep uses `with_holders`
 pub fn with_binders<R>(f: impl FnOnce(&dyn Fn(ThreadId) -> Binder) -> R) -> R {

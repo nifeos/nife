@@ -44,9 +44,9 @@
 //! scratch directory and runs that commit's `helpers/packages.py build` against this checkout, for
 //! the architectures named and the packages of [`PACKAGES`], into [`built_repository`]. Every
 //! program links nife's standard library and the C programs nife's C library, so a program built
-//! this way reads the candidate's wire formats. The four merge-group rows that run basalt's
-//! programs (`swish-check`, `swish-check-x86_64`, `rg-threads`, `rg-threads-x86_64`) each build the
-//! architectures they run and hand the result to `basalt-fetch` with
+//! this way reads the candidate's wire formats. The five merge-group rows that run basalt's
+//! programs (`swish-check`, `swish-check-x86_64`, `rg-threads`, `rg-threads-x86_64` and
+//! `base-image`) each build the architectures they run and hand the result to `basalt-fetch` with
 //! [`crate::disk::BASALT_REPOSITORY`]. A change that breaks a wire format a delivered program reads
 //! lands in one pull request, with the rebuilt program tested in its merge group.
 //!

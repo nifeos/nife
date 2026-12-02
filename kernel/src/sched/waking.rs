@@ -13,7 +13,7 @@ use super::*;
 /// once its context is saved (nifeos/record:notes/intrusive-queues.md). In the pinned hot section (milestone 796
 /// (pin the hot trap path's placement)).
 ///
-/// Context: caller holds `IPC_TABLES`.
+/// The caller holds `IPC_TABLES`.
 #[cfg_attr(target_os = "none", unsafe(link_section = ".text.hot.sched.wake"))]
 pub(super) fn wake(sched: &mut IpcTables, tid: ThreadId) {
     if let Some(t) = sched.threads.get_mut(tid) {
