@@ -11,9 +11,12 @@
 #![allow(unsafe_op_in_unsafe_fn)]
 
 // The whole interface, generated verbatim from the pinned `moho_abi`. It is unstable so every item
-// in it inherits a stability: a trait impl with an associated type (`IntoIterator` on a page reader)
-// makes its `pub` types reachable in rustc's eyes even inside this private module, and std refuses
-// a reachable item with no stability attribute. Nothing outside std can name it either way.
+// in it inherits a stability: an impl of a public trait on a type this module does not own
+// (`IntoIterator for &Roster`, `IntoIterator for &ArgumentPage`, `From<Transport> for u32`) is
+// public in rustc's eyes whatever module holds it, so the types it names count as reachable, and
+// std refuses a reachable item with no stability attribute. Nothing outside std can name it either
+// way. The feature name `nife_platform` is provisional (minted 2026-12-02 UTC by lane
+// 1158-block-roster-from-moho-abi).
 #[unstable(feature = "nife_platform", issue = "none")]
 pub(crate) mod moho_abi;
 // The net_stack socket-contract wire format (opcodes, frame offsets), generated verbatim from
