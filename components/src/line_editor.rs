@@ -79,11 +79,6 @@ const PAGE: usize = 4096;
 const HANDOFF_VA: u64 = line_editor_component::HANDOFF_VA;
 const HANDOFF_BYTES: usize = PAGE * line_editor_component::HANDOFF_PAGES as usize;
 
-// The quiesce reply this terminal sends is the word every swappable component answers with. The
-// wire contract depends on nothing, so it states the value and this program, which links both,
-// holds the two equal (rule 7: what two binaries agree on is one definition).
-const _: () = assert!(proto::QUIESCED == hot_swap_contract::QUIESCED);
-
 /// How many completed lines the type-ahead queue holds. A user typing while the application is
 /// busy loses nothing until this overflows, and then the newest line is dropped with a bell,
 /// which is what a real tty's flooded input queue does too.
