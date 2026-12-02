@@ -159,9 +159,8 @@ fn plan(arguments: &Arguments, arch: &str, root: &Path) -> Option<Plan> {
     };
 
     // The packages: built here from the tree, or named by the caller. A test image composed from
-    // the caller's packages still carries this tree's test recipes in its catalog, so their
-    // programs are built here first, and a checkout that built nothing composes the same image as
-    // one that did. The directory and catalog are checked before that build, which takes minutes.
+    // the caller's packages takes its test recipes' packages from there too ([`vouched_recipes`]),
+    // so nothing is built here and the catalog vouches only for what the caller's build made.
     let packages = match arguments.from.as_deref() {
         Some(dir) => {
             if !Path::new(dir).is_dir() {
@@ -177,9 +176,6 @@ fn plan(arguments: &Arguments, arch: &str, root: &Path) -> Option<Plan> {
                     "base-image: the catalog {} is not a file",
                     catalog.display()
                 );
-                return None;
-            }
-            if arguments.test && !build_recipe_programs(arch) {
                 return None;
             }
             PathBuf::from(dir)
@@ -234,8 +230,8 @@ pub(crate) fn compose_release_x86_64() -> Option<PathBuf> {
 }
 
 /// **Where `base-image` writes an architecture's image when no `--out` names a place**:
-/// `kernel`, `initrd.img` and, on x86_64, `esp/`. `cargo xtask swish-check --composed` boots what
-/// it finds here.
+/// `kernel`, `initrd.img`, on x86_64 `esp/`, and for a test image [`RECIPES`]`/`. `cargo xtask
+/// swish-check --composed` boots what it finds here and seeds its disk from the recipe packages.
 ///
 /// Name: provisional, minted 2026-12-02 (UTC) by milestone/909-swish-check-on-composed-image.
 pub(crate) fn composed_directory(arch: &str) -> PathBuf {
@@ -340,6 +336,10 @@ fn run(arguments: &Arguments) -> bool {
     if !write_companions(arch, &out, &composed) {
         return false;
     }
+    if let Err(complaint) = write_recipe_packages(&packages, &out, &composed.recipes) {
+        eprintln!("base-image ({arch}): {complaint}");
+        return false;
+    }
 
     // The kernel last: it reads the measurement manifest the archive build just wrote.
     let Some(kernel) = build_kernel(arch, &out) else {
@@ -368,7 +368,10 @@ fn run(arguments: &Arguments) -> bool {
 ///
 /// `--test` adds the packages only the composed test image carries: `fixtures` (with
 /// `std_exerciser`), whose programs the boot self-test and the shell's check run, and `demos`, which
-/// owns a program the check types at. No release image carries either. A builder that composes
+/// owns a program the check types at. No release image carries either. It also packs every test
+/// recipe under `packages/` (`greeting`, `dialer`, `run-by-path` and the rest), which the test
+/// image's catalog vouches for and the shell's check installs or seeds, so
+/// `base-image --from <dir> --test` composes from `<dir>` alone. A builder that composes
 /// with `--test` asks for the same set here; the two flags are one decision, which is why
 /// [`with_test_programs`] is their one reader.
 pub(crate) fn base_packages() -> bool {
@@ -681,7 +684,7 @@ struct Composed {
     /// `(entry name, bytes)`, in the order `packages/base-image.toml` lists them.
     blobs: Vec<(String, Vec<u8>)>,
     /// The catalog lines of exactly the packages the image used, and under `--test` the test
-    /// recipes' after them ([`crate::composed_catalog::test_recipe_catalog`]).
+    /// recipes' after them ([`vouched_recipes`]).
     catalog: String,
     /// `(stem, digest)` for each package the image used.
     packages: Vec<(String, String)>,
@@ -690,6 +693,8 @@ struct Composed {
     /// **Generation 1 of the image's installed-programs table**: the text the launch volume holds
     /// as `activation/1` (milestone 990 (the base image's first installed-programs table)).
     first_generation: String,
+    /// The stems of the test recipes' packages the catalog vouches for, empty for a release image.
+    recipes: Vec<String>,
 }
 
 /// The system manifest's file name beside the composed image (milestone 976 part 6; provisional).
@@ -948,9 +953,14 @@ fn compose(
     for stem in &order {
         text.push_str(&format!("{stem} {}\n", used[stem]));
     }
-    if test {
-        add_recipe_lines(&mut text, &test_recipe_catalog(root, arch)?)?;
-    }
+    let recipes = if test {
+        let stems = crate::package::recipe_stems(root, arch)?;
+        let lines = vouched_recipes(arch, dir, catalog_path, &catalog, &archives, &stems)?;
+        add_recipe_lines(&mut text, &lines)?;
+        stems
+    } else {
+        Vec::new()
+    };
     catalog_fits_a_page(arch, &text)?;
     Ok(Composed {
         progenitor,
@@ -964,7 +974,74 @@ fn compose(
             })
             .collect(),
         first_generation,
+        recipes,
     })
+}
+
+/// **The catalog lines of this tree's test recipes, each taken from the packages in `dir`**
+/// (milestone 909 (basalt composes the bootable image from its packages)). A test image's catalog
+/// vouches for every package its shell's check installs or seeds (`greeting`, `dialer`,
+/// `run-by-path` and the rest), and `stems` ([`crate::package::recipe_stems`]) names them. Each
+/// must be in `dir` and in the catalog the composer was handed, at the same digest, as a base
+/// package must: a composed image vouches only for packages a package build made, never for
+/// programs built in the composing checkout. `cargo xtask base-packages <arch> --test` packs them.
+///
+/// Name: provisional, minted 2026-12-02 (UTC) by lane/909-recipe-packages-from-basalt.
+fn vouched_recipes(
+    arch: &str,
+    dir: &Path,
+    catalog_path: &Path,
+    catalog: &BTreeMap<String, String>,
+    archives: &BTreeMap<String, Vec<(String, Archive)>>,
+    stems: &[String],
+) -> Result<String, String> {
+    let mut lines = String::new();
+    for stem in stems {
+        let archive = archives
+            .values()
+            .flatten()
+            .find_map(|(found, archive)| (found == stem).then_some(archive))
+            .ok_or_else(|| {
+                format!(
+                    "`{stem}` is one of this tree's test recipes and {} holds no \
+                     `{stem}.nifepkg`; `cargo xtask base-packages {arch} --test` packs it",
+                    dir.display()
+                )
+            })?;
+        check_vouched(catalog_path, catalog, stem, &archive.digest)?;
+        lines.push_str(&format!("{stem} {}\n", archive.digest));
+    }
+    Ok(lines)
+}
+
+/// **Where a composed test image's recipe packages are copied**, under its directory: the
+/// packages its catalog vouches for and the shell's check seeds its disk from and serves
+/// (`crate::disk`). Name: provisional, minted 2026-12-02 (UTC) by
+/// lane/909-recipe-packages-from-basalt.
+pub(crate) const RECIPES: &str = "recipes";
+
+/// **Copy the recipe packages [`vouched_recipes`] read from `dir` to `<out>/`[`RECIPES`]**,
+/// replacing what an earlier composition left there, so the shell's check reads exactly the
+/// packages this image's catalog vouches for. `stems` empty (a release image) removes the
+/// directory.
+fn write_recipe_packages(dir: &Path, out: &Path, stems: &[String]) -> Result<(), String> {
+    let recipes = out.join(RECIPES);
+    match std::fs::remove_dir_all(&recipes) {
+        Ok(()) => {}
+        Err(e) if e.kind() == std::io::ErrorKind::NotFound => {}
+        Err(e) => return Err(format!("could not remove {}: {e}", recipes.display())),
+    }
+    if stems.is_empty() {
+        return Ok(());
+    }
+    std::fs::create_dir_all(&recipes)
+        .map_err(|e| format!("could not create {}: {e}", recipes.display()))?;
+    for stem in stems {
+        let name = format!("{stem}.nifepkg");
+        std::fs::copy(dir.join(&name), recipes.join(&name))
+            .map_err(|e| format!("could not copy {name} to {}: {e}", recipes.display()))?;
+    }
+    Ok(())
 }
 
 /// **The first generation of the programs [`compose`] took**: `blobs` and `rows` in one order, and how
@@ -1218,18 +1295,6 @@ fn granted_name(grant: &installed_programs::Granted<'_>) -> String {
     }
 }
 
-/// **Build the programs this tree's test recipes pack** for a test image composed from the
-/// caller's packages ([`crate::package::build_recipe_programs`]). `false` after saying what failed.
-fn build_recipe_programs(arch: &str) -> bool {
-    match crate::package::triple(arch) {
-        Ok(triple) => crate::package::build_recipe_programs(triple, arch),
-        Err(complaint) => {
-            eprintln!("base-image: {complaint}");
-            false
-        }
-    }
-}
-
 /// **Build every base package the image needs from this tree's own build**, then leave them in
 /// `target/packages` with their catalog. `false` after saying what failed.
 ///
@@ -1281,6 +1346,12 @@ fn build_packages(root: &Path, arch: &str, definition: &Definition, test: bool) 
         if !packed {
             return false;
         }
+    }
+    // A test image's recipe packages beside the base ones, with their catalog lines, so a builder
+    // that composes elsewhere composes from packages alone ([`vouched_recipes`]).
+    if test && let Err(complaint) = test_recipe_catalog(root, arch) {
+        eprintln!("base-image ({arch}): {complaint}");
+        return false;
     }
     true
 }
@@ -1741,6 +1812,7 @@ programs = ["progenitor", "swish", "jig"]
                 .collect(),
             progenitor: progenitor.to_string(),
             first_generation: String::new(),
+            recipes: Vec::new(),
         }
     }
 
@@ -1932,6 +2004,103 @@ programs = ["progenitor", "swish", "jig"]
         assert!(!passed && text.contains("is missing"), "{text}");
         for dir in [small, large] {
             let _ = std::fs::remove_dir_all(dir);
+        }
+    }
+
+    /// Write a one-member package `name` 0.1.0 for aarch64 into `dir`, returning its stem.
+    fn write_test_package(dir: &Path, name: &str, bytes: &[u8]) -> String {
+        let members: [(&str, &[u8]); 1] = [(name, bytes)];
+        let attributes = package_archive::Attributes {
+            name,
+            version: "0.1.0",
+            architecture: "aarch64",
+        };
+        let mut file = vec![0u8; package_archive::package_size(&members)];
+        package_archive::write_package(&attributes, &members, &mut file).unwrap();
+        let stem = format!("{name}-0.1.0-aarch64");
+        std::fs::write(dir.join(format!("{stem}.nifepkg")), &file).unwrap();
+        stem
+    }
+
+    #[test]
+    fn a_composed_test_image_vouches_only_for_recipe_packages_it_was_handed() {
+        let dir = std::env::temp_dir().join(format!("nife-909-recipes-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&dir);
+        std::fs::create_dir_all(&dir).unwrap();
+        let dialer = write_test_package(&dir, "dialer", b"dialer");
+        let greeting = write_test_package(&dir, "greeting", b"greeting");
+        let archives = read_archives(&dir).unwrap();
+        let digest = |stem: &str| {
+            archives
+                .values()
+                .flatten()
+                .find(|(found, _)| found == stem)
+                .map(|(_, archive)| archive.digest.clone())
+                .unwrap()
+        };
+        let catalog_text = format!(
+            "{dialer} {}\n{greeting} {}\n",
+            digest(&dialer),
+            digest(&greeting)
+        );
+        let catalog = parse_catalog(&catalog_text).unwrap();
+        let path = dir.join("catalog");
+        let stems = [dialer.clone(), greeting.clone()];
+
+        // Each stem's line, at the digest of the file the composer was handed.
+        let lines = vouched_recipes("aarch64", &dir, &path, &catalog, &archives, &stems).unwrap();
+        assert_eq!(lines, catalog_text);
+
+        // A recipe whose package was not handed over is refused, naming the build that packs it.
+        let missing = ["uptime-0.1.0-aarch64".to_string()];
+        let refused =
+            vouched_recipes("aarch64", &dir, &path, &catalog, &archives, &missing).unwrap_err();
+        assert!(
+            refused.contains("holds no `uptime-0.1.0-aarch64.nifepkg`")
+                && refused.contains("base-packages aarch64 --test"),
+            "{refused}"
+        );
+
+        // A package the catalog does not list, or lists at another digest, is refused.
+        let only_dialer = parse_catalog(&format!("{dialer} {}\n", digest(&dialer))).unwrap();
+        let refused =
+            vouched_recipes("aarch64", &dir, &path, &only_dialer, &archives, &stems).unwrap_err();
+        assert!(refused.contains("lists no `greeting-0.1.0-aarch64`"), "{refused}");
+        let other = parse_catalog(&format!(
+            "{dialer} {}\n{greeting} {}\n",
+            digest(&dialer),
+            digest(&dialer)
+        ))
+        .unwrap();
+        let refused =
+            vouched_recipes("aarch64", &dir, &path, &other, &archives, &stems).unwrap_err();
+        assert!(refused.starts_with("greeting-0.1.0-aarch64: the catalog records"), "{refused}");
+
+        // The copies beside the image are exactly the vouched packages, and a release image
+        // leaves none behind.
+        let out = dir.join("out");
+        std::fs::create_dir_all(out.join(RECIPES)).unwrap();
+        std::fs::write(out.join(RECIPES).join("stale.nifepkg"), b"stale").unwrap();
+        write_recipe_packages(&dir, &out, &stems).unwrap();
+        let mut copied: Vec<String> = std::fs::read_dir(out.join(RECIPES))
+            .unwrap()
+            .map(|e| e.unwrap().file_name().to_string_lossy().into_owned())
+            .collect();
+        copied.sort();
+        assert_eq!(copied, [format!("{dialer}.nifepkg"), format!("{greeting}.nifepkg")]);
+        write_recipe_packages(&dir, &out, &[]).unwrap();
+        assert!(!out.join(RECIPES).exists());
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn every_architecture_has_the_run_by_path_recipes() {
+        for arch in ["aarch64", "riscv64", "x86_64"] {
+            let stems = crate::package::recipe_stems(&workspace_root(), arch).unwrap();
+            for name in [crate::disk::RUN_BY_PATH, crate::disk::RUN_BY_PATH_STD] {
+                let stem = format!("{name}-0.1.0-{arch}");
+                assert!(stems.contains(&stem), "no recipe makes {stem}");
+            }
         }
     }
 

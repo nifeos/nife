@@ -1,0 +1,21 @@
+# run-by-path-std, as a package: the `std` programs the shell's check writes to the disk under
+# `installed/` and runs by path, unvouched (`xtask/src/disk.rs`): `std_echo` (milestone 205's
+# foreign program told what to do, and the large copy made from it) and `std_grep` (its
+# designation half). Built from the `std_exerciser` workspace, so a tree that did not build it
+# leaves this package out and the check skips its lines, as it does `reach`'s. Never installed
+# (milestone 909 (basalt composes the bootable image from its packages)). Name: provisional
+# 2026-12-02 (UTC).
+
+name = "run-by-path-std"
+version = "0.1.0"
+architecture = "riscv64"
+
+[[member]]
+std_program = "std_echo"
+
+[[member]]
+std_program = "std_grep"
+
+[[member]]
+name = "run-by-path-std.license"
+file = "LICENSE-MIT"

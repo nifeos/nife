@@ -817,7 +817,11 @@ fn build_leg(arch: &str, fresh: bool) -> bool {
         }
         return mkdisk()
             && mkredoxfs_of(SWISH_CHECK_DISK_MEBIBYTES)
-            && crate::disk::seed_installed(arch, &archive);
+            && crate::disk::seed_installed(
+                arch,
+                &archive,
+                &crate::base_image::composed_directory(arch).join(crate::base_image::RECIPES),
+            );
     }
     !fresh
         || if x86 {
@@ -838,7 +842,11 @@ fn build_leg(arch: &str, fresh: bool) -> bool {
     } // After the archive build, whose packages it copies: a package the image's catalog
     // vouches for, a tampered copy, and an unvouched program, on the disk for the installer's
     // lines in the script (milestone 198 rung 3a).
-    && crate::disk::seed_installed(arch, &leg_archive(arch))
+    && crate::disk::seed_installed(
+        arch,
+        &leg_archive(arch),
+        &crate::host::workspace_root().join("target/packages"),
+    )
     && (x86
         || if probe_features().is_empty() {
             crate::cargo_profiled(&["build", "-p", "kernel", "--target", target])
