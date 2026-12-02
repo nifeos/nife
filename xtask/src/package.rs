@@ -411,6 +411,8 @@ pub(crate) fn build_base_programs(triple: &str, arch: &str, test: bool) -> bool 
     true
 }
 
+/// Build `components` for one architecture, the first of the base programs' builds. `false` after
+/// saying it failed.
 fn build_components(triple: &str, arch: &str) -> bool {
     let built = crate::cargo_profiled(&["build", "-p", "components", "--target", triple]);
     if !built {
@@ -422,8 +424,9 @@ fn build_components(triple: &str, arch: &str) -> bool {
 /// **Build every program a test recipe under `packages/` packs**, for one architecture:
 /// `components` and `fixtures` (`dialer`, `greeting`, `uptime` and the rest) and the
 /// `std_exerciser` workspace (`std_reach`). A test image's catalog vouches for each recipe
-/// ([`Unbuilt::Refuse`]), so `base-image --from <dir> --test` calls this before reading them,
-/// rather than vouching for whatever an earlier build left in `target/`. Name provisional.
+/// ([`Unbuilt::Refuse`]), so `base-image --from <dir> --test` calls this before reading them;
+/// `recipe_programs_are_built_by_the_recipe_builds` holds every recipe to these three builds. Name:
+/// provisional.
 pub(crate) fn build_recipe_programs(triple: &str, arch: &str) -> bool {
     if !build_components(triple, arch) {
         return false;
@@ -584,23 +587,27 @@ pub(crate) fn image_catalog(architecture: &str) -> Result<String, String> {
     recipe_catalog(&workspace_root(), architecture, Unbuilt::LeaveOut)
 }
 
-/// **What a recipe catalog does with a recipe whose program is not built.**
+/// **What a recipe catalog does with a recipe whose program is not built.** Name: provisional, as
+/// are its two variants.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub(crate) enum Unbuilt {
     /// The tree's own image: a recipe whose `std` program was not built is left out, and the
-    /// gate's lines for it are skipped the same way (`Source::StdProgram`).
+    /// gate's lines for it are skipped the same way (`Source::StdProgram`). An unbuilt `program`
+    /// member still fails the build, as it always has.
     LeaveOut,
     /// **A composed test image** (milestone 909 (basalt composes the bootable image from its
     /// packages)): every recipe for the architecture is vouched for, so one whose program is not
-    /// built refuses the catalog, naming it, instead of shrinking it quietly. `base-image --test`
-    /// builds the programs first ([`build_recipe_programs`]), so a refusal here is a build that
-    /// did not put a program where it is looked for. Name provisional.
+    /// built refuses the catalog, naming it, before any package is written, instead of shrinking
+    /// it quietly. An `elf` member is refused outright, because no build a test image runs
+    /// vouches for it. `base-image --test` builds the programs first (with `--from`,
+    /// [`build_recipe_programs`]; without it, [`build_base_programs`]), so a refusal here is a
+    /// recipe naming a program those builds do not make.
     Refuse,
 }
 
 /// **The catalog lines of every recipe under `root`'s `packages/` for `architecture`**, each
 /// package built and written to `root`'s `target/packages`. [`image_catalog`] is this over the
-/// workspace, leaving out an unbuilt `std` program's recipe; `unbuilt` says whether to.
+/// workspace; `unbuilt` says what an unbuilt program does to the catalog. Name: provisional.
 pub(crate) fn recipe_catalog(
     root: &std::path::Path,
     architecture: &str,
@@ -618,29 +625,24 @@ pub(crate) fn recipe_catalog(
         })
         .collect();
     recipes.sort();
-    let mut catalog = String::new();
+    let mut read = Vec::new();
     for path in recipes {
         let text = std::fs::read_to_string(&path)
             .map_err(|e| format!("could not read {}: {e}", path.display()))?;
         let recipe = parse_recipe(&text)?;
-        if recipe.architecture != architecture {
-            continue;
+        if recipe.architecture == architecture {
+            read.push((path, text, recipe));
         }
-        if unbuilt == Unbuilt::Refuse {
-            for (_, source) in &recipe.members {
-                if let Some(built) = built_program_path(&root, architecture, source)?
-                    && !built.exists()
-                {
-                    return Err(format!(
-                        "{}: the test image's catalog vouches for this recipe, and its program {} \
-                         is not built; `cargo xtask base-packages {architecture} --test` builds \
-                         every test recipe's program",
-                        relative(&root, &path),
-                        relative(&root, &built),
-                    ));
-                }
-            }
+    }
+    // Every recipe is checked before any package is written, so a refusal leaves `target/packages`
+    // as it found it.
+    if unbuilt == Unbuilt::Refuse {
+        for (path, _, recipe) in &read {
+            refuse_unbuilt(&root, architecture, path, recipe)?;
         }
+    }
+    let mut catalog = String::new();
+    for (path, text, recipe) in read {
         // A `std` program that was not built leaves its package out, and the gate's lines for it
         // are skipped the same way (`Source::StdProgram`).
         if recipe.members.iter().any(|(_, source)| {
@@ -788,22 +790,43 @@ fn resolve(root: &std::path::Path, architecture: &str, source: &Source) -> Resul
     }
 }
 
-/// Where a member built by a program build is looked for, or `None` for a member read from a
-/// committed file.
-fn built_program_path(
+/// **[`Unbuilt::Refuse`] for one recipe**: each `program` and `std_program` member must be where
+/// the recipe builds put it, and an `elf` member is refused, because no build a test image runs
+/// vouches for it.
+fn refuse_unbuilt(
     root: &std::path::Path,
     architecture: &str,
-    source: &Source,
-) -> Result<Option<PathBuf>, String> {
-    Ok(match source {
-        Source::File(_) | Source::Elf(_) => None,
-        Source::StdProgram(name) => Some(std_program_path(root, architecture, name)),
-        Source::Program(name) => Some(root.join(format!(
-            "target/{}/{}/{name}",
-            triple(architecture)?,
-            profile_dir()
-        ))),
-    })
+    path: &std::path::Path,
+    recipe: &Recipe,
+) -> Result<(), String> {
+    for (_, source) in &recipe.members {
+        let built = match source {
+            Source::File(_) => continue,
+            Source::Elf(elf) => {
+                return Err(format!(
+                    "{}: a test recipe may not pack the `elf` member {elf}, because no build the \
+                     test image runs vouches for it",
+                    relative(root, path)
+                ));
+            }
+            Source::StdProgram(name) => std_program_path(root, architecture, name),
+            Source::Program(name) => root.join(format!(
+                "target/{}/{}/{name}",
+                triple(architecture)?,
+                profile_dir()
+            )),
+        };
+        if !built.exists() {
+            return Err(format!(
+                "{}: the test image's catalog vouches for this recipe, and its program {} is not \
+                 there after the builds of `components`, `fixtures` and `std_exerciser`; the \
+                 recipe names a program none of them makes",
+                relative(root, path),
+                relative(root, &built),
+            ));
+        }
+    }
+    Ok(())
 }
 
 /// Where `cargo xtask std-exerciser` leaves the `std` program `name` for `architecture`.
@@ -906,6 +929,45 @@ fn parse_recipe(text: &str) -> Result<Recipe, String> {
 
 #[cfg(test)]
 mod tests {
+    /// **Every test recipe's program is made by [`build_recipe_programs`]** (milestone 909): each
+    /// `program` is a `[[bin]]` of `components` or `fixtures`, each `std_program` a binary of the
+    /// `std_exerciser` workspace, and no recipe packs an `elf` member. Without this, a recipe
+    /// naming a program that was removed or renamed would pass [`Unbuilt::Refuse`] on a file an
+    /// earlier build left in `target/`.
+    #[test]
+    fn recipe_programs_are_built_by_the_recipe_builds() {
+        let root = workspace_root();
+        let mut bins = Vec::new();
+        for package in ["components", "fixtures"] {
+            let text = std::fs::read_to_string(root.join(package).join("Cargo.toml")).unwrap();
+            bins.extend(crate::archive::bin_names(&text).unwrap());
+        }
+        let mut checked = 0;
+        for entry in std::fs::read_dir(root.join("packages")).unwrap() {
+            let path = entry.unwrap().path();
+            if !path.to_string_lossy().ends_with(".recipe.toml") {
+                continue;
+            }
+            let recipe = parse_recipe(&std::fs::read_to_string(&path).unwrap()).unwrap();
+            for (_, source) in &recipe.members {
+                match source {
+                    Source::File(_) => {}
+                    Source::Program(name) => {
+                        assert!(bins.contains(name), "{}: {name}", path.display());
+                        checked += 1;
+                    }
+                    Source::StdProgram(name) => {
+                        let bin = root.join(format!("std_exerciser/src/bin/{name}.rs"));
+                        assert!(bin.exists(), "{}: {name}", path.display());
+                        checked += 1;
+                    }
+                    Source::Elf(elf) => panic!("{}: elf member {elf}", path.display()),
+                }
+            }
+        }
+        assert!(checked > 0, "no recipe names a program");
+    }
+
     use super::*;
 
     const RECIPE: &str = r#"

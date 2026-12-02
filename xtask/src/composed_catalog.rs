@@ -44,9 +44,9 @@ pub(crate) fn parse_catalog(text: &str) -> Result<BTreeMap<String, String>, Stri
 /// image does. [`catalog_fits_a_page`] then holds the whole catalog to the page `jig` is handed.
 ///
 /// Every recipe for `arch` is vouched for, so one whose program is not built refuses the catalog,
-/// naming the program ([`crate::package::Unbuilt::Refuse`]), rather than leaving it out or
-/// vouching for whatever an earlier build left in `target/`; `base-image --from <dir> --test`
-/// builds them first ([`crate::package::build_recipe_programs`]).
+/// naming the program ([`crate::package::Unbuilt::Refuse`]), rather than leaving it out without a
+/// word; `base-image --from <dir> --test` builds them first
+/// ([`crate::package::build_recipe_programs`]).
 pub(crate) fn test_recipe_catalog(root: &std::path::Path, arch: &str) -> Result<String, String> {
     crate::package::recipe_catalog(root, arch, crate::package::Unbuilt::Refuse)
 }
@@ -186,9 +186,9 @@ mod tests {
         .unwrap();
     }
 
-    /// **A composed test image never vouches for its tree's leftovers** (milestone 909): with
-    /// nothing built, the test recipes' catalog refuses, naming the program and the verb that
-    /// builds it, where the tree's own image catalog leaves the `std` recipe out without a word.
+    /// **A composed test image does not shrink its catalog quietly** (milestone 909): with nothing
+    /// built, the test recipes' catalog refuses, naming the program and the builds it was looked
+    /// for after, where the tree's own image catalog leaves the `std` recipe out without a word.
     #[test]
     fn an_unbuilt_test_recipe_refuses_the_composed_catalog() {
         let root = unbuilt_root("composed-unbuilt-std");
@@ -200,8 +200,7 @@ mod tests {
         let refused = test_recipe_catalog(&root, "aarch64").unwrap_err();
         assert!(
             refused.contains("std_exerciser/target/aarch64-unknown-nife/release/std_reach")
-                && refused.contains("is not built")
-                && refused.contains("cargo xtask base-packages aarch64 --test"),
+                && refused.contains("is not there after the builds"),
             "{refused}"
         );
         assert_eq!(
@@ -217,8 +216,7 @@ mod tests {
         let refused = test_recipe_catalog(&root, "aarch64").unwrap_err();
         assert!(
             refused.starts_with("packages/dialer.recipe.toml: ")
-                && refused.contains("/dialer is not built")
-                && refused.contains("cargo xtask base-packages aarch64 --test"),
+                && refused.contains("/dialer is not there after the builds"),
             "{refused}"
         );
         let _ = std::fs::remove_dir_all(&root);

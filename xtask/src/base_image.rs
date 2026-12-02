@@ -160,10 +160,14 @@ fn plan(arguments: &Arguments, arch: &str, root: &Path) -> Option<Plan> {
 
     // The packages: built here from the tree, or named by the caller. A test image composed from
     // the caller's packages still carries this tree's test recipes in its catalog, so their
-    // programs are built here first: the catalog never vouches for whatever an earlier build left
-    // in `target/`, and a checkout that built nothing composes the same image as one that did.
+    // programs are built here first, and a checkout that built nothing composes the same image as
+    // one that did. The directory is checked before that build, which takes minutes.
     let packages = match arguments.from.as_deref() {
         Some(dir) => {
+            if !Path::new(dir).is_dir() {
+                eprintln!("base-image: --from {dir} is not a directory");
+                return None;
+            }
             if arguments.test && !build_recipe_programs(arch) {
                 return None;
             }
