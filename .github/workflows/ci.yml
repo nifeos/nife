@@ -2322,6 +2322,9 @@ jobs:
   # leg covers all three. The kernel is the hosted image's own and unpinned, so an image update can
   # move an outcome with no change in the tree; the step prints the version it booted. It builds its
   # own copy of the corpus. Measured at 21 seconds on a developer machine, corpus included.
+  # Its QEMU is the pinned one from the cache, and busybox-static, cpio and zstd are on the hosted
+  # image, so no large download depends on an Ubuntu mirror: installing `qemu-system-x86` with apt
+  # took 672 of the job's 971 seconds when the mirror was slow (run 46914396298).
   #
   # The crash sweeps of milestones 190 and 997, on the x86_64 leg only: `ext4_oracle_crash` records
   # a workload through `rsext4`, then cuts, tears, reorders within each flush interval and drops its
@@ -2458,18 +2461,29 @@ jobs:
               --server "$ORACLE_BIN/ext4_oracle_server"
       # The kernel read oracle: heavy, so a merge group, `main` and the `full-ci` label run it.
       - if: steps.merge-group-gate.outputs.skip != 'true' && steps.scope.outputs.skip != 'true' && matrix.arch == 'x86_64' && (github.event_name == 'merge_group' || github.event_name == 'push' || needs.gate.outputs.heavy != 'false')
+        name: Cache QEMU
+        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6
+        with:
+          path: ~/.cache/nife-qemu
+          key: qemu-ubuntu-26.04-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('.qemu-version') }}
+      - if: steps.merge-group-gate.outputs.skip != 'true' && steps.scope.outputs.skip != 'true' && matrix.arch == 'x86_64' && (github.event_name == 'merge_group' || github.event_name == 'push' || needs.gate.outputs.heavy != 'false')
+        name: Build QEMU if the cache missed
+        run: script/ci-qemu
+      - if: steps.merge-group-gate.outputs.skip != 'true' && steps.scope.outputs.skip != 'true' && matrix.arch == 'x86_64' && (github.event_name == 'merge_group' || github.event_name == 'push' || needs.gate.outputs.heavy != 'false')
+        name: Put it on PATH
+        run: echo "$HOME/.cache/nife-qemu/bin" >> "$GITHUB_PATH"
+      - if: steps.merge-group-gate.outputs.skip != 'true' && steps.scope.outputs.skip != 'true' && matrix.arch == 'x86_64' && (github.event_name == 'merge_group' || github.event_name == 'push' || needs.gate.outputs.heavy != 'false')
         name: Read the corpus with the runner's Linux kernel under KVM and compare it with debugfs
         run: |
           started=$(date +%s)
           helpers/open-kvm.sh
-          helpers/apt-install.sh qemu-system-x86 busybox-static cpio zstd
           kernel="$RUNNER_TEMP/ext4-kernel-oracle-vmlinuz"
           sudo cp "/boot/vmlinuz-$(uname -r)" "$kernel"
           sudo chown "$(id -u)" "$kernel"
           helpers/hang_evidence.py run -- python3 -I tools/ext4_oracle/kernel_compare.py \
               "$ORACLE_BIN/ext4_oracle_linux" "$kernel" "/lib/modules/$(uname -r)" \
               "$RUNNER_TEMP/ext4-kernel-oracle"
-          echo "==> kernel read oracle: $(( $(date +%s) - started )) s, install included"
+          echo "==> kernel read oracle: $(( $(date +%s) - started )) s"
       - if: steps.merge-group-gate.outputs.skip != 'true' && steps.scope.outputs.skip != 'true' && matrix.arch == 'x86_64'
         name: Cut, tear, reorder and drop the writes of a workload through rsext4, and judge each image with e2fsck and debugfs
         run: |

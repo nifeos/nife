@@ -1,6 +1,6 @@
 #!/bin/sh
 # Install apt packages on a GitHub-hosted runner, and fall back to a second Ubuntu mirror when the
-# runner's own Ubuntu archive cannot be reached.
+# runner's own Ubuntu archive cannot be reached or is too slow.
 #
 #     helpers/apt-install.sh clang shellcheck device-tree-compiler ruby
 #
@@ -9,13 +9,17 @@
 # every job that installs a compiler fails with it although nothing in the tree changed. The hosts
 # can also resolve and update cleanly, then refuse connections while a package downloads: CI runs
 # 46673138092 and 46243247945 lost one `.deb` each that way, after apt had tried every host in the
-# runner's mirror list. Other hosts can stay reachable meanwhile, so a second mirror is the
-# fallback.
+# runner's mirror list. The hosts can also answer slowly: on 2026-12-02 run 46914396298 took 672
+# seconds to fetch 46.6 MB and run 46855616745 took 444 seconds to fetch 78.8 MB, while 13 of 16
+# sampled runs of the same two steps took 53 seconds or less, installation included. Other hosts can
+# stay reachable meanwhile, so a second mirror is the fallback.
 #
 # What it does: update against the runner's own sources, with retries. If that update fails, or
 # reports a `Temporary failure resolving` for an ubuntu.com host, rewrite the Ubuntu archive and
-# security sources to mirrors.edge.kernel.org and update again, then install. If the install fails
-# against the runner's own sources, rewrite them the same way, update and install once more. When no
+# security sources to mirrors.edge.kernel.org and update again, then install. Against the runner's
+# own sources the packages are downloaded first, within 120 seconds. If that download fails or runs
+# out of time, or the install fails, rewrite the sources the same way, update and install once more;
+# apt keeps the packages it already fetched. The second mirror has no time limit. When no
 # Ubuntu host the sources name resolves at all, it skips the first update, whose retries would spend
 # minutes on DNS timeouts. It reads both source formats: deb822
 # (`/etc/apt/sources.list.d/*.sources`, which Ubuntu 26.04 uses) and the classic one-line form
@@ -41,6 +45,7 @@ fi
 
 mirror=http://mirrors.edge.kernel.org/ubuntu/
 retries='-o Acquire::Retries=3'
+download_seconds=120
 
 as_root=sudo
 [ "$(id -u)" -eq 0 ] && as_root=
@@ -106,8 +111,15 @@ if ! ubuntu_resolves || ! update; then
     switch_to_mirror "the runner's Ubuntu archive is unreachable"
 fi
 
-if ! install_packages "$@"; then
-    [ "$switched" = no ] || exit 1
-    switch_to_mirror "a package could not be fetched from the runner's Ubuntu archive"
+# Fetch the packages from the runner's own sources within the limit.
+download_packages() {
+    # shellcheck disable=SC2086 # $retries is two words on purpose.
+    $as_root timeout -k 10 "$download_seconds" apt-get $retries install -y --download-only "$@"
+}
+
+if [ "$switched" = yes ]; then
+    install_packages "$@"
+elif ! download_packages "$@" || ! install_packages "$@"; then
+    switch_to_mirror "the packages could not be fetched from the runner's Ubuntu archive within $download_seconds s, or did not install"
     install_packages "$@"
 fi
