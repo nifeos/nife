@@ -122,6 +122,22 @@ mod tests {
     }
 
     #[test]
+    fn a_whole_entry_followed_by_a_ragged_tail_names_no_window() {
+        let mut ranges = entry(MEMORY_32_BIT, 0x4000_0000, 0x4000_0000, 0x1000);
+        ranges.extend([0; 4]);
+        assert_eq!(memory_window_32_bit(&ranges), None);
+    }
+
+    #[test]
+    fn each_address_and_size_joins_its_two_cells() {
+        let ranges = entry(MEMORY_32_BIT, 0x1_4000_0000, 0x1_4000_0000, 0x2_0000_1000);
+        assert_eq!(
+            memory_window_32_bit(&ranges),
+            Some((0x1_4000_0000, 0x2_0000_1000))
+        );
+    }
+
+    #[test]
     fn four_devices_on_one_pin_land_on_four_lines_and_the_fifth_wraps() {
         let line = |device| {
             intx_interrupt_number(
