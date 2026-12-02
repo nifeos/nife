@@ -50,8 +50,8 @@ yields it, and drops one in a file that an open pull request carrying `architect
    `--base-rev REV`; without it nothing is known and every changed dependency fires. Manifests
    are read with a TOML parser, so a dependency in a table of its own (`[dependencies.name]`)
    counts, and with main's line reading as well, so a dependency either reading sees entering
-   fires. A head manifest that stops parsing as TOML 1.0 (a TOML 1.1 trailing comma, say) fires
-   on its own: its dependencies cannot be read. Since calef's ruling of 2026-11-09
+   fires. A head manifest that does not parse as TOML 1.0 (a TOML 1.1 trailing comma, say) fires
+   on its own: its dependencies cannot all be read. Since calef's ruling of 2026-11-09
    (UTC), a dependency on one of our own crates is approved in advance and does not fire when it is
    a git dependency whose URL is `https://github.com/partsfoundry/<repository>` or
    `https://github.com/nifeos/<repository>` (a trailing `.git` is allowed) with `rev` a full 40-hexadecimal-digit commit and no `branch` or `tag`. A branch, a tag,
@@ -837,7 +837,8 @@ class KnownDeps:
     def __init__(self, manifests=(), locks=()):
         self.pairs = set()
         for text in manifests:
-            self.pairs |= toml_external_deps(text.splitlines())
+            lines = text.split('\n')
+            self.pairs |= toml_external_deps(lines) | _toml_external_deps_by_line(lines)
         self.locked = {}
         for text in locks:
             for name, vs in lock_versions(text).items():
@@ -896,17 +897,20 @@ def rule_dependency(fd, out, known):
     if not fd['path'].endswith('Cargo.toml'):
         return
     head, base = head_lines(fd), base_lines(fd)
-    if (any(line.strip() for line in head) and manifest_dependencies('\n'.join(head)) is None
-            and (not any(line.strip() for line in base)
-                 or manifest_dependencies('\n'.join(base)) is not None)):
-        # The head no longer parses (cargo may still read it: TOML 1.1, say), so its dependencies
-        # cannot be read: a person looks.
+    if any(line.strip() for line in head) and manifest_dependencies('\n'.join(head)) is None:
+        # The head does not parse (cargo may still read it: TOML 1.1, say), so its dependencies
+        # cannot all be read: a person looks, whether or not the base parsed.
         out.append(('dependency', fd['path'], 'the manifest does not parse as TOML 1.0'))
         return
     # The parser's reading, and the line reading main used, each compared side to side: a
     # dependency either one sees entering fires, so this rule is never quieter than the line one.
+    # No fixture tells them apart today (the parser reads all the line reading does); the second
+    # is a guard against a parser gap, and KnownDeps holds both readings of the base to match.
     changed = toml_external_deps(head) - toml_external_deps(base)
-    changed |= _toml_external_deps_by_line(head) - _toml_external_deps_by_line(base)
+    parsed = {name for name, _req in changed}
+    changed |= {(name, req) for name, req in
+                _toml_external_deps_by_line(head) - _toml_external_deps_by_line(base)
+                if name not in parsed}
     for name, req in sorted(changed):
         if not known.has(name, req):
             out.append(('dependency', fd['path'], f'{name} {req}'))
@@ -2241,6 +2245,77 @@ diff --git a/kernel/Cargo.toml b/kernel/Cargo.toml
 +version = "1.0"
 """, 'dependency'),
 
+    ("dependency: a legacy dev_dependencies table of its own is read", """\
+diff --git a/kernel/Cargo.toml b/kernel/Cargo.toml
+--- a/kernel/Cargo.toml
++++ b/kernel/Cargo.toml
+@@ -1,2 +1,5 @@
+ [package]
+ edition = "2021"
++
++[dev_dependencies.brand_new]
++version = "1.0"
+""", 'dependency'),
+
+    ("dependency: a build-dependency in a table of its own is read", """\
+diff --git a/kernel/Cargo.toml b/kernel/Cargo.toml
+--- a/kernel/Cargo.toml
++++ b/kernel/Cargo.toml
+@@ -1,1 +1,3 @@
+ [package]
++[build-dependencies.brand_new]
++version = "1.0"
+""", 'dependency'),
+
+    ("dependency: a workspace dependency in a table of its own is read", """\
+diff --git a/Cargo.toml b/Cargo.toml
+--- a/Cargo.toml
++++ b/Cargo.toml
+@@ -1,1 +1,3 @@
+ [workspace]
++[workspace.dependencies.brand_new]
++version = "1.0"
+""", 'dependency'),
+
+    ("dependency: a table of its own in a manifest with CRLF line ends is read", """\
+diff --git a/kernel/Cargo.toml b/kernel/Cargo.toml
+--- a/kernel/Cargo.toml
++++ b/kernel/Cargo.toml
+@@ -1,1 +1,3 @@
+ [package]\r
++[dependencies.brand_new]\r
++version = "1.0"\r
+""", 'dependency'),
+
+    ("dependency: a manifest after a byte-order mark parses, so an edit outside its dependencies stays quiet", """\
+diff --git a/kernel/Cargo.toml b/kernel/Cargo.toml
+--- a/kernel/Cargo.toml
++++ b/kernel/Cargo.toml
+@@ -1,2 +1,2 @@
+ \ufeff[package]
+-name = "a"
++name = "b"
+""", None),
+
+    ("dependency: a manifest that did not parse and still does not fires", """\
+diff --git a/kernel/Cargo.toml b/kernel/Cargo.toml
+--- a/kernel/Cargo.toml
++++ b/kernel/Cargo.toml
+@@ -1,1 +1,3 @@
+ m = { a = 1, }
++[dependencies.brand_new]
++version = "1.0"
+""", 'dependency'),
+
+    ("dependency: a dependency the base already has, as the same line with no version, stays quiet", """\
+diff --git a/kernel/Cargo.toml b/kernel/Cargo.toml
+--- a/kernel/Cargo.toml
++++ b/kernel/Cargo.toml
+@@ -1,1 +1,2 @@
+ [dependencies]
++redox_syscall = { workspace = true }
+""", None, KnownDeps(manifests=['[dependencies]\nredox_syscall = { workspace = true }\n'])),
+
     ("format-crate: a MAGIC constant change in a classified crate fires", """\
 diff --git a/crates/nifefs/src/lib.rs b/crates/nifefs/src/lib.rs
 --- a/crates/nifefs/src/lib.rs
@@ -3189,10 +3264,23 @@ def selftest():
     if not ok:
         bad.append(f"pinned_dependencies: {got!r}")
     # pinned_dependencies reads a pin written as a table of its own, as cargo does.
+    # KnownDeps holds the base's line reading too, so a line the head adds unchanged is known in
+    # either form.
+    known = KnownDeps(manifests=['[dependencies]\nx = { workspace = true }\n'])
+    ok = {('x', '{ workspace = true }'), ('x', repr([('workspace', 'True')]))} <= known.pairs
+    # parse_diff keeps an added line starting ++ and drops a CRLF line's carriage return.
+    files = parse_diff('diff --git a/x b/x\r\n--- a/x\r\n+++ b/x\r\n@@ -1 +1,2 @@\r\n a\r\n+++ b\r\n')
+    ok = ok and files[0]['lines'] == [(' ', 'a'), ('+', '++ b')]
+    print(f"  {'ok  ' if ok else 'FAIL'}  readers: KnownDeps reads both ways, parse_diff reads lines as git writes them")
+    if not ok:
+        bad.append(f"readers: {known.pairs!r} {files!r}")
+    # One that does not parse adds nothing, so its pin fetches nothing and rule 3 fires.
     got = pinned_dependencies(['[dependencies.a]\ngit = "https://github.com/partsfoundry/a"\n'
-                               'rev = "' + 'a' * 40 + '"\n'])
+                               'rev = "' + 'a' * 40 + '"\n',
+                               'm = { a = 1, }\n[dependencies.b]\ngit = "https://github.com/partsfoundry/b"\n'
+                               'rev = "' + 'b' * 40 + '"\n'])
     ok = got == {'a': [('https://github.com/partsfoundry/a', 'a' * 40)]}
-    print(f"  {'ok  ' if ok else 'FAIL'}  pins: a pin in a table of its own is read")
+    print(f"  {'ok  ' if ok else 'FAIL'}  pins: a pin in a table of its own is read, one that does not parse is not")
     if not ok:
         bad.append(f"pinned_dependencies table: {got!r}")
     # _fetch_crate_constants over a real repository: the package found by name in a subdirectory,
