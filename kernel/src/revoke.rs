@@ -646,7 +646,7 @@ pub fn list_mapping(root: u64, cursor: u64) -> Listing {
 /// Name: provisional.
 ///
 /// Takes `SPACES` and calls `paid` under it, so `paid` takes no lock.
-#[cfg(feature = "system_tests")]
+#[cfg(any(test, feature = "system_tests"))]
 pub fn tables_built_within(root: u64, vas: core::ops::Range<u64>, mut paid: impl FnMut(u64)) {
     let mut spaces = SPACES.lock();
     let Some(space) = spaces.live_mut().find(|s| s.root == root) else {
@@ -1304,6 +1304,43 @@ mod tests {
         );
 
         crate::memory::free(page_frames::PageFrame::from_physical_address(shared));
+    }
+
+    /// `tables_built_within` reports the tables of the space it is asked about, for addresses in the
+    /// range it is asked about, and no other. Two spaces each hold one table record, from one payer.
+    /// The tables are never linked, so the spaces go before the region that paid.
+    ///
+    /// Name: provisional.
+    #[test_case]
+    fn the_tables_reported_are_the_asked_space_and_range() {
+        let a = AddressSpace::new(2).expect("no space a");
+        let b = AddressSpace::new(2).expect("no space b");
+        let payer = crate::memory_region::create(4).expect("no region");
+        let (va_a, va_b) = (0x40_0000u64, 0x80_0000u64);
+        let table_a = hold()
+            .retype_table(payer, a.root(), va_a)
+            .expect("no table for a");
+        let table_b = hold()
+            .retype_table(payer, b.root(), va_b)
+            .expect("no table for b");
+        let reported = |root, vas: core::ops::Range<u64>| {
+            let (mut count, mut last) = (0, 0);
+            tables_built_within(root, vas, |table| {
+                count += 1;
+                last = table;
+            });
+            (count, last)
+        };
+        let all = 0..va_b + page_frames::FRAME_BYTES;
+        assert_eq!(reported(a.root(), all.clone()), (1, table_a));
+        assert_eq!(reported(b.root(), all), (1, table_b));
+        assert_eq!(
+            reported(a.root(), va_a + page_frames::FRAME_BYTES..va_b),
+            (0, 0),
+            "a range without the address reported a table"
+        );
+        drop((a, b));
+        crate::memory_region::destroy(payer);
     }
 
     /// `list_mapping` walks a full log page and the one after it: a space with more mappings than
