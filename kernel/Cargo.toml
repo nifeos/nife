@@ -319,6 +319,11 @@ bench = ["dep:coremark", "dep:byte_sink_contract", "dep:primitive_benchmark_cont
 # untouched either way, which is the property that actually mattered: a baseline forced to be
 # re-saved by an unrelated instrument is a tripwire that just lost its history.
 icount = ["bench"]
+# The doorbell bench (milestone 1062 (the device control planes leave the kernel) step 7): the bench
+# boot also times a mediated `NOTIFY` against a direct doorbell on the PCIe disk, as the
+# `virtual_io_*` rows. `script/bench --virtual-io` turns it on and never gates them. See
+# kernel/src/bench/virtual_io_doorbell.rs. Name provisional.
+virtual_io_doorbell = ["bench"]
 # The xHCI port probe (lane maintainer/xenon-usb-no-ports, 2026-10-21): print every root port's
 # `PORTSC` before the firmware handoff, and on a five-second timeline after the USB keyboard
 # driver's scan, as `xhci-probe:` lines. An instrument, off by default and in no gate, for the
