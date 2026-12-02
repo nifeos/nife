@@ -4,7 +4,7 @@ Test data for a name resolver, in one place so the programs that touch it agree:
 test grants its client, the address of the QEMU runners' name server peer, the codes the test
 client reports its echo with, and the ten names the client asks with the reply each must get.
 `no_std`. It depends on `domain_name_resolution_contract`, whose reply statuses the cases carry,
-and on `domain_name_system`, whose reject reasons they name. It stays in nife and is not
+and on `domain_name_stub_resolver`, whose reject reasons they name. It stays in nife and is not
 published.
 
 It is not a wire contract. The peer that answers, `helpers/name-server-peer`, spells its zone again

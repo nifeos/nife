@@ -4,7 +4,7 @@
 //! Name: provisional, milestone 892's lane (#2011), 2026-10-12 (UTC), for the module and the file.
 //! The pull request records no other name considered.
 
-use domain_name_system::Name;
+use domain_name_stub_resolver::Name;
 
 use crate::{
     MAXIMUM_GRANTS, MAXIMUM_NAME_FIELD_BYTES, OPERATION_FORGET, OPERATION_GRANT, Outcome,
@@ -179,7 +179,7 @@ impl core::fmt::Debug for Entry {
 /// A spawner grants badge 7 the zone `example.test`:
 ///
 /// ```
-/// use domain_name_system::Name;
+/// use domain_name_stub_resolver::Name;
 /// use domain_name_resolution_contract::{Denied, Grants, grant_messages};
 ///
 /// let mut grants = Grants::new();

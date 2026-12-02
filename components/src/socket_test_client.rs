@@ -19,7 +19,7 @@
 
 use core::sync::atomic::{AtomicU64, Ordering};
 
-use domain_name_system::{Query, ReplyError, TcpReply};
+use domain_name_stub_resolver::{Query, ReplyError, TcpReply};
 use driver_process_contract::network_bench_report::Report;
 use moho_abi::rights;
 use network_stack::receive_trace::{Spread, Text};
@@ -133,10 +133,7 @@ const NAME_SERVER_CASES: [(&str, Expect); 6] = [
     ("mirror.nife.test", Expect::Address(NAME_SERVER_IP)),
     ("nosuch.nife.test", Expect::Refused(ReplyError::NoSuchName)),
     ("forged.nife.test", Expect::Refused(ReplyError::IdMismatch)),
-    (
-        "poisoned.nife.test",
-        Expect::Refused(ReplyError::NoIpv4Address),
-    ),
+    ("poisoned.nife.test", Expect::Refused(ReplyError::NoRecord)),
     ("loop.nife.test", Expect::RefusedPointerForward),
 ];
 
@@ -372,26 +369,33 @@ fn name_resolution() -> ! {
 /// address of, carried to a connection. `OK`, or `0xE1` with the case in the next nibble and the
 /// stage in the last.
 fn against_the_name_server() -> u64 {
+    // SAFETY: one thread, and this function is the only code that names `TCP_REPLY_BUFFER`; it
+    // takes the reference once per call and drops it before returning.
+    let buffer = unsafe { &mut *core::ptr::addr_of_mut!(TCP_REPLY_BUFFER) };
     let mut resolved = None;
     for (case, (host, expect)) in NAME_SERVER_CASES.iter().enumerate() {
         let code = |stage: u64| 0xE100 | ((case as u64) << 4) | stage;
         let Ok(query) = Query::new(NAME_SERVER_TXID, host) else {
             return code(0x0);
         };
-        let verdict = match ask_over_tcp(&query) {
+        let verdict = match ask_over_tcp(&query, buffer) {
             Ok(verdict) => verdict,
             Err(stage) => return code(stage),
         };
         match (expect, verdict) {
             (Expect::Address(want), Ok(answer))
-                if answer.ipv4_addresses() == [core::net::Ipv4Addr::from(*want)] =>
+                if answer
+                    .ipv4_addresses()
+                    .eq([core::net::Ipv4Addr::from(*want)]) =>
             {
-                resolved.get_or_insert(answer.ipv4_addresses()[0].octets());
+                resolved.get_or_insert(*want);
             }
             (Expect::Refused(want), Err(got)) if *want == got => {}
             (
                 Expect::RefusedPointerForward,
-                Err(ReplyError::Malformed(domain_name_system::Error::PointerForward { .. })),
+                Err(ReplyError::Malformed(domain_name_stub_resolver::Error::PointerForward {
+                    ..
+                })),
             ) => {}
             _ => return code(0xF), // the wrong verdict: the lie was believed, or the truth refused
         }
@@ -403,35 +407,39 @@ fn against_the_name_server() -> u64 {
 }
 
 /// One query on socket 0 over TCP: the reply's verdict, or the stage that stopped the exchange.
-fn ask_over_tcp(query: &Query) -> Result<Result<domain_name_system::Answer, ReplyError>, u64> {
+/// The answer borrows `buffer`, which holds the reply.
+fn ask_over_tcp<'a>(
+    query: &Query,
+    buffer: &'a mut [u8],
+) -> Result<Result<domain_name_stub_resolver::Answer<'a>, ReplyError>, u64> {
     if open(OPERATION_OPEN_TCP, SOCKET, 0) != REPLY_OK {
         return Err(0x1);
     }
-    let verdict = exchange_over_tcp(query);
+    let verdict = exchange_over_tcp(query, buffer);
     let _ = close(SOCKET);
     verdict
 }
 
 /// Room for the largest reply RFC 7766 allows, so the retry over TCP that follows a truncated UDP
 /// reply can hold a reply larger than UDP's. Too large for a one-page stack, so it lives in `.bss`.
-static mut TCP_REPLY_BUFFER: [u8; 2 + domain_name_system::MAXIMUM_TCP_MESSAGE_BYTES] =
-    [0; 2 + domain_name_system::MAXIMUM_TCP_MESSAGE_BYTES];
+static mut TCP_REPLY_BUFFER: [u8; 2 + domain_name_stub_resolver::MAXIMUM_TCP_MESSAGE_BYTES] =
+    [0; 2 + domain_name_stub_resolver::MAXIMUM_TCP_MESSAGE_BYTES];
 
-fn exchange_over_tcp(query: &Query) -> Result<Result<domain_name_system::Answer, ReplyError>, u64> {
-    SHARED_FRAME.set_destination(NAME_SERVER_IP, domain_name_system::PORT);
+fn exchange_over_tcp<'a>(
+    query: &Query,
+    buffer: &'a mut [u8],
+) -> Result<Result<domain_name_stub_resolver::Answer<'a>, ReplyError>, u64> {
+    SHARED_FRAME.set_destination(NAME_SERVER_IP, domain_name_stub_resolver::PORT);
     if on(SOCKET, OPERATION_CONNECT, 0).0 != CONNECT_ESTABLISHED {
         return Err(0x2);
     }
-    let mut request = [0u8; 2 + domain_name_system::MAXIMUM_UDP_MESSAGE_BYTES];
+    let mut request = [0u8; 2 + domain_name_stub_resolver::MAXIMUM_UDP_MESSAGE_BYTES];
     let n = query.request_tcp(&mut request).map_err(|_| 0x3u64)?;
     SHARED_FRAME.payload_write(&request[..n]);
     if on(SOCKET, OPERATION_SEND, n as u64).0 != n as u64 {
         return Err(0x4);
     }
-    // SAFETY: one thread, and this function is the only code that names `TCP_REPLY_BUFFER`; it
-    // takes the reference once per call and drops it before returning.
-    let buf = unsafe { &mut *core::ptr::addr_of_mut!(TCP_REPLY_BUFFER) };
-    let mut reply = TcpReply::new(buf);
+    let mut reply = TcpReply::new(buffer);
     let mut chunk = [0u8; MAXIMUM_PAYLOAD_BYTES];
     loop {
         let (got, _) = on(SOCKET, OPERATION_RECEIVE, 0);
@@ -499,7 +507,7 @@ fn ask_the_host_resolver() -> u64 {
     let Ok(query) = Query::new(DNS_TXID, "example.com") else {
         return 0xE012;
     };
-    let mut request = [0u8; domain_name_system::MAXIMUM_UDP_MESSAGE_BYTES];
+    let mut request = [0u8; domain_name_stub_resolver::MAXIMUM_UDP_MESSAGE_BYTES];
     let Ok(n) = query.request(&mut request) else {
         return 0xE012;
     };

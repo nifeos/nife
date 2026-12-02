@@ -12,7 +12,7 @@
 //! # What a pass is not
 //!
 //! A claim about the UDP path. The resolver's UDP exchange is the same `Query` bytes and the same
-//! `accept`, proved on the host in the `domain_name_system` crate (`partsfoundry/domain_name_stub_resolver`); a UDP name server a test owned
+//! `accept`, proved on the host in the `domain_name_stub_resolver` crate (`partsfoundry/domain_name_stub_resolver`); a UDP name server a test owned
 //! would have to bind a host port (nifeos/record:notes/name-resolution.md, "Why DNS over TCP in the test").
 
 use domain_name_resolution_contract::{
@@ -125,7 +125,7 @@ pub(super) fn start_resolver(
             Spawn {
                 arg0: endowment::server(fixture::SERVER),
                 arg1: endowment::port_and_transport(
-                    domain_name_system::PORT,
+                    domain_name_stub_resolver::PORT,
                     endowment::TRANSPORT_TCP,
                 ),
                 // Unused since the resolver's sockets became capabilities (§255 (each socket is its

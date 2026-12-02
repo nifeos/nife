@@ -16,7 +16,7 @@
 //! `name_resolver_fixture`, after the program.
 
 use domain_name_resolution_contract::{reject_code, status};
-use domain_name_system::ReplyError;
+use domain_name_stub_resolver::ReplyError;
 
 /// The zone the test grants its client.
 ///
@@ -99,7 +99,7 @@ pub const CASES: [Case; 10] = [
     case(
         "poisoned.nife.test",
         status::REFUSED,
-        reject_code(ReplyError::NoIpv4Address),
+        reject_code(ReplyError::NoRecord),
     ),
     // An owner that is a compression pointer to itself.
     case("loop.nife.test", status::REFUSED, MALFORMED_REJECT_CODE),
@@ -135,7 +135,7 @@ mod tests {
     /// **The table's spelled code for a malformed reply is the contract's.**
     #[test]
     fn the_malformed_code_is_the_contracts() {
-        let malformed = domain_name_system::Header::parse(&[]).unwrap_err();
+        let malformed = domain_name_stub_resolver::Header::parse(&[]).unwrap_err();
         assert_eq!(
             MALFORMED_REJECT_CODE,
             reject_code(ReplyError::Malformed(malformed))
