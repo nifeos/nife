@@ -226,13 +226,18 @@
 #   replayed by a full `--sweep` and by nothing else. Between sweeps `--compile-since` compiles one in
 #   the merge queue when the diff touches its patch or a file it rewrites, so the record that stops
 #   building stops the queue and the record that stops going red still waits for Monday.
+# - **What `--compile-since` costs.** Each leg is a `cargo check` of what the patch dirtied. All 141
+#   records the checks reach, 279 legs, took 878 s in one process pinned to four cores
+#   (2026-12-02 UTC): about 24 s for the first leg and 3 s for each after it. Of the 200 merges before
+#   that date 38 reached a record, 59 at most, so the one job in verify.yml is not sharded.
 # - **What `--compile-since` does not see.** It is `cargo check`, so a defect that only code
 #   generation, linking or an image build reports passes. It looks at the files a patch rewrites, so a
 #   diff that renames something the patch's added lines call, and touches none of those files, is not
 #   compiled. It names and does not compile a record whose patch rewrites a file outside the packages
 #   it checks, which today are the three that patch `patches/std-nife` and the one that patches
-#   `pinned_tls_exerciser`: their build is `cargo xtask test`'s std farm, which ran past three minutes
-#   for one record on an 80-core host where a `cargo check` is seconds.
+#   `pinned_tls_exerciser`: the first three want `cargo xtask std-exerciser`, 3 min 58 s for one
+#   record on an 80-core host (2026-12-02 UTC), where a `cargo check` there takes seconds. Nor is it
+#   run for a dependency bump in `Cargo.lock`, which no patch rewrites.
 # - **A kernel record is swept on the architectures its patch names** (milestone 323 (the falsification record is incomplete in five ways)).
 #   `Architecture:` in the patch head (default `aarch64`) picks the legs, and takes a comma list
 #   (`Architecture: aarch64, riscv64, x86_64`): each leg is its own boot and each must come back red,
