@@ -303,6 +303,18 @@ fn every_copied_file_stands_alone() {
     }
 }
 
+/// A crate's own root paths move under the copy's module, and nothing else does.
+#[test]
+fn a_root_path_moves_under_the_copy() {
+    assert_eq!(
+        root_paths_under(
+            "crate::Error (crate::rights) $crate::x my_crate::y pub(crate) crate::z",
+            "crate::sys::m::"
+        ),
+        "crate::sys::m::Error (crate::sys::m::rights) $crate::x my_crate::y pub(crate) crate::sys::m::z"
+    );
+}
+
 /// A private or nested `mod x;` and an ungated `include!` are refused; the same under a gate std
 /// never sets, a comment, and an inline module pass.
 #[test]
