@@ -17,7 +17,7 @@ use super::*;
 /// there is no idle thread. `current`'s state is read here rather than passed in, and the function
 /// is `#[inline(always)]`, both for code size; see nifeos/record:notes/scheduler/switch.md.
 ///
-/// Context: caller holds `IPC_TABLES` with interrupts masked, and has already carried out any kill
+/// The caller holds `IPC_TABLES` with interrupts masked, and has already carried out any kill
 /// or suspension order on `current`.
 #[inline(always)]
 pub(super) fn choose_next(sched: &mut IpcTables, current: ThreadId) -> Option<ThreadId> {

@@ -349,6 +349,10 @@ fn find_pch() -> Result<Tco, Absent> {
 /// `pci::adopt`'s reason: the same page, the same flags.
 fn map(phys: u64) -> Result<(), Absent> {
     let page = phys & !(PAGE_SIZE - 1);
+    // The direct map ends at `DIRECT_MAP_BYTES`; a register past it has no address there.
+    if page >= mmu::DIRECT_MAP_BYTES {
+        return Err(Absent::Unmappable { phys });
+    }
     match mmu::map_page(mmu::phys_to_virt(page), page, page_tables::Flags::device()) {
         Ok(()) | Err(page_tables::MapError::AlreadyMapped) => Ok(()),
         Err(_) => Err(Absent::Unmappable { phys }),
@@ -504,5 +508,18 @@ mod tests {
         assert_eq!(control(now, false), TCO_CNT_PRESERVE);
         assert_eq!(control(nmi_now, true), TCO_TMR_HALT);
         assert_eq!(control(nmi_now | tco_lock, false), 0);
+    }
+
+    /// **The fourth clip path**: `map` answers `Unmappable` for a register past the direct map
+    /// before the mapper sees it, so the test maps nothing. The second address shares the first's
+    /// page and checks that the answer names the register, not its page.
+    #[test_case]
+    fn a_register_past_the_direct_map_is_unmappable() {
+        for phys in [mmu::DIRECT_MAP_BYTES, mmu::DIRECT_MAP_BYTES + 0x4c] {
+            assert!(
+                matches!(map(phys), Err(Absent::Unmappable { phys: p }) if p == phys),
+                "{phys:#x} past the direct map was not refused"
+            );
+        }
     }
 }

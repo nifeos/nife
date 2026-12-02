@@ -41,7 +41,7 @@ doc_markdown = "warn"
 [dependencies]
 # `unstable` builds the reboot object, so every program built on this crate may name it
 # (decision 1128 step 10).
-moho_abi = { version = "0.1.0-pre.1", git = "https://github.com/nifeos/moho_abi", rev = "80d3a021c1ed92295ad02a8e6a4eb0b4a145ebad", features = ["unstable"] }
+moho_abi = { version = "0.1.0-pre.1", git = "https://github.com/nifeos/moho_abi", rev = "141fe265905bda91217169353f8e3249dffef609", features = ["unstable"] }
 # The clock contract, for `NANOSECONDS_PER_SECOND` in `monotonic_nanoseconds`. Dependency-free and
 # no_std.
 clock_contract = { version = "0.1.0", git = "https://github.com/partsfoundry/clock_contract", rev = "802ad77c24721a0572e42339f4cc6ffee16a1166" }

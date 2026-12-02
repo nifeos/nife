@@ -21,7 +21,7 @@ use core::sync::atomic::{AtomicU16, AtomicU64, Ordering};
 use page_tables::PAGE_SIZE;
 use pci_configuration_space::{Bar, BusDeviceFunction};
 
-use crate::arch::mmu::{self, PCI_BAR_MAPPED, PCI_ECAM_BUSES, PCI_INTERRUPT_NUMBER_BASE};
+use crate::arch::mmu::{self, PCI_BAR_MAPPED, PCI_ECAM_BUSES};
 
 /// One bus of ECAM configuration space: 32 devices of 8 functions of 4 KiB.
 const BUS_BYTES: u64 = 0x10_0000;
@@ -253,8 +253,9 @@ fn overlaps_ram(lo: u64, hi: u64) -> bool {
 /// Take a BAR the machine already placed, and map it where it stands. True when it was adopted,
 /// false when the caller must place it instead.
 ///
-/// Refuses a BAR that overlaps RAM, and one with a page that fails to map for any reason other than
-/// `AlreadyMapped`, which is success here and nowhere else in this tree. Unreachable on the
+/// Refuses three kinds of BAR: on x86_64, one that ends past the direct map; one that overlaps RAM;
+/// and one with a page that fails to map for any reason other than `AlreadyMapped`, which is
+/// success here and nowhere else in this tree. Unreachable on the
 /// device-tree architectures, where every BAR arrives zero. See nifeos/record:notes/pcie.md, "Placing BARs, and
 /// routing interrupts".
 fn adopt(
@@ -270,6 +271,19 @@ fn adopt(
     else {
         return false;
     };
+    // x86_64's direct map ends at `DIRECT_MAP_BYTES`, and a BAR past it has no address there: it
+    // moves into the kernel's window like one that overlaps RAM.
+    #[cfg(target_arch = "x86_64")]
+    if hi > mmu::DIRECT_MAP_BYTES {
+        crate::println!(
+            "  pci: {:02x}:{:02x}.{} BAR{index} at {:#x} lies past the direct map; moving it",
+            bus_device_function.bus,
+            bus_device_function.device,
+            bus_device_function.function,
+            bar.base_physical_address,
+        );
+        return false;
+    }
     if overlaps_ram(lo, hi) {
         crate::println!(
             "  pci: {:02x}:{:02x}.{} BAR{index} at {:#x} overlaps RAM; moving it",
@@ -582,7 +596,7 @@ pub(crate) fn find_rng_device() -> Option<PciVirtualIoDevice> {
 /// How many modern virtio-blk functions are on the bus (milestone 57's roster).
 ///
 /// Reads config space and nothing else: bring-up sizes BARs and enables decoding, which would
-/// disturb whichever driver owns the function (`block_roster_contract`).
+/// disturb whichever driver owns the function (`moho_abi::block_roster`).
 pub fn count_block_devices() -> usize {
     if !is_host_bridge_present() {
         return 0;
@@ -743,7 +757,15 @@ fn bring_up(
             | pci_configuration_space::COMMAND_BUS_MASTER_ENABLE) as u32,
     );
 
-    let (intid, msix_vector) = function_interrupt(bus_device_function, &bars, false)?;
+    // A function refused an interrupt stops decoding and mastering, as it was found.
+    let Some((intid, msix_vector)) = function_interrupt(bus_device_function, &bars, false) else {
+        cfg_write32(
+            bus_device_function,
+            pci_configuration_space::COMMAND_REGISTER,
+            u32::from(cmd),
+        );
+        return None;
+    };
 
     Some(PciVirtualIoDevice {
         bus_device_function,
@@ -761,8 +783,8 @@ fn bring_up(
 }
 
 /// How this function's interrupt reaches a driver: `(intid, msix_vector)`. MSI-X where
-/// `arch::interrupt_controller::alloc_msi_vector` answers `Some`, the INTx swizzle where it answers
-/// `None`.
+/// `arch::interrupt_controller::alloc_msi_vector` answers `Some`; where it answers `None`, the INTx
+/// swizzle on aarch64 and riscv64, and on x86_64 nothing ([`bind_function_interrupt`]).
 ///
 /// `msi_fallback` lets a function with MSI and no MSI-X (the xHCI on an Intel PCH) take plain MSI;
 /// virtio functions pass `false`, since a virtio queue names its vector by MSI-X table index.
@@ -773,11 +795,33 @@ fn function_interrupt(
     bars: &[Option<Bar>; 6],
     msi_fallback: bool,
 ) -> Option<(u32, u16)> {
-    match crate::arch::interrupt_controller::alloc_msi_vector(bus_device_function.requester_id()) {
+    bind_function_interrupt(
+        bus_device_function,
+        bars,
+        msi_fallback,
+        crate::arch::interrupt_controller::alloc_msi_vector(bus_device_function.requester_id()),
+    )
+}
+
+/// [`function_interrupt`] given what `alloc_msi_vector` answered, so a test can hand it the `None`
+/// of a spent band.
+///
+/// On x86_64 `None` refuses the function, loudly: the kernel interprets no AML, so it cannot
+/// learn which IO APIC input a function's INTx pin drives, and a swizzle onto interrupt 0 names the
+/// PIT's line, which would arm the driver on the timer. A function that cannot be heard is better
+/// not brought up than brought up deaf.
+///
+/// Name: provisional, minted 2026-12-02 (UTC) by lane/msi-band-spent-refuses-the-function.
+fn bind_function_interrupt(
+    bus_device_function: BusDeviceFunction,
+    bars: &[Option<Bar>; 6],
+    msi_fallback: bool,
+    granted: Option<(u32, pci_configuration_space::MsiTarget)>,
+) -> Option<(u32, u16)> {
+    match granted {
         Some((intid, target)) => {
-            // No fallback to INTx: on a machine that answered `Some`, `PCI_INTERRUPT_NUMBER_BASE`
-            // is 0 and the
-            // swizzle would resolve to the PIT's line, arming the driver on the timer.
+            // No fallback to INTx when MSI is refused: a machine that answered `Some` is x86_64,
+            // where no INTx route is known (this function's doc).
             if msi_fallback
                 && pci_configuration_space::msix_capability(bus_device_function, &mut |b, o| {
                     cfg_read32(b, o)
@@ -790,6 +834,18 @@ fn function_interrupt(
             let vector = program_msix(bus_device_function, bars, target)?;
             Some((intid, vector))
         }
+        #[cfg(target_arch = "x86_64")]
+        None => {
+            crate::println!(
+                "  pci: no MSI vector could be had for {:02x}:{:02x}.{}, and this kernel cannot \
+                 route INTx on x86_64; the function is not brought up",
+                bus_device_function.bus,
+                bus_device_function.device,
+                bus_device_function.function
+            );
+            None
+        }
+        #[cfg(not(target_arch = "x86_64"))]
         None => Some((
             intx_intid(bus_device_function)?,
             pci_configuration_space::VIRTUAL_IO_MSIX_NO_VECTOR,
@@ -866,6 +922,9 @@ pub(crate) fn msix_table_entry(bus_device_function: BusDeviceFunction) -> Option
 /// `None`, loudly, for a function that declares no pin at all, because on a board that routes INTx
 /// a device with no pin has no way to interrupt anybody and a driver bound to whatever
 /// `intx_interrupt_number(base, dev, 0)` returned would wait forever on a line nothing drives.
+///
+/// Not on x86_64, where no INTx route is known ([`bind_function_interrupt`]).
+#[cfg(not(target_arch = "x86_64"))]
 fn intx_intid(bus_device_function: BusDeviceFunction) -> Option<u32> {
     // config 0x3d; 1=INTA..4=INTD, 0=none. The dtb fixture test holds the swizzle against the
     // machine's own interrupt-map.
@@ -878,7 +937,7 @@ fn intx_intid(bus_device_function: BusDeviceFunction) -> Option<u32> {
         return None;
     }
     Some(pci_configuration_space::intx_interrupt_number(
-        PCI_INTERRUPT_NUMBER_BASE,
+        mmu::PCI_INTERRUPT_NUMBER_BASE,
         bus_device_function.device,
         pin,
     ))
@@ -1104,7 +1163,15 @@ pub(crate) fn find_xhci_device() -> Option<PciXhciDevice> {
             | pci_configuration_space::COMMAND_BUS_MASTER_ENABLE) as u32,
     );
 
-    let (intid, _) = function_interrupt(bus_device_function, &bars, true)?;
+    // A function refused an interrupt stops decoding and mastering, as it was found.
+    let Some((intid, _)) = function_interrupt(bus_device_function, &bars, true) else {
+        cfg_write32(
+            bus_device_function,
+            pci_configuration_space::COMMAND_REGISTER,
+            u32::from(cmd),
+        );
+        return None;
+    };
 
     // The MSI-X table's and pending-bit array's byte ranges in BAR0, whether or not this machine
     // uses MSI-X: a driver that could write the table could enable and aim it, whatever this
@@ -1232,9 +1299,8 @@ pub(crate) fn e1000e_interrupt() -> Option<u32> {
 /// riscv64)), and so does a function without MSI. The interrupt-probe build hands the route to its probe instead.
 ///
 /// Plain MSI even where the function has MSI-X too: the I219 offers MSI alone, so one route serves
-/// both parts and QEMU's 82574L proves the one xenon takes. The vector is taken once per boot and
-/// reprogrammed at each later bring-up, because `alloc_msi_vector` never takes a vector back and
-/// a boot finds the device more than once.
+/// both parts and QEMU's 82574L proves the one xenon takes. Every bring-up programs the function
+/// again, with the vector `alloc_msi_vector` hands the function each time.
 ///
 /// Name: provisional, minted 2026-11-29 (UTC) by lane/1181-e1000e-receives-by-interrupt.
 fn route_e1000e(bus_device_function: BusDeviceFunction) -> Option<u32> {
@@ -1244,10 +1310,8 @@ fn route_e1000e(bus_device_function: BusDeviceFunction) -> Option<u32> {
         return None;
     }
     let mut route = E1000E_ROUTE.lock();
-    if route.is_none() {
-        *route =
-            crate::arch::interrupt_controller::alloc_msi_vector(bus_device_function.requester_id());
-    }
+    *route =
+        crate::arch::interrupt_controller::alloc_msi_vector(bus_device_function.requester_id());
     let (intid, target) = (*route)?;
     program_msi(bus_device_function, target).then_some(intid)
 }
@@ -1635,6 +1699,72 @@ pub(crate) fn initialize_iommu() {
 mod tests {
     #[cfg(target_arch = "x86_64")]
     use super::*;
+
+    /// **The third clip path**: `adopt` refuses a BAR that ends past the direct map, so the
+    /// caller moves it into the kernel's window. Both cases return at the bound's check, before
+    /// anything maps or reads configuration space; the test log shows the two refusal lines.
+    #[cfg(target_arch = "x86_64")]
+    #[test_case]
+    fn a_bar_past_the_direct_map_is_refused() {
+        let nowhere = BusDeviceFunction {
+            bus: 0xff,
+            device: 0x1f,
+            function: 7,
+        };
+        let past = pci_configuration_space::Bar {
+            base_physical_address: mmu::DIRECT_MAP_BYTES,
+            size_bytes: 0x1000,
+            is_64_bit: true,
+        };
+        assert!(
+            !adopt(nowhere, 0, &past),
+            "a BAR wholly past the map was adopted"
+        );
+        let straddling = pci_configuration_space::Bar {
+            base_physical_address: mmu::DIRECT_MAP_BYTES - 0x1000,
+            size_bytes: 0x2000,
+            is_64_bit: true,
+        };
+        assert!(
+            !adopt(nowhere, 0, &straddling),
+            "a BAR across the map's end was adopted"
+        );
+    }
+
+    /// **A spent MSI band refuses the function** rather than binding it to the INTx swizzle,
+    /// which on x86_64 names the PIT's line. Hands [`bind_function_interrupt`] the `None` that
+    /// `alloc_msi_vector` answers once the band of 63 is spent, for a real function that declares
+    /// an INTx pin (the swizzle would answer `Some` for it), and expects no route.
+    #[cfg(target_arch = "x86_64")]
+    #[test_case]
+    fn a_function_left_without_an_msi_vector_is_not_brought_up() {
+        assert!(is_host_bridge_present(), "no ECAM window on this machine");
+        let mut with_a_pin = None;
+        pci_configuration_space::enumerate(
+            ecam_buses(),
+            &mut |b, o| cfg_read32(b, o),
+            &mut |bus_device_function, _, _| {
+                let pin = (cfg_read32(bus_device_function, 0x3c) >> 8) & 0xff;
+                if pin != 0 && with_a_pin.is_none() {
+                    with_a_pin = Some(bus_device_function);
+                }
+            },
+        );
+        // q35's virtio functions declare INTA, so a machine with none cannot tell the old swizzle
+        // from a refusal; that is a failure, not a skip.
+        let bus_device_function =
+            with_a_pin.expect("no function on this machine declares an INTx pin");
+        assert_eq!(
+            bind_function_interrupt(bus_device_function, &[const { None }; 6], false, None),
+            None,
+            "a function with no MSI vector was bound to an interrupt this kernel cannot route"
+        );
+        assert_eq!(
+            bind_function_interrupt(bus_device_function, &[const { None }; 6], true, None),
+            None,
+            "a function with no MSI vector was bound to an interrupt this kernel cannot route"
+        );
+    }
 
     /// The discovered PCIe windows are the machine's own, and on QEMU `virt` they equal the old
     /// `PCI_ECAM_BASE` and `PCI_BAR_BASE` constants. A fresh parse of the live DTB must agree with
