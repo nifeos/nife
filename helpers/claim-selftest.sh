@@ -82,6 +82,29 @@ set -e
     || fail "relative --worktree: git was handed '$(cat "$work/added" 2>/dev/null)', wanted it under $work/caller ($out)"
 rm -f "$work/called" "$work/added"
 
+# --repo-dir cuts the lane from another checkout (a record lane with nife's copy of this script):
+# the fetch and the worktree add run in that checkout, the default worktree root is beside it, and
+# a checkout with no GitHub origin is refused before git runs. The stub git answers the reads the
+# target resolution makes with the real git and records the rest, then fails.
+mkdir -p "$work/rec/record"
+"$real_git" -C "$work/rec/record" init -q
+"$real_git" -C "$work/rec/record" remote add origin git@github.com:acme/record.git
+printf '#!/bin/sh\ncase "$*" in *"remote get-url"*|*"--show-toplevel"*|*git-common-dir*) exec "%s" "$@" ;; esac\necho "git $*" >> "%s/called"\ncase "$*" in *"fetch origin") exit 0 ;; esac\nexit 97\n' \
+    "$real_git" "$work" > "$work/bin/git"
+rm -f "$work/called"
+set +e
+out=$(env -u NIFE_WORKTREES sh "$claim" "maintainer/claim-selftest-rd-$$" --new-work --repo-dir "$work/rec/record" 2>&1)
+set -e
+grep -q "^git -C $work/rec/record worktree add $work/rec/record-worktrees/claim-selftest-rd-$$ " "$work/called" \
+    || fail "--repo-dir: worktree add was not cut in the target beside it ($(cat "$work/called" 2>/dev/null) / $out)"
+grep -q "^git -C $root " "$work/called" && fail "--repo-dir: git ran in this script's own checkout ($(cat "$work/called"))"
+rm -f "$work/called"
+"$real_git" -C "$work/rec/record" remote set-url origin https://example.com/github.com/acme/record.git
+expect "repo-dir without a GitHub origin" 2 "cannot tell the repository" "$branch" --new-work --repo-dir "$work/rec/record"
+expect "repo-dir that is not a checkout" 2 "not a git checkout" "$branch" --new-work --repo-dir "$work/caller"
+[ ! -e "$work/called" ] || fail "--repo-dir refusals reached git ($(cat "$work/called"))"
+printf '#!/bin/sh\necho "git $*" >> "%s/called"\nexit 97\n' "$work" > "$work/bin/git"
+
 # An issue someone holds is refused before git runs. The stub gh answers the three reads
 # helpers/issue_claim.py makes (the issue, assigned to someone; no comments; no pull request) and
 # records anything else, such as a claim comment, which must never be posted here.

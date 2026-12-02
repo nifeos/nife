@@ -76,7 +76,7 @@ repo_root="$(cd "$(dirname "$0")/.." && pwd)"
 usage() {
     cat >&2 <<'EOF'
 usage: script/claim <branch-name> (--debt-paydown | --new-work) [--worktree <dir>] [--title <text>] [--no-claim]
-                    [--issue <N | owner/repo#N>]
+                    [--issue <N | owner/repo#N>] [--repo-dir <checkout>]
 
   <branch-name>     e.g. milestone/238-a-thing or maintainer/some-fix. Checked against the same
                      shape rule script/lint-fleet's check 4 enforces, before anything is created.
@@ -88,6 +88,12 @@ usage: script/claim <branch-name> (--debt-paydown | --new-work) [--worktree <dir
   --title <text>    the draft pull request's title, and the text after "claim: " in the empty
                      commit. Default: the branch name itself; `gh pr edit` renames the pull
                      request later if a better title turns up mid-work.
+  --repo-dir <dir>  the checkout to cut the lane from, when it is not the one this script lives in
+                     (a record lane: `script/claim lane/x --new-work --repo-dir ../record`). Its
+                     worktree root is `<its directory name>-worktrees` beside it, and the draft
+                     opens in the repository its origin names (helpers/queue_conflicts.py
+                     repository), which a non-GitHub origin refuses. Milestone numbers are nife's,
+                     so the open-pull-request check for them runs only for nife's own checkout.
   --debt-paydown    the work repairs, cleans up, fixes a record or brings the tree up to a
                      standard it already has (nifeos/record:notes/debt-paydown.md); the draft gets the
                      debt-paydown label. Exactly one of this or --new-work is required.
@@ -111,6 +117,7 @@ make_claim=yes
 label=""
 kind=""
 issue=""
+repo_dir=""
 
 while [ $# -gt 0 ]; do
     case "$1" in
@@ -126,6 +133,9 @@ while [ $# -gt 0 ]; do
                 *) worktree="$PWD/$2" ;;
             esac
             shift 2 ;;
+        --repo-dir)
+            [ $# -ge 2 ] || { echo "claim: --repo-dir needs a checkout" >&2; exit 2; }
+            repo_dir="$2"; shift 2 ;;
         --title)
             [ $# -ge 2 ] || { echo "claim: --title needs text" >&2; exit 2; }
             title="$2"; shift 2 ;;
@@ -198,6 +208,27 @@ fi
 # before a single file changes on disk.
 nife_check_branch_name_shape "$branch" claim || exit 1
 
+# The checkout the lane is cut from: this script's own unless --repo-dir names another, so a record
+# lane can be claimed with nife's copy of this script. The tools stay nife's; the git, the worktree
+# root and the draft pull request follow the target.
+target="$repo_root"
+target_repo=""
+if [ -n "$repo_dir" ]; then
+    target="$(cd "$repo_dir" 2>/dev/null && git rev-parse --show-toplevel 2>/dev/null)" || {
+        echo "claim: --repo-dir $repo_dir is not a git checkout" >&2
+        exit 2
+    }
+    target_repo="$(unset GH_REPO; python3 "$repo_root/helpers/queue_conflicts.py" repository --repo-dir "$target" 2>/dev/null)" || {
+        echo "claim: --repo-dir $repo_dir has no GitHub origin (or python3 is missing); cannot tell the repository" >&2
+        exit 2
+    }
+    [ "$target" = "$repo_root" ] && target_repo=""
+fi
+# A bare issue number means the target's issue, not the caller's.
+if [ -n "$target_repo" ] && [ -n "$issue_number" ] && [ -z "$issue_repo" ]; then
+    issue_repo="$target_repo"
+fi
+
 # A milestone number already held by an open pull request is refused, before git is touched
 # (2026-10-10 UTC). That day #1901, renumbered from 868 to 870, and #1906, newly cut as 870, took
 # 870 within minutes, and the claim never looked past its own name. Two open lanes on one number
@@ -210,6 +241,7 @@ nife_check_branch_name_shape "$branch" claim || exit 1
 # lane that renumbers by hand is not checked here at all. Offline, `gh` fails and this warns.
 case "$branch" in
 milestone/[0-9]*-*)
+  if [ -z "$target_repo" ]; then
     claim_n="${branch#milestone/}"
     claim_n="$(expr "${claim_n%%-*}" + 0)"
     if open_prs="$(gh pr list --state open --limit 300 --json number,headRefName,title \
@@ -231,6 +263,7 @@ milestone/[0-9]*-*)
     else
         echo "claim: could not list open pull requests, so milestone $claim_n is unchecked against them" >&2
     fi
+  fi
     ;;
 esac
 
@@ -264,9 +297,11 @@ fi
 if [ -z "$worktree" ]; then
     slug="${branch##*/}"
     # Derived, not spelled: the main checkout owns the shared .git, and the root sits beside it.
-    common="$(git -C "$repo_root" rev-parse --path-format=absolute --git-common-dir)"
+    common="$(git -C "$target" rev-parse --path-format=absolute --git-common-dir)"
     main_checkout="$(dirname "$common")"
-    default_root="$(cd "$main_checkout/.." && pwd)/nife-worktrees"
+    lanes_name=nife-worktrees
+    [ -z "$target_repo" ] || lanes_name="$(basename "$main_checkout")-worktrees"
+    default_root="$(cd "$main_checkout/.." && pwd)/$lanes_name"
     worktree="${NIFE_WORKTREES:-$default_root}/$slug"
 fi
 
@@ -275,16 +310,16 @@ if [ -e "$worktree" ]; then
     exit 1
 fi
 
-if git -C "$repo_root" rev-parse --verify --quiet "refs/heads/$branch" >/dev/null 2>&1; then
+if git -C "$target" rev-parse --verify --quiet "refs/heads/$branch" >/dev/null 2>&1; then
     echo "claim: branch '$branch' already exists locally" >&2
     exit 1
 fi
 
 echo "==> fetching origin, so the branch starts from the real tip rather than a stale local main"
-git -C "$repo_root" fetch origin
+git -C "$target" fetch origin
 
 echo "==> creating worktree at $worktree on branch $branch"
-git -C "$repo_root" worktree add "$worktree" -b "$branch" origin/main
+git -C "$target" worktree add "$worktree" -b "$branch" origin/main
 
 # Lanes build without incremental compilation; the main checkout keeps it (2026-10-12 UTC,
 # maintainer/build-output-size). On 2026-10-12 the disk nearly filled with every lane worktree
@@ -315,14 +350,14 @@ fi
 # fleet tooling), provisional), so that a stranger's push asks GitHub nothing. A machine that cuts
 # lanes is a fleet machine, and this is the one command every lane's cut goes through, so the
 # opt-in is set here. It lives in the shared .git's config, which every worktree reads.
-if [ "$(git -C "$repo_root" config --bool nife.fleet 2>/dev/null)" != true ]; then
+if [ -z "$target_repo" ] && [ "$(git -C "$repo_root" config --bool nife.fleet 2>/dev/null)" != true ]; then
     echo "==> opting this clone in to the fleet's pre-push checks (git config nife.fleet true)"
     git -C "$repo_root" config nife.fleet true
 fi
 # The same machine shares one stash stack across every lane, so `git stash` is blocked here for all
 # of them (milestone 118 (CLAUDE.md has a budget)'s budget rule 3; helpers/stash-block.sh). An existing stash leaves it
 # unblocked and is listed, never dropped: it is some lane's work.
-(cd "$repo_root" && helpers/stash-block.sh) || true
+(cd "$target" && "$repo_root/helpers/stash-block.sh") || true
 
 if [ "$make_claim" = no ]; then
     echo "claim: worktree and branch created; --no-claim given, stopping before the §90 claim"
