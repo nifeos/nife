@@ -82,7 +82,12 @@ rev-parse)
 	esac
 	;;
 --exec-path) echo "$d/bin" ;;
-remote) echo "$d/origin" ;;
+remote)
+	case "$*" in
+	"remote get-url origin") echo "${STUB_ORIGIN:-git@github.com:nifeos/nife.git}" ;;
+	*) echo "$d/origin" ;;
+	esac
+	;;
 config) exit 1 ;;
 push) echo "git $*" >>"$d/log" ;;
 ls-remote) printf '%s\trefs/heads/lane/x\n' "${STUB_REMOTE:-aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa}" ;;
@@ -205,6 +210,26 @@ run "draft refused" nonzero "draft" -- "$root/helpers/arm.sh" 42
 state true false "" false
 run "already armed" 0 "already armed" -- "$root/helpers/arm.sh" 42
 run "bad argument" nonzero "usage" -- "$root/helpers/arm.sh" nope
+
+# 8b. The repository is the current checkout's origin, or the one -R names, and every call and the
+# conflict check carry it. A checkout of another repository (nifeos/record) must never read nife's
+# pull request of the same number, which armed it without its conflict check.
+printf '#!/bin/sh\necho "check $*" >>"$STUB_DIR/log"\nenv | grep "^GH_REPO=" >>"$STUB_DIR/log"\nexit 0\n' >"$tmp/check-log"
+chmod +x "$tmp/check-log"
+state false false "" false
+run "origin ssh url" 0 "armed" -- env STUB_ORIGIN=git@github.com:nifeos/record.git ARM_QUEUE_CHECK="$tmp/check-log" "$root/helpers/arm.sh" 42
+check "origin ssh: check told the repository" logged "check --pr 42 --repo nifeos/record"
+check "origin ssh: gh told the repository" logged "GH_REPO=nifeos/record"
+state false false "" false
+run "origin https url" 0 "armed" -- env STUB_ORIGIN=https://github.com/nifeos/record.git ARM_QUEUE_CHECK="$tmp/check-log" "$root/helpers/arm.sh" 42
+check "origin https: check told the repository" logged "check --pr 42 --repo nifeos/record"
+state false false "" false
+run "-R wins over origin" 0 "armed" -- env STUB_ORIGIN=git@github.com:nifeos/nife.git ARM_QUEUE_CHECK="$tmp/check-log" "$root/helpers/arm.sh" -R nifeos/record 42
+check "-R: check told the repository" logged "check --pr 42 --repo nifeos/record"
+state false false "" false
+run "origin that is not GitHub is refused" nonzero "Pass -R" -- env STUB_ORIGIN=/srv/git/x.git ARM_QUEUE_CHECK="$tmp/check-log" "$root/helpers/arm.sh" 42
+check "no repository: merge never called" sh -c "! grep -qs 'pr merge' '$tmp/log'"
+run "bad -R" nonzero "owner>/<repo" -- "$root/helpers/arm.sh" 42 -R nonsense
 
 # 9. The holds are one definition: the drain sources hold-labels.sh and the jq list agrees.
 check "merge-drain sources the hold labels" grep -q 'hold-labels.sh' "$root/helpers/merge-drain.sh"

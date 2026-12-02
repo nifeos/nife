@@ -386,3 +386,13 @@ week,crate,breaking,additions,commits,commits_crossing
 2026W47,supervision_contract,0,0,3,3
 2026W48,file_system_contract,217,0,0,0
 2026W48,moho_abi,158,0,0,0
+2026W49,boot_slot,0,0,1,1
+2026W49,capability_plan,0,0,2,2
+2026W49,capability_witness_contract,1,0,3,3
+2026W49,current_cpu_contract,0,0,3,3
+2026W49,hot_swap_contract,0,0,3,3
+2026W49,installed_programs,0,0,1,1
+2026W49,machine_statistics_contract,0,0,3,3
+2026W49,measured_boot,0,0,1,1
+2026W49,std_runtime_contract,0,0,3,3
+2026W49,supervision_contract,0,0,3,3

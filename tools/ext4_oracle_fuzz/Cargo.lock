@@ -39,6 +39,7 @@ dependencies = [
  "ext4_server",
  "file_system_contract",
  "rsext4",
+ "rsext4_volume",
  "write_log_damage",
 ]
 
@@ -158,6 +159,15 @@ version = "0.0.0"
 source = "git+https://github.com/partsfoundry/rsext4?rev=2d5572a3b827c6445d685303902e14577f35e5be#2d5572a3b827c6445d685303902e14577f35e5be"
 dependencies = [
  "libfuzzer-sys",
+ "rsext4",
+]
+
+[[package]]
+name = "rsext4_volume"
+version = "0.0.0"
+dependencies = [
+ "ext4_server",
+ "file_system_contract",
  "rsext4",
 ]
 
