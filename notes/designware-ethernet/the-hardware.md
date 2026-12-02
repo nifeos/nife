@@ -66,9 +66,12 @@ The sequence in `motorcomm_physical_layer_device.rs` is OpenBSD's `ytphy_yt8521_
 `ytphy_yt8521_update` (`sys/dev/mii/ytphy.c`, revision 1.6 of 2024-03-12, commit `9d7a05f92003`).
 It sets the RGMII delays, the receive pad drive strengths, the clock output, and the transmit clock
 inversion chosen per negotiated speed. Two registers, `MOTORCOMM_EXTENDED_SLEEP_CONTROL_1_REGISTER` and `MOTORCOMM_EXTENDED_CLOCK_GATING_REGISTER`, keep OpenBSD's names (`EXT_SLEEP_CTRL`, `EXT_CLK_GATE`) as aliases, which FreeBSD's `mcommphy.c`
-also names. The bits this driver clears in them come from Linux's `drivers/net/phy/motorcomm.c`,
-read as facts about the part and not as code, and each constant's comment says why the driver
-writes it.
+also names. The receive clock enable the driver clears in the clock gating register is bit 12,
+which NetBSD's `sys/dev/mii/mcommphy.c` (revision 1.6) names `YT8521_RX_CLK_EN`. The sleep switch
+it clears in sleep control 1 is bit 15, which no BSD driver and no public Motorcomm document names:
+OpenBSD, NetBSD and FreeBSD each name only bit 14 of that register, the PLL-on-in-sleep bit, so
+bit 15 stays as the driver has it, unsettled until a public datasheet names it. Each constant's
+comment says why the driver writes it.
 
 ## The receive tail pointer, and the slot that is never the device's
 
