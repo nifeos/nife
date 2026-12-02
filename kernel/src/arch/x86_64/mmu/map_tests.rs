@@ -307,7 +307,7 @@ fn a_loader_module_past_the_direct_map_is_dropped() {
 }
 
 /// **A screen the boot map cannot reach is left out**, so the console never writes through an
-/// address nothing maps. `attach_screen` returns no screen exactly when this refuses. A screen
+/// address nothing maps. `attach_screen` returns no screen when this refuses. A screen
 /// ending on the boot map's 4 GiB is kept; one past it, one straddling it and one whose span wraps
 /// are refused.
 #[test_case]

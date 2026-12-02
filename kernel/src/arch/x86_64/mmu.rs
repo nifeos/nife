@@ -20,6 +20,8 @@
 //! - A device register window the boot cannot reach stops the boot: an IOMMU unit's past 2 TiB
 //!   panics in `map_everything`, naming it, and a PCI configuration window or an APIC above 4 GiB
 //!   faults earlier, under the boot map.
+//! - A screen whose aperture ends above 4 GiB is left out, since the boot map stops there; such a
+//!   machine boots with the serial console alone, and one with no serial port boots dark.
 
 use core::sync::atomic::{AtomicBool, AtomicU8, AtomicU64, AtomicUsize, Ordering};
 
