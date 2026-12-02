@@ -17,6 +17,13 @@
 //! - `CR4.PCIDE` is off, so [`flush_asid`] flushes everything; turning it on needs `INVPCID` first.
 //! - The cacheable fill follows the firmware map only while it is contiguous.
 //! - An aperture firmware also reports as usable RAM panics, naming both ranges, on purpose.
+//! - The direct map reaches 2 TiB ([`DIRECT_MAP_BYTES`]). RAM past it goes unused, with a line at
+//!   boot saying so.
+//! - Any other claim past 2 TiB panics in `map_everything`; the initial ramdisk is one. RAM and
+//!   firmware reservations are clipped; a PCI BAR and the TCO registers are refused where they
+//!   map.
+//! - Without `RDRAND`, the direct map's place is drawn from the time-stamp counter alone, which
+//!   is weak; the boot says so.
 
 use core::sync::atomic::{AtomicBool, AtomicU8, AtomicU64, AtomicUsize, Ordering};
 
