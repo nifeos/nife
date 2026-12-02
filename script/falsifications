@@ -225,11 +225,12 @@
 #   eight minutes on every pull request that touches `kernel/`. So a kernel-test falsification is
 #   replayed by a full `--sweep` and by nothing else. Between sweeps `--compile-since` compiles one in
 #   the merge queue when the diff touches its patch or a file it rewrites, so the record that stops
-#   building stops the queue and the record that stops going red still waits for Monday.
+#   building stops the queue and the record that stops going red still waits for the sweep.
 # - **What `--compile-since` costs.** Each leg is a `cargo check` of what the patch dirtied. All 141
-#   records the checks reach, 279 legs, took 878 s in one process pinned to four cores
-#   (2026-12-02 UTC): about 24 s for the first leg and 3 s for each after it. Of the 200 merges before
-#   that date 38 reached a record, 59 at most, so the one job in verify.yml is not sharded.
+#   records the checks reached on 2026-12-02 (UTC), 279 legs, took 878 s in one process pinned to four
+#   cores of a local host, not a hosted runner. Cold, the first leg on each target took 19 to 24 s and
+#   every later one about 3 s. Of the 200 merges before that date 38 reached a record, 59 at most, so
+#   the one job in verify.yml is not sharded; a diff that touches every record has no headroom there.
 # - **What `--compile-since` does not see.** It is `cargo check`, so a defect that only code
 #   generation, linking or an image build reports passes. It looks at the files a patch rewrites, so a
 #   diff that renames something the patch's added lines call, and touches none of those files, is not
@@ -237,7 +238,10 @@
 #   it checks, which today are the three that patch `patches/std-nife` and the one that patches
 #   `pinned_tls_exerciser`: the first three want `cargo xtask std-exerciser`, 3 min 58 s for one
 #   record on an 80-core host (2026-12-02 UTC), where a `cargo check` there takes seconds. Nor is it
-#   run for a dependency bump in `Cargo.lock`, which no patch rewrites.
+#   run for a bump in `Cargo.lock` or `rust-toolchain.toml`, which no patch rewrites. Its features are
+#   one build's: the kernel with `system_tests` on, so code under `not(feature = "system_tests")` and
+#   the shipped boot path compile in no leg, and a file counts as reached when its package is, though
+#   that package may build for one target alone (`jh7110_watchdog`) or hold only `cfg(test)` code.
 # - **A kernel record is swept on the architectures its patch names** (milestone 323 (the falsification record is incomplete in five ways)).
 #   `Architecture:` in the patch head (default `aarch64`) picks the legs, and takes a comma list
 #   (`Architecture: aarch64, riscv64, x86_64`): each leg is its own boot and each must come back red,
@@ -2252,10 +2256,10 @@ def sweep(hs, only=None, empty_is_clean=False, attested=False):
 
 
 # **Compiling a booting record without booting it** (provisional). A kernel-test or swish-check
-# record is replayed weekly, and `git apply --check` is all a pull request asks of it, so a patch
-# whose added lines stopped compiling stayed `replayable` until the next sweep. `cargo check` of the
-# two test images and the programs they load, for each leg the record names, is that missing
-# question, at seconds a record. The target is the one `xtask` builds the leg for.
+# record boots only in the weekly sweep, and `git apply --check` is all a pull request asks of it.
+# `cargo check` of the two test images and the programs they load, for each leg the record names,
+# asks whether the patched tree still compiles, at seconds a record. The target is the one `xtask`
+# builds the leg for.
 CHECK_TARGETS = {"aarch64": "aarch64-unknown-none-softfloat",
                  "riscv64": "riscv64imac-unknown-none-elf",
                  "x86_64": "x86_64-unknown-none"}
@@ -2311,7 +2315,7 @@ def compile_patched(todo):
               "it applies and reverts patches:\n%s" % d)
         return 2
     began = time.monotonic()
-    failed, unseen = [], []
+    failed, unseen, late = [], [], []
     for t in todo:
         patch = os.path.join(root, t.patch)
         outside = unchecked_files(patched_files(t.patch))
@@ -2340,18 +2344,21 @@ def compile_patched(todo):
                         break
                 print("    %s on %s (%.1f s)" % (verdict, arch, time.monotonic() - began_leg), flush=True)
                 if verdict != "compiles":
-                    failed.append(t)
+                    (late if verdict == "NO VERDICT" else failed).append(t)
                     break
         finally:
             rev = subprocess.run(["git", "-C", root, "apply", "-R", patch], capture_output=True, text=True)
         if rev.returncode != 0:
             print("    COULD NOT REVERT %s; your tree is modified\n    %s" % (t.patch, rev.stderr.strip()))
             return 3
-    print("\n%d record(s) compiled under their patch, %d failed, %d not compiled here (%.0f s)"
-          % (len(todo) - len(unseen) - len(failed), len(failed), len(unseen), time.monotonic() - began))
+    print("\n%d record(s) compiled under their patch, %d failed, %d without a verdict, %d not compiled here (%.0f s)"
+          % (len(todo) - len(unseen) - len(failed) - len(late), len(failed), len(late), len(unseen),
+             time.monotonic() - began))
     for t in failed:
         print("  stale     %s::%s  (%s): re-cut the patch and replay it" % (t.package, t.name, t.patch))
-    return 1 if failed else 0
+    for t in late:
+        print("  no verdict %s::%s  (%s): a check ran past %d s" % (t.package, t.name, t.patch, LIMIT_KANI))
+    return 1 if failed or late else 0
 
 
 def affected_packages(base, hs):

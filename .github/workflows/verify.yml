@@ -312,8 +312,7 @@ jobs:
         id: compile-plan
         if: >-
           steps.scope.outputs.base != '' &&
-          github.event_name != 'push' &&
-          (github.event_name == 'merge_group' || needs.gate.outputs.heavy != 'false')
+          (github.event_name != 'pull_request' || needs.gate.outputs.heavy != 'false')
         run: |
           plan="$(script/falsifications --plan-compile-since "${{ steps.scope.outputs.base }}")"
           echo "$plan"
@@ -688,8 +687,7 @@ jobs:
           esac
 
   # **A booting falsification is compiled before it is replayed** (provisional). A kernel-test or
-  # swish-check record boots only in the weekly sweep, so one whose patch stopped compiling stayed
-  # `replayable` until then. This compiles, under its patch and for each leg it names, every such
+  # swish-check record boots only in the weekly sweep. This compiles, under its patch and for each leg it names, every such
   # record whose patch or a file that patch rewrites is in the diff, and starts no runner when there
   # is none. It costs the queue and not the pull request, like the proofs. The measured cost, and
   # what `cargo check` cannot see, are in script/falsifications.
@@ -821,12 +819,16 @@ jobs:
           count='${{ needs.scope.outputs.compile-count }}'
           echo "compile-falsifications: $compiled (planned: ${count:-none})"
           case "$compiled" in
-            success) echo "==> every booting falsification this change touches still compiles" ;;
+            success) echo "==> every booting falsification this change touches and the check reaches still compiles" ;;
             skipped)
               # Skipped is green only when the scope job planned none.
               if [ -n "$count" ] && [ "$count" != "0" ]; then
                 echo "==> the compile job was skipped although the plan named $count record(s)" >&2; exit 1
               fi
-              echo "==> this change touches no booting falsification" ;;
+              if [ -z "$count" ]; then
+                echo "==> no plan was made: the compile is not asked of this event" ;
+              else
+                echo "==> this change touches no booting falsification"
+              fi ;;
             *)       echo "==> compile-falsifications reported '$compiled': its log names the record" >&2; exit 1 ;;
           esac
