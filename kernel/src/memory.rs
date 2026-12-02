@@ -1133,6 +1133,9 @@ static BOOT_FILE_SIZE: AtomicUsize = AtomicUsize::new(0);
 
 use core::sync::atomic::AtomicUsize;
 
+// Locks that guard struct fields in this file:
+//     R    `RAM`
+
 /// The RAM map, kept so the MMU can map it.
 ///
 /// One lock for the whole map: it is a constant computed at boot, written once while
@@ -1140,8 +1143,8 @@ use core::sync::atomic::AtomicUsize;
 /// heap.
 #[derive(Clone, Copy)]
 struct RamMap {
-    regions: [(u64, u64); MAXIMUM_REGIONS],
-    count: usize,
+    regions: [(u64, u64); MAXIMUM_REGIONS], // [R]
+    count: usize,                           // [R]
 }
 
 static RAM: InterruptSafeMutualExclusionLock<RamMap> = InterruptSafeMutualExclusionLock::new(

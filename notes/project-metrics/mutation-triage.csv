@@ -562,7 +562,7 @@ paging,,replace <impl PageFormat for Sv39Mae>::is_present -> bool with false,kil
 paging,,replace <impl PageFormat for Sv39Mae>::is_present -> bool with true,killed,"killed by a_pointer_carries_no_memory_type, which now holds Sv39Mae's pointer entry to Sv39's and checks presence",,,
 paging,,replace <impl PageFormat for Sv39Mae>::table_entry -> u64 with 0,killed,"killed by a_pointer_carries_no_memory_type, which now holds Sv39Mae's pointer entry to Sv39's and checks presence",,,
 paging,,replace <impl PageFormat for Sv39Mae>::table_entry -> u64 with 1,killed,"killed by a_pointer_carries_no_memory_type, which now holds Sv39Mae's pointer entry to Sv39's and checks presence",,,
-paging,Sv39Mae::memory_type_of,replace Sv39Mae::memory_type_of -> u64 with 0,killed,"killed by memory_and_devices_carry_linuxs_memory_types, which now reads the type back through memory_type_of",,,
+paging,Sv39Mae::memory_type_of,replace Sv39Mae::memory_type_of -> u64 with 0,killed,"killed by memory_and_devices_carry_the_specified_memory_types, which now reads the type back through memory_type_of",,,
 screen_console,,replace * with +,killed,killed by the_grid_holds_150_rows_at_the_widest_scale_one_screen,,,
 screen_console,Aperture::checked,replace * with +,killed,"killed by an_aperture_survives_the_trip_through_two_words, whose stride refusal now sets a scale so the stride check is what refuses",,,
 screen_console,Aperture::checked,replace * with /,killed,"killed by an_aperture_survives_the_trip_through_two_words, whose stride refusal now sets a scale so the stride check is what refuses",,,

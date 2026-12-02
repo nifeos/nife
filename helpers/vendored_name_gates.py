@@ -219,6 +219,8 @@ UNIT_STD = {
     'subsec_millis', 'subsec_micros', 'subsec_nanos',
     'from_secs', 'from_millis', 'from_micros', 'from_nanos', 'from_secs_f32', 'from_secs_f64',
     'checked_as_nanos', 'abs_diff_secs',
+    # std::os::unix::fs::MetadataExt
+    'atime_nsec', 'ctime_nsec', 'mtime_nsec',
     # smoltcp's time types
     'total_millis', 'total_micros',
 }
@@ -236,7 +238,7 @@ UNIT_KEPT = {
         ({'sec', 'nsec'}, 'a field of btrfs_disk::items::Timespec, an external crate'),
     'tools/ext4_oracle/src/main.rs':
         ({'sec', 'nsec'}, 'a field of rsext4::Ext4Timestamp, an external crate'),
-    'tools/ext4_oracle/src/volume.rs':
+    'crates/rsext4_volume/src/lib.rs':
         ({'sec'}, 'a field of rsext4::Ext4Timestamp, an external crate'),
     'kernel/src/drivers/gicv3.rs': ({'GICD_CTLR_ARE_NS'}, 'the Arm GICv3 bit name; NS is Non-secure'),
     'components/src/clock.rs': ({'offset_nanos'}, _OVERLAY),

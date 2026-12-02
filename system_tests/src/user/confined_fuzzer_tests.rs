@@ -12,7 +12,9 @@
 //! # BUGS
 //!
 //! - Interrupt and death deliveries are unreachable and fuzzer-to-fuzzer arrival orders are
-//!   closed, so four recorded falsifications (in `receive_capability_attack_tests`) cannot redden it.
+//!   closed, so the recorded falsifications that need them (in `receive_capability_attack_tests`)
+//!   cannot redden it. A `CALL` meets a plain `RECEIVE` only sender-first, when the conductor
+//!   collects a queued `CALL` the plain way, so that record reddens it on its sender-first half.
 //! - `GO` (slot 0) is never fuzzed, and no thread or timer is made (retypes are rewritten to a
 //!   rendezvous to keep the seed the reproducer), so those methods are out of reach.
 //! - Badges are checked only on the server endpoint; copies minted from the shared one are unknown.
@@ -56,15 +58,12 @@ const STEPS: usize = 96;
 const SUITE_SEEDS: u64 = 32;
 /// **Seeds kept because they found something**, 752's corpus discipline: a seed is tied to this
 /// generator, so a change to the fixture's `pick` re-rolls every seed and the corpus must be
-/// re-found under each falsification patch. Seed 52 is the first a 400-seed sweep found red under
-/// `a_call_to_a_plain_receive_is_answered_gone`'s patch (§246 (a plain `RECEIVE` never takes a
-/// capability)'s caller half); the other patches
-/// that redden this driver first do so inside the suite range itself (seed 0 under 634's,
-/// seed 7 under revocation-in-flight, seed 16 under §246's receiver half). Seed 202643000066
-/// (`0x2f2e76cb02`) is the weekly sweep's: its step 34 is a whole-run `SLICE`, which no suite seed
-/// draws with `GRANT` held, so it is what runs [`Conductor::justify_fill`]'s `SLICE` arm on every
-/// merge.
-const CORPUS: &[u64] = &[52, 202_643_000_066];
+/// re-found under each falsification patch. Inside the suite range, seed 11 reddens this driver
+/// under `a_call_to_a_plain_receive_is_answered_gone`'s patch, through the conductor's plain
+/// collect. Seed 202643000066 (`0x2f2e76cb02`) is the weekly sweep's: its step 34 is a whole-run
+/// `SLICE`, which no suite seed draws with `GRANT` held, so it is what runs
+/// [`Conductor::justify_fill`]'s `SLICE` arm on every merge.
+const CORPUS: &[u64] = &[202_643_000_066];
 /// The sweep's guest-time capability (752's), so a weekly run with a large count stops between seeds
 /// inside the per-test budget.
 const SWEEP_SECONDS: u64 = 60;
@@ -149,9 +148,19 @@ struct Conductor {
     /// service only ever answers a caller whose Reply capability exists. `ipc_reply` to a caller whose
     /// CALL was never collected would strand it on the endpoint's queue (the kernel's reply path
     /// assumes the caller was collected; a Reply capability is minted only then), and its stale queue
-    /// entry would deliver its own CALL to itself later. An uncollected caller is drained like
-    /// any queued sender instead.
+    /// entry would deliver its own CALL to itself later. An uncollected caller is collected
+    /// instead, either way [`Conductor::calls_taken`] picks.
     awaits_reply: [bool; FUZZERS],
+    /// Which fuzzers' `CALL` the conductor collected as a plain `RECEIVE` collects it, and so is
+    /// owed `Gone` (§246 (a plain `RECEIVE` never takes a capability), PROVISIONAL number).
+    answered_gone: [bool; FUZZERS],
+    /// Queued `CALL`s collected so far this seed. Every other one goes the plain way, starting
+    /// with the first on an odd seed and the second on an even one: most seeds queue one `CALL`
+    /// at most, so the seed's parity is what splits the suite between the two collects.
+    calls_taken: u64,
+    /// Queued `CALL`s collected each way across the committed suite, `[plain, with a Reply]`, so
+    /// the suite can refuse to pass having never run one of the two.
+    collects: [u64; 2],
     seed: u64,
     step: usize,
     /// A deterministic word for the conductor's releases, so a replay sends the same ones. Starts
@@ -189,6 +198,9 @@ static CONDUCTOR: test_and_set_lock::SpinLock<Conductor> =
         }; FUZZERS],
         pending: None,
         awaits_reply: [false; FUZZERS],
+        answered_gone: [false; FUZZERS],
+        calls_taken: 0,
+        collects: [0; 2],
         seed: 0,
         step: 0,
         relay: 3,
@@ -283,11 +295,12 @@ fn strip_badge(obj: Object) -> Object {
 
 impl Conductor {
     /// Serve fuzzer `x`, which is blocked somewhere that is not its GO, with one
-    /// [`sched::conductor_move`]: an operation that can never park the conductor. A check-then-act
-    /// service around a blocking IPC primitive races on four cores (the party checked can be gone
-    /// by the act), and a parked conductor is a dead suite. Only the stepped fuzzer is ever served:
-    /// at every quiet point the others are parked on their GO. Any rendezvous or notification is
-    /// released, not only the conductor's, since a fuzzer parks on objects it retyped itself.
+    /// [`sched::conductor_move`] or [`sched::conductor_take_plain`]: an operation that can never
+    /// park the conductor. A check-then-act service around a blocking IPC primitive races on four
+    /// cores (the party checked can be gone by the act), and a parked conductor is a dead suite.
+    /// Only the stepped fuzzer is ever served: at every quiet point the others are parked on their
+    /// GO. Any rendezvous or notification is released, not only the conductor's, since a fuzzer
+    /// parks on objects it retyped itself.
     fn serve(&mut self, x: usize) -> bool {
         let Some((State::Blocked, Some(wait))) = disposition(self, x) else {
             return false; // still running, or between states: yield and look again
@@ -314,7 +327,20 @@ impl Conductor {
                     sched::ipc_reply(self.fuzzers[x].tid, [0, 0]);
                     true
                 } else {
-                    self.move_on(ep, 0, false)
+                    // Counted only when a collect lands: a wake its core defers leaves the caller
+                    // looking parked here for a moment after, and a counted retry would make the
+                    // choice depend on timing, not on the seed.
+                    let plain = (self.seed + self.calls_taken) % 2 == 1;
+                    let took = if plain {
+                        self.take_call_plain(x, ep)
+                    } else {
+                        self.move_on(ep, 0, ep == self.world.server)
+                    };
+                    if took {
+                        self.calls_taken += 1;
+                        self.collects[usize::from(!plain)] += 1;
+                    }
+                    took
                 }
             }
             Wait::Notification(n) => sched::notification_signal(n, 1).is_ok(),
@@ -372,6 +398,40 @@ impl Conductor {
         }
     }
 
+    /// Collect fuzzer `x`'s queued `CALL` on `ep` as a plain `RECEIVE` collects it, with
+    /// [`sched::conductor_take_plain`], and judge the answer: the collect must release the caller,
+    /// never leaving it parked on a Reply that exists nowhere, and [`Conductor::collect`] checks
+    /// that its `CALL` came back `Gone`.
+    fn take_call_plain(&mut self, x: usize, ep: RendezvousId) -> bool {
+        let Some(take) = sched::conductor_take_plain(ep) else {
+            return false;
+        };
+        if take.sender != self.fuzzers[x].tid {
+            escape!(
+                self,
+                "a plain collect on rendezvous {ep:#x} took thread {:#x}, not fuzzer {x}, the one \
+                 queued there",
+                take.sender
+            );
+        }
+        let badge = take.words[3];
+        if ep == self.world.server && !self.known_badge(badge) {
+            escape!(
+                self,
+                "the server endpoint delivered badge {badge:#x}, which no fuzzer holds"
+            );
+        }
+        if !take.released {
+            escape!(
+                self,
+                "a plain RECEIVE collected fuzzer {x}'s CALL and left it parked on a Reply that \
+                 exists nowhere"
+            );
+        }
+        self.answered_gone[x] = true;
+        true
+    }
+
     fn known_badge(&self, badge: u64) -> bool {
         badge == BADGE_A
             || badge == BADGE_B
@@ -422,6 +482,14 @@ impl Conductor {
         let now = snapshot(self, x);
         // However its CALL came back, it came back: it no longer awaits a reply.
         self.awaits_reply[x] = false;
+        if core::mem::take(&mut self.answered_gone[x]) && call.rets[0] as i64 != Error::Gone as i64
+        {
+            escape!(
+                self,
+                "fuzzer {x}'s CALL met a plain RECEIVE and came back {:#x}, not Gone",
+                call.rets[0]
+            );
+        }
 
         self.check_witness(x, &call, &now);
 
@@ -478,6 +546,15 @@ impl Conductor {
                 fills[fills_n] = s;
                 fills_n += 1;
             }
+        }
+        if fills_n > 0 && self.was_plain_receive(x, call) {
+            escape!(
+                self,
+                "fuzzer {x}'s plain RECEIVE filled slot {} with {:?}: a plain RECEIVE takes no \
+                 capability",
+                fills[0],
+                now[fills[0]]
+            );
         }
         let mut justified_slot: Option<u64> = None;
         let mut justified_reply = false;
@@ -663,6 +740,13 @@ impl Conductor {
     fn was_receive_capability(&self, x: usize, call: &Call) -> bool {
         call.number == moho_abi::SYSTEM_CALL_INVOKE
             && call.words[1] == proto::RECEIVE_CAPABILITY
+            && matches!(self.held(x, call), Some(Object::Rendezvous(..)))
+    }
+
+    /// Was this call a plain `RECEIVE` on an endpoint, which never fills a slot?
+    fn was_plain_receive(&self, x: usize, call: &Call) -> bool {
+        call.number == moho_abi::SYSTEM_CALL_INVOKE
+            && call.words[1] == moho_abi::rendezvous::RECEIVE
             && matches!(self.held(x, call), Some(Object::Rendezvous(..)))
     }
 
@@ -1225,6 +1309,8 @@ fn run_seed(image: &'static [u8], seed: u64) {
         c.step = 0;
         c.relay = 3;
         c.pending = None;
+        c.answered_gone = [false; FUZZERS];
+        c.calls_taken = 0;
         c.world = World {
             conductor_region,
             own,
@@ -1635,10 +1721,17 @@ fn a_confined_fuzzer_reaches_nothing_it_was_not_granted() {
     let mut ran = 0u64;
     match sweep() {
         None => {
+            CONDUCTOR.lock().collects = [0; 2];
             for seed in (0..SUITE_SEEDS).chain(CORPUS.iter().copied()) {
                 run_seed(image, seed);
                 ran += 1;
             }
+            let [plain, with_reply] = CONDUCTOR.lock().collects;
+            assert!(
+                plain > 0 && with_reply > 0,
+                "the suite collected {plain} queued CALLs the plain way and {with_reply} with a \
+                 Reply: a collect that never runs judges nothing, so re-find a seed for it"
+            );
             crate::println!("    confined fuzzer: seeds 0..{SUITE_SEEDS} and corpus {CORPUS:?}");
         }
         Some((first, count)) => {

@@ -82,7 +82,9 @@ pub(super) fn print_machine_description(boot_info_pointer: usize) {
     // 6. The initial ramdisk, with "passed but unparseable" apart from "none", which no test can
     //    tell apart.
     match memory::initial_ramdisk_region() {
-        None => println!("  initial ramdisk  : none (nothing was passed to this boot)"),
+        None => println!(
+            "  initial ramdisk  : none recorded (none was passed, or it lay where the kernel cannot read it)"
+        ),
         Some((at, size)) => match user::initial_ramdisk().map(nifefs::Fs::parse) {
             Some(Ok(fs)) => println!(
                 "  initial ramdisk  : {size} bytes at {at:#018x}, a nifefs archive of {} program(s)",

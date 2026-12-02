@@ -93,11 +93,6 @@ dependencies = [
 ]
 
 [[package]]
-name = "block_roster_contract"
-version = "0.1.0-pre.3"
-source = "git+https://github.com/partsfoundry/block_roster_contract?rev=f0c199acc9cf2ca9e01c9350d3124aecf7994654#f0c199acc9cf2ca9e01c9350d3124aecf7994654"
-
-[[package]]
 name = "boot_information_contract"
 version = "0.1.0"
 
@@ -214,7 +209,6 @@ checksum = "0c9ea0ac24bc397ab3c98583a3c9ba74fa56b09a4449bbe172b9b1ddb016027a"
 name = "components"
 version = "0.1.0"
 dependencies = [
- "block_roster_contract",
  "boot_ladder",
  "boot_slot",
  "byte_sink_contract",
@@ -236,7 +230,6 @@ dependencies = [
  "driver_process_contract",
  "e1000e_ethernet",
  "entropy_contract",
- "environment_contract",
  "extensible_host_controller_interface",
  "file_allocation_table",
  "file_system_contract",
@@ -291,7 +284,7 @@ dependencies = [
  "timetable_store",
  "tock-registers",
  "top",
- "universal_serial_bus",
+ "universal_serial_bus_host",
  "uptime",
  "user_mode_runtime",
  "uuid",
@@ -431,8 +424,8 @@ source = "git+https://github.com/partsfoundry/designware_mobile_storage?rev=f52f
 
 [[package]]
 name = "device_tree_blob"
-version = "0.1.0"
-source = "git+https://github.com/partsfoundry/device_tree_blob?rev=1998af7762d1958f3bac80764f00b21d39e27a59#1998af7762d1958f3bac80764f00b21d39e27a59"
+version = "0.1.0-pre.1"
+source = "git+https://github.com/partsfoundry/device_tree_blob?rev=3b07534e6ad806f769e9a69b7938d7f2f287cda2#3b07534e6ad806f769e9a69b7938d7f2f287cda2"
 
 [[package]]
 name = "device_tree_patch"
@@ -521,11 +514,6 @@ dependencies = [
 name = "entropy_contract"
 version = "0.1.0-pre.1"
 source = "git+https://github.com/partsfoundry/entropy_contract?rev=5150f14f781160debacd33310a6941f8829d958c#5150f14f781160debacd33310a6941f8829d958c"
-
-[[package]]
-name = "environment_contract"
-version = "0.1.0"
-source = "git+https://github.com/partsfoundry/environment_contract?rev=4778d5937460ef1e43e39113721422dd573a3306#4778d5937460ef1e43e39113721422dd573a3306"
 
 [[package]]
 name = "equivalent"
@@ -809,8 +797,8 @@ source = "git+https://github.com/partsfoundry/interfaces_note?rev=62570094367baa
 
 [[package]]
 name = "intrusive_queue"
-version = "0.1.0"
-source = "git+https://github.com/partsfoundry/intrusive_queue?rev=10d1fa2893c1cab6db3901f79a1ab2bc0029170b#10d1fa2893c1cab6db3901f79a1ab2bc0029170b"
+version = "0.1.0-pre.1"
+source = "git+https://github.com/partsfoundry/intrusive_queue?rev=6a844ebe36803bd2d1a7d6d705574e9ecee4a9db#6a844ebe36803bd2d1a7d6d705574e9ecee4a9db"
 
 [[package]]
 name = "jh7110_clock_and_reset"
@@ -831,8 +819,8 @@ dependencies = [
 
 [[package]]
 name = "jh7110_entropy"
-version = "0.3.0-pre.2"
-source = "git+https://github.com/partsfoundry/jh7110_entropy?rev=eac91efd0381cc4cd7556a53e512bcfb2eeaaf17#eac91efd0381cc4cd7556a53e512bcfb2eeaaf17"
+version = "0.3.0-pre.3"
+source = "git+https://github.com/partsfoundry/jh7110_entropy?rev=af8cd170b8687ec852da4a4a2c4f26941ea4912b#af8cd170b8687ec852da4a4a2c4f26941ea4912b"
 
 [[package]]
 name = "jh7110_pci_express"
@@ -892,7 +880,6 @@ version = "0.1.0"
 dependencies = [
  "address_space_identifier",
  "base_digest_contract",
- "block_roster_contract",
  "boot_information_contract",
  "boot_ladder",
  "boot_slot",
@@ -912,7 +899,6 @@ dependencies = [
  "driver_process_contract",
  "e1000e_ethernet",
  "entropy_contract",
- "environment_contract",
  "extensible_host_controller_interface",
  "file_system_contract",
  "file_system_fixture",
@@ -1120,7 +1106,7 @@ dependencies = [
 [[package]]
 name = "moho_abi"
 version = "0.1.0-pre.1"
-source = "git+https://github.com/nifeos/moho_abi?rev=44998efbfbc189fc563196a497d6d974260a2f9a#44998efbfbc189fc563196a497d6d974260a2f9a"
+source = "git+https://github.com/nifeos/moho_abi?rev=141fe265905bda91217169353f8e3249dffef609#141fe265905bda91217169353f8e3249dffef609"
 
 [[package]]
 name = "moho_partition_types"
@@ -1529,7 +1515,7 @@ dependencies = [
 [[package]]
 name = "static_elf"
 version = "0.1.0"
-source = "git+https://github.com/partsfoundry/static_elf?rev=3a5d560a529ed1e813c7b3c5c20a0a83ccde1695#3a5d560a529ed1e813c7b3c5c20a0a83ccde1695"
+source = "git+https://github.com/partsfoundry/static_elf?rev=3b31044315460d94b91a9796472a7bba31fd1829#3b31044315460d94b91a9796472a7bba31fd1829"
 
 [[package]]
 name = "std_runtime_contract"
@@ -1574,11 +1560,11 @@ version = "0.1.0"
 dependencies = [
  "byte_glob",
  "documentation",
- "environment_contract",
  "file_system_contract",
  "grant_contract",
  "grant_plan",
  "installed_programs",
+ "moho_abi",
  "program_table",
  "std_runtime_contract",
 ]
@@ -1670,7 +1656,6 @@ dependencies = [
 name = "system_tests"
 version = "0.1.0"
 dependencies = [
- "block_roster_contract",
  "byte_sink_contract",
  "byte_sink_fixture",
  "c_program_fixture",
@@ -1687,7 +1672,6 @@ dependencies = [
  "domain_name_system",
  "e1000e_ethernet",
  "entropy_contract",
- "environment_contract",
  "file_system_contract",
  "file_system_fixture",
  "grant_contract",
@@ -1967,9 +1951,9 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "e6e4313cd5fcd3dad5cafa179702e2b244f760991f45397d14d4ebf38247da75"
 
 [[package]]
-name = "universal_serial_bus"
-version = "0.1.0"
-source = "git+https://github.com/partsfoundry/universal_serial_bus?rev=0fbceff0ce9577cf8beb0b82b0f34360a86a5216#0fbceff0ce9577cf8beb0b82b0f34360a86a5216"
+name = "universal_serial_bus_host"
+version = "0.1.0-pre.1"
+source = "git+https://github.com/partsfoundry/universal_serial_bus_host?rev=5ee8dd30a2643d1b91211d933d162006a6d36f9b#5ee8dd30a2643d1b91211d933d162006a6d36f9b"
 
 [[package]]
 name = "uptime"

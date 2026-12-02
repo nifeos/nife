@@ -286,7 +286,7 @@ fn server_maps(slot: usize) -> &'static mut [Mapping; SERVER_MAPS_LEN] {
         "FS server slot {slot}'s mapping list was claimed twice; one server per slot per boot",
     );
     let lists = SERVER_MAPS.get();
-    // SAFETY: `slot` is below `FS_SERVERS` (every caller passes a literal 0, 1 or 2, and indexing
+    // SAFETY: `slot` is below `FS_SERVERS` (every caller passes a literal 0, 1 or 2, or `ext4::EXT4_SLOT`, and indexing
     // checks it), and the claim bit above guarantees this is the only live reference to this
     // slot's list for the life of the boot; the other slots' lists are disjoint elements.
     unsafe { &mut (*lists)[slot] }

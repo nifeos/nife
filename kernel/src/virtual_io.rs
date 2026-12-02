@@ -559,37 +559,40 @@ const VIRTQ_DESC_F_NEXT: u16 = 1;
 #[cfg(test)]
 const VIRTQ_DESC_F_INDIRECT: u16 = 4;
 
+// Locks that guard struct fields in this file:
+//     D    `DEVICES`
+
 /// One block device the kernel operates the transport for.
 struct Device {
     /// This slot's generational name: what an `Object::VirtualIo` capability carries, and what
     /// [`unregister`] takes. Kept in the entry so a walk by owner can name the device it finds.
-    name: u64,
+    name: u64, // [D]
     /// The thread whose death releases this device (see [`bind_to_current_thread`]), or `None`
     /// for a device that lives for the boot.
-    owner: Option<crate::thread::ThreadId>,
-    transport: Transport,
-    direct_memory_access_base: u64,
-    direct_memory_access_size: u64,
+    owner: Option<crate::thread::ThreadId>, // [D]
+    transport: Transport,           // [D]
+    direct_memory_access_base: u64, // [D]
+    direct_memory_access_size: u64, // [D]
     /// The last available-ring index we have already validated and forwarded, **per queue**.
     /// Descriptors are only ever *added* by the driver, so we validate the new ones each notify;
     /// RX and TX advance independently, so each queue keeps its own high-water mark.
-    last_avail: [u16; MAXIMUM_QUEUES],
+    last_avail: [u16; MAXIMUM_QUEUES], // [D]
     /// Which 32-bit word of the feature bits the driver's next `DRIVER_FEATURES` write targets
     /// (`DRIVER_FEATURES_SEL`: 0 = features 0..31, 1 = 32..63). Tracked so a feature write can have
     /// the ring-layout features the validator cannot police stripped from whichever word carries
     /// them. See `sanitize_driver_features`.
-    driver_features_sel: u32,
+    driver_features_sel: u32, // [D]
     /// Physical base of the kernel-private shadow page: the descriptor table and available ring
     /// the device reads, copied here by `notify` after validation, so the bytes the device reads
     /// are the bytes the kernel validated. See nifeos/record:notes/dma.md, "The shadow descriptor ring".
-    shadow_base: u64,
+    shadow_base: u64, // [D]
     /// Whether another entry for the same hardware has reset the device since this entry's driver
     /// last touched it. Set by [`write_register`] when another entry's driver resets the device and
     /// the reset reads back; cleared whenever this entry's driver writes a register, sets up a
     /// queue or notifies. While it is set the device holds nothing this entry programmed, so
     /// [`unregister`] frees the entry without resetting the device, which would wipe the newer
     /// driver's queues and lose the request it has in flight. Name: provisional.
-    superseded: bool,
+    superseded: bool, // [D]
 }
 
 /// The most virtio transports the kernel drives **at once**. Fixed-size, so probing never allocates.
@@ -606,7 +609,7 @@ const MAXIMUM_DEVICES: usize = 12;
 /// The device table: `generational_table::Table`, the machinery regions and thread ids use, so a
 /// removal bumps the slot's generation and every outstanding name goes stale.
 struct Devices {
-    table: generational_table::Table<Device, MAXIMUM_DEVICES>,
+    table: generational_table::Table<Device, MAXIMUM_DEVICES>, // [D]
 }
 
 /// The device table's typed name for a device id. A temporary adapter: a device is still named
@@ -660,7 +663,7 @@ pub(crate) fn register(
 
     // Confine the device in hardware before it is entered in the table. Done outside the DEVICES
     // lock: building the domain allocates page-table frames, and the IOMMU attach takes its own
-    // lock, so keeping both off the VIRTIO rank keeps the lock order a plain leaf (sync::rank).
+    // lock, so keeping both off the VIRTUAL_IO rank keeps the lock order a plain leaf (sync::rank).
     if let Some(rid) = rid
         && crate::iommu::is_active()
     {
@@ -716,8 +719,8 @@ pub(crate) fn bind_to_current_thread(id: u64) -> bool {
 /// `Threads::remove` calls, so a driver that exits, is killed or has its region destroyed gives
 /// its slot back by the one path they all share.
 ///
-/// Context: runs under `IPC_TABLES` (rank 60) and takes `VIRTIO` (56), the frame allocator and
-/// nothing above them.
+/// Runs under `IPC_TABLES` (rank 60) and takes `DEVICES` (`VIRTUAL_IO`, 56), the frame allocator
+/// and nothing above them.
 pub(crate) fn release_owned_by(tid: crate::thread::ThreadId) {
     if OWNED.load(core::sync::atomic::Ordering::Acquire) == 0 {
         return;
@@ -1208,8 +1211,11 @@ pub(crate) fn provoke_completion(id: u64) -> bool {
 }
 
 /// Test hook: reset every block device but the one whose requester id is `keep`, so none of them
-/// DMAs, faults or interrupts while a confinement test reads the IOMMU's fault records.
-#[cfg(all(test, target_arch = "x86_64"))]
+/// DMAs, faults or interrupts while a confinement test reads the IOMMU's fault records. Also called
+/// by `user::virtual_io_service::start_attacker_direct`, which the system tests' direct escape test
+/// drives.
+#[cfg(target_arch = "x86_64")]
+#[cfg_attr(not(any(test, feature = "system_tests")), allow(dead_code))]
 pub(crate) fn quiesce_block_devices_except(keep: u32) {
     // Bounded at 8 so a discovery bug is a fast loop, not a hang.
     for n in 0..8 {

@@ -1,9 +1,6 @@
 use core::sync::atomic::Ordering;
 
-use block_roster_contract::{
-    Roster, TRANSPORT_NON_VOLATILE_MEMORY_EXPRESS, TRANSPORT_VIRTIO_MEMORY_MAPPED_IO,
-    TRANSPORT_VIRTIO_PCI,
-};
+use moho_abi::block_roster::{self, Roster, Transport};
 
 use super::*;
 use crate::arch::exceptions::USER_FAULTS;
@@ -108,19 +105,22 @@ fn roster_message_names_every_disk(w: &disk_service::Wiring) {
     if X86_FIXTURES_REQUIRED {
         for (i, d) in here.devices().take(5).enumerate() {
             assert_eq!(
-                (d.transport, d.ordinal as usize),
-                (TRANSPORT_VIRTIO_PCI, i),
+                (d.transport(), d.ordinal() as usize),
+                (Transport::VIRTUAL_IO_PCI, i),
                 "roster entry {i} is not PCI function {i}: the five fixtures ride in ordinal order"
             );
         }
     }
     assert_eq!(
-        here.count_by_transport(TRANSPORT_VIRTIO_MEMORY_MAPPED_IO) as u64,
+        here.count_by_transport(Transport::VIRTUAL_IO_MEMORY_MAPPED_IO) as u64,
         mmio
     );
-    assert_eq!(here.count_by_transport(TRANSPORT_VIRTIO_PCI) as u64, pci);
     assert_eq!(
-        here.count_by_transport(TRANSPORT_NON_VOLATILE_MEMORY_EXPRESS) as u64,
+        here.count_by_transport(Transport::VIRTUAL_IO_PCI) as u64,
+        pci
+    );
+    assert_eq!(
+        here.count_by_transport(Transport::NON_VOLATILE_MEMORY_EXPRESS) as u64,
         nvme
     );
     // The NVMe entry comes after every virtio one and is ordinal 0, the controller
@@ -130,8 +130,8 @@ fn roster_message_names_every_disk(w: &disk_service::Wiring) {
             .get(w.devices - 1)
             .expect("the roster has an NVMe entry");
         assert_eq!(
-            (last.transport, last.ordinal, last.transport_name()),
-            (TRANSPORT_NON_VOLATILE_MEMORY_EXPRESS, 0, Some("nvme")),
+            (last.transport(), last.ordinal(), last.transport_name()),
+            (Transport::NON_VOLATILE_MEMORY_EXPRESS, 0, Some("nvme")),
             "the NVMe controller is not the roster's last entry at ordinal 0",
         );
     }
@@ -265,7 +265,7 @@ fn the_roster_can_be_revoked_out_from_under_its_holder() {
     );
     // The roster's first word is its magic. Asserting it (rather than "not zero") is what makes the
     // second read's absence meaningful: a page of zeroes would read the same before and after.
-    assert_eq!(word, block_roster_contract::MAGIC);
+    assert_eq!(word, u64::from_le_bytes(block_roster::MAGIC));
 
     // Take the page back. Every capability to it is deleted and it is unmapped from every address
     // space that recorded a mapping of it, the holder's included.

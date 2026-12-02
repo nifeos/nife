@@ -34,10 +34,10 @@ pub(super) fn read_satp() -> u64 {
     satp
 }
 
-/// **T-Head Supervisor Extension Status Register** (`th.sxstatus`, T-Head `XuanTie` C906
-/// documentation).
+/// **T-Head Supervisor Extension Status Register** (`th.sxstatus`, T-Head's `XTheadSxStatus`
+/// specification).
 /// `csrr th.sxstatus` (CSR `0x5c0`): T-Head's supervisor-visible extension status, whose bit 21 is
-/// `MAEE`, whether the hart reads memory types out of PTE bits 63:59 (milestone 89 (Scaleway EM-RV1)).
+/// `MAEE`, whether the hart reads memory types out of PTE bits 63:60 (milestone 89 (Scaleway EM-RV1)).
 ///
 /// Only on a T-Head hart: elsewhere the read is an illegal-instruction trap. QEMU's `thead-c906`
 /// returns `MAEE` clear, since QEMU does not model MAE (`target/riscv/tcg/th_csr.c`).

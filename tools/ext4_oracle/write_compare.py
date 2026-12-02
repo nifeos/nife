@@ -54,7 +54,6 @@ Name: provisional. calef names files.
 """
 import concurrent.futures
 import os
-import shutil
 import subprocess
 import sys
 
@@ -64,7 +63,8 @@ EXPECTED = os.path.join(HERE, 'write-expected.txt')
 USAGE = 'usage: write_compare.py <writer> <work-directory> [--expected <file>] [--write-expected]'
 # (corpus image, sector size). 1 KiB blocks reach depth 2 at a few hundred extents; 4 KiB blocks
 # are the drives' own, on both sector sizes a disk reports.
-BASES = (('default-4k', 4096), ('default-4k', 512), ('default-1k', 512))
+# `large-4k` is the volume over 1 GiB: its writes allocate in groups past byte 2^32.
+BASES = (('default-4k', 4096), ('default-4k', 512), ('default-1k', 512), ('large-4k', 4096))
 FIELDS = ('path', 'kind', 'mode', 'uid', 'gid', 'links', 'size', 'content', 'attributes')
 MASK = (1 << 64) - 1
 FSCK_ENVIRONMENT = dict(os.environ, E2FSCK_TIME='1600000000', E2FSPROGS_FAKE_TIME='1600000000')
@@ -293,10 +293,48 @@ def parse_cases():
     return cases
 
 
+def sparse_copy(source, destination):
+    """Copy an image and keep its holes: `large-4k` is 5 GiB, almost all of it never written, and
+    a plain copy of it per case would fill the runner's disk. Reads by offset (`pread`), never
+    through a buffered position, walks the data extents with SEEK_DATA and SEEK_HOLE where the file
+    system answers them, and otherwise skips each all-zero MiB, so the copy holds what the source
+    holds and no more."""
+    size = os.path.getsize(source)
+    src = os.open(source, os.O_RDONLY)
+    dst = os.open(destination, os.O_WRONLY | os.O_CREAT | os.O_TRUNC, 0o644)
+    try:
+        os.ftruncate(dst, size)
+
+        def span(start, end):
+            while start < end:
+                chunk = os.pread(src, min(end - start, 1 << 20), start)
+                if not chunk:
+                    raise OSError(f'{source} ended at {start} of {size} bytes')
+                if chunk.count(0) != len(chunk):
+                    os.pwrite(dst, chunk, start)
+                start += len(chunk)
+
+        try:
+            offset = os.lseek(src, 0, os.SEEK_DATA)
+        except (AttributeError, OSError):
+            span(0, size)
+            return
+        while offset < size:
+            end = os.lseek(src, offset, os.SEEK_HOLE)
+            span(offset, end)
+            try:
+                offset = os.lseek(src, end, os.SEEK_DATA)
+            except OSError:
+                break
+    finally:
+        os.close(src)
+        os.close(dst)
+
+
 def run_one(writer, work, bases, case, base, sector):
     name, operations = case
     image = os.path.join(work, f'{name}.{base}.{sector}.img')
-    shutil.copyfile(os.path.join(work, base + '.img'), image)
+    sparse_copy(os.path.join(work, base + '.img'), image)
     run = subprocess.run([writer, image, str(sector)], input='\n'.join(operations) + '\n',
                          capture_output=True, text=True)
     first = (run.stdout.splitlines() or [''])[0].split('\t')

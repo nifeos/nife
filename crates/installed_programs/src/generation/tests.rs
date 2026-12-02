@@ -1405,3 +1405,121 @@ fn a_directory_grants_name_is_held_to_the_columns_rule() {
         );
     }
 }
+
+/// **A table of base rows `bytes` long exactly** (milestone 1009 (a generation of the
+/// installed-programs table grows past one page)): owner rows with no pointer, the shape the
+/// composed image's generation 1 holds, the last one's name lengthened until the table is the
+/// size asked for. Each row's digest is its index, so every row is its own.
+fn base_table(bytes: usize) -> String {
+    fn base(name: &str, i: usize) -> Entry<'_> {
+        let mut digest = [0u8; 32];
+        digest[..8].copy_from_slice(&(i as u64).to_le_bytes());
+        Entry {
+            program: name,
+            version: NO_VERSION,
+            package: OWNER,
+            digest,
+            manager: OWNER,
+        }
+    }
+    let write = |names: &[String]| {
+        let mut out = vec![0u8; 1 << 20];
+        let n = with_entries(
+            "",
+            || names.iter().enumerate().map(|(i, n)| base(n, i)),
+            |_| false,
+            &mut out,
+        )
+        .unwrap();
+        String::from_utf8(out[..n].to_vec()).unwrap()
+    };
+    // Whole rows while one more, with a one-byte name, still fits; that last row's name then
+    // takes up the bytes left.
+    let mut names: std::vec::Vec<String> = std::vec::Vec::new();
+    let short = loop {
+        names.push("b".to_string());
+        let short = write(&names).len();
+        assert!(short <= bytes, "one row is larger than {bytes} bytes");
+        let last = names.len() - 1;
+        names[last] = format!("base-{last:03}");
+        names.push("b".to_string());
+        let longer = write(&names).len();
+        names.pop();
+        if longer > bytes {
+            names[last] = "b".to_string();
+            break short;
+        }
+    };
+    let last = names.len() - 1;
+    names[last] = "b".repeat(1 + bytes - short);
+    let table = write(&names);
+    assert_eq!(table.len(), bytes);
+    table
+}
+
+/// **The composed image's tables read and grow** (milestone 1009, work item 3): generation 1 of
+/// the base image, 5,691 bytes, and the test image's, 12,256 bytes, both past one page. Each
+/// reads whole, finds its last row by digest, and takes an install into the next generation
+/// within [`GENERATION_MAXIMUM_BYTES`], which a page alone could not hold.
+#[test]
+fn the_composed_images_generations_read_and_take_an_install() {
+    for bytes in [5_691, 12_256] {
+        let table = base_table(bytes);
+        assert_eq!(table.len(), bytes);
+        assert!(bytes > 4096, "the case is a table past one page");
+        assert!(entries(&table).all(|e| e.is_ok()), "the table reads whole");
+        let rows = entries(&table).count();
+        let mut last = [0u8; 32];
+        last[..8].copy_from_slice(&((rows - 1) as u64).to_le_bytes());
+        assert_eq!(
+            lookup_digest(&table, &last).unwrap().unwrap().package,
+            OWNER,
+            "the last row of {bytes} bytes is found"
+        );
+        let install = row("uptime", "uptime", "0.1.0", 0xee);
+        let mut one_page = [0u8; 4096];
+        assert_eq!(
+            with_entry(&table, &install, false, &mut one_page),
+            Err(Error::TooSmall),
+            "a page cannot hold the next generation"
+        );
+        let mut next = vec![0u8; GENERATION_MAXIMUM_BYTES];
+        let n = with_entry(&table, &install, false, &mut next).unwrap();
+        let next = core::str::from_utf8(&next[..n]).unwrap();
+        assert_eq!(lookup(next, "uptime").unwrap().unwrap().digest, [0xee; 32]);
+        assert_eq!(entries(next).count(), rows + 1);
+        assert!(lookup_digest(next, &last).unwrap().is_some());
+    }
+}
+
+/// **No writer writes past the bound** (milestone 1009, work item 2): a table one install short
+/// of [`GENERATION_MAXIMUM_BYTES`] refuses the install that would take it past, in a buffer of the
+/// bound, and writes nothing a reader would take as the next generation.
+#[test]
+fn an_install_past_the_bound_is_refused() {
+    let table = base_table(GENERATION_MAXIMUM_BYTES - 64);
+    let install = row("uptime", "uptime", "0.1.0", 0xee);
+    let mut next = vec![0u8; GENERATION_MAXIMUM_BYTES];
+    assert_eq!(
+        with_entry(&table, &install, false, &mut next),
+        Err(Error::TooSmall)
+    );
+    let full = base_table(GENERATION_MAXIMUM_BYTES);
+    assert_eq!(
+        full.len(),
+        GENERATION_MAXIMUM_BYTES,
+        "the bound itself is a generation"
+    );
+}
+
+/// **The refusal names the generation and the bound** (milestone 1009, ruled 2026-11-01 (UTC)).
+#[test]
+fn the_refusal_past_the_bound_names_the_generation_and_the_bound() {
+    let mut said = std::vec::Vec::new();
+    write_past_bound(7, 70_000, &mut |b| said.extend_from_slice(b));
+    assert_eq!(
+        String::from_utf8(said).unwrap(),
+        "generation 7 holds 70000 bytes, more than the 64 KiB a generation may hold, so it was not read"
+    );
+    assert_eq!(GENERATION_MAXIMUM_PAGES * 4096, GENERATION_MAXIMUM_BYTES);
+}

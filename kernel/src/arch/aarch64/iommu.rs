@@ -143,13 +143,16 @@ struct Leaf {
     context_descriptors: u64,
 }
 
+// Locks that guard struct fields in this file:
+//     S    `SMMU`
+
 struct Smmu {
-    base: u64,
+    base: u64, // [S]
     /// The level-one stream table: one frame of descriptors, each invalid until its leaf exists.
-    strtab: u64,
+    strtab: u64, // [S]
     /// How many stream id bits the table covers: [`STREAM_ID_BITS_MAXIMUM`], or fewer when the SMMU's
     /// `SIDSIZE` is smaller.
-    stream_id_bits: u32,
+    stream_id_bits: u32, // [S]
     /// A kernel-owned frame of [`LEVEL_ONE_DESCRIPTORS`] physical addresses: the CD frame of each
     /// leaf, by level-one index, or zero before that leaf exists. The leaf's STE frame needs no such
     /// record, because its level-one descriptor names it. Both live in frames rather than in this
@@ -158,14 +161,14 @@ struct Smmu {
     /// instead of leaking a frame per attach.
     ///
     /// Name: provisional.
-    context_descriptor_leaves: u64,
-    cmdq: u64,
-    cmdq_prod: u32,
+    context_descriptor_leaves: u64, // [S]
+    cmdq: u64, // [S]
+    cmdq_prod: u32, // [S]
     // Read by take_fault (the confinement test); no production fault handler yet.
     #[cfg_attr(not(any(test, feature = "system_tests")), allow(dead_code))]
-    evtq: u64,
+    evtq: u64, // [S]
     #[cfg_attr(not(any(test, feature = "system_tests")), allow(dead_code))]
-    evtq_cons: u32,
+    evtq_cons: u32, // [S]
 }
 
 static SMMU: InterruptSafeMutualExclusionLock<Option<Smmu>> =
@@ -541,7 +544,7 @@ fn leaf_at(s: &mut Smmu, index: usize) -> Option<(Leaf, bool)> {
 /// no frame free with [`AttachError::NoFrameForTable`]. A refused stream keeps no STE, so it
 /// aborts every transaction.
 ///
-/// Context: takes the `SMMU` lock, and allocates a leaf's frames under it.
+/// Takes the `SMMU` lock, and allocates a leaf's frames under it.
 pub fn attach(rid: u32, ttb: u64, asid: u16) -> Result<(), AttachError> {
     let mut g = SMMU.lock();
     let s = g.as_mut().expect("SMMU attach before initialize");

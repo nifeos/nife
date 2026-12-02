@@ -499,19 +499,19 @@ impl FsCalls {
         h >= 0
     }
 
-    /// **The live generation**: its number and its table, read into `out`. `(0, 0)` when there is
-    /// no `current` at all, which is a disk nothing was ever installed on and vouches for nothing.
-    /// `Err` when there is a `current` and it, or the generation it names, cannot be read or is
-    /// larger than a page: a table that cannot be read vouches for nothing, and must not be
-    /// written over either.
+    /// **The live generation**: its number and its table, read whole into pages carved `at`.
+    /// `(0, None)` when there is no `current` at all, which is a disk nothing was ever installed
+    /// on and vouches for nothing. `Err` when there is a `current` and it, or the generation it
+    /// names, cannot be read or holds more than `installed_programs::GENERATION_MAXIMUM_BYTES`: a
+    /// table that cannot be read vouches for nothing, and must not be written over either.
     pub(super) fn live_generation(
         &self,
         act: u64,
-        out: &mut [u8; PAGE_BYTES],
-    ) -> Result<(u32, usize), ()> {
+        at: Carving,
+    ) -> Result<(u32, Option<ReadGeneration>), ()> {
         let c = self.named(fs_operation::OPEN, act, installed_programs::CURRENT, 0);
         if c < 0 {
-            return Ok((0, 0));
+            return Ok((0, None));
         }
         let mut line = [0u8; 16];
         let got = self.read(c as u64, &mut line);
@@ -520,7 +520,7 @@ impl FsCalls {
             .and_then(|n| core::str::from_utf8(&line[..n]).ok())
             .and_then(installed_programs::parse_current)
             .ok_or(())?;
-        Ok((number, self.generation(act, number, out)?))
+        Ok((number, Some(self.generation(act, number, at)?)))
     }
 
     /// **The copy of the image's index** in the index store under `act` (milestone 801 (packages
@@ -554,14 +554,17 @@ impl FsCalls {
         }
     }
 
-    /// **Generation `number`'s table**, read whole into `out`; its length. `Err` if it cannot be
-    /// opened or read, or fills the page.
+    /// **Generation `number`'s table**, read whole into as many pages as it holds, carved `at`
+    /// (milestone 1009 (a generation of the installed-programs table grows past one page)). `Err`
+    /// if it cannot be opened or read whole, if the pages cannot be carved, or if it holds more
+    /// than `installed_programs::GENERATION_MAXIMUM_BYTES`, which is refused rather than read
+    /// short: a table that ends mid-line vouches for nothing.
     pub(super) fn generation(
         &self,
         act: u64,
         number: u32,
-        out: &mut [u8; PAGE_BYTES],
-    ) -> Result<usize, ()> {
+        at: Carving,
+    ) -> Result<ReadGeneration, ()> {
         let mut name = [0u8; 10];
         let t = self.named(
             fs_operation::OPEN,
@@ -572,14 +575,47 @@ impl FsCalls {
         if t < 0 {
             return Err(());
         }
-        let n = self.read(t as u64, &mut out[..]);
+        let read = self.read_whole(t as u64, at);
         self.close(t);
-        // A page and not a byte more: a generation that fills one may have been cut short, and a
-        // table that ends mid-line vouches for nothing. `installed_programs`'s BUGS: forty entries fit.
-        match n {
-            Some(n) if n < PAGE_BYTES => Ok(n),
-            _ => Err(()),
+        read
+    }
+
+    /// Read the open file `handle` whole into pages carved `at`, a page per `READ` at its
+    /// offset: its size from `FSTAT`, refused past the bound, and any short read refused.
+    fn read_whole(&self, handle: u64, at: Carving) -> Result<ReadGeneration, ()> {
+        let size = call(
+            self.ep,
+            fs_operation::request(fs_operation::FSTAT, handle, 0),
+            0,
+        )
+        .0 as i64;
+        if size < 0 || size as u64 > installed_programs::GENERATION_MAXIMUM_BYTES as u64 {
+            return Err(());
         }
+        let len = size as usize;
+        let mut pages = at.carve(len).ok_or(())?;
+        let out = pages.bytes();
+        let mut done = 0;
+        while done < len {
+            let want = (len - done).min(PAGE_BYTES);
+            let n = call(
+                self.ep,
+                fs_operation::request(fs_operation::READ, handle, want as u64),
+                done as u64,
+            )
+            .0 as i64;
+            if n != want as i64 {
+                return Err(());
+            }
+            // SAFETY: the server wrote `want` bytes, at most a page, at the shared page's start,
+            // and `out` holds `len` bytes, so `done + want` is in bounds.
+            unsafe { core::ptr::copy_nonoverlapping(Self::page(), out[done..].as_mut_ptr(), want) };
+            done += want;
+        }
+        Ok(ReadGeneration {
+            pages,
+            length_bytes: len,
+        })
     }
 
     /// **Write generation `number` whole, then make it live, then make that durable.** The order
@@ -649,5 +685,5 @@ impl FsCalls {
     }
 }
 
-/// One page, the unit the file service trades bytes in, and the most a generation may hold.
+/// One page, the unit the file service trades bytes in.
 pub(super) const PAGE_BYTES: usize = spawn_protocol::IMAGE_PAGE as usize;
