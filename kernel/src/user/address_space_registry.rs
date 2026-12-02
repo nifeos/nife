@@ -16,13 +16,16 @@ use super::*;
 const MAXIMUM_USER_SPACES: usize = crate::revoke::MAXIMUM_SPACES;
 const _: () = assert!(MAXIMUM_USER_SPACES >= crate::revoke::MAXIMUM_SPACES);
 
+// Locks that guard struct fields in this file:
+//     U    `USER_SPACES`
+
 /// **One registry entry: a space, and what holds it if anything does** (§249; name provisional).
 ///
 /// One holder per space: a thread that is a process of its own, or a process whose members share
 /// the space by joining it (`BIND`, milestone 812). A second holder is refused.
 struct Registered {
-    space: AddressSpace,
-    bound: Option<Holder>,
+    space: AddressSpace,   // [U]
+    bound: Option<Holder>, // [U]
 }
 
 /// **What holds a space** (milestone 812; name provisional): a thread that is a process of its own,
@@ -247,7 +250,7 @@ pub fn user_address_space_root(name: u64) -> Option<u64> {
 /// **Run `f` with the space `name` under the registry lock**, `None` if the name does not resolve:
 /// `AddressSpace::MAP_INTO`'s and `UNMAP`'s way in (name provisional).
 ///
-/// Context: holds `ADDRESS_SPACES` (61) for the whole of `f`, above `MAPPINGS` (59), which is why
+/// Holds `ADDRESS_SPACES` (61) for the whole of `f`, above `MAPPINGS` (59), which is why
 /// the caller cannot use [`user_address_space_map`]. The caller checks the `Option` itself, to keep
 /// its own refusal order: a frame that is not there answers before a space that is not there.
 /// A running space resolves here too, so `UNMAP` unmaps with the function every revoke uses,
@@ -264,7 +267,7 @@ pub fn with_user_address_space<R>(name: u64, f: impl FnOnce(Option<&mut AddressS
 /// process `RETYPE_OBJECT` is creating. `NoSuchSlot` if the name does not resolve; `WrongState` if
 /// the space already has a holder (§249's amendment (b)); `bind`'s own refusal leaves it unbound.
 ///
-/// Context: holds `ADDRESS_SPACES` (61), and `bind` takes `IPC_TABLES` (60) under it, so the bind
+/// Holds `ADDRESS_SPACES` (61), and `bind` takes `IPC_TABLES` (60) under it, so the bind
 /// is one critical section across both tables.
 pub(crate) fn bind_user_address_space(
     name: u64,
@@ -394,7 +397,7 @@ pub fn take_user_address_space(name: u64) -> Option<AddressSpace> {
 /// thread can still run is left alone (milestone 765 (a destroyed region cannot free the root a
 /// running thread walks)). See nifeos/record:notes/user-address-spaces.md.
 ///
-/// Context: takes the registry lock and, under it, `IPC_TABLES` once per scan (61 then 60). Never
+/// Takes the registry lock and, under it, `IPC_TABLES` once per scan (61 then 60). Never
 /// drops an `AddressSpace` under either.
 pub(crate) fn reap_address_spaces_in_region(base: u64, end: u64) {
     loop {

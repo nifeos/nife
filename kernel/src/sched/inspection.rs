@@ -78,7 +78,7 @@ pub fn spawn_reporting_placement<F: FnOnce() + Send + 'static>(f: F) -> Option<(
 /// Write where each of `ids` last ran into `out`, or `u8::MAX` for a thread that has not run yet or
 /// is gone; [`dump_threads`] tells those apart.
 ///
-/// Context: takes `IPC_TABLES` once for the whole set, so a soak heartbeat asking about every
+/// Takes `IPC_TABLES` once for the whole set, so a soak heartbeat asking about every
 /// worker does not sit in front of the IPC fastpath once per thread.
 ///
 /// Name: provisional (milestone 240): calef names public items.
@@ -159,7 +159,7 @@ pub fn corpse_fault_msg(tid: ThreadId) -> Option<[u64; 5]> {
 /// caller over the guard page. A retype sweep reads it before and after each run, since a missed
 /// `capability_delete` shows up only here.
 ///
-/// Context: `read` runs under `IPC_TABLES`, so it must not call back into `sched`.
+/// `read` runs under `IPC_TABLES`, so it must not call back into `sched`.
 #[cfg(feature = "system_tests")]
 pub fn with_capability_table<R>(
     tid: ThreadId,
@@ -241,7 +241,7 @@ pub enum ConductorMove {
 
 /// [`ConductorMove`]'s one operation. See the enum for the contract.
 ///
-/// Context: takes `IPC_TABLES`.
+/// Takes `IPC_TABLES`.
 #[cfg(feature = "system_tests")]
 pub fn conductor_move(ep: RendezvousId, word: u64) -> ConductorMove {
     let mut guard = IPC_TABLES.lock();
@@ -394,7 +394,7 @@ pub fn runnable_non_idle_count(&exclude: &ThreadId) -> usize {
 /// running elsewhere is scanned as a snapshot, so a racing deepening is at worst under-reported
 /// (`stack::high_water`).
 ///
-/// Context: takes `IPC_TABLES`.
+/// Takes `IPC_TABLES`.
 #[cfg(any(test, feature = "system_tests"))]
 pub(crate) fn scan_live_thread_stacks() {
     let mut guard = IPC_TABLES.lock();
@@ -421,7 +421,7 @@ pub(crate) fn scan_live_thread_stacks() {
 /// and the console's print chain sits on one small frame. The panic handler can call this at the
 /// deepest point of a kernel thread stack, and `script/stack-depth-check` counts it there.
 ///
-/// Context: takes `IPC_TABLES`, which is free when the hang is a blocked thread.
+/// Takes `IPC_TABLES`, which is free when the hang is a blocked thread.
 pub fn dump_threads() {
     let mut guard = IPC_TABLES.lock();
     let Some(sched) = guard.as_mut() else {
@@ -705,7 +705,7 @@ pub fn rendezvous_pending_signals(ep: RendezvousId) -> u32 {
 /// It goes through the function every wake site funnels into, so whatever `wake()` does about an
 /// undelivered wake is what this injects.
 ///
-/// Context: takes `IPC_TABLES`.
+/// Takes `IPC_TABLES`.
 #[cfg(any(test, feature = "system_tests"))]
 pub fn wake_without_delivery(tid: ThreadId) {
     let mut guard = IPC_TABLES.lock();

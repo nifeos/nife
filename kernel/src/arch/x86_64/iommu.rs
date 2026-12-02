@@ -497,22 +497,25 @@ enum Slot {
     Refused(&'static str),
 }
 
+// Locks that guard struct fields in this file:
+//     I    `IOMMU`
+
 /// Every unit, indexed as `machine_discovery::acpi::DmarUnits::units` lists them, and each
 /// unit's context tables beside it rather than inside [`Unit`], so a unit is a few dozen bytes to
 /// build on the boot stack and only this static holds the 4 KiB of table pointers per unit.
 struct Units {
-    slots: [Slot; MAXIMUM_TRANSLATION_UNITS],
+    slots: [Slot; MAXIMUM_TRANSLATION_UNITS], // [I]
     /// Per unit, one context-table root per PCI bus, allocated the first time a device on that
     /// bus is attached. `None` is the default-deny state: a bus with no table here has no
     /// root-table entry pointing at one either, so every device on it faults.
-    ctx: [[Option<u64>; 256]; MAXIMUM_TRANSLATION_UNITS],
+    ctx: [[Option<u64>; 256]; MAXIMUM_TRANSLATION_UNITS], // [I]
     /// The unit the IO APIC's lines reach and the requester id its messages carry, from the
     /// DMAR's IO APIC scope. `None` on a machine with no IO APIC, or one whose IO APIC no scope
     /// names, where no unit remaps.
-    io_apic: Option<(usize, u16)>,
+    io_apic: Option<(usize, u16)>, // [I]
     /// The remapping entry each redirection entry raises, by redirection index, or
     /// [`NO_HANDLE`] before [`remap_io_apic_line`] first routes it.
-    io_apic_handles: [u16; 256],
+    io_apic_handles: [u16; 256], // [I]
 }
 
 /// The value in [`Units::io_apic_handles`] for a line with no remapping entry yet.
@@ -735,7 +738,7 @@ fn remapping_up(u: &mut Unit) -> Result<(), &'static str> {
 /// DMAR's `INTR_REMAP` and a DMAR scope naming `io_apic_id` are both required, since without the
 /// scope the IO APIC's own messages could not be verified.
 ///
-/// Context: takes the `IOMMU` lock; resolving the IO APIC's scope path reads configuration space,
+/// Takes the `IOMMU` lock; resolving the IO APIC's scope path reads configuration space,
 /// so that happens before it.
 fn interrupt_remapping_up(
     dmar: &DmarUnits,

@@ -97,7 +97,7 @@ pub(crate) fn divergences() -> u64 {
 /// every tick. Returns whether a full pass ran; `false` means disarmed, mid-arm, or another core's
 /// pass holds the slot, so a caller that must see a completed pass loops until `true`.
 ///
-/// Context: the timer tick (interrupt context, interrupts masked) and the test.
+/// Runs from the timer tick (interrupt context, interrupts masked) and the test.
 pub(crate) fn check() -> bool {
     if !GATE.is_armed_hint() {
         return false; // one relaxed load: every unarmed tick's whole cost
