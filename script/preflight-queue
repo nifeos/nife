@@ -299,6 +299,8 @@ left_out = []
 for e in entries:
     why = merge(e["number"], e["headRefOid"])
     if why:
+        if why == "fetch":
+            cannot_tell("entry #%d ahead could not be fetched, so the stack is not the queue's" % e["number"])
         left_out.append("#%d (%s)" % (e["number"], why))
 stack = run(["git", "rev-parse", "HEAD"], cwd=wt).stdout.strip()
 ahead = ", ".join("#%d" % e["number"] for e in entries) or "nothing"
@@ -359,21 +361,38 @@ def lint(label):
     return rc, failed, out
 
 
+def section_bodies(out):
+    """Each section's text under its `==> name` line, without the lint's own bookkeeping lines."""
+    bodies = {}
+    for m in re.finditer(r"^==> ([^\n]+)$(.*?)(?=^==> |\Z)", out, re.M | re.S):
+        bodies[m.group(1)] = "\n".join(l for l in m.group(2).splitlines()
+                                       if l.strip() and not l.startswith("lint-section-"))
+    return bodies
+
+
 rc, with_pr, out = lint("with")
 if rc == 124:
     cannot_tell("lint passed its bound of %d s with #%d on top" % (BOUND, PR))
 if rc == 0:
     say("lint is green with #%d on top" % PR)
     sys.exit(0)
-run(["git", "reset", "-q", "--hard", stack], cwd=wt)
-run(["git", "clean", "-q", "-fd"], cwd=wt)
-rc_without, without, _ = lint("without")
+if not stack:
+    cannot_tell("could not read the stack's head")
+if run(["git", "reset", "-q", "--hard", stack], cwd=wt).returncode != 0 or \
+        run(["git", "clean", "-q", "-fd"], cwd=wt).returncode != 0:
+    cannot_tell("could not take #%d off the stack again" % PR)
+rc_without, without, out_without = lint("without")
 if rc_without == 124:
     cannot_tell("lint passed its bound of %d s on the stack without #%d" % (BOUND, PR))
-added = sorted(with_pr - without)
+if any(n.startswith("lint itself (") for n in with_pr | without):
+    cannot_tell("the lint did not run to a section list (%s)" % "; ".join(sorted(with_pr | without)))
+# A section red on the stack already counts as the pull request's too when its text changed.
+bodies_with, bodies_without = section_bodies(out), section_bodies(out_without)
+added = sorted((with_pr - without) |
+               {n for n in with_pr & without if bodies_with.get(n) != bodies_without.get(n)})
 if not added:
-    # The check could tell: the red is the stack's own and the pull request adds no section to it.
-    say("lint is red on the stack without #%d too, and #%d adds no failing section, in: %s"
+    # The check could tell: the red is the stack's own and the pull request changes none of it.
+    say("lint is red on the stack without #%d too, and #%d adds no failing section and changes none, in: %s"
         % (PR, PR, "; ".join(sorted(without))))
     sys.exit(3)
 say("#%d at %s makes lint red on main plus %s. The sections it adds:" % (PR, head[:9], ahead))

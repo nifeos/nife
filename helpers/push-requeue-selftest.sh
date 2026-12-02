@@ -107,7 +107,7 @@ export ARM_QUEUE_CHECK
 # case says otherwise. helpers/preflight-arm-check-selftest.sh runs the real one against a fixture.
 printf '#!/bin/sh\necho "arm-check $*" >>"$STUB_DIR/log"\nexit 0\n' >"$tmp/lint-green"
 printf '#!/bin/sh\necho "arm-check $*" >>"$STUB_DIR/log"\necho "#$1 makes lint red: the prose ratchet"\nexit 1\n' >"$tmp/lint-red"
-printf '#!/bin/sh\necho "could not tell: the stack is red without it"\nexit 2\n' >"$tmp/lint-unknown"
+printf '#!/bin/sh\necho "could not tell: the lint could not be run"\nexit 2\n' >"$tmp/lint-unknown"
 printf '#!/bin/sh\nexit 127\n' >"$tmp/lint-missing"
 printf '#!/bin/sh\necho "preflight-queue --arm-check: the stack is red without #$1 too, in: a section"\nexit 3\n' >"$tmp/lint-redstack"
 printf '#!/bin/sh\necho "preflight-queue --arm-check: does not apply: this repository has no script/lint to run over the queue"\nexit 0\n' >"$tmp/lint-na"

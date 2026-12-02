@@ -78,6 +78,7 @@ repo=
 despite=
 despite_failed=
 despite_lint=
+over_conflict=
 while [ "$#" -gt 0 ]; do
 	case "$1" in
 	-R | --repo)
@@ -323,7 +324,7 @@ esac
 stack_lint="${ARM_STACK_LINT:-$here/../script/preflight-queue --arm-check}"
 # A pull request armed over a conflict does not merge onto the stack, so the lint has no stack to
 # run on and would only say so again: it is skipped, and the line below says it was.
-if [ "${over_conflict:-}" = 1 ]; then
+if [ "$over_conflict" = 1 ]; then
 	lint_report=""
 	lint_status=0
 	echo "$me: the lint over the queue is skipped, since #$pr does not merge onto the queue (armed over the conflict)."
