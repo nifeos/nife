@@ -435,6 +435,22 @@ fn bring_up_opens_the_inbound_window_over_all_of_memory() {
     );
 }
 
+/// The size field is set, never toggled: a board whose earlier firmware already opened the window
+/// keeps it open through a second bring-up.
+#[test]
+fn bring_up_keeps_an_inbound_window_earlier_firmware_opened() {
+    let open = (0x25 << 1) | bridge::TRANSLATION_ENABLE;
+    let mut simulated = Simulated::new(PortNumber::One);
+    simulated
+        .words
+        .insert((Block::Bridge, bridge::INBOUND_SOURCE_LOW), open);
+    bring_up(&mut simulated, &PortNumber::One.mainline()).unwrap();
+    assert_eq!(
+        simulated.words[&(Block::Bridge, bridge::INBOUND_SOURCE_LOW)],
+        open
+    );
+}
+
 #[test]
 fn each_port_has_its_own_glue_block_and_physical_layer() {
     assert_eq!(PortNumber::Zero.system_top_group_controller_base(), 0x48);
