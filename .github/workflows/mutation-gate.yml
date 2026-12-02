@@ -177,7 +177,7 @@ jobs:
       # `mutation-shard` job. MAX_SHARDS bounds the runners one pull request can take; a diff past
       # MAX_SHARDS times MUTANTS_PER_SHARD runs fuller shards, and the cap says so if they do not
       # finish.
-      MUTANTS_PER_SHARD: "PER_SHARD_TBD"
+      MUTANTS_PER_SHARD: "600"
       MAX_SHARDS: "16"
     outputs:
       base: ${{ steps.ends.outputs.base }}
@@ -337,7 +337,16 @@ jobs:
       TRIAGE: ${{ inputs.triage || 'notes/project-metrics/mutation-triage.csv' }}
       RENAMES: ${{ inputs.renames || 'notes/project-metrics/mutation-census-renames.csv' }}
       # **The cap is CAP_MINUTES on the mutant run, and firing it is a failure, never a pass.**
-      # MEASUREMENT_TBD
+      # Measured 2026-12-02 (UTC): one unsharded run of a 1,499-mutant diff on this runner (run
+      # 46782401924, the return of three crates to the tree) finished its 1,063rd mutant 19 minutes
+      # 20 seconds after its baseline, about 55 mutants a minute with that diff's 20-second test
+      # timeouts in the mix, and the 20-minute cap stopped it there. The same diff ran 1,444
+      # mutants in 1,234 seconds on a development machine, 70 a minute. A shard of 600 mutants
+      # plans at about 11 minutes, so the 16-minute cap leaves a third for a slow runner or a shard
+      # that draws more timeouts, and the job's setup (toolchain, cache, baseline build, about one
+      # minutes) still ends inside the 20-minute budget. A 1,600-mutant pull request is three
+      # shards. A shard whose slice holds no mutants finishes in seconds: the plan never makes more
+      # shards than ceil(mutants / 600), and round-robin gives every one of those at least one.
       CAP_MINUTES: "16"
       BASE: ${{ needs['mutation-plan'].outputs.base }}
       TIP: ${{ needs['mutation-plan'].outputs.tip }}
