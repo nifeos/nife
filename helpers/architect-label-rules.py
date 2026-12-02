@@ -69,7 +69,13 @@ yields it, and drops one in a file that an open pull request carrying `architect
    row, `offset`, `width`, `bit N`, an `N..M` range). A plain `//` comment, a line under `#[test]`
    or `#[cfg(test)]`, and a removed/added pair (in one file or across the diff) with the same
    constant or the same numbers and layout words do not fire: an identifier renamed in the
-   sentence, a constant moved to another crate, `pub(crate)` widened to `pub`.
+   sentence, a constant moved to another crate, `pub(crate)` widened to `pub`. A crate the diff adds
+   whole, with no removed side to pair against, is read against the revision the base pins it at
+   (a first-party git dependency at a full commit): when its `VERSION`/`MAGIC` constants equal that
+   revision's, name and value alike, none of them fires, and a layout statement the pin also holds
+   does not either (#4296, boot_ladder and file_system_fixture returning from partsfoundry). A
+   changed value, a renamed, added or dropped constant, a layout statement the pin lacks, a crate
+   the base does not pin and a revision that cannot be fetched all still fire.
 4. **spawnproto**: a `pub const` changed in a file named `spawn_protocol.rs` (the wire layout
    `crates/program_table/src/spawn_protocol.rs` documents; matched by filename rather than the one path in
    the tree today, so a second one elsewhere is still caught). Same-value renames pair off as in
@@ -568,9 +574,12 @@ class Context:
     """What a rule may need from the whole diff rather than one file: every file, and the renames
     the diff performs (`diff_renames`)."""
 
-    def __init__(self, files):
+    def __init__(self, files, pinned=None):
         self.files = files
         self.renames = diff_renames(files)
+        # `pinned(crate)`: the VERSION/MAGIC constant keys of each revision the base pins that crate
+        # at, or None when the base pins none (`pinned_constants_from_git`).
+        self.pinned = pinned
 
 
 # ---- rule 1: crates/moho_abi --------------------------------------------------------------------
@@ -889,6 +898,103 @@ def _const_key(line, renames, side):
     return tuple(toks)
 
 
+def _const_keys(lines, renames=None):
+    """The keys of every VERSION/MAGIC constant line (any visibility) among `lines`, comments out."""
+    return {_const_key(line, renames or {}, '+') for line in lines
+            if not is_comment_only(line) and VERSION_OR_MAGIC_ANY_RE.match(line)}
+
+
+def _layout_signatures(fd):
+    """The signatures of every layout statement in the doc and block comments of `fd`'s added
+    lines, outside test code."""
+    return {layout_signature(line) for prefix, line in changed_lines_outside_tests(fd)
+            if prefix == '+' and is_comment_only(line) and is_doc_or_block_comment(line)
+            and states_layout(line)}
+
+
+def _new_crate_constants(files, crate):
+    """Every VERSION/MAGIC key at the head of `crate` when the diff adds every Rust file of it
+    whole, else None. A crate the diff only edits is read by the pairing in
+    `rule_format_crate_diff`; only a crate that arrives whole can be a move from elsewhere."""
+    keys, rust = set(), 0
+    for fd in files:
+        if fd['path'].split('/')[:2] != ['crates', crate] or not fd['path'].endswith('.rs'):
+            continue
+        rust += 1
+        if any(prefix != '+' for prefix, _line in fd['lines']):
+            return None
+        keys |= _const_keys(head_lines(fd))
+    return keys if rust else None
+
+
+def pinned_dependencies(manifests):
+    """{crate: [(url, rev), ...]} for every first-party git dependency at a full commit."""
+    found = {}
+    for text in manifests:
+        for line in text.splitlines():
+            m = re.match(r'^\s*([A-Za-z0-9_-]+)\s*=\s*\{(.*)\}', line)
+            if m and is_pinned_first_party_git(m.group(2)):
+                url = GIT_URL_RE.search(m.group(2)).group(1)
+                pin = (url[:-4] if url.endswith('.git') else url, REV_RE.search(m.group(2)).group(1))
+                pins = found.setdefault(m.group(1), [])
+                if pin not in pins:
+                    pins.append(pin)
+    return found
+
+
+def pinned_constants_from_git(base):
+    """`pinned(crate)` for rule 3, read from the manifests at `base`: the constant keys of the
+    crate's own source at each revision the base pins it at, a list of (keys, layout signatures), or None when the
+    base pins no such crate or a revision cannot be fetched. A failed fetch leaves the rule firing,
+    so a missing network asks a person and never waves a change through. The one place rule 3 runs
+    `git` against another repository."""
+    names = subprocess.run(['git', 'ls-tree', '-r', '--name-only', base], check=True,
+                           capture_output=True, text=True).stdout.splitlines()
+    manifests = [subprocess.run(['git', 'show', f'{base}:{n}'], check=True, capture_output=True,
+                                text=True).stdout for n in names if n.endswith('Cargo.toml')]
+    deps = pinned_dependencies(manifests)
+
+    def pinned(crate):
+        sets = []
+        for url, rev in deps.get(crate, ()):
+            keys = _fetch_crate_constants(url, rev, crate)
+            if keys is None:
+                return None
+            sets.append(keys)
+        return sets or None
+    return pinned
+
+
+def _fetch_crate_constants(url, rev, crate):
+    """(the VERSION/MAGIC keys, the layout signatures) of `crate`'s Rust files in `url` at `rev`, or
+    None on any failure."""
+    import tempfile
+    with tempfile.TemporaryDirectory() as tmp:
+        def git(*args):
+            return subprocess.run(['git', '-C', tmp, *args], capture_output=True, text=True)
+        if git('init', '-q', '--bare').returncode or git('fetch', '-q', '--depth', '1', url,
+                                                          rev).returncode:
+            return None
+        names = git('ls-tree', '-r', '--name-only', 'FETCH_HEAD').stdout.splitlines()
+        root = None
+        for n in names:
+            if n == 'Cargo.toml' or n.endswith('/Cargo.toml'):
+                text = git('show', f'FETCH_HEAD:{n}').stdout
+                if re.search(r'^\[package\].*?^name\s*=\s*"' + re.escape(crate) + '"', text,
+                             re.M | re.S):
+                    root = n[:-len('Cargo.toml')]
+                    break
+        if root is None:
+            return None
+        keys, sigs = set(), set()
+        for n in names:
+            if n.startswith(root) and n.endswith('.rs'):
+                lines = git('show', f'FETCH_HEAD:{n}').stdout.splitlines()
+                keys |= _const_keys(lines)
+                sigs |= _layout_signatures({'lines': [('+', line) for line in lines]})
+        return keys, sigs
+
+
 def rule_format_crate_diff(files, out, ctx):
     """Rule 3 over the whole diff, since a constant moved between crates is one change in two files.
 
@@ -925,6 +1031,19 @@ def rule_format_crate_diff(files, out, ctx):
                 removed_layout.append([layout_signature(_apply_renames_to_words(line, renames)),
                                        fd['path'], False, line])
 
+    # A crate that arrives whole and holds, name and value alike, the constants of a revision the
+    # base pins it at is a move from that repository, not a new or changed format. The sets must
+    # be equal, so a constant added, dropped, renamed or revalued still fires.
+    moved_whole = {}   # crate -> the layout signatures of each pinned revision whose constants it equals
+
+    def is_moved(crate):
+        if crate not in moved_whole:
+            sets = ctx.pinned(crate) if ctx.pinned else None
+            head = _new_crate_constants(files, crate) if sets else None
+            moved_whole[crate] = [sigs for keys, sigs in sets if keys == head] \
+                if head is not None else []
+        return moved_whole[crate]
+
     def take(pool, key, path):
         # The same file first, then any other: a pair in place is the likelier reading.
         for want_same in (True, False):
@@ -941,12 +1060,14 @@ def rule_format_crate_diff(files, out, ctx):
         fired = None
         for prefix, line in changed_lines(fd):
             if prefix == '+' and not is_comment_only(line) and VERSION_OR_MAGIC_CONST_RE.match(line):
-                if not take(removed_consts, _const_key(line, renames, '+'), fd['path']):
+                if not (take(removed_consts, _const_key(line, renames, '+'), fd['path'])
+                        or is_moved(crate)):
                     fired = fired or line
         for prefix, line in changed_lines_outside_tests(fd):
             if (prefix == '+' and is_comment_only(line) and is_doc_or_block_comment(line)
                     and states_layout(line)):
-                if not take(removed_layout, layout_signature(line), fd['path']):
+                if not (take(removed_layout, layout_signature(line), fd['path'])
+                        or any(layout_signature(line) in sigs for sigs in is_moved(crate))):
                     fired = fired or line
         if fired:
             out.append(('format-crate', fd['path'], fired.strip()))
@@ -1389,19 +1510,19 @@ def evaluate_against(main, head, ruled_heads=()):
     for base in bases:
         diff = subprocess.run(['git', 'diff', '--unified=1000000', base, head], check=True,
                               capture_output=True).stdout.decode('utf-8', 'replace')
-        kept, cov = drop_ruled(evaluate(diff, known_deps_from_git(base)), head, base, ruled,
-                               git_blob)
+        kept, cov = drop_ruled(evaluate(diff, known_deps_from_git(base), pinned_constants_from_git(base)),
+                               head, base, ruled, git_blob)
         runs.append(kept)
         covered.extend(cov)
     return keep_common(runs), covered
 
 
-def evaluate(diff_text, known=None):
+def evaluate(diff_text, known=None, pinned=None):
     """The diff text -> [(rule, path, detail), ...], one entry per file per rule that fired."""
     known = known if known is not None else KnownDeps()
     out = []
     files = parse_diff(diff_text)
-    ctx = Context(files)
+    ctx = Context(files, pinned)
     rule_format_crate_diff(files, out, ctx)
     for fd in files:
         for rule in RULES:
@@ -1422,6 +1543,20 @@ KNOWN_BASE = KnownDeps(
     manifests=['[dependencies]\nredox_syscall = { version = "0.9.0", default-features = false }\n'
                'getrandom = "0.4"\n'],
     locks=['[[package]]\nname = "libc"\nversion = "0.2.150"\n'])
+
+RETURNED_CRATE = """\
+diff --git a/crates/ladder/src/lib.rs b/crates/ladder/src/lib.rs
+new file mode 100644
+--- /dev/null
++++ b/crates/ladder/src/lib.rs
+@@ -0,0 +1,3 @@
++//! A returned crate.
++pub const VERSION: u32 = {value};
+{extra}+pub fn read() {{}}
+"""
+
+# What the base's pin holds of that crate: one constant, and no layout statement.
+PINNED_VERSION_ONE = lambda crate: [(_const_keys(['pub const VERSION: u32 = 1;']), set())]
 
 FIXTURES = [
     ("abi: a new object type constant fires", """\
@@ -2018,6 +2153,32 @@ diff --git a/crates/non_volatile_memory_express_contract/src/lib.rs b/crates/non
 +pub const ESCAPE_MAGIC: u64 = 0xE5CA_9E00_4E56_4D46;
 """, 'format-crate'),
 
+    ("format-crate: #4296's shape, a crate returned whole with the constants its pin holds, stays quiet",
+     RETURNED_CRATE.format(value=1, extra=''), None, None, PINNED_VERSION_ONE),
+
+    ("format-crate: the same return with a changed VERSION value fires",
+     RETURNED_CRATE.format(value=2, extra=''), 'format-crate', None, PINNED_VERSION_ONE),
+
+    ("format-crate: the same return with VERSION renamed fires",
+     RETURNED_CRATE.format(value=1, extra='').replace('pub const VERSION', 'pub const FORMAT_VERSION'),
+     'format-crate', None, PINNED_VERSION_ONE),
+
+    ("format-crate: the same return with a MAGIC the pin lacks fires",
+     RETURNED_CRATE.format(value=1, extra='+pub const MAGIC: u64 = 7;\n'), 'format-crate', None,
+     PINNED_VERSION_ONE),
+
+    ("format-crate: the same return with a constant of the pin dropped fires",
+     RETURNED_CRATE.format(value=1, extra=''), 'format-crate', None,
+     lambda crate: [(_const_keys(['pub const VERSION: u32 = 1;', 'pub const MAGIC: u64 = 7;']),
+                     set())]),
+
+    ("format-crate: the same return when the base pins no such crate fires",
+     RETURNED_CRATE.format(value=1, extra=''), 'format-crate', None, lambda crate: None),
+
+    ("format-crate: a returned crate's layout line the pin lacks fires even when its constants match",
+     RETURNED_CRATE.format(value=1, extra='+//! | offset | 0 | 8 | size |\n'), 'format-crate', None,
+     PINNED_VERSION_ONE),
+
     ("format-crate: #3425's shape, a new in-image page with a new magic, still fires", """\
 diff --git a/crates/boot_ladder/src/kernel_half.rs b/crates/boot_ladder/src/kernel_half.rs
 --- /dev/null
@@ -2464,6 +2625,15 @@ def selftest():
         print(f"  {'ok  ' if ok else 'FAIL'}  ask: {line.split(':')[0]} states its question")
         if not ok:
             bad.append(f"ask {line!r}: wanted {want!r} in {got!r}")
+    # pinned_dependencies: a full-commit first-party pin counts; a branch pin or a third party does not.
+    got = pinned_dependencies([
+        'a = { version = "0.1.0", git = "https://github.com/partsfoundry/a", rev = "' + 'a' * 40 + '" }\n'
+        'b = { git = "https://github.com/partsfoundry/b", branch = "main" }\n'
+        'c = { git = "https://github.com/other/c", rev = "' + 'c' * 40 + '" }\n'])
+    ok = got == {'a': [('https://github.com/partsfoundry/a', 'a' * 40)]}
+    print(f"  {'ok  ' if ok else 'FAIL'}  pins: only a first-party git dependency at a full commit is read")
+    if not ok:
+        bad.append(f"pinned_dependencies: {got!r}")
     # keep_common: #3416's criss-cross, a decision file only main changed shows from one base only.
     runs = [[('decisions', 'design/decisions/0004-kernel-shape.md', 'x'),
              ('format-crate', 'crates/a/src/lib.rs', 'y')],
@@ -2491,7 +2661,7 @@ def selftest():
     if not ok:
         bad.append(f"drop_ruled changed further: {kept!r}")
     for name, diff_text, want_rule, *rest in FIXTURES:
-        got = evaluate(diff_text, rest[0] if rest else None)
+        got = evaluate(diff_text, rest[0] if rest else None, rest[1] if len(rest) > 1 else None)
         got_rules = {r for r, _p, _d in got}
         ok = (want_rule in got_rules) if want_rule else (not got_rules)
         print(f"  {'ok  ' if ok else 'FAIL'}  {name}")
