@@ -66,7 +66,7 @@ fn start(arg0: u64, arg1: u64, arg2: u64) -> ! {
     // mediated grant, lists no register window.
     let (role, direct_memory_access_phys, a2) =
         match components::virtual_io_direct_transport::take([arg0, arg1, arg2], |_| {
-            VIRTUAL_IO_ID_NET
+            VIRTUAL_IO_ID_NETWORK
         }) {
             Some(granted) => (
                 granted.role,
@@ -96,7 +96,7 @@ fn start(arg0: u64, arg1: u64, arg2: u64) -> ! {
 
 /// The virtio device type a direct grant's record must name for this server: a network device
 /// (virtio 1.2 section 5).
-const VIRTUAL_IO_ID_NET: u32 = 1;
+const VIRTUAL_IO_ID_NETWORK: u32 = 1;
 
 #[inline(never)]
 fn serve_virtual_io(direct_memory_access_phys: u64, a2: u64) -> ! {

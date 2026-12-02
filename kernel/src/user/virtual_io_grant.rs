@@ -39,7 +39,7 @@ const DMA_VA: u64 = moho_abi::layout::PAIR_PAGES
 
 /// Where a direct driver's device handoff record sits, one read-only page past the largest DMA
 /// region a starter grants (the GPU's). The driver reads it from the startup page.
-const HAND_OFF_VA: u64 = moho_abi::layout::PAIR_PAGES
+const HAND_OFF_VIRTUAL_ADDRESS: u64 = moho_abi::layout::PAIR_PAGES
     .page(0x0000_0000_0300_0000)
     .start();
 
@@ -243,7 +243,7 @@ fn carve_region(
         };
     }
     maps[registers.len() + mapped_pages] = Mapping {
-        va: HAND_OFF_VA,
+        va: HAND_OFF_VIRTUAL_ADDRESS,
         phys: record,
         flags: Flags::user_read_only_data(),
     };
@@ -274,7 +274,7 @@ fn carve_region(
             },
             startup_page_contract::Window {
                 kind: contract::DEVICE_HAND_OFF_KIND,
-                virtual_address: HAND_OFF_VA,
+                virtual_address: HAND_OFF_VIRTUAL_ADDRESS,
                 pages: 1,
             },
         ],
@@ -451,13 +451,13 @@ mod tests {
 
         // The device handoff record: one page past the region, read-only, listed third.
         let record = maps[registers + 2];
-        assert_eq!(record.va, HAND_OFF_VA);
+        assert_eq!(record.va, HAND_OFF_VIRTUAL_ADDRESS);
         assert!(record.flags == Flags::user_read_only_data());
         assert_eq!(
             direct.windows[2],
             startup_page_contract::Window {
                 kind: contract::DEVICE_HAND_OFF_KIND,
-                virtual_address: HAND_OFF_VA,
+                virtual_address: HAND_OFF_VIRTUAL_ADDRESS,
                 pages: 1,
             }
         );
