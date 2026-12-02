@@ -66,9 +66,9 @@ yields it, and drops one in a file that an open pull request carrying `architect
    column (the two tells the brief names). A crate whose code did not move does not fire at all.
    Otherwise firing is on a changed `VERSION`/`MAGIC` constant line, or a changed doc or block
    comment line (`//!`, `///`, `/* */`) outside test code that states a layout (a markdown table
-   row, `offset`, `width`, `bit N`, an `N..M` range). A doc comment block directly above an added `fn`
-   describes that function, not a byte of a format, and never counts (nife#4344: a new method's doc named
-   a register `offset`). A plain `//` comment, a line under `#[test]`
+   row, `offset`, `width`, `bit N`, an `N..M` range). A `///` block directly above a changed `fn`
+   describes that function, not a byte of a format, and does not count (nife#4344: a new method's doc
+   named a register `offset` and cited `bits 35:32` of it); a table row in it still does. A plain `//` comment, a line under `#[test]`
    or `#[cfg(test)]`, and a removed/added pair (in one file or across the diff) with the same
    constant or the same numbers and layout words do not fire: an identifier renamed in the
    sentence, a constant moved to another crate, `pub(crate)` widened to `pub`.
@@ -846,32 +846,40 @@ def test_code_mask(lines):
     return mask
 
 
-ADDED_FN_RE = re.compile(r'^\+\s*(?:pub(?:\([^)]*\))?\s+)?(?:(?:const|async|unsafe)\s+)*fn\s')
+FN_LINE_RE = re.compile(r'^\s*(?:pub(?:\([^)]*\))?\s+)?(?:(?:const|async|unsafe)\s+)*(?:extern\s+"[^"]*"\s+)?fn\s')
+# A table row is a layout statement wherever it sits; the words offset and width, a bit number or a
+# range above a function describe the function (nife#4344 also cited `bits 35:32` of a register).
+STRONG_LAYOUT_RE = re.compile(r'^\s*(//[/!]?|/?\*)\s*\|.*\|\s*$')
 
 
-def added_fn_doc_lines(fd):
-    """Indexes into fd['lines'] of the added doc comment lines that sit directly above an added `fn`
-    (attributes between them allowed). The block describes the function the diff adds, a value it
-    returns or a thing it does, not a byte of any format: a constant or a field carries the layout,
-    and those are code the other checks read (nife#4344: `/// **The BAR0 offset of a doorbell**`
-    above a new method moved no byte of the handoff)."""
-    lines, found, block = fd['lines'], set(), []
+def fn_doc_lines(fd):
+    """Indexes into fd['lines'] of changed outer doc comment lines (`///`, `/** */`) directly above a
+    changed `fn` on the same side of the diff (attributes between them allowed) that is not a table row.
+
+    Such a block describes the function the diff adds, changes or removes: a value it returns or a
+    thing it does, not a byte of a format (nife#4344: `/// **The BAR0 offset of a doorbell**` above a
+    new method moved no byte of the handoff). A table row, a bit number or a range keeps counting.
+    The same lines on the removed side are skipped too, so a moved function pairs off."""
+    lines, found, block, side = fd['lines'], set(), [], None
     for i, (prefix, line) in enumerate(lines):
         t = line.strip()
-        if prefix == '+' and t.startswith(('///', '/**', '*')) and not t.startswith('//!'):
-            block.append(i)
-        elif prefix == '+' and t.startswith('#['):
+        if prefix in '+-' and t.startswith(('///', '/**', '*')) and not t.startswith(('//!', '*/')) \
+                and (side in (None, prefix)):
+            side = prefix
+            if not STRONG_LAYOUT_RE.search(line):
+                block.append(i)
+        elif prefix in '+-' and t.startswith('#[') and side in (None, prefix):
             continue
         else:
-            if prefix == '+' and block and ADDED_FN_RE.match('+' + line):
+            if block and prefix == side and FN_LINE_RE.match(line):
                 found.update(block)
-            block = []
+            block, side = [], None
     return found
 
 
-def changed_lines_outside_tests(fd, skip=()):
+def changed_lines_outside_tests(fd, skip=(), with_index=False):
     """changed_lines(fd), less those inside test code on their own side of the diff, and less the
-    lines of fd['lines'] at the indexes in `skip`."""
+    lines of fd['lines'] at the indexes in `skip`. With `with_index`, (index, prefix, line) triples."""
     head_mask = iter(test_code_mask(head_lines(fd)))
     base_mask = iter(test_code_mask(base_lines(fd)))
     left = []
@@ -881,7 +889,7 @@ def changed_lines_outside_tests(fd, skip=()):
         if n in skip:
             continue
         if prefix == '+' and not in_head or prefix == '-' and not in_base:
-            left.append((prefix, line))
+            left.append((n, prefix, line) if with_index else (prefix, line))
     return left
 
 
@@ -947,7 +955,7 @@ def rule_format_crate_diff(files, out, ctx):
             if prefix == '-' and not is_comment_only(line) and VERSION_OR_MAGIC_ANY_RE.match(line):
                 removed_consts.append([_const_key(line, renames, '-'), fd['path'], False,
                                        bool(VERSION_OR_MAGIC_CONST_RE.match(line)), line])
-        for prefix, line in changed_lines_outside_tests(fd):
+        for prefix, line in changed_lines_outside_tests(fd, fn_doc_lines(fd)):
             if (prefix == '-' and is_comment_only(line) and is_doc_or_block_comment(line)
                     and states_layout(line)):
                 removed_layout.append([layout_signature(_apply_renames_to_words(line, renames)),
@@ -971,10 +979,13 @@ def rule_format_crate_diff(files, out, ctx):
             if prefix == '+' and not is_comment_only(line) and VERSION_OR_MAGIC_CONST_RE.match(line):
                 if not take(removed_consts, _const_key(line, renames, '+'), fd['path']):
                     fired = fired or line
-        for prefix, line in changed_lines_outside_tests(fd, added_fn_doc_lines(fd)):
+        skipped = fn_doc_lines(fd)
+        for n, prefix, line in changed_lines_outside_tests(fd, (), True):
             if (prefix == '+' and is_comment_only(line) and is_doc_or_block_comment(line)
                     and states_layout(line)):
-                if not take(removed_layout, layout_signature(line), fd['path']):
+                # A skipped line still takes its removed partner, so a layout line moved to a
+                # function's doc pairs off; it never fires on its own.
+                if not take(removed_layout, layout_signature(line), fd['path']) and n not in skipped:
                     fired = fired or line
         if fired:
             out.append(('format-crate', fd['path'], fired.strip()))
@@ -1857,6 +1868,53 @@ diff --git a/crates/nifefs/src/lib.rs b/crates/nifefs/src/lib.rs
  pub struct Header { len: u32, flags: u32 }
 +/// The flags sit at offset 12.
 +pub fn flags_at() -> usize { 12 }
+""", None),
+
+    ("format-crate: a function's signature and doc reworded with the same offset stays quiet", """\
+diff --git a/crates/nifefs/src/lib.rs b/crates/nifefs/src/lib.rs
+--- a/crates/nifefs/src/lib.rs
++++ b/crates/nifefs/src/lib.rs
+@@ -1,4 +1,4 @@
+ pub const MAGIC: [u8; 8] = *b"CRKR0002";
+-/// The offset 8 holds a length.
+-pub fn len_at() -> usize { 8 }
++/// The offset 8 holds the length.
++pub fn len_at(x: u8) -> usize { 8 + x as usize }
+""", None),
+
+    ("format-crate: a layout table row above an added method still fires", """\
+diff --git a/crates/nifefs/src/lib.rs b/crates/nifefs/src/lib.rs
+--- a/crates/nifefs/src/lib.rs
++++ b/crates/nifefs/src/lib.rs
+@@ -1,2 +1,5 @@
+ pub const MAGIC: [u8; 8] = *b"CRKR0002";
++/// | 0 | 8 | magic |
++/// | 8 | 4 | length |
++pub fn parse(b: &[u8]) -> u32 { 0 }
+""", 'format-crate'),
+
+    ("format-crate: a range above an added method stays quiet; the same line in a struct's doc fires", """\
+diff --git a/crates/nifefs/src/lib.rs b/crates/nifefs/src/lib.rs
+--- a/crates/nifefs/src/lib.rs
++++ b/crates/nifefs/src/lib.rs
+@@ -1,2 +1,6 @@
+ pub const MAGIC: [u8; 8] = *b"CRKR0002";
++/// Reads bytes 8..12, the length.
++pub fn length(b: &[u8]) -> u32 { 0 }
++/// The length is bytes 8..12.
++pub struct Header { len: u32 }
+""", 'format-crate'),
+
+    ("format-crate: an offset line moved from a struct to a new method's doc pairs off and stays quiet", """\
+diff --git a/crates/nifefs/src/lib.rs b/crates/nifefs/src/lib.rs
+--- a/crates/nifefs/src/lib.rs
++++ b/crates/nifefs/src/lib.rs
+@@ -1,3 +1,4 @@
+ pub const MAGIC: [u8; 8] = *b"CRKR0002";
+-/// The flags sit at offset 12.
+ pub struct Header { len: u32, flags: u32 }
++/// The flags sit at offset 12.
++pub fn flags() -> u32 { 0 }
 """, None),
 
     ("format-crate: a constant value change beside a prose edit (a mixed hunk) fires", """\
