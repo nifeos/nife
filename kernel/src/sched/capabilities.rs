@@ -311,6 +311,20 @@ pub fn current_capability_slots() -> (usize, usize) {
     current_capabilities().map_or((0, 0), |t| (t.len(), t.capacity()))
 }
 
+/// **Read the running thread's own capability table** under its lock, for a test that needs each
+/// occupied slot's key and not only the capability a known key reaches. Answers `None` before
+/// this core runs a thread. The reader must not block or take `IPC_TABLES`.
+///
+/// Context: takes the running thread's own table lock.
+///
+/// Name: provisional, minted 2026-12-02 (UTC) by lane pin-capability-table-pre-1.
+#[cfg(any(test, feature = "system_tests"))]
+pub fn with_current_capability_table<R>(
+    read: impl FnOnce(&crate::capability_object::CapabilityTable) -> R,
+) -> Option<R> {
+    current_capabilities().map(|t| read(&t))
+}
+
 /// Hand the current thread a capability at an explicit `slot`, leaving lower slots empty.
 ///
 /// [`grant`] fills the first free slot. Some conventions (nifeos/record:notes/abi.md, section 4) name a fixed

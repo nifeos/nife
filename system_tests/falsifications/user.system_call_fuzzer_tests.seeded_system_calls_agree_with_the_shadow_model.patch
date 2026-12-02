@@ -8,10 +8,12 @@ survives `PageFrame::REVOKE` and the next `RECEIVE_CAPABILITY` files it in the r
 of the six defects milestone 752 (a seeded system call driver with a shadow model) was measured
 against; the other five are in that block's table, with the seed and call each turned red.
 
-Expected to fail: seed 559 (corpus), step 14, `RECEIVE_CAPABILITY` returns `x1 = 5` (the revoked frame's
-new slot) where the shadow model says `NO_CAP`, reported as `system call fuzzer: seed 0x22f step 14:
-actor 0 Invoke { slot: 1, method: 3, a: [0, 0, 0] } answered ... regs: [5, 0, 9, 0] ... (replay:
-NIFE_SYSTEM_CALL_FUZZ_SEEDS=559:1)`. History: red on aarch64 2026-10-04 (UTC) by the lane for milestone
+Expected to fail: seed 559 (corpus), step 14, `RECEIVE_CAPABILITY` returns `x1 = 0x80005` (the revoked
+frame's new key: slot 5 at generation 8) where the shadow model says `NO_CAP`, reported as `system
+call fuzzer: seed 0x22f step 14: actor 0 Invoke { slot: 2162689, method: 259, a: [0, 0, 0] } answered
+... regs: [524293, 0, 9, 0] ... (replay: NIFE_SYSTEM_CALL_FUZZ_SEEDS=559:1)`. A key carries its slot's
+generation, which the seeds run before 559 advanced; replayed alone, every slot starts at generation
+zero, and the same call (`slot: 1`) returns `x1 = 0x10005`, slot 5 at generation 1. History: red on aarch64 2026-10-04 (UTC) by the lane for milestone
 752 at seed 5, step 39; after §246 (a plain `RECEIVE` never takes a capability), a PROVISIONAL
 number, diverged the walk, PR #1611 swept 2,000 seeds under this patch, found seed 342, added it to
 the corpus, and replayed it red on aarch64.

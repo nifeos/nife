@@ -643,8 +643,8 @@ const _: () = assert!(
 ///
 /// **A static, copied by pointer, and not a constant written with `ptr::write`.** The gate's -O0
 /// build does not inline `write`, so a constant operand is first built into a temporary the size
-/// of the table and then copied again into the page: two copies of 2 KiB on every thread's birth.
-/// One copy from here took 1,194 instructions off each riscv64 `spawn_reap` iteration.
+/// of the table and then copied again into the page: two copies of the table's 2.6 KiB on every
+/// thread's birth. One copy from here took 1,194 instructions off each riscv64 `spawn_reap` iteration.
 /// Never locked or borrowed as a lock: a copy of an unheld lock's bytes is a fresh unheld lock.
 static EMPTY_CAPABILITY_TABLE: CapabilityTableLock =
     crate::sync::InterruptSafeMutualExclusionLock::new(
