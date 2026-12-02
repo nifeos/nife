@@ -781,7 +781,7 @@ file_system_fixture = { version = "0.1.0", git = "https://github.com/partsfoundr
 # The NVMe queue arithmetic (milestone 53's crate, milestone 261's consumer):
 # non_volatile_memory_express.rs is the volatile shell of ring copies and doorbell writes over it,
 # the crate/program pair this tree already uses for `jh7110_entropy` and `line_editor`.
-non_volatile_memory_express = { version = "0.1.0-pre.6", git = "https://github.com/partsfoundry/non_volatile_memory_express", rev = "444041023c7656f20cdf14d03c2e548bf588eca2" }
+non_volatile_memory_express = { version = "0.1.0-pre.6", git = "https://github.com/partsfoundry/non_volatile_memory_express", rev = "224356f64e8363420a8bc1eed28255748ad38499" }
 # The `e1000e` NIC's ring logic (milestone 494 (a driver for the network card a PC actually has)):
 # `net_stack`'s e1000e_transport.rs is the volatile shell of tail writes and window copies over it.
 e1000e_ethernet = { version = "0.1.0-pre.5", git = "https://github.com/partsfoundry/e1000e_ethernet", rev = "adf0ede5a889da02a00322c0f5dfe4040dc5d169" }
