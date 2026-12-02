@@ -38,13 +38,14 @@ use driver_process_contract::non_volatile_memory_express::{
 };
 use file_system_contract::block;
 use non_volatile_memory_express::{
-    Command, Completion, CompletionQueue, Direction, Doorbell, Namespace, SubmissionQueue,
+    Command, CommandId, Completion, CompletionQueue, Direction, Doorbell, Namespace,
+    SubmissionQueue,
 };
 use startup_page_contract::StartupWindow;
 use user_mode_runtime::mapped_window::{MappedWindow, PAGE_BYTES};
 use user_mode_runtime::{call, exit, receive_request, reply, send};
 
-use crate::{IO_QID, NSID, SPIN_BOUND, barrier};
+use crate::{IO_QID, MEMORY_PAGE_SIZE, NSID, SPIN_BOUND, barrier};
 
 /// Capability slots, as `driver_process_contract::non_volatile_memory_express::data_plane_slots`
 /// names them.
@@ -131,9 +132,9 @@ impl Plane {
         true
     }
 
-    fn next_cid(&mut self) -> u16 {
+    fn next_cid(&mut self) -> CommandId {
         self.cid = self.cid.wrapping_add(1);
-        self.cid
+        CommandId::new(self.cid)
     }
 
     /// **Submit one command on the I/O queue and poll its completion.** The copy into the
@@ -145,22 +146,21 @@ impl Plane {
     /// never arrived, which this server cannot distinguish from a fatal controller error because
     /// `CSTS` is not in its address space.
     fn transact(&mut self, cmd: Command) -> Result<(), u16> {
-        let expect_cid = (cmd.0[0] >> 16) as u16;
+        // The command identifier is dword 0's upper half (NVMe 1.4 figure 105).
+        let expect_cid = CommandId::new((cmd.as_dwords()[0] >> 16) as u16);
 
         let slot = self
             .sq
             .push()
             .expect("one command in flight per queue, so the ring cannot be full");
         self.data
-            .write_volatile(IO_SQ_OFF + slot as u64 * 64, cmd.0);
+            .write_volatile(IO_SQ_OFF + slot as u64 * 64, *cmd.as_dwords());
         // Publish the command before the doorbell: the controller is another observer.
         barrier();
         self.bells.write_volatile::<u32>(
-            non_volatile_memory_express::doorbell(
-                IO_QID,
-                Doorbell::SubmissionTail,
-                self.handoff.dstrd,
-            ) - PAGE_BYTES,
+            self.handoff
+                .doorbell(IO_QID.get(), Doorbell::SubmissionTail)
+                - PAGE_BYTES,
             self.sq.tail() as u32,
         );
 
@@ -191,11 +191,9 @@ impl Plane {
 
         let new_head = self.cq.pop();
         self.bells.write_volatile::<u32>(
-            non_volatile_memory_express::doorbell(
-                IO_QID,
-                Doorbell::CompletionHead,
-                self.handoff.dstrd,
-            ) - PAGE_BYTES,
+            self.handoff
+                .doorbell(IO_QID.get(), Doorbell::CompletionHead)
+                - PAGE_BYTES,
             new_head as u32,
         );
         // A head the controller cannot have reached is the same protocol violation as a wrong
@@ -228,23 +226,26 @@ impl Plane {
         let page = (window * TRANSFER_BLOCKS + slot_index) as u64;
         let data_phys = self.physical + TRANSFER_OFF + page * PAGE_BYTES;
         let cid = self.next_cid();
-        // `None` from either call means the block is outside the namespace or the arithmetic would
-        // not close; either way it is the caller's request that is wrong, and the crate refused to
-        // build a command rather than let the controller answer for it.
+        // A refusal from either call means the namespace the handoff describes does not divide
+        // into whole transfers, the block is outside it, or the transfer's pages would not close;
+        // `Handoff::unpack` and bring-up rule out the first, so it is the caller's request that is
+        // wrong, and the crate refused to build a command rather than let the controller answer
+        // for it. Each answers `EIO`.
         let direction = if write {
             Direction::Write
         } else {
             Direction::Read
         };
-        let cmd = Namespace::new(
+        let namespace = Namespace::new(
             self.handoff.size_bytes,
             PAGE_BYTES,
             self.handoff.blocks_per_transfer,
+            MEMORY_PAGE_SIZE,
         )
-        .and_then(|namespace| {
-            namespace.transfer_command(cid, NSID, block, data_phys, PAGE_BYTES, direction)
-        })
-        .ok_or(u16::MAX)?;
+        .map_err(|_| u16::MAX)?;
+        let cmd = namespace
+            .transfer_command(cid, NSID, block, data_phys, direction)
+            .map_err(|_| u16::MAX)?;
         self.transact(cmd)
     }
 }
