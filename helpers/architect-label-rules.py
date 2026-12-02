@@ -75,7 +75,9 @@ yields it, and drops one in a file that an open pull request carrying `architect
    revision's, name and value alike, none of them fires, and a layout statement the pin also holds
    does not either (#4296, boot_ladder and file_system_fixture returning from partsfoundry). A
    changed value, a renamed, added or dropped constant, a layout statement the pin lacks, a crate
-   the base does not pin and a revision that cannot be fetched all still fire.
+   the base does not pin, a layout statement of the pin gone from the head, a value written over
+   more than one line, and a revision that cannot be fetched (the rule reads GitHub, and a network
+   failure asks a person) all still fire.
 4. **spawnproto**: a `pub const` changed in a file named `spawn_protocol.rs` (the wire layout
    `crates/program_table/src/spawn_protocol.rs` documents; matched by filename rather than the one path in
    the tree today, so a second one elsewhere is still caught). Same-value renames pair off as in
@@ -276,6 +278,7 @@ by design: #2416's handoff crosses a live swap and #2512's page is read by publi
   this tree's layouts use (#1402); revisit if a layout change slips by.
 """
 import collections
+import itertools
 import os
 import posixpath
 import re
@@ -904,8 +907,20 @@ def _const_key(line, renames, side):
 def _const_key_list(lines):
     """The key of every VERSION/MAGIC constant line (any visibility) among `lines`, comments out,
     one per line, so a constant stated twice counts twice."""
-    return [_const_key(line, {}, '+') for line in lines
-            if not is_comment_only(line) and VERSION_OR_MAGIC_ANY_RE.match(line)]
+    keys = []
+    for line in lines:
+        if is_comment_only(line) or not VERSION_OR_MAGIC_ANY_RE.match(line):
+            continue
+        key = _const_key(line, {}, '+')
+        if key[-1:] != (';',):
+            # The value runs onto another line, which this key does not hold: never equal to the
+            # pin's, so a constant written so asks a person.
+            key += ('<unfinished>', next(_UNFINISHED))
+        keys.append(key)
+    return keys
+
+
+_UNFINISHED = itertools.count()
 
 
 def _const_keys(lines, rel='src/lib.rs'):
@@ -983,7 +998,8 @@ def _fetch_crate_constants(url, rev, crate):
     """(the VERSION/MAGIC keys, the layout signatures) of `crate`'s Rust files in `url` at `rev`, or
     None on any failure."""
     with tempfile.TemporaryDirectory() as tmp:
-        env = dict(os.environ, GIT_TERMINAL_PROMPT='0')
+        env = {k: v for k, v in os.environ.items() if not k.startswith('GIT_')}
+        env['GIT_TERMINAL_PROMPT'] = '0'
 
         def git(*args):
             return subprocess.run(['git', '-C', tmp, *args], capture_output=True, text=True,
@@ -1022,7 +1038,8 @@ def _constants_of_listing(git, names, crate):
             lines = shown.stdout.splitlines()
             rel = n[len(root):]
             keys.update(_const_keys(lines, rel))
-            sigs.update(_layout_signatures({'lines': [('+', line) for line in lines]}))
+            if rel.startswith('src/'):  # the head's layout lines are read under src/ only
+                sigs.update(_layout_signatures({'lines': [('+', line) for line in lines]}))
     return keys, sigs
 
 
@@ -1071,17 +1088,23 @@ def rule_format_crate_diff(files, out, ctx):
         if crate not in moved_whole:
             sets = ctx.pinned(crate) if ctx.pinned else None
             head = _new_crate_constants(files, crate) if sets else None
-            moved_whole[crate] = [collections.Counter(sigs) for keys, sigs in sets if keys == head] \
-                if head is not None else []
+            moved_whole[crate] = []
+            if head is not None:
+                head_sigs = collections.Counter()
+                for fd in files:
+                    if fd['path'].startswith(f'crates/{crate}/src/') and fd['path'].endswith('.rs'):
+                        head_sigs.update(_layout_signatures(fd))
+                # A pin matches on equal constants and no layout statement gone from the head.
+                moved_whole[crate] = [collections.Counter(sigs) for keys, sigs in sets
+                                      if keys == head and not sigs - head_sigs]
         return moved_whole[crate]
 
-    def take_pinned_layout(crate, path, sig):
+    def take_pinned_layout(crate, sig):
         # Each layout statement of the pin pairs with one added line, anywhere in the crate (a
         # return may merge files, as fixtures merged image.rs into lib.rs), as a pair in a diff.
-        key = sig
         for sigs in is_moved(crate):
-            if sigs[key] > 0:
-                sigs[key] -= 1
+            if sigs[sig] > 0:
+                sigs[sig] -= 1
                 return True
         return False
 
@@ -1108,7 +1131,7 @@ def rule_format_crate_diff(files, out, ctx):
             if (prefix == '+' and is_comment_only(line) and is_doc_or_block_comment(line)
                     and states_layout(line)):
                 if not (take(removed_layout, layout_signature(line), fd['path'])
-                        or take_pinned_layout(crate, fd['path'], layout_signature(line))):
+                        or take_pinned_layout(crate, layout_signature(line))):
                     fired = fired or line
         if fired:
             out.append(('format-crate', fd['path'], fired.strip()))
@@ -2236,6 +2259,16 @@ new file mode 100644
      lambda crate: [(_const_keys(['pub const VERSION: u32 = 1;']),
                      _layout_signatures({'lines': [('+', '//! | offset | 0 | 8 | size |')]}))]),
 
+    ("format-crate: a return that drops a layout line the pin holds fires",
+     RETURNED_CRATE.format(value=1, extra='+//! | offset | 0 | 8 | size |\n'), 'format-crate', None,
+     lambda crate: [(_const_keys(['pub const VERSION: u32 = 1;']),
+                     _layout_signatures({'lines': [('+', '//! | offset | 0 | 8 | size |'),
+                                                   ('+', '//! | offset | 8 | 4 | tag |')]}))]),
+
+    ("format-crate: a return whose VERSION value wraps onto a second line fires",
+     RETURNED_CRATE.format(value=1, extra='').replace('u32 = 1;', 'u32 =\n+    1;'), 'format-crate',
+     None, PINNED_VERSION_ONE),
+
     ("format-crate: a return whose layout line the pin holds once, stated twice, fires",
      RETURNED_CRATE.format(value=1, extra='+//! | offset | 0 | 8 | size |\n+//! | offset | 0 | 8 | size |\n'),
      'format-crate', None,
@@ -2711,6 +2744,9 @@ def selftest():
         os.makedirs(f'{tmp}/ladder/src')
         open(f'{tmp}/ladder/Cargo.toml', 'w').write('[package]\nname = "ladder"\nauthors = ["a"]\n')
         open(f'{tmp}/ladder/src/lib.rs', 'w').write('pub const VERSION: u32 = 1;\n')
+        os.makedirs(f'{tmp}/aaa/src')
+        open(f'{tmp}/aaa/Cargo.toml', 'w').write('[package]\nname = "aaa"\n[lib]\nname = "ladder"\n')
+        open(f'{tmp}/aaa/src/lib.rs', 'w').write('pub const VERSION: u32 = 9;\n')
         sh('add', '-A')
         sh('commit', '-q', '-m', 'x')
         rev = sh('rev-parse', 'HEAD').stdout.strip()
