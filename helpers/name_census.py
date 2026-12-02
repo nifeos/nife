@@ -36,7 +36,7 @@ tree, where `name_provenance` parses one block. calef has not named it.
 
 BUGS. `_document_block` still reads a document's block from a README paragraph opening
 `` `stem` Name: ``, until `helpers/document_name_migrate.py --apply`, run once the lanes of
-milestone 929 (comments in the Linux style across first-party Rust) have merged, moves the last one into its document; then that path goes.
+milestone 929 (comments across first-party Rust) have merged, moves the last one into its document; then that path goes.
 
 BUGS. `COVERAGE_OWED` holds 27 blocks whose quantifier claims ("every constant below") still hide
 the names they cover from the worklist. `_coverage_problems` reads a claim from the block's first
