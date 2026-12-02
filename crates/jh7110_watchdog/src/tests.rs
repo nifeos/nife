@@ -11,8 +11,8 @@ const MAINLINE: &[u8] = include_bytes!("../tests/fixtures/jh7110-watchdog-mainli
 const QEMU_RISCV64_VIRT: &[u8] =
     include_bytes!("../../machine_discovery/tests/fixtures/qemu-riscv64-virt.dtb");
 
-/// The binding radon's firmware uses is not mainline's, and its clocks and resets come from two
-/// different provider nodes. Missing either would leave the watchdog unfound or gated.
+/// The binding radon's firmware uses is not the upstream one, and its clocks and resets come from
+/// two different provider nodes. Missing either would leave the watchdog unfound or gated.
 #[test]
 fn radons_vendor_node_gives_the_window_and_all_four_lines_through_clkgen_and_rstgen() {
     let tree = device_tree_blob::DeviceTreeBlob::from_bytes(RADON).unwrap();
@@ -118,7 +118,7 @@ fn a_pet_clears_the_interrupt_so_a_first_expiry_does_not_carry_into_a_reset() {
     assert_eq!(pet_sequence()[1], CLEAR_INTERRUPT);
 }
 
-/// The clear alone reloads the counter from `LOAD` (SP805), so a pet writes nothing else, and
+/// The clear alone reloads the counter from `LOAD` (`SP805`), so a pet writes nothing else, and
 /// above all not `LOAD`, which `arm_sequence` alone sets.
 #[test]
 fn a_pet_is_the_unlock_the_clear_and_the_relock_and_nothing_else() {
@@ -170,7 +170,7 @@ fn relocking_writes_something_other_than_the_key() {
     assert_ne!(value, UNLOCK_KEY);
 }
 
-/// SP805's `INTEN` at bit 0 and `RESEN` at bit 1, as NetBSD's `jh7110_wdt.c` has them. With the
+/// `SP805`'s `INTEN` at bit 0 and `RESEN` at bit 1, as NetBSD's `jh7110_wdt.c` has them. With the
 /// reset bit wrong, the arm sequence sets nothing that resets and the wedge is never recovered.
 #[test]
 fn the_control_bits_put_enable_at_bit_0_and_reset_at_bit_1() {

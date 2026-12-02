@@ -5,10 +5,10 @@
 //! `kernel/src/drivers/jh7110_watchdog.rs`, which walks these sequences and does nothing else.
 //!
 //! The block resembles Arm's PrimeCell watchdog module, part `SP805`, whose technical reference
-//! manual is Arm document `DDI 0270`: its registers follow that part's layout, which it resembles
-//! and is not shown to be. It counts down twice before it resets, so
-//! [`load_for`] halves the time asked for. Writes are refused until [`UNLOCK_KEY`] is in [`LOCK`], so each sequence
-//! unlocks first and locks last. Sources: NetBSD's `sys/arch/riscv/starfive/jh7110_wdt.c`
+//! manual is Arm document `DDI 0270`: its registers follow that part's layout, though it is not
+//! shown to be that part. It counts down twice before it resets, so [`load_for`] halves the time
+//! asked for. Writes are refused until [`UNLOCK_KEY`] is in [`LOCK`], so each sequence unlocks
+//! first and locks last. Sources: NetBSD's `sys/arch/riscv/starfive/jh7110_wdt.c`
 //! (revision 1.1, commit `b5c3b752fddf`) for the offsets, the control bits and the three
 //! sequences; Arm's `DDI 0270` for what each `SP805` register does; NetBSD's
 //! `sys/arch/riscv/starfive/jh7110_clkc.c` (revision 1.8, commit `f8eb5459e242`) for the core
@@ -23,9 +23,8 @@
 //!   card boot is unseen. QEMU has no model of this block, so only a board tests the reset.
 //! - No reset-cause register is known, so a second boot cannot say the watchdog ended the first.
 //! - The core clock's rate is the clock driver's, not the tree's; [`rate_agrees`] checks it.
-//! - [`pet_sequence`] has not run on a board. The bench run above walked an older pet that also
-//!   rewrote [`LOAD`]; the present one relies on `SP805`'s reload when [`INTERRUPT_CLEAR`] is
-//!   written, as NetBSD's `jh7110_wdt_tickle` does.
+//! - [`pet_sequence`] has not run on a board: the bench run above did not exercise it. It relies on
+//!   `SP805`'s reload when [`INTERRUPT_CLEAR`] is written, as NetBSD's `jh7110_wdt_tickle` does.
 //!
 //! Name: provisional (milestone 593's lane, 2026-10-20 UTC). calef names crates.
 
@@ -65,12 +64,12 @@ pub const LOCK: usize = 0xc00;
 ///
 /// Name: provisional, minted 2026-10-20 (UTC) by milestone/593-radon-watchdog.
 pub const UNLOCK_KEY: u32 = 0x1acc_e551;
-/// Bit 0 of [`CONTROL`]: the counter runs and its interrupt is live. SP805's `INTEN`, NetBSD's
+/// Bit 0 of [`CONTROL`]: the counter runs and its interrupt is live. `SP805`'s `INTEN`, NetBSD's
 /// `JH7110_WDT_CONTROL_INTEN`.
 ///
 /// Name: provisional, minted 2026-10-20 (UTC) by milestone/593-radon-watchdog.
 pub const CONTROL_ENABLE: u32 = 0b01;
-/// Bit 1 of [`CONTROL`]: the second expiry asserts reset. SP805's `RESEN`, NetBSD's
+/// Bit 1 of [`CONTROL`]: the second expiry asserts reset. `SP805`'s `RESEN`, NetBSD's
 /// `JH7110_WDT_CONTROL_RESEN`.
 ///
 /// Name: provisional, minted 2026-10-20 (UTC) by milestone/593-radon-watchdog.
@@ -84,14 +83,14 @@ pub const WINDOW_USED: u64 = 0x1000;
 
 /// `wdt_core`'s rate: the 24 megahertz oscillator it gates. NetBSD's `jh7110_clkc.c` declares
 /// `wdt_core` a gate whose parent is `osc`; the technical reference manual's `SYS CRG` table 124
-/// (`Clock WDT`, offset `0x1ec`) gives it only a gate bit and no divider, and its `System PLL` section
-/// gives the crystal reference as 24 megahertz.
+/// (`Clock WDT`, offset `0x1ec`) gives it only a gate bit and no divider, and its `System PLL`
+/// section gives the crystal reference as 24 megahertz.
 ///
 /// Name: provisional, minted 2026-10-20 (UTC) by milestone/593-radon-watchdog.
 pub const CORE_CLOCK_HERTZ: u64 = 24_000_000;
 
-/// The binding NetBSD's `jh7110_wdt.c` matches (its `compat_data`), on the node
-/// `watchdog@13070000`.
+/// The binding NetBSD's `jh7110_wdt.c` matches (its `compat_data`). The block's 64 KiB window is
+/// at `0x1307_0000`, the `WDT` row of the technical reference manual's system memory map.
 ///
 /// Name: provisional, minted 2026-10-20 (UTC) by milestone/593-radon-watchdog.
 pub const COMPATIBLE_MAINLINE: &[u8] = b"starfive,jh7110-wdt";
@@ -173,7 +172,7 @@ pub const fn arm_sequence(load: u32) -> [Access; 7] {
     ]
 }
 
-/// **Pet it**, NetBSD's `jh7110_wdt_tickle`: clear the interrupt. SP805 reloads the counter from
+/// **Pet it**, NetBSD's `jh7110_wdt_tickle`: clear the interrupt. `SP805` reloads the counter from
 /// [`LOAD`] on any write to `WDOGINTCLR`, and the clear drops a first expiry, so nothing else is
 /// written.
 ///
