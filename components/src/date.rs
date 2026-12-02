@@ -26,7 +26,7 @@
 
 use core::sync::atomic::{AtomicBool, Ordering};
 
-use clock_contract::{ClockPage, state};
+use clock_contract::{ClockPage, State};
 use jiff::Timestamp;
 use jiff::civil::{DateTime, Weekday};
 use jiff::tz::Offset;
@@ -126,7 +126,7 @@ fn start(fmt: u64, offset_minutes: u64, provenance: u64) -> ! {
         end();
     };
     let r = page.read();
-    if !state::is_known(r.state) {
+    if !r.state.is_known() {
         complain(b"date: the time is unknown: the machine has no clock it believes");
         // Still worth saying which nothing it was, when asked: an unknown clock has a generation
         // too, and "nobody has ever published" reads differently from "somebody published unknown".
@@ -343,7 +343,7 @@ impl core::fmt::Write for Text {
 /// different claims, and a caller weighing a certificate expiry wants the difference. The
 /// generation says how many times the page has been published to, so a reader can see whether the
 /// clock has been stepped since boot.
-fn source_line(slot: u64, st: u64, generation: u64) {
+fn source_line(slot: u64, st: State, generation: u64) {
     fn push(buf: &mut [u8; 64], n: &mut usize, bytes: &[u8]) {
         for &b in bytes {
             if *n < buf.len() {
@@ -360,9 +360,9 @@ fn source_line(slot: u64, st: u64, generation: u64) {
         &mut buf,
         &mut n,
         match st {
-            state::REAL_TIME_CLOCK => b"rtc" as &[u8],
-            state::SET => b"set",
-            state::SYNCHRONIZED => b"synced",
+            State::REAL_TIME_CLOCK => b"rtc" as &[u8],
+            State::SET => b"set",
+            State::SYNCHRONIZED => b"synced",
             _ => b"unknown",
         },
     );
@@ -436,7 +436,7 @@ fn clock_page() -> Option<ClockPage> {
     }
     // SAFETY: the wiring maps the clock page read-only at CLOCK_VA alongside the capability the
     // probe just found, and nothing unmaps it. Without the capability we never build the pointer.
-    Some(unsafe { ClockPage::new(CLOCK_VA) })
+    Some(unsafe { ClockPage::new(CLOCK_VA as *const _) })
 }
 
 /// Send `bytes` and a newline to the output endpoint, 16 bytes per message.

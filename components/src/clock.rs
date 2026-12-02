@@ -32,7 +32,8 @@
 #![allow(missing_docs)]
 #![no_main]
 
-use clock_contract::{ClockPage, policy, propose, real_time_clock, state, status};
+use clock_contract::{ClockWriter, Operation, State, Status, policy};
+use driver_process_contract::clock::real_time_clock;
 use user_mode_runtime::{counter_hertz, counter_ticks, receive_request, reply, send};
 
 /// The propose endpoint (slot 0): the service receives proposals on it. Everything that arrives here
@@ -57,7 +58,7 @@ fn start(rtc_kind: u64, _a1: u64, _a2: u64) -> ! {
     // SAFETY: the wiring maps the clock page read/write at CLOCK_VA before this program runs, and
     // nothing unmaps it. We are the first to touch it, so stamping it here cannot race a reader
     // that has already seen the magic.
-    let page = unsafe { ClockPage::new(CLOCK_VA) };
+    let page = unsafe { ClockWriter::new(CLOCK_VA as *mut _) };
     page.initialize();
 
     // The RTC, read exactly once. A second reading would not be more correct: from here on the
@@ -67,19 +68,19 @@ fn start(rtc_kind: u64, _a1: u64, _a2: u64) -> ! {
         && policy::is_plausible(unix_nanoseconds)
     {
         page.publish(
-            state::REAL_TIME_CLOCK,
+            State::REAL_TIME_CLOCK,
             clock_contract::offset_for(unix_nanoseconds, monotonic_nanoseconds()),
         );
     }
 
     let r = page.read();
-    send(REPORT, RPT_READY, r.state, wall_now(&page));
+    send(REPORT, RPT_READY, r.state.into(), wall_now(&page));
 
     serve(page)
 }
 
 /// The serve loop: one endpoint, one wait point, forever.
-fn serve(page: ClockPage) -> ! {
+fn serve(page: ClockWriter) -> ! {
     loop {
         let req = receive_request(PROPOSE_EP);
         let (w0, w1) = (req.w0, req.w1);
@@ -90,26 +91,26 @@ fn serve(page: ClockPage) -> ! {
             // delegation)) rather than replying into a slot that is not a Reply.
             continue;
         };
-        match propose::operation(w0) {
-            propose::PROPOSE => {
+        match Operation::decode(w0) {
+            Ok(Operation::PROPOSE) => {
                 let r = page.read();
                 let current = wall_now(&page);
                 let verdict = policy::decide(r.state, current, w1);
-                if verdict == status::ACCEPTED {
+                if verdict == Status::ACCEPTED {
                     // SYNCHRONIZED rather than SET: this came from a source the service bounded, and the
                     // provenance is what a caller weighing a certificate expiry actually wants.
                     page.publish(
-                        state::SYNCHRONIZED,
+                        State::SYNCHRONIZED,
                         clock_contract::offset_for(w1, monotonic_nanoseconds()),
                     );
                 }
-                reply(capability, verdict, wall_now(&page));
+                reply(capability, verdict.into(), wall_now(&page));
             }
-            propose::STATE => {
-                reply(capability, page.read().state, wall_now(&page));
+            Ok(Operation::STATE) => {
+                reply(capability, page.read().state.into(), wall_now(&page));
             }
             _ => {
-                reply(capability, status::BAD_REQUEST, 0);
+                reply(capability, Status::BAD_REQUEST.into(), 0);
             }
         }
     }
@@ -117,13 +118,10 @@ fn serve(page: ClockPage) -> ! {
 
 /// Wall-clock nanoseconds now, or 0 when the machine does not know. **Zero is not a time here**, it
 /// is the absence of one, and the state word next to it is what says which.
-fn wall_now(page: &ClockPage) -> u64 {
-    let r = page.read();
-    if state::is_known(r.state) {
-        clock_contract::wall_nanoseconds(r.offset_nanoseconds, monotonic_nanoseconds())
-    } else {
-        0
-    }
+fn wall_now(page: &ClockWriter) -> u64 {
+    page.read()
+        .wall_nanoseconds(monotonic_nanoseconds())
+        .unwrap_or(0)
 }
 
 /// Monotonic nanoseconds since boot, from the ambient counter.
@@ -208,7 +206,7 @@ fn goldfish_unix_nanoseconds(base: u64) -> u64 {
 /// `pl031_unix_nanoseconds` and `goldfish_unix_nanoseconds` carry theirs.
 #[cfg(target_arch = "x86_64")]
 mod cmos {
-    use clock_contract::real_time_clock::{DATA_PORT, INDEX_PORT};
+    use driver_process_contract::clock::real_time_clock::{DATA_PORT, INDEX_PORT};
     use user_mode_runtime::{port_read_byte, port_write_byte};
 
     const REGISTER_SECONDS: u8 = 0x00;

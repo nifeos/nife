@@ -1,4 +1,4 @@
-use clock_contract::{policy, propose, state, status};
+use clock_contract::{Operation, State, Status, policy, request};
 
 use super::*;
 
@@ -28,12 +28,12 @@ fn the_clock_service_reads_a_plausible_wall_clock_from_the_rtc() {
 
     assert_ne!(
         w.kind,
-        clock_contract::real_time_clock::NONE,
+        driver_process_contract::clock::real_time_clock::NONE,
         "every machine this suite runs on has an RTC; finding none means the compatible match broke",
     );
     assert_eq!(
-        report[1],
-        state::REAL_TIME_CLOCK,
+        State::from(report[1]),
+        State::REAL_TIME_CLOCK,
         "the clock should be set from the RTC"
     );
     assert!(
@@ -45,7 +45,7 @@ fn the_clock_service_reads_a_plausible_wall_clock_from_the_rtc() {
     // And the page a reader would hold says the same thing, computed independently: the kernel
     // adds its own counter to the offset the service published, through the same seqlock.
     let r = w.page().read();
-    assert_eq!(r.state, state::REAL_TIME_CLOCK);
+    assert_eq!(r.state, State::REAL_TIME_CLOCK);
     assert_eq!(r.generation, 1, "one publish: the RTC reading");
     let by_hand = clock_contract::wall_nanoseconds(
         r.offset_nanoseconds,
@@ -74,32 +74,29 @@ fn a_proposer_can_ask_and_cannot_tell() {
     }
     let (w, _) = start();
     let before = w.page().read();
-    assert!(
-        state::is_known(before.state),
-        "needs a running clock to step"
-    );
+    assert!(before.state.is_known(), "needs a running clock to step");
 
     let now = w.wall_nanoseconds();
     for (proposed, want, what) in [
-        (0, status::REFUSED_IMPLAUSIBLE, "1970, the old lie itself"),
+        (0, Status::REFUSED_IMPLAUSIBLE, "1970, the old lie itself"),
         (
             policy::NOT_AFTER_NANOSECONDS,
-            status::REFUSED_IMPLAUSIBLE,
+            Status::REFUSED_IMPLAUSIBLE,
             "the far future, past every certificate expiry",
         ),
         (
             now + 2 * policy::MAXIMUM_STEP_FORWARD_NANOSECONDS,
-            status::REFUSED_TOO_FAR_FORWARD,
+            Status::REFUSED_TOO_FAR_FORWARD,
             "plausible in the absolute, too big a step",
         ),
         (
             now - 2 * policy::MAXIMUM_STEP_BACKWARD_NANOSECONDS,
-            status::REFUSED_TOO_FAR_BACKWARD,
+            Status::REFUSED_TOO_FAR_BACKWARD,
             "backwards, where instants would happen twice",
         ),
     ] {
         let (got, _) = w.propose_nanoseconds(proposed);
-        assert_eq!(got, want, "proposing {what}");
+        assert_eq!(Status::from(got), want, "proposing {what}");
         assert_eq!(
             w.page().read().generation,
             before.generation,
@@ -110,12 +107,12 @@ fn a_proposer_can_ask_and_cannot_tell() {
     // And the bounded case it exists to allow: a small correction is accepted, and the
     // provenance says it came from a proposal rather than from a human.
     let (got, after) = w.propose_nanoseconds(now + clock_contract::NANOSECONDS_PER_SECOND / 2);
-    assert_eq!(got, status::ACCEPTED);
+    assert_eq!(Status::from(got), Status::ACCEPTED);
     assert!(after >= now);
     let r = w.page().read();
     assert_eq!(
         r.state,
-        state::SYNCHRONIZED,
+        State::SYNCHRONIZED,
         "an accepted proposal is not a SET"
     );
     assert_eq!(r.generation, before.generation + 1);
@@ -140,7 +137,7 @@ fn adjusting_the_wall_clock_leaves_the_monotonic_counter_alone() {
     let mono_before = clock_service::monotonic_nanoseconds();
     let wall_before = w.wall_nanoseconds();
     let (got, wall_after) = w.propose_nanoseconds(wall_before + step);
-    assert_eq!(got, status::ACCEPTED);
+    assert_eq!(Status::from(got), Status::ACCEPTED);
     let mono_after = clock_service::monotonic_nanoseconds();
 
     assert!(
@@ -166,13 +163,13 @@ fn an_unknown_opcode_is_answered_rather_than_fatal() {
         crate::testing::skip!(clock_service::NO_RTC);
     }
     let (w, _) = start();
-    let r = crate::sched::ipc_call(w.propose, [propose::request(0xff), 0]);
-    assert_eq!(r[0], status::BAD_REQUEST);
+    let r = crate::sched::ipc_call(w.propose, [request(Operation::from(0xff)), 0]);
+    assert_eq!(Status::from(r[0]), Status::BAD_REQUEST);
 
-    let r = crate::sched::ipc_call(w.propose, [propose::request(propose::STATE), 0]);
+    let r = crate::sched::ipc_call(w.propose, [request(Operation::STATE), 0]);
     assert_eq!(
-        r[0],
-        state::REAL_TIME_CLOCK,
+        State::from(r[0]),
+        State::REAL_TIME_CLOCK,
         "still serving, and still knows the time"
     );
 }

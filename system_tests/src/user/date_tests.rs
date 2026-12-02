@@ -226,7 +226,7 @@ fn date_prints_the_wall_clock_it_was_granted() {
 /// **An unknown clock is a sentence, not 1970 and not a panic.**
 ///
 /// The no-silent-degradation rule of DECISIONS §42 (a filesystem declares what it offers and must
-/// be truthful) where a person can see it, and why `date` reads `clock_contract::state` before the
+/// be truthful) where a person can see it, and why `date` reads `clock_contract::State` before the
 /// offset. `std`'s `SystemTime::now()` would have to panic; `date` names the cause. Either a frame
 /// nobody published to (what a machine with no RTC, or one whose RTC reading was refused, leaves);
 /// the page is the contract, so a blank page is that machine, which proves in the guest what §43
@@ -372,7 +372,10 @@ fn date_reports_where_the_time_came_from() {
     // provenance follows the page rather than the process.
     let (status, _) =
         w.propose_nanoseconds(w.wall_nanoseconds() + clock_contract::NANOSECONDS_PER_SECOND / 2);
-    assert_eq!(status, clock_contract::status::ACCEPTED);
+    assert_eq!(
+        clock_contract::Status::from(status),
+        clock_contract::Status::ACCEPTED
+    );
     let (out, region) = spawn_date(Some(w.page_phys), FMT_UNIX, 0, PROVENANCE);
     let _ = line(out, &mut buf);
     let n = line(out, &mut buf);

@@ -18,7 +18,7 @@
 #![allow(missing_docs)]
 #![no_main]
 
-use clock_contract::propose;
+use clock_contract::{Operation, request};
 use moho_abi::rights;
 use network_time_protocol::{Query, Reject, Timestamp};
 // The socket contract, verbatim from the file `net_stack` compiles, so this client and the test
@@ -56,7 +56,7 @@ const PROPOSE: u64 = 3;
 /// Slot 4: the entropy service's endpoint (WRITE): "you may obtain randomness", naming no device.
 const ENTROPY: u64 = 4;
 
-/// A sample was accepted and proposed. `w1` is the `clock_contract::status` the service answered with,
+/// A sample was accepted and proposed. `w1` is the `clock_contract::Status` the service answered with,
 /// `w2` the nanoseconds proposed.
 pub(crate) const RPT_SYNCED: u64 = 1;
 /// A reply arrived and `Query::accept` refused it. `w1` is a [`reject_code`], `w2` the number of
@@ -111,9 +111,9 @@ fn done(w0: u64, w1: u64, w2: u64) -> ! {
 }
 
 fn client(server_ip: u64, server_port: u64) -> ! {
-    // The wall clock, by asking the service (`propose::STATE`): this process holds no mapping of
+    // The wall clock, by asking the service (`Operation::STATE`): this process holds no mapping of
     // the clock page. Taken once; the ambient monotonic counter carries the time from here.
-    let (_state, wall0) = call(PROPOSE, propose::request(propose::STATE), 0);
+    let (_state, wall0) = call(PROPOSE, request(Operation::STATE), 0);
     let local = LocalClock {
         wall0,
         mono0: monotonic_nanoseconds(),
@@ -185,8 +185,7 @@ fn client(server_ip: u64, server_port: u64) -> ! {
                 // claim about the present, and the service compares it against the present.
                 let corrected = local.now() as i128 + sample.offset.nanoseconds();
                 let proposed = corrected.clamp(0, u64::MAX as i128) as u64;
-                let (status, _wall_after) =
-                    call(PROPOSE, propose::request(propose::PROPOSE), proposed);
+                let (status, _wall_after) = call(PROPOSE, request(Operation::PROPOSE), proposed);
                 let _ = call(socket, OPERATION_CLOSE, 0);
                 done(RPT_SYNCED, status, proposed);
             }

@@ -315,7 +315,7 @@ fn map_a_clock_page(space: &mut AddressSpace) -> u64 {
         .expect("no frame for a clock page")
         .physical_address();
     // SAFETY: a frame this test just allocated, named through the direct map.
-    unsafe { clock_contract::ClockPage::new(mmu::phys_to_virt(phys)) }.initialize();
+    unsafe { clock_contract::ClockWriter::new(mmu::phys_to_virt(phys) as *mut _) }.initialize();
     space
         .map_physical(
             timetable::contract::CLOCK_VA,
@@ -860,12 +860,12 @@ const MISSED: u64 = 4 * clock_contract::NANOSECONDS_PER_SECOND;
 fn publish_at(t: &Spawned, set: bool, wall: u64) -> u64 {
     let phys = t.clock.expect("a clock-granted spawn");
     let state = if set {
-        clock_contract::state::SET
+        clock_contract::State::SET
     } else {
-        clock_contract::state::SYNCHRONIZED
+        clock_contract::State::SYNCHRONIZED
     };
     // SAFETY: the frame `spawn_timetable_with` allocated for this test, through the direct map.
-    let page = unsafe { clock_contract::ClockPage::new(mmu::phys_to_virt(phys)) };
+    let page = unsafe { clock_contract::ClockWriter::new(mmu::phys_to_virt(phys) as *mut _) };
     let offset = clock_contract::offset_for(wall, super::clock_service::monotonic_nanoseconds());
     page.publish(state, offset);
     offset

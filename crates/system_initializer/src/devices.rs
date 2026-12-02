@@ -56,7 +56,7 @@ pub(super) struct Devices {
     /// confined DMA run, with the run's physical base in its
     /// `driver_process_contract::non_volatile_memory_express::PHYSICAL_BASE_PAGE`.
     pub(super) non_volatile_memory_express_disk: Option<[u64; 3]>,
-    /// The machine's RTC: its kind, as `clock_contract::real_time_clock` numbers them, and its
+    /// The machine's RTC: its kind, as `driver_process_contract::clock::real_time_clock` numbers them, and its
     /// registers (a PL031's or a Goldfish RTC's page, read-only, or the CMOS's `PortRange`).
     pub(super) real_time_clock: Option<(u64, u64)>,
     /// The CPU's seed instruction, as `boot_information_contract::seed_instruction` numbers it,
@@ -125,15 +125,15 @@ impl Devices {
         let real_time_clock = [
             (
                 Kind::PRIME_CELL_REAL_TIME_CLOCK,
-                clock_contract::real_time_clock::PL031,
+                driver_process_contract::clock::real_time_clock::PL031,
             ),
             (
                 Kind::GOLDFISH_REAL_TIME_CLOCK,
-                clock_contract::real_time_clock::GOLDFISH,
+                driver_process_contract::clock::real_time_clock::GOLDFISH,
             ),
             (
                 Kind::COMPLEMENTARY_METAL_OXIDE_SEMICONDUCTOR_REAL_TIME_CLOCK,
-                clock_contract::real_time_clock::CMOS,
+                driver_process_contract::clock::real_time_clock::CMOS,
             ),
         ]
         .into_iter()

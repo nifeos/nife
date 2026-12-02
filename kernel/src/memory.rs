@@ -191,10 +191,13 @@ fn record_devices(dtb: &device_tree_blob::DeviceTreeBlob<'_>) {
     {
         let mut rtc = [Region::new(0, 0); 1];
         for (compat, kind) in [
-            (&b"arm,pl031"[..], clock_contract::real_time_clock::PL031),
+            (
+                &b"arm,pl031"[..],
+                driver_process_contract::clock::real_time_clock::PL031,
+            ),
             (
                 &b"google,goldfish-rtc"[..],
-                clock_contract::real_time_clock::GOLDFISH,
+                driver_process_contract::clock::real_time_clock::GOLDFISH,
             ),
         ] {
             if let Ok(n) = dtb.node_register_regions_compatible(compat, &mut rtc)
@@ -906,7 +909,7 @@ pub(crate) fn record_framebuffer(base: u64, size: u64) {
 }
 
 /// The real-time clock's register block and which binding it is: `(start, size, kind)`, the
-/// address **physical** and the kind one of `clock_contract::rtc`. `None` on a machine whose device
+/// address **physical** and the kind one of `driver_process_contract::clock::real_time_clock`. `None` on a machine whose device
 /// tree describes no RTC we can drive, which is a state the clock service has an answer for rather
 /// than a case it papers over.
 ///

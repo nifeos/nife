@@ -64,13 +64,9 @@ struct ClockPageClock(clock_contract::ClockPage);
 
 impl redoxfs_server::WallClock for ClockPageClock {
     fn wall_nanoseconds(&mut self) -> Option<u64> {
-        let reading = self.0.read();
-        clock_contract::state::is_known(reading.state).then(|| {
-            clock_contract::wall_nanoseconds(
-                reading.offset_nanoseconds,
-                user_mode_runtime::monotonic_nanoseconds(),
-            )
-        })
+        self.0
+            .read()
+            .wall_nanoseconds(user_mode_runtime::monotonic_nanoseconds())
     }
 }
 
@@ -445,7 +441,7 @@ fn start(crash_at_write: u64, crash_after_blocks: u64, crash_tear_bytes: u64) ->
     if user_mode_runtime::is_granted(CLOCK) {
         // SAFETY: the kernel maps the clock page read-only at CLOCK_VA together with the capability
         // in slot CLOCK, and `is_granted` just found that capability.
-        let page = unsafe { clock_contract::ClockPage::new(CLOCK_VA) };
+        let page = unsafe { clock_contract::ClockPage::new(CLOCK_VA as *const _) };
         server.set_wall_clock(alloc::boxed::Box::new(ClockPageClock(page)));
     }
     // The image is open: signal readiness (so the test can tell an open-path hang from a serve-path

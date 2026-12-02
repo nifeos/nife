@@ -18,21 +18,21 @@ pub struct Wiring {
     /// The clock page's physical frame, so a reader can be given a read-only mapping of it
     /// (and so the kernel's own tests can read it through the direct map).
     pub page_phys: u64,
-    /// Which RTC the machine turned out to have, one of `clock_contract::real_time_clock`.
+    /// Which RTC the machine turned out to have, one of `driver_process_contract::clock::real_time_clock`.
     pub kind: u64,
 }
 
 /// Does this machine have an RTC at all?
 ///
 /// Elsewhere the device tree answers (`memory::rtc_region()`). On `x86_64` the answer is always
-/// yes: every PC-compatible machine has the CMOS at `clock_contract::real_time_clock::INDEX_PORT`, and the
+/// yes: every PC-compatible machine has the CMOS at `driver_process_contract::clock::real_time_clock::INDEX_PORT`, and the
 /// kernel no longer reads it, so it cannot tell a dead battery from a live clock. A test asks
 /// before [`start`], so a skip leaves no service's frames charged to it.
 ///
 /// # BUGS
 /// - On `x86_64` a CMOS that reads as no date (a dead battery with no host to seed it) fails the
 ///   RTC-dependent tests instead of skipping them: only the clock service reads the CMOS, and it
-///   reports that case as `state::UNKNOWN`.
+///   reports that case as `State::UNKNOWN`.
 pub fn machine_has_no_rtc() -> bool {
     #[cfg(target_arch = "x86_64")]
     {
@@ -52,7 +52,7 @@ pub const NO_RTC: &str = "this machine has no real-time clock (no RTC binding in
 
 /// Wire and spawn the clock service.
 pub fn start(image: &'static [u8]) -> Wiring {
-    // Zeroed: a page nobody has published to reads as `state::UNKNOWN`, not as 1970.
+    // Zeroed: a page nobody has published to reads as `State::UNKNOWN`, not as 1970.
     let page_phys = crate::memory::alloc_zeroed()
         .expect("no frame for the clock page")
         .physical_address();
@@ -90,9 +90,12 @@ fn spawn_with(
     // the `PortRange` granted below (§130 (how the userspace clock service reads the x86 CMOS RTC));
     // elsewhere the device tree names a page.
     #[cfg(target_arch = "x86_64")]
-    let kind = clock_contract::real_time_clock::CMOS;
+    let kind = driver_process_contract::clock::real_time_clock::CMOS;
     #[cfg(not(target_arch = "x86_64"))]
-    let kind = rtc.map_or(clock_contract::real_time_clock::NONE, |(_, _, k)| k);
+    let kind = rtc.map_or(
+        driver_process_contract::clock::real_time_clock::NONE,
+        |(_, _, k)| k,
+    );
 
     // The RTC page is mapped with no `DeviceFrame` capability, as the console's UART is: the
     // service never delegates it, and §41 (a device is revoked by taking it back)'s revocation
@@ -124,9 +127,9 @@ fn spawn_with(
         // permit `in` without `out`; no `GRANT`, since the service never lends them on.
         #[cfg(target_arch = "x86_64")]
         crate::capability_object::port_range_capability(
-            clock_contract::real_time_clock::INDEX_PORT,
-            clock_contract::real_time_clock::DATA_PORT
-                - clock_contract::real_time_clock::INDEX_PORT
+            driver_process_contract::clock::real_time_clock::INDEX_PORT,
+            driver_process_contract::clock::real_time_clock::DATA_PORT
+                - driver_process_contract::clock::real_time_clock::INDEX_PORT
                 + 1,
             Rights::WRITE,
         ),
@@ -164,18 +167,16 @@ impl Wiring {
     /// way, because they come from the one contract crate.
     pub fn page(&self) -> clock_contract::ClockPage {
         // SAFETY: a frame this module allocated and still owns, named through the direct map.
-        unsafe { clock_contract::ClockPage::new(mmu::phys_to_virt(self.page_phys)) }
+        unsafe { clock_contract::ClockPage::new(mmu::phys_to_virt(self.page_phys) as *const _) }
     }
 
     /// Wall-clock nanoseconds as a reader would compute them: the page's offset plus the
     /// monotonic counter. 0 when the machine does not know.
     pub fn wall_nanoseconds(&self) -> u64 {
-        let r = self.page().read();
-        if clock_contract::state::is_known(r.state) {
-            clock_contract::wall_nanoseconds(r.offset_nanoseconds, monotonic_nanoseconds())
-        } else {
-            0
-        }
+        self.page()
+            .read()
+            .wall_nanoseconds(monotonic_nanoseconds())
+            .unwrap_or(0)
     }
 
     /// Play a proposer: `CALL` the propose endpoint. Returns `(status, wall_nanos_after)`.
@@ -183,7 +184,7 @@ impl Wiring {
         let r = crate::sched::ipc_call(
             self.propose,
             [
-                clock_contract::propose::request(clock_contract::propose::PROPOSE),
+                clock_contract::request(clock_contract::Operation::PROPOSE),
                 unix_nanoseconds,
             ],
         );
