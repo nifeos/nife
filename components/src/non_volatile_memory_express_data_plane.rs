@@ -151,8 +151,8 @@ impl Plane {
         // One command in flight frees its slot when it completes, so a full ring means the
         // commands in it never completed, or completed against the protocol, and the admin process
         // could not renew the pair after each. Ask again here, since no later failure would; while
-        // it still cannot, the ring stays full and every request is busy, which the client may
-        // retry but which lasts as long as the admin process cannot create a pair.
+        // it still cannot, the ring stays full and the request is refused, answered EIO like any
+        // other refusal, for as long as the admin process cannot create a pair.
         let slot = match self.sq.push() {
             Some(slot) => slot,
             None => match self.renew_queue_pair().then(|| self.sq.push()).flatten() {

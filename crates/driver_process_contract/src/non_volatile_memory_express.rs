@@ -552,10 +552,11 @@ pub fn record_newest_completed(
     queue.record_head(queue.tail())
 }
 
-/// **The data plane's refusal when its I/O submission ring has no free slot**, answered `EAGAIN`
-/// (11) by [`refusal_word`] so the client may ask again. A completion's status field is 15 bits,
-/// so no controller status can take this value, nor [`u16::MAX`], the refusal for a completion
-/// that never arrived or broke the protocol.
+/// **The data plane's status when its I/O submission ring has no free slot after one renewal**.
+/// The client is answered `EIO` for it, as for every refusal (see [`refusal_word`]); the status
+/// only keeps a full ring apart from a lost completion in the boot transcript. A completion's
+/// status field is 15 bits, so no controller status can take this value, nor [`u16::MAX`], the
+/// status for a completion that never arrived or broke the protocol.
 ///
 /// Name: provisional, minted 2026-12-02 (UTC) by lane maintainer/nvme-full-submission-ring-bugs.
 pub const SUBMISSION_RING_FULL: u16 = u16::MAX - 1;
@@ -563,18 +564,14 @@ pub const SUBMISSION_RING_FULL: u16 = u16::MAX - 1;
 // No 15-bit controller status can be the busy refusal.
 const _: () = assert!(SUBMISSION_RING_FULL > 0x7FFF);
 
-/// **The data plane's reply word for a refused command**: `EAGAIN` (11) for
-/// [`SUBMISSION_RING_FULL`], so the client may ask again, and `EIO` (5) for anything else the
-/// device or the protocol refused.
+/// **The data plane's reply word for a refused command**: `EIO` (5), whatever the device or the
+/// protocol refused, a full submission ring included. A distinct answer a client could retry would
+/// add an error code to the block protocol, which is a contract change of its own.
 ///
 /// Name: provisional, minted 2026-12-02 (UTC) by lane maintainer/nvme-full-submission-ring-bugs.
 #[must_use]
-pub fn refusal_word(status: u16) -> i64 {
-    if status == SUBMISSION_RING_FULL {
-        file_system_contract::error::word(11) // EAGAIN
-    } else {
-        file_system_contract::error::word(5) // EIO
-    }
+pub fn refusal_word(_status: u16) -> i64 {
+    file_system_contract::error::word(5) // EIO
 }
 
 #[cfg(kani)]
@@ -647,15 +644,11 @@ mod tests {
         }
     }
 
-    /// A full ring is answered `EAGAIN`, so the client may ask again; a controller status, a
-    /// completion that never arrived and a protocol violation are all `EIO`.
+    /// Every refusal is answered `EIO`: a full ring, a controller status, a completion that never
+    /// arrived and a protocol violation alike, so the block protocol gains no error code.
     #[test]
-    fn only_a_full_ring_is_answered_busy() {
-        assert_eq!(
-            refusal_word(SUBMISSION_RING_FULL),
-            file_system_contract::error::word(11)
-        );
-        for status in [1, 0x7FFF, u16::MAX] {
+    fn every_refusal_is_answered_as_an_input_output_error() {
+        for status in [SUBMISSION_RING_FULL, 1, 0x7FFF, u16::MAX] {
             assert_eq!(refusal_word(status), file_system_contract::error::word(5));
         }
     }
