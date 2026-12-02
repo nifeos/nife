@@ -229,12 +229,7 @@ pub(super) fn reap_region_objects(base: u64, end: u64) -> Result<(), ()> {
     }
     // The last refusal comes before the first removal, so a refused `REAP` keeps its corpse and the
     // corpse's unread message.
-    if let Some(t) = process::member_outside(sched, base, end) {
-        record_refusal(ReclaimRefusal::resident(t));
-        return Err(());
-    }
-    // Nothing refuses the pass any more.
-    process::detach_corpses_outside(sched, base, end);
+    settle_members_outside(sched, base, end)?;
     // Removal phase: every resident is `Embryo`, `Finished` or `Dead`. Rescan, one at a time.
     loop {
         let doomed = sched
@@ -272,6 +267,17 @@ pub(super) fn reap_region_objects(base: u64, end: u64) -> Result<(), ()> {
     }
 
     process::forget_empty(sched, base, end)
+}
+
+/// Refuse the pass for a member elsewhere that can still run, or, with nothing left to refuse it,
+/// detach the corpses elsewhere. Caller holds `IPC_TABLES`.
+fn settle_members_outside(sched: &mut IpcTables, base: u64, end: u64) -> Result<(), ()> {
+    if let Some(t) = process::member_outside(sched, base, end) {
+        record_refusal(ReclaimRefusal::resident(t));
+        return Err(());
+    }
+    process::detach_corpses_outside(sched, base, end);
+    Ok(())
 }
 
 /// Why [`reclaim_region`] last refused, for test logs: a refusal reaches userspace as one
