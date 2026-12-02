@@ -108,7 +108,7 @@ fn the_discovered_pci_windows_are_the_machines_own_and_match_the_old_constants()
 
 /// A function with an I/O BAR of 32 ports at 0xc000, and 4 KiB of memory at 0x4000_0000 behind
 /// it. Its command register decodes both spaces. Each BAR write is taken only while I/O
-/// decoding is off, so sizing with it on would find no region.
+/// decoding is off, so with it on the I/O BAR would be sized wrongly and the memory BAR refused.
 struct PortsThenMemory {
     command: u32,
     bars: [u32; 2],
@@ -117,7 +117,8 @@ struct PortsThenMemory {
 impl ConfigurationAccess for PortsThenMemory {
     fn read(&mut self, _: BusDeviceFunction, offset: u32) -> u32 {
         match offset {
-            pci_configuration_space::COMMAND_REGISTER => self.command,
+            // STATUS, the upper half, with error bits a write of one would clear.
+            pci_configuration_space::COMMAND_REGISTER => 0xf910_0000 | self.command,
             pci_configuration_space::BAR0_REGISTER => self.bars[0] & 0xffff_ffe0 | 1,
             0x14 => self.bars[1] & 0xffff_f000,
             _ => 0,
@@ -127,7 +128,10 @@ impl ConfigurationAccess for PortsThenMemory {
     fn write(&mut self, _: BusDeviceFunction, offset: u32, value: u32) {
         let quiet = self.command & COMMAND_IO_SPACE_ENABLE == 0;
         match offset {
-            pci_configuration_space::COMMAND_REGISTER => self.command = value,
+            pci_configuration_space::COMMAND_REGISTER => {
+                assert_eq!(value >> 16, 0, "a STATUS error bit was cleared");
+                self.command = value;
+            }
             pci_configuration_space::BAR0_REGISTER if quiet => self.bars[0] = value,
             0x14 if quiet => self.bars[1] = value,
             _ => {}

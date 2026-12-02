@@ -15,6 +15,9 @@
 //!   and does not compose each bridge's rotation (PCI-to-PCI Bridge Architecture Specification
 //!   1.2, section 9). No run meets it, since both `virt` boards are flat and `x86_64` routes by
 //!   MSI. The bus server of milestone 1064 (PCI enumeration leaves the kernel) owns the route.
+//! - Memory BARs are sized with memory decoding as it was found. Where firmware left it on, and on
+//!   each repeated search for a function already brought up, the function decodes at the
+//!   address the all-ones write leaves until sizing puts the BAR back.
 
 use core::sync::atomic::{AtomicU16, AtomicU64, Ordering};
 
@@ -255,7 +258,8 @@ fn read_bars(bus_device_function: BusDeviceFunction) -> [Option<Bar>; 6] {
 /// what it is given as physical memory.
 ///
 /// The crate sizes an I/O BAR too, by writing all-ones to it, so I/O decoding is off for as long as
-/// the sizing lasts and then put back as it was. Memory decoding is left as the caller has it.
+/// the sizing lasts and then put back as it was. Memory decoding is left as the caller has it:
+/// where firmware turned it on, turning it off could stop a device that is still in use (see BUGS).
 ///
 /// Name: provisional. Considered: a filter at each caller, which every new caller would have to
 /// remember.
@@ -807,7 +811,8 @@ fn find_virtual_io_bdf(
 }
 
 /// Bring an enumerated virtio function up and resolve its transport, in this order:
-/// 1. size BARs while memory decoding is off (the sizing dance writes the BARs);
+/// 1. size BARs, with memory decoding as the caller left it (the sizing dance writes the BARs; see
+///    BUGS);
 /// 2. assign addresses to unassigned BARs (with `-bios default`, OpenSBI has done no PCI setup,
 ///    so every BAR arrives zero and the kernel is the firmware here);
 /// 3. parse the virtio vendor capabilities and resolve them against the assigned BARs;
@@ -841,7 +846,7 @@ fn bring_up(
         .as_ref()
         .and_then(|s| Some((resolve(s)?, s.length)));
     // Where its MSI-X structures are decides what a driver may be mapped, so a function that does not
-    // say is refused before it decodes anything.
+    // say is refused before this kernel enables it.
     let withheld = driver_process_contract::virtual_io::withheld(bus_device_function, &mut Ecam)
         .map_err(|reason| say_msix_refused(bus_device_function, reason))
         .ok()?;
@@ -1253,7 +1258,7 @@ pub(crate) fn find_xhci_device() -> Option<PciXhciDevice> {
     // The MSI-X table's and pending-bit array's byte ranges in BAR0, whether or not this machine
     // uses MSI-X: a driver that could write the table could enable and aim it, whatever this
     // kernel chose. A capability naming a BAR that does not exist does not say where they are, so
-    // its function is refused, before it decodes anything.
+    // its function is refused, before this kernel enables it.
     let mut withheld = [(0, 0); 2];
     if let Some(capability) =
         pci_configuration_space::msix_capability(bus_device_function, &mut Ecam)
