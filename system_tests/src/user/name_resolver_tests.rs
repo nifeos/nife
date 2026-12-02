@@ -16,8 +16,8 @@
 //! would have to bind a host port (nifeos/record:notes/name-resolution.md, "Why DNS over TCP in the test").
 
 use domain_name_resolution_contract::{
-    MAXIMUM_GRANTS, Outcome, Refusal, control_answer, endowment, forget_message, grant_messages,
-    status,
+    MAXIMUM_GRANTS, MAXIMUM_IPV4_ADDRESSES, Outcome, Refusal, control_answer, endowment,
+    forget_message, grant_messages, status,
 };
 use domain_name_resolution_fixture::{self as fixture, CASES};
 
@@ -281,7 +281,13 @@ fn a_granted_client_resolves_inside_its_zone_and_nothing_outside_it() {
             got.detail,
         );
         if case.status == status::OK {
-            assert_eq!(got.count, 1, "{}: one address in the zone", case.name);
+            // A reply of nine addresses is cut to the eight the client's page holds.
+            let count = if case.name == fixture::CROWDED {
+                MAXIMUM_IPV4_ADDRESSES
+            } else {
+                1
+            };
+            assert_eq!(usize::from(got.count), count, "{}: addresses", case.name);
             assert_eq!(
                 endowment::server_octets(address),
                 fixture::SERVER,

@@ -78,11 +78,17 @@ const fn case(name: &'static str, status: u8, detail: u8) -> Case {
 /// `const`, so the table spells the code, and a test checks it against `reject_code`.
 const MALFORMED_REJECT_CODE: u8 = 1;
 
+/// The name the peer answers with nine addresses, one more than a client's page holds, the zone's
+/// own address first.
+///
+/// Name: provisional.
+pub const CROWDED: &str = "crowded.nife.test";
+
 /// The cases, in the order the client asks them. The first resolves, and is the address the
 /// client then connects to.
 ///
 /// Name: provisional; the contract crate's `fixture` module held it under the same name.
-pub const CASES: [Case; 10] = [
+pub const CASES: [Case; 11] = [
     case("packages.nife.test", status::OK, 0),
     // A compressed CNAME to the name above, the way a recursive server answers.
     case("mirror.nife.test", status::OK, 0),
@@ -109,6 +115,7 @@ pub const CASES: [Case; 10] = [
     case("evilnife.test", status::DENIED, 0),
     // Not a host name at all.
     case("two words.nife.test", status::BAD_NAME, 0),
+    case(CROWDED, status::OK, 0),
 ];
 
 #[cfg(test)]
