@@ -44,13 +44,6 @@ pub(crate) fn print_summary() {
                 "the time-stamp counter alone, weak: no rdrand"
             },
         );
-        // A test build says where the draw landed, so a failing run's log shows the slot it ran
-        // with. Only a test build: the place is what the draw keeps secret.
-        #[cfg(test)]
-        crate::println!(
-            "                  : test build: direct map at PML4 slot {}",
-            (direct_map_base() >> 39) & 0x1ff,
-        );
         // The cost, measured, and the leaf size that set it: RAM goes in the largest block the
         // machine offers and everything else in 4 KiB pages (the BUGS of
         // nifeos/record:notes/x86-port/kernel-page-tables.md).

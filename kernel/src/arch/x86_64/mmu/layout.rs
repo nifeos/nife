@@ -298,6 +298,11 @@ mod tests {
     #[test_case]
     fn the_direct_map_lies_on_a_slot_in_its_window() {
         let base = direct_map_base();
+        // Where the draw landed, so a failing run's log shows the slot it ran with.
+        crate::println!(
+            "  direct map at PML4 slot {} this run",
+            (base >> 39) & 0x1ff
+        );
         let (window_start, window_end) = direct_map_window();
         assert_eq!(
             base % PML4_SLOT_BYTES,
