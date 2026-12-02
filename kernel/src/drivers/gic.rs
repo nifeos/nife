@@ -70,10 +70,13 @@ const TIMER_PRIORITY: u8 = 0x80;
 /// The GIC reported a spurious interrupt: do nothing, and do NOT signal EOI.
 pub(crate) const SPURIOUS: u32 = 1023;
 
+// Locks that guard struct fields in this file:
+//     G    `GIC`
+
 /// The two register blocks' virtual addresses, as `initialize`'s caller named them.
 pub(crate) struct Gic {
-    gicd: u64,
-    gicc: u64,
+    gicd: u64, // [G]
+    gicc: u64, // [G]
 }
 
 static GIC: InterruptSafeMutualExclusionLock<Option<Gic>> =

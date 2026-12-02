@@ -32,6 +32,8 @@
 //! - **One keyboard.** The first found is served; a second is ignored until the first is unplugged.
 //!   A device that arrives on a hub port while a keyboard is served has its port disabled, and one
 //!   already present when the keyboard leaves is not looked at until it is replugged.
+//! - **A hub port the hub disabled or stopped powering** is neither tried again nor powered again:
+//!   its device is found when it, or the hub, is replugged.
 //! - **Hub power is not budgeted.** A bus-powered hub's ports are powered whatever they draw.
 //! - **No key repeat, no lock keys, no LEDs** (`partsfoundry/universal_serial_bus_host`'s BUGS): holding a key types it once.
 //! - **Bring-up polls the event ring**, with bounds from the specification (nifeos/record:notes/usb.md).
@@ -71,17 +73,20 @@ use extensible_host_controller_interface::{
 use moho_abi::layout::PAGE_BYTES;
 use startup_page_contract::StartupWindow;
 use terminal_contract as proto;
-use usb::boot_keyboard::{
+use universal_serial_bus_host::boot_keyboard::{
     BootKeyboard, BootKeyboardError, BootReport, KeyAction, REPORT_BYTES, changes, evdev_code,
     find_boot_keyboard, set_boot_protocol, set_idle_forever,
 };
-use usb::descriptor::{self, ConfigurationHeader, DescriptorError, DeviceDescriptor};
-use usb::hub::{
-    HUB_DESCRIPTOR_MAXIMUM_BYTES, HubChange, HubDescriptor, HubError, HubStatus, PortAction,
-    PortConnection, PortConnectionError, PortFeature, PortProgress, StatusChange, clear_hub_change,
-    clear_port_feature, find_hub, get_hub_descriptor, get_hub_status, power_on_every_port,
+use universal_serial_bus_host::descriptor::{
+    self, ConfigurationHeader, DescriptorError, DeviceDescriptor,
 };
-use usb::request::SetupPacket;
+use universal_serial_bus_host::hub::{
+    HUB_DESCRIPTOR_MAXIMUM_BYTES, HubChange, HubDescriptor, HubError, HubStatus, PortAction,
+    PortConnection, PortConnectionError, PortFeature, PortProgress, StatusChange, StatusReplyError,
+    clear_hub_change, clear_port_feature, find_hub, get_hub_descriptor, get_hub_status,
+    power_on_every_port,
+};
+use universal_serial_bus_host::request::SetupPacket;
 use user_mode_runtime::mapped_window::MappedWindow;
 use user_mode_runtime::{
     call, exit, interrupt_acknowledge, interrupt_wait, monotonic_nanoseconds, receive_capability,
@@ -890,7 +895,11 @@ impl Host {
     /// **Configure device `d` as a hub** (USB 2.0 section 11.12): its configuration and hub
     /// descriptor, then Configure Endpoint with the slot context's hub fields and the status
     /// change endpoint, one status read queued, and every port powered.
-    fn configure_hub(&mut self, d: usize, hub: usb::hub::Hub) -> Result<(), Fail> {
+    fn configure_hub(
+        &mut self,
+        d: usize,
+        hub: universal_serial_bus_host::hub::Hub,
+    ) -> Result<(), Fail> {
         let Some(device) = self.devices[d] else {
             return Err((BringUpStep::NoRoomForDevice, 0));
         };
@@ -1050,18 +1059,37 @@ impl Host {
     fn bring_up_port(&mut self, d: usize, plan: PortConnection) -> Result<Option<usize>, Fail> {
         let port = plan.port();
         match self.drive_port(d, plan)? {
-            PortProgress::Enabled { speed } => {
-                let Some(speed) = port_speed(speed) else {
-                    return Err((BringUpStep::UnknownSpeed, 0));
-                };
-                self.enumerate(Some(d), port.get(), speed).map(Some)
-            }
+            PortProgress::Enabled { speed } => self.enumerate_on_hub(d, port, speed).map(Some),
             _ => Ok(None),
         }
     }
 
+    /// Enumerate the device on hub `d`'s enabled `port`, and disable the port if it is refused, so
+    /// it never answers at address 0 beside the next device brought up.
+    fn enumerate_on_hub(
+        &mut self,
+        d: usize,
+        port: NonZeroU8,
+        speed: descriptor::Speed,
+    ) -> Result<usize, Fail> {
+        let found = match port_speed(speed) {
+            Some(speed) => self.enumerate(Some(d), port.get(), speed),
+            None => Err((BringUpStep::UnknownSpeed, 0)),
+        };
+        if found.is_err() {
+            self.disable_port(d, port);
+        }
+        found
+    }
+
+    /// Disable hub `d`'s `port`. A hub that refuses is left as it is: nothing more can be done.
+    fn disable_port(&mut self, d: usize, port: NonZeroU8) {
+        let _ = self.transfer(d, clear_port_feature(port, PortFeature::Enable));
+    }
+
     /// Carry out `plan`'s requests on hub `d` and its waits, to the plan's end.
     fn drive_port(&mut self, d: usize, mut plan: PortConnection) -> Result<PortProgress, Fail> {
+        let port = plan.port();
         loop {
             let n = match plan.next_action() {
                 PortAction::Request(setup) => self.transfer(d, setup)?,
@@ -1075,7 +1103,20 @@ impl Host {
             match plan.consume(reply) {
                 Ok(PortProgress::Continue(next)) => plan = next,
                 Ok(end) => return Ok(end),
-                Err(refusal) => return Err((BringUpStep::HubFailed, port_code(refusal))),
+                Err(refusal) => {
+                    // After these three the hub may have enabled the port, with a device at
+                    // address 0, and whatever was on it before is gone.
+                    if matches!(
+                        refusal,
+                        PortConnectionError::ConnectionUnstable
+                            | PortConnectionError::ResetTimedOut
+                            | PortConnectionError::NotEnabled
+                    ) {
+                        self.tear_down_below(Some(d), port.get());
+                        self.disable_port(d, port);
+                    }
+                    return Err((BringUpStep::HubFailed, port_code(refusal)));
+                }
             }
         }
     }
@@ -1154,9 +1195,9 @@ impl Host {
     }
 }
 
-/// **The bus speed `usb` checks endpoint 0's packet size against**, from an xHCI port speed
-/// (xHCI 1.2 Table 7-13). Low and high speed are told apart by the default packet size the
-/// controller crate gives each one. `None` for a speed it does not know.
+/// **The bus speed `universal_serial_bus_host` checks endpoint 0's packet size against**, from an
+/// xHCI port speed (xHCI 1.2 Table 7-13). Low and high speed are told apart by the default packet
+/// size the controller crate gives each one. `None` for a speed it does not know.
 fn bus_speed(speed: PortSpeed) -> Option<descriptor::Speed> {
     if context::is_superspeed(speed) {
         return Some(descriptor::Speed::Super);
@@ -1197,27 +1238,32 @@ fn boot_keyboard_code(r: BootKeyboardError) -> u32 {
 }
 
 /// Why a hub was refused, as one report word: a refused configuration as [`descriptor_code`]
-/// says, then 8 to 14 and 16.
+/// says, then 8, 9, 14 and 16. [`status_code`] holds 10 and 11.
 fn hub_code(r: HubError) -> u32 {
     match r {
         HubError::Descriptor(d) => descriptor_code(d),
         HubError::SuperSpeedHub => 8,
         HubError::NoPorts => 9,
-        HubError::StatusTruncated => 10,
-        HubError::ReservedStatusBits { .. } => 11,
-        HubError::BitmapTruncated { .. } => 12,
-        HubError::PortPastCount { .. } => 13,
         HubError::NoHub => 14,
         HubError::NoInterruptIn { .. } => 16,
         _ => 15,
     }
 }
 
+/// Why a hub's status reply was refused, as one report word: 10 or 11, beside [`hub_code`]'s.
+fn status_code(r: StatusReplyError) -> u32 {
+    match r {
+        StatusReplyError::Truncated { .. } => 10,
+        StatusReplyError::ReservedBits { .. } => 11,
+        _ => 15,
+    }
+}
+
 /// Why a hub port could not be brought up, as one report word: a refused status as
-/// [`hub_code`] says, then 17 to 20.
+/// [`status_code`] says, then 17 to 20.
 fn port_code(r: PortConnectionError) -> u32 {
     match r {
-        PortConnectionError::Status(h) => hub_code(h),
+        PortConnectionError::Status(r) => status_code(r),
         PortConnectionError::NotPowered => 17,
         PortConnectionError::ConnectionUnstable => 18,
         PortConnectionError::ResetTimedOut => 19,
@@ -1643,18 +1689,19 @@ impl Host {
                 // A connection change on a port that still holds devices is a replug.
                 self.tear_down_below(Some(d), port.get());
                 if self.keyboard.is_some() {
-                    let _ = self.transfer(d, clear_port_feature(port, PortFeature::Enable));
+                    self.disable_port(d, port);
                     return;
                 }
-                let Some(speed) = port_speed(speed) else {
-                    return;
-                };
-                if let Ok(child) = self.enumerate(Some(d), port.get(), speed) {
+                if let Ok(child) = self.enumerate_on_hub(d, port, speed) {
                     self.walk(child);
                 }
             }
             Ok(PortProgress::Empty) => self.tear_down_below(Some(d), port.get()),
-            Ok(PortProgress::Unchanged(status)) if !status.is_connected() => {
+            // Not a connection change. A port the hub disabled or stopped powering has lost its
+            // device all the same (USB 2.0 section 11.24.2.7.2.2).
+            Ok(PortProgress::OtherChange(status))
+                if !(status.is_connected() && status.is_enabled() && status.is_powered()) =>
+            {
                 self.tear_down_below(Some(d), port.get());
             }
             _ => {}

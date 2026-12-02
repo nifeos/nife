@@ -44,3 +44,7 @@ mod smp_throughput;
 use smp_throughput::*;
 mod keyboard;
 use keyboard::*;
+#[cfg(feature = "virtual_io_doorbell")]
+mod virtual_io_doorbell;
+#[cfg(feature = "virtual_io_doorbell")]
+use virtual_io_doorbell::*;

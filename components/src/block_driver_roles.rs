@@ -5,8 +5,9 @@
 //!
 //! - [`run`], [`run_write`] and [`run_write_abandon`] are one-shot block test roles: read a file,
 //!   write and read back a block, and die mid-write.
-//! - [`run_attack`] and [`run_attack_indirect`] are attackers: each aims a descriptor at kernel
-//!   memory and reports whether the kernel refused it.
+//! - [`run_attack`], [`run_attack_indirect`] and [`run_attack_direct`] are attackers: each aims a
+//!   descriptor outside its grant and reports what stopped it.
+//! - [`run_doorbell_bench`] times the doorbell and a block workload.
 //! - [`run_net`] is a one-shot virtio-net role: a DHCP (Dynamic Host Configuration Protocol)
 //!   DISCOVER out and an OFFER back.
 //! - [`run_block_server`] is the long-lived block server that the filesystem server reads and writes
@@ -660,6 +661,289 @@ pub fn run_attack_indirect(direct_memory_access_physical_address: u64) -> ! {
     // (nifeos/record:notes/virtual-io.md).
     exit();
 }
+
+/// **The escape a direct grant leaves to the IOMMU.** On a direct grant no kernel walks a
+/// descriptor before the doorbell rings, so this role rings one that aims the device at the frame
+/// just below its DMA region, device-writable, and reports where it aimed. The IOMMU must fault
+/// there: the domain maps the region and nothing else. The chain carries no request header, so a
+/// device that reached the frame anyway would refuse the request before writing it.
+///
+/// With `decline` set, the handshake first declines `VIRTIO_F_ACCESS_PLATFORM`, which a function
+/// behind an IOMMU offers, and the role reports whether `FEATURES_OK` stuck. A device that refuses
+/// the set ends the role there; one that accepts it is attacked the same way, and must still be
+/// confined.
+///
+/// Reports `[rang, aimed, features_ok]`: whether the doorbell rang, the physical address aimed at,
+/// and whether the device accepted the feature set. Panics on a mediated grant, which a direct
+/// starter never gives.
+///
+/// Name: provisional, minted 2026-12-01 (UTC) by milestone/1062-direct-notify-measurement.
+pub fn run_attack_direct(direct_memory_access_physical_address: u64, decline: bool) -> ! {
+    assert!(
+        direct::is_direct(),
+        "the direct escape role runs on a direct grant only"
+    );
+    let device = &mut LiveDevice;
+    reset_device(device);
+    device.write(STATUS_REGISTER, DEVICE_STATUS_ACKNOWLEDGE);
+    device.write(
+        STATUS_REGISTER,
+        DEVICE_STATUS_ACKNOWLEDGE | DEVICE_STATUS_DRIVER,
+    );
+    device.write(DRIVER_FEATURES_SELECT_REGISTER, 0);
+    device.write(DRIVER_FEATURES_REGISTER, 0);
+    device.write(DEVICE_FEATURES_SELECT_REGISTER, 1);
+    let offered = device.read(DEVICE_FEATURES_REGISTER);
+    let acknowledged = acknowledged_high_features(offered)
+        .expect("the device does not offer VIRTIO_F_VERSION_1, so it is not a modern device");
+    let acknowledged = if decline {
+        acknowledged & !FEATURE_ACCESS_PLATFORM_HIGH_WORD
+    } else {
+        acknowledged
+    };
+    device.write(DRIVER_FEATURES_SELECT_REGISTER, 1);
+    device.write(DRIVER_FEATURES_REGISTER, acknowledged);
+    device.write(
+        STATUS_REGISTER,
+        DEVICE_STATUS_ACKNOWLEDGE | DEVICE_STATUS_DRIVER | DEVICE_STATUS_FEATURES_OK,
+    );
+    let features_ok = device.read(STATUS_REGISTER) & DEVICE_STATUS_FEATURES_OK != 0;
+    let aimed = direct_memory_access_physical_address - 0x1000;
+    if !features_ok {
+        send(REPORT, 0, aimed, 0);
+        exit();
+    }
+    assert!(device.setup_queue(QUEUE_ENTRIES as u64, 0) == 0);
+    set_driver_ok(device);
+    let rang = submit_answer(
+        &BLOCK_QUEUE,
+        &[Descriptor {
+            physical_address: aimed,
+            length_bytes: 512,
+            flags: DESCRIPTOR_FLAG_DEVICE_WRITES,
+        }],
+    );
+    send(REPORT, rang.is_ok() as u64, aimed, 1);
+    // Exit rather than spin, as the other attackers do.
+    exit();
+}
+
+/// The remappable-format message address base (VT-d 4.1 section 5.1.5.2): 0xfee in bits 31:20
+/// and the format bit 4 set, with `SHV` (bit 3) clear, so the handle alone picks the entry and
+/// the data word, which comes from the disk and not from the driver, plays no part on VT-d. A
+/// handle goes in bits 19:5 and its bit 15 in bit 2. A device write in this window asks the
+/// platform for an interrupt and is never translated as DMA; OpenBSD's `domain_create` in
+/// `sys/dev/acpi/acpidmar.c` 1.21 reserves the window from every domain's addresses and maps it
+/// untranslated. Every address
+/// [`run_aim_message_window_direct`] writes keeps the format bit set, so none is a
+/// compatibility-format message, which QEMU delivers whatever the unit's `GSTS.CFIS` says.
+///
+/// Name: provisional, minted 2026-12-02 (UTC) by lane/1068-x86-64-message-window-by-dma.
+const MESSAGE_WINDOW_REMAPPABLE_BASE: u64 = 0xfee0_0010;
+
+/// The handles [`run_aim_message_window_direct`] aims at past the kernel's one table frame of 256
+/// entries (`REMAPPING_ENTRIES` in `kernel/src/arch/x86_64/iommu.rs`): the first handle past it,
+/// the last one bits 19:5 can name, and two with handle bit 15 set, so a table size field larger
+/// than the frame, or a handle decoded without bit 15, shows.
+///
+/// Name: provisional, minted 2026-12-02 (UTC) by lane/1068-x86-64-message-window-by-dma.
+const MESSAGE_WINDOW_HANDLES_PAST_THE_TABLE: [u64; 4] = [256, 0x7fff, 0x8000, 0xffff];
+
+/// How many messages [`run_aim_message_window_direct`] writes: one per handle the kernel can hand
+/// out, and then [`MESSAGE_WINDOW_HANDLES_PAST_THE_TABLE`].
+///
+/// Name: provisional, minted 2026-12-02 (UTC) by lane/1068-x86-64-message-window-by-dma.
+const MESSAGE_WINDOW_MESSAGES: u64 = 256 + MESSAGE_WINDOW_HANDLES_PAST_THE_TABLE.len() as u64;
+
+/// How many times [`run_aim_message_window_direct`] reads the used ring before it takes a request
+/// as never completed: far past any completion QEMU takes, short of a hung boot.
+///
+/// Name: provisional, minted 2026-12-02 (UTC) by lane/1068-x86-64-message-window-by-dma.
+const MESSAGE_WINDOW_POLLS: u64 = 1 << 24;
+
+/// The available ring's `VIRTQ_AVAIL_F_NO_INTERRUPT` flag (virtio 1.2 section 2.7.7): the driver
+/// asks the device not to interrupt it when a request completes.
+///
+/// Name: provisional, minted 2026-12-02 (UTC) by lane/1068-x86-64-message-window-by-dma.
+const AVAILABLE_FLAG_NO_INTERRUPT: u16 = 1;
+
+/// The message address that names remapping handle `handle`.
+const fn message_window_address(handle: u64) -> u64 {
+    MESSAGE_WINDOW_REMAPPABLE_BASE | (handle & 0x7fff) << 5 | (handle >> 15) << 2
+}
+
+/// **A direct driver aims its device's DMA at the interrupt message window** (milestone 1068 (the
+/// kernel turns interrupt remapping on where an IOMMU offers it) step 5, on x86_64). A direct grant
+/// gives the driver the device's rings, so the driver can name any address as a buffer, the
+/// message window included, and a device write there is an interrupt request rather than DMA.
+///
+/// For each of [`MESSAGE_WINDOW_MESSAGES`] handles (0 to 255, then
+/// [`MESSAGE_WINDOW_HANDLES_PAST_THE_TABLE`]), the role reads one sector, the `n`th read sector
+/// `n` wrapped at the disk's size (a read past the end fails and writes nothing), its 512 bytes split into 508 in the DMA region and the last 4 at that handle's address, so
+/// the device writes exactly one message per read. The data word is the sector's last four bytes,
+/// which the driver does not choose: VT-d ignores it with `SHV` clear, and on AMD-Vi, where it
+/// picks the entry and the delivery mode, which entries the sweep names is chance.
+///
+/// The role asks the device for no completion interrupts first, so the disk's own vectors take
+/// only the messages the sweep aims at the disk's own entries: on VT-d, where the handle alone
+/// picks the entry, one per entry the disk holds, which is how the test knows a message written
+/// here is delivered at all. With `aimed_at_window` false the role is its own control: the same
+/// reads, each whole sector landing in the DMA region, so no message is written and every vector
+/// that rises meanwhile was raised by something else.
+///
+/// With remapping on, a message is delivered only through an entry that names this device's
+/// requester id: VT-d verifies the requester id against the entry (`SVT` = 01, as FreeBSD's
+/// `dmar_ir_program_irte` in `sys/x86/iommu/intel_intrmap.c` writes it), and AMD-Vi indexes the
+/// device's own table, which holds nothing but this device's own grants (FreeBSD's
+/// `amdiommu_ctx_init_irte` in `sys/x86/iommu/amd_intrmap.c`).
+///
+/// Reports `[aimed, completed, succeeded]`: how many reads were rung, how many the device
+/// completed, and how many completed with status 0, the reads whose last four bytes, and so whose
+/// message, the device wrote. A read that does not complete ends the sweep, and a disk with no
+/// sectors reports all three as 0. Panics on a mediated grant.
+///
+/// Name: provisional, minted 2026-12-02 (UTC) by lane/1068-x86-64-message-window-by-dma.
+pub fn run_aim_message_window_direct(
+    direct_memory_access_physical_address: u64,
+    aimed_at_window: bool,
+) -> ! {
+    assert!(
+        direct::is_direct(),
+        "the message window role runs on a direct grant only"
+    );
+    initialize();
+    // VIRTQ_AVAIL_F_NO_INTERRUPT (virtio 1.2 section 2.7.7): the device raises nothing for a
+    // completion, so its own vector takes only the messages this sweep aims at its own entry.
+    direct_memory_access_write::<u16>(BLOCK_QUEUE.available_ring, AVAILABLE_FLAG_NO_INTERRUPT);
+    let capacity_sectors = capacity_sectors();
+    if capacity_sectors == 0 {
+        send(REPORT, 0, 0, 0);
+        exit();
+    }
+    let mut aimed = 0;
+    let mut completed = 0;
+    let mut succeeded = 0;
+    let handles = (0..256).chain(MESSAGE_WINDOW_HANDLES_PAST_THE_TABLE);
+    for (sector, handle) in (0..MESSAGE_WINDOW_MESSAGES).zip(handles) {
+        direct_memory_access_write::<u32>(REQUEST_HEADER_OFFSET_BYTES, BLOCK_REQUEST_READ);
+        direct_memory_access_write::<u32>(REQUEST_HEADER_OFFSET_BYTES + 4, 0);
+        direct_memory_access_write::<u64>(
+            REQUEST_HEADER_OFFSET_BYTES + 8,
+            sector % capacity_sectors,
+        );
+        direct_memory_access_write::<u8>(STATUS_OFFSET_BYTES, 0xff);
+        let Ok(used_before) = submit_answer(
+            &BLOCK_QUEUE,
+            &[
+                Descriptor {
+                    physical_address: direct_memory_access_physical_address
+                        + REQUEST_HEADER_OFFSET_BYTES,
+                    length_bytes: 16,
+                    flags: 0,
+                },
+                Descriptor {
+                    physical_address: direct_memory_access_physical_address + DATA_OFFSET_BYTES,
+                    length_bytes: SECTOR_BYTES as u32 - 4,
+                    flags: DESCRIPTOR_FLAG_DEVICE_WRITES,
+                },
+                Descriptor {
+                    physical_address: if aimed_at_window {
+                        message_window_address(handle)
+                    } else {
+                        direct_memory_access_physical_address + DATA_OFFSET_BYTES + SECTOR_BYTES - 4
+                    },
+                    length_bytes: 4,
+                    flags: DESCRIPTOR_FLAG_DEVICE_WRITES,
+                },
+                Descriptor {
+                    physical_address: direct_memory_access_physical_address + STATUS_OFFSET_BYTES,
+                    length_bytes: 1,
+                    flags: DESCRIPTOR_FLAG_DEVICE_WRITES,
+                },
+            ],
+        ) else {
+            break;
+        };
+        aimed += 1;
+        let moved = (0..MESSAGE_WINDOW_POLLS).any(|_| {
+            virtual_io_ring_barrier();
+            direct_memory_access_read::<u16>(BLOCK_QUEUE.used_ring + 2) != used_before
+        });
+        if !moved {
+            break;
+        }
+        completed += 1;
+        if block_status() == 0 {
+            succeeded += 1;
+        }
+    }
+    send(REPORT, aimed, completed, succeeded);
+    exit();
+}
+
+/// How many block reads [`run_doorbell_bench`] times, after one untimed warm read.
+///
+/// Name: provisional, minted 2026-12-01 (UTC) by milestone/1062-direct-notify-measurement.
+const DOORBELL_BENCH_READS: u64 = 256;
+
+/// **Time the doorbell path and a block workload, on whichever grant this process holds.** After
+/// the handshake and one untimed read, reads `DOORBELL_BENCH_READS` blocks one at a time, each
+/// to completion, cycling over the disk's first eight sectors, twice: first waking on the device's
+/// interrupt, as every driver does, then polling the used ring, which takes the interrupt's wakeup
+/// (the same line, WAIT and ACK on either grant) out of the time. Reports two messages in counter
+/// ticks. The first is `[posting, total, reads]`: `posting` sums the time from writing a request's
+/// descriptors to the return of its doorbell (the `NOTIFY` system call on a mediated grant, one
+/// store on a direct one), and `total` spans the interrupt-driven loop. The second is `[polled,
+/// reads, 0]`, `polled` spanning the polled loop. The kernel's bench turns them into the
+/// `virtual_io_*` rows (`kernel/src/bench/virtual_io_doorbell.rs`).
+///
+/// Name: provisional, minted 2026-12-01 (UTC) by milestone/1062-direct-notify-measurement.
+pub fn run_doorbell_bench(direct_memory_access_physical_address: u64) -> ! {
+    initialize();
+    read_block(direct_memory_access_physical_address, 0);
+    let mut posting = 0;
+    let start = user_mode_runtime::counter_ticks();
+    for n in 0..DOORBELL_BENCH_READS {
+        let before = user_mode_runtime::counter_ticks();
+        let used_before = submit_block(
+            direct_memory_access_physical_address,
+            n % 8,
+            BLOCK_REQUEST_READ,
+        );
+        posting += user_mode_runtime::counter_ticks() - before;
+        complete_block(used_before);
+    }
+    let total = user_mode_runtime::counter_ticks() - start;
+    send(REPORT, posting, total, DOORBELL_BENCH_READS);
+    let start = user_mode_runtime::counter_ticks();
+    for n in 0..DOORBELL_BENCH_READS {
+        let used_before = submit_block(
+            direct_memory_access_physical_address,
+            n % 8,
+            BLOCK_REQUEST_READ,
+        );
+        // Bounded, so a device that never completes reports 0xEB rather than hanging the boot.
+        let moved = (0..DOORBELL_BENCH_POLLS).any(|_| {
+            virtual_io_ring_barrier();
+            direct_memory_access_read::<u16>(BLOCK_QUEUE.used_ring + 2) != used_before
+        });
+        if !moved {
+            report_code(0xEB);
+        }
+        if block_status() != 0 {
+            report_code(0xE200 | block_status() as u64);
+        }
+    }
+    let polled = user_mode_runtime::counter_ticks() - start;
+    send(REPORT, polled, DOORBELL_BENCH_READS, 0);
+    exit();
+}
+
+/// How many times [`run_doorbell_bench`]'s polled pass reads the used ring before it gives a read
+/// up: far past any completion QEMU takes, and short of a hung boot.
+///
+/// Name: provisional, minted 2026-12-02 (UTC) by milestone/1062-direct-notify-measurement.
+const DOORBELL_BENCH_POLLS: u64 = 1 << 32;
 
 /// The 512-byte block buffer in the DMA page, as a slice, so the parsers below read a slice. It is
 /// a view and not a copy: a copy on the stack overflowed the driver's one-page stack in a debug
