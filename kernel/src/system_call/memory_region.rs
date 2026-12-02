@@ -65,7 +65,7 @@ pub(super) fn memory_region_invoke(
 /// the kernel allocates nothing. Returns 0; `BadPointer` for a `va` that cannot be mapped,
 /// `OutOfMemory` when the region or the mapping record cannot be paid for.
 ///
-/// Context: takes the mapping hold ([`MappingHold`](crate::revoke::MappingHold), `MAPPINGS`) across
+/// Takes the mapping hold ([`MappingHold`](crate::revoke::MappingHold), `MAPPINGS`) across
 /// the retype, the map and the record, so a `DESTROY` either refuses the retype or finds the
 /// record; beneath it, `MEMORY_REGION` for each page retyped.
 #[inline(never)]

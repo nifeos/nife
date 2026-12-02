@@ -184,7 +184,7 @@ fn hand_over() {
 
     let Some(image) = user::initial_ramdisk() else {
         println!();
-        println!("nife: no archive to hand the system to (no initial ramdisk was loaded).");
+        println!("nife: no archive to hand the system to (no initial ramdisk was recorded).");
         #[cfg(not(any(test, feature = "system_tests", feature = "bench")))]
         self_test::verdict_without_userspace("this boot has no archive, so no progenitor");
         return;

@@ -6,7 +6,7 @@
 //! `art/bench/xenon-2026-09-05-first-light.jpg`: 33 of the 38 entries the machine reports, every
 //! one the photograph shows.
 
-use super::{LOCAL_APIC_PHYS, firmware_fill_ceiling};
+use super::{DIRECT_MAP_BYTES, LOCAL_APIC_PHYS, firmware_fill_ceiling, reservation_ceiling};
 
 /// xenon's memory map: `(start, end, usable)`, physical, in the order the firmware wrote it.
 /// **Not sorted**, and that is faithful rather than sloppy: the low `0xa0000..0x100000`
@@ -255,4 +255,128 @@ impl core::fmt::Write for Line {
         self.len = end;
         Ok(())
     }
+}
+
+/// **A loader module past the direct map is dropped, not recorded.** The loader may put the
+/// initial ramdisk or the boot file anywhere in RAM; one at or past 2 TiB has no direct-map
+/// address, so a recorded one would become a fine-map claim nothing can map, which panics.
+/// `bring_up_memory` records and reserves exactly what `machine::reachable_loader_modules` keeps,
+/// so a module this drops is one nothing records, reserves or reads. The cases are a module past
+/// the bound, one straddling it by a page, one whose size wraps, one ending on the bound exactly
+/// (kept), and each module refused while the other is kept. Each refusal prints its line.
+#[test_case]
+fn a_loader_module_past_the_direct_map_is_dropped() {
+    use machine_discovery::x86_64::Module;
+
+    use super::super::machine::reachable_loader_modules;
+
+    let module = |addr: u64, size: u64| Module {
+        addr,
+        size,
+        cmdline: 0,
+    };
+    let inside = module(DIRECT_MAP_BYTES - 0x10_0000, 0x10_0000);
+    for (past, why) in [
+        (
+            module(DIRECT_MAP_BYTES, 0x10_0000),
+            "at the direct map's end",
+        ),
+        (
+            module(DIRECT_MAP_BYTES - 0x1000, 0x2000),
+            "straddling the direct map's end",
+        ),
+        (module(0x100_0000, u64::MAX), "whose size wraps"),
+    ] {
+        let kept = reachable_loader_modules(Some(past), Some(inside));
+        assert!(kept.initial_ramdisk.is_none(), "a ramdisk {why} was kept");
+        assert_eq!(
+            kept.boot_file,
+            Some(inside),
+            "a reachable boot file was dropped"
+        );
+        let kept = reachable_loader_modules(Some(inside), Some(past));
+        assert!(kept.boot_file.is_none(), "a boot file {why} was kept");
+        assert_eq!(
+            kept.initial_ramdisk,
+            Some(inside),
+            "a reachable ramdisk was dropped"
+        );
+    }
+    let kept = reachable_loader_modules(None, None);
+    assert!(kept.initial_ramdisk.is_none() && kept.boot_file.is_none());
+}
+
+/// **A screen the boot map cannot reach is left out**, so the console never writes through an
+/// address nothing maps. `attach_screen` gets its screen only from
+/// `machine::screen_from_command_line`, so the test feeds that function the boot command line
+/// itself. The function keeps an 8 MiB screen well inside the boot map and one ending on its
+/// 4 GiB, each with its span, and refuses one starting at 4 GiB, one straddling it, one whose end
+/// wraps and one with no span.
+#[test_case]
+fn a_screen_past_the_boot_map_is_left_out() {
+    use super::super::machine::screen_from_command_line;
+
+    // 2048 rows of 4096 bytes: 8 MiB.
+    const SPAN: u64 = 0x80_0000;
+    for (line, base) in [
+        ("quiet screen=0xc0000000,1024,2048,4096,bgrx", 0xc000_0000),
+        ("screen=0xff800000,1024,2048,4096,bgrx", 0xff80_0000),
+    ] {
+        let (found, span) = screen_from_command_line(line)
+            .unwrap_or_else(|| panic!("a screen inside the boot map was refused: {line}"));
+        assert_eq!((found.base, span), (base, SPAN), "{line}");
+    }
+    for (line, why) in [
+        (
+            "screen=0x100000000,1024,2048,4096,bgrx",
+            "starting at the boot map's end",
+        ),
+        (
+            "screen=0xfffff000,1024,2048,4096,bgrx",
+            "straddling the boot map's end",
+        ),
+        (
+            "screen=0xfffffffffffff000,1024,2048,4096,bgrx",
+            "whose end wraps",
+        ),
+        ("screen=0xc0000000,0,2048,4096,bgrx", "with no span"),
+    ] {
+        assert!(
+            screen_from_command_line(line).is_none(),
+            "a screen {why} was kept: {line}"
+        );
+    }
+}
+
+/// **The second clip path**: the claims stop a firmware map whose spans chain past the direct
+/// map's end at that end, and xenon's map, far below it, keeps its own ceiling.
+#[test_case]
+fn the_reservation_ceiling_stops_at_the_direct_map() {
+    const GIBIBYTE: u64 = 1 << 30;
+    let past = [
+        (0x0, 0xa_0000, true),
+        (0xa_0000, 0x10_0000, false),
+        (0x10_0000, 4 * GIBIBYTE, true),
+        (4 * GIBIBYTE, DIRECT_MAP_BYTES + 64 * GIBIBYTE, false),
+    ];
+    assert_eq!(ceiling(&past), DIRECT_MAP_BYTES + 64 * GIBIBYTE);
+    let clipped = reservation_ceiling(|span| {
+        for &(start, end, _) in &past {
+            span(start, end);
+        }
+    });
+    assert_eq!(
+        clipped, DIRECT_MAP_BYTES,
+        "the ceiling runs past the direct map"
+    );
+    let xenon = reservation_ceiling(|span| {
+        for &(start, end, _) in XENON {
+            span(start, end);
+        }
+    });
+    assert_eq!(
+        xenon,
+        ceiling(XENON),
+        "a map inside the direct map is not cut"
+    );
 }

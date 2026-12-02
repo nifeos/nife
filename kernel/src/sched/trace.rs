@@ -79,7 +79,7 @@ static RINGS: [Ring; crate::cpu::MAXIMUM_CPUS] = [EMPTY_RING; crate::cpu::MAXIMU
 /// band)): inlined, the ring index was among the largest lines in `script/fastpath-footprint`'s
 /// closures on every architecture.
 ///
-/// Context: every call site has interrupts masked (under `IPC_TABLES` or in interrupt context), so
+/// Every call site has interrupts masked (under `IPC_TABLES` or in interrupt context), so
 /// the owning core cannot interleave with itself.
 #[inline(never)]
 // In the pinned hot section: milestone 796 (pin the hot trap path's placement).
