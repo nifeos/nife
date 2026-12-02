@@ -728,19 +728,20 @@ fi
 # Measured with `--verbose`: the flag is on CBMC's command line from `crates/grant_plan` and absent
 # from the root. Every other row runs from the root exactly as before. script/falsifications
 # replays a harness from the same directory, for the same reason.
-KANI_HOMES="$(cargo metadata --no-deps --format-version 1 2>/dev/null | python3 -c '
-import json, os, sys
-try:
-    packages = json.load(sys.stdin)["packages"]
-except (ValueError, KeyError):
-    packages = []
-for p in packages:
-    try:
-        manifest = open(p["manifest_path"]).read()
-    except OSError:
-        continue
-    if "[package.metadata.kani]" in manifest:
-        print("%s\t%s" % (p["name"], os.path.dirname(p["manifest_path"])))
+KANI_HOMES="$(python3 -c '
+# Read the workspace members straight from the manifests rather than through `cargo metadata`:
+# the Kani selftests stand a stub in for cargo, and every cargo call there counts as a proof.
+import glob, os, tomllib
+members = tomllib.load(open("Cargo.toml", "rb")).get("workspace", {}).get("members", [])
+for pattern in members:
+    for directory in sorted(glob.glob(pattern)):
+        try:
+            manifest = tomllib.load(open(os.path.join(directory, "Cargo.toml"), "rb"))
+        except (OSError, ValueError):
+            continue
+        package = manifest.get("package", {})
+        if "kani" in package.get("metadata", {}):
+            print("%s\t%s" % (package["name"], os.path.abspath(directory)))
 ')"
 for c in $crates; do
     desc="$(printf '%s\n' "$CRATES" | awk -F'\t' -v c="$c" '$1 == c { print $3 }')"
