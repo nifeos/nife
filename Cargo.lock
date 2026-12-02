@@ -511,8 +511,8 @@ dependencies = [
 
 [[package]]
 name = "e1000e_ethernet"
-version = "0.1.0-pre.5"
-source = "git+https://github.com/partsfoundry/e1000e_ethernet?rev=adf0ede5a889da02a00322c0f5dfe4040dc5d169#adf0ede5a889da02a00322c0f5dfe4040dc5d169"
+version = "0.1.0-pre.6"
+source = "git+https://github.com/partsfoundry/e1000e_ethernet?rev=503da92368fb9262ae297e90fdf49975dd3096d4#503da92368fb9262ae297e90fdf49975dd3096d4"
 dependencies = [
  "memory_address_kinds",
 ]
