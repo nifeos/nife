@@ -359,6 +359,10 @@ const NETWORK_SERVER_MAPS: usize = driver_process_contract::virtual_io::MAXIMUM_
 /// record carries the port grant.
 ///
 /// Name: provisional, minted 2026-12-02 (UTC) by milestone/1202-shared-direct-transport.
+// `Direct` is several hundred bytes (its register and region mappings) and `Mediated` is 48. Boxing
+// it would buy nothing: one lives on the starter's stack for the length of one spawn, and the
+// spawn closure copies out only the words, windows and maps it needs.
+#[allow(clippy::large_enum_variant)]
 enum NetworkGrant {
     /// The registered transport and its one DMA page.
     Mediated {
@@ -432,7 +436,7 @@ impl NetworkGrant {
         }
     }
 
-    /// The three spawn words: no role selector (net_stack is its own binary), the DMA page and
+    /// The three spawn words: no role selector (`net_stack` is its own binary), the DMA page and
     /// the port grant on a mediated grant; the packed handoff on a direct one.
     fn words(&self) -> [u64; 3] {
         match self {
