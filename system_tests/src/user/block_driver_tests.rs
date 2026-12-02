@@ -259,11 +259,11 @@ fn the_iommu_stops_a_direct_escape(declining: bool) {
 /// only under a hypervisor, so the assertion that no other vector rises runs nowhere today: the
 /// bare-metal half of step 5 waits on a role that drives a real DMA device the same way.
 ///
-/// Falsification: with the role's message descriptor aimed back into its DMA region, so no
-/// message is written, the positive control fails on VT-d under QEMU (the completions, asked to
-/// raise nothing, raise nothing). The no-other-vector assertion is unfalsified: every defect it guards against changes
-/// nothing QEMU delivers, since QEMU already delivers other requesters' vectors, and no gate runs
-/// it on bare metal.
+/// Falsification: attested 2026-12-02. For the positive control only: with the role's message
+/// descriptor aimed back into its DMA region, so no message is written, it fails on VT-d under
+/// QEMU (the completions, asked to raise nothing, raise nothing). The no-other-vector assertion is
+/// unfalsified: every defect it guards against changes nothing QEMU delivers, since QEMU already
+/// delivers other requesters' vectors, and no gate runs it on bare metal.
 ///
 /// Name: provisional, minted 2026-12-02 (UTC) by lane/1068-x86-64-message-window-by-dma.
 #[cfg(target_arch = "x86_64")]
