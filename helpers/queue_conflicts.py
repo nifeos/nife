@@ -332,7 +332,7 @@ def main(argv):
     c.add_argument("--repo", default=None, help="owner/repo (default: a --remote URL, else GH_REPO, else the URL of --remote read from --repo-dir)")
     c.add_argument("--remote", help="git remote or path holding main and the heads (default: origin)")
     c.add_argument("--main-ref", default="refs/heads/main")
-    c.add_argument("--repo-dir", help="git directory whose objects the scratch repository borrows")
+    c.add_argument("--repo-dir", help="git directory whose objects the scratch repository borrows (needs --pr)")
     c.add_argument("--entries-json", help="read the queue from this GraphQL response instead of GitHub")
     c.add_argument("--advisory", action="store_true", help="print only a conflict; always exit 0")
     r = sub.add_parser("repository", help="print owner/repo of this checkout (GH_REPO, else the remote's URL)")
@@ -346,6 +346,14 @@ def main(argv):
         if found:
             print(found)
         return 0 if found else 2
+    if args.cmd == "check" and args.repo_dir and args.pr is None:
+        # Without a number the pull request is the current branch's, read from the working directory;
+        # --repo-dir names another checkout, and the queue and objects of one with the branch of the
+        # other is a mixed answer. Name the pull request, or run from the checkout.
+        print("queue-conflicts: --repo-dir needs --pr: without a number the pull request is the one "
+              "for the current directory's branch, which may belong to another repository. "
+              "Nothing was checked.", file=sys.stderr)
+        return 0 if args.advisory else 2
     if args.cmd == "check" and args.repo is None:
         args.repo = default_repo(args.remote or "origin", args.repo_dir)
         if args.repo is None and not args.entries_json:

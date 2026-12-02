@@ -322,6 +322,17 @@ def test_remote_url_forms(mod):
         assert mod.parse_remote_url(url) == want, (url, mod.parse_remote_url(url))
 
 
+def test_repo_dir_without_pr_refuses(mod):
+    """--repo-dir with no --pr would pair that checkout's objects with the current branch's pull request."""
+    for extra, want in ((["--advisory"], 0), ([], 2)):
+        out, err = io.StringIO(), io.StringIO()
+        with contextlib.redirect_stdout(out), contextlib.redirect_stderr(err):
+            code = mod.main(["check", "--repo-dir", "/elsewhere/.git", "--repo", "a/b",
+                             "--entries-json", "/nonexistent", *extra])
+        assert code == want, (extra, code)
+        assert "--repo-dir needs --pr" in err.getvalue(), err.getvalue()
+
+
 def run(mod):
     tests = [v for k, v in sorted(globals().items()) if k.startswith("test_")]
     for fn in tests:
