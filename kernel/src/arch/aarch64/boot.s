@@ -303,8 +303,8 @@ enter_el1:
     //    how many event counters EL1 may use, and zero is a RESERVED value unless the part has
     //    FEAT_HPMN0, which the Cortex-A57 on argon (Armv8.0) does not: the Arm ARM makes the split
     //    CONSTRAINED UNPREDICTABLE, and EL1's `PMCR_EL0.N` reads HPMN back. This wrote 0 from
-    //    2026-09-02, when the drop was built, until milestone 74's boot line found it on 2026-09-19
-    //    by printing `0 event counters visible` under `NIFE_EL2=1` and 6 without it. So HPMN is
+    //    2026-09-02, when the drop was built, until the boot line of milestone 74 (cycle counters)
+    //    found it on 2026-09-19 by printing `0 event counters visible` under `NIFE_EL2=1` and 6 without it. So HPMN is
     //    `PMCR_EL0.N` read at EL2, where N is the real count (Arm DDI 0487, `MDCR_EL2.HPMN`), as
     //    FreeBSD's hypervisor does (`vmm_reset.c`); no BSD boot drop sets it. Gated on
     //    `ID_AA64DFR0_EL1.PMUVer` like every other PMU access in this kernel, because `PMCR_EL0` is
