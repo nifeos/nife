@@ -8,7 +8,7 @@
 # and the queue is read again just before each cancel, because a group can be made between the
 # listing and the cancel. Anything unreadable (the queue, the ref) cancels nothing.
 #
-# Needs from the caller: REPO ("owner/name"), ME, the function `w` (a write that honours
+# Needs from the caller: REPO ("owner/name"), ME, the function `w` (a write that honors
 # --dry-run), DEAD_GROUPS_JQ (the path of dead-groups.jq), `gh` and `jq`.
 # Prints "<ME>: CANCELLED run <id> (<branch>, ...)" for each one.
 
