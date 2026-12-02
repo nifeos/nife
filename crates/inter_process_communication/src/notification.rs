@@ -21,17 +21,15 @@ use intrusive_queue::{Node, Queue, Unqueued};
 ///
 /// ```
 /// use core::ptr::NonNull;
-/// use intrusive_queue::{Node, Unqueued};
+/// use intrusive_queue::{Link, Node, Unqueued};
 /// use inter_process_communication::notification::{Notification, SignalVerdict, WaitVerdict};
-/// # struct ThreadControlBlock {
-/// #     next: Option<NonNull<ThreadControlBlock>>,
-/// # }
-/// # // SAFETY: plain field storage, which is the whole of the `Node` contract.
-/// # unsafe impl Node for ThreadControlBlock {
-/// #     fn next(&self) -> Option<NonNull<Self>> { self.next }
-/// #     fn set_next(&mut self, next: Option<NonNull<Self>>) { self.next = next; }
-/// # }
-/// let mut waiter = ThreadControlBlock { next: None };
+/// # struct ThreadControlBlock { link: Link<ThreadControlBlock> }
+/// # // SAFETY: `link` projects to the `link` field by `&raw mut` and does nothing else.
+/// # unsafe impl Node for ThreadControlBlock { unsafe fn link(t: NonNull<Self>) -> NonNull<Link<Self>> {
+/// #     // SAFETY: `t` is live (the caller's promise), so the address of its field is non-null.
+/// #     unsafe { NonNull::new_unchecked(&raw mut (*t.as_ptr()).link) }
+/// # } }
+/// let mut waiter = ThreadControlBlock { link: Link::new() };
 /// let waiter = NonNull::new(&raw mut waiter).unwrap();
 /// let mut n: Notification<ThreadControlBlock> = Notification::new();
 /// // Two signals with nobody waiting accumulate into one word. Neither is lost.

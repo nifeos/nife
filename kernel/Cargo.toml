@@ -199,7 +199,7 @@ memory_address_kinds = { version = "0.1.0", git = "https://github.com/partsfound
 extensible_host_controller_interface = { version = "0.1.0-pre.6", git = "https://github.com/partsfoundry/extensible_host_controller_interface", rev = "7a5724b36a327231544eb811b725f866c53ba81a" }
 static_elf = { version = "0.1.0", git = "https://github.com/partsfoundry/static_elf", rev = "3b31044315460d94b91a9796472a7bba31fd1829" }
 page_frames = { version = "0.1.0", path = "../crates/page_frames" }
-intrusive_queue = { version = "0.1.0", git = "https://github.com/partsfoundry/intrusive_queue", rev = "10d1fa2893c1cab6db3901f79a1ab2bc0029170b" }
+intrusive_queue = { version = "0.1.0-pre.1", git = "https://github.com/partsfoundry/intrusive_queue", rev = "6a844ebe36803bd2d1a7d6d705574e9ecee4a9db" }
 inter_process_communication = { version = "0.1.0", path = "../crates/inter_process_communication" }
 # What machine is this (milestone 60). The kernel reads the device tree and the ID registers; every
 # decoding of what it finds lives in the crate, host-tested against a real device tree and against
