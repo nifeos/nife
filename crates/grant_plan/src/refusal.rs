@@ -428,7 +428,9 @@ impl core::error::Error for Error {
 impl Error {
     /// The same refusal with its offset moved on by `by`, for a refusal read from a token that
     /// starts `by` bytes into the bytes the caller was given. A refusal with no offset is unchanged.
-    pub(crate) fn shifted(self, by: usize) -> Self {
+    ///
+    /// A caller that reads a word out of a longer line uses it to report the offset in that line.
+    pub fn shifted(self, by: usize) -> Self {
         match self {
             Error::UnclosedQuote { offset } => Error::UnclosedQuote {
                 offset: offset + by,

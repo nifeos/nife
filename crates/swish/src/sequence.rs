@@ -172,8 +172,9 @@ pub fn split(line: &[u8]) -> Result<Sequence<'_>, Error> {
     }
     if c.is_open() {
         // `grant_plan` alone builds its refusals, so the scan hands it the span from the quote that
-        // never closed, which reading refuses as an unclosed quote.
-        grant_plan::word::Word::read(&line[opened..])?;
+        // never closed, which reading refuses as an unclosed quote at an offset into that span;
+        // shifting it by where the span starts gives the offset in the whole line.
+        grant_plan::word::Word::read(&line[opened..]).map_err(|r| r.shifted(opened))?;
     }
     if depth > 0 {
         return Err(Error::ScopeMalformed);
@@ -380,11 +381,11 @@ mod tests {
     fn an_unclosed_quote_takes_the_whole_line_with_it() {
         assert!(matches!(
             split(b"echo 'a ; b"),
-            Err(Error::UnclosedQuote { .. })
+            Err(Error::UnclosedQuote { offset: 5, .. })
         ));
         assert!(matches!(
             split(b"date && echo \"x"),
-            Err(Error::UnclosedQuote { .. })
+            Err(Error::UnclosedQuote { offset: 13, .. })
         ));
     }
 
