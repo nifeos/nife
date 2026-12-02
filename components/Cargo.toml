@@ -757,7 +757,7 @@ vmstat = { version = "0.1.0", path = "../crates/vmstat" }
 slabtop = { version = "0.1.0", path = "../crates/slabtop" }
 machine_statistics_contract = { version = "0.1.0", path = "../crates/machine_statistics_contract" }
 uptime = { version = "0.1.0", path = "../crates/uptime" }
-static_elf = { version = "0.1.0", git = "https://github.com/partsfoundry/static_elf", rev = "3a5d560a529ed1e813c7b3c5c20a0a83ccde1695" }
+static_elf = { version = "0.1.0", git = "https://github.com/partsfoundry/static_elf", rev = "3b31044315460d94b91a9796472a7bba31fd1829" }
 entropy_contract = { version = "0.1.0-pre.1", git = "https://github.com/partsfoundry/entropy_contract", rev = "5150f14f781160debacd33310a6941f8829d958c" }
 # The JH7110's clock and reset device table, walk and request dispatch, host-tested in its own
 # crate; jh7110_clock_and_reset.rs is the volatile shell of register stores over it.
@@ -767,7 +767,7 @@ jh7110_clock_and_reset_devices = { version = "0.1.0", path = "../crates/jh7110_c
 designware_inter_integrated_circuit = { version = "0.1.0", path = "../crates/designware_inter_integrated_circuit" }
 # The JH7110 TRNG's register logic, DTB discovery and byte pool (milestone 159), host-tested in
 # the crate itself; jh7110_entropy.rs is the volatile shell of register writes over it.
-jh7110_entropy = { version = "0.3.0-pre.2", git = "https://github.com/partsfoundry/jh7110_entropy", rev = "eac91efd0381cc4cd7556a53e512bcfb2eeaaf17" }
+jh7110_entropy = { version = "0.3.0-pre.3", git = "https://github.com/partsfoundry/jh7110_entropy", rev = "af8cd170b8687ec852da4a4a2c4f26941ea4912b" }
 # login's own measured-boot consultation before it will build a caretaker from an archive entry
 # (milestone 49's BUGS, resolved): the same crate `crates/system_initializer` already depends on.
 measured_boot = { version = "0.1.0", path = "../crates/measured_boot" }

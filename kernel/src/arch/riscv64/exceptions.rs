@@ -338,7 +338,7 @@ unsafe extern "C" {
 /// Picks the stack [`riscv64_trap_body`] runs on, then runs any deferred `schedule()` on the
 /// interrupted thread's own stack. See `kernel/src/interrupt_stack.rs`.
 ///
-/// Context: interrupt context, with interrupts masked.
+/// Runs in interrupt context, with interrupts masked.
 #[unsafe(no_mangle)]
 // In the pinned hot section: milestone 796 (pin the hot trap path's placement).
 #[cfg_attr(
@@ -392,7 +392,7 @@ pub(crate) fn deliver_or_hold_source(source: u32, ctx: usize) {
 ///
 /// Returns whether the caller owes a deferred `schedule()`: true for an interrupt, else false.
 ///
-/// Context: interrupt context, with interrupts masked; it may not call `schedule()` when on the
+/// Runs in interrupt context, with interrupts masked; it may not call `schedule()` when on the
 /// interrupt stack (a trap from S-mode).
 #[unsafe(no_mangle)]
 // In the pinned hot section: milestone 796 (pin the hot trap path's placement).

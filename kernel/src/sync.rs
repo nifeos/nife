@@ -5,6 +5,13 @@
 //! handler that wants the same lock spins forever. The guard restores the interrupt state it found
 //! rather than enabling, so a lock released inside a handler does not unmask it. See
 //! nifeos/record:notes/locking.md and DECISIONS §9 (locking).
+//!
+//! # BUGS
+//!
+//! - Some guarded fields carry no lock letter yet (§267 (a comment states the constraint as it is
+//!   now), rule 4): a payload that is a tuple, an `Option` or `()`, a struct from another crate
+//!   (`REGIONS`' `RegionTable`, `ASIDS`), and every lock outside the kernel. Each crate letters its
+//!   own structs in its own repository.
 
 use core::mem::ManuallyDrop;
 use core::ops::{Deref, DerefMut};
@@ -179,7 +186,7 @@ impl<T> InterruptSafeMutualExclusionLock<T> {
     /// Panics if this core holds a lock of `self`'s rank or lower. `#[inline]` so each codegen unit
     /// decides for itself, the same on every host (nifeos/record:notes/locking.md).
     ///
-    /// Context: any, interrupt handlers included.
+    /// Runs in any context, interrupt handlers included.
     #[inline]
     pub fn lock(&self) -> InterruptSafeGuard<'_, T> {
         // ORDER: mask first, THEN acquire. Reversing these reintroduces the deadlock.

@@ -21,13 +21,16 @@ const _: () = assert!(
     KERNEL_OBJ_PAGES as usize >= (crate::thread::STACK_PAGES + 1) * crate::sched::MAXIMUM_THREADS
 );
 
+// Locks that guard struct fields in this file:
+//     P    `POOL`
+
 struct Pool {
     /// The region id, once carved. Lazy: the first object need triggers the carve, which is
     /// early (the idle thread's stack) and cannot fragment-fail at that point.
-    region: Option<u64>,
+    region: Option<u64>, // [P]
     /// Dead object pages, ready for reuse. Bounded by the carve itself.
-    free: [u64; KERNEL_OBJ_PAGES as usize],
-    free_len: usize,
+    free: [u64; KERNEL_OBJ_PAGES as usize], // [P]
+    free_len: usize, // [P]
 }
 
 /// Rank note: taken alone or under `IPC_TABLES` (`create_rendezvous` holds `IPC_TABLES`, then this, then the

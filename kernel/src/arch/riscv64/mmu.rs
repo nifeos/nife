@@ -969,7 +969,7 @@ static KERNEL_MMU: crate::sync::InterruptSafeMutualExclusionLock<()> =
 
 /// The kernel's live page tables, as a `Mapper` rooted at `KERNEL_ROOT`, which every hart shares.
 ///
-/// Context: call only while holding [`KERNEL_MMU`].
+/// Call only while holding [`KERNEL_MMU`].
 #[allow(clippy::type_complexity)]
 fn kernel_mapper() -> Mapper<impl FnMut() -> Option<u64>, fn(u64) -> *mut PageTable, Format> {
     let root = KERNEL_ROOT.load(Ordering::Relaxed);
@@ -987,7 +987,7 @@ fn kernel_mapper() -> Mapper<impl FnMut() -> Option<u64>, fn(u64) -> *mut PageTa
 
 /// Map one page into the kernel's own (high-half) address space.
 ///
-/// Context: takes [`KERNEL_MMU`].
+/// Takes [`KERNEL_MMU`].
 pub(crate) fn map_page(va: u64, pa: u64, flags: Flags) -> Result<(), MapError> {
     let _guard = KERNEL_MMU.lock(); // exclusive: two harts must not mutate the tables at once
     kernel_mapper().map(va, pa, flags)
@@ -996,7 +996,7 @@ pub(crate) fn map_page(va: u64, pa: u64, flags: Flags) -> Result<(), MapError> {
 /// Remove one page at `va` from the kernel's space, invalidate it on every hart, and return the
 /// frame, which the caller frees.
 ///
-/// Context: takes [`KERNEL_MMU`].
+/// Takes [`KERNEL_MMU`].
 pub(crate) fn unmap_page(va: u64) -> Result<u64, MapError> {
     let _guard = KERNEL_MMU.lock(); // exclusive: see map_page
     let (pa, flush) = kernel_mapper().unmap(va)?;
@@ -1026,7 +1026,7 @@ pub(crate) fn is_enabled() -> bool {
 
 /// Translate a kernel virtual address through the live kernel tables.
 ///
-/// Context: takes [`KERNEL_MMU`].
+/// Takes [`KERNEL_MMU`].
 pub fn translate(va: u64) -> Option<(u64, Flags)> {
     let _guard = KERNEL_MMU.lock();
     kernel_mapper().translate(va)

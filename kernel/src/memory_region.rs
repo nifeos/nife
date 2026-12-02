@@ -195,7 +195,7 @@ pub fn progenitor_ceilings() -> Ceilings {
 /// one here. If a defect ever released one object twice, the table refuses the second release
 /// and moves no count, and a debug build stops at the assertion after the lock is dropped.
 ///
-/// Context: takes `REGIONS`; legal under `IPC_TABLES` and the address-space registry's lock.
+/// Takes `REGIONS`; legal under `IPC_TABLES` and the address-space registry's lock.
 ///
 /// Name: provisional.
 pub fn release_object(region: u64, kind: ObjectKind) {

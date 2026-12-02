@@ -203,7 +203,7 @@ pub(crate) fn set_cycle_counter_grant(granted: bool) {
 /// `#[inline(never)]` keeps these bytes out of `riscv64_trap_body`, which `script/fastpath-footprint`
 /// counts as system call entry. See nifeos/record:notes/riscv-port/timer.md.
 ///
-/// Context: interrupt context.
+/// Runs in interrupt context.
 #[inline(never)]
 pub(crate) fn tick() {
     TICKS[cpu::id()].fetch_add(1, Ordering::Relaxed);
@@ -222,7 +222,7 @@ pub(crate) fn tick() {
 /// back onto its original beat, firing once rather than in a loop. The arch layer only reads the
 /// state, counts the miss and arms. See nifeos/record:notes/riscv-port/timer.md.
 ///
-/// Context: interrupt context.
+/// Runs in interrupt context.
 fn rearm() {
     let id = cpu::id();
     let now = now();
@@ -367,7 +367,7 @@ pub mod miss_detail {
 
     /// Record `now` and the deadline `next` it had already passed.
     ///
-    /// Context: interrupt context, from [`super::rearm`].
+    /// Runs in interrupt context, from [`super::rearm`].
     pub(crate) fn record(now: u64, next: u64) {
         let id = cpu::id();
         NOW[id].store(now, Ordering::Relaxed);
