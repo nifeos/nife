@@ -63,7 +63,7 @@ impl Jh7110Watchdog {
     ///
     /// Name: provisional, minted 2026-10-20 (UTC) by milestone/593-radon-watchdog.
     pub fn pet(&self) {
-        self.walk(&jh7110_watchdog::pet_sequence(self.load));
+        self.walk(&jh7110_watchdog::pet_sequence());
     }
 
     /// The count as the timer holds it now, in core-clock ticks.
