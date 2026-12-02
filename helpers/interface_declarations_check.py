@@ -97,6 +97,7 @@ OWED = {}
 # entry leaves once nife no longer builds the crate and the row names the module.
 FOLDED = {
     'moho_abi::block_roster': 'block_roster_contract',
+    'moho_abi::environment': 'environment_contract',
     'moho_abi::program_argument': 'program_argument_contract',
 }
 
