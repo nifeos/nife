@@ -1246,9 +1246,8 @@ pub(crate) fn e1000e_interrupt() -> Option<u32> {
 /// riscv64)), and so does a function without MSI. The interrupt-probe build hands the route to its probe instead.
 ///
 /// Plain MSI even where the function has MSI-X too: the I219 offers MSI alone, so one route serves
-/// both parts and QEMU's 82574L proves the one xenon takes. The vector is taken once per boot and
-/// reprogrammed at each later bring-up, because `alloc_msi_vector` never takes a vector back and
-/// a boot finds the device more than once.
+/// both parts and QEMU's 82574L proves the one xenon takes. Every bring-up programs the function
+/// again, with the vector `alloc_msi_vector` hands the function each time.
 ///
 /// Name: provisional, minted 2026-11-29 (UTC) by lane/1181-e1000e-receives-by-interrupt.
 fn route_e1000e(bus_device_function: BusDeviceFunction) -> Option<u32> {
@@ -1258,10 +1257,8 @@ fn route_e1000e(bus_device_function: BusDeviceFunction) -> Option<u32> {
         return None;
     }
     let mut route = E1000E_ROUTE.lock();
-    if route.is_none() {
-        *route =
-            crate::arch::interrupt_controller::alloc_msi_vector(bus_device_function.requester_id());
-    }
+    *route =
+        crate::arch::interrupt_controller::alloc_msi_vector(bus_device_function.requester_id());
     let (intid, target) = (*route)?;
     program_msi(bus_device_function, target).then_some(intid)
 }

@@ -22,7 +22,8 @@
 //!   `initialize`.
 //! - An RMRR naming a bridge is mapped only once the device below it is confined.
 //! - The graphics unit translates with only its RMRR mapped; scanout needs the RMRR to cover it.
-//! - A remapping entry is never freed, like the MSI vector it carries; one table holds 256.
+//! - One table holds 256 entries, and an entry stays for the boot: a PCI function's with the MSI
+//!   vector it keeps, an IO APIC line's with the line.
 //! - Destinations are 8-bit xAPIC ids (`IRTA.EIME` clear); an x2APIC machine is not handled.
 //! - A device behind a PCIe-to-PCI bridge raises its MSIs under the bridge's requester id, which
 //!   its remapping entry does not name, so they are refused.
@@ -232,7 +233,8 @@ struct InvalidationQueue {
 /// naming a vector, a destination and the requester id allowed to raise it.
 struct RemappingTable {
     base: u64,
-    /// The next entry to hand out. Entries are never freed (this module's BUGS).
+    /// The next entry to hand out. An entry stays for the boot (this module's BUGS), and a function
+    /// brought up again reuses the one it holds (`interrupt_controller::alloc_msi_vector`).
     next: u16,
 }
 
@@ -988,6 +990,27 @@ pub(crate) fn scope_of(rid: u32) -> crate::iommu::Scope {
         },
         Err(()) => Scope::Unknown { translating },
     }
+}
+
+/// **How many remapping entries the VT-d units have handed out**, summed over every unit that
+/// remaps, for the system test that restarts a driver and checks that the count stays put. Zero
+/// where no unit remaps, and on AMD-Vi, whose entries sit at their vector's index in each device's
+/// own table, so the MSI vector count already bounds them.
+///
+/// Name: provisional, minted 2026-12-02 (UTC) by lane/msi-vectors-freed-at-driver-exit.
+#[cfg(any(test, feature = "system_tests"))]
+pub fn remapping_entries_handed_out() -> u32 {
+    IOMMU
+        .lock()
+        .iter()
+        .map(|slot| match slot {
+            Slot::Up(u) => u
+                .remapping
+                .as_ref()
+                .map_or(0, |table| u32::from(table.next)),
+            _ => 0,
+        })
+        .sum()
 }
 
 /// **Does every VT-d or AMD-Vi unit that is up remap interrupts?** `None` when no unit is up, which is a

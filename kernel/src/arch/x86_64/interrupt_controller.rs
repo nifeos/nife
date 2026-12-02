@@ -4,10 +4,12 @@
 //!
 //! # BUGS
 //! - One IO APIC: [`route_gsi`] refuses a GSI a second owns (proved, unit-tested, never booted).
-//! - Every line and MSI targets the core that armed it, in physical mode; nothing is distributed.
+//! - Every line targets the core that armed it, and every MSI the core that first armed its
+//!   function, in physical mode; nothing is distributed.
 //! - Revoking a driver's `Interrupt` does not [`mask_gsi`], so a dead driver's COM1 line stays
 //!   armed.
-//! - An MSI vector is never handed back ([`alloc_msi_vector`] bumps), out of a band of 63.
+//! - A PCI function keeps its MSI vector for the boot, so the band of 63 bounds how many
+//!   functions take MSI; a 64th gets INTx.
 //!
 //! Name: ratified 2026-10-27 (#2797). `interrupts` already names the masking module, so this one names the controller.
 
@@ -334,21 +336,33 @@ pub const MSI_VECTOR_BASE: u8 = 0xc0;
 /// `proofs::an_owned_gsi_routes_inside_the_io_apic_band` checks.
 const MAXIMUM_REDIRECTION_ENTRIES: u32 = (MSI_VECTOR_BASE - GSI_VECTOR_BASE) as u32;
 
-/// The next MSI vector to hand out, as an offset from [`MSI_VECTOR_BASE`]. A bump counter, never
-/// returned: nothing in this tree releases a device, and a freed-vector list with no free path is
-/// machinery with no caller (`nifeos/record:design/decisions/` §46 (thin primitives, whole subsystems)'s posture applied to code we would write
-/// ourselves).
+/// How many MSI vectors are handed out, as the first offset from [`MSI_VECTOR_BASE`] not yet
+/// handed out. Only [`alloc_msi_vector`] raises it, under [`MSI_GRANTS`], and only once the vector's
+/// grant is recorded; the trap handler reads it without the lock ([`is_msi_vector`]).
 static MSI_NEXT: AtomicU32 = AtomicU32::new(0);
 
-/// **The requester id each MSI vector was handed to, plus one**, by offset from
-/// [`MSI_VECTOR_BASE`]; 0 for a vector not handed out. Vectors are never returned, so the record
-/// is for good. Kept for the system tests only, which read it to tell a device's own vectors from
-/// every other's.
+/// **What one MSI vector was handed out for**: the requester id of the PCI function it belongs to,
+/// and the message that raises it.
 ///
-/// Name: provisional, minted 2026-12-02 (UTC) by lane/1068-x86-64-message-window-by-dma.
-#[cfg(any(test, feature = "system_tests"))]
-static MSI_REQUESTERS: [AtomicU32; MSI_VECTORS as usize] =
-    [const { AtomicU32::new(0) }; MSI_VECTORS as usize];
+/// Name: provisional, minted 2026-12-02 (UTC) by lane/msi-vectors-freed-at-driver-exit.
+#[derive(Clone, Copy)]
+struct MsiGrant {
+    requester_id: u32,
+    target: pci_configuration_space::MsiTarget,
+}
+
+/// **Every MSI vector handed out, by offset from [`MSI_VECTOR_BASE`]**, so a function brought up
+/// again is handed the vector it already holds. A function is brought up at every driver start and
+/// at every `pci::find_*_device` call, and its vector is never handed to another, so the band of
+/// [`MSI_VECTORS`] is spent once per function and never by restarts.
+///
+/// Name: provisional, minted 2026-12-02 (UTC) by lane/msi-vectors-freed-at-driver-exit.
+static MSI_GRANTS: crate::sync::InterruptSafeMutualExclusionLock<
+    [Option<MsiGrant>; MSI_VECTORS as usize],
+> = crate::sync::InterruptSafeMutualExclusionLock::new(
+    crate::sync::rank::MSI_GRANTS,
+    [None; MSI_VECTORS as usize],
+);
 
 /// **The requester id MSI vector `vector` was handed to**, or `None` for a vector outside the MSI
 /// band or not handed out. System tests only.
@@ -356,17 +370,32 @@ static MSI_REQUESTERS: [AtomicU32; MSI_VECTORS as usize] =
 /// Name: provisional, minted 2026-12-02 (UTC) by lane/1068-x86-64-message-window-by-dma.
 #[cfg(any(test, feature = "system_tests"))]
 pub fn msi_vector_requester(vector: u8) -> Option<u32> {
-    vector
-        .checked_sub(MSI_VECTOR_BASE)
-        .and_then(|k| MSI_REQUESTERS.get(usize::from(k)))
-        .and_then(|r| r.load(Ordering::Relaxed).checked_sub(1))
+    let offset = usize::from(vector.checked_sub(MSI_VECTOR_BASE)?);
+    MSI_GRANTS
+        .lock()
+        .get(offset)
+        .copied()
+        .flatten()
+        .map(|grant| grant.requester_id)
+}
+
+/// **How many MSI vectors are handed out**, for the system test that restarts a driver and checks
+/// that the count stays put.
+///
+/// Name: provisional, minted 2026-12-02 (UTC) by lane/msi-vectors-freed-at-driver-exit.
+#[cfg(any(test, feature = "system_tests"))]
+pub fn msi_vectors_handed_out() -> u32 {
+    MSI_NEXT.load(Ordering::Acquire)
 }
 
 /// How many MSI vectors this band holds: 0xc0..0xff, stopping short of [`SPURIOUS_VECTOR`].
 pub(crate) const MSI_VECTORS: u32 = SPURIOUS_VECTOR as u32 - MSI_VECTOR_BASE as u32;
 
 /// Reserve a vector the PCI function whose requester id is `requester_id` may deliver an MSI or
-/// MSI-X message on, and say where to send it.
+/// MSI-X message on, and say where to send it. A function that already holds one is handed the same
+/// vector and message again, with no new remapping entry, so bringing a function up again at a
+/// driver's restart takes nothing from the band or the remapping table. The message still names
+/// the core that first armed the function.
 ///
 /// Returns the intid a driver binds, which here is the vector, and the message; `None` when the
 /// band is spent or the IOMMU's remapping table is full (aarch64 and riscv64 always answer
@@ -381,13 +410,21 @@ pub(crate) const MSI_VECTORS: u32 = SPURIOUS_VECTOR as u32 - MSI_VECTOR_BASE as 
 ///
 /// Name: provisional (milestone 215).
 pub fn alloc_msi_vector(requester_id: u32) -> Option<(u32, pci_configuration_space::MsiTarget)> {
-    let offset = MSI_NEXT.fetch_add(1, Ordering::Relaxed);
+    let mut grants = MSI_GRANTS.lock();
+    let held = grants
+        .iter()
+        .position(|grant| grant.is_some_and(|grant| grant.requester_id == requester_id));
+    if let Some(offset) = held {
+        let grant = grants[offset]?;
+        return Some((u32::from(MSI_VECTOR_BASE) + offset as u32, grant.target));
+    }
+    let offset = MSI_NEXT.load(Ordering::Relaxed);
     if offset >= MSI_VECTORS {
         // Do not hand back a vector outside the band: it would land on the spurious vector or on
         // an exception, and the failure would appear as a fault in an unrelated driver.
         return None;
     }
-    let vector = MSI_VECTOR_BASE as u32 + offset;
+    let vector = u32::from(MSI_VECTOR_BASE) + offset;
     let destination = local_apic_id();
     let target = match super::iommu::remap_message(requester_id, vector as u8, destination) {
         Ok(Some(remapped)) => remapped,
@@ -396,12 +433,16 @@ pub fn alloc_msi_vector(requester_id: u32) -> Option<(u32, pci_configuration_spa
             data: vector,
         },
         Err(why) => {
+            drop(grants);
             crate::println!("  msi: requester {requester_id:#06x} gets no vector: {why}");
             return None;
         }
     };
-    #[cfg(any(test, feature = "system_tests"))]
-    MSI_REQUESTERS[offset as usize].store(requester_id + 1, Ordering::Relaxed);
+    grants[offset as usize] = Some(MsiGrant {
+        requester_id,
+        target,
+    });
+    MSI_NEXT.store(offset + 1, Ordering::Release);
     Some((vector, target))
 }
 
