@@ -98,13 +98,7 @@ pub(crate) fn attach_screen(at: usize) -> Option<(Framebuffer, u32, u32)> {
     let cmdline = cmdline(&info)?;
     let found = Framebuffer::parse(cmdline)?;
     let span = found.span()? as u64;
-    // A screen past the direct map has no address the console could write through: refused here,
-    // before anything records it, and the boot goes on with the serial console alone.
-    if !crate::arch::mmu::direct_map_reaches(
-        "framebuffer",
-        found.base,
-        found.base.saturating_add(span),
-    ) {
+    if !screen_is_reachable(found.base, span) {
         return None;
     }
 
@@ -127,6 +121,29 @@ pub(crate) fn attach_screen(at: usize) -> Option<(Framebuffer, u32, u32)> {
     // writes there: the display service's framebuffers are virtio-gpu surfaces in RAM, not this.
     let (cols, rows) = unsafe { crate::console::attach_screen(found, phys_to_virt(found.base))? };
     Some((found, cols, rows))
+}
+
+/// **Whether the boot map reaches the whole screen at `base`, `span` bytes long.** When it does
+/// not, this prints a line naming the framebuffer and returns false, and the boot goes on with
+/// only the serial console.
+///
+/// The bound is the boot map's [`BOOT_DIRECT_MAP_LIMIT`], not the direct map's 2 TiB, because
+/// `console::attach_screen` clears the screen at once, through the boot map, before
+/// `mmu::initialize` builds the fine map. The boot map's 4 GiB lies inside the direct map's 2 TiB,
+/// so a screen this keeps is one the fine map also reaches. The end saturates, so a span that wraps
+/// is refused.
+///
+/// Name: provisional (lane `boot-claim-past-direct-map`).
+pub(super) fn screen_is_reachable(base: u64, span: u64) -> bool {
+    let end = base.saturating_add(span);
+    if end <= BOOT_DIRECT_MAP_LIMIT {
+        return true;
+    }
+    crate::println!(
+        "  framebuffer      : {base:#x}..{end:#x} lies past the boot map's {} GiB; left out",
+        BOOT_DIRECT_MAP_LIMIT >> 30,
+    );
+    false
 }
 
 /// Read memory-map entry `index` of the map `info` describes.
@@ -767,13 +784,37 @@ const MAXIMUM_RAM_REGIONS: usize = 16;
 /// trampoline has to be copied, since a STARTUP IPI's vector can only name a page below this line.
 const LOW_MEGABYTE: u64 = 0x0010_0000;
 
-/// Whether the direct map reaches all of loader module `m`; when it does not, the boot line names
-/// it as `what` and the caller boots without it (`mmu::direct_map_reaches`). [`Module::end`]
+/// **The loader modules this boot keeps**: the initial ramdisk and the boot file, each only where
+/// the direct map reaches all of it.
+///
+/// A module past [`DIRECT_MAP_BYTES`](crate::arch::mmu::DIRECT_MAP_BYTES) has no address in the
+/// kernel, so `mmu::direct_map_reaches` prints a line naming it and it comes back `None`: nothing
+/// records it, reserves it or reads it, and the boot goes on without it. [`Module::end`]
 /// saturates, so a size that wraps is refused rather than read as a small module.
 ///
 /// Name: provisional (lane `boot-claim-past-direct-map`).
-pub(super) fn reachable(what: &str, m: &Module) -> bool {
-    crate::arch::mmu::direct_map_reaches(what, m.addr, m.end())
+pub(super) fn reachable_loader_modules(
+    initial_ramdisk: Option<Module>,
+    boot_file: Option<Module>,
+) -> LoaderModules {
+    let reachable =
+        |what: &str, m: &Module| crate::arch::mmu::direct_map_reaches(what, m.addr, m.end());
+    LoaderModules {
+        initial_ramdisk: initial_ramdisk.filter(|m| reachable("initial ramdisk", m)),
+        boot_file: boot_file.filter(|m| reachable("boot file", m)),
+    }
+}
+
+/// What [`reachable_loader_modules`] keeps: each module, or `None` when the loader gave none or
+/// the direct map does not reach it.
+///
+/// Name: provisional (lane `boot-claim-past-direct-map`).
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub(super) struct LoaderModules {
+    /// The archive the progenitor starts from.
+    pub(super) initial_ramdisk: Option<Module>,
+    /// The loader's copy of its own file, which an installer writes to a disk.
+    pub(super) boot_file: Option<Module>,
 }
 
 /// **Bring the frame allocator up from what the loader described.**
@@ -824,22 +865,23 @@ pub(crate) fn bring_up_memory(info: &BootInfo) -> usize {
     // Each reservation is fatal to miss: the image includes the boot page tables the CPU walks
     // (`.boot_scratch` lies inside its bounds), and the ramdisk sits in RAM the loader left
     // unreserved. The array is sliced to its count, since a zero `Region` would also be taken.
-    // A module the direct map cannot reach is refused, not recorded: the kernel has no address
-    // for its bytes, so it boots without it, and nothing reserves what nothing will read.
+    // `reachable_loader_modules` drops a module the direct map cannot reach, so it is neither
+    // recorded nor reserved: nothing will read its bytes.
+    let modules = reachable_loader_modules(initial_ramdisk(info), boot_file(info));
     let mut forbidden = [device_tree_blob::Region::new(0, 0); 3];
     forbidden[0] = device_tree_blob::Region::new(
         crate::memory::image_start(),
         crate::memory::image_end() - crate::memory::image_start(),
     );
     let mut forbidden_count = 1;
-    if let Some(m) = initial_ramdisk(info).filter(|m| reachable("initial ramdisk", m)) {
+    if let Some(m) = modules.initial_ramdisk {
         forbidden[forbidden_count] = device_tree_blob::Region::new(m.addr, m.size);
         forbidden_count += 1;
         crate::memory::record_initial_ramdisk(m.addr, m.size);
     }
     // The boot file, which an installer will write to a disk. `handoff::e820_kind` already reports
     // the UEFI loader's `LOADER_DATA` as reserved; this covers a less careful loader.
-    if let Some(m) = boot_file(info).filter(|m| reachable("boot file", m)) {
+    if let Some(m) = modules.boot_file {
         forbidden[forbidden_count] = device_tree_blob::Region::new(m.addr, m.size);
         forbidden_count += 1;
         crate::memory::record_boot_file(m.addr, m.size);

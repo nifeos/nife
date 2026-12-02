@@ -257,61 +257,66 @@ impl core::fmt::Write for Line {
     }
 }
 
-/// **A boot module past the direct map is refused, not mapped.** The loader may put the initial
-/// ramdisk anywhere in RAM; one at or past 2 TiB has no direct-map address, so a recorded one would
-/// become a fine-map claim nothing can map. `machine::reachable` is the gate `bring_up_memory` puts
-/// each module through before recording it, so a refusal here is a module nothing records, maps
-/// or reads. The four cases are the module past the bound, one straddling it by a page, one whose
-/// size wraps, and one ending on the bound exactly, which the map does reach. Each refusal prints
-/// its line.
+/// **A loader module past the direct map is dropped, not recorded.** The loader may put the
+/// initial ramdisk or the boot file anywhere in RAM; one at or past 2 TiB has no direct-map
+/// address, so a recorded one would become a fine-map claim nothing can map, which panics.
+/// `bring_up_memory` records and reserves exactly what `machine::reachable_loader_modules` keeps,
+/// so a module this drops is one nothing records, reserves or reads. The cases are a module past
+/// the bound, one straddling it by a page, one whose size wraps, one ending on the bound exactly
+/// (kept), and each module refused while the other is kept. Each refusal prints its line.
 #[test_case]
-fn a_boot_module_past_the_direct_map_is_refused() {
-    use super::super::machine::reachable;
+fn a_loader_module_past_the_direct_map_is_dropped() {
     use machine_discovery::x86_64::Module;
+
+    use super::super::machine::reachable_loader_modules;
 
     let module = |addr: u64, size: u64| Module {
         addr,
         size,
         cmdline: 0,
     };
-    assert!(
-        !reachable("initial ramdisk", &module(DIRECT_MAP_BYTES, 0x10_0000)),
-        "a ramdisk at the direct map's end was kept"
-    );
-    assert!(
-        !reachable(
-            "initial ramdisk",
-            &module(DIRECT_MAP_BYTES - 0x1000, 0x2000)
+    let inside = module(DIRECT_MAP_BYTES - 0x10_0000, 0x10_0000);
+    for (past, why) in [
+        (
+            module(DIRECT_MAP_BYTES, 0x10_0000),
+            "at the direct map's end",
         ),
-        "a ramdisk straddling the direct map's end was kept"
-    );
-    assert!(
-        !reachable("initial ramdisk", &module(0x100_0000, u64::MAX)),
-        "a ramdisk whose size wraps was read as a small one"
-    );
-    assert!(
-        reachable(
-            "initial ramdisk",
-            &module(DIRECT_MAP_BYTES - 0x10_0000, 0x10_0000)
+        (
+            module(DIRECT_MAP_BYTES - 0x1000, 0x2000),
+            "straddling the direct map's end",
         ),
-        "a ramdisk ending on the direct map's end was refused, though the map reaches it"
-    );
+        (module(0x100_0000, u64::MAX), "whose size wraps"),
+    ] {
+        let kept = reachable_loader_modules(Some(past), Some(inside));
+        assert!(kept.initial_ramdisk.is_none(), "a ramdisk {why} was kept");
+        assert_eq!(
+            kept.boot_file,
+            Some(inside),
+            "a reachable boot file was dropped"
+        );
+        let kept = reachable_loader_modules(Some(inside), Some(past));
+        assert!(kept.boot_file.is_none(), "a boot file {why} was kept");
+        assert_eq!(
+            kept.initial_ramdisk,
+            Some(inside),
+            "a reachable ramdisk was dropped"
+        );
+    }
+    let kept = reachable_loader_modules(None, None);
+    assert!(kept.initial_ramdisk.is_none() && kept.boot_file.is_none());
 }
 
-/// **The fine map's own check refuses a device window past the direct map** instead of
-/// panicking, and still reaches an empty range and one ending on the bound. This is the check
-/// `map_everything` asks of every claim.
+/// **A screen the boot map cannot reach is left out**, so the console never writes through an
+/// address nothing maps. `attach_screen` returns no screen exactly when this refuses. A screen
+/// ending on the boot map's 4 GiB is kept; one past it, one straddling it and one whose span wraps
+/// are refused.
 #[test_case]
-fn a_claim_past_the_direct_map_is_left_out_not_a_panic() {
-    assert!(!super::direct_map_reaches(
-        "pci bar window",
-        DIRECT_MAP_BYTES,
-        DIRECT_MAP_BYTES + 0x1000
-    ));
-    assert!(super::direct_map_reaches(
-        "pci bar window",
-        DIRECT_MAP_BYTES - 0x1000,
-        DIRECT_MAP_BYTES
-    ));
-    assert!(super::direct_map_reaches("empty", 0x1000, 0x1000));
+fn a_screen_past_the_boot_map_is_left_out() {
+    use super::super::machine::screen_is_reachable;
+
+    const FOUR_GIBIBYTES: u64 = 0x1_0000_0000;
+    assert!(screen_is_reachable(FOUR_GIBIBYTES - 0x80_0000, 0x80_0000));
+    assert!(!screen_is_reachable(FOUR_GIBIBYTES, 0x80_0000));
+    assert!(!screen_is_reachable(FOUR_GIBIBYTES - 0x1000, 0x2000));
+    assert!(!screen_is_reachable(0xc000_0000, u64::MAX));
 }

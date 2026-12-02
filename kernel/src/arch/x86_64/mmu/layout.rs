@@ -224,11 +224,10 @@ pub fn phys_to_virt(pa: u64) -> u64 {
 /// **Whether the direct map reaches the physical range `lo..hi`.** When it does not, this prints
 /// one line naming `what` and saying it is left out, and returns false.
 ///
-/// Every range the loader or the firmware hands this kernel passes here before anything records it
-/// or maps it, because past [`DIRECT_MAP_BYTES`] the kernel has no address for it: the initial
-/// ramdisk, the boot file and the framebuffer are refused at the moment they are found, and
-/// `fine_map::map_everything` asks again of every claim. A refused range is left alone, never
-/// mapped and never read, so a boot claim past the map costs that claim and not the boot.
+/// The initial ramdisk and the boot file pass here before anything records them
+/// (`machine::reachable_loader_modules`), because past [`DIRECT_MAP_BYTES`] the kernel has no
+/// address for them. A refused module is never recorded, reserved, mapped or read, so a module
+/// past the map costs that module and not the boot.
 ///
 /// OpenBSD's amd64 kernel never meets the ramdisk case: its ramdisk is an array inside the kernel
 /// image (`rd_root_image`, `sys/dev/rd.c` 1.14). For memory past the map, `init_x86_64` discards
