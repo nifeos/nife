@@ -119,8 +119,8 @@ pub(crate) fn bench() -> bool {
     // No baseline holds them, so it reports and never gates. Under icount the two `post` rows are
     // exact instruction counts, but a read waits on the device, whose timing is not part of the
     // instruction clock; `--real` (or `--release`) boots plain TCG on the wall clock instead, on
-    // every architecture, for the two `read` rows (`virtual_io_wall_clock`).
-    if virtual_io() && (check || save || keyboard()) {
+    // every architecture, for the `read` and `poll` rows (`is_virtual_io_wall_clock_run`).
+    if is_virtual_io_run() && (check || save || keyboard()) {
         eprintln!(
             "bench: --virtual-io reports the virtual_io rows and never gates; no --check/--save/--keyboard"
         );
@@ -130,7 +130,7 @@ pub(crate) fn bench() -> bool {
         Some(f) => format!("bench,{f}"),
         None => "bench".to_string(),
     };
-    if virtual_io() {
+    if is_virtual_io_run() {
         features.push_str(",virtual_io_doorbell");
     }
 
@@ -139,7 +139,7 @@ pub(crate) fn bench() -> bool {
     // leg twice, under the stamped nightly and under the pin, and never writes a number; see
     // `restamp.rs`. It is its own mode rather than a modifier, so it refuses the others.
     if std::env::args().any(|a| a == "--restamp") {
-        if real || check || save || keyboard() || virtual_io() {
+        if real || check || save || keyboard() || is_virtual_io_run() {
             eprintln!(
                 "bench: --restamp is a mode of its own; drop --check, --save, --real, --keyboard and --virtual-io"
             );
@@ -197,7 +197,7 @@ fn leg(real: bool, check: bool, save: bool, features: &str) -> bool {
     // sleep=off: under icount, virtual time never waits for the wall clock.
     let mut cmd = Command::new(RUNNER);
     cmd.arg(kernel_elf());
-    if virtual_io_wall_clock(real) {
+    if is_virtual_io_wall_clock_run(real) {
         cmd.env_remove("NIFE_ACCEL");
         cmd.env("NIFE_SMP", "1");
         eprintln!("--- bench: aarch64, single hart, plain TCG on the wall clock (statistical) ---");
@@ -255,7 +255,7 @@ fn bench_riscv64(real: bool, check: bool, save: bool, features: &str) -> bool {
     // profile's directory (nifeos/nife#4122: a plain `cargo build` here booted a dev kernel under
     // every flag).
     if !has_initial_ramdisk_riscv64()
-        || (virtual_io() && !mkdisk())
+        || (is_virtual_io_run() && !mkdisk())
         || !cargo_profiled(&[
             "build",
             "-p",
@@ -273,9 +273,9 @@ fn bench_riscv64(real: bool, check: bool, save: bool, features: &str) -> bool {
     let mut cmd = Command::new("helpers/qemu-runner-riscv64.sh");
     cmd.arg(format!("target/{RISCV64_TARGET}/{}/kernel", profile_dir()));
     // icount pins `rdtime` to the instruction stream; sleep=off never waits on the wall clock.
-    // `--virtual-io --real` alone drops it (`virtual_io_wall_clock`); every other `--real` here is
-    // still the icount run it always was.
-    let wall_clock = virtual_io_wall_clock(real);
+    // `--virtual-io --real` alone drops it (`is_virtual_io_wall_clock_run`); every other `--real`
+    // here is still the icount run it always was.
+    let wall_clock = is_virtual_io_wall_clock_run(real);
     if !wall_clock {
         cmd.args(["-icount", "shift=0,sleep=off"]);
     }
@@ -284,7 +284,7 @@ fn bench_riscv64(real: bool, check: bool, save: bool, features: &str) -> bool {
     // a missing file as fatal. Removing it moves rows by at most 0.05%
     // (nifeos/record:notes/benchmarks/drift-since-the-2026-09-26-floors.md). `boot_check.rs` does the same.
     // `--virtual-io` keeps it: its rows read the PCIe disk.
-    if virtual_io() {
+    if is_virtual_io_run() {
         cmd.env("NIFE_DISK", disk_path());
     } else {
         cmd.env_remove("NIFE_DISK");
@@ -326,7 +326,7 @@ fn bench_riscv64(real: bool, check: bool, save: bool, features: &str) -> bool {
 fn bench_x86(real: bool, check: bool, save: bool, features: &str) -> bool {
     // `--keyboard` needs `keyboard_driver`, and the plain x86_64 bench boot has no initial ramdisk.
     // Built before the kernel, whose build measures the archive's programs.
-    if (keyboard() || virtual_io()) && (!has_initial_ramdisk_x86() || !mkdisk()) {
+    if (keyboard() || is_virtual_io_run()) && (!has_initial_ramdisk_x86() || !mkdisk()) {
         return false;
     }
     // As in `bench_riscv64`: the profile `bench` chose, and its directory (nifeos/nife#4122).
@@ -370,10 +370,10 @@ fn bench_x86(real: bool, check: bool, save: bool, features: &str) -> bool {
         );
     }
 
-    if keyboard() || virtual_io() {
+    if keyboard() || is_virtual_io_run() {
         cmd.env("NIFE_INITIAL_RAMDISK", x86_initial_ramdisk_path());
     }
-    if virtual_io() {
+    if is_virtual_io_run() {
         cmd.env("NIFE_DISK", disk_path());
     }
     let monitor = attach_keyboard(&mut cmd, "x86_64");
@@ -540,7 +540,7 @@ fn running_qemu(binary: &str) -> Option<String> {
 /// doorbell (`kernel/src/bench/virtual_io_doorbell.rs`).
 ///
 /// Name: provisional, minted 2026-12-01 (UTC) by milestone/1062-direct-notify-measurement.
-fn virtual_io() -> bool {
+fn is_virtual_io_run() -> bool {
     std::env::args().any(|a| a == "--virtual-io")
 }
 
@@ -549,8 +549,8 @@ fn virtual_io() -> bool {
 /// device, and one instrument across the three keeps the mediated and direct reads comparable.
 ///
 /// Name: provisional, minted 2026-12-02 (UTC) by milestone/1062-direct-notify-measurement.
-fn virtual_io_wall_clock(real: bool) -> bool {
-    virtual_io() && real
+fn is_virtual_io_wall_clock_run(real: bool) -> bool {
+    is_virtual_io_run() && real
 }
 
 /// Whether this invocation is `--keyboard`, which times `keyboard_driver`.

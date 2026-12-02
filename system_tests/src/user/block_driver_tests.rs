@@ -138,6 +138,8 @@ fn a_userspace_driver_reads_a_file_over_the_pcie_transport() {
 /// IOMMU's alone (milestone 1062 (the device control planes leave the kernel) step 7). The driver
 /// rings one descriptor aimed at the frame just below its DMA region, and the IOMMU must record a
 /// fault there for this disk. All three instruction sets run it, each behind its own IOMMU.
+///
+/// Falsification: replayable `system_tests/falsifications/user.block_driver_tests.a_direct_driver_that_aims_outside_its_region_is_stopped_by_the_iommu.patch`
 #[test_case]
 fn a_direct_driver_that_aims_outside_its_region_is_stopped_by_the_iommu() {
     the_iommu_stops_a_direct_escape(false);
@@ -147,6 +149,10 @@ fn a_direct_driver_that_aims_outside_its_region_is_stopped_by_the_iommu() {
 /// an IOMMU offers the feature; a driver that declines it asks the device to treat its addresses
 /// as physical. QEMU refuses `FEATURES_OK` for that set (virtio 1.2 section 6.1); a device that
 /// accepted it must still be confined, so the same escape follows and the same fault is asserted.
+///
+/// Falsification: unfalsified. The previous test's patch leaves this one green, because QEMU
+/// refuses `FEATURES_OK` and the driver never rings; it goes red only against a device that
+/// accepts the declined set, which QEMU does not provide.
 #[test_case]
 fn a_direct_driver_that_declines_access_platform_is_still_confined() {
     the_iommu_stops_a_direct_escape(true);

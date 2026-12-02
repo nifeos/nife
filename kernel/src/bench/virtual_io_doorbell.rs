@@ -1,39 +1,28 @@
 //! **A mediated `NOTIFY` against a direct doorbell** (milestone 1062 (the device control planes
-//! leave the kernel) step 7): the same driver role reads the same blocks off the PCIe disk twice,
-//! once on each grant, and six rows report what the grant costs. Reported only by
-//! `script/bench --virtual-io`, which builds this module in and attaches the disk on every
-//! architecture; never gated. See nifeos/record:notes/benchmarks/kernel-bench-harness.md.
+//! leave the kernel) step 7): the same driver role reads the same blocks off the PCIe disk on each
+//! grant, and six rows report what the grant costs. Only `script/bench --virtual-io` builds it in;
+//! never gated. See nifeos/record:notes/benchmarks/kernel-bench-harness.md.
 //!
-//! - `virtual_io_post_mediated`, `virtual_io_post_direct`: per request, from writing its
-//!   descriptors to the return of its doorbell. The mediated doorbell is the `NOTIFY` system call,
-//!   which validates the chain and copies it to the shadow ring before it rings the device; the
-//!   direct one is a barrier and one store.
-//! - `virtual_io_read_mediated`, `virtual_io_read_direct`: per 512-byte read, start to completion,
-//!   the interrupt and the wait included.
-//! - `virtual_io_poll_mediated`, `virtual_io_poll_direct`: per 512-byte read, start to completion,
-//!   the driver polling its used ring rather than waiting on the interrupt, whose wakeup is the
-//!   same on either grant.
+//! - `virtual_io_post_{mediated,direct}`: per request, from writing its descriptors to the return
+//!   of its doorbell: the `NOTIFY` system call, which validates the chain and copies it to the
+//!   shadow ring, against a barrier and one store. Exact under icount.
+//! - `virtual_io_read_{mediated,direct}`: per 512-byte read, start to completion, waiting on the
+//!   interrupt.
+//! - `virtual_io_poll_{mediated,direct}`: the same reads, polling the used ring instead.
 //!
-//! The post rows are exact under icount. The read and poll rows wait on the device, whose timing
-//! is not part of the instruction clock, so they are read from `script/bench --virtual-io
-//! --release`, which boots plain TCG on the wall clock.
-//!
-//! Each row is `<ticks> <reads>`, the sum over the timed reads, as every row is.
-//!
-//! # BUGS
-//!
-//! - On a mediated grant, an interrupt-driven read waits milliseconds for its wakeup: about 8 ms
-//!   on aarch64 and riscv64 and 4 ms on x86_64, in nine of nine wall-clock runs (2026-12-02 UTC),
-//!   against about 0.2 ms on a direct grant in eight of nine. Polled, the two grants read alike,
-//!   so the device completes on time and the delay is between its interrupt and the driver's
-//!   WAIT returning. The cause is not found. The read rows therefore measure that delay, and the
-//!   poll rows are the grants' throughput.
+//! The read and poll rows wait on the device, whose timing is not on the instruction clock, so
+//! they come from `--release`, plain TCG on the wall clock. Each row is `<ticks> <reads>`.
 //!
 //! Name: provisional, minted 2026-12-01 (UTC) by milestone/1062-direct-notify-measurement, for
-//! the module, the file and the four rows.
+//! the module, the file and the six rows.
 
 use super::*;
 use crate::user::virtual_io_service;
+
+// BUGS: on a mediated grant an interrupt-driven read waits milliseconds for its wakeup (about
+// 8 ms on aarch64 and riscv64, 4 ms on x86_64), against about 0.2 ms on a direct grant. Polled,
+// the grants read alike, so the delay lies between the device's interrupt and the driver's WAIT
+// returning; its cause is not found. The poll rows are the grants' throughput.
 
 /// Run the doorbell bench on each grant, mediated first, or return at once when the boot has no
 /// PCIe disk, no `block_driver`, or no IOMMU confining the disk (no direct grant to compare).
