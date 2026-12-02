@@ -77,9 +77,14 @@ def main():
     images = sorted(f[:-4] for f in os.listdir(work) if f.endswith('.img'))
     reads = os.path.join(work, 'linux')
     linux = subprocess.Popen([oracle_linux, 'read', reads, kernel, modules, work])
-    with concurrent.futures.ThreadPoolExecutor() as pool:
-        oracles = dict(zip(images, pool.map(
-            lambda i: project(manifest(os.path.join(work, i + '.img'))), images)))
+    try:
+        with concurrent.futures.ThreadPoolExecutor() as pool:
+            oracles = dict(zip(images, pool.map(
+                lambda i: project(manifest(os.path.join(work, i + '.img'))), images)))
+    except BaseException:
+        linux.kill()
+        linux.wait()
+        raise
     if linux.wait() != 0:
         sys.exit(f'kernel_compare.py: ext4_oracle_linux read exited {linux.returncode}')
     lines = []

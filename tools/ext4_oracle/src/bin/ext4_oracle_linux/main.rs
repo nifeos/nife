@@ -30,7 +30,7 @@
 //! benchmark.
 //!
 //! `read` mounts each image of an ext4 read-oracle corpus read-only and writes its manifest, for
-//! `kernel_compare.py` to hold to `debugfs` (see `read`). Merge-group CI runs it.
+//! `kernel_compare.py` to hold to `debugfs` (see `read`). CI runs it where heavy gates run.
 //!
 //! `maturity` runs the maturity sweeps of `rsext4` against Linux ext4 (see `maturity`).
 //!

@@ -15,7 +15,12 @@
 //!
 //! The manifest is the one `debugfs_manifest.py` prints, field for field: the times are what
 //! `statx` returns, the attributes every name `listxattr` lists, and the extents what `FIEMAP`
-//! reports, in blocks of the volume's size.
+//! reports, in blocks of the volume's size. ext4 answers `FIEMAP` from its extent-status cache,
+//! which can join two adjacent leaf extents that `debugfs` lists apart; no corpus file has such a
+//! pair, and one would show as a difference in the extents field, never hide one.
+//!
+//! A failure on the Linux side carries its errno (`READ-ERROR errno 5`), so it never equals the
+//! `READ-ERROR` or `MISSING` token `debugfs_manifest.py` prints for a failure of its own.
 //!
 //! Name: provisional, minted 2026-12-02 (UTC) by lane/ext4-kernel-read-oracle. calef names files.
 
@@ -108,8 +113,8 @@ fn cp(p: &Path) -> CString {
     CString::new(p.as_os_str().as_bytes()).unwrap()
 }
 
-/// Read every image of `corpus` at each sector size, `jobs` guests at a time, and write each
-/// report to `work`.
+/// Read every image of `corpus` at each sector size, up to eight guests at a time, and write each
+/// report to `work`. A read with no complete report leaves no file and fails the run.
 pub(super) fn read(guest: &Guest, work: &Path, corpus: &Path) {
     let mut images: Vec<PathBuf> = fs::read_dir(corpus)
         .unwrap_or_else(|e| panic!("{}: {e}", corpus.display()))
@@ -139,6 +144,8 @@ pub(super) fn read(guest: &Guest, work: &Path, corpus: &Path) {
                         break;
                     };
                     let name = image.file_stem().unwrap().to_string_lossy().to_string();
+                    let out = work.join(format!("{name}.{sector}.linux"));
+                    let _ = fs::remove_file(&out);
                     let disks = vec![
                         format!(
                             "-drive file={},format=raw,if=none,id=d0,readonly=on",
@@ -168,7 +175,7 @@ pub(super) fn read(guest: &Guest, work: &Path, corpus: &Path) {
                             manifest.push('\n');
                         }
                     }
-                    fs::write(work.join(format!("{name}.{sector}.linux")), manifest).unwrap();
+                    fs::write(&out, manifest).unwrap();
                 }
             });
         }
@@ -276,11 +283,11 @@ fn line(host: &Path, path: &[u8], m: &fs::Metadata) -> String {
             let mut data = Vec::new();
             match File::open(host).and_then(|mut f| f.read_to_end(&mut data)) {
                 Ok(_) => format!("{}:{:016x}", data.len(), fnv(&data)),
-                Err(_) => "READ-ERROR".to_string(),
+                Err(e) => failure("READ-ERROR", &e),
             }
         }
         "Symlink" => fs::read_link(host).map_or_else(
-            |_| "READ-ERROR".to_string(),
+            |e| failure("READ-ERROR", &e),
             |target| hex(target.as_os_str().as_bytes()),
         ),
         _ => "-".to_string(),
@@ -307,6 +314,11 @@ fn line(host: &Path, path: &[u8], m: &fs::Metadata) -> String {
         extents,
     ]
     .join("\t")
+}
+
+/// A failure token with its errno, which no `debugfs_manifest.py` field ever equals.
+fn failure(token: &str, e: &std::io::Error) -> String {
+    format!("{token} errno {}", e.raw_os_error().unwrap_or(0))
 }
 
 /// A time as `debugfs_manifest.py` prints one: signed seconds, and a nine-digit nanosecond part
@@ -342,7 +354,7 @@ fn attributes(path: &Path) -> String {
     // SAFETY: a NUL-terminated path and a buffer of the length given.
     let n = unsafe { llistxattr(p.as_ptr(), list.as_mut_ptr(), list.len()) };
     if n < 0 {
-        return "LIST-ERROR".to_string();
+        return failure("LIST-ERROR", &std::io::Error::last_os_error());
     }
     let mut out = Vec::new();
     for name in list[..n as usize]
@@ -355,7 +367,8 @@ fn attributes(path: &Path) -> String {
         let m = unsafe { lgetxattr(p.as_ptr(), cname.as_ptr(), value.as_mut_ptr(), value.len()) };
         let name = String::from_utf8_lossy(name);
         if m < 0 {
-            out.push(format!("{name}=MISSING"));
+            let e = std::io::Error::last_os_error();
+            out.push(format!("{name}={}", failure("MISSING", &e)));
             continue;
         }
         value.truncate(m as usize);
@@ -373,13 +386,14 @@ fn attributes(path: &Path) -> String {
 /// `u` marking an unwritten one; `inline` for an inode with the inline-data flag, which `FIEMAP`
 /// reports no extent for when the file is empty, and `none` for no extent.
 fn extents(path: &Path, block: u64) -> String {
-    let Ok(file) = File::open(path) else {
-        return "OPEN-ERROR".to_string();
+    let file = match File::open(path) {
+        Ok(file) => file,
+        Err(e) => return failure("OPEN-ERROR", &e),
     };
     let mut flags: c_int = 0;
     // SAFETY: an open descriptor and an `int` for the flags ext4 writes.
     if unsafe { ioctl(file.as_raw_fd(), FS_IOC_GETFLAGS, &mut flags as *mut c_int) } != 0 {
-        return "FLAGS-ERROR".to_string();
+        return failure("FLAGS-ERROR", &std::io::Error::last_os_error());
     }
     if flags & EXT4_INLINE_DATA_FL != 0 {
         return "inline".to_string();
@@ -398,7 +412,7 @@ fn extents(path: &Path, block: u64) -> String {
         });
         // SAFETY: an open descriptor and a `struct fiemap` with room for the count it names.
         if unsafe { ioctl(file.as_raw_fd(), FS_IOC_FIEMAP, &mut *map as *mut Fiemap) } != 0 {
-            return "FIEMAP-ERROR".to_string();
+            return failure("FIEMAP-ERROR", &std::io::Error::last_os_error());
         }
         let got = &map.extents[..map.mapped_extents as usize];
         for e in got {

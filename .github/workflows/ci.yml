@@ -2278,7 +2278,7 @@ jobs:
   # `rsext4` are a workspace of their own, host-only (ruled on #3639, 2026-11-16 UTC). Measured at
   # 25 seconds for the corpus and the sixteen comparisons on a developer machine, plus the build.
   # The corpus holds one volume over 1 GiB (`large-4k`, 5 GiB in 40 block groups, sparse): it adds
-  # about 100 MiB of disk to each of the job's three work directories and seconds to each step.
+  # about 100 MiB of disk to each of the job's work directories that build it and seconds to each step.
   # The same corpus judges the server path: `ext4_oracle_server` reads each image only through
   # file-service requests to crates/ext4_server over an `rsext4` mount, held to
   # tools/ext4_oracle/server-expected.txt.
@@ -2304,7 +2304,9 @@ jobs:
   # `ext4_oracle_linux read`, mounts the image read-only, and holds what Linux reads against the
   # same `debugfs` manifests to tools/ext4_oracle/kernel-expected.txt. Linux checks the oracle's
   # manifests and never models nife's code. The images are the same on every architecture, so one
-  # leg covers all three. Measured at 21 seconds on a developer machine, corpus included.
+  # leg covers all three. The kernel is the hosted image's own and unpinned, so an image update can
+  # move an outcome with no change in the tree; the step prints the version it booted. It builds its
+  # own copy of the corpus. Measured at 21 seconds on a developer machine, corpus included.
   #
   # The crash sweeps of milestones 190 and 997, on the x86_64 leg only: `ext4_oracle_crash` records
   # a workload through `rsext4`, then cuts, tears, reorders within each flush interval and drops its

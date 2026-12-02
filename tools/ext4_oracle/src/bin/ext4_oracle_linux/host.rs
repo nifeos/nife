@@ -117,8 +117,8 @@ pub(super) struct Guest {
 }
 
 impl Guest {
-    /// Build the initramfs in `work`. `programs` are copied as [`PROGRAMS`] are; `wanted` are the
-    /// modules to load, found in `modules`, a kernel's `/lib/modules/<version>`.
+    /// Build the initramfs in `work`. The build copies `programs` as it copies [`PROGRAMS`], and
+    /// loads `wanted`, the modules it finds in `modules`, a kernel's `/lib/modules/<version>`.
     pub(super) fn build(
         work: &Path,
         kernel: &Path,
