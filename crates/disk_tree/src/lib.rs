@@ -48,7 +48,7 @@ pub const HANDLES: usize = 32;
 const ENOENT: i32 = 2;
 const EBADF: i32 = 9;
 const EMFILE: i32 = 24;
-const EOPNOTSUPP: i32 = 95;
+const EOPNOTSUPP: i32 = 45;
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 enum Node {

@@ -70,7 +70,7 @@ const EINVAL: i32 = 22;
 /// `ELOOP`, borrowed for a tree deeper than this program can walk. It is **this program's refusal
 /// and not the filesystem's**, which is why it prints its own sentence for it: nothing was wrong
 /// with the directory.
-const ELOOP: i32 = 40;
+const ELOOP: i32 = 62;
 
 /// How deep the walk goes. This program has no allocator, so the recursion is real stack, and each
 /// level holds a listing buffer by value. Eight matches the shell's path stack (`grant_plan::navigation`) and
