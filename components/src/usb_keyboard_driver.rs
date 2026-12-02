@@ -32,16 +32,19 @@
 //! - **One keyboard.** The first found is served; a second is ignored until the first is unplugged.
 //!   A device that arrives on a hub port while a keyboard is served has its port disabled, and one
 //!   already present when the keyboard leaves is not looked at until it is replugged.
-//! - **A hub port the hub disabled or stopped powering** is neither tried again nor powered again:
-//!   its device is found when it, or the hub, is replugged.
+//! - **A hub port the hub or the driver disabled, or that lost power,** is not tried again: its
+//!   device is found when it, or the hub, is replugged. One failed port request is enough. A hub
+//!   whose interrupt endpoint cannot be recovered is likewise ignored until it is replugged.
+//! - **A hub that goes silent after resetting a port** can leave that port's device at address 0,
+//!   since no hub is left to ask to disable it. A device enumerated next could share the address.
 //! - **Hub power is not budgeted.** A bus-powered hub's ports are powered whatever they draw.
 //! - **No key repeat, no lock keys, no LEDs** (`partsfoundry/universal_serial_bus_host`'s BUGS): holding a key types it once.
 //! - **Bring-up polls the event ring**, with bounds from the specification (nifeos/record:notes/usb.md).
 //!   A wait that reaches its bound fails the step it was in; it never hangs.
-//! - **A key pressed while a port is brought up is typed when that ends.** The driver takes no
-//!   other work meanwhile, and the keyboard holds what does not fit in the reads queued.
-//! - **Every hub port is looked at in turn**, at least a tenth of a second each, so a hub that
-//!   claims 255 ports delays the boot by half a minute.
+//! - **A key pressed while a hub's ports are brought up is typed when that ends.** The driver takes
+//!   no other work meanwhile, and the keyboard holds what does not fit in the reads queued.
+//! - **Every changed hub port is served in turn**, a tenth of a second if empty and about four at
+//!   most, so a hub that claims 255 unstable ports can hold up boot or typing for 17 minutes.
 //! - **A slot the controller refuses to disable** has its page used again all the same.
 //! - **A hub whose port status replies are refused** names the port again at each interval, and
 //!   the driver asks again each time.
@@ -1773,7 +1776,7 @@ impl Host {
 
     /// **Do everything the events taken so far ask for**, and everything that arrives meanwhile,
     /// until nothing remembered is left. Keyboard reports go first each time round, so a hub that
-    /// never stops changing does not keep the driver from its keyboard.
+    /// never stops changing delays them by one round of its ports, and never for good.
     fn service(&mut self, out: u64) {
         loop {
             while let Some(e) = self.poll_event() {
