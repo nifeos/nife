@@ -2276,13 +2276,15 @@ jobs:
   # Milestone 190 (ext4, read and write) phase 1: what `rsext4` reads from each generated image,
   # against what `debugfs` reads, held to tools/ext4_oracle/expected.txt. The tool and its pinned
   # `rsext4` are a workspace of their own, host-only (ruled on #3639, 2026-11-16 UTC). Measured at
-  # 25 seconds for the corpus and the fourteen comparisons on a developer machine, plus the build.
+  # 25 seconds for the corpus and the sixteen comparisons on a developer machine, plus the build.
+  # The corpus holds one volume over 1 GiB (`large-4k`, 5 GiB in 40 block groups, sparse): it adds
+  # about 100 MiB of disk to each of the job's three work directories and seconds to each step.
   # The same corpus judges the server path: `ext4_oracle_server` reads each image only through
   # file-service requests to crates/ext4_server over an `rsext4` mount, held to
   # tools/ext4_oracle/server-expected.txt.
   # Its write half, in the same job: the cases in tools/ext4_oracle/write-cases.txt, applied through
-  # `rsext4` to fresh copies of three corpus images, each judged by `e2fsck -fn` and read back by
-  # `debugfs`, held to tools/ext4_oracle/write-expected.txt. Measured at 100 seconds for 48 runs on a
+  # `rsext4` to fresh copies of four corpus images, each judged by `e2fsck -fn` and read back by
+  # `debugfs`, held to tools/ext4_oracle/write-expected.txt. Measured at 80 seconds for 64 runs on a
   # developer machine, about 5 minutes of processor time, so a four-core runner takes 2 to 3 minutes.
   # The same cases judge the server's write half: `ext4_oracle_server_write` makes each operation
   # as file-service requests to crates/ext4_server over a read-write `rsext4` mount, held to
