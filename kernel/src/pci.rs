@@ -19,7 +19,9 @@
 use core::sync::atomic::{AtomicU16, AtomicU64, Ordering};
 
 use page_tables::PAGE_SIZE;
-use pci_configuration_space::{Bar, BusDeviceFunction, ConfigurationAccess, InterruptPin};
+use pci_configuration_space::{
+    Bar, BarSlot, BusDeviceFunction, ConfigurationAccess, InterruptPin, walk,
+};
 
 use crate::arch::mmu::{self, PCI_BAR_MAPPED, PCI_ECAM_BUSES, PCI_INTERRUPT_NUMBER_BASE};
 
@@ -170,7 +172,7 @@ pub(crate) fn survey() -> usize {
         crate::memory::pci_regions().map_or(0, |((_, size), _)| (size / BUS_BYTES).min(256) as u16);
 
     let (mut functions, mut highest) = (0usize, 0u8);
-    pci_configuration_space::walk(described, &mut Ecam, &mut |f| {
+    for f in walk(&mut Ecam, 0, described) {
         functions += 1;
         let at = f.bus_device_function();
         highest = highest.max(at.bus());
@@ -183,8 +185,8 @@ pub(crate) fn survey() -> usize {
                     at.bus(),
                     at.device(),
                     at.function(),
-                    f.vendor(),
-                    f.device(),
+                    f.vendor_id(),
+                    f.device_id(),
                     f.class(),
                     b.secondary(),
                     b.subordinate(),
@@ -195,12 +197,12 @@ pub(crate) fn survey() -> usize {
                 at.bus(),
                 at.device(),
                 at.function(),
-                f.vendor(),
-                f.device(),
+                f.vendor_id(),
+                f.device_id(),
                 f.class(),
             ),
         }
-    });
+    }
 
     // `highest` takes a bridge's SUBORDINATE bus and not only the buses that answered, because a
     // subtree firmware left room in is a subtree a hotplugged device appears in, and because a
@@ -237,14 +239,22 @@ fn is_host_bridge_present() -> bool {
 /// Size the BARs of `bus_device_function` with [`pci_configuration_space::read_bars`], saying which ones it refused and why. A
 /// refused BAR is absent from the result, so a driver that needs it finds no BAR there.
 fn read_bars(bus_device_function: BusDeviceFunction) -> [Option<Bar>; 6] {
-    pci_configuration_space::read_bars(bus_device_function, &mut Ecam, &mut |index, reason| {
-        crate::println!(
-            "  pci: {:02x}:{:02x}.{} BAR{index} refused ({reason:?}); leaving it out",
-            bus_device_function.bus(),
-            bus_device_function.device(),
-            bus_device_function.function(),
-        );
-    })
+    let mut bars = [None; 6];
+    let mut ecam = Ecam;
+    let slots = pci_configuration_space::read_bars(bus_device_function, &mut ecam);
+    for (index, slot) in slots.enumerate() {
+        match slot {
+            Ok(BarSlot::Bar(bar)) => bars[index] = Some(bar),
+            Ok(_) => {}
+            Err(reason) => crate::println!(
+                "  pci: {:02x}:{:02x}.{} BAR{index} refused ({reason:?}); leaving it out",
+                bus_device_function.bus(),
+                bus_device_function.device(),
+                bus_device_function.function(),
+            ),
+        }
+    }
+    bars
 }
 
 /// **A BAR where this kernel left it**: its physical base and size in bytes, after [`place_bars`]
@@ -592,21 +602,10 @@ pub(crate) fn find_block_device_n(n: usize) -> Option<PciVirtualIoDevice> {
     if !is_host_bridge_present() {
         return None;
     }
-    let mut seen = 0;
-    let mut found: Option<BusDeviceFunction> = None;
-    pci_configuration_space::enumerate(
-        ecam_buses(),
-        &mut Ecam,
-        &mut |bus_device_function, vendor, device| {
-            if found.is_none() && vendor == VIRTUAL_IO_VENDOR && device == VIRTUAL_IO_BLOCK_MODERN {
-                if seen == n {
-                    found = Some(bus_device_function);
-                }
-                seen += 1;
-            }
-        },
-    );
-    bring_up(found?, VIRTUAL_IO_TYPE_BLOCK)
+    let found = walk(&mut Ecam, 0, ecam_buses())
+        .filter(|f| f.vendor_id() == VIRTUAL_IO_VENDOR && f.device_id() == VIRTUAL_IO_BLOCK_MODERN)
+        .nth(n)?;
+    bring_up(found.bus_device_function(), VIRTUAL_IO_TYPE_BLOCK)
 }
 
 /// Find the first modern virtio-net function on the bus and bring it up. `None` if there is no
@@ -667,13 +666,9 @@ pub fn count_block_devices() -> usize {
     if !is_host_bridge_present() {
         return 0;
     }
-    let mut n = 0;
-    pci_configuration_space::enumerate(ecam_buses(), &mut Ecam, &mut |_, vendor, device| {
-        if vendor == VIRTUAL_IO_VENDOR && device == VIRTUAL_IO_BLOCK_MODERN {
-            n += 1;
-        }
-    });
-    n
+    walk(&mut Ecam, 0, ecam_buses())
+        .filter(|f| f.vendor_id() == VIRTUAL_IO_VENDOR && f.device_id() == VIRTUAL_IO_BLOCK_MODERN)
+        .count()
 }
 
 /// A read-only census of what the machine left on the bus, provisional name.
@@ -691,10 +686,9 @@ pub(crate) fn bar_census() -> (usize, usize) {
     let lo = crate::memory::pci_regions().map_or(0, |(_, (base, _))| base);
     let hi = BAR_LIMIT.load(Ordering::Relaxed);
     let (mut functions, mut stranded) = (0usize, 0usize);
-    pci_configuration_space::enumerate(
-        ecam_buses(),
-        &mut Ecam,
-        &mut |bus_device_function, _, _| {
+    for function in walk(&mut Ecam, 0, ecam_buses()) {
+        let bus_device_function = function.bus_device_function();
+        {
             functions += 1;
             // The raw BAR registers, not `pci_configuration_space::read_bars`, which sizes them by writing all-ones.
             // Unsized, so only a BAR's first page is checked against RAM; `adopt` refuses the rest.
@@ -712,8 +706,8 @@ pub(crate) fn bar_census() -> (usize, usize) {
             if stuck {
                 stranded += 1;
             }
-        },
-    );
+        }
+    }
     (functions, stranded)
 }
 
@@ -731,13 +725,13 @@ fn find_virtual_io_bdf(
         return None;
     }
     let mut found: Option<BusDeviceFunction> = None;
-    pci_configuration_space::enumerate(
-        ecam_buses(),
-        &mut Ecam,
-        &mut |bus_device_function, vendor, device| {
-            if found.is_none() && vendor == VIRTUAL_IO_VENDOR {
+    for function in walk(&mut Ecam, 0, ecam_buses()) {
+        let (bus_device_function, device) = (function.bus_device_function(), function.device_id());
+        {
+            if function.vendor_id() == VIRTUAL_IO_VENDOR {
                 if device == modern {
                     found = Some(bus_device_function);
+                    break;
                 } else if Some(device) == transitional {
                     crate::println!(
                         "  pci: {kind} at {:02x}:{:02x}.{} is transitional (legacy); \
@@ -748,8 +742,8 @@ fn find_virtual_io_bdf(
                     );
                 }
             }
-        },
-    );
+        }
+    }
     found
 }
 
@@ -886,10 +880,10 @@ fn program_msi(bus_device_function: BusDeviceFunction, target: MsiTarget) -> boo
     }
     // The data register is 16 bits, and the dword holding it has the (64-bit) layout's reserved
     // half or the next register above it; a read-modify-write keeps whichever it is.
-    let old = cfg_read32(bus_device_function, capability.data());
+    let old = cfg_read32(bus_device_function, capability.message_data_register());
     cfg_write32(
         bus_device_function,
-        capability.data(),
+        capability.message_data_register(),
         (old & 0xffff_0000) | (target.data & 0xffff),
     );
     let head = cfg_read32(bus_device_function, capability.capability_offset());
@@ -1037,20 +1031,11 @@ fn each_non_volatile_memory_express_controller(found: &mut dyn FnMut(BusDeviceFu
     if !is_host_bridge_present() {
         return;
     }
-    pci_configuration_space::enumerate(
-        ecam_buses(),
-        &mut Ecam,
-        &mut |bus_device_function, _, _| {
-            if cfg_read32(
-                bus_device_function,
-                pci_configuration_space::CLASS_REVISION_REGISTER,
-            ) >> 8
-                == CLASS_NON_VOLATILE_MEMORY_EXPRESS
-            {
-                found(bus_device_function);
-            }
-        },
-    );
+    for function in walk(&mut Ecam, 0, ecam_buses()) {
+        if function.class() == CLASS_NON_VOLATILE_MEMORY_EXPRESS {
+            found(function.bus_device_function());
+        }
+    }
 }
 
 /// How many NVMe controllers are on the bus, for milestone 421 (the block roster names an NVMe
@@ -1148,23 +1133,9 @@ pub(crate) fn find_xhci_device() -> Option<PciXhciDevice> {
     if !is_host_bridge_present() {
         return None;
     }
-    let mut found: Option<BusDeviceFunction> = None;
-    pci_configuration_space::enumerate(
-        ecam_buses(),
-        &mut Ecam,
-        &mut |bus_device_function, _, _| {
-            if found.is_none()
-                && cfg_read32(
-                    bus_device_function,
-                    pci_configuration_space::CLASS_REVISION_REGISTER,
-                ) >> 8
-                    == CLASS_EXTENSIBLE_HOST_CONTROLLER_INTERFACE
-            {
-                found = Some(bus_device_function);
-            }
-        },
-    );
-    let bus_device_function = found?;
+    let bus_device_function = walk(&mut Ecam, 0, ecam_buses())
+        .find(|f| f.class() == CLASS_EXTENSIBLE_HOST_CONTROLLER_INTERFACE)?
+        .bus_device_function();
 
     let bars = place_bars(bus_device_function, &read_bars(bus_device_function))?;
     let bar = bars[0].as_ref()?;
@@ -1253,17 +1224,9 @@ pub(crate) fn find_e1000e_device() -> Option<PciE1000eDevice> {
     if !is_host_bridge_present() {
         return None;
     }
-    let mut found: Option<(BusDeviceFunction, u16)> = None;
-    pci_configuration_space::enumerate(
-        ecam_buses(),
-        &mut Ecam,
-        &mut |bus_device_function, vendor, device| {
-            if found.is_none() && ::e1000e_ethernet::is_supported_device(vendor, device) {
-                found = Some((bus_device_function, device));
-            }
-        },
-    );
-    let (bus_device_function, device) = found?;
+    let (bus_device_function, device) = walk(&mut Ecam, 0, ecam_buses())
+        .find(|f| ::e1000e_ethernet::is_supported_device(f.vendor_id(), f.device_id()))
+        .map(|f| (f.bus_device_function(), f.device_id()))?;
 
     let bars = place_bars(bus_device_function, &read_bars(bus_device_function))?;
     let bar0 = bars[0].as_ref().map(|b| b.base_physical_address)?;
@@ -1663,17 +1626,10 @@ pub(crate) fn initialize_iommu() {
     if !is_host_bridge_present() {
         return;
     }
-    let mut found: Option<BusDeviceFunction> = None;
-    pci_configuration_space::enumerate(
-        ecam_buses(),
-        &mut Ecam,
-        &mut |bus_device_function, vendor, device| {
-            if found.is_none() && vendor == IOMMU_VENDOR && device == IOMMU_DEVICE {
-                found = Some(bus_device_function);
-            }
-        },
-    );
-    let Some(bus_device_function) = found else {
+    let Some(bus_device_function) = walk(&mut Ecam, 0, ecam_buses())
+        .find(|f| f.vendor_id() == IOMMU_VENDOR && f.device_id() == IOMMU_DEVICE)
+        .map(|f| f.bus_device_function())
+    else {
         return;
     };
 
@@ -1767,10 +1723,10 @@ mod tests {
 
         let mut found_host_bridge = false;
         let mut count = 0usize;
-        pci_configuration_space::enumerate(
-            ecam_buses(),
-            &mut Ecam,
-            &mut |bus_device_function, vendor, device| {
+        for function in walk(&mut Ecam, 0, ecam_buses()) {
+            let bus_device_function = function.bus_device_function();
+            let (vendor, device) = (function.vendor_id(), function.device_id());
+            {
                 count += 1;
                 if (
                     bus_device_function.bus(),
@@ -1793,8 +1749,8 @@ mod tests {
                     crate::println!("    host bridge: vendor {vendor:#06x}, device {device:#06x}");
                     found_host_bridge = true;
                 }
-            },
-        );
+            }
+        }
         assert!(
             found_host_bridge,
             "bus 0 device 0 function 0 (the host bridge) was not found; ECAM reads are not \
@@ -1821,7 +1777,7 @@ mod tests {
         // `pci-bridge` for its alias tests.
         let (mut secondaries, mut bridges) = ([0u8; 8], 0usize);
         let mut controller_on = None;
-        pci_configuration_space::walk(ecam_buses(), &mut Ecam, &mut |f| {
+        for f in walk(&mut Ecam, 0, ecam_buses()) {
             if let Some(behind) = f.bridge()
                 && behind.secondary() != 0
                 && bridges < secondaries.len()
@@ -1832,7 +1788,7 @@ mod tests {
             if f.class() == CLASS_NON_VOLATILE_MEMORY_EXPRESS && controller_on.is_none() {
                 controller_on = Some(f.bus_device_function().bus());
             }
-        });
+        }
         let secondaries = &secondaries[..bridges];
 
         if secondaries.is_empty() {

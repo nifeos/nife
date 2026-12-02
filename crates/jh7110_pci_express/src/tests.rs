@@ -5,9 +5,7 @@ use crate::simulation::{Event, NON_VOLATILE_MEMORY_EXPRESS_CLASS, Simulated};
 use crate::{Block, Failure, LINK_POLLS, PortNumber, Window, bridge, bring_up, glue, root_port};
 
 fn walk_all(simulated: &mut Simulated) -> Vec<Function> {
-    let mut found = Vec::new();
-    walk(2, simulated, &mut |function| found.push(function));
-    found
+    walk(simulated, 0, 2).collect()
 }
 
 fn configure(simulated: &mut Simulated, memory: Window) -> root_port::Configured {
@@ -209,7 +207,7 @@ fn the_non_volatile_memory_express_controller_is_hidden_until_the_root_port_forw
 
     let before = walk_all(&mut simulated);
     assert_eq!(before.len(), 1, "only the root port, with zero bus numbers");
-    assert_eq!(before[0].vendor(), 0x1556);
+    assert_eq!(before[0].vendor_id(), 0x1556);
 
     let configured = configure(&mut simulated, port.memory_32_bit);
     assert_eq!(
