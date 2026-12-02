@@ -37,8 +37,8 @@ use jh7110_entropy::{
 use tock_registers::{Mmio64, Read, Write};
 use user_mode_runtime::{receive_request, reply, send};
 
-// The register names are the TRM's and the Linux driver's (CTRL, STAT, ISTAT, ...), kept as the
-// methods' names, so the module that declares them allows the case.
+// The register names are the TRM's (CTRL, STAT, ISTAT, ...), kept as the methods' names, so the
+// module that declares them allows the case.
 #[allow(non_snake_case)]
 mod trng {
     use tock_registers::{Read, Write, register_map_mmio64};
@@ -46,14 +46,19 @@ mod trng {
     // Every gap carries its size, so the macro asserts each offset at compile time: after an
     // unsized `_` it cannot know where the next register should start, and checks nothing.
     register_map_mmio64! {
-        /// The JH7110 TRNG's register block, offsets from `jh7110_entropy::registers` (itself
-        /// transcribed from the Linux driver), checked at compile time and reached through a
-        /// handle that holds the address, never a reference to device memory. Unlike the
-        /// NS16550's, this layout has no runtime stride or width: [binding] gives one `reg`
-        /// window (`reg = <0x1600C000 0x4000>`) with no `reg-shift` or `reg-io-width`. Only the
-        /// registers this driver touches are named; the rest are padding here.
+        /// The JH7110 TRNG's register block, offsets from `jh7110_entropy::registers`, which
+        /// agree with the TRM's [register map], checked at compile time and reached through a
+        /// handle that holds the address, never a reference to device memory. NetBSD's
+        /// `sys/arch/riscv/starfive/jh7110_trng.c` (revision 1.2) gives the same offset for every
+        /// register it defines; it has no `0x60` or `0x64`, which come from the TRM alone.
+        /// OpenBSD's `sys/arch/riscv64/dev/stfrng.c` (revision 1.1) puts `MODE` at `0x0c`, which
+        /// is `SMODE` in the TRM; this block follows the TRM. Unlike the NS16550's, this layout has
+        /// no runtime stride or width: the TRM's [memory map] gives the block one 16 KiB window at
+        /// `0x1600_C000`, and every register is a 32-bit word. Only the registers this driver
+        /// touches are named; the rest are padding here.
         ///
-        /// [binding]: https://github.com/torvalds/linux/blob/master/Documentation/devicetree/bindings/rng/starfive%2Cjh7110-trng.yaml
+        /// [register map]: https://doc-en.rvspace.org/JH7110/TRM/JH7110_TRM/control_registers_trng.html
+        /// [memory map]: https://doc-en.rvspace.org/JH7110/TRM/JH7110_TRM/system_memory_map.html
         pub registers {
             0x00 => CTRL: u32 { Write },
             // `STAT` is read on **every** poll, not only for the bring-up diagnostic: it
@@ -95,9 +100,9 @@ const REQ: u64 = 0;
 const READY: u64 = 1;
 
 /// Where the spawner maps the TRNG's register page (a device-typed mapping, the same mechanism
-/// `console.rs`'s `UART_VA` uses), placed by the spawner (rule 2). One page: the binding's window is
-/// `0x4000`, but `jh7110_entropy::registers` reaches only `0x68`. **Must match
-/// `kernel/src/user/entropy_service.rs`'s `TRNG_VA`.**
+/// `console.rs`'s `UART_VA` uses), placed by the spawner (rule 2). One page: the TRM's memory map
+/// gives the block 16 KiB (`0x4000`), but `jh7110_entropy::registers` reaches only `0x68`. **Must
+/// match `kernel/src/user/entropy_service.rs`'s `TRNG_VA`.**
 /// Provisional and distinct from the `0x0090_0000` DMA convention `entropy.rs` and
 /// `keyboard_driver.rs` share, so the two backends cannot collide if a wiring ever needs both
 /// mapped in different processes at once.
