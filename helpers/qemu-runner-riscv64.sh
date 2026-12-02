@@ -370,8 +370,24 @@ IOMMU="-device riscv-iommu-pci"
 # nothing about the JH7110's caches, memory map, or errata.
 CPU="${NIFE_CPU:-rv64}"
 
+# **NIFE_AIA=1 swaps the PLIC for the AIA** (milestone 1065 (MSI replaces the interrupt lines on
+# aarch64 and riscv64)): `aia=aplic-imsic` gives every hart an IMSIC interrupt file and puts an
+# APLIC in MSI delivery mode in front of the wired sources, so a PCI function gets an MSI vector of
+# its own. The kernel reads which from the device tree
+# (`machine_discovery::advanced_interrupt_architecture`). The default stays the PLIC, which every
+# recorded measurement and the JH7110 have. Unset or 0 keeps it.
+# Name: provisional.
+case "${NIFE_AIA:-0}" in
+    0) MACHINE="virt" ;;
+    1) MACHINE="virt,aia=aplic-imsic" ;;
+    *)
+        echo "qemu-runner-riscv64: NIFE_AIA=$NIFE_AIA is not 0 or 1" >&2
+        exit 1
+        ;;
+esac
+
 exec qemu-system-riscv64 \
-    -machine virt \
+    -machine "$MACHINE" \
     -cpu "$CPU" \
     -smp "$SMP" \
     -m 256M \

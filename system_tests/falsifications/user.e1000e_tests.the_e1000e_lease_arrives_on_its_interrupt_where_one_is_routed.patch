@@ -11,7 +11,8 @@ Expected to fail: `assert!(pending < messages, "net_stack left all {messages} of
 interrupts pending: it never waited on its interrupt")`.
 Replayed red on x86_64 on 2026-11-29 (UTC).
 
-Only x86_64 routes the NIC's interrupt, so only its leg exercises the assertion.
+x86_64 and the riscv64 AIA leg (`NIFE_AIA=1`) route the NIC's interrupt, so only those legs
+exercise the assertion; the replay above is x86_64's.
 
 diff --git a/components/src/e1000e_transport.rs b/components/src/e1000e_transport.rs
 index aa7c5198ad7b7798405ea9174e7a5ce8bfd0a28d..c3ad8c71b039fb937cab13e8df9c03abd5e089b5 100644
