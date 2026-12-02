@@ -13,9 +13,6 @@
 //! - A function granted direct again while its first driver still runs shares its region with
 //!   that driver, and the reset stops the device under it. The starters grant a function again
 //!   only after its driver has reported.
-//! - No escape test drives a direct driver (a ring aimed outside its region, a declined
-//!   `VIRTIO_F_ACCESS_PLATFORM`); `the_iommu_faults_a_dma_that_escapes_the_domain` provokes the
-//!   same IOMMU fault through the mediated transport.
 //!
 //! Name: provisional, minted 2026-11-11 (UTC) by lane/1062-virtio-direct-starter.
 
