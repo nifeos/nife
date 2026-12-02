@@ -1894,7 +1894,11 @@ programs = ["progenitor", "swish", "jig"]
         let mut unique = test.programs.clone();
         unique.sort();
         unique.dedup();
-        assert_eq!(unique.len(), test.programs.len(), "a test program is listed twice");
+        assert_eq!(
+            unique.len(),
+            test.programs.len(),
+            "a test program is listed twice"
+        );
     }
 
     #[test]

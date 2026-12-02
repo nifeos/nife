@@ -331,9 +331,8 @@ fn leg_archive(arch: &str) -> String {
 /// Whether the archive a leg boots carries an entry named `program`. False when the archive
 /// cannot be read or parsed, which the seed then reports in its own words.
 fn leg_archive_carries(arch: &str, program: &str) -> bool {
-    std::fs::read(leg_archive(arch)).is_ok_and(|bytes| {
-        nifefs::Fs::parse(&bytes).is_ok_and(|fs| fs.read(program).is_some())
-    })
+    std::fs::read(leg_archive(arch))
+        .is_ok_and(|bytes| nifefs::Fs::parse(&bytes).is_ok_and(|fs| fs.read(program).is_some()))
 }
 
 /// **Stop a leg's runner and reap it.** SIGTERM rather than `kill()`'s SIGKILL on x86_64: that

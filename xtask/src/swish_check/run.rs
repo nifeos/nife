@@ -174,7 +174,9 @@ pub(crate) fn swish_check() -> bool {
     // A probe is a kernel or program feature built into the image, and a composed image is built by
     // `base-image`, which takes none, so the two together would boot without the probe and pass.
     if words.has("--composed") && probe != Probe::None {
-        eprintln!("swish-check: --composed boots the image `base-image` wrote, which carries no probe");
+        eprintln!(
+            "swish-check: --composed boots the image `base-image` wrote, which carries no probe"
+        );
         return false;
     }
     let _ = COMPOSED.set(words.has("--composed"));
