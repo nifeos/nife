@@ -183,7 +183,7 @@ pub const fn no_operation_command() -> [u32; 4] {
     [0, 0, 0, (NO_OPERATION_COMMAND as u32) << 10]
 }
 
-/// **One Protocol Speed ID dword decoded** (xHCI 1.2 section 7.2.1, Table 7-12).
+/// **One Protocol Speed ID dword decoded** (xHCI 1.2 section 7.2.1, Table 7-10).
 ///
 /// Name: provisional, minted 2026-12-01 (UTC) by lane/1060-xhci-bench-probe.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
