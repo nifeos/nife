@@ -65,7 +65,9 @@ pub(super) fn from_errno(errno: i32) -> io::Error {
             io::ErrorKind::ReadOnlyFilesystem,
             "this directory capability does not carry the right that verb needs"
         ),
-        39 => io::const_error!(io::ErrorKind::DirectoryNotEmpty, "that directory is not empty"),
+        fsproto::directory::ENOTEMPTY => {
+            io::const_error!(io::ErrorKind::DirectoryNotEmpty, "that directory is not empty")
+        }
         _ => io::const_error!(io::ErrorKind::Other, "the FS server reported a failure"),
     }
 }
