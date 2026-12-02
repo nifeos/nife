@@ -303,7 +303,7 @@ fn a_direct_driver_that_aims_its_device_at_the_message_window_raises_no_unowned_
         [260, 260, 260],
         "the attacker did not complete a good read for every handle, so not every message was written",
     );
-    // Each start hands the disk fresh vectors and entries, so its own are counted after the sweep.
+    // The disk's own vectors are the ones it holds after the sweep's starts.
     let owns = |v: usize| msi_vector_requester(v as u8) == Some(requester);
     let owned = (0..256).filter(|&v| owns(v)).count();
     let own: usize = (0..256).filter(|&v| owns(v)).map(|v| sweep.risen[v]).sum();
@@ -389,6 +389,67 @@ fn message_window_sweep(image: &'static [u8], aimed_at_window: bool) -> Option<M
         reads: [aimed, completed, succeeded],
         risen,
     })
+}
+
+/// **Restarting a direct driver takes no new MSI vector and no new remapping entry.** Each start
+/// brings the disk's PCI function up again, and the function keeps the one vector, and the
+/// remapping entry with it, that it was first handed (`alloc_msi_vector` in
+/// `kernel/src/arch/x86_64/interrupt_controller.rs`). So after sixteen restarts the counts are
+/// what they were after the first start, which brought every disk up: with a vector per start, 63 vectors would last a few dozen test
+/// starts, and the next driver would get none. The driver declines `VIRTIO_F_ACCESS_PLATFORM`,
+/// which QEMU refuses, so it exits without ringing, and each start waits for it to give its line
+/// back before the next.
+///
+/// Prior art: FreeBSD's `pci_alloc_msix` hands a device its vectors at attach and
+/// `pci_release_msi` takes them back at detach, freeing each remapping entry
+/// (`dmar_ir_free_irte` in `sys/x86/iommu/intel_intrmap.c`); a PCI function here is never
+/// detached, so it keeps its vector instead.
+///
+/// Falsification: attested 2026-12-02. With `alloc_msi_vector`'s lookup of a held grant removed,
+/// it fails on both legs: each start hands the disk a new vector, and on VT-d a new entry.
+///
+/// Name: provisional, minted 2026-12-02 (UTC) by lane/msi-vectors-freed-at-driver-exit.
+#[cfg(target_arch = "x86_64")]
+#[test_case]
+fn restarting_a_direct_driver_takes_no_new_vector_or_remapping_entry() {
+    use crate::arch::interrupt_controller::{msi_vector_requester, msi_vectors_handed_out};
+    use crate::arch::iommu::remapping_entries_handed_out;
+
+    /// How many times the driver is started after the first.
+    const STARTS: usize = 16;
+
+    if !crate::iommu::is_active() {
+        crate::testing::skip!("no IOMMU confines the PCIe disk, so the default grants it mediated");
+    }
+    let image = crate::user::program("block_driver")
+        .expect("no block_driver program in the initial ramdisk");
+    let start = || {
+        let (report, requester, line) = virtual_io_service::start_attacker_direct(image, true)?;
+        let _ = sched::ipc_receive(report);
+        while crate::iommu::take_fault().is_some() {}
+        the_direct_driver_gives_its_line_back(line);
+        Some(requester)
+    };
+    // The first start brings up every disk, so the counts below change only if a restart takes.
+    let Some(requester) = start() else {
+        crate::testing::skip!("no virtio-pci disk the default grants direct");
+    };
+    assert!(
+        (0..=255u8).any(|v| msi_vector_requester(v) == Some(requester)),
+        "the disk ({requester:#06x}) holds no MSI vector, so the counts below would prove nothing",
+    );
+    let before = (msi_vectors_handed_out(), remapping_entries_handed_out());
+    for restart in 1..=STARTS {
+        assert!(
+            start().is_some(),
+            "restart {restart} of the direct driver was refused"
+        );
+    }
+    assert_eq!(
+        (msi_vectors_handed_out(), remapping_entries_handed_out()),
+        before,
+        "{STARTS} restarts of one driver changed (MSI vectors, remapping entries) handed out",
+    );
 }
 
 /// Wait, bounded by wall clock, for the attacker to leave and its death to give the disk's
