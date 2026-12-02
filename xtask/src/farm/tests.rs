@@ -248,8 +248,8 @@ fn a_copied_crate_resolves_through_its_manifest_path() {
 #[test]
 fn a_missing_or_doubled_package_is_refused() {
     let one = r#"{"packages": [{"name": "moho_abi", "manifest_path": "/a/moho_abi/Cargo.toml"}]}"#;
-    let missing = package_directories(one, &["moho_abi", "clock_contract"]).unwrap_err();
-    assert!(missing.contains("clock_contract"), "{missing}");
+    let missing = package_directories(one, &["moho_abi", "entropy_contract"]).unwrap_err();
+    assert!(missing.contains("entropy_contract"), "{missing}");
     let two = r#"{"packages": [{"name": "moho_abi", "manifest_path": "/a/moho_abi/Cargo.toml"},
                               {"name": "moho_abi", "manifest_path": "/b/moho_abi/Cargo.toml"}]}"#;
     let doubled = package_directories(two, &["moho_abi"]).unwrap_err();
@@ -314,6 +314,18 @@ fn every_copied_file_stands_alone() {
     }
 }
 
+/// A crate's own root paths move under the copy's module, and nothing else does.
+#[test]
+fn a_root_path_moves_under_the_copy() {
+    assert_eq!(
+        root_paths_under(
+            "crate::Error (crate::rights) $crate::x my_crate::y pub(crate) crate::z",
+            "crate::sys::m::"
+        ),
+        "crate::sys::m::Error (crate::sys::m::rights) $crate::x my_crate::y pub(crate) crate::sys::m::z"
+    );
+}
+
 /// A private or nested `mod x;` and an ungated `include!` are refused; the same under a gate std
 /// never sets, a comment, and an inline module pass.
 #[test]
@@ -325,12 +337,16 @@ fn a_file_the_copy_leaves_behind_is_refused() {
         "const TABLE: &[u8] = include_bytes!(\"table.bin\");",
         "#[doc = include_str!(\"../README.md\")]\nstruct Readme;",
         "#[cfg(feature = \"x\")]\nmod optional;",
+        "#[cfg(all(loom, feature = \"x\"))]\nmod optional;",
+        "#[cfg(all(not(test), loom))]\nmod optional;",
+        "#[cfg(all(any(loom, test), feature = \"x\"))]\nmod optional;",
     ] {
         assert!(!references_left_behind(refused).is_empty(), "{refused}");
     }
     for allowed in [
         "#[cfg(kani)]\nmod verification;",
         "#[cfg(any(test, kani))]\nmod verification;",
+        "#[cfg(all(test, loom))]\nmod interleavings;",
         "#[cfg(doctest)]\n#[doc = include_str!(\"../README.md\")]\nstruct Readme;",
         "// Read at run time, not with `include_str!`.",
         "mod inline {\n    pub const A: u8 = 1;\n}",

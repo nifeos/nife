@@ -18,7 +18,7 @@
 #![allow(missing_docs)]
 #![no_main]
 
-use clock_contract::{Operation, request};
+use moho_abi::clock::{Operation, request};
 use moho_abi::rights;
 use network_time_protocol::{Query, Reject, Timestamp};
 // The socket contract, verbatim from the file `net_stack` compiles, so this client and the test
@@ -56,8 +56,8 @@ const PROPOSE: u64 = 3;
 /// Slot 4: the entropy service's endpoint (WRITE): "you may obtain randomness", naming no device.
 const ENTROPY: u64 = 4;
 
-/// A sample was accepted and proposed. `w1` is the `clock_contract::Status` the service answered with,
-/// `w2` the nanoseconds proposed.
+/// A sample was accepted and proposed. `w1` is the reply word the service answered with, a
+/// `moho_abi::clock::Status` or a refusal, and `w2` the nanoseconds proposed.
 pub(crate) const RPT_SYNCED: u64 = 1;
 /// A reply arrived and `Query::accept` refused it. `w1` is a [`reject_code`], `w2` the number of
 /// requests sent. **Nothing was proposed.**
@@ -260,8 +260,8 @@ fn monotonic_nanoseconds() -> u64 {
     let ticks = counter_ticks();
     let seconds = ticks / freq;
     let rem = ticks % freq;
-    seconds * clock_contract::NANOSECONDS_PER_SECOND
-        + rem * clock_contract::NANOSECONDS_PER_SECOND / freq
+    seconds * moho_abi::clock::NANOSECONDS_PER_SECOND
+        + rem * moho_abi::clock::NANOSECONDS_PER_SECOND / freq
 }
 
 /// Unix nanoseconds to an NTP timestamp. `None` outside the crate's representable window, which the
@@ -269,8 +269,8 @@ fn monotonic_nanoseconds() -> u64 {
 /// alternative to checking is a timestamp 136 years out.
 fn stamp(unix_nanoseconds: u64) -> Option<Timestamp> {
     Timestamp::from_unix(
-        unix_nanoseconds / clock_contract::NANOSECONDS_PER_SECOND,
-        (unix_nanoseconds % clock_contract::NANOSECONDS_PER_SECOND) as u32,
+        unix_nanoseconds / moho_abi::clock::NANOSECONDS_PER_SECOND,
+        (unix_nanoseconds % moho_abi::clock::NANOSECONDS_PER_SECOND) as u32,
     )
 }
 

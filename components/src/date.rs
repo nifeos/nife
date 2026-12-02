@@ -26,10 +26,10 @@
 
 use core::sync::atomic::{AtomicBool, Ordering};
 
-use clock_contract::{ClockPage, State};
 use jiff::Timestamp;
 use jiff::civil::{DateTime, Weekday};
 use jiff::tz::Offset;
+use moho_abi::clock::{ClockPage, State};
 use user_mode_runtime::{exit, is_granted, monotonic_nanoseconds, send};
 
 /// Slot 0: where the output goes. An endpoint with `WRITE`, and the same 16-bytes-per-message
@@ -73,8 +73,8 @@ interfaces_note::carry_interfaces!(&[
         version: byte_sink_contract::VERSION
     },
     interfaces_note::DeclaredInterface {
-        id: clock_contract::INTERFACE_ID,
-        version: clock_contract::VERSION
+        id: moho_abi::clock::INTERFACE_ID,
+        version: moho_abi::clock::VERSION
     },
     interfaces_note::DeclaredInterface {
         id: counter_frequency_contract::INTERFACE_ID,
@@ -147,8 +147,8 @@ fn start(fmt: u64, offset_minutes: u64, provenance: u64) -> ! {
     // Nanoseconds to seconds, truncating towards zero, which is exact here: the wall clock is a
     // `u64` count of nanoseconds since 1970 and every format here prints whole seconds.
     let unix_seconds =
-        (clock_contract::wall_nanoseconds(r.offset_nanoseconds, monotonic_nanoseconds())
-            / clock_contract::NANOSECONDS_PER_SECOND) as i64;
+        (moho_abi::clock::wall_nanoseconds(r.offset_nanoseconds, monotonic_nanoseconds())
+            / moho_abi::clock::NANOSECONDS_PER_SECOND) as i64;
 
     // Out of range is not reachable from a clock the service believed (its sanity window is 2026 to
     // 2100 and the printable one is 0000 to 9999), and it is still an answer rather than a panic,
@@ -336,7 +336,7 @@ impl core::fmt::Write for Text {
     }
 }
 
-/// **Where the time came from**, which is the readable form of `clock_contract`'s four states.
+/// **Where the time came from**, which is the readable form of `moho_abi::clock`'s four states.
 ///
 /// Worth printing because the provenance is a real distinction this system makes and no `date` on a
 /// Unix can: "a human set it" and "an external source the service bounded accepted it" are

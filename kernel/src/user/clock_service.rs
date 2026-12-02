@@ -165,30 +165,38 @@ impl Wiring {
     /// The clock page as the kernel sees it, through the direct map. A reader process would
     /// hold a read-only mapping instead; the publish protocol and the layout are the same either
     /// way, because they come from the one contract crate.
-    pub fn page(&self) -> clock_contract::ClockPage {
+    pub fn page(&self) -> moho_abi::clock::ClockPage {
         // SAFETY: a frame this module allocated and still owns, named through the direct map.
-        unsafe { clock_contract::ClockPage::new(mmu::phys_to_virt(self.page_phys) as *const _) }
+        unsafe { moho_abi::clock::ClockPage::new(mmu::phys_to_virt(self.page_phys) as *const _) }
     }
 
     /// Wall-clock nanoseconds as a reader would compute them: the page's offset plus the
     /// monotonic counter. 0 when the machine does not know.
     pub fn wall_nanoseconds(&self) -> u64 {
-        self.page()
-            .read()
-            .wall_nanoseconds(monotonic_nanoseconds())
-            .unwrap_or(0)
+        let r = self.page().read();
+        if r.state.is_known() {
+            moho_abi::clock::wall_nanoseconds(r.offset_nanoseconds, monotonic_nanoseconds())
+        } else {
+            0
+        }
     }
 
     /// Play a proposer: `CALL` the propose endpoint. Returns `(status, wall_nanos_after)`.
-    pub fn propose_nanoseconds(&self, unix_nanoseconds: u64) -> (u64, u64) {
+    pub fn propose_nanoseconds(
+        &self,
+        unix_nanoseconds: u64,
+    ) -> (
+        Result<moho_abi::clock::Status, moho_abi::service_error::Decoded>,
+        u64,
+    ) {
         let r = crate::sched::ipc_call(
             self.propose,
             [
-                clock_contract::request(clock_contract::Operation::PROPOSE),
+                moho_abi::clock::request(moho_abi::clock::Operation::PROPOSE),
                 unix_nanoseconds,
             ],
         );
-        (r[0], r[1])
+        (moho_abi::clock::Status::from_reply(r[0]), r[1])
     }
 }
 
@@ -200,6 +208,6 @@ pub fn monotonic_nanoseconds() -> u64 {
     let ticks = crate::arch::timer::now();
     let seconds = ticks / freq;
     let rem = ticks % freq;
-    seconds * clock_contract::NANOSECONDS_PER_SECOND
-        + rem * clock_contract::NANOSECONDS_PER_SECOND / freq
+    seconds * moho_abi::clock::NANOSECONDS_PER_SECOND
+        + rem * moho_abi::clock::NANOSECONDS_PER_SECOND / freq
 }

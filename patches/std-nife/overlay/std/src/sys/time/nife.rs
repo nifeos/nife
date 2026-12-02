@@ -22,11 +22,11 @@
 //! `SystemTime::now()` has no error channel, so a program granted no clock gets a **panic** with
 //! the reason, never the counter offset from `UNIX_EPOCH` (January 1970 plus uptime): that is the
 //! lie DECISIONS §42 forbids, where a caller cannot tell a wrong answer from a right one. A program
-//! that never asks the time is unaffected. `clock_contract::state` is the readable form of the same
+//! that never asks the time is unaffected. `moho_abi::clock::State` is the readable form of the same
 //! state, for anything that wants to check before asking.
 
 use crate::sync::atomic::{AtomicU8, Ordering};
-use crate::sys::pal::nife::clockproto::{self, ClockPage};
+use crate::sys::pal::nife::moho_abi::clock::{self, ClockPage};
 use crate::sys::pal::nife::rt;
 use crate::time::Duration;
 
@@ -46,7 +46,7 @@ fn now() -> Duration {
 /// Monotonic nanoseconds since boot, the input to the wall-clock sum.
 fn monotonic_nanos() -> u64 {
     let d = now();
-    d.as_secs() * clockproto::NANOSECONDS_PER_SECOND + d.subsec_nanos() as u64
+    d.as_secs() * clock::NANOSECONDS_PER_SECOND + d.subsec_nanos() as u64
 }
 
 /// Whether a clock page was granted: 0 = not yet asked, 1 = granted, 2 = not granted.
@@ -123,16 +123,17 @@ impl SystemTime {
             )
         };
         let r = page.read();
-        let Some(nanos) = r.wall_nanoseconds(monotonic_nanos()) else {
+        if !r.state.is_known() {
             panic!(
                 "SystemTime::now() on nife: the machine does not know what time it is (no \
                  RTC, or an RTC reading outside the sanity window). Reporting 1970 instead would \
                  be the lie this refusal exists to replace (DECISIONS §42, §43)."
             );
-        };
+        }
+        let nanos = clock::wall_nanoseconds(r.offset_nanoseconds, monotonic_nanos());
         SystemTime(Duration::new(
-            nanos / clockproto::NANOSECONDS_PER_SECOND,
-            (nanos % clockproto::NANOSECONDS_PER_SECOND) as u32,
+            nanos / clock::NANOSECONDS_PER_SECOND,
+            (nanos % clock::NANOSECONDS_PER_SECOND) as u32,
         ))
     }
 

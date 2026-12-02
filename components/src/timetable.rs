@@ -940,16 +940,16 @@ fn clock_map(clock: bool) -> &'static [(u64, u64, u64)] {
 fn wall_reading() -> Option<timetable::WallReading> {
     // SAFETY: the spawn site maps the clock page read-only at `contract::CLOCK_VA` whenever it
     // places the capability in `contract::CLOCK_SLOT`, which `_start` probed before calling this.
-    let page = unsafe { clock_contract::ClockPage::new(contract::CLOCK_VA as *const _) };
+    let page = unsafe { moho_abi::clock::ClockPage::new(contract::CLOCK_VA as *const _) };
     let r = page.read();
     if !r.state.is_known() {
         return None;
     }
-    let wall = clock_contract::wall_nanoseconds(r.offset_nanoseconds, monotonic_nanoseconds());
+    let wall = moho_abi::clock::wall_nanoseconds(r.offset_nanoseconds, monotonic_nanoseconds());
     Some(timetable::WallReading {
-        minute: (wall / (60 * clock_contract::NANOSECONDS_PER_SECOND)) as i64,
+        minute: (wall / (60 * moho_abi::clock::NANOSECONDS_PER_SECOND)) as i64,
         generation: r.generation,
-        set: r.state == clock_contract::State::SET,
+        set: r.state == moho_abi::clock::State::SET,
     })
 }
 

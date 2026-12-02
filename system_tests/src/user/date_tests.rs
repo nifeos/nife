@@ -163,7 +163,7 @@ fn date_prints_the_wall_clock_it_was_granted() {
         .ok()
         .and_then(|s| s.parse().ok())
         .unwrap_or_else(|| panic!("date printed {:?}, which is not a number", &buf[..n]));
-    let ours = (w.wall_nanoseconds() / clock_contract::NANOSECONDS_PER_SECOND) as i64;
+    let ours = (w.wall_nanoseconds() / moho_abi::clock::NANOSECONDS_PER_SECOND) as i64;
     assert!(
         (printed - ours).abs() < 10,
         "date printed {printed} seconds; the kernel reads {ours} from the same page",
@@ -226,7 +226,7 @@ fn date_prints_the_wall_clock_it_was_granted() {
 /// **An unknown clock is a sentence, not 1970 and not a panic.**
 ///
 /// The no-silent-degradation rule of DECISIONS §42 (a filesystem declares what it offers and must
-/// be truthful) where a person can see it, and why `date` reads `clock_contract::State` before the
+/// be truthful) where a person can see it, and why `date` reads `moho_abi::clock::State` before the
 /// offset. `std`'s `SystemTime::now()` would have to panic; `date` names the cause. Either a frame
 /// nobody published to (what a machine with no RTC, or one whose RTC reading was refused, leaves);
 /// the page is the contract, so a blank page is that machine, which proves in the guest what §43
@@ -238,7 +238,7 @@ fn an_unknown_clock_is_said_plainly_rather_than_printed_as_1970() {
     let mut buf = [0u8; 128];
 
     // A clock page nobody has published to. Zeroed, which is what the frame allocator hands
-    // out and what `clock_contract`'s `a_zeroed_page_reads_as_unknown` pins as UNKNOWN.
+    // out and what `moho_abi::clock`'s `a_zeroed_page_reads_as_unknown` pins as UNKNOWN.
     let blank = crate::memory::alloc_zeroed()
         .expect("no frame for a blank clock page")
         .physical_address();
@@ -371,11 +371,8 @@ fn date_reports_where_the_time_came_from() {
     // Step it through the propose endpoint, which is an authority `date` does not hold, and the
     // provenance follows the page rather than the process.
     let (status, _) =
-        w.propose_nanoseconds(w.wall_nanoseconds() + clock_contract::NANOSECONDS_PER_SECOND / 2);
-    assert_eq!(
-        clock_contract::Status::from(status),
-        clock_contract::Status::ACCEPTED
-    );
+        w.propose_nanoseconds(w.wall_nanoseconds() + moho_abi::clock::NANOSECONDS_PER_SECOND / 2);
+    assert_eq!(status, Ok(moho_abi::clock::Status::ACCEPTED));
     let (out, region) = spawn_date(Some(w.page_phys), FMT_UNIX, 0, PROVENANCE);
     let _ = line(out, &mut buf);
     let n = line(out, &mut buf);

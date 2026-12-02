@@ -25,7 +25,7 @@ pub struct BootEndowment {
     pub boot_information_page: u64,
     /// **The wall clock**: a `PageFrame` capability with `READ | WRITE | GRANT`, granted on every
     /// boot ahead of the filesystem pair so its slot never moves. A zeroed page, which reads as
-    /// `clock_contract::State::UNKNOWN` until the clock service the supervision tree builds
+    /// `moho_abi::clock::State::UNKNOWN` until the clock service the supervision tree builds
     /// publishes to it; its spawner is lent `WRITE`, and nothing else is. Handed on, `READ` alone,
     /// to a child whose manifest declares a clock and to the shell for `time`, so nothing spawned
     /// can set the time (DECISIONS §43 (reading the clock is a page, setting it is a page you may

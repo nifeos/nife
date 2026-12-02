@@ -8,7 +8,7 @@
 //! over its two ports, §121 (x86 port I/O), §130 (how the userspace clock service
 //! reads the x86 CMOS RTC)), publishes only a
 //! plausible reading (§42 (a filesystem must be truthful)'s no-silent-degradation rule), then
-//! serves proposals judged by `clock_contract::policy`. See nifeos/record:notes/clock.md, "Three authorities".
+//! serves proposals judged by `moho_abi::clock::policy`. See nifeos/record:notes/clock.md, "Three authorities".
 
 //! Name: ratified 2026-09-14 (calef, working the unratified worklist), confirming milestone 63's
 //! name table (nifeos/record:design/roadmap/0063-name-spellings.md). Introduced 2026-07-30. Milestone 63 (directory and package names: one spelling per thing) argues
@@ -32,8 +32,9 @@
 #![allow(missing_docs)]
 #![no_main]
 
-use clock_contract::{ClockWriter, Operation, State, Status, policy};
 use driver_process_contract::clock::real_time_clock;
+use moho_abi::clock::{ClockWriter, Operation, State, Status, policy};
+use moho_abi::service_error::Code;
 use user_mode_runtime::{counter_hertz, counter_ticks, receive_request, reply, send};
 
 /// The propose endpoint (slot 0): the service receives proposals on it. Everything that arrives here
@@ -69,7 +70,7 @@ fn start(rtc_kind: u64, _a1: u64, _a2: u64) -> ! {
     {
         page.publish(
             State::REAL_TIME_CLOCK,
-            clock_contract::offset_for(unix_nanoseconds, monotonic_nanoseconds()),
+            moho_abi::clock::offset_for(unix_nanoseconds, monotonic_nanoseconds()),
         );
     }
 
@@ -91,7 +92,7 @@ fn serve(page: ClockWriter) -> ! {
             // delegation)) rather than replying into a slot that is not a Reply.
             continue;
         };
-        match Operation::decode(w0) {
+        match Operation::decode(w0, w1) {
             Ok(Operation::PROPOSE) => {
                 let r = page.read();
                 let current = wall_now(&page);
@@ -101,7 +102,7 @@ fn serve(page: ClockWriter) -> ! {
                     // provenance is what a caller weighing a certificate expiry actually wants.
                     page.publish(
                         State::SYNCHRONIZED,
-                        clock_contract::offset_for(w1, monotonic_nanoseconds()),
+                        moho_abi::clock::offset_for(w1, monotonic_nanoseconds()),
                     );
                 }
                 reply(capability, verdict.into(), wall_now(&page));
@@ -109,8 +110,13 @@ fn serve(page: ClockWriter) -> ! {
             Ok(Operation::STATE) => {
                 reply(capability, page.read().state.into(), wall_now(&page));
             }
-            _ => {
-                reply(capability, Status::BAD_REQUEST.into(), 0);
+            // `decode` admits only the two operations above, so this is an operation a later
+            // contract adds and this service does not serve.
+            Ok(_) => {
+                reply(capability, Code::UnknownOperation.word().cast_unsigned(), 0);
+            }
+            Err(refused) => {
+                reply(capability, refused.code().word().cast_unsigned(), 0);
             }
         }
     }
@@ -119,9 +125,12 @@ fn serve(page: ClockWriter) -> ! {
 /// Wall-clock nanoseconds now, or 0 when the machine does not know. **Zero is not a time here**, it
 /// is the absence of one, and the state word next to it is what says which.
 fn wall_now(page: &ClockWriter) -> u64 {
-    page.read()
-        .wall_nanoseconds(monotonic_nanoseconds())
-        .unwrap_or(0)
+    let r = page.read();
+    if r.state.is_known() {
+        moho_abi::clock::wall_nanoseconds(r.offset_nanoseconds, monotonic_nanoseconds())
+    } else {
+        0
+    }
 }
 
 /// Monotonic nanoseconds since boot, from the ambient counter.
@@ -134,8 +143,8 @@ fn monotonic_nanoseconds() -> u64 {
     let ticks = counter_ticks();
     let seconds = ticks / freq;
     let rem = ticks % freq;
-    seconds * clock_contract::NANOSECONDS_PER_SECOND
-        + rem * clock_contract::NANOSECONDS_PER_SECOND / freq
+    seconds * moho_abi::clock::NANOSECONDS_PER_SECOND
+        + rem * moho_abi::clock::NANOSECONDS_PER_SECOND / freq
 }
 
 /// Read the machine's RTC, whichever one it has. `None` when it has none, or when its reading is
@@ -169,7 +178,7 @@ fn pl031_unix_nanoseconds(base: u64) -> u64 {
     const DR: u64 = 0x00;
     // SAFETY: `base` is this process's device mapping of a PL031, placed by whoever built us.
     let seconds = unsafe { core::ptr::read_volatile((base + DR) as *const u32) } as u64;
-    seconds * clock_contract::NANOSECONDS_PER_SECOND
+    seconds * moho_abi::clock::NANOSECONDS_PER_SECOND
 }
 
 /// **The Goldfish RTC driver** (`google,goldfish-rtc`, QEMU `virt` on riscv64). Same rule 2 shape:
@@ -332,7 +341,7 @@ mod cmos {
         .ok()?;
         let epoch = jiff::civil::date(1970, 1, 1).at(0, 0, 0, 0);
         let seconds = u64::try_from(reading.duration_since(epoch).as_secs()).ok()?;
-        Some(seconds * clock_contract::NANOSECONDS_PER_SECOND)
+        Some(seconds * moho_abi::clock::NANOSECONDS_PER_SECOND)
     }
 }
 

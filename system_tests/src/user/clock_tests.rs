@@ -1,4 +1,5 @@
-use clock_contract::{Operation, State, Status, policy, request};
+use moho_abi::clock::{Operation, State, Status, policy, request};
+use moho_abi::service_error::Code;
 
 use super::*;
 
@@ -32,8 +33,8 @@ fn the_clock_service_reads_a_plausible_wall_clock_from_the_rtc() {
         "every machine this suite runs on has an RTC; finding none means the compatible match broke",
     );
     assert_eq!(
-        State::from(report[1]),
-        State::REAL_TIME_CLOCK,
+        report[1],
+        u64::from(State::REAL_TIME_CLOCK),
         "the clock should be set from the RTC"
     );
     assert!(
@@ -47,12 +48,12 @@ fn the_clock_service_reads_a_plausible_wall_clock_from_the_rtc() {
     let r = w.page().read();
     assert_eq!(r.state, State::REAL_TIME_CLOCK);
     assert_eq!(r.generation, 1, "one publish: the RTC reading");
-    let by_hand = clock_contract::wall_nanoseconds(
+    let by_hand = moho_abi::clock::wall_nanoseconds(
         r.offset_nanoseconds,
         clock_service::monotonic_nanoseconds(),
     );
     assert!(
-        by_hand >= report[2] && by_hand - report[2] < 10 * clock_contract::NANOSECONDS_PER_SECOND,
+        by_hand >= report[2] && by_hand - report[2] < 10 * moho_abi::clock::NANOSECONDS_PER_SECOND,
         "a reader's own arithmetic ({by_hand}) should agree with the service's ({})",
         report[2],
     );
@@ -96,7 +97,7 @@ fn a_proposer_can_ask_and_cannot_tell() {
         ),
     ] {
         let (got, _) = w.propose_nanoseconds(proposed);
-        assert_eq!(Status::from(got), want, "proposing {what}");
+        assert_eq!(got, Ok(want), "proposing {what}");
         assert_eq!(
             w.page().read().generation,
             before.generation,
@@ -106,8 +107,8 @@ fn a_proposer_can_ask_and_cannot_tell() {
 
     // And the bounded case it exists to allow: a small correction is accepted, and the
     // provenance says it came from a proposal rather than from a human.
-    let (got, after) = w.propose_nanoseconds(now + clock_contract::NANOSECONDS_PER_SECOND / 2);
-    assert_eq!(Status::from(got), Status::ACCEPTED);
+    let (got, after) = w.propose_nanoseconds(now + moho_abi::clock::NANOSECONDS_PER_SECOND / 2);
+    assert_eq!(got, Ok(Status::ACCEPTED));
     assert!(after >= now);
     let r = w.page().read();
     assert_eq!(
@@ -132,12 +133,12 @@ fn adjusting_the_wall_clock_leaves_the_monotonic_counter_alone() {
         crate::testing::skip!(clock_service::NO_RTC);
     }
     let (w, _) = start();
-    let step = clock_contract::NANOSECONDS_PER_SECOND / 2;
+    let step = moho_abi::clock::NANOSECONDS_PER_SECOND / 2;
 
     let mono_before = clock_service::monotonic_nanoseconds();
     let wall_before = w.wall_nanoseconds();
     let (got, wall_after) = w.propose_nanoseconds(wall_before + step);
-    assert_eq!(Status::from(got), Status::ACCEPTED);
+    assert_eq!(got, Ok(Status::ACCEPTED));
     let mono_after = clock_service::monotonic_nanoseconds();
 
     assert!(
@@ -163,13 +164,28 @@ fn an_unknown_opcode_is_answered_rather_than_fatal() {
         crate::testing::skip!(clock_service::NO_RTC);
     }
     let (w, _) = start();
-    let r = crate::sched::ipc_call(w.propose, [request(Operation::from(0xff)), 0]);
-    assert_eq!(Status::from(r[0]), Status::BAD_REQUEST);
+    // The operation is judged before the reserved bits.
+    for sent in [
+        request(Operation::from(0xff)),
+        request(Operation::from(0xff)) | 1,
+    ] {
+        let r = crate::sched::ipc_call(w.propose, [sent, 0]);
+        assert_eq!(r[..2], [Code::UnknownOperation.word().cast_unsigned(), 0]);
+    }
+
+    // A bit the contract reserves is refused as bad input, whichever word sets it.
+    for sent in [
+        [request(Operation::PROPOSE) | 1, w.wall_nanoseconds()],
+        [request(Operation::STATE), 1],
+    ] {
+        let r = crate::sched::ipc_call(w.propose, sent);
+        assert_eq!(r[..2], [Code::InvalidInput.word().cast_unsigned(), 0]);
+    }
 
     let r = crate::sched::ipc_call(w.propose, [request(Operation::STATE), 0]);
     assert_eq!(
-        State::from(r[0]),
-        State::REAL_TIME_CLOCK,
+        r[0],
+        u64::from(State::REAL_TIME_CLOCK),
         "still serving, and still knows the time"
     );
 }

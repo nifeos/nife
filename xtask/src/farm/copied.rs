@@ -34,7 +34,7 @@ pub(super) struct CopiedFile {
 /// Every file [`std_generate_modules`] copies, in the order it copies them.
 ///
 /// Name: provisional, minted 2026-11-11 (UTC) by lane/farm-sources-from-cargo-metadata.
-pub(super) const COPIED_FILES: [CopiedFile; 13] = [
+pub(super) const COPIED_FILES: [CopiedFile; 12] = [
     CopiedFile {
         package: "moho_abi",
         file: "src/lib.rs",
@@ -69,14 +69,6 @@ pub(super) const COPIED_FILES: [CopiedFile; 13] = [
         package: "file_system_contract",
         file: "src/lib.rs",
         destination: "sys/pal/nife/fsproto.rs",
-    },
-    // The wall-clock contract (DECISIONS §43 (reading the clock is a page)), so the time PAL reads the clock page with the same
-    // publish protocol and the same layout the clock service publishes it with. A drift here would
-    // be a torn read of a timestamp rather than a compile error.
-    CopiedFile {
-        package: "clock_contract",
-        file: "src/lib.rs",
-        destination: "sys/pal/nife/clockproto.rs",
     },
     // The entropy contract (DECISIONS §44), so the random PAL packs its requests and reads its
     // replies exactly the way the entropy service serves them. A drift here would be a program
