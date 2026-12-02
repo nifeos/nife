@@ -20,8 +20,8 @@ pub struct Dmar {
     /// byte of `0xff`. Widening makes the wrong state unrepresentable rather than guarded.
     pub host_address_width: u16,
     /// Bit 0 is `INTR_REMAP`: the platform also supports interrupt remapping. The kernel turns
-    /// remapping on only where this and the unit's own `ECAP.IR` both say so, as Linux's
-    /// `dmar_ir_support` does.
+    /// remapping on only where this and the unit's own `ECAP.IR` both say so (VT-d 8.1 defines
+    /// the flag as the platform's support; 11.4.3 defines `ECAP.IR` as the unit's).
     pub flags: u8,
 }
 
@@ -367,8 +367,8 @@ impl ReservedRegion {
     }
 
     /// The VT-d specification's well-formedness rule for an RMRR (section 8.4: a 4 KiB-aligned
-    /// base, a size that is a whole number of 4 KiB pages, a limit above the base), which is also
-    /// the check Linux's `rmrr_sanity_check` makes before it trusts one.
+    /// base, a size that is a whole number of 4 KiB pages, a limit above the base). OpenBSD's
+    /// `acpidmar_rmrr` (`sys/dev/acpi/acpidmar.c` 1.21) refuses a limit below the base too.
     const fn is_well_formed(&self) -> bool {
         self.base.is_multiple_of(4096)
             && self.limit > self.base
@@ -399,8 +399,9 @@ pub struct DmarUnits {
     pub rmrr_scopes: [DeviceScope; MAXIMUM_RESERVED_REGION_DEVICES],
     pub rmrr_scope_count: usize,
     /// RMRRs the table held and this decoder refused because they break section 8.4's
-    /// well-formedness rule. Linux skips such a region with a firmware-bug warning; so does this,
-    /// and the count is what lets the boot print say so. Name: provisional (milestone 594).
+    /// well-formedness rule. The decoder skips such a region, as OpenBSD's `acpidmar_rmrr` skips one
+    /// with its limit below its base, and the count is what lets the boot print say so. Name:
+    /// provisional, from milestone 594 (every VT-d unit translates its own devices).
     pub rmrrs_refused: usize,
     /// Something in the table did not fit the arrays above: a ninth DRHD or RMRR, a scope past its
     /// array, a path deeper than [`MAXIMUM_SCOPE_PATH`], or a scope whose length disagrees with its
@@ -599,8 +600,8 @@ impl DmarUnits {
     /// **The unit an IO APIC's interrupts reach, and the requester id they carry**, for the IO
     /// APIC whose id is `controller_id`: `(index into` [`DmarUnits::units`]`, source id)`. `None`
     /// when no DRHD scope names it, or its path names hardware not on this machine; a VT-d unit
-    /// cannot then verify the IO APIC's messages, and Linux refuses interrupt remapping for that
-    /// reason (`ir_parse_ioapic_hpet_scope`). `bridge` is [`DmarUnits::owner`]'s.
+    /// cannot then verify the IO APIC's messages, and VT-d 8.3.1.1 requires a scope to name every
+    /// IO APIC the MADT lists wherever `INTR_REMAP` is set. `bridge` is [`DmarUnits::owner`]'s.
     ///
     /// Name: provisional (milestone 1068, 2026-11-11 UTC).
     #[doc(alias = "IOAPIC")]
@@ -627,8 +628,8 @@ impl DmarUnits {
     /// Which unit owns PCI function `bus:dev.func` on `segment`, by the VT-d specification's rule
     /// (section 8.3): an explicit scope anywhere wins, then the segment's `INCLUDE_PCI_ALL` unit.
     /// `Ok(None)` is a machine where nothing translates this device's DMA; `Err(())` is a table
-    /// recorded only in part, where the missing part could be the answer. Unlike Linux's
-    /// table-order walk, this agrees with the rule even when the catch-all is not listed last.
+    /// recorded only in part, where the missing part could be the answer. This agrees with the
+    /// rule even when the catch-all is not listed last, which a table-order walk would not.
     ///
     /// `bridge` returns a bridge's `(secondary, subordinate)` bus numbers from the live bus, or
     /// `None` when `bus:dev.func` is not a bridge; only the live bus turns a path into a bus.
@@ -677,9 +678,9 @@ impl DmarUnits {
     }
 
     /// **Every RMRR the firmware declared for `bus:dev.func` on `segment`**, each passed to `each`
-    /// once. A region names a device by an endpoint scope, or by a sub-hierarchy scope above it,
-    /// which is the same test Linux's `intel_iommu_get_resv_regions` makes
-    /// (`is_downstream_to_pci_bridge`). The kernel adds every one to the device's DMA domain,
+    /// once. A region names a device by an endpoint scope, or by a sub-hierarchy scope above it
+    /// (VT-d 8.3.1: a sub-hierarchy scope covers the bridge and every device below it). The kernel
+    /// adds every one to the device's DMA domain,
     /// because section 3.16 asks for the identity map in *the* translation the device uses, and a
     /// domain built without them would fault the firmware's own DMA the moment it was attached.
     /// Name: provisional (milestone 594).
@@ -1205,8 +1206,7 @@ mod tests {
         assert!(reserved(&u, 0, 0x14, 1).is_empty(), "another function");
     }
 
-    /// An RMRR naming a bridge as a sub-hierarchy covers the functions below it, the case Linux's
-    /// `is_downstream_to_pci_bridge` handles.
+    /// An RMRR naming a bridge as a sub-hierarchy covers the functions below it (VT-d 8.3.1).
     #[test]
     fn an_rmrr_naming_a_bridge_covers_what_is_below_it() {
         let u = DmarUnits::parse(&dmar(&[
