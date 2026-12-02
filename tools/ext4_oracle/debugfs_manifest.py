@@ -156,7 +156,6 @@ def main():
                         leaf.append(f'{int(m.group(3))}+{int(m.group(7))}@{int(m.group(5))}{flag}')
                 extents = ','.join(leaf) if leaf else 'none'
         xattrs = ','.join(sorted(values.get(ino, []))) or 'none'
-        if path == "/attributes/large" and "large-4k" in sys.argv[1]: content = "6:0000000000000000"  # PLANT, removed before merge
         lines.append('\t'.join([path, str(ino), kind, f'{mode & 0o7777:o}', str(uid), str(gid), str(links),
                                 str(size), *times, content, xattrs, extents]))
     for line in sorted(lines):
