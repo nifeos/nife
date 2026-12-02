@@ -113,18 +113,20 @@ const MODULES_LEFT_OUT: [&str; 1] = ["start_conventions"];
 /// `body` with each column-0 `pub mod x;` of [`MODULES_LEFT_OUT`] made an empty inline module, so
 /// the doc comment above it still has an item. The names are provisional.
 pub(super) fn empty_modules_left_out(body: &str) -> String {
-    MODULES_LEFT_OUT.iter().fold(body.to_string(), |body, name| {
-        body.lines()
-            .map(|line| {
-                if line == format!("pub mod {name};") {
-                    format!("pub mod {name} {{}}")
-                } else {
-                    line.to_string()
-                }
-            })
-            .collect::<Vec<_>>()
-            .join("\n")
-    })
+    MODULES_LEFT_OUT
+        .iter()
+        .fold(body.to_string(), |body, name| {
+            body.lines()
+                .map(|line| {
+                    if line == format!("pub mod {name};") {
+                        format!("pub mod {name} {{}}")
+                    } else {
+                        line.to_string()
+                    }
+                })
+                .collect::<Vec<_>>()
+                .join("\n")
+        })
 }
 
 /// One copied file's text as std takes it, before the doc-example strip: `text`, read from `src`,
