@@ -849,26 +849,32 @@ def test_code_mask(lines):
 FN_LINE_RE = re.compile(r'^\s*(?:pub(?:\([^)]*\))?\s+)?(?:(?:const|async|unsafe)\s+)*(?:extern\s+"[^"]*"\s+)?fn\s')
 # A table row is a layout statement wherever it sits; the words offset and width, a bit number or a
 # range above a function describe the function (nife#4344 also cited `bits 35:32` of a register).
-STRONG_LAYOUT_RE = re.compile(r'^\s*(//[/!]?|/?\*)\s*\|.*\|\s*$')
+# Doc comments only: a `/** */` or `/*! */` block is never skipped.
+STRONG_LAYOUT_RE = re.compile(r'^\s*///\s*\|.*\|\s*$')
 
 
 def fn_doc_lines(fd):
-    """Indexes into fd['lines'] of changed outer doc comment lines (`///`, `/** */`) directly above a
-    changed `fn` on the same side of the diff (attributes between them allowed) that is not a table row.
+    """Indexes into fd['lines'] of changed `///` doc lines directly above a changed `fn` on the same
+    side of the diff (attributes between them allowed) that are not table rows.
 
     Such a block describes the function the diff adds, changes or removes: a value it returns or a
     thing it does, not a byte of a format (nife#4344: `/// **The BAR0 offset of a doorbell**` above a
-    new method moved no byte of the handoff). A table row, a bit number or a range keeps counting.
-    The same lines on the removed side are skipped too, so a moved function pairs off."""
-    lines, found, block, side = fd['lines'], set(), [], None
-    for i, (prefix, line) in enumerate(lines):
+    new method moved no byte of the handoff). Only a table row keeps counting. Both sides are read,
+    so a function that moves or changes keeps its doc paired; the caller still compares what a
+    skipped line says before and after (`rule_format_crate_diff`)."""
+    found, block, side = set(), [], None
+    for i, (prefix, line) in enumerate(fd['lines']):
         t = line.strip()
-        if prefix in '+-' and t.startswith(('///', '/**', '*')) and not t.startswith(('//!', '*/')) \
-                and (side in (None, prefix)):
+        if prefix not in '+-':
+            block, side = [], None
+            continue
+        if t.startswith('///') and not t.startswith('////'):
+            if side not in (None, prefix):
+                block = []
             side = prefix
             if not STRONG_LAYOUT_RE.search(line):
                 block.append(i)
-        elif prefix in '+-' and t.startswith('#[') and side in (None, prefix):
+        elif t.startswith('#[') and side in (None, prefix):
             continue
         else:
             if block and prefix == side and FN_LINE_RE.match(line):
@@ -955,11 +961,14 @@ def rule_format_crate_diff(files, out, ctx):
             if prefix == '-' and not is_comment_only(line) and VERSION_OR_MAGIC_ANY_RE.match(line):
                 removed_consts.append([_const_key(line, renames, '-'), fd['path'], False,
                                        bool(VERSION_OR_MAGIC_CONST_RE.match(line)), line])
-        for prefix, line in changed_lines_outside_tests(fd, fn_doc_lines(fd)):
+        skipped_here = fn_doc_lines(fd)
+        for n, prefix, line in changed_lines_outside_tests(fd, (), True):
             if (prefix == '-' and is_comment_only(line) and is_doc_or_block_comment(line)
                     and states_layout(line)):
+                # [signature, path, taken, line, quiet]: a quiet line fires only through the
+                # changed-number check below, never on its own.
                 removed_layout.append([layout_signature(_apply_renames_to_words(line, renames)),
-                                       fd['path'], False, line])
+                                       fd['path'], False, line, n in skipped_here])
 
     def take(pool, key, path):
         # The same file first, then any other: a pair in place is the likelier reading.
@@ -985,8 +994,19 @@ def rule_format_crate_diff(files, out, ctx):
                     and states_layout(line)):
                 # A skipped line still takes its removed partner, so a layout line moved to a
                 # function's doc pairs off; it never fires on its own.
-                if not take(removed_layout, layout_signature(line), fd['path']) and n not in skipped:
-                    fired = fired or line
+                sig = layout_signature(line)
+                if not take(removed_layout, sig, fd['path']):
+                    if n not in skipped:
+                        fired = fired or line
+                    else:
+                        # The doc of a function the diff changed: quiet unless the same words
+                        # now carry other numbers (`offset 8` become `offset 12` in an accessor).
+                        for entry in removed_layout:
+                            if (entry[1] == fd['path'] and not entry[2] and entry[4]
+                                    and entry[0][1] == sig[1] and entry[0][0] != sig[0]):
+                                entry[2] = True
+                                fired = fired or line
+                                break
         if fired:
             out.append(('format-crate', fd['path'], fired.strip()))
             continue
@@ -995,7 +1015,7 @@ def rule_format_crate_diff(files, out, ctx):
             if entry[1] == fd['path'] and not entry[2] and entry[3]:
                 fired = fired or entry[4]
         for entry in removed_layout:
-            if entry[1] == fd['path'] and not entry[2]:
+            if entry[1] == fd['path'] and not entry[2] and not entry[4]:
                 fired = fired or entry[3]
         if fired:
             out.append(('format-crate', fd['path'], fired.strip()))
@@ -1915,6 +1935,52 @@ diff --git a/crates/nifefs/src/lib.rs b/crates/nifefs/src/lib.rs
  pub struct Header { len: u32, flags: u32 }
 +/// The flags sit at offset 12.
 +pub fn flags() -> u32 { 0 }
+""", None),
+
+    ("format-crate: an accessor whose doc and read both move from offset 8 to 12 fires", """\
+diff --git a/crates/nifefs/src/lib.rs b/crates/nifefs/src/lib.rs
+--- a/crates/nifefs/src/lib.rs
++++ b/crates/nifefs/src/lib.rs
+@@ -1,4 +1,4 @@
+ pub const MAGIC: [u8; 8] = *b"CRKR0002";
+-/// The length is at offset 8.
+-pub fn len(&self) -> u32 { read(self.0, 8) }
++/// The length is at offset 12.
++pub fn len(&self) -> u32 { read(self.0, 12) }
+""", 'format-crate'),
+
+    ("format-crate: an offset line moved from a removed fn's doc to a struct stays quiet", """\
+diff --git a/crates/nifefs/src/lib.rs b/crates/nifefs/src/lib.rs
+--- a/crates/nifefs/src/lib.rs
++++ b/crates/nifefs/src/lib.rs
+@@ -1,4 +1,4 @@
+ pub const MAGIC: [u8; 8] = *b"CRKR0002";
+-/// The flags sit at offset 12.
+-pub fn flags() -> u32 { 0 }
++/// The flags sit at offset 12.
+ pub struct Header { len: u32, flags: u32 }
+""", None),
+
+    ("format-crate: an inner block comment naming an offset above a new fn still fires", """\
+diff --git a/crates/nifefs/src/lib.rs b/crates/nifefs/src/lib.rs
+--- a/crates/nifefs/src/lib.rs
++++ b/crates/nifefs/src/lib.rs
+@@ -1,2 +1,6 @@
+ pub const MAGIC: [u8; 8] = *b"CRKR0002";
++/*!
++ * offset 8: length */
++fn a() -> u8 { 1 }
+""", 'format-crate'),
+
+    ("format-crate: a new doc block right after a removed doc line is still read as a fn's doc", """\
+diff --git a/crates/nifefs/src/lib.rs b/crates/nifefs/src/lib.rs
+--- a/crates/nifefs/src/lib.rs
++++ b/crates/nifefs/src/lib.rs
+@@ -1,3 +1,4 @@
+ pub const MAGIC: [u8; 8] = *b"CRKR0002";
+-/// A stale line.
++/// The offset 4 of the header.
++pub fn header() -> u8 { 4 }
 """, None),
 
     ("format-crate: a constant value change beside a prose edit (a mixed hunk) fires", """\
