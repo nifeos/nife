@@ -42,8 +42,8 @@
 #   1. Zero the boot page tables. They are NOLOAD, so nothing has zeroed them, and PML4/PDPT entries
 #      we do not write must read as not-present or the CPU walks into garbage.
 #   2. Fill them: 4 GiB identity-mapped with 2 MiB pages, the first GiB aliased at KERNEL_VA_BASE
-#      (where the image is linked), and the same 4 GiB aliased again at DIRECT_MAP_BASE (where
-#      `mmu::phys_to_virt` points). The identity half is not a convenience, it is what keeps
+#      (where the image is linked), and the same 4 GiB aliased again at a slot drawn at random from
+#      the direct-map window (where `mmu::phys_to_virt` points). The identity half is not a convenience, it is what keeps
 #      `mov cr0, eax` from being the last instruction ever fetched: paging comes on between one
 #      instruction and the next, and the next one's address is still low. The direct map is not a
 #      convenience either; see step 2e for why it has to exist before Rust runs.
@@ -161,7 +161,7 @@ _start:
     mov [edi + 511 * 8], eax
     mov dword ptr [edi + 511 * 8 + 4], 0
 
-    # --- 2e. the direct map, at PML4[273], reusing the SAME low PDPT ---
+    # --- 2e. the direct map, at a slot drawn at random, reusing the SAME low PDPT ---
     #
     # THIS IS THE ENTRY THAT MAKES `mmu::phys_to_virt` MEAN ONE THING FOR THE MACHINE'S WHOLE LIFE,
     # and it costs eight bytes because the low 4 GiB are already described by boot_pdpt_low.
@@ -169,20 +169,45 @@ _start:
     # x86_64 cannot do what the other two architectures do, which is put the kernel image and the
     # direct map at one base: `code-model: kernel` pins every kernel symbol to the top 2 GiB, so
     # KERNEL_VA_BASE is 0xffffffff80000000 and there is no room above it for a map of physical
-    # memory. The kernel image therefore keeps that base and the direct map gets its own,
-    # DIRECT_MAP_BASE = 0xffff888000000000, which decomposes as PML4[273] (see mmu/layout.rs for
-    # why that slot).
+    # memory. The image keeps PML4[511] and the direct map gets a window of its own just below it
+    # (mmu/layout.rs has the table of slots).
+    #
+    # WHERE IN THE WINDOW IS DRAWN HERE, as OpenBSD's locore0.S draws it from `pmap_direct_rand`
+    # (sys/arch/amd64/amd64/locore0.S 1.36): a random number masked to DIRECT_MAP_START_MASK picks
+    # the first slot, so an attacker who learns one kernel address has not learned where physical
+    # memory is mapped. OpenBSD's boot loader fills that byte; PVH's loader supplies nothing of the
+    # kind, so this entry draws its own. RDRAND (CPUID.01H:ECX[30]) when the processor has it, ten
+    # tries as Intel's guidance for an underflowed DRNG asks, mixed with the time-stamp counter; the
+    # counter alone otherwise, which is weak, and `_start_high` records which for the boot print.
     #
     # Establishing it HERE rather than when mmu::initialize builds the fine tables is what removes the
     # sequencing hazard the roadmap warned about: the frame allocator's bitmap, the PVH structure
     # and the ACPI tables are all read through phys_to_virt before the fine map exists, and if that
     # arithmetic changed meaning at the `mov cr3` those pointers would silently start naming
-    # somewhere else. It does not change meaning, because this entry and the fine map's direct map
-    # are the same base. See arch/x86_64/mmu.rs, which asserts the index below at compile time.
+    # somewhere else. It does not change meaning, because the fine map's direct map reads its base
+    # from the same DIRECT_MAP_BASE `_start_high` writes from this slot.
+    rdtsc                               # eax: the counter's low half, the floor of the draw
+    mov esi, eax
+    mov eax, 1
+    cpuid                               # clobbers eax, ebx, ecx, edx; ebx is parked in ebp already
+    xor edx, edx                        # edx: 1 once RDRAND has contributed
+    bt ecx, 30                          # CPUID.01H:ECX[30]: RDRAND
+    jnc 6f
+    mov ecx, 10
+4:  rdrand eax
+    jc 5f                               # CF=1: eax holds a random value
+    loop 4b
+    jmp 6f                              # ten underflows: the counter alone
+5:  xor esi, eax
+    mov edx, 1
+6:  mov dword ptr [boot_direct_map_draw_rdrand], edx
+    and esi, {DIRECT_MAP_START_MASK}
+    add esi, {DIRECT_MAP_WINDOW_FIRST_SLOT}
+    mov dword ptr [boot_direct_map_slot], esi
     mov eax, offset boot_pdpt_low
     or eax, 0x03
-    mov [edi + 273 * 8], eax
-    mov dword ptr [edi + 273 * 8 + 4], 0
+    mov [edi + esi * 8], eax
+    mov dword ptr [edi + esi * 8 + 4], 0
 
     # --- 2f. NX, checked HERE because the next step is what would fault ---
     #
@@ -363,6 +388,21 @@ _start_high:
     movabs rax, offset BOOT_CPU_ID
     mov [rax], rbx
 
+    # The direct map's base, from the slot step 2e drew, written after the .bss clear above would
+    # have erased it. boot_direct_map_slot is linked low, and the boot tables' identity map still
+    # reaches it. A kernel-half slot's address is `slot << 39` with bits 63 to 48 set.
+    movabs rax, offset boot_direct_map_slot
+    mov eax, dword ptr [rax]            # zero-extends into rax
+    shl rax, 39
+    movabs rcx, 0xffff000000000000
+    or rax, rcx
+    movabs rcx, offset DIRECT_MAP_BASE
+    mov [rcx], rax
+    movabs rax, offset boot_direct_map_draw_rdrand
+    mov eax, dword ptr [rax]
+    movabs rcx, offset DIRECT_MAP_DRAW_RDRAND
+    mov [rcx], rax
+
     # kernel_main(hvm_start_info_physical_address). The other two architectures pass a device-tree
     # pointer in this argument; x86 has no device tree, so what travels is PVH's `hvm_start_info`,
     # which is where the memory map and the ACPI RSDP address live. See arch/x86_64/machine.rs.
@@ -415,6 +455,12 @@ boot_pdpt_high:
     .space 4096
 boot_pd:
     .space 4 * 4096
+# Step 2e's draw, for `_start_high` to turn into DIRECT_MAP_BASE: the slot, and whether RDRAND
+# contributed. Here rather than in .bss because `_start_high` clears .bss before it reads them.
+boot_direct_map_slot:
+    .space 4
+boot_direct_map_draw_rdrand:
+    .space 4
 
 # ---------------------------------------------------------------------------------------------
 # The secondary-CPU entry (milestone 161's SMP item): a real-mode trampoline, linked at the fixed

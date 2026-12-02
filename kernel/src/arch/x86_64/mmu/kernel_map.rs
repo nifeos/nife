@@ -31,7 +31,18 @@ pub(crate) fn print_summary() {
             "  mmu              : fine W^X 4-level map installed (cr3 {:#x}), image {:#x}, direct map {:#x}",
             current_root(),
             KERNEL_VA_BASE,
-            DIRECT_MAP_BASE,
+            direct_map_base(),
+        );
+        // Where the direct map landed this boot, and what drew it: the counter alone is a weak
+        // draw, said aloud rather than left for a reader of boot.s to find.
+        crate::println!(
+            "                  : direct map placed at boot, one of {} starts ({})",
+            DIRECT_MAP_START_CHOICES,
+            if direct_map_draw_used_rdrand() {
+                "rdrand and the time-stamp counter"
+            } else {
+                "the time-stamp counter alone, weak: no rdrand"
+            },
         );
         // The cost, measured, and the leaf size that set it: RAM goes in the largest block the
         // machine offers and everything else in 4 KiB pages (the BUGS of

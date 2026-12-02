@@ -1,83 +1,240 @@
-//! **Where things are**: the kernel image's base, the direct map and its two translations,
-//! the thread-stack area, and the fixed physical addresses of the devices every PC has.
+//! **Where things are**: the kernel half's PML4 slots, the kernel image's base, the direct map and
+//! its two translations, the thread-stack area, and the fixed physical addresses of the devices
+//! every PC has.
 //!
-//! Cut out of `mmu.rs` unchanged by lane `maintainer/last-three-over-2000`, which left the
-//! parent an index (§282 (when a file is split, the parent becomes an index)) and under §266 (a
-//! Rust source file stays under 2,000 lines).
+//! # The kernel half, one table
+//!
+//! The kernel half is PML4 slots 256 to 511, 512 GiB each. [`KERNEL_HALF`] lists every region in
+//! it, from the top of the address space down, and the assertions under it hold the layout to four
+//! rules at build time: every region is canonical and in the kernel half, no two overlap, an
+//! unmapped guard slot separates each pair, and the image sits where the code model puts it. The
+//! shape is OpenBSD's amd64 layout (`sys/arch/amd64/include/pmap.h` 1.95 and `vmparam.h` 1.27):
+//!
+//! | Slots | Region | OpenBSD's counterpart |
+//! |---|---|---|
+//! | 511 | the kernel image, at [`KERNEL_VA_BASE`] | `L4_SLOT_KERNBASE` |
+//! | 510 | guard | |
+//! | 379 to 509 | the direct-map window: [`DIRECT_MAP_SLOTS`] slots placed at boot | `L4_SLOT_DIRECT` and `DIRECT_MAP_RESERVED_PML4_SLOTS` |
+//! | 378 | guard | |
+//! | 258 to 377 | unmapped | |
+//! | 257 | guard | |
+//! | 256 | kernel thread stacks, at [`THREAD_STACK_AREA`] | `L4_SLOT_KERN`, where `VM_MIN_KERNEL_ADDRESS` begins |
+//!
+//! # The direct map moves at boot
+//!
+//! `boot.s` picks the direct map's first slot at random from the window before paging is on, as
+//! OpenBSD's `locore0.S` does from `pmap_direct_rand`, and stores the base in [`DIRECT_MAP_BASE`]
+//! before the first Rust instruction. There are [`DIRECT_MAP_START_CHOICES`] starts, so the choice
+//! carries 7 bits. OpenBSD carries 5 (`DIRECT_MAP_START_CHOICES` 32), because its kernel half also
+//! holds the kernel's pageable memory, which grows up from slot 256 toward the window. nife's kernel
+//! half holds only the stacks besides the image and the map, so 128 starts fit, and 128 is the
+//! largest power of two whose window still fits beside one stack slot and three guards. The draw is
+//! `RDRAND` mixed with the time-stamp counter, or the counter alone on a processor without
+//! `RDRAND`, which is weak; [`direct_map_draw_used_rdrand`] says which, and the boot prints it.
+//!
+//! Cut out of `mmu.rs` by lane `maintainer/last-three-over-2000`, which left the parent an index
+//! (§282 (when a file is split, the parent becomes an index)) and under §266 (a Rust source file
+//! stays under 2,000 lines). See nifeos/record:notes/x86-port/kernel-page-tables.md.
 //!
 //! Name: provisional (lane `maintainer/last-three-over-2000`, 2026-10-12 UTC), for the module and
-//! the file.
+//! the file. Every slot constant below is provisional too (lane `bsd-x86-64-kernel-layout`,
+//! milestone 161 (the `x86_64` kernel port)).
+
+use core::sync::atomic::{AtomicU64, Ordering};
+
+/// The bytes one PML4 slot maps: 512 GiB.
+const PML4_SLOT_BYTES: u64 = 1 << 39;
+
+/// The first slot of the kernel half: the one whose addresses have bit 47 set.
+const KERNEL_HALF_FIRST_SLOT: u64 = 256;
+
+/// The canonical virtual address of PML4 slot `slot`'s first byte. A kernel-half slot has bit 47
+/// set, so bits 63 to 48 are its sign extension, all ones.
+const fn slot_address(slot: u64) -> u64 {
+    let address = slot * PML4_SLOT_BYTES;
+    if slot >= KERNEL_HALF_FIRST_SLOT {
+        address | 0xffff_0000_0000_0000
+    } else {
+        address
+    }
+}
 
 /// The base of the kernel **image**'s virtual addresses.
 ///
-/// **Fixed at 0xffffffff80000000 by the target's code model**, not chosen for taste: see the module
-/// header and link-x86_64.ld. It decomposes as PML4[511], PDPT[510], PD[0], which is why `boot.s`
-/// can alias the first gigabyte into the high half with a single PDPT entry.
+/// **Fixed at 0xffffffff80000000 by the target's code model**, not chosen for taste: see
+/// link-x86_64.ld. It decomposes as PML4[511], PDPT[510], PD[0], which is why `boot.s` can alias
+/// the first gigabyte into the high half with a single PDPT entry.
 ///
-/// This is deliberately **not** where physical memory is mapped; see [`DIRECT_MAP_BASE`].
+/// This is deliberately **not** where physical memory is mapped; see [`direct_map_base`].
 pub const KERNEL_VA_BASE: u64 = 0xffff_ffff_8000_0000;
+
+/// The image's slot: the top one, where OpenBSD puts its own (`L4_SLOT_KERNBASE`).
+const KERNEL_IMAGE_SLOT: u64 = 511;
+
+/// **How many PML4 slots the direct map spans: 4, which is 2 TiB, OpenBSD's
+/// `DIRECT_MAP_PML4_SLOTS`.**
+///
+/// The map covers physical 0 up to [`DIRECT_MAP_BYTES`], so it bounds the RAM nife can use and the
+/// highest device register it can reach. 2 TiB is a thousand times the suite's machines and over a
+/// hundred times xenon's 16.7 GiB, and RAM above it is clipped, as OpenBSD clips it
+/// (`machdep.c`'s `max_dm_size`), rather than mapped. A slot more would cost the window one start,
+/// and with it the power of two the draw needs.
+///
+/// Name: provisional (lane `bsd-x86-64-kernel-layout`).
+pub(crate) const DIRECT_MAP_SLOTS: u64 = 4;
+
+/// The bytes the direct map covers, physical 0 up to this.
+pub(crate) const DIRECT_MAP_BYTES: u64 = DIRECT_MAP_SLOTS * PML4_SLOT_BYTES;
+
+/// **How many first slots `boot.s` chooses among: 128, 7 bits of placement.** A power of two, so
+/// the draw is a mask, as OpenBSD's `DIRECT_MAP_START_MASK` is.
+///
+/// Name: provisional (lane `bsd-x86-64-kernel-layout`).
+pub(crate) const DIRECT_MAP_START_CHOICES: u64 = 128;
+
+/// The mask `boot.s` applies to its random draw.
+pub(crate) const DIRECT_MAP_START_MASK: u64 = DIRECT_MAP_START_CHOICES - 1;
+
+/// The window the direct map is placed in: room for the map at every start, which is OpenBSD's
+/// `DIRECT_MAP_RESERVED_PML4_SLOTS`.
+const DIRECT_MAP_WINDOW_SLOTS: u64 = DIRECT_MAP_SLOTS + DIRECT_MAP_START_CHOICES - 1;
+
+/// The window's first slot, derived from the top: below the image, one guard slot, then the window.
+///
+/// Name: provisional (lane `bsd-x86-64-kernel-layout`).
+pub(crate) const DIRECT_MAP_WINDOW_FIRST_SLOT: u64 =
+    KERNEL_IMAGE_SLOT - 1 - DIRECT_MAP_WINDOW_SLOTS;
+
+/// **Where kernel thread stacks live, virtually** (`thread.rs`'s `STACK_AREA`): PML4[256], the
+/// first slot of the kernel half, where OpenBSD's kernel area begins (`L4_SLOT_KERN`,
+/// `VM_MIN_KERNEL_ADDRESS`).
+///
+/// The other architectures' expression, `KERNEL_VA_BASE | 0x10_0000_0000`, is the identity here,
+/// because this `KERNEL_VA_BASE` already has those bits set, and would put every stack over
+/// `.text`.
+///
+/// Name: provisional (milestone 161, roadmap item 4).
+pub const THREAD_STACK_AREA: u64 = slot_address(THREAD_STACK_SLOT);
+
+/// The stack area's slot.
+const THREAD_STACK_SLOT: u64 = KERNEL_HALF_FIRST_SLOT;
+
+/// One region of the kernel half: `slots` PML4 slots from `first`.
+struct Region {
+    first: u64,
+    slots: u64,
+}
+
+/// **Every region of the kernel half, from the top of the address space down.** A slot no region
+/// names is unmapped. The assertions below read this table, so a region added anywhere else is a
+/// region no assertion checks.
+const KERNEL_HALF: [Region; 3] = [
+    // The kernel image.
+    Region {
+        first: KERNEL_IMAGE_SLOT,
+        slots: 1,
+    },
+    // The direct-map window.
+    Region {
+        first: DIRECT_MAP_WINDOW_FIRST_SLOT,
+        slots: DIRECT_MAP_WINDOW_SLOTS,
+    },
+    // The thread stacks.
+    Region {
+        first: THREAD_STACK_SLOT,
+        slots: 1,
+    },
+];
+
+const _: () = {
+    let mut i = 0;
+    while i < KERNEL_HALF.len() {
+        let r = &KERNEL_HALF[i];
+        assert!(r.slots > 0, "a region of no slots");
+        assert!(
+            r.first >= KERNEL_HALF_FIRST_SLOT && r.first + r.slots <= 512,
+            "every region lies in the kernel half, slots 256 to 511"
+        );
+        assert!(
+            slot_address(r.first) >> 47 == 0x1_ffff,
+            "every region is canonically high, or every address in it faults"
+        );
+        if i > 0 {
+            let above = &KERNEL_HALF[i - 1];
+            assert!(
+                r.first + r.slots < above.first,
+                "the table runs top down, no two regions overlap, and a guard slot separates each pair"
+            );
+        }
+        i += 1;
+    }
+    assert!(
+        (KERNEL_VA_BASE >> 39) & 0x1ff == KERNEL_HALF[0].first,
+        "the image's slot is the one the code model fixes"
+    );
+    assert!(
+        DIRECT_MAP_START_CHOICES.is_power_of_two(),
+        "boot.s draws the start with a mask, which needs a power of two"
+    );
+    assert!(
+        crate::sched::MAXIMUM_THREADS as u64 * crate::thread::STACK_SLOT_SPAN <= PML4_SLOT_BYTES,
+        "every thread's stack fits the one stack slot, so none reaches the guard above it"
+    );
+};
 
 /// **The base of the direct map: where physical address `pa` is readable as `pa + this`.**
 ///
-/// `0xffff888000000000`, PML4[273]. It must be canonically high, clear of PML4[511] where the
-/// image lives and of the low half ring 3 gets, with room above it for all of physical memory (it
-/// has 64 TiB, slots 273 to 400). Any slot that meets those three rules would do; OpenBSD's amd64
-/// layout (`sys/arch/amd64/include/pmap.h` 1.95) puts its direct map in the slots just below the
-/// image instead (`L4_SLOT_DIRECT`), and keeps the image at PML4[511] as this kernel does.
-/// `boot.s` installs its PML4 entry before any Rust runs, so the arithmetic below is valid from
-/// the first instruction. See nifeos/record:notes/x86-port/kernel-page-tables.md.
+/// Written once, by `boot.s`'s `_start_high`, before the first Rust instruction, from the slot the
+/// 32-bit entry drew (see the module header). It is a slot boundary in the window, and never
+/// changes after. `#[unsafe(no_mangle)]` because the assembly writes it by name.
 ///
-/// Name: provisional (milestone 161 (the `x86_64` kernel port)): calef names the constants, and
-/// this one was minted by a lane. The tree's analogous name is [`KERNEL_VA_BASE`], which is why
-/// this is `_BASE` too.
-pub const DIRECT_MAP_BASE: u64 = 0xffff_8880_0000_0000;
+/// Name: provisional (milestone 161 (the `x86_64` kernel port)). The tree's analogous name is
+/// [`KERNEL_VA_BASE`], which is why this is `_BASE` too.
+#[unsafe(no_mangle)]
+static DIRECT_MAP_BASE: AtomicU64 = AtomicU64::new(0);
 
-/// **Where kernel thread stacks live, virtually** (`thread.rs`'s `STACK_AREA`): PML4[402], which
-/// is nothing else's (the image is PML4[511] and the direct map PML4[273]).
+/// Whether `boot.s`'s draw for the direct map's start included `RDRAND`: 1 if it did, 0 if the
+/// processor lacks it or it failed ten times, which leaves the time-stamp counter alone. Written by
+/// `_start_high` next to [`DIRECT_MAP_BASE`].
 ///
-/// `0xffff_c900_0000_0000` is the second slot past the direct map's 64 TiB, so slot 401 stays
-/// empty between them and no stack sits inside the direct map's span. The other architectures'
-/// expression, `KERNEL_VA_BASE | 0x10_0000_0000`, is the identity here, because this
-/// `KERNEL_VA_BASE` already has those bits set, and would put every stack over `.text`. See
-/// nifeos/record:notes/x86-port/kernel-page-tables.md.
+/// Name: provisional (lane `bsd-x86-64-kernel-layout`).
+#[unsafe(no_mangle)]
+static DIRECT_MAP_DRAW_RDRAND: AtomicU64 = AtomicU64::new(0);
+
+/// Whether the direct map's placement this boot drew on `RDRAND`, rather than the time-stamp
+/// counter alone.
+pub(crate) fn direct_map_draw_used_rdrand() -> bool {
+    DIRECT_MAP_DRAW_RDRAND.load(Ordering::Relaxed) != 0
+}
+
+/// The direct map's base this boot: one relaxed load of a word nothing writes after boot, which
+/// compiles to a plain `mov`.
 ///
-/// Name: provisional (milestone 161, roadmap item 4).
-pub const THREAD_STACK_AREA: u64 = 0xffff_c900_0000_0000;
+/// Name: provisional (lane `bsd-x86-64-kernel-layout`).
+#[inline(always)]
+pub fn direct_map_base() -> u64 {
+    DIRECT_MAP_BASE.load(Ordering::Relaxed)
+}
 
-/// The top-level (PML4) index the direct map occupies, **duplicated in `boot.s`** because a 32-bit
-/// assembler cannot compute it from the constant above. This is the gate that keeps the two in
-/// agreement: change [`DIRECT_MAP_BASE`] without changing `boot.s` and the kernel does not build.
-const DIRECT_MAP_PML4_INDEX: u64 = 273;
-
-/// The PML4 slots the direct map spans: 64 TiB at 512 GiB a slot.
-const DIRECT_MAP_SLOTS: u64 = (64 << 40) >> 39;
-
-const _: () = {
-    assert!(
-        DIRECT_MAP_BASE >> 47 == 0x1_ffff,
-        "the direct map base must be canonically high, or every address in it faults"
-    );
-    assert!(
-        (DIRECT_MAP_BASE >> 39) & 0x1ff == DIRECT_MAP_PML4_INDEX,
-        "boot.s writes PML4[273]: change both or neither"
-    );
-    assert!(
-        (KERNEL_VA_BASE >> 39) & 0x1ff != DIRECT_MAP_PML4_INDEX,
-        "the image and the direct map must not share a PML4 entry"
-    );
-    assert!(
-        (THREAD_STACK_AREA >> 39) & 0x1ff == DIRECT_MAP_PML4_INDEX + DIRECT_MAP_SLOTS + 1,
-        "the stack area is the second slot past the direct map's 64 TiB, one empty slot between"
-    );
-};
+/// The window's bounds as `(first byte, one past the last)`, for the test that the drawn base lies
+/// inside it.
+#[cfg_attr(not(any(test, feature = "system_tests")), allow(dead_code))]
+pub(crate) const fn direct_map_window() -> (u64, u64) {
+    (
+        slot_address(DIRECT_MAP_WINDOW_FIRST_SLOT),
+        slot_address(DIRECT_MAP_WINDOW_FIRST_SLOT + DIRECT_MAP_WINDOW_SLOTS),
+    )
+}
 
 /// The kernel's view of physical address `pa`: its address in the direct map.
 ///
 /// **Not for the kernel image's own frames.** The direct map skips them on purpose (a second,
 /// writable alias of `.text` would undo W^X; `claims::direct_map_claims` step 1), so the result for
-/// an image frame is unmapped and a read through it faults.
-pub const fn phys_to_virt(pa: u64) -> u64 {
-    pa + DIRECT_MAP_BASE
+/// an image frame is unmapped and a read through it faults. Nor for `pa` at or above
+/// [`DIRECT_MAP_BYTES`], which the map does not reach.
+#[inline(always)]
+pub fn phys_to_virt(pa: u64) -> u64 {
+    pa + direct_map_base()
 }
 
 /// The physical address behind kernel virtual address `va`.
@@ -88,13 +245,13 @@ pub const fn phys_to_virt(pa: u64) -> u64 {
 /// `memory::image_start` hands this a linker symbol, and `sched`/`kmem` hand it pointers that came
 /// out of [`phys_to_virt`].
 ///
-/// It is the exact inverse of [`phys_to_virt`] over the direct map, now for **all** of physical
-/// memory rather than the low 2 GiB the single-base arithmetic could reach.
-pub const fn virt_to_phys(va: u64) -> u64 {
+/// It is the exact inverse of [`phys_to_virt`] over the direct map.
+#[inline(always)]
+pub fn virt_to_phys(va: u64) -> u64 {
     if va >= KERNEL_VA_BASE {
         va - KERNEL_VA_BASE
     } else {
-        va - DIRECT_MAP_BASE
+        va - direct_map_base()
     }
 }
 
@@ -138,4 +295,49 @@ pub(crate) const PCI_ECAM_BUSES: u16 = 1;
 /// A page table at physical address `pa`, reached through the direct map.
 pub fn phys_to_ptr(pa: u64) -> *mut page_tables::PageTable {
     phys_to_virt(pa) as *mut page_tables::PageTable
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    /// The base `boot.s` drew is a slot boundary inside the window, with the whole map inside it
+    /// too, and the two translations invert each other through it.
+    #[test_case]
+    fn the_direct_map_lies_on_a_slot_in_its_window() {
+        let base = direct_map_base();
+        let (window_start, window_end) = direct_map_window();
+        assert_eq!(
+            base % PML4_SLOT_BYTES,
+            0,
+            "the base is not a slot boundary: {base:#x}"
+        );
+        assert!(
+            base >= window_start,
+            "the base {base:#x} is below the window"
+        );
+        assert!(
+            base + DIRECT_MAP_BYTES <= window_end,
+            "the map from {base:#x} runs past the window's end {window_end:#x}"
+        );
+        assert_eq!(phys_to_virt(0x1000), base + 0x1000);
+        assert_eq!(virt_to_phys(phys_to_virt(0x1000)), 0x1000);
+        assert_eq!(virt_to_phys(KERNEL_VA_BASE + 0x1000), 0x1000);
+    }
+
+    /// The table in the module header, as numbers: the window is slots 379 to 509, the stacks are
+    /// slot 256.
+    #[test_case]
+    fn the_slot_table_is_the_one_the_header_draws() {
+        assert_eq!(DIRECT_MAP_WINDOW_FIRST_SLOT, 379);
+        assert_eq!(
+            DIRECT_MAP_WINDOW_FIRST_SLOT + DIRECT_MAP_WINDOW_SLOTS - 1,
+            509
+        );
+        assert_eq!(THREAD_STACK_AREA, 0xffff_8000_0000_0000);
+        assert_eq!(
+            direct_map_window(),
+            (0xffff_bd80_0000_0000, 0xffff_ff00_0000_0000)
+        );
+    }
 }

@@ -20,7 +20,7 @@ pub type ThreadId = u64;
 pub(crate) const STACK_PAGES: usize = 6;
 
 /// Where kernel thread stacks live, virtually: the architecture's answer, because the address is
-/// the architecture's (rule 1). It must be far above the direct map, so a stack address never
+/// the architecture's (rule 1). It must lie outside the direct map, so a stack address never
 /// collides with the virtual name of a physical page. See each `arch::mmu::THREAD_STACK_AREA`.
 const STACK_AREA: u64 = mmu::THREAD_STACK_AREA;
 
