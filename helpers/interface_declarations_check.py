@@ -82,10 +82,11 @@ TABLE = 'design/roadmap/0956-the-linked-interfaces-carry-checkable-versions.md'
 # owed an `INTERFACE_ID` and a version. A crate leaves this table in the change that gives it both.
 OWED = {}
 
-# Interfaces folded into a module of `moho_abi` (ruling 03b of milestone 1129, 2026-12-01 UTC), each
-# mapped to the crate it left. A fold keeps the crate's id, so while the old crate is still built,
-# or the table's row still names it, the module and the crate share one number and either name
-# matches the row. An entry leaves once nife no longer builds the crate and the row names the module.
+# Interfaces folded into a module of `moho_abi` (ruling 03b of milestone 1129, the combine review:
+# each crate's interface against the best in its space; 2026-12-01 UTC), each mapped to the crate it
+# left. A fold keeps the crate's id, so while the old crate is still built, or the table's row still
+# names it, the module and the crate share one number and either name matches the row. An entry
+# leaves once nife no longer builds the crate and the row names the module.
 FOLDED = {
     'moho_abi::block_roster': 'block_roster_contract',
     'moho_abi::program_argument': 'program_argument_contract',
