@@ -38,7 +38,7 @@
 //! - **A hub that goes silent after resetting a port** can leave that port's device at address 0,
 //!   since no hub is left to ask to disable it. A device enumerated next could share the address.
 //! - **Hub power is not budgeted.** A bus-powered hub's ports are powered whatever they draw.
-//! - **No key repeat, no lock keys, no LEDs** (`partsfoundry/universal_serial_bus_host`'s BUGS): holding a key types it once.
+//! - **No key repeat, no LEDs, no lock key but Caps Lock** (`partsfoundry/universal_serial_bus_host`'s BUGS): holding a key types it once.
 //! - **Bring-up polls the event ring**, with bounds from the specification (nifeos/record:notes/usb.md).
 //!   A wait that reaches its bound fails the step it was in; it never hangs.
 //! - **A key pressed while a hub's ports are brought up is typed when that ends.** The driver takes
