@@ -5,7 +5,6 @@ boot_ladder
 byte_glob
 byte_sink_contract
 capability_table
-clock_contract
 counter_frequency_contract
 crate-workflows
 crate-workflows-test
