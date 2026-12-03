@@ -288,7 +288,7 @@ opt-level = 2
 [profile.dev.package.network_time_protocol]
 opt-level = 2
 
-# Same reason again (milestone 57). `globally_unique_id_partition_table`'s mutation tests
+# Same reason again (milestone 57 (partitioning and formatting a real drive)). `globally_unique_id_partition_table`'s mutation tests
 # are exhaustive rather than sampled: every byte position in a real header block and a real entry
 # array, crossed with every value that byte could have held, must be rejected. That is 460,000 table
 # validations, each recomputing a CRC-32, and unoptimised it is a minute of nothing for a crate that
