@@ -126,7 +126,16 @@ fn timing(controller: u64, address: u8) -> Option<designware_inter_integrated_ci
     let word = |physical: u64| unsafe {
         core::ptr::read_volatile(crate::arch::mmu::phys_to_virt(physical) as *const u32)
     };
-    let clock = |clock| SYSTEM.clock_physical_address(&sys, clock).map(word);
+    let clock = |clock| {
+        let address = SYSTEM.clock_physical_address(&sys, clock);
+        if address.is_none() {
+            println!(
+                "{MARKER} JH7110: no PMIC route: the tree's SYS window {sys:?} does not hold \
+                 {clock:?}'s word, so `reboot` asks the firmware alone"
+            );
+        }
+        address.map(word)
+    };
     let syscon = |offset: u64| word(SYSTEM_CONTROLLER_BASE_PHYSICAL_ADDRESS + offset);
     let words = InterIntegratedCircuitClockWords {
         bus_root: clock(SYSTEM_CLOCK_BUS_ROOT)?,

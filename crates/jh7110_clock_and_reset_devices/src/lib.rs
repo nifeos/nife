@@ -263,7 +263,8 @@ pub struct Counts {
 /// Name: provisional.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum RateRefusal {
-    /// The device has no rated clock, or the server holds no syscon to compute one from.
+    /// The device has no rated clock, the server holds no syscon to compute one from, or
+    /// a clock of the rate chain is outside its domain.
     NoRatedClock,
     /// Even the largest divider runs the clock faster than asked.
     NoRateAtOrBelow,

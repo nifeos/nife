@@ -23,7 +23,7 @@ const MAXIMUM_BUS_STEPS: usize = 4;
 /// **Find the STG clock and reset window in `tree`**, where the TRNG's clocks and reset live.
 ///
 /// Never fails to produce an address: a tree that names no controller gets the constant both
-/// published trees agree on, with `from_tree()` false. The caller must not store through that
+/// published trees agree on, with `is_from_tree()` false. The caller must not store through that
 /// answer on a machine the tree does not name as a JH7110.
 ///
 /// # Errors
@@ -141,7 +141,7 @@ pub struct PowerManagementChipBus {
     /// **True when the plan is the tree's own `clocks` and `resets` of the PMIC's parent bus**,
     /// false when it is the constant I2C5 plan
     /// ([`jh7110_clock_and_reset::POWER_MANAGEMENT_CHIP_BUS_BRING_UP`]). The field a caller's log
-    /// must carry, for [`WindowLocation::from_tree`]'s reason.
+    /// must carry, for [`WindowLocation::is_from_tree`]'s reason.
     pub from_tree: bool,
     /// Which PMIC `compatible` was found, or `None` when the tree names no known PMIC.
     pub power_management_chip: Option<&'static [u8]>,
