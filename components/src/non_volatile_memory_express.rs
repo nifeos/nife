@@ -23,12 +23,31 @@ mod admin;
 mod data_plane;
 
 use driver_process_contract::non_volatile_memory_express::{ADMINISTRATION_ROLE, DATA_PLANE_ROLE};
+use non_volatile_memory_express::{IoQueueId, PageSize};
+use user_mode_runtime::mapped_window::PAGE_BYTES;
 
 // Index exception (2026-11-10): the queue, the namespace, the poll bound and the barrier are the
 // four facts both roles drive the controller by, so they sit where both children read them.
 /// The one I/O queue pair the admin process creates. Ringing any other queue's doorbell
-/// would be ringing a queue that does not exist.
-const IO_QID: u16 = 1;
+/// would be ringing a queue that does not exist. `IoQueueId::new` refuses only 0, the admin pair,
+/// so the refusal arm is a build error, never a run-time one.
+const IO_QID: IoQueueId = match IoQueueId::new(1) {
+    Ok(queue) => queue,
+    Err(_) => panic!("queue 1 is an I/O queue"),
+};
+
+// Index exception (2026-12-02): the memory page size is the fifth such fact; the admin process
+// enables the controller with it and the data plane builds every transfer's pointers in it.
+/// **The memory page size the controller is enabled with**, which every transfer's pointers use:
+/// this process's own page, so a transfer window page is one controller page. `PageSize::new`
+/// accepts the powers of two from 4 KiB to 128 MiB, so the refusal arm is a build error, never a
+/// run-time one.
+///
+/// Name: provisional, minted 2026-12-02 (UTC) by lane/pin-nvme-pre-6.
+const MEMORY_PAGE_SIZE: PageSize = match PageSize::new(PAGE_BYTES) {
+    Ok(page_size) => page_size,
+    Err(_) => panic!("this process's page is a page size the controller can be enabled with"),
+};
 
 /// The one namespace QEMU's `-device nvme,drive=` carries; the admin process identifies it.
 const NSID: u32 = 1;

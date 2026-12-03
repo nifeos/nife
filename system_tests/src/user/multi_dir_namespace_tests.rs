@@ -32,7 +32,7 @@ fn two_dir_witness() -> Option<u64> {
             b: (file_system_fixture::tree::OTHER, TWO_TREE_RIGHTS),
             role: 10, // ROLE_TWO_DIR
             arg: 0,
-            // In a debug build the chain through `two_dir` and `TwoRoots::resolve_absolute` is
+            // In a debug build the chain through `two_dir` and its `resolve_labeled` is
             // about 5 KiB, because each resolved path is a 512-byte `DirectoryPath` held by value.
             // The one mapped page faults; three leave about 7 KiB.
             stack_pages: 2,
@@ -77,7 +77,7 @@ fn a_process_holding_two_directory_capabilities_reaches_both_and_crosses_neither
         leaked, 0,
         "the two-directory witness reported an escape it must not have (verdict {v:#x}): a set \
          bit above OPENED_A|OPENED_B means it crossed from one grant into the other, or that \
-         TwoRoots::resolve let `/a/../b` through",
+         the witness's label resolution let `/a/../b` through",
     );
     assert_eq!(
         v, want,
@@ -112,7 +112,7 @@ fn two_tree_shell() -> Option<u64> {
             a: (file_system_fixture::tree::SUB, rights),
             b: (file_system_fixture::tree::OTHER, rights),
             role: ROLE_TWO_TREES,
-            arg: file_system_contract::grant::specification(0, rights),
+            arg: file_system_contract::start_conventions::grant::specification(0, rights),
             // **Eleven.** This script plans an `rm`, and in a debug build the deepest chain
             // from `_start` through `two_tree_rm` and the planner (`plan_against_with_streams`,
             // `plan_input_operand`, `designate`) is about 43.8 KiB, the sum of each frame's

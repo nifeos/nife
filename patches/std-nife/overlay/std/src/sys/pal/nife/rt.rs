@@ -277,11 +277,15 @@ pub fn cntfrq() -> u64 {
         // SAFETY: every path that builds a process on these architectures maps a page (real, or
         // zeroed when the rate was never learned) read-only at `PAGE_VIRTUAL_ADDRESS` before it runs.
         let page = unsafe {
-            super::counterfreqproto::CounterFrequencyPage::new(super::counterfreqproto::PAGE_VIRTUAL_ADDRESS)
+            super::counterfreqproto::CounterFrequencyPage::new(
+                super::counterfreqproto::PAGE_VIRTUAL_ADDRESS as *const _,
+            )
         };
-        page.hertz().expect(
-            "the counter frequency is unknown: this process's timebase page is zeroed or \
-             unrecognized",
-        )
+        page.hertz()
+            .expect(
+                "the counter frequency is unknown: this process's timebase page is zeroed, \
+                 unrecognized or outside the plausible band",
+            )
+            .get()
     }
 }

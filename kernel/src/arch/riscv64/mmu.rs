@@ -221,7 +221,7 @@ pub(crate) const PCI_ECAM_BUSES: u16 = 1;
 pub(crate) const PCI_BAR_MAPPED: u64 = 0x20_0000;
 
 /// The PLIC input for INTx line A on `virt`'s root complex; B, C and D follow, by the standard
-/// swizzle in `pci_configuration_space::intx_interrupt_number`.
+/// swizzle in `machine_discovery::pci_host_bridge::intx_interrupt_number`.
 #[doc(alias = "irq")]
 pub(crate) const PCI_INTERRUPT_NUMBER_BASE: u32 = 32;
 
@@ -426,6 +426,30 @@ where
     map_range(m, data_start(), bss_end(), Flags::kernel_data())
 }
 
+/// Map every hart's supervisor interrupt file, device-typed though the kernel never writes there,
+/// and the APLIC domain it programs. Maps nothing without an AIA.
+fn map_advanced_interrupt_architecture<A, P>(m: &mut Mapper<A, P, Format>) -> Result<(), MapError>
+where
+    A: FnMut() -> Option<u64>,
+    P: Fn(u64) -> *mut PageTable,
+{
+    let Some(aia) = memory::advanced_interrupt_architecture() else {
+        return Ok(());
+    };
+    let files = aia.interrupt_files.region;
+    direct_map(
+        m,
+        files.start,
+        files.start + files.size_bytes,
+        Flags::device(),
+    )?;
+    if let Some(aplic) = aia.platform_controller {
+        let r = aplic.region;
+        direct_map(m, r.start, r.start + r.size_bytes, Flags::device())?;
+    }
+    Ok(())
+}
+
 /// Build every mapping the kernel needs in `m`: the direct map of RAM, the W^X kernel sections, the
 /// stacks, and the devices the device tree names. See nifeos/record:notes/riscv-port/memory.md.
 fn map_everything<A, P>(m: &mut Mapper<A, P, Format>) -> Result<(), MapError>
@@ -467,6 +491,9 @@ where
     if let Some((start, size)) = memory::plic_region() {
         direct_map(m, start, start + size, Flags::device())?;
     }
+
+    // 6a. The AIA, where the device tree names one.
+    map_advanced_interrupt_architecture(m)?;
 
     // 6b. The JH7110's STG clock and reset generator, which ungates the TRNG.
     if let Some(crg) = memory::jh7110_clock_and_reset() {

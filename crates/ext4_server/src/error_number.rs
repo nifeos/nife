@@ -31,7 +31,7 @@ pub const NO_SUCH_DEVICE: ErrorNumber = 6;
 ///
 /// Name: provisional, minted 2026-11-26 (UTC) by milestone/190-ext4-server-read-only.
 #[doc(alias = "EBADF")]
-pub const BAD_HANDLE: ErrorNumber = file_system_contract::verb::file_grant::EBADF;
+pub const BAD_HANDLE: ErrorNumber = file_system_contract::start_conventions::file_grant::EBADF;
 /// `EEXIST`: the name is already there. Create is create, not create-or-open. The contract carries
 /// no constant for it.
 ///

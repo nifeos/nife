@@ -5,9 +5,10 @@
 //! endpoint, slot 4 of the std slot convention in `pal/nife/rt.rs`), and `File::open("foo")` means
 //! *"foo, under the directory I was granted"*. A `..` anywhere is refused here, before the wire,
 //! with [`io::ErrorKind::InvalidFilename`]; a leading `/` is the granted directory itself
-//! (`walk::count_names`). A nested path is a chain of `OPENDIR` descents (milestone 122). A program
-//! granted no directory capability gets `Unsupported` from everything, as `std::net` does when the
-//! `Stack` endpoint is absent.
+//! (`walk::count_names`). A nested path is one request the server walks (milestone 606) or a chain of
+//! `OPENDIR` descents (milestone 122; `walk::walk` says when). A program granted no directory
+//! capability gets `Unsupported` from everything, as `std::net` does when the `Stack` endpoint is
+//! absent.
 
 //! # What binds
 //!

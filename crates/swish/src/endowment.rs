@@ -33,7 +33,7 @@ pub fn write_holdings(
     out(b"           the first ");
     write_num(HEAP_MAXIMUM_BYTES / 1024, out);
     out(b" KiB of them, and their page tables, are the shell's own heap\n");
-    match (&holdings.mounted, holdings.directory) {
+    match (holdings.mounted(), holdings.holds_directory()) {
         (Some(sd), _) => {
             // Two rows, one tree: which tree serves a path is otherwise kept out of sight (calef,
             // 2026-09-26), and this table is the one place that says it.
@@ -57,11 +57,11 @@ pub fn write_holdings(
     // `bind`'s rows are additive, a further section; a one-grant shell gets its `namespace:`
     // header here so a bound row is never printed without one (milestone 154 (a process that
     // holds two directory capabilities)).
-    if holdings.binds.iter().next().is_some() {
-        if holdings.mounted.is_none() {
+    if holdings.binds().iter().next().is_some() {
+        if holdings.mounted().is_none() {
             out(b"    namespace: names bound beside the one root ('bind', milestone 47)\n");
         }
-        for entry in holdings.binds.iter() {
+        for entry in holdings.binds().iter() {
             write_bind_row(entry, out);
         }
     }

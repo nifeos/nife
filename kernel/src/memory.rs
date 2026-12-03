@@ -156,6 +156,16 @@ fn record_interrupt_controllers(dtb: &device_tree_blob::DeviceTreeBlob<'_>) {
             *PLIC_REGION.lock() = Some((plic[0].start, plic[0].size_bytes));
         }
     }
+
+    // The RISC-V AIA's supervisor-level interrupt files and APLIC (milestone 1065 (MSI replaces
+    // the interrupt lines on aarch64 and riscv64)), found by binding and told apart from the machine-level pair by
+    // what they raise (`machine_discovery::advanced_interrupt_architecture`). A tree the parser refuses is a machine this
+    // kernel cannot take interrupts on, so the refusal is fatal and named.
+    #[cfg(target_arch = "riscv64")]
+    match machine_discovery::advanced_interrupt_architecture::discover(dtb) {
+        Ok(found) => *ADVANCED_INTERRUPT_ARCHITECTURE.lock() = found,
+        Err(refusal) => panic!("cannot read the device tree's AIA: {refusal:?}"),
+    }
 }
 
 /// Record where the tree puts the devices the kernel drives or maps later: the JH7110's
@@ -186,15 +196,31 @@ fn record_devices(dtb: &device_tree_blob::DeviceTreeBlob<'_>) {
         }
     }
 
+    // The GICv3 ITS (nifeos/record:design/roadmap/1068, step 4), a child of the GIC's node on a
+    // `virt` started with `gic-version=3` under TCG. Absent (GICv2, or QEMU under HVF, which gives
+    // a GICv2m instead), no LPIs exist and every device keeps its wired line.
+    #[cfg(target_arch = "aarch64")]
+    {
+        let mut its = [Region::new(0, 0); 1];
+        if let Ok(n) = dtb.node_register_regions_compatible(b"arm,gic-v3-its", &mut its)
+            && n >= 1
+        {
+            *INTERRUPT_TRANSLATION_SERVICE_REGION.lock() = Some((its[0].start, its[0].size_bytes));
+        }
+    }
+
     // The RTC, by `compatible`: no node-name prefix finds both `virt` boards' (`pl031@9010000`,
     // `rtc@101000`). None means the clock service says it does not know the time.
     {
         let mut rtc = [Region::new(0, 0); 1];
         for (compat, kind) in [
-            (&b"arm,pl031"[..], clock_contract::real_time_clock::PL031),
+            (
+                &b"arm,pl031"[..],
+                driver_process_contract::clock::real_time_clock::PL031,
+            ),
             (
                 &b"google,goldfish-rtc"[..],
-                clock_contract::real_time_clock::GOLDFISH,
+                driver_process_contract::clock::real_time_clock::GOLDFISH,
             ),
         ] {
             if let Ok(n) = dtb.node_register_regions_compatible(compat, &mut rtc)
@@ -216,15 +242,16 @@ fn record_devices(dtb: &device_tree_blob::DeviceTreeBlob<'_>) {
     }
 
     // The PCIe host bridge, by the generic-ECAM binding: `reg` is the config window and the 32-bit
-    // non-prefetchable `ranges` entry the BAR window (`pci_configuration_space::memory_window_32_bit`). It must come from the
-    // tree: QEMU's BAR window is DRAM on the JH7110, which has no such node.
+    // non-prefetchable `ranges` entry the BAR window
+    // (`machine_discovery::pci_host_bridge::memory_window_32_bit`). It must come from the tree:
+    // QEMU's BAR window is DRAM on the JH7110, which has no such node.
     {
         let mut ecam = [Region::new(0, 0); 1];
         if let Ok(n) = dtb.node_register_regions_compatible(b"pci-host-ecam-generic", &mut ecam)
             && n >= 1
             && let Ok(Some(ranges)) =
                 dtb.node_property_compatible(b"pci-host-ecam-generic", b"ranges")
-            && let Some(mem32) = ::pci_configuration_space::memory_window_32_bit(ranges)
+            && let Some(mem32) = machine_discovery::pci_host_bridge::memory_window_32_bit(ranges)
         {
             *PCI_REGIONS.lock() = Some(((ecam[0].start, ecam[0].size_bytes), mem32));
         }
@@ -523,6 +550,27 @@ pub(crate) fn alloc_contiguous(count: usize) -> Option<PageFrame> {
     run
 }
 
+/// **`count` contiguous frames starting on a multiple of `align_frames` frames, zeroed.** For a
+/// table a device takes by a register field that drops the low address bits: the GICv3
+/// redistributor's LPI pending table is one, 64 KiB aligned.
+///
+/// Name: provisional, minted 2026-12-01 (UTC) by milestone/1068-gicv3-its.
+#[cfg(target_arch = "aarch64")]
+pub(crate) fn alloc_contiguous_aligned_zeroed(
+    count: usize,
+    align_frames: usize,
+) -> Option<PageFrame> {
+    let run = {
+        let mut guard = ALLOCATOR.lock();
+        let allocator = guard.as_mut()?;
+        let run = allocator.alloc_contiguous_aligned(count, align_frames);
+        note_allocation(allocator, count, run.is_some());
+        run
+    }?;
+    zero_frames(run, count);
+    Some(run)
+}
+
 /// A freshly allocated frame, zeroed.
 ///
 /// The argument that writing over a fresh frame is sound is made once, in `zero_frames`, rather
@@ -678,6 +726,17 @@ pub(crate) fn plic_region() -> Option<(u64, u64)> {
     *PLIC_REGION.lock()
 }
 
+/// The supervisor-level AIA the device tree names: the IMSIC's interrupt files and the APLIC
+/// domain that feeds them, physical addresses. `None` on a PLIC machine or before `initialize`.
+/// RISC-V's `mmu::initialize` maps both device-typed.
+///
+/// Name: provisional, minted 2026-12-02 (UTC) by milestone/1065-riscv64-aia.
+#[cfg_attr(not(target_arch = "riscv64"), allow(dead_code))] // the AIA is riscv's; Kani compiles its IOMMU driver on aarch64
+pub(crate) fn advanced_interrupt_architecture()
+-> Option<machine_discovery::advanced_interrupt_architecture::AdvancedInterruptArchitecture> {
+    *ADVANCED_INTERRUPT_ARCHITECTURE.lock()
+}
+
 /// **The JH7110's SD/MMC controllers** (milestone 53 (the board's own peripherals: network and
 /// storage on real silicon)): slot 0 (the eMMC socket) and slot 1 (the microSD slot), each `None`
 /// when the tree does not describe it, and the whole answer `None` on every machine that is not a
@@ -712,7 +771,7 @@ pub(crate) fn jh7110_clock_and_reset() -> Option<jh7110_clock_and_reset::WindowL
 #[cfg_attr(not(target_arch = "riscv64"), allow(dead_code))] // no JH7110 anywhere but a JH7110
 pub(crate) fn jh7110_pmic_bus() -> Option<(
     jh7110_clock_and_reset::WindowLocation,
-    jh7110_clock_and_reset::PowerManagementChipBus,
+    machine_discovery::jh7110::clock_and_reset::PowerManagementChipBus,
 )> {
     *JH7110_PMIC_BUS.lock()
 }
@@ -830,6 +889,15 @@ pub(crate) fn smmu_region() -> Option<(u64, u64)> {
     *SMMU_REGION.lock()
 }
 
+/// The GICv3 ITS's register block (start, size), both **physical**, from the device tree. `None`
+/// when the machine has none, which is every GICv2 and every GICv3 QEMU builds under HVF.
+///
+/// Name: provisional, minted 2026-12-01 (UTC) by milestone/1068-gicv3-its.
+#[cfg(target_arch = "aarch64")]
+pub(crate) fn interrupt_translation_service_region() -> Option<(u64, u64)> {
+    *INTERRUPT_TRANSLATION_SERVICE_REGION.lock()
+}
+
 /// **Every VT-d unit's register block** (start, size), both **physical**, one per DRHD the DMAR
 /// named, in table order; `None` past the last. All `None` on a machine with no VT-d unit, or
 /// before [`record_vtd_region`] has run. Presence here is what gates `mmu::map_everything` mapping
@@ -879,7 +947,8 @@ pub(crate) fn record_amd_vi_region(base: u64, size: u64) {
     *slot = Some((base, size));
 }
 
-/// **The screen's aperture** (start, size), both **physical**, as the boot handoff described it.
+/// **The part of the screen's aperture this kernel maps** (start, size), both **physical**: what the
+/// boot handoff described, less any rows that did not read back (`console::attach_screen`).
 /// `None` on a machine that reported no linear framebuffer, which is every machine booted by
 /// anything but `uefi_loader` today.
 ///
@@ -889,10 +958,21 @@ pub(crate) fn record_amd_vi_region(base: u64, size: u64) {
 /// the moment a console armed on the boot tables would otherwise start faulting.
 #[cfg_attr(not(target_arch = "x86_64"), allow(dead_code))]
 pub(crate) fn framebuffer() -> Option<(u64, u64)> {
-    *FRAMEBUFFER.lock()
+    FRAMEBUFFER.lock().map(|(base, mapped, _)| (base, mapped))
 }
 
-/// **Record the screen's aperture**, from the boot command line (`machine_discovery::framebuffer`).
+/// **The whole of the screen's aperture** (start, size), both **physical**, as the boot handoff
+/// described it. The device decodes all of it, rows [`framebuffer`] leaves out included, so nothing
+/// else may be placed there. Name: provisional (lane `screen-readback-clip`).
+#[cfg_attr(not(target_arch = "x86_64"), allow(dead_code))]
+pub(crate) fn framebuffer_aperture() -> Option<(u64, u64)> {
+    FRAMEBUFFER
+        .lock()
+        .map(|(base, _, aperture)| (base, aperture))
+}
+
+/// **Record the screen's aperture**, from the boot command line (`machine_discovery::framebuffer`):
+/// `mapped` bytes of it to map, of the `aperture` bytes the device decodes.
 ///
 /// Must run before `mmu::initialize`, exactly as [`record_vtd_region`] must, and for the identical
 /// reason: `mmu::map_everything` reads this to decide what to map, and a fact recorded afterwards
@@ -901,12 +981,12 @@ pub(crate) fn framebuffer() -> Option<(u64, u64)> {
 /// mapped, so the first `println!` after the `mov cr3` takes a page fault, and the fault handler
 /// prints, and it faults.
 #[cfg_attr(not(target_arch = "x86_64"), allow(dead_code))]
-pub(crate) fn record_framebuffer(base: u64, size: u64) {
-    *FRAMEBUFFER.lock() = Some((base, size));
+pub(crate) fn record_framebuffer(base: u64, mapped: u64, aperture: u64) {
+    *FRAMEBUFFER.lock() = Some((base, mapped, aperture));
 }
 
 /// The real-time clock's register block and which binding it is: `(start, size, kind)`, the
-/// address **physical** and the kind one of `clock_contract::rtc`. `None` on a machine whose device
+/// address **physical** and the kind one of `driver_process_contract::clock::real_time_clock`. `None` on a machine whose device
 /// tree describes no RTC we can drive, which is a state the clock service has an answer for rather
 /// than a case it papers over.
 ///
@@ -1122,6 +1202,12 @@ static GIC_REGIONS: InterruptSafeMutualExclusionLock<Option<machine_discovery::g
 static PLIC_REGION: InterruptSafeMutualExclusionLock<Option<(u64, u64)>> =
     InterruptSafeMutualExclusionLock::new(rank::RAM, None);
 
+/// The supervisor-level AIA, from the device tree (milestone 1065). `None` on a PLIC machine and
+/// until `initialize` has run.
+static ADVANCED_INTERRUPT_ARCHITECTURE: InterruptSafeMutualExclusionLock<
+    Option<machine_discovery::advanced_interrupt_architecture::AdvancedInterruptArchitecture>,
+> = InterruptSafeMutualExclusionLock::new(rank::RAM, None);
+
 /// The JH7110's SD/MMC controllers (milestone 53). `None` until `initialize`, and on every machine
 /// that is not a JH7110.
 static JH7110_STORAGE: InterruptSafeMutualExclusionLock<
@@ -1140,7 +1226,7 @@ static JH7110_CRG: InterruptSafeMutualExclusionLock<
 static JH7110_PMIC_BUS: InterruptSafeMutualExclusionLock<
     Option<(
         jh7110_clock_and_reset::WindowLocation,
-        jh7110_clock_and_reset::PowerManagementChipBus,
+        machine_discovery::jh7110::clock_and_reset::PowerManagementChipBus,
     )>,
 > = InterruptSafeMutualExclusionLock::new(rank::RAM, None);
 
@@ -1179,6 +1265,12 @@ static PCI_REGIONS: InterruptSafeMutualExclusionLock<Option<PciWindows>> =
 static SMMU_REGION: InterruptSafeMutualExclusionLock<Option<(u64, u64)>> =
     InterruptSafeMutualExclusionLock::new(rank::RAM, None);
 
+/// The GICv3 ITS's register block, from the device tree. `None` unless the machine was started
+/// with `gic-version=3` under TCG (and always off aarch64).
+#[cfg(target_arch = "aarch64")]
+static INTERRUPT_TRANSLATION_SERVICE_REGION: InterruptSafeMutualExclusionLock<Option<(u64, u64)>> =
+    InterruptSafeMutualExclusionLock::new(rank::RAM, None);
+
 /// VT-d's register blocks (base, size), one per DRHD in table order (milestone 161 (the
 /// `x86_64` kernel port), roadmap item 6; every unit since milestone 594 (every VT-d unit
 /// translates its own devices)). All `None` on a machine with no `-device intel-iommu`, or
@@ -1206,7 +1298,7 @@ static AMD_VI_REGIONS: InterruptSafeMutualExclusionLock<
 );
 
 /// The screen the boot handoff described (milestone 243). See [`framebuffer`].
-static FRAMEBUFFER: InterruptSafeMutualExclusionLock<Option<(u64, u64)>> =
+static FRAMEBUFFER: InterruptSafeMutualExclusionLock<Option<(u64, u64, u64)>> =
     InterruptSafeMutualExclusionLock::new(rank::RAM, None);
 
 /// The RTC's register block and binding kind (milestone 51 (wall-clock time, the `date` command,

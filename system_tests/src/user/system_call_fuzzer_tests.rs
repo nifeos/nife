@@ -25,6 +25,9 @@
 //! - An unexpected wake is caught, but possibly some steps after the operation that caused it.
 //! - A kernel change that re-rolls a corpus seed's walk can leave it green with its defect still
 //!   reachable.
+//! - A seed replayed alone starts every slot at generation zero; in the suite it starts at the
+//!   generations the seeds before it left. The calls are the same and only the keys differ, so a
+//!   defect that needs a particular generation may not replay alone.
 //!
 //! Each is told in full in nifeos/record:notes/fuzzing/the-system-call-driver.md.
 
@@ -234,6 +237,11 @@ impl Queue {
 
 struct Model {
     tables: [[Option<ModelCapability>; SLOTS]; ACTORS],
+    /// Each slot's generation, as the kernel's table keeps it: every removal from the slot
+    /// advances it, and a key names the slot only at the generation it holds now. The actors
+    /// live for the whole test, so this outlives a seed; [`Model::start_over`] zeroes it for a
+    /// fresh set of actors.
+    generations: [[u64; SLOTS]; ACTORS],
     park: [Park; ACTORS],
     senders: [Queue; EPS],
     receivers: [Queue; EPS],
@@ -283,6 +291,7 @@ impl Model {
     const fn new() -> Self {
         Model {
             tables: [[None; SLOTS]; ACTORS],
+            generations: [[0; SLOTS]; ACTORS],
             park: [Park::Idle; ACTORS],
             senders: [Queue::new(); EPS],
             receivers: [Queue::new(); EPS],
@@ -301,11 +310,19 @@ impl Model {
         }
     }
 
-    /// Back to [`Model::new`], in place: `*self = Model::new()` would build the value in this frame
-    /// first. Every field is named so a new one cannot be left out.
+    /// Back to [`Model::new`] for the next seed, in place: `*self = Model::new()` would build the
+    /// value in this frame first. Every field is named so a new one cannot be left out. Each slot
+    /// still occupied is emptied as the actors' [`Cmd::Clear`] empties it, so its generation
+    /// advances; the generations themselves carry over, as the actors' tables do.
     fn reset(&mut self) {
+        for a in 0..ACTORS {
+            for s in 0..SLOTS {
+                self.empty(a, s);
+            }
+        }
         let Model {
             tables,
+            generations: _,
             park,
             senders,
             receivers,
@@ -324,22 +341,51 @@ impl Model {
         *census = Census::default();
     }
 
+    /// Every table empty at generation zero, for a fresh set of actors: the start of a test.
+    fn start_over(&mut self) {
+        for t in self.tables.iter_mut() {
+            t.fill(None);
+        }
+        for g in self.generations.iter_mut() {
+            g.fill(0);
+        }
+        self.reset();
+    }
+
+    /// The key actor `a`'s slot `s` answers to now.
+    fn key(&self, a: usize, s: usize) -> u64 {
+        key_of(self.generations[a][s], s)
+    }
+
+    /// The slot `key` names in actor `a`'s table, if it is occupied at the key's generation. A key
+    /// from before the slot's last removal names nothing, as the kernel answers it `NoSuchSlot`.
+    fn resolve(&self, a: usize, key: u64) -> Option<usize> {
+        let s = (key & KEY_INDEX_MASK) as usize;
+        (s < SLOTS
+            && self.tables[a][s].is_some()
+            && key >> KEY_INDEX_BITS == self.generations[a][s])
+            .then_some(s)
+    }
+
+    /// Empty actor `a`'s slot `s`; a removal advances the slot's generation, an empty slot keeps it.
+    fn empty(&mut self, a: usize, s: usize) {
+        if self.tables[a][s].take().is_some() {
+            self.generations[a][s] += 1;
+        }
+    }
+
     fn insert(&mut self, a: usize, c: ModelCapability) -> u64 {
         match self.tables[a].iter().position(Option::is_none) {
             Some(s) => {
                 self.tables[a][s] = Some(c);
-                s as u64
+                self.key(a, s)
             }
             None => NO_CAPABILITY,
         }
     }
 
-    fn capability(&self, a: usize, slot: u64) -> Option<ModelCapability> {
-        if slot < SLOTS as u64 {
-            self.tables[a][slot as usize]
-        } else {
-            None
-        }
+    fn capability(&self, a: usize, key: u64) -> Option<ModelCapability> {
+        self.resolve(a, key).and_then(|s| self.tables[a][s])
     }
 
     fn step(&mut self, a: usize, op: Op) -> Verdict {
@@ -349,8 +395,8 @@ impl Model {
         };
         match op {
             Op::Delete { slot } => {
-                if slot < SLOTS as u64 {
-                    self.tables[a][slot as usize] = None;
+                if let Some(s) = self.resolve(a, slot) {
+                    self.empty(a, s);
                 }
                 v.me = Some(Answer::ok(0));
             }
@@ -411,7 +457,8 @@ impl Model {
                             n: 2,
                         });
                     }
-                    self.tables[a][slot as usize] = None; // one-shot
+                    // One-shot. The slot resolved to be invoked at all.
+                    self.empty(a, (slot & KEY_INDEX_MASK) as usize);
                     Some(Answer::ok(0))
                 }
                 _ => refuse(Error::WrongObject),
@@ -658,13 +705,7 @@ impl Model {
                 }
                 // Every copy in every table goes, the invoker's too, and so does a copy staged
                 // in a parked SEND_CAPABILITY.
-                for t in self.tables.iter_mut() {
-                    for s in t.iter_mut() {
-                        if matches!(s, Some(c) if c.obj == Obj::Frame(fr)) {
-                            *s = None;
-                        }
-                    }
-                }
+                self.empty_every(|o| o == Obj::Frame(fr));
                 self.census.revoked += 1;
                 for p in self.park.iter_mut() {
                     if let Park::SendCapability { capability: c, .. } = p
@@ -775,19 +816,33 @@ impl Model {
             if self.park[a] != Park::Idle {
                 woken[a] = Some(Answer::err(Error::Gone));
                 if matches!(self.park[a], Park::Call { .. } | Park::AwaitReply) {
-                    for t in self.tables.iter_mut() {
-                        for s in t.iter_mut() {
-                            if matches!(s, Some(c) if c.obj == Obj::Reply(a)) {
-                                *s = None;
-                            }
-                        }
-                    }
+                    self.empty_every(|o| o == Obj::Reply(a));
                 }
                 self.park[a] = Park::Idle;
             }
         }
         woken
     }
+
+    /// Empty every slot, in every table, whose object `matches`.
+    fn empty_every(&mut self, matches: impl Fn(Obj) -> bool) {
+        for a in 0..ACTORS {
+            for s in 0..SLOTS {
+                if self.tables[a][s].is_some_and(|c| matches(c.obj)) {
+                    self.empty(a, s);
+                }
+            }
+        }
+    }
+}
+
+/// The bits of a key that hold its slot index, below the generation: the kernel's own mask.
+const KEY_INDEX_MASK: u64 = crate::capability_object::KEY_INDEX_MASK;
+const KEY_INDEX_BITS: u32 = KEY_INDEX_MASK.count_ones();
+
+/// The key of slot `s` at `generation`, as the table mints it.
+const fn key_of(generation: u64, s: usize) -> u64 {
+    generation << KEY_INDEX_BITS | s as u64
 }
 
 /// The model's answer for a refused invocation, shared by every object's methods.
@@ -830,7 +885,8 @@ struct Mail {
     seq: u64,
     cmd: Cmd,
     answer: Answer,
-    table: [Option<Capability>; SLOTS],
+    /// The actor's table by slot number, each occupied slot with the key it answers to.
+    table: [Option<(u64, Capability)>; SLOTS],
 }
 
 static MAIL: [test_and_set_lock::SpinLock<Mail>; ACTORS] = [const {
@@ -861,8 +917,14 @@ fn actor(i: usize, doorbell: RendezvousId) {
             },
             Cmd::Look => Answer::ok(0),
             Cmd::Clear => {
-                for s in 0..SLOTS as u64 {
-                    let _ = sched::delete_current_capability(s);
+                // By each occupied slot's key, lowest first: a slot past generation zero does not
+                // answer to its bare number.
+                while let Some(key) = sched::with_current_capability_table(|t| {
+                    t.iter().next().map(|(key, _)| key.bits())
+                })
+                .flatten()
+                {
+                    let _ = sched::delete_current_capability(key);
                 }
                 Answer::ok(0)
             }
@@ -881,14 +943,19 @@ fn actor(i: usize, doorbell: RendezvousId) {
                 }
             }
         };
-        // Written straight into the mail: a local `[Option<Capability>; SLOTS]` is a 2 KiB array in this
-        // thread-stack frame (5,360 bytes on x86_64 at 64 slots, over the guard page).
+        // Written straight into the mail: a local copy of the table is several KiB in this
+        // thread-stack frame, and an unoptimized build's copies of it reach past the guard page.
         {
             let mut m = MAIL[i].lock();
             m.answer = answer;
-            for (s, t) in m.table.iter_mut().enumerate() {
-                *t = sched::current_capability(s as u64).ok();
-            }
+            m.table.fill(None);
+            let table = &mut m.table;
+            sched::with_current_capability_table(|t| {
+                for (key, c) in t {
+                    table[crate::capability_object::slot_index(key) as usize] =
+                        Some((key.bits(), c));
+                }
+            });
         }
         DONE[i].store(seq, Ordering::SeqCst);
     }
@@ -936,7 +1003,7 @@ impl Stage {
     }
 
     /// The answer actor `a` last posted. Its table stays in [`MAIL`] and is read there, because a
-    /// returned table is a 2 KiB copy in every frame that holds it (milestone 754 (the capability table grows to 64 slots)).
+    /// returned table is a copy of several KiB in every frame that holds it (milestone 754 (the capability table grows to 64 slots)).
     fn answer(a: usize) -> Answer {
         MAIL[a].lock().answer
     }
@@ -1008,28 +1075,28 @@ fn abstract_capability(
     w: &World,
     tids: &[ThreadId; ACTORS],
 ) -> Option<ModelCapability> {
-    let obj = match c.object {
+    let obj = match *c.object() {
         Object::Rendezvous(id, _) => Obj::Ep(w.eps.iter().position(|&e| e == id)?),
         Object::Notification(id) if id == w.note => Obj::Note,
         Object::PageFrame(phys, n) if n.get() == 1 => {
             Obj::Frame(w.frames.iter().position(|&f| f == phys)?)
         }
-        Object::Reply(tid) => Obj::Reply(tids.iter().position(|&t| t == tid)?),
+        Object::Reply(tid, _) => Obj::Reply(tids.iter().position(|&t| t == tid)?),
         _ => return None,
     };
-    let badge = match c.object {
+    let badge = match *c.object() {
         Object::Rendezvous(_, b) => b,
         _ => 0,
     };
     Some(ModelCapability {
         obj,
-        rights: c.rights.bits(),
+        rights: c.rights().bits(),
         badge,
     })
 }
 
 fn real_capability(m: ModelCapability, w: &World) -> Capability {
-    let rights = Rights::from_bits(m.rights);
+    let rights = Rights::from_bits_truncate(m.rights);
     match m.obj {
         Obj::Ep(e) => {
             crate::capability_object::rendezvous_capability_badged(w.eps[e], rights, m.badge)
@@ -1068,22 +1135,24 @@ impl Run<'_> {
     fn check_table(
         &self,
         a: usize,
-        real: &[Option<Capability>; SLOTS],
+        real: &[Option<(u64, Capability)>; SLOTS],
         what: &dyn core::fmt::Debug,
     ) {
         for s in 0..SLOTS {
-            let got = real[s].map(|c| abstract_capability(&c, &self.world, &self.stage.tids));
+            let got = real[s]
+                .map(|(key, c)| (key, abstract_capability(&c, &self.world, &self.stage.tids)));
             let want = self.model.tables[a][s];
             let same = match (got, want) {
                 (None, None) => true,
-                (Some(Some(g)), Some(w)) => g == w,
+                (Some((key, Some(g))), Some(w)) => g == w && key == self.model.key(a, s),
                 _ => false,
             };
             if !same {
                 mismatch!(
                     self,
-                    "after {what:?}, actor {a}'s slot {s} holds {:?} and the model says {want:?}",
-                    real[s]
+                    "after {what:?}, actor {a}'s slot {s} holds {:?} and the model says {want:?} at key {:#x}",
+                    real[s],
+                    self.model.key(a, s)
                 );
             }
         }
@@ -1203,13 +1272,9 @@ impl Run<'_> {
             self.seed
         );
         // Frames go with their region; the model forgets them so the comparison is about the rest.
-        for t in self.model.tables.iter_mut() {
-            for s in t.iter_mut() {
-                if matches!(s, Some(c) if matches!(c.obj, Obj::Frame(_))) {
-                    *s = None;
-                }
-            }
-        }
+        // Each frame capability leaves its slot once, by the reclaim or by the clear after it, so
+        // its slot's generation advances once either way.
+        self.model.empty_every(|o| matches!(o, Obj::Frame(_)));
         self.check_woken_after_teardown(&woken);
         for a in 0..ACTORS {
             let _ = self
@@ -1240,7 +1305,7 @@ impl Run<'_> {
             // The mail is rewritten by the actor's next command, so editing it in place is safe.
             let mut mail = MAIL[b].lock();
             for t in mail.table.iter_mut() {
-                if matches!(t, Some(c) if matches!(c.object, Object::PageFrame(..))) {
+                if matches!(t, Some((_, c)) if matches!(*c.object(), Object::PageFrame(..))) {
                     *t = None;
                 }
             }
@@ -1251,15 +1316,18 @@ impl Run<'_> {
 
 fn pick_op(rng: &mut Rng, m: &Model, a: usize) -> Op {
     use moho_abi::{notification as n, page_frame as f, rendezvous as r};
-    let held: [u64; SLOTS] = core::array::from_fn(|s| s as u64);
+    // The key of the `k`th occupied slot, at its generation now. A bare number drawn below is a
+    // key at generation zero, so once a slot has been emptied it is a stale key to that slot.
+    let held = |k: usize| {
+        let s = (0..SLOTS)
+            .filter(|&s| m.tables[a][s].is_some())
+            .nth(k)
+            .unwrap();
+        m.key(a, s)
+    };
     let held_n = m.tables[a].iter().filter(|c| c.is_some()).count();
     let slot = if held_n > 0 && rng.chance(88) {
-        let k = rng.below(held_n as u64) as usize;
-        held.iter()
-            .copied()
-            .filter(|&s| m.tables[a][s as usize].is_some())
-            .nth(k)
-            .unwrap()
+        held(rng.below(held_n as u64) as usize)
     } else if rng.chance(50) {
         rng.below(SLOTS as u64 + 4)
     } else {
@@ -1270,12 +1338,7 @@ fn pick_op(rng: &mut Rng, m: &Model, a: usize) -> Op {
     }
     let any_slot = |rng: &mut Rng| {
         if held_n > 0 && rng.chance(80) {
-            let k = rng.below(held_n as u64) as usize;
-            held.iter()
-                .copied()
-                .filter(|&s| m.tables[a][s as usize].is_some())
-                .nth(k)
-                .unwrap()
+            held(rng.below(held_n as u64) as usize)
         } else {
             rng.below(SLOTS as u64 + 2)
         }
@@ -1502,6 +1565,7 @@ fn seeded_system_calls_agree_with_the_shadow_model() {
         let bell = doorbells[i];
         sched::spawn(move || actor(i, bell)).expect("no actor thread")
     });
+    FUZZ_MODEL.lock().start_over();
     let mut stage = Stage {
         tids,
         doorbells,

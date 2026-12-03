@@ -27,8 +27,7 @@ reads. A per-core cache built on the answer must stay correct when the thread ha
   re-mints the magic and bumps the version.
 - `CurrentCpuPage` is deliberately neither `Send` nor `Sync`: the page is this thread's answer, and
   carrying it to another thread carries a wrong one.
-- The layout grows only by appending a word that reads zero where a kernel never wrote it. A new
-  field never changes the magic.
+- Any change a reader can see, an added word included, bumps `VERSION` and re-mints the magic.
 - The crate ships one source file, because a consumer may copy it into a standard library. Keep it
   to one file with fully qualified paths.
 

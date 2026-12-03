@@ -1,0 +1,20 @@
+Falsifies `kernel::sched::rendezvous::verification::only_a_thread_awaiting_a_reply_is_answered`.
+
+The defect: the guard accepts any rendezvous wait, so an answer reaches a thread parked as a
+receiver, which is still linked on a wait queue.
+
+Expected to fail: `a thread that awaits no reply was answered`.
+
+diff --git a/kernel/src/sched/rendezvous.rs b/kernel/src/sched/rendezvous.rs
+index 2b7f1ebfbc..ebe755d40e 100644
+--- a/kernel/src/sched/rendezvous.rs
++++ b/kernel/src/sched/rendezvous.rs
+@@ -830,7 +830,7 @@ pub fn ipc_call_badged(ep: RendezvousId, msg: [u64; 2], badge: u64) -> [u64; 3]
+ /// Name: provisional (milestone 371 (a reply capability that names a call)'s lane, 2026-12-03 UTC).
+ #[inline(always)]
+ fn accept_answer(wait_on: Option<Wait>, call: &mut CallId, presented: CallId) -> bool {
+-    if *call != presented || !matches!(wait_on, Some(Wait::Rendezvous(_, WaitRole::Reply))) {
++    if *call != presented || !matches!(wait_on, Some(Wait::Rendezvous(_, _))) {
+         return false;
+     }
+     call.advance();

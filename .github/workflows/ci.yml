@@ -307,7 +307,7 @@ jobs:
   # fourteen generated files): a changed file under `notes/project-metrics/` skips only when no
   # gated file names it, so the `falsification-times.tsv` `script/verify` shards by still runs.
   #
-  # **Comment-only Rust rides the same skip** (milestone 929 (comments in the Linux style across
+  # **Comment-only Rust rides the same skip** (milestone 929 (comments across
   # first-party Rust)). A `.rs` file whose tokens are unchanged once comments are removed counts as
   # skippable, unless a patch or a gated reader could notice; `helpers/prose_only.py`'s
   # COMMENT-ONLY RUST has the rule. It also sets `comments`, which
@@ -1517,17 +1517,22 @@ jobs:
   #
   # The boot is what makes the row worth its minutes: composition can be byte-perfect and still
   # produce an image the kernel refuses, because the archive build writes the measurement manifest
-  # the kernel reads and an empty one makes the trust root refuse to enter the progenitor.
+  # the kernel reads and an empty one makes the trust root refuse to enter the progenitor. The row
+  # then types the shell's check at that image, as basalt's job does, and runs the region check,
+  # which basalt's job does not.
   base-image:
     name: base-image (an image composed from packages boots to the shell)
     runs-on: ubuntu-26.04-arm
     needs: gate
     if: ${{ !cancelled() && needs.gate.outputs.run != 'false' && needs.gate.outputs.prose != 'true' && (github.event_name == 'merge_group' || github.event_name == 'push' || needs.gate.outputs.heavy != 'false') }}
     # A hung kernel means QEMU never exits and the runner would block until the 6-hour default.
-    # Fail loudly instead. This is the 20-minute budget plus `helpers/job-budget.py`'s margin, with
-    # no measured run behind it yet: the row is new in this lane, so the first green run is what
-    # replaces this comment with a measurement. If it crosses the budget, the package legs split
-    # the way `test` and `swish-check` did rather than the number moving.
+    # Fail loudly instead. This is the 20-minute budget plus `helpers/job-budget.py`'s margin. The
+    # job took 2.4 to 2.7 minutes in the queue before it ran the shell's check; with the check and
+    # basalt's build the same work took 7.7 minutes on a warm local machine (basalt's build 2.1, the
+    # row 5.6, 2026-12-02 UTC),
+    # and the aarch64 swish-check shard, which does the same work on the tree's own image, takes 9
+    # to 11.5 in the queue. If it crosses the budget, the check moves to its own job rather than the
+    # number moving.
     timeout-minutes: 25
     steps:
       - name: Start the job wall-time clock
@@ -1578,8 +1583,18 @@ jobs:
         env:
           NIFE_SKIP_LINT_TOOLS: "1"
 
+      # **The shell's check runs on the composed image too** (milestone 909 (basalt composes the
+      # bootable image from its packages)): the row composes through `--from`, the path basalt's
+      # composed job takes, and types `swish-check --composed` at the result, so a change that
+      # would break basalt's check fails here first. Its legs install basalt's programs, so in the
+      # queue and on main they are built from this tree as the swish-check shards build theirs
+      # (milestone 1115 (the gate builds basalt's delivered programs from the candidate tree)).
+      - if: steps.merge-group-gate.outputs.skip != 'true' && (github.event_name == 'merge_group' || github.event_name == 'push')
+        name: Build basalt's delivered programs from this tree
+        run: cargo xtask basalt-build aarch64 && echo "NIFE_BASALT_REPOSITORY=$GITHUB_WORKSPACE/target/basalt-built" >> "$GITHUB_ENV"
       # One row of `script/ci-build`'s table: build the base packages from this tree's own
-      # definitions, compose the image from them, and boot it to the swish prompt.
+      # definitions, compose the image from them, boot it to the swish prompt, and run the shell's
+      # check on it.
       - if: steps.merge-group-gate.outputs.skip != 'true'
         run: helpers/hang_evidence.py run -- script/ci-build base-image
         env:
@@ -1596,11 +1611,11 @@ jobs:
       # A composition failure names the package or the program in its own line, and the boot's
       # serial log is what says how far the image got.
       - name: Upload the boot logs
-        if: always() && hashFiles('target/boot-check-*.log') != ''
+        if: always() && hashFiles('target/base-image-*.log') != ''
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
         with:
           name: base-image-boot-logs
-          path: target/boot-check-*.log
+          path: target/base-image-*.log
       # A hung step leaves this before timeout-minutes discards the job's log (helpers/hang_evidence.py).
       - name: Upload the hang evidence
         if: always() && hashFiles('target/hang-evidence/**') != ''
@@ -1656,8 +1671,10 @@ jobs:
         include:
           - shard: 1
             models: rv64 sifive-u54 rva22s64
+          # `rv64+aia` is the control on the AIA machine (script/cpu-matrix): the one boot that
+          # takes PCI interrupts by MSI on riscv64. It joins the shorter shard.
           - shard: 2
-            models: rva23s64 thead-c906
+            models: rva23s64 thead-c906 rv64+aia
     # Up to three QEMU boots plus a std-farm build. Generous because a hung guest must fail loudly
     # rather than sit on the runner's 6-hour default, the same reason the test job has one.
     # 25 minutes is the 20-minute budget plus margin (calef, 2026-10-03
@@ -2307,6 +2324,10 @@ jobs:
   # leg covers all three. The kernel is the hosted image's own and unpinned, so an image update can
   # move an outcome with no change in the tree; the step prints the version it booted. It builds its
   # own copy of the corpus. Measured at 21 seconds on a developer machine, corpus included.
+  # Its QEMU is the pinned one from the cache, and busybox-static, cpio and zstd are on the hosted
+  # image, so on a cache hit it downloads nothing large from an Ubuntu mirror. The packaged
+  # `qemu-system-x86` is 46.6 MB with what it recommends, and a slow mirror takes 672 seconds to
+  # send that (run 46914396298). A cache miss builds QEMU, whose build packages do come from apt.
   #
   # The crash sweeps of milestones 190 and 997, on the x86_64 leg only: `ext4_oracle_crash` records
   # a workload through `rsext4`, then cuts, tears, reorders within each flush interval and drops its
@@ -2443,18 +2464,29 @@ jobs:
               --server "$ORACLE_BIN/ext4_oracle_server"
       # The kernel read oracle: heavy, so a merge group, `main` and the `full-ci` label run it.
       - if: steps.merge-group-gate.outputs.skip != 'true' && steps.scope.outputs.skip != 'true' && matrix.arch == 'x86_64' && (github.event_name == 'merge_group' || github.event_name == 'push' || needs.gate.outputs.heavy != 'false')
+        name: Cache QEMU
+        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6
+        with:
+          path: ~/.cache/nife-qemu
+          key: qemu-ubuntu-26.04-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('.qemu-version') }}
+      - if: steps.merge-group-gate.outputs.skip != 'true' && steps.scope.outputs.skip != 'true' && matrix.arch == 'x86_64' && (github.event_name == 'merge_group' || github.event_name == 'push' || needs.gate.outputs.heavy != 'false')
+        name: Build QEMU if the cache missed
+        run: script/ci-qemu
+      - if: steps.merge-group-gate.outputs.skip != 'true' && steps.scope.outputs.skip != 'true' && matrix.arch == 'x86_64' && (github.event_name == 'merge_group' || github.event_name == 'push' || needs.gate.outputs.heavy != 'false')
+        name: Put it on PATH
+        run: echo "$HOME/.cache/nife-qemu/bin" >> "$GITHUB_PATH"
+      - if: steps.merge-group-gate.outputs.skip != 'true' && steps.scope.outputs.skip != 'true' && matrix.arch == 'x86_64' && (github.event_name == 'merge_group' || github.event_name == 'push' || needs.gate.outputs.heavy != 'false')
         name: Read the corpus with the runner's Linux kernel under KVM and compare it with debugfs
         run: |
           started=$(date +%s)
           helpers/open-kvm.sh
-          helpers/apt-install.sh qemu-system-x86 busybox-static cpio zstd
           kernel="$RUNNER_TEMP/ext4-kernel-oracle-vmlinuz"
           sudo cp "/boot/vmlinuz-$(uname -r)" "$kernel"
           sudo chown "$(id -u)" "$kernel"
           helpers/hang_evidence.py run -- python3 -I tools/ext4_oracle/kernel_compare.py \
               "$ORACLE_BIN/ext4_oracle_linux" "$kernel" "/lib/modules/$(uname -r)" \
               "$RUNNER_TEMP/ext4-kernel-oracle"
-          echo "==> kernel read oracle: $(( $(date +%s) - started )) s, install included"
+          echo "==> kernel read oracle: $(( $(date +%s) - started )) s"
       - if: steps.merge-group-gate.outputs.skip != 'true' && steps.scope.outputs.skip != 'true' && matrix.arch == 'x86_64'
         name: Cut, tear, reorder and drop the writes of a workload through rsext4, and judge each image with e2fsck and debugfs
         run: |
@@ -2643,12 +2675,11 @@ jobs:
       # No rust-cache here (calef, #1814, 2026-10-07 UTC). This job was measured without it first:
       # 115.7 s against a median 112.8 s with it (range 79.9 to 120.0, 20 runs), because the first
       # build absorbed the time the step had spent. See nifeos/record:notes/actions-cache-budget-2026-10-07.md.
-      # Its own job rather than a step in `lint`: it builds the kernel test binary twice (the flag
+      # Its own job rather than a step in `lint`: it builds two test images per architecture (the flag
       # changes the build, so CI's existing kernel artifacts cannot be reused), and jobs run in
-      # parallel so a separate one costs no wall clock against the 30-minute Kani job. **Why it is
-      # not in the tier a developer runs before pushing is recorded beside its row** in
-      # `script/ci-build`'s table, not here: this file used to carry three such explanations and one
-      # of them had been false for a month.
+      # parallel so a separate one costs no wall clock against the 30-minute Kani job. A developer
+      # meets the check before pushing as `script/lint`'s `stack-frames` section, which the lint job
+      # here skips.
       - if: steps.merge-group-gate.outputs.skip != 'true'
         run: helpers/hang_evidence.py run -- script/ci-build stack-frame-check
       # The chain, in the same job as the frame, because they need the identical build: same
@@ -2962,9 +2993,9 @@ jobs:
   # (89 to 92% of its former 22-minute budget), with nothing failing. No step regressed: the
   # fuzzing is the time. Shortening a target would shrink the sweep, and raising the budget would
   # only move the date, and a nineteenth target was already owed a split. So the targets are cut into
-  # two interleaved slices (`script/fuzz --shard N/2`, nine targets each), which puts each shard at
-  # about 9 minutes of fuzzing plus the same fixed cost of about a minute: roughly 10 to 11 minutes
-  # against the 20-minute default, with room for about nine more targets per shard. The cost is one
+  # two interleaved slices (`script/fuzz --shard N/2`). A shard of twelve targets took 13.2 to 14.4
+  # minutes on 2026-12-02 (UTC), so the larger shard, at thirteen, has room for two or three more before the 20-minute
+  # default asks for a third. The cost is one
   # more runner and its build, about a minute of runner time a run. A third shard is one more
   # `include` entry and a `--shard N/3` row in `script/ci-build`. The `fuzz` line in
   # `.github/ci-job-budgets` is gone, so the shards run on the default budget.

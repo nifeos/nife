@@ -24,7 +24,10 @@ me="pre-push-selftest"
 unset GIT_DIR GIT_WORK_TREE GIT_INDEX_FILE GIT_PREFIX GIT_COMMON_DIR GIT_OBJECT_DIRECTORY GIT_CONFIG_PARAMETERS
 
 tmp="$(mktemp -d "${TMPDIR:-/tmp}/nife-pre-push-selftest.XXXXXX")"
-trap 'rm -rf "$tmp"' EXIT HUP INT TERM
+trap 'rm -rf "$tmp"' EXIT
+trap 'exit 129' HUP
+trap 'exit 130' INT
+trap 'exit 143' TERM
 repo="$tmp/repo"
 mkdir -p "$repo/script" "$repo/.githooks" "$tmp/bin"
 g() { git -C "$repo" -c commit.gpgsign=false -c core.hooksPath=/dev/null "$@"; }

@@ -1,0 +1,21 @@
+Falsifies `system_tests::user::process_tests::a_reap_refused_by_a_member_elsewhere_keeps_the_corpse_and_its_report`.
+
+Architecture: aarch64, riscv64, x86_64
+
+The defect: a `REAP` refused because a member of the region's process still runs elsewhere has already
+removed the corpse and its unread message.
+
+Expected to fail: "a refused REAP removed the corpse".
+
+diff --git a/kernel/src/sched/region_reaping.rs b/kernel/src/sched/region_reaping.rs
+--- a/kernel/src/sched/region_reaping.rs
++++ b/kernel/src/sched/region_reaping.rs
+@@ -229,7 +229,7 @@ pub(super) fn reap_region_objects(base: u64, end: u64) -> Result<(), ()> {
+     }
+     // The last refusal comes before the first removal, so a refused `REAP` keeps its corpse and the
+     // corpse's unread message.
+-    settle_members_outside(sched, base, end)?;
++    let _ = settle_members_outside(sched, base, end);
+     // Removal phase: every resident is `Embryo`, `Finished` or `Dead`. Rescan, one at a time.
+     loop {
+         let doomed = sched

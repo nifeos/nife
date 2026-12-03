@@ -3,7 +3,7 @@
 //!
 //! Name: provisional, minted 2026-11-14 (UTC) by lane milestone/1094-grant-plan-split.
 
-use crate::{Endowment, ParsedInvocation, Program, Refusal, ShellHoldings, Streams, expansion};
+use crate::{Endowment, Error, ParsedInvocation, Program, ShellHoldings, Streams, expansion};
 
 /// Plan a line against the catalog: resolve its first word to a [`Program`] and plan it against
 /// that row's manifest, with no operators on the line. [`plan_stage`] says what is checked.
@@ -13,7 +13,7 @@ pub fn plan(
     run: &ParsedInvocation<'_>,
     shell_holdings: &ShellHoldings,
     expanded: &expansion::Expansion,
-) -> Result<(Program, Endowment), Refusal> {
+) -> Result<(Program, Endowment), Error> {
     plan_stage(run, shell_holdings, expanded, &Streams::default())
 }
 
@@ -37,14 +37,14 @@ pub fn plan_stage(
     shell_holdings: &ShellHoldings,
     expanded: &expansion::Expansion,
     streams: &Streams,
-) -> Result<(Program, Endowment), Refusal> {
-    if let Some(r) = run.misquoted {
+) -> Result<(Program, Endowment), Error> {
+    if let Some(r) = run.misquoted() {
         return Err(r);
     }
-    if run.program == ISOLATION_WORD {
-        return Err(Refusal::IsolationNotBuilt);
+    if run.program() == ISOLATION_WORD {
+        return Err(Error::IsolationNotBuilt);
     }
-    let program = Program::from_name(run.program).ok_or(Refusal::NoSuchProgram)?;
+    let program = Program::from_name(run.program()).ok_or(Error::NoSuchProgram)?;
     let endowment = grant_plan::plan_against_with_streams(
         run,
         program.manifest(),

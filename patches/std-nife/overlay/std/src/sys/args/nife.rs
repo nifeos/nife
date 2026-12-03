@@ -21,7 +21,7 @@
 //!   (`design/roadmap/0672-the-argument-page-layout.md`). Both are generated from one crate,
 //!   so a change there moves the loader and this reader together.
 
-use crate::sys::pal::nife::argproto::ArgumentPage;
+use crate::sys::pal::nife::argproto::{ArgumentPage, PAGE_BYTES};
 use crate::sys::pal::nife::rt;
 use crate::ffi::{OsStr, OsString};
 use crate::num::NonZero;
@@ -38,7 +38,11 @@ fn read() -> Vec<&'static OsStr> {
     // SAFETY: the loader maps the argument page read-only at `rt::ARGS_PAGE` alongside the
     // capability the probe just found in `rt::ARGS_SLOT`, and nothing unmaps or writes it for the
     // life of the process.
-    let page = unsafe { ArgumentPage::from_virtual_address(rt::ARGS_PAGE) };
+    let page = unsafe { ArgumentPage::from_pointer(rt::ARGS_PAGE as *const [u8; PAGE_BYTES]) };
+    // A page that does not parse whole reads as no arguments.
+    let Ok(page) = page else {
+        return Vec::new();
+    };
     page.iter()
         // SAFETY: `OsStr` on nife is bytes, so every byte string is a valid encoding of one.
         .map(|argument| unsafe { OsStr::from_encoded_bytes_unchecked(argument) })

@@ -113,7 +113,7 @@ pub const KEPT_PHASE: u8 = 0x80;
 /// **One entry's verdict byte.** Kind in bits 0 and 1; for [`KIND_UNBACKED`], the missing
 /// authority in bits 2 to 4 ([`unbacked_code`]); [`KEPT_PHASE`] in bit 7.
 ///
-/// A refusal's reason is not encoded. `grant_plan::Refusal` has thirty-six variants, some carrying
+/// A refusal's reason is not encoded. `grant_plan::Error` has forty-four variants, some carrying
 /// payloads, and a numbering of them would be a second wire format nobody asked for. The sentence
 /// is in the printed plan, which travels in the same page.
 pub fn verdict(admission: &Admission, kept: bool) -> u8 {

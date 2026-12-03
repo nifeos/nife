@@ -8,7 +8,7 @@
 //! over its two ports, §121 (x86 port I/O), §130 (how the userspace clock service
 //! reads the x86 CMOS RTC)), publishes only a
 //! plausible reading (§42 (a filesystem must be truthful)'s no-silent-degradation rule), then
-//! serves proposals judged by `clock_contract::policy`. See nifeos/record:notes/clock.md, "Three authorities".
+//! serves proposals judged by `moho_abi::clock::policy`. See nifeos/record:notes/clock.md, "Three authorities".
 
 //! Name: ratified 2026-09-14 (calef, working the unratified worklist), confirming milestone 63's
 //! name table (nifeos/record:design/roadmap/0063-name-spellings.md). Introduced 2026-07-30. Milestone 63 (directory and package names: one spelling per thing) argues
@@ -32,7 +32,9 @@
 #![allow(missing_docs)]
 #![no_main]
 
-use clock_contract::{ClockPage, policy, propose, real_time_clock, state, status};
+use driver_process_contract::clock::real_time_clock;
+use moho_abi::clock::{ClockWriter, Operation, State, Status, policy};
+use moho_abi::service_error::Code;
 use user_mode_runtime::{counter_hertz, counter_ticks, receive_request, reply, send};
 
 /// The propose endpoint (slot 0): the service receives proposals on it. Everything that arrives here
@@ -57,7 +59,7 @@ fn start(rtc_kind: u64, _a1: u64, _a2: u64) -> ! {
     // SAFETY: the wiring maps the clock page read/write at CLOCK_VA before this program runs, and
     // nothing unmaps it. We are the first to touch it, so stamping it here cannot race a reader
     // that has already seen the magic.
-    let page = unsafe { ClockPage::new(CLOCK_VA) };
+    let page = unsafe { ClockWriter::new(CLOCK_VA as *mut _) };
     page.initialize();
 
     // The RTC, read exactly once. A second reading would not be more correct: from here on the
@@ -67,19 +69,19 @@ fn start(rtc_kind: u64, _a1: u64, _a2: u64) -> ! {
         && policy::is_plausible(unix_nanoseconds)
     {
         page.publish(
-            state::REAL_TIME_CLOCK,
-            clock_contract::offset_for(unix_nanoseconds, monotonic_nanoseconds()),
+            State::REAL_TIME_CLOCK,
+            moho_abi::clock::offset_for(unix_nanoseconds, monotonic_nanoseconds()),
         );
     }
 
     let r = page.read();
-    send(REPORT, RPT_READY, r.state, wall_now(&page));
+    send(REPORT, RPT_READY, r.state.into(), wall_now(&page));
 
     serve(page)
 }
 
 /// The serve loop: one endpoint, one wait point, forever.
-fn serve(page: ClockPage) -> ! {
+fn serve(page: ClockWriter) -> ! {
     loop {
         let req = receive_request(PROPOSE_EP);
         let (w0, w1) = (req.w0, req.w1);
@@ -90,26 +92,31 @@ fn serve(page: ClockPage) -> ! {
             // delegation)) rather than replying into a slot that is not a Reply.
             continue;
         };
-        match propose::operation(w0) {
-            propose::PROPOSE => {
+        match Operation::decode(w0, w1) {
+            Ok(Operation::PROPOSE) => {
                 let r = page.read();
                 let current = wall_now(&page);
                 let verdict = policy::decide(r.state, current, w1);
-                if verdict == status::ACCEPTED {
+                if verdict == Status::ACCEPTED {
                     // SYNCHRONIZED rather than SET: this came from a source the service bounded, and the
                     // provenance is what a caller weighing a certificate expiry actually wants.
                     page.publish(
-                        state::SYNCHRONIZED,
-                        clock_contract::offset_for(w1, monotonic_nanoseconds()),
+                        State::SYNCHRONIZED,
+                        moho_abi::clock::offset_for(w1, monotonic_nanoseconds()),
                     );
                 }
-                reply(capability, verdict, wall_now(&page));
+                reply(capability, verdict.into(), wall_now(&page));
             }
-            propose::STATE => {
-                reply(capability, page.read().state, wall_now(&page));
+            Ok(Operation::STATE) => {
+                reply(capability, page.read().state.into(), wall_now(&page));
             }
-            _ => {
-                reply(capability, status::BAD_REQUEST, 0);
+            // `decode` admits only the two operations above, so this is an operation a later
+            // contract adds and this service does not serve.
+            Ok(_) => {
+                reply(capability, Code::UnknownOperation.word().cast_unsigned(), 0);
+            }
+            Err(refused) => {
+                reply(capability, refused.code().word().cast_unsigned(), 0);
             }
         }
     }
@@ -117,10 +124,10 @@ fn serve(page: ClockPage) -> ! {
 
 /// Wall-clock nanoseconds now, or 0 when the machine does not know. **Zero is not a time here**, it
 /// is the absence of one, and the state word next to it is what says which.
-fn wall_now(page: &ClockPage) -> u64 {
+fn wall_now(page: &ClockWriter) -> u64 {
     let r = page.read();
-    if state::is_known(r.state) {
-        clock_contract::wall_nanoseconds(r.offset_nanoseconds, monotonic_nanoseconds())
+    if r.state.is_known() {
+        moho_abi::clock::wall_nanoseconds(r.offset_nanoseconds, monotonic_nanoseconds())
     } else {
         0
     }
@@ -136,8 +143,8 @@ fn monotonic_nanoseconds() -> u64 {
     let ticks = counter_ticks();
     let seconds = ticks / freq;
     let rem = ticks % freq;
-    seconds * clock_contract::NANOSECONDS_PER_SECOND
-        + rem * clock_contract::NANOSECONDS_PER_SECOND / freq
+    seconds * moho_abi::clock::NANOSECONDS_PER_SECOND
+        + rem * moho_abi::clock::NANOSECONDS_PER_SECOND / freq
 }
 
 /// Read the machine's RTC, whichever one it has. `None` when it has none, or when its reading is
@@ -171,7 +178,7 @@ fn pl031_unix_nanoseconds(base: u64) -> u64 {
     const DR: u64 = 0x00;
     // SAFETY: `base` is this process's device mapping of a PL031, placed by whoever built us.
     let seconds = unsafe { core::ptr::read_volatile((base + DR) as *const u32) } as u64;
-    seconds * clock_contract::NANOSECONDS_PER_SECOND
+    seconds * moho_abi::clock::NANOSECONDS_PER_SECOND
 }
 
 /// **The Goldfish RTC driver** (`google,goldfish-rtc`, QEMU `virt` on riscv64). Same rule 2 shape:
@@ -208,7 +215,7 @@ fn goldfish_unix_nanoseconds(base: u64) -> u64 {
 /// `pl031_unix_nanoseconds` and `goldfish_unix_nanoseconds` carry theirs.
 #[cfg(target_arch = "x86_64")]
 mod cmos {
-    use clock_contract::real_time_clock::{DATA_PORT, INDEX_PORT};
+    use driver_process_contract::clock::real_time_clock::{DATA_PORT, INDEX_PORT};
     use user_mode_runtime::{port_read_byte, port_write_byte};
 
     const REGISTER_SECONDS: u8 = 0x00;
@@ -334,7 +341,7 @@ mod cmos {
         .ok()?;
         let epoch = jiff::civil::date(1970, 1, 1).at(0, 0, 0, 0);
         let seconds = u64::try_from(reading.duration_since(epoch).as_secs()).ok()?;
-        Some(seconds * clock_contract::NANOSECONDS_PER_SECOND)
+        Some(seconds * moho_abi::clock::NANOSECONDS_PER_SECOND)
     }
 }
 

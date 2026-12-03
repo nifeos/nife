@@ -367,12 +367,11 @@ fn destroy_reclaims_a_region_whose_resident_blocks_on_a_rendezvous_it_does_not_o
 /// A `Reply` capability naming a torn-down caller does not survive the teardown (milestone 133's
 /// security half).
 ///
-/// `Object::Reply(tid)` carries no call identity, so a stale one could forge an answer to a later
-/// `CALL`. Proposal A never wakes the caller and also sweeps the capability (seL4's two fixes);
-/// this pins the sweep, which a change could drop while every capacity assertion passed. The
+/// A stale Reply answers nothing, because it names a call the caller has left, but it holds a slot
+/// until something sweeps it. This pins the sweep, which a change could drop while every capacity assertion passed. The
 /// caller is collected, on no queue at all. See nifeos/record:notes/blocked-thread-teardown.md, "A hazard".
 ///
-/// Verified it can fail: deleting the `delete_matching` sweep from `sched::finish_blocked_resident`
+/// Verified it can fail: deleting the `remove_matching` sweep from `sched::finish_blocked_resident`
 /// trips the middle assertion while the reclaim still succeeds.
 #[test_case]
 fn tearing_down_a_reply_parked_caller_sweeps_the_reply_capability() {
@@ -394,8 +393,8 @@ fn tearing_down_a_reply_parked_caller_sweeps_the_reply_capability() {
     );
     assert!(
         matches!(
-            sched::current_capability(slot).expect("the reply capability was not in its slot").object,
-            crate::capability_object::Object::Reply(named) if named == tid,
+            *sched::current_capability(slot).expect("the reply capability was not in its slot").object(),
+            crate::capability_object::Object::Reply(named, _) if named == tid,
         ),
         "the collected capability was not a Reply naming this caller",
     );

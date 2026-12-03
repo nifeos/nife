@@ -395,7 +395,7 @@ impl<'a> Registry<'a> {
 
 #[cfg(test)]
 mod tests {
-    use clock_contract::NANOSECONDS_PER_SECOND;
+    use moho_abi::clock::NANOSECONDS_PER_SECOND;
 
     use super::*;
     use crate::parse;

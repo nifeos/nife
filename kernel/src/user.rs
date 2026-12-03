@@ -282,7 +282,7 @@ pub mod memory_region_service;
 
 /// **The raw-keystroke input primitive** (milestone 169): a real `line_editor` process, wired
 /// exactly as the boot path wires it except that the test plays both the input driver and the
-/// application, so `OPERATION_RAWMODE` and `OPERATION_READRAW` can be driven directly with real keystrokes.
+/// application, so `Operation::RAW_MODE` and `Operation::READ_RAW` can be driven directly with real keystrokes.
 #[cfg_attr(not(feature = "system_tests"), allow(dead_code))]
 // the milestone-169 raw-mode tests are its only caller
 pub mod raw_mode_service;

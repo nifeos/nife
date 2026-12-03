@@ -91,15 +91,15 @@ pub const RESOLVER_SLOT: u64 = 9;
 /// Name: provisional, minted 2026-10-19 (UTC) by milestone/892-installed-programs-hold-the-network-and-zones.
 pub const RESOLVER_SLOTS: [u64; 8] = [RESOLVER_SLOT, 22, 23, 24, 25, 26, 27, 28];
 
-/// **Standard input: the terminal endpoint, badged `terminal_contract::STDIN_BADGE`** (milestone
+/// **Standard input: the terminal endpoint, badged `terminal_contract::Badge::STDIN`** (milestone
 /// 892; calef, 2026-10-19 (UTC), on #2405: "a"). std's `Stdin::read` asks it for the line being
-/// typed, eight bytes at a time (`OPERATION_READ_LINE_BYTES`); an empty slot is end of input at
+/// typed, eight bytes at a time (`Operation::READ_LINE_BYTES`); an empty slot is end of input at
 /// once. Placed only for a program whose manifest sets `grant_contract::Manifest::console_input`.
 ///
 /// Name: provisional, minted 2026-10-19 (UTC) by milestone/892-installed-programs-hold-the-network-and-zones.
 pub const STDIN_SLOT: u64 = 29;
 
-/// **The word std `CALL`s [`STDIN_SLOT`] with**: `terminal_contract::OPERATION_READ_LINE_BYTES` in
+/// **The word std `CALL`s [`STDIN_SLOT`] with**: `terminal_contract::Operation::READ_LINE_BYTES` in
 /// the opcode bits, no length. Restated as a number for the PAL, which cannot name `line_editor`;
 /// this crate's test pins it to the terminal's own encoding.
 ///
@@ -142,7 +142,7 @@ pub const SLOTS: u64 = 31;
 /// Where the loader maps the page a std program shares with its file service: one file block,
 /// carrying a name out on `OPEN` and file bytes both ways on `READ` and `WRITE`.
 pub const FS_PAGE: u64 = 0x1100_0000;
-/// Where the loader maps the wall-clock page, read-only (`clock_contract`'s layout).
+/// Where the loader maps the wall-clock page, read-only (`moho_abi::clock`'s layout).
 pub const CLOCK_PAGE: u64 = 0x1200_0000;
 /// Where the loader maps the inert-configuration page, read-only (`moho_abi::environment`'s layout).
 pub const CONFIG_PAGE: u64 = 0x1300_0000;
@@ -206,7 +206,8 @@ mod tests {
         use terminal_contract as proto;
         assert_eq!(
             STDIN_READ_REQUEST,
-            proto::req(proto::OPERATION_READ_LINE_BYTES, 0)
+            proto::request(proto::Operation::READ_LINE_BYTES, 0)
+                .expect("a count the operation takes")
         );
     }
 

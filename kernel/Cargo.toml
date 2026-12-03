@@ -36,7 +36,7 @@ workspace = true
 # variables into DECISIONS §111 (inert configuration is a read-only page)) and maps it read-only
 # into a std program the same way it does the clock page, so no party has its own copy of the layout
 # or the validated domains.
-moho_abi = { version = "0.1.0-pre.1", git = "https://github.com/nifeos/moho_abi", rev = "141fe265905bda91217169353f8e3249dffef609", features = ["unstable"] }
+moho_abi = { version = "0.1.0-pre.1", git = "https://github.com/nifeos/moho_abi", rev = "970fd07d30a49993bafbae8cf5e0df05f32a43aa", features = ["unstable"] }
 address_space_identifier = { version = "0.1.0", path = "../crates/address_space_identifier" }
 # The corruption canary's arm/check/disarm serialization (2026-08-15), lifted out of `sched.rs`
 # after its hand-written two-flag protocol raced: the kernel calls the loom-searched gate rather
@@ -55,7 +55,7 @@ address_space_identifier = { version = "0.1.0", path = "../crates/address_space_
 # warning is expected; any other `unused_dependencies` warning from the kernel is a real finding.
 # Do not add an `allow` for it either, because that would hide a second, real one.
 memory_corruption_canary_gate = { version = "0.1.0", path = "../crates/memory_corruption_canary_gate" }
-capability_table = { version = "0.1.0", git = "https://github.com/partsfoundry/capability_table", rev = "a0e8b159e550943828d4ddb61137e53a2c2cd631", features = ["peak"] }
+capability_table = { version = "0.1.0-pre.1", git = "https://github.com/partsfoundry/capability_table", rev = "3e73860188624261d111e8b3c674c6cbdd091210", features = ["peak"] }
 # The timer re-arm's arithmetic (milestone 360 (`crates/timetable`'s proved `next_after` is not what
 # the timer calls), §178 (where the timer re-arm seam goes)). The aarch64 and riscv64 `rearm` call
 # the Kani-proved `next_after` rather than keeping a copy, so the proof binds the code that runs.
@@ -66,13 +66,8 @@ periodic_deadline = { version = "0.1.0", path = "../crates/periodic_deadline" }
 # manifest the prompt checks against rather than from a second copy of an ordering. Same rule as
 # `terminal_contract` and `video_terminal` below: no party has its own copy of a shared definition.
 # The spawn protocol's slots are the program table's.
-grant_plan = { version = "0.1.0", git = "https://github.com/partsfoundry/grant_plan", rev = "c28efb6174166e4bf93b1d4e5af355be3717f8f7" }
+grant_plan = { version = "0.1.0", path = "../crates/grant_plan" }
 program_table = { version = "0.1.0", path = "../crates/program_table" }
-# The wall-clock contract (milestone 51, DECISIONS §43). The kernel discovers the RTC by
-# `compatible` and names the binding with these constants, and its clock tests read the shared page
-# through the same publish protocol the service writes with, so no party has its own copy of the
-# layout.
-clock_contract = { version = "0.1.0", git = "https://github.com/partsfoundry/clock_contract", rev = "802ad77c24721a0572e42339f4cc6ffee16a1166" }
 # The base digest page (milestone 695 (the kernel trusts two digests from the loader), part 1): the
 # kernel writes the loader's `nife.base` digest into it and grants it to the progenitor read-only,
 # and the progenitor reads it through the same crate, so the layout has one definition.
@@ -86,13 +81,13 @@ std_runtime_contract = { version = "0.1.0", path = "../crates/std_runtime_contra
 # TSC rate into a frame once, at boot, and `kernel::user::load` maps it read-only into every
 # x86_64 process; `user_mode_runtime::cntfrq` is the reader, through this same crate, so neither side keeps
 # its own copy of the page's layout or its fixed address.
-counter_frequency_contract = { version = "0.1.0-pre.2", git = "https://github.com/partsfoundry/counter_frequency_contract", rev = "4decec9d5e43054c88a6d5e6f5254b37906db92e" }
+counter_frequency_contract = { version = "0.1.0-pre.2", git = "https://github.com/partsfoundry/counter_frequency_contract", rev = "e3567a3029743d1d2cedd3999e9e58b16a3b98ce" }
 startup_page_contract = { version = "0.1.0", path = "../crates/startup_page_contract" }
 # The boot ladder's console markers (milestone 268): the exact bytes each rung of the boot prints.
 # The kernel prints them and `serial_console` matches them, so AGENTS.md rule 7 makes them a crate
 # rather than two copies of a literal. That is not hypothetical here: the one marker that existed
 # before this crate WAS two copies of a literal, one inside a single architecture's arm.
-boot_ladder = { version = "0.1.0", git = "https://github.com/partsfoundry/boot_ladder", rev = "aabb6d59eb75c21c6bbbd22a38247b49b0923f8d" }
+boot_ladder = { version = "0.1.0", path = "../crates/boot_ladder" }
 # The page the kernel hands the self-test program for its half of the boot self-test.
 self_test_contract = { version = "0.1.0", path = "../crates/self_test_contract" }
 # The per-test time record's grammar (milestone 807 (the kernel suite reports what each test cost), §254 (a gate prints what each item cost), Fork 1): the test runner prints it and
@@ -132,7 +127,7 @@ coremark = { version = "0.1.0", path = "../crates/coremark", optional = true }
 # does on Linux)): the bench reads a std program's transcript through the same framing the PAL packs
 # with. Only `bench` uses it; the system tests have their own copy of the dependency (milestone 609
 # (the system tests leave the kernel crate)).
-byte_sink_contract = { version = "0.1.0", git = "https://github.com/partsfoundry/byte_sink_contract", rev = "8a6c4599882e505d219829fd106d9e572d56f6e9", optional = true }
+byte_sink_contract = { version = "0.1.0", git = "https://github.com/partsfoundry/byte_sink_contract", rev = "8800b413ec78c42684ba3449dbec5caa341b746a", optional = true }
 primitive_benchmark_contract = { version = "0.1.0", path = "../crates/primitive_benchmark_contract", optional = true }
 # The kernel's ring layout and the F3 record (milestone 342 (the kernel and the `console` server
 # drive one UART from two address spaces)): the kernel writes what the log service reads, so both
@@ -140,28 +135,28 @@ primitive_benchmark_contract = { version = "0.1.0", path = "../crates/primitive_
 system_log_contract = { version = "0.1.0", path = "../crates/system_log_contract" }
 nifefs = { version = "0.1.0", path = "../crates/nifefs" }
 direct_memory_access_validator = { version = "0.1.0", path = "../crates/direct_memory_access_validator" }
-file_system_contract = { version = "0.1.0", git = "https://github.com/partsfoundry/file_system_contract", rev = "aaafd1ed4a134c7d1130ccf75aa83280d0c1ac6b" }
+file_system_contract = { version = "0.1.0", git = "https://github.com/partsfoundry/file_system_contract", rev = "14cf781bf7d53fef402f034372c1173884bfbebf" }
 # Optional, and only for the `bench` feature's filesystem benchmark (see the feature below):
 # the throughput and walk shapes are test data since milestone 886 (the filesystem test fixture
 # moves to its own crate), and nothing that boots links them.
-file_system_fixture = { version = "0.1.0", git = "https://github.com/partsfoundry/file_system_contract", rev = "aaafd1ed4a134c7d1130ccf75aa83280d0c1ac6b", optional = true }
+file_system_fixture = { version = "0.1.0", path = "../crates/file_system_fixture", optional = true }
 graphics_contract = { version = "0.1.0", path = "../crates/graphics_contract" }
 # The entropy contract (milestone 56, DECISIONS §44). The kernel wires the entropy service and its
 # tests are its clients, speaking the same request/reply the std PAL does, so no party has its own
 # copy of the wire format.
-entropy_contract = { version = "0.1.0-pre.1", git = "https://github.com/partsfoundry/entropy_contract", rev = "5150f14f781160debacd33310a6941f8829d958c" }
-# The JH7110 TRNG's register logic and DTB discovery (milestone 159), the same
-# pure-logic/volatile-shell split `pci` below already uses. The kernel takes it for one
-# thing only: `discover`, the device-tree query that says whether this machine has a TRNG at all,
-# so `entropy_service` can wire the userspace driver for it (`components/src/jh7110_entropy.rs`) instead of
-# keeping a second copy of the `compatible` string and the `reg` decode.
-jh7110_entropy = { version = "0.3.0-pre.3", git = "https://github.com/partsfoundry/jh7110_entropy", rev = "af8cd170b8687ec852da4a4a2c4f26941ea4912b" }
+entropy_contract = { version = "0.1.0-pre.1", git = "https://github.com/partsfoundry/entropy_contract", rev = "ef3174f0bc0a57fa9c118b2e061c9053e9bd6aa4" }
+# The JH7110 TRNG's register logic (milestone 159 (a real hardware entropy source: the JH7110's
+# TRNG)), the same pure-logic/volatile-shell split `pci` below already uses. The kernel takes it
+# for its register names only: the self-test hand-over reads the status bit that says a 256-bit
+# result is ready, and `entropy_service` maps the window those registers live in. Finding the TRNG
+# in the device tree is `machine_discovery`'s.
+jh7110_entropy = { version = "0.3.0-pre.3", git = "https://github.com/partsfoundry/jh7110_entropy", rev = "f0cd1be03a8dc8d885e2d453de9d57b8160fb998" }
 
 # The JH7110's clock and reset generator (milestone 220), for `drivers::jh7110_clock_and_reset` and for
 # `memory::initialize`'s discovery of the controller's window. Pure logic; the volatile half is the
 # kernel driver. On radon the TRNG's register file read as all zeros on 2026-09-04 because
 # nothing had ungated its clocks, which is the whole reason this is a dependency.
-jh7110_clock_and_reset = { version = "0.1.0-pre.1", git = "https://github.com/partsfoundry/jh7110_clock_and_reset", rev = "29ef3bb8db37bbd7cfe86713b8270adc48b79323" }
+jh7110_clock_and_reset = { version = "0.1.0-pre.1", git = "https://github.com/partsfoundry/jh7110_clock_and_reset", rev = "ad84f6f2f7d71256223bd3462cbd7fde8474dd0f" }
 # The JH7110's PCI Express root complex (milestone 163 (the JH7110's PCIe root complex)), for
 # `drivers::jh7110_pci_express`: the bring-up sequence and the root port's bus and window words.
 # Pure logic; the volatile half is the kernel driver.
@@ -175,16 +170,16 @@ designware_inter_integrated_circuit = { version = "0.1.0", path = "../crates/des
 # The JH7110's SD/MMC controller (milestone 53 (the board's own peripherals: network and storage on
 # real silicon)): the whole driver as pure logic behind one `Registers` trait, which
 # `kernel/src/designware_mobile_storage.rs` implements over a mapped device window.
-designware_mobile_storage = { version = "0.1.0-pre.3", git = "https://github.com/partsfoundry/designware_mobile_storage", rev = "f52f89aca200476e57212c6a9f71bfc04ad013df" }
+designware_mobile_storage = { version = "0.1.0-pre.6", git = "https://github.com/partsfoundry/designware_mobile_storage", rev = "af0cb437d7cb7154bae7a4bb3f2b5a339e1ee2f1" }
 # Sector 0 of a card: the MBR's partition entries and the scratch range before the first partition
 # (`kernel/src/storage_bench_steps.rs`). It left `designware_mobile_storage` for a crate of its own.
 master_boot_record = { version = "0.1.0", path = "../crates/master_boot_record" }
 device_tree_blob = { version = "0.1.0-pre.1", git = "https://github.com/partsfoundry/device_tree_blob", rev = "3b07534e6ad806f769e9a69b7938d7f2f287cda2" }
-pci_configuration_space = { version = "0.1.0", git = "https://github.com/partsfoundry/pci_configuration_space", rev = "fbfe00d3eefc61e3967d094dfe47c255838fe316" }
+pci_configuration_space = { version = "0.1.0", git = "https://github.com/partsfoundry/pci_configuration_space", rev = "4871a75b7af99969cbbe814b90a67ca2f3f46086" }
 # The `e1000e` NIC family's register map, descriptors and ring logic (milestone 494 (a driver for the
 # network card a PC actually has)): the kernel resets the device and programs the rings' bases from
 # it. The `Handoff` it gives `net_stack` is `driver_process_contract`'s. Same split as `pci` above.
-e1000e_ethernet = { version = "0.1.0-pre.5", git = "https://github.com/partsfoundry/e1000e_ethernet", rev = "adf0ede5a889da02a00322c0f5dfe4040dc5d169" }
+e1000e_ethernet = { version = "0.1.0-pre.6", git = "https://github.com/partsfoundry/e1000e_ethernet", rev = "23f6fe7d83e25d12f9c1174f23b32a81a95130fe" }
 # The bus address the device crates (`e1000e`, `designware_ethernet_quality_of_service`) ask a DMA region for: one
 # type, so a processor or physical address cannot stand in for it.
 memory_address_kinds = { version = "0.1.0", git = "https://github.com/partsfoundry/memory_address_kinds", rev = "15bc377ed2e6abf1d6ecefaaddfb3003a3a23f90" }
@@ -192,7 +187,7 @@ memory_address_kinds = { version = "0.1.0", git = "https://github.com/partsfound
 # driver is mapped and the handoff it is spawned with. The kernel's extensible_host_controller_interface
 # module is its volatile half, the same split as `pci` above. The window, the
 # handoff and the driver's bring-up report are `driver_process_contract`'s.
-extensible_host_controller_interface = { version = "0.1.0-pre.6", git = "https://github.com/partsfoundry/extensible_host_controller_interface", rev = "7a5724b36a327231544eb811b725f866c53ba81a" }
+extensible_host_controller_interface = { version = "0.1.0-pre.6", git = "https://github.com/partsfoundry/extensible_host_controller_interface", rev = "8d2eb653464941cf37207bfafcefcdf13dea8e95" }
 static_elf = { version = "0.1.0", git = "https://github.com/partsfoundry/static_elf", rev = "3b31044315460d94b91a9796472a7bba31fd1829" }
 page_frames = { version = "0.1.0", path = "../crates/page_frames" }
 intrusive_queue = { version = "0.1.0-pre.1", git = "https://github.com/partsfoundry/intrusive_queue", rev = "6a844ebe36803bd2d1a7d6d705574e9ecee4a9db" }
@@ -207,9 +202,9 @@ firmware_configuration = { version = "0.1.0", path = "../crates/firmware_configu
 machine_discovery = { version = "0.1.0", path = "../crates/machine_discovery" }
 
 # The terminal contract's IPC framing (DECISIONS §21): the kernel's display-terminal tests play both
-# an application (OPERATION_WRITE) and an input driver (OPERATION_BYTES), so they speak the same protocol the
+# an application (Operation::WRITE) and an input driver (Operation::BYTES), so they speak the same protocol the
 # serial terminal's clients and drivers do rather than a second one invented for a test.
-terminal_contract = { version = "0.1.0", git = "https://github.com/partsfoundry/terminal_contract", rev = "4a93367e22366b1d6f0ddb149d087ee51a3335a2" }
+terminal_contract = { version = "0.1.0", git = "https://github.com/partsfoundry/terminal_contract", rev = "a3927446cdde74ed442537ee2524379da3a22db6" }
 measured_boot = { version = "0.1.0", path = "../crates/measured_boot" }
 # The installed-programs table's names and line format (milestone 198 (a package manager)), which the harness
 # writes when a test installs a program the way an installer would: milestone 152 (durable
@@ -322,9 +317,12 @@ icount = ["bench"]
 virtual_io_doorbell = ["bench"]
 # The xHCI port probe (lane maintainer/xenon-usb-no-ports, 2026-10-21): print every root port's
 # `PORTSC` before the firmware handoff, and on a five-second timeline after the USB keyboard
-# driver's scan, as `xhci-probe:` lines. An instrument, off by default and in no gate, for the
-# question of why a bench machine's scan finds no port connected. See kernel/src/xhci_port_probe.rs.
-# Name provisional.
+# driver's scan, as `xhci-probe:` lines, with the scratchpad count, every Supported Protocol's speed
+# ids, and the USB keyboard driver's probe records (milestone 1060 (the outside review's
+# findings land before its first release)). An instrument, off by default; `script/lint` compiles it. `cargo xtask uefi-image
+# --features xhci_port_probe` turns on `components/xhci_port_probe` with it, and only that path
+# does: built any other way, this kernel takes nothing for a record and prints none. See
+# kernel/src/xhci_port_probe.rs. Name provisional.
 xhci_port_probe = []
 # The soak boot (milestone 219): the tour does not halt, it builds a pool of user-mode IPC workers
 # and watches them forever, so `nifeos/record:design/fatal-risks/README.md` risk 5's decisive experiment has something to

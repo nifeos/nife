@@ -19,7 +19,10 @@ me="trunk-health-due-selftest"
 unset GIT_DIR GIT_WORK_TREE GIT_INDEX_FILE GIT_PREFIX GIT_COMMON_DIR GIT_OBJECT_DIRECTORY GIT_CONFIG_PARAMETERS
 
 tmp="$(mktemp -d "${TMPDIR:-/tmp}/nife-trunk-health-due-selftest.XXXXXX")"
-trap 'rm -rf "$tmp"' EXIT HUP INT TERM
+trap 'rm -rf "$tmp"' EXIT
+trap 'exit 129' HUP
+trap 'exit 130' INT
+trap 'exit 143' TERM
 mkdir -p "$tmp/bin" "$tmp/tree/helpers" "$tmp/tree/script"
 cp helpers/trunk-health.sh "$tmp/tree/helpers/trunk-health.sh"
 

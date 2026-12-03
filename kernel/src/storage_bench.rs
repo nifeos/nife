@@ -13,13 +13,13 @@
 //! - The eMMC socket is probed read-only, always.
 
 use designware_mobile_storage::host_controller::{
-    Error, HostController, Identity, RegisterWindowAndClock,
+    HostController, Identity, RegisterWindowAndClock,
 };
 use designware_mobile_storage::internal_direct_memory_access::{
-    DirectMemoryAccessRegion, InternalDirectMemoryAccess, Refusal,
+    DirectMemoryAccessRegion, InternalDirectMemoryAccess, NewEngineErrorKind,
 };
 use designware_mobile_storage::sd::{
-    self, BLOCK_BYTES, BlockTransferError, CardKind, InitializationError,
+    self, BLOCK_BYTES, BlockTransferError, BusWidth, CardKind, InitializationError,
 };
 use machine_discovery::jh7110::designware_mobile_storage::Slot;
 
@@ -106,8 +106,8 @@ enum Outcome {
     NoClockServer,
     /// A clock did not read back enabled, or the reset did not release.
     ClocksDown,
-    /// The controller refused (its FIFO width).
-    Controller(Error),
+    /// The controller refused its FIFO width: `HCON`'s raw width field.
+    Controller(u32),
     /// The kernel had no pages for a buffer.
     NoMemory,
     /// Identification stopped: no card, or a card that did not finish.
@@ -128,7 +128,7 @@ enum Dma {
     /// No pages for the region or the buffers: nothing ran.
     NoMemory,
     /// The region was refused before anything was written.
-    Refused(Refusal),
+    Refused(NewEngineErrorKind),
     /// A read failed, polled (the reference) or through the IDMAC.
     Failed(ReadOnlyProbeFailure),
     /// The timed read's rate in KiB/s, whether the first 64 KiB matched the polled read, and in a
@@ -212,7 +212,9 @@ fn print_verdict(o: &Outcome) {
             println!("storage-bench: verdict SKIPPED: the tree describes no microSD controller");
         }
         Outcome::NoCard(e) => println!("storage-bench: verdict NO-CARD: {e:?}"),
-        Outcome::Controller(e) => println!("storage-bench: verdict FAILED: controller {e:?}"),
+        Outcome::Controller(width_field) => println!(
+            "storage-bench: verdict FAILED: controller FIFO width field {width_field}, not 32-bit"
+        ),
         Outcome::ReadFailed(lba, e) => {
             println!("storage-bench: verdict FAILED: read of block {lba}: {e:?}");
         }
@@ -263,7 +265,8 @@ fn card_clock(slot: &Slot) -> u32 {
     }
 }
 
-fn probe(slot: &Slot, write: bool) -> Outcome {
+/// Print what the device tree says of the slot, and that a `bus-width` no card bus has is not used.
+fn print_slot(slot: &Slot) {
     say!(
         slot,
         "{:#x}+{:#x}, compatible {}, status {}, bus-width {}, fifo-depth {:?}, ciu {} Hz, interrupt {:?}",
@@ -276,6 +279,17 @@ fn probe(slot: &Slot, write: bool) -> Outcome {
         slot.card_interface_unit_hertz,
         slot.interrupt,
     );
+    if BusWidth::from_lines(slot.bus_width).is_none() {
+        say!(
+            slot,
+            "bus-width {} is not 1, 4 or 8 lines: running the card at one line",
+            slot.bus_width
+        );
+    }
+}
+
+fn probe(slot: &Slot, write: bool) -> Outcome {
+    print_slot(slot);
 
     let Some(brought) =
         crate::user::jh7110_clock_and_reset_service::bring_up(slot.registers_physical_address)
@@ -299,8 +313,8 @@ fn probe(slot: &Slot, write: bool) -> Outcome {
         "clocks {:#010x} {:#010x} (dividers {} {}) through the clock and reset server: {:?}, clocks {}/{} running, resets {}/{} released, already up {}",
         bus,
         card,
-        jh7110_clock_and_reset::clock_divider(bus),
-        jh7110_clock_and_reset::clock_divider(card),
+        jh7110_clock_and_reset::ClockWord::from_bits(bus).divider(),
+        jh7110_clock_and_reset::ClockWord::from_bits(card).divider(),
         brought.status,
         brought.summary.clocks_running,
         brought.summary.clocks_in_plan,
@@ -321,13 +335,13 @@ fn probe(slot: &Slot, write: bool) -> Outcome {
         Ok(h) => h,
         Err(e) => {
             say!(slot, "controller refused: {e:?}");
-            return Outcome::Controller(e);
+            return Outcome::Controller(e.width_field());
         }
     };
     print_identity(
         slot,
         &id,
-        bench::queue_depth_words(slot.queue_depth_words, id.queue_threshold),
+        bench::queue_depth_words(slot.queue_depth_words, id.queue_threshold()),
     );
 
     let Some(buf) = pages(READ_PAGES) else {
@@ -451,7 +465,7 @@ fn through_el0(slot: &Slot, r: &ReadOnlyProbeReport, write: bool) -> El0 {
         return El0::NotStarted;
     };
     let ready = crate::sched::ipc_receive(w.ready);
-    if ready[0] != file_system_contract::READY {
+    if ready[0] != file_system_contract::start_conventions::READY {
         return El0::NotReady(ready[0], ready[1], ready[2]);
     }
     let call =
@@ -464,15 +478,15 @@ fn through_el0(slot: &Slot, r: &ReadOnlyProbeReport, write: bool) -> El0 {
             block::BLOCK_BYTES,
         )
     };
-    if call(block::GET_SIZE_BYTES, 0) != (window.sectors * BLOCK_BYTES as u64) as i64 {
-        return El0::Wrong("GET_SIZE_BYTES", call(block::GET_SIZE_BYTES, 0));
+    if call(block::Operation::GET_SIZE_BYTES, 0) != (window.sectors * BLOCK_BYTES as u64) as i64 {
+        return El0::Wrong("GET_SIZE_BYTES", call(block::Operation::GET_SIZE_BYTES, 0));
     }
     let past = window.sectors / 8;
-    let got = call(block::READ, past);
+    let got = call(block::Operation::READ, past);
     if got != file_system_contract::error::word(22) {
         return El0::Wrong("READ past the window is EINVAL", got);
     }
-    let got = call(block::READ, 0);
+    let got = call(block::Operation::READ, 0);
     if got != 1 {
         return El0::Wrong("READ block 0", got);
     }
@@ -521,7 +535,7 @@ fn read_only_checks(
     if shared[510..512] != [0x55, 0xaa] || shared[82..90] != r.file_system_type {
         return El0::Wrong("block 0 is the boot sector the kernel read", 0);
     }
-    let got = call(block::WRITE, 0);
+    let got = call(block::Operation::WRITE, 0);
     if got != file_system_contract::error::word(30) {
         return El0::Wrong("WRITE to a read-only window is EROFS", got);
     }
@@ -543,18 +557,18 @@ fn write_cycle_checks(
         *b = bench::scratch_pattern_byte(window.first + (i / BLOCK_BYTES) as u64, i % BLOCK_BYTES)
             ^ 0xff;
     }
-    let got = call(block::WRITE, 0);
+    let got = call(block::Operation::WRITE, 0);
     if got != 1 {
         return El0::Wrong("WRITE block 0", got);
     }
     shared.fill(0);
-    let got = call(block::READ, 0);
+    let got = call(block::Operation::READ, 0);
     let intact = shared.iter().enumerate().all(|(i, &b)| {
         b == bench::scratch_pattern_byte(window.first + (i / BLOCK_BYTES) as u64, i % BLOCK_BYTES)
             ^ 0xff
     });
     shared.copy_from_slice(&original);
-    let restored = call(block::WRITE, 0);
+    let restored = call(block::Operation::WRITE, 0);
     if got != 1 || !intact {
         return El0::Wrong("the written block read back", got);
     }
@@ -562,11 +576,11 @@ fn write_cycle_checks(
         return El0::Wrong("WRITE the original back", restored);
     }
     shared.fill(0);
-    let got = call(block::READ, 0);
+    let got = call(block::Operation::READ, 0);
     if got != 1 || shared[..] != original[..] {
         return El0::Wrong("the original read back", got);
     }
-    let flushed = call(block::FLUSH, 0);
+    let flushed = call(block::Operation::FLUSH, 0);
     if flushed != 1 {
         return El0::Wrong("FLUSH counts", flushed);
     }
@@ -577,47 +591,51 @@ fn print_identity(slot: &Slot, id: &Identity, depth: u32) {
     say!(
         slot,
         "VERID {:#010x} HCON {:#010x} USRID {:#x} (FIFO at {:#x}, {:?} bytes wide, {} words deep, 64-bit DMA {}), CDETECT {:#x}",
-        id.version_identification,
-        id.hardware_configuration,
-        id.user_identification,
-        bench::queue_offset(id.version_identification),
-        bench::queue_width_bytes(id.hardware_configuration),
+        id.version_identification(),
+        id.hardware_configuration(),
+        id.user_identification(),
+        bench::queue_offset(id.version_identification()),
+        bench::queue_width_bytes(id.hardware_configuration()),
         depth,
-        bench::uses_64_bit_direct_memory_access(id.hardware_configuration),
-        id.card_detect,
+        bench::uses_64_bit_direct_memory_access(id.hardware_configuration()),
+        id.card_detect(),
     );
     say!(
         slot,
         "as the firmware left it: CTRL {:#x} PWREN {:#x} CLKDIV {:#x} CLKENA {:#x} CTYPE {:#x}",
-        id.host_control,
-        id.power_enable,
-        id.clock_divider,
-        id.clock_enable,
-        id.card_type,
+        id.control(),
+        id.power_enable(),
+        id.clock_divider(),
+        id.clock_enable(),
+        id.card_type(),
     );
 }
 
 fn print_read(slot: &Slot, r: &ReadOnlyProbeReport) {
     let c = &r.card;
-    let name = c
-        .card_identification
+    let identification = c.card_identification();
+    let name = identification
         .name
         .map(|b| if b.is_ascii_graphic() { b } else { b'.' });
     say!(
         slot,
         "card {:?}, manufacturer {:#04x} \"{}\" serial {:#010x}, {} blocks ({} MiB), {}-addressed, {}-bit at {} Hz, OCR {:#010x}",
-        c.kind,
-        c.card_identification.manufacturer,
+        c.kind(),
+        identification.manufacturer,
         core::str::from_utf8(&name).unwrap_or("?"),
-        c.card_identification.serial,
-        c.blocks,
-        c.blocks * BLOCK_BYTES as u64 / (1 << 20),
-        if c.block_addressed { "block" } else { "byte" },
-        c.bus_width,
-        c.clock_hertz,
-        c.operation_conditions,
+        identification.serial,
+        c.blocks(),
+        c.blocks() * BLOCK_BYTES as u64 / (1 << 20),
+        if c.is_block_addressed() {
+            "block"
+        } else {
+            "byte"
+        },
+        c.bus_width().lines(),
+        c.clock_hertz(),
+        c.operation_conditions(),
     );
-    if c.kind == CardKind::MultimediaCard {
+    if c.kind() == CardKind::MultimediaCard {
         say!(
             slot,
             "an eMMC answered; this boot reads it and never writes it"
@@ -685,7 +703,12 @@ fn through_idmac(
     let (Some(reference), Some(buf)) = (pages(READ_PAGES), pages(READ_PAGES)) else {
         return Dma::NoMemory;
     };
-    if let Err(e) = sd::read_blocks(&mut host, &r.card, first, reference) {
+    if let Err(e) = sd::read_blocks(
+        &mut host,
+        &r.card,
+        first,
+        reference.as_chunks_mut::<BLOCK_BYTES>().0,
+    ) {
         return Dma::Failed(ReadOnlyProbeFailure::Read(first, e));
     }
     let Some(region) = Region::allocate(1 + READ_PAGES) else {
@@ -699,7 +722,7 @@ fn through_idmac(
     );
     let idmac = match InternalDirectMemoryAccess::new(region, id) {
         Ok(i) => i,
-        Err(e) => return Dma::Refused(e),
+        Err(e) => return Dma::Refused(e.kind()),
     };
     let mut host = host.with_internal_direct_memory_access(idmac);
     let report = match bench::internal_direct_memory_access_read(
@@ -782,7 +805,7 @@ fn read_matrix(slot: &Slot) {
             println!("storage-matrix: controller refused");
             return;
         };
-        let used = bench::queue_depth_words(depth, id.queue_threshold);
+        let used = bench::queue_depth_words(depth, id.queue_threshold());
         let done = bench::read_matrix(&mut host, slot.bus_width, first, buf, |r| {
             println!(
                 "storage-matrix: depth {used} card {} Hz (asked {}) blocks {}: {:?} in {} us, \
