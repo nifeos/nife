@@ -1,0 +1,20 @@
+Falsifies `system_tests::user::capability_tests::every_way_to_file_a_capability_raises_the_high_water_mark`.
+
+Architecture: aarch64, riscv64, x86_64
+
+The defect is one insert that goes around the kernel's record: `CapabilityTable::insert_at` files
+the capability in the crate's table directly instead of through `fill`, so the boot's high-water
+mark does not move and the `capability slots` line reads low. No code outside the module can do
+this, since the crate's table is a private field with no mutable access to it.
+
+--- a/kernel/src/capability_object.rs
++++ b/kernel/src/capability_object.rs
+@@ -218,7 +218,7 @@
+         slot: u64,
+         capability: Capability,
+     ) -> Result<capability_table::Key, Error> {
+-        self.fill(|table| table.insert_at(slot, capability))
++        self.0.insert_at(slot, capability)
+     }
+ 
+     /// The crate's `insert_at_or_above`: the first free slot at or above `floor`.
