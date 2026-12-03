@@ -61,7 +61,7 @@ _start_kernel:
     # `_start_high` below (one continuous flow, no `call`/`jalr` in between); see the file
     # header's CFI note.
     .cfi_undefined ra
-    # a0 = hart id, a1 = DTB (both must survive to the high half; we touch only t0-t2 below).
+    # a0 = hart id, a1 = DTB: both must survive to the high half, so the code below writes only t0-t5.
 
     # --- map the device tree's gigapage, when BOOT_PAGE_TABLE does not ---
     # The kernel reads the tree before its first print, at an address the firmware chose. Firmware
