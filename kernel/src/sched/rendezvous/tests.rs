@@ -664,6 +664,109 @@ fn a_reply_reaches_the_caller_that_called() {
     crate::sched::reclaim_region(region).expect("test region would not reclaim");
 }
 
+/// One server's answer through a `Reply` its thread looked up earlier, by the two methods a server
+/// has. The `Capability` is the copy `invoke` holds after it reads the slot.
+fn answer(reply: crate::capability_object::Capability, words: [u64; 2]) {
+    let crate::capability_object::Object::Reply(caller) = *reply.object() else {
+        panic!("not a Reply capability");
+    };
+    super::ipc_reply(caller, words);
+}
+
+/// [`answer`], carrying the running thread's capability in `slot`.
+fn answer_with_capability(
+    reply: crate::capability_object::Capability,
+    words: [u64; 2],
+    slot: u64,
+) -> Result<bool, moho_abi::Error> {
+    let crate::capability_object::Object::Reply(caller) = *reply.object() else {
+        panic!("not a Reply capability");
+    };
+    super::ipc_reply_capability(caller, words, slot)
+}
+
+/// **An answer to one call never completes the caller's next one** (milestone 371 (a reply
+/// capability that names a call)).
+///
+/// Two threads of one server read one `Reply` before either consumes it. The first answers, the
+/// caller goes on to call a second server, and the second thread's delayed answer arrives there.
+/// The delayed thread is this test holding the `Capability` it read, which is what `invoke` holds.
+/// Both methods that answer are delayed, and neither may reach the second call.
+#[test_case]
+fn a_delayed_answer_does_not_complete_the_callers_next_call() {
+    const FIRST: u64 = 0xA1;
+    const STALE: u64 = 0xDEAD;
+    const SECOND: u64 = 0xB2;
+    static ANSWERS: [AtomicU64; 2] = [AtomicU64::new(0), AtomicU64::new(0)];
+    static CARRIED: AtomicU64 = AtomicU64::new(0);
+    static DONE: AtomicBool = AtomicBool::new(false);
+    DONE.store(false, Ordering::SeqCst);
+
+    let region = crate::memory_region::create(2).expect("no region for the test rendezvous");
+    let first = super::create_rendezvous_from(region).expect("no first rendezvous");
+    let second = super::create_rendezvous_from(region).expect("no second rendezvous");
+    let delegable = super::grant(crate::capability_object::rendezvous_capability(
+        first,
+        crate::capability_object::INTERFACE_RIGHTS,
+    ))
+    .expect("grant the capability the stale answer carries");
+
+    let client = super::spawn(move || {
+        let a = super::ipc_call(first, [1, 0]);
+        let b = super::ipc_call(second, [2, 0]);
+        ANSWERS[0].store(a[0], Ordering::SeqCst);
+        ANSWERS[1].store(b[0], Ordering::SeqCst);
+        CARRIED.store(b[2], Ordering::SeqCst);
+        DONE.store(true, Ordering::SeqCst);
+    })
+    .expect("spawn the client");
+
+    let slot = super::inter_process_communication_receive_capability(first)[1];
+    let delayed = super::current_capability(slot).expect("no Reply to the first call");
+    answer(delayed, [FIRST, 0]);
+    super::delete_current_capability(slot).expect("consume the first Reply");
+
+    // Collecting the second call needs the first one finished, so the client is parked in it here.
+    let slot = super::inter_process_communication_receive_capability(second)[1];
+    let current = super::current_capability(slot).expect("no Reply to the second call");
+    let filed = answer_with_capability(delayed, [STALE, 0], delegable);
+    answer(delayed, [STALE, 0]);
+    answer(current, [SECOND, 0]);
+    super::delete_current_capability(slot).expect("consume the second Reply");
+
+    assert!(
+        wait_for(|| DONE.load(Ordering::SeqCst)),
+        "the client's second call never returned"
+    );
+    assert_eq!(
+        ANSWERS[0].load(Ordering::SeqCst),
+        FIRST,
+        "the first call did not get its own answer"
+    );
+    assert_eq!(
+        ANSWERS[1].load(Ordering::SeqCst),
+        SECOND,
+        "the second server's call was completed by a delayed answer to the first"
+    );
+    assert_eq!(
+        CARRIED.load(Ordering::SeqCst),
+        moho_abi::rendezvous::NO_CAPABILITY,
+        "a delayed answer put a capability in the second call's reply"
+    );
+    assert_eq!(
+        filed,
+        Ok(false),
+        "a delayed answer said its capability reached the caller"
+    );
+
+    super::delete_current_capability(delegable).expect("drop the capability");
+    assert!(
+        wait_for(|| !crate::sched::is_thread_present(client)),
+        "the client had not finished when the test returned",
+    );
+    crate::sched::reclaim_region(region).expect("test region would not reclaim");
+}
+
 /// The kernel's rendezvous supply grows past one chunk, and a retired chunk's endpoints keep working.
 ///
 /// `KERNEL_EP_CHUNK_PAGES + 1` endpoints cross a chunk boundary wherever the current chunk starts,
