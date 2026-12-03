@@ -3,7 +3,7 @@
 version = 4
 
 [[package]]
-name = "address_space_identifier"
+name = "address_space_id"
 version = "0.1.0"
 
 [[package]]
@@ -104,7 +104,7 @@ version = "0.1.0"
 name = "boot_slot"
 version = "0.1.0"
 dependencies = [
- "globally_unique_identifier_partition_table",
+ "globally_unique_id_partition_table",
 ]
 
 [[package]]
@@ -113,15 +113,10 @@ version = "0.1.0-pre.1"
 source = "git+https://github.com/partsfoundry/byte_glob?rev=f148b15108255218a952133b1f0405b1ce1d3e3d#f148b15108255218a952133b1f0405b1ce1d3e3d"
 
 [[package]]
-name = "byte_sink_contract"
-version = "0.1.0"
-source = "git+https://github.com/partsfoundry/byte_sink_contract?rev=8800b413ec78c42684ba3449dbec5caa341b746a#8800b413ec78c42684ba3449dbec5caa341b746a"
-
-[[package]]
 name = "byte_sink_fixture"
 version = "0.1.0"
 dependencies = [
- "byte_sink_contract",
+ "moho_abi",
 ]
 
 [[package]]
@@ -163,8 +158,8 @@ dependencies = [
 
 [[package]]
 name = "capability_table"
-version = "0.1.0-pre.1"
-source = "git+https://github.com/partsfoundry/capability_table?rev=3e73860188624261d111e8b3c674c6cbdd091210#3e73860188624261d111e8b3c674c6cbdd091210"
+version = "0.1.0-pre.2"
+source = "git+https://github.com/partsfoundry/capability_table?rev=c7417e5b040378040e46a7ac2ec9af9a43e7b1a2#c7417e5b040378040e46a7ac2ec9af9a43e7b1a2"
 
 [[package]]
 name = "capability_witness_contract"
@@ -202,7 +197,6 @@ version = "0.1.0"
 dependencies = [
  "boot_ladder",
  "boot_slot",
- "byte_sink_contract",
  "capability_manifest_note",
  "capability_plan",
  "compositor",
@@ -225,7 +219,7 @@ dependencies = [
  "file_system_contract",
  "file_system_fixture",
  "free",
- "globally_unique_identifier_partition_table",
+ "globally_unique_id_partition_table",
  "grant_contract",
  "grant_plan",
  "graphics_contract",
@@ -474,8 +468,8 @@ dependencies = [
 
 [[package]]
 name = "domain_name_stub_resolver"
-version = "0.1.0-pre.3"
-source = "git+https://github.com/partsfoundry/domain_name_stub_resolver?rev=795a2f73f21bf59fc211ecf4a1b8e2f5579847ff#795a2f73f21bf59fc211ecf4a1b8e2f5579847ff"
+version = "0.1.0-pre.4"
+source = "git+https://github.com/partsfoundry/domain_name_stub_resolver?rev=cea54e8a05958281f0b17e2c198af90e7c2d5e17#cea54e8a05958281f0b17e2c198af90e7c2d5e17"
 
 [[package]]
 name = "driver_process_contract"
@@ -534,7 +528,7 @@ checksum = "b99810164dcf21895cef8cf797bb50075a8c24032ae77ef500ecf76640a9509d"
 [[package]]
 name = "file_system_contract"
 version = "0.1.0"
-source = "git+https://github.com/partsfoundry/file_system_contract?rev=14cf781bf7d53fef402f034372c1173884bfbebf#14cf781bf7d53fef402f034372c1173884bfbebf"
+source = "git+https://github.com/partsfoundry/file_system_contract?rev=ec91c28f8e50d941bf9789cc29e9f2ae7bb8dd67#ec91c28f8e50d941bf9789cc29e9f2ae7bb8dd67"
 
 [[package]]
 name = "file_system_fixture"
@@ -560,7 +554,6 @@ dependencies = [
 name = "fixtures"
 version = "0.1.0"
 dependencies = [
- "byte_sink_contract",
  "byte_sink_fixture",
  "c_seam",
  "capability_manifest_note",
@@ -644,7 +637,7 @@ dependencies = [
 ]
 
 [[package]]
-name = "globally_unique_identifier_partition_table"
+name = "globally_unique_id_partition_table"
 version = "0.1.0"
 dependencies = [
  "master_boot_record",
@@ -792,7 +785,7 @@ source = "git+https://github.com/partsfoundry/intrusive_queue?rev=6a844ebe36803b
 [[package]]
 name = "jh7110_clock_and_reset"
 version = "0.1.0-pre.1"
-source = "git+https://github.com/partsfoundry/jh7110_clock_and_reset?rev=ad84f6f2f7d71256223bd3462cbd7fde8474dd0f#ad84f6f2f7d71256223bd3462cbd7fde8474dd0f"
+source = "git+https://github.com/partsfoundry/jh7110_clock_and_reset?rev=9df12302a2b3f0e443ae9e157337b1d127e992b8#9df12302a2b3f0e443ae9e157337b1d127e992b8"
 
 [[package]]
 name = "jh7110_clock_and_reset_contract"
@@ -867,12 +860,11 @@ version = "0.1.0"
 name = "kernel"
 version = "0.1.0"
 dependencies = [
- "address_space_identifier",
+ "address_space_id",
  "base_digest_contract",
  "boot_information_contract",
  "boot_ladder",
  "boot_slot",
- "byte_sink_contract",
  "capability_table",
  "compositor",
  "coremark",
@@ -1100,7 +1092,7 @@ source = "git+https://github.com/nifeos/moho_abi?rev=970fd07d30a49993bafbae8cf5e
 name = "moho_partition_types"
 version = "0.1.0"
 dependencies = [
- "globally_unique_identifier_partition_table",
+ "globally_unique_id_partition_table",
  "uuid",
 ]
 
@@ -1228,7 +1220,7 @@ dependencies = [
 name = "primitive_benchmark_contract"
 version = "0.1.0"
 dependencies = [
- "byte_sink_contract",
+ "moho_abi",
 ]
 
 [[package]]
@@ -1529,7 +1521,7 @@ checksum = "13c2bddecc57b384dee18652358fb23172facb8a2c51ccc10d74c157bdea3292"
 [[package]]
 name = "subtree_scope"
 version = "0.1.0"
-source = "git+https://github.com/partsfoundry/subtree_scope?rev=8005bc00f80c3cb167790df49f5cdb1dfe565936#8005bc00f80c3cb167790df49f5cdb1dfe565936"
+source = "git+https://github.com/partsfoundry/subtree_scope?rev=5f183fcbc60cf642c5595736ab8f1f7fb5f90d75#5f183fcbc60cf642c5595736ab8f1f7fb5f90d75"
 dependencies = [
  "file_system_contract",
 ]
@@ -1586,7 +1578,6 @@ dependencies = [
  "base_digest_contract",
  "boot_information_contract",
  "boot_slot",
- "byte_sink_contract",
  "capability_manifest_note",
  "credential_contract",
  "domain_name_resolution_contract",
@@ -1623,7 +1614,7 @@ dependencies = [
 name = "system_log"
 version = "0.1.0"
 dependencies = [
- "byte_sink_contract",
+ "moho_abi",
  "system_log_contract",
 ]
 
@@ -1643,7 +1634,6 @@ dependencies = [
 name = "system_tests"
 version = "0.1.0"
 dependencies = [
- "byte_sink_contract",
  "byte_sink_fixture",
  "c_program_fixture",
  "capability_witness_contract",
@@ -1912,7 +1902,7 @@ dependencies = [
  "boot_slot",
  "device_tree_blob",
  "device_tree_patch",
- "globally_unique_identifier_partition_table",
+ "globally_unique_id_partition_table",
  "machine_discovery",
  "measured_boot",
  "moho_partition_types",
@@ -1940,7 +1930,7 @@ checksum = "e6e4313cd5fcd3dad5cafa179702e2b244f760991f45397d14d4ebf38247da75"
 [[package]]
 name = "universal_serial_bus_host"
 version = "0.1.0-pre.1"
-source = "git+https://github.com/partsfoundry/universal_serial_bus_host?rev=5ee8dd30a2643d1b91211d933d162006a6d36f9b#5ee8dd30a2643d1b91211d933d162006a6d36f9b"
+source = "git+https://github.com/partsfoundry/universal_serial_bus_host?rev=60e9e5edd39d66c9acc9b3f83b1ce099a8a372d0#60e9e5edd39d66c9acc9b3f83b1ce099a8a372d0"
 
 [[package]]
 name = "uptime"
@@ -2070,7 +2060,7 @@ dependencies = [
  "documentation",
  "file_allocation_table",
  "file_system_fixture",
- "globally_unique_identifier_partition_table",
+ "globally_unique_id_partition_table",
  "glyph_atlas",
  "grant_contract",
  "graphics_contract",

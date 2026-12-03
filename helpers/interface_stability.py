@@ -81,7 +81,7 @@ CONTRACTS = (
     'supervision_contract',
     'hot_swap_contract',
     'static_elf', 'measured_boot', 'package_archive', 'installed_programs', 'boot_slot', 'nifefs', 'byte_glob',
-    'globally_unique_identifier_partition_table', 'grant_plan', 'capability_plan', 'compositor',
+    'globally_unique_id_partition_table', 'grant_plan', 'capability_plan', 'compositor',
     'line_editor', 'capability_manifest_note',
     # Two more of the formats the first cut links, added 2026-10-29 (UTC) by
     # milestone/956-checkable-interface-versions when it re-derived the linked set and found these

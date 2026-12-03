@@ -46,7 +46,7 @@ extern crate alloc;
 use file_system_contract::block;
 use file_system_contract::block::LOGICAL_BLOCK_BYTES;
 use file_system_fixture::blank;
-use globally_unique_identifier_partition_table::PartitionTable;
+use globally_unique_id_partition_table::PartitionTable;
 use moho_partition_types::MOHO_DATA;
 use redoxfs::{BLOCK_SIZE, Disk, FileSystem};
 use redoxfs_server::{NameCopy, Server};
@@ -103,7 +103,7 @@ pub const R_NO_DISK: u64 = 0x_4E_4F_44_53_4B;
 /// The disk answered, but it carries no Moho data partition to format.
 pub const R_NO_PARTITION: u64 = 0x_4E_4F_50_54_4E;
 /// The partition is there and the engine refused to make a filesystem in it. The second word is a
-/// step number, the third the engine's errno.
+/// step number, the third the engine's error number as FreeBSD numbers it.
 pub const R_FAILED: u64 = 0x_4D_4B_45_52_52;
 
 // [`ROLE_CHECK`]'s verdicts.
@@ -166,7 +166,12 @@ fn start(role: u64, _a1: u64, _a2: u64) -> ! {
     match FileSystem::create_reserved_with_uuid(disk, None, &[], 0, 0, uuid) {
         Ok(fs) => drop(fs),
         Err(e) => {
-            send(REPORT, R_FAILED, 1, e.errno as u64);
+            send(
+                REPORT,
+                R_FAILED,
+                1,
+                redoxfs_server::error_number::to_wire(e.errno) as u64,
+            );
             user_mode_runtime::exit()
         }
     }
@@ -179,7 +184,12 @@ fn start(role: u64, _a1: u64, _a2: u64) -> ! {
     }) {
         Ok(s) => s,
         Err(e) => {
-            send(REPORT, R_FAILED, 2, e.errno as u64);
+            send(
+                REPORT,
+                R_FAILED,
+                2,
+                redoxfs_server::error_number::to_wire(e.errno) as u64,
+            );
             user_mode_runtime::exit()
         }
     };
@@ -197,7 +207,12 @@ fn start(role: u64, _a1: u64, _a2: u64) -> ! {
             user_mode_runtime::exit()
         }
         Err(e) => {
-            send(REPORT, R_FAILED, 4, e.errno as u64);
+            send(
+                REPORT,
+                R_FAILED,
+                4,
+                redoxfs_server::error_number::to_wire(e.errno) as u64,
+            );
             user_mode_runtime::exit()
         }
     }
@@ -257,10 +272,10 @@ fn check(first_block: u64, blocks: u64) -> ! {
 /// in RedoxFS blocks. `None` when there is no disk at all; `Some((_, 0))` when there is a disk and
 /// no such partition.
 ///
-/// The table is read with `crates/globally_unique_identifier_partition_table`, the same parser
+/// The table is read with `crates/globally_unique_id_partition_table`, the same parser
 /// `disk_surveyor` uses and the same one whose host tests run against tables `sgdisk` and macOS
 /// `diskutil` wrote. **The partition is found by type GUID**, never by name: macOS writes no GPT
-/// partition names at all (notes/globally-unique-identifier-partition-table.md).
+/// partition names at all (notes/globally-unique-id-partition-table.md).
 fn data_partition() -> Option<(u64, u64)> {
     let size = blk_call(block::Operation::GET_SIZE_BYTES, 0);
     if size <= 0 {

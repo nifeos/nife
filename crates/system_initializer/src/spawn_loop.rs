@@ -1829,7 +1829,7 @@ impl Service<'_> {
         // The shell drains the second stream to `Operation::END_OF_STREAM` before reading anything else, and a
         // child never built cannot end it, so the progenitor does.
         if !ok && let Some(ep) = req.delegated.diagnostics {
-            send(ep, byte_sink_contract::end_of_stream(), 0, 0);
+            send(ep, moho_abi::byte_sink::end_of_stream(), 0, 0);
         }
     }
 }

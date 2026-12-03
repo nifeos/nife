@@ -12,7 +12,8 @@
 //! # BUGS
 //!
 //! - **A full-screen flush is the whole screen.** A scroll (whole-surface damage) rewrites every
-//!   visible pixel, 8 MB on a 1080p monitor. Unmeasured on the swish leg; CI's timing is the record.
+//!   visible pixel, 8 MB on a 1080p monitor and 33 MB on a 4K one. Unmeasured on the swish leg; CI's
+//!   timing is the record.
 //! - **Every pixel crosses a device mapping**, write-combining on `x86_64` (the kernel's PAT entry,
 //!   `page_tables::Flags::user_write_combining`), as qword stores: a `u64` is the widest store the
 //!   `x86_64` target can legalize (`-mmx,-sse,+soft-float`). A scroll-aware flush contract is the
@@ -56,8 +57,8 @@ const SURFACE_VA: u64 = moho_abi::layout::PAIR_PAGES
 
 /// Where the kernel maps the covered part of the aperture before `_start`. **Must match
 /// `kernel/src/user/display_service.rs`'s `SCREEN_APERTURE_VA`.** A service window on the
-/// address-space map (milestone 206 (a program image has under 896 KiB)), 8 MiB of it at most, and
-/// 2 MiB-aligned for the same reason as above. Device-typed (write-combining on `x86_64`), it
+/// address-space map (milestone 206 (a program image has under 896 KiB)), the rest of its band at most,
+/// and 2 MiB-aligned for the same reason as above. Device-typed (write-combining on `x86_64`), it
 /// covers the rows the surface can reach (`screen_console::Aperture::span`), the whole screen
 /// unless that exceeds `display_service::MAXIMUM_APERTURE_PAGES`. It is a spawn-time mapping, not a
 /// capability, so this driver cannot map the screen again, delegate it, or hand it on. The

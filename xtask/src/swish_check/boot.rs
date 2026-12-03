@@ -817,12 +817,14 @@ pub(super) fn swish_check_runner(
 /// with it reports nothing.
 ///
 /// Three views of one stream: `raw` is every byte, for the transcript a person reads; `seen` is
-/// the same with the kernel's progenitor stack gauge taken out, which is what every check reads;
-/// `gauges` is what was taken out, and where. [`GaugeFilter`] says why.
+/// the same with the kernel's progenitor stack gauge and what background jobs say taken out, which
+/// is what every check reads; `gauges` is what the first took out, and where. [`GaugeFilter`] and
+/// [`BackgroundSpeechFilter`] say why.
 pub(super) struct Console {
     pub(super) seen: Arc<Mutex<String>>,
     pub(super) raw: Arc<Mutex<String>>,
     gauges: Arc<Mutex<Vec<(usize, String)>>>,
+    speech: Arc<Mutex<BackgroundSpeechFilter>>,
 }
 
 impl Console {
@@ -834,7 +836,9 @@ impl Console {
             seen: Arc::new(Mutex::new(String::new())),
             raw: Arc::new(Mutex::new(String::new())),
             gauges: Arc::new(Mutex::new(Vec::new())),
+            speech: Arc::default(),
         };
+        let speech = Arc::clone(&console.speech);
         let collector = Arc::clone(&console.seen);
         let raw_collector = Arc::clone(&console.raw);
         let gauge_collector = Arc::clone(&console.gauges);
@@ -868,7 +872,12 @@ impl Console {
                     flood.feed(&text, &mut flood_out, &mut flood_lines);
                     flood_out[before..].to_string()
                 };
-                filter.feed(&text, &mut out, &mut removed);
+                let mut unspoken = String::new();
+                speech
+                    .lock()
+                    .expect("speech lock")
+                    .feed(&text, &mut unspoken);
+                filter.feed(&unspoken, &mut out, &mut removed);
             }
         });
         (console, reader)
@@ -904,7 +913,7 @@ impl Console {
     /// nothing has been echoed since.
     pub(super) fn wait_for_prompt(&self, seconds: u64) -> bool {
         wait_until(seconds, || {
-            self.seen.lock().expect("transcript lock").ends_with("$ ")
+            ends_at_a_prompt(&self.seen.lock().expect("transcript lock"))
         })
     }
 }
@@ -1163,6 +1172,9 @@ fn type_one_line(
     stdin: &mut std::process::ChildStdin,
 ) -> Result<(), String> {
     let at = console.mark();
+    if speaks_in_the_background(line) {
+        console.speech.lock().expect("speech lock").expect_one();
+    }
     // A line abandoned with `^C` is sent without Enter: the shell has already discarded
     // it and painted a fresh prompt, which the next line's wait reads.
     let enter = if interrupted_at_prompt(line) {

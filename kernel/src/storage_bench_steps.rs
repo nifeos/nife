@@ -97,8 +97,8 @@ pub(crate) const fn queue_count(status: u32) -> u32 {
 ///
 /// Name: provisional. The FIFO's offset, named `queue` as the driver names the FIFO.
 #[doc(alias = "fifo")]
-pub(crate) const fn queue_offset(version_identification: u32) -> u32 {
-    if version_identification & 0xffff < 0x240a {
+pub(crate) const fn queue_offset(version_id: u32) -> u32 {
+    if version_id & 0xffff < 0x240a {
         0x100
     } else {
         0x200

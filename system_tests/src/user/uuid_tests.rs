@@ -36,7 +36,7 @@ fn spawn_uuid_holding_no_entropy(endpoints: u64) -> RendezvousId {
 /// **where the stream ends** and not only what a line said.
 fn chunk(out: RendezvousId, buf: &mut [u8; 16]) -> Option<usize> {
     let words = crate::sched::ipc_receive(out);
-    if words[0] == byte_sink_contract::end_of_stream() {
+    if words[0] == moho_abi::byte_sink::end_of_stream() {
         return None;
     }
     let count = words[0] as usize;
@@ -57,7 +57,7 @@ fn chunk(out: RendezvousId, buf: &mut [u8; 16]) -> Option<usize> {
 /// apart, and the assertions are about silence: no byte of the 36-character identifier reaches the
 /// sink, the stream is the one sentence, and the process ends normally. A `uuid` that fell back to
 /// a counter, a boot-time seed or a tick fails, the fallback
-/// `crates/globally_unique_identifier_partition_table` and `disk_partitioner` refuse. Arch-neutral
+/// `crates/globally_unique_id_partition_table` and `disk_partitioner` refuse. Arch-neutral
 /// (DECISIONS §19 (architectural parity is a tenet)): every ISA runs this very test.
 #[test_case]
 fn a_process_granted_no_entropy_prints_no_identifier() {

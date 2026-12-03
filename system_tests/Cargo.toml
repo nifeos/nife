@@ -38,7 +38,7 @@ network_time_protocol = { version = "0.1.0", path = "../crates/network_time_prot
 # The process listing (milestone 126 (the `procps` package)). The kernel's survey tests drive
 # `ps::collect`, the real program's real loop, against the real `endpoint::SURVEY`, so the cursor
 # protocol is proved end to end rather than by a second copy of the walk written in a test. Same
-# rule as `grant_plan` and `byte_sink_contract` above: no party has its own copy of a
+# rule as `grant_plan` and `moho_abi::byte_sink` above: no party has its own copy of a
 # shared definition.
 ps = { version = "0.1.0", path = "../crates/ps" }
 # The filter over that listing (milestone 126). Driven by the same tests for the same reason, and
@@ -59,7 +59,6 @@ package_archive = { version = "0.1.0", path = "../crates/package_archive" }
 e1000e_ethernet = { version = "0.1.0-pre.6", git = "https://github.com/partsfoundry/e1000e_ethernet", rev = "23f6fe7d83e25d12f9c1174f23b32a81a95130fe" }
 coremark = { version = "0.1.0", path = "../crates/coremark" }
 moho_abi = { version = "0.1.0-pre.1", git = "https://github.com/nifeos/moho_abi", rev = "970fd07d30a49993bafbae8cf5e0df05f32a43aa" }
-byte_sink_contract = { version = "0.1.0", git = "https://github.com/partsfoundry/byte_sink_contract", rev = "8800b413ec78c42684ba3449dbec5caa341b746a" }
 byte_sink_fixture = { version = "0.1.0", path = "../crates/byte_sink_fixture" }
 # The system log's wire contracts (milestone 613 (a system log service: the in-memory half)): the
 # suite plays the spawner and a reader, so it links the words they agree on rather than copies.
@@ -76,7 +75,7 @@ entropy_contract = { version = "0.1.0-pre.1", git = "https://github.com/partsfou
 # The C programs' directory in the test image and their command lines (milestone 835 (a C library,
 # stage 1: files, clock and memory)).
 c_program_fixture = { path = "../crates/c_program_fixture" }
-file_system_contract = { version = "0.1.0", git = "https://github.com/partsfoundry/file_system_contract", rev = "14cf781bf7d53fef402f034372c1173884bfbebf" }
+file_system_contract = { version = "0.1.0", git = "https://github.com/partsfoundry/file_system_contract", rev = "ec91c28f8e50d941bf9789cc29e9f2ae7bb8dd67" }
 file_system_fixture = { version = "0.1.0", path = "../crates/file_system_fixture" }
 grant_contract = { version = "0.1.0", git = "https://github.com/partsfoundry/grant_contract", rev = "58bc6624df862d9a8419abbaf83ccfb72820e8e5" }
 grant_plan = { version = "0.1.0", path = "../crates/grant_plan" }
@@ -116,7 +115,7 @@ domain_name_resolution_fixture = { version = "0.1.0", path = "../crates/domain_n
 # The package index's test names (milestone 801 (packages over the internet)): the zone the test
 # grants and the program asks inside, one definition for both.
 package_index = { version = "0.1.0", path = "../crates/package_index" }
-domain_name_stub_resolver = { version = "0.1.0-pre.3", git = "https://github.com/partsfoundry/domain_name_stub_resolver", rev = "795a2f73f21bf59fc211ecf4a1b8e2f5579847ff" }
+domain_name_stub_resolver = { version = "0.1.0-pre.4", git = "https://github.com/partsfoundry/domain_name_stub_resolver", rev = "cea54e8a05958281f0b17e2c198af90e7c2d5e17" }
 test_and_set_lock = { version = "0.1.0", path = "../crates/test_and_set_lock" }
 std_runtime_contract = { version = "0.1.0", path = "../crates/std_runtime_contract" }
 video_terminal = { version = "0.1.0", path = "../crates/video_terminal" }

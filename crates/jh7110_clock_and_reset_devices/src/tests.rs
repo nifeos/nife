@@ -367,8 +367,9 @@ fn a_read_reaches_the_devices_own_words_and_nothing_past_them() {
 fn radon_like() -> Fake {
     let mut f = Fake::new();
     let system = slot(WindowName::System);
-    f.words[system][SYSTEM_CLOCK_BUS_ROOT as usize] = 1 << 24;
-    f.words[system][SYSTEM_CLOCK_ADVANCED_EXTENSIBLE_INTERFACE_CONFIGURATION_0 as usize] = 2;
+    f.words[system][SYSTEM_CLOCK_BUS_ROOT.index() as usize] = 1 << 24;
+    f.words[system][SYSTEM_CLOCK_ADVANCED_EXTENSIBLE_INTERFACE_CONFIGURATION_0.index() as usize] =
+        2;
     let system_controller = slot(WindowName::SystemController);
     // DACPD and DSMPD set, FBDIV 99; POSTDIV1 0 (divide by 1); PREDIV 2.
     f.words[system_controller][0x2c / 4] = 1 << 15 | 1 << 16 | 99 << 17;

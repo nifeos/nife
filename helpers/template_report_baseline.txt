@@ -1,6 +1,6 @@
-address_space_identifier abbreviations 9
-address_space_identifier prose_acronyms 4
-address_space_identifier readme_acronyms 4
+address_space_id abbreviations 9
+address_space_id prose_acronyms 4
+address_space_id readme_acronyms 4
 approval_file abbreviations 13
 approval_file prose_acronyms 3
 base_digest_contract register_names 1
@@ -69,8 +69,8 @@ firmware_configuration prose_acronyms 4
 firmware_configuration readme_acronyms 2
 firmware_configuration register_names 9
 free abbreviations 5
-globally_unique_identifier_partition_table abbreviations 29
-globally_unique_identifier_partition_table prose_acronyms 3
+globally_unique_id_partition_table abbreviations 29
+globally_unique_id_partition_table prose_acronyms 3
 glyph_atlas abbreviations 16
 glyph_atlas prose_acronyms 1
 grant_plan abbreviations 82

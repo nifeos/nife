@@ -531,7 +531,7 @@ fn extended_attributes_are_set_replaced_and_removed() {
     assert_eq!(
         c.named(file_system::Operation::REMOVEXATTR, h, b"user.new", 0)
             .0,
-        error_word(extended_attribute::ENODATA)
+        error_word(extended_attribute::ENOATTR)
     );
     assert_eq!(
         c.set_attribute(h, b"", b"x"),

@@ -79,7 +79,7 @@ Argued in earlier appendices, and still reported by this re-run (39):
 
 ## Recorded gaps (7)
 
-- `address_space_identifier::Allocator::free` (2). The range guard runs after two `debug_assert!`s
+- `address_space_id::Allocator::free` (2). The range guard runs after two `debug_assert!`s
   on the same conditions, and every `cargo test` build has debug assertions, so a bad ASID panics
   before the guard is reached. The guard is release-only, and no test here builds release.
 - `board_console::port` (3): `candidates` twice and `confirm_speed`, already gaps in

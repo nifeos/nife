@@ -107,7 +107,7 @@ constants and a program-header table before reaching an interesting branch, whil
 "no crashes". `static_elf/tests/fuzz_seed.rs` makes that loud for a millisecond. The other fuzz
 targets seed from fixtures that already have tests of their own
 (the `device_tree_blob` package's `tests/qemu_aarch64_virt.rs`,
-`crates/globally_unique_identifier_partition_table/tests/real_disks.rs`).
+`crates/globally_unique_id_partition_table/tests/real_disks.rs`).
 
 There is one seed per machine nife runs, in `static_elf/tests/fixtures/`, which `script/fuzz` passes to the target as a corpus. They differ at exactly one
 byte, offset 18, `e_machine`. A build's fuzzer spends one rejected input on each seed for another

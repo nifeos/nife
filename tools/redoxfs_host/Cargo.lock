@@ -149,8 +149,8 @@ dependencies = [
 
 [[package]]
 name = "domain_name_stub_resolver"
-version = "0.1.0-pre.3"
-source = "git+https://github.com/partsfoundry/domain_name_stub_resolver?rev=795a2f73f21bf59fc211ecf4a1b8e2f5579847ff#795a2f73f21bf59fc211ecf4a1b8e2f5579847ff"
+version = "0.1.0-pre.4"
+source = "git+https://github.com/partsfoundry/domain_name_stub_resolver?rev=cea54e8a05958281f0b17e2c198af90e7c2d5e17#cea54e8a05958281f0b17e2c198af90e7c2d5e17"
 
 [[package]]
 name = "endian-num"
@@ -186,7 +186,7 @@ dependencies = [
 [[package]]
 name = "file_system_contract"
 version = "0.1.0"
-source = "git+https://github.com/partsfoundry/file_system_contract?rev=14cf781bf7d53fef402f034372c1173884bfbebf#14cf781bf7d53fef402f034372c1173884bfbebf"
+source = "git+https://github.com/partsfoundry/file_system_contract?rev=ec91c28f8e50d941bf9789cc29e9f2ae7bb8dd67#ec91c28f8e50d941bf9789cc29e9f2ae7bb8dd67"
 
 [[package]]
 name = "file_system_fixture"
@@ -217,7 +217,7 @@ dependencies = [
 ]
 
 [[package]]
-name = "globally_unique_identifier_partition_table"
+name = "globally_unique_id_partition_table"
 version = "0.1.0"
 dependencies = [
  "master_boot_record",
@@ -323,7 +323,7 @@ source = "git+https://github.com/nifeos/moho_abi?rev=970fd07d30a49993bafbae8cf5e
 name = "moho_partition_types"
 version = "0.1.0"
 dependencies = [
- "globally_unique_identifier_partition_table",
+ "globally_unique_id_partition_table",
  "uuid",
 ]
 
@@ -438,7 +438,7 @@ name = "redoxfs_host"
 version = "0.1.0"
 dependencies = [
  "file_system_contract",
- "globally_unique_identifier_partition_table",
+ "globally_unique_id_partition_table",
  "libc",
  "moho_partition_types",
  "redox_syscall",
@@ -454,7 +454,7 @@ dependencies = [
  "capability_manifest_note",
  "file_system_contract",
  "file_system_fixture",
- "globally_unique_identifier_partition_table",
+ "globally_unique_id_partition_table",
  "memory_region_heap",
  "moho_abi",
  "moho_partition_types",
@@ -524,7 +524,7 @@ checksum = "13c2bddecc57b384dee18652358fb23172facb8a2c51ccc10d74c157bdea3292"
 [[package]]
 name = "subtree_scope"
 version = "0.1.0"
-source = "git+https://github.com/partsfoundry/subtree_scope?rev=8005bc00f80c3cb167790df49f5cdb1dfe565936#8005bc00f80c3cb167790df49f5cdb1dfe565936"
+source = "git+https://github.com/partsfoundry/subtree_scope?rev=5f183fcbc60cf642c5595736ab8f1f7fb5f90d75#5f183fcbc60cf642c5595736ab8f1f7fb5f90d75"
 dependencies = [
  "file_system_contract",
 ]

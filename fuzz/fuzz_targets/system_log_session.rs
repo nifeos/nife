@@ -25,9 +25,9 @@
 
 use std::collections::{HashMap, HashSet};
 
-use byte_sink_contract::{Severity, end_of_stream, pack, with_severity};
 use libfuzzer_sys::arbitrary::{Result as ArbResult, Unstructured};
 use libfuzzer_sys::fuzz_target;
+use moho_abi::byte_sink::{Severity, end_of_stream, pack, with_severity};
 use system_log::{Handled, Log};
 use system_log_contract::{control, read, severity};
 

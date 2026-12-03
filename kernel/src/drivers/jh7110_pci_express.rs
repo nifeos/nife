@@ -20,6 +20,7 @@
 
 use jh7110_clock_and_reset::{
     PCI_EXPRESS_SYSTEM_BRING_UP, PCI_EXPRESS_SYSTEM_TOP_GROUP_BRING_UP, SYSTEM, SYSTEM_TOP_GROUP,
+    System, SystemTopGroup, WindowLocation,
 };
 use jh7110_pci_express::{
     Block, Port, PortNumber, Registers, SYSTEM_GENERAL_PURPOSE_INPUT_OUTPUT,
@@ -125,10 +126,10 @@ pub struct Windows {
     pub system_controller: Page,
     /// [`Block::GeneralPurposeInputOutput`].
     pub general_purpose_input_output: Page,
-    /// The SYS clock-and-reset window, mapped for its whole domain.
-    pub system_clock_and_reset_virtual_address: usize,
-    /// The STG clock-and-reset window, mapped for its whole domain.
-    pub system_top_group_clock_and_reset_virtual_address: usize,
+    /// The SYS clock-and-reset window, mapped whole.
+    pub system_clock_and_reset: WindowLocation<System>,
+    /// The STG clock-and-reset window, mapped whole.
+    pub system_top_group_clock_and_reset: WindowLocation<SystemTopGroup>,
     /// The `cfg` window; [`Page::bytes`] is a whole number of buses.
     pub configuration: Page,
 }
@@ -153,8 +154,8 @@ impl<'a> Controller<'a> {
     /// # Safety
     ///
     /// Each [`Page`] in `windows` must be mapped device-typed for its `bytes` and belong to the
-    /// JH7110 block its field names, and both clock-and-reset addresses must be mapped for their
-    /// whole domain (see the module's `SAFETY`).
+    /// JH7110 block its field names, and both clock-and-reset windows must be mapped whole (see the
+    /// module's `SAFETY`).
     ///
     /// Name: provisional, minted 2026-11-19 (UTC) by lane lane/163-jh7110-pcie-kernel-wiring.
     pub unsafe fn new(windows: Windows, wait_milliseconds: &'a mut dyn FnMut(u32)) -> Self {
@@ -262,11 +263,11 @@ impl Registers for Controller<'_> {
             PortNumber::Zero => 0,
             PortNumber::One => 1,
         }];
-        // SAFETY: `new`'s contract maps both windows for their whole domain on a JH7110, and
-        // `bring_up` bounds every identifier the plans name by the domain it is handed.
+        // SAFETY: `new`'s contract maps both windows whole on a JH7110, and `bring_up` refuses
+        // every word outside the window it is handed.
         self.system = unsafe {
             crate::drivers::jh7110_clock_and_reset::bring_up(
-                self.windows.system_clock_and_reset_virtual_address,
+                &self.windows.system_clock_and_reset,
                 &SYSTEM,
                 PCI_EXPRESS_SYSTEM_BRING_UP,
             )
@@ -274,8 +275,7 @@ impl Registers for Controller<'_> {
         // SAFETY: as above.
         self.system_top_group = unsafe {
             crate::drivers::jh7110_clock_and_reset::bring_up(
-                self.windows
-                    .system_top_group_clock_and_reset_virtual_address,
+                &self.windows.system_top_group_clock_and_reset,
                 &SYSTEM_TOP_GROUP,
                 plan,
             )

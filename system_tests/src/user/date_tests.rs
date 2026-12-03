@@ -293,11 +293,11 @@ fn a_declared_second_stream_carries_the_complaint_and_the_output_stays_empty() {
     let m = crate::sched::ipc_receive(diag);
     assert!(
         matches!(
-            byte_sink_contract::Message::decode(
-                byte_sink_contract::MessageWords::new(m[0], m[1], m[2]),
-                &mut [0u8; byte_sink_contract::MAXIMUM_INLINE_BYTES]
+            moho_abi::byte_sink::Message::decode(
+                moho_abi::byte_sink::MessageWords::new(m[0], m[1], m[2]),
+                &mut [0u8; moho_abi::byte_sink::MAXIMUM_INLINE_BYTES]
             ),
-            Ok(byte_sink_contract::Message::EndOfStream)
+            Ok(moho_abi::byte_sink::Message::EndOfStream)
         ),
         "the second stream did not end: {m:?}",
     );
@@ -307,11 +307,11 @@ fn a_declared_second_stream_carries_the_complaint_and_the_output_stays_empty() {
     let m = crate::sched::ipc_receive(out);
     assert!(
         matches!(
-            byte_sink_contract::Message::decode(
-                byte_sink_contract::MessageWords::new(m[0], m[1], m[2]),
-                &mut [0u8; byte_sink_contract::MAXIMUM_INLINE_BYTES]
+            moho_abi::byte_sink::Message::decode(
+                moho_abi::byte_sink::MessageWords::new(m[0], m[1], m[2]),
+                &mut [0u8; moho_abi::byte_sink::MAXIMUM_INLINE_BYTES]
             ),
-            Ok(byte_sink_contract::Message::EndOfStream)
+            Ok(moho_abi::byte_sink::Message::EndOfStream)
         ),
         "a clockless date wrote {m:?} to its OUTPUT; that is the byte that used to land in the file",
     );

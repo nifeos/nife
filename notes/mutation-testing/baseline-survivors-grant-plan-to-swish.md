@@ -37,7 +37,7 @@ their narrowest hart first, so the widest-wins fold never replaced an answer it 
 
 The fixes: a wide-first fixture exercises every replacement arm. `Missing::any` gets one
 single-missing case per clause. ASIDBits `0b0000` must decode to the 8 bits
-`crates/address_space_identifier` assumes.
+`crates/address_space_id` assumes.
 
 Equivalent (10): idempotent assignments at `<=` boundaries, disjoint-operand `|` vs `^`, and
 `1 << 0`. Six more are compile-time duplicate-check loops. Their guards are vacuous on a table that

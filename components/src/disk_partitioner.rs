@@ -1,5 +1,5 @@
 //! `disk_partitioner`: writes the map `disk_surveyor` reads
-//! (notes/globally-unique-identifier-partition-table.md, "Writing a table on the target").
+//! (notes/globally-unique-id-partition-table.md, "Writing a table on the target").
 //!
 //! The destructive half of the pair, and its endowment is the point: a block-service endpoint for
 //! one disk (`file_system_contract::block`), the authority to destroy that disk and no other, and an
@@ -30,10 +30,10 @@
 use file_system_contract::block;
 use file_system_contract::block::LOGICAL_BLOCK_BYTES;
 use file_system_fixture::blank;
-use globally_unique_identifier_partition_table::entry::{Entry, NAME_UNITS};
-use globally_unique_identifier_partition_table::guid::types;
-use globally_unique_identifier_partition_table::span::Span;
-use globally_unique_identifier_partition_table::{
+use globally_unique_id_partition_table::entry::{Entry, NAME_UNITS};
+use globally_unique_id_partition_table::guid::types;
+use globally_unique_id_partition_table::span::Span;
+use globally_unique_id_partition_table::{
     ENTRY_ARRAY_BYTES, PRIMARY_HEADER_LOGICAL_BLOCK_ADDRESS, PartitionTable,
 };
 use user_mode_runtime::{call, send};
@@ -291,7 +291,7 @@ fn verify() -> ! {
     }
     let head: &[u8] = head;
 
-    if globally_unique_identifier_partition_table::master_boot_record::validate(
+    if globally_unique_id_partition_table::master_boot_record::validate(
         &head[..LOGICAL_BLOCK_BYTES as usize],
         block_count,
     )

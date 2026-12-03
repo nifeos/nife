@@ -613,17 +613,17 @@ fn print_identity(slot: &Slot, id: &Identity, depth: u32) {
 
 fn print_read(slot: &Slot, r: &ReadOnlyProbeReport) {
     let c = &r.card;
-    let identification = c.card_identification();
-    let name = identification
+    let card_id = c.card_identification();
+    let name = card_id
         .name
         .map(|b| if b.is_ascii_graphic() { b } else { b'.' });
     say!(
         slot,
         "card {:?}, manufacturer {:#04x} \"{}\" serial {:#010x}, {} blocks ({} MiB), {}-addressed, {}-bit at {} Hz, OCR {:#010x}",
         c.kind(),
-        identification.manufacturer,
+        card_id.manufacturer,
         core::str::from_utf8(&name).unwrap_or("?"),
-        identification.serial,
+        card_id.serial,
         c.blocks(),
         c.blocks() * BLOCK_BYTES as u64 / (1 << 20),
         if c.is_block_addressed() {
