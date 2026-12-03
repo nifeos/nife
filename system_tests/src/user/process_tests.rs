@@ -1141,7 +1141,8 @@ fn a_corpse_waits_on_nothing_once_its_rendezvous_is_destroyed() {
         "the death was never queued",
     );
     sched::reclaim_region(endpoints).expect("the endpoint region did not come back");
-    let death = sched::thread_death_disposition(corpse).expect("the corpse went with the rendezvous");
+    let death =
+        sched::thread_death_disposition(corpse).expect("the corpse went with the rendezvous");
     assert_eq!(death.state, crate::thread::State::Dead, "{death:?}");
     assert_eq!(
         death.wait_on, None,
