@@ -187,7 +187,7 @@ impl Tree {
             // Nothing here was ever written, so there is nothing to make durable.
             file_system::Operation::SYNC => Answer::Reply(0, 0),
             file_system::Operation::LISTXATTR => Answer::Reply(0, 0),
-            file_system::Operation::GETXATTR => err(extended_attribute::ENODATA),
+            file_system::Operation::GETXATTR => err(extended_attribute::ENOATTR),
             _ if v.mutates() => err(directory::EROFS),
             // GET_MODIFICATION_TIME_UNIX_SECONDS, GET_VOLUME_STATISTICS and the binding verbs: a disk has no modification time or free
             // count this server could truthfully give, and it enforces no bound subtree.

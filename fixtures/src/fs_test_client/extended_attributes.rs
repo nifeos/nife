@@ -152,11 +152,11 @@ pub(crate) fn attr_witness(scratch: u64) -> u64 {
         v |= attributes::OVERSIZE_REFUSED;
     }
 
-    // 4. Removing it takes it away, and reading it afterwards is ENODATA. Without this the round
+    // 4. Removing it takes it away, and reading it afterwards is ENOATTR. Without this the round
     //    trip above is equally true of a store that never forgets anything.
     if xattr_remove(scratch, attributes::NAME) >= 0
         && file_system_contract::error::code(xattr_get(scratch, attributes::NAME))
-            == Some(extended_attribute::ENODATA)
+            == Some(extended_attribute::ENOATTR)
     {
         v |= attributes::GONE_AFTER_REMOVE;
     }

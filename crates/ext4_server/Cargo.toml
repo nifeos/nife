@@ -15,6 +15,6 @@ workspace = true
 # implementation plugs into through `Volume`.
 [dependencies]
 # The wire this server answers.
-file_system_contract = { version = "0.1.0", git = "https://github.com/partsfoundry/file_system_contract", rev = "14cf781bf7d53fef402f034372c1173884bfbebf" }
+file_system_contract = { version = "0.1.0", git = "https://github.com/partsfoundry/file_system_contract", rev = "ec91c28f8e50d941bf9789cc29e9f2ae7bb8dd67" }
 # The one shared path walk: a step is one name, and a walk never widens or follows a link.
-subtree_scope = { version = "0.1.0", git = "https://github.com/partsfoundry/subtree_scope", rev = "8005bc00f80c3cb167790df49f5cdb1dfe565936" }
+subtree_scope = { version = "0.1.0", git = "https://github.com/partsfoundry/subtree_scope", rev = "5f183fcbc60cf642c5595736ab8f1f7fb5f90d75" }

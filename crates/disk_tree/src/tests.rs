@@ -416,7 +416,7 @@ fn the_other_verbs_answer_what_a_read_only_disk_can_say() {
     );
     assert_eq!(
         call(&mut t, file_system::Operation::GETXATTR, f, b"user.x", 0),
-        err(extended_attribute::ENODATA)
+        err(extended_attribute::ENOATTR)
     );
     assert_eq!(
         call(
