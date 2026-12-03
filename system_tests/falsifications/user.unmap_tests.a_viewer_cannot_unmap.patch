@@ -1,5 +1,7 @@
 Falsifies `system_tests::user::unmap_tests::a_viewer_cannot_unmap`.
 
+Architecture: aarch64
+
 The defect: `AddressSpace::UNMAP` stops checking `WRITE`, so a capability narrowed to `ENUMERATE`
 for `pmap` can take pages out of the space it was only allowed to look at.
 

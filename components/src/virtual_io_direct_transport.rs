@@ -61,6 +61,8 @@ const QUEUES: usize = 2;
 
 /// The register window's base, zero while the grant is mediated.
 static REGISTERS: AtomicU64 = AtomicU64::new(0);
+/// The register window's length in bytes, zero while the grant is mediated.
+static WINDOW_BYTES: AtomicU64 = AtomicU64::new(0);
 /// The DMA region's base, zero while the grant is mediated.
 static REGION: AtomicU64 = AtomicU64::new(0);
 /// The three handoff words, [`HandOff::pack`]'s.
@@ -132,6 +134,10 @@ pub fn take<R: DirectRole>(words: [u64; 3]) -> Option<Granted<R>> {
         Err(refusal) => panic!("a direct grant's device handoff record is refused: {refusal:?}"),
     };
     REGISTERS.store(registers.virtual_address, Ordering::Relaxed);
+    WINDOW_BYTES.store(
+        u64::from(registers.pages) * moho_abi::layout::PAGE_BYTES,
+        Ordering::Relaxed,
+    );
     REGION.store(region.virtual_address, Ordering::Relaxed);
     for (slot, word) in WORDS.iter().zip(words) {
         slot.store(word, Ordering::Relaxed);
@@ -173,13 +179,27 @@ fn at(offset: u64) -> u64 {
 fn load<T: Copy>(offset: u64) -> T {
     // SAFETY: `take` checked the structures fit the window the starter mapped, device-typed and
     // read-write, for the process's life; every offset here is a structure base plus a register
-    // inside that structure's specified layout.
+    // inside that structure's specified layout, or a word `device_configuration_word` checked
+    // against the window.
     unsafe { core::ptr::read_volatile(at(offset) as *const T) }
 }
 
 fn store<T: Copy>(offset: u64, value: T) {
     // SAFETY: as `load`.
     unsafe { core::ptr::write_volatile(at(offset) as *mut T, value) }
+}
+
+/// **Where the window holds the device configuration word the mmio vocabulary names `offset`**,
+/// for a device configuration at `device` in a window of `window_bytes`. `None` when the device
+/// has no configuration, the offset is not a whole word's, or the word lies past the window. The
+/// handoff carries no length, so a word past the structure and inside the window is answered from
+/// the window: a driver reads a field only once the feature that puts it there is negotiated.
+///
+/// Name: provisional, minted 2026-12-03 (UTC) by milestone/1202-block-server-direct.
+fn device_configuration_word(device: Option<u16>, offset: u64, window_bytes: u64) -> Option<u64> {
+    let field = offset.checked_sub(DEVICE_CONFIGURATION_REGISTER)?;
+    let word = u64::from(device?).checked_add(field)?;
+    (field.is_multiple_of(4) && word.checked_add(4)? <= window_bytes).then_some(word)
 }
 
 /// **Answer a read in the mmio vocabulary**, from the common configuration, the ISR byte or the
@@ -197,11 +217,9 @@ pub(crate) fn read(offset: u64) -> u32 {
         CONFIGURATION_GENERATION_REGISTER => {
             u32::from(load::<u8>(common + COMMON_CONFIGURATION_GENERATION))
         }
-        o if o == DEVICE_CONFIGURATION_REGISTER || o == DEVICE_CONFIGURATION_REGISTER + 4 => {
-            match h.device {
-                Some(device) => {
-                    load::<u32>(u64::from(device) + (o - DEVICE_CONFIGURATION_REGISTER))
-                }
+        o if o >= DEVICE_CONFIGURATION_REGISTER => {
+            match device_configuration_word(h.device, o, WINDOW_BYTES.load(Ordering::Relaxed)) {
+                Some(word) => load::<u32>(word),
                 None => 0,
             }
         }
