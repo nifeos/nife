@@ -96,7 +96,7 @@ struct Controller {
     admin_sq: SubmissionQueue,
     admin_cq: CompletionQueue,
     /// Echoed back in completions and checked there; monotonic and wrapping, so a stale
-    /// completion cannot impersonate a fresh one within 65536 commands.
+    /// completion cannot impersonate a fresh one within 65535 commands.
     cid: CommandId,
     /// Which half of the I/O pair the controller holds, so [`Controller::renew_queue_pair`]
     /// deletes only what exists, even after a renewal that failed halfway.

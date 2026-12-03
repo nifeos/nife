@@ -28,9 +28,12 @@
 //!   escape, and §86 option 4's doorbell validator would close it.
 //! - One command per filesystem block (`physical_region_page_pair` builds no PRP list); bulk trails virtio.
 //! - Nothing stops a second holder of `CONTROL` from renewing the pair under this server's cursors.
-//!   No command that never ran returns `Ok` for it ([`newest_command_status`],
-//!   [`next_command_identifier`]), but commands are refused `EIO` until this server renews in its
-//!   turn. Only this server asks today; the admin process ignores the caller's badge.
+//!   No zeroed completion entry, nor the completion of a wholly zeroed command, is then taken for a
+//!   command's success ([`newest_command_status`], [`next_command_identifier`]). A renewal that
+//!   zeroes the ring while this server writes a command can still leave that command mixed with
+//!   zeroes, such as a write aimed at block 0, which the controller runs and completes as the
+//!   command. Other commands may be refused `EIO` until this server renews in its turn. Only this
+//!   server asks today; the admin process ignores the caller's badge.
 //!
 //! Name: provisional, minted 2026-11-10 (UTC) by lane/1062-nvme-admin-plane-in-userspace, for the
 //! module and its file. The program's name is ratified; this module's is not.
@@ -144,8 +147,8 @@ impl Plane {
     /// every index and offset in it came out of `crates/non_volatile_memory_express`.
     ///
     /// `Err(status)` carries the controller's status field, [`SUBMISSION_RING_FULL`] when there is
-    /// no pair and none could be had, or [`u16::MAX`] for a completion that never arrived or broke the
-    /// protocol, which this server cannot distinguish from a fatal controller error because `CSTS`
+    /// no pair and none could be had, or [`u16::MAX`] for a completion that never arrived or broke
+    /// the protocol, which this server cannot distinguish from a fatal controller error because `CSTS`
     /// is not in its address space.
     fn transact(&mut self, cmd: Command) -> Result<(), u16> {
         // The command identifier is dword 0's upper half (NVMe 1.4 figure 105).

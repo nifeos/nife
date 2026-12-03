@@ -604,8 +604,8 @@ pub fn next_command_identifier(previous: CommandId) -> CommandId {
 /// harmless to the old cursors: on a lap that expects the phase tag clear it reads as owned, with
 /// command identifier 0, submission queue head 0 and status 0. [`newest_command_status`] and
 /// [`next_command_identifier`] each refuse to match one, and neither is a reason to use cursors into
-/// rings no queue is behind. So a failed renewal leaves nothing to submit through or poll with, and only a renewal that succeeds,
-/// which starts both cursors over in empty rings, brings them back.
+/// rings no queue is behind. So a failed renewal leaves nothing to submit through or poll with, and
+/// only a renewal that succeeds, which starts both cursors over in empty rings, brings them back.
 ///
 /// Name: provisional, minted 2026-12-02 (UTC) by lane maintainer/nvme-review-follow-ups.
 pub struct QueuePairCursors {
@@ -678,8 +678,8 @@ pub const SUBMISSION_RING_FULL: u16 = u16::MAX - 1;
 const _: () = assert!(SUBMISSION_RING_FULL > 0x7FFF);
 
 /// **The data plane's reply word for a refused command**: `EIO` (5), whatever the device or the
-/// protocol refused, and when there is no pair to submit through. A distinct answer a client could retry would
-/// add an error code to the block protocol, which is a contract change of its own.
+/// protocol refused, and when there is no pair to submit through. A distinct answer a client could
+/// retry would add an error code to the block protocol, which is a contract change of its own.
 ///
 /// Name: provisional, minted 2026-12-02 (UTC) by lane maintainer/nvme-full-submission-ring-bugs.
 #[must_use]
