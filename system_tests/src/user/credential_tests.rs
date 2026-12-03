@@ -32,7 +32,7 @@ pub(super) fn provisioned() -> Option<(cs::Wiring, [u64; 3], [u64; 3])> {
         if let Some(r) = e.wait_for_ready() {
             assert_eq!(
                 r[0],
-                entropy_contract::READY,
+                moho_abi::entropy::READY,
                 "the entropy service did not come up, so no salt could be drawn",
             );
         }

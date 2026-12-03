@@ -79,11 +79,6 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "0e9c71c2167ca323c882b99918929403426e2373ea17242ff5653e0d5e1058be"
 
 [[package]]
-name = "entropy_contract"
-version = "0.1.0-pre.1"
-source = "git+https://github.com/partsfoundry/entropy_contract?rev=ef3174f0bc0a57fa9c118b2e061c9053e9bd6aa4#ef3174f0bc0a57fa9c118b2e061c9053e9bd6aa4"
-
-[[package]]
 name = "file_system_contract"
 version = "0.1.0"
 source = "git+https://github.com/partsfoundry/file_system_contract?rev=44c5ffc0a7976351f1987e08f66b62d096c35c02#44c5ffc0a7976351f1987e08f66b62d096c35c02"
@@ -120,7 +115,7 @@ source = "git+https://github.com/partsfoundry/interfaces_note?rev=62570094367baa
 [[package]]
 name = "moho_abi"
 version = "0.1.0-pre.1"
-source = "git+https://github.com/nifeos/moho_abi?rev=970fd07d30a49993bafbae8cf5e0df05f32a43aa#970fd07d30a49993bafbae8cf5e0df05f32a43aa"
+source = "git+https://github.com/nifeos/moho_abi?rev=41804f7e8ab198ddf4e91116aa9ae4d78e3fd0c6#41804f7e8ab198ddf4e91116aa9ae4d78e3fd0c6"
 
 [[package]]
 name = "program_argument_contract"
@@ -188,7 +183,6 @@ version = "0.1.0"
 dependencies = [
  "counter_frequency_contract",
  "current_cpu_contract",
- "entropy_contract",
  "moho_abi",
  "socket_contract",
 ]

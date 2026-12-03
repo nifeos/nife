@@ -9,7 +9,7 @@ license.workspace = true
 workspace = true
 
 [dependencies]
-moho_abi = { version = "0.1.0-pre.1", git = "https://github.com/nifeos/moho_abi", rev = "970fd07d30a49993bafbae8cf5e0df05f32a43aa" }
+moho_abi = { version = "0.1.0-pre.1", git = "https://github.com/nifeos/moho_abi", rev = "41804f7e8ab198ddf4e91116aa9ae4d78e3fd0c6" }
 # The boot self-test's shared terms (milestone 1063 (the boot self-test's spawning checks run from
 # userspace)): the kernel half's page and the slots, addresses and messages of `boot_self_test`,
 # which this crate builds before the shell.
@@ -103,10 +103,6 @@ video_terminal = { version = "0.1.0", path = "../video_terminal" }
 # Rule 7 (what two binaries agree on is a crate) leaves nowhere else to put them. Pure logic, and it
 # brings only `credential_contract`, which this crate already depends on directly.
 login_contract = { version = "0.1.0", path = "../login_contract" }
-# The entropy contract (DECISIONS §120's 2026-08-26 amendment), for the one message this crate
-# reads: the readiness sentinel an entropy service answers once it has drawn its first bufferful
-# from a real device. Pure logic, no non-dev dependencies of its own.
-entropy_contract = { version = "0.1.0-pre.1", git = "https://github.com/partsfoundry/entropy_contract", rev = "ef3174f0bc0a57fa9c118b2e061c9053e9bd6aa4" }
 # The socket contract (milestone 590 (the booted system starts its network stack)), for exactly one
 # word: the inbound authority this
 # crate hands the `net_stack` it builds (`NO_PORT_GRANT`). Pure logic, no dependencies of its own.

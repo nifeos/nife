@@ -827,7 +827,7 @@ fn jh7110(r: &mut Report, half: &KernelHalf, g: &Grants) {
     let bytes = d.first + d.second;
     r.record(
         check!("true_random_number_generator"),
-        report == entropy_contract::READY && d.is_good(),
+        report == moho_abi::entropy::READY && d.is_good(),
         format_args!(
             "JH7110 TRNG at {registers:#x} (tree says {}): report {report:#x}, STAT {status:#010x} ({}), draws {}/{} bytes, first {:02x}{:02x}{:02x}{:02x}.., differ {}; bring-up {} us, {bytes} bytes in {} us ({} bytes/s); crate jh7110_entropy {} at {}",
             if half.has(flag::TRUE_RANDOM_NUMBER_GENERATOR_STATUS_OKAY) { "okay" } else { "disabled" },
