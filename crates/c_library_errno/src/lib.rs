@@ -218,7 +218,10 @@ mod tests {
             .args(["--print", "sysroot"])
             .output()
             .expect("run rustc");
-        assert!(sysroot.status.success(), "rustc --print sysroot: {sysroot:?}");
+        assert!(
+            sysroot.status.success(),
+            "rustc --print sysroot: {sysroot:?}"
+        );
         let path = std::path::Path::new(
             core::str::from_utf8(&sysroot.stdout)
                 .expect("a UTF-8 sysroot")
