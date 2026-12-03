@@ -230,6 +230,14 @@ IMG="$ELF.img"
 # nifeos/record:notes/cfi-unwind.md.
 "$OBJCOPY" -O binary --remove-section=.eh_frame --remove-section=.eh_frame_hdr "$ELF" "$IMG"
 
+# NIFE_HIGH_TREE=1 writes 0x3fc00000 as image_size in the flat Image's header (the little-endian u64
+# at offset 16), so QEMU puts the ramdisk and then the device tree past the 2 GiB mark. It needs
+# more than 1 GiB of RAM, so its caller passes -m. Name: provisional, minted 2026-12-03 (UTC) by
+# lane/aarch64-boot-map-reach.
+if [ -n "$NIFE_HIGH_TREE" ]; then
+    printf '\000\000\300\077\000\000\000\000' | dd of="$IMG" bs=1 seek=16 conv=notrunc 2>/dev/null
+fi
+
 # The userspace program rides in as an initial ramdisk, exactly the way Linux gets its initramfs:
 # QEMU loads the file into RAM and writes the address into /chosen/linux,initrd-start in the device
 # tree it generates. The kernel finds it there. Nothing about the binary is compiled into the

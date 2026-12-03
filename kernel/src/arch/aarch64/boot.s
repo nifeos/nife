@@ -53,7 +53,7 @@
 //   1. park cores 1..n
 //   2. set up a PHYSICAL stack (adrp)
 //   3. zero .bss (adrp)
-//   4. build a crude 1 GiB-block map: device @ 0, RAM @ 0x4000_0000
+//   4. build a crude 1 GiB-block map: device @ 0, RAM @ 0x4000_0000, the device tree's block
 //   5. TTBR0 = TTBR1 = that map
 //   6. MMU on. We are still executing at the physical address, via TTBR0's identity map.
 //   7. sp = the HIGH virtual address of the stack
@@ -72,7 +72,7 @@
 .section ".text.boot", "ax"
 .global _boot
 
-// The boot map is deliberately COARSE and PERMISSIVE: two 1 GiB blocks, and the RAM one is
+// The boot map is deliberately COARSE and PERMISSIVE: 1 GiB blocks, and the RAM one is
 // executable everywhere. It exists to survive the next twenty instructions, nothing more.
 // mmu.rs immediately replaces it with a fine-grained map that enforces W^X and punches out
 // the guard page.
@@ -82,6 +82,10 @@
 //                                 must be able to execute our own .text)
 .equ BOOT_DEVICE_BLOCK, 0x0060000000000401
 .equ BOOT_NORMAL_BLOCK, 0x0040000040000705
+
+// The attributes of a block added for the device tree: BOOT_NORMAL_BLOCK's, read-only (AP[2]) and
+// PXN as well, and no address.
+.equ BOOT_TREE_BLOCK,   0x0060000000000785
 
 // MAIR: slot 0 = Device-nGnRnE (0x00), slot 1 = Normal write-back (0xff).
 .equ BOOT_MAIR,         0xff00
@@ -177,6 +181,28 @@ _boot_el1:
     // puts RAM at 0, and this is one of the handful of places that port will have to touch.
     ldr     x2, =BOOT_NORMAL_BLOCK
     str     x2, [x1, #8]
+
+    // L1[n]: the 1 GiB block or blocks holding the device tree, when it is above both of those.
+    // The kernel reads it before its first print, at an address the firmware chose, and VBAR_EL1
+    // holds nothing yet, so a fault on that read is silent. Only those blocks, not all of memory:
+    // a Normal mapping lets the core read speculatively from whatever is there, devices included.
+    // The tree is at most 2 MiB (Documentation/arch/arm64/booting.rst), so it spans at most two.
+    // One at or above 512 GiB is past this L1 table and is left unmapped.
+    ldr     x4, =BOOT_TREE_BLOCK
+    lsr     x2, x19, #30                // the block of its first byte
+    mov     x3, #0x1fffff
+    add     x3, x19, x3
+    lsr     x3, x3, #30                 // the block of its last possible byte
+2:  cmp     x2, #2
+    b.lo    3f                          // L1[0] and L1[1] are already written
+    cmp     x2, #512
+    b.hs    4f
+    orr     x5, x4, x2, lsl #30
+    str     x5, [x1, x2, lsl #3]
+3:  add     x2, x2, #1
+    cmp     x2, x3
+    b.ls    2b
+4:
 
     // --- turn the MMU on ---
 

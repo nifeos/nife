@@ -52,7 +52,7 @@ pub(crate) fn screen_boot(arch: &str) -> bool {
     let _ = std::fs::remove_file(&sock);
     let _ = std::fs::remove_file(&shot);
 
-    let Some(mut child) = start_ramfb_boot(runner, &elf, &sock, &archive) else {
+    let Some(mut child) = start_ramfb_boot(runner, arch, &elf, &sock, &archive) else {
         return false;
     };
     // Each stream is read into a buffer the watch below can look at while QEMU still runs.
@@ -114,6 +114,9 @@ pub(crate) fn screen_boot(arch: &str) -> bool {
 
     let mut ok = screen_showed_the_tour(seen.as_deref(), arch, &shot);
     ok &= serial_control_holds(&transcript, ok);
+    if arch == "aarch64" {
+        ok &= aarch64_device_tree_was_high(&transcript);
+    }
     let _ = std::fs::remove_file(&sock);
     ok
 }
@@ -158,12 +161,19 @@ fn build_screen_leg(arch: &str) -> Option<(&'static str, String, String)> {
 /// saying why it did not start.
 fn start_ramfb_boot(
     runner: &str,
+    arch: &str,
     elf: &str,
     sock: &str,
     archive: &str,
 ) -> Option<std::process::Child> {
-    match Command::new(runner)
-        .arg(elf)
+    let mut command = Command::new(runner);
+    command.arg(elf);
+    // The aarch64 tree goes above the first two gigabytes, where the boot map reaches it only
+    // because `boot.s` maps its block. The later `-m` wins over the runner's.
+    if arch == "aarch64" {
+        command.args(["-m", "2G"]).env("NIFE_HIGH_TREE", "1");
+    }
+    match command
         .current_dir(workspace_root())
         .env("NIFE_SCREEN", "1")
         .env("NIFE_SCREEN_MON", sock)
@@ -241,6 +251,32 @@ fn serial_control_holds(transcript: &str, screen_ok: bool) -> bool {
         }
     }
     serial_ok
+}
+
+/// **The aarch64 boot's device tree was above 2 GiB**, read off the address the kernel printed.
+/// Without this, a QEMU that placed the tree lower would leave the boot green and proving nothing
+/// about how far the boot map reaches.
+///
+/// Name: provisional, minted 2026-12-03 (UTC) by lane/aarch64-boot-map-reach.
+fn aarch64_device_tree_was_high(transcript: &str) -> bool {
+    let at = transcript
+        .lines()
+        .find_map(|line| line.trim().strip_prefix("firmware handoff: 0x"))
+        .and_then(|rest| u64::from_str_radix(rest.split_whitespace().next()?, 16).ok());
+    match at {
+        Some(address) if address >= 2 << 30 => true,
+        Some(address) => {
+            eprintln!(
+                "screen-boot: the aarch64 device tree was at {address:#x}, below 2 GiB, so this \
+                 boot did not test a tree above it; QEMU's placement changed"
+            );
+            false
+        }
+        None => {
+            eprintln!("screen-boot: the aarch64 boot never printed its device tree's address");
+            false
+        }
+    }
 }
 
 /// Poll the monitor for a screendump until the tour's marker is on the screen.
