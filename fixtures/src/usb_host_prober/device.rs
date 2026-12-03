@@ -14,7 +14,7 @@ use extensible_host_controller_interface::context::{
 use extensible_host_controller_interface::{PortSpeed, port};
 use moho_abi::layout::PAGE_BYTES;
 use universal_serial_bus_host::boot_keyboard::{
-    BootKeyboard, BootReport, find_boot_keyboard, set_boot_protocol, set_idle_forever,
+    BootKeyboard, BootReport, changes, find_boot_keyboard, set_boot_protocol, set_idle_forever,
 };
 use universal_serial_bus_host::boot_mouse::{BootMouse, MouseReport, find_boot_mouse};
 use universal_serial_bus_host::communications_device::{
@@ -293,6 +293,7 @@ fn exchange(host: &mut Host, d: usize, path: Path, found: &Found) {
     }
     if let Some(k) = found.keyboard {
         boot_protocol(host, d, path, "boot_keyboard", k.interface);
+        let mut last = BootReport::RELEASED;
         let endpoint = interrupt_in(k.endpoint, k.maximum_packet_bytes, k.interval);
         window(
             host,
@@ -301,7 +302,13 @@ fn exchange(host: &mut Host, d: usize, path: Path, found: &Found) {
             "boot_keyboard",
             endpoint,
             |report| match BootReport::parse(report) {
-                Some(r) => line!("result {path} BootReport ok {r:?}"),
+                Some(r) => {
+                    line!("result {path} BootReport ok {r:?}");
+                    for change in changes(&last, &r) {
+                        line!("result {path} changes {change:?}");
+                    }
+                    last = r;
+                }
                 None => line!("result {path} BootReport refused"),
             },
         );
@@ -380,7 +387,7 @@ fn window(
     path: Path,
     what: &str,
     endpoint: Endpoint,
-    show: impl Fn(&[u8]),
+    mut show: impl FnMut(&[u8]),
 ) {
     let length = usize::from(endpoint.packet_bytes.min(MAXIMUM_REPORT_BYTES));
     let mut pipe = match host.open(d, [endpoint]) {
