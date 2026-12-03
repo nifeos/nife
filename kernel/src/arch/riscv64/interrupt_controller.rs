@@ -3,8 +3,8 @@
 //! The arch side of the portable `arch::interrupt_controller` surface, the twin of aarch64's GIC
 //! adapter, resolving to `drivers::plic`, or to `drivers::aplic` and this hart's IMSIC interrupt
 //! file (`imsic`), so the driver names stay inside `arch/` (DECISIONS §4 (kernel shape)). The
-//! choice is made once, at [`initialize`]: the AIA when the tree names its supervisor interrupt
-//! files, else the PLIC. See nifeos/record:notes/riscv-port/traps.md.
+//! choice is made at [`initialize`]: the AIA when the tree names its supervisor interrupt files,
+//! else the PLIC. See nifeos/record:notes/riscv-port/traps.md.
 //!
 //! Under the AIA an interrupt number is an IMSIC identity. A wired source keeps its APLIC source
 //! number; the numbers above the sources are the message vectors [`alloc_msi_vector`] hands out,
@@ -12,13 +12,10 @@
 //!
 //! # BUGS
 //!
-//! - Under the AIA a wired source's identity is its number, and a source above
-//!   [`highest_wired_source`] is refused, by name at boot, at the bind and at [`enable`]. OpenBSD's
-//!   `aplic_intr_establish` gives each source an identity of its own instead, so none is refused.
-//! - Under the AIA a source the tree wires as edge or active low is refused the same way. OpenBSD's
-//!   `aplic_intr_establish` programs its mode; no tree read so far has one.
-//! - Under the AIA a message the last owner's function sent and nobody took can wake the vector's
-//!   next owner once, with nothing to do.
+//! - Under the AIA a wired source above [`highest_wired_source`], or one the tree wires as edge or
+//!   active low, is refused at boot, at the bind and at [`enable`]. OpenBSD's `aplic_intr_establish`
+//!   gives each an identity and its mode.
+//! - A message the last owner's function sent and nobody took can wake a vector's next owner once.
 //! - A vector or wired source stays on its first hart, even when that hart goes offline.
 //!
 //! Name: ratified 2026-10-27 (#2797). `interrupts` already names the masking module, so this one
@@ -397,7 +394,7 @@ pub(crate) fn alloc_msi_vector(
         data: identity,
     };
     if let Some(last) = grants[identity as usize] {
-        crate::pci::silence_messages(last.requester_id);
+        crate::pci_messages::silence_messages(last.requester_id);
         crate::println!(
             "  msi: vector {identity} handed from {:#06x}, whose driver is gone, to {requester_id:#06x}",
             last.requester_id
@@ -429,12 +426,15 @@ enum Choice {
 /// there is another to take. `None` when every one has a driver or waits for its first.
 ///
 /// Name: provisional, minted 2026-12-03 (UTC) by milestone/1065-aia-bugs.
-fn choose_identity(
+fn choose_identity<IsRouted>(
     grants: &[Option<MsiGrant>],
     band: core::ops::Range<u32>,
     requester_id: u32,
-    is_routed: impl Fn(u32) -> bool,
-) -> Option<Choice> {
+    is_routed: IsRouted,
+) -> Option<Choice>
+where
+    IsRouted: Fn(u32) -> bool,
+{
     let grant = |identity: &u32| grants.get(*identity as usize).copied().flatten();
     if let Some(held) = band
         .clone()

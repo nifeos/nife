@@ -152,7 +152,7 @@ impl AdvancedPlatformInterruptController {
 /// free, every one of them; otherwise three quarters of the identities.
 ///
 /// `identities` is the highest identity the caller can route. An APLIC may have more sources than
-/// that (SpacemiT's K3 states 512 sources and 511 identities), and one that took them all would
+/// that (the `K3` states 512 sources and 511 identities), and one that took them all would
 /// leave no PCI function a vector.
 ///
 /// Name: provisional, minted 2026-12-03 (UTC) by milestone/1065-aia-bugs.
@@ -203,7 +203,7 @@ pub enum Refusal {
 const PLATFORM_CONTROLLER_REGISTER_BYTES: u64 = 0x4000;
 
 /// A level-sensitive, active-high source, in the second cell of an interrupt specifier
-/// (`riscv,aplic.yaml`: the values of `interrupt-controller/irq.h`).
+/// (the APLIC's devicetree binding, which takes the values of `interrupt-controller/irq.h`).
 const LEVEL_HIGH: u32 = 4;
 
 /// The deepest node [`mark_other_than_level_high`] reads, so a malformed tree cannot spend the
@@ -223,6 +223,7 @@ fn mark(specifier: &[u8], out: &mut SourceSet) {
 /// Set a bit in `out` for every source of `controller` (a phandle) that `node` or a node below it
 /// wires as anything but level high. `parent` is the interrupt parent `node` inherits (Devicetree
 /// Specification 0.4, "Interrupts and Interrupt Mapping"; an APLIC's specifier is two cells).
+#[inline(never)] // it recurses, so its frame is kept to its own locals
 fn mark_other_than_level_high(
     device_tree: &DeviceTreeBlob<'_>,
     node: &Node<'_>,
@@ -328,6 +329,55 @@ fn hart_controllers(device_tree: &DeviceTreeBlob<'_>) -> [Option<(u32, u64)>; MA
     out
 }
 
+/// The supervisor APLIC: the one whose messages go to the IMSIC `files` (a phandle). `None` where
+/// the tree names none.
+///
+/// Out of line so that its locals are not in [`discover`]'s frame, which a kernel stack's guard
+/// page bounds.
+#[inline(never)]
+fn read_platform_controller(
+    device_tree: &DeviceTreeBlob<'_>,
+    files: u32,
+) -> Result<Option<AdvancedPlatformInterruptController>, Refusal> {
+    let Some(node) = device_tree.nodes().find(|node| {
+        node.property(b"compatible")
+            .is_some_and(|c| lists(c, PLATFORM_CONTROLLER_COMPATIBLE))
+            && node.property(b"msi-parent").and_then(cell) == Some(files)
+    }) else {
+        return Ok(None);
+    };
+    let mut region = [Region::new(0, 0); 2];
+    let sources = node.property(b"riscv,num-sources").and_then(cell);
+    let found = device_tree.node_register_regions(node.name(), &mut region)?;
+    let (1, Some(sources)) = (found, sources) else {
+        return Err(Refusal::Incomplete);
+    };
+    if !(1..=1023).contains(&sources) {
+        return Err(Refusal::Sources(sources));
+    }
+    if region[0].size_bytes < PLATFORM_CONTROLLER_REGISTER_BYTES {
+        return Err(Refusal::RegisterBlockTooSmall {
+            size_bytes: region[0].size_bytes,
+        });
+    }
+    let mut other_than_level_high = [0; 32];
+    if let Some(controller) = node.property(b"phandle").and_then(cell) {
+        mark_other_than_level_high(
+            device_tree,
+            &device_tree.root(),
+            None,
+            controller,
+            0,
+            &mut other_than_level_high,
+        );
+    }
+    Ok(Some(AdvancedPlatformInterruptController {
+        region: region[0],
+        sources,
+        other_than_level_high,
+    }))
+}
+
 /// **Read the supervisor-level AIA.** `Ok(None)` for a tree with no supervisor IMSIC (a
 /// Platform-Level Interrupt Controller (PLIC) machine, or aarch64), so the caller falls back to
 /// whatever else the tree names.
@@ -407,49 +457,7 @@ pub fn discover(
         }
     }
 
-    // The supervisor APLIC: the one whose MSIs go to this IMSIC.
-    let mut platform_controller = None;
-    let feeder = device_tree.nodes().find(|node| {
-        node.property(b"compatible")
-            .is_some_and(|c| lists(c, PLATFORM_CONTROLLER_COMPATIBLE))
-            && node.property(b"msi-parent").and_then(cell) == Some(phandle)
-    });
-    if let Some(node) = feeder {
-        let mut region = [Region::new(0, 0); 2];
-        let sources = node.property(b"riscv,num-sources").and_then(cell);
-        let found = device_tree.node_register_regions(node.name(), &mut region)?;
-        let (1, Some(sources)) = (found, sources) else {
-            return Err(Refusal::Incomplete);
-        };
-        if !(1..=1023).contains(&sources) {
-            return Err(Refusal::Sources(sources));
-        }
-        if region[0].size_bytes < PLATFORM_CONTROLLER_REGISTER_BYTES {
-            return Err(Refusal::RegisterBlockTooSmall {
-                size_bytes: region[0].size_bytes,
-            });
-        }
-        let mut other_than_level_high = [0; 32];
-        if let (Some(root), Some(controller)) = (
-            device_tree.find_node(b"/"),
-            node.property(b"phandle").and_then(cell),
-        ) {
-            mark_other_than_level_high(
-                device_tree,
-                &root,
-                None,
-                controller,
-                0,
-                &mut other_than_level_high,
-            );
-        }
-        platform_controller = Some(AdvancedPlatformInterruptController {
-            region: region[0],
-            sources,
-            other_than_level_high,
-        });
-    }
-
+    let platform_controller = read_platform_controller(device_tree, phandle)?;
     Ok(Some(AdvancedInterruptArchitecture {
         interrupt_files: files,
         platform_controller,

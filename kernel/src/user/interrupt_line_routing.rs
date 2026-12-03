@@ -79,7 +79,7 @@ pub(crate) fn confirm_route(
         crate::sched::unbind_interrupt(intid, ep);
         // A function brought up as its vector was handed on may send to the vector's new owner.
         if let Some(requester) = requester {
-            crate::pci::silence_messages(requester);
+            crate::pci_messages::silence_messages(requester);
         }
         crate::println!("  {what}: interrupt {intid} REFUSED, {why}");
         return false;

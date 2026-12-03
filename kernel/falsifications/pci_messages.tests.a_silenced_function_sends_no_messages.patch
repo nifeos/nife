@@ -1,4 +1,4 @@
-Falsifies `kernel::pci::tests::a_silenced_function_sends_no_messages`.
+Falsifies `kernel::pci_messages::tests::a_silenced_function_sends_no_messages`.
 
 Architecture: riscv64
 
@@ -7,11 +7,10 @@ is handed to another goes on sending it.
 
 Expected to fail: "MSI-X was left on".
 
-diff --git a/kernel/src/pci.rs b/kernel/src/pci.rs
-index 8f995fc2ce..18278c7aa8 100644
---- a/kernel/src/pci.rs
-+++ b/kernel/src/pci.rs
-@@ -949,7 +949,7 @@ pub(crate) fn silence_messages(requester_id: u32) {
+diff --git a/kernel/src/pci_messages.rs b/kernel/src/pci_messages.rs
+--- a/kernel/src/pci_messages.rs
++++ b/kernel/src/pci_messages.rs
+@@ -81,7 +81,7 @@
          cfg_write32(
              bus_device_function,
              offset,
