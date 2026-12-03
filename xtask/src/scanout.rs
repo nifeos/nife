@@ -512,7 +512,7 @@ fn scanout_check(arch: &str, test_args: &[&str], inbound_wanted: bool) -> bool {
              guest tests write, and a filter may not have selected those ---"
         );
     }
-    let scanout = referee.report();
+    let scanout = referee.report(filtered);
     let inbound = prober.is_none_or(|prober| prober.report());
     let (lines, exited) = watch.finish();
     let image = test_args
@@ -686,7 +686,8 @@ impl ScanoutReferee {
     }
 
     /// Say what reached the device's scanout and what did not, and return whether all three did.
-    pub(crate) fn report(self) -> bool {
+    /// `filtered` is whether the run was under `--test`, whose verdict the caller drops.
+    pub(crate) fn report(self, filtered: bool) -> bool {
         let _ = std::fs::remove_file(&self.sock);
         let arch = &self.arch;
         // Which emulator produced a verdict here is part of reading it (milestone 414 (a red
@@ -711,45 +712,23 @@ impl ScanoutReferee {
             self.last_reason.as_deref(),
         );
 
-        let mut ok = true;
         match composed {
             Some(path) => eprintln!(
                 "scanout check ({arch}): the compositor's {} windows reached the DEVICE's scanout, \
              verified pixel for pixel against compositor::expected_screen_pixel ({path})",
                 compositor::SCENE.len(),
             ),
-            None => {
-                eprintln!();
-                eprintln!(
-                    "scanout check ({arch}) FAILED (QEMU {qemu}): the compositor test passed, so the \
-                 guest's witnesses agree about the framebuffer, but QEMU's scanout never held the \
-                 composed screen. Last mismatch: {last_composed}"
-                );
-                eprintln!(
-                    "  A compositor's output is exactly what a guest-side digest cannot confirm; this is \
-                 the check that can. See nifeos/record:notes/compositor.md."
-                );
-                ok = false;
-            }
+            None => eprintln!(
+                "\n{}",
+                COMPOSED.never_seen(arch, &qemu, filtered, &last_composed)
+            ),
         }
         match text {
             Some(path) => eprintln!(
                 "scanout check ({arch}): the display terminal's text reached the DEVICE's scanout, \
              verified pixel for pixel against the vt engine run over video_terminal::script ({path})",
             ),
-            None => {
-                eprintln!();
-                eprintln!(
-                    "scanout check ({arch}) FAILED (QEMU {qemu}): the display-terminal test passed, \
-                 so the guest agrees about the framebuffer, but QEMU's scanout never held the \
-                 terminal's text. Last mismatch: {last_text}"
-                );
-                eprintln!(
-                    "  A wrong pixel format makes a test pattern look odd and makes text unreadable, \
-                 which is why this check exists for glyphs too. See nifeos/record:notes/glyphs.md."
-                );
-                ok = false;
-            }
+            None => eprintln!("\n{}", TEXT.never_seen(arch, &qemu, filtered, &last_text)),
         }
         match matched {
             Some(path) => eprintln!(
@@ -758,21 +737,63 @@ impl ScanoutReferee {
                 graphics_contract::WIDTH,
                 graphics_contract::HEIGHT,
             ),
-            None => {
-                eprintln!();
-                eprintln!(
-                    "scanout check ({arch}) FAILED (QEMU {qemu}): the display test passed, so the \
-                 framebuffer holds the pattern, but QEMU's scanout never did. Last mismatch: \
-                 {last_reason}"
-                );
-                eprintln!(
-                    "  This is the check that catches a wrong pixel format or scanout rectangle, which \
-                 the in-guest test cannot see. See nifeos/record:notes/framebuffer-contract.md."
-                );
-                ok = false;
-            }
+            None => eprintln!(
+                "\n{}",
+                PATTERN.never_seen(arch, &qemu, filtered, &last_reason)
+            ),
         }
-        ok
+        composed.is_some() && text.is_some() && matched.is_some()
+    }
+}
+
+/// One of the three pictures, in the words a report uses when it never reached the scanout.
+struct Picture {
+    /// What the scanout never held.
+    what: &'static str,
+    /// The guest test that paints it.
+    painter: &'static str,
+    /// What the check adds to that test, and the note about it.
+    why: &'static str,
+}
+
+const COMPOSED: Picture = Picture {
+    what: "the composed screen",
+    painter: "compositor test",
+    why: "A compositor's output is exactly what a guest-side digest cannot confirm; this is the \
+          check that can. See nifeos/record:notes/compositor.md.",
+};
+
+const TEXT: Picture = Picture {
+    what: "the display terminal's text",
+    painter: "display-terminal test",
+    why: "A wrong pixel format makes a test pattern look odd and makes text unreadable, which is \
+          why this check exists for glyphs too. See nifeos/record:notes/glyphs.md.",
+};
+
+const PATTERN: Picture = Picture {
+    what: "the test pattern",
+    painter: "display test",
+    why: "This is the check that catches a wrong pixel format or scanout rectangle, which the \
+          in-guest test cannot see. See nifeos/record:notes/framebuffer-contract.md.",
+};
+
+impl Picture {
+    /// What the report says of a picture no dump held. **It speaks only for the scanout**: the
+    /// referee does not read the guest's verdicts, and under `--test` (`filtered`) or after a panic
+    /// the test that paints may never have run. A filtered run's verdict is dropped by every
+    /// caller, so its line says advisory rather than FAILED. Name provisional.
+    fn never_seen(&self, arch: &str, qemu: &str, filtered: bool, last: &str) -> String {
+        let Self { what, painter, why } = self;
+        let verdict = if filtered {
+            "ADVISORY under --test"
+        } else {
+            "FAILED"
+        };
+        format!(
+            "scanout check ({arch}) {verdict} (QEMU {qemu}): QEMU's scanout was never seen to hold \
+             {what}. Last mismatch: {last}\n  This check does not know whether the {painter} ran; \
+             the transcript above says. {why}"
+        )
     }
 }
 
@@ -798,7 +819,8 @@ impl Seen<'_> {
         }
         match (graded, last, earlier) {
             (0, _, Some(earlier)) => format!(
-                "never looked for: the referee looks for the pictures in suite order and was still                  waiting for the {earlier} ({} dumps taken in all)",
+                "never looked for: the referee looks for the pictures in suite order and was still \
+                 waiting for the {earlier} ({} dumps taken in all)",
                 self.dumps
             ),
             (n, Some(last), _) => format!("{last} (the last of {n} dumps graded against it)"),
@@ -912,6 +934,7 @@ mod tests {
         };
         let pattern = some.why_unmatched(Some("terminal's text"), 0, None);
         assert!(pattern.starts_with("never looked for"), "{pattern}");
+        assert!(!pattern.contains("  "), "{pattern}");
         assert!(
             pattern.contains("terminal's text") && pattern.contains("40 dumps"),
             "{pattern}"
@@ -921,6 +944,38 @@ mod tests {
             text,
             "pixel (0, 0) is wrong (the last of 12 dumps graded against it)"
         );
+    }
+
+    /// **A missing picture is reported without claiming the guest's tests passed.** A run under
+    /// `--test` that selected none of the painting tests printed "the compositor test passed", and
+    /// FAILED, in a run that went on to pass.
+    #[test]
+    fn a_missing_picture_is_reported_without_a_claim_about_the_guests_tests() {
+        for picture in [&COMPOSED, &TEXT, &PATTERN] {
+            for filtered in [false, true] {
+                let r = picture.never_seen("x86_64-ovmf", "11.1.2", filtered, "no dump");
+                for claim in ["passed", "the guest agrees", "so the"] {
+                    assert!(!r.contains(claim), "{r}");
+                }
+                assert!(
+                    r.contains("never seen to hold") && r.contains(picture.what),
+                    "{r}"
+                );
+                assert!(
+                    r.contains("(QEMU 11.1.2)") && r.contains("Last mismatch: no dump"),
+                    "{r}"
+                );
+                assert!(
+                    r.contains(&format!(
+                        "does not know whether the {} ran",
+                        picture.painter
+                    )),
+                    "{r}"
+                );
+                assert_eq!(r.contains("FAILED"), !filtered, "{r}");
+                assert_eq!(r.contains("ADVISORY"), filtered, "{r}");
+            }
+        }
     }
 
     /// Build a P6 PPM of the surface's geometry from a per-pixel function, the way QEMU's
