@@ -1081,7 +1081,7 @@ fn abstract_capability(
         Object::PageFrame(phys, n) if n.get() == 1 => {
             Obj::Frame(w.frames.iter().position(|&f| f == phys)?)
         }
-        Object::Reply(tid) => Obj::Reply(tids.iter().position(|&t| t == tid)?),
+        Object::Reply(tid, _) => Obj::Reply(tids.iter().position(|&t| t == tid)?),
         _ => return None,
     };
     let badge = match *c.object() {
