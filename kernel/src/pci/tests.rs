@@ -27,13 +27,18 @@ fn a_bar_past_the_direct_map_is_refused() {
     );
 }
 
-/// **A spent MSI band refuses the function** rather than binding it to the INTx swizzle,
-/// which on x86_64 names the PIT's line. Hands [`bind_function_interrupt`] the `None` that
-/// `alloc_msi_vector` answers once the band of 63 is spent, for a real function that declares
-/// an INTx pin (the swizzle would answer `Some` for it), and expects no route.
-#[cfg(target_arch = "x86_64")]
+/// **A spent MSI band refuses the function** rather than binding it to the INTx swizzle, which
+/// names the PIT's line on x86_64 and a shared source under the AIA. Hands
+/// [`bind_function_interrupt`] the `None` that `alloc_msi_vector` answers once the band is
+/// spent, for a real function that declares an INTx pin (the swizzle would answer `Some` for
+/// it), and expects no route.
+#[cfg(any(target_arch = "x86_64", target_arch = "riscv64"))]
 #[test_case]
 fn a_function_left_without_an_msi_vector_is_not_brought_up() {
+    #[cfg(target_arch = "riscv64")]
+    if is_intx_routed() {
+        crate::testing::skip!("a PLIC machine: INTx is the route");
+    }
     assert!(is_host_bridge_present(), "no ECAM window on this machine");
     let with_a_pin = walk(&mut Ecam, 0, ecam_buses())
         .map(|function| function.bus_device_function())
@@ -43,8 +48,8 @@ fn a_function_left_without_an_msi_vector_is_not_brought_up() {
                 Ok(Some(_))
             )
         });
-    // q35's virtio functions declare INTA, so a machine with none cannot tell the old swizzle
-    // from a refusal; that is a failure, not a skip.
+    // q35's and `virt`'s virtio functions declare INTA, so a machine with none cannot tell the
+    // old swizzle from a refusal; that is a failure, not a skip.
     let bus_device_function = with_a_pin.expect("no function on this machine declares an INTx pin");
     assert_eq!(
         bind_function_interrupt(bus_device_function, &[const { None }; 6], false, None),

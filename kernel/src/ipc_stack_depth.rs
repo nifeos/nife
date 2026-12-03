@@ -209,9 +209,9 @@ fn call_reply_kernel() {
             measured(&K_CR_SERVER_REPLY, span, || {
                 let slot = m[1];
                 let crate::capability_object::Object::Reply(caller) =
-                    sched::current_capability(slot)
+                    *sched::current_capability(slot)
                         .expect("ipc_stack_depth: no reply capability")
-                        .object
+                        .object()
                 else {
                     panic!(
                         "ipc_stack_depth: RECEIVE_CAPABILITY of a CALL did not deliver a Reply capability"

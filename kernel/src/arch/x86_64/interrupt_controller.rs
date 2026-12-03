@@ -401,7 +401,8 @@ pub(crate) const MSI_VECTORS: u32 = SPURIOUS_VECTOR as u32 - MSI_VECTOR_BASE as 
 ///
 /// Returns the intid a driver binds, which here is the vector, and the message; `None` when the
 /// band is spent or the IOMMU's remapping table is full, and `kernel/src/pci.rs` then refuses the
-/// function (aarch64 and riscv64 always answer `None`, and there `kernel/src/pci.rs` uses INTx).
+/// function (aarch64, and riscv64 without the AIA, answer `None`, and there `kernel/src/pci.rs`
+/// uses INTx).
 /// Where the function's IOMMU unit remaps interrupts, the message names a remapping entry that
 /// holds the vector and this core as destination and that only `requester_id` may raise
 /// ([`super::iommu::remap_message`]): on VT-d a remappable-format message naming a shared table's

@@ -19,15 +19,14 @@ the same lines, moved out of `kernel/src/sched.rs` into `kernel/src/sched/thread
 the same and only the path and line numbers differ.
 
 diff --git a/kernel/src/sched/thread_control_block.rs b/kernel/src/sched/thread_control_block.rs
-index a2b41ef76..676c60bf3 100644
 --- a/kernel/src/sched/thread_control_block.rs
 +++ b/kernel/src/sched/thread_control_block.rs
-@@ -171,7 +171,7 @@ pub fn start_thread_control_block(tid: ThreadId, args: [u64; 3]) -> Result<(), a
-         && let crate::capability_object::Object::Rendezvous(ep, label) = fault_capability.object
+@@ -230,7 +230,7 @@ pub fn start_thread_control_block(tid: ThreadId, args: [u64; 4]) -> Result<(), m
+         && let crate::capability_object::Object::Rendezvous(ep, label) = *fault_capability.object()
      {
          t.fault_ep = Some(ep);
 -        t.fault_label = label;
 +        t.fault_label = 0;
-         let _ = table.delete(moho_abi::fault::FAULT_RENDEZVOUS_SLOT);
+         let _ = table.remove(fault_slot);
      }
      drop(table);
