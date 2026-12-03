@@ -69,7 +69,8 @@ pub(crate) use process::MAXIMUM_PROCESSES;
 pub use process::{ProcessId, create_process_from, destroy as destroy_process, with_holders};
 #[cfg(feature = "system_tests")]
 pub use process::{
-    is_process_asleep, process_state, process_threads_started, reap_corpses_now, strand_member,
+    is_process_asleep, names_its_own_table, process_state, process_threads_started,
+    reap_corpses_now, reap_stranded_member_around, strand_member,
 };
 pub use region_reaping::*;
 pub use rendezvous::*;

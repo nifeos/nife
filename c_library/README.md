@@ -90,7 +90,7 @@ as if it were something else (BUGS).
 | files | a process-local table from `int` to a `std::fs::File`, a directory or a standard stream. `open`, `read`, `write`, `pread`, `pwrite`, `lseek`, `fstat`, `stat`, `fsync`, `ftruncate`, `unlink`, `mkdir`, `rmdir`, `rename`, `access`, `getcwd` |
 | clock | `CLOCK_REALTIME` from the clock page (`SystemTime`), `CLOCK_MONOTONIC` from the counter (`Instant`), `nanosleep` real |
 | memory | `malloc` on `std`'s heap; anonymous `mmap` from the same heap; `brk` refused |
-| process | `exit`, `atexit`, `getenv`, `uname` (`nife`); `getpid` 0 and the user and group calls 65534 (`nobody`), because nife issues no process identifier and attaches no identity to a process; `fork` and `exec*` refused (§264 (`fork` is declined for good)) |
+| process | `exit`, `atexit`, `getenv`, `uname` (system name `Moho`, release the Moho interface version the program was built for); `getpid` 0 and the user and group calls 65534 (`nobody`), because nife issues no process identifier and attaches no identity to a process; `fork` and `exec*` refused (§264 (`fork` is declined for good)) |
 | signals | `sigaction` records, `sigprocmask` masks, and `raise` (or `kill` of this process) delivers synchronously; nothing else ever sends one |
 | threads | `pthread_create` is `std::thread::Builder::spawn`; mutexes, condition variables, read-write locks, barriers, semaphores and `pthread_once` are relibc's, waiting through `address_wait.rs`; keys, `errno` and the locale per thread |
 | pipes and sockets | `pipe`, `pipe2` and `socketpair(AF_UNIX, SOCK_STREAM)` are byte queues in the process; `poll` and `select` wait on any of them; every other socket call is `ENOSYS` until stage 3, and so is `getaddrinfo` |
@@ -231,6 +231,11 @@ checks each, built by `helpers/build-c-library-contract.sh` and run by `c_thread
   sync also waits for the metadata.
 - **No log service.** `syslog` drops a message unless `openlog` asked for `LOG_PERROR` or
   `LOG_CONS`, and then writes it to standard error with `%m` unexpanded.
+- **`scanf` reads no exponent, `inf`, `nan` or hexadecimal floating constant**, stores a `long
+  double` as a `double`, and reads `%F`, `%G` and `%A` as unknown conversions. A wide scan of a stream
+  (`fwscanf`) always fails, because the conversion that reads a wide character is not built.
+- **`getline` does not read what `ungetc` gave back**, and `fgets` reads past a newline that
+  `ungetc` gave back.
 - **`sys/user.h` does not compile**: it includes relibc's `arch/*/user.h`, which were not seeded.
 - **16 threads a process**, the main thread included (`std`'s limit). One more `pthread_create`
   answers `EAGAIN`.

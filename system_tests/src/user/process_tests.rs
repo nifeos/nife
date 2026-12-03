@@ -1078,6 +1078,89 @@ fn an_unread_corpse_elsewhere_keeps_its_report() {
     sched::reclaim_region(endpoints).expect("the endpoint region did not come back");
 }
 
+/// **A resident stranded killed on its way into a block reports its process's end.** The supervised
+/// waiter is parked and killed, off its core, when its region's reclaim finishes it; a running member
+/// refuses the pass, so its report is still queued afterwards. `sched::strand_member` stages the race's
+/// outcome.
+///
+/// Falsification: replayable `system_tests/falsifications/user.process_tests.a_stranded_resident_reports_the_end_of_its_process.patch`
+#[test_case]
+fn a_stranded_resident_reports_the_end_of_its_process() {
+    let region = crate::memory_region::create(32).expect("no region");
+    let endpoints = crate::memory_region::create(1).expect("no endpoint region");
+    let supervisor = sched::create_rendezvous_from(endpoints).expect("no rendezvous");
+    let (space, _) = lay_out(region, &[super::address_wait_tests::WAITER, SPINNER]);
+    let (process, pid) = create_process(region, space);
+    let (waiter, waiter_tcb) = join(region, process, 0, STACK_VA);
+    supervise(waiter, supervisor);
+    park_waiter(waiter, space);
+    assert!(
+        wait_for(5, || sched::is_process_asleep(pid)),
+        "the waiter never left its core",
+    );
+    let (spinner, spinner_tcb) = join(region, process, 1, STACK_B_VA);
+    sched::start_thread_control_block(spinner, [0; 4]).expect("start the spinner");
+    sched::strand_member(pid, waiter);
+    assert!(
+        sched::reclaim_region(region).is_err(),
+        "a region was reclaimed from under a running resident",
+    );
+    assert_eq!(
+        sched::rendezvous_waiting_senders(supervisor),
+        1,
+        "a stranded resident was finished with no report",
+    );
+    let msg = sched::ipc_receive(supervisor);
+    assert_eq!(
+        (msg[0], msg[1]),
+        (EVENT_EXIT, waiter),
+        "the supervisor heard {msg:?}, not the waiter's end",
+    );
+    for slot in [process, waiter_tcb, spinner_tcb] {
+        let _ = sched::delete_current_capability(slot);
+    }
+    assert!(
+        wait_for(5, || sched::reclaim_region(region).is_ok()),
+        "the region did not come back",
+    );
+    sched::reclaim_region(endpoints).expect("the endpoint region did not come back");
+}
+
+/// **A corpse whose supervisor's rendezvous is destroyed waits on nothing.** Its unread report goes
+/// with the rendezvous, and it names no queue that is gone.
+///
+/// Falsification: replayable `system_tests/falsifications/user.process_tests.a_corpse_waits_on_nothing_once_its_rendezvous_is_destroyed.patch`
+#[test_case]
+fn a_corpse_waits_on_nothing_once_its_rendezvous_is_destroyed() {
+    let region = crate::memory_region::create(32).expect("no region");
+    let endpoints = crate::memory_region::create(1).expect("no endpoint region");
+    let supervisor = sched::create_rendezvous_from(endpoints).expect("no rendezvous");
+    let (space, _) = lay_out(region, &[THREAD_EXITER]);
+    let (process, _) = create_process(region, space);
+    let (corpse, corpse_tcb) = join(region, process, 0, STACK_VA);
+    supervise(corpse, supervisor);
+    sched::start_thread_control_block(corpse, [0; 4]).expect("start");
+    assert!(
+        wait_for(5, || sched::rendezvous_waiting_senders(supervisor) == 1),
+        "the death was never queued",
+    );
+    sched::reclaim_region(endpoints).expect("the endpoint region did not come back");
+    let death =
+        sched::thread_death_disposition(corpse).expect("the corpse went with the rendezvous");
+    assert_eq!(death.state, crate::thread::State::Dead, "{death:?}");
+    assert_eq!(
+        death.wait_on, None,
+        "the corpse still names a queue that is gone"
+    );
+    for slot in [process, corpse_tcb] {
+        let _ = sched::delete_current_capability(slot);
+    }
+    assert!(
+        wait_for(5, || sched::reclaim_region(region).is_ok()),
+        "the region did not come back",
+    );
+}
+
 /// **A member stranded killed on an address wait is finished and reaped, not kept forever.** A member that
 /// was mid-way into blocking when its process ended is marked killed rather than finished, because
 /// it is still on its core; once its switch-out completes it is parked with nothing left to wake
@@ -1332,4 +1415,70 @@ fn one_of_two_threads_holding_one_reply_answers_and_the_other_has_no_such_slot()
         "the client did not finish",
     );
     sched::reclaim_region(endpoints).expect("the rendezvous region did not come back");
+}
+
+/// **A member that has left its process no longer names the process's capability table.** A reaper
+/// takes a member out of its process in one hold of the scheduler's lock and out of the thread table
+/// in a later one. Between the two another core may destroy the region the process's page came from,
+/// which nothing holds any more, and every revocation sweep reads the table each thread still in the
+/// thread table names. The window cannot be staged on demand, so the reap runs with the region's
+/// destruction in it: the region comes back, the thread is still there, and the table it names is
+/// its own and not one in the freed page. It checks the pointer, and runs no sweep over the page.
+///
+/// Falsification: replayable `system_tests/falsifications/user.process_tests.a_member_that_has_left_does_not_name_a_freed_table.patch`
+#[test_case]
+fn a_member_that_has_left_does_not_name_a_freed_table() {
+    let region = crate::memory_region::create(32).expect("no region");
+    let threads = crate::memory_region::create(2).expect("no thread region");
+    let (space, _) = lay_out(region, &[super::address_wait_tests::WAITER]);
+    let (process, pid) = create_process(region, space);
+    let (waiter, waiter_tcb) = join(threads, process, 0, STACK_VA);
+    let reader = sched::grant(crate::capability_object::address_space_capability(
+        space,
+        Rights::READ.union(Rights::GRANT),
+    ))
+    .expect("grant");
+    assert_eq!(
+        call(
+            waiter_tcb,
+            moho_abi::thread_control_block::CAPABILITY_INSERT,
+            reader,
+            Rights::READ.bits() as u64,
+            1, // slot 0
+        ),
+        Ok(0),
+        "CAPABILITY_INSERT into a member refused",
+    );
+    sched::start_thread_control_block(waiter, [0, VA, PRIVATE | WIDTH_32_BITS, 0]).expect("start");
+    assert!(
+        wait_for(5, || sched::address_wait_waiters(space, VA) == 1),
+        "the waiter never parked",
+    );
+    assert_eq!(
+        sched::names_its_own_table(waiter),
+        Some(false),
+        "a member does not name its process's table"
+    );
+
+    sched::strand_member(pid, waiter);
+    let mut seen = None;
+    sched::reap_stranded_member_around(waiter, || {
+        let reclaimed = sched::reclaim_region(region).is_ok();
+        seen = Some((reclaimed, sched::names_its_own_table(waiter)));
+    });
+    let (reclaimed, own) = seen.expect("the reap never ran");
+    assert!(reclaimed, "the process's region did not come back");
+    assert_eq!(
+        own,
+        Some(true),
+        "a thread that left its process names a table in a freed page"
+    );
+    assert!(
+        !sched::is_thread_present(waiter),
+        "the member outlived its reap"
+    );
+    for slot in [process, waiter_tcb, reader] {
+        let _ = sched::delete_current_capability(slot);
+    }
+    sched::reclaim_region(threads).expect("the thread region did not come back");
 }
