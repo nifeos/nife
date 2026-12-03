@@ -3,7 +3,7 @@
 //!
 //! The destructive half of the pair, and its endowment is the point: a block-service endpoint for
 //! one disk (`file_system_contract::block`), the authority to destroy that disk and no other, and an
-//! entropy endpoint (`entropy_contract`), which reaches random bytes and not the device. Both are
+//! entropy endpoint (`moho_abi::entropy`), which reaches random bytes and not the device. Both are
 //! required: a GPT's unique ids must be random, so without entropy it writes nothing rather than
 //! fall back to a counter. `a0` is [`ROLE_PARTITION`] (draw four GUIDs, lay out a table, write
 //! both copies over blocks read first) or [`ROLE_VERIFY`] (a separate process with no entropy that
@@ -117,8 +117,8 @@ interfaces_note::carry_interfaces!(&[
         version: current_cpu_contract::VERSION
     },
     interfaces_note::DeclaredInterface {
-        id: entropy_contract::INTERFACE_ID,
-        version: entropy_contract::VERSION
+        id: moho_abi::entropy::INTERFACE_ID,
+        version: moho_abi::entropy::VERSION
     },
     interfaces_note::DeclaredInterface {
         id: file_system_contract::block::INTERFACE_ID,

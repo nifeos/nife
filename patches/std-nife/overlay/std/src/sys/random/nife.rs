@@ -18,7 +18,7 @@
 //! promise.
 
 use crate::sync::atomic::{AtomicU64, AtomicU8, Ordering};
-use crate::sys::pal::nife::entropyproto as proto;
+use crate::sys::pal::nife::moho_abi::entropy as proto;
 use crate::sys::pal::nife::rt;
 
 /// The entropy service's request endpoint: this process's entire authority over randomness. It

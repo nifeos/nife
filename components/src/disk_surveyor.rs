@@ -150,8 +150,8 @@ interfaces_note::carry_interfaces!(&[
         version: current_cpu_contract::VERSION
     },
     interfaces_note::DeclaredInterface {
-        id: entropy_contract::INTERFACE_ID,
-        version: entropy_contract::VERSION
+        id: moho_abi::entropy::INTERFACE_ID,
+        version: moho_abi::entropy::VERSION
     },
     interfaces_note::DeclaredInterface {
         id: file_system_contract::block::INTERFACE_ID,
