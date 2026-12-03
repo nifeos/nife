@@ -27,9 +27,7 @@ arms of `system_call::invoke` moved to `kernel/src/system_call/rendezvous.rs` fo
 on function length); the defect is unchanged. Replayed red at the same assertion on aarch64 that
 day.
 
-Re-cut on 2026-11-25 (UTC) by lane kernel-takes-sized-capability-table, when the rights word
-came to be read through `capability_object::interface_rights`; the defect is unchanged.
-Replayed red at `revocation_window_tests.rs:149`, the headline assertion, on aarch64 that day.
+Replayed red at `revocation_window_tests.rs:147`, the headline assertion, on aarch64 and x86_64.
 
 diff --git a/kernel/src/system_call/rendezvous.rs b/kernel/src/system_call/rendezvous.rs
 index 4a81356f62..3aa4a2d1d7 100644

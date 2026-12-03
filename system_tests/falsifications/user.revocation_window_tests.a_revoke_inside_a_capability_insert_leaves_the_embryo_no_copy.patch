@@ -20,9 +20,7 @@ delegation, and the premise check says the sweep really did reach that thread's 
 Nothing here is architecture-specific: the system call layer, the sweeps and the seam are portable
 code, so one patch serves every leg.
 
-Re-cut on 2026-11-25 (UTC) by lane kernel-takes-sized-capability-table, when the rights word
-came to be read through `capability_object::interface_rights`; the defect is unchanged.
-Replayed red at `revocation_window_tests.rs:221`, the headline assertion, on aarch64 that day.
+Replayed red at `revocation_window_tests.rs:219`, the headline assertion, on aarch64 and x86_64.
 
 diff --git a/kernel/src/system_call/thread_control_block.rs b/kernel/src/system_call/thread_control_block.rs
 index c031d16028..b5e243a335 100644
