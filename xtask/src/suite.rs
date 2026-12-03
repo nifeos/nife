@@ -1179,8 +1179,9 @@ fn hvf_kernel_leg(package: &str, watch_devices: bool) -> (bool, usize) {
     // Stop and collect the referee BEFORE killing QEMU: its last look at the scanout has to happen
     // while there is still a device to look at.
     running.store(false, Ordering::Relaxed);
+    let filtered = std::env::var_os("NIFE_TEST_FILTER").is_some_and(|f| !f.is_empty());
     let scanout_ok = match watcher.join() {
-        Ok(Some(referee)) => referee.report(),
+        Ok(Some(referee)) => referee.report(filtered),
         Ok(None) => true,
         Err(_) => {
             eprintln!("test --hvf: the scanout referee panicked");
