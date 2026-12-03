@@ -474,7 +474,8 @@ fn start_jh7110(image: &'static [u8]) -> Option<Wiring> {
 /// received-spelling question as `jh7110_trng_device`, sharpened by calef's 2026-09-13 ruling
 /// that the crate spelling this block's clocks expands to `jh7110_clock_and_reset`. The function
 /// waits on the name ratification queue beside its sibling; it does not rule for itself.
-pub fn jh7110_crg_window() -> Option<jh7110_clock_and_reset::WindowLocation> {
+pub fn jh7110_crg_window()
+-> Option<jh7110_clock_and_reset::WindowLocation<jh7110_clock_and_reset::SystemTopGroup>> {
     crate::memory::jh7110_clock_and_reset()
 }
 
