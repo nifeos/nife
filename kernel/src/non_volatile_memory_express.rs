@@ -23,7 +23,7 @@ pub const BLOCK_SIZE: usize = file_system_contract::block::BLOCK_BYTES;
 /// NVMe system tests.
 #[cfg(feature = "system_tests")]
 pub use ::driver_process_contract::non_volatile_memory_express::{
-    CLIENT_WINDOWS, DISK_TREE_WINDOW, FILESYSTEM_WINDOW, INSTALLER_WINDOW,
+    CLIENT_WINDOWS, DATA_PLANE_BADGE, DISK_TREE_WINDOW, FILESYSTEM_WINDOW, INSTALLER_WINDOW,
 };
 
 /// A frame outside the DMA run that [`find_and_confine`] adds to the controller's IOMMU domain;

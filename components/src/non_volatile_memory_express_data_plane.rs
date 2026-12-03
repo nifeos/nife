@@ -8,9 +8,9 @@
 //!
 //! The data plane holds, the complete list: `data_plane_slots::REQUEST`, the request endpoint
 //! (`file_system_contract::block`, as the virtio block server speaks); `READY`, a readiness endpoint;
-//! `CONTROL`, the admin process's control endpoint, which it calls for its queue pair
-//! ([`QUEUE_PAIR`]); and two windows its spawner maps and names on the startup page, named by no
-//! capability it holds: the data-plane run ([`RUN`]: the two I/O rings and one window of
+//! `CONTROL`, the admin process's control endpoint, badged as this server's, which it calls for
+//! its queue pair ([`QUEUE_PAIR`]); and two windows its spawner maps and names on the startup page,
+//! named by no capability it holds: the data-plane run ([`RUN`]: the two I/O rings and one window of
 //! [`TRANSFER_BLOCKS`] pages per client) and BAR0's doorbell page ([`DOORBELLS`]). Denied, each
 //! by decision: its own address space, so it maps nothing; BAR0's register page (`CC`, `CSTS`, the
 //! admin ring registers), which NVMe 1.4 puts on its own page so this split costs no system call; the
@@ -27,13 +27,6 @@
 //! - A PRP aimed backwards from its run's physical base could overwrite the admin ring; not an
 //!   escape, and §86 option 4's doorbell validator would close it.
 //! - One command per filesystem block (`physical_region_page_pair` builds no PRP list); bulk trails virtio.
-//! - Nothing stops a second holder of `CONTROL` from renewing the pair under this server's cursors.
-//!   No zeroed completion entry, nor the completion of a wholly zeroed command, is then taken for a
-//!   command's success ([`newest_command_status`], [`next_command_identifier`]). A renewal that
-//!   zeroes the ring while this server writes a command can still leave that command mixed with
-//!   zeroes, such as a write aimed at block 0, which the controller runs and completes as the
-//!   command. Other commands may be refused `EIO` until this server renews in its turn. Only this
-//!   server asks today; the admin process ignores the caller's badge.
 //!
 //! Name: provisional, minted 2026-11-10 (UTC) by lane/1062-nvme-admin-plane-in-userspace, for the
 //! module and its file. The program's name is ratified; this module's is not.
