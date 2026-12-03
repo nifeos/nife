@@ -110,7 +110,8 @@ pub(crate) fn boot_check() -> bool {
                  injection asked"
             } else {
                 "boot-check: every architecture climbed the ladder to a shell prompt, and the \
-                 self-test verdict on the way was green"
+                 self-test verdict on the way was green; each component the progenitor does \
+                 without cost its service and not the prompt"
             },
         );
     }

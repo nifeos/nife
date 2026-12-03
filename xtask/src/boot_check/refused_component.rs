@@ -1,12 +1,13 @@
 //! **A component the measurement table does not vouch for costs its own service and no more**:
 //! [`boot_check`](super::boot_check)'s refused legs. Each boots an archive in which one component
-//! differs by a byte from the one measured, and requires the line that says so and the prompt.
+//! differs by a byte from the one measured, or which lacks it, and requires the line that says so and the prompt.
 //!
 //! # BUGS
 //!
 //! - The line reaches the console through the progenitor's own output page, so these legs read the
 //!   refusals it prints and not `input`, `swish` and `job_undertaker`, whose refusal halts the boot.
-//! - The disks are blank: every refusal here comes before a driver starts, so nothing reads them.
+//! - `redoxfs_server` stands for `block_driver` too: the boot self-test reads the disk through the
+//!   latter, and a red verdict ends the leg.
 //! - The controller leg is `x86_64` only. No loader on the other two says `boot-medium=nvme`.
 //!
 //! Name: provisional, minted 2026-12-03 (UTC) by lane/announce-needs-its-window.
@@ -14,6 +15,7 @@
 use std::path::{Path, PathBuf};
 
 use super::{boot_check_policy, start_boot_check_leg, watch_boot};
+use crate::disk::nifefs_disk;
 use crate::host::workspace_root;
 
 /// One refusal: what to tamper with, the machine that reaches it, and the line it must print.
@@ -51,7 +53,7 @@ const REFUSALS: [Refusal; 4] = [
         architectures: EVERY,
     },
     Refusal {
-        component: "block_driver",
+        component: "redoxfs_server",
         machine: Machine::VirtualIo,
         line: "progenitor: no file service (block_driver or redoxfs_server not vouched)",
         architectures: EVERY,
@@ -88,7 +90,7 @@ fn leg(
 ) -> Result<(), String> {
     let component = refusal.component;
     eprintln!();
-    eprintln!("--- boot-check ({arch}): the archive's {component} is not the one measured ---");
+    eprintln!("--- boot-check ({arch}): {component} is not vouched for ---");
     let tampered = tampered_archive(refusal, arch, archive)?;
     let mut child = start_boot_check_leg(
         arch,
@@ -124,21 +126,23 @@ fn leg(
     Ok(())
 }
 
-/// A copy of `archive` with one byte of the refused component changed, and beside it the loader's
+/// A copy of `archive` with one byte of the refused component changed (`redoxfs_server` is in an
+/// archive only when something has built it, and an absent component is refused alike), and beside it the loader's
 /// digests, which cover the progenitor and the table and so still hold.
 fn tampered_archive(refusal: &Refusal, arch: &str, archive: &Path) -> Result<PathBuf, String> {
     let read = |p: &Path| std::fs::read(p).map_err(|e| format!("reading {}: {e}", p.display()));
     let digests = |p: &Path| PathBuf::from(format!("{}.loader-digests", p.display()));
     let mut image = read(archive)?;
-    let at = {
+    let found = {
         let files = nifefs::Fs::parse(&image).map_err(|e| format!("the archive: {e:?}"))?;
-        let bytes = files
+        files
             .read(refusal.component)
             .filter(|b| !b.is_empty())
-            .ok_or("the archive has no such component")?;
-        bytes.as_ptr() as usize - image.as_ptr() as usize + bytes.len() / 2
+            .map(|b| b.as_ptr() as usize - image.as_ptr() as usize + b.len() / 2)
     };
-    image[at] ^= 1;
+    if let Some(at) = found {
+        image[at] ^= 1;
+    }
     let copy = workspace_root().join(format!("target/boot-check-{arch}-refused.img"));
     let mut words = read(&digests(archive))?;
     if refusal.machine == Machine::NonVolatileMemoryExpress {
@@ -151,21 +155,23 @@ fn tampered_archive(refusal: &Refusal, arch: &str, archive: &Path) -> Result<Pat
     Ok(copy)
 }
 
-/// The blank disks `machine` needs, as the runner's environment.
+/// The disks `machine` needs, as the runner's environment. The boot self-test reads the first virtio
+/// disk, so that one holds an image; nothing reads the others.
 fn disks(machine: Machine, arch: &str) -> Result<Vec<(&'static str, PathBuf)>, String> {
-    let blank = |suffix: &str| {
-        let path = workspace_root().join(format!("target/boot-check-{arch}-blank{suffix}.img"));
-        std::fs::write(&path, vec![0u8; 1024 * 1024])
-            .map_err(|e| format!("writing {}: {e}", path.display()))?;
+    let write = |suffix: &str, bytes: &[u8]| {
+        let path = workspace_root().join(format!("target/boot-check-{arch}-disk{suffix}.img"));
+        std::fs::write(&path, bytes).map_err(|e| format!("writing {}: {e}", path.display()))?;
         Ok::<_, String>(path)
     };
+    let blank = vec![0u8; 1024 * 1024];
     Ok(match machine {
         Machine::NoDisk => Vec::new(),
         Machine::VirtualIo => {
-            blank("-pci")?;
-            blank("-redoxfs")?;
-            vec![("NIFE_DISK", blank("")?)]
+            let image = nifefs_disk().ok_or("the disk image could not be built")?;
+            write("-pci", &image)?;
+            write("-redoxfs", &blank)?;
+            vec![("NIFE_DISK", write("", &image)?)]
         }
-        Machine::NonVolatileMemoryExpress => vec![("NIFE_NVME", blank("-nvme")?)],
+        Machine::NonVolatileMemoryExpress => vec![("NIFE_NVME", write("-nvme", &blank)?)],
     })
 }

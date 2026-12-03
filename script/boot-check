@@ -21,7 +21,7 @@
 #   - the boot handed over and `swish` came up, which is the ladder's top rung and the stated
 #     terminal state of a default boot
 #
-#   - the same kernel, booted with one component of its archive altered, says which service that
+#   - the same kernel, booted with one component of its archive unvouched, says which service that
 #     cost it and still reaches the prompt (once per component the progenitor carries on without)
 #
 # It reads those with `crates/serial_console`, the same recogniser `cargo xtask board-console`
