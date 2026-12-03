@@ -107,6 +107,17 @@ practice.
   of sight of `.github/dependabot.yml`. A bump that cannot land stays open with the `bump-blocked`
   label beside a `BUGS` entry giving the reason and a re-argue date.
 
+## Census pull requests
+
+The maintainer's drain owns the kernel census's pull request: the one branch
+`kernel-mutation/census`, which `.github/workflows/kernel-mutants-census.yml` opens and never arms,
+because a row other people quote is irreversible once it lands unreviewed. An agent reads every row
+against the `census-tsv-*` artifacts of the run the row names, and only then arms it at that head
+with `helpers/arm.sh`. A later night adds its rows to the same pull request and disarms it, so the
+review is of the head being armed and never of an earlier one. No row is lost while the pull request
+waits, but the artifacts that verify it expire in about 90 days. To refuse rows, close the pull
+request and delete its branch, since the next night carries whatever the branch holds.
+
 ## The top-up rule, which is the whole point
 
 When a developer finishes, the maintainer launches the next work before writing the report. Not

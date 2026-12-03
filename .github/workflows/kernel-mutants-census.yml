@@ -409,6 +409,20 @@ jobs:
   # (mutation.yml's argument: a record other people quote is irreversible once it lands
   # unreviewed). The environment's deployment branches are `main` only, so a dispatch from another
   # branch skips this job.
+  #
+  # **The job never arms its pull request, and the maintainer's drain owns it.** An agent reads the
+  # rows against the named run's `census-tsv-*` artifacts and arms with helpers/arm.sh
+  # (notes/skills/maintainer/SKILL.md, "Census pull requests"). Nothing automatic merges a row
+  # nobody has read.
+  #
+  # **No night's rows are lost while that waits.** The branch is rebuilt from main every night, so
+  # the job first reads the record on the branch it is about to replace and carries its rows main
+  # lacks (`record --carry`, which refuses anything but main's bytes plus new rows). It carries
+  # whether or not a pull request is open, since without the App a person opens it later. The push
+  # names the commit it read, so a push in between fails the job instead of being overwritten. An
+  # armed pull request is disarmed before its rows change, because they are then rows nobody has
+  # read; a push takes a queued one out of the queue. The checkout is main as it is now, not the
+  # commit the run began from, since a pull request may have merged while the slices ran. To refuse rows, close the pull request and delete the branch.
   record:
     name: record the night in the census record
     needs: [plan, slice, state]
@@ -444,12 +458,14 @@ jobs:
         timeout-minutes: 2
         continue-on-error: true  # outcome: re-raised
         with:
+          ref: main
           token: ${{ steps.app-token.outputs.token || github.token }}
 
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
         timeout-minutes: 3
         if: steps.checkout_first_1.outcome != 'success'
         with:
+          ref: main
           token: ${{ steps.app-token.outputs.token || github.token }}
 
       - name: Fetch the night's tables
@@ -468,29 +484,47 @@ jobs:
           USING_APP: ${{ steps.app-token.outputs.token && 'yes' || '' }}
         run: |
           set -e
+          branch="kernel-mutation/census"
+          csv=notes/project-metrics/kernel-mutation-census.csv
+          pending="$(git ls-remote origin "refs/heads/$branch" | cut -f1)"
+          carry=()
+          if [ -n "$pending" ]; then
+            git fetch --depth 1 origin "$pending"
+            git show "$pending:$csv" > "$RUNNER_TEMP/carry.csv"
+            carry=(--carry "$RUNNER_TEMP/carry.csv")
+          fi
           python3 helpers/mutation_kernel_census.py record \
             --matrix '${{ needs.plan.outputs.matrix }}' --tsvs tsvs \
             --date "$(date -u +%F)" --run "$GITHUB_RUN_ID" \
-            --csv notes/project-metrics/kernel-mutation-census.csv \
-            --summary "$GITHUB_STEP_SUMMARY"
+            --csv "$csv" --summary "$GITHUB_STEP_SUMMARY" "${carry[@]}"
           if git diff --quiet -- notes/project-metrics && [ -z "$(git ls-files --others --exclude-standard notes/project-metrics)" ]; then
             echo "Nothing to record."
             exit 0
           fi
-          branch="kernel-mutation/census"
+          existing="$(gh pr list --head "$branch" --state open --json number --jq '.[].number')"
+          if [ -n "$pending" ] && [ -n "$existing" ] && cmp -s "$csv" "$RUNNER_TEMP/carry.csv"; then
+            echo "Nothing new: pull request $existing already holds every row."
+            exit 0
+          fi
+          if [ -n "$existing" ] && [ "$(gh pr view "$existing" --json autoMergeRequest --jq '.autoMergeRequest != null')" = true ]; then
+            gh pr merge "$existing" --disable-auto
+          fi
           git config user.name  "github-actions[bot]"
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
           git checkout -b "$branch"
-          git add notes/project-metrics/kernel-mutation-census.csv
+          git add "$csv"
           git commit -m "kernel mutation census: record $(date -u +%F) (run $GITHUB_RUN_ID)
 
           One row per slice the night's jobs worked, in notes/project-metrics/
           kernel-mutation-census.csv, from the scheduled workflow's own artifacts, which expire
-          in about 90 days. Append-only; nothing from a past night changes."
-          git push --force origin "$branch"
+          in about 90 days, after the rows of any earlier night that has not merged.
+          Append-only; nothing from a past night changes."
+          git push --force-with-lease="refs/heads/$branch:$pending" origin "$branch"
           body="**Lane:** $branch, opened by a scheduled workflow; $PR_AUTHOR is the author GitHub shows.
 
-          Records the kernel mutation census rows for $(date -u +%F) ([run $GITHUB_RUN_ID]($GITHUB_SERVER_URL/$GITHUB_REPOSITORY/actions/runs/$GITHUB_RUN_ID)): one row per slice the night's jobs worked, in \`kernel-mutation-census.csv\`. Append-only; nothing from a past night changes."
+          Records the kernel mutation census rows for $(date -u +%F) ([run $GITHUB_RUN_ID]($GITHUB_SERVER_URL/$GITHUB_REPOSITORY/actions/runs/$GITHUB_RUN_ID)): one row per slice the night's jobs worked, in \`kernel-mutation-census.csv\`, after the rows of any earlier night whose pull request had not merged. Append-only; nothing from a past night changes.
+
+          The maintainer's drain owns this pull request: an agent reads each row against the \`census-tsv-*\` artifacts of the run the row names, then arms it with \`helpers/arm.sh\`. A later night adds its rows here and disarms it, so read it again."
           # No App token: push only, and leave the pull request to a person (calef's ruling on
           # #2442, 2026-10-20 UTC). `github.token` may not open one, and the repository setting
           # that would let it stays off. The summary carries the compare link, title and body.
@@ -498,7 +532,6 @@ jobs:
             helpers/pull-request-by-hand.sh "$branch" "kernel mutation census: record $(date -u +%F)" "$body"
             exit 0
           fi
-          existing="$(gh pr list --head "$branch" --state open --json number --jq '.[].number')"
           if [ -z "$existing" ]; then
             gh pr create --head "$branch" --base main \
               --title "kernel mutation census: record $(date -u +%F)" --body "$body"
