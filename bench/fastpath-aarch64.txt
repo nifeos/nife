@@ -1,6 +1,6 @@
-# toolchain: nightly-2026-11-28
-# date: 2026-11-29
-# why: The toolchain moved from nightly-2026-10-19, under which this baseline was saved, to nightly-2026-11-28. Re-saved from main with no source change on the measured path: ipc_send_receive 4916 -> 5140 (+4.6%), which left 21 B under the 5% band, so an unrelated kernel change could push it over by moving the compiler's inlining of the rendezvous queue pop (the merge of milestone 1181 (the `e1000e` driver waits on a receive interrupt instead of polling) did, +48 B in ipc_receive and ipc_send_badged). The 5% band and the 16 KiB ceiling are unchanged. Only aarch64 is re-saved.
+# toolchain: nightly-2026-12-02
+# date: 2026-12-03
+# why: milestone 959 (a Reply is consumed and delivered under one hold): ipc_reply takes the caller's Reply out of its capability table under the hold that delivers the answer, so the table removal is now inside the counted closure. The same removal ran before through delete_current_capability, called from system_call::dispatch, which this gate counts flat (dispatch's own bytes, none of its callees). Under nightly-2026-12-02, ipc_call_reply goes from main to this commit 6744 -> 7272 on aarch64, 5100 -> 5530 on riscv64, 7190 -> 7642 on x86_64; system_call_entry 1680 -> 1680, 1720 -> 1718, 1675 -> 1683. The rest of the movement against the earlier baselines is from before this commit. Two holds would keep the figure and are refused: a server killed between them would have consumed the Reply without answering its caller.
 # bench/fastpath-aarch64.txt: an upper bound on the IPC fastpath's instruction footprint.
 # Written by script/fastpath-footprint --save. Updating this file is a statement that a
 # footprint change is intended and understood; do it in the commit that causes it.
@@ -10,7 +10,7 @@
 # milestone 188 phase 1 because the system runs the second and this gate measured only the
 # first. `ipc_fastpath` is DERIVED, the worse of the two, kept under its old name because
 # the tree cites it; it is not checked separately. Both shapes and `system_call_entry` are.
-ipc_send_receive 5140
-ipc_call_reply 6528
-ipc_fastpath 6528
-system_call_entry 1712
+ipc_send_receive 5256
+ipc_call_reply 7272
+ipc_fastpath 7272
+system_call_entry 1680
