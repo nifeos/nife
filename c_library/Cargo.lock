@@ -18,6 +18,7 @@ dependencies = [
  "c_library_errno",
  "jiff",
  "libm",
+ "moho_abi",
  "user_mode_runtime",
 ]
 
