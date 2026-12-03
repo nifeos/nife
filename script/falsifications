@@ -138,7 +138,8 @@
 #   script/falsifications --compile-since <base>    compile, under each booting record's patch, the
 #                                           kernel and the programs, when a diff touches that patch or
 #                                           a file it rewrites (verify.yml: the merge queue, a push to
-#                                           main, a dispatch, a pull request with `full-ci`)
+#                                           main, a dispatch with `full_ci`, a pull request with
+#                                           `full-ci`)
 #   script/falsifications --plan-compile-since <base>   name those records; their count is the last line
 #   script/falsifications --compile [package]       the same for every booting record
 #   script/falsifications --mutants --file <rs> [--arch A] [--limit N] [--offset K] [--tiers T] [--budget S] [--out F]
@@ -400,6 +401,11 @@ HOST_TEST = re.compile(r"^#\[test\]$")
 # boots and every one must come back red.
 ARCH_DECL = re.compile(r"^Architecture:\s*(\w+(?:\s*,\s*\w+)*)\s*$", re.M)
 ARCHES = ("aarch64", "riscv64", "x86_64")
+# A line that means to name legs, however it is spelled: one that begins with a word in `arch` and
+# holds a separator or an ISA, or one that says `... architecture: x86_64` later on. A lowercase
+# path (`arch::x`, `arch/x86_64/`) is not one. Loud on prose that looks like a key, so that no key is silent.
+ARCH_KEY = re.compile(r"^(?:[^a-z<]|<[a-z]+>)*(?!(?-i:arch[a-z]*(?:::\w|/)))arch[a-z]*\b.*(?:[:=]|\b(?:%(isa)s)\b)"
+                      r"|\barch[a-z]*[^\w:=\n]*[:=](?!:)[\W_]*(?:%(isa)s)\b" % {"isa": "|".join(ARCHES)}, re.I)
 
 # `Environment: NIFE_IOMMU=amd` in a kernel patch's prose head (lane `amd-vi`; the line's name is
 # PROVISIONAL): runner variables the replay sets, for a claim that holds on a machine the default
@@ -892,8 +898,7 @@ def architecture_problem(body):
     Name: provisional, minted 2026-12-02 (UTC) by lane/kernel-falsifications-compile-in-queue.
     """
     head = body.split("diff --git")[0]
-    # Any key that begins `arch`, behind a list marker, a number or emphasis. `arch::` is a path.
-    said = re.findall(r"^[^a-z\n]*arch[a-z]*[^a-z\d:\n]*:(?!:).*$", head, re.M | re.I)
+    said = [line for line in head.splitlines() if ARCH_KEY.search(line)]
     if not said:
         return None
     if len(said) > 1:
@@ -1244,6 +1249,9 @@ def compile_selftest():
     global root
     kept, bad = root, 0
     # A hook exports GIT_DIR, which outranks `-C` and would aim these commits at the real repository.
+    # The bogus one planted here is what turns this red when the clearing goes.
+    environment = dict(os.environ)
+    os.environ["GIT_DIR"] = os.devnull
     for name in [n for n in os.environ if n.startswith("GIT_")]:
         del os.environ[name]
     with tempfile.TemporaryDirectory() as root:
@@ -1261,7 +1269,7 @@ def compile_selftest():
             git("commit", "-qm", "x")
             return git("rev-parse", "HEAD")
 
-        def record(name, patch, kind="kernel test", state="replayable"):
+        def record(name, patch, kind=KernelTest.kind, state="replayable"):
             return types.SimpleNamespace(name=name, patch=patch, kind=kind, state=state)
 
         def hunk(old, new):
@@ -1270,20 +1278,22 @@ def compile_selftest():
 
         try:
             git("init", "-q")
-            put("one.patch", hunk("a/a.rs", "b/a.rs") + hunk("a/b.rs", "b/b.rs"))
+            os.mkdir(os.path.join(root, "src"))
+            put("one.patch", hunk("a/a.rs", "b/a.rs") + hunk("a/src/b.S", "b/src/b.S"))
             put("two.patch", hunk("a/gone.rs", "/dev/null") + hunk("/dev/null", "b/born.rs"))
-            for path in ("a.rs", "b.rs", "c.rs", "gone.rs"):
+            for path in ("a.rs", "src/b.S", "c.rs", "gone.rs"):
                 put(path, "one line\nand another\nand a third\n")
-            base = commit()
-            for patch, want in [("one.patch", {"a.rs", "b.rs"}), ("two.patch", {"gone.rs", "born.rs"})]:
+            first = base = commit()
+            for patch, want in [("one.patch", {"a.rs", "src/b.S"}), ("two.patch", {"gone.rs", "born.rs"})]:
                 got = patched_files(patch)
                 if got != want:
                     print("falsifications --selftest: patched_files(%s): wanted %s, got %s"
                           % (patch, sorted(want), sorted(got)))
                     bad += 1
-            kts = [record("one", "one.patch"), record("two", "two.patch", "swish-check"),
-                   record("host", "one.patch", "host test"),
-                   record("prose", "one.patch", state="unfalsified"), record("bare", None)]
+            kts = [record("one", "one.patch"), record("two", "two.patch", SwishCheckRecord.kind),
+                   record("host", "one.patch", HostTest.kind),
+                   record("prose", "one.patch", state="unfalsified"),
+                   record("attested", "one.patch", state="attested"), record("bare", None)]
 
             def expect(what, since, want):
                 nonlocal bad
@@ -1297,7 +1307,7 @@ def compile_selftest():
             put("c.rs", "a file no patch rewrites\n")
             since, base = base, commit()
             expect("a file no patch rewrites", since, [])
-            put("b.rs", "a patch's second file\n")
+            put("src/b.S", "a patch's second file\n")
             since, base = base, commit()
             expect("a file one patch rewrites", since, ["one"])
             put("two.patch", hunk("a/gone.rs", "/dev/null") + hunk("/dev/null", "b/born.rs") + "\n")
@@ -1306,8 +1316,19 @@ def compile_selftest():
             git("mv", "gone.rs", "moved.rs")
             since, base = base, commit()
             expect("a file moved away from its patch", since, ["two"])
+            expect("every commit since the base", first, ["one", "two"])
+            put("src/b.S", "not committed\n")
+            expect("an uncommitted file", base, [])
+            git("checkout", "-q", "src/b.S")
+            git("checkout", "-q", "-b", "side", base)
+            put("a.rs", "a sibling's line\n")
+            commit()
+            git("checkout", "-q", base)
+            expect("a base with a commit HEAD lacks", "side", ["one"])
         finally:
             root = kept
+            os.environ.clear()
+            os.environ.update(environment)
     return bad
 
 
@@ -1328,6 +1349,19 @@ def selftest():
         ("a numbered key", "1. Architecture: riscv64\n", 1),
         ("a shortened key", "Arch: riscv64\n", 1),
         ("a list under the key", "Architecture:\n- riscv64\n", 1),
+        ("a doubled colon", "Architecture:: riscv64\n", 1),
+        ("a capitalized path", "Architecture::riscv64\n", 1),
+        ("a parenthetical key", "Architecture (legs): x86_64\n", 1),
+        ("an optional plural", "Architecture(s): x86_64\n", 1),
+        ("a longer key", "Architectures to boot: x86_64\n", 1),
+        ("a hyphenated key", "Architecture-list: riscv64\n", 1),
+        ("an equals sign", "Architecture = all\n", 1),
+        ("no separator", "Architecture aarch64, x86_64\n", 1),
+        ("a qualified key", "Target architecture: x86_64\n", 1),
+        ("a tagged key", "<b>Architecture:</b> x86_64\n", 1),
+        ("a misspelling", "Architechture: all\n", 1),
+        ("a path with a later colon", "arch::init is the callee: it returns.\n", 0),
+        ("a file at the head of a line", "`arch/x86_64/mmu.rs` (moved): see there.\n", 0),
         ("a path at the head of a line", "arch::aarch64::init is the callee.\n", 0),
         ("two lines", "Architecture: aarch64\nArchitecture: x86_64\n", 1),
         ("prose naming an architecture", "The architecture does not matter.\n", 0),
