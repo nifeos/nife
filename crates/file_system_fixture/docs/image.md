@@ -16,6 +16,9 @@ constant is and what reads it.
 `SCRATCH_NAME` ships with a placeholder that the client's write test overwrites with
 `WRITE_PATTERN`; a host check reads it back after the run to show the write reached the image.
 
+An image that RedoxFS's own archiver builds also holds `LINK_NAME`, a symbolic link to `MOTD_NAME`,
+so a guest can check that a listing names a link as a link. `image::for_each` does not visit it.
+
 `tree::ROOT_ENTRIES` is the set of names the root must still hold after a run. A host check makes
 this half of the assertion from outside the confined program, which no in-guest verdict can report.
 It checks containment, not equality. Every test in a boot shares the root, so an exact comparison

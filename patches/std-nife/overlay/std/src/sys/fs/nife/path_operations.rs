@@ -97,7 +97,7 @@ pub fn readdir(p: &Path) -> io::Result<ReadDir> {
     let at = dir_at(&mut page, p, fsproto::directory::rights::ENUMERATE)?;
     let handle = at.0;
 
-    let mut entries: Vec<(OsString, bool)> = Vec::new();
+    let mut entries: Vec<(OsString, fsproto::directory_entry::Kind)> = Vec::new();
     let mut buf = [0u8; PAGE];
     let mut cursor: u64 = 0;
     let result = loop {
@@ -115,13 +115,13 @@ pub fn readdir(p: &Path) -> io::Result<ReadDir> {
         page.get(&mut buf[..filled]);
         let mut this_page = 0u64;
         for entry in fsproto::directory_entry::iter(&buf[..filled]) {
-            let (name, dir) = (entry.name, entry.is_directory);
+            let (name, kind) = (entry.name, entry.kind);
             // A name is bytes on the wire and an `OsString` in std, and on this target an
             // `OsString` is UTF-8. A name the FS server holds that is not UTF-8 cannot be
             // represented, so it is skipped rather than lossily renamed: handing back a name that
             // does not open is worse than not listing it.
             if let Ok(s) = core::str::from_utf8(name) {
-                entries.push((OsString::from(s), dir));
+                entries.push((OsString::from(s), kind));
             }
             this_page += 1;
         }
