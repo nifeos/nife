@@ -3,8 +3,8 @@
 //! that decodes only once translation entry 0 maps it as configuration space, with a Non-Volatile
 //! Memory Express (NVMe) controller at `01:00.0` that answers only once the root port forwards bus 1.
 //!
-//! What it models is what Linux's sequence implies the hardware needs. It cannot say the silicon
-//! needs nothing more; the board does that.
+//! What it models is what the BSD drivers' sequence implies the hardware needs. It cannot say the
+//! silicon needs nothing more; the board does that.
 //!
 //! Name: provisional, minted 2026-11-19 (UTC) by lane milestone/163-jh7110-pcie-root-complex.
 
@@ -64,8 +64,9 @@ impl Simulated {
     /// Name: provisional, minted 2026-11-19 (UTC) by lane milestone/163-jh7110-pcie-root-complex.
     pub fn new(port: PortNumber) -> Self {
         let mut words = HashMap::new();
-        // Reset values that matter: LTR forwarding on, as the comment in Linux says, and the
-        // controller's revision in the identification word.
+        // Reset values that matter: LTR forwarding on, which OpenBSD's and NetBSD's drivers turn
+        // off ("Disable LTR message forwarding"), and the controller's revision in the
+        // identification word.
         words.insert(
             (Block::Bridge, bridge::MESSAGE_RECEPTION),
             bridge::LATENCY_TOLERANCE_REPORTING_RECEPTION,
@@ -74,7 +75,8 @@ impl Simulated {
             (Block::Bridge, bridge::IDENTIFICATION_CLASS_AND_REVISION),
             0x0000_0002,
         );
-        // Port 0's PHY wakes in USB 3 mode, which is what the mode writes undo.
+        // Port 0's PHY left in USB 3 mode by earlier firmware, which is what the mode writes undo;
+        // the manual's reset values are the PCI Express ones.
         words.insert(
             (Block::SystemTopGroupController, physical_layer::MODE),
             1 << 20,
@@ -239,7 +241,9 @@ impl Simulated {
             0x00 => 0x0100_1556,
             0x08 => self.word(Block::Bridge, bridge::IDENTIFICATION_CLASS_AND_REVISION),
             0x0c => u32::from(pci_configuration_space::HEADER_TYPE_BRIDGE) << 16,
-            // Hidden: the `StarFive` glue reads zero here, as Linux's config accessor makes it.
+            // Hidden: the root port's BARs are not offered on bus 0, as FreeBSD's
+            // `jh7110_pcie_read_config` hides them. FreeBSD answers all ones there; this answers
+            // zero, a BAR that decodes nothing, so a walk sizes no window behind it.
             0x10 | 0x14 => 0,
             r => self.root_port.get(&r).copied().unwrap_or(0),
         }

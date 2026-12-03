@@ -6,10 +6,9 @@ use std::string::String;
 use std::vec::Vec;
 
 use grant_contract::{FileGrantDeclaration, InputDeclaration, MemoryGrantDeclaration};
-use grant_plan::navigation::DirectoryPath;
 
 use super::*;
-use crate::test_support::{endowment, listing, shown};
+use crate::test_support::{directory_grant, endowment, file_grant, listing, shown};
 
 /// **`caps <path>` tells the cases apart** (§219 (how the shell names an installed program to the
 /// spawner) D and D2, and milestone 597 (a program carries its manifest in an ELF note)): vouched
@@ -149,12 +148,7 @@ fn a_memory_grant_is_a_row_and_no_grant_is_no_row() {
 
 #[test]
 fn append_and_truncate_differ_in_exactly_one_line_of_the_preview() {
-    let grant = grant_plan::FileGrant {
-        side: grant_plan::navigation::GrantSide::First,
-        directory: DirectoryPath::root(),
-        name: grant_plan::expansion::Name::new(b"out.txt").expect("a nameable file"),
-        writable: true,
-    };
+    let grant = file_grant(b"out.txt");
     let mut e = endowment(Program::Date);
     e.sink = line::Sink::File(grant, line::Mode::Truncate);
     let truncate: Vec<String> =
@@ -185,12 +179,7 @@ fn append_and_truncate_differ_in_exactly_one_line_of_the_preview() {
 #[test]
 fn a_directory_grant_prints_every_name_and_says_whether_r_was_typed() {
     let mut e = endowment(Program::Rm);
-    e.directory = Some(grant_plan::DirectoryGrant {
-        side: grant_plan::navigation::GrantSide::First,
-        directory: DirectoryPath::root(),
-        names: listing(&[b"a.txt", b"b.txt"]),
-        subtree: false,
-    });
+    e.directory = Some(directory_grant(listing(&[b"a.txt", b"b.txt"])));
     let without = shown(|o| write_preview(Program::Rm, &e, &ShellHoldings::default(), None, o));
     assert!(without.contains("a.txt b.txt"), "{without}");
     assert!(
@@ -609,10 +598,7 @@ fn capabilities_previews_every_stage_of_a_pipeline() {
 /// a `--mem` at the declared minimum, and a file name for a declared input or file.
 #[test]
 fn the_arg_line_follows_the_manifest_for_every_program() {
-    let holdings = ShellHoldings {
-        directory: true,
-        ..ShellHoldings::default()
-    };
+    let holdings = ShellHoldings::with_directory();
     for &prog in Program::ALL {
         let m = prog.manifest();
         let takes_arg = m.program_argument == ProgramArgumentDeclaration::Required;
@@ -751,15 +737,7 @@ fn capabilities_of_a_timed_command_previews_the_command_itself() {
 #[test]
 fn a_declarer_shows_where_its_second_stream_goes() {
     let mut e = endowment(Program::Date);
-    e.sink = line::Sink::File(
-        grant_plan::FileGrant {
-            side: grant_plan::navigation::GrantSide::First,
-            directory: DirectoryPath::root(),
-            name: grant_plan::expansion::Name::new(b"when.txt").expect("a nameable file"),
-            writable: true,
-        },
-        line::Mode::Truncate,
-    );
+    e.sink = line::Sink::File(file_grant(b"when.txt"), line::Mode::Truncate);
     let s = shown(|o| write_preview(Program::Date, &e, &ShellHoldings::default(), None, o));
     assert!(s.contains("    output   when.txt"), "{s}");
     assert!(
@@ -792,12 +770,7 @@ fn capabilities_refuses_a_second_stream_the_program_never_declared() {
         write_capabilities(
             b"least_authority_demo 7 2> err.txt",
             128,
-            ShellHoldings {
-                directory: true,
-                mounted: None,
-                working_directory: DirectoryPath::root(),
-                binds: navigation::Bindings::none(),
-            },
+            ShellHoldings::with_directory(),
             None,
             None,
             &mut |_| Ok(NameSet::empty()),
@@ -878,12 +851,7 @@ fn the_jig_preview_shows_the_index_store_the_verb_holds_and_yields_it_to_a_desig
     assert!(!outdated.contains("sources"), "{outdated}");
     assert!(!list.contains("/activation  read-only"), "{list}");
     let mut designated = endowment(Program::Jig);
-    designated.directory = Some(grant_plan::DirectoryGrant {
-        side: grant_plan::navigation::GrantSide::First,
-        directory: DirectoryPath::root(),
-        names: listing(&[b"x.nifepkg"]),
-        subtree: false,
-    });
+    designated.directory = Some(directory_grant(listing(&[b"x.nifepkg"])));
     let own = shown(|o| {
         write_preview(
             Program::Jig,

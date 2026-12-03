@@ -30,20 +30,21 @@ pub const LOCATION: BusDeviceFunction = match BusDeviceFunction::new(0, 0, 0) {
 /// Name: provisional, minted 2026-11-19 (UTC) by lane milestone/163-jh7110-pcie-root-complex.
 pub const SECONDARY_BUS: u8 = 1;
 
-/// The type 1 header's I/O base and limit word (the high half is the secondary status).
+/// The type 1 header's I/O base and limit word (the high half is the secondary status). The aliases
+/// on this and the next two words are OpenBSD's, from `sys/dev/pci/ppbreg.h` (revision 1.6).
 ///
 /// Name: provisional, minted 2026-11-19 (UTC) by lane milestone/163-jh7110-pcie-root-complex.
-#[doc(alias = "PCI_IO_BASE")]
+#[doc(alias = "PPB_REG_IOSTATUS")]
 pub const INPUT_OUTPUT_BASE_AND_LIMIT: u32 = 0x1c;
 /// The type 1 header's memory base and limit word.
 ///
 /// Name: provisional, minted 2026-11-19 (UTC) by lane milestone/163-jh7110-pcie-root-complex.
-#[doc(alias = "PCI_MEMORY_BASE")]
+#[doc(alias = "PPB_REG_MEM")]
 pub const MEMORY_BASE_AND_LIMIT: u32 = 0x20;
 /// The type 1 header's prefetchable memory base and limit word.
 ///
 /// Name: provisional, minted 2026-11-19 (UTC) by lane milestone/163-jh7110-pcie-root-complex.
-#[doc(alias = "PCI_PREF_MEMORY_BASE")]
+#[doc(alias = "PPB_REG_PREFMEM")]
 pub const PREFETCH_BASE_AND_LIMIT: u32 = 0x24;
 
 /// A base above its limit, which forwards nothing: base `0xf0`, limit `0x00` in the I/O word.

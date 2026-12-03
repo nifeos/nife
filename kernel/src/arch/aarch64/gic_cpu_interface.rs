@@ -84,6 +84,23 @@ pub(crate) fn acknowledge() -> u32 {
     (iar & 0xff_ffff) as u32
 }
 
+/// **The INTID of this core's highest-priority pending interrupt**, without acknowledging it:
+/// `ICC_HPPIR1_EL1`, which reads 1023 when nothing is pending. Tests only, where with interrupts
+/// masked it is the witness that a message reached this core.
+#[cfg(test)]
+pub(crate) fn highest_pending() -> u32 {
+    let hppir: u64;
+    // SAFETY: the interface is enabled on this core; the read has no side effect.
+    unsafe {
+        asm!(
+            "mrs {}, icc_hppir1_el1",
+            out(reg) hppir,
+            options(nomem, nostack, preserves_flags),
+        );
+    }
+    (hppir & 0xff_ffff) as u32
+}
+
 /// "Finished with this one": drop the running priority and deactivate (`EOImode` 0).
 #[inline]
 pub(crate) fn end_of_interrupt(intid: u32) {

@@ -25,7 +25,7 @@ pub struct SetGrant<'a> {
     pub dir: &'static str,
     /// The set, as `(name, is_dir)`: what the shell's expansion produced. At most
     /// `file_system_contract::nameset::MAXIMUM_NAMES` of them, and an over-long set is a panic here
-    /// because the shell refuses it at the prompt (`grant_plan::Refusal::TooManyNames`), so one
+    /// because the shell refuses it at the prompt (`grant_plan::Error::TooManyNames`), so one
     /// arriving means the wiring built a grant no command line could have expressed.
     pub names: &'a [(&'a [u8], bool)],
     /// The [`file_system_contract::directory`] rights the caretaker asks for on its descent.

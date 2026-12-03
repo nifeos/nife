@@ -521,20 +521,26 @@ fn serve(mut pool: Pool, refuse: bool) -> ! {
 /// **The instruction backend** (milestone 162 (real hardware entropy on x86_64 and aarch64)):
 /// RDSEED on `x86_64`, RNDRRS on aarch64, confirmed by the kernel in
 /// `kernel/src/user/entropy_service.rs::is_instruction_backend_available`. Either can run dry
-/// under load, and then the answer is `NO_ENTROPY`, never the DRBG sibling; on-die conditioning is
-/// part of each instruction's contract and is not a DRBG. A module of the one program that uses it
+/// under load, and then the answer is `NO_ENTROPY`, never the sibling `RDRAND` or `RNDR`, whose
+/// generators reseed on their own schedule. A module of the one program that uses it
 /// rather than a crate. **Provisional**, flagged for an architect: a second userspace program
 /// needing per-architecture `asm!` makes this the first candidate for a crate.
 mod instr {
     /// How many times to retry a transient "no data this cycle" result before giving up.
     ///
-    /// Both instructions draw from the conditioned source, not a DRBG, so underflow under load is
-    /// expected. Intel's DRNG Software Implementation Guide (rev. 2.2, section 5.3.1.2) tells an
-    /// "asynchronous application" to give up after "somewhere between 1 and 100" retries, and one
-    /// serialized request queue makes the high end free. ARM's text for `RNDR`/`RNDRRS` ("if the
-    /// instruction cannot return a genuine random number in a reasonable period of time") reads as
-    /// the hardware already retrying, and Linux's `arch/arm64/include/asm/archrandom.h` does not
-    /// retry; one bound for both is no stronger a claim than either vendor makes.
+    /// `RDSEED` draws from the conditioned noise source and `RNDRRS` reseeds its generator from the
+    /// true random number source before each read, so either can run dry under load. Intel's DRNG
+    /// Software Implementation Guide (rev. 2.2, section 5.3.1.2) tells an "asynchronous
+    /// application" to give up after "somewhere between 1 and 100" retries, and one serialized
+    /// request queue makes the high end free. Arm's text for `RNDRRS` sets no retry count: it reports
+    /// failure when no genuine random number came "in a reasonable period of time", which permits a
+    /// retry and promises nothing of one.
+    ///
+    /// The BSDs bound it lower because each also has another source. OpenBSD (`src` at cc04e42f)
+    /// tries once, then falls back to the sibling instruction, and tries again 10 ms later on
+    /// amd64 and 1 s later on arm64 (`rdrand` in `sys/arch/amd64/amd64/cpu.c`, `cpu_rng` in
+    /// `sys/arch/arm64/arm64/cpu.c`). FreeBSD (`src` at 342ddce1) retries `RNDRRS` ten times
+    /// (`sys/dev/random/armv8rng.c`). Here the client is told `NO_ENTROPY` when the loop ends.
     #[cfg(any(target_arch = "x86_64", target_arch = "aarch64"))]
     const RETRIES: u32 = 100;
 
@@ -584,8 +590,8 @@ mod instr {
             // cannot check it itself); executing it without the feature present would trap as an
             // unknown register access. Success/failure is this instruction's own architected side
             // effect on PSTATE.NZCV (Arm ARM, "Random Number instructions": `0b0000` success,
-            // `0b0100` otherwise), which `cset ok, ne` reads back in the same block, the identical
-            // idiom Linux's `arch/arm64/include/asm/archrandom.h` uses. Touches no memory.
+            // `0b0100` otherwise), which `cset ok, ne` reads back in the same block, as FreeBSD's
+            // `sys/dev/random/armv8rng.c` does. Touches no memory.
             unsafe {
                 core::arch::asm!(
                     "mrs {v}, S3_3_C2_C4_1",

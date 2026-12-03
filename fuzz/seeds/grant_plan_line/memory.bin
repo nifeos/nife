@@ -1,0 +1,1 @@
+?run --mem 4096 -x *.txt dir/

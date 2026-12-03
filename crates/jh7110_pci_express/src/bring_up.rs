@@ -1,5 +1,6 @@
-//! **The bring-up sequence** over an injected register bus, in Linux's order. See
-//! `nifeos/record:notes/jh7110-pci-express.md`.
+//! **The bring-up sequence** over an injected register bus, in the order NetBSD's
+//! `jh7110_pcie.c` (revision 1.3) uses: its `jh7110_pcie_host_init`, then its
+//! `jh7110_pcie_atr_init`. See `nifeos/record:notes/jh7110-pci-express.md`.
 //!
 //! Name: provisional, minted 2026-11-19 (UTC) by lane milestone/163-jh7110-pcie-root-complex.
 
@@ -39,20 +40,24 @@ pub trait Registers {
 }
 
 /// How long `PERST#` is held after power and clocks are stable (`T_PVPERL`, PCI Express card
-/// electromechanical specification 2.0, table 2-4), and how long software waits after releasing
-/// it before the first configuration request (`PCIE_RESET_CONFIG_WAIT_MS`).
+/// electromechanical specification 2.0, table 2-4), which OpenBSD's `stfpcie.c` (revision 1.4) and
+/// NetBSD's `jh7110_pcie.c` both wait; and how long software waits after releasing it before the
+/// first configuration request, which PCI Express base specification section 6.6.1 sets at 100
+/// milliseconds after a conventional reset for a link at 5.0 gigatransfers a second or slower.
 ///
 /// Name: provisional, minted 2026-11-19 (UTC) by lane milestone/163-jh7110-pcie-root-complex.
-#[doc(alias = "T_PVPERL", alias = "PCIE_RESET_CONFIG_WAIT_MS")]
+#[doc(alias = "T_PVPERL")]
 pub const RESET_HOLD_MILLISECONDS: u32 = 100;
-/// How many times the bring-up reads the link status (`PCIE_LINK_WAIT_MAX_RETRIES`).
+/// How many times the bring-up reads the link status: 100, as OpenBSD's `stfpcie.c` and NetBSD's
+/// `jh7110_pcie.c` both poll. No specification fixes this budget; it is a software timeout.
 ///
 /// Name: provisional, minted 2026-11-19 (UTC) by lane milestone/163-jh7110-pcie-root-complex.
-pub const LINK_POLLS: u32 = 10;
-/// How long between link status reads (`PCIE_LINK_WAIT_SLEEP_MS`).
+pub const LINK_POLLS: u32 = 100;
+/// How long between link status reads: 1 millisecond, the `delay(1000)` in OpenBSD's and NetBSD's
+/// polling loops, so the whole budget is about 100 milliseconds.
 ///
 /// Name: provisional, minted 2026-11-19 (UTC) by lane milestone/163-jh7110-pcie-root-complex.
-pub const LINK_POLL_INTERVAL_MILLISECONDS: u32 = 90;
+pub const LINK_POLL_INTERVAL_MILLISECONDS: u32 = 1;
 
 /// What [`bring_up`] did.
 ///
@@ -106,13 +111,18 @@ fn drive_reset_pin(registers: &mut dyn Registers, pin: u32, asserted: bool) {
     );
 }
 
-/// **Bring `port` up**, in the order Linux's `starfive_pcie_host_init` and `plda_pcie_host_init`
+/// **Bring `port` up**, in the order NetBSD's `jh7110_pcie_host_init` and `jh7110_pcie_atr_init`
 /// use: PHY mode, glue, clocks and resets, `PERST#` asserted, functions 1 to 3 disabled, the
-/// bridge made a root port, `PERST#` released, the link polled, then the outbound windows.
+/// bridge made a root port, `PERST#` released, the link polled, the outbound windows, then the
+/// inbound window. Within the root port step, latency tolerance reporting is turned off before
+/// the 64-bit prefetch bit is set, as FreeBSD orders the two; NetBSD and OpenBSD set the bit first,
+/// and the two writes touch different words.
 ///
 /// A link that never comes up is reported in [`BroughtUp::link_up`] rather than as a failure, as
-/// Linux does: the root port itself still answers at `00:00.0`. Refuses only when a reset does not
-/// release (nothing after it would be reached) or a window cannot be translated.
+/// OpenBSD's `stfpcie_attach` carries on past it: the root port itself still answers at
+/// `00:00.0`. The windows are programmed either way, as OpenBSD does; NetBSD skips
+/// `jh7110_pcie_atr_init` when the link is down. Refuses only when a reset does not release
+/// (nothing after it would be reached) or a window cannot be translated.
 ///
 /// # Errors
 ///
@@ -138,6 +148,7 @@ pub fn bring_up(registers: &mut dyn Registers, port: &Port) -> Result<BroughtUp,
     registers.wait_milliseconds(RESET_HOLD_MILLISECONDS);
     let (link_up, link_polls, link_status) = poll_link(registers, glue_base);
     let windows = program_windows(registers, port)?;
+    open_inbound_window(registers);
     Ok(BroughtUp {
         link_up,
         link_polls,
@@ -345,4 +356,18 @@ fn program_windows(registers: &mut dyn Registers, port: &Port) -> Result<u32, Fa
         program(registers, 2, window, window.physical_address)?;
     }
     Ok(windows)
+}
+
+/// Inbound entry 0 opened over the first 2^38 bytes of bus addresses, so a device's direct memory
+/// access reaches memory: the size set in what the entry holds, then source address 0. NetBSD's
+/// `jh7110_pcie_atr_init` and FreeBSD's `jh7110_pcie_set_atr` both do this, in this order. Neither clears the old size or sets
+/// the entry's enable bit, so both rely on reset or earlier firmware leaving the entry enabled.
+fn open_inbound_window(registers: &mut dyn Registers) {
+    let source = registers.read(Block::Bridge, bridge::INBOUND_SOURCE_LOW);
+    registers.write(
+        Block::Bridge,
+        bridge::INBOUND_SOURCE_LOW,
+        source | bridge::INBOUND_SIZE_ORDER,
+    );
+    registers.write(Block::Bridge, bridge::INBOUND_SOURCE_HIGH, 0);
 }

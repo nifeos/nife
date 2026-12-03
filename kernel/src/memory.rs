@@ -186,6 +186,19 @@ fn record_devices(dtb: &device_tree_blob::DeviceTreeBlob<'_>) {
         }
     }
 
+    // The GICv3 ITS (nifeos/record:design/roadmap/1068, step 4), a child of the GIC's node on a
+    // `virt` started with `gic-version=3` under TCG. Absent (GICv2, or QEMU under HVF, which gives
+    // a GICv2m instead), no LPIs exist and every device keeps its wired line.
+    #[cfg(target_arch = "aarch64")]
+    {
+        let mut its = [Region::new(0, 0); 1];
+        if let Ok(n) = dtb.node_register_regions_compatible(b"arm,gic-v3-its", &mut its)
+            && n >= 1
+        {
+            *INTERRUPT_TRANSLATION_SERVICE_REGION.lock() = Some((its[0].start, its[0].size_bytes));
+        }
+    }
+
     // The RTC, by `compatible`: no node-name prefix finds both `virt` boards' (`pl031@9010000`,
     // `rtc@101000`). None means the clock service says it does not know the time.
     {
@@ -524,6 +537,27 @@ pub(crate) fn alloc_contiguous(count: usize) -> Option<PageFrame> {
     run
 }
 
+/// **`count` contiguous frames starting on a multiple of `align_frames` frames, zeroed.** For a
+/// table a device takes by a register field that drops the low address bits: the GICv3
+/// redistributor's LPI pending table is one, 64 KiB aligned.
+///
+/// Name: provisional, minted 2026-12-01 (UTC) by milestone/1068-gicv3-its.
+#[cfg(target_arch = "aarch64")]
+pub(crate) fn alloc_contiguous_aligned_zeroed(
+    count: usize,
+    align_frames: usize,
+) -> Option<PageFrame> {
+    let run = {
+        let mut guard = ALLOCATOR.lock();
+        let allocator = guard.as_mut()?;
+        let run = allocator.alloc_contiguous_aligned(count, align_frames);
+        note_allocation(allocator, count, run.is_some());
+        run
+    }?;
+    zero_frames(run, count);
+    Some(run)
+}
+
 /// A freshly allocated frame, zeroed.
 ///
 /// The argument that writing over a fresh frame is sound is made once, in `zero_frames`, rather
@@ -713,7 +747,7 @@ pub(crate) fn jh7110_clock_and_reset() -> Option<jh7110_clock_and_reset::WindowL
 #[cfg_attr(not(target_arch = "riscv64"), allow(dead_code))] // no JH7110 anywhere but a JH7110
 pub(crate) fn jh7110_pmic_bus() -> Option<(
     jh7110_clock_and_reset::WindowLocation,
-    jh7110_clock_and_reset::PowerManagementChipBus,
+    machine_discovery::jh7110::clock_and_reset::PowerManagementChipBus,
 )> {
     *JH7110_PMIC_BUS.lock()
 }
@@ -829,6 +863,15 @@ pub(crate) fn record_pci_regions(ecam: (u64, u64), mem32: (u64, u64)) {
 #[cfg_attr(target_arch = "x86_64", allow(dead_code))] // VT-d init takes the DMAR's units, not one base (milestone 594)
 pub(crate) fn smmu_region() -> Option<(u64, u64)> {
     *SMMU_REGION.lock()
+}
+
+/// The GICv3 ITS's register block (start, size), both **physical**, from the device tree. `None`
+/// when the machine has none, which is every GICv2 and every GICv3 QEMU builds under HVF.
+///
+/// Name: provisional, minted 2026-12-01 (UTC) by milestone/1068-gicv3-its.
+#[cfg(target_arch = "aarch64")]
+pub(crate) fn interrupt_translation_service_region() -> Option<(u64, u64)> {
+    *INTERRUPT_TRANSLATION_SERVICE_REGION.lock()
 }
 
 /// **Every VT-d unit's register block** (start, size), both **physical**, one per DRHD the DMAR
@@ -1141,7 +1184,7 @@ static JH7110_CRG: InterruptSafeMutualExclusionLock<
 static JH7110_PMIC_BUS: InterruptSafeMutualExclusionLock<
     Option<(
         jh7110_clock_and_reset::WindowLocation,
-        jh7110_clock_and_reset::PowerManagementChipBus,
+        machine_discovery::jh7110::clock_and_reset::PowerManagementChipBus,
     )>,
 > = InterruptSafeMutualExclusionLock::new(rank::RAM, None);
 
@@ -1178,6 +1221,12 @@ static PCI_REGIONS: InterruptSafeMutualExclusionLock<Option<PciWindows>> =
 /// started with `-machine virt,iommu=smmuv3` (and always on riscv, whose IOMMU is a PCI function
 /// found by enumeration, not a platform device with a node).
 static SMMU_REGION: InterruptSafeMutualExclusionLock<Option<(u64, u64)>> =
+    InterruptSafeMutualExclusionLock::new(rank::RAM, None);
+
+/// The GICv3 ITS's register block, from the device tree. `None` unless the machine was started
+/// with `gic-version=3` under TCG (and always off aarch64).
+#[cfg(target_arch = "aarch64")]
+static INTERRUPT_TRANSLATION_SERVICE_REGION: InterruptSafeMutualExclusionLock<Option<(u64, u64)>> =
     InterruptSafeMutualExclusionLock::new(rank::RAM, None);
 
 /// VT-d's register blocks (base, size), one per DRHD in table order (milestone 161 (the

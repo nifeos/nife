@@ -19,14 +19,15 @@
 //! the crate it drives. calef has not named it.
 
 use jh7110_clock_and_reset::{
-    BringUpReport, PCI_EXPRESS_SYSTEM_BRING_UP, PCI_EXPRESS_SYSTEM_TOP_GROUP_BRING_UP, SYSTEM,
-    SYSTEM_TOP_GROUP,
+    PCI_EXPRESS_SYSTEM_BRING_UP, PCI_EXPRESS_SYSTEM_TOP_GROUP_BRING_UP, SYSTEM, SYSTEM_TOP_GROUP,
 };
 use jh7110_pci_express::{
     Block, Port, PortNumber, Registers, SYSTEM_GENERAL_PURPOSE_INPUT_OUTPUT,
     SYSTEM_TOP_GROUP_CONTROLLER,
 };
 use pci_configuration_space::{BusDeviceFunction, ConfigurationAccess};
+
+use super::jh7110_clock_and_reset::BringUpReport;
 
 /// One bus of configuration space in the ECAM layout.
 const BUS_BYTES: u64 = 0x10_0000;

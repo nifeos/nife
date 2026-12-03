@@ -51,12 +51,21 @@ const RESET_POLLS: u32 = 100_000;
 /// How many functions [`carve`] remembers a region for: more than any runner attaches.
 const MAXIMUM_CARVED_FUNCTIONS: usize = 8;
 
-/// **Each function's DMA region**, by requester id, with its page count. `iommu::confine` runs
-/// once per function per boot (a second attach leaks the first domain's tables), so a function
-/// granted direct again gets its first region back, reset and zeroed.
-static CARVED: InterruptSafeMutualExclusionLock<
-    [Option<(u32, u64, usize)>; MAXIMUM_CARVED_FUNCTIONS],
-> = InterruptSafeMutualExclusionLock::new(rank::VIRTUAL_IO, [None; MAXIMUM_CARVED_FUNCTIONS]);
+/// A function's DMA region: the requester id, the region's base and page count, and whether the
+/// function's IOMMU domain still maps it.
+#[derive(Clone, Copy)]
+struct Carved {
+    rid: u32,
+    dma: u64,
+    pages: usize,
+    confined: bool,
+}
+
+/// **Each function's DMA region**, by requester id. A function granted direct again gets its first region back, reset
+/// and zeroed, and is confined to it again only when a mediated grant replaced the domain in
+/// between ([`domain_replaced`]): each attach leaks the tables of the one before.
+static CARVED: InterruptSafeMutualExclusionLock<[Option<Carved>; MAXIMUM_CARVED_FUNCTIONS]> =
+    InterruptSafeMutualExclusionLock::new(rank::VIRTUAL_IO, [None; MAXIMUM_CARVED_FUNCTIONS]);
 
 /// **Why a function gets the mediated grant.**
 ///
@@ -157,15 +166,53 @@ pub(crate) fn carve(
         (1..=MAXIMUM_DATA_PLANE_PAGES).contains(&pages),
         "a direct grant of {pages} DMA pages"
     );
+    carve_region(d, window, role, pages, true).map(|(direct, _)| direct)
+}
+
+/// **[`carve`] for a region too long for [`Mapping`]s**: a direct grant whose `pages` DMA pages
+/// are confined and listed in the startup page but left out of [`Direct::maps`], for the spawner
+/// to map as one spawn-time run at the listed address, as the GPU's does (its region holds the
+/// scanout surface, far past [`MAXIMUM_DATA_PLANE_PAGES`]). Returns the grant and the region's
+/// physical base.
+///
+/// Name: provisional, minted 2026-12-02 (UTC) by milestone/1202-shared-direct-transport.
+pub(crate) fn carve_unmapped(
+    d: &PciVirtualIoDevice,
+    window: &RegisterWindow,
+    role: u16,
+    pages: usize,
+) -> Option<(Direct, u64)> {
+    assert!(pages >= 1, "a direct grant of no DMA pages");
+    carve_region(d, window, role, pages, false)
+}
+
+/// The body of [`carve`] and [`carve_unmapped`]: `mapped` says whether the region's pages go in
+/// the mappings.
+fn carve_region(
+    d: &PciVirtualIoDevice,
+    window: &RegisterWindow,
+    role: u16,
+    pages: usize,
+    mapped: bool,
+) -> Option<(Direct, u64)> {
     let carved = CARVED
         .lock()
         .iter()
         .flatten()
-        .find(|(rid, ..)| *rid == d.rid)
+        .find(|c| c.rid == d.rid)
         .copied();
     let dma = match carved {
-        Some((_, dma, carved_pages)) if pages <= carved_pages => {
+        Some(Carved {
+            dma,
+            pages: carved_pages,
+            confined,
+            ..
+        }) if pages <= carved_pages => {
             reset(d);
+            if !confined {
+                confine_to(d.rid, dma, carved_pages).ok()?;
+                remember(d.rid, dma, carved_pages);
+            }
             // SAFETY: `dma` is this function's region of `carved_pages` frames, which no other
             // owner holds, and the reset has stopped the device writing it.
             unsafe {
@@ -179,14 +226,7 @@ pub(crate) fn carve(
         }
         _ => {
             let dma = crate::memory::alloc_contiguous_zeroed(pages)?.physical_address();
-            let confined = crate::iommu::confine(
-                d.rid,
-                &[page_tables::domain::DirectMemoryAccessRegion {
-                    base: dma,
-                    size: pages as u64 * FRAME_BYTES,
-                    writable: true,
-                }],
-            );
+            let confined = confine_to(d.rid, dma, pages);
             if confined.is_err() {
                 // The device stays blocked, and the region goes back: no domain maps it.
                 for k in 0..pages as u64 {
@@ -196,14 +236,7 @@ pub(crate) fn carve(
                 }
                 return None;
             }
-            let mut table = CARVED.lock();
-            let slot = table
-                .iter()
-                .position(|c| c.is_some_and(|(rid, ..)| rid == d.rid))
-                .or_else(|| table.iter().position(Option::is_none));
-            if let Some(slot) = slot {
-                table[slot] = Some((d.rid, dma, pages));
-            }
+            remember(d.rid, dma, pages);
             dma
         }
     };
@@ -220,7 +253,8 @@ pub(crate) fn carve(
             flags: Flags::user_device(),
         };
     }
-    for k in 0..pages {
+    let mapped_pages = if mapped { pages } else { 0 };
+    for k in 0..mapped_pages {
         maps[registers.len() + k] = Mapping {
             va: DMA_VA + k as u64 * FRAME_BYTES,
             phys: dma + k as u64 * FRAME_BYTES,
@@ -238,9 +272,9 @@ pub(crate) fn carve(
         role,
         data_plane_physical_address: dma,
     };
-    Some(Direct {
+    let direct = Direct {
         maps,
-        count: registers.len() + pages,
+        count: registers.len() + mapped_pages,
         windows: [
             startup_page_contract::Window {
                 kind: contract::REGISTER_KIND,
@@ -254,7 +288,49 @@ pub(crate) fn carve(
             },
         ],
         words: handoff.pack(),
-    })
+    };
+    Some((direct, dma))
+}
+
+/// Confine `rid` to the `pages` frames at `dma`, writable.
+fn confine_to(rid: u32, dma: u64, pages: usize) -> Result<(), crate::iommu::AttachError> {
+    crate::iommu::confine(
+        rid,
+        &[page_tables::domain::DirectMemoryAccessRegion {
+            base: dma,
+            size: pages as u64 * FRAME_BYTES,
+            writable: true,
+        }],
+    )
+}
+
+/// Enter `rid`'s region in [`CARVED`], its domain mapping it.
+fn remember(rid: u32, dma: u64, pages: usize) {
+    let mut table = CARVED.lock();
+    let slot = table
+        .iter()
+        .position(|c| c.is_some_and(|c| c.rid == rid))
+        .or_else(|| table.iter().position(Option::is_none));
+    if let Some(slot) = slot {
+        table[slot] = Some(Carved {
+            rid,
+            dma,
+            pages,
+            confined: true,
+        });
+    }
+}
+
+/// **A mediated grant confined `rid` to its own region**, so the next direct grant of the function
+/// must confine it to its carved region again. `virtual_io::register` calls this.
+///
+/// Name: provisional, minted 2026-12-02 (UTC) by milestone/1202-shared-direct-transport.
+pub(crate) fn domain_replaced(rid: u32) {
+    for c in CARVED.lock().iter_mut().flatten() {
+        if c.rid == rid {
+            c.confined = false;
+        }
+    }
 }
 
 /// **Reset `d`** before its region goes to a new driver: write zero to the device status and wait
@@ -339,6 +415,21 @@ mod tests {
             }
         };
         let direct = carve(&d, &window, 3, 2).expect("two pages for the DMA region");
+        // A mediated grant in between replaces the domain, and the next direct one takes it back
+        // on the same region.
+        let domain_maps_region = || {
+            CARVED
+                .lock()
+                .iter()
+                .flatten()
+                .any(|c| c.rid == d.rid && c.confined)
+        };
+        assert!(domain_maps_region());
+        domain_replaced(d.rid);
+        assert!(!domain_maps_region());
+        let again = carve(&d, &window, 3, 2).expect("the region is kept for the boot");
+        assert!(domain_maps_region());
+        assert_eq!(again.words, direct.words);
         let maps = direct.maps();
         let registers = window.pages().len();
         assert_eq!(maps.len(), registers + 2);
