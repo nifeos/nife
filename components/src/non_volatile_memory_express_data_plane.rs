@@ -27,24 +27,26 @@
 //! - A PRP aimed backwards from its run's physical base could overwrite the admin ring; not an
 //!   escape, and §86 option 4's doorbell validator would close it.
 //! - One command per filesystem block (`physical_region_page_pair` builds no PRP list); bulk trails virtio.
+//! - Nothing stops a second holder of `CONTROL` from renewing the pair under this server's cursors,
+//!   after which a zeroed entry could again make a command that never ran return `Ok`, as
+//!   [`QueuePairCursors`] describes. Only this server asks today.
 //!
 //! Name: provisional, minted 2026-11-10 (UTC) by lane/1062-nvme-admin-plane-in-userspace, for the
 //! module and its file. The program's name is ratified; this module's is not.
 
 use driver_process_contract::non_volatile_memory_express::{
     DATA_PLANE_KIND, DATA_PLANE_PAGES, DISK_TREE_WINDOW, DOORBELL_KIND, FIRST_TRANSFER_PAGE,
-    Handoff, IO_COMPLETION_QUEUE_PAGE, IO_SUBMISSION_QUEUE_PAGE, QUEUE_PAIR, client_window,
-    data_plane_slots, take_completion,
+    Handoff, IO_COMPLETION_QUEUE_PAGE, IO_SUBMISSION_QUEUE_PAGE, QUEUE_PAIR, QueuePairCursors,
+    SUBMISSION_RING_FULL, client_window, data_plane_slots, record_newest_completed, refusal_word,
+    take_completion,
 };
 use file_system_contract::block;
-use non_volatile_memory_express::{
-    Command, Completion, CompletionQueue, Direction, Doorbell, Namespace, SubmissionQueue,
-};
+use non_volatile_memory_express::{Command, CommandId, Completion, Direction, Doorbell, Namespace};
 use startup_page_contract::StartupWindow;
 use user_mode_runtime::mapped_window::{MappedWindow, PAGE_BYTES};
 use user_mode_runtime::{call, exit, receive_request, reply, send};
 
-use crate::{IO_QID, NSID, SPIN_BOUND, barrier};
+use crate::{IO_QID, MEMORY_PAGE_SIZE, NSID, SPIN_BOUND, barrier};
 
 /// Capability slots, as `driver_process_contract::non_volatile_memory_express::data_plane_slots`
 /// names them.
@@ -98,7 +100,7 @@ fn mapped(window: &StartupWindow) -> MappedWindow {
 const STEP_NO_QUEUE_PAIR: u64 = 0xDEAD_0001;
 const STEP_FIRST_READ: u64 = 0xDEAD_0002;
 
-/// The server's whole mutable state: the two ring cursors and a command id.
+/// The server's whole mutable state: the ring cursors, a command id and a flush count.
 struct Plane {
     handoff: Handoff,
     /// The run's **physical** base, which PRP fields name.
@@ -107,8 +109,8 @@ struct Plane {
     data: MappedWindow,
     /// The doorbell page, [`DOORBELLS`].
     bells: MappedWindow,
-    sq: SubmissionQueue,
-    cq: CompletionQueue,
+    /// The cursors into the pair, or none after a renewal that failed.
+    pair: QueuePairCursors,
     cid: u16,
     /// How many device flushes have completed, answered back on every successful `block::FLUSH`.
     /// A strictly increasing count is what makes that verb's success falsifiable; see the
@@ -120,20 +122,19 @@ impl Plane {
     /// **Ask the admin process for a fresh I/O pair** and start both cursors over: the pair it
     /// creates is empty, in zeroed rings. Every command this process had in the old pair is
     /// complete or aborted by then, which the admin process's deletion of it guarantees. `false`
-    /// when the admin process could not create one.
+    /// when the admin process could not create one, and the old cursors are dropped: it may have
+    /// zeroed the rings they point into ([`QueuePairCursors`]).
     fn renew_queue_pair(&mut self) -> bool {
-        let Some(handoff) = take_queue_pair() else {
+        let Some(handoff) = self.pair.renew(request_queue_pair()) else {
             return false;
         };
         self.handoff = handoff;
-        self.sq = SubmissionQueue::new(handoff.entries);
-        self.cq = CompletionQueue::new(handoff.entries);
         true
     }
 
-    fn next_cid(&mut self) -> u16 {
+    fn next_cid(&mut self) -> CommandId {
         self.cid = self.cid.wrapping_add(1);
-        self.cid
+        CommandId::new(self.cid)
     }
 
     /// **Submit one command on the I/O queue and poll its completion.** The copy into the
@@ -141,39 +142,50 @@ impl Plane {
     /// doorbell. Every one of those is a volatile access through a window this process mapped;
     /// every index and offset in it came out of `crates/non_volatile_memory_express`.
     ///
-    /// `Err(status)` carries the controller's status field, or [`u16::MAX`] for a completion that
-    /// never arrived, which this server cannot distinguish from a fatal controller error because
-    /// `CSTS` is not in its address space.
+    /// `Err(status)` carries the controller's status field, [`SUBMISSION_RING_FULL`] when no slot is
+    /// free and no pair could be had, or [`u16::MAX`] for a completion that never arrived or broke the
+    /// protocol, which this server cannot distinguish from a fatal controller error because `CSTS`
+    /// is not in its address space.
     fn transact(&mut self, cmd: Command) -> Result<(), u16> {
-        let expect_cid = (cmd.0[0] >> 16) as u16;
+        // The command identifier is dword 0's upper half (NVMe 1.4 figure 105).
+        let expect_cid = CommandId::new((cmd.as_dwords()[0] >> 16) as u16);
 
-        let slot = self
-            .sq
-            .push()
-            .expect("one command in flight per queue, so the ring cannot be full");
+        // One command in flight frees its slot when it completes, and every other ending renews the
+        // pair, so no free slot means a renewal failed and there is no pair. Ask again here, since
+        // no later failure would; while the admin process still cannot create one, the request is
+        // refused, answered EIO like any other refusal.
+        let slot = match self.pair.push() {
+            Some(slot) => slot,
+            None => match self.renew_queue_pair().then(|| self.pair.push()).flatten() {
+                Some(slot) => slot,
+                None => return Err(SUBMISSION_RING_FULL),
+            },
+        };
+        // A claimed slot means there are rings; refused rather than trapped if not.
+        let Some((submission, completion)) = self.pair.rings() else {
+            return Err(SUBMISSION_RING_FULL);
+        };
         self.data
-            .write_volatile(IO_SQ_OFF + slot as u64 * 64, cmd.0);
+            .write_volatile(IO_SQ_OFF + slot as u64 * 64, *cmd.as_dwords());
         // Publish the command before the doorbell: the controller is another observer.
         barrier();
         self.bells.write_volatile::<u32>(
-            non_volatile_memory_express::doorbell(
-                IO_QID,
-                Doorbell::SubmissionTail,
-                self.handoff.dstrd,
-            ) - PAGE_BYTES,
-            self.sq.tail() as u32,
+            self.handoff
+                .doorbell(IO_QID.get(), Doorbell::SubmissionTail)
+                - PAGE_BYTES,
+            submission.tail() as u32,
         );
 
         // Poll the completion ring at the head slot until the phase tag says the entry is this
         // lap's. That is the whole completion mechanism: no shared index, no memory the controller
         // and this process both write.
-        let cqe = IO_CQ_OFF + self.cq.head() as u64 * 16;
+        let cqe = IO_CQ_OFF + completion.head() as u64 * 16;
         let mut done: Option<Completion> = None;
         for _ in 0..SPIN_BOUND {
             // The barrier inside orders the phase read before the rest of the entry and the
             // payload reads that follow it (the block's bytes).
             done = take_completion(
-                &self.cq,
+                completion,
                 |i| self.data.read_volatile::<u32>(cqe + 4 * i as u64),
                 barrier,
             );
@@ -189,25 +201,21 @@ impl Plane {
             return Err(u16::MAX);
         };
 
-        let new_head = self.cq.pop();
+        let new_head = completion.pop();
         self.bells.write_volatile::<u32>(
-            non_volatile_memory_express::doorbell(
-                IO_QID,
-                Doorbell::CompletionHead,
-                self.handoff.dstrd,
-            ) - PAGE_BYTES,
+            self.handoff
+                .doorbell(IO_QID.get(), Doorbell::CompletionHead)
+                - PAGE_BYTES,
             new_head as u32,
         );
-        // A head the controller cannot have reached is the same protocol violation as a wrong
-        // command identifier, so it answers EIO too.
-        if self.sq.record_head(c.submission_queue_head).is_err() {
-            return Err(u16::MAX);
-        }
-
-        // The one-at-a-time discipline makes any other cid a protocol violation. Answering EIO
-        // rather than panicking, because this is a server and a client is waiting on it: a
-        // process that traps here takes the disk down for everyone holding the endpoint.
-        if c.command_id != expect_cid {
+        // The one-at-a-time discipline makes any other cid a protocol violation, and so is a head
+        // the controller cannot have reached. Either leaves the pair in a state this process
+        // cannot trust, so the next command gets a fresh pair, and this one is EIO, as for a
+        // command that never completed.
+        if c.command_id != expect_cid
+            || record_newest_completed(submission, c.submission_queue_head).is_err()
+        {
+            self.renew_queue_pair();
             return Err(u16::MAX);
         }
         if c.status != 0 {
@@ -228,32 +236,35 @@ impl Plane {
         let page = (window * TRANSFER_BLOCKS + slot_index) as u64;
         let data_phys = self.physical + TRANSFER_OFF + page * PAGE_BYTES;
         let cid = self.next_cid();
-        // `None` from either call means the block is outside the namespace or the arithmetic would
-        // not close; either way it is the caller's request that is wrong, and the crate refused to
-        // build a command rather than let the controller answer for it.
+        // A refusal from either call means the namespace the handoff describes does not divide
+        // into whole transfers, the block is outside it, or the transfer's pages would not close;
+        // `Handoff::unpack` and bring-up rule out the first, so it is the caller's request that is
+        // wrong, and the crate refused to build a command rather than let the controller answer
+        // for it. Each answers `EIO`.
         let direction = if write {
             Direction::Write
         } else {
             Direction::Read
         };
-        let cmd = Namespace::new(
+        let namespace = Namespace::new(
             self.handoff.size_bytes,
             PAGE_BYTES,
             self.handoff.blocks_per_transfer,
+            MEMORY_PAGE_SIZE,
         )
-        .and_then(|namespace| {
-            namespace.transfer_command(cid, NSID, block, data_phys, PAGE_BYTES, direction)
-        })
-        .ok_or(u16::MAX)?;
+        .map_err(|_| u16::MAX)?;
+        let cmd = namespace
+            .transfer_command(cid, NSID, block, data_phys, direction)
+            .map_err(|_| u16::MAX)?;
         self.transact(cmd)
     }
 }
 
-/// One [`QUEUE_PAIR`] call: the handoff that came back with the new pair, or `None` when the
-/// admin process could not create one.
-fn take_queue_pair() -> Option<Handoff> {
+/// One [`QUEUE_PAIR`] call: the reply's two words, which [`Handoff::unpack`] reads as the new
+/// pair's handoff, or refuses when the admin process could not create one.
+fn request_queue_pair() -> [u64; 2] {
     let (w0, w1) = call(data_plane_slots::CONTROL, QUEUE_PAIR, 0);
-    Handoff::unpack([w0, w1])
+    [w0, w1]
 }
 
 /// **The data plane**: ask for a queue pair, prove one read, report, serve. `physical` is its
@@ -261,7 +272,7 @@ fn take_queue_pair() -> Option<Handoff> {
 pub(crate) fn run(physical: u64) -> ! {
     // The run, the doorbell page and the pair the admin process creates are the whole of what
     // this process is given; no pair is reported rather than acted on.
-    let Some(handoff) = take_queue_pair() else {
+    let Some(handoff) = Handoff::unpack(request_queue_pair()) else {
         send(READY, STEP_NO_QUEUE_PAIR, 0, 0);
         exit();
     };
@@ -270,8 +281,7 @@ pub(crate) fn run(physical: u64) -> ! {
         physical,
         data: mapped(&RUN),
         bells: mapped(&DOORBELLS),
-        sq: SubmissionQueue::new(handoff.entries),
-        cq: CompletionQueue::new(handoff.entries),
+        pair: QueuePairCursors::new(&handoff),
         cid: 0,
         flushes: 0,
     };
@@ -365,7 +375,7 @@ fn serve(mut plane: Plane) -> ! {
                         plane.flushes += 1;
                         plane.flushes
                     }
-                    Err(_) => file_system_contract::error::word(5), // EIO
+                    Err(status) => refusal_word(status),
                 }
             }
             _ => file_system_contract::error::word(22), // EINVAL: an opcode this server has no verb for
@@ -401,8 +411,9 @@ fn run_dma_escape(plane: &mut Plane, victim: u64) -> ! {
         plane.transact(Command::write(cid, NSID, 0, blocks, pages))
     };
     // Word 1 the read-escape status, word 2 the write-escape status: each an Err from a confined
-    // controller (its status, or u16::MAX for no completion), and for the transcript only. The
-    // kernel test's proof is the IOMMU fault and the untouched canary.
+    // controller (its status, `SUBMISSION_RING_FULL` for no free slot, or u16::MAX for no
+    // completion), and for the transcript only. The kernel test's proof is the IOMMU fault and the
+    // untouched canary.
     let code = |r: Result<(), u16>| r.err().unwrap_or(0) as u64;
     send(READY, code(rd), code(wr), 0);
     exit();
@@ -412,11 +423,8 @@ fn run_dma_escape(plane: &mut Plane, victim: u64) -> ! {
 /// command: `non_volatile_memory_express::physical_region_page_pair` refuses a transfer needing a PRP list, and a multi-page one does.
 fn transfer_range(plane: &mut Plane, block: u64, window: usize, count: usize, write: bool) -> i64 {
     for i in 0..count {
-        if plane
-            .transfer(block.saturating_add(i as u64), window, i, write)
-            .is_err()
-        {
-            return file_system_contract::error::word(5); // EIO
+        if let Err(status) = plane.transfer(block.saturating_add(i as u64), window, i, write) {
+            return refusal_word(status);
         }
     }
     0

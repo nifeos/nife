@@ -80,8 +80,10 @@
 #             2026-10-07 (UTC): CI finished `failure` with every job green, and the required cpu
 #             matrix job was never created. Keyed on the head, so one comment per head.
 #   stuck-head  a merge-queue entry that reads `AWAITING_CHECKS` although every workflow run of its
-#             merge group has completed, and the last of them did so `nm_stuck_head_minutes` (10)
-#             ago. #1824 sat at the head of the queue from 16:38 to 19:42 UTC on 2026-10-07: its
+#             merge group has completed, and the last of them did so `nm_stuck_head_minutes` (10) ago.
+#             A group with no workflow run at all (`noRuns`) is the same cause with the drain's own
+#             marker comment as the clock (`no_runs_since`, helpers/merge-drain.sh); it is always plain
+#             `stuck-head`, label and comment naming the remedy, and never a re-queue. #1824 sat at the head of the queue from 16:38 to 19:42 UTC on 2026-10-07: its
 #             runs were done by 17:01, CI and verify `failure` with every listed job green, so a
 #             required check never posted and GitHub neither merged nor ejected it, and everything
 #             behind it waited until the maintainer dequeued it by hand. The shell splices each
@@ -371,12 +373,12 @@ def nm_stuck_head($now; $prs):
   | select(.pullRequest.state == "OPEN" and .state == "AWAITING_CHECKS" and .stuckHead != null
            and (.stuckHead.completedAt | nm_ts) <= $now - nm_stuck_head_minutes * 60)
   | ([ $prs[] | select(.number == $e.pullRequest.number) | .comments.nodes[]?
-       | select(.body | contains("needs-maintainer:stuck-head")) ] | length) as $prior
+       | select(.body | contains("needs-maintainer:stuck-head-requeue")) ] | length) as $prior
   | { number: .pullRequest.number, labeled: false,
-      causes: [ { cause: (if $prior == 0 then "stuck-head-requeue" else "stuck-head" end),
+      causes: [ { cause: (if $prior == 0 and ((.stuckHead.noRuns // false) | not) then "stuck-head-requeue" else "stuck-head" end),
                   key: .headCommit.oid, head: .pullRequest.headRefOid,
                   group: .headCommit.oid, position: .position, enqueued: .enqueuedAt,
-                  completed: .stuckHead.completedAt, runs: .stuckHead.runs, id: .pullRequest.id } ] };
+                  completed: .stuckHead.completedAt, runs: .stuckHead.runs, noRuns: (.stuckHead.noRuns // false), id: .pullRequest.id } ] };
 
 def nm_decide($label; $now; $minutes; $blockers):
   .data as $d

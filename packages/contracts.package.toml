@@ -45,7 +45,7 @@ interfaces = [
     "moho_partition_types",
     # `file_allocation_table` lives in the repository `partsfoundry/file_allocation_table` and is not
     # listed here; the system installer and xtask link it by revision.
-    # `grant_plan` lives in the repository `partsfoundry/grant_plan` and is not listed here.
+    "grant_plan",
     # The vocabulary a program and its spawner share, and nife's catalog with the spawn protocol
     # the shell and the progenitor speak (milestone 1094 (an outside review of `grant_plan`)).
     "program_table",
@@ -56,6 +56,7 @@ interfaces = [
     "master_boot_record",
     "documentation",
     "machine_discovery",
+    "boot_ladder",
     # The boot self-test's hand-over: the kernel, the progenitor and `boot_self_test` link it.
     "self_test_contract",
     "test_times",

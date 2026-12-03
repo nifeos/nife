@@ -446,11 +446,10 @@ mod tests {
         stage(&root).expect("stage the tree");
         for line in [tree::RG_SEARCH_THREADED, tree::RG_SEARCH_FOUR_THREADS] {
             let mut words: Vec<String> = Vec::new();
-            grant_plan::for_each_word(line.as_bytes(), &mut |w| {
-                words.push(String::from_utf8(w.to_vec()).expect("ASCII"));
-                Ok(())
-            })
-            .expect("a line the shell takes");
+            for w in grant_plan::Words::new(line.as_bytes()) {
+                let w = w.expect("a line the shell takes");
+                words.push(String::from_utf8(w.text().to_vec()).expect("ASCII"));
+            }
             let out = std::process::Command::new(&rg)
                 .args(&words[1..])
                 .arg("--no-config")

@@ -21,7 +21,8 @@
 use core::sync::atomic::{AtomicBool, AtomicU64, Ordering};
 
 use driver_process_contract::power_management_chip_route::{
-    self as wire, CONTROLLER_KIND, CONTROLLER_VIRTUAL_ADDRESS, REQUEST_SLOT, Status, Target,
+    self as wire, CONTROLLER_KIND, CONTROLLER_VIRTUAL_ADDRESS, POWER_MANAGEMENT_CHIP_RESET_BIT,
+    POWER_MANAGEMENT_CHIP_RESET_REGISTER, REQUEST_SLOT, Status, Target,
 };
 
 use super::*;
@@ -71,8 +72,8 @@ fn start() -> Option<crate::sched::RendezvousId> {
     };
     let target = Target {
         chip: address,
-        register: jh7110_clock_and_reset::POWER_MANAGEMENT_CHIP_RESET_REGISTER,
-        bit: jh7110_clock_and_reset::POWER_MANAGEMENT_CHIP_RESET_BIT,
+        register: POWER_MANAGEMENT_CHIP_RESET_REGISTER,
+        bit: POWER_MANAGEMENT_CHIP_RESET_BIT,
     };
     let [arg1, arg2] = wire::pack_timing(&timing);
     let request = crate::sched::create_rendezvous();
@@ -112,8 +113,8 @@ fn timing(controller: u64, address: u8) -> Option<designware_inter_integrated_ci
         SYSTEM_CLOCK_ADVANCED_EXTENSIBLE_INTERFACE_CONFIGURATION_0,
         SYSTEM_CLOCK_ADVANCED_PERIPHERAL_BUS_FUNCTION, SYSTEM_CLOCK_BUS_ROOT,
         SYSTEM_CLOCK_SYSTEM_TOP_GROUP_ADVANCED_EXTENSIBLE_INTERFACE_ADVANCED_HIGH_PERFORMANCE_BUS,
-        SYSTEM_CONTROLLER_BASE_PHYSICAL_ADDRESS, inter_integrated_circuit_5_clock_frequency,
-        one_based_divider, standard_mode_100_kilohertz,
+        SYSTEM_CONTROLLER_BASE_PHYSICAL_ADDRESS, inter_integrated_circuit_5_clock_hertz,
+        one_based_divider,
     };
     let (sys, _bus) = crate::memory::jh7110_pmic_bus()?;
     // The CRG words at their ids' offsets, the PLL2 words in the syscon at the offsets the
@@ -147,8 +148,8 @@ fn timing(controller: u64, address: u8) -> Option<designware_inter_integrated_ci
         phase_locked_loop_2_post_divider_1_word: word(syscon, 0x30),
         phase_locked_loop_2_pre_divider_word: word(syscon, 0x34),
     };
-    let ic = inter_integrated_circuit_5_clock_frequency(&words);
-    let mode = standard_mode_100_kilohertz(ic);
+    let ic = inter_integrated_circuit_5_clock_hertz(&words);
+    let mode = designware_inter_integrated_circuit::standard_mode_100_kilohertz(ic);
     let fbdiv = (words.phase_locked_loop_2_dacpd_dsmpd_and_feedback_divider_word >> 17) & 0xfff;
     println!(
         "{MARKER} AXP15060: PMIC route, controller {controller:#x}, PMIC {address:#04x}, IC clock \
@@ -167,12 +168,7 @@ fn timing(controller: u64, address: u8) -> Option<designware_inter_integrated_ci
         mode.low_count,
         mode.data_hold,
     );
-    Some(designware_inter_integrated_circuit::Timing {
-        control: mode.control,
-        high_count: mode.high_count,
-        low_count: mode.low_count,
-        data_hold: mode.data_hold,
-    })
+    Some(mode)
 }
 
 /// No JH7110 outside riscv64, so no timing to derive.

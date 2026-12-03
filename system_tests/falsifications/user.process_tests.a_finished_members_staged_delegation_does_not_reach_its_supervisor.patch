@@ -1,0 +1,20 @@
+Falsifies `system_tests::user::process_tests::a_finished_members_staged_delegation_does_not_reach_its_supervisor`.
+
+Architecture: aarch64, riscv64, x86_64
+
+The defect: a process member finished while blocked in `SEND_CAPABILITY` keeps the capability it staged, so its
+supervisor's `RECEIVE_CAPABILITY` installs it along with the death.
+
+Expected to fail: "the supervisor was handed the delegation meant for another endpoint".
+
+diff --git a/kernel/src/sched/region_reaping.rs b/kernel/src/sched/region_reaping.rs
+--- a/kernel/src/sched/region_reaping.rs
++++ b/kernel/src/sched/region_reaping.rs
+@@ -119,7 +119,6 @@ pub(super) fn finish_blocked_resident(sched: &mut IpcTables, tid: ThreadId) {
+         t.handshake.wait_on = None;
+         // A delegation staged for the rendezvous it waited on would otherwise go with its death
+         // message to its supervisor ([`process::report_if_supervised`]).
+-        t.outgoing_capability = None;
+     }
+ }
+ 

@@ -67,13 +67,13 @@ pub mod rank {
     /// domain's page-table frames are allocated before it is taken (`crate::iommu::confine`).
     pub const IOMMU: u32 = 54;
 
-    /// The MSI vectors handed out on `x86_64`, held while a vector is looked up or handed out
-    /// (`arch::x86_64::interrupt_controller::alloc_msi_vector`). Below `E1000E_ROUTE` and
-    /// `VIRTUAL_IO`, and above `IOMMU`, which a new vector takes for its remapping entry. It
+    /// The MSI vectors handed out on `x86_64` and on riscv64 under the AIA, held while a vector is
+    /// looked up or handed out (`arch::interrupt_controller::alloc_msi_vector`). Below `E1000E_ROUTE` and
+    /// `VIRTUAL_IO`, and above `IOMMU`, which a new vector takes on `x86_64` for its remapping entry. It
     /// shares `STACK_VA`'s rank, and the two never nest.
     ///
     /// Name: provisional, minted 2026-12-02 (UTC) by lane/msi-vectors-freed-at-driver-exit.
-    #[cfg_attr(not(target_arch = "x86_64"), allow(dead_code))]
+    #[cfg_attr(target_arch = "aarch64", allow(dead_code))]
     pub const MSI_GRANTS: u32 = 55;
 
     /// The free list of thread-stack virtual addresses. Below `IPC_TABLES`, because spawn builds a
@@ -107,7 +107,9 @@ pub mod rank {
     /// The interrupt controller: the GIC on aarch64, the PLIC on RISC-V. Taken by the interrupt
     /// handler,
     /// which may print while holding it. One rank for two drivers that never coexist; `x86_64`
-    /// never takes it. See nifeos/record:notes/locking.md.
+    /// never takes it. A GICv3's ITS (`drivers::interrupt_translation_service`) takes it too, never
+    /// while the GIC's own lock is held nor the reverse, and allocates no frame under it. See
+    /// nifeos/record:notes/locking.md.
     ///
     /// Name: ratified 2026-10-27 (#2797).
     #[cfg_attr(target_arch = "x86_64", allow(dead_code))] // the GIC and PLIC drivers are its only takers

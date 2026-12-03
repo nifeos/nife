@@ -993,7 +993,7 @@ fn uefi_test_image(package: &str) -> bool {
     // `scanout_check`'s reason: a filter may not have selected the tests that paint.
     let filtered = std::env::var_os("NIFE_TEST_FILTER").is_some_and(|v| !v.is_empty());
     if let Some(referee) = referee
-        && !referee.report()
+        && !referee.report(filtered)
         && !filtered
     {
         ok = false;

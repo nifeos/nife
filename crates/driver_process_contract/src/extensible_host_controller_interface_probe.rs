@@ -109,6 +109,20 @@ impl ControlStallStep {
     }
 }
 
+/// **The fields [`probe_record`], [`storm_report`] and [`debounce_report`] pack share no bit**: each
+/// group of masks adds up to its union, so `|` and `^` build the same word and the mutation
+/// exclusions for the three functions name this constant. The kind's codes fit the byte
+/// [`PROBE_RECORD`] leaves clear. The lints are off because the assertion is constant on purpose.
+///
+/// Name: provisional, minted 2026-12-03 (UTC) by lane/1060-xhci-bench-probe.
+#[allow(clippy::assertions_on_constants, clippy::eq_op)]
+pub const THE_PROBE_WORD_FIELDS_SHARE_NO_BIT: () = assert!(
+    PROBE_RECORD & 0xff == 0
+        && PROBE_RECORD >> 32 == 0
+        && 0xffff_ffffu64 + (0xffff << 32) + (0xffff << 48) == u64::MAX
+        && 1u64 + (0xffff << 16) + (0xffff << 32) == 0x0000_ffff_ffff_0001
+);
+
 /// Word 0 of a probe record.
 ///
 /// Name: provisional, minted 2026-12-01 (UTC) by lane/1060-xhci-bench-probe.
@@ -183,7 +197,7 @@ pub const fn no_operation_command() -> [u32; 4] {
     [0, 0, 0, (NO_OPERATION_COMMAND as u32) << 10]
 }
 
-/// **One Protocol Speed ID dword decoded** (xHCI 1.2 section 7.2.1, Table 7-12).
+/// **One Protocol Speed ID dword decoded** (xHCI 1.2 section 7.2.1, Table 7-10).
 ///
 /// Name: provisional, minted 2026-12-01 (UTC) by lane/1060-xhci-bench-probe.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -313,6 +327,7 @@ mod tests {
             }
             links += u32::from(p.link.is_some());
         }
+        assert_eq!(no_operation_storm_commands(RING_ENTRIES), 511);
         assert_eq!(links, 2);
         assert_eq!(at_entry_zero_after_a_lap, 2);
     }
@@ -330,8 +345,8 @@ mod tests {
         assert_eq!(laps, 3);
     }
 
-    /// The default ids' dwords as a controller that lists them writes them (USB 2 high speed in
-    /// megabits, USB 3 in gigabits, full duplex), and low speed's 1.5 Mb/s, which only
+    /// The default ids' dwords as a controller that lists them writes them (USB 2 full and high speed
+    /// in megabits, USB 3 in gigabits, full duplex), and low speed's 1.5 Mb/s, which only
     /// the kilobit unit can express. A non-default id (a 20 Gb/s id at value 4) must not match.
     #[test]
     fn protocol_speed_ids_decode_and_compare_with_the_defaults() {
@@ -348,6 +363,7 @@ mod tests {
             }
         );
         assert!(high.matches_default());
+        assert!(ProtocolSpeed::decode(0x000c_0021).matches_default());
         let low = ProtocolSpeed::decode(0x05dc_0012);
         assert_eq!(low.bits_per_second(), 1_500_000);
         assert!(low.matches_default());

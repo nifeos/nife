@@ -83,7 +83,10 @@ fi
 #
 # The machine differs in one other way worth knowing: `gic-version=3` gives QEMU's `virt` an ITS
 # (`its@8080000`) where 2 gives a GICv2m frame, and under HVF QEMU gives a GICv2m frame either way.
-# Nothing in the kernel drives either (milestone 317 wants the ITS for interrupt remapping).
+# Under TCG with 3 the runner asks for the ITS by name (`its=on`, QEMU's default today), since
+# `drivers::interrupt_translation_service` turns PCI messages into LPIs through it
+# (nifeos/record:design/roadmap/1068, step 4) and its test skips without one. The kernel drives
+# no GICv2m frame.
 if [ "$NIFE_ACCEL" = "hvf" ]; then
     GIC="${NIFE_GIC:-3}"
 else
@@ -119,7 +122,11 @@ else
     # then carries an `smmuv3@...` node (memory::smmu_region finds it) and an identity iommu-map for
     # the bus. A plain boot without a PCI disk still gets the SMMU; it just has nothing to confine.
     # The HVF branch above takes the same flag, since milestone 81.
-    MACHINE="virt,gic-version=$GIC,iommu=smmuv3$VIRT_EL2"
+    ITS=""
+    if [ "$GIC" = "3" ]; then
+        ITS=",its=on"
+    fi
+    MACHINE="virt,gic-version=$GIC$ITS,iommu=smmuv3$VIRT_EL2"
     CPU="${NIFE_CPU:-cortex-a72}"
 fi
 
