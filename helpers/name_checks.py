@@ -94,6 +94,8 @@ KEPT = {
     "crates/process_builder/src/child_start.rs::start_child": ({"question-shape"}, _ACTS),
     # Starts the boot's supervision tree and answers whether every step was allowed.
     "crates/system_initializer/src/children.rs::start_supervision_tree": ({"question-shape"}, _ACTS),
+    # Builds the contract program and answers whether it built.
+    "xtask/src/farm/programs.rs::build_c_library_contract": ({"question-shape"}, _ACTS),
     "kernel/src/arch/riscv64/harts.rs::sbi_send_ipi": ({"spelled-out"}, _SBI),
     "kernel/src/arch/riscv64/remote_fence.rs::sbi_remote_sfence_vma_asid": ({"spelled-out"}, _SBI),
     "kernel/src/arch/aarch64/interrupts.rs::disable": ({"question-shape"}, _ACTS),

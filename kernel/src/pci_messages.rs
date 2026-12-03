@@ -147,15 +147,18 @@ pub(crate) fn program_msix(
     }
     let at = mmu::phys_to_virt(bar.base_physical_address + entry);
 
-    // SAFETY: `at` is inside BAR `capability.table_bar()`, which `place_bars` put inside the window
-    // `mmu::map_everything` maps as device memory, and the bounds check above keeps all sixteen
-    // bytes inside it. The four words are the specified layout of one MSI-X table entry.
-    unsafe {
-        core::ptr::write_volatile(at as *mut u32, target.message_address as u32);
-        core::ptr::write_volatile((at + 4) as *mut u32, (target.message_address >> 32) as u32);
-        core::ptr::write_volatile((at + 8) as *mut u32, target.data);
-        core::ptr::write_volatile((at + 12) as *mut u32, 0); // unmasked, last
-    }
+    // A function being started again can be in its last driver's reset on another hart.
+    crate::virtual_io::outside_any_reset(|| {
+        // SAFETY: `at` is inside BAR `capability.table_bar()`, which `place_bars` put inside the window
+        // `mmu::map_everything` maps as device memory, and the bounds check above keeps all sixteen
+        // bytes inside it. The four words are the specified layout of one MSI-X table entry.
+        unsafe {
+            core::ptr::write_volatile(at as *mut u32, target.message_address as u32);
+            core::ptr::write_volatile((at + 4) as *mut u32, (target.message_address >> 32) as u32);
+            core::ptr::write_volatile((at + 8) as *mut u32, target.data);
+            core::ptr::write_volatile((at + 12) as *mut u32, 0); // unmasked, last
+        }
+    });
 
     // Message Control is the upper half of the capability's first dword, so it is written back
     // with the (read-only) id and next-pointer bytes underneath it, which is what a 32-bit config

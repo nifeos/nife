@@ -409,8 +409,8 @@ version = "0.1.0"
 
 [[package]]
 name = "designware_mobile_storage"
-version = "0.1.0-pre.5"
-source = "git+https://github.com/partsfoundry/designware_mobile_storage?rev=ec73e8973320ae193472753226b20d1d1f3caea8#ec73e8973320ae193472753226b20d1d1f3caea8"
+version = "0.1.0-pre.6"
+source = "git+https://github.com/partsfoundry/designware_mobile_storage?rev=af0cb437d7cb7154bae7a4bb3f2b5a339e1ee2f1#af0cb437d7cb7154bae7a4bb3f2b5a339e1ee2f1"
 
 [[package]]
 name = "device_tree_blob"
