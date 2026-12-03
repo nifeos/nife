@@ -211,8 +211,8 @@ a pinned copy so it runs the same words as the crates do, and the two cannot dri
   and never raises it.
 - **What nife adds beside it** (`helpers/vendored_name_gates.py`), because the template has no
   counterpart: the ceilings and the net-growth half of the `cap` and unit ratchets, the tables of
-  names a rule does not reach (`CAP_KEPT`, `UNIT_KEPT`, `UNIT_STD`), the units the unit ratchet
-  counts so far, and the check that `design/naming.md` and the word list agree.
+  names a rule does not reach (`CAP_KEPT`, `CAP_KEPT_NAMES`, `UNIT_KEPT`,
+  `UNIT_KEPT_SHAPES`, `UNIT_STD`), the units the unit ratchet counts so far, and the check that `design/naming.md` and the word list agree.
   `helpers/name_checks.py` keeps its baseline, `KEPT` and `RULED`, takes the words from the list, and
   runs the template's service-model and question-shape checks on the names it surveys. The wrapper
   also holds the program and crate names that keep a spelling on purpose (`PROGRAM_KEPT`,
