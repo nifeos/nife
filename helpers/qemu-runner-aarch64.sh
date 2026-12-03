@@ -230,14 +230,6 @@ IMG="$ELF.img"
 # nifeos/record:notes/cfi-unwind.md.
 "$OBJCOPY" -O binary --remove-section=.eh_frame --remove-section=.eh_frame_hdr "$ELF" "$IMG"
 
-# NIFE_HIGH_TREE=1 writes 0x3fc00000 as image_size in the flat Image's header (the little-endian u64
-# at offset 16), so QEMU puts the ramdisk and then the device tree past the 2 GiB mark. It needs
-# more than 1 GiB of RAM, so its caller passes -m. Name: provisional, minted 2026-12-03 (UTC) by
-# lane/aarch64-boot-map-reach.
-if [ -n "$NIFE_HIGH_TREE" ]; then
-    printf '\000\000\300\077\000\000\000\000' | dd of="$IMG" bs=1 seek=16 conv=notrunc 2>/dev/null
-fi
-
 # The userspace program rides in as an initial ramdisk, exactly the way Linux gets its initramfs:
 # QEMU loads the file into RAM and writes the address into /chosen/linux,initrd-start in the device
 # tree it generates. The kernel finds it there. Nothing about the binary is compiled into the
@@ -648,6 +640,28 @@ SMP="${NIFE_SMP:-4}"
 # the suite, which is the "unrelated test failing to get memory" shape disk_service.rs and
 # fs_service.rs already narrate from 128 MiB days. The kernel asserts this size in memory.rs, so
 # a drift between the two files fails loudly rather than silently changing what the suite means.
+
+# NIFE_SPLIT_TREE=1 hands the kernel its device tree at 0xbffff000, so it crosses the 3 GiB mark.
+# QEMU has no option for that and aligns the tree to 2 MiB, so this writes out the tree QEMU would
+# have passed, loads it there, and starts core 0 in a stub below it that sets x0 and jumps to the
+# kernel (both addresses are the stub's literals). The caller passes a `-m` of at least 3G.
+#
+# Name: provisional, minted 2026-12-03 (UTC) by lane/aarch64-boot-map-reach.
+if [ -n "$NIFE_SPLIT_TREE" ]; then
+    TREE="$IMG.dtb"
+    STUB="$IMG.stub"
+    # shellcheck disable=SC2086  # $INITIAL_RAMDISK is deliberately word-split or empty
+    qemu-system-aarch64 -machine "$MACHINE,dumpdtb=$TREE" -cpu "$CPU" -smp "$SMP" -display none \
+        -kernel "$IMG" $INITIAL_RAMDISK ${LOADER_DIGESTS:+-append "$LOADER_DIGESTS"} "$@" >&2
+    # ldr x0, 1f; ldr x4, 2f; br x4; nop; 1: .quad 0xbffff000; 2: .quad 0x40080000
+    {
+        printf '\200\000\000\130\244\000\000\130\200\000\037\326\037\040\003\325'
+        printf '\000\360\377\277\000\000\000\000\000\000\010\100\000\000\000\000'
+    } >"$STUB"
+    set -- "$@" -device "loader,file=$TREE,addr=0xbffff000,force-raw=on" \
+        -device "loader,file=$STUB,addr=0xbfffe000,cpu-num=0,force-raw=on"
+fi
+
 # shellcheck disable=SC2086  # $INITIAL_RAMDISK, $DISK, $NET, $GPU, $SCREEN, $KBD, $RNG and $NVME
 # are deliberately word-split or empty
 exec qemu-system-aarch64 \

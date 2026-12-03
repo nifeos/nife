@@ -115,7 +115,7 @@ pub(crate) fn screen_boot(arch: &str) -> bool {
     let mut ok = screen_showed_the_tour(seen.as_deref(), arch, &shot);
     ok &= serial_control_holds(&transcript, ok);
     if arch == "aarch64" {
-        ok &= aarch64_device_tree_was_high(&transcript);
+        ok &= aarch64_device_tree_was_split(&transcript);
     }
     let _ = std::fs::remove_file(&sock);
     ok
@@ -168,10 +168,10 @@ fn start_ramfb_boot(
 ) -> Option<std::process::Child> {
     let mut command = Command::new(runner);
     command.arg(elf);
-    // The aarch64 tree goes above the first two gigabytes, where the boot map reaches it only
-    // because `boot.s` maps its block. The later `-m` wins over the runner's.
+    // The aarch64 tree crosses the 3 GiB mark, where the boot map reaches it only because `boot.s`
+    // maps both its blocks. The later `-m` wins over the runner's.
     if arch == "aarch64" {
-        command.args(["-m", "2G"]).env("NIFE_HIGH_TREE", "1");
+        command.args(["-m", "3G"]).env("NIFE_SPLIT_TREE", "1");
     }
     match command
         .current_dir(workspace_root())
@@ -253,22 +253,27 @@ fn serial_control_holds(transcript: &str, screen_ok: bool) -> bool {
     serial_ok
 }
 
-/// **The aarch64 boot's device tree was above 2 GiB**, read off the address the kernel printed.
+/// Where the aarch64 runner's `NIFE_SPLIT_TREE` puts the device tree: across the 3 GiB mark.
+///
+/// Name: provisional, minted 2026-12-03 (UTC) by lane/aarch64-boot-map-reach.
+const SPLIT_TREE: u64 = 0xbfff_f000;
+
+/// **The aarch64 boot's device tree was at [`SPLIT_TREE`]**, read off the address the kernel printed.
 /// Without this, a QEMU that placed the tree lower would leave the boot green and proving nothing
 /// about how far the boot map reaches.
 ///
 /// Name: provisional, minted 2026-12-03 (UTC) by lane/aarch64-boot-map-reach.
-fn aarch64_device_tree_was_high(transcript: &str) -> bool {
+fn aarch64_device_tree_was_split(transcript: &str) -> bool {
     let at = transcript
         .lines()
         .find_map(|line| line.trim().strip_prefix("firmware handoff: 0x"))
         .and_then(|rest| u64::from_str_radix(rest.split_whitespace().next()?, 16).ok());
     match at {
-        Some(address) if address >= 2 << 30 => true,
+        Some(SPLIT_TREE) => true,
         Some(address) => {
             eprintln!(
-                "screen-boot: the aarch64 device tree was at {address:#x}, below 2 GiB, so this \
-                 boot did not test a tree above it; QEMU's placement changed"
+                "screen-boot: the aarch64 device tree was at {address:#x}, not {SPLIT_TREE:#x}, \
+                 so this boot did not test a tree across two of the boot map's blocks"
             );
             false
         }
