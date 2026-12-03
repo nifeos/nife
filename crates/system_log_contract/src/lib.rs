@@ -752,19 +752,16 @@ pub mod console {
             let Line { bytes, used_bytes } = self.lines[sender as usize];
             self.lines[sender as usize].used_bytes = 0;
             let line = &bytes[..used_bytes];
-            if self.at_line_start() && self.qlen == 0 {
+            // The queue is empty at a line start: `wrote` empties it as it reaches one.
+            if self.at_line_start() {
                 out(line);
                 return;
             }
             if self.qlen + used_bytes > QUEUE_MAXIMUM {
                 self.flush(&mut *out);
             }
-            if self.at_line_start() {
-                out(line);
-            } else {
-                self.queue[self.qlen..self.qlen + used_bytes].copy_from_slice(line);
-                self.qlen += used_bytes;
-            }
+            self.queue[self.qlen..self.qlen + used_bytes].copy_from_slice(line);
+            self.qlen += used_bytes;
         }
 
         /// Write the queue now. Mid-line, the queued lines go on a line of their own and the
