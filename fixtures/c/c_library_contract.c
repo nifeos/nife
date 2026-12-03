@@ -203,7 +203,13 @@ static void check_uname(void) {
     }
     check(dot != names.release && end > dot + 1 && *end == 0,
           "uname's release", "is not breaking.additions");
-    check(got == 0 && names.version[0] != 0, "uname's version", "is empty");
+    /* The C library's version alone: a program without the kernel's text names no kernel
+       (nifeos/record:design/roadmap/1121-moho-rename-plan.md, "What `uname` reports"). */
+    const char *v = names.version;
+    size_t name = strlen("c_library ");
+    check(got == 0 && strncmp(v, "c_library ", name) == 0 && v[name] != 0
+              && strspn(v + name, "0123456789.") == strlen(v + name),
+          "uname's version", "is not the C library's version alone");
 }
 
 static void check_refusals(void) {

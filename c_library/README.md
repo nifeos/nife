@@ -131,10 +131,9 @@ Each sender will pass 100 messages of 100 bytes
 Time: 0.050
 ```
 
-The library's own contract program fetches nothing:
+The library's own contract program fetches nothing, and `script/test` builds it:
 
 ```
-$ helpers/build-c-library-contract.sh
 $ script/test --arch x86_64 --test c_library_keeps
 test system_tests::user::c_thread_tests::the_c_library_keeps_the_pieces_fio_needed ...
 ok basename
@@ -202,7 +201,8 @@ also reversible: `sys/resource.h` without its limits, `libgen.h`, `select` and `
 platform layer's `poll`, `O_SYNC` and `O_DSYNC` (a write is synced before it returns), and the
 honest refusals in `dlfcn.h`, `syslog.h`, `netdb.h` and `sys/shm.h`, so a program that only links
 them builds. `nifeos/record:notes/fio-on-nife.md` has what fio needed and why. `fixtures/c/c_library_contract.c`
-checks each, built by `helpers/build-c-library-contract.sh` and run by `c_thread_tests`.
+checks each; `cargo xtask test` builds it (`helpers/build-c-library-contract.sh`) and
+`c_thread_tests` runs it.
 
 ## BUGS
 
