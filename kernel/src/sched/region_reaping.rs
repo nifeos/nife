@@ -185,26 +185,8 @@ pub(super) fn reap_region_objects(base: u64, end: u64) -> Result<(), ()> {
     // Processes: ended, embryos detached, parked members elsewhere finished.
     process::reap_region(sched, base, end);
 
-    // Finish phase: end each resident still `Blocked` and off its core, which an armed kill would
-    // never reach. A member its process's end marked killed on its way into a block reports that end,
-    // as [`process::reap_corpses`] makes it. Each pass writes one to `Finished` or `Dead`, so the
-    // rescan terminates.
-    loop {
-        let doomed = sched
-            .threads
-            .iter_mut()
-            .find(|t| {
-                let phys = crate::arch::mmu::virt_to_phys(&raw const **t as u64);
-                base <= phys
-                    && phys < end
-                    && region_reap_verdict(t.handshake.state, t.handshake.on_cpu || t.being_reaped)
-                        == RegionReap::FinishInPlace
-            })
-            .map(|t| t.id);
-        let Some(tid) = doomed else { break };
-        finish_blocked_resident(sched, tid);
-        process::report_if_ended(sched, tid);
-    }
+    // Finish phase, after the drains: a waiter they woke is no longer `Blocked`.
+    finish_blocked_residents(sched, base, end);
 
     // Refuse phase: arm the kill on every resident that can still run, and refuse without arming
     // while one stands on its own kernel stack. `Dead`, `Embryo` and `Finished` are reapable.
@@ -277,6 +259,29 @@ pub(super) fn reap_region_objects(base: u64, end: u64) -> Result<(), ()> {
     }
 
     process::forget_empty(sched, base, end)
+}
+
+/// End each resident still `Blocked` and off its core, which an armed kill would never reach. A
+/// member its process's end marked killed on its way into a block reports that end, as
+/// [`process::reap_corpses`] makes it. Each pass writes one to `Finished` or `Dead`, so the rescan
+/// terminates. Caller holds `IPC_TABLES`.
+fn finish_blocked_residents(sched: &mut IpcTables, base: u64, end: u64) {
+    loop {
+        let doomed = sched
+            .threads
+            .iter_mut()
+            .find(|t| {
+                let phys = crate::arch::mmu::virt_to_phys(&raw const **t as u64);
+                base <= phys
+                    && phys < end
+                    && region_reap_verdict(t.handshake.state, t.handshake.on_cpu || t.being_reaped)
+                        == RegionReap::FinishInPlace
+            })
+            .map(|t| t.id);
+        let Some(tid) = doomed else { break };
+        finish_blocked_resident(sched, tid);
+        process::report_if_ended(sched, tid);
+    }
 }
 
 /// Refuse the pass for a member elsewhere that can still run, or, with nothing left to refuse it,

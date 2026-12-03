@@ -9,12 +9,12 @@ Expected to fail: "a stranded resident was finished with no report".
 diff --git a/kernel/src/sched/region_reaping.rs b/kernel/src/sched/region_reaping.rs
 --- a/kernel/src/sched/region_reaping.rs
 +++ b/kernel/src/sched/region_reaping.rs
-@@ -203,7 +203,7 @@
+@@ -280,7 +280,7 @@
              .map(|t| t.id);
          let Some(tid) = doomed else { break };
          finish_blocked_resident(sched, tid);
 -        process::report_if_ended(sched, tid);
 +        // Falsified here: no report is made.
      }
+ }
  
-     // Refuse phase: arm the kill on every resident that can still run, and refuse without arming
