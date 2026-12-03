@@ -50,7 +50,7 @@ fn wire(
     // A line that already has a driver is refused (step 1 of milestone 1065 (MSI replaces the
     // interrupt lines on aarch64 and riscv64)), and this driver is not started: it would wait on an
     // interrupt that goes to the other one.
-    if !super::route_interrupt_or_report(intid, interrupt_ep, "virtio driver") {
+    if !super::route_interrupt_or_report(intid, interrupt_ep, "virtio driver", rid) {
         crate::virtual_io::unregister(vid);
         crate::memory::free(page_frames::PageFrame::from_physical_address(dma));
         return None;
@@ -234,7 +234,7 @@ fn wire_net_server(
         crate::sched::create_rendezvous_from(ep_region).expect("no interrupt endpoint");
     // A line that already has a driver is refused (milestone 1065 step 1): no server is started,
     // and everything made so far goes back.
-    if !super::route_interrupt_or_report(intid, interrupt_ep, "net server") {
+    if !super::route_interrupt_or_report(intid, interrupt_ep, "net server", rid) {
         crate::memory_region::destroy(ep_region);
         crate::virtual_io::unregister(vid);
         crate::memory::free(page_frames::PageFrame::from_physical_address(dma));
@@ -678,7 +678,8 @@ fn wire_direct(
     let interrupt_ep = crate::sched::create_rendezvous();
     // A line that already has a driver is refused (milestone 1065 step 1). The carved region stays
     // the function's, as it does across grants.
-    if !super::route_interrupt_or_report(d.intid, interrupt_ep, "direct virtio driver") {
+    if !super::route_interrupt_or_report(d.intid, interrupt_ep, "direct virtio driver", Some(d.rid))
+    {
         return None;
     }
     crate::arch::interrupt_controller::enable(d.intid);

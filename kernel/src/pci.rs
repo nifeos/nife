@@ -844,8 +844,19 @@ fn bind_function_interrupt(
             {
                 return Some((intid, pci_configuration_space::VIRTUAL_IO_MSIX_NO_VECTOR));
             }
-            let vector = program_msix(bus_device_function, bars, target)?;
-            Some((intid, vector))
+            match program_msix(bus_device_function, bars, target) {
+                Some(vector) => Some((intid, vector)),
+                None => {
+                    crate::println!(
+                        "  pci: {:02x}:{:02x}.{} was handed message vector {intid} and cannot send \
+                         it; the function is not brought up",
+                        bus_device_function.bus,
+                        bus_device_function.device,
+                        bus_device_function.function
+                    );
+                    None
+                }
+            }
         }
         None if !is_intx_routed() => {
             crate::println!(
@@ -909,6 +920,39 @@ fn program_msi(
         (head & 0xffff) | (control as u32) << 16,
     );
     true
+}
+
+/// **Stop the function `requester_id` from sending messages**: MSI and MSI-X off, where it has them,
+/// so its vector can be handed to another. The read back flushes each write, and with it every
+/// message the function posted before it (PCI Express Base Specification, "Transaction Ordering":
+/// a read completion does not pass posted writes ahead of it). Does nothing for a number that is
+/// no requester id, which the tests use.
+///
+/// Name: provisional, minted 2026-12-03 (UTC) by milestone/1065-aia-bugs.
+#[cfg(target_arch = "riscv64")]
+pub(crate) fn silence_messages(requester_id: u32) {
+    if requester_id > u32::from(u16::MAX) || !is_host_bridge_present() {
+        return;
+    }
+    let bus_device_function = BusDeviceFunction {
+        bus: (requester_id >> 8) as u8,
+        device: ((requester_id >> 3) & 0x1f) as u8,
+        function: (requester_id & 7) as u8,
+    };
+    let read = &mut |b, o| cfg_read32(b, o);
+    let message = pci_configuration_space::msi_capability(bus_device_function, read)
+        .map(|c| (c.capability_offset, pci_configuration_space::MSI_ENABLE));
+    let extended = pci_configuration_space::msix_capability(bus_device_function, read)
+        .map(|c| (c.capability_offset, pci_configuration_space::MSIX_ENABLE));
+    for (offset, enable) in [message, extended].into_iter().flatten() {
+        let head = cfg_read32(bus_device_function, offset);
+        cfg_write32(
+            bus_device_function,
+            offset,
+            head & !(u32::from(enable) << 16),
+        );
+        let _ = cfg_read32(bus_device_function, offset);
+    }
 }
 
 /// **Where entry 0 of `bus_device_function`'s MSI-X table lives, as a physical address**: the BAR its BIR names,
@@ -1026,7 +1070,17 @@ fn program_msix(
     };
 
     // Entry 0: every device this tree attaches uses a single queue's completion.
-    let bar = bars.get(capability.table_bar as usize)?.as_ref()?;
+    let Some(bar) = bars
+        .get(capability.table_bar as usize)
+        .and_then(Option::as_ref)
+    else {
+        crate::println!(
+            "  pci: the MSI-X table of the function at {:02x} is in BAR{}, which is not placed",
+            bus_device_function.device,
+            capability.table_bar,
+        );
+        return None;
+    };
     let entry = u64::from(capability.table_offset);
     if entry + pci_configuration_space::MSIX_ENTRY_BYTES > bar.size_bytes {
         crate::println!(
@@ -1786,6 +1840,48 @@ mod tests {
             !adopt(nowhere, 0, &straddling),
             "a BAR across the map's end was adopted"
         );
+    }
+
+    /// **A silenced function has MSI-X off**, whatever it had, and the read back says so. Puts the
+    /// function back as it was; a number no function has is left alone.
+    ///
+    /// Name: provisional, minted 2026-12-03 (UTC) by milestone/1065-aia-bugs.
+    #[cfg(target_arch = "riscv64")]
+    #[test_case]
+    fn a_silenced_function_sends_no_messages() {
+        let mut found = None;
+        pci_configuration_space::enumerate(
+            ecam_buses(),
+            &mut |b, o| cfg_read32(b, o),
+            &mut |bus_device_function, _, _| {
+                let capability =
+                    pci_configuration_space::msix_capability(bus_device_function, &mut |b, o| {
+                        cfg_read32(b, o)
+                    });
+                if let (None, Some(capability)) = (found, capability) {
+                    found = Some((bus_device_function, capability.capability_offset));
+                }
+            },
+        );
+        let Some((bus_device_function, offset)) = found else {
+            crate::testing::skip!("no function declares MSI-X");
+        };
+        const ENABLE: u32 = (pci_configuration_space::MSIX_ENABLE as u32) << 16;
+        // Masked while this test runs, so the function sends nothing to whatever its table holds.
+        const FUNCTION_MASK: u32 = 1 << 30;
+        let was = cfg_read32(bus_device_function, offset);
+        cfg_write32(bus_device_function, offset, was | ENABLE | FUNCTION_MASK);
+        silence_messages(1 << 16 | bus_device_function.requester_id());
+        let left_alone = cfg_read32(bus_device_function, offset);
+        silence_messages(bus_device_function.requester_id());
+        let silenced = cfg_read32(bus_device_function, offset);
+        cfg_write32(bus_device_function, offset, was);
+        assert_ne!(
+            left_alone & ENABLE,
+            0,
+            "another requester's number silenced it"
+        );
+        assert_eq!(silenced & ENABLE, 0, "MSI-X was left on");
     }
 
     /// **A spent MSI band refuses the function** rather than binding it to the INTx swizzle, which

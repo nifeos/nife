@@ -26,6 +26,8 @@
 //!   groups, as a multi-socket machine would) is refused with [`Refusal::SeveralGroups`].
 //! - Guest interrupt files are counted in the stride (`riscv,guest-index-bits`) but never offered.
 //! - A hart id at or above [`MAXIMUM_HARTS`] is not recorded, and so has no file.
+//! - A source named only by a nexus node's `interrupt-map` (a PCI host's wired lines) is taken as
+//!   level high, whatever the map says: nothing routes those lines under the AIA.
 //! - Each node's `reg` is read again by its name, the first match at any depth, so a tree with two
 //!   IMSIC or APLIC nodes of one name under different parents may give the wrong region.
 //!
@@ -34,7 +36,7 @@
 //! BSDs' word), `AdvancedInterruptArchitecture`, `InterruptFiles` and
 //! `AdvancedPlatformInterruptController` for the records, `Refusal` for the error.
 
-use device_tree_blob::{DeviceTreeBlob, Error, Region};
+use device_tree_blob::{DeviceTreeBlob, Error, Node, Region};
 
 use crate::plic::SUPERVISOR_EXTERNAL_INTERRUPT;
 
@@ -127,6 +129,35 @@ pub struct AdvancedPlatformInterruptController {
     pub region: Region,
     /// `riscv,num-sources`: the highest source number. Sources are 1 to this inclusive.
     pub sources: u32,
+    /// The sources some node's `interrupts` wires as anything but level high, one bit each.
+    other_than_level_high: SourceSet,
+}
+
+/// One bit for each source an APLIC can have, 0 to 1023.
+type SourceSet = [u32; 32];
+
+impl AdvancedPlatformInterruptController {
+    /// **Is `source` wired level high?** `true` unless a node of the tree says otherwise, so a
+    /// source no node names is taken as level high, and so is a number no APLIC has.
+    ///
+    /// Name: provisional, minted 2026-12-03 (UTC) by milestone/1065-aia-bugs.
+    pub fn is_level_high(&self, source: u32) -> bool {
+        let word = self.other_than_level_high.get(source as usize / 32);
+        word.is_none_or(|word| word & (1 << (source % 32)) == 0)
+    }
+}
+
+/// **The highest wired source that keeps its own number as its identity**, so that message vectors
+/// have the identities above it. Where the sources leave at least a quarter of the identities
+/// free, every one of them; otherwise three quarters of the identities.
+///
+/// `identities` is the highest identity the caller can route. An APLIC may have more sources than
+/// that (SpacemiT's K3 states 512 sources and 511 identities), and one that took them all would
+/// leave no PCI function a vector.
+///
+/// Name: provisional, minted 2026-12-03 (UTC) by milestone/1065-aia-bugs.
+pub fn highest_wired_identity(sources: u32, identities: u32) -> u32 {
+    sources.min(identities - identities / 4)
 }
 
 /// **The supervisor-level AIA**: its interrupt files, and the APLIC domain that feeds them, where
@@ -170,6 +201,70 @@ pub enum Refusal {
 
 /// The bytes an APLIC domain's registers span: `target[1023]` ends at 0x4000.
 const PLATFORM_CONTROLLER_REGISTER_BYTES: u64 = 0x4000;
+
+/// A level-sensitive, active-high source, in the second cell of an interrupt specifier
+/// (`riscv,aplic.yaml`: the values of `interrupt-controller/irq.h`).
+const LEVEL_HIGH: u32 = 4;
+
+/// The deepest node [`mark_other_than_level_high`] reads, so a malformed tree cannot spend the
+/// stack. The trees read so far are five deep.
+const DEEPEST_NODE: usize = 16;
+
+/// Record one `(source, kind)` specifier in `out`.
+fn mark(specifier: &[u8], out: &mut SourceSet) {
+    if let (Some(source), Some(kind)) = (cell(specifier), specifier.get(4..).and_then(cell))
+        && kind != LEVEL_HIGH
+        && let Some(word) = out.get_mut(source as usize / 32)
+    {
+        *word |= 1 << (source % 32);
+    }
+}
+
+/// Set a bit in `out` for every source of `controller` (a phandle) that `node` or a node below it
+/// wires as anything but level high. `parent` is the interrupt parent `node` inherits (Devicetree
+/// Specification 0.4, "Interrupts and Interrupt Mapping"; an APLIC's specifier is two cells).
+fn mark_other_than_level_high(
+    device_tree: &DeviceTreeBlob<'_>,
+    node: &Node<'_>,
+    parent: Option<u32>,
+    controller: u32,
+    depth: usize,
+    out: &mut SourceSet,
+) {
+    let parent = node.property(b"interrupt-parent").and_then(cell).or(parent);
+    if let Some(extended) = node.property(b"interrupts-extended") {
+        // Each entry is a controller's phandle, then as many cells as that controller asks for.
+        // `interrupts-extended` is read instead of `interrupts` where a node has both.
+        let mut rest = extended;
+        while let Some(phandle) = cell(rest) {
+            let Some(cells) = device_tree
+                .nodes()
+                .find(|n| n.property(b"phandle").and_then(cell) == Some(phandle))
+                .and_then(|n| n.property(b"#interrupt-cells").and_then(cell))
+            else {
+                break;
+            };
+            let Some(specifier) = rest.get(4..).and_then(|r| r.get(..cells as usize * 4)) else {
+                break;
+            };
+            if phandle == controller {
+                mark(specifier, out);
+            }
+            rest = &rest[4 + specifier.len()..];
+        }
+    } else if parent == Some(controller)
+        && let Some(interrupts) = node.property(b"interrupts")
+    {
+        for specifier in interrupts.as_chunks::<8>().0 {
+            mark(specifier, out);
+        }
+    }
+    if depth < DEEPEST_NODE {
+        for child in node.children() {
+            mark_other_than_level_high(device_tree, &child, parent, controller, depth + 1, out);
+        }
+    }
+}
 
 /// The largest hart index an APLIC's `target` register holds, bits 31:18 (AIA specification,
 /// chapter 4, "Interrupt targets").
@@ -334,9 +429,24 @@ pub fn discover(
                 size_bytes: region[0].size_bytes,
             });
         }
+        let mut other_than_level_high = [0; 32];
+        if let (Some(root), Some(controller)) = (
+            device_tree.find_node(b"/"),
+            node.property(b"phandle").and_then(cell),
+        ) {
+            mark_other_than_level_high(
+                device_tree,
+                &root,
+                None,
+                controller,
+                0,
+                &mut other_than_level_high,
+            );
+        }
         platform_controller = Some(AdvancedPlatformInterruptController {
             region: region[0],
             sources,
+            other_than_level_high,
         });
     }
 

@@ -121,6 +121,21 @@ pub fn bind_interrupt(intid: u32, ep: RendezvousId) -> Result<(), InterruptLineH
     Ok(())
 }
 
+/// **Take back a route just made to `ep`** that nobody owns yet, for a binder that then found it may
+/// not have the line. Does nothing to another rendezvous's route or to an owned one.
+///
+/// Name: provisional, minted 2026-12-03 (UTC) by milestone/1065-aia-bugs.
+#[cfg(target_arch = "riscv64")]
+pub(crate) fn unbind_interrupt(intid: u32, ep: RendezvousId) {
+    let _guard = IPC_TABLES.lock();
+    // The owner is written only under this lock, so it cannot appear between the two.
+    if INTERRUPT_OWNERS[intid as usize].load(Ordering::Relaxed) == 0
+        && INTERRUPT_ROUTES[intid as usize].load(Ordering::Acquire) == ep + 1
+    {
+        INTERRUPT_ROUTES[intid as usize].store(0, Ordering::Release);
+    }
+}
+
 /// The rendezvous `intid` is routed to, if that rendezvous still exists: the line's holder.
 ///
 /// The caller holds `IPC_TABLES` (passes what it guards).

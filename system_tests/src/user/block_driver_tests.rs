@@ -395,29 +395,43 @@ fn message_window_sweep(image: &'static [u8], aimed_at_window: bool) -> Option<M
 /// brings the disk's PCI function up again, and the function keeps the one vector, and the
 /// remapping entry with it, that it was first handed (`alloc_msi_vector` in
 /// `kernel/src/arch/x86_64/interrupt_controller.rs`). So after sixteen restarts the counts are
-/// what they were after the first start, which brought every disk up: with a vector per start, 63 vectors would last a few dozen test
-/// starts, and the next driver would get none. The driver declines `VIRTIO_F_ACCESS_PLATFORM`,
+/// what they were after the first start, which brought every disk up: with a vector per start, 63
+/// vectors would last a few dozen test starts on x86_64, and 159 a little longer on riscv64's AIA.
+/// The IOMMU remaps interrupts on x86_64 alone. The driver declines `VIRTIO_F_ACCESS_PLATFORM`,
 /// which QEMU refuses, so it exits without ringing, and each start waits for it to give its line
 /// back before the next.
 ///
 /// Prior art: FreeBSD's `pci_alloc_msix` hands a device its vectors at attach and
 /// `pci_release_msi` takes them back at detach, freeing each remapping entry
 /// (`dmar_ir_free_irte` in `sys/x86/iommu/intel_intrmap.c`); a PCI function here is never
-/// detached, so it keeps its vector instead.
+/// detached, so it keeps its vector instead, on riscv64 until another needs it.
 ///
 /// Falsification: attested 2026-12-02. With `alloc_msi_vector`'s lookup of a held grant removed,
 /// it fails on both legs: each start hands the disk a new vector, and on VT-d a new entry.
 ///
 /// Name: provisional, minted 2026-12-02 (UTC) by lane/msi-vectors-freed-at-driver-exit.
-#[cfg(target_arch = "x86_64")]
+#[cfg(any(target_arch = "riscv64", target_arch = "x86_64"))]
 #[test_case]
 fn restarting_a_direct_driver_takes_no_new_vector_or_remapping_entry() {
+    #[cfg(target_arch = "riscv64")]
+    use riscv64_remapping_entries_handed_out as remapping_entries_handed_out;
+
     use crate::arch::interrupt_controller::{msi_vector_requester, msi_vectors_handed_out};
+    #[cfg(target_arch = "x86_64")]
     use crate::arch::iommu::remapping_entries_handed_out;
+
+    #[cfg(target_arch = "riscv64")]
+    fn riscv64_remapping_entries_handed_out() -> u32 {
+        0
+    }
 
     /// How many times the driver is started after the first.
     const STARTS: usize = 16;
 
+    #[cfg(target_arch = "riscv64")]
+    if !crate::arch::interrupt_controller::is_aia() {
+        crate::testing::skip!("a PLIC machine: no message vectors");
+    }
     if !crate::iommu::is_active() {
         crate::testing::skip!("no IOMMU confines the PCIe disk, so the default grants it mediated");
     }

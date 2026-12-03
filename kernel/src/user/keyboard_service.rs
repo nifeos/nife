@@ -86,7 +86,7 @@ fn wire_found_device(d: crate::pci::PciVirtualIoDevice) -> Option<KeyboardDevice
     // A line that already has a driver is refused (step 1 of milestone 1065 (MSI replaces the
     // interrupt lines on aarch64 and riscv64)), and the keyboard is not wired: its driver would
     // wait on interrupts that go to the other one.
-    if !super::route_interrupt_or_report(d.intid, interrupt_ep, "keyboard") {
+    if !super::route_interrupt_or_report(d.intid, interrupt_ep, "keyboard", Some(d.rid)) {
         crate::virtual_io::unregister(vid);
         free_contiguous(dma);
         return None;
@@ -188,7 +188,7 @@ fn start_direct(
     let interrupt_ep = crate::sched::create_rendezvous();
     // A line that already has a driver is refused (milestone 1065 step 1). The carved region stays
     // the function's, as it does across grants.
-    if !super::route_interrupt_or_report(d.intid, interrupt_ep, "keyboard") {
+    if !super::route_interrupt_or_report(d.intid, interrupt_ep, "keyboard", Some(d.rid)) {
         return None;
     }
     crate::arch::interrupt_controller::enable(d.intid);

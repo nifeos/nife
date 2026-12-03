@@ -14,9 +14,10 @@
 //!
 //! # BUGS
 //!
-//! - Every source is configured level high, whatever its device tree `interrupts` cell says, as
-//!   every source QEMU `virt` wires is. An edge source would still be forwarded once per rising
-//!   edge, and [`retrigger`] would do nothing to it.
+//! - Every source armed is configured level high, as every source QEMU `virt` and SpacemiT's K3 wire
+//!   is. One the device tree wires otherwise is refused
+//!   (`arch::riscv64::interrupt_controller::confirm_route`) rather than given its own mode, as
+//!   OpenBSD's `aplic_intr_establish` (sys/arch/riscv64/dev/aplic.c) gives it.
 //!
 //! Name: provisional, minted 2026-12-02 (UTC) by milestone/1065-riscv64-aia. `aplic` is the
 //! specification's and both BSDs' name for the controller, as `plic` is beside it.

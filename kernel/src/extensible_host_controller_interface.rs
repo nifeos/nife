@@ -43,6 +43,12 @@ pub(crate) enum Absent {
     ///
     /// Name: provisional, minted 2026-12-01 (UTC) by milestone/1065-interrupt-bind-refusal.
     InterruptLineHeld(crate::sched::InterruptLineHeld),
+    /// Its interrupt may not be armed
+    /// (`crate::user::confirm_route`, which printed why). Otherwise as
+    /// [`Absent::InterruptLineHeld`].
+    ///
+    /// Name: provisional, minted 2026-12-03 (UTC) by milestone/1065-aia-bugs.
+    InterruptRefused,
 }
 
 /// **A controller ready to be handed to a driver**: where its registers are, which pages of them
@@ -54,6 +60,10 @@ pub(crate) struct Found {
     pub handoff: Handoff,
     /// The interrupt the driver waits on.
     pub intid: u32,
+    /// The controller's requester id.
+    ///
+    /// Name: provisional, minted 2026-12-03 (UTC) by milestone/1065-aia-bugs.
+    pub requester_id: u32,
 }
 
 /// How many polls of the legacy semaphore before the firmware is declared to have kept the
@@ -133,6 +143,7 @@ pub fn bring_up() -> Result<Found, Absent> {
             registers: registers as u16,
         },
         intid: dev.intid,
+        requester_id: dev.rid,
     })
 }
 

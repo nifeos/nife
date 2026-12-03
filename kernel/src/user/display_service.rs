@@ -217,7 +217,7 @@ pub(crate) fn wire_device() -> Option<GpuDevice> {
     // A line that already has a driver is refused (step 1 of milestone 1065 (MSI replaces the
     // interrupt lines on aarch64 and riscv64)), and the GPU is not wired: its driver would wait on
     // interrupts that go to the other one.
-    if !super::route_interrupt_or_report(d.intid, interrupt_ep, "display") {
+    if !super::route_interrupt_or_report(d.intid, interrupt_ep, "display", Some(d.rid)) {
         crate::virtual_io::unregister(vid);
         free_dma(dma);
         return None;
@@ -361,7 +361,7 @@ fn wire_direct_driver(
     let interrupt_ep = crate::sched::create_rendezvous();
     // A line that already has a driver is refused (milestone 1065 step 1). The carved run stays
     // the function's, as it does across grants.
-    if !super::route_interrupt_or_report(d.intid, interrupt_ep, "display") {
+    if !super::route_interrupt_or_report(d.intid, interrupt_ep, "display", Some(d.rid)) {
         return None;
     }
     crate::arch::interrupt_controller::enable(d.intid);

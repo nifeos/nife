@@ -64,6 +64,9 @@ pub(crate) fn start(
     // interrupt lines on aarch64 and riscv64)), and no driver starts.
     crate::sched::bind_interrupt(found.intid, interrupt_ep)
         .map_err(crate::extensible_host_controller_interface::Absent::InterruptLineHeld)?;
+    if !super::confirm_route(found.intid, interrupt_ep, "usb", Some(found.requester_id)) {
+        return Err(crate::extensible_host_controller_interface::Absent::InterruptRefused);
+    }
     // Through the arch layer, as the `Interrupt` capability's ACKNOWLEDGE is: on riscv64 a source enabled
     // on
     // the boot hart's context instead is moved by its first ACKNOWLEDGE, and no keystroke after the first
@@ -252,6 +255,10 @@ pub(crate) fn describe_refusal(why: crate::extensible_host_controller_interface:
             "  usb       : REFUSED. Interrupt {} already has a driver (rendezvous {:#x} keeps it); keystrokes come over the UART only",
             held.intid,
             held.holder,
+        ),
+        // `confirm_route` printed why.
+        Absent::InterruptRefused => crate::println!(
+            "  usb       : REFUSED. Its interrupt may not be armed; keystrokes come over the UART only"
         ),
     }
 }

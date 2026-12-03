@@ -170,7 +170,7 @@ pub(in crate::user) fn spawn_block_server(
     // A line that already has a driver is refused (step 1 of milestone 1065 (MSI replaces the
     // interrupt lines on aarch64 and riscv64)), and the block server is not started: it would wait
     // on interrupts that go to the other one.
-    if !super::super::route_interrupt_or_report(dev.intid, interrupt_ep, "block server") {
+    if !super::super::route_interrupt_or_report(dev.intid, interrupt_ep, "block server", dev.rid) {
         crate::virtual_io::unregister(vid);
         for page in 0..(1 + BLK_PAGES) as u64 {
             crate::memory::free(page_frames::PageFrame::from_physical_address(
