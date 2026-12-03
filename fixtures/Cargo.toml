@@ -626,7 +626,21 @@ bench = false
 [package.metadata.nife]
 packaged_only = ["greeting", "noteless", "greeting_v2", "alto", "tenor", "dialer", "servant", "seeker", "seeker_v2"]
 
+# The USB host probe (milestone 1209 (the USB host crate runs on silicon), provisional): what the
+# kernel's `usb_host_probe` feature starts in place of the USB keyboard driver.
+[[bin]]
+name = "usb_host_prober"
+path = "src/usb_host_prober/main.rs"
+test = false
+bench = false
+
 [dependencies]
+# What `usb_host_prober` may send and log lives in `components`' library, where host tests hold it;
+# the rest is the USB keyboard driver's own list.
+components = { version = "0.1.0", path = "../components" }
+driver_process_contract = { version = "0.1.0", path = "../crates/driver_process_contract" }
+universal_serial_bus_host = { version = "0.1.0-pre.1", git = "https://github.com/partsfoundry/universal_serial_bus_host", rev = "60e9e5edd39d66c9acc9b3f83b1ce099a8a372d0" }
+extensible_host_controller_interface = { version = "0.1.0-pre.6", git = "https://github.com/partsfoundry/extensible_host_controller_interface", rev = "8d2eb653464941cf37207bfafcefcdf13dea8e95" }
 moho_abi = { version = "0.1.0-pre.1", git = "https://github.com/nifeos/moho_abi", rev = "970fd07d30a49993bafbae8cf5e0df05f32a43aa" }
 # **What a program run as bytes declares it links** (milestone 956 (the linked interfaces carry
 # checkable versions)): `carry_interfaces!` and the id and version of each interface it names that

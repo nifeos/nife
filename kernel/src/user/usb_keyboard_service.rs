@@ -36,11 +36,25 @@ const DMA_VA: u64 = moho_abi::layout::PAIR_PAGES
 /// Stack pages beyond the one every loaded program gets. The deepest call chain brings up a hub
 /// found by another hub's status change, and in a debug build its frames add up to 13.7 KiB
 /// (aarch64, the largest, summed from the disassembly); three more pages give it 16 KiB.
-const EXTRA_STACK_PAGES: usize = 3;
+///
+/// The USB host probe formats text from inside its walk, and gets 60 KiB.
+const EXTRA_STACK_PAGES: usize = if cfg!(feature = "usb_host_probe") {
+    15
+} else {
+    3
+};
 
 /// The most mappings one spawn makes: every work page, every register page, and the stack.
 const MAXIMUM_MAPS: usize =
     WORK_PAGES as usize + MAXIMUM_REGISTER_PAGES as usize + EXTRA_STACK_PAGES;
+
+/// The endpoints [`spawn`] made for the driver.
+pub(crate) struct Endpoints {
+    /// What the driver reports to the kernel on.
+    pub report: RendezvousId,
+    /// The attach endpoint; see [`Wiring::attach`].
+    pub attach: RendezvousId,
+}
 
 /// What [`start`] hands back.
 pub(crate) struct Wiring {
@@ -52,12 +66,23 @@ pub(crate) struct Wiring {
     pub attach: RendezvousId,
 }
 
-/// Find, confine and hand over the xHCI controller, and wait for the driver's report. `Err`
-/// with [`crate::extensible_host_controller_interface::Absent::NoController`] on a machine with no
-/// controller, which the caller says nothing about.
+/// Start the driver and wait for its report. `Err` as [`spawn`] gives.
 pub(crate) fn start(
     image: &'static [u8],
 ) -> Result<Wiring, crate::extensible_host_controller_interface::Absent> {
+    let Endpoints { report, attach } = spawn(image)?;
+    Ok(Wiring {
+        report: bring_up_report(report),
+        attach,
+    })
+}
+
+/// Find, confine and hand over the xHCI controller to the program `image`. `Err`
+/// with [`crate::extensible_host_controller_interface::Absent::NoController`] on a machine with no
+/// controller, which the caller says nothing about.
+pub(crate) fn spawn(
+    image: &'static [u8],
+) -> Result<Endpoints, crate::extensible_host_controller_interface::Absent> {
     let found = crate::extensible_host_controller_interface::bring_up()?;
     let words = found.handoff.pack();
 
@@ -164,10 +189,7 @@ pub(crate) fn start(
     // Refused only for a driver that already exited, whose report says why.
     let _ = crate::sched::notification_bind(wake, driver);
 
-    Ok(Wiring {
-        report: bring_up_report(report),
-        attach,
-    })
+    Ok(Endpoints { report, attach })
 }
 
 /// **The driver's bring-up report.** Under `xhci_port_probe`, the probe records the driver sends

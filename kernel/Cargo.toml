@@ -319,6 +319,12 @@ virtual_io_doorbell = ["bench"]
 # does: built any other way, this kernel takes nothing for a record and prints none. See
 # kernel/src/xhci_port_probe.rs. Name provisional.
 xhci_port_probe = []
+# The USB host probe (milestone 1209 (the USB host crate runs on silicon)): the boot starts
+# `usb_host_prober` in place of `usb_keyboard_driver`, prints what it finds as `usb-probe:` lines,
+# and goes on with no USB keyboard. `xhci_port_probe` comes with it for the controller's protocol
+# and port lines. An instrument, off by default and in no gate. See kernel/src/usb_host_probe.rs.
+# Name provisional.
+usb_host_probe = ["xhci_port_probe"]
 # The soak boot (milestone 219): the tour does not halt, it builds a pool of user-mode IPC workers
 # and watches them forever, so `nifeos/record:design/fatal-risks/README.md` risk 5's decisive experiment has something to
 # run. Off by default; every ordinary boot still halts. See kernel/src/soak.rs and script/soak-test.
