@@ -1,8 +1,7 @@
-# toolchain: nightly-2026-12-03
+# toolchain: nightly-2026-12-02
 # qemu: 11.1.2
 # date: 2026-12-02
 # why: nightly-2026-12-02: the new compiler shortened the context-switch and IPC paths, tss_iomap_lazy_nop down 1.5%, tss_iomap_lazy_switch down 1.2%, yield_switch down 0.65%, ipc_rtt, relay_rtt, call_reply and broker_rtt down about 0.34%, tss_iomap_switch down 0.15%, spawn_reap down 0.03%; no row rose
-# why: 2026-12-03: restamped from nightly-2026-12-02 to nightly-2026-12-03 by `cargo xtask bench --restamp`, rows unchanged; compiler term on one machine, largest: spawn_reap -0.417% (bounds 0.5% per row, 2% cumulative); cumulative since the last --save: spawn_reap -0.417%
 # bench/baseline-x86_64.txt: deterministic icount tick counts (cargo xtask bench --save).
 # Recorded against the QEMU pinned in .qemu-version. icount counts guest instructions, so the
 # emulator version is part of what these numbers mean: script/qemu-check fails when the QEMU on
