@@ -154,7 +154,7 @@ fn enable_hub_port(host: &mut Host, depth: usize, number: u8) -> Option<PortSpee
                 }
             },
         };
-        let reply = host::reply(moved);
+        let reply = crate::host::reply(moved);
         if let Ok(status) = <[u8; 4]>::try_from(reply)
             && status != last
         {
