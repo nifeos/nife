@@ -2,6 +2,8 @@
 //!
 //! Name: provisional, minted 2026-12-02 (UTC) by lane/1060-xhci-bench-probe.
 
+use components::usb_control_transfer::{PlacedControlTransfer, place_control_transfer};
+
 use super::*;
 
 impl Host {
@@ -239,63 +241,17 @@ impl Host {
     ) -> Result<usize, Fail> {
         let timeout = (BringUpStep::TransferTimeout, u32::from(setup.request));
         let len = setup.length.min(PAGE_BYTES as u16);
-        let inbound = setup.is_device_to_host();
-        let transfer_type = match (len > 0, inbound) {
-            (false, _) => TransferType::NoDataStage,
-            (true, true) => TransferType::DeviceToHost,
-            (true, false) => TransferType::HostToDevice,
-        };
         // Every stage or none: a ring with room for only part of them is refused before anything
-        // is written, so the controller never sees a setup stage with no status stage. The ring is
-        // `Copy`, so the trial places on a copy and writes nothing.
-        let mut trial = *ring;
-        let stages = 2 + usize::from(len > 0);
-        if (0..stages).any(|_| {
-            trial
-                .try_enqueue(TransferRequestBlock::status(Direction::Out))
-                .is_none()
-        }) {
-            return Err(timeout);
-        }
-        let Some(_) = Host::place(
+        // is written.
+        let Some(PlacedControlTransfer { data_at, status_at }) = place_control_transfer(
             ring,
-            base,
-            TransferRequestBlock::setup(setup.to_u64(), transfer_type),
+            setup,
+            self.phys(direct_memory_access::CONTROL_BUFFER),
+            len,
+            |placement| Host::put(base, placement),
         ) else {
             return Err(timeout);
         };
-        let mut data_at = None;
-        if len > 0 {
-            let buffer = self.phys(direct_memory_access::CONTROL_BUFFER);
-            let Some(count) = TransferByteCount::new(u32::from(len)) else {
-                return Err(timeout);
-            };
-            let direction = if inbound {
-                Direction::In
-            } else {
-                Direction::Out
-            };
-            let Some(p) = Host::place(
-                ring,
-                base,
-                TransferRequestBlock::data(buffer, count, direction),
-            ) else {
-                return Err(timeout);
-            };
-            data_at = Some(ring.entry_physical_address(p.index));
-        }
-        let Some(p) = Host::place(
-            ring,
-            base,
-            TransferRequestBlock::status(if len > 0 && inbound {
-                Direction::In
-            } else {
-                Direction::Out
-            }),
-        ) else {
-            return Err(timeout);
-        };
-        let status_at = ring.entry_physical_address(p.index);
         self.ring_doorbell(slot.get(), 1);
 
         let mut moved = usize::from(len);
