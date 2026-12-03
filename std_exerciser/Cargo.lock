@@ -109,7 +109,7 @@ version = "0.1.0"
 dependencies = [
  "byte_glob",
  "grant_contract",
- "program_argument_contract",
+ "moho_abi",
 ]
 
 [[package]]
@@ -175,7 +175,6 @@ dependencies = [
  "grant_contract",
  "interfaces_note",
  "moho_abi",
- "program_argument_contract",
  "program_table",
  "rayon",
  "socket_fixture",
