@@ -269,7 +269,8 @@ fn unmodified_hackbench_threads_over_socket_pairs() {
 /// **The C library keeps the promises fio 3.40 needed** (milestone 833 (the same storage benchmark
 /// on nife and Linux, by porting real fio)): `fixtures/c/c_library_contract.c` checks `basename`,
 /// `dirname`, `getrusage`, `getpriority`, `select` (timeout, readiness, a wake from another
-/// thread), an `O_SYNC` write read back, and refusals from `dlopen`, `shmget` and `getaddrinfo`.
+/// thread), an `O_SYNC` write read back, and refusals from `dlopen`, `shmget` and `getaddrinfo`. It
+/// also checks what `sscanf` and `fscanf` do where their input ends.
 ///
 /// Falsification: attested 2026-10-12. On patagonia, aarch64 under HVF, with `select`'s
 /// timeout rounded down to whole milliseconds as `ppoll`'s was: `FAIL select times out` (a 500 us
@@ -287,7 +288,7 @@ fn the_c_library_keeps_the_pieces_fio_needed() {
     if clock_service::machine_has_no_rtc() {
         crate::testing::skip!(clock_service::NO_RTC);
     }
-    let mut got = [0u8; 2048];
+    let mut got = [0u8; 4096];
     let Some(len) = run_in_grant("c_library_contract", "c_library_contract", 0, &mut got) else {
         crate::testing::skip!("no RedoxFS disk attached");
     };

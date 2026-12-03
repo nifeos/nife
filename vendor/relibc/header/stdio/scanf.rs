@@ -4,8 +4,8 @@ use crate::{
     c_str::Kind,
     header::stdio::printf::IntKind,
     platform::types::{
-        c_char, c_double, c_float, c_int, c_long, c_longlong, c_short, c_uchar, c_uint, c_ulong,
-        c_ulonglong, c_ushort, c_void, intmax_t, ptrdiff_t, size_t, ssize_t, uintmax_t, wchar_t,
+        c_char, c_double, c_float, c_int, c_long, c_longlong, c_short, c_uchar, c_void, intmax_t,
+        ptrdiff_t, size_t, uintmax_t, wchar_t,
     },
 };
 use alloc::{string::String, vec::Vec};
@@ -25,493 +25,464 @@ fn next_char<T: Kind>(lar: &mut Peekable<Reader<'_, T>>) -> Result<char, c_int> 
     }
 }
 
-macro_rules! wc_as_char {
-    ($c:ident) => {
-        char::try_from($c.into()).map_err(|_| -1)?
-    };
+/// nife: the input, read at most one character ahead, in place of relibc's last character and the
+/// flag that said whether to use it again, which could not say that the input had ended.
+struct Input<'a, T: Kind> {
+    reader: Reader<'a, T>,
+    /// Read, not consumed.
+    ahead: Option<char>,
+    /// The end was read. A terminal is not asked again.
+    ended: bool,
+    /// Characters consumed, which is what `%n` stores.
+    consumed: usize,
 }
 
-#[expect(clippy::cast_lossless)] // not all users of `parse_type!` are lossless
+impl<T: Kind> Input<'_, T> {
+    /// The next character, which stays unread, or `None` at the end of the input.
+    fn peek(&mut self) -> Result<Option<char>, c_int> {
+        if self.ahead.is_none() && !self.ended {
+            match self.reader.next().transpose()? {
+                Some(c) => self.ahead = Some(char::try_from(c.into()).map_err(|_| -1)?),
+                None => self.ended = true,
+            }
+        }
+        Ok(self.ahead)
+    }
+
+    /// Consumes the next character and returns it, if there is one and `wanted` accepts it.
+    fn next_if(&mut self, wanted: impl Fn(char) -> bool) -> Result<Option<char>, c_int> {
+        match self.peek()? {
+            Some(c) if wanted(c) => {
+                self.ahead = None;
+                self.consumed += 1;
+                Ok(Some(c))
+            }
+            _ => Ok(None),
+        }
+    }
+
+    /// `next_if`, for a conversion that may consume `left` more characters.
+    fn next_within(
+        &mut self,
+        left: &mut usize,
+        wanted: impl Fn(char) -> bool,
+    ) -> Result<Option<char>, c_int> {
+        if *left == 0 {
+            return Ok(None);
+        }
+        let c = self.next_if(wanted)?;
+        if c.is_some() {
+            *left -= 1;
+        }
+        Ok(c)
+    }
+
+    fn skip_space(&mut self) -> Result<(), c_int> {
+        while self.next_if(is_space::<T>)?.is_some() {}
+        Ok(())
+    }
+}
+
+/// nife: `isspace` in the C locale for a byte, where `char::is_whitespace` would take 0x85 and 0xa0,
+/// which are parts of UTF-8 characters.
+fn is_space<T: Kind>(c: char) -> bool {
+    if T::IS_THIN_NOT_WIDE {
+        matches!(c, ' ' | '\t'..='\r')
+    } else {
+        c.is_whitespace()
+    }
+}
+
+/// nife: the integer `digits` spells in `radix`, as the bits a conversion stores: `strtoumax`'s when
+/// `unsigned` and `strtoimax`'s otherwise, so a value out of range is the nearest limit.
+fn integer_bits(digits: &str, radix: u32, negative: bool, unsigned: bool) -> uintmax_t {
+    let magnitude = uintmax_t::from_str_radix(digits, radix);
+    if unsigned {
+        match magnitude {
+            Ok(m) if negative => m.wrapping_neg(),
+            Ok(m) => m,
+            Err(_) => uintmax_t::MAX,
+        }
+    } else {
+        let m = magnitude.unwrap_or(uintmax_t::MAX);
+        let limit = intmax_t::MAX as uintmax_t;
+        if negative {
+            m.min(limit + 1).wrapping_neg()
+        } else {
+            m.min(limit)
+        }
+    }
+}
+
 pub unsafe fn inner_scanf<T: Kind>(
-    mut r: Reader<T>,
+    r: Reader<T>,
+    format: Reader<T>,
+    ap: va_list,
+) -> Result<c_int, c_int> {
+    let mut input = Input {
+        reader: r,
+        ahead: None,
+        ended: false,
+        consumed: 0,
+    };
+    let result = unsafe { scan(&mut input, format, ap) };
+    if input.ahead.is_some() {
+        input.reader.push_back();
+    }
+    result
+}
+
+/// nife: rewritten over [`Input`] from ISO C (the `fscanf` function). OpenBSD's
+/// `lib/libc/stdio/vfscanf.c` is the prior art; ISO C governs where they differ: a suppressed
+/// conversion counts as completed for `EOF`, and `0x` with no digit after it, like `%3c` with two
+/// characters left, is a matching failure.
+#[expect(clippy::cast_lossless)] // not all the integer types a value is stored as are narrower
+unsafe fn scan<T: Kind>(
+    input: &mut Input<'_, T>,
     format: Reader<T>,
     mut ap: va_list,
 ) -> Result<c_int, c_int> {
     let mut matched = 0;
-    let mut character: char = '\0';
-    let mut skip_read = false;
-    let mut count = 0;
+    // Whether a conversion has completed, assigned or suppressed: an input failure before one is
+    // EOF.
+    let mut converted = false;
     let mut format = format.peekable();
 
-    macro_rules! read {
-        () => {{
-            match r.next() {
-                None => false,
-                Some(Ok(b)) => {
-                    character = wc_as_char!(b);
-                    count += 1;
-                    true
-                }
-                Some(Err(x)) => return Err(x),
-            }
-        }};
+    macro_rules! input_failure {
+        () => {
+            return Ok(if converted { matched } else { -1 })
+        };
     }
 
-    macro_rules! maybe_read {
+    macro_rules! matching_failure {
         () => {
-            maybe_read!(inner false);
+            return Ok(matched)
         };
-        (noreset) => {
-            maybe_read!(inner);
-        };
-        (inner $($placeholder:expr)*) => {
-            if !skip_read && !read!() {
-                match matched {
-                    0 => return Ok(-1),
-                    a => return Ok(a),
+    }
+
+    // Input that is there but wrong is a matching failure, and no input is an input failure.
+    macro_rules! expect_literal {
+        ($c:expr) => {
+            match input.peek()? {
+                None => input_failure!(),
+                Some(have) if have != $c => matching_failure!(),
+                Some(_) => {
+                    input.next_if(|_| true)?;
                 }
             }
-            $(else {
-                // Hacky way of having this optional
-                skip_read = $placeholder;
-            })*
-        }
+        };
     }
 
     while format.peek().is_some() {
         let mut c = next_char(&mut format)?;
 
-        if c == ' ' {
-            maybe_read!(noreset);
+        if is_space::<T>(c) {
+            input.skip_space()?;
+            continue;
+        }
+        if c != '%' {
+            expect_literal!(c);
+            continue;
+        }
 
-            while (character).is_whitespace() {
-                if !read!() {
-                    return Ok(matched);
-                }
-            }
+        c = next_char(&mut format)?;
 
-            skip_read = true;
-        } else if c != '%' {
-            maybe_read!();
-            if c != character {
-                return Ok(matched);
-            }
-        } else {
+        let mut ignore = false;
+        if c == '*' {
+            ignore = true;
             c = next_char(&mut format)?;
+        }
 
-            let mut ignore = false;
-            if c == '*' {
-                ignore = true;
-                c = next_char(&mut format)?;
+        let mut width = String::new();
+        while c.is_ascii_digit() {
+            width.push(c);
+            c = next_char(&mut format)?;
+        }
+        let width = if width.is_empty() {
+            None
+        } else {
+            match width.parse::<usize>() {
+                Ok(n) => Some(n),
+                Err(_) => return Err(-1),
             }
+        };
+        // How many more characters the conversion may consume.
+        let mut left = width.unwrap_or(usize::MAX);
 
-            let mut width = String::new();
-            while c.is_ascii_digit() {
-                width.push(c);
-                c = next_char(&mut format)?;
-            }
-            let mut width = if width.is_empty() {
-                None
-            } else {
-                match width.parse::<usize>() {
-                    Ok(n) => Some(n),
-                    Err(_) => return Err(-1),
-                }
-            };
-
-            // When an EOF occurs, eof is set, stuff is marked matched
-            // as usual, and finally it is returned
-            let mut eof = false;
-
-            let mut kind = IntKind::Int;
-            let mut c_kind = CharKind::Ascii;
-            loop {
-                match c {
-                    'h' => {
-                        if kind == IntKind::Short || kind == IntKind::Byte {
-                            kind = IntKind::Byte;
-                        } else {
-                            kind = IntKind::Short;
-                        }
-                    }
-                    'j' => kind = IntKind::IntMax,
-                    'l' => {
-                        if kind == IntKind::Long || kind == IntKind::LongLong {
-                            kind = IntKind::LongLong;
-                        } else {
-                            kind = IntKind::Long;
-                        }
-                    }
-                    'q' | 'L' => kind = IntKind::LongLong,
-                    't' => kind = IntKind::PtrDiff,
-                    'z' => kind = IntKind::Size,
-                    // If kind is Long, means we found a 'l' before finding 'c' or 's'. In this
-                    // case the format corresponds to a wide char/string
-                    'c' | 's' if kind == IntKind::Long && !T::IS_THIN_NOT_WIDE => {
-                        c_kind = CharKind::Wide;
-                        break;
-                    }
-                    _ => break,
-                }
-
-                c = next_char(&mut format)?;
-            }
-
-            if c != 'n' {
-                maybe_read!(noreset);
-            }
+        let mut kind = IntKind::Int;
+        let mut c_kind = CharKind::Ascii;
+        loop {
             match c {
-                '%' => {
-                    while (character).is_whitespace() {
-                        if !read!() {
-                            return Ok(matched);
-                        }
-                    }
-
-                    if character != '%' {
-                        return Err(matched);
-                    } else if !read!() {
-                        return Ok(matched);
+                'h' => {
+                    if kind == IntKind::Short || kind == IntKind::Byte {
+                        kind = IntKind::Byte;
+                    } else {
+                        kind = IntKind::Short;
                     }
                 }
+                'j' => kind = IntKind::IntMax,
+                'l' => {
+                    if kind == IntKind::Long || kind == IntKind::LongLong {
+                        kind = IntKind::LongLong;
+                    } else {
+                        kind = IntKind::Long;
+                    }
+                }
+                'q' | 'L' => kind = IntKind::LongLong,
+                't' => kind = IntKind::PtrDiff,
+                'z' => kind = IntKind::Size,
+                // If kind is Long, means we found a 'l' before finding 'c' or 's'. In this
+                // case the format corresponds to a wide char/string
+                'c' | 's' if kind == IntKind::Long && !T::IS_THIN_NOT_WIDE => {
+                    c_kind = CharKind::Wide;
+                    break;
+                }
+                _ => break,
+            }
 
-                'd' | 'i' | 'o' | 'u' | 'x' | 'X' | 'f' | 'e' | 'g' | 'E' | 'a' | 'p' => {
-                    while character.is_whitespace() {
-                        if !read!() {
-                            return Ok(matched);
+            c = next_char(&mut format)?;
+        }
+
+        if c == 'n' {
+            if !ignore {
+                unsafe { *ap.next_arg::<*mut c_int>() = input.consumed as c_int };
+            }
+            continue;
+        }
+
+        if c != 'c' && c != '[' {
+            input.skip_space()?;
+        }
+        if input.peek()?.is_none() {
+            input_failure!();
+        }
+
+        match c {
+            '%' => expect_literal!('%'),
+
+            'd' | 'i' | 'o' | 'u' | 'x' | 'X' | 'p' => {
+                // `%i` learns its radix from the number: 0x is 16, another leading 0 is 8.
+                let mut radix = match c {
+                    'o' => 8,
+                    'x' | 'X' | 'p' => 16,
+                    'i' => 0,
+                    _ => 10,
+                };
+                let negative = input.next_within(&mut left, |c| c == '+' || c == '-')? == Some('-');
+
+                let mut digits = String::new();
+                if (radix == 0 || radix == 16)
+                    && let Some(zero) = input.next_within(&mut left, |c| c == '0')?
+                {
+                    if input
+                        .next_within(&mut left, |c| c == 'x' || c == 'X')?
+                        .is_some()
+                    {
+                        radix = 16;
+                    } else {
+                        digits.push(zero);
+                        if radix == 0 {
+                            radix = 8;
                         }
                     }
+                }
+                if radix == 0 {
+                    radix = 10;
+                }
+                while let Some(digit) = input.next_within(&mut left, |c| c.is_digit(radix))? {
+                    digits.push(digit);
+                }
+                // A sign alone, or 0x alone, is a prefix of a number and not a number.
+                if digits.is_empty() {
+                    matching_failure!();
+                }
 
-                    let pointer = c == 'p';
-                    // Pointers aren't automatic, but we do want to parse "0x"
-                    let auto = c == 'i' || pointer;
-                    let float = c == 'f' || c == 'e' || c == 'g' || c == 'E' || c == 'a';
-
-                    let mut radix = match c {
-                        'o' => 8,
-                        'x' | 'X' | 'p' => 16,
-                        _ => 10,
+                let unsigned = c != 'd' && c != 'i';
+                let bits = integer_bits(&digits, radix, negative, unsigned);
+                macro_rules! store {
+                    ($type:ty) => {
+                        unsafe { *ap.next_arg::<*mut $type>() = bits as $type }
                     };
+                }
+                if !ignore {
+                    if c == 'p' {
+                        unsafe { *ap.next_arg::<*mut *mut c_void>() = bits as usize as *mut c_void };
+                    } else {
+                        match kind {
+                            IntKind::Byte => store!(c_uchar),
+                            IntKind::Short => store!(c_short),
+                            IntKind::Int => store!(c_int),
+                            IntKind::Long => store!(c_long),
+                            IntKind::LongLong => store!(c_longlong),
+                            IntKind::IntMax => store!(intmax_t),
+                            IntKind::PtrDiff => store!(ptrdiff_t),
+                            IntKind::Size => store!(size_t),
+                        }
+                    }
+                    matched += 1;
+                }
+            }
 
-                    let mut n = String::new();
-                    let mut prefixed = false;
-                    let mut dot = false;
+            'f' | 'e' | 'g' | 'E' | 'a' => {
+                let mut n = String::new();
+                if let Some(sign) = input.next_within(&mut left, |c| c == '+' || c == '-')? {
+                    n.push(sign);
+                }
+                let mut dot = false;
+                while let Some(c) =
+                    input.next_within(&mut left, |c| c.is_ascii_digit() || (c == '.' && !dot))?
+                {
+                    dot |= c == '.';
+                    n.push(c);
+                }
+                macro_rules! store {
+                    ($type:ident) => {{
+                        // A sign or a dot alone is a prefix of a number and not a number.
+                        let Ok(n) = n.parse::<$type>() else {
+                            matching_failure!();
+                        };
+                        if !ignore {
+                            unsafe { *ap.next_arg::<*mut $type>() = n };
+                            matched += 1;
+                        }
+                    }};
+                }
+                if kind == IntKind::Long || kind == IntKind::LongLong {
+                    store!(c_double);
+                } else {
+                    store!(c_float);
+                }
+            }
 
-                    while width.map(|w| w > 0).unwrap_or(true)
-                        && (('0'..='7').contains(&character)
-                            || (radix >= 10 && ('8'..='9').contains(&character))
-                            || (float && !dot && character == '.')
-                            || (radix == 16
-                                && (('a'..='f').contains(&character)
-                                    || ('A'..='F').contains(&character))))
-                    {
-                        if auto
-                            && n.is_empty()
-                            && character == '0'
-                            && width.map(|w| w > 0).unwrap_or(true)
-                        {
-                            prefixed = true;
-                            if !pointer {
-                                radix = 8;
-                            }
-                            width = width.map(|w| w - 1);
-                            if !read!() {
-                                if character == '0' {
-                                    // Parse last 0 as number instead of radix
-                                    break;
-                                }
-                                return Ok(matched);
-                            }
-                            if width.map(|w| w > 0).unwrap_or(true)
-                                && (character == 'x' || character == 'X')
-                            {
-                                radix = 16;
-                                width = width.map(|w| w - 1);
-                                if width.map(|w| w > 0).unwrap_or(true) && !read!() {
-                                    return Ok(matched);
+            's' => {
+                macro_rules! parse_string_type {
+                    ($type:ident) => {
+                        let mut ptr: Option<*mut $type> = if ignore {
+                            None
+                        } else {
+                            Some(unsafe { ap.next_arg() })
+                        };
+
+                        while let Some(c) = input.next_within(&mut left, |c| !is_space::<T>(c))? {
+                            if let Some(ref mut ptr) = ptr {
+                                unsafe {
+                                    **ptr = c as $type;
+                                    *ptr = ptr.add(1);
                                 }
                             }
+                        }
+
+                        if let Some(ptr) = ptr {
+                            unsafe { *ptr = 0 };
+                            matched += 1;
+                        }
+                    };
+                }
+
+                if c_kind == CharKind::Ascii {
+                    parse_string_type!(c_char);
+                } else {
+                    parse_string_type!(wchar_t);
+                }
+            }
+
+            'c' => {
+                macro_rules! parse_char_type {
+                    ($type:ident) => {
+                        let ptr: Option<*mut $type> = if ignore {
+                            None
+                        } else {
+                            Some(unsafe { ap.next_arg() })
+                        };
+
+                        for i in 0..width.unwrap_or(1) {
+                            let Some(c) = input.next_if(|_| true)? else {
+                                matching_failure!();
+                            };
+                            if let Some(ptr) = ptr {
+                                unsafe { *ptr.add(i) = c as $type };
+                            }
+                        }
+
+                        if ptr.is_some() {
+                            matched += 1;
+                        }
+                    };
+                }
+
+                if c_kind == CharKind::Ascii {
+                    parse_char_type!(c_char);
+                } else {
+                    parse_char_type!(wchar_t);
+                }
+            }
+
+            '[' => {
+                c = next_char(&mut format)?;
+
+                let mut matches = Vec::new();
+                let invert = if c == '^' {
+                    c = next_char(&mut format)?;
+                    true
+                } else {
+                    false
+                };
+
+                let mut prev: u32;
+                loop {
+                    matches.push(c);
+                    prev = c.into();
+                    c = next_char(&mut format)?;
+                    if c == '-' {
+                        if let Ok(b']') = u8::try_from(prev) {
                             continue;
                         }
-                        if character == '.' {
-                            // Don't allow another dot
-                            dot = true;
-                        }
-                        n.push(character);
-                        width = width.map(|w| w - 1);
-                        if width.map(|w| w > 0).unwrap_or(true) && !read!() {
+                        c = next_char(&mut format)?;
+                        if c == ']' {
+                            matches.push('-');
                             break;
                         }
-                    }
-
-                    macro_rules! parse_type {
-                        (noformat $type:ident) => {{
-                            let n = if n.is_empty() {
-                                if prefixed { 0 as $type }
-                                else { return Ok(matched); }
-                            } else {
-                                n.parse::<$type>().map_err(|_| 0)?
-                            };
-                            if !ignore {
-                                unsafe { *ap.next_arg::<*mut $type>() = n };
-                                matched += 1;
-                            }
-                        }};
-                        (c_double) => {
-                            parse_type!(noformat c_double)
-                        };
-                        (c_float) => {
-                            parse_type!(noformat c_float)
-                        };
-                        ($type:ident) => {
-                            parse_type!($type, $type)
-                        };
-                        ($type:ident, $final:ty) => {{
-                            let n = if n.is_empty() {
-                                if prefixed { 0 as $type }
-                                else { return Ok(matched); }
-                            } else {
-                                $type::from_str_radix(&n, radix).map_err(|_| 0)?
-                            };
-                            if !ignore {
-                                unsafe { *ap.next_arg::<*mut $final>() = n as $final };
-                                matched += 1;
-                            }
-                        }};
-                    }
-
-                    if float {
-                        if kind == IntKind::Long || kind == IntKind::LongLong {
-                            parse_type!(c_double);
-                        } else {
-                            parse_type!(c_float);
-                        }
-                    } else if c == 'p' {
-                        parse_type!(size_t, *mut c_void);
-                    } else {
-                        let unsigned = c == 'o' || c == 'u' || c == 'x' || c == 'X';
-
-                        match kind {
-                            IntKind::Byte => {
-                                if unsigned {
-                                    parse_type!(c_uchar);
-                                } else {
-                                    parse_type!(c_char);
-                                }
-                            }
-                            IntKind::Short => {
-                                if unsigned {
-                                    parse_type!(c_ushort)
-                                } else {
-                                    parse_type!(c_short)
-                                }
-                            }
-                            IntKind::Int => {
-                                if unsigned {
-                                    parse_type!(c_uint)
-                                } else {
-                                    parse_type!(c_int)
-                                }
-                            }
-                            IntKind::Long => {
-                                if unsigned {
-                                    parse_type!(c_ulong)
-                                } else {
-                                    parse_type!(c_long)
-                                }
-                            }
-                            IntKind::LongLong => {
-                                if unsigned {
-                                    parse_type!(c_ulonglong)
-                                } else {
-                                    parse_type!(c_longlong)
-                                }
-                            }
-                            IntKind::IntMax => {
-                                if unsigned {
-                                    parse_type!(uintmax_t)
-                                } else {
-                                    parse_type!(intmax_t)
-                                }
-                            }
-                            IntKind::PtrDiff => parse_type!(ptrdiff_t),
-                            IntKind::Size => {
-                                if unsigned {
-                                    parse_type!(size_t)
-                                } else {
-                                    parse_type!(ssize_t)
-                                }
-                            }
-                        }
-                    }
-                }
-
-                's' => {
-                    macro_rules! parse_string_type {
-                        ($type:ident) => {
-                            while character.is_whitespace() {
-                                if !read!() {
-                                    return Ok(matched);
-                                }
-                            }
-
-                            let mut ptr: Option<*mut $type> =
-                                if ignore { None } else { Some(ap.next_arg()) };
-
-                            while width.map(|w| w > 0).unwrap_or(true) && !character.is_whitespace()
-                            {
-                                if let Some(ref mut ptr) = ptr {
-                                    **ptr = character as $type;
-                                    *ptr = ptr.offset(1);
-                                }
-                                width = width.map(|w| w - 1);
-                                if width.map(|w| w > 0).unwrap_or(true) && !read!() {
-                                    eof = true;
-                                    break;
-                                }
-                            }
-
-                            // If we read the width, we end up in the last character of was
-                            // intended to be read, so we advance one
-                            if let Some(0) = width {
-                                read!();
-                            }
-
-                            if let Some(ptr) = ptr {
-                                *ptr = 0;
-                                matched += 1;
-                            }
-                        };
-                    }
-
-                    if c_kind == CharKind::Ascii {
-                        unsafe {
-                            parse_string_type!(c_char);
-                        }
-                    } else {
-                        unsafe {
-                            parse_string_type!(wchar_t);
-                        }
-                    }
-                }
-
-                'c' => {
-                    macro_rules! parse_char_type {
-                        ($type:ident) => {
-                            let ptr: Option<*mut $type> = if ignore {
-                                None
-                            } else {
-                                Some(unsafe { ap.next_arg() })
-                            };
-
-                            for i in 0..width.unwrap_or(1) {
-                                if let Some(ptr) = ptr {
-                                    unsafe { *ptr.add(i) = character as $type };
-                                }
-                                width = width.map(|w| w - 1);
-                                if width.map(|w| w > 0).unwrap_or(true) && !read!() {
-                                    eof = true;
-                                    break;
-                                }
-                            }
-
-                            if ptr.is_some() {
-                                matched += 1;
-                            }
-                        };
-                    }
-
-                    if c_kind == CharKind::Ascii {
-                        parse_char_type!(c_char);
-                    } else {
-                        parse_char_type!(wchar_t);
-                    }
-                }
-
-                '[' => {
-                    c = next_char(&mut format)?;
-
-                    let mut matches = Vec::new();
-                    let invert = if c == '^' {
-                        c = next_char(&mut format)?;
-                        true
-                    } else {
-                        false
-                    };
-
-                    let mut prev: u32;
-                    loop {
-                        matches.push(c);
-                        prev = c.into();
-                        c = next_char(&mut format)?;
-                        if c == '-' {
-                            if let Ok(b']') = u8::try_from(prev) {
-                                continue;
-                            }
-                            c = next_char(&mut format)?;
-                            if c == ']' {
-                                matches.push('-');
-                                break;
-                            }
+                        prev += 1;
+                        while prev < c.into() {
+                            matches.push(char::try_from(prev).map_err(|_| -1)?);
                             prev += 1;
-                            while prev < c.into() {
-                                matches.push(char::try_from(prev).map_err(|_| -1)?);
-                                prev += 1;
-                            }
-                        } else if c == ']' {
-                            break;
                         }
-                    }
-
-                    let mut ptr: Option<*mut c_char> = if ignore {
-                        None
-                    } else {
-                        Some(unsafe { ap.next_arg() })
-                    };
-
-                    // While we haven't used up all the width, and it matches
-                    let mut data_stored = false;
-                    while width.map(|w| w > 0).unwrap_or(true)
-                        && invert != matches.contains(&character)
-                    {
-                        if let Some(ref mut ptr) = ptr {
-                            unsafe { **ptr = character as c_char };
-                            *ptr = unsafe { ptr.add(1) };
-                            data_stored = true;
-                        }
-                        // Decrease the width, and read a new character unless the width is 0
-                        width = width.map(|w| w - 1);
-                        if width.map(|w| w > 0).unwrap_or(true) && !read!() {
-                            // Reading a new character has failed, return after
-                            // actually marking this as matched
-                            eof = true;
-                            break;
-                        }
-                    }
-
-                    if data_stored {
-                        unsafe { *ptr.unwrap() = 0 };
-                        matched += 1;
+                    } else if c == ']' {
+                        break;
                     }
                 }
-                'n' => {
-                    if !ignore {
-                        unsafe { *ap.next_arg::<*mut c_int>() = count as c_int };
+
+                let mut ptr: Option<*mut c_char> = if ignore {
+                    None
+                } else {
+                    Some(unsafe { ap.next_arg() })
+                };
+
+                let mut empty = true;
+                while let Some(c) =
+                    input.next_within(&mut left, |c| invert != matches.contains(&c))?
+                {
+                    empty = false;
+                    if let Some(ref mut ptr) = ptr {
+                        unsafe {
+                            **ptr = c as c_char;
+                            *ptr = ptr.add(1);
+                        }
                     }
                 }
-                _ => return Err(-1),
-            }
+                if empty {
+                    matching_failure!();
+                }
 
-            if eof {
-                return Ok(matched);
+                if let Some(ptr) = ptr {
+                    unsafe { *ptr = 0 };
+                    matched += 1;
+                }
             }
-
-            if width != Some(0) && c != 'n' {
-                // It didn't hit the width, so an extra character was read and matched.
-                // But this character did not match so let's reuse it.
-                skip_read = true;
-            }
+            _ => return Err(-1),
         }
+
+        converted = true;
     }
     Ok(matched)
 }

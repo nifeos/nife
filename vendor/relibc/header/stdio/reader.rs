@@ -1,5 +1,5 @@
 // Seeded from relibc (MIT, vendor/relibc/LICENSE) at 893a3b9133ac, 2026-10-10 (UTC), for milestone 835; nife owns it from here, and its edits say `nife:` where they are (vendor/README.md).
-use super::{FILE, SEEK_SET, fseek_locked, ftell_locked};
+use super::FILE;
 use crate::{
     c_str::{CStr, Kind, NulStr, Thin, WStr, Wide},
     header::{
@@ -11,7 +11,7 @@ use crate::{
     io::Read,
     platform::{
         ERRNO,
-        types::{c_char, off_t, wchar_t, wint_t},
+        types::{c_char, wchar_t, wint_t},
     },
 };
 use core::{
@@ -47,21 +47,29 @@ impl<'a, T: Kind> Iterator for BufferReader<'a, T> {
     }
 }
 
+/// nife: reads the stream straight through and gives back what it was asked not to consume, as
+/// `ungetc` does, where relibc sought around every character, which a pipe refuses.
 pub struct FileReader<'a, T: Kind> {
     f: &'a mut FILE,
-    position: off_t,
+    /// The bytes of the last character read, and how many they are.
+    last: ([u8; MB_CUR_MAX as usize], usize),
     phantom: PhantomData<T>,
 }
 
 impl<'a, T: Kind> FileReader<'a, T> {
     // Gets the wchar at the current position
     #[inline]
-    fn get_curret_char(&mut self) -> Result<Option<(T::Char, usize)>, i32> {
+    fn get_curret_char(&mut self) -> Result<Option<T::Char>, i32> {
+        self.last.1 = 0;
         if T::IS_THIN_NOT_WIDE {
             let mut buf: [u8; 1] = [0];
             match self.f.read(&mut buf) {
                 Ok(0) => Ok(None),
-                Ok(n) => Ok(Some((T::Char::from(buf[0]), n))),
+                Ok(_) => {
+                    self.last.0[0] = buf[0];
+                    self.last.1 = 1;
+                    Ok(Some(T::Char::from(buf[0])))
+                }
                 Err(_) => Err(-1),
             }
         } else {
@@ -83,7 +91,7 @@ impl<'a, T: Kind> FileReader<'a, T> {
                         el
                     } else {
                         ERRNO.set(EILSEQ);
-                        return Self::get_char_from_wint(WEOF).map(|c| Some((c, 0)));
+                        return Self::get_char_from_wint(WEOF).map(Some);
                     };
                 }
 
@@ -102,8 +110,16 @@ impl<'a, T: Kind> FileReader<'a, T> {
                 );
             }
 
-            Self::get_char_from_wint(wc as wint_t).map(|c| Some((c, encoded_length)))
+            self.last = (*buf, encoded_length);
+            Self::get_char_from_wint(wc as wint_t).map(Some)
         }
+    }
+
+    /// Gives the last character read back to the stream, to be read next.
+    fn push_back(&mut self) {
+        let (bytes, length) = self.last;
+        self.f.unget.extend(bytes[..length].iter().rev());
+        self.last.1 = 0;
     }
 
     fn get_char_from_wint(wc: wint_t) -> Result<T::Char, i32> {
@@ -121,26 +137,15 @@ impl<'a, T: Kind> Iterator for FileReader<'a, T> {
     type Item = Result<T::Char, i32>;
 
     fn next(&mut self) -> Option<Self::Item> {
-        unsafe { fseek_locked(self.f, self.position, SEEK_SET) };
-
-        match self.get_curret_char() {
-            Ok(Some((wc, encoded_length))) => {
-                unsafe { fseek_locked(self.f, self.position, SEEK_SET) };
-                self.position += encoded_length as off_t;
-                Some(Ok(wc))
-            }
-            Ok(None) => None,
-            Err(e) => Some(Err(e)),
-        }
+        self.get_curret_char().transpose()
     }
 }
 
 impl<'a, T: Kind> From<&'a mut FILE> for FileReader<'a, T> {
     fn from(f: &'a mut FILE) -> Self {
-        let position = unsafe { ftell_locked(f) } as off_t;
         FileReader {
             f,
-            position,
+            last: ([0; MB_CUR_MAX as usize], 0),
             phantom: PhantomData::<T>,
         }
     }
@@ -149,6 +154,17 @@ impl<'a, T: Kind> From<&'a mut FILE> for FileReader<'a, T> {
 pub enum Reader<'a, T: Kind> {
     FILE(FileReader<'a, T>, PhantomData<T>),
     BUFFER(BufferReader<'a, T>),
+}
+
+impl<T: Kind> Reader<'_, T> {
+    /// nife: gives back the last character read, so that whoever reads the stream next reads it. A
+    /// buffer has no next reader.
+    pub fn push_back(&mut self) {
+        match self {
+            Self::FILE(r, _) => r.push_back(),
+            Self::BUFFER(_) => {}
+        }
+    }
 }
 
 impl<'a, T: Kind> Iterator for Reader<'a, T> {
