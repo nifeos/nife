@@ -453,10 +453,9 @@ fn the_terminal_is_a_sink_like_any_other_and_the_writer_cannot_tell() {
     while n < fixture::TRANSCRIPT.len() {
         let m = crate::sched::inter_process_communication_receive_capability(term_ep);
         let (w0, slot, w1) = (m[0], m[1], m[2]);
-        let crate::capability_object::Object::Reply(caller, call) =
-            *crate::sched::current_capability(slot)
-                .expect("the adapter's print carried no reply capability")
-                .object()
+        let crate::capability_object::Object::Reply(..) = *crate::sched::current_capability(slot)
+            .expect("the adapter's print carried no reply capability")
+            .object()
         else {
             panic!("the adapter sent the terminal something that was not a CALL");
         };
@@ -475,8 +474,7 @@ fn the_terminal_is_a_sink_like_any_other_and_the_writer_cannot_tell() {
             got[n] = b;
             n += 1;
         }
-        crate::sched::ipc_reply(caller, call, [len as u64, 0]);
-        crate::sched::delete_current_capability(slot).expect("consume the one-shot reply");
+        crate::sched::ipc_reply(slot, [len as u64, 0]).expect("consume the one-shot reply");
     }
 
     assert_eq!(
