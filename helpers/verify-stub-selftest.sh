@@ -100,11 +100,16 @@ bounded() {
 		if [ "$n" -gt $((secs * 10)) ]; then
 			kill "$pid" 2>/dev/null || true
 			wait "$pid" 2>/dev/null || true
+			pid=""
 			return 124
 		fi
 		sleep 0.1
 	done
-	wait "$pid"
+	ended=0
+	wait "$pid" || ended=$?
+	# Reaped: cleanup must not signal a pid the system may hand to another process.
+	pid=""
+	return "$ended"
 }
 
 # The control: with the pool left on, the same run waits behind the holder. If this finished, the
