@@ -23,8 +23,9 @@
 //!   card boot is unseen. QEMU has no model of this block, so only a board tests the reset.
 //! - No reset-cause register is known, so a second boot cannot say the watchdog ended the first.
 //! - The core clock's rate is the clock driver's, not the tree's; [`rate_agrees`] checks it.
-//! - [`pet_sequence`] has not run on a board: the bench run above did not exercise it. It relies on
-//!   `SP805`'s reload when [`INTERRUPT_CLEAR`] is written, as NetBSD's `jh7110_wdt_tickle` does.
+//! - [`pet_sequence`] has run on that board only with the count near full
+//!   (`bench/radon-2026-12-03`): clearing a pending first expiry is unseen. It relies on `SP805`'s
+//!   reload when [`INTERRUPT_CLEAR`] is written, as NetBSD's `jh7110_wdt_tickle` does.
 //!
 //! Name: provisional (milestone 593's lane, 2026-10-20 UTC). calef names crates.
 
