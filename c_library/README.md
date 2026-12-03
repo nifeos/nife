@@ -131,10 +131,9 @@ Each sender will pass 100 messages of 100 bytes
 Time: 0.050
 ```
 
-The library's own contract program fetches nothing:
+The library's own contract program fetches nothing, and `script/test` builds it:
 
 ```
-$ helpers/build-c-library-contract.sh
 $ script/test --arch x86_64 --test c_library_keeps
 test system_tests::user::c_thread_tests::the_c_library_keeps_the_pieces_fio_needed ...
 ok basename
@@ -202,7 +201,8 @@ also reversible: `sys/resource.h` without its limits, `libgen.h`, `select` and `
 platform layer's `poll`, `O_SYNC` and `O_DSYNC` (a write is synced before it returns), and the
 honest refusals in `dlfcn.h`, `syslog.h`, `netdb.h` and `sys/shm.h`, so a program that only links
 them builds. `nifeos/record:notes/fio-on-nife.md` has what fio needed and why. `fixtures/c/c_library_contract.c`
-checks each, built by `helpers/build-c-library-contract.sh` and run by `c_thread_tests`.
+checks each; `cargo xtask test` builds it (`helpers/build-c-library-contract.sh`) and
+`c_thread_tests` runs it.
 
 ## BUGS
 
@@ -289,8 +289,7 @@ checks each, built by `helpers/build-c-library-contract.sh` and run by `c_thread
 - **`wcwidth` is 1 for every printable character**, which is wrong for East Asian wide characters
   and combining marks; relibc's `unicode-width` was not taken.
 - **The CPU-time clock is the monotonic one**, because nife accounts no CPU time to a process.
-- **Nothing runs this in CI.** The two programs are fetched from their projects' servers, so the
-  tests skip unless their `helpers/build-*.sh` ran. calef ruled on #1896 that foreign programs are
-  tested in basalt's package build, not in nife
-  (`nifeos/record:design/roadmap/0897-sqlite-is-packaged-in-basalt.md`). Milestone 869 (the C library's
-  headers cannot drift, and its contract is tested in nife) gives the library its own tests in CI.
+- **No gate checks the generated headers.** `cargo xtask test` runs the contract program, so the merge
+  queue does; a check that regenerates the headers and fails on a difference is the open half of
+  milestone 869 (the C library's headers cannot drift, and its contract is tested in nife). Foreign
+  programs run only as basalt's packages (`script/ci-build`'s `rg-threads` rows).
