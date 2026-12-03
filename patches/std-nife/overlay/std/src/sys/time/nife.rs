@@ -25,10 +25,12 @@
 //! that never asks the time is unaffected. `moho_abi::clock::State` is the readable form of the same
 //! state, for anything that wants to check before asking.
 
+use core::num::niche_types::Nanoseconds;
+
 use crate::sync::atomic::{AtomicU8, Ordering};
 use crate::sys::pal::nife::moho_abi::clock::{self, ClockPage};
 use crate::sys::pal::nife::rt;
-use crate::time::Duration;
+use crate::time::{Duration, Instant};
 
 fn ticks_to_duration(ticks: u64) -> Duration {
     let freq = rt::cntfrq();
@@ -39,13 +41,22 @@ fn ticks_to_duration(ticks: u64) -> Duration {
     Duration::new(secs, nanos)
 }
 
-fn now() -> Duration {
+/// The counter since boot, which is what `Instant` holds.
+pub fn now() -> Instant {
+    let d = monotonic();
+    Instant {
+        secs: d.as_secs().cast_signed(),
+        nanos: Nanoseconds::new(d.subsec_nanos()).unwrap(),
+    }
+}
+
+fn monotonic() -> Duration {
     ticks_to_duration(rt::now())
 }
 
 /// Monotonic nanoseconds since boot, the input to the wall-clock sum.
 fn monotonic_nanos() -> u64 {
-    let d = now();
+    let d = monotonic();
     d.as_secs() * clock::NANOSECONDS_PER_SECOND + d.subsec_nanos() as u64
 }
 
@@ -78,30 +89,9 @@ fn page() -> Option<ClockPage> {
 }
 
 #[derive(Copy, Clone, PartialEq, Eq, PartialOrd, Ord, Debug, Hash)]
-pub struct Instant(Duration);
-
-#[derive(Copy, Clone, PartialEq, Eq, PartialOrd, Ord, Debug, Hash)]
 pub struct SystemTime(Duration);
 
 pub const UNIX_EPOCH: SystemTime = SystemTime(Duration::from_secs(0));
-
-impl Instant {
-    pub fn now() -> Instant {
-        Instant(now())
-    }
-
-    pub fn checked_sub_instant(&self, other: &Instant) -> Option<Duration> {
-        self.0.checked_sub(other.0)
-    }
-
-    pub fn checked_add_duration(&self, other: &Duration) -> Option<Instant> {
-        Some(Instant(self.0.checked_add(*other)?))
-    }
-
-    pub fn checked_sub_duration(&self, other: &Duration) -> Option<Instant> {
-        Some(Instant(self.0.checked_sub(*other)?))
-    }
-}
 
 impl SystemTime {
     pub const MAX: SystemTime = SystemTime(Duration::MAX);
