@@ -343,5 +343,9 @@ mod tests {
         }
         // One bit too long for its field is refused rather than spilling into the next length.
         assert_eq!(image_lengths(0, maximum + 1, 0), None);
+        // So are two lengths, or three, with the same bit too long.
+        assert_eq!(image_lengths(maximum + 1, maximum + 1, 0), None);
+        assert_eq!(image_lengths(0, maximum + 1, maximum + 1), None);
+        assert_eq!(image_lengths(maximum + 1, maximum + 1, maximum + 1), None);
     }
 }
