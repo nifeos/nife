@@ -7,9 +7,14 @@ the capability in the crate's table directly instead of through `fill`, so the b
 mark does not move and the `capability slots` line reads low. No code outside the module can do
 this, since the crate's table is a private field with no mutable access to it.
 
+Expected to fail: `assert_eq!(after_insert_at, (2, true), "`insert_at` left the mark behind")`.
+Confirmed red on 2026-12-03 (UTC) on aarch64, with
+`script/test --arch aarch64 --no-host --test every_way_to_file`. The hunk is portable code, so one
+patch serves every leg; riscv64 and x86_64 were not replayed by hand.
+
 --- a/kernel/src/capability_object.rs
 +++ b/kernel/src/capability_object.rs
-@@ -218,7 +218,7 @@
+@@ -227,7 +227,7 @@
          slot: u64,
          capability: Capability,
      ) -> Result<capability_table::Key, Error> {

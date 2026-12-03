@@ -180,6 +180,9 @@ impl core::ops::Deref for CapabilityTable {
 
 impl CapabilityTable {
     /// An empty table of [`CAPABILITY_TABLE_SLOTS`] slots.
+    ///
+    /// Name: provisional, minted 2026-12-03 (UTC) by lane capability-highest-len, after the crate's
+    /// method of the same name.
     pub const fn new() -> Self {
         Self(capability_table::CapabilityTable::new())
     }
@@ -203,6 +206,9 @@ impl CapabilityTable {
     }
 
     /// The crate's `insert`: the first free slot.
+    ///
+    /// Name: provisional, minted 2026-12-03 (UTC) by lane capability-highest-len, after the crate's
+    /// method of the same name.
     #[inline(always)]
     pub fn insert(
         &mut self,
@@ -212,6 +218,9 @@ impl CapabilityTable {
     }
 
     /// The crate's `insert_at`: the empty slot numbered `slot`.
+    ///
+    /// Name: provisional, minted 2026-12-03 (UTC) by lane capability-highest-len, after the crate's
+    /// method of the same name.
     #[inline(always)]
     pub fn insert_at(
         &mut self,
@@ -222,6 +231,9 @@ impl CapabilityTable {
     }
 
     /// The crate's `insert_at_or_above`: the first free slot at or above `floor`.
+    ///
+    /// Name: provisional, minted 2026-12-03 (UTC) by lane capability-highest-len, after the crate's
+    /// method of the same name.
     #[inline(always)]
     pub fn insert_at_or_above(
         &mut self,
