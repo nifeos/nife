@@ -200,7 +200,7 @@ pub enum BringUpRefusal {
     /// The transmit queue did not finish flushing.
     FlushTimeout,
     /// The coherence probe found device DMA not coherent with the caches, or was inconclusive and
-    /// the board does not accept that. A verdict this contract does not know makes the record
+    /// the inputs do not accept that. A verdict this contract does not know makes the record
     /// unreadable.
     NotCoherent {
         /// The probe's verdict.
