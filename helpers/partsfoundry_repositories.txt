@@ -2,7 +2,6 @@
 # crate-workflows and crate-workflows-test, and the crates nife has yet to extract.
 address_space_layout
 byte_glob
-byte_sink_contract
 capability_table
 counter_frequency_contract
 crate-workflows
