@@ -741,10 +741,10 @@ fn the_method_table_defines_exactly_the_interfaces_methods() {
 }
 
 /// **The inline half of the check never admits what the whole check refuses**: for every method
-/// number in `0..=0xFFFF` and a few word patterns, and one bit at a
-/// time in every subset of the words for the first 128 numbers, [`arguments::plainly_admitted`] passes a call
-/// only when its definition admits it; and the IPC round trip's methods pass it, so the out-of-line
-/// half is never on that path.
+/// number in `0..=0xFFFF` and a few word patterns, and one bit at a time in every subset of the
+/// words for each of the 128 numbers the table has room for, [`arguments::plainly_admitted`] passes
+/// a call only when its definition admits it; and the IPC round trip's methods pass it, so the
+/// out-of-line half is never on that path.
 ///
 /// Name: provisional, minted 2026-11-29 (UTC) by lane/1128-step-10-numbers-and-refusals.
 #[test_case]
