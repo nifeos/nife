@@ -1,0 +1,17 @@
+Falsifies `kernel::drivers::interrupt_translation_service::proofs::a_flat_table_fits_its_pages_and_its_ceiling`.
+
+The defect: `flat_table` reports how many entries its pages hold without bounding that by the
+number of ids the ITS has. With few `Devbits` and one page, the count exceeds `2^Devbits`, and
+the driver would treat a device id the ITS cannot name as one its table covers.
+
+Expected to fail: the harness's `assert!(entries <= 1 << id_bits)`, at any `id_bits` small enough
+that one page holds more entries than there are ids.
+
+diff --git a/kernel/src/drivers/interrupt_translation_service.rs b/kernel/src/drivers/interrupt_translation_service.rs
+--- a/kernel/src/drivers/interrupt_translation_service.rs
++++ b/kernel/src/drivers/interrupt_translation_service.rs
+@@ -205,3 +205,3 @@
+         .clamp(1, maximum_pages);
+-    (pages, (pages * FRAME_BYTES / entry_bytes).min(ids))
++    (pages, pages * FRAME_BYTES / entry_bytes)
+ }

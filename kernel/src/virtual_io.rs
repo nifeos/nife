@@ -1157,7 +1157,7 @@ pub(crate) fn provoke_iommu_escape(id: u64, avail_out_of_domain: u64) {
 /// The request is `GET_ID` (virtio 1.1 section 5.2.6): it touches no sector and writes twenty
 /// bytes of serial number, so any disk serves. The interrupt confinement tests aim the message it
 /// raises somewhere it was never granted. See nifeos/record:notes/iommu.md.
-#[cfg(all(test, target_arch = "x86_64"))]
+#[cfg(all(test, any(target_arch = "x86_64", target_arch = "aarch64")))]
 pub(crate) fn provoke_completion(id: u64) -> bool {
     /// `VIRTIO_BLK_T_GET_ID`, and `VIRTQ_DESC_F_WRITE` (the device writes this buffer).
     const GET_ID: u64 = 8;

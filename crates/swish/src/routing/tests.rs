@@ -38,7 +38,7 @@ fn a_redirection_with_nothing_after_it_runs_nothing() {
     // A refusal at routing time is a line that never reaches a planner, so nothing is spawned
     // and nothing is opened.
     match route(b"date >") {
-        Route::Cannot(r) => assert_eq!(r, Refusal::NoRedirectTarget),
+        Route::Cannot(r) => assert!(matches!(r, Error::NoRedirectTarget { .. }), "{r:?}"),
         other => panic!("expected a refusal, got {other:?}"),
     }
 }
@@ -72,7 +72,7 @@ fn parentheses_are_refused_pointing_at_both_forms() {
     for line in [&b"(cd /tmp && ls)"[..], b"ls | (wc)", b" (ls)"] {
         match route(line) {
             Route::Cannot(r) => {
-                assert_eq!(r, Refusal::GroupingParentheses);
+                assert_eq!(r, Error::GroupingParentheses);
                 let m = r.message();
                 assert!(m.contains("scope {"), "{m}");
                 assert!(m.contains("swish -c"), "{m}");
