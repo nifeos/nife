@@ -32,18 +32,19 @@ came to be read through `capability_object::interface_rights`; the defect is unc
 Replayed red at `revocation_window_tests.rs:149`, the headline assertion, on aarch64 that day.
 
 diff --git a/kernel/src/system_call/rendezvous.rs b/kernel/src/system_call/rendezvous.rs
+index 4a81356f62..3aa4a2d1d7 100644
 --- a/kernel/src/system_call/rendezvous.rs
 +++ b/kernel/src/system_call/rendezvous.rs
-@@ -74,17 +74,25 @@
+@@ -77,17 +77,22 @@ pub(super) fn rendezvous_send_capability(
      }
      // The source is read, checked and copied inside `sched`, under the hold that files the
      // copy, so no revocation sweep falls between the read and the filing (`sched::Delegation`).
 +    let src = sched::current_capability(slot).map_err(|_| Error::NoSuchSlot)?;
-+    if !src.rights.allows(Rights::GRANT) {
++    if !src.rights().allows(Rights::GRANT) {
 +        return Err(Error::NotPermitted);
 +    }
 +    let narrowed = crate::capability_object::interface_rights(narrow);
-+    if !narrowed.is_subset_of(src.rights) {
++    if !narrowed.is_subset(src.rights()) {
 +        return Err(Error::NotPermitted);
 +    }
      #[cfg(feature = "system_tests")]
@@ -55,12 +56,10 @@ diff --git a/kernel/src/system_call/rendezvous.rs b/kernel/src/system_call/rende
 -        sched::Delegation {
 -            slot,
 -            rights: crate::capability_object::interface_rights(narrow),
-+        crate::capability_object::Capability {
-+            object: src.object,
-+            rights: narrowed,
-         },
+-        },
 -        badge, // the endpoint we send on may be badged (milestone 599 (a frame per filesystem client channel))
 -    )?;
++        crate::capability_object::Capability::new(*src.object(), narrowed),
 +        badge,
 +    );
      if sched::take_ipc_aborted() {
