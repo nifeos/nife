@@ -1,3 +1,7 @@
+use driver_process_contract::device_hand_off::{
+    BlockDriverRole, DirectRole, NetworkServerBlock, NetworkServerRole, PortGrant,
+};
+
 use super::*;
 use crate::capability_object::{
     INTERFACE_RIGHTS, Rights, interrupt_capability, notification_capability, rendezvous_capability,
@@ -13,13 +17,13 @@ const DMA_VA: u64 = moho_abi::layout::PAIR_PAGES
     .page(0x0000_0000_0090_0000)
     .start();
 
-const ROLE_VIRTUAL_IO_BLK: u64 = 3;
+const ROLE_VIRTUAL_IO_BLK: u64 = BlockDriverRole::Read as u64;
 /// The write-path roles (milestone 32 (a real filesystem) phase 1); must match `block_driver.rs`.
-const ROLE_VIRTUAL_IO_BLK_WRITE: u64 = 30;
+const ROLE_VIRTUAL_IO_BLK_WRITE: u64 = BlockDriverRole::Write as u64;
 const ROLE_VIRTUAL_IO_BLK_WRITE_ABANDON: u64 = 31;
 /// The virtio-net driver role (milestone 30 (the network stack as a confined component)); must
 /// match `block_driver.rs`.
-const ROLE_VIRTUAL_IO_NET: u64 = 40;
+const ROLE_VIRTUAL_IO_NET: u64 = BlockDriverRole::NetworkRoundTrip as u64;
 
 /// Start a driver role against a discovered transport, and return its report endpoint and the
 /// driver thread, which owns the interrupt line until it leaves the thread table.
@@ -100,7 +104,7 @@ pub fn start(image: &'static [u8]) -> Option<RendezvousId> {
 /// confinement, backed by the IOMMU when the machine has one (§20 (IOMMU-backed DMA isolation)).
 /// The driver cannot tell which bus it is on.
 pub fn start_pci(image: &'static [u8]) -> Option<RendezvousId> {
-    start_role_pci(image, ROLE_VIRTUAL_IO_BLK)
+    start_role_pci(image, BlockDriverRole::Read)
 }
 
 /// Start the write-path driver against the mmio disk: it writes a
@@ -112,7 +116,7 @@ pub fn start_writer(image: &'static [u8]) -> Option<RendezvousId> {
 
 /// The same writer over the PCIe transport.
 pub fn start_writer_pci(image: &'static [u8]) -> Option<RendezvousId> {
-    start_role_pci(image, ROLE_VIRTUAL_IO_BLK_WRITE)
+    start_role_pci(image, BlockDriverRole::Write)
 }
 
 /// Start the abandoning writer (the kill-mid-write case): it submits a validated write and
@@ -145,8 +149,17 @@ pub fn start_net(image: &'static [u8]) -> Option<RendezvousId> {
 
 /// The same net driver over the PCIe transport, behind the IOMMU (§20): the NIC is confined in
 /// hardware to its DMA region and shadow page, `iommu_platform=on`, as the disk is.
+///
+/// It takes the grant the default gives it (`virtual_io_grant::choose`, milestone 1202 (direct
+/// transports for the other four virtio drivers)): direct where the IOMMU confines the function,
+/// mediated otherwise.
 pub fn start_net_pci(image: &'static [u8]) -> Option<RendezvousId> {
     let d = crate::pci::find_net_device()?;
+    if let Ok(window) = super::virtual_io_grant::choose(&d) {
+        PCI_NETWORK_GRANT.store(2, core::sync::atomic::Ordering::Relaxed);
+        return wire_direct(image, &d, &window, BlockDriverRole::NetworkRoundTrip);
+    }
+    PCI_NETWORK_GRANT.store(1, core::sync::atomic::Ordering::Relaxed);
     wire(
         image,
         crate::virtual_io::Transport::pci(&d),
@@ -172,35 +185,63 @@ pub(super) const NET_SERVER_STACK_PAGES: u64 = 8;
 /// DHCP; see [`wire_net_server`]. Returns the endpoint it reports its acquired address on and what
 /// ends it, or `None` if no NIC is attached.
 pub fn start_net_server(image: &'static [u8]) -> Option<(RendezvousId, Holding)> {
-    let dev = crate::virtual_io::find_net_device()?;
-    let (report, _stack, holding) = wire_net_server(
-        image,
-        crate::virtual_io::Transport::Mmio {
-            mmio_phys: dev.mmio_phys,
-        },
-        dev.intid,
-        None,
-        socket_contract::NO_PORT_GRANT, // a DHCP bring-up serves nobody inbound
-    )?;
+    let (report, _stack, holding) = wire_net_server_mmio(image, NO_PORTS)?;
     Some((report, holding))
 }
 
 /// The net server over the PCIe transport, behind the IOMMU (§20).
 pub fn start_net_server_pci(image: &'static [u8]) -> Option<(RendezvousId, Holding)> {
-    let d = crate::pci::find_net_device()?;
-    let (report, _stack, holding) = wire_net_server(
-        image,
-        crate::virtual_io::Transport::pci(&d),
-        d.intid,
-        Some(d.rid),
-        socket_contract::NO_PORT_GRANT,
-    )?;
+    let (report, _stack, holding) = wire_net_server_pci(image, NO_PORTS)?;
     Some((report, holding))
+}
+
+/// The block of a net server that may open no port.
+///
+/// Name: provisional, minted 2026-12-02 (UTC) by milestone/1202-device-hand-off.
+pub const NO_PORTS: NetworkServerBlock = network_server_block(socket_contract::NO_PORT_GRANT);
+
+/// The block of a net server that may open the ports `grant` packs (`socket_contract::listen_grant`,
+/// `socket_contract::udp_bind_grant`).
+///
+/// Name: provisional, minted 2026-12-02 (UTC) by milestone/1202-device-hand-off.
+pub const fn network_server_block(grant: u64) -> NetworkServerBlock {
+    NetworkServerBlock {
+        ports: PortGrant::from_word(grant),
+    }
+}
+
+/// [`wire_net_server`] for the mmio NIC. `None` when there is none.
+///
+/// Name: provisional, minted 2026-12-03 (UTC) by milestone/1202-device-hand-off.
+fn wire_net_server_mmio(
+    image: &'static [u8],
+    block: NetworkServerBlock,
+) -> Option<(RendezvousId, RendezvousId, Holding)> {
+    let dev = crate::virtual_io::find_net_device()?;
+    let transport = crate::virtual_io::Transport::Mmio {
+        mmio_phys: dev.mmio_phys,
+    };
+    wire_net_server(image, transport, dev.intid, None, block)
+}
+
+/// [`wire_net_server`] for the PCIe NIC. `None` when there is none. A function of its own so the
+/// discovered device never shares a frame with a client's locals (script/stack-frame-check).
+///
+/// Name: provisional, minted 2026-12-03 (UTC) by milestone/1202-device-hand-off.
+fn wire_net_server_pci(
+    image: &'static [u8],
+    block: NetworkServerBlock,
+) -> Option<(RendezvousId, RendezvousId, Holding)> {
+    let d = crate::pci::find_net_device()?;
+    let transport = crate::virtual_io::Transport::pci(&d);
+    wire_net_server(image, transport, d.intid, Some(&d), block)
 }
 
 /// [`wire`] for the net server: the same confined transport, interrupt, DMA page and report
 /// endpoint, plus a heap budget, extra stack pages, a retransmit timer and a `Stack` endpoint (slot
-/// 4) where clients' socket-contract requests arrive. `listen_grant` goes in `arg2`.
+/// 4) where clients' socket-contract requests arrive. A PCIe function (`pci`) the IOMMU confines is
+/// granted direct ([`NetworkGrant`]), and `block` is its device handoff record's; on a
+/// mediated grant its ports go in `arg2`.
 ///
 /// Returns `(report endpoint, stack endpoint, what ends the service)`, or `None` when the IOMMU
 /// refuses to attach the NIC. A caller with no client ignores the stack. See
@@ -209,21 +250,13 @@ fn wire_net_server(
     image: &'static [u8],
     transport: crate::virtual_io::Transport,
     intid: u32,
-    rid: Option<u32>,
-    listen_grant: u64,
+    pci: Option<&crate::pci::PciVirtualIoDevice>,
+    block: NetworkServerBlock,
 ) -> Option<(RendezvousId, RendezvousId, Holding)> {
-    use crate::capability_object::memory_region_capability;
-
-    // Zeroed so stale RAM cannot look like a valid descriptor to the device before the driver
-    // writes the real ones.
-    let dma = crate::memory::alloc_zeroed()
-        .expect("no DMA frame for the net server")
-        .physical_address();
     // First, so a refused NIC leaves nothing else behind.
-    let Some(vid) = crate::virtual_io::register(transport, dma, FRAME_BYTES, rid) else {
-        crate::memory::free(page_frames::PageFrame::from_physical_address(dma));
-        return None;
-    };
+    // Borrowed, because moving the grant out of its `Option` puts three copies in the frame.
+    let grant = NetworkGrant::new(transport, pci, block);
+    let grant = grant.as_ref()?;
 
     // The endpoints come out of a region of their own, or the service cannot be ended: `net_stack`
     // blocks in `receive_capability(STACK)` forever, a `Blocked` thread never reaches the `schedule()` that
@@ -236,8 +269,7 @@ fn wire_net_server(
     // and everything made so far goes back.
     if !super::route_interrupt_or_report(intid, interrupt_ep, "net server") {
         crate::memory_region::destroy(ep_region);
-        crate::virtual_io::unregister(vid);
-        crate::memory::free(page_frames::PageFrame::from_physical_address(dma));
+        grant.give_back();
         return None;
     }
     crate::arch::interrupt_controller::enable(intid);
@@ -256,54 +288,15 @@ fn wire_net_server(
     let stack_region = crate::memory_region::create(NET_SERVER_STACK_PAGES)
         .expect("no stack region for net_stack");
 
-    let mut maps = [Mapping {
-        va: 0,
-        phys: 0,
-        flags: Flags::user_data(),
-    }; NET_SERVER_STACK_PAGES as usize + 1];
-    maps[0] = Mapping {
-        va: DMA_VA,
-        phys: dma,
-        flags: Flags::user_data(),
+    let endpoints = NetworkServerEndpoints {
+        report,
+        stack,
+        wake,
+        retransmit,
+        budget,
+        stack_region,
     };
-    for k in 0..NET_SERVER_STACK_PAGES as usize {
-        let phys =
-            crate::memory_region::retype_page(stack_region).expect("no frame for the net stack");
-        maps[k + 1] = Mapping {
-            va: USER_STACK_VA - (k as u64 + 1) * FRAME_BYTES,
-            phys,
-            flags: Flags::user_data(),
-        };
-    }
-
-    let tid = crate::sched::spawn(move || {
-        // The driver's death gives the slot back (§16, amendment of 2026-10-27).
-        crate::virtual_io::bind_to_current_thread(vid);
-        run_with_own_space(
-            image,
-            Spawn {
-                arg0: 0, // net_stack is its own binary; no role selector
-                arg1: dma,
-                arg2: listen_grant, // which ports this stack's clients may listen on, if any
-                grants: &[
-                    rendezvous_capability(report, Rights::WRITE), // slot 0: report the acquired address
-                    interrupt_capability(intid), // slot 1: WAIT / ACKNOWLEDGE the interrupt
-                    virtual_io_capability(vid),  // slot 2: the confined transport
-                    memory_region_capability(budget), // slot 3: the heap's budget
-                    rendezvous_capability(stack, Rights::READ), // slot 4: serve clients' requests
-                    notification_capability(wake, INTERFACE_RIGHTS), // slot 5: bound; arm it, poll it
-                    timer_capability(retransmit, Rights::WRITE), // slot 6: smoltcp's next deadline
-                    // slot 7: what each socket is minted from (§255 (each socket is its own
-                    // capability)); slot 8, its own address space, `run_with_own_space` adds.
-                    rendezvous_capability(stack, Rights::WRITE.union(Rights::GRANT)),
-                ],
-                maps: &maps,
-                windows: &[],
-            },
-            socket_contract::stack_slots::OWN_ADDRESS_SPACE_SLOT,
-        )
-    })
-    .expect("could not spawn the net server");
+    let tid = spawn_net_server(image, grant, intid, endpoints);
     // And the line, owned by the spawner (milestone 1065 step 1).
     super::own_interrupt_line_or_report(intid, interrupt_ep, tid, "net server");
     // Bound after the spawn: a signal that lands before the bind is counted in the word, and the
@@ -316,6 +309,232 @@ fn wire_net_server(
     held.add_region_after_death(budget);
     held.add_region_after_death(stack_region);
     Some((report, stack, held))
+}
+
+/// What [`wire_net_server`] made for the server's slots.
+///
+/// Name: provisional, minted 2026-12-03 (UTC) by milestone/1202-device-hand-off.
+#[derive(Clone, Copy)]
+struct NetworkServerEndpoints {
+    report: RendezvousId,
+    stack: RendezvousId,
+    wake: crate::sched::NotificationId,
+    retransmit: crate::sched::TimerId,
+    budget: u64,
+    stack_region: u64,
+}
+
+/// Spawn the net server on `grant`. A function of its own so the maps it lays out never share a
+/// frame with the grant they are copied from (script/stack-frame-check).
+///
+/// Name: provisional, minted 2026-12-03 (UTC) by milestone/1202-device-hand-off.
+fn spawn_net_server(
+    image: &'static [u8],
+    grant: &NetworkGrant,
+    intid: u32,
+    endpoints: NetworkServerEndpoints,
+) -> crate::thread::ThreadId {
+    use crate::capability_object::memory_region_capability;
+
+    let NetworkServerEndpoints {
+        report,
+        stack,
+        wake,
+        retransmit,
+        budget,
+        stack_region,
+    } = endpoints;
+    let mut maps = [Mapping {
+        va: 0,
+        phys: 0,
+        flags: Flags::user_data(),
+    }; NETWORK_SERVER_MAPS];
+    let granted = grant.maps();
+    maps[..granted.len()].copy_from_slice(granted);
+    for k in 0..NET_SERVER_STACK_PAGES as usize {
+        let phys =
+            crate::memory_region::retype_page(stack_region).expect("no frame for the net stack");
+        maps[granted.len() + k] = Mapping {
+            va: USER_STACK_VA - (k as u64 + 1) * FRAME_BYTES,
+            phys,
+            flags: Flags::user_data(),
+        };
+    }
+    let map_count = granted.len() + NET_SERVER_STACK_PAGES as usize;
+    // The closure carries copies, not the grant, whose direct form outgrows a spawn closure.
+    let (words, vid) = (grant.words(), grant.mediated());
+    let mut windows = [startup_page_contract::Window {
+        kind: startup_page_contract::WindowKind(0),
+        virtual_address: 0,
+        pages: 1,
+    }; 3];
+    let window_count = grant.windows().len();
+    windows[..window_count].copy_from_slice(grant.windows());
+
+    crate::sched::spawn(move || {
+        // The driver's death gives a mediated slot back (§16, amendment of 2026-10-27).
+        if let Some(vid) = vid {
+            crate::virtual_io::bind_to_current_thread(vid);
+        }
+        // Slot 2 on a direct grant is a stand-in that keeps the server's slots where its contract
+        // puts them.
+        let transport = vid.map_or(rendezvous_capability(report, Rights::WRITE), |vid| {
+            virtual_io_capability(vid)
+        });
+        run_with_own_space(
+            image,
+            Spawn {
+                arg0: words[0],
+                arg1: words[1],
+                arg2: words[2],
+                grants: &[
+                    rendezvous_capability(report, Rights::WRITE), // slot 0: report the acquired address
+                    interrupt_capability(intid), // slot 1: WAIT / ACKNOWLEDGE the interrupt
+                    transport,                   // slot 2: the confined transport
+                    memory_region_capability(budget), // slot 3: the heap's budget
+                    rendezvous_capability(stack, Rights::READ), // slot 4: serve clients' requests
+                    notification_capability(wake, INTERFACE_RIGHTS), // slot 5: bound; arm it, poll it
+                    timer_capability(retransmit, Rights::WRITE), // slot 6: smoltcp's next deadline
+                    // slot 7: what each socket is minted from (§255 (each socket is its own
+                    // capability)); slot 8, its own address space, `run_with_own_space` adds.
+                    rendezvous_capability(stack, Rights::WRITE.union(Rights::GRANT)),
+                ],
+                maps: &maps[..map_count],
+                windows: &windows[..window_count],
+            },
+            socket_contract::stack_slots::OWN_ADDRESS_SPACE_SLOT,
+        )
+    })
+    .expect("could not spawn the net server")
+}
+
+/// Which grant the PCIe NIC's last driver or server was given: 0 before any, 1 mediated, 2 direct.
+static PCI_NETWORK_GRANT: core::sync::atomic::AtomicU8 = core::sync::atomic::AtomicU8::new(0);
+
+/// **Whether the PCIe NIC's last driver or server was granted direct**, or `None` before any
+/// started. The network tests ask it to hold a confining runner to the default (milestone 1202).
+///
+/// Name: provisional, minted 2026-12-02 (UTC) by milestone/1202-shared-direct-transport.
+pub fn pci_network_was_granted_direct() -> Option<bool> {
+    match PCI_NETWORK_GRANT.load(core::sync::atomic::Ordering::Relaxed) {
+        0 => None,
+        grant => Some(grant == 2),
+    }
+}
+
+/// The most pages a net server is mapped beyond its image: a direct grant's, then its stack's.
+const NETWORK_SERVER_MAPS: usize = driver_process_contract::virtual_io::MAXIMUM_REGISTER_PAGES
+    + 1 // its one DMA page
+    + 1 // the device handoff record
+    + NET_SERVER_STACK_PAGES as usize;
+
+/// **How the net server reaches its NIC**: through a `VirtualIo` capability the kernel mediates,
+/// or, on a PCIe function the IOMMU confines, a direct grant (milestone 1202) whose device handoff
+/// record carries the port grant.
+///
+/// Name: provisional, minted 2026-12-02 (UTC) by milestone/1202-shared-direct-transport.
+// `Direct` is several hundred bytes (its register and region mappings) and `Mediated` is 48. Boxing
+// it would buy nothing: one lives on the starter's stack for the length of one spawn, and the
+// spawn closure copies out only the words, windows and maps it needs.
+#[allow(clippy::large_enum_variant)]
+enum NetworkGrant {
+    /// The registered transport and its one DMA page.
+    Mediated {
+        vid: u64,
+        dma: u64,
+        maps: [Mapping; 1],
+        listen_grant: u64,
+    },
+    /// The carved grant.
+    Direct(super::virtual_io_grant::Direct),
+}
+
+impl NetworkGrant {
+    /// Grant `transport` direct when `pci` names a function [`super::virtual_io_grant::choose`]
+    /// grants direct, mediated otherwise. `None` when the IOMMU refuses the function or no frame is
+    /// free.
+    fn new(
+        transport: crate::virtual_io::Transport,
+        pci: Option<&crate::pci::PciVirtualIoDevice>,
+        block: NetworkServerBlock,
+    ) -> Option<NetworkGrant> {
+        if pci.is_some() {
+            PCI_NETWORK_GRANT.store(1, core::sync::atomic::Ordering::Relaxed);
+        }
+        if let Some(d) = pci
+            && let Ok(window) = super::virtual_io_grant::choose(d)
+        {
+            PCI_NETWORK_GRANT.store(2, core::sync::atomic::Ordering::Relaxed);
+            let role = NetworkServerRole::Serve(block);
+            return super::virtual_io_grant::carve(d, &window, role, 1).map(NetworkGrant::Direct);
+        }
+        // Zeroed so stale RAM cannot look like a valid descriptor to the device before the driver
+        // writes the real ones.
+        let dma = crate::memory::alloc_zeroed()
+            .expect("no DMA frame for the net server")
+            .physical_address();
+        let Some(vid) =
+            crate::virtual_io::register(transport, dma, FRAME_BYTES, pci.map(|d| d.rid))
+        else {
+            crate::memory::free(page_frames::PageFrame::from_physical_address(dma));
+            return None;
+        };
+        let maps = [Mapping {
+            va: DMA_VA,
+            phys: dma,
+            flags: Flags::user_data(),
+        }];
+        Some(NetworkGrant::Mediated {
+            vid,
+            dma,
+            maps,
+            listen_grant: block.ports.word(),
+        })
+    }
+
+    /// Undo [`Self::new`] for a server that never starts. A carved region stays the function's, as
+    /// it does across grants.
+    fn give_back(&self) {
+        if let NetworkGrant::Mediated { vid, dma, .. } = self {
+            crate::virtual_io::unregister(*vid);
+            crate::memory::free(page_frames::PageFrame::from_physical_address(*dma));
+        }
+    }
+
+    /// The registered transport's id on a mediated grant.
+    fn mediated(&self) -> Option<u64> {
+        match self {
+            NetworkGrant::Mediated { vid, .. } => Some(*vid),
+            NetworkGrant::Direct(_) => None,
+        }
+    }
+
+    /// The three spawn words: no role selector (`net_stack` is its own binary), the DMA page and
+    /// the port grant on a mediated grant; the packed handoff on a direct one.
+    fn words(&self) -> [u64; 3] {
+        match self {
+            NetworkGrant::Mediated {
+                dma, listen_grant, ..
+            } => [0, *dma, *listen_grant],
+            NetworkGrant::Direct(direct) => direct.words,
+        }
+    }
+
+    /// The grant's pages: the DMA page, or the direct grant's register, DMA and record pages.
+    fn maps(&self) -> &[Mapping] {
+        match self {
+            NetworkGrant::Mediated { maps, .. } => maps,
+            NetworkGrant::Direct(direct) => direct.maps(),
+        }
+    }
+
+    /// The startup page's windows: none on a mediated grant.
+    fn windows(&self) -> &[startup_page_contract::Window] {
+        match self {
+            NetworkGrant::Mediated { .. } => &[],
+            NetworkGrant::Direct(direct) => &direct.windows,
+        }
+    }
 }
 
 /// The client's budget, in pages: it mints one shared frame and pays for that frame's own page
@@ -336,17 +555,17 @@ const NET_CLIENT_BLOB_PAGES: u64 = 1;
 /// binary keeps the initial ramdisk under its 15-file directory limit.
 ///
 /// They share a `Stack` endpoint, the server holding `READ` and the client `WRITE`. `pci` picks the
-/// transport. `listen_grant` is the port range a `LISTEN` may bind
-/// (`socket_contract::listen_grant`), or [`socket_contract::NO_PORT_GRANT`]; the spawner decides
+/// transport. `block` holds the port range a `LISTEN` may bind
+/// ([`network_server_block`]), or is [`NO_PORTS`]; the spawner decides
 /// it, not the client. Returns the client's report endpoint and what ends the service, or `None` if
 /// no NIC is attached. See nifeos/record:notes/net.md.
 pub fn start_net_stack(
     image: &'static [u8],
     cli_arg: u64,
     pci: bool,
-    listen_grant: u64,
+    block: NetworkServerBlock,
 ) -> Option<(RendezvousId, Holding)> {
-    start_net_stack_with(image, cli_arg, 0, None, pci, listen_grant)
+    start_net_stack_with(image, cli_arg, 0, None, pci, block)
 }
 
 /// Where a stack client finds a read-only blob its spawner handed it, when there is one. Must match
@@ -367,14 +586,7 @@ pub fn start_package_fetch(
     arg1: u64,
     catalogue: &'static [u8],
 ) -> Option<(RendezvousId, Holding)> {
-    start_net_stack_with(
-        image,
-        cli_arg,
-        arg1,
-        Some(catalogue),
-        false,
-        socket_contract::NO_PORT_GRANT,
-    )
+    start_net_stack_with(image, cli_arg, arg1, Some(catalogue), false, NO_PORTS)
 }
 
 fn start_net_stack_with(
@@ -383,24 +595,14 @@ fn start_net_stack_with(
     cli_arg1: u64,
     blob: Option<&'static [u8]>,
     pci: bool,
-    listen_grant: u64,
+    block: NetworkServerBlock,
 ) -> Option<(RendezvousId, Holding)> {
-    let (transport, intid, rid) = if pci {
-        let d = crate::pci::find_net_device()?;
-        (crate::virtual_io::Transport::pci(&d), d.intid, Some(d.rid))
+    let wired = if pci {
+        wire_net_server_pci(image, block)
     } else {
-        let dev = crate::virtual_io::find_net_device()?;
-        (
-            crate::virtual_io::Transport::Mmio {
-                mmio_phys: dev.mmio_phys,
-            },
-            dev.intid,
-            None,
-        )
+        wire_net_server_mmio(image, block)
     };
-
-    let (net_stack_report, stack, mut held) =
-        wire_net_server(image, transport, intid, rid, listen_grant)?;
+    let (net_stack_report, stack, mut held) = wired?;
     let cli_report = spawn_stack_client(image, cli_arg, cli_arg1, blob, stack, &mut held);
 
     // net_stack reports its DHCP lease with a blocking `send`; until it is received, net_stack
@@ -519,7 +721,7 @@ const STD_NET_STACK_PAGES: u64 = 32;
 ///
 /// The client gets the std slots (heap untyped at 0, stdout at 1) plus the `Stack` endpoint's
 /// `WRITE` at 2 and a budget for per-socket shared frames at 3; without 2 and 3 the same binary runs
-/// its offline transcript. `listen_grant` decides whether `std::net::TcpListener::bind` may succeed:
+/// its offline transcript. `block` decides whether `std::net::TcpListener::bind` may succeed:
 /// `socket_contract::NO_PORT_GRANT` answers `PermissionDenied` for every port.
 ///
 /// Returns the program's stdout endpoint, its thread (so a test can tell a dead program from a busy
@@ -528,14 +730,9 @@ const STD_NET_STACK_PAGES: u64 = 32;
 pub fn start_net_std(
     net_stack_image: &'static [u8],
     std_image: &'static [u8],
-    listen_grant: u64,
+    block: NetworkServerBlock,
 ) -> Option<(RendezvousId, crate::thread::ThreadId, Holding)> {
-    let dev = crate::virtual_io::find_net_device()?;
-    let transport = crate::virtual_io::Transport::Mmio {
-        mmio_phys: dev.mmio_phys,
-    };
-    let (net_stack_report, stack, mut held) =
-        wire_net_server(net_stack_image, transport, dev.intid, None, listen_grant)?;
+    let (net_stack_report, stack, mut held) = wire_net_server_mmio(net_stack_image, block)?;
     let (report, tid) = spawn_std_net_client(std_image, stack, &mut held);
 
     // net_stack's DHCP report is a blocking `send`; until it is received, it cannot serve.
@@ -626,7 +823,7 @@ static PCI_DISK_GRANT: core::sync::atomic::AtomicU8 = core::sync::atomic::Atomic
 
 /// Start a driver role against the enumerated PCIe disk, with the grant the default gives it
 /// (`virtual_io_grant::choose`): direct where the IOMMU confines the function, mediated otherwise.
-fn start_role_pci(image: &'static [u8], role: u64) -> Option<RendezvousId> {
+fn start_role_pci(image: &'static [u8], role: BlockDriverRole) -> Option<RendezvousId> {
     let d = crate::pci::find_block_device()?;
     let (grant, report) = match super::virtual_io_grant::choose(&d) {
         Ok(window) => (2, wire_direct(image, &d, &window, role)?),
@@ -652,13 +849,13 @@ pub fn pci_disk_was_granted_direct() -> Option<bool> {
 fn wire_mediated_pci(
     image: &'static [u8],
     d: &crate::pci::PciVirtualIoDevice,
-    role: u64,
+    role: BlockDriverRole,
 ) -> Option<RendezvousId> {
     wire(
         image,
         crate::virtual_io::Transport::pci(d),
         d.intid,
-        role,
+        u64::from(role.number()),
         Some(d.rid), // the PCIe requester id, the IOMMU keys its tables on it
     )
     .map(|(report, _)| report)
@@ -672,9 +869,9 @@ fn wire_direct(
     image: &'static [u8],
     d: &crate::pci::PciVirtualIoDevice,
     window: &driver_process_contract::virtual_io::RegisterWindow,
-    role: u64,
+    role: BlockDriverRole,
 ) -> Option<RendezvousId> {
-    let direct = super::virtual_io_grant::carve(d, window, role as u16, 1)?;
+    let direct = super::virtual_io_grant::carve(d, window, role, 1)?;
     let interrupt_ep = crate::sched::create_rendezvous();
     // A line that already has a driver is refused (milestone 1065 step 1). The carved region stays
     // the function's, as it does across grants.
@@ -755,11 +952,6 @@ pub fn start_attacker(image: &'static [u8]) -> Option<RendezvousId> {
     Some(report)
 }
 
-/// The direct escape roles, `run_attack_direct` in `components/src/block_driver_roles.rs`: the
-/// honest handshake, then the one that declines `VIRTIO_F_ACCESS_PLATFORM`.
-const ROLE_VIRTUAL_IO_ATTACK_DIRECT: u64 = 14;
-const ROLE_VIRTUAL_IO_ATTACK_DIRECT_DECLINING: u64 = 15;
-
 /// **Spawn a driver that tries to escape a direct grant** of the PCIe disk: it rings a descriptor
 /// aimed just below its DMA region, which no kernel walks first, so the IOMMU is all that stands
 /// in the way. With `declining`, it first declines `VIRTIO_F_ACCESS_PLATFORM`. Returns the report
@@ -781,21 +973,12 @@ pub fn start_attacker_direct(
     crate::virtual_io::quiesce_block_devices_except(d.rid);
     while crate::iommu::take_fault().is_some() {}
     let role = if declining {
-        ROLE_VIRTUAL_IO_ATTACK_DIRECT_DECLINING
+        BlockDriverRole::AttackDeclining
     } else {
-        ROLE_VIRTUAL_IO_ATTACK_DIRECT
+        BlockDriverRole::Attack
     };
     Some((wire_direct(image, &d, &window, role)?, d.rid, d.intid))
 }
-
-/// The message window role, `run_aim_message_window_direct` in
-/// `components/src/block_driver_roles.rs`.
-#[cfg(target_arch = "x86_64")]
-const ROLE_VIRTUAL_IO_AIM_MESSAGE_WINDOW_DIRECT: u64 = 17;
-
-/// The message window role's control: the same reads, with no message written.
-#[cfg(target_arch = "x86_64")]
-const ROLE_VIRTUAL_IO_AIM_MESSAGE_WINDOW_CONTROL_DIRECT: u64 = 18;
 
 /// **Spawn a direct driver that aims the PCIe disk's DMA at the interrupt message window**, one
 /// remappable-format message for every remapping handle (milestone 1068 (the kernel turns
@@ -822,19 +1005,15 @@ pub fn start_message_window_attacker_direct(
             &d,
             &window,
             if aimed_at_window {
-                ROLE_VIRTUAL_IO_AIM_MESSAGE_WINDOW_DIRECT
+                BlockDriverRole::AimMessageWindow
             } else {
-                ROLE_VIRTUAL_IO_AIM_MESSAGE_WINDOW_CONTROL_DIRECT
+                BlockDriverRole::AimMessageWindowControl
             },
         )?,
         d.rid,
         d.intid,
     ))
 }
-
-/// The doorbell bench role, `run_doorbell_bench` in `components/src/block_driver_roles.rs`.
-#[cfg(feature = "virtual_io_doorbell")]
-const ROLE_VIRTUAL_IO_DOORBELL_BENCH: u64 = 16;
 
 /// **Start the doorbell bench on the PCIe disk**, granted direct when `direct` is set and mediated
 /// otherwise, whatever the default would choose. `None` when there is no PCIe disk, when a direct
@@ -848,9 +1027,9 @@ pub fn start_doorbell_bench(image: &'static [u8], direct: bool) -> Option<(Rende
     let d = crate::pci::find_block_device()?;
     let report = if direct {
         let window = super::virtual_io_grant::choose(&d).ok()?;
-        wire_direct(image, &d, &window, ROLE_VIRTUAL_IO_DOORBELL_BENCH)
+        wire_direct(image, &d, &window, BlockDriverRole::DoorbellBench)
     } else {
-        wire_mediated_pci(image, &d, ROLE_VIRTUAL_IO_DOORBELL_BENCH)
+        wire_mediated_pci(image, &d, BlockDriverRole::DoorbellBench)
     }?;
     Some((report, d.intid))
 }

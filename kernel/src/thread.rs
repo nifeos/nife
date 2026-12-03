@@ -467,15 +467,18 @@ pub struct Thread {
     /// **The process this thread joined**, or `None` for a thread that is a process of its own
     /// (milestone 812 (`std::thread::spawn` runs real threads in one address space), §269 (how
     /// threads share a process) forks 3 and 5). Set once, at a `CONFIGURE` given a process
-    /// capability, and cleared only if the process's page is reclaimed before this embryo starts.
+    /// capability, and cleared when the thread leaves the process (`sched::process::leave`): as it
+    /// is reaped, or when the process's page is reclaimed while this is an embryo or an unreaped
+    /// corpse.
     /// *(Field name provisional.)*
     pub(crate) process: Option<crate::sched::ProcessId>, // [T]
 
     /// **Where this thread's capabilities are**: its own table, in its own TCB page, or its
     /// process's, in the process's page (milestone 812). Written by `initialize_capability_table`
-    /// and by the join, both under `IPC_TABLES`, and read only through [`capability_table_of`]
-    /// under the same lock or by the core this thread runs on. A process page is never reclaimed
-    /// while a member points here (`sched::process`), so the pointer cannot outlive what it names.
+    /// and by the join, and set back to its own by leaving (`sched::process::leave`), all under
+    /// `IPC_TABLES`, and read only through [`capability_table_of`] under the same lock or by the
+    /// core this thread runs on. A process page is never reclaimed while it counts a member, and
+    /// only a member names its table, so the pointer cannot outlive what it names.
     /// *(Field name provisional.)*
     pub(crate) capability_table: *const CapabilityTableLock, // [T]
 

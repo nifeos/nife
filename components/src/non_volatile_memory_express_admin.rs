@@ -38,7 +38,7 @@ use driver_process_contract::non_volatile_memory_express::{
     ADMINISTRATION_SUBMISSION_QUEUE_PAGE, ADMINISTRATION_WINDOW_PAGES, AdministrationReport,
     BringUpError, Handoff, IDENTIFY_PAGE, IO_COMPLETION_QUEUE_PAGE, IO_SUBMISSION_QUEUE_PAGE,
     MAXIMUM_DOORBELL_STRIDE, QUEUE_PAIR, REGISTER_KIND, REGISTER_PAGES, RETIRE,
-    administration_slots, record_newest_completed, take_completion,
+    administration_slots, newest_command_status, next_command_identifier, take_completion,
 };
 use non_volatile_memory_express::{
     Capabilities, Command, CommandId, Completion, CompletionQueue, Doorbell, IdentifyError,
@@ -86,8 +86,8 @@ static ADMIN_QUEUES: StartupWindow = unsafe {
 /// table, which ends at byte 384.
 const IDENTIFY_BYTES: usize = 384;
 
-/// The admin plane's state: the run's physical base, the stride from `CAP`, the two admin ring
-/// cursors and a command id.
+/// The admin plane's state: the run's physical base, the controller's `CAP`, the two admin ring
+/// cursors, a command id and which half of the I/O pair exists.
 struct Controller {
     /// The DMA run's **physical** base, which queue creation and IDENTIFY name.
     dma: u64,
@@ -96,8 +96,8 @@ struct Controller {
     admin_sq: SubmissionQueue,
     admin_cq: CompletionQueue,
     /// Echoed back in completions and checked there; monotonic and wrapping, so a stale
-    /// completion cannot impersonate a fresh one within 65536 commands.
-    cid: u16,
+    /// completion cannot impersonate a fresh one within 65535 commands.
+    cid: CommandId,
     /// Which half of the I/O pair the controller holds, so [`Controller::renew_queue_pair`]
     /// deletes only what exists, even after a renewal that failed halfway.
     has_submission_queue: bool,
@@ -133,8 +133,8 @@ impl Controller {
     }
 
     fn next_cid(&mut self) -> CommandId {
-        self.cid = self.cid.wrapping_add(1);
-        CommandId::new(self.cid)
+        self.cid = next_command_identifier(self.cid);
+        self.cid
     }
 
     /// Wait for `CSTS.RDY` to become `want`, bounded. `CFS` short-circuits: a controller that has
@@ -207,17 +207,13 @@ impl Controller {
             self.capabilities.doorbell(0, Doorbell::CompletionHead),
             new_head as u32,
         );
-        // A completion for another command, or a head the controller cannot have reached, is a
-        // protocol violation: refuse the controller rather than misattribute a completion.
-        if c.command_id != expect_cid
-            || record_newest_completed(&mut self.admin_sq, c.submission_queue_head).is_err()
-        {
-            return Err(BringUpError::CompletionTimeout);
+        // A completion that is not this command's is a protocol violation: refuse the controller
+        // rather than misattribute a completion. The admin queue is queue 0.
+        match newest_command_status(&mut self.admin_sq, &c, expect_cid, 0) {
+            Some(0) => Ok(()),
+            Some(status) => Err(BringUpError::Command(status)),
+            None => Err(BringUpError::CompletionTimeout),
         }
-        if c.status != 0 {
-            return Err(BringUpError::Command(c.status));
-        }
-        Ok(())
     }
 
     /// **Bring the controller from reset to ready**: check `CAP`, reset, the admin queues, enable,
@@ -375,7 +371,7 @@ pub(crate) fn run(dma: u64) -> ! {
         capabilities: Capabilities::new(0),
         admin_sq: SubmissionQueue::new(ENTRIES),
         admin_cq: CompletionQueue::new(ENTRIES),
-        cid: 0,
+        cid: CommandId::new(0),
         has_submission_queue: false,
         has_completion_queue: false,
     };

@@ -10,8 +10,9 @@
 //!
 //! Name: provisional, minted 2026-11-29 (UTC) by lane/811-progenitor-clock.
 
-use clock_contract::real_time_clock;
-use driver_process_contract::clock::{PAGE_VIRTUAL_ADDRESS, REGISTERS_VIRTUAL_ADDRESS};
+use driver_process_contract::clock::{
+    PAGE_VIRTUAL_ADDRESS, REGISTERS_VIRTUAL_ADDRESS, real_time_clock,
+};
 use process_builder::supervision_tree::Program as Supervised;
 use supervision_contract::tree_plan::{Grant, Map, SUPERVISED_MAXIMUM};
 
