@@ -373,7 +373,7 @@ pub(crate) fn alloc_msi_vector(
     let files = crate::memory::advanced_interrupt_architecture()?.interrupt_files;
     let band = highest_wired_source() + 1..last_identity() + 1;
     let mut grants = MSI_GRANTS.lock();
-    let identity = match choose_identity(&*grants, band, requester_id, |identity| {
+    let identity = match choose_identity(&*grants, band, requester_id, &|identity| {
         crate::sched::interrupt_route(identity).is_some()
     })? {
         Choice::Held(identity) => {
@@ -421,20 +421,22 @@ enum Choice {
     OwnerGone(u32),
 }
 
+/// Whether an identity has a route now, as [`choose_identity`] asks it.
+///
+/// Name: provisional, minted 2026-12-03 (UTC) by milestone/1065-aia-bugs.
+type IsRouted = dyn Fn(u32) -> bool;
+
 /// **The identity in `band` that `requester_id` is handed**: its own, else the first free one, else
 /// the first whose driver has gone, so a function that restarts keeps its vector for as long as
 /// there is another to take. `None` when every one has a driver or waits for its first.
 ///
 /// Name: provisional, minted 2026-12-03 (UTC) by milestone/1065-aia-bugs.
-fn choose_identity<IsRouted>(
+fn choose_identity(
     grants: &[Option<MsiGrant>],
     band: core::ops::Range<u32>,
     requester_id: u32,
-    is_routed: IsRouted,
-) -> Option<Choice>
-where
-    IsRouted: Fn(u32) -> bool,
-{
+    is_routed: &IsRouted,
+) -> Option<Choice> {
     let grant = |identity: &u32| grants.get(*identity as usize).copied().flatten();
     if let Some(held) = band
         .clone()
@@ -750,7 +752,7 @@ mod tests {
             grant(5, true),
             None, // outside the band
         ];
-        let choose = |grants: &[_], requester| choose_identity(grants, 1..6, requester, is_routed);
+        let choose = |grants: &[_], requester| choose_identity(grants, 1..6, requester, &is_routed);
         for identity in [1, 2, 4, 5] {
             assert_eq!(
                 choose(&grants, identity),

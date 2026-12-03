@@ -14,8 +14,8 @@
 //!
 //! # BUGS
 //!
-//! - Every source armed is level high, as QEMU `virt` and SpacemiT's K3 wire all of theirs. One the
-//!   device tree wires otherwise is refused (`arch::riscv64::interrupt_controller::confirm_route`);
+//! - Every source armed is level high, as QEMU `virt` and the K3 wire all of theirs. One the device
+//!   tree wires otherwise is refused (`arch::riscv64::interrupt_controller::confirm_route`);
 //!   OpenBSD's `aplic_intr_establish` programs its mode.
 //!
 //! Name: provisional, minted 2026-12-02 (UTC) by milestone/1065-riscv64-aia. `aplic` is the
