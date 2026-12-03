@@ -1111,11 +1111,11 @@ mod tests {
             for i in 0..total {
                 if order >> i & 1 == 1 {
                     c.kernel_chunk(Sender::SystemLog, g.next().unwrap(), |b| {
-                        t.extend_from_slice(b)
+                        t.extend_from_slice(b);
                     });
                 } else {
                     c.kernel_chunk(Sender::Progenitor, s.next().unwrap(), |b| {
-                        t.extend_from_slice(b)
+                        t.extend_from_slice(b);
                     });
                 }
             }
@@ -1240,7 +1240,7 @@ mod tests {
         let mut c = console::Inserter::new();
         let mut t: Vec<u8> = Vec::new();
         c.kernel_chunk(Sender::SystemLog, b"bare\nwindows\r\n", |b| {
-            t.extend_from_slice(b)
+            t.extend_from_slice(b);
         });
         assert_eq!(t, b"bare\r\nwindows\r\n");
         t.clear();
