@@ -259,8 +259,8 @@ fn whole_gauges_and_a_line_still_arriving_are_not_failures() {
 fn a_splice_before_the_shells_banner_fails_only_when_it_reads_an_alarm() {
     // The kernel may write the UART itself there while the console writes it, byte by byte.
     let plain = "nife: handing the system to the userspace progenitor.\n\
-                 \x20 capability slxots: 3 of 64 at peak\n\
-                 \x20 progenitor stack: 1 of 2 byxtes at peak, 1 spare\n";
+                 \x20 capability slo-ts: 3 of 64 at peak\n\
+                 \x20 progenitor stack: 1 of 2 byte-s at peak, 1 spare\n";
     let banner = &**crate::install::SHELL_BANNER;
     let before = format!("{plain}{banner}\n$ ");
     assert_eq!(gauge_failures(&before), Vec::<String>::new());
@@ -268,7 +268,7 @@ fn a_splice_before_the_shells_banner_fails_only_when_it_reads_an_alarm() {
     let after = format!("{banner}\n{plain}$ ");
     assert_eq!(gauge_failures(&after).len(), 1);
     let alarm = format!(
-        "  capability slots: 45 of 64 at peak, ABxOVE the 44 recorded in \
+        "  capability slots: 45 of 64 at peak, ABO-VE the 44 recorded in \
          kernel/src/capability_object.rs\n{banner}\n$ "
     );
     assert_eq!(gauge_failures(&alarm).len(), 1);
