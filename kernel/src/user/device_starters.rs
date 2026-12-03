@@ -25,6 +25,11 @@ use super::*;
     allow(dead_code)
 )]
 pub(super) fn boot_usb_keyboard() -> Option<usb_keyboard_service::Wiring> {
+    #[cfg(feature = "usb_host_probe")]
+    if let Some(image) = program("usb_host_prober") {
+        crate::usb_host_probe::run(image);
+        return None;
+    }
     let image = program("usb_keyboard_driver")?;
     match usb_keyboard_service::start(image) {
         Ok(w) => {

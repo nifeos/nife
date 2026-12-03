@@ -93,6 +93,8 @@ mod extensible_host_controller_interface;
 // for xenon's `0 of 26 ports in use`. See kernel/src/xhci_port_probe.rs.
 mod revoke;
 mod sched;
+#[cfg(feature = "usb_host_probe")]
+mod usb_host_probe;
 #[cfg(feature = "xhci_port_probe")]
 mod xhci_port_probe;
 // **A screen on the two architectures whose firmware never lights one**, milestone 243 (a machine

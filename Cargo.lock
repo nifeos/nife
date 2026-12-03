@@ -558,6 +558,7 @@ dependencies = [
  "capability_manifest_note",
  "capability_plan",
  "capability_witness_contract",
+ "components",
  "compositor",
  "confined_system_call_fuzzer_contract",
  "coremark",
@@ -566,7 +567,9 @@ dependencies = [
  "current_cpu_contract",
  "domain_name_resolution_contract",
  "domain_name_resolution_fixture",
+ "driver_process_contract",
  "entropy_contract",
+ "extensible_host_controller_interface",
  "file_system_contract",
  "file_system_fixture",
  "grant_contract",
@@ -595,6 +598,7 @@ dependencies = [
  "terminal_contract",
  "timetable",
  "timetable_store",
+ "universal_serial_bus_host",
  "user_mode_runtime",
 ]
 

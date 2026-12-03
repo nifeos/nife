@@ -25,6 +25,7 @@ pub mod block_driver_roles;
 mod virtual_io_specification;
 
 pub mod usb_control_transfer;
+pub mod usb_host_probe;
 pub mod virtual_io_direct_transport;
 pub mod virtual_io_net_registers;
 
