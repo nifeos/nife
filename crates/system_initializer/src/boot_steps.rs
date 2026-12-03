@@ -842,17 +842,14 @@ pub(super) fn refuse_unvouched(
     ];
     if unvouched.iter().any(|n| !n.is_empty()) {
         // The shell's output page, mapped here so the refusal can be read.
-        if map_page_frame(term.out, PROGENITOR_SHELL_OUTPUT_VIRTUAL_ADDRESS, true, ut) {
+        if let Some(window) = OutputWindow::map(term, ut) {
             let mut buf = [0u8; SENTENCE];
-            announce(
-                term.ep,
-                sentence(
-                    &mut buf,
-                    b"progenitor: cannot vouch for",
-                    &unvouched,
-                    b"; halting rather than building an unmeasured system\n",
-                ),
-            );
+            window.announce(sentence(
+                &mut buf,
+                b"progenitor: cannot vouch for",
+                &unvouched,
+                b"; halting rather than building an unmeasured system\n",
+            ));
         }
         fail()
     }
@@ -1512,8 +1509,12 @@ fn place_login_capabilities(w: &Wiring, login_tcb: u64, run_unvouched: &mut Opti
 /// - The prompt holds it with no login, which §221's 2026-10-06 amendment rules out (milestone
 ///   806).
 #[inline(never)]
-pub(super) fn give_away_budget(w: &Wiring, shell_tcb: u64, run_unvouched: Option<u64>) -> Kept {
-    let (ut, term_ep) = (w.ut, w.term.ep);
+pub(super) fn give_away_budget(
+    w: &Wiring,
+    shell_tcb: u64,
+    run_unvouched: Option<u64>,
+) -> (Kept, OutputWindow) {
+    let ut = w.ut;
     let run_unvouched = run_unvouched.unwrap_or_else(|| {
         must(retype_into_kernel_object_from(
             ut,
@@ -1534,32 +1535,25 @@ pub(super) fn give_away_budget(w: &Wiring, shell_tcb: u64, run_unvouched: Option
     let images_ut = must(memory_region_split(ut, IMAGE_POOL_PAGES));
     // Given up with `UNMAP` before the shell starts: `PageFrame::REVOKE` would take it from the
     // shell too.
-    if !map_page_frame(
-        w.term.out,
-        PROGENITOR_SHELL_OUTPUT_VIRTUAL_ADDRESS,
-        true,
-        ut,
-    ) {
+    let Some(window) = OutputWindow::map(w.term, ut) else {
         fail()
-    }
+    };
     capability_delete(ut);
 
     // `NoSuchSlot` (-1), not `NotPermitted` (-3): gone, not narrowed. `script/swish-check` reads
     // the sentence.
     let frame = retype_into_page_frame(ut);
     let object = retype_into_kernel_object(ut, moho_abi::object_type::THREAD_CONTROL_BLOCK);
-    announce(
-        term_ep,
-        if frame == -1 && object == -1 {
-            b"progenitor: construction budget dropped; retype answers NoSuchSlot\n"
-        } else {
-            b"progenitor: construction budget NOT dropped; it can still build\n"
-        },
-    );
-    Kept {
+    window.announce(if frame == -1 && object == -1 {
+        b"progenitor: construction budget dropped; retype answers NoSuchSlot\n"
+    } else {
+        b"progenitor: construction budget NOT dropped; it can still build\n"
+    });
+    let kept = Kept {
         run_unvouched,
         own_ut,
         jobs_ut,
         images_ut,
-    }
+    };
+    (kept, window)
 }

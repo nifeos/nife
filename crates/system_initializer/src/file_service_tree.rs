@@ -146,6 +146,8 @@ pub(super) struct TreeStarted {
     /// Messages that came on the spawn endpoint while this process waited, `(badge, w0, w1)`,
     /// for the spawn loop to take as if they had come later.
     pub(super) early: [Option<(u64, u64, u64)>; EARLY_MAXIMUM],
+    /// What was not started because the table does not vouch for it.
+    pub(super) refusals: Refusals,
 }
 
 impl TreeStarted {
@@ -156,6 +158,7 @@ impl TreeStarted {
             refused: false,
             disk_tree: None,
             early: [None; EARLY_MAXIMUM],
+            refusals: Refusals::default(),
         }
     }
 }
@@ -208,15 +211,14 @@ pub(super) fn start_tree(
     memory: u64,
     (fs, table): (&nifefs::Fs<'static>, &str),
     (spawn_endpoint, disk, clock): (u64, GrantedDisk, GrantedClock),
-    terminal: (u64, u64),
+    console: u64,
 ) -> TreeStarted {
-    let (terminal_endpoint, console) = terminal;
     let mut started = TreeStarted::nothing();
-    let clock = ClockService::plan(g, memory, (fs, table), (clock, terminal_endpoint));
-    let endpoints = (spawn_endpoint, terminal_endpoint);
+    let clock = ClockService::plan(g, memory, (fs, table), (clock, &mut started.refusals));
     let [transport, interrupt, run] = match disk {
         GrantedDisk::Absent => {
-            start_tree_with_clock(memory, (fs, table), endpoints, &[], clock.as_ref());
+            let out = (spawn_endpoint, &mut started.refusals);
+            start_tree_with_clock(memory, (fs, table), out, &[], clock.as_ref());
             return started;
         }
         GrantedDisk::NonVolatileMemoryExpress { tree_pool, disk } => {
@@ -226,7 +228,7 @@ pub(super) fn start_tree(
                 (fs, table),
                 (spawn_endpoint, tree_pool, clock.as_ref()),
                 disk,
-                terminal,
+                (console, started),
             );
         }
         GrantedDisk::VirtualIo(disk) => disk,
@@ -237,12 +239,11 @@ pub(super) fn start_tree(
         vouched_image((fs, table), "redoxfs_server"),
     );
     let (Some(driver), Some(server)) = images else {
-        announce(
-            terminal_endpoint,
-            b"progenitor: no file service (block_driver or redoxfs_server not vouched)\n",
-        );
+        started.refusals.file_service =
+            Some(b"progenitor: no file service (block_driver or redoxfs_server not vouched)\n");
         drop_capabilities(&[transport, interrupt, run]);
-        start_tree_with_clock(memory, (fs, table), endpoints, &[], clock.as_ref());
+        let out = (spawn_endpoint, &mut started.refusals);
+        start_tree_with_clock(memory, (fs, table), out, &[], clock.as_ref());
         return started;
     };
     let rendezvous = || {
@@ -286,7 +287,8 @@ pub(super) fn start_tree(
         &server_passed,
         physical_address,
     );
-    let built = start_tree_with_clock(memory, (fs, table), endpoints, &programs, clock.as_ref());
+    let out = (spawn_endpoint, &mut started.refusals);
+    let built = start_tree_with_clock(memory, (fs, table), out, &programs, clock.as_ref());
     // The tree holds its own copies now; the pool stays, since window slices come from it.
     drop_capabilities(&[block_endpoint, data, transport, interrupt, run]);
     let Some(supervised) = built else {

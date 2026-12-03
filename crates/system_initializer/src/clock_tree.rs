@@ -77,8 +77,8 @@ impl GrantedClock {
 }
 
 /// **The clock service's plan entry and what it is passed**, made from `memory`; `None`, having
-/// said so and deleted the RTC, when the table does not vouch for `clock`, which leaves the page
-/// `UNKNOWN` for the whole boot.
+/// recorded the refusal and deleted the RTC, when the table does not vouch for `clock`, which leaves
+/// the page `UNKNOWN` for the whole boot.
 ///
 /// Name: provisional, minted 2026-11-29 (UTC) by lane/811-progenitor-clock.
 pub(super) struct ClockService {
@@ -93,14 +93,11 @@ impl ClockService {
         g: &Endowed,
         memory: u64,
         (fs, table): (&nifefs::Fs<'static>, &str),
-        (clock, terminal_endpoint): (GrantedClock, u64),
+        (clock, refusals): (GrantedClock, &mut Refusals),
     ) -> Option<Self> {
         use moho_abi::rights::{GRANT, READ, WRITE};
         let Some(image) = vouched_image((fs, table), "clock") else {
-            announce(
-                terminal_endpoint,
-                b"progenitor: no clock service (clock not vouched)\n",
-            );
+            refusals.clock = Some(b"progenitor: no clock service (clock not vouched)\n");
             drop_capabilities(clock.slot.as_slice());
             return None;
         };
@@ -185,7 +182,7 @@ const NO_PROGRAM: Supervised<'static> = Supervised {
 pub(super) fn start_tree_with_clock(
     memory: u64,
     (fs, table): (&nifefs::Fs<'static>, &str),
-    (spawn_endpoint, terminal_endpoint): (u64, u64),
+    (spawn_endpoint, refusals): (u64, &mut Refusals),
     programs: &[Supervised],
     clock: Option<&ClockService>,
 ) -> Option<usize> {
@@ -196,13 +193,7 @@ pub(super) fn start_tree_with_clock(
         all[n] = clock.program();
         n += 1;
     }
-    let built = start_supervision_tree(
-        memory,
-        (fs, table),
-        spawn_endpoint,
-        terminal_endpoint,
-        &all[..n],
-    );
+    let built = start_supervision_tree(memory, (fs, table), spawn_endpoint, refusals, &all[..n]);
     if let Some(clock) = clock {
         clock.drop();
     }
