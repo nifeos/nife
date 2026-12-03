@@ -265,9 +265,16 @@ fn is_whole_line(line: &str, templates: &[&[GaugeSeg]]) -> bool {
 ///
 /// - A gauge spliced through its needle by text that itself ends a line is on two lines, neither
 ///   of which has a needle, and is not found.
+/// - Not every splice is found. A newline spliced in right after a `BELOW` or `ABOVE` sentence's
+///   plain part leaves a whole plain gauge, and the alarm on a line with no needle. So does a plain
+///   gauge's tail that ends a line (`1 of 2 bytes at peak, 1 spare`), spliced in right after the
+///   needle's space or inside the first number. Either one with a second splice on the same line
+///   can be missed too. The guard for two console senders is the test of every interleaving in
+///   `crates/system_log_contract`.
 /// - Past the banner a gauge can still go straight to the UART, as a counted fallback when the log
 ///   service has not read the ring for half a second, or on a panic. If userspace writes at that
 ///   moment the gauge is malformed and the run fails, although no console sender is at fault.
+///   Accepted: run 40640221952 (2026-10-28) had such a fallback.
 /// - Nothing makes the log service attach before the banner; it is only started well before it.
 pub(super) fn gauge_failures(raw: &str) -> Vec<String> {
     let alarms: Vec<_> = GAUGE_TEMPLATES
