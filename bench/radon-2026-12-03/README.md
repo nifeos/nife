@@ -24,12 +24,12 @@ To rebuild, check out that commit, `git apply` the diff, and build the row's com
 Each set uses the same archive, `nife-initial-ramdisk.img`, SHA-256
 `a64eaf8aa3b316f9025b4d00c7a3e186602859350279a397b2b994d85dcb23cb`. P-diag boots with the stock
 network script, SHA-256 `a90daccb89ade8c34468265576f8f5f5207dac3e27c522bcddf0613c55723d6a`. P-pcie and
-D-pcie boot with `pcie-network-boot.cmd` (this directory), SHA-256
+D-pcie boot with the script quoted under [The served script](#the-served-script), SHA-256
 `e9b68ddb290a4f2d70ceea91bda035269cfe414681caf5e50221a22f752be904`.
 
 **The PCIe boots do not use the firmware's device tree.** That tree has two PCIe nodes. Both are
 `status = "disabled"` with the vendor compatible `plda,pci-xpressrich3-axi`, so stock nife leaves the
-port off; boots 1 and 2 print `port One stays off`. `pcie-network-boot.cmd` moves the tree to
+port off; boots 1 and 2 print `port One stays off`. The served script moves the tree to
 RAM and adds one `starfive,jh7110-pcie` node, `/soc/pcie@9c0000000`, with the values of Linux v6.12
 (`adc218676eef`). The vendor's nodes stay as they were.
 
@@ -54,7 +54,7 @@ RAM and adds one `starfive,jh7110-pcie` node, `/soc/pcie@9c0000000`, with the va
 | 5 | D-pcie | cold | link up, `READ-AT-RATE` 171559332 B/s |
 | 6 | D-pcie | cold | link up, `READ-AT-RATE` 171290903 B/s |
 | 7 | D-pcie | cold | link up, `READ-AT-RATE` 169541323 B/s |
-| 8 | P-pcie | cold | link up; 27 pets, to t=126s; no wedge |
+| 8 | P-pcie | cold | link up; 27 pets, the last `petted` line at t=126s (beat 25); no wedge |
 
 ## Watchdog pet
 
@@ -114,3 +114,55 @@ the same bytes each time. What it does not show:
 - any other drive or board, or Port 0. This is one drive, one board and one run of five cold boots.
 
 QEMU models neither the bridge nor this watchdog, so nothing here has a QEMU counterpart.
+
+## The served script
+
+The stock script of milestone 257 (boot radon over the network, so the microSD card stops being the
+tax on every boot), with the `fdt` lines added, verbatim. The SHA-256 above covers the file of 1620
+bytes that U-Boot's `.cmd` source holds.
+
+```
+echo nife: the served boot script is driving this boot, milestone 257
+setenv nife_next none
+if tftpboot ${kernel_addr_r} nife-vf2.img; then
+setenv nife_next archive
+fi
+if test x${nife_next} = xarchive; then
+setenv nife_next none
+if tftpboot 0x90000000 nife-initial-ramdisk.img; then
+setenv nife_archive_size ${filesize}
+setenv nife_next boot
+fi
+fi
+if test x${nife_next} = xboot; then
+echo nife: payload came from net
+setenv bootargs nife.progenitor=sha256:f74faa8146f007a699dea0e8fca0d3d6632168ad31cd4586a888ffaa059a56a1 nife.base=sha256:a84c37e091956552717150462472dfd060e0ccbb61916b68159fc4d609af8e5d
+fdt addr ${fdtcontroladdr}
+if fdt move ${fdtcontroladdr} 0x86000000 0x10000; then
+setenv nife_next unedited
+if fdt mknode /soc pcie@9c0000000; then
+if fdt set /soc/pcie@9c0000000 status disabled; then
+if fdt set /soc/pcie@9c0000000 compatible starfive,jh7110-pcie; then
+if fdt set /soc/pcie@9c0000000 reg "<0x9 0xc0000000 0x0 0x1000000 0x0 0x2c000000 0x0 0x100000>"; then
+if fdt set /soc/pcie@9c0000000 reg-names cfg apb; then
+if fdt set /soc/pcie@9c0000000 linux,pci-domain "<0x1>"; then
+if fdt set /soc/pcie@9c0000000 ranges "<0x82000000 0x0 0x38000000 0x0 0x38000000 0x0 0x8000000 0xc3000000 0x9 0x80000000 0x9 0x80000000 0x0 0x40000000>"; then
+if fdt set /soc/pcie@9c0000000 perst-gpios "<0x0 0x1c 0x1>"; then
+if fdt set /soc/pcie@9c0000000 status okay; then
+setenv nife_next edited
+fi
+fi
+fi
+fi
+fi
+fi
+fi
+fi
+fi
+echo nife: bench tree ${nife_next}
+fdt print /soc/pcie@9c0000000
+booti ${kernel_addr_r} 0x90000000:${nife_archive_size} 0x86000000
+fi
+fi
+echo nife: the network did not deliver the kernel and its archive
+```
