@@ -698,7 +698,6 @@ moho_abi = { version = "0.1.0-pre.1", git = "https://github.com/nifeos/moho_abi"
 # links them through `user_mode_runtime` or `grant_plan`.
 counter_frequency_contract = { version = "0.1.0-pre.2", git = "https://github.com/partsfoundry/counter_frequency_contract", rev = "e3567a3029743d1d2cedd3999e9e58b16a3b98ce" }
 current_cpu_contract = { version = "0.1.0", path = "../crates/current_cpu_contract" }
-program_argument_contract = { version = "0.1.0", git = "https://github.com/partsfoundry/program_argument_contract", rev = "e79a28d9f0279b522cd7573cf79cd699254f4d24" }
 supervision_contract = { version = "0.1.0", path = "../crates/supervision_contract" }
 process_builder = { version = "0.1.0", path = "../crates/process_builder" }
 # The interactive system, built once (milestone 96). Both inits are a table of the slot numbers

@@ -78,13 +78,6 @@ pub(super) const COPIED_FILES: [CopiedFile; 12] = [
         file: "src/lib.rs",
         destination: "sys/pal/nife/entropyproto.rs",
     },
-    // The argument page (milestone 205 (how a foreign program is told what to do), DECISIONS
-    // §170), so `sys/args` reads the argv with the layout the shell assembles it in.
-    CopiedFile {
-        package: "program_argument_contract",
-        file: "src/lib.rs",
-        destination: "sys/pal/nife/argproto.rs",
-    },
     // The byte-sink contract (milestone 50 (pipes and redirection: one sink protocol)), so `println!`'s framing and the classification of a
     // failed SEND are one definition shared with every sink and with the kernel-side tests. A
     // drift in `GONE` would be a program that keeps printing into a pipe whose reader has exited.

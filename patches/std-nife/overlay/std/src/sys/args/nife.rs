@@ -2,12 +2,12 @@
 //! DECISIONS §170).
 //!
 //! Reads the argument page the loader mapped read-only at `rt::ARGS_PAGE` (capability in
-//! `rt::ARGS_SLOT`), in `program_argument_contract`'s layout, generated into this PAL as
-//! `argproto`. Per §170 the arguments are bytes and carry no authority: what a path may reach was
+//! `rt::ARGS_SLOT`), in `moho_abi::program_argument`'s layout, generated into this PAL
+//! with the rest of `moho_abi`. Per §170 the arguments are bytes and carry no authority: what a path may reach was
 //! fixed before the program started, by the directory in slot 4 alone.
 //!
 //! A program granted no argument page gets no arguments, not even `argv[0]`, and a page that does
-//! not parse whole reads as no arguments too (`program_argument_contract`'s docs say why).
+//! not parse whole reads as no arguments too (`moho_abi::program_argument`'s docs say why).
 
 //! # Zero copies
 //!
@@ -21,7 +21,7 @@
 //!   (`design/roadmap/0672-the-argument-page-layout.md`). Both are generated from one crate,
 //!   so a change there moves the loader and this reader together.
 
-use crate::sys::pal::nife::argproto::{ArgumentPage, PAGE_BYTES};
+use crate::sys::pal::nife::moho_abi::program_argument::{ArgumentPage, PAGE_BYTES};
 use crate::sys::pal::nife::rt;
 use crate::ffi::{OsStr, OsString};
 use crate::num::NonZero;
