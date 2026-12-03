@@ -118,7 +118,7 @@
 #   script/falsifications --unfalsified     the worklist: harnesses with no evidence, biggest first
 #   script/falsifications --check           form, plus "does each patch still apply"; non-zero on a
 #                                           problem (script/lint runs this)
-#   script/falsifications --selftest        the new-test ratchet against fixtures; no tree
+#   script/falsifications --selftest        its own rules against fixtures, in scratch repositories
 #   script/falsifications --count           three integers: harnesses, how many are falsified, and
 #                                           how many are unfalsifiable, for the drift check in
 #                                           script/lint (milestone 236 (three derivations are
@@ -899,7 +899,9 @@ def architecture_problem(body):
     Name: provisional, minted 2026-12-02 (UTC) by lane/kernel-falsifications-compile-in-queue.
     """
     head = body.split("diff --git")[0]
-    said = [line for line in head.split("\n") if ARCH_KEY.search(line)]
+    # Twice, because a `<` that opens no tag is punctuation before a key and not the start of one.
+    said = [line for line in head.split("\n")
+            if ARCH_KEY.search(line) or ARCH_KEY.search(re.sub("[<>]", " ", line))]
     if not said:
         return None
     if len(said) > 1:
@@ -1326,7 +1328,7 @@ def compile_selftest():
 
 
 def selftest():
-    """Fixtures for the ratchet; no tree, no git. Exit non-zero if any expectation fails."""
+    """Fixtures, the git ones in scratch repositories. Exit non-zero if any expectation fails."""
     # A hook exports GIT_DIR, which outranks `-C` and would aim the fixtures' git at the real
     # repository. The bogus one planted first is what git meets, loudly, when the clearing goes.
     os.environ["GIT_DIR"] = os.devnull
@@ -1368,6 +1370,9 @@ def selftest():
         ("a qualified underscored key", "Target _architecture_: x86_64\n", 1),
         ("a qualified longer key", "Boot architecture list: x86_64\n", 1),
         ("a tag with an attribute", "<b class=x>Architecture:</b> x86_64\n", 1),
+        ("a key in angle brackets", "<Architecture>: all three\n", 1),
+        ("a stray angle bracket", "< Architecture: all three\n", 1),
+        ("a qualified key in snake case", "Target arch_list: both\n", 1),
         ("a form feed in prose", "Prose.\fArchitecture has no say: none.\n", 0),
         ("prose that begins with the word", "architecture-specific, so one patch serves.\n", 0),
         ("prose that ends with the word", "It holds on every architecture: see below.\n", 0),
