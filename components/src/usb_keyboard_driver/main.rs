@@ -89,10 +89,10 @@ use universal_serial_bus_host::descriptor::{
     self, ConfigurationHeader, DescriptorError, DeviceDescriptor,
 };
 use universal_serial_bus_host::hub::{
-    self, HUB_DESCRIPTOR_MAXIMUM_BYTES, HubChange, HubDescriptor, HubError, HubStatus, PortAction,
-    PortConnection, PortConnectionError, PortFeature, PortProgress, StatusChange, StatusReplyError,
-    clear_hub_change, clear_port_feature, find_hub, get_hub_descriptor, get_hub_status,
-    power_on_every_port,
+    HubChange, HubDescriptor, HubError, HubStatus, MAXIMUM_HUB_DESCRIPTOR_BYTES, PortAction,
+    PortConnection, PortConnectionError, PortProgress, StatusChange, StatusReplyError,
+    clear_hub_change, clear_port_enable, find_hub, get_hub_descriptor, get_hub_status,
+    power_on_all_ports,
 };
 use universal_serial_bus_host::request::{self, Recipient, RequestKind, RequestType, SetupPacket};
 use user_mode_runtime::mapped_window::MappedWindow;
