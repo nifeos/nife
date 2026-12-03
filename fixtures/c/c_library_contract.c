@@ -196,9 +196,12 @@ static void check_uname(void) {
     struct utsname names;
     int got = uname(&names);
     check(got == 0 && strcmp(names.sysname, "Moho") == 0, "uname's system name", "is not Moho");
-    unsigned breaking = 0, additions = 0;
-    char rest = 0;
-    check(got == 0 && sscanf(names.release, "%u.%u%c", &breaking, &additions, &rest) == 2,
+    char *dot = names.release, *end = names.release;
+    if (got == 0) {
+        strtoul(names.release, &dot, 10);
+        if (*dot == '.') strtoul(dot + 1, &end, 10);
+    }
+    check(dot != names.release && end > dot + 1 && *end == 0,
           "uname's release", "is not breaking.additions");
     check(got == 0 && names.version[0] != 0, "uname's version", "is empty");
 }
