@@ -6,7 +6,7 @@
 //!
 //! Name: provisional (milestone 877, 2026-10-12), as are its sibling modules' names.
 
-use clock_contract::NANOSECONDS_PER_SECOND;
+use moho_abi::clock::NANOSECONDS_PER_SECOND;
 
 use crate::{MAXIMUM_ENTRIES, recurrence};
 
@@ -126,7 +126,7 @@ impl Error {
 /// let doc = timetable::parse("# housekeeping\nevery 30s  least_authority_demo 7\nat-boot  least_authority_demo 3\n")
 ///     .expect("that document is well formed");
 /// assert_eq!(doc.entries().len(), 2);
-/// assert_eq!(doc.entries()[0].schedule, timetable::Schedule::Every(30 * clock_contract::NANOSECONDS_PER_SECOND));
+/// assert_eq!(doc.entries()[0].schedule, timetable::Schedule::Every(30 * moho_abi::clock::NANOSECONDS_PER_SECOND));
 /// assert_eq!(doc.entries()[1].schedule, timetable::Schedule::AtBoot);
 /// assert_eq!(doc.entries()[1].command, b"least_authority_demo 3");
 ///
