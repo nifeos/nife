@@ -6,8 +6,9 @@
  * Written for the purpose, so it fetches nothing. `cargo xtask test` builds it
  * (helpers/build-c-library-contract.sh) for the legs it boots, as milestone 869 (the C library's
  * headers cannot drift, and its contract is tested in nife) asks, and
- * system_tests/src/user/c_thread_tests.rs runs it on all three ISAs and reads its transcript. Each check prints one line, `ok <name>` or `FAIL <name>: <why>`, and the
- * last line is `contract: <n> failed`. The test fails on any FAIL line and on a missing last line.
+ * system_tests/src/user/c_thread_tests.rs runs it on all three ISAs and reads its
+ * transcript. Each check prints one line, `ok <name>` or `FAIL <name>: <why>`, and the last line is
+ * `contract: <n> failed`. The test fails on any FAIL line and on a missing last line.
  *
  * The first include is stdlib.h on purpose: before 2026-10-12 (UTC) that header did not include
  * features.h, and a file that began with it failed to compile.

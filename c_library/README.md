@@ -289,8 +289,7 @@ checks each; `cargo xtask test` builds it (`helpers/build-c-library-contract.sh`
 - **`wcwidth` is 1 for every printable character**, which is wrong for East Asian wide characters
   and combining marks; relibc's `unicode-width` was not taken.
 - **The CPU-time clock is the monotonic one**, because nife accounts no CPU time to a process.
-- **Nothing runs this in CI.** The two programs are fetched from their projects' servers, so the
-  tests skip unless their `helpers/build-*.sh` ran. calef ruled on #1896 that foreign programs are
-  tested in basalt's package build, not in nife
-  (`nifeos/record:design/roadmap/0897-sqlite-is-packaged-in-basalt.md`). Milestone 869 (the C library's
-  headers cannot drift, and its contract is tested in nife) gives the library its own tests in CI.
+- **No gate checks the generated headers.** `cargo xtask test` runs the contract program, so the merge
+  queue does; a check that regenerates the headers and fails on a difference is the open half of
+  milestone 869 (the C library's headers cannot drift, and its contract is tested in nife). Foreign
+  programs run only as basalt's packages (`script/ci-build`'s `rg-threads` rows).

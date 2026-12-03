@@ -303,7 +303,7 @@ fn the_c_library_keeps_the_pieces_fio_needed() {
     let Some(len) = run_in_grant("c_library_contract", "c_library_contract", 0, &mut got) else {
         assert!(
             !disk_owed,
-            "no RedoxFS disk attached, and this leg's runner attaches one"
+            "no RedoxFS disk attached, or no server for it in this archive; this leg has both"
         );
         crate::testing::skip!("no RedoxFS disk attached");
     };
