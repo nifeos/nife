@@ -205,7 +205,7 @@ dependencies = [
 [[package]]
 name = "domain_name_system"
 version = "0.1.0-pre.2"
-source = "git+https://github.com/partsfoundry/domain_name_system?rev=e6f92511e14eddfca687e2597f84e04a03f07455#e6f92511e14eddfca687e2597f84e04a03f07455"
+source = "git+https://github.com/partsfoundry/domain_name_stub_resolver?rev=e6f92511e14eddfca687e2597f84e04a03f07455#e6f92511e14eddfca687e2597f84e04a03f07455"
 
 [[package]]
 name = "endian-num"
@@ -371,7 +371,7 @@ dependencies = [
 [[package]]
 name = "jh7110_clock_and_reset"
 version = "0.1.0-pre.1"
-source = "git+https://github.com/partsfoundry/jh7110_clock_and_reset?rev=29ef3bb8db37bbd7cfe86713b8270adc48b79323#29ef3bb8db37bbd7cfe86713b8270adc48b79323"
+source = "git+https://github.com/partsfoundry/jh7110_clock_and_reset?rev=05ffa70d797d28bfe5a3205031d2500761f9ecd1#05ffa70d797d28bfe5a3205031d2500761f9ecd1"
 
 [[package]]
 name = "jh7110_entropy"

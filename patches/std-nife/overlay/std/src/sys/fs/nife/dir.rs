@@ -40,10 +40,11 @@ impl Dir {
     /// **Open a directory.** `""` and `"."` are the granted directory and cost nothing; anything
     /// else is one descent per component, each carrying the last one's rights forward.
     ///
-    /// The `OpenOptions` are upstream's and are ignored, which is the same answer Unix gives: a
-    /// `dirfd` opened `O_RDONLY` still unlinks and still opens a file for writing, because what it
-    /// carries is the authority over the directory rather than a mode. Here that authority is
-    /// literal.
+    /// The `OpenOptions` are upstream's and are ignored. The access modes do not limit a directory
+    /// on Unix either: a `dirfd` opened `O_RDONLY` still unlinks and still opens a file for
+    /// writing, because what it carries is the authority over the directory rather than a mode.
+    /// Here that authority is literal. `nofollow` needs nothing, because the server refuses an open
+    /// through a symbolic link with or without it.
     pub fn open(path: &Path, _opts: &OpenOptions) -> io::Result<Dir> {
         if !is_reachable() {
             return Err(unsupported_err());
@@ -142,8 +143,8 @@ impl Dir {
         stat_under(self.at.0, path)
     }
 
-    /// `symlink_metadata` relative to this directory. No symlink crosses this contract, so
-    /// following one and not following one are the same thing, the same line [`lstat`] draws.
+    /// `symlink_metadata` relative to this directory. The server follows no symbolic
+    /// link, so following one and not following one are the same thing, the same line [`lstat`] draws.
     pub fn symlink_metadata(&self, path: &Path) -> io::Result<FileAttr> {
         self.metadata(path)
     }
