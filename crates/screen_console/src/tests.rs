@@ -942,6 +942,35 @@ fn to_words_two_halves_share_no_bit_so_or_and_xor_agree() {
     assert_eq!(u32::MAX as u64 & (u32::MAX as u64) << 32, 0);
 }
 
+/// **A 3840x2160 screen gets the 1920x1080 screen's terminal, drawn twice the size.** The kernel's
+/// grid limits (`display_service::screen_terminal_aperture`) bind neither, so the surface times its
+/// scale is the whole panel and only the aperture's mapping could leave rows out.
+#[test]
+fn a_3840x2160_screen_is_covered_by_one_terminal_at_scale_two() {
+    use super::Aperture;
+    let found = Framebuffer {
+        base: 0,
+        width: 3840,
+        height: 2160,
+        stride: 3840 * 4,
+        order: PixelOrder::Bgrx,
+    };
+    let cell_w = video_terminal::CELL_W;
+    let columns = 3840 / ScreenConsole::scale_for_cell(3840, cell_w) / cell_w;
+    let rows = video_terminal::MAXIMUM_CELLS / columns as usize;
+    let rows = rows.min(video_terminal::MAXIMUM_ROWS) as u32;
+    let aperture = Aperture::new(
+        &found,
+        cell_w,
+        video_terminal::MAXIMUM_COLUMNS as u32 * cell_w,
+        rows * video_terminal::CELL_H,
+    )
+    .expect("a 3840x2160 screen");
+    assert_eq!((aperture.size(), aperture.scale()), ((1920, 1080), 2));
+    assert_eq!((columns, 1080 / video_terminal::CELL_H), (137, 41));
+    assert_eq!(Some(aperture.span()), found.span());
+}
+
 /// **xenon's screen, covered edge to edge at scale two.** A surface of 7-pixel cells on this
 /// 1920x1080 monitor is 960x540 at scale two, and one full flush must write every byte of every
 /// visible pixel, each surface pixel as a 2x2 block. The shell's terminal, at the atlas's 14-pixel

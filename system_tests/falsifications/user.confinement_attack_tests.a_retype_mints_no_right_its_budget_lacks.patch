@@ -7,21 +7,19 @@ The patch puts back the mint milestone 824 (a retype mints no right its budget l
 `GRANT`-less budget carves a frame its holder can lend.
 
 Expected to fail: `assert_eq!` "a GRANT-less budget RETYPEd a frame carrying rights it lacks", with
-`left: Rights(31)` and `right: Rights(2)`. Replayed on 2026-10-12 (UTC) by milestone 824's lane:
+`left: Rights(READ | WRITE | GRANT | ENUMERATE | BIND | REVOKE)` and `right: Rights(WRITE)`. Replayed
 red at exactly that assertion on aarch64.
 
 diff --git a/kernel/src/system_call/memory_region.rs b/kernel/src/system_call/memory_region.rs
+index 84a6059de0..db44bede36 100644
 --- a/kernel/src/system_call/memory_region.rs
 +++ b/kernel/src/system_call/memory_region.rs
-@@ -132,7 +132,10 @@ pub(super) fn memory_region_retype(
+@@ -132,7 +132,7 @@ pub(super) fn memory_region_retype(
      // The run is non-empty by construction (`memory_region::retype_run` maps a zero count to one).
      let count = core::num::NonZeroU64::new(count).ok_or(Error::OutOfMemory)?;
      // `mint_child`, the inheriting mint `split_never_widens_rights` proves.
 -    let slot = sched::grant(capability.mint_child(Object::PageFrame(phys, count)))
-+    let slot = sched::grant(Capability {
-+        rights: Rights::ALL,
-+        ..capability.mint_child(Object::PageFrame(phys, count))
-+    })
++    let slot = sched::grant(Capability::new(Object::PageFrame(phys, count), Rights::ALL))
          .map_err(|_| Error::TableFull)?;
      Ok(slot as i64)
  }
