@@ -1434,24 +1434,24 @@ fn base_table(bytes: usize) -> String {
         String::from_utf8(out[..n].to_vec()).unwrap()
     };
     // Whole rows while one more, with a one-byte name, still fits; that last row's name then
-    // takes up the bytes left.
+    // takes up the bytes left. The sizes come from a table of one row and one of two, and the
+    // table is written once: a write compares every row with every other, so writing it again
+    // for each row added would not finish under Miri.
+    let one = write(&["b".to_string()]).len();
+    let row = write(&["b".to_string(), "c".to_string()]).len() - one;
+    assert!(one <= bytes, "one row is larger than {bytes} bytes");
     let mut names: std::vec::Vec<String> = std::vec::Vec::new();
-    let short = loop {
-        names.push("b".to_string());
-        let short = write(&names).len();
-        assert!(short <= bytes, "one row is larger than {bytes} bytes");
-        let last = names.len() - 1;
-        names[last] = format!("base-{last:03}");
-        names.push("b".to_string());
-        let longer = write(&names).len();
-        names.pop();
+    let mut short = one;
+    loop {
+        let name = format!("base-{:03}", names.len());
+        let longer = short + name.len() - 1 + row;
         if longer > bytes {
-            names[last] = "b".to_string();
-            break short;
+            break;
         }
-    };
-    let last = names.len() - 1;
-    names[last] = "b".repeat(1 + bytes - short);
+        short = longer;
+        names.push(name);
+    }
+    names.push("b".repeat(1 + bytes - short));
     let table = write(&names);
     assert_eq!(table.len(), bytes);
     table
