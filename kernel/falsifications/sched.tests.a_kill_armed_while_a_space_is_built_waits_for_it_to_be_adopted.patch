@@ -1,5 +1,7 @@
 Falsifies `kernel::sched::tests::a_kill_armed_while_a_space_is_built_waits_for_it_to_be_adopted`.
 
+Architecture: aarch64
+
 The defect is a scheduler that ignores `kill_deferred` and carries out an armed kill at the first
 `schedule` it finds the thread running, which is the behavior that lost the ntp server's address
 space whenever `Holding::release` killed it mid-load.

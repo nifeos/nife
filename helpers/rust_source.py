@@ -219,7 +219,7 @@ def unsafe_census(files):
 # today's table to every historical week, the restatement trade `MILESTONE_STATUSES`/`NAME_STATUSES`
 # make in that script.
 #
-# **A `shared` crate is not a hedge.** `environment_contract` and `clock_contract` are the clearest
+# **A `shared` crate is not a hedge.** the clock page and the environment page are the clearest
 # cases: the kernel builds the shared page (`PageBuilder`) and a userspace `std` program reads it
 # back through the identical `unsafe fn new`/`from_raw_parts` accessor, so the SAME unsafe source
 # genuinely executes with kernel privilege in one binary and under confinement in another. There is

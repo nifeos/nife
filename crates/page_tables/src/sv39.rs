@@ -143,8 +143,10 @@ impl PageFormat for Sv39 {
 }
 
 /// **Sv39 with T-Head's memory-type bits** (`XTheadMae`): the format a C906 or C910 walks once
-/// firmware has set `MAEE` in `th.mxstatus`, as OpenSBI does on the TH1520. The core then reads
-/// PTE bits 63:60, reserved in standard Sv39, on every leaf (SO, C, B, SH below), and the
+/// firmware has set `MAEE` in `th.mxstatus`. Which firmware stage sets it on the TH1520 is not known
+/// here: OpenSBI 1.9's `platform/generic/thead` writes no T-Head status register, and OpenBSD does
+/// not read the bit, it infers the extension from `mvendorid`, `marchid` and `mimpid`. The core then
+/// reads PTE bits 63:60, reserved in standard Sv39, on every leaf (SO, C, B, SH below), and the
 /// specification lists no memory type with SO, C and B all clear. Bit 59 stays clear. The bits and the memory-type table come
 /// from T-Head's `XTheadMae` specification (thead-extension-spec `xtheadmae.adoc`, version 1.0);
 /// the values are OpenBSD's (`sys/arch/riscv64/riscv64/pmap.c` 1.49, `pmap_bootstrap`, with the

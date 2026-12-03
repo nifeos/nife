@@ -191,14 +191,6 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "9330f8b2ff13f34540b44e946ef35111825727b38d33286ef986142615121801"
 
 [[package]]
-name = "clock_contract"
-version = "0.1.0"
-source = "git+https://github.com/partsfoundry/clock_contract?rev=802ad77c24721a0572e42339f4cc6ffee16a1166#802ad77c24721a0572e42339f4cc6ffee16a1166"
-dependencies = [
- "loom",
-]
-
-[[package]]
 name = "cmov"
 version = "0.5.4"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -213,7 +205,6 @@ dependencies = [
  "byte_sink_contract",
  "capability_manifest_note",
  "capability_plan",
- "clock_contract",
  "compositor",
  "counter_frequency_contract",
  "credential_contract",
@@ -406,8 +397,8 @@ dependencies = [
 
 [[package]]
 name = "designware_ethernet_quality_of_service"
-version = "0.1.0-pre.2"
-source = "git+https://github.com/partsfoundry/designware_ethernet_quality_of_service?rev=f247148a542d177365c0c31e3a2942b9499b108e#f247148a542d177365c0c31e3a2942b9499b108e"
+version = "0.1.0-pre.3"
+source = "git+https://github.com/partsfoundry/designware_ethernet_quality_of_service?rev=b310b7e83e3d791290d5c259138986c996eb0311#b310b7e83e3d791290d5c259138986c996eb0311"
 dependencies = [
  "memory_address_kinds",
 ]
@@ -495,6 +486,7 @@ dependencies = [
  "driver_process_contract",
  "extensible_host_controller_interface",
  "file_system_contract",
+ "memory_address_kinds",
  "moho_abi",
  "non_volatile_memory_express",
  "pci_configuration_space",
@@ -574,7 +566,6 @@ dependencies = [
  "capability_manifest_note",
  "capability_plan",
  "capability_witness_contract",
- "clock_contract",
  "compositor",
  "confined_system_call_fuzzer_contract",
  "coremark",
@@ -882,7 +873,6 @@ dependencies = [
  "boot_slot",
  "byte_sink_contract",
  "capability_table",
- "clock_contract",
  "compositor",
  "coremark",
  "counter_frequency_contract",
@@ -1103,7 +1093,7 @@ dependencies = [
 [[package]]
 name = "moho_abi"
 version = "0.1.0-pre.1"
-source = "git+https://github.com/nifeos/moho_abi?rev=141fe265905bda91217169353f8e3249dffef609#141fe265905bda91217169353f8e3249dffef609"
+source = "git+https://github.com/nifeos/moho_abi?rev=970fd07d30a49993bafbae8cf5e0df05f32a43aa#970fd07d30a49993bafbae8cf5e0df05f32a43aa"
 
 [[package]]
 name = "moho_partition_types"
@@ -1190,7 +1180,7 @@ dependencies = [
 [[package]]
 name = "pci_configuration_space"
 version = "0.1.0"
-source = "git+https://github.com/partsfoundry/pci_configuration_space?rev=fbfe00d3eefc61e3967d094dfe47c255838fe316#fbfe00d3eefc61e3967d094dfe47c255838fe316"
+source = "git+https://github.com/partsfoundry/pci_configuration_space?rev=4871a75b7af99969cbbe814b90a67ca2f3f46086#4871a75b7af99969cbbe814b90a67ca2f3f46086"
 
 [[package]]
 name = "periodic_deadline"
@@ -1597,7 +1587,6 @@ dependencies = [
  "boot_slot",
  "byte_sink_contract",
  "capability_manifest_note",
- "clock_contract",
  "credential_contract",
  "domain_name_resolution_contract",
  "driver_process_contract",
@@ -1657,7 +1646,6 @@ dependencies = [
  "byte_sink_fixture",
  "c_program_fixture",
  "capability_witness_contract",
- "clock_contract",
  "compositor",
  "confined_system_call_fuzzer_contract",
  "coremark",
@@ -1667,6 +1655,7 @@ dependencies = [
  "domain_name_resolution_contract",
  "domain_name_resolution_fixture",
  "domain_name_stub_resolver",
+ "driver_process_contract",
  "e1000e_ethernet",
  "entropy_contract",
  "file_system_contract",
@@ -1770,10 +1759,10 @@ dependencies = [
 name = "timetable"
 version = "0.1.0"
 dependencies = [
- "clock_contract",
  "grant_contract",
  "grant_plan",
  "jiff",
+ "moho_abi",
  "periodic_deadline",
  "program_table",
 ]
@@ -1956,14 +1945,13 @@ source = "git+https://github.com/partsfoundry/universal_serial_bus_host?rev=5ee8
 name = "uptime"
 version = "0.1.0"
 dependencies = [
- "clock_contract",
+ "moho_abi",
 ]
 
 [[package]]
 name = "user_mode_runtime"
 version = "0.1.0"
 dependencies = [
- "clock_contract",
  "counter_frequency_contract",
  "current_cpu_contract",
  "entropy_contract",
