@@ -54,11 +54,7 @@ const RESERVED_OFFSET_BYTES: usize = 12;
 const BLOCK_OFFSET_BYTES: usize = 16;
 
 /// The longest block a role has.
-const MAXIMUM_BLOCK_BYTES: usize = if NetworkServerBlock::BYTES > BackingEscapeBlock::BYTES {
-    NetworkServerBlock::BYTES
-} else {
-    BackingEscapeBlock::BYTES
-};
+const MAXIMUM_BLOCK_BYTES: usize = 8;
 
 /// The shortest page a record is written to or read from: the header and the longest block.
 ///
@@ -739,6 +735,23 @@ mod tests {
         check(EntropyRole::Polled, 0);
         check(KeyboardRole::Ring, 0);
         check(KeyboardRole::Direct, 0);
+    }
+
+    /// **The longest block is a role's, and the shortest page holds it.**
+    #[test]
+    fn the_shortest_page_holds_the_longest_block() {
+        fn longest<R: DirectRole>() -> usize {
+            R::ROLES.iter().map(|r| r.block_bytes()).max().unwrap()
+        }
+        let longest = [
+            longest::<NetworkServerRole>(),
+            longest::<BlockDriverRole>(),
+            longest::<EntropyRole>(),
+            longest::<DisplayRole>(),
+            longest::<KeyboardRole>(),
+        ];
+        assert_eq!(longest.into_iter().max(), Some(MAXIMUM_BLOCK_BYTES));
+        assert_eq!(MINIMUM_RECORD_BYTES, 24);
     }
 
     /// **A buffer shorter than the record is refused**, not read past.

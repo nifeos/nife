@@ -185,29 +185,13 @@ pub(super) const NET_SERVER_STACK_PAGES: u64 = 8;
 /// DHCP; see [`wire_net_server`]. Returns the endpoint it reports its acquired address on and what
 /// ends it, or `None` if no NIC is attached.
 pub fn start_net_server(image: &'static [u8]) -> Option<(RendezvousId, Holding)> {
-    let dev = crate::virtual_io::find_net_device()?;
-    let (report, _stack, holding) = wire_net_server(
-        image,
-        crate::virtual_io::Transport::Mmio {
-            mmio_phys: dev.mmio_phys,
-        },
-        dev.intid,
-        None,
-        NO_PORTS, // a DHCP bring-up serves nobody inbound
-    )?;
+    let (report, _stack, holding) = wire_net_server_mmio(image, NO_PORTS)?;
     Some((report, holding))
 }
 
 /// The net server over the PCIe transport, behind the IOMMU (§20).
 pub fn start_net_server_pci(image: &'static [u8]) -> Option<(RendezvousId, Holding)> {
-    let d = crate::pci::find_net_device()?;
-    let (report, _stack, holding) = wire_net_server(
-        image,
-        crate::virtual_io::Transport::pci(&d),
-        d.intid,
-        Some(&d),
-        NO_PORTS,
-    )?;
+    let (report, _stack, holding) = wire_net_server_pci(image, NO_PORTS)?;
     Some((report, holding))
 }
 
@@ -226,6 +210,33 @@ pub const fn network_server_block(grant: u64) -> NetworkServerBlock {
     }
 }
 
+/// [`wire_net_server`] for the mmio NIC. `None` when there is none.
+///
+/// Name: provisional, minted 2026-12-03 (UTC) by milestone/1202-device-hand-off.
+fn wire_net_server_mmio(
+    image: &'static [u8],
+    block: NetworkServerBlock,
+) -> Option<(RendezvousId, RendezvousId, Holding)> {
+    let dev = crate::virtual_io::find_net_device()?;
+    let transport = crate::virtual_io::Transport::Mmio {
+        mmio_phys: dev.mmio_phys,
+    };
+    wire_net_server(image, transport, dev.intid, None, block)
+}
+
+/// [`wire_net_server`] for the PCIe NIC. `None` when there is none. A function of its own so the
+/// discovered device never shares a frame with a client's locals (script/stack-frame-check).
+///
+/// Name: provisional, minted 2026-12-03 (UTC) by milestone/1202-device-hand-off.
+fn wire_net_server_pci(
+    image: &'static [u8],
+    block: NetworkServerBlock,
+) -> Option<(RendezvousId, RendezvousId, Holding)> {
+    let d = crate::pci::find_net_device()?;
+    let transport = crate::virtual_io::Transport::pci(&d);
+    wire_net_server(image, transport, d.intid, Some(&d), block)
+}
+
 /// [`wire`] for the net server: the same confined transport, interrupt, DMA page and report
 /// endpoint, plus a heap budget, extra stack pages, a retransmit timer and a `Stack` endpoint (slot
 /// 4) where clients' socket-contract requests arrive. A PCIe function (`pci`) the IOMMU confines is
@@ -242,10 +253,10 @@ fn wire_net_server(
     pci: Option<&crate::pci::PciVirtualIoDevice>,
     block: NetworkServerBlock,
 ) -> Option<(RendezvousId, RendezvousId, Holding)> {
-    use crate::capability_object::memory_region_capability;
-
     // First, so a refused NIC leaves nothing else behind.
-    let grant = NetworkGrant::new(transport, pci, block)?;
+    // Borrowed, because moving the grant out of its `Option` puts three copies in the frame.
+    let grant = NetworkGrant::new(transport, pci, block);
+    let grant = grant.as_ref()?;
 
     // The endpoints come out of a region of their own, or the service cannot be ended: `net_stack`
     // blocks in `receive_capability(STACK)` forever, a `Blocked` thread never reaches the `schedule()` that
@@ -277,6 +288,62 @@ fn wire_net_server(
     let stack_region = crate::memory_region::create(NET_SERVER_STACK_PAGES)
         .expect("no stack region for net_stack");
 
+    let endpoints = NetworkServerEndpoints {
+        report,
+        stack,
+        wake,
+        retransmit,
+        budget,
+        stack_region,
+    };
+    let tid = spawn_net_server(image, grant, intid, endpoints);
+    // And the line, owned by the spawner (milestone 1065 step 1).
+    super::own_interrupt_line_or_report(intid, interrupt_ep, tid, "net server");
+    // Bound after the spawn: a signal that lands before the bind is counted in the word, and the
+    // bind (or the server's next receive) delivers it.
+    crate::sched::notification_bind(wake, tid).expect("bind the retransmit notification");
+
+    let mut held = Holding::new();
+    held.add_thread(tid);
+    held.add_region(ep_region);
+    held.add_region_after_death(budget);
+    held.add_region_after_death(stack_region);
+    Some((report, stack, held))
+}
+
+/// What [`wire_net_server`] made for the server's slots.
+///
+/// Name: provisional, minted 2026-12-03 (UTC) by milestone/1202-device-hand-off.
+#[derive(Clone, Copy)]
+struct NetworkServerEndpoints {
+    report: RendezvousId,
+    stack: RendezvousId,
+    wake: crate::sched::NotificationId,
+    retransmit: crate::sched::TimerId,
+    budget: u64,
+    stack_region: u64,
+}
+
+/// Spawn the net server on `grant`. A function of its own so the maps it lays out never share a
+/// frame with the grant they are copied from (script/stack-frame-check).
+///
+/// Name: provisional, minted 2026-12-03 (UTC) by milestone/1202-device-hand-off.
+fn spawn_net_server(
+    image: &'static [u8],
+    grant: &NetworkGrant,
+    intid: u32,
+    endpoints: NetworkServerEndpoints,
+) -> crate::thread::ThreadId {
+    use crate::capability_object::memory_region_capability;
+
+    let NetworkServerEndpoints {
+        report,
+        stack,
+        wake,
+        retransmit,
+        budget,
+        stack_region,
+    } = endpoints;
     let mut maps = [Mapping {
         va: 0,
         phys: 0,
@@ -304,7 +371,7 @@ fn wire_net_server(
     let window_count = grant.windows().len();
     windows[..window_count].copy_from_slice(grant.windows());
 
-    let tid = crate::sched::spawn(move || {
+    crate::sched::spawn(move || {
         // The driver's death gives a mediated slot back (§16, amendment of 2026-10-27).
         if let Some(vid) = vid {
             crate::virtual_io::bind_to_current_thread(vid);
@@ -338,19 +405,7 @@ fn wire_net_server(
             socket_contract::stack_slots::OWN_ADDRESS_SPACE_SLOT,
         )
     })
-    .expect("could not spawn the net server");
-    // And the line, owned by the spawner (milestone 1065 step 1).
-    super::own_interrupt_line_or_report(intid, interrupt_ep, tid, "net server");
-    // Bound after the spawn: a signal that lands before the bind is counted in the word, and the
-    // bind (or the server's next receive) delivers it.
-    crate::sched::notification_bind(wake, tid).expect("bind the retransmit notification");
-
-    let mut held = Holding::new();
-    held.add_thread(tid);
-    held.add_region(ep_region);
-    held.add_region_after_death(budget);
-    held.add_region_after_death(stack_region);
-    Some((report, stack, held))
+    .expect("could not spawn the net server")
 }
 
 /// Which grant the PCIe NIC's last driver or server was given: 0 before any, 1 mediated, 2 direct.
@@ -439,10 +494,10 @@ impl NetworkGrant {
 
     /// Undo [`Self::new`] for a server that never starts. A carved region stays the function's, as
     /// it does across grants.
-    fn give_back(self) {
+    fn give_back(&self) {
         if let NetworkGrant::Mediated { vid, dma, .. } = self {
-            crate::virtual_io::unregister(vid);
-            crate::memory::free(page_frames::PageFrame::from_physical_address(dma));
+            crate::virtual_io::unregister(*vid);
+            crate::memory::free(page_frames::PageFrame::from_physical_address(*dma));
         }
     }
 
@@ -542,22 +597,12 @@ fn start_net_stack_with(
     pci: bool,
     block: NetworkServerBlock,
 ) -> Option<(RendezvousId, Holding)> {
-    let (transport, intid, device) = if pci {
-        let d = crate::pci::find_net_device()?;
-        (crate::virtual_io::Transport::pci(&d), d.intid, Some(d))
+    let wired = if pci {
+        wire_net_server_pci(image, block)
     } else {
-        let dev = crate::virtual_io::find_net_device()?;
-        (
-            crate::virtual_io::Transport::Mmio {
-                mmio_phys: dev.mmio_phys,
-            },
-            dev.intid,
-            None,
-        )
+        wire_net_server_mmio(image, block)
     };
-
-    let (net_stack_report, stack, mut held) =
-        wire_net_server(image, transport, intid, device.as_ref(), block)?;
+    let (net_stack_report, stack, mut held) = wired?;
     let cli_report = spawn_stack_client(image, cli_arg, cli_arg1, blob, stack, &mut held);
 
     // net_stack reports its DHCP lease with a blocking `send`; until it is received, net_stack
@@ -687,12 +732,7 @@ pub fn start_net_std(
     std_image: &'static [u8],
     block: NetworkServerBlock,
 ) -> Option<(RendezvousId, crate::thread::ThreadId, Holding)> {
-    let dev = crate::virtual_io::find_net_device()?;
-    let transport = crate::virtual_io::Transport::Mmio {
-        mmio_phys: dev.mmio_phys,
-    };
-    let (net_stack_report, stack, mut held) =
-        wire_net_server(net_stack_image, transport, dev.intid, None, block)?;
+    let (net_stack_report, stack, mut held) = wire_net_server_mmio(net_stack_image, block)?;
     let (report, tid) = spawn_std_net_client(std_image, stack, &mut held);
 
     // net_stack's DHCP report is a blocking `send`; until it is received, it cannot serve.
