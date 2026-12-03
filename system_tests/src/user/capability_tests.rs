@@ -230,7 +230,11 @@ fn every_way_to_file_a_capability_raises_the_high_water_mark() {
 
     assert!(first && second && third, "a new table refused a capability");
     assert_eq!(after_insert, (1, true), "`insert` left the mark behind");
-    assert_eq!(after_insert_at, (2, true), "`insert_at` left the mark behind");
+    assert_eq!(
+        after_insert_at,
+        (2, true),
+        "`insert_at` left the mark behind"
+    );
     assert_eq!(
         after_insert_at_or_above,
         (3, true),

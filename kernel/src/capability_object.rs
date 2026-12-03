@@ -210,10 +210,7 @@ impl CapabilityTable {
     /// Name: provisional, minted 2026-12-03 (UTC) by lane capability-highest-len, after the crate's
     /// method of the same name.
     #[inline(always)]
-    pub fn insert(
-        &mut self,
-        capability: Capability,
-    ) -> Result<capability_table::Key, Error> {
+    pub fn insert(&mut self, capability: Capability) -> Result<capability_table::Key, Error> {
         self.fill(|table| table.insert(capability))
     }
 
