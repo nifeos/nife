@@ -84,7 +84,8 @@
 .equ BOOT_NORMAL_BLOCK, 0x0040000040000705
 
 // The attributes of a block added for the device tree: BOOT_NORMAL_BLOCK's, read-only (AP[2]) and
-// PXN as well, and no address.
+// PXN as well, and no address. Name: provisional, minted 2026-12-03 (UTC) by
+// lane/aarch64-boot-map-reach.
 .equ BOOT_TREE_BLOCK,   0x0060000000000785
 
 // MAIR: slot 0 = Device-nGnRnE (0x00), slot 1 = Normal write-back (0xff).
