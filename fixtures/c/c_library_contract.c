@@ -268,6 +268,11 @@ static void check_scanf(void) {
     SCAN(sscanf("abc", "%[ab]%n", s, &n) == 1 && n == 2);
     SCAN(sscanf("a", "%c%n", &c, &n) == 1 && n == 1);
     SCAN(sscanf("", "%n", &n) == 0 && n == 0);
+    signed char narrow[2] = {-1, -1};
+    long long wide = -1;
+    SCAN(sscanf("ab", "%s%hhn%lln", s, &narrow[0], &wide) == 1 && narrow[0] == 2
+         && narrow[1] == -1 && wide == 2);
+    SCAN(sscanf("ab", "%[ab", s) <= 0);
     scan_group("sscanf: %n counts what was consumed");
 
     /* %c, %s and %[ where the input ends. */
@@ -327,7 +332,7 @@ static void check_scanf(void) {
 static void check_fscanf(void) {
     const char *path = "fscanf-contract";
     int d = 0;
-    char c = 0, s[4] = {0};
+    char c = 0, s[8] = {0};
     FILE *file = fopen(path, "w");
     if (file != NULL) {
         fputs("12abcd:34", file);
@@ -344,6 +349,27 @@ static void check_fscanf(void) {
         SCAN(fscanf(file, "%1d", &d) == 1 && d == 3 && !feof(file));
         SCAN(fscanf(file, "%d%c", &d, &c) == 1 && d == 4 && feof(file));
         SCAN(fscanf(file, "%d", &d) == EOF);
+        fclose(file);
+    }
+    /* The character after the number is there for every way of reading a stream. */
+    file = fopen(path, "w");
+    if (file != NULL) {
+        fputs("1\n2\n3\nend\n", file);
+        fclose(file);
+    }
+    file = fopen(path, "r");
+    if (file == NULL) {
+        SCAN(0);
+    } else {
+        char *line = NULL;
+        size_t size = 0;
+        SCAN(fscanf(file, "%d", &d) == 1 && d == 1);
+        SCAN(getline(&line, &size, file) == 1 && strcmp(line, "\n") == 0);
+        SCAN(fscanf(file, "%d", &d) == 1 && d == 2);
+        SCAN(fgets(s, sizeof s, file) == s && strcmp(s, "\n") == 0);
+        SCAN(fscanf(file, "%d", &d) == 1 && d == 3);
+        SCAN(fread(s, 1, 4, file) == 4 && memcmp(s, "\nend", 4) == 0);
+        free(line);
         fclose(file);
     }
     unlink(path);

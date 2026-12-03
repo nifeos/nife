@@ -31,7 +31,8 @@ struct Input<'a, T: Kind> {
     reader: Reader<'a, T>,
     /// Read, not consumed.
     ahead: Option<char>,
-    /// The end was read. A terminal is not asked again.
+    /// The end was read, or a read failed, which is an input failure too. A terminal is not asked
+    /// again.
     ended: bool,
     /// Characters consumed, which is what `%n` stores.
     consumed: usize,
@@ -39,47 +40,43 @@ struct Input<'a, T: Kind> {
 
 impl<T: Kind> Input<'_, T> {
     /// The next character, which stays unread, or `None` at the end of the input.
-    fn peek(&mut self) -> Result<Option<char>, c_int> {
+    fn peek(&mut self) -> Option<char> {
         if self.ahead.is_none() && !self.ended {
-            match self.reader.next().transpose()? {
-                Some(c) => self.ahead = Some(char::try_from(c.into()).map_err(|_| -1)?),
-                None => self.ended = true,
-            }
+            self.ahead = match self.reader.next() {
+                Some(Ok(c)) => char::try_from(c.into()).ok(),
+                Some(Err(_)) | None => None,
+            };
+            self.ended = self.ahead.is_none();
         }
-        Ok(self.ahead)
+        self.ahead
     }
 
     /// Consumes the next character and returns it, if there is one and `wanted` accepts it.
-    fn next_if(&mut self, wanted: impl Fn(char) -> bool) -> Result<Option<char>, c_int> {
-        match self.peek()? {
+    fn next_if(&mut self, wanted: impl Fn(char) -> bool) -> Option<char> {
+        match self.peek() {
             Some(c) if wanted(c) => {
                 self.ahead = None;
                 self.consumed += 1;
-                Ok(Some(c))
+                Some(c)
             }
-            _ => Ok(None),
+            _ => None,
         }
     }
 
     /// `next_if`, for a conversion that may consume `left` more characters.
-    fn next_within(
-        &mut self,
-        left: &mut usize,
-        wanted: impl Fn(char) -> bool,
-    ) -> Result<Option<char>, c_int> {
+    fn next_within(&mut self, left: &mut usize, wanted: impl Fn(char) -> bool) -> Option<char> {
         if *left == 0 {
-            return Ok(None);
+            return None;
         }
-        let c = self.next_if(wanted)?;
+        let c = self.next_if(wanted);
         if c.is_some() {
             *left -= 1;
         }
-        Ok(c)
+        c
     }
 
-    fn skip_space(&mut self) -> Result<(), c_int> {
-        while self.next_if(is_space::<T>)?.is_some() {}
-        Ok(())
+    fn skip_space(&mut self) {
+        while self.next_if(is_space::<T>).is_some() {}
     }
 }
 
@@ -163,11 +160,11 @@ unsafe fn scan<T: Kind>(
     // Input that is there but wrong is a matching failure, and no input is an input failure.
     macro_rules! expect_literal {
         ($c:expr) => {
-            match input.peek()? {
+            match input.peek() {
                 None => input_failure!(),
                 Some(have) if have != $c => matching_failure!(),
                 Some(_) => {
-                    input.next_if(|_| true)?;
+                    input.next_if(|_| true);
                 }
             }
         };
@@ -177,7 +174,7 @@ unsafe fn scan<T: Kind>(
         let mut c = next_char(&mut format)?;
 
         if is_space::<T>(c) {
-            input.skip_space()?;
+            input.skip_space();
             continue;
         }
         if c != '%' {
@@ -243,17 +240,38 @@ unsafe fn scan<T: Kind>(
             c = next_char(&mut format)?;
         }
 
+        // Stores an integer as the type the length modifier names.
+        macro_rules! store_integer {
+            ($bits:expr) => {{
+                let bits = $bits;
+                unsafe {
+                    match kind {
+                        IntKind::Byte => *ap.next_arg::<*mut c_uchar>() = bits as c_uchar,
+                        IntKind::Short => *ap.next_arg::<*mut c_short>() = bits as c_short,
+                        IntKind::Int => *ap.next_arg::<*mut c_int>() = bits as c_int,
+                        IntKind::Long => *ap.next_arg::<*mut c_long>() = bits as c_long,
+                        IntKind::LongLong => {
+                            *ap.next_arg::<*mut c_longlong>() = bits as c_longlong
+                        }
+                        IntKind::IntMax => *ap.next_arg::<*mut intmax_t>() = bits as intmax_t,
+                        IntKind::PtrDiff => *ap.next_arg::<*mut ptrdiff_t>() = bits as ptrdiff_t,
+                        IntKind::Size => *ap.next_arg::<*mut size_t>() = bits as size_t,
+                    }
+                }
+            }};
+        }
+
         if c == 'n' {
             if !ignore {
-                unsafe { *ap.next_arg::<*mut c_int>() = input.consumed as c_int };
+                store_integer!(input.consumed);
             }
             continue;
         }
 
         if c != 'c' && c != '[' {
-            input.skip_space()?;
+            input.skip_space();
         }
-        if input.peek()?.is_none() {
+        if input.peek().is_none() {
             input_failure!();
         }
 
@@ -268,14 +286,14 @@ unsafe fn scan<T: Kind>(
                     'i' => 0,
                     _ => 10,
                 };
-                let negative = input.next_within(&mut left, |c| c == '+' || c == '-')? == Some('-');
+                let negative = input.next_within(&mut left, |c| c == '+' || c == '-') == Some('-');
 
                 let mut digits = String::new();
                 if (radix == 0 || radix == 16)
-                    && let Some(zero) = input.next_within(&mut left, |c| c == '0')?
+                    && let Some(zero) = input.next_within(&mut left, |c| c == '0')
                 {
                     if input
-                        .next_within(&mut left, |c| c == 'x' || c == 'X')?
+                        .next_within(&mut left, |c| c == 'x' || c == 'X')
                         .is_some()
                     {
                         radix = 16;
@@ -289,7 +307,7 @@ unsafe fn scan<T: Kind>(
                 if radix == 0 {
                     radix = 10;
                 }
-                while let Some(digit) = input.next_within(&mut left, |c| c.is_digit(radix))? {
+                while let Some(digit) = input.next_within(&mut left, |c| c.is_digit(radix)) {
                     digits.push(digit);
                 }
                 // A sign alone, or 0x alone, is a prefix of a number and not a number.
@@ -299,25 +317,11 @@ unsafe fn scan<T: Kind>(
 
                 let unsigned = c != 'd' && c != 'i';
                 let bits = integer_bits(&digits, radix, negative, unsigned);
-                macro_rules! store {
-                    ($type:ty) => {
-                        unsafe { *ap.next_arg::<*mut $type>() = bits as $type }
-                    };
-                }
                 if !ignore {
                     if c == 'p' {
                         unsafe { *ap.next_arg::<*mut *mut c_void>() = bits as usize as *mut c_void };
                     } else {
-                        match kind {
-                            IntKind::Byte => store!(c_uchar),
-                            IntKind::Short => store!(c_short),
-                            IntKind::Int => store!(c_int),
-                            IntKind::Long => store!(c_long),
-                            IntKind::LongLong => store!(c_longlong),
-                            IntKind::IntMax => store!(intmax_t),
-                            IntKind::PtrDiff => store!(ptrdiff_t),
-                            IntKind::Size => store!(size_t),
-                        }
+                        store_integer!(bits);
                     }
                     matched += 1;
                 }
@@ -325,12 +329,12 @@ unsafe fn scan<T: Kind>(
 
             'f' | 'e' | 'g' | 'E' | 'a' => {
                 let mut n = String::new();
-                if let Some(sign) = input.next_within(&mut left, |c| c == '+' || c == '-')? {
+                if let Some(sign) = input.next_within(&mut left, |c| c == '+' || c == '-') {
                     n.push(sign);
                 }
                 let mut dot = false;
                 while let Some(c) =
-                    input.next_within(&mut left, |c| c.is_ascii_digit() || (c == '.' && !dot))?
+                    input.next_within(&mut left, |c| c.is_ascii_digit() || (c == '.' && !dot))
                 {
                     dot |= c == '.';
                     n.push(c);
@@ -363,7 +367,7 @@ unsafe fn scan<T: Kind>(
                             Some(unsafe { ap.next_arg() })
                         };
 
-                        while let Some(c) = input.next_within(&mut left, |c| !is_space::<T>(c))? {
+                        while let Some(c) = input.next_within(&mut left, |c| !is_space::<T>(c)) {
                             if let Some(ref mut ptr) = ptr {
                                 unsafe {
                                     **ptr = c as $type;
@@ -396,7 +400,7 @@ unsafe fn scan<T: Kind>(
                         };
 
                         for i in 0..width.unwrap_or(1) {
-                            let Some(c) = input.next_if(|_| true)? else {
+                            let Some(c) = input.next_if(|_| true) else {
                                 matching_failure!();
                             };
                             if let Some(ptr) = ptr {
@@ -430,6 +434,10 @@ unsafe fn scan<T: Kind>(
 
                 let mut prev: u32;
                 loop {
+                    // nife: a scanset that is not closed.
+                    if c == '\0' {
+                        return Err(-1);
+                    }
                     matches.push(c);
                     prev = c.into();
                     c = next_char(&mut format)?;
@@ -460,7 +468,7 @@ unsafe fn scan<T: Kind>(
 
                 let mut empty = true;
                 while let Some(c) =
-                    input.next_within(&mut left, |c| invert != matches.contains(&c))?
+                    input.next_within(&mut left, |c| invert != matches.contains(&c))
                 {
                     empty = false;
                     if let Some(ref mut ptr) = ptr {

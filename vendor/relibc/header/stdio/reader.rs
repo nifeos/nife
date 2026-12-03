@@ -115,10 +115,17 @@ impl<'a, T: Kind> FileReader<'a, T> {
         }
     }
 
-    /// Gives the last character read back to the stream, to be read next.
+    /// Gives the last character read back to the stream, to be read next: to the read buffer, which
+    /// every reader of a stream reads, unless `ungetc` put it there or the buffer has moved on.
     fn push_back(&mut self) {
         let (bytes, length) = self.last;
-        self.f.unget.extend(bytes[..length].iter().rev());
+        let bytes = &bytes[..length];
+        let f = &mut *self.f;
+        if f.unget.is_empty() && f.read_buf[..f.read_pos].ends_with(bytes) {
+            f.read_pos -= length;
+        } else {
+            f.unget.extend(bytes.iter().rev());
+        }
         self.last.1 = 0;
     }
 
