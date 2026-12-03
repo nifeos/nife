@@ -12,13 +12,9 @@
 //!
 //! # BUGS
 //!
-//! - A function granted direct again while its first driver still runs shares its region with
-//!   that driver, and the reset stops the device under it. The starters grant a function again
-//!   only after its driver has reported.
-//! - A direct driver still running while its function is granted again can have a register access
-//!   under way when the kernel resets the function. QEMU refuses the second of two overlapping
-//!   accesses to one device, and the kernel panics if the refused one is its own: it has no
-//!   recovery for a refused device store (nifeos/nife#4439).
+//! - A function granted direct again while its first driver runs shares its region with that
+//!   driver and is reset under it; the starters wait for its report. QEMU refuses one of two
+//!   overlapping accesses, and the kernel has no recovery if it is its own (nifeos/nife#4439).
 //!
 //! Name: provisional, minted 2026-11-11 (UTC) by lane/1062-virtio-direct-starter.
 
