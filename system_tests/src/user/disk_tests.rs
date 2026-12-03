@@ -187,8 +187,9 @@ fn the_disk_surveyor_reads_a_table_gptfdisk_wrote() {
         "the runner's IOMMU confines the GPT disk, yet its block server was granted mediated",
     );
     assert!(
-        !X86_FIXTURES_REQUIRED || direct.is_some(),
-        "every x86_64 disk is a PCI function, yet no block server was started on one",
+        !X86_FIXTURES_REQUIRED || direct == Some(crate::iommu::is_active()),
+        "every x86_64 disk is a PCI function, and its grant must be direct exactly when an IOMMU \
+         is active",
     );
 
     roster_message_names_every_disk(&w);

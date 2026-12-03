@@ -179,7 +179,8 @@ fn at(offset: u64) -> u64 {
 fn load<T: Copy>(offset: u64) -> T {
     // SAFETY: `take` checked the structures fit the window the starter mapped, device-typed and
     // read-write, for the process's life; every offset here is a structure base plus a register
-    // inside that structure's specified layout.
+    // inside that structure's specified layout, or a word `device_configuration_word` checked
+    // against the window.
     unsafe { core::ptr::read_volatile(at(offset) as *const T) }
 }
 

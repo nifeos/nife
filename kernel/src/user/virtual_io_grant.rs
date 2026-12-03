@@ -6,9 +6,10 @@
 //! nifeos/record:design/roadmap/1062-the-device-control-planes-leave-the-kernel.md, "Step 7".
 //!
 //! The default, ruled 2026-11-11 (UTC), lives here: [`choose`] grants direct only when the active
-//! IOMMU owns the function's requester id, the function offers `VIRTIO_F_ACCESS_PLATFORM`, and no
-//! structure page shares a page with its MSI-X table or pending-bit array. Every other function,
-//! and every virtio-mmio device, gets the mediated grant.
+//! IOMMU owns the function's requester id, the function offers `VIRTIO_F_ACCESS_PLATFORM`, no
+//! structure page shares a page with its MSI-X table or pending-bit array, and [`CARVED`] can
+//! remember its region. Every other function, and every virtio-mmio device, gets the mediated
+//! grant.
 //!
 //! # BUGS
 //!
@@ -102,12 +103,13 @@ pub(crate) enum Mediated {
     NoRecordSlot,
 }
 
-/// **The default, as a function of its three conditions.** Direct only when all three hold; the
+/// **The default, as a function of its four conditions.** Direct only when all four hold; the
 /// first that fails names the reason. Kept apart from [`choose`] so its tests need no machine.
 fn decide(
     confining: bool,
     offers_access_platform: bool,
     window: Result<RegisterWindow, WindowRefusal>,
+    record_slot: bool,
 ) -> Result<RegisterWindow, Mediated> {
     if !confining {
         return Err(Mediated::Unconfined);
@@ -115,7 +117,11 @@ fn decide(
     if !offers_access_platform {
         return Err(Mediated::NoAccessPlatform);
     }
-    window.map_err(Mediated::Window)
+    let window = window.map_err(Mediated::Window)?;
+    if !record_slot {
+        return Err(Mediated::NoRecordSlot);
+    }
+    Ok(window)
 }
 
 /// **Which grant `d` gets**: `Ok` with the register window for a direct grant, `Err` with the
@@ -132,9 +138,7 @@ pub(crate) fn choose(d: &PciVirtualIoDevice) -> Result<RegisterWindow, Mediated>
         core::ptr::write_volatile((common + DEVICE_FEATURE_SELECT) as *mut u32, 1);
         core::ptr::read_volatile((common + DEVICE_FEATURE) as *const u32)
     };
-    if !has_record_slot(&*CARVED.lock(), d.rid) {
-        return Err(Mediated::NoRecordSlot);
-    }
+    let record_slot = has_record_slot(&*CARVED.lock(), d.rid);
     decide(
         confining,
         high & ACCESS_PLATFORM_HIGH != 0,
@@ -143,6 +147,7 @@ pub(crate) fn choose(d: &PciVirtualIoDevice) -> Result<RegisterWindow, Mediated>
             &d.direct.bar_bytes,
             &d.direct.withheld,
         ),
+        record_slot,
     )
 }
 
@@ -442,17 +447,17 @@ mod tests {
         )
     }
 
-    /// **The default's three conditions**: direct only when all three hold, and each one alone
+    /// **The default's four conditions**: direct only when all four hold, and each one alone
     /// sends the function to the mediated grant.
     #[test_case]
-    fn the_default_grants_direct_only_when_all_three_conditions_hold() {
-        assert!(decide(true, true, some_window()).is_ok());
+    fn the_default_grants_direct_only_when_all_four_conditions_hold() {
+        assert!(decide(true, true, some_window(), true).is_ok());
         assert_eq!(
-            decide(false, true, some_window()).err(),
+            decide(false, true, some_window(), true).err(),
             Some(Mediated::Unconfined)
         );
         assert_eq!(
-            decide(true, false, some_window()).err(),
+            decide(true, false, some_window(), true).err(),
             Some(Mediated::NoAccessPlatform)
         );
         let refusal = WindowRefusal::SharesTheInterruptPage {
@@ -460,8 +465,12 @@ mod tests {
             offset: 0x1000,
         };
         assert_eq!(
-            decide(true, true, Err(refusal)).err(),
+            decide(true, true, Err(refusal), true).err(),
             Some(Mediated::Window(refusal))
+        );
+        assert_eq!(
+            decide(true, true, some_window(), false).err(),
+            Some(Mediated::NoRecordSlot)
         );
     }
 

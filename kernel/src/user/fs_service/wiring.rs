@@ -176,10 +176,11 @@ pub(in crate::user) fn spawn_block_server(
 /// confines and the device handoff record, and no `VirtualIo` capability. `None` when no region is
 /// free, the IOMMU refuses the function or its line already has a driver.
 ///
-/// BUGS: the region stays the function's, so a second start on one disk reuses and zeroes the pages
-/// the first server's client still maps, and that client reads what the second server transfers. A
-/// mediated start takes fresh pages. Every boot starts one server per disk; only the system tests
-/// start a second, after the first's client is done.
+/// BUGS: the region stays the function's, so a start after the first server died reuses and zeroes
+/// the pages its client may still map, and that client reads what the new server transfers. A
+/// mediated start takes fresh pages. A start while the first server lives is refused at the line,
+/// before the region is touched. A start whose region cannot be carved keeps its line routed, so a
+/// later start of that disk is refused. No caller starts one disk twice.
 ///
 /// Name: provisional, minted 2026-12-03 (UTC) by milestone/1202-block-server-direct.
 fn spawn_block_server_direct(
@@ -187,16 +188,17 @@ fn spawn_block_server_direct(
     d: &crate::pci::PciVirtualIoDevice,
     window: &driver_process_contract::virtual_io::RegisterWindow,
 ) -> Option<(RendezvousId, RendezvousId, u64)> {
-    let direct = virtual_io_grant::carve(d, window, BlockDriverRole::Serve, 1 + BLK_PAGES)?;
-    let blk_shared = direct.region + FRAME_BYTES; // the data pages start right after the rings page
     let intid = d.intid;
     let blk_ep = crate::sched::create_rendezvous(); // FS server WRITE (CALL) -> block server READ
     let blk_ready = crate::sched::create_rendezvous(); // block server WRITE -> the kernel test receives
     let interrupt_ep = crate::sched::create_rendezvous();
-    // As on a mediated grant, and the carved region stays the function's.
+    // Before the carve, which resets a function carved before and zeroes its region: a line that
+    // already has a driver is a running server's, and this start must not touch it.
     if !super::super::route_interrupt_or_report(intid, interrupt_ep, "block server") {
         return None;
     }
+    let direct = virtual_io_grant::carve(d, window, BlockDriverRole::Serve, 1 + BLK_PAGES)?;
+    let blk_shared = direct.region + FRAME_BYTES; // the data pages start right after the rings page
     crate::arch::interrupt_controller::enable(intid);
     let driver = crate::sched::spawn(move || {
         let words = direct.words;
