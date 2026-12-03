@@ -36,8 +36,8 @@
 //! crate attributes survive the copy, nor does the test module. Every address below is a row of
 //! `moho_abi::layout` (milestone 206 (a program image has under 896 KiB),
 //! DECISIONS §171 (where a program image starts) option D), restated as a number because the PAL
-//! has no crate to name; the test module pins each to its band, the shape `byte_sink_contract`
-//! uses for `moho_abi`. A std program is linked at the map's `IMAGE_BASE_VIRTUAL_ADDRESS` and its stack grows down from
+//! has no crate to name; the test module pins each to its band. A std program is linked at
+//! the map's `IMAGE_BASE_VIRTUAL_ADDRESS` and its stack grows down from
 //! `STACK_TOP_PAGE_VIRTUAL_ADDRESS`.
 
 //! # BUGS
@@ -50,7 +50,7 @@
 
 /// The untyped budget the global allocator maps heap pages from, lazily, at [`HEAP_BASE`].
 pub const MEMORY_REGION_SLOT: u64 = 0;
-/// The endpoint `stdout` and `stderr` both send on, in `byte_sink_contract`'s framing.
+/// The endpoint `stdout` and `stderr` both send on, in `moho_abi::byte_sink`'s framing.
 pub const STDOUT_SLOT: u64 = 1;
 /// The network stack's client endpoint, which `std::net` speaks `socket_contract` over. The name
 /// means the stack, not a call stack.
@@ -109,7 +109,7 @@ pub const STDIN_READ_REQUEST: u64 = 10 << 56;
 /// **Standard input as a byte stream, with `READ`** (milestone 784 (reuse what the tree wrote),
 /// item (f2)'s prerequisite; calef, 2026-10-20 16:53 UTC, on #2461: "a"). Placed when the line gave
 /// the program an input, a file the shell streams (`prog file`, `prog < file`) or a pipe's read end
-/// (`a | prog`). It carries `byte_sink_contract` frames ending in that contract's EOF message.
+/// (`a | prog`). It carries `moho_abi::byte_sink` frames ending in that contract's EOF message.
 /// std's `Stdin::read` prefers it to [`STDIN_SLOT`]: an input the line named wins over the console.
 ///
 /// Thirty because this contract's numbers are 0 to 12 and 22 upward, and 13 to 21 are

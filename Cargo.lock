@@ -113,15 +113,10 @@ version = "0.1.0-pre.1"
 source = "git+https://github.com/partsfoundry/byte_glob?rev=f148b15108255218a952133b1f0405b1ce1d3e3d#f148b15108255218a952133b1f0405b1ce1d3e3d"
 
 [[package]]
-name = "byte_sink_contract"
-version = "0.1.0"
-source = "git+https://github.com/partsfoundry/byte_sink_contract?rev=8800b413ec78c42684ba3449dbec5caa341b746a#8800b413ec78c42684ba3449dbec5caa341b746a"
-
-[[package]]
 name = "byte_sink_fixture"
 version = "0.1.0"
 dependencies = [
- "byte_sink_contract",
+ "moho_abi",
 ]
 
 [[package]]
@@ -202,7 +197,6 @@ version = "0.1.0"
 dependencies = [
  "boot_ladder",
  "boot_slot",
- "byte_sink_contract",
  "capability_manifest_note",
  "capability_plan",
  "compositor",
@@ -560,7 +554,6 @@ dependencies = [
 name = "fixtures"
 version = "0.1.0"
 dependencies = [
- "byte_sink_contract",
  "byte_sink_fixture",
  "c_seam",
  "capability_manifest_note",
@@ -872,7 +865,6 @@ dependencies = [
  "boot_information_contract",
  "boot_ladder",
  "boot_slot",
- "byte_sink_contract",
  "capability_table",
  "compositor",
  "coremark",
@@ -1228,7 +1220,7 @@ dependencies = [
 name = "primitive_benchmark_contract"
 version = "0.1.0"
 dependencies = [
- "byte_sink_contract",
+ "moho_abi",
 ]
 
 [[package]]
@@ -1586,7 +1578,6 @@ dependencies = [
  "base_digest_contract",
  "boot_information_contract",
  "boot_slot",
- "byte_sink_contract",
  "capability_manifest_note",
  "credential_contract",
  "domain_name_resolution_contract",
@@ -1623,7 +1614,7 @@ dependencies = [
 name = "system_log"
 version = "0.1.0"
 dependencies = [
- "byte_sink_contract",
+ "moho_abi",
  "system_log_contract",
 ]
 
@@ -1643,7 +1634,6 @@ dependencies = [
 name = "system_tests"
 version = "0.1.0"
 dependencies = [
- "byte_sink_contract",
  "byte_sink_fixture",
  "c_program_fixture",
  "capability_witness_contract",

@@ -80,11 +80,6 @@ version = "0.1.0-pre.1"
 source = "git+https://github.com/partsfoundry/byte_glob?rev=f148b15108255218a952133b1f0405b1ce1d3e3d#f148b15108255218a952133b1f0405b1ce1d3e3d"
 
 [[package]]
-name = "byte_sink_contract"
-version = "0.1.0"
-source = "git+https://github.com/partsfoundry/byte_sink_contract?rev=8800b413ec78c42684ba3449dbec5caa341b746a#8800b413ec78c42684ba3449dbec5caa341b746a"
-
-[[package]]
 name = "byteorder"
 version = "1.5.0"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -260,7 +255,6 @@ checksum = "5baebc0774151f905a1a2cc41989300b1e6fbb29aff0ceffa1064fdd3088d582"
 name = "fuzz"
 version = "0.0.0"
 dependencies = [
- "byte_sink_contract",
  "capability_manifest_note",
  "compositor",
  "device_tree_blob",
@@ -273,6 +267,7 @@ dependencies = [
  "http_response",
  "libfuzzer-sys",
  "machine_discovery",
+ "moho_abi",
  "nifefs",
  "package_archive",
  "package_index",
@@ -744,7 +739,7 @@ dependencies = [
 name = "system_log"
 version = "0.1.0"
 dependencies = [
- "byte_sink_contract",
+ "moho_abi",
  "system_log_contract",
 ]
 

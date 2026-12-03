@@ -133,19 +133,19 @@ fn start(_a0: u64, _a1: u64, _a2: u64) -> ! {
         // and it is the whole of what a sink adapter is.
         let mut i = 0usize;
         while i < got as usize {
-            let mut chunk = [0u8; byte_sink_contract::MAXIMUM_INLINE_BYTES];
-            let n = (got as usize - i).min(byte_sink_contract::MAXIMUM_INLINE_BYTES);
+            let mut chunk = [0u8; moho_abi::byte_sink::MAXIMUM_INLINE_BYTES];
+            let n = (got as usize - i).min(moho_abi::byte_sink::MAXIMUM_INLINE_BYTES);
             for (k, b) in chunk[..n].iter_mut().enumerate() {
                 *b = get(i + k);
             }
-            let (words, _) = byte_sink_contract::pack(&chunk[..n]);
+            let (words, _) = moho_abi::byte_sink::pack(&chunk[..n]);
             send(SINK, words.word_zero, words.word_one, words.word_two);
             i += n;
         }
         off += got as u64;
     }
 
-    send(SINK, byte_sink_contract::end_of_stream(), 0, 0);
+    send(SINK, moho_abi::byte_sink::end_of_stream(), 0, 0);
     let _ = fs_call(
         file_system::request(file_system::Operation::CLOSE, handle, 0)
             .expect("a request the contract packs"),
