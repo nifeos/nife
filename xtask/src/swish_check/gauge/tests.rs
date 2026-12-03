@@ -224,7 +224,7 @@ fn a_gauge_another_line_is_spliced_into_stays_and_fails_the_run() {
         // a message boundary today.
         "  progenitor stack: 53290 of 57344 bytes at peak, 4054 spare, BEsupervision: rooLOW the \
          8192-byte floor in kernel/src/progenitor_stack.rs\n",
-        "  capability slots: 45 of 64 at peak, ABsupervision: rooOVE the 44 recorded in \
+        "  capability slots: 45 of 64 at peak, ABOsupervision: rooVE the 44 recorded in \
          kernel/src/capability_object.rs\n",
         // The needle itself cut, which the filter cannot see.
         "  progenitor stasupervision: roock: 53290 of 57344 bytes at peak, 4054 spare, BELOW the \

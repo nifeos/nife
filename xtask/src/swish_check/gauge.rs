@@ -39,7 +39,7 @@ impl GaugeFilter {
     /// which the bare-prompt exception in [`GaugeFilter::feed`] relies on.
     pub(super) const NEEDLES: [&'static str; 2] = [Self::NEEDLE, Self::SLOT_NEEDLE];
 
-    /// A filter for other kernel lines with the same shape (milestone 342's flood probe): a line
+    /// A filter for other kernel lines with the same shape (the flood probe's): a line
     /// is looked at when it contains one of `needles`, and removed when it is whole under
     /// `templates`.
     pub(super) fn with_needles(
