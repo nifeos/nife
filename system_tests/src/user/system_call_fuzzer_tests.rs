@@ -951,7 +951,7 @@ fn actor(i: usize, doorbell: RendezvousId) {
             m.table.fill(None);
             let table = &mut m.table;
             sched::with_current_capability_table(|t| {
-                for (key, c) in t {
+                for (key, c) in t.iter() {
                     table[crate::capability_object::slot_index(key) as usize] =
                         Some((key.bits(), c));
                 }
