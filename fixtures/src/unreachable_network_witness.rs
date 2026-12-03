@@ -46,7 +46,7 @@
 
 //! # What it holds
 //!
-//! Slot 0, its output (`partsfoundry/byte_sink_contract`), and, only when run unvouched, slots 1 and 2,
+//! Slot 0, its output (`moho_abi::byte_sink`), and, only when run unvouched, slots 1 and 2,
 //! the clock and configuration pages, which it does not read.
 
 //! # BUGS
@@ -88,8 +88,8 @@ interfaces_note::carry_interfaces!(&[
         version: moho_abi::VERSION
     },
     interfaces_note::DeclaredInterface {
-        id: byte_sink_contract::INTERFACE_ID,
-        version: byte_sink_contract::VERSION
+        id: moho_abi::byte_sink::INTERFACE_ID,
+        version: moho_abi::byte_sink::VERSION
     },
     interfaces_note::DeclaredInterface {
         id: capability_manifest_note::INTERFACE_ID,
@@ -120,8 +120,8 @@ interfaces_note::carry_interfaces!(&[
         version: grant_contract::VERSION
     },
     interfaces_note::DeclaredInterface {
-        id: program_argument_contract::INTERFACE_ID,
-        version: program_argument_contract::VERSION
+        id: moho_abi::program_argument::INTERFACE_ID,
+        version: moho_abi::program_argument::VERSION
     },
     interfaces_note::DeclaredInterface {
         id: socket_contract::INTERFACE_ID,
@@ -202,7 +202,7 @@ fn start(_a0: u64, _a1: u64, _a2: u64) -> ! {
     });
 
     say(&line[..n]);
-    send(OUT, byte_sink_contract::end_of_stream(), 0, 0);
+    send(OUT, moho_abi::byte_sink::end_of_stream(), 0, 0);
     exit();
 }
 
@@ -232,7 +232,7 @@ fn census(line: &mut [u8; 96]) -> usize {
 fn say(line: &[u8]) {
     let mut rest = line;
     while !rest.is_empty() {
-        let (words, n) = byte_sink_contract::pack(rest);
+        let (words, n) = moho_abi::byte_sink::pack(rest);
         send(OUT, words.word_zero, words.word_one, words.word_two);
         rest = &rest[n..];
     }

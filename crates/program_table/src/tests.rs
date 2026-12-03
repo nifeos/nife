@@ -105,7 +105,7 @@ fn a_verb_narrows_and_never_widens() {
     assert_eq!(install.indexes, IndexStoreDeclaration::ReadOnly);
     assert_eq!(remove.indexes, IndexStoreDeclaration::Forbidden);
     // The progenitor's reading of the page the shell assembles agrees with the shell's.
-    let mut page = [0u8; program_argument_contract::PAGE_BYTES];
+    let mut page = [0u8; moho_abi::program_argument::PAGE_BYTES];
     write_argument_page(b"jig 'install' greeting", &mut page).unwrap();
     let mut read = [0u8; MAXIMUM_VERB_BYTES];
     assert_eq!(page_verb(&page, &mut read), Some(&b"install greeting"[..]));
@@ -117,7 +117,7 @@ fn a_verb_narrows_and_never_widens() {
     assert!(!list.activation_directory && !install.activation_directory);
     assert!(!as_typed(b"jig list --upgradable").activation_directory);
     assert_eq!(as_typed(b"jig 'list -u'"), as_typed(b"jig upgrade"));
-    let mut page = [0u8; program_argument_contract::PAGE_BYTES];
+    let mut page = [0u8; moho_abi::program_argument::PAGE_BYTES];
     write_argument_page(b"jig list -u", &mut page).unwrap();
     let mut read = [0u8; MAXIMUM_VERB_BYTES];
     assert_eq!(page_verb(&page, &mut read), Some(&b"list -u"[..]));

@@ -698,7 +698,6 @@ moho_abi = { version = "0.1.0-pre.1", git = "https://github.com/nifeos/moho_abi"
 # links them through `user_mode_runtime` or `grant_plan`.
 counter_frequency_contract = { version = "0.1.0-pre.2", git = "https://github.com/partsfoundry/counter_frequency_contract", rev = "e3567a3029743d1d2cedd3999e9e58b16a3b98ce" }
 current_cpu_contract = { version = "0.1.0", path = "../crates/current_cpu_contract" }
-program_argument_contract = { version = "0.1.0", git = "https://github.com/partsfoundry/program_argument_contract", rev = "e79a28d9f0279b522cd7573cf79cd699254f4d24" }
 supervision_contract = { version = "0.1.0", path = "../crates/supervision_contract" }
 process_builder = { version = "0.1.0", path = "../crates/process_builder" }
 # The interactive system, built once (milestone 96). Both inits are a table of the slot numbers
@@ -716,10 +715,10 @@ network_stack = { version = "0.1.0", path = "../crates/network_stack" }
 http_response = { version = "0.1.0", path = "../crates/http_response" }
 # Milestone 384 (in a capability system the resolver is a grant): the DNS exchange in
 # `net_stack`'s socket-contract client, against the runners' name server peer.
-domain_name_stub_resolver = { version = "0.1.0-pre.3", git = "https://github.com/partsfoundry/domain_name_stub_resolver", rev = "795a2f73f21bf59fc211ecf4a1b8e2f5579847ff" }
+domain_name_stub_resolver = { version = "0.1.0-pre.4", git = "https://github.com/partsfoundry/domain_name_stub_resolver", rev = "cea54e8a05958281f0b17e2c198af90e7c2d5e17" }
 # The name resolver's contract with its clients and its spawner (milestone 384, provisional name).
 domain_name_resolution_contract = { version = "0.1.0", path = "../crates/domain_name_resolution_contract" }
-globally_unique_identifier_partition_table = { version = "0.1.0", path = "../crates/globally_unique_identifier_partition_table" }
+globally_unique_id_partition_table = { version = "0.1.0", path = "../crates/globally_unique_id_partition_table" }
 moho_partition_types = { version = "0.1.0", path = "../crates/moho_partition_types" }
 # RFC 9562's UUID: what `uuid` prints and what `disk_partitioner` and `system_installer` stamp
 # before the partition table stores it mixed-endian. Taken, not written: calef's "A" on #2548
@@ -811,7 +810,6 @@ terminal_contract = { version = "0.1.0", git = "https://github.com/partsfoundry/
 line_editor_component = { version = "0.1.0", path = "../crates/line_editor_component" }
 network_time_protocol = { version = "0.1.0", path = "../crates/network_time_protocol" }
 documentation = { version = "0.1.0", path = "../crates/documentation" }
-byte_sink_contract = { version = "0.1.0", git = "https://github.com/partsfoundry/byte_sink_contract", rev = "8800b413ec78c42684ba3449dbec5caa341b746a" }
 # The shell's own logic (milestone 70): the routing of a typed line, the pattern-versus-text
 # question, and every sentence the prompt prints. `components/src/swish/` is the same program it was and
 # keeps all the IO; what moved is what a host test can reach. `byte_glob` left this manifest in the same

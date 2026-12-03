@@ -295,7 +295,7 @@ fn record_jh7110(dtb: &device_tree_blob::DeviceTreeBlob<'_>) {
         Ok(Some(_))
     );
     if let Some(found) = crg
-        && (found.from_tree || has_trng)
+        && (found.is_from_tree() || has_trng)
     {
         *JH7110_CRG.lock() = Some(found);
         if let (Ok(sys), Ok(bus)) = (
@@ -757,7 +757,8 @@ pub(crate) fn jh7110_storage()
 /// and an address the firmware named are different claims, and by the time anyone reads the log
 /// they cannot be told apart from the number alone.
 #[cfg_attr(not(target_arch = "riscv64"), allow(dead_code))] // no JH7110 anywhere but a JH7110
-pub(crate) fn jh7110_clock_and_reset() -> Option<jh7110_clock_and_reset::WindowLocation> {
+pub(crate) fn jh7110_clock_and_reset()
+-> Option<jh7110_clock_and_reset::WindowLocation<jh7110_clock_and_reset::SystemTopGroup>> {
     *JH7110_CRG.lock()
 }
 
@@ -770,7 +771,7 @@ pub(crate) fn jh7110_clock_and_reset() -> Option<jh7110_clock_and_reset::WindowL
 /// reset asserted. See `nifeos/record:design/roadmap/0592-radons-reboot-dies-in-opensbis-pmic-write.md`.
 #[cfg_attr(not(target_arch = "riscv64"), allow(dead_code))] // no JH7110 anywhere but a JH7110
 pub(crate) fn jh7110_pmic_bus() -> Option<(
-    jh7110_clock_and_reset::WindowLocation,
+    jh7110_clock_and_reset::WindowLocation<jh7110_clock_and_reset::System>,
     machine_discovery::jh7110::clock_and_reset::PowerManagementChipBus,
 )> {
     *JH7110_PMIC_BUS.lock()
@@ -790,7 +791,8 @@ pub(crate) fn jh7110_ethernet() -> Option<Jh7110Ethernet> {
 /// they are the same window, and `mmu::initialize` maps it once through this rather than once per
 /// user.
 #[cfg_attr(not(target_arch = "riscv64"), allow(dead_code))] // no JH7110 anywhere but a JH7110
-pub(crate) fn jh7110_sys_window() -> Option<jh7110_clock_and_reset::WindowLocation> {
+pub(crate) fn jh7110_sys_window()
+-> Option<jh7110_clock_and_reset::WindowLocation<jh7110_clock_and_reset::System>> {
     let sys = jh7110_pmic_bus()
         .map(|(sys, _)| sys)
         .or_else(|| jh7110_ethernet().map(|e| e.sys))
@@ -806,7 +808,7 @@ pub(crate) fn jh7110_sys_window() -> Option<jh7110_clock_and_reset::WindowLocati
 #[cfg(all(target_arch = "riscv64", soak_watchdog))]
 pub(crate) fn jh7110_watchdog() -> Option<(
     jh7110_watchdog::Discovered,
-    jh7110_clock_and_reset::WindowLocation,
+    jh7110_clock_and_reset::WindowLocation<jh7110_clock_and_reset::System>,
 )> {
     *JH7110_WATCHDOG.lock()
 }
@@ -818,9 +820,9 @@ pub(crate) struct Jh7110Ethernet {
     /// The controller, its PHY's settings, its station address if the tree has one.
     pub port: machine_discovery::jh7110::designware_ethernet::Discovered,
     /// The AON clock-and-reset window: `gmac0`'s bus clocks, transmit clock and resets.
-    pub aon: jh7110_clock_and_reset::WindowLocation,
+    pub aon: jh7110_clock_and_reset::WindowLocation<jh7110_clock_and_reset::AlwaysOn>,
     /// The SYS clock-and-reset window: `gmac0`'s transmit and PTP clocks.
-    pub sys: jh7110_clock_and_reset::WindowLocation,
+    pub sys: jh7110_clock_and_reset::WindowLocation<jh7110_clock_and_reset::System>,
     /// The AON syscon: `gmac0`'s interface select.
     pub syscon: machine_discovery::jh7110::designware_ethernet::SystemController,
 }
@@ -832,7 +834,7 @@ pub(crate) struct Jh7110PciExpress {
     /// The port's windows and its `PERST#` pin.
     pub port: jh7110_pci_express::Port,
     /// The SYS clock-and-reset window: `NOC_BUS_STG_AXI` and its reset.
-    pub sys: jh7110_clock_and_reset::WindowLocation,
+    pub sys: jh7110_clock_and_reset::WindowLocation<jh7110_clock_and_reset::System>,
 }
 
 /// **The JH7110's M.2 root port and the windows its bring-up writes** (milestone 163), or `None`
@@ -1218,14 +1220,14 @@ static JH7110_STORAGE: InterruptSafeMutualExclusionLock<
 /// published trees agree on (milestone 220 (this kernel drives no clock or reset controller)).
 /// `None` until `initialize`, and on every machine that is not a JH7110.
 static JH7110_CRG: InterruptSafeMutualExclusionLock<
-    Option<jh7110_clock_and_reset::WindowLocation>,
+    Option<jh7110_clock_and_reset::WindowLocation<jh7110_clock_and_reset::SystemTopGroup>>,
 > = InterruptSafeMutualExclusionLock::new(rank::RAM, None);
 
 /// The JH7110's SYS clock-and-reset window and the PMIC bus's plan (milestone 592). `None` until
 /// `initialize`, and on every machine that is not a JH7110.
 static JH7110_PMIC_BUS: InterruptSafeMutualExclusionLock<
     Option<(
-        jh7110_clock_and_reset::WindowLocation,
+        jh7110_clock_and_reset::WindowLocation<jh7110_clock_and_reset::System>,
         machine_discovery::jh7110::clock_and_reset::PowerManagementChipBus,
     )>,
 > = InterruptSafeMutualExclusionLock::new(rank::RAM, None);
@@ -1236,7 +1238,7 @@ static JH7110_PMIC_BUS: InterruptSafeMutualExclusionLock<
 static JH7110_WATCHDOG: InterruptSafeMutualExclusionLock<
     Option<(
         jh7110_watchdog::Discovered,
-        jh7110_clock_and_reset::WindowLocation,
+        jh7110_clock_and_reset::WindowLocation<jh7110_clock_and_reset::System>,
     )>,
 > = InterruptSafeMutualExclusionLock::new(rank::RAM, None);
 

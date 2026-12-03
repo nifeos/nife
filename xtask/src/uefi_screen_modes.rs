@@ -25,12 +25,11 @@ struct Mode {
     wanted: &'static [&'static str],
 }
 
-/// **xenon's mode, and one past the 8 MiB aperture.** 1920x1080 is the panel the panic was found
-/// on, with a 2025-page surface. 2560x1440 is too large to map whole, so it takes
-/// `screen_terminal_aperture`'s clip and maps as close to the 2048-page cap as a mode can, which
-/// is the largest surface any screen hands over. A 4K mode is not here because OVMF does not
-/// offer one on QEMU's `VGA`: it falls back to 1280x800, which the tour already boots.
-const MODES: [Mode; 2] = [
+/// **xenon's two panels, and the mode the cell budget cuts.** 1920x1080 and 3840x2160 are covered
+/// whole by the same 137x41 terminal, the larger through an aperture four times the pages.
+/// 2560x1440 takes the largest surface of the three, and `video_terminal::MAXIMUM_CELLS` stops it
+/// three text rows short.
+const MODES: [Mode; 3] = [
     Mode {
         width: 1920,
         height: 1080,
@@ -42,11 +41,22 @@ const MODES: [Mode; 2] = [
         width: 2560,
         height: 1440,
         wanted: &[
-            "too large to map whole; the terminal covers its top 819 rows",
-            "2560x819 pixels of it at scale 1 served by framebuffer_driver, a 182x31 terminal on it",
+            "2560x1352 pixels of it at scale 1 served by framebuffer_driver, a 182x52 terminal on it",
+        ],
+    },
+    Mode {
+        width: 3840,
+        height: 2160,
+        wanted: &[
+            "3840x2160 pixels of it at scale 2 served by framebuffer_driver, a 137x41 terminal on it",
         ],
     },
 ];
+
+/// What QEMU's `VGA` needs to offer 3840x2160. Its default 16 MiB of video memory is less than the
+/// mode's 32 MiB, and at its default refresh rate the mode's pixel clock does not fit an EDID
+/// timing descriptor, so OVMF never sees the mode and falls back to 1280x800.
+const VGA_FOR_LARGE_MODES: &str = "vgamem_mb=64,refresh_rate=30000";
 
 use crate::install::SHELL_UP;
 
@@ -173,7 +183,10 @@ fn boot_until_the_shell(esp: &std::path::Path, mode: &Mode) -> Option<String> {
     let mut child = match Command::new("helpers/qemu-uefi-x86_64.sh")
         .arg(esp)
         .args(["-vga", "none", "-device"])
-        .arg(format!("VGA,xres={},yres={}", mode.width, mode.height))
+        .arg(format!(
+            "VGA,xres={},yres={},{VGA_FOR_LARGE_MODES}",
+            mode.width, mode.height
+        ))
         .current_dir(workspace_root())
         // Its own variable store, so a mode's NVRAM never decides another boot's resolution.
         .env("NIFE_OVMF_VARS_OUT", &vars)

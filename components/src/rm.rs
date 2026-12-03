@@ -13,7 +13,7 @@
 //! - **slot 0**: the narrowed directory endpoint, `WRITE`; [`file_system::ROOT`] on it is **the directory
 //!   the name is in**, because taking a name away is an operation on a directory.
 //! - **slot 1**: a report endpoint, `WRITE`: framed text, then one end of stream
-//!   ([`byte_sink_contract::end_of_stream`], its reserved words zero). Output at slot 1, unlike every other
+//!   ([`moho_abi::byte_sink::end_of_stream`], its reserved words zero). Output at slot 1, unlike every other
 //!   program, so both wirings agree (nifeos/record:notes/rm.md, "The program's shape").
 //! - **slot 2** ([`rm::VERDICT_SLOT`]): a verdict endpoint, `WRITE`, optional: the exit status
 //!   and the count, once, after the end of stream ([`grant_plan::rm_report`], [`verdict`]). The
@@ -373,13 +373,13 @@ fn text(bytes: &[u8]) {
 ///
 /// This program's manifest declares [`grant_contract::OutputDeclaration::Bytes`], the sink contract:
 /// self-framing byte messages ending in `(end_of_stream(), 0, 0)`, which the shell reads through
-/// `byte_sink_contract::Message::decode`, so `rm -rv logs | wc` works. The contract reserves the end of
+/// `moho_abi::byte_sink::Message::decode`, so `rm -rv logs | wc` works. The contract reserves the end of
 /// stream's other two words, so the status and the count cannot ride there; they go to
 /// [`VERDICT`]. A `SEND` returns only once its message is received, so the verdict cannot overtake
 /// the text: when it goes out, the reader already holds every line and the end. With no verdict
 /// endpoint the second `SEND` is refused, and nothing is lost that the spawner asked for.
 fn verdict(status: u64, count: u64) {
-    send(REPORT, byte_sink_contract::end_of_stream(), 0, 0);
+    send(REPORT, moho_abi::byte_sink::end_of_stream(), 0, 0);
     send(VERDICT, status, count, 0);
 }
 
@@ -392,8 +392,8 @@ interfaces_note::carry_interfaces!(&[
         version: moho_abi::VERSION
     },
     interfaces_note::DeclaredInterface {
-        id: byte_sink_contract::INTERFACE_ID,
-        version: byte_sink_contract::VERSION
+        id: moho_abi::byte_sink::INTERFACE_ID,
+        version: moho_abi::byte_sink::VERSION
     },
     interfaces_note::DeclaredInterface {
         id: moho_abi::clock::INTERFACE_ID,
@@ -420,8 +420,8 @@ interfaces_note::carry_interfaces!(&[
         version: grant_contract::VERSION
     },
     interfaces_note::DeclaredInterface {
-        id: program_argument_contract::INTERFACE_ID,
-        version: program_argument_contract::VERSION
+        id: moho_abi::program_argument::INTERFACE_ID,
+        version: moho_abi::program_argument::VERSION
     },
     interfaces_note::DeclaredInterface {
         id: socket_contract::INTERFACE_ID,

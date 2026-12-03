@@ -11,7 +11,7 @@
 | `moho_abi` | 158 | 0 | 158 | 0 | 0 | 0 |
 | `calendar` | 113 | 0 | 118 | 6 | 11 | 11 (100%) |
 | `line_editor` | 87 | 18 | 110 | 164 | 78 | 59 (76%) |
-| `globally_unique_identifier_partition_table` | 82 | 67 | 185 | 353 | 80 | 58 (72%) |
+| `globally_unique_id_partition_table` | 82 | 67 | 185 | 353 | 80 | 58 (72%) |
 | `clock_contract` | 57 | 2 | 73 | 69 | 82 | 58 (71%) |
 | `socket_contract` | 52 | 26 | 73 | 108 | 80 | 62 (78%) |
 | `byte_sink_contract` | 46 | 0 | 54 | 50 | 51 | 48 (94%) |

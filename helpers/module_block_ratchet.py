@@ -109,9 +109,9 @@ def merge_base():
 
 
 def renamed_rust(base):
-    """[(old, new)] for every `.rs` file git itself calls renamed between `base` and the tree."""
+    """[(old, new)] for every `.rs` or `.md` file git itself calls renamed between `base` and the tree."""
     pairs = []
-    for line in (git('diff', '--name-status', '-M', base, '--', '*.rs') or '').splitlines():
+    for line in (git('diff', '--name-status', '-M', base, '--', '*.rs', '*.md') or '').splitlines():
         cells = line.split('\t')
         if cells[0].startswith('R') and len(cells) == 3:
             pairs.append((cells[1], cells[2]))

@@ -13,7 +13,7 @@ use super::*;
 /// than unmapping page by page. See nifeos/record:notes/user-address-spaces.md.
 pub struct AddressSpace {
     pub(super) root: PageFrame,
-    /// **This address space's TLB tag, for life** (milestone 15; `crates/address_space_identifier`). Every user
+    /// **This address space's TLB tag, for life** (milestone 15; `crates/address_space_id`). Every user
     /// mapping is `nG`, so its TLB entries carry this number, and a context switch flushes
     /// nothing: the other spaces' entries just stop matching. Freed at drop, after
     /// `flush_asid` has made every entry so tagged vanish, which is what makes the number
@@ -346,10 +346,10 @@ impl AddressSpace {
 /// The machine's ASID allocator (milestone 15; the crate carries the proofs). Taken alone, at
 /// address-space creation and teardown, holding nothing else that matters; a leaf-adjacent rank.
 pub(super) static ASIDS: crate::sync::InterruptSafeMutualExclusionLock<
-    address_space_identifier::Allocator,
+    address_space_id::Allocator,
 > = crate::sync::InterruptSafeMutualExclusionLock::new(
     crate::sync::rank::ASIDS,
-    address_space_identifier::Allocator::new(),
+    address_space_id::Allocator::new(),
 );
 
 impl Drop for AddressSpace {

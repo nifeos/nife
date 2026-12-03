@@ -45,12 +45,12 @@ const OUTPUT: u64 = 0;
 user_mode_runtime::program_entry!(start);
 
 fn start(_a0: u64, _a1: u64, _a2: u64) -> ! {
-    let payload = [b'x'; byte_sink_contract::MAXIMUM_INLINE_BYTES];
+    let payload = [b'x'; moho_abi::byte_sink::MAXIMUM_INLINE_BYTES];
     for _ in 0..(SINK_MESSAGES + SINK_WARMUP_MESSAGES) {
-        let (words, _) = byte_sink_contract::pack(&payload);
+        let (words, _) = moho_abi::byte_sink::pack(&payload);
         send(OUTPUT, words.word_zero, words.word_one, words.word_two);
     }
-    send(OUTPUT, byte_sink_contract::end_of_stream(), 0, 0);
+    send(OUTPUT, moho_abi::byte_sink::end_of_stream(), 0, 0);
     exit();
 }
 

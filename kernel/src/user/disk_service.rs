@@ -54,7 +54,7 @@ const SURVEY_SLOT_ROSTER: u64 = 4;
 const SURVEY_SLOT_RESUME: u64 = 5;
 
 /// Stack pages below the single one `run` maps, for the survey role. With none the surveyor
-/// overflowed by about 200 bytes: `GloballyUniqueIdentifierPartitionTable::parse` walks 128
+/// overflowed by about 200 bytes: `GloballyUniqueIdPartitionTable::parse` walks 128
 /// entries of 128 bytes each in a debug build, and `check_backup` decodes a second header.
 const SURVEY_EXTRA_STACK: usize = 4;
 

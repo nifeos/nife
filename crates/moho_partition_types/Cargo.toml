@@ -7,11 +7,11 @@ publish = false     # the default; the allowlist lint holds the exception (crate
 license.workspace = true
 
 # The two GPT partition type GUIDs that belong to this system, and a name for each. They stay here
-# and not in `globally_unique_identifier_partition_table`, whose types are the well-known ones.
+# and not in `globally_unique_id_partition_table`, whose types are the well-known ones.
 
 [lints]
 workspace = true
 
 [dependencies]
-globally_unique_identifier_partition_table = { version = "0.1.0", path = "../globally_unique_identifier_partition_table" }
+globally_unique_id_partition_table = { version = "0.1.0", path = "../globally_unique_id_partition_table" }
 uuid = { version = "1.28.0", default-features = false }

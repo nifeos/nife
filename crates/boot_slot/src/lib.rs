@@ -27,7 +27,7 @@
 
 #![no_std]
 
-use globally_unique_identifier_partition_table::crc;
+use globally_unique_id_partition_table::crc;
 
 /// The lowest bit of the four-bit priority field: bits 48 to 51.
 pub const PRIORITY_SHIFT: u32 = 48;
@@ -184,7 +184,7 @@ impl State {
     /// Total: every `u64` decodes, because every bit pattern of four bits is a number from 0 to 15
     /// and every bit is a boolean. There is no such thing as a malformed slot state, only one that
     /// is not bootable, which is the same layering
-    /// [`globally_unique_identifier_partition_table::Entry::decode`] keeps.
+    /// [`globally_unique_id_partition_table::Entry::decode`] keeps.
     pub const fn from_attributes(attributes: u64) -> State {
         State {
             priority: ((attributes >> PRIORITY_SHIFT) & 0xF) as u8,
@@ -299,7 +299,7 @@ pub const SLOT_HEADER_BYTES: usize = 32;
 /// | 24 | 4 | [`Self::image_crc32`], little-endian |
 /// | 28 | 4 | CRC-32 of bytes 0 to 27, little-endian |
 ///
-/// CRC-32 is the GPT's own, `globally_unique_identifier_partition_table::crc`.
+/// CRC-32 is the GPT's own, `globally_unique_id_partition_table::crc`.
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
 pub struct SlotHeader {
     /// How many bytes of image follow, starting [`SLOT_IMAGE_OFFSET`] into the partition.
@@ -524,7 +524,7 @@ pub mod medium {
 /// Name: provisional. The module, [`members::parse`], [`members::ParsedHeader`], [`members::MemberHeader`], [`members::Member`],
 /// [`members::MemberTag`], [`members::Refusal`] and the tag spellings are all unratified.
 pub mod members {
-    use globally_unique_identifier_partition_table::crc;
+    use globally_unique_id_partition_table::crc;
 
     use crate::{SLOT_IMAGE_OFFSET, SLOT_MAGIC, SLOT_VERSION, SlotHeader};
 

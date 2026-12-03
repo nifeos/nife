@@ -62,7 +62,7 @@ use std::io::{Read, Seek, SeekFrom, Write};
 use std::path::Path;
 
 use boot_slot::{SlotHeader, State};
-use globally_unique_identifier_partition_table as gpt;
+use globally_unique_id_partition_table as gpt;
 use gpt::{Entry, PartitionTable};
 
 use crate::install;

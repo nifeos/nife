@@ -34,7 +34,7 @@ pub(super) struct CopiedFile {
 /// Every file [`std_generate_modules`] copies, in the order it copies them.
 ///
 /// Name: provisional, minted 2026-11-11 (UTC) by lane/farm-sources-from-cargo-metadata.
-pub(super) const COPIED_FILES: [CopiedFile; 12] = [
+pub(super) const COPIED_FILES: [CopiedFile; 10] = [
     CopiedFile {
         package: "moho_abi",
         file: "src/lib.rs",
@@ -77,21 +77,6 @@ pub(super) const COPIED_FILES: [CopiedFile; 12] = [
         package: "entropy_contract",
         file: "src/lib.rs",
         destination: "sys/pal/nife/entropyproto.rs",
-    },
-    // The argument page (milestone 205 (how a foreign program is told what to do), DECISIONS
-    // §170), so `sys/args` reads the argv with the layout the shell assembles it in.
-    CopiedFile {
-        package: "program_argument_contract",
-        file: "src/lib.rs",
-        destination: "sys/pal/nife/argproto.rs",
-    },
-    // The byte-sink contract (milestone 50 (pipes and redirection: one sink protocol)), so `println!`'s framing and the classification of a
-    // failed SEND are one definition shared with every sink and with the kernel-side tests. A
-    // drift in `GONE` would be a program that keeps printing into a pipe whose reader has exited.
-    CopiedFile {
-        package: "byte_sink_contract",
-        file: "src/lib.rs",
-        destination: "sys/pal/nife/sinkproto.rs",
     },
     // The std runtime contract (milestone 595 (provisional)): the eight fixed slots and the three
     // shared pages, which `rt` re-exports. The progenitor places a std child's capabilities by

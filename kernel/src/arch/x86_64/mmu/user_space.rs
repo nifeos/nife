@@ -75,7 +75,7 @@ pub(crate) fn ttbr0_value(root: u64, asid: u16) -> u64 {
         "a page-table root is page-aligned; CR3's low twelve bits are not part of it"
     );
     // The tag has nowhere to go while PCIDE is off; see this function's own doc comment. When it is
-    // turned on, this becomes `root | (asid as u64 & 0xfff)` and `crates/address_space_identifier`'s reuse contract
+    // turned on, this becomes `root | (asid as u64 & 0xfff)` and `crates/address_space_id`'s reuse contract
     // acquires a meaning here that it does not have today.
     let _ = asid;
     root
@@ -178,7 +178,7 @@ pub fn deactivate_user() {
 /// Discharge every translation belonging to the address space tagged `asid`, on every online CPU.
 ///
 /// It flushes everything: with `CR4.PCIDE` clear the hardware holds no tag to select on, so
-/// keeping `crates/address_space_identifier`'s contract (after this call the number may tag
+/// keeping `crates/address_space_id`'s contract (after this call the number may tag
 /// someone else) takes a `CR3` reload. The remote half is [`shoot_down_others`]'s NMI, because
 /// `invlpg` and a `CR3` reload are both local. Under-flushing would let one process read another's
 /// memory with no fault to announce it.

@@ -7,7 +7,7 @@ use crate::disk::{blank_disk_path, crash_disk_path, redoxfs_disk_path};
 use crate::host::capture;
 
 /// After a test run, read the blank disk back **from the host** and check what the guest put on it:
-/// the partition table with `crates/globally_unique_identifier_partition_table`, and the filesystem
+/// the partition table with `crates/globally_unique_id_partition_table`, and the filesystem
 /// inside the data partition, read in place by the pinned engine through `tools/redoxfs_host`.
 /// Returns whether both hold.
 ///
@@ -22,7 +22,7 @@ use crate::host::capture;
 ///   size field is the only check of the disk's size here.
 pub(crate) fn blank_check_after_run() -> bool {
     use file_system_fixture::blank;
-    use globally_unique_identifier_partition_table::PartitionTable;
+    use globally_unique_id_partition_table::PartitionTable;
 
     let path = blank_disk_path();
     let Ok(img) = std::fs::read(&path) else {
@@ -37,7 +37,7 @@ pub(crate) fn blank_check_after_run() -> bool {
 
     // The table the guest wrote, judged by the parser the guest did not run: this process's own
     // copy, on the host, against the bytes on disk.
-    if let Err(e) = globally_unique_identifier_partition_table::master_boot_record::validate(
+    if let Err(e) = globally_unique_id_partition_table::master_boot_record::validate(
         &img[..lba],
         blank::DISK_BLOCKS,
     ) {

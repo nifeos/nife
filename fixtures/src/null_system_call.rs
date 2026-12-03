@@ -61,7 +61,7 @@ fn start(startup_word: u64, _a1: u64, _a2: u64) -> ! {
     }
     let ticks = counter_ticks().wrapping_sub(start);
     write_row(
-        |w0, w1, w2| byte_sink_contract::classify(send(OUTPUT, w0, w1, w2)),
+        |w0, w1, w2| moho_abi::byte_sink::classify(send(OUTPUT, w0, w1, w2)),
         Prefix::from_startup_word(startup_word),
         "null_system_call",
         ticks,

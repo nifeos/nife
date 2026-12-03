@@ -13,7 +13,7 @@ crates = [
     # the kernel links it by revision.
     "page_tables",
     "page_frames",
-    "address_space_identifier",
+    "address_space_id",
     "cpu_set",
     "inter_process_communication",
     "memory_corruption_canary_gate",
