@@ -242,4 +242,46 @@ for jobs in 1 4; do
     [ "$ran_q" = "q1 ran q3 ran " ] || fail "quick mode did not run exactly the marked sections: $out"
     printf '%s\n' "$out" | grep -q '^lint: all 2 sections passed$' || fail "quick mode ran another number of sections: $out"
 done
+
+# A TERM while the run waits on a section ends the run with 143, its sections and its directory. The
+# signal lands while the replay waits on s2, after s1 has been replayed, and s3 waits on s2's lane.
+cat >"$work/lint-term" <<'FIXTURE'
+set -e
+echo "==> s1"
+echo s1 ran
+echo "==> s2"
+# lint-lane: slow
+sh -c 'echo $$ >"$OUT/s2.pid"; exec sleep 60'
+echo "==> s3"
+# lint-waits-for: slow
+true
+FIXTURE
+for jobs in 1 4; do
+    NIFE_LINT_JOBS=$jobs
+    export NIFE_LINT_JOBS
+    rm -rf "$OUT" "$work/tmp"; mkdir "$OUT" "$work/tmp"
+    TMPDIR="$work/tmp" sh helpers/lint-sections.sh "$work/lint-term" all >"$OUT/log" 2>&1 &
+    pid=$!
+    tries=0
+    until [ -s "$OUT/s2.pid" ] && grep -q '^lint-section-time: s1 ' "$OUT/log"; do
+        tries=$((tries + 1))
+        [ "$tries" -lt 300 ] || fail "the TERM fixture never reached s2: $(cat "$OUT/log")"
+        sleep 0.1
+    done
+    kill -TERM "$pid"
+    tries=0
+    while kill -0 "$pid" 2>/dev/null && [ "$tries" -lt 100 ]; do
+        sleep 0.1
+        tries=$((tries + 1))
+    done
+    if kill -0 "$pid" 2>/dev/null; then
+        kill -KILL "$pid" "$(cat "$OUT/s2.pid")" 2>/dev/null || :
+        fail "a TERM did not end the run"
+    fi
+    status=0
+    wait "$pid" || status=$?
+    [ "$status" -eq 143 ] || fail "a TERM ended the run with $status, not 143"
+    if kill -0 "$(cat "$OUT/s2.pid")" 2>/dev/null; then fail "a TERM left a section running"; fi
+    [ -z "$(ls "$work/tmp")" ] || fail "a TERM left $(ls "$work/tmp")"
+done
 echo "lint-sections-selftest: ok"
