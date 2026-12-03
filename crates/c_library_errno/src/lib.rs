@@ -210,25 +210,76 @@ mod tests {
         ErrorKind::WouldBlock,
     ];
 
+    /// The arms of `std`'s Unix `decode_error_kind`, each as (`errno` name, kind name), read from
+    /// the pinned toolchain's own source (`rust-src`, in `rust-toolchain.toml`). Names, not
+    /// numbers, so the answer is the same on every host.
+    fn stds_decode_table() -> Vec<(String, String)> {
+        let sysroot = std::process::Command::new("rustc")
+            .args(["--print", "sysroot"])
+            .output()
+            .expect("run rustc");
+        let path = std::path::Path::new(
+            core::str::from_utf8(&sysroot.stdout)
+                .expect("a UTF-8 sysroot")
+                .trim(),
+        )
+        .join("lib/rustlib/src/rust/library/std/src/sys/io/error/unix.rs");
+        let source = std::fs::read_to_string(&path)
+            .unwrap_or_else(|e| panic!("{}: {e} (the rust-src component)", path.display()));
+        let body = source
+            .split_once("pub fn decode_error_kind(")
+            .expect("std's decode_error_kind")
+            .1;
+        let body = body.split_once("\n}").expect("its closing brace").0;
+        let mut arms = Vec::new();
+        for line in body.lines().filter(|l| !l.trim_start().starts_with("//")) {
+            let Some((pattern, kind)) = line.split_once("=>") else {
+                continue;
+            };
+            let kind = kind.trim().trim_end_matches(',');
+            for rest in pattern.split("libc::").skip(1) {
+                let name: String = rest
+                    .chars()
+                    .take_while(|c| c.is_ascii_alphanumeric())
+                    .collect();
+                arms.push((name, kind.to_string()));
+            }
+        }
+        arms
+    }
+
     /// **This table is the inverse of `std`'s.** A C program's `errno` and the `std` error nife
     /// started from must name the same failure, and `std`'s Unix port already says which `errno`
-    /// means which kind (`decode_error_kind`). On a FreeBSD host, where `errno` has the numbers
-    /// nife's `errno.h` declares, every kind mapped here decodes back to itself; on any other host
-    /// only the sign is checked. This found four
-    /// disagreements when it was written (`InvalidFilename` mapped to `EINVAL`, and three kinds
-    /// falling through to `EIO`).
+    /// means which kind (`decode_error_kind`). Every kind mapped here goes to an `errno` whose name
+    /// `std` decodes back to that kind, and every kind `std` decodes is mapped here. This found
+    /// four disagreements when it was written (`InvalidFilename` mapped to `EINVAL`, and three
+    /// kinds falling through to `EIO`).
     #[test]
+    #[cfg_attr(miri, ignore = "Miri runs no process and reads no host file")]
     fn every_kind_decodes_back_through_stds_own_unix_table() {
+        let arms = stds_decode_table();
         for kind in DECODED {
             let n = errno_for(kind);
-            assert!(n > 0, "{kind:?} maps to {n}");
-            #[cfg(target_os = "freebsd")]
-            assert_eq!(
-                std::io::Error::from_raw_os_error(n).kind(),
-                kind,
-                "{kind:?} maps to {n}, which std reads back as another kind",
+            let name = PINNED
+                .iter()
+                .find(|&&(_, constant, _)| constant == n)
+                .unwrap_or_else(|| panic!("{kind:?} maps to {n}, which has no name here"))
+                .0;
+            assert!(
+                arms.iter()
+                    .any(|(e, k)| e == name && *k == format!("{kind:?}")),
+                "{kind:?} maps to {name}, which std does not read back as that kind",
             );
         }
+        // The other way: a kind std decodes and this table lacks would fall through to EIO.
+        for (name, kind) in &arms {
+            assert!(
+                kind == "InputOutputError" || DECODED.iter().any(|k| format!("{k:?}") == *kind),
+                "std decodes {name} to {kind}, which this table does not map",
+            );
+        }
+        // A reader that found nothing would pass the second loop.
+        assert!(arms.len() > DECODED.len(), "only {} arms read", arms.len());
     }
 
     /// **Kinds that name no POSIX failure map by meaning, not to a catch-all.** `InvalidData` is
@@ -241,56 +292,58 @@ mod tests {
         assert_eq!(errno_for(ErrorKind::OutOfMemory), ENOMEM);
     }
 
+    /// Every constant in [`value`]: its name, the constant, and FreeBSD's number for the name.
+    const PINNED: [(&str, i32, i32); 41] = [
+        ("EPERM", EPERM, 1),
+        ("ENOENT", ENOENT, 2),
+        ("EINTR", EINTR, 4),
+        ("EIO", EIO, 5),
+        ("E2BIG", E2BIG, 7),
+        ("EDEADLK", EDEADLK, 11),
+        ("ENOMEM", ENOMEM, 12),
+        ("EACCES", EACCES, 13),
+        ("EBUSY", EBUSY, 16),
+        ("EEXIST", EEXIST, 17),
+        ("EXDEV", EXDEV, 18),
+        ("ENOTDIR", ENOTDIR, 20),
+        ("EISDIR", EISDIR, 21),
+        ("EINVAL", EINVAL, 22),
+        ("EMFILE", EMFILE, 24),
+        ("ETXTBSY", ETXTBSY, 26),
+        ("EFBIG", EFBIG, 27),
+        ("ENOSPC", ENOSPC, 28),
+        ("ESPIPE", ESPIPE, 29),
+        ("EROFS", EROFS, 30),
+        ("EMLINK", EMLINK, 31),
+        ("EPIPE", EPIPE, 32),
+        ("EAGAIN", EAGAIN, 35),
+        ("EINPROGRESS", EINPROGRESS, 36),
+        ("EADDRINUSE", EADDRINUSE, 48),
+        ("EADDRNOTAVAIL", EADDRNOTAVAIL, 49),
+        ("ENETDOWN", ENETDOWN, 50),
+        ("ENETUNREACH", ENETUNREACH, 51),
+        ("ECONNABORTED", ECONNABORTED, 53),
+        ("ECONNRESET", ECONNRESET, 54),
+        ("ENOTCONN", ENOTCONN, 57),
+        ("ETIMEDOUT", ETIMEDOUT, 60),
+        ("ECONNREFUSED", ECONNREFUSED, 61),
+        ("ELOOP", ELOOP, 62),
+        ("ENAMETOOLONG", ENAMETOOLONG, 63),
+        ("EHOSTUNREACH", EHOSTUNREACH, 65),
+        ("ENOTEMPTY", ENOTEMPTY, 66),
+        ("EDQUOT", EDQUOT, 69),
+        ("ESTALE", ESTALE, 70),
+        ("ENOSYS", ENOSYS, 78),
+        ("EILSEQ", EILSEQ, 86),
+    ];
+
     /// **The numbers are FreeBSD's**, which is what nife's `errno.h` says (its nife arm,
     /// `vendor/relibc/header/errno/nife.rs`). `c_library` asserts at compile time that its
     /// constants equal these; this pins every one of them to FreeBSD's `sys/sys/errno.h`.
     #[test]
     fn the_numbers_are_freebsds() {
-        let pinned = [
-            (EPERM, 1),
-            (ENOENT, 2),
-            (EINTR, 4),
-            (EIO, 5),
-            (E2BIG, 7),
-            (EDEADLK, 11),
-            (ENOMEM, 12),
-            (EACCES, 13),
-            (EBUSY, 16),
-            (EEXIST, 17),
-            (EXDEV, 18),
-            (ENOTDIR, 20),
-            (EISDIR, 21),
-            (EINVAL, 22),
-            (EMFILE, 24),
-            (ETXTBSY, 26),
-            (EFBIG, 27),
-            (ENOSPC, 28),
-            (ESPIPE, 29),
-            (EROFS, 30),
-            (EMLINK, 31),
-            (EPIPE, 32),
-            (EAGAIN, 35),
-            (EINPROGRESS, 36),
-            (EADDRINUSE, 48),
-            (EADDRNOTAVAIL, 49),
-            (ENETDOWN, 50),
-            (ENETUNREACH, 51),
-            (ECONNABORTED, 53),
-            (ECONNRESET, 54),
-            (ENOTCONN, 57),
-            (ETIMEDOUT, 60),
-            (ECONNREFUSED, 61),
-            (ELOOP, 62),
-            (ENAMETOOLONG, 63),
-            (EHOSTUNREACH, 65),
-            (ENOTEMPTY, 66),
-            (EDQUOT, 69),
-            (ESTALE, 70),
-            (ENOSYS, 78),
-            (EILSEQ, 86),
-        ];
-        for (i, (constant, freebsd)) in pinned.into_iter().enumerate() {
-            assert_eq!(constant, freebsd, "entry {i} of the pinned table");
+        for (name, constant, freebsd) in PINNED {
+            assert_eq!(constant, freebsd, "{name}");
         }
     }
 }
