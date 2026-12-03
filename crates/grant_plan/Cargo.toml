@@ -39,7 +39,7 @@ unstable = { unstable-options = true }
 [dependencies]
 # The matcher, and only the matcher. `byte_glob` is a total function on two byte strings with no
 # filesystem in it; deciding what a match grants is command-line logic, which is this crate's job.
-byte_glob = { version = "0.1.0-pre.1", git = "https://github.com/partsfoundry/byte_glob", rev = "0df47609df2715101925de7d14537960e5fe1965" }
+byte_glob = { version = "0.1.0-pre.1", git = "https://github.com/partsfoundry/byte_glob", rev = "f148b15108255218a952133b1f0405b1ce1d3e3d" }
 
 # The declarations a line is planned against: the manifest types, the slot numbers and the narrowing
 # by verb. A program reads them without linking this parser.

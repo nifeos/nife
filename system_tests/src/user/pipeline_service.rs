@@ -329,9 +329,9 @@ pub fn transcript(w: &Wiring, sentinel: &[u8], out: &mut [u8]) -> usize {
         let m = crate::sched::inter_process_communication_receive_capability(w.term);
         let (w0, slot) = (m[0], m[1]);
         let crate::capability_object::Object::Reply(caller) =
-            crate::sched::current_capability(slot)
+            *crate::sched::current_capability(slot)
                 .expect("the shell's terminal write carried no reply capability")
-                .object
+                .object()
         else {
             panic!("the shell sent the terminal something that was not a CALL");
         };
@@ -604,7 +604,7 @@ fn take_rendezvous(ep: RendezvousId) -> Option<RendezvousId> {
     let slot = m[1];
     let capability = crate::sched::current_capability(slot).ok()?;
     let _ = crate::sched::delete_current_capability(slot);
-    match capability.object {
+    match *capability.object() {
         crate::capability_object::Object::Rendezvous(id, _) => Some(id),
         _ => None,
     }

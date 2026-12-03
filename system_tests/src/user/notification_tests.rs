@@ -332,11 +332,14 @@ fn the_rights_are_101s_and_retype_object_mints_a_full_rights_notification() {
     );
     let full = minted.expect("RETYPE_OBJECT(NOTIFICATION)") as u64;
     let capability = sched::current_capability(full).expect("the minted slot");
-    let Object::Notification(id) = capability.object else {
-        panic!("RETYPE_OBJECT(NOTIFICATION) minted {:?}", capability.object);
+    let Object::Notification(id) = *capability.object() else {
+        panic!(
+            "RETYPE_OBJECT(NOTIFICATION) minted {:?}",
+            *capability.object()
+        );
     };
     assert_eq!(
-        capability.rights,
+        capability.rights(),
         crate::capability_object::INTERFACE_RIGHTS
     );
 
@@ -508,10 +511,10 @@ fn a_program_binds_a_notification_and_receive_tells_a_signal_from_a_forgery() {
         "the binder's checks failed before delegating"
     );
     let capability = sched::current_capability(slot).expect("delegated slot");
-    let Object::Notification(n) = capability.object else {
-        panic!("the binder delegated {:?}", capability.object);
+    let Object::Notification(n) = *capability.object() else {
+        panic!("the binder delegated {:?}", *capability.object());
     };
-    assert_eq!(capability.rights, Rights::WRITE);
+    assert_eq!(capability.rights(), Rights::WRITE);
 
     assert!(
         wait_for(|| sched::rendezvous_waiting_receivers(ep) == 1),

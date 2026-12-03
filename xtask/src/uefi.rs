@@ -108,6 +108,10 @@ pub(crate) fn uefi_kernel(features: Option<&str>) -> Option<String> {
     let mut build = vec!["build", "-p", "kernel", "--target", X86_TARGET];
     if let Some(list) = features {
         build.extend(["--features", list]);
+        crate::archive::XHCI_PORT_PROBE.store(
+            list.split([',', ' ']).any(|f| f == "xhci_port_probe"),
+            Ordering::Relaxed,
+        );
     }
     if !has_initial_ramdisk_x86() || !cargo_profiled(&build) {
         return None;
@@ -989,7 +993,7 @@ fn uefi_test_image(package: &str) -> bool {
     // `scanout_check`'s reason: a filter may not have selected the tests that paint.
     let filtered = std::env::var_os("NIFE_TEST_FILTER").is_some_and(|v| !v.is_empty());
     if let Some(referee) = referee
-        && !referee.report()
+        && !referee.report(filtered)
         && !filtered
     {
         ok = false;

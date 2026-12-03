@@ -159,6 +159,11 @@ fn a_backing_outside_the_grant_is_refused_by_the_iommu() {
         "a virtio-gpu is present but the IOMMU is not active: nothing would refuse this escape, \
          so the test would pass or fail on a fiction",
     );
+    assert!(
+        display_service::was_last_driver_granted_direct(),
+        "the IOMMU is active, yet the escape driver ran on the mediated grant: the direct grant's \
+         escape test would pass without testing it",
+    );
 
     let [tag, response, ..] = sched::ipc_receive(report);
     assert_eq!(

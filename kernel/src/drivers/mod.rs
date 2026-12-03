@@ -37,6 +37,13 @@ pub mod pl011;
 #[cfg(target_arch = "riscv64")]
 pub mod plic;
 
+// The APLIC, the RISC-V AIA's wired-interrupt half (milestone 1065 (MSI replaces the interrupt
+// lines on aarch64 and riscv64)), in MSI delivery mode. Gated to riscv64 for the PLIC's reason.
+// Pure MMIO Rust; the IMSIC half is CSRs and so lives in `arch/riscv64/imsic.rs`, and
+// `arch::interrupt_controller` picks between the two controllers.
+#[cfg(target_arch = "riscv64")]
+pub mod aplic;
+
 // The JH7110's clock and reset generator (milestone 220). Gated to riscv64: the JH7110 is a
 // RISC-V SoC, so on the other two architectures the module would be dead code naming a device
 // that cannot be present. Pure MMIO Rust over the `jh7110_clock_and_reset` crate's offsets; takes its base and

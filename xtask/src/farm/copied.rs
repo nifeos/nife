@@ -104,7 +104,7 @@ pub(super) const COPIED_FILES: [CopiedFile; 12] = [
     },
     // The name resolver's client wire (milestone 384 (in a capability system the resolver is a
     // grant)), so `lookup_host` asks the resolver with the words it serves. Only `wire.rs`: the
-    // rest of that crate needs `domain_name_system`, which the PAL cannot name. Milestone 801
+    // rest of that crate needs `domain_name_stub_resolver`, which the PAL cannot name. Milestone 801
     // (packages over the internet).
     CopiedFile {
         package: "domain_name_resolution_contract",

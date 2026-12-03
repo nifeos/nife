@@ -83,7 +83,7 @@ fn a_client_cannot_upgrade_or_badge_its_way_to_the_receiving_side() {
     assert_eq!(
         current_capability(badged)
             .expect("the badged slot is empty")
-            .rights,
+            .rights(),
         Rights::WRITE.union(Rights::GRANT),
         "a badged copy carried a right its source did not: the badge minted authority",
     );

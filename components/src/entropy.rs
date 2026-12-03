@@ -30,6 +30,7 @@
 #![no_main]
 
 use components::virtual_io_direct_transport::{self as direct, EitherGrant};
+use driver_process_contract::device_hand_off::EntropyRole;
 use entropy_contract as proto;
 use user_mode_runtime::mapped_window::{MappedWindow, PAGE_BYTES};
 use user_mode_runtime::virtual_io::virtual_io_ring_barrier;
@@ -60,12 +61,6 @@ const READY: u64 = 3;
 /// `DMA_VA` below is already on.
 const MODE_VIRTUAL_IO: u64 = 0;
 const MODE_INSTRUCTION: u64 = 1;
-/// A direct grant's role for a service that polls, since a direct grant's three words are its
-/// handoff and leave no `arg2` for [`POLL_WITHOUT_INTERRUPT`]. [`MODE_VIRTUAL_IO`] is the role of
-/// one that waits on its interrupt. Must match `kernel/src/user/entropy_service.rs`.
-///
-/// Name: provisional, minted 2026-12-02 (UTC) by milestone/1202-shared-direct-transport.
-const MODE_VIRTUAL_IO_POLLED: u64 = 2;
 
 // What `arg2` means in `MODE_VIRTUAL_IO`: `POLL_WITHOUT_INTERRUPT` when the spawner routed no
 // interrupt to this service, and slot 1 then holds no `Interrupt`.
@@ -395,14 +390,15 @@ fn start(arg0: u64, arg1: u64, arg2: u64) -> ! {
     // A direct grant's three words are its handoff, and the mode travels in it as the role; a
     // mediated grant's first word is the mode, its second the DMA page's physical base, its third
     // the polling flag.
-    let (mode, direct_memory_access_phys, polled) = match direct::take([arg0, arg1, arg2]) {
-        Some(granted) => (
-            MODE_VIRTUAL_IO,
-            granted.physical_address,
-            granted.role == MODE_VIRTUAL_IO_POLLED,
-        ),
-        None => (arg0, arg1, arg2 == POLL_WITHOUT_INTERRUPT),
-    };
+    let (mode, direct_memory_access_phys, polled) =
+        match direct::take::<EntropyRole>([arg0, arg1, arg2]) {
+            Some(granted) => (
+                MODE_VIRTUAL_IO,
+                granted.physical_address,
+                granted.role == EntropyRole::Polled,
+            ),
+            None => (arg0, arg1, arg2 == POLL_WITHOUT_INTERRUPT),
+        };
     if mode == MODE_INSTRUCTION {
         // No virtio device, no DMA page, no interrupt: no spawner builds this mode unless the
         // kernel confirmed the instruction's feature bit (aarch64's `ID_AA64ISAR0_EL1`, checked at
@@ -422,7 +418,8 @@ fn start(arg0: u64, arg1: u64, arg2: u64) -> ! {
     // that answered every `DeviceID` read with a hardcoded number went unnoticed until a driver
     // looked. An entropy service that programmed a disk's queue would be worse than most. A
     // direct grant's structures carry no device type (virtio-pci keeps it in configuration space,
-    // which the driver is not granted), so there the starter's choice of function is the check.
+    // which the driver is not granted), so there `direct::take` checked the type the device
+    // handoff record names before any register access.
     if !direct::is_direct() && mr(DEVICE_ID) != VIRTUAL_IO_ID_ENTROPY {
         die(E_DEVICE_ID);
     }

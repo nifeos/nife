@@ -2,7 +2,7 @@
 //! IPv4 addresses for a client holding a grant to ask, and nobody else (nifeos/record:notes/name-resolution.md).
 //!
 //! A client of `net_stack` and a server to its own clients: the contract is
-//! `crates/domain_name_resolution_contract`, and the `domain_name_system` crate's `Query::accept`
+//! `crates/domain_name_resolution_contract`, and the `domain_name_stub_resolver` crate's `Query::accept`
 //! decides what is believed. **A name is judged against its badge's granted zone before anything is
 //! sent**, so a client granted `nife.test` asking about `example.com` gets [`status::DENIED`] and
 //! the network sees nothing. Only badge 0, the spawner's, can grant. **With no entropy it asks
@@ -34,7 +34,7 @@ use domain_name_resolution_contract::{
     self as protocol, Grants, IPV4_ADDRESSES_OFFSET_BYTES, MAXIMUM_IPV4_ADDRESSES,
     MAXIMUM_NAME_FIELD_BYTES, NAME_OFFSET_BYTES, Outcome, endowment, network_step, status,
 };
-use domain_name_system::{Answer, Name, Query, ReplyError, TcpReply};
+use domain_name_stub_resolver::{Answer, Name, Query, ReplyError, TcpReply};
 use moho_abi::rights;
 use socket_contract as socket;
 use user_mode_runtime::mapped_window::{MappedWindow, PAGE_BYTES};
@@ -94,7 +94,7 @@ struct State {
     /// The slot of the page frame mapped in each window, while one is: what a forget unmaps and
     /// deletes.
     attached: [Option<u64>; protocol::MAXIMUM_GRANTS],
-    request: [u8; 2 + domain_name_system::MAXIMUM_UDP_MESSAGE_BYTES],
+    request: [u8; 2 + domain_name_stub_resolver::MAXIMUM_UDP_MESSAGE_BYTES],
     reply: [u8; TCP_REPLY_MAXIMUM],
     chunk: [u8; socket::MAXIMUM_PAYLOAD_BYTES],
 }
@@ -102,7 +102,7 @@ struct State {
 static mut STATE: State = State {
     grants: Grants::new(),
     attached: [None; protocol::MAXIMUM_GRANTS],
-    request: [0; 2 + domain_name_system::MAXIMUM_UDP_MESSAGE_BYTES],
+    request: [0; 2 + domain_name_stub_resolver::MAXIMUM_UDP_MESSAGE_BYTES],
     reply: [0; TCP_REPLY_MAXIMUM],
     chunk: [0; socket::MAXIMUM_PAYLOAD_BYTES],
 };
@@ -116,6 +116,32 @@ struct Server {
     /// Our socket page's frame, which every socket this resolver opens is handed a copy of, or
     /// `None` if minting it failed.
     frame: Option<u64>,
+}
+
+/// What a client is told of an accepted reply, copied out of it: an [`Answer`] borrows the buffer
+/// the next exchange writes over.
+struct Resolved {
+    addresses: [core::net::Ipv4Addr; MAXIMUM_IPV4_ADDRESSES],
+    /// How many of `addresses` the reply filled.
+    count: usize,
+    ttl_seconds: u32,
+}
+
+impl Resolved {
+    /// The first [`MAXIMUM_IPV4_ADDRESSES`] addresses in the name server's order. A reply may hold
+    /// more, and the client's page has room for no more.
+    fn of(answer: &Answer<'_>) -> Self {
+        let mut resolved = Self {
+            addresses: [core::net::Ipv4Addr::UNSPECIFIED; MAXIMUM_IPV4_ADDRESSES],
+            count: 0,
+            ttl_seconds: answer.ttl_seconds(),
+        };
+        for (slot, address) in resolved.addresses.iter_mut().zip(answer.ipv4_addresses()) {
+            *slot = address;
+            resolved.count += 1;
+        }
+        resolved
+    }
 }
 
 /// Why an exchange produced no answer: a reply was refused, or something else is wrong.
@@ -271,8 +297,7 @@ fn resolve(state: &mut State, server: &Server, badge: u32, len: u64) -> (Outcome
         Err(Fail::Status(outcome)) => return (outcome, 0),
         Err(Fail::Rejected(reject)) => return (refused(reject), 0),
     };
-    let addresses = answer.ipv4_addresses();
-    for (k, a) in addresses.iter().enumerate().take(MAXIMUM_IPV4_ADDRESSES) {
+    for (k, a) in answer.addresses[..answer.count].iter().enumerate() {
         for (j, b) in a.octets().into_iter().enumerate() {
             page.write_volatile::<u8>((IPV4_ADDRESSES_OFFSET_BYTES + 4 * k + j) as u64, b);
         }
@@ -281,9 +306,9 @@ fn resolve(state: &mut State, server: &Server, badge: u32, len: u64) -> (Outcome
         Outcome {
             status: status::OK,
             detail: 0,
-            count: addresses.len() as u8,
+            count: answer.count as u8,
         },
-        answer.ttl_seconds() as u64,
+        answer.ttl_seconds as u64,
     )
 }
 
@@ -315,7 +340,7 @@ fn network(step: u8) -> Outcome {
 
 /// Ask the server about `name`: over TCP alone, or over UDP and then TCP when the UDP reply was
 /// truncated. A fresh id for each query.
-fn ask(state: &mut State, server: &Server, name: Name) -> Result<Answer, Fail> {
+fn ask(state: &mut State, server: &Server, name: Name) -> Result<Resolved, Fail> {
     let query = Query::for_name(transaction_id()?, name);
     if server.tcp_only {
         return over_tcp(state, server, &query);
@@ -347,7 +372,7 @@ fn transaction_id() -> Result<u16, Fail> {
     Ok(u16::from_le_bytes(bytes))
 }
 
-fn over_udp(state: &mut State, server: &Server, query: &Query) -> Result<Answer, Fail> {
+fn over_udp(state: &mut State, server: &Server, query: &Query) -> Result<Resolved, Fail> {
     let socket = open(server, socket::OPERATION_OPEN_UDP)?;
     let result = exchange_udp(state, server, socket, query);
     close(socket);
@@ -387,7 +412,7 @@ fn exchange_udp(
     server: &Server,
     socket: u64,
     query: &Query,
-) -> Result<Answer, Fail> {
+) -> Result<Resolved, Fail> {
     let n = query
         .request(&mut state.request)
         .map_err(|e| Fail::Rejected(ReplyError::Malformed(e)))?;
@@ -413,7 +438,7 @@ fn exchange_udp(
             let got = got as usize;
             read_payload(&mut state.chunk[..got]);
             match query.accept(&state.chunk[..got]) {
-                Ok(answer) => return Ok(answer),
+                Ok(answer) => return Ok(Resolved::of(&answer)),
                 // Not a reply to this query: a forger's, or a late one to an earlier id. Keep
                 // listening; the real answer may be behind it.
                 Err(
@@ -432,7 +457,7 @@ fn exchange_udp(
     })
 }
 
-fn over_tcp(state: &mut State, server: &Server, query: &Query) -> Result<Answer, Fail> {
+fn over_tcp(state: &mut State, server: &Server, query: &Query) -> Result<Resolved, Fail> {
     let socket = open(server, socket::OPERATION_OPEN_TCP)?;
     let result = exchange_tcp(state, server, socket, query);
     close(socket);
@@ -444,7 +469,7 @@ fn exchange_tcp(
     server: &Server,
     socket: u64,
     query: &Query,
-) -> Result<Answer, Fail> {
+) -> Result<Resolved, Fail> {
     set_destination(server);
     if call(socket, socket::OPERATION_CONNECT, 0).0 != socket::CONNECT_ESTABLISHED {
         return Err(Fail::Status(network(network_step::CONNECT)));
@@ -474,13 +499,14 @@ fn exchange_tcp(
     let message = framed
         .message()
         .ok_or_else(|| Fail::Rejected(ReplyError::Malformed(truncated_error())))?;
-    query.accept(message).map_err(Fail::Rejected)
+    let answer = query.accept(message).map_err(Fail::Rejected)?;
+    Ok(Resolved::of(&answer))
 }
 
 /// The `Truncated` refusal, which the name crate does not let another crate build: parsing the header
 /// of an empty message is how a caller gets one.
-fn truncated_error() -> domain_name_system::Error {
-    match domain_name_system::Header::parse(&[]) {
+fn truncated_error() -> domain_name_stub_resolver::Error {
+    match domain_name_stub_resolver::Header::parse(&[]) {
         Err(error) => error,
         Ok(_) => unreachable!(),
     }

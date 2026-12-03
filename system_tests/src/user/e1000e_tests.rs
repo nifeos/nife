@@ -80,11 +80,11 @@ fn net_stack_gets_a_dhcp_lease_over_the_e1000e_nic_behind_the_iommu() {
 }
 
 /// **Where the kernel routes the NIC's interrupt, the stack's lease arrives on it** (milestone 1181
-/// (the `e1000e` driver waits on a receive interrupt instead of polling)): x86_64 routes the MSI and
-/// grants it, aarch64 and riscv64 route none and the stack polls (milestone 1065 (MSI
-/// replaces the interrupt lines on aarch64 and riscv64)).
+/// (the `e1000e` driver waits on a receive interrupt instead of polling)): x86_64, and riscv64 on
+/// the AIA machine, route the MSI and grant it; aarch64 and riscv64 on the PLIC machine route none
+/// and the stack polls (milestone 1065 (MSI replaces the interrupt lines on aarch64 and riscv64)).
 ///
-/// On x86_64, the vector delivers at least two messages during the lease, and the stack has taken
+/// Where one is routed, the vector delivers at least two messages during the lease, and the stack has taken
 /// at least one of them off its interrupt endpoint. The count alone cannot tell a stack that waits
 /// from one that polls: QEMU's `e1000e` sends a pair for the first cause whether or not anything
 /// reads ICR (nifeos/record:notes/e1000e.md, "What acknowledges an MSI"). A polling stack leaves
@@ -97,17 +97,24 @@ fn net_stack_gets_a_dhcp_lease_over_the_e1000e_nic_behind_the_iommu() {
 /// Name: provisional, minted 2026-11-29 (UTC) by lane/1181-e1000e-receives-by-interrupt.
 #[test_case]
 fn the_e1000e_lease_arrives_on_its_interrupt_where_one_is_routed() {
-    #[cfg(target_arch = "x86_64")]
+    #[cfg(any(target_arch = "x86_64", target_arch = "riscv64"))]
     let before =
         e1000e_service::interrupt_this_boot().map_or(0, crate::arch::exceptions::msi_messages);
+    // The riscv64 runner boots the AIA machine only when `NIFE_AIA=1`, and only there does
+    // `alloc_msi_vector` answer.
+    #[cfg(target_arch = "riscv64")]
+    let routes = crate::arch::interrupt_controller::is_aia();
+    #[cfg(not(target_arch = "riscv64"))]
+    let routes = cfg!(target_arch = "x86_64");
     let w = wired_or_skip!(e1000e_service::start_net_server(
         image(),
         socket_contract::NO_PORT_GRANT
     ));
     assert_eq!(
         w.interrupt.is_some(),
-        cfg!(target_arch = "x86_64"),
-        "the e1000e server's interrupt was {:?}: x86_64 routes one and the others route none",
+        routes,
+        "the e1000e server's interrupt was {:?}: x86_64 and the AIA route one, the GIC and the \
+         PLIC route none",
         w.interrupt,
     );
     let addr = crate::sched::ipc_receive(w.report)[0] as u32;
@@ -116,7 +123,7 @@ fn the_e1000e_lease_arrives_on_its_interrupt_where_one_is_routed() {
         0x0A00_0200,
         "no lease in slirp's network: {addr:#010x}"
     );
-    #[cfg(target_arch = "x86_64")]
+    #[cfg(any(target_arch = "x86_64", target_arch = "riscv64"))]
     if let Some(intid) = w.interrupt {
         let messages = crate::arch::exceptions::msi_messages(intid) - before;
         let endpoint = crate::sched::interrupt_route(intid).expect("the vector is routed nowhere");

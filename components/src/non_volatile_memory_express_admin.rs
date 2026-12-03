@@ -41,14 +41,14 @@ use driver_process_contract::non_volatile_memory_express::{
     administration_slots, record_newest_completed, take_completion,
 };
 use non_volatile_memory_express::{
-    Capabilities, Command, Completion, CompletionQueue, Doorbell, IdentifyNamespace,
-    SubmissionQueue, registers,
+    Capabilities, Command, CommandId, Completion, CompletionQueue, Doorbell, IdentifyError,
+    Namespace, SubmissionQueue, registers,
 };
 use startup_page_contract::StartupWindow;
 use user_mode_runtime::mapped_window::{MappedWindow, PAGE_BYTES};
 use user_mode_runtime::{exit, receive_request, reply, send};
 
-use crate::{IO_QID, NSID, SPIN_BOUND, barrier};
+use crate::{IO_QID, MEMORY_PAGE_SIZE, NSID, SPIN_BOUND, barrier};
 
 /// One filesystem block, the unit IDENTIFY's geometry is checked against.
 const BLOCK_SIZE: u64 = file_system_contract::block::BLOCK_BYTES as u64;
@@ -86,12 +86,13 @@ static ADMIN_QUEUES: StartupWindow = unsafe {
 /// table, which ends at byte 384.
 const IDENTIFY_BYTES: usize = 384;
 
-/// The admin plane's state: the run's physical base, the stride from `CAP`, the two admin ring
-/// cursors and a command id.
+/// The admin plane's state: the run's physical base, the controller's `CAP`, the two admin ring
+/// cursors, a command id and which half of the I/O pair exists.
 struct Controller {
     /// The DMA run's **physical** base, which queue creation and IDENTIFY name.
     dma: u64,
-    dstrd: u32,
+    /// `CAP` as bring-up read it, whose doorbell stride places every doorbell this process rings.
+    capabilities: Capabilities,
     admin_sq: SubmissionQueue,
     admin_cq: CompletionQueue,
     /// Echoed back in completions and checked there; monotonic and wrapping, so a stale
@@ -131,9 +132,9 @@ impl Controller {
         self.wr32(off + 4, (v >> 32) as u32);
     }
 
-    fn next_cid(&mut self) -> u16 {
+    fn next_cid(&mut self) -> CommandId {
         self.cid = self.cid.wrapping_add(1);
-        self.cid
+        CommandId::new(self.cid)
     }
 
     /// Wait for `CSTS.RDY` to become `want`, bounded. `CFS` short-circuits: a controller that has
@@ -156,7 +157,8 @@ impl Controller {
     /// barrier, the tail doorbell, the phase-gated poll, the head doorbell. The data plane rides
     /// the identical discipline on the I/O queue.
     fn transact(&mut self, cmd: Command) -> Result<(), BringUpError> {
-        let expect_cid = (cmd.0[0] >> 16) as u16;
+        // The command identifier is dword 0's upper half (NVMe 1.4 figure 105).
+        let expect_cid = CommandId::new((cmd.as_dwords()[0] >> 16) as u16);
         let queues = mapped(&ADMIN_QUEUES);
         // One command in flight frees its slot when it completes, so a full ring means the
         // commands in it never completed or never matched: refused as the completion timeout it
@@ -166,13 +168,13 @@ impl Controller {
         };
         queues.write_volatile(
             ADMINISTRATION_SUBMISSION_QUEUE_PAGE * PAGE_BYTES + slot as u64 * 64,
-            cmd.0,
+            *cmd.as_dwords(),
         );
         // The entry before the doorbell that announces it; the same barrier orders the poll
         // reads below.
         barrier();
         self.wr32(
-            non_volatile_memory_express::doorbell(0, Doorbell::SubmissionTail, self.dstrd),
+            self.capabilities.doorbell(0, Doorbell::SubmissionTail),
             self.admin_sq.tail() as u32,
         );
 
@@ -202,7 +204,7 @@ impl Controller {
 
         let new_head = self.admin_cq.pop();
         self.wr32(
-            non_volatile_memory_express::doorbell(0, Doorbell::CompletionHead, self.dstrd),
+            self.capabilities.doorbell(0, Doorbell::CompletionHead),
             new_head as u32,
         );
         // A completion for another command, or a head the controller cannot have reached, is a
@@ -219,10 +221,11 @@ impl Controller {
     }
 
     /// **Bring the controller from reset to ready**: check `CAP`, reset, the admin queues, enable,
-    /// identify the namespace. Returns the namespace it identified. The I/O pair waits for the
-    /// data plane's first [`QUEUE_PAIR`].
-    fn bring_up(&mut self) -> Result<IdentifyNamespace, BringUpError> {
-        let capabilities = Capabilities(self.reg64(registers::CONTROLLER_CAPABILITIES_REGISTER));
+    /// identify the namespace. Returns the namespace it identified, served in filesystem blocks.
+    /// The I/O pair waits for the data plane's first [`QUEUE_PAIR`].
+    fn bring_up(&mut self) -> Result<Namespace, BringUpError> {
+        let capabilities =
+            Capabilities::new(self.reg64(registers::CONTROLLER_CAPABILITIES_REGISTER));
         // The doorbell stride is also checked in `Handoff::unpack`; here it fails at bring-up,
         // naming the controller, not in a process that cannot reach its doorbells.
         if capabilities.maximum_queue_entries() < ENTRIES as u32
@@ -231,7 +234,7 @@ impl Controller {
         {
             return Err(BringUpError::UnsupportedController);
         }
-        self.dstrd = capabilities.doorbell_stride_exponent();
+        self.capabilities = capabilities;
 
         // A controller that was already enabled (a warm reboot, or a previous test) must be taken
         // down before the admin queue registers may change; RDY follows EN in both directions.
@@ -261,12 +264,12 @@ impl Controller {
             registers::ADMIN_COMPLETION_QUEUE_BASE_PHYSICAL_ADDRESS_REGISTER,
             self.dma + ADMINISTRATION_COMPLETION_QUEUE_PAGE * PAGE_BYTES,
         );
-        // `PAGE_BYTES` was checked against the controller's range above, so this refuses only a page
-        // size the configuration cannot name.
-        let configuration =
-            non_volatile_memory_express::enabled_controller_configuration(PAGE_BYTES)
-                .ok_or(BringUpError::UnsupportedController)?;
-        self.wr32(registers::CONTROLLER_CONFIGURATION_REGISTER, configuration);
+        // `MEMORY_PAGE_SIZE` was checked against the controller's minimum above, and its type holds
+        // only sizes the configuration can name, so enabling has no refusal of its own.
+        self.wr32(
+            registers::CONTROLLER_CONFIGURATION_REGISTER,
+            non_volatile_memory_express::enabled_controller_configuration(MEMORY_PAGE_SIZE),
+        );
         self.wait_ready(true)?;
 
         // IDENTIFY the namespace: its block count and LBA format are the two facts the block
@@ -280,20 +283,37 @@ impl Controller {
         ))?;
         let mut data = [0u8; IDENTIFY_BYTES];
         mapped(&ADMIN_QUEUES).copy_to_slice(IDENTIFY_PAGE * PAGE_BYTES, &mut data);
-        let refused = BringUpError::UnsupportedNamespace {
-            logical_block_size_shift: non_volatile_memory_express::logical_block_size_shift(&data)
-                .unwrap_or(0),
+        // Every refusal is the namespace's, and names the logical block size it refused: the
+        // selected format's size shift when the structure reaches one, else 0.
+        let refused = |logical_block_size_shift: u8| BringUpError::UnsupportedNamespace {
+            logical_block_size_shift,
             blocks: u64::from_le_bytes(data[0..8].try_into().unwrap_or([0; 8])),
         };
-        let namespace =
-            non_volatile_memory_express::parse_identify_namespace(&data).ok_or(refused)?;
-        if namespace.size_in_logical_blocks == 0
-            || namespace.blocks_per_transfer(BLOCK_SIZE).is_none()
-        {
-            return Err(refused);
+        let identified =
+            non_volatile_memory_express::parse_identify_namespace(&data).map_err(|why| {
+                refused(match why {
+                    IdentifyError::UnsupportedLogicalBlockSize {
+                        logical_block_size_shift,
+                        ..
+                    }
+                    | IdentifyError::MetadataNotSupported {
+                        logical_block_size_shift,
+                        ..
+                    } => logical_block_size_shift,
+                    // A structure too short to select a format, a format index past the list,
+                    // and any refusal a later release of the crate adds.
+                    _ => 0,
+                })
+            })?;
+        // The parse admits only the shifts 9 to 12, so the narrowing keeps every bit.
+        let shift = identified.logical_block_size_shift as u8;
+        if identified.size_in_logical_blocks == 0 {
+            return Err(refused(shift));
         }
-
-        Ok(namespace)
+        // A filesystem block that is no whole number of logical blocks, or a capacity in bytes
+        // past a `u64`, is a namespace this driver cannot serve either.
+        Namespace::from_identify(&identified, BLOCK_SIZE, MEMORY_PAGE_SIZE)
+            .map_err(|_| refused(shift))
     }
 
     /// **Give the data plane a fresh I/O pair**: delete the one that exists, zero both rings,
@@ -351,7 +371,8 @@ impl Controller {
 pub(crate) fn run(dma: u64) -> ! {
     let mut controller = Controller {
         dma,
-        dstrd: 0,
+        // Read from the register before any doorbell rings.
+        capabilities: Capabilities::new(0),
         admin_sq: SubmissionQueue::new(ENTRIES),
         admin_cq: CompletionQueue::new(ENTRIES),
         cid: 0,
@@ -366,10 +387,7 @@ pub(crate) fn run(dma: u64) -> ! {
             exit();
         }
     };
-    // `bring_up` refused a namespace this returns `None` for.
-    let Some(blocks_per_transfer) = namespace.blocks_per_transfer(BLOCK_SIZE) else {
-        exit();
-    };
+    let blocks_per_transfer = namespace.blocks_per_transfer();
     let report = AdministrationReport::Ready {
         size_bytes: namespace.capacity_bytes(),
         blocks_per_transfer,
@@ -377,7 +395,7 @@ pub(crate) fn run(dma: u64) -> ! {
     let [w0, w1, w2] = report.pack();
     send(administration_slots::REPORT, w0, w1, w2);
     let handoff = Handoff {
-        dstrd: controller.dstrd,
+        dstrd: controller.capabilities.doorbell_stride_exponent(),
         blocks_per_transfer,
         entries: ENTRIES,
         size_bytes: namespace.capacity_bytes(),

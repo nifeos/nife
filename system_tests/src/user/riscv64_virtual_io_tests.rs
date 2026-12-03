@@ -385,6 +385,13 @@ fn a_userspace_driver_completes_a_dhcp_round_trip_over_virtual_io_net_pci() {
         0x0A00_0200,
         "the DHCP OFFER's yiaddr {yiaddr:#010x} over PCIe is not in QEMU slirp's 10.0.2.0/24",
     );
+    // Milestone 1202 (direct transports for the other four virtio drivers): a NIC the runner's
+    // IOMMU confines is granted direct, its port grant in the device handoff record.
+    assert!(
+        virtual_io_service::pci_network_was_granted_direct() == Some(true)
+            || !crate::iommu::is_active(),
+        "the runner's IOMMU confines the PCI NIC, yet the default granted it mediated",
+    );
 }
 
 /// The net server (smoltcp) acquiring a DHCP lease over the confined NIC, on the second ISA
@@ -424,6 +431,13 @@ fn the_net_server_acquires_a_dhcp_lease_over_smoltcp_pci() {
         0x0A00_0200,
         "smoltcp's DHCP lease {addr:#010x} over PCIe is not in QEMU slirp's 10.0.2.0/24",
     );
+    // Milestone 1202 (direct transports for the other four virtio drivers): a NIC the runner's
+    // IOMMU confines is granted direct, its port grant in the device handoff record.
+    assert!(
+        virtual_io_service::pci_network_was_granted_direct() == Some(true)
+            || !crate::iommu::is_active(),
+        "the runner's IOMMU confines the PCI NIC, yet the default granted it mediated",
+    );
     net.release_or_fail("a net test's net_stack");
 }
 
@@ -437,7 +451,7 @@ fn a_client_completes_a_udp_round_trip_through_the_socket_contract() {
         net_stack_image(),
         NET_TEST_UDP_TFTP,
         false,
-        socket_contract::NO_PORT_GRANT,
+        virtual_io_service::NO_PORTS,
     ) else {
         crate::testing::skip!("no virtio-net device attached");
     };
@@ -456,7 +470,7 @@ fn a_client_completes_a_udp_round_trip_through_the_socket_contract_pci() {
         net_stack_image(),
         NET_TEST_UDP_TFTP,
         true,
-        socket_contract::NO_PORT_GRANT,
+        virtual_io_service::NO_PORTS,
     ) else {
         crate::testing::skip!("no virtio-net-pci device attached");
     };
@@ -478,7 +492,7 @@ fn a_name_resolves_through_the_stack_and_a_real_one_when_the_host_answers() {
         net_stack_image(),
         NET_TEST_NAME_RESOLUTION,
         false,
-        socket_contract::NO_PORT_GRANT,
+        virtual_io_service::NO_PORTS,
     ) else {
         crate::testing::skip!("no virtio-net device attached");
     };
@@ -512,7 +526,7 @@ fn a_client_echoes_over_tcp_through_the_socket_contract() {
         net_stack_image(),
         NET_TEST_TCP_ECHO,
         false,
-        socket_contract::NO_PORT_GRANT,
+        virtual_io_service::NO_PORTS,
     ) else {
         crate::testing::skip!("no virtio-net device attached");
     };
@@ -559,7 +573,7 @@ fn a_client_echoes_over_tcp_through_the_socket_contract_pci() {
         net_stack_image(),
         NET_TEST_TCP_ECHO,
         true,
-        socket_contract::NO_PORT_GRANT,
+        virtual_io_service::NO_PORTS,
     ) else {
         crate::testing::skip!("no virtio-net-pci device attached");
     };
@@ -582,7 +596,10 @@ fn an_accept_nobody_answers_ends_at_the_stacks_bound() {
         net_stack_image(),
         NET_TEST_TCP_ACCEPT_UNHEARD,
         true,
-        socket_contract::listen_grant(NET_LISTEN_PORT, NET_LISTEN_PORT),
+        virtual_io_service::network_server_block(socket_contract::listen_grant(
+            NET_LISTEN_PORT,
+            NET_LISTEN_PORT,
+        )),
     ) else {
         crate::testing::skip!("no virtio-net-pci device attached");
     };
@@ -597,6 +614,13 @@ fn an_accept_nobody_answers_ends_at_the_stacks_bound() {
         waited_milliseconds >= 15_000,
         "the accept was refused after {waited_milliseconds} ms, before net_stack's 15 s bound",
     );
+    // The LISTEN that preceded the accept needed the port grant, which a direct grant carries in
+    // its device handoff record (milestone 1202), not in a spawn word.
+    assert!(
+        virtual_io_service::pci_network_was_granted_direct() == Some(true)
+            || !crate::iommu::is_active(),
+        "the runner's IOMMU confines the PCI NIC, yet the default granted it mediated",
+    );
     net.release_or_fail("a net test's net_stack");
 }
 
@@ -608,7 +632,7 @@ fn a_reopened_socket_id_connects_again_over_tcp() {
         net_stack_image(),
         NET_TEST_TCP_REOPEN,
         false,
-        socket_contract::NO_PORT_GRANT,
+        virtual_io_service::NO_PORTS,
     ) else {
         crate::testing::skip!("no virtio-net device attached");
     };
@@ -641,8 +665,10 @@ fn a_host_process_connects_to_the_guest_and_is_answered() {
         net_stack_image(),
         NET_TEST_TCP_ACCEPT,
         false,
-        socket_contract::listen_grant(NET_LISTEN_PORT, NET_LISTEN_PORT)
-            | socket_contract::udp_bind_grant(NET_UDP_GRANT_BOTTOM, NET_UDP_GRANT_TOP),
+        virtual_io_service::network_server_block(
+            socket_contract::listen_grant(NET_LISTEN_PORT, NET_LISTEN_PORT)
+                | socket_contract::udp_bind_grant(NET_UDP_GRANT_BOTTOM, NET_UDP_GRANT_TOP),
+        ),
     ) else {
         crate::testing::skip!("no virtio-net device attached");
     };
@@ -696,7 +722,7 @@ fn std_net_runs_over_the_socket_contract() {
     let Some((report, writer, net)) = virtual_io_service::start_net_std(
         net_stack_image(),
         std_exerciser_image(),
-        socket_contract::NO_PORT_GRANT,
+        virtual_io_service::NO_PORTS,
     ) else {
         crate::testing::skip!("no virtio-net device attached");
     };
@@ -719,7 +745,10 @@ fn a_std_program_serves_a_granted_listening_port() {
     let Some((report, writer, net)) = virtual_io_service::start_net_std(
         net_stack_image(),
         std_exerciser_image(),
-        socket_contract::listen_grant(NET_LISTEN_PORT, NET_LISTEN_PORT),
+        virtual_io_service::network_server_block(socket_contract::listen_grant(
+            NET_LISTEN_PORT,
+            NET_LISTEN_PORT,
+        )),
     ) else {
         crate::testing::skip!("no virtio-net device attached");
     };
@@ -774,7 +803,9 @@ fn the_kernel_refuses_an_indirect_descriptor_escape() {
 /// the disk QEMU attached as `virtio-blk-pci`: found by ECAM enumeration, BARs placed by the
 /// kernel, registers reached through the virtio-pci common-config block, the completion
 /// interrupt arriving as INTx through the PLIC (the swizzled line, so this is also P3's
-/// proof), and the same shadow-ring confinement in the path. The driver cannot tell which
+/// proof) or, under the AIA, as a message, since the kernel takes no INTx there
+/// (the count does not say which vector), and the same shadow-ring
+/// confinement in the path. The driver cannot tell which
 /// bus it is on; this test is the transport seam's contract, held against real device
 /// behaviour on both sides.
 #[test_case]
@@ -810,7 +841,7 @@ fn a_userspace_driver_reads_a_file_over_the_pcie_transport() {
     let interrupts_after = ROUTED_INTERRUPTS.load(Ordering::Relaxed);
     assert!(
         interrupts_after > interrupts_before,
-        "the read completed but no INTx interrupt was delivered through the PLIC \
+        "the read completed but no interrupt was delivered, INTx or MSI-X \
          ({interrupts_before} routed before the device was wired, {interrupts_after} after the \
          report)",
     );

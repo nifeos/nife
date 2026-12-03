@@ -451,9 +451,9 @@ fn the_terminal_is_a_sink_like_any_other_and_the_writer_cannot_tell() {
         let m = crate::sched::inter_process_communication_receive_capability(term_ep);
         let (w0, slot, w1) = (m[0], m[1], m[2]);
         let crate::capability_object::Object::Reply(caller) =
-            crate::sched::current_capability(slot)
+            *crate::sched::current_capability(slot)
                 .expect("the adapter's print carried no reply capability")
-                .object
+                .object()
         else {
             panic!("the adapter sent the terminal something that was not a CALL");
         };

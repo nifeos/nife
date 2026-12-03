@@ -38,6 +38,7 @@
 #![no_main]
 
 use components::virtual_io_direct_transport::{self as direct, EitherGrant};
+use driver_process_contract::device_hand_off::{DirectRole, KeyboardRole};
 use terminal_contract as proto;
 use user_mode_runtime::mapped_window::{MappedWindow, PAGE_BYTES};
 use user_mode_runtime::virtual_io::virtual_io_ring_barrier;
@@ -62,9 +63,9 @@ const OUT: u64 = 3;
 
 /// `arg0`: the compositor-mediated wiring (rung two), ring-and-doorbell. The default, and the only
 /// mode this driver had before milestone 177.
-const MODE_RING: u64 = 0;
+const MODE_RING: u64 = KeyboardRole::Ring as u64;
 /// `arg0`: milestone 177's direct wiring, a fixed `CALL` to `line_editor`. See the module note.
-const MODE_DIRECT: u64 = 1;
+const MODE_DIRECT: u64 = KeyboardRole::Direct as u64;
 
 /// Where the kernel maps a mediated grant's DMA page, and the compositor's input ring. A direct
 /// grant's region is where its startup page says.
@@ -230,8 +231,8 @@ user_mode_runtime::program_entry!(start);
 
 fn start(arg0: u64, arg1: u64, arg2: u64) -> ! {
     // A direct grant's three words are its handoff, and the mode travels in it as the role.
-    let granted = direct::take([arg0, arg1, arg2]);
-    let mode = granted.map_or(arg0, |g| g.role);
+    let granted = direct::take::<KeyboardRole>([arg0, arg1, arg2]);
+    let mode = granted.map_or(arg0, |g| u64::from(g.role.number()));
     if mode != MODE_RING && mode != MODE_DIRECT {
         die(E_MODE);
     }
@@ -295,8 +296,8 @@ fn bring_up_device() {
     }
     // Check what we are talking to: a keyboard driver that skipped this would happily program a
     // disk's queues. A direct grant's structures carry no device type (virtio-pci keeps it in
-    // configuration space, which the driver is not granted), so there the starter's choice of
-    // function is the check.
+    // configuration space, which the driver is not granted), so there `direct::take` checked the
+    // type the device handoff record names before any register access.
     if !direct::is_direct() && mr(DEVICE_ID) != VIRTUAL_IO_ID_INPUT {
         die(E_DEVICE_ID);
     }
