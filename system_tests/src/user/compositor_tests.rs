@@ -13,6 +13,11 @@ use crate::arch::exceptions::USER_FAULTS;
 use crate::sched;
 use crate::thread::CallId;
 
+/// A client's caller and its call, and the slot holding the `Reply` to it.
+///
+/// Name: provisional (milestone 371 (a reply capability that names a call)'s lane, 2026-12-03 UTC).
+type HeldCall = ((u64, CallId), u64);
+
 /// Spin until `cond`, bounded by wall clock rather than by a yield count: since DECISIONS §28 the
 /// work a test spawns runs on *other* cores, so a yield on an idle core returns at once and a fixed
 /// number of them elapses in no real time. Two seconds is far under the 60 s hang watchdog, so a
@@ -431,7 +436,7 @@ fn a_client_cannot_read_any_page_of_its_neighbours_it_can_name() {
 /// and control page as the kernel saw them **before** the liar ran, and the kernel display's region
 /// for the test to retire. Panics, naming the compositor, if the liar's commits stop being
 /// answered.
-fn lie_to_the_compositor() -> (Wiring, ((u64, CallId), u64), u64, [u32; 12], u64) {
+fn lie_to_the_compositor() -> (Wiring, HeldCall, u64, [u32; 12], u64) {
     const LIAR: usize = 0;
     const VICTIM: usize = 1;
 
