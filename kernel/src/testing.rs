@@ -277,8 +277,7 @@ impl SkipTally {
 
     /// The test at `index` skipped. A repeated run says so once per run.
     fn record(&self, index: usize) {
-        let _ = index;
-        self.0.iter().find(|s| !s.swap(true, Ordering::Relaxed));
+        self.0[index].store(true, Ordering::Relaxed);
     }
 
     /// How many tests skipped in at least one run.
