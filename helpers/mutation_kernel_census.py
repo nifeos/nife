@@ -21,7 +21,7 @@ driver's `--budget`.
     python3 helpers/mutation_kernel_census.py state --matrix JSON --material JSON --tsvs DIR \\
         --date D --run R --out state.json
     python3 helpers/mutation_kernel_census.py record --matrix JSON --tsvs DIR --date D --run R \\
-        --csv PATH [--summary FILE]
+        --csv PATH [--carry FILE] [--summary FILE]
     python3 helpers/mutation_kernel_census.py --selftest     # fixtures, no git, no cargo; script/lint
 
 `plan` prints one `matrix=<json>` line on stdout for the workflow's GITHUB_OUTPUT and its human
@@ -522,8 +522,9 @@ def cmd_record(args):
     (main's record) lacks come first, in their order, then the night's, so a night recorded before
     the last one merged keeps both. Main's rows win over a branch row for the same (run, slice),
     because the record on main only grows, and a re-run's own measurement wins over the row its
-    first attempt left on the branch, because the artifacts are then the re-run's. A file that is not main's bytes plus whole new rows is refused
-    with exit 2 and nothing is written (`append_only`)."""
+    first attempt left on the branch, because the artifacts are then the re-run's. A file that is
+    not main's bytes plus whole new rows is refused with exit 2 and nothing is written
+    (`append_only`)."""
     try:
         matrix = json.loads(args.matrix)
         pairs = _tsv_slots(args.tsvs, matrix)
