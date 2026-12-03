@@ -461,12 +461,13 @@ fn a_child_can_neither_learn_nor_forge_its_label() {
 
     let (child, r1) = labelled_child(fault_ep, LABEL_ONE);
     let (slot_empty, carries_label) = sched::with_capability_table(child, |table| {
-        let carries = (0..crate::capability_object::CAPABILITY_TABLE_SLOTS as u64).any(|slot| {
-            table.get(slot).is_ok_and(|c| {
-                matches!(c.object, crate::capability_object::Object::Rendezvous(_, badge) if badge == LABEL_ONE)
-            })
+        let carries = table.iter().any(|(_, c)| {
+            matches!(*c.object(), crate::capability_object::Object::Rendezvous(_, badge) if badge == LABEL_ONE)
         });
-        (table.get(FAULT_RENDEZVOUS_SLOT).is_err(), carries)
+        (
+            crate::capability_object::occupied_key(table, FAULT_RENDEZVOUS_SLOT).is_none(),
+            carries,
+        )
     })
     .expect("the child is gone already");
     assert!(

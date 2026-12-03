@@ -676,6 +676,7 @@ pub(crate) fn register(
             crate::memory::free(page_frames::PageFrame::from_physical_address(shadow_base));
             return None;
         }
+        crate::user::virtual_io_grant::domain_replaced(rid);
     }
 
     let mut devs = DEVICES.lock();

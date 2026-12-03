@@ -2322,6 +2322,10 @@ jobs:
   # leg covers all three. The kernel is the hosted image's own and unpinned, so an image update can
   # move an outcome with no change in the tree; the step prints the version it booted. It builds its
   # own copy of the corpus. Measured at 21 seconds on a developer machine, corpus included.
+  # Its QEMU is the pinned one from the cache, and busybox-static, cpio and zstd are on the hosted
+  # image, so on a cache hit it downloads nothing large from an Ubuntu mirror. The packaged
+  # `qemu-system-x86` is 46.6 MB with what it recommends, and a slow mirror takes 672 seconds to
+  # send that (run 46914396298). A cache miss builds QEMU, whose build packages do come from apt.
   #
   # The crash sweeps of milestones 190 and 997, on the x86_64 leg only: `ext4_oracle_crash` records
   # a workload through `rsext4`, then cuts, tears, reorders within each flush interval and drops its
@@ -2458,18 +2462,29 @@ jobs:
               --server "$ORACLE_BIN/ext4_oracle_server"
       # The kernel read oracle: heavy, so a merge group, `main` and the `full-ci` label run it.
       - if: steps.merge-group-gate.outputs.skip != 'true' && steps.scope.outputs.skip != 'true' && matrix.arch == 'x86_64' && (github.event_name == 'merge_group' || github.event_name == 'push' || needs.gate.outputs.heavy != 'false')
+        name: Cache QEMU
+        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6
+        with:
+          path: ~/.cache/nife-qemu
+          key: qemu-ubuntu-26.04-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('.qemu-version') }}
+      - if: steps.merge-group-gate.outputs.skip != 'true' && steps.scope.outputs.skip != 'true' && matrix.arch == 'x86_64' && (github.event_name == 'merge_group' || github.event_name == 'push' || needs.gate.outputs.heavy != 'false')
+        name: Build QEMU if the cache missed
+        run: script/ci-qemu
+      - if: steps.merge-group-gate.outputs.skip != 'true' && steps.scope.outputs.skip != 'true' && matrix.arch == 'x86_64' && (github.event_name == 'merge_group' || github.event_name == 'push' || needs.gate.outputs.heavy != 'false')
+        name: Put it on PATH
+        run: echo "$HOME/.cache/nife-qemu/bin" >> "$GITHUB_PATH"
+      - if: steps.merge-group-gate.outputs.skip != 'true' && steps.scope.outputs.skip != 'true' && matrix.arch == 'x86_64' && (github.event_name == 'merge_group' || github.event_name == 'push' || needs.gate.outputs.heavy != 'false')
         name: Read the corpus with the runner's Linux kernel under KVM and compare it with debugfs
         run: |
           started=$(date +%s)
           helpers/open-kvm.sh
-          helpers/apt-install.sh qemu-system-x86 busybox-static cpio zstd
           kernel="$RUNNER_TEMP/ext4-kernel-oracle-vmlinuz"
           sudo cp "/boot/vmlinuz-$(uname -r)" "$kernel"
           sudo chown "$(id -u)" "$kernel"
           helpers/hang_evidence.py run -- python3 -I tools/ext4_oracle/kernel_compare.py \
               "$ORACLE_BIN/ext4_oracle_linux" "$kernel" "/lib/modules/$(uname -r)" \
               "$RUNNER_TEMP/ext4-kernel-oracle"
-          echo "==> kernel read oracle: $(( $(date +%s) - started )) s, install included"
+          echo "==> kernel read oracle: $(( $(date +%s) - started )) s"
       - if: steps.merge-group-gate.outputs.skip != 'true' && steps.scope.outputs.skip != 'true' && matrix.arch == 'x86_64'
         name: Cut, tear, reorder and drop the writes of a workload through rsext4, and judge each image with e2fsck and debugfs
         run: |
@@ -2658,12 +2673,11 @@ jobs:
       # No rust-cache here (calef, #1814, 2026-10-07 UTC). This job was measured without it first:
       # 115.7 s against a median 112.8 s with it (range 79.9 to 120.0, 20 runs), because the first
       # build absorbed the time the step had spent. See nifeos/record:notes/actions-cache-budget-2026-10-07.md.
-      # Its own job rather than a step in `lint`: it builds the kernel test binary twice (the flag
+      # Its own job rather than a step in `lint`: it builds two test images per architecture (the flag
       # changes the build, so CI's existing kernel artifacts cannot be reused), and jobs run in
-      # parallel so a separate one costs no wall clock against the 30-minute Kani job. **Why it is
-      # not in the tier a developer runs before pushing is recorded beside its row** in
-      # `script/ci-build`'s table, not here: this file used to carry three such explanations and one
-      # of them had been false for a month.
+      # parallel so a separate one costs no wall clock against the 30-minute Kani job. A developer
+      # meets the check before pushing as `script/lint`'s `stack-frames` section, which the lint job
+      # here skips.
       - if: steps.merge-group-gate.outputs.skip != 'true'
         run: helpers/hang_evidence.py run -- script/ci-build stack-frame-check
       # The chain, in the same job as the frame, because they need the identical build: same
@@ -2977,9 +2991,9 @@ jobs:
   # (89 to 92% of its former 22-minute budget), with nothing failing. No step regressed: the
   # fuzzing is the time. Shortening a target would shrink the sweep, and raising the budget would
   # only move the date, and a nineteenth target was already owed a split. So the targets are cut into
-  # two interleaved slices (`script/fuzz --shard N/2`, nine targets each), which puts each shard at
-  # about 9 minutes of fuzzing plus the same fixed cost of about a minute: roughly 10 to 11 minutes
-  # against the 20-minute default, with room for about nine more targets per shard. The cost is one
+  # two interleaved slices (`script/fuzz --shard N/2`). A shard of twelve targets took 13.2 to 14.4
+  # minutes on 2026-12-02 (UTC), so the larger shard, at thirteen, has room for two or three more before the 20-minute
+  # default asks for a third. The cost is one
   # more runner and its build, about a minute of runner time a run. A third shard is one more
   # `include` entry and a `--shard N/3` row in `script/ci-build`. The `fuzz` line in
   # `.github/ci-job-budgets` is gone, so the shards run on the default budget.

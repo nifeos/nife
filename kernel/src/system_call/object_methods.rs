@@ -29,11 +29,11 @@ pub(super) fn reply_other(
         return Err(Error::WrongObject);
     }
     let reply = sched::current_capability(slot).map_err(|_| Error::NoSuchSlot)?;
-    let Object::Reply(tid) = reply.object else {
+    let Object::Reply(tid) = *reply.object() else {
         return Err(Error::WrongObject);
     };
     // As for `REPLY`: minted WRITE-only and without GRANT.
-    if !reply.rights.allows(Rights::WRITE) {
+    if !reply.rights().allows(Rights::WRITE) {
         return Err(Error::NotPermitted);
     }
     let filed = sched::ipc_reply_capability(tid, [a0, a1], carried)?;
@@ -93,10 +93,10 @@ pub(super) fn notification_invoke(
                 return Err(Error::NotPermitted);
             }
             let thread = sched::current_capability(a0).map_err(|_| Error::NoSuchSlot)?;
-            let Object::ThreadControlBlock(tid) = thread.object else {
+            let Object::ThreadControlBlock(tid) = *thread.object() else {
                 return Err(Error::WrongObject);
             };
-            if !thread.rights.allows(Rights::WRITE) {
+            if !thread.rights().allows(Rights::WRITE) {
                 return Err(Error::NotPermitted);
             }
             sched::notification_bind(id, tid)?;
@@ -138,10 +138,10 @@ pub(super) fn timer_invoke(
     match method {
         moho_abi::timer::ARM => {
             let target = sched::current_capability(a1).map_err(|_| Error::NoSuchSlot)?;
-            let Object::Notification(notification) = target.object else {
+            let Object::Notification(notification) = *target.object() else {
                 return Err(Error::WrongObject);
             };
-            if !target.rights.allows(Rights::WRITE) {
+            if !target.rights().allows(Rights::WRITE) {
                 return Err(Error::NotPermitted);
             }
             sched::timer_arm(id, a0, notification, a2)?;
@@ -312,7 +312,7 @@ pub(super) fn frame_or_device_invoke(
     method: u64,
     [a0, a1, a2]: [u64; 3],
 ) -> Result<i64, Error> {
-    match capability.object {
+    match *capability.object() {
         Object::PageFrame(phys, count) => match method {
             // `MAP` checks its rights inside `page_frame_map`, because they depend on `a1`.
             moho_abi::page_frame::MAP => page_frame_map(slot, a0, a1, a2),
@@ -322,7 +322,7 @@ pub(super) fn frame_or_device_invoke(
             // stubbing the current thread, its table and the frame revoke, which the kernel
             // proofs do not stub. Its shape is the one-line rights test of every arm around it.
             moho_abi::page_frame::REVOKE => {
-                if !capability.rights.allows(Rights::GRANT) {
+                if !capability.rights().allows(Rights::GRANT) {
                     return Err(Error::NotPermitted);
                 }
                 page_frame_revoke(phys, count.get())
@@ -336,7 +336,7 @@ pub(super) fn frame_or_device_invoke(
             // mints a `DeviceFrame` once (DECISIONS §41 (the endpoint is the broker, and a device
             // is revoked by taking it back); `revoke::revoke_device_from_others` has why).
             moho_abi::page_frame::REVOKE => {
-                if !capability.rights.allows(Rights::GRANT) {
+                if !capability.rights().allows(Rights::GRANT) {
                     return Err(Error::NotPermitted);
                 }
                 crate::revoke::revoke_device_from_others(phys, count);
@@ -346,7 +346,7 @@ pub(super) fn frame_or_device_invoke(
         },
 
         Object::VirtualIo(id) => {
-            if !capability.rights.allows(Rights::WRITE) {
+            if !capability.rights().allows(Rights::WRITE) {
                 return Err(Error::NotPermitted);
             }
             virtual_io_invoke(id, method, a0, a1)
@@ -354,13 +354,13 @@ pub(super) fn frame_or_device_invoke(
 
         Object::Interrupt(intid) => match method {
             moho_abi::interrupt::WAIT => {
-                if !capability.rights.allows(Rights::READ) {
+                if !capability.rights().allows(Rights::READ) {
                     return Err(Error::NotPermitted);
                 }
                 interrupt_wait(frame, intid)
             }
             moho_abi::interrupt::ACKNOWLEDGE => {
-                if !capability.rights.allows(Rights::READ) {
+                if !capability.rights().allows(Rights::READ) {
                     return Err(Error::NotPermitted);
                 }
                 interrupt_acknowledge(intid)
