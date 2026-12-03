@@ -323,9 +323,12 @@ pub(super) fn depart(
 /// `IPC_TABLES`, and `tid` is on no core.
 pub(super) fn leave(sched: &mut IpcTables, tid: ThreadId) -> Option<u64> {
     let ptr = sched.threads.pointer(tid)?;
-    let pid = sched.threads.get_mut(tid)?.process.take()?;
+    let t = sched.threads.get_mut(tid)?;
+    let pid = t.process.take()?;
+    debug_assert!(!t.handshake.on_cpu, "a thread on a core left its process");
     // SAFETY: a thread-table entry's page pointer, whose page outlives the entry, under
-    // `IPC_TABLES`; one field write.
+    // `IPC_TABLES`; one field write. `tid` is on no core, so no core's `CURRENT_CAPABILITIES`
+    // still holds the pointer this replaces.
     unsafe {
         (*ptr).capability_table = crate::thread::own_capability_table_of(ptr);
     }
@@ -356,7 +359,7 @@ pub(super) fn reap_corpse(
 }
 
 /// [`reap_corpse`], calling `between` after `prev` has left its process and `IPC_TABLES` has been
-/// released, and before `prev` leaves the thread table: the point a test stages another core's work at.
+/// released, and before `prev` leaves the thread table: where a test stages another core's work.
 fn reap_corpse_around(
     mut guard: crate::sync::InterruptSafeGuard<'_, Option<IpcTables>>,
     prev: ThreadId,
@@ -638,17 +641,31 @@ pub fn reap_corpses_now(pid: ProcessId) {
 }
 
 /// **Finish a member [`strand_member`] stranded and reap it**, calling `between` at the point
-/// [`reap_corpse_around`] names, for a test.
+/// [`reap_corpse_around`] names, for a test. The member was parked, or on its way to it: an address
+/// wait lists it before its switch-out, so this yields until it is off its core, as
+/// [`super::take_delivered_death`] does.
 ///
 /// Name: provisional, minted 2026-12-03 (UTC) by lane/departed-member-names-its-own-table.
 /// The pull request records no other name considered.
 #[cfg(feature = "system_tests")]
 pub fn reap_stranded_member_around(tid: ThreadId, between: impl FnOnce()) {
-    let mut guard = IPC_TABLES.lock();
-    if let Some(sched) = guard.as_mut() {
+    loop {
+        let mut guard = IPC_TABLES.lock();
+        let Some(sched) = guard.as_mut() else {
+            return;
+        };
+        let Some(t) = sched.threads.get(tid) else {
+            return;
+        };
+        if t.handshake.on_cpu || t.handshake.wake_pending {
+            drop(guard);
+            super::yield_now();
+            continue;
+        }
         finish_blocked_resident(sched, tid);
+        reap_corpse_around(guard, tid, between);
+        return;
     }
-    reap_corpse_around(guard, tid, between);
 }
 
 /// **Does `tid` name the capability table in its own page**, rather than a process's? For a test;

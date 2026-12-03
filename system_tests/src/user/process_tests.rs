@@ -779,7 +779,7 @@ fn a_member_stranded_killed_on_an_address_wait_is_finished_and_reaped() {
 /// which nothing holds any more, and every revocation sweep reads the table each thread still in the
 /// thread table names. The window cannot be staged on demand, so the reap runs with the region's
 /// destruction in it: the region comes back, the thread is still there, and the table it names is
-/// its own and not one in the freed page.
+/// its own and not one in the freed page. It checks the pointer, and runs no sweep over the page.
 ///
 /// Falsification: replayable `system_tests/falsifications/user.process_tests.a_member_that_has_left_does_not_name_a_freed_table.patch`
 #[test_case]
