@@ -692,7 +692,7 @@ boot_ladder = { version = "0.1.0", path = "../crates/boot_ladder" }
 # What `boot_self_test` and the kernel pass between the two halves of the boot self-test.
 self_test_contract = { version = "0.1.0", path = "../crates/self_test_contract" }
 # `unstable` builds the reboot object, whose reasons `reboot` prints (decision 1128 step 10).
-moho_abi = { version = "0.1.0-pre.1", git = "https://github.com/nifeos/moho_abi", rev = "141fe265905bda91217169353f8e3249dffef609", features = ["unstable"] }
+moho_abi = { version = "0.1.0-pre.1", git = "https://github.com/nifeos/moho_abi", rev = "970fd07d30a49993bafbae8cf5e0df05f32a43aa", features = ["unstable"] }
 # Named here so the first cut's `carry_interfaces!` lists can read these interfaces' ids and
 # versions (milestone 956 (the linked interfaces carry checkable versions)); each program already
 # links them through `user_mode_runtime` or `grant_plan`.
@@ -746,7 +746,6 @@ interfaces_note = { version = "0.1.0", git = "https://github.com/partsfoundry/in
 # The system log service's logic and its wire contracts (milestone 613, provisional names).
 system_log = { version = "0.1.0", path = "../crates/system_log" }
 system_log_contract = { version = "0.1.0", path = "../crates/system_log_contract" }
-clock_contract = { version = "0.1.0", git = "https://github.com/partsfoundry/clock_contract", rev = "802ad77c24721a0572e42339f4cc6ffee16a1166" }
 credentialer = { version = "0.1.0", path = "../crates/credentialer" }
 credential_contract = { version = "0.1.0", path = "../crates/credential_contract" }
 login_contract = { version = "0.1.0", path = "../crates/login_contract" }
