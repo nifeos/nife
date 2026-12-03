@@ -180,7 +180,7 @@ static APLIC_SOURCES: AtomicU32 = AtomicU32::new(0);
 #[derive(Clone, Copy)]
 struct MsiGrant {
     requester_id: u32,
-    target: pci_configuration_space::MsiTarget,
+    target: crate::pci::MsiTarget,
 }
 
 /// **Every message identity handed out, indexed by identity**, so a function brought up again is
@@ -286,9 +286,7 @@ pub(crate) fn take_external_interrupts() {
 /// the first free identity and names the file by the target hart; keeping it for the requester is
 /// x86_64's `alloc_msi_vector`'s rule. See
 /// nifeos/record:notes/riscv-port/traps.md.
-pub(crate) fn alloc_msi_vector(
-    requester_id: u32,
-) -> Option<(u32, pci_configuration_space::MsiTarget)> {
+pub(crate) fn alloc_msi_vector(requester_id: u32) -> Option<(u32, crate::pci::MsiTarget)> {
     if !is_aia() {
         return None;
     }
@@ -319,7 +317,7 @@ pub(crate) fn alloc_msi_vector(
         );
         return None;
     };
-    let target = pci_configuration_space::MsiTarget {
+    let target = crate::pci::MsiTarget {
         message_address,
         data: identity as u32,
     };

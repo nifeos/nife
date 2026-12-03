@@ -13,12 +13,12 @@ device_tree_blob = { version = "0.1.0-pre.1", git = "https://github.com/partsfou
 # The JH7110 device crates take plain values and read no tree; `jh7110` finds each block for them
 # and fills in their types, so it names them. `designware_mobile_storage` has no type here: its
 # slot is this crate's own `jh7110::designware_mobile_storage::Slot`, plain values.
-designware_ethernet_quality_of_service = { version = "0.1.0-pre.2", git = "https://github.com/partsfoundry/designware_ethernet_quality_of_service", rev = "f247148a542d177365c0c31e3a2942b9499b108e" }
+designware_ethernet_quality_of_service = { version = "0.1.0-pre.3", git = "https://github.com/partsfoundry/designware_ethernet_quality_of_service", rev = "b310b7e83e3d791290d5c259138986c996eb0311" }
 jh7110_clock_and_reset = { version = "0.1.0-pre.1", git = "https://github.com/partsfoundry/jh7110_clock_and_reset", rev = "ad84f6f2f7d71256223bd3462cbd7fde8474dd0f" }
-# `pci_express` fills `jh7110_pci_express`'s `Port`, and reads `ranges` with
-# `pci_configuration_space`'s decoder.
+# `pci_express` fills `jh7110_pci_express`'s `Port`; `pci_host_bridge` takes its function and
+# pin types from `pci_configuration_space`.
 jh7110_pci_express = { version = "0.1.0", path = "../jh7110_pci_express" }
-pci_configuration_space = { version = "0.1.0", git = "https://github.com/partsfoundry/pci_configuration_space", rev = "fbfe00d3eefc61e3967d094dfe47c255838fe316" }
+pci_configuration_space = { version = "0.1.0", git = "https://github.com/partsfoundry/pci_configuration_space", rev = "4871a75b7af99969cbbe814b90a67ca2f3f46086" }
 jh7110_entropy = { version = "0.3.0-pre.3", git = "https://github.com/partsfoundry/jh7110_entropy", rev = "af8cd170b8687ec852da4a4a2c4f26941ea4912b" }
 
 [lints]

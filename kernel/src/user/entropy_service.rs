@@ -1,3 +1,5 @@
+use driver_process_contract::device_hand_off::EntropyRole;
+
 use super::*;
 use crate::capability_object::{
     Capability, Rights, interrupt_capability, rendezvous_capability, virtual_io_capability,
@@ -18,11 +20,6 @@ const DMA_PAGE_FRAMES: u64 = 1;
 /// rule 7 does not apply), the same footing `DMA_VA` above is already on.
 const MODE_VIRTUAL_IO: u64 = 0;
 const MODE_INSTRUCTION: u64 = 1;
-/// A direct grant's role for a service that polls: the handoff fills all three spawn words, so the
-/// polling flag travels as the role. Must match `components/src/entropy.rs`.
-///
-/// Name: provisional, minted 2026-12-02 (UTC) by milestone/1202-shared-direct-transport.
-const MODE_VIRTUAL_IO_POLLED: u64 = 2;
 
 // What `Spawn::arg2` means in `MODE_VIRTUAL_IO`: no interrupt was routed, so the service polls.
 use driver_process_contract::entropy::POLL_WITHOUT_INTERRUPT;
@@ -164,7 +161,7 @@ fn start(image: &'static [u8], bus: Bus) -> Option<Wiring> {
                 Some(d.rid),
                 // No MSI-X vector of its own: the function raises an INTx line it shares with up
                 // to three others.
-                d.msix_vector == pci_configuration_space::VIRTUAL_IO_MSIX_NO_VECTOR,
+                d.msix_vector == crate::pci::VIRTUAL_IO_MSIX_NO_VECTOR,
                 Some(d),
             )
         }
@@ -238,11 +235,11 @@ fn spawn_direct(
     let ready = wiring.ready?;
     let request = wiring.request;
     let role = if routed {
-        MODE_VIRTUAL_IO
+        EntropyRole::Interrupt
     } else {
-        MODE_VIRTUAL_IO_POLLED
+        EntropyRole::Polled
     };
-    let carved = super::virtual_io_grant::carve(d, window, role as u16, DMA_PAGE_FRAMES as usize)?;
+    let carved = super::virtual_io_grant::carve(d, window, role, DMA_PAGE_FRAMES as usize)?;
     let slot_1 = interrupt_or_stand_in(routed, intid, ready);
     crate::sched::spawn(move || {
         let words = carved.words;
