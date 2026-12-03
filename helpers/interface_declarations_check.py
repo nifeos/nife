@@ -97,7 +97,7 @@ OWED = {}
 # crate it left. A fold keeps the crate's id, so while the old crate is still built, or the table's
 # row still names it, the module and the crate share one number and either name matches the row. A
 # program that reaches the old crate through a library not folded yet owes the module's entry, since
-# both stand for one id; nothing here compares the two copies' versions, so the library pins the
+# both stand for one id; nothing here compares the two copies' versions, so the library must pin the
 # crate at the revision the module was folded from. An entry leaves once nife no longer builds the
 # crate and the row names the module.
 FOLDED = {
