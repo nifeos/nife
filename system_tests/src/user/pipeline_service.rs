@@ -328,10 +328,9 @@ pub fn transcript(w: &Wiring, sentinel: &[u8], out: &mut [u8]) -> usize {
     loop {
         let m = crate::sched::inter_process_communication_receive_capability(w.term);
         let (w0, slot) = (m[0], m[1]);
-        let crate::capability_object::Object::Reply(caller, call) =
-            *crate::sched::current_capability(slot)
-                .expect("the shell's terminal write carried no reply capability")
-                .object()
+        let crate::capability_object::Object::Reply(..) = *crate::sched::current_capability(slot)
+            .expect("the shell's terminal write carried no reply capability")
+            .object()
         else {
             panic!("the shell sent the terminal something that was not a CALL");
         };
@@ -351,8 +350,7 @@ pub fn transcript(w: &Wiring, sentinel: &[u8], out: &mut [u8]) -> usize {
             }
             WRITTEN.store(at + n, Ordering::SeqCst);
         }
-        crate::sched::ipc_reply(caller, call, [n as u64, 0]);
-        crate::sched::delete_current_capability(slot).expect("consume the one-shot reply");
+        crate::sched::ipc_reply(slot, [n as u64, 0]).expect("consume the one-shot reply");
 
         let done = {
             let buf = TRANSCRIPT.lock();

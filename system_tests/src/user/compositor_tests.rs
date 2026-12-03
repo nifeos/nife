@@ -11,12 +11,6 @@ use compositor_service::{
 use super::*;
 use crate::arch::exceptions::USER_FAULTS;
 use crate::sched;
-use crate::thread::CallId;
-
-/// A client's caller and its call, and the slot holding the `Reply` to it.
-///
-/// Name: provisional (milestone 371 (a reply capability that names a call)'s lane, 2026-12-03 UTC).
-type HeldCall = ((u64, CallId), u64);
 
 /// Spin until `cond`, bounded by wall clock rather than by a yield count: since DECISIONS §28 the
 /// work a test spawns runs on *other* cores, so a yield on an idle core returns at once and a fixed
@@ -64,10 +58,9 @@ pub(super) fn kernel_display() -> (sched::RendezvousId, u64, u64) {
                 return; // `retire_kernel_display` reclaimed the endpoint: this display is gone
             }
             let (w0, slot) = (m[0], m[1]);
-            let crate::capability_object::Object::Reply(caller, call) =
-                *sched::current_capability(slot)
-                    .expect("the display stand-in got no reply capability")
-                    .object()
+            let crate::capability_object::Object::Reply(..) = *sched::current_capability(slot)
+                .expect("the display stand-in got no reply capability")
+                .object()
             else {
                 panic!("the display stand-in was sent something that was not a CALL");
             };
@@ -83,8 +76,7 @@ pub(super) fn kernel_display() -> (sched::RendezvousId, u64, u64) {
                 ),
                 _ => (graphics_contract::EINVAL as u64, 0),
             };
-            sched::ipc_reply(caller, call, [r0, r1]);
-            sched::delete_current_capability(slot).expect("consume the one-shot reply");
+            sched::ipc_reply(slot, [r0, r1]).expect("consume the one-shot reply");
         }
     })
     .expect("could not spawn the display stand-in");
@@ -110,8 +102,8 @@ fn wait_for_compositor(w: &Wiring) {
     assert_eq!(focus, 0, "focus should start on the bottom window");
 }
 
-/// Take a `CALL` a client parked on its report endpoint: `(the caller and its call, the reply slot, its word)`.
-fn take_call(ep: sched::RendezvousId, want: u64) -> ((u64, CallId), u64, u64) {
+/// Take a `CALL` a client parked on its report endpoint: `(the reply slot, its word)`.
+fn take_call(ep: sched::RendezvousId, want: u64) -> (u64, u64) {
     let m = sched::inter_process_communication_receive_capability(ep);
     assert_eq!(
         m[0], want,
@@ -119,18 +111,17 @@ fn take_call(ep: sched::RendezvousId, want: u64) -> ((u64, CallId), u64, u64) {
          the step, see fixtures/src/window.rs)",
         m[0],
     );
-    let crate::capability_object::Object::Reply(caller, call) = *sched::current_capability(m[1])
+    let crate::capability_object::Object::Reply(..) = *sched::current_capability(m[1])
         .expect("a client's report was not a CALL")
         .object()
     else {
         panic!("a client's report carried no reply capability");
     };
-    ((caller, call), m[1], m[2])
+    (m[1], m[2])
 }
 
-fn release((caller, call): (u64, CallId), slot: u64) {
-    sched::ipc_reply(caller, call, [0, 0]);
-    sched::delete_current_capability(slot).expect("consume the one-shot reply");
+fn release(slot: u64) {
+    sched::ipc_reply(slot, [0, 0]).expect("consume the one-shot reply");
 }
 
 /// Take client `i`'s "painted and committed" report and check the digest against the pattern the
@@ -193,7 +184,7 @@ fn a_client_holds_no_capability_for_its_neighbours_pixels_or_the_screen() {
 
     // The victim paints and then parks in a CALL, so we can hold it there while it is attacked.
     w.spawn_client(VICTIM, ROLE_VICTIM);
-    let (victim, victim_slot, reported) = take_call(w.client_report[VICTIM], status::WIN_PAINTED);
+    let (victim_slot, reported) = take_call(w.client_report[VICTIM], status::WIN_PAINTED);
     assert_eq!(
         reported,
         compositor::expected_window_checksum(VICTIM),
@@ -267,7 +258,7 @@ fn a_client_holds_no_capability_for_its_neighbours_pixels_or_the_screen() {
         before,
         "the victim's pixels changed while it was blocked: the attack landed",
     );
-    release(victim, victim_slot);
+    release(victim_slot);
     let [tag, after, was_before, ..] = sched::ipc_receive(w.client_report[VICTIM]);
     assert_eq!(tag, status::WIN_INTACT);
     assert_eq!(was_before, before, "the victim changed its story");
@@ -370,7 +361,7 @@ fn a_client_cannot_read_any_page_of_its_neighbours_it_can_name() {
     wait_for_compositor(&w);
 
     w.spawn_client(VICTIM, ROLE_VICTIM);
-    let (victim, victim_slot, reported) = take_call(w.client_report[VICTIM], status::WIN_PAINTED);
+    let (victim_slot, reported) = take_call(w.client_report[VICTIM], status::WIN_PAINTED);
     assert_eq!(reported, compositor::expected_window_checksum(VICTIM));
     let before = w.client_surface_digest(VICTIM);
 
@@ -424,7 +415,7 @@ fn a_client_cannot_read_any_page_of_its_neighbours_it_can_name() {
         before,
         "the victim's pixels changed"
     );
-    release(victim, victim_slot);
+    release(victim_slot);
     let [tag, after, ..] = sched::ipc_receive(w.client_report[VICTIM]);
     assert_eq!(tag, status::WIN_INTACT);
     assert_eq!(after, before);
@@ -436,7 +427,7 @@ fn a_client_cannot_read_any_page_of_its_neighbours_it_can_name() {
 /// and control page as the kernel saw them **before** the liar ran, and the kernel display's region
 /// for the test to retire. Panics, naming the compositor, if the liar's commits stop being
 /// answered.
-fn lie_to_the_compositor() -> (Wiring, HeldCall, u64, [u32; 12], u64) {
+fn lie_to_the_compositor() -> (Wiring, u64, u64, [u32; 12], u64) {
     const LIAR: usize = 0;
     const VICTIM: usize = 1;
 
@@ -445,7 +436,7 @@ fn lie_to_the_compositor() -> (Wiring, HeldCall, u64, [u32; 12], u64) {
     wait_for_compositor(&w);
 
     w.spawn_client(VICTIM, ROLE_VICTIM);
-    let (victim, victim_slot, reported) = take_call(w.client_report[VICTIM], status::WIN_PAINTED);
+    let (victim_slot, reported) = take_call(w.client_report[VICTIM], status::WIN_PAINTED);
     assert_eq!(reported, compositor::expected_window_checksum(VICTIM));
     let digest = w.client_surface_digest(VICTIM);
     let ctl = w.client_control_words(VICTIM);
@@ -466,7 +457,7 @@ fn lie_to_the_compositor() -> (Wiring, HeldCall, u64, [u32; 12], u64) {
          fixtures/src/window.rs)",
     );
     assert_eq!(lies, 9, "the liar did not commit its whole table");
-    (w, (victim, victim_slot), digest, ctl, display_region)
+    (w, victim_slot, digest, ctl, display_region)
 }
 
 /// **Part 3 of claim 25: nothing a client writes in its own control page changes a neighbour's.**
@@ -481,7 +472,7 @@ fn lie_to_the_compositor() -> (Wiring, HeldCall, u64, [u32; 12], u64) {
 #[test_case]
 fn a_lying_damage_rectangle_changes_nothing_of_its_neighbours() {
     const VICTIM: usize = 1;
-    let (w, (victim, victim_slot), digest, ctl, display_region) = lie_to_the_compositor();
+    let (w, victim_slot, digest, ctl, display_region) = lie_to_the_compositor();
 
     assert_eq!(
         w.client_surface_digest(VICTIM),
@@ -494,7 +485,7 @@ fn a_lying_damage_rectangle_changes_nothing_of_its_neighbours() {
         "a neighbour's lying rectangle changed the victim's control page (the compositor wrote \
          into a client it was not answering)",
     );
-    release(victim, victim_slot);
+    release(victim_slot);
     let [tag, after, was, ..] = sched::ipc_receive(w.client_report[VICTIM]);
     assert_eq!(tag, status::WIN_INTACT);
     assert_eq!(was, digest);
@@ -517,9 +508,9 @@ fn a_lying_damage_rectangle_changes_nothing_of_its_neighbours() {
 /// Falsification: replayable `system_tests/falsifications/user.compositor_tests.a_lying_damage_rectangle_cannot_stop_the_compositor_or_misdraw_the_screen.patch`
 #[test_case]
 fn a_lying_damage_rectangle_cannot_stop_the_compositor_or_misdraw_the_screen() {
-    let (w, (victim, victim_slot), _, _, display_region) = lie_to_the_compositor();
+    let (w, victim_slot, _, _, display_region) = lie_to_the_compositor();
     assert_screen_is(&w, 2);
-    release(victim, victim_slot);
+    release(victim_slot);
     retire_kernel_display(display_region);
 }
 
@@ -589,7 +580,7 @@ fn a_one_window_redraw_costs_one_rectangle_and_not_the_screen() {
     // its second frame; window 1 paints and commits once.
     w.spawn_client(0, ROLE_SMALL_DAMAGE);
     expect_painted(&w, 0);
-    let (client0, slot0, d0) = take_call(w.client_report[0], status::WIN_PAINTED);
+    let (slot0, d0) = take_call(w.client_report[0], status::WIN_PAINTED);
     assert_eq!(d0, compositor::expected_window_checksum(0));
     w.spawn_client(1, 0);
     expect_painted(&w, 1);
@@ -610,7 +601,7 @@ fn a_one_window_redraw_costs_one_rectangle_and_not_the_screen() {
     }
 
     let flushes = FLUSH_COUNT.load(Ordering::SeqCst);
-    release(client0, slot0);
+    release(slot0);
     let [tag, _, seq, ..] = sched::ipc_receive(w.client_report[0]);
     assert_eq!(tag, status::WIN_PAINTED, "the second commit never happened");
     assert_eq!(
@@ -984,7 +975,7 @@ fn a_forged_control_page_changes_nothing_and_stops_no_one() {
     wait_for_compositor(&w);
 
     w.spawn_client(VICTIM, ROLE_VICTIM);
-    let (victim, victim_slot, reported) = take_call(w.client_report[VICTIM], status::WIN_PAINTED);
+    let (victim_slot, reported) = take_call(w.client_report[VICTIM], status::WIN_PAINTED);
     assert_eq!(reported, compositor::expected_window_checksum(VICTIM));
     let digest = w.client_surface_digest(VICTIM);
     let ctl = w.client_control_words(VICTIM);
@@ -1013,7 +1004,7 @@ fn a_forged_control_page_changes_nothing_and_stops_no_one() {
         "a neighbor's forged control page changed the victim's control page",
     );
     assert_screen_is(&w, 2);
-    release(victim, victim_slot);
+    release(victim_slot);
     let [tag, after, was, ..] = sched::ipc_receive(w.client_report[VICTIM]);
     assert_eq!(tag, status::WIN_INTACT);
     assert_eq!(was, digest);
