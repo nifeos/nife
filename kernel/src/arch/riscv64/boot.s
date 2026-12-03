@@ -63,6 +63,34 @@ _start_kernel:
     .cfi_undefined ra
     # a0 = hart id, a1 = DTB (both must survive to the high half; we touch only t0-t2 below).
 
+    # --- map the device tree's gigapage, when BOOT_PAGE_TABLE does not ---
+    # The kernel reads the tree before its first print, at an address the firmware chose. Firmware
+    # leaves stvec at its own address, so a fault on that read hangs the machine in silence or runs
+    # this entry again. Only the gigapages holding the tree, high alias only, read-only: a leaf with
+    # nothing behind it would leave what a speculative read reaches to physical memory attributes
+    # this kernel cannot see. Two at most, because the tree is taken to be at most 2 MiB.
+    #
+    # A tree at or above 255 GiB (DIRECT_MAP_LIMIT) has no name in the direct map and is left out.
+    # board_th1520's leaves carry a memory type these do not, and it already maps all its RAM.
+    lla     t0, BOOT_PAGE_TABLE
+    li      t1, 256 * 8
+    add     t0, t0, t1              # the high half: KERNEL_VA_BASE adds 256 to the index
+    srli    t1, a1, 30              # the gigapage of the tree's first byte
+    li      t2, 0x1fffff
+    add     t2, a1, t2
+    srli    t2, t2, 30              # the gigapage of its last possible byte
+    li      t3, 255
+1:  bgeu    t1, t3, 3f
+    slli    t4, t1, 3
+    add     t4, t4, t0
+    ld      t5, 0(t4)
+    bnez    t5, 2f
+    slli    t5, t1, 28              # (gigapage << 30) >> 12 << 10: the leaf's PPN
+    ori     t5, t5, 0x43            # V R A
+    sd      t5, 0(t4)
+2:  addi    t1, t1, 1
+    bgeu    t2, t1, 1b
+3:
     # --- turn Sv39 on ---
     # satp = (mode=8 (Sv39) << 60) | (physical PPN of the boot table). `lla` gives the table's real
     # physical address because we are running physically.

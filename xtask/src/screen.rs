@@ -257,9 +257,9 @@ fn serial_control_holds(transcript: &str, screen_ok: bool) -> bool {
 
 /// **The riscv64 boot's device tree was above 3 GiB**, read off the address the kernel printed.
 /// Without this, a QEMU that placed the tree lower would leave the boot green and proving nothing
-/// about how far the boot page table reaches.
+/// about whether `boot.s` maps the tree.
 ///
-/// Name: provisional.
+/// Name: provisional, minted 2026-12-03 (UTC) by lane/riscv-boot-map-reach.
 fn device_tree_was_high(transcript: &str) -> bool {
     let at = transcript
         .lines()
