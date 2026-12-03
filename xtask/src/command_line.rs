@@ -89,7 +89,7 @@ pub(crate) fn main() -> ExitCode {
         // decoder, same claim, a different way of getting a framebuffer. Name provisional.
         "screen-boot" => {
             let arch = std::env::args().nth(2).unwrap_or_else(|| "aarch64".into());
-            screen::screen_boot(&arch)
+            screen::lone_screen_boot_passes(&arch)
         }
         // The documentation store (milestone 40): build it, print what it costs, and optionally
         // answer a query against it with the same reader the guest uses.
