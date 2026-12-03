@@ -313,7 +313,7 @@ impl Wiring {
     pub fn answer_doorbell(&self) -> u64 {
         let m = crate::sched::inter_process_communication_receive_capability(self.doorbell);
         let arrived = crate::arch::timer::now();
-        let crate::capability_object::Object::Reply(caller) =
+        let crate::capability_object::Object::Reply(caller, call) =
             *crate::sched::current_capability(m[1])
                 .expect("the keyboard driver's ring was not a CALL")
                 .object()
@@ -325,7 +325,7 @@ impl Wiring {
             compositor::proto::COMMIT,
             "the keyboard driver rang with something other than COMMIT",
         );
-        crate::sched::ipc_reply(caller, [0, 0]);
+        crate::sched::ipc_reply(caller, call, [0, 0]);
         crate::sched::delete_current_capability(m[1]).expect("consume the one-shot reply");
         arrived
     }

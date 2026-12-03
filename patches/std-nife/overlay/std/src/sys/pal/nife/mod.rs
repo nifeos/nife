@@ -29,12 +29,6 @@ pub(crate) mod netproto;
 // hence the allow.
 #[allow(dead_code)]
 pub(crate) mod fsproto;
-// The wall-clock contract (DECISIONS §43): the clock page's layout and its seqlock, the propose
-// protocol, and the policy, generated verbatim from `src/lib.rs` of the `clock_contract` package by
-// the same xtask step. The time PAL (`sys/time`) is a *reader* of the page and never a writer, so the
-// publish half and the propose half belong to the other parties; hence the allow.
-#[allow(dead_code)]
-pub(crate) mod clockproto;
 // The entropy contract (DECISIONS §44): the request packing and the reply's byte count, generated
 // verbatim from `src/lib.rs` of the `entropy_contract` package by the same xtask step. The random PAL
 // (`sys/random`) is a client of it; `READY` belongs to the service and its spawner, hence the allow.

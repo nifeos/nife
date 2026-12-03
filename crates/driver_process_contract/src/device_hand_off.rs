@@ -53,7 +53,7 @@ const ROLE_OFFSET_BYTES: usize = 8;
 const RESERVED_OFFSET_BYTES: usize = 12;
 const BLOCK_OFFSET_BYTES: usize = 16;
 
-/// The longest block a role has. [`write`] holds every role to it.
+/// The longest block a role has. [`write()`] holds every role to it.
 const MAXIMUM_BLOCK_BYTES: usize = 8;
 
 /// The shortest page a record is written to or read from: the header and the longest block.
@@ -350,6 +350,10 @@ pub enum BlockDriverRole {
     AimMessageWindowControl = 18,
     /// Role 30: write a block and read it back.
     Write = 30,
+    /// Role 32: serve blocks to a file server, until the process ends.
+    ///
+    /// Name: provisional, minted 2026-12-03 (UTC) by milestone/1202-block-server-direct.
+    Serve = 32,
     /// Role 40: one round trip with the address server on a network device.
     NetworkRoundTrip = 40,
 }
@@ -363,7 +367,8 @@ impl DirectRole for BlockDriverRole {
             | BlockDriverRole::DoorbellBench
             | BlockDriverRole::AimMessageWindow
             | BlockDriverRole::AimMessageWindowControl
-            | BlockDriverRole::Write => BLOCK_DEVICE_TYPE,
+            | BlockDriverRole::Write
+            | BlockDriverRole::Serve => BLOCK_DEVICE_TYPE,
             BlockDriverRole::NetworkRoundTrip => NETWORK_DEVICE_TYPE,
         }
     }
@@ -382,6 +387,7 @@ impl sealed::RoleBlock for BlockDriverRole {
         BlockDriverRole::AimMessageWindow,
         BlockDriverRole::AimMessageWindowControl,
         BlockDriverRole::Write,
+        BlockDriverRole::Serve,
         BlockDriverRole::NetworkRoundTrip,
     ];
 
@@ -558,6 +564,7 @@ mod tests {
             BlockDriverRole::AimMessageWindow,
             BlockDriverRole::AimMessageWindowControl,
             BlockDriverRole::Write,
+            BlockDriverRole::Serve,
             BlockDriverRole::NetworkRoundTrip,
         ]);
         check(&[EntropyRole::Interrupt, EntropyRole::Polled]);
@@ -591,6 +598,7 @@ mod tests {
             (2, BlockDriverRole::AimMessageWindow.number()),
             (2, BlockDriverRole::AimMessageWindowControl.number()),
             (2, BlockDriverRole::Write.number()),
+            (2, BlockDriverRole::Serve.number()),
             (1, BlockDriverRole::NetworkRoundTrip.number()),
             (4, EntropyRole::Interrupt.number()),
             (4, EntropyRole::Polled.number()),
@@ -684,6 +692,7 @@ mod tests {
             (2, 17),
             (2, 18),
             (2, 30),
+            (2, 32),
             (1, 40),
         ]);
         check::<EntropyRole>(&[(4, 0), (4, 2)]);

@@ -202,14 +202,14 @@ pub fn invoke(
         },
 
         // §12 (Call/Reply IPC: a one-shot reply capability).
-        Object::Reply(tid) => match method {
+        Object::Reply(tid, call) => match method {
             moho_abi::reply::REPLY => {
                 // Minted WRITE-only, so a narrowed copy cannot answer, and without GRANT, so it
                 // cannot have been delegated here.
                 if !capability.rights().allows(Rights::WRITE) {
                     return Err(Error::NotPermitted);
                 }
-                sched::ipc_reply(tid, [a0, a1]);
+                sched::ipc_reply(tid, call, [a0, a1]);
                 // Consumed, so the caller cannot be answered twice.
                 let _ = sched::delete_current_capability(slot);
                 Ok(0)

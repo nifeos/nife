@@ -36,7 +36,7 @@ workspace = true
 # variables into DECISIONS §111 (inert configuration is a read-only page)) and maps it read-only
 # into a std program the same way it does the clock page, so no party has its own copy of the layout
 # or the validated domains.
-moho_abi = { version = "0.1.0-pre.1", git = "https://github.com/nifeos/moho_abi", rev = "141fe265905bda91217169353f8e3249dffef609", features = ["unstable"] }
+moho_abi = { version = "0.1.0-pre.1", git = "https://github.com/nifeos/moho_abi", rev = "970fd07d30a49993bafbae8cf5e0df05f32a43aa", features = ["unstable"] }
 address_space_identifier = { version = "0.1.0", path = "../crates/address_space_identifier" }
 # The corruption canary's arm/check/disarm serialization (2026-08-15), lifted out of `sched.rs`
 # after its hand-written two-flag protocol raced: the kernel calls the loom-searched gate rather
@@ -68,11 +68,6 @@ periodic_deadline = { version = "0.1.0", path = "../crates/periodic_deadline" }
 # The spawn protocol's slots are the program table's.
 grant_plan = { version = "0.1.0", path = "../crates/grant_plan" }
 program_table = { version = "0.1.0", path = "../crates/program_table" }
-# The wall-clock contract (milestone 51, DECISIONS §43). The kernel discovers the RTC by
-# `compatible` and names the binding with these constants, and its clock tests read the shared page
-# through the same publish protocol the service writes with, so no party has its own copy of the
-# layout.
-clock_contract = { version = "0.1.0", git = "https://github.com/partsfoundry/clock_contract", rev = "802ad77c24721a0572e42339f4cc6ffee16a1166" }
 # The base digest page (milestone 695 (the kernel trusts two digests from the loader), part 1): the
 # kernel writes the loader's `nife.base` digest into it and grants it to the progenitor read-only,
 # and the progenitor reads it through the same crate, so the layout has one definition.
@@ -150,12 +145,12 @@ graphics_contract = { version = "0.1.0", path = "../crates/graphics_contract" }
 # tests are its clients, speaking the same request/reply the std PAL does, so no party has its own
 # copy of the wire format.
 entropy_contract = { version = "0.1.0-pre.1", git = "https://github.com/partsfoundry/entropy_contract", rev = "5150f14f781160debacd33310a6941f8829d958c" }
-# The JH7110 TRNG's register logic and DTB discovery (milestone 159), the same
-# pure-logic/volatile-shell split `pci` below already uses. The kernel takes it for one
-# thing only: `discover`, the device-tree query that says whether this machine has a TRNG at all,
-# so `entropy_service` can wire the userspace driver for it (`components/src/jh7110_entropy.rs`) instead of
-# keeping a second copy of the `compatible` string and the `reg` decode.
-jh7110_entropy = { version = "0.3.0-pre.3", git = "https://github.com/partsfoundry/jh7110_entropy", rev = "af8cd170b8687ec852da4a4a2c4f26941ea4912b" }
+# The JH7110 TRNG's register logic (milestone 159 (a real hardware entropy source: the JH7110's
+# TRNG)), the same pure-logic/volatile-shell split `pci` below already uses. The kernel takes it
+# for its register names only: the self-test hand-over reads the status bit that says a 256-bit
+# result is ready, and `entropy_service` maps the window those registers live in. Finding the TRNG
+# in the device tree is `machine_discovery`'s.
+jh7110_entropy = { version = "0.3.0-pre.3", git = "https://github.com/partsfoundry/jh7110_entropy", rev = "f0cd1be03a8dc8d885e2d453de9d57b8160fb998" }
 
 # The JH7110's clock and reset generator (milestone 220), for `drivers::jh7110_clock_and_reset` and for
 # `memory::initialize`'s discovery of the controller's window. Pure logic; the volatile half is the
@@ -175,7 +170,7 @@ designware_inter_integrated_circuit = { version = "0.1.0", path = "../crates/des
 # The JH7110's SD/MMC controller (milestone 53 (the board's own peripherals: network and storage on
 # real silicon)): the whole driver as pure logic behind one `Registers` trait, which
 # `kernel/src/designware_mobile_storage.rs` implements over a mapped device window.
-designware_mobile_storage = { version = "0.1.0-pre.3", git = "https://github.com/partsfoundry/designware_mobile_storage", rev = "f52f89aca200476e57212c6a9f71bfc04ad013df" }
+designware_mobile_storage = { version = "0.1.0-pre.5", git = "https://github.com/partsfoundry/designware_mobile_storage", rev = "ec73e8973320ae193472753226b20d1d1f3caea8" }
 # Sector 0 of a card: the MBR's partition entries and the scratch range before the first partition
 # (`kernel/src/storage_bench_steps.rs`). It left `designware_mobile_storage` for a crate of its own.
 master_boot_record = { version = "0.1.0", path = "../crates/master_boot_record" }
@@ -184,7 +179,7 @@ pci_configuration_space = { version = "0.1.0", git = "https://github.com/partsfo
 # The `e1000e` NIC family's register map, descriptors and ring logic (milestone 494 (a driver for the
 # network card a PC actually has)): the kernel resets the device and programs the rings' bases from
 # it. The `Handoff` it gives `net_stack` is `driver_process_contract`'s. Same split as `pci` above.
-e1000e_ethernet = { version = "0.1.0-pre.5", git = "https://github.com/partsfoundry/e1000e_ethernet", rev = "adf0ede5a889da02a00322c0f5dfe4040dc5d169" }
+e1000e_ethernet = { version = "0.1.0-pre.6", git = "https://github.com/partsfoundry/e1000e_ethernet", rev = "23f6fe7d83e25d12f9c1174f23b32a81a95130fe" }
 # The bus address the device crates (`e1000e`, `designware_ethernet_quality_of_service`) ask a DMA region for: one
 # type, so a processor or physical address cannot stand in for it.
 memory_address_kinds = { version = "0.1.0", git = "https://github.com/partsfoundry/memory_address_kinds", rev = "15bc377ed2e6abf1d6ecefaaddfb3003a3a23f90" }

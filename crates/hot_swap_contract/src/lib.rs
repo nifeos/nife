@@ -908,6 +908,8 @@ mod tests {
         assert_eq!(digest(0), 0xa8c7_f832_281a_39c5);
         assert_eq!(digest(7), 0x4bd7_a317_074c_5b62);
         assert_eq!(digest(8), 0xa09e_307a_7f94_8acd);
+        // A sequence wider than a byte, so every byte of it is read in turn.
+        assert_eq!(digest(0x0123_4567_89ab_cdef), 0x37eb_3f33_4776_1c55);
     }
 
     /// The reply's second word carries the answering version above the request it answered.
@@ -919,5 +921,39 @@ mod tests {
         let wide = tag(u64::MAX, u64::MAX);
         assert_eq!(tag_version(wide), u64::MAX >> 32);
         assert_eq!(tag_seq(wide), 0xffff_ffff);
+    }
+
+    /// **Each check is its own bit**, in the order the two sides report them.
+    #[test]
+    fn each_check_is_its_own_bit() {
+        use super::{client_checks as client, log_checks as log};
+        assert_eq!(
+            [
+                log::NO_GAP,
+                log::MONOTONE,
+                log::BOTH_VERSIONS,
+                log::REVOKE_ENFORCED
+            ],
+            [0x1, 0x2, 0x4, 0x8]
+        );
+        assert_eq!(
+            [
+                client::ALL_REPLIED,
+                client::SEQ_ECHOED,
+                client::DIGEST_CORRECT,
+                client::ONE_TRANSITION,
+                client::SPANNED_SWAP,
+                client::WAS_BUFFERED,
+                client::NONE_REFUSED,
+                client::WAS_GONE
+            ],
+            [0x1, 0x2, 0x4, 0x8, 0x10, 0x20, 0x40, 0x80]
+        );
+    }
+
+    /// The deputy's probe, added to the log page's address, lands on the device page.
+    #[test]
+    fn the_deputy_probe_reaches_the_device_page_from_the_log() {
+        assert_eq!(LOG_VA + DEPUTY_PROBE, DEV_VA);
     }
 }

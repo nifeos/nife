@@ -1,6 +1,6 @@
 use core::sync::atomic::Ordering;
 
-use clock_contract::{NANOSECONDS_PER_SECOND, policy, state, status};
+use moho_abi::clock::{NANOSECONDS_PER_SECOND, State, Status, policy};
 use ntp_service::{ATTEMPTS, reject, rpt, srv};
 
 use super::*;
@@ -56,7 +56,7 @@ fn clock() -> (clock_service::Wiring, Holding) {
     held.add_region(region);
     let report = crate::sched::ipc_receive(w.report);
     assert!(
-        state::is_known(report[1]),
+        State::from(report[1]).is_known(),
         "the clock service does not know the time, so there is nothing for NTP to correct",
     );
     (w, held)
@@ -207,16 +207,16 @@ fn an_ntp_exchange_reaches_the_clock_as_a_proposal() {
         reported,
     );
     assert_eq!(
-        reported[1],
-        status::ACCEPTED,
+        Status::from_reply(reported[1]),
+        Ok(Status::ACCEPTED),
         "the clock service refused a half-second correction",
     );
 
     let after = clock.page().read();
     assert_eq!(
         after.state,
-        state::SYNCHRONIZED,
-        "the clock is {} rather than SYNCED: an accepted proposal is not a SET, and only the \
+        State::SYNCHRONIZED,
+        "the clock is {:?} rather than SYNCED: an accepted proposal is not a SET, and only the \
          service can publish this",
         after.state,
     );
@@ -324,12 +324,12 @@ fn a_proposal_outside_the_policy_is_refused_by_the_service() {
     for (claimed, want, what) in [
         (
             clock.wall_nanoseconds() + 2 * policy::MAXIMUM_STEP_FORWARD_NANOSECONDS,
-            status::REFUSED_TOO_FAR_FORWARD,
+            Status::REFUSED_TOO_FAR_FORWARD,
             "two hours forward",
         ),
         (
             clock.wall_nanoseconds() - 10 * NANOSECONDS_PER_SECOND,
-            status::REFUSED_TOO_FAR_BACKWARD,
+            Status::REFUSED_TOO_FAR_BACKWARD,
             "ten seconds backward",
         ),
     ] {
@@ -341,7 +341,8 @@ fn a_proposal_outside_the_policy_is_refused_by_the_service() {
              {reported:?}); the refusal under test is the service's, not the client's",
         );
         assert_eq!(
-            reported[1], want,
+            Status::from_reply(reported[1]),
+            Ok(want),
             "the service answered {} to a server claiming {what}",
             reported[1],
         );
