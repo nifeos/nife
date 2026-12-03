@@ -563,7 +563,7 @@ impl<V: Volume> Server<V> {
         let value = self
             .volume
             .extended_attribute(node, name)?
-            .ok_or(extended_attribute::ENODATA)?;
+            .ok_or(extended_attribute::ENOATTR)?;
         if value.len() > extended_attribute::MAXIMUM_VALUE_BYTES || value.len() > out.len() {
             return Err(extended_attribute::E2BIG);
         }
@@ -857,7 +857,7 @@ impl<V: Volume> Server<V> {
     }
 
     /// `REMOVEXATTR`: one attribute off the node a handle names. Needs `WRITE`, else `EROFS`;
-    /// `ENODATA` when it was not set.
+    /// `ENOATTR` when it was not set.
     fn remove_extended_attribute(&mut self, handle: u64, name: &[u8]) -> Result<i64, ErrorNumber> {
         if !extended_attribute::is_valid_name(name) {
             return Err(extended_attribute::ERANGE);
@@ -865,7 +865,7 @@ impl<V: Volume> Server<V> {
         let node = self.node(handle, rights::WRITE, directory::EROFS)?;
         match self.changing().remove_extended_attribute(node, name)? {
             true => Ok(0),
-            false => Err(extended_attribute::ENODATA),
+            false => Err(extended_attribute::ENOATTR),
         }
     }
 

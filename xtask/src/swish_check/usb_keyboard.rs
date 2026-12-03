@@ -162,7 +162,7 @@ fn type_on_the_usb_keyboard(
             done(&degauge(&seen.lock().expect("transcript lock")[from..]))
         })
     };
-    if !wait(0, &|t| t.ends_with("$ "), boot_seconds) {
+    if !wait(0, &ends_at_a_prompt, boot_seconds) {
         return Some("the boot never reached a prompt".to_string());
     }
     if !seen

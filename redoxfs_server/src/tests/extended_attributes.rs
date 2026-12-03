@@ -183,7 +183,7 @@ fn unlink_takes_the_attributes_and_a_reused_node_inherits_nothing() {
     );
     assert_eq!(
         attr(&mut srv, nh, b"user.secret").unwrap_err().errno,
-        extended_attribute::ENODATA,
+        syscall::error::ENODATA,
     );
 }
 
@@ -477,7 +477,7 @@ fn every_ceiling_refuses_loudly_and_with_its_own_word() {
         srv.set_xattr(h, b"", extended_attribute::RAW, b"v")
             .unwrap_err()
             .errno,
-        extended_attribute::ERANGE,
+        syscall::error::ERANGE,
     );
     assert_eq!(
         srv.set_xattr(
@@ -488,7 +488,7 @@ fn every_ceiling_refuses_loudly_and_with_its_own_word() {
         )
         .unwrap_err()
         .errno,
-        extended_attribute::ERANGE,
+        syscall::error::ERANGE,
     );
     assert_eq!(
         srv.set_xattr(
@@ -499,7 +499,7 @@ fn every_ceiling_refuses_loudly_and_with_its_own_word() {
         )
         .unwrap_err()
         .errno,
-        extended_attribute::E2BIG,
+        syscall::error::E2BIG,
     );
     // The widest value the contract allows must actually work, or the limit above is a limit on
     // nothing and the refusal proves only that the check exists.
@@ -529,22 +529,23 @@ fn every_ceiling_refuses_loudly_and_with_its_own_word() {
         srv.set_xattr(h, b"user.overflow", extended_attribute::RAW, b"v")
             .unwrap_err()
             .errno,
-        extended_attribute::ENOSPC,
+        syscall::error::ENOSPC,
     );
     // Replacing at the cap still works: the ceiling is on new names, not on a full file.
     srv.set_xattr(h, b"user.a1", extended_attribute::RAW, b"replaced")
         .unwrap();
 
-    // Absence is ENODATA, from both verbs, and is the only error that means it.
+    // Absence is ENODATA (the engine's name for FreeBSD's ENOATTR), from both verbs, and is the
+    // only error that means it.
     assert_eq!(
         srv.get_xattr(h, b"user.never-set", &mut page)
             .unwrap_err()
             .errno,
-        extended_attribute::ENODATA,
+        syscall::error::ENODATA,
     );
     assert_eq!(
         srv.remove_xattr(h, b"user.never-set").unwrap_err().errno,
-        extended_attribute::ENODATA,
+        syscall::error::ENODATA,
     );
     // And a buffer too small for the value is ERANGE, never a short read.
     let mut tiny = [0u8; 4];
@@ -552,7 +553,7 @@ fn every_ceiling_refuses_loudly_and_with_its_own_word() {
         srv.get_xattr(h, b"user.widest", &mut tiny)
             .unwrap_err()
             .errno,
-        extended_attribute::ERANGE,
+        syscall::error::ERANGE,
     );
 }
 

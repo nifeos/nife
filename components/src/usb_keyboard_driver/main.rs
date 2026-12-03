@@ -74,9 +74,9 @@ use driver_process_contract::extensible_host_controller_interface::{
 use extensible_host_controller_interface::context::{SlotContext, TransactionTranslatorThinkTime};
 use extensible_host_controller_interface::{
     COMMAND_COMPLETION_TIMEOUT_MILLISECONDS, CONTROLLER_RESET_TIMEOUT_MILLISECONDS, Capabilities,
-    CompletionCode, DeviceContextIndex, Direction, Event, EventRing, HALT_TIMEOUT_MILLISECONDS,
-    PortNumber, PortSpeed, ProducerRing, SlotId, TransferByteCount, TransferRequestBlock,
-    TransferRequestBlockPlacement, TransferType, context, port, registers,
+    CompletionCode, DeviceContextIndex, Event, EventRing, HALT_TIMEOUT_MILLISECONDS, PortNumber,
+    PortSpeed, ProducerRing, SlotId, TransferByteCount, TransferRequestBlock,
+    TransferRequestBlockPlacement, context, port, registers,
 };
 use moho_abi::layout::PAGE_BYTES;
 use startup_page_contract::StartupWindow;
@@ -89,10 +89,10 @@ use universal_serial_bus_host::descriptor::{
     self, ConfigurationHeader, DescriptorError, DeviceDescriptor,
 };
 use universal_serial_bus_host::hub::{
-    self, HUB_DESCRIPTOR_MAXIMUM_BYTES, HubChange, HubDescriptor, HubError, HubStatus, PortAction,
-    PortConnection, PortConnectionError, PortFeature, PortProgress, StatusChange, StatusReplyError,
-    clear_hub_change, clear_port_feature, find_hub, get_hub_descriptor, get_hub_status,
-    power_on_every_port,
+    HubChange, HubDescriptor, HubError, HubStatus, MAXIMUM_HUB_DESCRIPTOR_BYTES, PortAction,
+    PortConnection, PortConnectionError, PortProgress, StatusChange, StatusReplyError,
+    clear_hub_change, clear_port_enable, find_hub, get_hub_descriptor, get_hub_status,
+    power_on_all_ports,
 };
 use universal_serial_bus_host::request::{self, Recipient, RequestKind, RequestType, SetupPacket};
 use user_mode_runtime::mapped_window::MappedWindow;

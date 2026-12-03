@@ -534,7 +534,7 @@ checksum = "b99810164dcf21895cef8cf797bb50075a8c24032ae77ef500ecf76640a9509d"
 [[package]]
 name = "file_system_contract"
 version = "0.1.0"
-source = "git+https://github.com/partsfoundry/file_system_contract?rev=14cf781bf7d53fef402f034372c1173884bfbebf#14cf781bf7d53fef402f034372c1173884bfbebf"
+source = "git+https://github.com/partsfoundry/file_system_contract?rev=ec91c28f8e50d941bf9789cc29e9f2ae7bb8dd67#ec91c28f8e50d941bf9789cc29e9f2ae7bb8dd67"
 
 [[package]]
 name = "file_system_fixture"
@@ -1529,7 +1529,7 @@ checksum = "13c2bddecc57b384dee18652358fb23172facb8a2c51ccc10d74c157bdea3292"
 [[package]]
 name = "subtree_scope"
 version = "0.1.0"
-source = "git+https://github.com/partsfoundry/subtree_scope?rev=8005bc00f80c3cb167790df49f5cdb1dfe565936#8005bc00f80c3cb167790df49f5cdb1dfe565936"
+source = "git+https://github.com/partsfoundry/subtree_scope?rev=5f183fcbc60cf642c5595736ab8f1f7fb5f90d75#5f183fcbc60cf642c5595736ab8f1f7fb5f90d75"
 dependencies = [
  "file_system_contract",
 ]
@@ -1940,7 +1940,7 @@ checksum = "e6e4313cd5fcd3dad5cafa179702e2b244f760991f45397d14d4ebf38247da75"
 [[package]]
 name = "universal_serial_bus_host"
 version = "0.1.0-pre.1"
-source = "git+https://github.com/partsfoundry/universal_serial_bus_host?rev=5ee8dd30a2643d1b91211d933d162006a6d36f9b#5ee8dd30a2643d1b91211d933d162006a6d36f9b"
+source = "git+https://github.com/partsfoundry/universal_serial_bus_host?rev=60e9e5edd39d66c9acc9b3f83b1ce099a8a372d0#60e9e5edd39d66c9acc9b3f83b1ce099a8a372d0"
 
 [[package]]
 name = "uptime"
