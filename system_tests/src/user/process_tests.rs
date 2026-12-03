@@ -916,8 +916,9 @@ fn corpses_in_each_others_processes_are_both_reapable() {
 }
 
 /// Give `waiter`, an embryo at [`super::address_wait_tests::WAITER`], `space` in slot 0, start it
-/// and wait until it has parked on its address wait.
-fn park_waiter(waiter: u64, space: u64) {
+/// and wait until it sleeps on its address wait, off its core. It is the only member of `pid`. The
+/// wait lists a waiter before its switch, and a waiter killed in that gap finishes itself there.
+fn park_waiter(waiter: u64, space: u64, pid: sched::ProcessId) {
     sched::thread_control_block_insert_capability(
         waiter,
         crate::capability_object::address_space_capability(space, Rights::READ),
@@ -929,13 +930,16 @@ fn park_waiter(waiter: u64, space: u64) {
         wait_for(5, || sched::address_wait_waiters(space, VA) == 1),
         "the waiter never parked",
     );
+    assert!(
+        wait_for(5, || sched::is_process_asleep(pid)),
+        "the waiter never left its core",
+    );
 }
 
 /// **A blocked member elsewhere does not hold its process's region.** The process's page comes from
 /// one region and a member's thread control block from another, and the member is parked on an
-/// address wait. Destroying the process's region ends that member where it is blocked and succeeds,
-/// retried only while the member is still leaving its core; the member's own region comes back
-/// afterwards.
+/// address wait. Destroying the process's region ends that member where it is blocked and succeeds;
+/// the member's own region comes back afterwards.
 ///
 /// Falsification: replayable `system_tests/falsifications/user.process_tests.a_blocked_member_elsewhere_does_not_hold_the_region_of_its_process.patch`
 #[test_case]
@@ -945,7 +949,7 @@ fn a_blocked_member_elsewhere_does_not_hold_the_region_of_its_process() {
     let (space, _) = lay_out(region, &[super::address_wait_tests::WAITER]);
     let (process, pid) = create_process(region, space);
     let (waiter, waiter_tcb) = join(threads, process, 0, STACK_VA);
-    park_waiter(waiter, space);
+    park_waiter(waiter, space, pid);
     assert!(
         wait_for(5, || sched::reclaim_region(region).is_ok()),
         "a member that can never run again held its process's region",
@@ -976,11 +980,7 @@ fn a_member_elsewhere_stranded_killed_does_not_hold_the_region_of_its_process() 
     let (space, _) = lay_out(region, &[super::address_wait_tests::WAITER]);
     let (process, pid) = create_process(region, space);
     let (waiter, waiter_tcb) = join(threads, process, 0, STACK_VA);
-    park_waiter(waiter, space);
-    assert!(
-        wait_for(5, || sched::is_process_asleep(pid)),
-        "the waiter never left its core",
-    );
+    park_waiter(waiter, space, pid);
     sched::strand_member(pid, waiter);
     assert!(
         wait_for(5, || sched::reclaim_region(region).is_ok()),
@@ -1010,9 +1010,9 @@ fn a_refused_pass_leaves_a_corpse_elsewhere_to_its_process() {
     let region = crate::memory_region::create(32).expect("no region");
     let threads = crate::memory_region::create(4).expect("no thread region");
     let (space, _) = lay_out(region, &[super::address_wait_tests::WAITER, SPINNER]);
-    let (process, _) = create_process(region, space);
+    let (process, pid) = create_process(region, space);
     let (waiter, waiter_tcb) = join(threads, process, 0, STACK_VA);
-    park_waiter(waiter, space);
+    park_waiter(waiter, space, pid);
     let (spinner, spinner_tcb) = join(threads, process, 1, STACK_B_VA);
     sched::start_thread_control_block(spinner, [0; 4]).expect("start the spinner");
     assert!(
@@ -1097,11 +1097,7 @@ fn a_stranded_resident_reports_the_end_of_its_process() {
     let (process, pid) = create_process(region, space);
     let (waiter, waiter_tcb) = join(region, process, 0, STACK_VA);
     supervise(waiter, supervisor);
-    park_waiter(waiter, space);
-    assert!(
-        wait_for(5, || sched::is_process_asleep(pid)),
-        "the waiter never left its core",
-    );
+    park_waiter(waiter, space, pid);
     let (spinner, spinner_tcb) = join(region, process, 1, STACK_B_VA);
     sched::start_thread_control_block(spinner, [0; 4]).expect("start the spinner");
     sched::strand_member(pid, waiter);
@@ -1461,6 +1457,10 @@ fn a_member_that_has_left_does_not_name_a_freed_table() {
     assert!(
         wait_for(5, || sched::address_wait_waiters(space, VA) == 1),
         "the waiter never parked",
+    );
+    assert!(
+        wait_for(5, || sched::is_process_asleep(pid)),
+        "the waiter never left its core",
     );
     assert_eq!(
         sched::names_its_own_table(waiter),
