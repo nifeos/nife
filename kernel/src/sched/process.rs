@@ -324,7 +324,7 @@ pub(super) fn depart(
 }
 
 /// **`tid` leaves its process**, because it is being removed from the thread table (reaped, or
-/// swept with its region). The last member out ends the process; the returned name is its space,
+/// swept with its region) or detached from a process whose region is going. The last member out ends the process; the returned name is its space,
 /// for the caller to take out of the registry once `IPC_TABLES` is released, when the process has
 /// ended with nobody left. Idempotent: a thread leaves once.
 ///
@@ -605,10 +605,9 @@ fn detach(sched: &mut IpcTables, tid: ThreadId) -> bool {
     let Some(ptr) = sched.threads.pointer(tid) else {
         return false;
     };
-    // SAFETY: a live thread's page pointer under IPC_TABLES, and no core stands on the thread;
-    // field writes only.
+    // SAFETY: a live thread's page pointer under IPC_TABLES, and no core stands on the thread; one
+    // field write.
     unsafe {
-        (*ptr).capability_table = crate::thread::own_capability_table_of(ptr);
         (*ptr).space = None;
     }
     let _ = leave(sched, tid);

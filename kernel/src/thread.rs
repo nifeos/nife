@@ -468,7 +468,8 @@ pub struct Thread {
     /// (milestone 812 (`std::thread::spawn` runs real threads in one address space), §269 (how
     /// threads share a process) forks 3 and 5). Set once, at a `CONFIGURE` given a process
     /// capability, and cleared when the thread leaves the process (`sched::process::leave`): as it
-    /// is reaped, or if the process's page is reclaimed before this embryo starts.
+    /// is reaped, or when the process's page is reclaimed while this is an embryo or an unreaped
+    /// corpse.
     /// *(Field name provisional.)*
     pub(crate) process: Option<crate::sched::ProcessId>, // [T]
 
