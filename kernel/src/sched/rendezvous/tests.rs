@@ -79,13 +79,16 @@ fn outstanding_reply_capabilities(caller: super::ThreadId) -> usize {
     let Some(sched) = guard.as_ref() else {
         return 0;
     };
-    let target = crate::capability_object::Object::Reply(caller);
+    let names_caller = |object: &crate::capability_object::Object| matches!(*object, crate::capability_object::Object::Reply(named, _) if named == caller);
     let mut found = 0;
     for (_, t) in sched.threads.iter_from(0) {
         let table = sched.threads.capabilities(t.id).unwrap().lock();
-        found += table.iter().filter(|(_, c)| *c.object() == target).count();
+        found += table
+            .iter()
+            .filter(|(_, c)| names_caller(c.object()))
+            .count();
         drop(table);
-        if matches!(t.outgoing_capability, Some(c) if *c.object() == target) {
+        if matches!(t.outgoing_capability, Some(c) if names_caller(c.object())) {
             found += 1;
         }
     }
@@ -349,7 +352,7 @@ fn a_reply_to_a_thread_parked_as_a_receiver_is_dropped() {
 
     // A reply aimed at a thread that is not awaiting a reply: dropped, like a reply to a
     // dead caller.
-    crate::sched::ipc_reply(tid, [0xDEAD, 0]);
+    crate::sched::ipc_reply(tid, crate::thread::CallId::FIRST, [0xDEAD, 0]);
 
     let deadline = crate::arch::timer::now() + crate::arch::timer::frequency() / 2;
     while crate::arch::timer::now() < deadline {
@@ -572,12 +575,12 @@ fn a_call_gets_a_reply() {
     let server = super::spawn(move || {
         let m = super::inter_process_communication_receive_capability(ep); // [n, reply_slot, second_word]
         let slot = m[1];
-        let crate::capability_object::Object::Reply(caller) =
+        let crate::capability_object::Object::Reply(caller, call) =
             *super::current_capability(slot).unwrap().object()
         else {
             panic!("RECEIVE_CAPABILITY of a CALL did not deliver a Reply capability");
         };
-        super::ipc_reply(caller, [m[0] + 1, 0]);
+        super::ipc_reply(caller, call, [m[0] + 1, 0]);
         super::delete_current_capability(slot).expect("consume the one-shot reply");
     })
     .expect("spawn failed");
@@ -622,12 +625,12 @@ fn a_reply_reaches_the_caller_that_called() {
         for _ in 0..2 {
             let m = super::inter_process_communication_receive_capability(ep);
             let (word, slot) = (m[0], m[1]);
-            let crate::capability_object::Object::Reply(caller) =
+            let crate::capability_object::Object::Reply(caller, call) =
                 *super::current_capability(slot).unwrap().object()
             else {
                 panic!("not a reply cap");
             };
-            super::ipc_reply(caller, [word + 11, 0]);
+            super::ipc_reply(caller, call, [word + 11, 0]);
             super::delete_current_capability(slot).unwrap();
         }
     })
@@ -667,10 +670,10 @@ fn a_reply_reaches_the_caller_that_called() {
 /// One server's answer through a `Reply` its thread looked up earlier, by the two methods a server
 /// has. The `Capability` is the copy `invoke` holds after it reads the slot.
 fn answer(reply: crate::capability_object::Capability, words: [u64; 2]) {
-    let crate::capability_object::Object::Reply(caller) = *reply.object() else {
+    let crate::capability_object::Object::Reply(caller, call) = *reply.object() else {
         panic!("not a Reply capability");
     };
-    super::ipc_reply(caller, words);
+    super::ipc_reply(caller, call, words);
 }
 
 /// [`answer`], carrying the running thread's capability in `slot`.
@@ -679,10 +682,10 @@ fn answer_with_capability(
     words: [u64; 2],
     slot: u64,
 ) -> Result<bool, moho_abi::Error> {
-    let crate::capability_object::Object::Reply(caller) = *reply.object() else {
+    let crate::capability_object::Object::Reply(caller, call) = *reply.object() else {
         panic!("not a Reply capability");
     };
-    super::ipc_reply_capability(caller, words, slot)
+    super::ipc_reply_capability(caller, call, words, slot)
 }
 
 /// **An answer to one call never completes the caller's next one** (milestone 371 (a reply

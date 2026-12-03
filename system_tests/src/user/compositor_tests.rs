@@ -58,9 +58,10 @@ pub(super) fn kernel_display() -> (sched::RendezvousId, u64, u64) {
                 return; // `retire_kernel_display` reclaimed the endpoint: this display is gone
             }
             let (w0, slot) = (m[0], m[1]);
-            let crate::capability_object::Object::Reply(caller) = *sched::current_capability(slot)
-                .expect("the display stand-in got no reply capability")
-                .object()
+            let crate::capability_object::Object::Reply(caller, call) =
+                *sched::current_capability(slot)
+                    .expect("the display stand-in got no reply capability")
+                    .object()
             else {
                 panic!("the display stand-in was sent something that was not a CALL");
             };
@@ -76,7 +77,7 @@ pub(super) fn kernel_display() -> (sched::RendezvousId, u64, u64) {
                 ),
                 _ => (graphics_contract::EINVAL as u64, 0),
             };
-            sched::ipc_reply(caller, [r0, r1]);
+            sched::ipc_reply(caller, call, [r0, r1]);
             sched::delete_current_capability(slot).expect("consume the one-shot reply");
         }
     })
@@ -112,7 +113,7 @@ fn take_call(ep: sched::RendezvousId, want: u64) -> (u64, u64, u64) {
          the step, see fixtures/src/window.rs)",
         m[0],
     );
-    let crate::capability_object::Object::Reply(caller) = *sched::current_capability(m[1])
+    let crate::capability_object::Object::Reply(caller, call) = *sched::current_capability(m[1])
         .expect("a client's report was not a CALL")
         .object()
     else {
@@ -122,7 +123,7 @@ fn take_call(ep: sched::RendezvousId, want: u64) -> (u64, u64, u64) {
 }
 
 fn release(caller: u64, slot: u64) {
-    sched::ipc_reply(caller, [0, 0]);
+    sched::ipc_reply(caller, call, [0, 0]);
     sched::delete_current_capability(slot).expect("consume the one-shot reply");
 }
 

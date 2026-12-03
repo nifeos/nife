@@ -52,11 +52,12 @@ pub enum Object {
     /// mints or narrows one. See nifeos/record:notes/capability-objects.md.
     DeviceFrame(u64, NonZeroU64),
 
-    /// A one-shot reply channel to a blocked caller, named by the caller's thread id. The kernel
+    /// A one-shot reply channel to a blocked caller, named by the caller's thread id and the call
+    /// it is in, so one kept past its call answers nothing. The kernel
     /// mints one at a `CALL` rendezvous and hands it to the server; invoking it delivers the reply
     /// to exactly that caller and consumes the capability. See §12 (call/reply IPC: a one-shot
     /// reply capability) and notes/ipc-naming.md.
-    Reply(crate::thread::ThreadId),
+    Reply(crate::thread::ThreadId, crate::thread::CallId),
 
     /// **An address space under construction** (milestone 19b), by generational name in the
     /// user address-space registry. The object itself is its L0 root page, resident in the page
@@ -528,11 +529,14 @@ pub fn address_space_capability(name: u64, rights: Rights) -> Capability {
     Capability::new(Object::AddressSpace(name), rights)
 }
 
-/// A one-shot reply capability naming the caller `tid` (milestone 12). Minted with `WRITE` (may
+/// A one-shot reply capability naming `call` of the caller `tid` (milestone 12). Minted with `WRITE` (may
 /// answer) and **no `GRANT`** (cannot be delegated onward), so it is non-transferable as well as
 /// single-use. The kernel is the only minter, at a `CALL` rendezvous.
-pub(crate) fn reply_capability(tid: crate::thread::ThreadId) -> Capability {
-    Capability::new(Object::Reply(tid), Rights::WRITE)
+pub(crate) fn reply_capability(
+    tid: crate::thread::ThreadId,
+    call: crate::thread::CallId,
+) -> Capability {
+    Capability::new(Object::Reply(tid, call), Rights::WRITE)
 }
 
 /// A capability naming a device's MMIO page (milestone 19d.2). `WRITE` lets the holder map it
