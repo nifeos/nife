@@ -364,10 +364,8 @@ pub(crate) fn take_external_interrupts() {
 /// disabled; that function is handed another when it is next brought up.
 ///
 /// The message is edge-like, so `enable` and a driver's ACKNOWLEDGE have nothing to do for it.
-/// Follows OpenBSD's `imsic_intr_establish_msi` (sys/arch/riscv64/dev/imsic.c), which also takes
-/// the first free identity and names the file by the target hart; keeping it for the requester is
-/// x86_64's `alloc_msi_vector`'s rule. See
-/// nifeos/record:notes/riscv-port/traps.md.
+/// Follows OpenBSD's `imsic_intr_establish_msi` (imsic.c); keeping the vector for the requester is
+/// x86_64's `alloc_msi_vector`'s rule. See nifeos/record:notes/riscv-port/traps.md.
 ///
 /// # BUGS
 /// The vector of a function brought up and never bound, or of one with an unowned route to a

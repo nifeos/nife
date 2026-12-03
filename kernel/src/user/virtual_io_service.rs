@@ -267,7 +267,7 @@ fn wire_net_server(
         crate::sched::create_rendezvous_from(ep_region).expect("no interrupt endpoint");
     // A line that already has a driver is refused (milestone 1065 step 1): no server is started,
     // and everything made so far goes back.
-    if !super::route_interrupt_or_report(intid, interrupt_ep, "net server", rid) {
+    if !super::route_interrupt_or_report(intid, interrupt_ep, "net server", pci.map(|d| d.rid)) {
         crate::memory_region::destroy(ep_region);
         grant.give_back();
         return None;
