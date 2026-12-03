@@ -1,6 +1,8 @@
 Falsifies `system_tests::user::receive_capability_attack_tests::a_plain_send_to_receive_capability_delivers_no_capability_whichever_side_parks_first`.
 
-Architecture: all three (the change is in shared scheduler code, `kernel/src/sched.rs`).
+Architecture: aarch64, riscv64, x86_64
+
+Every leg: the change is in shared scheduler code, `kernel/src/sched/rendezvous.rs`.
 
 The defect this restores was live on `main` until milestone 634 (a plain SEND received by RECEIVE_CAP never hands the receiver a sender-chosen slot). `ipc_receive_capability`'s receiver-first mailbox read returned
 the parked mailbox unchanged, so a plain `SEND` that reached a parked `RECEIVE_CAPABILITY` receiver left the
