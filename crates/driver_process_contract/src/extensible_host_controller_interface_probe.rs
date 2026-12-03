@@ -112,10 +112,10 @@ impl ControlStallStep {
 /// **The fields [`probe_record`], [`storm_report`] and [`debounce_report`] pack share no bit**: each
 /// group of masks adds up to its union, so `|` and `^` build the same word and the mutation
 /// exclusions for the three functions name this constant. The kind's codes fit the byte
-/// [`PROBE_RECORD`] leaves clear.
+/// [`PROBE_RECORD`] leaves clear. The lints are off because the assertion is constant on purpose.
 ///
 /// Name: provisional, minted 2026-12-03 (UTC) by lane/1060-xhci-bench-probe.
-#[allow(clippy::assertions_on_constants)]
+#[allow(clippy::assertions_on_constants, clippy::eq_op)]
 pub const THE_PROBE_WORD_FIELDS_SHARE_NO_BIT: () = assert!(
     PROBE_RECORD & 0xff == 0
         && PROBE_RECORD >> 32 == 0
