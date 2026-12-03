@@ -144,7 +144,7 @@ fn the_std_copy_drops_doc_examples_and_keeps_the_prose() {
 //! # Examples
 //!
 //! ```
-//! # use entropy_contract::Operation::GET;
+//! # use a_contract::Operation::GET;
 //! assert_eq!(GET, 1);
 //! ```
 //!
@@ -169,7 +169,7 @@ pub const GET: u64 = 1;
     assert!(got.contains("pub const GET: u64 = 1;"));
     assert!(!got.contains("# Examples"));
     assert!(
-        !got.contains("entropy_contract"),
+        !got.contains("a_contract"),
         "the copy is an inner module of std, where that crate does not exist"
     );
     assert!(
@@ -248,8 +248,9 @@ fn a_copied_crate_resolves_through_its_manifest_path() {
 #[test]
 fn a_missing_or_doubled_package_is_refused() {
     let one = r#"{"packages": [{"name": "moho_abi", "manifest_path": "/a/moho_abi/Cargo.toml"}]}"#;
-    let missing = package_directories(one, &["moho_abi", "entropy_contract"]).unwrap_err();
-    assert!(missing.contains("entropy_contract"), "{missing}");
+    let missing =
+        package_directories(one, &["moho_abi", "counter_frequency_contract"]).unwrap_err();
+    assert!(missing.contains("counter_frequency_contract"), "{missing}");
     let two = r#"{"packages": [{"name": "moho_abi", "manifest_path": "/a/moho_abi/Cargo.toml"},
                               {"name": "moho_abi", "manifest_path": "/b/moho_abi/Cargo.toml"}]}"#;
     let doubled = package_directories(two, &["moho_abi"]).unwrap_err();

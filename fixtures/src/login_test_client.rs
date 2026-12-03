@@ -430,7 +430,7 @@ fn prove_the_directory(behavior: u64, identity: &[u8], dir_ep: u64, region: u64)
         0,
     );
     // `call` returns the reply word as a `u64`; a negative errno reads as a huge one
-    // (`entropy_contract`'s convention, followed here and by `smb_server.rs`'s own `fs_readdir`).
+    // (`moho_abi::entropy`'s convention, followed here and by `smb_server.rs`'s own `fs_readdir`).
     // A `READDIR` answers the byte count written (>= 0) or a negative errno. Any non-negative
     // answer is the capability working; this test does not pin the fixture's exact contents,
     // which is a fact about the image and not about this capability.
