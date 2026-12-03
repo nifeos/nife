@@ -2,7 +2,7 @@
 //!
 //! Name: provisional, minted 2026-10-20 (UTC) by milestone/593-radon-watchdog.
 
-use jh7110_clock_and_reset::Step;
+use jh7110_clock_and_reset::ResetId;
 
 use super::*;
 
@@ -20,12 +20,12 @@ fn radons_vendor_node_gives_the_window_and_all_four_lines_through_clkgen_and_rst
     assert_eq!((found.base, found.size), (0x1307_0000, 0x1_0000));
     assert_eq!(found.compatible, COMPATIBLE_VENDOR);
     assert_eq!(
-        found.clocks_and_resets.plan(),
+        found.clocks_and_resets.plan().steps(),
         &[
-            Step::EnableClock(123),
-            Step::EnableClock(122),
-            Step::DeassertReset(109),
-            Step::DeassertReset(110),
+            Step::EnableClock(ClockId::new(123)),
+            Step::EnableClock(ClockId::new(122)),
+            Step::DeassertReset(ResetId::new(109)),
+            Step::DeassertReset(ResetId::new(110)),
         ]
     );
     assert_eq!(found.clocks_and_resets.skipped, 0);
@@ -39,14 +39,38 @@ fn mainlines_node_names_the_same_lines_through_syscrg() {
     assert_eq!(found.base, 0x1307_0000);
     assert_eq!(found.compatible, COMPATIBLE_MAINLINE);
     assert_eq!(
-        found.clocks_and_resets.plan(),
+        found.clocks_and_resets.plan().steps(),
         &[
-            Step::EnableClock(122),
-            Step::EnableClock(123),
-            Step::DeassertReset(109),
-            Step::DeassertReset(110),
+            Step::EnableClock(ClockId::new(122)),
+            Step::EnableClock(ClockId::new(123)),
+            Step::DeassertReset(ResetId::new(109)),
+            Step::DeassertReset(ResetId::new(110)),
         ]
     );
+}
+
+/// A step of another domain and a fifth SYS step are never stored, and each is said.
+#[test]
+fn a_step_of_another_domain_is_skipped_and_a_fifth_step_is_truncated() {
+    use jh7110_clock_and_reset::Error;
+    let system = |n| Ok(DeviceSpecifier::System(Step::EnableClock(ClockId::new(n))));
+    let always_on = Ok(DeviceSpecifier::AlwaysOn(Step::EnableClock(ClockId::new(
+        1,
+    ))));
+    let list: [Result<_, Error<()>>; 5] = [system(1), always_on, system(2), system(3), system(4)];
+    let found = ClocksAndResets::from_specifiers(list.into_iter()).unwrap();
+    assert_eq!(found.plan().steps().len(), 4);
+    assert_eq!((found.skipped, found.truncated), (1, false));
+
+    let five = (1..=5).map(system);
+    let found = ClocksAndResets::from_specifiers::<()>(five).unwrap();
+    assert_eq!(
+        found.plan().steps(),
+        (1..=4)
+            .map(|n| Step::EnableClock(ClockId::new(n)))
+            .collect::<Vec<_>>()
+    );
+    assert_eq!((found.skipped, found.truncated), (0, true));
 }
 
 /// No constant fallback: the soak must say NOT ARMED here rather than store to `0x1307_0000`.
