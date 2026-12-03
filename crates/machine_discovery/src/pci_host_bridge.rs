@@ -129,7 +129,7 @@ mod tests {
     }
 
     #[test]
-    fn each_address_and_size_joins_its_two_cells() {
+    fn each_base_and_length_joins_its_two_cells() {
         let ranges = entry(MEMORY_32_BIT, 0x1_4000_0000, 0x1_4000_0000, 0x2_0000_1000);
         assert_eq!(
             memory_window_32_bit(&ranges),
