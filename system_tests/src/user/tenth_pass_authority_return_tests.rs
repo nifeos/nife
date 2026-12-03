@@ -8,8 +8,8 @@
 //! attack asks whether anything at all comes back with them: a capability, a working slot number,
 //! or a retype that succeeds on returned memory.
 //!
-//! Name: provisional (this pass's lane, 2026-10-27 UTC), for the module, the file and each
-//! function. Cross-ISA: the untyped reclamation and the table are portable kernel code
+//! Name: provisional (this pass's lane, 2026-10-27 UTC), for the module and the file.
+//! Cross-ISA: the untyped reclamation and the table are portable kernel code
 //! (DECISIONS §19 (architectural parity is a tenet)).
 //!
 //! Attacks rows: 23

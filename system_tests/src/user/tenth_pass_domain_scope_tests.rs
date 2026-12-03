@@ -9,8 +9,8 @@
 //! `StillAlive`: the liveness fact crosses the domain line in one direction only. A survey walk
 //! that outlives a mid-walk kill still names exactly its own domain, corpse included.
 //!
-//! Name: provisional (this pass's lane, 2026-10-27 UTC), for the module, the file and each
-//! function. Cross-ISA: the reap decision, the survey walk and the death message are portable
+//! Name: provisional (this pass's lane, 2026-10-27 UTC), for the module and the file.
+//! Cross-ISA: the reap decision, the survey walk and the death message are portable
 //! scheduler code; the child stubs are per-architecture, one instruction each (DECISIONS §19
 //! (architectural parity is a tenet)).
 //!

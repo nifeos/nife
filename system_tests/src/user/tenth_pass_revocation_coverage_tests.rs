@@ -7,8 +7,8 @@
 //! two endpoints, with a delivering control run beside the revoked one: one `REVOKE` must leave
 //! both receivers holding `NO_CAPABILITY`, or the second staged copy is a capability the sweep missed.
 //!
-//! Name: provisional (this pass's lane, 2026-10-27 UTC), for the module, the file and each
-//! function. Cross-ISA: the delegation path, the sweeps and the rendezvous are portable kernel
+//! Name: provisional (this pass's lane, 2026-10-27 UTC), for the module and the file.
+//! Cross-ISA: the delegation path, the sweeps and the rendezvous are portable kernel
 //! code (DECISIONS §19 (architectural parity is a tenet)).
 //!
 //! Attacks rows: 30
