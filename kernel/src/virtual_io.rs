@@ -780,7 +780,73 @@ pub(crate) fn unregister(id: u64) -> bool {
     true
 }
 
-/// How many times [`unregister`] reads the status register waiting for the reset to land.
+/// **Take PCI function `d` from every mediated driver and reset it**, for a starter about to grant
+/// it direct. Every entry for this hardware leaves the table, so the name of a mediated driver
+/// registered before this is refused from here on and its death touches no register of the new
+/// driver's device. A starter must not [`register`] the function while a direct driver has it.
+///
+/// Table removal and reset are one `DEVICES` critical section, so this cannot overlap the reset in
+/// [`unregister`]; the poll for the reset is bounded and runs with interrupts masked, as there. Two
+/// accesses to one function at once from the kernel are never right, and QEMU
+/// refuses the second with a bus error the kernel cannot survive: a virtio-gpu reset waits for
+/// QEMU's main loop with its global lock dropped, and the device's re-entrancy guard is set
+/// throughout (QEMU `system/memory.c`, `access_with_adjusted_size`; nifeos/nife#4439).
+///
+/// OpenBSD's autoconf keeps the same rule by construction: one driver is attached to a device, and
+/// `config_detach` ends it before another may attach.
+///
+/// Name: provisional, minted 2026-12-03 (UTC) by lane/virtio-gpu-reset-reentrancy.
+pub(crate) fn take_for_direct_grant(d: &crate::pci::PciVirtualIoDevice) {
+    let mut transport = Transport::pci(d);
+    let hardware = transport.hardware_address();
+    let mut shadows = [None; MAXIMUM_DEVICES];
+    {
+        let mut devs = DEVICES.lock();
+        for shadow in &mut shadows {
+            let found = devs
+                .table
+                .values()
+                .find(|dev| dev.transport.hardware_address() == hardware)
+                .map(|dev| dev.name);
+            let Some(dev) = found.and_then(|name| devs.table.remove(device_entry(name))) else {
+                break;
+            };
+            if dev.owner.is_some() {
+                OWNED.fetch_sub(1, core::sync::atomic::Ordering::Release);
+            }
+            *shadow = Some(dev.shadow_base);
+        }
+        transport.write_reg(REG_STATUS, 0);
+        // Bounded: a device that never reads back zero is as quiet as it will get.
+        transport.reset_has_landed();
+    }
+    for shadow in shadows.into_iter().flatten() {
+        crate::memory::free(page_frames::PageFrame::from_physical_address(shadow));
+    }
+}
+
+/// The second word (bits 32 to 63) of the features PCI function `d` offers. Selecting it changes
+/// nothing the device acts on. Read under `DEVICES`, so it cannot overlap a reset of the function
+/// (see [`take_for_direct_grant`]).
+///
+/// Name: provisional, minted 2026-12-03 (UTC) by lane/virtio-gpu-reset-reentrancy.
+pub(crate) fn high_feature_word(d: &crate::pci::PciVirtualIoDevice) -> u32 {
+    let mut transport = Transport::pci(d);
+    let _devices = DEVICES.lock();
+    transport.write_reg(REG_DEVICE_FEATURES_SEL, 1);
+    transport.read_reg(REG_DEVICE_FEATURES)
+}
+
+/// Run `access`, the kernel's stores to a PCI function's BAR, while no reset made here is under way
+/// (see [`take_for_direct_grant`]).
+///
+/// Name: provisional, minted 2026-12-03 (UTC) by lane/virtio-gpu-reset-reentrancy.
+pub(crate) fn outside_any_reset<R>(access: impl FnOnce() -> R) -> R {
+    let _devices = DEVICES.lock();
+    access()
+}
+
+/// How many times a reset reads the status register waiting to land.
 const RESET_POLLS: u32 = 100_000;
 
 /// How many devices are registered right now. Test support and the exit criterion's witness.
