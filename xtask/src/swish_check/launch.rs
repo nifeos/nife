@@ -182,7 +182,7 @@ impl RebootPhase<'_> {
     fn wait_prompt(&self, seconds: u64) -> bool {
         let deadline = Instant::now() + Duration::from_secs(seconds);
         while Instant::now() < deadline {
-            if self.seen.lock().expect("transcript lock").ends_with("$ ") {
+            if ends_at_a_prompt(&self.seen.lock().expect("transcript lock")) {
                 return true;
             }
             std::thread::sleep(Duration::from_millis(100));
