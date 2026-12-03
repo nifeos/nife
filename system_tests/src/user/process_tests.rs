@@ -1237,6 +1237,8 @@ const REPLIER: &[u32] = &[
 /// of the table they share. The client's next call is to a second server, which answers it only
 /// after both members have finished, so an answer the second member delivered late would be what
 /// that call returns. One member gets 0 and the other `NoSuchSlot`.
+///
+/// Falsification: replayable `system_tests/falsifications/user.process_tests.one_of_two_threads_holding_one_reply_answers_and_the_other_has_no_such_slot.patch`
 #[test_case]
 fn one_of_two_threads_holding_one_reply_answers_and_the_other_has_no_such_slot() {
     use core::sync::atomic::{AtomicU64, Ordering};

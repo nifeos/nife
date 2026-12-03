@@ -6,7 +6,7 @@ a Reply named a call, so a stale Reply completes a later call to another server.
 Expected to fail: `an answered call accepts a second answer`.
 
 diff --git a/kernel/src/sched/rendezvous.rs b/kernel/src/sched/rendezvous.rs
-index 6e245a93dd..0cca014cba 100644
+index 5b9d246cd6..e8d43d4baa 100644
 --- a/kernel/src/sched/rendezvous.rs
 +++ b/kernel/src/sched/rendezvous.rs
 @@ -829,7 +829,8 @@ pub fn ipc_call_badged(ep: RendezvousId, msg: [u64; 2], badge: u64) -> [u64; 3]
@@ -18,4 +18,4 @@ index 6e245a93dd..0cca014cba 100644
 +    matches!(wait_on, Some(Wait::Rendezvous(_, WaitRole::Reply)))
  }
  
- /// **Reply: deliver two words to a blocked caller and wake it** (milestone 12 (call/reply IPC)). The other half of
+ /// **Reply: consume the running thread's `Reply` in `slot` and deliver two words to its caller**

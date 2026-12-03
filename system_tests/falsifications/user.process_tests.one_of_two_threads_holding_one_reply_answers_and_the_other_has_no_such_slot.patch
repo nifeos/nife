@@ -1,0 +1,30 @@
+Falsifies `system_tests::user::process_tests::one_of_two_threads_holding_one_reply_answers_and_the_other_has_no_such_slot`.
+
+Architecture: aarch64, riscv64, x86_64
+
+The defect: the `Reply` is read and its answer delivered under one hold of `IPC_TABLES`, and the
+capability is deleted after that hold ends, so a second thread of the process reads the same
+`Reply` in between and its answer returns success.
+
+Expected to fail: `the members' answers returned`.
+
+diff --git a/kernel/src/sched/rendezvous.rs b/kernel/src/sched/rendezvous.rs
+index 5b9d246cd6..9c1edde124 100644
+--- a/kernel/src/sched/rendezvous.rs
++++ b/kernel/src/sched/rendezvous.rs
+@@ -853,12 +853,14 @@ pub fn ipc_reply(slot: u64, msg: [u64; 2]) -> Result<(), moho_abi::Error> {
+     let sched = guard.as_mut().expect("no scheduler");
+     // The table's lock is released here, before the caller's table could be taken.
+     let taken = current_capabilities()
+-        .and_then(|mut table| table.remove(capability_table::Key::from_bits(slot)).ok())
++        .and_then(|table| table.get(capability_table::Key::from_bits(slot)).ok())
+         .ok_or(moho_abi::Error::NoSuchSlot)?;
+     let crate::capability_object::Object::Reply(caller, call) = *taken.object() else {
+         return Err(moho_abi::Error::WrongObject);
+     };
+     deliver_answer(sched, caller, call, msg);
++    drop(guard);
++    let _ = delete_current_capability(slot);
+     Ok(())
+ }
+ 
