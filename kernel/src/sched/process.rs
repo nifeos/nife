@@ -320,15 +320,15 @@ pub(super) fn depart(
 /// A thread that has left names its own table again, which its join emptied. The process no longer
 /// counts it, so a region being destroyed may free the process's page while the thread is still in
 /// the thread table, where every revocation sweep reads the table it names. Caller holds
-/// `IPC_TABLES`, and `tid` is on no core.
+/// `IPC_TABLES`, and no core is running `tid`. That is not the same as a clear `on_cpu`: a finished
+/// thread its core has switched away from keeps the flag until it is reaped.
 pub(super) fn leave(sched: &mut IpcTables, tid: ThreadId) -> Option<u64> {
     let ptr = sched.threads.pointer(tid)?;
-    let t = sched.threads.get_mut(tid)?;
-    let pid = t.process.take()?;
-    debug_assert!(!t.handshake.on_cpu, "a thread on a core left its process");
+    let pid = sched.threads.get_mut(tid)?.process.take()?;
     // SAFETY: a thread-table entry's page pointer, whose page outlives the entry, under
-    // `IPC_TABLES`; one field write. `tid` is on no core, so no core's `CURRENT_CAPABILITIES`
-    // still holds the pointer this replaces.
+    // `IPC_TABLES`; one field write. No core is running `tid`, so no core's
+    // `CURRENT_CAPABILITIES` still holds the pointer this replaces: `set_current` put the
+    // successor's there before the switch away from `tid`.
     unsafe {
         (*ptr).capability_table = crate::thread::own_capability_table_of(ptr);
     }
