@@ -80,11 +80,6 @@ version = "0.1.0-pre.1"
 source = "git+https://github.com/partsfoundry/byte_glob?rev=f148b15108255218a952133b1f0405b1ce1d3e3d#f148b15108255218a952133b1f0405b1ce1d3e3d"
 
 [[package]]
-name = "byte_sink_contract"
-version = "0.1.0"
-source = "git+https://github.com/partsfoundry/byte_sink_contract?rev=8800b413ec78c42684ba3449dbec5caa341b746a#8800b413ec78c42684ba3449dbec5caa341b746a"
-
-[[package]]
 name = "byteorder"
 version = "1.5.0"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -204,8 +199,8 @@ dependencies = [
 
 [[package]]
 name = "domain_name_stub_resolver"
-version = "0.1.0-pre.3"
-source = "git+https://github.com/partsfoundry/domain_name_stub_resolver?rev=795a2f73f21bf59fc211ecf4a1b8e2f5579847ff#795a2f73f21bf59fc211ecf4a1b8e2f5579847ff"
+version = "0.1.0-pre.4"
+source = "git+https://github.com/partsfoundry/domain_name_stub_resolver?rev=cea54e8a05958281f0b17e2c198af90e7c2d5e17#cea54e8a05958281f0b17e2c198af90e7c2d5e17"
 
 [[package]]
 name = "endian-num"
@@ -260,19 +255,19 @@ checksum = "5baebc0774151f905a1a2cc41989300b1e6fbb29aff0ceffa1064fdd3088d582"
 name = "fuzz"
 version = "0.0.0"
 dependencies = [
- "byte_sink_contract",
  "capability_manifest_note",
  "compositor",
  "device_tree_blob",
  "device_tree_patch",
  "domain_name_resolution_contract",
  "file_system_contract",
- "globally_unique_identifier_partition_table",
+ "globally_unique_id_partition_table",
  "grant_contract",
  "grant_plan",
  "http_response",
  "libfuzzer-sys",
  "machine_discovery",
+ "moho_abi",
  "nifefs",
  "package_archive",
  "package_index",
@@ -305,7 +300,7 @@ dependencies = [
 ]
 
 [[package]]
-name = "globally_unique_identifier_partition_table"
+name = "globally_unique_id_partition_table"
 version = "0.1.0"
 dependencies = [
  "master_boot_record",
@@ -330,7 +325,7 @@ version = "0.1.0"
 dependencies = [
  "byte_glob",
  "grant_contract",
- "program_argument_contract",
+ "moho_abi",
 ]
 
 [[package]]
@@ -371,7 +366,7 @@ dependencies = [
 [[package]]
 name = "jh7110_clock_and_reset"
 version = "0.1.0-pre.1"
-source = "git+https://github.com/partsfoundry/jh7110_clock_and_reset?rev=ad84f6f2f7d71256223bd3462cbd7fde8474dd0f#ad84f6f2f7d71256223bd3462cbd7fde8474dd0f"
+source = "git+https://github.com/partsfoundry/jh7110_clock_and_reset?rev=9df12302a2b3f0e443ae9e157337b1d127e992b8#9df12302a2b3f0e443ae9e157337b1d127e992b8"
 
 [[package]]
 name = "jh7110_entropy"
@@ -502,7 +497,7 @@ source = "git+https://github.com/nifeos/moho_abi?rev=970fd07d30a49993bafbae8cf5e
 name = "moho_partition_types"
 version = "0.1.0"
 dependencies = [
- "globally_unique_identifier_partition_table",
+ "globally_unique_id_partition_table",
  "uuid",
 ]
 
@@ -643,7 +638,7 @@ dependencies = [
  "capability_manifest_note",
  "file_system_contract",
  "file_system_fixture",
- "globally_unique_identifier_partition_table",
+ "globally_unique_id_partition_table",
  "memory_region_heap",
  "moho_abi",
  "moho_partition_types",
@@ -744,7 +739,7 @@ dependencies = [
 name = "system_log"
 version = "0.1.0"
 dependencies = [
- "byte_sink_contract",
+ "moho_abi",
  "system_log_contract",
 ]
 

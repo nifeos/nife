@@ -150,7 +150,7 @@ fn bring_up_sets_the_glue_and_clocks_before_the_pins_and_windows() {
         0
     );
     assert_eq!(
-        simulated.words[&(Block::Bridge, bridge::IDENTIFICATION_CLASS_AND_REVISION)],
+        simulated.words[&(Block::Bridge, bridge::ID_CLASS_AND_REVISION)],
         bridge::CLASS_PCI_TO_PCI_BRIDGE | 2
     );
 }

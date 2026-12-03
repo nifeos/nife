@@ -123,15 +123,10 @@ impl Part {
             Part::System(plan) => plan.steps().get(index).map(system),
             Part::AlwaysOn(plan) => plan.steps().get(index).map(always_on),
             Part::FirstEthernetPort(bring_up) => {
-                bring_up
-                    .steps()
-                    .iter()
-                    .flatten()
-                    .nth(index)
-                    .map(|step| match step {
-                        Gmac0Step::System(step) => system(step),
-                        Gmac0Step::AlwaysOn(step) => always_on(step),
-                    })
+                bring_up.steps().nth(index).map(|step| match step {
+                    Gmac0Step::System(step) => system(&step),
+                    Gmac0Step::AlwaysOn(step) => always_on(&step),
+                })
             }
         }
     }
@@ -219,12 +214,11 @@ pub const DEVICES: [Device; 5] = [
     },
     Device {
         base_physical_address: 0x1603_0000,
-        parts: &[Part::FirstEthernetPort(Gmac0BringUp {
-            select_transmit_parent: Some(
+        parts: &[Part::FirstEthernetPort(
+            GMAC0_BRING_UP.with_transmit_parent(
                 GMAC0_TRANSMIT_PARENT_REDUCED_MEDIA_INDEPENDENT_INTERFACE_RTX,
             ),
-            ..GMAC0_BRING_UP
-        })],
+        )],
         rated_clock: None,
     },
     Device {
@@ -269,7 +263,8 @@ pub struct Counts {
 /// Name: provisional.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum RateRefusal {
-    /// The device has no rated clock, or the server holds no syscon to compute one from.
+    /// The device has no rated clock, the server holds no syscon to compute one from, or
+    /// a clock of the rate chain is outside its domain.
     NoRatedClock,
     /// Even the largest divider runs the clock faster than asked.
     NoRateAtOrBelow,
@@ -463,13 +458,18 @@ impl Device {
         if !windows.is_held(WindowName::System) || !windows.is_held(WindowName::SystemController) {
             return Err(RateRefusal::NoRatedClock);
         }
-        let mut system = |index: u32| windows.read(WindowName::System, u64::from(index) * 4);
-        let bus_root = system(SYSTEM_CLOCK_BUS_ROOT);
-        let configuration_0 = system(SYSTEM_CLOCK_ADVANCED_EXTENSIBLE_INTERFACE_CONFIGURATION_0);
+        let mut system = |clock| {
+            SYSTEM
+                .clock_offset(clock)
+                .map(|offset| windows.read(WindowName::System, u64::from(offset)))
+                .ok_or(RateRefusal::NoRatedClock)
+        };
+        let bus_root = system(SYSTEM_CLOCK_BUS_ROOT)?;
+        let configuration_0 = system(SYSTEM_CLOCK_ADVANCED_EXTENSIBLE_INTERFACE_CONFIGURATION_0)?;
         let top_group = system(
             SYSTEM_CLOCK_SYSTEM_TOP_GROUP_ADVANCED_EXTENSIBLE_INTERFACE_ADVANCED_HIGH_PERFORMANCE_BUS,
-        );
-        let peripheral = system(SYSTEM_CLOCK_ADVANCED_PERIPHERAL_BUS_FUNCTION);
+        )?;
+        let peripheral = system(SYSTEM_CLOCK_ADVANCED_PERIPHERAL_BUS_FUNCTION)?;
         let [
             phase_locked_loop_0,
             phase_locked_loop_1,

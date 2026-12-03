@@ -11,13 +11,13 @@
 //! keeps the record at the same offsets, and the rest of that block is the caller's.
 //!
 //! Name: provisional, minted 2026-11-20 (UTC) by lane/1093-partition-table-before-the-move for the
-//! code's move out of `globally_unique_identifier_partition_table`.
+//! code's move out of `globally_unique_id_partition_table`.
 
 /// The operating system type byte that makes a record protective. Not a filesystem, a keep-out
 /// sign. The Unified Extensible Firmware Interface (UEFI) calls the field `OSType` in its legacy MBR
 /// partition record, and `0xEE` is the value it reserves for a protective MBR.
 ///
-/// Name: ratified 2026-10-27 (#2797), in `globally_unique_identifier_partition_table`.
+/// Name: ratified 2026-10-27 (#2797), in `globally_unique_id_partition_table`.
 #[doc(alias = "OSType")]
 pub const PROTECTIVE_OPERATING_SYSTEM_TYPE: u8 = 0xEE;
 
@@ -40,7 +40,7 @@ const SIZE_BLOCKS: usize = 12;
 /// What is wrong with a protective MBR.
 ///
 /// Name: provisional, minted 2026-11-20 (UTC) by lane/1093-partition-table-before-the-move;
-/// `globally_unique_identifier_partition_table` names it `MasterBootRecordProblem`.
+/// `globally_unique_id_partition_table` names it `MasterBootRecordProblem`.
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
 #[non_exhaustive]
 pub enum Problem {

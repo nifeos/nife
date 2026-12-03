@@ -2,8 +2,8 @@
 //! **The byte-sink test fixture**: the bytes an indifferent writer writes, the file a file sink
 //! writes them into, and the sentinels its report carries. One definition, so the component and the
 //! kernel-side test cannot disagree about what "the same bytes" means. They are a test harness's
-//! facts, not part of the wire contract. Its one dependency is `byte_sink_contract`, whose `SEND`
-//! outcome it reports.
+//! facts, not part of the wire contract. Its one dependency is `moho_abi`, whose
+//! `byte_sink::SendError` it reports.
 //!
 //! Not published: nothing outside this tree has a reason to read it.
 //!
@@ -11,7 +11,7 @@
 //! `socket_fixture` and `file_system_fixture`. Considered `byte_sink_test_fixture`, which repeats
 //! what `fixture` already says.
 
-use byte_sink_contract::SendError;
+use moho_abi::byte_sink::SendError;
 
 /// What `fixtures/src/sink_transcript_writer.rs` writes. Long enough to span several messages and to
 /// end mid-message, so a decoder that only ever sees full 16-byte chunks is not being flattered
@@ -41,7 +41,7 @@ pub const DONE: u64 = 0x5142_0000_0000_0002;
 
 /// A sink reports this on a message the contract does not define, with the offending first word
 /// in the second position. It refuses rather than guessing (see
-/// [`byte_sink_contract::DecodeError`]).
+/// [`moho_abi::byte_sink::DecodeError`]).
 ///
 /// Name: provisional, minted 2026-11-21 (UTC) by lane lane/byte-sink-contract-in-tree-work.
 pub const BAD: u64 = 0x5142_0000_0000_0003;

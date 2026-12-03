@@ -582,7 +582,7 @@ fn record_newest_completed(
 /// Each queue here has its own completion queue, so the queue identifier separates nothing a
 /// conforming controller would mix. It refuses an entry no controller wrote: a zeroed one names
 /// queue 0, so on the I/O queue it is never a completion. The admin queue is queue 0, and there the
-/// command identifier refuses it ([`next_command_identifier`]).
+/// command identifier refuses it ([`next_command_id`]).
 ///
 /// Name: provisional, minted 2026-12-03 (UTC) by lane maintainer/nvme-completion-queue-identity.
 #[must_use]
@@ -604,7 +604,7 @@ pub fn newest_command_status(
 ///
 /// Name: provisional, minted 2026-12-03 (UTC) by lane maintainer/nvme-completion-queue-identity.
 #[must_use]
-pub fn next_command_identifier(previous: CommandId) -> CommandId {
+pub fn next_command_id(previous: CommandId) -> CommandId {
     CommandId::new(previous.get().checked_add(1).unwrap_or(1))
 }
 
@@ -613,7 +613,7 @@ pub fn next_command_identifier(previous: CommandId) -> CommandId {
 /// A renewal that fails may already have zeroed both rings, and a zeroed completion entry is not
 /// harmless to the old cursors: on a lap that expects the phase tag clear it reads as owned, with
 /// command identifier 0, submission queue head 0 and status 0. [`newest_command_status`] and
-/// [`next_command_identifier`] each refuse to match one, and neither is a reason to use cursors into
+/// [`next_command_id`] each refuse to match one, and neither is a reason to use cursors into
 /// rings no queue is behind. So a failed renewal leaves nothing to submit through or poll with, and
 /// only a renewal that succeeds, which starts both cursors over in empty rings, brings them back.
 ///
@@ -849,10 +849,10 @@ mod tests {
     fn no_command_takes_identifier_zero() {
         let mut command_id = CommandId::new(0);
         for expected in 1..=u16::MAX {
-            command_id = next_command_identifier(command_id);
+            command_id = next_command_id(command_id);
             assert_eq!(command_id, CommandId::new(expected));
         }
-        assert_eq!(next_command_identifier(command_id), CommandId::new(1));
+        assert_eq!(next_command_id(command_id), CommandId::new(1));
     }
 
     /// Run `commands` commands, each completed, so the cursors sit on a known lap.

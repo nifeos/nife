@@ -21,7 +21,7 @@ pub enum PartitionSelector {
     /// this way and a person with a listing in front of them should not have to.
     ///
     /// **Not the partition name.** GPT names are cosmetic and frequently absent: macOS writes none
-    /// at all (notes/globally-unique-identifier-partition-table.md), so a selector keyed on one
+    /// at all (notes/globally-unique-id-partition-table.md), so a selector keyed on one
     /// would fail on exactly the disk the recovery story is about.
     Type(Uuid),
 }
@@ -169,7 +169,7 @@ impl Volume<'_> {
         };
 
         let start = entry.first_logical_block_address * lba;
-        // `GloballyUniqueIdentifierPartitionTable::parse` has already rejected an entry whose last
+        // `GloballyUniqueIdPartitionTable::parse` has already rejected an entry whose last
         // LBA is below its first, so this cannot be `None`; the arm exists so that a change there
         // cannot turn into an offset of zero.
         let len = entry

@@ -35,7 +35,7 @@ use core::ffi::c_void;
 use core::ptr::{self, NonNull};
 
 use boot_slot::{SlotHeader, State, select_excluding};
-use globally_unique_identifier_partition_table as gpt;
+use globally_unique_id_partition_table as gpt;
 use gpt::{Entry, PartitionTable};
 use r_efi::efi::{self, BY_PROTOCOL, BootServices, Handle, SystemTable};
 use r_efi::protocols::block_io::{self, Protocol as BlockIo};

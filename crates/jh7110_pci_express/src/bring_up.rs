@@ -293,7 +293,7 @@ fn bridge_as_root_port(registers: &mut dyn Registers) {
     update(
         registers,
         Block::Bridge,
-        bridge::IDENTIFICATION_CLASS_AND_REVISION,
+        bridge::ID_CLASS_AND_REVISION,
         !bridge::REVISION_MASK,
         bridge::CLASS_PCI_TO_PCI_BRIDGE,
     );

@@ -130,20 +130,30 @@ unset GIT_DIR GIT_WORK_TREE GIT_INDEX_FILE GIT_PREFIX GIT_COMMON_DIR GIT_OBJECT_
 # The fleet half's output waits in a file and is shown only if it fails, in the order it always
 # was: the text checks' failure is reported first, the fleet's second. A text-check failure stops
 # the fleet half by its own pid. helpers/pre-push-fleet.sh says what the half runs.
+#
+# **A signal ends both halves, removes the hook's files and refuses the push** with 128 plus the
+# signal's number. The text checks are waited for rather than run in the foreground, where a trap
+# would not start until they ended. Git has already been read to the end of its ref lines above, so
+# neither half wants this hook's stdin.
 fleet_out=
 fleet_pid=
+out=
+lint_pid=
+cleanup() {
+    trap '' HUP INT TERM
+    for pid in $lint_pid $fleet_pid; do kill "$pid" 2>/dev/null; done
+    for pid in $lint_pid $fleet_pid; do wait "$pid" 2>/dev/null; done
+    for file in "$out" "$fleet_out"; do [ -z "$file" ] || rm -f "$file"; done
+}
+trap cleanup EXIT
+trap 'exit 129' HUP
+trap 'exit 130' INT
+trap 'exit 143' TERM
 if [ -n "$fleet" ]; then
     fleet_out="$(mktemp "${TMPDIR:-/tmp}/nife-pre-push-fleet-out.XXXXXX")"
     printf '%s\n' "$refs" | "$root/helpers/pre-push-fleet.sh" after >"$fleet_out" 2>&1 &
     fleet_pid=$!
 fi
-stop_fleet() {
-    if [ -n "$fleet_pid" ]; then
-        kill "$fleet_pid" 2>/dev/null
-        wait "$fleet_pid" 2>/dev/null
-    fi
-    [ -z "$fleet_out" ] || rm -f "$fleet_out"
-}
 
 # **The text checks run once per tree, not once per push.** helpers/pre-push-lint-cache.sh keys a
 # machine-local marker on every input the checks read and keeps it outside every worktree (an
@@ -155,16 +165,17 @@ if [ -n "$lint_key" ] && "$root/helpers/pre-push-lint-cache.sh" check "$lint_key
     echo "pre-push: script/lint --no-cargo skipped; this machine's marker says the same checks passed on this tree already (helpers/pre-push-lint-cache.sh)."
 else
     out="$(mktemp "${TMPDIR:-/tmp}/nife-pre-push.XXXXXX")"
-    if ! "$root/script/lint" --no-cargo >"$out" 2>&1; then
+    "$root/script/lint" --no-cargo >"$out" 2>&1 &
+    lint_pid=$!
+    if ! wait "$lint_pid"; then
+        lint_pid=
         echo "pre-push: script/lint --no-cargo failed; CI runs these checks too and will fail the same way." >&2
         tail -n 15 "$out" | sed 's/^/  | /' >&2
         echo "  Fix:    script/lint --no-cargo   (read its output, fix, commit, push again)" >&2
         echo "  Bypass: git push --no-verify" >&2
-        rm -f "$out"
-        stop_fleet
         exit 1
     fi
-    rm -f "$out"
+    lint_pid=
     # Keyed after the run, so the marker names the tree the checks just judged rather than the one
     # they started on.
     lint_key="$("$root/helpers/pre-push-lint-cache.sh" key 2>/dev/null)" || lint_key=
@@ -177,11 +188,11 @@ fi
 # been running since before the text checks; their own messages are shown here.
 if [ -n "$fleet_pid" ]; then
     if wait "$fleet_pid"; then
+        fleet_pid=
         cat "$fleet_out"
-        rm -f "$fleet_out"
     else
+        fleet_pid=
         cat "$fleet_out" >&2
-        rm -f "$fleet_out"
         exit 1
     fi
 fi

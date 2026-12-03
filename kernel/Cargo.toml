@@ -37,7 +37,7 @@ workspace = true
 # into a std program the same way it does the clock page, so no party has its own copy of the layout
 # or the validated domains.
 moho_abi = { version = "0.1.0-pre.1", git = "https://github.com/nifeos/moho_abi", rev = "970fd07d30a49993bafbae8cf5e0df05f32a43aa", features = ["unstable"] }
-address_space_identifier = { version = "0.1.0", path = "../crates/address_space_identifier" }
+address_space_id = { version = "0.1.0", path = "../crates/address_space_id" }
 # The corruption canary's arm/check/disarm serialization (2026-08-15), lifted out of `sched.rs`
 # after its hand-written two-flag protocol raced: the kernel calls the loom-searched gate rather
 # than keeping a copy of it, the third retrofit of work_steal_slot's move. See nifeos/record:notes/interleaving.md.
@@ -55,7 +55,7 @@ address_space_identifier = { version = "0.1.0", path = "../crates/address_space_
 # warning is expected; any other `unused_dependencies` warning from the kernel is a real finding.
 # Do not add an `allow` for it either, because that would hide a second, real one.
 memory_corruption_canary_gate = { version = "0.1.0", path = "../crates/memory_corruption_canary_gate" }
-capability_table = { version = "0.1.0-pre.1", git = "https://github.com/partsfoundry/capability_table", rev = "3e73860188624261d111e8b3c674c6cbdd091210", features = ["peak"] }
+capability_table = { version = "0.1.0-pre.2", git = "https://github.com/partsfoundry/capability_table", rev = "c7417e5b040378040e46a7ac2ec9af9a43e7b1a2" }
 # The timer re-arm's arithmetic (milestone 360 (`crates/timetable`'s proved `next_after` is not what
 # the timer calls), §178 (where the timer re-arm seam goes)). The aarch64 and riscv64 `rearm` call
 # the Kani-proved `next_after` rather than keeping a copy, so the proof binds the code that runs.
@@ -123,11 +123,6 @@ credential_contract = { version = "0.1.0", path = "../crates/credential_contract
 # its own copy of what a verdict or an attribution record means.
 login_contract = { version = "0.1.0", path = "../crates/login_contract" }
 coremark = { version = "0.1.0", path = "../crates/coremark", optional = true }
-# The byte-sink contract, for the release bench's walk (milestone 606 (a directory walk costs what it
-# does on Linux)): the bench reads a std program's transcript through the same framing the PAL packs
-# with. Only `bench` uses it; the system tests have their own copy of the dependency (milestone 609
-# (the system tests leave the kernel crate)).
-byte_sink_contract = { version = "0.1.0", git = "https://github.com/partsfoundry/byte_sink_contract", rev = "8800b413ec78c42684ba3449dbec5caa341b746a", optional = true }
 primitive_benchmark_contract = { version = "0.1.0", path = "../crates/primitive_benchmark_contract", optional = true }
 # The kernel's ring layout and the F3 record (milestone 342 (the kernel and the `console` server
 # drive one UART from two address spaces)): the kernel writes what the log service reads, so both
@@ -156,7 +151,7 @@ jh7110_entropy = { version = "0.3.0-pre.3", git = "https://github.com/partsfound
 # `memory::initialize`'s discovery of the controller's window. Pure logic; the volatile half is the
 # kernel driver. On radon the TRNG's register file read as all zeros on 2026-09-04 because
 # nothing had ungated its clocks, which is the whole reason this is a dependency.
-jh7110_clock_and_reset = { version = "0.1.0-pre.1", git = "https://github.com/partsfoundry/jh7110_clock_and_reset", rev = "ad84f6f2f7d71256223bd3462cbd7fde8474dd0f" }
+jh7110_clock_and_reset = { version = "0.1.0-pre.1", git = "https://github.com/partsfoundry/jh7110_clock_and_reset", rev = "9df12302a2b3f0e443ae9e157337b1d127e992b8" }
 # The JH7110's PCI Express root complex (milestone 163 (the JH7110's PCIe root complex)), for
 # `drivers::jh7110_pci_express`: the bring-up sequence and the root port's bus and window words.
 # Pure logic; the volatile half is the kernel driver.
@@ -292,7 +287,7 @@ board_th1520 = ["board"]
 # `file_system_fixture` joins it optional (milestone 886 (the filesystem test fixture moves to its
 # own crate)): the filesystem bench speaks the
 # throughput benchmark's shape, which is test data, so the booting kernel never links it.
-bench = ["dep:coremark", "dep:byte_sink_contract", "dep:primitive_benchmark_contract", "dep:file_system_fixture"]
+bench = ["dep:coremark", "dep:primitive_benchmark_contract", "dep:file_system_fixture"]
 # The instruction-count instrument (milestone 78): boot under `-icount shift=0,sleep=off`, where
 # virtual time is a deterministic function of instructions retired, and assert the two timing claims
 # no wall-clock test can make. See script/icount and kernel/src/icount.rs. Name provisional.
@@ -573,7 +568,7 @@ jh7110_watchdog = { version = "0.1.0", path = "../crates/jh7110_watchdog" }
 # to the program that writes the bit.
 #
 # Ours, in this workspace; its own single dependency
-# (`globally_unique_identifier_partition_table`) is ours and has no external ones. Not a
+# (`globally_unique_id_partition_table`) is ours and has no external ones. Not a
 # §46 (thin primitives or whole subsystems; we write everything in between) decision, and the alternative was a second spelling of a token with nothing keeping the two in
 # step.
 boot_slot = { version = "0.1.0", path = "../crates/boot_slot" }

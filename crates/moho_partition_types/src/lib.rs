@@ -5,7 +5,7 @@
 //! partition and the boot slot. Any kernel that speaks the Moho binary interface may use the store
 //! or sit in a slot. Every installed disk carries them, so their values never change. The
 //! well-known types (the Extensible Firmware Interface (EFI) system partition, Linux filesystem and
-//! the rest) are in [`globally_unique_identifier_partition_table::guid::types`], and [`name`]
+//! the rest) are in [`globally_unique_id_partition_table::guid::types`], and [`name`]
 //! answers for both sets.
 //!
 //! Name: ratified 2026-12-01 (UTC), with [`MOHO_DATA`] and [`MOHO_BOOT`]: the partitions belong
@@ -14,7 +14,7 @@
 #![no_std]
 #![forbid(unsafe_code)]
 
-use globally_unique_identifier_partition_table::guid::types;
+use globally_unique_id_partition_table::guid::types;
 use uuid::Uuid;
 
 /// **A Moho data partition**, holding the system's store.
@@ -58,8 +58,8 @@ pub const MOHO_BOOT: Uuid = Uuid::from_fields(
 /// type, because that is the string a person can look up.
 ///
 /// Name: provisional.
-pub fn name(type_identifier: Uuid) -> Option<&'static str> {
-    match type_identifier {
+pub fn name(type_id: Uuid) -> Option<&'static str> {
+    match type_id {
         MOHO_DATA => Some("Moho data"),
         MOHO_BOOT => Some("Moho boot slot"),
         other => types::name(other),

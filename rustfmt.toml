@@ -40,7 +40,7 @@ imports_granularity = "Module"
 # is compiled and run, so it is code, and code here is formatted.
 #
 # Running it over the tree showed otherwise. In
-# `crates/globally_unique_identifier_partition_table`'s module example it collapsed a deliberately
+# `crates/globally_unique_id_partition_table`'s module example it collapsed a deliberately
 # aligned column of trailing comments:
 #
 #     table.write_backup_header(&mut block)?;  // to table.backup_header_lba()

@@ -337,23 +337,24 @@ fn clock_plan(hertz: u64) -> bool {
         CLOCK_ENABLE, ENTROPY_BRING_UP, SYSTEM_TOP_GROUP, SYSTEM_TOP_GROUP_WINDOW, Step,
         is_deasserted,
     };
-    let base = SYSTEM_TOP_GROUP_WINDOW.base_physical_address;
+    let location = SYSTEM_TOP_GROUP_WINDOW.fallback();
     let mut ok = true;
     for step in ENTROPY_BRING_UP.steps() {
         match *step {
             Step::EnableClock(clock) => {
                 let index = clock.index();
-                let Some(offset) = SYSTEM_TOP_GROUP.clock_offset(clock) else {
+                let Some(address) = SYSTEM_TOP_GROUP.clock_physical_address(&location, clock)
+                else {
                     record(format_args!(
                         "clock_step kind=enable index={index} refused=1"
                     ));
                     ok = false;
                     continue;
                 };
-                let word = (base + u64::from(offset)) as *mut u32;
-                // SAFETY: the STG window both published trees give, reached physically, and an
-                // offset `clock_offset` bounded inside it. A read-modify-write of a word that holds
-                // this one clock, as the kernel's driver does it.
+                let word = address as *mut u32;
+                // SAFETY: the STG window both published trees give, reached physically, and a
+                // word `clock_physical_address` found inside it. A read-modify-write of a
+                // word that holds this one clock, as the kernel's driver does it.
                 let (before, after) = unsafe {
                     let before = core::ptr::read_volatile(word);
                     core::ptr::write_volatile(word, before | CLOCK_ENABLE);
@@ -366,15 +367,16 @@ fn clock_plan(hertz: u64) -> bool {
             }
             Step::DeassertReset(reset) => {
                 let id = reset.index();
-                let Some(line) = SYSTEM_TOP_GROUP.reset_bit(reset) else {
+                let Some(line) = SYSTEM_TOP_GROUP.reset_bit_physical_address(&location, reset)
+                else {
                     record(format_args!("clock_step kind=deassert id={id} refused=1"));
                     ok = false;
                     continue;
                 };
-                let assert = (base + u64::from(line.assert_offset)) as *mut u32;
-                let status = (base + u64::from(line.status_offset)) as *const u32;
-                // SAFETY: as above; `reset_bit` bounded both offsets inside the window. The assert
-                // word holds 32 resets, so only this line's bit is cleared.
+                let assert = line.assert_physical_address as *mut u32;
+                let status = line.status_physical_address as *const u32;
+                // SAFETY: as above; `reset_bit_physical_address` found both words inside the window. The
+                // assert word holds 32 resets, so only this line's bit is cleared.
                 let (before, status_before) = unsafe {
                     let before = core::ptr::read_volatile(assert);
                     let status_before = core::ptr::read_volatile(status);

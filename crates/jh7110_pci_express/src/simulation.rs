@@ -71,10 +71,7 @@ impl Simulated {
             (Block::Bridge, bridge::MESSAGE_RECEPTION),
             bridge::LATENCY_TOLERANCE_REPORTING_RECEPTION,
         );
-        words.insert(
-            (Block::Bridge, bridge::IDENTIFICATION_CLASS_AND_REVISION),
-            0x0000_0002,
-        );
+        words.insert((Block::Bridge, bridge::ID_CLASS_AND_REVISION), 0x0000_0002);
         // Port 0's PHY left in USB 3 mode by earlier firmware, which is what the mode writes undo;
         // the manual's reset values are the PCI Express ones.
         words.insert(
@@ -239,7 +236,7 @@ impl Simulated {
         match register {
             // PLDA's vendor identifier and the JH7110's device identifier.
             0x00 => 0x0100_1556,
-            0x08 => self.word(Block::Bridge, bridge::IDENTIFICATION_CLASS_AND_REVISION),
+            0x08 => self.word(Block::Bridge, bridge::ID_CLASS_AND_REVISION),
             0x0c => u32::from(pci_configuration_space::HEADER_TYPE_BRIDGE) << 16,
             // Hidden: the root port's BARs are not offered on bus 0, as FreeBSD's
             // `jh7110_pcie_read_config` hides them. FreeBSD answers all ones there; this answers

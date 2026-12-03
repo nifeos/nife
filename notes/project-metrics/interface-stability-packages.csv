@@ -7,7 +7,7 @@ week,kind,unit,commits,commits_crossing,commits_touching_another,commits_excludi
 2026W29,package,contracts,1,1,1,1,1
 2026W29,package,host-tools,9,6,6,9,6
 2026W29,package,kernel,37,26,6,37,26
-2026W30,crate,address_space_identifier,1,1,1,1,1
+2026W30,crate,address_space_id,1,1,1,1,1
 2026W30,crate,coremark,2,2,2,1,1
 2026W30,crate,inter_process_communication,7,7,5,6,6
 2026W30,crate,kernel,72,51,24,69,49
@@ -22,7 +22,7 @@ week,kind,unit,commits,commits_crossing,commits_touching_another,commits_excludi
 2026W30,package,host-tools,15,13,13,13,11
 2026W30,package,kernel,77,53,16,74,51
 2026W30,package,runtime,5,5,3,5,5
-2026W31,crate,address_space_identifier,1,1,1,0,0
+2026W31,crate,address_space_id,1,1,1,0,0
 2026W31,crate,bitmap_font,1,1,0,1,1
 2026W31,crate,c_seam,3,3,3,2,2
 2026W31,crate,compositor,8,7,6,6,5
@@ -31,7 +31,7 @@ week,kind,unit,commits,commits_crossing,commits_touching_another,commits_excludi
 2026W31,crate,credentialer,3,3,3,2,2
 2026W31,crate,direct_memory_access_validator,4,4,4,3,3
 2026W31,crate,fuzz,2,2,0,2,2
-2026W31,crate,globally_unique_identifier_partition_table,2,1,0,2,1
+2026W31,crate,globally_unique_id_partition_table,2,1,0,2,1
 2026W31,crate,grant_plan,21,15,11,18,12
 2026W31,crate,graphics_contract,4,4,4,2,2
 2026W31,crate,hot_swap_contract,2,2,2,1,1
@@ -61,7 +61,7 @@ week,kind,unit,commits,commits_crossing,commits_touching_another,commits_excludi
 2026W31,package,redoxfs,3,3,2,1,1
 2026W31,package,runtime,19,17,12,15,13
 2026W31,package,time,2,2,1,1,1
-2026W32,crate,address_space_identifier,6,6,5,2,2
+2026W32,crate,address_space_id,6,6,5,2,2
 2026W32,crate,bitmap_font,2,2,2,0,0
 2026W32,crate,c_seam,3,3,2,1,1
 2026W32,crate,compositor,3,2,2,1,0
@@ -71,7 +71,7 @@ week,kind,unit,commits,commits_crossing,commits_touching_another,commits_excludi
 2026W32,crate,direct_memory_access_validator,6,6,5,2,2
 2026W32,crate,documentation,5,5,3,5,5
 2026W32,crate,fuzz,1,1,1,0,0
-2026W32,crate,globally_unique_identifier_partition_table,13,9,9,9,5
+2026W32,crate,globally_unique_id_partition_table,13,9,9,9,5
 2026W32,crate,grant_plan,19,16,16,15,12
 2026W32,crate,graphics_contract,4,4,3,1,1
 2026W32,crate,hot_swap_contract,5,5,5,2,2
@@ -107,7 +107,7 @@ week,kind,unit,commits,commits_crossing,commits_touching_another,commits_excludi
 2026W32,package,runtime,11,11,10,7,7
 2026W32,package,swish,15,15,12,13,13
 2026W32,package,time,6,5,5,1,1
-2026W33,crate,address_space_identifier,1,1,1,0,0
+2026W33,crate,address_space_id,1,1,1,0,0
 2026W33,crate,bitmap_font,1,1,1,0,0
 2026W33,crate,c_seam,3,2,2,0,0
 2026W33,crate,compositor,1,1,1,0,0
@@ -116,7 +116,7 @@ week,kind,unit,commits,commits_crossing,commits_touching_another,commits_excludi
 2026W33,crate,direct_memory_access_validator,1,1,1,0,0
 2026W33,crate,documentation,2,2,2,0,0
 2026W33,crate,fuzz,4,4,4,2,2
-2026W33,crate,globally_unique_identifier_partition_table,3,2,2,0,0
+2026W33,crate,globally_unique_id_partition_table,3,2,2,0,0
 2026W33,crate,grant_plan,4,3,3,2,1
 2026W33,crate,hot_swap_contract,2,2,2,1,1
 2026W33,crate,inter_process_communication,1,1,1,0,0
@@ -151,7 +151,7 @@ week,kind,unit,commits,commits_crossing,commits_touching_another,commits_excludi
 2026W33,package,runtime,1,1,1,0,0
 2026W33,package,swish,3,3,2,2,2
 2026W33,package,time,1,1,1,0,0
-2026W34,crate,address_space_identifier,2,2,2,0,0
+2026W34,crate,address_space_id,2,2,2,0,0
 2026W34,crate,bitmap_font,11,5,4,8,2
 2026W34,crate,c_seam,4,4,4,1,1
 2026W34,crate,capability_plan,5,5,4,2,2
@@ -164,7 +164,7 @@ week,kind,unit,commits,commits_crossing,commits_touching_another,commits_excludi
 2026W34,crate,documentation,18,8,7,15,5
 2026W34,crate,entropy_backend,2,2,1,1,1
 2026W34,crate,fuzz,2,1,1,1,0
-2026W34,crate,globally_unique_identifier_partition_table,2,2,2,0,0
+2026W34,crate,globally_unique_id_partition_table,2,2,2,0,0
 2026W34,crate,grant_plan,14,12,12,10,8
 2026W34,crate,graphics_contract,5,5,5,0,0
 2026W34,crate,hot_swap_contract,10,10,9,4,4
@@ -255,14 +255,14 @@ week,kind,unit,commits,commits_crossing,commits_touching_another,commits_excludi
 2026W35,package,runtime,14,12,8,7,5
 2026W35,package,swish,7,7,7,7,7
 2026W35,package,timetable,3,3,3,2,2
-2026W36,crate,address_space_identifier,1,1,1,0,0
+2026W36,crate,address_space_id,1,1,1,0,0
 2026W36,crate,capability_plan,3,3,3,2,2
 2026W36,crate,compositor,1,0,0,0,0
 2026W36,crate,credential_contract,4,4,4,1,1
 2026W36,crate,credentialer,3,3,2,1,1
 2026W36,crate,direct_memory_access_validator,3,3,2,2,2
 2026W36,crate,documentation,3,2,2,2,1
-2026W36,crate,globally_unique_identifier_partition_table,1,1,1,0,0
+2026W36,crate,globally_unique_id_partition_table,1,1,1,0,0
 2026W36,crate,grant_plan,2,2,2,2,2
 2026W36,crate,inter_process_communication,4,3,3,3,2
 2026W36,crate,job_mix,3,2,1,3,2
@@ -363,7 +363,7 @@ week,kind,unit,commits,commits_crossing,commits_touching_another,commits_excludi
 2026W37,package,terminal,4,4,4,0,0
 2026W37,package,time,3,3,2,1,1
 2026W37,package,timetable,7,6,6,2,1
-2026W38,crate,address_space_identifier,3,3,3,1,1
+2026W38,crate,address_space_id,3,3,3,1,1
 2026W38,crate,bitmap_font,1,1,1,0,0
 2026W38,crate,boot_ladder,6,5,4,5,4
 2026W38,crate,c_seam,1,1,1,0,0
@@ -382,7 +382,7 @@ week,kind,unit,commits,commits_crossing,commits_touching_another,commits_excludi
 2026W38,crate,firmware_configuration,3,3,2,3,3
 2026W38,crate,fixtures,27,22,21,16,11
 2026W38,crate,fuzz,4,4,3,1,1
-2026W38,crate,globally_unique_identifier_partition_table,6,6,6,1,1
+2026W38,crate,globally_unique_id_partition_table,6,6,6,1,1
 2026W38,crate,grant_plan,5,3,3,3,1
 2026W38,crate,graphics_contract,3,3,3,1,1
 2026W38,crate,hot_swap_contract,4,4,4,0,0
@@ -440,7 +440,7 @@ week,kind,unit,commits,commits_crossing,commits_touching_another,commits_excludi
 2026W38,package,terminal,6,5,5,5,4
 2026W38,package,time,5,4,4,2,1
 2026W38,package,timetable,9,8,6,7,6
-2026W39,crate,address_space_identifier,2,2,1,0,0
+2026W39,crate,address_space_id,2,2,1,0,0
 2026W39,crate,bitmap_font,3,3,3,1,1
 2026W39,crate,boot_ladder,4,4,4,1,1
 2026W39,crate,boot_slot,8,5,5,6,3
@@ -458,7 +458,7 @@ week,kind,unit,commits,commits_crossing,commits_touching_another,commits_excludi
 2026W39,crate,documentation,11,6,5,9,4
 2026W39,crate,fixtures,25,24,24,17,16
 2026W39,crate,fuzz,5,5,4,4,4
-2026W39,crate,globally_unique_identifier_partition_table,3,3,3,2,2
+2026W39,crate,globally_unique_id_partition_table,3,3,3,2,2
 2026W39,crate,grant_plan,31,27,27,24,20
 2026W39,crate,hot_swap_contract,7,7,7,5,5
 2026W39,crate,http_response,3,3,2,3,3
@@ -539,7 +539,7 @@ week,kind,unit,commits,commits_crossing,commits_touching_another,commits_excludi
 2026W40,crate,fixtures,15,14,14,12,11
 2026W40,crate,free,3,3,3,1,1
 2026W40,crate,fuzz,7,7,3,7,7
-2026W40,crate,globally_unique_identifier_partition_table,1,1,1,1,1
+2026W40,crate,globally_unique_id_partition_table,1,1,1,1,1
 2026W40,crate,grant_plan,17,15,15,12,10
 2026W40,crate,graphics_contract,2,2,2,1,1
 2026W40,crate,hot_swap_contract,3,3,3,1,1
@@ -605,7 +605,7 @@ week,kind,unit,commits,commits_crossing,commits_touching_another,commits_excludi
 2026W40,package,terminal,15,13,12,12,10
 2026W40,package,time,4,4,4,1,1
 2026W40,package,timetable,15,9,9,14,8
-2026W41,crate,address_space_identifier,1,1,1,0,0
+2026W41,crate,address_space_id,1,1,1,0,0
 2026W41,crate,allocation_cache,2,2,1,2,2
 2026W41,crate,boot_slot,2,2,2,0,0
 2026W41,crate,c_library,1,1,1,1,1
@@ -627,7 +627,7 @@ week,kind,unit,commits,commits_crossing,commits_touching_another,commits_excludi
 2026W41,crate,fixtures,26,22,21,18,14
 2026W41,crate,free,1,1,1,0,0
 2026W41,crate,fuzz,1,1,1,1,1
-2026W41,crate,globally_unique_identifier_partition_table,3,3,3,1,1
+2026W41,crate,globally_unique_id_partition_table,3,3,3,1,1
 2026W41,crate,grant_plan,17,11,10,11,5
 2026W41,crate,hot_swap_contract,6,6,6,5,5
 2026W41,crate,http_response,1,1,1,0,0
@@ -696,7 +696,7 @@ week,kind,unit,commits,commits_crossing,commits_touching_another,commits_excludi
 2026W41,package,terminal,4,4,4,2,2
 2026W41,package,time,5,5,5,1,1
 2026W41,package,timetable,7,4,4,5,2
-2026W42,crate,address_space_identifier,3,3,3,0,0
+2026W42,crate,address_space_id,3,3,3,0,0
 2026W42,crate,allocation_cache,3,2,2,1,0
 2026W42,crate,bitmap_font,7,6,6,2,1
 2026W42,crate,boot_ladder,4,4,4,1,1
@@ -728,7 +728,7 @@ week,kind,unit,commits,commits_crossing,commits_touching_another,commits_excludi
 2026W42,crate,fixtures,51,46,46,28,24
 2026W42,crate,free,5,5,5,1,1
 2026W42,crate,fuzz,10,8,8,6,4
-2026W42,crate,globally_unique_identifier_partition_table,9,6,6,4,1
+2026W42,crate,globally_unique_id_partition_table,9,6,6,4,1
 2026W42,crate,grant_plan,46,37,37,20,12
 2026W42,crate,graphics_contract,4,4,4,0,0
 2026W42,crate,hot_swap_contract,12,11,11,5,4
@@ -814,7 +814,7 @@ week,kind,unit,commits,commits_crossing,commits_touching_another,commits_excludi
 2026W42,package,terminal,13,12,12,8,7
 2026W42,package,time,15,14,14,8,7
 2026W42,package,timetable,22,16,16,6,1
-2026W43,crate,address_space_identifier,1,0,0,1,0
+2026W43,crate,address_space_id,1,0,0,1,0
 2026W43,crate,allocation_cache,8,6,4,6,4
 2026W43,crate,bitmap_font,2,1,1,2,1
 2026W43,crate,boot_ladder,10,9,9,8,7
@@ -847,7 +847,7 @@ week,kind,unit,commits,commits_crossing,commits_touching_another,commits_excludi
 2026W43,crate,fixtures,32,14,14,25,7
 2026W43,crate,free,2,1,1,2,1
 2026W43,crate,fuzz,9,7,6,3,1
-2026W43,crate,globally_unique_identifier_partition_table,8,5,5,7,4
+2026W43,crate,globally_unique_id_partition_table,8,5,5,7,4
 2026W43,crate,glyph_atlas,11,7,7,10,6
 2026W43,crate,glyph_atlas_generator,8,7,6,7,6
 2026W43,crate,grant_plan,40,22,20,36,18
@@ -942,7 +942,7 @@ week,kind,unit,commits,commits_crossing,commits_touching_another,commits_excludi
 2026W43,package,terminal,20,18,18,17,15
 2026W43,package,time,6,5,5,5,4
 2026W43,package,timetable,16,11,11,13,8
-2026W44,crate,address_space_identifier,4,4,4,0,0
+2026W44,crate,address_space_id,4,4,4,0,0
 2026W44,crate,allocation_cache,1,1,0,1,1
 2026W44,crate,approval_file,6,3,3,6,3
 2026W44,crate,bitmap_font,6,6,6,0,0
@@ -969,7 +969,7 @@ week,kind,unit,commits,commits_crossing,commits_touching_another,commits_excludi
 2026W44,crate,file_system_fixture,11,10,7,5,4
 2026W44,crate,fixtures,31,31,30,10,10
 2026W44,crate,fuzz,34,26,17,24,16
-2026W44,crate,globally_unique_identifier_partition_table,11,10,9,1,0
+2026W44,crate,globally_unique_id_partition_table,11,10,9,1,0
 2026W44,crate,glyph_atlas_generator,2,1,0,2,1
 2026W44,crate,grant_plan,39,36,36,24,21
 2026W44,crate,host_reordering_litmus,2,2,2,0,0
@@ -1064,7 +1064,7 @@ week,kind,unit,commits,commits_crossing,commits_touching_another,commits_excludi
 2026W44,package,terminal,15,15,15,0,0
 2026W44,package,time,15,15,15,1,1
 2026W44,package,timetable,18,16,16,4,2
-2026W45,crate,address_space_identifier,1,1,1,1,1
+2026W45,crate,address_space_id,1,1,1,1,1
 2026W45,crate,base_digest_contract,3,3,2,2,2
 2026W45,crate,boot_slot,3,2,2,2,1
 2026W45,crate,capability_manifest_note,1,1,1,1,1
@@ -1079,7 +1079,7 @@ week,kind,unit,commits,commits_crossing,commits_touching_another,commits_excludi
 2026W45,crate,fixtures,2,2,2,0,0
 2026W45,crate,free,1,0,0,1,0
 2026W45,crate,fuzz,7,4,4,6,3
-2026W45,crate,globally_unique_identifier_partition_table,2,1,1,1,0
+2026W45,crate,globally_unique_id_partition_table,2,1,1,1,0
 2026W45,crate,grant_plan,3,2,2,1,0
 2026W45,crate,graphics_contract,2,2,2,1,1
 2026W45,crate,hot_swap_server,3,3,3,3,3
@@ -1145,7 +1145,7 @@ week,kind,unit,commits,commits_crossing,commits_touching_another,commits_excludi
 2026W45,package,terminal,4,4,4,2,2
 2026W45,package,time,1,1,1,0,0
 2026W45,package,timetable,1,1,1,0,0
-2026W46,crate,address_space_identifier,2,2,2,2,2
+2026W46,crate,address_space_id,2,2,2,2,2
 2026W46,crate,allocation_cache,3,2,0,3,2
 2026W46,crate,base_digest_contract,1,1,1,0,0
 2026W46,crate,boot_ladder,21,15,15,20,14
@@ -1169,7 +1169,7 @@ week,kind,unit,commits,commits_crossing,commits_touching_another,commits_excludi
 2026W46,crate,fixtures,27,25,24,10,8
 2026W46,crate,free,1,1,1,0,0
 2026W46,crate,fuzz,20,17,16,13,10
-2026W46,crate,globally_unique_identifier_partition_table,9,6,2,9,6
+2026W46,crate,globally_unique_id_partition_table,9,6,2,9,6
 2026W46,crate,glyph_atlas_generator,1,0,0,1,0
 2026W46,crate,grant_plan,21,15,12,15,9
 2026W46,crate,graphics_contract,1,1,1,0,0
@@ -1282,7 +1282,7 @@ week,kind,unit,commits,commits_crossing,commits_touching_another,commits_excludi
 2026W47,crate,fixtures,51,51,50,13,13
 2026W47,crate,free,6,6,6,0,0
 2026W47,crate,fuzz,59,56,51,24,22
-2026W47,crate,globally_unique_identifier_partition_table,16,8,7,11,4
+2026W47,crate,globally_unique_id_partition_table,16,8,7,11,4
 2026W47,crate,grant_plan,38,29,24,22,13
 2026W47,crate,graphics_contract,1,1,1,0,0
 2026W47,crate,host_reordering_litmus,2,2,2,0,0
@@ -1381,7 +1381,7 @@ week,kind,unit,commits,commits_crossing,commits_touching_another,commits_excludi
 2026W47,package,terminal,10,10,10,1,1
 2026W47,package,time,22,15,14,10,5
 2026W47,package,timetable,22,22,22,4,4
-2026W48,crate,address_space_identifier,2,2,2,1,1
+2026W48,crate,address_space_id,2,2,2,1,1
 2026W48,crate,base_digest_contract,1,1,1,0,0
 2026W48,crate,bitmap_font,1,1,1,0,0
 2026W48,crate,boot_information_contract,1,1,0,1,1

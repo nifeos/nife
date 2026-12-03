@@ -12,7 +12,7 @@
 //!
 //! And the tests below say so literally: every encoder here is checked by decoding its output with
 //! that crate. Neither side carries its own copy of the layout, which is the same rule
-//! `byte_sink_contract`, `grant_plan` and `moho_abi::clock` are held to.
+//! `moho_abi::byte_sink`, `grant_plan` and `moho_abi::clock` are held to.
 
 //! # BUGS
 //!
