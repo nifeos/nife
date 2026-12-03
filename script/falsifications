@@ -1377,7 +1377,7 @@ def selftest():
         ("prose that begins with the word", "architecture-specific, so one patch serves.\n", 0),
         ("prose that ends with the word", "It holds on every architecture: see below.\n", 0),
         ("prose past one qualifier", "Nothing here is architecture-specific: it is portable.\n", 0),
-        ("a misspelling", "Architechture: all\n", 1),
+        ("a shortened plural", "Archs: all\n", 1),
         ("a path with a later colon", "arch::init is the callee: it returns.\n", 0),
         ("a file at the head of a line", "`arch/x86_64/mmu.rs` (moved): see there.\n", 0),
         ("a path at the head of a line", "arch::aarch64::init is the callee.\n", 0),
