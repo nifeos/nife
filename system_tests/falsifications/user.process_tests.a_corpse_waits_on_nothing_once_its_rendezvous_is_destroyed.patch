@@ -1,0 +1,20 @@
+Falsifies `system_tests::user::process_tests::a_corpse_waits_on_nothing_once_its_rendezvous_is_destroyed`.
+
+Architecture: aarch64, riscv64, x86_64
+
+The defect: a corpse queued on a destroyed rendezvous goes on naming it.
+
+Expected to fail: "the corpse still names a queue that is gone".
+
+diff --git a/kernel/src/sched/region_reaping.rs b/kernel/src/sched/region_reaping.rs
+--- a/kernel/src/sched/region_reaping.rs
++++ b/kernel/src/sched/region_reaping.rs
+@@ -164,7 +164,7 @@
+                 if let Some(t) = sched.threads.get_mut(tid)
+                     && t.handshake.state == State::Dead
+                 {
+-                    t.handshake.wait_on = None;
++                    let _ = t; // Falsified here: the wait is kept.
+                 } else {
+                     set_ipc_aborted(sched, tid);
+                     wake(sched, tid);

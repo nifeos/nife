@@ -1078,6 +1078,84 @@ fn an_unread_corpse_elsewhere_keeps_its_report() {
     sched::reclaim_region(endpoints).expect("the endpoint region did not come back");
 }
 
+/// **A resident stranded killed on its way into a block reports its process's end.** The supervised
+/// waiter is parked and killed, off its core, when its region's reclaim finishes it; a running member
+/// refuses the pass, so its report is still queued afterwards. `sched::strand_member` stages the race's
+/// outcome.
+///
+/// Falsification: replayable `system_tests/falsifications/user.process_tests.a_stranded_resident_reports_the_end_of_its_process.patch`
+#[test_case]
+fn a_stranded_resident_reports_the_end_of_its_process() {
+    let region = crate::memory_region::create(32).expect("no region");
+    let endpoints = crate::memory_region::create(1).expect("no endpoint region");
+    let supervisor = sched::create_rendezvous_from(endpoints).expect("no rendezvous");
+    let (space, _) = lay_out(region, &[super::address_wait_tests::WAITER, SPINNER]);
+    let (process, pid) = create_process(region, space);
+    let (waiter, waiter_tcb) = join(region, process, 0, STACK_VA);
+    supervise(waiter, supervisor);
+    park_waiter(waiter, space);
+    let (spinner, spinner_tcb) = join(region, process, 1, STACK_B_VA);
+    sched::start_thread_control_block(spinner, [0; 4]).expect("start the spinner");
+    sched::strand_member(pid, waiter);
+    assert!(
+        sched::reclaim_region(region).is_err(),
+        "a region was reclaimed from under a running resident",
+    );
+    assert_eq!(
+        sched::rendezvous_waiting_senders(supervisor),
+        1,
+        "a stranded resident was finished with no report",
+    );
+    let msg = sched::ipc_receive(supervisor);
+    assert_eq!(
+        (msg[0], msg[1]),
+        (EVENT_EXIT, waiter),
+        "the supervisor heard {msg:?}, not the waiter's end",
+    );
+    for slot in [process, waiter_tcb, spinner_tcb] {
+        let _ = sched::delete_current_capability(slot);
+    }
+    assert!(
+        wait_for(5, || sched::reclaim_region(region).is_ok()),
+        "the region did not come back",
+    );
+    sched::reclaim_region(endpoints).expect("the endpoint region did not come back");
+}
+
+/// **A corpse whose supervisor's rendezvous is destroyed waits on nothing.** Its unread report goes
+/// with the rendezvous, and it names no queue that is gone.
+///
+/// Falsification: replayable `system_tests/falsifications/user.process_tests.a_corpse_waits_on_nothing_once_its_rendezvous_is_destroyed.patch`
+#[test_case]
+fn a_corpse_waits_on_nothing_once_its_rendezvous_is_destroyed() {
+    let region = crate::memory_region::create(32).expect("no region");
+    let endpoints = crate::memory_region::create(1).expect("no endpoint region");
+    let supervisor = sched::create_rendezvous_from(endpoints).expect("no rendezvous");
+    let (space, _) = lay_out(region, &[THREAD_EXITER]);
+    let (process, _) = create_process(region, space);
+    let (corpse, corpse_tcb) = join(region, process, 0, STACK_VA);
+    supervise(corpse, supervisor);
+    sched::start_thread_control_block(corpse, [0; 4]).expect("start");
+    assert!(
+        wait_for(5, || sched::rendezvous_waiting_senders(supervisor) == 1),
+        "the death was never queued",
+    );
+    sched::reclaim_region(endpoints).expect("the endpoint region did not come back");
+    let death = sched::thread_death_disposition(corpse).expect("the corpse went with the rendezvous");
+    assert_eq!(death.state, crate::thread::State::Dead, "{death:?}");
+    assert_eq!(
+        death.wait_on, None,
+        "the corpse still names a queue that is gone"
+    );
+    for slot in [process, corpse_tcb] {
+        let _ = sched::delete_current_capability(slot);
+    }
+    assert!(
+        wait_for(5, || sched::reclaim_region(region).is_ok()),
+        "the region did not come back",
+    );
+}
+
 /// **A member stranded killed on an address wait is finished and reaped, not kept forever.** A member that
 /// was mid-way into blocking when its process ended is marked killed rather than finished, because
 /// it is still on its core; once its switch-out completes it is parked with nothing left to wake
