@@ -56,7 +56,7 @@ package_archive = { version = "0.1.0", path = "../crates/package_archive" }
 # The e1000e family (milestone 494 (a driver for the network card a PC actually has)).
 # `wired_or_skip!` asks `e1000e::platform_controller_hub::is_platform_controller_hub_device` whether a NIC with no link is silicon or the
 # runner's, by the same predicate the boot uses to tell them apart.
-e1000e_ethernet = { version = "0.1.0-pre.5", git = "https://github.com/partsfoundry/e1000e_ethernet", rev = "adf0ede5a889da02a00322c0f5dfe4040dc5d169" }
+e1000e_ethernet = { version = "0.1.0-pre.6", git = "https://github.com/partsfoundry/e1000e_ethernet", rev = "23f6fe7d83e25d12f9c1174f23b32a81a95130fe" }
 coremark = { version = "0.1.0", path = "../crates/coremark" }
 moho_abi = { version = "0.1.0-pre.1", git = "https://github.com/nifeos/moho_abi", rev = "970fd07d30a49993bafbae8cf5e0df05f32a43aa" }
 byte_sink_contract = { version = "0.1.0", git = "https://github.com/partsfoundry/byte_sink_contract", rev = "8a6c4599882e505d219829fd106d9e572d56f6e9" }
