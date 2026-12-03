@@ -28,7 +28,7 @@ publish = false
 # pages (`std_runtime_contract`), and the system calls a `std` program has no binding for
 # (`user_mode_runtime`, `moho_abi`).
 [dependencies]
-moho_abi = { version = "0.1.0-pre.1", git = "https://github.com/nifeos/moho_abi", rev = "79381f047d8d0c14692a0f8b25ad213e52c49b5e" }
+moho_abi = { version = "0.1.0-pre.1", git = "https://github.com/nifeos/moho_abi", rev = "7d2fb6307f37a678424464da9c4eda5dc480e36d" }
 # **What a program run as bytes declares it links** (milestone 956 (the linked interfaces carry
 # checkable versions)): `carry_interfaces!` and the id and version of each interface it names that
 # no other dependency here already brings into scope.
