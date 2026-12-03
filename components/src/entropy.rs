@@ -506,10 +506,9 @@ fn serve(mut pool: Pool, refuse: bool) -> ! {
             // client has to know, which is that it is not getting randomness here.
             Ok(asked) if !refuse => pool.take(asked.byte_count),
             // `decode` refuses an unknown operation, a reserved bit and a count of zero or past
-            // `MAXIMUM_BYTES`. The reply's first word is a byte count with no room in it for an
-            // error code, so each is answered "you got nothing", which is true. A second operation
-            // would be the moment to widen the reply, and that is a contract change rather than a
-            // branch added here.
+            // `MAXIMUM_BYTES`. Each is answered "you got nothing", which is true. The contract's
+            // answer is a refusal code (`UnknownOperation` or `InvalidInput`); this service does
+            // not send one yet.
             _ => (proto::NO_ENTROPY, 0),
         };
         reply(capability, count, word);
