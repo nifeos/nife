@@ -5,9 +5,10 @@ Architecture: riscv64
 The defect: a direct grant resets the function after it gives up the device table's lock, so a
 mediated release on another hart resets the same device at the same time.
 
-Expected to fail: the panic "unexpected RISC-V trap: scause=0x7" at the common configuration's
-device_status, after QEMU's "Blocked re-entrant IO on MemoryRegion: virtio-pci-common-virtio-gpu at
-addr: 0x14". It is a race between two harts: 3 of 3 boots failed on `-cpu rva23s64`.
+Expected to fail: the panic "unexpected RISC-V trap" (scause 0x5 or 0x7) at the common
+configuration's device_status, after QEMU's "Blocked re-entrant IO on MemoryRegion:
+virtio-pci-common-virtio-gpu at addr: 0x14". It is a race between two harts: 3 of 3 boots failed on
+the default CPU model and 3 of 3 on `-cpu rva23s64`.
 
 diff --git a/kernel/src/virtual_io.rs b/kernel/src/virtual_io.rs
 index 71547ee9b1..4e71b088bf 100644

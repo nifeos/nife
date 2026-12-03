@@ -692,6 +692,8 @@ fn a_direct_grant_ends_the_mediated_grants_of_its_function() {
     let Some(d) = crate::pci::find_block_device() else {
         crate::testing::skip!("no virtio block device on the PCI bus");
     };
+    // An earlier test may leave an entry on this function; the count below starts without it.
+    take_for_direct_grant(&d);
     let live_before = live_count();
     let mut transport = Transport::pci(&d);
     let register_on_function = || {
@@ -758,6 +760,8 @@ fn a_mediated_release_never_overlaps_a_direct_grant() {
     let Some(d) = crate::pci::find_gpu_device() else {
         crate::testing::skip!("no virtio-gpu-pci function on the bus (NIFE_GPU not set?)");
     };
+    // An earlier test may leave an entry on this function; the count below starts without it.
+    take_for_direct_grant(&d);
     let live_before = live_count();
     let dma = crate::memory::alloc_zeroed()
         .expect("no DMA frame")
