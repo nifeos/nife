@@ -772,3 +772,69 @@ fn a_member_stranded_killed_on_an_address_wait_is_finished_and_reaped() {
         "the process's region did not come back"
     );
 }
+
+/// **A member that has left its process no longer names the process's capability table.** A reaper
+/// takes a member out of its process in one hold of the scheduler's lock and out of the thread table
+/// in a later one. Between the two another core may destroy the region the process's page came from,
+/// which nothing holds any more, and every revocation sweep reads the table each thread still in the
+/// thread table names. The window cannot be staged on demand, so the reap runs with the region's
+/// destruction in it: the region comes back, the thread is still there, and the table it names is
+/// its own and not one in the freed page.
+///
+/// Falsification: replayable `system_tests/falsifications/user.process_tests.a_member_that_has_left_does_not_name_a_freed_table.patch`
+#[test_case]
+fn a_member_that_has_left_does_not_name_a_freed_table() {
+    let region = crate::memory_region::create(32).expect("no region");
+    let threads = crate::memory_region::create(2).expect("no thread region");
+    let (space, _) = lay_out(region, &[super::address_wait_tests::WAITER]);
+    let (process, pid) = create_process(region, space);
+    let (waiter, waiter_tcb) = join(threads, process, 0, STACK_VA);
+    let reader = sched::grant(crate::capability_object::address_space_capability(
+        space,
+        Rights::READ.union(Rights::GRANT),
+    ))
+    .expect("grant");
+    assert_eq!(
+        call(
+            waiter_tcb,
+            moho_abi::thread_control_block::CAPABILITY_INSERT,
+            reader,
+            Rights::READ.bits() as u64,
+            1, // slot 0
+        ),
+        Ok(0),
+        "CAPABILITY_INSERT into a member refused",
+    );
+    sched::start_thread_control_block(waiter, [0, VA, PRIVATE | WIDTH_32_BITS, 0]).expect("start");
+    assert!(
+        wait_for(5, || sched::address_wait_waiters(space, VA) == 1),
+        "the waiter never parked",
+    );
+    assert_eq!(
+        sched::names_its_own_table(waiter),
+        Some(false),
+        "a member does not name its process's table"
+    );
+
+    sched::strand_member(pid, waiter);
+    let mut seen = None;
+    sched::reap_stranded_member_around(waiter, || {
+        let reclaimed = sched::reclaim_region(region).is_ok();
+        seen = Some((reclaimed, sched::names_its_own_table(waiter)));
+    });
+    let (reclaimed, own) = seen.expect("the reap never ran");
+    assert!(reclaimed, "the process's region did not come back");
+    assert_eq!(
+        own,
+        Some(true),
+        "a thread that left its process names a table in a freed page"
+    );
+    assert!(
+        !sched::is_thread_present(waiter),
+        "the member outlived its reap"
+    );
+    for slot in [process, waiter_tcb, reader] {
+        let _ = sched::delete_current_capability(slot);
+    }
+    sched::reclaim_region(threads).expect("the thread region did not come back");
+}

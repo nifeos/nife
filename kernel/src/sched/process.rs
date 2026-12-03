@@ -316,8 +316,19 @@ pub(super) fn depart(
 /// swept with its region). The last member out ends the process; the returned name is its space,
 /// for the caller to take out of the registry once `IPC_TABLES` is released, when the process has
 /// ended with nobody left. Idempotent: a thread leaves once.
+///
+/// A thread that has left names its own table again, which its join emptied. The process no longer
+/// counts it, so a region being destroyed may free the process's page while the thread is still in
+/// the thread table, where every revocation sweep reads the table it names. Caller holds
+/// `IPC_TABLES`, and `tid` is on no core.
 pub(super) fn leave(sched: &mut IpcTables, tid: ThreadId) -> Option<u64> {
+    let ptr = sched.threads.pointer(tid)?;
     let pid = sched.threads.get_mut(tid)?.process.take()?;
+    // SAFETY: a thread-table entry's page pointer, whose page outlives the entry, under
+    // `IPC_TABLES`; one field write.
+    unsafe {
+        (*ptr).capability_table = crate::thread::own_capability_table_of(ptr);
+    }
     let process = process_of(sched, pid)?;
     process.members = process.members.saturating_sub(1);
     if process.members == 0 {
@@ -338,8 +349,18 @@ fn release(process: &mut ProcessPage) -> Option<u64> {
 /// Free a finished thread that no core stands on: its stack, its thread page, and its space or its
 /// share of its process's. Takes the held `guard` and releases it before any `Drop`.
 pub(super) fn reap_corpse(
+    guard: crate::sync::InterruptSafeGuard<'_, Option<IpcTables>>,
+    prev: ThreadId,
+) {
+    reap_corpse_around(guard, prev, || ());
+}
+
+/// [`reap_corpse`], calling `between` after `prev` has left its process and `IPC_TABLES` has been
+/// released, and before `prev` leaves the thread table: the point a test stages another core's work at.
+fn reap_corpse_around(
     mut guard: crate::sync::InterruptSafeGuard<'_, Option<IpcTables>>,
     prev: ThreadId,
+    between: impl FnOnce(),
 ) {
     let Some(sched) = guard.as_mut() else {
         return;
@@ -358,6 +379,7 @@ pub(super) fn reap_corpse(
         space.map(|bound| bound.name())
     };
     drop(guard);
+    between();
 
     #[cfg(feature = "lock_wait")]
     let t0 = crate::arch::timer::now();
@@ -613,4 +635,25 @@ pub fn strand_member(pid: ProcessId, tid: ThreadId) {
 #[cfg(feature = "system_tests")]
 pub fn reap_corpses_now(pid: ProcessId) {
     reap_corpses(pid);
+}
+
+/// **Finish a member [`strand_member`] stranded and reap it**, calling `between` at the point
+/// [`reap_corpse_around`] names, for a test.
+#[cfg(feature = "system_tests")]
+pub fn reap_stranded_member_around(tid: ThreadId, between: impl FnOnce()) {
+    let mut guard = IPC_TABLES.lock();
+    if let Some(sched) = guard.as_mut() {
+        finish_blocked_resident(sched, tid);
+    }
+    reap_corpse_around(guard, tid, between);
+}
+
+/// **Does `tid` name the capability table in its own page**, rather than a process's? For a test;
+/// `None` once `tid` has left the thread table.
+#[cfg(feature = "system_tests")]
+pub fn names_its_own_table(tid: ThreadId) -> Option<bool> {
+    let guard = IPC_TABLES.lock();
+    let ptr = guard.as_ref()?.threads.pointer(tid)?;
+    // SAFETY: a thread-table entry's page pointer under `IPC_TABLES`; one field read.
+    Some(unsafe { (*ptr).capability_table == crate::thread::own_capability_table_of(ptr) })
 }
