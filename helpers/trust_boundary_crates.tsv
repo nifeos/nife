@@ -7,7 +7,7 @@
 crate	bucket	linked_by
 abi	shared	retired
 activation_set	shared	retired
-address_space_identifier	kernel	kernel
+address_space_id	kernel	kernel
 address_space_layout	shared	retired
 allocation_cache	userspace	std
 approval_file	userspace	jig
@@ -92,7 +92,7 @@ fs_proto	shared	retired
 generational_table	kernel	retired
 gfx_proto	shared	retired
 glob	shared	retired
-globally_unique_identifier_partition_table	shared	components,fixtures,kernel,redoxfs_server,uefi_loader
+globally_unique_id_partition_table	shared	components,fixtures,kernel,redoxfs_server,uefi_loader
 glyph_atlas	shared	components,fixtures,kernel
 gpt	userspace	retired
 grant_contract	shared	retired

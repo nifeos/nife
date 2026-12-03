@@ -62,7 +62,7 @@ Most of the residue was already argued in prose and had no row. The equivalents 
 | `board_console` | 3 | 0 | 0 | 3 |
 | `uefi_loader` | 2 | 2 | 0 | 0 |
 | `filesystem_protocol` | 2 | 2 | 0 | 0 |
-| `address_space_identifier` | 2 | 0 | 0 | 2 |
+| `address_space_id` | 2 | 0 | 0 | 2 |
 | `designware_ethernet` | 2 | 2 | 0 | 0 |
 | `walk_pricing` | 1 | 1 | 0 | 0 |
 | `documentation` | 1 | 1 | 0 | 0 |
@@ -108,7 +108,7 @@ say so.
 ## BUGS
 
 - Five gaps stay. `board_console`'s three need a real tty and a host `/dev`.
-  `address_space_identifier`'s two are a release-only guard behind two `debug_assert!`s of the same
+  `address_space_id`'s two are a release-only guard behind two `debug_assert!`s of the same
   condition, which `nifeos/record:notes/mutation-testing.md` calls equivalent under the harness. They stay `gap`,
   because that is the weaker claim.
 - The 547 rows marked `killed` whose keys the 2026-10-12 census still lists were not re-run. Most

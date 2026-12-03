@@ -109,7 +109,7 @@ NOT_A_FORMAT = {
     'byte_glob': 'a pattern matcher on two byte strings, with no peer',
     'grant_plan': 'the shell\'s command-line planner; the format it plans to is grant_contract\'s',
     'moho_partition_types': 'two partition type identifiers and their names; no peer reads them but the disk',
-    'globally_unique_identifier_partition_table':
+    'globally_unique_id_partition_table':
         'UEFI\'s on-disk table, whose revision the header carries; nife does not own the format',
     'master_boot_record':
         'the IBM PC\'s sector 0, a format nife does not own; read and written only through the disk',

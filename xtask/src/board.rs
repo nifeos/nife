@@ -987,7 +987,7 @@ const IH_COMP_NONE: u8 = 0;
 ///
 /// Written here rather than shelled out because `mkimage` is a host package this project does not
 /// otherwise need, and the format is 64 bytes and two CRCs. The CRC is
-/// `globally_unique_identifier_partition_table`'s, the tree's one definition of IEEE CRC-32,
+/// `globally_unique_id_partition_table`'s, the tree's one definition of IEEE CRC-32,
 /// Kani-proved equal to its bitwise form: a second copy of a checksum is a second place to be wrong.
 pub(crate) fn uboot_script_image(name: &str, script: &str) -> Vec<u8> {
     // A script image's payload is a size table, then the text. `source` reads the first u32 as the
@@ -1005,7 +1005,7 @@ pub(crate) fn uboot_script_image(name: &str, script: &str) -> Vec<u8> {
     let mut header: Vec<u8> = Vec::with_capacity(UIMAGE_HEADER_LEN);
     header.extend_from_slice(&UIMAGE_MAGIC.to_be_bytes());
     // The header CRC covers the header with this field read as zero, so it is written zero here
-    // and patched below, the same shape `globally_unique_identifier_partition_table`'s header CRC
+    // and patched below, the same shape `globally_unique_id_partition_table`'s header CRC
     // has.
     header.extend_from_slice(&0u32.to_be_bytes());
     // Timestamp. Zero rather than the wall clock, so rebuilding the same payload produces the same
@@ -1020,7 +1020,7 @@ pub(crate) fn uboot_script_image(name: &str, script: &str) -> Vec<u8> {
     header.extend_from_slice(&0u32.to_be_bytes());
     header.extend_from_slice(&0u32.to_be_bytes());
     header.extend_from_slice(
-        &globally_unique_identifier_partition_table::crc::crc32(&data).to_be_bytes(),
+        &globally_unique_id_partition_table::crc::crc32(&data).to_be_bytes(),
     );
     header.push(IH_OS_LINUX);
     header.push(IH_ARCH_RISCV);
@@ -1036,7 +1036,7 @@ pub(crate) fn uboot_script_image(name: &str, script: &str) -> Vec<u8> {
         "the legacy header is 64 bytes"
     );
 
-    let header_crc = globally_unique_identifier_partition_table::crc::crc32(&header);
+    let header_crc = globally_unique_id_partition_table::crc::crc32(&header);
     header[4..8].copy_from_slice(&header_crc.to_be_bytes());
 
     header.extend_from_slice(&data);
@@ -1233,7 +1233,7 @@ mod tests {
         );
         assert_eq!(
             be(24),
-            globally_unique_identifier_partition_table::crc::crc32(data),
+            globally_unique_id_partition_table::crc::crc32(data),
             "data CRC"
         );
 
@@ -1245,7 +1245,7 @@ mod tests {
         header[4..8].copy_from_slice(&0u32.to_be_bytes());
         assert_eq!(
             stored,
-            globally_unique_identifier_partition_table::crc::crc32(&header),
+            globally_unique_id_partition_table::crc::crc32(&header),
             "header CRC"
         );
 

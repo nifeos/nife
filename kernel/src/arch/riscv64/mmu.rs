@@ -346,7 +346,7 @@ static ASID_BITS: core::sync::atomic::AtomicUsize =
 /// The widest ASID the architecture allows in Sv39: `satp` bits 59:44.
 const SATP_ASID_WIDTH: u32 = 16;
 
-/// Return how many `satp.ASID` bits this hart implements, which `crates/address_space_identifier`
+/// Return how many `satp.ASID` bits this hart implements, which `crates/address_space_id`
 /// needs to be at least [`ASID_BITS_NEEDED`].
 ///
 /// `satp.ASID` is WARL and may be zero bits wide. The probe writes ones into the live `satp`'s ASID
@@ -383,10 +383,10 @@ pub(crate) fn asid_bits() -> usize {
 }
 
 /// How many `satp.ASID` bits the allocator needs to hold its largest tag,
-/// `address_space_identifier::ASIDS - 1`. Derived, so raising `ASIDS` moves the gate.
+/// `address_space_id::ASIDS - 1`. Derived, so raising `ASIDS` moves the gate.
 ///
 /// `arch::riscv64::isa`'s record test checks [`asid_tagging_is_trusted`] against it.
-pub(crate) const ASID_BITS_NEEDED: u32 = (address_space_identifier::ASIDS as u64 - 1).ilog2() + 1;
+pub(crate) const ASID_BITS_NEEDED: u32 = (address_space_id::ASIDS as u64 - 1).ilog2() + 1;
 
 /// Whether two live address spaces are guaranteed distinct in this hart's TLB. False until
 /// [`initialize`] probes, so every earlier `satp` write flushes.

@@ -33,9 +33,9 @@ notes/elf/parser.md	17
 notes/file-allocation-table.md	5
 notes/generational-names.md	10
 notes/glob.md	20
-notes/globally-unique-identifier-partition-table.md	21
-notes/globally-unique-identifier-partition-table/the-modules.md	5
-notes/globally-unique-identifier-partition-table/the-proofs.md	5
+notes/globally-unique-id-partition-table.md	21
+notes/globally-unique-id-partition-table/the-modules.md	5
+notes/globally-unique-id-partition-table/the-proofs.md	5
 notes/glyphs/bitmap-font.md	7
 notes/inter-process-communication.md	19
 notes/ipc-naming.md	9

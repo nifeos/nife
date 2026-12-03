@@ -96,16 +96,16 @@ pub(crate) const FIRST_LOCALITY_SPECIFIC_PERIPHERAL_INTERRUPT: u32 = 8192;
 /// The INTID width the redistributor is told to cover: 14 bits, so LPIs 8192-16383 and an 8 KiB
 /// configuration table. OpenBSD's `agintc_attach` asks for the same 8192 LPIs, the fewest an
 /// implementation with LPIs may support.
-const IDENTIFIER_BITS: u32 = 14;
+const ID_BITS: u32 = 14;
 const LOCALITY_SPECIFIC_PERIPHERAL_INTERRUPTS: u32 =
-    (1 << IDENTIFIER_BITS) - FIRST_LOCALITY_SPECIFIC_PERIPHERAL_INTERRUPT;
+    (1 << ID_BITS) - FIRST_LOCALITY_SPECIFIC_PERIPHERAL_INTERRUPT;
 /// The configuration table: one byte per LPI.
 const PROPERTIES_FRAMES: usize =
     (LOCALITY_SPECIFIC_PERIPHERAL_INTERRUPTS as u64).div_ceil(FRAME_BYTES) as usize;
 /// `GICR_PENDBASER` drops the pending table's address bits below 16: 64 KiB is 16 frames.
 const PENDING_ALIGNMENT_FRAMES: usize = (0x1_0000 / FRAME_BYTES) as usize;
 /// The pending table: one bit per INTID, LPI or not, so 2 KiB for 14 bits.
-const _: () = assert!((1u64 << IDENTIFIER_BITS) / 8 <= FRAME_BYTES);
+const _: () = assert!((1u64 << ID_BITS) / 8 <= FRAME_BYTES);
 
 /// A configuration byte's bit 0 enables the LPI; bit 1 is `RES1` (Group 1 in a GICv3 with one
 /// security state); bits 7:2 are the priority's top six bits.
@@ -357,9 +357,9 @@ fn frames(count: usize, align: usize, what: &'static str) -> Result<u64, &'stati
 ///
 /// Name: provisional, minted 2026-12-01 (UTC) by milestone/1068-gicv3-its.
 pub(crate) unsafe fn initialize(base: u64) -> Result<(), &'static str> {
-    let identifier_bits = gicv3::locality_specific_peripheral_interrupt_identifier_bits()
+    let id_bits = gicv3::locality_specific_peripheral_interrupt_id_bits()
         .ok_or("the distributor implements no LPIs")?;
-    if identifier_bits < IDENTIFIER_BITS {
+    if id_bits < ID_BITS {
         return Err("the distributor's INTIDs are too narrow for LPIs");
     }
     let mut its = Its {
@@ -455,7 +455,7 @@ pub(crate) unsafe fn initialize(base: u64) -> Result<(), &'static str> {
         cpu,
         its.properties,
         pending,
-        IDENTIFIER_BITS,
+        ID_BITS,
     )?;
 
     its.set_control(control | GITS_CTLR_ENABLED);

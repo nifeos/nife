@@ -20,7 +20,7 @@ macOS; the census runs on Linux, which matters for one crate and is said there.
 | a missing test, in the four crates this lane took | 184 | `portable_executable` 76, `stick_maker`'s deciding files 40, `uefi_loader`'s pure files 50, `paging`'s growth since August 18 | 164 killed, 20 equivalent (below) |
 | already triaged by milestone 326's earlier lanes | 153 | recorded equivalents and gaps (114), and 39 killed on 2026-09-21 and 2026-09-24 after the census ran | the appendices named in the main page's table |
 | carried from the August baseline triage | 152 | baseline crates at or under their triaged August count, `paging`'s 39 included | [baseline-survivors-grant-plan-to-swish](baseline-survivors-grant-plan-to-swish.md) and its sibling; **not re-derived** |
-| untriaged | 89 | `documentation` 47, `component_plan` 11, `ps` 6, `pgrep` 6, `pmap` 5, `firmware_configuration` 5, `sealed_pair` 3, `loaded_image_check` 2, `uptime` 1, and one each over the baseline in `globally_unique_identifier_partition_table`, `entropy_protocol`, `socket_protocol` | milestone 326's Follow-on |
+| untriaged | 89 | `documentation` 47, `component_plan` 11, `ps` 6, `pgrep` 6, `pmap` 5, `firmware_configuration` 5, `sealed_pair` 3, `loaded_image_check` 2, `uptime` 1, and one each over the baseline in `globally_unique_id_partition_table`, `entropy_protocol`, `socket_protocol` | milestone 326's Follow-on |
 
 By kind rather than by history, the 771 split three ways:
 

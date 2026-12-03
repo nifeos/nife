@@ -48,9 +48,9 @@ swap_proto,swap_protocol,7e536fd5,2026-09-14
 timebase_proto,timebase_protocol,7e536fd5,2026-09-14
 timebase_protocol,counter_frequency_protocol,257992b5,2026-09-14
 capability_demo_protocol,capability_witness_protocol,dd7d1d7d,2026-09-18
-asid,address_space_identifier,bed0d16e,2026-09-18
+asid,address_space_id,bed0d16e,2026-09-18
 nvme,non_volatile_memory_express,8d33e39a,2026-09-18
-gpt,globally_unique_identifier_partition_table,78796e4c,2026-09-19
+gpt,globally_unique_id_partition_table,78796e4c,2026-09-19
 dtb,device_tree_blob,d4233b96,2026-09-19
 ipc,inter_process_communication,6598ed31,2026-09-19
 dma_validator,direct_memory_access_validator,69a65e29,2026-09-24

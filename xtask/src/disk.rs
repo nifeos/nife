@@ -1160,7 +1160,7 @@ fn gpt_disk_path() -> String {
 
 /// Build the milestone-57 test disk: a 64 MiB image whose partition table **`sgdisk` wrote**.
 ///
-/// A disk `crates/globally_unique_identifier_partition_table` laid out would test the reader
+/// A disk `crates/globally_unique_id_partition_table` laid out would test the reader
 /// against its own writer, making every mistake symmetrically. So the bytes come from the committed
 /// fixture in that crate's `tests/fixtures/`, produced by `sgdisk` 1.0.10 (gptfdisk, C++);
 /// `tests/real_disks.rs` has the regeneration commands. The fixture is the first 34 and last 33
@@ -1170,7 +1170,7 @@ pub(crate) fn mkgptdisk() -> bool {
     const BLOCK: usize = 512;
     const BLOCKS: usize = 131_072; // 64 MiB
     let dir =
-        workspace_root().join("crates/globally_unique_identifier_partition_table/tests/fixtures");
+        workspace_root().join("crates/globally_unique_id_partition_table/tests/fixtures");
     let (Ok(head), Ok(tail)) = (
         std::fs::read(dir.join("sgdisk-64m.head")),
         std::fs::read(dir.join("sgdisk-64m.tail")),

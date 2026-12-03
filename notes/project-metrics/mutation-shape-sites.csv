@@ -74,7 +74,7 @@ firmware_configuration,DmaCommand::read,replace | with ^,crates/firmware_configu
 firmware_configuration,DmaCommand::read,replace | with ^,crates/firmware_configuration/src/lib.rs,82,site,"control: ((key as u32) << 16) | control::SELECT | control::READ,"
 firmware_configuration,DmaCommand::write,replace | with ^,crates/firmware_configuration/src/lib.rs,106,site,"control: ((key as u32) << 16) | control::SELECT | control::WRITE,"
 firmware_configuration,DmaCommand::write,replace | with ^,crates/firmware_configuration/src/lib.rs,106,site,"control: ((key as u32) << 16) | control::SELECT | control::WRITE,"
-globally_unique_identifier_partition_table,,replace << with >>,crates/globally_unique_identifier_partition_table/src/entry.rs,30,literal,a zero feed or amount: 1 and 0
+globally_unique_id_partition_table,,replace << with >>,crates/globally_unique_id_partition_table/src/entry.rs,30,literal,a zero feed or amount: 1 and 0
 glyph_atlas,blend,replace | with ^,crates/glyph_atlas/src/blend.rs,33,site,"channel(fg, bg, a, 16) | channel(fg, bg, a, 8) | channel(fg, bg, a, 0)"
 glyph_atlas,blend,replace | with ^,crates/glyph_atlas/src/blend.rs,33,site,"channel(fg, bg, a, 16) | channel(fg, bg, a, 8) | channel(fg, bg, a, 0)"
 graphics_contract,pixel,replace | with ^,crates/graphics_contract/src/lib.rs,86,site,(r << 16) | (g << 8) | b

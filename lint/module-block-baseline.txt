@@ -321,15 +321,15 @@ components/src/virtual_io_net_transport.rs::bring_up
 
 
 
-crates/address_space_identifier/src/lib.rs::ASIDS
+crates/address_space_id/src/lib.rs::ASIDS
 
-crates/address_space_identifier/src/lib.rs::Allocator
+crates/address_space_id/src/lib.rs::Allocator
 
-crates/address_space_identifier/src/lib.rs::alloc
+crates/address_space_id/src/lib.rs::alloc
 
-crates/address_space_identifier/src/lib.rs::free
+crates/address_space_id/src/lib.rs::free
 
-crates/address_space_identifier/src/lib.rs::new
+crates/address_space_id/src/lib.rs::new
 
 
 
@@ -2318,11 +2318,11 @@ crates/free/src/lib.rs::write_diagnostics
 
 crates/free/src/lib.rs::write_report
 
-crates/globally_unique_identifier_partition_table/src/crc.rs
+crates/globally_unique_id_partition_table/src/crc.rs
 
-crates/globally_unique_identifier_partition_table/src/crc.rs::crc32
+crates/globally_unique_id_partition_table/src/crc.rs::crc32
 
-crates/globally_unique_identifier_partition_table/src/entry.rs
+crates/globally_unique_id_partition_table/src/entry.rs
 
 
 
@@ -2330,127 +2330,127 @@ crates/globally_unique_identifier_partition_table/src/entry.rs
 
 
 
-crates/globally_unique_identifier_partition_table/src/entry.rs::Entry
+crates/globally_unique_id_partition_table/src/entry.rs::Entry
 
-crates/globally_unique_identifier_partition_table/src/entry.rs::NAME
+crates/globally_unique_id_partition_table/src/entry.rs::NAME
 
-crates/globally_unique_identifier_partition_table/src/entry.rs::NAME_UNITS
+crates/globally_unique_id_partition_table/src/entry.rs::NAME_UNITS
 
 
-crates/globally_unique_identifier_partition_table/src/entry.rs::UNUSED
+crates/globally_unique_id_partition_table/src/entry.rs::UNUSED
 
-crates/globally_unique_identifier_partition_table/src/entry.rs::blocks
+crates/globally_unique_id_partition_table/src/entry.rs::blocks
 
-crates/globally_unique_identifier_partition_table/src/entry.rs::decode
+crates/globally_unique_id_partition_table/src/entry.rs::decode
 
-crates/globally_unique_identifier_partition_table/src/entry.rs::encode
+crates/globally_unique_id_partition_table/src/entry.rs::encode
 
-crates/globally_unique_identifier_partition_table/src/entry.rs::is_used
+crates/globally_unique_id_partition_table/src/entry.rs::is_used
 
-crates/globally_unique_identifier_partition_table/src/entry.rs::name_utf8
+crates/globally_unique_id_partition_table/src/entry.rs::name_utf8
 
-crates/globally_unique_identifier_partition_table/src/entry.rs::new
+crates/globally_unique_id_partition_table/src/entry.rs::new
 
-crates/globally_unique_identifier_partition_table/src/entry.rs::overlaps
+crates/globally_unique_id_partition_table/src/entry.rs::overlaps
 
-crates/globally_unique_identifier_partition_table/src/entry.rs::with_name
+crates/globally_unique_id_partition_table/src/entry.rs::with_name
 
-crates/globally_unique_identifier_partition_table/src/error.rs::BackupMismatch
+crates/globally_unique_id_partition_table/src/error.rs::BackupMismatch
 
-crates/globally_unique_identifier_partition_table/src/error.rs::Error
+crates/globally_unique_id_partition_table/src/error.rs::Error
 
 
-crates/globally_unique_identifier_partition_table/src/guid.rs
+crates/globally_unique_id_partition_table/src/guid.rs
 
-crates/globally_unique_identifier_partition_table/src/guid.rs::APPLE_APFS
+crates/globally_unique_id_partition_table/src/guid.rs::APPLE_APFS
 
-crates/globally_unique_identifier_partition_table/src/guid.rs::APPLE_HFS_PLUS
+crates/globally_unique_id_partition_table/src/guid.rs::APPLE_HFS_PLUS
 
-crates/globally_unique_identifier_partition_table/src/guid.rs::EFI_SYSTEM
+crates/globally_unique_id_partition_table/src/guid.rs::EFI_SYSTEM
 
-crates/globally_unique_identifier_partition_table/src/guid.rs::LINUX_FILESYSTEM
+crates/globally_unique_id_partition_table/src/guid.rs::LINUX_FILESYSTEM
 
-crates/globally_unique_identifier_partition_table/src/guid.rs::MICROSOFT_BASIC_DATA
+crates/globally_unique_id_partition_table/src/guid.rs::MICROSOFT_BASIC_DATA
 
 
 
-crates/globally_unique_identifier_partition_table/src/guid.rs::UNUSED
+crates/globally_unique_id_partition_table/src/guid.rs::UNUSED
 
-crates/globally_unique_identifier_partition_table/src/guid.rs::name
+crates/globally_unique_id_partition_table/src/guid.rs::name
 
-crates/globally_unique_identifier_partition_table/src/header.rs
+crates/globally_unique_id_partition_table/src/header.rs
 
 
 
-crates/globally_unique_identifier_partition_table/src/header.rs::Header
+crates/globally_unique_id_partition_table/src/header.rs::Header
 
 
-crates/globally_unique_identifier_partition_table/src/header.rs::RESERVED
+crates/globally_unique_id_partition_table/src/header.rs::RESERVED
 
-crates/globally_unique_identifier_partition_table/src/header.rs::SIGNATURE
+crates/globally_unique_id_partition_table/src/header.rs::SIGNATURE
 
-crates/globally_unique_identifier_partition_table/src/header.rs::SIGNATURE
+crates/globally_unique_id_partition_table/src/header.rs::SIGNATURE
 
-crates/globally_unique_identifier_partition_table/src/header.rs::decode
+crates/globally_unique_id_partition_table/src/header.rs::decode
 
-crates/globally_unique_identifier_partition_table/src/header.rs::encode_into
+crates/globally_unique_id_partition_table/src/header.rs::encode_into
 
-crates/globally_unique_identifier_partition_table/src/lib.rs::DEFAULT_ENTRY_COUNT
+crates/globally_unique_id_partition_table/src/lib.rs::DEFAULT_ENTRY_COUNT
 
-crates/globally_unique_identifier_partition_table/src/lib.rs::ENTRY_ARRAY_BYTES
+crates/globally_unique_id_partition_table/src/lib.rs::ENTRY_ARRAY_BYTES
 
 
-crates/globally_unique_identifier_partition_table/src/lib.rs::is_block_size_ok
+crates/globally_unique_id_partition_table/src/lib.rs::is_block_size_ok
 
 
 
 
-crates/globally_unique_identifier_partition_table/src/span.rs
+crates/globally_unique_id_partition_table/src/span.rs
 
-crates/globally_unique_identifier_partition_table/src/span.rs::Span
+crates/globally_unique_id_partition_table/src/span.rs::Span
 
-crates/globally_unique_identifier_partition_table/src/span.rs::buffer_bytes
+crates/globally_unique_id_partition_table/src/span.rs::buffer_bytes
 
-crates/globally_unique_identifier_partition_table/src/span.rs::covering
+crates/globally_unique_id_partition_table/src/span.rs::covering
 
 
 
 
-crates/globally_unique_identifier_partition_table/src/table.rs::block_count
+crates/globally_unique_id_partition_table/src/table.rs::block_count
 
 
-crates/globally_unique_identifier_partition_table/src/table.rs::check_backup
+crates/globally_unique_id_partition_table/src/table.rs::check_backup
 
 
-crates/globally_unique_identifier_partition_table/src/table.rs::create
+crates/globally_unique_id_partition_table/src/table.rs::create
 
-crates/globally_unique_identifier_partition_table/src/table.rs::disk_guid
+crates/globally_unique_id_partition_table/src/table.rs::disk_guid
 
 
 
-crates/globally_unique_identifier_partition_table/src/table.rs::entry_array
+crates/globally_unique_id_partition_table/src/table.rs::entry_array
 
-crates/globally_unique_identifier_partition_table/src/table.rs::entry_array_blocks
+crates/globally_unique_id_partition_table/src/table.rs::entry_array_blocks
 
-crates/globally_unique_identifier_partition_table/src/table.rs::entry_count
+crates/globally_unique_id_partition_table/src/table.rs::entry_count
 
 
-crates/globally_unique_identifier_partition_table/src/table.rs::header
+crates/globally_unique_id_partition_table/src/table.rs::header
 
 
-crates/globally_unique_identifier_partition_table/src/table.rs::parse
+crates/globally_unique_id_partition_table/src/table.rs::parse
 
-crates/globally_unique_identifier_partition_table/src/table.rs::partitions
+crates/globally_unique_id_partition_table/src/table.rs::partitions
 
 
-crates/globally_unique_identifier_partition_table/src/table.rs::write_backup_header
+crates/globally_unique_id_partition_table/src/table.rs::write_backup_header
 
-crates/globally_unique_identifier_partition_table/src/table.rs::write_primary_header
+crates/globally_unique_id_partition_table/src/table.rs::write_primary_header
 
 
-crates/globally_unique_identifier_partition_table/src/testing.rs
+crates/globally_unique_id_partition_table/src/testing.rs
 
-crates/globally_unique_identifier_partition_table/src/testing.rs::sample_disk
+crates/globally_unique_id_partition_table/src/testing.rs::sample_disk
 
 
 
@@ -8301,7 +8301,7 @@ notes/generational-names.md
 
 notes/glob.md
 
-notes/globally-unique-identifier-partition-table.md
+notes/globally-unique-id-partition-table.md
 
 notes/ipc-naming.md
 

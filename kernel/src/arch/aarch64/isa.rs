@@ -93,7 +93,7 @@ pub fn initialize(dtb_ptr: usize) {
         if missing.asid_bits {
             println!(
                 "  asid        : ID_AA64MMFR0_EL1.ASIDBits is a reserved encoding, so the ASID \
-                 width is unknown and crates/address_space_identifier needs at least 8"
+                 width is unknown and crates/address_space_id needs at least 8"
             );
         }
         panic!("required hardware facility is absent");
@@ -243,13 +243,13 @@ mod tests {
     ///
     /// The RISC-V twin of this has to *measure* the number, because RISC-V permits any width
     /// including zero and publishes nothing. ARM mandates 8 or 16, so here it is a read. Same
-    /// assertion either way, and the same consequence if it failed: `crates/address_space_identifier` hands out 255
+    /// assertion either way, and the same consequence if it failed: `crates/address_space_id` hands out 255
     /// numbers on the stated assumption that hardware can tell them apart.
     #[test_case]
     fn the_asid_width_supports_the_allocator() {
         assert!(
             get().asid_bits >= 8,
-            "crates/address_space_identifier assumes at least 8"
+            "crates/address_space_id assumes at least 8"
         );
     }
 

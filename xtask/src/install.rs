@@ -259,7 +259,7 @@ fn stick_on_the_installed_machine() -> bool {
 /// **Which regions of `after` differ from `before`**, named by the partition table `before` carries,
 /// or `None` when either image cannot be read. Empty means the two are identical.
 fn disk_changes(before: &std::path::Path, after: &std::path::Path) -> Option<Vec<String>> {
-    use globally_unique_identifier_partition_table as gpt;
+    use globally_unique_id_partition_table as gpt;
     const LBA: u64 = 512;
     let (Ok(mut a), Ok(mut b)) = (std::fs::File::open(before), std::fs::File::open(after)) else {
         eprintln!("install-boot: could not reopen the disk images to compare them");
