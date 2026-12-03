@@ -42,6 +42,7 @@ impl Host {
                 self.service_reports(out);
             }
             self.service_reports(out);
+            self.service_lights();
             if self.ports_changed {
                 self.ports_changed = false;
                 self.service_ports();
@@ -70,6 +71,7 @@ impl Host {
             // it are consumed; the reads after it are abandoned by the dequeue move, and the next
             // completion frees them.
             let _ = self.interrupt.complete(trb);
+            self.repeat.stop();
             if self
                 .recover(k.slot, k.dci, self.interrupt.dequeue_pointer())
                 .is_ok()
@@ -119,26 +121,76 @@ impl Host {
             );
         }
         if let Some(now) = BootReport::parse(&bytes[..got]) {
-            let mut typed = Typed::new(out);
-            let keys = &mut self.keys;
-            for change in changes(&self.last, &now) {
-                // A usage with no evdev code has no key to press, so it is skipped here.
-                let Some(code) = evdev_code(change.usage) else {
-                    continue;
-                };
-                let pressed = change.action == KeyAction::Press;
-                if let Some(b) = keys.event(EV_KEY, code, u32::from(pressed)) {
-                    for &c in b.as_slice() {
-                        typed.push(c);
-                    }
-                }
-            }
-            typed.flush();
-            self.last = now;
+            self.type_changes(out, now);
+        } else {
+            // What is held is not known until the next report that can be read.
+            self.repeat.stop();
         }
         self.queue_report(k, buffer);
     }
+
+    /// **Type what changed between the last report and `now`.**
+    fn type_changes(&mut self, out: u64, now: BootReport) {
+        let mut typed = Typed::new(out);
+        for change in changes(&self.last, &now) {
+            // A usage with no evdev code has no key to press, so it is skipped here.
+            let Some(code) = evdev_code(change.usage) else {
+                continue;
+            };
+            let pressed = change.action == KeyAction::Press;
+            let bytes = self.keys.event(EV_KEY, code, u32::from(pressed));
+            if pressed {
+                self.repeat
+                    .press(code, bytes.is_some(), monotonic_nanoseconds());
+            } else {
+                self.repeat.release(code);
+            }
+            for &c in bytes.iter().flat_map(|b| b.as_slice()) {
+                typed.push(c);
+            }
+        }
+        typed.flush();
+        self.last = now;
+    }
+
+    /// **Type the held key again if its time has come.** Call it after [`Host::service`], so a
+    /// release that already arrived is seen first.
+    pub(super) fn repeat_held_key(&mut self, out: u64) {
+        if let Some(code) = self.repeat.take_due(monotonic_nanoseconds())
+            && let Some(bytes) = self.keys.event(EV_KEY, code, REPEATED)
+        {
+            let mut typed = Typed::new(out);
+            for &c in bytes.as_slice() {
+                typed.push(c);
+            }
+            typed.flush();
+        }
+    }
+
+    /// **Have the interrupt wait end when the held key is due**, or not at all for that. A fire that
+    /// raced the cancel ends one wait early, which finds nothing to do.
+    pub(super) fn arm_repeat(&self) {
+        let Some(due) = self.repeat.due() else {
+            timer_cancel(REPEAT_TIMER);
+            return;
+        };
+        let wait = due.saturating_sub(monotonic_nanoseconds());
+        let ticks = moho_abi::timer::counter_ticks_for(
+            wait / moho_abi::clock::NANOSECONDS_PER_SECOND,
+            (wait % moho_abi::clock::NANOSECONDS_PER_SECOND) as u32,
+            counter_hertz(),
+        );
+        timer_arm(
+            REPEAT_TIMER,
+            counter_ticks().saturating_add(ticks),
+            REPEAT_WAKE,
+            1,
+        );
+    }
 }
+
+/// The evdev value of a key that is still down and types again.
+const REPEATED: u32 = 2;
 
 /// **Bytes for the line discipline, eight to a `CALL`**: `Operation::BYTES` packs up to eight in
 /// one word, the framing `input` and `keyboard_driver` already use on the same endpoint.

@@ -59,6 +59,7 @@ pub(super) fn start(arg0: u64, arg1: u64, arg2: u64) -> ! {
     host.service(out);
 
     loop {
+        host.arm_repeat();
         interrupt_wait(INTERRUPT);
         // Clear the pending bits before draining, so an event that lands after the drain raises
         // the interrupt again rather than waiting for the next one.
@@ -75,5 +76,6 @@ pub(super) fn start(arg0: u64, arg1: u64, arg2: u64) -> ! {
         // and one that lands after it raises the interrupt again.
         interrupt_acknowledge(INTERRUPT);
         host.service(out);
+        host.repeat_held_key(out);
     }
 }

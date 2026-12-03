@@ -13,6 +13,7 @@ mod run;
 mod script;
 mod transcript;
 mod usb_keyboard;
+mod usb_keyboard_lights;
 mod verdict;
 use std::process::Command;
 

@@ -16,6 +16,8 @@
 //! - slot 1, an **attach** endpoint (READ): one message ever arrives, carrying `WRITE` on the
 //!   terminal endpoint from the progenitor, the only destination this program can name;
 //! - slot 2, a **report** endpoint (WRITE): one bring-up report to the kernel;
+//! - slot 3, a **timer** (WRITE), and slot 4, the **notification** it signals (WRITE), bound to this
+//!   thread so the interrupt wait also ends when a held key is due to repeat;
 //! - mapped: the xHCI register file **less the MSI-X pages**, and the work pages of its DMA
 //!   region, a device page for each hub and the keyboard among them. The IOMMU confines the controller to the region and any firmware-reserved region (an
 //!   RMRR) VT-d requires mapped, so an address written into a ring reaches nothing else.
@@ -38,7 +40,10 @@
 //! - **A hub that goes silent after resetting a port** can leave that port's device at address 0,
 //!   since no hub is left to ask to disable it. A device enumerated next could share the address.
 //! - **Hub power is not budgeted.** A bus-powered hub's ports are powered whatever they draw.
-//! - **No key repeat, no LEDs, no lock key but Caps Lock** (`partsfoundry/universal_serial_bus_host`'s BUGS): holding a key types it once.
+//! - **Caps Lock is the only lock key**, and its light the only one lit: the keymap has no keypad
+//!   and the console no scroll lock.
+//! - **A keyboard that never answers a lights request** keeps typing and shows no light until it is
+//!   replugged. One that refuses it is asked again at each change.
 //! - **Bring-up polls the event ring**, with bounds from the specification (nifeos/record:notes/usb.md).
 //!   A wait that reaches its bound fails the step it was in; it never hangs.
 //! - **A key pressed while a hub's ports are brought up is typed when that ends.** The driver takes
@@ -68,6 +73,8 @@
 
 use core::num::NonZeroU8;
 
+use components::usb_key_repeat::KeyRepeat;
+use components::usb_keyboard_lights::KeyboardLights;
 use driver_process_contract::extensible_host_controller_interface::{
     self as report, BringUpStep, Handoff, direct_memory_access,
 };
@@ -97,8 +104,8 @@ use universal_serial_bus_host::hub::{
 use universal_serial_bus_host::request::{self, Recipient, RequestKind, RequestType, SetupPacket};
 use user_mode_runtime::mapped_window::MappedWindow;
 use user_mode_runtime::{
-    call, exit, interrupt_acknowledge, interrupt_wait, monotonic_nanoseconds, receive_capability,
-    send,
+    call, counter_hertz, counter_ticks, exit, interrupt_acknowledge, interrupt_wait,
+    monotonic_nanoseconds, receive_capability, send, timer_arm, timer_cancel,
 };
 use video_terminal::keymap::{EV_KEY, Keyboard};
 
@@ -109,6 +116,7 @@ mod entry;
 mod enumeration;
 mod hubs;
 mod keyboard;
+mod lights;
 #[cfg(feature = "xhci_port_probe")]
 mod probe;
 mod refusal_codes;

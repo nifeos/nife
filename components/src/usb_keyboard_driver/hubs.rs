@@ -276,6 +276,7 @@ impl Host {
         if self.keyboard.is_some_and(|k| k.device == d) {
             self.keyboard = None;
             self.found = None;
+            self.repeat.stop();
             self.reports = [None; direct_memory_access::REPORTS_QUEUED as usize];
         }
     }
