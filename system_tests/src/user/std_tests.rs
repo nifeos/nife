@@ -270,7 +270,7 @@ pub(super) fn assert_attrs(attrs: u64) {
         ),
         (a::LISTED, "the listing named it and nothing else"),
         (a::SURVIVED_RENAME, "it followed its file across a rename"),
-        (a::GONE_AFTER_REMOVE, "removing it made it ENODATA"),
+        (a::GONE_AFTER_REMOVE, "removing it made it ENOATTR"),
         (
             a::GONE_AFTER_UNLINK,
             "a file remade at the same name inherited nothing",

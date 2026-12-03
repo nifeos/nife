@@ -47,7 +47,7 @@ const SYNC_SLOT: u64 = grant_contract::SYNC_SLOT;
 const ROUTE_SLOT: u64 = grant_contract::POWER_MANAGEMENT_CHIP_ROUTE_SLOT;
 
 /// `EOPNOTSUPP`: the device offers no flush, which `file_system::Operation::SYNC` passes through on purpose.
-const EOPNOTSUPP: i64 = 95;
+const EOPNOTSUPP: i64 = 45;
 
 user_mode_runtime::program_entry!(start);
 

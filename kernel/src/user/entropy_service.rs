@@ -182,7 +182,7 @@ fn start(image: &'static [u8], bus: Bus) -> Option<Wiring> {
     // (mmio, or an MSI-X vector) is bound; if even that is refused, it polls too, and says so.
     let routed = !shared_line && {
         let interrupt_ep = crate::sched::create_rendezvous();
-        super::route_interrupt_or_report(intid, interrupt_ep, "entropy")
+        super::route_interrupt_or_report(intid, interrupt_ep, "entropy", rid)
     };
     if routed {
         crate::arch::interrupt_controller::enable(intid);

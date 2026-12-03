@@ -6,7 +6,8 @@
 //! and these tests hold that the supervisor pair is the one found.
 
 use machine_discovery::advanced_interrupt_architecture::{
-    self, AdvancedInterruptArchitecture, MAXIMUM_HARTS, Refusal,
+    self, AdvancedInterruptArchitecture, AdvancedPlatformInterruptController, MAXIMUM_HARTS,
+    Refusal, highest_wired_identity,
 };
 
 const QEMU_VIRT_AIA_SMP4: &[u8] = include_bytes!("fixtures/qemu-riscv64-virt-aia-smp4.dtb");
@@ -154,6 +155,8 @@ impl TreeWriter {
 
 const FILES: u32 = 100;
 const OTHER_FILES: u32 = 101;
+const CONTROLLER: u32 = 102;
+const OTHER_CONTROLLER: u32 = 103;
 
 /// A machine that [`discover`](advanced_interrupt_architecture::discover) accepts, with each part a
 /// test changes: two harts, ids 0 and 1, whose controllers are phandles 10 and 11.
@@ -167,6 +170,8 @@ struct Machine {
     entries: Vec<u32>,
     sources: Option<u32>,
     controller_size: u32,
+    /// The wired devices, beside everything else.
+    wires: fn(&mut TreeWriter),
 }
 
 impl Default for Machine {
@@ -180,6 +185,7 @@ impl Default for Machine {
             entries: vec![10, 9, 11, 9],
             sources: Some(96),
             controller_size: 0x4000,
+            wires: |_| {},
         }
     }
 }
@@ -262,10 +268,17 @@ impl Machine {
                 t.property("compatible", b"riscv,aplic\0");
                 t.cells("msi-parent", &[FILES]);
                 t.cells("reg", &[0x0d00_0000, self.controller_size]);
+                t.cells("phandle", &[CONTROLLER]);
+                t.cells("#interrupt-cells", &[2]);
                 if let Some(sources) = self.sources {
                     t.cells("riscv,num-sources", &[sources]);
                 }
             });
+            t.node("controller@e000000", |t| {
+                t.cells("phandle", &[OTHER_CONTROLLER]);
+                t.cells("#interrupt-cells", &[1]);
+            });
+            (self.wires)(t);
         });
         let bytes = t.finish();
         advanced_interrupt_architecture::discover(&tree(&bytes))
@@ -497,4 +510,130 @@ fn missing_and_doubled_properties() {
         ..Machine::default()
     };
     assert_eq!(no_sources.refused(), Refusal::Incomplete);
+}
+
+/// The sources of a machine with these `wires` that are not level high.
+fn other_than_level_high(wires: fn(&mut TreeWriter)) -> Vec<u32> {
+    let controller = Machine {
+        wires,
+        ..Machine::default()
+    }
+    .accepted()
+    .platform_controller
+    .expect("an APLIC");
+    sources_other_than_level_high(controller)
+}
+
+fn sources_other_than_level_high(controller: AdvancedPlatformInterruptController) -> Vec<u32> {
+    (0..1024)
+        .filter(|&source| !controller.is_level_high(source))
+        .collect()
+}
+
+/// QEMU wires every source level high, and a source no APLIC has is taken as level high too.
+#[test]
+fn qemus_sources_are_level_high() {
+    let controller = qemu_aia().platform_controller.expect("an APLIC");
+    assert_eq!(sources_other_than_level_high(controller), []);
+    assert!(controller.is_level_high(1024));
+    assert!(controller.is_level_high(u32::MAX));
+}
+
+/// Every kind but level high is recorded, for each specifier of a node, whether the controller is
+/// the node's own interrupt parent or one it inherits; another controller's sources are not.
+#[test]
+fn a_source_wired_otherwise_is_recorded() {
+    let found = other_than_level_high(|t| {
+        t.node("soc", |t| {
+            t.cells("interrupt-parent", &[CONTROLLER]);
+            t.node("a", |t| t.cells("interrupts", &[33, 1, 34, 4, 35, 2]));
+            t.node("bus", |t| {
+                t.node("b", |t| t.cells("interrupts", &[36, 8, 1023, 1]));
+                t.node("c", |t| {
+                    t.cells("interrupt-parent", &[OTHER_CONTROLLER]);
+                    t.cells("interrupts", &[37, 1]);
+                });
+            });
+            // A controller's children are its own, even where it is wired to the APLIC.
+            t.node("gpio", |t| {
+                t.cells("#interrupt-cells", &[2]);
+                t.cells("interrupts", &[46, 1]);
+                t.node("button", |t| t.cells("interrupts", &[47, 2]));
+                t.node("bus", |t| {
+                    t.cells("interrupt-parent", &[CONTROLLER]);
+                    t.node("h", |t| t.cells("interrupts", &[48, 1]));
+                });
+            });
+            // Outside the APLIC's numbers.
+            t.node("d", |t| t.cells("interrupts", &[1024, 1]));
+            // Half a specifier.
+            t.node("e", |t| t.cells("interrupts", &[38]));
+        });
+        t.node("f", |t| t.cells("interrupts", &[39, 1]));
+        t.node("g", |t| {
+            t.cells("interrupt-parent", &[CONTROLLER]);
+            t.cells("interrupts", &[40, 0]);
+        });
+    });
+    assert_eq!(found, [33, 35, 36, 40, 46, 48, 1023]);
+}
+
+/// `interrupts-extended` names the controller in each entry, replaces `interrupts`, and is read as
+/// far as each entry's controller says how long it is.
+#[test]
+fn an_extended_list_is_read_by_its_controllers() {
+    let found = other_than_level_high(|t| {
+        t.node("soc", |t| {
+            t.cells("interrupt-parent", &[CONTROLLER]);
+            t.node("a", |t| {
+                t.cells("interrupts", &[40, 1]);
+                t.cells(
+                    "interrupts-extended",
+                    &[OTHER_CONTROLLER, 1, CONTROLLER, 41, 1, CONTROLLER, 42, 4],
+                );
+            });
+            t.node("b", |t| {
+                // No node has phandle 900, so what follows it cannot be read.
+                t.cells(
+                    "interrupts-extended",
+                    &[CONTROLLER, 43, 1, 900, CONTROLLER, 44, 1],
+                );
+            });
+            // An entry cut short.
+            t.node("c", |t| t.cells("interrupts-extended", &[CONTROLLER, 45]));
+        });
+    });
+    assert_eq!(found, [41, 43]);
+}
+
+/// A node sixteen levels below the root is read and one below it is not.
+#[test]
+fn the_search_stops_at_the_deepest_node() {
+    fn nest(t: &mut TreeWriter, left: u32) {
+        t.cells("interrupts", &[60 - left, 1]);
+        if left > 0 {
+            t.node("n", |t| nest(t, left - 1));
+        }
+    }
+    let found = other_than_level_high(|t| {
+        t.node("soc", |t| {
+            t.cells("interrupt-parent", &[CONTROLLER]);
+            nest(t, 20);
+        });
+    });
+    // `soc` is one level below the root.
+    assert_eq!(found, (40..=55).collect::<Vec<_>>());
+}
+
+/// Every source keeps its number where a quarter of the identities stay free for messages, and
+/// the sources end at three quarters where they do not.
+#[test]
+fn a_quarter_of_the_identities_is_left_for_messages() {
+    // QEMU `virt`, and SpacemiT's K3 with a route table of 256.
+    assert_eq!(highest_wired_identity(96, 255), 96);
+    assert_eq!(highest_wired_identity(512, 255), 192);
+    assert_eq!(highest_wired_identity(192, 255), 192);
+    assert_eq!(highest_wired_identity(193, 255), 192);
+    assert_eq!(highest_wired_identity(96, 63), 48);
+    assert_eq!(highest_wired_identity(0, 255), 0);
 }

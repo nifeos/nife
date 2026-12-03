@@ -1,4 +1,4 @@
-Falsifies `kernel::arch::x86_64::amd_vi::tests::a_message_forged_from_another_devices_grant_is_refused`.
+Falsifies `kernel::arch::x86_64::amd_vi::tests::amd_vi_refuses_a_message_forged_from_another_devices_grant`.
 
 Architecture: x86_64
 Environment: NIFE_IOMMU=amd
