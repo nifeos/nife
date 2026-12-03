@@ -214,16 +214,13 @@ mod tests {
     /// the pinned toolchain's own source (`rust-src`, in `rust-toolchain.toml`). Names, not
     /// numbers, so the answer is the same on every host.
     fn stds_decode_table() -> Vec<(String, String)> {
-        let sysroot = std::process::Command::new("rustc")
+        let output = std::process::Command::new("rustc")
             .args(["--print", "sysroot"])
             .output()
             .expect("run rustc");
-        assert!(
-            sysroot.status.success(),
-            "rustc --print sysroot: {sysroot:?}"
-        );
+        assert!(output.status.success(), "rustc --print sysroot: {output:?}");
         let path = std::path::Path::new(
-            core::str::from_utf8(&sysroot.stdout)
+            core::str::from_utf8(&output.stdout)
                 .expect("a UTF-8 sysroot")
                 .trim(),
         )
