@@ -115,6 +115,22 @@ Maintain the agreed number of concurrent developers, and if the ready queue is e
 own finding rather than letting the silence stand for "nothing to do".
 
 
+## Weekly failures
+
+A crate repository's weekly run is not a pull request gate, so a red one reaches a person only as an
+issue: the shared weekly workflow files one issue labeled `weekly-failure` for each red run and
+closes it when a later run is green. The maintainer reads them as part of the standing queue check,
+in both organizations:
+
+```
+gh search issues --owner nifeos --owner partsfoundry --label weekly-failure --state open
+```
+
+Each open issue gets a lane the same turn, in the repository that holds the issue; the lane reads
+the failing job in the linked run, fixes the cause by a pull request, and dispatches the weekly on
+the default branch, whose green run closes the issue. An issue left open is a red weekly that
+nobody is working.
+
 ## What bounds lane count, and the three ceilings
 
 Lane count is set against the collision surface, not against queue depth. Throughput is measured in
