@@ -60,13 +60,13 @@ const CLOCK_VA: u64 = moho_abi::layout::PAIR_PAGES.page(0x00c0_0000).start();
 
 /// The wall clock, read from the clock page: its reading is the page's offset plus the monotonic
 /// counter, and `None` until the page says the clock is set.
-struct ClockPageClock(clock_contract::ClockPage);
+struct ClockPageClock(moho_abi::clock::ClockPage);
 
 impl redoxfs_server::WallClock for ClockPageClock {
     fn wall_nanoseconds(&mut self) -> Option<u64> {
         let reading = self.0.read();
-        clock_contract::state::is_known(reading.state).then(|| {
-            clock_contract::wall_nanoseconds(
+        reading.state.is_known().then(|| {
+            moho_abi::clock::wall_nanoseconds(
                 reading.offset_nanoseconds,
                 user_mode_runtime::monotonic_nanoseconds(),
             )
@@ -445,7 +445,7 @@ fn start(crash_at_write: u64, crash_after_blocks: u64, crash_tear_bytes: u64) ->
     if user_mode_runtime::is_granted(CLOCK) {
         // SAFETY: the kernel maps the clock page read-only at CLOCK_VA together with the capability
         // in slot CLOCK, and `is_granted` just found that capability.
-        let page = unsafe { clock_contract::ClockPage::new(CLOCK_VA) };
+        let page = unsafe { moho_abi::clock::ClockPage::new(CLOCK_VA as *const _) };
         server.set_wall_clock(alloc::boxed::Box::new(ClockPageClock(page)));
     }
     // The image is open: signal readiness (so the test can tell an open-path hang from a serve-path

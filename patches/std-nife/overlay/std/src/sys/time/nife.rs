@@ -22,13 +22,13 @@
 //! `SystemTime::now()` has no error channel, so a program granted no clock gets a **panic** with
 //! the reason, never the counter offset from `UNIX_EPOCH` (January 1970 plus uptime): that is the
 //! lie DECISIONS §42 forbids, where a caller cannot tell a wrong answer from a right one. A program
-//! that never asks the time is unaffected. `clock_contract::state` is the readable form of the same
+//! that never asks the time is unaffected. `moho_abi::clock::State` is the readable form of the same
 //! state, for anything that wants to check before asking.
 
 use core::num::niche_types::Nanoseconds;
 
 use crate::sync::atomic::{AtomicU8, Ordering};
-use crate::sys::pal::nife::clockproto::{self, ClockPage};
+use crate::sys::pal::nife::moho_abi::clock::{self, ClockPage};
 use crate::sys::pal::nife::rt;
 use crate::time::{Duration, Instant};
 
@@ -57,7 +57,7 @@ fn monotonic() -> Duration {
 /// Monotonic nanoseconds since boot, the input to the wall-clock sum.
 fn monotonic_nanos() -> u64 {
     let d = monotonic();
-    d.as_secs() * clockproto::NANOSECONDS_PER_SECOND + d.subsec_nanos() as u64
+    d.as_secs() * clock::NANOSECONDS_PER_SECOND + d.subsec_nanos() as u64
 }
 
 /// Whether a clock page was granted: 0 = not yet asked, 1 = granted, 2 = not granted.
@@ -85,7 +85,7 @@ fn page() -> Option<ClockPage> {
     // SAFETY: the loader maps the clock page read-only at CLOCK_PAGE alongside the capability the
     // probe just found in CLOCK_SLOT, and nothing unmaps it. Without the capability we never build
     // the pointer at all, which is what keeps the unmapped case from faulting.
-    is_granted().then(|| unsafe { ClockPage::new(rt::CLOCK_PAGE) })
+    is_granted().then(|| unsafe { ClockPage::new(rt::CLOCK_PAGE as *const _) })
 }
 
 #[derive(Copy, Clone, PartialEq, Eq, PartialOrd, Ord, Debug, Hash)]
@@ -113,17 +113,17 @@ impl SystemTime {
             )
         };
         let r = page.read();
-        if !clockproto::state::is_known(r.state) {
+        if !r.state.is_known() {
             panic!(
                 "SystemTime::now() on nife: the machine does not know what time it is (no \
                  RTC, or an RTC reading outside the sanity window). Reporting 1970 instead would \
                  be the lie this refusal exists to replace (DECISIONS §42, §43)."
             );
         }
-        let nanos = clockproto::wall_nanoseconds(r.offset_nanoseconds, monotonic_nanos());
+        let nanos = clock::wall_nanoseconds(r.offset_nanoseconds, monotonic_nanos());
         SystemTime(Duration::new(
-            nanos / clockproto::NANOSECONDS_PER_SECOND,
-            (nanos % clockproto::NANOSECONDS_PER_SECOND) as u32,
+            nanos / clock::NANOSECONDS_PER_SECOND,
+            (nanos % clock::NANOSECONDS_PER_SECOND) as u32,
         ))
     }
 
