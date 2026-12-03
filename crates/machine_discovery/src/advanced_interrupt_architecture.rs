@@ -222,7 +222,8 @@ fn mark(specifier: &[u8], out: &mut SourceSet) {
 
 /// Set a bit in `out` for every source of `controller` (a phandle) that `node` or a node below it
 /// wires as anything but level high. `parent` is the interrupt parent `node` inherits (Devicetree
-/// Specification 0.4, "Interrupts and Interrupt Mapping"; an APLIC's specifier is two cells).
+/// Specification 0.4, "Interrupts and Interrupt Mapping"; an APLIC's specifier is two cells). A node
+/// with `#interrupt-cells` is itself the parent of what is below it, whatever its own parent is.
 #[inline(never)] // it recurses, so its frame is kept to its own locals
 fn mark_other_than_level_high(
     device_tree: &DeviceTreeBlob<'_>,
@@ -261,8 +262,13 @@ fn mark_other_than_level_high(
         }
     }
     if depth < DEEPEST_NODE {
+        let inherited = if node.property(b"#interrupt-cells").is_some() {
+            node.property(b"phandle").and_then(cell)
+        } else {
+            parent
+        };
         for child in node.children() {
-            mark_other_than_level_high(device_tree, &child, parent, controller, depth + 1, out);
+            mark_other_than_level_high(device_tree, &child, inherited, controller, depth + 1, out);
         }
     }
 }

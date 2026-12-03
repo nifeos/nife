@@ -83,7 +83,8 @@ pub fn boot_progenitor(archive: &'static [u8]) -> Result<crate::thread::ThreadId
     // Route the UART receive interrupt to an endpoint; the input driver's Interrupt cap will WAIT
     // on it.
     let interrupt_ep = crate::sched::create_rendezvous();
-    // The boot's first bind, so the line is free; a refusal here is a kernel bug, said by name.
+    // The boot's first bind, so the line is free. A refusal means the machine's own description
+    // wires the console to a line this kernel cannot arm, and the reason is printed first.
     if !super::route_interrupt_or_report(uart_interrupt_number, interrupt_ep, "UART input", None) {
         panic!(
             "the UART receive interrupt {uart_interrupt_number} is refused before the progenitor's \

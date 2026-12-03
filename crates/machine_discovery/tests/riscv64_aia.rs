@@ -554,6 +554,16 @@ fn a_source_wired_otherwise_is_recorded() {
                     t.cells("interrupts", &[37, 1]);
                 });
             });
+            // A controller's children are its own, even where it is wired to the APLIC.
+            t.node("gpio", |t| {
+                t.cells("#interrupt-cells", &[2]);
+                t.cells("interrupts", &[46, 1]);
+                t.node("button", |t| t.cells("interrupts", &[47, 2]));
+                t.node("bus", |t| {
+                    t.cells("interrupt-parent", &[CONTROLLER]);
+                    t.node("h", |t| t.cells("interrupts", &[48, 1]));
+                });
+            });
             // Outside the APLIC's numbers.
             t.node("d", |t| t.cells("interrupts", &[1024, 1]));
             // Half a specifier.
@@ -565,7 +575,7 @@ fn a_source_wired_otherwise_is_recorded() {
             t.cells("interrupts", &[40, 0]);
         });
     });
-    assert_eq!(found, [33, 35, 36, 40, 1023]);
+    assert_eq!(found, [33, 35, 36, 40, 46, 48, 1023]);
 }
 
 /// `interrupts-extended` names the controller in each entry, replaces `interrupts`, and is read as

@@ -264,6 +264,10 @@ fn wired_source_refusal(source: u32) -> Option<&'static str> {
 /// route is found there and the vector left alone. The route is then this function's own, and the
 /// vector counts as owned from here on. The answer is `Ok` for everything under the PLIC.
 ///
+/// # BUGS
+/// A bind that lost its vector holds the route until it is taken back, and the vector's new
+/// driver can be refused in that moment.
+///
 /// Name: provisional, minted 2026-12-03 (UTC) by milestone/1065-aia-bugs.
 pub(crate) fn confirm_route(intid: u32, requester_id: Option<u32>) -> Result<(), &'static str> {
     if !is_aia() {
@@ -364,6 +368,10 @@ pub(crate) fn take_external_interrupts() {
 /// the first free identity and names the file by the target hart; keeping it for the requester is
 /// x86_64's `alloc_msi_vector`'s rule. See
 /// nifeos/record:notes/riscv-port/traps.md.
+///
+/// # BUGS
+/// The vector of a function brought up and never bound, or of one with an unowned route to a
+/// destroyed rendezvous, is not handed back.
 pub(crate) fn alloc_msi_vector(
     requester_id: u32,
 ) -> Option<(u32, pci_configuration_space::MsiTarget)> {
@@ -377,7 +385,13 @@ pub(crate) fn alloc_msi_vector(
         crate::sched::interrupt_route(identity).is_some()
     })? {
         Choice::Held(identity) => {
-            return grants[identity as usize].map(|grant| (identity, grant.target));
+            return grants[identity as usize].as_mut().map(|grant| {
+                // Its last driver is gone, so it waits for the next as a fresh vector does.
+                if crate::sched::interrupt_route(identity).is_none() {
+                    grant.had_owner = false;
+                }
+                (identity, grant.target)
+            });
         }
         Choice::Free(identity) | Choice::OwnerGone(identity) => identity,
     };
@@ -788,7 +802,8 @@ mod tests {
     ///
     /// Falsification: attested 2026-12-03. With `NIFE_AIA=1`: with `choose_identity` taking a
     /// vector whatever its route, a vector with a driver is handed on; with `confirm_route` never
-    /// recording an owner, the vector whose driver had gone is not.
+    /// recording an owner, the vector whose driver had gone is not; with the `Held` arm of
+    /// `alloc_msi_vector` leaving `had_owner` set, the restarting function loses its vector.
     #[test_case]
     fn a_vector_is_handed_back_when_its_driver_goes() {
         static LEAVE: core::sync::atomic::AtomicBool = core::sync::atomic::AtomicBool::new(false);
@@ -852,6 +867,16 @@ mod tests {
             crate::sched::interrupt_route(identity),
             None,
             "the route was not taken back"
+        );
+        // Asked for again, a vector whose driver has gone waits for its function's next driver.
+        assert_eq!(
+            alloc_msi_vector(late).map(|(identity, _)| identity),
+            Some(identity)
+        );
+        assert_eq!(
+            alloc_msi_vector(late + 1),
+            None,
+            "a restarting function's vector was handed on before its bind"
         );
         forget_no_functions();
         crate::sched::reclaim_region(region).expect("test region would not reclaim");
