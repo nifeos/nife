@@ -31,7 +31,7 @@ pub use budgets::{
 // Not re-exported: each item has one public path, in the crate that defines it.
 pub(crate) use grant_contract::*;
 pub(crate) use grant_plan::{
-    Endowment, ParsedInvocation, Refusal, ShellHoldings, Streams, expansion,
+    Endowment, Error, ParsedInvocation, ShellHoldings, Streams, expansion,
 };
 pub use image::{
     IMAGE_ROW, ImageRefusal, NO_NOTE_MANIFEST, UNVOUCHED_MANIFEST, UNVOUCHED_STD_MANIFEST, Vouch,

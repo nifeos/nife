@@ -60,7 +60,7 @@ pub(super) fn stat_under(at: u64, path: &Path) -> io::Result<FileAttr> {
     Ok(FileAttr { size, dir, mtime })
 }
 
-/// No symlinks cross this contract, so following one and not following one are the same thing.
+/// The server follows no symbolic link, so following one and not following one are the same thing.
 pub fn lstat(path: &Path) -> io::Result<FileAttr> {
     stat(path)
 }
@@ -310,7 +310,7 @@ pub fn set_times(p: &Path, times: FileTimes) -> io::Result<()> {
     Ok(())
 }
 
-/// No symlinks cross this contract, so not following one is [`set_times`] itself.
+/// The server follows no symbolic link, so not following one is [`set_times`] itself.
 pub fn set_times_nofollow(p: &Path, times: FileTimes) -> io::Result<()> {
     set_times(p, times)
 }

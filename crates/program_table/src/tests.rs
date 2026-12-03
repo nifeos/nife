@@ -263,7 +263,7 @@ fn a_typed_name_is_planned_against_its_row() {
             &ShellHoldings::default(),
             &expansion::Expansion::none()
         ),
-        Err(Refusal::IsolationNotBuilt)
+        Err(Error::IsolationNotBuilt)
     );
     assert_eq!(
         plan(
@@ -271,7 +271,7 @@ fn a_typed_name_is_planned_against_its_row() {
             &ShellHoldings::default(),
             &expansion::Expansion::none()
         ),
-        Err(Refusal::NoSuchProgram)
+        Err(Error::NoSuchProgram)
     );
 }
 

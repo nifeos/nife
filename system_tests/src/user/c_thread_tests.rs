@@ -136,6 +136,7 @@ pub(super) fn run_in_grant(
             ],
             report: Some(report),
             heap_pages,
+            asleep_before_output: false,
         },
     )
     .len;

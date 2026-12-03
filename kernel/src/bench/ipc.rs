@@ -109,9 +109,9 @@ pub(super) fn call_reply() {
                 break;
             }
             let slot = m[1];
-            let crate::capability_object::Object::Reply(caller) = sched::current_capability(slot)
+            let crate::capability_object::Object::Reply(caller) = *sched::current_capability(slot)
                 .expect("bench: no reply cap")
-                .object
+                .object()
             else {
                 panic!("bench: RECEIVE_CAPABILITY of a CALL did not deliver a Reply capability");
             };
@@ -184,9 +184,9 @@ pub(super) fn broker_rtt() {
 
 /// Answer through the one-shot Reply capability `RECEIVE_CAPABILITY` delivered, and consume it.
 fn reply_to(slot: u64, word: u64) {
-    let crate::capability_object::Object::Reply(caller) = sched::current_capability(slot)
+    let crate::capability_object::Object::Reply(caller) = *sched::current_capability(slot)
         .expect("bench: no reply cap")
-        .object
+        .object()
     else {
         panic!("bench: RECEIVE_CAPABILITY of a CALL did not deliver a Reply capability");
     };

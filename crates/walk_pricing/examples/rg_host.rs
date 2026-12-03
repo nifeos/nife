@@ -6,7 +6,7 @@
 //! ```
 //!
 //! The words are `file_system_fixture::walk::RG_SEARCH` split by nife's argv builder,
-//! `grant_plan::for_each_word`, run in the staged tree with output to a drained pipe (a host's nearest
+//! `grant_plan::Words`, run in the staged tree with output to a drained pipe (a host's nearest
 //! thing to nife's byte sink). It prints ripgrep's own `seconds` line and spawn-to-exit beside it.
 
 //! # BUGS
@@ -44,15 +44,11 @@ fn main() {
         .unwrap_or_else(|| std::env::temp_dir().join(format!("rg-walk-{}", std::process::id())));
     let _ = std::fs::remove_dir_all(&dir);
     walk_pricing::stage(&dir).expect("could not stage the priced tree");
-    let mut words: Vec<Vec<u8>> = Vec::new();
-    grant_plan::for_each_word(tree::RG_SEARCH.as_bytes(), &mut |w| {
-        words.push(w.to_vec());
-        Ok(())
-    })
-    .expect("RG_SEARCH is a line the shell takes");
-    let words: Vec<String> = words
-        .into_iter()
-        .map(|w| String::from_utf8(w).expect("ASCII"))
+    let words: Vec<String> = grant_plan::Words::new(tree::RG_SEARCH.as_bytes())
+        .map(|w| {
+            let w = w.expect("RG_SEARCH is a line the shell takes");
+            String::from_utf8(w.text().to_vec()).expect("ASCII")
+        })
         .collect();
 
     // One untimed run first, so every timed one is warm, as nife's bench row is.

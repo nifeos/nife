@@ -14,6 +14,10 @@
   "metadata": {
     "description": "nife-os userspace, aarch64 (softfloat EL0, native capability ABI)",
     "host_tools": false,
+    "standard_library_support": {
+      "default": ["core", "alloc", "std"],
+      "supported": ["core", "alloc", "std"]
+    },
     "std": true,
     "tier": 3
   },

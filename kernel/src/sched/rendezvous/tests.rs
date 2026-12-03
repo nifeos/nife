@@ -83,9 +83,9 @@ fn outstanding_reply_capabilities(caller: super::ThreadId) -> usize {
     let mut found = 0;
     for (_, t) in sched.threads.iter_from(0) {
         let table = sched.threads.capabilities(t.id).unwrap().lock();
-        found += table.iter().filter(|(_, c)| c.object == target).count();
+        found += table.iter().filter(|(_, c)| *c.object() == target).count();
         drop(table);
-        if matches!(t.outgoing_capability, Some(c) if c.object == target) {
+        if matches!(t.outgoing_capability, Some(c) if *c.object() == target) {
             found += 1;
         }
     }
@@ -573,7 +573,7 @@ fn a_call_gets_a_reply() {
         let m = super::inter_process_communication_receive_capability(ep); // [n, reply_slot, second_word]
         let slot = m[1];
         let crate::capability_object::Object::Reply(caller) =
-            super::current_capability(slot).unwrap().object
+            *super::current_capability(slot).unwrap().object()
         else {
             panic!("RECEIVE_CAPABILITY of a CALL did not deliver a Reply capability");
         };
@@ -623,7 +623,7 @@ fn a_reply_reaches_the_caller_that_called() {
             let m = super::inter_process_communication_receive_capability(ep);
             let (word, slot) = (m[0], m[1]);
             let crate::capability_object::Object::Reply(caller) =
-                super::current_capability(slot).unwrap().object
+                *super::current_capability(slot).unwrap().object()
             else {
                 panic!("not a reply cap");
             };

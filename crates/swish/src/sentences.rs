@@ -13,7 +13,7 @@ use super::*;
 /// for milestone 154 (a process that holds two directory capabilities)).
 pub fn write_pwd(holdings: &ShellHoldings, out: &mut dyn FnMut(&[u8])) {
     let mut buf = [0u8; navigation::MAXIMUM_RENDERED_PATH_BYTES];
-    let n = holdings.working_directory.render(&mut buf);
+    let n = holdings.working_directory().render(&mut buf);
     out(b"  ");
     out(&buf[..n]);
     out(b"\n");
@@ -95,7 +95,7 @@ pub fn write_help(out: &mut dyn FnMut(&[u8])) {
 /// the wording cannot drift); the shell supplies the program name where one helps.
 ///
 /// ```
-/// use grant_plan::{CommandLine, Refusal};
+/// use grant_plan::{CommandLine, Error};
 /// use swish::write_refusal;
 ///
 /// let render = |line: &[u8], refusal| {
@@ -107,27 +107,27 @@ pub fn write_help(out: &mut dyn FnMut(&[u8])) {
 ///
 /// // A name that resolved to nothing is worth repeating back. `cat` is a command a Unix hand
 /// // would reach for and this shell does not have, so the line reads as a fact about the name.
-/// assert!(render(b"cat 7", Refusal::NoSuchProgram).starts_with("  cat: "));
+/// assert!(render(b"cat 7", Error::NoSuchProgram).starts_with("  cat: "));
 /// // A line of nothing but flags names no program, so the bare refusal is all there is to print.
 /// // An empty name followed by a colon would be worse.
 /// assert_eq!(
-///     render(b"--mem 16", Refusal::NoSuchProgram),
+///     render(b"--mem 16", Error::NoSuchProgram),
 ///     "  no such program (try 'help' for the builtins)\n"
 /// );
 /// ```
-pub fn write_refusal(spec: &ParsedInvocation, refusal: Refusal, out: &mut dyn FnMut(&[u8])) {
+pub fn write_refusal(spec: &ParsedInvocation, refusal: Error, out: &mut dyn FnMut(&[u8])) {
     out(b"  ");
     // A named-but-unresolvable program, or an un-grantable resource, name the offending thing. A
     // line of nothing but flags (`--mem 16`) names no program at all, and printing an empty name
     // followed by a colon would be worse than printing the bare refusal.
     match refusal {
-        Refusal::NoSuchProgram if !spec.program.is_empty() => {
-            out(spec.program);
+        Error::NoSuchProgram if !spec.program().is_empty() => {
+            out(spec.program());
             out(b": ");
         }
-        Refusal::NoSuchProgram => {}
+        Error::NoSuchProgram => {}
         _ => {
-            if let Some(p) = Program::from_name(spec.program) {
+            if let Some(p) = Program::from_name(spec.program()) {
                 out(p.name().as_bytes());
                 out(b": ");
             }

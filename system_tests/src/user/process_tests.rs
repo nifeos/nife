@@ -198,17 +198,13 @@ pub(super) fn create_process(region: u64, space: u64) -> (u64, sched::ProcessId)
     // not be there any more is the space.
     assert!(
         !matches!(
-            sched::current_capability(given).map(|c| c.object),
+            sched::current_capability(given).map(|c| *c.object()),
             Ok(Object::AddressSpace(_))
         ),
         "the address-space capability a process was created with was not consumed",
     );
     let _ = sched::delete_current_capability(untyped);
-    let Ok(crate::capability_object::Capability {
-        object: Object::Process(pid),
-        ..
-    }) = sched::current_capability(slot)
-    else {
+    let Ok(Object::Process(pid)) = sched::current_capability(slot).map(|c| *c.object()) else {
         panic!("RETYPE_OBJECT of a process did not hand back a process capability");
     };
     (slot, pid)
@@ -582,7 +578,7 @@ fn a_process_refuses_what_its_contract_refuses() {
 
     let unbound = sched::grant(crate::capability_object::process_capability(
         pid,
-        Rights::ALL.intersect(Rights::from_bits(!Rights::BIND.bits())),
+        Rights::ALL.intersection(Rights::from_bits_truncate(!Rights::BIND.bits())),
     ))
     .expect("grant");
     let a = sched::create_thread_control_block(region).expect("no tcb");
@@ -623,7 +619,9 @@ fn a_process_refuses_what_its_contract_refuses() {
     .expect("insert into b's own table");
     assert!(configure(b_tcb, process).is_ok(), "premise: a clean join");
     assert!(
-        sched::with_capability_table(b, |t| t.get(5).is_ok()).unwrap_or(false),
+        sched::with_capability_table(b, |t| crate::capability_object::occupied_key(t, 5)
+            .is_some())
+        .unwrap_or(false),
         "a joining embryo's capability did not move into its process's table",
     );
     // a, carrying slot 5 too, would put two capabilities in one slot of the shared table.

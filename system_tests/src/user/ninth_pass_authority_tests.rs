@@ -48,9 +48,9 @@ fn dropping_the_construction_authority_leaves_nothing_to_build_from() {
     // Positive control 2: the authority can split itself into a child budget.
     let child = call(budget, moho_abi::memory_region::SPLIT, 2, 0, 0)
         .expect("SPLIT refused a full construction authority") as u64;
-    let Object::MemoryRegion(child_region) = current_capability(child)
+    let Object::MemoryRegion(child_region) = *current_capability(child)
         .expect("the SPLIT child is gone")
-        .object
+        .object()
     else {
         panic!("the SPLIT child was not a MemoryRegion");
     };

@@ -66,6 +66,12 @@ pub(super) fn from_errno(errno: i32) -> io::Error {
             "this directory capability does not carry the right that verb needs"
         ),
         39 => io::const_error!(io::ErrorKind::DirectoryNotEmpty, "that directory is not empty"),
+        // `ELOOP`: the server never follows a symbolic link, so an open that lands on one, or goes
+        // through one, stops here. It is what `OpenOptions::nofollow` reports.
+        40 => io::const_error!(
+            io::ErrorKind::FilesystemLoop,
+            "that name is, or is reached through, a symbolic link"
+        ),
         _ => io::const_error!(io::ErrorKind::Other, "the FS server reported a failure"),
     }
 }

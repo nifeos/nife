@@ -68,7 +68,7 @@ fn census(tid: crate::thread::ThreadId) -> Census {
         // panicked on exactly this at the first push).
         let capability = slot_of(tid, slot);
         if let Some(capability) = capability
-            && let Object::MemoryRegion(region) = capability.object
+            && let Object::MemoryRegion(region) = *capability.object()
         {
             let spent = crate::memory_region::usage(region).map_or(u64::MAX, |(spent, _)| spent);
             assert!(
@@ -84,7 +84,7 @@ fn census(tid: crate::thread::ThreadId) -> Census {
         entry.2 -= tables;
     }
     Census {
-        occupied: sched::with_capability_table(tid, |table| table.used())
+        occupied: sched::with_capability_table(tid, |table| table.len())
             .expect("login's thread is gone"),
         regions,
         held,
@@ -128,13 +128,17 @@ fn scratch_tables(
     tables
 }
 
-/// What `tid` holds in `slot`, read under the capability table's lock and nothing else.
+/// What `tid` holds in the slot numbered `slot`, at whatever generation that slot has reached, read
+/// under the capability table's lock and nothing else.
 fn slot_of(
     tid: crate::thread::ThreadId,
     slot: usize,
 ) -> Option<crate::capability_object::Capability> {
-    sched::with_capability_table(tid, |table| table.get(slot as u64).ok())
-        .expect("login's thread is gone")
+    sched::with_capability_table(tid, |table| {
+        let key = crate::capability_object::occupied_key(table, slot as u64)?;
+        table.get(key).ok()
+    })
+    .expect("login's thread is gone")
 }
 
 /// One `LOGOUT` login as `bob`, then the front-door round trip that proves `login` is back at the
@@ -207,7 +211,7 @@ fn login_gives_back_everything_when_any_retype_of_a_login_fails() {
             crate::println!("    login's table after failing retype {n}:");
             for slot in 0..crate::capability_object::CAPABILITY_TABLE_SLOTS {
                 if let Some(capability) = slot_of(w.tid, slot) {
-                    crate::println!("      slot {slot}: {:?}", capability.object);
+                    crate::println!("      slot {slot}: {:?}", *capability.object());
                 }
             }
             panic!(
@@ -271,7 +275,7 @@ fn run_script() -> ([Result<i64, moho_abi::Error>; 3], u64) {
     for &answer in answers.iter().flatten() {
         // The split child goes first: a parent with a live child is not reclaimable.
         if let Ok(capability) = sched::current_capability(answer as u64)
-            && let Object::MemoryRegion(child) = capability.object
+            && let Object::MemoryRegion(child) = *capability.object()
         {
             crate::memory_region::destroy(child);
         }
