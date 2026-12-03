@@ -58,14 +58,13 @@ package_archive = { version = "0.1.0", path = "../crates/package_archive" }
 # runner's, by the same predicate the boot uses to tell them apart.
 e1000e_ethernet = { version = "0.1.0-pre.6", git = "https://github.com/partsfoundry/e1000e_ethernet", rev = "23f6fe7d83e25d12f9c1174f23b32a81a95130fe" }
 coremark = { version = "0.1.0", path = "../crates/coremark" }
-moho_abi = { version = "0.1.0-pre.1", git = "https://github.com/nifeos/moho_abi", rev = "41804f7e8ab198ddf4e91116aa9ae4d78e3fd0c6" }
+moho_abi = { version = "0.1.0-pre.1", git = "https://github.com/nifeos/moho_abi", rev = "79381f047d8d0c14692a0f8b25ad213e52c49b5e" }
 byte_sink_fixture = { version = "0.1.0", path = "../crates/byte_sink_fixture" }
 # The system log's wire contracts (milestone 613 (a system log service: the in-memory half)): the
 # suite plays the spawner and a reader, so it links the words they agree on rather than copies.
 system_log_contract = { version = "0.1.0", path = "../crates/system_log_contract" }
 capability_witness_contract = { version = "0.1.0", path = "../crates/capability_witness_contract" }
 compositor = { version = "0.1.0", path = "../crates/compositor" }
-counter_frequency_contract = { version = "0.1.0-pre.2", git = "https://github.com/partsfoundry/counter_frequency_contract", rev = "e3567a3029743d1d2cedd3999e9e58b16a3b98ce" }
 startup_page_contract = { version = "0.1.0", path = "../crates/startup_page_contract" }
 credential_contract = { version = "0.1.0", path = "../crates/credential_contract" }
 current_cpu_contract = { version = "0.1.0", path = "../crates/current_cpu_contract" }

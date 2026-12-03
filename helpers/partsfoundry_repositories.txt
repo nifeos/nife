@@ -3,7 +3,6 @@
 address_space_layout
 byte_glob
 capability_table
-counter_frequency_contract
 crate-workflows
 crate-workflows-test
 designware_ethernet_quality_of_service

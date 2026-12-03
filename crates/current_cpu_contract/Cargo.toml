@@ -13,7 +13,7 @@ publish = false     # stays false until the release that publishes this crate
 # A thread's own CPU, as a page rather than a crossing: one definition of the read-only page the
 # kernel writes the running core's id into at every switch-in, so the kernel (the one writer) and
 # each reader in a process cannot drift on the layout or the fixed virtual address. The same shape
-# `counter_frequency_contract` uses for the counter frequency, with one difference that is the
+# `moho_abi::counter_frequency` uses for the counter frequency, with one difference that is the
 # whole point: this page's word changes while the process runs.
 
 [package.metadata.docs.rs]
@@ -39,4 +39,4 @@ doc_markdown = "warn"
 
 [dependencies]
 # Where the page goes: `PAGE_VIRTUAL_ADDRESS` is the address-space map's current-CPU page.
-moho_abi = { version = "0.1.0-pre.1", git = "https://github.com/nifeos/moho_abi", rev = "41804f7e8ab198ddf4e91116aa9ae4d78e3fd0c6" }
+moho_abi = { version = "0.1.0-pre.1", git = "https://github.com/nifeos/moho_abi", rev = "79381f047d8d0c14692a0f8b25ad213e52c49b5e" }
