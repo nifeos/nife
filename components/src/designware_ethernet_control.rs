@@ -35,7 +35,7 @@ use designware_ethernet_quality_of_service::{
     DirectMemoryAccessRegion, Hardware, Tails, layout, registers,
 };
 use driver_process_contract::designware_ethernet::{
-    ACCOUNT_RECORDS, ALWAYS_ON_SYSTEM_CONTROLLER_KIND, CONTROL_REGISTER_KIND,
+    ACCOUNT_RECORDS, ALWAYS_ON_SYSTEM_CONTROLLER_KIND, BringUpRefusal, CONTROL_REGISTER_KIND,
     CONTROL_REGISTER_PAGES, CONTROL_REPORT_SLOT, ControlRecord, ControlReport, DATA_PLANE_KIND,
     control_inputs,
 };
@@ -174,7 +174,7 @@ fn select_interface() -> (u32, u32) {
 }
 
 /// Send `report` in its parts, then `outcome`, to the spawner.
-fn report(report: &ControlReport, outcome: Result<bool, bring_up::Error>) {
+fn report(report: &ControlReport, outcome: Result<bool, BringUpRefusal>) {
     let words = report.to_words();
     for index in 0..ACCOUNT_RECORDS {
         let record = ControlRecord::Part {
@@ -203,7 +203,8 @@ fn start(arg0: u64, arg1: u64, arg2: u64) -> ! {
     let system_controller = select_interface();
     let mut account = Account::default();
     let outcome = bring_up::bring_up_with_motorcomm_yt8531(&mut controller, &inputs, &mut account)
-        .map(|up| up.link.is_some());
+        .map(|up| up.link.is_some())
+        .map_err(BringUpRefusal::from);
     report(
         &ControlReport {
             account,

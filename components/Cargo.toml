@@ -42,6 +42,12 @@ input_race_probe = []
 # `script/swish-check --file-service-restart`, which checks that the tree rebuilds it. Off in every
 # shipped image. Name: provisional, minted 2026-11-29 (UTC) by lane/811-supervision-on-boot.
 file_service_restart_probe = ["system_initializer/file_service_restart_probe"]
+# **The USB keyboard driver reports what only it sees** (milestone 1060 (the outside review's
+# findings land before its first release)): ring laps, a No Op storm, debounce timing, connects and an endpoint 0 stall, as probe
+# records the kernel's `xhci_port_probe` prints. xtask turns it on with that kernel feature and
+# never alone: a kernel without it takes the first record as the bring-up report. Off in every
+# shipped image. Name: provisional, minted 2026-12-01 (UTC) by lane/1060-xhci-bench-probe.
+xhci_port_probe = []
 
 # The console server (milestone 19f (run a real workload).3): the second program lifted out of
 # `hello`. `has_initial_ramdisk_aarch64` packs it under "console"; the progenitor loads it by name.
@@ -355,7 +361,7 @@ bench = false
 # an IOMMU that confines it. Name: provisional.
 [[bin]]
 name = "usb_keyboard_driver"
-path = "src/usb_keyboard_driver.rs"
+path = "src/usb_keyboard_driver/main.rs"
 test = false
 bench = false
 
@@ -785,11 +791,11 @@ non_volatile_memory_express = { version = "0.1.0-pre.6", git = "https://github.c
 e1000e_ethernet = { version = "0.1.0-pre.5", git = "https://github.com/partsfoundry/e1000e_ethernet", rev = "adf0ede5a889da02a00322c0f5dfe4040dc5d169" }
 # radon's Ethernet port's ring logic (milestone 53 (the board's own peripherals: network and storage
 # on real silicon)): `net_stack`'s designware_ethernet_transport.rs is the volatile shell over it.
-designware_ethernet_quality_of_service = { version = "0.1.0-pre.2", git = "https://github.com/partsfoundry/designware_ethernet_quality_of_service", rev = "f247148a542d177365c0c31e3a2942b9499b108e" }
+designware_ethernet_quality_of_service = { version = "0.1.0-pre.3", git = "https://github.com/partsfoundry/designware_ethernet_quality_of_service", rev = "b310b7e83e3d791290d5c259138986c996eb0311" }
 # The bus address the device crates (`e1000e`, `designware_ethernet_quality_of_service`) ask a DMA region for: one
 # type, so a processor or physical address cannot stand in for it.
 memory_address_kinds = { version = "0.1.0", git = "https://github.com/partsfoundry/memory_address_kinds", rev = "15bc377ed2e6abf1d6ecefaaddfb3003a3a23f90" }
-# usb_keyboard_driver.rs is the volatile shell over these two (milestone 242 (USB host and HID)):
+# usb_keyboard_driver is the volatile shell over these two (milestone 242 (USB host and HID)):
 # descriptors and boot reports, and the xHCI ring and context arithmetic. What it agrees on with the
 # kernel (the handoff, the register window and the bring-up report) is in `driver_process_contract`.
 universal_serial_bus_host = { version = "0.1.0-pre.1", git = "https://github.com/partsfoundry/universal_serial_bus_host", rev = "5ee8dd30a2643d1b91211d933d162006a6d36f9b" }
