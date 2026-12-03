@@ -44,7 +44,7 @@ const VIRTUAL_IO_BLK_WRITE: u64 = BlockDriverRole::Write as u64;
 const VIRTUAL_IO_BLK_WRITE_ABANDON: u64 = 31;
 const VIRTUAL_IO_NET: u64 = BlockDriverRole::NetworkRoundTrip as u64;
 /// The block server (milestone 32 phase 2): serves blocks over blk IPC to the FS server.
-const VIRTUAL_IO_BLK_SERVER: u64 = 32;
+const VIRTUAL_IO_BLK_SERVER: u64 = BlockDriverRole::Serve as u64;
 
 user_mode_runtime::program_entry!(start);
 

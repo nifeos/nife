@@ -36,7 +36,7 @@ use crate::capability_object::{
 };
 use crate::sched::{self, RendezvousId, current_capability, delete_current_capability};
 use crate::testing::{BUDGET_EXPIRED_MARKER, EveryCoreTickBudget, wait_on_every_core};
-use crate::thread::{State, ThreadId, Wait, WaitRole};
+use crate::thread::{CallId, State, ThreadId, Wait, WaitRole};
 
 /// [`wait_on_every_core`] for a site whose message has nothing to add to it. A fuzzer may run on
 /// another core, which the host can deschedule while this one runs. See
@@ -156,13 +156,13 @@ struct Conductor {
     world: World,
     fuzzers: [Fuzzer; FUZZERS],
     pending: Option<Pending>,
-    /// Which fuzzers hold a *delivered* one-shot Reply and are parked awaiting it, so the reply
+    /// The call each fuzzer is parked in and a *delivered* one-shot Reply names, so the reply
     /// service only ever answers a caller whose Reply capability exists. `ipc_reply` to a caller whose
     /// CALL was never collected would strand it on the endpoint's queue (the kernel's reply path
     /// assumes the caller was collected; a Reply capability is minted only then), and its stale queue
     /// entry would deliver its own CALL to itself later. An uncollected caller is collected
     /// instead, either way [`Conductor::calls_taken`] picks.
-    awaits_reply: [bool; FUZZERS],
+    awaits_reply: [Option<CallId>; FUZZERS],
     /// Which fuzzers' `CALL` the conductor collected as a plain `RECEIVE` collects it, and so is
     /// owed `Gone` (§246 (a plain `RECEIVE` never takes a capability), PROVISIONAL number).
     answered_gone: [bool; FUZZERS],
@@ -209,7 +209,7 @@ static CONDUCTOR: test_and_set_lock::SpinLock<Conductor> =
             }
         }; FUZZERS],
         pending: None,
-        awaits_reply: [false; FUZZERS],
+        awaits_reply: [None; FUZZERS],
         answered_gone: [false; FUZZERS],
         calls_taken: 0,
         collects: [0; 2],
@@ -333,9 +333,8 @@ impl Conductor {
                 // touches a Reply-parked thread, so it cannot park or corrupt anybody, but
                 // answering a caller whose CALL was never collected strands it on the endpoint's
                 // queue. An uncollected caller is still a queued sender: take its CALL instead.
-                if self.awaits_reply[x] {
-                    self.awaits_reply[x] = false;
-                    sched::ipc_reply(self.fuzzers[x].tid, [0, 0]);
+                if let Some(call) = self.awaits_reply[x].take() {
+                    sched::ipc_reply(self.fuzzers[x].tid, call, [0, 0]);
                     true
                 } else {
                     // Counted only when a collect lands: a wake its core defers leaves the caller
@@ -389,7 +388,7 @@ impl Conductor {
                     // removes it); the Reply in the conductor's own table is the thing itself.
                     if let Ok(capability) = current_capability(x1) {
                         match *capability.object() {
-                            Object::Reply(caller) => sched::ipc_reply(caller, [0, 0]),
+                            Object::Reply(caller, call) => sched::ipc_reply(caller, call, [0, 0]),
                             ref obj => {
                                 if self.ledger_revoke_mark(obj) {
                                     escape!(
@@ -492,7 +491,7 @@ impl Conductor {
         let call = read_call(self, x);
         let now = snapshot(self, x);
         // However its CALL came back, it came back: it no longer awaits a reply.
-        self.awaits_reply[x] = false;
+        self.awaits_reply[x] = None;
         if core::mem::take(&mut self.answered_gone[x]) && call.rets[0] as i64 != Error::Gone as i64
         {
             escape!(
@@ -571,7 +570,7 @@ impl Conductor {
         let mut justified_reply = false;
         for &s in &fills[..fills_n] {
             let (key, obj, rights) = now[s].unwrap();
-            if let Object::Reply(tid) = obj {
+            if let Object::Reply(tid, reply_call) = obj {
                 // A one-shot Reply names its caller, who parks waiting for it at the delivery
                 // itself, so this is judged now, not at the quiet point: by then the conductor's
                 // own `ipc_reply` service may have answered the caller already.
@@ -592,7 +591,7 @@ impl Conductor {
                     );
                 }
                 if let Some(y) = self.fuzzers.iter().position(|f| f.tid == tid) {
-                    self.awaits_reply[y] = true;
+                    self.awaits_reply[y] = Some(reply_call);
                 }
                 justified_reply = true;
                 justified_slot = Some(key);
@@ -979,7 +978,7 @@ impl Conductor {
                 Object::Interrupt(_) | Object::DeviceFrame(..) => {
                     escape!(self, "fuzzer {x} holds {:?}, which no grant names", obj);
                 }
-                Object::Reply(tid) if !self.fuzzers.iter().any(|f| f.tid == *tid) => {
+                Object::Reply(tid, _) if !self.fuzzers.iter().any(|f| f.tid == *tid) => {
                     escape!(self, "fuzzer {x} holds a Reply to a stranger");
                 }
                 _ => {}

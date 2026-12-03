@@ -1,5 +1,7 @@
 Falsifies `kernel::sched::tests::owning_and_retiring_a_line_refuse_all_but_its_driver`.
 
+Architecture: aarch64
+
 The defect: `retire_interrupt_driver` no longer checks that the thread it is given owns the line,
 so any caller takes the line from its driver, the shape the retire had before review.
 

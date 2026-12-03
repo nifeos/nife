@@ -22,7 +22,7 @@
 
 #![cfg_attr(not(test), no_std)]
 
-use clock_contract::NANOSECONDS_PER_SECOND;
+use moho_abi::clock::NANOSECONDS_PER_SECOND;
 
 const SECONDS_PER_MINUTE: u64 = 60;
 const SECONDS_PER_HOUR: u64 = 60 * SECONDS_PER_MINUTE;

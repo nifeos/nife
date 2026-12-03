@@ -1,5 +1,7 @@
 Falsifies `system_tests::user::unmap_tests::unmap_of_a_va_with_nothing_mapped_is_refused_and_changes_nothing`.
 
+Architecture: aarch64
+
 The defect: `AddressSpace::UNMAP` becomes idempotent, the `munmap` and seL4 `Page_Unmap` answer,
 and reports success for an address with nothing mapped. The misaligned and kernel-half refusals
 come earlier and are unaffected.

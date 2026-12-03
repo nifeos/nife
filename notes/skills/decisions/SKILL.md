@@ -177,7 +177,8 @@ The seven questions. A proposal that cannot answer one should say so rather than
 2. What does this tree already do in the analogous case? Almost always one grep, and it usually
    decides.
 3. What is the prior art outside the tree? Read, not recalled; a claim from memory is marked as
-   such.
+   such. [Prior art, and the source code follows](#prior-art-and-the-source-code-follows) says which
+   systems to read.
 4. Is the premise true? Verify the framing before defending a position inside it.
 5. What does each option cost, measured rather than asserted?
 6. How reversible is it, and who has already acted on it?
@@ -193,3 +194,22 @@ irreversible ones (the *move fast* tenet's list). And a fork only earns a lane w
 what the options cost: if an architect can answer in a sentence, researching first spends more than
 a wrong answer would. Guard against proposal-shaped procrastination, because a lane is not a place
 to put a question you are avoiding.
+
+## Prior art, and the source code follows
+
+Ruled 2026-12-03 (UTC). One rule covers the prior art a decision cites and the source an
+implementation follows.
+
+- Read the BSD that is strongest for the subject: OpenBSD, FreeBSD or NetBSD. Say why that one, and
+  show the others where they differ.
+- Linux is only a cross-check, never the model.
+- Check the license of each file you follow, in every tree. The BSD trees also hold four-clause,
+  CDDL and GPL files. A permissively licensed Linux file counts as a permissive source once that
+  file's own license has been checked.
+- When Linux is the only evidence of a hardware fact (an erratum, a timing), record the fact with
+  its citation. Prefer the datasheet, a BSD or our own measurement when one exists. Write the code
+  without following Linux's. For anything bigger than a constant, one lane extracts the facts and
+  another writes the code.
+- Which source's spelling of a register, field or constant is cited is in
+  [design/naming.md](https://github.com/nifeos/record/blob/main/design/naming.md) ("Registers and constants").
+- Finished work is not redone.
