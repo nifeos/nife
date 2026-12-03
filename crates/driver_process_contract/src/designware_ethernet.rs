@@ -175,7 +175,7 @@ pub enum BringUpRefusal {
         version: u32,
     },
     /// The station address is in neither the tree nor the controller's registers.
-    NoStationAddress,
+    NoStationMacAddress,
     /// A management data input/output (MDIO) command did not complete.
     ManagementDataIoTimeout {
         /// The physical layer device's MDIO address.
@@ -210,7 +210,7 @@ impl From<bring_up::Error> for BringUpRefusal {
     fn from(error: bring_up::Error) -> BringUpRefusal {
         match error {
             bring_up::Error::Silent { version, .. } => BringUpRefusal::Silent { version },
-            bring_up::Error::NoStationAddress => BringUpRefusal::NoStationAddress,
+            bring_up::Error::NoStationAddress => BringUpRefusal::NoStationMacAddress,
             bring_up::Error::ManagementDataIo(mdio::Error::Timeout {
                 physical_layer_device_bus_address,
                 register,
@@ -452,7 +452,7 @@ fn outcome_code(outcome: Result<bool, BringUpRefusal>) -> (u64, u64) {
     match outcome {
         Ok(linked) => (0, u64::from(linked)),
         Err(BringUpRefusal::Silent { version }) => (1, u64::from(version)),
-        Err(BringUpRefusal::NoStationAddress) => (2, 0),
+        Err(BringUpRefusal::NoStationMacAddress) => (2, 0),
         Err(BringUpRefusal::ManagementDataIoTimeout {
             physical_layer_device_bus_address,
             register,
@@ -480,7 +480,7 @@ fn outcome_from_code(code: u64, detail: u64) -> Option<Result<bool, BringUpRefus
         1 => Err(BringUpRefusal::Silent {
             version: narrow(32)? as u32,
         }),
-        2 => narrow(0).map(|_| Err(BringUpRefusal::NoStationAddress))?,
+        2 => narrow(0).map(|_| Err(BringUpRefusal::NoStationMacAddress))?,
         3 => {
             let d = narrow(16)?;
             Err(BringUpRefusal::ManagementDataIoTimeout {
@@ -843,7 +843,7 @@ mod tests {
             BringUpRefusal::Silent {
                 version: 0xffff_ffff,
             },
-            BringUpRefusal::NoStationAddress,
+            BringUpRefusal::NoStationMacAddress,
             BringUpRefusal::ManagementDataIoTimeout {
                 physical_layer_device_bus_address: 3,
                 register: 0x1e,
@@ -882,7 +882,7 @@ mod tests {
             None,
             "not a record"
         );
-        let [d0, _, _] = ControlRecord::Done(Err(BringUpRefusal::NoStationAddress)).pack();
+        let [d0, _, _] = ControlRecord::Done(Err(BringUpRefusal::NoStationMacAddress)).pack();
         assert_eq!(
             ControlRecord::unpack([d0, 2, 1]),
             None,
@@ -897,7 +897,7 @@ mod tests {
         for (error, refusal) in [
             (
                 bring_up::Error::NoStationAddress,
-                BringUpRefusal::NoStationAddress,
+                BringUpRefusal::NoStationMacAddress,
             ),
             (
                 bring_up::Error::Controller(controller::Error::ResetTimeout),
