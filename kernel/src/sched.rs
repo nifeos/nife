@@ -16,7 +16,8 @@ use thread_wake_handshake::{SwitchOutVerdict, WakeVerdict};
 use crate::cpu;
 use crate::sync::{InterruptSafeMutualExclusionLock, rank};
 use crate::thread::{
-    CapabilityTableLock, Context, QuotaToken, State, Thread, ThreadId, Wait, WaitRole, switch_to,
+    CallId, CapabilityTableLock, Context, QuotaToken, State, Thread, ThreadId, Wait, WaitRole,
+    switch_to,
 };
 
 // Each child is part of this module split across files (§271 (the scheduler file splits into

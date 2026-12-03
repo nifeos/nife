@@ -376,10 +376,10 @@ fn a_call_server_tells_its_reply_from_a_delegation_on_both_arrival_orders() {
                 round.received.fetch_add(1, Ordering::SeqCst);
                 if x4 == moho_abi::rendezvous::REPLY_DELIVERED {
                     // The tag's claim, checked against the table: the slot is a Reply.
-                    if let Ok(crate::capability_object::Object::Reply(caller)) =
+                    if let Ok(crate::capability_object::Object::Reply(caller, call)) =
                         sched::current_capability(x1).map(|c| *c.object())
                     {
-                        sched::ipc_reply(caller, [CallServerRound::ANSWER, 0]);
+                        sched::ipc_reply(caller, call, [CallServerRound::ANSWER, 0]);
                     }
                     let _ = sched::delete_current_capability(x1);
                 } else if x1 != moho_abi::rendezvous::NO_CAPABILITY {

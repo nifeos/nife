@@ -240,6 +240,36 @@ pub enum WaitRole {
     Reply,
 }
 
+/// **Which call of one thread a `Reply` capability answers** (milestone 371 (a reply capability
+/// that names a call)). The counter advances when a `CALL` mints its Reply and when that call is
+/// answered or stranded, so a Reply is good for one answer and none of the caller's other calls.
+///
+/// Meaningful only beside a [`ThreadId`], whose generation separates one thread from the next.
+///
+/// # BUGS
+/// The count wraps after 2^64 advances, and only then can an earlier identity recur.
+///
+/// Name: provisional (milestone 371's lane, 2026-12-03 UTC).
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[cfg_attr(kani, derive(kani::Arbitrary))]
+pub struct CallId(u64);
+
+impl CallId {
+    /// The identity of a thread that has never called.
+    ///
+    /// Name: provisional (milestone 371's lane, 2026-12-03 UTC).
+    pub const FIRST: Self = Self(0);
+
+    /// Move to the identity that follows, and return it.
+    ///
+    /// Name: provisional (milestone 371's lane, 2026-12-03 UTC).
+    #[inline(always)]
+    pub fn advance(&mut self) -> Self {
+        self.0 = self.0.wrapping_add(1);
+        *self
+    }
+}
+
 /// **A reserved slot in a spawner's resource budget, returned when this thread dies.**
 ///
 /// A process (the shell, say) that spawns children can be given a quota: at most N children alive
@@ -358,6 +388,12 @@ pub struct Thread {
     /// local. Ordinary IPC uses three words; the top two carry the five-word fault/exit message a
     /// corpse delivers to its supervisor (§26 (the fault endpoint), `moho_abi`'s `fault` module).
     pub mailbox: [u64; 5], // [T]
+
+    /// The identity a `Reply` capability naming this thread must match to answer it. Advanced when a
+    /// call starts and again when it is answered or stranded, so between calls no `Reply` matches.
+    ///
+    /// Name: provisional (milestone 371's lane, 2026-12-03 UTC).
+    pub call: CallId, // [T]
 
     /// **A slot in a spawner's quota, or `None` for a thread nobody bounded.** Reaped with the
     /// thread, which is how the slot comes back. See [`QuotaToken`].
@@ -751,6 +787,7 @@ impl Thread {
             stack: None,
             space: None,
             mailbox: [0; 5],
+            call: CallId::FIRST,
             quota: None,
             outgoing_capability: None,
             capability_delivered: false,
@@ -806,6 +843,7 @@ impl Thread {
                 stack: None,
                 space: None,
                 mailbox: [0; 5],
+                call: CallId::FIRST,
                 quota: None,
                 outgoing_capability: None,
                 capability_delivered: false,
@@ -930,6 +968,7 @@ impl Thread {
                 stack: Some(stack),
                 space: None, // a kernel thread until it calls `user::exec`
                 mailbox: [0; 5],
+                call: CallId::FIRST,
                 quota: None,
                 outgoing_capability: None,
                 capability_delivered: false,
@@ -977,6 +1016,7 @@ impl Thread {
             stack: None,
             space: None,
             mailbox: [0; 5],
+            call: CallId::FIRST,
             quota: None,
             outgoing_capability: None,
             capability_delivered: false,
