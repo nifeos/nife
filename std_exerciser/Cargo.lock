@@ -14,7 +14,7 @@ dependencies = [
 [[package]]
 name = "byte_glob"
 version = "0.1.0-pre.1"
-source = "git+https://github.com/partsfoundry/byte_glob?rev=0df47609df2715101925de7d14537960e5fe1965#0df47609df2715101925de7d14537960e5fe1965"
+source = "git+https://github.com/partsfoundry/byte_glob?rev=f148b15108255218a952133b1f0405b1ce1d3e3d#f148b15108255218a952133b1f0405b1ce1d3e3d"
 
 [[package]]
 name = "capability_manifest_note"
@@ -89,7 +89,7 @@ dependencies = [
 name = "domain_name_resolution_contract"
 version = "0.1.0"
 dependencies = [
- "domain_name_system",
+ "domain_name_stub_resolver",
 ]
 
 [[package]]
@@ -97,13 +97,13 @@ name = "domain_name_resolution_fixture"
 version = "0.1.0"
 dependencies = [
  "domain_name_resolution_contract",
- "domain_name_system",
+ "domain_name_stub_resolver",
 ]
 
 [[package]]
-name = "domain_name_system"
-version = "0.1.0-pre.2"
-source = "git+https://github.com/partsfoundry/domain_name_system?rev=e6f92511e14eddfca687e2597f84e04a03f07455#e6f92511e14eddfca687e2597f84e04a03f07455"
+name = "domain_name_stub_resolver"
+version = "0.1.0-pre.3"
+source = "git+https://github.com/partsfoundry/domain_name_stub_resolver?rev=795a2f73f21bf59fc211ecf4a1b8e2f5579847ff#795a2f73f21bf59fc211ecf4a1b8e2f5579847ff"
 
 [[package]]
 name = "either"
@@ -124,7 +124,6 @@ source = "git+https://github.com/partsfoundry/file_system_contract?rev=aaafd1ed4
 [[package]]
 name = "file_system_fixture"
 version = "0.1.0"
-source = "git+https://github.com/partsfoundry/file_system_contract?rev=aaafd1ed4a134c7d1130ccf75aa83280d0c1ac6b#aaafd1ed4a134c7d1130ccf75aa83280d0c1ac6b"
 dependencies = [
  "file_system_contract",
 ]
@@ -160,7 +159,6 @@ dependencies = [
 [[package]]
 name = "grant_plan"
 version = "0.1.0"
-source = "git+https://github.com/partsfoundry/grant_plan?rev=c28efb6174166e4bf93b1d4e5af355be3717f8f7#c28efb6174166e4bf93b1d4e5af355be3717f8f7"
 dependencies = [
  "byte_glob",
  "grant_contract",
@@ -240,9 +238,9 @@ checksum = "9f7c3e4beb33f85d45ae3e3a1792185706c8e16d043238c593331cc7cd313b50"
 
 [[package]]
 name = "pin-project-lite"
-version = "0.2.17"
+version = "0.2.19"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "a89322df9ebe1c1578d689c92318e070967d1042b512afbe49518723f4e6d5cd"
+checksum = "f120c8d5021b34abd2f2ffd7ee96687cbcd6c54a3e68d86b6169f4a5cd480ffe"
 
 [[package]]
 name = "proc-macro2"

@@ -26,7 +26,8 @@ This needs the network: one `git ls-remote` of basalt, then a blobless shallow f
 pinned commit it has not seen before. A commit's file list never changes, so each one is cached
 under `$NIFE_PINNED_TREES`, or `~/.cache/nife/pinned-trees`, by repository and commit. A fetch that
 fails is a problem rather than a pass, because a check that cannot read the pin cannot say the
-path exists.
+path exists. Each network read is tried three times first, with a pause between, because every
+reader of the record makes one and a single dropped connection is not a wrong pin.
 
 Name: provisional, minted by the lane for milestone 1018's step 2 on 2026-11-11 (UTC). A shared
 python module under `helpers/`, which `script/names` puts out of its own scope, so this paragraph
@@ -43,6 +44,7 @@ import os
 import re
 import subprocess
 import tempfile
+import time
 import tomllib
 
 ORGANIZATION = "nifeos"
@@ -95,6 +97,20 @@ def _git(*args, cwd=None):
     return r.stdout
 
 
+def _remote(*args, pauses=(2, 8)):
+    """`_git` for a command that reaches GitHub, run once more after each of `pauses` seconds.
+
+    Any failure is retried, since git reports a dropped connection and a missing commit with the
+    same exit code; a failure that repeats costs the pauses and is raised.
+    """
+    for pause in pauses:
+        try:
+            return _git(*args)
+        except RuntimeError:
+            time.sleep(pause)
+    return _git(*args)
+
+
 def _snapshot(repo, commit, local_root):
     """{"files": [...], "locks": {lockfile: [[repo, sha], ...]}} for `repo` at `commit`."""
     def read(git_dir):
@@ -120,8 +136,8 @@ def _snapshot(repo, commit, local_root):
                  f"https://github.com/{ORGANIZATION}/{repo}")
             _git("--git-dir", tmp, "config", "remote.origin.promisor", "true")
             _git("--git-dir", tmp, "config", "remote.origin.partialclonefilter", "blob:none")
-            _git("--git-dir", tmp, "fetch", "-q", "--depth=1", "--filter=blob:none", "origin",
-                 commit)
+            _remote("--git-dir", tmp, "fetch", "-q", "--depth=1", "--filter=blob:none", "origin",
+                    commit)
             return read(tmp)
 
     return _cached(f"{repo}-{commit}", compute)
@@ -129,14 +145,14 @@ def _snapshot(repo, commit, local_root):
 
 def _pins():
     """{repo: commit} from `pins.toml` on basalt's `main`, keyed by basalt's commit."""
-    head = _git("ls-remote", BASALT, "refs/heads/main").split()
+    head = _remote("ls-remote", BASALT, "refs/heads/main").split()
     if not head:
         raise RuntimeError(f"{BASALT} has no main")
 
     def compute():
         with tempfile.TemporaryDirectory() as tmp:
             _git("init", "-q", "--bare", tmp)
-            _git("--git-dir", tmp, "fetch", "-q", "--depth=1", BASALT, head[0])
+            _remote("--git-dir", tmp, "fetch", "-q", "--depth=1", BASALT, head[0])
             manifest = tomllib.loads(_git("--git-dir", tmp, "show", f"{head[0]}:pins.toml"))
         prefix = f"https://github.com/{ORGANIZATION}/"
         return {t["repository"][len(prefix):].removesuffix(".git"): t["commit"]
@@ -199,14 +215,14 @@ def problems(cited, root):
 def selftest():
     """The parse and the existence rule, with no network; returns the failures as strings."""
     failed = []
-    text = ("`partsfoundry/jh7110_entropy:src/lib.rs` and `nifeos/record:<path>`\n"
+    text = ("`nifeos/moho_abi:src/lib.rs` and `nifeos/record:<path>`\n"
             "`nifeos/basalt:123`, `nifeos/record:design/naming.md#a-heading`, `crates/x`")
-    want = [(1, "jh7110_entropy", "src/lib.rs"), (2, "record", "design/naming.md")]
+    want = [(1, "moho_abi", "src/lib.rs"), (2, "record", "design/naming.md")]
     if citations(text) != want:
         failed.append(f"citations read {citations(text)}, expected {want}")
-    lock = ('source = "git+https://github.com/partsfoundry/jh7110_entropy?rev=ab#' + "a" * 40 + '"\n'
+    lock = ('source = "git+https://github.com/nifeos/moho_abi?rev=ab#' + "a" * 40 + '"\n'
             'source = "git+https://github.com/other/x?rev=ab#' + "b" * 40 + '"\n')
-    if LOCKED_SOURCE.findall(lock) != [("jh7110_entropy", "a" * 40)]:
+    if LOCKED_SOURCE.findall(lock) != [("moho_abi", "a" * 40)]:
         failed.append(f"LOCKED_SOURCE read {LOCKED_SOURCE.findall(lock)}")
     files = {"src/lib.rs", "docs/a/b.md"}
     for path, want_exists in [("src/lib.rs", True), ("docs/a", True), ("docs/a/c.md", False),
@@ -220,4 +236,29 @@ def selftest():
                         ("second", "record", "design/missing.md")], tmp)
         if len(got) != 1 or "second" not in got[0]:
             failed.append(f"record paths gave {got}")
+    real, calls = globals()["_git"], []
+
+    def dropped(succeed_on):
+        def run(*args):
+            calls.append(args)
+            if len(calls) < succeed_on:
+                raise RuntimeError("git ls-remote: connection reset")
+            return "answer"
+        return run
+    try:
+        globals()["_git"] = dropped(3)
+        if _remote("ls-remote", pauses=(0, 0)) != "answer" or len(calls) != 3:
+            failed.append(f"a read dropped twice took {len(calls)} tries and did not answer")
+        calls.clear()
+        globals()["_git"] = dropped(4)
+        try:
+            _remote("ls-remote", pauses=(0, 0))
+            failed.append("a read that always drops answered")
+        except RuntimeError:
+            if len(calls) != 3:
+                failed.append(f"a read that always drops was tried {len(calls)} times, not 3")
+    except RuntimeError as e:
+        failed.append(f"a read dropped twice was not retried: {e}")
+    finally:
+        globals()["_git"] = real
     return failed

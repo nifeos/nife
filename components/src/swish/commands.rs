@@ -17,9 +17,9 @@ pub(super) fn builtin(nav: &mut Nav, cmd: &[u8], each: &mut dyn FnMut(&[u8], boo
         // They spawn nothing and grant nothing: the shell is rebinding and reading a capability it
         // already holds, which is why these are builtins, and why the worry about an over-granted
         // listing *program* (which would hold the power to read everything it lists) does not arise.
-        CommandLine::Cd(path) => Some(nav.cd(path)),
-        CommandLine::Ls(path) => Some(nav.ls(path, each)),
-        CommandLine::Mkdir(path) => Some(nav.mkdir(path)),
+        CommandLine::ChangeDirectory(path) => Some(nav.cd(path)),
+        CommandLine::List(path) => Some(nav.ls(path, each)),
+        CommandLine::MakeDirectory(path) => Some(nav.mkdir(path)),
         CommandLine::Touch(args) => Some(nav.touch(args)),
         CommandLine::Bind(target, name) => Some(nav.bind(target, name)),
         _ => None,
@@ -210,7 +210,7 @@ pub(super) fn dispatch_one(nav: &mut Nav, cmd: &[u8]) {
         CommandLine::Time(tail) => time_command(nav, tail),
         CommandLine::Xargs(tail) => xargs(nav, tail),
         CommandLine::Scope(tail) => scope_block(nav, tail),
-        CommandLine::Pwd => print_pwd(nav),
+        CommandLine::PrintWorkingDirectory => print_pwd(nav),
         // **Search, which grants nothing** (milestone 40 phase 2). It is here rather than in
         // [`builtin`] because its answer is columns of text rather than a listing, so the witness's
         // `each(name, is_dir)` callback is the wrong shape for it; what it shares with the
@@ -225,11 +225,13 @@ pub(super) fn dispatch_one(nav: &mut Nav, cmd: &[u8]) {
         CommandLine::Background(tail) => resume_in_background(&mut nav.jobs, tail),
         CommandLine::Run(spec) => run(nav, cmd, spec),
         // Handled above, by the one implementation the witness also runs.
-        CommandLine::Cd(_)
-        | CommandLine::Ls(_)
-        | CommandLine::Mkdir(_)
+        CommandLine::ChangeDirectory(_)
+        | CommandLine::List(_)
+        | CommandLine::MakeDirectory(_)
         | CommandLine::Touch(_)
         | CommandLine::Bind(_, _) => {}
+        // `CommandLine` is non-exhaustive: a form this shell was not built to run is refused.
+        _ => refused(),
     }
 }
 
@@ -247,7 +249,8 @@ pub(super) fn user(nav: &mut Nav, verb: grant_plan::UserVerb<'_>) {
     let (name, suspend) = match verb {
         UserVerb::Suspend(n) => (n, true),
         UserVerb::Resume(n) => (n, false),
-        UserVerb::Usage => {
+        // `UserVerb` is non-exhaustive: a verb this shell does not know is shown the usage.
+        _ => {
             refused();
             print(swish::USER_USAGE);
             return;

@@ -490,6 +490,8 @@ set -- -j "${VERIFY_JOBS:-4}" --output-format=terse "$@"
 CRATES="$(cat <<'TABLE'
 page_tables	4	the address arithmetic, and the page set for an IOMMU domain
 memory_regions	580	the untyped-region accounting, no double-free
+boot_ladder	530	the verdict reader: a count never overflows and a name list holds only plain names
+grant_plan	660	the shell planner: tokens and words stay inside the line, a name set keeps its bounds, a walk never climbs above its root, and one interrupt brings one teardown
 page_frames	18	the physical frame allocator
 allocation_cache	3	the size-class arithmetic: a request lands in a class that holds it, and the heap layout is never empty or smaller
 domain_name_resolution_contract	567	the grant table: any short run of control messages never panics, and a badge is in force only once a message said Granted, in a window that never moves
@@ -716,8 +718,32 @@ fi
 # model (`#[kani::stub]`), which is how logic around an `asm!` site becomes reachable at all. Each
 # such model is an assumption about the hardware; nifeos/record:notes/kernel-proofs/stubbing-an-instruction.md
 # is the pattern and the caveat, and every harness using one lists what it assumes.
+#
+# **A row whose own manifest carries `[package.metadata.kani]` is proved from its package's
+# directory.** `cargo kani` reads that table from the manifest of the directory it runs in, not
+# from the package `-p` names, so from the repository root a crate's own Kani flags never reach
+# CBMC and nothing says so. Without grant_plan's `--max-field-sensitivity-array-size 1024`, its
+# expansion harness unwinds a loop nine times instead of four and outgrows 12 GiB. Every other row
+# runs from the root. script/falsifications replays a harness from the same directory, for the
+# same reason.
+KANI_HOMES="$(python3 -c '
+# Read the workspace members straight from the manifests rather than through `cargo metadata`:
+# the Kani selftests stand a stub in for cargo, and every cargo call there counts as a proof.
+import glob, os, tomllib
+members = tomllib.load(open("Cargo.toml", "rb")).get("workspace", {}).get("members", [])
+for pattern in members:
+    for directory in sorted(glob.glob(pattern)):
+        try:
+            manifest = tomllib.load(open(os.path.join(directory, "Cargo.toml"), "rb"))
+        except (OSError, ValueError):
+            continue
+        package = manifest.get("package", {})
+        if "kani" in package.get("metadata", {}):
+            print("%s\t%s" % (package["name"], os.path.abspath(directory)))
+')"
 for c in $crates; do
     desc="$(printf '%s\n' "$CRATES" | awk -F'\t' -v c="$c" '$1 == c { print $3 }')"
+    home="$(printf '%s\n' "$KANI_HOMES" | awk -F'\t' -v c="${c%%::*}" '$1 == c { print $2 }')"
     case "$c" in
         kernel) extra="-Z unstable-options --ignore-global-asm -Z stubbing" ;;
         # The bookkeeping harness stubs the zone parse (`#[kani::stub]`), which needs the flag on the
@@ -797,15 +823,15 @@ PY
 )" || { rm -f "$dir/kani-list.json"; exit 1; }
         rm -f "$dir/kani-list.json"
         # shellcheck disable=SC2086
-        kani -p "$c" $extra $rest --exact "$@"
+        (cd "${home:-.}" && kani -p "$c" $extra $rest --exact "$@")
         for h in $apart; do
             echo "==> kani: $c, $h apart from the rest"
             # shellcheck disable=SC2086
-            kani -p "$c" $extra --harness "$h" --exact "$@"
+            (cd "${home:-.}" && kani -p "$c" $extra --harness "$h" --exact "$@")
         done
     else
         # shellcheck disable=SC2086
-        kani -p "${c%%::*}" $extra "$@"
+        (cd "${home:-.}" && kani -p "${c%%::*}" $extra "$@")
     fi
     # One line per crate, the measurement the table above is refreshed from
     # (helpers/verify_times.py reads it out of CI logs). Wall clock, compile included.

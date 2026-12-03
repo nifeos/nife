@@ -102,7 +102,7 @@ job), each naming its own files, so every record a gated job reads keeps running
 
 # COMMENT-ONLY RUST
 
-Milestone 929 (comments in the Linux style across first-party Rust) pays comments down in pull
+Milestone 929 (comments across first-party Rust) pays comments down in pull
 requests that change nothing else, which would otherwise each run the full suite. A changed `.rs` file is **comment-only** when its tokens at the base
 and at the head are equal once every comment is removed, doc comments included. That is decided by
 lexing (`rust_code_tokens`), not by a pattern on `//`: a string, raw string, byte string or char

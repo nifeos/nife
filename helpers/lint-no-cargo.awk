@@ -9,7 +9,8 @@
 # whose first word is `cargo` (after optional VAR="..." assignments and `if !`), a Python argv list
 # opening `["cargo"`, or `command -v cargo`. Prose that merely mentions cargo does not match. A
 # cargo section is dropped from `--no-cargo`. So is a section that runs a command through
-# `helpers/clippy_record.py`, which starts cargo for it, and a section that carries a comment line
+# `helpers/clippy_record.py` or runs `script/stack-frame-check`, which start cargo for it, and a
+# section that carries a comment line
 # `# needs-cargo-output: <why>`: it runs no cargo itself but reads what the cargo sections saved
 # (the lint ratchet reads the clippy sections' JSON), so without them it could only fail. Because the rule reads the section, a new check lands
 # in exactly one bucket by construction, and one that runs cargo is dropped unless it opts in.
@@ -67,6 +68,7 @@ function is_cargo(line) {
     if (line ~ /\[[\x27"]cargo[\x27"]/) return 1
     if (line ~ /command -v cargo/) return 1
     if (line ~ /helpers\/clippy_record\.py[ \t]/) return 1
+    if (line ~ /^[ \t]*([A-Za-z_]+="[^"]*" )*(if ! |! )?script\/stack-frame-check([ \t;]|$)/) return 1
     return 0
 }
 

@@ -83,7 +83,10 @@ fi
 #
 # The machine differs in one other way worth knowing: `gic-version=3` gives QEMU's `virt` an ITS
 # (`its@8080000`) where 2 gives a GICv2m frame, and under HVF QEMU gives a GICv2m frame either way.
-# Nothing in the kernel drives either (milestone 317 wants the ITS for interrupt remapping).
+# Under TCG with 3 the runner asks for the ITS by name (`its=on`, QEMU's default today), since
+# `drivers::interrupt_translation_service` turns PCI messages into LPIs through it
+# (nifeos/record:design/roadmap/1068, step 4) and its test skips without one. The kernel drives
+# no GICv2m frame.
 if [ "$NIFE_ACCEL" = "hvf" ]; then
     GIC="${NIFE_GIC:-3}"
 else
@@ -119,7 +122,11 @@ else
     # then carries an `smmuv3@...` node (memory::smmu_region finds it) and an identity iommu-map for
     # the bus. A plain boot without a PCI disk still gets the SMMU; it just has nothing to confine.
     # The HVF branch above takes the same flag, since milestone 81.
-    MACHINE="virt,gic-version=$GIC,iommu=smmuv3$VIRT_EL2"
+    ITS=""
+    if [ "$GIC" = "3" ]; then
+        ITS=",its=on"
+    fi
+    MACHINE="virt,gic-version=$GIC$ITS,iommu=smmuv3$VIRT_EL2"
     CPU="${NIFE_CPU:-cortex-a72}"
 fi
 
@@ -522,9 +529,23 @@ fi
 # attached, that is this one. script/swish-check's USB keyboard boot is the one user.
 # NIFE_USB_KEYBOARD_OPTS is appended to the usb-kbd device (`,usb_version=1` makes it full speed),
 # NIFE_USB_CONTROLLER_OPTS to the controller (`,msix=off,msi=on` leaves it MSI only, as an Intel PCH is).
+# NIFE_USB_HUBS=<n> chains n of QEMU's usb-hub (a full-speed USB 1.1 hub) from root port 1, each
+# on port 1 of the one before, and puts the keyboard on port 1 of the last: `1.1` for one hub.
 USBKBD=""
 if [ -n "$NIFE_USB_KEYBOARD" ]; then
-    USBKBD="-device qemu-xhci,id=xhci${NIFE_USB_CONTROLLER_OPTS:-} -device usb-kbd,bus=xhci.0${NIFE_USB_KEYBOARD_OPTS:-}"
+    USBKBD="-device qemu-xhci,id=xhci${NIFE_USB_CONTROLLER_OPTS:-}"
+    USBKBD_PORT=""
+    if [ -n "${NIFE_USB_HUBS:-}" ]; then
+        USBKBD_PORT="1"
+        i=0
+        while [ "$i" -lt "$NIFE_USB_HUBS" ]; do
+            USBKBD="$USBKBD -device usb-hub,bus=xhci.0,port=$USBKBD_PORT"
+            USBKBD_PORT="$USBKBD_PORT.1"
+            i=$((i + 1))
+        done
+        USBKBD_PORT=",port=$USBKBD_PORT"
+    fi
+    USBKBD="$USBKBD -device usb-kbd,bus=xhci.0$USBKBD_PORT${NIFE_USB_KEYBOARD_OPTS:-}"
 fi
 
 # Attach two virtio-rng devices when NIFE_RNG is set (milestone 56, the entropy half).

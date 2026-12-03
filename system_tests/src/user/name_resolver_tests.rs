@@ -12,12 +12,12 @@
 //! # What a pass is not
 //!
 //! A claim about the UDP path. The resolver's UDP exchange is the same `Query` bytes and the same
-//! `accept`, proved on the host in the `domain_name_system` crate (`partsfoundry/domain_name_system`); a UDP name server a test owned
+//! `accept`, proved on the host in the `domain_name_stub_resolver` crate (`partsfoundry/domain_name_stub_resolver`); a UDP name server a test owned
 //! would have to bind a host port (nifeos/record:notes/name-resolution.md, "Why DNS over TCP in the test").
 
 use domain_name_resolution_contract::{
-    MAXIMUM_GRANTS, Outcome, Refusal, control_answer, endowment, forget_message, grant_messages,
-    status,
+    MAXIMUM_GRANTS, MAXIMUM_IPV4_ADDRESSES, Outcome, Refusal, control_answer, endowment,
+    forget_message, grant_messages, status,
 };
 use domain_name_resolution_fixture::{self as fixture, CASES};
 
@@ -125,7 +125,7 @@ pub(super) fn start_resolver(
             Spawn {
                 arg0: endowment::server(fixture::SERVER),
                 arg1: endowment::port_and_transport(
-                    domain_name_system::PORT,
+                    domain_name_stub_resolver::PORT,
                     endowment::TRANSPORT_TCP,
                 ),
                 // Unused since the resolver's sockets became capabilities (§255 (each socket is its
@@ -281,7 +281,13 @@ fn a_granted_client_resolves_inside_its_zone_and_nothing_outside_it() {
             got.detail,
         );
         if case.status == status::OK {
-            assert_eq!(got.count, 1, "{}: one address in the zone", case.name);
+            // A reply of nine addresses is cut to the eight the client's page holds.
+            let count = if case.name == fixture::CROWDED {
+                MAXIMUM_IPV4_ADDRESSES
+            } else {
+                1
+            };
+            assert_eq!(usize::from(got.count), count, "{}: addresses", case.name);
             assert_eq!(
                 endowment::server_octets(address),
                 fixture::SERVER,

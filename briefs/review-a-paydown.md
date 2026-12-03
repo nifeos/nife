@@ -5,7 +5,7 @@ paydown" says the task; "review a comment sweep" was narrower than the checklist
 and prose without changing what the code does. You are a fresh agent, or the lane itself checking
 its own diff before it pushes. Do the work; do not ask questions.
 
-Why a brief. Milestone 929 (comments in the Linux style across first-party Rust) ran many paydown
+Why a brief. Milestone 929 (comments across first-party Rust) ran many paydown
 lanes on 2026-10-23 (UTC). Fifteen of fifteen independent reviews came back MERGE AFTER FIXES. The fixes fell into
 the six classes below, every one of them. A reviewer that knows the classes looks for them first.
 

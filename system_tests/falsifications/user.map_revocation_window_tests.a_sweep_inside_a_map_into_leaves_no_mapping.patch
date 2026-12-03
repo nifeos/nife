@@ -35,6 +35,6 @@ diff --git a/kernel/src/system_call/address_space.rs b/kernel/src/system_call/ad
 -        let frame = hold
 -            .current_capability(frame_slot)
 -            .map_err(|_| Error::NoSuchSlot)?;
-         let (phys, count, flags) = match frame.object {
+         let (phys, count, flags) = match *frame.object() {
              Object::DeviceFrame(phys, count) => {
-                 (phys, count.get(), device_flags(frame.rights, mode)?)
+                 (phys, count.get(), device_flags(frame.rights(), mode)?)
