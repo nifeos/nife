@@ -670,7 +670,7 @@ fn extended_attributes_are_listed_sorted_and_read() {
     let missing = c
         .named(file_system::Operation::GETXATTR, h as u64, b"user.none", 0)
         .0;
-    assert_eq!(missing, error_word(extended_attribute::ENODATA));
+    assert_eq!(missing, error_word(extended_attribute::ENOATTR));
     let empty = c.call(file_system::Operation::GETXATTR, h as u64, 0, 0).0;
     assert_eq!(empty, error_word(extended_attribute::ERANGE));
     // A directory handle without READ cannot read attributes.

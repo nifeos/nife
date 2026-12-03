@@ -7,269 +7,933 @@
 #define program_invocation_short_name (*__program_invocation_short_name())
 
 
+#if defined(__nife__)
 #define EPERM 1
+#endif
 
+#if !defined(__nife__)
+#define EPERM 1
+#endif
+
+#if defined(__nife__)
 #define ENOENT 2
+#endif
 
+#if !defined(__nife__)
+#define ENOENT 2
+#endif
+
+#if defined(__nife__)
 #define ESRCH 3
+#endif
 
+#if !defined(__nife__)
+#define ESRCH 3
+#endif
+
+#if defined(__nife__)
 #define EINTR 4
+#endif
 
+#if !defined(__nife__)
+#define EINTR 4
+#endif
+
+#if defined(__nife__)
 #define EIO 5
+#endif
 
+#if !defined(__nife__)
+#define EIO 5
+#endif
+
+#if defined(__nife__)
 #define ENXIO 6
+#endif
 
+#if !defined(__nife__)
+#define ENXIO 6
+#endif
+
+#if defined(__nife__)
 #define E2BIG 7
+#endif
 
+#if !defined(__nife__)
+#define E2BIG 7
+#endif
+
+#if defined(__nife__)
 #define ENOEXEC 8
+#endif
 
+#if !defined(__nife__)
+#define ENOEXEC 8
+#endif
+
+#if defined(__nife__)
 #define EBADF 9
+#endif
 
+#if !defined(__nife__)
+#define EBADF 9
+#endif
+
+#if defined(__nife__)
 #define ECHILD 10
+#endif
 
-#define EAGAIN 11
+#if !defined(__nife__)
+#define ECHILD 10
+#endif
 
-#define ENOMEM 12
+#if defined(__nife__)
+#define EDEADLK 11
+#endif
 
-#define EACCES 13
-
-#define EFAULT 14
-
-#define ENOTBLK 15
-
-#define EBUSY 16
-
-#define EEXIST 17
-
-#define EXDEV 18
-
-#define ENODEV 19
-
-#define ENOTDIR 20
-
-#define EISDIR 21
-
-#define EINVAL 22
-
-#define ENFILE 23
-
-#define EMFILE 24
-
-#define ENOTTY 25
-
-#define ETXTBSY 26
-
-#define EFBIG 27
-
-#define ENOSPC 28
-
-#define ESPIPE 29
-
-#define EROFS 30
-
-#define EMLINK 31
-
-#define EPIPE 32
-
-#define EDOM 33
-
-#define ERANGE 34
-
+#if !defined(__nife__)
 #define EDEADLK 35
+#endif
 
-#define ENAMETOOLONG 36
+#if defined(__nife__)
+#define ENOMEM 12
+#endif
 
-#define ENOLCK 37
+#if !defined(__nife__)
+#define ENOMEM 12
+#endif
 
-#define ENOSYS 38
+#if defined(__nife__)
+#define EACCES 13
+#endif
 
-#define ENOTEMPTY 39
+#if !defined(__nife__)
+#define EACCES 13
+#endif
 
-#define ELOOP 40
+#if defined(__nife__)
+#define EFAULT 14
+#endif
 
+#if !defined(__nife__)
+#define EFAULT 14
+#endif
+
+#if defined(__nife__)
+#define ENOTBLK 15
+#endif
+
+#if !defined(__nife__)
+#define ENOTBLK 15
+#endif
+
+#if defined(__nife__)
+#define EBUSY 16
+#endif
+
+#if !defined(__nife__)
+#define EBUSY 16
+#endif
+
+#if defined(__nife__)
+#define EEXIST 17
+#endif
+
+#if !defined(__nife__)
+#define EEXIST 17
+#endif
+
+#if defined(__nife__)
+#define EXDEV 18
+#endif
+
+#if !defined(__nife__)
+#define EXDEV 18
+#endif
+
+#if defined(__nife__)
+#define ENODEV 19
+#endif
+
+#if !defined(__nife__)
+#define ENODEV 19
+#endif
+
+#if defined(__nife__)
+#define ENOTDIR 20
+#endif
+
+#if !defined(__nife__)
+#define ENOTDIR 20
+#endif
+
+#if defined(__nife__)
+#define EISDIR 21
+#endif
+
+#if !defined(__nife__)
+#define EISDIR 21
+#endif
+
+#if defined(__nife__)
+#define EINVAL 22
+#endif
+
+#if !defined(__nife__)
+#define EINVAL 22
+#endif
+
+#if defined(__nife__)
+#define ENFILE 23
+#endif
+
+#if !defined(__nife__)
+#define ENFILE 23
+#endif
+
+#if defined(__nife__)
+#define EMFILE 24
+#endif
+
+#if !defined(__nife__)
+#define EMFILE 24
+#endif
+
+#if defined(__nife__)
+#define ENOTTY 25
+#endif
+
+#if !defined(__nife__)
+#define ENOTTY 25
+#endif
+
+#if defined(__nife__)
+#define ETXTBSY 26
+#endif
+
+#if !defined(__nife__)
+#define ETXTBSY 26
+#endif
+
+#if defined(__nife__)
+#define EFBIG 27
+#endif
+
+#if !defined(__nife__)
+#define EFBIG 27
+#endif
+
+#if defined(__nife__)
+#define ENOSPC 28
+#endif
+
+#if !defined(__nife__)
+#define ENOSPC 28
+#endif
+
+#if defined(__nife__)
+#define ESPIPE 29
+#endif
+
+#if !defined(__nife__)
+#define ESPIPE 29
+#endif
+
+#if defined(__nife__)
+#define EROFS 30
+#endif
+
+#if !defined(__nife__)
+#define EROFS 30
+#endif
+
+#if defined(__nife__)
+#define EMLINK 31
+#endif
+
+#if !defined(__nife__)
+#define EMLINK 31
+#endif
+
+#if defined(__nife__)
+#define EPIPE 32
+#endif
+
+#if !defined(__nife__)
+#define EPIPE 32
+#endif
+
+#if defined(__nife__)
+#define EDOM 33
+#endif
+
+#if !defined(__nife__)
+#define EDOM 33
+#endif
+
+#if defined(__nife__)
+#define ERANGE 34
+#endif
+
+#if !defined(__nife__)
+#define ERANGE 34
+#endif
+
+#if defined(__nife__)
+#define EAGAIN 35
+#endif
+
+#if !defined(__nife__)
+#define EAGAIN 11
+#endif
+
+#if defined(__nife__)
+#define EWOULDBLOCK EAGAIN
+#endif
+
+#if !defined(__nife__)
 #define EWOULDBLOCK 41
+#endif
 
-#define ENOMSG 42
+#if defined(__nife__)
+#define EINPROGRESS 36
+#endif
 
-#define EIDRM 43
-
-#define ECHRNG 44
-
-#define EL2NSYNC 45
-
-#define EL3HLT 46
-
-#define EL3RST 47
-
-#define ELNRNG 48
-
-#define EUNATCH 49
-
-#define ENOCSI 50
-
-#define EL2HLT 51
-
-#define EBADE 52
-
-#define EBADR 53
-
-#define EXFULL 54
-
-#define ENOANO 55
-
-#define EBADRQC 56
-
-#define EBADSLT 57
-
-#define EDEADLOCK 58
-
-#define EBFONT 59
-
-#define ENOSTR 60
-
-#define ENODATA 61
-
-#define ETIME 62
-
-#define ENOSR 63
-
-#define ENONET 64
-
-#define ENOPKG 65
-
-#define EREMOTE 66
-
-#define ENOLINK 67
-
-#define EADV 68
-
-#define ESRMNT 69
-
-#define ECOMM 70
-
-#define EPROTO 71
-
-#define EMULTIHOP 72
-
-#define EDOTDOT 73
-
-#define EBADMSG 74
-
-#define EOVERFLOW 75
-
-#define ENOTUNIQ 76
-
-#define EBADFD 77
-
-#define EREMCHG 78
-
-#define ELIBACC 79
-
-#define ELIBBAD 80
-
-#define ELIBSCN 81
-
-#define ELIBMAX 82
-
-#define ELIBEXEC 83
-
-#define EILSEQ 84
-
-#define ERESTART 85
-
-#define ESTRPIPE 86
-
-#define EUSERS 87
-
-#define ENOTSOCK 88
-
-#define EDESTADDRREQ 89
-
-#define EMSGSIZE 90
-
-#define EPROTOTYPE 91
-
-#define ENOPROTOOPT 92
-
-#define EPROTONOSUPPORT 93
-
-#define ESOCKTNOSUPPORT 94
-
-#define EOPNOTSUPP 95
-
-#define ENOTSUP EOPNOTSUPP
-
-#define EPFNOSUPPORT 96
-
-#define EAFNOSUPPORT 97
-
-#define EADDRINUSE 98
-
-#define EADDRNOTAVAIL 99
-
-#define ENETDOWN 100
-
-#define ENETUNREACH 101
-
-#define ENETRESET 102
-
-#define ECONNABORTED 103
-
-#define ECONNRESET 104
-
-#define ENOBUFS 105
-
-#define EISCONN 106
-
-#define ENOTCONN 107
-
-#define ESHUTDOWN 108
-
-#define ETOOMANYREFS 109
-
-#define ETIMEDOUT 110
-
-#define ECONNREFUSED 111
-
-#define EHOSTDOWN 112
-
-#define EHOSTUNREACH 113
-
-#define EALREADY 114
-
+#if !defined(__nife__)
 #define EINPROGRESS 115
+#endif
 
-#define ESTALE 116
+#if defined(__nife__)
+#define EALREADY 37
+#endif
 
-#define EUCLEAN 117
+#if !defined(__nife__)
+#define EALREADY 114
+#endif
 
-#define ENOTNAM 118
+#if defined(__nife__)
+#define ENOTSOCK 38
+#endif
 
-#define ENAVAIL 119
+#if !defined(__nife__)
+#define ENOTSOCK 88
+#endif
 
-#define EISNAM 120
+#if defined(__nife__)
+#define EDESTADDRREQ 39
+#endif
 
-#define EREMOTEIO 121
+#if !defined(__nife__)
+#define EDESTADDRREQ 89
+#endif
 
+#if defined(__nife__)
+#define EMSGSIZE 40
+#endif
+
+#if !defined(__nife__)
+#define EMSGSIZE 90
+#endif
+
+#if defined(__nife__)
+#define EPROTOTYPE 41
+#endif
+
+#if !defined(__nife__)
+#define EPROTOTYPE 91
+#endif
+
+#if defined(__nife__)
+#define ENOPROTOOPT 42
+#endif
+
+#if !defined(__nife__)
+#define ENOPROTOOPT 92
+#endif
+
+#if defined(__nife__)
+#define EPROTONOSUPPORT 43
+#endif
+
+#if !defined(__nife__)
+#define EPROTONOSUPPORT 93
+#endif
+
+#if defined(__nife__)
+#define ESOCKTNOSUPPORT 44
+#endif
+
+#if !defined(__nife__)
+#define ESOCKTNOSUPPORT 94
+#endif
+
+#if defined(__nife__)
+#define EOPNOTSUPP 45
+#endif
+
+#if !defined(__nife__)
+#define EOPNOTSUPP 95
+#endif
+
+#if defined(__nife__)
+#define ENOTSUP EOPNOTSUPP
+#endif
+
+#if !defined(__nife__)
+#define ENOTSUP EOPNOTSUPP
+#endif
+
+#if defined(__nife__)
+#define EPFNOSUPPORT 46
+#endif
+
+#if !defined(__nife__)
+#define EPFNOSUPPORT 96
+#endif
+
+#if defined(__nife__)
+#define EAFNOSUPPORT 47
+#endif
+
+#if !defined(__nife__)
+#define EAFNOSUPPORT 97
+#endif
+
+#if defined(__nife__)
+#define EADDRINUSE 48
+#endif
+
+#if !defined(__nife__)
+#define EADDRINUSE 98
+#endif
+
+#if defined(__nife__)
+#define EADDRNOTAVAIL 49
+#endif
+
+#if !defined(__nife__)
+#define EADDRNOTAVAIL 99
+#endif
+
+#if defined(__nife__)
+#define ENETDOWN 50
+#endif
+
+#if !defined(__nife__)
+#define ENETDOWN 100
+#endif
+
+#if defined(__nife__)
+#define ENETUNREACH 51
+#endif
+
+#if !defined(__nife__)
+#define ENETUNREACH 101
+#endif
+
+#if defined(__nife__)
+#define ENETRESET 52
+#endif
+
+#if !defined(__nife__)
+#define ENETRESET 102
+#endif
+
+#if defined(__nife__)
+#define ECONNABORTED 53
+#endif
+
+#if !defined(__nife__)
+#define ECONNABORTED 103
+#endif
+
+#if defined(__nife__)
+#define ECONNRESET 54
+#endif
+
+#if !defined(__nife__)
+#define ECONNRESET 104
+#endif
+
+#if defined(__nife__)
+#define ENOBUFS 55
+#endif
+
+#if !defined(__nife__)
+#define ENOBUFS 105
+#endif
+
+#if defined(__nife__)
+#define EISCONN 56
+#endif
+
+#if !defined(__nife__)
+#define EISCONN 106
+#endif
+
+#if defined(__nife__)
+#define ENOTCONN 57
+#endif
+
+#if !defined(__nife__)
+#define ENOTCONN 107
+#endif
+
+#if defined(__nife__)
+#define ESHUTDOWN 58
+#endif
+
+#if !defined(__nife__)
+#define ESHUTDOWN 108
+#endif
+
+#if defined(__nife__)
+#define ETOOMANYREFS 59
+#endif
+
+#if !defined(__nife__)
+#define ETOOMANYREFS 109
+#endif
+
+#if defined(__nife__)
+#define ETIMEDOUT 60
+#endif
+
+#if !defined(__nife__)
+#define ETIMEDOUT 110
+#endif
+
+#if defined(__nife__)
+#define ECONNREFUSED 61
+#endif
+
+#if !defined(__nife__)
+#define ECONNREFUSED 111
+#endif
+
+#if defined(__nife__)
+#define ELOOP 62
+#endif
+
+#if !defined(__nife__)
+#define ELOOP 40
+#endif
+
+#if defined(__nife__)
+#define ENAMETOOLONG 63
+#endif
+
+#if !defined(__nife__)
+#define ENAMETOOLONG 36
+#endif
+
+#if defined(__nife__)
+#define EHOSTDOWN 64
+#endif
+
+#if !defined(__nife__)
+#define EHOSTDOWN 112
+#endif
+
+#if defined(__nife__)
+#define EHOSTUNREACH 65
+#endif
+
+#if !defined(__nife__)
+#define EHOSTUNREACH 113
+#endif
+
+#if defined(__nife__)
+#define ENOTEMPTY 66
+#endif
+
+#if !defined(__nife__)
+#define ENOTEMPTY 39
+#endif
+
+#if defined(__nife__)
+#define EPROCLIM 67
+#endif
+
+#if defined(__nife__)
+#define EUSERS 68
+#endif
+
+#if !defined(__nife__)
+#define EUSERS 87
+#endif
+
+#if defined(__nife__)
+#define EDQUOT 69
+#endif
+
+#if !defined(__nife__)
 #define EDQUOT 122
+#endif
 
-#define ENOMEDIUM 123
+#if defined(__nife__)
+#define ESTALE 70
+#endif
 
-#define EMEDIUMTYPE 124
+#if !defined(__nife__)
+#define ESTALE 116
+#endif
 
+#if defined(__nife__)
+#define EREMOTE 71
+#endif
+
+#if !defined(__nife__)
+#define EREMOTE 66
+#endif
+
+#if defined(__nife__)
+#define EBADRPC 72
+#endif
+
+#if defined(__nife__)
+#define ERPCMISMATCH 73
+#endif
+
+#if defined(__nife__)
+#define EPROGUNAVAIL 74
+#endif
+
+#if defined(__nife__)
+#define EPROGMISMATCH 75
+#endif
+
+#if defined(__nife__)
+#define EPROCUNAVAIL 76
+#endif
+
+#if defined(__nife__)
+#define ENOLCK 77
+#endif
+
+#if !defined(__nife__)
+#define ENOLCK 37
+#endif
+
+#if defined(__nife__)
+#define ENOSYS 78
+#endif
+
+#if !defined(__nife__)
+#define ENOSYS 38
+#endif
+
+#if defined(__nife__)
+#define EFTYPE 79
+#endif
+
+#if defined(__nife__)
+#define EAUTH 80
+#endif
+
+#if defined(__nife__)
+#define ENEEDAUTH 81
+#endif
+
+#if defined(__nife__)
+#define EIDRM 82
+#endif
+
+#if !defined(__nife__)
+#define EIDRM 43
+#endif
+
+#if defined(__nife__)
+#define ENOMSG 83
+#endif
+
+#if !defined(__nife__)
+#define ENOMSG 42
+#endif
+
+#if defined(__nife__)
+#define EOVERFLOW 84
+#endif
+
+#if !defined(__nife__)
+#define EOVERFLOW 75
+#endif
+
+#if defined(__nife__)
+#define ECANCELED 85
+#endif
+
+#if !defined(__nife__)
 #define ECANCELED 125
+#endif
 
-#define ENOKEY 126
+#if defined(__nife__)
+#define EILSEQ 86
+#endif
 
-#define EKEYEXPIRED 127
+#if !defined(__nife__)
+#define EILSEQ 84
+#endif
 
-#define EKEYREVOKED 128
+#if defined(__nife__)
+#define ENOATTR 87
+#endif
 
-#define EKEYREJECTED 129
+#if defined(__nife__)
+#define EDOOFUS 88
+#endif
 
-#define EOWNERDEAD 130
+#if defined(__nife__)
+#define EBADMSG 89
+#endif
 
+#if !defined(__nife__)
+#define EBADMSG 74
+#endif
+
+#if defined(__nife__)
+#define EMULTIHOP 90
+#endif
+
+#if !defined(__nife__)
+#define EMULTIHOP 72
+#endif
+
+#if defined(__nife__)
+#define ENOLINK 91
+#endif
+
+#if !defined(__nife__)
+#define ENOLINK 67
+#endif
+
+#if defined(__nife__)
+#define EPROTO 92
+#endif
+
+#if !defined(__nife__)
+#define EPROTO 71
+#endif
+
+#if defined(__nife__)
+#define ENOTCAPABLE 93
+#endif
+
+#if defined(__nife__)
+#define ECAPMODE 94
+#endif
+
+#if defined(__nife__)
+#define ENOTRECOVERABLE 95
+#endif
+
+#if !defined(__nife__)
 #define ENOTRECOVERABLE 131
+#endif
+
+#if defined(__nife__)
+#define EOWNERDEAD 96
+#endif
+
+#if !defined(__nife__)
+#define EOWNERDEAD 130
+#endif
+
+#if defined(__nife__)
+#define EINTEGRITY 97
+#endif
+
+#if defined(__nife__)
+#define ELAST 97
+#endif
+
+#if !defined(__nife__)
+#define ECHRNG 44
+#endif
+
+#if !defined(__nife__)
+#define EL2NSYNC 45
+#endif
+
+#if !defined(__nife__)
+#define EL3HLT 46
+#endif
+
+#if !defined(__nife__)
+#define EL3RST 47
+#endif
+
+#if !defined(__nife__)
+#define ELNRNG 48
+#endif
+
+#if !defined(__nife__)
+#define EUNATCH 49
+#endif
+
+#if !defined(__nife__)
+#define ENOCSI 50
+#endif
+
+#if !defined(__nife__)
+#define EL2HLT 51
+#endif
+
+#if !defined(__nife__)
+#define EBADE 52
+#endif
+
+#if !defined(__nife__)
+#define EBADR 53
+#endif
+
+#if !defined(__nife__)
+#define EXFULL 54
+#endif
+
+#if !defined(__nife__)
+#define ENOANO 55
+#endif
+
+#if !defined(__nife__)
+#define EBADRQC 56
+#endif
+
+#if !defined(__nife__)
+#define EBADSLT 57
+#endif
+
+#if !defined(__nife__)
+#define EDEADLOCK 58
+#endif
+
+#if !defined(__nife__)
+#define EBFONT 59
+#endif
+
+#if !defined(__nife__)
+#define ENOSTR 60
+#endif
+
+#if !defined(__nife__)
+#define ENODATA 61
+#endif
+
+#if !defined(__nife__)
+#define ETIME 62
+#endif
+
+#if !defined(__nife__)
+#define ENOSR 63
+#endif
+
+#if !defined(__nife__)
+#define ENONET 64
+#endif
+
+#if !defined(__nife__)
+#define ENOPKG 65
+#endif
+
+#if !defined(__nife__)
+#define EADV 68
+#endif
+
+#if !defined(__nife__)
+#define ESRMNT 69
+#endif
+
+#if !defined(__nife__)
+#define ECOMM 70
+#endif
+
+#if !defined(__nife__)
+#define EDOTDOT 73
+#endif
+
+#if !defined(__nife__)
+#define ENOTUNIQ 76
+#endif
+
+#if !defined(__nife__)
+#define EBADFD 77
+#endif
+
+#if !defined(__nife__)
+#define EREMCHG 78
+#endif
+
+#if !defined(__nife__)
+#define ELIBACC 79
+#endif
+
+#if !defined(__nife__)
+#define ELIBBAD 80
+#endif
+
+#if !defined(__nife__)
+#define ELIBSCN 81
+#endif
+
+#if !defined(__nife__)
+#define ELIBMAX 82
+#endif
+
+#if !defined(__nife__)
+#define ELIBEXEC 83
+#endif
+
+#if !defined(__nife__)
+#define ERESTART 85
+#endif
+
+#if !defined(__nife__)
+#define ESTRPIPE 86
+#endif
+
+#if !defined(__nife__)
+#define EUCLEAN 117
+#endif
+
+#if !defined(__nife__)
+#define ENOTNAM 118
+#endif
+
+#if !defined(__nife__)
+#define ENAVAIL 119
+#endif
+
+#if !defined(__nife__)
+#define EISNAM 120
+#endif
+
+#if !defined(__nife__)
+#define EREMOTEIO 121
+#endif
+
+#if !defined(__nife__)
+#define ENOMEDIUM 123
+#endif
+
+#if !defined(__nife__)
+#define EMEDIUMTYPE 124
+#endif
+
+#if !defined(__nife__)
+#define ENOKEY 126
+#endif
+
+#if !defined(__nife__)
+#define EKEYEXPIRED 127
+#endif
+
+#if !defined(__nife__)
+#define EKEYREVOKED 128
+#endif
+
+#if !defined(__nife__)
+#define EKEYREJECTED 129
+#endif
 
 #ifdef __cplusplus
 extern "C" {

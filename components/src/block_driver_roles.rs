@@ -1747,7 +1747,7 @@ pub fn run_block_server(direct_memory_access_physical_address: u64) -> ! {
             // about somebody's data; see `file_system_contract::block::Operation::FLUSH`.
             block::Operation::FLUSH => {
                 if !can_flush {
-                    -95 // EOPNOTSUPP: this device has no flush, and pretending otherwise is the bug
+                    -45 // EOPNOTSUPP: this device has no flush, and pretending otherwise is the bug
                 } else if block_flush(direct_memory_access_physical_address) {
                     flushes += 1;
                     flushes
