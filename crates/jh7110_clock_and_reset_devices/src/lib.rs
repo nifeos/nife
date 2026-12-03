@@ -26,15 +26,15 @@
 struct ReadmeExample;
 
 use jh7110_clock_and_reset::{
-    ALWAYS_ON, CLOCK_ENABLE, Domain, ENTROPY_BRING_UP, GMAC0_ALWAYS_ON_BRING_UP,
+    ALWAYS_ON, CLOCK_ENABLE, ClockWord, Domain, ENTROPY_BRING_UP, GMAC0_ALWAYS_ON_BRING_UP,
     GMAC0_SYSTEM_BRING_UP, GMAC0_TRANSMIT_PARENT_REDUCED_MEDIA_INDEPENDENT_INTERFACE_RTX,
     InterIntegratedCircuitClockWords, MAXIMUM_SD_CARD_DIVIDER, POWER_MANAGEMENT_CHIP_BUS_BRING_UP,
     SD_IO_BRING_UP, SYSTEM, SYSTEM_CLOCK_ADVANCED_EXTENSIBLE_INTERFACE_CONFIGURATION_0,
     SYSTEM_CLOCK_ADVANCED_PERIPHERAL_BUS_FUNCTION, SYSTEM_CLOCK_BUS_ROOT,
     SYSTEM_CLOCK_SD_IO_SD_CARD,
     SYSTEM_CLOCK_SYSTEM_TOP_GROUP_ADVANCED_EXTENSIBLE_INTERFACE_ADVANCED_HIGH_PERFORMANCE_BUS,
-    SYSTEM_TOP_GROUP, Step, advanced_extensible_interface_configuration_0_hertz, clock_divider,
-    is_clock_enabled, is_deasserted, sd_card_divider_for, with_divider, with_parent,
+    SYSTEM_TOP_GROUP, Step, advanced_extensible_interface_configuration_0_hertz, is_deasserted,
+    sd_card_divider_for,
 };
 use jh7110_clock_and_reset_contract::{self as wire, Status, Summary};
 
@@ -78,10 +78,10 @@ pub const USED_WINDOW_BYTES: u64 = 0x1000;
 
 /// The byte past a domain's last clock or reset word.
 const fn domain_end(domain: &Domain) -> u64 {
-    let clocks = 4 * domain.clocks as u64;
-    let reset_words = 4 * domain.resets.div_ceil(32) as u64;
-    let assert_end = domain.reset_assert + reset_words;
-    let status_end = domain.reset_status + reset_words;
+    let clocks = 4 * domain.clocks() as u64;
+    let reset_words = 4 * domain.resets().div_ceil(32) as u64;
+    let assert_end = domain.reset_assert() as u64 + reset_words;
+    let status_end = domain.reset_status() as u64 + reset_words;
     let resets = if assert_end > status_end {
         assert_end
     } else {
@@ -313,24 +313,29 @@ impl Device {
             };
             match step {
                 Step::EnableClock(clock) => {
-                    let Some(offset) = domain.clock_offset(clock) else {
+                    let Some(offset) = domain.clock_offset(clock).map(u64::from) else {
                         counts.refused += 1;
                         continue;
                     };
                     let before = windows.read(window, offset);
-                    up_before &= is_clock_enabled(before);
+                    up_before &= ClockWord::from_bits(before).is_enabled();
                     windows.write(window, offset, before | CLOCK_ENABLE);
                     counts.clocks_in_plan += 1;
                     counts.clocks_running +=
-                        u8::from(is_clock_enabled(windows.read(window, offset)));
+                        u8::from(ClockWord::from_bits(windows.read(window, offset)).is_enabled());
                 }
                 Step::SelectParent { clock, parent } => {
-                    let Some(offset) = domain.clock_offset(clock) else {
+                    let Some(offset) = domain.clock_offset(clock).map(u64::from) else {
                         counts.refused += 1;
                         continue;
                     };
                     let before = windows.read(window, offset);
-                    windows.write(window, offset, with_parent(before, parent));
+                    // A parent too wide for the multiplexer field is refused, not cut to another.
+                    let Ok(word) = ClockWord::from_bits(before).with_parent(parent) else {
+                        counts.refused += 1;
+                        continue;
+                    };
+                    windows.write(window, offset, word.to_bits());
                 }
                 Step::DeassertReset(_) => {}
                 // A kind of step `Step` gains later, which this walk does not know how to store.
@@ -346,13 +351,15 @@ impl Device {
                 continue;
             };
             counts.resets_in_plan += 1;
-            up_before &= is_deasserted(windows.read(window, bit.status_offset), bit.mask);
+            let (assert_offset, status_offset) =
+                (u64::from(bit.assert_offset), u64::from(bit.status_offset));
+            up_before &= is_deasserted(windows.read(window, status_offset), bit.mask);
             // A read-modify-write: the word holds 31 other resets, and the server is the one
             // writer of every reset word it holds.
-            let assert = windows.read(window, bit.assert_offset);
-            windows.write(window, bit.assert_offset, assert & !bit.mask);
+            let assert = windows.read(window, assert_offset);
+            windows.write(window, assert_offset, assert & !bit.mask);
             let released = (0..poll_limit.max(1))
-                .any(|_| is_deasserted(windows.read(window, bit.status_offset), bit.mask));
+                .any(|_| is_deasserted(windows.read(window, status_offset), bit.mask));
             counts.resets_released += u8::from(released);
         }
         counts.already_up = up_before && counts.clocks_in_plan + counts.resets_in_plan > 0;
@@ -365,7 +372,7 @@ impl Device {
     pub fn read_clock(&self, windows: &mut impl Windows, index: u8) -> Option<u32> {
         let (window, clock) = self.clock(index)?;
         let offset = window.domain()?.clock_offset(clock)?;
-        Some(windows.read(window, offset))
+        Some(windows.read(window, u64::from(offset)))
     }
 
     /// **Whether the `index`th reset is released**, read from its own status bit alone, or `None`
@@ -377,7 +384,7 @@ impl Device {
         let (window, reset) = self.reset(index)?;
         let bit = window.domain()?.reset_bit(reset)?;
         Some(is_deasserted(
-            windows.read(window, bit.status_offset),
+            windows.read(window, u64::from(bit.status_offset)),
             bit.mask,
         ))
     }
@@ -430,12 +437,15 @@ impl Device {
         }
         let offset = SYSTEM
             .clock_offset(clock)
+            .map(u64::from)
             .ok_or(RateRefusal::NoRatedClock)?;
         let before = windows.read(WindowName::System, offset);
-        let gated = with_divider(
-            before & !CLOCK_ENABLE,
-            sd_card_divider_for(parent_hertz, most_hertz),
-        );
+        // The divider is at most `MAXIMUM_SD_CARD_DIVIDER`, well inside the 24-bit field, so the
+        // refusal is never taken; it maps to the nearest wire answer rather than a panic.
+        let gated = ClockWord::from_bits(before & !CLOCK_ENABLE)
+            .with_divider(sd_card_divider_for(parent_hertz, most_hertz))
+            .map_err(|_| RateRefusal::NoRateAtOrBelow)?
+            .to_bits();
         windows.write(WindowName::System, offset, gated);
         windows.write(WindowName::System, offset, gated | (before & CLOCK_ENABLE));
         let after = windows.read(WindowName::System, offset);
@@ -443,7 +453,7 @@ impl Device {
             before,
             after,
             parent_hertz,
-            hertz: parent_hertz / u64::from(clock_divider(after).max(1)),
+            hertz: parent_hertz / u64::from(ClockWord::from_bits(after).divider().max(1)),
         })
     }
 }

@@ -112,6 +112,25 @@ pub const fn unpack_failure(word: u64) -> (u8, u32) {
     ((word >> 32) as u8, word as u32)
 }
 
+/// The `AXP15060` power controller's register that OpenSBI's reset and shutdown both go through,
+/// `0x32`, as read from a VisionFive 2 board; the same register is in the OpenSBI source for the
+/// board (`platform/generic/starfive/jh7110.c`, BSD-2-Clause). The route writes
+/// [`POWER_MANAGEMENT_CHIP_RESET_BIT`] alone, read-modify-write, so the register's other bits keep
+/// whatever the controller already holds.
+///
+/// Name: provisional. Moved here from `jh7110_clock_and_reset`, which no longer holds it, since
+/// the route's [`Target`] is its one reader; considered: keeping the crate's spelling, and
+/// `AXP15060_RESET_REGISTER` after the part.
+#[doc(alias = "pmic")]
+pub const POWER_MANAGEMENT_CHIP_RESET_REGISTER: u8 = 0x32;
+
+/// The reset bit of [`POWER_MANAGEMENT_CHIP_RESET_REGISTER`]: bit 6 (bit 7 powers off).
+///
+/// Name: provisional. Moved with [`POWER_MANAGEMENT_CHIP_RESET_REGISTER`]; considered: keeping
+/// the crate's spelling.
+#[doc(alias = "pmic")]
+pub const POWER_MANAGEMENT_CHIP_RESET_BIT: u8 = 6;
+
 /// **What the route writes, and to whom**: the power controller's 7-bit number on the bus, its
 /// reset register and the reset bit in it. Spawn word 0.
 ///
@@ -231,8 +250,8 @@ mod tests {
     fn the_target_round_trips_and_a_stray_bit_is_refused() {
         let t = Target {
             chip: 0x36,
-            register: 0x32,
-            bit: 6,
+            register: POWER_MANAGEMENT_CHIP_RESET_REGISTER,
+            bit: POWER_MANAGEMENT_CHIP_RESET_BIT,
         };
         assert_eq!(t.pack(), 0x06_32_36);
         assert_eq!(Target::unpack(t.pack()), Some(t));
