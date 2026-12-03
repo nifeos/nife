@@ -2,6 +2,8 @@
 
 use std::process::Command;
 
+mod refused_component;
+
 use crate::archive::{
     has_initial_ramdisk_riscv64, has_initial_ramdisk_x86, initial_ramdisk_path,
     riscv64_initial_ramdisk_path, x86_initial_ramdisk_path,
@@ -18,7 +20,10 @@ use crate::{RISCV64_TARGET, RUNNER, TARGET, X86_TARGET, profile_dir, user};
 /// self_test_injection`, which fails one check in each half, and requires red naming both: a gate
 /// only seen green is untested.
 ///
-/// It attaches the archive but no disk: nothing here types, so `<` and `>` are `swish-check`'s. The
+/// Each architecture then boots again with one component of the archive unvouched
+/// ([`refused_component`]), and must say so and still reach the prompt.
+///
+/// The ladder boot attaches the archive but no disk: nothing here types, so `<` and `>` are `swish-check`'s. The
 /// archive costs about six seconds; `x86_64` boots PVH `-kernel`, not the UEFI image `swish-check`
 /// pays minutes for under OVMF, since the prompt reaches COM1 either way. See nifeos/record:notes/boot-ladder.md.
 ///
@@ -147,12 +152,9 @@ fn boot_check_leg(
     }
 
     let archive = archive();
-    let Some(mut child) = start_boot_check_leg(
-        arch,
-        runner,
-        &kernel_path(target),
-        std::path::Path::new(&archive),
-    ) else {
+    let archive = std::path::Path::new(&archive);
+    let kernel = kernel_path(target);
+    let Some(mut child) = start_boot_check_leg(arch, runner, &kernel, archive, &[]) else {
         return false;
     };
 
@@ -176,7 +178,9 @@ fn boot_check_leg(
         eprintln!("boot-check ({arch}): {line}");
     }
 
+    // After an ordinary boot that passed, since each refused one is compared with nothing else.
     boot_check_verdict(&session, arch, inject, &log_path)
+        && (inject || refused_component::legs(arch, runner, &kernel, archive))
 }
 
 /// **Boot a kernel and its archive, watch the console to the prompt, and say whether it got
@@ -196,7 +200,7 @@ pub(crate) fn boot_image(
     eprintln!(
         "--- base-image ({arch}): boot the composed image and climb the ladder to the prompt ---"
     );
-    let Some(mut child) = start_boot_check_leg(arch, runner, kernel, archive) else {
+    let Some(mut child) = start_boot_check_leg(arch, runner, kernel, archive, &[]) else {
         return false;
     };
     let policy = boot_check_policy();
@@ -241,13 +245,14 @@ fn watch_boot(
     }
 }
 
-/// **Start an emulator** on `kernel` and `archive`, its console piped. `None` after saying why it
-/// did not start.
+/// **Start an emulator** on `kernel` and `archive` with `disks` (the runner's variable for each and
+/// its image), its console piped. `None` after saying why it did not start.
 fn start_boot_check_leg(
     arch: &str,
     runner: &str,
     kernel: &std::path::Path,
     archive: &std::path::Path,
+    disks: &[(&str, std::path::PathBuf)],
 ) -> Option<std::process::Child> {
     // The runner directly rather than through `cargo run`, so the process this owns is the
     // emulator (or, on x86, its wrapper; see the kill below). A `cargo run` in between would leave
@@ -255,13 +260,15 @@ fn start_boot_check_leg(
     // exists about.
     let mut cmd = Command::new(runner);
     cmd.arg(kernel);
-    // Only the archive: this gate types nothing, so no disk. `host::cargo` exports `NIFE_DISK` and
+    // The archive, and only the disks the caller names. `host::cargo` exports `NIFE_DISK` and
     // `NIFE_NET` into this process for every cargo call, and the aarch64 and `x86_64` runners treat
     // a `NIFE_DISK` naming a missing file as fatal, so the child's environment is set here rather
     // than inherited; an exported `NIFE_DISK` in a shell cannot change what this boots either.
     cmd.env("NIFE_INITIAL_RAMDISK", archive);
     cmd.env_remove("NIFE_DISK");
     cmd.env_remove("NIFE_NET");
+    cmd.env_remove("NIFE_NVME");
+    cmd.envs(disks.iter().map(|(name, image)| (name, image)));
     cmd.stdout(std::process::Stdio::piped());
     // The guest's own stderr is not interesting and QEMU's is, so it is left attached: a runner
     // that cannot find its emulator should say so on this terminal rather than into a pipe nobody
