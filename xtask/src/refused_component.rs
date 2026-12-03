@@ -1,5 +1,5 @@
 //! **A component the measurement table does not vouch for costs its own service and no more**:
-//! [`boot_check`](super::boot_check)'s refused legs. Each boots an archive in which one component
+//! [`boot_check`](fn@crate::boot_check)'s refused legs. Each boots an archive in which one component
 //! differs by a byte from the one measured, or which lacks it, and requires the line that says so and the prompt.
 //!
 //! # BUGS
@@ -14,7 +14,7 @@
 
 use std::path::{Path, PathBuf};
 
-use super::{boot_check_policy, start_boot_check_leg, watch_boot};
+use crate::boot_check::{boot_check_policy, start_boot_check_leg, watch_boot};
 use crate::disk::nifefs_disk;
 use crate::host::workspace_root;
 
@@ -67,7 +67,7 @@ const REFUSALS: [Refusal; 4] = [
 ];
 
 /// Boot `arch` once per refusal it can reach, on the kernel and archive its ordinary leg booted.
-pub(super) fn legs(arch: &str, runner: &str, kernel: &Path, archive: &Path) -> bool {
+pub(crate) fn legs(arch: &str, runner: &str, kernel: &Path, archive: &Path) -> bool {
     let mut ok = true;
     for refusal in REFUSALS.iter().filter(|r| r.architectures.contains(&arch)) {
         if let Err(why) = leg(refusal, arch, runner, kernel, archive) {

@@ -161,14 +161,8 @@ pub fn boot(
     let (kept, window) = give_away_budget(&w, shell.tcb, login.run_unvouched);
     print_self_test(&window, &self_test);
     tree.refusals.announce(&window);
-    announce_outcomes(
-        window,
-        &w,
-        &spawnable,
-        p.fs_scoped,
-        &devices.entropy,
-        &login,
-    );
+    announce_outcomes(&window, &w, &spawnable, p.fs_scoped, &devices.entropy);
+    announce_login(window, &login);
 
     start_undertaker(kept.own_ut, &reaper_elf, chan);
 
@@ -203,17 +197,15 @@ pub fn boot(
 }
 
 /// Say what the boot decided, before the prompt: the measurement, how directory grants are
-/// delivered, the entropy and login outcomes carried forward as data, and the seed-instruction fact. Then give up the shell's
-/// output page they were staged through. The network's lines come with its lease, from the spawn
-/// loop ([`announce_lease`]).
+/// delivered, the entropy outcome carried forward as data, and the seed-instruction fact. The
+/// network's lines come with its lease, from the spawn loop ([`announce_lease`]).
 #[inline(never)]
 fn announce_outcomes(
-    window: OutputWindow,
+    window: &OutputWindow,
     w: &Wiring,
     spawnable: &Spawnable,
     fs_scoped: bool,
     entropy: &Entropy,
-    login: &Login,
 ) {
     let refused = &spawnable.refused[..spawnable.refused_n];
     // What the measurement decided. `script/swish-check` reads this sentence, so a boot that
@@ -269,6 +261,11 @@ fn announce_outcomes(
             None => &b"progenitor: the boot information page names no seed instruction\n"[..],
         },
     );
+}
+
+/// Say the login outcome, the last announcement, and give up the page they were staged through.
+#[inline(never)]
+fn announce_login(window: OutputWindow, login: &Login) {
     if login.ready {
         announce_login_credentials(&window, &login.password);
     }

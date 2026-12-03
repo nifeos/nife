@@ -2,8 +2,6 @@
 
 use std::process::Command;
 
-mod refused_component;
-
 use crate::archive::{
     has_initial_ramdisk_riscv64, has_initial_ramdisk_x86, initial_ramdisk_path,
     riscv64_initial_ramdisk_path, x86_initial_ramdisk_path,
@@ -21,7 +19,7 @@ use crate::{RISCV64_TARGET, RUNNER, TARGET, X86_TARGET, profile_dir, user};
 /// only seen green is untested.
 ///
 /// Each architecture then boots again with one component of the archive unvouched
-/// ([`refused_component`]), and must say so and still reach the prompt.
+/// ([`crate::refused_component`]), and must say so and still reach the prompt.
 ///
 /// The ladder boot attaches the archive but no disk: nothing here types, so `<` and `>` are `swish-check`'s. The
 /// archive costs about six seconds; `x86_64` boots PVH `-kernel`, not the UEFI image `swish-check`
@@ -181,7 +179,7 @@ fn boot_check_leg(
 
     // After an ordinary boot that passed, since each refused one is compared with nothing else.
     boot_check_verdict(&session, arch, inject, &log_path)
-        && (inject || refused_component::legs(arch, runner, &kernel, archive))
+        && (inject || crate::refused_component::legs(arch, runner, &kernel, archive))
 }
 
 /// **Boot a kernel and its archive, watch the console to the prompt, and say whether it got
@@ -215,7 +213,7 @@ pub(crate) fn boot_image(
 
 /// Read a boot's console to the policy's rung, then end the emulator. `None` after saying which
 /// half failed; the log path is in the message, because the log is the diagnosis either way.
-fn watch_boot(
+pub(crate) fn watch_boot(
     arch: &str,
     child: &mut std::process::Child,
     policy: &serial_console::watch::Policy,
@@ -248,7 +246,7 @@ fn watch_boot(
 
 /// **Start an emulator** on `kernel` and `archive` with `disks` (the runner's variable for each and
 /// its image), its console piped. `None` after saying why it did not start.
-fn start_boot_check_leg(
+pub(crate) fn start_boot_check_leg(
     arch: &str,
     runner: &str,
     kernel: &std::path::Path,
@@ -289,7 +287,7 @@ fn kernel_path(target: &str) -> std::path::PathBuf {
 }
 
 /// **What the leg waits for and how long**, in `serial_console`'s terms.
-fn boot_check_policy() -> serial_console::watch::Policy {
+pub(crate) fn boot_check_policy() -> serial_console::watch::Policy {
     use serial_console::progress::Stage;
 
     serial_console::watch::Policy {
