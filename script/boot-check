@@ -21,6 +21,9 @@
 #   - the boot handed over and `swish` came up, which is the ladder's top rung and the stated
 #     terminal state of a default boot
 #
+#   - the same kernel, booted with one component of its archive unvouched, says which service that
+#     cost it and still reaches the prompt (once per component the progenitor carries on without)
+#
 # It reads those with `crates/serial_console`, the same recogniser `cargo xtask board-console`
 # points at a real board over a serial cable. One reader, so a gate cannot pass something a bench
 # run would call broken.
@@ -29,7 +32,7 @@
 # failure, and requires the run to come back RED. **A gate that has only ever been seen green is a
 # gate nobody has tested**; this is milestone 268's proof condition, and it is cheap enough to keep.
 #
-# The archive, and no disk. A prompt cannot be reached without the archive: the kernel hands the
+# The archive, and no disk, for the ladder itself. A prompt cannot be reached without the archive: the kernel hands the
 # machine to the progenitor, which loads the console, the line discipline, the input driver and
 # `swish` out of it by name. Nothing here types, so nothing here needs a filesystem.
 #
