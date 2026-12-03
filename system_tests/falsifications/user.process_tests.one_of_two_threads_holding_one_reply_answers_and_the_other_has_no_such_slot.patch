@@ -8,11 +8,15 @@ and the capability is deleted after it ends, so a second thread of the process r
 
 Expected to fail: `the members' answers returned`.
 
+The patch yields a thousand times between the read and the hold. The defect is in the order of the
+two, and the yields only widen the window between them: without them a host whose CPUs are all busy
+can run both members one after the other in every round, and the defect goes unseen.
+
 diff --git a/kernel/src/sched/rendezvous.rs b/kernel/src/sched/rendezvous.rs
-index 8654d4b3d5..7ed95acd89 100644
+index 8654d4b3d5..526b6bb708 100644
 --- a/kernel/src/sched/rendezvous.rs
 +++ b/kernel/src/sched/rendezvous.rs
-@@ -854,17 +854,18 @@ fn accept_answer(wait_on: Option<Wait>, call: &mut CallId, presented: CallId) ->
+@@ -854,17 +854,21 @@ fn accept_answer(wait_on: Option<Wait>, call: &mut CallId, presented: CallId) ->
  // In the pinned hot section: milestone 796 (pin the hot trap path's placement).
  #[cfg_attr(target_os = "none", unsafe(link_section = ".text.hot.sched.ipc_reply"))]
  pub fn ipc_reply(slot: u64, msg: [u64; 2]) -> Result<(), moho_abi::Error> {
@@ -27,6 +31,9 @@ index 8654d4b3d5..7ed95acd89 100644
          debug_assert!(false, "the slot was not seen to hold a Reply");
          return Err(moho_abi::Error::WrongObject);
      };
++    for _ in 0..1000 {
++        crate::sched::yield_now();
++    }
 +    let mut guard = IPC_TABLES.lock();
 +    let sched = guard.as_mut().expect("no scheduler");
      deliver_answer(sched, caller, call, msg);
