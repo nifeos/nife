@@ -451,7 +451,7 @@ version = "0.1.0"
 dependencies = [
  "byte_glob",
  "grant_contract",
- "program_argument_contract",
+ "moho_abi",
 ]
 
 [[package]]
@@ -547,7 +547,6 @@ dependencies = [
  "package_archive",
  "package_index",
  "pinned_tls_client",
- "program_argument_contract",
  "program_table",
  "socket_fixture",
  "static_elf",

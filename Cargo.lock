@@ -247,7 +247,6 @@ dependencies = [
  "pgrep",
  "pmap",
  "process_builder",
- "program_argument_contract",
  "program_table",
  "ps",
  "screen_console",
@@ -585,7 +584,6 @@ dependencies = [
  "nifefs",
  "primitive_benchmark_contract",
  "process_builder",
- "program_argument_contract",
  "program_table",
  "soak_page",
  "socket_contract",
@@ -662,7 +660,7 @@ version = "0.1.0"
 dependencies = [
  "byte_glob",
  "grant_contract",
- "program_argument_contract",
+ "moho_abi",
 ]
 
 [[package]]
@@ -1271,8 +1269,8 @@ dependencies = [
  "file_system_fixture",
  "grant_contract",
  "grant_plan",
+ "moho_abi",
  "primitive_benchmark_contract",
- "program_argument_contract",
 ]
 
 [[package]]

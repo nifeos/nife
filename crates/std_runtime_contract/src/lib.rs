@@ -69,7 +69,7 @@ pub const ENTROPY_SLOT: u64 = 6;
 pub const CONFIG_SLOT: u64 = 7;
 /// A `READ` page frame capability naming the argument page, mapped read-only at [`ARGS_PAGE`]
 /// (milestone 205 (how a foreign program is told what to do), DECISIONS §170 (how a foreign program is told what to do); the layout is
-/// `program_argument_contract`'s). Plain bytes that carry no authority. Provisional, with the layout: where
+/// `moho_abi::program_argument`'s). Plain bytes that carry no authority. Provisional, with the layout: where
 /// the page sits is one of the things the ruling on that layout fixes.
 pub const ARGS_SLOT: u64 = 8;
 
@@ -146,7 +146,7 @@ pub const FS_PAGE: u64 = 0x1100_0000;
 pub const CLOCK_PAGE: u64 = 0x1200_0000;
 /// Where the loader maps the inert-configuration page, read-only (`moho_abi::environment`'s layout).
 pub const CONFIG_PAGE: u64 = 0x1300_0000;
-/// Where the loader maps the argument page, read-only (`program_argument_contract`'s layout). One page
+/// Where the loader maps the argument page, read-only (`moho_abi::program_argument`'s layout). One page
 /// above the configuration page, following its pattern. Provisional, like [`ARGS_SLOT`].
 pub const ARGS_PAGE: u64 = 0x1400_0000;
 

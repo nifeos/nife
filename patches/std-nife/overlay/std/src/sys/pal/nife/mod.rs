@@ -37,13 +37,6 @@ pub(crate) mod fsproto;
 #[allow(dead_code)]
 #[unstable(feature = "nife_platform", issue = "none")]
 pub(crate) mod entropyproto;
-// The argument page (milestone 205 (how a foreign program is told what to do), DECISIONS §170):
-// the byte argv's layout, generated verbatim from `src/lib.rs` of the pinned `partsfoundry/program_argument_contract` by the same
-// xtask step. `sys/args` is a *reader*; `PageBuilder` belongs to whoever assembles a page (the
-// shell), hence the allow.
-#[allow(dead_code)]
-#[unstable(feature = "nife_platform", issue = "none")]
-pub(crate) mod argproto;
 // The name resolver's client wire (milestone 384 (in a capability system the resolver is a grant)),
 // generated verbatim from `crates/domain_name_resolution_contract/src/wire.rs` by the same xtask step.
 // `sys/net`'s `lookup_host` is a client of it; the grant words belong to the spawner, hence the allow.

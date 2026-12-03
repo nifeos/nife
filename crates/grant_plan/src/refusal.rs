@@ -237,7 +237,7 @@ pub enum Error {
     ///
     /// Name: provisional.
     PatternInArguments,
-    /// **The words do not fit on one argument page** (`program_argument_contract::MAXIMUM_RECORDS_BYTES`, 4,080 bytes
+    /// **The words do not fit on one argument page** (`moho_abi::program_argument::MAXIMUM_RECORDS_BYTES`, 4,080 bytes
     /// with a four-byte length per word). Refused whole rather than truncated, for
     /// [`Error::TooManyNames`]'s reason.
     ///

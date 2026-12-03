@@ -58,8 +58,8 @@ interfaces_note::carry_interfaces!(&[
         version: grant_contract::VERSION
     },
     interfaces_note::DeclaredInterface {
-        id: program_argument_contract::INTERFACE_ID,
-        version: program_argument_contract::VERSION
+        id: moho_abi::program_argument::INTERFACE_ID,
+        version: moho_abi::program_argument::VERSION
     },
     interfaces_note::DeclaredInterface {
         id: interfaces_note::INTERFACE_ID,
