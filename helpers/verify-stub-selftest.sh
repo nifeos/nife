@@ -26,14 +26,15 @@ root="$(cd "$(dirname "$0")/.." && pwd)"
 cd "$root"
 tmp="$(mktemp -d "${TMPDIR:-/tmp}/nife-verify-stub-selftest.XXXXXX")"
 holder=""
+pid=""
 cleanup() {
 	# Every process that can write under $tmp must be gone before rm -rf, or it recreates entries
 	# mid-removal ("Directory not empty") or after it (a leaked scratch tree). The holder is waited
-	# here; bounded reaps the runs it starts.
-	if [ -n "$holder" ]; then
-		kill "$holder" 2>/dev/null || true
-		wait "$holder" 2>/dev/null || true
-	fi
+	# here, and so is a run a signal left bounded waiting on; bounded reaps the others.
+	for left in $pid $holder; do
+		kill "$left" 2>/dev/null || true
+		wait "$left" 2>/dev/null || true
+	done
 	rm -rf "$tmp"
 }
 trap cleanup EXIT
