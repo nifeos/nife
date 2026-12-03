@@ -324,9 +324,10 @@ pub(super) fn depart(
 }
 
 /// **`tid` leaves its process**, because it is being removed from the thread table (reaped, or
-/// swept with its region) or detached from a process whose region is going. The last member out ends the process; the returned name is its space,
-/// for the caller to take out of the registry once `IPC_TABLES` is released, when the process has
-/// ended with nobody left. Idempotent: a thread leaves once.
+/// swept with its region) or detached from a process whose region is going. The last member out
+/// ends the process; the returned name is its space, for the caller to take out of the registry
+/// once `IPC_TABLES` is released, when the process has ended with nobody left. Idempotent: a thread
+/// leaves once.
 ///
 /// A thread that has left names its own table again, which its join emptied. The process no longer
 /// counts it, so a region being destroyed may free the process's page while the thread is still in
