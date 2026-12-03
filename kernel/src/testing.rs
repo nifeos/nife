@@ -261,13 +261,14 @@ pub fn capture_console(f: impl FnOnce(), check: impl FnOnce(&str)) {
     check(text);
 }
 
-/// How many tests this run has skipped, for the final line. Read once, at the end; never
+/// Which tests this run has skipped, counted for the final line. Read once, at the end; never
 /// compared against anything today, which is milestone 145's own open question (a run that
 /// skips more over time is a fact worth someone eventually gating on, not silently absorbing).
 static SKIPPED: SkipTally = SkipTally::new();
 
-/// The tests of one image that skipped, by index in the runner's slice. Name provisional, minted
-/// 2026-12-03 (UTC) by lane/skip-counted-once-per-test.
+/// The tests of one image that skipped, by index in the runner's slice.
+///
+/// Name: provisional, minted 2026-12-03 (UTC) by lane/skip-counted-once-per-test.
 struct SkipTally([AtomicBool; TIME_RECORD_CAPACITY]);
 
 impl SkipTally {
