@@ -38,7 +38,7 @@ const SERIAL_GRACE_SECONDS: u64 = 120;
 /// a fresh image would hide what the guest wrote.
 ///
 /// Name: provisional, minted 2026-12-03 (UTC) by lane/screen-boot-prerequisites.
-pub(crate) fn build_and_screen_boot(arch: &str) -> bool {
+pub(crate) fn lone_screen_boot_passes(arch: &str) -> bool {
     let target = match arch {
         "aarch64" => TARGET,
         "riscv64" => RISCV64_TARGET,
