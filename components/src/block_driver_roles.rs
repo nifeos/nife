@@ -1858,8 +1858,8 @@ fn submit_block_server_transfer(
         sector,
         Some((BLOCK_SERVER_DATA_OFFSET_BYTES, data_bytes as u32)),
     )
-    // A mediated grant has the kernel validate every descriptor before ringing; a direct one has
-    // the IOMMU. A refusal here is a block-server bug, so fault rather than limp on.
+    // A mediated grant has the kernel validate every descriptor before ringing; on a direct one the
+    // IOMMU confines the device. A refusal is a block-server bug, so fault rather than limp on.
     .expect("the kernel refused a block-server transfer, a server bug")
 }
 
