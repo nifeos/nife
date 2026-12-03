@@ -178,6 +178,19 @@ fn the_disk_surveyor_reads_a_table_gptfdisk_wrote() {
     let [ready, ..] = crate::sched::ipc_receive(w.ready);
     assert_eq!(ready, file_system_contract::READY);
 
+    // The default (milestone 1202 (direct transports for the other four virtio drivers)): a PCI
+    // disk the runner's IOMMU confines is served on a direct grant. `None` where the disk is
+    // virtio-mmio, which has no direct grant.
+    let direct = fs_service::pci_block_server_was_granted_direct();
+    assert!(
+        direct != Some(false) || !crate::iommu::is_active(),
+        "the runner's IOMMU confines the GPT disk, yet its block server was granted mediated",
+    );
+    assert!(
+        !X86_FIXTURES_REQUIRED || direct.is_some(),
+        "every x86_64 disk is a PCI function, yet no block server was started on one",
+    );
+
     roster_message_names_every_disk(&w);
 
     // Message two: the table, which is the authority that does.

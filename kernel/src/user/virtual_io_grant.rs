@@ -43,10 +43,11 @@ const HAND_OFF_VIRTUAL_ADDRESS: u64 = moho_abi::layout::PAIR_PAGES
     .page(0x0000_0000_0300_0000)
     .start();
 
-/// The most DMA pages a direct grant carries, so the mappings fit a fixed array.
+/// The most DMA pages a direct grant carries, so the mappings fit a fixed array: the block server's
+/// rings page and its transfer pages.
 ///
 /// Name: provisional, minted 2026-11-11 (UTC) by lane/1062-virtio-direct-starter.
-pub(crate) const MAXIMUM_DATA_PLANE_PAGES: usize = 16;
+pub(crate) const MAXIMUM_DATA_PLANE_PAGES: usize = 1 + file_system_contract::block::TRANSFER_BLOCKS;
 
 /// `VIRTIO_F_ACCESS_PLATFORM`, feature bit 33: bit 1 of the device's second feature word.
 const ACCESS_PLATFORM_HIGH: u32 = 1 << 1;
@@ -57,8 +58,9 @@ const DEVICE_FEATURE: u64 = 0x04;
 const DEVICE_STATUS: u64 = 0x14;
 /// How many times [`reset`] reads the status byte waiting for the reset to land.
 const RESET_POLLS: u32 = 100_000;
-/// How many functions [`carve`] remembers a region for: more than any runner attaches.
-const MAXIMUM_CARVED_FUNCTIONS: usize = 8;
+/// How many functions [`carve`] remembers a region for: more than any runner attaches. [`choose`]
+/// grants the function past it mediated.
+const MAXIMUM_CARVED_FUNCTIONS: usize = 16;
 
 /// **One function's carve-out**, kept for the boot: its requester id, its DMA region and the
 /// region's page count, the frame that holds its device handoff record, and whether the function's
@@ -93,6 +95,11 @@ pub(crate) enum Mediated {
     /// No register window could be drawn, most often because a structure shares a page with the
     /// MSI-X table.
     Window(WindowRefusal),
+    /// [`CARVED`] remembers as many functions as it can, and not this one, so a second direct
+    /// grant of it could not find the region the first one confined it to.
+    ///
+    /// Name: provisional, minted 2026-12-03 (UTC) by milestone/1202-block-server-direct.
+    NoRecordSlot,
 }
 
 /// **The default, as a function of its three conditions.** Direct only when all three hold; the
@@ -125,6 +132,9 @@ pub(crate) fn choose(d: &PciVirtualIoDevice) -> Result<RegisterWindow, Mediated>
         core::ptr::write_volatile((common + DEVICE_FEATURE_SELECT) as *mut u32, 1);
         core::ptr::read_volatile((common + DEVICE_FEATURE) as *const u32)
     };
+    if !has_record_slot(&*CARVED.lock(), d.rid) {
+        return Err(Mediated::NoRecordSlot);
+    }
     decide(
         confining,
         high & ACCESS_PLATFORM_HIGH != 0,
@@ -148,6 +158,10 @@ pub(crate) struct Direct {
     pub windows: [startup_page_contract::Window; 3],
     /// The spawn words, [`HandOff::pack`]'s, the DMA region's physical base among them.
     pub words: [u64; 3],
+    /// The DMA region's physical base, for a starter that shares part of the region.
+    ///
+    /// Name: provisional, minted 2026-12-03 (UTC) by milestone/1202-block-server-direct.
+    pub region: u64,
 }
 
 impl Direct {
@@ -279,6 +293,7 @@ fn carve_region(
             },
         ],
         words: handoff.pack(),
+        region: dma,
     };
     Some((direct, dma))
 }
@@ -354,6 +369,11 @@ fn confine_to(rid: u32, dma: u64, pages: usize) -> Result<(), crate::iommu::Atta
             writable: true,
         }],
     )
+}
+
+/// Whether `table` already remembers `rid` or has room to.
+fn has_record_slot(table: &[Option<Carved>], rid: u32) -> bool {
+    table.iter().any(|e| e.is_none_or(|e| e.rid == rid))
 }
 
 /// Enter `c` in [`CARVED`], in place of its function's last entry.
@@ -443,6 +463,24 @@ mod tests {
             decide(true, true, Err(refusal)).err(),
             Some(Mediated::Window(refusal))
         );
+    }
+
+    /// **A full table keeps the functions it remembers and refuses any other**, which the starter
+    /// then grants mediated.
+    #[test_case]
+    fn a_full_table_has_a_slot_only_for_a_function_it_remembers() {
+        let carved = |rid| {
+            Some(Carved {
+                rid,
+                dma: 0,
+                pages: 1,
+                record: 0,
+                confined: true,
+            })
+        };
+        assert!(has_record_slot(&[carved(1), None], 2));
+        assert!(has_record_slot(&[carved(1), carved(2)], 2));
+        assert!(!has_record_slot(&[carved(1), carved(2)], 3));
     }
 
     /// **The carve-out maps the window and the region and nothing else**, on the machine's PCI
