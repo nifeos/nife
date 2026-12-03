@@ -182,9 +182,10 @@ pub(super) fn delete_port_range_capabilities_impl(base: u16, count: u16, keeper:
     }
 }
 
-/// Remove the capability in `slot` from the current thread's table. A `Reply` is not
-/// consumed here but in [`ipc_reply`], with its answer. On `x86_64`, deleting the `PortRange` behind the thread's cached grant also drops the grant and resets this core's TSS
-/// bitmap. Returns the table's error for an empty slot. See nifeos/record:notes/capability-lifecycle.md.
+/// Remove the capability in `slot` from the current thread's table. A `Reply` is consumed in
+/// [`ipc_reply`] instead, with its answer. On `x86_64`, deleting the `PortRange` behind the
+/// thread's cached grant also drops the grant and resets this core's TSS bitmap. Returns the
+/// table's error for an empty slot. See nifeos/record:notes/capability-lifecycle.md.
 ///
 /// Takes the thread's own table lock; on `x86_64` a deleted `PortRange` then takes
 /// `IPC_TABLES`.

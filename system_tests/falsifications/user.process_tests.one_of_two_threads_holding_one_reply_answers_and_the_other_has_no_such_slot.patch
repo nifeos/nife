@@ -1,0 +1,27 @@
+diff --git a/kernel/src/sched/rendezvous.rs b/kernel/src/sched/rendezvous.rs
+index 8654d4b3d5..7ed95acd89 100644
+--- a/kernel/src/sched/rendezvous.rs
++++ b/kernel/src/sched/rendezvous.rs
+@@ -854,17 +854,18 @@ fn accept_answer(wait_on: Option<Wait>, call: &mut CallId, presented: CallId) ->
+ // In the pinned hot section: milestone 796 (pin the hot trap path's placement).
+ #[cfg_attr(target_os = "none", unsafe(link_section = ".text.hot.sched.ipc_reply"))]
+ pub fn ipc_reply(slot: u64, msg: [u64; 2]) -> Result<(), moho_abi::Error> {
+-    let mut guard = IPC_TABLES.lock();
+-    let sched = guard.as_mut().expect("no scheduler");
+-    // The table's lock is released at the end of this statement.
+     let taken = current_capabilities()
+-        .and_then(|mut table| table.remove(capability_table::Key::from_bits(slot)).ok())
++        .and_then(|table| table.get(capability_table::Key::from_bits(slot)).ok())
+         .ok_or(moho_abi::Error::NoSuchSlot)?;
+     let crate::capability_object::Object::Reply(caller, call) = *taken.object() else {
+         debug_assert!(false, "the slot was not seen to hold a Reply");
+         return Err(moho_abi::Error::WrongObject);
+     };
++    let mut guard = IPC_TABLES.lock();
++    let sched = guard.as_mut().expect("no scheduler");
+     deliver_answer(sched, caller, call, msg);
++    drop(guard);
++    let _ = delete_current_capability(slot);
+     Ok(())
+ }
+ 
