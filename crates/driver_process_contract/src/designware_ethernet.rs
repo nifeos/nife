@@ -695,6 +695,8 @@ impl Handoff {
 #[cfg(test)]
 mod tests {
 
+    use memory_address_kinds::VirtualDeviceAddress;
+
     use super::*;
 
     /// An account with the fields `fill` sets. `Account` is `#[non_exhaustive]`, so only its
@@ -891,9 +893,9 @@ mod tests {
     }
 
     /// The driver's refusals this crate can build map to their own, not to the one for a refusal
-    /// it does not know. The variants with fields are the driver crate's alone to build.
+    /// it does not know.
     #[test]
-    fn the_drivers_refusals_keep_their_own_meaning() {
+    fn the_drivers_plain_refusals_keep_their_own_meaning() {
         for (error, refusal) in [
             (
                 bring_up::Error::NoStationAddress,
@@ -910,6 +912,134 @@ mod tests {
         ] {
             assert_eq!(BringUpRefusal::from(error), refusal);
         }
+    }
+
+    /// A port whose registers read as told and whose region holds nothing, enough to make the
+    /// driver refuse at a chosen step.
+    struct RefusedPort {
+        version: u32,
+        command_busy: bool,
+        physical_layer_device_id: u32,
+        region_physical_address: u64,
+        command: u32,
+        microseconds: u64,
+    }
+
+    struct EmptyRegion(u64);
+
+    // SAFETY: no device reaches the region in a host test, and no method touches memory.
+    unsafe impl device::DirectMemoryAccessRegion for EmptyRegion {
+        fn direct_memory_access_bus_address(&self) -> VirtualDeviceAddress {
+            VirtualDeviceAddress::new(self.0)
+        }
+        fn read_u64(&self, _: u64) -> u64 {
+            0
+        }
+        fn write_u64(&mut self, _: u64, _: u64) {}
+        fn read_bytes(&self, _: u64, out: &mut [u8]) {
+            out.fill(0);
+        }
+        fn write_bytes(&mut self, _: u64, _: &[u8]) {}
+    }
+
+    impl device::Tails for EmptyRegion {
+        fn set_receive_tail(&mut self, _: u32) {}
+        fn set_transmit_tail(&mut self, _: u32) {}
+        fn barrier(&mut self) {}
+    }
+
+    impl device::Hardware for RefusedPort {
+        fn read(&mut self, offset: u32) -> u32 {
+            match offset {
+                // The version, then the management data input/output (MDIO) command and data.
+                0x110 => self.version,
+                0x200 => u32::from(self.command_busy),
+                0x204 => match self.command >> 16 & 0x1f {
+                    2 => self.physical_layer_device_id >> 16,
+                    3 => self.physical_layer_device_id & 0xffff,
+                    _ => 0,
+                },
+                _ => 0,
+            }
+        }
+        fn write(&mut self, offset: u32, value: u32) {
+            if offset == 0x200 {
+                self.command = value;
+            }
+        }
+        fn delay_microseconds(&mut self, microseconds: u64) {
+            self.microseconds += microseconds;
+        }
+    }
+
+    impl bring_up::Port for RefusedPort {
+        type Region<'a> = EmptyRegion;
+        type Tails<'a> = EmptyRegion;
+        fn with_region<R>(&mut self, f: impl FnOnce(&mut EmptyRegion, &mut EmptyRegion) -> R) -> R {
+            f(
+                &mut EmptyRegion(self.region_physical_address),
+                &mut EmptyRegion(0),
+            )
+        }
+        fn now_microseconds(&mut self) -> u64 {
+            self.microseconds
+        }
+    }
+
+    /// The refusal the control process would report for `port`, and the account of the attempt.
+    fn refusal(mut port: RefusedPort) -> (BringUpRefusal, Account) {
+        let mut account = Account::default();
+        let mut inputs = inputs(Some(station([0x6c, 0xcf, 0x39, 0x00, 0x47, 0x2c])));
+        inputs.physical_layer_device_bus_address = 3;
+        let error = bring_up::bring_up_with_motorcomm_yt8531(&mut port, &inputs, &mut account)
+            .expect_err("every port here is refused");
+        (BringUpRefusal::from(error), account)
+    }
+
+    /// The refusals with fields, which only the driver can build, come from its own bring-up over
+    /// a port refused at each step, and keep what they carry.
+    #[test]
+    fn the_drivers_refusals_keep_what_they_carry() {
+        let port = || RefusedPort {
+            version: 0x52,
+            command_busy: false,
+            physical_layer_device_id: 0x4f51_e91b,
+            region_physical_address: REGION,
+            command: 0,
+            microseconds: 0,
+        };
+        let mut silent = port();
+        silent.version = u32::MAX;
+        assert_eq!(
+            refusal(silent).0,
+            BringUpRefusal::Silent { version: u32::MAX }
+        );
+        let mut busy = port();
+        busy.command_busy = true;
+        assert_eq!(
+            refusal(busy).0,
+            BringUpRefusal::ManagementDataIoTimeout {
+                physical_layer_device_bus_address: 3,
+                register: 2,
+            }
+        );
+        let mut other = port();
+        other.physical_layer_device_id = 0x0102_0304;
+        assert_eq!(
+            refusal(other).0,
+            BringUpRefusal::UnknownPhysicalLayerDevice { id: 0x0102_0304 }
+        );
+        let mut straddling = port();
+        straddling.region_physical_address = 0xffff_f000;
+        assert_eq!(
+            refusal(straddling).0,
+            BringUpRefusal::RegionOutOfReach {
+                direct_memory_access_physical_address_bits: 32
+            }
+        );
+        let (not_coherent, account) = refusal(port());
+        let (verdict, _) = account.coherence.expect("the probe ran");
+        assert_eq!(not_coherent, BringUpRefusal::NotCoherent { verdict });
     }
 
     /// A full report and an empty one survive their words, including every verdict.
