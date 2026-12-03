@@ -10,7 +10,7 @@ use super::*;
 /// # BUGS
 ///
 /// - Every child costs a node read, because a RedoxFS directory entry does not store the child's
-///   type and the record carries [`file_system_contract::directory_entry::IS_DIRECTORY`]. Milestone 121 (`ripgrep`
+///   type and the record carries a [`file_system_contract::directory_entry::Kind`]. Milestone 121 (`ripgrep`
 ///   on nife: enumeration as a capability) measured 43 to 85 us per entry under HVF on 2026-09-26;
 ///   since milestone 606 (a directory walk costs what it does on Linux) the [`Memo`] pays it once
 ///   per directory until something changes.
@@ -33,6 +33,7 @@ pub(crate) fn list<D: Disk>(
             name: name.into(),
             ptr: entry.node_ptr(),
             kind: kind_of(child.data()),
+            listed: listed_kind(child.data()),
         });
     }
     out.sort_unstable_by(|a, b| a.name.cmp(&b.name));
@@ -45,7 +46,7 @@ pub(crate) fn encode_listing(listing: &[memo::Child], cursor: u32, out: &mut [u8
     for child in listing.iter().skip(cursor as usize) {
         match file_system_contract::directory_entry::encode(
             child.name.as_bytes(),
-            child.kind == NodeKind::Directory,
+            child.listed,
             &mut out[used..],
         ) {
             Some(n) => used += n,

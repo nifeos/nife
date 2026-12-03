@@ -670,7 +670,7 @@ impl Nav {
             get_page(n, &mut buf);
             let mut seen = 0u64;
             for entry in directory_entry::iter(&buf[..n]) {
-                each(entry.name, entry.is_directory);
+                each(entry.name, entry.kind == directory_entry::Kind::Directory);
                 seen += 1;
             }
             if seen == 0 {

@@ -127,10 +127,12 @@ impl Client {
             if filled == 0 {
                 return Ok(all);
             }
-            all.extend(
-                directory_entry::iter(&self.window[..filled])
-                    .map(|entry| (entry.name.to_vec(), entry.is_directory)),
-            );
+            all.extend(directory_entry::iter(&self.window[..filled]).map(|entry| {
+                (
+                    entry.name.to_vec(),
+                    entry.kind == directory_entry::Kind::Directory,
+                )
+            }));
         }
     }
 

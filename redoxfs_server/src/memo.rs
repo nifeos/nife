@@ -54,6 +54,8 @@ pub struct Child {
     /// What the node is, as `subtree_scope` needs to know it: a symbolic link is kept apart from
     /// a file so that no walk steps through one and no open lands on one (ruling D).
     pub kind: NodeKind,
+    /// What a listing says the node is.
+    pub listed: file_system_contract::directory_entry::Kind,
 }
 
 /// The names found in one directory: name to its node and what it is.

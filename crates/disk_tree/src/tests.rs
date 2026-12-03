@@ -210,9 +210,9 @@ fn listings_name_what_is_there() {
         panic!()
     };
     let got: std::vec::Vec<_> = directory_entry::iter(&page[..n as usize])
-        .map(|entry| (entry.name, entry.is_directory))
+        .map(|entry| (entry.name, entry.kind))
         .collect();
-    assert_eq!(got, [(DIRECTORY, true)]);
+    assert_eq!(got, [(DIRECTORY, directory_entry::Kind::Directory)]);
     assert_eq!(
         t.handle(
             file_system::request(file_system::Operation::READDIR, file_system::ROOT, 0)

@@ -44,7 +44,7 @@ strip = "debuginfo"
 ext4_server = { path = "../../crates/ext4_server" }
 rsext4_volume = { path = "../../crates/rsext4_volume" }
 # The wire, at the revision `ext4_server` is built against.
-file_system_contract = { version = "0.1.0", git = "https://github.com/partsfoundry/file_system_contract", rev = "ec91c28f8e50d941bf9789cc29e9f2ae7bb8dd67" }
+file_system_contract = { version = "0.1.0", git = "https://github.com/partsfoundry/file_system_contract", rev = "44c5ffc0a7976351f1987e08f66b62d096c35c02" }
 # The user address-space map: the block and file channels are service windows on it.
 moho_abi = { version = "0.1.0-pre.1", git = "https://github.com/nifeos/moho_abi", rev = "970fd07d30a49993bafbae8cf5e0df05f32a43aa" }
 # The system call runtime and the heap, as every EL0 program here takes them.

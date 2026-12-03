@@ -98,7 +98,7 @@ pub(super) fn list(
         for entry in file_system_contract::directory_entry::iter(&buf[..n]) {
             out.push((
                 String::from_utf8(entry.name.to_vec()).unwrap(),
-                entry.is_directory,
+                entry.kind == file_system_contract::directory_entry::Kind::Directory,
             ));
             cursor += 1;
         }
