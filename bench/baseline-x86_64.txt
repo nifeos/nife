@@ -1,7 +1,7 @@
-# toolchain: nightly-2026-12-02
+# toolchain: nightly-2026-12-03
 # qemu: 11.1.2
-# date: 2026-12-02
-# why: nightly-2026-12-02: the new compiler shortened the context-switch and IPC paths, tss_iomap_lazy_nop down 1.5%, tss_iomap_lazy_switch down 1.2%, yield_switch down 0.65%, ipc_rtt, relay_rtt, call_reply and broker_rtt down about 0.34%, tss_iomap_switch down 0.15%, spawn_reap down 0.03%; no row rose
+# date: 2026-12-03
+# why: nightly-2026-12-03: re-recorded from nightly-2026-12-02, which the restamp could not carry because tss_iomap_switch moved +0.661% between the two nightlies on one tree, from a different inlining of that benchmark's own loop, with no source change; every other row moved at most 0.071% in that comparison. call_reply and broker_rtt +2.3% and spawn_reap +0.9% against the floor before it are drift already on main since the last save, not this bump; all inside the 10% tripwire
 # bench/baseline-x86_64.txt: deterministic icount tick counts (cargo xtask bench --save).
 # Recorded against the QEMU pinned in .qemu-version. icount counts guest instructions, so the
 # emulator version is part of what these numbers mean: script/qemu-check fails when the QEMU on
@@ -15,13 +15,13 @@
              # understood; do it in the commit that causes the change. Checked by --check, a coarse
              # 10% tripwire (icount counts drift across builds; see nifeos/record:notes/benchmarks.md).
 yield_switch 1222007 2000
-tss_iomap_switch 5446014 2000
+tss_iomap_switch 5482007 2000
 tss_iomap_lazy_switch 1705915 2000
 tss_iomap_lazy_nop 1322014 2000
 ipc_rtt 1153010 1000
 relay_rtt 2305010 1000
-call_reply 1209009 1000
-broker_rtt 2417009 1000
-spawn_reap 501616 64
+call_reply 1237009 1000
+broker_rtt 2473009 1000
+spawn_reap 505968 64
 map_new 50985 64
 coremark 29535158 256

@@ -1,8 +1,7 @@
-# toolchain: nightly-2026-12-02
+# toolchain: nightly-2026-12-03
 # qemu: 11.1.2
-# date: 2026-11-29
-# why: decision 1128 step 10 (nifeos/moho_abi@c4032173d): an undefined system call number now faults the caller, so null_system_call no longer traps number 0xFFFF, which the kernel refused before reading any slot; it deletes an empty slot instead, the cheapest defined call, a no-op that answers 0 after one slot read. The same save records step 10's cost on every trap from EL0, the inline argument check and the zeroed refusal words, inside the 10% tripwire: ctx_switch +8.1%, map_el0 +6.2%, ipc_rtt_el0 +5.7%, sink_throughput +4.6%, spawn_el0 +1.4%. The kernel-thread rows moved under 0.1%.
-# why: 2026-12-02: restamped from nightly-2026-11-29 to nightly-2026-12-02 by `cargo xtask bench --restamp`, rows unchanged; compiler term on one machine, largest: spawn_el0 -0.024% (bounds 0.5% per row, 2% cumulative); cumulative since the last --save: spawn_el0 -0.024%
+# date: 2026-12-03
+# why: nightly-2026-12-03: re-recorded from nightly-2026-12-02, which the restamp could not carry because yield_switch and ctx_switch moved +1.399%, ipc_rtt_el0 +0.690% and ipc_rtt, relay_rtt, call_reply and broker_rtt +0.62 to +0.66% between the two nightlies on one tree; the new compiler lays sched::switch::schedule out differently and a yield takes 8 more instructions, with no source change; every other row moved at most 0.45%. The rest of each row's distance from the floor before it, null_system_call +5.98%, call_reply and broker_rtt about +2.3%, spawn_el0 +3.2%, map_el0 +1.4%, spawn_reap +1.8%, sink_throughput +1.4% and the rest of ipc_rtt_el0's +1.8%, is drift already on main since the last save, not this bump; all inside the 10% tripwire
 # bench/baseline-aarch64.txt: deterministic icount tick counts (cargo xtask bench --save).
 # Recorded against the QEMU pinned in .qemu-version. icount counts guest instructions, so the
 # emulator version is part of what these numbers mean: script/qemu-check fails when the QEMU on
@@ -15,17 +14,17 @@
              # Updating this file is a statement that a performance change is intended and
              # understood; do it in the commit that causes the change. Checked by --check, a coarse
              # 10% tripwire (icount counts drift across builds; see nifeos/record:notes/benchmarks.md).
-yield_switch 71500 2000
-ipc_rtt 75563 1000
-relay_rtt 151063 1000
-call_reply 78875 1000
-broker_rtt 157688 1000
-spawn_reap 62845 64
+yield_switch 72500 2000
+ipc_rtt 76063 1000
+relay_rtt 152063 1000
+call_reply 81188 1000
+broker_rtt 162313 1000
+spawn_reap 63969 64
 map_new 7345 64
 coremark 1451164 256
-null_system_call 230000 20000
-ctx_switch 268125 5000
-ipc_rtt_el0 1016134 5000
-sink_throughput 415934 80000
-map_el0 41497 500
-spawn_el0 315850 100
+null_system_call 243750 20000
+ctx_switch 271875 5000
+ipc_rtt_el0 1034492 5000
+sink_throughput 423435 80000
+map_el0 42060 500
+spawn_el0 325893 100
