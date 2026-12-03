@@ -856,11 +856,12 @@ fn accept_answer(wait_on: Option<Wait>, call: &mut CallId, presented: CallId) ->
 pub fn ipc_reply(slot: u64, msg: [u64; 2]) -> Result<(), moho_abi::Error> {
     let mut guard = IPC_TABLES.lock();
     let sched = guard.as_mut().expect("no scheduler");
-    // The table's lock is released here, before the caller's table could be taken.
+    // The table's lock is released at the end of this statement.
     let taken = current_capabilities()
         .and_then(|mut table| table.remove(capability_table::Key::from_bits(slot)).ok())
         .ok_or(moho_abi::Error::NoSuchSlot)?;
     let crate::capability_object::Object::Reply(caller, call) = *taken.object() else {
+        debug_assert!(false, "the slot was not seen to hold a Reply");
         return Err(moho_abi::Error::WrongObject);
     };
     deliver_answer(sched, caller, call, msg);
@@ -870,7 +871,7 @@ pub fn ipc_reply(slot: u64, msg: [u64; 2]) -> Result<(), moho_abi::Error> {
 /// **The delivery half of [`ipc_reply`]**, for a caller in `call`: nothing happens unless it is
 /// parked awaiting that answer.
 ///
-/// Name: provisional (milestone 959's lane, 2026-12-03 UTC).
+/// Name: provisional (milestone 959 (a reply is consumed and delivered under one hold)'s lane, 2026-12-03 UTC).
 #[inline(always)]
 fn deliver_answer(sched: &mut IpcTables, caller: ThreadId, call: CallId, msg: [u64; 2]) {
     if let Some(t) = sched.threads.get_mut(caller) {
@@ -895,7 +896,7 @@ fn deliver_answer(sched: &mut IpcTables, caller: ThreadId, call: CallId, msg: [u
 ///
 /// Takes `IPC_TABLES`.
 ///
-/// Name: provisional (milestone 959's lane, 2026-12-03 UTC).
+/// Name: provisional (milestone 959 (a reply is consumed and delivered under one hold)'s lane, 2026-12-03 UTC).
 #[cfg(any(test, feature = "system_tests"))]
 pub fn answer_without_reply(caller: ThreadId, call: CallId, msg: [u64; 2]) {
     let mut guard = IPC_TABLES.lock();
