@@ -112,11 +112,14 @@ practice.
 The maintainer's drain owns the kernel census's pull request: the one branch
 `kernel-mutation/census`, which `.github/workflows/kernel-mutants-census.yml` opens and never arms,
 because a row other people quote is irreversible once it lands unreviewed. An agent reads every row
-against the `census-tsv-*` artifacts of the run the row names, and only then arms it at that head
-with `helpers/arm.sh`. A later night adds its rows to the same pull request and disarms it, so the
-review is of the head being armed and never of an earlier one. No row is lost while the pull request
-waits, but the artifacts that verify it expire in about 90 days. To refuse rows, close the pull
-request and delete its branch, since the next night carries whatever the branch holds.
+against the `census-tsv-*` artifacts of the run the row names, and only then arms it with
+`helpers/arm.sh`. That script takes no head, so the agent compares `headRefOid` with the head it
+read just before arming and just after, and on a mismatch disarms it (`gh pr merge --disable-auto`)
+and reads the new head. A later night adds its rows to the same pull request and disarms it.
+
+Rows on the branch are carried from night to night until they merge. A failed record job leaves its
+night's rows only in the artifacts, which expire in about 90 days: re-run the failed job. To refuse
+one row, push a commit to the branch that removes it; deleting the branch discards every row on it.
 
 ## The top-up rule, which is the whole point
 

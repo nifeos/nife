@@ -520,35 +520,32 @@ def cmd_record(args):
 
     `--carry` names the record as the unmerged pull request's branch has it. Its rows that `--csv`
     (main's record) lacks come first, in their order, then the night's, so a night recorded before
-    the last one merged keeps both. Main's rows win over a branch row for the same (run, slice):
-    the record on main only grows. A file that is not main's bytes plus whole new rows is refused
+    the last one merged keeps both. Main's rows win over a branch row for the same (run, slice),
+    because the record on main only grows, and a re-run's own measurement wins over the row its
+    first attempt left on the branch, because the artifacts are then the re-run's. A file that is not main's bytes plus whole new rows is refused
     with exit 2 and nothing is written (`append_only`)."""
     try:
         matrix = json.loads(args.matrix)
         pairs = _tsv_slots(args.tsvs, matrix)
         csv_path = pathlib.Path(args.csv)
         main_text = csv_path.read_text() if csv_path.exists() else ""
-        carry = getattr(args, "carry", None)
-        carried = _record_rows(pathlib.Path(carry).read_text()) if carry else []
+        carried = _record_rows(pathlib.Path(args.carry).read_text()) if args.carry else []
         have = {_row_key(r) for r in _record_rows(main_text)} if main_text else set()
     except (OSError, ValueError, KeyError) as e:
         print(f"mutation_kernel_census: {e}", file=sys.stderr)
         return 2
-    kept = []
-    for row in carried:
-        if _row_key(row) not in have:
-            have.add(_row_key(row))
-            kept.append(row)
     rows = []
     for slot, s, arch, tsv in pairs:
         if (args.run, s) in have:
             continue
+        have.add((args.run, s))
         kinds = collections.Counter(v for _n, v in read_tsv(tsv))
         rows.append(",".join(str(x) for x in (
             args.date, args.run, matrix["include"][0]["rotation"], s, arch, sum(kinds.values()),
             kinds["survived"], kinds["caught-kernel"] + kinds["caught-system"],
             kinds["unviable"], kinds["stale"],
             kinds["timeout-kernel"] + kinds["timeout-system"])))
+    kept = [row for row in carried if _row_key(row) not in have]
     if not kept and not rows:
         print("mutation_kernel_census: nothing to record (no window produced a table, or every"
               " row is already recorded)", file=sys.stderr)
@@ -588,10 +585,15 @@ def _record_rows(text):
     if not text.endswith("\n"):
         raise ValueError("a census record does not end with a newline")
     rows = text[len(RECORD_HEADER):].splitlines()
-    width = RECORD_HEADER.count(",")
+    seen = set()
     for r in rows:
-        if r.count(",") != width:
-            raise ValueError(f"a census record row has the wrong number of fields: {r!r}")
+        f = r.split(",")
+        if len(f) != RECORD_HEADER.count(",") + 1 or not all(
+                x.isascii() and x.isdigit() for x in f[1:3] + f[5:]) or not (f[0] and f[3] and f[4]):
+            raise ValueError(f"not a census record row: {r!r}")
+        if _row_key(r) in seen:
+            raise ValueError(f"the record holds one (run, slice) twice: {r!r}")
+        seen.add(_row_key(r))
     return rows
 
 
@@ -599,9 +601,7 @@ def append_only(main_text, text):
     """Refuse a record that is anything but main's bytes followed by whole rows with new keys."""
     if not text.startswith(main_text):
         raise ValueError("the record is not append-only: main's rows are not its prefix")
-    keys = [_row_key(r) for r in _record_rows(text)]
-    if len(keys) != len(set(keys)):
-        raise ValueError("the record holds one (run, slice) twice")
+    _record_rows(text)
 
 
 def cmd_rotation(args):
@@ -899,21 +899,21 @@ def selftest():
         csv = root / "census.csv"
         code, text = _capture(cmd_record, argparse.Namespace(
             matrix=plan_matrix, tsvs=str(tsvs), date="2026-10-28", run="40640000000",
-            csv=str(csv), summary=None))
+            csv=str(csv), carry=None, summary=None))
         assert code == 0, text
         body = csv.read_text()
         assert body.startswith("date,run,rotation,slice,arch,mutants,survived,caught,unviable,stale,timeout\n"), body
         assert "2026-10-28,40640000000,4,kernel-rest,aarch64,4,1,1,1,0,1\n" in body, body
         code, _ = _capture(cmd_record, argparse.Namespace(
             matrix=plan_matrix, tsvs=str(tsvs), date="2026-10-28", run="40640000000",
-            csv=str(csv), summary=None))
+            csv=str(csv), carry=None, summary=None))
         assert csv.read_text() == body
         # Nothing ran: nothing to record, exit 0.
         empty_tsvs = root / "empty-tsvs"
         empty_tsvs.mkdir()
         code, _ = _capture(cmd_record, argparse.Namespace(
             matrix=plan_matrix, tsvs=str(empty_tsvs), date="2026-10-28", run="2",
-            csv=str(csv), summary=None))
+            csv=str(csv), carry=None, summary=None))
         assert code == 0 and csv.read_text() == body
 
         # A night recorded while the last one's pull request is unmerged carries that one's rows:
@@ -942,11 +942,37 @@ def selftest():
         # Once the pull request merges, main holds the branch's rows and nothing is carried.
         assert _capture(cmd_record, rec_ns(empty_tsvs))[0] == 0 and csv.read_text() == both
         # A carried record that is not this record is refused, and main's file is left alone.
-        for damaged in ("", "date\n" + pending, RECORD_HEADER + "1,2,3\n", RECORD_HEADER + pending[:-1]):
+        for damaged in ("", "date\n" + pending, RECORD_HEADER + "1,2,3\n", RECORD_HEADER + pending[:-1],
+                        RECORD_HEADER + ",,,,,,,,,,\n", RECORD_HEADER + pending + pending.replace(",7,", ",8,"),
+                        RECORD_HEADER + pending.replace(",7,", ",x,")):
             carry.write_text(damaged)
             csv.write_text(RECORD_HEADER + earlier)
             assert _capture(cmd_record, rec_ns(tsvs))[0] == 2, damaged
             assert csv.read_text() == RECORD_HEADER + earlier, damaged
+        # So is a damaged record on main.
+        carry.write_text(RECORD_HEADER + pending)
+        csv.write_text(RECORD_HEADER + earlier + earlier)
+        assert _capture(cmd_record, rec_ns(tsvs))[0] == 2
+        assert csv.read_text() == RECORD_HEADER + earlier + earlier
+        # A re-run of a night replaces the row its first attempt left on the branch.
+        csv.write_text(RECORD_HEADER + earlier)
+        carry.write_text(RECORD_HEADER + tonight.replace(",4,1,1,1,0,1", ",9,9,9,9,9,9"))
+        assert _capture(cmd_record, rec_ns(tsvs))[0] == 0
+        assert tonight in csv.read_text() and "9,9,9" not in csv.read_text(), csv.read_text()
+        # The whole command line the workflow runs, and a refused record stays unwritten.
+        carry.write_text(RECORD_HEADER + pending)
+        csv.write_text(RECORD_HEADER + earlier)
+        line = ["record", "--matrix", plan_matrix, "--tsvs", str(empty_tsvs), "--date", "2026-10-28",
+                "--run", "40640000000", "--csv", str(csv), "--carry", str(carry)]
+        assert _capture(main, line)[0] == 0
+        assert csv.read_text() == RECORD_HEADER + earlier + pending
+        real, refuse = append_only, lambda *_: (_ for _ in ()).throw(ValueError("refused"))
+        globals()["append_only"] = refuse
+        try:
+            csv.write_text(RECORD_HEADER + earlier)
+            assert _capture(main, line)[0] == 2 and csv.read_text() == RECORD_HEADER + earlier
+        finally:
+            globals()["append_only"] = real
         # The append-only check itself.
         append_only(RECORD_HEADER + earlier, RECORD_HEADER + earlier + pending)
         for changed in (RECORD_HEADER + pending, RECORD_HEADER + pending + earlier,

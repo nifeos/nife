@@ -415,14 +415,20 @@ jobs:
   # (notes/skills/maintainer/SKILL.md, "Census pull requests"). Nothing automatic merges a row
   # nobody has read.
   #
-  # **No night's rows are lost while that waits.** The branch is rebuilt from main every night, so
-  # the job first reads the record on the branch it is about to replace and carries its rows main
-  # lacks (`record --carry`, which refuses anything but main's bytes plus new rows). It carries
-  # whether or not a pull request is open, since without the App a person opens it later. The push
-  # names the commit it read, so a push in between fails the job instead of being overwritten. An
-  # armed pull request is disarmed before its rows change, because they are then rows nobody has
-  # read; a push takes a queued one out of the queue. The checkout is main as it is now, not the
-  # commit the run began from, since a pull request may have merged while the slices ran. To refuse rows, close the pull request and delete the branch.
+  # **Rows on the branch are not lost while that waits.** The branch is rebuilt from main every
+  # night, so the job first reads the record on the branch it is about to replace and carries its
+  # rows main lacks (`record --carry`, which refuses anything but main's bytes plus new rows). It
+  # carries whether or not a pull request is open, since without the App a person opens it later.
+  # The push names the commit it read, so a push in between fails the job instead of being
+  # overwritten. A failed job leaves the branch as it was and the night's rows only in its
+  # artifacts: re-run the failed job. The checkout is main as it is now, not the commit the run
+  # began from, since a pull request may have merged while the slices ran.
+  #
+  # **An armed pull request is disarmed when its rows change**, before the push and again after it,
+  # because they are then rows nobody has read; a push takes a queued one out of the queue.
+  #
+  # To refuse one row, push a commit to the branch that removes it: the next night carries the
+  # branch as edited. Deleting the branch discards every row on it.
   record:
     name: record the night in the census record
     needs: [plan, slice, state]
@@ -501,13 +507,27 @@ jobs:
             echo "Nothing to record."
             exit 0
           fi
-          existing="$(gh pr list --head "$branch" --state open --json number --jq '.[].number')"
+          # The one open pull request from this branch of this repository, not a fork's branch of
+          # the same name. Each answer is its own assignment, so a failed query fails the step.
+          find_pr() {
+            gh pr list --head "$branch" --base main --state open --json number,isCrossRepository \
+              --jq '[.[]|select(.isCrossRepository|not)]|if length > 1 then error("two open") else .[0].number // "" end'
+          }
+          disarm() {
+            armed="$(gh pr view "$1" --json autoMergeRequest --jq '.autoMergeRequest != null')"
+            case "$armed" in
+              true) gh pr merge "$1" --disable-auto ;;
+              false) ;;
+              *) echo "::error::cannot tell whether pull request $1 is armed"; return 1 ;;
+            esac
+          }
+          existing="$(find_pr)"
           if [ -n "$pending" ] && [ -n "$existing" ] && cmp -s "$csv" "$RUNNER_TEMP/carry.csv"; then
             echo "Nothing new: pull request $existing already holds every row."
             exit 0
           fi
-          if [ -n "$existing" ] && [ "$(gh pr view "$existing" --json autoMergeRequest --jq '.autoMergeRequest != null')" = true ]; then
-            gh pr merge "$existing" --disable-auto
+          if [ -n "$existing" ]; then
+            disarm "$existing"
           fi
           git config user.name  "github-actions[bot]"
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
@@ -520,11 +540,16 @@ jobs:
           in about 90 days, after the rows of any earlier night that has not merged.
           Append-only; nothing from a past night changes."
           git push --force-with-lease="refs/heads/$branch:$pending" origin "$branch"
+          # Asked again: it may have merged, closed or been armed while the push ran.
+          existing="$(find_pr)"
+          if [ -n "$existing" ]; then
+            disarm "$existing"
+          fi
           body="**Lane:** $branch, opened by a scheduled workflow; $PR_AUTHOR is the author GitHub shows.
 
           Records the kernel mutation census rows for $(date -u +%F) ([run $GITHUB_RUN_ID]($GITHUB_SERVER_URL/$GITHUB_REPOSITORY/actions/runs/$GITHUB_RUN_ID)): one row per slice the night's jobs worked, in \`kernel-mutation-census.csv\`, after the rows of any earlier night whose pull request had not merged. Append-only; nothing from a past night changes.
 
-          The maintainer's drain owns this pull request: an agent reads each row against the \`census-tsv-*\` artifacts of the run the row names, then arms it with \`helpers/arm.sh\`. A later night adds its rows here and disarms it, so read it again."
+          The maintainer's drain owns this pull request: an agent reads each row against the \`census-tsv-*\` artifacts of the run the row names, then arms it with \`helpers/arm.sh\`, checking that the head is the one it read just before and just after. A later night adds its rows here and disarms it, so read it again."
           # No App token: push only, and leave the pull request to a person (calef's ruling on
           # #2442, 2026-10-20 UTC). `github.token` may not open one, and the repository setting
           # that would let it stays off. The summary carries the compare link, title and body.
