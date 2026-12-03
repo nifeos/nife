@@ -2,7 +2,7 @@
 #
 # helpers/no-runs-since-selftest.sh: the drain's clock for a merge group with no runs (no_runs_since in
 # helpers/merge-drain.sh) and the scan of the queue that uses it (stuck_heads_scan), against a stub gh
-# and a fixed clock. script/lint-fleet runs it.
+# and a fixed clock. script/lint-fleet runs it under dash and bash.
 #
 # The clock, each case with its own stub state:
 #   a group with runs, or with check runs, or a failing API   -> returns 1, posts nothing
@@ -29,12 +29,12 @@ extract() { # <function name> <script> <out>
 mkdir "$tmp/bin" "$tmp/state"
 REAL_DATE="$(command -v date)"
 cat >"$tmp/bin/date" <<STUB
-#!/bin/sh
+#!/usr/bin/env sh
 [ "\$1" = "+%s" ] && { echo $NOW; exit 0; }
 exec "$REAL_DATE" "\$@"
 STUB
 cat >"$tmp/bin/gh" <<'STUB'
-#!/bin/sh
+#!/usr/bin/env sh
 # Stub gh: answers from $STUB_DIR; --jq is run with the real jq over the stored body.
 S="$STUB_DIR"
 expr=""
@@ -87,8 +87,11 @@ comments() { # <epoch> <group> <user type> -> one comment
 extract no_runs_since "$here/merge-drain.sh" "$tmp/fn.sh"
 
 echo '[]' >"$S/comments.json"
-STUB_RUNS=full check 1 0 "a group with a workflow run was called empty"
-STUB_CHECKS=1 check 1 0 "a group with a check run was called empty"
+# Set and cleared around the call: bash 3.2 as sh keeps `VAR=x function` assignments after it.
+STUB_RUNS="" STUB_CHECKS="" DRY=""
+export STUB_RUNS STUB_CHECKS
+STUB_RUNS=full; check 1 0 "a group with a workflow run was called empty"; STUB_RUNS=""
+STUB_CHECKS=1; check 1 0 "a group with a check run was called empty"; STUB_CHECKS=""
 touch "$S/fail"; check 1 0 "a failing API was read as an empty group"; rm "$S/fail"
 check 1 1 "the first sighting did not post a marker"
 # Round trip: the body it posted, as a bot's comment, is what a later pass reads.
@@ -113,7 +116,9 @@ printf '[%s]' "$(comments 08 GROUPA Bot)" >"$S/comments.json"
 check 1 1 "a garbled marker counted"
 echo '[]' >"$S/comments.json"
 rm -f "$tmp/posted"
-DRY=1 call "$tmp/fn.sh" GROUPA >"$tmp/out" 2>"$tmp/err" || true
+DRY=1
+call "$tmp/fn.sh" GROUPA >"$tmp/out" 2>"$tmp/err" || true
+DRY=""
 grep -q "would run: gh pr comment 7" "$tmp/err" && [ ! -e "$tmp/posted" ] ||
 	{ echo "$me: a dry run did not print the marker comment on stderr, or posted it" >&2; exit 1; }
 
@@ -161,8 +166,8 @@ check_with() { # <function script> <status> <posts>
 clock_checks() { # <function script>
 	set -e
 	echo '[]' >"$S/comments.json"
-	STUB_RUNS=full check_with "$1" 1 0
-	STUB_CHECKS=1 check_with "$1" 1 0
+	STUB_RUNS=full; check_with "$1" 1 0; STUB_RUNS=""
+	STUB_CHECKS=1; check_with "$1" 1 0; STUB_CHECKS=""
 	touch "$S/fail"; check_with "$1" 1 0; rm -f "$S/fail"
 	check_with "$1" 1 1
 	grep -q "no-runs-seen GROUPA $NOW " "$tmp/posted-body" || exit 1 # the posted marker carries the group
