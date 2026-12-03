@@ -48,4 +48,3 @@ current_cpu_contract = { version = "0.1.0", path = "../current_cpu_contract" }
 # like the protocol crates above. The type lives here rather than in socket_contract because a
 # contract crate never links the runtime: the dependency runs from this crate to that one.
 socket_contract = { version = "0.1.0", path = "../socket_contract" }
-
