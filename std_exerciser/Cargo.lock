@@ -16,11 +16,6 @@ dependencies = [
 ]
 
 [[package]]
-name = "counter_frequency_contract"
-version = "0.1.0-pre.2"
-source = "git+https://github.com/partsfoundry/counter_frequency_contract?rev=e3567a3029743d1d2cedd3999e9e58b16a3b98ce#e3567a3029743d1d2cedd3999e9e58b16a3b98ce"
-
-[[package]]
 name = "crossbeam-deque"
 version = "0.8.8"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -166,7 +161,6 @@ dependencies = [
 name = "user_mode_runtime"
 version = "0.1.0"
 dependencies = [
- "counter_frequency_contract",
  "current_cpu_contract",
  "moho_abi",
  "socket_contract",

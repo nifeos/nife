@@ -148,11 +148,6 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "a6ef517f0926dd24a1582492c791b6a4818a4d94e789a334894aa15b0d12f55c"
 
 [[package]]
-name = "counter_frequency_contract"
-version = "0.1.0-pre.2"
-source = "git+https://github.com/partsfoundry/counter_frequency_contract?rev=e3567a3029743d1d2cedd3999e9e58b16a3b98ce#e3567a3029743d1d2cedd3999e9e58b16a3b98ce"
-
-[[package]]
 name = "cpubits"
 version = "0.1.1"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -995,7 +990,6 @@ checksum = "8ecb6da28b8a351d773b68d5825ac39017e680750f980f3a1a85cd8dd28a47c1"
 name = "user_mode_runtime"
 version = "0.1.0"
 dependencies = [
- "counter_frequency_contract",
  "current_cpu_contract",
  "moho_abi",
  "socket_contract",

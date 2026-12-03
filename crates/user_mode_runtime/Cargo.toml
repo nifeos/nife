@@ -49,7 +49,3 @@ current_cpu_contract = { version = "0.1.0", path = "../current_cpu_contract" }
 # contract crate never links the runtime: the dependency runs from this crate to that one.
 socket_contract = { version = "0.1.0", path = "../socket_contract" }
 
-# Only riscv64 and x86_64 read the counter frequency from the kernel's timebase page; aarch64 reads
-# `CNTFRQ_EL0` and would warn about an unused dependency.
-[target.'cfg(not(target_arch = "aarch64"))'.dependencies]
-counter_frequency_contract = { version = "0.1.0-pre.2", git = "https://github.com/partsfoundry/counter_frequency_contract", rev = "e3567a3029743d1d2cedd3999e9e58b16a3b98ce" }

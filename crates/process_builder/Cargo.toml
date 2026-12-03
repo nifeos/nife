@@ -12,10 +12,6 @@ workspace = true
 moho_abi = { version = "0.1.0-pre.1", git = "https://github.com/nifeos/moho_abi", rev = "462a80f76bea3d28d67d26cfc2414ff3e5ee5560" }
 static_elf = { version = "0.1.0", git = "https://github.com/partsfoundry/static_elf", rev = "3b31044315460d94b91a9796472a7bba31fd1829" }
 user_mode_runtime = { version = "0.1.0", path = "../user_mode_runtime" }
-# The x86_64 timebase page's fixed VA (milestone 161's `cntfrq` follow-up): this crate's own
-# x86_64-gated code in `lay_out_child` needs the same constant `kernel::user::load` and
-# `user_mode_runtime::cntfrq` agree on, so no party keeps its own copy.
-counter_frequency_contract = { version = "0.1.0-pre.2", git = "https://github.com/partsfoundry/counter_frequency_contract", rev = "e3567a3029743d1d2cedd3999e9e58b16a3b98ce" }
 # The protocol words, the endowment and the retention declaration. The loader consumes them and
 # the contract never depends on this crate (DECISIONS §235 (the OS is built and updated from packages, and its source divides by purpose) P3).
 supervision_contract = { version = "0.1.0", path = "../supervision_contract" }

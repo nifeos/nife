@@ -21,7 +21,7 @@
 //!   apart.
 //!
 //! Name: provisional, minted 2026-11-10 (UTC) by lane/startup-page-spawners, after the page it
-//! defines, as `counter_frequency_contract` is named after its page. Considered `window_table`
+//! defines, as `moho_abi::counter_frequency` is named after its page. Considered `window_table`
 //! (names the content but not when a process meets it) and `boot_information` (seL4's word, which
 //! here would read as the machine's boot).
 
@@ -59,7 +59,7 @@ pub const INTERFACE_ID: u64 = 23;
 /// pattern, and clear of the builder scratch window below `0x1400_0000`.
 ///
 /// Name: provisional, minted 2026-11-10 (UTC) by lane/startup-page-spawners, after
-/// `counter_frequency_contract::PAGE_VIRTUAL_ADDRESS`.
+/// `moho_abi::counter_frequency::PAGE_VIRTUAL_ADDRESS`.
 pub const PAGE_VIRTUAL_ADDRESS: u64 = moho_abi::layout::RUNTIME_WINDOWS.page(0x1800_0000).start();
 
 /// The page's size in bytes: one frame.
