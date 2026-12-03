@@ -1356,6 +1356,8 @@ def check_selftest():
                 (KernelTest, "a list", "Architecture: riscv64, x86_64\n", None, ["riscv64", "x86_64"]),
                 (KernelTest, "no line", "Prose.\n", "has no `Architecture:` line", None),
                 (KernelTest, "a key of legs", "Legs: riscv64\n", "says `Legs: riscv64`", None),
+                (KernelTest, "a key of legs beside a list", "Architecture: aarch64\nLegs: riscv64\n",
+                 "has 2 `Architecture:` lines", None),
                 (SwishCheckRecord, "no line", "Line: x\n", "has no `Architecture:` line", None),
                 (HostTest, "no line", "Prose.\n", None, ["host"]),
             ]:
@@ -1369,7 +1371,7 @@ def check_selftest():
                           % (t.kind, what, problem, said))
                     bad += 1
                 try:
-                    got = getattr(t, "architectures", None)
+                    got = t.architectures
                 except SystemExit:
                     got = None
                 if got != legs:
