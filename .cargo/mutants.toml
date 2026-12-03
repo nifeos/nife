@@ -215,6 +215,8 @@ exclude_re = [
     # The spawn word's two fields (the page count below bit 32, the register mask above), per
     # THE_DIRECT_MEMORY_ACCESS_WORD_FIELDS_SHARE_NO_BIT, beside Handoff.
     "^crates/driver_process_contract/src/extensible_host_controller_interface\\.rs:\\d+:\\d+: replace \\| with \\^ in Handoff::pack$",
+    # The route word: the endpoint byte below bit 8 and the 20-bit route above it, masked first.
+    "^crates/driver_process_contract/src/extensible_host_controller_interface\\.rs:\\d+:\\d+: replace \\| with \\^ in keyboard_route$",
     # The report words (a byte, a byte, and the 16- and 32-bit fields the callers shift above bit
     # 16), per THE_REPORT_WORD_FIELDS_SHARE_NO_BIT, beside the three functions.
     "^crates/driver_process_contract/src/extensible_host_controller_interface\\.rs:\\d+:\\d+: replace \\| with \\^ in keyboard_report$",

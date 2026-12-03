@@ -531,7 +531,7 @@ dependencies = [
 [[package]]
 name = "extensible_host_controller_interface"
 version = "0.1.0-pre.6"
-source = "git+https://github.com/partsfoundry/extensible_host_controller_interface?rev=7a5724b36a327231544eb811b725f866c53ba81a#7a5724b36a327231544eb811b725f866c53ba81a"
+source = "git+https://github.com/partsfoundry/extensible_host_controller_interface?rev=8d2eb653464941cf37207bfafcefcdf13dea8e95#8d2eb653464941cf37207bfafcefcdf13dea8e95"
 
 [[package]]
 name = "file_allocation_table"
