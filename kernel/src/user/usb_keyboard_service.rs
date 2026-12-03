@@ -1,6 +1,6 @@
 //! Wiring for the USB keyboard driver, whose [`Spawn`] literal is the confinement claim: the
-//! interrupt, attach and report endpoints, the key repeat timer and the notification it signals, the register pages `register_window` chose, and the DMA
-//! work pages. See nifeos/record:notes/usb.md, "What the driver holds".
+//! interrupt, attach and report endpoints, the key repeat timer and the notification it signals, the
+//! register pages `register_window` chose, and the DMA work pages. See nifeos/record:notes/usb.md, "What the driver holds".
 //!
 //! # BUGS
 //!

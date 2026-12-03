@@ -144,6 +144,10 @@ pub mod direct_memory_access {
     // scratchpad array's page names every scratchpad this layout accepts. Checked by the compiler, so
     // an edit to any one constant that breaks the others fails the build.
     const _: () = assert!(LIGHTS_BUFFER_OFFSET_BYTES + REPORT_SLOT <= PAGE_BYTES);
+    // The lights report has a slot to itself, past every slot the controller writes a report into:
+    // the first index after theirs or a later one, and on a slot's boundary.
+    const _: () = assert!(LIGHTS_BUFFER_OFFSET_BYTES / REPORT_SLOT >= REPORTS_QUEUED as u64);
+    const _: () = assert!(LIGHTS_BUFFER_OFFSET_BYTES.is_multiple_of(REPORT_SLOT));
     const _: () = assert!(REPORTS_QUEUED < RING_ENTRIES - 1);
     const _: () = assert!(MAXIMUM_SCRATCHPADS as u64 * 8 == PAGE_BYTES);
     // A device page's four parts follow each other without overlap and fit the page: the
