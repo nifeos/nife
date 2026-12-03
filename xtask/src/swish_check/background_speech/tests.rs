@@ -1,7 +1,10 @@
 //! Tests of the background speech filter and of the scripts it lets type on.
 
 use super::*;
-use crate::swish_check::script::{SWISH_CHECK_AFTER_REBOOT, SWISH_CHECK_SCRIPT};
+use crate::swish_check::script::{
+    FILE_SERVICE_RESTART_SCRIPT, SWISH_CHECK_AFTER_REBOOT, SWISH_CHECK_KEYBOARD_BOOT,
+    SWISH_CHECK_SCRIPT,
+};
 
 /// The transcript of an x86_64 run of 2026-12-03 (UTC) that failed with "the prompt never came back
 /// to take `kill -9 %1`", from the line that started the speaker to the end, byte for byte.
@@ -132,4 +135,24 @@ fn every_background_speaker_is_waited_for_by_the_next_line() {
         }
     }
     assert_eq!(speakers, 2);
+}
+
+/// **An Enter on an empty line would pass for the job's newline**, so no line of any script is empty
+/// when its Enter goes. The first half shows the mistake: one prompt has been painted, its Enter is
+/// taken out, and the wait would believe the shell is ready before it has painted the next.
+#[test]
+fn no_scripted_line_is_empty_at_its_enter() {
+    let stuck = "$ jobs\nthe sleeper woke  [\n1] job_sleeper done\n$ \n";
+    assert!(ends_at_a_prompt(&read(1, &[stuck])));
+
+    for script in [
+        &SWISH_CHECK_SCRIPT[..],
+        &SWISH_CHECK_AFTER_REBOOT[..],
+        FILE_SERVICE_RESTART_SCRIPT,
+        SWISH_CHECK_KEYBOARD_BOOT,
+    ] {
+        for line in script {
+            assert!(!line.echoed.trim().is_empty(), "{:?}", line.typed);
+        }
+    }
 }

@@ -5,11 +5,20 @@
 //! while the transcript ends in the tail of the job's sentence. Every wait in [`super`] reads a
 //! bare prompt at the transcript's end, so the sentence comes out first.
 //!
+//! # The gate never presses Enter on an empty line
+//!
+//! The sentence's newline after a bare `$ ` reads exactly as an Enter on an empty line does. Taking
+//! it out leaves the transcript ending at that prompt, which is true of the job's newline (the shell
+//! is still reading) and false of an Enter's (the shell has the line and owes another prompt). The
+//! filter cannot tell them apart, so no scripted line may be empty at its Enter;
+//! `no_scripted_line_is_empty_at_its_enter` holds it.
+//!
 //! # BUGS
 //!
 //! - The sentence's newline is a write of its own. It is recognized directly after the sentence,
 //!   at a line start or after a bare prompt. One that lands inside another line (between two
-//!   writes of one answer, or inside an echo) stays in and fails the run. The scripts keep a
+//!   writes of one answer, or inside an echo) stays in, and the filter goes on waiting for one until
+//!   the next speaker. If it breaks an echo or a wanted phrase the run fails. The scripts keep a
 //!   speaking job's next line a `wait`, which a test holds, so that window is one line wide.
 //!
 //! Name: provisional, minted 2026-12-03 (UTC) by lane/swish-prompt-wait.
@@ -24,6 +33,8 @@ const PIECES: [&str; 2] = {
 
 /// Whether `typed` starts a job in the background that will speak on its own: a `job_sleeper` with
 /// a delay. `0` waits for ever and says nothing.
+///
+/// Name: provisional, minted 2026-12-03 (UTC) by lane/swish-prompt-wait.
 pub(super) fn speaks_in_the_background(typed: &str) -> bool {
     let mut words = typed.split_whitespace();
     words.next() == Some("job_sleeper")
@@ -37,6 +48,8 @@ pub(super) fn speaks_in_the_background(typed: &str) -> bool {
 ///
 /// Output is only ever appended to. A tail that could start the next piece is held until it is one
 /// or is not; no piece starts as `$ ` ends, so a prompt is never held.
+///
+/// Name: provisional, minted 2026-12-03 (UTC) by lane/swish-prompt-wait.
 #[derive(Default)]
 pub(super) struct BackgroundSpeechFilter {
     expected: usize,
@@ -50,6 +63,8 @@ pub(super) struct BackgroundSpeechFilter {
 }
 
 /// Whether the shell is at a bare prompt with nothing echoed since: the one way every wait reads it.
+///
+/// Name: provisional, minted 2026-12-03 (UTC) by lane/swish-prompt-wait.
 pub(super) fn ends_at_a_prompt(transcript: &str) -> bool {
     transcript.ends_with("$ ")
 }
