@@ -71,7 +71,7 @@ table needs a second name, at the cost of the shared-`T` case above.
 The path to capability-only thread naming (design doc, D2) ends with capabilities carrying
 direct thread references. seL4 makes that safe with the CDT: destroying a TCB revokes every
 capability naming it. We deferred the CDT. Generational names are the other way to be safe:
-a `Reply(ThreadId)` whose caller is gone resolves to nothing, checked at use, no revocation sweep
+a `Reply(ThreadId, CallId)` whose caller is gone resolves to nothing, checked at use, no revocation sweep
 required. The table is therefore the first step of the capability-only path, not a detour;
 the intrusive-list work (D1) removes the lookups one structure at a time, and what remains of
 the table at the end is exactly this validity check.

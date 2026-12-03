@@ -156,7 +156,7 @@ struct Conductor {
     world: World,
     fuzzers: [Fuzzer; FUZZERS],
     pending: Option<Pending>,
-    /// Which call of each fuzzer a *delivered* one-shot Reply names and it is parked awaiting, so the reply
+    /// The call each fuzzer is parked in and a *delivered* one-shot Reply names, so the reply
     /// service only ever answers a caller whose Reply capability exists. `ipc_reply` to a caller whose
     /// CALL was never collected would strand it on the endpoint's queue (the kernel's reply path
     /// assumes the caller was collected; a Reply capability is minted only then), and its stale queue

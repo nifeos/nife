@@ -823,13 +823,18 @@ pub fn ipc_call_badged(ep: RendezvousId, msg: [u64; 2], badge: u64) -> [u64; 3] 
     [m[0], m[1], m[2]] // a reply is two words plus the pad; the fault path owns the top two
 }
 
-/// **Whether a `Reply` naming `presented` answers a thread waiting as `wait_on` in `awaited`**: only
-/// a thread parked awaiting a reply, and only in the call that Reply was minted for.
+/// **Accept an answer through a `Reply` naming `presented`, for a thread waiting as `wait_on` in
+/// `call`**: only a thread parked awaiting a reply, and only in the call that Reply was minted for.
+/// An accepted answer ends the call, so a second one through the same `Reply` is refused.
 ///
 /// Name: provisional (milestone 371 (a reply capability that names a call)'s lane, 2026-12-03 UTC).
 #[inline(always)]
-fn is_answered_by(wait_on: Option<Wait>, awaited: CallId, presented: CallId) -> bool {
-    awaited == presented && matches!(wait_on, Some(Wait::Rendezvous(_, WaitRole::Reply)))
+fn accept_answer(wait_on: Option<Wait>, call: &mut CallId, presented: CallId) -> bool {
+    if *call != presented || !matches!(wait_on, Some(Wait::Rendezvous(_, WaitRole::Reply))) {
+        return false;
+    }
+    call.advance();
+    true
 }
 
 /// **Reply: deliver two words to a blocked caller and wake it** (milestone 12 (call/reply IPC)). The other half of
@@ -846,14 +851,13 @@ pub fn ipc_reply(caller: ThreadId, call: CallId, msg: [u64; 2]) {
         // Only a caller awaiting this answer is touched. A stale Reply must not complete a later
         // call, and a thread parked as a receiver is still linked on a wait queue, so waking it
         // would double-enqueue its one intrusive link.
-        if !is_answered_by(t.handshake.wait_on, t.call, call) {
+        if !accept_answer(t.handshake.wait_on, &mut t.call, call) {
             return;
         }
         // Word 2 is `NO_CAPABILITY`: a plain `REPLY` carries no capability, and `CALL` returns word 2 in
         // `x2` so a caller of a `REPLY_CAPABILITY` server can tell "none" from slot 0 (§255
         // (each socket is its own capability)). The store was a zero; it costs the round trip nothing.
         t.mailbox = [msg[0], msg[1], NO_CAPABILITY, 0, 0];
-        t.call.advance(); // answered: a second answer to this call matches nothing
         t.handshake.serve(); // delivered: this wake passes the boot-8 gate
         trace::record(trace::Event::Served, caller, 6);
         wake(sched, caller);
@@ -901,12 +905,11 @@ pub(crate) fn ipc_reply_capability(
             return Ok(false);
         };
         // `ipc_reply`'s guard, for its reason: only a thread parked awaiting this answer is touched.
-        if !is_answered_by(t.handshake.wait_on, t.call, call) {
+        if !accept_answer(t.handshake.wait_on, &mut t.call, call) {
             return Ok(false);
         }
         delivered = deliver_capability(theirs, capability);
         t.mailbox = [msg[0], msg[1], delivered, 0, 0];
-        t.call.advance(); // answered, as in `ipc_reply`
         t.handshake.serve();
     }
     trace::record(trace::Event::Served, caller, 6);
@@ -916,7 +919,7 @@ pub(crate) fn ipc_reply_capability(
 
 /// **Delete every unconsumed `Reply` capability naming `caller`**, in every capability table and
 /// every `outgoing_capability`, so a Reply nothing can use holds no slot. Garbage collection, not
-/// the defense against a stale answer: that is the call identity [`is_answered_by`] compares.
+/// the defense against a stale answer: that is the call identity [`accept_answer`] compares.
 ///
 /// Run by [`strand_reply_caller`] before it wakes a caller, and by [`finish_blocked_resident`] on
 /// a caller it ends. O(threads x slots), on teardown paths only. See nifeos/record:notes/scheduler/rendezvous.md.
@@ -988,7 +991,10 @@ pub(super) fn strand_callers_of(sched: &mut IpcTables, tid: ThreadId) {
         for (_, c) in t.iter() {
             // A stale Reply is no reason to free a caller some other server is answering.
             if let crate::capability_object::Object::Reply(caller, call) = *c.object()
-                && sched.threads.get(caller).is_some_and(|t| t.call == call)
+                && sched
+                    .threads
+                    .get(caller)
+                    .is_some_and(|thread| thread.call == call)
             {
                 victims[found] = caller;
                 found += 1;
@@ -1010,6 +1016,10 @@ pub(super) fn strand_callers_of(sched: &mut IpcTables, tid: ThreadId) {
 /// nifeos/record:notes/scheduler/rendezvous.md.
 ///
 /// Runs with `IPC_TABLES` held and takes capability-table locks beneath it.
+///
+/// # BUGS
+/// A caller already answered whose wake is deferred still shows the wait and no abort, so its answer
+/// is overwritten with `moho_abi::Error::Gone`.
 #[cold]
 #[inline(never)]
 pub(super) fn strand_callers_awaiting(sched: &mut IpcTables, ep: RendezvousId) {
@@ -1029,7 +1039,7 @@ pub(super) fn strand_callers_awaiting(sched: &mut IpcTables, ep: RendezvousId) {
     }
 }
 
-/// Kani proofs of `is_answered_by`: which answers a parked caller accepts.
+/// Kani proofs of `accept_answer`: which answers a parked caller accepts.
 #[cfg(kani)]
 mod verification;
 

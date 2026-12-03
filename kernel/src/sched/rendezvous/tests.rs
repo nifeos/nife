@@ -770,6 +770,71 @@ fn a_delayed_answer_does_not_complete_the_callers_next_call() {
     crate::sched::reclaim_region(region).expect("test region would not reclaim");
 }
 
+/// **A departing thread's stale `Reply` strands nobody** (milestone 371 (a reply capability that
+/// names a call)).
+///
+/// The first server answers and keeps its `Reply`, the caller calls a second server, and the first
+/// server exits. The caller is still waiting, and gets the second server's answer.
+#[test_case]
+fn a_departing_servers_stale_reply_does_not_strand_the_callers_next_call() {
+    const FIRST: u64 = 0xA1;
+    const SECOND: u64 = 0xB2;
+    static ANSWER: AtomicU64 = AtomicU64::new(0);
+    static DONE: AtomicBool = AtomicBool::new(false);
+    static LEAVE: AtomicBool = AtomicBool::new(false);
+    DONE.store(false, Ordering::SeqCst);
+    LEAVE.store(false, Ordering::SeqCst);
+
+    let region = crate::memory_region::create(2).expect("no region for the test rendezvous");
+    let first = super::create_rendezvous_from(region).expect("no first rendezvous");
+    let second = super::create_rendezvous_from(region).expect("no second rendezvous");
+
+    let server = super::spawn(move || {
+        let slot = super::inter_process_communication_receive_capability(first)[1];
+        answer(
+            super::current_capability(slot).expect("no Reply to the first call"),
+            [FIRST, 0],
+        );
+        while !LEAVE.load(Ordering::SeqCst) {
+            super::yield_now();
+        }
+    })
+    .expect("spawn the first server");
+    let client = super::spawn(move || {
+        super::ipc_call(first, [1, 0]);
+        let b = super::ipc_call(second, [2, 0]);
+        ANSWER.store(b[0], Ordering::SeqCst);
+        DONE.store(true, Ordering::SeqCst);
+    })
+    .expect("spawn the client");
+
+    // Collecting the second call needs the first one finished, so the client is parked in it here.
+    let slot = super::inter_process_communication_receive_capability(second)[1];
+    let reply = super::current_capability(slot).expect("no Reply to the second call");
+    LEAVE.store(true, Ordering::SeqCst);
+    assert!(
+        wait_for(|| !crate::sched::is_thread_present(server)),
+        "the first server did not exit"
+    );
+    answer(reply, [SECOND, 0]);
+    super::delete_current_capability(slot).expect("consume the second Reply");
+
+    assert!(
+        wait_for(|| DONE.load(Ordering::SeqCst)),
+        "the client's second call never returned"
+    );
+    assert_eq!(
+        ANSWER.load(Ordering::SeqCst),
+        SECOND,
+        "the first server's exit ended the second server's call"
+    );
+    assert!(
+        wait_for(|| !crate::sched::is_thread_present(client)),
+        "the client had not finished when the test returned",
+    );
+    crate::sched::reclaim_region(region).expect("test region would not reclaim");
+}
+
 /// The kernel's rendezvous supply grows past one chunk, and a retired chunk's endpoints keep working.
 ///
 /// `KERNEL_EP_CHUNK_PAGES + 1` endpoints cross a chunk boundary wherever the current chunk starts,

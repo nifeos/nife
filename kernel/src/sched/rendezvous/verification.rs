@@ -16,14 +16,20 @@ fn any_wait() -> Option<Wait> {
         2 => Some(Wait::Rendezvous(ep, WaitRole::Receiver)),
         3 => Some(Wait::Notification(kani::any())),
         4 => Some(Wait::Resume),
+        5 => Some(Wait::Address(
+            inter_process_communication::address_wait::Key {
+                address_space: kani::any(),
+                virtual_address: kani::any(),
+            },
+        )),
         _ => None,
     }
 }
 
 /// **A `Reply` answers the call it was minted for and no later one.** For every starting identity,
 /// the call that mints a `Reply` accepts it while parked; the answer that ends the call makes it
-/// stale; and every later `CALL`, to any rendezvous, refuses it. The caller advances here where
-/// `ipc_call_badged` and `ipc_reply` advance it.
+/// stale; and every later `CALL`, to any rendezvous, refuses it. The harness mints where
+/// `ipc_call_badged` does; the answer is the kernel's own `accept_answer`.
 ///
 /// Four later calls are run, which is a bound. Past it the claim rests on `wrapping_add` not
 /// returning to an earlier value in fewer than 2^64 steps.
@@ -37,23 +43,25 @@ fn a_reply_answers_its_own_call_and_no_later_one() {
     let minted = caller.advance();
     let parked = Some(Wait::Rendezvous(kani::any(), WaitRole::Reply));
     assert!(
-        is_answered_by(parked, caller, minted),
+        accept_answer(parked, &mut caller, minted),
         "a call refuses the Reply minted for it"
     );
 
-    caller.advance();
     assert!(
-        !is_answered_by(parked, caller, minted),
+        !accept_answer(parked, &mut caller, minted),
         "an answered call accepts a second answer"
     );
 
     for _ in 0..4 {
-        caller.advance();
+        let current = caller.advance();
         assert!(
-            !is_answered_by(any_wait(), caller, minted),
+            !accept_answer(any_wait(), &mut caller, minted),
             "a later call accepts an earlier call's Reply"
         );
-        caller.advance();
+        assert_eq!(caller, current, "a refused answer ended a call");
+        if kani::any() {
+            accept_answer(parked, &mut caller, current);
+        }
     }
 }
 
@@ -66,8 +74,9 @@ fn a_reply_answers_its_own_call_and_no_later_one() {
 fn only_a_thread_awaiting_a_reply_is_answered() {
     let wait = any_wait();
     let awaited: CallId = kani::any();
+    let mut call = awaited;
     let presented: CallId = kani::any();
-    if is_answered_by(wait, awaited, presented) {
+    if accept_answer(wait, &mut call, presented) {
         assert!(
             matches!(wait, Some(Wait::Rendezvous(_, WaitRole::Reply))),
             "a thread that awaits no reply was answered"
