@@ -343,7 +343,8 @@ fn clock_plan(hertz: u64) -> bool {
         match *step {
             Step::EnableClock(clock) => {
                 let index = clock.index();
-                let Some(address) = SYSTEM_TOP_GROUP.clock_physical_address(&location, clock) else {
+                let Some(address) = SYSTEM_TOP_GROUP.clock_physical_address(&location, clock)
+                else {
                     record(format_args!(
                         "clock_step kind=enable index={index} refused=1"
                     ));
@@ -366,7 +367,8 @@ fn clock_plan(hertz: u64) -> bool {
             }
             Step::DeassertReset(reset) => {
                 let id = reset.index();
-                let Some(line) = SYSTEM_TOP_GROUP.reset_bit_physical_address(&location, reset) else {
+                let Some(line) = SYSTEM_TOP_GROUP.reset_bit_physical_address(&location, reset)
+                else {
                     record(format_args!("clock_step kind=deassert id={id} refused=1"));
                     ok = false;
                     continue;
