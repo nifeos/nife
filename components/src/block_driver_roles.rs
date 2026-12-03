@@ -1652,8 +1652,8 @@ pub fn run_net(direct_memory_access_physical_address: u64) -> ! {
 // ---------------------------------------------------------------------------------------------
 
 /// The block server's request endpoint (slot 0): the FS server CALLs here; this role `RECEIVE_CAPABILITY`s the
-/// request plus the one-shot Reply that names the caller. Interrupt (1) and VIRTIO (2) are as every
-/// role.
+/// request plus the one-shot Reply that names the caller. Interrupt (1) is as every role,
+/// and VIRTIO (2) too on a mediated grant.
 ///
 /// Name: provisional, minted 2026-11-22 (UTC) by lane 1113-finish-review.
 const BLOCK_REQUEST_ENDPOINT: u64 = 0;
@@ -1831,7 +1831,7 @@ fn block_flush(direct_memory_access_physical_address: u64) -> bool {
 /// unused for a flush and the specification says to set it to 0, so no stale sector from the
 /// previous request is left in the header.
 fn submit_flush(direct_memory_access_physical_address: u64) -> u16 {
-    // As `submit_block_request`: the kernel validates every descriptor against the region.
+    // As `submit_block_request`: the kernel's validation or the IOMMU confines the device.
     submit_block_request(
         direct_memory_access_physical_address,
         BLOCK_REQUEST_FLUSH,
@@ -1858,8 +1858,8 @@ fn submit_block_server_transfer(
         sector,
         Some((BLOCK_SERVER_DATA_OFFSET_BYTES, data_bytes as u32)),
     )
-    // The kernel validates every descriptor against the region before ringing; a refusal here is a
-    // block-server bug, so fault rather than limp on.
+    // A mediated grant has the kernel validate every descriptor before ringing; on a direct one the
+    // IOMMU confines the device. A refusal is a block-server bug, so fault rather than limp on.
     .expect("the kernel refused a block-server transfer, a server bug")
 }
 
