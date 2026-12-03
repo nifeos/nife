@@ -172,10 +172,8 @@ pub(super) fn start_tree(
     (fs, table): (&nifefs::Fs<'static>, &str),
     (spawn_endpoint, tree_pool, clock): (u64, u64, Option<&ClockService>),
     disk: [u64; 3],
-    (terminal_endpoint, console): (u64, u64),
+    (console, mut started): (u64, TreeStarted),
 ) -> TreeStarted {
-    let endpoints_out = (spawn_endpoint, terminal_endpoint);
-    let mut started = TreeStarted::nothing();
     started.refused = true;
     let images = (
         vouched_image((fs, table), "non_volatile_memory_express"),
@@ -183,13 +181,13 @@ pub(super) fn start_tree(
         vouched_image((fs, table), "disk_tree"),
     );
     let (Some(driver), Some(server), Some(disk_tree)) = images else {
-        announce(
-            terminal_endpoint,
+        started.refusals.file_service = Some(
             b"progenitor: no file service (non_volatile_memory_express, redoxfs_server or disk_tree not vouched)\n",
         );
         drop_capabilities(&disk);
         capability_delete(tree_pool);
-        start_tree_with_clock(memory, (fs, table), endpoints_out, &[], clock);
+        let out = (spawn_endpoint, &mut started.refusals);
+        start_tree_with_clock(memory, (fs, table), out, &[], clock);
         return started;
     };
     let endpoints = Endpoints::new(memory);
@@ -203,7 +201,8 @@ pub(super) fn start_tree(
     });
     let passed = endpoints.passed(g, disk, &pages);
     let programs = programs((driver, server, disk_tree), &passed, pages.physical_address);
-    let built = start_tree_with_clock(memory, (fs, table), endpoints_out, &programs, clock);
+    let out = (spawn_endpoint, &mut started.refusals);
+    let built = start_tree_with_clock(memory, (fs, table), out, &programs, clock);
     // The tree holds its own copies now. The pools stay, since window slices come from them.
     drop_capabilities(&disk);
     pages.drop();

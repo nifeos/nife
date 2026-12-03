@@ -33,6 +33,24 @@ fn disk_pci_path() -> String {
 /// block: the driver writes a pattern there and reads it back, so nothing else on the disk is a
 /// write target. Regenerating per run rebuilds scratch to zeros, keeping runs independent.
 pub(crate) fn mkdisk() -> bool {
+    let Some(img) = nifefs_disk() else {
+        eprintln!("mkdisk: could not build the image");
+        return false;
+    };
+    // One identical image per transport; see disk_pci_path for why they cannot share a file.
+    for path in [disk_path(), disk_pci_path()] {
+        if let Err(e) = std::fs::write(&path, &img) {
+            eprintln!("mkdisk: could not write {path}: {e}");
+            return false;
+        }
+    }
+    true
+}
+
+/// The bytes [`mkdisk`] writes.
+///
+/// Name: provisional, minted 2026-12-03 (UTC) by lane/announce-needs-its-window.
+pub(crate) fn nifefs_disk() -> Option<Vec<u8>> {
     let files: [(&str, &[u8]); 3] = [
         (
             "motd",
@@ -46,18 +64,8 @@ pub(crate) fn mkdisk() -> bool {
     ];
     let size = nifefs::image_size(&files).max(64 * 1024); // pad to a friendly size
     let mut img = std::vec![0u8; size];
-    if nifefs::write_image(&files, &mut img).is_err() {
-        eprintln!("mkdisk: could not build the image");
-        return false;
-    }
-    // One identical image per transport; see disk_pci_path for why they cannot share a file.
-    for path in [disk_path(), disk_pci_path()] {
-        if let Err(e) = std::fs::write(&path, &img) {
-            eprintln!("mkdisk: could not write {path}: {e}");
-            return false;
-        }
-    }
-    true
+    nifefs::write_image(&files, &mut img).ok()?;
+    Some(img)
 }
 
 // ===========================================================================================

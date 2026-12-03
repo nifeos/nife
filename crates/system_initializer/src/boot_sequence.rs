@@ -123,7 +123,7 @@ pub fn boot(
         ut,
         (&fs, table),
         (chan.spawn_ep, disk, clock),
-        (term.ep, term.console),
+        term.console,
     );
     let fs_rights = if tree.refused { 0 } else { fs_rights };
     let endowment = g.with_file_endpoint(tree.file_endpoint.unwrap_or(g.fs_ep));
@@ -158,9 +158,11 @@ pub fn boot(
 
     let term_sink = start_sink_adapter(&w, p.sink_elf.as_ref());
     let login = start_login_stack(&w, &p.login, table, devices.entropy.client);
-    let kept = give_away_budget(&w, shell.tcb, login.run_unvouched);
-    print_self_test(w.term.ep, &self_test);
-    announce_outcomes(&w, &spawnable, p.fs_scoped, &devices.entropy, &login);
+    let (kept, window) = give_away_budget(&w, shell.tcb, login.run_unvouched);
+    print_self_test(&window, &self_test);
+    tree.refusals.announce(&window);
+    announce_outcomes(&window, &w, &spawnable, p.fs_scoped, &devices.entropy);
+    announce_login(window, &login);
 
     start_undertaker(kept.own_ut, &reaper_elf, chan);
 
@@ -195,41 +197,35 @@ pub fn boot(
 }
 
 /// Say what the boot decided, before the prompt: the measurement, how directory grants are
-/// delivered, the entropy and login outcomes carried forward as data, and the seed-instruction fact. Then give up the shell's
-/// output page they were staged through. The network's lines come with its lease, from the spawn
-/// loop ([`announce_lease`]).
+/// delivered, the entropy outcome carried forward as data, and the seed-instruction fact. The
+/// network's lines come with its lease, from the spawn loop ([`announce_lease`]).
 #[inline(never)]
 fn announce_outcomes(
+    window: &OutputWindow,
     w: &Wiring,
     spawnable: &Spawnable,
     fs_scoped: bool,
     entropy: &Entropy,
-    login: &Login,
 ) {
-    let term_ep = w.term.ep;
     let refused = &spawnable.refused[..spawnable.refused_n];
     // What the measurement decided. `script/swish-check` reads this sentence, so a boot that
     // stopped measuring fails the gate instead of passing quietly.
     let mut buf = [0u8; SENTENCE];
-    announce(
-        term_ep,
-        if refused.is_empty() {
-            b"progenitor: every program measured against the archive table\n"
-        } else {
-            sentence(
-                &mut buf,
-                b"progenitor: measurement refused",
-                refused,
-                b"; they cannot be spawned\n",
-            )
-        },
-    );
+    window.announce(if refused.is_empty() {
+        b"progenitor: every program measured against the archive table\n"
+    } else {
+        sentence(
+            &mut buf,
+            b"progenitor: measurement refused",
+            refused,
+            b"; they cannot be spawned\n",
+        )
+    });
     // How directory grants are delivered (milestone 606 (a directory walk costs what it does on
     // Linux), rulings D and T1), said once for `script/swish-check`: a server whose measured bytes
     // carry the subtree-grants note gets bound badges, and every other boot keeps caretakers.
     if w.with_fs {
-        announce(
-            term_ep,
+        window.announce(
             if fs_scoped {
                 b"progenitor: the file server enforces subtree grants itself; directory grants get a bound badge\n"
             } else {
@@ -239,25 +235,21 @@ fn announce_outcomes(
     }
     // The entropy service's outcome, decided early and said here, once the output page is mapped
     // (DECISIONS §120 (a QEMU-only virtio-rng stopgap for the interactive boot)).
-    announce(
-        term_ep,
-        match (entropy.ready, entropy.from_instruction) {
-            (true, true) => {
-                &b"progenitor: entropy service up; built on the CPU's seed instruction\n"[..]
-            }
-            (true, false) => {
-                &b"progenitor: entropy service up; drew real bytes from a virtio-rng device\n"[..]
-            }
-            (false, _) => {
-                &b"progenitor: no entropy service; nothing at the prompt can draw random bytes\n"[..]
-            }
-        },
-    );
+    window.announce(match (entropy.ready, entropy.from_instruction) {
+        (true, true) => {
+            &b"progenitor: entropy service up; built on the CPU's seed instruction\n"[..]
+        }
+        (true, false) => {
+            &b"progenitor: entropy service up; drew real bytes from a virtio-rng device\n"[..]
+        }
+        (false, _) => {
+            &b"progenitor: no entropy service; nothing at the prompt can draw random bytes\n"[..]
+        }
+    });
     // The boot information page's one fact (milestone 1190 (the progenitor reads its devices
     // from a boot information page)), said for `script/swish-check`, which knows which CPUs have
     // the instruction.
-    announce(
-        term_ep,
+    window.announce(
         match w.g.devices.seed_instruction {
             Some(boot_information_contract::seed_instruction::READ_RANDOM_SEED) => {
                 &b"progenitor: the boot information page names the CPU's seed instruction, RDSEED\n"[..]
@@ -269,23 +261,23 @@ fn announce_outcomes(
             None => &b"progenitor: the boot information page names no seed instruction\n"[..],
         },
     );
+}
+
+/// Say the login outcome, the last announcement, and give up the page they were staged through.
+#[inline(never)]
+fn announce_login(window: OutputWindow, login: &Login) {
     if login.ready {
-        announce_login_credentials(term_ep, &login.password);
+        announce_login_credentials(&window, &login.password);
     }
     // `term_ep` stays and `term_out` does not: a `graphical_terminal` session with no virtio keyboard
     // takes keystrokes from the boot's line discipline, and only this process can grant that
     // endpoint (see the module's note).
-    capability_delete(w.term.out);
-    // And the window onto the shell's output page, which every line above was staged through and
-    // nothing below writes (milestone 95 (an unmap primitive), §249 (a running address space stays
-    // nameable)): given up before the shell starts, so this process cannot read what the shell
-    // prints or write into it.
-    process_builder::give_up_own_page(PROGENITOR_SHELL_OUTPUT_VIRTUAL_ADDRESS);
+    window.give_up();
 }
 
 /// Print the generated login credential, once, before the prompt.
 #[inline(never)]
-fn announce_login_credentials(term_ep: u64, login_password: &[u8; PASSWORD_HEX_LEN]) {
+fn announce_login_credentials(window: &OutputWindow, login_password: &[u8; PASSWORD_HEX_LEN]) {
     // Printed once, before the prompt: this process's own copy was wiped once
     // `identity_provisioner` used it. The wording names the evidence, `IDP_RPT_OK`, and claims no
     // more; whether `login` survived is `script/swish-check`'s (see the module's note).
@@ -308,7 +300,7 @@ fn announce_login_credentials(term_ep: u64, login_password: &[u8; PASSWORD_HEX_L
     push(&mut buf, &mut n, b"' password '");
     push(&mut buf, &mut n, login_password);
     push(&mut buf, &mut n, b"' (shown once; use it now)\n");
-    announce(term_ep, &buf[..n]);
+    window.announce(&buf[..n]);
 }
 
 /// Step 6: build and start `job_undertaker` out of the progenitor's own budget.
