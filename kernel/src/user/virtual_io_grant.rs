@@ -13,6 +13,10 @@
 //! - A function granted direct again while its first driver still runs shares its region with
 //!   that driver, and the reset stops the device under it. The starters grant a function again
 //!   only after its driver has reported.
+//! - A direct driver still running while its function is granted again can have a register access
+//!   under way when the kernel resets the function. QEMU refuses the second of two overlapping
+//!   accesses to one device, and the kernel panics if the refused one is its own: it has no
+//!   recovery for a refused device store (nifeos/nife#4439).
 //!
 //! Name: provisional, minted 2026-11-11 (UTC) by lane/1062-virtio-direct-starter.
 
@@ -41,13 +45,6 @@ pub(crate) const MAXIMUM_DATA_PLANE_PAGES: usize = 16;
 
 /// `VIRTIO_F_ACCESS_PLATFORM`, feature bit 33: bit 1 of the device's second feature word.
 const ACCESS_PLATFORM_HIGH: u32 = 1 << 1;
-/// The common configuration's feature select and feature words (virtio 1.2 section 4.1.4.3).
-const DEVICE_FEATURE_SELECT: u64 = 0x00;
-const DEVICE_FEATURE: u64 = 0x04;
-/// The common configuration's device status byte (virtio 1.2 section 4.1.4.3).
-const DEVICE_STATUS: u64 = 0x14;
-/// How many times [`reset`] reads the status byte waiting for the reset to land.
-const RESET_POLLS: u32 = 100_000;
 /// How many functions [`carve`] remembers a region for: more than any runner attaches.
 const MAXIMUM_CARVED_FUNCTIONS: usize = 8;
 
@@ -106,13 +103,7 @@ fn decide(
 /// Name: provisional, minted 2026-11-11 (UTC) by lane/1062-virtio-direct-starter.
 pub(crate) fn choose(d: &PciVirtualIoDevice) -> Result<RegisterWindow, Mediated> {
     let confining = crate::iommu::is_active() && crate::iommu::scope_of(d.rid).is_confining();
-    let common = mmu::phys_to_virt(d.common);
-    // SAFETY: `common` is the common configuration `pci::bring_up` resolved inside a placed BAR,
-    // which `mmu::map_everything` maps as device memory; both registers lie in its first 0x38 bytes.
-    let high = unsafe {
-        core::ptr::write_volatile((common + DEVICE_FEATURE_SELECT) as *mut u32, 1);
-        core::ptr::read_volatile((common + DEVICE_FEATURE) as *const u32)
-    };
+    let high = crate::virtual_io::high_feature_word(d);
     decide(
         confining,
         high & ACCESS_PLATFORM_HIGH != 0,
@@ -153,7 +144,9 @@ impl Direct {
 /// window's pages and nothing else of its BARs, and pack the handoff. `None` when no contiguous run
 /// of `pages` is free, or when the IOMMU refuses to attach the function. The region is never returned to the allocator, because the domain maps it
 /// for as long as the function lives; a function granted again gets the same region, after
-/// [`reset`] has stopped the device and the region is zeroed.
+/// the device is reset and the region is zeroed. Either way
+/// [`crate::virtual_io::take_for_direct_grant`] resets the function first and ends every mediated
+/// grant of it.
 ///
 /// Name: provisional, minted 2026-11-11 (UTC) by lane/1062-virtio-direct-starter.
 pub(crate) fn carve(
@@ -208,7 +201,7 @@ fn carve_region(
             confined,
             ..
         }) if pages <= carved_pages => {
-            reset(d);
+            crate::virtual_io::take_for_direct_grant(d);
             if !confined {
                 confine_to(d.rid, dma, carved_pages).ok()?;
                 remember(d.rid, dma, carved_pages);
@@ -226,6 +219,7 @@ fn carve_region(
         }
         _ => {
             let dma = crate::memory::alloc_contiguous_zeroed(pages)?.physical_address();
+            crate::virtual_io::take_for_direct_grant(d);
             let confined = confine_to(d.rid, dma, pages);
             if confined.is_err() {
                 // The device stays blocked, and the region goes back: no domain maps it.
@@ -330,24 +324,6 @@ pub(crate) fn domain_replaced(rid: u32) {
         if c.rid == rid {
             c.confined = false;
         }
-    }
-}
-
-/// **Reset `d`** before its region goes to a new driver: write zero to the device status and wait
-/// for it to read back zero, as `virtual_io::unregister` does for a mediated function, so the device
-/// holds no queue the last driver programmed and stops writing the region.
-fn reset(d: &PciVirtualIoDevice) {
-    let status = (mmu::phys_to_virt(d.common) + DEVICE_STATUS) as *mut u8;
-    // SAFETY: as in `choose`: the common configuration is mapped device memory, and the status
-    // byte lies in its first 0x38 bytes.
-    unsafe { core::ptr::write_volatile(status, 0) };
-    // Bounded: a device that never reads back zero is as quiet as it will get.
-    for _ in 0..RESET_POLLS {
-        // SAFETY: as above.
-        if unsafe { core::ptr::read_volatile(status) } == 0 {
-            break;
-        }
-        core::hint::spin_loop();
     }
 }
 

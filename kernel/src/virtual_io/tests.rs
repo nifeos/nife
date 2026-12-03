@@ -675,6 +675,73 @@ fn a_dying_owner_releases_its_device() {
     crate::memory::free(page_frames::PageFrame::from_physical_address(dma));
 }
 
+/// **A direct grant takes the function from its mediated driver**: the mediated names, owned and
+/// not, are refused from then on, and the owner's death leaves the device alone. The owner parks
+/// until the new driver's status is written, so its death falls after the grant, which is the order
+/// that reset the device under the new driver (nifeos/nife#4439).
+///
+/// Falsification: replayable `kernel/falsifications/virtual_io.tests.a_direct_grant_ends_the_mediated_grants_of_its_function.patch`
+#[test_case]
+fn a_direct_grant_ends_the_mediated_grants_of_its_function() {
+    use core::sync::atomic::{AtomicBool, Ordering};
+    static BOUND: AtomicBool = AtomicBool::new(false);
+    static LEAVE: AtomicBool = AtomicBool::new(false);
+    BOUND.store(false, Ordering::Relaxed);
+    LEAVE.store(false, Ordering::Relaxed);
+
+    let Some(d) = crate::pci::find_block_device() else {
+        crate::testing::skip!("no virtio block device on the PCI bus");
+    };
+    let live_before = live_count();
+    let mut transport = Transport::pci(&d);
+    let register_on_function = || {
+        let dma = crate::memory::alloc_zeroed()
+            .expect("no DMA frame")
+            .physical_address();
+        let id = register(Transport::pci(&d), dma, page_frames::FRAME_BYTES, None)
+            .expect("registered with no IOMMU attach");
+        (id, dma)
+    };
+    let (owned, owned_dma) = register_on_function();
+    let (unowned, unowned_dma) = register_on_function();
+    let owner = crate::sched::spawn(move || {
+        assert!(bind_to_current_thread(owned));
+        BOUND.store(true, Ordering::Release);
+        while !LEAVE.load(Ordering::Acquire) {
+            crate::sched::yield_now();
+        }
+    })
+    .expect("spawn failed");
+    assert!(crate::user::wait_for(|| BOUND.load(Ordering::Acquire)));
+
+    take_for_direct_grant(&d);
+    assert_eq!(transport.read_reg(REG_STATUS), 0);
+    assert_eq!(live_count(), live_before);
+    for id in [owned, unowned] {
+        assert_eq!(read_register(id, REG_STATUS), None);
+        assert_eq!(
+            write_register(id, REG_STATUS, 0),
+            Err(TransportError::NoDevice)
+        );
+        assert!(!unregister(id));
+    }
+
+    transport.write_reg(REG_STATUS, 1); // ACKNOWLEDGE, the direct driver's first step
+    LEAVE.store(true, Ordering::Release);
+    assert!(crate::user::wait_for(|| !crate::sched::is_thread_present(
+        owner
+    )));
+    assert_eq!(
+        transport.read_reg(REG_STATUS),
+        1,
+        "the mediated driver's death reset the device under the direct driver"
+    );
+    transport.write_reg(REG_STATUS, 0);
+    for dma in [owned_dma, unowned_dma] {
+        crate::memory::free(page_frames::PageFrame::from_physical_address(dma));
+    }
+}
+
 /// An unowned device survives any thread's death: only a bound owner releases.
 #[test_case]
 fn a_device_nobody_bound_outlives_other_threads() {
