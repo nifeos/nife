@@ -1,0 +1,21 @@
+Falsifies `kernel::sched::rendezvous::verification::a_reply_answers_its_own_call_and_no_later_one`.
+
+The defect: the guard asks only whether the caller awaits some reply, and not which
+call the Reply names, so a stale Reply completes a later call to another server.
+
+Expected to fail: `an answered call accepts a second answer`.
+
+diff --git a/kernel/src/sched/rendezvous.rs b/kernel/src/sched/rendezvous.rs
+index 2b7f1ebfbc..d7d4613b63 100644
+--- a/kernel/src/sched/rendezvous.rs
++++ b/kernel/src/sched/rendezvous.rs
+@@ -830,7 +830,8 @@ pub fn ipc_call_badged(ep: RendezvousId, msg: [u64; 2], badge: u64) -> [u64; 3]
+ /// Name: provisional (milestone 371 (a reply capability that names a call)'s lane, 2026-12-03 UTC).
+ #[inline(always)]
+ fn accept_answer(wait_on: Option<Wait>, call: &mut CallId, presented: CallId) -> bool {
+-    if *call != presented || !matches!(wait_on, Some(Wait::Rendezvous(_, WaitRole::Reply))) {
++    let _ = presented;
++    if !matches!(wait_on, Some(Wait::Rendezvous(_, WaitRole::Reply))) {
+         return false;
+     }
+     call.advance();

@@ -162,11 +162,13 @@ pub(crate) fn find_entropy_device() -> Option<VirtualIoMmioDevice> {
 /// One block device, resolved on whichever bus it is on (provisional name): what
 /// [`find_block_device_n`] hands a wiring. Holds the transport, the interrupt to bind, and the
 /// IOMMU requester id, `None` on virtio-mmio (no IOMMU fronts that bus) and `Some` on PCI, where
-/// `virtual_io::register` keys the domain on it.
+/// `virtual_io::register` keys the domain on it. `pci` is the PCI function, which a starter that
+/// can grant it direct needs whole (`user::virtual_io_grant`), and `None` on virtio-mmio.
 pub(crate) struct BlockDevice {
     pub transport: Transport,
     pub intid: u32,
     pub rid: Option<u32>,
+    pub pci: Option<crate::pci::PciVirtualIoDevice>,
 }
 
 /// The `n`-th (0-based) block device this machine offers, on any bus. `None` if there is no such
@@ -185,6 +187,7 @@ pub(crate) fn find_block_device_n(n: usize) -> Option<BlockDevice> {
             },
             intid: d.intid,
             rid: None, // virtio-mmio has no IOMMU in front of it on either board
+            pci: None,
         });
     }
     let d = crate::pci::find_block_device_n(n.checked_sub(count_block_devices())?)?;
@@ -192,6 +195,7 @@ pub(crate) fn find_block_device_n(n: usize) -> Option<BlockDevice> {
         transport: Transport::pci(&d),
         intid: d.intid,
         rid: Some(d.rid), // the PCIe requester id, the IOMMU keys its tables on it
+        pci: Some(d),
     })
 }
 
@@ -276,7 +280,7 @@ pub(crate) enum Transport {
         notify_addr: [u64; MAXIMUM_QUEUES],
         isr: u64,
         /// Which MSI-X table entry this function's queues should raise, or
-        /// `pci_configuration_space::VIRTUAL_IO_MSIX_NO_VECTOR` when it delivers INTx. Written at
+        /// `crate::pci::VIRTUAL_IO_MSIX_NO_VECTOR` when it delivers INTx. Written at
         /// [`Transport::setup_queue`], since the field is behind the queue selector and a device
         /// reset clears it.
         msix_vector: u16,
@@ -472,7 +476,7 @@ impl Transport {
                 pwrite::<u16>(*common + PCI_QUEUE_SIZE, num);
                 // Selected, and after the driver's reset cleared it. A device that refuses the
                 // vector reads back `NO_VECTOR`, and would otherwise hang its first completion.
-                if *msix_vector != pci_configuration_space::VIRTUAL_IO_MSIX_NO_VECTOR {
+                if *msix_vector != crate::pci::VIRTUAL_IO_MSIX_NO_VECTOR {
                     pwrite::<u16>(*common + PCI_QUEUE_MSIX_VECTOR, *msix_vector);
                     let accepted = pread::<u16>(*common + PCI_QUEUE_MSIX_VECTOR);
                     if accepted != *msix_vector {

@@ -602,7 +602,8 @@ fn host_tests() -> bool {
 }
 
 /// **The programs every leg's archive packs that the suite builds first**: `std_exerciser` and the
-/// nifefs data disk, then the TLS graph's programs for the legs this run boots.
+/// nifefs data disk, then the TLS graph's programs and the C library's contract program for the
+/// legs this run boots.
 pub(crate) fn build_suite_programs(legs: ArchLegs) -> bool {
     // Build the std demo (milestone 27 (Rust `std` on the native ABI)) for every custom target
     // first, so every initial ramdisk carries it: has_initial_ramdisk_aarch64 (inside `user`) packs the
@@ -618,17 +619,29 @@ pub(crate) fn build_suite_programs(legs: ArchLegs) -> bool {
     // that `script/test` and CI's kernel legs mean the same suite and a build that breaks fails
     // this gate instead of turning three tests into skips. After `std_exerciser`, whose `std-src`
     // the helpers repeat for nothing.
-    let mut tls_triples = Vec::new();
+    let mut triples = Vec::new();
     if legs.aarch64() {
-        tls_triples.push("aarch64-unknown-nife");
+        triples.push("aarch64-unknown-nife");
     }
     if legs.riscv64() {
-        tls_triples.push("riscv64-unknown-nife");
+        triples.push("riscv64-unknown-nife");
     }
     if legs.x86_64() {
-        tls_triples.push("x86_64-unknown-nife");
+        triples.push("x86_64-unknown-nife");
     }
-    crate::farm::tls_graph(&tls_triples)
+    if !crate::farm::tls_graph(&triples) {
+        return false;
+    }
+    // The C library's contract program, for the same legs and the same reason (milestone 869 (the C
+    // library's headers cannot drift, and its contract is tested in nife)).
+    if !crate::farm::build_c_library_contract(&triples) {
+        return false;
+    }
+    // Built, so the suite's test may not skip for want of it (system_tests/build.rs).
+    // SAFETY: `set_var` became unsafe in edition 2024 because it races other threads. xtask is
+    // single-threaded here: this runs on the main thread before any leg is spawned.
+    unsafe { std::env::set_var("NIFE_C_LIBRARY_CONTRACT_REQUIRED", "1") };
+    true
 }
 
 /// The test-leg devices: a virtio-gpu, a virtio keyboard, two virtio-rngs and an NVMe controller,
@@ -1179,8 +1192,9 @@ fn hvf_kernel_leg(package: &str, watch_devices: bool) -> (bool, usize) {
     // Stop and collect the referee BEFORE killing QEMU: its last look at the scanout has to happen
     // while there is still a device to look at.
     running.store(false, Ordering::Relaxed);
+    let filtered = std::env::var_os("NIFE_TEST_FILTER").is_some_and(|f| !f.is_empty());
     let scanout_ok = match watcher.join() {
-        Ok(Some(referee)) => referee.report(),
+        Ok(Some(referee)) => referee.report(filtered),
         Ok(None) => true,
         Err(_) => {
             eprintln!("test --hvf: the scanout referee panicked");

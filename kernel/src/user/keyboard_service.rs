@@ -1,3 +1,5 @@
+use driver_process_contract::device_hand_off::KeyboardRole;
+
 use super::*;
 use crate::capability_object::{
     Rights, interrupt_capability, rendezvous_capability, virtual_io_capability,
@@ -183,8 +185,9 @@ fn start_direct(
     window: &driver_process_contract::virtual_io::RegisterWindow,
 ) -> Option<Wiring> {
     // The role is the mode: a direct handoff fills all three spawn words, and the kernel's stand-in
-    // compositor wants the ring mode, 0.
-    let direct = super::virtual_io_grant::carve(d, window, 0, DMA_PAGE_FRAMES as usize)?;
+    // compositor wants the ring mode.
+    let direct =
+        super::virtual_io_grant::carve(d, window, KeyboardRole::Ring, DMA_PAGE_FRAMES as usize)?;
     let interrupt_ep = crate::sched::create_rendezvous();
     // A line that already has a driver is refused (milestone 1065 step 1). The carved region stays
     // the function's, as it does across grants.
@@ -200,7 +203,7 @@ fn start_direct(
     let doorbell = crate::sched::create_rendezvous();
 
     let driver = crate::sched::spawn(move || {
-        // The grant's pages, then the input ring. Built here, on the new thread's stack, so the
+        // The grant's pages (the record's among them), then the input ring. Built here, on the new thread's stack, so the
         // spawner's frame holds the grant once and stays under the guard page.
         let mut maps = [Mapping {
             va: 0,
@@ -209,7 +212,7 @@ fn start_direct(
         };
             driver_process_contract::virtual_io::MAXIMUM_REGISTER_PAGES
                 + super::virtual_io_grant::MAXIMUM_DATA_PLANE_PAGES
-                + 1];
+                + 2];
         let granted = direct.maps().len();
         maps[..granted].copy_from_slice(direct.maps());
         maps[granted] = Mapping {
@@ -310,7 +313,7 @@ impl Wiring {
     pub fn answer_doorbell(&self) -> u64 {
         let m = crate::sched::inter_process_communication_receive_capability(self.doorbell);
         let arrived = crate::arch::timer::now();
-        let crate::capability_object::Object::Reply(caller) =
+        let crate::capability_object::Object::Reply(caller, call) =
             *crate::sched::current_capability(m[1])
                 .expect("the keyboard driver's ring was not a CALL")
                 .object()
@@ -322,7 +325,7 @@ impl Wiring {
             compositor::proto::COMMIT,
             "the keyboard driver rang with something other than COMMIT",
         );
-        crate::sched::ipc_reply(caller, [0, 0]);
+        crate::sched::ipc_reply(caller, call, [0, 0]);
         crate::sched::delete_current_capability(m[1]).expect("consume the one-shot reply");
         arrived
     }

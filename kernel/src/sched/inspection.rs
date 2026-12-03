@@ -285,7 +285,7 @@ pub fn conductor_move(ep: RendezvousId, word: u64) -> ConductorMove {
                         .unwrap()
                         .outgoing_capability
                         .take();
-                    let is_reply = matches!(capability, Some(c) if matches!(*c.object(), crate::capability_object::Object::Reply(_)));
+                    let is_reply = matches!(capability, Some(c) if matches!(*c.object(), crate::capability_object::Object::Reply(..)));
                     let slot = match capability {
                         Some(c) => {
                             deliver_capability(sched.threads.capabilities(current).unwrap(), c)
@@ -371,7 +371,7 @@ pub fn conductor_take_plain(ep: RendezvousId) -> Option<PlainTake> {
             // minted) or a corpse is not woken as a completed send.
             let leave_blocked = matches!(
                 s.outgoing_capability,
-                Some(c) if matches!(c.object(), crate::capability_object::Object::Reply(_))
+                Some(c) if matches!(c.object(), crate::capability_object::Object::Reply(..))
             ) || s.handshake.state == State::Dead;
             if leave_blocked {
                 collected_without_serving(sched, sender);
@@ -742,7 +742,7 @@ pub struct ThreadDeathDisposition {
 ///
 /// `Finished` with no `fault_ep` took the unsupervised path; `Dead` waiting as `Sender` parked and
 /// was taken off again; `Dead` with no wait handed its message to a waiting receiver
-/// ([`deliver_death`]); `Ready`, `Running` or `Blocked` never departed.
+/// ([`deliver_death`]), or its rendezvous went with the message unread; `Ready`, `Running` or `Blocked` never departed.
 #[cfg(feature = "system_tests")]
 pub fn thread_death_disposition(tid: ThreadId) -> Option<ThreadDeathDisposition> {
     let mut guard = IPC_TABLES.lock();

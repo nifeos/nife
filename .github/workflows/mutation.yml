@@ -502,6 +502,8 @@ jobs:
           Per-crate rows for mutation-census.csv and the survivor list the next census is diffed
           against, from the scheduled workflow's own artifacts, which expire in about 90 days. The
           shape sites and the survivor classification are regenerated from this census."
+          # BUGS: this replaces the branch, so a census recorded before the last one's pull request
+          # merged discards that one's rows. kernel-mutants-census.yml carries its own forward.
           git push --force origin "$branch"
           body="**Lane:** $branch, opened by a scheduled workflow; $PR_AUTHOR is the author GitHub shows.
 
