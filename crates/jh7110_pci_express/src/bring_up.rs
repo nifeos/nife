@@ -359,15 +359,19 @@ fn program_windows(registers: &mut dyn Registers, port: &Port) -> Result<u32, Fa
 }
 
 /// Inbound entry 0 opened over the first 2^38 bytes of bus addresses, so a device's direct memory
-/// access reaches memory: the size set in what the entry holds, then source address 0. NetBSD's
-/// `jh7110_pcie_atr_init` and FreeBSD's `jh7110_pcie_set_atr` both do this, in this order. Neither clears the old size or sets
-/// the entry's enable bit, so both rely on reset or earlier firmware leaving the entry enabled.
+/// access reaches memory: the size field replaced in what the entry holds, then source address 0, in
+/// the order NetBSD's `jh7110_pcie_atr_init` and FreeBSD's `jh7110_pcie_set_atr` write them.
+///
+/// Those two drivers OR the size in without clearing the field. A field that already holds `0x1d`
+/// (2^30 bytes) then reads `0x3d`, which is 2^62. The field is cleared first here, as `PolarFire`'s
+/// `pf_pcie.c` writes the whole word. The enable bit stays as the entry holds it, so the entry has
+/// to be enabled already, as it does for both BSD drivers.
 fn open_inbound_window(registers: &mut dyn Registers) {
     let source = registers.read(Block::Bridge, bridge::INBOUND_SOURCE_LOW);
     registers.write(
         Block::Bridge,
         bridge::INBOUND_SOURCE_LOW,
-        source | bridge::INBOUND_SIZE_ORDER,
+        (source & !bridge::TRANSLATION_SIZE_ORDER_MASK) | bridge::INBOUND_SIZE_ORDER,
     );
     registers.write(Block::Bridge, bridge::INBOUND_SOURCE_HIGH, 0);
 }
