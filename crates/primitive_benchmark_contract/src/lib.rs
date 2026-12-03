@@ -129,13 +129,13 @@ pub fn format_row(out: &mut [u8], prefix: Prefix, row: &str, ticks: u64, count: 
 
 /// Write one row to a sink in the sink contract's framing and end the stream.
 ///
-/// `send` takes the three message words and returns what the sink answered; anything but `Ok` ends the
+/// `send` takes the three message words and returns what the sink answered; any error ends the
 /// write, because a reader that stopped caring has nothing left to be told. The end-of-stream
 /// message goes last, so a reader downstream (the shell, or another stage) stops waiting.
 ///
 /// Name: provisional, minted 2026-10-31 (UTC) by lane/961-step-1-bench-commands.
 pub fn write_row(
-    mut send: impl FnMut(u64, u64, u64) -> byte_sink_contract::Sent,
+    mut send: impl FnMut(u64, u64, u64) -> Result<(), byte_sink_contract::SendError>,
     prefix: Prefix,
     row: &str,
     ticks: u64,
@@ -146,15 +146,13 @@ pub fn write_row(
     let mut offset = 0;
     while offset < length {
         let (words, took) = byte_sink_contract::pack(&line[offset..length]);
-        if !matches!(
-            send(words.word_zero, words.word_one, words.word_two),
-            byte_sink_contract::Sent::Ok
-        ) {
+        if send(words.word_zero, words.word_one, words.word_two).is_err() {
             return;
         }
         offset += took;
     }
-    send(byte_sink_contract::end_of_stream(), 0, 0);
+    // The end of stream is the last message, so there is nothing left to stop on a refusal.
+    let _ = send(byte_sink_contract::end_of_stream(), 0, 0);
 }
 
 fn push(out: &mut [u8], at: usize, bytes: &[u8]) -> usize {
@@ -204,18 +202,18 @@ mod tests {
                 sent += 1;
                 assert!(sent <= 8, "write_row did not stop");
                 let mut buf = [0u8; byte_sink_contract::MAXIMUM_INLINE_BYTES];
-                match byte_sink_contract::unpack(
+                match byte_sink_contract::Message::decode(
                     byte_sink_contract::MessageWords::new(w0, w1, w2),
                     &mut buf,
                 ) {
-                    byte_sink_contract::Message::Bytes(n) => {
+                    Ok(byte_sink_contract::Message::Bytes(n)) => {
                         bytes[length..length + n].copy_from_slice(&buf[..n]);
                         length += n;
                     }
-                    byte_sink_contract::Message::EndOfStream => ended = true,
-                    byte_sink_contract::Message::Malformed => panic!("malformed"),
+                    Ok(byte_sink_contract::Message::EndOfStream) => ended = true,
+                    Err(e) => panic!("malformed: {e}"),
                 }
-                byte_sink_contract::Sent::Ok
+                Ok(())
             },
             Prefix::QuietBoot,
             "null_system_call",
@@ -238,13 +236,15 @@ mod tests {
                 sent += 1;
                 assert!(sent <= 8, "write_row did not stop");
                 let mut buf = [0u8; byte_sink_contract::MAXIMUM_INLINE_BYTES];
-                if let byte_sink_contract::Message::Bytes(0) = byte_sink_contract::unpack(
-                    byte_sink_contract::MessageWords::new(w0, w1, w2),
-                    &mut buf,
-                ) {
+                if let Ok(byte_sink_contract::Message::Bytes(0)) =
+                    byte_sink_contract::Message::decode(
+                        byte_sink_contract::MessageWords::new(w0, w1, w2),
+                        &mut buf,
+                    )
+                {
                     empty += 1;
                 }
-                byte_sink_contract::Sent::Ok
+                Ok(())
             },
             Prefix::QuietBoot,
             "null_system_call",

@@ -208,7 +208,7 @@ fn call_reply_kernel() {
             // does to answer: find the reply capability, reply through it, drop the slot.
             measured(&K_CR_SERVER_REPLY, span, || {
                 let slot = m[1];
-                let crate::capability_object::Object::Reply(caller, call) =
+                let crate::capability_object::Object::Reply(..) =
                     *sched::current_capability(slot)
                         .expect("ipc_stack_depth: no reply capability")
                         .object()
@@ -217,8 +217,7 @@ fn call_reply_kernel() {
                         "ipc_stack_depth: RECEIVE_CAPABILITY of a CALL did not deliver a Reply capability"
                     );
                 };
-                sched::ipc_reply(caller, call, [m[0], 0]);
-                let _ = sched::delete_current_capability(slot);
+                sched::ipc_reply(slot, [m[0], 0]).expect("consume the one-shot reply");
             });
         }
     })

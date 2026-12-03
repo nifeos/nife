@@ -60,8 +60,19 @@ fn fail(stage: u64, r0: u64, line: u64) -> ! {
 }
 
 /// One request; the reply's first word, or the stop that reports it.
-fn request(op: u64, handle: u64, length: usize, w1: u64, stage: u64, line: u64) -> u64 {
-    let (r0, _) = call(FILE, file_system::request(op, handle, length as u64), w1);
+fn request(
+    op: file_system::Operation,
+    handle: u64,
+    length: usize,
+    w1: u64,
+    stage: u64,
+    line: u64,
+) -> u64 {
+    let (r0, _) = call(
+        FILE,
+        file_system::request(op, handle, length as u64).expect("a request the contract packs"),
+        w1,
+    );
     if (r0 as i64) < 0 {
         fail(stage, r0, line);
     }
@@ -69,14 +80,28 @@ fn request(op: u64, handle: u64, length: usize, w1: u64, stage: u64, line: u64) 
 }
 
 /// A request that names something: `name` goes into the window first.
-fn named(op: u64, handle: u64, name: &[u8], w1: u64, stage: u64, line: u64) -> u64 {
+fn named(
+    op: file_system::Operation,
+    handle: u64,
+    name: &[u8],
+    w1: u64,
+    stage: u64,
+    line: u64,
+) -> u64 {
     put_page(name);
     request(op, handle, name.len(), w1, stage, line)
 }
 
 fn close(handle: u64, line: u64) {
     if handle != file_system::ROOT {
-        request(file_system::CLOSE, handle, 0, 0, STAGE_NAMED, line);
+        request(
+            file_system::Operation::CLOSE,
+            handle,
+            0,
+            0,
+            STAGE_NAMED,
+            line,
+        );
     }
 }
 
@@ -87,7 +112,7 @@ fn parent(path: &[u8], line: u64) -> (u64, &[u8]) {
         None => (file_system::ROOT, path),
         Some(at) => {
             let handle = named(
-                file_system::OPENDIR,
+                file_system::Operation::OPENDIR,
                 file_system::ROOT,
                 &path[..at],
                 rights::PARENT_RIGHTS,
@@ -102,7 +127,7 @@ fn parent(path: &[u8], line: u64) -> (u64, &[u8]) {
 /// A handle on the file `path`, for reading and writing.
 fn open(path: &[u8], line: u64) -> u64 {
     named(
-        file_system::OPEN,
+        file_system::Operation::OPEN,
         file_system::ROOT,
         path,
         rights::READ | rights::WRITE,
@@ -114,7 +139,14 @@ fn open(path: &[u8], line: u64) -> u64 {
 /// `CREATE` the file `path`; its handle.
 fn create(path: &[u8], line: u64) -> u64 {
     let (directory, name) = parent(path, line);
-    let made = named(file_system::CREATE, directory, name, 0, STAGE_OPEN, line);
+    let made = named(
+        file_system::Operation::CREATE,
+        directory,
+        name,
+        0,
+        STAGE_OPEN,
+        line,
+    );
     close(directory, line);
     made
 }
@@ -162,7 +194,14 @@ fn write_stream(handle: u64, length: u64, seed: u64, line: u64) {
     while done < length {
         let take = (length - done).min(file_system::MAXIMUM_TRANSFER_BYTES as u64) as usize;
         stream_into_window(&mut stream, 0, take);
-        let wrote = request(file_system::WRITE, handle, take, done, STAGE_WRITE, line);
+        let wrote = request(
+            file_system::Operation::WRITE,
+            handle,
+            take,
+            done,
+            STAGE_WRITE,
+            line,
+        );
         if wrote != take as u64 {
             fail(STAGE_WRITE, wrote, line);
         }
@@ -176,7 +215,7 @@ fn check_stream(handle: u64, length: u64, seed: u64, line: u64) {
     let mut done = 0u64;
     loop {
         let n = request(
-            file_system::READ,
+            file_system::Operation::READ,
             handle,
             file_system::MAXIMUM_TRANSFER_BYTES,
             done,
@@ -206,7 +245,7 @@ fn copy(from: &[u8], to: &[u8], line: u64) {
     let mut done = 0u64;
     loop {
         let n = request(
-            file_system::READ,
+            file_system::Operation::READ,
             source,
             file_system::MAXIMUM_TRANSFER_BYTES,
             done,
@@ -216,7 +255,14 @@ fn copy(from: &[u8], to: &[u8], line: u64) {
         if n == 0 {
             break;
         }
-        let wrote = request(file_system::WRITE, target, n, done, STAGE_WRITE, line);
+        let wrote = request(
+            file_system::Operation::WRITE,
+            target,
+            n,
+            done,
+            STAGE_WRITE,
+            line,
+        );
         if wrote != n as u64 {
             fail(STAGE_WRITE, wrote, line);
         }
@@ -254,7 +300,7 @@ fn apply(text: &[u8], line: u64) {
         b"mkdir" => {
             let (directory, name) = parent(word(words.next(), line), line);
             let made = named(
-                file_system::MKDIR,
+                file_system::Operation::MKDIR,
                 directory,
                 name,
                 rights::PARENT_RIGHTS,
@@ -288,10 +334,11 @@ fn apply(text: &[u8], line: u64) {
             put_page(from_name);
             put_page_at(from_name.len(), to_name);
             request(
-                file_system::RENAME,
+                file_system::Operation::RENAME,
                 from,
                 from_name.len(),
-                file_system::rename_destination(to, to_name.len() as u64),
+                file_system::rename_destination(to, to_name.len() as u64)
+                    .expect("a destination the contract packs"),
                 STAGE_NAMED,
                 line,
             );
@@ -300,9 +347,9 @@ fn apply(text: &[u8], line: u64) {
         }
         b"unlink" | b"rmdir" => {
             let op = if verb == b"unlink" {
-                file_system::UNLINK
+                file_system::Operation::UNLINK
             } else {
-                file_system::RMDIR
+                file_system::Operation::RMDIR
             };
             let (directory, name) = parent(word(words.next(), line), line);
             named(op, directory, name, 0, STAGE_NAMED, line);
@@ -319,7 +366,7 @@ fn apply(text: &[u8], line: u64) {
             put_page(name);
             stream_into_window(&mut Stream::new(seed), name.len(), length);
             request(
-                file_system::SETXATTR,
+                file_system::Operation::SETXATTR,
                 handle,
                 name.len(),
                 extended_attribute::specification(extended_attribute::RAW, length as u64),
@@ -329,7 +376,14 @@ fn apply(text: &[u8], line: u64) {
             close(handle, line);
         }
         b"sync" => {
-            request(file_system::SYNC, file_system::ROOT, 0, 0, STAGE_SYNC, line);
+            request(
+                file_system::Operation::SYNC,
+                file_system::ROOT,
+                0,
+                0,
+                STAGE_SYNC,
+                line,
+            );
         }
         _ => fail(STAGE_SCRIPT, 0, line),
     }
@@ -340,7 +394,7 @@ pub(crate) fn ext4_workload() -> ! {
     let script_line = u64::MAX;
     let handle = open(b"workload", script_line);
     let n = request(
-        file_system::READ,
+        file_system::Operation::READ,
         handle,
         SCRIPT_BYTES,
         0,

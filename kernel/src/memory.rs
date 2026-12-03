@@ -947,7 +947,8 @@ pub(crate) fn record_amd_vi_region(base: u64, size: u64) {
     *slot = Some((base, size));
 }
 
-/// **The screen's aperture** (start, size), both **physical**, as the boot handoff described it.
+/// **The part of the screen's aperture this kernel maps** (start, size), both **physical**: what the
+/// boot handoff described, less any rows that did not read back (`console::attach_screen`).
 /// `None` on a machine that reported no linear framebuffer, which is every machine booted by
 /// anything but `uefi_loader` today.
 ///
@@ -957,10 +958,21 @@ pub(crate) fn record_amd_vi_region(base: u64, size: u64) {
 /// the moment a console armed on the boot tables would otherwise start faulting.
 #[cfg_attr(not(target_arch = "x86_64"), allow(dead_code))]
 pub(crate) fn framebuffer() -> Option<(u64, u64)> {
-    *FRAMEBUFFER.lock()
+    FRAMEBUFFER.lock().map(|(base, mapped, _)| (base, mapped))
 }
 
-/// **Record the screen's aperture**, from the boot command line (`machine_discovery::framebuffer`).
+/// **The whole of the screen's aperture** (start, size), both **physical**, as the boot handoff
+/// described it. The device decodes all of it, rows [`framebuffer`] leaves out included, so nothing
+/// else may be placed there. Name: provisional (lane `screen-readback-clip`).
+#[cfg_attr(not(target_arch = "x86_64"), allow(dead_code))]
+pub(crate) fn framebuffer_aperture() -> Option<(u64, u64)> {
+    FRAMEBUFFER
+        .lock()
+        .map(|(base, _, aperture)| (base, aperture))
+}
+
+/// **Record the screen's aperture**, from the boot command line (`machine_discovery::framebuffer`):
+/// `mapped` bytes of it to map, of the `aperture` bytes the device decodes.
 ///
 /// Must run before `mmu::initialize`, exactly as [`record_vtd_region`] must, and for the identical
 /// reason: `mmu::map_everything` reads this to decide what to map, and a fact recorded afterwards
@@ -969,8 +981,8 @@ pub(crate) fn framebuffer() -> Option<(u64, u64)> {
 /// mapped, so the first `println!` after the `mov cr3` takes a page fault, and the fault handler
 /// prints, and it faults.
 #[cfg_attr(not(target_arch = "x86_64"), allow(dead_code))]
-pub(crate) fn record_framebuffer(base: u64, size: u64) {
-    *FRAMEBUFFER.lock() = Some((base, size));
+pub(crate) fn record_framebuffer(base: u64, mapped: u64, aperture: u64) {
+    *FRAMEBUFFER.lock() = Some((base, mapped, aperture));
 }
 
 /// The real-time clock's register block and which binding it is: `(start, size, kind)`, the
@@ -1286,7 +1298,7 @@ static AMD_VI_REGIONS: InterruptSafeMutualExclusionLock<
 );
 
 /// The screen the boot handoff described (milestone 243). See [`framebuffer`].
-static FRAMEBUFFER: InterruptSafeMutualExclusionLock<Option<(u64, u64)>> =
+static FRAMEBUFFER: InterruptSafeMutualExclusionLock<Option<(u64, u64, u64)>> =
     InterruptSafeMutualExclusionLock::new(rank::RAM, None);
 
 /// The RTC's register block and binding kind (milestone 51 (wall-clock time, the `date` command,

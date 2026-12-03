@@ -32,7 +32,7 @@ impl OutputWindow {
     }
 
     /// **Say one sentence at the terminal**, through the line discipline, the way the shell does:
-    /// stage the bytes in the shell's output page and `CALL` `OPERATION_WRITE`.
+    /// stage the bytes in the shell's output page and `CALL` `Operation::WRITE`.
     ///
     /// The only thing this process ever prints, and it is called before the shell is started so
     /// nothing else is writing that page. It exists for the negative control: a claim about what
@@ -47,7 +47,8 @@ impl OutputWindow {
         }
         call(
             self.terminal.ep,
-            proto::req(proto::OPERATION_WRITE, text.len() as u64),
+            proto::request(proto::Operation::WRITE, text.len())
+                .expect("a count the operation takes"),
             0,
         );
     }

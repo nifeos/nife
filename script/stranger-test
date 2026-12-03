@@ -703,7 +703,10 @@ sweep_qemu() {
 finish() {
     sweep_qemu
 }
-trap finish EXIT INT TERM
+trap finish EXIT
+trap 'exit 129' HUP
+trap 'exit 130' INT
+trap 'exit 143' TERM
 
 # --- the isolation probe -----------------------------------------------------------------------
 #

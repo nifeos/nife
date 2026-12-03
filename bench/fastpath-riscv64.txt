@@ -1,6 +1,6 @@
-# toolchain: nightly-2026-11-29
-# date: 2026-12-01
-# why: riscv64: an unrouted PLIC source is now held, not completed, in deliver_or_hold_source, out of line; the trap body loses the inline route-and-complete arms (step 1 of milestone 1065 (MSI replaces the interrupt lines on aarch64 and riscv64))
+# toolchain: nightly-2026-12-02
+# date: 2026-12-03
+# why: milestone 959 (a Reply is consumed and delivered under one hold): ipc_reply takes the Reply out of the running thread's capability table under the hold that delivers the answer, so the table removal is now inside the counted closure. The same removal ran before through delete_current_capability, called from system_call::dispatch, which this gate counts flat (dispatch's own bytes, none of its callees). Under nightly-2026-12-02, ipc_call_reply goes from main to this commit 6744 -> 7272 on aarch64, 5100 -> 5530 on riscv64, 7190 -> 7642 on x86_64; system_call_entry 1680 -> 1680, 1720 -> 1718, 1675 -> 1683. The rest of the movement against the earlier baselines is from before this commit. Two holds were not built and are refused: a server killed between them would have consumed the Reply without answering its caller.
 # bench/fastpath-riscv64.txt: an upper bound on the IPC fastpath's instruction footprint.
 # Written by script/fastpath-footprint --save. Updating this file is a statement that a
 # footprint change is intended and understood; do it in the commit that causes it.
@@ -10,7 +10,7 @@
 # milestone 188 phase 1 because the system runs the second and this gate measured only the
 # first. `ipc_fastpath` is DERIVED, the worse of the two, kept under its old name because
 # the tree cites it; it is not checked separately. Both shapes and `system_call_entry` are.
-ipc_send_receive 3908
-ipc_call_reply 4914
-ipc_fastpath 4914
-system_call_entry 1794
+ipc_send_receive 3988
+ipc_call_reply 5530
+ipc_fastpath 5530
+system_call_entry 1718

@@ -17,7 +17,7 @@
 //!
 //! `a0 = 0` means "until the sink stops taking it", for the destroyed-sink test: like a producer in
 //! `yes | head`, it cannot know when its reader will die. An empty slot 0 is a case ("you were
-//! never given one"): it runs on and classifies [`byte_sink_contract::Sent::NoSink`], as a process
+//! never given one"): it runs on and classifies [`byte_sink_contract::SendError::NoSink`], as a process
 //! whose stdout is closed runs to completion anywhere.
 
 //! # EXAMPLES
@@ -27,7 +27,7 @@
 //! ```text
 //! let report = spawn_writer(image, Some(endpoint), 1);
 //! let [class, total, ..] = ipc_receive(report);
-//! assert_eq!(class, fixture::code(Sent::Ok));
+//! assert_eq!(class, fixture::code(Ok(())));
 //! assert_eq!(total as usize, fixture::TRANSCRIPT.len());
 //! ```
 
@@ -69,7 +69,7 @@ user_mode_runtime::program_entry!(start);
 fn start(repeat: u64, _a1: u64, _a2: u64) -> ! {
     let mut total = 0u64;
     let mut rounds = 0u64;
-    let mut last = byte_sink_contract::Sent::Ok;
+    let mut last = Ok(());
 
     'outer: loop {
         let mut off = 0usize;
@@ -81,7 +81,7 @@ fn start(repeat: u64, _a1: u64, _a2: u64) -> ! {
                 words.word_one,
                 words.word_two,
             ));
-            if !matches!(last, byte_sink_contract::Sent::Ok) {
+            if last.is_err() {
                 break 'outer;
             }
             off += n;
@@ -93,7 +93,7 @@ fn start(repeat: u64, _a1: u64, _a2: u64) -> ! {
         }
     }
 
-    if matches!(last, byte_sink_contract::Sent::Ok) {
+    if last.is_ok() {
         let _ = send(SINK, byte_sink_contract::end_of_stream(), 0, 0);
     }
     send(REPORT, fixture::code(last), total, rounds);

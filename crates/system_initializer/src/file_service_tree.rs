@@ -431,7 +431,9 @@ fn await_ready(
     early: &mut [Option<(u64, u64, u64)>; EARLY_MAXIMUM],
 ) -> bool {
     await_reports(spawn_endpoint, console, ready, early, |w0, _| match w0 {
-        file_system_contract::READY | driver_process_contract::clock::READY => Some(true),
+        file_system_contract::start_conventions::READY | driver_process_contract::clock::READY => {
+            Some(true)
+        }
         supervision_contract::REPORT_FAILED | supervision_contract::REPORT_SUP_GAVE_UP => {
             Some(false)
         }

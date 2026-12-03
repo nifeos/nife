@@ -64,7 +64,12 @@ pub(crate) fn throughput() -> ! {
     let ticks = counter_ticks().wrapping_sub(start);
     // The file is exactly as long as the phase claims to have written it. Without this a server
     // that answered every write with a short count would still produce a throughput number.
-    let (size, _) = call(FILE, file_system::request(file_system::FSTAT, handle, 0), 0);
+    let (size, _) = call(
+        FILE,
+        file_system::request(file_system::Operation::FSTAT, handle, 0)
+            .expect("a request the contract packs"),
+        0,
+    );
     require(size == tp::BLOCKS * tp::UNIT_BYTES);
     send(REPORT, ticks, tp::BLOCKS, tp::SEQUENTIAL_WRITE);
 
@@ -127,7 +132,12 @@ pub(crate) fn throughput() -> ! {
     }
     let ticks = counter_ticks().wrapping_sub(start);
     // The file did not grow: a random write that appended would be measuring allocation.
-    let (size, _) = call(FILE, file_system::request(file_system::FSTAT, handle, 0), 0);
+    let (size, _) = call(
+        FILE,
+        file_system::request(file_system::Operation::FSTAT, handle, 0)
+            .expect("a request the contract packs"),
+        0,
+    );
     require(size == tp::BLOCKS * tp::UNIT_BYTES);
     send(REPORT, ticks, tp::BLOCKS, tp::RANDOM_WRITE);
 
@@ -142,14 +152,20 @@ fn throughput_file() -> u64 {
     put_page(name.as_bytes());
     let (r0, _) = call(
         FILE,
-        file_system::request(file_system::CREATE, 0, name.len() as u64),
+        file_system::request(file_system::Operation::CREATE, 0, name.len() as u64)
+            .expect("a request the contract packs"),
         0,
     );
     if (r0 as i64) >= 0 {
         return r0;
     }
     let h = open(name);
-    let (t, _) = call(FILE, file_system::request(file_system::TRUNCATE, h, 0), 0);
+    let (t, _) = call(
+        FILE,
+        file_system::request(file_system::Operation::TRUNCATE, h, 0)
+            .expect("a request the contract packs"),
+        0,
+    );
     require((t as i64) >= 0);
     h
 }
@@ -160,7 +176,8 @@ fn write_unit(handle: u64, offset: u64) {
     let unit = fixture::throughput::UNIT_BYTES;
     let (r0, _) = call(
         FILE,
-        file_system::request(file_system::WRITE, handle, unit),
+        file_system::request(file_system::Operation::WRITE, handle, unit)
+            .expect("a request the contract packs"),
         offset,
     );
     if (r0 as i64) < 0 {

@@ -3,7 +3,7 @@
 //!
 //! A virtio-input device sends Linux evdev codes, a key going down or up, not characters. This
 //! turns them into the terminal contract's driver-half bytes (`nifeos/record:notes/terminal-contract.md`,
-//! `OPERATION_BYTES`) for `components/src/keyboard_driver.rs`, on the host where a wrong row is a
+//! `Operation::BYTES`) for `components/src/keyboard_driver.rs`, on the host where a wrong row is a
 //! failed test rather than a QEMU boot. It covers a US layout's main block and the arrow and
 //! navigation clusters, shifted and unshifted, and control on letters; no keypad, function keys,
 //! compose, dead keys or other layout. See notes/video-terminal/palette-keymap-and-script.md.

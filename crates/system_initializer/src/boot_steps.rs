@@ -15,10 +15,10 @@ use super::*;
 fn fill_entropy(request: u64, out: &mut [u8]) -> bool {
     let mut done = 0;
     while done < out.len() {
-        let want = (out.len() - done).min(entropy_contract::MAXIMUM_BYTES as usize);
+        let want = (out.len() - done).min(entropy_contract::MAXIMUM_BYTES);
         let (r0, r1) = call(
             request,
-            entropy_contract::request(entropy_contract::GET, want as u64)
+            entropy_contract::request(entropy_contract::Operation::GET, want)
                 .expect("GET is a defined operation"),
             0,
         );

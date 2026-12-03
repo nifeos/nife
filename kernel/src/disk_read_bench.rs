@@ -189,7 +189,7 @@ fn bring_up(image: &'static [u8]) -> Result<Wiring, Verdict> {
         }
     };
     if let Some(report) = disk.wait_for_ready()
-        && report[0] != file_system_contract::READY
+        && report[0] != file_system_contract::start_conventions::READY
     {
         println!(
             "disk-read-bench: the server did not come up: step word {:#x}, first-read status {:#x}",
@@ -228,10 +228,13 @@ fn print_scope(rid: u32, scope: crate::iommu::Scope) -> bool {
 
 /// One request through the disk tree's window: `operation` over `blocks` blocks from `first`.
 /// Returns the server's status word.
-fn call(disk: &Wiring, operation: u64, blocks: usize, first: u64) -> i64 {
+fn call(disk: &Wiring, operation: block::Operation, blocks: usize, first: u64) -> i64 {
     crate::sched::ipc_call_badged(
         disk.request,
-        [block::request(operation, blocks), first],
+        [
+            block::request(operation, blocks).expect("a block count the contract packs"),
+            first,
+        ],
         DISK_TREE_WINDOW,
     )[0] as i64
 }
@@ -250,7 +253,7 @@ fn window(disk: &Wiring) -> &'static mut [u8] {
 
 /// Ask the size through the window and check it against what bring-up recorded.
 fn check_size(disk: &Wiring) -> Result<(), Verdict> {
-    let size = call(disk, block::GET_SIZE_BYTES, 1, 0);
+    let size = call(disk, block::Operation::GET_SIZE_BYTES, 1, 0);
     let agrees = size as u64 == disk.size_bytes;
     println!(
         "disk-read-bench: size       GET_SIZE_BYTES through the window answers {size}: {}",
@@ -272,7 +275,7 @@ fn check_landing(disk: &Wiring) -> Result<(), Verdict> {
     let mut second = measured_boot::Sha256::new();
     for (fill, digest) in FILLS.into_iter().zip([&mut first, &mut second]) {
         window(disk).fill(fill);
-        if call(disk, block::READ, BLOCKS_PER_READ as usize, 0) != 0 {
+        if call(disk, block::Operation::READ, BLOCKS_PER_READ as usize, 0) != 0 {
             return Err(Verdict::Failed("the server refused a read of block 0"));
         }
         digest.update(window(disk));
@@ -303,7 +306,7 @@ fn timed_reads(disk: &Wiring, reads: u64) -> Result<u64, Verdict> {
     for i in 0..reads {
         if call(
             disk,
-            block::READ,
+            block::Operation::READ,
             BLOCKS_PER_READ as usize,
             i * BLOCKS_PER_READ,
         ) != 0
