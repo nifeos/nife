@@ -517,6 +517,7 @@ worker() {
     # A stop (TERM, or INT) is noted here and acted on between steps: the window in flight is told
     # too, through its own trap, and ends without a verdict.
     stopping=0
+    # signal-trap-continues: the loop reads the flag and exits between windows
     trap 'stopping=1' TERM INT
     while :; do
         [ "$stopping" -eq 0 ] || exit 0
@@ -529,6 +530,7 @@ worker() {
             [ "$stopping" -eq 0 ] || exit 0
             sleep 60
         done
+        # signal-trap-continues: window() reads the flag and returns without a verdict
         status="$(trap 'stopped=1' TERM INT; stopped=0; window "$driver" "$slot")"
         [ "$stopping" -eq 0 ] && [ "$status" != stopped ] || exit 0
         echo "continuous-fuzz: slot $slot $driver: ${status:-no status}"

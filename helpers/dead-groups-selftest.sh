@@ -18,7 +18,10 @@ set -e
 here="$(CDPATH='' cd -- "$(dirname -- "$0")" && pwd)"
 me="$(basename "$0")"
 tmp="$(mktemp -d)"
-trap 'rm -rf "$tmp"' EXIT HUP INT TERM
+trap 'rm -rf "$tmp"' EXIT
+trap 'exit 129' HUP
+trap 'exit 130' INT
+trap 'exit 143' TERM
 
 mkdir "$tmp/bin"
 cat >"$tmp/bin/gh" <<'STUB'
