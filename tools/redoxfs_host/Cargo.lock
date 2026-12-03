@@ -150,7 +150,7 @@ dependencies = [
 [[package]]
 name = "domain_name_system"
 version = "0.1.0-pre.2"
-source = "git+https://github.com/partsfoundry/domain_name_system?rev=e6f92511e14eddfca687e2597f84e04a03f07455#e6f92511e14eddfca687e2597f84e04a03f07455"
+source = "git+https://github.com/partsfoundry/domain_name_stub_resolver?rev=e6f92511e14eddfca687e2597f84e04a03f07455#e6f92511e14eddfca687e2597f84e04a03f07455"
 
 [[package]]
 name = "endian-num"
@@ -191,7 +191,6 @@ source = "git+https://github.com/partsfoundry/file_system_contract?rev=aaafd1ed4
 [[package]]
 name = "file_system_fixture"
 version = "0.1.0"
-source = "git+https://github.com/partsfoundry/file_system_contract?rev=aaafd1ed4a134c7d1130ccf75aa83280d0c1ac6b#aaafd1ed4a134c7d1130ccf75aa83280d0c1ac6b"
 dependencies = [
  "file_system_contract",
 ]

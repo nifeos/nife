@@ -77,9 +77,9 @@ entropy_contract = { version = "0.1.0-pre.1", git = "https://github.com/partsfou
 # stage 1: files, clock and memory)).
 c_program_fixture = { path = "../crates/c_program_fixture" }
 file_system_contract = { version = "0.1.0", git = "https://github.com/partsfoundry/file_system_contract", rev = "aaafd1ed4a134c7d1130ccf75aa83280d0c1ac6b" }
-file_system_fixture = { version = "0.1.0", git = "https://github.com/partsfoundry/file_system_contract", rev = "aaafd1ed4a134c7d1130ccf75aa83280d0c1ac6b" }
+file_system_fixture = { version = "0.1.0", path = "../crates/file_system_fixture" }
 grant_contract = { version = "0.1.0", git = "https://github.com/partsfoundry/grant_contract", rev = "f84cd7e6ff2efccbaf18988c584ff9bb7b32e4e7" }
-grant_plan = { version = "0.1.0", git = "https://github.com/partsfoundry/grant_plan", rev = "c28efb6174166e4bf93b1d4e5af355be3717f8f7" }
+grant_plan = { version = "0.1.0", path = "../crates/grant_plan" }
 program_table = { version = "0.1.0", path = "../crates/program_table" }
 # The registration page's layout (milestone 129 (scheduled execution), DECISIONS §222 (who holds a
 # user's schedule)). The timetable test is the registrar until milestone 152 (durable delegation)
@@ -116,7 +116,7 @@ domain_name_resolution_fixture = { version = "0.1.0", path = "../crates/domain_n
 # The package index's test names (milestone 801 (packages over the internet)): the zone the test
 # grants and the program asks inside, one definition for both.
 package_index = { version = "0.1.0", path = "../crates/package_index" }
-domain_name_system = { version = "0.1.0-pre.2", git = "https://github.com/partsfoundry/domain_name_system", rev = "e6f92511e14eddfca687e2597f84e04a03f07455" }
+domain_name_system = { version = "0.1.0-pre.2", git = "https://github.com/partsfoundry/domain_name_stub_resolver", rev = "e6f92511e14eddfca687e2597f84e04a03f07455" }
 test_and_set_lock = { version = "0.1.0", path = "../crates/test_and_set_lock" }
 std_runtime_contract = { version = "0.1.0", path = "../crates/std_runtime_contract" }
 video_terminal = { version = "0.1.0", path = "../crates/video_terminal" }

@@ -301,3 +301,75 @@ fn each_status_bit_is_waited_on_by_itself() {
         "the receive bit with the ready bits is enough to read"
     );
 }
+
+/// Whether `count` input-clock periods at `clock_frequency` last at least `minimum_nanoseconds`.
+fn covers(clock_frequency: u64, count: u32, minimum_nanoseconds: u128) -> bool {
+    u128::from(count) * 1_000_000_000 >= u128::from(clock_frequency) * minimum_nanoseconds
+}
+
+#[test]
+fn the_standard_mode_timing_meets_the_specification_minimums_at_every_clock() {
+    // The board's 49.5 MHz, 24 MHz (the oscillator), 48 MHz, 50 MHz, 100 MHz, 198 MHz and a
+    // clock that is not a whole number of kilohertz.
+    for clock in [
+        49_500_000u64,
+        24_000_000,
+        48_000_000,
+        50_000_000,
+        100_000_000,
+        198_000_000,
+        1_000_000_000,
+        33_333_333,
+        1_000_001,
+        1_000_000,
+    ] {
+        let t = standard_mode_100_kilohertz(clock);
+        assert!(covers(clock, t.high_count, 4_000), "high time at {clock}");
+        assert!(covers(clock, t.low_count, 4_700), "low time at {clock}");
+        assert!(covers(clock, t.data_hold, 300), "SDA hold at {clock}");
+        // Never faster than 100 kHz: the two counts alone span at least 10 microseconds.
+        assert!(
+            (u128::from(t.high_count) + u128::from(t.low_count)) * 100_000 >= u128::from(clock),
+            "period at {clock}"
+        );
+        assert_eq!(t.control, 0b0110_0011);
+    }
+}
+
+#[test]
+fn the_standard_mode_fill_is_one_stretched_low_count() {
+    // 24 MHz: high ceil(96) = 96, low ceil(112.8) = 113, hold ceil(7.2) = 8, period 240, so the
+    // low count takes the shortfall 240 - 96 = 144.
+    let t = standard_mode_100_kilohertz(24_000_000);
+    assert_eq!((t.high_count, t.low_count, t.data_hold), (96, 144, 8));
+    // 49.5 MHz, the board: high 198, low minimum 233 (232.65), hold 15 (14.85), period 495, so
+    // the low count is 495 - 198 = 297.
+    let t = standard_mode_100_kilohertz(49_500_000);
+    assert_eq!((t.high_count, t.low_count, t.data_hold), (198, 297, 15));
+    // 48 MHz: high 192, low minimum 226 (225.6), period 480, so low 480 - 192 = 288; hold 15 (14.4).
+    let t = standard_mode_100_kilohertz(48_000_000);
+    assert_eq!((t.high_count, t.low_count, t.data_hold), (192, 288, 15));
+}
+
+#[test]
+fn a_slow_input_clock_gets_the_controllers_smallest_counts() {
+    // 1 MHz: the specification asks for high 4 and low 5 in a period of 10, both under the
+    // controller's floors, so the counts are the floors 7 and 9; the hold stays 1.
+    let t = standard_mode_100_kilohertz(1_000_000);
+    assert_eq!((t.high_count, t.low_count, t.data_hold), (7, 9, 1));
+    // 2 MHz is above both floors: high 8, low minimum 10 (9.4), period 20, so low 20 - 8 = 12.
+    let t = standard_mode_100_kilohertz(2_000_000);
+    assert_eq!((t.high_count, t.low_count, t.data_hold), (8, 12, 1));
+    // Below 100 kHz of input every count is a floor; nothing divides by zero or wraps.
+    for clock in [0u64, 1, 1_000, 99_999] {
+        let t = standard_mode_100_kilohertz(clock);
+        assert_eq!(
+            (t.high_count, t.low_count, t.data_hold),
+            (7, 9, 1),
+            "at {clock}"
+        );
+    }
+    // The widest input saturates instead of wrapping.
+    let t = standard_mode_100_kilohertz(u64::MAX);
+    assert_eq!(t.high_count, u32::MAX);
+}

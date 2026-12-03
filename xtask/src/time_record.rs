@@ -385,6 +385,12 @@ pub(crate) fn leg(arch: &str) -> String {
         name.push_str(" iommu=");
         name.push_str(&iommu);
     }
+    if let Ok(gic) = std::env::var("NIFE_GIC")
+        && !gic.is_empty()
+    {
+        name.push_str(" gic=");
+        name.push_str(&gic);
+    }
     name
 }
 

@@ -11,19 +11,27 @@
 //! reads a device tree or touches memory: the caller supplies a [`Registers`] implementation over
 //! the five windows a bring-up writes.
 //!
-//! Every offset, bit and step is transcribed from mainline Linux, `torvalds/linux` at
-//! `cbbddb6b08cc`: `drivers/pci/controller/plda/pcie-starfive.c`, `pcie-plda.h`,
-//! `pcie-plda-host.c`, `drivers/phy/starfive/phy-jh7110-pcie.c`,
-//! `drivers/pinctrl/starfive/pinctrl-starfive-jh7110.c` and `-sys.c`, and
-//! `arch/riscv/boot/dts/starfive/jh7110.dtsi` and `jh7110-common.dtsi`. No BSD drives this
-//! controller, so each spelled-out name carries the Linux spelling as its alias. See
+//! Three BSDs drive this controller, and every offset and bit here that they cover agrees with
+//! them. Where they differ in a value or a step, the code follows one of them: a window's size
+//! field is its base-2 logarithm less one (FreeBSD, and `PolarFire`), where OpenBSD and NetBSD's
+//! memory windows write one more; the identification word keeps its revision, which OpenBSD
+//! overwrites; and the outbound windows come after `PERST#` is released, where OpenBSD programs
+//! them before. The three are OpenBSD's `sys/arch/riscv64/dev/stfpcie.c` (revision 1.4), `stfpciephy.c` (revision 1.2) and
+//! `stfpinctrl.c` (revision 1.4); NetBSD's `sys/arch/riscv/starfive/jh7110_pcie.c` (revision 1.3)
+//! and `jh7110_pciephy.c` (revision 1.3); and FreeBSD's `sys/riscv/starfive/jh7110_pcie.c` (commit
+//! `c0771d8c78b4`). Microchip's `PolarFire` system-on-chip bare-metal library (`pf_pcie_regs.h` and
+//! `pf_pcie_types.h`, commit `3b8e2574ff56`) drives the same `PLDA` bridge and settles what the
+//! drivers leave unnamed. The JH7110 technical reference manual (`StarFive` document
+//! `JH7110-TRMEN-001`) gives the memory map and the system controller fields, and `StarFive`'s
+//! U-Boot tree for the `VisionFive` 2 (`starfive_visionfive2.dts`, commit `c4c67bb66ae6`) gives the
+//! `PERST#` pins. Each spelled-out name carries one of those sources' spellings as its alias. See
 //! `nifeos/record:notes/jh7110-pci-express.md`.
 //!
 //! # BUGS
 //!
 //! - The fundamental reset pin's (`PERST#`) pad configuration (input enable, Schmitt trigger,
-//!   bias) is left as reset leaves it. Linux clears those three when it turns the pin into an output; the output itself
-//!   does not depend on them.
+//!   bias) is left as reset leaves it. OpenBSD's `stfpinctrl_jh7110_config_pin` clears those
+//!   three when it turns the pin into an output; the output itself does not depend on them.
 //! - The root port forwards one bus. A PCI Express switch behind it would need a subordinate bus
 //!   number above 1.
 //! - No `vpcie3v3` regulator is driven: the `VisionFive` 2's tree names none.
