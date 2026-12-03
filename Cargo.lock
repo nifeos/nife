@@ -191,14 +191,6 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "9330f8b2ff13f34540b44e946ef35111825727b38d33286ef986142615121801"
 
 [[package]]
-name = "clock_contract"
-version = "0.1.0"
-source = "git+https://github.com/partsfoundry/clock_contract?rev=802ad77c24721a0572e42339f4cc6ffee16a1166#802ad77c24721a0572e42339f4cc6ffee16a1166"
-dependencies = [
- "loom",
-]
-
-[[package]]
 name = "cmov"
 version = "0.5.4"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -213,7 +205,6 @@ dependencies = [
  "byte_sink_contract",
  "capability_manifest_note",
  "capability_plan",
- "clock_contract",
  "compositor",
  "counter_frequency_contract",
  "credential_contract",
@@ -418,8 +409,8 @@ version = "0.1.0"
 
 [[package]]
 name = "designware_mobile_storage"
-version = "0.1.0-pre.3"
-source = "git+https://github.com/partsfoundry/designware_mobile_storage?rev=f52f89aca200476e57212c6a9f71bfc04ad013df#f52f89aca200476e57212c6a9f71bfc04ad013df"
+version = "0.1.0-pre.5"
+source = "git+https://github.com/partsfoundry/designware_mobile_storage?rev=ec73e8973320ae193472753226b20d1d1f3caea8#ec73e8973320ae193472753226b20d1d1f3caea8"
 
 [[package]]
 name = "device_tree_blob"
@@ -504,8 +495,8 @@ dependencies = [
 
 [[package]]
 name = "e1000e_ethernet"
-version = "0.1.0-pre.5"
-source = "git+https://github.com/partsfoundry/e1000e_ethernet?rev=adf0ede5a889da02a00322c0f5dfe4040dc5d169#adf0ede5a889da02a00322c0f5dfe4040dc5d169"
+version = "0.1.0-pre.6"
+source = "git+https://github.com/partsfoundry/e1000e_ethernet?rev=23f6fe7d83e25d12f9c1174f23b32a81a95130fe#23f6fe7d83e25d12f9c1174f23b32a81a95130fe"
 dependencies = [
  "memory_address_kinds",
 ]
@@ -575,7 +566,6 @@ dependencies = [
  "capability_manifest_note",
  "capability_plan",
  "capability_witness_contract",
- "clock_contract",
  "compositor",
  "confined_system_call_fuzzer_contract",
  "coremark",
@@ -818,7 +808,7 @@ dependencies = [
 [[package]]
 name = "jh7110_entropy"
 version = "0.3.0-pre.3"
-source = "git+https://github.com/partsfoundry/jh7110_entropy?rev=af8cd170b8687ec852da4a4a2c4f26941ea4912b#af8cd170b8687ec852da4a4a2c4f26941ea4912b"
+source = "git+https://github.com/partsfoundry/jh7110_entropy?rev=f0cd1be03a8dc8d885e2d453de9d57b8160fb998#f0cd1be03a8dc8d885e2d453de9d57b8160fb998"
 
 [[package]]
 name = "jh7110_pci_express"
@@ -883,7 +873,6 @@ dependencies = [
  "boot_slot",
  "byte_sink_contract",
  "capability_table",
- "clock_contract",
  "compositor",
  "coremark",
  "counter_frequency_contract",
@@ -1104,7 +1093,7 @@ dependencies = [
 [[package]]
 name = "moho_abi"
 version = "0.1.0-pre.1"
-source = "git+https://github.com/nifeos/moho_abi?rev=141fe265905bda91217169353f8e3249dffef609#141fe265905bda91217169353f8e3249dffef609"
+source = "git+https://github.com/nifeos/moho_abi?rev=970fd07d30a49993bafbae8cf5e0df05f32a43aa#970fd07d30a49993bafbae8cf5e0df05f32a43aa"
 
 [[package]]
 name = "moho_partition_types"
@@ -1598,7 +1587,6 @@ dependencies = [
  "boot_slot",
  "byte_sink_contract",
  "capability_manifest_note",
- "clock_contract",
  "credential_contract",
  "domain_name_resolution_contract",
  "driver_process_contract",
@@ -1658,7 +1646,6 @@ dependencies = [
  "byte_sink_fixture",
  "c_program_fixture",
  "capability_witness_contract",
- "clock_contract",
  "compositor",
  "confined_system_call_fuzzer_contract",
  "coremark",
@@ -1668,6 +1655,7 @@ dependencies = [
  "domain_name_resolution_contract",
  "domain_name_resolution_fixture",
  "domain_name_stub_resolver",
+ "driver_process_contract",
  "e1000e_ethernet",
  "entropy_contract",
  "file_system_contract",
@@ -1771,10 +1759,10 @@ dependencies = [
 name = "timetable"
 version = "0.1.0"
 dependencies = [
- "clock_contract",
  "grant_contract",
  "grant_plan",
  "jiff",
+ "moho_abi",
  "periodic_deadline",
  "program_table",
 ]
@@ -1957,14 +1945,13 @@ source = "git+https://github.com/partsfoundry/universal_serial_bus_host?rev=5ee8
 name = "uptime"
 version = "0.1.0"
 dependencies = [
- "clock_contract",
+ "moho_abi",
 ]
 
 [[package]]
 name = "user_mode_runtime"
 version = "0.1.0"
 dependencies = [
- "clock_contract",
  "counter_frequency_contract",
  "current_cpu_contract",
  "entropy_contract",
