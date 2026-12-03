@@ -260,7 +260,7 @@ impl CallId {
     /// Name: provisional (milestone 371's lane, 2026-12-03 UTC).
     pub const FIRST: Self = Self(0);
 
-    /// Leave this call behind and answer the identity that follows it.
+    /// Move to the identity that follows, and return it.
     ///
     /// Name: provisional (milestone 371's lane, 2026-12-03 UTC).
     #[inline(always)]
@@ -389,8 +389,8 @@ pub struct Thread {
     /// corpse delivers to its supervisor (§26 (the fault endpoint), `moho_abi`'s `fault` module).
     pub mailbox: [u64; 5], // [T]
 
-    /// The call this thread is in, or the last one it left: what a `Reply` capability naming this
-    /// thread must match to answer it.
+    /// The identity a `Reply` capability naming this thread must match to answer it. Advanced when a
+    /// call starts and again when it is answered or stranded, so between calls no `Reply` matches.
     ///
     /// Name: provisional (milestone 371's lane, 2026-12-03 UTC).
     pub call: CallId, // [T]
