@@ -430,8 +430,11 @@ jobs:
   # **An armed pull request is disarmed when its rows change**, before the push and again after it,
   # because they are then rows nobody has read; a push takes a queued one out of the queue.
   #
+  # BUGS: re-run the failed jobs, not all jobs. All jobs plans again, and a slot that then skips
+  # leaves the first attempt's table to be recorded under the second plan's slice.
+  #
   # To refuse one row, push a commit to the branch that removes it: the next night carries the
-  # branch as edited. Deleting the branch discards every row on it.
+  # branch as edited. Re-running that row's own run puts it back. Deleting the branch discards every row on it.
   record:
     name: record the night in the census record
     needs: [plan, slice, state]
@@ -522,7 +525,9 @@ jobs:
           set -e
           branch="kernel-mutation/census"
           csv=notes/project-metrics/kernel-mutation-census.csv
-          pending="$(git ls-remote origin "refs/heads/$branch" | cut -f1)"
+          # Its own assignment, so a failed query fails the step instead of reading as no branch.
+          pending="$(git ls-remote origin "refs/heads/$branch")"
+          pending="${pending%%[[:space:]]*}"
           carry=()
           if [ -n "$pending" ]; then
             git fetch --depth 1 origin "$pending"
@@ -552,7 +557,9 @@ jobs:
             esac
           }
           existing="$(find_pr)"
-          if [ -n "$pending" ] && [ -n "$existing" ] && cmp -s "$csv" "$RUNNER_TEMP/carry.csv"; then
+          # A re-run goes on to push, disarm and edit again: the attempt before it may have failed
+          # between its push and its last disarm, leaving the new rows armed.
+          if [ "$GITHUB_RUN_ATTEMPT" = 1 ] && [ -n "$pending" ] && [ -n "$existing" ] && cmp -s "$csv" "$RUNNER_TEMP/carry.csv"; then
             echo "Nothing new: pull request $existing already holds every row."
             exit 0
           fi
