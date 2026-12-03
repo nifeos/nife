@@ -86,8 +86,8 @@ static ADMIN_QUEUES: StartupWindow = unsafe {
 /// table, which ends at byte 384.
 const IDENTIFY_BYTES: usize = 384;
 
-/// The admin plane's state: the run's physical base, the stride from `CAP`, the two admin ring
-/// cursors and a command id.
+/// The admin plane's state: the run's physical base, the controller's `CAP`, the two admin ring
+/// cursors, a command id and which half of the I/O pair exists.
 struct Controller {
     /// The DMA run's **physical** base, which queue creation and IDENTIFY name.
     dma: u64,

@@ -1,4 +1,4 @@
-//! What the kernel and the USB keyboard driver (`components/src/usb_keyboard_driver.rs`) agree on
+//! What the kernel and the USB keyboard driver (`components/src/usb_keyboard_driver/`) agree on
 //! about one xHCI controller: which pages of its register file the driver is mapped
 //! ([`register_window`]), the three spawn words ([`Handoff`]), and how many pages of the DMA region
 //! are the driver's ([`WORK_PAGES`], [`region_pages`]). The register and ring arithmetic is

@@ -33,7 +33,8 @@
 #   helpers/memory-bounded-runner.sh target/debug/deps/glob-1a2b3c4d
 #
 #   # Watch the bound fire. 64 MiB is below what any real suite here needs, so this aborts with
-#   # "memory allocation of N bytes failed" and exits non-zero, which is what a killed mutant is.
+#   # "memory allocation of N bytes (aligned to M bytes) failed" and exits non-zero, which is what a
+#   # killed mutant is.
 #   MUTATION_MEMORY_LIMIT_KB=65536 helpers/memory-bounded-runner.sh target/debug/deps/glob-1a2b3c4d
 #
 #   # Turn it on for a macOS run, which is not the default; see BUGS.

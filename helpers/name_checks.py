@@ -196,7 +196,7 @@ def failures(name, kind, returns_bool, british):
     ruled = [(w, into) for w, into in hits if w not in _CAP]
     if ruled:
         out.append(f"spelled-out: `{ruled[0][0]}` is ruled to expand to {ruled[0][1]}")
-    elif any(w in _CAP for w, _ in hits):
+    elif any(w in _CAP for w, _ in hits) and name not in vendored_name_gates.CAP_KEPT_NAMES:
         out.append("cap: `cap` is ruled to expand (helpers/vendored_name_gates.py holds it)")
     if name in british:
         out.append(f"spelling: `{british[name]}` is British (helpers/house_style.py holds it)")
