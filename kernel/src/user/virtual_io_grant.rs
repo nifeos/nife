@@ -143,8 +143,8 @@ impl Direct {
 /// in the step 7 order: confine the function to a zeroed region before any queue exists, map the
 /// window's pages and nothing else of its BARs, and pack the handoff. `None` when no contiguous run
 /// of `pages` is free, or when the IOMMU refuses to attach the function. The region is never returned to the allocator, because the domain maps it
-/// for as long as the function lives; a function granted again gets the same region, after
-/// the device is reset and the region is zeroed. Either way
+/// for as long as the function lives; a function granted again gets the same region, zeroed again
+/// after the reset. Either way
 /// [`crate::virtual_io::take_for_direct_grant`] resets the function first and ends every mediated
 /// grant of it.
 ///

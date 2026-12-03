@@ -742,6 +742,48 @@ fn a_direct_grant_ends_the_mediated_grants_of_its_function() {
     }
 }
 
+/// **A mediated release and a direct grant never reset one function at once**, on the GPU, the one
+/// device whose reset under QEMU gives up its global lock part way: a second access to it then is
+/// refused, and the kernel store that made it panics (nifeos/nife#4439). One thread registers and
+/// releases the function while this one takes it for direct grants.
+///
+/// Falsification: replayable `kernel/falsifications/virtual_io.tests.a_mediated_release_never_overlaps_a_direct_grant.patch`
+#[test_case]
+fn a_mediated_release_never_overlaps_a_direct_grant() {
+    use core::sync::atomic::{AtomicBool, Ordering};
+    const ROUNDS: usize = 50;
+    static DONE: AtomicBool = AtomicBool::new(false);
+    DONE.store(false, Ordering::Relaxed);
+
+    let Some(d) = crate::pci::find_gpu_device() else {
+        crate::testing::skip!("no virtio-gpu-pci function on the bus (NIFE_GPU not set?)");
+    };
+    let live_before = live_count();
+    let dma = crate::memory::alloc_zeroed()
+        .expect("no DMA frame")
+        .physical_address();
+    let releaser = crate::sched::spawn(move || {
+        while !DONE.load(Ordering::Acquire) {
+            let id = register(Transport::pci(&d), dma, page_frames::FRAME_BYTES, None)
+                .expect("registered with no IOMMU attach");
+            unregister(id);
+            crate::sched::yield_now();
+        }
+    })
+    .expect("spawn failed");
+    for _ in 0..ROUNDS {
+        take_for_direct_grant(&d);
+        high_feature_word(&d);
+        crate::sched::yield_now();
+    }
+    DONE.store(true, Ordering::Release);
+    assert!(crate::user::wait_for(|| !crate::sched::is_thread_present(
+        releaser
+    )));
+    assert_eq!(live_count(), live_before);
+    crate::memory::free(page_frames::PageFrame::from_physical_address(dma));
+}
+
 /// An unowned device survives any thread's death: only a bound owner releases.
 #[test_case]
 fn a_device_nobody_bound_outlives_other_threads() {
