@@ -88,6 +88,20 @@ fn only_an_expected_sentence_comes_out() {
     assert_eq!(read(1, &["$ \n$ "]), "$ \n$ ");
 }
 
+/// **A newline inside another line stays, and does not cost the next speaker its own removal.** An
+/// aarch64 sweep of the delay printed the first line.
+#[test]
+fn an_unrecognized_newline_does_not_hide_the_next_speaker() {
+    let mut filter = BackgroundSpeechFilter::default();
+    let mut out = String::new();
+    filter.expect_one();
+    filter.feed("the sleeper woke  [\n1] job_sleeper done\n$ ", &mut out);
+    assert_eq!(out, "  [\n1] job_sleeper done\n$ ");
+    filter.expect_one();
+    filter.feed("jobs\n$ the sleeper woke\n", &mut out);
+    assert!(ends_at_a_prompt(&out), "{out:?}");
+}
+
 #[test]
 fn a_speaker_is_a_sleeper_with_a_delay_in_the_background() {
     assert!(speaks_in_the_background("job_sleeper 2500 --mem 4 &"));

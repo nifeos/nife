@@ -52,8 +52,13 @@ pub(super) fn ends_at_a_prompt(transcript: &str) -> bool {
 }
 
 impl BackgroundSpeechFilter {
-    /// One more background job will speak.
+    /// One more background job will speak. A last sentence whose newline was never recognized is
+    /// given up, so it cannot hide this one's.
     pub(super) fn expect_one(&mut self) {
+        if self.next == PIECES.len() {
+            self.next = 0;
+            self.expected -= 1;
+        }
         self.expected += 1;
     }
 
