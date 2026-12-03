@@ -14,7 +14,7 @@ this tree.
 
 ## What a wide run is bounded by, measured
 
-One run measured all of this: milestone 929 (comments in the Linux style across first-party Rust), on
+One run measured all of this: milestone 929 (comments across first-party Rust), on
 2026-10-23 (UTC), from one maintainer session on a Linux host. It is one milestone of comment-only
 diffs, whose CI is short (milestone 929's Cost section), so treat each figure as a sample of
 one.

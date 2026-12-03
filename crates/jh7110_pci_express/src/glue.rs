@@ -1,5 +1,7 @@
 //! The words of one port's glue, relative to
-//! [`crate::PortNumber::system_top_group_controller_base`].
+//! [`crate::PortNumber::system_top_group_controller_base`]. Each offset and field is NetBSD's
+//! `sys/arch/riscv/starfive/jh7110_pcie.c` (revision 1.3), whose `STG_SYSCON_` spellings are the
+//! aliases; OpenBSD's `stfpcie.c` (revision 1.4) gives the same offsets.
 //!
 //! Name: provisional, minted 2026-11-19 (UTC) by lane milestone/163-jh7110-pcie-root-complex.
 
@@ -60,9 +62,12 @@ pub const ROOT_PORT_NOT_ENDPOINT: u32 = 1 << 8;
 /// Name: provisional, minted 2026-11-19 (UTC) by lane milestone/163-jh7110-pcie-root-complex.
 #[doc(alias = "STG_SYSCON_LNKSTA_OFFSET")]
 pub const LINK_STATUS: u32 = 0x170;
-/// [`LINK_STATUS`]: the data link layer is up.
+/// [`LINK_STATUS`]: the data link layer is up. All three BSD drivers poll this bit. The technical
+/// reference manual lists port 0's word (`STG SYSCON` offset `0x1b8`) only as
+/// `u0_plda_pcie_test_out_pcie_127_96_`, a test output with no meaning given for each bit.
 ///
 /// Name: provisional, minted 2026-11-19 (UTC) by lane milestone/163-jh7110-pcie-root-complex.
+#[doc(alias = "STG_DATA_LINK_ACTIVE", alias = "STG_LINK_UP")]
 pub const DATA_LINK_ACTIVE: u32 = 1 << 5;
 /// The physical functions a port has; the bring-up disables every one but function 0.
 ///

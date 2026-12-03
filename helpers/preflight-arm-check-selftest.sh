@@ -31,6 +31,7 @@ mkdir -p "$fx" && git init -q --bare -b main "$fx/origin.git" >/dev/null 2>&1 &&
 	fxgit push -q origin main && base="$(git -C "$fx/work" rev-parse HEAD)" &&
 	ahead="$(branch ahead words-ahead three)" && mine="$(branch mine words-mine four)" &&
 	other="$(branch other notes 'a note')" && red="$(branch red broken x)" &&
+	extra="$(branch extra words-extra five)" &&
 	clash="$(branch clash words-ahead 'not three')" || { echo "$me: could not build the git fixture" >&2; exit 1; }
 
 cat >"$tmp/lint" <<'LINT'
@@ -42,12 +43,14 @@ failed=""
   always red (exit 1)"
 [ -n "$failed" ] || { echo "lint: all 2 sections passed"; exit 0; }
 [ "$(cat words* | wc -l)" -le 3 ] || printf '==> the word cap\nwords is %s lines, over the cap of 3\n' "$(cat words* | wc -l)"
+[ ! -e broken ] || printf '==> always red\nthe file broken exists\n'
 echo "lint: some of 2 sections failed. Each one's own output is above its name's ==> line:$failed"
 exit 1
 LINT
 chmod +x "$tmp/lint"
 
 fail=0
+unset GH_REPO
 # check <name> <want exit> <fragment> <pull request head> <entries ahead: number=sha ...>
 check() {
 	name="$1"; want="$2"; frag="$3"; head="$4"; shift 4
@@ -67,14 +70,64 @@ check() {
 	fi
 }
 
+# `-R` another repository (GH_REPO) than this checkout's origin: could not tell, and says which is which.
+git init -q "$tmp/elsewhere" && git -C "$tmp/elsewhere" remote add origin git@github.com:nifeos/nife.git
+out="$(GH_REPO=nifeos/record PREFLIGHT_REPO_DIR="$tmp/elsewhere" PREFLIGHT_ENTRIES_JSON="$tmp/entries.json" \
+	PREFLIGHT_HEAD="$mine" PREFLIGHT_LINT="$tmp/lint" "$root/script/preflight-queue" --arm-check 42 2>&1)"
+got=$?
+if [ "$got" != 2 ] || ! printf '%s' "$out" | grep -qF "this checkout is nifeos/nife, not nifeos/record"; then
+	echo "$me: a checkout of another repository: exit $got (want 2): $out" >&2; fail=1
+fi
+# A repository with no merge queue (its `mergeQueue` is null): the check does not apply, exit 0.
+printf 'null' >"$tmp/noqueue.json"
+out="$(PREFLIGHT_REPO_DIR="$fx/work" PREFLIGHT_REMOTE="$fx/origin.git" PREFLIGHT_ENTRIES_JSON="$tmp/noqueue.json" \
+	PREFLIGHT_HEAD="$mine" PREFLIGHT_LINT="$tmp/lint" "$root/script/preflight-queue" --arm-check 42 2>&1)"
+got=$?
+if [ "$got" != 0 ] || ! printf '%s' "$out" | grep -qF "does not apply: this repository has no merge queue"; then
+	echo "$me: no merge queue: exit $got (want 0, does not apply): $out" >&2; fail=1
+fi
+# An unexpected exception must read as could-not-tell (exit 2), never as exit 1, which means "red".
+printf '{bad' >"$tmp/bad.json"
+out="$(PREFLIGHT_REPO_DIR="$fx/work" PREFLIGHT_REMOTE="$fx/origin.git" PREFLIGHT_ENTRIES_JSON="$tmp/bad.json" \
+	PREFLIGHT_HEAD="$mine" PREFLIGHT_LINT="$tmp/lint" "$root/script/preflight-queue" --arm-check 42 2>&1)"
+got=$?
+if [ "$got" != 2 ] || ! printf '%s' "$out" | grep -qF "could not tell: unexpected" ||
+	! printf '%s' "$out" | grep -qF "Traceback"; then
+	echo "$me: an unexpected exception: exit $got (want 2): $out" >&2; fail=1
+fi
 # The ruling's case: green alone, red on top of the entry ahead, and the section is named.
 check "alone on main: green" 0 "green with #42" "$mine"
 check "on top of the entry ahead: red" 1 "the word cap" "$mine" 7="$ahead"
 check "the red names what the section said" 1 "over the cap of 3" "$mine" 7="$ahead"
 # An unrelated entry ahead changes nothing.
 check "an unrelated entry ahead: green" 0 "green" "$mine" 8="$other"
-# A stack already red without the pull request is not its fault: could not tell.
-check "a red stack is not blamed" 2 "red on the stack without #42 too" "$other" 9="$red"
+# A stack already red without the pull request is not its fault: exit 3, the pull request adds nothing.
+check "a red stack is not blamed" 3 "red on the stack without #42 too" "$other" 9="$red"
+# Already red in a section, and the pull request makes that same section worse: blamed, not excused.
+check "a worse red in an already red section is blamed" 1 "the word cap" "$mine" 7="$ahead" 8="$extra"
+# A record-style lint names failed ids that its `==>` headers do not carry: the text of an already
+# red section cannot be compared, so that is could-not-tell, not exit 3.
+cat >"$tmp/lint-ids" <<'IDS'
+#!/bin/sh
+echo "==> a prose header"
+echo "detail"
+echo "lint: these sections failed: the_id"
+exit 1
+IDS
+chmod +x "$tmp/lint-ids"
+out="$(PREFLIGHT_REPO_DIR="$fx/work" PREFLIGHT_REMOTE="$fx/origin.git" PREFLIGHT_ENTRIES_JSON="$tmp/entries.json" \
+	PREFLIGHT_HEAD="$mine" PREFLIGHT_LINT="$tmp/lint-ids" "$root/script/preflight-queue" --arm-check 42 2>&1)"
+got=$?
+if [ "$got" != 2 ] || ! printf '%s' "$out" | grep -qF "cannot be read to compare"; then
+	echo "$me: an id-style red: exit $got (want 2): $out" >&2; fail=1
+fi
+# A lint that cannot run is not a red stack: could not tell.
+out="$(PREFLIGHT_REPO_DIR="$fx/work" PREFLIGHT_REMOTE="$fx/origin.git" PREFLIGHT_ENTRIES_JSON="$tmp/entries.json" \
+	PREFLIGHT_HEAD="$mine" PREFLIGHT_LINT="/nonexistent/lint" "$root/script/preflight-queue" --arm-check 42 2>&1)"
+got=$?
+if [ "$got" != 2 ]; then echo "$me: a lint that cannot run: exit $got (want 2): $out" >&2; fail=1; fi
+# An entry ahead whose head cannot be fetched: could not tell.
+check "an entry ahead that cannot be fetched: could not tell" 2 "could not be fetched" "$mine" 7=0000000000000000000000000000000000000001
 # Red already, and the pull request adds a second red: blamed for that one only.
 check "a red it adds on a red stack is blamed" 1 "the word cap" "$mine" 7="$ahead" 9="$red"
 # An entry ahead that conflicts with the stack is left out, as the queue would leave it.
