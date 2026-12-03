@@ -65,6 +65,7 @@ mod preemption_window_tests;
 // decode logic is the pci_configuration_space crate, and each arch supplies its window/interrupt constants. See
 // kernel/src/pci.rs.
 mod pci;
+mod pci_messages;
 // The kernel's part of the NVMe disk (§86 (whether an NVMe driver can leave the kernel)): find the controller over the PCIe transport above and
 // confine it behind the machine's IOMMU; the admin and data planes run in userspace. See
 // kernel/src/non_volatile_memory_express.rs. Only the test boot drives it today, so the non-test

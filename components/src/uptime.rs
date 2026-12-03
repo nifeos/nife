@@ -112,7 +112,7 @@ fn write_bytes(bytes: &[u8]) {
                 words.word_one,
                 words.word_two
             )),
-            byte_sink_contract::Sent::Ok
+            Ok(())
         ) {
             return;
         }

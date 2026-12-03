@@ -14,9 +14,9 @@
 //!
 //! # BUGS
 //!
-//! - Every source is configured level high, whatever its device tree `interrupts` cell says, as
-//!   every source QEMU `virt` wires is. An edge source would still be forwarded once per rising
-//!   edge, and [`retrigger`] would do nothing to it.
+//! - Every source armed is level high, as QEMU `virt` and the K3 wire all of theirs. One the device
+//!   tree wires otherwise is refused (`arch::riscv64::interrupt_controller::confirm_route`);
+//!   OpenBSD's `aplic_intr_establish` programs its mode.
 //!
 //! Name: provisional, minted 2026-12-02 (UTC) by milestone/1065-riscv64-aia. `aplic` is the
 //! specification's and both BSDs' name for the controller, as `plic` is beside it.
@@ -129,6 +129,10 @@ mod tests {
     /// **The domain is on and sends messages.** The machine-level domain may refuse MSI mode to
     /// a child (the DM bit is read-only where the hardware has one mode); QEMU's child takes it,
     /// and a domain left in direct mode would deliver nothing to an IMSIC, silently.
+    ///
+    /// Falsification: attested 2026-12-03. With `NIFE_AIA=1` and `initialize` leaving
+    /// `domaincfg.IE` clear, it fails: the domain is off. QEMU hardwires DM to 1 here, so leaving
+    /// that out changes nothing.
     #[test_case]
     fn the_domain_is_enabled_in_msi_delivery_mode() {
         if base() == 0 {

@@ -2,9 +2,10 @@
 //! an NVMe driver can leave the kernel) as ruled. It owns the controller: reset, the admin rings,
 //! enable, IDENTIFY, and the one I/O queue pair, built inside the DMA run the kernel confined the
 //! controller to before this process existed. It reports once, then answers the data plane's
-//! [`QUEUE_PAIR`] (delete the pair, zero its rings, create it again) and a caller's [`RETIRE`]. All the
-//! arithmetic is `crates/non_volatile_memory_express`'s. A `#[path]` module of the one program, as
-//! `net_stack`'s transports are. See nifeos/record:notes/non-volatile-memory-express.md.
+//! [`QUEUE_PAIR`] (delete the pair, zero its rings, create it again), told by its badge, and any
+//! caller's [`RETIRE`]. All the arithmetic is `crates/non_volatile_memory_express`'s. A `#[path]`
+//! module of the one program, as `net_stack`'s transports are. See
+//! nifeos/record:notes/non-volatile-memory-express.md.
 
 //! # Capability contract
 //!
@@ -12,9 +13,11 @@
 //! register and doorbell pages, [`REGISTERS`]; and the run's admin pages with the two I/O ring
 //! pages after them, [`ADMIN_QUEUES`], both mapped by the spawner and named by no capability.
 //! Denied: the pages of BAR0 past the doorbell page, the transfer windows, an `Interrupt`, and
-//! everything else. Whoever holds `CONTROL` can ask for either verb, the data plane included; a
-//! data plane that retires the controller has denied its clients nothing it could not deny them by
-//! not answering.
+//! everything else. [`QUEUE_PAIR`] is answered only for [`DATA_PLANE_BADGE`]. A holder of an
+//! unbadged `CONTROL` with `WRITE` and `GRANT` can mint that badge, so a spawner that has one is
+//! trusted with it. Whoever holds `CONTROL` can ask for [`RETIRE`], the data plane included; a data
+//! plane that retires the controller has denied its clients nothing it could not deny them by not
+//! answering.
 
 //! # BUGS
 //!
@@ -36,9 +39,9 @@
 use driver_process_contract::non_volatile_memory_express::{
     ADMINISTRATION_COMPLETION_QUEUE_PAGE, ADMINISTRATION_PAGES, ADMINISTRATION_QUEUE_KIND,
     ADMINISTRATION_SUBMISSION_QUEUE_PAGE, ADMINISTRATION_WINDOW_PAGES, AdministrationReport,
-    BringUpError, Handoff, IDENTIFY_PAGE, IO_COMPLETION_QUEUE_PAGE, IO_SUBMISSION_QUEUE_PAGE,
-    MAXIMUM_DOORBELL_STRIDE, QUEUE_PAIR, REGISTER_KIND, REGISTER_PAGES, RETIRE,
-    administration_slots, newest_command_status, next_command_identifier, take_completion,
+    BringUpError, DATA_PLANE_BADGE, Handoff, IDENTIFY_PAGE, IO_COMPLETION_QUEUE_PAGE,
+    IO_SUBMISSION_QUEUE_PAGE, MAXIMUM_DOORBELL_STRIDE, QUEUE_PAIR, REGISTER_KIND, REGISTER_PAGES,
+    RETIRE, administration_slots, newest_command_status, next_command_identifier, take_completion,
 };
 use non_volatile_memory_express::{
     Capabilities, Command, CommandId, Completion, CompletionQueue, Doorbell, IdentifyError,
@@ -405,6 +408,10 @@ pub(crate) fn run(dma: u64) -> ! {
             continue;
         };
         if request.w0 == QUEUE_PAIR {
+            if request.badge != DATA_PLANE_BADGE {
+                reply(to, 0, 0);
+                continue;
+            }
             match controller.renew_queue_pair() {
                 Ok(()) => {
                     let [w0, w1] = handoff.pack();

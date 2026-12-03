@@ -282,7 +282,12 @@ fn spawn_server(image: &'static [u8], listen_grant: u64, found: crate::e1000e::F
     let interrupt = found.interrupt.and_then(|intid| {
         let interrupt_ep =
             crate::sched::create_rendezvous_from(ep_region).expect("no interrupt endpoint");
-        if !super::route_interrupt_or_report(intid, interrupt_ep, "e1000e net server") {
+        if !super::route_interrupt_or_report(
+            intid,
+            interrupt_ep,
+            "e1000e net server",
+            Some(found.rid),
+        ) {
             return None;
         }
         crate::arch::interrupt_controller::enable(intid);

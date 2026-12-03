@@ -27,14 +27,14 @@ use user_mode_runtime::{Reply, call, receive, receive_request, reply, send};
 
 /// The terminal endpoint (slot 0): clients CALL requests here; we serve it with `RECEIVE_CAPABILITY`. Its
 /// clients differ by [`MODE_CONSOLE`]/[`MODE_DISPLAY`] (`input` or `keyboard_driver`, directly, for the
-/// keystroke half; `swish` either way), but this server never has to know which: an `OPERATION_BYTES`
+/// keystroke half; `swish` either way), but this server never has to know which: an `Operation::BYTES`
 /// CALL looks the same regardless of who is holding the other end (notes/ipc-naming.md). The one
 /// distinction it does draw is the kernel's, not a name: a badged copy is served only the raw half
-/// (`proto::RAW_ONLY_BADGE`, milestone 709 (a graphical terminal session on the no-keyboard arm
+/// (`proto::Badge::RAW_ONLY`, milestone 709 (a graphical terminal session on the no-keyboard arm
 /// holds only the raw half of the boot discipline)).
 const TERM: u64 = 0;
 /// The output sink's request endpoint (slot 1): [`MODE_CONSOLE`] SENDs a byte count here
-/// ([`CONREQ`]'s own doc); [`MODE_DISPLAY`] CALLs it with `OPERATION_WRITE` (`display_terminal`'s own
+/// ([`CONREQ`]'s own doc); [`MODE_DISPLAY`] CALLs it with `Operation::WRITE` (`display_terminal`'s own
 /// served endpoint). One slot, two meanings, chosen by `mode` at spawn -- the same shape
 /// `display_terminal`'s own `PRESENT` slot and `keyboard_driver`'s own `OUT` slot already use.
 const CONREQ: u64 = 1;
@@ -55,7 +55,7 @@ const CONREP: u64 = 2;
 const MODE_CONSOLE: u64 = 0;
 /// `mode`: the wiring a `graphical_terminal` session uses (built by `system_initializer` when the user
 /// launches it from the prompt; no boot builds it, milestone 632 (graphics on demand)). `Con::flush` speaks
-/// `display_terminal`'s `OPERATION_WRITE`/one-`CALL` contract over [`CONREQ`], which in this mode holds
+/// `display_terminal`'s `Operation::WRITE`/one-`CALL` contract over [`CONREQ`], which in this mode holds
 /// `display_terminal`'s own served endpoint instead of the console's request endpoint.
 const MODE_DISPLAY: u64 = 1;
 
@@ -65,7 +65,7 @@ const MODE_DISPLAY: u64 = 1;
 /// wiring (the progenitor, which builds `display_terminal` too since milestone 600 (provisional)); one address
 /// either way, since the two modes never coexist in one process.
 const CONOUT_VA: u64 = moho_abi::layout::PAIR_PAGES.page(0x0060_0000).start();
-/// The client's output page, mapped read-only: `OPERATION_WRITE` text and `OPERATION_READLINE` prompts arrive
+/// The client's output page, mapped read-only: `Operation::WRITE` text and `Operation::READ_LINE` prompts arrive
 /// here, written by the client at its own VA for this frame.
 const APP_OUT_VA: u64 = moho_abi::layout::PAIR_PAGES.page(0x0080_0000).start();
 /// The client's input page, mapped read/write: completed lines are delivered here for the
@@ -74,15 +74,10 @@ const APP_IN_VA: u64 = moho_abi::layout::PAIR_PAGES.page(0x0090_0000).start();
 
 const PAGE: usize = 4096;
 
-/// Where a supervisor maps the handoff page when it starts us with `START_HANDOFF`. Declared in
+/// Where a supervisor maps the handoff page when it starts us with `StartFlags::HANDOFF`. Declared in
 /// `line_editor_component`, beside the capability half of the contract.
 const HANDOFF_VA: u64 = line_editor_component::HANDOFF_VA;
 const HANDOFF_BYTES: usize = PAGE * line_editor_component::HANDOFF_PAGES as usize;
-
-// The quiesce reply this terminal sends is the word every swappable component answers with. The
-// wire contract depends on nothing, so it states the value and this program, which links both,
-// holds the two equal (rule 7: what two binaries agree on is one definition).
-const _: () = assert!(proto::QUIESCED == hot_swap_contract::QUIESCED);
 
 /// How many completed lines the type-ahead queue holds. A user typing while the application is
 /// busy loses nothing until this overflows, and then the newest line is dropped with a bell,
@@ -133,7 +128,7 @@ fn start(mode: u64, control: u64, start: u64) -> ! {
     // A replacement reads its predecessor's state before it serves anything, per DECISIONS §209 (state
     // handoff is an opaque blob over a granted frame, and it is optional). An
     // instance that served first and checked later would already have answered with a blank line.
-    if start & proto::START_ABSORB != 0 {
+    if proto::StartFlags::from(start).contains(proto::StartFlags::ABSORB) {
         term.absorb();
     }
 
@@ -150,16 +145,17 @@ fn start(mode: u64, control: u64, start: u64) -> ! {
         // Every copy of this endpoint is served an allowlist by its badge, so a request added to
         // the contract later is refused until somebody decides its holder may send it. The
         // unbadged copy is the clients', and is never served a quiesce or the stdin read;
-        // `SUPERVISOR_BADGE` carries only the quiesce (§232 (the `line_editor` swap contract)).
+        // `Badge::SUPERVISOR` carries only the quiesce (§232 (the `line_editor` swap contract)).
         // `proto::admits` holds the table. See notes/line-discipline.md.
         //
-        // A first word with a reserved bit set is refused before any of that (`proto::decode`), so
-        // a later version can give the bits a meaning.
-        let Some((operation, _)) = proto::decode(w0) else {
+        // A first word with a reserved bit set, an operation the contract does not define or a
+        // count outside the operation's range is refused before any of that
+        // (`proto::Request::decode`), so a later version can give the bits a meaning.
+        let Ok(proto::Request { operation, .. }) = proto::Request::decode(w0) else {
             reply(slot, proto::BAD_REQUEST, 0);
             continue;
         };
-        if !proto::admits(badge, operation) {
+        if !proto::admits(proto::Badge::from(badge), operation) {
             reply(slot, proto::BAD_REQUEST, 0);
             continue;
         }
@@ -173,33 +169,33 @@ struct Terminal {
     disc: &'static mut LineEditor,
     queue: &'static mut LineQueue,
     raw_queue: &'static mut RawQueue,
-    /// A parked `OPERATION_READ_LINE_BYTES`, answered when a line is complete.
+    /// A parked `Operation::READ_LINE_BYTES`, answered when a line is complete.
     pending_stdin: Option<Reply>,
     con: Con,
     // A parked READLINE: the slot holding the caller's one-shot Reply capability. The caller
     // stays blocked (that is CALL's contract) while we serve everyone else.
     pending: Option<Reply>,
-    // How many ^C we have seen since boot. The shell reads this (OPERATION_INTRCOUNT) to sense interrupts
+    // How many ^C we have seen since boot. The shell reads this (Operation::INTERRUPT_COUNT) to sense interrupts
     // while a foreground job runs and no read is parked to fail (DECISIONS §24). A
     // monotonic counter, so the shell learns of a ^C by the count advancing, never missing one.
     intr_count: u64,
-    // How many ^Z, the same way, for OPERATION_SUSPEND_COUNT (milestone 48 (job control)).
+    // How many ^Z, the same way, for Operation::SUSPEND_COUNT (milestone 48 (job control)).
     suspend_count: u64,
-    // Raw mode (milestone 169 (`kilo`, the smallest real text editor, as the forcing function for raw terminal input); OPERATION_RAWMODE): while true, OPERATION_BYTES bypasses `disc` entirely and
+    // Raw mode (milestone 169 (`kilo`, the smallest real text editor, as the forcing function for raw terminal input); Operation::RAW_MODE): while true, Operation::BYTES bypasses `disc` entirely and
     // lands in `raw_queue` instead, with no echo and no interpretation. `pending_raw` is
-    // OPERATION_READRAW's own parked reply capability, the raw-mode twin of `pending`.
+    // Operation::READ_RAW's own parked reply capability, the raw-mode twin of `pending`.
     raw_mode: bool,
     pending_raw: Option<Reply>,
-    // Set when a quiesce answered a parked OPERATION_READLINE with FLAG_RETRY and this instance then
+    // Set when a quiesce answered a parked Operation::READ_LINE with ReplyFlags::RETRY and this instance then
     // resumed: the reader's re-issued read must not repaint a prompt the screen already shows.
     resuming_line: bool,
     /// The control endpoint's slot, named by the second start argument, `0` when no supervisor
     /// that can replace this instance built it (milestone 23 (a capability-routed component OS with
-    /// live replacement)). With one, `OPERATION_QUIESCE` on a `proto::SUPERVISOR_BADGE` copy
-    /// answers any parked read with `FLAG_RETRY`, replies, and waits for `CTL_RESUME` or
-    /// `CTL_QUIT`. Without one, or on any other copy, it is refused.
+    /// live replacement)). With one, `Operation::QUIESCE` on a `proto::Badge::SUPERVISOR` copy
+    /// answers any parked read with `ReplyFlags::RETRY`, replies, and waits for `Control::RESUME` or
+    /// `Control::QUIT`. Without one, or on any other copy, it is refused.
     control: u64,
-    /// The start flags (`proto::START_ABSORB`, `proto::START_HANDOFF`).
+    /// The start flags (`proto::StartFlags::ABSORB`, `proto::StartFlags::HANDOFF`).
     start: u64,
 }
 
@@ -207,7 +203,7 @@ impl Terminal {
     /// Read a predecessor's handoff blob and tell the supervisor whether it took; exits on a refusal.
     fn absorb(&mut self) {
         let notify = self.control + 1;
-        // SAFETY: a supervisor passes START_ABSORB only alongside START_HANDOFF, having mapped the
+        // SAFETY: a supervisor passes StartFlags::ABSORB only alongside StartFlags::HANDOFF, having mapped the
         // handoff page read/write at HANDOFF_VA before starting us.
         let page = unsafe { core::slice::from_raw_parts(HANDOFF_VA as *const u8, HANDOFF_BYTES) };
         let absorbed = line_editor::handoff::Reader::new(page).map_err(|e| match e {
@@ -230,27 +226,27 @@ impl Terminal {
         };
         match ok {
             Ok(()) => {
-                send(notify, proto::NOTE_ABSORBED, 0, 0);
+                send(notify, u64::from(proto::Note::ABSORBED), 0, 0);
             }
             Err(why) => {
-                send(notify, proto::NOTE_NOT_ABSORBED, why, 0);
+                send(notify, u64::from(proto::Note::NOT_ABSORBED), why, 0);
                 user_mode_runtime::exit()
             }
         }
     }
 
-    /// Answer one CALL by its operation, which `proto::decode` read from `w0`. Per keystroke, so
+    /// Answer one CALL by its operation, which `proto::Request::decode` read from `w0`. Per keystroke, so
     /// inlined into the serve loop.
     #[inline]
-    fn serve(&mut self, operation: u64, w0: u64, w1: u64, slot: Reply) {
+    fn serve(&mut self, operation: proto::Operation, w0: u64, w1: u64, slot: Reply) {
         match operation {
-            proto::OPERATION_BYTES if self.raw_mode => self.bytes_raw(w0, w1, slot),
-            proto::OPERATION_BYTES => self.bytes_cooked(w0, w1, slot),
-            proto::OPERATION_RAWMODE => self.set_raw_mode(w0, slot),
-            proto::OPERATION_READRAW if !self.raw_mode => {
+            proto::Operation::BYTES if self.raw_mode => self.bytes_raw(w0, w1, slot),
+            proto::Operation::BYTES => self.bytes_cooked(w0, w1, slot),
+            proto::Operation::RAW_MODE => self.set_raw_mode(w0, slot),
+            proto::Operation::READ_RAW if !self.raw_mode => {
                 reply(slot, proto::BAD_REQUEST, 0);
             }
-            proto::OPERATION_READRAW => {
+            proto::Operation::READ_RAW => {
                 if self.pending_raw.is_some() {
                     reply(slot, proto::BAD_REQUEST, 0);
                     return;
@@ -258,24 +254,24 @@ impl Terminal {
                 self.pending_raw = Some(slot);
                 deliver_raw(self.raw_queue, &mut self.pending_raw);
             }
-            proto::OPERATION_READLINE if self.raw_mode => {
+            proto::Operation::READ_LINE if self.raw_mode => {
                 reply(slot, proto::BAD_REQUEST, 0);
             }
-            proto::OPERATION_READ_LINE_BYTES if self.raw_mode || self.pending_stdin.is_some() => {
+            proto::Operation::READ_LINE_BYTES if self.raw_mode || self.pending_stdin.is_some() => {
                 reply(slot, proto::BAD_REQUEST, 0);
             }
-            proto::OPERATION_READ_LINE_BYTES => {
+            proto::Operation::READ_LINE_BYTES => {
                 self.pending_stdin = Some(slot);
                 self.open_stdin_line();
                 self.deliver_stdin();
             }
-            proto::OPERATION_WRITE => self.write(w0, slot),
-            proto::OPERATION_READLINE => self.read_line(w0, slot),
-            proto::OPERATION_PRINT => {
+            proto::Operation::WRITE => self.write(w0, slot),
+            proto::Operation::READ_LINE => self.read_line(w0, slot),
+            proto::Operation::PRINT => {
                 // A second writer, with no second page (DECISIONS §67 (a program's second stream
                 // is a declaration, not a number), nifeos/record:notes/sink-protocol.md): the bytes ride in the
                 // request's words, since a second page-based client would need a page index.
-                // Through the same `expand_output` as `OPERATION_WRITE`, so a sink adapter's
+                // Through the same `expand_output` as `Operation::WRITE`, so a sink adapter's
                 // newline becomes a carriage return and a newline, as the shell's does.
                 let len = proto::len(w0).min(8);
                 let bytes = w1.to_le_bytes();
@@ -283,18 +279,18 @@ impl Terminal {
                 self.con.flush();
                 reply(slot, len as u64, 0);
             }
-            proto::OPERATION_QUIESCE if self.control == 0 => {
-                // Only a `proto::SUPERVISOR_BADGE` copy reaches here. With no control endpoint
+            proto::Operation::QUIESCE if self.control == 0 => {
+                // Only a `proto::Badge::SUPERVISOR` copy reaches here. With no control endpoint
                 // nobody could tell us to resume, so honoring it would leave a dead terminal.
                 reply(slot, proto::BAD_REQUEST, 0);
             }
-            proto::OPERATION_QUIESCE => self.quiesce(slot),
-            proto::OPERATION_INTRCOUNT => {
+            proto::Operation::QUIESCE => self.quiesce(slot),
+            proto::Operation::INTERRUPT_COUNT => {
                 // The shell's ^C sensor: reply immediately with the running count. Never blocks, so
                 // the shell can busy-poll it while watching a foreground job (DECISIONS §24).
                 reply(slot, self.intr_count, 0);
             }
-            proto::OPERATION_SUSPEND_COUNT => {
+            proto::Operation::SUSPEND_COUNT => {
                 reply(slot, self.suspend_count, 0);
             }
             _ => {
@@ -303,7 +299,7 @@ impl Terminal {
         }
     }
 
-    /// `OPERATION_BYTES` in raw mode. Per keystroke, so inlined.
+    /// `Operation::BYTES` in raw mode. Per keystroke, so inlined.
     #[inline]
     fn bytes_raw(&mut self, w0: u64, w1: u64, slot: Reply) {
         // Raw mode: no echo, no interpretation, straight into the raw queue. A burst past
@@ -318,7 +314,7 @@ impl Terminal {
         deliver_raw(self.raw_queue, &mut self.pending_raw);
     }
 
-    /// `OPERATION_BYTES` through the line discipline. Per keystroke, so inlined.
+    /// `Operation::BYTES` through the line discipline. Per keystroke, so inlined.
     #[inline]
     fn bytes_cooked(&mut self, w0: u64, w1: u64, slot: Reply) {
         let n = proto::len(w0).min(8);
@@ -329,17 +325,20 @@ impl Terminal {
             };
             match event {
                 Event::Line => self.queue.push(self.disc.line(), 0, &mut self.con),
-                Event::Eof => self.queue.push(&[], proto::FLAG_EOF, &mut self.con),
+                Event::Eof => {
+                    self.queue
+                        .push(&[], u64::from(proto::ReplyFlags::EOF), &mut self.con);
+                }
                 Event::Interrupt => {
                     // ^C: the discipline discarded the edit line. We discard the type-ahead
                     // and fail a pending read (case 1, the shell is at the prompt). And we
-                    // bump the interrupt count, which the shell polls (OPERATION_INTRCOUNT) when a
+                    // bump the interrupt count, which the shell polls (Operation::INTERRUPT_COUNT) when a
                     // foreground job is running and no read is parked (case 2,
                     // DECISIONS §24). One ^C, both effects; whichever the shell is watching.
                     self.intr_count = self.intr_count.wrapping_add(1);
                     self.queue.clear();
                     if let Some(p) = self.pending.take() {
-                        reply(p, 0, proto::FLAG_INTERRUPTED);
+                        reply(p, 0, u64::from(proto::ReplyFlags::INTERRUPTED));
                     }
                     self.end_stdin();
                 }
@@ -361,12 +360,12 @@ impl Terminal {
         self.deliver_stdin();
     }
 
-    /// `OPERATION_RAWMODE`: switch modes, abandoning the one being left.
+    /// `Operation::RAW_MODE`: switch modes, abandoning the one being left.
     fn set_raw_mode(&mut self, w0: u64, slot: Reply) {
         let on = proto::len(w0) != 0;
         // Abandon whichever mode's in-progress line we're leaving: the edit buffer (and
-        // any parked OPERATION_READLINE, which raw mode would otherwise never complete) going
-        // into raw mode, the unread raw queue (and any parked OPERATION_READRAW) coming out of
+        // any parked Operation::READ_LINE, which raw mode would otherwise never complete) going
+        // into raw mode, the unread raw queue (and any parked Operation::READ_RAW) coming out of
         // it. A session must never resume half a line typed under the mode it just left.
         if on {
             self.disc.abandon();
@@ -385,7 +384,7 @@ impl Terminal {
         reply(slot, 0, 0);
     }
 
-    /// `OPERATION_WRITE`: copy the client's page out through newline expansion.
+    /// `Operation::WRITE`: copy the client's page out through newline expansion.
     fn write(&mut self, w0: u64, slot: Reply) {
         let len = proto::len(w0).min(PAGE);
         // Stream the client's text through newline expansion into the console page, in
@@ -402,7 +401,7 @@ impl Terminal {
         reply(slot, len as u64, 0);
     }
 
-    /// `OPERATION_READLINE` in cooked mode: paint the prompt and park the reader.
+    /// `Operation::READ_LINE` in cooked mode: paint the prompt and park the reader.
     fn read_line(&mut self, w0: u64, slot: Reply) {
         if self.pending.is_some() {
             // One outstanding read per terminal (the contract). A second caller while
@@ -423,24 +422,24 @@ impl Terminal {
         deliver(self.queue, &mut self.pending);
     }
 
-    /// `OPERATION_QUIESCE` with a control endpoint: release parked readers, write the handoff
+    /// `Operation::QUIESCE` with a control endpoint: release parked readers, write the handoff
     /// blob, reply, and wait on the control endpoint; exits unless told to resume.
     fn quiesce(&mut self, slot: Reply) {
         // A reply capability cannot leave this process, so a parked reader is answered
         // now or never. It asks again, and whoever receives next answers it.
         if let Some(p) = self.pending.take() {
-            reply(p, 0, proto::FLAG_RETRY);
+            reply(p, 0, u64::from(proto::ReplyFlags::RETRY));
             self.resuming_line = true;
         }
         if let Some(p) = self.pending_raw.take() {
-            reply(p, 0, proto::FLAG_RETRY);
+            reply(p, 0, u64::from(proto::ReplyFlags::RETRY));
         }
         // A stdin reader is not in the handoff blob: it reads end of input instead.
         self.end_stdin();
-        if self.start & proto::START_HANDOFF != 0 {
+        if proto::StartFlags::from(self.start).contains(proto::StartFlags::HANDOFF) {
             // Written before the reply, so the supervisor's QUIESCED is also the receipt
             // that the page holds this instance's final state.
-            // SAFETY: START_HANDOFF means the page is mapped read/write at HANDOFF_VA.
+            // SAFETY: StartFlags::HANDOFF means the page is mapped read/write at HANDOFF_VA.
             let page =
                 unsafe { core::slice::from_raw_parts_mut(HANDOFF_VA as *mut u8, HANDOFF_BYTES) };
             let mut w = line_editor::handoff::Writer::new(&mut *page);
@@ -469,7 +468,7 @@ impl Terminal {
         reply(slot, proto::QUIESCED, 0);
         // Stopped receiving on TERM: anything that arrives now parks on its sender queue.
         let (what, _, _) = receive(self.control);
-        if what != proto::CTL_RESUME {
+        if proto::Control::from(what) != proto::Control::RESUME {
             user_mode_runtime::exit()
         }
     }
@@ -501,7 +500,7 @@ impl Terminal {
                 return;
             }
             let flags = self.queue.pop_front_into_stdin();
-            if flags & proto::FLAG_EOF != 0 {
+            if proto::ReplyFlags::from(flags).contains(proto::ReplyFlags::EOF) {
                 self.end_stdin();
                 return;
             }
@@ -549,7 +548,7 @@ impl StdinLine {
         self.at = 0;
     }
 
-    /// Up to eight bytes, packed little-endian, as `OPERATION_READRAW` packs them.
+    /// Up to eight bytes, packed little-endian, as `Operation::READ_RAW` packs them.
     fn take8(&mut self) -> (usize, u64) {
         let n = (self.len - self.at).min(8);
         let mut word = [0u8; 8];
@@ -570,9 +569,9 @@ fn deliver(queue: &mut LineQueue, pending: &mut Option<Reply>) {
     reply(p, len as u64, flags);
 }
 
-/// Raw mode's twin of [`deliver`]: if an `OPERATION_READRAW` is parked and a byte is queued, pop up to
-/// eight and reply register-only, exactly [`proto::OPERATION_READRAW`]'s reply shape. No page: the bytes
-/// ride in `r1`, the same register-only path [`proto::OPERATION_BYTES`] arrived on.
+/// Raw mode's twin of [`deliver`]: if an `Operation::READ_RAW` is parked and a byte is queued, pop up to
+/// eight and reply register-only, exactly [`proto::Operation::READ_RAW`]'s reply shape. No page: the bytes
+/// ride in `r1`, the same register-only path [`proto::Operation::BYTES`] arrived on.
 fn deliver_raw(raw_queue: &mut RawQueue, pending_raw: &mut Option<Reply>) {
     if pending_raw.is_none() {
         return;
@@ -603,14 +602,15 @@ impl Con {
         }
         match self.mode {
             MODE_DISPLAY => {
-                // One CALL, `display_terminal`'s own `OPERATION_WRITE` contract: `CONREQ` holds its
+                // One CALL, `display_terminal`'s own `Operation::WRITE` contract: `CONREQ` holds its
                 // served endpoint in this mode, not the console's request endpoint. The reply's
                 // byte count is not re-checked here for the same reason the console's ack
                 // content already wasn't: a short write from a terminal that never refuses one is
                 // not a case this server has ever had to handle, in either mode.
                 call(
                     CONREQ,
-                    proto::req(proto::OPERATION_WRITE, self.used as u64),
+                    proto::request(proto::Operation::WRITE, self.used)
+                        .expect("a count the operation takes"),
                     0,
                 );
             }
@@ -659,7 +659,7 @@ struct LineQueue {
     lines: [([u8; MAXIMUM_LINE_BYTES], usize, u64); QUEUE],
     head: usize,
     count: usize,
-    /// The line a [`proto::STDIN_BADGE`] reader is draining, `\n` included: taken from the front of
+    /// The line a [`proto::Badge::STDIN`] reader is draining, `\n` included: taken from the front of
     /// `lines`, so it lives beside them, in the same static.
     stdin: StdinLine,
 }

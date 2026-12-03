@@ -3,10 +3,10 @@
 //! keyboard on a root port or behind hubs and turns its reports into the bytes a terminal
 //! understands.
 //! ```text
-//!   a USB keyboard ──xHCI (PCIe, behind the IOMMU)──► usb_keyboard_driver ──OPERATION_BYTES, CALL──► line_editor
+//!   a USB keyboard ──xHCI (PCIe, behind the IOMMU)──► usb_keyboard_driver ──Operation::BYTES, CALL──► line_editor
 //! ```
 //! It is milestone 192 (a keyboard on real silicon)'s option B: a third keystroke source beside
-//! `input` (the UART) and `keyboard_driver` (virtio-input), in the same `OPERATION_BYTES` framing
+//! `input` (the UART) and `keyboard_driver` (virtio-input), in the same `Operation::BYTES` framing
 //! to the same terminal endpoint, so nothing downstream can tell which source a key came from.
 //! What it does, in order, is nifeos/record:notes/usb.md, "What the driver does, in order".
 
@@ -74,9 +74,9 @@ use driver_process_contract::extensible_host_controller_interface::{
 use extensible_host_controller_interface::context::{SlotContext, TransactionTranslatorThinkTime};
 use extensible_host_controller_interface::{
     COMMAND_COMPLETION_TIMEOUT_MILLISECONDS, CONTROLLER_RESET_TIMEOUT_MILLISECONDS, Capabilities,
-    CompletionCode, DeviceContextIndex, Direction, Event, EventRing, HALT_TIMEOUT_MILLISECONDS,
-    PortNumber, PortSpeed, ProducerRing, SlotId, TransferByteCount, TransferRequestBlock,
-    TransferRequestBlockPlacement, TransferType, context, port, registers,
+    CompletionCode, DeviceContextIndex, Event, EventRing, HALT_TIMEOUT_MILLISECONDS, PortNumber,
+    PortSpeed, ProducerRing, SlotId, TransferByteCount, TransferRequestBlock,
+    TransferRequestBlockPlacement, context, port, registers,
 };
 use moho_abi::layout::PAGE_BYTES;
 use startup_page_contract::StartupWindow;

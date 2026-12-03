@@ -4,7 +4,7 @@
 //! service and rebuilds it after a fault. Fork 5's shape, as the file service's: the spawner holds
 //! every one of them, and the progenitor keeps only the clock page, which it hands on `READ` alone.
 //!
-//! **A rebuilt service starts over from the RTC.** `ClockPage::initialize` leaves a stamped page
+//! **A rebuilt service starts over from the RTC.** `ClockWriter::initialize` leaves a stamped page
 //! as it is, so readers never see the page go back to `UNKNOWN`; but the new instance reads the
 //! RTC and publishes that reading, so a time a proposal set since boot is replaced by the RTC's.
 //!

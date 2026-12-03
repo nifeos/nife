@@ -786,7 +786,7 @@ fn with_live_table<R>(
 ) -> Option<R> {
     let files = FsCalls::map(fs, own_ut, fs_mapped)?;
     let d = files.named(
-        fs_operation::OPENDIR,
+        fs_operation::Operation::OPENDIR,
         fs_operation::ROOT,
         installed_programs::DIRECTORY,
         directory::rights::READ,

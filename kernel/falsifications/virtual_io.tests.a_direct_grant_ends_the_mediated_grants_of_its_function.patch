@@ -1,0 +1,22 @@
+Falsifies `kernel::virtual_io::tests::a_direct_grant_ends_the_mediated_grants_of_its_function`.
+
+Architecture: aarch64
+
+The defect: a direct grant resets the function and leaves its mediated entries in the table.
+A mediated driver's name still drives the device beside the direct
+driver, and its death resets the device under that driver.
+
+Expected to fail: the test's `assert_eq!` on the live device count, two above the count before.
+
+diff --git a/kernel/src/virtual_io.rs b/kernel/src/virtual_io.rs
+--- a/kernel/src/virtual_io.rs
++++ b/kernel/src/virtual_io.rs
+@@ -800,7 +800,7 @@ pub(crate) fn take_for_direct_grant(d: &crate::pci::PciVirtualIoDevice) {
+             let found = devs
+                 .table
+                 .values()
+-                .find(|dev| dev.transport.hardware_address() == hardware)
++                .find(|_| false)
+                 .map(|dev| dev.name);
+             let Some(dev) = found.and_then(|name| devs.table.remove(device_entry(name))) else {
+                 break;

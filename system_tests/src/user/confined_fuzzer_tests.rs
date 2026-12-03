@@ -157,8 +157,8 @@ struct Conductor {
     fuzzers: [Fuzzer; FUZZERS],
     pending: Option<Pending>,
     /// The call each fuzzer is parked in and a *delivered* one-shot Reply names, so the reply
-    /// service only ever answers a caller whose Reply capability exists. `ipc_reply` to a caller whose
-    /// CALL was never collected would strand it on the endpoint's queue (the kernel's reply path
+    /// service only ever answers a caller whose Reply capability exists. `answer_without_reply` to a
+    /// caller whose CALL was never collected would strand it on the endpoint's queue (the kernel's reply path
     /// assumes the caller was collected; a Reply capability is minted only then), and its stale queue
     /// entry would deliver its own CALL to itself later. An uncollected caller is collected
     /// instead, either way [`Conductor::calls_taken`] picks.
@@ -329,12 +329,12 @@ impl Conductor {
             Wait::Rendezvous(ep, WaitRole::Sender) => self.move_on(ep, 0, ep == self.world.server),
             Wait::Rendezvous(ep, WaitRole::Reply) => {
                 // A caller parked awaiting its reply. Only one whose Reply capability was delivered (so
-                // the kernel collected its CALL) may be answered by tid: `ipc_reply` only ever
+                // the kernel collected its CALL) may be answered by tid: `answer_without_reply` only
                 // touches a Reply-parked thread, so it cannot park or corrupt anybody, but
                 // answering a caller whose CALL was never collected strands it on the endpoint's
                 // queue. An uncollected caller is still a queued sender: take its CALL instead.
                 if let Some(call) = self.awaits_reply[x].take() {
-                    sched::ipc_reply(self.fuzzers[x].tid, call, [0, 0]);
+                    sched::answer_without_reply(self.fuzzers[x].tid, call, [0, 0]);
                     true
                 } else {
                     // Counted only when a collect lands: a wake its core defers leaves the caller
@@ -388,7 +388,9 @@ impl Conductor {
                     // removes it); the Reply in the conductor's own table is the thing itself.
                     if let Ok(capability) = current_capability(x1) {
                         match *capability.object() {
-                            Object::Reply(caller, call) => sched::ipc_reply(caller, call, [0, 0]),
+                            Object::Reply(..) => {
+                                let _ = sched::ipc_reply(x1, [0, 0]);
+                            }
                             ref obj => {
                                 if self.ledger_revoke_mark(obj) {
                                     escape!(

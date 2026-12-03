@@ -90,7 +90,7 @@ pub(crate) fn start(fs_window_zero: u64) -> Option<DiskTree> {
     .expect("could not spawn the disk tree");
 
     let answer = crate::sched::ipc_receive(report);
-    if answer[0] != file_system_contract::READY {
+    if answer[0] != file_system_contract::start_conventions::READY {
         crate::println!(
             "  disk tree   : not started: the NVMe disk did not answer SIZE ({:#x}).",
             answer[1]

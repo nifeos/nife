@@ -219,7 +219,7 @@ fn feature_negotiation_strips_indirect_and_packed() {
 }
 
 /// `VIRTIO_BLK_F_FLUSH` (bit 9) survives negotiation. Its loss would be silent: the block server
-/// would see no flush, `file_system_contract::file_system::SYNC` would answer `EOPNOTSUPP`, and no server
+/// would see no flush, `file_system_contract::file_system::Operation::SYNC` would answer `EOPNOTSUPP`, and no server
 /// could back the `VOLUME_FULL_SYNC` bit it advertises to macOS.
 #[test_case]
 fn feature_negotiation_leaves_the_blk_flush_bit_alone() {
@@ -672,6 +672,119 @@ fn a_dying_owner_releases_its_device() {
         "the owner died and its device stayed registered"
     );
     let _ = tid;
+    crate::memory::free(page_frames::PageFrame::from_physical_address(dma));
+}
+
+/// **A direct grant takes the function from its mediated driver**: the mediated names, owned and
+/// not, are refused from then on, and the owner's death leaves the device alone. The owner parks
+/// until the new driver's status is written, so its death falls after the grant and a reset it made
+/// would reach the new driver's device (nifeos/nife#4439).
+///
+/// Falsification: replayable `kernel/falsifications/virtual_io.tests.a_direct_grant_ends_the_mediated_grants_of_its_function.patch`
+#[test_case]
+fn a_direct_grant_ends_the_mediated_grants_of_its_function() {
+    use core::sync::atomic::{AtomicBool, Ordering};
+    static BOUND: AtomicBool = AtomicBool::new(false);
+    static LEAVE: AtomicBool = AtomicBool::new(false);
+    BOUND.store(false, Ordering::Relaxed);
+    LEAVE.store(false, Ordering::Relaxed);
+
+    let Some(d) = crate::pci::find_block_device() else {
+        crate::testing::skip!("no virtio block device on the PCI bus");
+    };
+    // An earlier test may leave an entry on this function; the count below starts without it.
+    take_for_direct_grant(&d);
+    let live_before = live_count();
+    let mut transport = Transport::pci(&d);
+    let register_on_function = || {
+        let dma = crate::memory::alloc_zeroed()
+            .expect("no DMA frame")
+            .physical_address();
+        let id = register(Transport::pci(&d), dma, page_frames::FRAME_BYTES, None)
+            .expect("registered with no IOMMU attach");
+        (id, dma)
+    };
+    let (owned, owned_dma) = register_on_function();
+    let (unowned, unowned_dma) = register_on_function();
+    let owner = crate::sched::spawn(move || {
+        assert!(bind_to_current_thread(owned));
+        BOUND.store(true, Ordering::Release);
+        while !LEAVE.load(Ordering::Acquire) {
+            crate::sched::yield_now();
+        }
+    })
+    .expect("spawn failed");
+    assert!(crate::user::wait_for(|| BOUND.load(Ordering::Acquire)));
+
+    take_for_direct_grant(&d);
+    assert_eq!(transport.read_reg(REG_STATUS), 0);
+    assert_eq!(live_count(), live_before);
+    for id in [owned, unowned] {
+        assert_eq!(read_register(id, REG_STATUS), None);
+        assert_eq!(
+            write_register(id, REG_STATUS, 0),
+            Err(TransportError::NoDevice)
+        );
+        assert!(!unregister(id));
+    }
+
+    transport.write_reg(REG_STATUS, 1); // ACKNOWLEDGE, the direct driver's first step
+    LEAVE.store(true, Ordering::Release);
+    assert!(crate::user::wait_for(|| !crate::sched::is_thread_present(
+        owner
+    )));
+    assert_eq!(
+        transport.read_reg(REG_STATUS),
+        1,
+        "the mediated driver's death reset the device under the direct driver"
+    );
+    transport.write_reg(REG_STATUS, 0);
+    for dma in [owned_dma, unowned_dma] {
+        crate::memory::free(page_frames::PageFrame::from_physical_address(dma));
+    }
+}
+
+/// **A mediated release and a direct grant never reset one function at once**, on the GPU, the one
+/// device whose reset under QEMU gives up its global lock part way: a second access to it then is
+/// refused, and the kernel store that made it panics (nifeos/nife#4439). One thread registers and
+/// releases the function while this one takes it for direct grants.
+///
+/// Falsification: replayable `kernel/falsifications/virtual_io.tests.a_mediated_release_never_overlaps_a_direct_grant.patch`
+#[test_case]
+fn a_mediated_release_never_overlaps_a_direct_grant() {
+    use core::sync::atomic::{AtomicBool, Ordering};
+    const ROUNDS: usize = 50;
+    static DONE: AtomicBool = AtomicBool::new(false);
+    DONE.store(false, Ordering::Relaxed);
+
+    let Some(d) = crate::pci::find_gpu_device() else {
+        crate::testing::skip!("no virtio-gpu-pci function on the bus (NIFE_GPU not set?)");
+    };
+    // An earlier test may leave an entry on this function; the count below starts without it.
+    take_for_direct_grant(&d);
+    let live_before = live_count();
+    let dma = crate::memory::alloc_zeroed()
+        .expect("no DMA frame")
+        .physical_address();
+    let releaser = crate::sched::spawn(move || {
+        while !DONE.load(Ordering::Acquire) {
+            let id = register(Transport::pci(&d), dma, page_frames::FRAME_BYTES, None)
+                .expect("registered with no IOMMU attach");
+            unregister(id);
+            crate::sched::yield_now();
+        }
+    })
+    .expect("spawn failed");
+    for _ in 0..ROUNDS {
+        take_for_direct_grant(&d);
+        high_feature_word(&d);
+        crate::sched::yield_now();
+    }
+    DONE.store(true, Ordering::Release);
+    assert!(crate::user::wait_for(|| !crate::sched::is_thread_present(
+        releaser
+    )));
+    assert_eq!(live_count(), live_before);
     crate::memory::free(page_frames::PageFrame::from_physical_address(dma));
 }
 

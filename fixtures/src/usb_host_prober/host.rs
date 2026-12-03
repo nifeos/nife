@@ -3,7 +3,7 @@
 //!
 //! Name: provisional, minted 2026-12-03 (UTC) by lane/1209-usb-host-probe.
 
-use components::usb_control_transfer::status_stage_direction;
+use components::usb_control_transfer::{PlacedControlTransfer, place_control_transfer};
 use components::usb_host_probe::inquiry::CommandBytes;
 use components::usb_host_probe::log::Path;
 use components::usb_host_probe::permitted::Permitted;
@@ -13,9 +13,9 @@ use driver_process_contract::extensible_host_controller_interface::{
 use extensible_host_controller_interface::context::SlotContext;
 use extensible_host_controller_interface::{
     COMMAND_COMPLETION_TIMEOUT_MILLISECONDS, CONTROLLER_RESET_TIMEOUT_MILLISECONDS, Capabilities,
-    CompletionCode, DeviceContextIndex, Direction, Event, EventRing, HALT_TIMEOUT_MILLISECONDS,
-    PortNumber, ProducerRing, SlotId, TransferByteCount, TransferRequestBlock,
-    TransferRequestBlockPlacement, TransferType, context, port, registers,
+    CompletionCode, DeviceContextIndex, Event, EventRing, HALT_TIMEOUT_MILLISECONDS, PortNumber,
+    ProducerRing, SlotId, TransferByteCount, TransferRequestBlock, TransferRequestBlockPlacement,
+    context, port, registers,
 };
 use moho_abi::layout::PAGE_BYTES;
 use startup_page_contract::StartupWindow;
@@ -395,40 +395,17 @@ impl Host {
         let base = device_base(d) + direct_memory_access::CONTROL_RING_OFFSET_BYTES;
         let setup = request.setup();
         let length = setup.length.min(PAGE_BYTES as u16);
-        let inbound = setup.is_device_to_host();
-        let transfer_type = match (length > 0, inbound) {
-            (false, _) => TransferType::NoDataStage,
-            (true, true) => TransferType::DeviceToHost,
-            (true, false) => TransferType::HostToDevice,
-        };
         if let Some(data) = request.data() {
             fill(direct_memory_access::CONTROL_BUFFER * PAGE_BYTES, data);
         }
-        // Every stage goes on a copy first, so a full ring leaves no setup stage without a status.
-        let mut trial = *ring;
-        let status = TransferRequestBlock::status(status_stage_direction(transfer_type));
-        if (0..2 + usize::from(length > 0)).any(|_| trial.try_enqueue(status).is_none()) {
-            return Err(Fail::NoRoom);
-        }
-        let stage = TransferRequestBlock::setup(setup.to_u64(), transfer_type);
-        let _ = Host::place(ring, base, stage).ok_or(Fail::NoRoom)?;
-        let mut data_at = None;
-        if length > 0 {
-            let direction = if inbound {
-                Direction::In
-            } else {
-                Direction::Out
-            };
-            let stage = TransferRequestBlock::data(
-                self.phys(direct_memory_access::CONTROL_BUFFER),
-                TransferByteCount::new(u32::from(length)).ok_or(Fail::NoRoom)?,
-                direction,
-            );
-            let p = Host::place(ring, base, stage).ok_or(Fail::NoRoom)?;
-            data_at = Some(ring.entry_physical_address(p.index));
-        }
-        let p = Host::place(ring, base, status).ok_or(Fail::NoRoom)?;
-        let status_at = ring.entry_physical_address(p.index);
+        let PlacedControlTransfer { data_at, status_at } = place_control_transfer(
+            ring,
+            setup,
+            self.phys(direct_memory_access::CONTROL_BUFFER),
+            length,
+            |placement| Host::put(base, placement),
+        )
+        .ok_or(Fail::NoRoom)?;
         self.ring_doorbell(slot.get(), 1);
 
         let mut moved = usize::from(length);

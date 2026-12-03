@@ -115,7 +115,7 @@ source = "git+https://github.com/partsfoundry/byte_glob?rev=f148b15108255218a952
 [[package]]
 name = "byte_sink_contract"
 version = "0.1.0"
-source = "git+https://github.com/partsfoundry/byte_sink_contract?rev=8a6c4599882e505d219829fd106d9e572d56f6e9#8a6c4599882e505d219829fd106d9e572d56f6e9"
+source = "git+https://github.com/partsfoundry/byte_sink_contract?rev=8800b413ec78c42684ba3449dbec5caa341b746a#8800b413ec78c42684ba3449dbec5caa341b746a"
 
 [[package]]
 name = "byte_sink_fixture"
@@ -303,7 +303,7 @@ version = "0.1.0"
 [[package]]
 name = "counter_frequency_contract"
 version = "0.1.0-pre.2"
-source = "git+https://github.com/partsfoundry/counter_frequency_contract?rev=4decec9d5e43054c88a6d5e6f5254b37906db92e#4decec9d5e43054c88a6d5e6f5254b37906db92e"
+source = "git+https://github.com/partsfoundry/counter_frequency_contract?rev=e3567a3029743d1d2cedd3999e9e58b16a3b98ce#e3567a3029743d1d2cedd3999e9e58b16a3b98ce"
 
 [[package]]
 name = "cpu_set"
@@ -409,8 +409,8 @@ version = "0.1.0"
 
 [[package]]
 name = "designware_mobile_storage"
-version = "0.1.0-pre.5"
-source = "git+https://github.com/partsfoundry/designware_mobile_storage?rev=ec73e8973320ae193472753226b20d1d1f3caea8#ec73e8973320ae193472753226b20d1d1f3caea8"
+version = "0.1.0-pre.6"
+source = "git+https://github.com/partsfoundry/designware_mobile_storage?rev=af0cb437d7cb7154bae7a4bb3f2b5a339e1ee2f1#af0cb437d7cb7154bae7a4bb3f2b5a339e1ee2f1"
 
 [[package]]
 name = "device_tree_blob"
@@ -504,7 +504,7 @@ dependencies = [
 [[package]]
 name = "entropy_contract"
 version = "0.1.0-pre.1"
-source = "git+https://github.com/partsfoundry/entropy_contract?rev=5150f14f781160debacd33310a6941f8829d958c#5150f14f781160debacd33310a6941f8829d958c"
+source = "git+https://github.com/partsfoundry/entropy_contract?rev=ef3174f0bc0a57fa9c118b2e061c9053e9bd6aa4#ef3174f0bc0a57fa9c118b2e061c9053e9bd6aa4"
 
 [[package]]
 name = "equivalent"
@@ -534,7 +534,7 @@ checksum = "b99810164dcf21895cef8cf797bb50075a8c24032ae77ef500ecf76640a9509d"
 [[package]]
 name = "file_system_contract"
 version = "0.1.0"
-source = "git+https://github.com/partsfoundry/file_system_contract?rev=aaafd1ed4a134c7d1130ccf75aa83280d0c1ac6b#aaafd1ed4a134c7d1130ccf75aa83280d0c1ac6b"
+source = "git+https://github.com/partsfoundry/file_system_contract?rev=14cf781bf7d53fef402f034372c1173884bfbebf#14cf781bf7d53fef402f034372c1173884bfbebf"
 
 [[package]]
 name = "file_system_fixture"
@@ -662,7 +662,7 @@ version = "0.1.0"
 [[package]]
 name = "grant_contract"
 version = "0.1.0"
-source = "git+https://github.com/partsfoundry/grant_contract?rev=f84cd7e6ff2efccbaf18988c584ff9bb7b32e4e7#f84cd7e6ff2efccbaf18988c584ff9bb7b32e4e7"
+source = "git+https://github.com/partsfoundry/grant_contract?rev=58bc6624df862d9a8419abbaf83ccfb72820e8e5#58bc6624df862d9a8419abbaf83ccfb72820e8e5"
 dependencies = [
  "program_argument_contract",
 ]
@@ -714,6 +714,7 @@ version = "0.1.0"
 dependencies = [
  "capability_plan",
  "moho_abi",
+ "terminal_contract",
 ]
 
 [[package]]
@@ -1258,7 +1259,7 @@ dependencies = [
 [[package]]
 name = "program_argument_contract"
 version = "0.1.0"
-source = "git+https://github.com/partsfoundry/program_argument_contract?rev=b097970b8650ca8a370018f18ce533c1f22db3e4#b097970b8650ca8a370018f18ce533c1f22db3e4"
+source = "git+https://github.com/partsfoundry/program_argument_contract?rev=e79a28d9f0279b522cd7573cf79cd699254f4d24#e79a28d9f0279b522cd7573cf79cd699254f4d24"
 
 [[package]]
 name = "program_asks"
@@ -1532,7 +1533,7 @@ checksum = "13c2bddecc57b384dee18652358fb23172facb8a2c51ccc10d74c157bdea3292"
 [[package]]
 name = "subtree_scope"
 version = "0.1.0"
-source = "git+https://github.com/partsfoundry/subtree_scope?rev=11a992d694aeecdb9959a01d58596b53f47b6847#11a992d694aeecdb9959a01d58596b53f47b6847"
+source = "git+https://github.com/partsfoundry/subtree_scope?rev=8005bc00f80c3cb167790df49f5cdb1dfe565936#8005bc00f80c3cb167790df49f5cdb1dfe565936"
 dependencies = [
  "file_system_contract",
 ]
@@ -1710,7 +1711,7 @@ dependencies = [
 [[package]]
 name = "terminal_contract"
 version = "0.1.0"
-source = "git+https://github.com/partsfoundry/terminal_contract?rev=4a93367e22366b1d6f0ddb149d087ee51a3335a2#4a93367e22366b1d6f0ddb149d087ee51a3335a2"
+source = "git+https://github.com/partsfoundry/terminal_contract?rev=a3927446cdde74ed442537ee2524379da3a22db6#a3927446cdde74ed442537ee2524379da3a22db6"
 
 [[package]]
 name = "test_and_set_lock"
