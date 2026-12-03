@@ -77,7 +77,7 @@ dependencies = [
 [[package]]
 name = "byte_glob"
 version = "0.1.0-pre.1"
-source = "git+https://github.com/partsfoundry/byte_glob?rev=0df47609df2715101925de7d14537960e5fe1965#0df47609df2715101925de7d14537960e5fe1965"
+source = "git+https://github.com/partsfoundry/byte_glob?rev=f148b15108255218a952133b1f0405b1ce1d3e3d#f148b15108255218a952133b1f0405b1ce1d3e3d"
 
 [[package]]
 name = "byte_sink_contract"
@@ -207,13 +207,13 @@ dependencies = [
 name = "domain_name_resolution_contract"
 version = "0.1.0"
 dependencies = [
- "domain_name_system",
+ "domain_name_stub_resolver",
 ]
 
 [[package]]
-name = "domain_name_system"
-version = "0.1.0-pre.2"
-source = "git+https://github.com/partsfoundry/domain_name_stub_resolver?rev=e6f92511e14eddfca687e2597f84e04a03f07455#e6f92511e14eddfca687e2597f84e04a03f07455"
+name = "domain_name_stub_resolver"
+version = "0.1.0-pre.3"
+source = "git+https://github.com/partsfoundry/domain_name_stub_resolver?rev=795a2f73f21bf59fc211ecf4a1b8e2f5579847ff#795a2f73f21bf59fc211ecf4a1b8e2f5579847ff"
 
 [[package]]
 name = "endian-num"
@@ -393,7 +393,7 @@ dependencies = [
 [[package]]
 name = "jh7110_clock_and_reset"
 version = "0.1.0-pre.1"
-source = "git+https://github.com/partsfoundry/jh7110_clock_and_reset?rev=29ef3bb8db37bbd7cfe86713b8270adc48b79323#29ef3bb8db37bbd7cfe86713b8270adc48b79323"
+source = "git+https://github.com/partsfoundry/jh7110_clock_and_reset?rev=05ffa70d797d28bfe5a3205031d2500761f9ecd1#05ffa70d797d28bfe5a3205031d2500761f9ecd1"
 
 [[package]]
 name = "jh7110_entropy"

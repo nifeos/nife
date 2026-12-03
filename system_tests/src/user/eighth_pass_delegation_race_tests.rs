@@ -160,7 +160,7 @@ fn the_same_seam_without_a_revoke_delivers(region: u64, ep: sched::RendezvousId)
     );
     let delivered = sched::current_capability(slot).expect("the delivered slot is empty");
     assert_eq!(
-        delivered.object,
+        *delivered.object(),
         Object::PageFrame(phys_b, page_frame_run_len(1)),
         "the control delivery was not the delegated frame",
     );
@@ -234,7 +234,7 @@ fn a_port_capability_revoked_while_in_flight_does_not_reach_the_receiver() {
          false and its result means nothing",
     );
     assert!(
-        !matches!(delivered, Some(c) if c.object == Object::PortRange(PORT_BASE, PORT_COUNT)),
+        !matches!(delivered, Some(c) if *c.object() == Object::PortRange(PORT_BASE, PORT_COUNT)),
         "a revoked PortRange capability was delivered out of the hand-off slot: the sweep cleared \
          every table and not `outgoing_cap`, so the receiver now holds I/O authority the revoker \
          took back",

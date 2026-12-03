@@ -10,6 +10,11 @@
 //! # BUGS
 //!
 //! - The MSI page table is offered and deliberately unused: [`attach`] writes `msiptp.MODE = Off`.
+//!   So under the AIA every domain maps every hart's whole interrupt file
+//!   ([`for_each_reserved_region`]), and a confined function can write any identity to any hart,
+//!   forging another device's interrupt. The MSI page table would narrow each function to its own
+//!   identities (journey step 8, milestone 1068 (the kernel turns interrupt remapping on where an
+//!   IOMMU offers it)).
 //! - Untestable on owned silicon: no board ships the ratified IOMMU, so the base context format
 //!   has never run, and what `MODE = Off` does to an MSI-shaped write is a reading of the spec.
 //! - The two-level directory holds requester ids 0 to 32767 in the extended format, buses 0 to
@@ -359,14 +364,25 @@ pub(crate) fn scope_of(_rid: u32) -> crate::iommu::Scope {
     }
 }
 
-/// Firmware-reserved DMA regions for requester `rid`, for [`crate::iommu::confine`]: none here.
+/// Regions every domain must reach for requester `rid`, for [`crate::iommu::confine`]: the AIA's
+/// supervisor interrupt files, where the machine has them, so a confined function's MSI write
+/// reaches the IMSIC page `arch::interrupt_controller::alloc_msi_vector` named. With `msiptp` off
+/// an MSI is an ordinary write and translates through the domain like any other.
 ///
-/// A device-tree `reserved-memory` region with `iommu-addresses` would hold them; this tree reads
-/// none.
+/// A device-tree `reserved-memory` region with `iommu-addresses` would also belong here; this tree
+/// reads none.
 pub(crate) fn for_each_reserved_region(
     _rid: u32,
-    _each: &mut dyn FnMut(page_tables::domain::DirectMemoryAccessRegion),
+    each: &mut dyn FnMut(page_tables::domain::DirectMemoryAccessRegion),
 ) {
+    if let Some(aia) = crate::memory::advanced_interrupt_architecture() {
+        let files = aia.interrupt_files.region;
+        each(page_tables::domain::DirectMemoryAccessRegion {
+            base: files.start,
+            size: files.size_bytes,
+            writable: true,
+        });
+    }
 }
 
 /// Push one 16-byte command, `dword0` and `dword1`, and poll the head until the IOMMU consumes it.
