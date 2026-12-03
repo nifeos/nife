@@ -151,12 +151,6 @@ if [ -n "$NIFE_SCREEN_MON" ]; then
     MON="-monitor unix:$NIFE_SCREEN_MON,server,nowait"
 fi
 
-# A VNC server on the socket NIFE_KEYBOARD_LIGHTS names (milestone 1213 (USB keyboard Caps Lock,
-# LEDs and key repeat)): the one place QEMU says which lights the guest lit on its keyboard.
-if [ -n "$NIFE_KEYBOARD_LIGHTS" ]; then
-    MON="$MON -vnc unix:$NIFE_KEYBOARD_LIGHTS"
-fi
-
 SMP="${NIFE_SMP:-1}"
 CPU="${NIFE_CPU:-max}"
 MEM="${NIFE_MEM:-2048}"

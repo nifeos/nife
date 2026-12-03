@@ -6,7 +6,7 @@
 use std::sync::{Arc, Mutex};
 use std::time::Duration;
 
-use super::usb_keyboard_lights::KeyboardLightsWatch;
+use super::usb_keyboard_lights::KeyboardCapture;
 use super::*;
 use crate::scanout::Monitor;
 
@@ -51,7 +51,7 @@ const USB_KEYBOARD_HOLD_MILLISECONDS: u64 = 2000;
 /// controller over without. The keyboard enumerates at full speed, as real keyboards do. With
 /// `hubs` above zero, the keyboard sits behind that many chained hubs and the boot line must name its place on them. Returns true when all of it held. It does
 /// not prove a real keyboard, a high-speed hub, a low-speed device, or that a lamp is
-/// lit: QEMU's word is that the device took the request. The name is provisional. See nifeos/record:notes/swish-check-boot.md.
+/// lit: QEMU's capture shows that the keyboard accepted the request. The name is provisional. See nifeos/record:notes/swish-check-boot.md.
 pub(super) fn usb_keyboard_boot(arch: &str, hubs: u8) -> bool {
     let x86 = arch == "x86_64";
     let kvm = x86 && kvm_is_usable();
@@ -77,9 +77,20 @@ pub(super) fn usb_keyboard_boot(arch: &str, hubs: u8) -> bool {
         cmd.env("NIFE_USB_HUBS", hubs.to_string());
     }
     cmd.env("NIFE_SCREEN_MON", &sock);
-    let lights_sock = gpu_mon_socket(&format!("{arch}-usb-lights-{hubs}"));
-    let _ = std::fs::remove_file(&lights_sock);
-    cmd.env("NIFE_KEYBOARD_LIGHTS", &lights_sock);
+    let capture = match KeyboardCapture::new(&format!("{arch}-{hubs}")) {
+        Ok(capture) => capture,
+        Err(e) => {
+            eprintln!("swish-check ({arch}): no directory for the keyboard's capture: {e}");
+            return false;
+        }
+    };
+    // **Full speed**, the speed a real keyboard enumerates at. QEMU's `usb-kbd` defaults to high
+    // speed on an xHCI, which takes a different packet size for endpoint 0 and a different
+    // interval encoding; `usb_version=1` makes it the device xenon will actually see.
+    cmd.env(
+        "NIFE_USB_KEYBOARD_OPTS",
+        format!(",usb_version=1,pcap={}", capture.path().display()),
+    );
     cmd.stdin(std::process::Stdio::piped());
     cmd.stdout(std::process::Stdio::piped());
     let mut child = match cmd.spawn() {
@@ -91,15 +102,16 @@ pub(super) fn usb_keyboard_boot(arch: &str, hubs: u8) -> bool {
     };
     let stdout = child.stdout.take().expect("piped stdout");
     let (seen, reader) = read_console_plain(stdout);
-    let failed = type_on_the_usb_keyboard(&seen, &sock, boot_seconds, &usb_keyboard_path(hubs))
-        .or_else(|| watch_the_capitals_lock_light(&sock, &lights_sock).err())
+    let failed = reach_a_prompt(&mut child, &seen, boot_seconds)
+        .err()
+        .or_else(|| type_on_the_usb_keyboard(&seen, &sock, &usb_keyboard_path(hubs)))
+        .or_else(|| watch_the_capitals_lock_light(&sock, &capture).err())
         .or_else(|| hold_a_key(&seen, &sock).err());
 
     // SIGTERM on x86_64, for `swish_check_boot`'s reason: that runner is `qemu-bounded.sh`.
     stop_runner(&mut child, x86);
     let _ = reader.join();
     let _ = std::fs::remove_file(&sock);
-    let _ = std::fs::remove_file(&lights_sock);
 
     match failed {
         None => {
@@ -137,10 +149,6 @@ fn usb_keyboard_runner(arch: &str, kvm: bool, uefi_timeout_seconds: u64) -> Comm
         cmd.env_remove(var);
     }
     cmd.env("NIFE_USB_KEYBOARD", "1");
-    // **Full speed**, the speed a real keyboard enumerates at. QEMU's `usb-kbd` defaults to high
-    // speed on an xHCI, which takes a different packet size for endpoint 0 and a different
-    // interval encoding; `usb_version=1` makes it the device xenon will actually see.
-    cmd.env("NIFE_USB_KEYBOARD_OPTS", ",usb_version=1");
     // **And on x86_64, MSI with no MSI-X**, which is what an Intel PCH's xHCI offers (xenon's), so
     // the kernel's MSI fallback is what delivers the interrupt here rather than first on the bench.
     // QEMU drops the MSI capability as well unless `msi=on` says to keep it. The other two
@@ -151,24 +159,39 @@ fn usb_keyboard_runner(arch: &str, kvm: bool, uefi_timeout_seconds: u64) -> Comm
     cmd
 }
 
-/// The USB keyboard boot's typing once its runner is up: a prompt, the driver's `usb` line
+/// Wait for the first prompt. A runner that exits first (a QEMU that refuses an option, say) fails
+/// at once, after the error it wrote to the standard error it shares with this process.
+fn reach_a_prompt(
+    child: &mut std::process::Child,
+    seen: &Arc<Mutex<String>>,
+    boot_seconds: u64,
+) -> Result<(), String> {
+    let mut exited = None;
+    let mut prompt = false;
+    wait_until(boot_seconds, || {
+        exited = child.try_wait().ok().flatten();
+        prompt = ends_at_a_prompt(&degauge(&seen.lock().expect("transcript lock")));
+        prompt || exited.is_some()
+    });
+    match (prompt, exited) {
+        (true, _) => Ok(()),
+        (false, Some(status)) => Err(format!(
+            "QEMU exited before a prompt ({status}); its own error is above"
+        )),
+        (false, None) => Err("the boot never reached a prompt".to_string()),
+    }
+}
+
+/// The USB keyboard boot's typing at its first prompt: the driver's `usb` line
 /// with the keyboard's place on its hubs, `path` after the root port, `echo hello` typed through
 /// `sendkey` coming back as `hello`, and the Caps Lock line. `None` when all held, otherwise
 /// the first that did not, in words for the failure line.
-fn type_on_the_usb_keyboard(
-    seen: &Arc<Mutex<String>>,
-    sock: &str,
-    boot_seconds: u64,
-    path: &str,
-) -> Option<String> {
+fn type_on_the_usb_keyboard(seen: &Arc<Mutex<String>>, sock: &str, path: &str) -> Option<String> {
     let wait = |from: usize, done: &dyn Fn(&str) -> bool, seconds: u64| -> bool {
         wait_until(seconds, || {
             done(&degauge(&seen.lock().expect("transcript lock")[from..]))
         })
     };
-    if !wait(0, &ends_at_a_prompt, boot_seconds) {
-        return Some("the boot never reached a prompt".to_string());
-    }
     if !seen
         .lock()
         .expect("transcript lock")
@@ -237,13 +260,14 @@ fn press_at_once(sock: &str, keys: &[&str]) -> std::io::Result<()> {
     keys.iter().try_for_each(|key| monitor.hold_key(key, 1))
 }
 
-/// Press Caps Lock twice and have QEMU say the keyboard was told on, then off.
-fn watch_the_capitals_lock_light(sock: &str, lights_sock: &str) -> Result<(), String> {
-    let mut lights = KeyboardLightsWatch::connect(lights_sock)
-        .map_err(|e| format!("no VNC connection to read the keyboard's lights from: {e}"))?;
+/// Press Caps Lock twice and find, after each press, the keyboard accepting its light on, then off.
+fn watch_the_capitals_lock_light(sock: &str, capture: &KeyboardCapture) -> Result<(), String> {
     for (lit, word) in [(true, "on"), (false, "off")] {
+        let position = capture
+            .position()
+            .map_err(|e| format!("QEMU's capture of the keyboard could not be read: {e}"))?;
         press_at_a_persons_pace(sock, &["caps_lock"]);
-        lights.until_capitals_lock(lit).map_err(|e| {
+        capture.until_capitals_lock(position, lit).map_err(|e| {
             format!("a press of Caps Lock did not tell the keyboard its light is {word}: {e}")
         })?;
     }

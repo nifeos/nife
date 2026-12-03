@@ -626,12 +626,6 @@ elif [ -n "$NIFE_SCREEN_MON" ]; then
     MON="-monitor unix:$NIFE_SCREEN_MON,server,nowait"
 fi
 
-# A VNC server on the socket NIFE_KEYBOARD_LIGHTS names (milestone 1213 (USB keyboard Caps Lock,
-# LEDs and key repeat)): the one place QEMU says which lights the guest lit on its keyboard.
-if [ -n "$NIFE_KEYBOARD_LIGHTS" ]; then
-    MON="$MON -vnc unix:$NIFE_KEYBOARD_LIGHTS"
-fi
-
 # Number of cores. Four by default, the SMP tests' shape (§11); NIFE_SMP moves it, and the
 # ceiling is cpu::MAXIMUM_CPUS (the per-CPU statics), not this default: the suite asserts loudly if
 # -smp exceeds what the kernel can seat. QEMU brings up core 0 running; the kernel starts the rest

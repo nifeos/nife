@@ -135,7 +135,6 @@ fn icount_command(runner: &str, target: &str) -> Command {
         // instrument measures, and a device the instrument did not measure last time is drift.
         "NIFE_SCREEN",
         "NIFE_SCREEN_MON",
-        "NIFE_KEYBOARD_LIGHTS",
     ] {
         cmd.env_remove(device);
     }
