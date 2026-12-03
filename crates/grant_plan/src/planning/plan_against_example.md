@@ -4,7 +4,7 @@
 the planner hands the program the names it matched, and no others.
 
 ```
-use grant_contract::*;
+use moho_abi::grant::*;
 use grant_plan::expansion::{Expander, Expansion};
 use grant_plan::{CommandLine, Error, ShellHoldings, parse, plan_against};
 

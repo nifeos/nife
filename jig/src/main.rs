@@ -40,7 +40,7 @@ use std::net::{Ipv4Addr, SocketAddr, SocketAddrV4, TcpStream, ToSocketAddrs};
 use std::process::ExitCode;
 
 use entropy_backend as _;
-use grant_contract::{CATALOG_SLOT, INDEX_SOURCES_SLOT, INSTALLER_REPLY_SLOT, INSTALLER_SLOT};
+use moho_abi::grant::{CATALOG_SLOT, INDEX_SOURCES_SLOT, INSTALLER_REPLY_SLOT, INSTALLER_SLOT};
 use package_index::{
     Configured, Entry, IMAGE_INDEX_COPY, Index, Miss, PATH_MAXIMUM, Root, STAND_IN_INDEX_FILE,
     Source, Sources,
@@ -57,11 +57,11 @@ use user_mode_runtime as rt;
 // from a file is, and it finds no installer endpoint and says so, which is how `script/swish-check`
 // shows a program without the grant is refused. The note cannot carry `installer` or `catalog`
 // (`capability_manifest_note::encode` refuses both at compile time), and a `std` image cannot carry the network.
-capability_manifest_note::carry!(grant_contract::Manifest {
+capability_manifest_note::carry!(moho_abi::grant::Manifest {
     network: false,
     installer: false,
     catalog: false,
-    indexes: grant_contract::IndexStoreDeclaration::Forbidden,
+    indexes: moho_abi::grant::IndexStoreDeclaration::Forbidden,
     activation_directory: false,
     console_input: false,
     ..program_table::Program::Jig.manifest()
@@ -92,8 +92,8 @@ interfaces_note::carry_interfaces!(&[
         version: file_system_contract::file_system::VERSION
     },
     interfaces_note::DeclaredInterface {
-        id: grant_contract::INTERFACE_ID,
-        version: grant_contract::VERSION
+        id: moho_abi::grant::INTERFACE_ID,
+        version: moho_abi::grant::VERSION
     },
     interfaces_note::DeclaredInterface {
         id: moho_abi::program_argument::INTERFACE_ID,

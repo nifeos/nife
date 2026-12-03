@@ -30,14 +30,14 @@ pub(super) fn build_grant(
     care: &Caretakers,
     care_words: (u64, u64, u64),
     (name, set): (&[u8], &[u8]),
-    manifest: Option<grant_contract::Manifest>,
+    manifest: Option<moho_abi::grant::Manifest>,
 ) -> Option<u64> {
     use file_system_contract::start_conventions::grant as gr;
     if !gr::words_carry_no_name(care_words.0, care_words.1, care_words.2) {
         return None;
     }
     let rights = match manifest.map(|m| m.program_argument) {
-        Some(grant_contract::ProgramArgumentDeclaration::Words(g)) => {
+        Some(moho_abi::grant::ProgramArgumentDeclaration::Words(g)) => {
             gr::specification_rights(care_words.2) & g.rights()
         }
         _ => gr::specification_rights(care_words.2),

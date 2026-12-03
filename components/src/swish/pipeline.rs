@@ -408,7 +408,7 @@ fn write_stage_words(
         else {
             continue;
         };
-        let grant_contract::ProgramArgumentDeclaration::Words(grant) = e.manifest.program_argument
+        let moho_abi::grant::ProgramArgumentDeclaration::Words(grant) = e.manifest.program_argument
         else {
             continue;
         };

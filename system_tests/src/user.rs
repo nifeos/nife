@@ -142,7 +142,7 @@ mod date_tests;
 /// **`printenv`** (the environment-variable fork of milestone 47 (navigation and naming), DECISIONS §111 (inert configuration is a read-only page), nifeos/record:notes/env-config.md).
 ///
 /// The program that makes the inert-configuration page visible, and the first spawnable,
-/// shell-facing program to declare [`grant_contract::Manifest::configuration`]. One portable binary
+/// shell-facing program to declare [`moho_abi::grant::Manifest::configuration`]. One portable binary
 /// over `moho_abi::environment`, so **both ISAs run literally these tests** (DECISIONS §19). A
 /// spawned process given the capability `crates/system_initializer` would grant reads the three
 /// validated keys back unchanged; a page nobody assembled (a zeroed frame) reads as no
@@ -154,7 +154,7 @@ mod printenv_tests;
 /// **`uuid`** (milestone 111 (a shell that can endow a child with entropy), `components/src/uuid.rs`, nifeos/record:notes/entropy.md).
 ///
 /// The first spawnable, shell-facing program that needs random bytes
-/// ([`grant_contract::Manifest::entropy`]). Arch-neutral, so **both ISAs run literally this test**
+/// ([`moho_abi::grant::Manifest::entropy`]). Arch-neutral, so **both ISAs run literally this test**
 /// (DECISIONS §19). A spawned process holding an **empty** entropy slot prints no identifier, says
 /// why, and ends normally: randomness leaves no trace in what a program does, so only removing the
 /// capability tells a program that drew bytes from one that invented them. `script/swish-check`

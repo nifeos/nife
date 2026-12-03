@@ -442,7 +442,7 @@ fn resolve_installed(
     doc: &timetable::Document<'_>,
 ) -> Result<
     (
-        [grant_contract::Manifest; timetable::MAXIMUM_ENTRIES],
+        [moho_abi::grant::Manifest; timetable::MAXIMUM_ENTRIES],
         Images,
     ),
     usize,
@@ -472,7 +472,7 @@ fn resolve_installed(
 /// **What an installed row's name runs now**: the live generation's entry for it, staged and
 /// parsed, and the manifest its bytes carry. `None` when the name no longer resolves, the bytes do
 /// not hash to the entry, or they need what no timetable endows (`timetable::schedulable`).
-fn load_current(p: &Installed) -> Option<(static_elf::Elf<'static>, grant_contract::Manifest)> {
+fn load_current(p: &Installed) -> Option<(static_elf::Elf<'static>, moho_abi::grant::Manifest)> {
     let name = core::str::from_utf8(&p.name[..p.len]).ok()?;
     let (len, _) = store::load(name)?;
     let elf = static_elf::Elf::parse(store::staged(len)).ok()?;

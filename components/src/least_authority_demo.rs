@@ -74,8 +74,8 @@ interfaces_note::carry_interfaces!(&[
         version: entropy_contract::VERSION
     },
     interfaces_note::DeclaredInterface {
-        id: grant_contract::INTERFACE_ID,
-        version: grant_contract::VERSION
+        id: moho_abi::grant::INTERFACE_ID,
+        version: moho_abi::grant::VERSION
     },
     interfaces_note::DeclaredInterface {
         id: moho_abi::program_argument::INTERFACE_ID,

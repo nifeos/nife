@@ -42,9 +42,7 @@ unstable = { unstable-options = true }
 byte_glob = { version = "0.1.0-pre.1", git = "https://github.com/partsfoundry/byte_glob", rev = "f148b15108255218a952133b1f0405b1ce1d3e3d" }
 
 # The declarations a line is planned against: the manifest types, the slot numbers and the narrowing
-# by verb. A program reads them without linking this parser.
-grant_contract = { version = "0.1.0", git = "https://github.com/partsfoundry/grant_contract", rev = "58bc6624df862d9a8419abbaf83ccfb72820e8e5" }
-
-# The argument page's layout: `argv` assembles a line's words onto it, so the shell and the program
+# by verb. A program reads them without linking this parser. And the argument page's
+# layout: `argv` assembles a line's words onto it, so the shell and the program
 # that reads the page share one definition.
-moho_abi = { version = "0.1.0-pre.1", git = "https://github.com/nifeos/moho_abi", rev = "970fd07d30a49993bafbae8cf5e0df05f32a43aa" }
+moho_abi = { version = "0.1.0-pre.1", git = "https://github.com/nifeos/moho_abi", rev = "68f3f845089c8bf8ded7c2f70d02fab30f22fa55" }

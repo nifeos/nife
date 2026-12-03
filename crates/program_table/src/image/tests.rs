@@ -121,8 +121,8 @@ fn an_image_is_endowed_from_its_note_only_when_vouched() {
     );
     let asks_memory = Manifest {
         memory_grant: MemoryGrantDeclaration::Required {
-            minimum: 1,
-            maximum: 4,
+            minimum_pages: 1,
+            maximum_pages: 4,
         },
         ..NO_NOTE_MANIFEST
     };
@@ -187,8 +187,8 @@ fn an_image_request_that_does_not_fit_its_manifest_is_refused() {
     );
     let mem = Manifest {
         memory_grant: MemoryGrantDeclaration::Required {
-            minimum: 2,
-            maximum: 4,
+            minimum_pages: 2,
+            maximum_pages: 4,
         },
         ..none
     };

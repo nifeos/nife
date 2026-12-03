@@ -110,7 +110,7 @@ fn deplete_memory_out_of_range() {
     );
 }
 
-/// The declared range is inclusive at both ends: a grant of exactly `minimum` or exactly `maximum`
+/// The declared range is inclusive at both ends: a grant of exactly `minimum_pages` or exactly `maximum_pages`
 /// pages plans, and only one past either edge refuses.
 #[test]
 fn a_memory_grant_at_either_end_of_the_declared_range_plans() {
@@ -233,13 +233,13 @@ const STAMPS_A_FILE: Manifest = Manifest {
     configuration: false,
     entropy: false,
     network: false,
-    machine: false,
-    share: false,
+    machine_statistics: false,
+    job_budget: false,
     reboot: false,
     sync: false,
     installer: false,
     catalog: false,
-    indexes: IndexStoreDeclaration::Forbidden,
+    index_store: IndexStoreDeclaration::Forbidden,
     activation_directory: false,
     console_input: false,
     startup: StartupContract::Native,

@@ -145,8 +145,8 @@ name = "capability_manifest_note"
 version = "0.1.0"
 dependencies = [
  "domain_name_resolution_contract",
- "grant_contract",
  "interfaces_note",
+ "moho_abi",
 ]
 
 [[package]]
@@ -220,7 +220,6 @@ dependencies = [
  "file_system_fixture",
  "free",
  "globally_unique_id_partition_table",
- "grant_contract",
  "grant_plan",
  "graphics_contract",
  "hot_swap_contract",
@@ -572,7 +571,6 @@ dependencies = [
  "extensible_host_controller_interface",
  "file_system_contract",
  "file_system_fixture",
- "grant_contract",
  "grant_plan",
  "graphics_contract",
  "hot_swap_contract",
@@ -651,19 +649,10 @@ name = "glyph_atlas"
 version = "0.1.0"
 
 [[package]]
-name = "grant_contract"
-version = "0.1.0"
-source = "git+https://github.com/partsfoundry/grant_contract?rev=58bc6624df862d9a8419abbaf83ccfb72820e8e5#58bc6624df862d9a8419abbaf83ccfb72820e8e5"
-dependencies = [
- "program_argument_contract",
-]
-
-[[package]]
 name = "grant_plan"
 version = "0.1.0"
 dependencies = [
  "byte_glob",
- "grant_contract",
  "moho_abi",
 ]
 
@@ -1088,7 +1077,7 @@ dependencies = [
 [[package]]
 name = "moho_abi"
 version = "0.1.0-pre.1"
-source = "git+https://github.com/nifeos/moho_abi?rev=970fd07d30a49993bafbae8cf5e0df05f32a43aa#970fd07d30a49993bafbae8cf5e0df05f32a43aa"
+source = "git+https://github.com/nifeos/moho_abi?rev=68f3f845089c8bf8ded7c2f70d02fab30f22fa55#68f3f845089c8bf8ded7c2f70d02fab30f22fa55"
 
 [[package]]
 name = "moho_partition_types"
@@ -1247,17 +1236,12 @@ dependencies = [
 ]
 
 [[package]]
-name = "program_argument_contract"
-version = "0.1.0"
-source = "git+https://github.com/partsfoundry/program_argument_contract?rev=e79a28d9f0279b522cd7573cf79cd699254f4d24#e79a28d9f0279b522cd7573cf79cd699254f4d24"
-
-[[package]]
 name = "program_asks"
 version = "0.1.0"
 dependencies = [
  "capability_manifest_note",
- "grant_contract",
  "installed_programs",
+ "moho_abi",
  "package_archive",
  "program_table",
  "static_elf",
@@ -1271,7 +1255,6 @@ dependencies = [
  "capability_manifest_note",
  "file_system_contract",
  "file_system_fixture",
- "grant_contract",
  "grant_plan",
  "moho_abi",
  "primitive_benchmark_contract",
@@ -1543,7 +1526,6 @@ dependencies = [
  "byte_glob",
  "documentation",
  "file_system_contract",
- "grant_contract",
  "grant_plan",
  "installed_programs",
  "moho_abi",
@@ -1586,7 +1568,6 @@ dependencies = [
  "driver_process_contract",
  "entropy_contract",
  "file_system_contract",
- "grant_contract",
  "graphics_contract",
  "installed_programs",
  "interfaces_note",
@@ -1653,7 +1634,6 @@ dependencies = [
  "entropy_contract",
  "file_system_contract",
  "file_system_fixture",
- "grant_contract",
  "grant_plan",
  "graphics_contract",
  "jiff",
@@ -1752,7 +1732,6 @@ dependencies = [
 name = "timetable"
 version = "0.1.0"
 dependencies = [
- "grant_contract",
  "grant_plan",
  "jiff",
  "moho_abi",
@@ -2064,7 +2043,6 @@ dependencies = [
  "file_system_fixture",
  "globally_unique_id_partition_table",
  "glyph_atlas",
- "grant_contract",
  "graphics_contract",
  "initial_ramdisk_writer",
  "installed_programs",

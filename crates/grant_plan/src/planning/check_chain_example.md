@@ -8,7 +8,7 @@ use grant_plan::expansion::Expansion;
 use grant_plan::line::split;
 use grant_plan::{CommandLine, Error, ShellHoldings, Streams, check_chain};
 use grant_plan::{input_file_grant, output_file_grant, parse, plan_against_with_streams};
-# use grant_contract::*;
+# use moho_abi::grant::*;
 # const FILTER: Manifest = Manifest {
 #     program_argument: ProgramArgumentDeclaration::Forbidden,
 #     memory_grant: MemoryGrantDeclaration::Forbidden,

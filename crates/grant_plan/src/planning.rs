@@ -454,7 +454,13 @@ fn plan_memory_grant(run: &ParsedInvocation<'_>, m: &Manifest) -> Result<u64, Er
         (MemoryGrantDeclaration::Required { .. }, None) => {
             return Err(Error::MemoryGrantRequired);
         }
-        (MemoryGrantDeclaration::Required { minimum, maximum }, Some(n)) => {
+        (
+            MemoryGrantDeclaration::Required {
+                minimum_pages: minimum,
+                maximum_pages: maximum,
+            },
+            Some(n),
+        ) => {
             if n < minimum || n > maximum {
                 return Err(Error::MemoryGrantOutOfRange { minimum, maximum });
             }

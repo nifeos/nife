@@ -70,7 +70,7 @@ const OUT: u64 = 0;
 /// **What this program's note asks for, which is more than it is ever given.** Its compiled-in
 /// manifest (`Program::UnreachableNetworkWitness`), plus the three authorities it probes. See the
 /// module documentation for why a witness carries a note that overreaches.
-const NOTE_ASKS: grant_contract::Manifest = grant_contract::Manifest {
+const NOTE_ASKS: moho_abi::grant::Manifest = moho_abi::grant::Manifest {
     network: true,
     entropy: true,
     domain: true,
@@ -116,8 +116,8 @@ interfaces_note::carry_interfaces!(&[
         version: entropy_contract::VERSION
     },
     interfaces_note::DeclaredInterface {
-        id: grant_contract::INTERFACE_ID,
-        version: grant_contract::VERSION
+        id: moho_abi::grant::INTERFACE_ID,
+        version: moho_abi::grant::VERSION
     },
     interfaces_note::DeclaredInterface {
         id: moho_abi::program_argument::INTERFACE_ID,
@@ -138,10 +138,10 @@ interfaces_note::carry_interfaces!(&[
 ]);
 
 // The lines below name the slots in prose; this keeps the prose honest if a constant moves.
-const _: () = assert!(grant_contract::NETWORK_SLOT == 10);
-const _: () = assert!(grant_contract::ENTROPY_SLOT == 9);
-const _: () = assert!(grant_contract::DOMAIN_SLOT == 7);
-const _: () = assert!(grant_contract::REBOOT_SLOT == 13);
+const _: () = assert!(moho_abi::grant::NETWORK_SLOT == 10);
+const _: () = assert!(moho_abi::grant::ENTROPY_SLOT == 9);
+const _: () = assert!(moho_abi::grant::DOMAIN_SLOT == 7);
+const _: () = assert!(moho_abi::grant::REBOOT_SLOT == 13);
 
 user_mode_runtime::program_entry!(start);
 
@@ -155,7 +155,7 @@ fn start(_a0: u64, _a1: u64, _a2: u64) -> ! {
     // (§255 (each socket is its own capability)), which is the probe's doing and not the spawner's.
     let mut line = [0u8; 96];
     let n = census(&mut line);
-    let (r0, _, socket) = call_receiving(grant_contract::NETWORK_SLOT, OPERATION_OPEN_TCP, 0);
+    let (r0, _, socket) = call_receiving(moho_abi::grant::NETWORK_SLOT, OPERATION_OPEN_TCP, 0);
     if let Some(socket) = socket {
         let _ = call(socket, OPERATION_CLOSE, 0);
     }
@@ -167,7 +167,7 @@ fn start(_a0: u64, _a1: u64, _a2: u64) -> ! {
         _ => b"network: REACHED. a program that declared no network was handed one\n",
     });
     let (r0, _) = call(
-        grant_contract::ENTROPY_SLOT,
+        moho_abi::grant::ENTROPY_SLOT,
         entropy_contract::request(
             entropy_contract::Operation::GET,
             entropy_contract::MAXIMUM_BYTES,
@@ -185,7 +185,7 @@ fn start(_a0: u64, _a1: u64, _a2: u64) -> ! {
     // `SURVEY` from cursor 0: an empty slot is `NoSuchSlot`, a view of a domain answers with a
     // cursor, and a capability without `ENUMERATE` is `NotPermitted`, which still means something
     // is there.
-    let (r0, _, _) = survey(grant_contract::DOMAIN_SLOT, 0);
+    let (r0, _, _) = survey(moho_abi::grant::DOMAIN_SLOT, 0);
     say(match r0 {
         r if r == no_slot => b"domain: refused (no capability at slot 7)\n",
         r if r < 0 => {
@@ -195,7 +195,7 @@ fn start(_a0: u64, _a1: u64, _a2: u64) -> ! {
     });
     // The reboot object answers only when it refuses, so a held one never gets here (see the
     // module documentation); `DeviceRefused` is a held one whose firmware said no.
-    let r0 = user_mode_runtime::reboot(grant_contract::REBOOT_SLOT);
+    let r0 = user_mode_runtime::reboot(moho_abi::grant::REBOOT_SLOT);
     say(match r0 {
         r if r == no_slot => b"reboot: refused (no capability at slot 13)\n",
         _ => b"reboot: REACHED. a program that declared no reboot was handed the reboot object\n",

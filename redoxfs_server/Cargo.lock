@@ -79,7 +79,7 @@ name = "capability_manifest_note"
 version = "0.1.0"
 dependencies = [
  "domain_name_resolution_contract",
- "grant_contract",
+ "moho_abi",
 ]
 
 [[package]]
@@ -225,14 +225,6 @@ dependencies = [
 ]
 
 [[package]]
-name = "grant_contract"
-version = "0.1.0"
-source = "git+https://github.com/partsfoundry/grant_contract?rev=58bc6624df862d9a8419abbaf83ccfb72820e8e5#58bc6624df862d9a8419abbaf83ccfb72820e8e5"
-dependencies = [
- "program_argument_contract",
-]
-
-[[package]]
 name = "humansize"
 version = "2.1.3"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -317,7 +309,7 @@ dependencies = [
 [[package]]
 name = "moho_abi"
 version = "0.1.0-pre.1"
-source = "git+https://github.com/nifeos/moho_abi?rev=970fd07d30a49993bafbae8cf5e0df05f32a43aa#970fd07d30a49993bafbae8cf5e0df05f32a43aa"
+source = "git+https://github.com/nifeos/moho_abi?rev=68f3f845089c8bf8ded7c2f70d02fab30f22fa55#68f3f845089c8bf8ded7c2f70d02fab30f22fa55"
 
 [[package]]
 name = "moho_partition_types"
@@ -353,11 +345,6 @@ checksum = "985e7ec9bb745e6ce6535b544d84d6cd6f7ad8bd711c398938ae983b91a766d9"
 dependencies = [
  "unicode-ident",
 ]
-
-[[package]]
-name = "program_argument_contract"
-version = "0.1.0"
-source = "git+https://github.com/partsfoundry/program_argument_contract?rev=e79a28d9f0279b522cd7573cf79cd699254f4d24#e79a28d9f0279b522cd7573cf79cd699254f4d24"
 
 [[package]]
 name = "quote"

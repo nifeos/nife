@@ -33,7 +33,7 @@ const OUT: u64 = 0;
 const CLOCK: u64 = 1;
 
 /// **What this program asks for**: `uptime`'s output and nothing else, plus the clock.
-const MANIFEST: grant_contract::Manifest = grant_contract::Manifest {
+const MANIFEST: moho_abi::grant::Manifest = moho_abi::grant::Manifest {
     clock: true,
     ..program_table::Program::Uptime.manifest()
 };
@@ -77,8 +77,8 @@ interfaces_note::carry_interfaces!(&[
         version: entropy_contract::VERSION
     },
     interfaces_note::DeclaredInterface {
-        id: grant_contract::INTERFACE_ID,
-        version: grant_contract::VERSION
+        id: moho_abi::grant::INTERFACE_ID,
+        version: moho_abi::grant::VERSION
     },
     interfaces_note::DeclaredInterface {
         id: moho_abi::program_argument::INTERFACE_ID,

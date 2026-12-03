@@ -7,9 +7,9 @@
 //!
 //! Name: provisional (milestone 877, 2026-10-12), as are its sibling modules' names.
 
-use grant_contract::Manifest;
 use grant_plan::expansion::Expansion;
 use grant_plan::{Endowment, ShellHoldings};
+use moho_abi::grant::Manifest;
 use program_table::Program;
 
 use crate::{Entry, Schedule};
@@ -190,7 +190,7 @@ fn admit_installed(command: &[u8], m: Manifest, held: Held) -> Admission {
 
 /// **Whether a timetable can build a program that carries `m` at all**, before any line is planned
 /// against it: what an image request can carry (`program_table::image_can_carry`), less what no
-/// timetable endows. An argv (`grant_contract::ProgramArgumentDeclaration::Words`), entropy, the network and a
+/// timetable endows. An argv (`moho_abi::grant::ProgramArgumentDeclaration::Words`), entropy, the network and a
 /// configuration page have no slot in `components/src/timetable.rs`'s `fire`, and the verdicts a
 /// page carries have no word for them, so an installed program declaring one is refused when its
 /// document is resolved rather than planned. Name: provisional.

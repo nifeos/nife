@@ -82,7 +82,7 @@ name = "capability_manifest_note"
 version = "0.1.0"
 dependencies = [
  "domain_name_resolution_contract",
- "grant_contract",
+ "moho_abi",
 ]
 
 [[package]]
@@ -438,19 +438,10 @@ dependencies = [
 ]
 
 [[package]]
-name = "grant_contract"
-version = "0.1.0"
-source = "git+https://github.com/partsfoundry/grant_contract?rev=58bc6624df862d9a8419abbaf83ccfb72820e8e5#58bc6624df862d9a8419abbaf83ccfb72820e8e5"
-dependencies = [
- "program_argument_contract",
-]
-
-[[package]]
 name = "grant_plan"
 version = "0.1.0"
 dependencies = [
  "byte_glob",
- "grant_contract",
  "moho_abi",
 ]
 
@@ -538,7 +529,6 @@ dependencies = [
  "domain_name_resolution_contract",
  "entropy_backend",
  "file_system_contract",
- "grant_contract",
  "http_response",
  "installed_programs",
  "interfaces_note",
@@ -570,7 +560,7 @@ dependencies = [
 [[package]]
 name = "moho_abi"
 version = "0.1.0-pre.1"
-source = "git+https://github.com/nifeos/moho_abi?rev=970fd07d30a49993bafbae8cf5e0df05f32a43aa#970fd07d30a49993bafbae8cf5e0df05f32a43aa"
+source = "git+https://github.com/nifeos/moho_abi?rev=68f3f845089c8bf8ded7c2f70d02fab30f22fa55#68f3f845089c8bf8ded7c2f70d02fab30f22fa55"
 
 [[package]]
 name = "num-traits"
@@ -724,16 +714,11 @@ dependencies = [
 ]
 
 [[package]]
-name = "program_argument_contract"
-version = "0.1.0"
-source = "git+https://github.com/partsfoundry/program_argument_contract?rev=e79a28d9f0279b522cd7573cf79cd699254f4d24#e79a28d9f0279b522cd7573cf79cd699254f4d24"
-
-[[package]]
 name = "program_table"
 version = "0.1.0"
 dependencies = [
- "grant_contract",
  "grant_plan",
+ "moho_abi",
 ]
 
 [[package]]

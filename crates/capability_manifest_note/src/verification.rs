@@ -126,10 +126,10 @@ fn a_decoded_verb_table_finds_each_verb() {
         for i in [
             0,
             1,
-            grant_contract::MAXIMUM_VERB_BYTES,
-            grant_contract::MAXIMUM_VERB_BYTES + 1,
-            grant_contract::MAXIMUM_VERB_BYTES + 2,
-            grant_contract::MAXIMUM_VERB_BYTES + 3,
+            moho_abi::grant::MAXIMUM_VERB_BYTES,
+            moho_abi::grant::MAXIMUM_VERB_BYTES + 1,
+            moho_abi::grant::MAXIMUM_VERB_BYTES + 2,
+            moho_abi::grant::MAXIMUM_VERB_BYTES + 3,
         ] {
             d[at + i] = kani::any();
         }
@@ -183,7 +183,10 @@ fn any_manifest() -> Manifest {
     let memory_grant = if kani::any() {
         let (minimum, maximum): (u64, u64) = (kani::any(), kani::any());
         kani::assume(minimum <= maximum);
-        MemoryGrantDeclaration::Required { minimum, maximum }
+        MemoryGrantDeclaration::Required {
+            minimum_pages: minimum,
+            maximum_pages: maximum,
+        }
     } else {
         MemoryGrantDeclaration::Forbidden
     };
@@ -210,9 +213,7 @@ fn any_manifest() -> Manifest {
         0 => OutputDeclaration::Silent,
         1 => OutputDeclaration::Words,
         2 => OutputDeclaration::Bytes,
-        _ => OutputDeclaration::BytesAndDiagnostics {
-            slot: DIAGNOSTICS_SLOT,
-        },
+        _ => OutputDeclaration::BytesAndDiagnostics,
     };
     let input = if kani::any() {
         InputDeclaration::Required {
@@ -236,13 +237,13 @@ fn any_manifest() -> Manifest {
         configuration: kani::any(),
         entropy: kani::any(),
         network: kani::any(),
-        machine: kani::any(),
-        share: kani::any(),
+        machine_statistics: kani::any(),
+        job_budget: kani::any(),
         reboot: false,
         sync: false,
         installer: false,
         catalog: false,
-        indexes: IndexStoreDeclaration::Forbidden,
+        index_store: IndexStoreDeclaration::Forbidden,
         activation_directory: false,
         console_input: false,
         startup: if kani::any() {
@@ -277,7 +278,10 @@ fn an_inverted_memory_grant_does_not_encode() {
     let (minimum, maximum): (u64, u64) = (kani::any(), kani::any());
     kani::assume(minimum > maximum);
     let m = Manifest {
-        memory_grant: MemoryGrantDeclaration::Required { minimum, maximum },
+        memory_grant: MemoryGrantDeclaration::Required {
+            minimum_pages: minimum,
+            maximum_pages: maximum,
+        },
         ..PLAIN
     };
     let _ = encode(&m);
@@ -315,13 +319,13 @@ const PLAIN: Manifest = Manifest {
     configuration: false,
     entropy: false,
     network: false,
-    machine: false,
-    share: false,
+    machine_statistics: false,
+    job_budget: false,
     reboot: false,
     sync: false,
     installer: false,
     catalog: false,
-    indexes: IndexStoreDeclaration::Forbidden,
+    index_store: IndexStoreDeclaration::Forbidden,
     activation_directory: false,
     console_input: false,
     startup: StartupContract::Native,

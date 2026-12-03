@@ -103,7 +103,7 @@ OWED = {}
 FOLDED = {
     'moho_abi::byte_sink': 'byte_sink_contract',
     'moho_abi::clock': 'clock_contract',
-    'moho_abi::program_argument': 'program_argument_contract',
+    'moho_abi::grant': 'grant_contract',
 }
 
 # Linked crates that define no run-time format another released part reads: a Rust API only.
@@ -111,7 +111,7 @@ NOT_A_FORMAT = {
     'calendar': 'arithmetic on seconds and dates, with no peer',
     'domain_name_stub_resolver': 'RFC 1035, a format nife does not own, exchanged with name servers',
     'byte_glob': 'a pattern matcher on two byte strings, with no peer',
-    'grant_plan': 'the shell\'s command-line planner; the format it plans to is grant_contract\'s',
+    'grant_plan': 'the shell\'s command-line planner; the format it plans to is moho_abi::grant\'s',
     'moho_partition_types': 'two partition type identifiers and their names; no peer reads them but the disk',
     'globally_unique_id_partition_table':
         'UEFI\'s on-disk table, whose revision the header carries; nife does not own the format',

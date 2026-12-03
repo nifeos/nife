@@ -310,7 +310,7 @@ const BUILT_ELSEWHERE: [&str; 17] = [
 /// ran, so the `[[bin]]` rule cannot apply to it. Both halves are required, so a native `Program`
 /// with no binary still fails, and so does a `std` one nothing here packs.
 fn is_std_built_elsewhere(p: program_table::Program) -> bool {
-    p.manifest().startup == grant_contract::StartupContract::Std
+    p.manifest().startup == moho_abi::grant::StartupContract::Std
         && BUILT_ELSEWHERE.contains(&p.name())
 }
 

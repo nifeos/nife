@@ -45,7 +45,7 @@ pub(super) fn capabilities(nav: &mut Nav, tail: &[u8]) {
         .load(core::sync::atomic::Ordering::Relaxed)
         .then(|| unsafe {
             moho_abi::environment::ConfigurationPage::new(
-                grant_contract::SHELL_CONFIGURATION_VIRTUAL_ADDRESS as *const _,
+                moho_abi::grant::SHELL_CONFIGURATION_VIRTUAL_ADDRESS as *const _,
             )
         });
     swish::write_capabilities(
@@ -116,7 +116,7 @@ fn capabilities_image(nav: &mut Nav, spec: ParsedInvocation) {
     // have their words designated rather than their patterns expanded, and only the note says
     // whether these do.
     let expanded = match m.program_argument {
-        grant_contract::ProgramArgumentDeclaration::Words(grant) => {
+        moho_abi::grant::ProgramArgumentDeclaration::Words(grant) => {
             swish::designation(spec.line(), grant, &mut |token| nav.expand(token))
         }
         _ => expansion(nav, &spec),

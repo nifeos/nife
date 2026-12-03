@@ -23,7 +23,7 @@
 //!    scope and a verb table.
 //! 2. **A refusal is whole.** When `decode` refuses, `zones` and `asks_service` refuse too.
 //! 3. **Nothing rides on a note that the owner has not granted.** An accepted manifest never holds
-//!    `reboot`, `sync`, `installer`, `catalog`, `indexes`, `activation_directory` or
+//!    `reboot`, `sync`, `installer`, `catalog`, `index_store`, `activation_directory` or
 //!    `console_input`: no note can ask for them.
 //! 4. **The zones are canonical and strictly ascending**, at most eight, at least one in version 2;
 //!    a version 1 or 2 descriptor never reports a service; the service byte of a version 3 is the
@@ -39,7 +39,7 @@ use capability_manifest_note::{
     VERB_RECORD_BYTES, VERBS_VERSION, ZONED_VERSION, asks_service, decode, decode_subtree_grants,
     decode_verbs, encode, zones,
 };
-use grant_contract::{
+use moho_abi::grant::{
     DirectoryGrantDeclaration, FileGrantDeclaration, IndexStoreDeclaration, InputDeclaration,
     MAXIMUM_VERB_BYTES, Manifest, ManifestAuthorities, MemoryGrantDeclaration, NO_SHORT_OPTIONS,
     OutputDeclaration, ProgramArgumentDeclaration, StartupContract,
@@ -63,13 +63,13 @@ const OUTPUT_ONLY: Manifest = Manifest {
     configuration: false,
     entropy: false,
     network: false,
-    machine: false,
-    share: false,
+    machine_statistics: false,
+    job_budget: false,
     reboot: false,
     sync: false,
     installer: false,
     catalog: false,
-    indexes: IndexStoreDeclaration::Forbidden,
+    index_store: IndexStoreDeclaration::Forbidden,
     activation_directory: false,
     console_input: false,
     startup: StartupContract::Native,
@@ -95,7 +95,7 @@ fn manifest(d: &[u8]) {
     // What no note carries (property 3).
     assert!(!m.reboot && !m.sync && !m.installer && !m.catalog);
     assert!(!m.activation_directory && !m.console_input);
-    assert!(matches!(m.indexes, IndexStoreDeclaration::Forbidden));
+    assert!(matches!(m.index_store, IndexStoreDeclaration::Forbidden));
 
     // The first 56 bytes are version 1's encoding with the version word replaced (property 1).
     let mut again = encode(&m).to_vec();

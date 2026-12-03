@@ -15,11 +15,11 @@ use super::*;
 
 /// The manifest every fixture program carries, with the asks a test adds on top. Two consts,
 /// because the note constructors are `const fn` and their bindings' types pin the notes' lengths.
-const MANIFEST_NETWORK: grant_contract::Manifest = grant_contract::Manifest {
+const MANIFEST_NETWORK: moho_abi::grant::Manifest = moho_abi::grant::Manifest {
     network: true,
     ..program_table::Program::Uptime.manifest()
 };
-const MANIFEST_PLAIN: grant_contract::Manifest = grant_contract::Manifest {
+const MANIFEST_PLAIN: moho_abi::grant::Manifest = moho_abi::grant::Manifest {
     network: false,
     ..program_table::Program::Uptime.manifest()
 };
