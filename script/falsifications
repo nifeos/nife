@@ -401,11 +401,12 @@ HOST_TEST = re.compile(r"^#\[test\]$")
 # boots and every one must come back red.
 ARCH_DECL = re.compile(r"^Architecture:\s*(\w+(?:\s*,\s*\w+)*)\s*$", re.M)
 ARCHES = ("aarch64", "riscv64", "x86_64")
-# A line that means to name legs, however it is spelled: one that begins with a word in `arch` and
-# holds a separator or an ISA, or one that says `... architecture: x86_64` later on. A lowercase
-# path (`arch::x`, `arch/x86_64/`) is not one. Loud on prose that looks like a key, so that no key is silent.
-ARCH_KEY = re.compile(r"^(?:[^a-z<]|<[a-z]+>)*(?!(?-i:arch[a-z]*(?:::\w|/)))arch[a-z]*\b.*(?:[:=]|\b(?:%(isa)s)\b)"
-                      r"|\barch[a-z]*[^\w:=\n]*[:=](?!:)[\W_]*(?:%(isa)s)\b" % {"isa": "|".join(ARCHES)}, re.I)
+# A line that means to name legs, however it is spelled. It begins with a word in `arch` and holds a
+# separator, an ISA or `all`; or one word qualifies that word and a separator follows. A path
+# (`arch::x`, `arch/x86_64/`) is not one. Loud on prose that looks like a key, so that a key is not
+# silent.
+ARCH_KEY = re.compile(r"^(?:[^a-z<]|<[^>]*>)*(?!(?-i:arch(?:::\w|/)))arch.*?(?:[:=]|\b(?:all|%s)\b)"
+                      r"|^[^a-z]*[a-z]+[ _*-]+arch[a-z_]*(?: [a-z]+)?[\W_]*[:=]" % "|".join(ARCHES), re.I)
 
 # `Environment: NIFE_IOMMU=amd` in a kernel patch's prose head (lane `amd-vi`; the line's name is
 # PROVISIONAL): runner variables the replay sets, for a claim that holds on a machine the default
@@ -898,7 +899,7 @@ def architecture_problem(body):
     Name: provisional, minted 2026-12-02 (UTC) by lane/kernel-falsifications-compile-in-queue.
     """
     head = body.split("diff --git")[0]
-    said = [line for line in head.splitlines() if ARCH_KEY.search(line)]
+    said = [line for line in head.split("\n") if ARCH_KEY.search(line)]
     if not said:
         return None
     if len(said) > 1:
@@ -1248,12 +1249,6 @@ def compile_selftest():
     import types
     global root
     kept, bad = root, 0
-    # A hook exports GIT_DIR, which outranks `-C` and would aim these commits at the real repository.
-    # The bogus one planted here is what turns this red when the clearing goes.
-    environment = dict(os.environ)
-    os.environ["GIT_DIR"] = os.devnull
-    for name in [n for n in os.environ if n.startswith("GIT_")]:
-        del os.environ[name]
     with tempfile.TemporaryDirectory() as root:
         def git(*argv):
             return subprocess.run(["git", "-c", "user.name=selftest", "-c", "user.email=selftest@localhost",
@@ -1327,13 +1322,16 @@ def compile_selftest():
             expect("a base with a commit HEAD lacks", "side", ["one"])
         finally:
             root = kept
-            os.environ.clear()
-            os.environ.update(environment)
     return bad
 
 
 def selftest():
     """Fixtures for the ratchet; no tree, no git. Exit non-zero if any expectation fails."""
+    # A hook exports GIT_DIR, which outranks `-C` and would aim the fixtures' git at the real
+    # repository. The bogus one planted first is what git meets, loudly, when the clearing goes.
+    os.environ["GIT_DIR"] = os.devnull
+    for name in [n for n in os.environ if n.startswith("GIT_")]:
+        del os.environ[name]
     bad_heads = 0
     for what, head, want in [
         ("no line is fine", "Falsifies x.\n", 0),
@@ -1355,10 +1353,25 @@ def selftest():
         ("an optional plural", "Architecture(s): x86_64\n", 1),
         ("a longer key", "Architectures to boot: x86_64\n", 1),
         ("a hyphenated key", "Architecture-list: riscv64\n", 1),
-        ("an equals sign", "Architecture = all\n", 1),
+        ("an equals sign", "Architecture = both\n", 1),
         ("no separator", "Architecture aarch64, x86_64\n", 1),
         ("a qualified key", "Target architecture: x86_64\n", 1),
         ("a tagged key", "<b>Architecture:</b> x86_64\n", 1),
+        ("a bold underscored key", "__Architecture__: all three\n", 1),
+        ("an italic underscored key", "_Architecture_: all three\n", 1),
+        ("a lowercase path to an ISA", "architecture::x86_64\n", 1),
+        ("a slash in the key", "architecture/leg: x86_64\n", 1),
+        ("a key with a digit", "Architecture64: x86_64\n", 1),
+        ("no separator and all", "Architecture all\n", 1),
+        ("a qualified key and all", "Target architecture: all\n", 1),
+        ("a qualified key and an equals sign", "Target architecture = all\n", 1),
+        ("a qualified underscored key", "Target _architecture_: x86_64\n", 1),
+        ("a qualified longer key", "Boot architecture list: x86_64\n", 1),
+        ("a tag with an attribute", "<b class=x>Architecture:</b> x86_64\n", 1),
+        ("a form feed in prose", "Prose.\fArchitecture has no say: none.\n", 0),
+        ("prose that begins with the word", "architecture-specific, so one patch serves.\n", 0),
+        ("prose that ends with the word", "It holds on every architecture: see below.\n", 0),
+        ("prose past one qualifier", "Nothing here is architecture-specific: it is portable.\n", 0),
         ("a misspelling", "Architechture: all\n", 1),
         ("a path with a later colon", "arch::init is the callee: it returns.\n", 0),
         ("a file at the head of a line", "`arch/x86_64/mmu.rs` (moved): see there.\n", 0),
