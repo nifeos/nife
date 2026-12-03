@@ -2,7 +2,7 @@
 # census=2026-10-19 run=39238962856
 # The prose baseline, and what each survivor means, is notes/mutation-testing.md.
 abi 67 6 0 8
-address_space_id 21 2 0 2
+address_space_identifier 21 2 0 2
 address_space_layout 30 1 0 9
 allocation_cache 44 0 0 8
 bitmap_font 12 0 0 2
@@ -45,7 +45,7 @@ firmware_configuration 28 4 0 4
 free 16 0 0 0
 generational_table 42 1 0 18
 glob 123 0 7 5
-globally_unique_id_partition_table 373 3 2 33
+globally_unique_identifier_partition_table 373 3 2 33
 grant_plan 1014 15 29 219
 graphics_contract 124 6 0 2
 http_response 60 0 0 9
