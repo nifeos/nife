@@ -996,8 +996,8 @@ pub(super) fn vouched_image<'a>(
 /// `root_supervisor` from measured bytes, handed the measured bytes of `spawner` and
 /// `sub_server_supervisor`, a budget sized for `supervised`, and a copy of the spawn endpoint
 /// badged [`spawn_protocol::SUPERVISION_BADGE`] to report on (`process_builder::supervision_tree`).
-/// `false`, having built nothing, on a boot whose table vouches for none of the three, which it
-/// says; a build that fails traps, as every boot build does.
+/// `false`, having built nothing and recorded it in `refusals`, on a boot whose table does not
+/// vouch for all three; a build that fails traps, as every boot build does.
 ///
 /// The tree holds each program's passed capabilities from here on, so the caller deletes its own
 /// copies once this returns (fork 5).
@@ -1008,7 +1008,7 @@ pub(super) fn start_supervision_tree(
     memory: u64,
     (fs, table): (&nifefs::Fs<'static>, &str),
     spawn_endpoint: u64,
-    terminal_endpoint: u64,
+    refusals: &mut Refusals,
     supervised: &[process_builder::supervision_tree::Program],
 ) -> bool {
     let (Some(root), Some(spawn_server), Some(sub_server_supervisor)) = (
@@ -1016,8 +1016,7 @@ pub(super) fn start_supervision_tree(
         vouched_image((fs, table), "spawner"),
         vouched_image((fs, table), "sub_server_supervisor"),
     ) else {
-        announce(
-            terminal_endpoint,
+        refusals.tree = Some(
             b"progenitor: no supervision tree (root_supervisor, spawner or sub_server_supervisor not vouched)\n",
         );
         return false;

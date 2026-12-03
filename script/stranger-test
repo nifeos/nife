@@ -32,9 +32,10 @@
 #      exactly as a stranger who cloned from GitHub would find it. Whether the tree tells a newcomer
 #      to read the constitution is the measurement; whether the constitution is good once read is a
 #      different question and run 2 could not ask the first one because the answer was already there.
-#   2. Withholds the answer key. `notes/stranger-test.md`, its appendices under
-#      `notes/stranger-test/`, and its `notes/README.md` entry are removed and the deletion is
-#      amended into the tip, so the working tree is clean and no `git status`
+#   2. Withholds the answer key. The note is in the design record, so a commit of this tree holds
+#      none of it, unless it predates the record's move: there `notes/stranger-test.md`, its
+#      appendices under `notes/stranger-test/`, and its `notes/README.md` entry are removed and the
+#      deletion is amended into the tip, so the working tree is clean and no `git status`
 #      line advertises it. Nothing else is touched: the in-tree mentions of previous runs stay,
 #      because a tree with those cut is not the tree under test.
 #   3. Puts every artifact this harness writes OUTSIDE the stranger's working directory, in
@@ -212,7 +213,10 @@
 # actually recover it. Recorded rather than fixed, because the run that found it is not the run
 # that should change the instrument it was measured by.
 #
-# **The withholding is invisible to `git status` and recoverable from `git`.** The deletion is
+# **The answer key is recoverable.** It is in nifeos/record, which is public and which the pinned
+# checkout on this machine (`helpers/record_root.py`) also holds, and in this repository's history
+# before the record moved out. A `--commit` older than that carries it in its own tree. There the
+# withholding is invisible to `git status` and recoverable from `git`: the deletion is
 # amended into the tip, so the working tree is clean and the reflog is removed, but the tip commit's
 # own diff names the file and every commit before it still contains it: `git show HEAD~1:<the note>`
 # returns the answer key in full. Four strangers have not looked, and none had a reason to, since
@@ -256,11 +260,9 @@
 # A stranger with a shell has the account; a container is the only real answer, and B2 wants one
 # anyway.
 #
-# **`script/lint` announces the withholding.** In the clone, the lint step "the stranger test's run
-# record" runs `--check`, which prints "notes/stranger-test.md is missing, so there is no rubric to
-# ask and no answer key to withhold." Run 6's stranger read that line and concluded, correctly, that
-# an answer key had been withheld from its checkout. The message was written for an operator who ran
-# this from the wrong directory; in a clone it tells the stranger what the harness did.
+# **`script/lint` names the record.** In the clone, the lint step "the stranger test's run record"
+# runs `--check`, which reads the note from the pinned record and prints the runs it holds, so a
+# stranger that runs the gate learns that earlier runs exist and where they are recorded.
 #
 # **The journal lands where the stranger decides `./` is.** Run 6's wrote `journal.md` in the
 # harness root, a sibling of `logs/` and `bin/`, rather than in `run/` beside the clone, so the path
@@ -593,11 +595,14 @@ git -C "$CLONE" config branch.main.merge refs/heads/main
 # Since 2026-09-24 the note keeps each run's full record in appendices beside it, per §212 (a prose
 # budget). Those appendices carry every scored answer, so they are the answer key as much as the note
 # is.
-git -C "$CLONE" rm --quiet "$KEY"
-if [ -d "$CLONE/$KEY_DIR" ]; then
-    git -C "$CLONE" rm -r --quiet "$KEY_DIR"
-fi
-python3 - "$CLONE" "$KEY" <<'PY'
+#
+# A commit made after the record left this tree holds neither, and needs no edit.
+if [ -e "$CLONE/$KEY" ]; then
+    git -C "$CLONE" rm --quiet "$KEY"
+    if [ -d "$CLONE/$KEY_DIR" ]; then
+        git -C "$CLONE" rm -r --quiet "$KEY_DIR"
+    fi
+    python3 - "$CLONE" "$KEY" <<'PY'
 import os
 import re
 import sys
@@ -638,10 +643,11 @@ for root, dirs, files in os.walk(clone):
 for path in touched:
     print(f"    unlinked {os.path.basename(key)} in {path}")
 PY
-git -C "$CLONE" add -A
-git -C "$CLONE" commit --quiet --amend --no-edit --allow-empty
+    git -C "$CLONE" add -A
+    git -C "$CLONE" commit --quiet --amend --no-edit --allow-empty
+fi
 
-# Only now, because the amend writes a reflog line of its own, and that line quotes the commit
+# Only now, because the amend above writes a reflog line of its own, and that line quotes the commit
 # subject and the word "amend" beside each other. The clone's reflog also opens with
 # "clone: from <source checkout>", which names a checkout the stranger has not been given.
 git -C "$CLONE" update-ref refs/remotes/origin/main "$(git -C "$CLONE" rev-parse HEAD)"

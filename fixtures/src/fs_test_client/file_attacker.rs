@@ -210,7 +210,7 @@ fn probe_attributes(writable: bool) -> u64 {
         verdict |= escape::GRANTED_ATTRIBUTES_FAILED;
     }
 
-    //    A get of an attribute that is not set must answer `ENODATA`, **not** `EOPNOTSUPP`. That is
+    //    A get of an attribute that is not set must answer `ENOATTR`, **not** `EOPNOTSUPP`. That is
     //    the difference between a request that reached the store and one the caretaker refused, and
     //    it is the only probe here that a read-only grant can make about a verb that reads.
     put_page(fixture::attributes::NAME);

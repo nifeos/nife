@@ -358,10 +358,9 @@ fn reclaim(region: u64) {
 /// verdict, or a boot with no program, says so: with no `nife self-test:` line, `boot-check` fails
 /// the boot. The kernel's screen already has the verdict, from [`verdict_to_screen`].
 #[inline(never)]
-pub(super) fn print_self_test(terminal_endpoint: u64, t: &SelfTestTranscript) {
+pub(super) fn print_self_test(window: &OutputWindow, t: &SelfTestTranscript) {
     if t.missing {
-        announce(
-            terminal_endpoint,
+        window.announce(
             b"progenitor: boot_self_test could not be measured or built, so the self-test has no verdict\n",
         );
         return;
@@ -372,13 +371,10 @@ pub(super) fn print_self_test(terminal_endpoint: u64, t: &SelfTestTranscript) {
     let bytes =
         unsafe { core::slice::from_raw_parts(TRANSCRIPT_VIEW_VIRTUAL_ADDRESS as *const u8, t.end) };
     for line in bytes.split_inclusive(|&b| b == b'\n') {
-        announce(terminal_endpoint, line);
+        window.announce(line);
     }
     if t.tally.is_none() {
-        announce(
-            terminal_endpoint,
-            b"progenitor: boot_self_test died before its verdict\n",
-        );
+        window.announce(b"progenitor: boot_self_test died before its verdict\n");
     }
     process_builder::give_up_own_page(TRANSCRIPT_VIEW_VIRTUAL_ADDRESS);
     capability_delete(frame);
