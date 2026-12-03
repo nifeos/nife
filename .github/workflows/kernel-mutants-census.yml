@@ -434,7 +434,8 @@ jobs:
   # leaves the first attempt's table to be recorded under the second plan's slice.
   #
   # To refuse one row, push a commit to the branch that removes it: the next night carries the
-  # branch as edited. Re-running that row's own run puts it back. Deleting the branch discards every row on it.
+  # branch as edited. Re-running that row's own run puts it back. Deleting the branch discards every
+  # row on it.
   record:
     name: record the night in the census record
     needs: [plan, slice, state]
