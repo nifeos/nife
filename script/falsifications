@@ -892,7 +892,8 @@ def architecture_problem(body):
     Name: provisional, minted 2026-12-02 (UTC) by lane/kernel-falsifications-compile-in-queue.
     """
     head = body.split("diff --git")[0]
-    said = re.findall(r"^[^\w\n]*architectures?[^\w\n]*:.*$", head, re.M | re.I)
+    # Any key that begins `arch`, behind a list marker, a number or emphasis. `arch::` is a path.
+    said = re.findall(r"^[^a-z\n]*arch[a-z]*[^a-z\d:\n]*:(?!:).*$", head, re.M | re.I)
     if not said:
         return None
     if len(said) > 1:
@@ -1233,6 +1234,83 @@ def ratchet_problems():
     return unrecorded_new_tests(files_at(base), files_at(None)), None
 
 
+def compile_selftest():
+    """Holds patched_files and compile_records to fixtures in a scratch repository. 0 when they hold.
+
+    Name: provisional, minted 2026-12-03 (UTC) by lane/architecture-line-refusals.
+    """
+    import tempfile
+    import types
+    global root
+    kept, bad = root, 0
+    # A hook exports GIT_DIR, which outranks `-C` and would aim these commits at the real repository.
+    for name in [n for n in os.environ if n.startswith("GIT_")]:
+        del os.environ[name]
+    with tempfile.TemporaryDirectory() as root:
+        def git(*argv):
+            return subprocess.run(["git", "-c", "user.name=selftest", "-c", "user.email=selftest@localhost",
+                                   "-c", "commit.gpgsign=false", "-c", "core.hooksPath=/dev/null", "-C", root]
+                                  + list(argv), check=True, capture_output=True, text=True).stdout.strip()
+
+        def put(path, text):
+            with open(os.path.join(root, path), "w") as f:
+                f.write(text)
+
+        def commit():
+            git("add", "-A")
+            git("commit", "-qm", "x")
+            return git("rev-parse", "HEAD")
+
+        def record(name, patch, kind="kernel test", state="replayable"):
+            return types.SimpleNamespace(name=name, patch=patch, kind=kind, state=state)
+
+        def hunk(old, new):
+            return ("Prose naming c.rs.\ndiff --git a/x b/x\n--- %s\n+++ %s\n@@ -1 +1 @@\n-old\n+new\n"
+                    % (old, new))
+
+        try:
+            git("init", "-q")
+            put("one.patch", hunk("a/a.rs", "b/a.rs") + hunk("a/b.rs", "b/b.rs"))
+            put("two.patch", hunk("a/gone.rs", "/dev/null") + hunk("/dev/null", "b/born.rs"))
+            for path in ("a.rs", "b.rs", "c.rs", "gone.rs"):
+                put(path, "one line\nand another\nand a third\n")
+            base = commit()
+            for patch, want in [("one.patch", {"a.rs", "b.rs"}), ("two.patch", {"gone.rs", "born.rs"})]:
+                got = patched_files(patch)
+                if got != want:
+                    print("falsifications --selftest: patched_files(%s): wanted %s, got %s"
+                          % (patch, sorted(want), sorted(got)))
+                    bad += 1
+            kts = [record("one", "one.patch"), record("two", "two.patch", "swish-check"),
+                   record("host", "one.patch", "host test"),
+                   record("prose", "one.patch", state="unfalsified"), record("bare", None)]
+
+            def expect(what, since, want):
+                nonlocal bad
+                got = [t.name for t in compile_records(kts, since)]
+                if got != want:
+                    print("falsifications --selftest: compile_records, %s: wanted %s, got %s"
+                          % (what, want, got))
+                    bad += 1
+
+            expect("no base is every booting record with a patch", None, ["one", "two"])
+            put("c.rs", "a file no patch rewrites\n")
+            since, base = base, commit()
+            expect("a file no patch rewrites", since, [])
+            put("b.rs", "a patch's second file\n")
+            since, base = base, commit()
+            expect("a file one patch rewrites", since, ["one"])
+            put("two.patch", hunk("a/gone.rs", "/dev/null") + hunk("/dev/null", "b/born.rs") + "\n")
+            since, base = base, commit()
+            expect("a patch itself", since, ["two"])
+            git("mv", "gone.rs", "moved.rs")
+            since, base = base, commit()
+            expect("a file moved away from its patch", since, ["two"])
+        finally:
+            root = kept
+    return bad
+
+
 def selftest():
     """Fixtures for the ratchet; no tree, no git. Exit non-zero if any expectation fails."""
     bad_heads = 0
@@ -1246,6 +1324,11 @@ def selftest():
         ("a misspelled key", "Architectures: aarch64, x86_64\n", 1),
         ("a listed key", "- Architecture: riscv64\n", 1),
         ("a bold key", "**Architecture:** riscv64\n", 1),
+        ("an underscored key", "_Architecture:_ riscv64\n", 1),
+        ("a numbered key", "1. Architecture: riscv64\n", 1),
+        ("a shortened key", "Arch: riscv64\n", 1),
+        ("a list under the key", "Architecture:\n- riscv64\n", 1),
+        ("a path at the head of a line", "arch::aarch64::init is the callee.\n", 0),
         ("two lines", "Architecture: aarch64\nArchitecture: x86_64\n", 1),
         ("prose naming an architecture", "The architecture does not matter.\n", 0),
         ("a line in the diff is not the head's", "x\ndiff --git a/b b/b\nArchitecture: all\n", 0),
@@ -1255,7 +1338,7 @@ def selftest():
             print("falsifications --selftest: Architecture line, %s: wanted %d problem(s), got %d"
                   % (what, want, got))
             bad_heads += 1
-    if bad_heads:
+    if bad_heads or compile_selftest():
         return 1
     old = "#[test_case]\nfn an_old_claim() {}\n"
     cases = [
