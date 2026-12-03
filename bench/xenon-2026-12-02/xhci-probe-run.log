@@ -354,8 +354,8 @@ commands: help, echo <text>, caps [command], time <command>, xargs <command>,
           and the operators  >  >>  <  |
           'quote a whole word'   and   ;  &&  ||   with  echo $?  for the status
 $ 
-progenitor: network stack up; DHCP leased 192.168.8.149
-progenitor: name resolver up; asks 192.168.8.1, the lease's name server
+progenitor: network stack up; DHCP leased [redacted]
+progenitor: name resolver up; asks [redacted], the lease's name server
 $ lkjasdf;kljnasd'flkjh'asdf
   lkjasdf: no such program (try 'help' for the builtins)
   quote a whole word: this shell hands a name over as the bytes you typed, so it cannot join pieces of one

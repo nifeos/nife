@@ -9,11 +9,11 @@ hardware checks of milestone 1060 (the outside review's findings land before its
 | build | `cargo xtask uefi-image --features xhci_port_probe`, debug profile |
 | image SHA-256 | `738e18a7c398bfe564e5923f3e4f45f12426f1c2d8118279dd665abcadfccbbd` |
 | capture | first bytes 20:22:14 UTC, stopped 20:41:34 UTC; the log has no timestamps |
-| log | `xhci-probe-run.log`, SHA-256 `940f0785ca9df0826dc42aec7900d32260d9e5b3a85d6e8e25ae9cea7470265a` |
+| log | `xhci-probe-run.log`, SHA-256 `80b2d9e144527d728e0a9f887144dd4035b6236e0ab464e66f21a0b10ea609bc` |
 | raw capture | 35,454 bytes, SHA-256 `a16b4edcff4c4c264533320f5a6504236ceb8a2f8d921a8c30e8f586f0fc36ec`, kept off-tree |
 
 The log is the raw capture cleaned by the bench brief's step 6 command, which drops the bytes that
-are not printable. It keeps the LAN addresses the boot printed. Unit-specific details of the bench
+are not printable. The two network addresses the boot printed are redacted. Unit-specific details of the bench
 are kept off-tree by the maintainers.
 
 ## How the session ran
