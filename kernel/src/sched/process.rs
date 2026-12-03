@@ -284,6 +284,20 @@ pub(super) fn report_if_supervised(sched: &mut IpcTables, tid: ThreadId) {
     deliver_death(sched, tid, ep, msg, label);
 }
 
+/// [`report_if_supervised`], for a finished member whose process has ended. A resident its own
+/// region's owner takes from a live process has no end to report. Caller holds `IPC_TABLES`.
+pub(super) fn report_if_ended(sched: &mut IpcTables, tid: ThreadId) {
+    if sched
+        .threads
+        .get(tid)
+        .and_then(|t| t.process)
+        .and_then(|pid| process_of(sched, pid))
+        .is_some_and(|p| p.ended)
+    {
+        report_if_supervised(sched, tid);
+    }
+}
+
 /// **The killed-thread conversion's half**: a killed member that has just become `Finished` at its
 /// own preemption reports its process's end if it is supervised. Caller holds `IPC_TABLES`; `tid`
 /// is the current thread, so its token is the one the switch is holding.
@@ -324,11 +338,26 @@ pub(super) fn depart(
 }
 
 /// **`tid` leaves its process**, because it is being removed from the thread table (reaped, or
-/// swept with its region). The last member out ends the process; the returned name is its space,
-/// for the caller to take out of the registry once `IPC_TABLES` is released, when the process has
-/// ended with nobody left. Idempotent: a thread leaves once.
+/// swept with its region) or detached from a process whose region is going. The last member out
+/// ends the process; the returned name is its space, for the caller to take out of the registry
+/// once `IPC_TABLES` is released, when the process has ended with nobody left. Idempotent: a thread
+/// leaves once.
+///
+/// A thread that has left names its own table again, which its join emptied. The process no longer
+/// counts it, so a region being destroyed may free the process's page while the thread is still in
+/// the thread table, where every revocation sweep reads the table it names. Caller holds
+/// `IPC_TABLES`, and no core is running `tid`. That is not the same as a clear `on_cpu`: a finished
+/// thread its core has switched away from keeps the flag until it is reaped.
 pub(super) fn leave(sched: &mut IpcTables, tid: ThreadId) -> Option<u64> {
+    let ptr = sched.threads.pointer(tid)?;
     let pid = sched.threads.get_mut(tid)?.process.take()?;
+    // SAFETY: a thread-table entry's page pointer, whose page outlives the entry, under
+    // `IPC_TABLES`; one field write. No core is running `tid`, so no core's
+    // `CURRENT_CAPABILITIES` still holds the pointer this replaces: `set_current` put the
+    // successor's there before the switch away from `tid`.
+    unsafe {
+        (*ptr).capability_table = crate::thread::own_capability_table_of(ptr);
+    }
     let process = process_of(sched, pid)?;
     process.members = process.members.saturating_sub(1);
     if process.members == 0 {
@@ -349,8 +378,18 @@ fn release(process: &mut ProcessPage) -> Option<u64> {
 /// Free a finished thread that no core stands on: its stack, its thread page, and its space or its
 /// share of its process's. Takes the held `guard` and releases it before any `Drop`.
 pub(super) fn reap_corpse(
+    guard: crate::sync::InterruptSafeGuard<'_, Option<IpcTables>>,
+    prev: ThreadId,
+) {
+    reap_corpse_around(guard, prev, || ());
+}
+
+/// [`reap_corpse`], calling `between` after `prev` has left its process and `IPC_TABLES` has been
+/// released, and before `prev` leaves the thread table: where a test stages another core's work.
+fn reap_corpse_around(
     mut guard: crate::sync::InterruptSafeGuard<'_, Option<IpcTables>>,
     prev: ThreadId,
+    between: impl FnOnce(),
 ) {
     let Some(sched) = guard.as_mut() else {
         return;
@@ -369,6 +408,7 @@ pub(super) fn reap_corpse(
         space.map(|bound| bound.name())
     };
     drop(guard);
+    between();
 
     #[cfg(feature = "lock_wait")]
     let t0 = crate::arch::timer::now();
@@ -580,10 +620,9 @@ fn detach(sched: &mut IpcTables, tid: ThreadId) -> bool {
     let Some(ptr) = sched.threads.pointer(tid) else {
         return false;
     };
-    // SAFETY: a live thread's page pointer under IPC_TABLES, and no core stands on the thread;
-    // field writes only.
+    // SAFETY: a live thread's page pointer under IPC_TABLES, and no core stands on the thread; one
+    // field write.
     unsafe {
-        (*ptr).capability_table = crate::thread::own_capability_table_of(ptr);
         (*ptr).space = None;
     }
     let _ = leave(sched, tid);
@@ -717,7 +756,7 @@ pub fn is_process_asleep(pid: ProcessId) -> bool {
 
 /// **Strand a member for a test**: `pid` ended and `tid` killed while `tid` stays parked, which is
 /// what a member mid-way into blocking when its process ended looks like once its switch-out is
-/// done. The race cannot be staged on demand; this stages its outcome for [`reap_corpses`].
+/// done. The race cannot be staged on demand; this stages its outcome, with an exit as the end.
 #[cfg(feature = "system_tests")]
 pub fn strand_member(pid: ProcessId, tid: ThreadId) {
     let mut guard = IPC_TABLES.lock();
@@ -726,6 +765,7 @@ pub fn strand_member(pid: ProcessId, tid: ThreadId) {
     };
     if let Some(process) = process_of(sched, pid) {
         process.ended = true;
+        process.ended_by = [moho_abi::fault::EVENT_EXIT, 0, 0];
     }
     if let Some(t) = sched.threads.get_mut(tid) {
         t.killed = true;
@@ -736,4 +776,45 @@ pub fn strand_member(pid: ProcessId, tid: ThreadId) {
 #[cfg(feature = "system_tests")]
 pub fn reap_corpses_now(pid: ProcessId) {
     reap_corpses(pid);
+}
+
+/// **Finish a member [`strand_member`] stranded and reap it**, calling `between` at the point
+/// [`reap_corpse_around`] names, for a test. The member was parked, or on its way to it: an address
+/// wait lists it before its switch-out, so this yields until it is off its core, as
+/// [`super::take_delivered_death`] does.
+///
+/// Name: provisional, minted 2026-12-03 (UTC) by lane/departed-member-names-its-own-table.
+/// The pull request records no other name considered.
+#[cfg(feature = "system_tests")]
+pub fn reap_stranded_member_around(tid: ThreadId, between: impl FnOnce()) {
+    loop {
+        let mut guard = IPC_TABLES.lock();
+        let Some(sched) = guard.as_mut() else {
+            return;
+        };
+        let Some(t) = sched.threads.get(tid) else {
+            return;
+        };
+        if t.handshake.on_cpu || t.handshake.wake_pending {
+            drop(guard);
+            super::yield_now();
+            continue;
+        }
+        finish_blocked_resident(sched, tid);
+        reap_corpse_around(guard, tid, between);
+        return;
+    }
+}
+
+/// **Does `tid` name the capability table in its own page**, rather than a process's? For a test;
+/// `None` once `tid` has left the thread table.
+///
+/// Name: provisional, minted 2026-12-03 (UTC) by lane/departed-member-names-its-own-table.
+/// The pull request records no other name considered.
+#[cfg(feature = "system_tests")]
+pub fn names_its_own_table(tid: ThreadId) -> Option<bool> {
+    let guard = IPC_TABLES.lock();
+    let ptr = guard.as_ref()?.threads.pointer(tid)?;
+    // SAFETY: a thread-table entry's page pointer under `IPC_TABLES`; one field read.
+    Some(unsafe { (*ptr).capability_table == crate::thread::own_capability_table_of(ptr) })
 }
