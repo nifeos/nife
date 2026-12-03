@@ -105,7 +105,7 @@ pub(crate) fn after_report() {
         }
         let mut label = [b' '; 11];
         let mut w = Cursor(&mut label, 0);
-        let _ = core::fmt::write(&mut w, format_args!("+{ms}ms"));
+        let _ = core::fmt::write(&mut w, format_args!("+{milliseconds}ms"));
         dump(
             core::str::from_utf8(&label).unwrap_or("?"),
             regs_va,
