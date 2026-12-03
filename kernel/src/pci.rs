@@ -953,9 +953,9 @@ fn bind_function_interrupt(
             // function's doc); under the AIA a function that declares no message is not brought
             // up, rather than sharing a line.
             if msi_fallback
-                && !matches!(
+                && matches!(
                     pci_configuration_space::msix_capability(bus_device_function, &mut Ecam),
-                    Ok(Some(_))
+                    Ok(None)
                 )
                 && program_msi(bus_device_function, target)
             {
