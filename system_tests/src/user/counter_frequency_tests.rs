@@ -35,14 +35,14 @@ fn a_userspace_program_reads_the_frequency_the_kernel_measured() {
 ///
 /// A `> 0` check passes a firmware that reports 1 Hz, or a PIT calibration spoiled by a descheduled
 /// vCPU, and the bad rate then scales every number derived from it. The unit tests in
-/// `counter_frequency_contract` pin the band against typed values; this pins it against a rate a
+/// `moho_abi::counter_frequency` pin the band against typed values; this pins it against a rate a
 /// real or emulated machine reported, so a band narrowed until it rejected a machine we run on fails
 /// here rather than in a boot nobody watched.
 #[test_case]
 fn the_machines_own_rate_is_inside_the_plausibility_band() {
     let hertz = crate::arch::timer::frequency();
     assert!(
-        counter_frequency_contract::is_plausible(hertz),
+        moho_abi::counter_frequency::is_plausible(hertz),
         "this machine's counter runs at {hertz} Hz, which the plausibility band refuses; either the \
          band is wrong or the boot should not have got this far",
     );

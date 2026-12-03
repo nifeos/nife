@@ -11,6 +11,6 @@ workspace = true
 [dependencies]
 # The user address-space map (milestone 206 (a program image has under 896 KiB)): `CHILD_STACK_VA`
 # is the map's `STACK_TOP_PAGE_VIRTUAL_ADDRESS`, so neither can move without the other.
-moho_abi = { version = "0.1.0-pre.1", git = "https://github.com/nifeos/moho_abi", rev = "41804f7e8ab198ddf4e91116aa9ae4d78e3fd0c6" }
+moho_abi = { version = "0.1.0-pre.1", git = "https://github.com/nifeos/moho_abi", rev = "7d2fb6307f37a678424464da9c4eda5dc480e36d" }
 # The window a child's startup page lists, which `ChildEndowment::windows` carries.
 startup_page_contract = { version = "0.1.0", path = "../startup_page_contract" }

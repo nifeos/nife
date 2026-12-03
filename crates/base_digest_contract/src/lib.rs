@@ -81,7 +81,7 @@ pub const PAGE_CONTENT_BYTES: usize = DIGEST_OFFSET_BYTES + DIGEST_BYTES;
 /// ```
 ///
 /// Name: ratified 2026-11-03 (UTC), #3102.
-/// `counter_frequency_contract`'s name for the same function.
+/// `moho_abi::counter_frequency`'s name for the same function.
 pub fn build_page(digest: &Digest) -> [u8; PAGE_CONTENT_BYTES] {
     let mut page = [0u8; PAGE_CONTENT_BYTES];
     page[MAGIC_OFFSET_BYTES..DIGEST_OFFSET_BYTES].copy_from_slice(&MAGIC);
@@ -152,7 +152,7 @@ impl Refused {
 /// ```
 ///
 /// Name: ratified 2026-11-03 (UTC), #3102.
-/// `counter_frequency_contract`'s name for its band check.
+/// `moho_abi::counter_frequency`'s name for its band check.
 pub fn is_plausible(digest: &Digest) -> bool {
     digest.iter().any(|&b| b != 0)
 }

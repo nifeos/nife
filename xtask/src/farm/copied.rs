@@ -34,7 +34,7 @@ pub(super) struct CopiedFile {
 /// Every file [`std_generate_modules`] copies, in the order it copies them.
 ///
 /// Name: provisional, minted 2026-11-11 (UTC) by lane/farm-sources-from-cargo-metadata.
-pub(super) const COPIED_FILES: [CopiedFile; 9] = [
+pub(super) const COPIED_FILES: [CopiedFile; 8] = [
     CopiedFile {
         package: "moho_abi",
         file: "src/lib.rs",
@@ -87,16 +87,6 @@ pub(super) const COPIED_FILES: [CopiedFile; 9] = [
         package: "domain_name_resolution_contract",
         file: "src/wire.rs",
         destination: "sys/pal/nife/resolveproto.rs",
-    },
-    // The timebase page (milestone 184 (extend the `std` port to x86_64)), so `rt::cntfrq` reads
-    // the machine's rate at the address and with the magic the kernel writes it with. Generated
-    // for every farm and compiled only on x86_64 and riscv64 (`sys/pal/nife/mod.rs` gates the
-    // module), because the farm is one source tree for all three targets and aarch64 reads a
-    // register instead.
-    CopiedFile {
-        package: "counter_frequency_contract",
-        file: "src/lib.rs",
-        destination: "sys/pal/nife/counterfreqproto.rs",
     },
     // The current-CPU page (milestone 812 (`std::thread::spawn` runs real threads in one address
     // space)): a thread's allowance, which is `available_parallelism`'s answer, at the layout the

@@ -75,7 +75,7 @@ pub fn counter_hertz_checked() -> Option<u64> {
 }
 
 /// The counter frequency in Hz (RISC-V), read from the **timebase page** the kernel maps read-only
-/// into every process at [`counter_frequency_contract::PAGE_VIRTUAL_ADDRESS`]: a plain load, no system call.
+/// into every process at [`moho_abi::counter_frequency::PAGE_VIRTUAL_ADDRESS`]: a plain load, no system call.
 ///
 /// RISC-V has no register that reports the timebase, so the kernel reads the device tree's
 /// `/cpus/timebase-frequency` on the boot hart and publishes it on that page. No constant stands
@@ -101,14 +101,10 @@ pub fn counter_hertz() -> u64 {
 #[cfg(target_arch = "riscv64")]
 pub fn counter_hertz_checked() -> Option<u64> {
     // SAFETY: every path that builds a riscv64 process maps a page (real, or zeroed when the rate
-    // was never learned) read-only at `counter_frequency_contract::PAGE_VIRTUAL_ADDRESS` before it
+    // was never learned) read-only at `moho_abi::counter_frequency::PAGE_VIRTUAL_ADDRESS` before it
     // runs: the kernel for every space it builds, and a parent for each child it builds. That
-    // crate's `BUGS` section names the one shape that does not, which faults here on purpose.
-    let page = unsafe {
-        counter_frequency_contract::CounterFrequencyPage::new(
-            counter_frequency_contract::PAGE_VIRTUAL_ADDRESS as *const _,
-        )
-    };
+    // module's `BUGS` section names the one shape that does not, which faults here on purpose.
+    let page = unsafe { moho_abi::counter_frequency::CounterFrequencyPage::new() };
     // `hertz` refuses a rate outside the plausible band, as well as a page nobody wrote.
     page.hertz().ok().map(core::num::NonZeroU64::get)
 }
@@ -137,7 +133,7 @@ pub fn counter_ticks() -> u64 {
 }
 
 /// The counter frequency in Hz (`x86_64`), read from the **timebase page** the kernel maps
-/// read-only into every process at [`counter_frequency_contract::PAGE_VIRTUAL_ADDRESS`]: a plain load, no
+/// read-only into every process at [`moho_abi::counter_frequency::PAGE_VIRTUAL_ADDRESS`]: a plain load, no
 /// system call. x86 has no architected rate ring 3 can ask for, so the kernel reads `CPUID` leaf
 /// `0x15` or calibrates against a timer, and a child's page carries its
 /// parent's rate. See `docs/time.md`.
@@ -157,7 +153,7 @@ pub fn counter_hertz() -> u64 {
 /// The counter frequency in Hz (`x86_64`), or `None` if this process cannot know it: a zeroed page
 /// (the rate was never measured, or the parent that built this process did not know it), one whose
 /// magic does not match, or one carrying a rate outside
-/// [`counter_frequency_contract::is_plausible`]'s band. See [`counter_hertz`] for where the number comes from and why the
+/// [`moho_abi::counter_frequency::is_plausible`]'s band. See [`counter_hertz`] for where the number comes from and why the
 /// unchecked twin refuses rather than substituting a constant.
 ///
 /// Name: ratified 2026-11-20 (UTC); first minted, minted 2026-11-15 (UTC) by lane/1112-outside-review-fixes.
@@ -165,12 +161,8 @@ pub fn counter_hertz() -> u64 {
 pub fn counter_hertz_checked() -> Option<u64> {
     // SAFETY: every kernel-side space-building function this crate's own docs list maps a page
     // (real, or zeroed when the rate was never learned) read-only at
-    // `counter_frequency_contract::PAGE_VIRTUAL_ADDRESS` into every x86_64 process before it ever runs.
-    let page = unsafe {
-        counter_frequency_contract::CounterFrequencyPage::new(
-            counter_frequency_contract::PAGE_VIRTUAL_ADDRESS as *const _,
-        )
-    };
+    // `moho_abi::counter_frequency::PAGE_VIRTUAL_ADDRESS` into every x86_64 process before it ever runs.
+    let page = unsafe { moho_abi::counter_frequency::CounterFrequencyPage::new() };
     // `hertz` refuses a rate outside the plausible band, as well as a page nobody wrote.
     page.hertz().ok().map(core::num::NonZeroU64::get)
 }

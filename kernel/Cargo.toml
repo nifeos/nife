@@ -36,7 +36,7 @@ workspace = true
 # variables into DECISIONS §111 (inert configuration is a read-only page)) and maps it read-only
 # into a std program the same way it does the clock page, so no party has its own copy of the layout
 # or the validated domains.
-moho_abi = { version = "0.1.0-pre.1", git = "https://github.com/nifeos/moho_abi", rev = "41804f7e8ab198ddf4e91116aa9ae4d78e3fd0c6", features = ["unstable"] }
+moho_abi = { version = "0.1.0-pre.1", git = "https://github.com/nifeos/moho_abi", rev = "7d2fb6307f37a678424464da9c4eda5dc480e36d", features = ["unstable"] }
 address_space_id = { version = "0.1.0", path = "../crates/address_space_id" }
 # The corruption canary's arm/check/disarm serialization (2026-08-15), lifted out of `sched.rs`
 # after its hand-written two-flag protocol raced: the kernel calls the loom-searched gate rather
@@ -77,11 +77,6 @@ boot_information_contract = { version = "0.1.0", path = "../crates/boot_informat
 # kernel-side std wiring (`user::std_service`, `user::fs_service`) builds a std program with. The
 # progenitor builds std children from the same crate, and the std PAL has it generated in.
 std_runtime_contract = { version = "0.1.0", path = "../crates/std_runtime_contract" }
-# The x86_64 timebase page (milestone 161's `cntfrq` follow-up). The kernel writes the calibrated
-# TSC rate into a frame once, at boot, and `kernel::user::load` maps it read-only into every
-# x86_64 process; `user_mode_runtime::cntfrq` is the reader, through this same crate, so neither side keeps
-# its own copy of the page's layout or its fixed address.
-counter_frequency_contract = { version = "0.1.0-pre.2", git = "https://github.com/partsfoundry/counter_frequency_contract", rev = "e3567a3029743d1d2cedd3999e9e58b16a3b98ce" }
 startup_page_contract = { version = "0.1.0", path = "../crates/startup_page_contract" }
 # The boot ladder's console markers (milestone 268): the exact bytes each rung of the boot prints.
 # The kernel prints them and `serial_console` matches them, so AGENTS.md rule 7 makes them a crate
