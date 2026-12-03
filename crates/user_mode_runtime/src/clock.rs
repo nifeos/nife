@@ -106,11 +106,11 @@ pub fn counter_hertz_checked() -> Option<u64> {
     // crate's `BUGS` section names the one shape that does not, which faults here on purpose.
     let page = unsafe {
         counter_frequency_contract::CounterFrequencyPage::new(
-            counter_frequency_contract::PAGE_VIRTUAL_ADDRESS,
+            counter_frequency_contract::PAGE_VIRTUAL_ADDRESS as *const _,
         )
     };
-    page.hertz()
-        .filter(|&hertz| counter_frequency_contract::is_plausible(hertz))
+    // `hertz` refuses a rate outside the plausible band, as well as a page nobody wrote.
+    page.hertz().ok().map(core::num::NonZeroU64::get)
 }
 
 /// The monotonic tick count (`x86_64`): `rdtsc`, readable from ring 3 because `CR4.TSD` is clear
@@ -168,11 +168,11 @@ pub fn counter_hertz_checked() -> Option<u64> {
     // `counter_frequency_contract::PAGE_VIRTUAL_ADDRESS` into every x86_64 process before it ever runs.
     let page = unsafe {
         counter_frequency_contract::CounterFrequencyPage::new(
-            counter_frequency_contract::PAGE_VIRTUAL_ADDRESS,
+            counter_frequency_contract::PAGE_VIRTUAL_ADDRESS as *const _,
         )
     };
-    page.hertz()
-        .filter(|&hertz| counter_frequency_contract::is_plausible(hertz))
+    // `hertz` refuses a rate outside the plausible band, as well as a page nobody wrote.
+    page.hertz().ok().map(core::num::NonZeroU64::get)
 }
 
 /// **A cycle-counter read and what it counts**, returned together by [`cycle_reading`].

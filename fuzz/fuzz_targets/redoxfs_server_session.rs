@@ -47,10 +47,10 @@ const MAXIMUM_REQUESTS: usize = 48;
 /// `EFBIG` refusals stay exercised. Drop this when the proposal that `BUGS` entry names is built.
 const SPARSE_LIMIT: u64 = 64 << 20;
 
-fn sparse(code: u64, len: usize, w1: u64) -> u64 {
+fn sparse(code: file_system::Operation, len: usize, w1: u64) -> u64 {
     let end = match code {
-        file_system::WRITE => w1.saturating_add(len as u64),
-        file_system::TRUNCATE => w1,
+        file_system::Operation::WRITE => w1.saturating_add(len as u64),
+        file_system::Operation::TRUNCATE => w1,
         _ => return w1,
     };
     if end > SPARSE_LIMIT && end <= redoxfs_server::MAXIMUM_FILE_END {
@@ -197,32 +197,32 @@ const NAMES: &[&[u8]] = &[
     b"../f", b"/f", b"e/../g", b"", b"n\0", b"user.k",
 ];
 
-const VERBS: &[u64] = &[
-    file_system::OPEN,
-    file_system::READ,
-    file_system::WRITE,
-    file_system::CLOSE,
-    file_system::FSTAT,
-    file_system::CREATE,
-    file_system::TRUNCATE,
-    file_system::OPENDIR,
-    file_system::READDIR,
-    file_system::MKDIR,
-    file_system::RENAME,
-    file_system::UNLINK,
-    file_system::RMDIR,
-    file_system::GETXATTR,
-    file_system::SETXATTR,
-    file_system::LISTXATTR,
-    file_system::REMOVEXATTR,
-    file_system::GET_VOLUME_STATISTICS,
-    file_system::SYNC,
-    file_system::GET_MODIFICATION_TIME_UNIX_SECONDS,
-    file_system::SET_MODIFICATION_TIME,
-    file_system::SET_MODIFICATION_TIME_AT_UNIX_SECONDS,
-    file_system::NARROW,
-    file_system::BIND,
-    file_system::UNBIND,
+const VERBS: &[file_system::Operation] = &[
+    file_system::Operation::OPEN,
+    file_system::Operation::READ,
+    file_system::Operation::WRITE,
+    file_system::Operation::CLOSE,
+    file_system::Operation::FSTAT,
+    file_system::Operation::CREATE,
+    file_system::Operation::TRUNCATE,
+    file_system::Operation::OPENDIR,
+    file_system::Operation::READDIR,
+    file_system::Operation::MKDIR,
+    file_system::Operation::RENAME,
+    file_system::Operation::UNLINK,
+    file_system::Operation::RMDIR,
+    file_system::Operation::GETXATTR,
+    file_system::Operation::SETXATTR,
+    file_system::Operation::LISTXATTR,
+    file_system::Operation::REMOVEXATTR,
+    file_system::Operation::GET_VOLUME_STATISTICS,
+    file_system::Operation::SYNC,
+    file_system::Operation::GET_MODIFICATION_TIME_UNIX_SECONDS,
+    file_system::Operation::SET_MODIFICATION_TIME,
+    file_system::Operation::SET_MODIFICATION_TIME_AT_UNIX_SECONDS,
+    file_system::Operation::NARROW,
+    file_system::Operation::BIND,
+    file_system::Operation::UNBIND,
 ];
 
 impl Session {
@@ -268,51 +268,56 @@ impl Session {
     fn draw(&mut self, u: &mut Unstructured) -> ArbResult<(u64, u64, u64)> {
         let badge = Self::badge(u)?;
         let code = if u.ratio(1, 32)? {
-            u.int_in_range(0..=255)?
+            file_system::Operation::from(u.arbitrary::<u8>()?)
         } else {
             VERBS[u.choose_index(VERBS.len())?]
         };
         let handle = u.int_in_range(0u64..=11)?;
         let small = u.int_in_range(0u64..=9000)?;
         let (len, w1) = match code {
-            file_system::OPEN | file_system::OPENDIR | file_system::MKDIR => {
-                (self.name(u, 0)?, Self::rights(u)?)
+            file_system::Operation::OPEN
+            | file_system::Operation::OPENDIR
+            | file_system::Operation::MKDIR => (self.name(u, 0)?, Self::rights(u)?),
+            file_system::Operation::CREATE
+            | file_system::Operation::UNLINK
+            | file_system::Operation::RMDIR
+            | file_system::Operation::GET_MODIFICATION_TIME_UNIX_SECONDS
+            | file_system::Operation::SET_MODIFICATION_TIME => (self.name(u, 0)?, 0),
+            file_system::Operation::SET_MODIFICATION_TIME_AT_UNIX_SECONDS => {
+                (self.name(u, 0)?, small)
             }
-            file_system::CREATE
-            | file_system::UNLINK
-            | file_system::RMDIR
-            | file_system::GET_MODIFICATION_TIME_UNIX_SECONDS
-            | file_system::SET_MODIFICATION_TIME => (self.name(u, 0)?, 0),
-            file_system::SET_MODIFICATION_TIME_AT_UNIX_SECONDS => (self.name(u, 0)?, small),
-            file_system::NARROW => (0, Self::rights(u)?),
-            file_system::READ => (small as usize, u.int_in_range(0..=600)?),
-            file_system::WRITE => {
+            file_system::Operation::NARROW => (0, Self::rights(u)?),
+            file_system::Operation::READ => (small as usize, u.int_in_range(0..=600)?),
+            file_system::Operation::WRITE => {
                 let fill = u.arbitrary::<u8>()?;
                 self.window[..small as usize].fill(fill);
                 (small as usize, u.int_in_range(0..=600)?)
             }
-            file_system::RENAME => {
+            file_system::Operation::RENAME => {
                 let src = self.name(u, 0)?;
                 let dst = self.name(u, src)?;
                 (
                     src,
-                    file_system::rename_destination(u.int_in_range(0..=11)?, dst as u64),
+                    file_system::rename_destination(u.int_in_range(0..=11)?, dst as u64)
+                        .expect("a request the contract packs"),
                 )
             }
-            file_system::GETXATTR | file_system::REMOVEXATTR => (self.name(u, 0)?, 0),
-            file_system::SETXATTR => {
+            file_system::Operation::GETXATTR | file_system::Operation::REMOVEXATTR => {
+                (self.name(u, 0)?, 0)
+            }
+            file_system::Operation::SETXATTR => {
                 let name = self.name(u, 0)?;
                 let value = u.int_in_range(0usize..=40)?;
                 let kind = u.int_in_range(0u32..=3)?;
                 (name, extended_attribute::specification(kind, value as u64))
             }
-            file_system::BIND | file_system::UNBIND => (0, Self::badge(u)?),
+            file_system::Operation::BIND | file_system::Operation::UNBIND => (0, Self::badge(u)?),
             _ => (u.int_in_range(0..=64)?, small),
         };
         let w1 = if u.ratio(1, 64)? { u.arbitrary()? } else { w1 };
         Ok((
             badge,
-            file_system::request(code, handle, len as u64),
+            file_system::request(code, handle, len as u64).expect("a request the contract packs"),
             sparse(code, len, w1),
         ))
     }
@@ -322,7 +327,7 @@ impl Session {
         let (r0, _) = self
             .server
             .handle(badge, w0, w1, &mut self.window, &mut HostEdges);
-        let code = file_system_contract::operation(w0);
+        let code = file_system::operation(w0);
         let raw = file_system::request_handle(w0);
         let ok = r0 >= 0;
         let model = self.model(badge);
@@ -333,21 +338,22 @@ impl Session {
             Model::Open => false,
             Model::Revoked => true,
             Model::Bound => {
-                code == file_system::BIND
-                    || code == file_system::UNBIND
-                    || (code == file_system::CLOSE && raw == file_system::ROOT)
+                code == file_system::Operation::BIND
+                    || code == file_system::Operation::UNBIND
+                    || (code == file_system::Operation::CLOSE && raw == file_system::ROOT)
                     || !mine(raw)
-                    || (code == file_system::RENAME && !mine(file_system::destination_handle(w1)))
+                    || (code == file_system::Operation::RENAME
+                        && !mine(file_system::destination_handle(w1)))
             }
         };
         assert!(
             !(ok && must_fail),
-            "badge {badge} ({model:?}) succeeded at op {code} on handle {raw} (w1 {w1:#x}) -> {r0}"
+            "badge {badge} ({model:?}) succeeded at op {code:?} on handle {raw} (w1 {w1:#x}) -> {r0}"
         );
 
         // Rule 2, content.
         if ok
-            && code == file_system::READ
+            && code == file_system::Operation::READ
             && self.content_rule
             && (badge as usize) < file_system::CLIENT_WINDOWS
         {
@@ -365,11 +371,11 @@ impl Session {
             return r0;
         }
         match code {
-            file_system::OPEN
-            | file_system::OPENDIR
-            | file_system::CREATE
-            | file_system::MKDIR
-            | file_system::NARROW => {
+            file_system::Operation::OPEN
+            | file_system::Operation::OPENDIR
+            | file_system::Operation::CREATE
+            | file_system::Operation::MKDIR
+            | file_system::Operation::NARROW => {
                 assert_ne!(
                     r0 as u64,
                     file_system::ROOT,
@@ -378,15 +384,15 @@ impl Session {
                 let owner = if model == Model::Bound { badge } else { 0 };
                 self.owners.insert(r0 as u64, owner);
             }
-            file_system::CLOSE => {
+            file_system::Operation::CLOSE => {
                 self.owners.remove(&raw);
             }
-            file_system::RENAME if model == Model::Open => self.content_rule = false,
-            file_system::BIND => {
+            file_system::Operation::RENAME if model == Model::Open => self.content_rule = false,
+            file_system::Operation::BIND => {
                 self.badges[w1 as usize] = Model::Bound;
                 self.forbidden[w1 as usize] = &[];
             }
-            file_system::UNBIND => {
+            file_system::Operation::UNBIND => {
                 self.badges[w1 as usize] = Model::Revoked;
                 self.forbidden[w1 as usize] = &[];
                 self.owners.retain(|_, b| *b != w1);
@@ -420,14 +426,20 @@ fn session(u: &mut Unstructured) -> ArbResult<()> {
         s.window[..path.len()].copy_from_slice(path);
         let h = s.send(
             0,
-            file_system::request(file_system::OPENDIR, file_system::ROOT, path.len() as u64),
+            file_system::request(
+                file_system::Operation::OPENDIR,
+                file_system::ROOT,
+                path.len() as u64,
+            )
+            .expect("a request the contract packs"),
             directory::rights::ALL,
         );
         assert!(h > 0, "the prologue's OPENDIR failed: {h}");
         assert_eq!(
             s.send(
                 0,
-                file_system::request(file_system::BIND, h as u64, 0),
+                file_system::request(file_system::Operation::BIND, h as u64, 0)
+                    .expect("a request the contract packs"),
                 badge
             ),
             0,

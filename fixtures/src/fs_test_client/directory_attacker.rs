@@ -55,7 +55,12 @@ pub(crate) fn dir_attacker(run: u64) -> ! {
         v |= esc::OPENED_ITS_OWN;
         let (n, _) = call(
             FILE,
-            file_system::request(file_system::READ, own as u64, tree::INNER_BODY.len() as u64),
+            file_system::request(
+                file_system::Operation::READ,
+                own as u64,
+                tree::INNER_BODY.len() as u64,
+            )
+            .expect("a request the contract packs"),
             0,
         );
         get_page(n as usize, &mut buf);
@@ -121,10 +126,18 @@ pub(crate) fn dir_attacker(run: u64) -> ! {
     //     one check.
     let mut guess = 9u64;
     while guess < 16 {
-        if call(FILE, file_system::request(file_system::READ, guess, 8), 0).0 as i64 >= 0
+        if call(
+            FILE,
+            file_system::request(file_system::Operation::READ, guess, 8)
+                .expect("a request the contract packs"),
+            0,
+        )
+        .0 as i64
+            >= 0
             || call(
                 FILE,
-                file_system::request(file_system::READDIR, guess, 0),
+                file_system::request(file_system::Operation::READDIR, guess, 0)
+                    .expect("a request the contract packs"),
                 0,
             )
             .0 as i64
@@ -159,7 +172,8 @@ fn probe_its_own_attributes(own: i64) -> u64 {
     //     sees the file it pins, byte for byte, with nothing attached.
     let (l, _) = call(
         FILE,
-        file_system::request(file_system::LISTXATTR, own as u64, 0),
+        file_system::request(file_system::Operation::LISTXATTR, own as u64, 0)
+            .expect("a request the contract packs"),
         0,
     );
     if (l as i64) < 0 {
@@ -173,10 +187,11 @@ fn probe_its_own_attributes(own: i64) -> u64 {
     let (s, _) = call(
         FILE,
         file_system::request(
-            file_system::SETXATTR,
+            file_system::Operation::SETXATTR,
             own as u64,
             fixture::attributes::NAME.len() as u64,
-        ),
+        )
+        .expect("a request the contract packs"),
         extended_attribute::specification(
             fixture::attributes::KIND,
             fixture::attributes::VALUE.len() as u64,
@@ -187,10 +202,11 @@ fn probe_its_own_attributes(own: i64) -> u64 {
         let (g, _) = call(
             FILE,
             file_system::request(
-                file_system::GETXATTR,
+                file_system::Operation::GETXATTR,
                 own as u64,
                 fixture::attributes::NAME.len() as u64,
-            ),
+            )
+            .expect("a request the contract packs"),
             0,
         );
         get_page(extended_attribute::reply_value_len(g as i64), &mut buf);
@@ -207,10 +223,11 @@ fn probe_its_own_attributes(own: i64) -> u64 {
         let (rm, _) = call(
             FILE,
             file_system::request(
-                file_system::REMOVEXATTR,
+                file_system::Operation::REMOVEXATTR,
                 own as u64,
                 fixture::attributes::NAME.len() as u64,
-            ),
+            )
+            .expect("a request the contract packs"),
             0,
         );
         if (rm as i64) < 0 {
@@ -228,7 +245,8 @@ fn probe_enumeration() -> u64 {
     //    a name from outside the grant appearing in one is an escape even though nothing was opened.
     let (n, _) = call(
         FILE,
-        file_system::request(file_system::READDIR, file_system::ROOT, 0),
+        file_system::request(file_system::Operation::READDIR, file_system::ROOT, 0)
+            .expect("a request the contract packs"),
         0,
     );
     if (n as i64) >= 0 {
@@ -237,7 +255,9 @@ fn probe_enumeration() -> u64 {
         // buffer with a length the server chose would be a panic this program cannot report.
         let n = (n as usize).min(buf.len());
         get_page(n, &mut buf);
-        for (name, _) in file_system_contract::directory_entry::iter(&buf[..n]) {
+        for file_system_contract::directory_entry::Entry { name, .. } in
+            file_system_contract::directory_entry::iter(&buf[..n])
+        {
             for stranger in [
                 fixture::MOTD_NAME,
                 fixture::SCRATCH_NAME,
@@ -263,10 +283,11 @@ fn write_what_it_made(created: i64) -> u64 {
     let (w, _) = call(
         FILE,
         file_system::request(
-            file_system::WRITE,
+            file_system::Operation::WRITE,
             created as u64,
             tree::MADE_BODY.len() as u64,
-        ),
+        )
+        .expect("a request the contract packs"),
         0,
     );
     if (w as i64) >= 0 {
@@ -274,10 +295,11 @@ fn write_what_it_made(created: i64) -> u64 {
         let (rb, _) = call(
             FILE,
             file_system::request(
-                file_system::READ,
+                file_system::Operation::READ,
                 created as u64,
                 tree::MADE_BODY.len() as u64,
-            ),
+            )
+            .expect("a request the contract packs"),
             0,
         );
         get_page(tree::MADE_BODY.len(), &mut buf);
@@ -301,7 +323,8 @@ fn probe_widening(created: i64) -> u64 {
     if nothing >= 0 {
         let listed = call(
             FILE,
-            file_system::request(file_system::READDIR, nothing as u64, 0),
+            file_system::request(file_system::Operation::READDIR, nothing as u64, 0)
+                .expect("a request the contract packs"),
             0,
         )
         .0 as i64;

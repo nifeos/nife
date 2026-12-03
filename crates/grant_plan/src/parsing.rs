@@ -175,12 +175,14 @@ pub fn write_argument_page(
     line: &[u8],
     page: &mut [u8; program_argument_contract::PAGE_BYTES],
 ) -> Result<u32, Error> {
-    let mut b =
-        program_argument_contract::PageBuilder::new(page).map_err(|_| Error::ArgumentsTooLong)?;
+    let mut b = program_argument_contract::PageBuilder::new(page);
     for w in program_words(line) {
         b.push(w?).map_err(|_| Error::ArgumentsTooLong)?;
     }
-    Ok(b.finish())
+    let count = b.finish().map_err(|_| Error::ArgumentsTooLong)?;
+    // A page holds fewer records than it has bytes, so the count is far inside a `u32`.
+    #[allow(clippy::cast_possible_truncation)]
+    Ok(count as u32)
 }
 
 /// **Whether [`write_argument_page`] would take `line`**, without a page to write on. The planner asks it, so a

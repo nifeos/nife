@@ -629,7 +629,7 @@ pub mod proto {
     ///
     /// Keystrokes arrive here rather than in message words because the doorbell is shared, so a
     /// keystroke in a message would be forgeable. The compositor forwards them to the focused
-    /// client as `terminal_contract::OPERATION_BYTES`, the terminal contract's driver half
+    /// client as `terminal_contract::Operation::BYTES`, the terminal contract's driver half
     /// verbatim (`nifeos/record:notes/terminal-contract.md`), so a terminal needs no change to be a client.
     pub mod ring {
         /// u32, compositor: bytes consumed.

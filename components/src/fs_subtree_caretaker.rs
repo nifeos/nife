@@ -2,13 +2,13 @@
 //! nifeos/record:notes/dir-capability.md).
 //!
 //! It narrows a directory capability to the granted directory and everything beneath it, and it
-//! performs no checks: one [`file_system::OPENDIR`] at startup asks the FS server for a handle carrying the
+//! performs no checks: one [`file_system::Operation::OPENDIR`] at startup asks the FS server for a handle carrying the
 //! granted rights, and afterwards it only maps the client's handle numbers (from
 //! [`file_system_contract::file_system::ROOT`]) to the server's. The handle is the authority and the endpoint
 //! is the boundary: the confined program holds nothing that names the FS server. `start_granted_dir`
 //! (`kernel/src/user/fs_service/directory_grant.rs`) wires its slots, maps the granted name on a
 //! read-only grant page at [`GRANT_VA`] and passes the rights in the `START` words
-//! ([`file_system_contract::grant`]). See nifeos/record:notes/dir-capability/caretaker.md.
+//! ([`file_system_contract::start_conventions::grant`]). See nifeos/record:notes/dir-capability/caretaker.md.
 
 //! # BUGS
 //!
@@ -27,7 +27,8 @@
 #![allow(missing_docs)]
 #![no_main]
 
-use file_system_contract::{error, file_system, grant, operation, verb};
+use file_system_contract::start_conventions::grant;
+use file_system_contract::{error, file_system, verb};
 use user_mode_runtime::mapped_window::MappedWindow;
 use user_mode_runtime::{Reply, call, exit, receive_request, send};
 
@@ -36,8 +37,8 @@ const FS: u64 = 0;
 /// The narrowed endpoint (slot 1, `READ`): where the confined program calls. Holding it is holding
 /// the subtree.
 const CLIENT: u64 = 1;
-/// The report endpoint (slot 2, `WRITE`): [`file_system_contract::READY`] once the descent has
-/// succeeded, or [`file_system_contract::DESCENT_REFUSED`] with the errno, after which this process
+/// The report endpoint (slot 2, `WRITE`): [`file_system_contract::start_conventions::READY`] once the descent has
+/// succeeded, or [`file_system_contract::start_conventions::DESCENT_REFUSED`] with the errno, after which this process
 /// exits without serving.
 const REPORT: u64 = 2;
 
@@ -144,7 +145,7 @@ fn serve(dir: u64) -> ! {
             continue;
         };
         let len = file_system::request_length_bytes(w0).min(PAGE) as u64;
-        let code = operation(w0);
+        let code = file_system::operation(w0);
         let Some(server_handle) = table.get(file_system::request_handle(w0)) else {
             reply(reply_slot, error::word(EBADF), 0);
             continue;
@@ -159,7 +160,7 @@ fn serve(dir: u64) -> ! {
         // `OPEN`'s second reply word is the file's size (milestone 606 (a directory walk costs
         // what it does on Linux), ruling B), passed through untouched; every other verb's is 0.
         let mut size = 0u64;
-        let r: i64 = if code == file_system::CLOSE {
+        let r: i64 = if code == file_system::Operation::CLOSE {
             // Closing the granted directory is refused for the same reason the FS server refuses to
             // close its own root: it is not something the client opened, and a client that could
             // close it could make every later request in its own session fail.
@@ -169,20 +170,23 @@ fn serve(dir: u64) -> ! {
             } else {
                 table.0[client as usize] = None;
                 forward(
-                    file_system::request(file_system::CLOSE, server_handle, 0),
+                    file_system::request(file_system::Operation::CLOSE, server_handle, 0)
+                        .expect("a request the contract packs"),
                     0,
                 )
             }
-        } else if v.operand == verb::Operand::Rename {
+        } else if v.operand() == verb::Operand::Rename {
             // The one verb whose second word is not opaque: it names a second directory, so both
             // handles are translated, and the FS server decides whether their rights allow the move.
             match table.get(file_system::destination_handle(w1)) {
                 Some(dst) => forward(
-                    file_system::request(code, server_handle, len),
+                    file_system::request(code, server_handle, len)
+                        .expect("a request the contract packs"),
                     file_system::rename_destination(
                         dst,
                         file_system::destination_length_bytes(w1).min(PAGE) as u64,
-                    ),
+                    )
+                    .expect("a request the contract packs"),
                 ),
                 None => error::word(EBADF),
             }
@@ -192,15 +196,19 @@ fn serve(dir: u64) -> ! {
             // has none. The destructive verbs come through here too, under whatever `REMOVE` the
             // grant carried; nothing here loops, so no request removes more than the client named.
             let n = if v.carries_len() { len } else { 0 };
-            let second = if v.carries_w1 { w1 } else { 0 };
-            let (r0, r1) = call(FS, file_system::request(code, server_handle, n), second);
+            let second = if v.carries_second_word() { w1 } else { 0 };
+            let (r0, r1) = call(
+                FS,
+                file_system::request(code, server_handle, n).expect("a request the contract packs"),
+                second,
+            );
             let r = r0 as i64;
-            if code == file_system::OPEN {
+            if code == file_system::Operation::OPEN {
                 size = r1;
             }
             // A minted handle gets a number of the client's own, so the client never learns the FS
             // server's numbering.
-            if !v.mints_handle || r < 0 {
+            if !v.mints_handle() || r < 0 {
                 r
             } else {
                 match table.install(r as u64) {
@@ -209,7 +217,11 @@ fn serve(dir: u64) -> ! {
                         // Give the handle straight back rather than leaking it in the server: this
                         // process holds the only reference to it and would otherwise pin a node for
                         // the rest of the boot.
-                        forward(file_system::request(file_system::CLOSE, r as u64, 0), 0);
+                        forward(
+                            file_system::request(file_system::Operation::CLOSE, r as u64, 0)
+                                .expect("a request the contract packs"),
+                            0,
+                        );
                         error::word(EMFILE)
                     }
                 }
@@ -223,7 +235,7 @@ fn serve(dir: u64) -> ! {
 fn refuse(errno: i32) -> ! {
     send(
         REPORT,
-        file_system_contract::DESCENT_REFUSED,
+        file_system_contract::start_conventions::DESCENT_REFUSED,
         errno as i64 as u64,
         0,
     );
@@ -255,18 +267,24 @@ fn start(name_lo: u64, name_hi: u64, spec: u64) -> ! {
     // refuses if the intersection is smaller, so a wiring that asked for more fails here, loudly.
     //
     // An empty name is the root of the shell's namespace, which has no name to descend into, so the
-    // grant narrows the handle this process already holds (`file_system::NARROW`, §173 (narrowing the root of the shell's namespace)).
+    // grant narrows the handle this process already holds (`file_system::Operation::NARROW`, §173 (narrowing the root of the shell's namespace)).
     let (r0, _) = if name.is_empty() {
         call(
             FS,
-            file_system::request(file_system::NARROW, file_system::ROOT, 0),
+            file_system::request(file_system::Operation::NARROW, file_system::ROOT, 0)
+                .expect("a request the contract packs"),
             grant::specification_rights(spec),
         )
     } else {
         put(name);
         call(
             FS,
-            file_system::request(file_system::OPENDIR, file_system::ROOT, name.len() as u64),
+            file_system::request(
+                file_system::Operation::OPENDIR,
+                file_system::ROOT,
+                name.len() as u64,
+            )
+            .expect("a request the contract packs"),
             grant::specification_rights(spec),
         )
     };
@@ -278,7 +296,7 @@ fn start(name_lo: u64, name_hi: u64, spec: u64) -> ! {
         refuse(errno);
     }
 
-    send(REPORT, file_system_contract::READY, 0, 0);
+    send(REPORT, file_system_contract::start_conventions::READY, 0, 0);
     serve(r0);
 }
 

@@ -115,7 +115,7 @@ pub(super) fn words_grant(
     };
     // **A directory in the mounted tree is named through the mount** (milestone 834 (ioping on nife and Linux)): the
     // progenitor builds the caretaker against the tree `spawn_protocol::in_mounted_tree` says.
-    let mut routed = [0u8; file_system_contract::grant::MAXIMUM_NAME_BYTES];
+    let mut routed = [0u8; file_system_contract::start_conventions::grant::MAXIMUM_NAME_BYTES];
     let dir = match g.side {
         grant_navigation::GrantSide::Own => dir,
         grant_navigation::GrantSide::Mounted => {
@@ -136,7 +136,7 @@ pub(super) fn words_grant(
         caretaker: (
             0,
             0,
-            file_system_contract::grant::specification(0, grant.rights()),
+            file_system_contract::start_conventions::grant::specification(0, grant.rights()),
         ),
         child: (0, 0, 0),
     };
@@ -149,7 +149,7 @@ pub(super) fn words_grant(
 }
 
 /// **Write a grant's directory and, when `with_names`, its names onto a fresh page**, through grant
-/// window `stage`, as `file_system_contract::grant::write_page` lays it out: what the progenitor
+/// window `stage`, as `file_system_contract::start_conventions::grant::write_page` lays it out: what the progenitor
 /// copies into the caretaker. `Err(Some(sentence))` is a page the encoding refuses, which the
 /// planner's own bounds make unexpected, and `Err(None)` the budget. Out of line, so the set it
 /// encodes stays off its callers' frames.
@@ -162,7 +162,8 @@ fn grant_page(
 ) -> Result<Argv, Option<&'static [u8]>> {
     let va = SET_VA + stage as u64 * spawn_protocol::IMAGE_PAGE;
     let page = fresh_page(va).ok_or(None)?;
-    let mut list = [(&b""[..], false); file_system_contract::nameset::MAXIMUM_NAMES];
+    let mut list =
+        [(&b""[..], false); file_system_contract::start_conventions::nameset::MAXIMUM_NAMES];
     let mut n = 0;
     if with_names {
         for (name, is_dir) in g.names.iter() {
@@ -170,12 +171,14 @@ fn grant_page(
             n += 1;
         }
     }
-    let mut set = [0u8; file_system_contract::nameset::MAXIMUM_BYTES];
+    let mut set = [0u8; file_system_contract::start_conventions::nameset::MAXIMUM_BYTES];
     // SAFETY: `va` is one page this shell just mapped read/write, fresh, and nothing else reaches
     // it until the frame is sent; the borrow ends before this function returns.
     let out = unsafe { &mut *(va as *mut [u8; spawn_protocol::IMAGE_PAGE as usize]) };
-    let written = file_system_contract::nameset::encode(&list[..n], &mut set)
-        .and_then(|len| file_system_contract::grant::write_page(dir, true, &set[..len], out));
+    let written = file_system_contract::start_conventions::nameset::encode(&list[..n], &mut set)
+        .and_then(|len| {
+            file_system_contract::start_conventions::grant::write_page(dir, true, &set[..len], out)
+        });
     match written {
         Some(()) => Ok(page),
         None => {
@@ -188,7 +191,7 @@ fn grant_page(
 }
 
 /// **Write `name` alone onto a fresh page**, through grant window 0, as
-/// `file_system_contract::grant::write_page` lays it out: a vouch's name (milestone 1122 (every
+/// `file_system_contract::start_conventions::grant::write_page` lays it out: a vouch's name (milestone 1122 (every
 /// name travels on a page)). Window 0 is free, since no line is being started while a vouch is
 /// asked. `None` when the budget cannot pay for the page or the name is longer than a page
 /// carries, which [`vouched_name`](grant_plan::vouched_name) has already ruled out.
@@ -197,7 +200,7 @@ fn name_page(name: &[u8]) -> Option<Argv> {
     // SAFETY: `SET_VA` is one page this shell just mapped read/write, fresh, and nothing else
     // reaches it until the frame is sent; the borrow ends before this function returns.
     let out = unsafe { &mut *(SET_VA as *mut [u8; spawn_protocol::IMAGE_PAGE as usize]) };
-    match file_system_contract::grant::write_page(name, false, &[], out) {
+    match file_system_contract::start_conventions::grant::write_page(name, false, &[], out) {
         Some(()) => Some(page),
         None => {
             release_argv(page, true);
@@ -645,7 +648,8 @@ fn read_at(dir: u64, handle: u64, offset: u64, out: &mut [u8]) -> Option<()> {
         let want = (out.len() - done).min(PAGE as usize) as u64;
         let n = call(
             dir,
-            file_system::request(file_system::READ, handle, want),
+            file_system::request(file_system::Operation::READ, handle, want)
+                .expect("a request the contract packs"),
             offset + done as u64,
         )
         .0 as i64;
@@ -690,7 +694,7 @@ pub(super) fn open_for_bytes(nav: &mut Nav, path: &[u8]) -> Option<(Tree, u64, u
         }
     };
     let t = w.tree;
-    let opened = nav.name_call_in(t, file_system::OPEN, w.handle, name, 0);
+    let opened = nav.name_call_in(t, file_system::Operation::OPEN, w.handle, name, 0);
     nav.unwind(&w);
     if opened < 0 {
         say(Say::Failed(-opened as i32));
@@ -699,7 +703,8 @@ pub(super) fn open_for_bytes(nav: &mut Nav, path: &[u8]) -> Option<(Tree, u64, u
     let handle = opened as u64;
     let size = call(
         t.slot,
-        file_system::request(file_system::FSTAT, handle, 0),
+        file_system::request(file_system::Operation::FSTAT, handle, 0)
+            .expect("a request the contract packs"),
         0,
     )
     .0 as i64;
@@ -753,7 +758,8 @@ fn send_frames(dir: u64, handle: u64, pages: u64, staging: u64) -> bool {
             let window = unsafe { MappedWindow::new(va, PAGE) };
             let n = call(
                 dir,
-                file_system::request(file_system::READ, handle, PAGE),
+                file_system::request(file_system::Operation::READ, handle, PAGE)
+                    .expect("a request the contract packs"),
                 i * PAGE,
             )
             .0 as i64;
@@ -849,7 +855,7 @@ pub(super) fn refuse(spec: ParsedInvocation, refusal: Error) {
 }
 
 /// One process's three `START` argument words, written by this shell and forwarded by the
-/// progenitor without being read. `file_system_contract::grant`'s layout: two words of name, both
+/// progenitor without being read. `file_system_contract::start_conventions::grant`'s layout: two words of name, both
 /// zero since every name travels on the grant page, and a spec carrying either a rights mask (a
 /// caretaker's) or an option mask (a program's).
 type StartWords = (u64, u64, u64);
@@ -877,7 +883,7 @@ pub(super) struct DirWords {
 /// The operand always rides a set of that one name (milestone 1122), which `fs_nameset_caretaker`
 /// serves and [`spawn_dir_grant`] writes on the grant page, and the program is told
 /// `grant::WHOLE_NAMESPACE`. Nothing between here and the process decodes the words. The namespace
-/// root travels as an empty directory name, which the caretaker narrows with `file_system::NARROW`
+/// root travels as an empty directory name, which the caretaker narrows with `file_system::Operation::NARROW`
 /// (§173 (narrowing the root of the shell's namespace)). Refused with nothing spawned: a second
 /// tree, a directory deeper than one level, and a set of more than one name. See
 /// `nifeos/record:notes/swish-language/running.md`, "The directory grant".
@@ -896,7 +902,7 @@ pub(super) fn dir_grant(g: &GrantDir, flags: u64) -> Result<(DirWords, &[u8]), &
     // deeper path is a *chain* of caretakers (DECISIONS §92 names it as the case supervision was
     // chosen for) and the progenitor builds one. **The root of this shell's namespace has no name
     // to descend into, so its grant is an empty name**, which the caretaker reads as "narrow the
-    // directory you hold" (`file_system::NARROW`, §173).
+    // directory you hold" (`file_system::Operation::NARROW`, §173).
     let dir: &[u8] = match g.directory.depth() {
         0 => b"",
         1 => g.directory.component(0).unwrap_or_default(),
@@ -919,12 +925,16 @@ pub(super) fn dir_grant(g: &GrantDir, flags: u64) -> Result<(DirWords, &[u8]), &
         file_system_contract::directory::rights::REMOVE
     };
     // `fs_nameset_caretaker::_start(name_lo, name_hi, spec)`, the rights alone.
-    let caretaker = (0, 0, file_system_contract::grant::specification(0, rights));
+    let caretaker = (
+        0,
+        0,
+        file_system_contract::start_conventions::grant::specification(0, rights),
+    );
     // `rm::_start(spec, name_lo, name_hi)`, whose spec carries the options where a caretaker's
     // carries rights: both are "what this process was started with".
     let child = (
-        file_system_contract::grant::specification(
-            file_system_contract::grant::WHOLE_NAMESPACE,
+        file_system_contract::start_conventions::grant::specification(
+            file_system_contract::start_conventions::grant::WHOLE_NAMESPACE,
             flags,
         ),
         0,
@@ -1248,7 +1258,7 @@ fn plain_request(
 /// **Drain a byte stream off the result rendezvous and print it**, which is what the shell does when
 /// a program's output slot is the shell's own (`Sink::Report`, the default).
 ///
-/// It drains until `OPERATION_END_OF_STREAM` (milestone 50 (pipes and redirection)). Stopping earlier would
+/// It drains until `Operation::END_OF_STREAM` (milestone 50 (pipes and redirection)). Stopping earlier would
 /// leave a message queued that the next command's single `receive` takes as its answer.
 pub(super) fn drain_text() {
     drain_text_with(&mut || Some(receive(RESULT)));
@@ -1307,13 +1317,13 @@ pub(super) fn drain_text_with(read: &mut dyn FnMut() -> Option<(u64, u64, u64)>)
             return;
         }
         let mut buf = [0u8; byte_sink_contract::MAXIMUM_INLINE_BYTES];
-        match byte_sink_contract::unpack(
+        match byte_sink_contract::Message::decode(
             byte_sink_contract::MessageWords::new(w0, w1, w2),
             &mut buf,
         ) {
-            byte_sink_contract::Message::Bytes(n) => print(&buf[..n]),
-            byte_sink_contract::Message::EndOfStream => return,
-            byte_sink_contract::Message::Malformed => {
+            Ok(byte_sink_contract::Message::Bytes(n)) => print(&buf[..n]),
+            Ok(byte_sink_contract::Message::EndOfStream) => return,
+            Err(_) => {
                 print(b"\n  (that program sent something this shell cannot read as bytes)\n");
                 return;
             }
@@ -1329,7 +1339,7 @@ pub(super) fn drain_text_with(read: &mut dyn FnMut() -> Option<(u64, u64, u64)>)
 ///
 /// It is retyped straight out of [`BUDGET`] rather than out of a per-line region, and that is a
 /// decision rather than a shortcut: a pipeline's region is destroyed to turn a dead reader into
-/// `Gone`, and a stream this shell always drains to `OPERATION_END_OF_STREAM` has no dead reader to signal. One
+/// `Gone`, and a stream this shell always drains to `Operation::END_OF_STREAM` has no dead reader to signal. One
 /// rendezvous for the session costs one page and saves a SPLIT and a DESTROY per `date`.
 pub(super) static DIAG_EP: core::sync::atomic::AtomicU64 =
     core::sync::atomic::AtomicU64::new(u64::MAX);
@@ -1406,7 +1416,7 @@ const SCREEN_REAP_ATTEMPTS: usize = 1024;
 ///
 /// Runs before the output is drained, the only order that cannot deadlock in `date | wc`, so a
 /// declaring program must say everything before it produces anything (notes/pipes.md's BUGS).
-/// `writers` is how many stages hold the rendezvous; each sends exactly one `OPERATION_END_OF_STREAM`, and
+/// `writers` is how many stages hold the rendezvous; each sends exactly one `Operation::END_OF_STREAM`, and
 /// the drain ends at that count. See `nifeos/record:notes/swish-language/running.md`, "The second stream".
 pub(super) fn drain_diagnostics(dest: &mut dyn ByteOut, writers: usize) {
     let Some(ep) = diag_rendezvous() else { return };
@@ -1417,15 +1427,15 @@ pub(super) fn drain_diagnostics(dest: &mut dyn ByteOut, writers: usize) {
         }
         let (w0, w1, w2) = receive(ep);
         let mut buf = [0u8; byte_sink_contract::MAXIMUM_INLINE_BYTES];
-        match byte_sink_contract::unpack(
+        match byte_sink_contract::Message::decode(
             byte_sink_contract::MessageWords::new(w0, w1, w2),
             &mut buf,
         ) {
-            byte_sink_contract::Message::Bytes(n) => dest.push(&buf[..n]),
-            byte_sink_contract::Message::EndOfStream => done += 1,
-            // The progenitor's failure sentinel arrives here too, as an `OPERATION_END_OF_STREAM` it sends on this rendezvous so
+            Ok(byte_sink_contract::Message::Bytes(n)) => dest.push(&buf[..n]),
+            Ok(byte_sink_contract::Message::EndOfStream) => done += 1,
+            // The progenitor's failure sentinel arrives here too, as an `Operation::END_OF_STREAM` it sends on this rendezvous so
             // this drain can end; anything else is a program that cannot spell the contract.
-            byte_sink_contract::Message::Malformed => done += 1,
+            Err(_) => done += 1,
         }
     }
     dest.finish();

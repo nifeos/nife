@@ -27,8 +27,8 @@
 #![allow(missing_docs)]
 #![no_main]
 
+use file_system_contract::block;
 use file_system_contract::block::LOGICAL_BLOCK_BYTES;
-use file_system_contract::{block, request};
 use file_system_fixture::blank;
 use globally_unique_identifier_partition_table::entry::{Entry, NAME_UNITS};
 use globally_unique_identifier_partition_table::guid::types;
@@ -196,7 +196,12 @@ fn partition() -> ! {
 
     // The disk's own size, asked of the disk rather than assumed. A layout that does not fit is a
     // refusal from `PartitionTable::create`, not a truncated table.
-    let size = call(BLK, request(block::GET_SIZE_BYTES), 0).0 as i64;
+    let size = call(
+        BLK,
+        block::request(block::Operation::GET_SIZE_BYTES, 1).expect("one block is in range"),
+        0,
+    )
+    .0 as i64;
     if size <= 0 || !(size as u64).is_multiple_of(LOGICAL_BLOCK_BYTES) {
         send(REPORT, R_DISK_FAILED, 2, size as u64);
         user_mode_runtime::exit()
@@ -267,7 +272,12 @@ fn verify() -> ! {
     let mut partitions = 0u64;
     let mut data_first_lba = 0u64;
 
-    let size = call(BLK, request(block::GET_SIZE_BYTES), 0).0 as i64;
+    let size = call(
+        BLK,
+        block::request(block::Operation::GET_SIZE_BYTES, 1).expect("one block is in range"),
+        0,
+    )
+    .0 as i64;
     if size <= 0 || !(size as u64).is_multiple_of(LOGICAL_BLOCK_BYTES) {
         send(REPORT, 0, 0, 0);
         user_mode_runtime::exit()
@@ -379,7 +389,14 @@ fn write_at(first_logical_block_address: u64, data: &[u8]) -> bool {
         let block = byte_at / TRANSFER;
         let offset = (byte_at % TRANSFER) as usize;
         let n = core::cmp::min(block::BLOCK_BYTES - offset, data.len() - done);
-        if (call(BLK, request(block::READ), block).0 as i64) < 0 {
+        if (call(
+            BLK,
+            block::request(block::Operation::READ, 1).expect("one block is in range"),
+            block,
+        )
+        .0 as i64)
+            < 0
+        {
             return false;
         }
         // SAFETY: BLK_PAGE is a mapped, writable page of exactly one transfer block, and `offset +
@@ -391,7 +408,14 @@ fn write_at(first_logical_block_address: u64, data: &[u8]) -> bool {
                 n,
             );
         }
-        if (call(BLK, request(block::WRITE), block).0 as i64) < 0 {
+        if (call(
+            BLK,
+            block::request(block::Operation::WRITE, 1).expect("one block is in range"),
+            block,
+        )
+        .0 as i64)
+            < 0
+        {
             return false;
         }
         done += n;
@@ -420,7 +444,14 @@ fn read_span(span: Span, into: &mut [u8]) -> bool {
         if at + block::BLOCK_BYTES > into.len() {
             return false;
         }
-        if (call(BLK, request(block::READ), span.first_block + i).0 as i64) < 0 {
+        if (call(
+            BLK,
+            block::request(block::Operation::READ, 1).expect("one block is in range"),
+            span.first_block + i,
+        )
+        .0 as i64)
+            < 0
+        {
             return false;
         }
         // SAFETY: BLK_PAGE is a mapped page of exactly one block, and the destination window was

@@ -3,17 +3,18 @@
  * (milestone 833 (the same storage benchmark on nife and Linux, by porting real fio)), and for
  * the scanf family.
  *
- * Written for the purpose, so it fetches nothing. helpers/build-c-library-contract.sh links it
- * with the C library; system_tests/src/user/c_program_tests.rs runs it on all three ISAs and
- * reads its transcript. Each check prints one line, `ok <name>` or `FAIL <name>: <why>`, and the
- * last line is `contract: <n> failed`. The test fails on any FAIL line and on a missing last line.
+ * Written for the purpose, so it fetches nothing. `cargo xtask test` builds it
+ * (helpers/build-c-library-contract.sh) for the legs it boots, as milestone 869 (the C library's
+ * headers cannot drift, and its contract is tested in nife) asks, and
+ * system_tests/src/user/c_thread_tests.rs runs it on all three ISAs and reads its
+ * transcript. Each check prints one line, `ok <name>` or `FAIL <name>: <why>`, and the last line is
+ * `contract: <n> failed`. The test fails on any FAIL line and on a missing last line.
  *
  * The first include is stdlib.h on purpose: before 2026-10-12 (UTC) that header did not include
  * features.h, and a file that began with it failed to compile.
  *
  * Name: provisional, lane lane/fio-c-library-pieces, 2026-10-12 (UTC), for the file and the
- * program. Milestone 869 (the C library's headers cannot drift, and its contract is tested in nife)
- * is where contract programs like this one are meant to live and run in CI.
+ * program.
  */
 #include <stdlib.h>
 
@@ -205,7 +206,13 @@ static void check_uname(void) {
     }
     check(dot != names.release && end > dot + 1 && *end == 0,
           "uname's release", "is not breaking.additions");
-    check(got == 0 && names.version[0] != 0, "uname's version", "is empty");
+    /* The C library's version alone: a program without the kernel's text names no kernel
+       (nifeos/record:design/roadmap/1121-moho-rename-plan.md, "What `uname` reports"). */
+    const char *v = names.version;
+    size_t name = strlen("c_library ");
+    check(got == 0 && strncmp(v, "c_library ", name) == 0 && v[name] != 0
+              && strspn(v + name, "0123456789.") == strlen(v + name),
+          "uname's version", "is not the C library's version alone");
 }
 
 static void check_refusals(void) {

@@ -78,6 +78,11 @@
 # `all` run's sections are a superset of the hook's, so the marker's claim is true. A fixture lint
 # script (the selftests') never writes one.
 #
+# **HUP, INT and TERM end the run** with 128 plus the signal's number: every process the run started
+# is ended, so the heavy-job slot and the ledger ticket they inherited are free when this exits, and
+# the temporary directory is removed once. BUGS: a process that moved itself under pid 1 before the
+# signal is not a descendant any more and keeps running.
+#
 # This script times each section in whole seconds around its `sh -c`. As a section completes, one
 # line names it and its seconds, so the cost appears where the run's own output already flows:
 #
@@ -124,13 +129,56 @@ if [ "$mode" = --section ]; then
 fi
 root="$(cd "$(dirname "$0")/.." && pwd)"
 dir="$(mktemp -d "${TMPDIR:-/tmp}/lint-sections.XXXXXX")" || exit 1
-lane_pids=""
-cleanup() {
-    # Only the lane subshells this script started, by their own pids.
-    for p in $lane_pids; do kill "$p" 2>/dev/null || :; done
-    rm -rf "$dir"
+# Every process this run started: the descendants of $$, read in one `ps` while the parent links are
+# whole. The `ps` and this pipeline are among them and are gone by the time anything signals them.
+descendants() {
+    ps -A -o pid= -o ppid= | awk -v root=$$ '
+        { parent[$1] = $2 }
+        END {
+            for (p in parent) {
+                q = p
+                for (hops = 0; hops < 100 && (q in parent) && q != root; hops++) q = parent[q]
+                if (q == root && p != root) print p
+            }
+        }'
 }
-trap cleanup EXIT HUP INT TERM
+# A section holds the heavy-job slot and ledger ticket on descriptors it inherited, so ending this
+# shell alone would keep both until the section ended. Each process is stopped before any is ended,
+# until a look finds no new one: a process that forks between the look and its end would leave a
+# child under pid 1. A process that ignores TERM gets KILL.
+on_signal() {
+    trap '' HUP INT TERM
+    started=""
+    looks=0
+    while [ "$looks" -lt 20 ]; do
+        new=""
+        for p in $(descendants); do
+            case " $started " in *" $p "*) continue ;; esac
+            if kill -STOP "$p" 2>/dev/null; then new="$new $p"; fi
+        done
+        [ -n "$new" ] || break
+        started="$started$new"
+        looks=$((looks + 1))
+    done
+    for p in $started; do kill -TERM "$p" 2>/dev/null || :; done
+    for p in $started; do kill -CONT "$p" 2>/dev/null || :; done
+    tries=0
+    while [ "$tries" -lt 20 ]; do
+        left=""
+        for p in $started; do
+            if kill -0 "$p" 2>/dev/null; then left="$left $p"; fi
+        done
+        [ -n "$left" ] || break
+        sleep 0.1
+        tries=$((tries + 1))
+    done
+    for p in $left; do kill -KILL "$p" 2>/dev/null || :; done
+    exit "$1"
+}
+trap 'rm -rf "$dir"' EXIT
+trap 'on_signal 129' HUP
+trap 'on_signal 130' INT
+trap 'on_signal 143' TERM
 awk -v mode=split -v dir="$dir" -f "$root/helpers/lint-no-cargo.awk" "$lint_self" || exit 1
 
 if [ "$mode" = no-cargo ] || [ "$mode" = quick ]; then
@@ -284,7 +332,10 @@ if [ "$jobs" -le 1 ]; then
     # One at a time, in order, each section's output straight to the terminal: exactly what this
     # script did before sections could overlap.
     while IFS="$tab" read -r id lane waits tdir name <&3; do
-        run_section "$id" "$tdir"
+        # Waited for rather than run in the foreground, where a signal's trap would not start until
+        # the section ended.
+        run_section "$id" "$tdir" <&0 &
+        wait "$!"
         account "$id" "$name"
     done 3<"$dir/plan"
 else
@@ -307,7 +358,10 @@ else
             [ -f "$dir/lane.$lane_name" ] || continue
             while read -r dep <&6; do
                 [ "$dep" -lt "$2" ] || break
-                while [ ! -e "$dir/done.$dep" ]; do sleep 0.1; done
+                while [ ! -e "$dir/done.$dep" ]; do
+                    [ -d "$dir" ] || exit 1
+                    sleep 0.1
+                done
             done 6<"$dir/lane.$lane_name"
         done
     }
@@ -333,7 +387,6 @@ else
                 echo >&4
             done 5<"$dir/lane.$lane_name"
         ) &
-        lane_pids="$lane_pids $!"
     done
     (
         while read -r id <&5; do
@@ -347,7 +400,6 @@ else
         done 5<"$dir/lane.-"
         wait
     ) &
-    lane_pids="$lane_pids $!"
 
     # Replay. The section at the head of the plan has its `==>` line printed as soon as it has
     # one, so a run that hangs still names the section it hangs in, as the log readers expect

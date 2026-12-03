@@ -51,7 +51,8 @@ pub(crate) fn share_victim(window: u64) -> ! {
     // in our window, which only we and the server map.
     let (r0, _) = call(
         ep,
-        file_system::request(file_system::OPEN, 0, victim.len() as u64),
+        file_system::request(file_system::Operation::OPEN, 0, victim.len() as u64)
+            .expect("a request the contract packs"),
         0,
     );
     if (r0 as i64) < 0 {
@@ -59,7 +60,12 @@ pub(crate) fn share_victim(window: u64) -> ! {
         exit();
     }
     let handle = r0;
-    let (n, _) = call(ep, file_system::request(file_system::READ, handle, 8), 0);
+    let (n, _) = call(
+        ep,
+        file_system::request(file_system::Operation::READ, handle, 8)
+            .expect("a request the contract packs"),
+        0,
+    );
     if (n as i64) < 0 {
         send(REPORT, fixture::SHARED_UNEXPECTED, (-(n as i64)) as u64, 0);
         exit();

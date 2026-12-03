@@ -50,6 +50,9 @@ pub mod jh7110;
 pub mod pci_host_bridge;
 pub mod plic;
 pub mod riscv64;
+// How much of the screen the token describes keeps what is written to it: a question put to the
+// machine, with no architecture in it, so it sits beside the token it checks.
+pub mod screen_read_back;
 // The third architecture's boot handoff (milestone 161). Not an ISA record like the two beside it:
 // x86 answers "what CPU is this" from CPUID and needs no parser for that, but it has no device
 // tree, so where RAM is and where the ACPI tables are arrive in the boot protocol's own structure.

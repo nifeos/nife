@@ -59,7 +59,7 @@ const SCREEN_BIT: u64 = 1 << 37;
 ///
 /// The one bit here that announces data as well as a capability: two `SEND`s ([`GRANT_WORDS`]),
 /// then, after the argv's frame, one `READ` frame holding the grant page
-/// (`file_system_contract::grant::write_page`): the granted directory's name and the name set,
+/// (`file_system_contract::start_conventions::grant::write_page`): the granted directory's name and the name set,
 /// empty unless [`NAMESET_BIT`] is set. Milestone 1122 (every name travels on a page): the words
 /// carry rights and options alone. The shell's file-service endpoint carries no `GRANT`, so
 /// it cannot delegate what a caretaker needs; it says what the grant is, and the progenitor builds
@@ -101,7 +101,7 @@ const IMAGE_BIT: u64 = 1 << 39;
 /// What follows depends on the verb: an install's or a vouch's frames as [`IMAGE_BIT`]'s, with word
 /// 0 the file's length; for a vouch, then the name as one `READ` frame; for a remove or a revoke,
 /// that name frame alone; for a rollback, nothing. A name's frame is laid out by
-/// `file_system_contract::grant::write_page`, the page a caretaker's own name travels on, so it
+/// `file_system_contract::start_conventions::grant::write_page`, the page a caretaker's own name travels on, so it
 /// carries any name up to `grant::MAXIMUM_NAME_BYTES` (milestone 1122 (every name travels on a
 /// page)). `nifeos/record:notes/grant-expression/spawn-protocol.md` says why.
 ///
@@ -271,7 +271,7 @@ pub fn in_mounted_tree(name: &[u8]) -> Option<&[u8]> {
 /// **The directory grant is a set of names** (milestone 205 (how a foreign program is told what
 /// to do), §170 clauses 2 to 5). Meaningful with [`Wiring::directory_grant`]: the progenitor builds
 /// `fs_nameset_caretaker` rather than `fs_subtree_caretaker` for the grant, and the grant page's
-/// set, `file_system_contract::nameset`'s encoding, is not empty. A page whose set disagrees with
+/// set, `file_system_contract::start_conventions::nameset`'s encoding, is not empty. A page whose set disagrees with
 /// this bit is refused. A program that hears words gets exactly the names its words designated and
 /// no sibling, and `rm` gets its one operand; nothing sends it for `rm *.txt` yet.
 ///
@@ -541,7 +541,7 @@ pub const fn answered_console() -> (u64, u64, u64) {
 /// The approval's three trailer messages: the kind, then the file's digest the records bind to,
 /// thirty-two raw bytes over two messages. The approval's name, the file's own `approval` key,
 /// follows them as one `READ` frame laid out as a removal's name is
-/// (`file_system_contract::grant::write_page`), which the sender writes, since this crate does
+/// (`file_system_contract::start_conventions::grant::write_page`), which the sender writes, since this crate does
 /// not link the contract.
 ///
 /// Name: provisional, minted 2026-10-28 (UTC) by milestone/911-scripted-installs-approval-file.
@@ -757,7 +757,7 @@ pub const IMAGE_PAGE: u64 = 4096;
 /// 2. **the confined program's `START` words**, passed to the program verbatim: for `rm`, the
 ///    options that were typed, its name words zero too.
 ///
-/// Opaque here: they are `file_system_contract::grant`'s layout, which this crate does not link.
+/// Opaque here: they are `file_system_contract::start_conventions::grant`'s layout, which this crate does not link.
 /// Two messages because the two processes start with different words; six do not fit in three.
 pub const GRANT_WORDS: usize = 2;
 

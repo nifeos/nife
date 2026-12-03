@@ -779,6 +779,29 @@ mod tests {
         u32::from_be_bytes(blob[i * 4..i * 4 + 4].try_into().unwrap()) as usize
     }
 
+    /// **A property that ends where the structure block ends is copied.** The tree is truncated all
+    /// the same, since no `END` follows, so the copy shows only as the output it needs: a buffer
+    /// with room for everything before the property is too small.
+    #[test]
+    fn a_property_ending_the_structure_block_is_copied() {
+        let mut s = Vec::new();
+        begin(&mut s, "");
+        let before = s.len();
+        prop(&mut s, 0, &[0, 0, 0, 0x2a]);
+        let source = tree(&[], &s, false, 0);
+        let room = HEADER_LEN + 16 + before;
+        let mut out = vec![0; room];
+        assert_eq!(
+            with_initial_ramdisk(&source, 0, 0, &mut out),
+            Err(Error::OutputTooSmall)
+        );
+        let mut out = vec![0; room + s.len()];
+        assert_eq!(
+            with_initial_ramdisk(&source, 0, 0, &mut out),
+            Err(Error::Truncated)
+        );
+    }
+
     /// How many nodes called `chosen`, at any depth, the structure block holds.
     fn chosen_nodes(blob: &[u8]) -> usize {
         let (st, size) = (field(blob, 2), field(blob, 9));

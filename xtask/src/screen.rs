@@ -14,6 +14,7 @@ use std::process::Command;
 use crate::archive::{
     has_initial_ramdisk_riscv64, initial_ramdisk_path, riscv64_initial_ramdisk_path,
 };
+use crate::disk::{mkdisk, mkredoxfs, redoxfs_server_build};
 use crate::host::{cargo, workspace_root};
 use crate::scanout::screendump;
 use crate::{RISCV64_TARGET, TARGET, profile_dir};
@@ -27,6 +28,25 @@ const WATCH_SECONDS: u64 = 300;
 /// copy is printed after the screen's, by the progenitor before the prompt, and like the watch
 /// above the bound is only ever paid by a failure.
 const SERIAL_GRACE_SECONDS: u64 = 120;
+
+/// [`screen_boot`] on its own: build what `script/test` has built by the time it gets there, then
+/// boot.
+///
+/// The runner refuses to start without the disk images, and a machine with disks whose archive has
+/// no `redoxfs_server` never prints the self-test's verdict on the serial line. Not inside
+/// [`screen_boot`], because the suite reads the images back after it (`images_after_the_run`) and
+/// a fresh image would hide what the guest wrote.
+///
+/// Name: provisional, minted 2026-12-03 (UTC) by lane/screen-boot-prerequisites.
+pub(crate) fn lone_screen_boot_passes(arch: &str) -> bool {
+    let target = match arch {
+        "aarch64" => TARGET,
+        "riscv64" => RISCV64_TARGET,
+        // `screen_boot` refuses any other by name.
+        _ => return screen_boot(arch),
+    };
+    redoxfs_server_build(target) && mkdisk() && mkredoxfs() && screen_boot(arch)
+}
 
 /// Boot one of the two board architectures, `arch`, with a `ramfb` and read the tour back off it.
 ///
