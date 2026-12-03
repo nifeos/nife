@@ -13,11 +13,6 @@
 
 #![no_main]
 
-use moho_abi::grant::{
-    DirectoryGrantDeclaration, FileGrantDeclaration, IndexStoreDeclaration, InputDeclaration,
-    Manifest, MemoryGrantDeclaration, OutputDeclaration, ProgramArgumentDeclaration, ShortOptions,
-    StartupContract, WordGrant,
-};
 use grant_plan::expansion::Expansion;
 use grant_plan::navigation::{DirectoryPath, Path};
 use grant_plan::{
@@ -25,6 +20,11 @@ use grant_plan::{
     plan_against_with_streams,
 };
 use libfuzzer_sys::fuzz_target;
+use moho_abi::grant::{
+    DirectoryGrantDeclaration, FileGrantDeclaration, IndexStoreDeclaration, InputDeclaration,
+    Manifest, MemoryGrantDeclaration, OutputDeclaration, ProgramArgumentDeclaration, ShortOptions,
+    StartupContract, WordGrant,
+};
 
 /// The manifest the selector byte names. Every combination is a manifest a program could declare.
 fn manifest(selector: u8) -> Manifest {

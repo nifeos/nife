@@ -39,12 +39,12 @@ use capability_manifest_note::{
     VERB_RECORD_BYTES, VERBS_VERSION, ZONED_VERSION, asks_service, decode, decode_subtree_grants,
     decode_verbs, encode, zones,
 };
+use libfuzzer_sys::{fuzz_mutator, fuzz_target};
 use moho_abi::grant::{
     DirectoryGrantDeclaration, FileGrantDeclaration, IndexStoreDeclaration, InputDeclaration,
     MAXIMUM_VERB_BYTES, Manifest, ManifestAuthorities, MemoryGrantDeclaration, NO_SHORT_OPTIONS,
     OutputDeclaration, ProgramArgumentDeclaration, StartupContract,
 };
-use libfuzzer_sys::{fuzz_mutator, fuzz_target};
 
 /// The version 1 bytes a zoned descriptor starts from when the input is too short to lend its own:
 /// a manifest that asks for nothing but its output and its exit report.
