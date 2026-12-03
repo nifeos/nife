@@ -275,19 +275,22 @@ by design: #2416's handoff crosses a live swap and #2512's page is read by publi
   pairs; a `const` whose initializer spans lines, or whose type differs, never does (it fires). A
   pair of unrelated constants that swap to each other's spelling at equal values would pass; that is
   a rename by definition.
-- **Rule 2 resolves a link to a file followed by `..` as a directory.** No crate path does today.
 - **Rule 2 does not peel a tag.** A lock entry for our own crate whose `rev` names an annotated tag
   object locks the commit the tag points at, so the two differ and it fires: the objects are not in
   this repository, and the check runs offline. Our pins name commits, not tags.
 - **Rule 2 reads a dependency that changes table as a new entry.** One moved from an in-tree path
   in `[dependencies]` to crates.io in `[dev-dependencies]` is judged by the version test alone. A
-  manifest or cargo configuration renamed whole, with no line changed, is not read, so a relative
-  `path` that now leads outside the tree stays quiet.
+  manifest or cargo configuration renamed whole to another place cargo reads, with no line changed,
+  is not read, so a relative `path` that now leads outside the tree, or a `[patch]` that stops
+  applying there, stays quiet.
+- **Rule 2 reads a manifest at its place in the tree.** Reached through a link to a directory, cargo
+  resolves that manifest's own paths from the link's name, so a `..` in one can lead outside the
+  tree unread. This tree links no directory that holds a manifest.
+- **Rule 2 fires on a manifest it cannot parse that goes away**, a template among them, since it may
+  have held a `[patch]`; and on two manifests sharing one, when either goes.
 - **Rule 2 reads a cargo configuration's source keys only.** A file named by `include` is not
   read once it exists, and `[build] rustc-wrapper`, a target's `runner` or `linker`, and `CARGO_*`
   settings in a workflow stay quiet.
-- **Rule 2 does not judge a manifest that goes away.** Deleted, or renamed to a name cargo does not
-  read, with or without edits, its `[patch]` and `[replace]` tables go with it unasked.
 - **Rule 2's version test against a lock is caret-only.** A requirement with a comma, operator or
   wildcard is never matched against a lockfile (it fires unless an identical manifest entry exists).
 - **system-call-error reads one file.** An error moved into a helper the dispatcher calls (`revoke.rs`,
@@ -937,6 +940,7 @@ def _resolve(directory, where, links, tracked=None):
         return None
     done = [part for part in directory.split('/') if part]
     parts, hops = where.split('/'), 0
+    files = getattr(links, 'files', None) or frozenset()
     while parts:
         part = parts.pop(0)
         if part in ('', '.'):
@@ -956,6 +960,8 @@ def _resolve(directory, where, links, tracked=None):
                 return None
             parts = target.split('/') + parts
             continue
+        if parts and here in files:
+            return None   # a file with more of the path after it: the OS refuses it (ENOTDIR)
         done.append(part)
     resolved = '/'.join(done) or '.'
     if tracked is not None and resolved != '.' and resolved not in tracked:
@@ -971,7 +977,13 @@ def _in_tree(where, manifest_path, links=None):
     if not isinstance(where, str) or manifest_path is None or '\\' in where or posixpath.isabs(where):
         return None
     links = {} if links is None else links   # an empty `Links` still knows what git tracks
-    resolved = _resolve(posixpath.dirname(manifest_path), where, links)
+    directory = posixpath.dirname(manifest_path)
+    # The file system's reading, and cargo's: cargo drops `name/..` from the text before any link
+    # is followed, so `link/../b` is `b` to it. Both must lie in the tree; cargo's is the crate.
+    if _resolve(directory, where, links) is None:
+        return None
+    written = posixpath.normpath(posixpath.join(directory, where))
+    resolved = _resolve('', written, links)
     files = getattr(links, 'files', None)
     if resolved is not None and files is not None and resolved not in files and (
             'Cargo.toml' if resolved == '.' else resolved + '/Cargo.toml') not in files:
@@ -1275,6 +1287,9 @@ class KnownDeps:
         # patch but an in-tree one (`overrides`), so each of those a manifest gains fires.
         self.sources = set()
         self.overrides = set()
+        # Each manifest's own `[patch]` and `[replace]` entries, by path: one renamed whole shows
+        # no line of its text.
+        self.manifest_overrides = {}
         for manifest in manifests:
             path, text = manifest if isinstance(manifest, tuple) else (None, manifest)
             lines = text.split('\n')
@@ -1283,6 +1298,8 @@ class KnownDeps:
             if read:
                 self.sources |= {(name, source) for (_table, name), found in read[0].items()
                                  for source in found if not source.startswith('path ')}
+                if path is not None:
+                    self.manifest_overrides[path] = sorted(read[1])
                 self.overrides |= {(entry, value) for entry, value in read[1].items()
                                    if value.startswith('{"path from the root"')}
         self.locked = {}
@@ -1458,7 +1475,13 @@ def rule_dependency(fd, out, known, links):
                                 out, known, links)
             elif old_kind == 'Cargo.lock':
                 out.append(('dependency', old_path, f'the lock renamed away to {fd["path"]}'))
-            elif old_kind == 'configuration':   # a manifest gone is read as deleted: quiet
+            elif old_kind == 'Cargo.toml':
+                if old_path not in known.manifest_overrides:
+                    # No base tree given, or one whose text does not parse.
+                    out.append(('dependency', old_path, f'renamed away to {fd["path"]}, unread'))
+                for entry in known.manifest_overrides.get(old_path, ()):
+                    out.append(('dependency', old_path, f'{entry} removed'))
+            else:
                 # Renamed whole, so git writes no line of it and what it held cannot be read
                 # here: a source replacement or a patch may go with it.
                 out.append(('dependency', old_path, f'renamed away to {fd["path"]}, a name '
@@ -1526,7 +1549,14 @@ def rule_dependency(fd, out, known, links):
     # chain change, so a person approves it. Reported beside a version finding on the same name,
     # so the question names the source.
     if not any(line.strip() for line in head):
-        return  # a manifest deleted: its dependencies and patches go with it
+        # A manifest gone: its dependencies go with it, and so do its `[patch]` and `[replace]`
+        # entries, which other crates may have built through.
+        gone = manifest_sources('\n'.join(base), fd['path'], known.links)
+        if gone is None:
+            out.append(('dependency', fd['path'], 'a manifest that does not parse removed'))
+        for entry in sorted((gone or ({}, {}))[1]):
+            out.append(('dependency', fd['path'], f'{entry} removed'))
+        return
     for detail in source_changes('\n'.join(head), '\n'.join(base), fd['path'],
                                  fd.get('old_path'), known.sources, known.overrides,
                                  links, known.links):
@@ -3394,15 +3424,6 @@ diff --git a/tools/b/Cargo.toml b/tools/b/Cargo.toml
 +talc = { path = "../../vendor/talc-other" }
 """, 'dependency', KnownDeps(manifests=[('tools/a/Cargo.toml', '[patch.crates-io]\ntalc = { path = "../../vendor/talc" }\n')])),
 
-    ("dependency source: a deleted manifest takes its patch with it quietly", """\
-diff --git a/tools/b/Cargo.toml b/tools/b/Cargo.toml
---- a/tools/b/Cargo.toml
-+++ b/tools/b/Cargo.toml
-@@ -1,2 +0,0 @@
--[patch.crates-io]
--talc = { path = "../../vendor/talc" }
-""", None),
-
     ("dependency source: a cargo configuration that includes another file fires", """\
 diff --git a/.cargo/config.toml b/.cargo/config.toml
 --- a/.cargo/config.toml
@@ -4072,7 +4093,7 @@ diff --git a/t/Cargo.toml b/t/Cargo.toml.tmpl
 similarity index 100%
 rename from t/Cargo.toml
 rename to t/Cargo.toml.tmpl
-""", None),
+""", None, KnownDeps(manifests=[('t/Cargo.toml', '[dependencies]\nfoo = "1"\n')])),
 
     ("dependency source: a file renamed between two names cargo does not read stays quiet", """\
 diff --git a/notes/a.txt b/notes/b.txt
@@ -4080,6 +4101,124 @@ similarity index 100%
 rename from notes/a.txt
 rename to notes/b.txt
 """, None),
+
+    ("dependency source: a manifest deleted that held a patch fires", """\
+diff --git a/Cargo.toml b/Cargo.toml
+deleted file mode 100644
+--- a/Cargo.toml
++++ /dev/null
+@@ -1,2 +0,0 @@
+-[patch.crates-io]
+-foo = { git = "https://example.com/vetted" }
+""", 'dependency'),
+
+    ("dependency source: a manifest deleted that held a replace fires", """\
+diff --git a/Cargo.toml b/Cargo.toml
+deleted file mode 100644
+--- a/Cargo.toml
++++ /dev/null
+@@ -1,2 +0,0 @@
+-[replace]
+-"foo:0.1.0" = { git = "https://example.com/vetted" }
+""", 'dependency'),
+
+    ("dependency source: a manifest deleted with no patch stays quiet", """\
+diff --git a/t/Cargo.toml b/t/Cargo.toml
+deleted file mode 100644
+--- a/t/Cargo.toml
++++ /dev/null
+@@ -1,2 +0,0 @@
+-[dependencies]
+-foo = "1"
+""", None),
+
+    ("dependency source: a manifest that held a patch renamed with edits away fires", """\
+diff --git a/Cargo.toml b/notes.txt
+similarity index 90%
+rename from Cargo.toml
+rename to notes.txt
+--- a/Cargo.toml
++++ b/notes.txt
+@@ -1,2 +1,3 @@
+ [patch.crates-io]
+ foo = { git = "https://example.com/vetted" }
++kept
+""", 'dependency'),
+
+    ("dependency source: a manifest that held a patch renamed whole away fires", """\
+diff --git a/Cargo.toml b/Cargo.toml.bak
+similarity index 100%
+rename from Cargo.toml
+rename to Cargo.toml.bak
+""", 'dependency', KnownDeps(manifests=[('Cargo.toml', '[patch.crates-io]\nfoo = { git = "https://example.com/vetted" }\n')])),
+
+    ("dependency source: a manifest that held a patch copied stays quiet", """\
+diff --git a/Cargo.toml b/Cargo.toml.bak
+similarity index 100%
+copy from Cargo.toml
+copy to Cargo.toml.bak
+""", None, KnownDeps(manifests=[('Cargo.toml', '[patch.crates-io]\nfoo = { git = "https://example.com/vetted" }\n')])),
+
+    ("dependency source: a path through a link to a file and .. fires", """\
+diff --git a/Cargo.toml b/Cargo.toml
+--- a/Cargo.toml
++++ b/Cargo.toml
+@@ -1,1 +1,2 @@
+ [dependencies]
++b = { path = "L/../b" }
+""", 'dependency', KnownDeps(links={'L': 'other/f', 'D': 'other/dir'},
+                     paths=['Cargo.toml', 'L', 'D', 'other/f', 'other/dir/x', 'other/b/Cargo.toml',
+                            'b/Cargo.toml'])),
+
+    ("dependency source: a path through a file and .. fires", """\
+diff --git a/Cargo.toml b/Cargo.toml
+--- a/Cargo.toml
++++ b/Cargo.toml
+@@ -1,1 +1,2 @@
+ [dependencies]
++b = { path = "other/f/../b" }
+""", 'dependency', KnownDeps(links={'L': 'other/f', 'D': 'other/dir'},
+                     paths=['Cargo.toml', 'L', 'D', 'other/f', 'other/dir/x', 'other/b/Cargo.toml',
+                            'b/Cargo.toml'])),
+
+    ("dependency source: a path through a link and .. that cargo reads at an untracked crate fires", """\
+diff --git a/Cargo.toml b/Cargo.toml
+--- a/Cargo.toml
++++ b/Cargo.toml
+@@ -1,1 +1,2 @@
+ [dependencies]
++b = { path = "D/../b" }
+""", 'dependency', KnownDeps(links={'L': 'other/f', 'D': 'other/dir'},
+                     paths=['Cargo.toml', 'L', 'D', 'other/f', 'other/dir/x', 'other/b/Cargo.toml',])),
+
+    ("dependency source: a path through a link and .. in the tree both ways stays quiet", """\
+diff --git a/Cargo.toml b/Cargo.toml
+--- a/Cargo.toml
++++ b/Cargo.toml
+@@ -1,1 +1,2 @@
+ [dependencies]
++b = { path = "D/../b" }
+""", None, KnownDeps(links={'L': 'other/f', 'D': 'other/dir'},
+                     paths=['Cargo.toml', 'L', 'D', 'other/f', 'other/dir/x', 'other/b/Cargo.toml',
+                            'b/Cargo.toml'])),
+
+    ("dependency source: a manifest that does not parse deleted fires", """\
+diff --git a/Cargo.toml b/Cargo.toml
+deleted file mode 100644
+--- a/Cargo.toml
++++ /dev/null
+@@ -1,3 +0,0 @@
+-[patch.crates-io]
+-foo = { git = "https://example.com/vetted",
+-  rev = "abc }
+""", 'dependency'),
+
+    ("dependency source: a manifest renamed whole away with no base tree to read it from fires", """\
+diff --git a/t/Cargo.toml b/t/Cargo.toml.tmpl
+similarity index 100%
+rename from t/Cargo.toml
+rename to t/Cargo.toml.tmpl
+""", 'dependency'),
 
     ("format-crate: a MAGIC constant change in a classified crate fires", """\
 diff --git a/crates/nifefs/src/lib.rs b/crates/nifefs/src/lib.rs
