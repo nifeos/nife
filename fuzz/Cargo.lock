@@ -174,8 +174,8 @@ dependencies = [
 
 [[package]]
 name = "designware_ethernet_quality_of_service"
-version = "0.1.0-pre.2"
-source = "git+https://github.com/partsfoundry/designware_ethernet_quality_of_service?rev=f247148a542d177365c0c31e3a2942b9499b108e#f247148a542d177365c0c31e3a2942b9499b108e"
+version = "0.1.0-pre.3"
+source = "git+https://github.com/partsfoundry/designware_ethernet_quality_of_service?rev=b310b7e83e3d791290d5c259138986c996eb0311#b310b7e83e3d791290d5c259138986c996eb0311"
 dependencies = [
  "memory_address_kinds",
 ]
@@ -393,7 +393,7 @@ dependencies = [
 [[package]]
 name = "jh7110_clock_and_reset"
 version = "0.1.0-pre.1"
-source = "git+https://github.com/partsfoundry/jh7110_clock_and_reset?rev=05ffa70d797d28bfe5a3205031d2500761f9ecd1#05ffa70d797d28bfe5a3205031d2500761f9ecd1"
+source = "git+https://github.com/partsfoundry/jh7110_clock_and_reset?rev=ad84f6f2f7d71256223bd3462cbd7fde8474dd0f#ad84f6f2f7d71256223bd3462cbd7fde8474dd0f"
 
 [[package]]
 name = "jh7110_entropy"
@@ -605,7 +605,7 @@ checksum = "487f2ccd1e17ce8c1bfab3a65c89525af41cfad4c8659021a1e9a2aacd73b89b"
 [[package]]
 name = "pci_configuration_space"
 version = "0.1.0"
-source = "git+https://github.com/partsfoundry/pci_configuration_space?rev=fbfe00d3eefc61e3967d094dfe47c255838fe316#fbfe00d3eefc61e3967d094dfe47c255838fe316"
+source = "git+https://github.com/partsfoundry/pci_configuration_space?rev=4871a75b7af99969cbbe814b90a67ca2f3f46086#4871a75b7af99969cbbe814b90a67ca2f3f46086"
 
 [[package]]
 name = "pin-project-lite"

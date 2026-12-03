@@ -127,3 +127,51 @@ pub(crate) fn foreign_note() -> bool {
     }
     ok
 }
+
+#[cfg(test)]
+mod tests {
+    /// The `source` line of the one `moho_abi` a lock file resolves, or why there is not one.
+    fn moho_abi_source(lock: &str) -> Result<&str, String> {
+        let mut sources = lock
+            .split("[[package]]")
+            .filter(|p| p.lines().any(|l| l == "name = \"moho_abi\""))
+            .map(|p| p.lines().find_map(|l| l.strip_prefix("source = ")));
+        match (sources.next(), sources.next()) {
+            (Some(Some(source)), None) => Ok(source),
+            (Some(None), None) => Err("moho_abi has no source".into()),
+            (None, _) => Err("no moho_abi".into()),
+            (Some(_), Some(_)) => Err("more than one moho_abi".into()),
+        }
+    }
+
+    /// Whether a program's declared version and `uname`'s release come from one `moho_abi`:
+    /// `root` is the lock this crate stamps from, `c_library` the one `uname` is built from.
+    fn same_moho_abi(root: &str, c_library: &str) -> Result<(), String> {
+        let (root, c_library) = (moho_abi_source(root)?, moho_abi_source(c_library)?);
+        if root == c_library {
+            return Ok(());
+        }
+        Err(format!(
+            "Cargo.lock has moho_abi at {root} and c_library/Cargo.lock at {c_library}: move both"
+        ))
+    }
+
+    const ROOT_LOCK: &str = include_str!("../../Cargo.lock");
+    const C_LIBRARY_LOCK: &str = include_str!("../../c_library/Cargo.lock");
+
+    #[test]
+    fn uname_release_comes_from_the_version_a_program_declares() {
+        same_moho_abi(ROOT_LOCK, C_LIBRARY_LOCK).unwrap();
+    }
+
+    #[test]
+    fn a_moho_abi_pin_that_differs_is_refused() {
+        let source = moho_abi_source(ROOT_LOCK).unwrap();
+        let moved = ROOT_LOCK.replace(source, "\"git+https://example.invalid/moho_abi#0\"");
+        let refusal = same_moho_abi(ROOT_LOCK, &moved).unwrap_err();
+        assert!(refusal.contains(source) && refusal.contains("example.invalid"));
+        assert!(same_moho_abi(ROOT_LOCK, "").is_err());
+        let twice = format!("{ROOT_LOCK}{ROOT_LOCK}");
+        assert!(same_moho_abi(ROOT_LOCK, &twice).is_err());
+    }
+}

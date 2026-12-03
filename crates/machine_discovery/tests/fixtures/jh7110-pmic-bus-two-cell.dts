@@ -1,10 +1,10 @@
 /dts-v1/;
 
 /*
- * A **hostile** PMIC bus, not any real board. `<&twocell 1 2>` is a specifier of a provider with
- * two cells, so the eight-byte stride is wrong for the rest of the list. The list is a whole number
- * of strides all the same, so only the provider's `#clock-cells` says so. `pmic_bus` must trust
- * none of it, the real `<&syscrg 143>` included, and fall back to the constant plan.
+ * A **hostile** PMIC bus, not any real board. `<&twocell 1 2>` is a specifier of a JH7110
+ * clock provider that says two cells, which no binding of it has. The list is a whole number of
+ * eight-byte strides all the same, so only the provider's `#clock-cells` says so. `pmic_bus` must
+ * trust none of it, the real `<&syscrg 143>` included, and fall back to the constant plan.
  *
  * Regenerate with:
  *

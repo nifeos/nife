@@ -70,7 +70,7 @@ pub(crate) fn start(
 ) -> Result<Wiring, crate::extensible_host_controller_interface::Absent> {
     let Endpoints { report, attach } = spawn(image)?;
     Ok(Wiring {
-        report: crate::sched::ipc_receive(report),
+        report: bring_up_report(report),
         attach,
     })
 }
@@ -177,6 +177,16 @@ pub(crate) fn spawn(
     super::own_interrupt_line_or_report(intid, interrupt_ep, driver, "usb");
 
     Ok(Endpoints { report, attach })
+}
+
+/// **The driver's bring-up report.** Under `xhci_port_probe`, the probe records the driver sends
+/// before it are printed as they arrive, and a thread prints those after it.
+fn bring_up_report(report: RendezvousId) -> [u64; 5] {
+    #[cfg(feature = "xhci_port_probe")]
+    let w = crate::xhci_port_probe::past_records(report);
+    #[cfg(not(feature = "xhci_port_probe"))]
+    let w = crate::sched::ipc_receive(report);
+    w
 }
 
 /// **Where a keyboard is**: its root port, then the hub port at each tier of its route, as
