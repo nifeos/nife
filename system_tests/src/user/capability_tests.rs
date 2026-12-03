@@ -213,7 +213,11 @@ fn every_way_to_file_a_capability_raises_the_high_water_mark() {
     };
 
     let capability = || Capability::new(Object::Interrupt(0), Rights::READ);
-    let mut table = CapabilityTable::new();
+    // A static: building one at run time takes a frame larger than the guard page in a debug build.
+    static TABLE: test_and_set_lock::SpinLock<CapabilityTable> =
+        test_and_set_lock::SpinLock::new(CapabilityTable::new());
+
+    let mut table = TABLE.lock();
     let mut highest = take_highest_len();
     let mut mark_after = |table: &CapabilityTable| {
         let mark = take_highest_len();
