@@ -118,9 +118,8 @@ own finding rather than letting the silence stand for "nothing to do".
 ## Weekly failures
 
 A crate repository's weekly run is not a pull request gate, so a red one reaches a person only as an
-issue: the shared weekly workflow files one issue labeled `weekly-failure` for each red run and
-closes it when a later run is green. The maintainer reads them as part of the standing queue check,
-in both organizations:
+issue: the shared weekly workflow keeps one issue labeled `weekly-failure` open for each red crate and
+closes it when a later run is green. The maintainer reads them on every queue check, in both organizations:
 
 ```
 gh search issues --owner nifeos --owner partsfoundry --label weekly-failure --state open
