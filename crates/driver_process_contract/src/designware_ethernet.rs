@@ -162,9 +162,10 @@ pub enum ControlRecord {
     Done(Result<bool, BringUpRefusal>),
 }
 
-/// **Why the control process refused the port**, as its record carries it. The driver crate's
-/// `bring_up::Error` is the same set, but its variants are `#[non_exhaustive]`, so only that crate
-/// can build one and the kernel cannot decode a record into it.
+/// **Why the control process refused the port**, as its record carries it: the driver crate's
+/// `bring_up::Error` flattened, and one for an error this contract does not know. The driver's
+/// variants with fields are `#[non_exhaustive]`, so only that crate can build them and the kernel
+/// cannot decode a record into its error.
 ///
 /// Name: provisional (lane pin-designware-ethernet-pre-3, 2026-12-03 UTC).
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -197,7 +198,9 @@ pub enum BringUpRefusal {
     },
     /// The transmit queue did not finish flushing.
     FlushTimeout,
-    /// The coherence probe found device DMA not coherent with the caches.
+    /// The coherence probe found device DMA not coherent with the caches, or was inconclusive and
+    /// the board does not accept that. A verdict this contract does not know makes the record
+    /// unreadable.
     NotCoherent {
         /// The probe's verdict.
         verdict: Verdict,
@@ -986,14 +989,14 @@ mod tests {
         }
     }
 
-    /// The refusal the control process would report for `port`, and the account of the attempt.
-    fn refusal(mut port: RefusedPort) -> (BringUpRefusal, Account) {
-        let mut account = Account::default();
+    /// The refusal the control process would report for `port`.
+    fn refusal(mut port: RefusedPort) -> BringUpRefusal {
         let mut inputs = inputs(Some(station([0x6c, 0xcf, 0x39, 0x00, 0x47, 0x2c])));
         inputs.physical_layer_device_bus_address = 3;
-        let error = bring_up::bring_up_with_motorcomm_yt8531(&mut port, &inputs, &mut account)
-            .expect_err("every port here is refused");
-        (BringUpRefusal::from(error), account)
+        let error =
+            bring_up::bring_up_with_motorcomm_yt8531(&mut port, &inputs, &mut Account::default())
+                .expect_err("every port here is refused");
+        BringUpRefusal::from(error)
     }
 
     /// The refusals with fields, which only the driver can build, come from its own bring-up over
@@ -1011,13 +1014,13 @@ mod tests {
         let mut silent = port();
         silent.version = u32::MAX;
         assert_eq!(
-            refusal(silent).0,
+            refusal(silent),
             BringUpRefusal::Silent { version: u32::MAX }
         );
         let mut busy = port();
         busy.command_busy = true;
         assert_eq!(
-            refusal(busy).0,
+            refusal(busy),
             BringUpRefusal::ManagementDataIoTimeout {
                 physical_layer_device_bus_address: 3,
                 register: 2,
@@ -1026,20 +1029,23 @@ mod tests {
         let mut other = port();
         other.physical_layer_device_id = 0x0102_0304;
         assert_eq!(
-            refusal(other).0,
+            refusal(other),
             BringUpRefusal::UnknownPhysicalLayerDevice { id: 0x0102_0304 }
         );
         let mut straddling = port();
         straddling.region_physical_address = 0xffff_f000;
         assert_eq!(
-            refusal(straddling).0,
+            refusal(straddling),
             BringUpRefusal::RegionOutOfReach {
                 direct_memory_access_physical_address_bits: 32
             }
         );
-        let (not_coherent, account) = refusal(port());
-        let (verdict, _) = account.coherence.expect("the probe ran");
-        assert_eq!(not_coherent, BringUpRefusal::NotCoherent { verdict });
+        assert_eq!(
+            refusal(port()),
+            BringUpRefusal::NotCoherent {
+                verdict: Verdict::TransmittedPayloadStale
+            }
+        );
     }
 
     /// A full report and an empty one survive their words, including every verdict.
