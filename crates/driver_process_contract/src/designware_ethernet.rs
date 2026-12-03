@@ -8,7 +8,7 @@
 
 /// The driver crate itself, so the kernel names the tree's types without depending on it.
 pub use ::designware_ethernet_quality_of_service as device;
-use designware_ethernet_quality_of_service::bring_up::{Account, AddressSource, Error, Inputs};
+use designware_ethernet_quality_of_service::bring_up::{Account, AddressSource, Inputs};
 use designware_ethernet_quality_of_service::cache_coherence::{Observation, Payload, Verdict};
 use designware_ethernet_quality_of_service::link::{Link, LinkSpeed};
 use designware_ethernet_quality_of_service::motorcomm_physical_layer_device::{
@@ -18,7 +18,7 @@ use designware_ethernet_quality_of_service::network_interface_controller::{
     BusConfiguration, StationMacAddress,
 };
 use designware_ethernet_quality_of_service::{
-    management_data_io as mdio, network_interface_controller as controller,
+    bring_up, management_data_io as mdio, network_interface_controller as controller,
 };
 use moho_abi::layout::{PAGE_BYTES, PAIR_PAGES};
 use startup_page_contract::WindowKind;
@@ -132,7 +132,7 @@ pub fn control_inputs(
     let tree_station = match station {
         0 => None,
         s if s & !(TREE_NAMES_STATION | ((1 << 48) - 1)) == 0 && s & TREE_NAMES_STATION != 0 => {
-            Some(StationMacAddress::new(station_from_word(s))?)
+            Some(StationMacAddress::new(station_from_word(s)).ok()?)
         }
         _ => return None,
     };
@@ -160,7 +160,88 @@ pub enum ControlRecord {
         words: [u64; 2],
     },
     /// The outcome: the port is programmed, and started when it has a link; or it was refused.
-    Done(Result<bool, Error>),
+    Done(Result<bool, BringUpRefusal>),
+}
+
+/// **Why the control process refused the port**, as its record carries it: the driver crate's
+/// `bring_up::Error` flattened, and one for an error this contract does not know. The driver's
+/// variants with fields are `#[non_exhaustive]`, so only that crate can build them and the kernel
+/// cannot decode a record into its error.
+///
+/// Name: provisional (lane pin-designware-ethernet-pre-3, 2026-12-03 UTC).
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum BringUpRefusal {
+    /// The controller's version register read as nothing.
+    Silent {
+        /// What the version register read.
+        version: u32,
+    },
+    /// The station address is in neither the tree nor the controller's registers.
+    NoStationMacAddress,
+    /// A management data input/output (MDIO) command did not complete.
+    ManagementDataIoTimeout {
+        /// The physical layer device's MDIO address.
+        physical_layer_device_bus_address: u8,
+        /// The register it named.
+        register: u8,
+    },
+    /// The physical layer device is not the one the board settings are for.
+    UnknownPhysicalLayerDevice {
+        /// What it answered.
+        id: u32,
+    },
+    /// The controller's software reset did not complete.
+    ResetTimeout,
+    /// The DMA region is not somewhere the controller can address.
+    RegionOutOfReach {
+        /// The controller's address width.
+        direct_memory_access_physical_address_bits: u8,
+    },
+    /// The transmit queue did not finish flushing.
+    FlushTimeout,
+    /// The coherence probe found device DMA not coherent with the caches, or was inconclusive and
+    /// the inputs do not accept that. A verdict this contract does not know makes the record
+    /// unreadable.
+    NotCoherent {
+        /// The probe's verdict.
+        verdict: Verdict,
+    },
+    /// A refusal a later driver crate adds, which this contract has no code for.
+    Unrecognized,
+}
+
+impl From<bring_up::Error> for BringUpRefusal {
+    fn from(error: bring_up::Error) -> BringUpRefusal {
+        match error {
+            bring_up::Error::Silent { version, .. } => BringUpRefusal::Silent { version },
+            bring_up::Error::NoStationAddress => BringUpRefusal::NoStationMacAddress,
+            bring_up::Error::ManagementDataIo(mdio::Error::Timeout {
+                physical_layer_device_bus_address,
+                register,
+                ..
+            }) => BringUpRefusal::ManagementDataIoTimeout {
+                physical_layer_device_bus_address,
+                register,
+            },
+            bring_up::Error::UnknownPhysicalLayerDevice { id, .. } => {
+                BringUpRefusal::UnknownPhysicalLayerDevice { id }
+            }
+            bring_up::Error::Controller(controller::Error::ResetTimeout) => {
+                BringUpRefusal::ResetTimeout
+            }
+            bring_up::Error::Controller(controller::Error::RegionOutOfReach {
+                direct_memory_access_physical_address_bits,
+                ..
+            }) => BringUpRefusal::RegionOutOfReach {
+                direct_memory_access_physical_address_bits,
+            },
+            bring_up::Error::Controller(controller::Error::FlushTimeout) => {
+                BringUpRefusal::FlushTimeout
+            }
+            bring_up::Error::NotCoherent { verdict, .. } => BringUpRefusal::NotCoherent { verdict },
+            _ => BringUpRefusal::Unrecognized,
+        }
+    }
 }
 
 /// The tag every record's first word carries in its low half.
@@ -367,57 +448,62 @@ const fn settings_from_word(word: u64) -> Option<Settings> {
     ))
 }
 
+/// [`BringUpRefusal::Unrecognized`]'s code, past every other.
+const UNRECOGNIZED_CODE: u64 = u64::MAX;
+
 /// An outcome's two words: a code, then what it carries.
-fn outcome_code(outcome: Result<bool, Error>) -> (u64, u64) {
+fn outcome_code(outcome: Result<bool, BringUpRefusal>) -> (u64, u64) {
     match outcome {
         Ok(linked) => (0, u64::from(linked)),
-        Err(Error::Silent { version }) => (1, u64::from(version)),
-        Err(Error::NoStationAddress) => (2, 0),
-        Err(Error::ManagementDataIo(mdio::Error::Timeout {
+        Err(BringUpRefusal::Silent { version }) => (1, u64::from(version)),
+        Err(BringUpRefusal::NoStationMacAddress) => (2, 0),
+        Err(BringUpRefusal::ManagementDataIoTimeout {
             physical_layer_device_bus_address,
             register,
-        })) => (
+        }) => (
             3,
             u64::from(physical_layer_device_bus_address) | u64::from(register) << 8,
         ),
-        Err(Error::UnknownPhysicalLayerDevice { id }) => (4, u64::from(id)),
-        Err(Error::Controller(controller::Error::ResetTimeout)) => (5, 0),
-        Err(Error::Controller(controller::Error::RegionOutOfReach {
+        Err(BringUpRefusal::UnknownPhysicalLayerDevice { id }) => (4, u64::from(id)),
+        Err(BringUpRefusal::ResetTimeout) => (5, 0),
+        Err(BringUpRefusal::RegionOutOfReach {
             direct_memory_access_physical_address_bits,
-        })) => (6, u64::from(direct_memory_access_physical_address_bits)),
-        Err(Error::Controller(controller::Error::FlushTimeout)) => (7, 0),
-        Err(Error::NotCoherent(v)) => (8, verdict_code(v)),
-        // As in `verdict_code`: a code `outcome_from_code` refuses.
-        Err(_) => (u64::MAX, 0),
+        }) => (6, u64::from(direct_memory_access_physical_address_bits)),
+        Err(BringUpRefusal::FlushTimeout) => (7, 0),
+        Err(BringUpRefusal::NotCoherent { verdict }) => (8, verdict_code(verdict)),
+        Err(BringUpRefusal::Unrecognized) => (UNRECOGNIZED_CODE, 0),
     }
 }
 
-fn outcome_from_code(code: u64, detail: u64) -> Option<Result<bool, Error>> {
+fn outcome_from_code(code: u64, detail: u64) -> Option<Result<bool, BringUpRefusal>> {
     // The detail word, refused when it has bits past `bits`; a refusal that carries nothing
     // refuses any nonzero detail.
     let narrow = |bits: u32| (detail.checked_shr(bits).unwrap_or(0) == 0).then_some(detail);
     Some(match code {
         0 => Ok(narrow(1)? == 1),
-        1 => Err(Error::Silent {
+        1 => Err(BringUpRefusal::Silent {
             version: narrow(32)? as u32,
         }),
-        2 => narrow(0).map(|_| Err(Error::NoStationAddress))?,
+        2 => narrow(0).map(|_| Err(BringUpRefusal::NoStationMacAddress))?,
         3 => {
             let d = narrow(16)?;
-            Err(Error::ManagementDataIo(mdio::Error::Timeout {
+            Err(BringUpRefusal::ManagementDataIoTimeout {
                 physical_layer_device_bus_address: d as u8,
                 register: (d >> 8) as u8,
-            }))
+            })
         }
-        4 => Err(Error::UnknownPhysicalLayerDevice {
+        4 => Err(BringUpRefusal::UnknownPhysicalLayerDevice {
             id: narrow(32)? as u32,
         }),
-        5 => narrow(0).map(|_| Err(Error::Controller(controller::Error::ResetTimeout)))?,
-        6 => Err(Error::Controller(controller::Error::RegionOutOfReach {
+        5 => narrow(0).map(|_| Err(BringUpRefusal::ResetTimeout))?,
+        6 => Err(BringUpRefusal::RegionOutOfReach {
             direct_memory_access_physical_address_bits: narrow(8)? as u8,
-        })),
-        7 => narrow(0).map(|_| Err(Error::Controller(controller::Error::FlushTimeout)))?,
-        8 => Err(Error::NotCoherent(verdict_from_code(detail)?)),
+        }),
+        7 => narrow(0).map(|_| Err(BringUpRefusal::FlushTimeout))?,
+        8 => Err(BringUpRefusal::NotCoherent {
+            verdict: verdict_from_code(detail)?,
+        }),
+        UNRECOGNIZED_CODE => narrow(0).map(|_| Err(BringUpRefusal::Unrecognized))?,
         _ => return None,
     })
 }
@@ -501,7 +587,7 @@ impl ControlReport {
                 1 => AddressSource::Registers,
                 _ => return None,
             };
-            let station = StationMacAddress::new(station_from_word(w[2]))?;
+            let station = StationMacAddress::new(station_from_word(w[2])).ok()?;
             a.station_mac_address = Some((station, source));
         }
         if w[0] & HAS_COHERENCE != 0 {
@@ -612,6 +698,8 @@ impl Handoff {
 
 #[cfg(test)]
 mod tests {
+
+    use memory_address_kinds::VirtualDeviceAddress;
 
     use super::*;
 
@@ -758,21 +846,24 @@ mod tests {
     #[test]
     fn every_record_round_trips() {
         let refusals = [
-            Error::Silent {
+            BringUpRefusal::Silent {
                 version: 0xffff_ffff,
             },
-            Error::NoStationAddress,
-            Error::ManagementDataIo(mdio::Error::Timeout {
+            BringUpRefusal::NoStationMacAddress,
+            BringUpRefusal::ManagementDataIoTimeout {
                 physical_layer_device_bus_address: 3,
                 register: 0x1e,
-            }),
-            Error::UnknownPhysicalLayerDevice { id: 0x0102_0304 },
-            Error::Controller(controller::Error::ResetTimeout),
-            Error::Controller(controller::Error::RegionOutOfReach {
+            },
+            BringUpRefusal::UnknownPhysicalLayerDevice { id: 0x0102_0304 },
+            BringUpRefusal::ResetTimeout,
+            BringUpRefusal::RegionOutOfReach {
                 direct_memory_access_physical_address_bits: 32,
-            }),
-            Error::Controller(controller::Error::FlushTimeout),
-            Error::NotCoherent(Verdict::DeviceCannotSeeCpuWrites),
+            },
+            BringUpRefusal::FlushTimeout,
+            BringUpRefusal::NotCoherent {
+                verdict: Verdict::DeviceCannotSeeCpuWrites,
+            },
+            BringUpRefusal::Unrecognized,
         ];
         let outcomes = [Ok(true), Ok(false)]
             .into_iter()
@@ -797,11 +888,164 @@ mod tests {
             None,
             "not a record"
         );
-        let [d0, _, _] = ControlRecord::Done(Err(Error::NoStationAddress)).pack();
+        let [d0, _, _] = ControlRecord::Done(Err(BringUpRefusal::NoStationMacAddress)).pack();
         assert_eq!(
             ControlRecord::unpack([d0, 2, 1]),
             None,
             "a detail nothing carries"
+        );
+    }
+
+    /// The driver's refusals this crate can build map to their own, not to the one for a refusal
+    /// it does not know.
+    #[test]
+    fn the_drivers_plain_refusals_keep_their_own_meaning() {
+        for (error, refusal) in [
+            (
+                bring_up::Error::NoStationAddress,
+                BringUpRefusal::NoStationMacAddress,
+            ),
+            (
+                bring_up::Error::Controller(controller::Error::ResetTimeout),
+                BringUpRefusal::ResetTimeout,
+            ),
+            (
+                bring_up::Error::Controller(controller::Error::FlushTimeout),
+                BringUpRefusal::FlushTimeout,
+            ),
+        ] {
+            assert_eq!(BringUpRefusal::from(error), refusal);
+        }
+    }
+
+    /// A port whose registers read as told and whose region holds nothing, enough to make the
+    /// driver refuse at a chosen step.
+    struct RefusedPort {
+        version: u32,
+        command_busy: bool,
+        physical_layer_device_id: u32,
+        region_physical_address: u64,
+        command: u32,
+        microseconds: u64,
+    }
+
+    struct EmptyRegion(u64);
+
+    // SAFETY: no device reaches the region in a host test, and no method touches memory.
+    unsafe impl device::DirectMemoryAccessRegion for EmptyRegion {
+        fn direct_memory_access_bus_address(&self) -> VirtualDeviceAddress {
+            VirtualDeviceAddress::new(self.0)
+        }
+        fn read_u64(&self, _: u64) -> u64 {
+            0
+        }
+        fn write_u64(&mut self, _: u64, _: u64) {}
+        fn read_bytes(&self, _: u64, out: &mut [u8]) {
+            out.fill(0);
+        }
+        fn write_bytes(&mut self, _: u64, _: &[u8]) {}
+    }
+
+    impl device::Tails for EmptyRegion {
+        fn set_receive_tail(&mut self, _: u32) {}
+        fn set_transmit_tail(&mut self, _: u32) {}
+        fn barrier(&mut self) {}
+    }
+
+    impl device::Hardware for RefusedPort {
+        fn read(&mut self, offset: u32) -> u32 {
+            match offset {
+                // The version, then the management data input/output (MDIO) command and data.
+                0x110 => self.version,
+                0x200 => u32::from(self.command_busy),
+                0x204 => match self.command >> 16 & 0x1f {
+                    2 => self.physical_layer_device_id >> 16,
+                    3 => self.physical_layer_device_id & 0xffff,
+                    _ => 0,
+                },
+                _ => 0,
+            }
+        }
+        fn write(&mut self, offset: u32, value: u32) {
+            if offset == 0x200 {
+                self.command = value;
+            }
+        }
+        fn delay_microseconds(&mut self, microseconds: u64) {
+            self.microseconds += microseconds;
+        }
+    }
+
+    impl bring_up::Port for RefusedPort {
+        type Region<'a> = EmptyRegion;
+        type Tails<'a> = EmptyRegion;
+        fn with_region<R>(&mut self, f: impl FnOnce(&mut EmptyRegion, &mut EmptyRegion) -> R) -> R {
+            f(
+                &mut EmptyRegion(self.region_physical_address),
+                &mut EmptyRegion(0),
+            )
+        }
+        fn now_microseconds(&mut self) -> u64 {
+            self.microseconds
+        }
+    }
+
+    /// The refusal the control process would report for `port`.
+    fn refusal(mut port: RefusedPort) -> BringUpRefusal {
+        let mut inputs = inputs(Some(station([0x6c, 0xcf, 0x39, 0x00, 0x47, 0x2c])));
+        inputs.physical_layer_device_bus_address = 3;
+        let error =
+            bring_up::bring_up_with_motorcomm_yt8531(&mut port, &inputs, &mut Account::default())
+                .expect_err("every port here is refused");
+        BringUpRefusal::from(error)
+    }
+
+    /// The refusals with fields, which only the driver can build, come from its own bring-up over
+    /// a port refused at each step, and keep what they carry.
+    #[test]
+    fn the_drivers_refusals_keep_what_they_carry() {
+        let port = || RefusedPort {
+            version: 0x52,
+            command_busy: false,
+            physical_layer_device_id: 0x4f51_e91b,
+            region_physical_address: REGION,
+            command: 0,
+            microseconds: 0,
+        };
+        let mut silent = port();
+        silent.version = u32::MAX;
+        assert_eq!(
+            refusal(silent),
+            BringUpRefusal::Silent { version: u32::MAX }
+        );
+        let mut busy = port();
+        busy.command_busy = true;
+        assert_eq!(
+            refusal(busy),
+            BringUpRefusal::ManagementDataIoTimeout {
+                physical_layer_device_bus_address: 3,
+                register: 2,
+            }
+        );
+        let mut other = port();
+        other.physical_layer_device_id = 0x0102_0304;
+        assert_eq!(
+            refusal(other),
+            BringUpRefusal::UnknownPhysicalLayerDevice { id: 0x0102_0304 }
+        );
+        let mut straddling = port();
+        straddling.region_physical_address = 0xffff_f000;
+        assert_eq!(
+            refusal(straddling),
+            BringUpRefusal::RegionOutOfReach {
+                direct_memory_access_physical_address_bits: 32
+            }
+        );
+        assert_eq!(
+            refusal(port()),
+            BringUpRefusal::NotCoherent {
+                verdict: Verdict::TransmittedPayloadStale
+            }
         );
     }
 
