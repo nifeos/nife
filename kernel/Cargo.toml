@@ -37,7 +37,7 @@ workspace = true
 # into a std program the same way it does the clock page, so no party has its own copy of the layout
 # or the validated domains.
 moho_abi = { version = "0.1.0-pre.1", git = "https://github.com/nifeos/moho_abi", rev = "970fd07d30a49993bafbae8cf5e0df05f32a43aa", features = ["unstable"] }
-address_space_identifier = { version = "0.1.0", path = "../crates/address_space_identifier" }
+address_space_id = { version = "0.1.0", path = "../crates/address_space_id" }
 # The corruption canary's arm/check/disarm serialization (2026-08-15), lifted out of `sched.rs`
 # after its hand-written two-flag protocol raced: the kernel calls the loom-searched gate rather
 # than keeping a copy of it, the third retrofit of work_steal_slot's move. See nifeos/record:notes/interleaving.md.
@@ -568,7 +568,7 @@ jh7110_watchdog = { version = "0.1.0", path = "../crates/jh7110_watchdog" }
 # to the program that writes the bit.
 #
 # Ours, in this workspace; its own single dependency
-# (`globally_unique_identifier_partition_table`) is ours and has no external ones. Not a
+# (`globally_unique_id_partition_table`) is ours and has no external ones. Not a
 # §46 (thin primitives or whole subsystems; we write everything in between) decision, and the alternative was a second spelling of a token with nothing keeping the two in
 # step.
 boot_slot = { version = "0.1.0", path = "../crates/boot_slot" }

@@ -157,10 +157,7 @@ pub fn progenitor_ceilings() -> Ceilings {
     };
     // A space holds a tag and a revocation-registry entry; the scarcer bounds it. ASID 0 is never
     // handed out.
-    let spaces = core::cmp::min(
-        address_space_identifier::ASIDS - 1,
-        crate::revoke::MAXIMUM_SPACES,
-    );
+    let spaces = core::cmp::min(address_space_id::ASIDS - 1, crate::revoke::MAXIMUM_SPACES);
     let object = |kind| Counted::Object(kind);
     Ceilings::UNLIMITED
         .with(
