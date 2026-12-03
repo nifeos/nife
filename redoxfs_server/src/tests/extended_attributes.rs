@@ -1,3 +1,5 @@
+use file_system_contract::file_system;
+
 use super::*;
 
 // --- Extended attributes (milestone 57) ---
@@ -555,6 +557,38 @@ fn every_ceiling_refuses_loudly_and_with_its_own_word() {
             .errno,
         syscall::error::ERANGE,
     );
+}
+
+/// [`crate::ServeEdges`] for a dispatch that never reaches the device. A `SYNC` reaching here would
+/// be a test bug, so it panics.
+struct NoEdges;
+impl crate::ServeEdges for NoEdges {
+    fn sync(&mut self) -> i64 {
+        panic!("an attribute test reached the device");
+    }
+}
+
+/// **An absent attribute leaves the server as `-87`**, FreeBSD's `ENOATTR` negated, on the reply
+/// word of both verbs that can meet one: `GETXATTR` with the engine's error, `REMOVEXATTR` with the
+/// attribute store's. Dispatch puts either on the wire, and only a call through dispatch covers
+/// that step. The value is spelled out because it is the wire's, and a constant shared with the
+/// code under test would move with it.
+#[test]
+fn an_absent_attribute_is_minus_87_on_the_reply_word() {
+    let mut srv = server_with_tree();
+    let h = srv.open_file(&named("motd")).unwrap();
+    let mut window = vec![0u8; file_system::MAXIMUM_TRANSFER_BYTES];
+    let name = b"user.never-set";
+    for operation in [
+        file_system::Operation::GETXATTR,
+        file_system::Operation::REMOVEXATTR,
+    ] {
+        window[..name.len()].copy_from_slice(name);
+        let request = file_system::request(operation, u64::from(h), name.len() as u64)
+            .expect("a request the contract packs");
+        let (r0, _) = srv.handle(0, request, 0, &mut window, &mut NoEdges);
+        assert_eq!(r0, -87, "{operation:?}");
+    }
 }
 
 /// **A shorter blob does not leave the longer one's tail behind.** The store file is written and
