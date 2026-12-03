@@ -524,7 +524,11 @@ def cmd_record(args):
     because the record on main only grows, and a re-run's own measurement wins over the row its
     first attempt left on the branch, because the artifacts are then the re-run's. A file that is
     not main's bytes plus whole new rows is refused with exit 2 and nothing is written
-    (`append_only`)."""
+    (`append_only`).
+
+    # BUGS
+    A row deleted from main while the branch still holds it comes back as an addition, since the
+    carry cannot tell it from a row main never had."""
     try:
         matrix = json.loads(args.matrix)
         pairs = _tsv_slots(args.tsvs, matrix)
@@ -908,7 +912,7 @@ def selftest():
         code, _ = _capture(cmd_record, argparse.Namespace(
             matrix=plan_matrix, tsvs=str(tsvs), date="2026-10-28", run="40640000000",
             csv=str(csv), carry=None, summary=None))
-        assert csv.read_text() == body
+        assert code == 0 and csv.read_text() == body
         # Nothing ran: nothing to record, exit 0.
         empty_tsvs = root / "empty-tsvs"
         empty_tsvs.mkdir()

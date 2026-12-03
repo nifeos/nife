@@ -128,6 +128,7 @@ jobs:
     timeout-minutes: 20
     outputs:
       matrix: ${{ steps.windows.outputs.matrix }}
+      date: ${{ steps.windows.outputs.date }}  # the night's; a re-run of a later job keeps it
     steps:
       # One commit is enough: the listing needs no history (there is no diff) and the state needs
       # no git at all. The checkout is this run's own commit, the tree the slice jobs check out
@@ -216,6 +217,7 @@ jobs:
           if [ -n "$ONLY" ]; then args+=(--only "$ONLY"); fi
           if [ -n "$LIMIT" ]; then args+=(--limit "$LIMIT"); fi
           python3 helpers/mutation_kernel_census.py plan "${args[@]}" >> "$GITHUB_OUTPUT"
+          echo "date=$(date -u +%F)" >> "$GITHUB_OUTPUT"
 
       # The windows and the state material in one artifact: the slice jobs take their job files
       # from it, and the state job takes state-material.json, the pruned state the night's tables
@@ -410,7 +412,7 @@ jobs:
   # unreviewed). The environment's deployment branches are `main` only, so a dispatch from another
   # branch skips this job.
   #
-  # **The job never arms its pull request, and the maintainer's drain owns it.** An agent reads the
+  # **The job never arms its pull request, and a maintainer session owns it.** An agent reads the
   # rows against the named run's `census-tsv-*` artifacts and arms with helpers/arm.sh
   # (notes/skills/maintainer/SKILL.md, "Census pull requests"). Nothing automatic merges a row
   # nobody has read.
@@ -421,8 +423,9 @@ jobs:
   # carries whether or not a pull request is open, since without the App a person opens it later.
   # The push names the commit it read, so a push in between fails the job instead of being
   # overwritten. A failed job leaves the branch as it was and the night's rows only in its
-  # artifacts: re-run the failed job. The checkout is main as it is now, not the commit the run
-  # began from, since a pull request may have merged while the slices ran.
+  # artifacts: re-run the failed job, which GitHub allows for 30 days, and whose rows keep the date
+  # the plan job gave the night. The checkout is main as it is now, not the commit the run began
+  # from, since a pull request may have merged while the slices ran.
   #
   # **An armed pull request is disarmed when its rows change**, before the push and again after it,
   # because they are then rows nobody has read; a push takes a queued one out of the queue.
@@ -439,6 +442,7 @@ jobs:
     permissions:
       contents: write
       pull-requests: write
+      actions: read  # counts this run's tables
     # **The App is optional** (milestone 889 (the tree's gates stop depending on the fleet tooling),
     # provisional), as in mutation.yml and toolchain-bump.yml, which have the full argument. With
     # the App's secrets absent (a fork, or a repository the App is not installed on) the token step
@@ -474,15 +478,41 @@ jobs:
           ref: main
           token: ${{ steps.app-token.outputs.token || github.token }}
 
+      # A night whose slots all skipped or idled uploads no table at all, which is green. Any other
+      # failure to fetch a table fails the job, because the state job may already have counted its
+      # mutants as covered and no later night would run them again.
+      - name: Count the night's tables
+        id: tables
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -e
+          count="$(gh api "repos/$GITHUB_REPOSITORY/actions/runs/$GITHUB_RUN_ID/artifacts?per_page=100" \
+            --jq '[.artifacts[].name | select(startswith("census-tsv-"))] | unique | length')"
+          echo "count=$count" >> "$GITHUB_OUTPUT"
+
       - name: Fetch the night's tables
-        continue-on-error: true  # outcome: exception, a night whose slots all skipped or idled uploads no table at all; nothing to record is a green outcome
+        if: steps.tables.outputs.count != '0'
         uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8
         with:
           pattern: census-tsv-*
           path: tsvs
 
+      - name: Check that every table arrived
+        env:
+          COUNT: ${{ steps.tables.outputs.count }}
+        run: |
+          set -e
+          mkdir -p tsvs
+          found="$(find tsvs -name 'census-*.tsv' | wc -l)"
+          if [ "$found" != "$COUNT" ]; then
+            echo "::error::the run holds $COUNT census table(s) and $found arrived"
+            exit 1
+          fi
+
       - name: Append the night's rows
         env:
+          NIGHT: ${{ needs.plan.outputs.date }}
           GH_TOKEN: ${{ steps.app-token.outputs.token || github.token }}
           # Who the pull request's opening line names: the App, or the fallback above.
           PR_AUTHOR: ${{ steps.app-token.outputs.token && 'nife-smelter[bot]' || 'github-actions[bot]' }}
@@ -501,7 +531,7 @@ jobs:
           fi
           python3 helpers/mutation_kernel_census.py record \
             --matrix '${{ needs.plan.outputs.matrix }}' --tsvs tsvs \
-            --date "$(date -u +%F)" --run "$GITHUB_RUN_ID" \
+            --date "$NIGHT" --run "$GITHUB_RUN_ID" \
             --csv "$csv" --summary "$GITHUB_STEP_SUMMARY" "${carry[@]}"
           if git diff --quiet -- notes/project-metrics && [ -z "$(git ls-files --others --exclude-standard notes/project-metrics)" ]; then
             echo "Nothing to record."
@@ -510,8 +540,8 @@ jobs:
           # The one open pull request from this branch of this repository, not a fork's branch of
           # the same name. Each answer is its own assignment, so a failed query fails the step.
           find_pr() {
-            gh pr list --head "$branch" --base main --state open --json number,isCrossRepository \
-              --jq '[.[]|select(.isCrossRepository|not)]|if length > 1 then error("two open") else .[0].number // "" end'
+            gh api "repos/$GITHUB_REPOSITORY/pulls?state=open&base=main&head=$GITHUB_REPOSITORY_OWNER:$branch" \
+              --jq 'if length > 1 then error("two open") else .[0].number // "" end'
           }
           disarm() {
             armed="$(gh pr view "$1" --json autoMergeRequest --jq '.autoMergeRequest != null')"
@@ -533,7 +563,7 @@ jobs:
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
           git checkout -b "$branch"
           git add "$csv"
-          git commit -m "kernel mutation census: record $(date -u +%F) (run $GITHUB_RUN_ID)
+          git commit -m "kernel mutation census: record $NIGHT (run $GITHUB_RUN_ID)
 
           One row per slice the night's jobs worked, in notes/project-metrics/
           kernel-mutation-census.csv, from the scheduled workflow's own artifacts, which expire
@@ -547,19 +577,19 @@ jobs:
           fi
           body="**Lane:** $branch, opened by a scheduled workflow; $PR_AUTHOR is the author GitHub shows.
 
-          Records the kernel mutation census rows for $(date -u +%F) ([run $GITHUB_RUN_ID]($GITHUB_SERVER_URL/$GITHUB_REPOSITORY/actions/runs/$GITHUB_RUN_ID)): one row per slice the night's jobs worked, in \`kernel-mutation-census.csv\`, after the rows of any earlier night whose pull request had not merged. Append-only; nothing from a past night changes.
+          Records the kernel mutation census rows for $NIGHT ([run $GITHUB_RUN_ID]($GITHUB_SERVER_URL/$GITHUB_REPOSITORY/actions/runs/$GITHUB_RUN_ID)): one row per slice the night's jobs worked, in \`kernel-mutation-census.csv\`, after the rows of any earlier night whose pull request had not merged. Append-only; nothing from a past night changes.
 
-          The maintainer's drain owns this pull request: an agent reads each row against the \`census-tsv-*\` artifacts of the run the row names, then arms it with \`helpers/arm.sh\`, checking that the head is the one it read just before and just after. A later night adds its rows here and disarms it, so read it again."
+          A maintainer session owns this pull request: an agent reads each row against the \`census-tsv-*\` artifacts of the run the row names, then arms it with \`helpers/arm.sh\`, checking that the head is the one it read just before and just after. A later night adds its rows here and disarms it, so read it again."
           # No App token: push only, and leave the pull request to a person (calef's ruling on
           # #2442, 2026-10-20 UTC). `github.token` may not open one, and the repository setting
           # that would let it stays off. The summary carries the compare link, title and body.
           if [ -z "$USING_APP" ]; then
-            helpers/pull-request-by-hand.sh "$branch" "kernel mutation census: record $(date -u +%F)" "$body"
+            helpers/pull-request-by-hand.sh "$branch" "kernel mutation census: record $NIGHT" "$body"
             exit 0
           fi
           if [ -z "$existing" ]; then
             gh pr create --head "$branch" --base main \
-              --title "kernel mutation census: record $(date -u +%F)" --body "$body"
+              --title "kernel mutation census: record $NIGHT" --body "$body"
           else
-            gh pr edit "$existing" --title "kernel mutation census: record $(date -u +%F)" --body "$body"
+            gh pr edit "$existing" --title "kernel mutation census: record $NIGHT" --body "$body"
           fi
