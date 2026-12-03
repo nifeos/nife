@@ -731,7 +731,12 @@ mod tests {
     #[test]
     fn a_byte_past_the_block_is_refused() {
         fn check<R: DirectRole + PartialEq + core::fmt::Debug>(role: R, block: usize) {
-            for at in 16 + block..PAGE {
+            // Each read scans the page up to `at`, so every byte for every role takes more than
+            // three hours under Miri. Miri samples every 509th byte (prime) plus the last; native
+            // runs every byte.
+            let stride = if cfg!(miri) { 509 } else { 1 };
+            let sites = (16 + block..PAGE).step_by(stride).chain([PAGE - 1]);
+            for at in sites {
                 let mut page = written(role);
                 page[at] = 1;
                 assert_eq!(
