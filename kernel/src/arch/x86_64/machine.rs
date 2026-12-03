@@ -105,18 +105,20 @@ pub(crate) fn attach_screen(at: usize) -> Option<(Framebuffer, u32, u32)> {
         crate::console::hold_screen_at_handover();
     }
 
-    // Before the console is armed, not after: this is what makes the mapping survive
-    // `mmu::initialize`, and a console armed against a window nothing will map is a fault inside
-    // `println!`.
-    crate::memory::record_framebuffer(found.base, span);
-
     // SAFETY: the aperture is `span` bytes at `found.base`, which the loader read out of the
     // firmware's own `EFI_GRAPHICS_OUTPUT_PROTOCOL` and checked against the aperture size the
-    // firmware reported. It is mapped now by the boot tables (which cover the low 4 GiB) and after
-    // `mmu::initialize` by the entry the line above just arranged. Nothing else in the kernel
-    // writes there: the display service's framebuffers are virtio-gpu surfaces in RAM, not this.
-    let (cols, rows) = unsafe { crate::console::attach_screen(found, phys_to_virt(found.base))? };
-    Some((found, cols, rows))
+    // firmware reported. It is mapped now by the boot tables (which cover the low 4 GiB) and, for
+    // the returned screen's part of it, after `mmu::initialize` by the entry the line below
+    // arranges. Nothing else in the kernel writes there: the display service's framebuffers are
+    // virtio-gpu surfaces in RAM, not this.
+    let (usable, cols, rows) =
+        unsafe { crate::console::attach_screen(found, phys_to_virt(found.base))? };
+
+    // After the console is armed, because only it knows how much of the screen to map, and in the
+    // same breath: a console armed against a window the fine map leaves out is a fault inside
+    // `println!`.
+    crate::memory::record_framebuffer(found.base, usable.span()? as u64, span);
+    Some((usable, cols, rows))
 }
 
 /// **The screen the boot command line describes, with the bytes it spans, when the boot map

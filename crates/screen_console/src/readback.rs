@@ -1,0 +1,180 @@
+//! **Whether a screen keeps what is written to it, and how much of it to use.** Firmware can
+//! describe a screen whose last pages are not memory anybody can write: on xenon the linear map of
+//! a 3840x2160 screen runs into memory the graphics controller keeps for itself, so writes past
+//! row 2116 are dropped and read back as 0. [`probe`] writes one word to each page, reads them
+//! back, and answers with a [`Verdict`]; [`judge`] is the decision alone, from the samples.
+//!
+//! Name: provisional (lane `screen-readback-clip`), the module and everything public in it.
+//!
+//! # BUGS
+//!
+//! - One word per 4 KiB page: a page that keeps its first word and drops others reads as good.
+//! - A read answered by a cache proves nothing. The kernel probes through its boot map, which is
+//!   uncached on a machine whose firmware typed the screen uncached or write-combining (xenon's is
+//!   uncached); a screen behind a write-back range always passes.
+//! - A screen whose reads do not work at all fails at its first page, so nothing is clipped.
+
+use machine_discovery::framebuffer::Framebuffer;
+
+use crate::ScreenConsole;
+
+/// The distance between samples, and the alignment of every sample but the first.
+const PAGE: u64 = 4096;
+
+/// The bits of a pixel compared: the fourth byte of both pixel orders is unused, so hardware may
+/// not keep it.
+const COLOUR: u32 = 0x00ff_ffff;
+
+/// What a screen's readback says to use of it.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Verdict {
+    /// Every sample read back.
+    Whole,
+    /// Every sample from byte `first_lost` to the end failed and every one before it passed: use
+    /// `screen`, the same screen with only the whole rows that end at or before that byte.
+    TailLost {
+        /// The screen to use.
+        screen: Framebuffer,
+        /// The byte offset of the first failed sample.
+        first_lost: usize,
+    },
+    /// Samples failed in some other shape, so no height is known to be right: use all of it.
+    Unclipped {
+        /// How many samples failed.
+        failed: usize,
+        /// How many samples there were.
+        samples: usize,
+        /// Why no tail was cut off.
+        why: Why,
+    },
+}
+
+/// Why [`Verdict::Unclipped`] clipped nothing.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Why {
+    /// The first page failed, so reads or writes may not work at all.
+    FirstPage,
+    /// A failed page is followed by a good one, so the failures are not a lost tail.
+    Scattered,
+    /// The rows left could not hold one character cell.
+    TooShort,
+}
+
+impl Why {
+    /// The reason as a boot line says it.
+    #[must_use]
+    pub const fn text(self) -> &'static str {
+        match self {
+            Self::FirstPage => "the first page fails",
+            Self::Scattered => "the failures are not one tail",
+            Self::TooShort => "the rows left are too few",
+        }
+    }
+}
+
+impl Verdict {
+    /// The part of `found` to use.
+    #[must_use]
+    pub const fn usable(&self, found: Framebuffer) -> Framebuffer {
+        match self {
+            Self::TailLost { screen, .. } => *screen,
+            Self::Whole | Self::Unclipped { .. } => found,
+        }
+    }
+}
+
+/// The byte offset of sample `index`: the first aligned pixel, then the start of every later page.
+/// `None` past the end of `span`.
+fn offset(base: u64, span: usize, index: usize) -> Option<usize> {
+    let aligned = base.checked_next_multiple_of(4)?;
+    let from_aligned = match index {
+        0 => 0,
+        _ => index as u64 * PAGE - aligned % PAGE,
+    };
+    let at = usize::try_from(aligned - base + from_aligned).ok()?;
+    (at.checked_add(4)? <= span).then_some(at)
+}
+
+/// The word sample `index` holds: unique to the page, so a page that is another page in disguise
+/// is caught, and never all zeros or all ones, which is what absent memory reads as.
+const fn word(index: usize) -> u32 {
+    0x0050_0000 | (index as u32 & 0x000f_ffff)
+}
+
+/// **Decide how much of `found` to use** from its samples in ascending order: each one's byte
+/// offset, and whether it read back.
+#[must_use]
+pub fn judge(found: Framebuffer, samples: impl Iterator<Item = (usize, bool)>) -> Verdict {
+    let mut count = 0;
+    let mut failed = 0;
+    let mut first_lost = None;
+    let mut scattered = false;
+    for (at, good) in samples {
+        count += 1;
+        if good {
+            scattered |= first_lost.is_some();
+        } else {
+            failed += 1;
+            first_lost = first_lost.or(Some((count, at)));
+        }
+    }
+    let Some((nth, first_lost)) = first_lost else {
+        return Verdict::Whole;
+    };
+    let unclipped = |why| Verdict::Unclipped {
+        failed,
+        samples: count,
+        why,
+    };
+    if nth == 1 {
+        return unclipped(Why::FirstPage);
+    }
+    if scattered {
+        return unclipped(Why::Scattered);
+    }
+    let screen = Framebuffer {
+        height: u32::try_from(first_lost / found.stride as usize).unwrap_or(found.height),
+        ..found
+    };
+    if ScreenConsole::new(screen).is_none() {
+        return unclipped(Why::TooShort);
+    }
+    Verdict::TailLost { screen, first_lost }
+}
+
+/// **Write one word to each page of `found`, read them all back, and [`judge`]**. `write` and
+/// `read` take a byte offset of an aligned four-byte word inside the screen's span; `settle` runs
+/// between the two passes and must make the writes reach the screen. What the samples held is lost.
+///
+/// Every write comes before any read, and the writes go from the end to the start, so a tail that
+/// is really the head under a second address holds the head's words and fails.
+#[must_use]
+pub fn probe<S>(
+    found: Framebuffer,
+    screen: &mut S,
+    mut write: impl FnMut(&mut S, usize, u32),
+    settle: impl FnOnce(),
+    mut read: impl FnMut(&mut S, usize) -> u32,
+) -> Verdict {
+    let Some(span) = found.span() else {
+        return Verdict::Whole;
+    };
+    let pages = (0..).map_while(|i| offset(found.base, span, i)).count();
+    for index in (0..pages).rev() {
+        if let Some(at) = offset(found.base, span, index) {
+            write(screen, at, word(index));
+        }
+    }
+    settle();
+    judge(
+        found,
+        (0..pages).filter_map(|index| {
+            let at = offset(found.base, span, index)?;
+            Some((at, read(screen, at) & COLOUR == word(index)))
+        }),
+    )
+}
+
+#[cfg(test)]
+#[path = "readback_tests.rs"]
+mod tests;
