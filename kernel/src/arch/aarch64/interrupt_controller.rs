@@ -373,4 +373,17 @@ mod tests {
         let tree = crate::memory::gic_regions().expect("an aarch64 boot with no GIC in its tree");
         assert_eq!(super::VERSION.load(Ordering::Relaxed), tree.version());
     }
+
+    /// **A line nobody enabled sits at the lowest priority** on a GICv3, shared and private alike,
+    /// so the CPU interface's mask keeps it out. The architecture implements at least sixteen
+    /// levels, so the low four bits may read as zero.
+    #[test_case]
+    fn a_line_nobody_enabled_has_the_lowest_priority() {
+        if !super::is_v3() {
+            return;
+        }
+        for priority in super::gicv3::never_enabled_priorities(crate::cpu::id()) {
+            assert_eq!(priority & 0xf0, 0xf0, "read {priority:#04x}");
+        }
+    }
 }

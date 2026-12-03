@@ -89,7 +89,7 @@ dependencies = [
 name = "domain_name_resolution_contract"
 version = "0.1.0"
 dependencies = [
- "domain_name_system",
+ "domain_name_stub_resolver",
 ]
 
 [[package]]
@@ -97,13 +97,13 @@ name = "domain_name_resolution_fixture"
 version = "0.1.0"
 dependencies = [
  "domain_name_resolution_contract",
- "domain_name_system",
+ "domain_name_stub_resolver",
 ]
 
 [[package]]
-name = "domain_name_system"
-version = "0.1.0-pre.2"
-source = "git+https://github.com/partsfoundry/domain_name_stub_resolver?rev=e6f92511e14eddfca687e2597f84e04a03f07455#e6f92511e14eddfca687e2597f84e04a03f07455"
+name = "domain_name_stub_resolver"
+version = "0.1.0-pre.3"
+source = "git+https://github.com/partsfoundry/domain_name_stub_resolver?rev=795a2f73f21bf59fc211ecf4a1b8e2f5579847ff#795a2f73f21bf59fc211ecf4a1b8e2f5579847ff"
 
 [[package]]
 name = "either"

@@ -155,8 +155,9 @@ impl FilePermissions {
     }
 }
 
-/// A name is a file or a directory. Symlinks are not exposed over this contract at all, so
-/// `is_symlink` is not "we did not look", it is "there is no such thing here".
+/// The contract says only whether a name is a directory. A symbolic link on a volume lists as not
+/// one, so `is_file` is true of it and `is_symlink` false; the server follows no link, so metadata
+/// or an open of that name fails with `ELOOP`.
 #[derive(Clone, Copy, PartialEq, Eq, Hash, Debug)]
 pub struct FileType {
     pub(super) dir: bool,

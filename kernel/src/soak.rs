@@ -615,6 +615,7 @@ fn start_watchdog_clocks(
     let plan = found.clocks_and_resets;
     if !plan
         .plan()
+        .steps()
         .iter()
         .any(|s| matches!(s, Step::EnableClock(_)))
     {
@@ -635,8 +636,8 @@ fn start_watchdog_clocks(
             plan.plan(),
         )
     };
-    let clocks = plan.plan().iter().filter_map(|s| match s {
-        Step::EnableClock(i) => Some(*i),
+    let clocks = plan.plan().steps().iter().filter_map(|s| match s {
+        Step::EnableClock(clock) => Some(clock.index()),
         _ => None,
     });
     for (n, index) in clocks.enumerate().take(report.clocks) {

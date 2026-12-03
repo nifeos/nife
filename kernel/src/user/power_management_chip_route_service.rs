@@ -113,7 +113,7 @@ fn timing(controller: u64, address: u8) -> Option<designware_inter_integrated_ci
         SYSTEM_CLOCK_ADVANCED_EXTENSIBLE_INTERFACE_CONFIGURATION_0,
         SYSTEM_CLOCK_ADVANCED_PERIPHERAL_BUS_FUNCTION, SYSTEM_CLOCK_BUS_ROOT,
         SYSTEM_CLOCK_SYSTEM_TOP_GROUP_ADVANCED_EXTENSIBLE_INTERFACE_ADVANCED_HIGH_PERFORMANCE_BUS,
-        SYSTEM_CONTROLLER_BASE_PHYSICAL_ADDRESS, inter_integrated_circuit_5_clock_frequency,
+        SYSTEM_CONTROLLER_BASE_PHYSICAL_ADDRESS, inter_integrated_circuit_5_clock_hertz,
         one_based_divider,
     };
     let (sys, _bus) = crate::memory::jh7110_pmic_bus()?;
@@ -148,7 +148,7 @@ fn timing(controller: u64, address: u8) -> Option<designware_inter_integrated_ci
         phase_locked_loop_2_post_divider_1_word: word(syscon, 0x30),
         phase_locked_loop_2_pre_divider_word: word(syscon, 0x34),
     };
-    let ic = inter_integrated_circuit_5_clock_frequency(&words);
+    let ic = inter_integrated_circuit_5_clock_hertz(&words);
     let mode = designware_inter_integrated_circuit::standard_mode_100_kilohertz(ic);
     let fbdiv = (words.phase_locked_loop_2_dacpd_dsmpd_and_feedback_divider_word >> 17) & 0xfff;
     println!(

@@ -1671,8 +1671,10 @@ jobs:
         include:
           - shard: 1
             models: rv64 sifive-u54 rva22s64
+          # `rv64+aia` is the control on the AIA machine (script/cpu-matrix): the one boot that
+          # takes PCI interrupts by MSI on riscv64. It joins the shorter shard.
           - shard: 2
-            models: rva23s64 thead-c906
+            models: rva23s64 thead-c906 rv64+aia
     # Up to three QEMU boots plus a std-farm build. Generous because a hung guest must fail loudly
     # rather than sit on the runner's 6-hour default, the same reason the test job has one.
     # 25 minutes is the 20-minute budget plus margin (calef, 2026-10-03

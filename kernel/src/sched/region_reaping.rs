@@ -52,8 +52,8 @@ pub(super) fn region_reap_verdict(state: State, standing: bool) -> RegionReap {
 }
 
 /// End one permanently blocked resident of a region being destroyed: unlink it from whatever queue
-/// holds it, delete every outstanding `Reply` capability that names it, and write it to `Finished`
-/// without waking it.
+/// holds it, delete every outstanding `Reply` capability that names it, drop the capability it had
+/// staged to send, and write it to `Finished` without waking it.
 ///
 /// `tid` must be `Blocked` with its wait recorded in `handshake.wait_on`. Waking it would let a
 /// stale `Reply` forge an answer to its next `CALL`. See nifeos/record:notes/region-reaping.md ("Ending a blocked
@@ -117,6 +117,9 @@ pub(super) fn finish_blocked_resident(sched: &mut IpcTables, tid: ThreadId) {
         t.killed = true;
         t.handshake.state = State::Finished;
         t.handshake.wait_on = None;
+        // A delegation staged for the rendezvous it waited on would otherwise go with its death
+        // message to its supervisor ([`process::report_if_supervised`]).
+        t.outgoing_capability = None;
     }
 }
 
@@ -125,7 +128,11 @@ pub(super) fn finish_blocked_resident(sched: &mut IpcTables, tid: ThreadId) {
 ///
 /// Removes the region's rendezvous, notifications, timers and processes on every pass and ends each
 /// `Blocked` resident in place. `Err`, with the region still pinned, if a resident can still run
-/// (its kill is armed) or stands on its kernel stack; otherwise every resident is removed. See
+/// (its kill is armed) or stands on its kernel stack, or a member of one of its processes elsewhere
+/// does; otherwise every resident is removed. A refused pass removes no thread and keeps each corpse's
+/// report and supervision, but what it did first stays done: those objects are gone and their waiters
+/// aborted, each process is ended and its embryos detached, blocked residents and members are
+/// finished, and kills are armed. See
 /// nifeos/record:notes/region-reaping.md ("The phases of `reap_region_objects`").
 ///
 /// Takes `IPC_TABLES`, so it must run outside any teardown `Drop`.
@@ -171,7 +178,7 @@ pub(super) fn reap_region_objects(base: u64, end: u64) -> Result<(), ()> {
     reap_region_notifications(sched, base, end);
     // An armed timer has no waiter to abort; it just never fires.
     reap_region_timers(sched, base, end);
-    // Processes: ended, embryo members detached, forgotten once empty.
+    // Processes: ended, embryos detached, parked members elsewhere finished.
     process::reap_region(sched, base, end);
 
     // Finish phase: end each resident still `Blocked` and off its core, which an armed kill would
@@ -223,6 +230,9 @@ pub(super) fn reap_region_objects(base: u64, end: u64) -> Result<(), ()> {
     if live || standing {
         return Err(());
     }
+    // The last refusal comes before the first removal, so a refused `REAP` keeps its corpse and the
+    // corpse's unread message.
+    settle_members_outside(sched, base, end)?;
     // Removal phase: every resident is `Embryo`, `Finished` or `Dead`. Rescan, one at a time.
     loop {
         let doomed = sched
@@ -262,6 +272,17 @@ pub(super) fn reap_region_objects(base: u64, end: u64) -> Result<(), ()> {
     process::forget_empty(sched, base, end)
 }
 
+/// Refuse the pass for a member elsewhere that can still run, or, with nothing left to refuse it,
+/// detach the corpses elsewhere. Caller holds `IPC_TABLES`.
+fn settle_members_outside(sched: &mut IpcTables, base: u64, end: u64) -> Result<(), ()> {
+    if let Some(t) = process::member_outside(sched, base, end) {
+        record_refusal(ReclaimRefusal::resident(t));
+        return Err(());
+    }
+    process::detach_corpses_outside(sched, base, end);
+    Ok(())
+}
+
 /// Why [`reclaim_region`] last refused, for test logs: a refusal reaches userspace as one
 /// `NotPermitted` whatever its cause.
 ///
@@ -279,7 +300,8 @@ pub enum ReclaimRefusal {
     NoRegion,
     /// No scheduler yet.
     NoScheduler,
-    /// A thread in the region can still run, or is still standing on its own kernel stack.
+    /// A thread in the region, or a member of a process in it, can still run or is still standing on
+    /// its own kernel stack.
     Resident {
         tid: ThreadId,
         state: State,
