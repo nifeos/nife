@@ -42,9 +42,9 @@ use machine_discovery::acpi::{
 };
 use page_tables::PageFormat;
 use page_tables::x86_64::Vtd;
-use pci_configuration_space::MsiTarget;
 
 use crate::arch::mmu::phys_to_virt;
+use crate::pci::MsiTarget;
 use crate::sync::{InterruptSafeMutualExclusionLock, rank};
 
 // --- Register file (offsets from the DRHD's register base; Intel VT-d spec chapter 10, and

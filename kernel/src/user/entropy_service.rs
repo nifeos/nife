@@ -161,7 +161,7 @@ fn start(image: &'static [u8], bus: Bus) -> Option<Wiring> {
                 Some(d.rid),
                 // No MSI-X vector of its own: the function raises an INTx line it shares with up
                 // to three others.
-                d.msix_vector == pci_configuration_space::VIRTUAL_IO_MSIX_NO_VECTOR,
+                d.msix_vector == crate::pci::VIRTUAL_IO_MSIX_NO_VECTOR,
                 Some(d),
             )
         }

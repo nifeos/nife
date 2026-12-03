@@ -28,11 +28,11 @@
 use core::sync::atomic::{AtomicU64, Ordering};
 
 use ::driver_process_contract::designware_ethernet::{
-    self as contract, ACCOUNT_RECORDS, ALWAYS_ON_SYSTEM_CONTROLLER_VIRTUAL_ADDRESS,
+    self as contract, ACCOUNT_RECORDS, ALWAYS_ON_SYSTEM_CONTROLLER_VIRTUAL_ADDRESS, BringUpRefusal,
     CONTROL_REGISTER_PAGES, CONTROL_REGISTER_VIRTUAL_ADDRESS, ControlRecord, ControlReport,
     DATA_PLANE_VIRTUAL_ADDRESS, DIRECT_MEMORY_ACCESS_REGISTER_PAGE_VIRTUAL_ADDRESS, Handoff,
 };
-use contract::device::bring_up::{self as port_bring_up, Inputs};
+use contract::device::bring_up::Inputs;
 use contract::device::link::Link;
 use contract::device::network_interface_controller::StationMacAddress;
 use contract::device::{layout, registers};
@@ -75,7 +75,7 @@ pub enum Error {
     /// The control process sent a record no control process sends, or sent one out of order.
     ControlReportUnreadable,
     /// The control process refused the port.
-    Port(port_bring_up::Error),
+    Port(BringUpRefusal),
 }
 
 /// **Everything the bring-up saw**, for the bench boot's lines. Filled as far as the bring-up got,
@@ -192,7 +192,7 @@ fn bring_up_port(
     inputs.station_mac_address = match e.port.station_mac_address {
         None => None,
         Some(octets) => {
-            Some(StationMacAddress::new(octets).ok_or(Error::TreeStationAddressUnusable)?)
+            Some(StationMacAddress::new(octets).map_err(|_| Error::TreeStationAddressUnusable)?)
         }
     };
     let control = start_control(e, region, inputs)?;
@@ -307,7 +307,7 @@ fn start_control(
     e: &crate::memory::Jh7110Ethernet,
     region: u64,
     inputs: Inputs,
-) -> Result<(ControlReport, Result<bool, port_bring_up::Error>), Error> {
+) -> Result<(ControlReport, Result<bool, BringUpRefusal>), Error> {
     let [arg0, arg1, arg2] =
         contract::control_spawn_words(region, &inputs).ok_or(Error::SettingsUnrepresentable)?;
     let image =

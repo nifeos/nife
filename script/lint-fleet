@@ -140,8 +140,10 @@ echo "==> the merge queue's admission predicate"
 #     concurrency group cancelled beside its same-second sibling; the self-test's fixtures are the
 #     ordinary supersede that must not be rerun and the attempt-2 run that must not be rerun again.
 "$(dirname "$0")/../helpers/cancelled-duplicate-selftest.sh"
-"$(dirname "$0")/../helpers/dead-groups-selftest.sh"
-"$(dirname "$0")/../helpers/no-runs-since-selftest.sh"
+#     These two run under dash and bash, because the drain's /bin/sh is dash and a Mac's is bash.
+for t in dead-groups no-runs-since; do
+    "$(dirname "$0")/../helpers/under-each-sh.sh" "$(dirname "$0")/../helpers/$t-selftest.sh"
+done
 #     And the needs-maintainer detector (milestone 727 (a queue eviction goes to a maintainer session), provisional): an ejected, conflicting,
 #     stale or unarmed pull request is labelled for a maintainer session and cleared when its cause
 #     goes, fed a recorded GraphQL response and one fixture per case, no `gh`. It also fails if the
