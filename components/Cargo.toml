@@ -681,7 +681,7 @@ driver_process_contract = { version = "0.1.0", path = "../crates/driver_process_
 startup_page_contract = { version = "0.1.0", path = "../crates/startup_page_contract" }
 # radon's SD/MMC driver (milestone 53): designware_mobile_storage.rs is its register window and
 # serve loop over it.
-designware_mobile_storage = { version = "0.1.0-pre.6", git = "https://github.com/partsfoundry/designware_mobile_storage", rev = "af0cb437d7cb7154bae7a4bb3f2b5a339e1ee2f1" }
+designware_mobile_storage = { version = "0.1.0-pre.7", git = "https://github.com/partsfoundry/designware_mobile_storage", rev = "6d49d7b3f573ef7f036de20c60e9a69a75dfe327" }
 # The JH7110 facts `designware_ethernet_control` needs and the driver crate does not hold: the
 # board's bus configuration and the always-on syscon's interface-select field.
 machine_discovery = { version = "0.1.0", path = "../crates/machine_discovery" }
@@ -783,10 +783,10 @@ file_system_fixture = { version = "0.1.0", path = "../crates/file_system_fixture
 # The NVMe queue arithmetic (milestone 53's crate, milestone 261's consumer):
 # non_volatile_memory_express.rs is the volatile shell of ring copies and doorbell writes over it,
 # the crate/program pair this tree already uses for `jh7110_entropy` and `line_editor`.
-non_volatile_memory_express = { version = "0.1.0-pre.6", git = "https://github.com/partsfoundry/non_volatile_memory_express", rev = "db8bca698272e1f64aafa34cfbc928270b484a34" }
+non_volatile_memory_express = { version = "0.1.0-pre.7", git = "https://github.com/partsfoundry/non_volatile_memory_express", rev = "278492ed7b2b43d4bbb44e4f2027ddd5934d5dec" }
 # The `e1000e` NIC's ring logic (milestone 494 (a driver for the network card a PC actually has)):
 # `net_stack`'s e1000e_transport.rs is the volatile shell of tail writes and window copies over it.
-e1000e_ethernet = { version = "0.1.0-pre.6", git = "https://github.com/partsfoundry/e1000e_ethernet", rev = "23f6fe7d83e25d12f9c1174f23b32a81a95130fe" }
+e1000e_ethernet = { version = "0.1.0-pre.7", git = "https://github.com/partsfoundry/e1000e_ethernet", rev = "485b65f0da90c7fbceeb92bd588d83823e4dce12" }
 # radon's Ethernet port's ring logic (milestone 53 (the board's own peripherals: network and storage
 # on real silicon)): `net_stack`'s designware_ethernet_transport.rs is the volatile shell over it.
 designware_ethernet_quality_of_service = { version = "0.1.0-pre.4", git = "https://github.com/partsfoundry/designware_ethernet_quality_of_service", rev = "d45568e396538ec19e9010999312536eb26dcce2" }

@@ -401,8 +401,8 @@ version = "0.1.0"
 
 [[package]]
 name = "designware_mobile_storage"
-version = "0.1.0-pre.6"
-source = "git+https://github.com/partsfoundry/designware_mobile_storage?rev=af0cb437d7cb7154bae7a4bb3f2b5a339e1ee2f1#af0cb437d7cb7154bae7a4bb3f2b5a339e1ee2f1"
+version = "0.1.0-pre.7"
+source = "git+https://github.com/partsfoundry/designware_mobile_storage?rev=6d49d7b3f573ef7f036de20c60e9a69a75dfe327#6d49d7b3f573ef7f036de20c60e9a69a75dfe327"
 
 [[package]]
 name = "device_tree_blob"
@@ -487,8 +487,8 @@ dependencies = [
 
 [[package]]
 name = "e1000e_ethernet"
-version = "0.1.0-pre.6"
-source = "git+https://github.com/partsfoundry/e1000e_ethernet?rev=23f6fe7d83e25d12f9c1174f23b32a81a95130fe#23f6fe7d83e25d12f9c1174f23b32a81a95130fe"
+version = "0.1.0-pre.7"
+source = "git+https://github.com/partsfoundry/e1000e_ethernet?rev=485b65f0da90c7fbceeb92bd588d83823e4dce12#485b65f0da90c7fbceeb92bd588d83823e4dce12"
 dependencies = [
  "memory_address_kinds",
 ]
@@ -1104,8 +1104,8 @@ version = "0.1.0"
 
 [[package]]
 name = "non_volatile_memory_express"
-version = "0.1.0-pre.6"
-source = "git+https://github.com/partsfoundry/non_volatile_memory_express?rev=db8bca698272e1f64aafa34cfbc928270b484a34#db8bca698272e1f64aafa34cfbc928270b484a34"
+version = "0.1.0-pre.7"
+source = "git+https://github.com/partsfoundry/non_volatile_memory_express?rev=278492ed7b2b43d4bbb44e4f2027ddd5934d5dec#278492ed7b2b43d4bbb44e4f2027ddd5934d5dec"
 
 [[package]]
 name = "nu-ansi-term"

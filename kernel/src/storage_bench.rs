@@ -593,10 +593,10 @@ fn print_identity(slot: &Slot, id: &Identity, depth: u32) {
     say!(
         slot,
         "VERID {:#010x} HCON {:#010x} USRID {:#x} (FIFO at {:#x}, {:?} bytes wide, {} words deep, 64-bit DMA {}), CDETECT {:#x}",
-        id.version_identification(),
+        id.version_id(),
         id.hardware_configuration(),
-        id.user_identification(),
-        bench::queue_offset(id.version_identification()),
+        id.user_id(),
+        bench::queue_offset(id.version_id()),
         bench::queue_width_bytes(id.hardware_configuration()),
         depth,
         bench::uses_64_bit_direct_memory_access(id.hardware_configuration()),
@@ -615,7 +615,7 @@ fn print_identity(slot: &Slot, id: &Identity, depth: u32) {
 
 fn print_read(slot: &Slot, r: &ReadOnlyProbeReport) {
     let c = &r.card;
-    let card_id = c.card_identification();
+    let card_id = c.card_id();
     let name = card_id
         .name
         .map(|b| if b.is_ascii_graphic() { b } else { b'.' });
