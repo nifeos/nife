@@ -1092,7 +1092,11 @@ impl Pal for Sys {
         // serves it. The release is the version this library was built with, whose pin must match the
         // one that stamps a program's declared version (xtask/src/foreign_note.rs). The version names no kernel until the kernel's version page exists
         // (nifeos/record:design/journeys/08-a-second-kernel-for-moho/provisional-rulings.md, door 7).
-        let release = format!("{}.{}", moho_abi::VERSION_BREAKING, moho_abi::VERSION_ADDITIONS);
+        let release = format!(
+            "{}.{}",
+            moho_abi::VERSION_BREAKING,
+            moho_abi::VERSION_ADDITIONS
+        );
         utsname.write(utsname {
             sysname: field("Moho"),
             nodename: field(""),
