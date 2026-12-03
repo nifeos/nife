@@ -8,7 +8,7 @@
 //! serves, as this crate's other modules are named.
 
 use ::non_volatile_memory_express::registers::FIRST_DOORBELL_REGISTER;
-use ::non_volatile_memory_express::{ImpossibleHeadError, SubmissionQueue};
+use ::non_volatile_memory_express::{Capabilities, Doorbell, ImpossibleHeadError, SubmissionQueue};
 use startup_page_contract::WindowKind;
 
 // ---------------------------------------------------------------------------------------------
@@ -408,7 +408,7 @@ pub const ESCAPE_MAGIC: u64 = 0xE5CA_9E00_4E56_4D45;
 /// Name: provisional. No ruling covers it.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct Handoff {
-    /// `CAP.DSTRD`, for [`doorbell`](::non_volatile_memory_express::doorbell)'s arithmetic.
+    /// `CAP.DSTRD`, for [`Handoff::doorbell`]'s arithmetic.
     pub dstrd: u32,
     /// Logical blocks per filesystem block, from IDENTIFY. `1..=8` for every namespace
     /// [`parse_identify_namespace`](::non_volatile_memory_express::parse_identify_namespace) admits.
@@ -456,6 +456,17 @@ impl Handoff {
             .filter(|bytes| *bytes >= 512)
     }
 
+    /// **Where queue `queue_id`'s `role` doorbell sits in Base Address Register 0 (BAR0)**, in bytes
+    /// from its start, by [`Capabilities::doorbell`]'s arithmetic at this handoff's stride. The data
+    /// plane is not mapped the page that holds `CAP`, so this rebuilds the one field of it that
+    /// arithmetic reads, the Doorbell Stride (`CAP.DSTRD`, NVMe 1.4 section 3.1.1), from
+    /// [`Handoff::dstrd`].
+    ///
+    /// Name: provisional, minted 2026-12-02 (UTC) by lane/pin-nvme-pre-6.
+    pub fn doorbell(&self, queue_id: u16, role: Doorbell) -> u64 {
+        Capabilities::new(u64::from(self.dstrd) << 32).doorbell(queue_id, role)
+    }
+
     /// [`pack`](Self::pack)'s inverse, refusing a word that cannot describe a controller this
     /// driver could serve rather than carrying the nonsense forward into a doorbell offset.
     /// `None` for a zero ring depth, a zero or out-of-range `blocks_per_transfer` (the shift bounds
@@ -497,10 +508,8 @@ impl Handoff {
 ///
 /// # BUGS
 ///
-/// - It belongs in `non_volatile_memory_express`, whose main branch already has the pieces
-///   (`Completion::is_phase_tag_set` and `CompletionQueue::expects_phase_tag_set`, from
-///   `partsfoundry/non_volatile_memory_express#23`); this pin predates them, so the ownership test here
-///   decodes dword 3 alone through `from_dwords`.
+/// - It belongs in `non_volatile_memory_express`, beside the two pieces its ownership test uses,
+///   `Completion::is_phase_tag_set` and `CompletionQueue::expects_phase_tag_set`.
 ///
 /// Name: provisional, minted 2026-11-12 (UTC) by lane maintainer/riscv64-nvme-ioping-io-error.
 pub fn take_completion(
@@ -510,7 +519,7 @@ pub fn take_completion(
 ) -> Option<::non_volatile_memory_express::Completion> {
     use ::non_volatile_memory_express::Completion;
     let double_word_three = read_double_word(3);
-    if !queue.is_owned(&Completion::from_dwords([0, 0, 0, double_word_three])) {
+    if Completion::is_phase_tag_set(double_word_three) != queue.expects_phase_tag_set() {
         return None;
     }
     acquire();
@@ -580,8 +589,6 @@ mod proofs;
 
 #[cfg(test)]
 mod tests {
-    use ::non_volatile_memory_express::{Doorbell, doorbell};
-
     use super::*;
 
     /// A controller that completes every command but reports the head it had before it: recorded
@@ -796,7 +803,7 @@ mod tests {
         // page: this bound is a real edge, not a round number chosen for comfort.
         let widest = Handoff::unpack([(MAXIMUM_DOORBELL_STRIDE as u64) << 32 | 8 << 16 | 16, 0])
             .expect("MAXIMUM_DOORBELL_STRIDE itself must be servable");
-        assert!(doorbell(1, Doorbell::CompletionHead, widest.dstrd) + 4 <= DOORBELL_PAGE_END);
+        assert!(widest.doorbell(1, Doorbell::CompletionHead) + 4 <= DOORBELL_PAGE_END);
         assert!(Handoff::unpack([8 << 16 | 1, 0]).is_none());
         assert!(Handoff::unpack([9 << 16 | 16, 0]).is_none());
         assert!(
@@ -935,7 +942,19 @@ mod tests {
     #[test]
     fn maximum_doorbell_stride_is_the_widest_whose_doorbells_fit_one_page() {
         let page_end = DOORBELL_PAGE_END;
-        assert!(doorbell(1, Doorbell::CompletionHead, MAXIMUM_DOORBELL_STRIDE) + 4 <= page_end);
-        assert!(doorbell(1, Doorbell::CompletionHead, MAXIMUM_DOORBELL_STRIDE + 1) >= page_end);
+        let at_stride = |dstrd| Handoff {
+            dstrd,
+            blocks_per_transfer: 8,
+            entries: 16,
+            size_bytes: 0,
+        };
+        assert!(
+            at_stride(MAXIMUM_DOORBELL_STRIDE).doorbell(1, Doorbell::CompletionHead) + 4
+                <= page_end
+        );
+        assert!(
+            at_stride(MAXIMUM_DOORBELL_STRIDE + 1).doorbell(1, Doorbell::CompletionHead)
+                >= page_end
+        );
     }
 }
