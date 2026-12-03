@@ -55,8 +55,8 @@ pub(super) fn region_reap_verdict(state: State, standing: bool) -> RegionReap {
 /// holds it, delete every outstanding `Reply` capability that names it, drop the capability it had
 /// staged to send, and write it to `Finished` without waking it.
 ///
-/// `tid` must be `Blocked` with its wait recorded in `handshake.wait_on`. Waking it would let a
-/// stale `Reply` forge an answer to its next `CALL`. See nifeos/record:notes/region-reaping.md ("Ending a blocked
+/// `tid` must be `Blocked` with its wait recorded in `handshake.wait_on`. Waking it would let
+/// it run on in a region being destroyed. See nifeos/record:notes/region-reaping.md ("Ending a blocked
 /// resident") and nifeos/record:notes/blocked-thread-teardown.md.
 ///
 /// The caller holds `IPC_TABLES`.
@@ -163,8 +163,15 @@ pub(super) fn reap_region_objects(base: u64, end: u64) -> Result<(), ()> {
         if let Some(rendezvous) = rendezvous_of(sched, name.to_bits()) {
             rendezvous.drain_waiters(|w| {
                 let tid = hold_token(w);
-                set_ipc_aborted(sched, tid);
-                wake(sched, tid);
+                // A corpse whose unread report goes with the rendezvous waits on nothing now.
+                if let Some(t) = sched.threads.get_mut(tid)
+                    && t.handshake.state == State::Dead
+                {
+                    t.handshake.wait_on = None;
+                } else {
+                    set_ipc_aborted(sched, tid);
+                    wake(sched, tid);
+                }
             });
         }
         sched.rendezvous_table.remove(name);
@@ -181,23 +188,8 @@ pub(super) fn reap_region_objects(base: u64, end: u64) -> Result<(), ()> {
     // Processes: ended, embryos detached, parked members elsewhere finished.
     process::reap_region(sched, base, end);
 
-    // Finish phase: end each resident still `Blocked` and off its core, which an armed kill would
-    // never reach. Each pass writes one to `Finished`, so the rescan terminates.
-    loop {
-        let doomed = sched
-            .threads
-            .iter_mut()
-            .find(|t| {
-                let phys = crate::arch::mmu::virt_to_phys(&raw const **t as u64);
-                base <= phys
-                    && phys < end
-                    && region_reap_verdict(t.handshake.state, t.handshake.on_cpu || t.being_reaped)
-                        == RegionReap::FinishInPlace
-            })
-            .map(|t| t.id);
-        let Some(tid) = doomed else { break };
-        finish_blocked_resident(sched, tid);
-    }
+    // Finish phase, after the drains: a waiter they woke is no longer `Blocked`.
+    finish_blocked_residents(sched, base, end);
 
     // Refuse phase: arm the kill on every resident that can still run, and refuse without arming
     // while one stands on its own kernel stack. `Dead`, `Embryo` and `Finished` are reapable.
@@ -270,6 +262,29 @@ pub(super) fn reap_region_objects(base: u64, end: u64) -> Result<(), ()> {
     }
 
     process::forget_empty(sched, base, end)
+}
+
+/// End each resident still `Blocked` and off its core, which an armed kill would never reach. A
+/// member its process's end marked killed on its way into a block reports that end, as
+/// [`process::reap_corpses`] makes it. Each pass writes one to `Finished` or `Dead`, so the rescan
+/// terminates. Caller holds `IPC_TABLES`.
+fn finish_blocked_residents(sched: &mut IpcTables, base: u64, end: u64) {
+    loop {
+        let doomed = sched
+            .threads
+            .iter_mut()
+            .find(|t| {
+                let phys = crate::arch::mmu::virt_to_phys(&raw const **t as u64);
+                base <= phys
+                    && phys < end
+                    && region_reap_verdict(t.handshake.state, t.handshake.on_cpu || t.being_reaped)
+                        == RegionReap::FinishInPlace
+            })
+            .map(|t| t.id);
+        let Some(tid) = doomed else { break };
+        finish_blocked_resident(sched, tid);
+        process::report_if_ended(sched, tid);
+    }
 }
 
 /// Refuse the pass for a member elsewhere that can still run, or, with nothing left to refuse it,

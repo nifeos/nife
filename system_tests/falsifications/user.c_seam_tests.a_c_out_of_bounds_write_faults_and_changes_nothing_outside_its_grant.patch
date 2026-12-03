@@ -1,5 +1,7 @@
 Falsifies `system_tests::user::c_seam_tests::a_c_out_of_bounds_write_faults_and_changes_nothing_outside_its_grant`.
 
+Architecture: aarch64
+
 This is the worked example milestone 202's block names, and it is here rather than
 under a crate's `falsifications/` because the test is a `#[test_case]` that boots
 under QEMU and not a Kani harness. **The path is provisional and nothing sweeps

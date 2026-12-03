@@ -37,7 +37,10 @@ cleanup() {
     pkill -9 -f "$work/" 2>/dev/null || true
     rm -rf "$work"
 }
-trap cleanup EXIT INT TERM
+trap cleanup EXIT
+trap 'exit 129' HUP
+trap 'exit 130' INT
+trap 'exit 143' TERM
 
 mkdir -p "$work/helpers" "$work/script" "$work/slots"
 cp "$here/heavy-slot.sh" "$here/heavy_ledger.py" "$work/helpers/"

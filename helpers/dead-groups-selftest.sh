@@ -1,7 +1,7 @@
 #!/bin/sh
 #
 # helpers/dead-groups-selftest.sh: the drain's cancel of a dead merge group's runs, against a stub gh.
-# script/lint-fleet runs it. Each case names what it must and must not cancel:
+# script/lint-fleet runs it under dash and bash. Each case names what it must and must not cancel:
 #   100 unfinished, head not in the queue, ref gone                 -> cancelled
 #   101 unfinished, head is a queue entry's headCommit              -> kept
 #   102 unfinished, head not in the queue, ref still exists         -> kept
@@ -18,13 +18,18 @@ set -e
 here="$(CDPATH='' cd -- "$(dirname -- "$0")" && pwd)"
 me="$(basename "$0")"
 tmp="$(mktemp -d)"
-trap 'rm -rf "$tmp"' EXIT HUP INT TERM
+trap 'rm -rf "$tmp"' EXIT
+trap 'exit 129' HUP
+trap 'exit 130' INT
+trap 'exit 143' TERM
 
 mkdir "$tmp/bin"
 cat >"$tmp/bin/gh" <<'STUB'
-#!/bin/sh
+#!/usr/bin/env sh
 # Stub gh. State in $STUB_DIR: queue-1 (heads, first read) queue-2 (later reads), refs, runs-<status>.json, cancelled.
-case "$*" in
+# Trim a copy of the joined arguments: dash trims "${*##x}" as one string, bash trims each argument.
+args="$*"
+case "$args" in
 *graphql*)
 	n=$(cat "$STUB_DIR/reads" 2>/dev/null || echo 0)
 	echo $((n + 1)) >"$STUB_DIR/reads"
@@ -34,10 +39,10 @@ case "$*" in
 *"actions/runs?event=merge_group&status=queued"*) cat "$STUB_DIR/runs-queued.json" ;;
 *"actions/runs?event=merge_group&status=in_progress"*) cat "$STUB_DIR/runs-in_progress.json" ;;
 *compare/main...*)
-	s="${*##*compare/main...}"; s="${s%% *}"
+	s="${args##*compare/main...}"; s="${s%% *}"
 	[ "$s" = sha109 ] && echo behind || echo diverged ;;
 *git/ref/heads/*)
-	b="${*##*git/ref/heads/}"; b="${b%% *}"
+	b="${args##*git/ref/heads/}"; b="${b%% *}"
 	r=$(awk -v b="$b" '$1 == b { print $2 }' "$STUB_DIR/refs")
 	if [ -n "$r" ]; then echo "$r"; exit 0; fi
 	if [ "$b" = "gh-readonly-queue/main/pr-4-flaky" ]; then echo "gh: Bad Gateway (HTTP 502)" >&2; exit 1; fi
@@ -109,7 +114,11 @@ run "" "an unreadable queue still cancelled a run"
 rm "$STUB_DIR/queue-broken"
 
 # A dry run cancels nothing and prints no token.
-DG_DRY=1 MERGE_DRAIN_RERUN_TOKEN=secret-token-value run "" "a dry run cancelled a run"
+# Set and cleared around the call: bash 3.2 as sh keeps `VAR=x function` assignments after it.
+DG_DRY=1 MERGE_DRAIN_RERUN_TOKEN=secret-token-value
+export MERGE_DRAIN_RERUN_TOKEN
+run "" "a dry run cancelled a run"
+unset DG_DRY MERGE_DRAIN_RERUN_TOKEN
 case "$out" in *secret-token-value*) echo "$me: a dry run printed the token" >&2; exit 1 ;; esac
 case "$out" in *"would cancel run 100"*) ;; *) echo "$me: a dry run did not say what it would cancel: $out" >&2; exit 1 ;; esac
 

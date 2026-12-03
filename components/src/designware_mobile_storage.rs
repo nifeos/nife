@@ -30,7 +30,7 @@
 #![no_main]
 
 use designware_mobile_storage::host_controller::{HostController, RegisterWindowAndClock};
-use designware_mobile_storage::sd::{self, Card};
+use designware_mobile_storage::sd::{self, BusWidth, Card};
 use designware_mobile_storage::{command as c, registers};
 use driver_process_contract::designware_mobile_storage::Handoff;
 use file_system_contract::block;
@@ -43,7 +43,7 @@ const REQ: u64 = 0;
 /// The readiness endpoint, sent on once.
 const READY: u64 = 1;
 
-/// Readiness words that are not [`file_system_contract::READY`]: which step failed.
+/// Readiness words that are not [`file_system_contract::start_conventions::READY`]: which step failed.
 const STEP_BAD_HANDOFF: u64 = 1;
 const STEP_CONTROLLER: u64 = 2;
 const STEP_IDENTIFY: u64 = 3;
@@ -122,19 +122,22 @@ fn start(arg0: u64, arg1: u64, arg2: u64) -> ! {
         send(READY, STEP_CONTROLLER, 0, 0);
         exit();
     };
-    let Ok(card) = sd::identify(&mut host, h.bus_width) else {
+    // The slot's data lines from the device tree. `Handoff::unpack` already refused a count other
+    // than 1, 4 or 8, so the fallback to one line is never taken.
+    let bus_width = BusWidth::from_lines(h.bus_width).unwrap_or(BusWidth::One);
+    let Ok(card) = sd::identify(&mut host, bus_width) else {
         send(READY, STEP_IDENTIFY, 0, 0);
         exit();
     };
-    if h.window.first.saturating_add(h.window.sectors) > card.blocks {
-        send(READY, STEP_WINDOW, card.blocks, 0);
+    if h.window.first.saturating_add(h.window.sectors) > card.blocks() {
+        send(READY, STEP_WINDOW, card.blocks(), 0);
         exit();
     }
     // Read the window's first block before saying ready, `non_volatile_memory_express`'s
     // discipline: ready means a client that asks will be answered.
     let first = transfer_blocks(&mut host, &card, &h, 0, 1, false);
     let report = if first >= 0 {
-        file_system_contract::READY
+        file_system_contract::start_conventions::READY
     } else {
         STEP_FIRST_READ
     };
@@ -142,7 +145,7 @@ fn start(arg0: u64, arg1: u64, arg2: u64) -> ! {
         READY,
         report,
         h.window.sectors * sd::BLOCK_BYTES as u64,
-        card.blocks,
+        card.blocks(),
     );
     serve(host, card, h)
 }
@@ -163,7 +166,10 @@ fn transfer_blocks(
     if write && !h.window.writable {
         return file_system_contract::error::word(EROFS);
     }
-    let buf = &mut transfer()[..count * block::BLOCK_BYTES];
+    // The transfer region is whole pages, so whole 512-byte blocks.
+    let buf = transfer()[..count * block::BLOCK_BYTES]
+        .as_chunks_mut::<{ sd::BLOCK_BYTES }>()
+        .0;
     let r = if write {
         sd::write_blocks(host, card, lba, buf)
     } else {
@@ -194,16 +200,16 @@ fn serve(mut host: HostController<Page>, card: Card, h: Handoff) -> ! {
             );
             continue;
         };
-        let r0 = match file_system_contract::operation(w0) {
-            block::READ => transfer_blocks(&mut host, &card, &h, block, count, false),
-            block::WRITE => transfer_blocks(&mut host, &card, &h, block, count, true),
-            block::GET_SIZE_BYTES => (h.window.sectors * sd::BLOCK_BYTES as u64) as i64,
+        let r0 = match block::operation(w0) {
+            block::Operation::READ => transfer_blocks(&mut host, &card, &h, block, count, false),
+            block::Operation::WRITE => transfer_blocks(&mut host, &card, &h, block, count, true),
+            block::Operation::GET_SIZE_BYTES => (h.window.sectors * sd::BLOCK_BYTES as u64) as i64,
             // An SD card's block is 512 bytes (SDHC and SDXC fix it there), the unit it writes.
-            block::GET_LOGICAL_BLOCK_BYTES => sd::BLOCK_BYTES as i64,
-            block::FLUSH => {
+            block::Operation::GET_LOGICAL_BLOCK_BYTES => sd::BLOCK_BYTES as i64,
+            block::Operation::FLUSH => {
                 let status = host.send_command(&c::Command::new(
                     c::SEND_STATUS,
-                    u32::from(card.relative_card_address) << 16,
+                    u32::from(card.relative_card_address()) << 16,
                     c::Response::R1,
                 ));
                 match status {

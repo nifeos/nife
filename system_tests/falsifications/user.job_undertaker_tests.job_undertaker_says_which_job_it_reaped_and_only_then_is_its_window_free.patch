@@ -1,5 +1,7 @@
 Falsifies `system_tests::user::job_undertaker_tests::job_undertaker_says_which_job_it_reaped_and_only_then_is_its_window_free`.
 
+Architecture: aarch64
+
 The defect: `job_undertaker` forgets the label the kernel handed it beside the death and
 announces every reap as label 0, "unlabeled". It still collects first and still sends on its
 badged copy of the spawn endpoint, so the message arrives, with the right badge and the right

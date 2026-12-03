@@ -4,14 +4,15 @@
 //! service and rebuilds it after a fault. Fork 5's shape, as the file service's: the spawner holds
 //! every one of them, and the progenitor keeps only the clock page, which it hands on `READ` alone.
 //!
-//! **A rebuilt service starts over from the RTC.** `ClockPage::initialize` leaves a stamped page
+//! **A rebuilt service starts over from the RTC.** `ClockWriter::initialize` leaves a stamped page
 //! as it is, so readers never see the page go back to `UNKNOWN`; but the new instance reads the
 //! RTC and publishes that reading, so a time a proposal set since boot is replaced by the RTC's.
 //!
 //! Name: provisional, minted 2026-11-29 (UTC) by lane/811-progenitor-clock.
 
-use clock_contract::real_time_clock;
-use driver_process_contract::clock::{PAGE_VIRTUAL_ADDRESS, REGISTERS_VIRTUAL_ADDRESS};
+use driver_process_contract::clock::{
+    PAGE_VIRTUAL_ADDRESS, REGISTERS_VIRTUAL_ADDRESS, real_time_clock,
+};
 use process_builder::supervision_tree::Program as Supervised;
 use supervision_contract::tree_plan::{Grant, Map, SUPERVISED_MAXIMUM};
 

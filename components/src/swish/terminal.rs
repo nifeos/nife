@@ -28,12 +28,16 @@ pub(super) const OUT_WINDOW: MappedWindow =
 pub(super) const LINE_WINDOW: MappedWindow =
     unsafe { MappedWindow::new(LINE_VA, user_mode_runtime::mapped_window::PAGE_BYTES) };
 
-/// Print through the terminal: write the text into the shared page, CALL `OPERATION_WRITE`. The reply
+/// Print through the terminal: write the text into the shared page, CALL `Operation::WRITE`. The reply
 /// means the bytes are on the wire and the page is ours again.
 pub(super) fn print(s: &[u8]) {
     let n = s.len().min(4096);
     stage(s, n);
-    call(TERM, proto::req(proto::OPERATION_WRITE, n as u64), 0);
+    call(
+        TERM,
+        proto::request(proto::Operation::WRITE, n).expect("a count the operation takes"),
+        0,
+    );
 }
 
 /// Copy `n` bytes into the outgoing shared page.

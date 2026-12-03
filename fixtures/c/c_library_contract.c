@@ -1,18 +1,20 @@
 /*
  * c_library_contract.c -- what nife's C library promises for the pieces fio 3.40 needed
- * (milestone 833 (the same storage benchmark on nife and Linux, by porting real fio)).
+ * (milestone 833 (the same storage benchmark on nife and Linux, by porting real fio)), and for
+ * the scanf family.
  *
- * Written for the purpose, so it fetches nothing. helpers/build-c-library-contract.sh links it
- * with the C library; system_tests/src/user/c_program_tests.rs runs it on all three ISAs and
- * reads its transcript. Each check prints one line, `ok <name>` or `FAIL <name>: <why>`, and the
- * last line is `contract: <n> failed`. The test fails on any FAIL line and on a missing last line.
+ * Written for the purpose, so it fetches nothing. `cargo xtask test` builds it
+ * (helpers/build-c-library-contract.sh) for the legs it boots, as milestone 869 (the C library's
+ * headers cannot drift, and its contract is tested in nife) asks, and
+ * system_tests/src/user/c_thread_tests.rs runs it on all three ISAs and reads its
+ * transcript. Each check prints one line, `ok <name>` or `FAIL <name>: <why>`, and the last line is
+ * `contract: <n> failed`. The test fails on any FAIL line and on a missing last line.
  *
  * The first include is stdlib.h on purpose: before 2026-10-12 (UTC) that header did not include
  * features.h, and a file that began with it failed to compile.
  *
  * Name: provisional, lane lane/fio-c-library-pieces, 2026-10-12 (UTC), for the file and the
- * program. Milestone 869 (the C library's headers cannot drift, and its contract is tested in nife)
- * is where contract programs like this one are meant to live and run in CI.
+ * program.
  */
 #include <stdlib.h>
 
@@ -20,6 +22,7 @@
 #include <errno.h>
 #include <fcntl.h>
 #include <libgen.h>
+#include <limits.h>
 #include <netdb.h>
 #include <pthread.h>
 #include <signal.h>
@@ -31,6 +34,7 @@
 #include <sys/resource.h>
 #include <sys/select.h>
 #include <sys/shm.h>
+#include <sys/utsname.h>
 #include <syslog.h>
 #include <time.h>
 #include <unistd.h>
@@ -190,6 +194,27 @@ static void check_sync_write(void) {
     check(POSIX_MADV_DONTNEED == 4, "POSIX_MADV_DONTNEED", "is not Linux's 4");
 }
 
+/* The release is the Moho interface version, its breaking part and its additions part. */
+static void check_uname(void) {
+    struct utsname names;
+    int got = uname(&names);
+    check(got == 0 && strcmp(names.sysname, "Moho") == 0, "uname's system name", "is not Moho");
+    char *dot = names.release, *end = names.release;
+    if (got == 0) {
+        strtoul(names.release, &dot, 10);
+        if (*dot == '.') strtoul(dot + 1, &end, 10);
+    }
+    check(dot != names.release && end > dot + 1 && *end == 0,
+          "uname's release", "is not breaking.additions");
+    /* The C library's version alone: a program without the kernel's text names no kernel
+       (nifeos/record:design/roadmap/1121-moho-rename-plan.md, "What `uname` reports"). */
+    const char *v = names.version;
+    size_t name = strlen("c_library ");
+    check(got == 0 && strncmp(v, "c_library ", name) == 0 && v[name] != 0
+              && strspn(v + name, "0123456789.") == strlen(v + name),
+          "uname's version", "is not the C library's version alone");
+}
+
 static void check_refusals(void) {
     check(dlopen("engine.so", RTLD_LAZY) == NULL && dlerror() != NULL && dlerror() == NULL,
           "dlopen refuses, dlerror says why once", "it did not");
@@ -207,11 +232,194 @@ static void check_refusals(void) {
     check(1, "syslog with LOG_PERROR", "");
 }
 
+/* The line of a group's first failed expectation, 0 when none has failed. */
+static int scan_bad;
+
+#define SCAN(cond) \
+    do { \
+        if (!(cond) && scan_bad == 0) scan_bad = __LINE__; \
+    } while (0)
+
+static void scan_group(const char *name) {
+    char why[40];
+    snprintf(why, sizeof why, "the expectation on line %d", scan_bad);
+    check(scan_bad == 0, name, why);
+    scan_bad = 0;
+}
+
+/*
+ * What a scan does where its input ends (ISO C, the fscanf function). A conversion that ends at the
+ * end of the input succeeds, and the next one that needs a character is an input failure, which
+ * answers EOF only when no conversion has completed. Input that is there but wrong is a matching
+ * failure, which answers the count and leaves the first wrong character unread.
+ */
+static void check_scanf(void) {
+    unsigned u, v;
+    int d, e, n;
+    char c, s[16], w[16];
+
+    c = '?';
+    SCAN(sscanf("2.0", "%u.%u%c", &u, &v, &c) == 2 && u == 2 && v == 0 && c == '?');
+    SCAN(sscanf("2.0x", "%u.%u%c", &u, &v, &c) == 3 && c == 'x');
+    SCAN(sscanf("12", "%d%d", &d, &e) == 1 && d == 12);
+    SCAN(sscanf("12", "%u%s", &u, s) == 1 && u == 12);
+    SCAN(sscanf("1f", "%x%[f]", &u, s) == 1 && u == 0x1f);
+    SCAN(sscanf("17", "%o%1d", &u, &d) == 1 && u == 017);
+    SCAN(sscanf("12", "%d2", &d) == 1 && d == 12);
+    SCAN(sscanf("12", "%d %d", &d, &e) == 1 && sscanf("12 ", "%d %c", &d, &c) == 1);
+    /* The character that ends a number is the next conversion's. */
+    SCAN(sscanf("78", "%o%d", &u, &d) == 2 && u == 7 && d == 8);
+    SCAN(sscanf("1g", "%x%c", &u, &c) == 2 && u == 1 && c == 'g');
+    scan_group("sscanf: a number at the end of input");
+
+    d = e = -1;
+    SCAN(sscanf("", "%d", &d) == EOF && sscanf("  ", "%d", &d) == EOF);
+    SCAN(sscanf("", "%c", &c) == EOF && sscanf("", "%s", s) == EOF && sscanf(" ", "%s", s) == EOF);
+    SCAN(sscanf("", "%[a]", s) == EOF && sscanf("", "a") == EOF && sscanf("", "%%") == EOF);
+    SCAN(sscanf("", " ") == 0 && sscanf("", "") == 0 && sscanf("x", "%d", &d) == 0);
+    SCAN(sscanf("7", "%*d%d", &d) == 0 && sscanf("a", "a%d", &d) == EOF);
+    SCAN(sscanf("5%", "%d%%%d", &d, &e) == 1 && d == 5 && e == -1);
+    scan_group("sscanf: EOF only before the first conversion");
+
+    /* %n counts what was consumed, needs no input, and runs at the end of input. */
+    n = -1;
+    SCAN(sscanf("12", "%d%n", &d, &n) == 1 && n == 2);
+    SCAN(sscanf("12 x", "%d%n", &d, &n) == 1 && n == 2);
+    SCAN(sscanf("12  ", "%d %n", &d, &n) == 1 && n == 4);
+    SCAN(sscanf("ab", "%s%n", s, &n) == 1 && n == 2);
+    SCAN(sscanf("ab", "%c%n", &c, &n) == 1 && n == 1);
+    SCAN(sscanf("abc", "%[ab]%n", s, &n) == 1 && n == 2);
+    SCAN(sscanf("a", "%c%n", &c, &n) == 1 && n == 1);
+    SCAN(sscanf("", "%n", &n) == 0 && n == 0);
+    signed char narrow[2] = {-1, -1};
+    long long wide = -1;
+    SCAN(sscanf("ab", "%s%hhn%lln", s, &narrow[0], &wide) == 1 && narrow[0] == 2
+         && narrow[1] == -1 && wide == 2);
+    SCAN(sscanf("ab", "%[ab", s) <= 0);
+    scan_group("sscanf: %n counts what was consumed");
+
+    /* %c, %s and %[ where the input ends. */
+    SCAN(sscanf("ab", "%c%c%c", &s[0], &s[1], &s[2]) == 2 && s[0] == 'a' && s[1] == 'b');
+    SCAN(sscanf("ab", "%s%c", s, &c) == 1 && strcmp(s, "ab") == 0);
+    SCAN(sscanf("ab", "%[a-z]%c", s, &c) == 1 && strcmp(s, "ab") == 0);
+    SCAN(sscanf("1", "%[a-z]%d", s, &d) == 0 && sscanf("1a", "%*[a-z]%d", &d) == 0);
+    SCAN(sscanf("\xc3\xa0", "%s", s) == 1 && strcmp(s, "\xc3\xa0") == 0);
+    SCAN(sscanf("1\n\t2", "%d\n%d%c", &d, &e, &c) == 2 && d == 1 && e == 2);
+    SCAN(sscanf("ab", "%3c", s) == 0);
+    scan_group("sscanf: %c, %s and %[ at the end of input");
+
+    /* A width stops a conversion without taking the character after it. */
+    SCAN(sscanf("1234", "%2d%d%c", &d, &e, &c) == 2 && d == 12 && e == 34);
+    SCAN(sscanf("12", "%2d%c", &d, &c) == 1 && d == 12);
+    SCAN(sscanf("12", "%5d%c", &d, &c) == 1 && d == 12);
+    SCAN(sscanf("abcd", "%2s%c%n", s, &c, &n) == 2 && strcmp(s, "ab") == 0 && c == 'c' && n == 3);
+    SCAN(sscanf("12abcd", "%d%2s%c", &d, s, &c) == 3 && strcmp(s, "ab") == 0 && c == 'c');
+    SCAN(sscanf("abcd", "%2c%2c%c", s, w, &c) == 2 && memcmp(s, "ab", 2) == 0
+         && memcmp(w, "cd", 2) == 0);
+    SCAN(sscanf("abab", "%3[ab]%[ab]%c", s, w, &c) == 2 && strcmp(s, "aba") == 0
+         && strcmp(w, "b") == 0);
+    SCAN(sscanf("-12", "%2d%d", &d, &e) == 2 && d == -1 && e == 2);
+    scan_group("sscanf: widths");
+
+    /* A sign alone is a prefix of a number and not one, so it is a matching failure. */
+    SCAN(sscanf("-12", "%d", &d) == 1 && d == -12 && sscanf("+7", "%i", &d) == 1 && d == 7);
+    SCAN(sscanf("-1", "%u", &u) == 1 && u == UINT_MAX);
+    SCAN(sscanf("-2147483648", "%d", &d) == 1 && d == INT_MIN);
+    SCAN(sscanf("-", "%d", &d) == 0 && sscanf("+", "%u", &u) == 0 && sscanf("-", "%x", &u) == 0);
+    SCAN(sscanf("3-", "%d%d", &d, &e) == 1 && sscanf("3 -x", "%d%d", &d, &e) == 1);
+    SCAN(sscanf("-5", "%1d", &d) == 0 && sscanf("--5", "%d", &d) == 0);
+    scan_group("sscanf: signs");
+
+    /* So is "0x" with no digit after it: ISO C takes the longest prefix of a number as the input
+     * item, and fails when that prefix is not a number. */
+    SCAN(sscanf("0x1f", "%x", &u) == 1 && u == 0x1f && sscanf("-0X1f", "%i", &d) == 1
+         && d == -0x1f);
+    SCAN(sscanf("0x", "%x", &u) == 0 && sscanf("0x", "%i", &d) == 0 && sscanf("0xg", "%x", &u) == 0);
+    SCAN(sscanf("0x1", "%2x", &u) == 0 && sscanf("0x1", "%1x%c", &u, &c) == 2 && u == 0 && c == 'x');
+    SCAN(sscanf("0", "%x%c", &u, &c) == 1 && u == 0 && sscanf("0", "%i%c", &d, &c) == 1 && d == 0);
+    SCAN(sscanf("017", "%i", &d) == 1 && d == 017 && sscanf("09", "%i%c", &d, &c) == 2 && d == 0
+         && c == '9');
+    SCAN(sscanf("0x1", "%d%c", &d, &c) == 2 && d == 0 && c == 'x');
+    SCAN(sscanf("00x1", "%x%c", &u, &c) == 2 && u == 0 && c == 'x');
+    scan_group("sscanf: 0x at the end of input");
+
+    float f, g;
+    SCAN(sscanf("2.5", "%f%c", &f, &c) == 1 && f == 2.5f);
+    SCAN(sscanf("-.5 7", "%f%f%f", &f, &g, &f) == 2 && g == 7.0f);
+    SCAN(sscanf(".", "%f", &f) == 0 && sscanf("3 .", "%d%f", &d, &f) == 1);
+    scan_group("sscanf: %f at the end of input");
+}
+
+/* A scan of a stream leaves it at the first character it did not consume, on a pipe as on a file,
+ * and leaves the end-of-file indicator set only where it read the end. */
+static void check_fscanf(void) {
+    const char *path = "fscanf-contract";
+    int d = 0;
+    char c = 0, s[8] = {0};
+    FILE *file = fopen(path, "w");
+    if (file != NULL) {
+        fputs("12abcd:34", file);
+        fclose(file);
+    }
+    file = fopen(path, "r");
+    if (file == NULL) {
+        SCAN(0);
+    } else {
+        SCAN(fscanf(file, "%d", &d) == 1 && d == 12 && ftell(file) == 2);
+        SCAN(fscanf(file, "%c", &c) == 1 && c == 'a' && ftell(file) == 3);
+        SCAN(fscanf(file, "%2c", s) == 1 && memcmp(s, "bc", 2) == 0 && fgetc(file) == 'd');
+        SCAN(fscanf(file, ":") == 0 && ftell(file) == 7);
+        SCAN(fscanf(file, "%1d", &d) == 1 && d == 3 && !feof(file));
+        SCAN(fscanf(file, "%d%c", &d, &c) == 1 && d == 4 && feof(file));
+        SCAN(fscanf(file, "%d", &d) == EOF);
+        fclose(file);
+    }
+    /* The character after the number is there for every way of reading a stream. */
+    file = fopen(path, "w");
+    if (file != NULL) {
+        fputs("1\n2\n3\nend\n", file);
+        fclose(file);
+    }
+    file = fopen(path, "r");
+    if (file == NULL) {
+        SCAN(0);
+    } else {
+        char *line = NULL;
+        size_t size = 0;
+        SCAN(fscanf(file, "%d", &d) == 1 && d == 1);
+        SCAN(getline(&line, &size, file) == 1 && strcmp(line, "\n") == 0);
+        SCAN(fscanf(file, "%d", &d) == 1 && d == 2);
+        SCAN(fgets(s, sizeof s, file) == s && strcmp(s, "\n") == 0);
+        SCAN(fscanf(file, "%d", &d) == 1 && d == 3);
+        SCAN(fread(s, 1, 4, file) == 4 && memcmp(s, "\nend", 4) == 0);
+        free(line);
+        fclose(file);
+    }
+    unlink(path);
+    scan_group("fscanf: a file is left after what was consumed");
+
+    int fds[2];
+    if (pipe(fds) != 0) {
+        SCAN(0);
+    } else {
+        SCAN(write(fds[1], "56,7", 4) == 4);
+        close(fds[1]);
+        file = fdopen(fds[0], "r");
+        SCAN(file != NULL && fscanf(file, "%d", &d) == 1 && d == 56 && fgetc(file) == ',');
+        SCAN(file != NULL && fscanf(file, "%d%c", &d, &c) == 1 && d == 7 && feof(file));
+        if (file != NULL) fclose(file);
+    }
+    scan_group("fscanf: a pipe is left after what was consumed");
+}
+
 int main(void) {
+    check_scanf();
+    check_fscanf();
     check_libgen();
     check_rusage();
     check_select();
     check_sync_write();
+    check_uname();
     check_refusals();
     printf("contract: %d failed\n", failed);
     return failed != 0;

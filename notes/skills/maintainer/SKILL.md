@@ -45,8 +45,8 @@ architect: see [ARCHITECTS.md](../../../ARCHITECTS.md).
 - Dequeueing. A removal rebuilds the merge group of every entry behind the one removed, and the
   builds in progress there are thrown away. Never dequeue an entry while another group builds
   behind it unless the entry would fail: its own group has a failed check, it conflicts with `main`
-  or an entry ahead, or its group has no check runs ten minutes after the merge drain first saw it empty (the drain
-  labels it and names this remedy; a finished-group stall it dequeues and enqueues itself, once). A push is not a reason: use `script/push
+  or an entry ahead, or its group has no check runs ten minutes after the merge drain first saw it empty (at the head of the queue the
+  drain dequeues and enqueues that one itself, once, as it does a group whose runs all finished). A push is not a reason: use `script/push
   --requeue`. When several entries must come out, remove them in one sweep, the one farthest from
   the head first, and enqueue them again in their old order, so no group is rebuilt twice. Look at
   the queue and the group's runs first; an entry that merely looks slow is not failing.
@@ -107,6 +107,24 @@ practice.
   of sight of `.github/dependabot.yml`. A bump that cannot land stays open with the `bump-blocked`
   label beside a `BUGS` entry giving the reason and a re-argue date.
 
+## Census pull requests
+
+A maintainer session owns the kernel census's pull request: the one branch
+`kernel-mutation/census`, which `.github/workflows/kernel-mutants-census.yml` opens and never arms,
+because a row other people quote is irreversible once it lands unreviewed. An agent reads every row
+against the `census-tsv-*` artifacts of the run the row names, and only then arms it with
+`helpers/arm.sh`. That script takes no head, so the agent compares `headRefOid` with the head it
+read just before arming and just after, and on a mismatch disarms it (`gh pr merge --disable-auto`),
+dequeues it if it is already queued (that command does not; the `dequeuePullRequest` mutation in
+`helpers/queue-hold.sh` does) and reads the new head. A later night adds its rows to the same pull
+request and disarms it. That disarm is best effort, and `helpers/queue-hold.sh` re-arms a held pull request without checking its
+head, so read it again after a release.
+
+Rows on the branch are carried from night to night until they merge. A failed record job leaves its
+night's rows only in the artifacts: re-run the failed job, which GitHub allows for 30 days. To refuse
+one row, push a commit to the branch that removes it, and do not re-run that row's run;
+deleting the branch discards every row on it.
+
 ## The top-up rule, which is the whole point
 
 When a developer finishes, the maintainer launches the next work before writing the report. Not
@@ -114,6 +132,21 @@ after, and not when an architect next asks. A conversation with an architect nev
 Maintain the agreed number of concurrent developers, and if the ready queue is empty, say so as its
 own finding rather than letting the silence stand for "nothing to do".
 
+
+## Weekly failures
+
+A crate repository's weekly run is not a pull request gate, so a red one reaches a person only as an
+issue: the shared weekly workflow keeps one issue labeled `weekly-failure` open for each red crate and
+closes it when a later run is green. The maintainer reads them on every queue check, in both organizations:
+
+```
+gh search issues --owner nifeos --owner partsfoundry --label weekly-failure --state open
+```
+
+Each open issue gets a lane the same turn, in the repository that holds the issue; the lane reads
+the failing job in the linked run, fixes the cause by a pull request, and dispatches the weekly on
+the default branch, whose green run closes the issue. An issue left open is a red weekly that
+nobody is working.
 
 ## What bounds lane count, and the three ceilings
 

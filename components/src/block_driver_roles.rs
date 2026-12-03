@@ -185,7 +185,7 @@ const BLOCK_REQUEST_FLUSH: u32 = 4;
 const FEATURE_BLOCK_FLUSH_LOW_WORD: u32 = 1 << 9;
 
 /// (`VIRTIO_BLK_F_BLK_SIZE`) Feature bit 6, in the low feature word: the device reports its block
-/// size in `blk_size`, which `block::GET_LOGICAL_BLOCK_BYTES` answers from. Without it the server
+/// size in `blk_size`, which `block::Operation::GET_LOGICAL_BLOCK_BYTES` answers from. Without it the server
 /// answers 512, the size virtio counts every request in.
 ///
 /// Name: provisional, minted 2026-11-28 (UTC) by lane/190-logical-block-size.
@@ -1652,8 +1652,8 @@ pub fn run_net(direct_memory_access_physical_address: u64) -> ! {
 // ---------------------------------------------------------------------------------------------
 
 /// The block server's request endpoint (slot 0): the FS server CALLs here; this role `RECEIVE_CAPABILITY`s the
-/// request plus the one-shot Reply that names the caller. Interrupt (1) and VIRTIO (2) are as every
-/// role.
+/// request plus the one-shot Reply that names the caller. Interrupt (1) is as every role,
+/// and VIRTIO (2) too on a mediated grant.
 ///
 /// Name: provisional, minted 2026-11-22 (UTC) by lane 1113-finish-review.
 const BLOCK_REQUEST_ENDPOINT: u64 = 0;
@@ -1681,7 +1681,7 @@ const BLOCK_READY_ENDPOINT: u64 = 3;
 /// Name: provisional, minted 2026-11-19 (UTC) by lane 1113-names-qemu-test. Renamed from
 /// `run_blk_server`, because `blk` is a failing abbreviation (nifeos/record:design/naming.md).
 pub fn run_block_server(direct_memory_access_physical_address: u64) -> ! {
-    // Whether VIRTIO_BLK_F_FLUSH was negotiated decides `block::FLUSH`: a device round trip, or a
+    // Whether VIRTIO_BLK_F_FLUSH was negotiated decides `block::Operation::FLUSH`: a device round trip, or a
     // loud refusal, never a yes that does nothing.
     let negotiated = handshake_with_features(&mut LiveDevice, 0, true);
     let can_flush = negotiated.flush;
@@ -1692,9 +1692,14 @@ pub fn run_block_server(direct_memory_access_physical_address: u64) -> ! {
     let logical_block_bytes = logical_block_bytes(negotiated.block_size.then(read_block_size));
     // The device is up: signal readiness, so a hang here (bring-up) is distinct from a hang in the
     // first read completion. SEND rendezvous, so this also paces the test past bring-up.
-    send(BLOCK_READY_ENDPOINT, file_system_contract::READY, 0, 0);
-    // How many device flushes have completed. Answered back on every successful `block::FLUSH`, so a
-    // client can tell a real round trip from a constant yes: see `file_system_contract::block::FLUSH`.
+    send(
+        BLOCK_READY_ENDPOINT,
+        file_system_contract::start_conventions::READY,
+        0,
+        0,
+    );
+    // How many device flushes have completed. Answered back on every successful `block::Operation::FLUSH`, so a
+    // client can tell a real round trip from a constant yes: see `file_system_contract::block::Operation::FLUSH`.
     let mut flushes: i64 = 0;
     loop {
         // RECEIVE_CAPABILITY: (first word, the Reply, second word = the starting block index). The Reply is
@@ -1714,14 +1719,14 @@ pub fn run_block_server(direct_memory_access_physical_address: u64) -> ! {
             continue;
         };
         let count = count as u64;
-        let operation = file_system_contract::operation(first_word);
+        let operation = block::operation(first_word);
         let answer: i64 = match operation {
-            block::READ | block::WRITE => {
+            block::Operation::READ | block::Operation::WRITE => {
                 match transfer_first_sector(block, count, capacity_sectors) {
                     // EINVAL: some block of the request lies past the end of the disk.
                     None => file_system_contract::error::word(22),
                     Some(sector) => {
-                        let done = if operation == block::READ {
+                        let done = if operation == block::Operation::READ {
                             block_read(direct_memory_access_physical_address, sector, count)
                         } else {
                             block_write(direct_memory_access_physical_address, sector, count)
@@ -1735,12 +1740,12 @@ pub fn run_block_server(direct_memory_access_physical_address: u64) -> ! {
                     }
                 }
             }
-            block::GET_SIZE_BYTES => disk_size_bytes(capacity_sectors),
-            block::GET_LOGICAL_BLOCK_BYTES => logical_block_bytes,
+            block::Operation::GET_SIZE_BYTES => disk_size_bytes(capacity_sectors),
+            block::Operation::GET_LOGICAL_BLOCK_BYTES => logical_block_bytes,
             // The one verb that can refuse for a reason outside this program. A device that never
             // offered the feature gets EOPNOTSUPP rather than a zero, because a zero here is a lie
-            // about somebody's data; see `file_system_contract::block::FLUSH`.
-            block::FLUSH => {
+            // about somebody's data; see `file_system_contract::block::Operation::FLUSH`.
+            block::Operation::FLUSH => {
                 if !can_flush {
                     -45 // EOPNOTSUPP: this device has no flush, and pretending otherwise is the bug
                 } else if block_flush(direct_memory_access_physical_address) {
@@ -1831,7 +1836,7 @@ fn block_flush(direct_memory_access_physical_address: u64) -> bool {
 /// unused for a flush and the specification says to set it to 0, so no stale sector from the
 /// previous request is left in the header.
 fn submit_flush(direct_memory_access_physical_address: u64) -> u16 {
-    // As `submit_block_request`: the kernel validates every descriptor against the region.
+    // As `submit_block_request`: the kernel's validation or the IOMMU confines the device.
     submit_block_request(
         direct_memory_access_physical_address,
         BLOCK_REQUEST_FLUSH,
@@ -1858,8 +1863,8 @@ fn submit_block_server_transfer(
         sector,
         Some((BLOCK_SERVER_DATA_OFFSET_BYTES, data_bytes as u32)),
     )
-    // The kernel validates every descriptor against the region before ringing; a refusal here is a
-    // block-server bug, so fault rather than limp on.
+    // A mediated grant has the kernel validate every descriptor before ringing; on a direct one the
+    // IOMMU confines the device. A refusal is a block-server bug, so fault rather than limp on.
     .expect("the kernel refused a block-server transfer, a server bug")
 }
 
@@ -1870,131 +1875,5 @@ use crate::block_device_configuration::*;
 #[cfg(all(test, not(target_os = "none")))]
 mod tests;
 
-/// **Proofs of the pure logic the driver runs on bytes a device or a disk image wrote**: the
-/// directory lookup over any bytes, the Internet Protocol header checksum over any header, and the
-/// two bounded waits. The DHCP frame is a constant and the write pattern takes no outside input, so
-/// host tests cover both (`tests.rs`). See nifeos/record:notes/verification.md.
-///
-/// Name: provisional.
 #[cfg(kani)]
-mod verification {
-    use super::*;
-
-    /// The longest directory slice the totality proof walks: the header and two entries, so a
-    /// count past the slice, an entry cut short and a second entry are all reached.
-    const DIRECTORY_BYTES: usize = nifefs::HEADER_LEN + 2 * nifefs::ENTRY_LEN;
-
-    /// **The directory lookup is total**: for any directory bytes up to two entries long, cut at
-    /// any length, and any name up to one byte longer than the name field, `find_file` returns
-    /// without a panic or an out-of-bounds read, whatever count the header claims.
-    /// Falsification: replayable `components/falsifications/block_driver_roles.verification.the_directory_lookup_is_total.patch`
-    #[kani::proof]
-    #[kani::unwind(36)]
-    fn the_directory_lookup_is_total() {
-        let directory: [u8; DIRECTORY_BYTES] = kani::any();
-        let directory_length: usize = kani::any();
-        kani::assume(directory_length <= DIRECTORY_BYTES);
-        let name: [u8; nifefs::NAME_LEN + 1] = kani::any();
-        let name_length: usize = kani::any();
-        kani::assume(name_length <= nifefs::NAME_LEN + 1);
-        let _ = find_file(&directory[..directory_length], &name[..name_length]);
-    }
-
-    /// **The lookup finds an entry exactly when its name field holds the name and then ends**, and
-    /// returns that entry's start block: for one entry of any bytes and any name of up to four
-    /// bytes, a hit means the field opens with the name and the next byte is padding, and a miss
-    /// means it does not.
-    /// Falsification: replayable `components/falsifications/block_driver_roles.verification.the_lookup_matches_a_whole_name_only.patch`
-    #[kani::proof]
-    #[kani::unwind(36)]
-    fn the_lookup_matches_a_whole_name_only() {
-        const SHORT: usize = 4;
-        let mut directory = [0u8; nifefs::HEADER_LEN + nifefs::ENTRY_LEN];
-        directory[8..12].copy_from_slice(&1u32.to_le_bytes());
-        let entry: [u8; nifefs::ENTRY_LEN] = kani::any();
-        directory[nifefs::HEADER_LEN..].copy_from_slice(&entry);
-        let name: [u8; SHORT] = kani::any();
-        let name_length: usize = kani::any();
-        kani::assume(name_length <= SHORT);
-        let name = &name[..name_length];
-
-        let whole = entry[..name_length] == *name && entry[name_length] == 0;
-        let start = u32::from_le_bytes(
-            entry[nifefs::NAME_LEN..nifefs::NAME_LEN + 4]
-                .try_into()
-                .expect("four bytes"),
-        );
-        assert_eq!(find_file(&directory, name), whole.then_some(start));
-    }
-
-    /// **A header carrying its own checksum sums to zero**: for any 20-byte header, writing the
-    /// checksum computed over it (with the checksum field zero) into that field makes the checksum
-    /// of the result zero, the check a receiver makes.
-    /// Falsification: replayable `components/falsifications/block_driver_roles.verification.a_header_carrying_its_checksum_sums_to_zero.patch`
-    #[kani::proof]
-    #[kani::unwind(11)]
-    fn a_header_carrying_its_checksum_sums_to_zero() {
-        let mut header: [u8; 20] = kani::any();
-        header[10] = 0;
-        header[11] = 0;
-        let checksum = ip_checksum(&header);
-        header[10..12].copy_from_slice(&checksum.to_be_bytes());
-        assert_eq!(ip_checksum(&header), 0);
-    }
-
-    /// **A bounded completion wait takes at most its bound of wakeups**, returns true exactly when
-    /// one of them saw the used index move, and takes all of them when none did: for any bound up
-    /// to four and any sequence of used indices.
-    /// Falsification: replayable `components/falsifications/block_driver_roles.verification.a_bounded_wait_stops_at_its_bound.patch`
-    #[kani::proof]
-    #[kani::unwind(6)]
-    fn a_bounded_wait_stops_at_its_bound() {
-        let bound: u32 = kani::any();
-        kani::assume(bound <= 4);
-        let used_before: u16 = kani::any();
-        let mut wakeups = 0u32;
-        let mut saw_a_move = false;
-        let moved = used_ring_moved(Some(bound), used_before, || {
-            wakeups += 1;
-            let used: u16 = kani::any();
-            saw_a_move |= used != used_before;
-            used
-        });
-        assert!(wakeups <= bound);
-        assert_eq!(moved, saw_a_move);
-        if !moved {
-            assert_eq!(wakeups, bound);
-        }
-    }
-
-    /// **A bracketed configuration read returns only a value read inside one generation**: for
-    /// any generation and value sequences, a returned value is one whose read had the same
-    /// generation before and after it.
-    /// Falsification: replayable `components/falsifications/block_driver_roles.verification.a_configuration_read_holds_inside_one_generation.patch`
-    #[kani::proof]
-    #[kani::unwind(18)]
-    fn a_configuration_read_holds_inside_one_generation() {
-        let mut generations = [0u32; 2];
-        let mut reads = 0u32;
-        let mut last_value = 0u64;
-        let mut generation_calls = 0u32;
-        let read = consistent_read(
-            || {
-                let generation: u32 = kani::any();
-                generations[(generation_calls % 2) as usize] = generation;
-                generation_calls += 1;
-                generation
-            },
-            || {
-                reads += 1;
-                last_value = kani::any();
-                last_value
-            },
-        );
-        assert!(reads <= CONFIGURATION_READ_ATTEMPTS);
-        if let Some(value) = read {
-            assert_eq!(value, last_value);
-            assert_eq!(generations[0], generations[1]);
-        }
-    }
-}
+mod verification;

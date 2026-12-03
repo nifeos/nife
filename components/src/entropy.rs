@@ -30,6 +30,7 @@
 #![no_main]
 
 use components::virtual_io_direct_transport::{self as direct, EitherGrant};
+use driver_process_contract::device_hand_off::EntropyRole;
 use entropy_contract as proto;
 use user_mode_runtime::mapped_window::{MappedWindow, PAGE_BYTES};
 use user_mode_runtime::virtual_io::virtual_io_ring_barrier;
@@ -60,12 +61,6 @@ const READY: u64 = 3;
 /// `DMA_VA` below is already on.
 const MODE_VIRTUAL_IO: u64 = 0;
 const MODE_INSTRUCTION: u64 = 1;
-/// A direct grant's role for a service that polls, since a direct grant's three words are its
-/// handoff and leave no `arg2` for [`POLL_WITHOUT_INTERRUPT`]. [`MODE_VIRTUAL_IO`] is the role of
-/// one that waits on its interrupt. Must match `kernel/src/user/entropy_service.rs`.
-///
-/// Name: provisional, minted 2026-12-02 (UTC) by milestone/1202-shared-direct-transport.
-const MODE_VIRTUAL_IO_POLLED: u64 = 2;
 
 // What `arg2` means in `MODE_VIRTUAL_IO`: `POLL_WITHOUT_INTERRUPT` when the spawner routed no
 // interrupt to this service, and slot 1 then holds no `Interrupt`.
@@ -300,7 +295,7 @@ impl Pool {
         // stale, coalesced or a previous operator's, so the loop re-checks the ring, and it is
         // bounded so a silent device is an honest "no entropy" rather than a hang. Where PCI INTx
         // lines are shared (four ways on both `virt` boards,
-        // `pci_configuration_space::intx_interrupt_number` swizzling modulo 4), a line has one
+        // `machine_discovery::pci_host_bridge::intx_interrupt_number` swizzling modulo 4), a line has one
         // driver (`sched::bind_interrupt` refuses a second), so this service is spawned polled and
         // yields between looks, for at most [`POLL_MILLISECONDS`], instead of waiting.
         let mut len = 0;
@@ -365,9 +360,9 @@ impl Pool {
     /// bytes a client asked for can straddle two device requests; gathering across them keeps a
     /// short device read invisible. A count below `n` means the device went dry part-way, never
     /// padding; zero means it was dry from the start.
-    fn take(&mut self, n: u64) -> (u64, u64) {
-        let n = n.min(proto::MAXIMUM_BYTES);
-        let mut bytes = [0u8; proto::MAXIMUM_BYTES as usize];
+    fn take(&mut self, n: usize) -> (u64, u64) {
+        let n = n.min(proto::MAXIMUM_BYTES) as u64;
+        let mut bytes = [0u8; proto::MAXIMUM_BYTES];
         let mut got = 0;
         while got < n {
             if self.cursor == self.filled && !self.refill() {
@@ -395,14 +390,15 @@ fn start(arg0: u64, arg1: u64, arg2: u64) -> ! {
     // A direct grant's three words are its handoff, and the mode travels in it as the role; a
     // mediated grant's first word is the mode, its second the DMA page's physical base, its third
     // the polling flag.
-    let (mode, direct_memory_access_phys, polled) = match direct::take([arg0, arg1, arg2]) {
-        Some(granted) => (
-            MODE_VIRTUAL_IO,
-            granted.physical_address,
-            granted.role == MODE_VIRTUAL_IO_POLLED,
-        ),
-        None => (arg0, arg1, arg2 == POLL_WITHOUT_INTERRUPT),
-    };
+    let (mode, direct_memory_access_phys, polled) =
+        match direct::take::<EntropyRole>([arg0, arg1, arg2]) {
+            Some(granted) => (
+                MODE_VIRTUAL_IO,
+                granted.physical_address,
+                granted.role == EntropyRole::Polled,
+            ),
+            None => (arg0, arg1, arg2 == POLL_WITHOUT_INTERRUPT),
+        };
     if mode == MODE_INSTRUCTION {
         // No virtio device, no DMA page, no interrupt: no spawner builds this mode unless the
         // kernel confirmed the instruction's feature bit (aarch64's `ID_AA64ISAR0_EL1`, checked at
@@ -422,7 +418,8 @@ fn start(arg0: u64, arg1: u64, arg2: u64) -> ! {
     // that answered every `DeviceID` read with a hardcoded number went unnoticed until a driver
     // looked. An entropy service that programmed a disk's queue would be worse than most. A
     // direct grant's structures carry no device type (virtio-pci keeps it in configuration space,
-    // which the driver is not granted), so there the starter's choice of function is the check.
+    // which the driver is not granted), so there `direct::take` checked the type the device
+    // handoff record names before any register access.
     if !direct::is_direct() && mr(DEVICE_ID) != VIRTUAL_IO_ID_ENTROPY {
         die(E_DEVICE_ID);
     }
@@ -500,18 +497,15 @@ fn serve(mut pool: Pool, refuse: bool) -> ! {
             // same way for the same reason.)
             continue;
         };
-        let (count, word) = match proto::operation(w0) {
+        let (count, word) = match proto::Request::decode(w0) {
             // `refuse` is a device this service condemned at bring-up for answering with zeros. It
             // is answered the way a dry device is: `NO_ENTROPY` already means the one thing a
             // client has to know, which is that it is not getting randomness here.
-            proto::GET if !refuse && proto::request_is_well_formed(w0) => {
-                pool.take(proto::requested_bytes(w0))
-            }
-            // There is exactly one operation, and the reply's first word is a byte count with no
-            // room in it for an error code. So an unknown opcode is answered "you got nothing",
-            // which is true. A second operation would be the moment to widen the reply, and that
-            // is a contract change rather than a branch added here. A request with a reserved bit
-            // set is answered the same way, because the contract says so.
+            Ok(asked) if !refuse => pool.take(asked.byte_count),
+            // `decode` refuses an unknown operation, a reserved bit and a count of zero or past
+            // `MAXIMUM_BYTES`. Each is answered "you got nothing", which is true. The contract's
+            // answer is a refusal code (`UnknownOperation` or `InvalidInput`); this service does
+            // not send one yet.
             _ => (proto::NO_ENTROPY, 0),
         };
         reply(capability, count, word);
@@ -628,7 +622,7 @@ fn serve_instruction() -> ! {
         I_READY,
         report,
         u64::from(first.is_some()),
-        first.map_or(0, |_| proto::MAXIMUM_BYTES),
+        first.map_or(0, |_| proto::MAXIMUM_BYTES as u64),
     );
     // Eight zero bytes, or eight equal bytes, out of `RDSEED`/`RNDRRS` condemn the source for the boot,
     // the same rule the two device backends follow. The false-positive probability is 2^-64 here rather than the
@@ -642,14 +636,11 @@ fn serve_instruction() -> ! {
             // Same reasoning as `serve`'s identical line: nobody is waiting for an answer.
             continue;
         };
-        let (count, word) = match proto::operation(w0) {
-            proto::GET if !refuse && proto::request_is_well_formed(w0) => match instr::draw() {
+        let (count, word) = match proto::Request::decode(w0) {
+            Ok(asked) if !refuse => match instr::draw() {
                 // The draw is eight bytes; the reply carries only the count asked for, and zeros
                 // above it.
-                Some(bytes) => {
-                    let count = proto::requested_bytes(w0) as usize;
-                    proto::reply(&bytes[..count])
-                }
+                Some(bytes) => proto::reply(&bytes[..asked.byte_count]),
                 None => (proto::NO_ENTROPY, 0),
             },
             _ => (proto::NO_ENTROPY, 0),

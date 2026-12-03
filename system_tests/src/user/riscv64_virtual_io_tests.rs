@@ -246,7 +246,10 @@ fn std_fs_reads_a_file_through_a_granted_directory_capability() {
 /// verdict carries it, which is what the parity gate wants (§19: the same suite, both ISAs).
 #[test_case]
 fn a_read_only_per_file_grant_survives_an_attacker() {
-    let Some(verdict) = attack_a_grant(file_system_contract::grant::rights::READ, false) else {
+    let Some(verdict) = attack_a_grant(
+        file_system_contract::start_conventions::grant::rights::READ,
+        false,
+    ) else {
         crate::testing::skip!("no RedoxFS disk attached");
     };
     assert_eq!(
@@ -261,7 +264,8 @@ fn a_read_only_per_file_grant_survives_an_attacker() {
 fn a_writable_per_file_grant_writes_that_file_and_still_only_that_file() {
     use file_system_fixture::escape;
     let Some(verdict) = attack_a_grant(
-        file_system_contract::grant::rights::READ | file_system_contract::grant::rights::WRITE,
+        file_system_contract::start_conventions::grant::rights::READ
+            | file_system_contract::start_conventions::grant::rights::WRITE,
         true,
     ) else {
         crate::testing::skip!("no RedoxFS disk attached");
@@ -381,6 +385,13 @@ fn a_userspace_driver_completes_a_dhcp_round_trip_over_virtual_io_net_pci() {
         0x0A00_0200,
         "the DHCP OFFER's yiaddr {yiaddr:#010x} over PCIe is not in QEMU slirp's 10.0.2.0/24",
     );
+    // Milestone 1202 (direct transports for the other four virtio drivers): a NIC the runner's
+    // IOMMU confines is granted direct, its port grant in the device handoff record.
+    assert!(
+        virtual_io_service::pci_network_was_granted_direct() == Some(true)
+            || !crate::iommu::is_active(),
+        "the runner's IOMMU confines the PCI NIC, yet the default granted it mediated",
+    );
 }
 
 /// The net server (smoltcp) acquiring a DHCP lease over the confined NIC, on the second ISA
@@ -420,6 +431,13 @@ fn the_net_server_acquires_a_dhcp_lease_over_smoltcp_pci() {
         0x0A00_0200,
         "smoltcp's DHCP lease {addr:#010x} over PCIe is not in QEMU slirp's 10.0.2.0/24",
     );
+    // Milestone 1202 (direct transports for the other four virtio drivers): a NIC the runner's
+    // IOMMU confines is granted direct, its port grant in the device handoff record.
+    assert!(
+        virtual_io_service::pci_network_was_granted_direct() == Some(true)
+            || !crate::iommu::is_active(),
+        "the runner's IOMMU confines the PCI NIC, yet the default granted it mediated",
+    );
     net.release_or_fail("a net test's net_stack");
 }
 
@@ -433,7 +451,7 @@ fn a_client_completes_a_udp_round_trip_through_the_socket_contract() {
         net_stack_image(),
         NET_TEST_UDP_TFTP,
         false,
-        socket_contract::NO_PORT_GRANT,
+        virtual_io_service::NO_PORTS,
     ) else {
         crate::testing::skip!("no virtio-net device attached");
     };
@@ -452,7 +470,7 @@ fn a_client_completes_a_udp_round_trip_through_the_socket_contract_pci() {
         net_stack_image(),
         NET_TEST_UDP_TFTP,
         true,
-        socket_contract::NO_PORT_GRANT,
+        virtual_io_service::NO_PORTS,
     ) else {
         crate::testing::skip!("no virtio-net-pci device attached");
     };
@@ -474,7 +492,7 @@ fn a_name_resolves_through_the_stack_and_a_real_one_when_the_host_answers() {
         net_stack_image(),
         NET_TEST_NAME_RESOLUTION,
         false,
-        socket_contract::NO_PORT_GRANT,
+        virtual_io_service::NO_PORTS,
     ) else {
         crate::testing::skip!("no virtio-net device attached");
     };
@@ -508,7 +526,7 @@ fn a_client_echoes_over_tcp_through_the_socket_contract() {
         net_stack_image(),
         NET_TEST_TCP_ECHO,
         false,
-        socket_contract::NO_PORT_GRANT,
+        virtual_io_service::NO_PORTS,
     ) else {
         crate::testing::skip!("no virtio-net device attached");
     };
@@ -555,7 +573,7 @@ fn a_client_echoes_over_tcp_through_the_socket_contract_pci() {
         net_stack_image(),
         NET_TEST_TCP_ECHO,
         true,
-        socket_contract::NO_PORT_GRANT,
+        virtual_io_service::NO_PORTS,
     ) else {
         crate::testing::skip!("no virtio-net-pci device attached");
     };
@@ -578,7 +596,10 @@ fn an_accept_nobody_answers_ends_at_the_stacks_bound() {
         net_stack_image(),
         NET_TEST_TCP_ACCEPT_UNHEARD,
         true,
-        socket_contract::listen_grant(NET_LISTEN_PORT, NET_LISTEN_PORT),
+        virtual_io_service::network_server_block(socket_contract::listen_grant(
+            NET_LISTEN_PORT,
+            NET_LISTEN_PORT,
+        )),
     ) else {
         crate::testing::skip!("no virtio-net-pci device attached");
     };
@@ -593,6 +614,13 @@ fn an_accept_nobody_answers_ends_at_the_stacks_bound() {
         waited_milliseconds >= 15_000,
         "the accept was refused after {waited_milliseconds} ms, before net_stack's 15 s bound",
     );
+    // The LISTEN that preceded the accept needed the port grant, which a direct grant carries in
+    // its device handoff record (milestone 1202), not in a spawn word.
+    assert!(
+        virtual_io_service::pci_network_was_granted_direct() == Some(true)
+            || !crate::iommu::is_active(),
+        "the runner's IOMMU confines the PCI NIC, yet the default granted it mediated",
+    );
     net.release_or_fail("a net test's net_stack");
 }
 
@@ -604,7 +632,7 @@ fn a_reopened_socket_id_connects_again_over_tcp() {
         net_stack_image(),
         NET_TEST_TCP_REOPEN,
         false,
-        socket_contract::NO_PORT_GRANT,
+        virtual_io_service::NO_PORTS,
     ) else {
         crate::testing::skip!("no virtio-net device attached");
     };
@@ -637,8 +665,10 @@ fn a_host_process_connects_to_the_guest_and_is_answered() {
         net_stack_image(),
         NET_TEST_TCP_ACCEPT,
         false,
-        socket_contract::listen_grant(NET_LISTEN_PORT, NET_LISTEN_PORT)
-            | socket_contract::udp_bind_grant(NET_UDP_GRANT_BOTTOM, NET_UDP_GRANT_TOP),
+        virtual_io_service::network_server_block(
+            socket_contract::listen_grant(NET_LISTEN_PORT, NET_LISTEN_PORT)
+                | socket_contract::udp_bind_grant(NET_UDP_GRANT_BOTTOM, NET_UDP_GRANT_TOP),
+        ),
     ) else {
         crate::testing::skip!("no virtio-net device attached");
     };
@@ -692,7 +722,7 @@ fn std_net_runs_over_the_socket_contract() {
     let Some((report, writer, net)) = virtual_io_service::start_net_std(
         net_stack_image(),
         std_exerciser_image(),
-        socket_contract::NO_PORT_GRANT,
+        virtual_io_service::NO_PORTS,
     ) else {
         crate::testing::skip!("no virtio-net device attached");
     };
@@ -715,7 +745,10 @@ fn a_std_program_serves_a_granted_listening_port() {
     let Some((report, writer, net)) = virtual_io_service::start_net_std(
         net_stack_image(),
         std_exerciser_image(),
-        socket_contract::listen_grant(NET_LISTEN_PORT, NET_LISTEN_PORT),
+        virtual_io_service::network_server_block(socket_contract::listen_grant(
+            NET_LISTEN_PORT,
+            NET_LISTEN_PORT,
+        )),
     ) else {
         crate::testing::skip!("no virtio-net device attached");
     };

@@ -11,7 +11,7 @@
 //! - **slot 0**: an untyped budget, the heap's.
 //! - **slot 1**: the block-service endpoint, `WRITE`.
 //! - **slot 2**: the file-service endpoint, `READ`. One client, bound to the volume's root.
-//! - **slot 3**: the readiness endpoint, `WRITE`. The program sends [`file_system_contract::READY`]
+//! - **slot 3**: the readiness endpoint, `WRITE`. The program sends [`file_system_contract::start_conventions::READY`]
 //!   once the volume is mounted, or [`MOUNT_REFUSED`] and exits; and, after a stop, [`UNMOUNTED`]
 //!   or [`UNMOUNT_FAILED`].
 //! - **[`BLK_PAGE`]** and **[`FILE_PAGE`]**: the block channel and the client's channel, as
@@ -79,8 +79,9 @@ struct IpcBlocks {
 
 impl IpcBlocks {
     /// One block-service `CALL` for one block; the reply's first word, negative for an errno.
-    fn call(operation_code: u64, index: u64) -> i64 {
-        call(BLK, block::request(operation_code, 1), index).0 as i64
+    fn call(operation: block::Operation, index: u64) -> i64 {
+        let request = block::request(operation, 1).expect("a block count the contract packs");
+        call(BLK, request, index).0 as i64
     }
 
     /// The block service's answer as a result: a negative word is its errno.
@@ -99,7 +100,7 @@ impl BlockDevice for IpcBlocks {
         index: u64,
         out: &mut [u8; block::BLOCK_BYTES],
     ) -> Result<(), ErrorNumber> {
-        Self::result(Self::call(block::READ, index))?;
+        Self::result(Self::call(block::Operation::READ, index))?;
         // SAFETY: the kernel maps `block::MAXIMUM_TRANSFER_BYTES` writable bytes at BLK_PAGE, more
         // than one block, and the completed read landed at its start.
         unsafe {
@@ -119,15 +120,15 @@ impl BlockDevice for IpcBlocks {
     ) -> Result<(), ErrorNumber> {
         // SAFETY: as in `read_block`; the block server reads the block from the channel's start.
         unsafe { core::ptr::copy_nonoverlapping(data.as_ptr(), BLK_PAGE as *mut u8, data.len()) };
-        Self::result(Self::call(block::WRITE, index)).map(|_| ())
+        Self::result(Self::call(block::Operation::WRITE, index)).map(|_| ())
     }
 
     fn flush(&mut self) -> Result<u64, ErrorNumber> {
-        Self::result(Self::call(block::FLUSH, 0))
+        Self::result(Self::call(block::Operation::FLUSH, 0))
     }
 
     fn logical_block_bytes(&mut self) -> Result<u32, ErrorNumber> {
-        let bytes = Self::result(Self::call(block::GET_LOGICAL_BLOCK_BYTES, 0))?;
+        let bytes = Self::result(Self::call(block::Operation::GET_LOGICAL_BLOCK_BYTES, 0))?;
         u32::try_from(bytes).map_err(|_| INPUT_OUTPUT_ERROR)
     }
 }
@@ -143,7 +144,7 @@ fn start(_a0: u64, _a1: u64, _a2: u64) -> ! {
         )
         .is_ok(),
     );
-    let size = IpcBlocks::result(IpcBlocks::call(block::GET_SIZE_BYTES, 0));
+    let size = IpcBlocks::result(IpcBlocks::call(block::Operation::GET_SIZE_BYTES, 0));
     let volume = match size.map(|size| rsext4_volume::mount_writable(IpcBlocks { size })) {
         Ok(Ok(volume)) => volume,
         _ => {
@@ -152,7 +153,7 @@ fn start(_a0: u64, _a1: u64, _a2: u64) -> ! {
         }
     };
     let mut server = Server::new(volume);
-    send(READY, file_system_contract::READY, 0, 0);
+    send(READY, file_system_contract::start_conventions::READY, 0, 0);
     loop {
         // A refused commit keeps its work uncommitted and moves the deadline on; the next `SYNC`,
         // or the stop's unmount, reports the volume's error.

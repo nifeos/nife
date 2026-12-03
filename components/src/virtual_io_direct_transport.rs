@@ -18,7 +18,10 @@
 
 use core::sync::atomic::{AtomicU64, Ordering};
 
-use driver_process_contract::virtual_io::{DATA_PLANE_KIND, HandOff, REGISTER_KIND};
+use driver_process_contract::device_hand_off::{self, DirectRole};
+use driver_process_contract::virtual_io::{
+    DATA_PLANE_KIND, DEVICE_HAND_OFF_KIND, HandOff, REGISTER_KIND,
+};
 
 // The mmio offsets the drivers read and write (virtio 1.2 section 4.2.2).
 use crate::virtual_io_net_registers::{
@@ -58,6 +61,8 @@ const QUEUES: usize = 2;
 
 /// The register window's base, zero while the grant is mediated.
 static REGISTERS: AtomicU64 = AtomicU64::new(0);
+/// The register window's length in bytes, zero while the grant is mediated.
+static WINDOW_BYTES: AtomicU64 = AtomicU64::new(0);
 /// The DMA region's base, zero while the grant is mediated.
 static REGION: AtomicU64 = AtomicU64::new(0);
 /// The three handoff words, [`HandOff::pack`]'s.
@@ -65,29 +70,32 @@ static WORDS: [AtomicU64; 3] = [const { AtomicU64::new(0) }; 3];
 /// Each queue's doorbell, as a virtual address, zero until [`setup_queue`] resolves it.
 static DOORBELLS: [AtomicU64; QUEUES] = [const { AtomicU64::new(0) }; QUEUES];
 
-/// **What a direct grant gives the driver to run**: its role, and its DMA region's physical and
-/// virtual bases.
+/// **What a direct grant gives the driver to run**: its role, with the arguments its device
+/// handoff record carries, and its DMA region's physical and virtual bases.
 ///
 /// Name: provisional, minted 2026-11-11 (UTC) by lane/1062-virtio-direct-transport.
 #[derive(Debug, Clone, Copy)]
-pub struct Granted {
-    /// The role to run, in the driver's own numbering.
-    pub role: u64,
+pub struct Granted<R> {
+    /// The role to run, with its arguments.
+    pub role: R,
     /// The DMA region's physical base, which every descriptor names.
     pub physical_address: u64,
     /// Where the region is mapped.
     pub virtual_address: u64,
 }
 
-/// **Take a direct grant, if this process holds one**: the startup page lists a register window
-/// and a DMA region, and `words` are a handoff whose structures fit the window. `None` for a
-/// process granted mediated, whose startup page lists no register window; a direct grant whose
-/// words do not unpack, or do not fit, panics, because no kernel sends them.
+/// **Take a direct grant, if this process holds one**: the startup page lists a register window,
+/// a DMA region and a device handoff record, `words` are a handoff whose structures fit the
+/// window, and the record names the handoff's role, one of `R`'s, and the virtio device type that
+/// role drives. `None` for a process granted mediated, whose startup page lists no
+/// register window. A direct grant whose words do not unpack or do not fit, or whose record is
+/// missing or refused ([`device_hand_off::read`]), panics before any register access: no kernel
+/// sends one, and a driver that went on would drive a device it does not know.
 ///
 /// Called once, first thing in `_start`, before any register access.
 ///
 /// Name: provisional, minted 2026-11-11 (UTC) by lane/1062-virtio-direct-transport.
-pub fn take(words: [u64; 3]) -> Option<Granted> {
+pub fn take<R: DirectRole>(words: [u64; 3]) -> Option<Granted<R>> {
     // SAFETY: every spawner maps a startup page at its address, read-only, for the process's
     // life; a process the kernel builds by hand is never this driver.
     let page = unsafe { startup_page_contract::StartupPage::mapped() }?;
@@ -109,13 +117,33 @@ pub fn take(words: [u64; 3]) -> Option<Granted> {
         hand_off.fits(registers.pages),
         "the handoff's structures fit the register window"
     );
+    let record = page
+        .window(DEVICE_HAND_OFF_KIND)
+        .expect("a direct grant lists its device handoff record");
+    // SAFETY: the startup page lists the record's page, and the kernel checks that every listed
+    // window's first page is mapped before the process runs; the starter maps it read-only for
+    // the process's life.
+    let bytes = unsafe {
+        core::slice::from_raw_parts(
+            record.virtual_address as *const u8,
+            moho_abi::layout::PAGE_BYTES as usize,
+        )
+    };
+    let role = match device_hand_off::read(bytes, hand_off.role) {
+        Ok(role) => role,
+        Err(refusal) => panic!("a direct grant's device handoff record is refused: {refusal:?}"),
+    };
     REGISTERS.store(registers.virtual_address, Ordering::Relaxed);
+    WINDOW_BYTES.store(
+        u64::from(registers.pages) * moho_abi::layout::PAGE_BYTES,
+        Ordering::Relaxed,
+    );
     REGION.store(region.virtual_address, Ordering::Relaxed);
     for (slot, word) in WORDS.iter().zip(words) {
         slot.store(word, Ordering::Relaxed);
     }
     Some(Granted {
-        role: u64::from(hand_off.role),
+        role,
         physical_address: hand_off.data_plane_physical_address,
         virtual_address: region.virtual_address,
     })
@@ -151,13 +179,27 @@ fn at(offset: u64) -> u64 {
 fn load<T: Copy>(offset: u64) -> T {
     // SAFETY: `take` checked the structures fit the window the starter mapped, device-typed and
     // read-write, for the process's life; every offset here is a structure base plus a register
-    // inside that structure's specified layout.
+    // inside that structure's specified layout, or a word `device_configuration_word` checked
+    // against the window.
     unsafe { core::ptr::read_volatile(at(offset) as *const T) }
 }
 
 fn store<T: Copy>(offset: u64, value: T) {
     // SAFETY: as `load`.
     unsafe { core::ptr::write_volatile(at(offset) as *mut T, value) }
+}
+
+/// **Where the window holds the device configuration word the mmio vocabulary names `offset`**,
+/// for a device configuration at `device` in a window of `window_bytes`. `None` when the device
+/// has no configuration, the offset is not a whole word's, or the word lies past the window. The
+/// handoff carries no length, so a word past the structure and inside the window is answered from
+/// the window: a driver reads a field only once the feature that puts it there is negotiated.
+///
+/// Name: provisional, minted 2026-12-03 (UTC) by milestone/1202-block-server-direct.
+fn device_configuration_word(device: Option<u16>, offset: u64, window_bytes: u64) -> Option<u64> {
+    let field = offset.checked_sub(DEVICE_CONFIGURATION_REGISTER)?;
+    let word = u64::from(device?).checked_add(field)?;
+    (field.is_multiple_of(4) && word.checked_add(4)? <= window_bytes).then_some(word)
 }
 
 /// **Answer a read in the mmio vocabulary**, from the common configuration, the ISR byte or the
@@ -175,11 +217,9 @@ pub(crate) fn read(offset: u64) -> u32 {
         CONFIGURATION_GENERATION_REGISTER => {
             u32::from(load::<u8>(common + COMMON_CONFIGURATION_GENERATION))
         }
-        o if o == DEVICE_CONFIGURATION_REGISTER || o == DEVICE_CONFIGURATION_REGISTER + 4 => {
-            match h.device {
-                Some(device) => {
-                    load::<u32>(u64::from(device) + (o - DEVICE_CONFIGURATION_REGISTER))
-                }
+        o if o >= DEVICE_CONFIGURATION_REGISTER => {
+            match device_configuration_word(h.device, o, WINDOW_BYTES.load(Ordering::Relaxed)) {
+                Some(word) => load::<u32>(word),
                 None => 0,
             }
         }

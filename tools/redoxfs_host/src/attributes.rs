@@ -88,12 +88,12 @@ pub(crate) fn attr_blob<D: Disk>(
 pub(crate) fn decode_attrs(blob: &[u8]) -> (Vec<Attr>, usize) {
     let mut out = Vec::new();
     let mut used = 0;
-    for (name, kind, value) in extended_attribute::store::iter(blob) {
-        used += extended_attribute::store::record_len(name.len(), value.len());
+    for attribute in extended_attribute::store::iter(blob) {
+        used += extended_attribute::store::record_len(attribute.name.len(), attribute.value.len());
         out.push(Attr {
-            name: name.to_vec(),
-            kind,
-            value: value.to_vec(),
+            name: attribute.name.to_vec(),
+            kind: attribute.kind,
+            value: attribute.value.to_vec(),
         });
     }
     let tail = &blob[used.min(blob.len())..];

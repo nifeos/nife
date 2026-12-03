@@ -159,6 +159,11 @@ fn a_backing_outside_the_grant_is_refused_by_the_iommu() {
         "a virtio-gpu is present but the IOMMU is not active: nothing would refuse this escape, \
          so the test would pass or fail on a fiction",
     );
+    assert!(
+        display_service::was_last_driver_granted_direct(),
+        "the IOMMU is active, yet the escape driver ran on the mediated grant: the direct grant's \
+         escape test would pass without testing it",
+    );
 
     let [tag, response, ..] = sched::ipc_receive(report);
     assert_eq!(
@@ -320,7 +325,7 @@ fn a_bitmap_font_and_a_vt_engine_put_readable_text_on_the_scanout() {
 
     // Scroll past the grid's height (the paint path, 2026-09-30). The fast path moves pixel rows
     // rather than re-rendering them, and this comparison is the witness that a moved picture is the
-    // right one. One `OPERATION_WRITE` per line scrolls once per present; then the tail, several
+    // right one. One `Operation::WRITE` per line scrolls once per present; then the tail, several
     // lines in one write, scrolls several times in one present.
     video_terminal::script::write_scroller(|bytes| w.print(bytes));
     video_terminal::script::feed_scroller(expect, None);

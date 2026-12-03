@@ -46,7 +46,7 @@ const REBOOT_SLOT: u64 = grant_contract::REBOOT_SLOT;
 const SYNC_SLOT: u64 = grant_contract::SYNC_SLOT;
 const ROUTE_SLOT: u64 = grant_contract::POWER_MANAGEMENT_CHIP_ROUTE_SLOT;
 
-/// `EOPNOTSUPP`: the device offers no flush, which `file_system::SYNC` passes through on purpose.
+/// `EOPNOTSUPP`: the device offers no flush, which `file_system::Operation::SYNC` passes through on purpose.
 const EOPNOTSUPP: i64 = 45;
 
 user_mode_runtime::program_entry!(start);
@@ -67,7 +67,8 @@ fn start(_a0: u64, _a1: u64, _a2: u64) -> ! {
         use file_system_contract::file_system;
         call(
             SYNC_SLOT,
-            file_system::request(file_system::SYNC, file_system::ROOT, 0),
+            file_system::request(file_system::Operation::SYNC, file_system::ROOT, 0)
+                .expect("a request the contract packs"),
             0,
         )
         .0 as i64

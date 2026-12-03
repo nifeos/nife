@@ -124,9 +124,8 @@ pub fn attach() -> Result<(Framebuffer, u32, u32), Why> {
     // map now and by the fine map after `arch::mmu::initialize` (it is inside the kernel image,
     // which `map_everything` maps at its linked addresses). It is exactly the region the emulator
     // was just told to scan out, and from here on the console's lock is the only writer.
-    let (cols, rows) = unsafe { crate::console::attach_screen(screen, pixels as u64) }
-        .ok_or("the screen is too small for one character cell")?;
-    Ok((screen, cols, rows))
+    unsafe { crate::console::attach_screen(screen, pixels as u64) }
+        .ok_or("the screen is too small for one character cell")
 }
 
 /// Whether a framebuffer is this kernel's own memory rather than a device's aperture. A safety

@@ -68,6 +68,13 @@ fn main() {
         // ext4 server program and attaches the disk Linux made: there, a missing program or disk
         // fails `ext4_server_tests` rather than skipping it. Name provisional.
         ("NIFE_EXT4_SERVER_REQUIRED", "NIFE_EXT4_SERVER_REQUIRED"),
+        // Set by `cargo xtask test`, which builds the C library's contract program (milestone 869
+        // (the C library's headers cannot drift, and its contract is tested in nife)): there,
+        // `c_thread_tests` fails rather than skips without it. Name provisional.
+        (
+            "NIFE_C_LIBRARY_CONTRACT_REQUIRED",
+            "NIFE_C_LIBRARY_CONTRACT_REQUIRED",
+        ),
     ] {
         println!("cargo::rerun-if-env-changed={host}");
         println!(

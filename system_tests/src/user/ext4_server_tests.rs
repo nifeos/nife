@@ -51,7 +51,7 @@ macro_rules! skip_without_the_ext4_leg {
 /// rows run.
 #[test_case]
 fn ext4_server_writes_a_drive_linux_formatted() {
-    use file_system_contract::READY;
+    use file_system_contract::start_conventions::READY;
     use file_system_fixture::SUCCESS;
     skip_without_the_ext4_leg!();
     let run = fs_service::start_ext4(

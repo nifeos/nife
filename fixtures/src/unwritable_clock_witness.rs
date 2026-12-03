@@ -31,7 +31,7 @@
 //! - **This proves an absence, so it witnesses one wiring.** The client's endowment does not reach
 //!   the clock page at the setter's address; showing no other page lets a client move time would be
 //!   a proof over the whole capability graph, which nothing here performs.
-//! - **It writes `clock_contract::state::SET` because a real attempt would**, and nothing checks
+//! - **It writes `moho_abi::clock::State::SET` because a real attempt would**, and nothing checks
 //!   the value, since the write never lands. If confinement broke, the page would hold a plausible
 //!   state word, not a sentinel, and the test would catch it through `clock.page()` changing.
 //!
@@ -75,7 +75,7 @@ fn start(va: u64, _arg1: u64, _arg2: u64) -> ! {
     // SAFETY: deliberately not safe. This is the assertion: the write must fault. If it does not,
     // the process survives to send the report below, and the test fails on that.
     unsafe {
-        core::ptr::write_volatile(va as *mut u64, clock_contract::state::SET);
+        core::ptr::write_volatile(va as *mut u64, moho_abi::clock::State::SET.into());
     }
     send(REPORT, RPT_PROBING, va, 1);
     exit()

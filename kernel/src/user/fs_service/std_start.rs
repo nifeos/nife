@@ -191,10 +191,11 @@ impl BoundStd {
             self.file_ep,
             [
                 file_system_contract::file_system::request(
-                    file_system_contract::file_system::UNBIND,
+                    file_system_contract::file_system::Operation::UNBIND,
                     0,
                     0,
-                ),
+                )
+                .expect("a request the contract packs"),
                 self.window,
             ],
         )[0] == 0;
@@ -285,7 +286,12 @@ pub fn bind_subtree(
     let opened = crate::sched::ipc_call(
         file_ep,
         [
-            file_system::request(file_system::OPENDIR, file_system::ROOT, name.len() as u64),
+            file_system::request(
+                file_system::Operation::OPENDIR,
+                file_system::ROOT,
+                name.len() as u64,
+            )
+            .expect("a request the contract packs"),
             rights,
         ],
     )[0] as i64;
@@ -296,7 +302,8 @@ pub fn bind_subtree(
     let bound = crate::sched::ipc_call(
         file_ep,
         [
-            file_system::request(file_system::BIND, opened as u64, 0),
+            file_system::request(file_system::Operation::BIND, opened as u64, 0)
+                .expect("a request the contract packs"),
             window,
         ],
     )[0] as i64;
