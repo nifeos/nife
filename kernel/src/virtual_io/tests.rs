@@ -253,7 +253,7 @@ fn a_pci_queue_has_no_doorbell_until_it_is_set_up() {
         device_type: 2,
         notify_addr: [0; MAXIMUM_QUEUES],
         isr: 0x4010_2000,
-        msix_vector: pci_configuration_space::VIRTUAL_IO_MSIX_NO_VECTOR,
+        msix_vector: crate::pci::VIRTUAL_IO_MSIX_NO_VECTOR,
         device_config: None,
     };
     assert!(
@@ -849,7 +849,7 @@ fn the_pci_transport_answers_the_device_configuration_generation() {
         device_type: DEVICE_ID_BLOCK,
         notify_addr: [0; MAXIMUM_QUEUES],
         isr: 0,
-        msix_vector: pci_configuration_space::VIRTUAL_IO_MSIX_NO_VECTOR,
+        msix_vector: crate::pci::VIRTUAL_IO_MSIX_NO_VECTOR,
         device_config: None,
     };
     for generation in [0x5a_u8, 0xff, 0x01] {
@@ -884,7 +884,7 @@ fn the_pci_transport_answers_the_device_configuration_region_to_its_end() {
         device_type: DEVICE_ID_BLOCK,
         notify_addr: [0; MAXIMUM_QUEUES],
         isr: 0,
-        msix_vector: pci_configuration_space::VIRTUAL_IO_MSIX_NO_VECTOR,
+        msix_vector: crate::pci::VIRTUAL_IO_MSIX_NO_VECTOR,
         device_config: Some((config, 24)),
     };
     for (offset, word) in [(0_u64, 0x1111_u32), (4, 0x2222), (20, 4096), (24, 0x3333)] {
