@@ -61,7 +61,7 @@ capability_manifest_note::carry!(moho_abi::grant::Manifest {
     network: false,
     installer: false,
     catalog: false,
-    indexes: moho_abi::grant::IndexStoreDeclaration::Forbidden,
+    index_store: moho_abi::grant::IndexStoreDeclaration::Forbidden,
     activation_directory: false,
     console_input: false,
     ..program_table::Program::Jig.manifest()

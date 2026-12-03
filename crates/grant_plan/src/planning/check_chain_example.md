@@ -18,8 +18,8 @@ use grant_plan::{input_file_grant, output_file_grant, parse, plan_against_with_s
 #     output: OutputDeclaration::Bytes,
 #     input: InputDeclaration::Required { writes_while_reading: true },
 #     reports: true, interruptible: false, clock: false, domain: false, configuration: false,
-#     entropy: false, network: false, machine: false, share: false, reboot: false, sync: false,
-#     installer: false, catalog: false, indexes: IndexStoreDeclaration::Forbidden,
+#     entropy: false, network: false, machine_statistics: false, job_budget: false, reboot: false, sync: false,
+#     installer: false, catalog: false, index_store: IndexStoreDeclaration::Forbidden,
 #     activation_directory: false, console_input: false, startup: StartupContract::Native,
 # };
 
