@@ -105,15 +105,19 @@ pub(crate) fn a_lost_tail_is_left_off(kernel: &str) -> bool {
     ];
     eprintln!();
     eprintln!("--- a screen with a lost tail, x86_64 (QEMU q35, direct boot) ---");
-    let child = Command::new("helpers/qemu-bounded.sh")
+    let mut command = Command::new("helpers/qemu-bounded.sh");
+    // The addresses past the screen must decode to nothing. `cargo xtask test` sets variables that
+    // add devices, and firmware puts their registers there, where a probe word reads back.
+    for (name, _) in std::env::vars_os() {
+        if name.to_string_lossy().starts_with("NIFE_") {
+            command.env_remove(name);
+        }
+    }
+    let child = command
         .args(["60", "helpers/qemu-runner-x86_64.sh", kernel])
         .args(["-vga", "none", "-device", "VGA,vgamem_mb=16"])
         .args(["-append", "screen=0xfd000000,3840,1100,15360,bgrx"])
         .current_dir(workspace_root())
-        .env_remove("NIFE_INITIAL_RAMDISK")
-        .env_remove("NIFE_DISK")
-        .env_remove("NIFE_NVME")
-        .env_remove("NIFE_GPU")
         .stdin(Stdio::piped())
         .stdout(Stdio::piped())
         .stderr(Stdio::piped())
