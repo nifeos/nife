@@ -1,0 +1,21 @@
+Falsifies `system_tests::user::supervision_tests::receive_capability_collects_an_unread_death`.
+
+Architecture: aarch64, riscv64, x86_64
+
+The defect: `RECEIVE_CAPABILITY` treats a corpse in the sender queue as a live sender, so the corpse keeps
+naming a queue its message has left.
+
+Expected to fail: "the corpse still waits in a queue its message has left".
+
+diff --git a/kernel/src/sched/rendezvous.rs b/kernel/src/sched/rendezvous.rs
+--- a/kernel/src/sched/rendezvous.rs
++++ b/kernel/src/sched/rendezvous.rs
+@@ -637,7 +637,7 @@ pub fn inter_process_communication_receive_capability(ep: RendezvousId) -> [u64;
+                     };
+                     if !is_reply {
+                         let s = sched.threads.get_mut(sender).unwrap();
+-                        if s.handshake.state == State::Dead {
++                        if false {
+                             // A corpse waits on nothing now and is never woken, as in
+                             // [`collected_without_serving`]; only a plain `RECEIVE` is documented
+                             // to deliver its label.

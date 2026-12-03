@@ -22,7 +22,8 @@ pub type Format = Aarch64;
 // ---- the translation registers' fields ----
 //
 // Each from the Arm Architecture Reference Manual (Arm DDI 0487), under the register's own
-// heading, and checked against Linux's `arch/arm64/include/asm/pgtable-hwdef.h` (v6.16).
+// heading, and the `SCTLR` and `TCR` fields checked against OpenBSD's
+// `sys/arch/arm64/include/armreg.h`.
 
 /// `SCTLR_EL1.M`, bit 0: stage 1 translation at EL1 and EL0 is on (Arm DDI 0487, `SCTLR_EL1`).
 const SCTLR_M: u64 = 1 << 0;
@@ -295,6 +296,12 @@ where
     // 9. The SMMUv3's registers, only when the device tree has the node.
     if let Some((smmu, smmu_size)) = memory::smmu_region() {
         direct_map(m, smmu, smmu + smmu_size, Flags::device())?;
+    }
+
+    // 10. The GICv3 ITS's registers, only when the device tree has the node. Its second 64 KiB
+    // frame holds `GITS_TRANSLATER`, the doorbell a device writes; the kernel never does.
+    if let Some((its, its_size)) = memory::interrupt_translation_service_region() {
+        direct_map(m, its, its + its_size, Flags::device())?;
     }
 
     Ok(())

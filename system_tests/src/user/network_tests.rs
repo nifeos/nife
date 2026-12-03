@@ -290,7 +290,7 @@ fn an_accept_nobody_answers_ends_at_the_stacks_bound() {
 /// `net_stack` would need a virtio slot past `MAXIMUM_DEVICES`.
 ///
 /// The first half gates: the client asks `helpers/name-server-peer` (a `guestfwd` at 10.0.2.9:53,
-/// DNS over TCP) about six names through `domain_name_system`. Two resolve, one via a compressed
+/// DNS over TCP) about six names through `domain_name_stub_resolver`. Two resolve, one via a compressed
 /// CNAME; four fail their own checks (no such name, a wrong transaction id, an unasked-for address,
 /// a self-pointing compression pointer); then it connects to the resolved address for an echo. The
 /// second half, real DNS via 10.0.2.3 (forwarded to the host's nameserver), does not gate: no answer

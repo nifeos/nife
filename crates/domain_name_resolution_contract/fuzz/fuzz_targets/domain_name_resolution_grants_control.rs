@@ -20,7 +20,7 @@ use domain_name_resolution_contract::{
     Control, Denied, Grants, MAXIMUM_GRANTS, OPERATION_FORGET, OPERATION_GRANT, Refusal,
     control_answer, control_fields, control_word, grant_messages,
 };
-use domain_name_system::Name;
+use domain_name_stub_resolver::Name;
 use libfuzzer_sys::fuzz_target;
 
 const MESSAGE_BYTES: usize = 17;

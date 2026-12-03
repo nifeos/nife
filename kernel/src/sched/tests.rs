@@ -1148,8 +1148,13 @@ impl UnroutedTestLine {
 
 #[cfg(target_arch = "riscv64")]
 impl UnroutedTestLine {
-    /// Source 60: above QEMU `virt`'s PCI interrupts and below its platform bus.
+    /// Source 60: above QEMU `virt`'s PCI interrupts and below its platform bus. None under the
+    /// AIA, whose mask is the APLIC's own: a level source is sent once and pended again only by
+    /// its driver's acknowledgement, with no claim for this test to watch.
     fn find() -> Option<Self> {
+        if crate::memory::advanced_interrupt_architecture().is_some() {
+            return None;
+        }
         Some(Self { intid: 60 })
     }
     fn fire(&self) {

@@ -35,22 +35,47 @@ pub(crate) fn listing(names: &[&'static [u8]]) -> NameSet {
     set
 }
 
+/// An endowment for `prog` with nothing granted. `Endowment` is non-exhaustive, so the test plans
+/// the plainest line there is and then sets every field the renderers read.
 pub(crate) fn endowment(prog: Program) -> Endowment {
-    Endowment {
-        manifest: prog.manifest(),
-        program_argument: 0,
-        memory_grant_pages: 0,
-        file: None,
-        directory: None,
-        short_options: 0,
-        sink: line::Sink::Report,
-        source: line::Source::None,
-        diagnostics: match prog.manifest().output.diagnostics_slot() {
-            Some(_) => line::Diagnostics::Printed,
-            None => line::Diagnostics::None,
-        },
-        reports: true,
-        interruptible: false,
-        writes_while_reading: false,
-    }
+    let mut e = grant_plan::plan_against(
+        &spec_of(b"date"),
+        Program::Date.manifest(),
+        &ShellHoldings::new(),
+        &grant_plan::expansion::Expansion::none(),
+    )
+    .expect("date plans with nothing held");
+    e.manifest = prog.manifest();
+    e.program_argument = 0;
+    e.memory_grant_pages = 0;
+    e.file = None;
+    e.directory = None;
+    e.short_options = 0;
+    e.sink = line::Sink::Report;
+    e.source = line::Source::None;
+    e.diagnostics = match prog.manifest().output.diagnostics_slot() {
+        Some(_) => line::Diagnostics::Printed,
+        None => line::Diagnostics::None,
+    };
+    e.reports = true;
+    e.interruptible = false;
+    e.writes_while_reading = false;
+    e
+}
+
+/// A writable grant on `name` at the root of the shell's own tree, as `> name` makes one.
+pub(crate) fn file_grant(name: &[u8]) -> grant_plan::FileGrant {
+    grant_plan::output_file_grant(name, &ShellHoldings::with_directory()).expect("a nameable file")
+}
+
+/// A grant on `names` at the root of the shell's own tree, without `-r`, as `rm` plans one.
+pub(crate) fn directory_grant(names: NameSet) -> grant_plan::DirectoryGrant {
+    let planned = grant_plan::plan_against(
+        &spec_of(b"rm *"),
+        Program::Rm.manifest(),
+        &ShellHoldings::with_directory(),
+        &grant_plan::expansion::Expansion::new(0, names),
+    )
+    .expect("rm plans against a set");
+    planned.directory.expect("rm is granted the directory")
 }

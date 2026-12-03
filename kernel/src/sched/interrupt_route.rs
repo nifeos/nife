@@ -28,7 +28,7 @@ use super::*;
 /// A plain atomic array, read lock-free from the interrupt handler, where taking a lock to find
 /// the destination would be one more thing to go wrong. 256 covers every INTID in use (SGIs 0-15,
 /// the timer PPI at 30, virtio SPIs in the 40s).
-pub(super) const MAXIMUM_INTID: usize = 256;
+pub(crate) const MAXIMUM_INTID: usize = 256;
 #[doc(alias = "irq")]
 pub(super) static INTERRUPT_ROUTES: [AtomicU64; MAXIMUM_INTID] =
     [const { AtomicU64::new(0) }; MAXIMUM_INTID];

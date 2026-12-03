@@ -811,6 +811,32 @@ if [ "${1:-}" = "--clippy" ]; then
     exit 0
 fi
 
+# No kernel function's frame may exceed the guard page. CI's stack-frame-check job runs the same
+# script; this section is where a lane meets it before it pushes, because the pre-push hook has
+# seconds and this builds six test images. A frame is a property of the generated code, so neither
+# clippy nor a passing test shows it.
+#
+# CI's own lint job skips it, since that job would only repeat the other. So does a change that
+# touches no file that can change a frame: what `cargo` compiles code from (Rust, assembly, linker
+# scripts, included tables, manifests, lock files, the toolchain pin), plus the check itself. A base
+# or a list of changed files that git cannot give runs the check.
+echo "==> stack frames: no kernel frame over the guard page"
+# lint-id: stack-frames
+# lint-scope: code
+# lint-lane: stack_frames
+# lint-target-dir: stack_frames
+frames_base=$(git merge-base origin/main HEAD 2>/dev/null) &&
+    frames_changed=$(git -c core.quotePath=false diff --name-only "$frames_base") &&
+    frames_new=$(git -c core.quotePath=false ls-files --others --exclude-standard) || frames_base=
+if [ -n "${GITHUB_ACTIONS:-}" ]; then
+    echo "lint: the stack-frame check runs in CI's own stack-frame-check job, not here"
+elif [ -n "$frames_base" ] && ! printf '%s\n' "$frames_changed" "$frames_new" \
+    | grep -E '\.(rs|s|S|ld|in|toml|lock)$|^script/stack-frame-check$' >/dev/null; then
+    echo "lint: nothing changed since $frames_base can change a stack frame; the check was not run"
+else
+    script/stack-frame-check || exit 1
+fi
+
 # Every `unsafe fn` states its contract in a `# Safety` section (milestone 112).
 #
 # **Read what this does and does not claim, because the milestone it comes from is about exactly
@@ -3648,7 +3674,7 @@ echo "==> the comment-block ratchet (calef's 40-line cap on a comment block, 202
 # other two ratchets' are. Its lexer is adapted from the note's own, so the gate and the
 # measurement read the same tree. The blocks over their directory's cap are held one row each in
 # lint/comment-block-baseline.tsv; they may only shrink, swept a milestone's worth at a time, and
-# an unlisted block meets the cap outright. Milestone 929 (comments in the Linux style across
+# an unlisted block meets the cap outright. Milestone 929 (comments across
 # first-party Rust) steps each directory's cap from 40 to 20 to 10 and holds its in-body comment
 # lines to a ceiling, in the same file.
 python3 helpers/comment_block_ratchet.py --selftest
