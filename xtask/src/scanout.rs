@@ -692,8 +692,8 @@ impl ScanoutReferee {
         let arch = &self.arch;
         // Which emulator produced a verdict here is part of reading it (milestone 414 (a red
         // post-run check does not say which emulator produced it)): these checks drive QEMU's
-        // monitor, and versions fail disjoint sets of them. Computed once and carried by the
-        // FAILED lines, so a red line interprets itself; the green lines stay as they were.
+        // monitor, and versions fail disjoint sets of them. Computed once and carried by the line
+        // for each unmatched picture, FAILED or ADVISORY, so it interprets itself.
         let qemu = crate::host::qemu_version(&self.qemu_arch);
         let (composed, text, matched) = (&self.composed, &self.text, &self.matched);
         let seen = Seen {
