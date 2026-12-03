@@ -109,7 +109,7 @@ impl Inquiry {
             TAG,
             INQUIRY_BYTES as u32,
             Direction::DeviceToHost,
-            LogicalUnit::ZERO,
+            LogicalUnit::FIRST,
             &block,
         )
         .ok()?;

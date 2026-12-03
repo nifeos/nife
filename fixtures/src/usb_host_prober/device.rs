@@ -16,23 +16,24 @@ use moho_abi::layout::PAGE_BYTES;
 use universal_serial_bus_host::boot_keyboard::{
     BootKeyboard, BootReport, changes, find_boot_keyboard, set_boot_protocol, set_idle_forever,
 };
-use universal_serial_bus_host::boot_mouse::{BootMouse, MouseReport, find_boot_mouse};
+use universal_serial_bus_host::boot_mouse::{self, BootMouse, find_boot_mouse};
 use universal_serial_bus_host::communications_device::{
     AbstractControlModel, find_abstract_control_model, get_line_coding,
 };
 use universal_serial_bus_host::descriptor::{
     self, CONFIGURATION, ConfigurationHeader, DeviceDescriptor, Speed,
 };
-use universal_serial_bus_host::enumeration::{Enumeration, EnumerationStep, Progress};
+use universal_serial_bus_host::device_state::BusAddress;
+use universal_serial_bus_host::enumeration::{Enumeration, EnumerationProgress, EnumerationStep};
 use universal_serial_bus_host::hub::{
-    HUB_DESCRIPTOR_MAXIMUM_BYTES, Hub, HubDescriptor, SUPER_SPEED_HUB_DESCRIPTOR_TYPE, find_hub,
-    get_hub_descriptor, power_on_every_port,
+    Hub, HubDescriptor, MAXIMUM_HUB_DESCRIPTOR_BYTES, SUPER_SPEED_HUB_DESCRIPTOR_TYPE, find_hub,
+    get_hub_descriptor, power_on_all_ports,
 };
 use universal_serial_bus_host::human_interface_device::{
     HumanInterfaceDevice, find_human_interface_device, get_report_descriptor, items, main_items,
 };
 use universal_serial_bus_host::mass_storage::{
-    MassStorage, find_mass_storage, get_maximum_logical_unit, maximum_logical_unit,
+    MassStorage, find_mass_storage, get_maximum_logical_unit, highest_logical_unit,
 };
 use universal_serial_bus_host::request::SetupPacket;
 
@@ -41,9 +42,9 @@ use crate::host::{
 };
 use crate::output::{line, say};
 
-/// The address the plan starts from; [`Enumeration::bus_address_assigned`] replaces it with the
+/// The address the plan starts from; [`Enumeration::note_bus_address_assigned`] replaces it with the
 /// controller's.
-const PLACEHOLDER_ADDRESS: u8 = 1;
+const PLACEHOLDER_ADDRESS: BusAddress = BusAddress::new(1).expect("1 is in 1 to 127");
 
 /// USB 2.0 section 9.2.6.3: a device takes two milliseconds to answer at its address; Linux gives
 /// it ten.
@@ -126,8 +127,8 @@ pub(crate) fn visit(host: &mut Host, d: usize, at: SlotContext) -> Option<HubDes
 /// plan got as far as the strings.
 fn enumerate(host: &mut Host, d: usize, at: SlotContext) -> Option<DeviceDescriptor> {
     let path = path_of(&at);
-    let mut plan = Enumeration::new(bus_speed(at.speed)?, PLACEHOLDER_ADDRESS)?.with_strings();
-    let packet = plan.next_transfer().maximum_packet_bytes;
+    let mut plan = Enumeration::new(bus_speed(at.speed)?, PLACEHOLDER_ADDRESS).with_strings();
+    let packet = plan.transfer().maximum_packet_bytes;
     match host.take_slot(d, at, packet) {
         Ok(slot) => line!("slot {path} {}", slot.get()),
         Err(f) => {
@@ -138,7 +139,7 @@ fn enumerate(host: &mut Host, d: usize, at: SlotContext) -> Option<DeviceDescrip
     let mut device = None;
     loop {
         let step = plan.step();
-        let transfer = plan.next_transfer();
+        let transfer = plan.transfer();
         if step == EnumerationStep::SetBusAddress {
             // The controller sends SET_ADDRESS itself.
             match host.assign_address(d, transfer.maximum_packet_bytes) {
@@ -148,7 +149,7 @@ fn enumerate(host: &mut Host, d: usize, at: SlotContext) -> Option<DeviceDescrip
                         transfer.maximum_packet_bytes
                     );
                     sleep_milliseconds(ADDRESS_RECOVERY_MILLISECONDS);
-                    plan = plan.bus_address_assigned(address)?;
+                    plan = plan.note_bus_address_assigned(BusAddress::new(address)?)?;
                     continue;
                 }
                 Err(f) => {
@@ -170,11 +171,11 @@ fn enumerate(host: &mut Host, d: usize, at: SlotContext) -> Option<DeviceDescrip
         if step == EnumerationStep::ReadDeviceDescriptor {
             device = DeviceDescriptor::parse(bytes).ok();
         }
-        match plan.consume(bytes) {
-            Ok(Progress::Continue(next)) => plan = next,
-            Ok(Progress::Enumerated(enumerated)) => {
+        match plan.advance(bytes) {
+            Ok(EnumerationProgress::Continue(next)) => plan = next,
+            Ok(EnumerationProgress::Enumerated(enumerated)) => {
                 line!("enumeration {path} ok {enumerated:?}");
-                return Some(enumerated.device);
+                return Some(enumerated.device_descriptor);
             }
             Err(refusal) => {
                 line!("enumeration {path} refused {refusal:?}");
@@ -322,7 +323,7 @@ fn exchange(host: &mut Host, d: usize, path: Path, found: &Found) {
             path,
             "boot_mouse",
             endpoint,
-            |report| match MouseReport::parse(report) {
+            |report| match boot_mouse::BootReport::parse(report) {
                 Some(r) => line!("result {path} MouseReport ok {r:?}"),
                 None => line!("result {path} MouseReport refused"),
             },
@@ -423,7 +424,7 @@ fn inquire(host: &mut Host, d: usize, path: Path, storage: MassStorage) {
     match control(host, d, get_maximum_logical_unit(storage.interface)) {
         Ok(moved) => line!(
             "exchange {path} mass_storage get_max_lun {:?}",
-            maximum_logical_unit(reply(moved))
+            highest_logical_unit(reply(moved))
         ),
         Err(Fail::Code(code)) => {
             line!("exchange {path} mass_storage get_max_lun code {code}: one logical unit");
@@ -443,14 +444,14 @@ fn inquire(host: &mut Host, d: usize, path: Path, storage: MassStorage) {
         d,
         [
             bulk(
-                storage.bulk_in,
+                storage.bulk_in_endpoint,
                 EndpointType::BulkIn,
-                storage.bulk_in_packet_bytes,
+                storage.bulk_in_maximum_packet_bytes,
             ),
             bulk(
-                storage.bulk_out,
+                storage.bulk_out_endpoint,
                 EndpointType::BulkOut,
-                storage.bulk_out_packet_bytes,
+                storage.bulk_out_maximum_packet_bytes,
             ),
         ],
     );
@@ -554,7 +555,7 @@ fn configure_hub(host: &mut Host, d: usize, path: Path, hub: Hub) -> Option<HubD
         line!("hub {path} not descended: SuperSpeed hubs are outside the host crate");
         return None;
     }
-    let moved = match control(host, d, get_hub_descriptor(HUB_DESCRIPTOR_MAXIMUM_BYTES)) {
+    let moved = match control(host, d, get_hub_descriptor(MAXIMUM_HUB_DESCRIPTOR_BYTES)) {
         Ok(moved) => moved,
         Err(f) => {
             line!("hub {path} descriptor failed {f:?}");
@@ -592,7 +593,7 @@ fn configure_hub(host: &mut Host, d: usize, path: Path, hub: Hub) -> Option<HubD
         line!("hub {path} configure refused {f:?}");
         return None;
     }
-    for setup in power_on_every_port(&descriptor) {
+    for setup in power_on_all_ports(&descriptor) {
         if let Err(f) = control(host, d, setup) {
             line!("hub {path} power port {} failed {f:?}", setup.index);
         }

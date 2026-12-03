@@ -8,7 +8,7 @@ use extensible_host_controller_interface::context::SlotContext;
 use extensible_host_controller_interface::{PortNumber, PortSpeed, context, port};
 use universal_serial_bus_host::descriptor::Speed;
 use universal_serial_bus_host::hub::{
-    HubDescriptor, PortAction, PortConnection, PortFeature, PortProgress, clear_port_feature,
+    HubDescriptor, PortAction, PortConnection, PortProgress, clear_port_enable,
 };
 
 use crate::device;
@@ -101,7 +101,7 @@ fn walk(host: &mut Host, n: PortNumber) {
 /// Disable the hub port last looked at, so its device's address can be given to another.
 fn finish_hub_port(host: &mut Host, depth: usize, walk: Option<Walk>) {
     if let Some(port) = walk.and_then(|w| NonZeroU8::new(w.next_port - 1)) {
-        let _ = device::control(host, depth, clear_port_feature(port, PortFeature::Enable));
+        let _ = device::control(host, depth, clear_port_enable(port));
     }
 }
 
@@ -141,7 +141,7 @@ fn enable_hub_port(host: &mut Host, depth: usize, number: u8) -> Option<PortSpee
             line!("hub-port {path} port {number} refused: timed out");
             return None;
         }
-        let moved = match plan.next_action() {
+        let moved = match plan.action() {
             PortAction::Wait { milliseconds } => {
                 sleep_milliseconds(u64::from(milliseconds));
                 0
@@ -165,7 +165,7 @@ fn enable_hub_port(host: &mut Host, depth: usize, number: u8) -> Option<PortSpee
                 reply,
             );
         }
-        match plan.consume(reply) {
+        match plan.advance(reply) {
             Ok(PortProgress::Continue(next)) => plan = next,
             Ok(PortProgress::Enabled { speed }) => {
                 line!("hub-port {path} port {number} enabled {speed:?}");

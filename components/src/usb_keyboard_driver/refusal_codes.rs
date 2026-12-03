@@ -54,7 +54,7 @@ pub(super) fn status_code(r: StatusReplyError) -> u32 {
 /// [`status_code`] says, then 17 to 20.
 pub(super) fn port_code(r: PortConnectionError) -> u32 {
     match r {
-        PortConnectionError::Status(r) => status_code(r),
+        PortConnectionError::StatusReply(r) => status_code(r),
         PortConnectionError::NotPowered => 17,
         PortConnectionError::ConnectionUnstable => 18,
         PortConnectionError::ResetTimedOut => 19,

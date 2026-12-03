@@ -1190,6 +1190,21 @@ mod tests {
         assert_eq!(patched(&tree(&[], &s, false, 0)), Err(Error::Malformed));
     }
 
+    /// **A tree that ends without a root is malformed before the buffer is short**: a buffer with
+    /// room for the header and the reservations and nothing more still reports the tree, because no
+    /// larger buffer would do.
+    #[test]
+    fn a_tree_with_no_root_node_is_refused_before_the_buffer_is_too_small() {
+        let mut s = Vec::new();
+        word(&mut s, END);
+        // The header, then the reservation block's terminator.
+        let mut out = vec![0; HEADER_LEN + 16];
+        assert_eq!(
+            with_initial_ramdisk(&tree(&[], &s, false, 0), 0x1000, 0x3000, &mut out),
+            Err(Error::Malformed)
+        );
+    }
+
     /// **Tokens before the root and nothing else are refused**: NOPs and a stray property at depth
     /// zero are copied, but without a root node there is still no `/chosen`.
     #[test]

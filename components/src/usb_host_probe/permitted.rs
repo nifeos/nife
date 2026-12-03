@@ -8,10 +8,10 @@ use universal_serial_bus_host::boot_keyboard::{BOOT_PROTOCOL, SET_IDLE, SET_PROT
 use universal_serial_bus_host::communications_device::{
     GET_LINE_CODING, LINE_CODING_BYTES, LineCoding, set_line_coding,
 };
-use universal_serial_bus_host::hub::{CLEAR_FEATURE, GET_STATUS, SET_FEATURE};
 use universal_serial_bus_host::mass_storage::GET_MAXIMUM_LOGICAL_UNIT;
 use universal_serial_bus_host::request::{
-    Direction, GET_DESCRIPTOR, Recipient, RequestKind, SET_CONFIGURATION, SetupPacket,
+    CLEAR_FEATURE, Direction, GET_DESCRIPTOR, GET_STATUS, Recipient, RequestKind,
+    SET_CONFIGURATION, SET_FEATURE, SetupPacket,
 };
 
 /// The bit rate that puts an Arduino-style board into its bootloader when it is set and dropped.
@@ -96,7 +96,7 @@ pub enum LineCodingKept {
 ///
 /// Name: provisional, minted 2026-12-03 (UTC) by lane/1209-usb-host-probe.
 pub fn set_line_coding_back(interface: u8, reply: &[u8]) -> Result<Permitted, LineCodingKept> {
-    let coding = LineCoding::from_le_bytes(reply).map_err(|_| LineCodingKept::NotALineCoding)?;
+    let coding = LineCoding::parse(reply).map_err(|_| LineCodingKept::NotALineCoding)?;
     if coding.bits_per_second() == BOOTLOADER_BITS_PER_SECOND {
         return Err(LineCodingKept::BootloaderBitRate);
     }

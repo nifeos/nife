@@ -171,7 +171,7 @@ fn string(out: &mut dyn Write, path: Path, what: &str, index: u8, reply: &[u8]) 
         Err(refusal) => return writeln!(out, "refused {refusal:?}"),
     };
     out.write_char('"')?;
-    for c in descriptor.chars() {
+    for c in descriptor.decode_utf16() {
         // Escaped, so a device cannot start a line of its own.
         write!(
             out,
@@ -249,7 +249,8 @@ mod tests {
     use std::vec::Vec;
 
     use universal_serial_bus_host::descriptor::Speed;
-    use universal_serial_bus_host::enumeration::{Enumeration, Progress};
+    use universal_serial_bus_host::device_state::BusAddress;
+    use universal_serial_bus_host::enumeration::{Enumeration, EnumerationProgress};
 
     use super::{Dump, Path, bytes, inquiry_data, plan_reply};
 
@@ -277,10 +278,10 @@ mod tests {
         ];
         let configuration = [9, 2, 18, 0, 1, 1, 0, 0x80, 50, 9, 4, 0, 0, 0, 0xff, 0, 0, 0];
         let mut log = String::new();
-        let mut plan = Enumeration::new(Speed::Full, 1).unwrap().with_strings();
+        let mut plan = Enumeration::new(Speed::Full, BusAddress::new(1).unwrap()).with_strings();
         let mut withheld = 0;
         loop {
-            let setup = plan.next_transfer().setup_packet;
+            let setup = plan.transfer().setup_packet;
             let index = setup.value as u8;
             let reply = match (setup.request, setup.value >> 8, index) {
                 (6, 1, _) => device[..usize::from(setup.length).min(18)].to_vec(),
@@ -295,9 +296,9 @@ mod tests {
                 _ => Vec::new(),
             };
             plan_reply(&mut log, AT, plan.step(), index, &reply).unwrap();
-            match plan.consume(&reply).unwrap() {
-                Progress::Continue(next) => plan = next,
-                Progress::Enumerated(_) => break,
+            match plan.advance(&reply).unwrap() {
+                EnumerationProgress::Continue(next) => plan = next,
+                EnumerationProgress::Enumerated(_) => break,
             }
         }
         assert_eq!(withheld, 1, "the device was asked for its serial number");
