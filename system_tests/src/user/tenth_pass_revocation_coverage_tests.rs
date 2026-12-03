@@ -45,7 +45,7 @@ fn wait_for(mut done: impl FnMut() -> bool) -> bool {
 /// Stage both hand-offs on `ep_a` and `ep_b`, run `between` (the revoke, or nothing for the
 /// control), then let the receivers collect and report their `x1`.
 fn staged_handoffs(
-    frame_cap: crate::capability_object::Capability,
+    frame_capability: crate::capability_object::Capability,
     ep_a: sched::RendezvousId,
     ep_b: sched::RendezvousId,
     between: &dyn Fn(),
@@ -61,11 +61,11 @@ fn staged_handoffs(
 
     // Two senders, each staging a copy of the same frame on a different endpoint.
     let sender_a = sched::spawn(move || {
-        sched::inter_process_communication_send_capability(ep_a, 0x51, frame_cap, 0);
+        sched::inter_process_communication_send_capability(ep_a, 0x51, frame_capability, 0);
     })
     .expect("no sender thread a");
     let sender_b = sched::spawn(move || {
-        sched::inter_process_communication_send_capability(ep_b, 0x52, frame_cap, 0);
+        sched::inter_process_communication_send_capability(ep_b, 0x52, frame_capability, 0);
     })
     .expect("no sender thread b");
     assert!(
