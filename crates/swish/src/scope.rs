@@ -16,13 +16,13 @@
 //! calef's naming pass.
 
 use grant_plan::word::Cursor;
-use grant_plan::{CommandLine, Refusal};
+use grant_plan::{CommandLine, Error};
 
 use crate::sequence;
 
 /// How many scoped blocks may nest. Each level is a frame on a stack of a few pages (the stack
 /// that has run out four times already, `nifeos/record:notes/pipes/the-boot.md`), so the ceiling is small and a
-/// deeper line is refused. Must match [`Refusal::ScopeTooDeep`]'s message.
+/// deeper line is refused. Must match [`Error::ScopeTooDeep`]'s message.
 ///
 /// Name: provisional, minted 2026-10-27 (UTC) by milestone/52-subshells.
 pub const MAXIMUM_DEPTH: usize = 3;
@@ -67,7 +67,7 @@ pub(crate) fn brace_step(line: &[u8], i: usize, depth: usize) -> i8 {
 }
 
 /// **The commands inside a block's `{ ... }`**, trimmed. `tail` is everything after the word
-/// `scope`. Refused as [`Refusal::ScopeMalformed`] when it is not exactly one block: no opening
+/// `scope`. Refused as [`Error::ScopeMalformed`] when it is not exactly one block: no opening
 /// brace, a brace that never closes, an empty block, or text after the closing brace.
 ///
 /// ```
@@ -79,10 +79,10 @@ pub(crate) fn brace_step(line: &[u8], i: usize, depth: usize) -> i8 {
 /// ```
 ///
 /// Name: provisional, minted 2026-10-27 (UTC) by milestone/52-subshells.
-pub fn body(tail: &[u8]) -> Result<&[u8], Refusal> {
+pub fn body(tail: &[u8]) -> Result<&[u8], Error> {
     let t = tail.trim_ascii();
     if t.first() != Some(&b'{') || !is_word_brace(t, 0) {
-        return Err(Refusal::ScopeMalformed);
+        return Err(Error::ScopeMalformed);
     }
     let mut c = Cursor::new();
     let mut depth = 0usize;
@@ -94,7 +94,7 @@ pub fn body(tail: &[u8]) -> Result<&[u8], Refusal> {
                     if depth == 0 {
                         let inner = t[1..i].trim_ascii();
                         if i + 1 != t.len() || inner.is_empty() {
-                            return Err(Refusal::ScopeMalformed);
+                            return Err(Error::ScopeMalformed);
                         }
                         return Ok(inner);
                     }
@@ -105,35 +105,35 @@ pub fn body(tail: &[u8]) -> Result<&[u8], Refusal> {
         }
         c.step(t[i]);
     }
-    Err(Refusal::ScopeMalformed)
+    Err(Error::ScopeMalformed)
 }
 
 /// **Whether `tail` (after the word `scope`) is a block this shell will run**, decided in full
 /// before anything runs. Returns the block's commands. Refuses a malformed block, a nest deeper
 /// than [`MAXIMUM_DEPTH`], and a block that would change a background job, which leaving the block
-/// cannot put back ([`Refusal::ScopeCannotRestore`]): the shell holds a job as capabilities,
+/// cannot put back ([`Error::ScopeCannotRestore`]): the shell holds a job as capabilities,
 /// and starting, stopping, waiting for or resuming one hands off or consumes them.
 ///
 /// ```
-/// use grant_plan::Refusal;
+/// use grant_plan::Error;
 /// use swish::scope::check;
 /// assert!(check(b"{ cd logs && ls }").is_ok());
-/// assert_eq!(check(b"{ kill %1 }"), Err(Refusal::ScopeCannotRestore));
-/// assert_eq!(check(b"{ interrupt_heeder & }"), Err(Refusal::ScopeCannotRestore));
-/// assert_eq!(check(b"{ scope { scope { scope { scope { ls } } } } }"), Err(Refusal::ScopeTooDeep));
+/// assert_eq!(check(b"{ kill %1 }"), Err(Error::ScopeCannotRestore));
+/// assert_eq!(check(b"{ interrupt_heeder & }"), Err(Error::ScopeCannotRestore));
+/// assert_eq!(check(b"{ scope { scope { scope { scope { ls } } } } }"), Err(Error::ScopeTooDeep));
 /// ```
 ///
 /// Name: provisional, minted 2026-10-27 (UTC) by milestone/52-subshells.
-pub fn check(tail: &[u8]) -> Result<&[u8], Refusal> {
+pub fn check(tail: &[u8]) -> Result<&[u8], Error> {
     let inner = body(tail)?;
     walk(inner, 1)?;
     Ok(inner)
 }
 
 /// Look through `commands` for a nested block or a job change.
-fn walk(commands: &[u8], level: usize) -> Result<(), Refusal> {
+fn walk(commands: &[u8], level: usize) -> Result<(), Error> {
     if sequence::background(commands).is_some() {
-        return Err(Refusal::ScopeCannotRestore);
+        return Err(Error::ScopeCannotRestore);
     }
     // A line that cannot be cut is refused by the shell when the block runs it.
     let Ok(seq) = sequence::split(commands) else {
@@ -150,11 +150,11 @@ fn walk(commands: &[u8], level: usize) -> Result<(), Refusal> {
             | CommandLine::Wait(_)
             | CommandLine::Foreground(_)
             | CommandLine::Background(_) => {
-                return Err(Refusal::ScopeCannotRestore);
+                return Err(Error::ScopeCannotRestore);
             }
             CommandLine::Scope(t) => {
                 if level >= MAXIMUM_DEPTH {
-                    return Err(Refusal::ScopeTooDeep);
+                    return Err(Error::ScopeTooDeep);
                 }
                 walk(body(t)?, level + 1)?;
             }

@@ -35,8 +35,8 @@ comment as a one-line block: 28,950 blocks, median 2 lines, mean 4.77. Blocks ov
 19.8% of comment lines (the note, one day earlier, measured 20%); over 30 holds 24.5% and over 50
 holds 17.3%, so 40 is where the long tail's bulk sits, and it is the number calef named.
 
-**Caps per directory, and what the cap does not count** (milestone 929 (comments in the Linux style
-across first-party Rust)). A `cap` row in the baseline sets a directory's cap; the longest prefix
+**Caps per directory, and what the cap does not count** (milestone 929 (comments across
+first-party Rust)). A `cap` row in the baseline sets a directory's cap; the longest prefix
 that holds a file wins, and a directory with no row is at 40. A cap is 40, 20 or 10 and only falls.
 `--step DIR CAP` takes a directory down a step: it writes the row, lists every block over the new
 cap at its size, and starts the directory's in-body ceiling. That one change may add rows for that
@@ -99,8 +99,8 @@ BASELINE = 'lint/comment-block-baseline.tsv'
 
 HEADER = """\
 # The comment-block ratchet's baseline: milestone 860 (comments state the constraint as it is now),
-# for §267 (a comment states the constraint as it is now), and milestone 929 (comments in the Linux
-# style across first-party Rust).
+# for §267 (a comment states the constraint as it is now), and milestone 929 (comments across
+# first-party Rust).
 # A `cap` row lowers one directory's cap from 40 to 20 or 10, and an `in-body` row holds its plain
 # comment lines inside function bodies to a ceiling; both only fall (`--step`, then `--bank`).
 # One row per comment block over its directory's cap when it was written: the file and the block's
@@ -350,7 +350,7 @@ def block_texts(src, ceiling=CEILING):
 
 # --- the in-body count -----------------------------------------------------------------------------
 #
-# Milestone 929 (comments in the Linux style across first-party Rust): a comment inside a function
+# Milestone 929 (comments across first-party Rust): a comment inside a function
 # body states a constraint the code cannot show. What it counts is plain whole-line comment lines
 # inside a `fn` body, nested items and closures included; a `// SAFETY:` comment, from its marker
 # to the end of its block, is not counted. Each started directory holds the count to a ceiling that

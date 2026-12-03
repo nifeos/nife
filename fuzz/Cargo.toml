@@ -70,6 +70,7 @@ http_response = { path = "../crates/http_response" }
 package_archive = { path = "../crates/package_archive" }
 capability_manifest_note = { path = "../crates/capability_manifest_note" }
 grant_contract = { version = "0.1.0", git = "https://github.com/partsfoundry/grant_contract", rev = "f84cd7e6ff2efccbaf18988c584ff9bb7b32e4e7" }
+grant_plan = { path = "../crates/grant_plan" }
 domain_name_resolution_contract = { path = "../crates/domain_name_resolution_contract" }
 package_index = { path = "../crates/package_index" }
 video_terminal = { path = "../crates/video_terminal" }
@@ -153,6 +154,13 @@ bench = false
 [[bin]]
 name = "package_index_text"
 path = "fuzz_targets/package_index_text.rs"
+test = false
+doc = false
+bench = false
+
+[[bin]]
+name = "grant_plan_line"
+path = "fuzz_targets/grant_plan_line.rs"
 test = false
 doc = false
 bench = false

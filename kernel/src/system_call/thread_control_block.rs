@@ -79,10 +79,10 @@ fn thread_control_block_configure(
     thread_pointer: u64,
 ) -> Result<i64, Error> {
     let aspace = sched::current_capability(aspace_slot).map_err(|_| Error::NoSuchSlot)?;
-    let aspace_name = match aspace.object {
+    let aspace_name = match *aspace.object() {
         Object::AddressSpace(name) => name,
         Object::Process(pid) => {
-            if !aspace.rights.allows(Rights::BIND) {
+            if !aspace.rights().allows(Rights::BIND) {
                 return Err(Error::NotPermitted);
             }
             let page = sched::configure_thread_control_block_joining(
@@ -96,7 +96,7 @@ fn thread_control_block_configure(
         }
         _ => return Err(Error::WrongObject),
     };
-    if !aspace.rights.allows(Rights::WRITE) {
+    if !aspace.rights().allows(Rights::WRITE) {
         return Err(Error::NotPermitted);
     }
     let page = sched::configure_thread_control_block_with_thread_pointer(

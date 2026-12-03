@@ -265,6 +265,17 @@ fn wire_driver(
         // `false` when the last driver already gave the line back by leaving: nothing to retire.
         let _retired = crate::sched::retire_interrupt_driver(d.intid, last - 1);
     }
+    // The GPU driver itself, on a function the IOMMU confines, gets the direct grant (milestone
+    // 1202 (direct transports for the other four virtio drivers)). The escape role stays on the
+    // mediated grant: its victim frame rides in `arg2`, which a direct handoff fills, and the IOMMU
+    // refuses its backing on either grant.
+    if role == 0
+        && let Some(d) = crate::pci::find_gpu_device()
+        && let Ok(window) = super::virtual_io_grant::choose(&d)
+    {
+        return wire_direct_driver(driver_image, &d, &window);
+    }
+    LAST_GPU_GRANT_DIRECT.store(false, core::sync::atomic::Ordering::Relaxed);
     let GpuDevice {
         vid,
         intid,
@@ -317,6 +328,93 @@ fn wire_driver(
         LAST_GPU_DRIVER.store(driver + 1, core::sync::atomic::Ordering::Relaxed);
     }
 
+    Some((driver_report, display_ep, surface))
+}
+
+/// Whether the GPU driver [`wire_driver`] last started holds a direct grant.
+static LAST_GPU_GRANT_DIRECT: core::sync::atomic::AtomicBool =
+    core::sync::atomic::AtomicBool::new(false);
+
+/// **Whether the GPU driver started last drives its function on a direct grant**, behind the
+/// IOMMU, rather than through the kernel's `VirtualIo` mediation.
+///
+/// Name: provisional, minted 2026-12-02 (UTC) by milestone/1202-shared-direct-transport.
+#[cfg_attr(not(feature = "system_tests"), allow(dead_code))]
+pub fn was_last_driver_granted_direct() -> bool {
+    LAST_GPU_GRANT_DIRECT.load(core::sync::atomic::Ordering::Relaxed)
+}
+
+/// [`wire_driver`]'s GPU driver on a direct grant of `d`: the function's structure pages, and the
+/// whole DMA run confined by the IOMMU and mapped where the startup page lists it, too long for
+/// [`Mapping`]s and so a spawn-time run. Slot 2 gets a stand-in the driver never uses, and slot 5,
+/// the run the driver maps itself on a mediated grant, stays empty. `None` when
+/// [`super::virtual_io_grant::carve_unmapped`] finds no run, the IOMMU refuses the function, or the
+/// line already has a driver.
+fn wire_direct_driver(
+    driver_image: &'static [u8],
+    d: &crate::pci::PciVirtualIoDevice,
+    window: &driver_process_contract::virtual_io::RegisterWindow,
+) -> Option<(RendezvousId, RendezvousId, u64)> {
+    let (direct, dma) =
+        super::virtual_io_grant::carve_unmapped(d, window, 0, DMA_PAGE_FRAMES as usize)?;
+    let surface = dma + FRAME_BYTES; // page 1 onward: the frames the client also maps
+    let interrupt_ep = crate::sched::create_rendezvous();
+    // A line that already has a driver is refused (milestone 1065 step 1). The carved run stays
+    // the function's, as it does across grants.
+    if !super::route_interrupt_or_report(d.intid, interrupt_ep, "display") {
+        return None;
+    }
+    crate::arch::interrupt_controller::enable(d.intid);
+    let intid = d.intid;
+
+    let display_ep = crate::sched::create_rendezvous(); // client WRITE (CALL) -> driver READ
+    let driver_report = crate::sched::create_rendezvous();
+    let budget =
+        crate::memory_region::create(MAP_BUDGET_PAGES).expect("no map budget for the driver");
+    let driver = crate::sched::spawn(move || {
+        crate::sched::grant_at(
+            DRIVER_SLOT_REPORT,
+            rendezvous_capability(driver_report, Rights::WRITE),
+        )
+        .expect("driver slot 0 was occupied");
+        crate::sched::grant_at(DRIVER_SLOT_INTERRUPT, interrupt_capability(intid))
+            .expect("driver slot 1 was occupied");
+        crate::sched::grant_at(
+            DRIVER_SLOT_VIRTUAL_IO,
+            rendezvous_capability(driver_report, Rights::WRITE),
+        )
+        .expect("driver slot 2 was occupied");
+        crate::sched::grant_at(
+            DRIVER_SLOT_DISPLAY,
+            rendezvous_capability(display_ep, Rights::READ),
+        )
+        .expect("driver slot 3 was occupied");
+        crate::sched::grant_at(DRIVER_SLOT_BUDGET, memory_region_capability(budget))
+            .expect("driver slot 4 was occupied");
+        let words = direct.words;
+        run_with_device_run(
+            driver_image,
+            Spawn {
+                arg0: words[0],
+                arg1: words[1],
+                arg2: words[2],
+                grants: &[], // every one of them is placed above, at its own slot
+                maps: direct.maps(),
+                windows: &direct.windows,
+            },
+            DeviceRun {
+                va: direct.windows[1].virtual_address,
+                phys: dma,
+                pages: DMA_PAGE_FRAMES,
+                flags: Flags::user_data(),
+            },
+        )
+    })
+    .expect("could not spawn the GPU driver");
+    if super::own_interrupt_line_or_report(intid, interrupt_ep, driver, "display") {
+        LAST_GPU_DRIVER.store(driver + 1, core::sync::atomic::Ordering::Relaxed);
+    }
+    LAST_GPU_GRANT_DIRECT.store(true, core::sync::atomic::Ordering::Relaxed);
     Some((driver_report, display_ep, surface))
 }
 
@@ -604,7 +702,7 @@ pub fn start_screen_terminal(
         pages,
         // A framebuffer, written and never read (`Aperture::copy_wide` reads the surface, in
         // RAM): the mapping `page_tables::Flags::user_write_combining` exists for.
-        write_combining: true,
+        flags: Flags::user_write_combining(),
     };
     let driver_tid = crate::sched::spawn(move || {
         crate::sched::grant_at(

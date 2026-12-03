@@ -76,13 +76,9 @@ fn holds_frame(tid: crate::thread::ThreadId, phys: u64) -> bool {
     // in this frame is what put the nth-retype tests over the guard page (milestone 754 (the
     // capability table grows to 64 slots)).
     sched::with_capability_table(tid, |table| {
-        (0..crate::capability_object::CAPABILITY_TABLE_SLOTS as u64).any(|slot| {
-            table.get(slot).is_ok_and(|c| match c.object {
-                Object::PageFrame(p, n) => {
-                    p <= phys && phys < p + n.get() * page_frames::FRAME_BYTES
-                }
-                _ => false,
-            })
+        table.iter().any(|(_, c)| {
+            matches!(*c.object(), Object::PageFrame(p, n)
+                if p <= phys && phys < p + n.get() * page_frames::FRAME_BYTES)
         })
     })
     .unwrap_or(false)

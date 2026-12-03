@@ -58,9 +58,9 @@ pub(super) fn kernel_display() -> (sched::RendezvousId, u64, u64) {
                 return; // `retire_kernel_display` reclaimed the endpoint: this display is gone
             }
             let (w0, slot) = (m[0], m[1]);
-            let crate::capability_object::Object::Reply(caller) = sched::current_capability(slot)
+            let crate::capability_object::Object::Reply(caller) = *sched::current_capability(slot)
                 .expect("the display stand-in got no reply capability")
-                .object
+                .object()
             else {
                 panic!("the display stand-in was sent something that was not a CALL");
             };
@@ -112,9 +112,9 @@ fn take_call(ep: sched::RendezvousId, want: u64) -> (u64, u64, u64) {
          the step, see fixtures/src/window.rs)",
         m[0],
     );
-    let crate::capability_object::Object::Reply(caller) = sched::current_capability(m[1])
+    let crate::capability_object::Object::Reply(caller) = *sched::current_capability(m[1])
         .expect("a client's report was not a CALL")
-        .object
+        .object()
     else {
         panic!("a client's report carried no reply capability");
     };

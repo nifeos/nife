@@ -69,9 +69,9 @@ fn a_memory_grant_the_job_split_is_refused_to_the_shell_for_good() {
     let sub_slot = call(job, moho_abi::memory_region::SPLIT, SUB_PAGES)
         .expect("a SPEND_ONLY grant refused SPLIT, which asks for WRITE alone")
         as u64;
-    let crate::capability_object::Object::MemoryRegion(sub) = sched::current_capability(sub_slot)
+    let crate::capability_object::Object::MemoryRegion(sub) = *sched::current_capability(sub_slot)
         .expect("the split's slot")
-        .object
+        .object()
     else {
         panic!("SPLIT filed something other than a region");
     };

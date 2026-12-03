@@ -196,21 +196,21 @@ pub fn write_capabilities(
         Ok(l) => l,
         Err(r) => return write_say(Say::Cannot(r), out),
     };
-    let sink_file = match l.output {
+    let sink_file = match l.output() {
         Some(t) => match grant_plan::output_file_grant(t, &holdings) {
             Ok(g) => Some(g),
             Err(r) => return write_say(Say::Cannot(r), out),
         },
         None => None,
     };
-    let source_file = match l.input {
+    let source_file = match l.input() {
         Some(t) => match grant_plan::input_file_grant(t, &holdings) {
             Ok(g) => Some(g),
             Err(r) => return write_say(Say::Cannot(r), out),
         },
         None => None,
     };
-    let diag_file = match l.diagnostics {
+    let diag_file = match l.diagnostics() {
         Some(t) => match grant_plan::output_file_grant(t, &holdings) {
             Ok(g) => Some((g, l.diagnostics_mode())),
             Err(r) => return write_say(Say::Cannot(r), out),
@@ -228,11 +228,8 @@ pub fn write_capabilities(
             Err(Say::Cannot(r)) => return write_refusal(&spec, r, out),
             Err(said) => return write_say(said, out),
         };
-        let streams = Streams {
-            sink: l.stage_sink(i, sink_file),
-            source: l.stage_source(i, source_file),
-            diagnostics: diag_file,
-        };
+        let mut streams = Streams::new(l.stage_sink(i, sink_file), l.stage_source(i, source_file));
+        streams.set_diagnostics(diag_file);
         match program_table::plan_stage(&spec, &holdings, &expanded, &streams) {
             Err(refusal) => return write_refusal(&spec, refusal, out),
             Ok((program, e)) => {

@@ -1,6 +1,7 @@
 //! **The USB keyboard driver** (milestone 242 (USB host and HID, because on commodity hardware the
 //! keyboard is not a UART); nifeos/record:notes/usb.md): a confined userspace xHCI driver that finds a boot
-//! keyboard on a root port and turns its reports into the bytes a terminal understands.
+//! keyboard on a root port or behind hubs and turns its reports into the bytes a terminal
+//! understands.
 //! ```text
 //!   a USB keyboard ──xHCI (PCIe, behind the IOMMU)──► usb_keyboard_driver ──OPERATION_BYTES, CALL──► line_editor
 //! ```
@@ -15,20 +16,38 @@
 //! - slot 1, an **attach** endpoint (READ): one message ever arrives, carrying `WRITE` on the
 //!   terminal endpoint from the progenitor, the only destination this program can name;
 //! - slot 2, a **report** endpoint (WRITE): one bring-up report to the kernel;
-//! - mapped: the xHCI register file **less the MSI-X pages**, and the eleven work pages of its DMA
-//!   region. The IOMMU confines the controller to the region and any firmware-reserved region (an
+//! - mapped: the xHCI register file **less the MSI-X pages**, and the work pages of its DMA
+//!   region, a device page for each hub and the keyboard among them. The IOMMU confines the controller to the region and any firmware-reserved region (an
 //!   RMRR) VT-d requires mapped, so an address written into a ring reaches nothing else.
 //! - denied: the matching list is in `kernel/src/user/usb_keyboard_service.rs`.
 
 //! # BUGS
 //!
-//! - **Root ports only.** A keyboard behind a hub, or with one inside it, is not found; the hub
-//!   is refused as not a keyboard.
+//! - **At most eight hubs** at once, and five deep, the most a route names. A hub found with no
+//!   device page to spare is refused, so the last page is always free for a keyboard.
+//! - **USB 3 hubs are served through their USB 2 half.** A USB 3 hub descriptor is refused,
+//!   so a USB 3 speed device behind one is not found; a USB 2 keyboard behind it is.
+//! - **A hub with a translator per port runs with one** (alternate setting 0), which serves a
+//!   keyboard and only shares the translator's time between ports.
 //! - **One keyboard.** The first found is served; a second is ignored until the first is unplugged.
+//!   A device that arrives on a hub port while a keyboard is served has its port disabled, and one
+//!   already present when the keyboard leaves is not looked at until it is replugged.
+//! - **A hub port the hub or the driver disabled, or that lost power,** is not tried again: its
+//!   device is found when it, or the hub, is replugged. One failed port request is enough. A hub
+//!   whose interrupt endpoint cannot be recovered is likewise ignored until it is replugged.
+//! - **A hub that goes silent after resetting a port** can leave that port's device at address 0,
+//!   since no hub is left to ask to disable it. A device enumerated next could share the address.
+//! - **Hub power is not budgeted.** A bus-powered hub's ports are powered whatever they draw.
 //! - **No key repeat, no lock keys, no LEDs** (`partsfoundry/universal_serial_bus_host`'s BUGS): holding a key types it once.
 //! - **Bring-up polls the event ring**, with bounds from the specification (nifeos/record:notes/usb.md).
 //!   A wait that reaches its bound fails the step it was in; it never hangs.
-//! - **Only port changes survive a command wait**; a key pressed meanwhile is lost (nifeos/record:notes/usb.md).
+//! - **A key pressed while a hub's ports are brought up is typed when that ends.** The driver takes
+//!   no other work meanwhile, and the keyboard holds what does not fit in the reads queued.
+//! - **Every changed hub port is served in turn**, a tenth of a second if empty and about four at
+//!   most, so a hub that claims 255 unstable ports can hold up boot or typing for 17 minutes.
+//! - **A slot the controller refuses to disable** has its page used again all the same.
+//! - **A hub whose port status replies are refused** names the port again at each interval, and
+//!   the driver asks again each time.
 //! - **A lying controller can silence the keyboard.** A transfer event naming a TRB or a buffer
 //!   this driver never queued is dropped without queuing a report buffer again, so a few of them
 //!   use up the queue. It could do that anyway by staying silent.
@@ -47,10 +66,13 @@
 #![allow(missing_docs)]
 #![no_main]
 
+use core::num::NonZeroU8;
+
 use components::usb_control_transfer::status_stage_direction;
 use driver_process_contract::extensible_host_controller_interface::{
     self as report, BringUpStep, Handoff, direct_memory_access,
 };
+use extensible_host_controller_interface::context::{SlotContext, TransactionTranslatorThinkTime};
 use extensible_host_controller_interface::{
     COMMAND_COMPLETION_TIMEOUT_MILLISECONDS, CONTROLLER_RESET_TIMEOUT_MILLISECONDS, Capabilities,
     CompletionCode, DeviceContextIndex, Direction, Event, EventRing, HALT_TIMEOUT_MILLISECONDS,
@@ -61,13 +83,19 @@ use moho_abi::layout::PAGE_BYTES;
 use startup_page_contract::StartupWindow;
 use terminal_contract as proto;
 use universal_serial_bus_host::boot_keyboard::{
-    BootKeyboardError, BootReport, KeyAction, REPORT_BYTES, changes, evdev_code,
+    BootKeyboard, BootKeyboardError, BootReport, KeyAction, REPORT_BYTES, changes, evdev_code,
     find_boot_keyboard, set_boot_protocol, set_idle_forever,
 };
 use universal_serial_bus_host::descriptor::{
     self, ConfigurationHeader, DescriptorError, DeviceDescriptor,
 };
-use universal_serial_bus_host::request::SetupPacket;
+use universal_serial_bus_host::hub::{
+    self, HUB_DESCRIPTOR_MAXIMUM_BYTES, HubChange, HubDescriptor, HubError, HubStatus, PortAction,
+    PortConnection, PortConnectionError, PortFeature, PortProgress, StatusChange, StatusReplyError,
+    clear_hub_change, clear_port_feature, find_hub, get_hub_descriptor, get_hub_status,
+    power_on_every_port,
+};
+use universal_serial_bus_host::request::{self, Recipient, RequestKind, RequestType, SetupPacket};
 use user_mode_runtime::mapped_window::MappedWindow;
 use user_mode_runtime::{
     call, exit, interrupt_acknowledge, interrupt_wait, monotonic_nanoseconds, receive_capability,
@@ -123,6 +151,18 @@ const NANOSECONDS_PER_MILLISECOND: u64 = 1_000_000;
 /// 9.2.6.4, five seconds) and Linux's `USB_CTRL_GET_TIMEOUT`.
 const CONTROL_TRANSFER_TIMEOUT_MILLISECONDS: u64 = 5000;
 
+/// **How long one hub port may take** to settle, reset and recover. A hub that reports a new
+/// connection at every reset would restart that work without end, and the port plan leaves giving
+/// up to its host. Two of the plan's longest runs: a one second debounce, a half second reset and
+/// a quarter second recovery each, rounded up.
+/// Name: provisional, minted 2026-12-02 (UTC) by milestone/1209-usb-hubs.
+const HUB_PORT_TIMEOUT_MILLISECONDS: u64 = 4000;
+
+/// The report detail of a hub port that took longer than [`HUB_PORT_TIMEOUT_MILLISECONDS`], beside
+/// [`port_code`]'s.
+/// Name: provisional, minted 2026-12-02 (UTC) by milestone/1209-usb-hubs.
+const HUB_PORT_TIMED_OUT: u32 = 21;
+
 /// **How long to wait for the controller to leave the halted state** after setting
 /// [`registers::COMMAND_RUN`]. The specification sets no bound, and the controller crate has none;
 /// Linux's `xhci_start` waits [`HALT_TIMEOUT_MILLISECONDS`] (its `XHCI_MAX_HALT_USEC`), the bound
@@ -164,13 +204,55 @@ fn barrier() {
 /// A failure: where, and one word of detail.
 type Fail = (BringUpStep, u32);
 
-/// The keyboard being served.
+/// How many devices the driver holds a slot for at once, as an array length.
+const DEVICES: usize = direct_memory_access::MAXIMUM_DEVICES as usize;
+
+/// The keyboard being served: which device it is, and its interrupt endpoint.
 #[derive(Clone, Copy)]
 struct Attached {
+    device: usize,
     slot: SlotId,
-    port: PortNumber,
     dci: DeviceContextIndex,
 }
+
+/// **A device the driver holds a slot for**, on device page `DEVICE_PAGES + index`.
+#[derive(Clone, Copy)]
+struct Device {
+    slot: SlotId,
+    /// Endpoint 0's ring, on the device's page.
+    control: ProducerRing,
+    /// The slot context last handed to the controller.
+    context: SlotContext,
+    /// The hub the device is on, as an index into [`Host::devices`]; `None` on a root port.
+    parent: Option<usize>,
+    /// The port of that hub, or the root port, the device is on.
+    port: u8,
+    role: Role,
+}
+
+/// What a device turned out to be.
+#[derive(Clone, Copy)]
+enum Role {
+    /// Its descriptors are still being read.
+    Enumerating,
+    /// The keyboard being served.
+    Keyboard,
+    /// A hub, configured and powered.
+    Hub(HubState),
+}
+
+/// A configured hub: its descriptor, and the status change endpoint's ring.
+#[derive(Clone, Copy)]
+struct HubState {
+    descriptor: HubDescriptor,
+    endpoint: DeviceContextIndex,
+    /// The status change endpoint's `bEndpointAddress`.
+    address: u8,
+    status: ProducerRing,
+}
+
+/// An interrupt endpoint read that completed: the TRB, the bytes not moved, and the code.
+type ReadCompletion = (u64, u32, CompletionCode);
 
 /// **The driver's whole state.**
 struct Host {
@@ -178,13 +260,21 @@ struct Host {
     dma_phys: u64,
     commands: ProducerRing,
     events: EventRing,
-    control: ProducerRing,
     interrupt: ProducerRing,
     /// A port change event arrived and has not been looked at.
     ports_changed: bool,
+    /// Every device holding a slot, by device page.
+    devices: [Option<Device>; DEVICES],
+    /// A hub's status change read that completed and has not been looked at, by device page.
+    statuses: [Option<ReadCompletion>; DEVICES],
     keyboard: Option<Attached>,
+    /// The served keyboard's report reads that completed and have not been looked at, oldest
+    /// first. There are never more reads outstanding than this holds.
+    reports: [Option<ReadCompletion>; direct_memory_access::REPORTS_QUEUED as usize],
     /// The served keyboard's vendor, product and speed, for the report.
     found: Option<(u16, u16, u8)>,
+    /// The last refusal met while looking for a keyboard, as [`report::failure_report`] packs it.
+    refused: u64,
     last: BootReport,
     keys: Keyboard,
 }
@@ -202,10 +292,23 @@ fn past(deadline: u64) -> bool {
     monotonic_nanoseconds() > deadline
 }
 
+/// Spin for `milliseconds`.
+fn sleep_milliseconds(milliseconds: u64) {
+    let end = deadline(milliseconds);
+    while !past(end) {
+        core::hint::spin_loop();
+    }
+}
+
 fn zero_page(page: u64) {
     for off in (0..PAGE_BYTES).step_by(8) {
         mapped(&DMA).write_volatile::<u64>(page * PAGE_BYTES + off, 0);
     }
+}
+
+/// Where device `d`'s page starts, in bytes from the DMA region's base.
+fn device_base(d: usize) -> u64 {
+    (direct_memory_access::DEVICE_PAGES + d as u64) * PAGE_BYTES
 }
 
 impl Host {
@@ -240,9 +343,10 @@ impl Host {
         }
     }
 
-    /// Write one TRB, the cycle dword last.
-    fn write_trb(page: u64, index: u16, t: TransferRequestBlock) {
-        let at = page * PAGE_BYTES + u64::from(index) * 16;
+    /// Write one TRB of the ring that starts `base` bytes into the DMA region, the cycle dword
+    /// last.
+    fn write_trb(base: u64, index: u16, t: TransferRequestBlock) {
+        let at = base + u64::from(index) * 16;
         let words = t.double_words();
         mapped(&DMA).write_volatile::<u32>(at, words[0]);
         mapped(&DMA).write_volatile::<u32>(at + 4, words[1]);
@@ -251,8 +355,8 @@ impl Host {
         mapped(&DMA).write_volatile::<u32>(at + 12, words[3]);
     }
 
-    fn read_trb(page: u64, index: u16) -> TransferRequestBlock {
-        let at = page * PAGE_BYTES + u64::from(index) * 16;
+    fn read_trb(base: u64, index: u16) -> TransferRequestBlock {
+        let at = base + u64::from(index) * 16;
         let d3 = mapped(&DMA).read_volatile::<u32>(at + 12);
         barrier();
         TransferRequestBlock::from_double_words([
@@ -263,16 +367,19 @@ impl Host {
         ])
     }
 
-    fn put(page: u64, p: TransferRequestBlockPlacement) {
-        Host::write_trb(page, p.index, p.transfer_request_block);
+    fn put(base: u64, p: TransferRequestBlockPlacement) {
+        Host::write_trb(base, p.index, p.transfer_request_block);
         if let Some((at, link)) = p.link {
-            Host::write_trb(page, at, link);
+            Host::write_trb(base, at, link);
         }
     }
 
     /// Take the next event off the ring, if the controller has written one, and tell it so.
     fn poll_event(&mut self) -> Option<Event> {
-        let t = Host::read_trb(direct_memory_access::EVENT_RING, self.events.index());
+        let t = Host::read_trb(
+            direct_memory_access::EVENT_RING * PAGE_BYTES,
+            self.events.index(),
+        );
         if !self.events.is_ready(&t) {
             return None;
         }
@@ -297,17 +404,59 @@ impl Host {
         Some(e)
     }
 
-    /// Poll for an event `wanted` accepts until the [`deadline`] `end`, remembering port changes
-    /// and dropping the rest. `None` once `end` passes, however many other events keep arriving.
+    /// The hub whose status change endpoint is `endpoint` of `slot`, if any.
+    fn hub_status_of(
+        &self,
+        slot: Option<SlotId>,
+        endpoint: Option<DeviceContextIndex>,
+    ) -> Option<usize> {
+        self.devices.iter().position(|d| {
+            matches!(d, Some(Device { slot: s, role: Role::Hub(h), .. })
+                if Some(*s) == slot && Some(h.endpoint) == endpoint)
+        })
+    }
+
+    /// **Keep what an event says for later**: a port change, a hub's status change read, or a
+    /// keyboard report read.
+    /// Everything else is dropped.
+    fn remember(&mut self, e: &Event) {
+        match *e {
+            Event::PortStatus { .. } => self.ports_changed = true,
+            Event::Transfer {
+                transfer_request_block,
+                residual_bytes,
+                code,
+                slot,
+                endpoint,
+                ..
+            } => {
+                let completion = (transfer_request_block, residual_bytes, code);
+                if self
+                    .keyboard
+                    .is_some_and(|k| Some(k.slot) == slot && Some(k.dci) == endpoint)
+                {
+                    // No room only when the controller reports a read it was never given.
+                    if let Some(free) = self.reports.iter_mut().find(|r| r.is_none()) {
+                        *free = Some(completion);
+                    }
+                } else if let Some(d) = self.hub_status_of(slot, endpoint) {
+                    self.statuses[d] = Some(completion);
+                }
+            }
+            _ => {}
+        }
+    }
+
+    /// Poll for an event `wanted` accepts until the [`deadline`] `end`, remembering port
+    /// changes, hub status changes and keyboard reports and dropping the rest. `None` once `end` passes, however many other
+    /// events keep arriving.
     fn wait_for(&mut self, end: u64, wanted: &dyn Fn(&Event) -> bool) -> Option<Event> {
         loop {
             if let Some(e) = self.poll_event() {
                 if wanted(&e) {
                     return Some(e);
                 }
-                if matches!(e, Event::PortStatus { .. }) {
-                    self.ports_changed = true;
-                }
+                self.remember(&e);
             } else {
                 core::hint::spin_loop();
             }
@@ -317,16 +466,16 @@ impl Host {
         }
     }
 
-    /// **Place one TRB on `ring` if it has room.** A full ring means the controller has not
-    /// consumed [`ProducerRing::capacity`] TRBs already placed, and placing another would overwrite
-    /// one of them.
+    /// **Place one TRB on `ring`**, which starts `base` bytes into the DMA region, if it has
+    /// room. A full ring means the controller has not consumed [`ProducerRing::capacity`] TRBs
+    /// already placed, and placing another would overwrite one of them.
     fn place(
         ring: &mut ProducerRing,
-        page: u64,
+        base: u64,
         trb: TransferRequestBlock,
     ) -> Option<TransferRequestBlockPlacement> {
         let p = ring.try_enqueue(trb)?;
-        Host::put(page, p);
+        Host::put(base, p);
         Some(p)
     }
 
@@ -335,8 +484,11 @@ impl Host {
     /// A full command ring is a [`BringUpStep::CommandTimeout`]: earlier commands were never
     /// completed.
     fn command(&mut self, trb: TransferRequestBlock) -> Result<Option<SlotId>, Fail> {
-        let Some(p) = Host::place(&mut self.commands, direct_memory_access::COMMAND_RING, trb)
-        else {
+        let Some(p) = Host::place(
+            &mut self.commands,
+            direct_memory_access::COMMAND_RING * PAGE_BYTES,
+            trb,
+        ) else {
             return Err((BringUpStep::CommandTimeout, trb.kind() as u32));
         };
         let at = self.commands.entry_physical_address(p.index);
@@ -353,10 +505,41 @@ impl Host {
         }
     }
 
-    /// **One control transfer on endpoint 0 of `slot`**, data into the control buffer. The number
-    /// of bytes the data stage moved, on success. A full control ring is a
-    /// [`BringUpStep::TransferTimeout`]: earlier transfers were never completed.
-    fn transfer(&mut self, slot: SlotId, setup: SetupPacket) -> Result<usize, Fail> {
+    /// **One control transfer on endpoint 0 of device `d`**, data into the control buffer. The
+    /// number of bytes the data stage moved, on success. A device that does not answer in time is
+    /// given back, with every device below it.
+    fn transfer(&mut self, d: usize, setup: SetupPacket) -> Result<usize, Fail> {
+        let Some(device) = self.devices.get(d).copied().flatten() else {
+            return Err((BringUpStep::TransferTimeout, u32::from(setup.request)));
+        };
+        let mut ring = device.control;
+        let moved = self.transfer_on(
+            &mut ring,
+            device_base(d) + direct_memory_access::CONTROL_RING_OFFSET_BYTES,
+            device.slot,
+            setup,
+        );
+        if let Some(device) = self.devices[d].as_mut() {
+            device.control = ring;
+        }
+        if matches!(moved, Err((BringUpStep::TransferTimeout, _))) {
+            // The controller may still run the transfer, into the control buffer every device
+            // shares. Disabling the slot stops it.
+            self.tear_down_below(device.parent, device.port);
+        }
+        moved
+    }
+
+    /// **One control transfer on `ring`**, endpoint 0 of `slot`, which starts `base` bytes into
+    /// the DMA region. A full ring is a [`BringUpStep::TransferTimeout`]: earlier transfers were
+    /// never completed.
+    fn transfer_on(
+        &mut self,
+        ring: &mut ProducerRing,
+        base: u64,
+        slot: SlotId,
+        setup: SetupPacket,
+    ) -> Result<usize, Fail> {
         let timeout = (BringUpStep::TransferTimeout, u32::from(setup.request));
         let len = setup.length.min(PAGE_BYTES as u16);
         let inbound = setup.is_device_to_host();
@@ -368,7 +551,7 @@ impl Host {
         // Every stage or none: a ring with room for only part of them is refused before anything
         // is written, so the controller never sees a setup stage with no status stage. The ring is
         // `Copy`, so the trial places on a copy and writes nothing.
-        let mut trial = self.control;
+        let mut trial = *ring;
         let stages = 2 + usize::from(len > 0);
         if (0..stages).any(|_| {
             trial
@@ -379,10 +562,9 @@ impl Host {
         }) {
             return Err(timeout);
         }
-        let ring = direct_memory_access::CONTROL_RING;
         let Some(_) = Host::place(
-            &mut self.control,
             ring,
+            base,
             TransferRequestBlock::setup(setup.to_u64(), transfer_type),
         ) else {
             return Err(timeout);
@@ -399,22 +581,22 @@ impl Host {
                 Direction::Out
             };
             let Some(p) = Host::place(
-                &mut self.control,
                 ring,
+                base,
                 TransferRequestBlock::data(buffer, count, direction),
             ) else {
                 return Err(timeout);
             };
-            data_at = Some(self.control.entry_physical_address(p.index));
+            data_at = Some(ring.entry_physical_address(p.index));
         }
         let Some(p) = Host::place(
-            &mut self.control,
             ring,
+            base,
             TransferRequestBlock::status(status_stage_direction(transfer_type)),
         ) else {
             return Err(timeout);
         };
-        let status_at = self.control.entry_physical_address(p.index);
+        let status_at = ring.entry_physical_address(p.index);
         self.ring_doorbell(slot.get(), 1);
 
         let mut moved = usize::from(len);
@@ -440,7 +622,7 @@ impl Host {
             };
             // A stall consumed the TRB it names too; the reset and dequeue move in `recover`
             // abandon the rest, and the next transfer's completion frees them.
-            let _ = self.control.complete(trb);
+            let _ = ring.complete(trb);
             match code {
                 CompletionCode::SUCCESS | CompletionCode::SHORT_PACKET if trb == status_at => {
                     barrier();
@@ -453,26 +635,16 @@ impl Host {
                 code => {
                     // A stall halts the endpoint; until it is reset and its ring moved past what
                     // the failed transfer left, nothing else on endpoint 0 runs.
-                    self.recover(slot, context::endpoint_index(0), true)?;
+                    self.recover(slot, context::endpoint_index(0), ring.dequeue_pointer())?;
                     return Err((BringUpStep::TransferFailed, u32::from(code.get())));
                 }
             }
         }
     }
 
-    /// Reset a halted endpoint and point it at the ring's next free entry.
-    fn recover(
-        &mut self,
-        slot: SlotId,
-        dci: DeviceContextIndex,
-        control: bool,
-    ) -> Result<(), Fail> {
+    /// Reset a halted endpoint and point it at `pointer`, its ring's next free entry.
+    fn recover(&mut self, slot: SlotId, dci: DeviceContextIndex, pointer: u64) -> Result<(), Fail> {
         self.command(TransferRequestBlock::reset_endpoint(slot, dci))?;
-        let pointer = if control {
-            self.control.dequeue_pointer()
-        } else {
-            self.interrupt.dequeue_pointer()
-        };
         self.command(TransferRequestBlock::set_dequeue(pointer, slot, dci))?;
         Ok(())
     }
@@ -485,8 +657,18 @@ impl Host {
         }
     }
 
-    /// **Bring one connected root port's device up to a served keyboard**, or say why not.
-    fn attach(&mut self, port_number: PortNumber) -> Result<Attached, Fail> {
+    /// Point slot `slot`'s entry in the device context base address array at `address`, or at
+    /// nothing with 0.
+    fn set_device_context(&self, slot: SlotId, address: u64) {
+        mapped(&DMA).write_volatile::<u64>(
+            direct_memory_access::DEVICE_CONTEXT_ARRAY * PAGE_BYTES + 8 * u64::from(slot.get()),
+            address,
+        );
+    }
+
+    /// **Bring one connected root port's device up**, and the hubs and devices below it if it is
+    /// a hub, or say why not.
+    fn attach(&mut self, port_number: PortNumber) -> Result<usize, Fail> {
         let Some(portsc) = self.capabilities.port_status_and_control(port_number) else {
             // No such port, so its status reads as all zeros: not enabled.
             return Err((BringUpStep::PortNotEnabled, 0));
@@ -512,6 +694,41 @@ impl Host {
         let Some(speed) = port::speed_of(self.reg(portsc)) else {
             return Err((BringUpStep::UnknownSpeed, 0));
         };
+        let d = self.enumerate(None, port_number.get(), speed)?;
+        self.walk(d);
+        Ok(d)
+    }
+
+    /// **Give a device that answers at address 0 a slot, a device page and an address**, read its
+    /// descriptors, and configure it as the keyboard or as a hub. The device's index in
+    /// [`Host::devices`], or why it was refused, with its slot given back.
+    fn enumerate(
+        &mut self,
+        parent: Option<usize>,
+        port: u8,
+        speed: PortSpeed,
+    ) -> Result<usize, Fail> {
+        let Some(d) = self.devices.iter().position(Option::is_none) else {
+            return Err((BringUpStep::NoRoomForDevice, 0));
+        };
+        let control0 = context::endpoint_index(0);
+        let slot_context = match parent {
+            None => {
+                let Some(n) = PortNumber::new(port) else {
+                    return Err((BringUpStep::PortNotEnabled, 0));
+                };
+                SlotContext::on_root_port(speed, n, control0)
+            }
+            Some(h) => {
+                let Some(hub) = self.devices[h] else {
+                    return Err((BringUpStep::NoRoomForDevice, 0));
+                };
+                // `None` past the fifth hub: a route has five tiers.
+                hub.context
+                    .behind_hub(hub.slot, port, speed, control0)
+                    .ok_or((BringUpStep::NoRoomForDevice, hub.context.route.get()))?
+            }
+        };
         let Some(packet0) = port::default_control_packet(speed) else {
             return Err((BringUpStep::UnknownSpeed, u32::from(speed.get())));
         };
@@ -519,75 +736,57 @@ impl Host {
         let Some(slot) = self.command(TransferRequestBlock::enable_slot())? else {
             return Err((BringUpStep::CommandFailed, 0));
         };
-        match self.configure(slot, port_number, speed, packet0) {
-            Ok(a) => Ok(a),
+        // A fresh page: a stale TRB carrying the new lap's cycle bit would be run by the
+        // controller as if it had just been written.
+        zero_page(direct_memory_access::DEVICE_PAGES + d as u64);
+        self.devices[d] = Some(Device {
+            slot,
+            control: ProducerRing::new(
+                self.dma_phys + device_base(d) + direct_memory_access::CONTROL_RING_OFFSET_BYTES,
+                direct_memory_access::CONTROL_RING_ENTRIES,
+            ),
+            context: slot_context,
+            parent,
+            port,
+            role: Role::Enumerating,
+        });
+        match self.configure(d, packet0) {
+            Ok(()) => Ok(d),
             Err(f) => {
-                let _ = self.command(TransferRequestBlock::disable_slot(slot));
+                self.release(d);
                 Err(f)
             }
         }
     }
 
-    /// **Give the device in `slot` fresh rings and contexts, then address it**: the slot context
-    /// and endpoint 0, at the packet size its speed implies until its descriptor says otherwise.
-    fn address(
-        &mut self,
-        slot: SlotId,
-        port_number: PortNumber,
-        speed: PortSpeed,
-        packet0: u16,
-    ) -> Result<(), Fail> {
-        // Fresh rings and contexts for this device: a stale TRB carrying the new lap's cycle bit
-        // would be run by the controller as if it had just been written.
-        for page in [
-            direct_memory_access::DEVICE_CONTEXT,
-            direct_memory_access::CONTROL_RING,
-            direct_memory_access::INTERRUPT_RING,
-            direct_memory_access::INPUT_CONTEXT,
-        ] {
-            zero_page(page);
-        }
-        self.control = ProducerRing::new(
-            self.phys(direct_memory_access::CONTROL_RING),
-            direct_memory_access::RING_ENTRIES,
-        );
-        self.interrupt = ProducerRing::new(
-            self.phys(direct_memory_access::INTERRUPT_RING),
-            direct_memory_access::RING_ENTRIES,
-        );
-        mapped(&DMA).write_volatile::<u64>(
-            direct_memory_access::DEVICE_CONTEXT_ARRAY * PAGE_BYTES + 8 * u64::from(slot.get()),
-            self.phys(direct_memory_access::DEVICE_CONTEXT),
+    /// **Address device `d` and read its descriptors**, then configure it as the keyboard or as a
+    /// hub.
+    fn configure(&mut self, d: usize, packet0: u16) -> Result<(), Fail> {
+        let Some(device) = self.devices[d] else {
+            return Err((BringUpStep::NoRoomForDevice, 0));
+        };
+        let slot = device.slot;
+        let speed = device.context.speed;
+        self.set_device_context(
+            slot,
+            self.dma_phys + device_base(d) + direct_memory_access::DEVICE_CONTEXT_OFFSET_BYTES,
         );
 
         // Address Device: the slot context and endpoint 0.
+        zero_page(direct_memory_access::INPUT_CONTEXT);
         self.input_context(0, context::input_control(0b11, 0));
-        self.input_context(
-            1,
-            context::slot(speed, port_number, context::endpoint_index(0)),
-        );
+        self.input_context(1, device.context.double_words());
         self.input_context(
             2,
-            context::control_endpoint(packet0, self.control.dequeue_pointer()),
+            context::control_endpoint(packet0, device.control.dequeue_pointer()),
         );
         self.command(TransferRequestBlock::address_device(
             self.phys(direct_memory_access::INPUT_CONTEXT),
             slot,
         ))?;
-        Ok(())
-    }
-
-    fn configure(
-        &mut self,
-        slot: SlotId,
-        port_number: PortNumber,
-        speed: PortSpeed,
-        packet0: u16,
-    ) -> Result<Attached, Fail> {
-        self.address(slot, port_number, speed, packet0)?;
 
         // The first eight bytes say endpoint 0's real packet size.
-        let n = self.transfer(slot, SetupPacket::get_descriptor(descriptor::DEVICE, 0, 8))?;
+        let n = self.transfer(d, SetupPacket::get_descriptor(descriptor::DEVICE, 0, 8))?;
         if n < 8 {
             return Err((BringUpStep::BadDeviceDescriptor, n as u32));
         }
@@ -598,12 +797,10 @@ impl Host {
             return Err((BringUpStep::BadControlPacket, b0.into()));
         };
         if packet != packet0 {
+            let pointer = self.devices[d].map_or(0, |x| x.control.dequeue_pointer());
             zero_page(direct_memory_access::INPUT_CONTEXT);
             self.input_context(0, context::input_control(0b10, 0));
-            self.input_context(
-                2,
-                context::control_endpoint(packet, self.control.dequeue_pointer()),
-            );
+            self.input_context(2, context::control_endpoint(packet, pointer));
             self.command(TransferRequestBlock::evaluate_context(
                 self.phys(direct_memory_access::INPUT_CONTEXT),
                 slot,
@@ -611,7 +808,7 @@ impl Host {
         }
 
         let n = self.transfer(
-            slot,
+            d,
             SetupPacket::get_descriptor(
                 descriptor::DEVICE,
                 0,
@@ -620,11 +817,12 @@ impl Host {
         )?;
         // SAFETY: the controller finished writing the buffer before the status stage's completion,
         // which `transfer` waited for and fenced; nothing writes it until the next transfer.
-        let device = DeviceDescriptor::parse(&unsafe { control_buffer().as_slice() }[..n])
-            .map_err(|_| (BringUpStep::BadDeviceDescriptor, n as u32))?;
+        let device_descriptor =
+            DeviceDescriptor::parse(&unsafe { control_buffer().as_slice() }[..n])
+                .map_err(|_| (BringUpStep::BadDeviceDescriptor, n as u32))?;
 
         let n = self.transfer(
-            slot,
+            d,
             SetupPacket::get_descriptor(
                 descriptor::CONFIGURATION,
                 0,
@@ -636,24 +834,59 @@ impl Host {
             .map_err(|r| (BringUpStep::NotABootKeyboard, descriptor_code(r)))?;
         let total = header.total_length.min(PAGE_BYTES as u16);
         let n = self.transfer(
-            slot,
+            d,
             SetupPacket::get_descriptor(descriptor::CONFIGURATION, 0, total),
         )?;
         // SAFETY: as above.
-        let keyboard = find_boot_keyboard(&unsafe { control_buffer().as_slice() }[..n])
-            .map_err(|r| (BringUpStep::NotABootKeyboard, boot_keyboard_code(r)))?;
+        let configuration = &unsafe { control_buffer().as_slice() }[..n];
+        let keyboard = find_boot_keyboard(configuration);
+        let hub = find_hub(configuration);
+        match (keyboard, hub) {
+            (Ok(keyboard), _) if self.keyboard.is_none() => {
+                self.configure_keyboard(d, keyboard, device_descriptor)
+            }
+            (_, Ok(hub)) => self.configure_hub(d, hub),
+            (Err(refusal), Err(HubError::NoHub)) => {
+                Err((BringUpStep::NotABootKeyboard, boot_keyboard_code(refusal)))
+            }
+            (Err(_), Err(refusal)) => Err((BringUpStep::HubFailed, hub_code(refusal))),
+            // A second keyboard while one is served.
+            (Ok(_), Err(_)) => Err((BringUpStep::NotABootKeyboard, 0)),
+        }
+    }
 
-        self.transfer(slot, SetupPacket::set_configuration(keyboard.configuration))?;
+    /// **Configure device `d` as the keyboard**: its configuration, boot protocol, and interrupt
+    /// `IN` endpoint, with reports queued.
+    fn configure_keyboard(
+        &mut self,
+        d: usize,
+        keyboard: BootKeyboard,
+        device_descriptor: DeviceDescriptor,
+    ) -> Result<(), Fail> {
+        let Some(device) = self.devices[d] else {
+            return Err((BringUpStep::NoRoomForDevice, 0));
+        };
+        let speed = device.context.speed;
+        self.transfer(d, SetupPacket::set_configuration(keyboard.configuration))?;
         // Both tolerated when stalled: some keyboards refuse SET_PROTOCOL and report boot anyway,
         // and SET_IDLE is optional for a boot device (HID 1.11 section 7.2.4).
-        let _ = self.transfer(slot, set_boot_protocol(keyboard.interface));
-        let _ = self.transfer(slot, set_idle_forever(keyboard.interface));
+        let _ = self.transfer(d, set_boot_protocol(keyboard.interface));
+        let _ = self.transfer(d, set_idle_forever(keyboard.interface));
 
         // Configure Endpoint: the interrupt IN endpoint, its ring, its interval.
+        zero_page(direct_memory_access::INTERRUPT_RING);
+        self.interrupt = ProducerRing::new(
+            self.phys(direct_memory_access::INTERRUPT_RING),
+            direct_memory_access::RING_ENTRIES,
+        );
         let dci = context::endpoint_index(keyboard.endpoint);
+        let slot_context = SlotContext {
+            entries: dci,
+            ..device.context
+        };
         zero_page(direct_memory_access::INPUT_CONTEXT);
         self.input_context(0, context::input_control(1 | 1 << dci.get(), 0));
-        self.input_context(1, context::slot(speed, port_number, dci));
+        self.input_context(1, slot_context.double_words());
         self.input_context(
             dci.get() + 1,
             context::endpoint(
@@ -666,14 +899,21 @@ impl Host {
         );
         self.command(TransferRequestBlock::configure_endpoint(
             self.phys(direct_memory_access::INPUT_CONTEXT),
-            slot,
+            device.slot,
         ))?;
+        let Some(configured) = self.devices[d].as_mut() else {
+            // It did not answer one of the requests above, and was given back.
+            return Err((BringUpStep::TransferTimeout, 0));
+        };
+        configured.context = slot_context;
+        configured.role = Role::Keyboard;
 
         let attached = Attached {
-            slot,
-            port: port_number,
+            device: d,
+            slot: device.slot,
             dci,
         };
+        self.keyboard = Some(attached);
         for i in 0..direct_memory_access::REPORTS_QUEUED {
             self.queue_report(
                 attached,
@@ -686,8 +926,308 @@ impl Host {
         // and without this the next one types as if they were still down.
         self.last = BootReport::RELEASED;
         self.keys = Keyboard::new();
-        self.found = Some((device.vendor, device.product, speed.get()));
-        Ok(attached)
+        self.found = Some((
+            device_descriptor.vendor,
+            device_descriptor.product,
+            speed.get(),
+        ));
+        Ok(())
+    }
+
+    /// **Configure device `d` as a hub** (USB 2.0 section 11.12): its configuration and hub
+    /// descriptor, then Configure Endpoint with the slot context's hub fields and the status
+    /// change endpoint, one status read queued, and every port powered.
+    fn configure_hub(
+        &mut self,
+        d: usize,
+        hub: universal_serial_bus_host::hub::Hub,
+    ) -> Result<(), Fail> {
+        let Some(device) = self.devices[d] else {
+            return Err((BringUpStep::NoRoomForDevice, 0));
+        };
+        // A hub may not take the last free device page: that one is the keyboard's.
+        if self.devices.iter().all(Option::is_some) {
+            return Err((BringUpStep::NoRoomForDevice, 0));
+        }
+        let speed = device.context.speed;
+        self.transfer(d, SetupPacket::set_configuration(hub.configuration))?;
+        let n = self.transfer(d, get_hub_descriptor(HUB_DESCRIPTOR_MAXIMUM_BYTES))?;
+        // SAFETY: as in `configure`.
+        let hub_descriptor = HubDescriptor::parse(&unsafe { control_buffer().as_slice() }[..n])
+            .map_err(|r| (BringUpStep::HubFailed, hub_code(r)))?;
+
+        let endpoint = context::endpoint_index(hub.endpoint);
+        // Alternate setting 0 runs a hub with a translator per port as one with a single
+        // translator, so the slot never says it has several.
+        let slot_context = SlotContext {
+            entries: endpoint,
+            hub: Some(context::Hub {
+                ports: hub_descriptor.ports,
+                multiple_transaction_translators: false,
+                think_time: TransactionTranslatorThinkTime::from_bit_times(
+                    hub_descriptor.transaction_translator_think_time_bit_times(),
+                )
+                .unwrap_or(TransactionTranslatorThinkTime::ThirtyTwoBitTimes),
+            }),
+            ..device.context
+        };
+        let status = ProducerRing::new(
+            self.dma_phys + device_base(d) + direct_memory_access::STATUS_RING_OFFSET_BYTES,
+            direct_memory_access::STATUS_RING_ENTRIES,
+        );
+        zero_page(direct_memory_access::INPUT_CONTEXT);
+        self.input_context(0, context::input_control(1 | 1 << endpoint.get(), 0));
+        self.input_context(1, slot_context.double_words());
+        self.input_context(
+            endpoint.get() + 1,
+            context::endpoint(
+                context::EndpointType::InterruptIn,
+                hub.maximum_packet_bytes,
+                extensible_host_controller_interface::interrupt_interval(speed, hub.interval),
+                status.dequeue_pointer(),
+                hub_descriptor.status_change_bytes() as u16,
+            ),
+        );
+        self.command(TransferRequestBlock::configure_endpoint(
+            self.phys(direct_memory_access::INPUT_CONTEXT),
+            device.slot,
+        ))?;
+        if let Some(device) = self.devices[d].as_mut() {
+            device.context = slot_context;
+            device.role = Role::Hub(HubState {
+                descriptor: hub_descriptor,
+                endpoint,
+                address: hub.endpoint,
+                status,
+            });
+        }
+        self.queue_status(d);
+
+        for setup in power_on_every_port(&hub_descriptor) {
+            // A port whose power request is refused reads as unpowered and is refused in its turn.
+            // A hub that does not answer has been given back.
+            match self.transfer(d, setup) {
+                Err((BringUpStep::TransferFailed, _)) => {}
+                answered => {
+                    answered?;
+                }
+            }
+        }
+        sleep_milliseconds(u64::from(
+            hub_descriptor.power_on_to_power_good_milliseconds(),
+        ));
+        Ok(())
+    }
+
+    /// Queue one status change read on hub `d`. Nothing is queued when its ring is full.
+    fn queue_status(&mut self, d: usize) {
+        let Some(Device {
+            slot,
+            role: Role::Hub(mut hub),
+            ..
+        }) = self.devices[d]
+        else {
+            return;
+        };
+        let Some(count) = TransferByteCount::new(hub.descriptor.status_change_bytes() as u32)
+        else {
+            return;
+        };
+        let buffer =
+            self.dma_phys + device_base(d) + direct_memory_access::STATUS_BUFFER_OFFSET_BYTES;
+        let placed = Host::place(
+            &mut hub.status,
+            device_base(d) + direct_memory_access::STATUS_RING_OFFSET_BYTES,
+            TransferRequestBlock::normal(buffer, count),
+        )
+        .is_some();
+        if let Some(Device {
+            role: Role::Hub(state),
+            ..
+        }) = self.devices[d].as_mut()
+        {
+            state.status = hub.status;
+        }
+        if placed {
+            self.ring_doorbell(slot.get(), u32::from(hub.endpoint.get()));
+        }
+    }
+
+    /// **Bring up every port of hub `first`**, and of each hub found below it, depth first,
+    /// enumerating each device as its port comes up. It stops once a keyboard is served.
+    fn walk(&mut self, first: usize) {
+        if !matches!(
+            self.devices[first],
+            Some(Device {
+                role: Role::Hub(_),
+                ..
+            })
+        ) {
+            return;
+        }
+        // Each entry is a hub and the next of its ports to look at. Every entry is a different
+        // device, so the stack never holds more than there are device pages.
+        let mut stack = [(0usize, 1u16); DEVICES];
+        stack[0] = (first, 1);
+        let mut depth = 1;
+        while depth > 0 && self.keyboard.is_none() {
+            let (hub, next) = stack[depth - 1];
+            let ports = match self.devices[hub] {
+                Some(Device {
+                    role: Role::Hub(state),
+                    ..
+                }) => state.descriptor.ports,
+                _ => 0,
+            };
+            let Some(port) = NonZeroU8::new(next as u8).filter(|_| next <= u16::from(ports)) else {
+                depth -= 1;
+                continue;
+            };
+            stack[depth - 1].1 = next + 1;
+            match self.bring_up_port(hub, PortConnection::new(port)) {
+                Ok(Some(d)) => {
+                    let is_hub = matches!(
+                        self.devices[d],
+                        Some(Device {
+                            role: Role::Hub(_),
+                            ..
+                        })
+                    );
+                    if is_hub && depth < DEVICES {
+                        stack[depth] = (d, 1);
+                        depth += 1;
+                    }
+                }
+                Ok(None) => {}
+                Err(f) => self.refuse(hub, f),
+            }
+        }
+    }
+
+    /// **Drive `plan` on hub `d`'s port** and enumerate the device if the port comes up enabled.
+    /// The device's index, `None` when the port is empty or did not change, or why not.
+    fn bring_up_port(&mut self, d: usize, plan: PortConnection) -> Result<Option<usize>, Fail> {
+        let port = plan.port();
+        match self.drive_port(d, plan)? {
+            PortProgress::Enabled { speed } => self.enumerate_on_hub(d, port, speed).map(Some),
+            _ => Ok(None),
+        }
+    }
+
+    /// Enumerate the device on hub `d`'s enabled `port`, and disable the port if it is refused, so
+    /// it never answers at address 0 beside the next device brought up.
+    fn enumerate_on_hub(
+        &mut self,
+        d: usize,
+        port: NonZeroU8,
+        speed: descriptor::Speed,
+    ) -> Result<usize, Fail> {
+        let found = match port_speed(speed) {
+            Some(speed) => self.enumerate(Some(d), port.get(), speed),
+            None => Err((BringUpStep::UnknownSpeed, 0)),
+        };
+        if found.is_err() {
+            self.disable_port(d, port);
+        }
+        found
+    }
+
+    /// Disable hub `d`'s `port`. A hub that refuses is left as it is: nothing more can be done.
+    fn disable_port(&mut self, d: usize, port: NonZeroU8) {
+        let _ = self.transfer(d, clear_port_feature(port, PortFeature::Enable));
+    }
+
+    /// Carry out `plan` on hub `d`'s port to its end. However it fails, the hub may have enabled
+    /// the port with a device at address 0, and what was on it before may be gone, so the devices
+    /// on the port are given back and the port is disabled.
+    fn drive_port(&mut self, d: usize, plan: PortConnection) -> Result<PortProgress, Fail> {
+        let port = plan.port();
+        let end = self.run_plan(d, plan);
+        if end.is_err() {
+            self.tear_down_below(Some(d), port.get());
+            self.disable_port(d, port);
+        }
+        end
+    }
+
+    /// Carry out `plan`'s requests on hub `d` and its waits, until it ends or
+    /// [`HUB_PORT_TIMEOUT_MILLISECONDS`] pass.
+    fn run_plan(&mut self, d: usize, mut plan: PortConnection) -> Result<PortProgress, Fail> {
+        let end = deadline(HUB_PORT_TIMEOUT_MILLISECONDS);
+        while !past(end) {
+            let n = match plan.next_action() {
+                PortAction::Request(setup) => self.transfer(d, setup)?,
+                PortAction::Wait { milliseconds } => {
+                    sleep_milliseconds(u64::from(milliseconds));
+                    0
+                }
+            };
+            // SAFETY: as in `configure`; after a wait or a request with no data stage, `n` is 0.
+            let reply = &unsafe { control_buffer().as_slice() }[..n];
+            match plan.consume(reply) {
+                Ok(PortProgress::Continue(next)) => plan = next,
+                Ok(end) => return Ok(end),
+                Err(refusal) => return Err((BringUpStep::HubFailed, port_code(refusal))),
+            }
+        }
+        Err((BringUpStep::HubFailed, HUB_PORT_TIMED_OUT))
+    }
+
+    /// Remember why a device below hub `d` was refused, for the report.
+    fn refuse(&mut self, d: usize, (step, detail): Fail) {
+        let root = self.devices[d].map_or(0, |x| x.context.root_hub_port.get());
+        self.refused = report::failure_report(step, root, detail);
+    }
+
+    /// **Give back device `d`'s slot and page.** Its children keep theirs; see
+    /// [`Host::tear_down_below`].
+    fn release(&mut self, d: usize) {
+        let Some(device) = self.devices[d] else {
+            return;
+        };
+        let _ = self.command(TransferRequestBlock::disable_slot(device.slot));
+        self.set_device_context(device.slot, 0);
+        self.devices[d] = None;
+        self.statuses[d] = None;
+        if self.keyboard.is_some_and(|k| k.device == d) {
+            self.keyboard = None;
+            self.found = None;
+            self.reports = [None; direct_memory_access::REPORTS_QUEUED as usize];
+        }
+    }
+
+    /// Whether device `d` is on port `port` of `parent` (a hub's index, or `None` for a root
+    /// port), or below a hub that is.
+    fn is_below(&self, d: usize, parent: Option<usize>, port: u8) -> bool {
+        let mut at = d;
+        for _ in 0..DEVICES {
+            let Some(device) = self.devices[at] else {
+                return false;
+            };
+            if device.parent == parent && device.port == port {
+                return true;
+            }
+            match device.parent {
+                Some(up) => at = up,
+                None => return false,
+            }
+        }
+        false
+    }
+
+    /// **Give back every device on port `port` of `parent`**, and every device below it.
+    fn tear_down_below(&mut self, parent: Option<usize>, port: u8) {
+        // Every one is found before any is released: releasing a hub breaks the chain its
+        // children are found by.
+        let mut doomed = [false; DEVICES];
+        for (d, doomed) in doomed.iter_mut().enumerate() {
+            *doomed = self.is_below(d, parent, port);
+        }
+        for (d, doomed) in doomed.into_iter().enumerate() {
+            if doomed {
+                self.release(d);
+            }
+        }
     }
 
     /// Queue one report read into `buffer`. Nothing is queued when the interrupt ring is full,
@@ -698,7 +1238,7 @@ impl Host {
         };
         if Host::place(
             &mut self.interrupt,
-            direct_memory_access::INTERRUPT_RING,
+            direct_memory_access::INTERRUPT_RING * PAGE_BYTES,
             TransferRequestBlock::normal(buffer, count),
         )
         .is_some()
@@ -725,8 +1265,7 @@ fn bus_speed(speed: PortSpeed) -> Option<descriptor::Speed> {
     }
 }
 
-/// A refused configuration as one report word: 1 to 3 as before the crate split its refusals, 7
-/// for a configuration read short of its total length, and 15 for a refusal this driver does not
+/// A refused configuration as one report word: 1 to 3, 7 for a configuration read short of its total length, and 15 for a refusal this driver does not
 /// know.
 fn descriptor_code(r: DescriptorError) -> u32 {
     match r {
@@ -747,6 +1286,68 @@ fn boot_keyboard_code(r: BootKeyboardError) -> u32 {
         BootKeyboardError::NoInterruptIn { .. } => 5,
         BootKeyboardError::PacketTooSmall { .. } => 6,
         _ => 15,
+    }
+}
+
+/// Why a hub was refused, as one report word: a refused configuration as [`descriptor_code`]
+/// says, then 8, 9, 14 and 16. [`status_code`] holds 10 and 11.
+fn hub_code(r: HubError) -> u32 {
+    match r {
+        HubError::Descriptor(d) => descriptor_code(d),
+        HubError::SuperSpeedHub => 8,
+        HubError::NoPorts => 9,
+        HubError::NoHub => 14,
+        HubError::NoInterruptIn { .. } => 16,
+        _ => 15,
+    }
+}
+
+/// Why a hub's status reply was refused, as one report word: 10 or 11, beside [`hub_code`]'s.
+fn status_code(r: StatusReplyError) -> u32 {
+    match r {
+        StatusReplyError::Truncated { .. } => 10,
+        StatusReplyError::ReservedBits { .. } => 11,
+        _ => 15,
+    }
+}
+
+/// Why a hub port could not be brought up, as one report word: a refused status as
+/// [`status_code`] says, then 17 to 20.
+fn port_code(r: PortConnectionError) -> u32 {
+    match r {
+        PortConnectionError::Status(r) => status_code(r),
+        PortConnectionError::NotPowered => 17,
+        PortConnectionError::ConnectionUnstable => 18,
+        PortConnectionError::ResetTimedOut => 19,
+        PortConnectionError::NotEnabled => 20,
+        _ => 15,
+    }
+}
+
+/// `CLEAR_FEATURE(ENDPOINT_HALT)` on the endpoint at `address` (USB 2.0 section 9.4.1; the
+/// feature selector is 0, Table 9-6).
+fn clear_endpoint_halt(address: u8) -> SetupPacket {
+    SetupPacket {
+        request_type: RequestType::new(
+            request::Direction::HostToDevice,
+            RequestKind::Standard,
+            Recipient::Endpoint,
+        ),
+        request: hub::CLEAR_FEATURE,
+        value: 0,
+        index: u16::from(address),
+        length: 0,
+    }
+}
+
+/// **The xHCI speed id of a device a hub port reports** (xHCI 1.2 Table 7-13's defaults). `None`
+/// for USB 3 speeds, which a USB 2 hub never reports.
+fn port_speed(speed: descriptor::Speed) -> Option<PortSpeed> {
+    match speed {
+        descriptor::Speed::Full => Some(PortSpeed::FULL),
+        descriptor::Speed::Low => Some(PortSpeed::LOW),
+        descriptor::Speed::High => Some(PortSpeed::HIGH),
+        _ => None,
     }
 }
 
@@ -775,17 +1376,17 @@ impl Host {
                 phys(direct_memory_access::EVENT_RING),
                 direct_memory_access::RING_ENTRIES,
             ),
-            control: ProducerRing::new(
-                phys(direct_memory_access::CONTROL_RING),
-                direct_memory_access::RING_ENTRIES,
-            ),
             interrupt: ProducerRing::new(
                 phys(direct_memory_access::INTERRUPT_RING),
                 direct_memory_access::RING_ENTRIES,
             ),
             ports_changed: false,
+            devices: [None; DEVICES],
+            statuses: [None; DEVICES],
             keyboard: None,
+            reports: [None; direct_memory_access::REPORTS_QUEUED as usize],
             found: None,
+            refused: 0,
             last: BootReport::RELEASED,
             keys: Keyboard::new(),
         };
@@ -843,10 +1444,13 @@ impl Host {
     /// Lay out the slot array, the command ring and the event ring, and enable interrupter 0.
     fn lay_out(&self) {
         let phys = |page: u64| self.dma_phys + page * PAGE_BYTES;
-        // One slot: this driver serves one device at a time, and gives a slot back before it
-        // asks for another.
+        // A slot for each device page: the keyboard and the hubs above it.
+        let slots = self
+            .capabilities
+            .maximum_slots()
+            .min(direct_memory_access::MAXIMUM_DEVICES);
         let config = self.op(registers::CONFIGURATION_REGISTER);
-        self.set_reg(config, (self.reg(config) & !0xff) | 1);
+        self.set_reg(config, (self.reg(config) & !0xff) | u32::from(slots));
 
         // The slot array, its entry 0 the scratchpad array when the controller wants one.
         if self.capabilities.scratchpads() > 0 {
@@ -938,10 +1542,7 @@ impl Host {
             }
         }
         if powered {
-            let end = deadline(port::POWER_ON_WAIT_MILLISECONDS);
-            while !past(end) {
-                core::hint::spin_loop();
-            }
+            sleep_milliseconds(port::POWER_ON_WAIT_MILLISECONDS);
         }
     }
 
@@ -976,10 +1577,7 @@ impl Host {
             read(self),
         );
         loop {
-            let end = deadline(port::DEBOUNCE_STEP_MILLISECONDS);
-            while !past(end) {
-                core::hint::spin_loop();
-            }
+            sleep_milliseconds(port::DEBOUNCE_STEP_MILLISECONDS);
             match settle.sample(
                 monotonic_nanoseconds() / NANOSECONDS_PER_MILLISECOND,
                 read(self),
@@ -1012,10 +1610,10 @@ impl Host {
         bits
     }
 
-    /// **Try every connected port until one is a keyboard.** `(connected, last refusal)`.
-    fn scan(&mut self) -> (u8, u64) {
+    /// **Try every connected root port, and the hubs below it, until a keyboard is served.** How
+    /// many root ports are connected; the last refusal is in [`Host::refused`].
+    fn scan(&mut self) -> u8 {
         let mut connected = 0;
-        let mut refused = 0;
         for n in ports(self.capabilities.maximum_ports()) {
             if self.port_status(n) & port::CONNECTED == 0 {
                 continue;
@@ -1024,16 +1622,15 @@ impl Host {
             if self.keyboard.is_some() {
                 continue;
             }
-            match self.attach(n) {
-                Ok(k) => self.keyboard = Some(k),
-                Err((step, detail)) => refused = report::failure_report(step, n.get(), detail),
+            if let Err((step, detail)) = self.attach(n) {
+                self.refused = report::failure_report(step, n.get(), detail);
             }
         }
-        (connected, refused)
+        connected
     }
 
-    /// **A port changed**: give back the slot of a keyboard that left, and look at a port that
-    /// gained a device when nothing is being served.
+    /// **A root port changed**: give back the slots of every device that left with it, and look
+    /// at a port that gained a device when no keyboard is being served.
     fn service_ports(&mut self) {
         for n in ports(self.capabilities.maximum_ports()) {
             let Some(at) = self.capabilities.port_status_and_control(n) else {
@@ -1041,24 +1638,160 @@ impl Host {
             };
             let sc = self.reg(at);
             let changed = sc & port::CHANGES;
-            if changed != 0 {
-                self.set_reg(at, port::write_value(sc, changed));
+            if changed == 0 {
+                continue;
             }
-            match self.keyboard {
-                Some(k) if k.port == n && sc & port::CONNECTED == 0 => {
-                    let _ = self.command(TransferRequestBlock::disable_slot(k.slot));
-                    self.keyboard = None;
-                    self.found = None;
+            self.set_reg(at, port::write_value(sc, changed));
+            if sc & port::CONNECTED == 0 {
+                self.tear_down_below(None, n.get());
+                continue;
+            }
+            if changed & port::CONNECT_CHANGE != 0 {
+                // A connect change on a port that still holds devices is a replug.
+                self.tear_down_below(None, n.get());
+                if self.keyboard.is_none() && self.debounce(n) {
+                    let _ = self.attach(n);
                 }
-                None if sc & port::CONNECTED != 0 && changed & port::CONNECT_CHANGE != 0 => {
-                    if !self.debounce(n) {
-                        continue;
-                    }
-                    if let Ok(k) = self.attach(n) {
-                        self.keyboard = Some(k);
-                    }
+            }
+        }
+    }
+
+    /// **One status change read of hub `d` completed** (USB 2.0 section 11.12.4): serve each port
+    /// and hub change its bitmap names, then queue the next read.
+    fn status_arrived(&mut self, d: usize, trb: u64, residual: u32, code: CompletionCode) {
+        let Some(Device {
+            slot,
+            role: Role::Hub(mut hub),
+            ..
+        }) = self.devices[d]
+        else {
+            return;
+        };
+        // A completion for a read that is not outstanding queues nothing, so the reads
+        // outstanding never exceed the ring.
+        if hub.status.complete(trb).is_err() {
+            return;
+        }
+        if let Some(Device {
+            role: Role::Hub(state),
+            ..
+        }) = self.devices[d].as_mut()
+        {
+            state.status = hub.status;
+        }
+        if code != CompletionCode::SUCCESS && code != CompletionCode::SHORT_PACKET {
+            // A halted endpoint: clear the halt on both sides and queue a fresh read. A hub that
+            // left is noticed by the port change above it instead, and this fails harmlessly.
+            let cleared = self.transfer(d, clear_endpoint_halt(hub.address));
+            if cleared.is_ok()
+                && self
+                    .recover(slot, hub.endpoint, hub.status.dequeue_pointer())
+                    .is_ok()
+            {
+                self.queue_status(d);
+            }
+            return;
+        }
+        barrier();
+        let mut bitmap = [0u8; 32];
+        let got = hub
+            .descriptor
+            .status_change_bytes()
+            .saturating_sub(residual as usize)
+            .min(bitmap.len());
+        for (i, b) in bitmap.iter_mut().enumerate().take(got) {
+            *b = mapped(&DMA).read_volatile::<u8>(
+                device_base(d) + direct_memory_access::STATUS_BUFFER_OFFSET_BYTES + i as u64,
+            );
+        }
+        if let Ok(changes) = hub.descriptor.status_changes(&bitmap[..got]) {
+            for change in changes {
+                // Serving a port can give back slots; this hub keeps its own.
+                if self.devices[d].map(|x| x.slot) != Some(slot) {
+                    return;
                 }
-                _ => {}
+                match change {
+                    StatusChange::Hub => self.service_hub(d),
+                    StatusChange::Port(port) => self.service_hub_port(d, port),
+                }
+            }
+        }
+        if self.devices[d].map(|x| x.slot) == Some(slot) {
+            self.queue_status(d);
+        }
+    }
+
+    /// Hub `d`'s own status changed: clear what changed. Nothing else is done about it.
+    fn service_hub(&mut self, d: usize) {
+        let Ok(n) = self.transfer(d, get_hub_status()) else {
+            return;
+        };
+        // SAFETY: as in `configure`.
+        let Ok(status) = HubStatus::parse(&unsafe { control_buffer().as_slice() }[..n]) else {
+            return;
+        };
+        for change in [HubChange::LocalPower, HubChange::OverCurrent] {
+            if status.has_changed(change) {
+                let _ = self.transfer(d, clear_hub_change(change));
+            }
+        }
+    }
+
+    /// **Port `port` of hub `d` changed**: give back what left it, and bring up a device that
+    /// arrived when no keyboard is being served. One that arrives while a keyboard is served has
+    /// its port disabled, so it never answers at address 0 beside the next device brought up.
+    fn service_hub_port(&mut self, d: usize, port: NonZeroU8) {
+        match self.drive_port(d, PortConnection::changed(port)) {
+            Ok(PortProgress::Enabled { speed }) => {
+                // A connection change on a port that still holds devices is a replug.
+                self.tear_down_below(Some(d), port.get());
+                if self.keyboard.is_some() {
+                    self.disable_port(d, port);
+                    return;
+                }
+                if let Ok(child) = self.enumerate_on_hub(d, port, speed) {
+                    self.walk(child);
+                }
+            }
+            Ok(PortProgress::Empty) => self.tear_down_below(Some(d), port.get()),
+            // Not a connection change. A port the hub disabled or stopped powering has lost its
+            // device all the same (USB 2.0 section 11.24.2.7.2.2).
+            Ok(PortProgress::OtherChange(status))
+                if !(status.is_connected() && status.is_enabled() && status.is_powered()) =>
+            {
+                self.tear_down_below(Some(d), port.get());
+            }
+            _ => {}
+        }
+    }
+
+    /// **Type every keyboard report that arrived**, oldest first.
+    fn service_reports(&mut self, out: u64) {
+        while let Some((trb, residual, code)) = self.reports[0].take() {
+            self.reports.rotate_left(1);
+            self.report_arrived(out, trb, residual, code);
+        }
+    }
+
+    /// **Do everything the events taken so far ask for**, and everything that arrives meanwhile,
+    /// until nothing remembered is left. Keyboard reports go first each time round, so a hub that
+    /// never stops changing delays them by one round of its ports, and never for good.
+    fn service(&mut self, out: u64) {
+        loop {
+            while let Some(e) = self.poll_event() {
+                self.remember(&e);
+                self.service_reports(out);
+            }
+            self.service_reports(out);
+            if self.ports_changed {
+                self.ports_changed = false;
+                self.service_ports();
+            } else if let Some(d) = self.statuses.iter().position(Option::is_some) {
+                if let Some((trb, residual, code)) = self.statuses[d].take() {
+                    self.status_arrived(d, trb, residual, code);
+                }
+            } else if self.reports[0].is_none() {
+                return;
             }
         }
     }
@@ -1072,7 +1805,10 @@ impl Host {
             // it are consumed; the reads after it are abandoned by the dequeue move, and the next
             // completion frees them.
             let _ = self.interrupt.complete(trb);
-            if self.recover(k.slot, k.dci, false).is_ok() {
+            if self
+                .recover(k.slot, k.dci, self.interrupt.dequeue_pointer())
+                .is_ok()
+            {
                 for i in 0..direct_memory_access::REPORTS_QUEUED {
                     self.queue_report(
                         k,
@@ -1096,7 +1832,10 @@ impl Host {
         if self.interrupt.complete(trb).is_err() {
             return;
         }
-        let sent = Host::read_trb(direct_memory_access::INTERRUPT_RING, index as u16);
+        let sent = Host::read_trb(
+            direct_memory_access::INTERRUPT_RING * PAGE_BYTES,
+            index as u16,
+        );
         let words = sent.double_words();
         let buffer = u64::from(words[0]) | u64::from(words[1]) << 32;
         let Some(offset) = buffer.checked_sub(self.phys(direct_memory_access::REPORT_BUFFERS))
@@ -1203,19 +1942,22 @@ fn start(arg0: u64, arg1: u64, arg2: u64) -> ! {
         }
     };
     let settled = host.settle_ports();
-    let (connected, refused) = host.scan();
-    match (host.keyboard, host.found) {
-        (Some(k), Some((vendor, product, speed))) => send(
+    let connected = host.scan();
+    let keyboard = host
+        .keyboard
+        .and_then(|k| Some((k, host.devices[k.device]?.context)));
+    match (keyboard, host.found) {
+        (Some((k, at)), Some((vendor, product, speed))) => send(
             REPORT,
             report::KEYBOARD_FOUND,
-            report::keyboard_report(k.port.get(), speed, vendor, product),
-            u64::from(k.dci.get()),
+            report::keyboard_report(at.root_hub_port.get(), speed, vendor, product),
+            report::keyboard_route(k.dci.get(), at.route.get()),
         ),
         _ => send(
             REPORT,
             report::NO_KEYBOARD_FOUND,
             report::ports_report(host.capabilities.maximum_ports(), connected, settled),
-            refused,
+            host.refused,
         ),
     };
 
@@ -1223,6 +1965,9 @@ fn start(arg0: u64, arg1: u64, arg2: u64) -> ! {
     // receive, so nothing that could fail goes before it. What arrives is `WRITE` on the line
     // discipline's endpoint, and it is the only destination this program ever names.
     let (_, out, _) = receive_capability(ATTACH);
+    // Status reads that completed during the walk: until each is looked at, its hub has no read
+    // queued, and no change it makes raises the interrupt this loop waits for.
+    host.service(out);
 
     loop {
         interrupt_wait(INTERRUPT);
@@ -1237,30 +1982,10 @@ fn start(arg0: u64, arg1: u64, arg2: u64) -> ! {
             host.op(registers::USB_STATUS_REGISTER),
             registers::STATUS_EVENT_INTERRUPT | registers::STATUS_PORT_CHANGE,
         );
-        while let Some(e) = host.poll_event() {
-            match e {
-                Event::Transfer {
-                    transfer_request_block: trb,
-                    residual_bytes: residual,
-                    code,
-                    slot,
-                    endpoint,
-                    ..
-                } if host
-                    .keyboard
-                    .is_some_and(|k| Some(k.slot) == slot && Some(k.dci) == endpoint) =>
-                {
-                    host.report_arrived(out, trb, residual, code);
-                }
-                Event::PortStatus { .. } => host.ports_changed = true,
-                _ => {}
-            }
-        }
+        // The service takes its events off the ring whether the line is acknowledged yet or not,
+        // and one that lands after it raises the interrupt again.
         interrupt_acknowledge(INTERRUPT);
-        if host.ports_changed {
-            host.ports_changed = false;
-            host.service_ports();
-        }
+        host.service(out);
     }
 }
 

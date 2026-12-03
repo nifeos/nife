@@ -32,6 +32,7 @@
 #![allow(missing_docs)]
 #![no_main]
 
+use components::virtual_io_direct_transport::{self as direct, EitherGrant};
 use graphics_contract as gfx;
 use user_mode_runtime::mapped_window::{MappedWindow, WindowInteger};
 use user_mode_runtime::virtual_io::virtual_io_ring_barrier;
@@ -47,8 +48,12 @@ const REPORT: u64 = 0;
 const INTERRUPT: u64 = 1;
 /// Slot 2, a `VirtualIo`: the confined transport. The device's registers are not mapped here, so this
 /// process cannot program a queue address or ring a doorbell; the kernel does both, and validates
-/// every descriptor first (nifeos/record:notes/dma.md).
+/// every descriptor first (nifeos/record:notes/dma.md). A direct grant (milestone 1202 (direct
+/// transports for the other four virtio drivers)) fills it with a stand-in this driver never uses.
 const VIRTUAL_IO: u64 = 2;
+
+/// The device's transport, on whichever grant the spawner gave.
+const TRANSPORT: EitherGrant = EitherGrant { slot: VIRTUAL_IO };
 /// Slot 3, the display endpoint this driver receives on: where clients ask for a flush.
 const DISPLAY: u64 = 3;
 /// Slot 4: the untyped this driver spends on the page tables its DMA region needs.
@@ -170,13 +175,13 @@ const E_DMA_REFUSED: u64 = 0x0A;
 const E_NO_COMPLETION: u64 = 0x0B;
 
 fn mr(off: u64) -> u32 {
-    user_mode_runtime::virtual_io::read_register(VIRTUAL_IO, off) as u32
+    TRANSPORT.read_register(off)
 }
 
 fn mw(off: u64, v: u32) {
-    // Only DMA-*safe* registers reach the device; the queue-address and notify registers are
-    // refused by the kernel and go through SETUP_QUEUE / NOTIFY instead.
-    user_mode_runtime::virtual_io::write_register(VIRTUAL_IO, off, v as u64);
+    // On a mediated grant only DMA-*safe* registers reach the device; the queue-address and notify
+    // registers are refused by the kernel and go through SETUP_QUEUE / NOTIFY instead.
+    TRANSPORT.write_register(off, v);
 }
 
 // SAFETY: the `MAP` loop in `_start` maps `DMA_PAGE_FRAMES` frames read/write at `DMA_VA` before any
@@ -184,15 +189,19 @@ fn mw(off: u64, v: u32) {
 // `direct_memory_access_write`/`direct_memory_access_read` used to assert by hand at every call
 // site, now checked once here and enforced per access rather than trusted at each of the few dozen
 // ring/request/response/surface offsets below, `surface_pixel` included). Constructing a window
-// touches no memory.
-const WINDOW: MappedWindow = unsafe { MappedWindow::new(DMA_VA, DMA_PAGE_FRAMES * 4096) };
+// touches no memory. On a direct grant the run is mapped where the startup page lists the region.
+fn window() -> MappedWindow {
+    // SAFETY: see the comment above; before any access, `_start` maps the run at `DMA_VA` on a
+    // mediated grant, and a direct grant's spawner maps it at `TRANSPORT.region(DMA_VA)`.
+    unsafe { MappedWindow::new(TRANSPORT.region(DMA_VA), DMA_PAGE_FRAMES * 4096) }
+}
 
 fn direct_memory_access_write<T: WindowInteger>(off: u64, val: T) {
-    WINDOW.write_volatile(off, val);
+    window().write_volatile(off, val);
 }
 
 fn direct_memory_access_read<T: WindowInteger>(off: u64) -> T {
-    WINDOW.read_volatile(off)
+    window().read_volatile(off)
 }
 
 /// Report a bring-up failure and stop. Distinct from every success word, so the kernel test prints
@@ -270,7 +279,7 @@ fn submit(direct_memory_access_phys: u64, req_len: u32) -> u32 {
 
     // The kernel validates both descriptors against our DMA region, copies them into the shadow
     // ring the device actually reads, and only then rings the doorbell.
-    if user_mode_runtime::virtual_io::notify(VIRTUAL_IO, CONTROL_Q) < 0 {
+    if TRANSPORT.notify(CONTROL_Q) < 0 {
         die(E_DMA_REFUSED);
     }
 
@@ -300,7 +309,9 @@ fn initialize(direct_memory_access_phys: u64) -> (u32, u32) {
     if mr(MAGIC) != 0x7472_6976 {
         die(E_NOT_VIRTUAL_IO); // not "virt": we are not talking to a virtio device at all
     }
-    if mr(DEVICE_ID) != VIRTUAL_IO_ID_GPU {
+    // A direct grant's structures carry no device type (virtio-pci keeps it in configuration space,
+    // which the driver is not granted), so there the starter's choice of function is the check.
+    if !direct::is_direct() && mr(DEVICE_ID) != VIRTUAL_IO_ID_GPU {
         die(E_NOT_GPU); // the kernel handed us something that is not a GPU
     }
 
@@ -328,7 +339,9 @@ fn initialize(direct_memory_access_phys: u64) -> (u32, u32) {
     }
 
     // The kernel places queue 0's rings at the contract's offsets.
-    if user_mode_runtime::virtual_io::setup_queue(VIRTUAL_IO, QSIZE as u64, CONTROL_Q) != 0 {
+    // On a direct grant the transport writes the same offsets itself, inside the region the IOMMU
+    // confines.
+    if TRANSPORT.setup_queue(QSIZE as u64, CONTROL_Q) != 0 {
         die(E_QUEUE);
     }
 
@@ -478,12 +491,16 @@ fn run_backing_escape(direct_memory_access_phys: u64, victim: u64) -> ! {
 
 user_mode_runtime::program_entry!(start);
 
-fn start(role: u64, _arg1: u64, arg2: u64) -> ! {
+fn start(arg0: u64, arg1: u64, arg2: u64) -> ! {
+    // A direct grant's three words are its handoff, and the role travels in it.
+    let granted = direct::take([arg0, arg1, arg2]);
+    let role = granted.map_or(arg0, |g| g.role);
     // **The DMA region is ours to place** (milestone 108): one `PageFrame` capability naming the
     // whole [`DMA_PAGE_FRAMES`]-page run (DECISIONS §102), mapped read/write out of our own budget
     // in one `MAP` call. Before either role, because the rings live in the first page of it and the
     // escape attempt writes a descriptor too.
-    if !user_mode_runtime::map_page_frame(DMA_FRAME, DMA_VA, true, BUDGET) {
+    // A direct grant's spawner mapped the run already, where the startup page lists it.
+    if !direct::is_direct() && !user_mode_runtime::map_page_frame(DMA_FRAME, DMA_VA, true, BUDGET) {
         // Nothing to report: `gfx::status` has no code for "I never reached my own rings", and
         // inventing one would be a protocol change to say what the missing `UP` already says. A
         // spawner that never sees `UP` knows bring-up failed.
@@ -494,14 +511,18 @@ fn start(role: u64, _arg1: u64, arg2: u64) -> ! {
     // and knows none, so whoever built this process wrote the base into the tail of the first page
     // (`moho_abi::virtual_io::DIRECT_MEMORY_ACCESS_REGION_BASE_PHYSICAL_ADDRESS_WORD_OFFSET`, past
     // `RESPONSE_OFFSET_BYTES`'s 408 bytes).
-    // SAFETY: the whole run was just mapped read/write at `DMA_VA`, and the offset is inside its
-    // first page.
-    let direct_memory_access_phys = unsafe {
-        core::ptr::read_volatile(
-            (DMA_VA
-                + moho_abi::virtual_io::DIRECT_MEMORY_ACCESS_REGION_BASE_PHYSICAL_ADDRESS_WORD_OFFSET)
-                as *const u64,
-        )
+    // A direct grant's handoff carries the base instead.
+    let direct_memory_access_phys = match granted {
+        Some(g) => g.physical_address,
+        // SAFETY: the whole run was just mapped read/write at `DMA_VA`, and the offset is inside
+        // its first page.
+        None => unsafe {
+            core::ptr::read_volatile(
+                (DMA_VA
+                    + moho_abi::virtual_io::DIRECT_MEMORY_ACCESS_REGION_BASE_PHYSICAL_ADDRESS_WORD_OFFSET)
+                    as *const u64,
+            )
+        },
     };
 
     // Two roles in one binary, for the reason the blk attackers ride with the blk driver: the attack

@@ -32,24 +32,24 @@ fn pwd_prints_the_position_relative_to_this_shells_own_root() {
     assert_eq!(shown(|o| write_pwd(&ShellHoldings::default(), o)), "  /\n");
 
     let mut working_directory = DirectoryPath::root();
-    assert!(working_directory.descend(b"docs"));
-    assert!(working_directory.descend(b"drafts"));
-    let holdings = ShellHoldings {
-        directory: true,
-        working_directory,
-        ..ShellHoldings::default()
+    assert!(working_directory.descend(b"docs").is_ok());
+    assert!(working_directory.descend(b"drafts").is_ok());
+    let holdings = {
+        let mut h = ShellHoldings::with_directory();
+        h.set_working_directory(working_directory);
+        h
     };
     assert_eq!(shown(|o| write_pwd(&holdings, o)), "  /docs/drafts\n");
 }
 
 #[test]
 fn an_unresolvable_name_is_repeated_back_and_a_flag_only_line_is_not() {
-    let named = shown(|o| write_refusal(&spec_of(b"cat 7"), Refusal::NoSuchProgram, o));
+    let named = shown(|o| write_refusal(&spec_of(b"cat 7"), Error::NoSuchProgram, o));
     assert!(named.starts_with("  cat: "), "{named}");
 
     // `--mem 16` names no program, and "  : the named program does not exist" would be worse
     // than the bare sentence.
-    let flags_only = shown(|o| write_refusal(&spec_of(b"--mem 16"), Refusal::NoSuchProgram, o));
+    let flags_only = shown(|o| write_refusal(&spec_of(b"--mem 16"), Error::NoSuchProgram, o));
     assert!(!flags_only.contains(": "), "{flags_only}");
     assert!(flags_only.ends_with('\n'));
 }
@@ -57,11 +57,11 @@ fn an_unresolvable_name_is_repeated_back_and_a_flag_only_line_is_not() {
 #[test]
 fn a_refusal_about_a_real_program_uses_the_canonical_name() {
     // The name the manifest carries, not the bytes typed, because the manifest is what refused.
-    let missing = Refusal::ProgramArgumentRequired;
+    let missing = Error::ProgramArgumentRequired;
     let s = shown(|o| write_refusal(&spec_of(b"least_authority_demo"), missing, o));
     assert!(s.starts_with("  least_authority_demo: "), "{s}");
     // Nothing to prefix when the program did not resolve, whatever the refusal.
-    let s = shown(|o| write_refusal(&spec_of(b"nope x"), Refusal::FileForbidden, o));
+    let s = shown(|o| write_refusal(&spec_of(b"nope x"), Error::FileForbidden, o));
     assert!(!s.contains("nope"), "{s}");
 }
 

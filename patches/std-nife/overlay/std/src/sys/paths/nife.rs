@@ -33,7 +33,7 @@ use crate::sys::pal::unsupported;
 use crate::{fmt, io};
 
 /// The byte that separates entries in a path list. `:`, because nife's path separator is `/`
-/// (`sys/path/mod.rs` routes everything that is not Windows-shaped to its `unix` module) and a
+/// (`sys/path/mod.rs` routes everything that is not Windows-shaped to its `unix_like` module) and a
 /// list separator has to be a character a path cannot contain.
 const PATH_SEPARATOR: u8 = b':';
 
