@@ -785,7 +785,7 @@ non_volatile_memory_express = { version = "0.1.0-pre.5", git = "https://github.c
 e1000e_ethernet = { version = "0.1.0-pre.5", git = "https://github.com/partsfoundry/e1000e_ethernet", rev = "adf0ede5a889da02a00322c0f5dfe4040dc5d169" }
 # radon's Ethernet port's ring logic (milestone 53 (the board's own peripherals: network and storage
 # on real silicon)): `net_stack`'s designware_ethernet_transport.rs is the volatile shell over it.
-designware_ethernet_quality_of_service = { version = "0.1.0-pre.2", git = "https://github.com/partsfoundry/designware_ethernet_quality_of_service", rev = "f247148a542d177365c0c31e3a2942b9499b108e" }
+designware_ethernet_quality_of_service = { version = "0.1.0-pre.3", git = "https://github.com/partsfoundry/designware_ethernet_quality_of_service", rev = "9776d9cc023465269481a5f86cd277a0e0e1ee64" }
 # The bus address the device crates (`e1000e`, `designware_ethernet_quality_of_service`) ask a DMA region for: one
 # type, so a processor or physical address cannot stand in for it.
 memory_address_kinds = { version = "0.1.0", git = "https://github.com/partsfoundry/memory_address_kinds", rev = "15bc377ed2e6abf1d6ecefaaddfb3003a3a23f90" }

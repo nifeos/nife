@@ -174,8 +174,8 @@ dependencies = [
 
 [[package]]
 name = "designware_ethernet_quality_of_service"
-version = "0.1.0-pre.2"
-source = "git+https://github.com/partsfoundry/designware_ethernet_quality_of_service?rev=f247148a542d177365c0c31e3a2942b9499b108e#f247148a542d177365c0c31e3a2942b9499b108e"
+version = "0.1.0-pre.3"
+source = "git+https://github.com/partsfoundry/designware_ethernet_quality_of_service?rev=9776d9cc023465269481a5f86cd277a0e0e1ee64#9776d9cc023465269481a5f86cd277a0e0e1ee64"
 dependencies = [
  "memory_address_kinds",
 ]
