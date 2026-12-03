@@ -4,7 +4,8 @@
 //! `msr`/`mrs` are architecture code; `arch::interrupt_controller` holds both halves and picks the
 //! GIC version. Each
 //! core finds its redistributor by walking the frames for its own affinity, every interrupt is
-//! Group 1, and writes wait on `RWP` where Linux waits. See nifeos/record:notes/interrupts/controller-drivers.md.
+//! Group 1, and writes wait on `RWP` where Arm IHI 0069 says it tracks them. See
+//! nifeos/record:notes/interrupts/controller-drivers.md.
 //!
 
 //! # BUGS
@@ -18,13 +19,13 @@
 //!   `redistributor-stride` would be misread, and the walk would fail loudly.
 //!
 //! Name: provisional (`gicv3` for the module), and a lane's to propose: the version suffix is the
-//! vocabulary Arm's own documents and Linux's `interrupt-gic-v3.c` use for exactly this split.
+//! vocabulary Arm's own documents, FreeBSD's `gic_v3.c` and NetBSD's `gicv3.c` use for this split.
 
 use core::sync::atomic::{AtomicU64, Ordering};
 
 // Register offsets and bits from the GIC architecture specification, versions 3 and 4 (Arm IHI
-// 0069), chapter 12, under each register's own heading, and checked against Linux's
-// `include/linux/irqchip/arm-gic-v3.h` (v6.16).
+// 0069), chapter 12, under each register's own heading, and checked against
+// FreeBSD's `sys/arm64/arm64/gic_v3_reg.h` and `sys/arm/arm/gic_common.h`.
 
 // The distributor, one 64 KiB frame per machine.
 
@@ -167,9 +168,11 @@ impl Frame {
     }
 }
 
-/// Priority for every line nobody has enabled yet, Linux's `GICD_INT_DEF_PRI`. Irrelevant while a
-/// line is disabled; [`enable`] replaces it with [`ENABLED_PRIORITY`].
-const DEFAULT_PRIORITY: u8 = 0xa0;
+/// Priority for every line nobody has enabled yet: the lowest there is, as OpenBSD's
+/// `agintc_attach` and `agintc_cpuinit` set it, and NetBSD's `gicv3_dist_enable` and
+/// `gicv3_redist_enable`. Nothing at `0xff` passes the CPU interface's mask, so a line enabled
+/// behind this driver's back is not delivered; [`enable`] replaces it with [`ENABLED_PRIORITY`].
+const DEFAULT_PRIORITY: u8 = 0xff;
 
 /// The priority an enabled line gets, the same value the GICv2 driver gives the timer. Lower is
 /// more urgent, and the CPU interface's mask lets everything below `0xff` through.
@@ -238,8 +241,9 @@ pub(crate) unsafe fn identification(gicd: u64) -> u32 {
 
 /// Bring the distributor up: every SPI Group 1, disabled, inactive, at the default priority, then
 /// affinity routing and both non-secure groups on. The boot core does this once; the private half
-/// is per core ([`initialize_this_cpu`]). Linux's `gic_dist_init` (v6.16) minus the extended SPI
-/// range. SPIs are routed when they are enabled, not here.
+/// is per core ([`initialize_this_cpu`]). FreeBSD's `gic_v3_dist_init` and NetBSD's
+/// `gicv3_dist_enable` take the same order: off, configure, wait, on. SPIs are routed when they are
+/// enabled, not here.
 ///
 /// # Safety
 /// `distributor` must name a mapped GICv3 distributor (64 KiB) and `redistributors` and
@@ -259,7 +263,7 @@ pub unsafe fn initialize(distributor: u64, redistributors: u64, redistributors_s
 
     // Capped at 1020: INTIDs 1020-1023 are special.
     let lines = (32 * ((d.read::<u32>(GICD_TYPER) & GICD_TYPER_IT_LINES) + 1)).min(1020) as usize;
-    for reg in 1..lines / 32 {
+    for reg in 1..lines.div_ceil(32) {
         d.write(GICD_IGROUPR + 4 * reg, !0u32);
         d.write(GICD_ICACTIVER + 4 * reg, !0u32);
         d.write(GICD_ICENABLER + 4 * reg, !0u32);
@@ -267,7 +271,11 @@ pub unsafe fn initialize(distributor: u64, redistributors: u64, redistributors_s
     for intid in 32..lines {
         d.write(GICD_IPRIORITYR + intid, DEFAULT_PRIORITY);
     }
+    // The disables above are pending until `RWP` clears, and must not be when the groups go on.
+    wait_for_rwp(|| d.read(GICD_CTLR), GICD_CTLR_RWP, "distributor setup");
 
+    // `RWP` also tracks `ARE_NS` changing (Arm IHI 0069, `GICD_CTLR.RWP`), so this write waits too,
+    // where neither BSD does: the redistributors and `IROUTER` mean something only once it has.
     d.write(
         GICD_CTLR,
         GICD_CTLR_ARE_NS | GICD_CTLR_ENABLE_G1A | GICD_CTLR_ENABLE_G1,
@@ -301,7 +309,7 @@ pub(crate) fn initialize_this_cpu(slot: usize, affinity: u32) {
         let frame = unsafe { Frame::new(at) };
         let arch_rev = (frame.read::<u32>(PIDR2) >> 4) & 0xf;
         if !(3..=4).contains(&arch_rev) {
-            break None; // not a redistributor: Linux's "we're in trouble" check
+            break None; // not a redistributor: FreeBSD's `gic_v3_redist_find` checks each region
         }
         let typer: u64 = frame.read(GICR_TYPER);
         if (typer >> 32) as u32 == affinity {
@@ -325,8 +333,8 @@ pub(crate) fn initialize_this_cpu(slot: usize, affinity: u32) {
     REDISTRIBUTOR[slot].store(frame, Ordering::Relaxed);
     let (ctl, private) = rd(slot);
 
-    // Wake it: clear ProcessorSleep, then wait for ChildrenAsleep to clear (Linux
-    // `gic_enable_redist`). Until then the redistributor forwards nothing to this core.
+    // Wake it: clear ProcessorSleep, then wait for ChildrenAsleep to clear (OpenBSD
+    // `agintc_cpuinit`). Until then the redistributor forwards nothing to this core.
     ctl.write(
         GICR_WAKER,
         ctl.read::<u32>(GICR_WAKER) & !GICR_WAKER_PROCESSOR_SLEEP,
@@ -384,6 +392,21 @@ pub fn enable(slot: usize, intid: u32, route: u64) {
 pub(crate) fn is_enabled(intid: u32) -> bool {
     let word: u32 = gicd().read(GICD_ISENABLER + 4 * (intid / 32) as usize);
     word & (1 << (intid % 32)) != 0
+}
+
+/// Reads the priorities of the distributor's last shared line and of `slot`'s reserved PPI 16, which
+/// nothing enables. Tests only.
+///
+/// Name: provisional.
+#[cfg(test)]
+pub(crate) fn never_enabled_priorities(slot: usize) -> [u8; 2] {
+    let d = gicd();
+    let lines = (32 * ((d.read::<u32>(GICD_TYPER) & GICD_TYPER_IT_LINES) + 1)).min(1020) as usize;
+    let (_, private) = rd(slot);
+    [
+        d.read(GICD_IPRIORITYR + lines - 1),
+        private.read(GICR_IPRIORITYR + 16),
+    ]
 }
 
 /// Disable `intid`, and wait until the disable has taken effect (`RWP`), so a level-triggered line

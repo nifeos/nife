@@ -293,11 +293,17 @@ pub fn conductor_move(ep: RendezvousId, word: u64) -> ConductorMove {
                         None => NO_CAPABILITY,
                     };
                     if !is_reply {
-                        // Collected: the sender's rendezvous is complete (the boot-8 gate).
                         let s = sched.threads.get_mut(sender).unwrap();
-                        s.handshake.serve();
-                        trace::record(trace::Event::Served, sender, 4);
-                        wake(sched, sender);
+                        if s.handshake.state == State::Dead {
+                            // A corpse waits on nothing now and is never woken, as in
+                            // `inter_process_communication_receive_capability`.
+                            s.handshake.wait_on = None;
+                        } else {
+                            // Collected: the sender's rendezvous is complete (the boot-8 gate).
+                            s.handshake.serve();
+                            trace::record(trace::Event::Served, sender, 4);
+                            wake(sched, sender);
+                        }
                     }
                     let tag = if is_reply { reply_tag(slot) } else { 0 };
                     ConductorMove::Took([msg[0], slot, msg[1], msg[3], tag])
