@@ -569,11 +569,10 @@ impl crate::ServeEdges for NoEdges {
 }
 
 /// **An absent attribute leaves the server as `-87`**, FreeBSD's `ENOATTR` negated, on the reply
-/// word of both verbs that can meet one. The engine's error is the engine's own number until
-/// dispatch translates it, and the attribute store answers the contract's number, so a missing or a
-/// doubled translation anywhere between shows here and in no engine-level test. The value is
-/// spelled out because it is the wire's, and a constant shared with the code under test would move
-/// with it.
+/// word of both verbs that can meet one: `GETXATTR` with the engine's error, `REMOVEXATTR` with the
+/// attribute store's. Dispatch puts either on the wire, and only a call through dispatch covers
+/// that step. The value is spelled out because it is the wire's, and a constant shared with the
+/// code under test would move with it.
 #[test]
 fn an_absent_attribute_is_minus_87_on_the_reply_word() {
     let mut srv = server_with_tree();

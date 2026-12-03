@@ -218,6 +218,7 @@ mod tests {
             .args(["--print", "sysroot"])
             .output()
             .expect("run rustc");
+        assert!(sysroot.status.success(), "rustc --print sysroot: {sysroot:?}");
         let path = std::path::Path::new(
             core::str::from_utf8(&sysroot.stdout)
                 .expect("a UTF-8 sysroot")
@@ -292,7 +293,7 @@ mod tests {
         assert_eq!(errno_for(ErrorKind::OutOfMemory), ENOMEM);
     }
 
-    /// Every constant in [`value`]: its name, the constant, and FreeBSD's number for the name.
+    /// The constants of [`value`]: each name, the constant, and FreeBSD's number for the name.
     const PINNED: [(&str, i32, i32); 41] = [
         ("EPERM", EPERM, 1),
         ("ENOENT", ENOENT, 2),
