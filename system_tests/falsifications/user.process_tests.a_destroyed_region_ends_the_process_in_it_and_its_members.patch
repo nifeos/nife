@@ -10,7 +10,7 @@ Expected to fail: "the retry never reclaimed the process's region".
 diff --git a/kernel/src/sched/process.rs b/kernel/src/sched/process.rs
 --- a/kernel/src/sched/process.rs
 +++ b/kernel/src/sched/process.rs
-@@ -481,13 +481,8 @@ pub(super) fn reap_region(sched: &mut IpcTables, base: u64, end_: u64) {
+@@ -494,13 +494,8 @@ pub(super) fn reap_region(sched: &mut IpcTables, base: u64, end_: u64) {
              (doomed(phys) && process_of(sched, pid.to_bits()).is_some_and(|p| !p.ended))
                  .then_some(pid.to_bits())
          });
@@ -24,5 +24,5 @@ diff --git a/kernel/src/sched/process.rs b/kernel/src/sched/process.rs
 +        let Some(_pid) = live else { break };
 +        break;
      }
-     // Detach each embryo member of a doomed process. `leave` clears its `process`, so each is
-     // found once.
+     // A member elsewhere whose process ended while it was on its way into a block is left parked and
+     // killed, with nothing to wake it: finished here, as [`reap_corpses`] does. A pending wake is
