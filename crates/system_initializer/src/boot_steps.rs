@@ -568,7 +568,28 @@ pub(super) fn start_terminal_stack(
     ts_elf: &static_elf::Elf<'static>,
     td_bytes: &[u8],
 ) -> Terminal {
-    // Retyped with full rights, so narrowed views can be delegated.
+    let request = must(retype_into_kernel_object_from(
+        ut,
+        moho_abi::object_type::RENDEZVOUS,
+    ));
+    let reply = must(retype_into_kernel_object_from(
+        ut,
+        moho_abi::object_type::RENDEZVOUS,
+    ));
+    let con_shared = must(retype_page_frame(ut)); // line_editor -> console text
+
+    start_console(
+        g,
+        ut,
+        con_elf,
+        has_screen,
+        uart_shape,
+        [request, reply, con_shared],
+    );
+    start_system_log(g, ut, log_elf, request);
+
+    // Retyped with full rights, so narrowed views can be delegated. After the log service, whose
+    // build is the table's peak: these three slots would be on top of it.
     let term_out = must(retype_page_frame(ut)); // shell -> line_editor text and prompts
     let term_in = must(retype_page_frame(ut)); // line_editor -> shell completed lines
 
@@ -577,60 +598,37 @@ pub(super) fn start_terminal_stack(
         moho_abi::object_type::RENDEZVOUS,
     ));
 
-    let console = {
-        let request = must(retype_into_kernel_object_from(
-            ut,
-            moho_abi::object_type::RENDEZVOUS,
-        ));
-        let reply = must(retype_into_kernel_object_from(
-            ut,
-            moho_abi::object_type::RENDEZVOUS,
-        ));
-        let con_shared = must(retype_page_frame(ut)); // line_editor -> console text
+    // The console's only client; everyone else prints through the line discipline, but for
+    // the kernel's lines, the lease's and the supervision tree's, which arrive as kernel lines.
+    build_terminal(
+        ut,
+        ut,
+        ts_elf,
+        td_bytes,
+        LINE_EDITOR_MODE_CONSOLE,
+        &[
+            (
+                term_ep,
+                moho_abi::rights::READ | moho_abi::rights::WRITE | moho_abi::rights::GRANT,
+            ),
+            (request, moho_abi::rights::WRITE | moho_abi::rights::GRANT),
+            (con_shared, moho_abi::rights::READ | moho_abi::rights::WRITE), // it fills what the console reads
+            (term_out, moho_abi::rights::READ),
+            (term_in, moho_abi::rights::READ | moho_abi::rights::WRITE),
+            (reply, moho_abi::rights::READ | moho_abi::rights::GRANT),
+        ],
+    );
 
-        start_console(
-            g,
-            ut,
-            con_elf,
-            has_screen,
-            uart_shape,
-            [request, reply, con_shared],
-        );
-        start_system_log(g, ut, log_elf, request);
-
-        // The console's only client; everyone else prints through the line discipline, but for
-        // the kernel's lines, the lease's and the supervision tree's, which arrive as kernel lines.
-        build_terminal(
-            ut,
-            ut,
-            ts_elf,
-            td_bytes,
-            LINE_EDITOR_MODE_CONSOLE,
-            &[
-                (
-                    term_ep,
-                    moho_abi::rights::READ | moho_abi::rights::WRITE | moho_abi::rights::GRANT,
-                ),
-                (request, moho_abi::rights::WRITE | moho_abi::rights::GRANT),
-                (con_shared, moho_abi::rights::READ | moho_abi::rights::WRITE), // it fills what the console reads
-                (term_out, moho_abi::rights::READ),
-                (term_in, moho_abi::rights::READ | moho_abi::rights::WRITE),
-                (reply, moho_abi::rights::READ | moho_abi::rights::GRANT),
-            ],
-        );
-
-        // Both children hold their own copies; freed now to lower the shell's peak. The request
-        // endpoint stays, for the lease's lines and the tree's reports, as a copy badged
-        // as this process's: the unbadged one could splice with the log service's lines.
-        let console = must(badged(
-            request,
-            system_log_contract::console::Sender::Progenitor.badge(),
-        ));
-        for c in [reply, con_shared, request] {
-            capability_delete(c);
-        }
-        console
-    };
+    // Both children hold their own copies; freed now to lower the shell's peak. The request
+    // endpoint stays, for the lease's lines and the tree's reports, as a copy badged
+    // as this process's: the unbadged one could splice with the log service's lines.
+    let console = must(badged(
+        request,
+        system_log_contract::console::Sender::Progenitor.badge(),
+    ));
+    for c in [reply, con_shared, request] {
+        capability_delete(c);
+    }
     Terminal {
         ep: term_ep,
         out: term_out,
