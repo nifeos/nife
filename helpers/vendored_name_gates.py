@@ -8,7 +8,8 @@ and the pin moves to it. This file is the nife side. The template has no counter
 tree with a history needs, so these stay here:
 
 - `CAP_CEILING` and `UNIT_CEILING`, and the net-growth half that holds a branch to its merge base;
-- `CAP_KEPT`, `UNIT_KEPT`, `UNIT_KEPT_SHAPES` and `UNIT_STD`, the identifiers a rule does not reach;
+- `CAP_KEPT`, `CAP_KEPT_NAMES`, `UNIT_KEPT`, `UNIT_KEPT_SHAPES` and `UNIT_STD`, the identifiers a
+  rule does not reach;
 - `UNIT_COUNTED`, the units the unit ratchet counts: every row of the template's table;
 - the check that design/naming.md and the template's word list say the same thing;
 - `PROGRAM_KEPT`, `PROTOCOL_KEPT` and `PROSE_EXEMPT`, what the template's service-model and
@@ -58,6 +59,8 @@ merge base: summed over the `.rs` files it changed, the count may not grow.
   specification named (VT-d's `CAP`, NVMe's `CAP`, the RISC-V IOMMU's `caps`, IEEE 802.3's ability
   bits). An entry is removed only by renaming what it names. Keyed by file, because `CAP` means a
   buffer's size in one file and a capability in another.
+- `CAP_KEPT_NAMES`: a name the record keeps wherever it appears, as a whole identifier. `caps_lock`
+  is the Caps Lock key and its light.
 - `UNIT_STD`: Rust standard-library methods (`as_nanos`, `from_secs`) and the smoltcp time methods
   (`total_millis`), which keep their owner's spelling.
 - `UNIT_KEPT`: an identifier where the component is not a unit, or mirrors an external
@@ -182,10 +185,16 @@ CAP_KEPT = {
     # NVMe base specification, section 3.1: Controller Capabilities, `CAP`.
     'kernel/src/non_volatile_memory_express.rs': ({'CAP', 'Cap', 'cap'}, _REGISTER),
 }
+# Names kept wherever they appear, each with its reason. The whole identifier matches, so
+# `set_caps_lock` still counts.
+CAP_KEPT_NAMES = {
+    'caps_lock': 'the Caps Lock key and its light, as nifeos/record:design/naming/'
+                 'acronyms-and-abbreviations.md keeps it',
+}
 
 
 def cap_hits(text, path=''):
-    kept = CAP_KEPT.get(path, (set(), ''))[0]
+    kept = CAP_KEPT.get(path, (set(), ''))[0] | set(CAP_KEPT_NAMES)
     return [(line, word) for line, word in identifiers(text)
             if abbreviates(word) and word not in kept]
 
@@ -477,6 +486,9 @@ def cap_selftest():
         # A lifetime, a raw identifier, a char literal that looks like a lifetime.
         ("fn f<'cap>(r#cap: &'cap u8) { let q = '\\''; let cap = 1; }", ['cap', 'cap', 'cap', 'cap']),
         ('let n = 0x1cap; let m = 1..cap;', ['cap']),
+        # The kept name, in any file; a longer or differently cased identifier is another name.
+        ('Lights { caps_lock: true, num_lock }; set_caps_lock(caps); CapsLock; CAPS_LOCK',
+         ['set_caps_lock', 'caps', 'CapsLock', 'CAPS_LOCK']),
     ]
     failed = 0
     for word in CAP_WORDS:
