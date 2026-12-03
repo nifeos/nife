@@ -173,6 +173,51 @@ fn a_confined_el0_process_serves_the_block_interface_end_to_end() {
     assert!(disk.blk(0xfe, 0) < 0, "the server answered an unknown verb");
 }
 
+/// **Only the data plane can renew its queue pair.** A second holder of the admin process's control
+/// endpoint asks for the pair, unbadged and with badges the data plane was not given, while the data
+/// plane's cursors are past zero. Each is refused, and the data plane still serves: a renewal
+/// would have zeroed its rings and put the controller's doorbells back to zero under it. The badge
+/// itself being accepted is what every other test here stands on.
+///
+/// Named to run before `a_client_is_served_by_a_restarted_data_plane` (name order), so the pair the
+/// refused callers ask for is the first one.
+///
+/// Falsification: replayable `system_tests/falsifications/user.non_volatile_memory_express_tests.a_caller_without_the_data_planes_badge_cannot_renew_its_queue_pair.patch`
+#[test_case]
+fn a_caller_without_the_data_planes_badge_cannot_renew_its_queue_pair() {
+    use crate::non_volatile_memory_express::DATA_PLANE_BADGE;
+    let Some(disk) = start() else {
+        crate::testing::skip!("no NVMe controller came up (NIFE_NVME not set on this leg?)");
+    };
+    const BLOCK: u64 = 45;
+    let pattern: fn(usize) -> u8 = |i| (i as u64 % 233) as u8 ^ 0x69;
+    // SAFETY: the blk contract's turn-taking, as in the headline test.
+    for (i, b) in unsafe { disk.transfer_block() }.iter_mut().enumerate() {
+        *b = pattern(i);
+    }
+    assert_eq!(disk.blk(file_system_contract::block::WRITE, BLOCK), 0);
+
+    for badge in [0, DATA_PLANE_BADGE + 1, u64::MAX] {
+        assert_eq!(
+            non_volatile_memory_express_service::ask_for_queue_pair(badge),
+            Some([0, 0]),
+            "the admin process renewed the pair for a caller badged {badge}"
+        );
+    }
+
+    // SAFETY: as above.
+    unsafe { disk.transfer_block() }.fill(0xaa);
+    assert_eq!(
+        disk.blk(file_system_contract::block::READ, BLOCK),
+        0,
+        "the data plane's pair was disturbed by a refused caller"
+    );
+    // SAFETY: as above.
+    for (i, b) in unsafe { disk.transfer_block() }.iter().enumerate() {
+        assert_eq!(*b, pattern(i), "byte {i} of block {BLOCK} came back wrong");
+    }
+}
+
 /// **A restarted data plane serves on a fresh queue pair** (milestone 811 (the boot services
 /// leave the kernel)). The data plane is killed and another started on the same request endpoint
 /// while the admin process keeps running, as a supervisor restarts it. The new one asks the admin

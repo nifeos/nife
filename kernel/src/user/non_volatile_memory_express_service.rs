@@ -278,7 +278,8 @@ fn start_admin(image: &'static [u8], found: &Found) -> Result<Admin, Absent> {
 const DATA_PLANE_MAPS: usize = DATA_PLANE_PAGES as usize + 1;
 
 /// **Spawn a data plane** on the run at `dma`, with `request` and `ready` at its first two slots
-/// and the admin process's control endpoint at the third. Its run and BAR0's doorbell page at
+/// and the admin process's control endpoint, badged [`contract::DATA_PLANE_BADGE`], at the third.
+/// Its run and BAR0's doorbell page at
 /// `bar0` are spawn-time mappings listed on its startup page, which it holds no name for.
 fn spawn_data_plane(
     image: &'static [u8],
@@ -314,7 +315,11 @@ fn spawn_data_plane(
         let grant_list = [
             request,
             ready,
-            rendezvous_capability(control, Rights::WRITE),
+            crate::capability_object::rendezvous_capability_badged(
+                control,
+                Rights::WRITE,
+                contract::DATA_PLANE_BADGE,
+            ),
         ];
         const _: () = assert!(data_plane_slots::CONTROL == 2);
         run(
@@ -446,6 +451,18 @@ pub fn restart_data_plane(image: &'static [u8], wiring: &Wiring) -> Option<[u64;
     );
     RUNNING.data_plane.store(thread, Ordering::Relaxed);
     Some(crate::sched::ipc_receive(ready))
+}
+
+/// **Ask the running admin process for a queue pair as a holder of `CONTROL` badged `badge`**, and
+/// return the reply's two words, or `None` if the admin process ended without replying. Call it
+/// only after [`ensure`] has wired a server.
+///
+/// Name: provisional, minted 2026-12-03 (UTC) by maintainer/nvme-queue-pair-badge.
+#[cfg(feature = "system_tests")]
+pub fn ask_for_queue_pair(badge: u64) -> Option<[u64; 2]> {
+    let control = RUNNING.control.load(core::sync::atomic::Ordering::Relaxed);
+    let reply = crate::sched::ipc_call_badged(control, [contract::QUEUE_PAIR, 0], badge);
+    (!crate::sched::take_ipc_aborted()).then_some([reply[0], reply[1]])
 }
 
 /// **Wake a server parked in RECEIVE on `request` so its armed kill is carried out**, with one
