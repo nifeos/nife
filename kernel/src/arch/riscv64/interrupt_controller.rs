@@ -456,7 +456,7 @@ fn choose_identity(
 /// driver. `None` under the PLIC.
 ///
 /// Name: provisional, minted 2026-12-03 (UTC) by milestone/1065-aia-bugs. After x86_64's.
-#[cfg(any(test, feature = "system_tests"))]
+#[cfg(feature = "system_tests")]
 pub fn msi_vector_requester(identity: u8) -> Option<u32> {
     MSI_GRANTS.lock()[usize::from(identity)].map(|grant| grant.requester_id)
 }
@@ -465,7 +465,7 @@ pub fn msi_vector_requester(identity: u8) -> Option<u32> {
 /// checks that the count stays put.
 ///
 /// Name: provisional, minted 2026-12-03 (UTC) by milestone/1065-aia-bugs. After x86_64's.
-#[cfg(any(test, feature = "system_tests"))]
+#[cfg(feature = "system_tests")]
 pub fn msi_vectors_handed_out() -> u32 {
     MSI_GRANTS.lock().iter().flatten().count() as u32
 }
