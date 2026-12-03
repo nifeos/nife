@@ -212,7 +212,7 @@ fn a_retype_mints_no_right_its_budget_lacks() {
         let minted = |slot: u64| {
             current_capability(slot)
                 .expect("nothing at the slot")
-                .rights
+                .rights()
         };
         let frame = call(budget, moho_abi::memory_region::RETYPE, 0, 0, 0)
             .expect("RETYPE refused a GRANT-less budget") as u64;
@@ -286,7 +286,7 @@ fn a_retype_mints_no_right_its_budget_lacks() {
         let frame = call(budget, moho_abi::memory_region::RETYPE, 0, 0, 0)
             .expect("RETYPE refused a budget holding WRITE") as u64;
         assert_eq!(
-            current_capability(frame).expect("no frame").rights,
+            current_capability(frame).expect("no frame").rights(),
             rights,
             "a frame did not carry exactly its budget's rights",
         );

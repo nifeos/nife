@@ -28,7 +28,9 @@
 //!
 //! Name: provisional (milestone 593's lane, 2026-10-20 UTC). calef names crates.
 
-use jh7110_clock_and_reset::DevicePlan;
+use jh7110_clock_and_reset::{
+    ClockId, DeviceProperties, DeviceSpecifier, DeviceSpecifiers, Plan, Step, System,
+};
 
 /// `WDOGLOAD`: the count the timer starts from, and reloads from at each zero.
 ///
@@ -260,6 +262,58 @@ pub const fn rate_agrees(measured: u64, expected: u64) -> bool {
     measured >= expected - slack && measured <= expected + slack
 }
 
+/// The steps [`ClocksAndResets`] holds: the published trees name two clocks and two resets.
+const MAXIMUM_STEPS: usize = 4;
+
+/// **The watchdog node's clocks and resets, as SYS-domain steps**, clocks first.
+///
+/// Name: provisional; considered: `WatchdogPlan`.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[non_exhaustive]
+pub struct ClocksAndResets {
+    steps: [Step<System>; MAXIMUM_STEPS],
+    step_entries: usize,
+    /// Specifiers the node named that are not a SYS-domain clock or reset, so no step.
+    pub skipped: usize,
+    /// True when the node named more SYS-domain steps than are held.
+    pub truncated: bool,
+}
+
+impl ClocksAndResets {
+    /// The steps to walk, clocks before resets.
+    ///
+    /// Name: provisional; considered: `steps`.
+    #[must_use]
+    pub fn plan(&self) -> Plan<'_, System> {
+        Plan::new(&self.steps[..self.step_entries])
+    }
+
+    /// The steps `specifiers` names, or its first error.
+    fn from_specifiers<'a, E>(
+        specifiers: impl Iterator<Item = Result<DeviceSpecifier<'a>, jh7110_clock_and_reset::Error<E>>>,
+    ) -> Result<Self, jh7110_clock_and_reset::Error<E>> {
+        let mut found = ClocksAndResets {
+            steps: [Step::EnableClock(ClockId::new(0)); MAXIMUM_STEPS],
+            step_entries: 0,
+            skipped: 0,
+            truncated: false,
+        };
+        for specifier in specifiers {
+            let DeviceSpecifier::System(step) = specifier? else {
+                found.skipped += 1;
+                continue;
+            };
+            if let Some(slot) = found.steps.get_mut(found.step_entries) {
+                *slot = step;
+                found.step_entries += 1;
+            } else {
+                found.truncated = true;
+            }
+        }
+        Ok(found)
+    }
+}
+
 /// What [`discover`] found.
 ///
 /// Name: provisional, minted 2026-10-20 (UTC) by milestone/593-radon-watchdog.
@@ -272,12 +326,13 @@ pub struct Discovered {
     /// Which binding matched.
     pub compatible: &'static [u8],
     /// The node's own clocks and resets, as SYS-domain steps, clocks first.
-    pub clocks_and_resets: DevicePlan,
+    pub clocks_and_resets: ClocksAndResets,
 }
 
 /// **Find the JH7110 watchdog in `tree`**, the upstream binding first, then the vendor's. `None`
-/// when the tree names neither, or names one with no `reg`: there is no constant to fall back on,
-/// because a watchdog nobody described is not one to arm.
+/// when the tree names neither, or names one with no `reg` or with `clocks` or `resets` that
+/// `jh7110_clock_and_reset` refuses: there is no constant to fall back on, because a watchdog
+/// nobody described is not one to arm.
 ///
 /// # Errors
 ///
@@ -292,15 +347,25 @@ pub fn discover(
         if tree.node_register_regions_compatible(compatible, &mut reg)? == 0 {
             continue;
         }
+        let properties = DeviceProperties {
+            clocks: tree.node_property_compatible(compatible, b"clocks")?,
+            resets: tree.node_property_compatible(compatible, b"resets")?,
+        };
+        let clocks_and_resets = match ClocksAndResets::from_specifiers(DeviceSpecifiers::new(
+            properties,
+            |phandle, name: &[u8]| tree.pointer_handle_property(phandle, name),
+        )) {
+            Ok(found) => found,
+            Err(jh7110_clock_and_reset::Error::Lookup { source, .. }) => return Err(source),
+            // Lists that are not whole specifiers describe no clock or reset this crate could
+            // trust, so the node is passed over like one with no `reg`.
+            Err(_) => continue,
+        };
         return Ok(Some(Discovered {
             base: reg[0].start,
             size: reg[0].size_bytes,
             compatible,
-            clocks_and_resets: DevicePlan::from_specifiers(
-                tree.node_property_compatible(compatible, b"clocks")?,
-                tree.node_property_compatible(compatible, b"resets")?,
-                |phandle, name| tree.pointer_handle_property(phandle, name),
-            )?,
+            clocks_and_resets,
         }));
     }
     Ok(None)

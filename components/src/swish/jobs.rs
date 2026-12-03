@@ -286,7 +286,7 @@ pub(super) fn watch(h: &Held) -> bool {
             }
         }
         if matches!(action, InterruptAction::None) {
-            action = esc.on_tick(); // the grace timeout: escalate a job that ignored the first ^C
+            action = esc.on_poll(); // the grace timeout: escalate a job that ignored the first ^C
         }
         match action {
             InterruptAction::Cooperative => {
@@ -297,7 +297,8 @@ pub(super) fn watch(h: &Held) -> bool {
                 forcible(job_ut);
                 return false;
             }
-            InterruptAction::None => {}
+            // `None`, and (`InterruptAction` is non-exhaustive) an action this shell does not know.
+            _ => {}
         }
         watch_pause();
     }
@@ -476,16 +477,26 @@ fn map_page_frame(slot: u64, va: u64) -> bool {
 /// the foreground, so only a `^Z` typed while it is watched suspends it.
 static SUSPENDS_SEEN: core::sync::atomic::AtomicU64 = core::sync::atomic::AtomicU64::new(0);
 
-/// Ask the terminal how many `^Z` it has seen (`proto::OPERATION_SUSPEND_COUNT`). A terminal that
+/// Ask the terminal how many `^Z` it has seen (`proto::Operation::SUSPEND_COUNT`). A terminal that
 /// does not count them answers `BAD_REQUEST`, read here as a count that never moves.
 fn suspend_count() -> u64 {
-    let n = call(TERM, proto::req(proto::OPERATION_SUSPEND_COUNT, 0), 0).0;
+    let n = call(
+        TERM,
+        proto::request(proto::Operation::SUSPEND_COUNT, 0).expect("a count the operation takes"),
+        0,
+    )
+    .0;
     if n == proto::BAD_REQUEST { 0 } else { n }
 }
 
-/// Ask the terminal how many `^C` it has seen (a non-blocking poll; see `proto::OPERATION_INTRCOUNT`).
+/// Ask the terminal how many `^C` it has seen (a non-blocking poll; see `proto::Operation::INTERRUPT_COUNT`).
 pub(super) fn intr_count() -> u64 {
-    call(TERM, proto::req(proto::OPERATION_INTRCOUNT, 0), 0).0
+    call(
+        TERM,
+        proto::request(proto::Operation::INTERRUPT_COUNT, 0).expect("a count the operation takes"),
+        0,
+    )
+    .0
 }
 
 // ---- background jobs (milestone 48 (job control), phase one) ----
@@ -623,7 +634,7 @@ pub(super) fn background(nav: &mut Nav, cmd: &[u8]) {
         return;
     }
     let spec = match grant_plan::parse(cmd) {
-        CommandLine::Run(spec) if !spec.program.contains(&b'/') => spec,
+        CommandLine::Run(spec) if !spec.program().contains(&b'/') => spec,
         _ => return not_held(),
     };
     let expanded = match expansion(nav, &spec) {

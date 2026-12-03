@@ -155,7 +155,7 @@ pub fn corpse_fault_msg(tid: ThreadId) -> Option<[u64; 5]> {
 /// `tid`'s capability table, lent to `read` in place (test support, milestone 757 (a test kernel
 /// fails a process on its Nth retype), provisional name). `None` for a name that does not resolve.
 ///
-/// Lent rather than copied: a copy is a 2 KiB array in every frame that holds it, which put the
+/// Lent rather than copied: a copy is a 2.6 KiB value in every frame that holds it, which put the
 /// caller over the guard page. A retype sweep reads it before and after each run, since a missed
 /// `capability_delete` shows up only here.
 ///
@@ -285,7 +285,7 @@ pub fn conductor_move(ep: RendezvousId, word: u64) -> ConductorMove {
                         .unwrap()
                         .outgoing_capability
                         .take();
-                    let is_reply = matches!(capability, Some(c) if matches!(c.object, crate::capability_object::Object::Reply(_)));
+                    let is_reply = matches!(capability, Some(c) if matches!(*c.object(), crate::capability_object::Object::Reply(..)));
                     let slot = match capability {
                         Some(c) => {
                             deliver_capability(sched.threads.capabilities(current).unwrap(), c)
@@ -293,11 +293,17 @@ pub fn conductor_move(ep: RendezvousId, word: u64) -> ConductorMove {
                         None => NO_CAPABILITY,
                     };
                     if !is_reply {
-                        // Collected: the sender's rendezvous is complete (the boot-8 gate).
                         let s = sched.threads.get_mut(sender).unwrap();
-                        s.handshake.serve();
-                        trace::record(trace::Event::Served, sender, 4);
-                        wake(sched, sender);
+                        if s.handshake.state == State::Dead {
+                            // A corpse waits on nothing now and is never woken, as in
+                            // `inter_process_communication_receive_capability`.
+                            s.handshake.wait_on = None;
+                        } else {
+                            // Collected: the sender's rendezvous is complete (the boot-8 gate).
+                            s.handshake.serve();
+                            trace::record(trace::Event::Served, sender, 4);
+                            wake(sched, sender);
+                        }
                     }
                     let tag = if is_reply { reply_tag(slot) } else { 0 };
                     ConductorMove::Took([msg[0], slot, msg[1], msg[3], tag])
@@ -365,7 +371,7 @@ pub fn conductor_take_plain(ep: RendezvousId) -> Option<PlainTake> {
             // minted) or a corpse is not woken as a completed send.
             let leave_blocked = matches!(
                 s.outgoing_capability,
-                Some(c) if matches!(c.object, crate::capability_object::Object::Reply(_))
+                Some(c) if matches!(c.object(), crate::capability_object::Object::Reply(..))
             ) || s.handshake.state == State::Dead;
             if leave_blocked {
                 collected_without_serving(sched, sender);
@@ -736,7 +742,7 @@ pub struct ThreadDeathDisposition {
 ///
 /// `Finished` with no `fault_ep` took the unsupervised path; `Dead` waiting as `Sender` parked and
 /// was taken off again; `Dead` with no wait handed its message to a waiting receiver
-/// ([`deliver_death`]); `Ready`, `Running` or `Blocked` never departed.
+/// ([`deliver_death`]), or its rendezvous went with the message unread; `Ready`, `Running` or `Blocked` never departed.
 #[cfg(feature = "system_tests")]
 pub fn thread_death_disposition(tid: ThreadId) -> Option<ThreadDeathDisposition> {
     let mut guard = IPC_TABLES.lock();

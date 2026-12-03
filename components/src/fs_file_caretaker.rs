@@ -7,7 +7,7 @@
 //! process and nothing that names the FS server, so the boundary is an address space, not a branch.
 //! `start_granted` in `kernel/src/user/fs_service/file_grant.rs` wires its slots, maps the name on
 //! a read-only grant page at [`GRANT_VA`] and passes the direction in the `START` words
-//! ([`file_system_contract::grant`]). Why it is a
+//! ([`file_system_contract::start_conventions::grant`]). Why it is a
 //! process and not a check in the FS server is in nifeos/record:notes/grant-expression/per-file-grants.md.
 
 //! Name: ratified 2026-08-01 (calef, milestone 61), replacing `fwarden`. Refused `fwarden` and the
@@ -29,7 +29,8 @@
 #![allow(missing_docs)]
 #![no_main]
 
-use file_system_contract::{error, file_system, grant, operation};
+use file_system_contract::start_conventions::grant;
+use file_system_contract::{error, file_system};
 use user_mode_runtime::mapped_window::MappedWindow;
 use user_mode_runtime::{Reply, call, receive_request, send};
 
@@ -44,7 +45,7 @@ const REPORT: u64 = 2;
 
 /// `EBADF`: a handle this capability never minted, or a verb this contract does not carry. One
 /// number and one refusal site, so a forged handle and a forged opcode are refused alike.
-const EBADF: i32 = file_system_contract::verb::file_grant::EBADF;
+const EBADF: i32 = file_system_contract::start_conventions::file_grant::EBADF;
 
 /// The one page, shared with the FS server above and the client below. One frame for three parties
 /// is sound because every request on both hops is a blocking `CALL`: the client is parked inside its
@@ -99,12 +100,12 @@ fn reply(to: Reply, r0: i64) {
 /// `handle` is the FS server's handle for the granted file, which the client never learns: it sends
 /// [`grant::HANDLE`] and this substitutes, so a client guessing handle numbers guesses in a space
 /// with one inhabitant. `name` is the granted name and `writable` the grant's direction. Each verb's
-/// answer is its row in [`file_system_contract::verb::file_grant::POLICY`], and a verb with no row
+/// answer is its row in [`file_system_contract::start_conventions::file_grant::of`], and a verb with no row
 /// fails to compile. A mutating verb ([`file_system_contract::verb::Verb::mutates`]) under a
 /// read-only grant is [`grant::EROFS`] by one rule, and `CREATE` is [`grant::ENOTDIR`] because a
 /// file capability is not a directory. See nifeos/record:notes/grant-expression/per-file-grants.md.
 fn serve(handle: u64, name: &[u8], writable: bool) -> ! {
-    use file_system_contract::verb::file_grant::Policy;
+    use file_system_contract::start_conventions::file_grant::Policy;
     use file_system_contract::verb::{self};
 
     loop {
@@ -118,11 +119,14 @@ fn serve(handle: u64, name: &[u8], writable: bool) -> ! {
         };
         let len = file_system::request_length_bytes(w0).min(PAGE);
         let asked = file_system::request_handle(w0);
-        let code = operation(w0);
+        let code = file_system::operation(w0);
 
         // One refusal site: an opcode this contract does not carry gets `EBADF`, as a forged
         // handle does.
-        let (Some(v), Some(policy)) = (verb::of(code), verb::file_grant::of(code)) else {
+        let (Some(v), Some(policy)) = (
+            verb::of(code),
+            file_system_contract::start_conventions::file_grant::of(code),
+        ) else {
             reply(reply_slot, error::word(EBADF));
             continue;
         };
@@ -131,7 +135,7 @@ fn serve(handle: u64, name: &[u8], writable: bool) -> ! {
             // Any name but the granted one is ENOENT: in this scope there is no such name. The
             // buffer is `grant::MAXIMUM_NAME_BYTES` bytes, the granted name's own bound, and a
             // length mismatch is refused before any copy.
-            Policy::Local if code == file_system::OPEN => {
+            Policy::Local if code == file_system::Operation::OPEN => {
                 let mut asked_name = [0u8; grant::MAXIMUM_NAME_BYTES];
                 if len == name.len() {
                     get(&mut asked_name[..len]);
@@ -154,11 +158,17 @@ fn serve(handle: u64, name: &[u8], writable: bool) -> ! {
             Policy::Forward if v.mutates() && !writable => error::word(grant::EROFS),
             Policy::Forward => {
                 let n = if v.carries_len() { len as u64 } else { 0 };
-                let second = if v.carries_w1 { w1 } else { 0 };
-                forward(file_system::request(code, handle, n), second)
+                let second = if v.carries_second_word() { w1 } else { 0 };
+                forward(
+                    file_system::request(code, handle, n).expect("a request the contract packs"),
+                    second,
+                )
             }
             // Not offered: the row's errno says which "no", ENOTDIR for every directory verb.
             Policy::Refused(errno) => error::word(errno),
+            // A policy a later contract adds and this caretaker does not know: refused as an
+            // opcode the contract does not carry is.
+            _ => error::word(EBADF),
         };
         reply(reply_slot, r);
     }
@@ -188,12 +198,17 @@ fn start(name_lo: u64, name_hi: u64, spec: u64) -> ! {
     // Open the granted name once. If it is not there, die rather than serve a hole, so the
     // failure lands at the grant rather than at the first read.
     put(name);
-    let (r0, _) = call(FS, file_system::request(file_system::OPEN, 0, n as u64), 0);
+    let (r0, _) = call(
+        FS,
+        file_system::request(file_system::Operation::OPEN, 0, n as u64)
+            .expect("a request the contract packs"),
+        0,
+    );
     if error::code(r0 as i64).is_some() {
         panic!();
     }
 
-    send(REPORT, file_system_contract::READY, 0, 0);
+    send(REPORT, file_system_contract::start_conventions::READY, 0, 0);
     serve(r0, name, grant::is_writable(spec));
 }
 

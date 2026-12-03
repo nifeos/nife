@@ -43,7 +43,7 @@ pub(super) fn boot_usb_keyboard() -> Option<usb_keyboard_service::Wiring> {
 }
 
 /// **The clock page the interactive boot hands the progenitor** (milestone 51 (wall-clock time)),
-/// zeroed, which reads as `clock_contract::state::UNKNOWN` until the clock service publishes to it.
+/// zeroed, which reads as `moho_abi::clock::State::UNKNOWN` until the clock service publishes to it.
 ///
 /// Always granted, so the progenitor's slot numbering never depends on the machine. The kernel no
 /// longer starts the service (milestone 811 (the boot services leave the kernel), step 4): the
@@ -263,6 +263,7 @@ fn boot_virtual_io_mmio_device(
         d.intid,
         crate::sched::create_rendezvous(),
         "boot virtio device",
+        None,
     ) {
         crate::virtual_io::unregister(vid);
         crate::memory::free(page_frames::PageFrame::from_physical_address(dma));

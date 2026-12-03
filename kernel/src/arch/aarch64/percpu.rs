@@ -41,7 +41,7 @@ pub fn current_el() -> u64 {
 
 /// Point `TPIDR_EL1` at this core's per-CPU block.
 ///
-/// `TPIDR_EL1` is reserved for software, and holds the per-core pointer as it does in Linux. The
+/// `TPIDR_EL1` is reserved for software, and holds the per-core pointer as it does in OpenBSD (`curcpu`). The
 /// portable side is `kernel/src/cpu.rs`.
 pub(crate) fn set_percpu(ptr: usize) {
     // SAFETY: `ptr` is this core's `PerCpu`, which is what `TPIDR_EL1` must name.

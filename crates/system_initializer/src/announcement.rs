@@ -8,7 +8,7 @@
 use super::*;
 
 /// **Say one sentence at the terminal**, through the line discipline, the way the shell does: stage
-/// the bytes in the shell's output page (mapped here at [`PROGENITOR_SHELL_OUTPUT_VIRTUAL_ADDRESS`]) and `CALL` `OPERATION_WRITE`.
+/// the bytes in the shell's output page (mapped here at [`PROGENITOR_SHELL_OUTPUT_VIRTUAL_ADDRESS`]) and `CALL` `Operation::WRITE`.
 ///
 /// The only thing this process ever prints, and it is called before the shell is started so nothing
 /// else is writing that page. It exists for the negative control: a claim about what the progenitor can no
@@ -22,7 +22,7 @@ pub(super) fn announce(term_ep: u64, text: &[u8]) {
     }
     call(
         term_ep,
-        proto::req(proto::OPERATION_WRITE, text.len() as u64),
+        proto::request(proto::Operation::WRITE, text.len()).expect("a count the operation takes"),
         0,
     );
 }

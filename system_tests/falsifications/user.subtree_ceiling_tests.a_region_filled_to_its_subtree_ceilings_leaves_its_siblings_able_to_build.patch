@@ -1,6 +1,8 @@
 Falsifies `system_tests::user::subtree_ceiling_tests::a_region_filled_to_its_subtree_ceilings_leaves_its_siblings_able_to_build`.
 
-Architecture: aarch64, riscv64, x86_64 (the hunk is portable crate code).
+Architecture: aarch64, riscv64, x86_64
+
+Every leg: the hunk is portable crate code.
 
 The defect: `RegionTable::charge` loses its decide walk's ceiling comparison, so a creation is
 counted but never refused at a ceiling, which is the kernel as it was before subtree ceilings.

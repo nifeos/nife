@@ -44,9 +44,9 @@ pub(crate) fn encode_listing(listing: &[memo::Child], cursor: u32, out: &mut [u8
     let mut used = 0;
     for child in listing.iter().skip(cursor as usize) {
         match file_system_contract::directory_entry::encode(
-            &mut out[used..],
             child.name.as_bytes(),
             child.kind == NodeKind::Directory,
+            &mut out[used..],
         ) {
             Some(n) => used += n,
             // A record is never split: stop before one that will not fit and let the caller's next

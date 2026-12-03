@@ -1,0 +1,281 @@
+//! [`super`]'s tests.
+
+use super::*;
+
+/// **The third clip path**: `adopt` refuses a BAR that ends past the direct map, so the
+/// caller moves it into the kernel's window. Both cases return at the bound's check, before
+/// anything maps or reads configuration space; the test log shows the two refusal lines.
+#[cfg(target_arch = "x86_64")]
+#[test_case]
+fn a_bar_past_the_direct_map_is_refused() {
+    let nowhere = BusDeviceFunction::new(0xff, 0x1f, 7).expect("the last function");
+    let past = PlacedBar {
+        base_physical_address: mmu::DIRECT_MAP_BYTES,
+        size_bytes: 0x1000,
+    };
+    assert!(
+        !adopt(nowhere, 0, &past),
+        "a BAR wholly past the map was adopted"
+    );
+    let straddling = PlacedBar {
+        base_physical_address: mmu::DIRECT_MAP_BYTES - 0x1000,
+        size_bytes: 0x2000,
+    };
+    assert!(
+        !adopt(nowhere, 0, &straddling),
+        "a BAR across the map's end was adopted"
+    );
+}
+
+/// **A spent MSI band refuses the function** rather than binding it to the INTx swizzle, which
+/// names the PIT's line on x86_64 and a shared source under the AIA. Hands
+/// [`bind_function_interrupt`] the `None` that `alloc_msi_vector` answers once the band is
+/// spent, for a real function that declares an INTx pin (the swizzle would answer `Some` for
+/// it), and expects no route.
+///
+/// Falsification: attested 2026-12-03. With riscv64's `NIFE_AIA=1` and
+/// `bind_function_interrupt` falling through to the swizzle, it fails with INTx source 34.
+#[cfg(any(target_arch = "x86_64", target_arch = "riscv64"))]
+#[test_case]
+fn a_function_left_without_an_msi_vector_is_not_brought_up() {
+    #[cfg(target_arch = "riscv64")]
+    if is_intx_routed() {
+        crate::testing::skip!("a PLIC machine: INTx is the route");
+    }
+    assert!(is_host_bridge_present(), "no ECAM window on this machine");
+    let with_a_pin = walk(&mut Ecam, 0, ecam_buses())
+        .map(|function| function.bus_device_function())
+        .find(|&function| {
+            matches!(
+                pci_configuration_space::interrupt_pin(function, &mut Ecam),
+                Ok(Some(_))
+            )
+        });
+    // q35's and `virt`'s virtio functions declare INTA, so a machine with none cannot tell the
+    // old swizzle from a refusal; that is a failure, not a skip.
+    let bus_device_function = with_a_pin.expect("no function on this machine declares an INTx pin");
+    assert_eq!(
+        bind_function_interrupt(bus_device_function, &[const { None }; 6], false, None),
+        None,
+        "a function with no MSI vector was bound to an interrupt this kernel cannot route"
+    );
+    assert_eq!(
+        bind_function_interrupt(bus_device_function, &[const { None }; 6], true, None),
+        None,
+        "a function with no MSI vector was bound to an interrupt this kernel cannot route"
+    );
+}
+
+/// The discovered PCIe windows are the machine's own, and on QEMU `virt` they equal the old
+/// `PCI_ECAM_BASE` and `PCI_BAR_BASE` constants. A fresh parse of the live DTB must agree with
+/// what `memory::initialize` recorded. The JH7110's answer (no generic-ECAM node, no window) is
+/// witnessed on the host (`crates/machine_discovery/tests/pci_host_bridge_windows.rs`). Not on `x86_64`, which has no
+/// device tree; see [`acpi_mcfg_wires_a_real_ecam_window_that_finds_the_host_bridge`].
+#[cfg(not(target_arch = "x86_64"))]
+#[test_case]
+fn the_discovered_pci_windows_are_the_machines_own_and_match_the_old_constants() {
+    let Some((ecam, mem32)) = crate::memory::pci_regions() else {
+        // The JH7110 has no generic-ECAM node at all (comment above).
+        crate::testing::skip!(
+            "no pci-host-ecam-generic bridge in the device tree (expected on the JH7110)"
+        );
+    };
+
+    let dt = crate::device_tree().expect("device tree is unreadable");
+    let mut regs = [device_tree_blob::Region::new(0, 0); 1];
+    let n = dt
+        .node_register_regions_compatible(b"pci-host-ecam-generic", &mut regs)
+        .expect("the bridge's reg parses");
+    assert_eq!(n, 1, "one host bridge, one register window");
+    assert_eq!(
+        (regs[0].start, regs[0].size_bytes),
+        ecam,
+        "the recorded ECAM window is not the tree's"
+    );
+    let ranges = dt
+        .node_property_compatible(b"pci-host-ecam-generic", b"ranges")
+        .expect("the bridge's ranges parses")
+        .expect("the bridge states its ranges");
+    assert_eq!(
+        machine_discovery::pci_host_bridge::memory_window_32_bit(ranges),
+        Some(mem32),
+        "the recorded BAR window is not the tree's"
+    );
+
+    #[cfg(target_arch = "riscv64")]
+    {
+        assert_eq!(ecam, (0x3000_0000, 0x1000_0000), "was PCI_ECAM_BASE");
+        assert_eq!(mem32, (0x4000_0000, 0x4000_0000), "was PCI_BAR_BASE");
+    }
+    #[cfg(target_arch = "aarch64")]
+    {
+        assert_eq!(ecam, (0x40_1000_0000, 0x1000_0000), "was PCI_ECAM_BASE");
+        assert_eq!(mem32, (0x1000_0000, 0x2eff_0000), "was PCI_BAR_BASE");
+    }
+}
+
+/// A function with an I/O BAR of 32 ports at `0xc000`, and 4 KiB of memory at `0x4000_0000` behind
+/// it. Its command register decodes both spaces. Each BAR write is taken only while I/O
+/// decoding is off, so with it on the I/O BAR would be sized wrongly and the memory BAR refused.
+struct PortsThenMemory {
+    command: u32,
+    bars: [u32; 2],
+}
+
+impl ConfigurationAccess for PortsThenMemory {
+    fn read(&mut self, _: BusDeviceFunction, offset: u32) -> u32 {
+        match offset {
+            // STATUS, the upper half, with error bits a write of one would clear.
+            pci_configuration_space::COMMAND_REGISTER => 0xf910_0000 | self.command,
+            pci_configuration_space::BAR0_REGISTER => self.bars[0] & 0xffff_ffe0 | 1,
+            0x14 => self.bars[1] & 0xffff_f000,
+            _ => 0,
+        }
+    }
+
+    fn write(&mut self, _: BusDeviceFunction, offset: u32, value: u32) {
+        let quiet = self.command & COMMAND_IO_SPACE_ENABLE == 0;
+        match offset {
+            pci_configuration_space::COMMAND_REGISTER => {
+                assert_eq!(value >> 16, 0, "a STATUS error bit was cleared");
+                self.command = value;
+            }
+            pci_configuration_space::BAR0_REGISTER if quiet => self.bars[0] = value,
+            0x14 if quiet => self.bars[1] = value,
+            _ => {}
+        }
+    }
+}
+
+/// An I/O BAR is sized with I/O decoding off and left out, and the memory BAR behind it keeps
+/// its slot. The command register ends as it began.
+#[test_case]
+fn an_io_bar_is_not_placed_as_memory() {
+    let mut access = PortsThenMemory {
+        command: 0x0007,
+        bars: [0xc000, 0x4000_0000],
+    };
+    let function = BusDeviceFunction::new(0, 1, 0).expect("device 1 is in range");
+    let mut refusals = 0;
+    let bars = memory_bars(function, &mut access, &mut |_, _| refusals += 1);
+    assert_eq!(refusals, 0);
+    assert!(bars[0].is_none(), "the I/O BAR was taken as memory");
+    let memory = bars[1].expect("the memory BAR was sized");
+    assert_eq!(
+        (memory.base_physical_address(), memory.size_bytes()),
+        (0x4000_0000, 0x1000)
+    );
+    assert!(bars[2..].iter().all(Option::is_none));
+    assert_eq!(access.command, 0x0007);
+    assert_eq!(access.bars, [0xc001, 0x4000_0000]);
+}
+
+/// The window ACPI's MCFG named decodes real PCI configuration space once
+/// `arch::x86_64::machine::enable_pcie_ecam` has run. The host bridge (0:0.0) is on every
+/// x86_64 machine whatever `-device` flags are passed, and before `enable_pcie_ecam` its
+/// address faults (QEMU's monitor, 2026-08-24) rather than reading all-ones, so a wrong address
+/// or a skipped enable reads as "nothing found", not a false pass.
+#[cfg(target_arch = "x86_64")]
+#[test_case]
+fn acpi_mcfg_wires_a_real_ecam_window_that_finds_the_host_bridge() {
+    assert!(
+        is_host_bridge_present(),
+        "ACPI's MCFG did not leave a usable window in memory::pci_regions()"
+    );
+
+    let mut found_host_bridge = false;
+    let mut count = 0usize;
+    for function in walk(&mut Ecam, 0, ecam_buses()) {
+        let bus_device_function = function.bus_device_function();
+        let (vendor, device) = (function.vendor_id(), function.device_id());
+        count += 1;
+        if (
+            bus_device_function.bus(),
+            bus_device_function.device(),
+            bus_device_function.function(),
+        ) == (0, 0, 0)
+        {
+            // The ids are a diagnostic, not a pass condition: a real machine's bridge
+            // answers an id other than q35's.
+            assert_ne!(
+                vendor, 0xffff,
+                "bus 0 device 0 function 0 read back all-ones, which is what an absent \
+                 device looks like; the ECAM window is not decoding"
+            );
+            assert_ne!(
+                vendor, 0x0000,
+                "bus 0 device 0 function 0 read back zero, which is neither a device nor \
+                 the absent pattern; the window is reading memory rather than config space"
+            );
+            crate::println!("    host bridge: vendor {vendor:#06x}, device {device:#06x}");
+            found_host_bridge = true;
+        }
+    }
+    assert!(
+        found_host_bridge,
+        "bus 0 device 0 function 0 (the host bridge) was not found; ECAM reads are not \
+         reaching real config space"
+    );
+    assert!(
+        count >= 1,
+        "enumeration walked the bus and found nothing at all"
+    );
+}
+
+/// A controller behind a PCIe root port is found on the bus behind it.
+///
+/// Asserts the whole chain, since "an NVMe was found" passes on a flat machine too: the survey
+/// recorded more than one bus, a bridge states a subtree, and the controller is on a bus a
+/// bridge named. It does not bring the controller up: under PVH nothing programs the bridge's
+/// memory window (nifeos/record:notes/pcie.md, "More than one bus", `BUGS`).
+#[cfg(target_arch = "x86_64")]
+#[test_case]
+fn a_controller_behind_a_bridge_is_found_on_the_bus_behind_it() {
+    assert!(is_host_bridge_present(), "no ECAM window on this machine");
+
+    // Every bridge's secondary bus, not just the first: the AMD-Vi leg also carries an empty
+    // `pci-bridge` for its alias tests.
+    let (mut secondaries, mut bridges) = ([0u8; 8], 0usize);
+    let mut controller_on = None;
+    for f in walk(&mut Ecam, 0, ecam_buses()) {
+        if let Some(behind) = f.bridge()
+            && behind.secondary() != 0
+            && bridges < secondaries.len()
+        {
+            secondaries[bridges] = behind.secondary();
+            bridges += 1;
+        }
+        if f.class() == CLASS_NON_VOLATILE_MEMORY_EXPRESS && controller_on.is_none() {
+            controller_on = Some(f.bus_device_function().bus());
+        }
+    }
+    let secondaries = &secondaries[..bridges];
+
+    if secondaries.is_empty() {
+        // The flat `q35` every other leg boots; the skip names the knob.
+        crate::testing::skip!(
+            "no configured PCI bridge on this machine: q35 is a flat root complex unless \
+             NIFE_PCIE_ROOT_PORT=1 puts the NVMe controller behind a root port, which \
+             `cargo xtask test --arch x86_64` does on its own leg"
+        );
+    }
+    if controller_on == Some(0) {
+        crate::testing::skip!(
+            "the NVMe controller is on bus 0 and no bridge leads to it: the bridges here (the \
+             AMD-Vi leg's empty alias bridge) have nothing behind them"
+        );
+    }
+
+    assert!(
+        ecam_buses() >= 2,
+        "a bridge states a subtree at bus {} but the survey mapped {} bus(es)",
+        secondaries[0],
+        ecam_buses(),
+    );
+    assert!(
+        controller_on.is_some_and(|bus| secondaries.contains(&bus)),
+        "the NVMe controller ({controller_on:?}) was not on a bus a bridge named \
+         ({secondaries:?}); before milestone 320 this read as None, because the walk never \
+         left bus 0"
+    );
+}

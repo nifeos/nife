@@ -255,11 +255,11 @@ fn arm_checks_both_capabilities_and_a_past_deadline_signals_at_once() {
     )
     .expect("RETYPE_OBJECT(TIMER)") as u64;
     let capability = sched::current_capability(full).expect("the minted slot");
-    let Object::Timer(t) = capability.object else {
-        panic!("RETYPE_OBJECT(TIMER) minted {:?}", capability.object);
+    let Object::Timer(t) = *capability.object() else {
+        panic!("RETYPE_OBJECT(TIMER) minted {:?}", *capability.object());
     };
     assert_eq!(
-        capability.rights,
+        capability.rights(),
         crate::capability_object::INTERFACE_RIGHTS
     );
     let n_slot = invoke(
@@ -270,7 +270,7 @@ fn arm_checks_both_capabilities_and_a_past_deadline_signals_at_once() {
         0,
     )
     .expect("RETYPE_OBJECT(NOTIFICATION)") as u64;
-    let Object::Notification(n) = sched::current_capability(n_slot).expect("slot").object else {
+    let Object::Notification(n) = *sched::current_capability(n_slot).expect("slot").object() else {
         panic!("not a notification");
     };
     let n_read = sched::grant(crate::capability_object::notification_capability(

@@ -14,7 +14,7 @@
 //! - CI does not run it: the whole suite skips it, and it runs only when named
 //!   (`script/test --test scratch_window`).
 //! - It is slow in the suite (104 s on aarch64, past `x86_64`'s leg timeout): milestone 658 (a
-//!   region reap scans every mapping on the machine per page).
+//!   region reap scans every mapping on the machine).
 //! - The test keeps 32 frames, unexplained.
 //! - It proves the loader, not the progenitor.
 //!

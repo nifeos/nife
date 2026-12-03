@@ -6,7 +6,7 @@
 use super::*;
 
 /// Play an application printing to a display terminal on `ep`: put `text` in its output page `out`
-/// and `OPERATION_WRITE` it, for either of the terminal's wirings.
+/// and `Operation::WRITE` it, for either of the terminal's wirings.
 ///
 /// Returns when the reply arrives, which the contract says means the bytes are on the console's
 /// side, so a test needs no polling between writes.
@@ -27,7 +27,8 @@ pub(super) fn term_print(out: u64, ep: crate::sched::RendezvousId, text: &[u8]) 
     // already order it; this fence is kept for a terminal that polls instead of blocking. See
     // nifeos/record:notes/memory-ordering.md.
     core::sync::atomic::fence(core::sync::atomic::Ordering::SeqCst);
-    let w0 = terminal_contract::req(terminal_contract::OPERATION_WRITE, text.len() as u64);
+    let w0 = terminal_contract::request(terminal_contract::Operation::WRITE, text.len())
+        .expect("a count the operation takes");
     let r = crate::sched::ipc_call(ep, [w0, 0]);
     assert_eq!(
         r[0],

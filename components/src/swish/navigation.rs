@@ -122,10 +122,7 @@ impl Nav {
         Nav {
             dir: Some(slot),
             rights,
-            holds: grant_plan::ShellHoldings {
-                directory: true,
-                ..grant_plan::ShellHoldings::default()
-            },
+            holds: grant_plan::ShellHoldings::with_directory(),
             handles: [0; grant_navigation::MAXIMUM_DEPTH],
             batching: Batching::default(),
             second: None,
@@ -136,16 +133,16 @@ impl Nav {
     /// Which tree this shell stands in: the second when its path runs through the mount point,
     /// the first otherwise ([`grant_plan::ShellHoldings::serving_tree`]).
     fn side(&self) -> grant_navigation::GrantSide {
-        self.holds.serving_tree(&self.holds.working_directory).0
+        self.holds.serving_tree(&self.holds.working_directory()).0
     }
 
     /// The tree `side` names. The second tree of a shell that holds one is the first, which no
-    /// caller reaches: `side` only comes back [`grant_navigation::GrantSide::Second`] out of a two-grant [`ShellHoldings`].
+    /// caller reaches: `side` only comes back [`grant_navigation::GrantSide::Mounted`] out of a two-grant [`ShellHoldings`].
     ///
     /// [`ShellHoldings`]: grant_plan::ShellHoldings
     pub(super) fn tree(&self, side: grant_navigation::GrantSide) -> Tree {
         match (side, self.second) {
-            (grant_navigation::GrantSide::Second, Some(t)) => t,
+            (grant_navigation::GrantSide::Mounted, Some(t)) => t,
             _ => Tree {
                 slot: self.dir.unwrap_or(DIR),
                 rights: self.rights,
@@ -161,7 +158,7 @@ impl Nav {
     /// The first tree, which is where this system keeps its own files (the manual, the activation
     /// table, a package to install) whichever tree the shell stands in.
     pub(super) fn first(&self) -> Tree {
-        self.tree(grant_navigation::GrantSide::First)
+        self.tree(grant_navigation::GrantSide::Own)
     }
 
     /// The handle for the level we are standing on. [`Nav::handles`] holds the levels of the
@@ -170,7 +167,7 @@ impl Nav {
     pub(super) fn here(&self) -> u64 {
         self.at(self
             .holds
-            .serving_tree(&self.holds.working_directory)
+            .serving_tree(&self.holds.working_directory())
             .1
             .depth())
     }
@@ -188,7 +185,7 @@ impl Nav {
     pub(super) fn name_call_in(
         &self,
         t: Tree,
-        verb: u64,
+        verb: file_system::Operation,
         handle: u64,
         name: &[u8],
         w1: u64,
@@ -196,7 +193,8 @@ impl Nav {
         put_page(name);
         call(
             t.slot,
-            file_system::request(verb, handle, name.len() as u64),
+            file_system::request(verb, handle, name.len() as u64)
+                .expect("a request the contract packs"),
             w1,
         )
         .0 as i64
@@ -213,7 +211,8 @@ impl Nav {
     pub(super) fn close_in(&self, t: Tree, handle: u64) {
         call(
             t.slot,
-            file_system::request(file_system::CLOSE, handle, 0),
+            file_system::request(file_system::Operation::CLOSE, handle, 0)
+                .expect("a request the contract packs"),
             0,
         );
     }
@@ -247,7 +246,7 @@ impl Nav {
         // One level at a time from that tree's own root. One step per call rather than a staged
         // array of steps, which is the frame this shell's few pages of stack cannot spare.
         for level in 0..pos.depth() {
-            self.descend(&mut w, pos.component(level))?;
+            self.descend(&mut w, pos.component(level).unwrap_or_default())?;
         }
         Ok(w)
     }
@@ -255,7 +254,13 @@ impl Nav {
     /// **One level further down a walk**: one `OPENDIR` on the walk's own tree. A level that
     /// cannot be opened closes everything the walk opened before it.
     fn descend(&self, w: &mut Walk, name: &[u8]) -> Result<(), Say> {
-        let r = self.name_call_in(w.tree, file_system::OPENDIR, w.handle, name, w.tree.rights);
+        let r = self.name_call_in(
+            w.tree,
+            file_system::Operation::OPENDIR,
+            w.handle,
+            name,
+            w.tree.rights,
+        );
         if r < 0 {
             self.unwind(w);
             return Err(Say::Failed(-r as i32));
@@ -283,7 +288,7 @@ impl Nav {
         &self,
         token: &'a [u8],
     ) -> Result<(grant_navigation::Path<'a>, DirectoryPath), Say> {
-        let p = grant_navigation::path(token).map_err(Say::Refused)?;
+        let p = grant_navigation::Path::parse(token).map_err(Say::Refused)?;
         let target = self.holds.resolve_path(&p).map_err(Say::Refused)?;
         Ok((p, target))
     }
@@ -299,7 +304,7 @@ impl Nav {
         &self,
         token: &'a [u8],
     ) -> Result<grant_navigation::Path<'a>, Say> {
-        let p = grant_navigation::path(token).map_err(Say::Refused)?;
+        let p = grant_navigation::Path::parse(token).map_err(Say::Refused)?;
         match p.split_last_component() {
             Some((lead, _)) => self.holds.resolve_steps(p.is_from_root(), lead),
             None => self.holds.resolve_path(&p),
@@ -335,14 +340,14 @@ impl Nav {
         // and the handles the walk opened become the new stack.
         let depth = self
             .holds
-            .serving_tree(&self.holds.working_directory)
+            .serving_tree(&self.holds.working_directory())
             .1
             .depth();
         for level in 0..depth {
             self.close(self.handles[level]);
         }
         self.handles[..w.n].copy_from_slice(&w.tmp[..w.n]);
-        self.holds.working_directory = target;
+        self.holds.set_working_directory(target);
         Say::Nothing
     }
 
@@ -363,25 +368,25 @@ impl Nav {
         }
         let mut steps = [Step::Up; grant_navigation::MAXIMUM_DEPTH];
         for (level, step) in steps.iter_mut().enumerate().take(target.depth()) {
-            *step = Step::Down(target.component(level));
+            *step = Step::Down(target.component(level).unwrap_or_default());
         }
-        let binds = core::mem::take(&mut self.holds.binds);
+        let binds = core::mem::take(self.holds.binds_mut());
         let walked = self.walk_steps(true, &steps[..target.depth()]);
-        self.holds.binds = binds;
+        *self.holds.binds_mut() = binds;
         let w = match walked {
             Ok(w) => w,
             Err(s) => return s,
         };
         let depth = self
             .holds
-            .serving_tree(&self.holds.working_directory)
+            .serving_tree(&self.holds.working_directory())
             .1
             .depth();
         for level in 0..depth {
             self.close(self.handles[level]);
         }
         self.handles[..w.n].copy_from_slice(&w.tmp[..w.n]);
-        self.holds.working_directory = target;
+        self.holds.set_working_directory(target);
         Say::Nothing
     }
 
@@ -389,13 +394,13 @@ impl Nav {
     fn go_home(&mut self) -> Say {
         let depth = self
             .holds
-            .serving_tree(&self.holds.working_directory)
+            .serving_tree(&self.holds.working_directory())
             .1
             .depth();
         for level in 0..depth {
             self.close(self.handles[level]);
         }
-        self.holds.working_directory = DirectoryPath::root();
+        self.holds.set_working_directory(DirectoryPath::root());
         Say::Nothing
     }
 
@@ -411,7 +416,12 @@ impl Nav {
             return Say::NoDirectory;
         }
         let (listed, tree, handle, walked) = if token.is_empty() {
-            (self.holds.working_directory, self.cur(), self.here(), None)
+            (
+                self.holds.working_directory(),
+                self.cur(),
+                self.here(),
+                None,
+            )
         } else {
             let (p, target) = match self.plan_path(token) {
                 Ok(v) => v,
@@ -426,10 +436,10 @@ impl Nav {
         // **A mount point is listed in its parent**, as a Unix mount point is, whether or not the
         // first tree has a directory of that name: the second tree is what the name reaches, and a
         // listing that hid it would be a namespace the user could `cd` into but never see.
-        let mount = self.holds.mounted.map(|sd| sd.mount_point());
+        let mount = self.holds.mounted().map(|sd| sd.mount_point());
         let mount_here = mount.filter(|m| {
             let mut parent = *m;
-            parent.ascend() && parent == listed
+            parent.ascend().is_ok() && parent == listed
         });
         let mut seen = false;
         let said = self.each_entry(tree, handle, &mut |name, is_dir| {
@@ -456,7 +466,7 @@ impl Nav {
     /// there, and a shell that silently moved you would be doing two things under one word.
     pub(super) fn mkdir(&mut self, token: &[u8]) -> Say {
         self.act(token, |nav, t, handle, name| {
-            let r = nav.name_call_in(t, file_system::MKDIR, handle, name, t.rights);
+            let r = nav.name_call_in(t, file_system::Operation::MKDIR, handle, name, t.rights);
             if r < 0 {
                 Say::Failed(-r as i32)
             } else {
@@ -488,10 +498,10 @@ impl Nav {
     }
 
     /// **`touch`**: create an empty file if the name is not there (a no-op if it already is), then
-    /// bump its modification time. Bare `touch` sets it to now (`file_system::SET_MODIFICATION_TIME`, needs only the
-    /// `WRITE` this shell already holds); `-t` asserts a caller-chosen instant (`file_system::SET_MODIFICATION_TIME_AT_UNIX_SECONDS`,
+    /// bump its modification time. Bare `touch` sets it to now (`file_system::Operation::SET_MODIFICATION_TIME`, needs only the
+    /// `WRITE` this shell already holds); `-t` asserts a caller-chosen instant (`file_system::Operation::SET_MODIFICATION_TIME_AT_UNIX_SECONDS`,
     /// needs `WRITE` **and** `SET_MODIFICATION_TIME_AT`, DECISIONS §112 (`touch`'s two behaviors need two rights)). The create half is `mkdir`'s shape, one
-    /// right narrower: `file_system::CREATE` mints a name and this builtin gives the handle straight back,
+    /// right narrower: `file_system::Operation::CREATE` mints a name and this builtin gives the handle straight back,
     /// because touching a file is not opening it.
     ///
     /// **Milestone 47 built the create half first and the mtime half here**, in that order, because
@@ -511,7 +521,7 @@ impl Nav {
         };
 
         self.act(args.name, |nav, t, handle, name| {
-            let r = nav.name_call_in(t, file_system::CREATE, handle, name, 0);
+            let r = nav.name_call_in(t, file_system::Operation::CREATE, handle, name, 0);
             if r >= 0 {
                 nav.close_in(t, r as u64);
             } else {
@@ -529,10 +539,16 @@ impl Nav {
             }
 
             let r = match at_seconds {
-                None => nav.name_call_in(t, file_system::SET_MODIFICATION_TIME, handle, name, 0),
+                None => nav.name_call_in(
+                    t,
+                    file_system::Operation::SET_MODIFICATION_TIME,
+                    handle,
+                    name,
+                    0,
+                ),
                 Some(seconds) => nav.name_call_in(
                     t,
-                    file_system::SET_MODIFICATION_TIME_AT_UNIX_SECONDS,
+                    file_system::Operation::SET_MODIFICATION_TIME_AT_UNIX_SECONDS,
                     handle,
                     name,
                     seconds,
@@ -565,7 +581,7 @@ impl Nav {
         };
         let Some((lead, name)) = p.split_last_component() else {
             // The token ends in `..`, so it designates a directory rather than a name in one.
-            return Say::Refused(PathRefusal::NotAName);
+            return Say::Refused(PathError::NotAName);
         };
         let w = match self.walk_steps(p.is_from_root(), lead) {
             Ok(w) => w,
@@ -593,7 +609,7 @@ impl Nav {
         }
         let p = self.plan_name_path(token)?;
         let Some((lead, pattern)) = p.split_last_component() else {
-            return Err(Say::Refused(PathRefusal::NotAName));
+            return Err(Say::Refused(PathError::NotAName));
         };
         let w = self.walk_steps(p.is_from_root(), lead)?;
 
@@ -601,20 +617,22 @@ impl Nav {
         // sweep is a policy on this one function rather than a second path: `xargs rm *.txt` and
         // `rm *.txt` cannot disagree about what the pattern designates, only about how much of it
         // one invocation is handed.
-        let resume = self.batching.resume;
-        let mut e = match resume {
-            Some(r) => Expander::batch(pattern, r),
-            None => Expander::new(pattern),
+        let Some(resume) = self.batching.resume else {
+            let mut e = Expander::new(pattern);
+            let said = self.each_entry(w.tree, w.handle, &mut |name, is_dir| e.offer(name, is_dir));
+            self.unwind(&w);
+            if said != Say::Nothing {
+                return Err(said);
+            }
+            return e.finish().map_err(Say::Cannot);
         };
+        let mut e = BatchExpander::new(pattern, resume);
         let said = self.each_entry(w.tree, w.handle, &mut |name, is_dir| e.offer(name, is_dir));
         self.unwind(&w);
         if said != Say::Nothing {
             return Err(said);
         }
-        let Some(_) = resume else {
-            return e.finish().map_err(Say::Cannot);
-        };
-        let batch = e.finish_batch().map_err(Say::Cannot)?;
+        let batch = e.finish().map_err(Say::Cannot)?;
         // Only the first pattern of a line is batched, and only the first is expanded at all.
         self.batching.resume = None;
         self.batching.next = batch.next_resume();
@@ -637,7 +655,8 @@ impl Nav {
         for _ in 0..ROUNDS {
             let n = call(
                 t.slot,
-                file_system::request(file_system::READDIR, handle, 0),
+                file_system::request(file_system::Operation::READDIR, handle, 0)
+                    .expect("a request the contract packs"),
                 cursor,
             )
             .0 as i64;
@@ -650,8 +669,8 @@ impl Nav {
             let n = (n as usize).min(buf.len());
             get_page(n, &mut buf);
             let mut seen = 0u64;
-            for (name, is_dir) in directory_entry::iter(&buf[..n]) {
-                each(name, is_dir);
+            for entry in directory_entry::iter(&buf[..n]) {
+                each(entry.name, entry.is_directory);
                 seen += 1;
             }
             if seen == 0 {

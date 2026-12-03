@@ -72,10 +72,10 @@ pub(super) fn memory_region_retype_object(
         // `space_slot` needs `WRITE` on the space and is consumed, as `CONFIGURE` consumes one.
         moho_abi::object_type::PROCESS => {
             let space = sched::current_capability(space_slot).map_err(|_| Error::NoSuchSlot)?;
-            let crate::capability_object::Object::AddressSpace(name) = space.object else {
+            let crate::capability_object::Object::AddressSpace(name) = *space.object() else {
                 return Err(Error::WrongObject);
             };
-            if !space.rights.allows(Rights::WRITE) {
+            if !space.rights().allows(Rights::WRITE) {
                 return Err(Error::NotPermitted);
             }
             let pid = sched::create_process_from(region, name)?;

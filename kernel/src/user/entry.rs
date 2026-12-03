@@ -80,18 +80,18 @@ pub const DELEGATED_TEST_INTERRUPT: u32 =
 
 /// **Route a builder's two lines**, the test interrupt and the UART receive interrupt: the UART's
 /// number, then each line routed with its rendezvous, one entry where the two are the same line.
-/// Panics naming the rendezvous that keeps a line that is refused.
+/// Panics after printing why a line is refused.
 ///
 /// Name: provisional, minted 2026-12-01 (UTC) by milestone/1065-interrupt-bind-refusal.
 #[cfg_attr(not(feature = "system_tests"), allow(dead_code))]
 fn route_builder_interrupts() -> (u32, [Option<(u32, crate::sched::RendezvousId)>; 2]) {
     let bind_for_builder = |intid: u32| {
         let ep = crate::sched::create_rendezvous();
-        if let Err(held) = crate::sched::bind_interrupt(intid, ep) {
+        if !super::route_interrupt_or_report(intid, ep, "child builder", None) {
             panic!(
-                "interrupt {intid} still has a driver (rendezvous {:#x}) as a builder starts: an \
-                 earlier builder's holding was not released, or another driver holds the line",
-                held.holder,
+                "interrupt {intid} is refused as a builder starts, for the reason printed above: an \
+                 earlier builder's holding was not released, another driver holds the line, or it \
+                 cannot be armed",
             );
         }
         crate::arch::interrupt_controller::enable(intid);
@@ -263,12 +263,13 @@ pub fn spawn_elf_child_builder(
     held
 }
 
-/// **A run of contiguous device pages mapped into a new process before it starts**, for a window
-/// too large to spell as [`Mapping`]s (the shell on the firmware screen: a screen's aperture is a
-/// thousand pages or more, and the kernel has no heap to build a slice that long in).
+/// **A run of contiguous pages mapped into a new process before it starts**, for a window too large
+/// to spell as [`Mapping`]s (the shell on the firmware screen: a screen's aperture is a thousand
+/// pages or more, and the kernel has no heap to build a slice that long in; the GPU's DMA region on
+/// a direct grant, 684 pages at the 1120x624 scanout).
 ///
-/// Always device-typed and writable, because the one thing that needs it is a driver's view of a
-/// device's memory, and write-combining when [`Self::write_combining`] says so. Like every [`Spawn::maps`] entry the process holds no *name* for it: it cannot
+/// Writable, and typed as [`Self::flags`] says. Like every [`Spawn::maps`] entry the process holds
+/// no *name* for it: it cannot
 /// map it again, delegate it, or revoke it, which is the property `non_volatile_memory_express_service`
 /// and milestone 159's TRNG driver chose spawn-time mappings for. **Name provisional.**
 #[derive(Clone, Copy)]
@@ -280,12 +281,13 @@ pub(crate) struct DeviceRun {
     /// How many pages. The intermediate page tables come out of the address space's own
     /// `AS_OVERHEAD`, so a caller bounds this (`display_service`'s `MAXIMUM_APERTURE_PAGES`).
     pub pages: u64,
-    /// **Map it write-combining** (`page_tables::Flags::user_write_combining`) rather than as
-    /// registers. True only for memory the process writes and never reads, which on this tree is
-    /// one framebuffer aperture: a register window combined would lose the order of its stores.
-    /// A required field with no default, so a second caller has to say which it is. Name:
-    /// provisional (the screen terminal lane, 2026-10-04).
-    pub write_combining: bool,
+    /// **How each page is mapped**: `page_tables::Flags::user_write_combining` only for memory the
+    /// process writes and never reads (a framebuffer aperture; a register window combined would
+    /// lose the order of its stores), `Flags::user_device` for registers, and `Flags::user_data`
+    /// for a DMA region in RAM. A required field with no default, so each caller says which.
+    ///
+    /// Name: provisional, minted 2026-12-02 (UTC) by milestone/1202-shared-direct-transport.
+    pub flags: Flags,
 }
 
 /// Load the initial ramdisk program and become it, handed the world described by `spawn`. Never
@@ -314,7 +316,7 @@ fn run_with(image: &[u8], spawn: Spawn, device: Option<DeviceRun>, own_space: Op
     let granted_runs: u64 = spawn
         .grants
         .iter()
-        .map(|g| g.object.mappable_pages())
+        .map(|g| g.object().mappable_pages())
         .sum::<u64>()
         + crate::sched::current_mappable_pages();
     let windowed = spawn.maps.len() as u64 + device.as_ref().map_or(0, |d| d.pages) + granted_runs;
@@ -352,11 +354,7 @@ fn run_with(image: &[u8], spawn: Spawn, device: Option<DeviceRun>, own_space: Op
                 .map_physical(
                     d.va + k * FRAME_BYTES,
                     d.phys + k * FRAME_BYTES,
-                    if d.write_combining {
-                        Flags::user_write_combining()
-                    } else {
-                        Flags::user_device()
-                    },
+                    d.flags,
                     crate::revoke::PageMapSource::NoCapability,
                 )
                 .expect("could not map a device run into the new address space");

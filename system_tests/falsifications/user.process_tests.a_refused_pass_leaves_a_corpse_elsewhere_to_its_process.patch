@@ -1,0 +1,20 @@
+Falsifies `system_tests::user::process_tests::a_refused_pass_leaves_a_corpse_elsewhere_to_its_process`.
+
+Architecture: aarch64, riscv64, x86_64
+
+The defect: every pass, refused or not, detaches the corpses elsewhere, so the sweep of their process no longer
+finds them.
+
+Expected to fail: "a refused pass took a corpse from the sweep of its process".
+
+diff --git a/kernel/src/sched/process.rs b/kernel/src/sched/process.rs
+--- a/kernel/src/sched/process.rs
++++ b/kernel/src/sched/process.rs
+@@ -538,6 +538,7 @@ pub(super) fn reap_region(sched: &mut IpcTables, base: u64, end_: u64) {
+             break;
+         }
+     }
++    detach_corpses_outside(sched, base, end_);
+ }
+ 
+ /// The process registry, [`IpcTables::processes`].

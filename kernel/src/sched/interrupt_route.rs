@@ -28,7 +28,7 @@ use super::*;
 /// A plain atomic array, read lock-free from the interrupt handler, where taking a lock to find
 /// the destination would be one more thing to go wrong. 256 covers every INTID in use (SGIs 0-15,
 /// the timer PPI at 30, virtio SPIs in the 40s).
-pub(super) const MAXIMUM_INTID: usize = 256;
+pub(crate) const MAXIMUM_INTID: usize = 256;
 #[doc(alias = "irq")]
 pub(super) static INTERRUPT_ROUTES: [AtomicU64; MAXIMUM_INTID] =
     [const { AtomicU64::new(0) }; MAXIMUM_INTID];
@@ -119,6 +119,21 @@ pub fn bind_interrupt(intid: u32, ep: RendezvousId) -> Result<(), InterruptLineH
     }
     drop(guard);
     Ok(())
+}
+
+/// **Take back a route just made to `ep`** that nobody owns yet, for a binder that then found it may
+/// not have the line. Does nothing to another rendezvous's route or to an owned one.
+///
+/// Name: provisional, minted 2026-12-03 (UTC) by milestone/1065-aia-bugs.
+#[cfg(target_arch = "riscv64")]
+pub(crate) fn unbind_interrupt(intid: u32, ep: RendezvousId) {
+    let _guard = IPC_TABLES.lock();
+    // The owner is written only under this lock, so it cannot appear between the two.
+    if INTERRUPT_OWNERS[intid as usize].load(Ordering::Relaxed) == 0
+        && INTERRUPT_ROUTES[intid as usize].load(Ordering::Acquire) == ep + 1
+    {
+        INTERRUPT_ROUTES[intid as usize].store(0, Ordering::Release);
+    }
 }
 
 /// The rendezvous `intid` is routed to, if that rendezvous still exists: the line's holder.

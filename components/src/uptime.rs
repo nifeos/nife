@@ -58,8 +58,8 @@ interfaces_note::carry_interfaces!(&[
         version: byte_sink_contract::VERSION
     },
     interfaces_note::DeclaredInterface {
-        id: clock_contract::INTERFACE_ID,
-        version: clock_contract::VERSION
+        id: moho_abi::clock::INTERFACE_ID,
+        version: moho_abi::clock::VERSION
     },
     interfaces_note::DeclaredInterface {
         id: counter_frequency_contract::INTERFACE_ID,
@@ -112,7 +112,7 @@ fn write_bytes(bytes: &[u8]) {
                 words.word_one,
                 words.word_two
             )),
-            byte_sink_contract::Sent::Ok
+            Ok(())
         ) {
             return;
         }

@@ -350,7 +350,7 @@ static MSI_NEXT: AtomicU32 = AtomicU32::new(0);
 #[derive(Clone, Copy)]
 struct MsiGrant {
     requester_id: u32,
-    target: pci_configuration_space::MsiTarget,
+    target: crate::pci::MsiTarget,
 }
 
 /// **Every MSI vector handed out, by offset from [`MSI_VECTOR_BASE`]**, so a function brought up
@@ -401,7 +401,8 @@ pub(crate) const MSI_VECTORS: u32 = SPURIOUS_VECTOR as u32 - MSI_VECTOR_BASE as 
 ///
 /// Returns the intid a driver binds, which here is the vector, and the message; `None` when the
 /// band is spent or the IOMMU's remapping table is full, and `kernel/src/pci.rs` then refuses the
-/// function (aarch64 and riscv64 always answer `None`, and there `kernel/src/pci.rs` uses INTx).
+/// function (aarch64, and riscv64 without the AIA, answer `None`, and there `kernel/src/pci.rs`
+/// uses INTx).
 /// Where the function's IOMMU unit remaps interrupts, the message names a remapping entry that
 /// holds the vector and this core as destination and that only `requester_id` may raise
 /// ([`super::iommu::remap_message`]): on VT-d a remappable-format message naming a shared table's
@@ -412,7 +413,7 @@ pub(crate) const MSI_VECTORS: u32 = SPURIOUS_VECTOR as u32 - MSI_VECTOR_BASE as 
 /// do. See nifeos/record:notes/x86-port/traps.md.
 ///
 /// Name: provisional (milestone 215).
-pub fn alloc_msi_vector(requester_id: u32) -> Option<(u32, pci_configuration_space::MsiTarget)> {
+pub fn alloc_msi_vector(requester_id: u32) -> Option<(u32, crate::pci::MsiTarget)> {
     let mut grants = MSI_GRANTS.lock();
     let held = grants.iter().enumerate().find_map(|(offset, grant)| {
         grant
@@ -474,8 +475,8 @@ pub fn alloc_msi_vector(requester_id: u32) -> Option<(u32, pci_configuration_spa
 /// `destination`**: physical destination, `Fixed` delivery, edge trigger.
 ///
 /// Name: provisional, minted 2026-12-02 (UTC) by lane/msi-vectors-freed-at-driver-exit.
-fn compatibility_message(vector: u32, destination: u8) -> pci_configuration_space::MsiTarget {
-    pci_configuration_space::MsiTarget {
+fn compatibility_message(vector: u32, destination: u8) -> crate::pci::MsiTarget {
+    crate::pci::MsiTarget {
         message_address: LOCAL_APIC_MSI_BASE | (u64::from(destination) << 12),
         data: vector,
     }
