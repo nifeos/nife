@@ -107,6 +107,24 @@ practice.
   of sight of `.github/dependabot.yml`. A bump that cannot land stays open with the `bump-blocked`
   label beside a `BUGS` entry giving the reason and a re-argue date.
 
+## Census pull requests
+
+A maintainer session owns the kernel census's pull request: the one branch
+`kernel-mutation/census`, which `.github/workflows/kernel-mutants-census.yml` opens and never arms,
+because a row other people quote is irreversible once it lands unreviewed. An agent reads every row
+against the `census-tsv-*` artifacts of the run the row names, and only then arms it with
+`helpers/arm.sh`. That script takes no head, so the agent compares `headRefOid` with the head it
+read just before arming and just after, and on a mismatch disarms it (`gh pr merge --disable-auto`),
+dequeues it if it is already queued (that command does not; the `dequeuePullRequest` mutation in
+`helpers/queue-hold.sh` does) and reads the new head. A later night adds its rows to the same pull
+request and disarms it. That disarm is best effort, and `helpers/queue-hold.sh` re-arms a held pull request without checking its
+head, so read it again after a release.
+
+Rows on the branch are carried from night to night until they merge. A failed record job leaves its
+night's rows only in the artifacts: re-run the failed job, which GitHub allows for 30 days. To refuse
+one row, push a commit to the branch that removes it, and do not re-run that row's run;
+deleting the branch discards every row on it.
+
 ## The top-up rule, which is the whole point
 
 When a developer finishes, the maintainer launches the next work before writing the report. Not
