@@ -195,6 +195,10 @@ fn type_on_the_usb_keyboard(
             "`echo hello` typed on the USB keyboard did not come back as `hello`".to_string(),
         );
     }
+    // A key pressed before the prompt is out echoes ahead of it, and splits the line looked for.
+    if !wait(0, &ends_at_a_prompt, SWISH_CHECK_LINE_SECONDS) {
+        return Some("the prompt never came back after `echo hello`".to_string());
+    }
     if !typed_answers(&USB_KEYBOARD_CAPITALS_LOCK_KEYS, "echo HELlo\nHELlo\n") {
         return Some(
             "`echo HELlo` typed with two presses of Caps Lock did not come back as `HELlo`"
