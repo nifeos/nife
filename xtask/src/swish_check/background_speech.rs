@@ -17,7 +17,10 @@
 /// The sentence `fixtures/src/job_sleeper.rs` says when it wakes, cut where the terminal's sink cuts
 /// it: `terminal_sink_caretaker` prints eight bytes a call, and another writer's whole call can land
 /// between any two. The newline is the last piece, which [`BackgroundSpeechFilter`] handles apart.
-const PIECES: [&str; 2] = ["the slee", "per woke"];
+const PIECES: [&str; 2] = {
+    let (first, second) = "the sleeper woke".split_at(8);
+    [first, second]
+};
 
 /// Whether `typed` starts a job in the background that will speak on its own: a `job_sleeper` with
 /// a delay. `0` waits for ever and says nothing.

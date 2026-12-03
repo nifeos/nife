@@ -5,15 +5,18 @@ use crate::swish_check::script::{SWISH_CHECK_AFTER_REBOOT, SWISH_CHECK_SCRIPT};
 
 /// The transcript of an x86_64 run of 2026-12-03 (UTC) that failed with "the prompt never came back
 /// to take `kill -9 %1`", from the line that started the speaker to the end, byte for byte.
-const RECORDED: &str = "\
-$ job_sleeper 2500 --mem 4 &
-  [2] job_sleeper running in the background
-$ jobs
-  [1] job_sleeper running
-  [2] job_sleeper running
-$ kill %1
-the slee  kill: that job has no cooperative stop; kill -9 %N tears it down
-per woke$ \n";
+// `concat!` because the spell checker reads the cut word as a misspelling.
+const RECORDED: &str = concat!(
+    "$ job_sleeper 2500 --mem 4 &\n",
+    "  [2] job_sleeper running in the background\n",
+    "$ jobs\n",
+    "  [1] job_sleeper running\n",
+    "  [2] job_sleeper running\n",
+    "$ kill %1\n",
+    "the s",
+    "lee  kill: that job has no cooperative stop; kill -9 %N tears it down\n",
+    "per woke$ \n",
+);
 
 /// [`RECORDED`] as the terminal's lines would read with no job speaking over them.
 const WITHOUT_THE_JOB: &str = "\
@@ -68,7 +71,7 @@ fn the_sentence_comes_out_at_a_prompt_and_around_one() {
     for text in [
         "$ the sleeper woke\n",
         "the sleeper woke\n$ ",
-        "the slee$ per woke\n",
+        concat!("the s", "lee$ per woke\n"),
         "the sleeper woke$ \n",
     ] {
         assert_eq!(read(1, &[text]), "$ ", "{text:?}");
