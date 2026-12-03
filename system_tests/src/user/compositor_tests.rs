@@ -11,6 +11,7 @@ use compositor_service::{
 use super::*;
 use crate::arch::exceptions::USER_FAULTS;
 use crate::sched;
+use crate::thread::CallId;
 
 /// Spin until `cond`, bounded by wall clock rather than by a yield count: since DECISIONS §28 the
 /// work a test spawns runs on *other* cores, so a yield on an idle core returns at once and a fixed
@@ -104,8 +105,8 @@ fn wait_for_compositor(w: &Wiring) {
     assert_eq!(focus, 0, "focus should start on the bottom window");
 }
 
-/// Take a `CALL` a client parked on its report endpoint: `(the caller, the reply slot, its word)`.
-fn take_call(ep: sched::RendezvousId, want: u64) -> (u64, u64, u64) {
+/// Take a `CALL` a client parked on its report endpoint: `(the caller and its call, the reply slot, its word)`.
+fn take_call(ep: sched::RendezvousId, want: u64) -> ((u64, CallId), u64, u64) {
     let m = sched::inter_process_communication_receive_capability(ep);
     assert_eq!(
         m[0], want,
@@ -119,10 +120,10 @@ fn take_call(ep: sched::RendezvousId, want: u64) -> (u64, u64, u64) {
     else {
         panic!("a client's report carried no reply capability");
     };
-    (caller, m[1], m[2])
+    ((caller, call), m[1], m[2])
 }
 
-fn release(caller: u64, slot: u64) {
+fn release((caller, call): (u64, CallId), slot: u64) {
     sched::ipc_reply(caller, call, [0, 0]);
     sched::delete_current_capability(slot).expect("consume the one-shot reply");
 }
