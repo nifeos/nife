@@ -9,6 +9,25 @@
 
 use moho_abi::cycle_counter::CycleMeaning;
 
+// The counter frequency page is mapped into every process, so it must be one whole page that lies
+// in no band a program's own segments and windows use. Both addresses are checked on every
+// architecture.
+const _: () = {
+    use moho_abi::counter_frequency::{PAGE_VIRTUAL_ADDRESS_RISCV64, PAGE_VIRTUAL_ADDRESS_X86_64};
+    use moho_abi::layout::{BANDS, PAGE_BYTES};
+    let pages = [PAGE_VIRTUAL_ADDRESS_X86_64, PAGE_VIRTUAL_ADDRESS_RISCV64];
+    let mut page = 0;
+    while page < pages.len() {
+        assert!(pages[page].is_multiple_of(PAGE_BYTES));
+        let mut band = 0;
+        while band < BANDS.len() {
+            assert!(pages[page] >= BANDS[band].1.end());
+            band += 1;
+        }
+        page += 1;
+    }
+};
+
 /// The virtual counter, `CNTVCT_EL0`: a monotonic tick count for self-timing. Readable at EL0 only
 /// because the kernel sets `CNTKCTL_EL1.EL0VCTEN` when it starts the timer on each core; the
 /// read is a plain register move, no system call. Pair with [`counter_hertz`] to turn tick deltas into seconds.
@@ -159,9 +178,10 @@ pub fn counter_hertz() -> u64 {
 /// Name: ratified 2026-11-20 (UTC); first minted, minted 2026-11-15 (UTC) by lane/1112-outside-review-fixes.
 #[cfg(target_arch = "x86_64")]
 pub fn counter_hertz_checked() -> Option<u64> {
-    // SAFETY: every kernel-side space-building function this crate's own docs list maps a page
-    // (real, or zeroed when the rate was never learned) read-only at
-    // `moho_abi::counter_frequency::PAGE_VIRTUAL_ADDRESS` into every x86_64 process before it ever runs.
+    // SAFETY: every path that builds an x86_64 process maps a page (real, or zeroed when the rate
+    // was never learned) read-only at `moho_abi::counter_frequency::PAGE_VIRTUAL_ADDRESS` before it
+    // runs: the kernel for every space it builds, and a parent for each child it builds. That
+    // module's `BUGS` section names the one shape that does not, which faults here on purpose.
     let page = unsafe { moho_abi::counter_frequency::CounterFrequencyPage::new() };
     // `hertz` refuses a rate outside the plausible band, as well as a page nobody wrote.
     page.hertz().ok().map(core::num::NonZeroU64::get)
