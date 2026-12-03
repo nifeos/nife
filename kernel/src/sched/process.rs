@@ -639,6 +639,9 @@ pub fn reap_corpses_now(pid: ProcessId) {
 
 /// **Finish a member [`strand_member`] stranded and reap it**, calling `between` at the point
 /// [`reap_corpse_around`] names, for a test.
+///
+/// Name: provisional, minted 2026-12-03 (UTC) by lane/departed-member-names-its-own-table.
+/// The pull request records no other name considered.
 #[cfg(feature = "system_tests")]
 pub fn reap_stranded_member_around(tid: ThreadId, between: impl FnOnce()) {
     let mut guard = IPC_TABLES.lock();
@@ -650,6 +653,9 @@ pub fn reap_stranded_member_around(tid: ThreadId, between: impl FnOnce()) {
 
 /// **Does `tid` name the capability table in its own page**, rather than a process's? For a test;
 /// `None` once `tid` has left the thread table.
+///
+/// Name: provisional, minted 2026-12-03 (UTC) by lane/departed-member-names-its-own-table.
+/// The pull request records no other name considered.
 #[cfg(feature = "system_tests")]
 pub fn names_its_own_table(tid: ThreadId) -> Option<bool> {
     let guard = IPC_TABLES.lock();
