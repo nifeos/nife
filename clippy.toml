@@ -81,3 +81,12 @@ doc-valid-idents = [
 # number lives in the tree: helpers/lint_ratchet.py fails if it and helpers/function_length.py's
 # THRESHOLD part.
 too-many-lines-threshold = 100
+
+# A control transfer's stages carry directions that must agree, and QEMU completes one whose status
+# stage has the wrong one, so no emulated gate sees it. They are built in one function, whose host
+# tests read the blocks it places.
+disallowed-methods = [
+    { path = "extensible_host_controller_interface::TransferRequestBlock::setup", reason = "use components::usb_control_transfer::place_control_transfer" },
+    { path = "extensible_host_controller_interface::TransferRequestBlock::data", reason = "use components::usb_control_transfer::place_control_transfer" },
+    { path = "extensible_host_controller_interface::TransferRequestBlock::status", reason = "use components::usb_control_transfer::place_control_transfer" },
+]

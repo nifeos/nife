@@ -495,7 +495,8 @@ pub fn decode(d: &[u8]) -> Result<Manifest, Error> {
         return Err(Error::BadField(OPTION_COUNT));
     }
     let letters = &d[OPTION_LETTERS..OPTION_LETTERS + count];
-    let short_options = ShortOptions::try_new(letters).ok_or(Error::BadField(OPTION_LETTERS))?;
+    let short_options =
+        ShortOptions::try_new(letters).map_err(|_| Error::BadField(OPTION_LETTERS))?;
     zero(
         d,
         OPTION_LETTERS + count,

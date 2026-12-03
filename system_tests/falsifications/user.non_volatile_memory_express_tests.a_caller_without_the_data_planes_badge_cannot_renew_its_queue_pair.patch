@@ -1,0 +1,25 @@
+Falsifies `system_tests::user::non_volatile_memory_express_tests::a_caller_without_the_data_planes_badge_cannot_renew_its_queue_pair`.
+
+Architecture: aarch64
+
+The defect is an admin process that answers `QUEUE_PAIR` whatever badge the caller's control
+endpoint carries, so any holder of that endpoint renews the pair under the live data plane.
+
+The test needs an NVMe controller attached, which `cargo xtask test` does on every test leg
+(`NIFE_NVME`), so this replays with no extra setup.
+
+Expected to fail: "the admin process renewed the pair for a caller badged 0".
+Replayed 2026-12-03 (UTC), aarch64: failed at exactly that assertion.
+
+diff --git a/components/src/non_volatile_memory_express_admin.rs b/components/src/non_volatile_memory_express_admin.rs
+--- a/components/src/non_volatile_memory_express_admin.rs
++++ b/components/src/non_volatile_memory_express_admin.rs
+@@ -406,7 +406,7 @@ pub(crate) fn run(dma: u64) -> ! {
+             continue;
+         };
+         if request.w0 == QUEUE_PAIR {
+-            if request.badge != DATA_PLANE_BADGE {
++            if false && request.badge != DATA_PLANE_BADGE {
+                 reply(to, 0, 0);
+                 continue;
+             }

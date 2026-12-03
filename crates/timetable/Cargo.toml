@@ -15,14 +15,14 @@ workspace = true
 # path-only dependency as a wildcard, and `user` depends on this crate.
 grant_plan = { version = "0.1.0", path = "../grant_plan" }
 # The manifests an entry is planned against, and the program table a named entry resolves in.
-grant_contract = { version = "0.1.0", git = "https://github.com/partsfoundry/grant_contract", rev = "f84cd7e6ff2efccbaf18988c584ff9bb7b32e4e7" }
+grant_contract = { version = "0.1.0", git = "https://github.com/partsfoundry/grant_contract", rev = "58bc6624df862d9a8419abbaf83ccfb72820e8e5" }
 program_table = { version = "0.1.0", path = "../program_table" }
 # Civil-date arithmetic for calendar entries (G5): a day number to a year, month and day, and a
 # month's length. `jiff` with default features off, which needs neither std nor an allocator; the
 # dependency was ruled 2026-11-12 (UTC) under §46 (thin primitives or whole subsystems), and
 # `nifeos/record:notes/calendar.md` says why it was chosen.
 jiff = { version = "1.0.0", default-features = false }
-clock_contract = { version = "0.1.0", git = "https://github.com/partsfoundry/clock_contract", rev = "802ad77c24721a0572e42339f4cc6ffee16a1166" }
+moho_abi = { version = "0.1.0-pre.1", git = "https://github.com/nifeos/moho_abi", rev = "970fd07d30a49993bafbae8cf5e0df05f32a43aa" }
 # The fire arithmetic, `next_after`, and its Kani proofs (milestone 360 (`crates/timetable`'s proved `next_after` is not what the timer calls)). The kernel's timer re-arm
 # links the same crate, so the proof binds the code that runs. `timetable` re-exports it.
 periodic_deadline = { version = "0.1.0", path = "../periodic_deadline" }

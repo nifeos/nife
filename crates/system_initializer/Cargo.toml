@@ -9,7 +9,7 @@ license.workspace = true
 workspace = true
 
 [dependencies]
-moho_abi = { version = "0.1.0-pre.1", git = "https://github.com/nifeos/moho_abi", rev = "141fe265905bda91217169353f8e3249dffef609" }
+moho_abi = { version = "0.1.0-pre.1", git = "https://github.com/nifeos/moho_abi", rev = "970fd07d30a49993bafbae8cf5e0df05f32a43aa" }
 # The boot self-test's shared terms (milestone 1063 (the boot self-test's spawning checks run from
 # userspace)): the kernel half's page and the slots, addresses and messages of `boot_self_test`,
 # which this crate builds before the shell.
@@ -25,7 +25,7 @@ static_elf = { version = "0.1.0", git = "https://github.com/partsfoundry/static_
 # The manifests and slot numbers a child is endowed by, and the spawn protocol's wire form with the
 # program table it names: the protocol init decodes on the other side of the spawn channel. This
 # crate is that other side, and it plans no line, so it does not link the planner.
-grant_contract = { version = "0.1.0", git = "https://github.com/partsfoundry/grant_contract", rev = "f84cd7e6ff2efccbaf18988c584ff9bb7b32e4e7" }
+grant_contract = { version = "0.1.0", git = "https://github.com/partsfoundry/grant_contract", rev = "58bc6624df862d9a8419abbaf83ccfb72820e8e5" }
 program_table = { version = "0.1.0", path = "../program_table" }
 # The wire format of a manifest a program carries in its own bytes (milestone 597 (a program carries
 # its manifest in an ELF note), provisional): the progenitor endows a file's bytes from the note
@@ -38,21 +38,19 @@ interfaces_note = { version = "0.1.0", git = "https://github.com/partsfoundry/in
 # answers a directory grant's descent with (milestone 31 phase 3). An in-tree protocol crate rather
 # than a constant copied here, which is rule 7: what two binaries agree on is a crate. It brings
 # nothing with it (file_system_contract has no non-dev dependencies of its own).
-file_system_contract = { version = "0.1.0", git = "https://github.com/partsfoundry/file_system_contract", rev = "aaafd1ed4a134c7d1130ccf75aa83280d0c1ac6b" }
+file_system_contract = { version = "0.1.0", git = "https://github.com/partsfoundry/file_system_contract", rev = "ec91c28f8e50d941bf9789cc29e9f2ae7bb8dd67" }
 # The NVMe driver's two roles, its slots, its windows' kinds and pages, and its admin process's
 # report (milestone 811 (the boot services leave the kernel), step 3): the progenitor builds both
 # processes in its supervision tree, as the kernel built them before; and the clock service's
-# windows and startup word (step 4).
+# windows, its startup word and the RTC kinds (step 4): the progenitor tells the clock service which
+# register layout the machine's RTC has, by which slot the kernel filled.
 driver_process_contract = { version = "0.1.0", path = "../driver_process_contract" }
-# The RTC kinds (milestone 811 (the boot services leave the kernel), step 4): the progenitor tells
-# the clock service which register layout the machine's RTC has, by which slot the kernel filled.
-clock_contract = { version = "0.1.0", git = "https://github.com/partsfoundry/clock_contract", rev = "802ad77c24721a0572e42339f4cc6ffee16a1166" }
 # `system_installer`'s roles, slots and verdicts (`boot_slot::installer`): the progenitor confirms an
 # NVMe boot's slot once that disk's file service is up, as the kernel does for the disk it mounts.
 # Ours, pure logic, bringing only `globally_unique_identifier_partition_table`.
 boot_slot = { version = "0.1.0", path = "../boot_slot" }
-# The terminal contract's framing, for the one sentence init prints (`proto::OPERATION_WRITE`).
-terminal_contract = { version = "0.1.0", git = "https://github.com/partsfoundry/terminal_contract", rev = "4a93367e22366b1d6f0ddb149d087ee51a3335a2" }
+# The terminal contract's framing, for the one sentence init prints (`proto::Operation::WRITE`).
+terminal_contract = { version = "0.1.0", git = "https://github.com/partsfoundry/terminal_contract", rev = "a3927446cdde74ed442537ee2524379da3a22db6" }
 # The slot order `terminal_supervisor` is endowed in, which init builds it with.
 line_editor_component = { version = "0.1.0", path = "../line_editor_component" }
 # The hash and the manifest format the kernel measures init with (milestone 104). This crate is the
@@ -85,7 +83,7 @@ program_asks = { version = "0.1.0", path = "../program_asks" }
 package_index = { version = "0.1.0", path = "../package_index" }
 # The sink contract, for the end-of-stream init sends on a child's behalf when the child was never
 # built and therefore cannot end its own second stream.
-byte_sink_contract = { version = "0.1.0", git = "https://github.com/partsfoundry/byte_sink_contract", rev = "8a6c4599882e505d219829fd106d9e572d56f6e9" }
+byte_sink_contract = { version = "0.1.0", git = "https://github.com/partsfoundry/byte_sink_contract", rev = "8800b413ec78c42684ba3449dbec5caa341b746a" }
 # The userspace ELF loader, and the fault slot that makes a child born supervised. One loader in the
 # tree since milestone 96; this crate is one of its two callers.
 supervision_contract = { version = "0.1.0", path = "../supervision_contract" }
@@ -111,7 +109,7 @@ login_contract = { version = "0.1.0", path = "../login_contract" }
 # The entropy contract (DECISIONS §120's 2026-08-26 amendment), for the one message this crate
 # reads: the readiness sentinel an entropy service answers once it has drawn its first bufferful
 # from a real device. Pure logic, no non-dev dependencies of its own.
-entropy_contract = { version = "0.1.0-pre.1", git = "https://github.com/partsfoundry/entropy_contract", rev = "5150f14f781160debacd33310a6941f8829d958c" }
+entropy_contract = { version = "0.1.0-pre.1", git = "https://github.com/partsfoundry/entropy_contract", rev = "ef3174f0bc0a57fa9c118b2e061c9053e9bd6aa4" }
 # The socket contract (milestone 590 (the booted system starts its network stack)), for exactly one
 # word: the inbound authority this
 # crate hands the `net_stack` it builds (`NO_PORT_GRANT`). Pure logic, no dependencies of its own.

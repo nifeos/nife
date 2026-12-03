@@ -6,7 +6,7 @@
 //! compositor, and that mapping is its power to type (DECISIONS §33 (the compositor's authority is
 //! memory, not messages)): the doorbell it rings is content-free, and focus is the compositor's
 //! decision. In [`MODE_DIRECT`], for a boot with one terminal, it holds one fixed `CALL` capability
-//! to `line_editor` and sends the UART driver's [`terminal_contract::OPERATION_BYTES`] framing:
+//! to `line_editor` and sends the UART driver's [`terminal_contract::Operation::BYTES`] framing:
 //! narrower authority, not looser. See notes/line-discipline.md and nifeos/record:notes/glyphs.md.
 
 //! Reuse: write, under §46 (thin primitives or whole subsystems). Ruled by calef on 2026-10-24
@@ -38,6 +38,7 @@
 #![no_main]
 
 use components::virtual_io_direct_transport::{self as direct, EitherGrant};
+use driver_process_contract::device_hand_off::{DirectRole, KeyboardRole};
 use terminal_contract as proto;
 use user_mode_runtime::mapped_window::{MappedWindow, PAGE_BYTES};
 use user_mode_runtime::virtual_io::virtual_io_ring_barrier;
@@ -62,9 +63,9 @@ const OUT: u64 = 3;
 
 /// `arg0`: the compositor-mediated wiring (rung two), ring-and-doorbell. The default, and the only
 /// mode this driver had before milestone 177.
-const MODE_RING: u64 = 0;
+const MODE_RING: u64 = KeyboardRole::Ring as u64;
 /// `arg0`: milestone 177's direct wiring, a fixed `CALL` to `line_editor`. See the module note.
-const MODE_DIRECT: u64 = 1;
+const MODE_DIRECT: u64 = KeyboardRole::Direct as u64;
 
 /// Where the kernel maps a mediated grant's DMA page, and the compositor's input ring. A direct
 /// grant's region is where its startup page says.
@@ -205,7 +206,7 @@ fn ring_publish(tail: u32) {
     RING.write_volatile::<u32>(ring::TAIL, tail);
 }
 
-/// **[`MODE_DIRECT`]: send whatever is buffered as one `OPERATION_BYTES` `CALL`.** Byte for byte the
+/// **[`MODE_DIRECT`]: send whatever is buffered as one `Operation::BYTES` `CALL`.** Byte for byte the
 /// framing `components/src/input.rs`'s `drain` already uses to feed the same endpoint from the UART side;
 /// a keyboard and a serial line are both "one input source" to `line_editor`, and neither contract
 /// had to grow anything to carry the other's bytes. A no-op if nothing is buffered, so a caller need
@@ -218,7 +219,11 @@ fn direct_send(buf: &[u8], n: &mut usize) {
     for (i, &b) in buf[..*n].iter().enumerate() {
         word |= (b as u64) << (8 * i);
     }
-    call(OUT, proto::req(proto::OPERATION_BYTES, *n as u64), word);
+    call(
+        OUT,
+        proto::request(proto::Operation::BYTES, *n).expect("a count the operation takes"),
+        word,
+    );
     *n = 0;
 }
 
@@ -226,8 +231,8 @@ user_mode_runtime::program_entry!(start);
 
 fn start(arg0: u64, arg1: u64, arg2: u64) -> ! {
     // A direct grant's three words are its handoff, and the mode travels in it as the role.
-    let granted = direct::take([arg0, arg1, arg2]);
-    let mode = granted.map_or(arg0, |g| g.role);
+    let granted = direct::take::<KeyboardRole>([arg0, arg1, arg2]);
+    let mode = granted.map_or(arg0, |g| u64::from(g.role.number()));
     if mode != MODE_RING && mode != MODE_DIRECT {
         die(E_MODE);
     }
@@ -291,8 +296,8 @@ fn bring_up_device() {
     }
     // Check what we are talking to: a keyboard driver that skipped this would happily program a
     // disk's queues. A direct grant's structures carry no device type (virtio-pci keeps it in
-    // configuration space, which the driver is not granted), so there the starter's choice of
-    // function is the check.
+    // configuration space, which the driver is not granted), so there `direct::take` checked the
+    // type the device handoff record names before any register access.
     if !direct::is_direct() && mr(DEVICE_ID) != VIRTUAL_IO_ID_INPUT {
         die(E_DEVICE_ID);
     }
@@ -365,7 +370,7 @@ struct Events {
     seen: u16,           // used-ring index already drained
     avail: u16,          // our avail-ring index
     tail: u32,           // our end of the compositor's input ring (MODE_RING)
-    direct_buf: [u8; 8], // buffered bytes awaiting one OPERATION_BYTES CALL (MODE_DIRECT)
+    direct_buf: [u8; 8], // buffered bytes awaiting one Operation::BYTES CALL (MODE_DIRECT)
     direct_n: usize,
 }
 

@@ -33,7 +33,8 @@ fn xattr_set(handle: u64, name: &[u8], kind: u32, value: &[u8]) -> i64 {
     put_page_at(name.len(), value);
     call(
         FILE,
-        file_system::request(file_system::SETXATTR, handle, name.len() as u64),
+        file_system::request(file_system::Operation::SETXATTR, handle, name.len() as u64)
+            .expect("a request the contract packs"),
         extended_attribute::specification(kind, value.len() as u64),
     )
     .0 as i64
@@ -45,7 +46,8 @@ fn xattr_get(handle: u64, name: &[u8]) -> i64 {
     put_page(name);
     call(
         FILE,
-        file_system::request(file_system::GETXATTR, handle, name.len() as u64),
+        file_system::request(file_system::Operation::GETXATTR, handle, name.len() as u64)
+            .expect("a request the contract packs"),
         0,
     )
     .0 as i64
@@ -55,7 +57,8 @@ fn xattr_get(handle: u64, name: &[u8]) -> i64 {
 fn xattr_list(handle: u64) -> i64 {
     call(
         FILE,
-        file_system::request(file_system::LISTXATTR, handle, 0),
+        file_system::request(file_system::Operation::LISTXATTR, handle, 0)
+            .expect("a request the contract packs"),
         0,
     )
     .0 as i64
@@ -66,7 +69,12 @@ fn xattr_remove(handle: u64, name: &[u8]) -> i64 {
     put_page(name);
     call(
         FILE,
-        file_system::request(file_system::REMOVEXATTR, handle, name.len() as u64),
+        file_system::request(
+            file_system::Operation::REMOVEXATTR,
+            handle,
+            name.len() as u64,
+        )
+        .expect("a request the contract packs"),
         0,
     )
     .0 as i64
@@ -132,7 +140,8 @@ pub(crate) fn attr_witness(scratch: u64) -> u64 {
     fill_page(big.len(), extended_attribute::MAXIMUM_VALUE_BYTES + 1, b'Z');
     let r = call(
         FILE,
-        file_system::request(file_system::SETXATTR, scratch, big.len() as u64),
+        file_system::request(file_system::Operation::SETXATTR, scratch, big.len() as u64)
+            .expect("a request the contract packs"),
         extended_attribute::specification(
             extended_attribute::RAW,
             (extended_attribute::MAXIMUM_VALUE_BYTES + 1) as u64,
@@ -143,11 +152,11 @@ pub(crate) fn attr_witness(scratch: u64) -> u64 {
         v |= attributes::OVERSIZE_REFUSED;
     }
 
-    // 4. Removing it takes it away, and reading it afterwards is ENODATA. Without this the round
+    // 4. Removing it takes it away, and reading it afterwards is ENOATTR. Without this the round
     //    trip above is equally true of a store that never forgets anything.
     if xattr_remove(scratch, attributes::NAME) >= 0
         && file_system_contract::error::code(xattr_get(scratch, attributes::NAME))
-            == Some(extended_attribute::ENODATA)
+            == Some(extended_attribute::ENOATTR)
     {
         v |= attributes::GONE_AFTER_REMOVE;
     }
@@ -236,7 +245,8 @@ fn a_full_enumeration_does_not_name_the_store() -> u64 {
     for _ in 0..64 {
         let n = call(
             FILE,
-            file_system::request(file_system::READDIR, file_system::ROOT, 0),
+            file_system::request(file_system::Operation::READDIR, file_system::ROOT, 0)
+                .expect("a request the contract packs"),
             cursor,
         )
         .0 as i64;
@@ -246,7 +256,7 @@ fn a_full_enumeration_does_not_name_the_store() -> u64 {
         }
         get_page(n as usize, &mut buf);
         let mut seen = 0u64;
-        for (name, _) in
+        for file_system_contract::directory_entry::Entry { name, .. } in
             file_system_contract::directory_entry::iter(&buf[..(n as usize).min(buf.len())])
         {
             if name == extended_attribute::STORE_DIRECTORY.as_bytes() {

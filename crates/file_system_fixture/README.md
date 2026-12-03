@@ -16,7 +16,7 @@ cut, and the shell links the witness words. Each use is a test hook or a test la
 ## EXAMPLES
 
 ```rust
-use file_system_contract::grant;
+use file_system_contract::start_conventions::grant;
 use file_system_fixture::{MOTD, MOTD_NAME, escape};
 
 // The host build writes this file into the image, and the test expects these bytes back.
@@ -29,7 +29,7 @@ assert_eq!(escape::SECOND_FILE.count_ones(), 1);
 ## What is proven
 
 Nothing is machine-checked: there are no Kani harnesses. The crate's tests check every name against
-`file_system_contract::grant::fits` and the witnesses' bits for overlap. The tests that check the
+`file_system_contract::start_conventions::grant::fits` and the witnesses' bits for overlap. The tests that check the
 staged glob names against a glob matcher live with the matcher.
 
 ## What it holds
@@ -47,7 +47,7 @@ staged glob names against a glob matcher live with the matcher.
   staged image back through a small `Reader` trait and names the first entry that differs.
 - Benchmarks: `throughput` fixes the transfer unit (`file_system_contract::file_system::MAXIMUM_TRANSFER_BYTES`),
   the bytes per phase and the phase tags, and `walk` fixes the tree a walk measures.
-- Names ride in grants, so every file and directory name here fits `file_system_contract::grant::fits`;
+- Names ride in grants, so every file and directory name here fits `file_system_contract::start_conventions::grant::fits`;
   the crate's tests check that against the contract, and check the witnesses' bits for overlap.
 
 The doc comments say what each item is and what reads it. The reasons behind the values are in

@@ -2,8 +2,8 @@
 //! **The byte-sink test fixture**: the bytes an indifferent writer writes, the file a file sink
 //! writes them into, and the sentinels its report carries. One definition, so the component and the
 //! kernel-side test cannot disagree about what "the same bytes" means. They are a test harness's
-//! facts, not part of the wire contract. Its one dependency is `byte_sink_contract`, whose `Sent`
-//! it reports.
+//! facts, not part of the wire contract. Its one dependency is `byte_sink_contract`, whose `SEND`
+//! outcome it reports.
 //!
 //! Not published: nothing outside this tree has a reason to read it.
 //!
@@ -11,7 +11,7 @@
 //! `socket_fixture` and `file_system_fixture`. Considered `byte_sink_test_fixture`, which repeats
 //! what `fixture` already says.
 
-use byte_sink_contract::Sent;
+use byte_sink_contract::SendError;
 
 /// What `fixtures/src/sink_transcript_writer.rs` writes. Long enough to span several messages and to
 /// end mid-message, so a decoder that only ever sees full 16-byte chunks is not being flattered
@@ -29,7 +29,7 @@ pub const SINK_NAME: &str = "sinkout";
 
 /// A sink reports this once its destination is open and before it takes a byte, so a hang in
 /// opening the file is distinguishable from a hang in the serve path. Same discipline as
-/// `file_system_contract::READY`.
+/// `file_system_contract::start_conventions::READY`.
 ///
 /// Name: provisional, minted 2026-11-21 (UTC) by lane lane/byte-sink-contract-in-tree-work.
 pub const READY: u64 = 0x5142_0000_0000_0001;
@@ -41,7 +41,7 @@ pub const DONE: u64 = 0x5142_0000_0000_0002;
 
 /// A sink reports this on a message the contract does not define, with the offending first word
 /// in the second position. It refuses rather than guessing (see
-/// [`byte_sink_contract::Message::Malformed`]).
+/// [`byte_sink_contract::DecodeError`]).
 ///
 /// Name: provisional, minted 2026-11-21 (UTC) by lane lane/byte-sink-contract-in-tree-work.
 pub const BAD: u64 = 0x5142_0000_0000_0003;
@@ -50,11 +50,12 @@ pub const BAD: u64 = 0x5142_0000_0000_0003;
 /// serves is about telling `Gone` from `NoSink` and a boolean cannot carry that.
 ///
 /// Name: provisional, minted 2026-11-21 (UTC) by lane lane/byte-sink-contract-in-tree-work.
-pub const fn code(sent: Sent) -> u64 {
+pub const fn code(sent: Result<(), SendError>) -> u64 {
     match sent {
-        Sent::Ok => 0,
-        Sent::Gone => 1,
-        Sent::NoSink => 2,
+        Ok(()) => 0,
+        Err(SendError::Gone) => 1,
+        // `SendError` is non-exhaustive; the contract reads every refusal but `Gone` as no sink.
+        Err(_) => 2,
     }
 }
 
@@ -66,8 +67,8 @@ mod tests {
     /// that could not tell `Gone` from `NoSink` in a report would not be testing anything.
     #[test]
     fn the_report_codes_tell_the_three_outcomes_apart() {
-        assert_ne!(code(Sent::Ok), code(Sent::Gone));
-        assert_ne!(code(Sent::Ok), code(Sent::NoSink));
-        assert_ne!(code(Sent::Gone), code(Sent::NoSink));
+        assert_ne!(code(Ok(())), code(Err(SendError::Gone)));
+        assert_ne!(code(Ok(())), code(Err(SendError::NoSink)));
+        assert_ne!(code(Err(SendError::Gone)), code(Err(SendError::NoSink)));
     }
 }

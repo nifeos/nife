@@ -387,7 +387,7 @@ fn a_badge_with_no_window_is_refused() {
 }
 
 /// A sync-only badge answers `SYNC` and refuses every other verb (milestone 805 (`reboot` at the
-/// prompt), `file_system::BIND_SYNC`), through [`Server::handle`], the dispatch the EL0 binary runs: every
+/// prompt), `file_system::Operation::BIND_SYNC`), through [`Server::handle`], the dispatch the EL0 binary runs: every
 /// verb from `OPEN` to `UNBIND`, on `ROOT` and on a real handle, is `EPERM` and reaches no device,
 /// and `SYNC` reaches the device once and answers its count. An unbound badge's `SYNC` still needs
 /// a handle with `WRITE`, as it always did.
@@ -413,25 +413,27 @@ fn a_sync_only_badge_answers_sync_and_refuses_everything_else() {
     window[..4].copy_from_slice(b"motd");
     let mut edges = Flushes(0);
     use file_system_contract::file_system;
-    for code in 0..=file_system::BIND_SYNC {
-        if code == file_system::SYNC {
+    for code in (0..=u8::from(file_system::Operation::BIND_SYNC)).map(file_system::Operation::from)
+    {
+        if code == file_system::Operation::SYNC {
             continue;
         }
         for handle in [file_system::ROOT, file] {
             let (r0, _) = srv.handle(
                 3,
-                file_system::request(code, handle, 4),
+                file_system::request(code, handle, 4).expect("a request the contract packs"),
                 0,
                 &mut window,
                 &mut edges,
             );
-            assert_eq!(r0, -(EPERM as i64), "opcode {code} on handle {handle}");
+            assert_eq!(r0, -(EPERM as i64), "opcode {code:?} on handle {handle}");
         }
     }
     assert_eq!(edges.0, 0, "a refused verb reached the device");
     let (r0, _) = srv.handle(
         3,
-        file_system::request(file_system::SYNC, file_system::ROOT, 0),
+        file_system::request(file_system::Operation::SYNC, file_system::ROOT, 0)
+            .expect("a request the contract packs"),
         0,
         &mut window,
         &mut edges,
@@ -444,7 +446,8 @@ fn a_sync_only_badge_answers_sync_and_refuses_everything_else() {
     assert!(!srv.is_sync_only(3));
     let (r0, _) = srv.handle(
         3,
-        file_system::request(file_system::SYNC, file_system::ROOT, 0),
+        file_system::request(file_system::Operation::SYNC, file_system::ROOT, 0)
+            .expect("a request the contract packs"),
         0,
         &mut window,
         &mut edges,
@@ -671,7 +674,9 @@ fn a_symbolic_link_is_never_followed_or_opened() {
     .expect("populate");
     let mut srv = Server::open(fs.disk).expect("open");
     let errno = |r: Result<u32>| r.err().map(|e| e.errno);
-    let eloop = subtree_scope::Refusal::Symlink.errno();
+    // In the engine's numbering, as every `Server` method answers; `error_number` puts it on the
+    // wire as `subtree_scope`'s own number.
+    let eloop = syscall::error::ELOOP;
     assert_eq!(
         errno(srv.open_file_path(0, &named("sub/link/secret"), directory::rights::READ)),
         Some(eloop)

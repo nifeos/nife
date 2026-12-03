@@ -45,7 +45,8 @@ fn ask(n: usize) -> Option<(usize, u64)> {
     if GRANTED.load(Ordering::Relaxed) == 2 {
         return None;
     }
-    let request = proto::request(proto::GET, n as u64).expect("GET is a defined operation");
+    let request = proto::request(proto::Operation::GET, n)
+        .expect("the caller asks for one to `MAXIMUM_BYTES` bytes");
     let (r0, r1) = rt::call(ENTROPY, request, 0);
     match proto::delivered_bytes(r0) {
         Some(count) => {
@@ -67,7 +68,7 @@ fn ask(n: usize) -> Option<(usize, u64)> {
 pub fn fill_bytes(bytes: &mut [u8]) {
     let mut filled = 0;
     while filled < bytes.len() {
-        let want = (bytes.len() - filled).min(proto::MAXIMUM_BYTES as usize);
+        let want = (bytes.len() - filled).min(proto::MAXIMUM_BYTES);
         let Some((count, word)) = ask(want) else {
             panic!(
                 "std::random on nife: this process holds no entropy capability, so it \

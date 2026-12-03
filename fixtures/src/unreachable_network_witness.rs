@@ -96,8 +96,8 @@ interfaces_note::carry_interfaces!(&[
         version: capability_manifest_note::NOTE_SET_VERSION
     },
     interfaces_note::DeclaredInterface {
-        id: clock_contract::INTERFACE_ID,
-        version: clock_contract::VERSION
+        id: moho_abi::clock::INTERFACE_ID,
+        version: moho_abi::clock::VERSION
     },
     interfaces_note::DeclaredInterface {
         id: counter_frequency_contract::INTERFACE_ID,
@@ -168,8 +168,11 @@ fn start(_a0: u64, _a1: u64, _a2: u64) -> ! {
     });
     let (r0, _) = call(
         grant_contract::ENTROPY_SLOT,
-        entropy_contract::request(entropy_contract::GET, entropy_contract::MAXIMUM_BYTES)
-            .expect("GET is a defined operation"),
+        entropy_contract::request(
+            entropy_contract::Operation::GET,
+            entropy_contract::MAXIMUM_BYTES,
+        )
+        .expect("GET is a defined operation"),
         0,
     );
     say(match r0 as i64 {

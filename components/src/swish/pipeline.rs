@@ -515,7 +515,7 @@ fn spawn_stages(
 /// as a spawned program cannot tell what is in its output slot.
 pub(super) trait ByteOut {
     fn push(&mut self, bytes: &[u8]);
-    /// Say the stream is over. On a pipe that is `OPERATION_END_OF_STREAM`; on a file it is the last write.
+    /// Say the stream is over. On a pipe that is `Operation::END_OF_STREAM`; on a file it is the last write.
     fn finish(&mut self);
 }
 
@@ -594,7 +594,7 @@ impl SinkWriter {
                 words.word_one,
                 words.word_two
             )),
-            byte_sink_contract::Sent::Ok
+            Ok(())
         ) {
             self.stopped = true;
         }
@@ -648,7 +648,7 @@ fn open_at(
     for level in 0..at.depth() {
         let r = nav.name_call_in(
             t,
-            file_system::OPENDIR,
+            file_system::Operation::OPENDIR,
             handle,
             at.component(level).unwrap_or_default(),
             t.rights,
@@ -679,18 +679,19 @@ fn open_sink(nav: &mut Nav, g: grant_plan::FileGrant, mode: line::Mode) -> Resul
     let (dir_handle, opened) = open_at(nav, t, g.directory, &mut tmp)?;
     let name = g.name.as_bytes();
     let dir = t.slot;
-    let mut handle = nav.name_call_in(t, file_system::CREATE, dir_handle, name, 0);
+    let mut handle = nav.name_call_in(t, file_system::Operation::CREATE, dir_handle, name, 0);
     // A file this shell just created is empty, so neither operator has anything to do to it. Only
     // the name that was already there needs a decision.
     let mut off = 0u64;
     if handle < 0 {
-        handle = nav.name_call_in(t, file_system::OPEN, dir_handle, name, 0);
+        handle = nav.name_call_in(t, file_system::Operation::OPEN, dir_handle, name, 0);
         if handle >= 0 {
             let r = match mode {
                 line::Mode::Truncate => {
                     call(
                         dir,
-                        file_system::request(file_system::TRUNCATE, handle as u64, 0),
+                        file_system::request(file_system::Operation::TRUNCATE, handle as u64, 0)
+                            .expect("a request the contract packs"),
                         0,
                     )
                     .0 as i64
@@ -698,7 +699,8 @@ fn open_sink(nav: &mut Nav, g: grant_plan::FileGrant, mode: line::Mode) -> Resul
                 line::Mode::Append => {
                     let size = call(
                         dir,
-                        file_system::request(file_system::FSTAT, handle as u64, 0),
+                        file_system::request(file_system::Operation::FSTAT, handle as u64, 0)
+                            .expect("a request the contract packs"),
                         0,
                     )
                     .0 as i64;
@@ -738,7 +740,13 @@ pub(super) fn open_source(nav: &mut Nav, g: grant_plan::FileGrant) -> Result<Fil
     let t = nav.tree(g.side);
     let mut tmp = [0u64; grant_navigation::MAXIMUM_DEPTH];
     let (dir_handle, opened) = open_at(nav, t, g.directory, &mut tmp)?;
-    let handle = nav.name_call_in(t, file_system::OPEN, dir_handle, g.name.as_bytes(), 0);
+    let handle = nav.name_call_in(
+        t,
+        file_system::Operation::OPEN,
+        dir_handle,
+        g.name.as_bytes(),
+        0,
+    );
     for h in tmp.iter().take(opened) {
         nav.close_in(t, *h);
     }
@@ -778,7 +786,8 @@ impl FileOut {
         put_page(&self.buf[..self.n]);
         let r = call(
             self.dir,
-            file_system::request(file_system::WRITE, self.handle, self.n as u64),
+            file_system::request(file_system::Operation::WRITE, self.handle, self.n as u64)
+                .expect("a request the contract packs"),
             self.off,
         )
         .0 as i64;
@@ -819,7 +828,8 @@ impl ByteOut for FileOut {
         self.flush();
         call(
             self.dir,
-            file_system::request(file_system::CLOSE, self.handle, 0),
+            file_system::request(file_system::Operation::CLOSE, self.handle, 0)
+                .expect("a request the contract packs"),
             0,
         );
     }
@@ -833,7 +843,7 @@ pub(super) struct FileIn {
 
 impl FileIn {
     /// **Stream the file over the sink contract**, which is the whole of `<`: the head stage
-    /// receives `OPERATION_BYTES` until `OPERATION_END_OF_STREAM` on a rendezvous, as from a `|`.
+    /// receives `Operation::BYTES` until `Operation::END_OF_STREAM` on a rendezvous, as from a `|`.
     fn stream_into(&mut self, pipe: u64) {
         let mut w = SinkWriter::new(pipe);
         let mut off = 0u64;
@@ -841,7 +851,8 @@ impl FileIn {
         loop {
             let got = call(
                 self.dir,
-                file_system::request(file_system::READ, self.handle, FILE_CHUNK as u64),
+                file_system::request(file_system::Operation::READ, self.handle, FILE_CHUNK as u64)
+                    .expect("a request the contract packs"),
                 off,
             )
             .0 as i64;
@@ -861,7 +872,8 @@ impl FileIn {
         w.finish();
         call(
             self.dir,
-            file_system::request(file_system::CLOSE, self.handle, 0),
+            file_system::request(file_system::Operation::CLOSE, self.handle, 0)
+                .expect("a request the contract packs"),
             0,
         );
     }
@@ -888,16 +900,16 @@ fn drain_into(f: &mut FileOut) {
             return;
         }
         let mut buf = [0u8; byte_sink_contract::MAXIMUM_INLINE_BYTES];
-        match byte_sink_contract::unpack(
+        match byte_sink_contract::Message::decode(
             byte_sink_contract::MessageWords::new(w0, w1, w2),
             &mut buf,
         ) {
-            byte_sink_contract::Message::Bytes(n) => f.push(&buf[..n]),
-            byte_sink_contract::Message::EndOfStream => {
+            Ok(byte_sink_contract::Message::Bytes(n)) => f.push(&buf[..n]),
+            Ok(byte_sink_contract::Message::EndOfStream) => {
                 f.finish();
                 return;
             }
-            byte_sink_contract::Message::Malformed => {
+            Err(_) => {
                 f.finish();
                 print(b"  (that program sent something this shell cannot read as bytes)\n");
                 return;

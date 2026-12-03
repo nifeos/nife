@@ -202,7 +202,7 @@ impl<D: Disk> Server<D> {
         Ok(self.install(Entry::Dir(ptr, granted)))
     }
 
-    /// **Narrow a directory handle already held** (`file_system::NARROW`, §173 (narrowing the root of the shell's namespace)): hand back a second handle
+    /// **Narrow a directory handle already held** (`file_system::Operation::NARROW`, §173 (narrowing the root of the shell's namespace)): hand back a second handle
     /// to the same directory carrying `requested` rights, resolving no name.
     ///
     /// The rights are [`Rights::attenuate`] of the held handle's, the function [`Server::open_dir`]
@@ -402,7 +402,7 @@ impl<D: Disk> Server<D> {
     ///
     /// Needs [`directory::rights::REMOVE`] on the source and [`directory::rights::CREATE`] on the destination, each refused
     /// with [`directory::EROFS`] before anything is resolved. `EINVAL` for a directory moved between
-    /// directories ([`file_system_contract::file_system::RENAME`]) or a name that is not one component.
+    /// directories ([`file_system_contract::file_system::Operation::RENAME`]) or a name that is not one component.
     /// `EISDIR` or `ENOTDIR` for replacing a destination of the other kind, a check the engine does
     /// not make; `ENOTEMPTY` from the engine. See nifeos/record:notes/fs-server/the-core.md.
     pub fn rename(
@@ -461,7 +461,7 @@ impl<D: Disk> Server<D> {
     ///
     /// Needs [`directory::rights::REMOVE`], refused with [`directory::EROFS`] before the name is resolved. `ENOENT` if
     /// there is no such entry, `EINVAL` if it is not one component, [`directory::EISDIR`] for a directory
-    /// ([`file_system_contract::file_system::UNLINK`]). A file still open survives until its last
+    /// ([`file_system_contract::file_system::Operation::UNLINK`]). A file still open survives until its last
     /// [`Server::close`] (milestone 47; nifeos/record:notes/fs-server/the-core.md).
     ///
     /// # BUGS
@@ -517,7 +517,7 @@ impl<D: Disk> Server<D> {
     // handle's rights are attenuated to `directory::rights::READ | directory::rights::WRITE`, so `directory::rights::SET_MODIFICATION_TIME_AT` could never be
     // checked against one.
 
-    /// **The modification time of `name`, in Unix seconds** (`file_system_contract::file_system::GET_MODIFICATION_TIME_UNIX_SECONDS`).
+    /// **The modification time of `name`, in Unix seconds** (`file_system_contract::file_system::Operation::GET_MODIFICATION_TIME_UNIX_SECONDS`).
     /// The seconds are the server's stamp (the wall clock once it reads as set, the counter before
     /// that; see the `BUGS` of [`Server`]), or the value `touch -t` stored.
     ///
@@ -535,14 +535,14 @@ impl<D: Disk> Server<D> {
         Ok(node.data().mtime().0)
     }
 
-    /// Set `name`'s modification time to now (`file_system_contract::file_system::SET_MODIFICATION_TIME`, bare `touch`).
+    /// Set `name`'s modification time to now (`file_system_contract::file_system::Operation::SET_MODIFICATION_TIME`, bare `touch`).
     ///
     /// "Now" is [`Server::stamp`]: the wall clock as seconds and nanoseconds once the clock page
     /// reads as set, and strictly later than every earlier stamp, so a touch after a write never
     /// lands earlier than the write, even across a clock step backward. Two touches in sequence
     /// observe increasing times. Needs [`directory::rights::WRITE`], refused with [`directory::EROFS`]
     /// before the name is resolved, and no more, because the server observed the value (DECISIONS
-    /// §112). See `file_system_contract::file_system::SET_MODIFICATION_TIME` and nifeos/record:notes/touch.md's `BUGS`.
+    /// §112). See `file_system_contract::file_system::Operation::SET_MODIFICATION_TIME` and nifeos/record:notes/touch.md's `BUGS`.
     pub fn set_mtime_now(&mut self, handle: u32, name: &NameCopy) -> Result<()> {
         let name = name.component()?;
         let (parent, rights) = self.dir_at(handle)?;
@@ -558,7 +558,7 @@ impl<D: Disk> Server<D> {
     }
 
     /// Set `name`'s modification time to a caller-supplied Unix-seconds value
-    /// (`file_system_contract::file_system::SET_MODIFICATION_TIME_AT_UNIX_SECONDS`, `touch -t`): the ability to lie about history.
+    /// (`file_system_contract::file_system::Operation::SET_MODIFICATION_TIME_AT_UNIX_SECONDS`, `touch -t`): the ability to lie about history.
     ///
     /// Needs [`directory::rights::WRITE`] and [`directory::rights::SET_MODIFICATION_TIME_AT`] (DECISIONS §112 (`touch`'s two behaviors need two
     /// rights: write covers "now", a separate right covers "arbitrary")), refused with
@@ -591,15 +591,15 @@ impl<D: Disk> Server<D> {
     /// page, larger than [`extended_attribute::MAXIMUM_VALUE_BYTES`], so it cannot fire there.
     pub fn get_xattr(&mut self, handle: u32, name: &[u8], out: &mut [u8]) -> Result<(u32, usize)> {
         if !extended_attribute::is_valid_name(name) {
-            return Err(Error::new(extended_attribute::ERANGE));
+            return Err(Error::new(syscall::error::ERANGE));
         }
         let ptr = self.node_at(handle, directory::rights::READ, EBADF)?;
         self.look(|transaction| {
             let blob = read_attrs(transaction, ptr.id())?;
             let (kind, value) = extended_attribute::store::get(&blob, name)
-                .ok_or(Error::new(extended_attribute::ENODATA))?;
+                .ok_or(Error::new(syscall::error::ENODATA))?;
             if out.len() < value.len() {
-                return Err(Error::new(extended_attribute::ERANGE));
+                return Err(Error::new(syscall::error::ERANGE));
             }
             out[..value.len()].copy_from_slice(value);
             Ok((kind, value.len()))
@@ -607,7 +607,7 @@ impl<D: Disk> Server<D> {
     }
 
     /// Set one extended attribute on the node `handle` names; creating and replacing are one
-    /// operation ([`file_system_contract::file_system::SETXATTR`]).
+    /// operation ([`file_system_contract::file_system::Operation::SETXATTR`]).
     ///
     /// [`directory::EROFS`] without [`directory::rights::WRITE`]. The three ceilings answer [`extended_attribute::ERANGE`],
     /// [`extended_attribute::E2BIG`] and [`extended_attribute::ENOSPC`], so a caller can tell which it hit. Crash-atomic with
@@ -617,10 +617,10 @@ impl<D: Disk> Server<D> {
         // buffer from a length it invented. `store::set` checks again, and that is the copy the host
         // tests exercise; this one is the boundary.
         if !extended_attribute::is_valid_name(name) {
-            return Err(Error::new(extended_attribute::ERANGE));
+            return Err(Error::new(syscall::error::ERANGE));
         }
         if value.len() > extended_attribute::MAXIMUM_VALUE_BYTES {
-            return Err(Error::new(extended_attribute::E2BIG));
+            return Err(Error::new(syscall::error::E2BIG));
         }
         let ptr = self.node_at(handle, directory::rights::WRITE, EROFS)?;
         let now = self.stamp();
@@ -630,7 +630,7 @@ impl<D: Disk> Server<D> {
             // and `store::set` never has to refuse for want of room.
             let mut out =
                 alloc::vec![0u8; blob.len() + extended_attribute::store::record_len(name.len(), value.len())];
-            let n = extended_attribute::store::set(&blob, name, kind, value, &mut out).map_err(Error::new)?;
+            let n = extended_attribute::store::set(&blob, name, kind, value, &mut out).map_err(edit_refused)?;
             write_attrs(transaction, ptr.id(), &out[..n], now)
         })
     }
@@ -657,14 +657,15 @@ impl<D: Disk> Server<D> {
     /// caller asked about one specific thing.
     pub fn remove_xattr(&mut self, handle: u32, name: &[u8]) -> Result<()> {
         if !extended_attribute::is_valid_name(name) {
-            return Err(Error::new(extended_attribute::ERANGE));
+            return Err(Error::new(syscall::error::ERANGE));
         }
         let ptr = self.node_at(handle, directory::rights::WRITE, EROFS)?;
         let now = self.stamp();
         self.change(|transaction| {
             let blob = read_attrs(transaction, ptr.id())?;
             let mut out = alloc::vec![0u8; blob.len()];
-            let n = extended_attribute::store::remove(&blob, name, &mut out).map_err(Error::new)?;
+            let n =
+                extended_attribute::store::remove(&blob, name, &mut out).map_err(edit_refused)?;
             write_attrs(transaction, ptr.id(), &out[..n], now)
         })
     }
@@ -713,7 +714,7 @@ impl<D: Disk> Server<D> {
         Ok(())
     }
 
-    /// How much room the image has ([`file_system_contract::file_system::GET_VOLUME_STATISTICS`], milestone 54 (a network file service a Mac can actually mount)), as
+    /// How much room the image has ([`file_system_contract::file_system::Operation::GET_VOLUME_STATISTICS`], milestone 54 (a network file service a Mac can actually mount)), as
     /// `(block_size, total_blocks, free_blocks)`.
     ///
     /// The handle is validated and not used: holding any minted handle entitles a caller to ask, so
@@ -735,10 +736,10 @@ impl<D: Disk> Server<D> {
     /// May this handle ask for the storage to be made durable? (milestone 55). `Ok(())` when it
     /// may; the caller then does the IO.
     ///
-    /// The permission half of `file_system_contract::file_system::SYNC`, and it performs no flush: RedoxFS's
-    /// `Disk` has no sync method, so the flush is a `file_system_contract::block::FLUSH` in the binary.
+    /// The permission half of `file_system_contract::file_system::Operation::SYNC`, and it performs no flush: RedoxFS's
+    /// `Disk` has no sync method, so the flush is a `file_system_contract::block::Operation::FLUSH` in the binary.
     /// Takes a handle of either kind and needs [`directory::rights::WRITE`], refused with [`directory::EROFS`];
-    /// `file_system_contract::file_system::SYNC` has the rights argument.
+    /// `file_system_contract::file_system::Operation::SYNC` has the rights argument.
     ///
     /// Name: provisional, minted by milestone 55's durability lane on 2026-08-18.
     pub fn sync_permitted(&self, handle: u32) -> Result<()> {

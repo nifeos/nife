@@ -26,7 +26,7 @@ use user_mode_runtime::{call, receive_request, reply, send};
 const BLK: u64 = 0;
 /// Slot 1: the request endpoint, `READ`. Clients `CALL` it with `file_system_contract::file_system`.
 const CLIENTS: u64 = 1;
-/// Slot 2: a report endpoint, `WRITE`: [`file_system_contract::READY`] and the disk's size once a
+/// Slot 2: a report endpoint, `WRITE`: [`file_system_contract::start_conventions::READY`] and the disk's size once a
 /// `GET_SIZE_BYTES` has come back.
 const REPORT: u64 = 2;
 
@@ -45,12 +45,22 @@ user_mode_runtime::program_entry!(start);
 
 /// Name: provisional, minted 2026-10-18 (UTC) by lane/ioping-direct-io.
 fn start(_: u64, _: u64, _: u64) -> ! {
-    let size = call(BLK, file_system_contract::request(block::GET_SIZE_BYTES), 0).0 as i64;
+    let size = call(
+        BLK,
+        block::request(block::Operation::GET_SIZE_BYTES, 1).expect("one block is in range"),
+        0,
+    )
+    .0 as i64;
     if size <= 0 {
         send(REPORT, 0xDEAD_0001, size as u64, 0);
         user_mode_runtime::exit();
     }
-    send(REPORT, file_system_contract::READY, size as u64, 0);
+    send(
+        REPORT,
+        file_system_contract::start_conventions::READY,
+        size as u64,
+        0,
+    );
 
     let mut tree = Tree::new(size as u64);
     loop {
@@ -74,7 +84,9 @@ fn start(_: u64, _: u64, _: u64) -> ! {
         let (r0, r1) = match tree.handle(req.w0, req.w1, page) {
             Answer::Reply(r0, r1) => (r0, r1),
             Answer::Read(read) => {
-                let got = call(BLK, block::request(block::READ, read.blocks), read.block).0 as i64;
+                let first_word = block::request(block::Operation::READ, read.blocks)
+                    .expect("a tree read asks for 1 to TRANSFER_BLOCKS blocks");
+                let got = call(BLK, first_word, read.block).0 as i64;
                 if got < 0 {
                     (error::word(EIO), 0)
                 } else {

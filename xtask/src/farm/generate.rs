@@ -73,11 +73,12 @@ pub(super) fn std_generate_modules() -> bool {
     };
     let jobs = COPIED_FILES.iter().map(|copied| {
         (
+            copied,
             directories[copied.package].join(copied.file),
             farm_std_src().join(copied.destination),
         )
     });
-    for (src, dst) in jobs {
+    for (copied, src, dst) in jobs {
         let Ok(text) = std::fs::read_to_string(&src) else {
             eprintln!("std-src: cannot read {}", src.display());
             return false;
@@ -97,6 +98,13 @@ pub(super) fn std_generate_modules() -> bool {
         // its page's address from the layout): inside std, `moho_abi` is a sibling module, not a
         // crate.
         let body = body.replace("moho_abi::layout::", "super::moho_abi::layout::");
+        // The one copied crate whose modules name its own root: inside std the root is std's, and
+        // the copy is `sys::moho_abi`.
+        let body = if copied.package == "moho_abi" {
+            root_paths_under(&body, "crate::sys::moho_abi::")
+        } else {
+            body
+        };
         if let Err(e) = std::fs::write(&dst, body) {
             eprintln!("std-src: cannot write {}: {e}", dst.display());
             return false;
@@ -105,10 +113,54 @@ pub(super) fn std_generate_modules() -> bool {
     true
 }
 
+/// The modules a copied crate root names that std has no use for: each is copied empty, so its file
+/// is not read. `start_conventions` is `file_system_contract`'s caretaker start conventions, whose
+/// modules are nested out of line and name their own crate, neither of which a copy can carry.
+const MODULES_LEFT_OUT: [&str; 1] = ["start_conventions"];
+
+/// `body` with each column-0 `pub mod x;` of [`MODULES_LEFT_OUT`] made an empty inline module, so
+/// the doc comment above it still has an item. The names are provisional.
+pub(super) fn empty_modules_left_out(body: &str) -> String {
+    MODULES_LEFT_OUT
+        .iter()
+        .fold(body.to_string(), |body, name| {
+            body.lines()
+                .map(|line| {
+                    if line == format!("pub mod {name};") {
+                        format!("pub mod {name} {{}}")
+                    } else {
+                        line.to_string()
+                    }
+                })
+                .collect::<Vec<_>>()
+                .join("\n")
+        })
+}
+
+/// `body` with each `crate::` path starting at `root` instead. A macro's `$crate::` and a name that
+/// only ends in `crate` stay as they are.
+///
+/// Name: provisional, minted 2026-12-02 (UTC) by lane/1160-clock-from-moho-abi.
+pub(super) fn root_paths_under(body: &str, root: &str) -> String {
+    let mut out = String::with_capacity(body.len());
+    let mut rest = body;
+    while let Some(at) = rest.find("crate::") {
+        let (before, found) = rest.split_at(at);
+        out.push_str(before);
+        let is_a_path_root =
+            !before.ends_with(|c: char| c == '$' || c == '_' || c.is_alphanumeric());
+        out.push_str(if is_a_path_root { root } else { "crate::" });
+        rest = &found["crate::".len()..];
+    }
+    out.push_str(rest);
+    out
+}
+
 /// One copied file's text as std takes it, before the doc-example strip: `text`, read from `src`,
 /// without its crate-level inner attributes and its trailing `#[cfg(test)]` module, with each
-/// column-0 `pub mod x;` inlined. Refuses a file whose `pub mod` file cannot be read, and one that
-/// still names a source file the copy leaves behind ([`references_left_behind`]).
+/// column-0 `pub mod x;` inlined, or emptied when it is one of [`MODULES_LEFT_OUT`]. Refuses a file
+/// whose `pub mod` file cannot be read, and one that still names a source file the copy leaves behind
+/// ([`references_left_behind`]).
 pub(super) fn copied_body(src: &Path, text: &str) -> Result<String, String> {
     let mut body: String = text
         .lines()
@@ -118,6 +170,7 @@ pub(super) fn copied_body(src: &Path, text: &str) -> Result<String, String> {
     if let Some(idx) = body.find("\n#[cfg(test)]\nmod tests") {
         body.truncate(idx);
     }
+    let body = empty_modules_left_out(&body);
     let modules = out_of_line_modules(src, &body);
     let body = inline_modules(&body, |name| {
         let (_, path) = modules.iter().find(|(n, _)| n == name)?;
@@ -196,9 +249,9 @@ pub(super) fn inline_modules(
 /// maintainer would fix before it leaves), item 12). Without this, a second file added in a crate's
 /// own repository breaks std's build with an error that points at the copy, not at the crate.
 /// An item whose attributes include `#[cfg(test)]`, `#[cfg(kani)]` or `#[cfg(doctest)]` (or an
-/// `any(...)` of only those) is allowed: nothing sets them when std builds, so the file it names is
-/// never read. A comment line is skipped. A line inside a string literal reads as code, so a false
-/// refusal there fails loudly, never silently.
+/// `any(...)` of only those, or an `all(...)` that requires one) is allowed: nothing sets them
+/// when std builds, so the file it names is never read. A comment line is skipped. A line inside a
+/// string literal reads as code, so a false refusal there fails loudly, never silently.
 pub(super) fn references_left_behind(body: &str) -> Vec<String> {
     const INCLUDES: [&str; 3] = ["include!(", "include_str!(", "include_bytes!("];
     let mut found = Vec::new();
@@ -225,7 +278,7 @@ pub(super) fn references_left_behind(body: &str) -> Vec<String> {
 }
 
 /// Whether `attribute` is a `#[cfg(...)]` that std's build never sets: `test`, `kani`, `doctest`,
-/// or an `any(...)` of only those.
+/// an `any(...)` of only those, or an `all(...)` that requires one of them.
 fn is_build_time_only_gate(attribute: &str) -> bool {
     const UNSET: [&str; 3] = ["test", "kani", "doctest"];
     let Some(inner) = attribute
@@ -234,10 +287,17 @@ fn is_build_time_only_gate(attribute: &str) -> bool {
     else {
         return false;
     };
-    match inner.strip_prefix("any(").and_then(|i| i.strip_suffix(')')) {
-        Some(list) => list.split(',').all(|p| UNSET.contains(&p.trim())),
-        None => UNSET.contains(&inner.trim()),
+    let unset = |predicate: &str| UNSET.contains(&predicate.trim());
+    if let Some(list) = inner.strip_prefix("any(").and_then(|i| i.strip_suffix(')')) {
+        return list.split(',').all(unset);
     }
+    // A nested list does not split on its commas, so `all(any(x, test), y)` is refused.
+    if let Some(list) = inner.strip_prefix("all(").and_then(|i| i.strip_suffix(')'))
+        && !list.contains('(')
+    {
+        return list.split(',').any(unset);
+    }
+    unset(inner)
 }
 
 /// Whether `line` (trimmed) declares a module whose body is in another file: `mod x;`, with any

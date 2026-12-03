@@ -7,7 +7,7 @@
 /// **The name limits and the set bounds are the contract's**, one number spelled in two crates.
 #[test]
 fn the_planner_bounds_match_the_file_system_contract() {
-    use file_system_contract::{grant, nameset};
+    use file_system_contract::start_conventions::{grant, nameset};
     assert_eq!(
         grant_plan::MAXIMUM_FILE_NAME_BYTES,
         grant::MAXIMUM_NAME_BYTES
@@ -31,7 +31,7 @@ fn the_planner_bounds_match_the_file_system_contract() {
 /// it may hold, sharing every byte it may hold.
 #[test]
 fn the_widest_planned_set_encodes_in_the_contract_buffer() {
-    use file_system_contract::nameset;
+    use file_system_contract::start_conventions::nameset;
     use grant_plan::expansion::{MAXIMUM_NAME_SET_BYTES, MAXIMUM_NAMES};
     let wide = [b'w'; MAXIMUM_NAME_SET_BYTES / MAXIMUM_NAMES];
     let widest: [(&[u8], bool); MAXIMUM_NAMES] = [(&wide[..], false); MAXIMUM_NAMES];
@@ -43,12 +43,12 @@ fn the_widest_planned_set_encodes_in_the_contract_buffer() {
 /// matcher rather than asserted twice.
 ///
 /// The kernel test states its set literally (a `[(&[u8], bool); 2]` it hands to
-/// [`file_system_contract::nameset::encode`]), which is the only way to build a grant without an
+/// [`file_system_contract::start_conventions::nameset::encode`]), which is the only way to build a grant without an
 /// enumeration. That literal is only trustworthy if it *is* the expansion, so this pins it: the pattern matches the
 /// two names in the set and neither of the two controls, over the fixture as staged.
 #[test]
 fn the_glob_fixture_is_matched_by_the_pattern_it_is_staged_for() {
-    use file_system_contract::grant;
+    use file_system_contract::start_conventions::grant;
     use file_system_fixture::tree;
     let p = tree::GLOB_PATTERN;
     for name in [tree::GLOB_ONE, tree::GLOB_TWO] {
@@ -84,7 +84,7 @@ fn the_glob_fixture_is_matched_by_the_pattern_it_is_staged_for() {
 /// says it does.
 #[test]
 fn the_batching_fixture_is_over_the_bound_and_splits_where_the_gate_says() {
-    use file_system_contract::{grant, nameset};
+    use file_system_contract::start_conventions::{grant, nameset};
     use file_system_fixture::tree;
     let p = tree::MANY_PATTERN;
     for name in tree::MANY_NAMES {

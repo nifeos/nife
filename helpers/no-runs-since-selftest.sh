@@ -2,7 +2,7 @@
 #
 # helpers/no-runs-since-selftest.sh: the drain's clock for a merge group with no runs (no_runs_since in
 # helpers/merge-drain.sh) and the scan of the queue that uses it (stuck_heads_scan), against a stub gh
-# and a fixed clock. script/lint-fleet runs it.
+# and a fixed clock. script/lint-fleet runs it under dash and bash.
 #
 # The clock, each case with its own stub state:
 #   a group with runs, or with check runs, or a failing API   -> returns 1, posts nothing
@@ -18,7 +18,10 @@ set -e
 here="$(CDPATH='' cd -- "$(dirname -- "$0")" && pwd)"
 me="$(basename "$0")"
 tmp="$(mktemp -d)"
-trap 'rm -rf "$tmp"' EXIT HUP INT TERM
+trap 'rm -rf "$tmp"' EXIT
+trap 'exit 129' HUP
+trap 'exit 130' INT
+trap 'exit 143' TERM
 NOW=1800000000
 
 extract() { # <function name> <script> <out>
@@ -29,12 +32,12 @@ extract() { # <function name> <script> <out>
 mkdir "$tmp/bin" "$tmp/state"
 REAL_DATE="$(command -v date)"
 cat >"$tmp/bin/date" <<STUB
-#!/bin/sh
+#!/usr/bin/env sh
 [ "\$1" = "+%s" ] && { echo $NOW; exit 0; }
 exec "$REAL_DATE" "\$@"
 STUB
 cat >"$tmp/bin/gh" <<'STUB'
-#!/bin/sh
+#!/usr/bin/env sh
 # Stub gh: answers from $STUB_DIR; --jq is run with the real jq over the stored body.
 S="$STUB_DIR"
 expr=""
@@ -52,6 +55,7 @@ case "$*" in
 *"actions/runs?head_sha=FULL"*) answer "$S/runs-full.json" ;;
 *"actions/runs?head_sha="*) answer "$S/runs-${STUB_RUNS:-empty}.json" ;;
 *check-runs*) answer "$S/checks-${STUB_CHECKS:-0}.json" ;;
+*graphql*) answer "$S/queue-now.json" ;;
 *issues/*/comments*) answer "$S/comments.json" ;;
 *) echo "stub gh: unexpected $*" >&2; exit 1 ;;
 esac
@@ -87,8 +91,11 @@ comments() { # <epoch> <group> <user type> -> one comment
 extract no_runs_since "$here/merge-drain.sh" "$tmp/fn.sh"
 
 echo '[]' >"$S/comments.json"
-STUB_RUNS=full check 1 0 "a group with a workflow run was called empty"
-STUB_CHECKS=1 check 1 0 "a group with a check run was called empty"
+# Set and cleared around the call: bash 3.2 as sh keeps `VAR=x function` assignments after it.
+STUB_RUNS="" STUB_CHECKS="" DRY=""
+export STUB_RUNS STUB_CHECKS
+STUB_RUNS=full; check 1 0 "a group with a workflow run was called empty"; STUB_RUNS=""
+STUB_CHECKS=1; check 1 0 "a group with a check run was called empty"; STUB_CHECKS=""
 touch "$S/fail"; check 1 0 "a failing API was read as an empty group"; rm "$S/fail"
 check 1 1 "the first sighting did not post a marker"
 # Round trip: the body it posted, as a bot's comment, is what a later pass reads.
@@ -113,7 +120,9 @@ printf '[%s]' "$(comments 08 GROUPA Bot)" >"$S/comments.json"
 check 1 1 "a garbled marker counted"
 echo '[]' >"$S/comments.json"
 rm -f "$tmp/posted"
-DRY=1 call "$tmp/fn.sh" GROUPA >"$tmp/out" 2>"$tmp/err" || true
+DRY=1
+call "$tmp/fn.sh" GROUPA >"$tmp/out" 2>"$tmp/err" || true
+DRY=""
 grep -q "would run: gh pr comment 7" "$tmp/err" && [ ! -e "$tmp/posted" ] ||
 	{ echo "$me: a dry run did not print the marker comment on stderr, or posted it" >&2; exit 1; }
 
@@ -144,6 +153,34 @@ scan_checks() { # <scan script>
 }
 scan_checks "$tmp/scan.sh" || exit 1
 
+# The re-read just before a re-queue (entry_still_empty_head): head of the queue, same group, still empty.
+extract entry_still_empty_head "$here/merge-drain.sh" "$tmp/reread.sh"
+qnow() { # <position> <state> <group> <pr>
+	printf '{"data":{"repository":{"mergeQueue":{"entries":{"nodes":[{"position":%s,"state":"%s","headCommit":{"oid":"%s"},"pullRequest":{"number":%s}}]}}}}}' "$1" "$2" "$3" "$4" >"$S/queue-now.json"
+}
+reread() { # <script> -> status
+	PATH="$tmp/bin:$PATH" REPO=nifeos/nife sh -c '. "$1"; entry_still_empty_head 7 EMPTYA' sh "$1" >/dev/null 2>&1 && echo 0 || echo 1
+}
+reread_checks() {
+	qnow 1 AWAITING_CHECKS EMPTYA 7; [ "$(reread "$1")" = 0 ] || { echo "$me: the re-read refused an empty group at the head" >&2; return 1; }
+	qnow 2 AWAITING_CHECKS EMPTYA 7; [ "$(reread "$1")" = 1 ] || { echo "$me: the re-read allowed an entry that is not at the head" >&2; return 1; }
+	qnow 1 AWAITING_CHECKS OTHER 7; [ "$(reread "$1")" = 1 ] || { echo "$me: the re-read allowed a different group" >&2; return 1; }
+	qnow 1 AWAITING_CHECKS EMPTYA 8; [ "$(reread "$1")" = 1 ] || { echo "$me: the re-read allowed another pull request" >&2; return 1; }
+	qnow 1 QUEUED EMPTYA 7; [ "$(reread "$1")" = 1 ] || { echo "$me: the re-read allowed a queued entry" >&2; return 1; }
+	qnow 1 AWAITING_CHECKS EMPTYA 7; STUB_CHECKS=1 reread_one "$1" || return 1
+	touch "$S/fail"; [ "$(reread "$1")" = 1 ] || { rm "$S/fail"; echo "$me: the re-read allowed an unreadable queue" >&2; return 1; }; rm "$S/fail"
+}
+reread_one() { [ "$(STUB_CHECKS=1 reread "$1")" = 1 ] || { echo "$me: the re-read allowed a group with a check run" >&2; return 1; }; }
+reread_checks "$tmp/reread.sh" || exit 1
+for m in 's/\.position == 1 and //' 's/ and \.headCommit\.oid == \$g//' 's/ and \.pullRequest\.number == \$n//' 's/ and \.state == "AWAITING_CHECKS"//' 's/check-runs?per_page=1" --jq \.total_count 2>\/dev\/null)" = 0 \]/check-runs?per_page=1" --jq .total_count 2>\/dev\/null)" != 7 ]/'; do
+	sed "$m" "$tmp/reread.sh" >"$tmp/reread-mut.sh"
+	! cmp -s "$tmp/reread.sh" "$tmp/reread-mut.sh" || { echo "$me: the re-read falsification '$m' finds no line" >&2; exit 1; }
+	if ( reread_checks "$tmp/reread-mut.sh" ) >/dev/null 2>&1; then
+		echo "$me: the re-read falsification '$m' changed no result" >&2
+		exit 1
+	fi
+done
+
 # Falsification: each guard, removed in turn, must change a result. A mutant that does not differ
 # from the original, or that the checks still pass, fails the selftest.
 mutant() { # <name> <function> <file for the mutant> <sed expression>
@@ -161,8 +198,8 @@ check_with() { # <function script> <status> <posts>
 clock_checks() { # <function script>
 	set -e
 	echo '[]' >"$S/comments.json"
-	STUB_RUNS=full check_with "$1" 1 0
-	STUB_CHECKS=1 check_with "$1" 1 0
+	STUB_RUNS=full; check_with "$1" 1 0; STUB_RUNS=""
+	STUB_CHECKS=1; check_with "$1" 1 0; STUB_CHECKS=""
 	touch "$S/fail"; check_with "$1" 1 0; rm -f "$S/fail"
 	check_with "$1" 1 1
 	grep -q "no-runs-seen GROUPA $NOW " "$tmp/posted-body" || exit 1 # the posted marker carries the group

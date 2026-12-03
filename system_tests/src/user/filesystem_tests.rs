@@ -163,7 +163,10 @@ fn a_read_only_per_file_grant_survives_an_attacker() {
     if fs_service::fs_server_image().is_none() {
         crate::testing::skip!(fs_service::NO_FS_SERVER);
     }
-    let Some(verdict) = attack_a_grant(file_system_contract::grant::rights::READ, false) else {
+    let Some(verdict) = attack_a_grant(
+        file_system_contract::start_conventions::grant::rights::READ,
+        false,
+    ) else {
         crate::testing::skip!("no RedoxFS disk attached");
     };
     assert_eq!(
@@ -189,7 +192,10 @@ fn a_read_only_per_file_grant_reads_its_files_attributes_and_writes_none() {
         crate::testing::skip!(fs_service::NO_FS_SERVER);
     }
     use file_system_fixture::escape;
-    let Some(verdict) = attack_a_grant(file_system_contract::grant::rights::READ, false) else {
+    let Some(verdict) = attack_a_grant(
+        file_system_contract::start_conventions::grant::rights::READ,
+        false,
+    ) else {
         crate::testing::skip!("no RedoxFS disk attached");
     };
     assert_eq!(
@@ -221,7 +227,8 @@ fn a_writable_per_file_grant_writes_that_file_and_still_only_that_file() {
     }
     use file_system_fixture::escape;
     let Some(verdict) = attack_a_grant(
-        file_system_contract::grant::rights::READ | file_system_contract::grant::rights::WRITE,
+        file_system_contract::start_conventions::grant::rights::READ
+            | file_system_contract::start_conventions::grant::rights::WRITE,
         true,
     ) else {
         crate::testing::skip!("no RedoxFS disk attached");

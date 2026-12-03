@@ -16,9 +16,9 @@ pub(crate) fn kind_of(node: &Node) -> NodeKind {
     }
 }
 
-/// A `subtree_scope` refusal as this crate's error.
+/// A `subtree_scope` refusal as this crate's error, in the engine's numbering like every other.
 pub(crate) fn refused(r: subtree_scope::Refusal) -> Error {
-    Error::new(r.errno())
+    Error::new(crate::error_number::from_wire(r.errno()))
 }
 
 /// An engine error carried through `subtree_scope::walk`'s lookup, so a device error on the way

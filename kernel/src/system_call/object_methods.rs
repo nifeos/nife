@@ -29,16 +29,15 @@ pub(super) fn reply_other(
         return Err(Error::WrongObject);
     }
     let reply = sched::current_capability(slot).map_err(|_| Error::NoSuchSlot)?;
-    let Object::Reply(tid) = *reply.object() else {
+    if !matches!(reply.object(), Object::Reply(..)) {
         return Err(Error::WrongObject);
-    };
+    }
     // As for `REPLY`: minted WRITE-only and without GRANT.
     if !reply.rights().allows(Rights::WRITE) {
         return Err(Error::NotPermitted);
     }
-    let filed = sched::ipc_reply_capability(tid, [a0, a1], carried)?;
-    // One-shot, as for `REPLY`.
-    let _ = sched::delete_current_capability(slot);
+    // One-shot, as for `REPLY`: consumed with the delivery, and a refused source consumes nothing.
+    let filed = sched::ipc_reply_capability(slot, [a0, a1], carried)?;
     Ok(if filed { 0 } else { 1 })
 }
 

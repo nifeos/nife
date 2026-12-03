@@ -493,7 +493,7 @@ pub(crate) fn is_active() -> bool {
 /// Name: provisional, minted 2026-12-01 (UTC) by milestone/1068-gicv3-its.
 // Its test calls it; `alloc_msi_vector` will from 1065 step 2.
 #[cfg_attr(not(test), allow(dead_code))]
-pub(crate) fn allocate(device: u32) -> Option<(u32, pci_configuration_space::MsiTarget)> {
+pub(crate) fn allocate(device: u32) -> Option<(u32, crate::pci::MsiTarget)> {
     if !is_active() {
         return None;
     }
@@ -514,7 +514,7 @@ pub(crate) fn allocate(device: u32) -> Option<(u32, pci_configuration_space::Msi
     }
     Some((
         interrupt,
-        pci_configuration_space::MsiTarget {
+        crate::pci::MsiTarget {
             message_address: DOORBELL.load(Ordering::Acquire),
             data: event,
         },

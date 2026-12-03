@@ -42,8 +42,8 @@
 #![allow(missing_docs)]
 #![no_main]
 
+use file_system_contract::block;
 use file_system_contract::block::LOGICAL_BLOCK_BYTES;
-use file_system_contract::{block, request};
 use globally_unique_identifier_partition_table::PartitionTable;
 use globally_unique_identifier_partition_table::entry::NAME_UNITS;
 use globally_unique_identifier_partition_table::span::Span;
@@ -138,8 +138,8 @@ interfaces_note::carry_interfaces!(&[
         version: moho_abi::block_roster::VERSION
     },
     interfaces_note::DeclaredInterface {
-        id: clock_contract::INTERFACE_ID,
-        version: clock_contract::VERSION
+        id: moho_abi::clock::INTERFACE_ID,
+        version: moho_abi::clock::VERSION
     },
     interfaces_note::DeclaredInterface {
         id: counter_frequency_contract::INTERFACE_ID,
@@ -253,7 +253,12 @@ fn survey() -> ! {
     // How big is the disk? This is the question only a *holder* can ask: the roster deliberately
     // carries no capacity, because a size is a fact about the device rather than about the machine
     // having one (`moho_abi::block_roster`).
-    let size = call(BLK, request(block::GET_SIZE_BYTES), 0).0 as i64;
+    let size = call(
+        BLK,
+        block::request(block::Operation::GET_SIZE_BYTES, 1).expect("one block is in range"),
+        0,
+    )
+    .0 as i64;
     if size > 0 && (size as u64).is_multiple_of(LOGICAL_BLOCK_BYTES) {
         flags |= F_SIZE;
         let block_count = size as u64 / LOGICAL_BLOCK_BYTES;
@@ -353,7 +358,14 @@ fn read_span(span: Span, into: &mut [u8]) -> bool {
         if at + block::BLOCK_BYTES > into.len() {
             return false;
         }
-        if (call(BLK, request(block::READ), span.first_block + i).0 as i64) < 0 {
+        if (call(
+            BLK,
+            block::request(block::Operation::READ, 1).expect("one block is in range"),
+            span.first_block + i,
+        )
+        .0 as i64)
+            < 0
+        {
             return false;
         }
         // SAFETY: BLK_PAGE is a page this program mapped from a frame it holds, of exactly one

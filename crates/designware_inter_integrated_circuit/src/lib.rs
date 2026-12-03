@@ -215,10 +215,10 @@ const fn counts(clock_frequency: u64, period_nanoseconds: u128) -> u32 {
 /// user manual `UM10204`, table of timing characteristics: `tHIGH` 4.0 us, `tLOW` 4.7 us, and the
 /// 300 ns internal `SDA` hold a device must provide to bridge the undefined falling edge of SCL).
 /// The counts treat a phase as lasting at least its count of input-clock periods, which is how the
-/// `DesignWare` databook's `IC_SS_SCL_HCNT` and `IC_SS_SCL_LCNT` registers are described. No
-/// permissively licensed driver that this crate could cite states the equations (OpenBSD's
-/// `dwiic.c` takes the counts from firmware and FreeBSD has no `DesignWare` I2C driver), so they
-/// are derived here from those two sources and from nothing else. The smallest counts the
+/// `DesignWare` databook's `IC_SS_SCL_HCNT` and `IC_SS_SCL_LCNT` registers are described, so
+/// the counts are derived here from those two sources and from nothing else. OpenBSD computes other
+/// counts (`dwiic_fdt_calc_timings`, `sys/dev/fdt/dwiic_fdt.c` 1.3): each phase's minimum plus a
+/// 300 ns fall time, less 3 for the high count and less 1 for the low count. The smallest counts the
 /// controller accepts come from Zephyr's driver (\[zephyr-dw-header\]).
 ///
 /// [zephyr-dw-header]: https://github.com/zephyrproject-rtos/zephyr/blob/1b3f4f14ad2002beb743dba17b455a1f0c688639/drivers/i2c/i2c_dw.h
@@ -229,8 +229,9 @@ const fn counts(clock_frequency: u64, period_nanoseconds: u128) -> u32 {
 ///
 /// `clock_frequency` is the controller's input clock in hertz, the databook's `ic_clk`.
 ///
-/// The controller spends a few cycles more than the programmed count in each phase, so the bus runs
-/// slightly under 100 kHz, the safe direction. The high count is never below 7 and the low count
+/// How many cycles the controller adds to each count is not settled here. If OpenBSD's 3 and 1 are
+/// those cycles, then 198 and 297 at 49.5 megahertz make a period of at least 499 cycles, at most
+/// 99,198 Hz, the safe direction. The high count is never below 7 and the low count
 /// never below 9, the smallest the controller accepts; only an input clock under 2 megahertz
 /// reaches either floor, and there the bus runs slower still.
 ///

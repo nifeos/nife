@@ -171,7 +171,7 @@ fn any_manifest() -> Manifest {
     let count: usize = kani::any();
     kani::assume(count <= MAXIMUM_DECLARED_SHORT_OPTIONS);
     let short_options = ShortOptions::try_new(&letters[..count]);
-    kani::assume(short_options.is_some());
+    kani::assume(short_options.is_ok());
     let short_options = short_options.unwrap();
     let program_argument = match kani::any::<u8>() % 5 {
         0 => ProgramArgumentDeclaration::Forbidden,

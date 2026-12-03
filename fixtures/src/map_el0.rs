@@ -92,7 +92,7 @@ fn start(startup_word: u64, _a1: u64, _a2: u64) -> ! {
     exit();
 }
 
-fn sink(w0: u64, w1: u64, w2: u64) -> byte_sink_contract::Sent {
+fn sink(w0: u64, w1: u64, w2: u64) -> Result<(), byte_sink_contract::SendError> {
     byte_sink_contract::classify(send(OUTPUT, w0, w1, w2))
 }
 

@@ -83,12 +83,12 @@ pub fn boot_progenitor(archive: &'static [u8]) -> Result<crate::thread::ThreadId
     // Route the UART receive interrupt to an endpoint; the input driver's Interrupt cap will WAIT
     // on it.
     let interrupt_ep = crate::sched::create_rendezvous();
-    // The boot's first bind, so the line is free; a refusal here is a kernel bug, said by name.
-    if let Err(held) = crate::sched::bind_interrupt(uart_interrupt_number, interrupt_ep) {
+    // The boot's first bind, so the line is free. A refusal means the machine's own description
+    // wires the console to a line this kernel cannot arm, and the reason is printed first.
+    if !super::route_interrupt_or_report(uart_interrupt_number, interrupt_ep, "UART input", None) {
         panic!(
-            "the UART receive interrupt {uart_interrupt_number} already has a driver (rendezvous \
-             {:#x}) before the progenitor's input driver exists",
-            held.holder,
+            "the UART receive interrupt {uart_interrupt_number} is refused before the progenitor's \
+             input driver exists",
         );
     }
     // aarch64's GIC has no boot-hart lottery, so its line is armed here; riscv64's waits until the
@@ -312,7 +312,7 @@ fn grant_boot_slots(
 fn grant_real_time_clock(information: &mut BootInformation) {
     #[cfg(target_arch = "x86_64")]
     let granted = {
-        use clock_contract::real_time_clock::{DATA_PORT, INDEX_PORT};
+        use driver_process_contract::clock::real_time_clock::{DATA_PORT, INDEX_PORT};
         Some((
             Kind::COMPLEMENTARY_METAL_OXIDE_SEMICONDUCTOR_REAL_TIME_CLOCK,
             crate::capability_object::port_range_capability(
@@ -326,8 +326,12 @@ fn grant_real_time_clock(information: &mut BootInformation) {
     #[cfg(not(target_arch = "x86_64"))]
     let granted = crate::memory::rtc_region().and_then(|(physical_address, _, kind)| {
         let kind = match kind {
-            clock_contract::real_time_clock::PL031 => Kind::PRIME_CELL_REAL_TIME_CLOCK,
-            clock_contract::real_time_clock::GOLDFISH => Kind::GOLDFISH_REAL_TIME_CLOCK,
+            driver_process_contract::clock::real_time_clock::PL031 => {
+                Kind::PRIME_CELL_REAL_TIME_CLOCK
+            }
+            driver_process_contract::clock::real_time_clock::GOLDFISH => {
+                Kind::GOLDFISH_REAL_TIME_CLOCK
+            }
             _ => return None,
         };
         Some((
@@ -447,7 +451,12 @@ fn grant_file_system_disk(
     // A line that already has a driver is refused (step 1 of milestone 1065 (MSI replaces the
     // interrupt lines on aarch64 and riscv64)), and the disk is not granted: its driver would wait
     // on interrupts that go to the other one.
-    if !route_interrupt_or_report(dev.intid, crate::sched::create_rendezvous(), "fs disk") {
+    if !route_interrupt_or_report(
+        dev.intid,
+        crate::sched::create_rendezvous(),
+        "fs disk",
+        dev.rid,
+    ) {
         crate::virtual_io::unregister(vid);
         for page in 0..pages as u64 {
             crate::memory::free(PageFrame::from_physical_address(dma + page * FRAME_BYTES));

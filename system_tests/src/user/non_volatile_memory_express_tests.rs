@@ -35,7 +35,7 @@ fn start() -> Option<non_volatile_memory_express_service::Wiring> {
     if let Some(report) = w.wait_for_ready() {
         assert_eq!(
             report[0],
-            file_system_contract::READY,
+            file_system_contract::start_conventions::READY,
             "the NVMe server did not come up (it reported {:#x}, first-read status {:#x}; see \
              components/src/non_volatile_memory_express.rs for the step words)",
             report[0],
@@ -100,7 +100,7 @@ fn a_confined_el0_process_serves_the_block_interface_end_to_end() {
     // IDENTIFY and IDENTIFY is admin. What it answers must be what the admin process read from IDENTIFY,
     // whatever disk this leg attached: 8 MiB for xtask's `mknvmedisk`, 256 GB on xenon.
     assert_eq!(
-        disk.blk(file_system_contract::block::GET_SIZE_BYTES, 0) as u64,
+        disk.blk(file_system_contract::block::Operation::GET_SIZE_BYTES, 0) as u64,
         disk.size_bytes,
         "the server answered the wrong size"
     );
@@ -123,7 +123,7 @@ fn a_confined_el0_process_serves_the_block_interface_end_to_end() {
             *b = pattern(i);
         }
         assert_eq!(
-            disk.blk(file_system_contract::block::WRITE, block),
+            disk.blk(file_system_contract::block::Operation::WRITE, block),
             0,
             "the server refused the write to block {block}"
         );
@@ -136,7 +136,7 @@ fn a_confined_el0_process_serves_the_block_interface_end_to_end() {
         // passing on what this thread just staged. SAFETY: as above.
         unsafe { disk.transfer_block() }.fill(0xaa);
         assert_eq!(
-            disk.blk(file_system_contract::block::READ, block),
+            disk.blk(file_system_contract::block::Operation::READ, block),
             0,
             "the server refused the read of block {block}"
         );
@@ -152,7 +152,7 @@ fn a_confined_el0_process_serves_the_block_interface_end_to_end() {
     // size: it starts at the end or its transfer runs off it, and `Namespace::holds_whole_block` refuses both.
     let past_end = disk.size_bytes / crate::non_volatile_memory_express::BLOCK_SIZE as u64;
     assert!(
-        disk.blk(file_system_contract::block::READ, past_end) < 0,
+        disk.blk(file_system_contract::block::Operation::READ, past_end) < 0,
         "the server read block {past_end}, which a namespace of {} bytes does not have",
         disk.size_bytes,
     );
@@ -161,16 +161,67 @@ fn a_confined_el0_process_serves_the_block_interface_end_to_end() {
     // two syncs returning the same number would mean the second never reached the device. Unlike
     // the virtio server this one never answers EOPNOTSUPP, because NVMe 1.4 §6.8 makes Flush
     // mandatory.
-    let first = disk.blk(file_system_contract::block::FLUSH, 0);
+    let first = disk.blk(file_system_contract::block::Operation::FLUSH, 0);
     assert!(first >= 1, "the server refused a flush: {first}");
     assert_eq!(
-        disk.blk(file_system_contract::block::FLUSH, 0),
+        disk.blk(file_system_contract::block::Operation::FLUSH, 0),
         first + 1,
         "a second flush returned the same count, so it never reached the controller"
     );
 
     // **An opcode the server has no verb for is refused, not guessed at.**
-    assert!(disk.blk(0xfe, 0) < 0, "the server answered an unknown verb");
+    assert!(
+        disk.blk(file_system_contract::block::Operation::from(0xfe), 0) < 0,
+        "the server answered an unknown verb"
+    );
+}
+
+/// **Only the data plane can renew its queue pair.** A second holder of the admin process's control
+/// endpoint asks for the pair, unbadged and with badges the data plane was not given, while the data
+/// plane's cursors are past zero. Each is refused, and the data plane still serves: a renewal
+/// would have zeroed its rings and put the controller's doorbells back to zero under it. That the
+/// badge itself is accepted is why the data plane serves at all.
+///
+/// Named to run before `a_client_is_served_by_a_restarted_data_plane` (name order), so the pair the
+/// refused callers ask for is the first one.
+///
+/// Falsification: replayable `system_tests/falsifications/user.non_volatile_memory_express_tests.a_caller_without_the_data_planes_badge_cannot_renew_its_queue_pair.patch`
+#[test_case]
+fn a_caller_without_the_data_planes_badge_cannot_renew_its_queue_pair() {
+    use crate::non_volatile_memory_express::DATA_PLANE_BADGE;
+    let Some(disk) = start() else {
+        crate::testing::skip!("no NVMe controller came up (NIFE_NVME not set on this leg?)");
+    };
+    const BLOCK: u64 = 45;
+    let pattern: fn(usize) -> u8 = |i| (i as u64 % 233) as u8 ^ 0x69;
+    // SAFETY: the blk contract's turn-taking, as in the headline test.
+    for (i, b) in unsafe { disk.transfer_block() }.iter_mut().enumerate() {
+        *b = pattern(i);
+    }
+    assert_eq!(
+        disk.blk(file_system_contract::block::Operation::WRITE, BLOCK),
+        0
+    );
+
+    for badge in [0, DATA_PLANE_BADGE + 1, u64::MAX] {
+        assert_eq!(
+            non_volatile_memory_express_service::ask_for_queue_pair(badge),
+            Some([0, 0]),
+            "the admin process renewed the pair for a caller badged {badge}"
+        );
+    }
+
+    // SAFETY: as above.
+    unsafe { disk.transfer_block() }.fill(0xaa);
+    assert_eq!(
+        disk.blk(file_system_contract::block::Operation::READ, BLOCK),
+        0,
+        "the data plane's pair was disturbed by a refused caller"
+    );
+    // SAFETY: as above.
+    for (i, b) in unsafe { disk.transfer_block() }.iter().enumerate() {
+        assert_eq!(*b, pattern(i), "byte {i} of block {BLOCK} came back wrong");
+    }
 }
 
 /// **A restarted data plane serves on a fresh queue pair** (milestone 811 (the boot services
@@ -199,14 +250,17 @@ fn a_client_is_served_by_a_restarted_data_plane() {
     for (i, b) in unsafe { disk.transfer_block() }.iter_mut().enumerate() {
         *b = pattern(i);
     }
-    assert_eq!(disk.blk(file_system_contract::block::WRITE, BLOCK), 0);
+    assert_eq!(
+        disk.blk(file_system_contract::block::Operation::WRITE, BLOCK),
+        0
+    );
 
     let image = program("non_volatile_memory_express").expect("no NVMe program");
     let report = non_volatile_memory_express_service::restart_data_plane(image, &disk)
         .expect("the old data plane did not die");
     assert_eq!(
         report[0],
-        file_system_contract::READY,
+        file_system_contract::start_conventions::READY,
         "the restarted data plane did not come up (it reported {:#x})",
         report[0],
     );
@@ -214,7 +268,7 @@ fn a_client_is_served_by_a_restarted_data_plane() {
     // SAFETY: as above.
     unsafe { disk.transfer_block() }.fill(0xaa);
     assert_eq!(
-        disk.blk(file_system_contract::block::READ, BLOCK),
+        disk.blk(file_system_contract::block::Operation::READ, BLOCK),
         0,
         "the restarted data plane refused a read"
     );
@@ -227,7 +281,7 @@ fn a_client_is_served_by_a_restarted_data_plane() {
         );
     }
     assert_eq!(
-        disk.blk(file_system_contract::block::WRITE, BLOCK + 1),
+        disk.blk(file_system_contract::block::Operation::WRITE, BLOCK + 1),
         0,
         "the restarted data plane refused a write"
     );
@@ -302,7 +356,11 @@ fn a_client_stages_in_the_window_its_badge_names() {
         }
     };
     let call = |op, badge| {
-        crate::sched::ipc_call_badged(disk.request, [block::request(op, 1), BLOCK], badge)[0] as i64
+        crate::sched::ipc_call_badged(
+            disk.request,
+            [block::request(op, 1).expect("one block is in range"), BLOCK],
+            badge,
+        )[0] as i64
     };
     let pattern = |i: usize| (i as u64 % 239) as u8 ^ 0x3c;
 
@@ -311,7 +369,7 @@ fn a_client_stages_in_the_window_its_badge_names() {
         *b = pattern(i);
     }
     assert_eq!(
-        call(block::WRITE, INSTALLER_WINDOW),
+        call(block::Operation::WRITE, INSTALLER_WINDOW),
         0,
         "the installer's write was refused"
     );
@@ -322,7 +380,7 @@ fn a_client_stages_in_the_window_its_badge_names() {
 
     staged(DISK_TREE_WINDOW).fill(0xaa);
     assert_eq!(
-        call(block::READ, DISK_TREE_WINDOW),
+        call(block::Operation::READ, DISK_TREE_WINDOW),
         0,
         "the disk tree's read was refused"
     );
@@ -341,18 +399,18 @@ fn a_client_stages_in_the_window_its_badge_names() {
     // **Read-only is the capability's, not the disk tree's code** (`can_write`).
     let erofs = file_system_contract::error::word(30);
     assert_eq!(
-        call(block::WRITE, DISK_TREE_WINDOW),
+        call(block::Operation::WRITE, DISK_TREE_WINDOW),
         erofs,
         "the disk tree's window wrote"
     );
     assert_eq!(
-        call(block::FLUSH, DISK_TREE_WINDOW),
+        call(block::Operation::FLUSH, DISK_TREE_WINDOW),
         erofs,
         "the disk tree's window flushed"
     );
     // **A badge no client was given is refused**, not folded onto window 0.
     assert_eq!(
-        call(block::READ, CLIENT_WINDOWS as u64),
+        call(block::Operation::READ, CLIENT_WINDOWS as u64),
         file_system_contract::error::word(22),
         "a badge past the last window was served"
     );
@@ -399,7 +457,7 @@ fn a_confined_el0_server_cannot_dma_outside_its_region() {
     // IOMMU for a build that never tried.
     assert_ne!(
         rd,
-        file_system_contract::READY,
+        file_system_contract::start_conventions::READY,
         "the NVMe server reported ready rather than attacking: this initial ramdisk was built without \
          `components/confinement_attackers`, so it has no DMA-escape role. Run the suite through \
          `cargo xtask test`, which builds it in",

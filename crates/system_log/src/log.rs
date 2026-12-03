@@ -110,14 +110,14 @@ impl Log {
                 None => Handled::Refused,
             };
         }
-        if byte_sink_contract::kind(w0) != byte_sink_contract::KIND_TEXT {
+        if byte_sink_contract::kind(w0) != byte_sink_contract::Kind::TEXT {
             self.refused += 1;
             return Handled::Nothing;
         }
         let mut bytes = [0u8; MAXIMUM_INLINE_BYTES];
-        match unpack(MessageWords::new(w0, w1, w2), &mut bytes) {
-            Message::Bytes(n) => {
-                let level = byte_sink_contract::severity(w0);
+        match Message::decode(MessageWords::new(w0, w1, w2), &mut bytes) {
+            Ok(Message::Bytes(n)) => {
+                let level = byte_sink_contract::severity(w0).map(|s| s as u8);
                 // Split the borrow: the assembler emits while the store takes the line.
                 let Log {
                     assembler,
@@ -129,12 +129,12 @@ impl Log {
                     store.line(registry, line, now);
                 });
             }
-            Message::EndOfStream => {
+            Ok(Message::EndOfStream) => {
                 if let Some(line) = self.assembler.finish(badge) {
                     self.store.line(&self.registry, line, now);
                 }
             }
-            Message::Malformed => self.refused += 1,
+            Err(_) => self.refused += 1,
         }
         Handled::Nothing
     }

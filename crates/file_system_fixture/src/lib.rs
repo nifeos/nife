@@ -1291,7 +1291,7 @@ pub mod attributes {
     ///
     /// Name: provisional.
     pub const SURVIVED_RENAME: u64 = 1 << 2;
-    /// After a remove, reading it answers `ENODATA`.
+    /// After a remove, reading it answers `ENOATTR`.
     ///
     /// Name: provisional.
     pub const GONE_AFTER_REMOVE: u64 = 1 << 3;
