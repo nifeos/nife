@@ -37,8 +37,8 @@ BUGS
   record's repository and its commits, which a directory does not give.
 - `MARKER` is one file. A checkout that holds the record without that file reads as one the record
   has left, and the answer is the fetched tree.
-- The fetch needs the network the first time a pin moves: one `git ls-remote` of basalt, and a
-  shallow fetch of the record at its pin. A fetch that fails stops the reader, with the reason,
+- Every call needs the network for one `git ls-remote` of basalt, and the first call after a pin
+  moves needs it for a shallow fetch of the record at its pin. Each is tried three times. A fetch that fails stops the reader, with the reason,
   rather than letting it read nothing and pass.
 - `helpers/name_census.py` takes one path list and one `read` callback over a single tree, and
   reads `name_rules.RULES_DOC` and the documents' own blocks through it. A census of the working
@@ -125,8 +125,12 @@ def fetched(top):
         return tree
     partial = tree + f".partial-{os.getpid()}"
     _git("init", "-q", partial)
-    _git("-C", partial, "fetch", "-q", "--depth=1",
-         f"https://github.com/{qualified_paths.ORGANIZATION}/{qualified_paths.RECORD}", want)
+    try:
+        qualified_paths._remote(
+            "-C", partial, "fetch", "-q", "--depth=1",
+            f"https://github.com/{qualified_paths.ORGANIZATION}/{qualified_paths.RECORD}", want)
+    except RuntimeError as e:
+        raise RecordNotHere(f"record_root: {e}")
     _git("-C", partial, "checkout", "-q", "--detach", "FETCH_HEAD")
     open(os.path.join(partial, COMPLETE), "w").close()
     _read_only(partial)
@@ -206,6 +210,8 @@ def _record_finder(record_helpers):
 
 def selftest():
     import tempfile
+    failed = qualified_paths.selftest()
+    assert not failed, failed
     with tempfile.TemporaryDirectory() as tmp:
         present = os.path.join(tmp, "present")
         os.makedirs(os.path.join(present, os.path.dirname(MARKER)))

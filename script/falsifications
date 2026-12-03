@@ -1755,7 +1755,14 @@ def replay_kani(h, tree=None):
     `index_is_always_in_bounds` harnesses would all have run, so "one of them went red" proved
     nothing about the one being falsified.
     """
-    rc, out, _, hung = run_bounded(h.kani_argv(), LIMIT_KANI, cwd=tree)
+    # A package whose manifest carries `[package.metadata.kani]` is replayed from its own directory:
+    # `cargo kani` reads that table from the manifest where it runs, so from the root a crate's own
+    # CBMC flags are dropped (script/verify, at its proof loop, holds the measurement).
+    home = tree
+    manifest = os.path.join(tree, h.pkg.reldir, "Cargo.toml")
+    if os.path.isfile(manifest) and "[package.metadata.kani]" in open(manifest).read():
+        home = os.path.join(tree, h.pkg.reldir)
+    rc, out, _, hung = run_bounded(h.kani_argv(), LIMIT_KANI, cwd=home)
     if hung:
         return timed_out(LIMIT_KANI, "`cargo kani` and its CBMC")
     hit = re.search(r"(\d+) successfully verified harnesses, (\d+) failures, (\d+) total", out)

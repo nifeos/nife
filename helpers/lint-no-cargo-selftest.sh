@@ -35,6 +35,8 @@ subprocess.run(["cargo", "metadata"])
 PY
 echo "==> recorded clippy"
 python3 helpers/clippy_record.py host cargo clippy --workspace
+echo "==> stack frames"
+if ! script/stack-frame-check; then exit 1; fi
 echo "==> reads what the cargo sections saved"
 # needs-cargo-output: this one runs no cargo but judges what the sections above saved
 python3 helpers/lint_ratchet.py --check target/lint-clippy
@@ -47,7 +49,7 @@ if [ -n "$LINT_NO_CARGO" ]; then exit 0; fi
 cargo metadata
 FIXTURE
 got="$(run list "$dir/ok.sh" | tr -s ' ' | tr '\n' ';')"
-want="skip ==> shell cargo;skip ==> python cargo;skip ==> recorded clippy;skip ==> reads what the cargo sections saved;run ==> prose only;run ==> opted in;"
+want="skip ==> shell cargo;skip ==> python cargo;skip ==> recorded clippy;skip ==> stack frames;skip ==> reads what the cargo sections saved;run ==> prose only;run ==> opted in;"
 [ "$got" = "$want" ] || fail "partition was '$got', wanted '$want'"
 run emit "$dir/ok.sh" | grep -q 'cargo clippy --workspace' && fail "emit kept a cargo section"
 run emit "$dir/ok.sh" | grep -q 'the word cargo appears' || fail "emit dropped a prose-only section"

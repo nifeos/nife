@@ -6,14 +6,14 @@
 //! board-shaped fixtures and the tree every CI boot uses.
 
 use jh7110_clock_and_reset::{
-    ALWAYS_ON_WINDOW, COMPATIBLE_POWER_MANAGEMENT_CHIP_MAINLINE,
-    COMPATIBLE_POWER_MANAGEMENT_CHIP_VENDOR, COMPATIBLE_SYSTEM_CLOCK_AND_RESET_GENERATOR,
+    ALWAYS_ON_WINDOW, COMPATIBLE_SYSTEM_CLOCK_AND_RESET_GENERATOR,
     COMPATIBLE_SYSTEM_TOP_GROUP_CLOCK_AND_RESET_GENERATOR, COMPATIBLE_VENDOR_CLOCK_GENERATOR,
     GMAC0_TRANSMIT_PARENT_REDUCED_MEDIA_INDEPENDENT_INTERFACE_RTX, SYSTEM_TOP_GROUP_WINDOW,
-    SYSTEM_WINDOW, Step, TransmitParent,
+    SYSTEM_WINDOW, Step,
 };
 use machine_discovery::jh7110::clock_and_reset::{
-    discover, discover_aon, discover_sys, first_ethernet_port_transmit_parent, pmic_bus,
+    COMPATIBLE_POWER_MANAGEMENT_CHIP_MAINLINE, COMPATIBLE_POWER_MANAGEMENT_CHIP_VENDOR, discover,
+    discover_aon, discover_sys, first_ethernet_port_transmit_parent, pmic_bus,
 };
 
 const STGCRG_MAINLINE: &[u8] = include_bytes!("fixtures/jh7110-stgcrg-mainline.dtb");
@@ -28,6 +28,7 @@ const QEMU_RISCV64_VIRT: &[u8] = include_bytes!("fixtures/qemu-riscv64-virt.dtb"
 const PMIC_BUS_RADON: &[u8] = include_bytes!("fixtures/jh7110-pmic-bus-radon.dtb");
 const PMIC_BUS_MAINLINE: &[u8] = include_bytes!("fixtures/jh7110-pmic-bus-mainline.dtb");
 const PMIC_BUS_FOREIGN: &[u8] = include_bytes!("fixtures/jh7110-pmic-bus-foreign.dtb");
+const PMIC_BUS_TWO_CELL: &[u8] = include_bytes!("fixtures/jh7110-pmic-bus-two-cell.dtb");
 const PMIC_BUS_OVERFULL: &[u8] = include_bytes!("fixtures/jh7110-pmic-bus-overfull.dtb");
 
 /// The Ethernet ports as mainline's v1.3B tree describes them, and as the vendor tree radon serves.
@@ -108,9 +109,9 @@ fn mainlines_pmic_bus_gives_the_same_plan_through_syscrg() {
 
 #[test]
 fn a_bus_naming_only_foreign_specifiers_falls_back_and_says_so() {
-    // Wrong domain, out of bounds twice, and a two-cell provider that makes the rest of its
-    // list unreadable (the trailing `<&syscrg 143>` included: refusing is the safe direction).
-    // Nothing usable is left, so the constant plan is used, and `from_tree` says it was.
+    // Each specifier is whole and has a one-cell provider: the wrong domain, a clock past the last
+    // one and a reset past the last one. None is a step, so the constant plan is used, and
+    // `from_tree` says it was.
     let tree = tree(PMIC_BUS_FOREIGN);
     let bus = pmic_bus(&tree).unwrap();
     assert_eq!(bus.plan(), CONSTANT_PLAN);
@@ -119,9 +120,24 @@ fn a_bus_naming_only_foreign_specifiers_falls_back_and_says_so() {
         bus.power_management_chip,
         Some(COMPATIBLE_POWER_MANAGEMENT_CHIP_MAINLINE)
     );
-    // aoncrg 3, syscrg 190, then 36 - 16 = 20 bytes read as three eight-byte strides, then
-    // syscrg 126 in `resets`.
-    assert_eq!(bus.skipped, 2 + 3 + 1);
+    assert_eq!(bus.skipped, 2 + 1);
+}
+
+#[test]
+fn a_two_cell_provider_leaves_the_whole_list_untrusted() {
+    // Both lists are whole strides, and the first and last specifiers are the real gate. A stride
+    // through a two-cell specifier reads its second cell as a handle, so the crate refuses the
+    // lists, and the constant plan is used.
+    let tree = tree(PMIC_BUS_TWO_CELL);
+    let bus = pmic_bus(&tree).unwrap();
+    assert_eq!(bus.plan(), CONSTANT_PLAN);
+    assert!(!bus.from_tree);
+    // 40 bytes of `clocks` as five eight-byte strides, then the one reset.
+    assert_eq!(bus.skipped, 5 + 1);
+    assert_eq!(
+        bus.controller_physical_window,
+        Some((0x1205_0000, 0x1_0000))
+    );
 }
 
 #[test]
@@ -296,9 +312,9 @@ fn the_foreign_tree_keeps_the_locations_it_states_while_the_plan_falls_back() {
 fn mainlines_v1_3b_tree_feeds_gmac0s_transmit_clock_from_its_rmii_clock() {
     assert_eq!(
         first_ethernet_port_transmit_parent(&tree(GMAC_MAINLINE)),
-        Ok(TransmitParent::Assigned(
+        Ok(Ok(Some(
             GMAC0_TRANSMIT_PARENT_REDUCED_MEDIA_INDEPENDENT_INTERFACE_RTX
-        ))
+        )))
     );
 }
 
@@ -307,10 +323,10 @@ fn a_tree_that_assigns_no_transmit_parent_gives_no_parent_step() {
     // The vendor tree's gmac0 has no assigned-clock-parents, and QEMU's has no gmac0 at all.
     assert_eq!(
         first_ethernet_port_transmit_parent(&tree(GMAC_VENDOR)),
-        Ok(TransmitParent::Unassigned)
+        Ok(Ok(None))
     );
     assert_eq!(
         first_ethernet_port_transmit_parent(&tree(QEMU_RISCV64_VIRT)),
-        Ok(TransmitParent::Unassigned)
+        Ok(Ok(None))
     );
 }

@@ -20,6 +20,9 @@ pub mod gic;
 // either.
 #[cfg(target_arch = "aarch64")]
 pub mod gicv3;
+#[cfg(target_arch = "aarch64")]
+#[doc(alias = "ITS")]
+pub mod interrupt_translation_service;
 
 // The PL011 UART, aarch64's `virt` console. Used only by the console (via a compile-time alias), so
 // it gates cleanly. RISC-V's `virt` has an NS16550 instead, and so does x86 (at an I/O port rather
