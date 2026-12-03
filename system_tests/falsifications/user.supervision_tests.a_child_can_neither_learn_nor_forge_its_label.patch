@@ -22,14 +22,13 @@ the same lines, moved out of `kernel/src/sched.rs` into `kernel/src/sched/thread
 the same and only the path and line numbers differ.
 
 diff --git a/kernel/src/sched/thread_control_block.rs b/kernel/src/sched/thread_control_block.rs
-index a2b41ef76..f266a02ac 100644
 --- a/kernel/src/sched/thread_control_block.rs
 +++ b/kernel/src/sched/thread_control_block.rs
-@@ -172,7 +172,6 @@ pub fn start_thread_control_block(tid: ThreadId, args: [u64; 3]) -> Result<(), a
+@@ -231,7 +231,6 @@ pub fn start_thread_control_block(tid: ThreadId, args: [u64; 4]) -> Result<(), m
      {
          t.fault_ep = Some(ep);
          t.fault_label = label;
--        let _ = table.delete(moho_abi::fault::FAULT_RENDEZVOUS_SLOT);
+-        let _ = table.remove(fault_slot);
      }
      drop(table);
  

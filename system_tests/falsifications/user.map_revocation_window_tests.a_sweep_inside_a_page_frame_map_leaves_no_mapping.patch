@@ -35,6 +35,6 @@ diff --git a/kernel/src/system_call/page_frame.rs b/kernel/src/system_call/page_
 -    let frame = hold
 -        .current_capability(slot)
 -        .map_err(|_| Error::NoSuchSlot)?;
-     let Object::PageFrame(phys, count) = frame.object else {
+     let Object::PageFrame(phys, count) = *frame.object() else {
          return Err(Error::NoSuchSlot);
      };

@@ -31,7 +31,7 @@ fn call(slot: u64, method: u64, a0: u64, a1: u64, a2: u64) -> Result<i64, Error>
 fn rights_at(slot: u64) -> Rights {
     current_capability(slot)
         .expect("no capability at the slot the attack just filled")
-        .rights
+        .rights()
 }
 
 /// A `WRITE`-only budget's `SPLIT` child is `WRITE`-only, and so is everything a `RETYPE` carves
@@ -68,7 +68,8 @@ fn a_grant_less_budget_narrows_a_split_child_and_every_retype_alike() {
     );
     // Teardown the split side: destroy the child region first (a parent with children refuses
     // reclaim), then the parent.
-    let Object::MemoryRegion(child_region) = current_capability(child_slot).unwrap().object else {
+    let Object::MemoryRegion(child_region) = *current_capability(child_slot).unwrap().object()
+    else {
         panic!("the SPLIT child was not a MemoryRegion");
     };
     sched::reclaim_region(child_region).expect("the split child region did not come back");

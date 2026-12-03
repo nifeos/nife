@@ -211,8 +211,8 @@ fn a_straddling_run_is_refused_before_it_spends_a_table() {
             space,
             address_space::MAP_INTO,
             last_user_page,
-            two_pages,
-            address_space::MAP_READ_WRITE
+            address_space::MAP_READ_WRITE,
+            two_pages
         ),
         Err(Error::BadPointer),
         "a run whose second page lands in the kernel half was mapped (claim 10)",
