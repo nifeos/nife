@@ -12,6 +12,7 @@ Confirmed red on 2026-12-03 (UTC) on aarch64, with
 `script/test --arch aarch64 --no-host --test every_way_to_file`. The hunk is portable code, so one
 patch serves every leg; riscv64 and x86_64 were not replayed by hand.
 
+diff --git a/kernel/src/capability_object.rs b/kernel/src/capability_object.rs
 --- a/kernel/src/capability_object.rs
 +++ b/kernel/src/capability_object.rs
 @@ -227,7 +227,7 @@
