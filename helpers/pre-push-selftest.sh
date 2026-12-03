@@ -160,3 +160,59 @@ fi
 
 echo "pre-push selftest: the fleet half runs beside the text checks, is joined after them, and never outlasts a text failure"
 
+
+# HUP, INT and TERM each refuse the push with their own status, end both halves and leave no file.
+# The launcher gives the hook the default INT, which a background job of this shell would ignore.
+for half in "$repo/script/lint" "$repo/helpers/pre-push-fleet.sh"; do
+	cat >"$half" <<'STUB'
+#!/bin/sh
+cat >/dev/null
+[ "$1" != queued ] || exit 0
+echo $$ >"$FLEET_DIR/pid.$(basename "$0")"
+exec sleep 60
+STUB
+done
+printf 'refs/heads/main %s refs/heads/main %s\n' "$after" "$before" >"$tmp/refs"
+for want in HUP:129 INT:130 TERM:143; do
+	signal=${want%:*}
+	reset_fleet
+	rm -rf "$tmp/tmp"
+	mkdir "$tmp/tmp"
+	(cd "$repo" && PATH="$tmp/bin:$PATH" TMPDIR="$tmp/tmp" exec python3 -c 'import os, signal, sys
+signal.signal(signal.SIGINT, signal.SIG_DFL)
+os.execvp("sh", ["sh", ".githooks/pre-push", "origin", sys.argv[1]])' "file://$tmp/remote") \
+		<"$tmp/refs" >"$tmp/out" 2>&1 &
+	pid=$!
+	tries=0
+	until [ -s "$FLEET_DIR/pid.lint" ] && [ -s "$FLEET_DIR/pid.pre-push-fleet.sh" ]; do
+		tries=$((tries + 1))
+		[ "$tries" -lt 300 ] || { echo "$me: the $signal fixture never started both halves" >&2; exit 1; }
+		sleep 0.1
+	done
+	kill -"$signal" "$pid"
+	tries=0
+	while kill -0 "$pid" 2>/dev/null && [ "$tries" -lt 100 ]; do
+		sleep 0.1
+		tries=$((tries + 1))
+	done
+	ended=1
+	if kill -0 "$pid" 2>/dev/null; then
+		ended=
+		kill -KILL "$pid"
+	fi
+	status=0
+	wait "$pid" 2>/dev/null || status=$?
+	left=
+	for half in "$(cat "$FLEET_DIR/pid.lint")" "$(cat "$FLEET_DIR/pid.pre-push-fleet.sh")"; do
+		if kill -0 "$half" 2>/dev/null; then
+			left="$left $half"
+			kill -KILL "$half"
+		fi
+	done
+	[ -n "$ended" ] || { echo "$me: a $signal did not end the hook within 10 s" >&2; exit 1; }
+	[ "$status" -eq "${want#*:}" ] || { echo "$me: a $signal ended the hook with $status, not ${want#*:}" >&2; exit 1; }
+	[ -z "$left" ] || { echo "$me: a $signal left a half running" >&2; exit 1; }
+	[ -z "$(ls "$tmp/tmp")" ] || { echo "$me: a $signal left $(ls "$tmp/tmp")" >&2; exit 1; }
+done
+
+echo "pre-push selftest: HUP, INT and TERM refuse the push, end both halves and leave no file"

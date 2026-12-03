@@ -129,50 +129,12 @@ if [ "$mode" = --section ]; then
 fi
 root="$(cd "$(dirname "$0")/.." && pwd)"
 dir="$(mktemp -d "${TMPDIR:-/tmp}/lint-sections.XXXXXX")" || exit 1
-# Every process this run started: the descendants of $$, read in one `ps` while the parent links are
-# whole. The `ps` and this pipeline are among them and are gone by the time anything signals them.
-descendants() {
-    ps -A -o pid= -o ppid= | awk -v root=$$ '
-        { parent[$1] = $2 }
-        END {
-            for (p in parent) {
-                q = p
-                for (hops = 0; hops < 100 && (q in parent) && q != root; hops++) q = parent[q]
-                if (q == root && p != root) print p
-            }
-        }'
-}
 # A section holds the heavy-job slot and ledger ticket on descriptors it inherited, so ending this
-# shell alone would keep both until the section ended. Each process is stopped before any is ended,
-# until a look finds no new one: a process that forks between the look and its end would leave a
-# child under pid 1. A process that ignores TERM gets KILL.
+# shell alone would keep both until the section ended.
+. "$root/helpers/end-descendants.sh"
 on_signal() {
     trap '' HUP INT TERM
-    started=""
-    looks=0
-    while [ "$looks" -lt 20 ]; do
-        new=""
-        for p in $(descendants); do
-            case " $started " in *" $p "*) continue ;; esac
-            if kill -STOP "$p" 2>/dev/null; then new="$new $p"; fi
-        done
-        [ -n "$new" ] || break
-        started="$started$new"
-        looks=$((looks + 1))
-    done
-    for p in $started; do kill -TERM "$p" 2>/dev/null || :; done
-    for p in $started; do kill -CONT "$p" 2>/dev/null || :; done
-    tries=0
-    while [ "$tries" -lt 20 ]; do
-        left=""
-        for p in $started; do
-            if kill -0 "$p" 2>/dev/null; then left="$left $p"; fi
-        done
-        [ -n "$left" ] || break
-        sleep 0.1
-        tries=$((tries + 1))
-    done
-    for p in $left; do kill -KILL "$p" 2>/dev/null || :; done
+    end_descendants
     exit "$1"
 }
 trap 'rm -rf "$dir"' EXIT
