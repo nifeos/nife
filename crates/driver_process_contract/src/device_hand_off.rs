@@ -53,7 +53,7 @@ const ROLE_OFFSET_BYTES: usize = 8;
 const RESERVED_OFFSET_BYTES: usize = 12;
 const BLOCK_OFFSET_BYTES: usize = 16;
 
-/// The longest block a role has.
+/// The longest block a role has. [`write`] holds every role to it.
 const MAXIMUM_BLOCK_BYTES: usize = 8;
 
 /// The shortest page a record is written to or read from: the header and the longest block.
@@ -225,7 +225,8 @@ fn word<const N: usize>(bytes: &[u8], at: usize) -> [u8; N] {
 }
 
 /// **Write `role`'s record over the whole of `page`**, which the starter then maps read-only.
-/// Panics on a page shorter than [`MINIMUM_RECORD_BYTES`], which no starter passes.
+/// Panics on a page shorter than [`MINIMUM_RECORD_BYTES`], which no starter passes, or on a role
+/// whose block is longer than that page holds, which no role has.
 ///
 /// Name: provisional, minted 2026-12-02 (UTC) by milestone/1202-device-hand-off.
 pub fn write<R: DirectRole>(role: R, page: &mut [u8]) {
@@ -235,6 +236,10 @@ pub fn write<R: DirectRole>(role: R, page: &mut [u8]) {
         .copy_from_slice(&role.device_type().to_le_bytes());
     page[ROLE_OFFSET_BYTES..RESERVED_OFFSET_BYTES]
         .copy_from_slice(&u32::from(role.number()).to_le_bytes());
+    assert!(
+        role.block_bytes() <= MAXIMUM_BLOCK_BYTES,
+        "a role's block is longer than MAXIMUM_BLOCK_BYTES"
+    );
     let block = &mut page[BLOCK_OFFSET_BYTES..];
     role.write_block(&mut block[..role.block_bytes()]);
 }
@@ -271,7 +276,9 @@ pub fn read<R: DirectRole>(page: &[u8], role: u16) -> Result<R, Refusal> {
         Some(known) if found == u32::from(role) => *known,
         _ => return Err(Refusal::WrongRole(found)),
     };
-    let (block, rest) = block.split_at(known.block_bytes());
+    let (block, rest) = block
+        .split_at_checked(known.block_bytes())
+        .ok_or(Refusal::TooShort)?;
     if rest.iter().any(|&byte| byte != 0) {
         return Err(Refusal::BytesPastTheBlock);
     }
@@ -737,7 +744,7 @@ mod tests {
         check(KeyboardRole::Direct, 0);
     }
 
-    /// **The longest block is a role's, and the shortest page holds it.**
+    /// **The longest block among the five enums' roles is the bound**, and the shortest page holds it.
     #[test]
     fn the_shortest_page_holds_the_longest_block() {
         fn longest<R: DirectRole>() -> usize {
