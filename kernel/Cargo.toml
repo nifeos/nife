@@ -170,7 +170,7 @@ designware_inter_integrated_circuit = { version = "0.1.0", path = "../crates/des
 # The JH7110's SD/MMC controller (milestone 53 (the board's own peripherals: network and storage on
 # real silicon)): the whole driver as pure logic behind one `Registers` trait, which
 # `kernel/src/designware_mobile_storage.rs` implements over a mapped device window.
-designware_mobile_storage = { version = "0.1.0-pre.5", git = "https://github.com/partsfoundry/designware_mobile_storage", rev = "ec73e8973320ae193472753226b20d1d1f3caea8" }
+designware_mobile_storage = { version = "0.1.0-pre.6", git = "https://github.com/partsfoundry/designware_mobile_storage", rev = "af0cb437d7cb7154bae7a4bb3f2b5a339e1ee2f1" }
 # Sector 0 of a card: the MBR's partition entries and the scratch range before the first partition
 # (`kernel/src/storage_bench_steps.rs`). It left `designware_mobile_storage` for a crate of its own.
 master_boot_record = { version = "0.1.0", path = "../crates/master_boot_record" }

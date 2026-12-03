@@ -603,7 +603,7 @@ fn print_identity(slot: &Slot, id: &Identity, depth: u32) {
     say!(
         slot,
         "as the firmware left it: CTRL {:#x} PWREN {:#x} CLKDIV {:#x} CLKENA {:#x} CTYPE {:#x}",
-        id.host_control(),
+        id.control(),
         id.power_enable(),
         id.clock_divider(),
         id.clock_enable(),
