@@ -214,10 +214,13 @@ fn record_devices(dtb: &device_tree_blob::DeviceTreeBlob<'_>) {
     {
         let mut rtc = [Region::new(0, 0); 1];
         for (compat, kind) in [
-            (&b"arm,pl031"[..], clock_contract::real_time_clock::PL031),
+            (
+                &b"arm,pl031"[..],
+                driver_process_contract::clock::real_time_clock::PL031,
+            ),
             (
                 &b"google,goldfish-rtc"[..],
-                clock_contract::real_time_clock::GOLDFISH,
+                driver_process_contract::clock::real_time_clock::GOLDFISH,
             ),
         ] {
             if let Ok(n) = dtb.node_register_regions_compatible(compat, &mut rtc)
@@ -239,15 +242,16 @@ fn record_devices(dtb: &device_tree_blob::DeviceTreeBlob<'_>) {
     }
 
     // The PCIe host bridge, by the generic-ECAM binding: `reg` is the config window and the 32-bit
-    // non-prefetchable `ranges` entry the BAR window (`pci_configuration_space::memory_window_32_bit`). It must come from the
-    // tree: QEMU's BAR window is DRAM on the JH7110, which has no such node.
+    // non-prefetchable `ranges` entry the BAR window
+    // (`machine_discovery::pci_host_bridge::memory_window_32_bit`). It must come from the tree:
+    // QEMU's BAR window is DRAM on the JH7110, which has no such node.
     {
         let mut ecam = [Region::new(0, 0); 1];
         if let Ok(n) = dtb.node_register_regions_compatible(b"pci-host-ecam-generic", &mut ecam)
             && n >= 1
             && let Ok(Some(ranges)) =
                 dtb.node_property_compatible(b"pci-host-ecam-generic", b"ranges")
-            && let Some(mem32) = ::pci_configuration_space::memory_window_32_bit(ranges)
+            && let Some(mem32) = machine_discovery::pci_host_bridge::memory_window_32_bit(ranges)
         {
             *PCI_REGIONS.lock() = Some(((ecam[0].start, ecam[0].size_bytes), mem32));
         }
@@ -970,7 +974,7 @@ pub(crate) fn record_framebuffer(base: u64, size: u64) {
 }
 
 /// The real-time clock's register block and which binding it is: `(start, size, kind)`, the
-/// address **physical** and the kind one of `clock_contract::rtc`. `None` on a machine whose device
+/// address **physical** and the kind one of `driver_process_contract::clock::real_time_clock`. `None` on a machine whose device
 /// tree describes no RTC we can drive, which is a state the clock service has an answer for rather
 /// than a case it papers over.
 ///

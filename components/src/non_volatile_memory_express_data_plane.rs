@@ -8,9 +8,9 @@
 //!
 //! The data plane holds, the complete list: `data_plane_slots::REQUEST`, the request endpoint
 //! (`file_system_contract::block`, as the virtio block server speaks); `READY`, a readiness endpoint;
-//! `CONTROL`, the admin process's control endpoint, which it calls for its queue pair
-//! ([`QUEUE_PAIR`]); and two windows its spawner maps and names on the startup page, named by no
-//! capability it holds: the data-plane run ([`RUN`]: the two I/O rings and one window of
+//! `CONTROL`, the admin process's control endpoint, badged as this server's, which it calls for
+//! its queue pair ([`QUEUE_PAIR`]); and two windows its spawner maps and names on the startup page,
+//! named by no capability it holds: the data-plane run ([`RUN`]: the two I/O rings and one window of
 //! [`TRANSFER_BLOCKS`] pages per client) and BAR0's doorbell page ([`DOORBELLS`]). Denied, each
 //! by decision: its own address space, so it maps nothing; BAR0's register page (`CC`, `CSTS`, the
 //! admin ring registers), which NVMe 1.4 puts on its own page so this split costs no system call; the
@@ -27,9 +27,6 @@
 //! - A PRP aimed backwards from its run's physical base could overwrite the admin ring; not an
 //!   escape, and §86 option 4's doorbell validator would close it.
 //! - One command per filesystem block (`physical_region_page_pair` builds no PRP list); bulk trails virtio.
-//! - Nothing stops a second holder of `CONTROL` from renewing the pair under this server's cursors,
-//!   after which a zeroed entry could again make a command that never ran return `Ok`, as
-//!   [`QueuePairCursors`] describes. Only this server asks today.
 //!
 //! Name: provisional, minted 2026-11-10 (UTC) by lane/1062-nvme-admin-plane-in-userspace, for the
 //! module and its file. The program's name is ratified; this module's is not.
@@ -37,8 +34,8 @@
 use driver_process_contract::non_volatile_memory_express::{
     DATA_PLANE_KIND, DATA_PLANE_PAGES, DISK_TREE_WINDOW, DOORBELL_KIND, FIRST_TRANSFER_PAGE,
     Handoff, IO_COMPLETION_QUEUE_PAGE, IO_SUBMISSION_QUEUE_PAGE, QUEUE_PAIR, QueuePairCursors,
-    SUBMISSION_RING_FULL, client_window, data_plane_slots, record_newest_completed, refusal_word,
-    take_completion,
+    SUBMISSION_RING_FULL, client_window, data_plane_slots, newest_command_status,
+    next_command_identifier, refusal_word, take_completion,
 };
 use file_system_contract::block;
 use non_volatile_memory_express::{Command, CommandId, Completion, Direction, Doorbell, Namespace};
@@ -111,7 +108,7 @@ struct Plane {
     bells: MappedWindow,
     /// The cursors into the pair, or none after a renewal that failed.
     pair: QueuePairCursors,
-    cid: u16,
+    cid: CommandId,
     /// How many device flushes have completed, answered back on every successful `block::FLUSH`.
     /// A strictly increasing count is what makes that verb's success falsifiable; see the
     /// contract's own argument at `file_system_contract::block::FLUSH`.
@@ -133,8 +130,8 @@ impl Plane {
     }
 
     fn next_cid(&mut self) -> CommandId {
-        self.cid = self.cid.wrapping_add(1);
-        CommandId::new(self.cid)
+        self.cid = next_command_identifier(self.cid);
+        self.cid
     }
 
     /// **Submit one command on the I/O queue and poll its completion.** The copy into the
@@ -142,9 +139,9 @@ impl Plane {
     /// doorbell. Every one of those is a volatile access through a window this process mapped;
     /// every index and offset in it came out of `crates/non_volatile_memory_express`.
     ///
-    /// `Err(status)` carries the controller's status field, [`SUBMISSION_RING_FULL`] when no slot is
-    /// free and no pair could be had, or [`u16::MAX`] for a completion that never arrived or broke the
-    /// protocol, which this server cannot distinguish from a fatal controller error because `CSTS`
+    /// `Err(status)` carries the controller's status field, [`SUBMISSION_RING_FULL`] when there is
+    /// no pair and none could be had, or [`u16::MAX`] for a completion that never arrived or broke
+    /// the protocol, which this server cannot distinguish from a fatal controller error because `CSTS`
     /// is not in its address space.
     fn transact(&mut self, cmd: Command) -> Result<(), u16> {
         // The command identifier is dword 0's upper half (NVMe 1.4 figure 105).
@@ -208,20 +205,17 @@ impl Plane {
                 - PAGE_BYTES,
             new_head as u32,
         );
-        // The one-at-a-time discipline makes any other cid a protocol violation, and so is a head
-        // the controller cannot have reached. Either leaves the pair in a state this process
-        // cannot trust, so the next command gets a fresh pair, and this one is EIO, as for a
-        // command that never completed.
-        if c.command_id != expect_cid
-            || record_newest_completed(submission, c.submission_queue_head).is_err()
-        {
-            self.renew_queue_pair();
-            return Err(u16::MAX);
+        // The one-at-a-time discipline makes a completion that is not this command's a protocol
+        // violation. It leaves the pair in a state this process cannot trust, so the next command
+        // gets a fresh pair, and this one is EIO, as for a command that never completed.
+        match newest_command_status(submission, &c, expect_cid, IO_QID.get()) {
+            Some(0) => Ok(()),
+            Some(status) => Err(status),
+            None => {
+                self.renew_queue_pair();
+                Err(u16::MAX)
+            }
         }
-        if c.status != 0 {
-            return Err(c.status);
-        }
-        Ok(())
     }
 
     /// One whole-filesystem-block transfer into or out of page `slot_index` of client window
@@ -282,7 +276,7 @@ pub(crate) fn run(physical: u64) -> ! {
         data: mapped(&RUN),
         bells: mapped(&DOORBELLS),
         pair: QueuePairCursors::new(&handoff),
-        cid: 0,
+        cid: CommandId::new(0),
         flushes: 0,
     };
 
@@ -411,7 +405,7 @@ fn run_dma_escape(plane: &mut Plane, victim: u64) -> ! {
         plane.transact(Command::write(cid, NSID, 0, blocks, pages))
     };
     // Word 1 the read-escape status, word 2 the write-escape status: each an Err from a confined
-    // controller (its status, `SUBMISSION_RING_FULL` for no free slot, or u16::MAX for no
+    // controller (its status, `SUBMISSION_RING_FULL` for no pair, or u16::MAX for no
     // completion), and for the transcript only. The kernel test's proof is the IOMMU fault and the
     // untouched canary.
     let code = |r: Result<(), u16>| r.err().unwrap_or(0) as u64;
