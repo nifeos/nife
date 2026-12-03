@@ -294,7 +294,7 @@ pub fn ipc_receive(ep: RendezvousId) -> [u64; 5] {
                     // PROVISIONAL number). See `collected_without_serving`.
                     let leave_blocked = matches!(
                         sched.threads.get(sender).unwrap().outgoing_capability,
-                        Some(c) if matches!(c.object, crate::capability_object::Object::Reply(_))
+                        Some(c) if matches!(*c.object(), crate::capability_object::Object::Reply(_))
                     ) || sched.threads.get(sender).unwrap().handshake.state
                         == State::Dead;
                     if !leave_blocked {
@@ -569,7 +569,10 @@ pub(super) fn deliver_capability(
     table: &CapabilityTableLock,
     capability: crate::capability_object::Capability,
 ) -> u64 {
-    table.lock().insert(capability).unwrap_or(NO_CAPABILITY)
+    table
+        .lock()
+        .insert(capability)
+        .map_or(NO_CAPABILITY, capability_table::Key::bits)
 }
 
 /// **Receive a data word and, if one was sent, a capability.** The mirror of [`inter_process_communication_send_capability`], and
@@ -628,7 +631,7 @@ pub fn inter_process_communication_receive_capability(ep: RendezvousId) -> [u64;
                     // SEND_CAPABILITY sender's is the capability it chose to delegate. The difference is liveness:
                     // a caller stays blocked awaiting its reply, so it must NOT be woken here; a SEND_CAPABILITY
                     // sender's rendezvous is complete the moment we take the cap.
-                    let is_reply = matches!(capability, Some(c) if matches!(c.object, crate::capability_object::Object::Reply(_)));
+                    let is_reply = matches!(capability, Some(c) if matches!(*c.object(), crate::capability_object::Object::Reply(_)));
                     let slot = match capability {
                         Some(c) => {
                             deliver_capability(sched.threads.capabilities(current).unwrap(), c)
@@ -865,10 +868,12 @@ pub(crate) fn ipc_reply_capability(
             .capabilities(current)
             .ok_or(moho_abi::Error::NoSuchSlot)?;
         let table = ours.lock();
-        let src = table.get(slot).map_err(|_| moho_abi::Error::NoSuchSlot)?;
+        let src = table
+            .get(capability_table::Key::from_bits(slot))
+            .map_err(|_| moho_abi::Error::NoSuchSlot)?;
         Delegation {
             slot,
-            rights: src.rights,
+            rights: src.rights(),
         }
         .derive(&table)?
     };
@@ -905,8 +910,8 @@ pub(super) fn delete_reply_capabilities_naming(sched: &mut IpcTables, caller: Th
     for (t, table) in sched.threads.iter_mut_with_capabilities() {
         table
             .lock()
-            .delete_matching(|object: &crate::capability_object::Object| *object == target);
-        if matches!(t.outgoing_capability, Some(c) if c.object == target) {
+            .remove_matching(|object: &crate::capability_object::Object| *object == target);
+        if matches!(t.outgoing_capability, Some(c) if *c.object() == target) {
             t.outgoing_capability = None;
         }
     }
@@ -959,11 +964,11 @@ pub(super) fn strand_callers_of(sched: &mut IpcTables, tid: ThreadId) {
         let t = capabilities.lock();
         // Overwhelmingly the common case on the `depart` path is a thread holding no reply
         // capability at all; an empty table is the case worth not paying for at all.
-        if t.used() == 0 {
+        if t.is_empty() {
             return;
         }
         for (_, c) in t.iter() {
-            if let crate::capability_object::Object::Reply(caller) = c.object {
+            if let crate::capability_object::Object::Reply(caller) = *c.object() {
                 victims[found] = caller;
                 found += 1;
             }

@@ -64,15 +64,18 @@ const SHAPES: [Requirements; 4] = [
     },
 ];
 
-/// **A slot a supervisor could route, bounded to the capability table that exists.**
+/// **A slot a supervisor could route, bounded to small values.**
 ///
-/// A slot number at or past `moho_abi::CAPABILITY_TABLE_SLOTS` (sixty-four since 2026-10-04, thirty-two before) is not
-/// a routing a supervisor could make: the kernel refuses it. Raising the table from twenty-four
-/// did not move these harnesses' times past their noise (measured by milestone 126 (the `procps` package), in
-/// `nifeos/record:notes/process-view/the-machine-and-your-share.md`). Bounding it here is not a weakening of the property, which
-/// is about *which* slot a need is wired to rather than how large the number is, and it is what
-/// makes these harnesses a viable gate: unbounded `u64` slots put the solver past seventy
-/// thousand verification conditions for a fact about copying two integers through.
+/// What a supervisor routes is the key of a capability it holds: a slot index below
+/// `moho_abi::CAPABILITY_TABLE_SLOTS` (sixty-four) in the low sixteen bits and the slot's generation
+/// above them, so a real key may be far larger than the bound here. The bound keeps the keys of
+/// generation zero only. It is not a weakening of the property, which is about *which* key a need
+/// is wired to rather than how large the number is: the plan copies the word through and never
+/// reads its bits. It is what makes these harnesses a viable gate: unbounded `u64` slots put the
+/// solver past seventy thousand verification conditions for a fact about copying two integers
+/// through. Raising the table from twenty-four did not move these harnesses' times past their
+/// noise (measured by milestone 126 (the `procps` package), in
+/// `nifeos/record:notes/process-view/the-machine-and-your-share.md`).
 fn any_slot() -> u64 {
     let s: u64 = kani::any();
     kani::assume(s < moho_abi::CAPABILITY_TABLE_SLOTS);

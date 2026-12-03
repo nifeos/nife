@@ -47,11 +47,9 @@ fn holds_frame_in(tid: crate::thread::ThreadId, base: u64, pages: u64) -> bool {
     // Lent rather than copied out: a 64-slot copy in this frame is what put the nth-retype tests
     // over the guard page (milestone 754 (the capability table grows to 64 slots)).
     sched::with_capability_table(tid, |table| {
-        (0..crate::capability_object::CAPABILITY_TABLE_SLOTS as u64).any(|slot| {
-            table.get(slot).is_ok_and(|c| match c.object {
-                Object::PageFrame(p, n) => p < end && base < p + n.get() * page_frames::FRAME_BYTES,
-                _ => false,
-            })
+        table.iter().any(|(_, c)| {
+            matches!(*c.object(), Object::PageFrame(p, n)
+                if p < end && base < p + n.get() * page_frames::FRAME_BYTES)
         })
     })
     .unwrap_or(false)
@@ -147,7 +145,7 @@ fn a_revoke_inside_a_send_capability_leaves_the_receiver_no_copy() {
         "the revoke did not reach the sender's own table, so this test's premise is false",
     );
     assert!(
-        !matches!(delivered, Some(c) if c.object == Object::PageFrame(phys, page_frame_run_len(1))),
+        !matches!(delivered, Some(c) if *c.object() == Object::PageFrame(phys, page_frame_run_len(1))),
         "a PageFrame revoked while its SEND_CAPABILITY was in progress reached the receiver: the send read \
          its source before the sweep and filed the copy after it (answer {:#x})",
         ANSWER.load(Ordering::SeqCst),

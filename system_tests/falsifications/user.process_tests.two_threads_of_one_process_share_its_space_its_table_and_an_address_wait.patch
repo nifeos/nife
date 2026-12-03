@@ -11,8 +11,8 @@ empty, so its `WAKE` answers `NoSuchSlot`.
 diff --git a/kernel/src/sched/process.rs b/kernel/src/sched/process.rs
 --- a/kernel/src/sched/process.rs
 +++ b/kernel/src/sched/process.rs
-@@ -170,7 +170,7 @@ pub(super) fn join(
-             }
+@@ -179,7 +179,7 @@ pub(super) fn join(
+             let _ = guard.remove(key);
          }
          (*ptr).process = Some(pid);
 -        (*ptr).capability_table = table_at(phys);
