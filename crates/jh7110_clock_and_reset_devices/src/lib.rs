@@ -124,8 +124,8 @@ impl Part {
             Part::AlwaysOn(plan) => plan.steps().get(index).map(always_on),
             Part::FirstEthernetPort(bring_up) => {
                 bring_up.steps().nth(index).map(|step| match step {
-                    Gmac0Step::System(step) => system(step),
-                    Gmac0Step::AlwaysOn(step) => always_on(step),
+                    Gmac0Step::System(step) => system(&step),
+                    Gmac0Step::AlwaysOn(step) => always_on(&step),
                 })
             }
         }
