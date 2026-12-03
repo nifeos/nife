@@ -270,6 +270,17 @@ mod tests {
         assert_eq!(p.take(2), Some(w + 1));
     }
 
+    /// **A pool whose first window is 0 hands out every window in turn**, then wraps to 0.
+    #[test]
+    fn a_pool_starting_at_zero_hands_out_every_window_in_turn() {
+        let mut p = Windows::new(0, 3);
+        for w in 0..3 {
+            assert_eq!(p.take(w as Label + 1), Some(w));
+        }
+        p.reaped(1);
+        assert_eq!(p.take(4), Some(0));
+    }
+
     /// **A window past the pool is never bound and cannot be bound**, so a shift that would wrap
     /// onto another window's bit is refused instead.
     #[test]
