@@ -95,7 +95,11 @@ const ADMINISTRATION_MAPS: [Map; 3] = [
 const DATA_PLANE_GRANTS: [Grant; 3] = [
     passed(0, moho_abi::rights::READ),
     report(),
-    passed(1, moho_abi::rights::WRITE),
+    Grant {
+        source: Source::Passed(1),
+        rights: moho_abi::rights::WRITE,
+        badge: contract::DATA_PLANE_BADGE,
+    },
 ];
 const _: () = assert!(
     data_plane_slots::REQUEST == 0

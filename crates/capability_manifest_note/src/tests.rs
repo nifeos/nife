@@ -45,6 +45,20 @@ const REMOVER: Manifest = Manifest {
     ..OUTPUT_ONLY
 };
 
+/// **A required input round-trips with either answer to whether it writes while reading.**
+#[test]
+fn a_required_input_round_trips_with_each_flag() {
+    for writes_while_reading in [false, true] {
+        let manifest = Manifest {
+            input: InputDeclaration::Required {
+                writes_while_reading,
+            },
+            ..OUTPUT_ONLY
+        };
+        assert_eq!(decode(&encode(&manifest)), Ok(manifest));
+    }
+}
+
 /// **The subtree-grants note round-trips, and one encoding is the only encoding**: the note's own descriptor decodes to its scope, and a wrong version, scope
 /// or length is refused rather than read as "eligible".
 #[test]

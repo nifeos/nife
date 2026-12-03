@@ -409,8 +409,8 @@ version = "0.1.0"
 
 [[package]]
 name = "designware_mobile_storage"
-version = "0.1.0-pre.3"
-source = "git+https://github.com/partsfoundry/designware_mobile_storage?rev=f52f89aca200476e57212c6a9f71bfc04ad013df#f52f89aca200476e57212c6a9f71bfc04ad013df"
+version = "0.1.0-pre.6"
+source = "git+https://github.com/partsfoundry/designware_mobile_storage?rev=af0cb437d7cb7154bae7a4bb3f2b5a339e1ee2f1#af0cb437d7cb7154bae7a4bb3f2b5a339e1ee2f1"
 
 [[package]]
 name = "device_tree_blob"
@@ -495,8 +495,8 @@ dependencies = [
 
 [[package]]
 name = "e1000e_ethernet"
-version = "0.1.0-pre.5"
-source = "git+https://github.com/partsfoundry/e1000e_ethernet?rev=adf0ede5a889da02a00322c0f5dfe4040dc5d169#adf0ede5a889da02a00322c0f5dfe4040dc5d169"
+version = "0.1.0-pre.6"
+source = "git+https://github.com/partsfoundry/e1000e_ethernet?rev=23f6fe7d83e25d12f9c1174f23b32a81a95130fe#23f6fe7d83e25d12f9c1174f23b32a81a95130fe"
 dependencies = [
  "memory_address_kinds",
 ]
@@ -808,7 +808,7 @@ dependencies = [
 [[package]]
 name = "jh7110_entropy"
 version = "0.3.0-pre.3"
-source = "git+https://github.com/partsfoundry/jh7110_entropy?rev=af8cd170b8687ec852da4a4a2c4f26941ea4912b#af8cd170b8687ec852da4a4a2c4f26941ea4912b"
+source = "git+https://github.com/partsfoundry/jh7110_entropy?rev=f0cd1be03a8dc8d885e2d453de9d57b8160fb998#f0cd1be03a8dc8d885e2d453de9d57b8160fb998"
 
 [[package]]
 name = "jh7110_pci_express"
