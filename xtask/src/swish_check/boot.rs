@@ -544,6 +544,7 @@ fn transcript_failures(leg: &Leg, console: &Console, failed: &mut Vec<String>) -
     }
     failed.extend(resolver_refusal_failure(&transcript));
     let raw_transcript = console.raw.lock().expect("transcript lock").clone();
+    failed.extend(gauge_failures(&raw_transcript));
     failed.extend(slot_gauge_failure(arch, &after_hand_over(&raw_transcript)));
     failed.extend(stack_gauge_failures(arch, &console.gauges, &filtered));
     failed.extend(job_pool_failure(&filtered));
@@ -846,7 +847,7 @@ impl Console {
             let mut filter = GaugeFilter::default();
             // A probe's flood lines come out first, by the same rule (whole lines only), so the
             // checks read what they would without the flood; a spliced one stays in and fails them.
-            let mut flood = GaugeFilter::with_needles(&[FLOOD_NEEDLE]);
+            let mut flood = GaugeFilter::with_needles(&[FLOOD_NEEDLE], FLOOD_TEMPLATES);
             let mut flood_out = String::new();
             let mut flood_lines = Vec::new();
             let mut buf = [0u8; 1024];

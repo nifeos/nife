@@ -12,18 +12,20 @@ use super::*;
 /// Both land between `$ ` and the next line's echo, which every reader assumes are adjacent, so
 /// the gauges never reach them. Streaming and prefix-stable: the waits use the output's length as
 /// a cursor into growing text, so a tail that could start a gauge line is held until it is one
-/// (dropped, newline and all) or is not (emitted), and output is only ever appended to. Only a
-/// whole kernel line is removed; a gauge a userspace writer shuffled into is left and fails the
-/// run. The raw transcript keeps both gauges for their own checks. See
+/// (dropped, newline and all) or is not (emitted), and output is only ever appended to. A line is
+/// removed only when its text from the needle is exactly one of the filter's templates. One with
+/// anything else in it is emitted as it came, so the checks still read what was spliced into it,
+/// and [`gauge_failures`] fails the run on it. The raw transcript keeps every gauge. See
 /// nifeos/record:notes/swish-check-harness.md, "The gauges".
 pub(super) struct GaugeFilter {
     pending: String,
     needles: &'static [&'static str],
+    templates: &'static [&'static [GaugeSeg]],
 }
 
 impl Default for GaugeFilter {
     fn default() -> Self {
-        Self::with_needles(&Self::NEEDLES)
+        Self::with_needles(&Self::NEEDLES, GAUGE_TEMPLATES)
     }
 }
 
@@ -37,11 +39,17 @@ impl GaugeFilter {
     /// which the bare-prompt exception in [`GaugeFilter::feed`] relies on.
     pub(super) const NEEDLES: [&'static str; 2] = [Self::NEEDLE, Self::SLOT_NEEDLE];
 
-    /// A filter for other kernel lines with the same shape (milestone 342's flood probe).
-    pub(super) fn with_needles(needles: &'static [&'static str]) -> Self {
+    /// A filter for other kernel lines with the same shape (milestone 342's flood probe): a line
+    /// is looked at when it contains one of `needles`, and removed when it is whole under
+    /// `templates`.
+    pub(super) fn with_needles(
+        needles: &'static [&'static str],
+        templates: &'static [&'static [GaugeSeg]],
+    ) -> Self {
         GaugeFilter {
             pending: String::new(),
             needles,
+            templates,
         }
     }
 
@@ -64,8 +72,12 @@ impl GaugeFilter {
                 out.push_str(&self.pending[..at]);
                 match self.pending[at..].find('\n') {
                     Some(nl) => {
-                        let line = self.pending[at..at + nl].trim().to_string();
-                        gauges.push((out.len(), line));
+                        let line = &self.pending[at..at + nl];
+                        if is_whole_line(line, self.templates) {
+                            gauges.push((out.len(), line.trim().to_string()));
+                        } else {
+                            out.push_str(&self.pending[at..=at + nl]);
+                        }
                         self.pending.drain(..at + nl + 1);
                     }
                     None => {
@@ -222,6 +234,64 @@ pub(super) fn gauge_template_match(
         }
     }
     Some((j, mask))
+}
+
+/// Whether `line`, its newline off, is exactly one of `templates`, with nothing before, inside or
+/// after it. Name: provisional, minted 2026-12-03 (UTC) by lane/whole-gauge-lines-only.
+fn is_whole_line(line: &str, templates: &[&[GaugeSeg]]) -> bool {
+    let chars: Vec<char> = line.chars().collect();
+    templates.iter().any(|template| {
+        gauge_template_match(&chars, 0, template)
+            .is_some_and(|(end, mask)| end == chars.len() && mask.iter().all(|own| *own))
+    })
+}
+
+/// **A failure for every gauge line in `raw` that another writer's text is inside of.** Its number
+/// cannot be trusted, and a splice through `BELOW` or `ABOVE` hides the one word the headroom
+/// checks read, so a malformed gauge fails whatever it says.
+///
+/// A line is malformed when it contains a needle and its text from there is not a whole template,
+/// or when a `BELOW` or `ABOVE` sentence can be read out of it around an intruder, which finds one
+/// whose needle was the part spliced. An unterminated last line is not judged: the run may have
+/// stopped reading partway through it.
+///
+/// Name: provisional, minted 2026-12-03 (UTC) by lane/whole-gauge-lines-only.
+///
+/// # BUGS
+///
+/// A gauge spliced through its needle by text that itself ends a line is on two lines, neither of
+/// which has a needle, and is not found.
+pub(super) fn gauge_failures(raw: &str) -> Vec<String> {
+    let alarms = GAUGE_TEMPLATES.iter().filter(|template| {
+        template.iter().any(
+            |seg| matches!(seg, GaugeSeg::Lit(l) if l.contains("BELOW") || l.contains("ABOVE")),
+        )
+    });
+    raw.split_inclusive('\n')
+        .filter_map(|line| line.strip_suffix('\n'))
+        .filter(|line| {
+            if let Some(at) = GaugeFilter::NEEDLES
+                .iter()
+                .filter_map(|n| line.find(n))
+                .min()
+            {
+                return !is_whole_line(&line[at..], GAUGE_TEMPLATES);
+            }
+            let chars: Vec<char> = line.chars().collect();
+            alarms.clone().any(|template| {
+                (0..chars.len())
+                    .any(|start| gauge_template_match(&chars, start, template).is_some())
+            })
+        })
+        .map(|line| {
+            format!(
+                "a kernel gauge line has another writer's text in it: {line:?}. Its reading cannot \
+                 be trusted, and a splice can hide the BELOW or ABOVE the headroom checks look \
+                 for. Two senders shared one console line; crates/system_log_contract's \
+                 `console::Inserter` is what keeps kernel lines whole."
+            )
+        })
+        .collect()
 }
 
 /// Delete the best (fewest intruder characters) occurrence of any [`GAUGE_TEMPLATES`] template
