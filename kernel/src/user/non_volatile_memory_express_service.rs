@@ -279,8 +279,8 @@ const DATA_PLANE_MAPS: usize = DATA_PLANE_PAGES as usize + 1;
 
 /// **Spawn a data plane** on the run at `dma`, with `request` and `ready` at its first two slots
 /// and the admin process's control endpoint, badged [`contract::DATA_PLANE_BADGE`], at the third.
-/// Its run and BAR0's doorbell page at
-/// `bar0` are spawn-time mappings listed on its startup page, which it holds no name for.
+/// Its run and BAR0's doorbell page at `bar0` are spawn-time mappings listed on its startup page,
+/// which it holds no name for.
 fn spawn_data_plane(
     image: &'static [u8],
     request: crate::capability_object::Capability,

@@ -179,22 +179,23 @@ pub mod data_plane_slots {
 pub const DATA_PLANE_BADGE: u64 = 1;
 
 /// **The verb that gives the data plane a fresh I/O queue pair**: a `CALL` on the admin process's
-/// control endpoint, badged [`DATA_PLANE_BADGE`], with this in word 0. The data plane calls it when it starts and again after a
-/// command times out. The admin process deletes the pair if it exists, submission queue first,
-/// which completes or aborts every command still in it (NVMe 1.4 section 5.6) and lets the
-/// completion queue go (section 5.5). It zeroes both rings, creates the pair again, and replies
-/// [`Handoff::pack`]'s two words. A failure replies 0 in word 0, which [`Handoff::unpack`]
-/// refuses, and in word 1 the [`BringUpError`] as [`AdministrationReport::Refused`] packs it in
-/// its word 1. A caller with any other badge is answered 0 in both words and the pair is left as it
-/// stands.
+/// control endpoint, badged [`DATA_PLANE_BADGE`], with this in word 0. The data plane calls it when
+/// it starts and again after a command times out. The admin process deletes the pair if it exists,
+/// submission queue first, which completes or aborts every command still in it (NVMe 1.4 section
+/// 5.6) and lets the completion queue go (section 5.5). It zeroes both rings, creates the pair
+/// again, and replies [`Handoff::pack`]'s two words. A failure replies 0 in word 0, which
+/// [`Handoff::unpack`] refuses, and in word 1 the [`BringUpError`] as
+/// [`AdministrationReport::Refused`] packs it in its word 1. A caller with any other badge is
+/// answered 0 in both words and the pair is left as it stands.
 ///
 /// Name: provisional, minted 2026-11-28 (UTC) by lane/811-supervision-on-boot.
 pub const QUEUE_PAIR: u64 = 0x4E56_5150;
 
-/// **The one verb on the admin process's control endpoint**: take the controller down (`CC.EN`
-/// cleared, `CSTS.RDY` followed) and exit. A `CALL` with this in word 0; the reply's word 0 is 0
-/// once the controller reports not-ready, and nonzero when it never does. Only a caller about to
-/// free the DMA run needs it: freeing under an enabled controller is use-after-free by hardware.
+/// **The verb that retires the controller**, on the admin process's control endpoint: take the
+/// controller down (`CC.EN` cleared, `CSTS.RDY` followed) and exit. A `CALL` with this in word 0;
+/// the reply's word 0 is 0 once the controller reports not-ready, and nonzero when it never does.
+/// Only a caller about to free the DMA run needs it: freeing under an enabled controller is
+/// use-after-free by hardware.
 ///
 /// Name: provisional, minted 2026-11-10 (UTC) by lane/1062-nvme-admin-plane-in-userspace.
 pub const RETIRE: u64 = 0x4E56_5254;

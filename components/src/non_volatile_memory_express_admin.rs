@@ -4,7 +4,8 @@
 //! controller to before this process existed. It reports once, then answers the data plane's
 //! [`QUEUE_PAIR`] (delete the pair, zero its rings, create it again), told by its badge, and any
 //! caller's [`RETIRE`]. All the arithmetic is `crates/non_volatile_memory_express`'s. A `#[path]`
-//! module of the one program, as `net_stack`'s transports are. See nifeos/record:notes/non-volatile-memory-express.md.
+//! module of the one program, as `net_stack`'s transports are. See
+//! nifeos/record:notes/non-volatile-memory-express.md.
 
 //! # Capability contract
 //!
@@ -13,9 +14,10 @@
 //! pages after them, [`ADMIN_QUEUES`], both mapped by the spawner and named by no capability.
 //! Denied: the pages of BAR0 past the doorbell page, the transfer windows, an `Interrupt`, and
 //! everything else. [`QUEUE_PAIR`] is answered only for [`DATA_PLANE_BADGE`]. A holder of an
-//! unbadged `CONTROL` with `GRANT` can mint that badge, so a spawner that has one is trusted with
-//! it. Whoever holds `CONTROL` can ask for [`RETIRE`], the data plane included; a data plane that
-//! retires the controller has denied its clients nothing it could not deny them by not answering.
+//! unbadged `CONTROL` with `WRITE` and `GRANT` can mint that badge, so a spawner that has one is
+//! trusted with it. Whoever holds `CONTROL` can ask for [`RETIRE`], the data plane included; a data
+//! plane that retires the controller has denied its clients nothing it could not deny them by not
+//! answering.
 
 //! # BUGS
 //!

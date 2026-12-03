@@ -176,8 +176,8 @@ fn a_confined_el0_process_serves_the_block_interface_end_to_end() {
 /// **Only the data plane can renew its queue pair.** A second holder of the admin process's control
 /// endpoint asks for the pair, unbadged and with badges the data plane was not given, while the data
 /// plane's cursors are past zero. Each is refused, and the data plane still serves: a renewal
-/// would have zeroed its rings and put the controller's doorbells back to zero under it. The badge
-/// itself being accepted is what every other test here stands on.
+/// would have zeroed its rings and put the controller's doorbells back to zero under it. That the
+/// badge itself is accepted is why the data plane serves at all.
 ///
 /// Named to run before `a_client_is_served_by_a_restarted_data_plane` (name order), so the pair the
 /// refused callers ask for is the first one.
