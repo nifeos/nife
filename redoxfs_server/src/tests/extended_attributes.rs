@@ -535,7 +535,8 @@ fn every_ceiling_refuses_loudly_and_with_its_own_word() {
     srv.set_xattr(h, b"user.a1", extended_attribute::RAW, b"replaced")
         .unwrap();
 
-    // Absence is ENODATA (the engine's name for FreeBSD's ENOATTR), from both verbs, and is the only error that means it.
+    // Absence is ENODATA (the engine's name for FreeBSD's ENOATTR), from both verbs, and is the
+    // only error that means it.
     assert_eq!(
         srv.get_xattr(h, b"user.never-set", &mut page)
             .unwrap_err()

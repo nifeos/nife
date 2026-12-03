@@ -2,16 +2,18 @@
 //! `redox_syscall` does, and so does everything in this crate below the process boundary; the
 //! contract numbers them as FreeBSD does (`sys/sys/errno.h`, ruled 2026-12-02 UTC). The two agree
 //! on names, not on numbers, so the translation is by name: [`BY_NAME`] pairs each `redox_syscall`
-//! constant with FreeBSD's number for the same name, and [`Dispatch`](crate::dispatch) applies
-//! [`to_wire`] once, where a RedoxFS error becomes a reply word; `mkfs` applies it to the number
-//! its failure report carries.
+//! constant with FreeBSD's number for the same name. [`Dispatch`](crate::dispatch) applies
+//! [`to_wire`] wherever a RedoxFS error becomes a reply word, and `mkfs` applies it to the number
+//! its failure report carries. [`from_wire`] is the way in, for an error a contract-numbered crate
+//! answers.
 //!
 //! Name: provisional, minted 2026-12-02 (UTC) by lane/errno-freebsd.
 
 use file_system_contract::extended_attribute;
 use syscall::error;
 
-/// Every name both numberings define, as (the engine's number, FreeBSD's number), in FreeBSD's
+/// Every name both numberings define (bar `EWOULDBLOCK`, which is FreeBSD's `EAGAIN` and which the
+/// engine never answers), as (the engine's number, FreeBSD's number), in FreeBSD's
 /// order, and "no such attribute", which the engine calls `ENODATA` and FreeBSD `ENOATTR`. A name
 /// only the engine defines has no FreeBSD meaning to keep, so it reaches the wire as `EIO`.
 const BY_NAME: [(i32, i32); 84] = [

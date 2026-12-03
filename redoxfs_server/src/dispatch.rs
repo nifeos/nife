@@ -134,7 +134,7 @@ impl<D: Disk> Server<D> {
             (file_system::Operation::OPEN, Ok(h)) => self.fstat(*h as u32).unwrap_or(0),
             _ => 0,
         };
-        // The one error-mapping site: RedoxFS's Error, in the engine's numbering, -> FreeBSD's
+        // The error mapping: RedoxFS's Error, in the engine's numbering, -> FreeBSD's
         // number, negated, as the wire carries it.
         (
             result.unwrap_or_else(|e| error::word(error_number::to_wire(e.errno))),
