@@ -451,7 +451,7 @@ fn bring_up_replaces_the_inbound_size_the_entry_already_holds() {
 
 /// The entry's enable bit and source address stay as the entry holds them: only the size changes.
 #[test]
-fn bring_up_leaves_the_inbound_enable_bit_and_source_address_alone() {
+fn bring_up_leaves_the_inbound_enable_bit_and_source_alone() {
     let mut simulated = Simulated::new(PortNumber::One);
     simulated
         .words
