@@ -497,13 +497,13 @@ where
 
     // 6b. The JH7110's STG clock and reset generator, which ungates the TRNG.
     if let Some(crg) = memory::jh7110_clock_and_reset() {
-        direct_map_device_window(m, crg.base_physical_address, crg.size_bytes)?;
+        direct_map_device_window(m, crg.base_physical_address(), crg.size_bytes())?;
     }
 
     // 6c. The JH7110's SYS clock and reset generator: I2C5 for the PMIC reset, gmac0's clocks, and
     //     the PCI Express port's bus clock.
     if let Some(sys) = memory::jh7110_sys_window() {
-        direct_map_device_window(m, sys.base_physical_address, sys.size_bytes)?;
+        direct_map_device_window(m, sys.base_physical_address(), sys.size_bytes())?;
     }
 
     // 6c'. The SYS syscon, the PLL words the PMIC route's starter derives the I2C clock from. The
@@ -527,7 +527,7 @@ where
             e.port.registers_physical_address + e.port.registers_size_bytes,
             Flags::device(),
         )?;
-        direct_map_device_window(m, e.aon.base_physical_address, e.aon.size_bytes)?;
+        direct_map_device_window(m, e.aon.base_physical_address(), e.aon.size_bytes())?;
         direct_map(
             m,
             e.syscon.base_physical_address,

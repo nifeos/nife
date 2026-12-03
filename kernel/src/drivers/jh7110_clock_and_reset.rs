@@ -2,7 +2,7 @@
 //! Express root port and its watchdog need to turn their clocks on.
 //!
 //! The `jh7110_clock_and_reset` crate owns the offsets, bit positions, bring-up plan and device-tree
-//! query, host-tested and pointer-free. This walks a plan it is handed against a base it is handed
+//! query, host-tested and pointer-free. This walks a plan it is handed against a window it is handed
 //! and reports what the hardware said. It reaches into no kernel global (§4 (kernel shape)). Every
 //! device a userspace driver serves asks the clock and reset server instead
 //! (`user::jh7110_clock_and_reset_service`); the kernel keeps this walk for what it brings up
@@ -12,13 +12,17 @@
 //!
 //! # SAFETY
 //!
-//! [`bring_up`] stores to whatever address it is given, and the pure crate's fallback can name
+//! [`bring_up`] stores inside whatever window it is given, and the pure crate's fallback can name
 //! `0x1023_0000` on a machine with nothing there. The caller must establish that the machine is a
 //! JH7110 first; `memory::jh7110_clock_and_reset` records a region only when the tree names a CRG
 //! or a JH7110 TRNG, and `memory::jh7110_pci_express` and `memory::jh7110_watchdog` only when the
 //! tree names their own nodes, so QEMU's `virt` never reaches this driver.
 
-use jh7110_clock_and_reset::{CLOCK_ENABLE, ClockWord, Domain, Plan, Step, is_deasserted};
+use jh7110_clock_and_reset::{
+    CLOCK_ENABLE, ClockWord, Domain, Plan, Step, WindowLocation, is_deasserted,
+};
+
+use crate::arch::mmu::phys_to_virt;
 
 /// How many `EnableClock` steps a report keeps words for. Two is what the TRNG needs; four is
 /// slack for the next device, and a plan with more simply stops recording rather than growing the
@@ -67,9 +71,10 @@ pub struct BringUpReport {
     /// How many status reads the deassert took. A count equal to the caller's poll limit means the
     /// line never came out.
     pub polls: u32,
-    /// Steps whose identifier this domain rejected, or whose parent is too wide for the field,
-    /// which would mean the plan and the domain disagree: a programming error, not a hardware
-    /// condition. Nonzero here invalidates the rest.
+    /// Steps whose identifier this domain rejected, whose word is outside the window, or whose
+    /// parent is too wide for the field, which would mean the plan, the domain and the window
+    /// disagree: a programming error or a bad tree, not a hardware condition. Nonzero here
+    /// invalidates the rest.
     pub rejected: usize,
     /// How many `DeassertReset` steps the plan took. The fields above describe the last of them;
     /// this and [`BringUpReport::resets_released`] cover a plan with more than one (`gmac0`'s
@@ -140,28 +145,32 @@ impl BringUpReport {
 /// is far longer than the hardware needs and far shorter than a hung boot.
 const POLL_LIMIT: u32 = 1_000_000;
 
-/// Run `plan` against the clock-and-reset window at `base`, a kernel virtual address in the
-/// direct map. `domain` is the plan's own domain, by its type, and bounds every identifier the plan
-/// names: one past its end counts as `rejected` rather than storing. Idempotent, since firmware may
-/// have done some of it.
+/// Run `plan` against the clock-and-reset window at `location`, through the direct map. `domain`
+/// and `location` are the plan's own, by their type. An identifier past the domain's end, or a word
+/// that is not whole inside the window, counts as `rejected` rather than storing. Idempotent, since
+/// firmware may have done some of it.
 ///
 /// # Safety
 ///
-/// `base` must be a mapped, device-typed window of at least `domain`'s extent, belonging to a
-/// JH7110 clock-and-reset generator (see the module's `SAFETY`).
-pub unsafe fn bring_up<D>(base: usize, domain: &Domain<D>, plan: Plan<'_, D>) -> BringUpReport {
+/// `location`'s whole window must be mapped device-typed in the direct map and belong to a JH7110
+/// clock-and-reset generator (see the module's `SAFETY`).
+pub unsafe fn bring_up<D>(
+    location: &WindowLocation<D>,
+    domain: &Domain<D>,
+    plan: Plan<'_, D>,
+) -> BringUpReport {
     let mut report = BringUpReport::default();
 
     for step in plan.steps() {
         match *step {
             Step::EnableClock(index) => {
-                let Some(offset) = domain.clock_offset(index) else {
+                let Some(address) = domain.clock_address(location, index) else {
                     report.rejected += 1;
                     continue;
                 };
-                let reg = (base + offset as usize) as *mut u32;
-                // SAFETY: `base` is a mapped device window per this function's contract, and
-                // `clock_offset` returned `Some`, which bounds the offset inside the domain.
+                let reg = phys_to_virt(address) as *mut u32;
+                // SAFETY: the window is device-mapped per this function's contract, and
+                // `clock_address` returned `Some`, so the word is aligned and whole inside it.
                 let before = unsafe { core::ptr::read_volatile(reg) };
                 // SAFETY: as above. A read-modify-write of a word this controller dedicates to
                 // one clock, so there is no neighbouring field to preserve beyond what the
@@ -179,13 +188,13 @@ pub unsafe fn bring_up<D>(base: usize, domain: &Domain<D>, plan: Plan<'_, D>) ->
                 }
             }
             Step::SelectParent { clock, parent } => {
-                let Some(offset) = domain.clock_offset(clock) else {
+                let Some(address) = domain.clock_address(location, clock) else {
                     report.rejected += 1;
                     continue;
                 };
-                let reg = (base + offset as usize) as *mut u32;
+                let reg = phys_to_virt(address) as *mut u32;
                 // SAFETY: as `EnableClock`: a mapped device window per this function's contract,
-                // and `clock_offset` bounded the offset inside the domain.
+                // and `clock_address` found the word whole inside it.
                 let before = unsafe { core::ptr::read_volatile(reg) };
                 // A parent wider than the multiplexer field is refused and nothing is stored.
                 let Ok(word) = ClockWord::from_bits(before).with_parent(parent) else {
@@ -202,14 +211,14 @@ pub unsafe fn bring_up<D>(base: usize, domain: &Domain<D>, plan: Plan<'_, D>) ->
                 report.had_select_parent = true;
             }
             Step::DeassertReset(id) => {
-                let Some(bit) = domain.reset_bit(id) else {
+                let Some(bit) = domain.reset_bit_address(location, id) else {
                     report.rejected += 1;
                     continue;
                 };
-                let assert = (base + bit.assert_offset as usize) as *mut u32;
-                let status = (base + bit.status_offset as usize) as *const u32;
-                // SAFETY: `base` is a mapped device window per this function's contract, and
-                // `reset_bit` returned `Some`, which bounds both offsets inside the domain.
+                let assert = phys_to_virt(bit.assert_address) as *mut u32;
+                let status = phys_to_virt(bit.status_address) as *const u32;
+                // SAFETY: the window is device-mapped per this function's contract, and
+                // `reset_bit_address` returned `Some`, so both words are whole inside it.
                 let before = unsafe { core::ptr::read_volatile(assert) };
                 // SAFETY: as above. A read-modify-write, and it must be one: this word holds up
                 // to 32 resets and clobbering it would release or hold every other line in the
@@ -223,7 +232,7 @@ pub unsafe fn bring_up<D>(base: usize, domain: &Domain<D>, plan: Plan<'_, D>) ->
                 let mut polls = 0;
                 let mut seen;
                 loop {
-                    // SAFETY: as above; a read of the status word inside the domain.
+                    // SAFETY: as above; a read of the status word inside the window.
                     seen = unsafe { core::ptr::read_volatile(status) };
                     polls += 1;
                     if is_deasserted(seen, bit.mask) || polls >= POLL_LIMIT {

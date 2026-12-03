@@ -1454,7 +1454,7 @@ pub(crate) fn bring_up_jh7110_root_port() {
     };
     print_jh7110_tree_nodes();
     let port = found.port;
-    let windows = jh7110_windows(&found, top_group.base_physical_address);
+    let windows = jh7110_windows(&found, top_group);
     crate::println!(
         "{JH7110_MARKER} port {:?}: bridge {:#x}, cfg {:#x}, 32-bit memory {:#x}+{:#x}, PERST# pin \
          {:?}",
@@ -1470,7 +1470,7 @@ pub(crate) fn bring_up_jh7110_root_port() {
     };
     // SAFETY: `memory::jh7110_pci_express` recorded this port only from its own tree node on a
     // JH7110 (the STG window is recorded too), and `mmu::map_everything` mapped every page of
-    // `regions(&port)` device-typed, and both clock-and-reset windows for their whole domain.
+    // `regions(&port)` device-typed, and both clock-and-reset windows whole.
     let mut controller = unsafe { Controller::new(windows, &mut wait) };
     let brought_up = jh7110_pci_express::bring_up(&mut controller, &port);
     print_jh7110_clocks_and_refusals(&controller);
@@ -1519,7 +1519,9 @@ pub(crate) fn bring_up_jh7110_root_port() {
 #[cfg(target_arch = "riscv64")]
 fn jh7110_windows(
     found: &crate::memory::Jh7110PciExpress,
-    system_top_group_clock_and_reset_physical_address: u64,
+    system_top_group_clock_and_reset: jh7110_clock_and_reset::WindowLocation<
+        jh7110_clock_and_reset::SystemTopGroup,
+    >,
 ) -> crate::drivers::jh7110_pci_express::Windows {
     use crate::drivers::jh7110_pci_express::{Page, Windows, regions};
     let page = |(physical_address, bytes): (u64, u64)| Page {
@@ -1539,11 +1541,8 @@ fn jh7110_windows(
         physical_layer: page(physical_layer),
         system_controller: Page::UNMAPPED,
         general_purpose_input_output: page(gpio),
-        system_clock_and_reset_virtual_address: mmu::phys_to_virt(found.sys.base_physical_address)
-            as usize,
-        system_top_group_clock_and_reset_virtual_address: mmu::phys_to_virt(
-            system_top_group_clock_and_reset_physical_address,
-        ) as usize,
+        system_clock_and_reset: found.sys,
+        system_top_group_clock_and_reset,
         configuration: page(configuration),
     }
 }

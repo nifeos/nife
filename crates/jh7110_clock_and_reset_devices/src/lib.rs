@@ -463,13 +463,18 @@ impl Device {
         if !windows.is_held(WindowName::System) || !windows.is_held(WindowName::SystemController) {
             return Err(RateRefusal::NoRatedClock);
         }
-        let mut system = |index: u32| windows.read(WindowName::System, u64::from(index) * 4);
-        let bus_root = system(SYSTEM_CLOCK_BUS_ROOT);
-        let configuration_0 = system(SYSTEM_CLOCK_ADVANCED_EXTENSIBLE_INTERFACE_CONFIGURATION_0);
+        let mut system = |clock| {
+            SYSTEM
+                .clock_offset(clock)
+                .map(|offset| windows.read(WindowName::System, u64::from(offset)))
+                .ok_or(RateRefusal::NoRatedClock)
+        };
+        let bus_root = system(SYSTEM_CLOCK_BUS_ROOT)?;
+        let configuration_0 = system(SYSTEM_CLOCK_ADVANCED_EXTENSIBLE_INTERFACE_CONFIGURATION_0)?;
         let top_group = system(
             SYSTEM_CLOCK_SYSTEM_TOP_GROUP_ADVANCED_EXTENSIBLE_INTERFACE_ADVANCED_HIGH_PERFORMANCE_BUS,
-        );
-        let peripheral = system(SYSTEM_CLOCK_ADVANCED_PERIPHERAL_BUS_FUNCTION);
+        )?;
+        let peripheral = system(SYSTEM_CLOCK_ADVANCED_PERIPHERAL_BUS_FUNCTION)?;
         let [
             phase_locked_loop_0,
             phase_locked_loop_1,

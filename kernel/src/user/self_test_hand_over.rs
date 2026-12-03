@@ -212,8 +212,8 @@ fn start_jh7110_trng(half: &mut KernelHalf) -> Option<crate::sched::RendezvousId
         half.words[word::CLOCK_AFTER] = u64::from(read(0)) | (u64::from(read(1)) << 32);
     }
     if let Some(window) = entropy_service::jh7110_crg_window() {
-        half.words[word::CLOCK_WINDOW] = window.base_physical_address;
-        if window.from_tree {
+        half.words[word::CLOCK_WINDOW] = window.base_physical_address();
+        if window.from_tree() {
             half.flags |= flag::CLOCK_FROM_TREE;
         }
     }

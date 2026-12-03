@@ -149,7 +149,7 @@ fn bring_up() -> Result<Found, Absent> {
     let mut report = Report {
         base: e.port.registers_physical_address,
         compatible: e.port.compatible,
-        windows_from_tree: e.aon.from_tree && e.sys.from_tree && e.syscon.from_tree,
+        windows_from_tree: e.aon.from_tree() && e.sys.from_tree() && e.syscon.from_tree,
         clocks: None,
         control: None,
     };
