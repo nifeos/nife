@@ -9,9 +9,9 @@ Expected to fail: "not the corpse's exit".
 diff --git a/kernel/src/sched/process.rs b/kernel/src/sched/process.rs
 --- a/kernel/src/sched/process.rs
 +++ b/kernel/src/sched/process.rs
-@@ -574,6 +574,7 @@ fn detach(sched: &mut IpcTables, tid: ThreadId) -> bool {
+@@ -609,6 +609,7 @@ fn detach(sched: &mut IpcTables, tid: ThreadId) -> bool {
+     // field write.
      unsafe {
-         (*ptr).capability_table = crate::thread::own_capability_table_of(ptr);
          (*ptr).space = None;
 +        (*ptr).mailbox = [0; 5];
      }
