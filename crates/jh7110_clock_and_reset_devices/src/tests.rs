@@ -3,7 +3,7 @@
 //!
 //! Name: provisional.
 
-use jh7110_clock_and_reset::CLOCK_MULTIPLEXER_MASK;
+use jh7110_clock_and_reset::{CLOCK_MULTIPLEXER_MASK, ResetId};
 
 use super::*;
 
@@ -39,6 +39,21 @@ fn slot(w: WindowName) -> usize {
     }
 }
 
+/// Any window's domain, for the fake to find words in without naming the domain's type.
+struct Any;
+
+fn domain(w: WindowName) -> Option<Domain<Any>> {
+    fn any_domain<D>(d: &Domain<D>) -> Domain<Any> {
+        Domain::new(d.reset_assert(), d.reset_status(), d.resets(), d.clocks())
+    }
+    match w {
+        WindowName::SystemTopGroup => Some(any_domain(&SYSTEM_TOP_GROUP)),
+        WindowName::System => Some(any_domain(&SYSTEM)),
+        WindowName::AlwaysOn => Some(any_domain(&ALWAYS_ON)),
+        WindowName::SystemController => None,
+    }
+}
+
 impl Fake {
     /// Every window held, every clock gated, every reset asserted.
     fn new() -> Fake {
@@ -54,9 +69,10 @@ impl Fake {
             WindowName::System,
             WindowName::AlwaysOn,
         ] {
-            let d = w.domain().unwrap();
-            for id in (0..d.resets).step_by(32) {
-                f.words[slot(w)][(d.reset_bit(id).unwrap().assert_offset / 4) as usize] = !0;
+            let d = domain(w).unwrap();
+            for id in (0..d.resets()).step_by(32) {
+                f.words[slot(w)]
+                    [(d.reset_bit(ResetId::new(id)).unwrap().assert_offset / 4) as usize] = !0;
             }
         }
         f
@@ -91,10 +107,14 @@ impl Windows for Fake {
             return 0;
         }
         // A status word reads as the complement of its assert word, less the stuck bits.
-        if let Some(d) = window.domain() {
-            let words = 4 * d.resets.div_ceil(32) as u64;
-            if (d.reset_status..d.reset_status + words).contains(&offset) {
-                let assert = self.word(window, offset - d.reset_status + d.reset_assert);
+        if let Some(d) = domain(window) {
+            let words = 4 * d.resets().div_ceil(32) as u64;
+            if (u64::from(d.reset_status())..u64::from(d.reset_status()) + words).contains(&offset)
+            {
+                let assert = self.word(
+                    window,
+                    offset - u64::from(d.reset_status()) + u64::from(d.reset_assert()),
+                );
                 return !assert & !self.stuck[slot(window)];
             }
         }
@@ -165,7 +185,7 @@ fn the_ethernet_port_comes_up_as_the_ruling_example_says() {
     // SYS 108, 111, 109, then the parent of AON 5, then AON 3, 2, 5, then AON resets 0 and 1.
     let clocks: Vec<_> = f.writes().into_iter().map(|(w, o, _)| (w, o)).collect();
     use WindowName::{AlwaysOn, System};
-    let r0 = ALWAYS_ON.reset_bit(0).unwrap().assert_offset;
+    let r0 = u64::from(ALWAYS_ON.reset_bit(ResetId::new(0)).unwrap().assert_offset);
     assert_eq!(
         clocks,
         [
@@ -185,7 +205,7 @@ fn the_ethernet_port_comes_up_as_the_ruling_example_says() {
         (transmit & CLOCK_MULTIPLEXER_MASK) >> 24,
         ETHERNET_TRANSMIT_PARENT
     );
-    assert!(is_clock_enabled(transmit));
+    assert!(ClockWord::from_bits(transmit).is_enabled());
 }
 
 #[test]
@@ -195,12 +215,12 @@ fn no_reset_is_released_before_every_clock_is_enabled() {
         d.bring_up(&mut f, 1);
         let writes = f.writes();
         let first_reset = writes.iter().position(|&(w, o, _)| {
-            let r = w.domain().unwrap();
-            o >= r.reset_assert && o < r.reset_assert + 16
+            let r = domain(w).unwrap();
+            o >= u64::from(r.reset_assert()) && o < u64::from(r.reset_assert()) + 16
         });
         let last_clock = writes
             .iter()
-            .rposition(|&(w, o, _)| o < 4 * u64::from(w.domain().unwrap().clocks));
+            .rposition(|&(w, o, _)| o < 4 * u64::from(domain(w).unwrap().clocks()));
         if let (Some(reset), Some(clock)) = (first_reset, last_clock) {
             assert!(clock < reset, "{d:?}: a reset before a clock");
         }
@@ -220,19 +240,19 @@ fn a_parent_is_chosen_while_its_clock_is_still_gated() {
         .collect();
     assert_eq!(stores.len(), 2);
     assert!(
-        !is_clock_enabled(stores[0]),
+        !ClockWord::from_bits(stores[0]).is_enabled(),
         "the parent store ran a live clock"
     );
-    assert!(is_clock_enabled(stores[1]));
+    assert!(ClockWord::from_bits(stores[1]).is_enabled());
 }
 
 #[test]
 fn a_reset_store_keeps_the_other_31_lines_of_its_word() {
     let mut f = Fake::new();
     entropy_source().bring_up(&mut f, 1);
-    let bit = SYSTEM_TOP_GROUP.reset_bit(3).unwrap();
+    let bit = SYSTEM_TOP_GROUP.reset_bit(ResetId::new(3)).unwrap();
     assert_eq!(
-        f.word(WindowName::SystemTopGroup, bit.assert_offset),
+        f.word(WindowName::SystemTopGroup, u64::from(bit.assert_offset)),
         !bit.mask
     );
 }
@@ -262,8 +282,8 @@ fn one_device_never_touches_another_devices_bits() {
         d.bring_up(&mut f, 1);
         let mine: Vec<(WindowName, u32)> = (0..).map_while(|i| d.clock(i)).collect();
         for (w, o, v) in f.writes() {
-            let domain = w.domain().unwrap();
-            if o < 4 * u64::from(domain.clocks) {
+            let domain = domain(w).unwrap();
+            if o < 4 * u64::from(domain.clocks()) {
                 assert!(
                     mine.contains(&(w, (o / 4) as u32)),
                     "{d:?} wrote clock word {o:#x}"
@@ -273,8 +293,8 @@ fn one_device_never_touches_another_devices_bits() {
                 let mask: u32 = (0..)
                     .map_while(|i| d.reset(i))
                     .filter(|&(rw, _)| rw == w)
-                    .filter_map(|(_, r)| domain.reset_bit(r))
-                    .filter(|b| b.assert_offset == o)
+                    .filter_map(|(_, r)| domain.reset_bit(ResetId::new(r)))
+                    .filter(|b| u64::from(b.assert_offset) == o)
                     .map(|b| b.mask)
                     .fold(0, |a, m| a | m);
                 assert_eq!(
@@ -295,11 +315,11 @@ fn a_dead_window_reads_as_clocks_not_running_and_resets_held() {
     assert_eq!((counts.clocks_in_plan, counts.clocks_running), (2, 0));
     assert_eq!((counts.resets_in_plan, counts.resets_released), (1, 0));
     // The poll bound held: three status reads for the one reset, after the one before the write.
-    let bit = SYSTEM_TOP_GROUP.reset_bit(3).unwrap();
+    let bit = SYSTEM_TOP_GROUP.reset_bit(ResetId::new(3)).unwrap();
     let polls = f
         .log
         .iter()
-        .filter(|a| **a == Access::Read(WindowName::SystemTopGroup, bit.status_offset))
+        .filter(|a| **a == Access::Read(WindowName::SystemTopGroup, u64::from(bit.status_offset)))
         .count();
     assert_eq!(polls, 1 + 3);
 }
@@ -307,7 +327,7 @@ fn a_dead_window_reads_as_clocks_not_running_and_resets_held() {
 #[test]
 fn a_stuck_reset_is_counted_held() {
     let mut f = Fake::new();
-    f.stuck[slot(WindowName::AlwaysOn)] = ALWAYS_ON.reset_bit(1).unwrap().mask;
+    f.stuck[slot(WindowName::AlwaysOn)] = ALWAYS_ON.reset_bit(ResetId::new(1)).unwrap().mask;
     let counts = ethernet().bring_up(&mut f, 2);
     assert_eq!((counts.resets_in_plan, counts.resets_released), (2, 1));
     assert_eq!(counts.clocks_running, 6);
@@ -329,13 +349,13 @@ fn a_read_reaches_the_devices_own_words_and_nothing_past_them() {
     assert_eq!(d.clock(0), Some((WindowName::System, 108)));
     assert_eq!(d.clock(5), Some((WindowName::AlwaysOn, 5)));
     assert_eq!(d.clock(6), None);
-    assert!(is_clock_enabled(d.read_clock(&mut f, 5).unwrap()));
+    assert!(ClockWord::from_bits(d.read_clock(&mut f, 5).unwrap()).is_enabled());
     assert_eq!(d.read_clock(&mut f, 9), None);
     assert_eq!(d.reset(1), Some((WindowName::AlwaysOn, 1)));
     assert_eq!(d.read_reset(&mut f, 1), Some(true));
     assert_eq!(d.read_reset(&mut f, 2), None);
     // Hold line 0 again: line 1's answer, from the same status word, does not move.
-    let zero = ALWAYS_ON.reset_bit(0).unwrap();
+    let zero = ALWAYS_ON.reset_bit(ResetId::new(0)).unwrap();
     f.words[slot(WindowName::AlwaysOn)][(zero.assert_offset / 4) as usize] |= zero.mask;
     assert_eq!(d.read_reset(&mut f, 0), Some(false));
     assert_eq!(d.read_reset(&mut f, 1), Some(true));
@@ -353,7 +373,7 @@ fn radon_like() -> Fake {
     // DACPD and DSMPD set, FBDIV 99; POSTDIV1 0 (divide by 1); PREDIV 2.
     f.words[system_controller][0x2c / 4] = 1 << 15 | 1 << 16 | 99 << 17;
     f.words[system_controller][0x34 / 4] = 2;
-    f.words[system][SYSTEM_CLOCK_SD_IO_SD_CARD[1] as usize] = CLOCK_ENABLE | 2;
+    f.words[system][SYSTEM_CLOCK_SD_IO_SD_CARD[1].index() as usize] = CLOCK_ENABLE | 2;
     f
 }
 
@@ -363,13 +383,13 @@ fn a_rate_is_the_fastest_at_or_below_the_ask_and_keeps_the_enable_bit() {
     let card = Device::at(0x1602_0000).unwrap();
     let rate = card.set_rate(&mut f, 50_000_000).unwrap();
     assert_eq!(rate.parent_hertz, 594_000_000);
-    assert_eq!(clock_divider(rate.after), 12);
+    assert_eq!(ClockWord::from_bits(rate.after).divider(), 12);
     assert_eq!(rate.hertz, 49_500_000);
-    assert!(is_clock_enabled(rate.after));
+    assert!(ClockWord::from_bits(rate.after).is_enabled());
     // Gated while the divider moved.
     let stores: Vec<u32> = f.writes().into_iter().map(|(_, _, v)| v).collect();
     assert_eq!(stores.len(), 2);
-    assert!(!is_clock_enabled(stores[0]));
+    assert!(!ClockWord::from_bits(stores[0]).is_enabled());
 }
 
 #[test]
@@ -401,26 +421,16 @@ fn each_domain_ends_where_its_last_word_does() {
     assert_eq!(domain_end(&SYSTEM), 0x318);
     assert_eq!(domain_end(&ALWAYS_ON), 0x40);
     // Domains the chip does not have, where the clocks or the assert words end last instead.
-    let clocks_last = Domain {
-        reset_assert: 0x10,
-        reset_status: 0x14,
-        resets: 32,
-        clocks: 100,
-    };
+    let clocks_last = Domain::<Any>::new(0x10, 0x14, 32, 100);
     assert_eq!(domain_end(&clocks_last), 0x190);
-    let asserts_last = Domain {
-        reset_assert: 0x100,
-        reset_status: 0x10,
-        resets: 32,
-        clocks: 1,
-    };
+    let asserts_last = Domain::<Any>::new(0x100, 0x10, 32, 1);
     assert_eq!(domain_end(&asserts_last), 0x104);
 }
 
 /// The TRNG's one reset line, released before anything runs.
 fn released_entropy_reset(f: &mut Fake) {
     let bit = SYSTEM_TOP_GROUP
-        .reset_bit(entropy_source().reset(0).unwrap().1)
+        .reset_bit(ResetId::new(entropy_source().reset(0).unwrap().1))
         .unwrap();
     f.words[slot(WindowName::SystemTopGroup)][(bit.assert_offset / 4) as usize] &= !bit.mask;
 }
@@ -435,7 +445,7 @@ fn a_device_is_already_up_only_when_its_clocks_and_its_resets_both_were() {
     let mut f = Fake::new();
     entropy_source().bring_up(&mut f, 1);
     let bit = SYSTEM_TOP_GROUP
-        .reset_bit(entropy_source().reset(0).unwrap().1)
+        .reset_bit(ResetId::new(entropy_source().reset(0).unwrap().1))
         .unwrap();
     f.words[slot(WindowName::SystemTopGroup)][(bit.assert_offset / 4) as usize] |= bit.mask;
     assert!(!entropy_source().bring_up(&mut f, 1).already_up);
@@ -445,24 +455,34 @@ fn a_device_is_already_up_only_when_its_clocks_and_its_resets_both_were() {
 const ENTROPY_CLOCK: u32 = 15;
 const ENTROPY_RESET: u32 = 3;
 
+/// Parts the table does not hold: one clock, one reset, and steps past the domain's end.
+const CLOCK_ALONE: &[Part] = &[Part::SystemTopGroup(Plan::new(&[Step::EnableClock(
+    ClockId::new(ENTROPY_CLOCK),
+)]))];
+const RESET_ALONE: &[Part] = &[Part::SystemTopGroup(Plan::new(&[Step::DeassertReset(
+    ResetId::new(ENTROPY_RESET),
+)]))];
+const REJECTED: &[Part] = &[Part::SystemTopGroup(Plan::new(&[
+    Step::EnableClock(ClockId::new(9_999)),
+    Step::SelectParent {
+        clock: ClockId::new(9_999),
+        parent: 1,
+    },
+    Step::DeassertReset(ResetId::new(9_999)),
+]))];
+
 #[test]
 fn a_plan_of_clocks_alone_or_resets_alone_can_be_already_up_and_an_empty_one_cannot() {
     let (clock_window, clock) = entropy_source().clock(0).unwrap();
     let (reset_window, reset) = entropy_source().reset(0).unwrap();
     let clocks_alone = Device {
         base_physical_address: 0,
-        parts: &[Part {
-            window: WindowName::SystemTopGroup,
-            plan: &[Step::EnableClock(ENTROPY_CLOCK)],
-        }],
+        parts: CLOCK_ALONE,
         rated_clock: None,
     };
     let resets_alone = Device {
         base_physical_address: 0,
-        parts: &[Part {
-            window: WindowName::SystemTopGroup,
-            plan: &[Step::DeassertReset(ENTROPY_RESET)],
-        }],
+        parts: RESET_ALONE,
         rated_clock: None,
     };
     let nothing = Device {
@@ -490,29 +510,34 @@ fn a_plan_of_clocks_alone_or_resets_alone_can_be_already_up_and_an_empty_one_can
 fn a_step_its_domain_rejects_is_counted_refused_and_never_stored() {
     let bad = Device {
         base_physical_address: 0,
-        parts: &[
-            Part {
-                window: WindowName::SystemTopGroup,
-                plan: &[
-                    Step::EnableClock(9_999),
-                    Step::SelectParent {
-                        clock: 9_999,
-                        parent: 1,
-                    },
-                    Step::DeassertReset(9_999),
-                ],
-            },
-            Part {
-                window: WindowName::SystemController,
-                plan: &[Step::EnableClock(0)],
-            },
-        ],
+        parts: REJECTED,
         rated_clock: None,
     };
     let mut f = Fake::new();
     let counts = bad.bring_up(&mut f, 1);
-    assert_eq!(counts.refused, 4);
+    assert_eq!(counts.refused, 3);
     assert_eq!(counts.clocks_in_plan + counts.resets_in_plan, 0);
+    assert!(f.writes().is_empty());
+    // The step the domain rejects is still counted as the device's, and reads as nothing.
+    assert_eq!(bad.clock(0), Some((WindowName::SystemTopGroup, 9_999)));
+    assert_eq!(bad.read_clock(&mut f, 0), None);
+    assert_eq!(bad.read_reset(&mut f, 0), None);
+    assert!(f.log.is_empty());
+}
+
+#[test]
+fn a_parent_wider_than_the_multiplexer_field_is_counted_refused_and_never_stored() {
+    const TOO_WIDE: &[Part] = &[Part::SystemTopGroup(Plan::new(&[Step::SelectParent {
+        clock: ClockId::new(0),
+        parent: 64,
+    }]))];
+    let bad = Device {
+        base_physical_address: 0,
+        parts: TOO_WIDE,
+        rated_clock: None,
+    };
+    let mut f = Fake::new();
+    assert_eq!(bad.bring_up(&mut f, 1).refused, 1);
     assert!(f.writes().is_empty());
 }
 
@@ -523,7 +548,7 @@ fn a_rate_exactly_the_slowest_divider_reaches_is_served() {
     // 594 megahertz over 15.
     let rate = card.set_rate(&mut f, 39_600_000).unwrap();
     assert_eq!(rate.hertz, 39_600_000);
-    assert_eq!(clock_divider(rate.after), 15);
+    assert_eq!(ClockWord::from_bits(rate.after).divider(), 15);
 }
 
 #[test]
@@ -585,7 +610,7 @@ fn a_reply_carries_the_bring_up_summary_one_clock_word_and_one_reset_bit() {
     );
     let (status, word) = answer(&mut f, entropy, request(READ_CLOCK, 1), 0, 1);
     assert_eq!(status, Status::Done);
-    assert!(is_clock_enabled(word as u32));
+    assert!(ClockWord::from_bits(word as u32).is_enabled());
     assert_eq!(
         answer(&mut f, entropy, request(READ_CLOCK, 2), 0, 1),
         (Status::IndexOutOfRange, 0)

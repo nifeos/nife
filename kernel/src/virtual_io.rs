@@ -162,11 +162,13 @@ pub(crate) fn find_entropy_device() -> Option<VirtualIoMmioDevice> {
 /// One block device, resolved on whichever bus it is on (provisional name): what
 /// [`find_block_device_n`] hands a wiring. Holds the transport, the interrupt to bind, and the
 /// IOMMU requester id, `None` on virtio-mmio (no IOMMU fronts that bus) and `Some` on PCI, where
-/// `virtual_io::register` keys the domain on it.
+/// `virtual_io::register` keys the domain on it. `pci` is the PCI function, which a starter that
+/// can grant it direct needs whole (`user::virtual_io_grant`), and `None` on virtio-mmio.
 pub(crate) struct BlockDevice {
     pub transport: Transport,
     pub intid: u32,
     pub rid: Option<u32>,
+    pub pci: Option<crate::pci::PciVirtualIoDevice>,
 }
 
 /// The `n`-th (0-based) block device this machine offers, on any bus. `None` if there is no such
@@ -185,6 +187,7 @@ pub(crate) fn find_block_device_n(n: usize) -> Option<BlockDevice> {
             },
             intid: d.intid,
             rid: None, // virtio-mmio has no IOMMU in front of it on either board
+            pci: None,
         });
     }
     let d = crate::pci::find_block_device_n(n.checked_sub(count_block_devices())?)?;
@@ -192,6 +195,7 @@ pub(crate) fn find_block_device_n(n: usize) -> Option<BlockDevice> {
         transport: Transport::pci(&d),
         intid: d.intid,
         rid: Some(d.rid), // the PCIe requester id, the IOMMU keys its tables on it
+        pci: Some(d),
     })
 }
 
@@ -276,7 +280,7 @@ pub(crate) enum Transport {
         notify_addr: [u64; MAXIMUM_QUEUES],
         isr: u64,
         /// Which MSI-X table entry this function's queues should raise, or
-        /// `pci_configuration_space::VIRTUAL_IO_MSIX_NO_VECTOR` when it delivers INTx. Written at
+        /// `crate::pci::VIRTUAL_IO_MSIX_NO_VECTOR` when it delivers INTx. Written at
         /// [`Transport::setup_queue`], since the field is behind the queue selector and a device
         /// reset clears it.
         msix_vector: u16,
@@ -472,7 +476,7 @@ impl Transport {
                 pwrite::<u16>(*common + PCI_QUEUE_SIZE, num);
                 // Selected, and after the driver's reset cleared it. A device that refuses the
                 // vector reads back `NO_VECTOR`, and would otherwise hang its first completion.
-                if *msix_vector != pci_configuration_space::VIRTUAL_IO_MSIX_NO_VECTOR {
+                if *msix_vector != crate::pci::VIRTUAL_IO_MSIX_NO_VECTOR {
                     pwrite::<u16>(*common + PCI_QUEUE_MSIX_VECTOR, *msix_vector);
                     let accepted = pread::<u16>(*common + PCI_QUEUE_MSIX_VECTOR);
                     if accepted != *msix_vector {
@@ -676,6 +680,7 @@ pub(crate) fn register(
             crate::memory::free(page_frames::PageFrame::from_physical_address(shadow_base));
             return None;
         }
+        crate::user::virtual_io_grant::domain_replaced(rid);
     }
 
     let mut devs = DEVICES.lock();
@@ -775,7 +780,73 @@ pub(crate) fn unregister(id: u64) -> bool {
     true
 }
 
-/// How many times [`unregister`] reads the status register waiting for the reset to land.
+/// **Take PCI function `d` from every mediated driver and reset it**, for a starter about to grant
+/// it direct. Every entry for this hardware leaves the table, so the name of a mediated driver
+/// registered before this is refused from here on and its death touches no register of the new
+/// driver's device. A starter must not [`register`] the function while a direct driver has it.
+///
+/// Table removal and reset are one `DEVICES` critical section, so this cannot overlap the reset in
+/// [`unregister`]; the poll for the reset is bounded and runs with interrupts masked, as there. Two
+/// accesses to one function at once from the kernel are never right, and QEMU
+/// refuses the second with a bus error the kernel cannot survive: a virtio-gpu reset waits for
+/// QEMU's main loop with its global lock dropped, and the device's re-entrancy guard is set
+/// throughout (QEMU `system/memory.c`, `access_with_adjusted_size`; nifeos/nife#4439).
+///
+/// OpenBSD's autoconf keeps the same rule by construction: one driver is attached to a device, and
+/// `config_detach` ends it before another may attach.
+///
+/// Name: provisional, minted 2026-12-03 (UTC) by lane/virtio-gpu-reset-reentrancy.
+pub(crate) fn take_for_direct_grant(d: &crate::pci::PciVirtualIoDevice) {
+    let mut transport = Transport::pci(d);
+    let hardware = transport.hardware_address();
+    let mut shadows = [None; MAXIMUM_DEVICES];
+    {
+        let mut devs = DEVICES.lock();
+        for shadow in &mut shadows {
+            let found = devs
+                .table
+                .values()
+                .find(|dev| dev.transport.hardware_address() == hardware)
+                .map(|dev| dev.name);
+            let Some(dev) = found.and_then(|name| devs.table.remove(device_entry(name))) else {
+                break;
+            };
+            if dev.owner.is_some() {
+                OWNED.fetch_sub(1, core::sync::atomic::Ordering::Release);
+            }
+            *shadow = Some(dev.shadow_base);
+        }
+        transport.write_reg(REG_STATUS, 0);
+        // Bounded: a device that never reads back zero is as quiet as it will get.
+        transport.reset_has_landed();
+    }
+    for shadow in shadows.into_iter().flatten() {
+        crate::memory::free(page_frames::PageFrame::from_physical_address(shadow));
+    }
+}
+
+/// The second word (bits 32 to 63) of the features PCI function `d` offers. Selecting it changes
+/// nothing the device acts on. Read under `DEVICES`, so it cannot overlap a reset of the function
+/// (see [`take_for_direct_grant`]).
+///
+/// Name: provisional, minted 2026-12-03 (UTC) by lane/virtio-gpu-reset-reentrancy.
+pub(crate) fn high_feature_word(d: &crate::pci::PciVirtualIoDevice) -> u32 {
+    let mut transport = Transport::pci(d);
+    let _devices = DEVICES.lock();
+    transport.write_reg(REG_DEVICE_FEATURES_SEL, 1);
+    transport.read_reg(REG_DEVICE_FEATURES)
+}
+
+/// Run `access`, the kernel's stores to a PCI function's BAR, while no reset made here is under way
+/// (see [`take_for_direct_grant`]).
+///
+/// Name: provisional, minted 2026-12-03 (UTC) by lane/virtio-gpu-reset-reentrancy.
+pub(crate) fn outside_any_reset<R>(access: impl FnOnce() -> R) -> R {
+    let _devices = DEVICES.lock();
+    access()
+}
+
+/// How many times a reset reads the status register waiting to land.
 const RESET_POLLS: u32 = 100_000;
 
 /// How many devices are registered right now. Test support and the exit criterion's witness.
@@ -1156,7 +1227,7 @@ pub(crate) fn provoke_iommu_escape(id: u64, avail_out_of_domain: u64) {
 /// The request is `GET_ID` (virtio 1.1 section 5.2.6): it touches no sector and writes twenty
 /// bytes of serial number, so any disk serves. The interrupt confinement tests aim the message it
 /// raises somewhere it was never granted. See nifeos/record:notes/iommu.md.
-#[cfg(all(test, target_arch = "x86_64"))]
+#[cfg(all(test, any(target_arch = "x86_64", target_arch = "aarch64")))]
 pub(crate) fn provoke_completion(id: u64) -> bool {
     /// `VIRTIO_BLK_T_GET_ID`, and `VIRTQ_DESC_F_WRITE` (the device writes this buffer).
     const GET_ID: u64 = 8;

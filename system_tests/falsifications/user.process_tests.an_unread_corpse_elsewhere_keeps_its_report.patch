@@ -1,0 +1,19 @@
+Falsifies `system_tests::user::process_tests::an_unread_corpse_elsewhere_keeps_its_report`.
+
+Architecture: aarch64, riscv64, x86_64
+
+The defect: detaching a corpse loses the death message it carries.
+
+Expected to fail: "not the corpse's exit".
+
+diff --git a/kernel/src/sched/process.rs b/kernel/src/sched/process.rs
+--- a/kernel/src/sched/process.rs
++++ b/kernel/src/sched/process.rs
+@@ -609,6 +609,7 @@ fn detach(sched: &mut IpcTables, tid: ThreadId) -> bool {
+     // field write.
+     unsafe {
+         (*ptr).space = None;
++        (*ptr).mailbox = [0; 5];
+     }
+     let _ = leave(sched, tid);
+     true

@@ -263,12 +263,13 @@ pub fn spawn_elf_child_builder(
     held
 }
 
-/// **A run of contiguous device pages mapped into a new process before it starts**, for a window
-/// too large to spell as [`Mapping`]s (the shell on the firmware screen: a screen's aperture is a
-/// thousand pages or more, and the kernel has no heap to build a slice that long in).
+/// **A run of contiguous pages mapped into a new process before it starts**, for a window too large
+/// to spell as [`Mapping`]s (the shell on the firmware screen: a screen's aperture is a thousand
+/// pages or more, and the kernel has no heap to build a slice that long in; the GPU's DMA region on
+/// a direct grant, 684 pages at the 1120x624 scanout).
 ///
-/// Always device-typed and writable, because the one thing that needs it is a driver's view of a
-/// device's memory, and write-combining when [`Self::write_combining`] says so. Like every [`Spawn::maps`] entry the process holds no *name* for it: it cannot
+/// Writable, and typed as [`Self::flags`] says. Like every [`Spawn::maps`] entry the process holds
+/// no *name* for it: it cannot
 /// map it again, delegate it, or revoke it, which is the property `non_volatile_memory_express_service`
 /// and milestone 159's TRNG driver chose spawn-time mappings for. **Name provisional.**
 #[derive(Clone, Copy)]
@@ -280,12 +281,13 @@ pub(crate) struct DeviceRun {
     /// How many pages. The address space's region grows by the tables and mapping records they need
     /// (`load`'s `windowed`), so the caller's window is the only bound on it.
     pub pages: u64,
-    /// **Map it write-combining** (`page_tables::Flags::user_write_combining`) rather than as
-    /// registers. True only for memory the process writes and never reads, which on this tree is
-    /// one framebuffer aperture: a register window combined would lose the order of its stores.
-    /// A required field with no default, so a second caller has to say which it is. Name:
-    /// provisional (the screen terminal lane, 2026-10-04).
-    pub write_combining: bool,
+    /// **How each page is mapped**: `page_tables::Flags::user_write_combining` only for memory the
+    /// process writes and never reads (a framebuffer aperture; a register window combined would
+    /// lose the order of its stores), `Flags::user_device` for registers, and `Flags::user_data`
+    /// for a DMA region in RAM. A required field with no default, so each caller says which.
+    ///
+    /// Name: provisional, minted 2026-12-02 (UTC) by milestone/1202-shared-direct-transport.
+    pub flags: Flags,
 }
 
 /// Load the initial ramdisk program and become it, handed the world described by `spawn`. Never
@@ -314,7 +316,7 @@ fn run_with(image: &[u8], spawn: Spawn, device: Option<DeviceRun>, own_space: Op
     let granted_runs: u64 = spawn
         .grants
         .iter()
-        .map(|g| g.object.mappable_pages())
+        .map(|g| g.object().mappable_pages())
         .sum::<u64>()
         + crate::sched::current_mappable_pages();
     let windowed = spawn.maps.len() as u64 + device.as_ref().map_or(0, |d| d.pages) + granted_runs;
@@ -352,11 +354,7 @@ fn run_with(image: &[u8], spawn: Spawn, device: Option<DeviceRun>, own_space: Op
                 .map_physical(
                     d.va + k * FRAME_BYTES,
                     d.phys + k * FRAME_BYTES,
-                    if d.write_combining {
-                        Flags::user_write_combining()
-                    } else {
-                        Flags::user_device()
-                    },
+                    d.flags,
                     crate::revoke::PageMapSource::NoCapability,
                 )
                 .expect("could not map a device run into the new address space");

@@ -36,11 +36,10 @@ the same lines, moved out of `kernel/src/sched.rs` into `kernel/src/sched/capabi
 the same and only the path and line numbers differ.
 
 diff --git a/kernel/src/sched/capabilities.rs b/kernel/src/sched/capabilities.rs
-index 017d6613c..b1bf4a655 100644
 --- a/kernel/src/sched/capabilities.rs
 +++ b/kernel/src/sched/capabilities.rs
-@@ -147,12 +147,6 @@ pub(super) fn delete_port_range_caps_impl(base: u16, count: u16, keeper: Option<
-             if matches!(t.outgoing_capability, Some(c) if c.object == target) {
+@@ -167,12 +167,6 @@ pub(super) fn delete_port_range_capabilities_impl(base: u16, count: u16, keeper:
+             if matches!(t.outgoing_capability, Some(c) if *c.object() == target) {
                  t.outgoing_capability = None;
              }
 -            // Forget the cached grant if it named the revoked range, so switching to this thread

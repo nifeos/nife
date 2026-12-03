@@ -132,8 +132,9 @@ const CARETAKER_FS_VA: u64 = moho_abi::layout::PAIR_PAGES
     .start();
 
 /// Where a built caretaker reads its grant page, read-only: the directory it narrows to
-/// (`file_system_contract::grant::write_page`).
-const CARETAKER_GRANT_VA: u64 = file_system_contract::grant::PAGE_VIRTUAL_ADDRESS;
+/// (`file_system_contract::start_conventions::grant::write_page`).
+const CARETAKER_GRANT_VA: u64 =
+    file_system_contract::start_conventions::grant::PAGE_VIRTUAL_ADDRESS;
 
 /// **Write a caretaker's grant page naming directory `name`**, on a page retyped from `region`, so
 /// it goes when the caretaker's region does. `None` when the region cannot pay for the page, the
@@ -146,10 +147,10 @@ fn grant_page(own_ut: u64, region: u64, name: &[u8]) -> Option<u64> {
         let out = unsafe {
             core::slice::from_raw_parts_mut(
                 va as *mut u8,
-                file_system_contract::grant::PAGE_USED_BYTES,
+                file_system_contract::start_conventions::grant::PAGE_USED_BYTES,
             )
         };
-        file_system_contract::grant::write_page(name, true, &[], out)
+        file_system_contract::start_conventions::grant::write_page(name, true, &[], out)
     });
     if written.is_none() {
         capability_delete(page);
@@ -1223,7 +1224,7 @@ fn store_caretaker(
         capability_delete(grant);
         return None;
     };
-    let spec = file_system_contract::grant::specification(
+    let spec = file_system_contract::start_conventions::grant::specification(
         0,
         file_system_contract::directory::rights::READ
             | file_system_contract::directory::rights::DESCEND,
@@ -1258,7 +1259,7 @@ fn store_caretaker(
     capability_delete(grant);
     let verdict = if started { receive(ready).0 } else { 0 };
     capability_delete(ready);
-    if verdict != file_system_contract::READY {
+    if verdict != file_system_contract::start_conventions::READY {
         capability_delete(narrow_ep);
         return None;
     }
@@ -1370,8 +1371,10 @@ fn mint(own_ut: u64, care: Option<&static_elf::Elf>, identity: &[u8]) -> Option<
         return None;
     };
 
-    let spec =
-        file_system_contract::grant::specification(0, file_system_contract::directory::rights::ALL);
+    let spec = file_system_contract::start_conventions::grant::specification(
+        0,
+        file_system_contract::directory::rights::ALL,
+    );
 
     // Its whole authority: the file service to attenuate, the endpoint it will serve, one place to
     // say it is ready, and the frame it shares with the file service. No untyped of its own, no
@@ -1425,11 +1428,11 @@ fn mint(own_ut: u64, care: Option<&static_elf::Elf>, identity: &[u8]) -> Option<
     // The one bounded wait: the caretaker's descent against the file service, exactly the
     // handshake `crates/system_initializer::build_caretaker` performs. An identity with no
     // provisioned subtree is answered here with no special case: the caretaker's `OPENDIR` comes
-    // back `ENOENT`, it reports [`file_system_contract::DESCENT_REFUSED`], and the caller folds that
+    // back `ENOENT`, it reports [`file_system_contract::start_conventions::DESCENT_REFUSED`], and the caller folds that
     // into `DENIED`, like a wrong password (nifeos/record:notes/login.md says why that fold is meant).
     let (verdict, _, _) = receive(ready);
     capability_delete(ready);
-    if verdict != file_system_contract::READY {
+    if verdict != file_system_contract::start_conventions::READY {
         capability_delete(narrow_ep);
         // The caretaker's `OPENDIR` was refused, so it has already exited and nothing runs in
         // `region`: case (a) or a plain corpse in nifeos/record:notes/hung-component.md's taxonomy, never (c), so
@@ -1515,7 +1518,8 @@ fn read_file(at: u64, name: &[u8], out: &mut [u8]) -> Option<usize> {
     page[..name.len()].copy_from_slice(name);
     let opened = call(
         FS_EP,
-        file_system::request(file_system::OPEN, at, name.len() as u64),
+        file_system::request(file_system::Operation::OPEN, at, name.len() as u64)
+            .expect("a request the contract packs"),
         0,
     )
     .0 as i64;
@@ -1525,14 +1529,16 @@ fn read_file(at: u64, name: &[u8], out: &mut [u8]) -> Option<usize> {
     let handle = opened as u64;
     let size = call(
         FS_EP,
-        file_system::request(file_system::FSTAT, handle, 0),
+        file_system::request(file_system::Operation::FSTAT, handle, 0)
+            .expect("a request the contract packs"),
         0,
     )
     .0 as i64;
     let read = if (0..=out.len().min(login_contract::PAGE) as i64).contains(&size) {
         call(
             FS_EP,
-            file_system::request(file_system::READ, handle, size as u64),
+            file_system::request(file_system::Operation::READ, handle, size as u64)
+                .expect("a request the contract packs"),
             0,
         )
         .0 as i64
@@ -1541,7 +1547,8 @@ fn read_file(at: u64, name: &[u8], out: &mut [u8]) -> Option<usize> {
     };
     call(
         FS_EP,
-        file_system::request(file_system::CLOSE, handle, 0),
+        file_system::request(file_system::Operation::CLOSE, handle, 0)
+            .expect("a request the contract packs"),
         0,
     );
     let n = usize::try_from(read).ok()?.min(out.len());
@@ -1559,7 +1566,12 @@ fn write_root_file(name: &[u8], bytes: &[u8]) -> bool {
     page[..name.len()].copy_from_slice(name);
     let mut h = call(
         FS_EP,
-        file_system::request(file_system::CREATE, file_system::ROOT, name.len() as u64),
+        file_system::request(
+            file_system::Operation::CREATE,
+            file_system::ROOT,
+            name.len() as u64,
+        )
+        .expect("a request the contract packs"),
         0,
     )
     .0 as i64;
@@ -1567,14 +1579,20 @@ fn write_root_file(name: &[u8], bytes: &[u8]) -> bool {
         page[..name.len()].copy_from_slice(name);
         h = call(
             FS_EP,
-            file_system::request(file_system::OPEN, file_system::ROOT, name.len() as u64),
+            file_system::request(
+                file_system::Operation::OPEN,
+                file_system::ROOT,
+                name.len() as u64,
+            )
+            .expect("a request the contract packs"),
             0,
         )
         .0 as i64;
         if h < 0
             || (call(
                 FS_EP,
-                file_system::request(file_system::TRUNCATE, h as u64, 0),
+                file_system::request(file_system::Operation::TRUNCATE, h as u64, 0)
+                    .expect("a request the contract packs"),
                 0,
             )
             .0 as i64)
@@ -1587,11 +1605,17 @@ fn write_root_file(name: &[u8], bytes: &[u8]) -> bool {
     page[..bytes.len()].copy_from_slice(bytes);
     let wrote = call(
         FS_EP,
-        file_system::request(file_system::WRITE, h, bytes.len() as u64),
+        file_system::request(file_system::Operation::WRITE, h, bytes.len() as u64)
+            .expect("a request the contract packs"),
         0,
     )
     .0 as i64;
-    call(FS_EP, file_system::request(file_system::CLOSE, h, 0), 0);
+    call(
+        FS_EP,
+        file_system::request(file_system::Operation::CLOSE, h, 0)
+            .expect("a request the contract packs"),
+        0,
+    );
     wrote == bytes.len() as i64
 }
 
@@ -1605,10 +1629,11 @@ fn read_stored_schedule(identity: &[u8], out: &mut [u8]) -> Option<usize> {
     let d = call(
         FS_EP,
         file_system::request(
-            file_system::OPENDIR,
+            file_system::Operation::OPENDIR,
             file_system::ROOT,
             identity.len() as u64,
-        ),
+        )
+        .expect("a request the contract packs"),
         directory::rights::READ | directory::rights::DESCEND,
     )
     .0 as i64;
@@ -1622,7 +1647,8 @@ fn read_stored_schedule(identity: &[u8], out: &mut [u8]) -> Option<usize> {
     );
     call(
         FS_EP,
-        file_system::request(file_system::CLOSE, d as u64, 0),
+        file_system::request(file_system::Operation::CLOSE, d as u64, 0)
+            .expect("a request the contract packs"),
         0,
     );
     n

@@ -23,7 +23,7 @@ fn writable_at(now: u64) -> Client {
 
 /// A new file under the root, created at the client's clock: its handle.
 fn create(c: &mut Client, name: &[u8]) -> u64 {
-    let h = c.named(file_system::CREATE, ROOT, name, 0).0;
+    let h = c.named(file_system::Operation::CREATE, ROOT, name, 0).0;
     assert!(h > 0, "CREATE answered {h}");
     h as u64
 }
@@ -31,7 +31,8 @@ fn create(c: &mut Client, name: &[u8]) -> u64 {
 /// `WRITE` of `data` at offset 0 through `handle`.
 fn write(c: &mut Client, handle: u64, data: &[u8]) -> i64 {
     c.window[..data.len()].copy_from_slice(data);
-    c.call(file_system::WRITE, handle, data.len() as u64, 0).0
+    c.call(file_system::Operation::WRITE, handle, data.len() as u64, 0)
+        .0
 }
 
 #[test]
@@ -61,18 +62,26 @@ fn an_idle_server_arms_no_timer() {
     assert_eq!(c.server.commit_deadline(), None);
     // Reads change nothing.
     let file = c
-        .named(file_system::OPEN, ROOT, b"docs/a.txt", rights::READ)
+        .named(
+            file_system::Operation::OPEN,
+            ROOT,
+            b"docs/a.txt",
+            rights::READ,
+        )
         .0;
     assert!(file > 0);
-    assert!(c.call(file_system::READ, file as u64, 4096, 0).0 > 0);
-    assert!(c.call(file_system::READDIR, ROOT, 4096, 0).0 > 0);
-    assert!(c.call(file_system::FSTAT, file as u64, 0, 0).0 > 0);
-    assert_eq!(c.call(file_system::CLOSE, file as u64, 0, 0).0, 0);
+    assert!(c.call(file_system::Operation::READ, file as u64, 4096, 0).0 > 0);
+    assert!(c.call(file_system::Operation::READDIR, ROOT, 4096, 0).0 > 0);
+    assert!(c.call(file_system::Operation::FSTAT, file as u64, 0, 0).0 > 0);
+    assert_eq!(
+        c.call(file_system::Operation::CLOSE, file as u64, 0, 0).0,
+        0
+    );
     // Nor do mutating verbs refused before they reach the volume.
     assert_eq!(write(&mut c, 999, b"x"), error_word(BAD_HANDLE));
     let reader = c
         .call(
-            file_system::NARROW,
+            file_system::Operation::NARROW,
             ROOT,
             0,
             rights::ENUMERATE | rights::READ,
@@ -80,11 +89,13 @@ fn an_idle_server_arms_no_timer() {
         .0;
     assert!(reader > 0);
     assert_eq!(
-        c.named(file_system::CREATE, reader as u64, b"new", 0).0,
+        c.named(file_system::Operation::CREATE, reader as u64, b"new", 0)
+            .0,
         error_word(directory::EROFS)
     );
     assert_eq!(
-        c.named(file_system::UNLINK, ROOT, b"missing", 0).0,
+        c.named(file_system::Operation::UNLINK, ROOT, b"missing", 0)
+            .0,
         error_word(crate::NO_SUCH_ENTRY)
     );
     assert_eq!(c.server.commit_deadline(), None);
@@ -95,7 +106,7 @@ fn an_idle_server_arms_no_timer() {
     // A read-only server refuses every write before the volume and never has a deadline.
     let mut r = Client::with(Fake::new());
     assert_eq!(
-        r.named(file_system::CREATE, ROOT, b"new", 0).0,
+        r.named(file_system::Operation::CREATE, ROOT, b"new", 0).0,
         error_word(directory::EROFS)
     );
     assert_eq!(r.server.commit_deadline(), None);
@@ -109,7 +120,7 @@ fn sync_still_commits_at_once_and_clears_the_deadline() {
     assert!(c.server.commit_deadline().is_some());
     // One second later, well short of the deadline, SYNC commits on the spot.
     c.now = 2 * SECOND;
-    assert_eq!(c.call(file_system::SYNC, ROOT, 0, 0).0, 1);
+    assert_eq!(c.call(file_system::Operation::SYNC, ROOT, 0, 0).0, 1);
     assert_eq!(c.server.volume().syncs, 1);
     // Nothing is uncommitted, so the loop cancels its timer and the old deadline commits nothing.
     assert_eq!(c.server.commit_deadline(), None);
@@ -119,7 +130,7 @@ fn sync_still_commits_at_once_and_clears_the_deadline() {
     );
     assert_eq!(c.server.volume().syncs, 1);
     // A SYNC with nothing uncommitted still flushes, and starts no clock.
-    assert_eq!(c.call(file_system::SYNC, ROOT, 0, 0).0, 2);
+    assert_eq!(c.call(file_system::Operation::SYNC, ROOT, 0, 0).0, 2);
     assert_eq!(c.server.commit_deadline(), None);
 }
 
@@ -148,16 +159,24 @@ fn the_deadline_is_the_oldest_changes() {
 fn a_close_that_releases_a_file_starts_the_clock() {
     let mut c = writable_at(0);
     let h = c
-        .named(file_system::OPEN, ROOT, b"docs/a.txt", rights::READ)
+        .named(
+            file_system::Operation::OPEN,
+            ROOT,
+            b"docs/a.txt",
+            rights::READ,
+        )
         .0;
     assert!(h > 0);
     let docs = c.open_directory(ROOT, b"docs") as u64;
-    assert_eq!(c.named(file_system::UNLINK, docs, b"a.txt", 0).0, 0);
-    assert_eq!(c.call(file_system::SYNC, ROOT, 0, 0).0, 1);
+    assert_eq!(
+        c.named(file_system::Operation::UNLINK, docs, b"a.txt", 0).0,
+        0
+    );
+    assert_eq!(c.call(file_system::Operation::SYNC, ROOT, 0, 0).0, 1);
     assert_eq!(c.server.commit_deadline(), None);
     // CLOSE is not a mutating verb, but closing the last handle reclaims the file on the volume.
     c.now = 3 * SECOND;
-    assert_eq!(c.call(file_system::CLOSE, h as u64, 0, 0).0, 0);
+    assert_eq!(c.call(file_system::Operation::CLOSE, h as u64, 0, 0).0, 0);
     assert_eq!(c.server.volume().released, [4]);
     assert_eq!(
         c.server.commit_deadline(),
@@ -169,11 +188,11 @@ fn a_close_that_releases_a_file_starts_the_clock() {
 fn a_refused_change_starts_the_clock() {
     let mut c = writable_at(SECOND);
     let h = create(&mut c, b"big");
-    assert_eq!(c.call(file_system::SYNC, ROOT, 0, 0).0, 1);
+    assert_eq!(c.call(file_system::Operation::SYNC, ROOT, 0, 0).0, 1);
     // The volume refuses this TRUNCATE; a refusal part of the way through could leave a change.
     c.now = 2 * SECOND;
     assert_eq!(
-        c.call(file_system::TRUNCATE, h, 0, 1 << 30).0,
+        c.call(file_system::Operation::TRUNCATE, h, 0, 1 << 30).0,
         error_word(crate::FILE_TOO_LARGE)
     );
     assert_eq!(

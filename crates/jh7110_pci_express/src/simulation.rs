@@ -3,17 +3,26 @@
 //! that decodes only once translation entry 0 maps it as configuration space, with a Non-Volatile
 //! Memory Express (NVMe) controller at `01:00.0` that answers only once the root port forwards bus 1.
 //!
-//! What it models is what Linux's sequence implies the hardware needs. It cannot say the silicon
-//! needs nothing more; the board does that.
+//! What it models is what the BSD drivers' sequence implies the hardware needs. It cannot say the
+//! silicon needs nothing more; the board does that.
 //!
 //! Name: provisional, minted 2026-11-19 (UTC) by lane milestone/163-jh7110-pcie-root-complex.
 
 use std::collections::HashMap;
 
+use pci_configuration_space::{BusDeviceFunction, ConfigurationAccess};
+
 use crate::{
     Block, PortNumber, Registers, bridge, general_purpose_input_output as gpio, glue,
     physical_layer,
 };
+
+/// The class code an NVMe controller reports: mass storage (`0x01`), non-volatile memory
+/// (`0x08`), the Non-Volatile Memory Express programming interface (`0x02`).
+///
+/// Name: provisional. Considered: `CLASS_NON_VOLATILE_MEMORY_EXPRESS`, the spelling the crate
+/// used before it dropped the constant; the noun-last form matches the NVMe crate's `CLASS_CODE`.
+pub const NON_VOLATILE_MEMORY_EXPRESS_CLASS: u32 = 0x01_08_02;
 
 /// One thing the bring-up did, in order, for the ordering tests.
 ///
@@ -40,7 +49,7 @@ pub struct Simulated {
     clocks_on: bool,
     pub link_trained: bool,
     /// The root port's type 1 header words this model stores (bus numbers, windows, command).
-    root_port: HashMap<u64, u32>,
+    root_port: HashMap<u32, u32>,
     /// The NVMe controller's BAR0 and BAR1 as written.
     endpoint_bars: [u32; 2],
     reset_pin: u32,
@@ -55,8 +64,9 @@ impl Simulated {
     /// Name: provisional, minted 2026-11-19 (UTC) by lane milestone/163-jh7110-pcie-root-complex.
     pub fn new(port: PortNumber) -> Self {
         let mut words = HashMap::new();
-        // Reset values that matter: LTR forwarding on, as the comment in Linux says, and the
-        // controller's revision in the identification word.
+        // Reset values that matter: LTR forwarding on, which OpenBSD's and NetBSD's drivers turn
+        // off ("Disable LTR message forwarding"), and the controller's revision in the
+        // identification word.
         words.insert(
             (Block::Bridge, bridge::MESSAGE_RECEPTION),
             bridge::LATENCY_TOLERANCE_REPORTING_RECEPTION,
@@ -65,7 +75,8 @@ impl Simulated {
             (Block::Bridge, bridge::IDENTIFICATION_CLASS_AND_REVISION),
             0x0000_0002,
         );
-        // Port 0's PHY wakes in USB 3 mode, which is what the mode writes undo.
+        // Port 0's PHY left in USB 3 mode by earlier firmware, which is what the mode writes undo;
+        // the manual's reset values are the PCI Express ones.
         words.insert(
             (Block::SystemTopGroupController, physical_layer::MODE),
             1 << 20,
@@ -180,7 +191,7 @@ impl Simulated {
     /// A configuration read at `offset` bytes into the `cfg` window, as the processor sees it.
     ///
     /// Name: provisional, minted 2026-11-19 (UTC) by lane milestone/163-jh7110-pcie-root-complex.
-    pub fn configuration_read(&self, offset: u64) -> u32 {
+    pub fn configuration_read(&self, offset: u32) -> u32 {
         if !self.configuration_decodes() {
             // An untranslated window is a bus error on the silicon; the model answers what a
             // walk would treat as nothing there.
@@ -202,7 +213,7 @@ impl Simulated {
     /// A configuration write, the counterpart of [`Self::configuration_read`].
     ///
     /// Name: provisional, minted 2026-11-19 (UTC) by lane milestone/163-jh7110-pcie-root-complex.
-    pub fn configuration_write(&mut self, offset: u64, value: u32) {
+    pub fn configuration_write(&mut self, offset: u32, value: u32) {
         if !self.configuration_decodes() {
             return;
         }
@@ -224,23 +235,25 @@ impl Simulated {
         }
     }
 
-    fn root_port_read(&self, register: u64) -> u32 {
+    fn root_port_read(&self, register: u32) -> u32 {
         match register {
             // PLDA's vendor identifier and the JH7110's device identifier.
             0x00 => 0x0100_1556,
             0x08 => self.word(Block::Bridge, bridge::IDENTIFICATION_CLASS_AND_REVISION),
             0x0c => u32::from(pci_configuration_space::HEADER_TYPE_BRIDGE) << 16,
-            // Hidden: the `StarFive` glue reads zero here, as Linux's config accessor makes it.
+            // Hidden: the root port's BARs are not offered on bus 0, as FreeBSD's
+            // `jh7110_pcie_read_config` hides them. FreeBSD answers all ones there; this answers
+            // zero, a BAR that decodes nothing, so a walk sizes no window behind it.
             0x10 | 0x14 => 0,
             r => self.root_port.get(&r).copied().unwrap_or(0),
         }
     }
 
-    fn endpoint_read(&self, register: u64) -> u32 {
+    fn endpoint_read(&self, register: u32) -> u32 {
         match register {
             // A Samsung vendor identifier, as a typical M.2 drive reports.
             0x00 => 0xa808_144d,
-            0x08 => pci_configuration_space::CLASS_NON_VOLATILE_MEMORY_EXPRESS << 8,
+            0x08 => NON_VOLATILE_MEMORY_EXPRESS_CLASS << 8,
             0x0c => 0,
             0x10 => {
                 let written = self.endpoint_bars[0];
@@ -250,6 +263,17 @@ impl Simulated {
             0x14 => self.endpoint_bars[1],
             _ => 0,
         }
+    }
+}
+
+/// The `cfg` window as the processor sees it, at each function's offset into it.
+impl ConfigurationAccess for Simulated {
+    fn read(&mut self, function: BusDeviceFunction, offset: u32) -> u32 {
+        self.configuration_read(function.ecam_offset() + offset)
+    }
+
+    fn write(&mut self, function: BusDeviceFunction, offset: u32, value: u32) {
+        self.configuration_write(function.ecam_offset() + offset, value);
     }
 }
 

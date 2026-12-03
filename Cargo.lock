@@ -99,7 +99,6 @@ version = "0.1.0"
 [[package]]
 name = "boot_ladder"
 version = "0.1.0"
-source = "git+https://github.com/partsfoundry/boot_ladder?rev=aabb6d59eb75c21c6bbbd22a38247b49b0923f8d#aabb6d59eb75c21c6bbbd22a38247b49b0923f8d"
 
 [[package]]
 name = "boot_slot"
@@ -111,12 +110,12 @@ dependencies = [
 [[package]]
 name = "byte_glob"
 version = "0.1.0-pre.1"
-source = "git+https://github.com/partsfoundry/byte_glob?rev=0df47609df2715101925de7d14537960e5fe1965#0df47609df2715101925de7d14537960e5fe1965"
+source = "git+https://github.com/partsfoundry/byte_glob?rev=f148b15108255218a952133b1f0405b1ce1d3e3d#f148b15108255218a952133b1f0405b1ce1d3e3d"
 
 [[package]]
 name = "byte_sink_contract"
 version = "0.1.0"
-source = "git+https://github.com/partsfoundry/byte_sink_contract?rev=8a6c4599882e505d219829fd106d9e572d56f6e9#8a6c4599882e505d219829fd106d9e572d56f6e9"
+source = "git+https://github.com/partsfoundry/byte_sink_contract?rev=8800b413ec78c42684ba3449dbec5caa341b746a#8800b413ec78c42684ba3449dbec5caa341b746a"
 
 [[package]]
 name = "byte_sink_fixture"
@@ -164,8 +163,8 @@ dependencies = [
 
 [[package]]
 name = "capability_table"
-version = "0.1.0"
-source = "git+https://github.com/partsfoundry/capability_table?rev=a0e8b159e550943828d4ddb61137e53a2c2cd631#a0e8b159e550943828d4ddb61137e53a2c2cd631"
+version = "0.1.0-pre.1"
+source = "git+https://github.com/partsfoundry/capability_table?rev=3e73860188624261d111e8b3c674c6cbdd091210#3e73860188624261d111e8b3c674c6cbdd091210"
 
 [[package]]
 name = "capability_witness_contract"
@@ -192,14 +191,6 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "9330f8b2ff13f34540b44e946ef35111825727b38d33286ef986142615121801"
 
 [[package]]
-name = "clock_contract"
-version = "0.1.0"
-source = "git+https://github.com/partsfoundry/clock_contract?rev=802ad77c24721a0572e42339f4cc6ffee16a1166#802ad77c24721a0572e42339f4cc6ffee16a1166"
-dependencies = [
- "loom",
-]
-
-[[package]]
 name = "cmov"
 version = "0.5.4"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -214,7 +205,6 @@ dependencies = [
  "byte_sink_contract",
  "capability_manifest_note",
  "capability_plan",
- "clock_contract",
  "compositor",
  "counter_frequency_contract",
  "credential_contract",
@@ -226,7 +216,7 @@ dependencies = [
  "disk_tree",
  "documentation",
  "domain_name_resolution_contract",
- "domain_name_system",
+ "domain_name_stub_resolver",
  "driver_process_contract",
  "e1000e_ethernet",
  "entropy_contract",
@@ -313,7 +303,7 @@ version = "0.1.0"
 [[package]]
 name = "counter_frequency_contract"
 version = "0.1.0-pre.2"
-source = "git+https://github.com/partsfoundry/counter_frequency_contract?rev=4decec9d5e43054c88a6d5e6f5254b37906db92e#4decec9d5e43054c88a6d5e6f5254b37906db92e"
+source = "git+https://github.com/partsfoundry/counter_frequency_contract?rev=e3567a3029743d1d2cedd3999e9e58b16a3b98ce#e3567a3029743d1d2cedd3999e9e58b16a3b98ce"
 
 [[package]]
 name = "cpu_set"
@@ -407,8 +397,8 @@ dependencies = [
 
 [[package]]
 name = "designware_ethernet_quality_of_service"
-version = "0.1.0-pre.2"
-source = "git+https://github.com/partsfoundry/designware_ethernet_quality_of_service?rev=f247148a542d177365c0c31e3a2942b9499b108e#f247148a542d177365c0c31e3a2942b9499b108e"
+version = "0.1.0-pre.3"
+source = "git+https://github.com/partsfoundry/designware_ethernet_quality_of_service?rev=b310b7e83e3d791290d5c259138986c996eb0311#b310b7e83e3d791290d5c259138986c996eb0311"
 dependencies = [
  "memory_address_kinds",
 ]
@@ -419,8 +409,8 @@ version = "0.1.0"
 
 [[package]]
 name = "designware_mobile_storage"
-version = "0.1.0-pre.3"
-source = "git+https://github.com/partsfoundry/designware_mobile_storage?rev=f52f89aca200476e57212c6a9f71bfc04ad013df#f52f89aca200476e57212c6a9f71bfc04ad013df"
+version = "0.1.0-pre.6"
+source = "git+https://github.com/partsfoundry/designware_mobile_storage?rev=af0cb437d7cb7154bae7a4bb3f2b5a339e1ee2f1#af0cb437d7cb7154bae7a4bb3f2b5a339e1ee2f1"
 
 [[package]]
 name = "device_tree_blob"
@@ -471,7 +461,7 @@ dependencies = [
 name = "domain_name_resolution_contract"
 version = "0.1.0"
 dependencies = [
- "domain_name_system",
+ "domain_name_stub_resolver",
 ]
 
 [[package]]
@@ -479,13 +469,13 @@ name = "domain_name_resolution_fixture"
 version = "0.1.0"
 dependencies = [
  "domain_name_resolution_contract",
- "domain_name_system",
+ "domain_name_stub_resolver",
 ]
 
 [[package]]
-name = "domain_name_system"
-version = "0.1.0-pre.2"
-source = "git+https://github.com/partsfoundry/domain_name_system?rev=e6f92511e14eddfca687e2597f84e04a03f07455#e6f92511e14eddfca687e2597f84e04a03f07455"
+name = "domain_name_stub_resolver"
+version = "0.1.0-pre.3"
+source = "git+https://github.com/partsfoundry/domain_name_stub_resolver?rev=795a2f73f21bf59fc211ecf4a1b8e2f5579847ff#795a2f73f21bf59fc211ecf4a1b8e2f5579847ff"
 
 [[package]]
 name = "driver_process_contract"
@@ -496,6 +486,7 @@ dependencies = [
  "driver_process_contract",
  "extensible_host_controller_interface",
  "file_system_contract",
+ "memory_address_kinds",
  "moho_abi",
  "non_volatile_memory_express",
  "pci_configuration_space",
@@ -504,8 +495,8 @@ dependencies = [
 
 [[package]]
 name = "e1000e_ethernet"
-version = "0.1.0-pre.5"
-source = "git+https://github.com/partsfoundry/e1000e_ethernet?rev=adf0ede5a889da02a00322c0f5dfe4040dc5d169#adf0ede5a889da02a00322c0f5dfe4040dc5d169"
+version = "0.1.0-pre.6"
+source = "git+https://github.com/partsfoundry/e1000e_ethernet?rev=23f6fe7d83e25d12f9c1174f23b32a81a95130fe#23f6fe7d83e25d12f9c1174f23b32a81a95130fe"
 dependencies = [
  "memory_address_kinds",
 ]
@@ -513,7 +504,7 @@ dependencies = [
 [[package]]
 name = "entropy_contract"
 version = "0.1.0-pre.1"
-source = "git+https://github.com/partsfoundry/entropy_contract?rev=5150f14f781160debacd33310a6941f8829d958c#5150f14f781160debacd33310a6941f8829d958c"
+source = "git+https://github.com/partsfoundry/entropy_contract?rev=ef3174f0bc0a57fa9c118b2e061c9053e9bd6aa4#ef3174f0bc0a57fa9c118b2e061c9053e9bd6aa4"
 
 [[package]]
 name = "equivalent"
@@ -532,7 +523,7 @@ dependencies = [
 [[package]]
 name = "extensible_host_controller_interface"
 version = "0.1.0-pre.6"
-source = "git+https://github.com/partsfoundry/extensible_host_controller_interface?rev=7a5724b36a327231544eb811b725f866c53ba81a#7a5724b36a327231544eb811b725f866c53ba81a"
+source = "git+https://github.com/partsfoundry/extensible_host_controller_interface?rev=8d2eb653464941cf37207bfafcefcdf13dea8e95#8d2eb653464941cf37207bfafcefcdf13dea8e95"
 
 [[package]]
 name = "file_allocation_table"
@@ -543,12 +534,11 @@ checksum = "b99810164dcf21895cef8cf797bb50075a8c24032ae77ef500ecf76640a9509d"
 [[package]]
 name = "file_system_contract"
 version = "0.1.0"
-source = "git+https://github.com/partsfoundry/file_system_contract?rev=aaafd1ed4a134c7d1130ccf75aa83280d0c1ac6b#aaafd1ed4a134c7d1130ccf75aa83280d0c1ac6b"
+source = "git+https://github.com/partsfoundry/file_system_contract?rev=14cf781bf7d53fef402f034372c1173884bfbebf#14cf781bf7d53fef402f034372c1173884bfbebf"
 
 [[package]]
 name = "file_system_fixture"
 version = "0.1.0"
-source = "git+https://github.com/partsfoundry/file_system_contract?rev=aaafd1ed4a134c7d1130ccf75aa83280d0c1ac6b#aaafd1ed4a134c7d1130ccf75aa83280d0c1ac6b"
 dependencies = [
  "file_system_contract",
 ]
@@ -576,7 +566,6 @@ dependencies = [
  "capability_manifest_note",
  "capability_plan",
  "capability_witness_contract",
- "clock_contract",
  "compositor",
  "confined_system_call_fuzzer_contract",
  "coremark",
@@ -669,7 +658,7 @@ version = "0.1.0"
 [[package]]
 name = "grant_contract"
 version = "0.1.0"
-source = "git+https://github.com/partsfoundry/grant_contract?rev=f84cd7e6ff2efccbaf18988c584ff9bb7b32e4e7#f84cd7e6ff2efccbaf18988c584ff9bb7b32e4e7"
+source = "git+https://github.com/partsfoundry/grant_contract?rev=58bc6624df862d9a8419abbaf83ccfb72820e8e5#58bc6624df862d9a8419abbaf83ccfb72820e8e5"
 dependencies = [
  "program_argument_contract",
 ]
@@ -677,7 +666,6 @@ dependencies = [
 [[package]]
 name = "grant_plan"
 version = "0.1.0"
-source = "git+https://github.com/partsfoundry/grant_plan?rev=c28efb6174166e4bf93b1d4e5af355be3717f8f7#c28efb6174166e4bf93b1d4e5af355be3717f8f7"
 dependencies = [
  "byte_glob",
  "grant_contract",
@@ -722,6 +710,7 @@ version = "0.1.0"
 dependencies = [
  "capability_plan",
  "moho_abi",
+ "terminal_contract",
 ]
 
 [[package]]
@@ -803,7 +792,7 @@ source = "git+https://github.com/partsfoundry/intrusive_queue?rev=6a844ebe36803b
 [[package]]
 name = "jh7110_clock_and_reset"
 version = "0.1.0-pre.1"
-source = "git+https://github.com/partsfoundry/jh7110_clock_and_reset?rev=29ef3bb8db37bbd7cfe86713b8270adc48b79323#29ef3bb8db37bbd7cfe86713b8270adc48b79323"
+source = "git+https://github.com/partsfoundry/jh7110_clock_and_reset?rev=ad84f6f2f7d71256223bd3462cbd7fde8474dd0f#ad84f6f2f7d71256223bd3462cbd7fde8474dd0f"
 
 [[package]]
 name = "jh7110_clock_and_reset_contract"
@@ -820,7 +809,7 @@ dependencies = [
 [[package]]
 name = "jh7110_entropy"
 version = "0.3.0-pre.3"
-source = "git+https://github.com/partsfoundry/jh7110_entropy?rev=af8cd170b8687ec852da4a4a2c4f26941ea4912b#af8cd170b8687ec852da4a4a2c4f26941ea4912b"
+source = "git+https://github.com/partsfoundry/jh7110_entropy?rev=f0cd1be03a8dc8d885e2d453de9d57b8160fb998#f0cd1be03a8dc8d885e2d453de9d57b8160fb998"
 
 [[package]]
 name = "jh7110_pci_express"
@@ -885,7 +874,6 @@ dependencies = [
  "boot_slot",
  "byte_sink_contract",
  "capability_table",
- "clock_contract",
  "compositor",
  "coremark",
  "counter_frequency_contract",
@@ -1106,7 +1094,7 @@ dependencies = [
 [[package]]
 name = "moho_abi"
 version = "0.1.0-pre.1"
-source = "git+https://github.com/nifeos/moho_abi?rev=141fe265905bda91217169353f8e3249dffef609#141fe265905bda91217169353f8e3249dffef609"
+source = "git+https://github.com/nifeos/moho_abi?rev=970fd07d30a49993bafbae8cf5e0df05f32a43aa#970fd07d30a49993bafbae8cf5e0df05f32a43aa"
 
 [[package]]
 name = "moho_partition_types"
@@ -1130,8 +1118,8 @@ version = "0.1.0"
 
 [[package]]
 name = "non_volatile_memory_express"
-version = "0.1.0-pre.5"
-source = "git+https://github.com/partsfoundry/non_volatile_memory_express?rev=51c32b8ac4ef5767659470932ac5ed55626af59b#51c32b8ac4ef5767659470932ac5ed55626af59b"
+version = "0.1.0-pre.6"
+source = "git+https://github.com/partsfoundry/non_volatile_memory_express?rev=db8bca698272e1f64aafa34cfbc928270b484a34#db8bca698272e1f64aafa34cfbc928270b484a34"
 
 [[package]]
 name = "nu-ansi-term"
@@ -1193,7 +1181,7 @@ dependencies = [
 [[package]]
 name = "pci_configuration_space"
 version = "0.1.0"
-source = "git+https://github.com/partsfoundry/pci_configuration_space?rev=fbfe00d3eefc61e3967d094dfe47c255838fe316#fbfe00d3eefc61e3967d094dfe47c255838fe316"
+source = "git+https://github.com/partsfoundry/pci_configuration_space?rev=4871a75b7af99969cbbe814b90a67ca2f3f46086#4871a75b7af99969cbbe814b90a67ca2f3f46086"
 
 [[package]]
 name = "periodic_deadline"
@@ -1210,9 +1198,9 @@ dependencies = [
 
 [[package]]
 name = "pin-project-lite"
-version = "0.2.17"
+version = "0.2.19"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "a89322df9ebe1c1578d689c92318e070967d1042b512afbe49518723f4e6d5cd"
+checksum = "f120c8d5021b34abd2f2ffd7ee96687cbcd6c54a3e68d86b6169f4a5cd480ffe"
 
 [[package]]
 name = "pmap"
@@ -1267,7 +1255,7 @@ dependencies = [
 [[package]]
 name = "program_argument_contract"
 version = "0.1.0"
-source = "git+https://github.com/partsfoundry/program_argument_contract?rev=b097970b8650ca8a370018f18ce533c1f22db3e4#b097970b8650ca8a370018f18ce533c1f22db3e4"
+source = "git+https://github.com/partsfoundry/program_argument_contract?rev=e79a28d9f0279b522cd7573cf79cd699254f4d24#e79a28d9f0279b522cd7573cf79cd699254f4d24"
 
 [[package]]
 name = "program_asks"
@@ -1541,7 +1529,7 @@ checksum = "13c2bddecc57b384dee18652358fb23172facb8a2c51ccc10d74c157bdea3292"
 [[package]]
 name = "subtree_scope"
 version = "0.1.0"
-source = "git+https://github.com/partsfoundry/subtree_scope?rev=11a992d694aeecdb9959a01d58596b53f47b6847#11a992d694aeecdb9959a01d58596b53f47b6847"
+source = "git+https://github.com/partsfoundry/subtree_scope?rev=8005bc00f80c3cb167790df49f5cdb1dfe565936#8005bc00f80c3cb167790df49f5cdb1dfe565936"
 dependencies = [
  "file_system_contract",
 ]
@@ -1600,7 +1588,6 @@ dependencies = [
  "boot_slot",
  "byte_sink_contract",
  "capability_manifest_note",
- "clock_contract",
  "credential_contract",
  "domain_name_resolution_contract",
  "driver_process_contract",
@@ -1660,7 +1647,6 @@ dependencies = [
  "byte_sink_fixture",
  "c_program_fixture",
  "capability_witness_contract",
- "clock_contract",
  "compositor",
  "confined_system_call_fuzzer_contract",
  "coremark",
@@ -1669,7 +1655,8 @@ dependencies = [
  "current_cpu_contract",
  "domain_name_resolution_contract",
  "domain_name_resolution_fixture",
- "domain_name_system",
+ "domain_name_stub_resolver",
+ "driver_process_contract",
  "e1000e_ethernet",
  "entropy_contract",
  "file_system_contract",
@@ -1720,7 +1707,7 @@ dependencies = [
 [[package]]
 name = "terminal_contract"
 version = "0.1.0"
-source = "git+https://github.com/partsfoundry/terminal_contract?rev=4a93367e22366b1d6f0ddb149d087ee51a3335a2#4a93367e22366b1d6f0ddb149d087ee51a3335a2"
+source = "git+https://github.com/partsfoundry/terminal_contract?rev=a3927446cdde74ed442537ee2524379da3a22db6#a3927446cdde74ed442537ee2524379da3a22db6"
 
 [[package]]
 name = "test_and_set_lock"
@@ -1773,10 +1760,10 @@ dependencies = [
 name = "timetable"
 version = "0.1.0"
 dependencies = [
- "clock_contract",
  "grant_contract",
  "grant_plan",
  "jiff",
+ "moho_abi",
  "periodic_deadline",
  "program_table",
 ]
@@ -1959,14 +1946,13 @@ source = "git+https://github.com/partsfoundry/universal_serial_bus_host?rev=5ee8
 name = "uptime"
 version = "0.1.0"
 dependencies = [
- "clock_contract",
+ "moho_abi",
 ]
 
 [[package]]
 name = "user_mode_runtime"
 version = "0.1.0"
 dependencies = [
- "clock_contract",
  "counter_frequency_contract",
  "current_cpu_contract",
  "entropy_contract",

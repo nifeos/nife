@@ -1,5 +1,7 @@
 Falsifies `system_tests::user::interrupt_send_refusal_tests::a_send_to_an_interrupts_endpoint_is_refused_and_the_driver_never_sees_it`.
 
+Architecture: aarch64
+
 The defect: `Rendezvous::send` forgets DECISIONS §101 (notification objects)'s ruling B and decides as it did before it.
 `bind_interrupt` still marks the endpoint and nothing reads the mark, so the kernel compiles, every
 `SendVerdict::Refused` arm is simply never reached, and every other test stays green.

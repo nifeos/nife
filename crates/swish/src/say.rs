@@ -12,7 +12,7 @@ pub enum Say {
     /// It worked and there is nothing to add.
     Nothing,
     /// The name could not be navigated, and nothing was sent.
-    Refused(PathRefusal),
+    Refused(PathError),
     /// The filesystem refused, with this errno. Rendered by `file_system_contract::directory::explain`, which keeps
     /// the sentence next to the decision that chose the number.
     Failed(i32),
@@ -21,7 +21,7 @@ pub enum Say {
     /// The verb needs an operand and got none.
     NeedsAName,
     /// **`touch -t`'s operand did not parse as an RFC 3339 instant, or names one this wire cannot
-    /// carry** (a pre-1970 instant: `file_system_contract::file_system::SET_MODIFICATION_TIME_AT_UNIX_SECONDS`'s value is an unsigned
+    /// carry** (a pre-1970 instant: `file_system_contract::file_system::Operation::SET_MODIFICATION_TIME_AT_UNIX_SECONDS`'s value is an unsigned
     /// seconds count). DECISIONS §112. Not a [`Say::Failed`], deliberately: this is refused before
     /// any wire request is made, so there is no errno the filesystem chose and `directory::explain`
     /// would have nothing true to say about it.
@@ -30,15 +30,15 @@ pub enum Say {
     /// because expansion happens *before* planning, so a pattern that matched nothing (or too much)
     /// is refused before there is a program to attribute it to, and [`echo`] can reach the same
     /// refusals with no program on the line at all.
-    Cannot(Refusal),
-    /// **`bind` refused**, in [`navigation::BindRefusal`]'s vocabulary: the name is already bound, the
+    Cannot(Error),
+    /// **`bind` refused**, in [`navigation::BindError`]'s vocabulary: the name is already bound, the
     /// table is full, or (a two-grant shell only, not reachable from any real boot yet) the name
     /// collides with one of this shell's own grant labels. Distinct from
     /// [`Refused`](Say::Refused): that is a fact about the *path* being navigated, this is a fact
     /// about the *name being filed*, and the two vocabularies stay separate for the same reason
-    /// [`navigation::PathRefusal`] and [`navigation::BindRefusal`] are separate types rather than one enum with two
+    /// [`navigation::PathError`] and [`navigation::BindError`] are separate types rather than one enum with two
     /// unrelated halves.
-    CannotBind(navigation::BindRefusal),
+    CannotBind(navigation::BindError),
     /// **The shell's heap could not hold what the line needed**, so nothing ran. The heap is capped
     /// at [`HEAP_MAXIMUM_BYTES`] and every allocation in the shell is fallible (calef's ruling,
     /// milestone 47 (navigation and naming)): the boot shell is the owner's console, and running

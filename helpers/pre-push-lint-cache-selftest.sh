@@ -27,7 +27,10 @@ me="pre-push-lint-cache-selftest"
 unset GIT_DIR GIT_WORK_TREE GIT_INDEX_FILE GIT_PREFIX GIT_COMMON_DIR GIT_OBJECT_DIRECTORY GIT_CONFIG_PARAMETERS
 
 tmp="$(mktemp -d "${TMPDIR:-/tmp}/nife-pre-push-lint-cache-selftest.XXXXXX")"
-trap 'rm -rf "$tmp"' EXIT HUP INT TERM
+trap 'rm -rf "$tmp"' EXIT
+trap 'exit 129' HUP
+trap 'exit 130' INT
+trap 'exit 143' TERM
 # Canonical from the start: git resolves the worktree through /var/folders' symlink to
 # /private/var/folders, and the inside-tree guard below compares paths as strings.
 tmp="$(cd "$tmp" && pwd -P)"

@@ -1,5 +1,7 @@
 Falsifies `kernel::sched::tests::binding_to_an_interrupt_refuses_a_parked_sender`.
 
+Architecture: aarch64
+
 The defect: `refuse_parked_sender` marks the parked sender refused and never wakes it. The queue
 is empty, so no receive collects the sender's words, but the sender sleeps for ever on a send
 that will never complete. It is the half of the fix a reader who only wanted the driver

@@ -10,7 +10,7 @@ use file_system_contract::block;
 use crate::{ErrorNumber, INPUT_OUTPUT_ERROR};
 
 /// The sector size the server reports to the ext4 implementation when the block server cannot say
-/// its device's own (`block::GET_LOGICAL_BLOCK_BYTES` answers `EINVAL`):
+/// its device's own (`block::Operation::GET_LOGICAL_BLOCK_BYTES` answers `EINVAL`):
 /// `file_system_contract::block::LOGICAL_BLOCK_BYTES`. Every read reaches the device as whole
 /// blocks, so the bytes are right whatever the device's sector is. A write is not: the journal
 /// counts on the device writing a logical block whole or not at all, so [`Sectors::mount`]
@@ -24,7 +24,7 @@ const BLOCK: usize = block::BLOCK_BYTES;
 
 /// **The block capability, as [`Sectors`] reaches it**: read one block, the device's size, and,
 /// for a writable device, write one block and flush. The confined server's implementation is a
-/// `block::READ` request; a host test's is a file. A read-only device keeps the defaults, which
+/// `block::Operation::READ` request; a host test's is a file. A read-only device keeps the defaults, which
 /// answer `EROFS`.
 ///
 /// Name: provisional, minted 2026-11-26 (UTC) by milestone/190-ext4-server-read-only.
@@ -32,7 +32,7 @@ pub trait BlockDevice {
     /// Read block `index` (of [`file_system_contract::block::BLOCK_BYTES`] bytes) into `out`.
     fn read_block(&mut self, index: u64, out: &mut [u8; BLOCK]) -> Result<(), ErrorNumber>;
 
-    /// The device's size in bytes, as `block::GET_SIZE_BYTES` answers.
+    /// The device's size in bytes, as `block::Operation::GET_SIZE_BYTES` answers.
     fn size_bytes(&self) -> u64;
 
     /// Write `data` to block `index`.
@@ -43,7 +43,7 @@ pub trait BlockDevice {
         Err(file_system_contract::directory::EROFS)
     }
 
-    /// Make every block written so far durable, as `block::FLUSH` does, and return the device's
+    /// Make every block written so far durable, as `block::Operation::FLUSH` does, and return the device's
     /// count of completed flushes.
     ///
     /// Name: provisional, minted 2026-11-28 (UTC) by milestone/190-ext4-server-write-half.
@@ -51,7 +51,7 @@ pub trait BlockDevice {
         Err(file_system_contract::directory::EROFS)
     }
 
-    /// The device's logical block size in bytes, as `block::GET_LOGICAL_BLOCK_BYTES` answers:
+    /// The device's logical block size in bytes, as `block::Operation::GET_LOGICAL_BLOCK_BYTES` answers:
     /// the unit it writes whole or not at all. The default is that answer's refusal, `EINVAL`,
     /// from a block server that does not know.
     ///

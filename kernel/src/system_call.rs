@@ -169,48 +169,48 @@ pub fn invoke(
 ) -> Result<i64, Error> {
     let capability = sched::current_capability(slot).map_err(|_| Error::NoSuchSlot)?;
 
-    match capability.object {
+    match *capability.object() {
         Object::Rendezvous(ep, badge) => match method {
             // `#[inline(always)]` in `rendezvous`, so the round trip stays inside `invoke`.
             moho_abi::rendezvous::SEND => {
-                rendezvous_send(capability.rights, ep, badge, [a0, a1, a2])
+                rendezvous_send(capability.rights(), ep, badge, [a0, a1, a2])
             }
-            moho_abi::rendezvous::RECEIVE => rendezvous_receive(frame, capability.rights, ep),
+            moho_abi::rendezvous::RECEIVE => rendezvous_receive(frame, capability.rights(), ep),
             moho_abi::rendezvous::SEND_CAPABILITY => {
-                rendezvous_send_capability(capability.rights, ep, badge, [a0, a1, a2])
+                rendezvous_send_capability(capability.rights(), ep, badge, [a0, a1, a2])
             }
             moho_abi::rendezvous::RECEIVE_CAPABILITY => {
-                rendezvous_receive_capability(frame, capability.rights, ep)
+                rendezvous_receive_capability(frame, capability.rights(), ep)
             }
             moho_abi::rendezvous::CALL => {
-                rendezvous_call(frame, capability.rights, ep, badge, [a0, a1])
+                rendezvous_call(frame, capability.rights(), ep, badge, [a0, a1])
             }
 
             // READ, the right to receive deaths here, which a send-only peer lacks (DECISIONS §32
             // (a supervisor may collect a corpse without being able to build one)).
             moho_abi::rendezvous::REAP => {
-                if !capability.rights.allows(Rights::READ) {
+                if !capability.rights().allows(Rights::READ) {
                     return Err(Error::NotPermitted);
                 }
                 rendezvous_reap(ep, a0)
             }
-            moho_abi::rendezvous::SURVEY => rendezvous_survey(frame, capability.rights, ep, a0, a1),
-            moho_abi::rendezvous::BADGE => rendezvous_badge(ep, capability.rights, badge, a0),
+            moho_abi::rendezvous::SURVEY => {
+                rendezvous_survey(frame, capability.rights(), ep, a0, a1)
+            }
+            moho_abi::rendezvous::BADGE => rendezvous_badge(ep, capability.rights(), badge, a0),
             _ => Err(Error::WrongObject),
         },
 
         // §12 (Call/Reply IPC: a one-shot reply capability).
-        Object::Reply(tid) => match method {
+        Object::Reply(..) => match method {
             moho_abi::reply::REPLY => {
                 // Minted WRITE-only, so a narrowed copy cannot answer, and without GRANT, so it
                 // cannot have been delegated here.
-                if !capability.rights.allows(Rights::WRITE) {
+                if !capability.rights().allows(Rights::WRITE) {
                     return Err(Error::NotPermitted);
                 }
-                sched::ipc_reply(tid, [a0, a1]);
-                // Consumed, so the caller cannot be answered twice.
-                let _ = sched::delete_current_capability(slot);
-                Ok(0)
+                // Consumed with the delivery, so a sibling thread's answer finds the slot empty.
+                sched::ipc_reply(slot, [a0, a1]).map(|()| 0)
             }
             // Every other method, `REPLY_CAPABILITY` and one on another kind of object alike, is
             // decided out of line.
@@ -222,14 +222,14 @@ pub fn invoke(
         }
 
         Object::ThreadControlBlock(tid) => {
-            thread_control_block_invoke(frame, capability.rights, tid, method, [a0, a1, a2])
+            thread_control_block_invoke(frame, capability.rights(), tid, method, [a0, a1, a2])
         }
 
-        Object::Notification(id) => notification_invoke(capability.rights, id, method, a0),
+        Object::Notification(id) => notification_invoke(capability.rights(), id, method, a0),
 
-        Object::Timer(id) => timer_invoke(capability.rights, id, method, a0, a1, a2),
+        Object::Timer(id) => timer_invoke(capability.rights(), id, method, a0, a1, a2),
 
-        Object::Process(pid) => process_invoke(capability.rights, pid, method),
+        Object::Process(pid) => process_invoke(capability.rights(), pid, method),
 
         // No rights bit: holding the capability is the whole authority (DECISIONS §251 (restarting
         // the machine is a kernel object the progenitor hands out)).
@@ -250,7 +250,9 @@ pub fn invoke(
 
         // `x86_64` only; the other two architectures' match is exhaustive without it.
         #[cfg(target_arch = "x86_64")]
-        Object::PortRange(base, count) => port_range_invoke(capability.rights, base, count, method),
+        Object::PortRange(base, count) => {
+            port_range_invoke(capability.rights(), base, count, method)
+        }
     }
 }
 

@@ -28,6 +28,10 @@
 // after the VisionFive 2 to be a UEFI/ACPI one. x86 is its first consumer, not its owner.
 pub mod aarch64;
 pub mod acpi;
+// The RISC-V AIA's supervisor-level IMSIC and APLIC (milestone 1065 (MSI replaces the
+// interrupt lines on aarch64 and riscv64)), the message-signaled successor to `plic` below.
+#[doc(alias = "aia")]
+pub mod advanced_interrupt_architecture;
 pub mod cpu_list;
 // Where the screen is (milestone 243), and it belongs to neither architecture for the same reason
 // `cpu_list` does not: the loader asks the firmware where the linear framebuffer is and tells the
@@ -41,8 +45,14 @@ pub mod interrupt_id;
 // The JH7110's peripherals, found for the device crates that take plain values (milestone 857
 // (crates released on their own)).
 pub mod jh7110;
+// A generic PCI host bridge as a device tree describes it: its 32-bit memory window and how its
+// legacy interrupt pins reach lines. Host logic over the tree, like `interrupt_id` above.
+pub mod pci_host_bridge;
 pub mod plic;
 pub mod riscv64;
+// How much of the screen the token describes keeps what is written to it: a question put to the
+// machine, with no architecture in it, so it sits beside the token it checks.
+pub mod screen_read_back;
 // The third architecture's boot handoff (milestone 161). Not an ISA record like the two beside it:
 // x86 answers "what CPU is this" from CPUID and needs no parser for that, but it has no device
 // tree, so where RAM is and where the ACPI tables are arrive in the boot protocol's own structure.

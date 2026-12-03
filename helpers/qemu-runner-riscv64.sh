@@ -270,9 +270,23 @@ fi
 # attached, that is this one. script/swish-check's USB keyboard boot is the one user.
 # NIFE_USB_KEYBOARD_OPTS is appended to the usb-kbd device (`,usb_version=1` makes it full speed),
 # NIFE_USB_CONTROLLER_OPTS to the controller (`,msix=off,msi=on` leaves it MSI only, as an Intel PCH is).
+# NIFE_USB_HUBS=<n> chains n of QEMU's usb-hub (a full-speed USB 1.1 hub) from root port 1, each
+# on port 1 of the one before, and puts the keyboard on port 1 of the last: `1.1` for one hub.
 USBKBD=""
 if [ -n "$NIFE_USB_KEYBOARD" ]; then
-    USBKBD="-device qemu-xhci,id=xhci${NIFE_USB_CONTROLLER_OPTS:-} -device usb-kbd,bus=xhci.0${NIFE_USB_KEYBOARD_OPTS:-}"
+    USBKBD="-device qemu-xhci,id=xhci${NIFE_USB_CONTROLLER_OPTS:-}"
+    USBKBD_PORT=""
+    if [ -n "${NIFE_USB_HUBS:-}" ]; then
+        USBKBD_PORT="1"
+        i=0
+        while [ "$i" -lt "$NIFE_USB_HUBS" ]; do
+            USBKBD="$USBKBD -device usb-hub,bus=xhci.0,port=$USBKBD_PORT"
+            USBKBD_PORT="$USBKBD_PORT.1"
+            i=$((i + 1))
+        done
+        USBKBD_PORT=",port=$USBKBD_PORT"
+    fi
+    USBKBD="$USBKBD -device usb-kbd,bus=xhci.0$USBKBD_PORT${NIFE_USB_KEYBOARD_OPTS:-}"
 fi
 
 
@@ -356,8 +370,24 @@ IOMMU="-device riscv-iommu-pci"
 # nothing about the JH7110's caches, memory map, or errata.
 CPU="${NIFE_CPU:-rv64}"
 
+# **NIFE_AIA=1 swaps the PLIC for the AIA** (milestone 1065 (MSI replaces the interrupt lines on
+# aarch64 and riscv64)): `aia=aplic-imsic` gives every hart an IMSIC interrupt file and puts an
+# APLIC in MSI delivery mode in front of the wired sources, so a PCI function gets an MSI vector of
+# its own. The kernel reads which from the device tree
+# (`machine_discovery::advanced_interrupt_architecture`). The default stays the PLIC, which every
+# recorded measurement and the JH7110 have. Unset or 0 keeps it.
+# Name: provisional.
+case "${NIFE_AIA:-0}" in
+    0) MACHINE="virt" ;;
+    1) MACHINE="virt,aia=aplic-imsic" ;;
+    *)
+        echo "qemu-runner-riscv64: NIFE_AIA=$NIFE_AIA is not 0 or 1" >&2
+        exit 1
+        ;;
+esac
+
 exec qemu-system-riscv64 \
-    -machine virt \
+    -machine "$MACHINE" \
     -cpu "$CPU" \
     -smp "$SMP" \
     -m 256M \

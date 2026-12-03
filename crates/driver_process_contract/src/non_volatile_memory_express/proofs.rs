@@ -4,7 +4,7 @@
 //! Name: provisional, minted 2026-10-26 (UTC) by lane driver-contracts-folded, after the sibling
 //! `extensible_host_controller_interface::proofs`.
 
-use ::non_volatile_memory_express::{Doorbell, doorbell};
+use ::non_volatile_memory_express::Doorbell;
 
 use super::*;
 
@@ -45,7 +45,7 @@ fn an_accepted_handoff_keeps_its_doorbells_inside_the_mapped_page() {
         // the four lowest offsets in the doorbell page.
         for qid in 0..=1u16 {
             for which in [Doorbell::SubmissionTail, Doorbell::CompletionHead] {
-                let off = doorbell(qid, which, h.dstrd);
+                let off = h.doorbell(qid, which);
                 assert!((0x1000..0x2000).contains(&off));
             }
         }

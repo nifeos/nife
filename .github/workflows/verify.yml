@@ -242,6 +242,7 @@ jobs:
       base: ${{ steps.scope.outputs.base }}
       falsify-shards: ${{ steps.plan.outputs.shards }}
       falsify-count: ${{ steps.plan.outputs.count }}
+      compile-count: ${{ steps.compile-plan.outputs.count }}
     timeout-minutes: 10
     steps:
       - name: Start the job wall-time clock
@@ -305,6 +306,17 @@ jobs:
           shards="$(echo "$plan" | tail -1)"
           echo "shards=$shards" >> "$GITHUB_OUTPUT"
           echo "count=$(echo "$shards" | python3 -c 'import json,sys; print(len(json.load(sys.stdin)))')" >> "$GITHUB_OUTPUT"
+      # Not conditional on `needed`: a change that reaches no proof can still break a booting record.
+      # The base is empty on a prose-only merge group alone. See the `compile-falsifications` job.
+      - name: Count the booting falsifications to compile
+        id: compile-plan
+        if: >-
+          steps.scope.outputs.base != '' &&
+          (github.event_name != 'pull_request' || needs.gate.outputs.heavy != 'false')
+        run: |
+          plan="$(script/falsifications --plan-compile-since "${{ steps.scope.outputs.base }}")"
+          echo "$plan"
+          echo "count=$(echo "$plan" | tail -1)" >> "$GITHUB_OUTPUT"
       - name: Check the job's wall time against its budget
         if: always()
         run: python3 helpers/job-budget.py check "${{ github.job }}" "$JOB_STARTED_AT"
@@ -674,12 +686,53 @@ jobs:
             *) echo "==> a re-falsify shard reported '$result'" >&2; exit 1 ;;
           esac
 
+  # **A booting falsification is compiled before it is replayed** (provisional). A kernel-test or
+  # swish-check record boots only in the weekly sweep. This compiles, under its patch and for each
+  # leg it names, every such record whose patch or a file that patch rewrites is in the diff, and
+  # starts no runner when there is none. It runs in the queue, on a push to main, on a
+  # dispatch with `full_ci`, and on a pull request that carries `full-ci`. The measured cost, and
+  # what `cargo check` cannot see, are in script/falsifications.
+  compile-falsifications:
+    name: compile the booting falsifications this change touches
+    needs: [gate, scope]
+    if: >-
+      !cancelled() &&
+      needs.gate.outputs.run != 'false' &&
+      needs.scope.outputs.compile-count != '' &&
+      needs.scope.outputs.compile-count != '0'
+    runs-on: ubuntu-26.04
+    timeout-minutes: 25
+    steps:
+      - name: Start the job wall-time clock
+        run: echo "JOB_STARTED_AT=$(date +%s)" >> "$GITHUB_ENV"
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        id: checkout_first_1
+        timeout-minutes: 2
+        continue-on-error: true  # outcome: re-raised
+        with:
+          fetch-depth: 0
+
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        timeout-minutes: 3
+        if: steps.checkout_first_1.outcome != 'success'
+        with:
+          fetch-depth: 0
+      - name: Install the pinned toolchain
+        run: helpers/rustup-retry.sh toolchain install
+      - name: Install clang (the C component's compiler)
+        run: helpers/apt-install.sh clang
+      - name: script/falsifications --compile-since
+        run: script/falsifications --compile-since "${{ needs.scope.outputs.base }}"
+      - name: Check the job's wall time against its budget
+        if: always()
+        run: python3 helpers/job-budget.py check "${{ github.job }}" "$JOB_STARTED_AT"
+
   # **It reads `falsify-shard` itself, not the `falsify` job**, so a merge group waits for one
   # aggregate runner after the shards rather than two in a row. Its falsify case below is the
   # `falsify` job's judgment, kept identical; that job still reports its own name beside this one.
   verify:
     name: verify (Kani proofs)
-    needs: [gate, scope, prove, prove-kernel-aarch64, prove-kernel-riscv64, falsify-shard]
+    needs: [gate, scope, prove, prove-kernel-aarch64, prove-kernel-riscv64, falsify-shard, compile-falsifications]
     # **`!cancelled()` is load-bearing.** Without it this job is skipped whenever a shard fails or the
     # scope job says the proofs are not needed, and a required check that never reports blocks the
     # merge forever, which nifeos/record:notes/repo-hardening.md names as the single most likely way to get this
@@ -762,4 +815,21 @@ jobs:
               fi
               echo "==> nothing in this change can reach a falsification" ;;
             *)       echo "==> a re-falsify shard reported '$falsify': script/falsifications --affected-since names the record" >&2; exit 1 ;;
+          esac
+          compiled="${{ needs['compile-falsifications'].result }}"
+          count='${{ needs.scope.outputs.compile-count }}'
+          echo "compile-falsifications: $compiled (planned: ${count:-none})"
+          case "$compiled" in
+            success) echo "==> every booting falsification this change touches and the check reaches still compiles" ;;
+            skipped)
+              # Skipped is green only when the scope job planned none.
+              if [ -n "$count" ] && [ "$count" != "0" ]; then
+                echo "==> the compile job was skipped although the plan named $count record(s)" >&2; exit 1
+              fi
+              if [ -z "$count" ]; then
+                echo "==> no plan was made: the compile is not asked of this event" ;
+              else
+                echo "==> this change touches no booting falsification"
+              fi ;;
+            *)       echo "==> compile-falsifications reported '$compiled': its log names the record" >&2; exit 1 ;;
           esac

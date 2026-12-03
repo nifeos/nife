@@ -181,11 +181,20 @@ fn map_physical_maps_a_shared_frame_and_a_device_page() {
 fn a_new_thread_holds_no_capabilities() {
     use crate::capability_object::Error;
 
-    // The current thread is a kernel thread, spawned by the harness, and was handed nothing.
+    // The current thread is a kernel thread, spawned by the harness, and was handed nothing. It
+    // runs every test, so a slot an earlier test filled and emptied has moved past generation
+    // zero, and its bare number answers `StaleKey` rather than `NoSuchSlot`: either is empty.
+    assert_eq!(
+        sched::with_current_capability_table(|t| t.is_empty()),
+        Some(true),
+        "a thread nobody granted anything holds a capability",
+    );
     for slot in 0..16 {
-        assert_eq!(
-            sched::current_capability(slot).err(),
-            Some(Error::NoSuchSlot),
+        assert!(
+            matches!(
+                sched::current_capability(slot).err(),
+                Some(Error::NoSuchSlot | Error::StaleKey)
+            ),
             "slot {slot} is not empty in a thread nobody granted anything",
         );
     }

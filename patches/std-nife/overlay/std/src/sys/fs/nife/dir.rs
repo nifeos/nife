@@ -40,10 +40,11 @@ impl Dir {
     /// **Open a directory.** `""` and `"."` are the granted directory and cost nothing; anything
     /// else is one descent per component, each carrying the last one's rights forward.
     ///
-    /// The `OpenOptions` are upstream's and are ignored, which is the same answer Unix gives: a
-    /// `dirfd` opened `O_RDONLY` still unlinks and still opens a file for writing, because what it
-    /// carries is the authority over the directory rather than a mode. Here that authority is
-    /// literal.
+    /// The `OpenOptions` are upstream's and are ignored. The access modes do not limit a directory
+    /// on Unix either: a `dirfd` opened `O_RDONLY` still unlinks and still opens a file for
+    /// writing, because what it carries is the authority over the directory rather than a mode.
+    /// Here that authority is literal. `nofollow` needs nothing, because the server refuses an open
+    /// through a symbolic link with or without it.
     pub fn open(path: &Path, _opts: &OpenOptions) -> io::Result<Dir> {
         if !is_reachable() {
             return Err(unsupported_err());
@@ -97,11 +98,11 @@ impl Dir {
             let mut p = page();
             let (at, name) = walk(&mut p, self.at.0, path, open_rights(opts))?;
             p.put(name.as_bytes());
-            request(proto::request(proto::OPEN, at.0, name.len() as u64), 0)?
+            request(packed(proto::Operation::OPEN, at.0, name.len() as u64), 0)?
         };
         if opts.truncate {
-            if let Err(e) = request(proto::request(proto::TRUNCATE, handle, 0), 0) {
-                let _ = request(proto::request(proto::CLOSE, handle, 0), 0);
+            if let Err(e) = request(packed(proto::Operation::TRUNCATE, handle, 0), 0) {
+                let _ = request(packed(proto::Operation::CLOSE, handle, 0), 0);
                 return Err(e);
             }
         }
@@ -142,8 +143,8 @@ impl Dir {
         stat_under(self.at.0, path)
     }
 
-    /// `symlink_metadata` relative to this directory. No symlink crosses this contract, so
-    /// following one and not following one are the same thing, the same line [`lstat`] draws.
+    /// `symlink_metadata` relative to this directory. The server follows no symbolic
+    /// link, so following one and not following one are the same thing, the same line [`lstat`] draws.
     pub fn symlink_metadata(&self, path: &Path) -> io::Result<FileAttr> {
         self.metadata(path)
     }
@@ -154,7 +155,7 @@ impl Dir {
         let mut p = page();
         let (at, name) = walk(&mut p, self.at.0, path, fsproto::directory::rights::REMOVE)?;
         p.put(name.as_bytes());
-        request(proto::request(proto::UNLINK, at.0, name.len() as u64), 0)?;
+        request(packed(proto::Operation::UNLINK, at.0, name.len() as u64), 0)?;
         Ok(())
     }
 
@@ -174,8 +175,8 @@ impl Dir {
         p.put(src.as_bytes());
         p.put_at(src.len(), dst.as_bytes());
         request(
-            proto::request(proto::RENAME, src_at.0, src.len() as u64),
-            proto::rename_destination(dst_at.0, dst.len() as u64),
+            packed(proto::Operation::RENAME, src_at.0, src.len() as u64),
+            packed_destination(dst_at.0, dst.len() as u64),
         )?;
         Ok(())
     }
@@ -189,8 +190,8 @@ impl Dir {
         let (at, name) =
             walk(&mut p, self.at.0, path, fsproto::directory::rights::CREATE | fsproto::directory::rights::DESCEND)?;
         p.put(name.as_bytes());
-        let handle = request(proto::request(proto::MKDIR, at.0, name.len() as u64), 0)?;
-        let _ = request(proto::request(proto::CLOSE, handle, 0), 0);
+        let handle = request(packed(proto::Operation::MKDIR, at.0, name.len() as u64), 0)?;
+        let _ = request(packed(proto::Operation::CLOSE, handle, 0), 0);
         Ok(())
     }
 
@@ -223,7 +224,7 @@ impl Dir {
         let mut p = page();
         let (at, name) = walk(&mut p, self.at.0, path, fsproto::directory::rights::REMOVE)?;
         p.put(name.as_bytes());
-        request(proto::request(proto::RMDIR, at.0, name.len() as u64), 0)?;
+        request(packed(proto::Operation::RMDIR, at.0, name.len() as u64), 0)?;
         Ok(())
     }
 }

@@ -20,6 +20,9 @@ pub mod gic;
 // either.
 #[cfg(target_arch = "aarch64")]
 pub mod gicv3;
+#[cfg(target_arch = "aarch64")]
+#[doc(alias = "ITS")]
+pub mod interrupt_translation_service;
 
 // The PL011 UART, aarch64's `virt` console. Used only by the console (via a compile-time alias), so
 // it gates cleanly. RISC-V's `virt` has an NS16550 instead, and so does x86 (at an I/O port rather
@@ -33,6 +36,13 @@ pub mod pl011;
 // the aarch64-only device-interrupt path. Pure MMIO Rust; takes its base and context from the caller.
 #[cfg(target_arch = "riscv64")]
 pub mod plic;
+
+// The APLIC, the RISC-V AIA's wired-interrupt half (milestone 1065 (MSI replaces the interrupt
+// lines on aarch64 and riscv64)), in MSI delivery mode. Gated to riscv64 for the PLIC's reason.
+// Pure MMIO Rust; the IMSIC half is CSRs and so lives in `arch/riscv64/imsic.rs`, and
+// `arch::interrupt_controller` picks between the two controllers.
+#[cfg(target_arch = "riscv64")]
+pub mod aplic;
 
 // The JH7110's clock and reset generator (milestone 220). Gated to riscv64: the JH7110 is a
 // RISC-V SoC, so on the other two architectures the module would be dead code naming a device

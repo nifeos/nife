@@ -14,16 +14,20 @@ the table itself left the tree with `terminal_contract`, whose own host test
 `only_the_supervisor_badge_admits_a_quiesce` pins the table. Replayed red on aarch64 on 2026-11-22
 (UTC).
 
+Re-cut 2026-12-02 (UTC) by lane/pin-contract-release-review: `terminal_contract` now types its
+badges and operations (`proto::Badge::RAW_ONLY`, `proto::Operation::QUIESCE`), so the hunk spells
+them so. The mutation is unchanged.
+
 diff --git a/components/src/line_editor.rs b/components/src/line_editor.rs
-index 71b08e4ce..a93a0af04 100644
+index 188e925bd..5ec4052ae 100644
 --- a/components/src/line_editor.rs
 +++ b/components/src/line_editor.rs
-@@ -159,7 +159,7 @@ fn start(mode: u64, control: u64, start: u64) -> ! {
+@@ -160,7 +160,7 @@ fn start(mode: u64, control: u64, start: u64) -> ! {
              reply(slot, proto::BAD_REQUEST, 0);
              continue;
          };
--        if !proto::admits(badge, operation) {
-+        if !(proto::admits(badge, operation) || (badge == 0 && operation == proto::OPERATION_QUIESCE)) {
+-        if !proto::admits(proto::Badge::from(badge), operation) {
++        if !(proto::admits(proto::Badge::from(badge), operation) || (badge == 0 && operation == proto::Operation::QUIESCE)) {
              reply(slot, proto::BAD_REQUEST, 0);
              continue;
          }

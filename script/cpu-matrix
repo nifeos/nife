@@ -50,12 +50,19 @@ fi
 #               bitmanip, a set of vendor `xthead*` extensions instead, and its own memory-attribute
 #               scheme. If something in `arch/riscv64` quietly depends on the standard spelling of
 #               anything, this is the model most likely to say so.
+#
+# A model spelled with `+aia` (`rv64+aia`) boots that model on the AIA machine instead of the PLIC
+# one (`NIFE_AIA=1`, helpers/qemu-runner-riscv64.sh): the interrupt controller is the machine's, not
+# the CPU's, but it is the same suite on a different QEMU, which is this script's whole job. CI
+# runs `rv64+aia` in its second shard (milestone 1065 (MSI replaces the interrupt lines on aarch64
+# and riscv64)). The spelling is provisional.
 MODELS="${CRICKER_CPU_MODELS:-rv64 sifive-u54 rva22s64 rva23s64 thead-c906}"
 if [ $# -gt 0 ]; then
     MODELS="$*"
 fi
 
 for m in $MODELS; do
+    m="${m%+aia}"
     qemu-system-riscv64 -cpu help | grep -qx "  $m" || {
         echo "cpu-matrix: this QEMU has no CPU model '$m' (see qemu-system-riscv64 -cpu help)" >&2
         exit 1
@@ -142,7 +149,11 @@ for m in $MODELS; do
     echo
     echo "==> $m"
     log="$OUT/$m.log"
-    if cargo xtask test --arch riscv64 --cpu "$m" --no-host > "$log" 2>&1; then
+    case "$m" in
+        *+aia) aia=1 ;;
+        *) aia=0 ;;
+    esac
+    if NIFE_AIA="$aia" cargo xtask test --arch riscv64 --cpu "${m%+aia}" --no-host > "$log" 2>&1; then
         echo "    PASS  ($log)"
     else
         echo "    FAIL  ($log)"

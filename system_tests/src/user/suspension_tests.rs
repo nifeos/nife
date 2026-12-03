@@ -50,7 +50,7 @@ const SPINNER: &[u32] = &[
 const SPINNER: &[u32] = &[0x0847_FF48, 0x49E4_3145, 0x894C_C4FF, 0x90F8_EB27];
 
 fn capability(object: Object, rights: Rights) -> Capability {
-    Capability { object, rights }
+    Capability::new(object, rights)
 }
 
 fn call(slot: u64, method: u64, a: [u64; 3]) -> Result<i64, Error> {

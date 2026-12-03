@@ -26,15 +26,16 @@
 struct ReadmeExample;
 
 use jh7110_clock_and_reset::{
-    ALWAYS_ON, CLOCK_ENABLE, Domain, ENTROPY_BRING_UP, GMAC0_ALWAYS_ON_BRING_UP,
-    GMAC0_SYSTEM_BRING_UP, GMAC0_TRANSMIT_PARENT_REDUCED_MEDIA_INDEPENDENT_INTERFACE_RTX,
-    InterIntegratedCircuitClockWords, MAXIMUM_SD_CARD_DIVIDER, POWER_MANAGEMENT_CHIP_BUS_BRING_UP,
-    SD_IO_BRING_UP, SYSTEM, SYSTEM_CLOCK_ADVANCED_EXTENSIBLE_INTERFACE_CONFIGURATION_0,
+    ALWAYS_ON, AlwaysOn, CLOCK_ENABLE, ClockId, ClockWord, Domain, ENTROPY_BRING_UP,
+    GMAC0_BRING_UP, GMAC0_TRANSMIT_PARENT_REDUCED_MEDIA_INDEPENDENT_INTERFACE_RTX, Gmac0BringUp,
+    Gmac0Step, InterIntegratedCircuitClockWords, MAXIMUM_SD_CARD_DIVIDER,
+    POWER_MANAGEMENT_CHIP_BUS_BRING_UP, Plan, ResetBit, SD_IO_BRING_UP, SYSTEM,
+    SYSTEM_CLOCK_ADVANCED_EXTENSIBLE_INTERFACE_CONFIGURATION_0,
     SYSTEM_CLOCK_ADVANCED_PERIPHERAL_BUS_FUNCTION, SYSTEM_CLOCK_BUS_ROOT,
     SYSTEM_CLOCK_SD_IO_SD_CARD,
     SYSTEM_CLOCK_SYSTEM_TOP_GROUP_ADVANCED_EXTENSIBLE_INTERFACE_ADVANCED_HIGH_PERFORMANCE_BUS,
-    SYSTEM_TOP_GROUP, Step, advanced_extensible_interface_configuration_0_hertz, clock_divider,
-    is_clock_enabled, is_deasserted, sd_card_divider_for, with_divider, with_parent,
+    SYSTEM_TOP_GROUP, Step, System, SystemTopGroup,
+    advanced_extensible_interface_configuration_0_hertz, is_deasserted, sd_card_divider_for,
 };
 use jh7110_clock_and_reset_contract::{self as wire, Status, Summary};
 
@@ -54,21 +55,6 @@ pub enum WindowName {
     SystemController,
 }
 
-impl WindowName {
-    /// The clock and reset domain this window holds, or `None` for the syscon, which holds none.
-    ///
-    /// Name: provisional.
-    #[must_use]
-    pub const fn domain(self) -> Option<&'static Domain> {
-        match self {
-            WindowName::SystemTopGroup => Some(&SYSTEM_TOP_GROUP),
-            WindowName::System => Some(&SYSTEM),
-            WindowName::AlwaysOn => Some(&ALWAYS_ON),
-            WindowName::SystemController => None,
-        }
-    }
-}
-
 /// **The bytes of each window a server touches**, counted from the window's base: every clock word
 /// and every reset word of [`SYSTEM_TOP_GROUP`], [`SYSTEM`] and [`ALWAYS_ON`], and the syscon's
 /// PLL2 words, lie in the window's first 4 KiB page, so a server needs one page of each.
@@ -77,11 +63,11 @@ impl WindowName {
 pub const USED_WINDOW_BYTES: u64 = 0x1000;
 
 /// The byte past a domain's last clock or reset word.
-const fn domain_end(domain: &Domain) -> u64 {
-    let clocks = 4 * domain.clocks as u64;
-    let reset_words = 4 * domain.resets.div_ceil(32) as u64;
-    let assert_end = domain.reset_assert + reset_words;
-    let status_end = domain.reset_status + reset_words;
+const fn domain_end<D>(domain: &Domain<D>) -> u64 {
+    let clocks = 4 * domain.clocks() as u64;
+    let reset_words = 4 * domain.resets().div_ceil(32) as u64;
+    let assert_end = domain.reset_assert() as u64 + reset_words;
+    let status_end = domain.reset_status() as u64 + reset_words;
     let resets = if assert_end > status_end {
         assert_end
     } else {
@@ -112,15 +98,99 @@ pub trait Windows {
     fn write(&mut self, window: WindowName, offset: u64, value: u32);
 }
 
-/// **One domain's share of a device's bring-up**: the window, and the plan run against it.
+/// **One share of a device's bring-up**: a plan and the domain it is of, or the first Ethernet
+/// port's steps, which cross two domains. The domain is part of each plan's type, so a plan cannot
+/// be put in another domain's variant; which window a variant means is this type's own table.
 ///
 /// Name: provisional.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub struct Part {
-    /// The domain's window.
-    pub window: WindowName,
-    /// The steps, in the order the silicon needs.
-    pub plan: &'static [Step],
+pub enum Part {
+    /// Steps run against the STG window, in the order the silicon needs.
+    SystemTopGroup(Plan<'static, SystemTopGroup>),
+    /// Steps run against the SYS window, in the order the silicon needs.
+    System(Plan<'static, System>),
+    /// Steps run against the always-on window, in the order the silicon needs.
+    AlwaysOn(Plan<'static, AlwaysOn>),
+    /// The first gigabit Ethernet controller's steps, against the SYS and always-on windows.
+    FirstEthernetPort(Gmac0BringUp),
+}
+
+impl Part {
+    /// The `index`th step of this part, with the window it is stored through.
+    fn step(&self, index: usize) -> Option<(WindowName, Action)> {
+        match self {
+            Part::SystemTopGroup(plan) => plan.steps().get(index).map(system_top_group),
+            Part::System(plan) => plan.steps().get(index).map(system),
+            Part::AlwaysOn(plan) => plan.steps().get(index).map(always_on),
+            Part::FirstEthernetPort(bring_up) => {
+                bring_up
+                    .steps()
+                    .iter()
+                    .flatten()
+                    .nth(index)
+                    .map(|step| match step {
+                        Gmac0Step::System(step) => system(step),
+                        Gmac0Step::AlwaysOn(step) => always_on(step),
+                    })
+            }
+        }
+    }
+}
+
+/// **A step whose domain is spent**: the words it reaches, so steps of different domains can be
+/// walked as one list. `None` where the domain has no such clock or reset.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+enum Action {
+    EnableClock {
+        clock: u32,
+        offset: Option<u32>,
+    },
+    SelectParent {
+        offset: Option<u32>,
+        parent: u32,
+    },
+    DeassertReset {
+        reset: u32,
+        bit: Option<ResetBit>,
+    },
+    /// A kind of step `Step` gains later, which this crate does not know how to store.
+    Unknown,
+}
+
+impl Action {
+    /// `step` with its words found in `domain`, the one domain its type allows.
+    fn new<D>(domain: &Domain<D>, step: &Step<D>) -> Action {
+        match *step {
+            Step::EnableClock(clock) => Action::EnableClock {
+                clock: clock.index(),
+                offset: domain.clock_offset(clock),
+            },
+            Step::SelectParent { clock, parent } => Action::SelectParent {
+                offset: domain.clock_offset(clock),
+                parent,
+            },
+            Step::DeassertReset(reset) => Action::DeassertReset {
+                reset: reset.index(),
+                bit: domain.reset_bit(reset),
+            },
+            _ => Action::Unknown,
+        }
+    }
+}
+
+fn system_top_group(step: &Step<SystemTopGroup>) -> (WindowName, Action) {
+    (
+        WindowName::SystemTopGroup,
+        Action::new(&SYSTEM_TOP_GROUP, step),
+    )
+}
+
+fn system(step: &Step<System>) -> (WindowName, Action) {
+    (WindowName::System, Action::new(&SYSTEM, step))
+}
+
+fn always_on(step: &Step<AlwaysOn>) -> (WindowName, Action) {
+    (WindowName::AlwaysOn, Action::new(&ALWAYS_ON, step))
 }
 
 /// **A block of the chip that a server brings up**, keyed by the physical address its registers
@@ -133,8 +203,8 @@ pub struct Device {
     pub base_physical_address: u64,
     /// What it needs, domain by domain.
     pub parts: &'static [Part],
-    /// The one clock a client may set the rate of, a SYS clock index, or `None`.
-    pub rated_clock: Option<u32>,
+    /// The one clock a client may set the rate of, a SYS clock, or `None`.
+    pub rated_clock: Option<ClockId<System>>,
 }
 
 /// **Every device a server serves.** The TRNG and the first GMAC port, both SD/MMC controllers, and
@@ -144,53 +214,32 @@ pub struct Device {
 pub const DEVICES: [Device; 5] = [
     Device {
         base_physical_address: 0x1600_c000,
-        parts: &[Part {
-            window: WindowName::SystemTopGroup,
-            plan: ENTROPY_BRING_UP,
-        }],
+        parts: &[Part::SystemTopGroup(ENTROPY_BRING_UP)],
         rated_clock: None,
     },
     Device {
         base_physical_address: 0x1603_0000,
-        parts: &[
-            Part {
-                window: WindowName::System,
-                plan: GMAC0_SYSTEM_BRING_UP,
-            },
-            // The transmit clock's parent goes first, while that clock is still gated.
-            Part {
-                window: WindowName::AlwaysOn,
-                plan: &[GMAC0_TRANSMIT_PARENT_REDUCED_MEDIA_INDEPENDENT_INTERFACE_RTX],
-            },
-            Part {
-                window: WindowName::AlwaysOn,
-                plan: GMAC0_ALWAYS_ON_BRING_UP,
-            },
-        ],
+        parts: &[Part::FirstEthernetPort(Gmac0BringUp {
+            select_transmit_parent: Some(
+                GMAC0_TRANSMIT_PARENT_REDUCED_MEDIA_INDEPENDENT_INTERFACE_RTX,
+            ),
+            ..GMAC0_BRING_UP
+        })],
         rated_clock: None,
     },
     Device {
         base_physical_address: 0x1601_0000,
-        parts: &[Part {
-            window: WindowName::System,
-            plan: SD_IO_BRING_UP[0],
-        }],
+        parts: &[Part::System(SD_IO_BRING_UP[0])],
         rated_clock: Some(SYSTEM_CLOCK_SD_IO_SD_CARD[0]),
     },
     Device {
         base_physical_address: 0x1602_0000,
-        parts: &[Part {
-            window: WindowName::System,
-            plan: SD_IO_BRING_UP[1],
-        }],
+        parts: &[Part::System(SD_IO_BRING_UP[1])],
         rated_clock: Some(SYSTEM_CLOCK_SD_IO_SD_CARD[1]),
     },
     Device {
         base_physical_address: 0x1205_0000,
-        parts: &[Part {
-            window: WindowName::System,
-            plan: POWER_MANAGEMENT_CHIP_BUS_BRING_UP,
-        }],
+        parts: &[Part::System(POWER_MANAGEMENT_CHIP_BUS_BRING_UP)],
         rated_clock: None,
     },
 ];
@@ -258,7 +307,7 @@ impl Device {
     ///
     /// Name: provisional.
     pub fn is_served_by(&self, windows: &impl Windows) -> bool {
-        self.parts.iter().all(|p| windows.is_held(p.window))
+        self.steps().all(|(window, _)| windows.is_held(window))
     }
 
     /// The `index`th clock the plan enables, counted across the parts in order: its window and its
@@ -268,8 +317,8 @@ impl Device {
     #[must_use]
     pub fn clock(&self, index: u8) -> Option<(WindowName, u32)> {
         self.steps()
-            .filter_map(|(window, step)| match step {
-                Step::EnableClock(clock) => Some((window, clock)),
+            .filter_map(|(window, action)| match action {
+                Action::EnableClock { clock, .. } => Some((window, clock)),
                 _ => None,
             })
             .nth(usize::from(index))
@@ -281,18 +330,18 @@ impl Device {
     #[must_use]
     pub fn reset(&self, index: u8) -> Option<(WindowName, u32)> {
         self.steps()
-            .filter_map(|(window, step)| match step {
-                Step::DeassertReset(reset) => Some((window, reset)),
+            .filter_map(|(window, action)| match action {
+                Action::DeassertReset { reset, .. } => Some((window, reset)),
                 _ => None,
             })
             .nth(usize::from(index))
     }
 
     /// Every step of every part, with the part's window, in plan order.
-    fn steps(&self) -> impl Iterator<Item = (WindowName, Step)> + '_ {
+    fn steps(&self) -> impl Iterator<Item = (WindowName, Action)> + '_ {
         self.parts
             .iter()
-            .flat_map(|p| p.plan.iter().map(move |s| (p.window, *s)))
+            .flat_map(|part| (0..).map_while(|index| part.step(index)))
     }
 
     /// **Bring the device up**: every clock step of every part first (each parent choice where the
@@ -306,53 +355,55 @@ impl Device {
         // Clocks before resets across the whole device, not part by part: a reset in one domain
         // may need a clock in another, and Linux's reset driver warns that a deassert against a
         // gated clock can hang.
-        for (window, step) in self.steps() {
-            let Some(domain) = window.domain() else {
-                counts.refused += 1;
-                continue;
-            };
-            match step {
-                Step::EnableClock(clock) => {
-                    let Some(offset) = domain.clock_offset(clock) else {
+        for (window, action) in self.steps() {
+            match action {
+                Action::EnableClock { offset, .. } => {
+                    let Some(offset) = offset.map(u64::from) else {
                         counts.refused += 1;
                         continue;
                     };
                     let before = windows.read(window, offset);
-                    up_before &= is_clock_enabled(before);
+                    up_before &= ClockWord::from_bits(before).is_enabled();
                     windows.write(window, offset, before | CLOCK_ENABLE);
                     counts.clocks_in_plan += 1;
                     counts.clocks_running +=
-                        u8::from(is_clock_enabled(windows.read(window, offset)));
+                        u8::from(ClockWord::from_bits(windows.read(window, offset)).is_enabled());
                 }
-                Step::SelectParent { clock, parent } => {
-                    let Some(offset) = domain.clock_offset(clock) else {
+                Action::SelectParent { offset, parent } => {
+                    let Some(offset) = offset.map(u64::from) else {
                         counts.refused += 1;
                         continue;
                     };
                     let before = windows.read(window, offset);
-                    windows.write(window, offset, with_parent(before, parent));
+                    // A parent too wide for the multiplexer field is refused, not cut to another.
+                    let Ok(word) = ClockWord::from_bits(before).with_parent(parent) else {
+                        counts.refused += 1;
+                        continue;
+                    };
+                    windows.write(window, offset, word.to_bits());
                 }
-                Step::DeassertReset(_) => {}
-                // A kind of step `Step` gains later, which this walk does not know how to store.
-                _ => counts.refused += 1,
+                Action::DeassertReset { .. } => {}
+                Action::Unknown => counts.refused += 1,
             }
         }
-        for (window, step) in self.steps() {
-            let (Some(domain), Step::DeassertReset(reset)) = (window.domain(), step) else {
+        for (window, action) in self.steps() {
+            let Action::DeassertReset { bit, .. } = action else {
                 continue;
             };
-            let Some(bit) = domain.reset_bit(reset) else {
+            let Some(bit) = bit else {
                 counts.refused += 1;
                 continue;
             };
             counts.resets_in_plan += 1;
-            up_before &= is_deasserted(windows.read(window, bit.status_offset), bit.mask);
+            let (assert_offset, status_offset) =
+                (u64::from(bit.assert_offset), u64::from(bit.status_offset));
+            up_before &= is_deasserted(windows.read(window, status_offset), bit.mask);
             // A read-modify-write: the word holds 31 other resets, and the server is the one
             // writer of every reset word it holds.
-            let assert = windows.read(window, bit.assert_offset);
-            windows.write(window, bit.assert_offset, assert & !bit.mask);
+            let assert = windows.read(window, assert_offset);
+            windows.write(window, assert_offset, assert & !bit.mask);
             let released = (0..poll_limit.max(1))
-                .any(|_| is_deasserted(windows.read(window, bit.status_offset), bit.mask));
+                .any(|_| is_deasserted(windows.read(window, status_offset), bit.mask));
             counts.resets_released += u8::from(released);
         }
         counts.already_up = up_before && counts.clocks_in_plan + counts.resets_in_plan > 0;
@@ -363,9 +414,14 @@ impl Device {
     ///
     /// Name: provisional.
     pub fn read_clock(&self, windows: &mut impl Windows, index: u8) -> Option<u32> {
-        let (window, clock) = self.clock(index)?;
-        let offset = window.domain()?.clock_offset(clock)?;
-        Some(windows.read(window, offset))
+        let (window, offset) = self
+            .steps()
+            .filter_map(|(window, action)| match action {
+                Action::EnableClock { offset, .. } => Some((window, offset)),
+                _ => None,
+            })
+            .nth(usize::from(index))?;
+        Some(windows.read(window, u64::from(offset?)))
     }
 
     /// **Whether the `index`th reset is released**, read from its own status bit alone, or `None`
@@ -374,10 +430,16 @@ impl Device {
     ///
     /// Name: provisional.
     pub fn read_reset(&self, windows: &mut impl Windows, index: u8) -> Option<bool> {
-        let (window, reset) = self.reset(index)?;
-        let bit = window.domain()?.reset_bit(reset)?;
+        let (window, bit) = self
+            .steps()
+            .filter_map(|(window, action)| match action {
+                Action::DeassertReset { bit, .. } => Some((window, bit)),
+                _ => None,
+            })
+            .nth(usize::from(index))?;
+        let bit = bit?;
         Some(is_deasserted(
-            windows.read(window, bit.status_offset),
+            windows.read(window, u64::from(bit.status_offset)),
             bit.mask,
         ))
     }
@@ -430,12 +492,15 @@ impl Device {
         }
         let offset = SYSTEM
             .clock_offset(clock)
+            .map(u64::from)
             .ok_or(RateRefusal::NoRatedClock)?;
         let before = windows.read(WindowName::System, offset);
-        let gated = with_divider(
-            before & !CLOCK_ENABLE,
-            sd_card_divider_for(parent_hertz, most_hertz),
-        );
+        // The divider is at most `MAXIMUM_SD_CARD_DIVIDER`, well inside the 24-bit field, so the
+        // refusal is never taken; it maps to the nearest wire answer rather than a panic.
+        let gated = ClockWord::from_bits(before & !CLOCK_ENABLE)
+            .with_divider(sd_card_divider_for(parent_hertz, most_hertz))
+            .map_err(|_| RateRefusal::NoRateAtOrBelow)?
+            .to_bits();
         windows.write(WindowName::System, offset, gated);
         windows.write(WindowName::System, offset, gated | (before & CLOCK_ENABLE));
         let after = windows.read(WindowName::System, offset);
@@ -443,7 +508,7 @@ impl Device {
             before,
             after,
             parent_hertz,
-            hertz: parent_hertz / u64::from(clock_divider(after).max(1)),
+            hertz: parent_hertz / u64::from(ClockWord::from_bits(after).divider().max(1)),
         })
     }
 }

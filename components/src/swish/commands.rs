@@ -17,9 +17,9 @@ pub(super) fn builtin(nav: &mut Nav, cmd: &[u8], each: &mut dyn FnMut(&[u8], boo
         // They spawn nothing and grant nothing: the shell is rebinding and reading a capability it
         // already holds, which is why these are builtins, and why the worry about an over-granted
         // listing *program* (which would hold the power to read everything it lists) does not arise.
-        CommandLine::Cd(path) => Some(nav.cd(path)),
-        CommandLine::Ls(path) => Some(nav.ls(path, each)),
-        CommandLine::Mkdir(path) => Some(nav.mkdir(path)),
+        CommandLine::ChangeDirectory(path) => Some(nav.cd(path)),
+        CommandLine::List(path) => Some(nav.ls(path, each)),
+        CommandLine::MakeDirectory(path) => Some(nav.mkdir(path)),
         CommandLine::Touch(args) => Some(nav.touch(args)),
         CommandLine::Bind(target, name) => Some(nav.bind(target, name)),
         _ => None,
@@ -210,7 +210,7 @@ pub(super) fn dispatch_one(nav: &mut Nav, cmd: &[u8]) {
         CommandLine::Time(tail) => time_command(nav, tail),
         CommandLine::Xargs(tail) => xargs(nav, tail),
         CommandLine::Scope(tail) => scope_block(nav, tail),
-        CommandLine::Pwd => print_pwd(nav),
+        CommandLine::PrintWorkingDirectory => print_pwd(nav),
         // **Search, which grants nothing** (milestone 40 phase 2). It is here rather than in
         // [`builtin`] because its answer is columns of text rather than a listing, so the witness's
         // `each(name, is_dir)` callback is the wrong shape for it; what it shares with the
@@ -225,11 +225,13 @@ pub(super) fn dispatch_one(nav: &mut Nav, cmd: &[u8]) {
         CommandLine::Background(tail) => resume_in_background(&mut nav.jobs, tail),
         CommandLine::Run(spec) => run(nav, cmd, spec),
         // Handled above, by the one implementation the witness also runs.
-        CommandLine::Cd(_)
-        | CommandLine::Ls(_)
-        | CommandLine::Mkdir(_)
+        CommandLine::ChangeDirectory(_)
+        | CommandLine::List(_)
+        | CommandLine::MakeDirectory(_)
         | CommandLine::Touch(_)
         | CommandLine::Bind(_, _) => {}
+        // `CommandLine` is non-exhaustive: a form this shell was not built to run is refused.
+        _ => refused(),
     }
 }
 
@@ -247,7 +249,8 @@ pub(super) fn user(nav: &mut Nav, verb: grant_plan::UserVerb<'_>) {
     let (name, suspend) = match verb {
         UserVerb::Suspend(n) => (n, true),
         UserVerb::Resume(n) => (n, false),
-        UserVerb::Usage => {
+        // `UserVerb` is non-exhaustive: a verb this shell does not know is shown the usage.
+        _ => {
             refused();
             print(swish::USER_USAGE);
             return;
@@ -273,19 +276,32 @@ pub(super) fn user(nav: &mut Nav, verb: grant_plan::UserVerb<'_>) {
         print(b"  user: the suspended list is full\n");
         return;
     };
-    let mut h = nav.name_call_in(t, file_system::CREATE, file_system::ROOT, file, 0);
+    let mut h = nav.name_call_in(
+        t,
+        file_system::Operation::CREATE,
+        file_system::ROOT,
+        file,
+        0,
+    );
     if h < 0 {
-        h = nav.name_call_in(t, file_system::OPEN, file_system::ROOT, file, 0);
+        h = nav.name_call_in(t, file_system::Operation::OPEN, file_system::ROOT, file, 0);
     }
     if h < 0 {
         return say(Say::Failed(-h as i32));
     }
     let h = h as u64;
-    let truncated = call(t.slot, file_system::request(file_system::TRUNCATE, h, 0), 0).0 as i64;
+    let truncated = call(
+        t.slot,
+        file_system::request(file_system::Operation::TRUNCATE, h, 0)
+            .expect("a request the contract packs"),
+        0,
+    )
+    .0 as i64;
     put_page(&edited[..n]);
     let wrote = call(
         t.slot,
-        file_system::request(file_system::WRITE, h, n as u64),
+        file_system::request(file_system::Operation::WRITE, h, n as u64)
+            .expect("a request the contract packs"),
         0,
     )
     .0 as i64;

@@ -9,7 +9,8 @@ use super::*;
 // The timebase page stays above every band of the address-space map, so a program's image, stack,
 // heap or windows can never be placed over it. Checked here, where both are linked, and not in the
 // page's own crate, which knows nothing of the map; each architecture's build checks its own
-// address.
+// address. aarch64 has no such page: `CNTFRQ_EL0` is open to EL0.
+#[cfg(any(target_arch = "x86_64", target_arch = "riscv64"))]
 const _: () = assert!(
     counter_frequency_contract::PAGE_VIRTUAL_ADDRESS
         >= moho_abi::layout::CODE_MODEL_CEILING_VIRTUAL_ADDRESS
@@ -171,18 +172,19 @@ fn timebase_page_phys() -> Option<u64> {
     // process on this architecture.
     let phys = crate::memory::alloc_zeroed()?.physical_address();
     let dst = mmu::phys_to_virt(phys) as *mut u8;
-    match crate::arch::timer::frequency_checked() {
-        Some(hertz) => {
-            let bytes = counter_frequency_contract::build_page(hertz);
+    // `build_page` refuses a rate outside the plausible band, which `frequency_checked` never
+    // answers; a refusal would leave the frame zeroed, as an unmeasured rate does.
+    match crate::arch::timer::frequency_checked().map(counter_frequency_contract::build_page) {
+        Some(Ok(bytes)) => {
             // SAFETY: `dst` names a freshly allocated frame, reachable through the direct map and
             // owned by nobody else yet; `bytes` is `PAGE_CONTENT_BYTES` (16) bytes, far under the frame's
             // `FRAME_BYTES`, so the copy does not run past it.
             unsafe { core::ptr::copy_nonoverlapping(bytes.as_ptr(), dst, bytes.len()) };
         }
         // Not yet measured: the frame stays zero, which reads as unknown.
-        // SAFETY: as the `Some` arm above: `dst` names a freshly allocated, exclusively owned
-        // frame, and `PAGE_CONTENT_BYTES` is far under `FRAME_BYTES`.
-        None => unsafe {
+        // SAFETY: as the arm above: `dst` names a freshly allocated, exclusively owned frame, and
+        // `PAGE_CONTENT_BYTES` is far under `FRAME_BYTES`.
+        _ => unsafe {
             core::ptr::write_bytes(dst, 0, counter_frequency_contract::PAGE_CONTENT_BYTES);
         },
     }

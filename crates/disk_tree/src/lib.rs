@@ -3,7 +3,7 @@
 //!
 //! A `file_system_contract::file_system` namespace of exactly two names: [`DIRECTORY`] under the root, and
 //! [`FILE`] in it, whose bytes are the disk's bytes from block 0 and whose size is the disk's. Every
-//! [`file_system::READ`] this answers becomes exactly one device read ([`Answer::Read`]), with no buffer to
+//! [`file_system::Operation::READ`] this answers becomes exactly one device read ([`Answer::Read`]), with no buffer to
 //! answer from, and no mutating verb is answered (each is [`directory::EROFS`]). The shell mounts it as
 //! its second tree. See `nifeos/record:notes/block-devices.md`, "The disk tree: a whole disk as one file, with no
 //! cache".
@@ -19,7 +19,7 @@
 #![no_std]
 
 use file_system_contract::{
-    block, directory, directory_entry, error, extended_attribute, file_system, operation, verb,
+    block, directory, directory_entry, error, extended_attribute, file_system, verb,
 };
 
 /// The one directory under the root: the controller, as Linux's `nvme0`.
@@ -142,11 +142,11 @@ impl Tree {
 
     /// **Answer one request.** `w0` and `w1` are the request's two words; `page` is the client's
     /// shared page, holding the name for a verb that takes one and receiving a listing for
-    /// [`file_system::READDIR`].
+    /// [`file_system::Operation::READDIR`].
     ///
     /// Name: provisional, minted 2026-10-18 (UTC) by lane/ioping-direct-io.
     pub fn handle(&mut self, w0: u64, w1: u64, page: &mut [u8]) -> Answer {
-        let code = operation(w0);
+        let code = file_system::operation(w0);
         let Some(v) = verb::of(code) else {
             return err(directory::EINVAL);
         };
@@ -156,7 +156,10 @@ impl Tree {
         // A copy, because a listing is written into the page the name arrived in.
         let mut name = [0u8; 256];
         let n = file_system::request_length_bytes(w0);
-        if v.carries_len() && code != file_system::READ && code != file_system::WRITE {
+        if v.carries_len()
+            && code != file_system::Operation::READ
+            && code != file_system::Operation::WRITE
+        {
             if n > name.len() || n > page.len() {
                 return err(directory::EINVAL);
             }
@@ -164,25 +167,27 @@ impl Tree {
         }
         let name = &name[..n.min(name.len())];
         match code {
-            file_system::OPENDIR => self.open_directory(node, rights, name, w1),
-            file_system::OPEN => self.open_file(node, rights, name, w1),
-            file_system::READ => self.read(node, n.min(page.len()), w1),
-            file_system::FSTAT => match node {
+            file_system::Operation::OPENDIR => self.open_directory(node, rights, name, w1),
+            file_system::Operation::OPEN => self.open_file(node, rights, name, w1),
+            file_system::Operation::READ => self.read(node, n.min(page.len()), w1),
+            file_system::Operation::FSTAT => match node {
                 Node::Namespace => Answer::Reply(self.size as i64, 0),
                 _ => Answer::Reply(0, 0),
             },
-            file_system::CLOSE if file_system::request_handle(w0) == file_system::ROOT => {
+            file_system::Operation::CLOSE
+                if file_system::request_handle(w0) == file_system::ROOT =>
+            {
                 err(directory::EINVAL)
             }
-            file_system::CLOSE => {
+            file_system::Operation::CLOSE => {
                 self.handles[file_system::request_handle(w0) as usize] = None;
                 Answer::Reply(0, 0)
             }
-            file_system::READDIR => list(node, rights, w1, page),
+            file_system::Operation::READDIR => list(node, rights, w1, page),
             // Nothing here was ever written, so there is nothing to make durable.
-            file_system::SYNC => Answer::Reply(0, 0),
-            file_system::LISTXATTR => Answer::Reply(0, 0),
-            file_system::GETXATTR => err(extended_attribute::ENODATA),
+            file_system::Operation::SYNC => Answer::Reply(0, 0),
+            file_system::Operation::LISTXATTR => Answer::Reply(0, 0),
+            file_system::Operation::GETXATTR => err(extended_attribute::ENODATA),
             _ if v.mutates() => err(directory::EROFS),
             // GET_MODIFICATION_TIME_UNIX_SECONDS, GET_VOLUME_STATISTICS and the binding verbs: a disk has no modification time or free
             // count this server could truthfully give, and it enforces no bound subtree.
@@ -191,7 +196,7 @@ impl Tree {
     }
 
     /// Walk `name` from `(node, rights)`: every component but the last is a descent asking
-    /// `DESCEND | step`, as [`file_system::OPEN`] and [`file_system::OPENDIR`] both define a path.
+    /// `DESCEND | step`, as [`file_system::Operation::OPEN`] and [`file_system::Operation::OPENDIR`] both define a path.
     fn walk(
         node: Node,
         rights: directory::Rights,
@@ -274,7 +279,7 @@ impl Tree {
     }
 }
 
-/// One step down, as [`file_system::OPENDIR`] defines it: `DESCEND` on the parent or the name is not there,
+/// One step down, as [`file_system::Operation::OPENDIR`] defines it: `DESCEND` on the parent or the name is not there,
 /// a directory or `ENOTDIR`, and exactly the rights asked for or `EPERM`.
 fn descend(
     node: Node,
@@ -310,7 +315,7 @@ fn list(node: Node, rights: directory::Rights, cursor: u64, page: &mut [u8]) -> 
     }
     let mut at = 0;
     for &(name, is_dir) in node.entries().iter().skip(cursor as usize) {
-        match directory_entry::encode(&mut page[at..], name, is_dir) {
+        match directory_entry::encode(name, is_dir, &mut page[at..]) {
             Some(n) => at += n,
             None => break,
         }

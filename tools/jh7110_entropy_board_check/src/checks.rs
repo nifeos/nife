@@ -339,17 +339,18 @@ fn clock_plan(hertz: u64) -> bool {
     };
     let base = SYSTEM_TOP_GROUP_WINDOW.base_physical_address;
     let mut ok = true;
-    for step in ENTROPY_BRING_UP {
+    for step in ENTROPY_BRING_UP.steps() {
         match *step {
-            Step::EnableClock(index) => {
-                let Some(offset) = SYSTEM_TOP_GROUP.clock_offset(index) else {
+            Step::EnableClock(clock) => {
+                let index = clock.index();
+                let Some(offset) = SYSTEM_TOP_GROUP.clock_offset(clock) else {
                     record(format_args!(
                         "clock_step kind=enable index={index} refused=1"
                     ));
                     ok = false;
                     continue;
                 };
-                let word = (base + offset) as *mut u32;
+                let word = (base + u64::from(offset)) as *mut u32;
                 // SAFETY: the STG window both published trees give, reached physically, and an
                 // offset `clock_offset` bounded inside it. A read-modify-write of a word that holds
                 // this one clock, as the kernel's driver does it.
@@ -363,14 +364,15 @@ fn clock_plan(hertz: u64) -> bool {
                 ));
                 ok &= after & CLOCK_ENABLE != 0;
             }
-            Step::DeassertReset(id) => {
-                let Some(line) = SYSTEM_TOP_GROUP.reset_bit(id) else {
+            Step::DeassertReset(reset) => {
+                let id = reset.index();
+                let Some(line) = SYSTEM_TOP_GROUP.reset_bit(reset) else {
                     record(format_args!("clock_step kind=deassert id={id} refused=1"));
                     ok = false;
                     continue;
                 };
-                let assert = (base + line.assert_offset) as *mut u32;
-                let status = (base + line.status_offset) as *const u32;
+                let assert = (base + u64::from(line.assert_offset)) as *mut u32;
+                let status = (base + u64::from(line.status_offset)) as *const u32;
                 // SAFETY: as above; `reset_bit` bounded both offsets inside the window. The assert
                 // word holds 32 resets, so only this line's bit is cleared.
                 let (before, status_before) = unsafe {

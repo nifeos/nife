@@ -119,9 +119,9 @@ fn split_until_refused(budget: u64, below: &mut [u64; ATTEMPTS]) -> usize {
         let Ok(slot) = call(budget, moho_abi::memory_region::SPLIT, 1, 0) else {
             break;
         };
-        let Object::MemoryRegion(name) = sched::current_capability(slot as u64)
+        let Object::MemoryRegion(name) = *sched::current_capability(slot as u64)
             .expect("the split's slot")
-            .object
+            .object()
         else {
             panic!("SPLIT filed something other than a region");
         };

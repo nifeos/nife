@@ -136,6 +136,7 @@ pub(super) fn run_in_grant(
             ],
             report: Some(report),
             heap_pages,
+            asleep_before_output: false,
         },
     )
     .len;
@@ -269,26 +270,41 @@ fn unmodified_hackbench_threads_over_socket_pairs() {
 /// **The C library keeps the promises fio 3.40 needed** (milestone 833 (the same storage benchmark
 /// on nife and Linux, by porting real fio)): `fixtures/c/c_library_contract.c` checks `basename`,
 /// `dirname`, `getrusage`, `getpriority`, `select` (timeout, readiness, a wake from another
-/// thread), an `O_SYNC` write read back, and refusals from `dlopen`, `shmget` and `getaddrinfo`.
+/// thread), an `O_SYNC` write read back, the names `uname` gives, and refusals from `dlopen`,
+/// `shmget` and `getaddrinfo`. It also checks what `sscanf` and `fscanf` do where their input ends.
 ///
 /// Falsification: attested 2026-10-12. On patagonia, aarch64 under HVF, with `select`'s
 /// timeout rounded down to whole milliseconds as `ppoll`'s was: `FAIL select times out` (a 500 us
 /// wait returned at once), and this test failed. A replay needs the program in the archive, which
-/// `helpers/build-c-library-contract.sh` builds and no gate does yet (milestone 869 (the C
-/// library's headers cannot drift, and its contract is tested in nife)).
+/// `cargo xtask test` builds (milestone 869 (the C library's headers cannot drift, and its contract
+/// is tested in nife)) and which may not be missing there.
 #[test_case]
 fn the_c_library_keeps_the_pieces_fio_needed() {
+    // Under `cargo xtask test` the program was built and every machine but the one OVMF boots (the
+    // nifefs disk alone) has the RedoxFS disk, so there an absence is a broken gate, not a skip.
+    let required = !env!("NIFE_C_LIBRARY_CONTRACT_REQUIRED").is_empty();
+    let disk_owed = required
+        && (!cfg!(target_arch = "x86_64") || !env!("NIFE_X86_FIXTURES_REQUIRED").is_empty());
     if program("c_library_contract").is_none() {
+        assert!(
+            !required,
+            "no c_library_contract in this archive, and `cargo xtask test` built it"
+        );
         crate::testing::skip!(
             "no c_library_contract in this archive: build it with \
              helpers/build-c-library-contract.sh (milestone 833)"
         );
     }
     if clock_service::machine_has_no_rtc() {
+        assert!(!required, "{}", clock_service::NO_RTC);
         crate::testing::skip!(clock_service::NO_RTC);
     }
-    let mut got = [0u8; 2048];
+    let mut got = [0u8; 4096];
     let Some(len) = run_in_grant("c_library_contract", "c_library_contract", 0, &mut got) else {
+        assert!(
+            !disk_owed,
+            "no RedoxFS disk attached, or no server for it in this archive; this leg has both"
+        );
         crate::testing::skip!("no RedoxFS disk attached");
     };
     let text = core::str::from_utf8(&got[..len]).unwrap_or("<not utf-8>");

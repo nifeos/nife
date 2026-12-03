@@ -16,7 +16,7 @@ use super::*;
 #[cfg_attr(not(any(test, feature = "system_tests")), allow(dead_code))]
 pub struct DirGrant {
     /// The directory the caretaker descends into, one component under the image root, at most
-    /// [`file_system_contract::grant::MAXIMUM_NAME_BYTES`]. Empty narrows the image root itself.
+    /// [`file_system_contract::start_conventions::grant::MAXIMUM_NAME_BYTES`]. Empty narrows the image root itself.
     pub name: &'static str,
     /// The [`file_system_contract::directory`] rights the caretaker asks for. The FS server intersects
     /// them with the root's and refuses if the answer is smaller, so asking for more than exists
@@ -157,7 +157,7 @@ fn spawn_caretaker(
 
     // The name travels on the caretaker's read-only grant page and the rights in its START words.
     let grant_phys = grant_page(name.as_bytes(), true, &[]);
-    let spec = file_system_contract::grant::specification(0, rights);
+    let spec = file_system_contract::start_conventions::grant::specification(0, rights);
 
     let tid = crate::sched::spawn(move || {
         run(

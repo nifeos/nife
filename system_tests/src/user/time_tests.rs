@@ -135,7 +135,7 @@ fn a_command_is_timed_by_the_shells_clock_and_holds_none_itself() {
 ///
 /// A duration is two reads of the monotonic counter, which the kernel opens to EL0, so the offset a
 /// clock page carries cancels and `time` can always measure. Both of `date`'s causes are exercised
-/// as non-causes: a zeroed clock page (UNKNOWN to `clock_contract`) and no clock capability at
+/// as non-causes: a zeroed clock page (UNKNOWN to `moho_abi::clock`) and no clock capability at
 /// all. In each, the timed line must answer and carry a duration, and neither retired refusal
 /// sentence may appear anywhere in the transcript.
 #[test_case]
@@ -143,7 +143,7 @@ fn a_shell_with_no_usable_clock_times_the_command_anyway() {
     let mut buf = [0u8; 2048];
 
     // A frame nobody has published to, which is what a reader on a machine with no believable RTC
-    // holds. Zeroed, which `clock_contract`'s `a_zeroed_page_reads_as_unknown` pins as UNKNOWN.
+    // holds. Zeroed, which `moho_abi::clock`'s `a_zeroed_page_reads_as_unknown` pins as UNKNOWN.
     let blank = crate::memory::alloc_zeroed()
         .expect("no frame for a blank clock page")
         .physical_address();

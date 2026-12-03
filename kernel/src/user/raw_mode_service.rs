@@ -14,19 +14,19 @@ const APP_IN_VA: u64 = moho_abi::layout::PAIR_PAGES.page(0x0090_0000).start();
 /// allows: nobody on the other end of `TERM` can tell who is calling (§21 (the terminal is a
 /// userspace component)'s endpoint-only naming).
 pub struct Wiring {
-    /// The terminal endpoint, for `OPERATION_RAWMODE`, `OPERATION_READRAW`, `OPERATION_BYTES` (as
-    /// the input driver would), `OPERATION_READLINE` and `OPERATION_WRITE`.
+    /// The terminal endpoint, for `Operation::RAW_MODE`, `Operation::READ_RAW`, `Operation::BYTES` (as
+    /// the input driver would), `Operation::READ_LINE` and `Operation::WRITE`.
     pub term: RendezvousId,
     /// The console's shared page, physical, which `line_editor` echoes into. A test
     /// sentinel-fills it before an exchange and checks it after, so "no echo happened" is proven.
     pub console_phys: u64,
-    /// The client output page: a test writes an `OPERATION_READLINE` prompt or an `OPERATION_WRITE` payload
+    /// The client output page: a test writes an `Operation::READ_LINE` prompt or an `Operation::WRITE` payload
     /// here before the request that names it.
     pub app_out_phys: u64,
-    /// The client input page: `line_editor` writes a completed line here for `OPERATION_READLINE`.
+    /// The client input page: `line_editor` writes a completed line here for `Operation::READ_LINE`.
     pub app_in_phys: u64,
     /// `line_editor`'s control endpoint, when [`start_replaceable`] built it with one: the test
-    /// plays the supervisor and `SEND`s `CTL_RESUME` or `CTL_QUIT` here after an `OPERATION_QUIESCE`.
+    /// plays the supervisor and `SEND`s `Control::RESUME` or `Control::QUIT` here after an `OPERATION_QUIESCE`.
     /// `None` from [`start`], which wires `line_editor` with no supervisor.
     pub control: Option<RendezvousId>,
 }

@@ -64,7 +64,8 @@ pub(crate) fn open(name: &str) -> u64 {
     put_page(name.as_bytes());
     let (r0, _) = call(
         FILE,
-        file_system::request(file_system::OPEN, 0, name.len() as u64),
+        file_system::request(file_system::Operation::OPEN, 0, name.len() as u64)
+            .expect("a request the contract packs"),
         0,
     );
     if (r0 as i64) < 0 {
@@ -103,7 +104,8 @@ pub(crate) fn write(handle: u64, offset: u64, data: &[u8]) {
     put_page(data);
     let (r0, _) = call(
         FILE,
-        file_system::request(file_system::WRITE, handle, data.len() as u64),
+        file_system::request(file_system::Operation::WRITE, handle, data.len() as u64)
+            .expect("a request the contract packs"),
         offset,
     );
     if (r0 as i64) < 0 {
@@ -116,7 +118,8 @@ pub(crate) fn write(handle: u64, offset: u64, data: &[u8]) {
 pub(crate) fn read(handle: u64, offset: u64, n: usize) -> usize {
     let (r0, _) = call(
         FILE,
-        file_system::request(file_system::READ, handle, n as u64),
+        file_system::request(file_system::Operation::READ, handle, n as u64)
+            .expect("a request the contract packs"),
         offset,
     );
     if (r0 as i64) < 0 {
@@ -130,7 +133,8 @@ pub(crate) fn dir_open(parent: u64, name: &str) -> i64 {
     put_page(name.as_bytes());
     call(
         FILE,
-        file_system::request(file_system::OPEN, parent, name.len() as u64),
+        file_system::request(file_system::Operation::OPEN, parent, name.len() as u64)
+            .expect("a request the contract packs"),
         0,
     )
     .0 as i64
@@ -141,7 +145,8 @@ pub(crate) fn dir_create(parent: u64, name: &str) -> i64 {
     put_page(name.as_bytes());
     call(
         FILE,
-        file_system::request(file_system::CREATE, parent, name.len() as u64),
+        file_system::request(file_system::Operation::CREATE, parent, name.len() as u64)
+            .expect("a request the contract packs"),
         0,
     )
     .0 as i64
@@ -152,7 +157,8 @@ pub(crate) fn dir_descend(parent: u64, name: &str, rights: u64) -> i64 {
     put_page(name.as_bytes());
     call(
         FILE,
-        file_system::request(file_system::OPENDIR, parent, name.len() as u64),
+        file_system::request(file_system::Operation::OPENDIR, parent, name.len() as u64)
+            .expect("a request the contract packs"),
         rights,
     )
     .0 as i64
@@ -163,7 +169,8 @@ pub(crate) fn dir_mkdir(parent: u64, name: &str, rights: u64) -> i64 {
     put_page(name.as_bytes());
     call(
         FILE,
-        file_system::request(file_system::MKDIR, parent, name.len() as u64),
+        file_system::request(file_system::Operation::MKDIR, parent, name.len() as u64)
+            .expect("a request the contract packs"),
         rights,
     )
     .0 as i64
@@ -175,7 +182,8 @@ pub(crate) fn dir_unlink(parent: u64, name: &str) -> i64 {
     put_page(name.as_bytes());
     call(
         FILE,
-        file_system::request(file_system::UNLINK, parent, name.len() as u64),
+        file_system::request(file_system::Operation::UNLINK, parent, name.len() as u64)
+            .expect("a request the contract packs"),
         0,
     )
     .0 as i64
@@ -188,8 +196,10 @@ pub(crate) fn dir_rename(src_dir: u64, src: &str, dst_dir: u64, dst: &str) -> i6
     put_page_at(src.len(), dst.as_bytes());
     call(
         FILE,
-        file_system::request(file_system::RENAME, src_dir, src.len() as u64),
-        file_system::rename_destination(dst_dir, dst.len() as u64),
+        file_system::request(file_system::Operation::RENAME, src_dir, src.len() as u64)
+            .expect("a request the contract packs"),
+        file_system::rename_destination(dst_dir, dst.len() as u64)
+            .expect("a request the contract packs"),
     )
     .0 as i64
 }

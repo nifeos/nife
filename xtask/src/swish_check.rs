@@ -11,6 +11,7 @@ mod lease;
 mod run;
 mod script;
 mod transcript;
+mod usb_keyboard;
 mod verdict;
 use std::process::Command;
 
@@ -23,6 +24,7 @@ use run::*;
 pub(crate) use run::{probe_program_feature, swish_check};
 use script::*;
 use transcript::*;
+use usb_keyboard::*;
 use verdict::*;
 
 use crate::archive::{
