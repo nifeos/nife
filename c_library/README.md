@@ -231,6 +231,11 @@ checks each; `cargo xtask test` builds it (`helpers/build-c-library-contract.sh`
   sync also waits for the metadata.
 - **No log service.** `syslog` drops a message unless `openlog` asked for `LOG_PERROR` or
   `LOG_CONS`, and then writes it to standard error with `%m` unexpanded.
+- **`scanf` reads no exponent, `inf`, `nan` or hexadecimal floating constant**, stores a `long
+  double` as a `double`, and reads `%F`, `%G` and `%A` as unknown conversions. A wide scan of a stream
+  (`fwscanf`) always fails, because the conversion that reads a wide character is not built.
+- **`getline` does not read what `ungetc` gave back**, and `fgets` reads past a newline that
+  `ungetc` gave back.
 - **`sys/user.h` does not compile**: it includes relibc's `arch/*/user.h`, which were not seeded.
 - **16 threads a process**, the main thread included (`std`'s limit). One more `pthread_create`
   answers `EAGAIN`.

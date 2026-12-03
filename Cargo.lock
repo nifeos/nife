@@ -406,8 +406,8 @@ dependencies = [
 
 [[package]]
 name = "designware_ethernet_quality_of_service"
-version = "0.1.0-pre.2"
-source = "git+https://github.com/partsfoundry/designware_ethernet_quality_of_service?rev=f247148a542d177365c0c31e3a2942b9499b108e#f247148a542d177365c0c31e3a2942b9499b108e"
+version = "0.1.0-pre.3"
+source = "git+https://github.com/partsfoundry/designware_ethernet_quality_of_service?rev=b310b7e83e3d791290d5c259138986c996eb0311#b310b7e83e3d791290d5c259138986c996eb0311"
 dependencies = [
  "memory_address_kinds",
 ]
@@ -495,6 +495,7 @@ dependencies = [
  "driver_process_contract",
  "extensible_host_controller_interface",
  "file_system_contract",
+ "memory_address_kinds",
  "moho_abi",
  "non_volatile_memory_express",
  "pci_configuration_space",
