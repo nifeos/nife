@@ -92,7 +92,7 @@ fn mapped(window: &StartupWindow) -> MappedWindow {
 
 /// The bring-up step words this server reports on its readiness endpoint, in the `0xDEAD_..`
 /// shape `entropy_contract::bring_up_failure` established, so a boot transcript reads the same way
-/// across services. A report of [`file_system_contract::READY`] means a command went to
+/// across services. A report of [`file_system_contract::start_conventions::READY`] means a command went to
 /// the controller and came back.
 const STEP_NO_QUEUE_PAIR: u64 = 0xDEAD_0001;
 const STEP_FIRST_READ: u64 = 0xDEAD_0002;
@@ -109,9 +109,9 @@ struct Plane {
     /// The cursors into the pair, or none after a renewal that failed.
     pair: QueuePairCursors,
     cid: CommandId,
-    /// How many device flushes have completed, answered back on every successful `block::FLUSH`.
+    /// How many device flushes have completed, answered back on every successful `block::Operation::FLUSH`.
     /// A strictly increasing count is what makes that verb's success falsifiable; see the
-    /// contract's own argument at `file_system_contract::block::FLUSH`.
+    /// contract's own argument at `file_system_contract::block::Operation::FLUSH`.
     flushes: i64,
 }
 
@@ -298,7 +298,7 @@ pub(crate) fn run(physical: u64) -> ! {
     // that asks is answered. It is also the only end-to-end check here, since `CSTS` is unmapped.
     let first = plane.transfer(0, 0, 0, false);
     let report = if first.is_ok() {
-        file_system_contract::READY
+        file_system_contract::start_conventions::READY
     } else {
         STEP_FIRST_READ
     };
@@ -345,21 +345,22 @@ fn serve(mut plane: Plane) -> ! {
             reply(reply_to, file_system_contract::error::word(22) as u64, 0); // EINVAL
             continue;
         };
-        let op = file_system_contract::operation(w0);
-        if (op == block::WRITE || op == block::FLUSH) && !can_write(req.badge) {
+        let op = block::operation(w0);
+        if (op == block::Operation::WRITE || op == block::Operation::FLUSH) && !can_write(req.badge)
+        {
             reply(reply_to, file_system_contract::error::word(30) as u64, 0); // EROFS
             continue;
         }
         let r0: i64 = match op {
-            block::READ => transfer_range(&mut plane, block, window, count, false),
-            block::WRITE => transfer_range(&mut plane, block, window, count, true),
-            block::GET_SIZE_BYTES => plane.handoff.size_bytes as i64,
+            block::Operation::READ => transfer_range(&mut plane, block, window, count, false),
+            block::Operation::WRITE => transfer_range(&mut plane, block, window, count, true),
+            block::Operation::GET_SIZE_BYTES => plane.handoff.size_bytes as i64,
             // The namespace's formatted LBA size, from IDENTIFY through the handoff.
-            block::GET_LOGICAL_BLOCK_BYTES => plane
+            block::Operation::GET_LOGICAL_BLOCK_BYTES => plane
                 .handoff
                 .logical_block_bytes()
                 .map_or(file_system_contract::error::word(22), i64::from), // EINVAL: cannot say
-            block::FLUSH => {
+            block::Operation::FLUSH => {
                 let cid = plane.next_cid();
                 match plane.transact(Command::flush(cid, NSID)) {
                     // Never EOPNOTSUPP, unlike the virtio server: NVMe 1.4 section 6.8 makes Flush

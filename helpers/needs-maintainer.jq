@@ -81,9 +81,10 @@
 #             matrix job was never created. Keyed on the head, so one comment per head.
 #   stuck-head  a merge-queue entry that reads `AWAITING_CHECKS` although every workflow run of its
 #             merge group has completed, and the last of them did so `nm_stuck_head_minutes` (10) ago.
-#             A group with no workflow run at all (`noRuns`) is the same cause with the drain's own
-#             marker comment as the clock (`no_runs_since`, helpers/merge-drain.sh); it is always plain
-#             `stuck-head`, label and comment naming the remedy, and never a re-queue. #1824 sat at the head of the queue from 16:38 to 19:42 UTC on 2026-10-07: its
+#             A group with no workflow run and no check run at all (`noRuns`) is the same cause with the
+#             drain's own marker comment as the clock (`no_runs_since`, helpers/merge-drain.sh), and
+#             only for the entry at the head of the queue (position 1; the first sighting may come
+#             further back). calef, #1833, 2026-12-02 UTC, option C. #1824 sat at the head of the queue from 16:38 to 19:42 UTC on 2026-10-07: its
 #             runs were done by 17:01, CI and verify `failure` with every listed job green, so a
 #             required check never posted and GitHub neither merged nor ejected it, and everything
 #             behind it waited until the maintainer dequeued it by hand. The shell splices each
@@ -92,7 +93,7 @@
 #             that the drain recovers a stuck head itself, a narrow exception to #1564: the FIRST
 #             stall of a pull request is `stuck-head-requeue`, which carries no label and makes the
 #             shell dequeue the entry and enqueue it again at the back. A SECOND stall (the drain's
-#             own earlier `needs-maintainer:stuck-head` comment is on the pull request) is plain
+#             own earlier `needs-maintainer:stuck-head-requeue` comment is on the pull request) is plain
 #             `stuck-head`: label and comment, no re-queue. Keyed on the group's head commit, so
 #             every stall gets its own comment. Do not extend this to another cause.
 #   hold-no-ask, ask-no-hold, surface-no-hold   the architect queue's invariant broken
@@ -372,10 +373,11 @@ def nm_stuck_head($now; $prs):
   . as $e
   | select(.pullRequest.state == "OPEN" and .state == "AWAITING_CHECKS" and .stuckHead != null
            and (.stuckHead.completedAt | nm_ts) <= $now - nm_stuck_head_minutes * 60)
+  | select((.stuckHead.noRuns // false | not) or .position == 1)
   | ([ $prs[] | select(.number == $e.pullRequest.number) | .comments.nodes[]?
        | select(.body | contains("needs-maintainer:stuck-head-requeue")) ] | length) as $prior
   | { number: .pullRequest.number, labeled: false,
-      causes: [ { cause: (if $prior == 0 and ((.stuckHead.noRuns // false) | not) then "stuck-head-requeue" else "stuck-head" end),
+      causes: [ { cause: (if $prior == 0 then "stuck-head-requeue" else "stuck-head" end),
                   key: .headCommit.oid, head: .pullRequest.headRefOid,
                   group: .headCommit.oid, position: .position, enqueued: .enqueuedAt,
                   completed: .stuckHead.completedAt, runs: .stuckHead.runs, noRuns: (.stuckHead.noRuns // false), id: .pullRequest.id } ] };

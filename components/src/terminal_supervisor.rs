@@ -64,14 +64,14 @@ fn start(mode: u64, lengths: u64, swap: u64) -> ! {
 
 /// **The stand-in: one `CALL` the supervisor cannot make itself**, because it has to be able to
 /// stop waiting for the answer. Its whole authority is `WRITE` on the endpoint it quiesces, badged
-/// `proto::SUPERVISOR_BADGE`, and on the supervisor's notification. A hung incumbent leaves it
+/// `proto::Badge::SUPERVISOR`, and on the supervisor's notification. A hung incumbent leaves it
 /// blocked here until the supervisor destroys its region, which finishes it in place and unlinks
 /// its request from the endpoint's queue (milestone 133 (ending a permanently blocked thread, and
 /// deciding who may)).
 fn stand_in() -> ! {
     let (q, _) = user_mode_runtime::call(
         STAND_IN_TERMINAL,
-        proto::req(proto::OPERATION_QUIESCE, 0),
+        proto::request(proto::Operation::QUIESCE, 0).expect("a count the operation takes"),
         0,
     );
     let answer = if q == proto::QUIESCED {
@@ -238,7 +238,7 @@ struct Child<'a> {
     /// `display_terminal`: the handoff run retyped from the reserve, `0` outside a swap.
     run: u64,
     /// `display_terminal`: the instance in each place maps [`Self::run`], so it is told
-    /// `CTL_HANDOFF` without a capability.
+    /// `Control::HANDOFF` without a capability.
     maps_run: [bool; 2],
     /// Which place, and which control endpoint, belong to the live instance.
     current: usize,
@@ -388,13 +388,21 @@ impl<'a> Child<'a> {
 
     /// Start what [`Child::lay_out`] laid out in place `p`, absorbing the incumbent's state or not.
     fn start(&mut self, p: usize, laid: &Laid, absorb: bool) {
-        let absorb = if absorb { proto::START_ABSORB } else { 0 };
+        let absorb = if absorb {
+            u64::from(proto::StartFlags::ABSORB)
+        } else {
+            0
+        };
         let (a0, a1, a2) = match self.kind {
             Kind::LineEditor {
                 mode,
                 control_in_child,
                 ..
-            } => (mode, control_in_child, proto::START_HANDOFF | absorb),
+            } => (
+                mode,
+                control_in_child,
+                u64::from(proto::StartFlags::HANDOFF) | absorb,
+            ),
             Kind::DisplayTerminal => (
                 video_terminal::status::MODE_DISPLAY,
                 display::CONTROL,
@@ -447,17 +455,17 @@ impl<'a> Child<'a> {
         self.maps_run[p] = false;
     }
 
-    /// `display_terminal`: tell the instance in place `p` `CTL_HANDOFF`, with the run unless it
+    /// `display_terminal`: tell the instance in place `p` `Control::HANDOFF`, with the run unless it
     /// already maps it. `true` once it is mapped there.
     fn hand_run(&mut self, p: usize) -> bool {
         let sent = if self.maps_run[p] {
-            send(self.controls[p], proto::CTL_HANDOFF, 0, 0)
+            send(self.controls[p], u64::from(proto::Control::HANDOFF), 0, 0)
         } else {
             send_capability(
                 self.controls[p],
                 self.run,
                 moho_abi::rights::READ | moho_abi::rights::WRITE,
-                proto::CTL_HANDOFF,
+                u64::from(proto::Control::HANDOFF),
             )
         };
         self.maps_run[p] = sent >= 0;
@@ -467,11 +475,11 @@ impl<'a> Child<'a> {
     /// **Move the live instance to the other place**: steps 1 to 4, or 2' for a hung incumbent.
     /// ```text
     ///   1 BUILT      lay the replacement out, wired like the incumbent, not started.
-    ///   2 QUIESCED   OPERATION_QUIESCE within QUIESCE_BOUND_MILLISECONDS: the FIFO drains everything ahead,
-    ///                a parked reader is answered FLAG_RETRY, the blob is written.
-    ///   3 ABSORBING  start the replacement with START_ABSORB; it reads the blob before it serves.
-    ///   4 COMMIT     NOTE_ABSORBED: tell the incumbent CTL_QUIT and collect it.
-    ///     or UNDO    NOTE_NOT_ABSORBED: collect the refuser and tell the incumbent CTL_RESUME.
+    ///   2 QUIESCED   Operation::QUIESCE within QUIESCE_BOUND_MILLISECONDS: the FIFO drains everything ahead,
+    ///                a parked reader is answered ReplyFlags::RETRY, the blob is written.
+    ///   3 ABSORBING  start the replacement with StartFlags::ABSORB; it reads the blob before it serves.
+    ///   4 COMMIT     Note::ABSORBED: tell the incumbent Control::QUIT and collect it.
+    ///     or UNDO    Note::NOT_ABSORBED: collect the refuser and tell the incumbent Control::RESUME.
     ///   2' HUNG      no answer: start it empty, destroy the incumbent's region; REPLACED_HUNG.
     /// ```
     fn hop(&mut self, sup: &Supervisor) -> Option<Hop> {
@@ -502,14 +510,15 @@ impl<'a> Child<'a> {
         if display {
             // The incumbent writes its blob into the run now, since the run did not exist when it
             // was built.
-            let written = self.hand_run(cur) && receive(self.notify).0 == proto::NOTE_WRITTEN;
+            let written = self.hand_run(cur)
+                && proto::Note::from(receive(self.notify).0) == proto::Note::WRITTEN;
             if !written {
                 // The replacement was laid out and never started: its region destroys whole.
                 delete_capability(laid.child.tcb);
                 delete_capability(laid.aspace);
                 give_back(laid.region);
                 give_back(laid.budget);
-                send(self.controls[cur], proto::CTL_RESUME, 0, 0);
+                send(self.controls[cur], u64::from(proto::Control::RESUME), 0, 0);
                 return Some(Hop::RolledBack(0));
             }
         }
@@ -518,12 +527,12 @@ impl<'a> Child<'a> {
             fail()
         }
         let (note, why, _) = receive(self.notify);
-        if note != proto::NOTE_ABSORBED {
+        if proto::Note::from(note) != proto::Note::ABSORBED {
             self.collect(next);
-            send(self.controls[cur], proto::CTL_RESUME, 0, 0);
+            send(self.controls[cur], u64::from(proto::Control::RESUME), 0, 0);
             return Some(Hop::RolledBack(why));
         }
-        send(self.controls[cur], proto::CTL_QUIT, 0, 0);
+        send(self.controls[cur], u64::from(proto::Control::QUIT), 0, 0);
         self.collect(cur);
         self.current = next;
         self.wait_up();
@@ -596,7 +605,7 @@ impl<'a> Child<'a> {
         let cur = self.current;
         match sup.quiesce(self.served, self.faultep) {
             Quiesce::Answered => {
-                send(self.controls[cur], proto::CTL_QUIT, 0, 0);
+                send(self.controls[cur], u64::from(proto::Control::QUIT), 0, 0);
                 self.collect(cur);
             }
             Quiesce::Unanswered { .. } => self.destroy(cur),
@@ -635,7 +644,7 @@ impl Supervisor<'_> {
         user_mode_runtime::exit()
     }
 
-    /// **`OPERATION_QUIESCE` on `served`, with a deadline a `CALL` cannot have.** Builds a
+    /// **`Operation::QUIESCE` on `served`, with a deadline a `CALL` cannot have.** Builds a
     /// stand-in, starts it to make the call, arms the timer, and waits on the notification both of
     /// them signal. The stand-in is built before the clock starts, so the bound measures the
     /// incumbent and not a build. The bound, `QUIESCE_BOUND_MILLISECONDS` (250 ms), is wall time, about
@@ -646,10 +655,10 @@ impl Supervisor<'_> {
         let Ok(region) = process_builder::memory_region_split(d.bay, s::STAND_IN_PAGES) else {
             fail()
         };
-        // The stand-in calls through a copy badged `SUPERVISOR_BADGE`, the only one the terminal
+        // The stand-in calls through a copy badged `Badge::SUPERVISOR`, the only one the terminal
         // takes a quiesce on. Minted per quiesce and dropped once the stand-in holds its own, so
         // no slot is spent at rest.
-        let badged = match user_mode_runtime::badge(served, proto::SUPERVISOR_BADGE) {
+        let badged = match user_mode_runtime::badge(served, u64::from(proto::Badge::SUPERVISOR)) {
             slot if slot >= 0 => slot as u64,
             _ => fail(),
         };

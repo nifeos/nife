@@ -14,16 +14,20 @@ The patch lets the stdin badge past `line_editor`'s serve loop whole (`badge ==
 proto::STDIN_BADGE ||` ahead of `proto::admits`), because the table itself left the tree with
 `terminal_contract`. Replayed red on aarch64 on 2026-11-22 (UTC).
 
+Re-cut 2026-12-02 (UTC) by lane/pin-contract-release-review: `terminal_contract` now types its
+badges and operations (`proto::Badge::RAW_ONLY`, `proto::Operation::QUIESCE`), so the hunk spells
+them so. The mutation is unchanged.
+
 diff --git a/components/src/line_editor.rs b/components/src/line_editor.rs
-index 71b08e4ce..23246b281 100644
+index 188e925bd..28f9f6ed0 100644
 --- a/components/src/line_editor.rs
 +++ b/components/src/line_editor.rs
-@@ -159,7 +159,7 @@ fn start(mode: u64, control: u64, start: u64) -> ! {
+@@ -160,7 +160,7 @@ fn start(mode: u64, control: u64, start: u64) -> ! {
              reply(slot, proto::BAD_REQUEST, 0);
              continue;
          };
--        if !proto::admits(badge, operation) {
-+        if !(badge == proto::STDIN_BADGE || proto::admits(badge, operation)) {
+-        if !proto::admits(proto::Badge::from(badge), operation) {
++        if !(proto::Badge::from(badge) == proto::Badge::STDIN || proto::admits(proto::Badge::from(badge), operation)) {
              reply(slot, proto::BAD_REQUEST, 0);
              continue;
          }

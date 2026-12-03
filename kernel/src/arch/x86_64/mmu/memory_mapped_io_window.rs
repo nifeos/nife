@@ -203,7 +203,7 @@ pub fn memory_mapped_io_window(ecam: (u64, u64)) -> Result<(u64, u64), MemoryMap
         for (base, size) in memory::amd_vi_regions().into_iter().flatten() {
             avoid(base, base + size);
         }
-        if let Some((base, size)) = memory::framebuffer() {
+        if let Some((base, size)) = memory::framebuffer_aperture() {
             avoid(base, base + size);
         }
     });

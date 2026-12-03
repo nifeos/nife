@@ -4,8 +4,8 @@
 //! The capability slots every builder hands `display_terminal` (the kernel's test wiring,
 //! `system_initializer`'s session, and `terminal_supervisor`), so the four agree through one list
 //! (AGENTS.md rule 7), and the page budgets a supervisor sets aside for it. Under a supervisor the
-//! handoff run arrives with `CTL_HANDOFF` on [`CONTROL`] and is mapped at [`HANDOFF_ADDRESS`]. A
-//! quiesce is refused unless it comes through a copy badged `terminal_contract::SUPERVISOR_BADGE`.
+//! handoff run arrives with `Control::HANDOFF` on [`CONTROL`] and is mapped at [`HANDOFF_ADDRESS`]. A
+//! quiesce is refused unless it comes through a copy badged `terminal_contract::Badge::SUPERVISOR`.
 //! The swap and the measured budgets are in notes/video-terminal/handoff-and-component.md.
 //!
 //! Name: provisional (the lane for milestone 23, 2026-10-19 UTC), for this module and every item
@@ -32,15 +32,15 @@ pub const BUDGET: u64 = 3;
 ///
 /// Name: provisional, minted 2026-10-19 (UTC) by the lane for milestone 23.
 pub const SURFACE: u64 = 4;
-/// The page an application writes the bytes of an `OPERATION_WRITE` into.
+/// The page an application writes the bytes of an `Operation::WRITE` into.
 ///
 /// Name: provisional, minted 2026-10-19 (UTC) by the lane for milestone 23.
 pub const OUT: u64 = 5;
-/// Under a supervisor: the endpoint it is told `CTL_HANDOFF`, `CTL_RESUME` and `CTL_QUIT` on.
+/// Under a supervisor: the endpoint it is told `Control::HANDOFF`, `Control::RESUME` and `Control::QUIT` on.
 ///
 /// Name: provisional, minted 2026-10-19 (UTC) by the lane for milestone 23.
 pub const CONTROL: u64 = 6;
-/// Under a supervisor: where it says `NOTE_WRITTEN`, `NOTE_ABSORBED` and their refusals.
+/// Under a supervisor: where it says `Note::WRITTEN`, `NOTE_ABSORBED` and their refusals.
 ///
 /// Name: provisional, minted 2026-10-19 (UTC) by the lane for milestone 23.
 pub const SUPERVISOR: u64 = 7;

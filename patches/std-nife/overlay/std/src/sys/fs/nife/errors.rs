@@ -16,6 +16,17 @@ pub(super) fn request(w0: u64, w1: u64) -> io::Result<u64> {
     reply(r0)
 }
 
+/// A request's first word. The contract refuses a handle or a length past its field; the server
+/// issues every handle, and every length here is at most a page, so a refusal is this PAL's bug.
+pub(super) fn packed(operation: proto::Operation, handle: u64, length_bytes: u64) -> u64 {
+    proto::request(operation, handle, length_bytes).expect("a handle and length the wire carries")
+}
+
+/// A rename's second word, its destination, refused for what [`packed`] refuses.
+pub(super) fn packed_destination(handle: u64, length_bytes: u64) -> u64 {
+    proto::rename_destination(handle, length_bytes).expect("a handle and length the wire carries")
+}
+
 /// A reply word as a result: [`request`]'s mapping, split out so a reply can be kept and turned into
 /// an `io::Error` later. [`FileAttr`] needs that, because `Metadata` is a value std hands back
 /// whole and `modified()` is where a refused `GET_MODIFICATION_TIME_UNIX_SECONDS` has to surface, not `metadata()`.

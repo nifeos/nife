@@ -189,7 +189,7 @@ fn bring_up(image: &'static [u8]) -> Result<Wiring, Verdict> {
     #[cfg(target_arch = "x86_64")]
     crate::arch::iommu::print_context(disk.rid);
     if let Some(report) = disk.wait_for_ready()
-        && report[0] != file_system_contract::READY
+        && report[0] != file_system_contract::start_conventions::READY
     {
         println!(
             "disk-throughput: the server did not come up: step word {:#x}, first-read status {:#x}",
@@ -235,7 +235,7 @@ fn ipc_floor(disk: &Wiring) -> Result<(), Verdict> {
     // The IPC floor: the same path with no device on it.
     let start = arch::timer::now();
     for _ in 0..FLOOR_CALLS {
-        if disk.blk(block::GET_SIZE_BYTES, 0) as u64 != disk.size_bytes {
+        if disk.blk(block::Operation::GET_SIZE_BYTES, 0) as u64 != disk.size_bytes {
             return Err(Verdict::Failed(
                 "GET_SIZE_BYTES answered the wrong size during the ipc floor",
             ));
@@ -259,7 +259,7 @@ fn timed_writes(disk: &Wiring, count: u64) -> Result<u64, Verdict> {
     let start = arch::timer::now();
     for b in WINDOW_START..WINDOW_START + count {
         stamp(disk, b);
-        if disk.blk(block::WRITE, b) != 0 {
+        if disk.blk(block::Operation::WRITE, b) != 0 {
             return Err(Verdict::Failed(
                 "the server refused a write inside the namespace",
             ));
@@ -273,7 +273,7 @@ fn timed_writes(disk: &Wiring, count: u64) -> Result<u64, Verdict> {
 /// Time one FLUSH.
 fn timed_flush(disk: &Wiring) -> Result<(), Verdict> {
     let start = arch::timer::now();
-    let flushed = disk.blk(block::FLUSH, 0);
+    let flushed = disk.blk(block::Operation::FLUSH, 0);
     let flush = arch::timer::now().wrapping_sub(start);
     if flushed < 1 {
         return Err(Verdict::Failed("the server refused a flush"));
@@ -292,7 +292,7 @@ fn timed_reads(disk: &Wiring, count: u64) -> Result<u64, Verdict> {
     let start = arch::timer::now();
     for b in WINDOW_START..WINDOW_START + count {
         clobber(disk);
-        if disk.blk(block::READ, b) != 0 {
+        if disk.blk(block::Operation::READ, b) != 0 {
             return Err(Verdict::Failed(
                 "the server refused a read inside the namespace",
             ));

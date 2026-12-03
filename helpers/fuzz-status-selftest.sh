@@ -25,7 +25,10 @@ set -eu
 here="$(cd "$(dirname "$0")" && pwd)"
 tool="$here/../script/fuzz-status"
 work="$(mktemp -d "${TMPDIR:-/tmp}/fuzz-status-selftest.XXXXXX")"
-trap 'rm -rf "$work"' EXIT INT TERM
+trap 'rm -rf "$work"' EXIT
+trap 'exit 129' HUP
+trap 'exit 130' INT
+trap 'exit 143' TERM
 fail() { echo "fuzz-status-selftest: $1" >&2; exit 1; }
 
 NOW=1793000000

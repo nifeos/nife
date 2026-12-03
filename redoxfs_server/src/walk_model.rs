@@ -220,8 +220,8 @@ fn walk_from<D: Disk>(
         if n == 0 {
             break;
         }
-        for (name, is_dir) in file_system_contract::directory_entry::iter(&page[..n]) {
-            entries.push((name.to_vec(), is_dir));
+        for entry in file_system_contract::directory_entry::iter(&page[..n]) {
+            entries.push((entry.name.to_vec(), entry.is_directory));
         }
     }
     if at != root {

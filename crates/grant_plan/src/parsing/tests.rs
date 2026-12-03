@@ -497,7 +497,8 @@ fn time_runs_the_command_you_would_have_typed() {
 fn assert_words(line: &[u8], want: &[&[u8]]) {
     let mut page = [0u8; program_argument_contract::PAGE_BYTES];
     assert_eq!(write_argument_page(line, &mut page), Ok(want.len() as u32));
-    let got = program_argument_contract::ArgumentPage::parse(&page);
+    let got = program_argument_contract::ArgumentPage::parse(&page)
+        .expect("a page `write_argument_page` wrote reads back");
     assert_eq!(got.len(), want.len());
     assert!(got.iter().eq(want.iter().copied()));
 }
@@ -543,7 +544,8 @@ fn argv_refuses_a_line_past_one_page_and_leaves_no_argv() {
         write_argument_page(&line, &mut page),
         Err(Error::ArgumentsTooLong)
     );
-    assert!(program_argument_contract::ArgumentPage::parse(&page).is_empty());
+    // The builder writes no header for a line it refused, so the page reads as no page.
+    assert!(program_argument_contract::ArgumentPage::parse(&page).is_err());
 }
 
 // ---- survivor triage of the 2026-10-03 census ---------------------------------------------

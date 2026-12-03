@@ -387,7 +387,7 @@ else
                 echo >&4
             done 5<"$dir/lane.$lane_name"
         ) &
-        done
+    done
     (
         while read -r id <&5; do
             waits=$(awk -F"$tab" -v id="$id" '$1 == id { print $3 }' "$dir/plan")

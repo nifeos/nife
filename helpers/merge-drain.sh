@@ -24,11 +24,12 @@
 #     runs have all finished, and flags `missing-check` when that did not help (`missing_check_scan`).
 #   - Recovers a queue entry whose merge group's runs all finished but which still reads
 #     AWAITING_CHECKS (the `stuck-head` cause): the first time, `requeue_stuck_head` dequeues it
-#     and enqueues it again at the back; the second time it only labels. The one exception to
-#     "it never acts on the queue" below (calef, #1833).
+#     and enqueues it again at the back; the second time it only labels. A group with no run and no
+#     check run is treated the same, at the head of the queue only (`entry_still_empty_head` reads it
+#     again first). The one exception to "it never acts on the queue" below (calef, #1833).
 #   - Cancels the unfinished runs of a merge group the queue dropped (`cancel_dead_group_runs`,
 #     helpers/dead-groups.sh; log line "CANCELLED run"), only when no entry has the group's head and
-#     its ref is gone.
+#     its ref is gone and its commit is not in `main`.
 #   - Runs helpers/lane-claim-check.sh, which reports a pushed lane branch with no pull request.
 #
 # # What it stopped doing, and why (milestone 727 (a queue eviction goes to a maintainer session), provisional; calef's rulings on #1564)
@@ -357,7 +358,7 @@ no_runs_since() {
 	nr_seen=$(gh api "repos/$REPO/issues/$nr_num/comments" --paginate --jq '.[] | select(.user.type == "Bot") | .body' 2>/dev/null |
 		sed -n "s/.*needs-maintainer:no-runs-seen $nr_group \([1-9][0-9]\{9\}\) .*/\1/p" | head -1)
 	if [ -z "$nr_seen" ]; then
-		w gh pr comment "$nr_num" --repo "$REPO" --body "$ME: this pull request's merge group (\`$nr_group\`) has no workflow run and no check run yet. If it still has none 10 minutes from now, the drain labels the pull request \`needs-maintainer\` and names the remedy: dequeue the entry and enqueue it again.
+		w gh pr comment "$nr_num" --repo "$REPO" --body "$ME: this pull request's merge group (\`$nr_group\`) has no workflow run and no check run yet. If it still has none 10 minutes from now, and the entry is at the head of the queue, the drain dequeues it and enqueues it again (calef, #1833); further back it only waits.
 
 <!-- needs-maintainer:no-runs-seen $nr_group $(date +%s) -->" >&2
 		return 1
@@ -489,14 +490,27 @@ group_runs() {
 # and re-enqueue it by hand. calef ruled that the drain does that itself, for that case only, and
 # only the first time: a second stall of the same pull request gets `needs-maintainer` and no
 # re-queue (the decision in helpers/needs-maintainer.jq reads its own earlier marker comment).
-# A merge group with no run at all (`noRuns`) is outside that ruling: the drain reports it and names
-# the remedy, and acts on nothing (`no_runs_since`, `stuck_heads_scan`).
+# calef widened it on #1833 (2026-12-02 UTC, option C) to a merge group with no workflow run and no
+# check run (`noRuns`), only when that entry is at the head of the queue and the drain saw the same
+# empty group twice, 10 minutes apart (`no_runs_since`); `entry_still_empty_head` reads the queue
+# and the group again just before the dequeue. Same function, same single caller, same cause name.
 # THIS IS A FOOT GUN TO EXTEND. Do not add a second caller or a second cause that re-queues; the
 # selftest (section 5) cuts this function out before it forbids every other arm and enqueue, and
 # requires exactly one caller. The App's token can do it: `dequeue_held` already dequeues under
 # the same `pull-requests: write`, and `enqueuePullRequest` reached GitHub's eligibility logic
 # under it on 2026-09-24 (see .github/workflows/merge-drain.yml).
 # $1 = pull request number, $2 = its GraphQL node id. Returns nonzero if nothing was re-queued.
+# Just before re-queueing an empty group: is the entry still at the head, still AWAITING_CHECKS,
+# with the same group, which still has no workflow run and no check run? Any doubt answers no.
+#   $1 the pull request number   $2 the group head commit
+entry_still_empty_head() {
+	eh_queue=$(gh api graphql -F owner="${REPO%%/*}" -F name="${REPO#*/}" -f query='query($owner:String!,$name:String!){repository(owner:$owner,name:$name){mergeQueue(branch:"main"){entries(first:100){nodes{position state headCommit{oid} pullRequest{number}}}}}}' 2>/dev/null) || return 1
+	[ "$(printf '%s' "$eh_queue" | jq -r --argjson n "$1" --arg g "$2" '[.data.repository.mergeQueue.entries.nodes[]?
+		| select(.position == 1 and .state == "AWAITING_CHECKS" and .headCommit.oid == $g and .pullRequest.number == $n)] | length' 2>/dev/null)" = 1 ] || return 1
+	[ "$(gh api "repos/$REPO/actions/runs?head_sha=$2&event=merge_group&per_page=1" --jq .total_count 2>/dev/null)" = 0 ] || return 1
+	[ "$(gh api "repos/$REPO/commits/$2/check-runs?per_page=1" --jq .total_count 2>/dev/null)" = 0 ]
+}
+
 requeue_stuck_head() {
 	w gh api graphql -f query="mutation{dequeuePullRequest(input:{id:\"$2\"}){clientMutationId}}" || return 1
 	w gh api graphql -f query="mutation{enqueuePullRequest(input:{pullRequestId:\"$2\"}){clientMutationId}}" && return 0
@@ -767,7 +781,9 @@ The drain already reran the workflow that owns them once, or none owns them, so 
 		enqueued=$(printf '%s' "$c" | jq -r '.enqueued')
 		completed=$(printf '%s' "$c" | jq -r '.completed')
 		runlist=$(printf '%s' "$c" | jq -r '.runs | map("- \(.name) (run \(.id)): \(.conclusion), attempt \(.attempt), \(.url)") | join("\n")')
-		what="STUCK AT POSITION $position OF THE MERGE QUEUE, AND RE-QUEUED. The entry was enqueued at $enqueued and still read \`AWAITING_CHECKS\`, yet every workflow run of its merge group (\`$group\`, head \`$head\`) had finished by $completed, more than 10 minutes before. GitHub merges or ejects a finished group within a minute, so a required check never posted and nothing would move it, with everything behind it waiting (#1824, 2026-10-07). The group's runs:
+		quiet="every workflow run of its merge group (\`$group\`, head \`$head\`) had finished by $completed, more than 10 minutes before."
+		[ "$(printf '%s' "$c" | jq -r '.noRuns')" = true ] && quiet="its merge group (\`$group\`, head \`$head\`) had no workflow run and no check run, and the drain first saw it empty at $completed, more than 10 minutes before." && runlist="(none: the merge group had no workflow run and no check run at all, and the entry was at the head of the queue, so its checks were never started; the drain first saw it empty at $completed.)"
+		what="STUCK AT POSITION $position OF THE MERGE QUEUE, AND RE-QUEUED. The entry was enqueued at $enqueued and still read \`AWAITING_CHECKS\`, yet $quiet GitHub merges or ejects a finished group within a minute, so a required check never posted and nothing would move it, with everything behind it waiting (#1824, 2026-10-07). The group's runs:
 
 $runlist
 
@@ -782,7 +798,7 @@ ${REQUEUE_RESULT:-The drain dequeued it and enqueued it again at the back, which
 		id=$(printf '%s' "$c" | jq -r '.id')
 		runlist=$(printf '%s' "$c" | jq -r '.runs | map("- \(.name) (run \(.id)): \(.conclusion), attempt \(.attempt), \(.url)") | join("\n")')
 		if [ "$(printf '%s' "$c" | jq -r '.noRuns')" = true ]; then
-			what="STUCK AT POSITION $position OF THE MERGE QUEUE: NO CHECKS WERE EVER STARTED. The entry was enqueued at $enqueued and still reads \`AWAITING_CHECKS\`, yet its merge group (\`$group\`, head \`$head\`) has no workflow run and no check run, and the drain first saw it empty at $completed, more than 10 minutes ago. Nothing is failing or pending, so nothing will move it, and every group behind it can build and pass but cannot merge past it (nife's queue stood still from 16:20 to 22:00 UTC on 2026-12-02 this way). The drain does not act on the queue for this; the maintainer session owns the next step. To free the place, dequeue the entry and enqueue it again, which builds a fresh group (only if no other entry is building behind it that you would rebuild for nothing: see the maintainer skill, Dequeueing):
+			what="STUCK AT POSITION $position OF THE MERGE QUEUE: NO CHECKS WERE EVER STARTED. The entry was enqueued at $enqueued and still reads \`AWAITING_CHECKS\`, yet its merge group (\`$group\`, head \`$head\`) has no workflow run and no check run, and the drain first saw it empty at $completed, more than 10 minutes ago. Nothing is failing or pending, so nothing will move it, and every group behind it can build and pass but cannot merge past it (nife's queue stood still from 16:20 to 22:00 UTC on 2026-12-02 this way). If the drain already re-queued this pull request once for the same fault, it does not do it twice, so a repeat is not a flake: suspect the pull request or the queue. The maintainer session owns the next step: dequeue the entry and enqueue it again, only if no other entry is building behind it that you would rebuild for nothing (maintainer skill, Dequeueing):
 
     gh api graphql -f query='mutation{dequeuePullRequest(input:{id:\"$id\"}){clientMutationId}}'
 
@@ -956,6 +972,13 @@ needs_maintainer() {
 			requeue)
 				# calef's #1833 exception: see requeue_stuck_head. The comment follows below.
 				qid=$(printf '%s' "$rec" | jq -r '.causes[] | select(.cause == "stuck-head-requeue") | .id')
+				if [ "$(printf '%s' "$rec" | jq -r '.causes[] | select(.cause == "stuck-head-requeue") | .noRuns')" = true ]; then
+					# An empty group is re-queued only if the queue still says so just now.
+					if ! entry_still_empty_head "$num" "$(printf '%s' "$rec" | jq -r '.causes[] | select(.cause == "stuck-head-requeue") | .group')"; then
+						echo "$ME: #$num no longer an empty group at the head of the queue; not re-queued"
+						continue
+					fi
+				fi
 				if requeue_stuck_head "$num" "$qid"; then
 					REQUEUE_RESULT=""
 					echo "$ME: REQUEUED #$num (its merge group had finished, and the queue never acted)"

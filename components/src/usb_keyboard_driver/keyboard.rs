@@ -140,7 +140,7 @@ impl Host {
     }
 }
 
-/// **Bytes for the line discipline, eight to a `CALL`**: `OPERATION_BYTES` packs up to eight in
+/// **Bytes for the line discipline, eight to a `CALL`**: `Operation::BYTES` packs up to eight in
 /// one word, the framing `input` and `keyboard_driver` already use on the same endpoint.
 pub(super) struct Typed {
     pub(super) out: u64,
@@ -175,7 +175,7 @@ impl Typed {
         }
         call(
             self.out,
-            proto::req(proto::OPERATION_BYTES, self.n as u64),
+            proto::request(proto::Operation::BYTES, self.n).expect("a count the operation takes"),
             word,
         );
         self.n = 0;

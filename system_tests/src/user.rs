@@ -865,7 +865,7 @@ mod riscv64_virtual_io_tests;
 /// One module for both ISAs (DECISIONS §19). It wires the **real shell binary**, reading a script
 /// instead of a keyboard, with the interactive endowment (a terminal, a spawn channel, a result
 /// channel and a budget), and the kernel plays the other ends. The test serves
-/// `terminal_contract::OPERATION_WRITE` and collects every byte the shell prints, so assertions
+/// `terminal_contract::Operation::WRITE` and collects every byte the shell prints, so assertions
 /// are against what a person would see. A second thread serves `program_table::spawn_protocol` as the
 /// progenitor does, building each stage with the delegated sink and source: the same protocol, not
 /// the same code (notes/pipes.md's BUGS).
@@ -935,7 +935,7 @@ mod sink_tests;
 #[cfg(all(test, initial_ramdisk))]
 mod system_log_tests;
 
-/// **`OPERATION_RAWMODE` and `OPERATION_READRAW`, proved against a real `line_editor`** (milestone 169 (`kilo`, the smallest real text editor, as the forcing function for raw terminal input)): echo
+/// **`Operation::RAW_MODE` and `Operation::READ_RAW`, proved against a real `line_editor`** (milestone 169 (`kilo`, the smallest real text editor, as the forcing function for raw terminal input)): echo
 /// suppression, literal (uninterpreted) delivery of what the line discipline would otherwise
 /// consume as an editing command, the two input models refusing each other, and a read parked
 /// before data arrives still being answered once it does. See the module's own doc for why the
@@ -948,7 +948,7 @@ mod raw_mode_tests;
 /// scanout check has seen its pictures before this one draws.
 #[cfg(all(test, initial_ramdisk))]
 mod terminal_display_swap_tests;
-/// `OPERATION_QUIESCE` and `FLAG_RETRY` (milestone 23 (a capability-routed component OS with live
+/// `OPERATION_QUIESCE` and `ReplyFlags::RETRY` (milestone 23 (a capability-routed component OS with live
 /// replacement)): a terminal quiesced for replacement hands its parked reader back rather than
 /// stranding it, and resumes a half-typed line without repainting it.
 #[cfg(all(test, initial_ramdisk))]

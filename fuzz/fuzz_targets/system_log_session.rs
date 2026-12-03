@@ -25,7 +25,7 @@
 
 use std::collections::{HashMap, HashSet};
 
-use byte_sink_contract::{end_of_stream, pack, with_severity};
+use byte_sink_contract::{Severity, end_of_stream, pack, with_severity};
 use libfuzzer_sys::arbitrary::{Result as ArbResult, Unstructured};
 use libfuzzer_sys::fuzz_target;
 use system_log::{Handled, Log};
@@ -143,6 +143,18 @@ fn session(u: &mut Unstructured) -> ArbResult<()> {
     Ok(())
 }
 
+/// Every severity a writer can set, so a chunk picks among all eight.
+const LEVELS: [Severity; 8] = [
+    Severity::Emergency,
+    Severity::Alert,
+    Severity::Critical,
+    Severity::Error,
+    Severity::Warning,
+    Severity::Notice,
+    Severity::Informational,
+    Severity::Debug,
+];
+
 /// A writer's chunk of up to sixteen bytes built from [`FRAGMENTS`], sometimes with a severity and
 /// rarely with a wholly arbitrary first word.
 fn write_chunk(u: &mut Unstructured, log: &mut Log, badge: u64, now: u64) -> ArbResult<()> {
@@ -153,7 +165,7 @@ fn write_chunk(u: &mut Unstructured, log: &mut Log, badge: u64, now: u64) -> Arb
     chunk.truncate(16);
     let (mut words, _) = pack(&chunk);
     if u.ratio(1, 4)? {
-        words.word_zero = with_severity(words.word_zero, u.int_in_range(0..=7)?);
+        words.word_zero = with_severity(words.word_zero, *u.choose(&LEVELS)?);
     }
     if u.ratio(1, 32)? {
         words.word_zero = u.arbitrary()?;

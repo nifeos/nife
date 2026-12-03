@@ -16,7 +16,8 @@
 // public in rustc's eyes whatever module holds it, so the types it names count as reachable, and
 // std refuses a reachable item with no stability attribute. Nothing outside std can name it either
 // way. The feature name `nife_platform` is provisional (minted 2026-12-02 UTC by lane
-// 1158-block-roster-from-moho-abi).
+// 1158-block-roster-from-moho-abi). The contracts below that implement such traits carry the same
+// attribute for the same reason.
 #[unstable(feature = "nife_platform", issue = "none")]
 pub(crate) mod moho_abi;
 // The net_stack socket-contract wire format (opcodes, frame offsets), generated verbatim from
@@ -28,23 +29,27 @@ pub(crate) mod netproto;
 // step. The fs PAL (`sys/fs`) is a client of it. `blk` in there belongs to the other party,
 // hence the allow.
 #[allow(dead_code)]
+#[unstable(feature = "nife_platform", issue = "none")]
 pub(crate) mod fsproto;
 // The entropy contract (DECISIONS §44): the request packing and the reply's byte count, generated
 // verbatim from `src/lib.rs` of the `entropy_contract` package by the same xtask step. The random PAL
 // (`sys/random`) is a client of it; `READY` belongs to the service and its spawner, hence the allow.
 #[allow(dead_code)]
+#[unstable(feature = "nife_platform", issue = "none")]
 pub(crate) mod entropyproto;
 // The byte-sink contract (milestone 50, notes/sink-protocol.md): the one framing every "write
 // these bytes there" destination speaks, generated verbatim from `src/lib.rs` of the pinned `partsfoundry/byte_sink_contract` by
-// the same xtask step. `sys/stdio` is a *writer* of it, so the receiving half (`unpack`, `Message`)
+// the same xtask step. `sys/stdio` is a *writer* of it, so the receiving half (`Message::decode`)
 // belongs to the sinks; hence the allow.
 #[allow(dead_code)]
+#[unstable(feature = "nife_platform", issue = "none")]
 pub(crate) mod sinkproto;
 // The argument page (milestone 205 (how a foreign program is told what to do), DECISIONS §170):
 // the byte argv's layout, generated verbatim from `src/lib.rs` of the pinned `partsfoundry/program_argument_contract` by the same
 // xtask step. `sys/args` is a *reader*; `PageBuilder` belongs to whoever assembles a page (the
 // shell), hence the allow.
 #[allow(dead_code)]
+#[unstable(feature = "nife_platform", issue = "none")]
 pub(crate) mod argproto;
 // The name resolver's client wire (milestone 384 (in a capability system the resolver is a grant)),
 // generated verbatim from `crates/domain_name_resolution_contract/src/wire.rs` by the same xtask step.

@@ -364,7 +364,7 @@ fn the_display_terminal_is_replaced_live_and_its_screen_and_history_survive() {
 /// (§232 (the `line_editor` swap contract): "only a supervisor sends it"). The test holds the
 /// endpoint `display_terminal` serves unbadged, as the `line_editor` printing through it does, and
 /// quiesces it. Honored, that would stop the screen on a control endpoint only the supervisor
-/// speaks on, and a supervisor that did not ask never says `CTL_RESUME`. So it is refused, the
+/// speaks on, and a supervisor that did not ask never says `Control::RESUME`. So it is refused, the
 /// terminal goes on drawing, and the supervisor's own quiesce, sent through its badged copy when
 /// the test stops it, still works.
 ///
@@ -384,12 +384,15 @@ fn a_supervised_display_terminal_refuses_a_quiesce_from_anyone_but_its_superviso
     both(&w, expect, b"before ");
 
     use terminal_contract::{self as proto, BAD_REQUEST};
-    let quiesce = [proto::req(proto::OPERATION_QUIESCE, 0), 0];
+    let quiesce = [
+        proto::request(proto::Operation::QUIESCE, 0).expect("a count the operation takes"),
+        0,
+    ];
     // Each answer is checked before the next call: a terminal that honored one would never
     // answer the next, and the run would end at the watchdog rather than at the assertion.
     for (badge, what) in [
         (0, "an unbadged holder"),
-        (proto::RAW_ONLY_BADGE, "a raw-only holder"),
+        (u64::from(proto::Badge::RAW_ONLY), "a raw-only holder"),
     ] {
         let q = match badge {
             0 => sched::ipc_call(sink, quiesce),
@@ -406,8 +409,11 @@ fn a_supervised_display_terminal_refuses_a_quiesce_from_anyone_but_its_superviso
     // The supervisor's copy carries a quiesce and nothing else: it cannot print.
     let printed = sched::ipc_call_badged(
         sink,
-        [proto::req(proto::OPERATION_WRITE, 0), 0],
-        proto::SUPERVISOR_BADGE,
+        [
+            proto::request(proto::Operation::WRITE, 0).expect("a count the operation takes"),
+            0,
+        ],
+        u64::from(proto::Badge::SUPERVISOR),
     );
     assert_eq!(
         printed[0], BAD_REQUEST,

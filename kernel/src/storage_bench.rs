@@ -465,7 +465,7 @@ fn through_el0(slot: &Slot, r: &ReadOnlyProbeReport, write: bool) -> El0 {
         return El0::NotStarted;
     };
     let ready = crate::sched::ipc_receive(w.ready);
-    if ready[0] != file_system_contract::READY {
+    if ready[0] != file_system_contract::start_conventions::READY {
         return El0::NotReady(ready[0], ready[1], ready[2]);
     }
     let call =
@@ -478,15 +478,15 @@ fn through_el0(slot: &Slot, r: &ReadOnlyProbeReport, write: bool) -> El0 {
             block::BLOCK_BYTES,
         )
     };
-    if call(block::GET_SIZE_BYTES, 0) != (window.sectors * BLOCK_BYTES as u64) as i64 {
-        return El0::Wrong("GET_SIZE_BYTES", call(block::GET_SIZE_BYTES, 0));
+    if call(block::Operation::GET_SIZE_BYTES, 0) != (window.sectors * BLOCK_BYTES as u64) as i64 {
+        return El0::Wrong("GET_SIZE_BYTES", call(block::Operation::GET_SIZE_BYTES, 0));
     }
     let past = window.sectors / 8;
-    let got = call(block::READ, past);
+    let got = call(block::Operation::READ, past);
     if got != file_system_contract::error::word(22) {
         return El0::Wrong("READ past the window is EINVAL", got);
     }
-    let got = call(block::READ, 0);
+    let got = call(block::Operation::READ, 0);
     if got != 1 {
         return El0::Wrong("READ block 0", got);
     }
@@ -535,7 +535,7 @@ fn read_only_checks(
     if shared[510..512] != [0x55, 0xaa] || shared[82..90] != r.file_system_type {
         return El0::Wrong("block 0 is the boot sector the kernel read", 0);
     }
-    let got = call(block::WRITE, 0);
+    let got = call(block::Operation::WRITE, 0);
     if got != file_system_contract::error::word(30) {
         return El0::Wrong("WRITE to a read-only window is EROFS", got);
     }
@@ -557,18 +557,18 @@ fn write_cycle_checks(
         *b = bench::scratch_pattern_byte(window.first + (i / BLOCK_BYTES) as u64, i % BLOCK_BYTES)
             ^ 0xff;
     }
-    let got = call(block::WRITE, 0);
+    let got = call(block::Operation::WRITE, 0);
     if got != 1 {
         return El0::Wrong("WRITE block 0", got);
     }
     shared.fill(0);
-    let got = call(block::READ, 0);
+    let got = call(block::Operation::READ, 0);
     let intact = shared.iter().enumerate().all(|(i, &b)| {
         b == bench::scratch_pattern_byte(window.first + (i / BLOCK_BYTES) as u64, i % BLOCK_BYTES)
             ^ 0xff
     });
     shared.copy_from_slice(&original);
-    let restored = call(block::WRITE, 0);
+    let restored = call(block::Operation::WRITE, 0);
     if got != 1 || !intact {
         return El0::Wrong("the written block read back", got);
     }
@@ -576,11 +576,11 @@ fn write_cycle_checks(
         return El0::Wrong("WRITE the original back", restored);
     }
     shared.fill(0);
-    let got = call(block::READ, 0);
+    let got = call(block::Operation::READ, 0);
     if got != 1 || shared[..] != original[..] {
         return El0::Wrong("the original read back", got);
     }
-    let flushed = call(block::FLUSH, 0);
+    let flushed = call(block::Operation::FLUSH, 0);
     if flushed != 1 {
         return El0::Wrong("FLUSH counts", flushed);
     }
@@ -603,7 +603,7 @@ fn print_identity(slot: &Slot, id: &Identity, depth: u32) {
     say!(
         slot,
         "as the firmware left it: CTRL {:#x} PWREN {:#x} CLKDIV {:#x} CLKENA {:#x} CTYPE {:#x}",
-        id.host_control(),
+        id.control(),
         id.power_enable(),
         id.clock_divider(),
         id.clock_enable(),

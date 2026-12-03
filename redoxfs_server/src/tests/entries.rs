@@ -440,7 +440,7 @@ fn statfs_answers_through_a_capability_that_carries_nothing() {
     assert_eq!(
         srv.statfs(narrow).unwrap().0,
         redoxfs::BLOCK_SIZE,
-        "GET_VOLUME_STATISTICS asks for no right; see file_system_contract::file_system::GET_VOLUME_STATISTICS",
+        "GET_VOLUME_STATISTICS asks for no right; see file_system_contract::file_system::Operation::GET_VOLUME_STATISTICS",
     );
 }
 

@@ -176,7 +176,7 @@ fn the_disk_surveyor_reads_a_table_gptfdisk_wrote() {
     }
     // Past device bring-up, so a hang below is a hang in a read rather than in the driver.
     let [ready, ..] = crate::sched::ipc_receive(w.ready);
-    assert_eq!(ready, file_system_contract::READY);
+    assert_eq!(ready, file_system_contract::start_conventions::READY);
 
     // The default (milestone 1202 (direct transports for the other four virtio drivers)): a PCI
     // disk the runner's IOMMU confines is served on a direct grant. `None` where the disk is
@@ -382,7 +382,7 @@ fn the_write_half_needs_a_disk_and_an_entropy_rendezvous_and_holds_nothing_else(
     if let Some(ready) = disk.blk_ready {
         // Past device bring-up, so a hang below is a hang in a write rather than in the driver.
         let [word, ..] = crate::sched::ipc_receive(ready);
-        assert_eq!(word, file_system_contract::READY);
+        assert_eq!(word, file_system_contract::start_conventions::READY);
     }
     let Some(entropy) = entropy_rendezvous() else {
         skip_unless_required!(
@@ -546,12 +546,18 @@ fn a_transfer_past_the_disks_capacity_is_refused_and_the_block_server_keeps_serv
     if let Some(ready) = disk.blk_ready {
         // Past device bring-up, so a hang below is a hang in a request rather than in the driver.
         let [word, ..] = crate::sched::ipc_receive(ready);
-        assert_eq!(word, file_system_contract::READY);
+        assert_eq!(word, file_system_contract::start_conventions::READY);
     }
     let call = |operation, index| {
-        crate::sched::ipc_call(disk.blk_ep, [block::request(operation, 1), index])[0] as i64
+        crate::sched::ipc_call(
+            disk.blk_ep,
+            [
+                block::request(operation, 1).expect("one block is in range"),
+                index,
+            ],
+        )[0] as i64
     };
-    let size = call(block::GET_SIZE_BYTES, 0);
+    let size = call(block::Operation::GET_SIZE_BYTES, 0);
     assert!(size > 0, "the server answered {size} for the disk's size");
     let first_past_the_end = size as u64 / block::BLOCK_BYTES as u64;
     // The largest index whose sector number (eight sectors to a block) still fits a `u64` is
@@ -562,7 +568,10 @@ fn a_transfer_past_the_disks_capacity_is_refused_and_the_block_server_keeps_serv
         ("the first block past the end", first_past_the_end),
         ("a block index whose sector number overflows", overflowing),
     ] {
-        for (verb, operation) in [("read", block::READ), ("write", block::WRITE)] {
+        for (verb, operation) in [
+            ("read", block::Operation::READ),
+            ("write", block::Operation::WRITE),
+        ] {
             assert_eq!(
                 call(operation, index),
                 error::word(22),
@@ -573,12 +582,12 @@ fn a_transfer_past_the_disks_capacity_is_refused_and_the_block_server_keeps_serv
 
     // Still serving: the same size, and a read of block 0 that the device completes.
     assert_eq!(
-        call(block::GET_SIZE_BYTES, 0),
+        call(block::Operation::GET_SIZE_BYTES, 0),
         size,
         "the server answered a different size after a refusal"
     );
     assert_eq!(
-        call(block::READ, 0),
+        call(block::Operation::READ, 0),
         0,
         "the server could not read block 0 after refusing a transfer past the end"
     );
