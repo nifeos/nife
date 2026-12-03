@@ -31,12 +31,6 @@ pub(crate) mod netproto;
 #[allow(dead_code)]
 #[unstable(feature = "nife_platform", issue = "none")]
 pub(crate) mod fsproto;
-// The entropy contract (DECISIONS §44): the request packing and the reply's byte count, generated
-// verbatim from `src/lib.rs` of the `entropy_contract` package by the same xtask step. The random PAL
-// (`sys/random`) is a client of it; `READY` belongs to the service and its spawner, hence the allow.
-#[allow(dead_code)]
-#[unstable(feature = "nife_platform", issue = "none")]
-pub(crate) mod entropyproto;
 // The name resolver's client wire (milestone 384 (in a capability system the resolver is a grant)),
 // generated verbatim from `crates/domain_name_resolution_contract/src/wire.rs` by the same xtask step.
 // `sys/net`'s `lookup_host` is a client of it; the grant words belong to the spawner, hence the allow.

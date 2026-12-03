@@ -14,7 +14,7 @@
 //! # BUGS
 //!
 //! - An all-zero first draw condemns the backend: `NO_ENTROPY` for the rest of the boot, wrong
-//!   with probability 2^-2048 (virtio) or 2^-64 (instruction), as `entropy_contract`'s `BUGS` says.
+//!   with probability 2^-2048 (virtio) or 2^-64 (instruction), as `moho_abi::entropy`'s `BUGS` says.
 //! - A condemned backend does not recover short of restarting the service.
 //! - Nothing checks a byte after bring-up; continuous health testing is
 //!   `nifeos/record:design/decisions/0137-trng-health-tests.md`, proposed.
@@ -31,7 +31,7 @@
 
 use components::virtual_io_direct_transport::{self as direct, EitherGrant};
 use driver_process_contract::device_hand_off::EntropyRole;
-use entropy_contract as proto;
+use moho_abi::entropy as proto;
 use user_mode_runtime::mapped_window::{MappedWindow, PAGE_BYTES};
 use user_mode_runtime::virtual_io::virtual_io_ring_barrier;
 use user_mode_runtime::{
@@ -151,23 +151,25 @@ const REFILL_TRIES: usize = 4;
 const WAIT_WAKEUPS: usize = 64;
 
 /// Bring-up failures, in a `0xDEAD_...` word so a failure names its step instead of hanging.
-const E_MAGIC: u64 = 0x01;
-const E_DEVICE_ID: u64 = 0x02;
-const E_FEATURES: u64 = 0x03;
-const E_QUEUE: u64 = 0x04;
+const E_MAGIC: u8 = 0x01;
+const E_DEVICE_ID: u8 = 0x02;
+const E_FEATURES: u8 = 0x03;
+const E_QUEUE: u8 = 0x04;
 
-/// The virtio steps above are this backend's own, and `entropy_contract` reserves `0x01..=0x0f` for
+/// The virtio steps above are this backend's own, and `moho_abi::entropy` reserves `0x01..=0x0f` for
 /// exactly that. The three steps every backend shares (`STEP_NO_FIRST_BYTES`, `STEP_FIRST_ALL_ZERO`,
-/// `STEP_FIRST_ALL_SAME`) start at `0x10`, and this assert is what keeps a fifth virtio step from silently becoming one
-/// of them: a report word decodes to one step or it decodes to a lie.
-const _: () = assert!(E_QUEUE < proto::STEP_NO_FIRST_BYTES);
+/// `STEP_FIRST_ALL_SAME`) start at `0x10`, and this assert is what keeps a fifth virtio step from
+/// silently becoming one of them: a report word decodes to one step or it decodes to a lie. The
+/// bound is read from the report word of `STEP_NO_FIRST_BYTES`, the lowest shared step.
+const _: () =
+    assert!((E_QUEUE as u64) < proto::bring_up_failure(proto::STEP_NO_FIRST_BYTES) & 0xff);
 
 /// Whether a readiness report condemns the source for the rest of the boot: a first draw of
 /// zeros, or of one value repeated. An empty draw is not condemned, since a source that answered
 /// nothing may start answering.
 fn refuses_service(report: u64) -> bool {
-    Ok(report) == proto::bring_up_failure(proto::STEP_FIRST_ALL_ZERO)
-        || Ok(report) == proto::bring_up_failure(proto::STEP_FIRST_ALL_SAME)
+    report == proto::bring_up_failure(proto::STEP_FIRST_ALL_ZERO)
+        || report == proto::bring_up_failure(proto::STEP_FIRST_ALL_SAME)
 }
 
 fn r8(off: u64) -> u8 {
@@ -198,10 +200,10 @@ fn mw(off: u64, v: u32) {
     TRANSPORT.write_register(off, v);
 }
 
-fn die(code: u64) -> ! {
+fn die(code: u8) -> ! {
     send(
         READY,
-        proto::bring_up_failure(code).unwrap_or(proto::BRING_UP_FAILED),
+        proto::bring_up_failure(proto::Step::from(code)),
         0,
         0,
     );
@@ -502,11 +504,9 @@ fn serve(mut pool: Pool, refuse: bool) -> ! {
             // is answered the way a dry device is: `NO_ENTROPY` already means the one thing a
             // client has to know, which is that it is not getting randomness here.
             Ok(asked) if !refuse => pool.take(asked.byte_count),
-            // `decode` refuses an unknown operation, a reserved bit and a count of zero or past
-            // `MAXIMUM_BYTES`. Each is answered "you got nothing", which is true. The contract's
-            // answer is a refusal code (`UnknownOperation` or `InvalidInput`); this service does
-            // not send one yet.
-            _ => (proto::NO_ENTROPY, 0),
+            Ok(_) => (proto::NO_ENTROPY, 0),
+            // An unknown operation, a reserved bit, or a count of zero or past `MAXIMUM_BYTES`.
+            Err(refusal) => (refusal.code().word() as u64, 0),
         };
         reply(capability, count, word);
     }
@@ -627,7 +627,7 @@ fn serve_instruction() -> ! {
     // Eight zero bytes, or eight equal bytes, out of `RDSEED`/`RNDRRS` condemn the source for the boot,
     // the same rule the two device backends follow. The false-positive probability is 2^-64 here rather than the
     // 2^-256 a 32-byte draw gets, which is the width of the answer rather than a weaker check;
-    // `entropy_contract`'s `BUGS` carries the number.
+    // `moho_abi::entropy`'s `BUGS` carries the number.
     let refuse = refuses_service(report);
     loop {
         let req = receive_request(I_REQ);
@@ -643,7 +643,8 @@ fn serve_instruction() -> ! {
                 Some(bytes) => proto::reply(&bytes[..asked.byte_count]),
                 None => (proto::NO_ENTROPY, 0),
             },
-            _ => (proto::NO_ENTROPY, 0),
+            Ok(_) => (proto::NO_ENTROPY, 0),
+            Err(refusal) => (refusal.code().word() as u64, 0),
         };
         reply(capability, count, word);
     }
