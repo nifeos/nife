@@ -486,7 +486,7 @@ def cap_selftest():
         # A lifetime, a raw identifier, a char literal that looks like a lifetime.
         ("fn f<'cap>(r#cap: &'cap u8) { let q = '\\''; let cap = 1; }", ['cap', 'cap', 'cap', 'cap']),
         ('let n = 0x1cap; let m = 1..cap;', ['cap']),
-        # The kept name, in any file; a longer or differently cased identifier is another name.
+        # The kept name, with no file named; a longer or differently cased identifier is another name.
         ('Lights { caps_lock: true, num_lock }; set_caps_lock(caps); CapsLock; CAPS_LOCK',
          ['set_caps_lock', 'caps', 'CapsLock', 'CAPS_LOCK']),
     ]
