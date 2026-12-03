@@ -23,8 +23,8 @@
 //!   run with the console, `net_stack` and the shell competing for the core.
 //!
 //! Name: provisional (2026-10-31 UTC, lane/961-step-1-bench-commands). `_contract` is the suffix
-//! for a crate two programs agree on (`credential_contract`, `supervision_contract`). Refused `bench_constants` (a
-//! contract here is also a line format and a startup word, not only constants).
+//! for a crate two programs agree on (`credential_contract`, `supervision_contract`). Refused
+//! `bench_constants` (a contract here is also a line format and a startup word, not only constants).
 
 #![no_std]
 
