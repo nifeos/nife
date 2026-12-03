@@ -102,6 +102,7 @@ OWED = {}
 # crate and the row names the module.
 FOLDED = {
     'moho_abi::byte_sink': 'byte_sink_contract',
+    'moho_abi::entropy': 'entropy_contract',
     'moho_abi::program_argument': 'program_argument_contract',
 }
 

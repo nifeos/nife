@@ -112,8 +112,8 @@ interfaces_note::carry_interfaces!(&[
         version: domain_name_resolution_contract::VERSION
     },
     interfaces_note::DeclaredInterface {
-        id: entropy_contract::INTERFACE_ID,
-        version: entropy_contract::VERSION
+        id: moho_abi::entropy::INTERFACE_ID,
+        version: moho_abi::entropy::VERSION
     },
     interfaces_note::DeclaredInterface {
         id: grant_contract::INTERFACE_ID,
@@ -168,9 +168,9 @@ fn start(_a0: u64, _a1: u64, _a2: u64) -> ! {
     });
     let (r0, _) = call(
         grant_contract::ENTROPY_SLOT,
-        entropy_contract::request(
-            entropy_contract::Operation::GET,
-            entropy_contract::MAXIMUM_BYTES,
+        moho_abi::entropy::request(
+            moho_abi::entropy::Operation::GET,
+            moho_abi::entropy::MAXIMUM_BYTES,
         )
         .expect("GET is a defined operation"),
         0,

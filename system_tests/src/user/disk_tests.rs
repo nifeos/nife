@@ -345,7 +345,7 @@ fn entropy_rendezvous() -> Option<crate::sched::RendezvousId> {
     if let Some(report) = w.wait_for_ready() {
         assert_eq!(
             report[0],
-            entropy_contract::READY,
+            moho_abi::entropy::READY,
             "the entropy service did not come up (it reported {:#x})",
             report[0],
         );

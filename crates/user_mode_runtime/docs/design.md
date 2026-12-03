@@ -180,11 +180,11 @@ runtime: the dependency runs from this crate to that one.
 
 ## Clients of services
 
-`entropy::fill_random_bytes` is the client half of `entropy_contract`. Entropy is a capability: a
+`entropy::fill_random_bytes` is the client half of `moho_abi::entropy`. Entropy is a capability: a
 program reads random bytes only through an endpoint it was granted. The contract holds the request
 and reply encodings, pure and dependency-free. A fill function has to `CALL` an endpoint, so putting
 it in the contract would make the contract depend on this runtime. The loop, where the refusals
-live, is `entropy_contract::fill_with`, host-tested there, and this module supplies the `CALL` as a
+live, is `moho_abi::entropy::fill_with`, host-tested there, and this module supplies the `CALL` as a
 closure. The standard library's own fill cannot be shared: it lives inside `std`, these callers are
 `no_std`, and it panics where they must refuse quietly.
 

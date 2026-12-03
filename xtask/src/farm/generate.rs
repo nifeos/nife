@@ -12,8 +12,8 @@ use super::*;
 /// Remove `# Examples` sections from the doc comments of `body`, a file about to be copied into the
 /// patched std sysroot, and return the rest.
 ///
-/// A doctest there says `use entropy_contract::...`, but the copy is an inner module of `std`
-/// (`sys/pal/nife/entropyproto.rs`), so the example would teach a PAL reader something false
+/// A doctest there says `use moho_abi::entropy::...`, but the copy is an inner module of `std`
+/// (`sys/pal/nife/moho_abi.rs`), so the example would teach a PAL reader something false
 /// (milestone 68). Nothing runs std's doctests, so this fixes documentation, not the build, and the
 /// workspace crates keep their examples where they are checked. A `# Examples` heading goes with
 /// everything under it, up to the next heading at the same level or the end of the doc block;
