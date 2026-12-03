@@ -433,15 +433,14 @@ pub(crate) struct PciVirtualIoDevice {
     /// The ISR byte (read-to-ack), physical.
     pub isr: u64,
     /// The interrupt a driver binds and waits on: the PLIC/GIC input the INTx pin swizzles to (see
-    /// `pci_configuration_space::intx_interrupt_number`) on the two device-tree boards, the MSI-X vector
-    /// `arch::interrupt_controller::alloc_msi_vector` reserved on `x86_64`. An `Interrupt`
-    /// capability names it and the
-    /// arch layer resolves it.
+    /// `pci_configuration_space::intx_interrupt_number`) where
+    /// [`is_intx_routed`], else the vector `arch::interrupt_controller::alloc_msi_vector` reserved.
+    /// An `Interrupt` capability names it and the arch layer resolves it.
     pub intid: u32,
     /// Which MSI-X table entry [`intid`](Self::intid) was programmed into, or
-    /// `pci_configuration_space::VIRTUAL_IO_MSIX_NO_VECTOR` when this function delivers INTx (both `virt` boards). It
-    /// travels with the transport because a virtio queue is told its vector at queue-setup time, in
-    /// `virtual_io::setup_queue`, and a device reset clears it.
+    /// `pci_configuration_space::VIRTUAL_IO_MSIX_NO_VECTOR` when this function does not deliver
+    /// MSI-X. It travels with the transport because a virtio queue is told its vector at
+    /// queue-setup time, in `virtual_io::setup_queue`, and a device reset clears it.
     pub msix_vector: u16,
     /// The PCIe requester id (`bus:8 | dev:5 | fn:3`), the id the IOMMU keys its per-device tables
     /// on (milestone 16b (real hardware and IOMMU-backed driver isolation)). Carried through to `virtual_io::register` so the device is confined to its
@@ -784,7 +783,8 @@ fn bring_up(
 
 /// How this function's interrupt reaches a driver: `(intid, msix_vector)`. MSI-X where
 /// `arch::interrupt_controller::alloc_msi_vector` answers `Some`; where it answers `None`, the INTx
-/// swizzle on aarch64 and riscv64, and on x86_64 nothing ([`bind_function_interrupt`]).
+/// swizzle on aarch64 and on riscv64 under the PLIC, and nothing on x86_64 or under the AIA
+/// ([`bind_function_interrupt`]).
 ///
 /// `msi_fallback` lets a function with MSI and no MSI-X (the xHCI on an Intel PCH) take plain MSI;
 /// virtio functions pass `false`, since a virtio queue names its vector by MSI-X table index.
@@ -803,13 +803,25 @@ fn function_interrupt(
     )
 }
 
+/// **Does a function with no MSI vector fall back to its INTx pin here?** On aarch64 and on riscv64
+/// under the PLIC; [`bind_function_interrupt`] says why not elsewhere.
+///
+/// Name: provisional, minted 2026-12-02 (UTC) by milestone/1065-riscv64-aia.
+fn is_intx_routed() -> bool {
+    #[cfg(target_arch = "riscv64")]
+    return !crate::arch::interrupt_controller::is_aia();
+    #[cfg(not(target_arch = "riscv64"))]
+    return cfg!(not(target_arch = "x86_64"));
+}
+
 /// [`function_interrupt`] given what `alloc_msi_vector` answered, so a test can hand it the `None`
 /// of a spent band.
 ///
-/// On x86_64 `None` refuses the function, loudly: the kernel interprets no AML, so it cannot
-/// learn which IO APIC input a function's INTx pin drives, and a swizzle onto interrupt 0 names the
-/// PIT's line, which would arm the driver on the timer. A function that cannot be heard is better
-/// not brought up than brought up deaf.
+/// On x86_64 and under the AIA `None` refuses the function, loudly. On x86_64 the kernel interprets
+/// no AML, so it cannot learn which IO APIC input a function's INTx pin drives, and a swizzle onto
+/// interrupt 0 names the PIT's line, which would arm the driver on the timer. Under the AIA a
+/// swizzled line is an APLIC source that other functions share, and its driver would wake for
+/// theirs. A function that cannot be heard is better not brought up than brought up deaf.
 ///
 /// Name: provisional, minted 2026-12-02 (UTC) by lane/msi-band-spent-refuses-the-function.
 fn bind_function_interrupt(
@@ -820,8 +832,9 @@ fn bind_function_interrupt(
 ) -> Option<(u32, u16)> {
     match granted {
         Some((intid, target)) => {
-            // No fallback to INTx when MSI is refused: a machine that answered `Some` is x86_64,
-            // where no INTx route is known (this function's doc).
+            // No fallback to INTx when MSI is refused. On x86_64 no INTx route is known (this
+            // function's doc); under the AIA a function that declares no message is not brought
+            // up, rather than sharing a line.
             if msi_fallback
                 && pci_configuration_space::msix_capability(bus_device_function, &mut |b, o| {
                     cfg_read32(b, o)
@@ -834,17 +847,18 @@ fn bind_function_interrupt(
             let vector = program_msix(bus_device_function, bars, target)?;
             Some((intid, vector))
         }
-        #[cfg(target_arch = "x86_64")]
-        None => {
+        None if !is_intx_routed() => {
             crate::println!(
-                "  pci: no MSI vector could be had for {:02x}:{:02x}.{}, and this kernel cannot \
-                 route INTx on x86_64; the function is not brought up",
+                "  pci: no MSI vector could be had for {:02x}:{:02x}.{}, and this kernel does not \
+                 route INTx on this machine; the function is not brought up",
                 bus_device_function.bus,
                 bus_device_function.device,
                 bus_device_function.function
             );
             None
         }
+        #[cfg(target_arch = "x86_64")]
+        None => None,
         #[cfg(not(target_arch = "x86_64"))]
         None => Some((
             intx_intid(bus_device_function)?,
@@ -1002,8 +1016,8 @@ fn program_msix(
         pci_configuration_space::msix_capability(bus_device_function, &mut |b, o| cfg_read32(b, o))
     else {
         crate::println!(
-            "  pci: the function at {:02x}:{:02x}.{} declares no MSI-X, and this machine has no \
-             other route for a PCI interrupt",
+            "  pci: the function at {:02x}:{:02x}.{} declares no MSI-X, and this kernel takes \
+             no other route for its interrupt",
             bus_device_function.bus,
             bus_device_function.device,
             bus_device_function.function,
@@ -1337,9 +1351,9 @@ pub(crate) fn e1000e_interrupt() -> Option<u32> {
 }
 
 /// **Route the `e1000e`'s interrupt by plain MSI**, and answer its interrupt number. `None`, having
-/// routed nothing, where no vector exists: aarch64 and riscv64 answer none from `alloc_msi_vector`,
-/// so their stack keeps polling (milestone 1065 (MSI replaces the interrupt lines on aarch64 and
-/// riscv64)), and so does a function without MSI. The interrupt-probe build hands the route to its probe instead.
+/// routed nothing, where no vector exists: aarch64, and riscv64 without the AIA, answer none from
+/// `alloc_msi_vector`, so their stack keeps polling (milestone 1065 (MSI replaces the interrupt
+/// lines on aarch64 and riscv64)), and so does a function without MSI. The interrupt-probe build hands the route to its probe instead.
 ///
 /// Plain MSI even where the function has MSI-X too: the I219 offers MSI alone, so one route serves
 /// both parts and QEMU's 82574L proves the one xenon takes. Every bring-up programs the function
@@ -1740,7 +1754,7 @@ pub(crate) fn initialize_iommu() {
 
 #[cfg(test)]
 mod tests {
-    #[cfg(target_arch = "x86_64")]
+    #[cfg(any(target_arch = "x86_64", target_arch = "riscv64"))]
     use super::*;
 
     /// **The third clip path**: `adopt` refuses a BAR that ends past the direct map, so the
@@ -1774,13 +1788,18 @@ mod tests {
         );
     }
 
-    /// **A spent MSI band refuses the function** rather than binding it to the INTx swizzle,
-    /// which on x86_64 names the PIT's line. Hands [`bind_function_interrupt`] the `None` that
-    /// `alloc_msi_vector` answers once the band of 63 is spent, for a real function that declares
-    /// an INTx pin (the swizzle would answer `Some` for it), and expects no route.
-    #[cfg(target_arch = "x86_64")]
+    /// **A spent MSI band refuses the function** rather than binding it to the INTx swizzle, which
+    /// names the PIT's line on x86_64 and a shared source under the AIA. Hands
+    /// [`bind_function_interrupt`] the `None` that `alloc_msi_vector` answers once the band is
+    /// spent, for a real function that declares an INTx pin (the swizzle would answer `Some` for
+    /// it), and expects no route.
+    #[cfg(any(target_arch = "x86_64", target_arch = "riscv64"))]
     #[test_case]
     fn a_function_left_without_an_msi_vector_is_not_brought_up() {
+        #[cfg(target_arch = "riscv64")]
+        if is_intx_routed() {
+            crate::testing::skip!("a PLIC machine: INTx is the route");
+        }
         assert!(is_host_bridge_present(), "no ECAM window on this machine");
         let mut with_a_pin = None;
         pci_configuration_space::enumerate(
@@ -1793,8 +1812,8 @@ mod tests {
                 }
             },
         );
-        // q35's virtio functions declare INTA, so a machine with none cannot tell the old swizzle
-        // from a refusal; that is a failure, not a skip.
+        // q35's and `virt`'s virtio functions declare INTA, so a machine with none cannot tell the
+        // old swizzle from a refusal; that is a failure, not a skip.
         let bus_device_function =
             with_a_pin.expect("no function on this machine declares an INTx pin");
         assert_eq!(

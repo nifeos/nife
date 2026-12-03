@@ -1,6 +1,8 @@
 Falsifies `system_tests::user::nth_retype_tests::the_nth_retype_fails_as_an_empty_region_would_and_no_other`.
 
-Architecture: aarch64, riscv64, x86_64 (the hunk is portable kernel code).
+Architecture: aarch64, riscv64, x86_64
+
+Every leg: the hunk is portable kernel code.
 
 The defect: `memory_region::split` loses its hook, so a `SPLIT` is neither counted nor ever
 failed. A program's splits would then never reach their failure paths under a sweep, and the sweep

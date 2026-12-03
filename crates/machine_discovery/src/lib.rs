@@ -28,6 +28,10 @@
 // after the VisionFive 2 to be a UEFI/ACPI one. x86 is its first consumer, not its owner.
 pub mod aarch64;
 pub mod acpi;
+// The RISC-V AIA's supervisor-level IMSIC and APLIC (milestone 1065 (MSI replaces the
+// interrupt lines on aarch64 and riscv64)), the message-signaled successor to `plic` below.
+#[doc(alias = "aia")]
+pub mod advanced_interrupt_architecture;
 pub mod cpu_list;
 // Where the screen is (milestone 243), and it belongs to neither architecture for the same reason
 // `cpu_list` does not: the loader asks the firmware where the linear framebuffer is and tells the

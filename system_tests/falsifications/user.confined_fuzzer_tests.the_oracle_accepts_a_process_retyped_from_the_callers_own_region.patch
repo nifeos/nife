@@ -1,6 +1,8 @@
 Falsifies `system_tests::user::confined_fuzzer_tests::the_oracle_accepts_a_process_retyped_from_the_callers_own_region`.
 
-Architecture: aarch64, riscv64, x86_64 (the hunk is portable test-support code).
+Architecture: aarch64, riscv64, x86_64
+
+Every leg: the hunk is portable test-support code.
 
 The defect it guards is the oracle's, not the kernel's: the check that decides whether a process may
 fill a slot after a region retype. This patch makes the check accept every process, which is what a
