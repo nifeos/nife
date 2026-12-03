@@ -483,7 +483,11 @@ pub fn wake_to_be_killed(request: RendezvousId) {
     crate::sched::ipc_call(
         request,
         [
-            file_system_contract::request(file_system_contract::block::GET_SIZE_BYTES),
+            file_system_contract::block::request(
+                file_system_contract::block::Operation::GET_SIZE_BYTES,
+                1,
+            )
+            .expect("one block is in range"),
             0,
         ],
     );
@@ -686,7 +690,7 @@ impl Wiring {
     }
 
     /// Take the startup report, or `None` when this caller was not the one that wired the server.
-    /// Word 0 is [`file_system_contract::READY`] when the first command round-tripped, and
+    /// Word 0 is [`file_system_contract::start_conventions::READY`] when the first command round-tripped, and
     /// a `0xDEAD_..` word naming the failing step otherwise; word 1 is the namespace size the
     /// server was handed, so a bench transcript can see the geometry reached ring 3 intact.
     pub fn wait_for_ready(&self) -> Option<[u64; 5]> {
@@ -695,10 +699,13 @@ impl Wiring {
 
     /// Play a client: one blk `operation` on `block` over the request endpoint, the way any holder
     /// of that endpoint would. Returns the server's status word.
-    pub fn blk(&self, operation: u64, block: u64) -> i64 {
+    pub fn blk(&self, operation: file_system_contract::block::Operation, block: u64) -> i64 {
         crate::sched::ipc_call(
             self.request,
-            [file_system_contract::request(operation), block],
+            [
+                file_system_contract::block::request(operation, 1).expect("one block is in range"),
+                block,
+            ],
         )[0] as i64
     }
 

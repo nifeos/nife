@@ -39,7 +39,8 @@ pub(crate) fn set_attrs() -> ! {
         // apart from "the caretaker refused it".
         let (l, _) = call(
             FILE,
-            file_system::request(file_system::LISTXATTR, own as u64, 0),
+            file_system::request(file_system::Operation::LISTXATTR, own as u64, 0)
+                .expect("a request the contract packs"),
             0,
         );
         if (l as i64) < 0 {
@@ -56,10 +57,11 @@ pub(crate) fn set_attrs() -> ! {
         let (s, _) = call(
             FILE,
             file_system::request(
-                file_system::SETXATTR,
+                file_system::Operation::SETXATTR,
                 own as u64,
                 fixture::attributes::NAME.len() as u64,
-            ),
+            )
+            .expect("a request the contract packs"),
             extended_attribute::specification(
                 fixture::attributes::KIND,
                 fixture::attributes::VALUE.len() as u64,
@@ -70,10 +72,11 @@ pub(crate) fn set_attrs() -> ! {
             let (g, _) = call(
                 FILE,
                 file_system::request(
-                    file_system::GETXATTR,
+                    file_system::Operation::GETXATTR,
                     own as u64,
                     fixture::attributes::NAME.len() as u64,
-                ),
+                )
+                .expect("a request the contract packs"),
                 0,
             );
             get_page(extended_attribute::reply_value_len(g as i64), &mut buf);
@@ -90,10 +93,11 @@ pub(crate) fn set_attrs() -> ! {
             let (rm, _) = call(
                 FILE,
                 file_system::request(
-                    file_system::REMOVEXATTR,
+                    file_system::Operation::REMOVEXATTR,
                     own as u64,
                     fixture::attributes::NAME.len() as u64,
-                ),
+                )
+                .expect("a request the contract packs"),
                 0,
             );
             if (rm as i64) < 0 {

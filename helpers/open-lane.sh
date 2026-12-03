@@ -107,7 +107,10 @@ GATE_PATHS="script/ helpers/ .github/ .cargo/ clippy.toml deny.toml rustfmt.toml
 gate_targets=$(sed -n 's/^Gate target:[[:space:]]*\([^[:space:]]*\).*$/\1/p' "$brief")
 judge=""
 cleanup() { [ -n "$judge" ] && git -C "$worktree" worktree remove --force "$judge" >/dev/null 2>&1; judge=""; }
-trap cleanup EXIT INT TERM
+trap cleanup EXIT
+trap 'exit 129' HUP
+trap 'exit 130' INT
+trap 'exit 143' TERM
 
 # The failure text from the last round is appended to the prompt, so the model is told what the
 # gate said rather than asked to guess. This is the loop that makes a cheaper model usable.

@@ -837,16 +837,43 @@ fn accept_answer(wait_on: Option<Wait>, call: &mut CallId, presented: CallId) ->
     true
 }
 
-/// **Reply: deliver two words to a blocked caller and wake it** (milestone 12 (call/reply IPC)). The other half of
-/// [`ipc_call`], reached by invoking the one-shot Reply capability, which carries the caller's `tid`
-/// and `call`. A `caller` that is gone, or is not parked awaiting the answer to `call`, gets nothing.
+/// **Reply: consume the running thread's `Reply` in `slot` and deliver two words to its caller**
+/// (milestone 12 (call/reply IPC)). The other half of [`ipc_call`].
 ///
-/// Takes `IPC_TABLES`.
+/// The capability leaves the table, and its answer is delivered, under one hold of `IPC_TABLES`
+/// (milestone 959 (a reply is consumed and delivered under one hold)). Threads of one process share
+/// a table, so of two that answer through one `Reply` the second finds the slot empty and gets
+/// `NoSuchSlot`. A caller that is gone, or not parked awaiting this answer, gets nothing, and the
+/// `Reply` is consumed all the same.
+///
+/// The slot must have been seen to hold a `Reply`: another kind of object is taken and answers
+/// `WrongObject`. A key names one capability for as long as it names any, so a key seen to name a
+/// `Reply` names that one or nothing.
+///
+/// Takes `IPC_TABLES`, then the running thread's own table lock beneath it.
 // In the pinned hot section: milestone 796 (pin the hot trap path's placement).
 #[cfg_attr(target_os = "none", unsafe(link_section = ".text.hot.sched.ipc_reply"))]
-pub fn ipc_reply(caller: ThreadId, call: CallId, msg: [u64; 2]) {
+pub fn ipc_reply(slot: u64, msg: [u64; 2]) -> Result<(), moho_abi::Error> {
     let mut guard = IPC_TABLES.lock();
     let sched = guard.as_mut().expect("no scheduler");
+    // The table's lock is released at the end of this statement.
+    let taken = current_capabilities()
+        .and_then(|mut table| table.remove(capability_table::Key::from_bits(slot)).ok())
+        .ok_or(moho_abi::Error::NoSuchSlot)?;
+    let crate::capability_object::Object::Reply(caller, call) = *taken.object() else {
+        debug_assert!(false, "the slot was not seen to hold a Reply");
+        return Err(moho_abi::Error::WrongObject);
+    };
+    deliver_answer(sched, caller, call, msg);
+    Ok(())
+}
+
+/// **The delivery half of [`ipc_reply`]**, for a caller in `call`: nothing happens unless it is
+/// parked awaiting that answer.
+///
+/// Name: provisional (milestone 959 (a reply is consumed and delivered under one hold)'s lane, 2026-12-03 UTC).
+#[inline(always)]
+fn deliver_answer(sched: &mut IpcTables, caller: ThreadId, call: CallId, msg: [u64; 2]) {
     if let Some(t) = sched.threads.get_mut(caller) {
         // Only a caller awaiting this answer is touched. A stale Reply must not complete a later
         // call, and a thread parked as a receiver is still linked on a wait queue, so waking it
@@ -864,47 +891,65 @@ pub fn ipc_reply(caller: ThreadId, call: CallId, msg: [u64; 2]) {
     }
 }
 
-/// **Reply with `msg` and a copy of the running thread's capability in `slot`**, filed in
-/// `caller`'s table with the landing slot as word 2 (§255 (each socket is its own capability)).
+/// [`deliver_answer`] with no `Reply` consumed: a stale answer injected by a test, or a caller the
+/// confined fuzzer frees. No system call reaches it.
 ///
-/// Read, checked (`GRANT`) and filed under one hold of `IPC_TABLES` ([`Delegation`]); the copy
-/// keeps its rights, so a server narrows first. `Err` is the source's answer, the caller still
-/// waiting. `Ok(true)`: the copy is in the caller's table. `Ok(false)`: the caller was not awaiting
-/// this answer, or its full table got the words and `NO_CAPABILITY`. Out of line, off the `REPLY`
-/// round trip.
+/// Takes `IPC_TABLES`.
 ///
-/// Takes `IPC_TABLES`, and capability-table locks beneath it.
+/// Name: provisional (milestone 959 (a reply is consumed and delivered under one hold)'s lane, 2026-12-03 UTC).
+#[cfg(any(test, feature = "system_tests"))]
+pub fn answer_without_reply(caller: ThreadId, call: CallId, msg: [u64; 2]) {
+    let mut guard = IPC_TABLES.lock();
+    deliver_answer(guard.as_mut().expect("no scheduler"), caller, call, msg);
+}
+
+/// **Consume the running thread's `Reply` in `slot`, and reply with `msg` and a copy of its
+/// capability in `carried`**, filed in the caller's table with the landing slot as word 2 (§255
+/// (each socket is its own capability)).
+///
+/// One hold of `IPC_TABLES`, as [`ipc_reply`]: the source is read and checked (`GRANT`,
+/// [`Delegation`]), the `Reply` is taken, and the copy is filed. The copy keeps its rights, so a
+/// server narrows first. `Err` consumed nothing: the caller is still waiting and the `Reply` still
+/// held, or the slot held none. `Ok(true)`: the copy is in the caller's table. `Ok(false)`: the
+/// caller was not awaiting this answer, or its full table got the words and `NO_CAPABILITY`. Out of
+/// line, off the `REPLY` round trip.
+///
+/// Takes `IPC_TABLES`, and capability-table locks beneath it, one at a time.
 #[inline(never)]
 pub(crate) fn ipc_reply_capability(
-    caller: ThreadId,
-    call: CallId,
-    msg: [u64; 2],
     slot: u64,
+    msg: [u64; 2],
+    carried: u64,
 ) -> Result<bool, moho_abi::Error> {
     let mut guard = IPC_TABLES.lock();
     let sched = guard.as_mut().expect("no scheduler");
-    let current = current_thread_id();
-    let capability = {
-        let ours = sched
-            .threads
-            .capabilities(current)
-            .ok_or(moho_abi::Error::NoSuchSlot)?;
-        let table = ours.lock();
+    let (caller, call, capability) = {
+        // Dropped before the caller's table is taken, which a caller in this process shares.
+        let mut table = current_capabilities().ok_or(moho_abi::Error::NoSuchSlot)?;
+        let reply = capability_table::Key::from_bits(slot);
+        let held = table.get(reply).map_err(|_| moho_abi::Error::NoSuchSlot)?;
+        let crate::capability_object::Object::Reply(caller, call) = *held.object() else {
+            return Err(moho_abi::Error::WrongObject);
+        };
         let src = table
-            .get(capability_table::Key::from_bits(slot))
+            .get(capability_table::Key::from_bits(carried))
             .map_err(|_| moho_abi::Error::NoSuchSlot)?;
-        Delegation {
-            slot,
+        let capability = Delegation {
+            slot: carried,
             rights: src.rights(),
         }
-        .derive(&table)?
+        .derive(&table)?;
+        table
+            .remove(reply)
+            .map_err(|_| moho_abi::Error::NoSuchSlot)?;
+        (caller, call, capability)
     };
     let delivered;
     {
         let Some((t, theirs)) = sched.threads.get_mut_with_capabilities(caller) else {
             return Ok(false);
         };
-        // `ipc_reply`'s guard, for its reason: only a thread parked awaiting this answer is touched.
+        // `deliver_answer`'s guard, for its reason: only a thread parked awaiting this answer is touched.
         if !accept_answer(t.handshake.wait_on, &mut t.call, call) {
             return Ok(false);
         }

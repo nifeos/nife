@@ -38,26 +38,32 @@ pub(super) fn page_frame() -> u64 {
 }
 
 /// Where every caretaker maps its read-only grant page.
-pub(super) const GRANT_VA_CARETAKER: u64 = file_system_contract::grant::PAGE_VIRTUAL_ADDRESS;
+pub(super) const GRANT_VA_CARETAKER: u64 =
+    file_system_contract::start_conventions::grant::PAGE_VIRTUAL_ADDRESS;
 
 /// A caretaker's grant page, written before anything can see it: `name` at offset 0 and `names`,
-/// the set, after it ([`file_system_contract::grant::write_page`]). Returns its frame, which the
+/// the set, after it ([`file_system_contract::start_conventions::grant::write_page`]). Returns its frame, which the
 /// caller maps read-only at [`GRANT_VA_CARETAKER`], since a writable page would let the caretaker
 /// widen its own grant.
 ///
 /// Panics on a name or a set the page cannot hold: the shell refuses both at the prompt, so one
 /// arriving here means the wiring built a grant no command line could have named.
 pub(super) fn grant_page(name: &[u8], is_directory: bool, names: &[(&[u8], bool)]) -> u64 {
-    let mut set = [0u8; file_system_contract::nameset::MAXIMUM_BYTES];
+    let mut set = [0u8; file_system_contract::start_conventions::nameset::MAXIMUM_BYTES];
     let n = if names.is_empty() {
         0
     } else {
-        file_system_contract::nameset::encode(names, &mut set)
+        file_system_contract::start_conventions::nameset::encode(names, &mut set)
             .expect("this set does not fit one grant, so no command line could have named it")
     };
-    let mut page = [0u8; file_system_contract::grant::PAGE_USED_BYTES];
-    file_system_contract::grant::write_page(name, is_directory, &set[..n], &mut page)
-        .expect("this name does not fit a grant page, so no command line could have named it");
+    let mut page = [0u8; file_system_contract::start_conventions::grant::PAGE_USED_BYTES];
+    file_system_contract::start_conventions::grant::write_page(
+        name,
+        is_directory,
+        &set[..n],
+        &mut page,
+    )
+    .expect("this name does not fit a grant page, so no command line could have named it");
     let phys = page_frame();
     // SAFETY: a fresh frame of FRAME_BYTES bytes reachable through the direct map, and the page is
     // grant::PAGE_USED_BYTES, which is far smaller.

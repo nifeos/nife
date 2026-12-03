@@ -105,48 +105,44 @@ const ATTRIBUTES: &[&[u8]] = &[
     b"user.\0",
 ];
 
-/// The verbs a session draws from: every code the contract defines, mutating ones included, and
-/// a few it does not.
-const CODES: &[u64] = &[
-    file_system::OPEN,
-    file_system::READ,
-    file_system::WRITE,
-    file_system::CLOSE,
-    file_system::FSTAT,
-    file_system::CREATE,
-    file_system::TRUNCATE,
-    file_system::OPENDIR,
-    file_system::READDIR,
-    file_system::MKDIR,
-    file_system::RENAME,
-    file_system::UNLINK,
-    file_system::RMDIR,
-    file_system::GETXATTR,
-    file_system::SETXATTR,
-    file_system::LISTXATTR,
-    file_system::REMOVEXATTR,
-    file_system::GET_VOLUME_STATISTICS,
-    file_system::SYNC,
-    file_system::GET_MODIFICATION_TIME_UNIX_SECONDS,
-    file_system::SET_MODIFICATION_TIME,
-    file_system::SET_MODIFICATION_TIME_AT_UNIX_SECONDS,
-    file_system::NARROW,
-    64,
-    65,
-    66,
-    0,
-    24,
-    63,
-    67,
-    0xff,
+/// The verbs a session draws from: every code the contract defines, mutating ones included.
+const DEFINED_CODES: &[file_system::Operation] = &[
+    file_system::Operation::OPEN,
+    file_system::Operation::READ,
+    file_system::Operation::WRITE,
+    file_system::Operation::CLOSE,
+    file_system::Operation::FSTAT,
+    file_system::Operation::CREATE,
+    file_system::Operation::TRUNCATE,
+    file_system::Operation::OPENDIR,
+    file_system::Operation::READDIR,
+    file_system::Operation::MKDIR,
+    file_system::Operation::RENAME,
+    file_system::Operation::UNLINK,
+    file_system::Operation::RMDIR,
+    file_system::Operation::GETXATTR,
+    file_system::Operation::SETXATTR,
+    file_system::Operation::LISTXATTR,
+    file_system::Operation::REMOVEXATTR,
+    file_system::Operation::GET_VOLUME_STATISTICS,
+    file_system::Operation::SYNC,
+    file_system::Operation::GET_MODIFICATION_TIME_UNIX_SECONDS,
+    file_system::Operation::SET_MODIFICATION_TIME,
+    file_system::Operation::SET_MODIFICATION_TIME_AT_UNIX_SECONDS,
+    file_system::Operation::NARROW,
 ];
+
+/// The codes outside [`DEFINED_CODES`] a session also draws from.
+const OTHER_CODES: &[u8] = &[64, 65, 66, 0, 24, 63, 67, 0xff];
 
 /// Whether the name a verb carries is a path the walk resolves (as opposed to an attribute
 /// name, or no name).
-fn takes_path(code: u64) -> bool {
+fn takes_path(code: file_system::Operation) -> bool {
     matches!(
         code,
-        file_system::OPEN | file_system::OPENDIR | file_system::GET_MODIFICATION_TIME_UNIX_SECONDS
+        file_system::Operation::OPEN
+            | file_system::Operation::OPENDIR
+            | file_system::Operation::GET_MODIFICATION_TIME_UNIX_SECONDS
     )
 }
 
@@ -179,7 +175,7 @@ fn step_rights(u: &mut Unstructured) -> Result<u64> {
 
 /// One request as drawn: its verb, handle, name, second word and length.
 struct Drawn {
-    code: u64,
+    code: file_system::Operation,
     handle: u64,
     name: Vec<u8>,
     w1: u64,
@@ -187,25 +183,35 @@ struct Drawn {
 }
 
 fn draw(u: &mut Unstructured, held: &BTreeSet<u64>) -> Result<Drawn> {
-    let code = *u.choose(CODES)?;
+    let drawn = u.choose_index(DEFINED_CODES.len() + OTHER_CODES.len())?;
+    let code = match DEFINED_CODES.get(drawn) {
+        Some(code) => *code,
+        None => OTHER_CODES[drawn - DEFINED_CODES.len()].into(),
+    };
     let handle = match u.int_in_range(0..=5)? {
         0 | 1 => file_system::ROOT,
         2..=4 if !held.is_empty() => *held.iter().nth(u.choose_index(held.len())?).unwrap(),
         _ => u.int_in_range(0..=file_system::MAXIMUM_HANDLE)?,
     };
     let mut name: Vec<u8> = match code {
-        file_system::GETXATTR => u.choose(ATTRIBUTES)?.to_vec(),
+        file_system::Operation::GETXATTR => u.choose(ATTRIBUTES)?.to_vec(),
         _ if takes_path(code) || u.ratio(1, 4)? => path(u)?,
         _ => Vec::new(),
     };
     name.truncate(PAGE);
     let w1: u64 = match code {
-        file_system::OPEN | file_system::OPENDIR | file_system::NARROW => step_rights(u)?,
-        file_system::READ | file_system::READDIR => u.int_in_range(0..=1 << 21)?,
+        file_system::Operation::OPEN
+        | file_system::Operation::OPENDIR
+        | file_system::Operation::NARROW => step_rights(u)?,
+        file_system::Operation::READ | file_system::Operation::READDIR => {
+            u.int_in_range(0..=1 << 21)?
+        }
         _ => u.arbitrary()?,
     };
     let len = match code {
-        file_system::READ => u.int_in_range(0..=file_system::MAXIMUM_TRANSFER_BYTES as u64 + 1)?,
+        file_system::Operation::READ => {
+            u.int_in_range(0..=file_system::MAXIMUM_TRANSFER_BYTES as u64 + 1)?
+        }
         _ => name.len() as u64,
     };
     Ok(Drawn {
@@ -219,7 +225,7 @@ fn draw(u: &mut Unstructured, held: &BTreeSet<u64>) -> Result<Drawn> {
 
 /// Rules 1 and 2 for a request whose answer they settle: whether the request is done with.
 fn refused_as_it_must_be(
-    code: u64,
+    code: file_system::Operation,
     handle: u64,
     answer: Reply,
     r0: i64,
@@ -231,15 +237,15 @@ fn refused_as_it_must_be(
             assert_eq!(
                 answer,
                 Err(directory::EROFS),
-                "mutating verb {code} answered {r0}"
+                "mutating verb {code:?} answered {r0}"
             );
             return true;
         }
-        Some(_) if matches!(code, 64..=66) => {
+        Some(_) if matches!(u8::from(code), 64..=66) => {
             assert_eq!(
                 answer,
                 Err(directory::EINVAL),
-                "binding verb {code} answered {r0}"
+                "binding verb {code:?} answered {r0}"
             );
             return true;
         }
@@ -247,7 +253,7 @@ fn refused_as_it_must_be(
             assert_eq!(
                 answer,
                 Err(directory::EINVAL),
-                "unknown code {code} answered {r0}"
+                "unknown code {code:?} answered {r0}"
             );
             return true;
         }
@@ -255,7 +261,7 @@ fn refused_as_it_must_be(
     }
 
     // Rule 2: ROOT stays bound, and no handle but ROOT and the held ones does anything.
-    if code == file_system::CLOSE && handle == file_system::ROOT {
+    if code == file_system::Operation::CLOSE && handle == file_system::ROOT {
         assert_eq!(
             answer,
             Err(directory::EINVAL),
@@ -266,11 +272,11 @@ fn refused_as_it_must_be(
     if handle != file_system::ROOT && !held.contains(&handle) {
         assert!(
             answer.is_err(),
-            "verb {code} on handle {handle}, never minted, answered {r0}"
+            "verb {code:?} on handle {handle}, never minted, answered {r0}"
         );
         return true;
     }
-    if code == file_system::CLOSE {
+    if code == file_system::Operation::CLOSE {
         assert_eq!(answer, Ok(0), "CLOSE of held handle {handle} answered {r0}");
     }
     false
@@ -310,12 +316,14 @@ fn session(u: &mut Unstructured) -> Result<()> {
                     && !name
                         .split(|&b| b == b'/')
                         .any(|c| c == extended_attribute::STORE_DIRECTORY.as_bytes()),
-                "verb {code} succeeded through path {name:?}"
+                "verb {code:?} succeeded through path {name:?}"
             );
         }
 
         match code {
-            file_system::OPEN | file_system::OPENDIR | file_system::NARROW => {
+            file_system::Operation::OPEN
+            | file_system::Operation::OPENDIR
+            | file_system::Operation::NARROW => {
                 assert!(
                     (1..=file_system::MAXIMUM_HANDLE).contains(&value),
                     "minted handle {value} is out of range"
@@ -327,11 +335,11 @@ fn session(u: &mut Unstructured) -> Result<()> {
                     held.len()
                 );
             }
-            file_system::CLOSE => {
+            file_system::Operation::CLOSE => {
                 held.remove(&handle);
             }
             // Rules 4 and 5: bounds, and a stable read.
-            file_system::READ => {
+            file_system::Operation::READ => {
                 let n = value as usize;
                 assert!(
                     n as u64 <= len && n <= window.len(),
@@ -346,13 +354,15 @@ fn session(u: &mut Unstructured) -> Result<()> {
                     "the same READ answered other bytes"
                 );
             }
-            file_system::READDIR | file_system::LISTXATTR | file_system::GET_VOLUME_STATISTICS => {
+            file_system::Operation::READDIR
+            | file_system::Operation::LISTXATTR
+            | file_system::Operation::GET_VOLUME_STATISTICS => {
                 assert!(
                     value as usize <= PAGE,
-                    "verb {code} filled {value} bytes of a page"
+                    "verb {code:?} filled {value} bytes of a page"
                 );
             }
-            file_system::GETXATTR => {
+            file_system::Operation::GETXATTR => {
                 let n = extended_attribute::reply_value_len(r0);
                 assert!(n <= PAGE, "GETXATTR filled {n} bytes of a page");
             }

@@ -3,7 +3,7 @@
 //! The serve loop's dispatch, in the library so a host fuzz target
 //! (`fuzz/fuzz_targets/redoxfs_server_session.rs`) and host tests drive the code the running server
 //! runs. The binary keeps the IO, including the two edges [`ServeEdges`] reaches: the device flush
-//! behind [`file_system_contract::file_system::SYNC`] and the `WRITE` count of milestone 37 (prove RedoxFS's
+//! behind [`file_system_contract::file_system::Operation::SYNC`] and the `WRITE` count of milestone 37 (prove RedoxFS's
 //! crash consistency).
 //!
 //! Names: `handle`, `ServeEdges` and this module's are provisional, minted by the fuzz lane
@@ -26,7 +26,7 @@
 //!   between `extended_attribute::is_valid_name` and the store's use of it, or the value as it is stored. Only
 //!   `GETXATTR` copies first.
 
-use file_system_contract::{block, error, extended_attribute, file_system, operation};
+use file_system_contract::{block, error, extended_attribute, file_system};
 use redoxfs::Disk;
 use syscall::error::{EINVAL, EPERM, Error, Result};
 
@@ -38,12 +38,12 @@ const BLOCK: usize = block::BLOCK_BYTES;
 /// **The serve loop's IO, as the dispatch reaches it.** Everything else a request does is the
 /// [`Server`]'s own logic.
 pub trait ServeEdges {
-    /// Called as an admitted [`file_system::WRITE`] begins, before the server writes. The EL0 binary arms its
+    /// Called as an admitted [`file_system::Operation::WRITE`] begins, before the server writes. The EL0 binary arms its
     /// crash injector here (milestone 37); a host caller usually does nothing.
     fn note_write(&mut self) {}
 
     /// Make the device durable, and return the block server's answer untouched: a count of
-    /// completed synces, or a negative errno passed through unmapped (`file_system::SYNC` documents why).
+    /// completed synces, or a negative errno passed through unmapped (`file_system::Operation::SYNC` documents why).
     fn sync(&mut self) -> i64;
 }
 
@@ -66,12 +66,12 @@ impl<D: Disk> Server<D> {
         window: &mut [u8],
         edges: &mut impl ServeEdges,
     ) -> (i64, u64) {
-        let code = operation(w0);
-        // A sync-only badge (milestone 805 (`reboot` at the prompt), `file_system::BIND_SYNC`) may `SYNC`
+        let code = file_system::operation(w0);
+        // A sync-only badge (milestone 805 (`reboot` at the prompt), `file_system::Operation::BIND_SYNC`) may `SYNC`
         // and nothing else, decided before a handle is read: it names no directory. `EPERM` for
         // everything else, the answer a missing non-naming right gets.
         if self.is_sync_only(badge) {
-            return if code == file_system::SYNC {
+            return if code == file_system::Operation::SYNC {
                 (edges.sync(), 0)
             } else {
                 (error::word(EPERM), 0)
@@ -81,12 +81,15 @@ impl<D: Disk> Server<D> {
         // what it does on Linux), ruling D). `BIND`, `UNBIND` and `BIND_SYNC` name a handle of the
         // binder's own, and a bound badge may not close its grant's `ROOT`.
         let raw = file_system::request_handle(w0);
-        let admitted = if code == file_system::BIND
-            || code == file_system::UNBIND
-            || code == file_system::BIND_SYNC
+        let admitted = if code == file_system::Operation::BIND
+            || code == file_system::Operation::UNBIND
+            || code == file_system::Operation::BIND_SYNC
         {
             Ok(raw as u32)
-        } else if code == file_system::CLOSE && raw == file_system::ROOT && self.scoped(badge) {
+        } else if code == file_system::Operation::CLOSE
+            && raw == file_system::ROOT
+            && self.scoped(badge)
+        {
             Err(Error::new(EINVAL))
         } else {
             self.admit(badge, raw)
@@ -115,11 +118,11 @@ impl<D: Disk> Server<D> {
 
         // A handle a bound badge minted is that badge's, and no other badge can name it.
         if let (
-            file_system::OPEN
-            | file_system::OPENDIR
-            | file_system::CREATE
-            | file_system::MKDIR
-            | file_system::NARROW,
+            file_system::Operation::OPEN
+            | file_system::Operation::OPENDIR
+            | file_system::Operation::CREATE
+            | file_system::Operation::MKDIR
+            | file_system::Operation::NARROW,
             Ok(h),
         ) = (code, &result)
         {
@@ -128,7 +131,7 @@ impl<D: Disk> Server<D> {
         // `OPEN`'s second reply word is the file's size (milestone 606, ruling B); every other
         // verb's is 0.
         let size = match (code, &result) {
-            (file_system::OPEN, Ok(h)) => self.fstat(*h as u32).unwrap_or(0),
+            (file_system::Operation::OPEN, Ok(h)) => self.fstat(*h as u32).unwrap_or(0),
             _ => 0,
         };
         // The one error-mapping site: RedoxFS's Error -> the negated-errno wire value.
@@ -155,55 +158,63 @@ impl<D: Disk> Server<D> {
         match code {
             // The handle field is the **parent directory**, not a file: `file_system::ROOT` is the endpoint's
             // bound directory, which is what every client that predates directory handles sends.
-            file_system::OPEN => {
+            file_system::Operation::OPEN => {
                 // The second word is the rights each directory on a path asks for (ruling A;
-                // `file_system::OPEN`). The check and the resolve read the server's copy of the name.
+                // `file_system::Operation::OPEN`). The check and the resolve read the server's copy of the name.
                 match NameCopy::copy_in(&window[..len]) {
                     Ok(name) => self.open_file_path(handle, &name, offset).map(|h| h as i64),
                     Err(e) => Err(e),
                 }
             }
             // Read straight into the channel, up to the whole of it.
-            file_system::READ => self
+            file_system::Operation::READ => self
                 .read(handle, offset, &mut window[..bulk_len])
                 .map(|n| n as i64),
-            file_system::WRITE => {
+            file_system::Operation::WRITE => {
                 edges.note_write(); // milestone 37: arm the crash if this is the named request
                 self.write(handle, offset, &window[..bulk_len])
                     .map(|n| n as i64)
             }
-            file_system::FSTAT => self.fstat(handle).map(|s| s as i64),
-            file_system::CLOSE => self.close(handle).map(|()| 0),
+            file_system::Operation::FSTAT => self.fstat(handle).map(|s| s as i64),
+            file_system::Operation::CLOSE => self.close(handle).map(|()| 0),
             // OPEN's shape: a name at the start of the channel, a handle back.
-            file_system::CREATE => match NameCopy::copy_in(&window[..len]) {
+            file_system::Operation::CREATE => match NameCopy::copy_in(&window[..len]) {
                 Ok(name) => self.create_file_at(handle, &name).map(|h| h as i64),
                 Err(e) => Err(e),
             },
             // The verbs that hand back authority (milestone 47 (navigation and naming)), in OPEN's
             // shape. The second word is the rights asked for the child, which the server intersects
             // with the parent's.
-            file_system::OPENDIR | file_system::MKDIR => match NameCopy::copy_in(&window[..len]) {
-                Ok(name) if code == file_system::OPENDIR => {
-                    self.open_dir(handle, &name, offset).map(|h| h as i64)
+            file_system::Operation::OPENDIR | file_system::Operation::MKDIR => {
+                match NameCopy::copy_in(&window[..len]) {
+                    Ok(name) if code == file_system::Operation::OPENDIR => {
+                        self.open_dir(handle, &name, offset).map(|h| h as i64)
+                    }
+                    Ok(name) => self.make_dir(handle, &name, offset).map(|h| h as i64),
+                    Err(e) => Err(e),
                 }
-                Ok(name) => self.make_dir(handle, &name, offset).map(|h| h as i64),
-                Err(e) => Err(e),
-            },
+            }
             // The cursor rides in the second word, since `len` is clamped to one page.
-            file_system::READDIR => self
+            file_system::Operation::READDIR => self
                 .read_dir(handle, offset as u32, &mut window[..BLOCK])
                 .map(|n| n as i64),
             // Two directories: the second word packs the destination's (handle, length), both names
             // ride in the channel, and an overrun is `EINVAL`, because clamping a name renames
             // something else.
-            file_system::RENAME => self.rename_request(badge, handle, len, offset, window),
+            file_system::Operation::RENAME => {
+                self.rename_request(badge, handle, len, offset, window)
+            }
             // `rm`'s two verbs, in OPEN's shape with a 0 reply. `UNLINK` refuses a directory and
             // `RMDIR` a non-empty one, so neither removes whatever it finds.
-            file_system::UNLINK | file_system::RMDIR => match NameCopy::copy_in(&window[..len]) {
-                Ok(name) if code == file_system::UNLINK => self.unlink(handle, &name).map(|()| 0),
-                Ok(name) => self.rmdir(handle, &name).map(|()| 0),
-                Err(e) => Err(e),
-            },
+            file_system::Operation::UNLINK | file_system::Operation::RMDIR => {
+                match NameCopy::copy_in(&window[..len]) {
+                    Ok(name) if code == file_system::Operation::UNLINK => {
+                        self.unlink(handle, &name).map(|()| 0)
+                    }
+                    Ok(name) => self.rmdir(handle, &name).map(|()| 0),
+                    Err(e) => Err(e),
+                }
+            }
             _ => self.dispatch_other_verbs(request, window, edges),
         }
     }
@@ -229,30 +240,32 @@ impl<D: Disk> Server<D> {
             // Extended attributes (milestone 57 (partitioning and formatting a real drive, and
             // extended attributes)): the handle is the node the attribute is on, not a parent,
             // since an attribute has no name to resolve.
-            file_system::GETXATTR => self.get_xattr_request(handle, len, window),
+            file_system::Operation::GETXATTR => self.get_xattr_request(handle, len, window),
             // Name then value on the page, the value's length and type code in the second word; an
             // overrun is `EINVAL`, because clipping a value stores something nobody wrote.
-            file_system::SETXATTR => self.set_xattr_request(handle, len, offset, window),
-            file_system::LISTXATTR => self
+            file_system::Operation::SETXATTR => self.set_xattr_request(handle, len, offset, window),
+            file_system::Operation::LISTXATTR => self
                 .list_xattr(handle, &mut window[..BLOCK])
                 .map(|n| n as i64),
-            file_system::REMOVEXATTR => self.remove_xattr(handle, &window[..len]).map(|()| 0),
+            file_system::Operation::REMOVEXATTR => {
+                self.remove_xattr(handle, &window[..len]).map(|()| 0)
+            }
             // The new size rides in the second word: `len` is clamped to one page and would cap it.
-            file_system::TRUNCATE => self.truncate(handle, offset).map(|()| 0),
+            file_system::Operation::TRUNCATE => self.truncate(handle, offset).map(|()| 0),
             // Durability (milestone 55 (Time Machine: SMB3 with Apple's extensions, and mDNS)): the
             // rights check is the core's, the flush is the edge's. The block server's reply (a
             // flush count, or a negative errno) passes through unmapped, the one exception to
             // mapping errors once (nifeos/record:notes/fs-server/caches-and-io.md).
-            file_system::SYNC => self.sync_permitted(handle).map(|()| edges.sync()),
+            file_system::Operation::SYNC => self.sync_permitted(handle).map(|()| edges.sync()),
             // A record in the channel, `r0` its length: three u64s do not fit a reply word, and
             // encoding here keeps the core's verbs free of the wire's layout.
-            file_system::GET_VOLUME_STATISTICS => {
+            file_system::Operation::GET_VOLUME_STATISTICS => {
                 self.statfs(handle).and_then(|(block, total, free)| {
                     file_system_contract::volume_statistics::encode(
-                        &mut window[..BLOCK],
                         block,
                         total,
                         free,
+                        &mut window[..BLOCK],
                     )
                     .map(|n| n as i64)
                     .ok_or(Error::new(EINVAL))
@@ -261,30 +274,32 @@ impl<D: Disk> Server<D> {
             // The mtime verbs (milestone 47's `touch`; DECISIONS §112 (`touch`'s two behaviors need
             // two rights)), in UNLINK's shape. The rights split lives in [`Server::mtime`] and its
             // two siblings.
-            file_system::GET_MODIFICATION_TIME_UNIX_SECONDS => {
+            file_system::Operation::GET_MODIFICATION_TIME_UNIX_SECONDS => {
                 match NameCopy::copy_in(&window[..len]) {
                     Ok(name) => self.mtime(handle, &name).map(|t| t as i64),
                     Err(e) => Err(e),
                 }
             }
-            file_system::SET_MODIFICATION_TIME => match NameCopy::copy_in(&window[..len]) {
-                Ok(name) => self.set_mtime_now(handle, &name).map(|()| 0),
-                Err(e) => Err(e),
-            },
+            file_system::Operation::SET_MODIFICATION_TIME => {
+                match NameCopy::copy_in(&window[..len]) {
+                    Ok(name) => self.set_mtime_now(handle, &name).map(|()| 0),
+                    Err(e) => Err(e),
+                }
+            }
             // The asserted seconds ride in the second word, TRUNCATE's reason.
-            file_system::SET_MODIFICATION_TIME_AT_UNIX_SECONDS => {
+            file_system::Operation::SET_MODIFICATION_TIME_AT_UNIX_SECONDS => {
                 match NameCopy::copy_in(&window[..len]) {
                     Ok(name) => self.set_mtime_at(handle, &name, offset).map(|()| 0),
                     Err(e) => Err(e),
                 }
             }
-            // Ruling D's two control verbs; `file_system::BIND` has the rules, `subtree_scope` enforces them.
+            // Ruling D's two control verbs; `file_system::Operation::BIND` has the rules, `subtree_scope` enforces them.
             // Narrow the directory the handle field names, in OPENDIR's reply shape with no name;
             // the rights asked for ride in the second word.
-            file_system::NARROW => self.narrow(handle, offset).map(|h| h as i64),
-            file_system::BIND => self.bind(badge, handle, offset).map(|()| 0),
-            file_system::UNBIND => self.unbind(badge, offset).map(|()| 0),
-            file_system::BIND_SYNC => self.bind_sync_only(badge, offset).map(|()| 0),
+            file_system::Operation::NARROW => self.narrow(handle, offset).map(|h| h as i64),
+            file_system::Operation::BIND => self.bind(badge, handle, offset).map(|()| 0),
+            file_system::Operation::UNBIND => self.unbind(badge, offset).map(|()| 0),
+            file_system::Operation::BIND_SYNC => self.bind_sync_only(badge, offset).map(|()| 0),
             _ => Err(Error::new(EINVAL)),
         }
     }
@@ -361,7 +376,7 @@ impl<D: Disk> Server<D> {
 /// One admitted request's decoded words, as the dispatch below [`Server::handle`] reads them.
 #[derive(Clone, Copy)]
 struct Request {
-    code: u64,
+    code: file_system::Operation,
     badge: u64,
     handle: u32,
     /// The name or reply length, clamped to one page.

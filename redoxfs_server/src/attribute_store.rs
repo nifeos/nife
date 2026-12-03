@@ -142,3 +142,13 @@ pub(crate) fn drop_store_if_empty<D: Disk>(transaction: &mut Transaction<D>) -> 
         Err(e) => Err(e),
     }
 }
+
+/// The engine error for an edit [`extended_attribute::store`] refused: its error number as it is,
+/// or `EIO` for a blob whose walk stopped at a damaged record, since an edit there would drop every
+/// record after it.
+pub(crate) fn edit_refused(e: extended_attribute::store::EditError) -> Error {
+    match e {
+        extended_attribute::store::EditError::Rejected { code } => Error::new(code),
+        _ => Error::new(EIO),
+    }
+}

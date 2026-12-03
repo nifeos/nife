@@ -65,7 +65,10 @@ restore() {
         rm -f "$SAVED"
     fi
 }
-trap restore EXIT HUP INT TERM
+trap restore EXIT
+trap 'exit 129' HUP
+trap 'exit 130' INT
+trap 'exit 143' TERM
 
 if ! git diff --quiet -- "$LIB"; then
     echo "transfer-size-sweep: $LIB has uncommitted changes; refusing to edit and restore over them" >&2

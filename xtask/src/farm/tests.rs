@@ -144,7 +144,7 @@ fn the_std_copy_drops_doc_examples_and_keeps_the_prose() {
 //! # Examples
 //!
 //! ```
-//! # use entropy_contract::GET;
+//! # use entropy_contract::Operation::GET;
 //! assert_eq!(GET, 1);
 //! ```
 //!
@@ -192,6 +192,17 @@ fn an_out_of_line_module_is_inlined_as_it_was_written_inline() {
          mod private;\npub const PAGE: usize = 4096;"
     );
     assert!(inline_modules("pub mod gone;", |_| None).is_err());
+}
+
+/// A module std has no use for is copied empty, whatever is around it, and no other line changes.
+#[test]
+fn a_module_left_out_is_copied_empty() {
+    assert_eq!(
+        empty_modules_left_out("/// Docs.\npub mod start_conventions;\npub mod error;"),
+        "/// Docs.\npub mod start_conventions {}\npub mod error;"
+    );
+    let unchanged = "    pub mod start_conventions;\npub mod start_conventions_two;";
+    assert_eq!(empty_modules_left_out(unchanged), unchanged);
 }
 
 /// A copied crate that has left the tree resolves to Cargo's checkout of its pin, read from the

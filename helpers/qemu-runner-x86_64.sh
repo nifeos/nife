@@ -517,6 +517,7 @@ qemu-system-x86_64 \
     "$@" <&3 3<&- &
 QEMU=$!
 exec 3<&-
+# signal-trap-continues: the script ends with QEMU's status once it is reaped below
 trap 'kill -TERM "$QEMU" 2>/dev/null' TERM HUP
 wait "$QEMU"
 STATUS=$?

@@ -69,7 +69,11 @@ fn bytes_call(term: sched::RendezvousId, bytes: &[u8]) {
     }
     sched::ipc_call(
         term,
-        [proto::req(proto::OPERATION_BYTES, bytes.len() as u64), w1],
+        [
+            proto::request(proto::Operation::BYTES, bytes.len())
+                .expect("a count the operation takes"),
+            w1,
+        ],
     );
 }
 
@@ -92,14 +96,18 @@ fn line_at(phys: u64, len: usize) -> [u8; 8] {
 
 /// A reader that reads lines until told to stop, reporting every reply, retries included, with
 /// whether the call was answered `Gone` in the third word. A `Gone` is asked again, as a
-/// `FLAG_RETRY` is.
+/// `ReplyFlags::RETRY` is.
 fn spawn_reader(term: sched::RendezvousId, report: sched::RendezvousId, lines: usize) {
     sched::spawn(move || {
         let mut done = 0;
         while done < lines {
             let r = sched::ipc_call(
                 term,
-                [proto::req(proto::OPERATION_READLINE, APP_OUT_LEN), 0],
+                [
+                    proto::request(proto::Operation::READ_LINE, APP_OUT_LEN as usize)
+                        .expect("a count the operation takes"),
+                    0,
+                ],
             );
             let gone = sched::take_ipc_aborted();
             sched::ipc_send(report, [r[0], r[1], gone as u64]);

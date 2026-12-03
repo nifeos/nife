@@ -2,7 +2,7 @@ extern crate std;
 use std::string::String;
 use std::vec::Vec;
 
-use byte_sink_contract::{end_of_stream, pack, with_severity};
+use byte_sink_contract::{Severity, end_of_stream, pack, with_severity};
 
 use super::*;
 
@@ -96,7 +96,7 @@ fn severity_is_the_writers_bits_or_the_streams_inference() {
     let (words, _) = pack(b"explicit\n");
     log.handle(
         2,
-        with_severity(words.word_zero, severity::ERROR),
+        with_severity(words.word_zero, Severity::Error),
         words.word_one,
         words.word_two,
         3,

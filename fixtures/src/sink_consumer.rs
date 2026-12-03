@@ -62,15 +62,13 @@ fn start(startup_word: u64, _a1: u64, _a2: u64) -> ! {
     loop {
         let (w0, w1, w2) = receive(INPUT);
         let mut buf = [0u8; byte_sink_contract::MAXIMUM_INLINE_BYTES];
-        let n = match byte_sink_contract::unpack(
+        let n = match byte_sink_contract::Message::decode(
             byte_sink_contract::MessageWords::new(w0, w1, w2),
             &mut buf,
         ) {
-            byte_sink_contract::Message::Bytes(n) => n,
+            Ok(byte_sink_contract::Message::Bytes(n)) => n,
             // End of stream, or a message this framing does not know: stop reading either way.
-            byte_sink_contract::Message::EndOfStream | byte_sink_contract::Message::Malformed => {
-                break;
-            }
+            Ok(byte_sink_contract::Message::EndOfStream) | Err(_) => break,
         };
         seen += 1;
         if seen == SINK_WARMUP_MESSAGES {
