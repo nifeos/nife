@@ -118,8 +118,9 @@ QEMU models neither the bridge nor this watchdog, so nothing here has a QEMU cou
 ## The served script
 
 The stock script of milestone 257 (boot radon over the network, so the microSD card stops being the
-tax on every boot), with the `fdt` lines added, verbatim. The SHA-256 above covers the file of 1620
-bytes that U-Boot's `.cmd` source holds.
+tax on every boot), with the `fdt` lines added, verbatim. The SHA-256 above is of the image
+`mkimage` makes from these 1620 bytes (1692 with its headers, which hold a timestamp); the text's
+own is `001601096330403bdc25c2cd773559dd2f089306dc0835792594f0d5cf9711af`.
 
 ```
 echo nife: the served boot script is driving this boot, milestone 257
