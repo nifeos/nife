@@ -264,7 +264,46 @@ pub fn capture_console(f: impl FnOnce(), check: impl FnOnce(&str)) {
 /// How many tests this run has skipped, for the final line. Read once, at the end; never
 /// compared against anything today, which is milestone 145's own open question (a run that
 /// skips more over time is a fact worth someone eventually gating on, not silently absorbing).
-static SKIPPED: AtomicUsize = AtomicUsize::new(0);
+static SKIPPED: SkipTally = SkipTally::new();
+
+/// The tests of one image that skipped, by index in the runner's slice. Name provisional, minted
+/// 2026-12-03 (UTC) by lane/skip-counted-once-per-test.
+struct SkipTally([AtomicBool; TIME_RECORD_CAPACITY]);
+
+impl SkipTally {
+    const fn new() -> Self {
+        Self([const { AtomicBool::new(false) }; TIME_RECORD_CAPACITY])
+    }
+
+    /// The test at `index` skipped. A repeated run says so once per run.
+    fn record(&self, index: usize) {
+        let _ = index;
+        self.0.iter().find(|s| !s.swap(true, Ordering::Relaxed));
+    }
+
+    /// How many tests skipped in at least one run.
+    fn count(&self) -> usize {
+        self.0.iter().filter(|s| s.load(Ordering::Relaxed)).count()
+    }
+}
+
+/// Did the test that just returned skip? Set by [`Testable::run`] for [`run_selected`].
+static LAST_TEST_SKIPPED: AtomicBool = AtomicBool::new(false);
+
+/// A test that skips in every run of a repeated boot is one skipped test, so the result line's
+/// subtraction from the tests selected cannot pass zero.
+///
+/// Falsification: replayable `kernel/falsifications/testing.a_test_skipped_in_every_run_counts_once.patch`
+#[cfg(test)]
+#[test_case]
+fn a_test_skipped_in_every_run_counts_once() {
+    static TALLY: SkipTally = SkipTally::new();
+    for _run in 0..3 {
+        TALLY.record(5);
+    }
+    TALLY.record(9);
+    assert_eq!(TALLY.count(), 2);
+}
 
 /// **Skip the current test**, because the fixture it needs is not attached to this boot.
 ///
@@ -1011,7 +1050,7 @@ impl<T: Fn()> Testable for T {
             let reason = unsafe {
                 core::str::from_utf8_unchecked(core::slice::from_raw_parts(skip_ptr, len))
             };
-            SKIPPED.fetch_add(1, Ordering::Relaxed);
+            LAST_TEST_SKIPPED.store(true, Ordering::Relaxed);
 
             let ticks = crate::arch::timer::now().saturating_sub(start);
             record_milliseconds(ticks);
@@ -1196,7 +1235,7 @@ pub fn runner(tests: &[&dyn Testable]) {
     println!();
     // A skipped test is not a pass, and the result line keeps the two apart (milestone 145 (a test
     // that needs hardware the boot doesn't have can say so)).
-    let skipped = SKIPPED.load(Ordering::Relaxed);
+    let skipped = SKIPPED.count();
     if skipped > 0 {
         println!(
             "test result: ok. {} passed, {skipped} skipped",
@@ -1241,7 +1280,11 @@ fn run_selected(tests: &[&dyn Testable], filter: &str) {
         }
         for (index, test) in tests.iter().enumerate() {
             if filter.is_empty() || test.name().contains(filter) {
+                LAST_TEST_SKIPPED.store(false, Ordering::Relaxed);
                 test.run();
+                if LAST_TEST_SKIPPED.load(Ordering::Relaxed) {
+                    SKIPPED.record(index);
+                }
                 // The record holds the sum over every run; `xtask` knows a repeated run by
                 // `test_times::REPEAT_ANNOUNCEMENT` and reads it as one.
                 let milliseconds = LAST_TEST_MILLISECONDS.load(Ordering::Relaxed);
