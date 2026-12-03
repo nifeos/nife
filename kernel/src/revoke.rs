@@ -640,7 +640,7 @@ pub fn list_mapping(root: u64, cursor: u64) -> Listing {
 
 /// **Hand `paid` each page table `root`'s space built for an address in `vas`**: the table page of
 /// every [`TABLE`] record in that space's log whose building address lies in `vas`. Nothing for a
-/// space this log does not know. For the system tests, which tell a builder's one-time scratch
+/// space this log does not know. For tests: the system tests tell a builder's one-time scratch
 /// tables from a page a cleanup path kept.
 ///
 /// Name: provisional.

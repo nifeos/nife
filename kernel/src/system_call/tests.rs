@@ -409,6 +409,8 @@ fn a_refused_call_carries_nothing_but_its_code() {
         "the test needs an empty slot to name"
     );
     let mut trap = TrapFrame::for_user_entry(0, 0, [empty, moho_abi::rendezvous::SEND, 2, 3]);
+    // x86_64's fourth argument register is not the one a program's entry word 3 goes in.
+    trap.set_arg(3, 3);
     trap.set_arg(4, 4);
     trap.set_system_call_nr(moho_abi::SYSTEM_CALL_INVOKE);
     dispatch(&mut trap);
@@ -739,7 +741,8 @@ fn the_method_table_defines_exactly_the_interfaces_methods() {
 }
 
 /// **The inline half of the check never admits what the whole check refuses**: for every method
-/// number in `0..=0xFFFF` and a few word patterns, [`arguments::plainly_admitted`] passes a call
+/// number in `0..=0xFFFF` and a few word patterns, and one bit at a
+/// time in every subset of the words for the first 128 numbers, [`arguments::plainly_admitted`] passes a call
 /// only when its definition admits it; and the IPC round trip's methods pass it, so the out-of-line
 /// half is never on that path.
 ///
