@@ -1,4 +1,4 @@
-//! **When a held key types again** (milestone 1213 (USB keyboard Caps Lock, lamps and key repeat)):
+//! **When a held key types again** (milestone 1213 (USB keyboard Caps Lock, LEDs and key repeat)):
 //! `usb_keyboard_driver`'s decision, kept here so host tests step its clock.
 //!
 //! Every doubt stops the repeat, because one that outlives its key types into a shell: the caller
@@ -28,12 +28,16 @@ pub struct KeyRepeat {
 
 impl KeyRepeat {
     /// Nothing held.
+    ///
+    /// Name: provisional, minted 2026-12-03 (UTC) by milestone/1213-usb-keyboard-lamps-and-repeat.
     pub const fn new() -> KeyRepeat {
         KeyRepeat { held: None }
     }
 
     /// Key `code` went down at `now`. It replaces any key that was repeating; a key that types
     /// nothing (`types` is false: a modifier, a lock key) replaces it with none.
+    ///
+    /// Name: provisional, minted 2026-12-03 (UTC) by milestone/1213-usb-keyboard-lamps-and-repeat.
     pub const fn press(&mut self, code: u16, types: bool, now: u64) {
         self.held = if types {
             Some((code, now.saturating_add(REPEAT_DELAY_NANOSECONDS)))
@@ -43,6 +47,8 @@ impl KeyRepeat {
     }
 
     /// Key `code` went up.
+    ///
+    /// Name: provisional, minted 2026-12-03 (UTC) by milestone/1213-usb-keyboard-lamps-and-repeat.
     pub fn release(&mut self, code: u16) {
         if self.held.is_some_and(|(held, _)| held == code) {
             self.held = None;
@@ -50,17 +56,23 @@ impl KeyRepeat {
     }
 
     /// The keyboard left, or it is no longer known what is held.
+    ///
+    /// Name: provisional, minted 2026-12-03 (UTC) by milestone/1213-usb-keyboard-lamps-and-repeat.
     pub const fn stop(&mut self) {
         self.held = None;
     }
 
     /// When the next repeat is due, for a timer.
+    ///
+    /// Name: provisional, minted 2026-12-03 (UTC) by milestone/1213-usb-keyboard-lamps-and-repeat.
     pub fn due(&self) -> Option<u64> {
         self.held.map(|(_, due)| due)
     }
 
     /// The key to type again if its time has come at `now`, once: the next is an interval after
     /// `now`.
+    ///
+    /// Name: provisional, minted 2026-12-03 (UTC) by milestone/1213-usb-keyboard-lamps-and-repeat.
     pub fn take_due(&mut self, now: u64) -> Option<u16> {
         match self.held {
             Some((code, due)) if now >= due => {

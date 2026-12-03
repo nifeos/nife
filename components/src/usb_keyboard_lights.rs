@@ -1,4 +1,4 @@
-//! **When to tell a keyboard what its lights show** (milestone 1213 (USB keyboard Caps Lock, lamps
+//! **When to tell a keyboard what its lights show** (milestone 1213 (USB keyboard Caps Lock, LEDs
 //! and key repeat)): `usb_keyboard_driver`'s decision, kept here so host tests drive it.
 //!
 //! The driver never waits for a lights transfer: one is in flight at a time, and the change that
@@ -36,6 +36,8 @@ pub struct KeyboardLights {
 
 impl KeyboardLights {
     /// A keyboard just attached, told nothing, so the first [`KeyboardLights::next`] answers.
+    ///
+    /// Name: provisional, minted 2026-12-03 (UTC) by milestone/1213-usb-keyboard-lamps-and-repeat.
     pub const fn new() -> KeyboardLights {
         KeyboardLights {
             told: None,
@@ -46,6 +48,8 @@ impl KeyboardLights {
 
     /// What to send now so the keyboard shows `wanted`, or `None`: it was told that already, a
     /// transfer is in flight, or it was given up on.
+    ///
+    /// Name: provisional, minted 2026-12-03 (UTC) by milestone/1213-usb-keyboard-lamps-and-repeat.
     pub fn next(&self, wanted: Lights) -> Option<Lights> {
         if self.given_up || self.in_flight.is_some() || self.told == Some(wanted) {
             None
@@ -55,6 +59,8 @@ impl KeyboardLights {
     }
 
     /// A transfer saying `lights` was placed, its status stage at `status_at`.
+    ///
+    /// Name: provisional, minted 2026-12-03 (UTC) by milestone/1213-usb-keyboard-lamps-and-repeat.
     pub const fn placed(&mut self, lights: Lights, status_at: u64) {
         self.told = Some(lights);
         self.in_flight = Some(status_at);
@@ -62,6 +68,8 @@ impl KeyboardLights {
 
     /// Endpoint 0 completed the block at `at`, having `failed` or not. A failed transfer is not
     /// repeated until the lights next change, so a keyboard that refuses them is asked once a press.
+    ///
+    /// Name: provisional, minted 2026-12-03 (UTC) by milestone/1213-usb-keyboard-lamps-and-repeat.
     pub fn completed(&mut self, at: u64, failed: bool) -> LightsCompletion {
         match self.in_flight {
             Some(_) if failed => {
@@ -78,6 +86,8 @@ impl KeyboardLights {
 
     /// The halted endpoint could not be reset, or the ring had no room: send nothing more until the
     /// keyboard is replugged.
+    ///
+    /// Name: provisional, minted 2026-12-03 (UTC) by milestone/1213-usb-keyboard-lamps-and-repeat.
     pub const fn give_up(&mut self) {
         self.given_up = true;
     }

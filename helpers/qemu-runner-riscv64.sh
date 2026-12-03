@@ -348,8 +348,8 @@ elif [ -n "$NIFE_SCREEN_MON" ]; then
     MON="-monitor unix:$NIFE_SCREEN_MON,server,nowait"
 fi
 
-# A VNC server on the socket NIFE_KEYBOARD_LIGHTS names (milestone 1213): the one place QEMU says
-# which lights the guest lit on its keyboard.
+# A VNC server on the socket NIFE_KEYBOARD_LIGHTS names (milestone 1213 (USB keyboard Caps Lock,
+# LEDs and key repeat)): the one place QEMU says which lights the guest lit on its keyboard.
 if [ -n "$NIFE_KEYBOARD_LIGHTS" ]; then
     MON="$MON -vnc unix:$NIFE_KEYBOARD_LIGHTS"
 fi
