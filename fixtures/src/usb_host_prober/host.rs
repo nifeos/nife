@@ -514,11 +514,17 @@ impl Host {
         Ok(())
     }
 
-    /// **Tell the controller device `d` is a hub**: its slot context's hub fields, and no endpoint.
+    /// **Tell the controller device `d` is a hub**: its slot context's hub fields, and no
+    /// endpoint changed.
     pub(crate) fn set_hub(&mut self, d: usize, hub: context::Hub) -> Result<(), Fail> {
         let device = self.devices[d].as_mut().ok_or(Fail::Gone)?;
         device.context.hub = Some(hub);
-        let (slot, at) = (device.slot, device.context);
+        let (slot, mut at) = (device.slot, device.context);
+        // The slot context counts up to the last endpoint configured (xHCI 1.2 section 6.2.2), and
+        // an exchange before this may have opened some.
+        if let Some(last) = DeviceContextIndex::new((device.running | 0b10).ilog2() as u8) {
+            at.entries = last;
+        }
         zero_page(direct_memory_access::INPUT_CONTEXT);
         self.input_context(0, context::input_control(1, 0));
         self.input_context(1, at.double_words());
@@ -533,8 +539,35 @@ impl Host {
         Ok(())
     }
 
+    /// Stop every device's configured endpoints. A hub keeps its slot while the devices behind it
+    /// are visited, so its endpoint may still be running on the page [`Host::open`] clears.
+    fn stop_pipes(&mut self) -> Result<(), Fail> {
+        for at in 0..DEVICES {
+            let Some(device) = self.devices[at] else {
+                continue;
+            };
+            for dci in 2..32u32 {
+                if device.running & 1 << dci == 0 {
+                    continue;
+                }
+                let words = [
+                    0,
+                    0,
+                    0,
+                    STOP_ENDPOINT << 10 | dci << 16 | u32::from(device.slot.get()) << 24,
+                ];
+                // A halted or stopped endpoint refuses to stop and needs no stopping.
+                match self.command(TransferRequestBlock::from_double_words(words)) {
+                    Ok(_) | Err(Fail::Code(_)) => {}
+                    Err(f) => return Err(f),
+                }
+            }
+        }
+        Ok(())
+    }
+
     /// **Open one or two endpoints of device `d`**, in place of the ones it had open. They use the
-    /// one page pipes have, so a pipe opened earlier is dead.
+    /// one page pipes have, so a pipe opened earlier, on any device, is dead.
     pub(crate) fn open<const N: usize>(
         &mut self,
         d: usize,
@@ -542,21 +575,7 @@ impl Host {
     ) -> Result<[Pipe; N], Fail> {
         const { assert!(N <= 2) };
         let device = self.devices[d].ok_or(Fail::Gone)?;
-        for dci in 2..32u32 {
-            if device.running & 1 << dci != 0 {
-                let words = [
-                    0,
-                    0,
-                    0,
-                    STOP_ENDPOINT << 10 | dci << 16 | u32::from(device.slot.get()) << 24,
-                ];
-                // A halted endpoint refuses to stop and needs no stopping.
-                match self.command(TransferRequestBlock::from_double_words(words)) {
-                    Ok(_) | Err(Fail::Code(_)) => {}
-                    Err(f) => return Err(f),
-                }
-            }
-        }
+        self.stop_pipes()?;
         zero_page(direct_memory_access::INTERRUPT_RING);
         zero_page(direct_memory_access::INPUT_CONTEXT);
         let mut add = 0;
