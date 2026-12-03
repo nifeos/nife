@@ -1,0 +1,22 @@
+Falsifies `kernel::pci::tests::a_silenced_function_sends_no_messages`.
+
+Architecture: riscv64
+
+The defect: `silence_messages` sets the enable bit it is meant to clear, so a function whose vector
+is handed to another goes on sending it.
+
+Expected to fail: "MSI-X was left on".
+
+diff --git a/kernel/src/pci.rs b/kernel/src/pci.rs
+index 8f995fc2ce..18278c7aa8 100644
+--- a/kernel/src/pci.rs
++++ b/kernel/src/pci.rs
+@@ -949,7 +949,7 @@ pub(crate) fn silence_messages(requester_id: u32) {
+         cfg_write32(
+             bus_device_function,
+             offset,
+-            head & !(u32::from(enable) << 16),
++            head | (u32::from(enable) << 16),
+         );
+         let _ = cfg_read32(bus_device_function, offset);
+     }

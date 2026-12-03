@@ -130,6 +130,10 @@ mod tests {
     /// **The domain is on and sends messages.** The machine-level domain may refuse MSI mode to
     /// a child (the DM bit is read-only where the hardware has one mode); QEMU's child takes it,
     /// and a domain left in direct mode would deliver nothing to an IMSIC, silently.
+    ///
+    /// Falsification: attested 2026-12-03. With `NIFE_AIA=1` and `initialize` leaving
+    /// `domaincfg.IE` clear, it fails: the domain is off. QEMU hardwires DM to 1 here, so leaving
+    /// that out changes nothing.
     #[test_case]
     fn the_domain_is_enabled_in_msi_delivery_mode() {
         if base() == 0 {

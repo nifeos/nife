@@ -1846,6 +1846,8 @@ mod tests {
     /// function back as it was; a number no function has is left alone.
     ///
     /// Name: provisional, minted 2026-12-03 (UTC) by milestone/1065-aia-bugs.
+    ///
+    /// Falsification: replayable `kernel/falsifications/pci.tests.a_silenced_function_sends_no_messages.patch`
     #[cfg(target_arch = "riscv64")]
     #[test_case]
     fn a_silenced_function_sends_no_messages() {
@@ -1889,6 +1891,9 @@ mod tests {
     /// [`bind_function_interrupt`] the `None` that `alloc_msi_vector` answers once the band is
     /// spent, for a real function that declares an INTx pin (the swizzle would answer `Some` for
     /// it), and expects no route.
+    ///
+    /// Falsification: attested 2026-12-03. With riscv64's `NIFE_AIA=1` and
+    /// `bind_function_interrupt` falling through to the swizzle, it fails with INTx source 34.
     #[cfg(any(target_arch = "x86_64", target_arch = "riscv64"))]
     #[test_case]
     fn a_function_left_without_an_msi_vector_is_not_brought_up() {

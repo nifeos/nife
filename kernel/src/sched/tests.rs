@@ -1122,13 +1122,20 @@ fn an_unrouted_line_is_masked_until_the_next_driver_enables_it() {
 /// line is raised once and left high: the driver's first ACKNOWLEDGE must bring a second message
 /// with no second edge, and once the device is quiet the next must bring none. Under the AIA the
 /// APLIC forgets a level source when it sends its message, so `drivers::aplic::retrigger` is the
-/// only thing that brings the second; under the PLIC it is the completion.
+/// only thing that brings the second. Skipped under the PLIC, whose completion does this in the
+/// specification and not in QEMU, which pends a source only on a rising edge.
 ///
 /// Name: provisional, minted 2026-12-03 (UTC) by milestone/1065-aia-bugs.
+///
+/// Falsification: attested 2026-12-03. With `NIFE_AIA=1` and `aplic::retrigger` writing nothing,
+/// the second message never comes.
 #[cfg(target_arch = "riscv64")]
 #[test_case]
 fn a_line_still_asserted_at_the_acknowledge_is_delivered_again() {
     static WOKEN: AtomicU64 = AtomicU64::new(0);
+    if !crate::arch::interrupt_controller::is_aia() {
+        crate::testing::skip!("a PLIC machine: QEMU's pends only on a rising edge");
+    }
     WOKEN.store(0, Ordering::SeqCst);
 
     let intid = delivery_interrupt_number();

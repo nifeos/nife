@@ -639,6 +639,9 @@ mod tests {
     /// [`initialize_this_cpu`]'s opening would take no message, and a vector given to it would be
     /// lost silently. A hart's CSRs are readable only on that hart, so this checks the one it runs
     /// on; the other harts open theirs by the same call.
+    ///
+    /// Falsification: attested 2026-12-03. With `NIFE_AIA=1` and `imsic::open_this_hart` writing
+    /// 0 to `eidelivery`, it fails: eidelivery is off.
     #[test_case]
     fn this_harts_interrupt_file_delivers_under_the_aia() {
         if !is_aia() {
@@ -656,6 +659,9 @@ mod tests {
     /// written anywhere but an interrupt file's first word would be lost. A function brought up
     /// again keeps its vector, and another's differs. Takes two identities for requesters no
     /// function has, and puts them back.
+    ///
+    /// Falsification: attested 2026-12-03. With `NIFE_AIA=1` and `alloc_msi_vector`'s band starting
+    /// at the highest wired source itself, it fails: vector 96 is a wired source's number.
     #[test_case]
     fn message_vectors_are_above_the_wired_sources_and_routable() {
         if !is_aia() {
@@ -719,6 +725,9 @@ mod tests {
     /// band.
     ///
     /// Name: provisional, minted 2026-12-03 (UTC) by milestone/1065-aia-bugs.
+    ///
+    /// Falsification: attested 2026-12-03. With `NIFE_AIA=1` and `choose_identity` taking a vector
+    /// whatever its route, it hands on the routed 2 rather than 4.
     #[test_case]
     fn a_spent_table_hands_on_only_a_vector_whose_driver_has_gone() {
         const fn grant(requester_id: u32, had_owner: bool) -> Option<MsiGrant> {
@@ -774,6 +783,10 @@ mod tests {
     /// route stands nobody else is handed it.
     ///
     /// Name: provisional, minted 2026-12-03 (UTC) by milestone/1065-aia-bugs.
+    ///
+    /// Falsification: attested 2026-12-03. With `NIFE_AIA=1`: with `choose_identity` taking a
+    /// vector whatever its route, a vector with a driver is handed on; with `confirm_route` never
+    /// recording an owner, the vector whose driver had gone is not.
     #[test_case]
     fn a_vector_is_handed_back_when_its_driver_goes() {
         static LEAVE: core::sync::atomic::AtomicBool = core::sync::atomic::AtomicBool::new(false);
@@ -847,6 +860,10 @@ mod tests {
     /// it reaches the table. `enable` of a refused source arms nothing.
     ///
     /// Name: provisional, minted 2026-12-03 (UTC) by milestone/1065-aia-bugs.
+    ///
+    /// Falsification: attested 2026-12-03. With `NIFE_AIA=1`: with `confirm_route` accepting every
+    /// wired source, source 0 is accepted; with `enable_identity` refusing none, `aplic::arm`
+    /// asserts on source 0.
     #[test_case]
     fn a_wired_source_that_cannot_be_armed_is_refused() {
         if !is_aia() {

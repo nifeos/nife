@@ -408,6 +408,8 @@ fn message_window_sweep(image: &'static [u8], aimed_at_window: bool) -> Option<M
 ///
 /// Falsification: attested 2026-12-02. With `alloc_msi_vector`'s lookup of a held grant removed,
 /// it fails on both legs: each start hands the disk a new vector, and on VT-d a new entry.
+/// On riscv64 (attested 2026-12-03, `NIFE_AIA=1`), with `choose_identity`'s removed, 17 vectors are
+/// handed out for 1.
 ///
 /// Name: provisional, minted 2026-12-02 (UTC) by lane/msi-vectors-freed-at-driver-exit.
 #[cfg(any(target_arch = "riscv64", target_arch = "x86_64"))]
