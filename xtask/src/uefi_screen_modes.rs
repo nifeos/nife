@@ -94,7 +94,7 @@ fn mode_hands_the_screen_over(esp: &std::path::Path, mode: &Mode) -> bool {
 /// token 8 rows taller than the 16 MiB a `VGA` device has, and read the kernel's own report. The
 /// token is the runner's, so nothing in the kernel exists for this check.
 ///
-/// The base is where SeaBIOS puts the device's memory on this machine. Were it to move, the first
+/// The base is where `SeaBIOS` puts the device's memory on this machine. Were it to move, the first
 /// page would fail to read back and this would fail on the line it wants.
 ///
 /// Name: provisional (lane `screen-readback-clip`).

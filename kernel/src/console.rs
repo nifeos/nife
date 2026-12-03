@@ -22,7 +22,7 @@ use crate::drivers::pl011::Pl011 as ConsoleUart;
 #[cfg(target_arch = "x86_64")]
 type ConsoleUart = crate::drivers::ns16550::Ns16550<crate::arch::PortIo>;
 use machine_discovery::framebuffer::Framebuffer;
-use machine_discovery::screen_readback::{self, Verdict};
+use machine_discovery::screen_read_back::{self, Verdict};
 use screen_console::{Cells, PixelSink, ScreenConsole};
 
 use crate::sync::{InterruptSafeMutualExclusionLock, rank};
@@ -231,7 +231,7 @@ const CONSOLE_KIND: &str = "NS16550";
 /// `found` is what the previous boot stage measured and wrote into the boot handoff; `virt` is
 /// where that framebuffer is readable (the direct map). Returns the screen to use and its grid in
 /// character cells, or `None` when the geometry cannot hold one. The screen returned is `found`
-/// less any rows at its end that do not keep what is written to them ([`screen_readback`]), and everything
+/// less any rows at its end that do not keep what is written to them ([`screen_read_back`]), and everything
 /// that asks for the screen later gets that one. Whatever firmware left on the screen is gone.
 ///
 /// # Safety
@@ -270,7 +270,7 @@ pub(crate) unsafe fn attach_screen(
             found.height,
             screen.height,
         ),
-        Verdict::Unclipped {
+        Verdict::KeptAll {
             failed,
             samples,
             why,
@@ -283,7 +283,7 @@ pub(crate) unsafe fn attach_screen(
     Some((usable, cols, rows))
 }
 
-/// [`screen_readback::probe`] over the screen at `virt`, then black over whatever a clipped screen's last,
+/// [`screen_read_back::probe`] over the screen at `virt`, then black over whatever a clipped screen's last,
 /// partial row still shows. The clear that follows in [`attach_screen`] removes the probe's own
 /// words from the rest.
 ///
@@ -291,22 +291,21 @@ pub(crate) unsafe fn attach_screen(
 ///
 /// `virt` must name `found.span()` bytes of mapped, writable framebuffer memory.
 unsafe fn read_screen_back(found: Framebuffer, virt: u64) -> Verdict {
-    let mut pixels = virt as *mut u8;
-    // SAFETY: the probe's offsets are four-byte words inside `found.span()`, aligned in memory:
-    // `virt` and `found.base` are the same address modulo a page.
-    let verdict = screen_readback::probe(
+    let verdict = screen_read_back::probe(
         found,
-        &mut pixels,
-        |p, at, word| unsafe { p.add(at).cast::<u32>().write_volatile(word) },
+        &mut (),
+        // SAFETY: the probe's offsets are four-byte words inside `found.span()`, aligned in memory:
+        // `virt` and `found.base` are the same address modulo a page.
+        |(), at, word| unsafe { ((virt as usize + at) as *mut u32).write_volatile(word) },
         crate::arch::direct_memory_access_write_barrier,
         // SAFETY: as the write.
-        |p, at| unsafe { p.add(at).cast::<u32>().read_volatile() },
+        |(), at| unsafe { ((virt as usize + at) as *const u32).read_volatile() },
         |screen| ScreenConsole::new(screen).is_some(),
     );
     if let Verdict::TailLost { screen, first_lost } = verdict {
         for at in screen.span().unwrap_or(first_lost)..first_lost {
             // SAFETY: before `first_lost`, which is inside `found.span()`.
-            unsafe { pixels.add(at).write_volatile(0) };
+            unsafe { ((virt as usize + at) as *mut u8).write_volatile(0) };
         }
     }
     verdict

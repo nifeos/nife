@@ -497,7 +497,7 @@ fn uefi_serial_transcript_holds(transcript: &str) -> bool {
 }
 
 /// Whether the kernel's readback found pages of the screen that do not keep what is written
-/// (`machine_discovery::screen_readback`), after saying so. QEMU's screen keeps all of it.
+/// (`machine_discovery::screen_read_back`), after saying so. QEMU's screen keeps all of it.
 ///
 /// Name: provisional (lane `screen-readback-clip`).
 pub(crate) fn screen_was_distrusted(transcript: &str) -> bool {

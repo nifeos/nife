@@ -2,7 +2,7 @@
 //! describe a screen whose last pages are not memory anybody can write: on xenon the linear map of
 //! a 3840x2160 screen runs into memory the graphics controller keeps for itself, so writes past
 //! row 2116 are dropped and read back as 0. [`probe`] writes one word to each page, reads them
-//! back, and answers with a [`Verdict`]; [`judge`] is the decision alone, from the samples.
+//! back, and answers with a [`Verdict`]; [`verdict_from_samples`] is the decision alone, from the samples.
 //!
 //! Name: provisional minted 2026-12-03 (UTC) by lane/screen-readback-clip.
 //!
@@ -21,7 +21,7 @@ const PAGE: u64 = 4096;
 
 /// The bits of a pixel compared: the fourth byte of both pixel orders is unused, so hardware may
 /// not keep it.
-const COLOUR: u32 = 0x00ff_ffff;
+const COLOR_BITS: u32 = 0x00ff_ffff;
 
 /// What a screen's readback says to use of it.
 ///
@@ -39,7 +39,7 @@ pub enum Verdict {
         first_lost: usize,
     },
     /// Samples failed in some other shape, so no height is known to be right: use all of it.
-    Unclipped {
+    KeptAll {
         /// How many samples failed.
         failed: usize,
         /// How many samples there were.
@@ -49,7 +49,7 @@ pub enum Verdict {
     },
 }
 
-/// Why [`Verdict::Unclipped`] clipped nothing.
+/// Why [`Verdict::KeptAll`] clipped nothing.
 ///
 /// Name: provisional, minted 2026-12-03 (UTC) by lane/screen-readback-clip.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -84,7 +84,7 @@ impl Verdict {
     pub const fn usable(&self, found: Framebuffer) -> Framebuffer {
         match self {
             Self::TailLost { screen, .. } => *screen,
-            Self::Whole | Self::Unclipped { .. } => found,
+            Self::Whole | Self::KeptAll { .. } => found,
         }
     }
 }
@@ -113,7 +113,7 @@ const fn word(index: usize) -> u32 {
 ///
 /// Name: provisional, minted 2026-12-03 (UTC) by lane/screen-readback-clip.
 #[must_use]
-pub fn judge(
+pub fn verdict_from_samples(
     found: Framebuffer,
     samples: impl Iterator<Item = (usize, bool)>,
     holds: impl FnOnce(Framebuffer) -> bool,
@@ -134,28 +134,28 @@ pub fn judge(
     let Some((nth, first_lost)) = first_lost else {
         return Verdict::Whole;
     };
-    let unclipped = |why| Verdict::Unclipped {
+    let kept_all = |why| Verdict::KeptAll {
         failed,
         samples: count,
         why,
     };
     if nth == 1 {
-        return unclipped(Why::FirstPage);
+        return kept_all(Why::FirstPage);
     }
     if scattered {
-        return unclipped(Why::Scattered);
+        return kept_all(Why::Scattered);
     }
     let screen = Framebuffer {
         height: u32::try_from(first_lost / found.stride as usize).unwrap_or(found.height),
         ..found
     };
     if screen.height == 0 || !holds(screen) {
-        return unclipped(Why::TooShort);
+        return kept_all(Why::TooShort);
     }
     Verdict::TailLost { screen, first_lost }
 }
 
-/// **Write one word to each page of `found`, read them all back, and [`judge`]**. `write` and
+/// **Write one word to each page of `found`, read them all back, and [`verdict_from_samples`]**. `write` and
 /// `read` take a byte offset of an aligned four-byte word inside the screen's span; `settle` runs
 /// between the two passes and must make the writes reach the screen. What the samples held is lost.
 ///
@@ -182,16 +182,16 @@ pub fn probe<S>(
         }
     }
     settle();
-    judge(
+    verdict_from_samples(
         found,
         (0..pages).filter_map(|index| {
             let at = offset(found.base, span, index)?;
-            Some((at, read(screen, at) & COLOUR == word(index)))
+            Some((at, read(screen, at) & COLOR_BITS == word(index)))
         }),
         holds,
     )
 }
 
 #[cfg(test)]
-#[path = "screen_readback_tests.rs"]
+#[path = "screen_read_back_tests.rs"]
 mod tests;

@@ -7,7 +7,7 @@ extern crate std;
 use std::vec;
 use std::vec::Vec;
 
-use super::{Verdict, Why, judge, offset, probe};
+use super::{Verdict, Why, offset, probe, verdict_from_samples};
 use crate::framebuffer::{Framebuffer, PixelOrder};
 
 /// The screen the probe was written for: 3840x2160 with a lost tail at 31 MiB.
@@ -96,7 +96,7 @@ fn a_dead_screen_clips_nothing() {
             |_| true,
         );
         assert!(
-            matches!(verdict, Verdict::Unclipped { failed, samples, why: Why::FirstPage }
+            matches!(verdict, Verdict::KeptAll { failed, samples, why: Why::FirstPage }
                 if failed == samples && samples == 8100)
         );
         assert_eq!(verdict.usable(FOUR_K), FOUR_K);
@@ -109,7 +109,7 @@ fn a_lost_first_page_clips_nothing() {
     let verdict = Memory::new(&FOUR_K, |p| (p != 0).then_some(p)).verdict(FOUR_K);
     assert!(matches!(
         verdict,
-        Verdict::Unclipped {
+        Verdict::KeptAll {
             failed: 1,
             why: Why::FirstPage,
             ..
@@ -124,7 +124,7 @@ fn a_failure_with_a_good_page_after_it_clips_nothing() {
     for lost in [vec![5000], vec![5000, 6000, last], vec![last - 1]] {
         let verdict = Memory::new(&FOUR_K, |p| (!lost.contains(&p)).then_some(p)).verdict(FOUR_K);
         assert!(
-            matches!(verdict, Verdict::Unclipped { failed, why: Why::Scattered, .. }
+            matches!(verdict, Verdict::KeptAll { failed, why: Why::Scattered, .. }
                 if failed == lost.len()),
             "{lost:?}: {verdict:?}"
         );
@@ -146,7 +146,7 @@ fn two_pages_that_alias_clip_nothing() {
     let verdict = Memory::new(&FOUR_K, |p| Some(if p == 4000 { 3000 } else { p })).verdict(FOUR_K);
     assert!(matches!(
         verdict,
-        Verdict::Unclipped {
+        Verdict::KeptAll {
             failed: 1,
             why: Why::Scattered,
             ..
@@ -159,14 +159,14 @@ fn two_pages_that_alias_clip_nothing() {
 #[test]
 fn a_screen_is_not_clipped_to_nothing() {
     let samples = || [(0, true), (4096, true), (8192, false)].into_iter();
-    let short = |found, least| judge(found, samples(), |s| s.height >= least);
-    let unclipped = Verdict::Unclipped {
+    let short = |found, least| verdict_from_samples(found, samples(), |s| s.height >= least);
+    let kept_all = Verdict::KeptAll {
         failed: 1,
         samples: 3,
         why: Why::TooShort,
     };
-    assert_eq!(short(screen(4096, 1), 0), unclipped);
-    assert_eq!(short(screen(512, 5), 5), unclipped);
+    assert_eq!(short(screen(4096, 1), 0), kept_all);
+    assert_eq!(short(screen(512, 5), 5), kept_all);
     assert!(
         matches!(short(screen(512, 5), 4), Verdict::TailLost { screen, .. } if screen.height == 4)
     );
