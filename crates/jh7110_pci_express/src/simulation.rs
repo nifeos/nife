@@ -10,10 +10,19 @@
 
 use std::collections::HashMap;
 
+use pci_configuration_space::{BusDeviceFunction, ConfigurationAccess};
+
 use crate::{
     Block, PortNumber, Registers, bridge, general_purpose_input_output as gpio, glue,
     physical_layer,
 };
+
+/// The class code an NVMe controller reports: mass storage (`0x01`), non-volatile memory
+/// (`0x08`), the Non-Volatile Memory Express programming interface (`0x02`).
+///
+/// Name: provisional. Considered: `CLASS_NON_VOLATILE_MEMORY_EXPRESS`, the spelling the crate
+/// used before it dropped the constant; the noun-last form matches the NVMe crate's `CLASS_CODE`.
+pub const NON_VOLATILE_MEMORY_EXPRESS_CLASS: u32 = 0x01_08_02;
 
 /// One thing the bring-up did, in order, for the ordering tests.
 ///
@@ -40,7 +49,7 @@ pub struct Simulated {
     clocks_on: bool,
     pub link_trained: bool,
     /// The root port's type 1 header words this model stores (bus numbers, windows, command).
-    root_port: HashMap<u64, u32>,
+    root_port: HashMap<u32, u32>,
     /// The NVMe controller's BAR0 and BAR1 as written.
     endpoint_bars: [u32; 2],
     reset_pin: u32,
@@ -182,7 +191,7 @@ impl Simulated {
     /// A configuration read at `offset` bytes into the `cfg` window, as the processor sees it.
     ///
     /// Name: provisional, minted 2026-11-19 (UTC) by lane milestone/163-jh7110-pcie-root-complex.
-    pub fn configuration_read(&self, offset: u64) -> u32 {
+    pub fn configuration_read(&self, offset: u32) -> u32 {
         if !self.configuration_decodes() {
             // An untranslated window is a bus error on the silicon; the model answers what a
             // walk would treat as nothing there.
@@ -204,7 +213,7 @@ impl Simulated {
     /// A configuration write, the counterpart of [`Self::configuration_read`].
     ///
     /// Name: provisional, minted 2026-11-19 (UTC) by lane milestone/163-jh7110-pcie-root-complex.
-    pub fn configuration_write(&mut self, offset: u64, value: u32) {
+    pub fn configuration_write(&mut self, offset: u32, value: u32) {
         if !self.configuration_decodes() {
             return;
         }
@@ -226,7 +235,7 @@ impl Simulated {
         }
     }
 
-    fn root_port_read(&self, register: u64) -> u32 {
+    fn root_port_read(&self, register: u32) -> u32 {
         match register {
             // PLDA's vendor identifier and the JH7110's device identifier.
             0x00 => 0x0100_1556,
@@ -240,11 +249,11 @@ impl Simulated {
         }
     }
 
-    fn endpoint_read(&self, register: u64) -> u32 {
+    fn endpoint_read(&self, register: u32) -> u32 {
         match register {
             // A Samsung vendor identifier, as a typical M.2 drive reports.
             0x00 => 0xa808_144d,
-            0x08 => pci_configuration_space::CLASS_NON_VOLATILE_MEMORY_EXPRESS << 8,
+            0x08 => NON_VOLATILE_MEMORY_EXPRESS_CLASS << 8,
             0x0c => 0,
             0x10 => {
                 let written = self.endpoint_bars[0];
@@ -254,6 +263,17 @@ impl Simulated {
             0x14 => self.endpoint_bars[1],
             _ => 0,
         }
+    }
+}
+
+/// The `cfg` window as the processor sees it, at each function's offset into it.
+impl ConfigurationAccess for Simulated {
+    fn read(&mut self, function: BusDeviceFunction, offset: u32) -> u32 {
+        self.configuration_read(function.ecam_offset() + offset)
+    }
+
+    fn write(&mut self, function: BusDeviceFunction, offset: u32, value: u32) {
+        self.configuration_write(function.ecam_offset() + offset, value);
     }
 }
 

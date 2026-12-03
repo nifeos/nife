@@ -181,7 +181,7 @@ static HIGHEST_WIRED_SOURCE: AtomicU32 = AtomicU32::new(0);
 #[derive(Clone, Copy)]
 struct MsiGrant {
     requester_id: u32,
-    target: pci_configuration_space::MsiTarget,
+    target: crate::pci::MsiTarget,
     /// Set once a driver has been bound to the identity for this function
     /// ([`confirm_route`]). With no route left, its owner is gone, and the identity may
     /// be handed on. One no driver has been bound to yet is waiting for its first.
@@ -370,9 +370,7 @@ pub(crate) fn take_external_interrupts() {
 /// # BUGS
 /// The vector of a function brought up and never bound, or of one with an unowned route to a
 /// destroyed rendezvous, is not handed back.
-pub(crate) fn alloc_msi_vector(
-    requester_id: u32,
-) -> Option<(u32, pci_configuration_space::MsiTarget)> {
+pub(crate) fn alloc_msi_vector(requester_id: u32) -> Option<(u32, crate::pci::MsiTarget)> {
     if !is_aia() {
         return None;
     }
@@ -401,7 +399,7 @@ pub(crate) fn alloc_msi_vector(
         );
         return None;
     };
-    let target = pci_configuration_space::MsiTarget {
+    let target = crate::pci::MsiTarget {
         message_address,
         data: identity,
     };
@@ -747,7 +745,7 @@ mod tests {
         const fn grant(requester_id: u32, had_owner: bool) -> Option<MsiGrant> {
             Some(MsiGrant {
                 requester_id,
-                target: pci_configuration_space::MsiTarget {
+                target: crate::pci::MsiTarget {
                     message_address: 0,
                     data: 0,
                 },
