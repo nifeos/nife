@@ -1831,8 +1831,7 @@ fn block_flush(direct_memory_access_physical_address: u64) -> bool {
 /// unused for a flush and the specification says to set it to 0, so no stale sector from the
 /// previous request is left in the header.
 fn submit_flush(direct_memory_access_physical_address: u64) -> u16 {
-    // As `submit_block_request`: on a mediated grant the kernel validates every descriptor against
-    // the region; on a direct one the IOMMU confines the device to it.
+    // As `submit_block_request`: the kernel's validation or the IOMMU confines the device.
     submit_block_request(
         direct_memory_access_physical_address,
         BLOCK_REQUEST_FLUSH,
@@ -1859,9 +1858,8 @@ fn submit_block_server_transfer(
         sector,
         Some((BLOCK_SERVER_DATA_OFFSET_BYTES, data_bytes as u32)),
     )
-    // On a mediated grant the kernel validates every descriptor against the region before ringing;
-    // on a direct one the IOMMU confines the device to it. A refusal here is a block-server bug,
-    // so fault rather than limp on.
+    // A mediated grant has the kernel validate every descriptor before ringing; a direct one has
+    // the IOMMU. A refusal here is a block-server bug, so fault rather than limp on.
     .expect("the kernel refused a block-server transfer, a server bug")
 }
 
