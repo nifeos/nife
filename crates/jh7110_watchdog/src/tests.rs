@@ -56,6 +56,22 @@ fn qemus_virt_board_has_no_watchdog_and_nothing_is_invented() {
     assert_eq!(discover(&tree).unwrap(), None);
 }
 
+/// **A watchdog whose `clocks` are not whole specifiers is passed over, not armed**: nothing the
+/// list says is trusted. The fixture's list is cut by its last cell, a no-operation token in its
+/// place.
+#[test]
+fn a_watchdog_with_a_partial_clock_list_is_passed_over() {
+    let mut blob = MAINLINE.to_vec();
+    let at = blob
+        .windows(16)
+        .position(|w| w[..4] == [0, 0, 0, 16] && w[12..16] == [0, 0, 0, 122])
+        .expect("the fixture lists two clocks");
+    blob[at + 3] = 12;
+    blob[at + 20..at + 24].copy_from_slice(&[0, 0, 0, 4]);
+    let tree = device_tree_blob::DeviceTreeBlob::from_bytes(&blob).unwrap();
+    assert_eq!(discover(&tree).unwrap(), None);
+}
+
 /// A write before the unlock is silently dropped by the block, and a sequence that ends
 /// unlocked leaves the timer open to any stray store.
 #[test]
