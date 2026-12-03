@@ -52,7 +52,14 @@ pub(crate) fn screen_boot(arch: &str) -> bool {
     let _ = std::fs::remove_file(&sock);
     let _ = std::fs::remove_file(&shot);
 
-    let Some(mut child) = start_ramfb_boot(runner, &elf, &sock, &archive) else {
+    // QEMU puts riscv64's device tree at the top of RAM, so 2 GiB puts it just under 4 GiB, where
+    // U-Boot puts it on a JH7110. The later `-m` wins over the runner's.
+    let memory: &[&str] = if arch == "riscv64" {
+        &["-m", "2G"]
+    } else {
+        &[]
+    };
+    let Some(mut child) = start_ramfb_boot(runner, &elf, &sock, &archive, memory) else {
         return false;
     };
     // Each stream is read into a buffer the watch below can look at while QEMU still runs.
@@ -114,6 +121,9 @@ pub(crate) fn screen_boot(arch: &str) -> bool {
 
     let mut ok = screen_showed_the_tour(seen.as_deref(), arch, &shot);
     ok &= serial_control_holds(&transcript, ok);
+    if arch == "riscv64" {
+        ok &= device_tree_was_high(&transcript);
+    }
     let _ = std::fs::remove_file(&sock);
     ok
 }
@@ -161,9 +171,11 @@ fn start_ramfb_boot(
     elf: &str,
     sock: &str,
     archive: &str,
+    memory: &[&str],
 ) -> Option<std::process::Child> {
     match Command::new(runner)
         .arg(elf)
+        .args(memory)
         .current_dir(workspace_root())
         .env("NIFE_SCREEN", "1")
         .env("NIFE_SCREEN_MON", sock)
@@ -241,6 +253,32 @@ fn serial_control_holds(transcript: &str, screen_ok: bool) -> bool {
         }
     }
     serial_ok
+}
+
+/// **The riscv64 boot's device tree was above 3 GiB**, read off the address the kernel printed.
+/// Without this, a QEMU that placed the tree lower would leave the boot green and proving nothing
+/// about how far the boot page table reaches.
+///
+/// Name: provisional.
+fn device_tree_was_high(transcript: &str) -> bool {
+    let at = transcript
+        .lines()
+        .find_map(|line| line.trim().strip_prefix("device tree : 0x"))
+        .and_then(|hex| u64::from_str_radix(hex.trim(), 16).ok());
+    match at {
+        Some(address) if address >= 3 << 30 => true,
+        Some(address) => {
+            eprintln!(
+                "screen-boot: the riscv64 device tree was at {address:#x}, below 3 GiB, so this \
+                 boot did not test a tree above it; QEMU's placement changed"
+            );
+            false
+        }
+        None => {
+            eprintln!("screen-boot: the riscv64 boot never printed its device tree's address");
+            false
+        }
+    }
 }
 
 /// Poll the monitor for a screendump until the tour's marker is on the screen.

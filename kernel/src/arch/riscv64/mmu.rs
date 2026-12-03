@@ -120,8 +120,13 @@ const _: () = {
     );
 };
 
-/// The boot page table: one Sv39 root of RWX gigapage leaves, identity-mapped and aliased at
-/// `KERNEL_VA_BASE`, that lasts until `mmu::initialize` installs the W^X tables.
+/// The boot page table: one Sv39 root of gigapage leaves, that lasts until `mmu::initialize`
+/// installs the W^X tables. The first 3 GiB are RWX, identity-mapped and aliased at
+/// `KERNEL_VA_BASE`; the rest of the direct map is the alias only, and never executable.
+///
+/// The alias spans everything below [`DIRECT_MAP_LIMIT`] because the kernel reads the device tree
+/// before its first print, at an address the firmware chose. Firmware leaves `stvec` at its own
+/// address, so a fault on that read hangs the machine in silence or runs the kernel's entry again.
 ///
 /// `boot.s` loads its physical address into `satp`, so it is a real static in `.data`. See
 /// nifeos/record:notes/riscv-port/memory.md for which gigapages it maps and why.
@@ -168,10 +173,35 @@ const fn boot_table() -> BootTable {
             g += 1;
         }
     }
+    // Elsewhere, every other gigapage `phys_to_virt` names. A range with no RAM behind it takes its
+    // memory type from the hardware's physical memory attributes, as the first gigapage does. The
+    // TH1520 is left out because its leaves carry the type, and device space must not be cacheable.
+    #[cfg(not(feature = "board_th1520"))]
+    {
+        const X: u64 = 1 << 3;
+        let mut g = 3;
+        while g < (DIRECT_MAP_LIMIT >> 30) as usize {
+            t[256 + g] = giga(g as u64 * (1 << 30)) & !X;
+            g += 1;
+        }
+    }
     // The device window, high alias only, so a console there can print before `mmu::initialize`.
     t[511] = giga(DEVICE_WINDOW_PA);
     BootTable(t)
 }
+
+// The boot table maps every address the direct map can name, so no device tree, ramdisk or page
+// frame `phys_to_virt` can reach faults before `initialize`.
+#[cfg(not(feature = "board_th1520"))]
+const _: () = {
+    let table = boot_table();
+    let mut g = 0;
+    while g < (DIRECT_MAP_LIMIT >> 30) {
+        let leaf = table.0[256 + g as usize];
+        assert!(leaf & 1 == 1 && leaf >> 10 == (g << 30) >> 12);
+        g += 1;
+    }
+};
 
 /// The boot table instance `boot.s` points `satp` at, unmangled so the assembly can name it.
 #[unsafe(no_mangle)]
