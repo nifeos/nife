@@ -977,6 +977,10 @@ fn a_member_elsewhere_stranded_killed_does_not_hold_the_region_of_its_process() 
     let (process, pid) = create_process(region, space);
     let (waiter, waiter_tcb) = join(threads, process, 0, STACK_VA);
     park_waiter(waiter, space);
+    assert!(
+        wait_for(5, || sched::is_process_asleep(pid)),
+        "the waiter never left its core",
+    );
     sched::strand_member(pid, waiter);
     assert!(
         wait_for(5, || sched::reclaim_region(region).is_ok()),
@@ -1196,6 +1200,10 @@ fn a_member_stranded_killed_on_an_address_wait_is_finished_and_reaped() {
     assert!(
         wait_for(5, || sched::address_wait_waiters(space, VA) == 1),
         "the waiter never parked",
+    );
+    assert!(
+        wait_for(5, || sched::is_process_asleep(pid)),
+        "the waiter never left its core",
     );
 
     sched::strand_member(pid, waiter);
