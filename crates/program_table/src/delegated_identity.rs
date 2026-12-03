@@ -32,7 +32,7 @@ use moho_abi::program_argument::{ArgumentPage, PAGE_BYTES};
 /// assert_eq!(delegated_identity(&page), Some(&b"lab-runner"[..]));
 /// ```
 ///
-/// Name: provisional, milestone 1156's lane, 2026-12-03 (UTC); it is the name the function had in
+/// Name: provisional, the lane of milestone 1156, 2026-12-03 (UTC); it is the name the function had in
 /// the crate it moved from.
 pub fn delegated_identity(page: &[u8]) -> Option<&[u8]> {
     let page: &[u8; PAGE_BYTES] = page.try_into().ok()?;

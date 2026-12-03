@@ -797,18 +797,15 @@ impl Service<'_> {
                 }
             }
         });
+        // SAFETY: `receive_args` mapped the shell's frame read-only at `theirs`, one page, and it
+        // stays mapped until the shell reclaims its frame after this request's answer.
+        let args_page = args_seen.map(|theirs| unsafe {
+            core::slice::from_raw_parts(theirs as *const u8, spawn_protocol::IMAGE_PAGE as usize)
+        });
         // The verb is read from the shell's page before the region is split, which an installer
         // holder's manifest sizes, and checked again against the child's copy ([`copy_args`]).
         let mut verb = [0u8; moho_abi::grant::MAXIMUM_VERB_BYTES];
-        let verb_len = args_seen.and_then(|theirs| {
-            // SAFETY: `receive_args` mapped the shell's frame read-only at `theirs`, one page, and
-            // it stays mapped until the shell reclaims its frame after this request's answer.
-            let page = unsafe {
-                core::slice::from_raw_parts(
-                    theirs as *const u8,
-                    spawn_protocol::IMAGE_PAGE as usize,
-                )
-            };
+        let verb_len = args_page.and_then(|page| {
             let mut read = [0u8; moho_abi::grant::MAXIMUM_VERB_BYTES];
             let w = moho_abi::grant::page_verb(page, &mut read)?;
             verb[..w.len()].copy_from_slice(w);
@@ -820,15 +817,7 @@ impl Service<'_> {
         // progenitor reads it when it places the installer endpoint, and the badge carries the
         // approval the name is stored under.
         let mut within = [0u8; 32];
-        let within_len = args_seen.and_then(|theirs| {
-            // SAFETY: `receive_args` mapped the shell's frame read-only at `theirs`, one page,
-            // and it stays mapped until the shell reclaims its frame after this request's answer.
-            let page = unsafe {
-                core::slice::from_raw_parts(
-                    theirs as *const u8,
-                    spawn_protocol::IMAGE_PAGE as usize,
-                )
-            };
+        let within_len = args_page.and_then(|page| {
             let name = program_table::delegated_identity(page)?;
             within[..name.len()].copy_from_slice(name);
             Some(name.len())
