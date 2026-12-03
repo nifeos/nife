@@ -47,8 +47,8 @@ interfaces_note::carry_interfaces!(&[
         version: moho_abi::clock::VERSION
     },
     interfaces_note::DeclaredInterface {
-        id: counter_frequency_contract::INTERFACE_ID,
-        version: counter_frequency_contract::VERSION
+        id: moho_abi::counter_frequency::INTERFACE_ID,
+        version: moho_abi::counter_frequency::VERSION
     },
     interfaces_note::DeclaredInterface {
         id: current_cpu_contract::INTERFACE_ID,

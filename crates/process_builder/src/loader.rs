@@ -196,12 +196,12 @@ fn lay_out_child(
     #[cfg(any(target_arch = "x86_64", target_arch = "riscv64"))]
     {
         let page = user_mode_runtime::counter_hertz_checked()
-            .and_then(|hertz| counter_frequency_contract::build_page(hertz).ok());
+            .and_then(|hertz| moho_abi::counter_frequency::build_page(hertz).ok());
         fill_and_map(
             own_ut,
             build_ut,
             aspace,
-            counter_frequency_contract::PAGE_VIRTUAL_ADDRESS,
+            moho_abi::counter_frequency::PAGE_VIRTUAL_ADDRESS,
             moho_abi::address_space::MAP_READ_ONLY,
             copy_in(page.as_ref().map(|bytes| (0usize, &bytes[..]))),
         )?;
