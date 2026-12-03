@@ -1089,8 +1089,9 @@ impl Pal for Sys {
             f
         }
         // The system name and the release are the binary interface's, the same on every kernel that
-        // serves it. The release is the version this library was built with, whose pin must match the
-        // one that stamps a program's declared version (xtask/src/foreign_note.rs). The version names no kernel until the kernel's version page exists
+        // serves it. The release is the version this library was built with, which a test in
+        // xtask/src/foreign_note.rs holds to the version a program declares. The version names no
+        // kernel until the kernel's version page exists
         // (nifeos/record:design/journeys/08-a-second-kernel-for-moho/provisional-rulings.md, door 7).
         let release = format!(
             "{}.{}",
