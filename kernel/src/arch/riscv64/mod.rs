@@ -10,6 +10,7 @@ pub mod exceptions;
 #[cfg(feature = "fastpath_pad")]
 mod fastpath_pad;
 pub mod fp;
+mod imsic;
 mod instructions;
 #[doc(alias = "irq")]
 pub mod interrupt_controller;

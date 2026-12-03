@@ -73,8 +73,9 @@ on:
 
 permissions:
   contents: read
-  # `actions: write` is for exactly one call, `gh run rerun` on a CI run a concurrency group
-  # cancelled as a same-second duplicate (2026-09-24, nifeos/record:notes/merge-queue.md BUGS). The App's token
+  # `actions: write` is for two calls: `gh run rerun` on a CI run a concurrency group
+  # cancelled as a same-second duplicate, and the cancel of a dead merge group's run
+  # (helpers/dead-groups.sh). The rerun case: nifeos/record:notes/merge-queue.md BUGS, 2026-09-24. The App's token
   # does the rest of the pass and cannot rerun a workflow: milestone 128 (automation identity) minted it with Contents
   # and Pull requests only. This token is passed to the script as MERGE_DRAIN_RERUN_TOKEN and is
   # read nowhere else, so the rerun shows as `github-actions[bot]` while the log line, which is

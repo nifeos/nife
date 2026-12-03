@@ -14,7 +14,7 @@
 #   2. block era against an earlier block era: the same, read from blocks at both ends;
 #   3. a tree whose blocks yield no status exits non-zero with a message and prints no zero;
 #   4. a tree with a README that holds no row and no blocks exits non-zero.
-# No network, no real history; it needs git and python3.
+# No real history; it needs git, python3, and the network for the record pin (helpers/record_root.py).
 
 set -eu
 cd "$(dirname "$0")/.."
@@ -28,7 +28,8 @@ cp "$repo/script/catch-up" "$work/script/catch-up"
 cp "$repo/helpers/record_root.py" "$repo/helpers/qualified_paths.py" "$work/helpers/"
 # The block parser is the record's, read at the commit basalt pins; the scratch repository holds a
 # record of its own, so script/catch-up loads the parser from the scratch copy.
-cp "$(python3 "$repo/helpers/record_root.py")/helpers/roadmap_block.py" "$work/helpers/"
+record="$(python3 "$repo/helpers/record_root.py")" || fail "cannot read the pinned record, so nothing here was tested"
+cp "$record/helpers/roadmap_block.py" "$work/helpers/"
 cd "$work"
 git init -q .
 git config user.email selftest@example.invalid

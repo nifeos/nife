@@ -98,6 +98,7 @@ pub(super) fn thread_control_block_insert_from(
         None => capabilities.lock().insert(capability),
         Some(slot) => capabilities.lock().insert_at(slot, capability),
     }
+    .map(capability_table::Key::bits)
     .map_err(|refusal| match refusal {
         capability_table::Error::SlotOccupied => moho_abi::Error::SlotOccupied,
         // `insert_at`'s answer for a slot past the end of the table.
@@ -110,9 +111,9 @@ pub(super) fn thread_control_block_insert_from(
     // bitmap cannot permit `in` without `out` (§121 (what a device capability is when the device
     // has no page)); the capability still lands.
     #[cfg(target_arch = "x86_64")]
-    if let crate::capability_object::Object::PortRange(base, count) = capability.object
+    if let crate::capability_object::Object::PortRange(base, count) = *capability.object()
         && capability
-            .rights
+            .rights()
             .allows(crate::capability_object::Rights::WRITE)
     {
         t.port_range_grant = Some((base, count));
@@ -220,13 +221,17 @@ pub fn start_thread_control_block(tid: ThreadId, args: [u64; 4]) -> Result<(), m
     // reserved fault slot makes this thread supervised, fixed here for life. The slot is consumed,
     // so the child cannot forge fault messages, and its badge, the child's label (§148 (a
     // supervisor restarts by asking)), reaches only the supervisor.
+    // By the slot's number, at whatever generation it is at: a joined thread's table is its
+    // process's, where an earlier member's start may already have emptied the slot once.
     let mut table = capabilities.lock();
-    if let Ok(fault_capability) = table.get(moho_abi::fault::FAULT_RENDEZVOUS_SLOT)
-        && let crate::capability_object::Object::Rendezvous(ep, label) = fault_capability.object
+    if let Some(fault_slot) =
+        crate::capability_object::occupied_key(&table, moho_abi::fault::FAULT_RENDEZVOUS_SLOT)
+        && let Ok(fault_capability) = table.get(fault_slot)
+        && let crate::capability_object::Object::Rendezvous(ep, label) = *fault_capability.object()
     {
         t.fault_ep = Some(ep);
         t.fault_label = label;
-        let _ = table.delete(moho_abi::fault::FAULT_RENDEZVOUS_SLOT);
+        let _ = table.remove(fault_slot);
     }
     drop(table);
 

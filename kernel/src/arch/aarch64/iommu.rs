@@ -72,7 +72,7 @@ const STE_BYTES: u64 = 64;
 
 /// `STRTAB_BASE_CFG.SPLIT`, the bit at which a stream id divides into a level-one index above and
 /// a leaf index below: 6, so a leaf holds 64 STEs and fills exactly one frame (Arm IHI 0070,
-/// 6.3.24). Linux's `STRTAB_SPLIT` is 8, a leaf of four frames.
+/// 6.3.24). OpenBSD's `smmu.c` uses 8, a leaf of four frames.
 ///
 /// Name: provisional.
 #[doc(alias = "SPLIT")]

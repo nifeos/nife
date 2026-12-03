@@ -515,7 +515,7 @@ bench = false
 # The name resolver (milestone 384 (in a capability system the resolver is a grant), §248 (the name
 # resolver is its own confined program)): a client of `net_stack` that turns a host name into
 # addresses for a client whose badge was granted the name's zone, and for nobody else. The contract
-# is `crates/domain_name_resolution_contract`, the wire format `domain_name_system`. Provisional name.
+# is `crates/domain_name_resolution_contract`, the wire format `domain_name_stub_resolver`. Provisional name.
 [[bin]]
 name = "domain_name_resolver"
 path = "src/domain_name_resolver.rs"
@@ -710,7 +710,7 @@ network_stack = { version = "0.1.0", path = "../crates/network_stack" }
 http_response = { version = "0.1.0", path = "../crates/http_response" }
 # Milestone 384 (in a capability system the resolver is a grant): the DNS exchange in
 # `net_stack`'s socket-contract client, against the runners' name server peer.
-domain_name_system = { version = "0.1.0-pre.2", git = "https://github.com/partsfoundry/domain_name_stub_resolver", rev = "e6f92511e14eddfca687e2597f84e04a03f07455" }
+domain_name_stub_resolver = { version = "0.1.0-pre.3", git = "https://github.com/partsfoundry/domain_name_stub_resolver", rev = "795a2f73f21bf59fc211ecf4a1b8e2f5579847ff" }
 # The name resolver's contract with its clients and its spawner (milestone 384, provisional name).
 domain_name_resolution_contract = { version = "0.1.0", path = "../crates/domain_name_resolution_contract" }
 globally_unique_identifier_partition_table = { version = "0.1.0", path = "../crates/globally_unique_identifier_partition_table" }
@@ -780,7 +780,7 @@ file_system_fixture = { version = "0.1.0", path = "../crates/file_system_fixture
 # The NVMe queue arithmetic (milestone 53's crate, milestone 261's consumer):
 # non_volatile_memory_express.rs is the volatile shell of ring copies and doorbell writes over it,
 # the crate/program pair this tree already uses for `jh7110_entropy` and `line_editor`.
-non_volatile_memory_express = { version = "0.1.0-pre.5", git = "https://github.com/partsfoundry/non_volatile_memory_express", rev = "51c32b8ac4ef5767659470932ac5ed55626af59b" }
+non_volatile_memory_express = { version = "0.1.0-pre.6", git = "https://github.com/partsfoundry/non_volatile_memory_express", rev = "db8bca698272e1f64aafa34cfbc928270b484a34" }
 # The `e1000e` NIC's ring logic (milestone 494 (a driver for the network card a PC actually has)):
 # `net_stack`'s e1000e_transport.rs is the volatile shell of tail writes and window copies over it.
 e1000e_ethernet = { version = "0.1.0-pre.6", git = "https://github.com/partsfoundry/e1000e_ethernet", rev = "23f6fe7d83e25d12f9c1174f23b32a81a95130fe" }
@@ -794,7 +794,7 @@ memory_address_kinds = { version = "0.1.0", git = "https://github.com/partsfound
 # descriptors and boot reports, and the xHCI ring and context arithmetic. What it agrees on with the
 # kernel (the handoff, the register window and the bring-up report) is in `driver_process_contract`.
 universal_serial_bus_host = { version = "0.1.0-pre.1", git = "https://github.com/partsfoundry/universal_serial_bus_host", rev = "5ee8dd30a2643d1b91211d933d162006a6d36f9b" }
-extensible_host_controller_interface = { version = "0.1.0-pre.6", git = "https://github.com/partsfoundry/extensible_host_controller_interface", rev = "7a5724b36a327231544eb811b725f866c53ba81a" }
+extensible_host_controller_interface = { version = "0.1.0-pre.6", git = "https://github.com/partsfoundry/extensible_host_controller_interface", rev = "8d2eb653464941cf37207bfafcefcdf13dea8e95" }
 graphics_contract = { version = "0.1.0", path = "../crates/graphics_contract" }
 # The aperture arithmetic `framebuffer_driver` copies through: the clipped geometry, the stride and
 # the byte order, host-tested there because this program has no harness of its own.

@@ -1,6 +1,8 @@
 Falsifies `system_tests::user::receive_capability_attack_tests::an_interrupt_signal_received_by_receive_capability_delivers_no_capability_whichever_side_parks_first`.
 
-Architecture: all three (the change is in shared scheduler code, `kernel/src/sched.rs`).
+Architecture: aarch64, riscv64, x86_64
+
+Every leg: the change is in shared scheduler code, `kernel/src/sched/rendezvous.rs`.
 
 The defect this restores is the receiver-first order of an interrupt signal: `interrupt_notify` drops
 `[1, 0, 0, 0, 0]` into a parked receiver's mailbox, and with the `cap_delivered` default reverted

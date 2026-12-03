@@ -90,7 +90,7 @@ fn a_capability_revoked_while_it_is_in_flight_does_not_reach_the_receiver() {
     );
 
     assert!(
-        !matches!(delivered, Some(c) if c.object == Object::PageFrame(phys, page_frame_run_len(1))),
+        !matches!(delivered, Some(c) if *c.object() == Object::PageFrame(phys, page_frame_run_len(1))),
         "a revoked PageFrame capability was delivered out of the hand-off slot: revocation swept \
          every capability table and not `outgoing_cap`, so the receiver now names a run the \
          revoker took back",

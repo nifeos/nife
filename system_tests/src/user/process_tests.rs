@@ -119,6 +119,27 @@ const EXITER: &[u32] = &[0x0000_0513, 0x0000_0893, 0x0000_0073, 0x0000_006F];
 #[cfg(target_arch = "x86_64")]
 const EXITER: &[u32] = &[0xC031_FF31, 0xFEEB_050F];
 
+/// **The delegator**: invokes slot, method and two arguments as its start arguments give them, with
+/// a zero third argument, then branches to itself.
+#[cfg(target_arch = "aarch64")]
+const DELEGATOR: &[u32] = &[
+    0xD280_0004, // mov  x4, #0
+    0xD280_0048, // mov  x8, #2            (SYSTEM_CALL_INVOKE)
+    0xD400_0001, // svc  #0
+    0x1400_0000, // b    .
+];
+#[cfg(target_arch = "riscv64")]
+const DELEGATOR: &[u32] = &[
+    0x0000_0713, // li   a4, 0
+    0x0020_0893, // li   a7, 2             (SYSTEM_CALL_INVOKE)
+    0x0000_0073, // ecall
+    0x0000_006F, // j    .
+];
+/// `mov r10, rcx; mov eax, 2; system call; jmp .`. A start argument arrives in `rcx`, which the
+/// system call overwrites, and `r8` starts zero.
+#[cfg(target_arch = "x86_64")]
+const DELEGATOR: &[u32] = &[0xB8CA_8949, 0x0000_0002, 0xFEEB_050F];
+
 /// **The spinner**: a branch to itself. It never system calls, so only its process's end stops it.
 #[cfg(target_arch = "aarch64")]
 pub(super) const SPINNER: &[u32] = &[0x1400_0000];
@@ -198,17 +219,13 @@ pub(super) fn create_process(region: u64, space: u64) -> (u64, sched::ProcessId)
     // not be there any more is the space.
     assert!(
         !matches!(
-            sched::current_capability(given).map(|c| c.object),
+            sched::current_capability(given).map(|c| *c.object()),
             Ok(Object::AddressSpace(_))
         ),
         "the address-space capability a process was created with was not consumed",
     );
     let _ = sched::delete_current_capability(untyped);
-    let Ok(crate::capability_object::Capability {
-        object: Object::Process(pid),
-        ..
-    }) = sched::current_capability(slot)
-    else {
+    let Ok(Object::Process(pid)) = sched::current_capability(slot).map(|c| *c.object()) else {
         panic!("RETYPE_OBJECT of a process did not hand back a process capability");
     };
     (slot, pid)
@@ -427,6 +444,75 @@ fn a_members_exit_ends_its_process_and_the_supervisor_hears() {
     sched::reclaim_region(endpoints).expect("the endpoint region did not come back");
 }
 
+/// **A delegation a member was blocked sending dies with the member.** Its death is the only thing
+/// its supervisor collects: `RECEIVE_CAPABILITY` installs nothing for a capability the member staged
+/// for another endpoint.
+///
+/// Falsification: replayable `system_tests/falsifications/user.process_tests.a_finished_members_staged_delegation_does_not_reach_its_supervisor.patch`
+#[test_case]
+fn a_finished_members_staged_delegation_does_not_reach_its_supervisor() {
+    let region = crate::memory_region::create(32).expect("no region");
+    let endpoints = crate::memory_region::create(3).expect("no endpoint region");
+    let supervisor = sched::create_rendezvous_from(endpoints).expect("no rendezvous");
+    let door = sched::create_rendezvous_from(endpoints).expect("no rendezvous");
+    let secret = sched::create_rendezvous_from(endpoints).expect("no rendezvous");
+    let (space, _) = lay_out(region, &[DELEGATOR, EXITER]);
+    let (process, pid) = create_process(region, space);
+
+    let (delegator, delegator_tcb) = join(region, process, 0, STACK_VA);
+    for (slot, rendezvous, rights) in [
+        (FAULT_RENDEZVOUS_SLOT, supervisor, Rights::READ),
+        (0, door, Rights::WRITE),
+        (1, secret, Rights::ALL),
+    ] {
+        sched::thread_control_block_insert_capability(
+            delegator,
+            crate::capability_object::rendezvous_capability(rendezvous, rights),
+            Some(slot),
+        )
+        .expect("insert a capability");
+    }
+    let rights = moho_abi::rights::READ | moho_abi::rights::WRITE;
+    let delegate = [0, moho_abi::rendezvous::SEND_CAPABILITY, 1, rights];
+    sched::start_thread_control_block(delegator, delegate).expect("start the delegator");
+    assert!(
+        wait_for(5, || sched::rendezvous_waiting_senders(door) == 1),
+        "the delegator never blocked in SEND_CAPABILITY",
+    );
+    let (exiter, exiter_tcb) = join(region, process, 1, STACK_B_VA);
+    sched::start_thread_control_block(exiter, [0; 4]).expect("start the exiter");
+    assert!(
+        wait_for(5, || sched::rendezvous_waiting_senders(supervisor) == 1),
+        "the delegator's death was never queued",
+    );
+    let msg = sched::inter_process_communication_receive_capability(supervisor);
+    assert_eq!(
+        msg[1],
+        moho_abi::rendezvous::NO_CAPABILITY,
+        "the supervisor was handed the delegation meant for another endpoint",
+    );
+    assert_eq!(
+        [msg[0], msg[2]],
+        [EVENT_EXIT, delegator],
+        "the delivered words are not the delegator's death",
+    );
+
+    assert!(
+        wait_for(5, || !sched::is_thread_present(exiter)),
+        "the exiter never left"
+    );
+    sched::reap_supervised(supervisor, delegator).expect("the delegator was not reapable");
+    assert!(
+        wait_for(5, || sched::process_state(pid)
+            .is_none_or(|(m, ended)| m == 0 && ended)),
+        "the process did not end with its members",
+    );
+    for slot in [process, delegator_tcb, exiter_tcb] {
+        let _ = sched::delete_current_capability(slot);
+    }
+    sched::reclaim_region(endpoints).expect("the endpoint region did not come back");
+}
+
 /// **The thread that ends itself**: `SYSTEM_CALL_EXIT_THREAD(0)`.
 #[cfg(target_arch = "aarch64")]
 const THREAD_EXITER: &[u32] = &[0xD280_0000, 0xD280_0088, 0xD400_0001, 0x1400_0000];
@@ -582,7 +668,7 @@ fn a_process_refuses_what_its_contract_refuses() {
 
     let unbound = sched::grant(crate::capability_object::process_capability(
         pid,
-        Rights::ALL.intersect(Rights::from_bits(!Rights::BIND.bits())),
+        Rights::ALL.intersection(Rights::from_bits_truncate(!Rights::BIND.bits())),
     ))
     .expect("grant");
     let a = sched::create_thread_control_block(region).expect("no tcb");
@@ -623,7 +709,9 @@ fn a_process_refuses_what_its_contract_refuses() {
     .expect("insert into b's own table");
     assert!(configure(b_tcb, process).is_ok(), "premise: a clean join");
     assert!(
-        sched::with_capability_table(b, |t| t.get(5).is_ok()).unwrap_or(false),
+        sched::with_capability_table(b, |t| crate::capability_object::occupied_key(t, 5)
+            .is_some())
+        .unwrap_or(false),
         "a joining embryo's capability did not move into its process's table",
     );
     // a, carrying slot 5 too, would put two capabilities in one slot of the shared table.
@@ -704,6 +792,290 @@ fn a_destroyed_region_ends_the_process_in_it_and_its_members() {
         let _ = sched::delete_current_capability(slot);
     }
     sched::reclaim_region(threads).expect("the thread region did not come back");
+}
+
+/// Give `tid`, an embryo that has joined its process, `supervisor` as its supervision rendezvous.
+fn supervise(tid: u64, supervisor: sched::RendezvousId) {
+    sched::thread_control_block_insert_capability(
+        tid,
+        crate::capability_object::rendezvous_capability(supervisor, Rights::READ),
+        Some(FAULT_RENDEZVOUS_SLOT),
+    )
+    .expect("insert the supervision endpoint");
+}
+
+/// **A refused `REAP` keeps the corpse, its report and its retry.** The corpse and its process's
+/// page come from one region and a running member's thread control block from another, so `REAP`
+/// answers `WrongState` until that member is gone. The refusal leaves the unread death message
+/// queued and the corpse supervised, and a later `REAP` collects it.
+///
+/// Falsification: replayable `system_tests/falsifications/user.process_tests.a_reap_refused_by_a_member_elsewhere_keeps_the_corpse_and_its_report.patch`
+#[test_case]
+fn a_reap_refused_by_a_member_elsewhere_keeps_the_corpse_and_its_report() {
+    let region = crate::memory_region::create(32).expect("no region");
+    let threads = crate::memory_region::create(2).expect("no thread region");
+    let endpoints = crate::memory_region::create(1).expect("no endpoint region");
+    let supervisor = sched::create_rendezvous_from(endpoints).expect("no rendezvous");
+    let (space, _) = lay_out(region, &[SPINNER, THREAD_EXITER]);
+    let (process, pid) = create_process(region, space);
+
+    let (spinner, spinner_tcb) = join(threads, process, 0, STACK_VA);
+    sched::start_thread_control_block(spinner, [0; 4]).expect("start the spinner");
+    let (corpse, corpse_tcb) = join(region, process, 1, STACK_B_VA);
+    supervise(corpse, supervisor);
+    sched::start_thread_control_block(corpse, [0; 4]).expect("start the corpse");
+    assert!(
+        wait_for(5, || sched::with_binders(|b| b(corpse))
+            != sched::Binder::CanRun),
+        "the member never ended itself",
+    );
+
+    assert_eq!(
+        sched::reap_supervised(supervisor, corpse),
+        Err(Error::WrongState),
+        "a corpse was reaped from under a process whose member still ran",
+    );
+    assert!(
+        sched::is_thread_present(corpse),
+        "a refused REAP removed the corpse",
+    );
+    assert_eq!(
+        sched::rendezvous_waiting_senders(supervisor),
+        1,
+        "a refused REAP removed the unread death message",
+    );
+    let msg = sched::ipc_receive(supervisor);
+    assert_eq!(
+        (msg[0], msg[1]),
+        (EVENT_EXIT, corpse),
+        "the supervisor heard {msg:?}, not the corpse's exit",
+    );
+    assert!(
+        wait_for(5, || match sched::reap_supervised(supervisor, corpse) {
+            Ok(()) => true,
+            Err(refusal) => {
+                assert_eq!(refusal, Error::WrongState, "a retried REAP lost the corpse");
+                false
+            }
+        }),
+        "the retry never reaped the corpse",
+    );
+    assert_eq!(
+        sched::process_state(pid),
+        None,
+        "the process outlived its region"
+    );
+    assert!(
+        wait_for(5, || !sched::is_thread_present(spinner)),
+        "the running member outlived its process"
+    );
+
+    for slot in [process, spinner_tcb, corpse_tcb] {
+        let _ = sched::delete_current_capability(slot);
+    }
+    for region in [threads, endpoints] {
+        sched::reclaim_region(region).expect("a region did not come back");
+    }
+}
+
+/// **Two corpses, each a member of the process in the other's region, are both reapable.** A `REAP`
+/// refuses only for a member that can still run, so neither corpse waits for the other.
+///
+/// Falsification: replayable `system_tests/falsifications/user.process_tests.corpses_in_each_others_processes_are_both_reapable.patch`
+#[test_case]
+fn corpses_in_each_others_processes_are_both_reapable() {
+    let endpoints = crate::memory_region::create(1).expect("no endpoint region");
+    let supervisor = sched::create_rendezvous_from(endpoints).expect("no rendezvous");
+    let regions = [(); 2].map(|()| crate::memory_region::create(32).expect("no region"));
+    let processes = regions.map(|region| {
+        let (space, _) = lay_out(region, &[THREAD_EXITER]);
+        create_process(region, space).0
+    });
+    let corpses = [0, 1].map(|i| {
+        let (tid, tcb) = join(regions[i], processes[1 - i], 0, STACK_VA);
+        supervise(tid, supervisor);
+        sched::start_thread_control_block(tid, [0; 4]).expect("start");
+        assert!(
+            wait_for(5, || sched::with_binders(|b| b(tid))
+                != sched::Binder::CanRun),
+            "the member never ended itself",
+        );
+        (tid, tcb)
+    });
+    for (tid, _) in corpses {
+        // A corpse still leaving its core refuses, for a moment.
+        assert!(
+            wait_for(5, || sched::reap_supervised(supervisor, tid).is_ok()),
+            "a corpse waited for the other to be reaped",
+        );
+    }
+    for slot in [processes[0], processes[1], corpses[0].1, corpses[1].1] {
+        let _ = sched::delete_current_capability(slot);
+    }
+    sched::reclaim_region(endpoints).expect("the endpoint region did not come back");
+}
+
+/// Give `waiter`, an embryo at [`super::address_wait_tests::WAITER`], `space` in slot 0, start it
+/// and wait until it has parked on its address wait.
+fn park_waiter(waiter: u64, space: u64) {
+    sched::thread_control_block_insert_capability(
+        waiter,
+        crate::capability_object::address_space_capability(space, Rights::READ),
+        Some(0),
+    )
+    .expect("insert the address space");
+    sched::start_thread_control_block(waiter, [0, VA, PRIVATE | WIDTH_32_BITS, 0]).expect("start");
+    assert!(
+        wait_for(5, || sched::address_wait_waiters(space, VA) == 1),
+        "the waiter never parked",
+    );
+}
+
+/// **A blocked member elsewhere does not hold its process's region.** The process's page comes from
+/// one region and a member's thread control block from another, and the member is parked on an
+/// address wait. Destroying the process's region ends that member where it is blocked and succeeds,
+/// retried only while the member is still leaving its core; the member's own region comes back
+/// afterwards.
+///
+/// Falsification: replayable `system_tests/falsifications/user.process_tests.a_blocked_member_elsewhere_does_not_hold_the_region_of_its_process.patch`
+#[test_case]
+fn a_blocked_member_elsewhere_does_not_hold_the_region_of_its_process() {
+    let region = crate::memory_region::create(32).expect("no region");
+    let threads = crate::memory_region::create(2).expect("no thread region");
+    let (space, _) = lay_out(region, &[super::address_wait_tests::WAITER]);
+    let (process, pid) = create_process(region, space);
+    let (waiter, waiter_tcb) = join(threads, process, 0, STACK_VA);
+    park_waiter(waiter, space);
+    assert!(
+        wait_for(5, || sched::reclaim_region(region).is_ok()),
+        "a member that can never run again held its process's region",
+    );
+    assert_eq!(
+        sched::process_state(pid),
+        None,
+        "the process outlived its region"
+    );
+    for slot in [process, waiter_tcb] {
+        let _ = sched::delete_current_capability(slot);
+    }
+    assert!(
+        wait_for(5, || sched::reclaim_region(threads).is_ok()),
+        "the member's region did not come back",
+    );
+}
+
+/// **A member elsewhere that was killed on its way into a block does not hold its process's region.**
+/// It is parked and killed, off its core, with nothing to wake it, so a pass that only waited for it
+/// would refuse for good. `sched::strand_member` stages that outcome of a race.
+///
+/// Falsification: replayable `system_tests/falsifications/user.process_tests.a_member_elsewhere_stranded_killed_does_not_hold_the_region_of_its_process.patch`
+#[test_case]
+fn a_member_elsewhere_stranded_killed_does_not_hold_the_region_of_its_process() {
+    let region = crate::memory_region::create(32).expect("no region");
+    let threads = crate::memory_region::create(2).expect("no thread region");
+    let (space, _) = lay_out(region, &[super::address_wait_tests::WAITER]);
+    let (process, pid) = create_process(region, space);
+    let (waiter, waiter_tcb) = join(threads, process, 0, STACK_VA);
+    park_waiter(waiter, space);
+    sched::strand_member(pid, waiter);
+    assert!(
+        wait_for(5, || sched::reclaim_region(region).is_ok()),
+        "a stranded member held its process's region",
+    );
+    assert_eq!(
+        sched::process_state(pid),
+        None,
+        "the process outlived its region"
+    );
+    for slot in [process, waiter_tcb] {
+        let _ = sched::delete_current_capability(slot);
+    }
+    assert!(
+        wait_for(5, || sched::reclaim_region(threads).is_ok()),
+        "the member's region did not come back",
+    );
+}
+
+/// **A refused pass leaves a corpse elsewhere in its process**, whose own sweep then reaps it without
+/// waiting for the corpse's region. One member is parked and one runs, both outside the region
+/// being destroyed: the pass finishes the first and is refused by the second.
+///
+/// Falsification: replayable `system_tests/falsifications/user.process_tests.a_refused_pass_leaves_a_corpse_elsewhere_to_its_process.patch`
+#[test_case]
+fn a_refused_pass_leaves_a_corpse_elsewhere_to_its_process() {
+    let region = crate::memory_region::create(32).expect("no region");
+    let threads = crate::memory_region::create(4).expect("no thread region");
+    let (space, _) = lay_out(region, &[super::address_wait_tests::WAITER, SPINNER]);
+    let (process, _) = create_process(region, space);
+    let (waiter, waiter_tcb) = join(threads, process, 0, STACK_VA);
+    park_waiter(waiter, space);
+    let (spinner, spinner_tcb) = join(threads, process, 1, STACK_B_VA);
+    sched::start_thread_control_block(spinner, [0; 4]).expect("start the spinner");
+    assert!(
+        sched::reclaim_region(region).is_err(),
+        "a region was reclaimed from under a process whose member still ran",
+    );
+    assert!(
+        wait_for(5, || !sched::is_thread_present(waiter)),
+        "a refused pass took a corpse from the sweep of its process",
+    );
+    assert!(
+        wait_for(5, || sched::reclaim_region(region).is_ok()),
+        "the retry never reclaimed the process's region",
+    );
+    for slot in [process, waiter_tcb, spinner_tcb] {
+        let _ = sched::delete_current_capability(slot);
+    }
+    assert!(
+        wait_for(5, || sched::reclaim_region(threads).is_ok()),
+        "the thread region did not come back",
+    );
+}
+
+/// **A corpse elsewhere keeps its unread report when its process's region goes.** The supervisor
+/// receives it afterwards and reaps the corpse.
+///
+/// Falsification: replayable `system_tests/falsifications/user.process_tests.an_unread_corpse_elsewhere_keeps_its_report.patch`
+#[test_case]
+fn an_unread_corpse_elsewhere_keeps_its_report() {
+    let region = crate::memory_region::create(32).expect("no region");
+    let threads = crate::memory_region::create(2).expect("no thread region");
+    let endpoints = crate::memory_region::create(1).expect("no endpoint region");
+    let supervisor = sched::create_rendezvous_from(endpoints).expect("no rendezvous");
+    let (space, _) = lay_out(region, &[THREAD_EXITER]);
+    let (process, pid) = create_process(region, space);
+    let (corpse, corpse_tcb) = join(threads, process, 0, STACK_VA);
+    supervise(corpse, supervisor);
+    sched::start_thread_control_block(corpse, [0; 4]).expect("start");
+    assert!(
+        wait_for(5, || sched::rendezvous_waiting_senders(supervisor) == 1),
+        "the death was never queued",
+    );
+    assert!(
+        wait_for(5, || sched::reclaim_region(region).is_ok()),
+        "a corpse elsewhere held its process's region",
+    );
+    assert_eq!(
+        sched::process_state(pid),
+        None,
+        "the process outlived its region"
+    );
+    assert_eq!(
+        sched::rendezvous_waiting_senders(supervisor),
+        1,
+        "the unread death message went with the region",
+    );
+    let msg = sched::ipc_receive(supervisor);
+    assert_eq!(
+        (msg[0], msg[1]),
+        (EVENT_EXIT, corpse),
+        "the supervisor heard {msg:?}, not the corpse's exit",
+    );
+    sched::reap_supervised(supervisor, corpse).expect("the detached corpse was not reapable");
+    for slot in [process, corpse_tcb] {
+        let _ = sched::delete_current_capability(slot);
+    }
+    sched::reclaim_region(endpoints).expect("the endpoint region did not come back");
 }
 
 /// **A member stranded killed on an address wait is finished and reaped, not kept forever.** A member that

@@ -115,7 +115,7 @@ fn a_slice_maps_only_its_window() {
         0,
     )
     .expect("a four-page pool") as u64;
-    let Object::PageFrame(base, _) = sched::current_capability(pool).expect("the pool").object
+    let Object::PageFrame(base, _) = *sched::current_capability(pool).expect("the pool").object()
     else {
         panic!("RETYPE must mint a PageFrame");
     };
@@ -124,7 +124,7 @@ fn a_slice_maps_only_its_window() {
         .expect("page 2 of four is inside the pool") as u64;
     let capability = sched::current_capability(slice).expect("the slice");
     assert_eq!(
-        capability.object,
+        *capability.object(),
         Object::PageFrame(
             base + 2 * page_tables::PAGE_SIZE,
             crate::capability_object::page_frame_run_len(1)
@@ -197,9 +197,9 @@ fn retype_mints_a_run_and_a_refused_run_moves_nothing() {
 
     let run = invoke(&mut trap, slot, moho_abi::memory_region::RETYPE, 3, 0, 0)
         .expect("three pages fit in four") as u64;
-    let Object::PageFrame(phys, count) = sched::current_capability(run)
+    let Object::PageFrame(phys, count) = *sched::current_capability(run)
         .expect("the run's cap")
-        .object
+        .object()
     else {
         panic!("RETYPE must mint a PageFrame");
     };
@@ -230,7 +230,7 @@ fn retype_mints_a_run_and_a_refused_run_moves_nothing() {
 
     let one = invoke(&mut trap, slot, moho_abi::memory_region::RETYPE, 0, 0, 0)
         .expect("the last page, asked for the way every existing caller asks") as u64;
-    let Object::PageFrame(last, one_count) = sched::current_capability(one).expect("cap").object
+    let Object::PageFrame(last, one_count) = *sched::current_capability(one).expect("cap").object()
     else {
         panic!("RETYPE must mint a PageFrame");
     };
@@ -270,7 +270,7 @@ fn split_inherits_the_parent_capabilitys_rights_never_widening() {
     assert!(
         !sched::current_capability(parent)
             .unwrap()
-            .rights
+            .rights()
             .allows(Rights::GRANT),
         "the parent capability must lack GRANT for this test to mean anything",
     );
@@ -280,15 +280,15 @@ fn split_inherits_the_parent_capabilitys_rights_never_widening() {
         .expect("split succeeds: the parent holds WRITE") as u64;
     let child = sched::current_capability(child_slot).expect("the child capability exists");
     assert!(
-        !child.rights.allows(Rights::GRANT),
+        !child.rights().allows(Rights::GRANT),
         "escalation: a GRANT-less untyped split into a GRANT-bearing child",
     );
     // Without GRANT it cannot be delegated: `SEND_CAPABILITY` and `CAPABILITY_INSERT` both refuse.
     assert!(
-        !child.rights.allows(Rights::GRANT),
+        !child.rights().allows(Rights::GRANT),
         "a spend-only child must be un-delegatable",
     );
-    let Object::MemoryRegion(child_region) = child.object else {
+    let Object::MemoryRegion(child_region) = *child.object() else {
         panic!("SPLIT must mint an untyped");
     };
 
@@ -303,10 +303,10 @@ fn split_inherits_the_parent_capabilitys_rights_never_widening() {
         .expect("split the root") as u64;
     let root_child = sched::current_capability(root_child_slot).expect("root child exists");
     assert!(
-        root_child.rights.allows(Rights::GRANT),
+        root_child.rights().allows(Rights::GRANT),
         "a delegable root must split into delegable children",
     );
-    let Object::MemoryRegion(root_child_region) = root_child.object else {
+    let Object::MemoryRegion(root_child_region) = *root_child.object() else {
         panic!("SPLIT must mint an untyped");
     };
 
@@ -394,6 +394,30 @@ fn the_dispatcher_writes_each_arms_result() {
         "capability_delete must empty the slot it names",
     );
     crate::memory_region::destroy(region);
+}
+
+/// **A refused call's frame holds its code in word 0 and nothing else** (decision 1128 step 10):
+/// the method and the words it was called with, which sit in words 1 to 4 going in, are zero
+/// coming out. Word 5 goes in as zero, because `SEND` does not define it.
+///
+/// Name: provisional.
+#[test_case]
+fn a_refused_call_carries_nothing_but_its_code() {
+    let empty = crate::capability_object::CAPABILITY_TABLE_SLOTS as u64 - 1;
+    assert!(
+        sched::current_capability(empty).is_err(),
+        "the test needs an empty slot to name"
+    );
+    let mut trap = TrapFrame::for_user_entry(0, 0, [empty, moho_abi::rendezvous::SEND, 2, 3]);
+    // x86_64's fourth argument register is not the one a program's entry word 3 goes in.
+    trap.set_arg(3, 3);
+    trap.set_arg(4, 4);
+    trap.set_system_call_nr(moho_abi::SYSTEM_CALL_INVOKE);
+    dispatch(&mut trap);
+    assert!((trap.arg(0) as i64) < 0, "an empty slot must be refused");
+    for k in 1..6 {
+        assert_eq!(trap.arg(k), 0, "the refusal left a value in word {k}");
+    }
 }
 
 /// **`UNMAP` answers 0 when only one of its two halves finds something.**
@@ -528,8 +552,8 @@ fn map_into_a_space_whose_region_is_spent_is_out_of_memory() {
             space_slot,
             moho_abi::address_space::MAP_INTO,
             va,
-            frame_slot,
             moho_abi::address_space::MAP_READ_WRITE,
+            frame_slot,
         ),
         Err(Error::OutOfMemory),
         "a map the space's region could not pay for was not refused as OutOfMemory",
@@ -596,8 +620,8 @@ fn a_rolled_back_run_leaves_no_record_past_its_first_page() {
             space_slot,
             moho_abi::address_space::MAP_INTO,
             va,
-            frame_slot,
             moho_abi::address_space::MAP_READ_WRITE,
+            frame_slot,
         ),
         Err(Error::BadPointer),
         "MAP_INTO over an occupied third page must refuse",
@@ -717,9 +741,10 @@ fn the_method_table_defines_exactly_the_interfaces_methods() {
 }
 
 /// **The inline half of the check never admits what the whole check refuses**: for every method
-/// number in `0..=0xFFFF` and a few word patterns, [`arguments::plainly_admitted`] passes a call
-/// only when its definition admits it; and the IPC round trip's methods pass it, so the out-of-line
-/// half is never on that path.
+/// number in `0..=0xFFFF` and a few word patterns, and one bit at a time in every subset of the
+/// words for each of the 128 numbers the table has room for, [`arguments::plainly_admitted`] passes
+/// a call only when its definition admits it; and the IPC round trip's methods pass it, so the
+/// out-of-line half is never on that path.
 ///
 /// Name: provisional, minted 2026-11-29 (UTC) by lane/1128-step-10-numbers-and-refusals.
 #[test_case]
@@ -736,6 +761,22 @@ fn the_inline_check_agrees_with_the_whole_check() {
                 "method {method:#x} passed inline with words the interface refuses"
             );
             plain += usize::from(fast);
+        }
+    }
+    // Every set of words holding one bit, the same in each, for every number the table has room
+    // for: a stray bit in one word alone, and stray bits that would cancel if the words were
+    // combined by anything but `or`.
+    for method in (0..0x10u64).flat_map(|kind| (0..8).map(move |index| kind << 8 | index)) {
+        let definition = arguments::method_definition(method);
+        for bit in 0..64 {
+            for held in 1..16u32 {
+                let words = core::array::from_fn(|k| u64::from(held >> k & 1) << bit);
+                let whole = definition.is_some_and(|d| d.admits(words));
+                assert!(
+                    whole || !arguments::plainly_admitted(method, words),
+                    "method {method:#x} passed inline with {words:x?}, which the interface refuses"
+                );
+            }
         }
     }
     for method in [
