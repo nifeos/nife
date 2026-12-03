@@ -431,7 +431,7 @@ fn a_client_cannot_read_any_page_of_its_neighbours_it_can_name() {
 /// and control page as the kernel saw them **before** the liar ran, and the kernel display's region
 /// for the test to retire. Panics, naming the compositor, if the liar's commits stop being
 /// answered.
-fn lie_to_the_compositor() -> (Wiring, (u64, u64), u64, [u32; 12], u64) {
+fn lie_to_the_compositor() -> (Wiring, ((u64, CallId), u64), u64, [u32; 12], u64) {
     const LIAR: usize = 0;
     const VICTIM: usize = 1;
 

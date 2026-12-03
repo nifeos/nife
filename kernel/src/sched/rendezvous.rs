@@ -826,13 +826,13 @@ pub fn ipc_call_badged(ep: RendezvousId, msg: [u64; 2], badge: u64) -> [u64; 3] 
 /// **Whether a `Reply` naming `presented` answers a thread waiting as `wait_on` in `awaited`**: only
 /// a thread parked awaiting a reply, and only in the call that Reply was minted for.
 ///
-/// Name: provisional (milestone 371's lane, 2026-12-03 UTC).
+/// Name: provisional (milestone 371 (a reply capability that names a call)'s lane, 2026-12-03 UTC).
 #[inline(always)]
 fn is_answered_by(wait_on: Option<Wait>, awaited: CallId, presented: CallId) -> bool {
     awaited == presented && matches!(wait_on, Some(Wait::Rendezvous(_, WaitRole::Reply)))
 }
 
-/// **Reply: deliver two words to a blocked caller and wake it** (milestone 12). The other half of
+/// **Reply: deliver two words to a blocked caller and wake it** (milestone 12 (call/reply IPC)). The other half of
 /// [`ipc_call`], reached by invoking the one-shot Reply capability, which carries the caller's `tid`
 /// and `call`. A `caller` that is gone, or is not parked awaiting the answer to `call`, gets nothing.
 ///
@@ -916,7 +916,7 @@ pub(crate) fn ipc_reply_capability(
 
 /// **Delete every unconsumed `Reply` capability naming `caller`**, in every capability table and
 /// every `outgoing_capability`, so a Reply nothing can use holds no slot. Garbage collection, not
-/// the defence against a stale answer: that is the call identity [`is_answered_by`] compares.
+/// the defense against a stale answer: that is the call identity [`is_answered_by`] compares.
 ///
 /// Run by [`strand_reply_caller`] before it wakes a caller, and by [`finish_blocked_resident`] on
 /// a caller it ends. O(threads x slots), on teardown paths only. See nifeos/record:notes/scheduler/rendezvous.md.

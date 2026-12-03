@@ -529,7 +529,7 @@ pub fn address_space_capability(name: u64, rights: Rights) -> Capability {
     Capability::new(Object::AddressSpace(name), rights)
 }
 
-/// A one-shot reply capability naming `call` of the caller `tid` (milestone 12). Minted with `WRITE` (may
+/// A one-shot reply capability naming `call` of the caller `tid` (milestone 12 (call/reply IPC)). Minted with `WRITE` (may
 /// answer) and **no `GRANT`** (cannot be delegated onward), so it is non-transferable as well as
 /// single-use. The kernel is the only minter, at a `CALL` rendezvous.
 pub(crate) fn reply_capability(

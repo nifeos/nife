@@ -10,11 +10,11 @@ index 6e245a93dd..26d63201fb 100644
 --- a/kernel/src/sched/rendezvous.rs
 +++ b/kernel/src/sched/rendezvous.rs
 @@ -829,7 +829,7 @@ pub fn ipc_call_badged(ep: RendezvousId, msg: [u64; 2], badge: u64) -> [u64; 3]
- /// Name: provisional (milestone 371's lane, 2026-12-03 UTC).
+ /// Name: provisional (milestone 371 (a reply capability that names a call)'s lane, 2026-12-03 UTC).
  #[inline(always)]
  fn is_answered_by(wait_on: Option<Wait>, awaited: CallId, presented: CallId) -> bool {
 -    awaited == presented && matches!(wait_on, Some(Wait::Rendezvous(_, WaitRole::Reply)))
 +    awaited == presented && matches!(wait_on, Some(Wait::Rendezvous(_, _)))
  }
  
- /// **Reply: deliver two words to a blocked caller and wake it** (milestone 12). The other half of
+ /// **Reply: deliver two words to a blocked caller and wake it** (milestone 12 (call/reply IPC)). The other half of
