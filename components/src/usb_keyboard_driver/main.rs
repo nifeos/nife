@@ -74,9 +74,9 @@ use driver_process_contract::extensible_host_controller_interface::{
 use extensible_host_controller_interface::context::{SlotContext, TransactionTranslatorThinkTime};
 use extensible_host_controller_interface::{
     COMMAND_COMPLETION_TIMEOUT_MILLISECONDS, CONTROLLER_RESET_TIMEOUT_MILLISECONDS, Capabilities,
-    CompletionCode, DeviceContextIndex, Direction, Event, EventRing, HALT_TIMEOUT_MILLISECONDS,
-    PortNumber, PortSpeed, ProducerRing, SlotId, TransferByteCount, TransferRequestBlock,
-    TransferRequestBlockPlacement, TransferType, context, port, registers,
+    CompletionCode, DeviceContextIndex, Event, EventRing, HALT_TIMEOUT_MILLISECONDS, PortNumber,
+    PortSpeed, ProducerRing, SlotId, TransferByteCount, TransferRequestBlock,
+    TransferRequestBlockPlacement, context, port, registers,
 };
 use moho_abi::layout::PAGE_BYTES;
 use startup_page_contract::StartupWindow;

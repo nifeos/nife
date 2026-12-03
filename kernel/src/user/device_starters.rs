@@ -263,6 +263,7 @@ fn boot_virtual_io_mmio_device(
         d.intid,
         crate::sched::create_rendezvous(),
         "boot virtio device",
+        None,
     ) {
         crate::virtual_io::unregister(vid);
         crate::memory::free(page_frames::PageFrame::from_physical_address(dma));

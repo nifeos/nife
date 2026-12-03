@@ -1118,6 +1118,70 @@ fn an_unrouted_line_is_masked_until_the_next_driver_enables_it() {
     crate::sched::reclaim_region(region).expect("test region would not reclaim");
 }
 
+/// **A line still asserted at its driver's ACKNOWLEDGE is delivered again.** The console UART's
+/// line is raised once and left high: the driver's first ACKNOWLEDGE must bring a second message
+/// with no second edge, and once the device is quiet the next must bring none. Under the AIA the
+/// APLIC forgets a level source when it sends its message, so `drivers::aplic::retrigger` is the
+/// only thing that brings the second. Skipped under the PLIC, whose completion does this in the
+/// specification and not in QEMU, which pends a source only on a rising edge.
+///
+/// Name: provisional, minted 2026-12-03 (UTC) by milestone/1065-aia-bugs.
+///
+/// Falsification: attested 2026-12-03. With `NIFE_AIA=1` and `aplic::retrigger` writing nothing,
+/// the second message never comes.
+#[cfg(target_arch = "riscv64")]
+#[test_case]
+fn a_line_still_asserted_at_the_acknowledge_is_delivered_again() {
+    static WOKEN: AtomicU64 = AtomicU64::new(0);
+    if !crate::arch::interrupt_controller::is_aia() {
+        crate::testing::skip!("a PLIC machine: QEMU's pends only on a rising edge");
+    }
+    WOKEN.store(0, Ordering::SeqCst);
+
+    let intid = delivery_interrupt_number();
+    let region = crate::memory_region::create(1).expect("no region for a test rendezvous");
+    let ep = super::create_rendezvous_from(region).expect("no rendezvous from region");
+    super::bind_interrupt(intid, ep).expect("the test line has no driver");
+    arm_test_interrupt(intid);
+    let driver = super::spawn(move || {
+        super::ipc_receive(ep);
+        WOKEN.store(1, Ordering::SeqCst);
+        crate::arch::interrupt_controller::enable(intid);
+        super::ipc_receive(ep);
+        quiet_test_interrupt();
+        WOKEN.store(2, Ordering::SeqCst);
+        crate::arch::interrupt_controller::enable(intid);
+        super::ipc_receive(ep);
+        WOKEN.store(3, Ordering::SeqCst);
+    })
+    .expect("spawn failed");
+    // Nothing is printed from here to the second message: a byte sent lowers and raises the line.
+    raise_test_interrupt(intid);
+    let first = spin_until(|| WOKEN.load(Ordering::SeqCst) >= 1);
+    let second = spin_until(|| WOKEN.load(Ordering::SeqCst) >= 2);
+    quiet_test_interrupt();
+    assert!(first, "the first interrupt was never delivered");
+    assert!(
+        second,
+        "a line still asserted at its ACKNOWLEDGE was not delivered again",
+    );
+    let deadline = crate::arch::timer::now() + crate::arch::timer::frequency() / 50;
+    while crate::arch::timer::now() < deadline {
+        super::yield_now();
+    }
+    assert_eq!(
+        WOKEN.load(Ordering::SeqCst),
+        2,
+        "a quiet line was delivered at its ACKNOWLEDGE",
+    );
+    super::interrupt_notify(ep);
+    assert!(
+        wait_for(|| !crate::sched::is_thread_present(driver)),
+        "the driver never exited",
+    );
+    crate::sched::reclaim_region(region).expect("test region would not reclaim");
+}
+
 /// A line the masking test fires by calling the handler's step for it: on aarch64 a shared
 /// peripheral interrupt nothing on QEMU `virt` is wired to, on riscv64 a PLIC source likewise
 /// unwired, and on `x86_64` the first legacy interrupt the firmware made level-triggered and nobody
