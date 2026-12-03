@@ -1,5 +1,7 @@
 Falsifies `system_tests::user::unmap_tests::an_unmapped_va_remapped_to_another_frame_survives_the_old_frames_revoke`.
 
+Architecture: aarch64
+
 The defect: `AddressSpace::UNMAP` takes the page out of the tables and leaves its record in the
 space's mapping log. Every other test of the method stays green, because the tables are right.
 The stale record still names `(a, VA)`, so when `VA` is reused for frame `b`, a revoke of `a`

@@ -34,7 +34,7 @@ pub(super) struct CopiedFile {
 /// Every file [`std_generate_modules`] copies, in the order it copies them.
 ///
 /// Name: provisional, minted 2026-11-11 (UTC) by lane/farm-sources-from-cargo-metadata.
-pub(super) const COPIED_FILES: [CopiedFile; 14] = [
+pub(super) const COPIED_FILES: [CopiedFile; 12] = [
     CopiedFile {
         package: "moho_abi",
         file: "src/lib.rs",
@@ -70,14 +70,6 @@ pub(super) const COPIED_FILES: [CopiedFile; 14] = [
         file: "src/lib.rs",
         destination: "sys/pal/nife/fsproto.rs",
     },
-    // The wall-clock contract (DECISIONS §43 (reading the clock is a page)), so the time PAL reads the clock page with the same
-    // publish protocol and the same layout the clock service publishes it with. A drift here would
-    // be a torn read of a timestamp rather than a compile error.
-    CopiedFile {
-        package: "clock_contract",
-        file: "src/lib.rs",
-        destination: "sys/pal/nife/clockproto.rs",
-    },
     // The entropy contract (DECISIONS §44), so the random PAL packs its requests and reads its
     // replies exactly the way the entropy service serves them. A drift here would be a program
     // reading the wrong bytes as a key.
@@ -85,14 +77,6 @@ pub(super) const COPIED_FILES: [CopiedFile; 14] = [
         package: "entropy_contract",
         file: "src/lib.rs",
         destination: "sys/pal/nife/entropyproto.rs",
-    },
-    // The inert-configuration contract (milestone 47's environment-variable fork, DECISIONS
-    // §111), so `sys/env`'s seeding reads the config page with the same layout and the same
-    // validated domains whoever assembles a page uses.
-    CopiedFile {
-        package: "environment_contract",
-        file: "src/lib.rs",
-        destination: "sys/pal/nife/envproto.rs",
     },
     // The argument page (milestone 205 (how a foreign program is told what to do), DECISIONS
     // §170), so `sys/args` reads the argv with the layout the shell assembles it in.
@@ -120,7 +104,7 @@ pub(super) const COPIED_FILES: [CopiedFile; 14] = [
     },
     // The name resolver's client wire (milestone 384 (in a capability system the resolver is a
     // grant)), so `lookup_host` asks the resolver with the words it serves. Only `wire.rs`: the
-    // rest of that crate needs `domain_name_system`, which the PAL cannot name. Milestone 801
+    // rest of that crate needs `domain_name_stub_resolver`, which the PAL cannot name. Milestone 801
     // (packages over the internet).
     CopiedFile {
         package: "domain_name_resolution_contract",

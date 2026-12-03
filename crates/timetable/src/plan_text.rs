@@ -6,8 +6,8 @@
 //!
 //! Name: provisional (milestone 877, 2026-10-12), as are its sibling modules' names.
 
-use clock_contract::NANOSECONDS_PER_SECOND;
 use grant_plan::Endowment;
+use moho_abi::clock::NANOSECONDS_PER_SECOND;
 
 use crate::{Admission, Registry, Schedule, recurrence};
 
@@ -129,7 +129,7 @@ fn write_grant(e: &Endowment, command: &[u8], report: bool, out: &mut dyn FnMut(
     out(b"    grants ");
     // The word typed, not the row's name: an installed program is filed under
     // `program_table::IMAGE_ROW`, whose name is not the program's.
-    out(grant_plan::parse_invocation(command).program);
+    out(grant_plan::parse_invocation(command).program());
     out(b" exactly:\n");
     if report {
         out(b"      cap 0  endpoint  report its answer to this timetable\n");

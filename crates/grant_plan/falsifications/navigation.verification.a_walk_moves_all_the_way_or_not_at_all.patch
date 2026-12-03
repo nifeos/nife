@@ -1,0 +1,25 @@
+Falsifies `grant_plan::navigation::verification::a_walk_moves_all_the_way_or_not_at_all`.
+
+The defect: a walk refused for a name that is not one keeps the steps it took before that name, so a refused walk is half taken.
+
+Expected to fail: the harness's `assert!(is_same_position(&here, &before))` on a refused walk.
+
+diff --git a/crates/grant_plan/src/navigation.rs b/crates/grant_plan/src/navigation.rs
+--- a/crates/grant_plan/src/navigation.rs
++++ b/crates/grant_plan/src/navigation.rs
+@@ -493,7 +493,14 @@
+         for step in steps {
+             match step {
+                 Step::Up => next.ascend()?,
+-                Step::Down(name) => next.descend(name)?,
++                Step::Down(name) => {
++                    if let Err(refusal) = next.descend(name) {
++                        if refusal == PathError::NotAName {
++                            *self = next;
++                        }
++                        return Err(refusal);
++                    }
++                }
+             }
+         }
+         *self = next;

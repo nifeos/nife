@@ -602,7 +602,8 @@ fn host_tests() -> bool {
 }
 
 /// **The programs every leg's archive packs that the suite builds first**: `std_exerciser` and the
-/// nifefs data disk, then the TLS graph's programs for the legs this run boots.
+/// nifefs data disk, then the TLS graph's programs and the C library's contract program for the
+/// legs this run boots.
 pub(crate) fn build_suite_programs(legs: ArchLegs) -> bool {
     // Build the std demo (milestone 27 (Rust `std` on the native ABI)) for every custom target
     // first, so every initial ramdisk carries it: has_initial_ramdisk_aarch64 (inside `user`) packs the
@@ -618,17 +619,29 @@ pub(crate) fn build_suite_programs(legs: ArchLegs) -> bool {
     // that `script/test` and CI's kernel legs mean the same suite and a build that breaks fails
     // this gate instead of turning three tests into skips. After `std_exerciser`, whose `std-src`
     // the helpers repeat for nothing.
-    let mut tls_triples = Vec::new();
+    let mut triples = Vec::new();
     if legs.aarch64() {
-        tls_triples.push("aarch64-unknown-nife");
+        triples.push("aarch64-unknown-nife");
     }
     if legs.riscv64() {
-        tls_triples.push("riscv64-unknown-nife");
+        triples.push("riscv64-unknown-nife");
     }
     if legs.x86_64() {
-        tls_triples.push("x86_64-unknown-nife");
+        triples.push("x86_64-unknown-nife");
     }
-    crate::farm::tls_graph(&tls_triples)
+    if !crate::farm::tls_graph(&triples) {
+        return false;
+    }
+    // The C library's contract program, for the same legs and the same reason (milestone 869 (the C
+    // library's headers cannot drift, and its contract is tested in nife)).
+    if !crate::farm::build_c_library_contract(&triples) {
+        return false;
+    }
+    // Built, so the suite's test may not skip for want of it (system_tests/build.rs).
+    // SAFETY: `set_var` became unsafe in edition 2024 because it races other threads. xtask is
+    // single-threaded here: this runs on the main thread before any leg is spawned.
+    unsafe { std::env::set_var("NIFE_C_LIBRARY_CONTRACT_REQUIRED", "1") };
+    true
 }
 
 /// The test-leg devices: a virtio-gpu, a virtio keyboard, two virtio-rngs and an NVMe controller,
@@ -701,6 +714,15 @@ fn aarch64_suite(hvf: bool, filtered: bool) -> bool {
     } else if filtered {
         filtered_leg("aarch64", TARGET)
     } else {
+        // GICv3 first, so the fixtures it may write are remade before the GICv2 suite reads
+        // them, and the post-run image checks see the GICv2 suite's writes. A caller who chose a
+        // GIC with `NIFE_GIC` gets that machine below and not this extra boot.
+        if std::env::var_os("NIFE_GIC").is_none()
+            && image_selected("kernel")
+            && !aarch64_on_gicv3_passes()
+        {
+            return false;
+        }
         // The environment `cargo()` sets, since this child is spawned by the recorder.
         runner_env();
         (!image_selected("kernel")
@@ -715,6 +737,39 @@ fn aarch64_suite(hvf: bool, filtered: bool) -> bool {
                     &["test", "-p", "system_tests", "--target", TARGET],
                 ))
     }
+}
+
+/// **The kernel's own tests again, on a GICv3 with an ITS** (nifeos/record:design/roadmap/1068,
+/// step 4). The TCG default is a GICv2 for the reasons `helpers/qemu-runner-aarch64.sh` gives,
+/// so without this boot nothing in the suite drives a GICv3, its redistributors or the ITS that
+/// turns a PCI function's message into an LPI, and the ITS test would only ever skip. The kernel
+/// image alone: it holds the interrupt controller, the ITS and the IOMMU tests, and the system
+/// image's second boot would add minutes to every queue run for tests that do not touch the GIC.
+/// Returns the verdict; the fixtures are remade afterwards so the GICv2 suite starts clean.
+/// Skipped under `--test`; a caller wanting one test here sets `NIFE_GIC=3` for the run, as a
+/// falsification record's `Environment:` line does.
+///
+/// Name: provisional, minted 2026-12-01 (UTC) by milestone/1068-gicv3-its.
+fn aarch64_on_gicv3_passes() -> bool {
+    eprintln!();
+    eprintln!("--- kernel tests, aarch64 on a GICv3 with an ITS in place of the GICv2 ---");
+    // SAFETY: `set_var` became unsafe in edition 2024 because it races other threads. xtask
+    // is single-threaded here: this runs on the main thread before the child that reads it
+    // is spawned, and the only thread xtask ever starts (the transcript reader in
+    // swish_check_leg) copies pipe bytes into a String and never touches the environment.
+    unsafe { std::env::set_var("NIFE_GIC", "3") };
+    runner_env();
+    let gicv3 = time_record::cargo_test(
+        &time_record::leg("aarch64"),
+        "kernel",
+        &["test", "-p", "kernel", "--target", TARGET],
+    );
+    // Removed whether or not it passed, so every later boot gets the GICv2 machine.
+    //
+    // SAFETY: as above. Single-threaded, on the main thread, and the child that read it
+    // has already exited.
+    unsafe { std::env::remove_var("NIFE_GIC") };
+    gicv3 && mkredoxfs() && mkredoxfs_crash() && mkgptdisk() && mkblankdisk() && mknvmedisk()
 }
 
 /// **The aarch64 leg's images**: the FS server, the userspace archive, the RedoxFS, GPT, blank and
@@ -1137,8 +1192,9 @@ fn hvf_kernel_leg(package: &str, watch_devices: bool) -> (bool, usize) {
     // Stop and collect the referee BEFORE killing QEMU: its last look at the scanout has to happen
     // while there is still a device to look at.
     running.store(false, Ordering::Relaxed);
+    let filtered = std::env::var_os("NIFE_TEST_FILTER").is_some_and(|f| !f.is_empty());
     let scanout_ok = match watcher.join() {
-        Ok(Some(referee)) => referee.report(),
+        Ok(Some(referee)) => referee.report(filtered),
         Ok(None) => true,
         Err(_) => {
             eprintln!("test --hvf: the scanout referee panicked");

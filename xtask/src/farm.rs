@@ -24,7 +24,7 @@ use crate::host::{capture, run, workspace_root};
 const TOOLCHAIN_PREFIX: &str = "nife-dev-";
 
 /// Bump to force every farm to rebuild after a change to the patch logic itself (not the inputs).
-const STD_SRC_PATCH_VERSION: u32 = 15;
+const STD_SRC_PATCH_VERSION: u32 = 16;
 
 // The verbs and their helpers, one child each, for §266 (a Rust source file stays under 2,000
 // lines) and §282 (when a file is split, the parent becomes an index). Each child takes
@@ -43,7 +43,7 @@ mod toolchain;
 pub(crate) use aborts::std_aborts;
 use copied::*;
 use exerciser::STD_TARGETS;
-pub(crate) use exerciser::{build_jig, build_mdr, std_exerciser};
+pub(crate) use exerciser::{build_jig, build_mdr, build_std_exerciser, std_exerciser};
 use generate::*;
 use patch::*;
 pub(crate) use programs::*;

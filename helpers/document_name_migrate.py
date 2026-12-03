@@ -35,7 +35,7 @@ stem naming no file is left too, because `script/names --check` already reports 
 
 BUGS. The census's reading of the README form (`helpers/name_census.py`, `_document_block`) is
 transitional and goes once a run of this lists nothing, after the lanes of milestone 929 (comments
-in the Linux style across first-party Rust) have merged.
+across first-party Rust) have merged.
 """
 
 import os

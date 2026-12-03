@@ -38,7 +38,7 @@ pub(super) static CURRENT_CAPABILITIES: [CurrentCapabilities; cpu::MAXIMUM_CPUS]
 /// beside another's table. Forced inline on riscv64 and `x86_64` and given a `.text.hot` section on
 /// aarch64, so it lands beside its IPC callers whatever LLVM decides.
 ///
-/// Context: caller holds `IPC_TABLES`.
+/// The caller holds `IPC_TABLES`.
 ///
 /// # Safety
 ///
@@ -57,7 +57,8 @@ pub(super) unsafe fn set_current(tid: ThreadId, tcb: *mut Thread) {
     }
 }
 
-/// **The running thread's capability table, locked**, with `IPC_TABLES` not held. `None` before
+/// **The running thread's capability table, locked**. `IPC_TABLES`, when the
+/// caller holds it, was taken first: this lock ranks beneath it. `None` before
 /// this core runs a thread. See [`CURRENT_CAPABILITIES`] for why the pointer is valid, and
 /// [`crate::sync::lock_found`] for why the entry is read with interrupts masked.
 #[inline]

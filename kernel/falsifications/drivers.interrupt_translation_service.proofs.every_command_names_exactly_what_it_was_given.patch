@@ -1,0 +1,18 @@
+Falsifies `kernel::drivers::interrupt_translation_service::proofs::every_command_names_exactly_what_it_was_given`.
+
+The defect: `MAPD` writes the number of event bits where the command wants that number minus one.
+`GITS_CMD_MAPD.Size` holds `EventID bits - 1`, and the off-by-one type-checks and runs: the ITS is
+told the device's translation table is twice the size it is, and an event past the table's end is
+looked up in memory the ITS was never given. The kernel hands out events from zero, so the QEMU
+test never reaches the half that does not exist.
+
+Expected to fail: the harness's `assert!(mapd[1] == u64::from(event_bits - 1))`.
+
+diff --git a/kernel/src/drivers/interrupt_translation_service.rs b/kernel/src/drivers/interrupt_translation_service.rs
+--- a/kernel/src/drivers/interrupt_translation_service.rs
++++ b/kernel/src/drivers/interrupt_translation_service.rs
+@@ -153,3 +153,3 @@
+         MAP_DEVICE | u64::from(device) << 32,
+-        u64::from(event_bits - 1) & 0x1f,
++        u64::from(event_bits) & 0x1f,
+         VALID | (table & 0x000f_ffff_ffff_ff00),

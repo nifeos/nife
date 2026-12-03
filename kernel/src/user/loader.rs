@@ -9,7 +9,8 @@ use super::*;
 // The timebase page stays above every band of the address-space map, so a program's image, stack,
 // heap or windows can never be placed over it. Checked here, where both are linked, and not in the
 // page's own crate, which knows nothing of the map; each architecture's build checks its own
-// address.
+// address. aarch64 has no such page: `CNTFRQ_EL0` is open to EL0.
+#[cfg(any(target_arch = "x86_64", target_arch = "riscv64"))]
 const _: () = assert!(
     counter_frequency_contract::PAGE_VIRTUAL_ADDRESS
         >= moho_abi::layout::CODE_MODEL_CEILING_VIRTUAL_ADDRESS
@@ -64,9 +65,9 @@ fn check_image_band(elf: &Elf) -> Result<(), LoadError> {
     let mut lo = u64::MAX;
     let mut hi = 0;
     for seg in elf.segments() {
-        let (start, end) = seg.page_range(FRAME_PAGE_BYTES);
-        lo = lo.min(start);
-        hi = hi.max(end);
+        let pages = seg.page_range(FRAME_PAGE_BYTES);
+        lo = lo.min(pages.start);
+        hi = hi.max(pages.end);
     }
     if lo == u64::MAX || mmu::KERNEL_VA_BASE <= lo {
         return Ok(());
@@ -99,8 +100,8 @@ pub fn load(
     let content: u64 = elf
         .segments()
         .map(|seg| {
-            let (start, end) = seg.page_range(FRAME_PAGE_BYTES);
-            (end - start) / FRAME_BYTES
+            let pages = seg.page_range(FRAME_PAGE_BYTES);
+            (pages.end - pages.start) / FRAME_BYTES
         })
         .sum::<u64>()
         + 1
@@ -171,18 +172,19 @@ fn timebase_page_phys() -> Option<u64> {
     // process on this architecture.
     let phys = crate::memory::alloc_zeroed()?.physical_address();
     let dst = mmu::phys_to_virt(phys) as *mut u8;
-    match crate::arch::timer::frequency_checked() {
-        Some(hertz) => {
-            let bytes = counter_frequency_contract::build_page(hertz);
+    // `build_page` refuses a rate outside the plausible band, which `frequency_checked` never
+    // answers; a refusal would leave the frame zeroed, as an unmeasured rate does.
+    match crate::arch::timer::frequency_checked().map(counter_frequency_contract::build_page) {
+        Some(Ok(bytes)) => {
             // SAFETY: `dst` names a freshly allocated frame, reachable through the direct map and
             // owned by nobody else yet; `bytes` is `PAGE_CONTENT_BYTES` (16) bytes, far under the frame's
             // `FRAME_BYTES`, so the copy does not run past it.
             unsafe { core::ptr::copy_nonoverlapping(bytes.as_ptr(), dst, bytes.len()) };
         }
         // Not yet measured: the frame stays zero, which reads as unknown.
-        // SAFETY: as the `Some` arm above: `dst` names a freshly allocated, exclusively owned
-        // frame, and `PAGE_CONTENT_BYTES` is far under `FRAME_BYTES`.
-        None => unsafe {
+        // SAFETY: as the arm above: `dst` names a freshly allocated, exclusively owned frame, and
+        // `PAGE_CONTENT_BYTES` is far under `FRAME_BYTES`.
+        _ => unsafe {
             core::ptr::write_bytes(dst, 0, counter_frequency_contract::PAGE_CONTENT_BYTES);
         },
     }
@@ -226,22 +228,22 @@ pub fn map_segments(space: &mut AddressSpace, elf: &Elf) -> Result<(), LoadError
             Flags::user_read_only_data()
         };
 
-        let (start, end) = seg.page_range(FRAME_PAGE_BYTES);
-        let mut va = start;
-        while va < end {
+        let pages = seg.page_range(FRAME_PAGE_BYTES);
+        let mut va = pages.start;
+        while va < pages.end {
             let page = space.map_new(va, flags).map_err(LoadError::Unmappable)?;
 
             // Which of the file's bytes land in this page? An intersection, because `p_vaddr`
             // need not be page-aligned.
-            let file_lo = seg.virtual_address;
-            let file_hi = seg.virtual_address + seg.data.len() as u64;
+            let file_lo = seg.virtual_address();
+            let file_hi = seg.virtual_address() + seg.data().len() as u64;
             let lo = va.max(file_lo);
             let hi = (va + FRAME_BYTES).min(file_hi);
             if lo < hi {
                 let dst = (lo - va) as usize;
                 let src = (lo - file_lo) as usize;
                 let n = (hi - lo) as usize;
-                page[dst..dst + n].copy_from_slice(&seg.data[src..src + n]);
+                page[dst..dst + n].copy_from_slice(&seg.data()[src..src + n]);
             }
 
             if seg.is_executable() {

@@ -1,4 +1,4 @@
-//! **One leg, booted and typed at**: the per-architecture leg, the USB keyboard boot, and
+//! **One leg, booted and typed at**: the per-architecture leg, and
 //! `swish_check_boot`, which boots the system and types every script.
 //!
 //! Cut out of `swish_check.rs` unchanged by milestone 847 (the swish-check harness is split
@@ -60,148 +60,11 @@ pub(super) fn swish_check_leg(arch: &str) -> bool {
                 false,
                 Some(Keystrokes::Device),
             ))
-        && (one_boot || usb_keyboard_boot(arch))
+        && (one_boot
+            || USB_HUB_CHAINS
+                .iter()
+                .all(|&hubs| usb_keyboard_boot(arch, hubs)))
         && (one_boot || lease_boots(arch))
-}
-
-/// The boot line the kernel prints when the USB keyboard driver configured a keyboard. Spelled
-/// here rather than imported, as [`JOB_DID_NOT_RUN`] is: a phrase is enough for a transcript.
-const USB_KEYBOARD_FOUND: &str = "  usb       : a keyboard on port ";
-
-/// What [`usb_keyboard_boot`] types, as QEMU's `sendkey` names the keys.
-const USB_KEYBOARD_KEYS: [&str; 11] = ["e", "c", "h", "o", "spc", "h", "e", "l", "l", "o", "ret"];
-
-/// **The USB keyboard boot** (milestone 242 (USB host and HID, because on commodity hardware the
-/// keyboard is not a UART)): the image the first boot built, with an xHCI controller and a USB
-/// keyboard attached and nothing else that could type, `echo hello` typed through the QEMU monitor's
-/// `sendkey`, and `hello` required back. On all three architectures, behind each one's IOMMU, which
-/// the kernel refuses to hand the controller over without. The keyboard enumerates at full speed,
-/// as real keyboards do. Returns true when `hello` came back. It does not prove a real keyboard, a
-/// hub or a low-speed device. The name is provisional. See nifeos/record:notes/swish-check-boot.md.
-fn usb_keyboard_boot(arch: &str) -> bool {
-    let x86 = arch == "x86_64";
-    let kvm = x86 && kvm_is_usable();
-    eprintln!();
-    eprintln!(
-        "--- swish-check ({arch}): a USB keyboard on an xHCI controller types `echo hello` ---"
-    );
-    let sock = gpu_mon_socket(&format!("{arch}-usb-keyboard"));
-    let _ = std::fs::remove_file(&sock);
-    let boot_seconds = if x86 {
-        SWISH_CHECK_BOOT_SECONDS * 2
-    } else {
-        SWISH_CHECK_BOOT_SECONDS
-    };
-
-    let mut cmd = usb_keyboard_runner(arch, kvm, boot_seconds + 2 * SWISH_CHECK_X86_LINE_SECONDS);
-    cmd.env("NIFE_SCREEN_MON", &sock);
-    cmd.stdin(std::process::Stdio::piped());
-    cmd.stdout(std::process::Stdio::piped());
-    let mut child = match cmd.spawn() {
-        Ok(c) => c,
-        Err(e) => {
-            eprintln!("swish-check ({arch}): failed to start the runner: {e}");
-            return false;
-        }
-    };
-    let stdout = child.stdout.take().expect("piped stdout");
-    let (seen, reader) = read_console_plain(stdout);
-    let failed = type_on_the_usb_keyboard(&seen, &sock, boot_seconds);
-
-    // SIGTERM on x86_64, for `swish_check_boot`'s reason: that runner is `qemu-bounded.sh`.
-    stop_runner(&mut child, x86);
-    let _ = reader.join();
-    let _ = std::fs::remove_file(&sock);
-
-    match failed {
-        None => {
-            eprintln!(
-                "swish-check ({arch}): `echo hello` typed on a USB keyboard answered `hello`, \
-                 through the xHCI driver behind the IOMMU"
-            );
-            true
-        }
-        Some(why) => {
-            eprintln!("{}", transcript_tail(&transcript_now(&seen), 3000));
-            eprintln!("swish-check ({arch}): FAIL: {why}");
-            false
-        }
-    }
-}
-
-/// The runner [`usb_keyboard_boot`] starts: [`leg_runner`] with the USB keyboard attached and
-/// nothing else that could type.
-fn usb_keyboard_runner(arch: &str, kvm: bool, uefi_timeout_seconds: u64) -> Command {
-    let mut cmd = leg_runner(arch, kvm, uefi_timeout_seconds);
-    // The keyboard and nothing that could also type: no virtio keyboard (which `sendkey` would
-    // reach instead), no gpu, no NIC.
-    for var in [
-        "NIFE_KEYBOARD",
-        "NIFE_GPU",
-        "NIFE_GPU_MON",
-        "NIFE_NET",
-        "NIFE_DISK",
-        "NIFE_NVME",
-    ] {
-        cmd.env_remove(var);
-    }
-    cmd.env("NIFE_USB_KEYBOARD", "1");
-    // **Full speed**, the speed a real keyboard enumerates at. QEMU's `usb-kbd` defaults to high
-    // speed on an xHCI, which takes a different packet size for endpoint 0 and a different
-    // interval encoding; `usb_version=1` makes it the device xenon will actually see.
-    cmd.env("NIFE_USB_KEYBOARD_OPTS", ",usb_version=1");
-    // **And on x86_64, MSI with no MSI-X**, which is what an Intel PCH's xHCI offers (xenon's), so
-    // the kernel's MSI fallback is what delivers the interrupt here rather than first on the bench.
-    // QEMU drops the MSI capability as well unless `msi=on` says to keep it. The other two
-    // architectures route the controller's INTx pin and ignore both.
-    if arch == "x86_64" {
-        cmd.env("NIFE_USB_CONTROLLER_OPTS", ",msix=off,msi=on");
-    }
-    cmd
-}
-
-/// The USB keyboard boot's three steps once its runner is up: a prompt, the driver's `usb` line,
-/// and `echo hello` typed through `sendkey` coming back as `hello`. `None` when all three held,
-/// otherwise the first that did not, in words for the failure line.
-fn type_on_the_usb_keyboard(
-    seen: &Arc<Mutex<String>>,
-    sock: &str,
-    boot_seconds: u64,
-) -> Option<String> {
-    let wait = |from: usize, done: &dyn Fn(&str) -> bool, seconds: u64| -> bool {
-        wait_until(seconds, || {
-            done(&degauge(&seen.lock().expect("transcript lock")[from..]))
-        })
-    };
-    if !wait(0, &|t| t.ends_with("$ "), boot_seconds) {
-        return Some("the boot never reached a prompt".to_string());
-    }
-    if !seen
-        .lock()
-        .expect("transcript lock")
-        .contains(USB_KEYBOARD_FOUND)
-    {
-        return Some(format!(
-            "the boot printed no `{}` line: the kernel or the driver did not configure the \
-             keyboard (the `usb       :` line, if any, says why)",
-            USB_KEYBOARD_FOUND.trim()
-        ));
-    }
-    let mark = seen.lock().expect("transcript lock").len();
-    for key in USB_KEYBOARD_KEYS {
-        sendkey(sock, key);
-        std::thread::sleep(Duration::from_millis(200));
-    }
-    if !wait(
-        mark,
-        &|t| t.contains("echo hello\nhello\n"),
-        SWISH_CHECK_LINE_SECONDS,
-    ) {
-        return Some(
-            "`echo hello` typed on the USB keyboard did not come back as `hello`".to_string(),
-        );
-    }
-    None
 }
 
 /// The last `chars` characters of `transcript`, which is what a failed boot prints: the end is
@@ -220,7 +83,7 @@ pub(super) fn transcript_tail(transcript: &str, chars: usize) -> String {
 /// **Poll `done` every 100 ms until it holds or `seconds` pass**, and say which. Every wait in this
 /// file is one of these, because a boot that hangs is exactly the failure the gate is for, and a
 /// gate that hangs with it reports nothing.
-fn wait_until(seconds: u64, mut done: impl FnMut() -> bool) -> bool {
+pub(super) fn wait_until(seconds: u64, mut done: impl FnMut() -> bool) -> bool {
     let deadline = Instant::now() + Duration::from_secs(seconds);
     while Instant::now() < deadline {
         if done() {
@@ -234,7 +97,7 @@ fn wait_until(seconds: u64, mut done: impl FnMut() -> bool) -> bool {
 /// A reader thread over the runner's stdout that keeps one transcript, with the line editor's
 /// carriage returns dropped. The USB keyboard boot reads it whole; [`Console::read`] is the
 /// swish-check boot's, which also takes the gauges out.
-fn read_console_plain(
+pub(super) fn read_console_plain(
     mut stdout: std::process::ChildStdout,
 ) -> (Arc<Mutex<String>>, std::thread::JoinHandle<()>) {
     let seen = Arc::new(Mutex::new(String::new()));
@@ -261,7 +124,7 @@ fn read_console_plain(
 /// The runner directly rather than through `cargo run`, so the process this owns **is** QEMU (the
 /// runner script `exec`s it). A `cargo run` in between would leave the emulator alive when the kill
 /// lands on cargo, which is the leak CLAUDE.md's QEMU rule exists about.
-fn leg_runner(arch: &str, kvm: bool, uefi_timeout_seconds: u64) -> Command {
+pub(super) fn leg_runner(arch: &str, kvm: bool, uefi_timeout_seconds: u64) -> Command {
     let riscv64 = arch == "riscv64";
     if arch == "x86_64" {
         // OVMF, one core (the runner's default; the tour is where the second core is gated). The
@@ -269,7 +132,11 @@ fn leg_runner(arch: &str, kvm: bool, uefi_timeout_seconds: u64) -> Command {
         // with `qemu-bounded.sh`; the bound the caller passes is every wait it makes added up, so
         // it only ever fires on a leg that has already failed.
         let mut c = Command::new("helpers/qemu-uefi-x86_64.sh");
-        c.arg(esp_dir());
+        c.arg(if composed() {
+            crate::base_image::composed_directory(arch).join("esp")
+        } else {
+            esp_dir()
+        });
         c.env("NIFE_UEFI_TIMEOUT", uefi_timeout_seconds.to_string());
         c.env_remove("NIFE_NVME");
         // A lost reschedule needs a second core to be owed one.
@@ -295,18 +162,73 @@ fn leg_runner(arch: &str, kvm: bool, uefi_timeout_seconds: u64) -> Command {
         } else {
             RUNNER
         });
-        c.arg(format!("target/{target}/{}/kernel", profile_dir()));
+        if composed() {
+            let dir = crate::base_image::composed_directory(arch);
+            c.arg(dir.join("kernel"));
+        } else {
+            c.arg(format!("target/{target}/{}/kernel", profile_dir()));
+        }
         c.env("NIFE_NVME", &nvme);
-        c.env(
-            "NIFE_INITIAL_RAMDISK",
-            if riscv64 {
-                riscv64_initial_ramdisk_path()
-            } else {
-                initial_ramdisk_path()
-            },
-        );
+        c.env("NIFE_INITIAL_RAMDISK", leg_archive(arch));
         c
     }
+}
+
+/// **The archive a leg boots**: the one this tree packs for `arch`, or under `--composed` the one
+/// `base-image` composed from packages. The x86_64 boot file embeds its archive; this is the copy
+/// the disk's seed reads.
+fn leg_archive(arch: &str) -> String {
+    if composed() {
+        return crate::base_image::composed_directory(arch)
+            .join("initrd.img")
+            .display()
+            .to_string();
+    }
+    match arch {
+        "aarch64" => initial_ramdisk_path(),
+        "riscv64" => riscv64_initial_ramdisk_path(),
+        _ => crate::archive::x86_initial_ramdisk_path(),
+    }
+}
+
+/// **Whether `base-image` left a whole image for `arch` in `dir`**: the archive, then the file that
+/// boots it (`esp/EFI/BOOT/BOOTX64.EFI` on x86_64, `kernel` elsewhere), written no earlier than the
+/// archive. `Err` says which is missing or older.
+fn composed_image_is_whole(arch: &str, dir: &std::path::Path) -> Result<(), String> {
+    let archive = dir.join("initrd.img");
+    let boots = if arch == "x86_64" {
+        dir.join("esp/EFI/BOOT/BOOTX64.EFI")
+    } else {
+        dir.join("kernel")
+    };
+    let written = |path: &std::path::Path| {
+        std::fs::metadata(path)
+            .and_then(|m| m.modified())
+            .map_err(|_| format!("no {}", path.display()))
+    };
+    let archive_written = written(&archive)?;
+    if written(&boots)? < archive_written {
+        return Err(format!(
+            "{} is older than {}",
+            boots.display(),
+            archive.display()
+        ));
+    }
+    let recipes = dir.join(crate::base_image::RECIPES);
+    if !recipes.is_dir() {
+        return Err(format!(
+            "no {} (only a `--test` composition writes the recipe packages the seed reads)",
+            recipes.display()
+        ));
+    }
+    Ok(())
+}
+
+/// Whether the archive a leg boots carries an entry named `program`. False when the archive
+/// cannot be read or parsed, which the seed then reports in its own words.
+fn leg_archive_carries(arch: &str, program: &str) -> bool {
+    std::fs::read(leg_archive(arch))
+        .is_ok_and(|bytes| nifefs::Fs::parse(&bytes).is_ok_and(|fs| fs.read(program).is_some()))
 }
 
 /// **Stop a leg's runner and reap it.** SIGTERM rather than `kill()`'s SIGKILL on x86_64: that
@@ -648,22 +570,39 @@ impl OptionalPrograms {
         // image and the line would answer "could not spawn", which is a fact about this checkout rather
         // than the boot, so the line is skipped and says why. **Not in CI**, where `test` always builds
         // it first: a missing image there means the build broke, and skipping would hide exactly that.
-        let std_built = crate::farm::std_exerciser_elf(&format!("{arch}-unknown-nife")).exists();
+        //
+        // A composed image (`--composed`) carries it only if its `fixtures` package did, so there
+        // the archive the leg boots is what is asked, not the farm's build directory.
+        let std_built = if composed() {
+            leg_archive_carries(arch, "std_exerciser")
+        } else {
+            crate::farm::std_exerciser_elf(&format!("{arch}-unknown-nife")).exists()
+        };
         // `jig` is not optional: every archive builds it for its own target and refuses to pack
         // without it (`initial_ramdisk_writer::SHIPPED_STD_PROGRAMS`), so its lines are never skipped.
         // Said once per leg, on the first boot: the second boot types no `std` line.
         if fresh && !std_built {
             if std::env::var_os("CI").is_some() {
+                let first = if composed() {
+                    "the composed image's `fixtures` package carries it"
+                } else {
+                    "`test` builds it first"
+                };
                 eprintln!(
                     "swish-check ({arch}): no std_exerciser was built for this architecture, and in CI \
-                     `test` builds it first; refusing to skip its line"
+                     {first}; refusing to skip its line"
                 );
                 return None;
             }
-            eprintln!(
-                "swish-check ({arch}): skipping `std_exerciser`: it is not built here (`cargo xtask \
-                 std-exerciser` builds it; `script/test` runs that)"
-            );
+            let builds = if composed() {
+                format!(
+                    "the composed image has none (`cargo xtask base-image {arch} --test` packs it)"
+                )
+            } else {
+                "it is not built here (`cargo xtask std-exerciser` builds it; `script/test` runs that)"
+                    .to_string()
+            };
+            eprintln!("swish-check ({arch}): skipping `std_exerciser`: {builds}");
         }
         // **`rg` and its package come from basalt** (milestone 810 (`ripgrep` is packaged in basalt
         // and installed with `jig`)): `cargo xtask basalt-fetch` fetches basalt's published package
@@ -729,6 +668,31 @@ fn build_leg(arch: &str, fresh: bool) -> bool {
     let riscv64 = arch == "riscv64";
     let x86 = arch == "x86_64";
     let target = if riscv64 { RISCV64_TARGET } else { TARGET };
+    if fresh && composed() {
+        // **A composed image is not built here** (milestone 909 (basalt composes the bootable
+        // image from its packages)): `base-image` composed and wrote it, kernel included. The
+        // disk and its seed are the leg's, and built as for the tree's image; the FS server is
+        // not, because the image carries the package's own. What boots must be what was seeded
+        // from: a compose that failed after writing the archive leaves an older kernel or boot
+        // file beside it, which is refused rather than booted.
+        let archive = leg_archive(arch);
+        if let Err(why) =
+            composed_image_is_whole(arch, &crate::base_image::composed_directory(arch))
+        {
+            eprintln!(
+                "swish-check ({arch}): --composed, and {why}; `cargo xtask base-image {arch} \
+                 --test` writes it"
+            );
+            return false;
+        }
+        return mkdisk()
+            && mkredoxfs_of(SWISH_CHECK_DISK_MEBIBYTES)
+            && crate::disk::seed_installed(
+                arch,
+                &archive,
+                &crate::base_image::composed_directory(arch).join(crate::base_image::RECIPES),
+            );
+    }
     !fresh
         || if x86 {
         // `uefi_image` packs the archive, builds the kernel against it, and stages the loader;
@@ -748,7 +712,11 @@ fn build_leg(arch: &str, fresh: bool) -> bool {
     } // After the archive build, whose packages it copies: a package the image's catalog
     // vouches for, a tampered copy, and an unvouched program, on the disk for the installer's
     // lines in the script (milestone 198 rung 3a).
-    && crate::disk::seed_installed(arch)
+    && crate::disk::seed_installed(
+        arch,
+        &leg_archive(arch),
+        &crate::host::workspace_root().join("target/packages"),
+    )
     && (x86
         || if probe_features().is_empty() {
             crate::cargo_profiled(&["build", "-p", "kernel", "--target", target])
@@ -1780,4 +1748,87 @@ fn report_leg_passed(leg: &Leg) {
          {jobs} jobs through bounded budgets, the progenitor's job pool and the shell's own, after \
          the progenitor gave its construction budget away{std_ran}"
     );
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    /// A directory holding `files`, each written in the order given, so a later one is no older.
+    fn image_with(name: &str, files: &[&str]) -> std::path::PathBuf {
+        let dir = std::env::temp_dir().join(format!("nife-whole-{name}-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&dir);
+        for file in files {
+            let path = dir.join(file);
+            std::fs::create_dir_all(path.parent().unwrap()).unwrap();
+            std::fs::write(&path, b"x").unwrap();
+        }
+        dir
+    }
+
+    /// Set `file`'s modification time an hour before now.
+    fn age(dir: &std::path::Path, file: &str) {
+        let hour_ago = std::time::SystemTime::now() - std::time::Duration::from_secs(3600);
+        std::fs::File::options()
+            .write(true)
+            .open(dir.join(file))
+            .unwrap()
+            .set_modified(hour_ago)
+            .unwrap();
+    }
+
+    #[test]
+    fn a_composed_image_is_whole_only_with_its_recipes_and_a_boot_file_no_older_than_its_archive() {
+        let whole = image_with("whole", &["initrd.img", "kernel", "recipes/r.nifepkg"]);
+        assert_eq!(composed_image_is_whole("aarch64", &whole), Ok(()));
+
+        let no_archive = image_with("no-archive", &["kernel"]);
+        let refused = composed_image_is_whole("riscv64", &no_archive).unwrap_err();
+        assert!(
+            refused.starts_with("no ") && refused.ends_with("initrd.img"),
+            "{refused}"
+        );
+
+        let no_kernel = image_with("no-kernel", &["initrd.img"]);
+        let refused = composed_image_is_whole("aarch64", &no_kernel).unwrap_err();
+        assert!(refused.ends_with("kernel"), "{refused}");
+
+        let stale = image_with("stale", &["initrd.img", "kernel", "recipes/r.nifepkg"]);
+        age(&stale, "kernel");
+        let refused = composed_image_is_whole("aarch64", &stale).unwrap_err();
+        assert!(refused.contains("is older than"), "{refused}");
+
+        // x86_64 boots the loader in `esp/`, not the kernel beside it.
+        let x86 = image_with(
+            "x86",
+            &[
+                "initrd.img",
+                "kernel",
+                "esp/EFI/BOOT/BOOTX64.EFI",
+                "recipes/r.nifepkg",
+            ],
+        );
+        assert_eq!(composed_image_is_whole("x86_64", &x86), Ok(()));
+        age(&x86, "esp/EFI/BOOT/BOOTX64.EFI");
+        assert!(composed_image_is_whole("x86_64", &x86).is_err());
+        let x86_no_loader = image_with("x86-no-loader", &["initrd.img", "kernel"]);
+        assert!(composed_image_is_whole("x86_64", &x86_no_loader).is_err());
+
+        // A release composition copies no recipe packages, and the seed needs them.
+        let release = image_with("release", &["initrd.img", "kernel"]);
+        let refused = composed_image_is_whole("aarch64", &release).unwrap_err();
+        assert!(refused.contains("--test"), "{refused}");
+
+        for dir in [
+            whole,
+            no_archive,
+            no_kernel,
+            stale,
+            x86,
+            x86_no_loader,
+            release,
+        ] {
+            let _ = std::fs::remove_dir_all(dir);
+        }
+    }
 }

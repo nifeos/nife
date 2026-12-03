@@ -7,7 +7,7 @@
 
 //! # Capability contract
 //!
-//! - slot 0: the terminal rendezvous (CALL: `OPERATION_WRITE` / `OPERATION_READLINE`).
+//! - slot 0: the terminal rendezvous (CALL: `Operation::WRITE` / `Operation::READ_LINE`).
 //! - slot 1: a spawn rendezvous (direct the progenitor to start a program; `program_table::spawn_protocol`).
 //! - slot 2: a result rendezvous (receive a spawned program's answer).
 //! - slot 3: an untyped budget, the memory it grants with `--mem`.
@@ -39,12 +39,12 @@
 #![feature(vec_push_within_capacity)]
 
 use file_system_contract::{directory_entry, file_system};
-use grant_plan::expansion::{Expander, NameSet, Resume};
+use grant_plan::expansion::{BatchExpander, Expander, NameSet, Resume};
 use grant_plan::line::{self, Line, Source};
-use grant_plan::navigation::{self as grant_navigation, DirectoryPath, PathRefusal, Step};
+use grant_plan::navigation::{self as grant_navigation, DirectoryPath, PathError, Step};
 use grant_plan::{
-    CommandLine, DirectoryGrant as GrantDir, Endowment, Escalation, InterruptAction,
-    ParsedInvocation, Refusal, Streams, TouchOperands,
+    CommandLine, DirectoryGrant as GrantDir, Endowment, Error, Escalation, InterruptAction,
+    ParsedInvocation, Streams, TouchOperands,
 };
 use program_table::{Program, job_channel_page, spawn_protocol};
 use swish::{Route, Say, Status, Untimed, sequence};

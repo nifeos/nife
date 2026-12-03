@@ -66,7 +66,7 @@ screen_hold = []
 # It is not "in between" the two shapes §46 allows: `static_elf` is ours, in its own repository, with no
 # dependencies of its own, and the alternative to depending on it is the duplicate this milestone
 # deleted.
-static_elf = { version = "0.1.0", git = "https://github.com/partsfoundry/static_elf", rev = "3a5d560a529ed1e813c7b3c5c20a0a83ccde1695" }
+static_elf = { version = "0.1.0", git = "https://github.com/partsfoundry/static_elf", rev = "3b31044315460d94b91a9796472a7bba31fd1829" }
 
 # **The painter the kernel uses, so the loader's last word and the kernel's first are the same
 # letters** (milestone 243's early-boot half). The loader paints one line into the framebuffer as
@@ -88,7 +88,7 @@ screen_console = { version = "0.1.0", path = "../crates/screen_console" }
 # dependency (`device_tree_blob`) is ours and has none.
 # Every encoder in `handoff` is tested by decoding its output with the crate the KERNEL decodes
 # with, so the two cannot drift apart without a host test failing in milliseconds. This is the same
-# rule `byte_sink_contract`, `grant_plan` and `clock_contract` are held to: no party keeps its own copy of
+# rule `byte_sink_contract`, `grant_plan` and `moho_abi::clock` are held to: no party keeps its own copy of
 # a layout two programs agree on. It was a `[dev-dependencies]` entry until milestone 243 made it a
 # real one; nothing about the test relationship changed.
 machine_discovery = { version = "0.1.0", path = "../crates/machine_discovery" }
@@ -113,7 +113,7 @@ uuid = { version = "1.28.0", default-features = false }
 # `device_tree_blob::Region` too, in the record `machine_discovery::gic` hands back. Ours, in this
 # workspace, no dependencies of its own; not a §46 (thin primitives or whole subsystems) decision,
 # and not a new edge in the graph either, since `machine_discovery` above already depends on it.
-device_tree_blob = { version = "0.1.0", git = "https://github.com/partsfoundry/device_tree_blob", rev = "1998af7762d1958f3bac80764f00b21d39e27a59" }
+device_tree_blob = { version = "0.1.0-pre.1", git = "https://github.com/partsfoundry/device_tree_blob", rev = "3b07534e6ad806f769e9a69b7938d7f2f287cda2" }
 
 # **The grammar of the two digests this loader hands the kernel** (`measured_boot::loader_digests`,
 # milestone 695 (the kernel trusts two digests handed to it by the loader)): `handoff::cmdline`

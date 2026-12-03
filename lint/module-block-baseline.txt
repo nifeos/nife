@@ -2918,7 +2918,6 @@ crates/hot_swap_contract/src/lib.rs::PUT_REFUSED
 
 crates/hot_swap_contract/src/lib.rs::QUEUE_FULL
 
-crates/hot_swap_contract/src/lib.rs::QUIESCED
 
 crates/hot_swap_contract/src/lib.rs::REAPED
 

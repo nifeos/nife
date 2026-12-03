@@ -34,7 +34,7 @@ path = "src/lib.rs"
 # Default features off: the reader needs no `std` integration from the crate, and the defaults
 # would add nothing the oracle reads.
 [dependencies]
-rsext4 = { version = "0.10.0-partsfoundry.1", git = "https://github.com/partsfoundry/rsext4", rev = "2d5572a3b827c6445d685303902e14577f35e5be", default-features = false }
+rsext4 = { version = "0.10.0-partsfoundry.1", git = "https://github.com/partsfoundry/rsext4", rev = "dd1499cd33e0e0cbacae6cfa873d00d1b8ef3c8b", default-features = false }
 # The crash injector's damage model, the one RedoxFS's crash test uses, for the crash sweeps
 # (`ext4_oracle_crash`). `no_std` and dependency-free, so it brings no filesystem along.
 write_log_damage = { path = "../../crates/write_log_damage" }
@@ -46,4 +46,4 @@ ext4_server = { path = "../../crates/ext4_server" }
 # its own, `no_std`, so the on-target server program links the adapter this oracle judges.
 rsext4_volume = { path = "../../crates/rsext4_volume" }
 # The wire the server path speaks, at the revision `ext4_server` is built against.
-file_system_contract = { version = "0.1.0", git = "https://github.com/partsfoundry/file_system_contract", rev = "aaafd1ed4a134c7d1130ccf75aa83280d0c1ac6b" }
+file_system_contract = { version = "0.1.0", git = "https://github.com/partsfoundry/file_system_contract", rev = "14cf781bf7d53fef402f034372c1173884bfbebf" }

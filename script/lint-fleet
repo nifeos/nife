@@ -140,6 +140,10 @@ echo "==> the merge queue's admission predicate"
 #     concurrency group cancelled beside its same-second sibling; the self-test's fixtures are the
 #     ordinary supersede that must not be rerun and the attempt-2 run that must not be rerun again.
 "$(dirname "$0")/../helpers/cancelled-duplicate-selftest.sh"
+#     These two run under dash and bash, because the drain's /bin/sh is dash and a Mac's is bash.
+for t in dead-groups no-runs-since; do
+    "$(dirname "$0")/../helpers/under-each-sh.sh" "$(dirname "$0")/../helpers/$t-selftest.sh"
+done
 #     And the needs-maintainer detector (milestone 727 (a queue eviction goes to a maintainer session), provisional): an ejected, conflicting,
 #     stale or unarmed pull request is labelled for a maintainer session and cleared when its cause
 #     goes, fed a recorded GraphQL response and one fixture per case, no `gh`. It also fails if the
@@ -220,8 +224,8 @@ python3 "$(dirname "$0")/../helpers/agents-index-check.py"
 # half (.github/workflows/architect-label.yml, the general case of
 # coe-architect-label.yml): whether a pull request's diff moved the system call surface, the dependency
 # graph, a format crate's wire layout, the spawn protocol, or CLAUDE.md/design/decisions/. The rule
-# engine is pure text-in-text-out (helpers/architect-label-rules.py), so its selftest is fixtures
-# only, no git and no subprocess, and costs nothing here.
+# engine is helpers/architect-label-rules.py; its selftest runs fixtures plus a small local git
+# repository, needs no network, and costs nothing here.
 echo "==> the architect-label diff rules"
 python3 helpers/architect-label-rules.py --selftest >/dev/null
 
@@ -274,4 +278,8 @@ helpers/trunk-health-repeat-selftest.sh >/dev/null
 helpers/trunk-health-due-selftest.sh >/dev/null
 python3 helpers/repeat_issue.py --selftest >/dev/null
 
-echo "lint-fleet: all 28 checks of the fleet tooling passed"
+echo "==> a shell trap on HUP, INT or TERM exits"
+python3 helpers/signal_traps.py --selftest
+python3 helpers/signal_traps.py
+
+echo "lint-fleet: all 29 checks of the fleet tooling passed"

@@ -15,19 +15,18 @@ use super::*;
 /// read a pattern needs and the terminal to print to.
 pub(super) fn capabilities(nav: &mut Nav, tail: &[u8]) {
     if let Some(spec) = plain_line(tail) {
-        if spec.program.contains(&b'/') {
+        if spec.program().contains(&b'/') {
             return capabilities_image(nav, spec);
         }
         // A bare word previews what running it would do (§229 (how a bare name at the prompt
         // reaches an installed program), B2), through the same resolution [`run`] uses.
-        match bare(nav, spec.program) {
+        match bare(nav, spec.program()) {
             swish::bare::Bare::Installed { path, .. } => {
-                let mut by_path = spec;
-                by_path.program = path.as_bytes();
+                let by_path = spec.with_program(path.as_bytes());
                 return capabilities_image(nav, by_path);
             }
             swish::bare::Bare::Both(path) => {
-                return swish::bare::write_both(spec.program, &path, &mut print);
+                return swish::bare::write_both(spec.program(), &path, &mut print);
             }
             swish::bare::Bare::Image | swish::bare::Bare::Unknown => {}
         }
@@ -45,8 +44,8 @@ pub(super) fn capabilities(nav: &mut Nav, tail: &[u8]) {
     let config = HOLDS_CONFIG
         .load(core::sync::atomic::Ordering::Relaxed)
         .then(|| unsafe {
-            environment_contract::ConfigurationPage::new(
-                grant_contract::SHELL_CONFIGURATION_VIRTUAL_ADDRESS,
+            moho_abi::environment::ConfigurationPage::new(
+                grant_contract::SHELL_CONFIGURATION_VIRTUAL_ADDRESS as *const _,
             )
         });
     swish::write_capabilities(
@@ -79,7 +78,7 @@ fn plain_line(tail: &[u8]) -> Option<ParsedInvocation<'_>> {
     let [stage] = l.stages() else {
         return None;
     };
-    if l.output.is_some() || l.input.is_some() || l.diagnostics.is_some() {
+    if l.output().is_some() || l.input().is_some() || l.diagnostics().is_some() {
         return None;
     }
     match grant_plan::parse(stage) {
@@ -96,7 +95,7 @@ fn capabilities_image(nav: &mut Nav, spec: ParsedInvocation) {
     if nav.dir.is_none() {
         return say(Say::NoDirectory);
     }
-    let Some((t, handle, size)) = open_for_bytes(nav, spec.program) else {
+    let Some((t, handle, size)) = open_for_bytes(nav, spec.program()) else {
         return;
     };
     let declared = match read_manifest_note(t.slot, handle, size) {
@@ -148,7 +147,7 @@ fn capabilities_image(nav: &mut Nav, spec: ParsedInvocation) {
     let text = measured_boot::digest_text(&digest);
     let vouched_by = live_generation_listing(nav, &digest);
     swish::write_image_capabilities(
-        spec.program,
+        spec.program(),
         &text,
         vouched_by,
         HOLDS_RUN_UNVOUCHED.load(core::sync::atomic::Ordering::Relaxed),
@@ -168,7 +167,8 @@ pub(super) fn file_digest(t: Tree, handle: u64, size: u64) -> Option<measured_bo
     while at < size {
         let n = call(
             t.slot,
-            file_system::request(file_system::READ, handle, PAGE),
+            file_system::request(file_system::Operation::READ, handle, PAGE)
+                .expect("a request the contract packs"),
             at,
         )
         .0 as i64;
@@ -202,7 +202,7 @@ static mut VERSION_SET: [u8; file_system_contract::PAGE_BYTES] =
 /// there is none, or one that is not text, or one that fills a page.
 fn nearest_version_set(nav: &Nav) -> Option<&'static str> {
     nav.dir?;
-    let (side, pos) = nav.holds.serving_tree(&nav.holds.working_directory);
+    let (side, pos) = nav.holds.serving_tree(&nav.holds.working_directory());
     let t = nav.tree(side);
     // SAFETY: this shell is one thread and `VERSION_SET` is used here and nowhere else, so no
     // other reference to it can exist while this one does; the returned borrow is dropped before
@@ -254,7 +254,7 @@ pub(super) fn with_live_table<R>(nav: &Nav, f: impl FnOnce(&str, u32) -> Option<
     let t = nav.first();
     let act = nav.name_call_in(
         t,
-        file_system::OPENDIR,
+        file_system::Operation::OPENDIR,
         file_system::ROOT,
         installed_programs::DIRECTORY.as_bytes(),
         file_system_contract::directory::rights::READ,
@@ -277,7 +277,13 @@ pub(super) fn with_live_table<R>(nav: &Nav, f: impl FnOnce(&str, u32) -> Option<
             .and_then(installed_programs::parse_current)?;
         let mut name = [0u8; 10];
         let generation = installed_programs::generation_name(number, &mut name);
-        let h = nav.name_call_in(t, file_system::OPEN, act, generation.as_bytes(), 0);
+        let h = nav.name_call_in(
+            t,
+            file_system::Operation::OPEN,
+            act,
+            generation.as_bytes(),
+            0,
+        );
         if h < 0 {
             return None;
         }
@@ -328,7 +334,8 @@ fn read_generation<R>(
 ) -> Option<R> {
     let size = call(
         t.slot,
-        file_system::request(file_system::FSTAT, handle, 0),
+        file_system::request(file_system::Operation::FSTAT, handle, 0)
+            .expect("a request the contract packs"),
         0,
     )
     .0 as i64;
@@ -371,7 +378,8 @@ fn read_generation<R>(
                 let want = (size - done).min(PAGE);
                 let n = call(
                     t.slot,
-                    file_system::request(file_system::READ, handle, want),
+                    file_system::request(file_system::Operation::READ, handle, want)
+                        .expect("a request the contract packs"),
                     done,
                 )
                 .0 as i64;
@@ -405,14 +413,15 @@ pub(super) fn read_named(
     name: &[u8],
     out: &mut [u8],
 ) -> Option<usize> {
-    let h = nav.name_call_in(t, file_system::OPEN, at, name, 0);
+    let h = nav.name_call_in(t, file_system::Operation::OPEN, at, name, 0);
     if h < 0 {
         return None;
     }
     let want = (out.len() as u64).min(PAGE);
     let n = call(
         t.slot,
-        file_system::request(file_system::READ, h as u64, want),
+        file_system::request(file_system::Operation::READ, h as u64, want)
+            .expect("a request the contract packs"),
         0,
     )
     .0 as i64;

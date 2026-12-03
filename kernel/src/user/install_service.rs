@@ -68,7 +68,7 @@ pub(crate) fn offer() {
     };
     let Some(system_installer) = program("system_installer") else {
         crate::println!(
-            "  install     : this boot came from a file, but the archive has no system_installer."
+            "  install     : this boot came from a file, but no recorded archive holds a system_installer."
         );
         return;
     };

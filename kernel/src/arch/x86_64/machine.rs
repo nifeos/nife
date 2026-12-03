@@ -6,7 +6,7 @@
 //! which owns the order: the handoff, ACPI, the device windows, PCI, then [`bring_up_memory`].
 //!
 //! The CMOS RTC crosses no seam: it is two fixed I/O ports, not a page, so `memory::RTC_REGION`
-//! stays empty here and the clock service holds a `PortRange` over `clock_contract::real_time_clock::CMOS`'s
+//! stays empty here and the clock service holds a `PortRange` over `driver_process_contract::clock::real_time_clock::CMOS`'s
 //! ports instead.
 
 use machine_discovery::framebuffer::Framebuffer;
@@ -96,8 +96,7 @@ fn boot_slot(info: &BootInfo) -> Option<u8> {
 pub(crate) fn attach_screen(at: usize) -> Option<(Framebuffer, u32, u32)> {
     let info = boot_info(at)?;
     let cmdline = cmdline(&info)?;
-    let found = Framebuffer::parse(cmdline)?;
-    let span = found.span()? as u64;
+    let (found, span) = screen_from_command_line(cmdline)?;
 
     // The screen-hold handshake a gate may ask for (milestone 445 (the screen check stops sampling
     // and starts asking)), armed only once a screen is found, so a machine with none cannot wait.
@@ -106,18 +105,50 @@ pub(crate) fn attach_screen(at: usize) -> Option<(Framebuffer, u32, u32)> {
         crate::console::hold_screen_at_handover();
     }
 
-    // Before the console is armed, not after: this is what makes the mapping survive
-    // `mmu::initialize`, and a console armed against a window nothing will map is a fault inside
-    // `println!`.
-    crate::memory::record_framebuffer(found.base, span);
-
     // SAFETY: the aperture is `span` bytes at `found.base`, which the loader read out of the
     // firmware's own `EFI_GRAPHICS_OUTPUT_PROTOCOL` and checked against the aperture size the
-    // firmware reported. It is mapped now by the boot tables (which cover the low 4 GiB) and after
-    // `mmu::initialize` by the entry the line above just arranged. Nothing else in the kernel
-    // writes there: the display service's framebuffers are virtio-gpu surfaces in RAM, not this.
-    let (cols, rows) = unsafe { crate::console::attach_screen(found, phys_to_virt(found.base))? };
-    Some((found, cols, rows))
+    // firmware reported. It is mapped now by the boot tables (which cover the low 4 GiB) and, for
+    // the returned screen's part of it, after `mmu::initialize` by the entry the line below
+    // arranges. Nothing else in the kernel writes there: the display service's framebuffers are
+    // virtio-gpu surfaces in RAM, not this.
+    let (usable, cols, rows) =
+        unsafe { crate::console::attach_screen(found, phys_to_virt(found.base))? };
+
+    // After the console is armed, because only it knows how much of the screen to map, and in the
+    // same breath: a console armed against a window the fine map leaves out is a fault inside
+    // `println!`.
+    crate::memory::record_framebuffer(found.base, usable.span()? as u64, span);
+    Some((usable, cols, rows))
+}
+
+/// **The screen the boot command line describes, with the bytes it spans, when the boot map
+/// reaches all of them.** `None` when the line has no usable `screen=` token
+/// (`Framebuffer::parse`, which already refuses one with no span) or the screen ends past the boot
+/// map. In the second
+/// case this prints a line naming the framebuffer, and the boot goes on with only the serial
+/// console. `attach_screen` gets its screen from this function, so the check and the parse are
+/// one step.
+///
+/// The bound is the boot map's [`BOOT_DIRECT_MAP_LIMIT`], not the direct map's 2 TiB, because
+/// `console::attach_screen` clears the screen at once, through the boot map, before
+/// `mmu::initialize` builds the fine map. The boot map's 4 GiB lies inside the direct map's 2 TiB,
+/// so a screen this keeps is one the fine map also reaches. The end saturates, so the check refuses
+/// a base near the top of the address space rather than reading it as a small screen.
+///
+/// Name: provisional (lane `screen-check-call-site`).
+pub(super) fn screen_from_command_line(cmdline: &str) -> Option<(Framebuffer, u64)> {
+    let found = Framebuffer::parse(cmdline)?;
+    let span = found.span()? as u64;
+    let end = found.base.saturating_add(span);
+    if end <= BOOT_DIRECT_MAP_LIMIT {
+        return Some((found, span));
+    }
+    crate::println!(
+        "  framebuffer      : {:#x}..{end:#x} lies past the boot map's {} GiB; left out",
+        found.base,
+        BOOT_DIRECT_MAP_LIMIT >> 30,
+    );
+    None
 }
 
 /// Read memory-map entry `index` of the map `info` describes.
@@ -331,9 +362,9 @@ impl Default for Acpi {
 /// How far the boot page tables' direct map reaches: the low 4 GiB.
 ///
 /// `boot.s` builds 2048 2 MiB page-directory entries under a four-entry PDPT that both PML4[0]
-/// (identity) and PML4[273] (the direct map `phys_to_virt` names) point at. The ACPI walk runs
-/// before `mmu::initialize`, so this bound, not the fine map's, applies. Firmware puts its tables
-/// near the top of RAM, which the suite's `-m 256M` does not exercise; see
+/// (identity) and the direct map's first slot (the one `phys_to_virt` names) point at. The ACPI
+/// walk runs before `mmu::initialize`, so this bound, not the fine map's, applies. Firmware puts its
+/// tables near the top of RAM, which the suite's `-m 256M` does not exercise; see
 /// nifeos/record:notes/x86-port/acpi-and-pci.md.
 const BOOT_DIRECT_MAP_LIMIT: u64 = 0x1_0000_0000;
 
@@ -758,6 +789,71 @@ const MAXIMUM_RAM_REGIONS: usize = 16;
 /// trampoline has to be copied, since a STARTUP IPI's vector can only name a page below this line.
 const LOW_MEGABYTE: u64 = 0x0010_0000;
 
+/// **The loader modules this boot keeps**: the initial ramdisk and the boot file, each only where
+/// the direct map reaches all of it.
+///
+/// A module past [`DIRECT_MAP_BYTES`](crate::arch::mmu::DIRECT_MAP_BYTES) has no address in the
+/// kernel, so `mmu::direct_map_reaches` prints a line naming it and it comes back `None`: nothing
+/// records it, reserves it or reads it, and the boot goes on without it. [`Module::end`]
+/// saturates, so a size that wraps is refused rather than read as a small module.
+///
+/// Name: provisional (lane `boot-claim-past-direct-map`).
+pub(super) fn reachable_loader_modules(
+    initial_ramdisk: Option<Module>,
+    boot_file: Option<Module>,
+) -> LoaderModules {
+    let reachable =
+        |what: &str, m: &Module| crate::arch::mmu::direct_map_reaches(what, m.addr, m.end());
+    LoaderModules {
+        initial_ramdisk: initial_ramdisk.filter(|m| reachable("initial ramdisk", m)),
+        boot_file: boot_file.filter(|m| reachable("boot file", m)),
+    }
+}
+
+/// What [`reachable_loader_modules`] keeps: each module, or `None` when the loader gave none or
+/// the direct map does not reach it.
+///
+/// Name: provisional (lane `boot-claim-past-direct-map`).
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub(super) struct LoaderModules {
+    /// The archive the progenitor starts from.
+    pub(super) initial_ramdisk: Option<Module>,
+    /// The loader's copy of its own file, which an installer writes to a disk.
+    pub(super) boot_file: Option<Module>,
+}
+
+/// **What the allocator may hand out of one usable-RAM entry, `addr..end`**: the part kept, and
+/// the tail past the direct map that is not used, each `None` when empty.
+///
+/// The low megabyte comes off the bottom rather than being reserved afterwards. Either works;
+/// clipping is the one a later `mark_free` cannot undo, and the allocator's own rule is that
+/// reserving has to win, which means order would otherwise matter. What lies past
+/// [`DIRECT_MAP_BYTES`](crate::arch::mmu::DIRECT_MAP_BYTES) comes off the top, as OpenBSD clips RAM
+/// above its `max_dm_size` (sys/arch/amd64/amd64/machdep.c 1.316): the kernel reaches a frame only
+/// through that map, so a frame past it is one it could hand out and never touch. Pure, so the
+/// tests can hand it a machine with more RAM than QEMU gives them.
+///
+/// Name: provisional (lane `direct-map-follow-ups`).
+fn usable_ram_span(addr: u64, end: u64) -> UsableRam {
+    let start = addr.max(LOW_MEGABYTE);
+    let clipped = end.min(crate::arch::mmu::DIRECT_MAP_BYTES);
+    UsableRam {
+        kept: (clipped > start).then_some((start, clipped)),
+        unused: (end > clipped).then(|| (clipped.max(addr), end)),
+    }
+}
+
+/// [`usable_ram_span`]'s answer: each range is `(start, end)`, physical, end exclusive.
+///
+/// Name: provisional (lane `direct-map-follow-ups`).
+#[derive(Debug, PartialEq, Eq)]
+struct UsableRam {
+    /// What the allocator may hand out.
+    kept: Option<(u64, u64)>,
+    /// The tail past the direct map, which goes unused.
+    unused: Option<(u64, u64)>,
+}
+
 /// **Bring the frame allocator up from what the loader described.**
 ///
 /// The x86 counterpart of `memory::initialize`'s device-tree front end: it turns the PVH memory map
@@ -780,14 +876,18 @@ pub(crate) fn bring_up_memory(info: &BootInfo) -> usize {
         if !e.is_usable_ram() {
             continue;
         }
-        // Clip the low megabyte off rather than reserving it afterwards. Either works; clipping is
-        // the one that cannot be undone by a later `mark_free`, and the allocator's own rule is
-        // that reserving has to win, which means order would otherwise matter.
-        let start = e.addr.max(LOW_MEGABYTE);
-        let end = e.end();
-        if end <= start {
-            continue;
+        let UsableRam { kept, unused } = usable_ram_span(e.addr, e.end());
+        if let Some((lo, hi)) = unused {
+            crate::println!(
+                "  memory           : {:#x}..{:#x} lies past the direct map's {} GiB and is not used",
+                lo,
+                hi,
+                crate::arch::mmu::DIRECT_MAP_BYTES >> 30,
+            );
         }
+        let Some((start, end)) = kept else {
+            continue;
+        };
         ram[count] = device_tree_blob::Region::new(start, end - start);
         count += 1;
     }
@@ -795,20 +895,23 @@ pub(crate) fn bring_up_memory(info: &BootInfo) -> usize {
     // Each reservation is fatal to miss: the image includes the boot page tables the CPU walks
     // (`.boot_scratch` lies inside its bounds), and the ramdisk sits in RAM the loader left
     // unreserved. The array is sliced to its count, since a zero `Region` would also be taken.
+    // `reachable_loader_modules` drops a module the direct map cannot reach, so it is neither
+    // recorded nor reserved: nothing will read its bytes.
+    let modules = reachable_loader_modules(initial_ramdisk(info), boot_file(info));
     let mut forbidden = [device_tree_blob::Region::new(0, 0); 3];
     forbidden[0] = device_tree_blob::Region::new(
         crate::memory::image_start(),
         crate::memory::image_end() - crate::memory::image_start(),
     );
     let mut forbidden_count = 1;
-    if let Some(m) = initial_ramdisk(info) {
+    if let Some(m) = modules.initial_ramdisk {
         forbidden[forbidden_count] = device_tree_blob::Region::new(m.addr, m.size);
         forbidden_count += 1;
         crate::memory::record_initial_ramdisk(m.addr, m.size);
     }
     // The boot file, which an installer will write to a disk. `handoff::e820_kind` already reports
     // the UEFI loader's `LOADER_DATA` as reserved; this covers a less careful loader.
-    if let Some(m) = boot_file(info) {
+    if let Some(m) = modules.boot_file {
         forbidden[forbidden_count] = device_tree_blob::Region::new(m.addr, m.size);
         forbidden_count += 1;
         crate::memory::record_boot_file(m.addr, m.size);
@@ -873,4 +976,54 @@ pub fn top_of_low_dram() -> Option<u64> {
     };
     let tolud = u64::from(raw & 0xfff0_0000);
     (tolud != 0).then_some(tolud)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::arch::mmu::DIRECT_MAP_BYTES;
+
+    const GIBIBYTE: u64 = 1 << 30;
+
+    fn span(kept: Option<(u64, u64)>, unused: Option<(u64, u64)>) -> UsableRam {
+        UsableRam { kept, unused }
+    }
+
+    /// The first clip path: the allocator keeps RAM inside the direct map whole, cuts RAM that
+    /// crosses the map's end at it and reports the tail, and keeps nothing of an entry wholly past
+    /// it.
+    #[test_case]
+    fn ram_past_the_direct_map_is_clipped_and_reported() {
+        let end = DIRECT_MAP_BYTES;
+        assert_eq!(
+            usable_ram_span(4 * GIBIBYTE, 16 * GIBIBYTE),
+            span(Some((4 * GIBIBYTE, 16 * GIBIBYTE)), None),
+            "RAM inside the map lost a part"
+        );
+        assert_eq!(
+            usable_ram_span(4 * GIBIBYTE, end),
+            span(Some((4 * GIBIBYTE, end)), None),
+            "RAM ending at the map's end lost a part"
+        );
+        assert_eq!(
+            usable_ram_span(4 * GIBIBYTE, end + 8 * GIBIBYTE),
+            span(Some((4 * GIBIBYTE, end)), Some((end, end + 8 * GIBIBYTE))),
+            "RAM across the map's end was not cut at it"
+        );
+        assert_eq!(
+            usable_ram_span(end + GIBIBYTE, end + 8 * GIBIBYTE),
+            span(None, Some((end + GIBIBYTE, end + 8 * GIBIBYTE))),
+            "RAM wholly past the map kept a part"
+        );
+        assert_eq!(
+            usable_ram_span(0, 0xa_0000),
+            span(None, None),
+            "RAM wholly in the low megabyte kept a part"
+        );
+        assert_eq!(
+            usable_ram_span(0, 2 * LOW_MEGABYTE),
+            span(Some((LOW_MEGABYTE, 2 * LOW_MEGABYTE)), None),
+            "RAM across the low megabyte's top was not cut at it"
+        );
+    }
 }

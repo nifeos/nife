@@ -20,9 +20,9 @@
 //!
 //! `byte_sink_contract::classify` splits the two, and each is routed through std's own seam:
 //!
-//! - **No sink** ([`byte_sink_contract::Sent::NoSink`]) is [`io::ErrorKind::Unsupported`], which
+//! - **No sink** ([`byte_sink_contract::SendError::NoSink`]) is [`io::ErrorKind::Unsupported`], which
 //!   [`is_ebadf`] accepts, so `io::stdio`'s `handle_ebadf` swallows it and the program runs on.
-//! - **A destroyed sink** ([`byte_sink_contract::Sent::Gone`]) is [`io::ErrorKind::BrokenPipe`],
+//! - **A destroyed sink** ([`byte_sink_contract::SendError::Gone`]) is [`io::ErrorKind::BrokenPipe`],
 //!   which `is_ebadf` rejects, so `println!` panics and (panic=abort) the process dies with the
 //!   fault attributed: what a Rust program on Linux does when its reader exits, as `yes | head`
 //!   needs. It is milestone 50's "`SIGPIPE` becomes a return code".
@@ -57,9 +57,9 @@ fn sink_gone() -> io::Error {
 fn send_chunk(bytes: &[u8]) -> io::Result<usize> {
     let (words, n) = sinkproto::pack(bytes);
     match sinkproto::classify(rt::send(rt::STDOUT_SLOT, words.word_zero, words.word_one, words.word_two)) {
-        sinkproto::Sent::Ok => Ok(n),
-        sinkproto::Sent::Gone => Err(sink_gone()),
-        sinkproto::Sent::NoSink => Err(no_sink()),
+        Ok(()) => Ok(n),
+        Err(sinkproto::SendError::Gone) => Err(sink_gone()),
+        Err(sinkproto::SendError::NoSink) => Err(no_sink()),
     }
 }
 
@@ -117,14 +117,14 @@ fn read_stream(buf: &mut [u8]) -> Option<usize> {
             return None;
         }
         STREAM.store(STREAM_HELD, Ordering::Relaxed);
-        match sinkproto::unpack(sinkproto::MessageWords::new(w0, w1, w2), frame) {
-            sinkproto::Message::Bytes(n) => {
+        match sinkproto::Message::decode(sinkproto::MessageWords::new(w0, w1, w2), frame) {
+            Ok(sinkproto::Message::Bytes(n)) => {
                 *at = 0;
                 *end = n;
             }
-            // A malformed frame ends the input rather than being skipped, `mdr`'s and `wc`'s rule:
+            // A refused frame ends the input rather than being skipped, `mdr`'s and `wc`'s rule:
             // a document silently missing a paragraph cannot be told from one that never had it.
-            sinkproto::Message::EndOfStream | sinkproto::Message::Malformed => {
+            Ok(sinkproto::Message::EndOfStream) | Err(_) => {
                 STREAM.store(STREAM_ENDED, Ordering::Relaxed);
                 return Some(0);
             }

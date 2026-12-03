@@ -98,6 +98,7 @@ pub(super) fn thread_control_block_insert_from(
         None => capabilities.lock().insert(capability),
         Some(slot) => capabilities.lock().insert_at(slot, capability),
     }
+    .map(capability_table::Key::bits)
     .map_err(|refusal| match refusal {
         capability_table::Error::SlotOccupied => moho_abi::Error::SlotOccupied,
         // `insert_at`'s answer for a slot past the end of the table.
@@ -110,9 +111,9 @@ pub(super) fn thread_control_block_insert_from(
     // bitmap cannot permit `in` without `out` (§121 (what a device capability is when the device
     // has no page)); the capability still lands.
     #[cfg(target_arch = "x86_64")]
-    if let crate::capability_object::Object::PortRange(base, count) = capability.object
+    if let crate::capability_object::Object::PortRange(base, count) = *capability.object()
         && capability
-            .rights
+            .rights()
             .allows(crate::capability_object::Rights::WRITE)
     {
         t.port_range_grant = Some((base, count));
@@ -151,10 +152,11 @@ pub fn supervise_current_thread(ep: RendezvousId, label: u64) {
 /// waiting receiver, or collected from the sender queue. Returns `None` while `tid` is alive,
 /// while its message still waits in the queue, and for a name that no longer resolves. A receiver
 /// that is the only one on the rendezvous and asks after every receive therefore learns that the
-/// words it just received were this death, which the words alone cannot say: a byte-sink message
+/// words it just received were this death, provided nothing destroys the rendezvous while it watches
+/// (that too leaves a corpse with no wait, its message unread), which the words alone cannot say: a byte-sink message
 /// with a count of 1 or 2 has the same first word as a death message.
 ///
-/// Context: takes and releases `IPC_TABLES`, yielding while the corpse is still on its core.
+/// Takes and releases `IPC_TABLES`, yielding while the corpse is still on its core.
 ///
 /// Name: provisional, minted 2026-11-29 (UTC) by lane/bench-relay-dead-program.
 #[cfg(any(feature = "system_tests", feature = "bench"))]
@@ -220,13 +222,17 @@ pub fn start_thread_control_block(tid: ThreadId, args: [u64; 4]) -> Result<(), m
     // reserved fault slot makes this thread supervised, fixed here for life. The slot is consumed,
     // so the child cannot forge fault messages, and its badge, the child's label (§148 (a
     // supervisor restarts by asking)), reaches only the supervisor.
+    // By the slot's number, at whatever generation it is at: a joined thread's table is its
+    // process's, where an earlier member's start may already have emptied the slot once.
     let mut table = capabilities.lock();
-    if let Ok(fault_capability) = table.get(moho_abi::fault::FAULT_RENDEZVOUS_SLOT)
-        && let crate::capability_object::Object::Rendezvous(ep, label) = fault_capability.object
+    if let Some(fault_slot) =
+        crate::capability_object::occupied_key(&table, moho_abi::fault::FAULT_RENDEZVOUS_SLOT)
+        && let Ok(fault_capability) = table.get(fault_slot)
+        && let crate::capability_object::Object::Rendezvous(ep, label) = *fault_capability.object()
     {
         t.fault_ep = Some(ep);
         t.fault_label = label;
-        let _ = table.delete(moho_abi::fault::FAULT_RENDEZVOUS_SLOT);
+        let _ = table.remove(fault_slot);
     }
     drop(table);
 
@@ -304,7 +310,7 @@ pub enum Binder {
 /// since the sweep asks about every bound space on every scan. A scheduler not yet built answers
 /// `CanRun`, so nothing is freed on a guess.
 ///
-/// Context: takes `IPC_TABLES`. The region sweep's `process::with_holders` asks under the
+/// Takes `IPC_TABLES`. The region sweep's `process::with_holders` asks under the
 /// address-space registry's lock (61 above 60); this entry's callers are system tests.
 #[cfg_attr(not(feature = "system_tests"), allow(dead_code))] // the region sweep uses `with_holders`
 pub fn with_binders<R>(f: impl FnOnce(&dyn Fn(ThreadId) -> Binder) -> R) -> R {

@@ -18,6 +18,9 @@ pub struct OpenOptions {
     pub(super) truncate: bool,
     pub(super) create: bool,
     pub(super) create_new: bool,
+    /// Kept only because `sys::fs::common` reads it. The filesystem server refuses any open that
+    /// lands on or passes through a symbolic link (`ELOOP`), so `nofollow` is always in effect.
+    pub(in crate::sys::fs) nofollow: bool,
 }
 
 impl OpenOptions {
@@ -29,6 +32,7 @@ impl OpenOptions {
             truncate: false,
             create: false,
             create_new: false,
+            nofollow: false,
         }
     }
 
@@ -49,5 +53,8 @@ impl OpenOptions {
     }
     pub fn create_new(&mut self, create_new: bool) {
         self.create_new = create_new;
+    }
+    pub fn nofollow(&mut self, nofollow: bool) {
+        self.nofollow = nofollow;
     }
 }

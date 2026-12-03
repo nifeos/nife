@@ -38,8 +38,19 @@ pub(crate) fn build_programs(target: &str) -> bool {
     if let Some(feature) = crate::swish_check::probe_program_feature() {
         args.extend(["--features", feature]);
     }
+    if XHCI_PORT_PROBE.load(std::sync::atomic::Ordering::Relaxed) {
+        args.extend(["--features", "components/xhci_port_probe"]);
+    }
     crate::cargo_profiled(&args)
 }
+
+/// Whether this run's kernel carries `xhci_port_probe`, so the USB keyboard driver must send the
+/// probe records it prints (`components/xhci_port_probe`). Set by `uefi::uefi_kernel`, read by
+/// [`build_programs`]: the driver's records reach a kernel without the feature as a bogus
+/// bring-up report, so the two never travel apart. Name: provisional, minted 2026-12-01 (UTC) by
+/// lane/1060-xhci-bench-probe.
+pub(crate) static XHCI_PORT_PROBE: std::sync::atomic::AtomicBool =
+    std::sync::atomic::AtomicBool::new(false);
 
 /// Where the packed initial ramdisk archive is written.
 pub(crate) fn initial_ramdisk_path() -> String {
@@ -72,7 +83,7 @@ const PROGRAM_PACKAGES: [&str; 2] = ["components", "fixtures"];
 /// Refuses, rather than packing a partial archive, when a `[[bin]]` block has a shape
 /// [`bin_names`] does not understand, and when [`check_declared_programs`] fails. See
 /// nifeos/record:notes/adding-a-program/the-archives.md.
-fn declared_programs() -> Result<&'static [String], String> {
+pub(crate) fn declared_programs() -> Result<&'static [String], String> {
     // Read once per `xtask` run: `test` packs three archives, and they must pack the same list.
     static DECLARED: std::sync::OnceLock<Result<Vec<String>, String>> = std::sync::OnceLock::new();
     let declared = DECLARED.get_or_init(|| {
@@ -208,7 +219,7 @@ pub(crate) fn fixture_programs() -> Result<Vec<String>, String> {
 /// from every archive. So a key it does not know inside a `[[bin]]` block is an error naming the key.
 /// `required-features` in particular would mean cargo does not build the binary by default, which
 /// is a thing the packer has to be taught rather than guess.
-fn bin_names(manifest: &str) -> Result<Vec<String>, String> {
+pub(crate) fn bin_names(manifest: &str) -> Result<Vec<String>, String> {
     let mut names = Vec::new();
     let mut in_bin = false;
     let mut current: Option<String> = None;

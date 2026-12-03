@@ -19,21 +19,21 @@ the same lines, moved out of `kernel/src/sched.rs` into `kernel/src/sched/rendez
 the same and only the path and line numbers differ.
 
 diff --git a/kernel/src/sched/rendezvous.rs b/kernel/src/sched/rendezvous.rs
-index c59bccd96..554ccf9f0 100644
+index 5b9d246cd6..57591ef90e 100644
 --- a/kernel/src/sched/rendezvous.rs
 +++ b/kernel/src/sched/rendezvous.rs
-@@ -926,11 +926,11 @@ pub fn ipc_reply_capability(
-             .ok_or(moho_abi::Error::NoSuchSlot)?;
-         let table = ours.lock();
-         let src = table.get(slot).map_err(|_| moho_abi::Error::NoSuchSlot)?;
--        Delegation {
+@@ -929,11 +929,11 @@ pub(crate) fn ipc_reply_capability(
+         let src = table
+             .get(capability_table::Key::from_bits(carried))
+             .map_err(|_| moho_abi::Error::NoSuchSlot)?;
+-        let capability = Delegation {
 +        let _ = Delegation {
-             slot,
-             rights: src.rights,
+             slot: carried,
+             rights: src.rights(),
 -        }
--        .derive(&table)?
+-        .derive(&table)?;
 +        };
-+        src
-     };
-     let delivered;
-     {
++        let capability = src;
+         table
+             .remove(reply)
+             .map_err(|_| moho_abi::Error::NoSuchSlot)?;

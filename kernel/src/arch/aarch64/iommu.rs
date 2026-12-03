@@ -72,7 +72,7 @@ const STE_BYTES: u64 = 64;
 
 /// `STRTAB_BASE_CFG.SPLIT`, the bit at which a stream id divides into a level-one index above and
 /// a leaf index below: 6, so a leaf holds 64 STEs and fills exactly one frame (Arm IHI 0070,
-/// 6.3.24). Linux's `STRTAB_SPLIT` is 8, a leaf of four frames.
+/// 6.3.24). OpenBSD's `smmu.c` uses 8, a leaf of four frames.
 ///
 /// Name: provisional.
 #[doc(alias = "SPLIT")]
@@ -143,13 +143,16 @@ struct Leaf {
     context_descriptors: u64,
 }
 
+// Locks that guard struct fields in this file:
+//     S    `SMMU`
+
 struct Smmu {
-    base: u64,
+    base: u64, // [S]
     /// The level-one stream table: one frame of descriptors, each invalid until its leaf exists.
-    strtab: u64,
+    strtab: u64, // [S]
     /// How many stream id bits the table covers: [`STREAM_ID_BITS_MAXIMUM`], or fewer when the SMMU's
     /// `SIDSIZE` is smaller.
-    stream_id_bits: u32,
+    stream_id_bits: u32, // [S]
     /// A kernel-owned frame of [`LEVEL_ONE_DESCRIPTORS`] physical addresses: the CD frame of each
     /// leaf, by level-one index, or zero before that leaf exists. The leaf's STE frame needs no such
     /// record, because its level-one descriptor names it. Both live in frames rather than in this
@@ -158,14 +161,14 @@ struct Smmu {
     /// instead of leaking a frame per attach.
     ///
     /// Name: provisional.
-    context_descriptor_leaves: u64,
-    cmdq: u64,
-    cmdq_prod: u32,
+    context_descriptor_leaves: u64, // [S]
+    cmdq: u64, // [S]
+    cmdq_prod: u32, // [S]
     // Read by take_fault (the confinement test); no production fault handler yet.
     #[cfg_attr(not(any(test, feature = "system_tests")), allow(dead_code))]
-    evtq: u64,
+    evtq: u64, // [S]
     #[cfg_attr(not(any(test, feature = "system_tests")), allow(dead_code))]
-    evtq_cons: u32,
+    evtq_cons: u32, // [S]
 }
 
 static SMMU: InterruptSafeMutualExclusionLock<Option<Smmu>> =
@@ -345,13 +348,37 @@ pub(crate) fn scope_of(_rid: u32) -> crate::iommu::Scope {
     }
 }
 
-/// **Firmware-reserved DMA regions for requester `rid`: none on this architecture as this tree
-/// brings it up** (milestone 594 (every VT-d unit translates its own devices)). The VT-d driver reports its RMRRs here so
-/// [`crate::iommu::confine`] can map them into every domain. The SMMUv3 counterpart is an IORT RMR node or a device tree `reserved-memory` region with `iommu-addresses`; this tree reads neither, and no machine it boots publishes one.
+/// **Regions every domain maps besides its grant, for requester `rid`: the ITS's doorbell page**,
+/// when a GICv3 ITS is up (milestone 594 (every VT-d unit translates its own devices) made the
+/// hook; nifeos/record:design/roadmap/1068, step 4, fills it here). A device's MSI write passes
+/// through the SMMU like any other, so a domain without the doorbell faults the message instead of
+/// raising the LPI. Mapping it lets a device write any event id there, which is safe: the ITS looks
+/// the event up in that device's own translation table, so a device raises only its own LPIs. The
+/// same page for every `rid`, writable.
+///
+/// Firmware-reserved regions, VT-d's RMRRs on `x86_64`, would come here too: the SMMUv3
+/// counterpart is an IORT RMR node or a device tree `reserved-memory` region with
+/// `iommu-addresses`, and this tree reads neither, since no machine it boots publishes one.
+///
+/// # BUGS
+///
+/// - The ITS's doorbell page is mapped into a domain as Normal write-back memory, because
+///   `DirectMemoryAccessRegion` has no device attribute. QEMU ignores the attribute. On hardware a
+///   message write must leave the SMMU as Device memory, so a board with an SMMU in front of its
+///   ITS needs the attribute first.
+/// - `crate::iommu::confine` drops a reserved region past its fixed array, so a device granted more
+///   regions than any caller grants today would lose the doorbell, and its messages would fault.
 pub(crate) fn for_each_reserved_region(
     _rid: u32,
-    _each: &mut dyn FnMut(page_tables::domain::DirectMemoryAccessRegion),
+    each: &mut dyn FnMut(page_tables::domain::DirectMemoryAccessRegion),
 ) {
+    if let Some(doorbell) = crate::drivers::interrupt_translation_service::doorbell_page() {
+        each(page_tables::domain::DirectMemoryAccessRegion {
+            base: doorbell,
+            size: page_frames::FRAME_BYTES,
+            writable: true,
+        });
+    }
 }
 
 /// Push one 16-byte command and (for our uses) wait for the SMMU to consume it. The queue is far
@@ -526,7 +553,7 @@ fn leaf_at(s: &mut Smmu, index: usize) -> Option<(Leaf, bool)> {
 /// no frame free with [`AttachError::NoFrameForTable`]. A refused stream keeps no STE, so it
 /// aborts every transaction.
 ///
-/// Context: takes the `SMMU` lock, and allocates a leaf's frames under it.
+/// Takes the `SMMU` lock, and allocates a leaf's frames under it.
 pub fn attach(rid: u32, ttb: u64, asid: u16) -> Result<(), AttachError> {
     let mut g = SMMU.lock();
     let s = g.as_mut().expect("SMMU attach before initialize");

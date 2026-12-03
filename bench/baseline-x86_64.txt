@@ -1,7 +1,7 @@
-# toolchain: nightly-2026-11-29
+# toolchain: nightly-2026-12-03
 # qemu: 11.1.2
-# date: 2026-11-29
-# why: nightly-2026-11-29: the new compiler shortened the context-switch and IPC round-trip paths, ipc_rtt, relay_rtt, call_reply and broker_rtt down by about 1.6 to 1.8%, yield_switch down 0.7%, tss_iomap_lazy_switch and tss_iomap_lazy_nop down 1.2 and 1.5%, tss_iomap_switch up 0.5%; every other row unchanged
+# date: 2026-12-03
+# why: nightly-2026-12-03: against nightly-2026-12-02 on one tree the context-switch and IPC paths are shorter, tss_iomap_lazy_nop down 1.5%, tss_iomap_lazy_switch down 1.2%, yield_switch down 0.65%, ipc_rtt, relay_rtt, call_reply and broker_rtt down about 0.33%, tss_iomap_switch down 0.15%, spawn_reap down 0.03%; no row rose. The rows the save moves are drift main already carried under both compilers, cause not claimed: call_reply and broker_rtt +2.3%, spawn_reap +0.87%, map_new +0.52%
 # bench/baseline-x86_64.txt: deterministic icount tick counts (cargo xtask bench --save).
 # Recorded against the QEMU pinned in .qemu-version. icount counts guest instructions, so the
 # emulator version is part of what these numbers mean: script/qemu-check fails when the QEMU on
@@ -14,14 +14,14 @@
              # Updating this file is a statement that a performance change is intended and
              # understood; do it in the commit that causes the change. Checked by --check, a coarse
              # 10% tripwire (icount counts drift across builds; see nifeos/record:notes/benchmarks.md).
-yield_switch 1214007 2000
-tss_iomap_switch 5474007 2000
-tss_iomap_lazy_switch 1697915 2000
-tss_iomap_lazy_nop 1314014 2000
-ipc_rtt 1171010 1000
-relay_rtt 2341010 1000
-call_reply 1213009 1000
-broker_rtt 2425009 1000
-spawn_reap 510256 64
-map_new 51435 64
+yield_switch 1222007 2000
+tss_iomap_switch 5446014 2000
+tss_iomap_lazy_switch 1705915 2000
+tss_iomap_lazy_nop 1322014 2000
+ipc_rtt 1153010 1000
+relay_rtt 2305010 1000
+call_reply 1237009 1000
+broker_rtt 2473009 1000
+spawn_reap 505968 64
+map_new 51249 64
 coremark 29535158 256

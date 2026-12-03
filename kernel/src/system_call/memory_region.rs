@@ -23,31 +23,31 @@ pub(super) fn memory_region_invoke(
 ) -> Result<i64, Error> {
     match method {
         moho_abi::memory_region::MAP => {
-            if !capability.rights.allows(Rights::WRITE) {
+            if !capability.rights().allows(Rights::WRITE) {
                 return Err(Error::NotPermitted);
             }
             memory_region_map(region, a0)
         }
         moho_abi::memory_region::RETYPE_OBJECT => {
-            if !capability.rights.allows(Rights::WRITE) {
+            if !capability.rights().allows(Rights::WRITE) {
                 return Err(Error::NotPermitted);
             }
             super::retype::memory_region_retype_object(capability, region, a0, a1, a2)
         }
         moho_abi::memory_region::RETYPE => {
-            if !capability.rights.allows(Rights::WRITE) {
+            if !capability.rights().allows(Rights::WRITE) {
                 return Err(Error::NotPermitted);
             }
             memory_region_retype(capability, region, a0)
         }
         moho_abi::memory_region::SPLIT => {
-            if !capability.rights.allows(Rights::WRITE) {
+            if !capability.rights().allows(Rights::WRITE) {
                 return Err(Error::NotPermitted);
             }
             memory_region_split(capability, region, a0)
         }
         moho_abi::memory_region::DESTROY => {
-            if !capability.rights.allows(Rights::WRITE) {
+            if !capability.rights().allows(Rights::WRITE) {
                 return Err(Error::NotPermitted);
             }
             memory_region_destroy(region)
@@ -65,7 +65,7 @@ pub(super) fn memory_region_invoke(
 /// the kernel allocates nothing. Returns 0; `BadPointer` for a `va` that cannot be mapped,
 /// `OutOfMemory` when the region or the mapping record cannot be paid for.
 ///
-/// Context: takes the mapping hold ([`MappingHold`](crate::revoke::MappingHold), `MAPPINGS`) across
+/// Takes the mapping hold ([`MappingHold`](crate::revoke::MappingHold), `MAPPINGS`) across
 /// the retype, the map and the record, so a `DESTROY` either refuses the retype or finds the
 /// record; beneath it, `MEMORY_REGION` for each page retyped.
 #[inline(never)]
@@ -180,7 +180,7 @@ pub(super) fn memory_region_usage(
     region: u64,
     record: u64,
 ) -> Result<i64, Error> {
-    if !capability.rights.allows(Rights::ENUMERATE) {
+    if !capability.rights().allows(Rights::ENUMERATE) {
         return Err(Error::NotPermitted);
     }
     if !moho_abi::usage::is_known(record) {

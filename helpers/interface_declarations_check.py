@@ -21,8 +21,14 @@ and version), or it is in `NOT_A_FORMAT`.
 
 An interface is the module that holds an `INTERFACE_ID`: the crate itself for `src/lib.rs`, or
 `crate::module` for a module file, so one crate may hold one interface per wire format. A program
-that links such a crate declares each interface module its source names; naming none of them, it
-declares them all. The one table of assignments is the "Interface ids" section of
+that links such a crate declares each interface module its source names, and naming none of them,
+declares them all. A crate whose `src/lib.rs` holds an interface too is read otherwise, since a
+program links `moho_abi` for its system calls, not for every page format folded into it: the
+program declares the root interface, and each module named by its own source or by the source of
+any other crate it links (a library that reads a page owes its format to every program that links
+it). There a glob import (`moho_abi::*`) or a renamed import (`moho_abi as x`) names every module,
+since the check cannot follow what it brings in.
+The one table of assignments is the "Interface ids" section of
 milestone 956's block (`TABLE`), and a new interface takes the next unused number there.
 
 The check fails when:
@@ -36,7 +42,8 @@ The check fails when:
    and the crate holds no such `INTERFACE_ID`.
 3. A program a spawn can receive as bytes carries no `carry_interfaces!` list. Those are the
    programs of `CUT`, of a recipe under `packages/`, of `fixtures`' `packaged_only`, and the
-   programs `cargo xtask` seeds onto a disk to be run by path (`spawnable_programs`); a program the
+   programs `cargo xtask` copies out of a boot archive onto a disk to be run by path
+   (`spawnable_programs`); a program the
    boot image carries is started by its program table row and is not one. A program this tree does
    not build (`rg`, the C programs) links the note `cargo xtask foreign-note` writes instead.
 4. A list misses an interface the program links, or names one it does not.
@@ -51,11 +58,15 @@ crate nife still builds fails, because that is the second step landing first, an
 such a record every pull request's lint fails until the crate is gone.
 
 It reads text and the dependency graph, not the linked bytes: a crate a program reaches only through
-a macro it names by another crate's path is read as that other crate's. The compiler already
-refuses an unsorted list.
+a macro it names by another crate's path is read as that other crate's. A crate with no interface at
+its root is read from the program's own source only, so a program that names one of its modules
+does not owe another module that a library it links reads (`disk_partitioner` names
+`file_system_contract::block`, and `file_system_fixture`, which it links, names
+`file_system_contract::file_system`). The compiler already refuses an unsorted list.
 
 Name: provisional, minted 2026-11-01 (UTC) by lane
-milestone/956-the-linked-interfaces-carry-checkable-versions. A shared module under `helpers/`,
+milestone/956-the-linked-interfaces-carry-checkable-versions; `FOLDED` provisional, minted
+2026-12-02 (UTC) by lane 1158-block-roster-from-moho-abi. A shared module under `helpers/`,
 which `script/names` puts out of its own scope, so its provenance is this paragraph.
 """
 import json
@@ -80,10 +91,21 @@ TABLE = 'design/roadmap/0956-the-linked-interfaces-carry-checkable-versions.md'
 # owed an `INTERFACE_ID` and a version. A crate leaves this table in the change that gives it both.
 OWED = {}
 
+# Interfaces folded into a module of `moho_abi` by ruling 03b (2026-12-01 UTC) of milestone 1129
+# (the combine review: each crate's interface against the best in its space), each mapped to the
+# crate it left. A fold keeps the crate's id, so while the old crate is still built, or the table's
+# row still names it, the module and the crate share one number and either name matches the row. An
+# entry leaves once nife no longer builds the crate and the row names the module.
+FOLDED = {
+    'moho_abi::byte_sink': 'byte_sink_contract',
+    'moho_abi::clock': 'clock_contract',
+    'moho_abi::program_argument': 'program_argument_contract',
+}
+
 # Linked crates that define no run-time format another released part reads: a Rust API only.
 NOT_A_FORMAT = {
     'calendar': 'arithmetic on seconds and dates, with no peer',
-    'domain_name_system': 'RFC 1035, a format nife does not own, exchanged with name servers',
+    'domain_name_stub_resolver': 'RFC 1035, a format nife does not own, exchanged with name servers',
     'byte_glob': 'a pattern matcher on two byte strings, with no peer',
     'grant_plan': 'the shell\'s command-line planner; the format it plans to is grant_contract\'s',
     'moho_partition_types': 'two partition type identifiers and their names; no peer reads them but the disk',
@@ -130,15 +152,29 @@ def named_modules(source, crate):
     return out
 
 
-def required(source, linked, interfaces):
-    """The interfaces a program must declare: `interfaces` maps a crate to its interface paths."""
+def names_every_module(source, crate):
+    """Whether `source` imports all of `crate` by a glob or under another name."""
+    code = code_of(source)
+    lead = r'(?<![A-Za-z0-9_:])' + re.escape(crate)
+    return bool(re.search(lead + r'::\*', code) or re.search(lead + r'\s+as\s+[A-Za-z_]', code)
+                or re.search(lead + r'::\{[^}]*(?:\*|\bself\s+as\b)', code))
+
+
+def required(source, linked, interfaces, reached=''):
+    """The interfaces a program must declare: `interfaces` maps a crate to its interface paths, and
+    `reached` is the source of the other crates the program links."""
     out = set()
     for crate in linked:
         paths = interfaces.get(crate, ())
         modules = {p for p in paths if p != crate}
         out |= {p for p in paths if p == crate}
-        named = modules & named_modules(source, crate)
-        out |= named or modules
+        if crate not in paths:
+            # No interface at the root: the modules the program names, or all of them.
+            out |= (modules & named_modules(source, crate)) or modules
+        elif any(names_every_module(text, crate) for text in (source, reached)):
+            out |= modules
+        else:
+            out |= modules & (named_modules(source, crate) | named_modules(reached, crate))
     return out
 
 
@@ -196,7 +232,7 @@ def crate_of(path):
     return path.split('::', 1)[0]
 
 
-def id_problems(found, rows, built):
+def id_problems(found, rows, built, folded=FOLDED):
     """`found` maps each interface path in the tree to its `INTERFACE_ID` text; `rows` is the
     table; `built` is the crates the tree builds. Every number names one interface, once, and the
     tree and the table agree on every crate the tree builds."""
@@ -205,6 +241,10 @@ def id_problems(found, rows, built):
     for n in sorted({n for n in numbers if numbers.count(n) > 1}):
         out.append(f'the table assigns {n} more than once')
     assigned = {path: n for n, path, retired in rows if not retired}
+    other = {**folded, **{crate: path for path, crate in folded.items()}}
+    for path in list(other):
+        if path in assigned:
+            assigned.setdefault(other[path], assigned[path])
     retired = {n: path for n, path, gone in rows if gone}
     owners = {}
     for path, value in sorted(found.items()):
@@ -222,20 +262,26 @@ def id_problems(found, rows, built):
         elif assigned[path] != int(text):
             out.append(f'{path}: INTERFACE_ID {text}, but the table assigns {assigned[path]}')
     for text, paths in sorted(owners.items()):
-        if len(paths) > 1:
+        if len(paths) > 1 and not (len(paths) == 2 and other.get(paths[0]) == paths[1]):
             out.append(f'INTERFACE_ID {text} is declared by {", ".join(paths)}')
     for path, n in sorted(assigned.items()):
-        if path not in found and crate_of(path) in built:
+        if path not in found and other.get(path) not in found and crate_of(path) in built:
             out.append(f'the table assigns {n} to {path}, which carries no INTERFACE_ID')
     return out
 
 
-def stale_rows(rows, built):
+def stale_rows(rows, built, folded=FOLDED):
     """The table's live rows whose crate the tree no longer builds: each the record should mark
-    retired, now that this tree has dropped it."""
+    retired, now that this tree has dropped it. And each `FOLDED` entry whose work is done: the
+    tree no longer builds the old crate and the table's row names the module."""
+    live = {path for _, path, retired in rows if not retired}
     return [f'the table assigns {n} to {path}, which this tree no longer builds; mark the row '
             f'retired in nifeos/record:{TABLE}'
-            for n, path, retired in rows if not retired and crate_of(path) not in built]
+            for n, path, retired in rows
+            if not retired and crate_of(path) not in built and path not in folded.values()] + [
+        f'FOLDED maps {path} to {crate}, which this tree no longer builds, and the table names '
+        f'{path}; remove the entry from helpers/interface_declarations_check.py'
+        for path, crate in sorted(folded.items()) if crate not in built and path in live]
 
 
 def module_path(crate, src, file):
@@ -244,6 +290,26 @@ def module_path(crate, src, file):
     if parts[-1] in ('lib', 'mod'):
         parts = parts[:-1]
     return '::'.join([crate] + parts)
+
+
+TEST_MODULE = re.compile(r'#\[cfg\(test\)\]\s*(?:pub(?:\([^)]*\))?\s+)?mod\b')
+
+
+def without_test_module(text):
+    """`text` cut at its test module; a `#[cfg(test)]` item above the constants (a macro) stays."""
+    return TEST_MODULE.split(text, maxsplit=1)[0]
+
+
+def crate_sources(src):
+    """Every non-test `.rs` file under `src`, joined, each cut at its test module."""
+    out = []
+    for root, dirs, files in os.walk(src):
+        dirs[:] = sorted(d for d in dirs if d != 'tests')
+        for name in sorted(files):
+            if name.endswith('.rs') and name != 'tests.rs':
+                with open(os.path.join(root, name), encoding='utf-8') as f:
+                    out.append(without_test_module(f.read()))
+    return '\n'.join(out)
 
 
 def crate_interfaces(crate, src):
@@ -255,7 +321,7 @@ def crate_interfaces(crate, src):
             if not name.endswith('.rs') or name == 'tests.rs':
                 continue
             file = os.path.join(root, name)
-            text = open(file, encoding='utf-8').read().split('#[cfg(test)]', 1)[0]
+            text = without_test_module(open(file, encoding='utf-8').read())
             ids = INTERFACE_ID.findall(text)
             if ids:
                 out[module_path(crate, src, file)] = (ids[0], set(VERSION_CONST.findall(text)))
@@ -320,11 +386,11 @@ class Graph:
 # toolchain, apart from the main workspace (their own `Cargo.toml` headers say why).
 STD_WORKSPACES = ('std_exerciser', 'jig')
 
-# Where `cargo xtask` seeds a disk with programs run by path, outside any package. Each seeded
-# program is named there by its build path, which `SEEDED_MAIN` and `SEEDED_STD` read.
+# Where `cargo xtask` seeds a disk with programs run by path. The `run-by-path` recipes carry most
+# of them, and the recipe scan reads those; the one it copies out of the boot archive is named by
+# the constant `SEEDED` reads.
 SEEDER = 'xtask/src/disk.rs'
-SEEDED_MAIN = re.compile(r'"target/\{triple\}/\{\}/([a-z0-9_]+)"')
-SEEDED_STD = re.compile(r'crate::farm::([a-z0-9_]+)_elf\b')
+SEEDED = re.compile(r'\bconst SEEDED_FROM_ARCHIVE: &str = "([a-z0-9_]+)";')
 
 
 def spawnable_programs(seeder_text):
@@ -350,7 +416,7 @@ def spawnable_programs(seeder_text):
         nife = tomllib.load(f)['package']['metadata']['nife']
     for program in nife.get('packaged_only', []):
         out.setdefault(program, 'fixtures/Cargo.toml packaged_only')
-    for program in SEEDED_MAIN.findall(seeder_text) + SEEDED_STD.findall(seeder_text):
+    for program in SEEDED.findall(seeder_text):
         out.setdefault(program, f'{SEEDER}, seeded onto a disk and run by path')
     return out
 
@@ -393,6 +459,18 @@ def tree_problems():
     graphs = [tree] + [Graph(w) for w in STD_WORKSPACES]
 
     found, versions, interfaces = {}, {}, {}
+    def src_of(graph, name):
+        manifest = graph.package[graph.by_name[name]]['manifest_path']
+        return os.path.join(os.path.dirname(manifest), 'src')
+
+    texts = {}
+
+    def text_of(graph, name):
+        key = src_of(graph, name)
+        if key not in texts:
+            texts[key] = crate_sources(key) if os.path.isdir(key) else ''
+        return texts[key]
+
     for name, i in tree.by_name.items():
         src = os.path.join(os.path.dirname(tree.package[i]['manifest_path']), 'src')
         if os.path.isdir(src):
@@ -407,9 +485,9 @@ def tree_problems():
 
     seeder = open(SEEDER, encoding='utf-8').read()
     programs = spawnable_programs(seeder)
-    if not SEEDED_MAIN.findall(seeder) or not SEEDED_STD.findall(seeder):
-        out.append(f'{SEEDER}: names no seeded program this check can read; update SEEDED_MAIN '
-                   'and SEEDED_STD to how it names them now')
+    if not SEEDED.findall(seeder):
+        out.append(f'{SEEDER}: names no seeded program this check can read; update SEEDED to how '
+                   'it names them now')
 
     cut = set()
     for name in CUT:
@@ -425,14 +503,20 @@ def tree_problems():
             continue
         src_path, crate = graph.bins[program]
         source = open(src_path, encoding='utf-8').read()
-        linked = graph.closure(named_crates(source, graph.by_name)) - owning_package(program, crate)
+        closure = graph.closure(named_crates(source, graph.by_name))
+        linked = closure - owning_package(program, crate)
         if graph is not tree:
             # `std`'s system calls are compiled from the farm's copy of `moho_abi`, which no
             # dependency edge shows.
             linked.add('moho_abi')
         if program in cut:
             reached |= linked
-        out += problems(program, source, required(source, linked, interfaces), versions)
+        # The source of every other crate it links, so a module a library names is owed too.
+        # A crate of the program's own package counts here: it is not a format between released
+        # parts, but a `moho_abi` module it names is linked into the program all the same.
+        library = '\n'.join(text_of(graph, c) for c in sorted(closure | linked)
+                             if c in graph.by_name)
+        out += problems(program, source, required(source, linked, interfaces, library), versions)
     return classification_problems(reached, set(interfaces)) + out, stale
 
 
@@ -485,6 +569,26 @@ def selftest():
     assert required('use fsc::blk;\nfsc::req::x();', {'fsc'}, interfaces) == {'fsc::blk'}
     assert required('use other::x;', {'fsc'}, interfaces) == {'fsc::blk', 'fsc::fs'}
     assert required('fsc::helper(1);', {'fsc'}, interfaces) == {'fsc::blk', 'fsc::fs'}
+    # A crate whose root holds an interface owes only that one and the modules a program names.
+    rooted = {'moho_abi': {'moho_abi', 'moho_abi::block_roster', 'moho_abi::program_argument'}}
+    assert required('moho_abi::call(1);', {'moho_abi'}, rooted) == {'moho_abi'}
+    assert required('use moho_abi::block_roster::Roster;', {'moho_abi'}, rooted) \
+        == {'moho_abi', 'moho_abi::block_roster'}
+    everything = {'moho_abi', 'moho_abi::block_roster', 'moho_abi::program_argument'}
+    # A glob or a renamed import names every module.
+    assert required('use moho_abi::*;', {'moho_abi'}, rooted) == everything
+    assert required('use moho_abi as abi;', {'moho_abi'}, rooted) == everything
+    for grouped in ('use moho_abi::{*};', 'use moho_abi::{call, *};',
+                    'use moho_abi::{self as abi};'):
+        assert required(grouped, {'moho_abi'}, rooted) == everything, grouped
+    # A module a linked library names is owed by the program that links the library.
+    assert required('runtime::start();', {'moho_abi', 'runtime'}, rooted,
+                    'use moho_abi::program_argument::ArgumentPage;') \
+        == {'moho_abi', 'moho_abi::program_argument'}
+    assert required('runtime::start();', {'moho_abi', 'runtime'}, rooted, 'use moho_abi::*;') \
+        == everything
+    # With no root interface, a library's naming changes nothing.
+    assert required('use fsc::blk;', {'fsc', 'lib'}, interfaces, 'use fsc::fs;') == {'fsc::blk'}
 
     assert classification_problems({'moho_abi', 'calendar'}, {'moho_abi'}) == []
     assert 'not classified' in classification_problems({'unknown_crate'}, set())[0]
@@ -524,11 +628,41 @@ def selftest():
         f'the table assigns {n} to {p}, which this tree no longer builds; mark the row retired in '
         f'nifeos/record:{TABLE}' for n, p in ((14, 'fsc::blk'), (15, 'fsc::fs'))]
     assert stale_rows(rows, built) == []
-    seeder = ('let witness = root.join(format!(\n    "target/{triple}/{}/unreachable_network_witness",\n'
-              'let jig = read_if_built(&crate::farm::jig_elf(&farm), "jig")?;\n'
+
+    # A fold keeps the number: module and old crate share it while both exist, either name
+    # matches the row, and the old crate's row is not reported for retiring. The map here is the
+    # test's own, so the cases hold as entries leave the real one.
+    mapped = {'moho_abi::block_roster': 'block_roster_contract',
+              'moho_abi::program_argument': 'program_argument_contract'}
+    folded = [(1, 'moho_abi', False), (5, 'block_roster_contract', False),
+              (18, 'moho_abi::program_argument', False)]
+    both = {'moho_abi': '1', 'moho_abi::block_roster': '5', 'block_roster_contract': '5',
+            'moho_abi::program_argument': '18', 'program_argument_contract': '18'}
+    assert id_problems(both, folded, {'moho_abi', 'block_roster_contract',
+                                      'program_argument_contract'}, mapped) == []
+    assert id_problems({'moho_abi': '1', 'moho_abi::block_roster': '5',
+                        'moho_abi::program_argument': '18'}, folded, {'moho_abi'}, mapped) == []
+    assert stale_rows(folded, {'moho_abi', 'program_argument_contract'}, mapped) == []
+    assert stale_rows(folded, {'moho_abi'}, mapped) == [
+        'FOLDED maps moho_abi::program_argument to program_argument_contract, which this tree no '
+        'longer builds, and the table names moho_abi::program_argument; remove the entry from '
+        'helpers/interface_declarations_check.py']
+    assert any('declared by block_roster_contract, clock, moho_abi::block_roster' in g for g in
+               id_problems({**both, 'clock': '5'}, folded + [(30, 'clock', False)],
+                           {'moho_abi', 'clock'}, mapped))
+
+    with_test_macro = ('#[cfg(test)]\nmacro_rules! m { () => {} }\n'
+                       'pub const INTERFACE_ID: u64 = 1;\n'
+                       '#[cfg(test)]\nmod tests { pub const INTERFACE_ID: u64 = 9; }\n')
+    assert INTERFACE_ID.findall(without_test_module(with_test_macro)) == ['1']
+    assert without_test_module('a\n#[cfg(test)]\npub(crate) mod tests;\n') == 'a\n'
+    assert without_test_module('a\n#[cfg(test)]\npub mod tests;\n') == 'a\n'
+
+    seeder = ('let witness = required("unreachable_network_witness")?;\n'
+              'if fs.read(program).is_some() {\n'
+              'const SEEDED_FROM_ARCHIVE: &str = "jig";\n'
               'let rg = crate::basalt::ripgrep_elf(&farm);\n')
-    assert SEEDED_MAIN.findall(seeder) == ['unreachable_network_witness']
-    assert SEEDED_STD.findall(seeder) == ['jig']
+    assert SEEDED.findall(seeder) == ['jig']
     print('interface_declarations_check selftest: ok')
 
 

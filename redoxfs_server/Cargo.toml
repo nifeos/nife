@@ -78,7 +78,7 @@ hosttest = ["redoxfs/std", "redox_syscall/std", "dep:memory_region_heap", "dep:w
 # The EL0 binary's world: the userspace runtime and the ABI constants. Enabled only for the target
 # build, which also drops the default (`--no-default-features --features el0`), so the pure no_std
 # core is what links into the kernel image.
-el0 = ["dep:user_mode_runtime", "dep:memory_region_heap", "dep:clock_contract"]
+el0 = ["dep:user_mode_runtime", "dep:memory_region_heap"]
 
 # The initial ramdisk carries this binary's ELF, so keep it small and deterministic (the same knobs
 # std_exerciser uses). Only the target build uses the release profile; host tests use dev and unwind.
@@ -95,12 +95,14 @@ strip = "debuginfo"
 [dependencies]
 # Ruling D's one shared scope crate: every path this server resolves, and every handle a bound
 # badge presents, goes through it. `no_std`, depends only on `file_system_contract`.
-subtree_scope = { version = "0.1.0", git = "https://github.com/partsfoundry/subtree_scope", rev = "11a992d694aeecdb9959a01d58596b53f47b6847" }
+subtree_scope = { version = "0.1.0", git = "https://github.com/partsfoundry/subtree_scope", rev = "8005bc00f80c3cb167790df49f5cdb1dfe565936" }
 # Ruling T1 (2026-09-27): the note that tells the progenitor this server enforces subtree grants
 # itself, carried in the EL0 binary (`carry_subtree_grants!`).
 capability_manifest_note = { version = "0.1.0", path = "../crates/capability_manifest_note" }
-# The user address-space map (milestone 206 (a program image has under 896 KiB)): every fixed window here is checked against its band.
-moho_abi = { version = "0.1.0-pre.1", git = "https://github.com/nifeos/moho_abi", rev = "80d3a021c1ed92295ad02a8e6a4eb0b4a145ebad" }
+# The user address-space map (milestone 206 (a program image has under 896 KiB)): every fixed window here is checked against its band. Its
+# `clock` module is the clock page's layout, so the EL0 binary stamps modification times from the
+# wall clock (`Server::set_wall_clock`).
+moho_abi = { version = "0.1.0-pre.1", git = "https://github.com/nifeos/moho_abi", rev = "970fd07d30a49993bafbae8cf5e0df05f32a43aa" }
 # The vendored engine, no default features: the pure no_std core (creation APIs stay host-side).
 redoxfs = { path = "../vendor/redoxfs", default-features = false }
 # The same redox_syscall (lib name `syscall`) RedoxFS uses, so our Server's `syscall::error::Result`
@@ -111,8 +113,8 @@ redox_syscall = { version = "0.9.0", default-features = false }
 # carries (`file_system_contract::dir`) is the sans-IO core's own vocabulary rather than something the serve loop
 # bolts on at the boundary, which is what makes the attenuation impossible to forget. Pure no_std
 # logic with no dependencies of its own, so it costs the host build nothing.
-file_system_contract = { version = "0.1.0", git = "https://github.com/partsfoundry/file_system_contract", rev = "aaafd1ed4a134c7d1130ccf75aa83280d0c1ac6b" }
-file_system_fixture = { version = "0.1.0", git = "https://github.com/partsfoundry/file_system_contract", rev = "aaafd1ed4a134c7d1130ccf75aa83280d0c1ac6b" }
+file_system_contract = { version = "0.1.0", git = "https://github.com/partsfoundry/file_system_contract", rev = "14cf781bf7d53fef402f034372c1173884bfbebf" }
+file_system_fixture = { version = "0.1.0", path = "../crates/file_system_fixture" }
 
 # The partition table (milestone 57): `mkfs` finds the partition it is to format by reading the
 # GPT off the disk it holds, with the same parser `disk_surveyor` uses. Pure no_std logic with no
@@ -125,9 +127,6 @@ moho_partition_types = { version = "0.1.0", path = "../crates/moho_partition_typ
 # absent from the host test build. (`abi` went with milestone 706 (a `CALL` server can tell a Reply
 # from a delegation): the server's one raw `REPLY` became `user_mode_runtime::reply`.)
 user_mode_runtime = { version = "0.1.0", path = "../crates/user_mode_runtime", optional = true }
-# EL0-only, optional (behind `el0`): the clock page's layout, so the server stamps modification times from
-# the wall clock (`Server::set_wall_clock`). The same pin `components` reads it at.
-clock_contract = { version = "0.1.0", git = "https://github.com/partsfoundry/clock_contract", rev = "802ad77c24721a0572e42339f4cc6ffee16a1166", optional = true }
 # The heap the EL0 binaries allocate from. The host build takes it too (`hosttest`), for the
 # `second_mount` repro, which runs the engine under this heap over a host page source.
 memory_region_heap = { version = "0.1.0", path = "../crates/memory_region_heap", optional = true }

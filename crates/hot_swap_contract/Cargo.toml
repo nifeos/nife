@@ -10,8 +10,10 @@ workspace = true
 
 [dependencies]
 # The user address-space map (milestone 206 (a program image has under 896 KiB)): every fixed window here is checked against its band.
-moho_abi = { version = "0.1.0-pre.1", git = "https://github.com/nifeos/moho_abi", rev = "80d3a021c1ed92295ad02a8e6a4eb0b4a145ebad" }
+moho_abi = { version = "0.1.0-pre.1", git = "https://github.com/nifeos/moho_abi", rev = "970fd07d30a49993bafbae8cf5e0df05f32a43aa" }
 # The capability half of this contract (milestone 23). A `*_proto` crate declares what two
 # programs agree on; what a component must HOLD is the other half of that agreement, and it lives
 # beside the wire format rather than in whichever operator happens to start one.
 capability_plan = { version = "0.1.0", path = "../capability_plan" }
+# The quiesce answer's word: `terminal_contract` holds it, and the swap contract takes it from there.
+terminal_contract = { version = "0.1.0", git = "https://github.com/partsfoundry/terminal_contract", rev = "a3927446cdde74ed442537ee2524379da3a22db6" }

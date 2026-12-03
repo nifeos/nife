@@ -52,14 +52,14 @@ pub(super) fn region_reap_verdict(state: State, standing: bool) -> RegionReap {
 }
 
 /// End one permanently blocked resident of a region being destroyed: unlink it from whatever queue
-/// holds it, delete every outstanding `Reply` capability that names it, and write it to `Finished`
-/// without waking it.
+/// holds it, delete every outstanding `Reply` capability that names it, drop the capability it had
+/// staged to send, and write it to `Finished` without waking it.
 ///
-/// `tid` must be `Blocked` with its wait recorded in `handshake.wait_on`. Waking it would let a
-/// stale `Reply` forge an answer to its next `CALL`. See nifeos/record:notes/region-reaping.md ("Ending a blocked
+/// `tid` must be `Blocked` with its wait recorded in `handshake.wait_on`. Waking it would let
+/// it run on in a region being destroyed. See nifeos/record:notes/region-reaping.md ("Ending a blocked
 /// resident") and nifeos/record:notes/blocked-thread-teardown.md.
 ///
-/// Context: caller holds `IPC_TABLES`.
+/// The caller holds `IPC_TABLES`.
 pub(super) fn finish_blocked_resident(sched: &mut IpcTables, tid: ThreadId) {
     debug_assert!(
         sched
@@ -117,6 +117,9 @@ pub(super) fn finish_blocked_resident(sched: &mut IpcTables, tid: ThreadId) {
         t.killed = true;
         t.handshake.state = State::Finished;
         t.handshake.wait_on = None;
+        // A delegation staged for the rendezvous it waited on would otherwise go with its death
+        // message to its supervisor ([`process::report_if_supervised`]).
+        t.outgoing_capability = None;
     }
 }
 
@@ -125,10 +128,14 @@ pub(super) fn finish_blocked_resident(sched: &mut IpcTables, tid: ThreadId) {
 ///
 /// Removes the region's rendezvous, notifications, timers and processes on every pass and ends each
 /// `Blocked` resident in place. `Err`, with the region still pinned, if a resident can still run
-/// (its kill is armed) or stands on its kernel stack; otherwise every resident is removed. See
+/// (its kill is armed) or stands on its kernel stack, or a member of one of its processes elsewhere
+/// does; otherwise every resident is removed. A refused pass removes no thread and keeps each corpse's
+/// report and supervision, but what it did first stays done: those objects are gone and their waiters
+/// aborted, each process is ended and its embryos detached, blocked residents and members are
+/// finished, and kills are armed. See
 /// nifeos/record:notes/region-reaping.md ("The phases of `reap_region_objects`").
 ///
-/// Context: takes `IPC_TABLES`, so it must run outside any teardown `Drop`.
+/// Takes `IPC_TABLES`, so it must run outside any teardown `Drop`.
 pub(super) fn reap_region_objects(base: u64, end: u64) -> Result<(), ()> {
     let mut guard = IPC_TABLES.lock();
     let Some(sched) = guard.as_mut() else {
@@ -156,8 +163,15 @@ pub(super) fn reap_region_objects(base: u64, end: u64) -> Result<(), ()> {
         if let Some(rendezvous) = rendezvous_of(sched, name.to_bits()) {
             rendezvous.drain_waiters(|w| {
                 let tid = hold_token(w);
-                set_ipc_aborted(sched, tid);
-                wake(sched, tid);
+                // A corpse whose unread report goes with the rendezvous waits on nothing now.
+                if let Some(t) = sched.threads.get_mut(tid)
+                    && t.handshake.state == State::Dead
+                {
+                    t.handshake.wait_on = None;
+                } else {
+                    set_ipc_aborted(sched, tid);
+                    wake(sched, tid);
+                }
             });
         }
         sched.rendezvous_table.remove(name);
@@ -171,26 +185,11 @@ pub(super) fn reap_region_objects(base: u64, end: u64) -> Result<(), ()> {
     reap_region_notifications(sched, base, end);
     // An armed timer has no waiter to abort; it just never fires.
     reap_region_timers(sched, base, end);
-    // Processes: ended, embryo members detached, forgotten once empty.
+    // Processes: ended, embryos detached, parked members elsewhere finished.
     process::reap_region(sched, base, end);
 
-    // Finish phase: end each resident still `Blocked` and off its core, which an armed kill would
-    // never reach. Each pass writes one to `Finished`, so the rescan terminates.
-    loop {
-        let doomed = sched
-            .threads
-            .iter_mut()
-            .find(|t| {
-                let phys = crate::arch::mmu::virt_to_phys(&raw const **t as u64);
-                base <= phys
-                    && phys < end
-                    && region_reap_verdict(t.handshake.state, t.handshake.on_cpu || t.being_reaped)
-                        == RegionReap::FinishInPlace
-            })
-            .map(|t| t.id);
-        let Some(tid) = doomed else { break };
-        finish_blocked_resident(sched, tid);
-    }
+    // Finish phase, after the drains: a waiter they woke is no longer `Blocked`.
+    finish_blocked_residents(sched, base, end);
 
     // Refuse phase: arm the kill on every resident that can still run, and refuse without arming
     // while one stands on its own kernel stack. `Dead`, `Embryo` and `Finished` are reapable.
@@ -223,6 +222,9 @@ pub(super) fn reap_region_objects(base: u64, end: u64) -> Result<(), ()> {
     if live || standing {
         return Err(());
     }
+    // The last refusal comes before the first removal, so a refused `REAP` keeps its corpse and the
+    // corpse's unread message.
+    settle_members_outside(sched, base, end)?;
     // Removal phase: every resident is `Embryo`, `Finished` or `Dead`. Rescan, one at a time.
     loop {
         let doomed = sched
@@ -262,6 +264,40 @@ pub(super) fn reap_region_objects(base: u64, end: u64) -> Result<(), ()> {
     process::forget_empty(sched, base, end)
 }
 
+/// End each resident still `Blocked` and off its core, which an armed kill would never reach. A
+/// member its process's end marked killed on its way into a block reports that end, as
+/// [`process::reap_corpses`] makes it. Each pass writes one to `Finished` or `Dead`, so the rescan
+/// terminates. Caller holds `IPC_TABLES`.
+fn finish_blocked_residents(sched: &mut IpcTables, base: u64, end: u64) {
+    loop {
+        let doomed = sched
+            .threads
+            .iter_mut()
+            .find(|t| {
+                let phys = crate::arch::mmu::virt_to_phys(&raw const **t as u64);
+                base <= phys
+                    && phys < end
+                    && region_reap_verdict(t.handshake.state, t.handshake.on_cpu || t.being_reaped)
+                        == RegionReap::FinishInPlace
+            })
+            .map(|t| t.id);
+        let Some(tid) = doomed else { break };
+        finish_blocked_resident(sched, tid);
+        process::report_if_ended(sched, tid);
+    }
+}
+
+/// Refuse the pass for a member elsewhere that can still run, or, with nothing left to refuse it,
+/// detach the corpses elsewhere. Caller holds `IPC_TABLES`.
+fn settle_members_outside(sched: &mut IpcTables, base: u64, end: u64) -> Result<(), ()> {
+    if let Some(t) = process::member_outside(sched, base, end) {
+        record_refusal(ReclaimRefusal::resident(t));
+        return Err(());
+    }
+    process::detach_corpses_outside(sched, base, end);
+    Ok(())
+}
+
 /// Why [`reclaim_region`] last refused, for test logs: a refusal reaches userspace as one
 /// `NotPermitted` whatever its cause.
 ///
@@ -279,7 +315,8 @@ pub enum ReclaimRefusal {
     NoRegion,
     /// No scheduler yet.
     NoScheduler,
-    /// A thread in the region can still run, or is still standing on its own kernel stack.
+    /// A thread in the region, or a member of a process in it, can still run or is still standing on
+    /// its own kernel stack.
     Resident {
         tid: ThreadId,
         state: State,
@@ -323,7 +360,7 @@ pub fn last_reclaim_refusal() -> Option<ReclaimRefusal> {
 /// the objects in `region`, reap the address spaces it ends, unpin it and return its memory. `Err`
 /// if it has children, its name is stale or a resident refuses (`last_reclaim_refusal` says which).
 ///
-/// Context: takes `IPC_TABLES`, then the address-space registry's lock; never inside a `Drop`.
+/// Takes `IPC_TABLES`, then the address-space registry's lock; never inside a `Drop`.
 ///
 /// # BUGS (in full in nifeos/record:notes/region-reaping.md)
 /// - `Err` and `Ok` both end what they find, so `reclaim_region(r).is_err()` dooms the answer.
@@ -408,7 +445,7 @@ const fn survey_includes(
 /// from. Returns `NotSupervised`, `StillAlive`, or `WrongState` when the reclaim refuses. See
 /// nifeos/record:notes/region-reaping.md ("The supervised reap").
 ///
-/// Context: takes and releases `IPC_TABLES`, yielding while the corpse is still on its core.
+/// Takes and releases `IPC_TABLES`, yielding while the corpse is still on its core.
 pub fn reap_supervised(ep: RendezvousId, tid: ThreadId) -> Result<(), moho_abi::Error> {
     let region = loop {
         let guard = IPC_TABLES.lock();
@@ -449,7 +486,7 @@ pub fn reap_supervised(ep: RendezvousId, tid: ThreadId) -> Result<(), moho_abi::
 /// `InvalidArgument`, before the walk. See nifeos/record:notes/process-view.md and
 /// nifeos/record:notes/region-reaping.md ("The survey").
 ///
-/// Context: takes `IPC_TABLES` for one entry and releases it before returning.
+/// Takes `IPC_TABLES` for one entry and releases it before returning.
 pub fn survey_supervised(
     ep: RendezvousId,
     cursor: u64,
@@ -489,7 +526,7 @@ pub fn survey_supervised(
 /// The slot is the walk's own and equals the tid's low word. Milliseconds keep `TICK_HERTZ` out of
 /// the ABI; at 100 Hz the value moves in steps of ten.
 ///
-/// Context: called under `IPC_TABLES` with the thread in hand, so the slot is live.
+/// Called under `IPC_TABLES` with the thread in hand, so the slot is live.
 pub(super) fn survey_cpu_time(slot: usize) -> u64 {
     let ticks = CPU_TICKS.get(slot).map_or(0, |c| c.load(Ordering::Relaxed));
     // Multiplied first; overflows only past 1.8e16 ticks, 5.8 million years of CPU at 100 Hz.
@@ -516,7 +553,7 @@ fn process_key(t: &Thread) -> (bool, u64) {
 /// its key). That costs at most the square of the domain, bounded by `MAXIMUM_THREADS`, and
 /// leaks neither a `ProcessId` nor an address (§313 (`ENUMERATE` on a domain covers which of its threads share a process)).
 ///
-/// Context: called under `IPC_TABLES` with `of` in the domain.
+/// Called under `IPC_TABLES` with `of` in the domain.
 fn survey_process(threads: &Threads, ep: RendezvousId, of: &Thread) -> u64 {
     let target = process_key(of);
     let mut ordinal = 0u64;

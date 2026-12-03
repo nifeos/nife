@@ -94,6 +94,8 @@ KEPT = {
     "crates/process_builder/src/child_start.rs::start_child": ({"question-shape"}, _ACTS),
     # Starts the boot's supervision tree and answers whether every step was allowed.
     "crates/system_initializer/src/children.rs::start_supervision_tree": ({"question-shape"}, _ACTS),
+    # Builds the contract program and answers whether it built.
+    "xtask/src/farm/programs.rs::build_c_library_contract": ({"question-shape"}, _ACTS),
     "kernel/src/arch/riscv64/harts.rs::sbi_send_ipi": ({"spelled-out"}, _SBI),
     "kernel/src/arch/riscv64/remote_fence.rs::sbi_remote_sfence_vma_asid": ({"spelled-out"}, _SBI),
     "kernel/src/arch/aarch64/interrupts.rs::disable": ({"question-shape"}, _ACTS),
@@ -196,7 +198,7 @@ def failures(name, kind, returns_bool, british):
     ruled = [(w, into) for w, into in hits if w not in _CAP]
     if ruled:
         out.append(f"spelled-out: `{ruled[0][0]}` is ruled to expand to {ruled[0][1]}")
-    elif any(w in _CAP for w, _ in hits):
+    elif any(w in _CAP for w, _ in hits) and name not in vendored_name_gates.CAP_KEPT_NAMES:
         out.append("cap: `cap` is ruled to expand (helpers/vendored_name_gates.py holds it)")
     if name in british:
         out.append(f"spelling: `{british[name]}` is British (helpers/house_style.py holds it)")
@@ -376,15 +378,9 @@ def load(root):
 # empties.
 _DEVICE_OWNERS = ("the owner's spelling: QEMU device names, the devicetree's `virtio,mmio`, Linux "
                   "module names and captured device output")
-_BLOCK_ROSTER = ("partsfoundry/block_roster_contract defines these constants, and its own repository "
-                 "renames them first; nife follows when its pin moves")
-_TRANSPORTS = frozenset({"TRANSPORT_VIRTIO_MEMORY_MAPPED_IO", "TRANSPORT_VIRTIO_PCI"})
 VIRTIO_BOUNDARY = {
     "vendor/": "vendored third-party code keeps its upstream's names",
     "bench/": "bench logs and captured fixtures keep what the device and the host printed, " + _DEVICE_OWNERS,
-    "components/src/disk_surveyor.rs": (_BLOCK_ROSTER, _TRANSPORTS),
-    "kernel/src/user/disk_service.rs": (_BLOCK_ROSTER, _TRANSPORTS),
-    "system_tests/src/user/disk_tests.rs": (_BLOCK_ROSTER, _TRANSPORTS),
 }
 _VIRTIO = re.compile(r"virtio", re.I)
 _IDENTIFIER = re.compile(r"[A-Za-z_][A-Za-z0-9_]*")

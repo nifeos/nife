@@ -16,7 +16,8 @@ use thread_wake_handshake::{SwitchOutVerdict, WakeVerdict};
 use crate::cpu;
 use crate::sync::{InterruptSafeMutualExclusionLock, rank};
 use crate::thread::{
-    CapabilityTableLock, Context, QuotaToken, State, Thread, ThreadId, Wait, WaitRole, switch_to,
+    CallId, CapabilityTableLock, Context, QuotaToken, State, Thread, ThreadId, Wait, WaitRole,
+    switch_to,
 };
 
 // Each child is part of this module split across files (§271 (the scheduler file splits into
@@ -67,7 +68,10 @@ pub use placement::*;
 pub(crate) use process::MAXIMUM_PROCESSES;
 pub use process::{ProcessId, create_process_from, destroy as destroy_process, with_holders};
 #[cfg(feature = "system_tests")]
-pub use process::{process_state, process_threads_started, reap_corpses_now, strand_member};
+pub use process::{
+    is_process_asleep, names_its_own_table, process_state, process_threads_started,
+    reap_corpses_now, reap_stranded_member_around, strand_member,
+};
 pub use region_reaping::*;
 pub use rendezvous::*;
 pub use spawning::*;

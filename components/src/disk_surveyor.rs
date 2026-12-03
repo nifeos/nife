@@ -1,7 +1,7 @@
 //! `disk_surveyor`: what drives are attached, and how the one we hold is divided up
 //! (milestone 57, nifeos/record:notes/block-devices.md).
 //!
-//! It holds a `READ`-only `PageFrame` capability on the roster page (`block_roster_contract`), so no
+//! It holds a `READ`-only `PageFrame` capability on the roster page (`moho_abi::block_roster`), so no
 //! writable mapping of the listing can be obtained (see [`probe`]), and a block-service endpoint
 //! for one device (`file_system_contract::block`). It was handed one disk: no path to type, and
 //! nothing in the roster turns into a handle. It reads LBA 1, parses the GUID Partition Table,
@@ -42,15 +42,12 @@
 #![allow(missing_docs)]
 #![no_main]
 
-use block_roster_contract::{
-    Roster, TRANSPORT_NON_VOLATILE_MEMORY_EXPRESS, TRANSPORT_VIRTIO_MEMORY_MAPPED_IO,
-    TRANSPORT_VIRTIO_PCI,
-};
+use file_system_contract::block;
 use file_system_contract::block::LOGICAL_BLOCK_BYTES;
-use file_system_contract::{block, request};
 use globally_unique_identifier_partition_table::PartitionTable;
 use globally_unique_identifier_partition_table::entry::NAME_UNITS;
 use globally_unique_identifier_partition_table::span::Span;
+use moho_abi::block_roster::{Roster, Transport};
 use user_mode_runtime::mapped_window::MappedWindow;
 use user_mode_runtime::{call, send};
 
@@ -137,12 +134,12 @@ interfaces_note::carry_interfaces!(&[
         version: moho_abi::VERSION
     },
     interfaces_note::DeclaredInterface {
-        id: block_roster_contract::INTERFACE_ID,
-        version: block_roster_contract::VERSION
+        id: moho_abi::block_roster::INTERFACE_ID,
+        version: moho_abi::block_roster::VERSION
     },
     interfaces_note::DeclaredInterface {
-        id: clock_contract::INTERFACE_ID,
-        version: clock_contract::VERSION
+        id: moho_abi::clock::INTERFACE_ID,
+        version: moho_abi::clock::VERSION
     },
     interfaces_note::DeclaredInterface {
         id: counter_frequency_contract::INTERFACE_ID,
@@ -239,9 +236,9 @@ fn survey() -> ! {
     let (roster_ok, mmio, pci, nvme) = match Roster::read(roster_page()) {
         Ok(r) => (
             F_ROSTER,
-            r.count_by_transport(TRANSPORT_VIRTIO_MEMORY_MAPPED_IO) as u64,
-            r.count_by_transport(TRANSPORT_VIRTIO_PCI) as u64,
-            r.count_by_transport(TRANSPORT_NON_VOLATILE_MEMORY_EXPRESS) as u64,
+            r.count_by_transport(Transport::VIRTUAL_IO_MEMORY_MAPPED_IO) as u64,
+            r.count_by_transport(Transport::VIRTUAL_IO_PCI) as u64,
+            r.count_by_transport(Transport::NON_VOLATILE_MEMORY_EXPRESS) as u64,
         ),
         // Whichever way the read refuses (a short mapping, another kind of page, a broken
         // writer), the report is the same: no roster, no counts.
@@ -255,8 +252,13 @@ fn survey() -> ! {
 
     // How big is the disk? This is the question only a *holder* can ask: the roster deliberately
     // carries no capacity, because a size is a fact about the device rather than about the machine
-    // having one (`block_roster_contract`).
-    let size = call(BLK, request(block::GET_SIZE_BYTES), 0).0 as i64;
+    // having one (`moho_abi::block_roster`).
+    let size = call(
+        BLK,
+        block::request(block::Operation::GET_SIZE_BYTES, 1).expect("one block is in range"),
+        0,
+    )
+    .0 as i64;
     if size > 0 && (size as u64).is_multiple_of(LOGICAL_BLOCK_BYTES) {
         flags |= F_SIZE;
         let block_count = size as u64 / LOGICAL_BLOCK_BYTES;
@@ -356,7 +358,14 @@ fn read_span(span: Span, into: &mut [u8]) -> bool {
         if at + block::BLOCK_BYTES > into.len() {
             return false;
         }
-        if (call(BLK, request(block::READ), span.first_block + i).0 as i64) < 0 {
+        if (call(
+            BLK,
+            block::request(block::Operation::READ, 1).expect("one block is in range"),
+            span.first_block + i,
+        )
+        .0 as i64)
+            < 0
+        {
             return false;
         }
         // SAFETY: BLK_PAGE is a page this program mapped from a frame it holds, of exactly one
@@ -403,8 +412,8 @@ fn probe() -> ! {
     user_mode_runtime::exit()
 }
 
-/// The roster page, read-only. Its contents are checked by `block_roster_contract::Roster::read`, which
-/// refuses a page nobody wrote and a count larger than the page can hold.
+/// The roster page, read-only. Its contents are checked by `moho_abi::block_roster::Roster::read`,
+/// which refuses a page nobody wrote and a count larger than the page can hold.
 fn roster_page() -> &'static [u8] {
     // SAFETY: a page this program mapped read-only from a frame it holds `READ` on, of exactly
     // `file_system_contract::PAGE_BYTES` bytes, and never written by anybody after that (the roster is built once at

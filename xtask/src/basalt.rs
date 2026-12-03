@@ -44,10 +44,11 @@
 //! scratch directory and runs that commit's `helpers/packages.py build` against this checkout, for
 //! the architectures named and the packages of [`PACKAGES`], into [`built_repository`]. Every
 //! program links nife's standard library and the C programs nife's C library, so a program built
-//! this way reads the candidate's wire formats. The four merge-group rows that run basalt's
-//! programs (`swish-check`, `swish-check-x86_64`, `rg-threads`, `rg-threads-x86_64`) each build the
-//! architectures they run and hand the result to `basalt-fetch` with
-//! [`crate::disk::BASALT_REPOSITORY`]. A change that breaks a wire format a delivered program reads
+//! this way reads the candidate's wire formats. The five merge-group rows that run basalt's
+//! programs (`swish-check`, `swish-check-x86_64`, `rg-threads`, `rg-threads-x86_64` and
+//! `base-image`) each build the architectures they run and hand the result to `basalt-fetch` with
+//! [`crate::disk::BASALT_REPOSITORY`], and `falsifications.yml`'s two sweep jobs do the same for the
+//! swish-check records they replay. A change that breaks a wire format a delivered program reads
 //! lands in one pull request, with the rebuilt program tested in its merge group.
 //!
 //! The build root is a directory of its own for each run, under the system's temporary directory,
@@ -59,18 +60,18 @@
 //! # Environment
 //!
 //! When [`crate::disk::BASALT_REPOSITORY`] names a repository, as basalt's own `packages` workflow
-//! does with the one it just built and nife's merge-group rows do with [`built_repository`],
-//! nothing is fetched: that repository's packages are accepted under its own index and their
-//! programs taken from it. Without a network a local run says what it could not fetch, succeeds,
-//! and skips every line and test of basalt's programs. In CI (`CI` set) a failed fetch fails the
-//! row.
+//! does with the one it just built and nife's merge-group rows and falsification sweep do with
+//! [`built_repository`], nothing is fetched: that repository's packages are accepted under its own
+//! index and their programs taken from it. Without a network a local run says what it could not
+//! fetch, succeeds, and skips every line and test of basalt's programs. In CI (`CI` set) a failed
+//! fetch fails the row.
 
 //! # BUGS
 //!
-//! - **Only the merge queue and a push to `main` build from the tree.** A pull request's `full-ci`
-//!   run and a local `script/ci-build` fetch the published programs, so a change that breaks a
-//!   delivered program's wire format is red there and green in its merge group. To see what the
-//!   queue sees, run `cargo xtask basalt-build aarch64 riscv64 x86_64` and set
+//! - **Only the merge queue, a push to `main` and the falsification sweep build from the tree.** A
+//!   pull request's `full-ci` run and a local `script/ci-build` fetch the published programs, so a
+//!   change that breaks a delivered program's wire format is red there and green in its merge group.
+//!   To see what the queue sees, run `cargo xtask basalt-build aarch64 riscv64 x86_64` and set
 //!   `NIFE_BASALT_REPOSITORY` to the directory it prints.
 //! - **The digest check's refusal is read as success.** basalt's build fails (exit status 1) when a
 //!   package differs from the digest its recipe records, which a package built from any tree but
@@ -223,7 +224,7 @@ pub(crate) fn fetch() -> bool {
 }
 
 /// **Where `cargo xtask basalt-build` writes the repository it built**, in basalt's layout, which
-/// the merge-group rows name in [`crate::disk::BASALT_REPOSITORY`].
+/// the merge-group rows and the falsification sweep name in [`crate::disk::BASALT_REPOSITORY`].
 pub(crate) fn built_repository() -> PathBuf {
     workspace_root().join("target/basalt-built")
 }

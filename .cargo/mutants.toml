@@ -215,11 +215,21 @@ exclude_re = [
     # The spawn word's two fields (the page count below bit 32, the register mask above), per
     # THE_DIRECT_MEMORY_ACCESS_WORD_FIELDS_SHARE_NO_BIT, beside Handoff.
     "^crates/driver_process_contract/src/extensible_host_controller_interface\\.rs:\\d+:\\d+: replace \\| with \\^ in Handoff::pack$",
+    # The route word: the endpoint byte below bit 8 and the 20-bit route above it, masked first.
+    "^crates/driver_process_contract/src/extensible_host_controller_interface\\.rs:\\d+:\\d+: replace \\| with \\^ in keyboard_route$",
+    # The probe's record words (a kind byte, a count, and the 16- and 32-bit fields of the two
+    # reports), per THE_PROBE_WORD_FIELDS_SHARE_NO_BIT, beside the three functions.
+    "^crates/driver_process_contract/src/extensible_host_controller_interface_probe\\.rs:\\d+:\\d+: replace \\| with \\^ in probe_record$",
+    "^crates/driver_process_contract/src/extensible_host_controller_interface_probe\\.rs:\\d+:\\d+: replace \\| with \\^ in storm_report$",
+    "^crates/driver_process_contract/src/extensible_host_controller_interface_probe\\.rs:\\d+:\\d+: replace \\| with \\^ in debounce_report$",
     # The report words (a byte, a byte, and the 16- and 32-bit fields the callers shift above bit
     # 16), per THE_REPORT_WORD_FIELDS_SHARE_NO_BIT, beside the three functions.
     "^crates/driver_process_contract/src/extensible_host_controller_interface\\.rs:\\d+:\\d+: replace \\| with \\^ in keyboard_report$",
     "^crates/driver_process_contract/src/extensible_host_controller_interface\\.rs:\\d+:\\d+: replace \\| with \\^ in ports_report$",
     "^crates/driver_process_contract/src/extensible_host_controller_interface\\.rs:\\d+:\\d+: replace \\| with \\^ in failure_report$",
+    # grant_plan: the const-level shift survivor is command.rs's RECURSIVE, `1 << 0`, the
+    # identity; the rest of the file's constant shifts are pinned by existing tests, which stay.
+    "^crates/grant_plan/src/command\\.rs:\\d+:\\d+: replace << with >>$",
     # serial_console: decode_exact's three pixel channels, each a byte shifted to its own third
     # of the word, per THE_PIXEL_CHANNELS_SHARE_NO_BIT, beside the function.
     "^crates/serial_console/src/screen\\.rs:\\d+:\\d+: replace \\| with \\^ in decode_exact$",

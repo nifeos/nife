@@ -22,7 +22,7 @@ use alloc::vec::Vec;
 
 use file_system_contract::directory::{self, Rights, rights};
 use file_system_contract::{
-    MAXIMUM_ERRNO, block, directory_entry, error, extended_attribute, file_system, operation, verb,
+    MAXIMUM_ERRNO, block, directory_entry, error, extended_attribute, file_system, verb,
     volume_statistics,
 };
 use subtree_scope::Refusal;
@@ -65,7 +65,7 @@ enum Open {
     /// A regular file and the rights it was opened with.
     File { node: NodeId, rights: Rights },
     /// A directory handle whose directory was removed: every verb on it but `CLOSE` answers
-    /// `ENOENT`, as `file_system::RMDIR` asks, and it names no node, so a node the volume later
+    /// `ENOENT`, as `file_system::Operation::RMDIR` asks, and it names no node, so a node the volume later
     /// gives the same number is not reached through it.
     Removed,
 }
@@ -234,7 +234,7 @@ impl<V: Volume> Server<V> {
 
     /// [`Server::handle`]'s decoding and dispatch, without the commit clock.
     fn answer(&mut self, w0: u64, w1: u64, window: &mut [u8]) -> (i64, u64) {
-        let code = operation(w0);
+        let code = file_system::operation(w0);
         if verb::of(code).is_some_and(|v| v.mutates()) && !self.volume.is_writable() {
             return (error::word(directory::EROFS), 0);
         }
@@ -249,49 +249,55 @@ impl<V: Volume> Server<V> {
         // can rewrite the window while the request is served.
         let name = window[..len].to_vec();
         let result = match code {
-            file_system::OPEN => self.open(handle, &name, w1),
-            file_system::READ => self.read(handle, w1, &mut window[..bulk]).map(with_zero),
-            file_system::CLOSE => self.close(handle).map(with_zero),
-            file_system::FSTAT => self.size(handle).map(with_zero),
-            file_system::OPENDIR => self.open_directory(handle, &name, w1).map(with_zero),
-            file_system::READDIR => self
+            file_system::Operation::OPEN => self.open(handle, &name, w1),
+            file_system::Operation::READ => {
+                self.read(handle, w1, &mut window[..bulk]).map(with_zero)
+            }
+            file_system::Operation::CLOSE => self.close(handle).map(with_zero),
+            file_system::Operation::FSTAT => self.size(handle).map(with_zero),
+            file_system::Operation::OPENDIR => {
+                self.open_directory(handle, &name, w1).map(with_zero)
+            }
+            file_system::Operation::READDIR => self
                 .read_directory(handle, w1, &mut window[..page])
                 .map(with_zero),
-            file_system::GETXATTR => self
+            file_system::Operation::GETXATTR => self
                 .extended_attribute(handle, &name, &mut window[..page])
                 .map(with_zero),
-            file_system::LISTXATTR => self
+            file_system::Operation::LISTXATTR => self
                 .extended_attribute_names(handle, &mut window[..page])
                 .map(with_zero),
-            file_system::GET_VOLUME_STATISTICS => {
+            file_system::Operation::GET_VOLUME_STATISTICS => {
                 self.statistics(handle, &mut window[..page]).map(with_zero)
             }
-            file_system::GET_MODIFICATION_TIME_UNIX_SECONDS => {
+            file_system::Operation::GET_MODIFICATION_TIME_UNIX_SECONDS => {
                 self.modification_time(handle, &name).map(with_zero)
             }
-            file_system::NARROW => self.narrow(handle, w1).map(with_zero),
-            file_system::WRITE => {
+            file_system::Operation::NARROW => self.narrow(handle, w1).map(with_zero),
+            file_system::Operation::WRITE => {
                 // Copied off the window first, for the names' reason.
                 let data = window[..bulk].to_vec();
                 self.write(handle, w1, &data).map(with_zero)
             }
-            file_system::CREATE => self.create(handle, &name).map(with_zero),
-            file_system::TRUNCATE => self.set_len(handle, w1).map(with_zero),
-            file_system::MKDIR => self.make_directory(handle, &name, w1).map(with_zero),
-            file_system::RENAME => self.rename(handle, requested, w1, window).map(with_zero),
-            file_system::UNLINK => self.remove(handle, &name, false).map(with_zero),
-            file_system::RMDIR => self.remove(handle, &name, true).map(with_zero),
-            file_system::SETXATTR => self
+            file_system::Operation::CREATE => self.create(handle, &name).map(with_zero),
+            file_system::Operation::TRUNCATE => self.set_len(handle, w1).map(with_zero),
+            file_system::Operation::MKDIR => self.make_directory(handle, &name, w1).map(with_zero),
+            file_system::Operation::RENAME => {
+                self.rename(handle, requested, w1, window).map(with_zero)
+            }
+            file_system::Operation::UNLINK => self.remove(handle, &name, false).map(with_zero),
+            file_system::Operation::RMDIR => self.remove(handle, &name, true).map(with_zero),
+            file_system::Operation::SETXATTR => self
                 .set_extended_attribute(handle, requested, w1, window)
                 .map(with_zero),
-            file_system::REMOVEXATTR => {
+            file_system::Operation::REMOVEXATTR => {
                 self.remove_extended_attribute(handle, &name).map(with_zero)
             }
-            file_system::SYNC => self.sync(handle).map(with_zero),
-            file_system::SET_MODIFICATION_TIME => self
+            file_system::Operation::SYNC => self.sync(handle).map(with_zero),
+            file_system::Operation::SET_MODIFICATION_TIME => self
                 .set_modification_time(handle, &name, None)
                 .map(with_zero),
-            file_system::SET_MODIFICATION_TIME_AT_UNIX_SECONDS => self
+            file_system::Operation::SET_MODIFICATION_TIME_AT_UNIX_SECONDS => self
                 .set_modification_time(handle, &name, Some(w1))
                 .map(with_zero),
             _ => Err(directory::EINVAL),
@@ -535,7 +541,7 @@ impl<V: Volume> Server<V> {
         let first = usize::try_from(cursor).unwrap_or(usize::MAX);
         let mut filled = 0;
         for (name, is_directory) in listing.iter().skip(first) {
-            match directory_entry::encode(&mut out[filled..], name, *is_directory) {
+            match directory_entry::encode(name, *is_directory, &mut out[filled..]) {
                 Some(n) => filled += n,
                 None => break,
             }
@@ -582,7 +588,7 @@ impl<V: Volume> Server<V> {
         names.sort();
         let mut filled = 0;
         for name in &names {
-            filled += extended_attribute::list::encode(&mut out[filled..], name)
+            filled += extended_attribute::list::encode(name, &mut out[filled..])
                 .ok_or(extended_attribute::ERANGE)?;
         }
         Ok(filled as i64)
@@ -599,7 +605,7 @@ impl<V: Volume> Server<V> {
             return Err(BAD_HANDLE);
         }
         let s = self.volume.statistics();
-        volume_statistics::encode(out, s.block_bytes, s.total_blocks, s.free_blocks)
+        volume_statistics::encode(s.block_bytes, s.total_blocks, s.free_blocks, out)
             .map(|n| n as i64)
             .ok_or(INPUT_OUTPUT_ERROR)
     }

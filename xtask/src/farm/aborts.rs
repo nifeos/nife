@@ -282,12 +282,6 @@ pub(super) const ABORTS_ACCEPTED: &[(&str, &str, &str)] = &[
          invent a time (milestone 51)",
     ),
     (
-        "sys/pal/nife/clockproto.rs",
-        "panic!(",
-        "the clock contract's own host-side test assertions, generated verbatim from \
-         the clock_contract crate and unreachable in a target build",
-    ),
-    (
         "sys/pal/nife/moho_abi.rs",
         "panic!(\"a window must",
         "`moho_abi::layout`'s `Band::window`, generated verbatim: a `const fn` the layout's \

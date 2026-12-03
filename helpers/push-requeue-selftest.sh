@@ -25,8 +25,9 @@ d="$STUB_DIR"
 echo "gh $*" >>"$d/log"
 get() { cat "$d/$1" 2>/dev/null; }
 pr() {
-	jq -n --arg q "$(get queued)" --arg a "$(get auto)" --arg dr "$(get draft)" --arg labels "$(get labels)" --arg body "$(get body)" '
-		{number: 42, id: "PR_42", state: "OPEN", isDraft: ($dr == "true"), headRefOid: "h1",
+	jq -n --arg q "$(get queued)" --arg a "$(get auto)" --arg dr "$(get draft)" --arg labels "$(get labels)" --arg body "$(get body)" --arg merged "$(get merged)" '
+		{number: 42, id: "PR_42", state: (if $merged == "true" then "MERGED" else "OPEN" end),
+		 mergeCommit: (if $merged == "true" then {oid: "abc1234def"} else null end), isDraft: ($dr == "true"), headRefOid: "h1",
 		 mergeQueueEntry: (if $q == "true" then {state: "QUEUED"} else null end),
 		 autoMergeRequest: (if $a == "true" then {enabledAt: "x"} else null end),
 		 labels: {nodes: ($labels | split(" ") | map(select(. != "") | {name: .}))},
@@ -63,7 +64,7 @@ case "$*" in
 		jq -n --argjson p "$(pr)" '{data:{repository:{pullRequest:$p,pullRequests:{nodes:[$p]}}}}'
 	fi
 	;;
-"pr merge"*) [ -n "$STUB_MERGE_NOOP" ] || echo true >"$d/queued" ;;
+"pr merge"*) if [ -n "$STUB_MERGE_IMMEDIATE" ]; then echo true >"$d/merged"; else [ -n "$STUB_MERGE_NOOP" ] || echo true >"$d/queued"; fi ;;
 "pr comment"*) [ -z "$STUB_COMMENT_FAIL" ] || exit 1 ;;
 *) echo "stub gh: unexpected: $*" >&2; exit 1 ;;
 esac
@@ -107,8 +108,11 @@ export ARM_QUEUE_CHECK
 # case says otherwise. helpers/preflight-arm-check-selftest.sh runs the real one against a fixture.
 printf '#!/bin/sh\necho "arm-check $*" >>"$STUB_DIR/log"\nexit 0\n' >"$tmp/lint-green"
 printf '#!/bin/sh\necho "arm-check $*" >>"$STUB_DIR/log"\necho "#$1 makes lint red: the prose ratchet"\nexit 1\n' >"$tmp/lint-red"
-printf '#!/bin/sh\necho "could not tell: the stack is red without it"\nexit 2\n' >"$tmp/lint-unknown"
-chmod +x "$tmp/lint-green" "$tmp/lint-red" "$tmp/lint-unknown"
+printf '#!/bin/sh\necho "could not tell: the lint could not be run"\nexit 2\n' >"$tmp/lint-unknown"
+printf '#!/bin/sh\nexit 127\n' >"$tmp/lint-missing"
+printf '#!/bin/sh\necho "preflight-queue --arm-check: the stack is red without #$1 too, in: a section"\nexit 3\n' >"$tmp/lint-redstack"
+printf '#!/bin/sh\necho "preflight-queue --arm-check: does not apply: this repository has no script/lint to run over the queue"\nexit 0\n' >"$tmp/lint-na"
+chmod +x "$tmp/lint-na" "$tmp/lint-green" "$tmp/lint-red" "$tmp/lint-unknown" "$tmp/lint-missing" "$tmp/lint-redstack"
 ARM_STACK_LINT="$tmp/lint-green"
 export ARM_STACK_LINT
 
@@ -132,15 +136,15 @@ state() { # queued auto labels draft
 	rm -f "$tmp/log" "$tmp/noPR"
 	printf '%s\n' "$1" >"$tmp/queued"; printf '%s\n' "$2" >"$tmp/auto"
 	printf '%s\n' "$3" >"$tmp/labels"; printf '%s\n' "$4" >"$tmp/draft"
-	rm -f "$tmp/lint" "$tmp/removals" "$tmp/runlog" "$tmp/body" "$tmp"/issue-*
+	rm -f "$tmp/merged" "$tmp/lint" "$tmp/removals" "$tmp/runlog" "$tmp/body" "$tmp"/issue-*
 }
 logged() { grep -qF -- "$1" "$tmp/log" 2>/dev/null; }
 check() { # name command-that-must-succeed
 	name="$1"; shift
 	"$@" || { echo "$me: $name" >&2; fail=1; }
 }
-STUB_MERGE_NOOP='' STUB_GRAPHQL_FAIL='' STUB_COMMENT_FAIL='' STUB_CHECKS_FAIL=''
-export STUB_MERGE_NOOP STUB_GRAPHQL_FAIL STUB_COMMENT_FAIL STUB_CHECKS_FAIL
+STUB_MERGE_IMMEDIATE='' STUB_MERGE_NOOP='' STUB_GRAPHQL_FAIL='' STUB_COMMENT_FAIL='' STUB_CHECKS_FAIL=''
+export STUB_MERGE_IMMEDIATE STUB_MERGE_NOOP STUB_GRAPHQL_FAIL STUB_COMMENT_FAIL STUB_CHECKS_FAIL
 unset STUB_REMOTE
 
 # 1. A queued pull request: dequeue, push, arm, in that order, and armed at the end.
@@ -224,6 +228,17 @@ state false false "" false
 run "origin https url" 0 "armed" -- env STUB_ORIGIN=https://github.com/nifeos/record.git ARM_QUEUE_CHECK="$tmp/check-log" "$root/helpers/arm.sh" 42
 check "origin https: check told the repository" logged "check --pr 42 --repo nifeos/record"
 state false false "" false
+run "origin ssh:// url" 0 "armed" -- env STUB_ORIGIN=ssh://git@github.com/nifeos/record.git ARM_QUEUE_CHECK="$tmp/check-log" "$root/helpers/arm.sh" 42
+check "origin ssh://: check told the repository" logged "check --pr 42 --repo nifeos/record"
+state false false "" false
+run "origin https with a user and a trailing slash" 0 "armed" -- env STUB_ORIGIN=https://tok@github.com/nifeos/record.git/ ARM_QUEUE_CHECK="$tmp/check-log" "$root/helpers/arm.sh" 42
+check "origin https user: check told the repository" logged "check --pr 42 --repo nifeos/record"
+state false false "" false
+run "origin on another host is refused" nonzero "could not tell which GitHub repository" -- env STUB_ORIGIN=git@gitlab.com:nifeos/record.git ARM_QUEUE_CHECK="$tmp/check-log" "$root/helpers/arm.sh" 42
+state false false "" false
+run "an exported GH_REPO does not override origin" 0 "armed" -- env GH_REPO=someone/else STUB_ORIGIN=git@github.com:nifeos/record.git ARM_QUEUE_CHECK="$tmp/check-log" "$root/helpers/arm.sh" 42
+check "exported GH_REPO: check told origin's repository" logged "check --pr 42 --repo nifeos/record"
+state false false "" false
 run "-R wins over origin" 0 "armed" -- env STUB_ORIGIN=git@github.com:nifeos/nife.git ARM_QUEUE_CHECK="$tmp/check-log" "$root/helpers/arm.sh" -R nifeos/record 42
 check "-R: check told the repository" logged "check --pr 42 --repo nifeos/record"
 state false false "" false
@@ -302,8 +317,13 @@ state false false "" false
 run "override needs a reason" nonzero "needs the reason" -- "$root/helpers/arm.sh" 42 --despite-conflict " "
 run "unknown argument" nonzero "usage" -- "$root/helpers/arm.sh" 42 --force
 state false false "" false
-run "check could not tell: armed, and says so" 0 "armed unchecked" -- env ARM_QUEUE_CHECK="$tmp/check-unknown" "$root/helpers/arm.sh" 42
-check "check could not tell: merge called" logged "pr merge 42 --auto --merge"
+run "check could not tell: refused, and says why" nonzero "NOT ARMED. the queue conflict check could not tell" -- env ARM_QUEUE_CHECK="$tmp/check-unknown" "$root/helpers/arm.sh" 42
+check "check could not tell: merge never called" sh -c "! grep -q 'pr merge' '$tmp/log'"
+run "check could not tell: --despite-conflict does not cover it" nonzero "does not cover this" -- env ARM_QUEUE_CHECK="$tmp/check-unknown" "$root/helpers/arm.sh" 42 --despite-conflict "x"
+check "check could not tell, despite: merge never called" sh -c "! grep -q 'pr merge' '$tmp/log'"
+printf '#!/bin/sh\nexit 127\n' >"$tmp/check-missing"; chmod +x "$tmp/check-missing"
+run "check missing (127): refused too" nonzero "NOT ARMED. the queue conflict check could not tell (exit 127)" -- env ARM_QUEUE_CHECK="$tmp/check-missing" "$root/helpers/arm.sh" 42
+check "check missing: merge never called" sh -c "! grep -q 'pr merge' '$tmp/log'"
 
 # 12. Two ways into the queue that per-pull-request CI cannot see (the proposal "lint fails in the
 # queue after passing on the pull request"). First the lint check on the head: a draft's run skips
@@ -414,8 +434,8 @@ run "failed-checks override needs a reason" nonzero "needs the reason" -- "$root
 run "failed-checks override needs an argument" nonzero "needs the reason" -- "$root/helpers/arm.sh" 42 --despite-failed-checks
 
 # 13. Lint over the queue it joins (the architect's ruling of 2026-11-11 on question A): a red the
-# pull request adds refuses, --despite-lint posts its reason and arms, and "could not tell" arms and
-# says so.
+# pull request adds refuses, --despite-lint posts its reason and arms, and "could not tell" refuses
+# and --despite-lint does not cover it.
 state false false "" false
 run "stack lint is asked about this pull request" 0 "armed" -- "$root/helpers/arm.sh" 42
 check "stack lint: called with the number" logged "arm-check 42"
@@ -429,7 +449,36 @@ state false false "" false
 run "lint override, comment fails" nonzero "could not post" -- env ARM_STACK_LINT="$tmp/lint-red" STUB_COMMENT_FAIL=1 "$root/helpers/arm.sh" 42 --despite-lint "why"
 check "lint override, comment fails: merge never called" sh -c "! grep -q 'pr merge' '$tmp/log'"
 state false false "" false
-run "stack lint could not tell: armed, and says so" 0 "armed with that unchecked" -- env ARM_STACK_LINT="$tmp/lint-unknown" "$root/helpers/arm.sh" 42
+printf '#!/bin/sh\necho "queue-conflicts: #42 CONFLICTS with the queue."\nexit 1\n' >"$tmp/check-conflict"; chmod +x "$tmp/check-conflict"
+run "stack lint could not tell: refused, and says why" nonzero "NOT ARMED. the lint over the queue could not tell (exit 2)" -- env ARM_STACK_LINT="$tmp/lint-unknown" "$root/helpers/arm.sh" 42
+check "stack lint could not tell: merge never called" sh -c "! grep -q 'pr merge' '$tmp/log'"
+state false false "" false
+run "stack lint could not tell: --despite-lint does not cover it" nonzero "does not cover this" -- env ARM_STACK_LINT="$tmp/lint-unknown" "$root/helpers/arm.sh" 42 --despite-lint "x"
+check "stack lint could not tell, despite: merge never called" sh -c "! grep -q 'pr merge' '$tmp/log'"
+state false false "" false
+run "stack lint missing (127): refused too" nonzero "NOT ARMED. the lint over the queue could not tell (exit 127)" -- env ARM_STACK_LINT="$tmp/lint-missing" "$root/helpers/arm.sh" 42
+check "stack lint missing: merge never called" sh -c "! grep -q 'pr merge' '$tmp/log'"
+state false false "" false
+# --despite-conflict covers the conflict refusal only: the queue lint still runs.
+run "armed over a conflict: a red lint still refuses" nonzero "makes lint red" -- env ARM_QUEUE_CHECK="$tmp/check-conflict" ARM_STACK_LINT="$tmp/lint-red" "$root/helpers/arm.sh" 42 --despite-conflict "the entry ahead is leaving"
+check "armed over a conflict: the lint ran" logged "arm-check 42"
+check "armed over a conflict, red lint: merge never called" sh -c "! grep -q 'pr merge' '$tmp/log'"
+state false false "" false
+run "armed over a conflict: a could-not-tell still refuses" nonzero "could not tell (exit 2)" -- env ARM_QUEUE_CHECK="$tmp/check-conflict" ARM_STACK_LINT="$tmp/lint-unknown" "$root/helpers/arm.sh" 42 --despite-conflict "x"
+state false false "" false
+printf '#!/bin/sh\necho "arm-check $*" >>"$STUB_DIR/log"\necho "preflight-queue --arm-check: could not tell: #42 at abc does not merge onto the stack (conflict)"\nexit 2\n' >"$tmp/lint-notmerge"; chmod +x "$tmp/lint-notmerge"
+run "armed over a conflict: does-not-merge is the overridden conflict" 0 "does not merge onto it" -- env ARM_QUEUE_CHECK="$tmp/check-conflict" ARM_STACK_LINT="$tmp/lint-notmerge" "$root/helpers/arm.sh" 42 --despite-conflict "the entry ahead is leaving"
+check "armed over a conflict: merge called" logged "pr merge 42"
+state false false "" false
+run "does-not-merge without an override still refuses" nonzero "could not tell (exit 2)" -- env ARM_STACK_LINT="$tmp/lint-notmerge" "$root/helpers/arm.sh" 42
+# GitHub merged it at once (no queue, checks already green): that is not "NOT ARMED".
+state false false "" false
+run "merged at once: reports the merge" 0 "merged at abc1234def" -- env STUB_MERGE_IMMEDIATE=1 "$root/helpers/arm.sh" 42
+state false false "" false
+run "stack lint does not apply: armed, and says so" 0 "does not apply" -- env ARM_STACK_LINT="$tmp/lint-na" "$root/helpers/arm.sh" 42
+state false false "" false
+run "stack red without this pull request (exit 3): armed, and says so" 0 "red without #42 too" -- env ARM_STACK_LINT="$tmp/lint-redstack" "$root/helpers/arm.sh" 42
+check "stack red without it: merge called" logged "pr merge 42"
 state true false "" false
 run "requeue onto a red stack is not re-armed" nonzero "NOT re-armed" -- env ARM_STACK_LINT="$tmp/lint-red" "$root/script/push" --requeue
 state false false "" false

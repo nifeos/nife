@@ -5,7 +5,7 @@
 //!
 //! Name: provisional, after the module every other crate's harnesses live in.
 
-use domain_name_system::Name;
+use domain_name_stub_resolver::Name;
 
 use super::*;
 
@@ -29,12 +29,12 @@ fn text_without_validation(_bytes: &[u8]) -> Result<&str, core::str::Utf8Error> 
 /// The stand-in for `Name::from_dotted` in the bookkeeping proof: either a zone or a refusal, free.
 /// The real parse is proved in the name crate (`the_dotted_parse_accepts_exactly_names`).
 #[allow(dead_code)] // as above
-fn zone_without_parsing(_text: &str) -> Result<Name, domain_name_system::Error> {
+fn zone_without_parsing(_text: &str) -> Result<Name, domain_name_stub_resolver::Error> {
     if kani::any() {
         Ok(Name::root())
     } else {
         // Any refusal will do; the name crate lets no other crate build one, so take the header's.
-        Err(domain_name_system::Header::parse(&[]).unwrap_err())
+        Err(domain_name_stub_resolver::Header::parse(&[]).unwrap_err())
     }
 }
 
@@ -59,7 +59,7 @@ fn zone_without_parsing(_text: &str) -> Result<Name, domain_name_system::Error> 
 // eight bytes a piece copies. Kani's unwinding checks fail the proof if any loop needs more.
 #[kani::unwind(10)]
 #[kani::stub(core::str::from_utf8, text_without_validation)]
-#[kani::stub(domain_name_system::Name::from_dotted, zone_without_parsing)]
+#[kani::stub(domain_name_stub_resolver::Name::from_dotted, zone_without_parsing)]
 fn the_grant_table_grants_only_what_it_said() {
     let mut grants = Grants::new();
     let mut badges = [0u32; STEPS];
@@ -99,7 +99,7 @@ fn the_grant_table_grants_only_what_it_said() {
 /// **One control message, whose zone text is free, is a grant or a refusal, and `check` answers `Ok`
 /// only for a badge that was granted.** The zone fits the one message (up to eight bytes), and its
 /// parse is stubbed as in the proof above, free to accept or refuse: the real parse of free text did
-/// not fit the memory fence inside the table, so `domain_name_system` proves it on its own
+/// not fit the memory fence inside the table, so `domain_name_stub_resolver` proves it on its own
 /// (`the_dotted_parse_accepts_exactly_names`, any text of up to five bytes, accepted exactly when it
 /// is a name and spelled as written). After the message:
 ///
@@ -110,7 +110,7 @@ fn the_grant_table_grants_only_what_it_said() {
 #[kani::proof]
 #[kani::unwind(10)]
 #[kani::stub(core::str::from_utf8, text_without_validation)]
-#[kani::stub(domain_name_system::Name::from_dotted, zone_without_parsing)]
+#[kani::stub(domain_name_stub_resolver::Name::from_dotted, zone_without_parsing)]
 fn the_one_message_zone_parses_or_is_refused() {
     let first_word: u64 = kani::any();
     let second_word: u64 = kani::any();

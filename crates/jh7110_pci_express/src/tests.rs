@@ -1,42 +1,22 @@
 //! Name: provisional, minted 2026-11-19 (UTC) by lane milestone/163-jh7110-pcie-root-complex.
-use pci_configuration_space::{
-    BusDeviceFunction, CLASS_NON_VOLATILE_MEMORY_EXPRESS, Function, HEADER_TYPE_BRIDGE, walk,
+use pci_configuration_space::{BusDeviceFunction, Function, HEADER_TYPE_BRIDGE, walk};
+
+use crate::simulation::{Event, NON_VOLATILE_MEMORY_EXPRESS_CLASS, Simulated};
+use crate::{
+    Block, Failure, LINK_POLL_INTERVAL_MILLISECONDS, LINK_POLLS, PortNumber, Window, bridge,
+    bring_up, glue, root_port,
 };
 
-use crate::simulation::{Event, Simulated};
-use crate::{Block, Failure, LINK_POLLS, PortNumber, Window, bridge, bring_up, glue, root_port};
-
-fn walk_all(simulated: &Simulated) -> Vec<Function> {
-    let mut found = Vec::new();
-    walk(
-        2,
-        &mut |bus_device_function: BusDeviceFunction, offset| {
-            simulated.configuration_read(bus_device_function.ecam_offset() + offset)
-        },
-        &mut |function| found.push(function),
-    );
-    found
+fn walk_all(simulated: &mut Simulated) -> Vec<Function> {
+    walk(simulated, 0, 2).collect()
 }
 
 fn configure(simulated: &mut Simulated, memory: Window) -> root_port::Configured {
-    let shared = std::cell::RefCell::new(simulated);
-    root_port::configure(
-        &mut |bus_device_function: BusDeviceFunction, offset| {
-            shared
-                .borrow()
-                .configuration_read(bus_device_function.ecam_offset() + offset)
-        },
-        &mut |bus_device_function: BusDeviceFunction, offset, value| {
-            shared
-                .borrow_mut()
-                .configuration_write(bus_device_function.ecam_offset() + offset, value);
-        },
-        memory,
-    )
+    root_port::configure(simulated, memory)
 }
 
 #[test]
-fn configuration_window_encodes_as_linux_programs_it() {
+fn configuration_window_encodes_as_the_drivers_program_it() {
     // 16 MiB at 0x9_4000_0000: log2 is 24, so the size field is 23 and the low word is
     // 0x4000_0000 | 23 << 1 | 1.
     let entry = bridge::outbound_window(0, 0x9_4000_0000, 0, 0x100_0000).unwrap();
@@ -83,7 +63,7 @@ fn bring_up_trains_the_link_and_programs_three_windows() {
 }
 
 #[test]
-fn bring_up_follows_linux_order() {
+fn bring_up_sets_the_glue_and_clocks_before_the_pins_and_windows() {
     let mut simulated = Simulated::new(PortNumber::One);
     let port = PortNumber::One.mainline();
     bring_up(&mut simulated, &port).unwrap();
@@ -118,6 +98,31 @@ fn bring_up_follows_linux_order() {
     assert!(clocks < first_pin_word);
     assert!(first_pin_word < root_port_enable);
     assert!(root_port_enable < configuration_entry);
+    let last_outbound_word = simulated
+        .events
+        .iter()
+        .rposition(|event| {
+            // The outbound table: eight entries of 0x20 bytes from 0x800.
+            matches!(event, Event::Write(Block::Bridge, offset, _)
+                if (bridge::OUTBOUND_SOURCE_LOW..bridge::OUTBOUND_SOURCE_LOW + 8 * 0x20)
+                    .contains(offset))
+        })
+        .expect("an outbound entry was written");
+    let inbound_size = position(&|event| {
+        matches!(
+            event,
+            Event::Write(Block::Bridge, bridge::INBOUND_SOURCE_LOW, _)
+        )
+    });
+    let inbound_high_word = position(&|event| {
+        matches!(
+            event,
+            Event::Write(Block::Bridge, bridge::INBOUND_SOURCE_HIGH, _)
+        )
+    });
+    assert!(configuration_entry < last_outbound_word);
+    assert!(last_outbound_word < inbound_size);
+    assert!(inbound_size < inbound_high_word);
     // Three functions disabled through the bridge's miscellaneous word.
     let disables = simulated
         .events
@@ -187,9 +192,9 @@ fn an_empty_slot_reports_link_down_after_every_poll_and_still_programs_windows()
     assert_eq!(brought_up.link_polls, LINK_POLLS);
     assert_eq!(brought_up.windows, 3);
     // The root port still answers, and nothing is behind it.
-    let found = walk_all(&simulated);
+    let found = walk_all(&mut simulated);
     assert_eq!(found.len(), 1);
-    assert_eq!(found[0].header_type, HEADER_TYPE_BRIDGE);
+    assert_eq!(found[0].header_type(), HEADER_TYPE_BRIDGE);
 }
 
 #[test]
@@ -218,8 +223,8 @@ fn a_window_that_is_not_a_power_of_two_is_refused_by_index() {
 
 #[test]
 fn nothing_answers_before_bring_up() {
-    let simulated = Simulated::new(PortNumber::One);
-    assert!(walk_all(&simulated).is_empty());
+    let mut simulated = Simulated::new(PortNumber::One);
+    assert!(walk_all(&mut simulated).is_empty());
 }
 
 #[test]
@@ -228,9 +233,9 @@ fn the_non_volatile_memory_express_controller_is_hidden_until_the_root_port_forw
     let port = PortNumber::One.mainline();
     bring_up(&mut simulated, &port).unwrap();
 
-    let before = walk_all(&simulated);
+    let before = walk_all(&mut simulated);
     assert_eq!(before.len(), 1, "only the root port, with zero bus numbers");
-    assert_eq!(before[0].vendor, 0x1556);
+    assert_eq!(before[0].vendor_id(), 0x1556);
 
     let configured = configure(&mut simulated, port.memory_32_bit);
     assert_eq!(
@@ -241,23 +246,19 @@ fn the_non_volatile_memory_express_controller_is_hidden_until_the_root_port_forw
         }
     );
 
-    let after = walk_all(&simulated);
+    let after = walk_all(&mut simulated);
     assert_eq!(after.len(), 2);
-    assert_eq!(after[0].bus_device_function, root_port::LOCATION);
-    let bridge = after[0].bridge.unwrap();
+    assert_eq!(after[0].bus_device_function(), root_port::LOCATION);
+    let bridge = after[0].bridge().unwrap();
     assert_eq!(
-        (bridge.primary, bridge.secondary, bridge.subordinate),
+        (bridge.primary(), bridge.secondary(), bridge.subordinate()),
         (0, 1, 1)
     );
     assert_eq!(
-        after[1].bus_device_function,
-        BusDeviceFunction {
-            bus: 1,
-            device: 0,
-            function: 0
-        }
+        after[1].bus_device_function(),
+        BusDeviceFunction::new(1, 0, 0).unwrap()
     );
-    assert_eq!(after[1].class, CLASS_NON_VOLATILE_MEMORY_EXPRESS);
+    assert_eq!(after[1].class(), NON_VOLATILE_MEMORY_EXPRESS_CLASS);
 }
 
 #[test]
@@ -266,13 +267,7 @@ fn the_non_volatile_memory_express_bar_sizes_through_the_configured_port() {
     let port = PortNumber::One.mainline();
     bring_up(&mut simulated, &port).unwrap();
     configure(&mut simulated, port.memory_32_bit);
-    let bar0 = BusDeviceFunction {
-        bus: 1,
-        device: 0,
-        function: 0,
-    }
-    .ecam_offset()
-        + 0x10;
+    let bar0 = BusDeviceFunction::new(1, 0, 0).unwrap().ecam_offset() + 0x10;
     simulated.configuration_write(bar0, 0xffff_ffff);
     let sized = simulated.configuration_read(bar0);
     assert_eq!(!(sized & !0xf) + 1, crate::simulation::ENDPOINT_BAR_BYTES);
@@ -347,9 +342,9 @@ fn ports_map_from_their_domain() {
 }
 
 #[test]
-fn register_fields_hold_the_values_linux_names() {
-    // Linux's spellings, from `pcie-plda.h` and `pcie-starfive.c` at the cited commit, as numbers.
-    // The simulation reads these same constants, so only a literal here pins them.
+fn register_fields_hold_the_values_their_sources_name() {
+    // OpenBSD's, NetBSD's and FreeBSD's spellings at the cited revisions, and the manual's fields,
+    // as numbers. The simulation reads these same constants, so only a literal here pins them.
     use crate::physical_layer;
     assert_eq!(bridge::ROOT_PORT_ENABLE, 0x1);
     assert_eq!(bridge::CLASS_PCI_TO_PCI_BRIDGE, 0x0604_0000);
@@ -368,6 +363,59 @@ fn register_fields_hold_the_values_linux_names() {
     assert_eq!(physical_layer::MODE_MASK, 0x0030_0000);
     assert_eq!(physical_layer::USB3_BUS_WIDTH, 0x8);
     assert_eq!(physical_layer::USB_POWER_DOWN_RESET_SPLIT, 0x0002_0000);
+    assert_eq!(bridge::INBOUND_SOURCE_LOW, 0x600);
+    assert_eq!(bridge::INBOUND_SOURCE_HIGH, 0x604);
+    assert_eq!(bridge::INBOUND_SIZE_ORDER, 0x25 << 1);
+}
+
+/// OpenBSD's and NetBSD's drivers read the link status 100 times, 1 millisecond apart: about 100
+/// milliseconds in all. A budget of 10 reads 90 milliseconds apart waited 900.
+#[test]
+fn the_link_poll_budget_is_a_hundred_reads_a_millisecond_apart() {
+    assert_eq!(LINK_POLLS, 100);
+    assert_eq!(LINK_POLL_INTERVAL_MILLISECONDS, 1);
+}
+
+/// NetBSD's `jh7110_pcie_atr_init` and FreeBSD's `jh7110_pcie_set_atr` open inbound entry 0 over
+/// 2^38 bytes from bus address 0, setting the size in what the word already holds.
+#[test]
+fn bring_up_opens_the_inbound_window_over_all_of_memory() {
+    let mut simulated = Simulated::new(PortNumber::One);
+    simulated
+        .words
+        .insert((Block::Bridge, bridge::INBOUND_SOURCE_LOW), 0x1);
+    simulated
+        .words
+        .insert((Block::Bridge, bridge::INBOUND_SOURCE_HIGH), 0xdead);
+    bring_up(&mut simulated, &PortNumber::One.mainline()).unwrap();
+    assert_eq!(
+        simulated.words[&(Block::Bridge, bridge::INBOUND_SOURCE_LOW)],
+        0x1 | (0x25 << 1)
+    );
+    assert_eq!(
+        simulated.words[&(Block::Bridge, bridge::INBOUND_SOURCE_HIGH)],
+        0
+    );
+    assert_eq!(
+        bridge::translated_size_bytes(0x25 << 1 | bridge::TRANSLATION_ENABLE),
+        Some(1 << 38)
+    );
+}
+
+/// The size field is set, never toggled: a board whose earlier firmware already opened the window
+/// keeps it open through a second bring-up.
+#[test]
+fn bring_up_keeps_an_inbound_window_earlier_firmware_opened() {
+    let open = (0x25 << 1) | bridge::TRANSLATION_ENABLE;
+    let mut simulated = Simulated::new(PortNumber::One);
+    simulated
+        .words
+        .insert((Block::Bridge, bridge::INBOUND_SOURCE_LOW), open);
+    bring_up(&mut simulated, &PortNumber::One.mainline()).unwrap();
+    assert_eq!(
+        simulated.words[&(Block::Bridge, bridge::INBOUND_SOURCE_LOW)],
+        open
+    );
 }
 
 #[test]
@@ -419,25 +467,38 @@ fn a_window_may_end_exactly_at_four_gibibytes() {
 
 #[test]
 fn configure_keeps_the_command_bits_and_writes_no_status_bit() {
-    use pci_configuration_space::{BUS_NUMBERS_REGISTER, COMMAND_REGISTER};
-    let mut writes = Vec::new();
-    let mut read = |_: BusDeviceFunction, offset: u64| match offset {
-        0 => 0x0000_1556,
-        // Header type 1 in bits 23:16 of the word at 0x0c.
-        0x0c => 0x0001_0000,
-        // A status bit set in the high half, which a write of one would clear.
-        o if o == COMMAND_REGISTER => 0x0010_0004,
-        o if o == BUS_NUMBERS_REGISTER => 0,
-        _ => 0,
-    };
+    use pci_configuration_space::{BUS_NUMBERS_REGISTER, COMMAND_REGISTER, ConfigurationAccess};
+
+    /// A root port whose command word carries a status bit, recording every write.
+    struct StatusBitSet(Vec<(u32, u32)>);
+
+    impl ConfigurationAccess for StatusBitSet {
+        fn read(&mut self, _: BusDeviceFunction, offset: u32) -> u32 {
+            match offset {
+                0 => 0x0000_1556,
+                // Header type 1 in bits 23:16 of the word at 0x0c.
+                0x0c => 0x0001_0000,
+                // A status bit set in the high half, which a write of one would clear.
+                o if o == COMMAND_REGISTER => 0x0010_0004,
+                o if o == BUS_NUMBERS_REGISTER => 0,
+                _ => 0,
+            }
+        }
+
+        fn write(&mut self, _: BusDeviceFunction, offset: u32, value: u32) {
+            self.0.push((offset, value));
+        }
+    }
+
+    let mut access = StatusBitSet(Vec::new());
     let configured = root_port::configure(
-        &mut read,
-        &mut |_, offset, value| writes.push((offset, value)),
+        &mut access,
         Window {
             physical_address: 0x3800_0000,
             size_bytes: 0x800_0000,
         },
     );
+    let writes = access.0;
     assert!(matches!(
         configured,
         root_port::Configured::Forwarding { .. }

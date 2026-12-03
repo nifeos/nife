@@ -32,7 +32,8 @@ use entropy_contract as proto;
 use jh7110_entropy::{
     CONTROL_COMMAND_GENERATE, CONTROL_COMMAND_RESEED, GenerationOutcome,
     INTERRUPT_STATUS_DOCUMENTED_BITS_MASK, INTERRUPT_STATUS_RANDOM_NUMBER_READY,
-    INTERRUPT_STATUS_SEED_DONE, MODE_256_BIT_OUTPUT, Pool, generation_outcome,
+    INTERRUPT_STATUS_SEED_DONE, InterruptStatus, MODE_256_BIT_OUTPUT, Pool, Status,
+    generation_outcome,
 };
 use tock_registers::{Mmio64, Read, Write};
 use user_mode_runtime::{receive_request, reply, send};
@@ -198,7 +199,9 @@ fn generate() -> Option<[u8; 32]> {
         ack(INTERRUPT_STATUS_RANDOM_NUMBER_READY);
         regs().CTRL().set(CONTROL_COMMAND_GENERATE);
         for _ in 0..POLL_TRIES {
-            match generation_outcome(regs().STAT().get(), regs().ISTAT().get(), rand_words()) {
+            let status = Status::from_bits(regs().STAT().get());
+            let interrupt_status = InterruptStatus::from_bits(regs().ISTAT().get());
+            match generation_outcome(status, interrupt_status, rand_words()) {
                 GenerationOutcome::Ready(bytes) => {
                     ack(INTERRUPT_STATUS_RANDOM_NUMBER_READY);
                     return Some(bytes);
@@ -215,6 +218,9 @@ fn generate() -> Option<[u8; 32]> {
                 // to serve. `initialize` set `MODE.R256` and nothing here clears it, so a reseed
                 // would not change the width: the device is reported as answering nothing.
                 GenerationOutcome::WrongOutputWidth => return None,
+                // The enum is `#[non_exhaustive]`. A refusal this driver does not know is no
+                // answer, never a reason to serve the words.
+                _ => return None,
             }
         }
     }
@@ -237,7 +243,7 @@ fn start(_arg0: u64, _arg1: u64, _arg2: u64) -> ! {
     let report = proto::readiness(first.into_iter().flatten());
     let mut pool = Pool::new();
     if let Some(bytes) = first {
-        pool.refill(&mut || Some(bytes));
+        let Ok(()) = pool.refill(&mut || Ok::<_, core::convert::Infallible>(bytes));
     }
     // Word 2 is always `(STAT << 32) | ISTAT`, read now, whatever word 0 says, so the number a
     // bench session reads first means one thing. All zeros says the window read as nothing (a gated
@@ -281,17 +287,23 @@ fn serve(mut pool: Pool, refuse: bool) -> ! {
             // `entropy.rs`'s identical comment.
             continue;
         };
-        let (count, word) = match proto::operation(w0) {
+        let (count, word) = match proto::Request::decode(w0) {
             // `refuse` is a device this driver condemned at bring-up (see `_start`). It is
             // answered exactly the way a dry device is, because `NO_ENTROPY` already means the one
             // thing a client has to know: it is not getting randomness here.
-            // The crate's `take_into` fills the slice it is given and answers how much of it it
-            // filled, so the reply is built from those bytes through the contract's `reply`,
-            // which makes the zero tail past the count the contract's guarantee.
-            proto::GET if !refuse && proto::request_is_well_formed(w0) => {
-                let mut bytes = [0u8; proto::MAXIMUM_BYTES as usize];
-                let wanted = proto::requested_bytes(w0).min(proto::MAXIMUM_BYTES) as usize;
-                let served = pool.take_into(&mut bytes[..wanted], &mut generate);
+            // The crate's `take_into` fills the slice it is given, or says how much of it it
+            // filled before the device stopped answering, so the reply is built from those bytes
+            // through the contract's `reply`, which makes the zero tail past the count the
+            // contract's guarantee. `decode` refuses an unknown operation, a reserved bit and a
+            // count of zero or past `MAXIMUM_BYTES`, so `byte_count` fits `bytes`.
+            Ok(asked) if !refuse => {
+                let mut bytes = [0u8; proto::MAXIMUM_BYTES];
+                let wanted = asked.byte_count;
+                let served =
+                    match pool.take_into(&mut bytes[..wanted], &mut || generate().ok_or(())) {
+                        Ok(()) => wanted,
+                        Err(error) => error.bytes_served,
+                    };
                 proto::reply(&bytes[..served])
             }
             _ => (proto::NO_ENTROPY, 0),
@@ -301,7 +313,7 @@ fn serve(mut pool: Pool, refuse: bool) -> ! {
 }
 
 /// **The two 8s are the same 8.** `jh7110_entropy::Pool::take` clamps to the width of the word it
-/// answers with; `entropy_contract::requested_bytes` clamps to the width of the word the wire carries. This file
+/// answers with; `entropy_contract::Request::decode` refuses a count past the width of the word the wire carries. This file
 /// is the only one that depends on both, so it is where the agreement can be checked, and a
 /// compile-time assert is the rung this project reaches for when a fact can be made unrepresentable
 /// rather than remembered.

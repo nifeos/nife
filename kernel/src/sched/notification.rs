@@ -99,7 +99,7 @@ pub(super) const fn bound_delivery(word: u64) -> [u64; 5] {
 /// receiver queue". This is the boolean the crate's `signal` takes on trust; the argument is in
 /// nifeos/record:notes/notification-objects.md ("Who counts as a bound receiver").
 ///
-/// Context: caller holds `IPC_TABLES`.
+/// The caller holds `IPC_TABLES`.
 pub(super) fn bound_receiver(
     sched: &IpcTables,
     page: &NotificationPage,
@@ -120,7 +120,7 @@ pub(super) fn bound_receiver(
 /// queue (a drain and repush), fill its mailbox with [`bound_delivery`], and record the delivery.
 /// The caller wakes it.
 ///
-/// Context: caller holds `IPC_TABLES`, and got `(tid, ep)` from [`bound_receiver`] in the same
+/// The caller holds `IPC_TABLES`, and got `(tid, ep)` from [`bound_receiver`] in the same
 /// hold.
 pub(super) fn deliver_bound(sched: &mut IpcTables, tid: ThreadId, ep: RendezvousId, word: u64) {
     let ptr = thread_control_block_ptr(sched, tid);
@@ -172,8 +172,8 @@ pub(super) fn wake_placed(
 /// into notification `id`, waking a waiter or the bound receiver by `placement`. `Err(Gone)` if the
 /// name no longer resolves; otherwise the remote core to poke, if any.
 ///
-/// Context: caller holds `IPC_TABLES`; legal in interrupt context (nifeos/record:notes/notification-objects.md,
-/// "One signal path").
+/// The caller holds `IPC_TABLES`; legal in interrupt context
+/// (nifeos/record:notes/notification-objects.md, "One signal path").
 pub(super) fn signal_locked(
     sched: &mut IpcTables,
     id: NotificationId,
@@ -329,7 +329,7 @@ pub fn notification_bind(id: NotificationId, tid: ThreadId) -> Result<(), moho_a
 /// `#[cold]` and out of line, so only a bound thread pays for it and its bytes stay out of
 /// `script/fastpath-footprint`'s closure.
 ///
-/// Context: caller holds `IPC_TABLES`.
+/// The caller holds `IPC_TABLES`.
 #[cold]
 #[inline(never)]
 pub(super) fn take_bound_signal(sched: &mut IpcTables, tid: ThreadId) -> Option<u64> {
@@ -344,7 +344,7 @@ pub(super) fn take_bound_signal(sched: &mut IpcTables, tid: ThreadId) -> Option<
 /// drop the name, rescanning as the rendezvous sweep does (nifeos/record:notes/region-reaping.md). A thread bound
 /// to one keeps a stale name, which every reader treats as unbound.
 ///
-/// Context: caller holds `IPC_TABLES`.
+/// The caller holds `IPC_TABLES`.
 pub(super) fn reap_region_notifications(sched: &mut IpcTables, base: u64, end: u64) {
     loop {
         let doomed = sched

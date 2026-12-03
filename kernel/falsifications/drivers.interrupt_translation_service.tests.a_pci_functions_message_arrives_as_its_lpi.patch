@@ -1,0 +1,22 @@
+Falsifies `kernel::drivers::interrupt_translation_service::tests::a_pci_functions_message_arrives_as_its_lpi`.
+
+Architecture: aarch64
+Environment: NIFE_GIC=3
+
+The defect: the SMMU's domains stop mapping the ITS's doorbell page.
+`arch::aarch64::iommu::for_each_reserved_region` reports nothing again, as it did before the ITS
+existed. The ITS is up and the device's event is mapped to its LPI, but the disk's message write
+passes through the SMMU like any other DMA, finds no mapping for `GITS_TRANSLATER`, and is faulted
+instead of reaching the ITS. Every table the driver built is correct; the message never arrives.
+
+Expected to fail: the test's `assert!(landed, "the disk's message (doorbell ..., event ...) never
+raised LPI ...")`.
+
+diff --git a/kernel/src/arch/aarch64/iommu.rs b/kernel/src/arch/aarch64/iommu.rs
+--- a/kernel/src/arch/aarch64/iommu.rs
++++ b/kernel/src/arch/aarch64/iommu.rs
+@@ -362,3 +362,3 @@
+ ) {
+-    if let Some(doorbell) = crate::drivers::interrupt_translation_service::doorbell_page() {
++    if let Some(doorbell) = crate::drivers::interrupt_translation_service::doorbell_page().filter(|_| false) {
+         each(page_tables::domain::DirectMemoryAccessRegion {

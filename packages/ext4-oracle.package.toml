@@ -4,7 +4,8 @@
 # (ext4 through rsext4 under the crash injector), `ext4_oracle_crash`, which damage the writes of a workload with RedoxFS's model
 # (`write_log_damage`, an interface of the redoxfs package) and judge each image the same way, and
 # `ext4_oracle_linux`, which runs the same lying-device sweep against Linux's own ext4 and btrfs in a
-# QEMU guest and times the two on one virtual disk. No
+# QEMU guest, times the two on one virtual disk, and reads the read oracle's corpus with Linux to
+# check the `debugfs` manifests. No
 # Debian analogue; the
 # closest is a test suite's differential harness, which is never installed.
 #

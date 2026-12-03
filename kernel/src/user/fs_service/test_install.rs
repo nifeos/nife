@@ -8,6 +8,9 @@ use super::*;
 /// generation this writes replaces the whole table, which no test here needs more of.
 pub fn install_for_test(program: &str, name: &str, version: &str, bytes: &[u8]) {
     use file_system_contract::{PAGE_BYTES, directory, file_system};
+    let first_word = |operation, handle, count| {
+        file_system::request(operation, handle, count).expect("a request the contract packs")
+    };
     let (fs_ep, fs_page_frame) = root_directory(
         blk_server_image(),
         crate::user::program("redoxfs_server").expect("no redoxfs_server in the initial ramdisk"),
@@ -18,49 +21,61 @@ pub fn install_for_test(program: &str, name: &str, version: &str, bytes: &[u8]) 
         core::slice::from_raw_parts_mut(mmu::phys_to_virt(fs_page_frame) as *mut u8, PAGE_BYTES)
     };
     let call = |w: [u64; 2]| crate::sched::ipc_call(fs_ep, w)[0] as i64;
-    let named = |page: &mut [u8], verb: u64, at: u64, name: &str, w1: u64| {
+    let named = |page: &mut [u8], verb: file_system::Operation, at: u64, name: &str, w1: u64| {
         page[..name.len()].copy_from_slice(name.as_bytes());
-        call([file_system::request(verb, at, name.len() as u64), w1])
+        call([first_word(verb, at, name.len() as u64), w1])
     };
     // A directory under `at`, made if it is not there.
     let dir = |page: &mut [u8], at: u64, name: &str| {
-        let made = named(page, file_system::MKDIR, at, name, directory::rights::ALL);
+        let made = named(
+            page,
+            file_system::Operation::MKDIR,
+            at,
+            name,
+            directory::rights::ALL,
+        );
         if made >= 0 {
             return made as u64;
         }
-        let h = named(page, file_system::OPENDIR, at, name, directory::rights::ALL);
+        let h = named(
+            page,
+            file_system::Operation::OPENDIR,
+            at,
+            name,
+            directory::rights::ALL,
+        );
         assert!(h >= 0, "could not make or open {name} ({h})");
         h as u64
     };
     // `contents` as the whole of `file` under `at`, a page at a time.
     let put = |page: &mut [u8], at: u64, file: &str, contents: &[u8]| {
-        let mut h = named(page, file_system::OPEN, at, file, 0);
+        let mut h = named(page, file_system::Operation::OPEN, at, file, 0);
         if h < 0 {
-            h = named(page, file_system::CREATE, at, file, 0);
+            h = named(page, file_system::Operation::CREATE, at, file, 0);
         }
         assert!(h >= 0, "could not open or create {file} ({h})");
         let h = h as u64;
         assert_eq!(
-            call([file_system::request(file_system::TRUNCATE, h, 0), 0]),
+            call([first_word(file_system::Operation::TRUNCATE, h, 0), 0]),
             0,
             "could not truncate {file}"
         );
         for (k, chunk) in contents.chunks(PAGE_BYTES).enumerate() {
             page[..chunk.len()].copy_from_slice(chunk);
             let wrote = call([
-                file_system::request(file_system::WRITE, h, chunk.len() as u64),
+                first_word(file_system::Operation::WRITE, h, chunk.len() as u64),
                 (k * PAGE_BYTES) as u64,
             ]);
             assert_eq!(wrote, chunk.len() as i64, "short write of {file}");
         }
-        call([file_system::request(file_system::CLOSE, h, 0), 0]);
+        call([first_word(file_system::Operation::CLOSE, h, 0), 0]);
     };
     let packages = dir(page, file_system::ROOT, installed_programs::PACKAGES);
     let n = dir(page, packages, name);
     let v = dir(page, n, version);
     put(page, v, program, bytes);
     for h in [v, n, packages] {
-        call([file_system::request(file_system::CLOSE, h, 0), 0]);
+        call([first_word(file_system::Operation::CLOSE, h, 0), 0]);
     }
 
     // The row and its pointer: the bytes' path is its package and version columns, and its
@@ -92,5 +107,5 @@ pub fn install_for_test(program: &str, name: &str, version: &str, bytes: &[u8]) 
         installed_programs::CURRENT,
         &current[..current_len],
     );
-    call([file_system::request(file_system::CLOSE, activation, 0), 0]);
+    call([first_word(file_system::Operation::CLOSE, activation, 0), 0]);
 }

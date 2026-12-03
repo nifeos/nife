@@ -60,13 +60,13 @@ const CLOCK_VA: u64 = moho_abi::layout::PAIR_PAGES.page(0x00c0_0000).start();
 
 /// The wall clock, read from the clock page: its reading is the page's offset plus the monotonic
 /// counter, and `None` until the page says the clock is set.
-struct ClockPageClock(clock_contract::ClockPage);
+struct ClockPageClock(moho_abi::clock::ClockPage);
 
 impl redoxfs_server::WallClock for ClockPageClock {
     fn wall_nanoseconds(&mut self) -> Option<u64> {
         let reading = self.0.read();
-        clock_contract::state::is_known(reading.state).then(|| {
-            clock_contract::wall_nanoseconds(
+        reading.state.is_known().then(|| {
+            moho_abi::clock::wall_nanoseconds(
                 reading.offset_nanoseconds,
                 user_mode_runtime::monotonic_nanoseconds(),
             )
@@ -85,8 +85,8 @@ const BLK_PAGE: u64 = moho_abi::layout::SERVICE_WINDOWS.page(0x5000_0000).start(
 const FILE_PAGE: u64 = BLK_PAGE + block::MAXIMUM_TRANSFER_BYTES as u64;
 
 /// One filesystem block, in bytes: the unit [`BLK_PAGE`] is carved into. The transfer unit for
-/// [`file_system::READDIR`] and every other verb whose reply the server itself sizes; a [`file_system::READ`] or
-/// [`file_system::WRITE`] moves up to `file_system::MAXIMUM_TRANSFER_BYTES` of these through [`FILE_PAGE`] instead.
+/// [`file_system::Operation::READDIR`] and every other verb whose reply the server itself sizes; a [`file_system::Operation::READ`] or
+/// [`file_system::Operation::WRITE`] moves up to `file_system::MAXIMUM_TRANSFER_BYTES` of these through [`FILE_PAGE`] instead.
 const BLOCK: usize = block::BLOCK_BYTES;
 
 /// The heap cap. RedoxFS keeps a compress buffer sized by `RECORD_SIZE` (128 KiB, still the ceiling after milestone
@@ -168,16 +168,18 @@ impl IpcDisk {
     /// opcode and count pack into the first word ([`file_system_contract::block::request`]), the starting block index
     /// is the second. Returns the reply's first word as a signed result (negative is an error, per
     /// the wire convention). The bulk rides in [`BLK_PAGE`], `count * BLOCK` bytes of it.
-    fn blk_n(operation_code: u64, block: u64, count: usize) -> i64 {
+    fn blk_n(operation: block::Operation, block: u64, count: usize) -> i64 {
+        // Every caller asks for 1 to `block::TRANSFER_BLOCKS` blocks, the range a request carries.
+        let first_word = block::request(operation, count).expect("a count of 1 to TRANSFER_BLOCKS");
         // SAFETY: `call` traps to the kernel, which validates the endpoint in slot BLK.
-        let (r0, _) = call(BLK, block::request(operation_code, count), block);
+        let (r0, _) = call(BLK, first_word, block);
         r0 as i64
     }
 
     /// [`Self::blk_n`] for exactly one block: every call this file made before milestone 138 step
-    /// 4, and still the right shape for [`block::GET_SIZE_BYTES`] and [`block::FLUSH`], which ignore the count.
-    fn blk(operation_code: u64, block: u64) -> i64 {
-        Self::blk_n(operation_code, block, 1)
+    /// 4, and still the right shape for [`block::Operation::GET_SIZE_BYTES`] and [`block::Operation::FLUSH`], which ignore the count.
+    fn blk(operation: block::Operation, block: u64) -> i64 {
+        Self::blk_n(operation, block, 1)
     }
 
     /// Copy `n` bytes out of the shared block region (a completed read landed there, at its start).
@@ -208,11 +210,11 @@ impl IpcDisk {
                 // A real torn write: the first `tear` new bytes over the old block, which is what a
                 // drive leaves when the rail collapses mid-block.
                 if tear > 0 {
-                    if Self::blk(block::READ, b) < 0 {
+                    if Self::blk(block::Operation::READ, b) < 0 {
                         return Err(Error::new(EIO));
                     }
                     Self::to_page(&chunk[..tear.min(chunk.len())]);
-                    if Self::blk(block::WRITE, b) < 0 {
+                    if Self::blk(block::Operation::WRITE, b) < 0 {
                         return Err(Error::new(EIO));
                     }
                 }
@@ -224,19 +226,19 @@ impl IpcDisk {
             if chunk.len() < BLOCK {
                 // A partial final block would clobber the rest of the block; read-modify-write so
                 // only the given bytes change. RedoxFS does not do this today, but a Disk owes it.
-                if Self::blk(block::READ, b) < 0 {
+                if Self::blk(block::Operation::READ, b) < 0 {
                     return Err(Error::new(EIO));
                 }
             }
             Self::to_page(chunk);
-            if Self::blk(block::WRITE, b) < 0 {
+            if Self::blk(block::Operation::WRITE, b) < 0 {
                 return Err(Error::new(EIO));
             }
             // WRITE-VERIFY: a lossy transport would later make the engine walk a corrupt allocator
             // chain and spin; reading the block back here turns that into a located fault.
             if VERIFY_WRITES {
                 let mut echo = [0u8; BLOCK];
-                if Self::blk(block::READ, b) < 0 {
+                if Self::blk(block::Operation::READ, b) < 0 {
                     return Err(Error::new(EIO));
                 }
                 Self::from_page(&mut echo);
@@ -262,7 +264,7 @@ impl Disk for IpcDisk {
             let full_blocks = (remaining / BLOCK).min(block::TRANSFER_BLOCKS);
             if full_blocks > 0 {
                 let n = full_blocks * BLOCK;
-                if Self::blk_n(block::READ, b, full_blocks) < 0 {
+                if Self::blk_n(block::Operation::READ, b, full_blocks) < 0 {
                     return Err(Error::new(EIO));
                 }
                 Self::from_page(&mut buffer[off..off + n]);
@@ -271,7 +273,7 @@ impl Disk for IpcDisk {
                 continue;
             }
             // Only a sub-block tail remains (remaining < BLOCK): one whole-block read, partial copy.
-            if Self::blk(block::READ, b) < 0 {
+            if Self::blk(block::Operation::READ, b) < 0 {
                 return Err(Error::new(EIO));
             }
             Self::from_page(&mut buffer[off..]);
@@ -294,7 +296,7 @@ impl Disk for IpcDisk {
             if full_blocks > 0 {
                 let n = full_blocks * BLOCK;
                 Self::to_page(&buffer[off..off + n]);
-                if Self::blk_n(block::WRITE, b, full_blocks) < 0 {
+                if Self::blk_n(block::Operation::WRITE, b, full_blocks) < 0 {
                     return Err(Error::new(EIO));
                 }
                 off += n;
@@ -304,11 +306,11 @@ impl Disk for IpcDisk {
             // A short final chunk: read-modify-write one block so the rest of it survives. RedoxFS
             // does not send one today, but a Disk owes the courtesy.
             let tail = &buffer[off..];
-            if Self::blk(block::READ, b) < 0 {
+            if Self::blk(block::Operation::READ, b) < 0 {
                 return Err(Error::new(EIO));
             }
             Self::to_page(tail);
-            if Self::blk(block::WRITE, b) < 0 {
+            if Self::blk(block::Operation::WRITE, b) < 0 {
                 return Err(Error::new(EIO));
             }
             off = buffer.len();
@@ -317,7 +319,7 @@ impl Disk for IpcDisk {
     }
 
     fn size(&mut self) -> Result<u64> {
-        let n = Self::blk(block::GET_SIZE_BYTES, 0);
+        let n = Self::blk(block::Operation::GET_SIZE_BYTES, 0);
         if n < 0 {
             return Err(Error::new(EIO));
         }
@@ -326,16 +328,16 @@ impl Disk for IpcDisk {
 }
 
 impl IpcDisk {
-    /// Make the device durable (milestone 55 (time Machine: SMB3 with Apple's extensions, and mDNS)): one `file_system_contract::block::FLUSH`, and the block
+    /// Make the device durable (milestone 55 (time Machine: SMB3 with Apple's extensions, and mDNS)): one `file_system_contract::block::Operation::FLUSH`, and the block
     /// server's answer handed back untouched.
     ///
     /// Not part of `Disk`, which has no sync method; the engine's transactions commit before this
     /// server replies, so the flush is a fact about the device. A negative errno is returned
     /// unmapped, the one place a block-protocol errno reaches a file-service client: `EOPNOTSUPP`
     /// (no flush) and `EIO` (a refused one) are different facts. See
-    /// `file_system_contract::file_system::SYNC`.
+    /// `file_system_contract::file_system::Operation::SYNC`.
     fn sync() -> i64 {
-        Self::blk(block::FLUSH, 0)
+        Self::blk(block::Operation::FLUSH, 0)
     }
 }
 
@@ -378,7 +380,7 @@ fn reply(to: Option<Reply>, r0: i64, r1: u64) {
 }
 
 /// [`redoxfs_server::Server::handle`]'s two IO edges, over block IPC: the device flush behind
-/// `file_system::SYNC`, and the crash injector's count of `WRITE` requests (milestone 37 (prove RedoxFS's crash
+/// `file_system::Operation::SYNC`, and the crash injector's count of `WRITE` requests (milestone 37 (prove RedoxFS's crash
 /// consistency)).
 struct IpcEdges;
 
@@ -445,12 +447,12 @@ fn start(crash_at_write: u64, crash_after_blocks: u64, crash_tear_bytes: u64) ->
     if user_mode_runtime::is_granted(CLOCK) {
         // SAFETY: the kernel maps the clock page read-only at CLOCK_VA together with the capability
         // in slot CLOCK, and `is_granted` just found that capability.
-        let page = unsafe { clock_contract::ClockPage::new(CLOCK_VA) };
+        let page = unsafe { moho_abi::clock::ClockPage::new(CLOCK_VA as *const _) };
         server.set_wall_clock(alloc::boxed::Box::new(ClockPageClock(page)));
     }
     // The image is open: signal readiness (so the test can tell an open-path hang from a serve-path
     // one), then serve forever.
-    send(READY, file_system_contract::READY, 0, 0);
+    send(READY, file_system_contract::start_conventions::READY, 0, 0);
     serve(&mut server);
 }
 

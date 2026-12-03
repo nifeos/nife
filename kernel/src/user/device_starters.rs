@@ -43,7 +43,7 @@ pub(super) fn boot_usb_keyboard() -> Option<usb_keyboard_service::Wiring> {
 }
 
 /// **The clock page the interactive boot hands the progenitor** (milestone 51 (wall-clock time)),
-/// zeroed, which reads as `clock_contract::state::UNKNOWN` until the clock service publishes to it.
+/// zeroed, which reads as `moho_abi::clock::State::UNKNOWN` until the clock service publishes to it.
 ///
 /// Always granted, so the progenitor's slot numbering never depends on the machine. The kernel no
 /// longer starts the service (milestone 811 (the boot services leave the kernel), step 4): the
@@ -280,18 +280,18 @@ fn boot_virtual_io_mmio_device(
 /// [`boot_clock_page`]'s twin, minus the service.
 ///
 /// Always granted, for the clock page's reason. The page is assembled once, into a frame nothing
-/// else can see, and only then handed over, so it needs no seqlock (`environment_contract`). The
+/// else can see, and only then handed over, so it needs no seqlock (`moho_abi::environment`). The
 /// values are the least-assuming defaults the kernel's `std` harness uses
 /// (`system_tests/src/user/std_service.rs`). See nifeos/record:notes/progenitor-boot.md.
 pub(super) fn boot_config_page() -> u64 {
-    let bytes = environment_contract::PageBuilder::new()
+    let bytes = moho_abi::environment::PageBuilder::new()
         .time_zone("UTC")
-        .expect("UTC is not a recognized environment_contract::domain::KNOWN_TIME_ZONES member")
+        .expect("UTC is not a recognized moho_abi::environment::domain::KNOWN_TIME_ZONES member")
         .locale("C")
-        .expect("C is not a recognized environment_contract::domain::KNOWN_LOCALES member")
+        .expect("C is not a recognized moho_abi::environment::domain::KNOWN_LOCALES member")
         .terminal_type("dumb")
         .expect(
-            "dumb is not a recognized environment_contract::domain::KNOWN_TERMINAL_TYPES member",
+            "dumb is not a recognized moho_abi::environment::domain::KNOWN_TERMINAL_TYPES member",
         )
         .build();
     // Zeroed, so a previous occupant's bytes are not visible through the tail past `PAGE_CONTENT_BYTES`.

@@ -78,7 +78,7 @@ pub fn spawn_reporting_placement<F: FnOnce() + Send + 'static>(f: F) -> Option<(
 /// Write where each of `ids` last ran into `out`, or `u8::MAX` for a thread that has not run yet or
 /// is gone; [`dump_threads`] tells those apart.
 ///
-/// Context: takes `IPC_TABLES` once for the whole set, so a soak heartbeat asking about every
+/// Takes `IPC_TABLES` once for the whole set, so a soak heartbeat asking about every
 /// worker does not sit in front of the IPC fastpath once per thread.
 ///
 /// Name: provisional (milestone 240): calef names public items.
@@ -155,11 +155,11 @@ pub fn corpse_fault_msg(tid: ThreadId) -> Option<[u64; 5]> {
 /// `tid`'s capability table, lent to `read` in place (test support, milestone 757 (a test kernel
 /// fails a process on its Nth retype), provisional name). `None` for a name that does not resolve.
 ///
-/// Lent rather than copied: a copy is a 2 KiB array in every frame that holds it, which put the
+/// Lent rather than copied: a copy is a 2.6 KiB value in every frame that holds it, which put the
 /// caller over the guard page. A retype sweep reads it before and after each run, since a missed
 /// `capability_delete` shows up only here.
 ///
-/// Context: `read` runs under `IPC_TABLES`, so it must not call back into `sched`.
+/// `read` runs under `IPC_TABLES`, so it must not call back into `sched`.
 #[cfg(feature = "system_tests")]
 pub fn with_capability_table<R>(
     tid: ThreadId,
@@ -241,7 +241,7 @@ pub enum ConductorMove {
 
 /// [`ConductorMove`]'s one operation. See the enum for the contract.
 ///
-/// Context: takes `IPC_TABLES`.
+/// Takes `IPC_TABLES`.
 #[cfg(feature = "system_tests")]
 pub fn conductor_move(ep: RendezvousId, word: u64) -> ConductorMove {
     let mut guard = IPC_TABLES.lock();
@@ -285,7 +285,7 @@ pub fn conductor_move(ep: RendezvousId, word: u64) -> ConductorMove {
                         .unwrap()
                         .outgoing_capability
                         .take();
-                    let is_reply = matches!(capability, Some(c) if matches!(c.object, crate::capability_object::Object::Reply(_)));
+                    let is_reply = matches!(capability, Some(c) if matches!(*c.object(), crate::capability_object::Object::Reply(..)));
                     let slot = match capability {
                         Some(c) => {
                             deliver_capability(sched.threads.capabilities(current).unwrap(), c)
@@ -293,11 +293,17 @@ pub fn conductor_move(ep: RendezvousId, word: u64) -> ConductorMove {
                         None => NO_CAPABILITY,
                     };
                     if !is_reply {
-                        // Collected: the sender's rendezvous is complete (the boot-8 gate).
                         let s = sched.threads.get_mut(sender).unwrap();
-                        s.handshake.serve();
-                        trace::record(trace::Event::Served, sender, 4);
-                        wake(sched, sender);
+                        if s.handshake.state == State::Dead {
+                            // A corpse waits on nothing now and is never woken, as in
+                            // `inter_process_communication_receive_capability`.
+                            s.handshake.wait_on = None;
+                        } else {
+                            // Collected: the sender's rendezvous is complete (the boot-8 gate).
+                            s.handshake.serve();
+                            trace::record(trace::Event::Served, sender, 4);
+                            wake(sched, sender);
+                        }
                     }
                     let tag = if is_reply { reply_tag(slot) } else { 0 };
                     ConductorMove::Took([msg[0], slot, msg[1], msg[3], tag])
@@ -316,6 +322,83 @@ pub fn conductor_move(ep: RendezvousId, word: u64) -> ConductorMove {
                     ConductorMove::None
                 }
             }
+        }
+    }
+}
+
+/// What [`conductor_take_plain`] collected (test support, milestone 779).
+///
+/// Name: provisional, minted 2026-12-02 (UTC) by lane/confined-fuzzer-plain-receive-oracle.
+#[cfg(feature = "system_tests")]
+pub struct PlainTake {
+    /// The sender's words, shaped as [`ConductorMove::Took`]'s: `NO_CAPABILITY` in word 1, the
+    /// badge in word 3, and no tag.
+    pub words: [u64; 5],
+    /// The thread collected.
+    pub sender: ThreadId,
+    /// Whether the sender has something to return when it resumes, read under the collect's own
+    /// hold, so a wake its core defers still counts. A collected caller must be released `Gone`.
+    pub released: bool,
+}
+
+/// **Collect one queued sender on `ep` as a plain `RECEIVE` does** (test support, milestone 779),
+/// never parking, for [`conductor_move`]'s reason.
+///
+/// Under one hold of `IPC_TABLES`, the sender is taken as `ipc_receive` takes it: no capability is
+/// filed anywhere, and a caller or a corpse goes through [`collected_without_serving`], so the
+/// confined fuzzer's conductor can judge that a `CALL` meeting a plain `RECEIVE` is answered
+/// `Gone` (§246 (a plain `RECEIVE` never takes a capability), PROVISIONAL number). `None` when
+/// nobody is queued, or for a pending interrupt signal (taken, as a receive takes it; no fuzzer
+/// can bind one).
+///
+/// Takes `IPC_TABLES`.
+///
+/// Name: provisional, minted 2026-12-02 (UTC) by lane/confined-fuzzer-plain-receive-oracle.
+#[cfg(feature = "system_tests")]
+pub fn conductor_take_plain(ep: RendezvousId) -> Option<PlainTake> {
+    let mut guard = IPC_TABLES.lock();
+    let sched = guard.as_mut().expect("no scheduler");
+    let current = current_thread_id();
+    let me = thread_control_block_ptr(sched, current);
+    let rendezvous = rendezvous_of(sched, ep)?; // a stale name: nobody is parked anywhere
+    match rendezvous.receive(take_token(sched, current)) {
+        inter_process_communication::ReceiveVerdict::FromSender(sender, token) => {
+            hold_token(token);
+            let sender = hold_token(sender);
+            let s = sched.threads.get(sender).unwrap();
+            let msg = s.mailbox;
+            // `ipc_receive`'s test: a caller (its outgoing capability is the Reply its `CALL`
+            // minted) or a corpse is not woken as a completed send.
+            let leave_blocked = matches!(
+                s.outgoing_capability,
+                Some(c) if matches!(c.object(), crate::capability_object::Object::Reply(..))
+            ) || s.handshake.state == State::Dead;
+            if leave_blocked {
+                collected_without_serving(sched, sender);
+            } else {
+                let s = sched.threads.get_mut(sender).unwrap();
+                s.outgoing_capability = None; // a plain RECEIVE delivers no capability
+                s.handshake.serve();
+                trace::record(trace::Event::Served, sender, 2);
+                wake(sched, sender);
+            }
+            Some(PlainTake {
+                words: [msg[0], NO_CAPABILITY, msg[1], msg[3], 0],
+                sender,
+                released: sched.threads.get(sender).unwrap().handshake.is_delivered(),
+            })
+        }
+        inter_process_communication::ReceiveVerdict::Signal(token) => {
+            hold_token(token);
+            None
+        }
+        inter_process_communication::ReceiveVerdict::Blocked => {
+            // This hold queued `current`; this hold takes it back, token and all.
+            let token = rendezvous
+                .remove_receiver(me)
+                .expect("the receive above queued this thread under this same hold");
+            hold_token(token);
+            None
         }
     }
 }
@@ -394,7 +477,7 @@ pub fn runnable_non_idle_count(&exclude: &ThreadId) -> usize {
 /// running elsewhere is scanned as a snapshot, so a racing deepening is at worst under-reported
 /// (`stack::high_water`).
 ///
-/// Context: takes `IPC_TABLES`.
+/// Takes `IPC_TABLES`.
 #[cfg(any(test, feature = "system_tests"))]
 pub(crate) fn scan_live_thread_stacks() {
     let mut guard = IPC_TABLES.lock();
@@ -421,7 +504,7 @@ pub(crate) fn scan_live_thread_stacks() {
 /// and the console's print chain sits on one small frame. The panic handler can call this at the
 /// deepest point of a kernel thread stack, and `script/stack-depth-check` counts it there.
 ///
-/// Context: takes `IPC_TABLES`, which is free when the hang is a blocked thread.
+/// Takes `IPC_TABLES`, which is free when the hang is a blocked thread.
 pub fn dump_threads() {
     let mut guard = IPC_TABLES.lock();
     let Some(sched) = guard.as_mut() else {
@@ -659,7 +742,7 @@ pub struct ThreadDeathDisposition {
 ///
 /// `Finished` with no `fault_ep` took the unsupervised path; `Dead` waiting as `Sender` parked and
 /// was taken off again; `Dead` with no wait handed its message to a waiting receiver
-/// ([`deliver_death`]); `Ready`, `Running` or `Blocked` never departed.
+/// ([`deliver_death`]), or its rendezvous went with the message unread; `Ready`, `Running` or `Blocked` never departed.
 #[cfg(feature = "system_tests")]
 pub fn thread_death_disposition(tid: ThreadId) -> Option<ThreadDeathDisposition> {
     let mut guard = IPC_TABLES.lock();
@@ -705,7 +788,7 @@ pub fn rendezvous_pending_signals(ep: RendezvousId) -> u32 {
 /// It goes through the function every wake site funnels into, so whatever `wake()` does about an
 /// undelivered wake is what this injects.
 ///
-/// Context: takes `IPC_TABLES`.
+/// Takes `IPC_TABLES`.
 #[cfg(any(test, feature = "system_tests"))]
 pub fn wake_without_delivery(tid: ThreadId) {
     let mut guard = IPC_TABLES.lock();

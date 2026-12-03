@@ -102,15 +102,18 @@ impl PageMapSource {
     }
 }
 
+// Locks that guard struct fields in this file:
+//     S    `SPACES`
+
 /// A live address space, as revocation sees it: where its tables root, which region pays for its
 /// records, its TLB tag, and its chain of log pages.
 struct SpaceLog {
-    root: u64,
-    region: u64,
+    root: u64,   // [S]
+    region: u64, // [S]
     /// The space's TLB tag, which [`revoke_region`] flushes after cutting a table out of it: a cut
     /// takes a whole span, and only a flush by tag reaches every page and every cached walk in it.
-    asid: u16,
-    log: chain::LogChain,
+    asid: u16, // [S]
+    log: chain::LogChain, // [S]
 }
 
 impl SpaceLog {
@@ -191,7 +194,7 @@ mod chain {
         /// `retype_page` handed this log, and the chain is acyclic because a page is prepended
         /// once.
         ///
-        /// Context: under the `SPACES` borrow this chain lives in; takes `MEMORY_REGION` to retype.
+        /// Runs under the `SPACES` borrow this chain lives in; takes `MEMORY_REGION` to retype.
         pub(super) fn grow(&mut self, region: u64, entry: LogEntry) -> Option<u64> {
             let fresh = crate::memory_region::retype_page(region)?;
             let older = self.head;
@@ -252,8 +255,8 @@ static SPACES: InterruptSafeMutualExclusionLock<Registry> =
 /// has the measurement). `claim` is first-fit, so `top` stays near the live count, and every slot
 /// at or above `top` is `None`, which makes a bounded walk identical to a full one.
 struct Registry {
-    spaces: [Option<SpaceLog>; MAXIMUM_SPACES],
-    top: usize,
+    spaces: [Option<SpaceLog>; MAXIMUM_SPACES], // [S]
+    top: usize,                                 // [S]
 }
 
 impl Registry {
@@ -310,7 +313,7 @@ impl Registry {
 /// Enter a newly created address space into the registry, with the TLB tag it runs under. `false`
 /// (and the caller should fail creation) if the registry is full.
 ///
-/// Context: takes `SPACES` (`rank::MAPPINGS`).
+/// Takes `SPACES` (`rank::MAPPINGS`).
 pub(crate) fn register_space(root: u64, region: u64, asid: u16) -> bool {
     let mut spaces = SPACES.lock();
     spaces.claim(SpaceLog {
@@ -325,7 +328,7 @@ pub(crate) fn register_space(root: u64, region: u64, asid: u16) -> bool {
 /// entry would send a later revoke walking page tables and log pages that belong to someone else.
 /// The log pages need no cleanup; they come back with the region.
 ///
-/// Context: takes `SPACES` (`rank::MAPPINGS`).
+/// Takes `SPACES` (`rank::MAPPINGS`).
 pub(crate) fn forget_root(root: u64) {
     let mut spaces = SPACES.lock();
     spaces.release(root);
@@ -359,7 +362,7 @@ pub struct MappingHold {
 
 /// Take the mapping registry. See [`MappingHold`]: hold it from the frame read through the record.
 ///
-/// Context: takes `SPACES` (`rank::MAPPINGS`) until the hold drops.
+/// Takes `SPACES` (`rank::MAPPINGS`) until the hold drops.
 pub(crate) fn hold() -> MappingHold {
     MappingHold {
         spaces: SPACES.lock(),
@@ -370,7 +373,7 @@ impl MappingHold {
     /// Read the running thread's capability at `slot` under this hold: the read a mapping must be
     /// made from.
     ///
-    /// Context: `SPACES` held; takes the running thread's `CAPABILITY_TABLE` lock beneath it.
+    /// Runs with `SPACES` held; takes the running thread's `CAPABILITY_TABLE` lock beneath it.
     ///
     /// Name: provisional, minted 2026-10-27 (UTC) by lane capability-sweep-3. Spelled out from
     /// `current_capability` under the capability ruling of 2026-10-06 (UTC).
@@ -398,7 +401,7 @@ impl MappingHold {
     /// filed on either refusal. See nifeos/record:notes/mapping-log.md, "No frame is writable and executable in one
     /// space".
     ///
-    /// Context: `SPACES` held; may take `MEMORY_REGION` to retype a log page.
+    /// Runs with `SPACES` held; may take `MEMORY_REGION` to retype a log page.
     pub(crate) fn record_mapping(
         &mut self,
         phys: u64,
@@ -429,7 +432,7 @@ impl MappingHold {
     /// (`mmu::translate_at`). A record whose leaf is gone or names another page is not a mapping
     /// of `phys` and does not refuse.
     ///
-    /// Context: `SPACES` held.
+    /// Runs with `SPACES` held.
     fn would_make_writable_executable_pair(
         &mut self,
         root: u64,
@@ -463,7 +466,7 @@ impl MappingHold {
     /// record of the same page at the same address under another capability, and the leaf that
     /// failed with `AlreadyMapped` is that record's. Silent when the space is gone.
     ///
-    /// Context: `SPACES` held.
+    /// Runs with `SPACES` held.
     pub(crate) fn forget_recorded(&mut self, root: u64, recorded: Recorded) {
         let Some(space) = self.spaces.live_mut().find(|s| s.root == root) else {
             return;
@@ -484,7 +487,7 @@ impl MappingHold {
     /// the record finds it). `None` when the region is spent or the space cannot afford the record;
     /// in the second case the retyped page stays spent until the region is destroyed.
     ///
-    /// Context: `SPACES` held; takes `MEMORY_REGION` to retype.
+    /// Runs with `SPACES` held; takes `MEMORY_REGION` to retype.
     pub(crate) fn retype_table(&mut self, region: u64, root: u64, va: u64) -> Option<u64> {
         let table = crate::memory_region::retype_page(region)?;
         self.file(
@@ -502,7 +505,7 @@ impl MappingHold {
     /// a fresh log page retyped from the region. Returns where it went, or `None` if the space is
     /// unknown or its budget is exhausted.
     ///
-    /// Context: `SPACES` held; may take `MEMORY_REGION`.
+    /// Runs with `SPACES` held; may take `MEMORY_REGION`.
     fn file(&mut self, root: u64, entry: LogEntry) -> Option<Recorded> {
         let space = self.spaces.live_mut().find(|s| s.root == root)?;
 
@@ -534,7 +537,7 @@ impl MappingHold {
     /// [`unmap_everywhere`], which would pull a shared frame out of every peer's space. Silent when
     /// the space or the record is unknown: there is nothing left to undo.
     ///
-    /// Context: `SPACES` held.
+    /// Runs with `SPACES` held.
     pub(crate) fn forget_mapping(&mut self, phys: u64, root: u64, va: u64) {
         let Some(space) = self.spaces.live_mut().find(|s| s.root == root) else {
             return;
@@ -556,7 +559,7 @@ impl MappingHold {
     /// (`kernel::user::unmap_tests::an_unmapped_va_remapped_to_another_frame_survives_the_old_frames_revoke`).
     /// A table record at `va` stays (`nifeos/record:notes/unmap.md`'s `BUGS`).
     ///
-    /// Context: `SPACES` held.
+    /// Runs with `SPACES` held.
     pub(crate) fn forget_mapping_at(&mut self, root: u64, va: u64) -> Option<u64> {
         let space = self.spaces.live_mut().find(|s| s.root == root)?;
         for (_, page) in space.log.pages_mut() {
@@ -595,7 +598,7 @@ pub enum Listing {
 /// before anything follows it. A slot reused between calls can show the wrong mapping
 /// (`crates/pmap`'s `BUGS`). See nifeos/record:notes/mapping-log.md.
 ///
-/// Context: takes `SPACES` across the lookup, the membership check and the walk, so the space
+/// Takes `SPACES` across the lookup, the membership check and the walk, so the space
 /// cannot die between the check and the follow.
 pub fn list_mapping(root: u64, cursor: u64) -> Listing {
     let mut spaces = SPACES.lock();
@@ -637,13 +640,13 @@ pub fn list_mapping(root: u64, cursor: u64) -> Listing {
 
 /// **Hand `paid` each page table `root`'s space built for an address in `vas`**: the table page of
 /// every [`TABLE`] record in that space's log whose building address lies in `vas`. Nothing for a
-/// space this log does not know. For the system tests, which tell a builder's one-time scratch
+/// space this log does not know. For tests: the system tests tell a builder's one-time scratch
 /// tables from a page a cleanup path kept.
 ///
 /// Name: provisional.
 ///
-/// Context: takes `SPACES` and calls `paid` under it, so `paid` takes no lock.
-#[cfg(feature = "system_tests")]
+/// Takes `SPACES` and calls `paid` under it, so `paid` takes no lock.
+#[cfg(any(test, feature = "system_tests"))]
 pub fn tables_built_within(root: u64, vas: core::ops::Range<u64>, mut paid: impl FnMut(u64)) {
     let mut spaces = SPACES.lock();
     let Some(space) = spaces.live_mut().find(|s| s.root == root) else {
@@ -664,7 +667,7 @@ pub fn tables_built_within(root: u64, vas: core::ops::Range<u64>, mut paid: impl
 /// ([`revoke_device_from_others`]), which scopes by holder. Capability scope is
 /// [`unmap_under_object`].
 ///
-/// Context: takes `SPACES`; the unmaps and their TLB invalidation run under it.
+/// Takes `SPACES`; the unmaps and their TLB invalidation run under it.
 fn unmap_everywhere(phys: u64, spare: u64) {
     unmap_matching(phys, spare, None);
 }
@@ -673,7 +676,7 @@ fn unmap_everywhere(phys: u64, spare: u64) {
 /// its derivatives, leaving every other holder's mapping of the page alone: `PageFrame::REVOKE`'s
 /// unmap half (nifeos/record:design/decisions/0132-overlapping-page-frame-runs.md).
 ///
-/// Context: takes `SPACES`; the unmaps and their TLB invalidation run under it.
+/// Takes `SPACES`; the unmaps and their TLB invalidation run under it.
 fn unmap_under_object(phys: u64, object: u64) {
     unmap_matching(phys, 0, Some(object));
 }
@@ -682,7 +685,7 @@ fn unmap_under_object(phys: u64, object: u64) {
 /// space and, when `object` is `Some`, those made under a different capability. One body keeps the
 /// locking, the tombstoning and the TLB invalidation the same for both.
 ///
-/// Context: takes `SPACES`; the unmaps and their TLB invalidation run under it.
+/// Takes `SPACES`; the unmaps and their TLB invalidation run under it.
 fn unmap_matching(phys: u64, spare: u64, object: Option<u64>) {
     let mut spaces = SPACES.lock();
     for space in spaces.live_mut() {
@@ -707,7 +710,8 @@ fn unmap_matching(phys: u64, spare: u64, object: Option<u64>) {
 /// Test-only outside an `initial_ramdisk` build; kept as the one-page primitive the revocation
 /// tests drive.
 ///
-/// Context: as [`revoke_page_frame_run`].
+/// Takes `IPC_TABLES` (each `CAPABILITY_TABLE` beneath it) for the capability pass and releases
+/// it, then `SPACES` for the one page's unmap.
 #[cfg_attr(
     not(all(any(test, feature = "system_tests"), initial_ramdisk)),
     allow(dead_code)
@@ -728,7 +732,7 @@ pub fn revoke_page_frame(phys: u64) {
 ///
 /// nifeos/record:notes/mapping-log.md has both.
 ///
-/// Context: takes `IPC_TABLES` (each `CAPABILITY_TABLE` beneath it) for the capability pass and
+/// Takes `IPC_TABLES` (each `CAPABILITY_TABLE` beneath it) for the capability pass and
 /// releases it, then `SPACES` once per page for the unmap pass.
 pub(crate) fn revoke_page_frame_run(phys: u64, count: u64) {
     crate::sched::delete_page_frame_capabilities(phys, count);
@@ -750,7 +754,7 @@ pub(crate) fn revoke_page_frame_run(phys: u64, count: u64) {
 ///   this run. No two capabilities the kernel mints overlap, and no method mints a `DeviceFrame`,
 ///   so nothing builds that case today.
 ///
-/// Context: takes `IPC_TABLES` for the capability pass and releases it, then `SPACES` once per
+/// Takes `IPC_TABLES` for the capability pass and releases it, then `SPACES` once per
 /// page.
 pub fn revoke_device_from_others(phys: u64, count: core::num::NonZeroU64) {
     crate::sched::delete_device_frame_capabilities_from_others(phys, count);
@@ -790,7 +794,7 @@ pub fn revoke_port_range(base: u16, count: u16) {
 /// - A space's root is a page table too, and nothing here cuts it; a scratch test drove it once on
 ///   aarch64 (milestone 765 (a destroyed region cannot free the root a running thread walks)).
 ///
-/// Context: takes `IPC_TABLES` for the capability pass and releases it, then `SPACES` for each scan
+/// Takes `IPC_TABLES` for the capability pass and releases it, then `SPACES` for each scan
 /// and cut. The caller holds neither, nor `MEMORY_REGION`.
 pub fn revoke_region(base: u64, size: u64) {
     crate::sched::delete_page_frame_capabilities_overlapping(base, size);
@@ -1300,6 +1304,43 @@ mod tests {
         );
 
         crate::memory::free(page_frames::PageFrame::from_physical_address(shared));
+    }
+
+    /// `tables_built_within` reports the tables of the space it is asked about, for addresses in the
+    /// range it is asked about, and no other. Two spaces each hold one table record, from one payer.
+    /// The tables are never linked, so the spaces go before the region that paid.
+    ///
+    /// Name: provisional.
+    #[test_case]
+    fn the_tables_reported_are_the_asked_space_and_range() {
+        let a = AddressSpace::new(2).expect("no space a");
+        let b = AddressSpace::new(2).expect("no space b");
+        let payer = crate::memory_region::create(4).expect("no region");
+        let (va_a, va_b) = (0x40_0000u64, 0x80_0000u64);
+        let table_a = hold()
+            .retype_table(payer, a.root(), va_a)
+            .expect("no table for a");
+        let table_b = hold()
+            .retype_table(payer, b.root(), va_b)
+            .expect("no table for b");
+        let reported = |root, vas: core::ops::Range<u64>| {
+            let (mut count, mut last) = (0, 0);
+            tables_built_within(root, vas, |table| {
+                count += 1;
+                last = table;
+            });
+            (count, last)
+        };
+        let all = 0..va_b + page_frames::FRAME_BYTES;
+        assert_eq!(reported(a.root(), all.clone()), (1, table_a));
+        assert_eq!(reported(b.root(), all), (1, table_b));
+        assert_eq!(
+            reported(a.root(), va_a + page_frames::FRAME_BYTES..va_b),
+            (0, 0),
+            "a range without the address reported a table"
+        );
+        drop((a, b));
+        crate::memory_region::destroy(payer);
     }
 
     /// `list_mapping` walks a full log page and the one after it: a space with more mappings than

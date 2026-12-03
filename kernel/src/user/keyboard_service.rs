@@ -1,3 +1,5 @@
+use driver_process_contract::device_hand_off::KeyboardRole;
+
 use super::*;
 use crate::capability_object::{
     Rights, interrupt_capability, rendezvous_capability, virtual_io_capability,
@@ -30,6 +32,11 @@ pub struct Wiring {
     /// The driver's thread, which owns the interrupt line until it is gone.
     driver: crate::thread::ThreadId,
     head: u32,
+    /// True when the driver drives the function itself on a direct grant, behind the IOMMU,
+    /// rather than through the kernel's `VirtualIo` mediation.
+    ///
+    /// Name: provisional, minted 2026-12-02 (UTC) by milestone/1202-shared-direct-transport.
+    pub granted_direct: bool,
 }
 
 /// A virtio keyboard, wired and confined but driven by nobody yet: what [`wire_device`] returns,
@@ -50,8 +57,11 @@ pub(crate) struct KeyboardDevice {
 /// Find the keyboard, build its DMA page, route its interrupt and register its confined
 /// transport, and spawn nothing. `None` if no virtio-input function is on the bus.
 pub(crate) fn wire_device() -> Option<KeyboardDevice> {
-    let d = crate::pci::find_input_device()?;
+    wire_found_device(crate::pci::find_input_device()?)
+}
 
+/// [`wire_device`] for a function already found and brought up.
+fn wire_found_device(d: crate::pci::PciVirtualIoDevice) -> Option<KeyboardDevice> {
     // Zeroed so no stale descriptor and no stale event is ever visible to the device or to us.
     let dma = crate::memory::alloc_contiguous_zeroed(DMA_PAGE_FRAMES as usize)
         .expect("no DMA region for the keyboard driver")
@@ -98,12 +108,18 @@ pub(crate) fn wire_device() -> Option<KeyboardDevice> {
 /// The kernel keeps the doorbell's receiving half and the ring, standing in for the compositor; a
 /// real system hands both to `compositor` and the driver does not change.
 pub fn start(image: &'static [u8]) -> Option<Wiring> {
+    let d = crate::pci::find_input_device()?;
+    // A function the IOMMU confines gets the direct grant (milestone 1202 (direct transports for
+    // the other four virtio drivers)); every other one the mediated grant.
+    if let Ok(window) = super::virtual_io_grant::choose(&d) {
+        return start_direct(image, &d, &window);
+    }
     let KeyboardDevice {
         vid,
         intid,
         dma,
         interrupt_ep,
-    } = wire_device()?;
+    } = wire_found_device(d)?;
     let ring = crate::memory::alloc_zeroed()
         .expect("no frame for the input ring")
         .physical_address();
@@ -154,6 +170,87 @@ pub fn start(image: &'static [u8]) -> Option<Wiring> {
         intid,
         driver,
         head: 0,
+        granted_direct: false,
+    })
+}
+
+/// [`start`] on a direct grant of `d`: the function's structure pages and a one-page DMA region the
+/// IOMMU confines in place of the `VirtualIo` capability, the input ring as before, and slot 2
+/// filled with a stand-in the driver never uses, so slot 3 stays the doorbell. `None` when
+/// [`super::virtual_io_grant::carve`] finds no frame, the IOMMU refuses the function, or the line
+/// already has a driver.
+fn start_direct(
+    image: &'static [u8],
+    d: &crate::pci::PciVirtualIoDevice,
+    window: &driver_process_contract::virtual_io::RegisterWindow,
+) -> Option<Wiring> {
+    // The role is the mode: a direct handoff fills all three spawn words, and the kernel's stand-in
+    // compositor wants the ring mode.
+    let direct =
+        super::virtual_io_grant::carve(d, window, KeyboardRole::Ring, DMA_PAGE_FRAMES as usize)?;
+    let interrupt_ep = crate::sched::create_rendezvous();
+    // A line that already has a driver is refused (milestone 1065 step 1). The carved region stays
+    // the function's, as it does across grants.
+    if !super::route_interrupt_or_report(d.intid, interrupt_ep, "keyboard") {
+        return None;
+    }
+    crate::arch::interrupt_controller::enable(d.intid);
+    let intid = d.intid;
+    let ring = crate::memory::alloc_zeroed()
+        .expect("no frame for the input ring")
+        .physical_address();
+    let report = crate::sched::create_rendezvous();
+    let doorbell = crate::sched::create_rendezvous();
+
+    let driver = crate::sched::spawn(move || {
+        // The grant's pages (the record's among them), then the input ring. Built here, on the new thread's stack, so the
+        // spawner's frame holds the grant once and stays under the guard page.
+        let mut maps = [Mapping {
+            va: 0,
+            phys: 0,
+            flags: Flags::user_data(),
+        };
+            driver_process_contract::virtual_io::MAXIMUM_REGISTER_PAGES
+                + super::virtual_io_grant::MAXIMUM_DATA_PLANE_PAGES
+                + 2];
+        let granted = direct.maps().len();
+        maps[..granted].copy_from_slice(direct.maps());
+        maps[granted] = Mapping {
+            va: RING_VA,
+            phys: ring,
+            flags: Flags::user_data(),
+        };
+        let words = direct.words;
+        run(
+            image,
+            Spawn {
+                arg0: words[0],
+                arg1: words[1],
+                arg2: words[2],
+                grants: &[
+                    rendezvous_capability(report, Rights::WRITE), // slot 0: status
+                    interrupt_capability(intid),                  // slot 1: the event interrupt
+                    rendezvous_capability(report, Rights::WRITE), // slot 2: an unused stand-in
+                    rendezvous_capability(doorbell, Rights::WRITE), // slot 3: ring the compositor
+                ],
+                maps: &maps[..=granted],
+                windows: &direct.windows,
+            },
+        )
+    })
+    .expect("could not spawn the keyboard driver");
+    // The driver's death gives the line back (milestone 1065 step 1).
+    super::own_interrupt_line_or_report(intid, interrupt_ep, driver, "keyboard");
+
+    Some(Wiring {
+        report,
+        doorbell,
+        ring,
+        interrupt_ep,
+        intid,
+        driver,
+        head: 0,
+        granted_direct: true,
     })
 }
 
@@ -216,10 +313,9 @@ impl Wiring {
     pub fn answer_doorbell(&self) -> u64 {
         let m = crate::sched::inter_process_communication_receive_capability(self.doorbell);
         let arrived = crate::arch::timer::now();
-        let crate::capability_object::Object::Reply(caller) =
-            crate::sched::current_capability(m[1])
-                .expect("the keyboard driver's ring was not a CALL")
-                .object
+        let crate::capability_object::Object::Reply(..) = *crate::sched::current_capability(m[1])
+            .expect("the keyboard driver's ring was not a CALL")
+            .object()
         else {
             panic!("the keyboard driver rang without a reply capability");
         };
@@ -228,8 +324,7 @@ impl Wiring {
             compositor::proto::COMMIT,
             "the keyboard driver rang with something other than COMMIT",
         );
-        crate::sched::ipc_reply(caller, [0, 0]);
-        crate::sched::delete_current_capability(m[1]).expect("consume the one-shot reply");
+        crate::sched::ipc_reply(m[1], [0, 0]).expect("consume the one-shot reply");
         arrived
     }
 }

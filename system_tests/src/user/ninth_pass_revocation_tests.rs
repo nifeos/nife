@@ -82,7 +82,7 @@ fn a_device_frame_revoked_while_in_flight_does_not_reach_the_receiver() {
     );
 
     assert!(
-        !matches!(delivered, Some(c) if c.object == Object::DeviceFrame(phys, core::num::NonZeroU64::MIN)),
+        !matches!(delivered, Some(c) if *c.object() == Object::DeviceFrame(phys, core::num::NonZeroU64::MIN)),
         "a revoked DeviceFrame capability was delivered out of the hand-off slot: the device-frame \
          sweep read every capability table and not `outgoing_cap`, so the receiver now names an \
          MMIO page the revoker took back and the device has two owners",
@@ -156,7 +156,7 @@ fn a_port_range_revoked_while_in_flight_does_not_reach_the_receiver() {
     );
 
     assert!(
-        !matches!(delivered, Some(c) if c.object == Object::PortRange(BASE, COUNT)),
+        !matches!(delivered, Some(c) if *c.object() == Object::PortRange(BASE, COUNT)),
         "a revoked PortRange capability was delivered out of the hand-off slot: the port-range \
          sweep read every capability table and not `outgoing_cap`, so the receiver now names a \
          port range the revoker took back",

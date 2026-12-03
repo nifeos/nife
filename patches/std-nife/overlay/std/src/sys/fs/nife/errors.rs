@@ -16,6 +16,17 @@ pub(super) fn request(w0: u64, w1: u64) -> io::Result<u64> {
     reply(r0)
 }
 
+/// A request's first word. The contract refuses a handle or a length past its field; the server
+/// issues every handle, and every length here is at most a page, so a refusal is this PAL's bug.
+pub(super) fn packed(operation: proto::Operation, handle: u64, length_bytes: u64) -> u64 {
+    proto::request(operation, handle, length_bytes).expect("a handle and length the wire carries")
+}
+
+/// A rename's second word, its destination, refused for what [`packed`] refuses.
+pub(super) fn packed_destination(handle: u64, length_bytes: u64) -> u64 {
+    proto::rename_destination(handle, length_bytes).expect("a handle and length the wire carries")
+}
+
 /// A reply word as a result: [`request`]'s mapping, split out so a reply can be kept and turned into
 /// an `io::Error` later. [`FileAttr`] needs that, because `Metadata` is a value std hands back
 /// whole and `modified()` is where a refused `GET_MODIFICATION_TIME_UNIX_SECONDS` has to surface, not `metadata()`.
@@ -66,6 +77,12 @@ pub(super) fn from_errno(errno: i32) -> io::Error {
             "this directory capability does not carry the right that verb needs"
         ),
         39 => io::const_error!(io::ErrorKind::DirectoryNotEmpty, "that directory is not empty"),
+        // `ELOOP`: the server never follows a symbolic link, so an open that lands on one, or goes
+        // through one, stops here. It is what `OpenOptions::nofollow` reports.
+        40 => io::const_error!(
+            io::ErrorKind::FilesystemLoop,
+            "that name is, or is reached through, a symbolic link"
+        ),
         _ => io::const_error!(io::ErrorKind::Other, "the FS server reported a failure"),
     }
 }

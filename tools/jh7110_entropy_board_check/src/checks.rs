@@ -17,10 +17,10 @@ use jh7110_entropy::{
     COMPATIBLES, CONTROL_COMMAND_GENERATE, CONTROL_COMMAND_RESEED, GenerationOutcome,
     INTERRUPT_STATUS_AGE_ALARM, INTERRUPT_STATUS_DOCUMENTED_BITS_MASK,
     INTERRUPT_STATUS_LINEAR_FEEDBACK_SHIFT_REGISTER_LOCKUP, INTERRUPT_STATUS_RANDOM_NUMBER_READY,
-    INTERRUPT_STATUS_REQUEST_ALARM, INTERRUPT_STATUS_SEED_DONE, MODE_256_BIT_OUTPUT,
-    STATUS_256_BIT_OUTPUT, STATUS_GENERATING, STATUS_LAST_RESEED_MASK, STATUS_LAST_RESEED_SHIFT,
-    STATUS_MISSION_MODE, STATUS_NONCE_MODE, STATUS_RESEEDING, STATUS_SEEDED,
-    STATUS_SERVICE_REQUEST, generation_outcome, is_status_okay,
+    INTERRUPT_STATUS_REQUEST_ALARM, INTERRUPT_STATUS_SEED_DONE, InterruptStatus,
+    MODE_256_BIT_OUTPUT, STATUS_256_BIT_OUTPUT, STATUS_GENERATING, STATUS_LAST_RESEED_MASK,
+    STATUS_LAST_RESEED_SHIFT, STATUS_MISSION_MODE, STATUS_NONCE_MODE, STATUS_RESEEDING,
+    STATUS_SEEDED, STATUS_SERVICE_REQUEST, Status, generation_outcome, is_status_okay,
 };
 
 use crate::console::{Hex, configure, record};
@@ -138,7 +138,11 @@ impl Run {
             } else {
                 [0; 8]
             };
-            match generation_outcome(status, interrupt_status, words) {
+            match generation_outcome(
+                Status::from_bits(status),
+                InterruptStatus::from_bits(interrupt_status),
+                words,
+            ) {
                 GenerationOutcome::Ready(bytes) => {
                     self.trng.acknowledge(INTERRUPT_STATUS_RANDOM_NUMBER_READY);
                     return Generated::Ready(bytes);
@@ -185,6 +189,7 @@ fn outcome_name(outcome: &GenerationOutcome) -> &'static str {
         GenerationOutcome::NotReady => "not_ready",
         GenerationOutcome::Unseeded => "unseeded",
         GenerationOutcome::WrongOutputWidth => "wrong_output_width",
+        _ => "unknown",
     }
 }
 
@@ -334,17 +339,18 @@ fn clock_plan(hertz: u64) -> bool {
     };
     let base = SYSTEM_TOP_GROUP_WINDOW.base_physical_address;
     let mut ok = true;
-    for step in ENTROPY_BRING_UP {
+    for step in ENTROPY_BRING_UP.steps() {
         match *step {
-            Step::EnableClock(index) => {
-                let Some(offset) = SYSTEM_TOP_GROUP.clock_offset(index) else {
+            Step::EnableClock(clock) => {
+                let index = clock.index();
+                let Some(offset) = SYSTEM_TOP_GROUP.clock_offset(clock) else {
                     record(format_args!(
                         "clock_step kind=enable index={index} refused=1"
                     ));
                     ok = false;
                     continue;
                 };
-                let word = (base + offset) as *mut u32;
+                let word = (base + u64::from(offset)) as *mut u32;
                 // SAFETY: the STG window both published trees give, reached physically, and an
                 // offset `clock_offset` bounded inside it. A read-modify-write of a word that holds
                 // this one clock, as the kernel's driver does it.
@@ -358,14 +364,15 @@ fn clock_plan(hertz: u64) -> bool {
                 ));
                 ok &= after & CLOCK_ENABLE != 0;
             }
-            Step::DeassertReset(id) => {
-                let Some(line) = SYSTEM_TOP_GROUP.reset_bit(id) else {
+            Step::DeassertReset(reset) => {
+                let id = reset.index();
+                let Some(line) = SYSTEM_TOP_GROUP.reset_bit(reset) else {
                     record(format_args!("clock_step kind=deassert id={id} refused=1"));
                     ok = false;
                     continue;
                 };
-                let assert = (base + line.assert_offset) as *mut u32;
-                let status = (base + line.status_offset) as *const u32;
+                let assert = (base + u64::from(line.assert_offset)) as *mut u32;
+                let status = (base + u64::from(line.status_offset)) as *const u32;
                 // SAFETY: as above; `reset_bit` bounded both offsets inside the window. The assert
                 // word holds 32 resets, so only this line's bit is cleared.
                 let (before, status_before) = unsafe {

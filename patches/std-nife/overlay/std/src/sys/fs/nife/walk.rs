@@ -11,13 +11,14 @@ use super::*;
 /// Check every component of `path` and count the names that survive, or refuse the path.
 ///
 /// This is where "no global namespace" is enforced on the client side, before a byte reaches the
-/// server (which enforces it again), so a would-be escape is a legible `io::Error` rather than an
-/// `ENOENT` that reads like a missing file. Every refusal is [`io::ErrorKind::InvalidFilename`],
+/// server (which refuses `..` again), so a would-be escape is a legible `io::Error` rather than an
+/// `EINVAL` that reads like a bad argument. Every refusal is [`io::ErrorKind::InvalidFilename`],
 /// never `PermissionDenied`: no permission was consulted, and no capability designates what was
-/// asked. Refused, each with its own message: `..` at any position, a Windows-shaped prefix, and a
-/// name that is not UTF-8 or is longer than the page. A nested path is a chain of names [`walk`]
-/// descends (milestone 122), and a leading `/` is the root of *this process's* namespace
-/// (milestone 47), so `/motd` and `motd` name one file. See notes/std/fs.md.
+/// asked. Refused, each with its own message: `..` at any position, and a name that is not UTF-8 or
+/// is longer than the page. std's Unix-like parser yields no prefix, so `C:` is an ordinary name. A
+/// nested path is a chain of names [`walk`] descends (milestone 122), and a leading `/` is the root
+/// of *this process's* namespace (milestone 47), so `/motd` and `motd` name one file. See
+/// notes/std/fs.md.
 pub(super) fn count_names(path: &Path) -> io::Result<usize> {
     let mut n = 0;
     for c in path.components() {
@@ -32,8 +33,8 @@ pub(super) fn count_names(path: &Path) -> io::Result<usize> {
             // namespace (notes/std/fs.md). That widens nothing, since a process that holds a `Dir`
             // holds the root it descended from.
             Component::RootDir => {}
-            // A Windows-shaped prefix (`C:`, `\\?\`) is still nothing here, and unlike a leading
-            // slash there is no root it could name.
+            // The Unix-like path parser nife uses never yields a prefix; refused should one appear,
+            // because unlike a leading slash there is no root it could name.
             Component::Prefix(_) => {
                 return Err(io::const_error!(
                     io::ErrorKind::InvalidFilename,
@@ -96,7 +97,7 @@ impl Drop for At {
         if self.0 != proto::ROOT {
             // A failure has nowhere to go: we are done with the handle either way, and a leaked
             // server-side slot is the cost of a reply we could not have acted on.
-            let _ = request(proto::request(proto::CLOSE, self.0, 0), 0);
+            let _ = request(packed(proto::Operation::CLOSE, self.0, 0), 0);
         }
     }
 }
@@ -113,20 +114,22 @@ impl Drop for At {
 /// asks for `fsproto::directory::rights::PARENT_RIGHTS` (§98), the parent's rights whatever they are.
 pub(super) fn descend(p: &mut Page, parent: &At, name: &str, want: u64) -> io::Result<At> {
     p.put(name.as_bytes());
-    let handle = request(proto::request(proto::OPENDIR, parent.0, name.len() as u64), want)?;
+    let handle = request(packed(proto::Operation::OPENDIR, parent.0, name.len() as u64), want)?;
     Ok(At(handle))
 }
 
 /// **Resolve `path` to the directory its last name lives in, plus that name** (milestone 122).
 ///
-/// `File::open("a/b/c")` is `OPENDIR a`, `OPENDIR b`, then `OPEN c` against `b`'s handle: the
-/// contract's `openat` semantics with a path-shaped std on top (milestone 122's option A; [`Dir`]
-/// is the other interface). Every hop asks for `DESCEND | needs`, where `needs` is what the *final*
-/// verb requires on the directory it lands in (`file_system_contract::verb::TABLE`; [`open_rights`]
-/// resolves `OPEN`'s "READ or WRITE"). That is not a widening: a child's rights are its parent's
-/// intersected with the request, so the walk asks for exactly the most the grant could give at that
-/// depth. **At most two handles are open at once**, because the assignment in the loop drops, and
-/// so closes, the previous hop. See notes/std/fs-descent.md.
+/// `a/b/c` is `OPENDIR a`, `OPENDIR b`, and the answer is `b`'s handle and `c`: the contract's
+/// `openat` semantics with a path-shaped std on top (milestone 122's option A; [`Dir`] is the other
+/// interface). [`open_handle`] and [`dir_at`] send a path of several names in one request first and
+/// walk only when the server may predate that or the path outgrows its page ([`PATHS`]). Every hop
+/// asks for `DESCEND | needs`, where `needs` is what the *final* verb requires on the directory it
+/// lands in (`file_system_contract::verb::TABLE`; [`open_rights`] resolves `OPEN`'s "READ or
+/// WRITE"). That is not a widening: a child's rights are its parent's intersected with the request,
+/// so the walk asks for exactly the most the grant could give at that depth. **At most two handles
+/// are open at once**, because the assignment in the loop drops, and so closes, the previous hop.
+/// See notes/std/fs-descent.md.
 pub(super) fn walk<'a>(p: &mut Page, from: u64, path: &'a Path, needs: u64) -> io::Result<(At, &'a str)> {
     let total = count_names(path)?;
     if total == 0 {

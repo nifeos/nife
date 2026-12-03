@@ -1,9 +1,6 @@
 use core::sync::atomic::Ordering;
 
-use block_roster_contract::{
-    Roster, TRANSPORT_NON_VOLATILE_MEMORY_EXPRESS, TRANSPORT_VIRTIO_MEMORY_MAPPED_IO,
-    TRANSPORT_VIRTIO_PCI,
-};
+use moho_abi::block_roster::{self, Roster, Transport};
 
 use super::*;
 use crate::arch::exceptions::USER_FAULTS;
@@ -108,19 +105,22 @@ fn roster_message_names_every_disk(w: &disk_service::Wiring) {
     if X86_FIXTURES_REQUIRED {
         for (i, d) in here.devices().take(5).enumerate() {
             assert_eq!(
-                (d.transport, d.ordinal as usize),
-                (TRANSPORT_VIRTIO_PCI, i),
+                (d.transport(), d.ordinal() as usize),
+                (Transport::VIRTUAL_IO_PCI, i),
                 "roster entry {i} is not PCI function {i}: the five fixtures ride in ordinal order"
             );
         }
     }
     assert_eq!(
-        here.count_by_transport(TRANSPORT_VIRTIO_MEMORY_MAPPED_IO) as u64,
+        here.count_by_transport(Transport::VIRTUAL_IO_MEMORY_MAPPED_IO) as u64,
         mmio
     );
-    assert_eq!(here.count_by_transport(TRANSPORT_VIRTIO_PCI) as u64, pci);
     assert_eq!(
-        here.count_by_transport(TRANSPORT_NON_VOLATILE_MEMORY_EXPRESS) as u64,
+        here.count_by_transport(Transport::VIRTUAL_IO_PCI) as u64,
+        pci
+    );
+    assert_eq!(
+        here.count_by_transport(Transport::NON_VOLATILE_MEMORY_EXPRESS) as u64,
         nvme
     );
     // The NVMe entry comes after every virtio one and is ordinal 0, the controller
@@ -130,8 +130,8 @@ fn roster_message_names_every_disk(w: &disk_service::Wiring) {
             .get(w.devices - 1)
             .expect("the roster has an NVMe entry");
         assert_eq!(
-            (last.transport, last.ordinal, last.transport_name()),
-            (TRANSPORT_NON_VOLATILE_MEMORY_EXPRESS, 0, Some("nvme")),
+            (last.transport(), last.ordinal(), last.transport_name()),
+            (Transport::NON_VOLATILE_MEMORY_EXPRESS, 0, Some("nvme")),
             "the NVMe controller is not the roster's last entry at ordinal 0",
         );
     }
@@ -176,7 +176,21 @@ fn the_disk_surveyor_reads_a_table_gptfdisk_wrote() {
     }
     // Past device bring-up, so a hang below is a hang in a read rather than in the driver.
     let [ready, ..] = crate::sched::ipc_receive(w.ready);
-    assert_eq!(ready, file_system_contract::READY);
+    assert_eq!(ready, file_system_contract::start_conventions::READY);
+
+    // The default (milestone 1202 (direct transports for the other four virtio drivers)): a PCI
+    // disk the runner's IOMMU confines is served on a direct grant. `None` where the disk is
+    // virtio-mmio, which has no direct grant.
+    let direct = fs_service::pci_block_server_was_granted_direct();
+    assert!(
+        direct != Some(false) || !crate::iommu::is_active(),
+        "the runner's IOMMU confines the GPT disk, yet its block server was granted mediated",
+    );
+    assert!(
+        !X86_FIXTURES_REQUIRED || direct == Some(crate::iommu::is_active()),
+        "every x86_64 disk is a PCI function, and its grant must be direct exactly when an IOMMU \
+         is active",
+    );
 
     roster_message_names_every_disk(&w);
 
@@ -265,7 +279,7 @@ fn the_roster_can_be_revoked_out_from_under_its_holder() {
     );
     // The roster's first word is its magic. Asserting it (rather than "not zero") is what makes the
     // second read's absence meaningful: a page of zeroes would read the same before and after.
-    assert_eq!(word, block_roster_contract::MAGIC);
+    assert_eq!(word, u64::from_le_bytes(block_roster::MAGIC));
 
     // Take the page back. Every capability to it is deleted and it is unmapped from every address
     // space that recorded a mapping of it, the holder's included.
@@ -368,7 +382,7 @@ fn the_write_half_needs_a_disk_and_an_entropy_rendezvous_and_holds_nothing_else(
     if let Some(ready) = disk.blk_ready {
         // Past device bring-up, so a hang below is a hang in a write rather than in the driver.
         let [word, ..] = crate::sched::ipc_receive(ready);
-        assert_eq!(word, file_system_contract::READY);
+        assert_eq!(word, file_system_contract::start_conventions::READY);
     }
     let Some(entropy) = entropy_rendezvous() else {
         skip_unless_required!(
@@ -532,12 +546,18 @@ fn a_transfer_past_the_disks_capacity_is_refused_and_the_block_server_keeps_serv
     if let Some(ready) = disk.blk_ready {
         // Past device bring-up, so a hang below is a hang in a request rather than in the driver.
         let [word, ..] = crate::sched::ipc_receive(ready);
-        assert_eq!(word, file_system_contract::READY);
+        assert_eq!(word, file_system_contract::start_conventions::READY);
     }
     let call = |operation, index| {
-        crate::sched::ipc_call(disk.blk_ep, [block::request(operation, 1), index])[0] as i64
+        crate::sched::ipc_call(
+            disk.blk_ep,
+            [
+                block::request(operation, 1).expect("one block is in range"),
+                index,
+            ],
+        )[0] as i64
     };
-    let size = call(block::GET_SIZE_BYTES, 0);
+    let size = call(block::Operation::GET_SIZE_BYTES, 0);
     assert!(size > 0, "the server answered {size} for the disk's size");
     let first_past_the_end = size as u64 / block::BLOCK_BYTES as u64;
     // The largest index whose sector number (eight sectors to a block) still fits a `u64` is
@@ -548,7 +568,10 @@ fn a_transfer_past_the_disks_capacity_is_refused_and_the_block_server_keeps_serv
         ("the first block past the end", first_past_the_end),
         ("a block index whose sector number overflows", overflowing),
     ] {
-        for (verb, operation) in [("read", block::READ), ("write", block::WRITE)] {
+        for (verb, operation) in [
+            ("read", block::Operation::READ),
+            ("write", block::Operation::WRITE),
+        ] {
             assert_eq!(
                 call(operation, index),
                 error::word(22),
@@ -559,12 +582,12 @@ fn a_transfer_past_the_disks_capacity_is_refused_and_the_block_server_keeps_serv
 
     // Still serving: the same size, and a read of block 0 that the device completes.
     assert_eq!(
-        call(block::GET_SIZE_BYTES, 0),
+        call(block::Operation::GET_SIZE_BYTES, 0),
         size,
         "the server answered a different size after a refusal"
     );
     assert_eq!(
-        call(block::READ, 0),
+        call(block::Operation::READ, 0),
         0,
         "the server could not read block 0 after refusing a transfer past the end"
     );
