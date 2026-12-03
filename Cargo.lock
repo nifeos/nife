@@ -216,7 +216,7 @@ dependencies = [
  "disk_tree",
  "documentation",
  "domain_name_resolution_contract",
- "domain_name_system",
+ "domain_name_stub_resolver",
  "driver_process_contract",
  "e1000e_ethernet",
  "entropy_contract",
@@ -461,7 +461,7 @@ dependencies = [
 name = "domain_name_resolution_contract"
 version = "0.1.0"
 dependencies = [
- "domain_name_system",
+ "domain_name_stub_resolver",
 ]
 
 [[package]]
@@ -469,13 +469,13 @@ name = "domain_name_resolution_fixture"
 version = "0.1.0"
 dependencies = [
  "domain_name_resolution_contract",
- "domain_name_system",
+ "domain_name_stub_resolver",
 ]
 
 [[package]]
-name = "domain_name_system"
-version = "0.1.0-pre.2"
-source = "git+https://github.com/partsfoundry/domain_name_stub_resolver?rev=e6f92511e14eddfca687e2597f84e04a03f07455#e6f92511e14eddfca687e2597f84e04a03f07455"
+name = "domain_name_stub_resolver"
+version = "0.1.0-pre.3"
+source = "git+https://github.com/partsfoundry/domain_name_stub_resolver?rev=795a2f73f21bf59fc211ecf4a1b8e2f5579847ff#795a2f73f21bf59fc211ecf4a1b8e2f5579847ff"
 
 [[package]]
 name = "driver_process_contract"
@@ -1116,8 +1116,8 @@ version = "0.1.0"
 
 [[package]]
 name = "non_volatile_memory_express"
-version = "0.1.0-pre.5"
-source = "git+https://github.com/partsfoundry/non_volatile_memory_express?rev=51c32b8ac4ef5767659470932ac5ed55626af59b#51c32b8ac4ef5767659470932ac5ed55626af59b"
+version = "0.1.0-pre.6"
+source = "git+https://github.com/partsfoundry/non_volatile_memory_express?rev=db8bca698272e1f64aafa34cfbc928270b484a34#db8bca698272e1f64aafa34cfbc928270b484a34"
 
 [[package]]
 name = "nu-ansi-term"
@@ -1653,7 +1653,7 @@ dependencies = [
  "current_cpu_contract",
  "domain_name_resolution_contract",
  "domain_name_resolution_fixture",
- "domain_name_system",
+ "domain_name_stub_resolver",
  "driver_process_contract",
  "e1000e_ethernet",
  "entropy_contract",

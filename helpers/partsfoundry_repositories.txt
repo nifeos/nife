@@ -12,7 +12,7 @@ crate-workflows-test
 designware_ethernet_quality_of_service
 designware_mobile_storage
 device_tree_blob
-domain_name_system
+domain_name_stub_resolver
 e1000e_ethernet
 entropy_contract
 extensible_host_controller_interface

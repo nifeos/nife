@@ -371,10 +371,9 @@ pub struct Thread {
     /// A capability parked here mid-delegation: a `SEND_CAPABILITY` with no receiver waiting blocks with
     /// it here, and the receiver `take()`s it into its own table. `None` for every ordinary send.
     ///
-    /// # BUGS
-    ///
-    /// - Latent: the teardown paths never clear this slot, safe only while every wake of a parked
-    ///   sender goes through `set_ipc_aborted` (nifeos/record:notes/thread-control-block.md).
+    /// A dead thread holds none, so its death message carries no capability. A thread finished while
+    /// blocked is cleared by `finish_blocked_resident`. A running thread has none, because every
+    /// collect or abort that wakes a parked sender clears it first.
     ///
     /// Name: provisional, minted 2026-10-27 (UTC) by lane capability-sweep-3. Spelled out from
     /// `outgoing_capability` under the capability ruling of 2026-10-06 (UTC).

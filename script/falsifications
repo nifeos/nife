@@ -135,6 +135,12 @@
 #   script/falsifications --affected-since <base>   sweep only what a diff can reach (the per-PR half)
 #   script/falsifications --plan-since <base>       how many shards that needs, as a JSON list last
 #   script/falsifications --affected-since <base> --shard k/n   replay one of those shards
+#   script/falsifications --compile-since <base>    compile, under each booting record's patch, the
+#                                           kernel and the programs, when a diff touches that patch or
+#                                           a file it rewrites (verify.yml: the merge queue, a push to
+#                                           main, a dispatch, a pull request with `full-ci`)
+#   script/falsifications --plan-compile-since <base>   name those records; their count is the last line
+#   script/falsifications --compile [package]       the same for every booting record
 #   script/falsifications --mutants --file <rs> [--arch A] [--limit N] [--offset K] [--tiers T] [--budget S] [--out F]
 #                                           run one kernel file's cargo-mutants diffs under QEMU, two
 #                                           tiers, and report the wall clock per mutant (below)
@@ -218,8 +224,25 @@
 # - **`--affected-since` covers only the Kani half.** It is the per-PR half and the reason it is
 #   affordable is that a falsification runs one harness; adding a per-record kernel boot would put
 #   eight minutes on every pull request that touches `kernel/`. So a kernel-test falsification is
-#   re-checked by a full `--sweep` and by nothing else, which means it can rot between sweeps exactly
-#   the way a Kani record cannot.
+#   replayed by a full `--sweep` and by nothing else. Between sweeps `--compile-since` compiles one in
+#   the merge queue when the diff touches its patch or a file it rewrites, so the record that stops
+#   building stops the queue and the record that stops going red still waits for the sweep.
+# - **What `--compile-since` costs.** Each leg is a `cargo check` of what the patch dirtied. All 141
+#   records the checks reached on 2026-12-02 (UTC), 279 legs, took 878 s in one process pinned to four
+#   cores of a local host, not a hosted runner. Cold, the first leg on each target took 19 to 24 s and
+#   every later one about 3 s. Of the 200 merges before that date 38 reached a record, 59 at most, so
+#   the one job in verify.yml is not sharded; a diff that touches every record has no headroom there.
+# - **What `--compile-since` does not see.** It is `cargo check`, so a defect that only code
+#   generation, linking or an image build reports passes. It looks at the files a patch rewrites, so a
+#   diff that renames something the patch's added lines call, and touches none of those files, is not
+#   compiled. It names and does not compile a record whose patch rewrites a file outside the packages
+#   it checks, which today are the three that patch `patches/std-nife` and the one that patches
+#   `pinned_tls_exerciser`: the first three want `cargo xtask std-exerciser`, 3 min 58 s for one
+#   record on an 80-core host (2026-12-02 UTC), where a `cargo check` there takes seconds. Nor is it
+#   run for a bump in `Cargo.lock` or `rust-toolchain.toml`, which no patch rewrites. Its features are
+#   one build's: the kernel with `system_tests` on, so code under `not(feature = "system_tests")` and
+#   the shipped boot path compile in no leg, and a file counts as reached when its package is, though
+#   that package may build for one target alone (`jh7110_watchdog`) or hold only `cfg(test)` code.
 # - **A kernel record is swept on the architectures its patch names** (milestone 323 (the falsification record is incomplete in five ways)).
 #   `Architecture:` in the patch head (default `aarch64`) picks the legs, and takes a comma list
 #   (`Architecture: aarch64, riscv64, x86_64`): each leg is its own boot and each must come back red,
@@ -862,6 +885,25 @@ class Harness:
         return argv + ["--harness", self.qualified, "--exact", "--output-format=terse"]
 
 
+def architecture_problem(body):
+    """Why a patch's `Architecture:` line cannot be read, or None. Anything ARCH_DECL does not match
+    whole would otherwise read as no line at all, and boot aarch64 alone under a head claiming more.
+
+    Name: provisional, minted 2026-12-02 (UTC) by lane/kernel-falsifications-compile-in-queue.
+    """
+    head = body.split("diff --git")[0]
+    said = re.findall(r"^[^\w\n]*architectures?[^\w\n]*:.*$", head, re.M | re.I)
+    if not said:
+        return None
+    if len(said) > 1:
+        return "has %d `Architecture:` lines; one list names every leg" % len(said)
+    hit = ARCH_DECL.fullmatch(said[0])
+    if hit is None or not all(a.strip() in ARCHES for a in hit.group(1).split(",")):
+        return ("says `%s`; the line is `Architecture:` and a comma list of %s, with nothing after "
+                "it (put the reason on its own line)" % (said[0].strip(), ", ".join(ARCHES)))
+    return None
+
+
 class KernelTest(Harness):
     """A kernel `#[test_case]` carrying a `Falsification:` block (milestone 305).
 
@@ -1193,6 +1235,28 @@ def ratchet_problems():
 
 def selftest():
     """Fixtures for the ratchet; no tree, no git. Exit non-zero if any expectation fails."""
+    bad_heads = 0
+    for what, head, want in [
+        ("no line is fine", "Falsifies x.\n", 0),
+        ("one ISA", "Architecture: x86_64\n", 0),
+        ("a list", "Architecture: aarch64, riscv64, x86_64\n", 0),
+        ("a trailing parenthetical", "Architecture: aarch64, x86_64 (portable code).\n", 1),
+        ("words", "Architecture: all three\n", 1),
+        ("an unknown ISA", "Architecture: aarch64, sparc\n", 1),
+        ("a misspelled key", "Architectures: aarch64, x86_64\n", 1),
+        ("a listed key", "- Architecture: riscv64\n", 1),
+        ("a bold key", "**Architecture:** riscv64\n", 1),
+        ("two lines", "Architecture: aarch64\nArchitecture: x86_64\n", 1),
+        ("prose naming an architecture", "The architecture does not matter.\n", 0),
+        ("a line in the diff is not the head's", "x\ndiff --git a/b b/b\nArchitecture: all\n", 0),
+    ]:
+        got = int(architecture_problem(head) is not None)
+        if got != want:
+            print("falsifications --selftest: Architecture line, %s: wanted %d problem(s), got %d"
+                  % (what, want, got))
+            bad_heads += 1
+    if bad_heads:
+        return 1
     old = "#[test_case]\nfn an_old_claim() {}\n"
     cases = [
         ("a new test with no block fails",
@@ -1446,9 +1510,10 @@ def check(hs, pkgs, kts=()):
                                      capture_output=True, text=True), wanted)))
     for t in kts:
         if (t.kind != "host test" and t.state == "replayable" and t.patch
-                and not all(a in ARCHES for a in t.architectures)):
-            problems.append("%s:%d: `%s` declares `Architecture: %s`; the three are %s"
-                            % (t.rel, t.line, t.patch, t.architecture, ", ".join(ARCHES)))
+                and os.path.exists(os.path.join(root, t.patch))):
+            bad = architecture_problem(open(os.path.join(root, t.patch), errors="replace").read())
+            if bad:
+                problems.append("%s:%d: `%s` %s" % (t.rel, t.line, t.patch, bad))
     for t in kts:
         if t.kind == "kernel test" and t.state == "replayable" and t.patch:
             for bad in t.environment_problems():
@@ -2200,6 +2265,112 @@ def sweep(hs, only=None, empty_is_clean=False, attested=False):
     return 1 if (survivors or broken or hung) else 0
 
 
+# **Compiling a booting record without booting it** (provisional). A kernel-test or swish-check
+# record boots only in the weekly sweep, and `git apply --check` is all a pull request asks of it.
+# `cargo check` of the two test images and the programs they load, for each leg the record names,
+# asks whether the patched tree still compiles, at seconds a record. The target is the one `xtask`
+# builds the leg for.
+CHECK_TARGETS = {"aarch64": "aarch64-unknown-none-softfloat",
+                 "riscv64": "riscv64imac-unknown-none-elf",
+                 "x86_64": "x86_64-unknown-none"}
+CHECK_COMMANDS = (["-p", "kernel", "-p", "system_tests", "--tests"],
+                  ["-p", "components", "-p", "fixtures",
+                   "--features", "components/confinement_attackers"])
+CHECK_ROOTS = ("kernel", "system_tests", "components", "fixtures")
+
+
+def patched_files(path):
+    """Every file a patch names on either side of a hunk header, repo-relative."""
+    body = open(os.path.join(root, path), errors="replace").read()
+    return set(re.findall(r"^(?:---|\+\+\+) [ab]/(\S+)", body, re.M))
+
+
+def compile_records(kts, base):
+    """The booting records whose patch, or a file it rewrites, differs between `base` and HEAD.
+    Every booting record when `base` is None."""
+    todo = [t for t in kts if t.kind != "host test" and t.state == "replayable" and t.patch]
+    if base is None:
+        return todo
+    changed = set(subprocess.run(["git", "-C", root, "diff", "--name-only", "--no-renames", base, "HEAD"],
+                                 capture_output=True, text=True, check=True).stdout.splitlines())
+    return [t for t in todo if t.patch in changed or patched_files(t.patch) & changed]
+
+
+def unchecked_files(files):
+    """The files CHECK_COMMANDS does not compile: in no workspace package its roots depend on."""
+    meta = metadata(no_deps=False)
+    ws = meta["workspace_root"]
+    edges = {n["id"]: [d["pkg"] for d in n["deps"]] for n in meta["resolve"]["nodes"]}
+    closure, stack = set(), [p["id"] for p in meta["packages"] if p["name"] in CHECK_ROOTS]
+    while stack:
+        cur = stack.pop()
+        if cur not in closure:
+            closure.add(cur)
+            stack.extend(edges.get(cur, []))
+    dirs = {os.path.relpath(os.path.dirname(p["manifest_path"]), ws) + "/": p["id"] in closure
+            for p in meta["packages"]}
+    out = []
+    for f in sorted(files):
+        owner = max((d for d in dirs if f.startswith(d)), key=len, default=None)
+        if owner is None or not dirs[owner]:
+            out.append(f)
+    return out
+
+
+def compile_patched(todo):
+    """Apply each record's patch, check every leg it names, revert. Non-zero when one fails."""
+    d = dirty()
+    if d:
+        print("script/falsifications --compile refuses to run on a dirty working tree, because "
+              "it applies and reverts patches:\n%s" % d)
+        return 2
+    began = time.monotonic()
+    failed, unseen, late = [], [], []
+    for t in todo:
+        patch = os.path.join(root, t.patch)
+        outside = unchecked_files(patched_files(t.patch))
+        if outside:
+            print("==> %s::%s\n    not compiled here: it rewrites %s (see BUGS)"
+                  % (t.package, t.name, ", ".join(outside)))
+            unseen.append(t)
+            continue
+        print("==> %s::%s" % (t.package, t.name), flush=True)
+        applied = subprocess.run(["git", "-C", root, "apply", patch], capture_output=True, text=True)
+        if applied.returncode != 0:
+            print("    STALE    %s" % applied.stderr.strip())
+            failed.append(t)
+            continue
+        try:
+            for arch in t.architectures:
+                began_leg, verdict = time.monotonic(), "compiles"
+                for what in CHECK_COMMANDS:
+                    rc, out, _, hung = run_bounded(
+                        ["cargo", "check", "--locked", "--quiet", "--target", CHECK_TARGETS[arch]] + what,
+                        LIMIT_KANI, {"CARGO_TERM_COLOR": "never"})
+                    if rc != 0:
+                        verdict = "NO VERDICT" if hung else "DOES NOT COMPILE"
+                        errors = re.findall(r"^error.*(?:\n.+)*", out, re.M)
+                        print("    %s" % "\n    ".join("\n".join(errors or [out])[-4000:].splitlines()))
+                        break
+                print("    %s on %s (%.1f s)" % (verdict, arch, time.monotonic() - began_leg), flush=True)
+                if verdict != "compiles":
+                    (late if verdict == "NO VERDICT" else failed).append(t)
+                    break
+        finally:
+            rev = subprocess.run(["git", "-C", root, "apply", "-R", patch], capture_output=True, text=True)
+        if rev.returncode != 0:
+            print("    COULD NOT REVERT %s; your tree is modified\n    %s" % (t.patch, rev.stderr.strip()))
+            return 3
+    print("\n%d record(s) compiled under their patch, %d failed, %d without a verdict, %d not compiled here (%.0f s)"
+          % (len(todo) - len(unseen) - len(failed) - len(late), len(failed), len(late), len(unseen),
+             time.monotonic() - began))
+    for t in failed:
+        print("  stale     %s::%s  (%s): re-cut the patch and replay it" % (t.package, t.name, t.patch))
+    for t in late:
+        print("  no verdict %s::%s  (%s): a check ran past %d s" % (t.package, t.name, t.patch, LIMIT_KANI))
+    return 1 if failed or late else 0
+
+
 def affected_packages(base, hs):
     """Which harness packages a diff can reach, by the rule `script/verify --affected-since` uses.
 
@@ -2845,6 +3016,20 @@ elif mode == "--plan-since":
         print("shard %d: %d record(s), estimated %.0f s (%s)" % (
             i, len(sh), load, ", ".join(sorted({h.package for h in sh}))))
     print(json.dumps(list(range(1, len(shards) + 1))))
+elif mode in ("--compile-since", "--plan-compile-since"):
+    if len(args) < 2:
+        sys.exit("usage: script/falsifications %s <base-ref>" % mode)
+    todo = compile_records(kts, args[1])
+    if mode == "--compile-since":
+        sys.exit(compile_patched(todo))
+    for t in todo:
+        print("%s::%s (%s)" % (t.package, t.name, t.architecture))
+    print(len(todo))
+elif mode == "--compile":
+    todo = [t for t in compile_records(kts, None) if len(args) < 2 or t.package in args[1:]]
+    if not todo:
+        sys.exit("script/falsifications --compile: no booting record selected")
+    sys.exit(compile_patched(todo))
 elif mode in ("", "--all"):
     table(hs, pkgs, kts)
 else:

@@ -3,7 +3,7 @@
 //! name this crate's dependency. It names
 //! nothing outside itself, which is the condition of that copy. The spawner's control words, which
 //! no client sends, are in `control`; the grant table and the reject codes need
-//! `domain_name_system`, and are in their own modules.
+//! `domain_name_stub_resolver`, and are in their own modules.
 
 /// The longest host name a client may write, in dotted text without a trailing dot. `RFC 1035`'s
 /// 255-byte wire limit is 253 characters of dotted text.
@@ -19,12 +19,12 @@ pub const MAXIMUM_NAME_TEXT_BYTES: usize = 253;
 /// Name: provisional, minted 2026-11-16 (UTC) by milestone/1086-resolver-contract-outside-review-items.
 pub const MAXIMUM_NAME_FIELD_BYTES: usize = MAXIMUM_NAME_TEXT_BYTES + 1;
 
-/// How many IPv4 addresses one answer carries back, the same bound `domain_name_system::Answer`
-/// keeps.
+/// How many IPv4 addresses one answer carries back. The bound is this protocol's own, what the
+/// client's page has room for by agreement: a reply may hold more, and the resolver sends the first
+/// this many.
 ///
 /// Name: provisional, decided by the maintainer on 2026-11-14 (UTC) at the crate's outside review:
-/// an address that is not a memory location says which kind it is, as
-/// `domain_name_system::MAXIMUM_IPV4_ADDRESSES` does.
+/// an address that is not a memory location says which kind it is.
 pub const MAXIMUM_IPV4_ADDRESSES: usize = 8;
 
 /// Where the client writes the host name in its page.
@@ -86,7 +86,7 @@ pub mod status {
     pub const DENIED: u8 = 1;
     /// The name server says the name does not exist (`NXDOMAIN`).
     pub const NO_SUCH_NAME: u8 = 2;
-    /// A reply came back and `domain_name_system::Query::accept` refused it. The detail byte is
+    /// A reply came back and `domain_name_stub_resolver::Query::accept` refused it. The detail byte is
     /// the protocol crate's `reject_code` of the reason.
     pub const REFUSED: u8 = 3;
     /// No reply the resolver could believe arrived before it gave up.
@@ -94,7 +94,7 @@ pub mod status {
     /// The name server answered with a failure other than `NXDOMAIN`. The detail byte is its response
     /// code.
     pub const SERVER_ERROR: u8 = 5;
-    /// The page did not hold a host name `domain_name_system::Name::from_dotted` accepts.
+    /// The page did not hold a host name `domain_name_stub_resolver::Name::from_dotted` accepts.
     pub const BAD_NAME: u8 = 6;
     /// The client has a grant and has not attached its page yet.
     pub const NOT_ATTACHED: u8 = 7;

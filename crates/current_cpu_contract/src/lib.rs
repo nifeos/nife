@@ -15,8 +15,7 @@
 //! kernel never wrote (the allowance and the tick). The CPU word is an id, not an index into
 //! `0..count`: size per-core arrays by [`CPU_ID_BOUND`].
 //!
-//! The layout grows only by appending a word that reads zero where a kernel never wrote it, so a
-//! new field never changes the magic.
+//! Any change a reader can see, an added word included, bumps [`VERSION`] and re-mints the magic.
 //!
 //! # BUGS
 //!
@@ -45,9 +44,9 @@ use core::sync::atomic::{AtomicU64, Ordering};
 ///
 /// A published program's standard library carries its own copy of this value and compares it
 /// before reading the CPU or the allowance: a program built against `CURRCPU1` reads a page under
-/// any other magic as having no allowance and walks on one thread. The layout grows only by
-/// appending a word that reads zero where a kernel never wrote it, so a new field never changes the
-/// magic. A change to [`CPU_ID_BOUND`] does, and so does a layout break.
+/// any other magic as having no allowance and walks on one thread. Any change a
+/// reader can see re-mints the magic: an added word, a change to [`CPU_ID_BOUND`] or a layout
+/// break.
 ///
 /// Name: ratified 2026-11-19 (UTC).
 pub const MAGIC: [u8; 8] = *b"CURRCPU1";

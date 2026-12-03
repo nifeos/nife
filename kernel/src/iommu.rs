@@ -197,6 +197,12 @@ pub(crate) fn confine(rid: u32, regions: &[DirectMemoryAccessRegion]) -> Result<
         if !overlaps && n < all.len() {
             all[n] = r;
             n += 1;
+        } else if !overlaps {
+            crate::println!(
+                "  iommu: region {:#x}+{:#x} not reserved for {rid:#06x}; writes to it fault",
+                r.base,
+                r.size
+            );
         }
     });
     let regions = &all[..n];
