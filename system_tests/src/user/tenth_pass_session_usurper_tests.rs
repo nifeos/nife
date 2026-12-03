@@ -7,7 +7,7 @@
 //! tried through the real dispatcher from a real second client's own table, each refusal must
 //! park nothing, and the server must still answer an ordinary caller afterwards. The kernel-side
 //! gate is the claim's whole mechanism, so the sweep also tries the two minting roads (`BADGE`
-//! on the copy, `SEND_CAP` of the copy) by which a client would manufacture a better credential.
+//! on the copy, `SEND_CAPABILITY` of the copy) by which a client would manufacture a better credential.
 //!
 //! Name: provisional (this pass's lane, 2026-10-27 UTC), for the module, the file and each
 //! function. Cross-ISA: the rights gates, the badge rule and the rendezvous are portable kernel
@@ -17,25 +17,21 @@
 
 use core::sync::atomic::{AtomicBool, AtomicU8, AtomicU64, Ordering};
 
-use abi::Error;
+use moho_abi::Error;
 
 use crate::arch::exceptions::TrapFrame;
-// The `cap` module and these names still carry their pre-sweep spelling
-// (design/naming/capability-spelling-worklist.md renames them when the tree is quiet); aliased here so
-// this file spells `capability` out everywhere a reader looks (calef, 2026-10-06).
-use crate::cap::{
-    Object, Rights, rendezvous_cap as rendezvous_capability,
-    rendezvous_cap_badged as rendezvous_capability_badged,
+use crate::capability_object::{
+    Object, Rights, rendezvous_capability, rendezvous_capability_badged,
 };
 use crate::sched;
-use crate::syscall::invoke;
+use crate::system_call::invoke;
 
 /// The word the live server answers every `CALL` with.
 const SERVED: u64 = 0x99;
 
 /// `invoke` through the real dispatcher, the way a program's `svc`/`ecall` reaches it.
 fn call(slot: u64, method: u64, a0: u64, a1: u64, a2: u64) -> Result<i64, Error> {
-    let mut frame = TrapFrame::for_user_entry(0, 0, [0, 0, 0]);
+    let mut frame = TrapFrame::for_user_entry(0, 0, [0; 4]);
     invoke(&mut frame, slot, method, a0, a1, a2)
 }
 
@@ -54,7 +50,7 @@ fn wait_for(mut done: impl FnMut() -> bool) -> bool {
 /// server answers an ordinary caller before and after the sweep** (claim 26).
 ///
 /// The usurper here is the test itself (the sweep) and a real spawned second client that parks
-/// itself in `RECEIVE_CAP` from its own table, the way a program sitting where the server sits
+/// itself in `RECEIVE_CAPABILITY` from its own table, the way a program sitting where the server sits
 /// would. The live server is a spawned thread answering `CALL`s, so a refusal that wedged the
 /// endpoint or stranded the server would fail the closing control, not just the assertion.
 ///
@@ -69,15 +65,15 @@ fn a_badged_session_copy_reaches_no_server_surface_and_the_server_serves_on() {
     static SERVER_DONE: AtomicBool = AtomicBool::new(false);
     let server = sched::spawn(move || {
         while SERVED_COUNT.load(Ordering::SeqCst) < 2 {
-            let m = sched::ipc_receive_cap(ep);
-            let Object::Reply(caller) = sched::current_cap(m[1])
+            let m = sched::inter_process_communication_receive_capability(ep);
+            let Object::Reply(..) = sched::current_capability(m[1])
                 .expect("the call carried no reply capability")
-                .object
+                .object()
             else {
                 continue;
             };
-            sched::ipc_reply(caller, [SERVED, 0]);
-            let _ = sched::delete_current_cap(m[1]);
+            // `ipc_reply` consumes the reply capability itself.
+            sched::ipc_reply(m[1], [SERVED, 0]).expect("the server's reply was refused");
             SERVED_COUNT.fetch_add(1, Ordering::SeqCst);
         }
         SERVER_DONE.store(true, Ordering::SeqCst);
@@ -93,7 +89,7 @@ fn a_badged_session_copy_reaches_no_server_surface_and_the_server_serves_on() {
                 .expect("the control client could not hold its capability");
             let reply = sched::ipc_call(ep, [0xAA, 0]);
             CONTROL_REPLY.store(reply[0], Ordering::SeqCst);
-            let _ = sched::delete_current_cap(slot);
+            let _ = sched::delete_current_capability(slot);
         })
         .expect("no control client");
         assert!(
@@ -113,33 +109,33 @@ fn a_badged_session_copy_reaches_no_server_surface_and_the_server_serves_on() {
 
     // The sweep: every server-side surface, through the dispatcher, on the session copy.
     assert_eq!(
-        call(session, abi::rendezvous::RECEIVE, 0, 0, 0),
+        call(session, moho_abi::rendezvous::RECEIVE, 0, 0, 0),
         Err(Error::NotPermitted),
         "a WRITE-only session copy received on the server's endpoint (claim 26)",
     );
     assert_eq!(
-        call(session, abi::rendezvous::RECEIVE_CAP, 0, 0, 0),
+        call(session, moho_abi::rendezvous::RECEIVE_CAPABILITY, 0, 0, 0),
         Err(Error::NotPermitted),
         "a WRITE-only session copy parked as the server (claim 26)",
     );
     assert_eq!(
-        call(session, abi::rendezvous::REAP, 0xE0E0, 0, 0),
+        call(session, moho_abi::rendezvous::REAP, 0xE0E0, 0, 0),
         Err(Error::NotPermitted),
         "a session copy reaped through the server's endpoint (claim 26)",
     );
     assert_eq!(
         call(
             session,
-            abi::rendezvous::SURVEY,
+            moho_abi::rendezvous::SURVEY,
             0,
-            abi::survey::record::STATE,
+            moho_abi::survey::record::STATE,
             0
         ),
         Err(Error::NotPermitted),
         "a session copy surveyed the server's domain (claim 26)",
     );
     assert_eq!(
-        call(session, abi::rendezvous::BADGE, 0x99, 0, 0),
+        call(session, moho_abi::rendezvous::BADGE, 0x99, 0, 0),
         Err(Error::NotPermitted),
         "a GRANT-less session copy minted a fresh badged view of the endpoint (claim 26)",
     );
@@ -148,7 +144,7 @@ fn a_badged_session_copy_reaches_no_server_surface_and_the_server_serves_on() {
     assert_eq!(
         call(
             session,
-            abi::rendezvous::SEND_CAP,
+            moho_abi::rendezvous::SEND_CAPABILITY,
             session,
             Rights::READ.bits() as u64,
             0
@@ -173,8 +169,15 @@ fn a_badged_session_copy_reaches_no_server_surface_and_the_server_serves_on() {
     let usurper = sched::spawn(move || {
         let slot = sched::grant(rendezvous_capability_badged(ep, Rights::WRITE, 0x78))
             .expect("the usurper could not hold its capability");
-        let mut frame = TrapFrame::for_user_entry(0, 0, [0, 0, 0]);
-        match invoke(&mut frame, slot, abi::rendezvous::RECEIVE_CAP, 0, 0, 0) {
+        let mut frame = TrapFrame::for_user_entry(0, 0, [0; 4]);
+        match invoke(
+            &mut frame,
+            slot,
+            moho_abi::rendezvous::RECEIVE_CAPABILITY,
+            0,
+            0,
+            0,
+        ) {
             Ok(v) => {
                 PARK_KIND.store(1, Ordering::SeqCst);
                 PARK_WORD.store(v as u64, Ordering::SeqCst);
@@ -184,7 +187,7 @@ fn a_badged_session_copy_reaches_no_server_surface_and_the_server_serves_on() {
                 PARK_WORD.store(e as i64 as u64, Ordering::SeqCst);
             }
         }
-        let _ = sched::delete_current_cap(slot);
+        let _ = sched::delete_current_capability(slot);
     })
     .expect("no usurper thread");
     assert!(
@@ -215,6 +218,6 @@ fn a_badged_session_copy_reaches_no_server_surface_and_the_server_serves_on() {
         0,
         "a receiver was still parked on the endpoint after the server and the usurper both left",
     );
-    let _ = sched::delete_current_cap(session);
+    let _ = sched::delete_current_capability(session);
     crate::memory_region::destroy(endpoint_region);
 }

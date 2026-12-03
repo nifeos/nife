@@ -16,15 +16,12 @@
 //!
 //! Attacks rows: 6, 7, 8, 9
 
-use abi::Error;
+use moho_abi::Error;
 
 use crate::arch::exceptions::TrapFrame;
-// The `cap` module and these names still carry their pre-sweep spelling
-// (design/naming/capability-spelling-worklist.md renames them when the tree is quiet); aliased here so
-// this file spells `capability` out everywhere a reader looks (calef, 2026-10-06).
-use crate::cap::{Rights, rendezvous_cap as rendezvous_capability};
+use crate::capability_object::{Rights, rendezvous_capability};
 use crate::sched;
-use crate::syscall::invoke;
+use crate::system_call::invoke;
 
 /// A spinner, so a supervised child stays alive until the test kills it. The same per-ISA one
 /// instruction `force_kill_tests` uses.
@@ -37,15 +34,22 @@ const SPIN_STUB: &[u32] = crate::user::x86_programs::SPIN;
 
 /// `invoke` through the real dispatcher, the way a program's `svc`/`ecall` reaches it.
 fn call(slot: u64, method: u64, a0: u64, a1: u64, a2: u64) -> Result<i64, Error> {
-    let mut frame = TrapFrame::for_user_entry(0, 0, [0, 0, 0]);
+    let mut frame = TrapFrame::for_user_entry(0, 0, [0; 4]);
     invoke(&mut frame, slot, method, a0, a1, a2)
 }
 
 /// One `SURVEY` step: `(next cursor, tid, record word)`. The walk writes the tid and the record
 /// into the frame's second and third argument registers, which the plain `call` helper drops.
 fn survey_step(slot: u64, cursor: u64, record: u64) -> Result<(u64, u64, u64), Error> {
-    let mut frame = TrapFrame::for_user_entry(0, 0, [0, 0, 0]);
-    let next = invoke(&mut frame, slot, abi::rendezvous::SURVEY, cursor, record, 0)?;
+    let mut frame = TrapFrame::for_user_entry(0, 0, [0; 4]);
+    let next = invoke(
+        &mut frame,
+        slot,
+        moho_abi::rendezvous::SURVEY,
+        cursor,
+        record,
+        0,
+    )?;
     Ok((next as u64, frame.arg(1), frame.arg(2)))
 }
 
@@ -125,9 +129,9 @@ fn a_stranger_with_every_right_reads_no_liveness_and_reaps_nothing() {
 
     // The three refusals must be one word (claim 7): liveness is the owner's fact, not the
     // stranger's, and a made-up tid must not read differently from a real one.
-    let live = call(stranger, abi::rendezvous::REAP, foreign_live, 0, 0);
-    let dead = call(stranger, abi::rendezvous::REAP, foreign_dead, 0, 0);
-    let invented = call(stranger, abi::rendezvous::REAP, 0xE0E0_E0E0, 0, 0);
+    let live = call(stranger, moho_abi::rendezvous::REAP, foreign_live, 0, 0);
+    let dead = call(stranger, moho_abi::rendezvous::REAP, foreign_dead, 0, 0);
+    let invented = call(stranger, moho_abi::rendezvous::REAP, 0xE0E0_E0E0, 0, 0);
     assert_eq!(
         live,
         Err(Error::NotSupervised),
@@ -155,19 +159,19 @@ fn a_stranger_with_every_right_reads_no_liveness_and_reaps_nothing() {
     // The owner, on the same live child, does learn liveness: `StillAlive`, not `NotSupervised`.
     // That asymmetry is claim 7 seen from the owning side.
     assert_eq!(
-        call(owner, abi::rendezvous::REAP, foreign_live, 0, 0),
+        call(owner, moho_abi::rendezvous::REAP, foreign_live, 0, 0),
         Err(Error::StillAlive),
         "the owning endpoint could not tell its own live child from a foreign corpse",
     );
 
     // And the owning endpoints reap their own corpses: the positive controls.
     assert_eq!(
-        call(owner, abi::rendezvous::REAP, foreign_dead, 0, 0),
+        call(owner, moho_abi::rendezvous::REAP, foreign_dead, 0, 0),
         Ok(0),
         "the owning endpoint could not reap its own corpse (claim 6's positive control)",
     );
     assert_eq!(
-        call(owner_of_own, abi::rendezvous::REAP, own_dead, 0, 0),
+        call(owner_of_own, moho_abi::rendezvous::REAP, own_dead, 0, 0),
         Ok(0),
         "the owning endpoint could not reap the corpse it was granted",
     );
@@ -213,14 +217,14 @@ fn a_survey_walk_survives_mid_walk_churn_and_names_no_stranger() {
     // One step of the walk over a one-member domain, then the domain grows and shrinks under
     // the open walk: a second child is born after the first step and dies on its own fault,
     // which is real churn (a spinner would never honor an armed kill inside a bounded wait).
-    let (next, first_tid, _) = survey_step(viewer, 0, abi::survey::record::STATE)
+    let (next, first_tid, _) = survey_step(viewer, 0, moho_abi::survey::record::STATE)
         .expect("the first SURVEY step refused the owning viewer");
     assert_eq!(
         first_tid, first,
         "the walk's first name was not the domain's one member at step time",
     );
     assert!(
-        next != abi::survey::DONE,
+        next != moho_abi::survey::DONE,
         "the domain answered empty with a live child in it",
     );
     let (second, _) = supervised_child(super::supervised_child::FAULT_STUB, own);
@@ -235,10 +239,10 @@ fn a_survey_walk_survives_mid_walk_churn_and_names_no_stranger() {
     let mut count = 1usize;
     let mut cursor = next;
     let mut second_state = 0;
-    while cursor != abi::survey::DONE {
-        let (next, tid, word) = survey_step(viewer, cursor, abi::survey::record::STATE)
+    while cursor != moho_abi::survey::DONE {
+        let (next, tid, word) = survey_step(viewer, cursor, moho_abi::survey::record::STATE)
             .expect("a SURVEY step refused after mid-walk churn");
-        if next == abi::survey::DONE {
+        if next == moho_abi::survey::DONE {
             break;
         }
         assert!(
@@ -264,15 +268,15 @@ fn a_survey_walk_survives_mid_walk_churn_and_names_no_stranger() {
     assert_eq!(count, 2, "the walk named extra members: {members:?}");
     assert_eq!(
         second_state,
-        abi::survey::DEAD,
+        moho_abi::survey::DEAD,
         "a dead-unreaped child did not read DEAD in its own domain's walk",
     );
 
     // Claim 9, empirically: every name this endpoint's walk returned is one it may reap (Ok, or
     // StillAlive while the member lives), and none is one a stranger's endpoint may touch.
     for &tid in members {
-        let as_owner = call(owner, abi::rendezvous::REAP, tid, 0, 0);
-        let as_stranger = call(stranger, abi::rendezvous::REAP, tid, 0, 0);
+        let as_owner = call(owner, moho_abi::rendezvous::REAP, tid, 0, 0);
+        let as_stranger = call(stranger, moho_abi::rendezvous::REAP, tid, 0, 0);
         assert!(
             matches!(as_owner, Ok(0) | Err(Error::StillAlive)),
             "a member of the view was outside the reap's scope: the view and the reap differ \

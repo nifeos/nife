@@ -14,21 +14,18 @@
 //!
 //! Attacks rows: 23
 
-use abi::Error;
+use moho_abi::Error;
 
 use crate::arch::exceptions::TrapFrame;
-// The `cap` module and these names still carry their pre-sweep spelling
-// (design/naming/capability-spelling-worklist.md renames them when the tree is quiet); aliased here so
-// this file spells `capability` out everywhere a reader looks (calef, 2026-10-06).
-use crate::cap::{Object, Rights, memory_region_cap_rights as region_capability_rights};
-use crate::sched::{
-    self, current_cap as current_capability, delete_current_cap as delete_current_capability,
+use crate::capability_object::{
+    Object, Rights, memory_region_capability_rights as region_capability_rights,
 };
-use crate::syscall::invoke;
+use crate::sched::{self, delete_current_capability};
+use crate::system_call::invoke;
 
 /// `invoke` through the real dispatcher, the way a program's `svc`/`ecall` reaches it.
 fn call(slot: u64, method: u64, a0: u64, a1: u64, a2: u64) -> Result<i64, Error> {
-    let mut frame = TrapFrame::for_user_entry(0, 0, [0, 0, 0]);
+    let mut frame = TrapFrame::for_user_entry(0, 0, [0; 4]);
     invoke(&mut frame, slot, method, a0, a1, a2)
 }
 
@@ -49,18 +46,19 @@ fn authority_does_not_come_home_with_the_memory_a_child_hands_back() {
 
     // The spawner's share: a split child region with the parent's full authority, exactly what
     // `root_supervisor` hands `spawner`.
-    let child = call(parent, abi::memory_region::SPLIT, 8, 0, 0).expect("SPLIT refused") as u64;
+    let child =
+        call(parent, moho_abi::memory_region::SPLIT, 8, 0, 0).expect("SPLIT refused") as u64;
 
     // The child still builds (the positive control, before any drop).
-    let built = call(child, abi::memory_region::RETYPE, 0, 0, 0)
+    let built = call(child, moho_abi::memory_region::RETYPE, 0, 0, 0)
         .expect("the split child budget could not retype before the drop");
     let _ = delete_current_capability(built as u64);
 
-    // The drop: the progenitor's own construction authority, deleted the way `SYS_CAP_DELETE`
+    // The drop: the progenitor's own construction authority, deleted the way `SYSTEM_CALL_CAPABILITY_DELETE`
     // deletes it. Afterwards the identical build answers `NoSuchSlot`.
     delete_current_capability(parent).expect("the drop failed");
     assert_eq!(
-        call(parent, abi::memory_region::RETYPE, 0, 0, 0),
+        call(parent, moho_abi::memory_region::RETYPE, 0, 0, 0),
         Err(Error::NoSuchSlot),
         "the dropped budget retyped after the drop (claim 23)",
     );
@@ -68,7 +66,7 @@ fn authority_does_not_come_home_with_the_memory_a_child_hands_back() {
     // The child tears its own region down: `DESTROY` returns its pages to the parent region, so
     // the parent region is full again while the dropper holds no capability naming it.
     assert_eq!(
-        call(child, abi::memory_region::DESTROY, 0, 0, 0),
+        call(child, moho_abi::memory_region::DESTROY, 0, 0, 0),
         Ok(0),
         "the split child could not destroy its own region",
     );
@@ -77,17 +75,21 @@ fn authority_does_not_come_home_with_the_memory_a_child_hands_back() {
     // Nothing in this table names the parent region any more: not the dropped slot, not a slot
     // minted since, not the child's. Scanning every slot is the strongest form the kernel-side
     // table allows; a retype on the remembered slot number is the dispatcher's own answer.
-    for slot in 0..crate::cap::CAPABILITY_TABLE_SLOTS as u64 {
-        if let Ok(held) = current_capability(slot) {
+    // The table is walked whole rather than by key: a key carries its slot's generation, so a
+    // bare slot number resolves only a slot that was never reused.
+    sched::with_current_capability_table(|table| {
+        for (key, held) in table.iter() {
             assert!(
-                held.object != Object::MemoryRegion(region),
-                "slot {slot} still names the dropped budget's region after the child handed its \
+                *held.object() != Object::MemoryRegion(region),
+                "key {:#x} still names the dropped budget's region after the child handed its \
                  pages back: authority came home with the memory (claim 23)",
+                key.bits(),
             );
         }
-    }
+    })
+    .expect("this thread has no capability table to scan");
     assert_eq!(
-        call(parent, abi::memory_region::RETYPE, 0, 0, 0),
+        call(parent, moho_abi::memory_region::RETYPE, 0, 0, 0),
         Err(Error::NoSuchSlot),
         "the dropped budget's slot number spent memory that had come home to its region \
          (claim 23)",

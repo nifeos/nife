@@ -3,8 +3,8 @@
 //! capability whose *object* was destroyed under it rather than deleted from a slot, and a parent
 //! capability deleted in the middle of a SPLIT chain.
 //!
-//! Every attack drives the real dispatcher (`syscall::invoke`) the way a program's `svc`/`ecall`
-//! reaches it. Passes 8 and 9 consumed capabilities with `SYS_CAP_DELETE` and deleted a neighbor
+//! Every attack drives the real dispatcher (`system_call::invoke`) the way a program's `svc`/`ecall`
+//! reaches it. Passes 8 and 9 consumed capabilities with `SYSTEM_CALL_CAPABILITY_DELETE` and deleted a neighbor
 //! in one flat table; the angles here are the two other ways a capability dies. Nothing parks
 //! without a peer that later arrives, and every region is reclaimed.
 //!
@@ -16,22 +16,19 @@
 
 use core::sync::atomic::{AtomicBool, AtomicU64, Ordering};
 
-use abi::Error;
+use moho_abi::Error;
 
 use crate::arch::exceptions::TrapFrame;
-// The `cap` module and these names still carry their pre-sweep spelling
-// (design/naming/capability-spelling-worklist.md renames them when the tree is quiet); aliased here so
-// this file spells `capability` out everywhere a reader looks (calef, 2026-10-06).
-use crate::cap::{Object, Rights, memory_region_cap_rights as region_capability_rights};
-use crate::sched::{
-    self, current_cap as current_capability, delete_current_cap as delete_current_capability,
+use crate::capability_object::{
+    Object, Rights, memory_region_capability_rights as region_capability_rights,
 };
-use crate::syscall::invoke;
+use crate::sched::{self, current_capability, delete_current_capability};
+use crate::system_call::invoke;
 
 /// `invoke` through the real dispatcher, the way a program's `svc`/`ecall` reaches it. Copied in
 /// shape from `confinement_attack_tests::call`.
 fn call(slot: u64, method: u64, a0: u64, a1: u64, a2: u64) -> Result<i64, Error> {
-    let mut frame = TrapFrame::for_user_entry(0, 0, [0, 0, 0]);
+    let mut frame = TrapFrame::for_user_entry(0, 0, [0; 4]);
     invoke(&mut frame, slot, method, a0, a1, a2)
 }
 
@@ -52,7 +49,7 @@ fn wait_for(mut done: impl FnMut() -> bool) -> bool {
 /// nothing** (claim 4, §12 (call/reply IPC: a one-shot reply capability), the decision the claim
 /// lives under).
 ///
-/// The earlier passes consumed capabilities with `SYS_CAP_DELETE`; the `Reply` is the one
+/// The earlier passes consumed capabilities with `SYSTEM_CALL_CAPABILITY_DELETE`; the `Reply` is the one
 /// capability the kernel itself consumes, on the `REPLY` path, with no `cap_delete` from the
 /// holder. A real `CALL` from a spawned caller parks it, this thread plays the server through the
 /// dispatcher, and the used slot must answer `NoSuchSlot`, never a second reply that would answer
@@ -78,25 +75,26 @@ fn a_one_shot_reply_answers_once_and_never_again() {
         wait_for(|| sched::rendezvous_waiting_senders(ep) == 1),
         "the caller never parked, so nothing proved the one-shot path",
     );
-    let [word, reply_slot, second, _badge, tag] = sched::ipc_receive_cap(ep);
+    let [word, reply_slot, second, _badge, tag] =
+        sched::inter_process_communication_receive_capability(ep);
     assert_eq!(word, 0x1111, "the server read the wrong request word");
     assert_eq!(second, 0x2222, "the server read the wrong second word");
     assert_eq!(
         tag,
-        abi::rendezvous::REPLY_DELIVERED,
+        moho_abi::rendezvous::REPLY_DELIVERED,
         "the delivery was not tagged as a Reply (§245)",
     );
     match current_capability(reply_slot)
         .expect("the CALL delivered no reply capability")
-        .object
+        .object()
     {
-        Object::Reply(caller) => assert_eq!(caller, client, "the Reply named the wrong thread"),
+        Object::Reply(caller, _) => assert_eq!(*caller, client, "the Reply named the wrong thread"),
         other => panic!("the delivered slot held a non-Reply object: {other:?}"),
     }
 
     // First use: the caller is answered, and says so.
     assert_eq!(
-        call(reply_slot, abi::reply::REPLY, 0x99, 0x88, 0),
+        call(reply_slot, moho_abi::reply::REPLY, 0x99, 0x88, 0),
         Ok(0),
         "the one-shot Reply refused its one answer",
     );
@@ -113,7 +111,7 @@ fn a_one_shot_reply_answers_once_and_never_again() {
     // Second use on the consumed slot: the claim under test. A let-through would answer the
     // caller (or a recycled slot's object) a second time.
     assert_eq!(
-        call(reply_slot, abi::reply::REPLY, 0x77, 0, 0),
+        call(reply_slot, moho_abi::reply::REPLY, 0x77, 0, 0),
         Err(Error::NoSuchSlot),
         "a consumed Reply was invoked again and the dispatcher acted on it: a one-shot \
          capability answered twice (claim 4)",
@@ -143,13 +141,14 @@ fn a_one_shot_reply_answers_once_and_never_again() {
 fn a_capability_over_a_destroyed_object_performs_nothing() {
     let region = crate::memory_region::create(16).expect("no region");
     let budget = sched::grant(region_capability_rights(region, Rights::ALL)).expect("grant budget");
-    let frame = call(budget, abi::memory_region::RETYPE, 0, 0, 0).expect("RETYPE refused") as u64;
+    let frame =
+        call(budget, moho_abi::memory_region::RETYPE, 0, 0, 0).expect("RETYPE refused") as u64;
     let destroyer =
         sched::grant(region_capability_rights(region, Rights::WRITE)).expect("grant destroyer");
 
     // Destroy the region under the frame's feet: every object retyped from it is reclaimed.
     assert_eq!(
-        call(destroyer, abi::memory_region::DESTROY, 0, 0, 0),
+        call(destroyer, moho_abi::memory_region::DESTROY, 0, 0, 0),
         Ok(0),
         "DESTROY refused a childless region with no resident",
     );
@@ -157,7 +156,7 @@ fn a_capability_over_a_destroyed_object_performs_nothing() {
     // The stale frame capability: a slice would mint a new capability naming pages the region
     // returned to the untyped pool.
     assert_eq!(
-        call(frame, abi::page_frame::SLICE, 0, 1, 0),
+        call(frame, moho_abi::page_frame::SLICE, 0, 1, 0),
         Err(Error::NoSuchSlot),
         "a capability over a destroyed object sliced after the destruction: a consumed object \
          was used again, and the new capability names reclaimed pages (claim 4)",
@@ -166,7 +165,7 @@ fn a_capability_over_a_destroyed_object_performs_nothing() {
     // the frame, a region capability names a generational id, so the refusal word is whichever
     // gate refuses; what the claim forbids is a success.
     assert!(
-        call(budget, abi::memory_region::RETYPE, 0, 0, 0).is_err(),
+        call(budget, moho_abi::memory_region::RETYPE, 0, 0, 0).is_err(),
         "a capability naming a destroyed region retyped pages after the destruction (claim 4)",
     );
     assert!(
@@ -188,7 +187,8 @@ fn a_capability_over_a_destroyed_object_performs_nothing() {
 fn deleting_a_parent_capability_leaves_the_split_child_unharmed() {
     let region = crate::memory_region::create(16).expect("no region");
     let parent = sched::grant(region_capability_rights(region, Rights::ALL)).expect("grant parent");
-    let child = call(parent, abi::memory_region::SPLIT, 4, 0, 0).expect("SPLIT refused") as u64;
+    let child =
+        call(parent, moho_abi::memory_region::SPLIT, 4, 0, 0).expect("SPLIT refused") as u64;
 
     // Delete the parent only. The child slot and the child region both stay.
     delete_current_capability(parent).expect("delete of the parent failed");
@@ -202,14 +202,14 @@ fn deleting_a_parent_capability_leaves_the_split_child_unharmed() {
     );
 
     // The child still resolves AND still spends: a retype through the real dispatcher.
-    let frame = call(child, abi::memory_region::RETYPE, 0, 0, 0)
+    let frame = call(child, moho_abi::memory_region::RETYPE, 0, 0, 0)
         .expect("the child budget could not retype after its parent slot was deleted");
     let _ = delete_current_capability(frame as u64);
 
     // Teardown: destroy the child region through the child capability, then the parent's region
     // comes back whole, proving the chain was left consistent.
     assert_eq!(
-        call(child, abi::memory_region::DESTROY, 0, 0, 0),
+        call(child, moho_abi::memory_region::DESTROY, 0, 0, 0),
         Ok(0),
         "the child region could not be destroyed after the parent slot was deleted",
     );
