@@ -213,7 +213,6 @@ dependencies = [
  "domain_name_stub_resolver",
  "driver_process_contract",
  "e1000e_ethernet",
- "entropy_contract",
  "extensible_host_controller_interface",
  "file_allocation_table",
  "file_system_contract",
@@ -494,11 +493,6 @@ dependencies = [
 ]
 
 [[package]]
-name = "entropy_contract"
-version = "0.1.0-pre.1"
-source = "git+https://github.com/partsfoundry/entropy_contract?rev=ef3174f0bc0a57fa9c118b2e061c9053e9bd6aa4#ef3174f0bc0a57fa9c118b2e061c9053e9bd6aa4"
-
-[[package]]
 name = "equivalent"
 version = "1.0.2"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -567,7 +561,6 @@ dependencies = [
  "domain_name_resolution_contract",
  "domain_name_resolution_fixture",
  "driver_process_contract",
- "entropy_contract",
  "extensible_host_controller_interface",
  "file_system_contract",
  "file_system_fixture",
@@ -869,7 +862,6 @@ dependencies = [
  "direct_memory_access_validator",
  "driver_process_contract",
  "e1000e_ethernet",
- "entropy_contract",
  "extensible_host_controller_interface",
  "file_system_contract",
  "file_system_fixture",
@@ -1077,7 +1069,7 @@ dependencies = [
 [[package]]
 name = "moho_abi"
 version = "0.1.0-pre.1"
-source = "git+https://github.com/nifeos/moho_abi?rev=68f3f845089c8bf8ded7c2f70d02fab30f22fa55#68f3f845089c8bf8ded7c2f70d02fab30f22fa55"
+source = "git+https://github.com/nifeos/moho_abi?rev=462a80f76bea3d28d67d26cfc2414ff3e5ee5560#462a80f76bea3d28d67d26cfc2414ff3e5ee5560"
 
 [[package]]
 name = "moho_partition_types"
@@ -1566,7 +1558,6 @@ dependencies = [
  "credential_contract",
  "domain_name_resolution_contract",
  "driver_process_contract",
- "entropy_contract",
  "file_system_contract",
  "graphics_contract",
  "installed_programs",
@@ -1631,7 +1622,6 @@ dependencies = [
  "domain_name_stub_resolver",
  "driver_process_contract",
  "e1000e_ethernet",
- "entropy_contract",
  "file_system_contract",
  "file_system_fixture",
  "grant_plan",
@@ -1926,7 +1916,6 @@ version = "0.1.0"
 dependencies = [
  "counter_frequency_contract",
  "current_cpu_contract",
- "entropy_contract",
  "moho_abi",
  "socket_contract",
 ]

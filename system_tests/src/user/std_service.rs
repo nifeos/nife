@@ -296,7 +296,7 @@ fn spawn_std(
         let report = crate::sched::ipc_receive(ready);
         assert_eq!(
             report[0],
-            entropy_contract::READY,
+            moho_abi::entropy::READY,
             "the entropy service did not come up for the std program (it reported {:#x})",
             report[0],
         );

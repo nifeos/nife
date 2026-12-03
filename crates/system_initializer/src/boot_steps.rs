@@ -10,25 +10,25 @@
 use super::*;
 
 /// Draw `out.len()` bytes from the entropy service through `request`, at most
-/// [`entropy_contract::MAXIMUM_BYTES`] at a time, as `components/src/credentialer.rs`'s `fill`
+/// [`moho_abi::entropy::MAXIMUM_BYTES`] at a time, as `components/src/credentialer.rs`'s `fill`
 /// does. `false` when the service could not supply them all; the caller then generates no password.
 fn fill_entropy(request: u64, out: &mut [u8]) -> bool {
     let mut done = 0;
     while done < out.len() {
-        let want = (out.len() - done).min(entropy_contract::MAXIMUM_BYTES);
+        let want = (out.len() - done).min(moho_abi::entropy::MAXIMUM_BYTES);
         let (r0, r1) = call(
             request,
-            entropy_contract::request(entropy_contract::Operation::GET, want)
+            moho_abi::entropy::request(moho_abi::entropy::Operation::GET, want)
                 .expect("GET is a defined operation"),
             0,
         );
-        let Some(n) = entropy_contract::delivered_bytes(r0) else {
+        let Some(n) = moho_abi::entropy::delivered_bytes(r0) else {
             return false;
         };
         if n < want {
             return false;
         }
-        done += entropy_contract::copy_delivered_bytes(n, r1, &mut out[done..]);
+        done += moho_abi::entropy::copy_delivered_bytes(n, r1, &mut out[done..]);
     }
     true
 }
@@ -431,7 +431,7 @@ fn start_instruction_entropy(
     must_ok(start_child(entropy, RNG_MODE_INSTRUCTION, 0, 0));
     let (verdict, _, _) = receive(ready);
     capability_delete(ready);
-    if verdict == entropy_contract::READY {
+    if verdict == moho_abi::entropy::READY {
         Some(request)
     } else {
         capability_delete(request);
@@ -499,7 +499,7 @@ fn start_virtual_io_entropy(
         // `READY` comes after the service's first bufferful from the device.
         let (verdict, _, _) = receive(ready);
         capability_delete(ready);
-        let entropy_ready = verdict == entropy_contract::READY;
+        let entropy_ready = verdict == moho_abi::entropy::READY;
         if entropy_ready {
             Some(request)
         } else {

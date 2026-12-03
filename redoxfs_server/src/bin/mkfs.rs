@@ -2,7 +2,7 @@
 //!
 //! Creates a filesystem with two capabilities and no more: a block-service endpoint for one disk
 //! (`file_system_contract::block`), the power to destroy that disk, and an entropy endpoint
-//! (`entropy_contract`), the power to obtain random bytes. Neither suffices alone: a filesystem
+//! (`moho_abi::entropy`), the power to obtain random bytes. Neither suffices alone: a filesystem
 //! carries a unique id, and the vendored RedoxFS has no `no_std` randomness, so the engine takes
 //! the uuid as an argument (`vendor/README.md` divergence 4,
 //! `patches/redoxfs-no-std-create-uuid.patch`). The kernel-side test runs it with both, with the

@@ -359,16 +359,16 @@ fn transaction_id() -> Result<u16, Fail> {
     let no_entropy = Fail::Status(Outcome::of(status::NO_ENTROPY));
     let (r0, r1) = call(
         ENTROPY,
-        entropy_contract::request(entropy_contract::Operation::GET, 2)
+        moho_abi::entropy::request(moho_abi::entropy::Operation::GET, 2)
             .expect("GET is a defined operation"),
         0,
     );
-    let n = entropy_contract::delivered_bytes(r0).ok_or(no_entropy)?;
+    let n = moho_abi::entropy::delivered_bytes(r0).ok_or(no_entropy)?;
     if n < 2 {
         return Err(Fail::Status(Outcome::of(status::NO_ENTROPY)));
     }
     let mut bytes = [0u8; 2];
-    let _ = entropy_contract::copy_delivered_bytes(n, r1, &mut bytes);
+    let _ = moho_abi::entropy::copy_delivered_bytes(n, r1, &mut bytes);
     Ok(u16::from_le_bytes(bytes))
 }
 

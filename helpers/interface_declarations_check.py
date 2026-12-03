@@ -103,6 +103,7 @@ OWED = {}
 FOLDED = {
     'moho_abi::byte_sink': 'byte_sink_contract',
     'moho_abi::clock': 'clock_contract',
+    'moho_abi::entropy': 'entropy_contract',
     'moho_abi::grant': 'grant_contract',
 }
 
