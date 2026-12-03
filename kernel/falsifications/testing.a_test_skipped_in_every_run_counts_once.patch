@@ -7,6 +7,7 @@ per run. The result line then subtracts more skips than the tests selected and p
 
 Expected to fail: the test's `assert_eq!`, 4 skipped against 2.
 
+diff --git a/kernel/src/testing.rs b/kernel/src/testing.rs
 --- a/kernel/src/testing.rs
 +++ b/kernel/src/testing.rs
 @@ -277,7 +277,8 @@
