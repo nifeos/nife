@@ -295,7 +295,7 @@ fn record_jh7110(dtb: &device_tree_blob::DeviceTreeBlob<'_>) {
         Ok(Some(_))
     );
     if let Some(found) = crg
-        && (found.from_tree() || has_trng)
+        && (found.is_from_tree() || has_trng)
     {
         *JH7110_CRG.lock() = Some(found);
         if let (Ok(sys), Ok(bus)) = (

@@ -343,7 +343,7 @@ fn clock_plan(hertz: u64) -> bool {
         match *step {
             Step::EnableClock(clock) => {
                 let index = clock.index();
-                let Some(address) = SYSTEM_TOP_GROUP.clock_address(&location, clock) else {
+                let Some(address) = SYSTEM_TOP_GROUP.clock_physical_address(&location, clock) else {
                     record(format_args!(
                         "clock_step kind=enable index={index} refused=1"
                     ));
@@ -352,7 +352,7 @@ fn clock_plan(hertz: u64) -> bool {
                 };
                 let word = address as *mut u32;
                 // SAFETY: the STG window both published trees give, reached physically, and a
-                // word `clock_address` found inside it. A read-modify-write of a word that holds
+                // word `clock_physical_address` found inside it. A read-modify-write of a word that holds
                 // this one clock, as the kernel's driver does it.
                 let (before, after) = unsafe {
                     let before = core::ptr::read_volatile(word);
@@ -366,14 +366,14 @@ fn clock_plan(hertz: u64) -> bool {
             }
             Step::DeassertReset(reset) => {
                 let id = reset.index();
-                let Some(line) = SYSTEM_TOP_GROUP.reset_bit_address(&location, reset) else {
+                let Some(line) = SYSTEM_TOP_GROUP.reset_bit_physical_address(&location, reset) else {
                     record(format_args!("clock_step kind=deassert id={id} refused=1"));
                     ok = false;
                     continue;
                 };
-                let assert = line.assert_address as *mut u32;
-                let status = line.status_address as *const u32;
-                // SAFETY: as above; `reset_bit_address` found both words inside the window. The assert
+                let assert = line.assert_physical_address as *mut u32;
+                let status = line.status_physical_address as *const u32;
+                // SAFETY: as above; `reset_bit_physical_address` found both words inside the window. The assert
                 // word holds 32 resets, so only this line's bit is cleared.
                 let (before, status_before) = unsafe {
                     let before = core::ptr::read_volatile(assert);

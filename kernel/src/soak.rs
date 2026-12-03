@@ -556,7 +556,7 @@ fn arm_watchdog() -> Option<Watchdog> {
         core::str::from_utf8(found.compatible).unwrap_or("?"),
         found.base,
         sys.base_physical_address(),
-        if sys.from_tree() {
+        if sys.is_from_tree() {
             "named by this machine's tree"
         } else {
             "NOT named by this tree: the constant both published trees agree on"

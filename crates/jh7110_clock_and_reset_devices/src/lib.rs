@@ -123,15 +123,10 @@ impl Part {
             Part::System(plan) => plan.steps().get(index).map(system),
             Part::AlwaysOn(plan) => plan.steps().get(index).map(always_on),
             Part::FirstEthernetPort(bring_up) => {
-                bring_up
-                    .steps()
-                    .iter()
-                    .flatten()
-                    .nth(index)
-                    .map(|step| match step {
-                        Gmac0Step::System(step) => system(step),
-                        Gmac0Step::AlwaysOn(step) => always_on(step),
-                    })
+                bring_up.steps().nth(index).map(|step| match step {
+                    Gmac0Step::System(step) => system(step),
+                    Gmac0Step::AlwaysOn(step) => always_on(step),
+                })
             }
         }
     }
@@ -219,12 +214,11 @@ pub const DEVICES: [Device; 5] = [
     },
     Device {
         base_physical_address: 0x1603_0000,
-        parts: &[Part::FirstEthernetPort(Gmac0BringUp {
-            select_transmit_parent: Some(
+        parts: &[Part::FirstEthernetPort(
+            GMAC0_BRING_UP.with_transmit_parent(
                 GMAC0_TRANSMIT_PARENT_REDUCED_MEDIA_INDEPENDENT_INTERFACE_RTX,
             ),
-            ..GMAC0_BRING_UP
-        })],
+        )],
         rated_clock: None,
     },
     Device {

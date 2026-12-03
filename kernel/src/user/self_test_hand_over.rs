@@ -213,7 +213,7 @@ fn start_jh7110_trng(half: &mut KernelHalf) -> Option<crate::sched::RendezvousId
     }
     if let Some(window) = entropy_service::jh7110_crg_window() {
         half.words[word::CLOCK_WINDOW] = window.base_physical_address();
-        if window.from_tree() {
+        if window.is_from_tree() {
             half.flags |= flag::CLOCK_FROM_TREE;
         }
     }

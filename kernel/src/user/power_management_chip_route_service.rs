@@ -126,7 +126,7 @@ fn timing(controller: u64, address: u8) -> Option<designware_inter_integrated_ci
     let word = |physical: u64| unsafe {
         core::ptr::read_volatile(crate::arch::mmu::phys_to_virt(physical) as *const u32)
     };
-    let clock = |clock| SYSTEM.clock_address(&sys, clock).map(word);
+    let clock = |clock| SYSTEM.clock_physical_address(&sys, clock).map(word);
     let syscon = |offset: u64| word(SYSTEM_CONTROLLER_BASE_PHYSICAL_ADDRESS + offset);
     let words = InterIntegratedCircuitClockWords {
         bus_root: clock(SYSTEM_CLOCK_BUS_ROOT)?,

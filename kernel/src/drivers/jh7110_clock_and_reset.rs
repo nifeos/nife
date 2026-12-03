@@ -164,13 +164,13 @@ pub unsafe fn bring_up<D>(
     for step in plan.steps() {
         match *step {
             Step::EnableClock(index) => {
-                let Some(address) = domain.clock_address(location, index) else {
+                let Some(address) = domain.clock_physical_address(location, index) else {
                     report.rejected += 1;
                     continue;
                 };
                 let reg = phys_to_virt(address) as *mut u32;
                 // SAFETY: the window is device-mapped per this function's contract, and
-                // `clock_address` returned `Some`, so the word is aligned and whole inside it.
+                // `clock_physical_address` returned `Some`, so the word is aligned and whole inside it.
                 let before = unsafe { core::ptr::read_volatile(reg) };
                 // SAFETY: as above. A read-modify-write of a word this controller dedicates to
                 // one clock, so there is no neighbouring field to preserve beyond what the
@@ -188,13 +188,13 @@ pub unsafe fn bring_up<D>(
                 }
             }
             Step::SelectParent { clock, parent } => {
-                let Some(address) = domain.clock_address(location, clock) else {
+                let Some(address) = domain.clock_physical_address(location, clock) else {
                     report.rejected += 1;
                     continue;
                 };
                 let reg = phys_to_virt(address) as *mut u32;
                 // SAFETY: as `EnableClock`: a mapped device window per this function's contract,
-                // and `clock_address` found the word whole inside it.
+                // and `clock_physical_address` found the word whole inside it.
                 let before = unsafe { core::ptr::read_volatile(reg) };
                 // A parent wider than the multiplexer field is refused and nothing is stored.
                 let Ok(word) = ClockWord::from_bits(before).with_parent(parent) else {
@@ -211,14 +211,14 @@ pub unsafe fn bring_up<D>(
                 report.had_select_parent = true;
             }
             Step::DeassertReset(id) => {
-                let Some(bit) = domain.reset_bit_address(location, id) else {
+                let Some(bit) = domain.reset_bit_physical_address(location, id) else {
                     report.rejected += 1;
                     continue;
                 };
-                let assert = phys_to_virt(bit.assert_address) as *mut u32;
-                let status = phys_to_virt(bit.status_address) as *const u32;
+                let assert = phys_to_virt(bit.assert_physical_address) as *mut u32;
+                let status = phys_to_virt(bit.status_physical_address) as *const u32;
                 // SAFETY: the window is device-mapped per this function's contract, and
-                // `reset_bit_address` returned `Some`, so both words are whole inside it.
+                // `reset_bit_physical_address` returned `Some`, so both words are whole inside it.
                 let before = unsafe { core::ptr::read_volatile(assert) };
                 // SAFETY: as above. A read-modify-write, and it must be one: this word holds up
                 // to 32 resets and clobbering it would release or hold every other line in the
