@@ -61,11 +61,6 @@ mod control;
 
 pub use control::*;
 
-/// The resolver's own copy of the bound, checked against the parser's, because `wire` is copied
-/// into a standard library's platform abstraction layer (PAL), where `domain_name_system` cannot
-/// be named.
-const _: () = assert!(MAXIMUM_IPV4_ADDRESSES == domain_name_system::MAXIMUM_IPV4_ADDRESSES);
-
 // =================================================================================================
 // The resolver's endowment.
 // =================================================================================================

@@ -98,7 +98,8 @@ const TREE_NAMES_STATION: u64 = 1 << 48;
 
 /// **What the kernel hands the control process at spawn**, in its three argument words: the
 /// settings word, the region base with the PHY's MDIO address in its low bits, and the tree's
-/// station address. `None` when the settings do not fit their word ([`settings_word`]).
+/// station address. `None` when the settings do not fit their word: a value
+/// wider than its field there, or a variant the word has no code for.
 ///
 /// Name: provisional.
 pub fn control_spawn_words(region_physical_address: u64, inputs: &Inputs) -> Option<[u64; 3]> {

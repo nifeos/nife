@@ -20,8 +20,8 @@
 use crate::sync::{InterruptSafeMutualExclusionLock, rank};
 
 // Register offsets and bits from the GIC architecture specification, version 2 (Arm IHI 0048B),
-// chapter 4, under each register's own heading, and checked against Linux's
-// `include/linux/irqchip/arm-gic.h` (v6.16).
+// chapter 4, under each register's own heading, and checked against
+// OpenBSD's `sys/arch/arm64/dev/ampintc.c` (1.35).
 
 // The distributor, one per machine.
 

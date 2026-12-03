@@ -225,7 +225,7 @@ dependencies = [
  "disk_tree",
  "documentation",
  "domain_name_resolution_contract",
- "domain_name_system",
+ "domain_name_stub_resolver",
  "driver_process_contract",
  "e1000e_ethernet",
  "entropy_contract",
@@ -470,7 +470,7 @@ dependencies = [
 name = "domain_name_resolution_contract"
 version = "0.1.0"
 dependencies = [
- "domain_name_system",
+ "domain_name_stub_resolver",
 ]
 
 [[package]]
@@ -478,13 +478,13 @@ name = "domain_name_resolution_fixture"
 version = "0.1.0"
 dependencies = [
  "domain_name_resolution_contract",
- "domain_name_system",
+ "domain_name_stub_resolver",
 ]
 
 [[package]]
-name = "domain_name_system"
-version = "0.1.0-pre.2"
-source = "git+https://github.com/partsfoundry/domain_name_stub_resolver?rev=e6f92511e14eddfca687e2597f84e04a03f07455#e6f92511e14eddfca687e2597f84e04a03f07455"
+name = "domain_name_stub_resolver"
+version = "0.1.0-pre.3"
+source = "git+https://github.com/partsfoundry/domain_name_stub_resolver?rev=795a2f73f21bf59fc211ecf4a1b8e2f5579847ff#795a2f73f21bf59fc211ecf4a1b8e2f5579847ff"
 
 [[package]]
 name = "driver_process_contract"
@@ -800,7 +800,7 @@ source = "git+https://github.com/partsfoundry/intrusive_queue?rev=6a844ebe36803b
 [[package]]
 name = "jh7110_clock_and_reset"
 version = "0.1.0-pre.1"
-source = "git+https://github.com/partsfoundry/jh7110_clock_and_reset?rev=05ffa70d797d28bfe5a3205031d2500761f9ecd1#05ffa70d797d28bfe5a3205031d2500761f9ecd1"
+source = "git+https://github.com/partsfoundry/jh7110_clock_and_reset?rev=ad84f6f2f7d71256223bd3462cbd7fde8474dd0f#ad84f6f2f7d71256223bd3462cbd7fde8474dd0f"
 
 [[package]]
 name = "jh7110_clock_and_reset_contract"
@@ -1666,7 +1666,7 @@ dependencies = [
  "current_cpu_contract",
  "domain_name_resolution_contract",
  "domain_name_resolution_fixture",
- "domain_name_system",
+ "domain_name_stub_resolver",
  "e1000e_ethernet",
  "entropy_contract",
  "file_system_contract",

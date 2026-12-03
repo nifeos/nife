@@ -339,10 +339,11 @@ fn clock_plan(hertz: u64) -> bool {
     };
     let base = SYSTEM_TOP_GROUP_WINDOW.base_physical_address;
     let mut ok = true;
-    for step in ENTROPY_BRING_UP {
+    for step in ENTROPY_BRING_UP.steps() {
         match *step {
-            Step::EnableClock(index) => {
-                let Some(offset) = SYSTEM_TOP_GROUP.clock_offset(index) else {
+            Step::EnableClock(clock) => {
+                let index = clock.index();
+                let Some(offset) = SYSTEM_TOP_GROUP.clock_offset(clock) else {
                     record(format_args!(
                         "clock_step kind=enable index={index} refused=1"
                     ));
@@ -363,8 +364,9 @@ fn clock_plan(hertz: u64) -> bool {
                 ));
                 ok &= after & CLOCK_ENABLE != 0;
             }
-            Step::DeassertReset(id) => {
-                let Some(line) = SYSTEM_TOP_GROUP.reset_bit(id) else {
+            Step::DeassertReset(reset) => {
+                let id = reset.index();
+                let Some(line) = SYSTEM_TOP_GROUP.reset_bit(reset) else {
                     record(format_args!("clock_step kind=deassert id={id} refused=1"));
                     ok = false;
                     continue;

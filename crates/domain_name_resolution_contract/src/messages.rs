@@ -41,11 +41,11 @@ pub const fn forget_message(badge: u32) -> Option<(u64, u64)> {
     Some((control_word(OPERATION_FORGET, 0, 0, badge), 0))
 }
 
-/// A stable small number for each `domain_name_system::ReplyError`, the detail of a
+/// A stable small number for each `domain_name_stub_resolver::ReplyError`, the detail of a
 /// [`status::REFUSED`]: which check refused the reply, so that a forged answer and a broken server
 /// are not one word.
-pub const fn reject_code(reject: domain_name_system::ReplyError) -> u8 {
-    use domain_name_system::ReplyError;
+pub const fn reject_code(reject: domain_name_stub_resolver::ReplyError) -> u8 {
+    use domain_name_stub_resolver::ReplyError;
     match reject {
         ReplyError::Malformed(_) => 1,
         ReplyError::NotAResponse => 2,
@@ -55,6 +55,6 @@ pub const fn reject_code(reject: domain_name_system::ReplyError) -> u8 {
         ReplyError::NoSuchName => 6,
         ReplyError::ServerError { .. } => 7,
         ReplyError::ChainTooLong => 8,
-        ReplyError::NoIpv4Address => 9,
+        ReplyError::NoRecord => 9,
     }
 }

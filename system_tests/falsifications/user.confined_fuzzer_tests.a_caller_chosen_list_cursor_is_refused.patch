@@ -1,6 +1,8 @@
 Falsifies `system_tests::user::confined_fuzzer_tests::a_caller_chosen_list_cursor_is_refused`.
 
-Architecture: aarch64, riscv64, x86_64 (the hunk is portable kernel code, in the revocation log).
+Architecture: aarch64, riscv64, x86_64
+
+Every leg: the hunk is portable kernel code, in the revocation log.
 
 The defect this milestone's confined fuzzer found live (2026-10-06 UTC, seed 0x14): `AddressSpace::
 LIST` passed its caller-supplied cursor straight into the revocation log's walk, and a cursor is

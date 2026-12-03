@@ -17,11 +17,11 @@ clocks and resets alone.
 ## EXAMPLES
 
 ```rust
-use jh7110_clock_and_reset_devices::{Device, DEVICES, WindowName};
+use jh7110_clock_and_reset_devices::{Device, DEVICES, Part};
 
 // The TRNG's register base, as the device tree's `reg` gives it.
 let trng = Device::at(0x1600_c000).expect("the TRNG is in the table");
-assert_eq!(trng.parts[0].window, WindowName::SystemTopGroup);
+assert!(matches!(trng.parts, [Part::SystemTopGroup(_)]));
 assert!(trng.rated_clock.is_none());
 
 // A base the table does not hold is no device, and an index past the device's own is no clock.
