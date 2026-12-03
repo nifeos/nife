@@ -1,6 +1,7 @@
 //! **Which approval a delegated line asks to act within**, read off its argument page.
 //!
-//! Name: provisional, milestone 1156's lane, 2026-12-03 (UTC). The module takes its one item's name.
+//! Name: provisional, the lane of milestone 1156 (the grant contract release review),
+//! 2026-12-03 (UTC). The module takes its one item's name.
 
 use moho_abi::program_argument::{ArgumentPage, PAGE_BYTES};
 

@@ -85,7 +85,8 @@ impl Program {
     /// whole for a program without. The shell and the progenitor both call this, so both narrow
     /// alike. `manifest` is the one the line was planned to, which is this program's own.
     ///
-    /// Name: provisional, milestone 1156's lane, 2026-12-03 (UTC). No other name was considered.
+    /// Name: provisional, the lane of milestone 1156 (the grant contract release review),
+    /// 2026-12-03 (UTC). No other name was considered.
     pub fn narrowed_by_verb(self, manifest: &Manifest, verb: Option<&[u8]>) -> Manifest {
         match self.verbs() {
             Some(verbs) => narrow_by_verb(manifest, verbs, verb),

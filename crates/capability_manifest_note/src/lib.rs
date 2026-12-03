@@ -442,8 +442,8 @@ fn zero(d: &[u8], at: usize, len: usize) -> Result<(), Error> {
 /// #     file: FileGrantDeclaration::Forbidden, directory: DirectoryGrantDeclaration::Forbidden,
 /// #     short_options: NO_SHORT_OPTIONS, output: OutputDeclaration::Bytes, input: InputDeclaration::Forbidden,
 /// #     reports: true, interruptible: false, clock: false, domain: false, configuration: false,
-/// #     entropy: false, network: false, machine: false, share: false, reboot: false, sync: false,
-/// #     installer: false, catalog: false, indexes: IndexStoreDeclaration::Forbidden,
+/// #     entropy: false, network: false, machine_statistics: false, job_budget: false, reboot: false, sync: false,
+/// #     installer: false, catalog: false, index_store: IndexStoreDeclaration::Forbidden,
 /// #     activation_directory: false, console_input: false, startup: StartupContract::Native,
 /// # };
 /// const M: moho_abi::grant::Manifest = moho_abi::grant::Manifest {
@@ -668,8 +668,8 @@ pub const fn zoned_descriptor_bytes(zones: &[&str]) -> usize {
 /// #     file: FileGrantDeclaration::Forbidden, directory: DirectoryGrantDeclaration::Forbidden,
 /// #     short_options: NO_SHORT_OPTIONS, output: OutputDeclaration::Bytes, input: InputDeclaration::Forbidden,
 /// #     reports: true, interruptible: false, clock: false, domain: false, configuration: false,
-/// #     entropy: false, network: false, machine: false, share: false, reboot: false, sync: false,
-/// #     installer: false, catalog: false, indexes: IndexStoreDeclaration::Forbidden,
+/// #     entropy: false, network: false, machine_statistics: false, job_budget: false, reboot: false, sync: false,
+/// #     installer: false, catalog: false, index_store: IndexStoreDeclaration::Forbidden,
 /// #     activation_directory: false, console_input: false, startup: StartupContract::Native,
 /// # };
 /// const ZONES: &[&str] = &["", "example.net"];
