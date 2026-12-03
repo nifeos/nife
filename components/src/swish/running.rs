@@ -1316,13 +1316,13 @@ pub(super) fn drain_text_with(read: &mut dyn FnMut() -> Option<(u64, u64, u64)>)
             print(swish::FAULTED_SENTENCE);
             return;
         }
-        let mut buf = [0u8; byte_sink_contract::MAXIMUM_INLINE_BYTES];
-        match byte_sink_contract::Message::decode(
-            byte_sink_contract::MessageWords::new(w0, w1, w2),
+        let mut buf = [0u8; moho_abi::byte_sink::MAXIMUM_INLINE_BYTES];
+        match moho_abi::byte_sink::Message::decode(
+            moho_abi::byte_sink::MessageWords::new(w0, w1, w2),
             &mut buf,
         ) {
-            Ok(byte_sink_contract::Message::Bytes(n)) => print(&buf[..n]),
-            Ok(byte_sink_contract::Message::EndOfStream) => return,
+            Ok(moho_abi::byte_sink::Message::Bytes(n)) => print(&buf[..n]),
+            Ok(moho_abi::byte_sink::Message::EndOfStream) => return,
             Err(_) => {
                 print(b"\n  (that program sent something this shell cannot read as bytes)\n");
                 return;
@@ -1426,13 +1426,13 @@ pub(super) fn drain_diagnostics(dest: &mut dyn ByteOut, writers: usize) {
             break;
         }
         let (w0, w1, w2) = receive(ep);
-        let mut buf = [0u8; byte_sink_contract::MAXIMUM_INLINE_BYTES];
-        match byte_sink_contract::Message::decode(
-            byte_sink_contract::MessageWords::new(w0, w1, w2),
+        let mut buf = [0u8; moho_abi::byte_sink::MAXIMUM_INLINE_BYTES];
+        match moho_abi::byte_sink::Message::decode(
+            moho_abi::byte_sink::MessageWords::new(w0, w1, w2),
             &mut buf,
         ) {
-            Ok(byte_sink_contract::Message::Bytes(n)) => dest.push(&buf[..n]),
-            Ok(byte_sink_contract::Message::EndOfStream) => done += 1,
+            Ok(moho_abi::byte_sink::Message::Bytes(n)) => dest.push(&buf[..n]),
+            Ok(moho_abi::byte_sink::Message::EndOfStream) => done += 1,
             // The progenitor's failure sentinel arrives here too, as an `Operation::END_OF_STREAM` it sends on this rendezvous so
             // this drain can end; anything else is a program that cannot spell the contract.
             Err(_) => done += 1,

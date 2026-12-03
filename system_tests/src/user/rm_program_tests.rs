@@ -60,12 +60,12 @@ fn run_rm(rights: u64, name: &str, flags: u64) -> Option<Outcome> {
         let [w0, w1, w2, _, _] = sched::ipc_receive(report);
         // `rm` speaks the sink contract it declares, so the report is decoded the way any sink
         // decodes it: an end of stream with a non-zero reserved word is malformed, not an end.
-        match byte_sink_contract::Message::decode(
-            byte_sink_contract::MessageWords::new(w0, w1, w2),
-            &mut [0u8; byte_sink_contract::MAXIMUM_INLINE_BYTES],
+        match moho_abi::byte_sink::Message::decode(
+            moho_abi::byte_sink::MessageWords::new(w0, w1, w2),
+            &mut [0u8; moho_abi::byte_sink::MAXIMUM_INLINE_BYTES],
         ) {
-            Ok(byte_sink_contract::Message::Bytes(_)) => {}
-            Ok(byte_sink_contract::Message::EndOfStream) => {
+            Ok(moho_abi::byte_sink::Message::Bytes(_)) => {}
+            Ok(moho_abi::byte_sink::Message::EndOfStream) => {
                 // The verdict comes after the end, on its own endpoint (`grant_plan::rm_report`).
                 // Receiving it only now is what keeps it from overtaking the text.
                 let [status, removed, zero, _, _] = sched::ipc_receive(verdict);

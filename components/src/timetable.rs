@@ -39,7 +39,7 @@ use user_mode_runtime::{
 /// The document. Compiled in; see `BUGS`.
 const CONFIG: &str = include_str!("../timetable.conf");
 
-/// The output endpoint: the plan, and the summary. `byte_sink_contract` bytes. Unused with a
+/// The output endpoint: the plan, and the summary. `moho_abi::byte_sink` bytes. Unused with a
 /// registration page; see [`PAGE`].
 const OUT: u64 = contract::OUT_SLOT;
 /// The budget every instance is made of, and what pays this loader's scratch mappings.
@@ -1010,7 +1010,7 @@ fn collect(exits: &mut u64, faults: &mut u64) {
     user_mode_runtime::trap()
 }
 
-/// Write bytes down the output endpoint, `byte_sink_contract`-framed. Nothing, with a registration
+/// Write bytes down the output endpoint, `moho_abi::byte_sink`-framed. Nothing, with a registration
 /// page: see [`PAGE`].
 fn say(bytes: &[u8]) {
     if PAGE.load(core::sync::atomic::Ordering::Relaxed) != 0 {
@@ -1018,7 +1018,7 @@ fn say(bytes: &[u8]) {
     }
     let mut rest = bytes;
     while !rest.is_empty() {
-        let (words, n) = byte_sink_contract::pack(rest);
+        let (words, n) = moho_abi::byte_sink::pack(rest);
         send(OUT, words.word_zero, words.word_one, words.word_two);
         rest = &rest[n..];
     }
@@ -1046,7 +1046,7 @@ fn say_num(v: u64) {
 
 /// End the stream, report the verdict, and stop.
 ///
-/// The `byte_sink_contract` end-of-stream comes first so a reader draining text sees a stream that ended
+/// The `moho_abi::byte_sink` end-of-stream comes first so a reader draining text sees a stream that ended
 /// rather than one that stopped, and the verdict word after it so a spawn site reading one word
 /// still learns how this went.
 ///
@@ -1066,7 +1066,7 @@ fn done(code: u64) -> ! {
         );
         exit();
     }
-    send(OUT, byte_sink_contract::end_of_stream(), 0, 0);
+    send(OUT, moho_abi::byte_sink::end_of_stream(), 0, 0);
     send(OUT, code, 0, 0);
     exit();
 }

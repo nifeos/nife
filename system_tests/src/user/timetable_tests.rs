@@ -371,21 +371,21 @@ fn install_the_fixed_slots(
     assert_eq!(s, 3, "the supervision endpoint must land in slot 3");
 }
 
-/// One line of `byte_sink_contract` bytes off `ep`, without its newline. `None` at end of stream.
+/// One line of `moho_abi::byte_sink` bytes off `ep`, without its newline. `None` at end of stream.
 fn line(ep: RendezvousId, buf: &mut [u8; 256]) -> Option<usize> {
     let mut len = 0usize;
     loop {
         let m = crate::sched::ipc_receive(ep);
-        let mut chunk = [0u8; byte_sink_contract::MAXIMUM_INLINE_BYTES];
-        match byte_sink_contract::Message::decode(
-            byte_sink_contract::MessageWords::new(m[0], m[1], m[2]),
+        let mut chunk = [0u8; moho_abi::byte_sink::MAXIMUM_INLINE_BYTES];
+        match moho_abi::byte_sink::Message::decode(
+            moho_abi::byte_sink::MessageWords::new(m[0], m[1], m[2]),
             &mut chunk,
         ) {
-            Ok(byte_sink_contract::Message::EndOfStream) => return None,
+            Ok(moho_abi::byte_sink::Message::EndOfStream) => return None,
             Err(_) => {
                 panic!("the timetable wrote a malformed sink message")
             }
-            Ok(byte_sink_contract::Message::Bytes(n)) => {
+            Ok(moho_abi::byte_sink::Message::Bytes(n)) => {
                 for &b in &chunk[..n] {
                     if b == b'\n' {
                         return Some(len);
@@ -540,7 +540,7 @@ fn only_the_admitted_entries_fired(t: &Spawned) {
     // `least_authority_demo` squares its argument: 49 for `least_authority_demo 7`, 9 for
     // `least_authority_demo 3`. `memory_grant_depleter --mem 4` answers how many of its pages it
     // mapped, bounded by `MEM_GRANT_PAGES`. A leaked refusal (`date` and `wc` write
-    // `byte_sink_contract` bytes) fails on the value rather than on a count.
+    // `moho_abi::byte_sink` bytes) fails on the value rather than on a count.
     let mut nines = 0;
     let mut forty_nines = 0;
     let mut depleter_reports = 0;
