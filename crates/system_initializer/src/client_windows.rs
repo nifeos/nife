@@ -73,40 +73,40 @@ pub(super) const fn mounted_job_windows() -> Windows {
 /// **A directory grant's page as the shell sent it, copied out of the shell's frame**: the granted
 /// directory's name and the name set, read once from this copy, so a shell that rewrites its page
 /// after sending it changes nothing the progenitor decided. `None` is a page whose name does not
-/// decode (`file_system_contract::grant::page_name`), which refuses the grant.
+/// decode (`file_system_contract::start_conventions::grant::page_name`), which refuses the grant.
 ///
 /// Name: provisional.
 pub(super) struct ShellGrant {
-    page: [u8; file_system_contract::grant::PAGE_USED_BYTES],
+    page: [u8; file_system_contract::start_conventions::grant::PAGE_USED_BYTES],
 }
 
 impl ShellGrant {
     /// Copy the page mapped read-only at `theirs` (`receive_args`) and check its name decodes.
     pub(super) fn read(theirs: u64) -> Option<Self> {
-        let mut page = [0u8; file_system_contract::grant::PAGE_USED_BYTES];
+        let mut page = [0u8; file_system_contract::start_conventions::grant::PAGE_USED_BYTES];
         // SAFETY: `theirs` is one page mapped read-only by `receive_args`, and `PAGE_USED_BYTES`
         // is less than a page.
         unsafe {
             core::ptr::copy_nonoverlapping(theirs as *const u8, page.as_mut_ptr(), page.len());
         }
-        file_system_contract::grant::page_name(&page)?;
+        file_system_contract::start_conventions::grant::page_name(&page)?;
         Some(Self { page })
     }
 
     /// The granted directory, empty for the root of the shell's namespace.
     pub(super) fn name(&self) -> &[u8] {
         // `read` refused a page whose name does not decode.
-        file_system_contract::grant::page_name(&self.page).unwrap_or(&[])
+        file_system_contract::start_conventions::grant::page_name(&self.page).unwrap_or(&[])
     }
 
-    /// The name set, `file_system_contract::nameset`'s encoding; one 0 byte for none.
+    /// The name set, `file_system_contract::start_conventions::nameset`'s encoding; one 0 byte for none.
     pub(super) fn set(&self) -> &[u8] {
-        file_system_contract::grant::page_name_set(&self.page)
+        file_system_contract::start_conventions::grant::page_name_set(&self.page)
     }
 
     /// Whether the grant is a set of names rather than the whole directory.
     pub(super) fn is_set(&self) -> bool {
-        file_system_contract::nameset::count(self.set()) != 0
+        file_system_contract::start_conventions::nameset::count(self.set()) != 0
     }
 }
 
@@ -167,12 +167,17 @@ pub(super) fn bound_channel(
 ) -> Option<Fs> {
     let files = FsCalls::map(Some(fs), own_ut, mapped)?;
     // An empty name is the root of the shell's namespace, which has no name to descend into: the
-    // grant narrows the root handle instead (`file_system::NARROW`, §173 (narrowing the root of the shell's namespace)).
+    // grant narrows the root handle instead (`file_system::Operation::NARROW`, §173 (narrowing the root of the shell's namespace)).
     let handle = if name.is_empty() {
         files.narrow(fs_operation::ROOT, rights)
     } else {
         let name = core::str::from_utf8(name).ok()?;
-        files.named(fs_operation::OPENDIR, fs_operation::ROOT, name, rights)
+        files.named(
+            fs_operation::Operation::OPENDIR,
+            fs_operation::ROOT,
+            name,
+            rights,
+        )
     };
     bind_window(fs, &files, (windows, w), handle)
 }
@@ -186,7 +191,7 @@ pub(super) fn bind_directory(
     (own_ut, mapped): (u64, &mut bool),
     (care_words, page): ((u64, u64, u64), &ShellGrant),
 ) -> Option<Fs> {
-    use file_system_contract::grant as gr;
+    use file_system_contract::start_conventions::grant as gr;
     if !gr::words_carry_no_name(care_words.0, care_words.1, care_words.2) {
         return None;
     }
@@ -208,7 +213,8 @@ fn bind_window(
     }
     if call(
         fs.ep,
-        fs_operation::request(fs_operation::BIND, handle as u64, 0),
+        fs_operation::request(fs_operation::Operation::BIND, handle as u64, 0)
+            .expect("a request the contract packs"),
         w,
     )
     .0 != 0
@@ -268,7 +274,7 @@ pub(super) fn bound_index_store(
         ActivationGrant::IndexStore(rights) => rights,
         ActivationGrant::ReadOnly => {
             let handle = files.named(
-                fs_operation::OPENDIR,
+                fs_operation::Operation::OPENDIR,
                 fs_operation::ROOT,
                 installed_programs::DIRECTORY,
                 grant_contract::WordGrant::ReadOnly.rights(),
@@ -286,7 +292,7 @@ pub(super) fn bound_index_store(
         files.close(made);
     }
     let handle = files.named(
-        fs_operation::OPENDIR,
+        fs_operation::Operation::OPENDIR,
         act as u64,
         package_index::STORE_DIRECTORY,
         rights,
@@ -296,7 +302,7 @@ pub(super) fn bound_index_store(
 }
 
 /// **A sync-only endpoint for one job** (milestone 805 (`reboot` at the prompt),
-/// `file_system::BIND_SYNC`): window `w`'s badge bound sync-only, and the endpoint badged with it in a
+/// `file_system::Operation::BIND_SYNC`): window `w`'s badge bound sync-only, and the endpoint badged with it in a
 /// fresh slot the caller deletes once the job holds its copy. The window is marked bound, so its
 /// job's reap unbinds it, as for a directory grant.
 ///
@@ -312,7 +318,8 @@ pub(super) fn bind_sync_only(
     FsCalls::map(Some(fs), own_ut, mapped)?;
     if call(
         fs.ep,
-        fs_operation::request(fs_operation::BIND_SYNC, 0, 0),
+        fs_operation::request(fs_operation::Operation::BIND_SYNC, 0, 0)
+            .expect("a request the contract packs"),
         w,
     )
     .0 != 0
@@ -355,7 +362,13 @@ pub(super) fn job_channel(fs: Fs, w: u64, own_ut: u64, mapped: &mut bool) -> Opt
 pub(super) fn unbind(files: Option<u64>, windows: &mut Windows, w: u64) {
     if let Some(ep) = files
         && windows.is_bound(w)
-        && call(ep, fs_operation::request(fs_operation::UNBIND, 0, 0), w).0 == 0
+        && call(
+            ep,
+            fs_operation::request(fs_operation::Operation::UNBIND, 0, 0)
+                .expect("a request the contract packs"),
+            w,
+        )
+        .0 == 0
     {
         windows.set_bound(w, false);
     }
@@ -389,19 +402,31 @@ impl FsCalls {
     }
 
     /// A name-taking verb: the name goes at the page's start, its length in the request.
-    pub(super) fn named(&self, verb: u64, handle: u64, name: &str, w1: u64) -> i64 {
+    pub(super) fn named(
+        &self,
+        verb: fs_operation::Operation,
+        handle: u64,
+        name: &str,
+        w1: u64,
+    ) -> i64 {
         let len = name.len().min(PAGE_BYTES);
         // SAFETY: the page is mapped read/write (`map`) and `len` is at most a page.
         unsafe { core::ptr::copy_nonoverlapping(name.as_ptr(), Self::page(), len) };
-        call(self.ep, fs_operation::request(verb, handle, len as u64), w1).0 as i64
+        call(
+            self.ep,
+            fs_operation::request(verb, handle, len as u64).expect("a request the contract packs"),
+            w1,
+        )
+        .0 as i64
     }
 
-    /// `file_system::NARROW`: a second handle on the directory `handle` names, carrying `rights` (§173). No
+    /// `file_system::Operation::NARROW`: a second handle on the directory `handle` names, carrying `rights` (§173). No
     /// name rides in the page. A negative reply is the server's refusal.
     pub(super) fn narrow(&self, handle: u64, rights: u64) -> i64 {
         call(
             self.ep,
-            fs_operation::request(fs_operation::NARROW, handle, 0),
+            fs_operation::request(fs_operation::Operation::NARROW, handle, 0)
+                .expect("a request the contract packs"),
             rights,
         )
         .0 as i64
@@ -410,7 +435,8 @@ impl FsCalls {
     pub(super) fn close(&self, handle: i64) {
         call(
             self.ep,
-            fs_operation::request(fs_operation::CLOSE, handle as u64, 0),
+            fs_operation::request(fs_operation::Operation::CLOSE, handle as u64, 0)
+                .expect("a request the contract packs"),
             0,
         );
     }
@@ -421,7 +447,8 @@ impl FsCalls {
         let want = out.len().min(PAGE_BYTES);
         let n = call(
             self.ep,
-            fs_operation::request(fs_operation::READ, handle, want as u64),
+            fs_operation::request(fs_operation::Operation::READ, handle, want as u64)
+                .expect("a request the contract packs"),
             0,
         )
         .0 as i64;
@@ -439,7 +466,8 @@ impl FsCalls {
     pub(super) fn replace(&self, handle: u64, bytes: &[u8]) -> bool {
         if call(
             self.ep,
-            fs_operation::request(fs_operation::TRUNCATE, handle, 0),
+            fs_operation::request(fs_operation::Operation::TRUNCATE, handle, 0)
+                .expect("a request the contract packs"),
             0,
         )
         .0 as i64
@@ -453,7 +481,8 @@ impl FsCalls {
             let at = (i * PAGE_BYTES) as u64;
             let n = call(
                 self.ep,
-                fs_operation::request(fs_operation::WRITE, handle, chunk.len() as u64),
+                fs_operation::request(fs_operation::Operation::WRITE, handle, chunk.len() as u64)
+                    .expect("a request the contract packs"),
                 at,
             )
             .0 as i64;
@@ -466,21 +495,31 @@ impl FsCalls {
 
     /// Open `name` in `parent` for writing, creating it if it is not there.
     pub(super) fn open_or_create(&self, parent: u64, name: &str) -> i64 {
-        let h = self.named(fs_operation::OPEN, parent, name, 0);
+        let h = self.named(fs_operation::Operation::OPEN, parent, name, 0);
         if h >= 0 {
             h
         } else {
-            self.named(fs_operation::CREATE, parent, name, 0)
+            self.named(fs_operation::Operation::CREATE, parent, name, 0)
         }
     }
 
     /// Descend into `name` in `parent` with every right, making it if it is not there.
     pub(super) fn directory(&self, parent: u64, name: &str) -> i64 {
-        let h = self.named(fs_operation::OPENDIR, parent, name, directory::rights::ALL);
+        let h = self.named(
+            fs_operation::Operation::OPENDIR,
+            parent,
+            name,
+            directory::rights::ALL,
+        );
         if h >= 0 {
             h
         } else {
-            self.named(fs_operation::MKDIR, parent, name, directory::rights::ALL)
+            self.named(
+                fs_operation::Operation::MKDIR,
+                parent,
+                name,
+                directory::rights::ALL,
+            )
         }
     }
 
@@ -488,7 +527,7 @@ impl FsCalls {
     pub(super) fn generation_exists(&self, act: u64, number: u32) -> bool {
         let mut name = [0u8; 10];
         let h = self.named(
-            fs_operation::OPEN,
+            fs_operation::Operation::OPEN,
             act,
             installed_programs::generation_name(number, &mut name),
             0,
@@ -509,7 +548,12 @@ impl FsCalls {
         act: u64,
         at: Carving,
     ) -> Result<(u32, Option<ReadGeneration>), ()> {
-        let c = self.named(fs_operation::OPEN, act, installed_programs::CURRENT, 0);
+        let c = self.named(
+            fs_operation::Operation::OPEN,
+            act,
+            installed_programs::CURRENT,
+            0,
+        );
         if c < 0 {
             return Ok((0, None));
         }
@@ -528,7 +572,7 @@ impl FsCalls {
     /// for [`FsCalls::generation`]'s reason: a copy cut short vouches for nothing.
     pub(super) fn index_copy(&self, act: u64, out: &mut [u8; PAGE_BYTES]) -> Result<usize, ()> {
         let store = self.named(
-            fs_operation::OPENDIR,
+            fs_operation::Operation::OPENDIR,
             act,
             package_index::STORE_DIRECTORY,
             directory::rights::READ,
@@ -537,7 +581,7 @@ impl FsCalls {
             return Err(());
         }
         let t = self.named(
-            fs_operation::OPEN,
+            fs_operation::Operation::OPEN,
             store as u64,
             package_index::IMAGE_INDEX_COPY,
             0,
@@ -567,7 +611,7 @@ impl FsCalls {
     ) -> Result<ReadGeneration, ()> {
         let mut name = [0u8; 10];
         let t = self.named(
-            fs_operation::OPEN,
+            fs_operation::Operation::OPEN,
             act,
             installed_programs::generation_name(number, &mut name),
             0,
@@ -585,7 +629,8 @@ impl FsCalls {
     fn read_whole(&self, handle: u64, at: Carving) -> Result<ReadGeneration, ()> {
         let size = call(
             self.ep,
-            fs_operation::request(fs_operation::FSTAT, handle, 0),
+            fs_operation::request(fs_operation::Operation::FSTAT, handle, 0)
+                .expect("a request the contract packs"),
             0,
         )
         .0 as i64;
@@ -600,7 +645,8 @@ impl FsCalls {
             let want = (len - done).min(PAGE_BYTES);
             let n = call(
                 self.ep,
-                fs_operation::request(fs_operation::READ, handle, want as u64),
+                fs_operation::request(fs_operation::Operation::READ, handle, want as u64)
+                    .expect("a request the contract packs"),
                 done as u64,
             )
             .0 as i64;
@@ -627,7 +673,7 @@ impl FsCalls {
         if let Some(table) = table {
             let mut name = [0u8; 10];
             let g = self.named(
-                fs_operation::CREATE,
+                fs_operation::Operation::CREATE,
                 act,
                 installed_programs::generation_name(number, &mut name),
                 0,
@@ -665,8 +711,10 @@ impl FsCalls {
         }
         let renamed = call(
             self.ep,
-            fs_operation::request(fs_operation::RENAME, act, src.len() as u64),
-            fs_operation::rename_destination(act, dst.len() as u64),
+            fs_operation::request(fs_operation::Operation::RENAME, act, src.len() as u64)
+                .expect("a request the contract packs"),
+            fs_operation::rename_destination(act, dst.len() as u64)
+                .expect("a request the contract packs"),
         )
         .0 as i64;
         if renamed != 0 {
@@ -678,7 +726,8 @@ impl FsCalls {
         // live and only as durable as the device makes it; that is recorded, not refused.
         call(
             self.ep,
-            fs_operation::request(fs_operation::SYNC, fs_operation::ROOT, 0),
+            fs_operation::request(fs_operation::Operation::SYNC, fs_operation::ROOT, 0)
+                .expect("a request the contract packs"),
             0,
         );
         true

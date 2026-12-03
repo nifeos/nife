@@ -1,6 +1,6 @@
 //! **The block device's configuration, read whole**: the generation bracket every multi-word
 //! read goes through, the capacity, `blk_size`, and the answers the block server builds from them
-//! for `block::GET_SIZE_BYTES` and `block::GET_LOGICAL_BLOCK_BYTES`. Split from `block_driver_roles`
+//! for `block::Operation::GET_SIZE_BYTES` and `block::Operation::GET_LOGICAL_BLOCK_BYTES`. Split from `block_driver_roles`
 //! along this seam, since each function here reads the configuration or turns it into a reply.
 //!
 //! Name: provisional, minted 2026-11-28 (UTC) by lane/190-logical-block-size.
@@ -58,7 +58,7 @@ pub(crate) fn read_block_size() -> u32 {
     size as u32
 }
 
-/// The answer to `block::GET_LOGICAL_BLOCK_BYTES`, from the device's `blk_size` when
+/// The answer to `block::Operation::GET_LOGICAL_BLOCK_BYTES`, from the device's `blk_size` when
 /// `VIRTIO_BLK_F_BLK_SIZE` was negotiated (`reported`), or 512 when it was not offered, since
 /// virtio then counts the device in 512-byte sectors. A reported size the contract cannot carry
 /// (not a power of two from 512 to `block::BLOCK_BYTES`) answers `EINVAL`, the answer of a server
@@ -79,7 +79,7 @@ pub(crate) fn logical_block_bytes(reported: Option<u32>) -> i64 {
     }
 }
 
-/// The disk's size in bytes (sectors * 512), for `block::GET_SIZE_BYTES`. RedoxFS asks for this once, at open,
+/// The disk's size in bytes (sectors * 512), for `block::Operation::GET_SIZE_BYTES`. RedoxFS asks for this once, at open,
 /// to size its allocator; the value is the whole extent the image lives in. A capacity too large to
 /// state in a non-negative `i64` answers `i64::MAX` rather than overflow or turn negative, which a
 /// client would read as an error.

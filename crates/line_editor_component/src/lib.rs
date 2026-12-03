@@ -118,8 +118,8 @@ pub const DISPLAY: Requirements = Requirements {
 /// How `terminal_supervisor` is endowed, by `system_initializer` on a real boot and by the
 /// kernel's own test: one list both builders and the supervisor read (AGENTS.md rule 7).
 /// The supervisor holds every object a `line_editor` is built from, with `GRANT`, and the terminal
-/// endpoint with `WRITE` too, so it can send `OPERATION_QUIESCE` through the copy it badges
-/// `terminal_contract::SUPERVISOR_BADGE`.
+/// endpoint with `WRITE` too, so it can send `Operation::QUIESCE` through the copy it badges
+/// `terminal_contract::Badge::SUPERVISOR`.
 ///
 /// Start arguments: the output sink's mode (`MODE_CONSOLE` = 0 or `MODE_DISPLAY` = 1), the
 /// lengths of the images copied to [`ELF_VA`](supervisor::ELF_VA) and
@@ -184,7 +184,7 @@ pub mod supervisor {
     ///
     /// Name: provisional, minted 2026-10-19 (UTC) by the lane for milestone 23.
     pub const STAND_IN_PAGES: u64 = 48;
-    /// **How long the supervisor waits for `OPERATION_QUIESCE` to be answered before it treats
+    /// **How long the supervisor waits for `Operation::QUIESCE` to be answered before it treats
     /// `line_editor` as hung**, in milliseconds of the counter `user_mode_runtime::counter_ticks` reads. The
     /// measurement behind it is beside the bounded quiesce in `components/src/terminal_supervisor.rs`.
     ///
