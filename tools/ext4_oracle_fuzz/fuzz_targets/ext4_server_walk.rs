@@ -99,9 +99,8 @@ impl Client {
                 break;
             }
             let before = all.len();
-            for directory_entry::Entry {
-                name, is_directory, ..
-            } in directory_entry::iter(&self.window[..filled])
+            for directory_entry::Entry { name, kind, .. } in
+                directory_entry::iter(&self.window[..filled])
             {
                 assert!(
                     !name.is_empty()
@@ -112,7 +111,7 @@ impl Client {
                         && name != extended_attribute::STORE_DIRECTORY.as_bytes(),
                     "READDIR listed {name:?}"
                 );
-                all.push((name.to_vec(), is_directory));
+                all.push((name.to_vec(), kind == directory_entry::Kind::Directory));
             }
             if all.len() == before {
                 break;

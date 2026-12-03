@@ -468,8 +468,10 @@ fn through_el0(slot: &Slot, r: &ReadOnlyProbeReport, write: bool) -> El0 {
     if ready[0] != file_system_contract::start_conventions::READY {
         return El0::NotReady(ready[0], ready[1], ready[2]);
     }
-    let call =
-        |op, block| crate::sched::ipc_call(w.request, [block::request(op, 1), block])[0] as i64;
+    let call = |operation, block| {
+        let request = block::request(operation, 1).expect("one block is in range");
+        crate::sched::ipc_call(w.request, [request, block])[0] as i64
+    };
     // SAFETY: the service allocated these pages for the server and its one client, which this boot
     // thread now is; the direct map covers them, and the server touches them only inside a call.
     let shared = unsafe {
@@ -526,7 +528,7 @@ fn el0_window(
 
 /// A read-only build's checks: block 0 is the boot sector the kernel read, and a WRITE is refused.
 fn read_only_checks(
-    call: &impl Fn(u64, u64) -> i64,
+    call: &impl Fn(file_system_contract::block::Operation, u64) -> i64,
     shared: &[u8],
     r: &ReadOnlyProbeReport,
 ) -> El0 {
@@ -545,7 +547,7 @@ fn read_only_checks(
 /// A write build's checks: overwrite the window's one block, read it back, restore the original
 /// and read that back, then flush.
 fn write_cycle_checks(
-    call: &impl Fn(u64, u64) -> i64,
+    call: &impl Fn(file_system_contract::block::Operation, u64) -> i64,
     shared: &mut [u8],
     window: driver_process_contract::designware_mobile_storage::Window,
 ) -> El0 {

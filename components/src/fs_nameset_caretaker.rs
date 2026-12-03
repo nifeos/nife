@@ -313,11 +313,21 @@ fn serve(dir: u64, set: &[u8]) -> ! {
 /// The type each name carries is what the directory said **when the grant was planned**, which is
 /// the same resolve-at-grant-time rule the rest of a grant follows. A file that became a directory
 /// afterwards is listed as it was designated, and the verb that acts on it answers for what it is.
+///
+/// # BUGS
+///
+/// - A set marks a name as a directory or not and nothing finer, so a symbolic link or a special
+///   file in a set lists as a regular file. Opening it answers for what it is.
 fn list(set: &[u8], cursor: usize) -> i64 {
     let mut off = 0usize;
     let mut rec = [0u8; directory_entry::record_len(grant::MAXIMUM_NAME_BYTES)];
     for (name, is_dir) in nameset::iter(set).skip(cursor) {
-        let Some(n) = directory_entry::encode(name, is_dir, &mut rec) else {
+        let kind = if is_dir {
+            directory_entry::Kind::Directory
+        } else {
+            directory_entry::Kind::RegularFile
+        };
+        let Some(n) = directory_entry::encode(name, kind, &mut rec) else {
             break;
         };
         if off + n > PAGE {

@@ -40,6 +40,11 @@ pub const INTERFACE_ID: u64 = 16;
 /// Name: provisional.
 #[doc(alias = "motd")]
 pub const MOTD_NAME: &str = "motd";
+/// A symbolic link at the image root, to [`MOTD_NAME`], which a listing must name as a link. Only an
+/// image built by RedoxFS's own archiver holds one: the generated image has files and directories.
+///
+/// Name: provisional, minted 2026-12-03 (UTC) by lane/directory-entry-kind.
+pub const LINK_NAME: &str = "link-to-motd";
 /// What [`MOTD_NAME`] holds; the client reports its first eight bytes as the report's head word.
 ///
 /// Name: provisional.

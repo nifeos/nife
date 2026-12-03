@@ -3,6 +3,8 @@
 //!
 //! Name: provisional (lane maintainer/split-parents-to-zero, 2026-10-13 UTC).
 
+use file_system_contract::directory_entry;
+
 use super::*;
 
 /// What a RedoxFS node is, in the terms `subtree_scope` decides with. RedoxFS has no mount points.
@@ -13,6 +15,20 @@ pub(crate) fn kind_of(node: &Node) -> NodeKind {
         NodeKind::Symlink
     } else {
         NodeKind::File
+    }
+}
+
+/// What a RedoxFS node is as a listing says it: finer than [`kind_of`], which tells apart only what
+/// decides a walk.
+pub(crate) fn listed_kind(node: &Node) -> directory_entry::Kind {
+    if node.is_dir() {
+        directory_entry::Kind::Directory
+    } else if node.is_symlink() {
+        directory_entry::Kind::SymbolicLink
+    } else if node.is_file() {
+        directory_entry::Kind::RegularFile
+    } else {
+        directory_entry::Kind::Other
     }
 }
 

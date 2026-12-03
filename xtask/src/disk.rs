@@ -1124,6 +1124,12 @@ fn stage_subtree() -> Option<String> {
         eprintln!("mkredoxfs: cannot stage milestone 121's priced tree: {e}");
         return None;
     }
+    // A listing must name a symbolic link as one, which `std_exerciser` checks.
+    let link = root.join(file_system_fixture::LINK_NAME);
+    if let Err(e) = std::os::unix::fs::symlink(file_system_fixture::MOTD_NAME, link) {
+        eprintln!("mkredoxfs: cannot stage the symbolic link: {e}");
+        return None;
+    }
     Some(root.display().to_string())
 }
 

@@ -315,7 +315,12 @@ fn list(node: Node, rights: directory::Rights, cursor: u64, page: &mut [u8]) -> 
     }
     let mut at = 0;
     for &(name, is_dir) in node.entries().iter().skip(cursor as usize) {
-        match directory_entry::encode(name, is_dir, &mut page[at..]) {
+        let kind = if is_dir {
+            directory_entry::Kind::Directory
+        } else {
+            directory_entry::Kind::RegularFile
+        };
+        match directory_entry::encode(name, kind, &mut page[at..]) {
             Some(n) => at += n,
             None => break,
         }
