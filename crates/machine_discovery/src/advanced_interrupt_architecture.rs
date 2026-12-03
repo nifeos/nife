@@ -246,13 +246,16 @@ fn mark_other_than_level_high(
             else {
                 break;
             };
-            let Some(specifier) = rest.get(4..).and_then(|r| r.get(..cells as usize * 4)) else {
+            let Some((specifier, after)) = rest
+                .get(4..)
+                .and_then(|r| r.split_at_checked(cells as usize * 4))
+            else {
                 break;
             };
             if phandle == controller {
                 mark(specifier, out);
             }
-            rest = &rest[4 + specifier.len()..];
+            rest = after;
         }
     } else if parent == Some(controller)
         && let Some(interrupts) = node.property(b"interrupts")
