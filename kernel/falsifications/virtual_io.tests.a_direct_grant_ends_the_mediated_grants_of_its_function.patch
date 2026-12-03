@@ -2,8 +2,8 @@ Falsifies `kernel::virtual_io::tests::a_direct_grant_ends_the_mediated_grants_of
 
 Architecture: aarch64
 
-The defect: a direct grant resets the function and leaves its mediated entries in the table, as it
-did before nifeos/nife#4439. A mediated driver's name still drives the device beside the direct
+The defect: a direct grant resets the function and leaves its mediated entries in the table.
+A mediated driver's name still drives the device beside the direct
 driver, and its death resets the device under that driver.
 
 Expected to fail: the test's `assert_eq!` on the live device count, two above the count before.

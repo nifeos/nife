@@ -677,8 +677,8 @@ fn a_dying_owner_releases_its_device() {
 
 /// **A direct grant takes the function from its mediated driver**: the mediated names, owned and
 /// not, are refused from then on, and the owner's death leaves the device alone. The owner parks
-/// until the new driver's status is written, so its death falls after the grant, which is the order
-/// that reset the device under the new driver (nifeos/nife#4439).
+/// until the new driver's status is written, so its death falls after the grant and a reset it made
+/// would reach the new driver's device (nifeos/nife#4439).
 ///
 /// Falsification: replayable `kernel/falsifications/virtual_io.tests.a_direct_grant_ends_the_mediated_grants_of_its_function.patch`
 #[test_case]

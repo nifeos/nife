@@ -154,8 +154,8 @@ impl Direct {
 /// when no contiguous run of `pages` or no record frame is free, or when the IOMMU refuses to
 /// attach the function. The region is never returned to the allocator, because the domain maps it
 /// for as long as the function lives; a function granted again gets the same region, zeroed again
-/// after the reset. Either way [`crate::virtual_io::take_for_direct_grant`] resets the function first
-/// and ends every mediated grant of it.
+/// after the reset. Either way [`crate::virtual_io::take_for_direct_grant`] resets the function
+/// first and ends every mediated grant of it.
 ///
 /// Name: provisional, minted 2026-11-11 (UTC) by lane/1062-virtio-direct-starter.
 pub(crate) fn carve(

@@ -777,11 +777,13 @@ pub(crate) fn unregister(id: u64) -> bool {
 }
 
 /// **Take PCI function `d` from every mediated driver and reset it**, for a starter about to grant
-/// it direct. Every entry for this hardware leaves the table, so a mediated driver's name is refused
-/// from here on and its death, now or later, touches no register of the new driver's device.
+/// it direct. Every entry for this hardware leaves the table, so the name of a mediated driver
+/// registered before this is refused from here on and its death touches no register of the new
+/// driver's device. A starter must not [`register`] the function while a direct driver has it.
 ///
 /// Table removal and reset are one `DEVICES` critical section, so this cannot overlap the reset in
-/// [`unregister`]. Two accesses to one function at once from the kernel are never right, and QEMU
+/// [`unregister`]; the poll for the reset is bounded and runs with interrupts masked, as there. Two
+/// accesses to one function at once from the kernel are never right, and QEMU
 /// refuses the second with a bus error the kernel cannot survive: a virtio-gpu reset waits for
 /// QEMU's main loop with its global lock dropped, and the device's re-entrancy guard is set
 /// throughout (QEMU `system/memory.c`, `access_with_adjusted_size`; nifeos/nife#4439).
@@ -829,6 +831,15 @@ pub(crate) fn high_feature_word(d: &crate::pci::PciVirtualIoDevice) -> u32 {
     let _devices = DEVICES.lock();
     transport.write_reg(REG_DEVICE_FEATURES_SEL, 1);
     transport.read_reg(REG_DEVICE_FEATURES)
+}
+
+/// Run `access`, the kernel's stores to a PCI function's BAR, while no reset made here is under way
+/// (see [`take_for_direct_grant`]).
+///
+/// Name: provisional, minted 2026-12-03 (UTC) by lane/virtio-gpu-reset-reentrancy.
+pub(crate) fn outside_any_reset<R>(access: impl FnOnce() -> R) -> R {
+    let _devices = DEVICES.lock();
+    access()
 }
 
 /// How many times a reset reads the status register waiting to land.
