@@ -25,6 +25,8 @@ describes for the inbound gate's prober.
   forged.nife.test     the right answer under the wrong transaction id
   poisoned.nife.test   an A record for bank.nife.test and none for the name
                        asked, which a resolver must not hand back
+  crowded.nife.test    nine A records, 10.0.2.9 first: one more address than a
+                       resolver client's page has room for
   loop.nife.test       an answer whose owner is a compression pointer to itself
   basalt.test          A 10.0.2.9: the stand-in for basalt.nifeos.org, the
                        package index's host (milestone 801 (packages over the
@@ -131,6 +133,9 @@ def respond(query_id, question, asked):
         return answer(query_id ^ 1, question, 0, [record(pointer(at), A, PEER)])
     if asked == "poisoned.nife.test":
         return answer(query_id, question, 0, [record(b"\x04bank" + pointer(zone), A, bytes([6, 6, 6, 6]))])
+    if asked == "crowded.nife.test":
+        others = [bytes([10, 0, 2, 100 + n]) for n in range(8)]
+        return answer(query_id, question, 0, [record(pointer(at), A, a) for a in [PEER, *others]])
     if asked == "loop.nife.test":
         owner_at = 12 + len(question)
         return answer(query_id, question, 0, [record(pointer(owner_at), A, PEER)])

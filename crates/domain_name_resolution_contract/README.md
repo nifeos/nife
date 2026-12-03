@@ -5,7 +5,7 @@ it for Internet Protocol version 4 (IPv4) addresses. The resolver is a program o
 name server, and it answers a client only for names inside the zone that client was granted. This
 crate holds what the three parties agree on: the words each one sends, the page a name and its
 addresses cross in, and the grant table the resolver judges each name against. `no_std`, and its
-one dependency is `domain_name_system`, whose `Name` a zone is.
+one dependency is `domain_name_stub_resolver`, whose `Name` a zone is.
 
 On its own the crate sends nothing and maps nothing. It is useful with a resolver program, a
 spawner that grants zones, and a client library, which all link this one definition so they cannot
@@ -85,7 +85,7 @@ tier is for comparing what was asked with what was granted.
 ## EXAMPLES
 
 ```rust
-use domain_name_system::Name;
+use domain_name_stub_resolver::Name;
 use domain_name_resolution_contract::{Denied, Grants, grant_messages};
 
 // A spawner grants badge 7 the zone `example.test`.
@@ -111,7 +111,7 @@ a badge's window never moves while it holds a grant, and that a message leaves e
 it was. `the_one_message_zone_parses_or_is_refused` takes one message that carries a whole zone of
 up to eight bytes, its parse stubbed the same way, and proves it is a grant or a refusal and that
 `check` answers `NoGrant` for every badge that was not granted. The real parse is proved in
-`domain_name_system` (`the_dotted_parse_accepts_exactly_names`): on any text of up to five bytes it
+`domain_name_stub_resolver` (`the_dotted_parse_accepts_exactly_names`): on any text of up to five bytes it
 accepts exactly the names and spells them as written. Each has a falsification patch in `falsifications/`: the first
 removes the withdrawal, the second leaves a granted zone incomplete, and each must make its
 harness fail.

@@ -28,4 +28,4 @@ doc_markdown = "warn"
 # The reply statuses and the reject codes each case expects.
 domain_name_resolution_contract = { version = "0.1.0", path = "../domain_name_resolution_contract" }
 # The reject reasons the refused cases name.
-domain_name_system = { version = "0.1.0-pre.2", git = "https://github.com/partsfoundry/domain_name_stub_resolver", rev = "e6f92511e14eddfca687e2597f84e04a03f07455" }
+domain_name_stub_resolver = { version = "0.1.0-pre.3", git = "https://github.com/partsfoundry/domain_name_stub_resolver", rev = "795a2f73f21bf59fc211ecf4a1b8e2f5579847ff" }
