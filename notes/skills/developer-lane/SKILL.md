@@ -92,6 +92,9 @@ What a lane writes into the tree states what is true when it merges. What it cha
 replaced and why go in its commit messages and pull request body, never in the document (§298, a
 document states what is in force now).
 
+A lane that writes code from an outside source, or cites prior art, first reads [prior art, and the
+source code follows](../decisions/SKILL.md#prior-art-and-the-source-code-follows).
+
 A lane that writes a note reads it against the code it describes, [§310 (read a note against its
 code)](https://github.com/nifeos/record/blob/main/design/decisions/0310-read-a-note-against-its-code.md): the note names the item and
 keeps the reason, and what is about one crate alone goes into that crate. An agreement between two
