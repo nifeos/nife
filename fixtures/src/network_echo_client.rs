@@ -17,7 +17,7 @@
 
 //! # What this program holds
 //!
-//! - slot 0: its output, the sink contract (`partsfoundry/byte_sink_contract`).
+//! - slot 0: its output, the sink contract (`moho_abi::byte_sink`).
 //! - slot 1: the `--mem` budget, which pays for its socket page (the network grant has no memory).
 //! - slot 10 ([`grant_contract::NETWORK_SLOT`]): `WRITE` on the stack's endpoint, placed because the
 //!   manifest declares `network`; empty when the progenitor built no stack (`x86_64`, or `NIFE_NET`
@@ -178,12 +178,12 @@ fn finish(pieces: &[&[u8]]) -> ! {
     for piece in pieces {
         let mut rest = *piece;
         while !rest.is_empty() {
-            let (words, n) = byte_sink_contract::pack(rest);
+            let (words, n) = moho_abi::byte_sink::pack(rest);
             send(OUT, words.word_zero, words.word_one, words.word_two);
             rest = &rest[n..];
         }
     }
-    send(OUT, byte_sink_contract::end_of_stream(), 0, 0);
+    send(OUT, moho_abi::byte_sink::end_of_stream(), 0, 0);
     exit();
 }
 

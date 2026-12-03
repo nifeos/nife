@@ -6,7 +6,7 @@
 //!   the unbadged intake capability, which only the spawner holds.
 //! - [`read`]: how a reader asks for records, and the shared page they land in as JSONL.
 //!
-//! A writer speaks the byte sink (`partsfoundry/byte_sink_contract`), not this crate. See
+//! A writer speaks the byte sink (`moho_abi::byte_sink`), not this crate. See
 //! `nifeos/record:notes/system-log.md`, "Attribution".
 
 //! # BUGS
@@ -41,7 +41,7 @@ pub mod severity {
 
     /// The keyword a JSONL record spells a level with: syslog's own (`logger -p user.err`), so a
     /// reader who knows syslog reads these without a table. Past 7 is `debug`, the clamp
-    /// `byte_sink_contract::with_severity` makes.
+    /// `moho_abi::byte_sink::with_severity` makes.
     pub const fn name(level: u8) -> &'static str {
         match level {
             EMERGENCY => "emerg",
@@ -67,7 +67,7 @@ pub mod severity {
 /// | 24 | `severity`, syslog's level | the writer's framing bits, or inferred |
 /// | 25 | `flags` ([`record::flags`]) | the service |
 /// | 26..28 | `len`, the text's length | the service |
-/// | 28 | `kind`, the body kind (`byte_sink_contract::Kind::TEXT`) | the writer's framing bits |
+/// | 28 | `kind`, the body kind (`moho_abi::byte_sink::Kind::TEXT`) | the writer's framing bits |
 /// | 29..32 | zero | reserved, and refused when not zero |
 pub mod record {
     /// The header's length. F1's 32 bytes with one spare byte spent on `kind`.
@@ -135,7 +135,7 @@ pub mod record {
 
         /// Decode a header, or `None` when it cannot be one: a length past [`TEXT_MAXIMUM`]
         /// (obeying it would be a read past the record), a level past 7, or a reserved byte that is
-        /// not zero. Refused rather than repaired, for `byte_sink_contract::Message::Malformed`'s
+        /// not zero. Refused rather than repaired, for `moho_abi::byte_sink::DecodeError`'s
         /// reason.
         pub fn decode(b: &[u8; HEADER_LEN]) -> Option<Header> {
             let word = |i: usize| {

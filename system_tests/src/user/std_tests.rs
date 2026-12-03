@@ -3,7 +3,7 @@ use super::*;
 /// Reassemble a std program's stdout off its endpoint until the writer says the stream is over,
 /// and compare byte for byte.
 ///
-/// The framing is the sink contract's (`partsfoundry/byte_sink_contract`, milestone 50 (pipes and
+/// The framing is the sink contract's (`moho_abi::byte_sink`, milestone 50 (pipes and
 /// redirection: one sink protocol, and `|` turns out to be an endpoint)): `w0` is the count, `w1`
 /// and `w2` the bytes, little-endian. `SEND` blocks until a receiver takes it, so the program is
 /// between its last `println!` and `SYSTEM_CALL_EXIT` when the bytes land. Reading to `Operation::END_OF_STREAM`
@@ -54,19 +54,19 @@ pub(super) fn drain_sink(ep: crate::sched::RendezvousId, out: &mut [u8], what: &
     let mut len = 0usize;
     loop {
         let words = crate::sched::ipc_receive(ep);
-        let mut chunk = [0u8; byte_sink_contract::MAXIMUM_INLINE_BYTES];
-        match byte_sink_contract::Message::decode(
-            byte_sink_contract::MessageWords::new(words[0], words[1], words[2]),
+        let mut chunk = [0u8; moho_abi::byte_sink::MAXIMUM_INLINE_BYTES];
+        match moho_abi::byte_sink::Message::decode(
+            moho_abi::byte_sink::MessageWords::new(words[0], words[1], words[2]),
             &mut chunk,
         ) {
-            Ok(byte_sink_contract::Message::Bytes(n)) => {
+            Ok(moho_abi::byte_sink::Message::Bytes(n)) => {
                 for &b in &chunk[..n] {
                     assert!(len < out.len(), "{what}: wrote more than the buffer holds");
                     out[len] = b;
                     len += 1;
                 }
             }
-            Ok(byte_sink_contract::Message::EndOfStream) => return len,
+            Ok(moho_abi::byte_sink::Message::EndOfStream) => return len,
             Err(_) => {
                 panic!(
                     "{what}: a sink message the contract does not define: {:#x}",
@@ -129,12 +129,12 @@ pub(super) fn drain_sink_from(
             arm();
             continue;
         }
-        let mut chunk = [0u8; byte_sink_contract::MAXIMUM_INLINE_BYTES];
-        match byte_sink_contract::Message::decode(
-            byte_sink_contract::MessageWords::new(words[0], words[1], words[2]),
+        let mut chunk = [0u8; moho_abi::byte_sink::MAXIMUM_INLINE_BYTES];
+        match moho_abi::byte_sink::Message::decode(
+            moho_abi::byte_sink::MessageWords::new(words[0], words[1], words[2]),
             &mut chunk,
         ) {
-            Ok(byte_sink_contract::Message::Bytes(n)) => {
+            Ok(moho_abi::byte_sink::Message::Bytes(n)) => {
                 for &b in &chunk[..n] {
                     assert!(len < out.len(), "{what}: wrote more than the buffer holds");
                     out[len] = b;
@@ -145,7 +145,7 @@ pub(super) fn drain_sink_from(
                     }
                 }
             }
-            Ok(byte_sink_contract::Message::EndOfStream) => break true,
+            Ok(moho_abi::byte_sink::Message::EndOfStream) => break true,
             Err(_) => {
                 panic!(
                     "{what}: a sink message the contract does not define: {:#x}",

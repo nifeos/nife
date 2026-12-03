@@ -8,7 +8,7 @@
 
 //! # What this program holds
 //!
-//! Slot 0, its output: the sink contract (`partsfoundry/byte_sink_contract`). Slot 1, the clock page,
+//! Slot 0, its output: the sink contract (`moho_abi::byte_sink`). Slot 1, the clock page,
 //! because [`MANIFEST`] asks for one, carried as an ELF note (milestone 597 (a program carries its
 //! manifest in an ELF note), provisional; DECISIONS §197 (a package is one archive file) option
 //! M2). No boot image has a row for this program, so a vouched copy holding slot 1, the second line
@@ -52,8 +52,8 @@ interfaces_note::carry_interfaces!(&[
         version: moho_abi::VERSION
     },
     interfaces_note::DeclaredInterface {
-        id: byte_sink_contract::INTERFACE_ID,
-        version: byte_sink_contract::VERSION
+        id: moho_abi::byte_sink::INTERFACE_ID,
+        version: moho_abi::byte_sink::VERSION
     },
     interfaces_note::DeclaredInterface {
         id: capability_manifest_note::INTERFACE_ID,
@@ -113,13 +113,13 @@ fn start(_a0: u64, _a1: u64, _a2: u64) -> ! {
     } else {
         b"clock: not held; slot 1 is empty\n"
     });
-    send(OUT, byte_sink_contract::end_of_stream(), 0, 0);
+    send(OUT, moho_abi::byte_sink::end_of_stream(), 0, 0);
     exit();
 }
 
 fn say(mut rest: &[u8]) {
     while !rest.is_empty() {
-        let (words, n) = byte_sink_contract::pack(rest);
+        let (words, n) = moho_abi::byte_sink::pack(rest);
         send(OUT, words.word_zero, words.word_one, words.word_two);
         rest = &rest[n..];
     }

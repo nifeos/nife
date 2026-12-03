@@ -120,17 +120,17 @@ fn spawn_shell_runnable_program(
 fn relay_row(row: &str, report: sched::RendezvousId, watched: &mut [Watched]) {
     loop {
         let [w0, w1, w2, ..] = receive_or_fail(row, report, watched);
-        let mut bytes = [0u8; byte_sink_contract::MAXIMUM_INLINE_BYTES];
-        match byte_sink_contract::Message::decode(
-            byte_sink_contract::MessageWords::new(w0, w1, w2),
+        let mut bytes = [0u8; moho_abi::byte_sink::MAXIMUM_INLINE_BYTES];
+        match moho_abi::byte_sink::Message::decode(
+            moho_abi::byte_sink::MessageWords::new(w0, w1, w2),
             &mut bytes,
         ) {
-            Ok(byte_sink_contract::Message::Bytes(n)) => {
+            Ok(moho_abi::byte_sink::Message::Bytes(n)) => {
                 for &b in &bytes[..n] {
                     crate::print!("{}", b as char);
                 }
             }
-            Ok(byte_sink_contract::Message::EndOfStream) | Err(_) => {
+            Ok(moho_abi::byte_sink::Message::EndOfStream) | Err(_) => {
                 return;
             }
         }

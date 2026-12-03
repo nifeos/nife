@@ -37,13 +37,6 @@ pub(crate) mod fsproto;
 #[allow(dead_code)]
 #[unstable(feature = "nife_platform", issue = "none")]
 pub(crate) mod entropyproto;
-// The byte-sink contract (milestone 50, notes/sink-protocol.md): the one framing every "write
-// these bytes there" destination speaks, generated verbatim from `src/lib.rs` of the pinned `partsfoundry/byte_sink_contract` by
-// the same xtask step. `sys/stdio` is a *writer* of it, so the receiving half (`Message::decode`)
-// belongs to the sinks; hence the allow.
-#[allow(dead_code)]
-#[unstable(feature = "nife_platform", issue = "none")]
-pub(crate) mod sinkproto;
 // The name resolver's client wire (milestone 384 (in a capability system the resolver is a grant)),
 // generated verbatim from `crates/domain_name_resolution_contract/src/wire.rs` by the same xtask step.
 // `sys/net`'s `lookup_host` is a client of it; the grant words belong to the spawner, hence the allow.

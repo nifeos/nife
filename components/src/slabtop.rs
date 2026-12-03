@@ -55,8 +55,8 @@ interfaces_note::carry_interfaces!(&[
         version: moho_abi::VERSION
     },
     interfaces_note::DeclaredInterface {
-        id: byte_sink_contract::INTERFACE_ID,
-        version: byte_sink_contract::VERSION
+        id: moho_abi::byte_sink::INTERFACE_ID,
+        version: moho_abi::byte_sink::VERSION
     },
     interfaces_note::DeclaredInterface {
         id: moho_abi::clock::INTERFACE_ID,
@@ -118,12 +118,12 @@ fn start(_a0: u64, _a1: u64, _a2: u64) -> ! {
         ),
     }
     if has_diag {
-        send(DIAG_SLOT, byte_sink_contract::end_of_stream(), 0, 0);
+        send(DIAG_SLOT, moho_abi::byte_sink::end_of_stream(), 0, 0);
     }
     if let Ok(s) = found {
         slabtop::write_report(&s, &mut |b| write_on(REPORT, b));
     }
-    send(REPORT, byte_sink_contract::end_of_stream(), 0, 0);
+    send(REPORT, moho_abi::byte_sink::end_of_stream(), 0, 0);
     exit();
 }
 
@@ -148,7 +148,7 @@ fn usage(record: u64) -> Result<u64, i64> {
 fn write_on(slot: u64, bytes: &[u8]) {
     let mut rest = bytes;
     while !rest.is_empty() {
-        let (words, n) = byte_sink_contract::pack(rest);
+        let (words, n) = moho_abi::byte_sink::pack(rest);
         send(slot, words.word_zero, words.word_one, words.word_two);
         rest = &rest[n..];
     }

@@ -1,9 +1,9 @@
 //! **`wc`: the consumer** (milestone 50, notes/pipes.md).
 //!
 //! It counts lines, words and bytes on its input and writes the three numbers to its output. Both
-//! ends are the sink contract (`partsfoundry/byte_sink_contract`), the same sixteen-byte framing that
+//! ends are the sink contract (`moho_abi::byte_sink`), the same sixteen-byte framing that
 //! `date` and every `println!` write. Sink messages arrive on slot 1 until
-//! [`byte_sink_contract::Operation::END_OF_STREAM`]. Behind it is another program (`date | wc`), a file the
+//! [`moho_abi::byte_sink::Operation::END_OF_STREAM`]. Behind it is another program (`date | wc`), a file the
 //! shell opened and streamed (`wc < report.txt`, or `wc report.txt`, the same bytes), or the shell
 //! itself (`echo hello | wc`), and nothing this program holds can ask which. In `wc report.txt`
 //! the name is a designation the *shell* resolves: a `wc` that opened the file it counts would be
@@ -68,8 +68,8 @@ interfaces_note::carry_interfaces!(&[
         version: moho_abi::VERSION
     },
     interfaces_note::DeclaredInterface {
-        id: byte_sink_contract::INTERFACE_ID,
-        version: byte_sink_contract::VERSION
+        id: moho_abi::byte_sink::INTERFACE_ID,
+        version: moho_abi::byte_sink::VERSION
     },
     interfaces_note::DeclaredInterface {
         id: moho_abi::clock::INTERFACE_ID,
@@ -129,13 +129,13 @@ fn count() -> (u64, u64, u64) {
 
     loop {
         let (w0, w1, w2) = receive(SOURCE);
-        let mut buf = [0u8; byte_sink_contract::MAXIMUM_INLINE_BYTES];
-        let n = match byte_sink_contract::Message::decode(
-            byte_sink_contract::MessageWords::new(w0, w1, w2),
+        let mut buf = [0u8; moho_abi::byte_sink::MAXIMUM_INLINE_BYTES];
+        let n = match moho_abi::byte_sink::Message::decode(
+            moho_abi::byte_sink::MessageWords::new(w0, w1, w2),
             &mut buf,
         ) {
-            Ok(byte_sink_contract::Message::Bytes(n)) => n,
-            Ok(byte_sink_contract::Message::EndOfStream) => break,
+            Ok(moho_abi::byte_sink::Message::Bytes(n)) => n,
+            Ok(moho_abi::byte_sink::Message::EndOfStream) => break,
             Err(_) => break,
         };
         for &b in &buf[..n] {
@@ -180,12 +180,12 @@ fn report(lines: u64, words: u64, bytes: u64) {
 
     let mut off = 0usize;
     while off < n {
-        let (words, took) = byte_sink_contract::pack(&out[off..n]);
+        let (words, took) = moho_abi::byte_sink::pack(&out[off..n]);
         // A failed send is not recoverable and not reportable: the one channel this program would
         // report on is the one that failed. `Gone` means the reader stopped caring, which is
         // exactly when there is nothing left to say.
         if !matches!(
-            byte_sink_contract::classify(send(
+            moho_abi::byte_sink::classify(send(
                 SINK,
                 words.word_zero,
                 words.word_one,
@@ -197,7 +197,7 @@ fn report(lines: u64, words: u64, bytes: u64) {
         }
         off += took;
     }
-    send(SINK, byte_sink_contract::end_of_stream(), 0, 0);
+    send(SINK, moho_abi::byte_sink::end_of_stream(), 0, 0);
 }
 
 /// Render a `u64` in base 10 into `out`, returning how many bytes it took.

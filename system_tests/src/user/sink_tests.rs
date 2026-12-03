@@ -135,11 +135,11 @@ fn one_reader_two_sources_and_the_same_answer() {
     let out = spawn_wc(pipe, endpoints);
     let mut off = 0usize;
     while off < fixture::TRANSCRIPT.len() {
-        let (words, n) = byte_sink_contract::pack(&fixture::TRANSCRIPT[off..]);
+        let (words, n) = moho_abi::byte_sink::pack(&fixture::TRANSCRIPT[off..]);
         crate::sched::ipc_send(pipe, [words.word_zero, words.word_one, words.word_two]);
         off += n;
     }
-    crate::sched::ipc_send(pipe, [byte_sink_contract::end_of_stream(), 0, 0]);
+    crate::sched::ipc_send(pipe, [moho_abi::byte_sink::end_of_stream(), 0, 0]);
     let piped = wc_counts(out, "wc reading a pipe");
 
     // The transcript's own numbers, so the pipe arm is anchored to something rather than only
@@ -374,7 +374,7 @@ fn a_destroyed_sink_ends_the_writer_and_an_absent_one_does_not() {
     let [class, total, ..] = crate::sched::ipc_receive(report);
     assert_eq!(
         class,
-        fixture::code(Err(byte_sink_contract::SendError::Gone)),
+        fixture::code(Err(moho_abi::byte_sink::SendError::Gone)),
         "a writer whose sink was destroyed classified {class} rather than Gone. Before \
          milestone 50 this arrived as NoSuchSlot, indistinguishable from never having had a \
          sink, which is exactly why `yes | head` could not end.",
@@ -390,7 +390,10 @@ fn a_destroyed_sink_ends_the_writer_and_an_absent_one_does_not() {
     let [class, total, ..] = crate::sched::ipc_receive(report);
     assert_eq!(
         (class, total),
-        (fixture::code(Err(byte_sink_contract::SendError::NoSink)), 0),
+        (
+            fixture::code(Err(moho_abi::byte_sink::SendError::NoSink)),
+            0
+        ),
         "a program with an empty output slot must keep running and print into the void, which \
          is what every OS does to a process whose stdout is closed",
     );
@@ -505,4 +508,4 @@ fn give_back(
 
 // The contract restates the kernel's "object no longer exists" return so a writer needs no second
 // crate; this crate links both, so the two numbers are pinned here, at compile time.
-const _: () = assert!(byte_sink_contract::GONE == moho_abi::Error::Gone as i64);
+const _: () = assert!(moho_abi::byte_sink::GONE == moho_abi::Error::Gone as i64);
