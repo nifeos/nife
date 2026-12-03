@@ -119,7 +119,7 @@ pub(super) struct Terminal {
     pub(super) ep: u64,
     pub(super) out: u64,
     pub(super) input: u64,
-    /// The console's request endpoint: the lease's lines (milestone 1180) and the supervision
+    /// The console's request endpoint, badged as this process's: the lease's lines (milestone 1180) and the supervision
     /// tree's reports (milestone 811 (the boot services leave the kernel)) go to it as kernel lines do, so they land on a row of their
     /// own above the prompt.
     pub(super) console: u64,
@@ -620,11 +620,16 @@ pub(super) fn start_terminal_stack(
         );
 
         // Both children hold their own copies; freed now to lower the shell's peak. The request
-        // endpoint stays, for the lease's lines and the tree's reports.
-        for c in [reply, con_shared] {
+        // endpoint stays, for the lease's lines and the tree's reports, as a copy badged
+        // as this process's: the unbadged one could splice with the log service's lines.
+        let console = must(badged(
+            request,
+            system_log_contract::console::Sender::Progenitor.badge(),
+        ));
+        for c in [reply, con_shared, request] {
             capability_delete(c);
         }
-        request
+        console
     };
     Terminal {
         ep: term_ep,
@@ -769,6 +774,11 @@ fn start_system_log(
             ut,
             moho_abi::object_type::TIMER,
         ));
+        // The same `WRITE` the child would hold on the unbadged endpoint: the badge adds no right.
+        let console = must(badged(
+            request,
+            system_log_contract::console::Sender::SystemLog.badge(),
+        ));
         let log = must(build_child(
             ut,
             ut,
@@ -781,7 +791,7 @@ fn start_system_log(
                         moho_abi::rights::READ | moho_abi::rights::WRITE,
                     ),
                     (timer, moho_abi::rights::WRITE),
-                    (request, moho_abi::rights::WRITE),
+                    (console, moho_abi::rights::WRITE),
                 ],
                 maps: &[
                     (
@@ -805,6 +815,7 @@ fn start_system_log(
         // No log writer registers yet, so the intake is not kept (the service's BUGS).
         capability_delete(intake);
         capability_delete(timer);
+        capability_delete(console);
     }
     // Either way, so none is carried across the login block's peak. Only what was granted: an
     // empty one's slot may hold a retyped object by now.
