@@ -171,11 +171,8 @@ fn the_two_tools_disagree_about_chs_and_it_does_not_matter() {
             &head[RECORD + 12..RECORD + 16],
             &(BLOCKS as u32 - 1).to_le_bytes()
         );
-        globally_unique_id_partition_table::master_boot_record::validate(
-            &head[..BLOCK],
-            BLOCKS,
-        )
-        .unwrap();
+        globally_unique_id_partition_table::master_boot_record::validate(&head[..BLOCK], BLOCKS)
+            .unwrap();
     }
 }
 
@@ -428,8 +425,7 @@ fn a_backup_that_belongs_to_another_disk_is_refused_field_by_field() {
 #[test]
 fn a_hybrid_mbr_is_refused_by_name() {
     let mut block = SGDISK_HEAD[..BLOCK].to_vec();
-    globally_unique_id_partition_table::master_boot_record::validate(&block, BLOCKS)
-        .unwrap();
+    globally_unique_id_partition_table::master_boot_record::validate(&block, BLOCKS).unwrap();
 
     let second = 446 + 16;
     block[second + 4] = 0x83; // Linux, in the old MBR type space

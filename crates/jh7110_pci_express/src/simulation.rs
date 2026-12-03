@@ -71,10 +71,7 @@ impl Simulated {
             (Block::Bridge, bridge::MESSAGE_RECEPTION),
             bridge::LATENCY_TOLERANCE_REPORTING_RECEPTION,
         );
-        words.insert(
-            (Block::Bridge, bridge::ID_CLASS_AND_REVISION),
-            0x0000_0002,
-        );
+        words.insert((Block::Bridge, bridge::ID_CLASS_AND_REVISION), 0x0000_0002);
         // Port 0's PHY left in USB 3 mode by earlier firmware, which is what the mode writes undo;
         // the manual's reset values are the PCI Express ones.
         words.insert(

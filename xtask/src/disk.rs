@@ -1169,8 +1169,7 @@ fn gpt_disk_path() -> String {
 pub(crate) fn mkgptdisk() -> bool {
     const BLOCK: usize = 512;
     const BLOCKS: usize = 131_072; // 64 MiB
-    let dir =
-        workspace_root().join("crates/globally_unique_id_partition_table/tests/fixtures");
+    let dir = workspace_root().join("crates/globally_unique_id_partition_table/tests/fixtures");
     let (Ok(head), Ok(tail)) = (
         std::fs::read(dir.join("sgdisk-64m.head")),
         std::fs::read(dir.join("sgdisk-64m.tail")),

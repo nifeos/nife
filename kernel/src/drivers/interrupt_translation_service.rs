@@ -451,12 +451,7 @@ pub(crate) unsafe fn initialize(base: u64) -> Result<(), &'static str> {
         "no aligned frame for the LPI pending table",
     )?;
     let cpu = crate::cpu::id();
-    gicv3::enable_locality_specific_peripheral_interrupts(
-        cpu,
-        its.properties,
-        pending,
-        ID_BITS,
-    )?;
+    gicv3::enable_locality_specific_peripheral_interrupts(cpu, its.properties, pending, ID_BITS)?;
 
     its.set_control(control | GITS_CTLR_ENABLED);
     its.target =

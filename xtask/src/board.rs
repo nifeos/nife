@@ -1019,9 +1019,7 @@ pub(crate) fn uboot_script_image(name: &str, script: &str) -> Vec<u8> {
     // Load address and entry point: meaningless for a script, and zero is what mkimage writes.
     header.extend_from_slice(&0u32.to_be_bytes());
     header.extend_from_slice(&0u32.to_be_bytes());
-    header.extend_from_slice(
-        &globally_unique_id_partition_table::crc::crc32(&data).to_be_bytes(),
-    );
+    header.extend_from_slice(&globally_unique_id_partition_table::crc::crc32(&data).to_be_bytes());
     header.push(IH_OS_LINUX);
     header.push(IH_ARCH_RISCV);
     header.push(IH_TYPE_SCRIPT);

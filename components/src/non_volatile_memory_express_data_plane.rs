@@ -34,8 +34,8 @@
 use driver_process_contract::non_volatile_memory_express::{
     DATA_PLANE_KIND, DATA_PLANE_PAGES, DISK_TREE_WINDOW, DOORBELL_KIND, FIRST_TRANSFER_PAGE,
     Handoff, IO_COMPLETION_QUEUE_PAGE, IO_SUBMISSION_QUEUE_PAGE, QUEUE_PAIR, QueuePairCursors,
-    SUBMISSION_RING_FULL, client_window, data_plane_slots, newest_command_status,
-    next_command_id, refusal_word, take_completion,
+    SUBMISSION_RING_FULL, client_window, data_plane_slots, newest_command_status, next_command_id,
+    refusal_word, take_completion,
 };
 use file_system_contract::block;
 use non_volatile_memory_express::{Command, CommandId, Completion, Direction, Doorbell, Namespace};

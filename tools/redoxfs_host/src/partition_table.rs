@@ -9,8 +9,7 @@ use super::*;
 /// logical block size this crate handles, which covers the protective MBR, the primary header and
 /// the whole 16 KiB entry array on a 4Kn drive and covers them eight times over on a 512-byte one.
 /// One read, then both candidate block sizes are tried against the same bytes.
-pub(crate) const TABLE_BYTES: usize =
-    34 * globally_unique_id_partition_table::MAXIMUM_BLOCK_BYTES;
+pub(crate) const TABLE_BYTES: usize = 34 * globally_unique_id_partition_table::MAXIMUM_BLOCK_BYTES;
 
 /// Read the front of a device: enough for the protective MBR, the primary header and the entry
 /// array at either candidate block size. A short file is not an error here, because the parse below
@@ -65,8 +64,7 @@ pub(crate) fn parse_table<'a>(
         // The header is decoded on its own first, because its `PartitionEntryLBA` is what says where
         // the array starts; passing the array from a hardcoded LBA 2 would be right on every disk
         // anyone has written and wrong on the one that is not.
-        let header = match globally_unique_id_partition_table::Header::decode(header_block)
-        {
+        let header = match globally_unique_id_partition_table::Header::decode(header_block) {
             Ok(h) => h,
             Err(e) => {
                 first.get_or_insert((block_size, e));
