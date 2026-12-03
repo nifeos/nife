@@ -21,6 +21,12 @@
 //! - It polls: no interrupt vector, and nothing would confine one aimed from userspace (§86).
 //! - Without an IOMMU nothing bounds the queues it creates; nife trusts it there (§86).
 //! - A refused bring-up exits without resetting the controller.
+//! - An admin completion that arrives after its command timed out puts every later completion one
+//!   command behind, so each is refused as a timeout. `QUEUE_PAIR` is refused from that first late
+//!   completion on, not only once the admin ring fills, and only a controller reset, which nothing
+//!   performs, recovers. The controller still executes each refused command while
+//!   `has_submission_queue` and `has_completion_queue` stay as they were, so a refused renewal can
+//!   delete the I/O pair under the data plane.
 //!
 //! Name: provisional, minted 2026-11-10 (UTC) by lane/1062-nvme-admin-plane-in-userspace, for the
 //! module and its file. `non_volatile_memory_express_admin` as a program name is 33 bytes, past the
@@ -32,7 +38,7 @@ use driver_process_contract::non_volatile_memory_express::{
     ADMINISTRATION_SUBMISSION_QUEUE_PAGE, ADMINISTRATION_WINDOW_PAGES, AdministrationReport,
     BringUpError, Handoff, IDENTIFY_PAGE, IO_COMPLETION_QUEUE_PAGE, IO_SUBMISSION_QUEUE_PAGE,
     MAXIMUM_DOORBELL_STRIDE, QUEUE_PAIR, REGISTER_KIND, REGISTER_PAGES, RETIRE,
-    administration_slots, take_completion,
+    administration_slots, record_newest_completed, take_completion,
 };
 use non_volatile_memory_express::{
     Capabilities, Command, Completion, CompletionQueue, Doorbell, IdentifyNamespace,
@@ -152,10 +158,12 @@ impl Controller {
     fn transact(&mut self, cmd: Command) -> Result<(), BringUpError> {
         let expect_cid = (cmd.0[0] >> 16) as u16;
         let queues = mapped(&ADMIN_QUEUES);
-        let slot = self
-            .admin_sq
-            .push()
-            .expect("one command in flight per queue, so the admin ring cannot be full");
+        // One command in flight frees its slot when it completes, so a full ring means the
+        // commands in it never completed or never matched: refused as the completion timeout it
+        // is, never a trap. Only a controller reset frees the admin ring after that (BUGS).
+        let Some(slot) = self.admin_sq.push() else {
+            return Err(BringUpError::CompletionTimeout);
+        };
         queues.write_volatile(
             ADMINISTRATION_SUBMISSION_QUEUE_PAGE * PAGE_BYTES + slot as u64 * 64,
             cmd.0,
@@ -197,9 +205,10 @@ impl Controller {
             non_volatile_memory_express::doorbell(0, Doorbell::CompletionHead, self.dstrd),
             new_head as u32,
         );
-        // A head the controller cannot have reached, or a completion for another command, is a
+        // A completion for another command, or a head the controller cannot have reached, is a
         // protocol violation: refuse the controller rather than misattribute a completion.
-        if self.admin_sq.record_head(c.submission_queue_head).is_err() || c.command_id != expect_cid
+        if c.command_id != expect_cid
+            || record_newest_completed(&mut self.admin_sq, c.submission_queue_head).is_err()
         {
             return Err(BringUpError::CompletionTimeout);
         }

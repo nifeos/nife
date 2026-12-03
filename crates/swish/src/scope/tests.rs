@@ -26,7 +26,7 @@ fn a_block_is_one_braced_group_and_nothing_after_it() {
         b"{ scope { ls }",
         b"{ls}",
     ] {
-        assert_eq!(body(bad), Err(Refusal::ScopeMalformed), "{bad:?}");
+        assert_eq!(body(bad), Err(Error::ScopeMalformed), "{bad:?}");
     }
 }
 
@@ -49,7 +49,7 @@ fn a_job_change_is_refused_before_anything_runs() {
         b"{ time kill %1 }",
         b"{ scope { wait } }",
     ] {
-        assert_eq!(check(bad), Err(Refusal::ScopeCannotRestore), "{bad:?}");
+        assert_eq!(check(bad), Err(Error::ScopeCannotRestore), "{bad:?}");
     }
     // Reading the jobs table changes nothing.
     assert!(check(b"{ jobs }").is_ok());
@@ -61,7 +61,7 @@ fn nesting_stops_at_the_ceiling() {
     assert!(check(b"{ scope { scope { ls } } }").is_ok());
     assert_eq!(
         check(b"{ scope { scope { scope { ls } } } }"),
-        Err(Refusal::ScopeTooDeep)
+        Err(Error::ScopeTooDeep)
     );
 }
 
@@ -70,9 +70,9 @@ fn the_limit_the_message_quotes_is_the_constant() {
     let digits = [b'0' + MAXIMUM_DEPTH as u8];
     let digit = core::str::from_utf8(&digits).unwrap();
     assert!(
-        Refusal::ScopeTooDeep.message().contains(digit),
+        Error::ScopeTooDeep.message().contains(digit),
         "{}",
-        Refusal::ScopeTooDeep.message()
+        Error::ScopeTooDeep.message()
     );
 }
 

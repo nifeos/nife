@@ -75,6 +75,11 @@ dependencies = [
 ]
 
 [[package]]
+name = "byte_glob"
+version = "0.1.0-pre.1"
+source = "git+https://github.com/partsfoundry/byte_glob?rev=0df47609df2715101925de7d14537960e5fe1965#0df47609df2715101925de7d14537960e5fe1965"
+
+[[package]]
 name = "byte_sink_contract"
 version = "0.1.0"
 source = "git+https://github.com/partsfoundry/byte_sink_contract?rev=8a6c4599882e505d219829fd106d9e572d56f6e9#8a6c4599882e505d219829fd106d9e572d56f6e9"
@@ -208,7 +213,7 @@ dependencies = [
 [[package]]
 name = "domain_name_system"
 version = "0.1.0-pre.2"
-source = "git+https://github.com/partsfoundry/domain_name_system?rev=e6f92511e14eddfca687e2597f84e04a03f07455#e6f92511e14eddfca687e2597f84e04a03f07455"
+source = "git+https://github.com/partsfoundry/domain_name_stub_resolver?rev=e6f92511e14eddfca687e2597f84e04a03f07455#e6f92511e14eddfca687e2597f84e04a03f07455"
 
 [[package]]
 name = "endian-num"
@@ -249,7 +254,6 @@ source = "git+https://github.com/partsfoundry/file_system_contract?rev=aaafd1ed4
 [[package]]
 name = "file_system_fixture"
 version = "0.1.0"
-source = "git+https://github.com/partsfoundry/file_system_contract?rev=aaafd1ed4a134c7d1130ccf75aa83280d0c1ac6b#aaafd1ed4a134c7d1130ccf75aa83280d0c1ac6b"
 dependencies = [
  "file_system_contract",
 ]
@@ -273,6 +277,7 @@ dependencies = [
  "file_system_contract",
  "globally_unique_identifier_partition_table",
  "grant_contract",
+ "grant_plan",
  "http_response",
  "libfuzzer-sys",
  "machine_discovery",
@@ -342,6 +347,15 @@ dependencies = [
 ]
 
 [[package]]
+name = "grant_plan"
+version = "0.1.0"
+dependencies = [
+ "byte_glob",
+ "grant_contract",
+ "program_argument_contract",
+]
+
+[[package]]
 name = "graphics_contract"
 version = "0.1.0"
 
@@ -379,7 +393,7 @@ dependencies = [
 [[package]]
 name = "jh7110_clock_and_reset"
 version = "0.1.0-pre.1"
-source = "git+https://github.com/partsfoundry/jh7110_clock_and_reset?rev=29ef3bb8db37bbd7cfe86713b8270adc48b79323#29ef3bb8db37bbd7cfe86713b8270adc48b79323"
+source = "git+https://github.com/partsfoundry/jh7110_clock_and_reset?rev=05ffa70d797d28bfe5a3205031d2500761f9ecd1#05ffa70d797d28bfe5a3205031d2500761f9ecd1"
 
 [[package]]
 name = "jh7110_entropy"
@@ -595,9 +609,9 @@ source = "git+https://github.com/partsfoundry/pci_configuration_space?rev=fbfe00
 
 [[package]]
 name = "pin-project-lite"
-version = "0.2.18"
+version = "0.2.19"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "c938015719552d665fd0553b90d96cd7ff58e83e4c061ca99e6bb78865a72752"
+checksum = "f120c8d5021b34abd2f2ffd7ee96687cbcd6c54a3e68d86b6169f4a5cd480ffe"
 
 [[package]]
 name = "plain"

@@ -9,7 +9,7 @@
 
 use grant_contract::Manifest;
 use grant_plan::expansion::Expansion;
-use grant_plan::{Endowment, Refusal, ShellHoldings};
+use grant_plan::{Endowment, ShellHoldings};
 use program_table::Program;
 
 use crate::{Entry, Schedule};
@@ -65,7 +65,7 @@ pub const SHIPPED_HELD: Held = Held {
 
 /// **An authority the entry's plan needs and this scheduler does not hold.**
 ///
-/// A [`Refusal`] is a fact about **the line**, fixed by editing the entry; an `Unbacked` is a fact
+/// A [`grant_plan::Error`] is a fact about **the line**, fixed by editing the entry; an `Unbacked` is a fact
 /// about **the scheduler**: the line would run at a prompt, and the fix is to grant the scheduler
 /// more. See `nifeos/record:notes/scheduled-execution.md`, "The four answers, and why three of them are the point".
 ///
@@ -138,7 +138,7 @@ pub enum Admission {
     /// prompt's own convention for bytes.
     Fires(Program, Endowment),
     /// The program's own manifest refuses the line, exactly as it would at the prompt.
-    Refused(Refusal),
+    Refused(grant_plan::Error),
     /// The line is legal and this scheduler holds nothing to back it.
     Unbacked(Unbacked),
 }
@@ -152,10 +152,7 @@ pub(super) fn admit(command: &[u8], held: Held) -> Admission {
     // holding lent, so a line wrong for any other reason is still refused. The position is the
     // root: a scheduler has no `cd`, and a working directory that moved between registration and a
     // fire would change what an already planned grant means.
-    let holdings = ShellHoldings {
-        directory: true,
-        ..ShellHoldings::default()
-    };
+    let holdings = ShellHoldings::with_directory();
     match program_table::plan(&spec, &holdings, &Expansion::none()) {
         Err(r) => Admission::Refused(r),
         Ok((program, e)) => match unbacked(&e, &e.manifest, held) {
@@ -181,10 +178,7 @@ pub(super) fn admit_installed_row(entry: &Entry<'_>, m: Manifest, held: Held) ->
 /// the endowment carries `m`.
 fn admit_installed(command: &[u8], m: Manifest, held: Held) -> Admission {
     let spec = grant_plan::parse_invocation(command);
-    let holdings = ShellHoldings {
-        directory: true,
-        ..ShellHoldings::default()
-    };
+    let holdings = ShellHoldings::with_directory();
     match grant_plan::plan_against(&spec, m, &holdings, &Expansion::none()) {
         Err(r) => Admission::Refused(r),
         Ok(e) => match unbacked(&e, &m, held) {
@@ -306,7 +300,7 @@ mod tests {
         // The manifest refuses the line, and it is the same refusal the prompt gives.
         assert_eq!(
             rows[1].admission,
-            Admission::Refused(Refusal::MemoryGrantRequired)
+            Admission::Refused(grant_plan::Error::MemoryGrantRequired)
         );
 
         // Legal lines this scheduler holds nothing to back. All four are entries a Unix cron would
@@ -317,7 +311,7 @@ mod tests {
         // the shell cannot ask, what the scheduler holds.
         assert_eq!(
             rows[3].admission,
-            Admission::Refused(Refusal::InputRequired)
+            Admission::Refused(grant_plan::Error::InputRequired)
         );
         assert_eq!(rows[4].admission, Admission::Unbacked(Unbacked::Domain));
         assert_eq!(rows[5].admission, Admission::Unbacked(Unbacked::Interrupt));
@@ -325,7 +319,7 @@ mod tests {
         // And a name that resolves to nothing is a fact about the system, not about a program.
         assert_eq!(
             rows[6].admission,
-            Admission::Refused(Refusal::NoSuchProgram)
+            Admission::Refused(grant_plan::Error::NoSuchProgram)
         );
 
         assert_eq!(reg.admitted(), 1);
@@ -336,7 +330,7 @@ mod tests {
     ///
     /// The same document, twice. Nothing about the entries changed; what changed is what the
     /// process doing the scheduling was granted. This is the property that makes `Unbacked` a
-    /// different thing from `Refusal` rather than a shade of it.
+    /// different thing from `grant_plan::Error` rather than a shade of it.
     #[test]
     fn what_the_scheduler_holds_decides_what_it_can_schedule() {
         let doc = parse("every 5s date\nevery 5s memory_grant_depleter --mem 4\n").unwrap();
