@@ -276,10 +276,10 @@ fn carve_region(
 }
 
 /// **`d`'s DMA region of at least `pages` pages and its record frame**: the ones carved for it
-/// earlier this boot, with the region zeroed, or a new zeroed region the IOMMU
-/// confines `d` to and a new record frame. Either way
-/// [`crate::virtual_io::take_for_direct_grant`] resets the function first. `None` when no contiguous run of `pages` or no frame is
-/// free, or when the IOMMU refuses to attach the function.
+/// earlier this boot, with the region zeroed, or a new zeroed region the IOMMU confines `d` to and a
+/// new record frame. Either way [`crate::virtual_io::take_for_direct_grant`] resets the function
+/// first. `None` when no contiguous run of `pages` or no frame is free, or when the IOMMU refuses to
+/// attach the function.
 fn region(d: &PciVirtualIoDevice, pages: usize) -> Option<Carved> {
     let carved = CARVED
         .lock()
