@@ -170,7 +170,7 @@ pub unsafe fn bring_up<D>(
                 };
                 let reg = phys_to_virt(address) as *mut u32;
                 // SAFETY: the window is device-mapped per this function's contract, and
-                // `clock_physical_address` returned `Some`, so the word is aligned and whole inside it.
+                // `clock_physical_address` returned `Some`, so the word is aligned and whole in it.
                 let before = unsafe { core::ptr::read_volatile(reg) };
                 // SAFETY: as above. A read-modify-write of a word this controller dedicates to
                 // one clock, so there is no neighbouring field to preserve beyond what the
