@@ -77,7 +77,8 @@ pub(crate) fn package_fetch_exerciser_elf(triple: &str) -> PathBuf {
 /// `helpers/build-<name>.sh`, which fetches somebody else's C and links it with nife's C library;
 /// the archive carries whichever are on disk. `c_library_contract` is the exception that fetches
 /// nothing: the C library's own contract program (`fixtures/c/c_library_contract.c`, milestone
-/// 833), which [`build_c_library_contract`] builds for every `cargo xtask test`.
+/// 833), which [`build_c_library_contract`] builds for every leg `cargo xtask test`
+/// boots.
 /// speedtest1, ioping and hackbench left this list for basalt's packages (milestones 897 (SQLite is
 /// packaged in basalt), 906 (ioping is packaged in basalt) and 907 (hackbench is packaged in
 /// basalt)); the archive takes them from `crate::basalt`.

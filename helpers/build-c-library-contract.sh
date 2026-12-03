@@ -4,11 +4,12 @@
 # the pieces fio 3.40 needed: `getrusage`, `basename`, `select`, `O_SYNC` and the refusals).
 #
 # It fetches nothing, unlike the foreign programs basalt packages. `cargo xtask test` runs this for
-# the legs it boots (`xtask::farm::build_c_library_contract`), so `script/test` and the merge queue's
-# kernel legs build the program and `system_tests/src/user/c_thread_tests.rs` runs it (milestone 869
+# the legs it boots (`xtask::farm::build_c_library_contract`), so `script/test` and the merge
+# queue's kernel legs build the program and `system_tests/src/user/c_thread_tests.rs` runs it (milestone 869
 # (the C library's headers cannot drift, and its contract is tested in nife)). The archive packs
-# `target/c_library_contract/<triple>/c_library_contract` when it is on disk; a boot that skips the
-# build (`cargo xtask run`, a bench) carries none, and the test skips there.
+# `target/c_library_contract/<triple>/c_library_contract` when it is on disk, so a boot that skips
+# the build (`cargo xtask run`, a bench) carries what an earlier run built, or none, and then the
+# test skips.
 #
 # Name: provisional, lane lane/fio-c-library-pieces, 2026-10-12 (UTC).
 #

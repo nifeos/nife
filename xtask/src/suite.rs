@@ -602,7 +602,8 @@ fn host_tests() -> bool {
 }
 
 /// **The programs every leg's archive packs that the suite builds first**: `std_exerciser` and the
-/// nifefs data disk, then the TLS graph's programs and the C library's contract program for the legs this run boots.
+/// nifefs data disk, then the TLS graph's programs and the C library's contract program for the
+/// legs this run boots.
 pub(crate) fn build_suite_programs(legs: ArchLegs) -> bool {
     // Build the std demo (milestone 27 (Rust `std` on the native ABI)) for every custom target
     // first, so every initial ramdisk carries it: has_initial_ramdisk_aarch64 (inside `user`) packs the
