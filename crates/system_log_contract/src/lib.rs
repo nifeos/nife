@@ -661,7 +661,7 @@ pub mod console {
     #[derive(Clone, Copy)]
     struct Line {
         bytes: [u8; LINE_MAXIMUM],
-        len: usize,
+        used_bytes: usize,
     }
 
     impl Default for Inserter {
@@ -679,7 +679,7 @@ pub mod console {
                 partial_lost: false,
                 lines: [Line {
                     bytes: [0; LINE_MAXIMUM],
-                    len: 0,
+                    used_bytes: 0,
                 }; Sender::COUNT],
                 queue: [0; QUEUE_MAXIMUM],
                 qlen: 0,
@@ -734,35 +734,36 @@ pub mod console {
                 }
                 let line = &mut self.lines[sender as usize];
                 if b != b'\n' {
-                    line.bytes[line.len] = b;
-                    line.len += 1;
+                    line.bytes[line.used_bytes] = b;
+                    line.used_bytes += 1;
                 }
                 // A cut leaves room for the line end, so it gets a line of its own rather than
                 // running into the next.
-                if b == b'\n' || line.len == LINE_MAXIMUM - LINE_END.len() {
-                    line.bytes[line.len..line.len + LINE_END.len()].copy_from_slice(LINE_END);
-                    line.len += LINE_END.len();
+                if b == b'\n' || line.used_bytes == LINE_MAXIMUM - LINE_END.len() {
+                    line.bytes[line.used_bytes..line.used_bytes + LINE_END.len()]
+                        .copy_from_slice(LINE_END);
+                    line.used_bytes += LINE_END.len();
                     self.finish_line(sender, &mut out);
                 }
             }
         }
 
         fn finish_line(&mut self, sender: Sender, out: &mut impl FnMut(&[u8])) {
-            let Line { bytes, len } = self.lines[sender as usize];
-            self.lines[sender as usize].len = 0;
-            let line = &bytes[..len];
+            let Line { bytes, used_bytes } = self.lines[sender as usize];
+            self.lines[sender as usize].used_bytes = 0;
+            let line = &bytes[..used_bytes];
             if self.at_line_start() && self.qlen == 0 {
                 out(line);
                 return;
             }
-            if self.qlen + len > QUEUE_MAXIMUM {
+            if self.qlen + used_bytes > QUEUE_MAXIMUM {
                 self.flush(&mut *out);
             }
             if self.at_line_start() {
                 out(line);
             } else {
-                self.queue[self.qlen..self.qlen + len].copy_from_slice(line);
-                self.qlen += len;
+                self.queue[self.qlen..self.qlen + used_bytes].copy_from_slice(line);
+                self.qlen += used_bytes;
             }
         }
 
@@ -1094,8 +1095,7 @@ mod tests {
     fn two_senders_lines_are_whole_under_every_interleaving() {
         extern crate std;
         use std::vec::Vec;
-        let gauge: &[u8] =
-            b"  progenitor stack: 32328 of 57344 bytes at peak (25016 bytes spare)\n";
+        let gauge: &[u8] = b"  progenitor stack: 32328 of 57344 bytes at peak, 25016 spare\n";
         let report: &[u8] =
             b"supervision: root_supervisor dropped its construction budget; retype answers NoSuchSlot\n";
         let total = chunks(gauge).count() + chunks(report).count();
@@ -1124,7 +1124,7 @@ mod tests {
             let whole = |l: &[u8]| [&l[..l.len() - 1], b"\r\n"].concat();
             assert_eq!(lines, [whole(gauge), whole(report)], "order {order:#b}");
         }
-        assert_eq!(tried, 462, "five of eleven");
+        assert_eq!(tried, 210, "four of ten");
     }
 
     /// A sender that stops mid-line holds up nothing of the other's, and is not written as a
