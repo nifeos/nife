@@ -278,4 +278,8 @@ helpers/trunk-health-repeat-selftest.sh >/dev/null
 helpers/trunk-health-due-selftest.sh >/dev/null
 python3 helpers/repeat_issue.py --selftest >/dev/null
 
-echo "lint-fleet: all 28 checks of the fleet tooling passed"
+echo "==> a shell trap on HUP, INT or TERM exits"
+python3 helpers/signal_traps.py --selftest
+python3 helpers/signal_traps.py
+
+echo "lint-fleet: all 29 checks of the fleet tooling passed"
