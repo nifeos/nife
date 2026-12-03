@@ -1940,7 +1940,7 @@ checksum = "e6e4313cd5fcd3dad5cafa179702e2b244f760991f45397d14d4ebf38247da75"
 [[package]]
 name = "universal_serial_bus_host"
 version = "0.1.0-pre.1"
-source = "git+https://github.com/partsfoundry/universal_serial_bus_host?rev=5ee8dd30a2643d1b91211d933d162006a6d36f9b#5ee8dd30a2643d1b91211d933d162006a6d36f9b"
+source = "git+https://github.com/partsfoundry/universal_serial_bus_host?rev=60e9e5edd39d66c9acc9b3f83b1ce099a8a372d0#60e9e5edd39d66c9acc9b3f83b1ce099a8a372d0"
 
 [[package]]
 name = "uptime"
