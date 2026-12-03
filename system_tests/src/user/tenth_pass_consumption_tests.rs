@@ -82,7 +82,8 @@ fn a_one_shot_reply_answers_once_and_never_again() {
     assert_eq!(
         tag,
         moho_abi::rendezvous::REPLY_DELIVERED,
-        "the delivery was not tagged as a Reply (§245)",
+        "the delivery was not tagged as a Reply (§245 (a `CALL` server tells a Reply from a delegation by \
+         a kernel tag in `x4`))",
     );
     match current_capability(reply_slot)
         .expect("the CALL delivered no reply capability")
