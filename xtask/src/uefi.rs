@@ -368,6 +368,7 @@ fn uefi_boot_staged() -> bool {
     // The same image at the modes a real monitor reports, since 1280x800 is the one mode no
     // bench machine's panel has. See `uefi_screen_modes`.
     ok &= crate::uefi_screen_modes::every_mode_hands_the_screen_over(&uefi_screen_esp_dir());
+    ok &= crate::uefi_screen_modes::a_lost_tail_is_left_off(&kernel);
 
     if ok {
         eprintln!("uefi-boot: booted under OVMF from \\EFI\\BOOT\\BOOTX64.EFI");
@@ -476,6 +477,7 @@ fn uefi_serial_transcript_holds(transcript: &str) -> bool {
             ok = false;
         }
     }
+    ok &= !screen_was_distrusted(transcript);
     if transcript.contains("rsdp 0x0") {
         eprintln!("uefi-boot: the kernel was handed a zero ACPI root pointer, which is PVH's tell");
         ok = false;
@@ -492,6 +494,18 @@ fn uefi_serial_transcript_holds(transcript: &str) -> bool {
     }
 
     ok
+}
+
+/// Whether the kernel's readback found pages of the screen that do not keep what is written
+/// (`machine_discovery::screen_readback`), after saying so. QEMU's screen keeps all of it.
+///
+/// Name: provisional (lane `screen-readback-clip`).
+pub(crate) fn screen_was_distrusted(transcript: &str) -> bool {
+    let line = transcript.lines().find(|l| l.contains("not read back"));
+    if let Some(line) = line {
+        eprintln!("uefi-boot: the kernel distrusted a good screen: {line}");
+    }
+    line.is_some()
 }
 
 /// **The screen's first reading, milestone 243's tour**, reported; false when it was not there,

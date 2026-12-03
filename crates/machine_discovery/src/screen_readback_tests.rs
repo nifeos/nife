@@ -1,11 +1,14 @@
+//! Host tests of [`super`], over a screen whose pages can be lost or aliased.
+//!
+//! Name: provisional, minted 2026-12-03 (UTC) by lane/screen-readback-clip.
+
 extern crate std;
 
 use std::vec;
 use std::vec::Vec;
 
-use machine_discovery::framebuffer::{Framebuffer, PixelOrder};
-
 use super::{Verdict, Why, judge, offset, probe};
+use crate::framebuffer::{Framebuffer, PixelOrder};
 
 /// The screen the probe was written for: 3840x2160 with a lost tail at 31 MiB.
 const FOUR_K: Framebuffer = screen(3840, 2160);
@@ -50,6 +53,7 @@ impl Memory {
             },
             || {},
             |m, at| m.at(at).map_or(0, |i| m.words[i]),
+            |_| true,
         )
     }
 }
@@ -83,7 +87,14 @@ fn a_screen_that_reads_back_is_whole() {
 #[test]
 fn a_dead_screen_clips_nothing() {
     for value in [0, u32::MAX, 0x00ff_ffff] {
-        let verdict = probe(FOUR_K, &mut (), |(), _, _| {}, || {}, |(), _| value);
+        let verdict = probe(
+            FOUR_K,
+            &mut (),
+            |(), _, _| {},
+            || {},
+            |(), _| value,
+            |_| true,
+        );
         assert!(
             matches!(verdict, Verdict::Unclipped { failed, samples, why: Why::FirstPage }
                 if failed == samples && samples == 8100)
@@ -143,20 +154,22 @@ fn two_pages_that_alias_clip_nothing() {
     ));
 }
 
-/// Never zero rows, and never too few for a character cell.
+/// Never to zero rows (a one-row screen's second page is not a whole row either), and never below
+/// what the caller can use.
 #[test]
 fn a_screen_is_not_clipped_to_nothing() {
-    for found in [screen(4096, 1), screen(4096, 9)] {
-        let verdict = judge(found, [(0, true), (4096, false)].into_iter());
-        assert_eq!(
-            verdict,
-            Verdict::Unclipped {
-                failed: 1,
-                samples: 2,
-                why: Why::TooShort
-            }
-        );
-    }
+    let samples = || [(0, true), (4096, true), (8192, false)].into_iter();
+    let short = |found, least| judge(found, samples(), |s| s.height >= least);
+    let unclipped = Verdict::Unclipped {
+        failed: 1,
+        samples: 3,
+        why: Why::TooShort,
+    };
+    assert_eq!(short(screen(4096, 1), 0), unclipped);
+    assert_eq!(short(screen(512, 5), 5), unclipped);
+    assert!(
+        matches!(short(screen(512, 5), 4), Verdict::TailLost { screen, .. } if screen.height == 4)
+    );
 }
 
 /// Samples stay on page boundaries of memory, not of the screen, and inside the span.

@@ -4,7 +4,7 @@
 //! row 2116 are dropped and read back as 0. [`probe`] writes one word to each page, reads them
 //! back, and answers with a [`Verdict`]; [`judge`] is the decision alone, from the samples.
 //!
-//! Name: provisional (lane `screen-readback-clip`), the module and everything public in it.
+//! Name: provisional minted 2026-12-03 (UTC) by lane/screen-readback-clip.
 //!
 //! # BUGS
 //!
@@ -14,9 +14,7 @@
 //!   uncached); a screen behind a write-back range always passes.
 //! - A screen whose reads do not work at all fails at its first page, so nothing is clipped.
 
-use machine_discovery::framebuffer::Framebuffer;
-
-use crate::ScreenConsole;
+use crate::framebuffer::Framebuffer;
 
 /// The distance between samples, and the alignment of every sample but the first.
 const PAGE: u64 = 4096;
@@ -26,6 +24,8 @@ const PAGE: u64 = 4096;
 const COLOUR: u32 = 0x00ff_ffff;
 
 /// What a screen's readback says to use of it.
+///
+/// Name: provisional, minted 2026-12-03 (UTC) by lane/screen-readback-clip.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Verdict {
     /// Every sample read back.
@@ -50,18 +50,22 @@ pub enum Verdict {
 }
 
 /// Why [`Verdict::Unclipped`] clipped nothing.
+///
+/// Name: provisional, minted 2026-12-03 (UTC) by lane/screen-readback-clip.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Why {
     /// The first page failed, so reads or writes may not work at all.
     FirstPage,
     /// A failed page is followed by a good one, so the failures are not a lost tail.
     Scattered,
-    /// The rows left could not hold one character cell.
+    /// The rows left are too few to use.
     TooShort,
 }
 
 impl Why {
     /// The reason as a boot line says it.
+    ///
+    /// Name: provisional, minted 2026-12-03 (UTC) by lane/screen-readback-clip.
     #[must_use]
     pub const fn text(self) -> &'static str {
         match self {
@@ -74,6 +78,8 @@ impl Why {
 
 impl Verdict {
     /// The part of `found` to use.
+    ///
+    /// Name: provisional, minted 2026-12-03 (UTC) by lane/screen-readback-clip.
     #[must_use]
     pub const fn usable(&self, found: Framebuffer) -> Framebuffer {
         match self {
@@ -102,9 +108,16 @@ const fn word(index: usize) -> u32 {
 }
 
 /// **Decide how much of `found` to use** from its samples in ascending order: each one's byte
-/// offset, and whether it read back.
+/// offset, and whether it read back. `holds` answers whether a screen is tall enough to be worth
+/// using; a tail is not cut off below that, or to no rows at all.
+///
+/// Name: provisional, minted 2026-12-03 (UTC) by lane/screen-readback-clip.
 #[must_use]
-pub fn judge(found: Framebuffer, samples: impl Iterator<Item = (usize, bool)>) -> Verdict {
+pub fn judge(
+    found: Framebuffer,
+    samples: impl Iterator<Item = (usize, bool)>,
+    holds: impl FnOnce(Framebuffer) -> bool,
+) -> Verdict {
     let mut count = 0;
     let mut failed = 0;
     let mut first_lost = None;
@@ -136,7 +149,7 @@ pub fn judge(found: Framebuffer, samples: impl Iterator<Item = (usize, bool)>) -
         height: u32::try_from(first_lost / found.stride as usize).unwrap_or(found.height),
         ..found
     };
-    if ScreenConsole::new(screen).is_none() {
+    if screen.height == 0 || !holds(screen) {
         return unclipped(Why::TooShort);
     }
     Verdict::TailLost { screen, first_lost }
@@ -148,6 +161,8 @@ pub fn judge(found: Framebuffer, samples: impl Iterator<Item = (usize, bool)>) -
 ///
 /// Every write comes before any read, and the writes go from the end to the start, so a tail that
 /// is really the head under a second address holds the head's words and fails.
+///
+/// Name: provisional, minted 2026-12-03 (UTC) by lane/screen-readback-clip.
 #[must_use]
 pub fn probe<S>(
     found: Framebuffer,
@@ -155,6 +170,7 @@ pub fn probe<S>(
     mut write: impl FnMut(&mut S, usize, u32),
     settle: impl FnOnce(),
     mut read: impl FnMut(&mut S, usize) -> u32,
+    holds: impl FnOnce(Framebuffer) -> bool,
 ) -> Verdict {
     let Some(span) = found.span() else {
         return Verdict::Whole;
@@ -172,9 +188,10 @@ pub fn probe<S>(
             let at = offset(found.base, span, index)?;
             Some((at, read(screen, at) & COLOUR == word(index)))
         }),
+        holds,
     )
 }
 
 #[cfg(test)]
-#[path = "readback_tests.rs"]
+#[path = "screen_readback_tests.rs"]
 mod tests;

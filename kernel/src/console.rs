@@ -22,7 +22,7 @@ use crate::drivers::pl011::Pl011 as ConsoleUart;
 #[cfg(target_arch = "x86_64")]
 type ConsoleUart = crate::drivers::ns16550::Ns16550<crate::arch::PortIo>;
 use machine_discovery::framebuffer::Framebuffer;
-use screen_console::readback::{self, Verdict};
+use machine_discovery::screen_readback::{self, Verdict};
 use screen_console::{Cells, PixelSink, ScreenConsole};
 
 use crate::sync::{InterruptSafeMutualExclusionLock, rank};
@@ -231,7 +231,7 @@ const CONSOLE_KIND: &str = "NS16550";
 /// `found` is what the previous boot stage measured and wrote into the boot handoff; `virt` is
 /// where that framebuffer is readable (the direct map). Returns the screen to use and its grid in
 /// character cells, or `None` when the geometry cannot hold one. The screen returned is `found`
-/// less any rows at its end that do not keep what is written to them ([`readback`]), and everything
+/// less any rows at its end that do not keep what is written to them ([`screen_readback`]), and everything
 /// that asks for the screen later gets that one. Whatever firmware left on the screen is gone.
 ///
 /// # Safety
@@ -283,7 +283,7 @@ pub(crate) unsafe fn attach_screen(
     Some((usable, cols, rows))
 }
 
-/// [`readback::probe`] over the screen at `virt`, then black over whatever a clipped screen's last,
+/// [`screen_readback::probe`] over the screen at `virt`, then black over whatever a clipped screen's last,
 /// partial row still shows. The clear that follows in [`attach_screen`] removes the probe's own
 /// words from the rest.
 ///
@@ -294,13 +294,14 @@ unsafe fn read_screen_back(found: Framebuffer, virt: u64) -> Verdict {
     let mut pixels = virt as *mut u8;
     // SAFETY: the probe's offsets are four-byte words inside `found.span()`, aligned in memory:
     // `virt` and `found.base` are the same address modulo a page.
-    let verdict = readback::probe(
+    let verdict = screen_readback::probe(
         found,
         &mut pixels,
         |p, at, word| unsafe { p.add(at).cast::<u32>().write_volatile(word) },
         crate::arch::direct_memory_access_write_barrier,
         // SAFETY: as the write.
         |p, at| unsafe { p.add(at).cast::<u32>().read_volatile() },
+        |screen| ScreenConsole::new(screen).is_some(),
     );
     if let Verdict::TailLost { screen, first_lost } = verdict {
         for at in screen.span().unwrap_or(first_lost)..first_lost {

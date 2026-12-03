@@ -25,8 +25,6 @@
 
 #![no_std]
 
-pub mod readback;
-
 use machine_discovery::framebuffer::{Framebuffer, PixelOrder};
 
 /// **The fewest columns a console is scaled down to**: 120. A screen is drawn at the largest
