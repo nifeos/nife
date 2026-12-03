@@ -115,7 +115,8 @@ pub fn to_wire(engine: i32) -> i32 {
 }
 
 /// The engine's number for a contract error number, for the errors this crate takes from a
-/// contract-numbered crate (`subtree_scope`'s refusals) and carries in the engine's type.
+/// contract-numbered crate (`subtree_scope`'s refusals, the attribute store's) and carries in the
+/// engine's type.
 pub(crate) fn from_wire(wire: i32) -> i32 {
     BY_NAME
         .iter()
