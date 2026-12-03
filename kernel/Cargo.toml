@@ -180,7 +180,7 @@ designware_mobile_storage = { version = "0.1.0-pre.5", git = "https://github.com
 # (`kernel/src/storage_bench_steps.rs`). It left `designware_mobile_storage` for a crate of its own.
 master_boot_record = { version = "0.1.0", path = "../crates/master_boot_record" }
 device_tree_blob = { version = "0.1.0-pre.1", git = "https://github.com/partsfoundry/device_tree_blob", rev = "3b07534e6ad806f769e9a69b7938d7f2f287cda2" }
-pci_configuration_space = { version = "0.1.0", git = "https://github.com/partsfoundry/pci_configuration_space", rev = "fbfe00d3eefc61e3967d094dfe47c255838fe316" }
+pci_configuration_space = { version = "0.1.0", git = "https://github.com/partsfoundry/pci_configuration_space", rev = "4871a75b7af99969cbbe814b90a67ca2f3f46086" }
 # The `e1000e` NIC family's register map, descriptors and ring logic (milestone 494 (a driver for the
 # network card a PC actually has)): the kernel resets the device and programs the rings' bases from
 # it. The `Handoff` it gives `net_stack` is `driver_process_contract`'s. Same split as `pci` above.
@@ -322,9 +322,12 @@ icount = ["bench"]
 virtual_io_doorbell = ["bench"]
 # The xHCI port probe (lane maintainer/xenon-usb-no-ports, 2026-10-21): print every root port's
 # `PORTSC` before the firmware handoff, and on a five-second timeline after the USB keyboard
-# driver's scan, as `xhci-probe:` lines. An instrument, off by default and in no gate, for the
-# question of why a bench machine's scan finds no port connected. See kernel/src/xhci_port_probe.rs.
-# Name provisional.
+# driver's scan, as `xhci-probe:` lines, with the scratchpad count, every Supported Protocol's speed
+# ids, and the USB keyboard driver's probe records (milestone 1060 (the outside review's
+# findings land before its first release)). An instrument, off by default; `script/lint` compiles it. `cargo xtask uefi-image
+# --features xhci_port_probe` turns on `components/xhci_port_probe` with it, and only that path
+# does: built any other way, this kernel takes nothing for a record and prints none. See
+# kernel/src/xhci_port_probe.rs. Name provisional.
 xhci_port_probe = []
 # The soak boot (milestone 219): the tour does not halt, it builds a pool of user-mode IPC workers
 # and watches them forever, so `nifeos/record:design/fatal-risks/README.md` risk 5's decisive experiment has something to

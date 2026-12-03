@@ -1,12 +1,14 @@
 //! A virtio-net transport for smoltcp, at EL0, behind the multi-queue DMA confinement.
 //!
 //! The driver half of the net server (milestone 30 (the network stack as a confined component),
-//! piece 3): it brings the NIC up through the confined `VirtualIo` capability, manages the receive and
-//! transmit rings, and moves Ethernet frames across them for `net_stack`'s `Nic`, which presents
-//! smoltcp's `phy::Device` over this NIC and the `e1000e` one. smoltcp does the TCP/IP. Everything
-//! the device DMAs stays inside the one page the spawn service maps, which the kernel's validator
-//! confines as it does the disk's; so the MTU is small (`MTU`), and full 1514-byte buffers cannot
-//! be posted: a recorded caveat, not a bug (nifeos/record:notes/net.md, nifeos/record:notes/net/the-driver-and-dhcp.md).
+//! piece 3): it brings the NIC up through the confined `VirtualIo` capability or, on a direct
+//! grant, its own registers (milestone 1202 (direct transports for the other four virtio drivers)),
+//! manages the receive and transmit rings, and moves Ethernet frames across them for `net_stack`'s
+//! `Nic`, which presents smoltcp's `phy::Device` over this NIC and the `e1000e` one. smoltcp does
+//! the TCP/IP. Everything the device DMAs stays inside the one page the spawn service maps, which
+//! the kernel's validator (mediated) or the IOMMU (direct) confines as it does the disk's; so the
+//! MTU is small (`MTU`), and full 1514-byte buffers cannot be posted: a recorded caveat, not a bug
+//! (nifeos/record:notes/net.md, nifeos/record:notes/net/the-driver-and-dhcp.md).
 //!
 //! Reuse: write, under §46 (thin primitives or whole subsystems). Ruled by calef on 2026-10-24
 //! (UTC), option D, on milestone 784 (reuse what the tree wrote)'s items (c1) to (c4).
@@ -32,6 +34,7 @@
 use alloc::vec;
 use alloc::vec::Vec;
 
+use components::virtual_io_direct_transport::EitherGrant;
 use components::virtual_io_net_registers::{
     DESCRIPTOR_FLAG_DEVICE_WRITES, INTERRUPT_ACKNOWLEDGE_REGISTER, INTERRUPT_STATUS_REGISTER,
     NET_HEADER_BYTES, QUEUE_ENTRIES, RECEIVE_AVAILABLE_RING_OFFSET_BYTES,
@@ -43,21 +46,29 @@ use user_mode_runtime::interrupt_acknowledge;
 use user_mode_runtime::mapped_window::{MappedWindow, PAGE_BYTES};
 use user_mode_runtime::virtual_io::virtual_io_ring_barrier;
 
-/// The DMA page's virtual address, matching the kernel's `net_server` mapping.
+/// The DMA page's virtual address on a mediated grant, matching the kernel's `net_server`
+/// mapping. A direct grant's startup page lists its own.
 const DMA_VA: u64 = moho_abi::layout::PAIR_PAGES
     .page(0x0000_0000_0090_0000)
     .start();
-
-// SAFETY: the spawn service maps one page read/write at DMA_VA before this program runs
-// (milestone 139; see `user_mode_runtime::mapped_window`, which is what collapsed the hand-rolled
-// r8/r16/r32/w8/w16 and `write_desc` below -- including the stray comment milestone 112 found
-// pasted onto one of them, describing `invoke` and capability validation over a plain DMA write).
-const WINDOW: MappedWindow = unsafe { MappedWindow::new(DMA_VA, PAGE_BYTES) };
 
 /// Capability slots the kernel granted, by convention.
 #[doc(alias = "irq")]
 const INTERRUPT: u64 = 1;
 const VIRTUAL_IO: u64 = 2;
+
+/// The NIC on whichever grant this process holds: the `VirtualIo` capability in slot 2 on a
+/// mediated grant, its own registers and doorbells on a direct one (milestone 1202).
+const TRANSPORT: EitherGrant = EitherGrant { slot: VIRTUAL_IO };
+
+/// The DMA page, bounds-checked (milestone 139; see `user_mode_runtime::mapped_window`, which is
+/// what collapsed the hand-rolled r8/r16/r32/w8/w16 and `write_desc` below).
+fn window() -> MappedWindow {
+    // SAFETY: a mediated grant's spawn service maps one page read/write at DMA_VA before this
+    // program runs; a direct grant's startup page lists a region of at least one page, which
+    // `direct::take` checked before any access.
+    unsafe { MappedWindow::new(TRANSPORT.region(DMA_VA), PAGE_BYTES) }
+}
 
 /// How many receive and transmit buffers fit, and how big each is. Two of each keeps a spare in
 /// flight; 0x2C0 bytes holds a small frame plus the virtio header.
@@ -78,38 +89,38 @@ fn transmit_buf(i: usize) -> u64 {
 }
 
 // Raw DMA-page and device-register access. The DMA page is one contiguous physical frame mapped at
-// DMA_VA, so a physical address the device needs is `direct_memory_access_phys + offset`.
-// Bounds-checked against the page by `WINDOW` (milestone 139 (drive the unsafe count down))
+// `window()`'s base, so a physical address the device needs is `direct_memory_access_phys + offset`.
+// Bounds-checked against the page by `window()` (milestone 139 (drive the unsafe count down))
 // instead of trusted by hand at every call site.
 fn r8(off: u64) -> u8 {
-    WINDOW.read_volatile::<u8>(off)
+    window().read_volatile::<u8>(off)
 }
 fn r16(off: u64) -> u16 {
-    WINDOW.read_volatile::<u16>(off)
+    window().read_volatile::<u16>(off)
 }
 fn r32(off: u64) -> u32 {
-    WINDOW.read_volatile::<u32>(off)
+    window().read_volatile::<u32>(off)
 }
 fn w8(off: u64, v: u8) {
-    WINDOW.write_volatile::<u8>(off, v);
+    window().write_volatile::<u8>(off, v);
 }
 fn w16(off: u64, v: u16) {
-    WINDOW.write_volatile::<u16>(off, v);
+    window().write_volatile::<u16>(off, v);
 }
 
 fn mr(off: u64) -> u32 {
-    user_mode_runtime::virtual_io::read_register(VIRTUAL_IO, off) as u32
+    TRANSPORT.read_register(off)
 }
 fn mw(off: u64, v: u32) {
-    user_mode_runtime::virtual_io::write_register(VIRTUAL_IO, off, v as u64);
+    TRANSPORT.write_register(off, v);
 }
 
 fn write_desc(desc_base: u64, i: u64, addr: u64, len: u32, flags: u16, next: u16) {
     let b = desc_base + i * 16;
-    WINDOW.write_volatile(b, addr);
-    WINDOW.write_volatile(b + 8, len);
-    WINDOW.write_volatile(b + 12, flags);
-    WINDOW.write_volatile(b + 14, next);
+    window().write_volatile(b, addr);
+    window().write_volatile(b + 8, len);
+    window().write_volatile(b + 12, flags);
+    window().write_volatile(b + 14, next);
 }
 
 /// The device the process holds a grant for.
@@ -125,7 +136,7 @@ impl VirtualIoRegisters for LiveRegisters {
         mw(offset, value);
     }
     fn setup_queue(&mut self, entries: u64, queue: u64) -> i64 {
-        user_mode_runtime::virtual_io::setup_queue(VIRTUAL_IO, entries, queue)
+        TRANSPORT.setup_queue(entries, queue)
     }
 }
 
@@ -177,7 +188,7 @@ impl VirtualIoNet {
     }
 
     fn notify(&self, q: u64) {
-        user_mode_runtime::virtual_io::notify(VIRTUAL_IO, q);
+        TRANSPORT.notify(q);
     }
 
     /// Quiet the device's interrupt and re-enable the line at the controller, after a `WAIT`
