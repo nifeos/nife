@@ -1,5 +1,5 @@
 //! Wiring for the USB keyboard driver, whose [`Spawn`] literal is the confinement claim: the
-//! interrupt, attach and report endpoints, the register pages `register_window` chose, and the DMA
+//! interrupt, attach and report endpoints, the key repeat timer and the notification it signals, the register pages `register_window` chose, and the DMA
 //! work pages. See nifeos/record:notes/usb.md, "What the driver holds".
 //!
 //! # BUGS
@@ -17,7 +17,9 @@ use driver_process_contract::extensible_host_controller_interface::{
 use extensible_host_controller_interface::PortSpeed;
 
 use super::*;
-use crate::capability_object::{Rights, interrupt_capability, rendezvous_capability};
+use crate::capability_object::{
+    Rights, interrupt_capability, notification_capability, rendezvous_capability, timer_capability,
+};
 use crate::sched::RendezvousId;
 
 /// Where the driver's register pages are mapped, page `n` of BAR0 at `REGS_VA + n * 4096`. The
@@ -75,6 +77,10 @@ pub(crate) fn start(
 
     let attach = crate::sched::create_rendezvous();
     let report = crate::sched::create_rendezvous();
+    let timer_region = crate::memory_region::create(2).expect("no region for the key repeat timer");
+    let wake =
+        crate::sched::create_notification_from(timer_region).expect("no key repeat notification");
+    let repeat = crate::sched::create_timer_from(timer_region).expect("no key repeat timer");
 
     let (bar0, dma_phys, registers) = (
         found.bar0,
@@ -133,6 +139,8 @@ pub(crate) fn start(
                     interrupt_capability(intid), // slot 0: the controller's interrupt
                     rendezvous_capability(attach, Rights::READ), // slot 1: receive where keystrokes go
                     rendezvous_capability(report, Rights::WRITE), // slot 2: the one bring-up report
+                    timer_capability(repeat, Rights::WRITE), // slot 3: when a held key types again
+                    notification_capability(wake, Rights::WRITE), // slot 4: what that timer signals
                 ],
                 maps: &maps[..n],
                 windows: &[
@@ -153,6 +161,8 @@ pub(crate) fn start(
     .expect("could not spawn the USB keyboard driver");
     // The driver's death gives the line back (milestone 1065 step 1).
     super::own_interrupt_line_or_report(intid, interrupt_ep, driver, "usb");
+    // Refused only for a driver that already exited, whose report says why.
+    let _ = crate::sched::notification_bind(wake, driver);
 
     Ok(Wiring {
         report: bring_up_report(report),

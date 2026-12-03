@@ -244,6 +244,15 @@ impl Monitor {
         self.command(&format!("sendkey {key}")).map(drop)
     }
 
+    /// Press `key` and release it `milliseconds` later. QEMU keeps the order of keys pressed
+    /// meanwhile, each after the release before it.
+    ///
+    /// Name: provisional, minted 2026-12-03 (UTC) by milestone/1213-usb-keyboard-lamps-and-repeat.
+    pub(crate) fn hold_key(&mut self, key: &str, milliseconds: u64) -> std::io::Result<()> {
+        self.command(&format!("sendkey {key} {milliseconds}"))
+            .map(drop)
+    }
+
     /// Dump the scanout into `out`. On `Ok` the file is whole. The old file is removed first, so a
     /// dump that failed can never leave the previous picture behind to be graded as this one.
     pub(crate) fn screendump(&mut self, out: &Path) -> std::io::Result<()> {

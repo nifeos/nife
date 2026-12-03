@@ -206,6 +206,13 @@ impl Keyboard {
         self.left || self.right
     }
 
+    /// Is Caps Lock on? What a keyboard's Caps Lock light shows.
+    ///
+    /// Name: provisional, minted 2026-12-03 (UTC) by milestone/1213-usb-keyboard-lamps-and-repeat.
+    pub const fn is_capitals_lock_on(&self) -> bool {
+        self.capitals_lock
+    }
+
     /// **Feed one `virtio_input_event`**, and get back the bytes it produces, if any.
     ///
     /// `value` is 0 for a release, 1 for a press, and 2 for the device's own auto-repeat. **Repeats

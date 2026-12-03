@@ -115,8 +115,8 @@ impl Host {
         })
     }
 
-    /// **Keep what an event says for later**: a port change, a hub's status change read, or a
-    /// keyboard report read.
+    /// **Keep what an event says for later**: a port change, a hub's status change read, a
+    /// keyboard report read, or the end of a lights transfer.
     /// Everything else is dropped.
     pub(super) fn remember(&mut self, e: &Event) {
         match *e {
@@ -138,6 +138,10 @@ impl Host {
                     if let Some(free) = self.reports.iter_mut().find(|r| r.is_none()) {
                         *free = Some(completion);
                     }
+                } else if let Some(k) = self.keyboard.filter(|k| {
+                    Some(k.slot) == slot && endpoint == Some(context::endpoint_index(0))
+                }) {
+                    self.lights_completed(k, transfer_request_block, code);
                 } else if let Some(d) = self.hub_status_of(slot, endpoint) {
                     self.statuses[d] = Some(completion);
                 }

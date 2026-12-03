@@ -6,7 +6,9 @@
 use std::sync::{Arc, Mutex};
 use std::time::Duration;
 
+use super::usb_keyboard_lights::KeyboardLightsWatch;
 use super::*;
+use crate::scanout::Monitor;
 
 /// The boot line the kernel prints when the USB keyboard driver configured a keyboard. Spelled
 /// here rather than imported, as [`JOB_DID_NOT_RUN`] is: a phrase is enough for a transcript.
@@ -27,34 +29,29 @@ fn usb_keyboard_path(hubs: u8) -> String {
 /// What [`usb_keyboard_boot`] types, as QEMU's `sendkey` names the keys.
 const USB_KEYBOARD_KEYS: [&str; 11] = ["e", "c", "h", "o", "spc", "h", "e", "l", "l", "o", "ret"];
 
-/// What [`usb_keyboard_boot`] types next: `echo ` in small letters, `hel` after a press of Caps
-/// Lock, and `lo` after a second press. The line that comes back tells whether each press changed
-/// the case.
-const USB_KEYBOARD_CAPITALS_LOCK_KEYS: [&str; 13] = [
-    "e",
-    "c",
-    "h",
-    "o",
-    "spc",
-    "caps_lock",
-    "h",
-    "e",
-    "l",
-    "caps_lock",
-    "l",
-    "o",
-    "ret",
-];
+/// What [`usb_keyboard_boot`] types next, at a person's pace.
+const USB_KEYBOARD_ECHO_KEYS: [&str; 5] = ["e", "c", "h", "o", "spc"];
+
+/// And then at once, Caps Lock pressed around `hel`: seven keys are fourteen presses and releases,
+/// which fit the sixteen QEMU's keyboard holds, so a byte that is missing is the driver's.
+const USB_KEYBOARD_CAPITALS_LOCK_BURST: [&str; 7] =
+    ["caps_lock", "h", "e", "l", "caps_lock", "l", "o"];
+
+/// How long [`usb_keyboard_boot`] holds a key down: past the repeat delay, with time for many
+/// repeats.
+const USB_KEYBOARD_HOLD_MILLISECONDS: u64 = 2000;
 
 /// **The USB keyboard boot** (milestone 242 (USB host and HID, because on commodity hardware the
 /// keyboard is not a UART)): the image the first boot built, with an xHCI controller and a USB
 /// keyboard attached and nothing else that could type, `echo hello` typed through the QEMU monitor's
-/// `sendkey`, and `hello` required back, then `echo HELlo` typed with Caps Lock and `HELlo` back.
+/// `sendkey`, and `hello` required back, then `echo HELlo` typed with Caps Lock, the letters
+/// right behind each press of it, and `HELlo` back; the Caps Lock light told on and off; and a held
+/// key that types again until it is released and not after.
 /// On all three architectures, behind each one's IOMMU, which the kernel refuses to hand the
 /// controller over without. The keyboard enumerates at full speed, as real keyboards do. With
-/// `hubs` above zero, the keyboard sits behind that many chained hubs and the boot line must name its place on them. Returns true when both lines came back. It does
-/// not prove a real keyboard, a high-speed hub, a low-speed device, or that a Caps Lock light is
-/// lit. The name is provisional. See nifeos/record:notes/swish-check-boot.md.
+/// `hubs` above zero, the keyboard sits behind that many chained hubs and the boot line must name its place on them. Returns true when all of it held. It does
+/// not prove a real keyboard, a high-speed hub, a low-speed device, or that a lamp is
+/// lit: QEMU's word is that the device took the request. The name is provisional. See nifeos/record:notes/swish-check-boot.md.
 pub(super) fn usb_keyboard_boot(arch: &str, hubs: u8) -> bool {
     let x86 = arch == "x86_64";
     let kvm = x86 && kvm_is_usable();
@@ -75,11 +72,14 @@ pub(super) fn usb_keyboard_boot(arch: &str, hubs: u8) -> bool {
         SWISH_CHECK_BOOT_SECONDS
     };
 
-    let mut cmd = usb_keyboard_runner(arch, kvm, boot_seconds + 2 * SWISH_CHECK_X86_LINE_SECONDS);
+    let mut cmd = usb_keyboard_runner(arch, kvm, boot_seconds + 4 * SWISH_CHECK_X86_LINE_SECONDS);
     if hubs > 0 {
         cmd.env("NIFE_USB_HUBS", hubs.to_string());
     }
     cmd.env("NIFE_SCREEN_MON", &sock);
+    let lights_sock = gpu_mon_socket(&format!("{arch}-usb-lights-{hubs}"));
+    let _ = std::fs::remove_file(&lights_sock);
+    cmd.env("NIFE_KEYBOARD_LIGHTS", &lights_sock);
     cmd.stdin(std::process::Stdio::piped());
     cmd.stdout(std::process::Stdio::piped());
     let mut child = match cmd.spawn() {
@@ -91,19 +91,23 @@ pub(super) fn usb_keyboard_boot(arch: &str, hubs: u8) -> bool {
     };
     let stdout = child.stdout.take().expect("piped stdout");
     let (seen, reader) = read_console_plain(stdout);
-    let failed = type_on_the_usb_keyboard(&seen, &sock, boot_seconds, &usb_keyboard_path(hubs));
+    let failed = type_on_the_usb_keyboard(&seen, &sock, boot_seconds, &usb_keyboard_path(hubs))
+        .or_else(|| watch_the_capitals_lock_light(&sock, &lights_sock).err())
+        .or_else(|| hold_a_key(&seen, &sock).err());
 
     // SIGTERM on x86_64, for `swish_check_boot`'s reason: that runner is `qemu-bounded.sh`.
     stop_runner(&mut child, x86);
     let _ = reader.join();
     let _ = std::fs::remove_file(&sock);
+    let _ = std::fs::remove_file(&lights_sock);
 
     match failed {
         None => {
             eprintln!(
                 "swish-check ({arch}): `echo hello` typed on a USB keyboard{behind} answered \
-                 `hello`, and Caps Lock turned capitals on and off, through the \
-                 xHCI driver behind the IOMMU"
+                 `hello`, Caps Lock turned capitals and its light's request on and off with no key \
+                 lost, and a held key repeated until released, through the xHCI driver behind \
+                 the IOMMU"
             );
             true
         }
@@ -147,9 +151,9 @@ fn usb_keyboard_runner(arch: &str, kvm: bool, uefi_timeout_seconds: u64) -> Comm
     cmd
 }
 
-/// The USB keyboard boot's four steps once its runner is up: a prompt, the driver's `usb` line
+/// The USB keyboard boot's typing once its runner is up: a prompt, the driver's `usb` line
 /// with the keyboard's place on its hubs, `path` after the root port, `echo hello` typed through
-/// `sendkey` coming back as `hello`, and the Caps Lock line. `None` when all four held, otherwise
+/// `sendkey` coming back as `hello`, and the Caps Lock line. `None` when all held, otherwise
 /// the first that did not, in words for the failure line.
 fn type_on_the_usb_keyboard(
     seen: &Arc<Mutex<String>>,
@@ -184,10 +188,7 @@ fn type_on_the_usb_keyboard(
     }
     let typed_answers = |keys: &[&str], answer: &str| -> bool {
         let mark = seen.lock().expect("transcript lock").len();
-        for key in keys {
-            sendkey(sock, key);
-            std::thread::sleep(Duration::from_millis(200));
-        }
+        press_at_a_persons_pace(sock, keys);
         wait(mark, &|t| t.contains(answer), SWISH_CHECK_LINE_SECONDS)
     };
     if !typed_answers(&USB_KEYBOARD_KEYS, "echo hello\nhello\n") {
@@ -199,13 +200,84 @@ fn type_on_the_usb_keyboard(
     if !wait(0, &ends_at_a_prompt, SWISH_CHECK_LINE_SECONDS) {
         return Some("the prompt never came back after `echo hello`".to_string());
     }
-    if !typed_answers(&USB_KEYBOARD_CAPITALS_LOCK_KEYS, "echo HELlo\nHELlo\n") {
+    let mark = seen.lock().expect("transcript lock").len();
+    press_at_a_persons_pace(sock, &USB_KEYBOARD_ECHO_KEYS);
+    if let Err(e) = press_at_once(sock, &USB_KEYBOARD_CAPITALS_LOCK_BURST) {
+        return Some(format!("QEMU's monitor did not take the keys: {e}"));
+    }
+    std::thread::sleep(Duration::from_secs(1));
+    press_at_a_persons_pace(sock, &["ret"]);
+    if !wait(
+        mark,
+        &|t| t.contains("echo HELlo\nHELlo\n"),
+        SWISH_CHECK_LINE_SECONDS,
+    ) {
         return Some(
-            "`echo HELlo` typed with two presses of Caps Lock did not come back as `HELlo`"
+            "`echo HELlo` typed with two presses of Caps Lock and no pause after them did not \
+             come back as `HELlo`"
                 .to_string(),
         );
     }
+    if !wait(0, &ends_at_a_prompt, SWISH_CHECK_LINE_SECONDS) {
+        return Some("the prompt never came back after `echo HELlo`".to_string());
+    }
     None
+}
+
+fn press_at_a_persons_pace(sock: &str, keys: &[&str]) {
+    for key in keys {
+        sendkey(sock, key);
+        std::thread::sleep(Duration::from_millis(200));
+    }
+}
+
+/// Press `keys` with a millisecond between a press and its release and nothing between the keys.
+fn press_at_once(sock: &str, keys: &[&str]) -> std::io::Result<()> {
+    let mut monitor = Monitor::connect(sock)?;
+    keys.iter().try_for_each(|key| monitor.hold_key(key, 1))
+}
+
+/// Press Caps Lock twice and have QEMU say the keyboard was told on, then off.
+fn watch_the_capitals_lock_light(sock: &str, lights_sock: &str) -> Result<(), String> {
+    let mut lights = KeyboardLightsWatch::connect(lights_sock)
+        .map_err(|e| format!("no VNC connection to read the keyboard's lights from: {e}"))?;
+    for (lit, word) in [(true, "on"), (false, "off")] {
+        press_at_a_persons_pace(sock, &["caps_lock"]);
+        lights.until_capitals_lock(lit).map_err(|e| {
+            format!("a press of Caps Lock did not tell the keyboard its light is {word}: {e}")
+        })?;
+    }
+    Ok(())
+}
+
+/// Hold `a` down: it must type again while it is down, and not after it goes up.
+fn hold_a_key(seen: &Arc<Mutex<String>>, sock: &str) -> Result<(), String> {
+    let mark = seen.lock().expect("transcript lock").len();
+    // The longest run, so a kernel line printed meanwhile counts for nothing.
+    let typed = || {
+        degauge(&seen.lock().expect("transcript lock")[mark..])
+            .split(|c| c != 'a')
+            .map(str::len)
+            .max()
+            .unwrap_or_default()
+    };
+    Monitor::connect(sock)
+        .and_then(|mut monitor| monitor.hold_key("a", USB_KEYBOARD_HOLD_MILLISECONDS))
+        .map_err(|e| format!("QEMU's monitor did not take the held key: {e}"))?;
+    // Two repeats past the first byte, so a key typed twice by mistake is not taken for one.
+    if !wait_until(SWISH_CHECK_LINE_SECONDS, || typed() >= 3) {
+        return Err(format!("a held key typed {} bytes, not several", typed()));
+    }
+    std::thread::sleep(Duration::from_millis(USB_KEYBOARD_HOLD_MILLISECONDS + 1000));
+    let released = typed();
+    std::thread::sleep(Duration::from_secs(2));
+    if typed() != released {
+        return Err(format!(
+            "a released key went on typing: {released} bytes, then {}",
+            typed()
+        ));
+    }
+    Ok(())
 }
 
 /// Whether `transcript`'s keyboard line names a root port followed by exactly `path`, as

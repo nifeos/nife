@@ -129,6 +129,11 @@ pub mod direct_memory_access {
     ///
     /// Name: provisional, minted 2026-12-01 (UTC) by pin-xhci-pre6.
     pub const REPORTS_QUEUED: u16 = 4;
+    /// Where the report buffers' page holds the keyboard's lights report, after the queued reports
+    /// and in a slot of its own.
+    ///
+    /// Name: provisional, minted 2026-12-03 (UTC) by milestone/1213-usb-keyboard-lamps-and-repeat.
+    pub const LIGHTS_BUFFER_OFFSET_BYTES: u64 = REPORTS_QUEUED as u64 * REPORT_SLOT;
 
     /// The most scratchpad pages the scratchpad array's one page can name.
     ///
@@ -138,7 +143,7 @@ pub mod direct_memory_access {
     // The queued reports fit their page, the ring holds every one of them and its link, and the
     // scratchpad array's page names every scratchpad this layout accepts. Checked by the compiler, so
     // an edit to any one constant that breaks the others fails the build.
-    const _: () = assert!(REPORTS_QUEUED as u64 * REPORT_SLOT <= PAGE_BYTES);
+    const _: () = assert!(LIGHTS_BUFFER_OFFSET_BYTES + REPORT_SLOT <= PAGE_BYTES);
     const _: () = assert!(REPORTS_QUEUED < RING_ENTRIES - 1);
     const _: () = assert!(MAXIMUM_SCRATCHPADS as u64 * 8 == PAGE_BYTES);
     // A device page's four parts follow each other without overlap and fit the page: the
