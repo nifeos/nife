@@ -3,7 +3,7 @@
 extern crate std;
 use std::vec::Vec;
 
-use domain_name_system::Name;
+use domain_name_stub_resolver::Name;
 
 use super::*;
 
@@ -247,7 +247,7 @@ fn forgetting_a_badge_with_no_window_or_badge_zero_is_refused() {
 fn an_outcome_round_trips_and_a_kernel_error_is_not_one() {
     let o = Outcome {
         status: status::REFUSED,
-        detail: reject_code(domain_name_system::ReplyError::IdMismatch),
+        detail: reject_code(domain_name_stub_resolver::ReplyError::IdMismatch),
         count: 0,
     };
     assert_eq!(Outcome::from_word(o.word()), Some(o));
@@ -309,7 +309,7 @@ fn an_unknown_transport_reply_decodes_as_a_network_step() {
 
 #[test]
 fn every_reject_has_its_own_code() {
-    use domain_name_system::{Header, Query, ReplyError};
+    use domain_name_stub_resolver::{Header, Query, ReplyError};
     let truncated = Header::parse(&[]).unwrap_err();
     // The name crate lets no other crate build a `ServerError`, so ask for one: the reply to a
     // query, with the response bit set and response code 2 (server failure).
@@ -329,7 +329,7 @@ fn every_reject_has_its_own_code() {
         ReplyError::NoSuchName,
         server_error,
         ReplyError::ChainTooLong,
-        ReplyError::NoIpv4Address,
+        ReplyError::NoRecord,
     ];
     let mut codes: Vec<u8> = all.iter().map(|&r| reject_code(r)).collect();
     codes.sort_unstable();
