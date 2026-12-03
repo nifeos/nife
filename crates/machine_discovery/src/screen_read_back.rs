@@ -17,7 +17,7 @@
 use crate::framebuffer::Framebuffer;
 
 /// The distance between samples, and the alignment of every sample but the first.
-const PAGE: u64 = 4096;
+const PAGE: usize = 4096;
 
 /// The bits of a pixel compared: the fourth byte of both pixel orders is unused, so hardware may
 /// not keep it.
@@ -89,16 +89,22 @@ impl Verdict {
     }
 }
 
-/// The byte offset of sample `index`: the first aligned pixel, then the start of every later page.
-/// `None` past the end of `span`.
-fn offset(base: u64, span: usize, index: usize) -> Option<usize> {
-    let aligned = base.checked_next_multiple_of(4)?;
-    let from_aligned = match index {
-        0 => 0,
-        _ => index as u64 * PAGE - aligned % PAGE,
-    };
-    let at = usize::try_from(aligned - base + from_aligned).ok()?;
-    (at.checked_add(4)? <= span).then_some(at)
+/// Each sample's number and byte offset: the first aligned pixel, then the start of every later
+/// page of memory, as long as the word there ends inside `span`.
+///
+/// The offsets come from a range, so a screen has no more samples than pages and the probe ends.
+fn samples(base: u64, span: usize) -> impl DoubleEndedIterator<Item = (usize, usize)> {
+    // Only the address's low bits are read, so the cast loses nothing on a 32-bit host.
+    let start = base as usize;
+    let lead = start.wrapping_neg() % 4;
+    let into_page = start.wrapping_add(lead) % PAGE;
+    let end = span
+        .checked_sub(lead + 4)
+        .map_or(0, |last| into_page + last + 1);
+    (0..end)
+        .step_by(PAGE)
+        .map(move |from_page| lead + from_page.saturating_sub(into_page))
+        .enumerate()
 }
 
 /// The word sample `index` holds: unique to the page, so a page that is another page in disguise
@@ -175,19 +181,14 @@ pub fn probe<S>(
     let Some(span) = found.span() else {
         return Verdict::Whole;
     };
-    let pages = (0..).map_while(|i| offset(found.base, span, i)).count();
-    for index in (0..pages).rev() {
-        if let Some(at) = offset(found.base, span, index) {
-            write(screen, at, word(index));
-        }
+    for (index, at) in samples(found.base, span).rev() {
+        write(screen, at, word(index));
     }
     settle();
     verdict_from_samples(
         found,
-        (0..pages).filter_map(|index| {
-            let at = offset(found.base, span, index)?;
-            Some((at, read(screen, at) & COLOR_BITS == word(index)))
-        }),
+        samples(found.base, span)
+            .map(|(index, at)| (at, read(screen, at) & COLOR_BITS == word(index))),
         holds,
     )
 }

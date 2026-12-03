@@ -7,7 +7,7 @@ extern crate std;
 use std::vec;
 use std::vec::Vec;
 
-use super::{Verdict, Why, offset, probe, verdict_from_samples};
+use super::{Verdict, Why, probe, samples, verdict_from_samples, word};
 use crate::framebuffer::{Framebuffer, PixelOrder};
 
 /// The screen the probe was written for: 3840x2160 with a lost tail at 31 MiB.
@@ -175,13 +175,50 @@ fn a_screen_is_not_clipped_to_nothing() {
 /// Samples stay on page boundaries of memory, not of the screen, and inside the span.
 #[test]
 fn the_samples_follow_the_pages_of_memory() {
-    let at = |base, span| {
-        (0..)
-            .map_while(|i| offset(base, span, i))
-            .collect::<Vec<_>>()
-    };
+    let at = |base, span| samples(base, span).map(|(_, at)| at).collect::<Vec<_>>();
     assert_eq!(at(0x1000, 8192), [0, 4096]);
     assert_eq!(at(0x1ffe, 8192), [2, 4098]);
     assert_eq!(at(0x1800, 8192), [0, 2048, 6144]);
-    assert_eq!(at(0x1000, 4099), [0]);
+}
+
+/// A word that ends one byte past the span is not sampled, on either kind of page.
+#[test]
+fn every_sample_ends_inside_the_span() {
+    let at = |base, span| samples(base, span).map(|(_, at)| at).collect::<Vec<_>>();
+    for (base, span, last) in [
+        (0x1000, 4, 0),
+        (0x1000, 4100, 4096),
+        (0x1800, 4, 0),
+        (0x1800, 2052, 2048),
+        (0x1801, 7, 3),
+        (0x1801, 2051, 2047),
+    ] {
+        assert_eq!(at(base, span).last(), Some(&last), "{base:#x} {span}");
+        assert!(!at(base, span - 1).contains(&last), "{base:#x} {span}");
+    }
+}
+
+/// The screen the probe was written for has one sample at the start of each of its 8100 pages.
+#[test]
+fn a_four_k_screen_is_sampled_at_every_page() {
+    let span = FOUR_K.span().expect("a span");
+    assert!(samples(FOUR_K.base, span).eq((0..8100).map(|i| (i, i * 4096))));
+}
+
+/// Each page's word is its own, up to a million pages, and neither all zeros nor all ones.
+#[test]
+fn a_word_is_the_page_number_under_two_fixed_bits() {
+    let words = [0, 1, 0x1234, 0xf_ffff, 0x10_0000].map(word);
+    assert_eq!(
+        words,
+        [0x50_0000, 0x50_0001, 0x50_1234, 0x5f_ffff, 0x50_0000]
+    );
+}
+
+/// A boot line prints these, and a reader of one has nothing else to tell the cases apart.
+#[test]
+fn each_reason_names_its_own_cause() {
+    assert_eq!(Why::FirstPage.text(), "the first page fails");
+    assert_eq!(Why::Scattered.text(), "the failures are not one tail");
+    assert_eq!(Why::TooShort.text(), "the rows left are too few");
 }
