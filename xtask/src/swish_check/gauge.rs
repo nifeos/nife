@@ -246,52 +246,71 @@ fn is_whole_line(line: &str, templates: &[&[GaugeSeg]]) -> bool {
     })
 }
 
-/// **A failure for every gauge line in `raw` that another writer's text is inside of.** Its number
-/// cannot be trusted, and a splice through `BELOW` or `ABOVE` hides the one word the headroom
-/// checks read, so a malformed gauge fails whatever it says.
+/// **A failure for every gauge line in `raw` that another writer's text is inside of**, from the
+/// shell's banner on; before it, only for one that still reads `BELOW` or `ABOVE`.
 ///
-/// A line is malformed when it contains a needle and its text from there is not a whole template,
-/// or when a `BELOW` or `ABOVE` sentence can be read out of it around an intruder, which finds one
-/// whose needle was the part spliced. An unterminated last line is not judged: the run may have
-/// stopped reading partway through it.
+/// A splice hides the one word the headroom checks read, so past the banner a malformed gauge
+/// fails whatever it says. A line is malformed when it contains a needle and its text from there
+/// is not a whole template, or when a `BELOW` or `ABOVE` sentence can be read out of it around an
+/// intruder, which finds one whose needle was the part spliced. An unterminated last line is not
+/// judged: the run may have stopped reading partway through it.
+///
+/// The banner is the boundary, not the hand-over, because the kernel still writes the UART itself
+/// after the hand-over, until the log service attaches, and the console can already write then
+/// (`kernel_log`'s BUGS). Before the hand-over no userspace program can.
 ///
 /// Name: provisional, minted 2026-12-03 (UTC) by lane/whole-gauge-lines-only.
 ///
 /// # BUGS
 ///
-/// A gauge spliced through its needle by text that itself ends a line is on two lines, neither of
-/// which has a needle, and is not found.
+/// - A gauge spliced through its needle by text that itself ends a line is on two lines, neither
+///   of which has a needle, and is not found.
+/// - Past the banner a gauge can still go straight to the UART, as a counted fallback when the log
+///   service has not read the ring for half a second, or on a panic. If userspace writes at that
+///   moment the gauge is malformed and the run fails, although no console sender is at fault.
+/// - Nothing makes the log service attach before the banner; it is only started well before it.
 pub(super) fn gauge_failures(raw: &str) -> Vec<String> {
-    let alarms = GAUGE_TEMPLATES.iter().filter(|template| {
-        template.iter().any(
-            |seg| matches!(seg, GaugeSeg::Lit(l) if l.contains("BELOW") || l.contains("ABOVE")),
-        )
-    });
-    raw.split_inclusive('\n')
-        .filter_map(|line| line.strip_suffix('\n'))
-        .filter(|line| {
-            if let Some(at) = GaugeFilter::NEEDLES
-                .iter()
-                .filter_map(|n| line.find(n))
-                .min()
-            {
-                return !is_whole_line(&line[at..], GAUGE_TEMPLATES);
-            }
-            let chars: Vec<char> = line.chars().collect();
-            alarms.clone().any(|template| {
-                (0..chars.len())
-                    .any(|start| gauge_template_match(&chars, start, template).is_some())
-            })
-        })
-        .map(|line| {
-            format!(
-                "a kernel gauge line has another writer's text in it: {line:?}. Its reading cannot \
-                 be trusted, and a splice can hide the BELOW or ABOVE the headroom checks look \
-                 for. Two senders shared one console line; crates/system_log_contract's \
-                 `console::Inserter` is what keeps kernel lines whole."
+    let alarms: Vec<_> = GAUGE_TEMPLATES
+        .iter()
+        .filter(|template| {
+            template.iter().any(
+                |seg| matches!(seg, GaugeSeg::Lit(l) if l.contains("BELOW") || l.contains("ABOVE")),
             )
         })
-        .collect()
+        .collect();
+    let judged_from = raw
+        .find(&**crate::install::SHELL_BANNER)
+        .unwrap_or(raw.len());
+    let mut start = 0;
+    let mut failed = Vec::new();
+    for ended in raw.split_inclusive('\n') {
+        let past_banner = start >= judged_from;
+        start += ended.len();
+        let Some(line) = ended.strip_suffix('\n') else {
+            continue;
+        };
+        let needle = GaugeFilter::NEEDLES
+            .iter()
+            .filter_map(|n| line.find(n))
+            .min();
+        if needle.is_some_and(|at| is_whole_line(&line[at..], GAUGE_TEMPLATES)) {
+            continue;
+        }
+        let chars: Vec<char> = line.chars().collect();
+        let alarm = alarms.iter().any(|template| {
+            (0..chars.len()).any(|at| gauge_template_match(&chars, at, template).is_some())
+        });
+        if alarm || (past_banner && needle.is_some()) {
+            failed.push(format!(
+                "a kernel gauge line has another writer's text in it: {line:?}. Its reading cannot \
+                 be trusted, and a splice can hide the BELOW or ABOVE the headroom checks look \
+                 for. Either two senders shared one console line, which \
+                 crates/system_log_contract's `console::Inserter` is there to prevent, or the \
+                 kernel wrote the UART itself while a program did (kernel/src/kernel_log.rs's BUGS)."
+            ));
+        }
+    }
+    failed
 }
 
 /// Delete the best (fewest intruder characters) occurrence of any [`GAUGE_TEMPLATES`] template

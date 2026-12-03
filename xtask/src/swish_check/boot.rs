@@ -544,7 +544,10 @@ fn transcript_failures(leg: &Leg, console: &Console, failed: &mut Vec<String>) -
     }
     failed.extend(resolver_refusal_failure(&transcript));
     let raw_transcript = console.raw.lock().expect("transcript lock").clone();
-    failed.extend(gauge_failures(&raw_transcript));
+    // The detached control has the kernel write the UART itself throughout, so its gauges splice.
+    if probe() != Probe::FloodDetached {
+        failed.extend(gauge_failures(&raw_transcript));
+    }
     failed.extend(slot_gauge_failure(arch, &after_hand_over(&raw_transcript)));
     failed.extend(stack_gauge_failures(arch, &console.gauges, &filtered));
     failed.extend(job_pool_failure(&filtered));

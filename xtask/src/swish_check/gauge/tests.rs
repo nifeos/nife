@@ -234,7 +234,7 @@ fn a_gauge_another_line_is_spliced_into_stays_and_fails_the_run() {
         // Text after an otherwise whole gauge.
         "  progenitor stack: 1 of 2 bytes at peak, 1 sparex\n",
     ] {
-        let raw = format!("$ wc\n{spliced}$ ");
+        let raw = format!("{}\n$ wc\n{spliced}$ ", *crate::install::SHELL_BANNER);
         let (out, gauges) = filtered(&[&raw]);
         assert_eq!(out, raw);
         assert!(gauges.is_empty(), "{gauges:?}");
@@ -253,6 +253,25 @@ fn whole_gauges_and_a_line_still_arriving_are_not_failures() {
                an ordinary line\n  progenitor stack: 12";
     assert_eq!(gauge_failures(raw), Vec::<String>::new());
     assert_eq!(filtered(&[raw]).1.len(), 4);
+}
+
+#[test]
+fn a_splice_before_the_shells_banner_fails_only_when_it_reads_an_alarm() {
+    // The kernel may write the UART itself there while the console writes it, byte by byte.
+    let plain = "nife: handing the system to the userspace progenitor.\n\
+                 \x20 capability slxots: 3 of 64 at peak\n\
+                 \x20 progenitor stack: 1 of 2 byxtes at peak, 1 spare\n";
+    let banner = &**crate::install::SHELL_BANNER;
+    let before = format!("{plain}{banner}\n$ ");
+    assert_eq!(gauge_failures(&before), Vec::<String>::new());
+    // The same line a banner later is judged, so it is the place that differs.
+    let after = format!("{banner}\n{plain}$ ");
+    assert_eq!(gauge_failures(&after).len(), 1);
+    let alarm = format!(
+        "  capability slots: 45 of 64 at peak, ABxOVE the 44 recorded in \
+         kernel/src/capability_object.rs\n{banner}\n$ "
+    );
+    assert_eq!(gauge_failures(&alarm).len(), 1);
 }
 
 #[test]
