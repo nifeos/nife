@@ -788,16 +788,16 @@ mod tests {
         begin(&mut s, "");
         let before = s.len();
         prop(&mut s, 0, &[0, 0, 0, 0x2a]);
-        let src = tree(&[], &s, false, 0);
+        let source = tree(&[], &s, false, 0);
         let room = HEADER_LEN + 16 + before;
         let mut out = vec![0; room];
         assert_eq!(
-            with_initial_ramdisk(&src, 0, 0, &mut out),
+            with_initial_ramdisk(&source, 0, 0, &mut out),
             Err(Error::OutputTooSmall)
         );
         let mut out = vec![0; room + s.len()];
         assert_eq!(
-            with_initial_ramdisk(&src, 0, 0, &mut out),
+            with_initial_ramdisk(&source, 0, 0, &mut out),
             Err(Error::Truncated)
         );
     }
