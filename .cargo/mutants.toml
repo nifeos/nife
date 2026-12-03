@@ -126,6 +126,7 @@ exclude_globs = [
     "kernel/src/network_bench.rs",
     "kernel/src/job_mix.rs",
     "kernel/src/lock_wait.rs",
+    "kernel/src/usb_host_probe.rs",
     "kernel/src/soak.rs",
 
     # The boot self-tests (milestone 268 (every architecture boots the same way)). `cfg(not(any(test, feature = "system_tests", feature =
