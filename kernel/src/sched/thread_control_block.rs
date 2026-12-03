@@ -152,7 +152,8 @@ pub fn supervise_current_thread(ep: RendezvousId, label: u64) {
 /// waiting receiver, or collected from the sender queue. Returns `None` while `tid` is alive,
 /// while its message still waits in the queue, and for a name that no longer resolves. A receiver
 /// that is the only one on the rendezvous and asks after every receive therefore learns that the
-/// words it just received were this death, which the words alone cannot say: a byte-sink message
+/// words it just received were this death, provided nothing destroys the rendezvous while it watches
+/// (that too leaves a corpse with no wait, its message unread), which the words alone cannot say: a byte-sink message
 /// with a count of 1 or 2 has the same first word as a death message.
 ///
 /// Takes and releases `IPC_TABLES`, yielding while the corpse is still on its core.
