@@ -133,18 +133,12 @@ impl Host {
     fn type_changes(&mut self, out: u64, now: BootReport) {
         let mut typed = Typed::new(out);
         for change in changes(&self.last, &now) {
-            // A usage with no evdev code has no key to press, so it is skipped here.
-            let Some(code) = evdev_code(change.usage) else {
-                continue;
-            };
             let pressed = change.action == KeyAction::Press;
-            let bytes = self.keys.event(EV_KEY, code, u32::from(pressed));
-            if pressed {
-                self.repeat
-                    .press(code, bytes.is_some(), monotonic_nanoseconds());
-            } else {
-                self.repeat.release(code);
-            }
+            let code = evdev_code(change.usage);
+            // A usage with no evdev code types nothing, but a press of it still ends a repeat.
+            let bytes = code.and_then(|c| self.keys.event(EV_KEY, c, u32::from(pressed)));
+            self.repeat
+                .change(code, pressed, bytes.is_some(), monotonic_nanoseconds());
             for &c in bytes.iter().flat_map(|b| b.as_slice()) {
                 typed.push(c);
             }

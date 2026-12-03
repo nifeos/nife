@@ -46,6 +46,20 @@ impl KeyRepeat {
         };
     }
 
+    /// One key change, whatever the key. `code` is its evdev code, or `None` for a usage with no
+    /// code (nothing to type, nothing to release). A press of such a key still ends the repeat,
+    /// because another key went down; a release of it changes nothing.
+    ///
+    /// Name: provisional, minted 2026-12-03 (UTC) by maintainer/keyboard-repeat-stop.
+    pub fn change(&mut self, code: Option<u16>, pressed: bool, types: bool, now: u64) {
+        match (code, pressed) {
+            (Some(code), true) => self.press(code, types, now),
+            (Some(code), false) => self.release(code),
+            (None, true) => self.stop(),
+            (None, false) => {}
+        }
+    }
+
     /// Key `code` went up.
     ///
     /// Name: provisional, minted 2026-12-03 (UTC) by milestone/1213-usb-keyboard-lamps-and-repeat.
@@ -134,6 +148,16 @@ mod tests {
         let mut r = KeyRepeat::new();
         r.press(A, true, 0);
         r.press(58, false, 1);
+        assert_eq!((r.due(), r.take_due(u64::MAX)), (None, None));
+    }
+
+    #[test]
+    fn a_press_of_a_key_with_no_code_ends_the_repeat_and_its_release_does_not() {
+        let mut r = KeyRepeat::new();
+        r.change(Some(A), true, true, 0);
+        r.change(None, false, false, 1);
+        assert_eq!(r.due(), Some(REPEAT_DELAY_NANOSECONDS));
+        r.change(None, true, false, 2);
         assert_eq!((r.due(), r.take_due(u64::MAX)), (None, None));
     }
 
