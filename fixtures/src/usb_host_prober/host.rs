@@ -44,12 +44,12 @@ fn mapped(window: &StartupWindow) -> MappedWindow {
 }
 
 /// The first `length` bytes of the control buffer: the last control transfer's reply.
-pub fn reply(length: usize) -> &'static [u8] {
+pub(crate) fn reply(length: usize) -> &'static [u8] {
     buffer(direct_memory_access::CONTROL_BUFFER * PAGE_BYTES, length)
 }
 
 /// `length` bytes of the DMA region from `offset`, within one page.
-pub fn buffer(offset: u64, length: usize) -> &'static [u8] {
+pub(crate) fn buffer(offset: u64, length: usize) -> &'static [u8] {
     // SAFETY: the controller finished writing the buffer before the completion the transfer waited
     // for and fenced; nothing writes it until the next transfer, and no caller keeps a reply past
     // one.
@@ -117,13 +117,13 @@ fn barrier() {
 }
 
 /// A controller bring-up failure: where, and one word of detail.
-pub type BringUpFail = (BringUpStep, u32);
+pub(crate) type BringUpFail = (BringUpStep, u32);
 
 /// Why a command or transfer did not finish.
 ///
 /// Name: provisional, minted 2026-12-03 (UTC) by lane/1209-usb-host-probe.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub enum Fail {
+pub(crate) enum Fail {
     /// No completion in time. A device whose transfer this was has been given back.
     Timeout,
     /// The controller's completion code: 6 is a stall.
@@ -137,29 +137,29 @@ pub enum Fail {
 }
 
 /// How many devices can hold a slot at once.
-pub const DEVICES: usize = direct_memory_access::MAXIMUM_DEVICES as usize;
+pub(crate) const DEVICES: usize = direct_memory_access::MAXIMUM_DEVICES as usize;
 
 /// A device holding a slot, on device page `DEVICE_PAGES + index`.
 #[derive(Clone, Copy)]
-pub struct Device {
-    pub slot: SlotId,
+pub(crate) struct Device {
+    pub(crate) slot: SlotId,
     /// Endpoint 0's ring, on the device's page.
     control: ProducerRing,
     /// The slot context last handed to the controller.
-    pub context: SlotContext,
+    pub(crate) context: SlotContext,
     /// The endpoints configured, a bit each.
     running: u32,
 }
 
 impl Device {
     /// Where the device is.
-    pub fn path(&self) -> Path {
+    pub(crate) fn path(&self) -> Path {
         path_of(&self.context)
     }
 }
 
 /// Where the device with slot context `at` is.
-pub fn path_of(at: &SlotContext) -> Path {
+pub(crate) fn path_of(at: &SlotContext) -> Path {
     Path {
         root_port: at.root_hub_port.get(),
         route: at.route.get(),
@@ -167,48 +167,48 @@ pub fn path_of(at: &SlotContext) -> Path {
 }
 
 /// A bulk or interrupt endpoint of a device, and its ring.
-pub struct Pipe {
-    pub dci: DeviceContextIndex,
+pub(crate) struct Pipe {
+    pub(crate) dci: DeviceContextIndex,
     ring: ProducerRing,
     base: u64,
 }
 
 /// What [`Host::open`] makes a [`Pipe`] for.
-pub struct Endpoint {
-    pub address: u8,
-    pub kind: context::EndpointType,
-    pub packet_bytes: u16,
-    pub interval: u8,
+pub(crate) struct Endpoint {
+    pub(crate) address: u8,
+    pub(crate) kind: context::EndpointType,
+    pub(crate) packet_bytes: u16,
+    pub(crate) interval: u8,
 }
 
 /// How many TRBs a pipe's ring holds: two rings to the page.
 const PIPE_RING_ENTRIES: u16 = direct_memory_access::RING_ENTRIES / 2;
 
 /// The controller and every device holding a slot.
-pub struct Host {
-    pub capabilities: Capabilities,
+pub(crate) struct Host {
+    pub(crate) capabilities: Capabilities,
     dma_phys: u64,
     commands: ProducerRing,
     events: EventRing,
     /// By device page. The walk puts a device at its depth below its root port.
-    pub devices: [Option<Device>; DEVICES],
+    pub(crate) devices: [Option<Device>; DEVICES],
 }
 
 /// Every root port number of a controller with `maximum` ports, from 1.
-pub fn ports(maximum: u8) -> impl Iterator<Item = PortNumber> {
+pub(crate) fn ports(maximum: u8) -> impl Iterator<Item = PortNumber> {
     (1..=maximum).filter_map(PortNumber::new)
 }
 
-pub fn deadline(milliseconds: u64) -> u64 {
+pub(crate) fn deadline(milliseconds: u64) -> u64 {
     monotonic_nanoseconds().saturating_add(milliseconds * NANOSECONDS_PER_MILLISECOND)
 }
 
-pub fn past(deadline: u64) -> bool {
+pub(crate) fn past(deadline: u64) -> bool {
     monotonic_nanoseconds() > deadline
 }
 
 /// Spin for `milliseconds`.
-pub fn sleep_milliseconds(milliseconds: u64) {
+pub(crate) fn sleep_milliseconds(milliseconds: u64) {
     let end = deadline(milliseconds);
     while !past(end) {
         core::hint::spin_loop();
@@ -347,7 +347,7 @@ impl Host {
     }
 
     /// One command, to its completion: the slot the completion names.
-    pub fn command(&mut self, trb: TransferRequestBlock) -> Result<Option<SlotId>, Fail> {
+    pub(crate) fn command(&mut self, trb: TransferRequestBlock) -> Result<Option<SlotId>, Fail> {
         let Some(p) = Host::place(
             &mut self.commands,
             direct_memory_access::COMMAND_RING * PAGE_BYTES,
@@ -370,7 +370,7 @@ impl Host {
     /// **One control transfer on endpoint 0 of device `d`**: how many bytes the data stage moved,
     /// into the control buffer. A device that does not answer in time is given back, so the
     /// controller cannot run the transfer later into the buffer every device shares.
-    pub fn transfer(&mut self, d: usize, request: Permitted) -> Result<usize, Fail> {
+    pub(crate) fn transfer(&mut self, d: usize, request: Permitted) -> Result<usize, Fail> {
         let Some(device) = self.devices.get(d).copied().flatten() else {
             return Err(Fail::Gone);
         };
@@ -482,7 +482,12 @@ impl Host {
     }
 
     /// **Give device `d` a slot**, at `at`, and leave it at address 0 with endpoint 0 running.
-    pub fn take_slot(&mut self, d: usize, at: SlotContext, packet: u16) -> Result<SlotId, Fail> {
+    pub(crate) fn take_slot(
+        &mut self,
+        d: usize,
+        at: SlotContext,
+        packet: u16,
+    ) -> Result<SlotId, Fail> {
         let slot = self
             .command(TransferRequestBlock::enable_slot())?
             .ok_or(Fail::Gone)?;
@@ -506,7 +511,7 @@ impl Host {
     }
 
     /// **Have the controller send device `d` its address**: the address it chose.
-    pub fn assign_address(&mut self, d: usize, packet: u16) -> Result<u8, Fail> {
+    pub(crate) fn assign_address(&mut self, d: usize, packet: u16) -> Result<u8, Fail> {
         self.address(d, packet, 0)?;
         let slot_context = device_base(d) + direct_memory_access::DEVICE_CONTEXT_OFFSET_BYTES;
         barrier();
@@ -533,7 +538,7 @@ impl Host {
     }
 
     /// **Tell the controller device `d` is a hub**: its slot context's hub fields, and no endpoint.
-    pub fn set_hub(&mut self, d: usize, hub: context::Hub) -> Result<(), Fail> {
+    pub(crate) fn set_hub(&mut self, d: usize, hub: context::Hub) -> Result<(), Fail> {
         let device = self.devices[d].as_mut().ok_or(Fail::Gone)?;
         device.context.hub = Some(hub);
         let (slot, at) = (device.slot, device.context);
@@ -553,7 +558,7 @@ impl Host {
 
     /// **Open one or two endpoints of device `d`**, in place of the ones it had open. They use the
     /// one page pipes have, so a pipe opened earlier is dead.
-    pub fn open<const N: usize>(
+    pub(crate) fn open<const N: usize>(
         &mut self,
         d: usize,
         endpoints: [Endpoint; N],
@@ -627,7 +632,7 @@ impl Host {
     /// **Read up to `length` bytes from `pipe`** of device `d` into the DMA region at `offset`: how
     /// many came. [`Fail::Timeout`] leaves the read outstanding. A pipe to the device is refused,
     /// since what would go out on it is whatever the buffer holds.
-    pub fn receive(
+    pub(crate) fn receive(
         &mut self,
         d: usize,
         pipe: &mut Pipe,
@@ -670,7 +675,7 @@ impl Host {
 
     /// **Send `command` to a storage device** on its bulk `OUT` pipe. Only [`CommandBytes`] goes
     /// out on a pipe.
-    pub fn send_command(
+    pub(crate) fn send_command(
         &mut self,
         d: usize,
         pipe: &mut Pipe,
@@ -683,7 +688,7 @@ impl Host {
     }
 
     /// Give device `d`'s slot back.
-    pub fn release(&mut self, d: usize) {
+    pub(crate) fn release(&mut self, d: usize) {
         if let Some(device) = self.devices[d].take() {
             let _ = self.command(TransferRequestBlock::disable_slot(device.slot));
             self.set_device_context(device.slot, 0);
@@ -709,7 +714,7 @@ impl Host {
 
     /// **Halt, reset, lay out, run.** The controller is the driver's from here; the kernel only
     /// found it, took it from the firmware and confined it.
-    pub fn bring_up(h: Handoff) -> Result<Host, BringUpFail> {
+    pub(crate) fn bring_up(h: Handoff) -> Result<Host, BringUpFail> {
         let capabilities = Capabilities::decode(
             mapped(&REGS)
                 .read_volatile::<u32>(registers::CAPABILITY_REGISTERS_LENGTH_BYTES_REGISTER),
@@ -882,7 +887,7 @@ impl Host {
 
     /// **Wait until every root port's connection has held still**; `false` when they were still
     /// changing at the timeout.
-    pub fn settle_ports(&self) -> bool {
+    pub(crate) fn settle_ports(&self) -> bool {
         let now = || monotonic_nanoseconds() / NANOSECONDS_PER_MILLISECOND;
         let mut settle = port::PortDebounce::new(now(), self.connections());
         loop {
@@ -896,14 +901,14 @@ impl Host {
     }
 
     /// Port `n`'s status and control register; 0 for a port the controller does not have.
-    pub fn port_status(&self, n: PortNumber) -> u32 {
+    pub(crate) fn port_status(&self, n: PortNumber) -> u32 {
         self.capabilities
             .port_status_and_control(n)
             .map_or(0, |at| self.reg(at))
     }
 
     /// Set `bits` of port `n`'s status and control register.
-    pub fn set_port(&self, n: PortNumber, bits: u32) {
+    pub(crate) fn set_port(&self, n: PortNumber, bits: u32) {
         if let Some(at) = self.capabilities.port_status_and_control(n) {
             self.set_reg(at, port::write_value(self.reg(at), bits));
         }
@@ -921,7 +926,7 @@ impl Host {
     }
 
     /// Stop the controller, so nothing it was given is run after the program exits.
-    pub fn halt(&self) {
+    pub(crate) fn halt(&self) {
         let usbcmd = self.op(registers::USB_COMMAND_REGISTER);
         self.set_reg(usbcmd, self.reg(usbcmd) & !registers::COMMAND_RUN);
         let end = deadline(HALT_TIMEOUT_MILLISECONDS);

@@ -39,7 +39,7 @@ use universal_serial_bus_host::request::SetupPacket;
 use crate::host::{
     Endpoint, Fail, Host, buffer, deadline, past, path_of, reply, sleep_milliseconds,
 };
-use crate::{line, say};
+use crate::output::{line, say};
 
 /// The address the plan starts from; [`Enumeration::bus_address_assigned`] replaces it with the
 /// controller's.
@@ -70,12 +70,12 @@ const DATA_OFFSET: u64 = direct_memory_access::REPORT_BUFFERS * PAGE_BYTES + 512
 const STATUS_OFFSET: u64 = direct_memory_access::REPORT_BUFFERS * PAGE_BYTES + 1024;
 
 /// Log a dump.
-pub fn dump(path: Path, what: Dump, bytes: &[u8]) {
+pub(crate) fn dump(path: Path, what: Dump, bytes: &[u8]) {
     say(|out| log::bytes(out, path, what, bytes));
 }
 
 /// A control transfer, if the probe may make it.
-pub fn control(host: &mut Host, d: usize, setup: SetupPacket) -> Result<usize, Fail> {
+pub(crate) fn control(host: &mut Host, d: usize, setup: SetupPacket) -> Result<usize, Fail> {
     let request = permit(setup).ok_or(Fail::NotPermitted)?;
     host.transfer(d, request)
 }
@@ -93,7 +93,7 @@ fn bus_speed(speed: PortSpeed) -> Option<Speed> {
 
 /// **Do everything to the device at `at`**, in slot `d`. A hub ready to be descended is returned,
 /// with its ports powered.
-pub fn visit(host: &mut Host, d: usize, at: SlotContext) -> Option<HubDescriptor> {
+pub(crate) fn visit(host: &mut Host, d: usize, at: SlotContext) -> Option<HubDescriptor> {
     let path = path_of(&at);
     line!(
         "device {path} speed {} controller-port {}",

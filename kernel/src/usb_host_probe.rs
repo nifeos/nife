@@ -13,7 +13,7 @@ use driver_process_contract::network_bench_report::Report;
 use crate::user::usb_keyboard_service;
 
 /// The longest line printed whole. A longer one is printed in pieces.
-const LINE_BYTES: usize = 512;
+const LINE_BYTES: usize = 1024;
 
 /// Run the probe to its end.
 pub(crate) fn run(image: &'static [u8]) {
