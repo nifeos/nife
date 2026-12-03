@@ -160,7 +160,8 @@ const _: () = assert!(core::mem::size_of::<CapabilityTable>() == 2632);
 
 /// **A thread's table, and the only way into it.** It reads as the crate's table does (`Deref`), and
 /// changes only through the methods here. The inner table is private and there is no `DerefMut`, so
-/// a path that filed a capability without raising [`HIGHEST_LEN`] would not compile.
+/// a path outside this module that filed a capability without raising [`HIGHEST_LEN`] would not
+/// compile.
 ///
 /// Each wrapper is `#[inline(always)]` so the debug build the icount tripwire measures adds no call
 /// for it.
@@ -253,7 +254,8 @@ impl CapabilityTable {
     }
 }
 
-/// The most slots any thread's table has ever had occupied. Raised by [`CapabilityTable`] alone.
+/// The most slots any [`CapabilityTable`] has ever had occupied. Its `fill` alone raises this, apart
+/// from the two test hooks below.
 ///
 /// Name: provisional, minted 2026-12-03 (UTC) by lane capability-highest-len.
 static HIGHEST_LEN: core::sync::atomic::AtomicUsize = core::sync::atomic::AtomicUsize::new(0);
