@@ -1094,6 +1094,10 @@ fn a_stranded_resident_reports_the_end_of_its_process() {
     let (waiter, waiter_tcb) = join(region, process, 0, STACK_VA);
     supervise(waiter, supervisor);
     park_waiter(waiter, space);
+    assert!(
+        wait_for(5, || sched::is_process_asleep(pid)),
+        "the waiter never left its core",
+    );
     let (spinner, spinner_tcb) = join(region, process, 1, STACK_B_VA);
     sched::start_thread_control_block(spinner, [0; 4]).expect("start the spinner");
     sched::strand_member(pid, waiter);

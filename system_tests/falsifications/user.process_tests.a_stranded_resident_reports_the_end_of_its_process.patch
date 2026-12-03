@@ -9,7 +9,7 @@ Expected to fail: "a stranded resident was finished with no report".
 diff --git a/kernel/src/sched/region_reaping.rs b/kernel/src/sched/region_reaping.rs
 --- a/kernel/src/sched/region_reaping.rs
 +++ b/kernel/src/sched/region_reaping.rs
-@@ -280,7 +280,7 @@
+@@ -283,7 +283,7 @@
              .map(|t| t.id);
          let Some(tid) = doomed else { break };
          finish_blocked_resident(sched, tid);

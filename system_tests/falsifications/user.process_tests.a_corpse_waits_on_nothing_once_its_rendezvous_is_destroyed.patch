@@ -9,7 +9,7 @@ Expected to fail: "the corpse still names a queue that is gone".
 diff --git a/kernel/src/sched/region_reaping.rs b/kernel/src/sched/region_reaping.rs
 --- a/kernel/src/sched/region_reaping.rs
 +++ b/kernel/src/sched/region_reaping.rs
-@@ -164,7 +164,7 @@
+@@ -167,7 +167,7 @@
                  if let Some(t) = sched.threads.get_mut(tid)
                      && t.handshake.state == State::Dead
                  {
