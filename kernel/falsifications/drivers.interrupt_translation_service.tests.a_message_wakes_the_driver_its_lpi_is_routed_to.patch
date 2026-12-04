@@ -7,6 +7,7 @@ The defect: the route table has no place for the LPIs the ITS hands out, as when
 
 Expected to fail: the panic in `bind_interrupt`, "intid 8192 out of range" (or the disk's own LPI).
 
+diff --git a/kernel/src/arch/aarch64/interrupt_controller.rs b/kernel/src/arch/aarch64/interrupt_controller.rs
 --- a/kernel/src/arch/aarch64/interrupt_controller.rs
 +++ b/kernel/src/arch/aarch64/interrupt_controller.rs
 @@ -208,7 +208,7 @@

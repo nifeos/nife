@@ -8,6 +8,7 @@ nothing and the device's next message is signaled through it.
 
 Expected to fail: `assert!(quiet, "masked LPI {interrupt} was signaled")`.
 
+diff --git a/kernel/src/drivers/interrupt_translation_service.rs b/kernel/src/drivers/interrupt_translation_service.rs
 --- a/kernel/src/drivers/interrupt_translation_service.rs
 +++ b/kernel/src/drivers/interrupt_translation_service.rs
 @@ -566,7 +566,7 @@

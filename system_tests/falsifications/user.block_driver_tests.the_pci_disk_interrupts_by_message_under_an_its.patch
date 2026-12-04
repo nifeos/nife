@@ -8,6 +8,7 @@ function with no vector is refused there, so the PCI disk is brought up on no in
 
 Expected to fail: `expect("no virtio-pci disk was brought up on a machine with an ITS")`.
 
+diff --git a/kernel/src/arch/aarch64/interrupt_controller.rs b/kernel/src/arch/aarch64/interrupt_controller.rs
 --- a/kernel/src/arch/aarch64/interrupt_controller.rs
 +++ b/kernel/src/arch/aarch64/interrupt_controller.rs
 @@ -188,7 +188,8 @@

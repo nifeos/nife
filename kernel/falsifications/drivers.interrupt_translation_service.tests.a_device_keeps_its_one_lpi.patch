@@ -8,6 +8,7 @@ slot, and sixty-four driver restarts spend them all.
 
 Expected to fail: `assert_eq!(super::allocate(one), Some(first))`.
 
+diff --git a/kernel/src/drivers/interrupt_translation_service.rs b/kernel/src/drivers/interrupt_translation_service.rs
 --- a/kernel/src/drivers/interrupt_translation_service.rs
 +++ b/kernel/src/drivers/interrupt_translation_service.rs
 @@ -303,7 +303,7 @@
