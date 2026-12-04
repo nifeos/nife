@@ -5,14 +5,16 @@ and Linux reads the image).
 Usage: launch_volume_check.py <image> <tree>
        launch_volume_check.py --make <ext4_from_tree> <work>
 
-The first form judges a volume `cargo xtask base-image` wrote (`target/base-image-<arch>/launch.img`)
-against the tree it staged beside it (`launch-tree`, the volume's root): `e2fsck -fn` must find
-the volume clean, and the `debugfs` manifest (`debugfs_manifest.py`) must hold each staged
-directory and each staged file's exact bytes under its own path, `lost+found`, and nothing else.
+The first form judges the ext4 twin of the launch volume `cargo xtask base-image` wrote
+(`target/base-image-<arch>/launch-ext4.img`) against the tree it staged beside it (`launch-tree`,
+the volume's root): `e2fsck -fn` must find the volume clean, and the `debugfs` manifest
+(`debugfs_manifest.py`) must hold each staged directory and each staged file's exact bytes under
+its own path, `lost+found`, and nothing else.
 
 The second form makes a volume as base-image does, with the binary it runs: it stages
 `activation/` with a generation and `current` in `<work>/launch-tree`, has `ext4_from_tree` write
-`<work>/launch.img` at 32 MiB from it, and then judges it as the first form does. The `ext4 read oracle` job runs it on each architecture, since base-image's own job boots one.
+`<work>/launch-ext4.img` at 32 MiB from it, and then judges it as the first form does. The `ext4
+read oracle` job runs it on each architecture, since base-image's own job boots only one.
 
 Each step that fails stops the run with what it printed. Needs e2fsprogs 1.47 or later.
 
@@ -71,7 +73,7 @@ def judge(image, tree):
 
 
 def make(writer, work):
-    tree, image = os.path.join(work, 'launch-tree'), os.path.join(work, 'launch.img')
+    tree, image = os.path.join(work, 'launch-tree'), os.path.join(work, 'launch-ext4.img')
     os.makedirs(os.path.join(tree, DIRECTORY), exist_ok=True)
     for name, data in (('1', GENERATION), ('current', CURRENT)):
         with open(os.path.join(tree, DIRECTORY, name), 'wb') as f:

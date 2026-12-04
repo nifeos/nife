@@ -217,8 +217,8 @@ deny = [
     { crate = "rayon-core", wrappers = ["rayon"], reason = "reached only through rayon (#1892)" },
     # `rsext4` is adopted as the ext4 server's implementation (record#420, ruled 2026-12-04 UTC),
     # through one adapter: `rsext4_volume` (crates/rsext4_volume, in the `ext4` package), which
-    # every shipped graph that serves ext4 links and whose `ext4_from_tree` writes base-image's
-    # launch volume. Two test-only graphs take it directly: `ext4_oracle`, the oracle of milestone
+    # every shipped graph that serves ext4 links and whose `ext4_from_tree` writes the ext4 twin of
+    # base-image's launch volume. Two test-only graphs take it directly: `ext4_oracle`, the oracle of milestone
     # 190 (ext4, read and write), and `rsext4-fuzz`, its own fuzz target bodies, in the ext4 fuzz
     # workspace (tools/ext4_oracle_fuzz). Nothing else may take it, so a second path into `rsext4`
     # is a decision and not a dependency line.

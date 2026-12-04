@@ -2467,12 +2467,13 @@ jobs:
           helpers/hang_evidence.py run -- python3 -I tools/ext4_oracle/compare.py \
               "$ORACLE_BIN/ext4_oracle" "$RUNNER_TEMP/ext4-oracle" \
               --server "$ORACLE_BIN/ext4_oracle_server"
-      # Milestone 1131 (ext4 becomes the launch store, and Linux reads the image): a launch volume
-      # made as `cargo xtask base-image` makes one, by `ext4_from_tree` (crates/rsext4_volume), must
-      # be one `e2fsck -fn` finds clean and `debugfs` reads back as staged. The base-image job
-      # judges the volume the builder wrote, on one architecture; this judges the writer on all three.
+      # Milestone 1131 (ext4 becomes the launch store, and Linux reads the image): an ext4 launch
+      # volume made as `cargo xtask base-image` makes its twin, by `ext4_from_tree`
+      # (crates/rsext4_volume), must be one `e2fsck -fn` finds clean and `debugfs` reads back as
+      # staged. The base-image job judges the twin the builder wrote, on one architecture; this
+      # judges the writer on all three.
       - if: steps.merge-group-gate.outputs.skip != 'true' && steps.scope.outputs.skip != 'true'
-        name: Make a launch volume as base-image does and judge it with e2fsck and debugfs
+        name: Make an ext4 launch volume as base-image does and judge it with e2fsck and debugfs
         run: |
           python3 -I tools/ext4_oracle/launch_volume_check.py --make \
               "$EXT4_FROM_TREE" "$RUNNER_TEMP/ext4-launch-volume"
