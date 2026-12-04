@@ -404,7 +404,7 @@ stop_wait_for_stub
 # Everything below the supervisor and the supervisor itself, at once. The list is a snapshot, and
 # the supervisor's tick `sleep` and its command substitutions come and go, so a process listed
 # here may exit before the signal reaches it. kill then answers "No such process" and status 1
-# after signalling the rest, as systemd's stop of a control group skips a process already gone.
+# after signaling the rest, as systemd's stop of a control group skips a process already gone.
 # That answer alone is not a failure; any other is.
 # shellcheck disable=SC2046  # a list of pids
 if ! stop_kill=$(kill -TERM $(ps -A -o pid= -o ppid= | awk -v root="$stop_sup" '
