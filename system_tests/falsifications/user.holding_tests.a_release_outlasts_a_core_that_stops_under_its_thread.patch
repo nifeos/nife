@@ -1,0 +1,34 @@
+Falsifies `system_tests::user::holding_tests::a_release_outlasts_a_core_that_stops_under_its_thread`.
+
+Architecture: aarch64, riscv64, x86_64
+
+The defect is `Holding::release` waiting two seconds of the counter for each step, so a core that
+does not run for longer than that (a host that stops its vCPU) is reported as a leak.
+
+Expected to fail: "holding: thread {tid} is still present", then `release_or_fail`'s "a thread whose
+core stopped for three seconds could not hand its memory back".
+Confirmed red on 2026-12-04 (UTC) on x86_64 and aarch64 at two or more cores.
+
+diff --git a/kernel/src/user/holding.rs b/kernel/src/user/holding.rs
+--- a/kernel/src/user/holding.rs
++++ b/kernel/src/user/holding.rs
+@@ -45,10 +45,15 @@ const MAXIMUM_REGIONS: usize = 8;
+ /// runs still reports `false`, far under the 60 s hang watchdog.
+ #[cfg(any(test, feature = "system_tests"))]
+ fn lands(what: core::fmt::Arguments<'_>, done: impl FnMut() -> bool) -> bool {
+-    let Err(budget) = crate::testing::wait_on_every_core(done) else {
+-        return true;
+-    };
+-    crate::println!("holding: {what}; {budget}");
++    let mut done = done;
++    let deadline = crate::arch::timer::now() + 2 * crate::arch::timer::frequency();
++    while crate::arch::timer::now() < deadline {
++        if done() {
++            return true;
++        }
++        sched::yield_now();
++    }
++    crate::println!("holding: {what}; two seconds of the counter");
+     sched::dump_threads();
+     false
+ }
