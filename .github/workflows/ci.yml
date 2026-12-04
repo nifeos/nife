@@ -2994,8 +2994,8 @@ jobs:
   # fuzzing is the time. Shortening a target would shrink the sweep, and raising the budget would
   # only move the date, and a nineteenth target was already owed a split. So the targets are cut into
   # two interleaved slices (`script/fuzz --shard N/2`). A shard of twelve targets took 13.2 to 14.4
-  # minutes on 2026-12-02 (UTC), so the larger shard, at thirteen, has room for two or three more before the 20-minute
-  # default asks for a third. The cost is one
+  # minutes on 2026-12-02 (UTC), so each shard, at thirteen, has room for two or
+  # three more before the 20-minute default asks for a third. The cost is one
   # more runner and its build, about a minute of runner time a run. A third shard is one more
   # `include` entry and a `--shard N/3` row in `script/ci-build`. The `fuzz` line in
   # `.github/ci-job-budgets` is gone, so the shards run on the default budget.
