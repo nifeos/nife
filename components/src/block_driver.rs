@@ -48,11 +48,11 @@ const VIRTUAL_IO_BLK_SERVER: u64 = BlockDriverRole::Serve as u64;
 
 user_mode_runtime::program_entry!(start);
 
-fn start(arg0: u64, arg1: u64, arg2: u64) -> ! {
-    // A direct grant's three words are its handoff, and the role travels in it; a mediated
-    // grant's first word is the role and its second the DMA page's physical base.
+fn start(arg0: u64, arg1: u64, _arg2: u64) -> ! {
+    // A direct grant's device handoff record names the role; a mediated grant's first word is the
+    // role and its second the DMA page's physical base.
     let (role, direct_memory_access_physical_address) =
-        match components::virtual_io_direct_transport::take::<BlockDriverRole>([arg0, arg1, arg2]) {
+        match components::virtual_io_direct_transport::take::<BlockDriverRole>() {
             Some(granted) => (u64::from(granted.role.number()), granted.physical_address),
             None => (arg0, arg1),
         };

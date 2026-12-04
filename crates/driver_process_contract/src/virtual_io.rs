@@ -1,8 +1,8 @@
 //! **What the kernel and a virtio driver granted direct agree on**: which pages of the function's
 //! BARs the driver is mapped ([`register_window`]), where each virtio-pci structure sits in that
-//! window, and the three spawn words ([`HandOff`]). A driver granted mediated holds a `VirtualIo`
-//! capability instead and uses none of this. The virtio-pci layout itself is the specification's
-//! (virtio 1.2 section 4.1.4); this module holds only nife's process plan around it. See
+//! window, and what the starter hands over about the function ([`HandOff`]). A driver granted
+//! mediated holds a `VirtualIo` capability instead and uses none of this. The virtio-pci layout
+//! itself is the specification's (virtio 1.2 section 4.1.4); this module holds only nife's process plan around it. See
 //! `nifeos/record:design/roadmap/1062-the-device-control-planes-leave-the-kernel.md`, "Step 7".
 //!
 //! # BUGS
@@ -395,10 +395,11 @@ pub fn register_window(
     })
 }
 
-/// **Everything a direct driver is told at spawn that a window cannot say**: which of its roles to
-/// run, where each structure begins in its register window, the notify multiplier, the MSI-X table
-/// entry the kernel armed, and where its DMA region is physically. The region's length is its
-/// window's, on the startup page. Every ring address the device reads is physical, and a
+/// **What a direct driver is told about its function that a window cannot say**: where each
+/// structure begins in its register window, the notify multiplier, the MSI-X table entry the kernel
+/// armed, and where its DMA region is physically. The device handoff record
+/// ([`crate::device_hand_off`]) carries it, packed. The region's length is its window's, on the
+/// startup page. Every ring address the device reads is physical, and a
 /// process knows only virtual ones; every IOMMU domain is an identity map
 /// (`kernel/src/iommu.rs`), so the physical address is the bus address too.
 ///
@@ -420,9 +421,6 @@ pub struct HandOff {
     /// The MSI-X table entry the kernel armed, for `queue_msix_vector` and `config_msix_vector`,
     /// or `None` where the function delivers its legacy pin interrupt.
     pub interrupt_vector: Option<u16>,
-    /// Which of the program's roles to run, in the program's own numbering: the number a mediated
-    /// spawn of the same program passes as its first word.
-    pub role: u16,
     /// The DMA region's physical base, page aligned and not zero.
     pub data_plane_physical_address: u64,
 }
@@ -430,9 +428,9 @@ pub struct HandOff {
 /// The largest MSI-X table entry index a function can have: a table holds at most 2048.
 const LAST_INTERRUPT_TABLE_ENTRY: u16 = 2047;
 
-/// The two packed words' fields share no bit (four `u16`s in word 0; a `u32` and two `u16`s in word
-/// 1), which the compiler checks here. The constant-assertion lint is off on purpose: the assertion
-/// is constant by construction, and the compiler checking it is its job.
+/// The two packed words' fields share no bit (four `u16`s in word 0; a `u32` and a `u16` in word
+/// 1, beside 16 reserved bits), which the compiler checks here. The constant-assertion lint is off
+/// on purpose: the assertion is constant by construction, and the compiler checking it is its job.
 ///
 /// Name: provisional, minted 2026-11-11 (UTC) by lane/1062-virtio-direct-contract.
 #[allow(clippy::assertions_on_constants, clippy::eq_op)]
@@ -440,8 +438,8 @@ pub const THE_HAND_OFF_WORD_FIELDS_SHARE_NO_BIT: () =
     assert!(u32::MAX as u64 + ((u16::MAX as u64) << 32) + ((u16::MAX as u64) << 48) == u64::MAX);
 
 impl HandOff {
-    /// The three spawn words: the four offsets, then the multiplier, vector and role, then the
-    /// physical base.
+    /// The three packed words: the four offsets, then the multiplier and vector with the top 16 bits
+    /// zero, then the physical base.
     ///
     /// Name: provisional, minted 2026-11-11 (UTC) by lane/1062-virtio-direct-contract.
     pub const fn pack(&self) -> [u64; 3] {
@@ -458,14 +456,15 @@ impl HandOff {
                 | (self.notify as u64) << 16
                 | (self.interrupt_status as u64) << 32
                 | (device as u64) << 48,
-            self.notify_off_multiplier as u64 | (vector as u64) << 32 | (self.role as u64) << 48,
+            self.notify_off_multiplier as u64 | (vector as u64) << 32,
             self.data_plane_physical_address,
         ]
     }
 
-    /// The three spawn words back, or `None` for words no kernel would have sent: an offset outside
-    /// the register window or misaligned for its structure, a multiplier the specification does
-    /// not allow, a vector past any MSI-X table, or a base that is zero or not page aligned.
+    /// The handoff back, or `None` for words no starter would have packed: an offset outside the
+    /// register window or misaligned for its structure, a multiplier the specification does not
+    /// allow, a vector past any MSI-X table, a set reserved bit, or a base that is zero or not page
+    /// aligned.
     ///
     /// Name: provisional, minted 2026-11-11 (UTC) by lane/1062-virtio-direct-contract.
     pub fn unpack(w: [u64; 3]) -> Option<HandOff> {
@@ -477,7 +476,7 @@ impl HandOff {
             field(w[0], 48),
         );
         let notify_off_multiplier = w[1] as u32;
-        let (vector, role) = (field(w[1], 32), field(w[1], 48));
+        let (vector, reserved) = (field(w[1], 32), field(w[1], 48));
         let inside = |offset: u16| u64::from(offset) < WINDOW_BYTES;
         let device = match device {
             NO_DEVICE_CONFIGURATION => None,
@@ -489,7 +488,8 @@ impl HandOff {
             v if v <= LAST_INTERRUPT_TABLE_ENTRY => Some(v),
             _ => return None,
         };
-        let ok = inside(common)
+        let ok = reserved == 0
+            && inside(common)
             && common.is_multiple_of(4)
             && inside(notify)
             && notify.is_multiple_of(2)
@@ -505,7 +505,6 @@ impl HandOff {
             device,
             notify_off_multiplier,
             interrupt_vector,
-            role,
             data_plane_physical_address: w[2],
         })
     }
@@ -1022,7 +1021,6 @@ mod tests {
             device: Some(0x2000),
             notify_off_multiplier: 4,
             interrupt_vector: Some(0),
-            role: 3,
             data_plane_physical_address: 0x4010_0000,
         }
     }
@@ -1063,6 +1061,12 @@ mod tests {
             refused(|w| w[1] = w[1] & !(0xffff << 32) | 2048 << 32),
             None
         );
+        // Each reserved bit, alone.
+        for bit in 48..64 {
+            let mut w = h.pack();
+            w[1] |= 1 << bit;
+            assert_eq!(HandOff::unpack(w), None, "bit {bit}");
+        }
         // A base of zero or off a page.
         assert_eq!(refused(|w| w[2] = 0), None);
         assert_eq!(refused(|w| w[2] |= 0x800), None);
@@ -1077,7 +1081,7 @@ mod tests {
     fn the_fields_land_in_their_own_bits() {
         let w = hand_off().pack();
         assert_eq!(w[0], 0x2000_u64 << 48 | 0x1000 << 32 | 0x3000 << 16);
-        assert_eq!(w[1], 3_u64 << 48 | 4);
+        assert_eq!(w[1], 4);
         assert_eq!(w[2], 0x4010_0000);
     }
 

@@ -494,9 +494,9 @@ fn run_backing_escape(direct_memory_access_phys: u64, victim: u64) -> ! {
 
 user_mode_runtime::program_entry!(start);
 
-fn start(arg0: u64, arg1: u64, arg2: u64) -> ! {
-    // A direct grant's three words are its handoff, and the role travels in it.
-    let granted = direct::take::<DisplayRole>([arg0, arg1, arg2]);
+fn start(arg0: u64, _arg1: u64, arg2: u64) -> ! {
+    // A direct grant's device handoff record names the role.
+    let granted = direct::take::<DisplayRole>();
     // The escape role's target: in the role's block on a direct grant, in the third word on a
     // mediated one.
     let victim = match granted.map(|g| g.role) {
