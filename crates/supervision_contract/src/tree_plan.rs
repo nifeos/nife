@@ -879,6 +879,15 @@ mod tests {
         assert_eq!(slots.as_slice(), &[2, 3, 4, 5, 6, 7]);
     }
 
+    /// A spawner's own address space sits in the first slot past the last one a passed capability
+    /// can take.
+    #[test]
+    fn own_address_space_slot_is_the_first_past_every_passed_slot() {
+        let last_passed = SUB_SERVER_PASSED_SLOT + PASSED_MAXIMUM as u64 - 1;
+        assert_eq!(OWN_ADDRESS_SPACE_SLOT, last_passed + 1);
+        assert_eq!(OWN_ADDRESS_SPACE_SLOT, 11);
+    }
+
     /// `sub_server_supervisor` holds each spawner's request and reply endpoints in one run after
     /// its fault and report slots, none shared.
     #[test]

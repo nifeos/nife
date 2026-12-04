@@ -547,6 +547,18 @@ mod tests {
     }
 
     #[test]
+    fn a_hand_off_value_is_the_kind_above_the_instance() {
+        assert_eq!(
+            hand_off_value(Kind::VIRTUAL_IO_BLOCK, 3),
+            0x0000_0008_0000_0003
+        );
+        assert_eq!(
+            hand_off_value(Kind::DEVICE_HAND_OFF, u32::MAX),
+            0x0000_000e_ffff_ffff
+        );
+    }
+
+    #[test]
     fn the_bytes_are_the_wire_format() {
         let record = Record::new(Kind::VIRTUAL_IO_BLOCK, 1, 0x0102_0304_0506_0708)
             .with(Role::Registers, 9, 1)
