@@ -80,17 +80,19 @@ fn net_stack_gets_a_dhcp_lease_over_the_e1000e_nic_behind_the_iommu() {
 }
 
 /// **Where the kernel routes the NIC's interrupt, the stack's lease arrives on it** (milestone 1181
-/// (the `e1000e` driver waits on a receive interrupt instead of polling)): x86_64,
-/// aarch64 with an ITS and riscv64 on the AIA machine route the MSI and grant it; a GIC with no ITS
-/// and the PLIC machine route none and the stack polls (milestone 1065 (MSI replaces the interrupt lines on aarch64 and riscv64)).
+/// (the `e1000e` driver waits on a receive interrupt instead of polling)): x86_64, aarch64 with
+/// an ITS and riscv64 on the AIA machine route the MSI and grant it; a GIC with no ITS and the PLIC
+/// machine route none and the stack polls (milestone 1065 (MSI replaces the interrupt lines on
+/// aarch64 and riscv64)).
 ///
-/// Where one is routed, the vector delivers at least two messages during the lease, and the stack has taken
+/// Where one is routed, the vector delivers its messages during the lease, and the stack has taken
 /// at least one of them off its interrupt endpoint. The count alone cannot tell a stack that waits
 /// from one that polls: QEMU's `e1000e` sends a pair for the first cause whether or not anything
-/// reads ICR (nifeos/record:notes/e1000e.md, "What acknowledges an MSI"). A polling stack leaves
-/// every message pending, so the endpoint tells them apart. The count before is read from the
-/// boot's one vector, not from this wiring, so a message that beats this thread to the read is
-/// still counted.
+/// reads ICR (nifeos/record:notes/e1000e.md, "What acknowledges an MSI"). Under an ITS the LPI is
+/// masked from the first of them, and messages behind the mask are one, so one is enough. A polling
+/// stack leaves every message pending, so the endpoint tells them apart. The count before is read
+/// from the boot's one vector, not from this wiring, so a message that beats this thread to the
+/// read is still counted.
 ///
 /// Falsification: replayable `system_tests/falsifications/user.e1000e_tests.the_e1000e_lease_arrives_on_its_interrupt_where_one_is_routed.patch`
 ///
@@ -128,10 +130,11 @@ fn the_e1000e_lease_arrives_on_its_interrupt_where_one_is_routed() {
         let messages = crate::arch::exceptions::msi_messages(intid) - before;
         let endpoint = crate::sched::interrupt_route(intid).expect("the vector is routed nowhere");
         let pending = crate::sched::rendezvous_pending_signals(endpoint) as usize;
+        let least = if cfg!(target_arch = "aarch64") { 1 } else { 2 };
         assert!(
-            messages >= 2,
+            messages >= least,
             "the e1000e's vector {intid:#x} delivered {messages} messages during the lease, \
-             fewer than the pair QEMU sends for the first cause",
+             fewer than the {least} the first cause delivers",
         );
         assert!(
             pending < messages,

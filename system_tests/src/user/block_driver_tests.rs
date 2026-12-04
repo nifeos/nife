@@ -135,8 +135,9 @@ fn a_userspace_driver_reads_a_file_over_the_pcie_transport() {
 
 /// **On a GICv3 with an ITS the PCI disk interrupts by message** (milestone 1065 (MSI replaces the
 /// interrupt lines on aarch64 and riscv64) step 2): the same driver reads the same file, and a
-/// message reaches it as the disk's own LPI while it does. The previous test cannot tell an LPI from an INTx line. Skipped on a
-/// machine whose PCI functions use INTx.
+/// message reaches it as the disk's own LPI while it does. The count would also take a message left
+/// pending by an earlier driver, so the INTID is what tells an LPI from a line. The previous test
+/// cannot tell an LPI from an INTx line. Skipped on a machine whose PCI functions use INTx.
 ///
 /// Falsification: replayable `system_tests/falsifications/user.block_driver_tests.the_pci_disk_interrupts_by_message_under_an_its.patch`
 ///
@@ -514,7 +515,7 @@ fn restarting_a_direct_driver_takes_no_new_vector_or_remapping_entry() {
     );
 }
 
-/// Wait, bounded by wall clock, for the attacker to leave and its death to give the disk's
+/// Wait, bounded by wall clock, for a driver to leave and its death to give the disk's
 /// interrupt line back, so the next test that starts a driver on this disk is not refused the
 /// line and skipped. Name: provisional, minted 2026-12-01 (UTC) by
 /// milestone/1062-direct-notify-measurement.

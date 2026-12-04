@@ -30,9 +30,9 @@ pub const RECEIVE_QUEUE_VIRTUAL_ADDRESS: u64 = PAIR_PAGES.page(0x0000_0000_009c_
 pub const TRANSMIT_QUEUE_VIRTUAL_ADDRESS: u64 = PAIR_PAGES.page(0x0000_0000_009c_1000).start();
 /// BAR0's first page again, device memory mapped **read-only**: the server reads the interrupt
 /// cause register there after each interrupt. Mapped only where the kernel routes the device's
-/// interrupt, which is where it can send one as a message
-/// (milestone 1181 (the `e1000e` driver waits on a receive interrupt instead of polling)), so its listing is how the server learns it holds the interrupt.
-/// The same page is mapped read/write at [`CONTROL_REGISTER_VIRTUAL_ADDRESS`].
+/// interrupt, which is where it can send one as a message (milestone 1181 (the `e1000e` driver
+/// waits on a receive interrupt instead of polling)), so its listing is how the server learns it
+/// holds the interrupt. The same page is mapped read/write at [`CONTROL_REGISTER_VIRTUAL_ADDRESS`].
 /// The spawner maps it here and lists it on the startup page, where the server reads it.
 ///
 /// Name: provisional, minted 2026-11-29 (UTC) by lane/1181-e1000e-receives-by-interrupt.
