@@ -353,6 +353,15 @@ enum Launched {
     Refused,
 }
 
+/// Whether `row` is the session's prompt with nothing typed at it. The cursor is drawn on the row and
+/// decodes as no character of the alphabet.
+///
+/// Name: provisional, minted 2026-12-04 (UTC) by lane/graphical-session-direct.
+fn is_bare_prompt(row: &str) -> bool {
+    row.strip_prefix("$ ")
+        .is_some_and(|typed| !typed.contains(|c: char| c.is_ascii_alphanumeric()))
+}
+
 /// One boot's way to launch sessions, type into them and read the screen.
 ///
 /// Name: provisional, minted 2026-12-04 (UTC) by lane/graphical-session-direct.
@@ -420,12 +429,12 @@ impl GraphicalSession<'_> {
         self.type_at_uart(b"graphical_terminal\n")?;
         // **The session's prompt, on the screen.** This is the silent-failure assertion: a collision
         // anywhere from the shell's seven slots through the session build fails without a word, so a
-        // bare `$` decoded off the scanout disproves one. Bare, so that no row an earlier session
+        // bare prompt decoded off the scanout disproves one. Bare, so that no row an earlier session
         // left is taken for it. The deadline covers the session's whole build, not just its first
         // paint.
         let deadline = Instant::now() + Duration::from_secs(SWISH_CHECK_BOOT_SECONDS);
         while Instant::now() < deadline {
-            if let Some(row) = self.row(|row| row.trim() == "$") {
+            if let Some(row) = self.row(is_bare_prompt) {
                 return Ok(Launched::Prompt(row));
             }
             if self.printed()[launched_at..].contains("could not spawn") {
