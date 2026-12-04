@@ -2462,7 +2462,7 @@ jobs:
           helpers/hang_evidence.py run -- python3 -I tools/ext4_oracle/compare.py \
               "$ORACLE_BIN/ext4_oracle" "$RUNNER_TEMP/ext4-oracle" \
               --server "$ORACLE_BIN/ext4_oracle_server"
-      # Milestone 1131 (ext4 becomes the launch store): a launch volume made as `cargo xtask
+      # Milestone 1131 (ext4 becomes the launch store, and Linux reads the image): a launch volume made as `cargo xtask
       # base-image` makes one, `rsext4` formatting it on the host and the files put on it through
       # `ext4_server`, must be one `e2fsck -fn` finds clean and `debugfs` reads back as staged.
       # The base-image job judges the volume the builder wrote, on one architecture; this judges

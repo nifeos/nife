@@ -229,7 +229,7 @@ TABLE
 #                       through `--from`, the path basalt takes, from the packages `base-packages`
 #                       just wrote, has `e2fsck -fn` and `debugfs` judge the ext4 launch volume it
 #                       wrote (tools/ext4_oracle/launch_volume_check.py, milestone 1131 (ext4
-#                       becomes the launch store)), and then types the shell's check at that image (`swish-check
+#                       becomes the launch store, and Linux reads the image)), and then types the shell's check at that image (`swish-check
 #                       --composed`), so a nife change that breaks basalt's composed check fails in
 #                       nife's queue rather than at basalt's next pin bump. `region-check
 #                       --composed` then measures that image's regions. `basalt-fetch` comes

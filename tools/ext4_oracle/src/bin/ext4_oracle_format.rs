@@ -1,5 +1,6 @@
 //! Format a fresh ext4 volume with `rsext4` on the host: the first half of the ext4 launch volume
-//! `cargo xtask base-image` writes (milestone 1131, ext4 becomes the launch store).
+//! `cargo xtask base-image` writes (milestone 1131 (ext4 becomes the launch store, and Linux reads
+//! the image)).
 //!
 //! Usage: `ext4_oracle_format <image> <mebibytes>`
 //!

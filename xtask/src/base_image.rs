@@ -1181,8 +1181,8 @@ fn first_generation(
 
 /// **The launch volume's file in the output directory** (milestone 990): an ext4 volume holding
 /// generation 1 as `activation/1` and `activation/current` naming it, the store decision 34 makes
-/// the image boot into and `jig` install onto. ext4 since milestone 1131 (ext4 becomes the launch
-/// store).
+/// the image boot into and `jig` install onto, in the format milestone 1131 (ext4 becomes the
+/// launch store, and Linux reads the image) names.
 ///
 /// Name: provisional, minted 2026-11-01 (UTC) by lane
 /// milestone/990-the-base-images-first-installed-programs-table.

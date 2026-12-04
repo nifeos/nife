@@ -1,5 +1,6 @@
 #!/usr/bin/env python3
-"""Judge an ext4 launch volume with Linux's tools: milestone 1131 (ext4 becomes the launch store).
+"""Judge an ext4 launch volume with Linux's tools: milestone 1131 (ext4 becomes the launch store,
+and Linux reads the image).
 
 Usage: launch_volume_check.py <image> <tree>
        launch_volume_check.py --make <ext4_oracle_format> <ext4_oracle_server_write> <work>
