@@ -34,6 +34,11 @@ const VECTORS: &[&str] = &[
     "chacha20-poly1305 ok",
     "x25519 ok",
     "p256 generator ok",
+    // The hybrid: a NIST ML-KEM-768 key-generation vector, then the provider's X25519MLKEM768 and
+    // X25519 groups, each completing an exchange with itself and agreeing on the secret.
+    "ml-kem-768 key generation ok",
+    "x25519mlkem768 exchange ok",
+    "x25519 exchange ok",
     "entropy 0.4 ok",
     // **The two real chains, which are why `rsa` is in the graph at all** (calef, 2026-09-20:
     // "Take rsa"). `github.com` is ECDSA P-256 throughout and would have needed none of it; the
@@ -53,8 +58,8 @@ const VECTORS: &[&str] = &[
 /// asserts the draws differ, the claim milestone 56 (secrets, credentials, and the entropy to make
 /// them safe) made for `std::random`, which a silently stubbed backend fails. `provider ok` is the
 /// object §196's ruling is about, this tree's own `cryptography_provider`: three TLS 1.3 suites,
-/// two key exchange groups with X25519 first, three signature algorithms, and a key provider that
-/// refuses. No handshake happens. See nifeos/record:notes/cryptography-provider/the-exerciser-test.md.
+/// three key exchange groups with the X25519MLKEM768 hybrid first, three signature algorithms, and
+/// a key provider that refuses. No handshake happens. See nifeos/record:notes/cryptography-provider/the-exerciser-test.md.
 #[test_case]
 fn a_tls_crypto_provider_computes_what_the_specifications_say() {
     if program("cryptography_exerciser").is_none() {

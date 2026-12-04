@@ -16,7 +16,7 @@ const RING_VA: u64 = moho_abi::layout::PAIR_PAGES
 
 /// One page: a keyboard's event queue is eight eight-byte records, and a device gets the grant it
 /// needs and no more.
-const DMA_PAGE_FRAMES: u64 = 1;
+pub(super) const DMA_PAGE_FRAMES: u64 = 1;
 
 pub struct Wiring {
     /// The driver's status endpoint.
@@ -57,15 +57,22 @@ pub(crate) struct KeyboardDevice {
 /// Find the keyboard, build its DMA page, route its interrupt and register its confined
 /// transport, and spawn nothing. `None` if no virtio-input function is on the bus.
 pub(crate) fn wire_device() -> Option<KeyboardDevice> {
-    wire_found_device(crate::pci::find_input_device()?)
+    let Some(d) = crate::pci::find_input_device() else {
+        crate::println!("  keyboard: REFUSED, no keyboard function is found");
+        return None;
+    };
+    wire_found_device(d)
 }
 
 /// [`wire_device`] for a function already found and brought up.
 fn wire_found_device(d: crate::pci::PciVirtualIoDevice) -> Option<KeyboardDevice> {
     // Zeroed so no stale descriptor and no stale event is ever visible to the device or to us.
-    let dma = crate::memory::alloc_contiguous_zeroed(DMA_PAGE_FRAMES as usize)
-        .expect("no DMA region for the keyboard driver")
-        .physical_address();
+    // A direct carve refused for want of memory falls back to here: no region wires nothing.
+    let Some(dma) = crate::memory::alloc_contiguous_zeroed(DMA_PAGE_FRAMES as usize) else {
+        crate::println!("  keyboard: REFUSED, no contiguous DMA region is free");
+        return None;
+    };
+    let dma = dma.physical_address();
     // Where the page is, in the page
     // (`moho_abi::virtual_io::DIRECT_MEMORY_ACCESS_REGION_BASE_PHYSICAL_ADDRESS_WORD_OFFSET`): the driver
     // reads it there rather than from `arg1`, so a supervisor that holds only the frame capability
@@ -80,6 +87,7 @@ fn wire_found_device(d: crate::pci::PciVirtualIoDevice) -> Option<KeyboardDevice
         DMA_PAGE_FRAMES * FRAME_BYTES,
         Some(d.rid),
     ) else {
+        crate::println!("  keyboard: REFUSED, the transport did not register it");
         free_contiguous(dma);
         return None;
     };
@@ -184,8 +192,7 @@ fn start_direct(
     d: &crate::pci::PciVirtualIoDevice,
     window: &driver_process_contract::virtual_io::RegisterWindow,
 ) -> Option<Wiring> {
-    // The role is the mode: a direct handoff fills all three spawn words, and the kernel's stand-in
-    // compositor wants the ring mode.
+    // The role is the mode, and the kernel's stand-in compositor wants the ring mode.
     let direct =
         super::virtual_io_grant::carve(d, window, KeyboardRole::Ring, DMA_PAGE_FRAMES as usize)?;
     let interrupt_ep = crate::sched::create_rendezvous();
@@ -203,8 +210,9 @@ fn start_direct(
     let doorbell = crate::sched::create_rendezvous();
 
     let driver = crate::sched::spawn(move || {
-        // The grant's pages (the record's among them), then the input ring. Built here, on the new thread's stack, so the
-        // spawner's frame holds the grant once and stays under the guard page.
+        // The grant's pages (the record's among them), then the input ring. Built here, on the new
+        // thread's stack, so the spawner's frame holds the grant once and stays under the guard
+        // page.
         let mut maps = [Mapping {
             va: 0,
             phys: 0,
@@ -220,13 +228,12 @@ fn start_direct(
             phys: ring,
             flags: Flags::user_data(),
         };
-        let words = direct.words;
         run(
             image,
             Spawn {
-                arg0: words[0],
-                arg1: words[1],
-                arg2: words[2],
+                arg0: 0,
+                arg1: 0,
+                arg2: 0,
                 grants: &[
                     rendezvous_capability(report, Rights::WRITE), // slot 0: status
                     interrupt_capability(intid),                  // slot 1: the event interrupt

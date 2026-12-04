@@ -71,16 +71,28 @@ pub const MAPS_MAXIMUM: usize = 4;
 /// Name: provisional, minted 2026-11-29 (UTC) by lane/811-supervision-on-boot.
 pub const SUB_SERVER_PASSED_SLOT: u64 = 5;
 
+/// Where a spawner whose program has a [`Reset`] holds its own address space with `WRITE`, past the
+/// most capabilities that can be passed. No other spawner holds it.
+///
+/// Name: provisional, minted 2026-12-04 (UTC) by lane/file-service-disk-direct.
+pub const OWN_ADDRESS_SPACE_SLOT: u64 = SUB_SERVER_PASSED_SLOT + PASSED_MAXIMUM as u64;
+
 /// Words one supervised program takes in the plan: five sizes, two argument triples, the passed
-/// rights with their count, the grants with theirs, and the maps with theirs.
+/// rights with their count, the grants with theirs, the maps with theirs, and the reset.
 const SUPERVISED_WORDS: usize =
-    5 + 6 + 1 + PASSED_MAXIMUM + 1 + GRANTS_MAXIMUM + 1 + 2 * MAPS_MAXIMUM;
+    5 + 6 + 1 + PASSED_MAXIMUM + 1 + GRANTS_MAXIMUM + 1 + 2 * MAPS_MAXIMUM + 1;
 
 /// Where a program's grants start among its words, after their count.
 const GRANTS_AT: usize = 12 + PASSED_MAXIMUM + 1;
 
 /// Where its maps start, after their count.
 const MAPS_AT: usize = GRANTS_AT + GRANTS_MAXIMUM + 1;
+
+/// Where its reset is, its last word.
+const RESET_AT: usize = MAPS_AT + 2 * MAPS_MAXIMUM;
+
+/// The bit of the reset word that says there is one; the four bytes below it name the capabilities.
+const RESET_PRESENT: u64 = 1 << 32;
 
 /// The plan's length in 64-bit words: a count, the two tree images' lengths, and
 /// [`SUPERVISED_MAXIMUM`] programs.
@@ -145,6 +157,35 @@ pub struct Map {
     pub pages: u32,
 }
 
+/// **Which passed capabilities a spawner resets the device through before every build**, for a
+/// program that drives a device granted direct (its registers mapped, no kernel mediation). Each
+/// names a capability as [`Source::Passed`] counts, and all four are distinct.
+///
+/// Name: provisional, minted 2026-12-04 (UTC) by lane/file-service-disk-direct.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub struct Reset {
+    /// The device's interrupt.
+    pub interrupt: u8,
+    /// The `DeviceFrame` run over the register window. A map names it too, and that map's `pages`
+    /// is the run's length.
+    pub registers: u8,
+    /// The direct memory access run, whose first page holds the rings.
+    pub direct_memory_access: u8,
+    /// The device handoff record.
+    pub record: u8,
+}
+
+impl Reset {
+    fn all(self) -> [u8; 4] {
+        [
+            self.interrupt,
+            self.registers,
+            self.direct_memory_access,
+            self.record,
+        ]
+    }
+}
+
 /// **One supervised program.**
 ///
 /// Name: provisional, minted 2026-11-28 (UTC) by lane/811-supervision-on-boot.
@@ -184,6 +225,10 @@ pub struct Supervised {
     pub maps: [Map; MAPS_MAXIMUM],
     /// How many of `maps` are used.
     pub map_count: u64,
+    /// How its spawner resets the device before every build, or `None` for a program whose device
+    /// the kernel mediates or that drives none. A spawner with one also holds its own address
+    /// space ([`OWN_ADDRESS_SPACE_SLOT`]).
+    pub reset: Option<Reset>,
 }
 
 impl Supervised {
@@ -214,6 +259,31 @@ impl Supervised {
         self.grants().iter().any(|g| g.source == Source::OwnRegion)
     }
 
+    /// How many pages the register run the reset names spans, from the map of it; `None` when no
+    /// map names it.
+    ///
+    /// Name: provisional, minted 2026-12-04 (UTC) by lane/file-service-disk-direct.
+    #[must_use]
+    pub fn reset_register_pages(&self) -> Option<u32> {
+        let reset = self.reset?;
+        self.maps()
+            .iter()
+            .find(|m| m.passed == reset.registers && m.pages != 0)
+            .map(|m| m.pages)
+    }
+
+    /// Whether every reset capability was passed, no two are the same, and a listed map says how
+    /// long the register run is.
+    fn reset_is_well_formed(&self) -> bool {
+        let Some(reset) = self.reset else {
+            return true;
+        };
+        let all = reset.all();
+        all.iter().all(|&n| u64::from(n) < self.passed)
+            && all.iter().enumerate().all(|(i, n)| !all[..i].contains(n))
+            && self.reset_register_pages().is_some()
+    }
+
     /// Whether every count fits and every grant and map names a capability that was passed.
     fn is_well_formed(&self) -> bool {
         let passed = |n: u8| u64::from(n) < self.passed;
@@ -237,10 +307,11 @@ impl Supervised {
                     && m.kind.0 <= 0xffff
                     && (m.kind.0 == 0) == (m.pages == 0)
             })
+            && self.reset_is_well_formed()
     }
 
     fn encode(&self, out: &mut [u64]) {
-        const { assert!(MAPS_AT + 2 * MAPS_MAXIMUM == SUPERVISED_WORDS) };
+        const { assert!(RESET_AT + 1 == SUPERVISED_WORDS) };
         out[..5].copy_from_slice(&[
             self.label,
             self.image_bytes,
@@ -275,6 +346,9 @@ impl Supervised {
                 | u64::from(m.kind.0) << 16
                 | u64::from(m.pages) << 32;
         }
+        out[RESET_AT] = self.reset.map_or(0, |r| {
+            RESET_PRESENT | u64::from(u32::from_le_bytes(r.all()))
+        });
     }
 
     fn decode(words: &[u64]) -> Option<Self> {
@@ -316,6 +390,20 @@ impl Supervised {
                 pages: (pair[1] >> 32) as u32,
             };
         }
+        s.reset = match words[RESET_AT] {
+            0 => None,
+            word if word & !0xffff_ffff == RESET_PRESENT => {
+                let [interrupt, registers, direct_memory_access, record] =
+                    (word as u32).to_le_bytes();
+                Some(Reset {
+                    interrupt,
+                    registers,
+                    direct_memory_access,
+                    record,
+                })
+            }
+            _ => return None,
+        };
         Some(s)
     }
 }
@@ -401,6 +489,7 @@ impl TreePlan {
                     pages: 0,
                 }; MAPS_MAXIMUM],
                 map_count: 0,
+                reset: None,
             }; SUPERVISED_MAXIMUM],
             count: 0,
         }
@@ -571,6 +660,12 @@ mod tests {
             passed: PASSED_MAXIMUM as u64,
             grant_count: GRANTS_MAXIMUM as u64,
             map_count: MAPS_MAXIMUM as u64,
+            reset: Some(Reset {
+                interrupt: 0,
+                registers: 3,
+                direct_memory_access: 4,
+                record: 1,
+            }),
             ..Supervised::default()
         };
         for (n, rights) in program.passed_rights.iter_mut().enumerate() {
@@ -639,11 +734,12 @@ mod tests {
     /// Each malformed entry is refused on its own: a count past its array, no stack, a grant of
     /// nothing, with rights past 16 bits, with a badge past 32 bits or on something not passed, a
     /// map of a capability never passed or in no mode, or whose window kind and page count
-    /// disagree about whether it is listed or has a kind past 16 bits.
+    /// disagree about whether it is listed or has a kind past 16 bits, or a reset that names a
+    /// capability twice, one never passed, or a register run no listed map spans.
     #[test]
     fn each_malformed_entry_is_refused() {
         let good = every_field(1);
-        let breaks: [fn(&mut Supervised); 16] = [
+        let breaks: [fn(&mut Supervised); 24] = [
             |p| p.passed += 1,
             |p| p.grant_count += 1,
             |p| p.map_count += 1,
@@ -662,11 +758,40 @@ mod tests {
             |p| {
                 p.passed = 5;
                 p.map_count = 0;
+                p.reset = None;
             },
             |p| {
                 p.passed = 5;
                 p.grant_count = 2;
+                p.reset = None;
             },
+            // The register run's map is unlisted, or no map names the run.
+            |p| {
+                p.reset = p.reset.map(|r| Reset {
+                    registers: 4,
+                    direct_memory_access: 3,
+                    ..r
+                });
+            },
+            |p| p.map_count = 2,
+            // One capability named twice.
+            |p| p.reset = p.reset.map(|r| Reset { record: 0, ..r }),
+            |p| p.reset = p.reset.map(|r| Reset { interrupt: 3, ..r }),
+            |p| {
+                p.reset = p.reset.map(|r| Reset {
+                    direct_memory_access: 1,
+                    ..r
+                });
+            },
+            // Each names one capability past those passed.
+            |p| p.reset = p.reset.map(|r| Reset { interrupt: 6, ..r }),
+            |p| {
+                p.reset = p.reset.map(|r| Reset {
+                    direct_memory_access: 6,
+                    ..r
+                });
+            },
+            |p| p.reset = p.reset.map(|r| Reset { record: 6, ..r }),
         ];
         for (i, break_it) in breaks.iter().enumerate() {
             let mut bad = good;
@@ -674,6 +799,29 @@ mod tests {
             assert!(!TreePlan::new(0, 0).supervise(bad), "break {i} is refused");
         }
         assert!(TreePlan::new(0, 0).supervise(good));
+    }
+
+    /// A reset word `encode` could not have written is refused: a bit above the presence bit, or
+    /// capabilities named with the presence bit clear.
+    #[test]
+    fn a_reset_word_that_is_not_canonical_is_refused() {
+        let mut plan = TreePlan::new(9000, 5000);
+        assert!(plan.supervise(every_field(1)));
+        let mut page = [0u8; PLAN_BYTES];
+        plan.encode(&mut page);
+        let at = (3 + RESET_AT) * 8;
+        assert_eq!(page[at..at + 8], [0, 3, 4, 1, 1, 0, 0, 0]);
+        let mut high = page;
+        high[at + 5] = 1;
+        assert_eq!(TreePlan::decode(&high), None);
+        let mut absent = page;
+        absent[at + 4] = 0;
+        assert_eq!(TreePlan::decode(&absent), None);
+        absent[at..at + 8].fill(0);
+        assert_eq!(
+            TreePlan::decode(&absent).map(|p| p.supervised()[0].reset),
+            Some(None)
+        );
     }
 
     /// The images may fill the span to its last byte and not one byte past it, on both sides.
@@ -715,6 +863,7 @@ mod tests {
             let program = Supervised {
                 grant_count: 0,
                 map_count: 0,
+                reset: None,
                 ..program
             };
             assert!(plan.supervise(program));
@@ -728,6 +877,15 @@ mod tests {
             .collect();
         assert_eq!(plan.passed(), 6);
         assert_eq!(slots.as_slice(), &[2, 3, 4, 5, 6, 7]);
+    }
+
+    /// A spawner's own address space sits in the first slot past the last one a passed capability
+    /// can take.
+    #[test]
+    fn own_address_space_slot_is_the_first_past_every_passed_slot() {
+        let last_passed = SUB_SERVER_PASSED_SLOT + PASSED_MAXIMUM as u64 - 1;
+        assert_eq!(OWN_ADDRESS_SPACE_SLOT, last_passed + 1);
+        assert_eq!(OWN_ADDRESS_SPACE_SLOT, 11);
     }
 
     /// `sub_server_supervisor` holds each spawner's request and reply endpoints in one run after

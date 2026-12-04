@@ -30,7 +30,16 @@ struct Peer {
 
 impl Peer {
     fn start() -> Self {
-        let mut child = Command::new("python3")
+        Self::start_with(None)
+    }
+
+    /// The peer, accepting only `group` (an OpenSSL curve name) when one is given.
+    fn start_with(group: Option<&str>) -> Self {
+        let mut command = Command::new("python3");
+        if let Some(group) = group {
+            command.env("TLS_PEER_GROUP", group);
+        }
+        let mut child = command
             .arg(repository().join("helpers/tls-peer"))
             .stdin(Stdio::piped())
             .stdout(Stdio::piped())
@@ -69,12 +78,14 @@ impl Drop for Peer {
 fn the_pinned_peer_answers_over_tls_1_3() {
     let peer = PinnedPeer::new("basalt.test", &pinned_root()).unwrap();
     let session = Session::handshake(&peer, Peer::start()).expect("the handshake was refused");
-    // X25519 is the provider's first group, so it is the key share the client sends and the one a
-    // server that supports it takes in one round trip.
-    assert_eq!(
-        session.key_exchange_group(),
-        Some(rustls::NamedGroup::X25519)
-    );
+    // The provider sends the X25519MLKEM768 hybrid's share and X25519's beside it. An OpenSSL that
+    // has the hybrid (3.5 and later) takes it; an older one takes X25519.
+    let expected = if peer_has_the_hybrid() {
+        rustls::NamedGroup::X25519MLKEM768
+    } else {
+        rustls::NamedGroup::X25519
+    };
+    assert_eq!(session.key_exchange_group(), Some(expected));
     assert!(session.cipher_suite().is_some());
     let mut body = Vec::new();
     let status = session
@@ -84,6 +95,45 @@ fn the_pinned_peer_answers_over_tls_1_3() {
     assert_eq!(
         body,
         b"basalt test index: served over TLS 1.3 by helpers/tls-peer\n"
+    );
+}
+
+/// Whether the Python `ssl` that runs `helpers/tls-peer` is an OpenSSL with X25519MLKEM768 in its
+/// default groups: OpenSSL 3.5 and later, and not LibreSSL.
+fn peer_has_the_hybrid() -> bool {
+    let probe = Command::new("python3")
+        .args([
+            "-I",
+            "-c",
+            "import ssl, sys; v = ssl.OPENSSL_VERSION; \
+             sys.exit(0 if v.startswith('OpenSSL ') and ssl.OPENSSL_VERSION_INFO >= (3, 5) else 1)",
+        ])
+        .status()
+        .expect("python3 is needed to run helpers/tls-peer");
+    probe.success()
+}
+
+/// A server without the hybrid takes the X25519 share the provider sends beside it.
+#[test]
+fn a_peer_without_the_hybrid_settles_on_x25519() {
+    let peer = PinnedPeer::new("basalt.test", &pinned_root()).unwrap();
+    let session = Session::handshake(&peer, Peer::start_with(Some("X25519")))
+        .expect("the handshake was refused");
+    assert_eq!(
+        session.key_exchange_group(),
+        Some(rustls::NamedGroup::X25519)
+    );
+}
+
+/// A server with only P-256 still completes, through a `HelloRetryRequest` for that group.
+#[test]
+fn a_peer_with_only_p256_settles_on_p256() {
+    let peer = PinnedPeer::new("basalt.test", &pinned_root()).unwrap();
+    let session = Session::handshake(&peer, Peer::start_with(Some("prime256v1")))
+        .expect("the handshake was refused");
+    assert_eq!(
+        session.key_exchange_group(),
+        Some(rustls::NamedGroup::secp256r1)
     );
 }
 

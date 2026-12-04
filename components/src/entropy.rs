@@ -389,18 +389,16 @@ impl Pool {
 user_mode_runtime::program_entry!(start);
 
 fn start(arg0: u64, arg1: u64, arg2: u64) -> ! {
-    // A direct grant's three words are its handoff, and the mode travels in it as the role; a
-    // mediated grant's first word is the mode, its second the DMA page's physical base, its third
-    // the polling flag.
-    let (mode, direct_memory_access_phys, polled) =
-        match direct::take::<EntropyRole>([arg0, arg1, arg2]) {
-            Some(granted) => (
-                MODE_VIRTUAL_IO,
-                granted.physical_address,
-                granted.role == EntropyRole::Polled,
-            ),
-            None => (arg0, arg1, arg2 == POLL_WITHOUT_INTERRUPT),
-        };
+    // A direct grant's device handoff record names the mode as its role; a mediated grant's first
+    // word is the mode, its second the DMA page's physical base, its third the polling flag.
+    let (mode, direct_memory_access_phys, polled) = match direct::take::<EntropyRole>() {
+        Some(granted) => (
+            MODE_VIRTUAL_IO,
+            granted.physical_address,
+            granted.role == EntropyRole::Polled,
+        ),
+        None => (arg0, arg1, arg2 == POLL_WITHOUT_INTERRUPT),
+    };
     if mode == MODE_INSTRUCTION {
         // No virtio device, no DMA page, no interrupt: no spawner builds this mode unless the
         // kernel confirmed the instruction's feature bit (aarch64's `ID_AA64ISAR0_EL1`, checked at

@@ -318,9 +318,12 @@ fn run(arguments: &Arguments) -> bool {
         arch,
         &archive.display().to_string(),
         "the composed image",
-        &composed.blobs,
-        &composed.catalog,
-        &sources,
+        &crate::archive::ArchiveContents {
+            blobs: &composed.blobs,
+            listed: &definition.programs,
+            catalog: &composed.catalog,
+            sources: &sources,
+        },
     ) else {
         return false;
     };
@@ -463,6 +466,14 @@ fn parse_arguments(args: Vec<String>) -> Result<Arguments, String> {
 }
 
 /// Read `packages/base-image.toml`.
+/// **The programs `packages/base-image.toml` says an image carries**, in its order: the base list
+/// every archive this tree packs is held to (`crate::archive`), as well as the composed image's.
+///
+/// Name: provisional, minted 2026-12-03 (UTC) by maintainer/archive-declared-list.
+pub(crate) fn base_programs() -> Result<Vec<String>, String> {
+    read_definition(&workspace_root()).map(|definition| definition.programs)
+}
+
 fn read_definition(root: &Path) -> Result<Definition, String> {
     let path = root.join(DEFINITION);
     let text = std::fs::read_to_string(&path)

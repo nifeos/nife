@@ -9,7 +9,8 @@
 
 use supervision_contract::tree_plan::{
     GRANTS_MAXIMUM, Grant, IMAGES_VIRTUAL_ADDRESS, MAPS_MAXIMUM, Map, PASSED_MAXIMUM, PLAN_BYTES,
-    PLAN_VIRTUAL_ADDRESS, ROOT_SUPERVISOR_STACK_PAGES, SUPERVISED_MAXIMUM, Supervised, TreePlan,
+    PLAN_VIRTUAL_ADDRESS, ROOT_SUPERVISOR_STACK_PAGES, Reset, SUPERVISED_MAXIMUM, Supervised,
+    TreePlan,
 };
 use supervision_contract::{Child, ChildEndowment, Retention};
 
@@ -44,6 +45,10 @@ pub struct Program<'a> {
     ///
     /// Name: provisional, minted 2026-11-29 (UTC) by lane/811-supervision-on-boot.
     pub maps: &'a [Map],
+    /// [`Supervised::reset`].
+    ///
+    /// Name: provisional, minted 2026-12-04 (UTC) by lane/file-service-disk-direct.
+    pub reset: Option<Reset>,
     /// Its checked image.
     pub image: &'a [u8],
 }
@@ -67,6 +72,7 @@ impl Program<'_> {
             passed: self.passed.len() as u64,
             grant_count: self.grants.len() as u64,
             map_count: self.maps.len() as u64,
+            reset: self.reset,
             ..Supervised::default()
         };
         for (rights, &(_, passed)) in s.passed_rights.iter_mut().zip(self.passed) {

@@ -196,12 +196,18 @@ pub(crate) const GPU_SURFACE_RUN: NonZeroU64 = SURFACE_RUN;
 /// The region is one contiguous, zeroed run of [`DMA_PAGE_FRAMES`] frames, registered with
 /// `crate::virtual_io` as one region and granted as one `PageFrame` capability (§102).
 pub(crate) fn wire_device() -> Option<GpuDevice> {
-    let d = crate::pci::find_gpu_device()?;
+    let Some(d) = crate::pci::find_gpu_device() else {
+        crate::println!("  display: REFUSED, no display function is found");
+        return None;
+    };
 
     // Contiguous, so the device's backing is one memory entry and the IOMMU domain one range.
-    let dma = crate::memory::alloc_contiguous_zeroed(DMA_PAGE_FRAMES as usize)
-        .expect("no contiguous DMA region for the GPU driver")
-        .physical_address();
+    // A direct carve refused for want of memory falls back to here: no region wires nothing.
+    let Some(dma) = crate::memory::alloc_contiguous_zeroed(DMA_PAGE_FRAMES as usize) else {
+        crate::println!("  display: REFUSED, no contiguous DMA region is free");
+        return None;
+    };
+    let dma = dma.physical_address();
     // A progenitor-built driver has no other way to learn the region's physical base.
     super::write_dma_phys(dma);
     let surface = dma + FRAME_BYTES; // page 1 onward: the frames the client also maps
@@ -215,6 +221,7 @@ pub(crate) fn wire_device() -> Option<GpuDevice> {
         DMA_PAGE_FRAMES * FRAME_BYTES,
         Some(d.rid), // the PCIe requester id the IOMMU keys its tables on
     ) else {
+        crate::println!("  display: REFUSED, the transport did not register it");
         free_dma(dma);
         return None;
     };
@@ -272,9 +279,8 @@ fn wire_driver(
         let _retired = crate::sched::retire_interrupt_driver(d.intid, last - 1);
     }
     // Either role, on a function the IOMMU confines, gets the direct grant (milestone 1202
-    // (direct transports for the other four virtio drivers)). A direct handoff fills all three
-    // spawn words, so the escape role's victim frame is its block in the device handoff
-    // record instead of the third word.
+    // (direct transports for the other four virtio drivers)). The escape role's victim frame is its
+    // block in the device handoff record instead of the third spawn word.
     if let Some(d) = crate::pci::find_gpu_device()
         && let Ok(window) = super::virtual_io_grant::choose(&d)
     {
@@ -357,8 +363,8 @@ pub fn was_last_driver_granted_direct() -> bool {
 /// [`wire_driver`]'s GPU driver on a direct grant of `d`: the function's structure pages, and the
 /// whole DMA run confined by the IOMMU and mapped where the startup page lists it, too long for
 /// [`Mapping`]s and so a spawn-time run. Slot 2 gets a stand-in the driver never uses, and slot 5,
-/// the run the driver maps itself on a mediated grant, stays empty. `role` travels in the handoff
-/// and, with its arguments, in the device handoff record. `None` when
+/// the run the driver maps itself on a mediated grant, stays empty. `role` travels, with its
+/// arguments, in the device handoff record. `None` when
 /// [`super::virtual_io_grant::carve_unmapped`] finds no run, the IOMMU refuses the function, or the
 /// line already has a driver.
 fn wire_direct_driver(
@@ -403,13 +409,12 @@ fn wire_direct_driver(
         .expect("driver slot 3 was occupied");
         crate::sched::grant_at(DRIVER_SLOT_BUDGET, memory_region_capability(budget))
             .expect("driver slot 4 was occupied");
-        let words = direct.words;
         run_with_device_run(
             driver_image,
             Spawn {
-                arg0: words[0],
-                arg1: words[1],
-                arg2: words[2],
+                arg0: 0,
+                arg1: 0,
+                arg2: 0,
                 grants: &[], // every one of them is placed above, at its own slot
                 maps: direct.maps(),
                 windows: &direct.windows,

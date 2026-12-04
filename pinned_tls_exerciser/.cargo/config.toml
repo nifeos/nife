@@ -1,6 +1,6 @@
 # The same build configuration as cryptography_exerciser/.cargo/config.toml, line for line, because
 # this program links the same provider and every line there is load-bearing on at least one
-# architecture: `getrandom_backend="custom"` selects `entropy_backend`'s hook, and the six
+# architecture: `getrandom_backend="custom"` selects `entropy_backend`'s hook, and the seven
 # portable-backend cfgs keep x86_64-unknown-nife from compiling (or, for `chacha20`, executing) SIMD it
 # has no state for. That file carries the reasons; nifeos/record:notes/cryptography-provider.md the finding.
 #
@@ -15,5 +15,6 @@ rustflags = [
     "--cfg", "poly1305_backend=\"soft\"",
     "--cfg", "chacha20_backend=\"soft\"",
     "--cfg", "aes_backend=\"soft\"",
+    "--cfg", "keccak_backend=\"soft\"",
     "--cfg", "curve25519_dalek_backend=\"serial\"",
 ]

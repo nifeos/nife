@@ -712,9 +712,12 @@ impl Service<'_> {
             || req.delegated.arrived().next().is_some();
         let answer = if malformed {
             spawn_protocol::SPAWN_FAILED
-        } else if !graphical_terminal_capabilities.held {
-            spawn_protocol::SPAWN_NO_DISPLAY
-        } else {
+        } else if graphical_terminal_capabilities.gpu.is_some()
+            && graphical_terminal_capabilities.has_live_driver()
+        {
+            // Before anything is split or reset: the last session's drivers are still running.
+            spawn_protocol::SPAWN_DISPLAY_BUSY
+        } else if let Some(gpu) = graphical_terminal_capabilities.gpu {
             let built = match (
                 self.progs[Program::GraphicalTerminal.id() as usize].as_ref(),
                 self.spawn.split(jobs_ut, GRAPHICAL_TERMINAL_SESSION_PAGES),
@@ -726,10 +729,8 @@ impl Service<'_> {
                         deaths,
                         boot_terminal,
                         result_ep,
-                        gpu: &graphical_terminal_capabilities.gpu,
-                        kbd: graphical_terminal_capabilities
-                            .keyboard
-                            .then_some(&graphical_terminal_capabilities.kbd),
+                        gpu,
+                        kbd: graphical_terminal_capabilities.keyboard,
                         program: elf,
                     },
                     graphical_terminal_capabilities,
@@ -742,6 +743,8 @@ impl Service<'_> {
                 Ok(()) => return,
                 Err(()) => spawn_protocol::SPAWN_FAILED,
             }
+        } else {
+            spawn_protocol::SPAWN_NO_DISPLAY
         };
         send(result_ep, answer, 0, 0);
     }

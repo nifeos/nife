@@ -2,8 +2,8 @@
 
 use super::*;
 use crate::swish_check::script::{
-    FILE_SERVICE_RESTART_SCRIPT, SWISH_CHECK_AFTER_REBOOT, SWISH_CHECK_KEYBOARD_BOOT,
-    SWISH_CHECK_SCRIPT,
+    BLOCK_DRIVER_RESTART_SCRIPT, FILE_SERVICE_RESTART_SCRIPT, SWISH_CHECK_AFTER_REBOOT,
+    SWISH_CHECK_KEYBOARD_BOOT, SWISH_CHECK_SCRIPT,
 };
 
 /// The transcript of an x86_64 run of 2026-12-03 (UTC) that failed with "the prompt never came back
@@ -149,6 +149,7 @@ fn no_scripted_line_is_empty_at_its_enter() {
         &SWISH_CHECK_SCRIPT[..],
         &SWISH_CHECK_AFTER_REBOOT[..],
         FILE_SERVICE_RESTART_SCRIPT,
+        BLOCK_DRIVER_RESTART_SCRIPT,
         SWISH_CHECK_KEYBOARD_BOOT,
     ] {
         for line in script {

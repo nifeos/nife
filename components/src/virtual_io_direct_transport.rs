@@ -65,7 +65,7 @@ static REGISTERS: AtomicU64 = AtomicU64::new(0);
 static WINDOW_BYTES: AtomicU64 = AtomicU64::new(0);
 /// The DMA region's base, zero while the grant is mediated.
 static REGION: AtomicU64 = AtomicU64::new(0);
-/// The three handoff words, [`HandOff::pack`]'s.
+/// The handoff, as [`HandOff::pack`]'s three words.
 static WORDS: [AtomicU64; 3] = [const { AtomicU64::new(0) }; 3];
 /// Each queue's doorbell, as a virtual address, zero until [`setup_queue`] resolves it.
 static DOORBELLS: [AtomicU64; QUEUES] = [const { AtomicU64::new(0) }; QUEUES];
@@ -84,18 +84,30 @@ pub struct Granted<R> {
     pub virtual_address: u64,
 }
 
+/// Whether the device's status reads zero, as it does after a reset and before a handshake. Asked
+/// after [`take`] found a direct grant.
+///
+/// Name: provisional, minted 2026-12-04 (UTC) by lane/file-service-disk-direct.
+#[cfg(any(
+    feature = "block_driver_restart_probe",
+    feature = "graphical_session_reset_probe"
+))]
+pub fn is_reset() -> bool {
+    read(STATUS_REGISTER) == 0
+}
+
 /// **Take a direct grant, if this process holds one**: the startup page lists a register window,
-/// a DMA region and a device handoff record, `words` are a handoff whose structures fit the
-/// window, and the record names the handoff's role, one of `R`'s, and the virtio device type that
-/// role drives. `None` for a process granted mediated, whose startup page lists no
-/// register window. A direct grant whose words do not unpack or do not fit, or whose record is
-/// missing or refused ([`device_hand_off::read`]), panics before any register access: no kernel
-/// sends one, and a driver that went on would drive a device it does not know.
+/// a DMA region and a device handoff record, and the record names one of `R`'s roles, the virtio
+/// device type that role drives, and a handoff whose structures fit the window. `None` for a
+/// process granted mediated, whose startup page lists no register window. A direct grant whose
+/// record is missing, refused ([`device_hand_off::read`]) or does not fit panics before any
+/// register access: no starter writes one, and a driver that went on would drive a device it does
+/// not know.
 ///
 /// Called once, first thing in `_start`, before any register access.
 ///
 /// Name: provisional, minted 2026-11-11 (UTC) by lane/1062-virtio-direct-transport.
-pub fn take<R: DirectRole>(words: [u64; 3]) -> Option<Granted<R>> {
+pub fn take<R: DirectRole>() -> Option<Granted<R>> {
     // SAFETY: every spawner maps a startup page at its address, read-only, for the process's
     // life; a process the kernel builds by hand is never this driver.
     let page = unsafe { startup_page_contract::StartupPage::mapped() }?;
@@ -112,11 +124,6 @@ pub fn take<R: DirectRole>(words: [u64; 3]) -> Option<Granted<R>> {
                 .is_multiple_of(moho_abi::layout::PAGE_BYTES),
         "a direct grant's DMA region is page aligned and at least one page"
     );
-    let hand_off = HandOff::unpack(words).expect("a direct grant's words unpack");
-    assert!(
-        hand_off.fits(registers.pages),
-        "the handoff's structures fit the register window"
-    );
     let record = page
         .window(DEVICE_HAND_OFF_KIND)
         .expect("a direct grant lists its device handoff record");
@@ -129,17 +136,21 @@ pub fn take<R: DirectRole>(words: [u64; 3]) -> Option<Granted<R>> {
             moho_abi::layout::PAGE_BYTES as usize,
         )
     };
-    let role = match device_hand_off::read(bytes, hand_off.role) {
-        Ok(role) => role,
+    let (role, hand_off) = match device_hand_off::read(bytes) {
+        Ok(read) => read,
         Err(refusal) => panic!("a direct grant's device handoff record is refused: {refusal:?}"),
     };
+    assert!(
+        hand_off.fits(registers.pages),
+        "the handoff's structures fit the register window"
+    );
     REGISTERS.store(registers.virtual_address, Ordering::Relaxed);
     WINDOW_BYTES.store(
         u64::from(registers.pages) * moho_abi::layout::PAGE_BYTES,
         Ordering::Relaxed,
     );
     REGION.store(region.virtual_address, Ordering::Relaxed);
-    for (slot, word) in WORDS.iter().zip(words) {
+    for (slot, word) in WORDS.iter().zip(hand_off.pack()) {
         slot.store(word, Ordering::Relaxed);
     }
     Some(Granted {

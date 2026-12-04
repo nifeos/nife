@@ -14,7 +14,7 @@
 //! | field | what this provides |
 //! |---|---|
 //! | `cipher_suites` | `TLS13_AES_128_GCM_SHA256`, `TLS13_AES_256_GCM_SHA384`, `TLS13_CHACHA20_POLY1305_SHA256` |
-//! | `kx_groups` | X25519, NIST P-256 |
+//! | `kx_groups` | X25519MLKEM768 (ML-KEM-768 with X25519), X25519, NIST P-256, in that order |
 //! | `signature_verification_algorithms` | ECDSA P-256/SHA-256, ECDSA P-384/SHA-384, Ed25519, and RSA PKCS#1 v1.5 and PSS with SHA-256, SHA-384 and SHA-512 |
 //! | `secure_random` | the entropy service, through `entropy_backend` and `getrandom` |
 //! | `key_provider` | refuses: this provider loads no private keys |

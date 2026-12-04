@@ -72,21 +72,16 @@ pub(crate) fn package_fetch_exerciser_elf(triple: &str) -> PathBuf {
     ))
 }
 
-/// **The C programs milestones 835 (a C library, stage 1: files, clock and memory) and 836 (a C
-/// library, stage 2: threads) run unmodified, by name.** Each is built by its own
-/// `helpers/build-<name>.sh`, which fetches somebody else's C and links it with nife's C library;
-/// the archive carries whichever are on disk. `c_library_contract` is the exception that fetches
-/// nothing: the C library's own contract program (`fixtures/c/c_library_contract.c`, milestone
-/// 833), which [`build_c_library_contract`] builds for every leg `cargo xtask test`
-/// boots.
-/// speedtest1, ioping and hackbench left this list for basalt's packages (milestones 897 (SQLite is
-/// packaged in basalt), 906 (ioping is packaged in basalt) and 907 (hackbench is packaged in
-/// basalt)); the archive takes them from `crate::basalt`.
-pub(crate) const C_PROGRAMS: [&str; 1] = ["c_library_contract"];
-
-/// **One of [`C_PROGRAMS`], if somebody built it**: present when on disk, absent otherwise.
-/// Absent, `system_tests/src/user/c_thread_tests.rs` skips its test, or fails it under `cargo xtask
-/// test`, which built it.
+/// **Where a C program built by its own `helpers/build-<name>.sh` lands for `triple`**: C that
+/// milestones 835 (a C library, stage 1: files, clock and memory) and 836 (a C library, stage 2:
+/// threads) run unmodified, linked with nife's C library. The one an archive packs is
+/// `c_library_contract`, the C library's own contract program (`fixtures/c/c_library_contract.c`,
+/// milestone 869 (the C library's headers cannot drift, and its contract is tested in nife)), which
+/// [`build_c_library_contract`] builds; an archive carries it when the run asks for the test
+/// programs (`crate::archive::PACKS_TEST_PROGRAMS`), and refuses to pack without it then.
+/// speedtest1, ioping and hackbench are basalt's packages (milestones 897 (SQLite is packaged in
+/// basalt), 906 (ioping is packaged in basalt) and 907 (hackbench is packaged in basalt)); the
+/// archive takes them from `crate::basalt`.
 pub(crate) fn c_program_elf(name: &str, triple: &str) -> PathBuf {
     workspace_root().join(format!("target/{name}/{triple}/{name}"))
 }

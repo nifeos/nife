@@ -73,6 +73,27 @@ const PROMPT: &[u8] = b"$ ";
 /// input, exactly as it would be at the swish prompt.
 const QUIT: &[u8] = b"quit";
 
+/// **The line that leaves the session running after its report**, so the shell is back at a prompt
+/// with the session's drivers still on their devices. `script/swish-check --lingering-session`
+/// types it and requires the next launch to be refused.
+///
+/// Name: provisional, minted 2026-12-04 (UTC) by lane/graphical-session-direct.
+#[cfg(feature = "lingering_session_probe")]
+const LINGER: &[u8] = b"linger";
+
+/// Report the end of the session and never end, when `line` is [`LINGER`].
+///
+/// Name: provisional, minted 2026-12-04 (UTC) by lane/graphical-session-direct.
+#[cfg(feature = "lingering_session_probe")]
+fn linger_if_asked(line: &[u8]) {
+    if line == LINGER {
+        send(REPORT, 0, 0, 0);
+        loop {
+            user_mode_runtime::yield_now();
+        }
+    }
+}
+
 /// Batch the screen's echo the way the shell's own `Echo` does: fill the page, flush with one
 /// `CALL`, so a burst of typing is one round trip per page rather than one per byte.
 struct Echo {
@@ -142,6 +163,8 @@ fn discipline_arm() -> ! {
         for (i, b) in line.iter_mut().enumerate().take(len) {
             *b = IN_WINDOW.read_volatile::<u8>(i as u64);
         }
+        #[cfg(feature = "lingering_session_probe")]
+        linger_if_asked(&line[..len]);
         if line[..len] == QUIT[..] {
             break;
         }
@@ -193,6 +216,8 @@ fn raw_arm() -> ! {
                 if line[..n] == QUIT[..] {
                     break 'session;
                 }
+                #[cfg(feature = "lingering_session_probe")]
+                linger_if_asked(&line[..n]);
                 echo.put(b"\n");
                 n = 0;
             } else if n < line.len() {
