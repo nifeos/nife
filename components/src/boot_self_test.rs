@@ -103,8 +103,8 @@ struct Grants {
     true_random_number_generator: bool,
     disk: bool,
     /// How many pages disk 0's register run spans when it is granted direct, and 0 when it is
-    /// granted mediated: then its device handoff record is in [`slot::DISK_HAND_OFF_RECORD`], and
-    /// [`slot::DISK_TRANSPORT`] holds the run.
+    /// granted mediated. When nonzero, the device handoff record is in
+    /// [`slot::DISK_HAND_OFF_RECORD`] and [`slot::DISK_TRANSPORT`] holds the register run.
     ///
     /// Name: provisional, minted 2026-12-04 (UTC) by lane/self-test-disk-direct.
     disk_register_pages: u32,
@@ -705,7 +705,8 @@ fn teardown(r: &mut Report, images: &Images) {
 
 /// **A user-level driver reads a file off a virtio disk, woken by the device's interrupt.**
 ///
-/// `block_driver` gets disk 0's confined transport, its interrupt and a DMA page, parses nifefs
+/// `block_driver` gets disk 0's confined transport (or, granted direct, its register run and device
+/// handoff record), its interrupt and a DMA page, parses nifefs
 /// itself and reports `motd`'s first eight bytes; nothing else issues a virtio command. Absent on
 /// a machine with no virtio disk, which is every boot `boot-check` makes and every board.
 fn block_device(

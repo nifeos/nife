@@ -167,7 +167,8 @@ pub mod header {
     pub const COUNT: usize = IMAGE_BYTE_COUNTS + super::image::COUNT;
 }
 
-// The header holds the entropy source and then one length per image, and nothing past them.
+// The header holds the entropy source, disk 0's register page count and then one length per
+// image, and nothing past them.
 const _: () = assert!(header::COUNT - header::IMAGE_BYTE_COUNTS == image::COUNT);
 const _: () = assert!(header::ENTROPY_SOURCE < header::DISK_REGISTER_PAGES);
 const _: () = assert!(header::DISK_REGISTER_PAGES + 1 == header::IMAGE_BYTE_COUNTS);

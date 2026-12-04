@@ -1,9 +1,9 @@
 //! **What the kernel hands the progenitor for the boot self-test's userspace half** (milestone
-//! 1063): the page that carries the kernel's half (`self_test_contract::kernel_half`), the JH7110 TRNG
-//! service the `clock` and `true_random_number_generator` checks read, and disk 0 for
-//! `block_device`, mediated or direct. The progenitor passes all of it to `boot_self_test` and keeps none of it. On a
-//! machine with a screen it also grants the endpoint the verdict comes back on, for the kernel to
-//! paint ([`paint_the_verdict`]). See nifeos/record:notes/self-test-checks.md, "The two halves".
+//! 1063): the page that carries the kernel's half (`self_test_contract::kernel_half`), the JH7110
+//! TRNG service the `clock` and `true_random_number_generator` checks read, and disk 0 for
+//! `block_device`, mediated or direct. The progenitor passes all of it to `boot_self_test` and
+//! keeps none of it. On a machine with a screen it also grants the endpoint the verdict comes back
+//! on, for the kernel to paint ([`paint_the_verdict`]). See nifeos/record:notes/self-test-checks.md, "The two halves".
 //!
 //! Name: provisional, minted 2026-11-10 (UTC) by lane
 //! `milestone/1063-the-boot-self-test-spawns-from-userspace`.
@@ -50,6 +50,7 @@ pub(super) fn grant_self_test(
             "the JH7110 TRNG service",
         );
     }
+    // `None` is a disk 0 not staged; `block_device` reports it absent itself.
     let _ = wire_disk_zero(&mut half, information);
 
     if crate::console::peek_screen().is_some()

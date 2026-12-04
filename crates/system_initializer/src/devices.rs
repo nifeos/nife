@@ -48,10 +48,8 @@ pub(super) struct Devices {
     /// A virtio keyboard, only ever beside [`gpu`](Self::gpu), kept by the spawn service for a
     /// session's `keyboard_driver`.
     pub(super) keyboard: Option<DeviceGrant>,
-    /// Disk 0's virtio trio, all with `GRANT`, passed to `boot_self_test`'s `block_device` check
-    /// and then deleted.
-    ///
-    /// Name: provisional, minted 2026-12-04 (UTC) by lane/self-test-disk-direct.
+    /// Disk 0, mediated or direct, every capability with `GRANT`, passed to `boot_self_test`'s
+    /// `block_device` check and then deleted.
     pub(super) self_test_disk: Option<DeviceGrant>,
     /// The filesystem disk, unmounted (milestone 811 (the boot services leave the kernel)): a
     /// second virtio disk. The supervision tree's block driver and filesystem server are built on
