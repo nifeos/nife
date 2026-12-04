@@ -219,8 +219,8 @@ pub(crate) fn carve_for_hand_over(
     })
 }
 
-/// **A direct grant, carved out**: the mappings, and the startup page windows, for a spawn closure to
-/// hand to `run`. The device handoff record is on its page already.
+/// **A direct grant, carved out**: the mappings, and the startup page windows, for a spawn closure
+/// to hand to `run`. The device handoff record is on its page already.
 ///
 /// Name: provisional, minted 2026-11-11 (UTC) by lane/1062-virtio-direct-starter.
 #[derive(Clone, Copy)]

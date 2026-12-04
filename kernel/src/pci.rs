@@ -1050,6 +1050,20 @@ fn intx_intid(bus_device_function: BusDeviceFunction) -> Option<u32> {
     ))
 }
 
+/// **The line each of two functions' INTx pin swizzles onto**: the first virtio-blk disk's and the
+/// `e1000e`'s, whether or not this machine routes INTx. `None` unless both are on the bus. Reads
+/// configuration space and brings neither function up. System tests only.
+///
+/// Name: provisional, minted 2026-12-04 (UTC) by milestone/1065-two-functions-one-line.
+#[cfg(all(feature = "system_tests", not(target_arch = "x86_64")))]
+pub(crate) fn disk_and_e1000e_interrupt_lines() -> Option<(u32, u32)> {
+    let disk = find_virtual_io_bdf(VIRTUAL_IO_BLOCK_MODERN, None, "virtio-blk")?;
+    let network = walk(&mut Ecam, 0, ecam_buses())
+        .find(|f| ::e1000e_ethernet::is_supported_device(f.vendor_id(), f.device_id()))?
+        .bus_device_function();
+    Some((intx_intid(disk)?, intx_intid(network)?))
+}
+
 /// Every function on the bus carrying the NVMe class code, in bus-walk order. One walk for the
 /// driver and the roster, so the controller [`find_nvme_device`] brings up is always the one the
 /// roster calls ordinal 0.

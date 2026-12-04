@@ -77,9 +77,10 @@ fn start(_a0: u64, _a1: u64, _a2: u64) -> ! {
     //    pair, a grantable report endpoint so it can endow the children it builds, a grantable
     //    view of the child fault endpoint so children are born supervised, the plan, its one
     //    program image, and the capabilities passed for that program, which it lends each
-    //    instance and which we then delete (fork 5). One whose program drives a device granted direct
-    //    also holds its own address space (WRITE), to map that device's registers in and reset it
-    //    before each build. It cannot build anything else, because it has nothing else to build.
+    //    instance and which we then delete (fork 5). One whose program drives a device granted
+    //    direct also holds its own address space (WRITE), to map that device's registers in and
+    //    reset it before each build. It cannot build anything else, because it has nothing else to
+    //    build.
     let mut pairs = [Pair { req: 0, rep: 0 }; SUPERVISED_MAXIMUM];
     for (i, pair) in pairs.iter_mut().take(plan.supervised().len()).enumerate() {
         *pair = start_spawner(&plan, i, &spawner, (childfault, rootfault));

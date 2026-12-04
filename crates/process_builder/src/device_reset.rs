@@ -69,8 +69,8 @@ pub struct DirectDevice {
     pub record: u64,
 }
 
-/// **A device that could not be taken back and left quiet**: a step of [`reset`] was refused, or the
-/// function did not come back from reset.
+/// **A device that could not be taken back and left quiet**: a step of [`reset`] was refused, or
+/// the function did not come back from reset.
 ///
 /// Name: provisional, minted 2026-12-04 (UTC) by lane/file-service-disk-direct.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]

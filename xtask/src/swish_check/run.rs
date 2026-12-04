@@ -33,8 +33,8 @@ pub(super) enum Probe {
     /// Name: provisional, minted 2026-11-29 (UTC) by lane/811-supervision-on-boot.
     FileServiceRestart,
     /// `--block-driver-restart`: the first `block_driver` the supervision tree starts on a direct
-    /// disk dies in its first marked write (`components/block_driver_restart_probe`), and the boot must
-    /// show the rebuild and a file service that answers after it. One boot, its own script.
+    /// disk dies in its first marked write (`components/block_driver_restart_probe`), and the boot
+    /// must show the rebuild and a file service that answers after it. One boot, its own script.
     ///
     /// Name: provisional, minted 2026-12-04 (UTC) by lane/file-service-disk-direct.
     BlockDriverRestart,

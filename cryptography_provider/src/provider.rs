@@ -13,7 +13,7 @@ use super::*;
 /// // The provider, ready to hand to `rustls`.
 /// let provider = cryptography_provider::provider();
 /// assert_eq!(provider.cipher_suites.len(), 3);
-/// assert_eq!(provider.kx_groups.len(), 2);
+/// assert_eq!(provider.kx_groups.len(), 3);
 /// ```
 pub fn provider() -> CryptoProvider {
     CryptoProvider {
@@ -22,10 +22,13 @@ pub fn provider() -> CryptoProvider {
             TLS13_AES_256_GCM_SHA384,
             TLS13_CHACHA20_POLY1305_SHA256,
         ],
-        // X25519 first: it is the default key share a client sends, and it is what almost every
-        // modern peer prefers, so putting it first is the difference between one round trip and
-        // two on the common path.
-        kx_groups: vec![&kx::X25519, &kx::P256],
+        // The hybrid first, then X25519, then P-256. The first group is the key share a client
+        // sends, and because the hybrid names its X25519 half (`hybrid_component`), `rustls`
+        // sends that half as an X25519 share of its own. A server with the hybrid takes it, and a
+        // server with only X25519 takes that, each in one round trip. The hybrid never stands
+        // alone: without X25519 after it, `rustls` would send no classical share, and most
+        // servers today would need a `HelloRetryRequest`. P-256 answers the rest with one.
+        kx_groups: vec![&kx::X25519MlKem768, &kx::X25519, &kx::P256],
         signature_verification_algorithms: SIGNATURE_ALGORITHMS,
         secure_random: &Entropy,
         key_provider: &NoPrivateKeys,

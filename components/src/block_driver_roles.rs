@@ -1838,7 +1838,8 @@ fn write_is_marked(count: u64) -> bool {
         .any(|bytes| bytes == DEADLY_WRITE_MARK)
 }
 
-/// **Die in the first marked write**, when `armed`, for `script/swish-check --block-driver-restart`.
+/// **Die in the first marked write**, when `armed`, for
+/// `script/swish-check --block-driver-restart`.
 ///
 /// Name: provisional, minted 2026-12-04 (UTC) by lane/file-service-disk-direct.
 #[cfg(feature = "block_driver_restart_probe")]

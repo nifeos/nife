@@ -340,6 +340,7 @@ helpers/fuzz-follow-main-selftest.sh >/dev/null
 helpers/fuzz-daily-publish-selftest.sh >/dev/null
 # script/fuzz-status over stub gh, systemctl and journalctl: each check reports PASS, FAIL and UNKNOWN.
 helpers/fuzz-status-selftest.sh >/dev/null
+helpers/fuzz-input-timeout-selftest.sh >/dev/null
 
 echo "==> clippy: host crates + xtask"
 # lint-scope: code
