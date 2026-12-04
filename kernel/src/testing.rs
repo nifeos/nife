@@ -856,12 +856,13 @@ impl core::fmt::Display for EveryCoreTickBudget {
 
 /// Yield until `done()`, or until an [`EveryCoreTickBudget`] of two seconds' ticks on every online
 /// core, bounded by twenty seconds of the counter, runs out. `Err` carries the budget, whose
-/// `Display` is the observation it decided on. The seeded fuzz drivers wait with this
+/// `Display` is the observation it decided on. The seeded fuzz drivers and
+/// `Holding::release` wait with this
 /// (nifeos/record:notes/kernel-test-harness.md).
 ///
 /// Name: provisional (lane/fuzz-deadlines-count-guest-progress, 2026-10-31 UTC).
 #[cfg(any(test, feature = "system_tests"))]
-#[cfg_attr(not(feature = "system_tests"), allow(dead_code))] // the system tests call it; the kernel's own do not
+#[cfg_attr(not(feature = "system_tests"), allow(dead_code))] // `Holding::release` and the system tests call it
 pub fn wait_on_every_core(mut done: impl FnMut() -> bool) -> Result<(), EveryCoreTickBudget> {
     let mut budget = EveryCoreTickBudget::new(
         (WAIT_ON_EVERY_CORE_SECONDS * crate::arch::timer::TICK_HERTZ) as u32,
