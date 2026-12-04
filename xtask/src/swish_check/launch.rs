@@ -275,6 +275,10 @@ fn screen_rows(
 /// spawn service resets them first. It may be refused while the first session is being reaped, so
 /// a refusal is tried again, [`RELAUNCHES`] times.
 ///
+/// On a boot whose keystrokes come from a device the session is not ended, unless it lingers: its
+/// `terminal_supervisor` splits its budget, so the session's region has children and no reap can
+/// take it back (`children.rs`'s `BUGS`).
+///
 /// Under [`Probe::LingeringSession`] the first session never ends, and the second launch must be
 /// refused each time.
 pub(super) fn launch_graphical_terminal(
@@ -298,6 +302,13 @@ pub(super) fn launch_graphical_terminal(
     eprintln!("swish-check ({arch}, graphical): session prompt found: {before:?}");
     let first = session.echo(key)?;
     let lingers = probe() == Probe::LingeringSession;
+    if !lingers && matches!(keystrokes, Keystrokes::Device) {
+        return Ok(format!(
+            "swish-check ({arch}, graphical): the session's prompt reached the screen, and a key \
+             press reached it back through {}: {first:?}",
+            session.path()
+        ));
+    }
     session.end(if lingers { "linger" } else { "quit" })?;
     let mut refused = 0;
     while refused < RELAUNCHES {

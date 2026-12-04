@@ -512,12 +512,6 @@ pub(super) struct SessionDiscipline {
     pub(super) discipline: &'static [u8],
 }
 
-/// **The budget `gpu_driver` and `display_terminal` each map their frames through**, in pages of
-/// page tables. The kernel's test wiring hands each the same (`kernel::user::display_service`'s
-/// `MAP_BUDGET_PAGES`, whose doc says why twenty-four); stated here for [`CRED_BUDGET_PAGES`]'s
-/// reason, a spawner states the budget it hands.
-const GRAPHICAL_MAP_BUDGET_PAGES: u64 = 24;
-
 /// Where `keyboard_driver` finds its DMA page. Must match `components/src/keyboard_driver.rs`'s
 /// `DMA_VA`, the same kernel-and-spawner convention [`RNG_DMA_VA`] is.
 const KBD_DMA_VA: u64 = moho_abi::layout::PAIR_PAGES
@@ -550,6 +544,11 @@ const SCREEN_IN_VA: u64 = moho_abi::layout::PAIR_PAGES
 /// # BUGS
 ///
 /// - On `x86_64` this is unmeasured and ungated: there is no graphical leg.
+/// - A session with a keyboard does not come back when it ends. Its `terminal_supervisor` splits
+///   its budget, so the reap refuses the region until `job_undertaker` gives up and traps, and no
+///   session can be launched again. `MemoryRegion::DESTROY_SUBTREE`
+///   (`nifeos/record:design/decisions/0321-reclaiming-a-whole-region-subtree.md`) is the cure.
+/// - A launch right after a session ends can be refused, while that session is being reaped.
 pub(super) const GRAPHICAL_TERMINAL_SESSION_PAGES: u64 =
     464 + DIRECT_DRIVERS_PAGES + line_editor_component::supervisor::BUDGET_PAGES;
 // Written out so a changed operator in the sum is a build error, the reason
@@ -662,8 +661,10 @@ fn graphical_terminal_session_children(
 /// in_page, write_ep)`, where `arm` is the program's `x0` and `in_page` exists only on arm 0.
 type SessionArm = (u64, u64, u64, Option<u64>, u64);
 
-/// Build and start `gpu_driver` from the session's region, on `components/src/gpu_driver.rs`'s
-/// slots 0 to 5, and wait for its `UP`. On success the display endpoint and the driver's report
+/// Build and start `gpu_driver` from the session's region, which it also maps its frames through,
+/// spend-only: a budget split from the region would be a child no reap could take back
+/// (`nifeos/record:design/decisions/0321-reclaiming-a-whole-region-subtree.md`). It runs on
+/// `components/src/gpu_driver.rs`'s slots 0 to 5, and its `UP` is waited for. On success the display endpoint and the driver's report
 /// endpoint, which the terminal phase needs next. On a direct grant, slots 2 and 5 hold the report
 /// again, since the driver uses neither.
 fn start_gpu_driver(
@@ -688,10 +689,6 @@ fn start_gpu_driver(
         drop_capabilities(&[display]);
         return Err(());
     };
-    let Ok(budget) = memory_region_split(region, GRAPHICAL_MAP_BUDGET_PAGES) else {
-        drop_capabilities(&[display, driver_report]);
-        return Err(());
-    };
     let built = match &gpu.0 {
         DeviceGrant::Mediated([transport, interrupt, run]) => build_child(
             own_ut,
@@ -703,7 +700,7 @@ fn start_gpu_driver(
                     (*interrupt, moho_abi::rights::READ),
                     (*transport, moho_abi::rights::WRITE),
                     (display, moho_abi::rights::READ),
-                    (budget, moho_abi::rights::SPEND_ONLY),
+                    (region, moho_abi::rights::SPEND_ONLY),
                     (*run, moho_abi::rights::READ | moho_abi::rights::WRITE),
                 ],
                 ..ChildEndowment::new(Retention::Nothing)
@@ -719,16 +716,15 @@ fn start_gpu_driver(
                 (device.interrupt, moho_abi::rights::READ),
                 (driver_report, moho_abi::rights::WRITE),
                 (display, moho_abi::rights::READ),
-                (budget, moho_abi::rights::SPEND_ONLY),
+                (region, moho_abi::rights::SPEND_ONLY),
                 (driver_report, moho_abi::rights::WRITE),
             ],
         ),
     };
     let Ok(driver) = built else {
-        drop_capabilities(&[display, driver_report, budget]);
+        drop_capabilities(&[display, driver_report]);
         return Err(());
     };
-    capability_delete(budget);
     // Role 0, the honest driver. No physical address: the run's first page carries it
     // (`moho_abi::virtual_io::DIRECT_MEMORY_ACCESS_REGION_BASE_PHYSICAL_ADDRESS_WORD_OFFSET`), and this
     // process could not supply one anyway. A direct grant's record carries both.
@@ -774,10 +770,6 @@ fn start_display_terminal(
         drop_capabilities(&[display, driver_report, term_report, term]);
         return Err(());
     };
-    let Ok(budget) = memory_region_split(region, GRAPHICAL_MAP_BUDGET_PAGES) else {
-        drop_capabilities(&[display, driver_report, term_report, term, out]);
-        return Err(());
-    };
     let Some(terminal) = build_child(
         own_ut,
         region,
@@ -787,7 +779,7 @@ fn start_display_terminal(
                 (term_report, moho_abi::rights::WRITE),
                 (display, moho_abi::rights::WRITE),
                 (term, moho_abi::rights::READ),
-                (budget, moho_abi::rights::SPEND_ONLY),
+                (region, moho_abi::rights::SPEND_ONLY),
                 (gpu.1, moho_abi::rights::READ | moho_abi::rights::WRITE),
                 (out, moho_abi::rights::READ | moho_abi::rights::WRITE),
             ],
@@ -795,10 +787,9 @@ fn start_display_terminal(
         },
     )
     .ok() else {
-        drop_capabilities(&[display, driver_report, term_report, term, out, budget]);
+        drop_capabilities(&[display, driver_report, term_report, term, out]);
         return Err(());
     };
-    capability_delete(budget);
     capability_delete(display);
     if !start_child(terminal, video_terminal::status::MODE_DISPLAY, 0, 0) {
         drop_capabilities(&[driver_report, term_report, term, out]);
