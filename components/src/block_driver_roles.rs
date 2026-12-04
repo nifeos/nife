@@ -1806,6 +1806,21 @@ fn block_read(direct_memory_access_physical_address: u64, sector: u64, count: u6
     complete_block_server_request(used_before)
 }
 
+/// Whether the next write is this process's last.
+///
+/// Name: provisional, minted 2026-12-04 (UTC) by lane/file-service-disk-direct.
+#[cfg(feature = "block_driver_restart_probe")]
+static DIE_IN_FIRST_WRITE: core::sync::atomic::AtomicBool =
+    core::sync::atomic::AtomicBool::new(false);
+
+/// **Die in the first write**, when `armed`, for `script/swish-check --block-driver-restart`.
+///
+/// Name: provisional, minted 2026-12-04 (UTC) by lane/file-service-disk-direct.
+#[cfg(feature = "block_driver_restart_probe")]
+pub fn die_in_first_write(armed: bool) {
+    DIE_IN_FIRST_WRITE.store(armed, core::sync::atomic::Ordering::Relaxed);
+}
+
 /// Write `count` contiguous filesystem blocks from the data pages (the FS server filled them before
 /// this request) in a single virtio request. The one direction flag differs from the read; the
 /// addresses are identical. `true` if the device reported success.
@@ -1816,6 +1831,15 @@ fn block_write(direct_memory_access_physical_address: u64, sector: u64, count: u
         BLOCK_REQUEST_WRITE,
         count,
     );
+    #[cfg(feature = "block_driver_restart_probe")]
+    if DIE_IN_FIRST_WRITE.load(core::sync::atomic::Ordering::Relaxed) {
+        // The worst place to die: the device has the request, its interrupt has been taken and
+        // not acknowledged, and the rings hold what it answered.
+        interrupt_wait(INTERRUPT);
+        // SAFETY: a write to the null page, which no process maps, and the fault it takes is the
+        // point.
+        unsafe { core::ptr::null_mut::<u8>().write_volatile(0) };
+    }
     complete_block_server_request(used_before)
 }
 

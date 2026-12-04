@@ -682,7 +682,6 @@ pub fn device_frame_capability(phys: u64, rights: Rights) -> Capability {
 ///
 /// Name: provisional (lane/811-device-frame-run, 2026-11-28 UTC), the device twin of
 /// [`page_frame_run_capability`].
-#[cfg_attr(not(feature = "system_tests"), allow(dead_code))] // milestone 811 (the boot services leave the kernel) calls it for xHCI
 pub fn device_frame_run_capability(phys: u64, count: NonZeroU64, rights: Rights) -> Capability {
     Capability::new(Object::DeviceFrame(phys, count), rights)
 }

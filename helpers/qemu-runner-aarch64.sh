@@ -307,6 +307,13 @@ if [ -n "$NIFE_DISK" ]; then
     if [ -f "$REDOXFS_DISK" ]; then
         REDOXFS_MMIO="-drive file=$REDOXFS_DISK,if=none,format=raw,id=hd2 -device virtio-blk-device,drive=hd2"
     fi
+    # NIFE_REDOXFS_PCI=1 makes it a PCI function behind the IOMMU instead, so the kernel grants it
+    # direct (milestone 1202 (direct transports for the other four virtio drivers)). No other mmio
+    # disk is attached, and 0xf.0 sorts before the PCI disk's 0x10.0, so it is still the second
+    # block device. Name: provisional, minted 2026-12-04 (UTC) by lane/file-service-disk-direct.
+    if [ -n "$NIFE_REDOXFS_PCI" ]; then
+        REDOXFS_MMIO="-drive file=$REDOXFS_DISK,if=none,format=raw,id=hd2 -device virtio-blk-pci,drive=hd2,disable-legacy=on,iommu_platform=on,addr=0xf.0"
+    fi
     # The crash test's OWN RedoxFS image (milestone 37), the THIRD mmio block device, at slot 2. It
     # goes FIRST on the command line because the slot assignment is reverse of the command-line
     # order, so the three land at nifefs=0, redoxfs=1, crash=2, which is what
@@ -358,6 +365,9 @@ if [ -n "$NIFE_DISK" ]; then
             exit 1
         fi
         EXT4_MMIO="-drive file=$NIFE_EXT4_DISK,if=none,format=raw,id=hd6 -device virtio-blk-device,drive=hd6"
+    fi
+    if [ -n "$NIFE_REDOXFS_PCI" ]; then
+        CRASH_MMIO="" GPT_MMIO="" BLANK_MMIO="" EXT4_MMIO=""
     fi
     DISK="$EXT4_MMIO $BLANK_MMIO $GPT_MMIO $CRASH_MMIO $REDOXFS_MMIO -drive file=$NIFE_DISK,if=none,format=raw,id=hd0 -device virtio-blk-device,drive=hd0 -drive file=$PCI_DISK,if=none,format=raw,id=hd1 -device virtio-blk-pci,drive=hd1,disable-legacy=on,iommu_platform=on,addr=0x10.0"
 fi

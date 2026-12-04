@@ -33,16 +33,20 @@ pub(super) fn swish_check_leg(arch: &str) -> bool {
     // attaches a gpu and a keyboard for the other arm. aarch64 and riscv64 only: x86_64 has no
     // virtio-gpu in its runner (`nifeos/record:design/roadmap/0632-*.md`'s BUGS has what it would take).
     let graphical = arch != "x86_64";
-    // The panic probe halts the kernel, and the input-race and file-service-restart probes prove
+    // The panic probe halts the kernel, and the input-race and restart probes prove
     // themselves on the first boot, so none boots again.
     let one_boot = matches!(
         probe(),
-        Probe::Panic | Probe::InputRace | Probe::FileServiceRestart | Probe::LostReschedule
+        Probe::Panic
+            | Probe::InputRace
+            | Probe::FileServiceRestart
+            | Probe::BlockDriverRestart
+            | Probe::LostReschedule
     );
-    let first = if probe() == Probe::FileServiceRestart {
-        FILE_SERVICE_RESTART_SCRIPT
-    } else {
-        &SWISH_CHECK_SCRIPT
+    let first = match probe() {
+        Probe::FileServiceRestart => FILE_SERVICE_RESTART_SCRIPT,
+        Probe::BlockDriverRestart => BLOCK_DRIVER_RESTART_SCRIPT,
+        _ => &SWISH_CHECK_SCRIPT,
     };
     swish_check_boot(arch, first, true, None)
         && (one_boot
@@ -535,19 +539,20 @@ fn transcript_failures(leg: &Leg, console: &Console, failed: &mut Vec<String>) -
     {
         failed.extend(rg_walk_failure(arch, &transcript));
     }
-    // Under the restart probe a kernel-reported kill is the point; what is checked instead is that
-    // the tree saw it and rebuilt the server.
-    if probe() == Probe::FileServiceRestart {
-        failed.extend(file_service_restart_failure(&transcript));
-    } else {
-        failed.extend(kernel_fault_failure(&transcript));
-    }
+    // Under a restart probe a kernel-reported kill is the point; what is checked instead is that
+    // the tree saw it and rebuilt the program.
+    failed.extend(match probe() {
+        Probe::FileServiceRestart => restart_failure(&transcript, CRASHING_LINE),
+        Probe::BlockDriverRestart => restart_failure(&transcript, DRIVER_CRASHING_LINE),
+        _ => kernel_fault_failure(&transcript),
+    });
     failed.extend(resolver_refusal_failure(&transcript));
     let raw_transcript = console.raw.lock().expect("transcript lock").clone();
     // The detached control has the kernel write the UART itself throughout, so its gauges splice.
     if probe() != Probe::FloodDetached {
         failed.extend(gauge_failures(&raw_transcript));
     }
+    failed.extend(disk_grant_failure(&raw_transcript, arch, leg.fresh));
     failed.extend(slot_gauge_failure(arch, &after_hand_over(&raw_transcript)));
     failed.extend(stack_gauge_failures(arch, &console.gauges, &filtered));
     failed.extend(job_pool_failure(&filtered));
@@ -737,6 +742,33 @@ fn build_leg(arch: &str, fresh: bool) -> bool {
         })
 }
 
+/// Whether this boot's filesystem disk is a PCI function behind the IOMMU, which the kernel grants
+/// direct (milestone 1202 (direct transports for the other four virtio drivers)). Always on
+/// x86_64, which has no other virtio disk. On the other two the first boot's is a virtio-mmio
+/// transport, which is mediated, so a whole run boots both; the block-driver restart probe has one
+/// boot and is about the direct one.
+///
+/// Name: provisional, minted 2026-12-04 (UTC) by lane/file-service-disk-direct.
+fn disk_is_direct(arch: &str, fresh: bool) -> bool {
+    arch == "x86_64" || !fresh || probe() == Probe::BlockDriverRestart
+}
+
+/// What the kernel prints when it grants the filesystem disk direct.
+const DIRECT_DISK: &str = "fs disk: direct grant";
+
+/// A failure line when the filesystem disk's grant is not the one [`disk_is_direct`] expects: a
+/// silent fall back to the mediated path boots, and serves, and proves nothing.
+fn disk_grant_failure(raw: &str, arch: &str, fresh: bool) -> Option<String> {
+    let expected = disk_is_direct(arch, fresh);
+    (raw.contains(DIRECT_DISK) != expected).then(|| {
+        format!(
+            "the filesystem disk was {}granted direct: {DIRECT_DISK:?} {}",
+            if expected { "not " } else { "" },
+            if expected { "is missing" } else { "was printed" },
+        )
+    })
+}
+
 /// **The runner [`swish_check_boot`] starts**: [`leg_runner`], bounded on x86_64 by every wait
 /// the boot makes for a script of `script_lines` lines, with the disk, the entropy device, and the
 /// gpu, NIC and package source each boot's arm needs.
@@ -762,6 +794,9 @@ pub(super) fn swish_check_runner(
     // header says why.
     if x86 {
         cmd.env("NIFE_UEFI_REDOXFS", "1");
+    }
+    if !x86 && disk_is_direct(arch, fresh) {
+        cmd.env("NIFE_REDOXFS_PCI", "1");
     }
     cmd.env("NIFE_DISK", disk_path());
     // **The first boot ends with `reboot`** (milestone 805, [`reboot_phase`]), so the x86_64 runners
@@ -1511,25 +1546,24 @@ pub(super) fn kernel_fault_failure(transcript: &str) -> Option<String> {
     ))
 }
 
-/// What the progenitor says when the tree reports the filesystem server's death (its label is 2)
-/// and when a supervised program is ready. Spelled here rather than imported, as
+/// What the progenitor says when a supervised program is ready. Spelled here rather than imported, as
 /// [`JOB_DID_NOT_RUN`] is: a phrase is enough for a transcript.
 const SUPERVISED_READY: &str = "supervision: a supervised program is ready";
 
-/// **The file-service restart verdict** (milestone 811 (the boot services leave the kernel)): a
-/// program reported ready after the crashing line, which only a rebuilt filesystem server does.
+/// **A restart probe's verdict**: a program reported ready after `crashing_line`, which only a
+/// rebuilt one does.
 /// That the read after it answered is the script's own check. The death report is not required:
 /// it races the kernel's own fault lines on the console and can arrive cut in pieces, while the
 /// rebuild cannot happen without it. A failure line when the ready report is missing.
 ///
-/// Name: provisional, minted 2026-11-29 (UTC) by lane/811-supervision-on-boot.
-fn file_service_restart_failure(transcript: &str) -> Option<String> {
-    let Some(at) = transcript.find(CRASHING_LINE) else {
-        return Some(format!("the restart probe never ran {CRASHING_LINE:?}"));
+/// Name: provisional, minted 2026-12-04 (UTC) by lane/file-service-disk-direct.
+fn restart_failure(transcript: &str, crashing_line: &str) -> Option<String> {
+    let Some(at) = transcript.find(crashing_line) else {
+        return Some(format!("the restart probe never ran {crashing_line:?}"));
     };
     (!transcript[at..].contains(SUPERVISED_READY)).then(|| {
         format!(
-            "the filesystem server was not rebuilt: no {SUPERVISED_READY:?} after {CRASHING_LINE:?}"
+            "the program that died was not rebuilt: no {SUPERVISED_READY:?} after {crashing_line:?}"
         )
     })
 }

@@ -115,9 +115,15 @@ pub(super) fn grant_fixed(
 const _: () =
     assert!(moho_abi::fault::FAULT_RENDEZVOUS_SLOT as usize == CAPABILITY_TABLE_SLOTS - 1);
 
-/// More than any one boot grants (a UART, a clock, six virtio devices, an NVMe controller and a
-/// fact); a boot that stages more panics, since the page would lie by omission.
+/// More than any one boot grants; a boot that stages more panics, since the page would lie by
+/// omission.
 const MAXIMUM_STAGED: usize = 16;
+
+/// What one boot stages at most: a UART, a clock, six virtio devices, an NVMe controller and a
+/// fact, and a [`Kind::DEVICE_HAND_OFF`] for each of the four virtio devices a process builds the
+/// driver of (both disks, the display and the keyboard).
+const STAGED_AT_MOST: usize = 1 + 1 + 6 + 1 + 1 + 4;
+const _: () = assert!(STAGED_AT_MOST <= MAXIMUM_STAGED);
 
 /// One staged record: what the page will say, and the capabilities whose slots it will name, each
 /// with its page count.
@@ -156,6 +162,33 @@ impl BootInformation {
         capabilities: [Option<(Capability, u32)>; 3],
     ) {
         self.stage(Record::new(kind, instance, 0), capabilities);
+    }
+
+    /// Stage the [`Kind::DEVICE_HAND_OFF`] record for the device of `kind` and `instance`, which
+    /// is granted direct: its `registers` run and the run's length, and its device handoff record.
+    ///
+    /// Name: provisional, minted 2026-12-04 (UTC) by lane/file-service-disk-direct.
+    pub(super) fn hand_off(
+        &mut self,
+        kind: Kind,
+        instance: u32,
+        registers: (Capability, u32),
+        record: Capability,
+    ) {
+        let earlier = self
+            .staged
+            .iter()
+            .flatten()
+            .filter(|s| s.record.kind == Kind::DEVICE_HAND_OFF)
+            .count();
+        self.stage(
+            Record::new(
+                Kind::DEVICE_HAND_OFF,
+                earlier as u32,
+                boot_information_contract::hand_off_value(kind, instance),
+            ),
+            [Some(registers), None, Some((record, 1))],
+        );
     }
 
     fn stage(&mut self, record: Record, capabilities: [Option<(Capability, u32)>; 3]) {

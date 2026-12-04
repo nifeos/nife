@@ -15,6 +15,7 @@ use std::sync::LazyLock;
 pub(super) use after_reboot::{
     FROM_BASALT, ON_THE_DISK_TREE, REACH_LINES, RESOLVING_LINE, SWISH_CHECK_AFTER_REBOOT,
 };
+pub(super) use block_driver_restart::{BLOCK_DRIVER_RESTART_SCRIPT, DRIVER_CRASHING_LINE};
 pub(super) use cycles::{CYCLES_AFTER, CYCLES_BEFORE};
 pub(super) use file_service_restart::{CRASHING_LINE, FILE_SERVICE_RESTART_SCRIPT};
 pub(super) use line::{JOB_DID_NOT_RUN, Line, asked, interrupted_at_prompt, keys, line};
@@ -23,6 +24,7 @@ use super::*;
 
 mod after_reboot;
 mod approvals;
+mod block_driver_restart;
 mod clock_configuration;
 mod cycles;
 mod directories;

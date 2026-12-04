@@ -21,8 +21,9 @@
 
 use static_elf::Elf;
 use supervision_contract::tree_plan::{
-    IMAGES_VIRTUAL_ADDRESS, PASSED_MAXIMUM, PLAN_BYTES, PLAN_VIRTUAL_ADDRESS, SUPERVISED_MAXIMUM,
-    Supervised, TreePlan, supervisor_reply_slot, supervisor_request_slot,
+    IMAGES_VIRTUAL_ADDRESS, PASSED_MAXIMUM, PLAN_BYTES, PLAN_VIRTUAL_ADDRESS,
+    SPAWNER_OWN_SPACE_SLOT, SUPERVISED_MAXIMUM, Supervised, TreePlan, supervisor_reply_slot,
+    supervisor_request_slot,
 };
 use supervision_contract::{
     ChildEndowment, REPORT_CONSTRUCTION_AUTHORITY_DROPPED, REPORT_FAILED, REPORT_SUP_SAW_DEATH,
@@ -76,8 +77,9 @@ fn start(_a0: u64, _a1: u64, _a2: u64) -> ! {
     //    pair, a grantable report endpoint so it can endow the children it builds, a grantable
     //    view of the child fault endpoint so children are born supervised, the plan, its one
     //    program image, and the capabilities passed for that program, which it lends each
-    //    instance and which we then delete (fork 5). It cannot build anything else, because it
-    //    has nothing else to build.
+    //    instance and which we then delete (fork 5). One whose program drives a device granted direct
+    //    also holds its own address space (WRITE), to map that device's registers in and reset it
+    //    before each build. It cannot build anything else, because it has nothing else to build.
     let mut pairs = [Pair { req: 0, rep: 0 }; SUPERVISED_MAXIMUM];
     for (i, pair) in pairs.iter_mut().take(plan.supervised().len()).enumerate() {
         *pair = start_spawner(&plan, i, &spawner, (childfault, rootfault));
@@ -186,6 +188,15 @@ fn start_spawner(
                 (PLAN_VIRTUAL_ADDRESS, plan_page()),
                 (IMAGES_VIRTUAL_ADDRESS, bytes),
             ],
+            placed: if program.reset.is_some() {
+                &[(
+                    SPAWNER_OWN_SPACE_SLOT,
+                    supervision_contract::CHILDS_OWN_SPACE,
+                    moho_abi::rights::WRITE,
+                )]
+            } else {
+                &[]
+            },
             fault: Some(rootfault),
             ..ChildEndowment::new(Retention::Nothing)
         },
