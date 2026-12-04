@@ -371,7 +371,7 @@ impl BlockDriver {
 
     /// The driver reads its role and its handoff from the record, so it starts with no arguments,
     /// and finds its three windows on its startup page. Under `block_driver_restart_probe` the
-    /// first one's first word arms it to die in its first write.
+    /// first one's first word arms it to die in its first marked write.
     fn direct(disk: DirectDisk, block_endpoint: u64) -> Self {
         let read_write = moho_abi::rights::READ | moho_abi::rights::WRITE;
         Self {
