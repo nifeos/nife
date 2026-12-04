@@ -213,7 +213,7 @@ fn a_reply_never_delivers_more_bytes_than_it_says() {
 
     // The word `request` refuses to build: the GET operation and a count of 200.
     let oversized =
-        (u64::from(moho_abi::entropy::Operation::GET) << moho_abi::entropy::OPERATION_SHIFT) | 200;
+        (u64::from(moho_abi::entropy::Operation::GET) << moho_abi::OPERATION_SHIFT) | 200;
     let r = crate::sched::ipc_call(w.request, [oversized, 0]);
     assert_eq!(
         r[0],

@@ -100,7 +100,7 @@ impl Log {
             self.control(w0, w1, w2);
             return Handled::Nothing;
         }
-        let operation = w0 >> moho_abi::byte_sink::OPERATION_SHIFT;
+        let operation = w0 >> moho_abi::OPERATION_SHIFT;
         if operation == read::OPERATION_READ {
             return match self.registry.get(badge).and_then(|e| e.reader) {
                 Some(r) => Handled::Read {
