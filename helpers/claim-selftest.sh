@@ -43,6 +43,8 @@ expect() {
 }
 
 expect "no classification" 2 "add --debt-paydown or --new-work" "$branch"
+expect "a continue and a classification" 2 "both given" "$branch" --continue --new-work
+expect "a continue with no issue" 2 "name it with --issue" "$branch" --continue
 expect "both classifications" 2 "both given" "$branch" --debt-paydown --new-work
 expect "both, other order" 2 "both given" --new-work "$branch" --debt-paydown
 expect "help names both" 0 "(--debt-paydown | --new-work)" --help
@@ -132,7 +134,7 @@ if [ -n "$own_url" ] && (unset GH_REPO; python3 "$root/helpers/queue_conflicts.p
 fi
 # A bare --issue N with --repo-dir asks about the target repository's issue (the stub gh answers
 # only that path, so naming nife's would be refused as a different call).
-printf '#!/bin/sh\ncase "$*" in\n"api repos/acme/record/issues/12") echo '"'"'{"state":"open","assignees":[{"login":"someone"}],"labels":[]}'"'"'; exit 0 ;;\n"api --paginate"*) exit 0 ;;\n"api graphql"*) echo '"'"'{"data":{"repository":{"issue":{"closedByPullRequestsReferences":{"nodes":[]}}}}}'"'"'; exit 0 ;;\nesac\necho "gh $*" >> "%s/called"\nexit 97\n' "$work" > "$work/bin/gh"
+printf '#!/bin/sh\ncase "$*" in\n"api repos/nifeos/nife/git/matching-refs/"*) echo "[]"; exit 0 ;;\n"api -X POST repos/nifeos/nife/git/commits"*) cat >/dev/null; echo '"'"'{"sha":"a"}'"'"'; exit 0 ;;\n"api user --jq .login") echo someone; exit 0 ;;\n"api repos/nifeos/nife") echo '"'"'{"node_id":"R"}'"'"'; exit 0 ;;\n"api repos/acme/record/issues/12") echo '"'"'{"state":"open","assignees":[{"login":"someone"}],"labels":[]}'"'"'; exit 0 ;;\n"api --paginate"*) exit 0 ;;\n"api graphql"*) echo '"'"'{"data":{"repository":{"issue":{"closedByPullRequestsReferences":{"nodes":[]}}}}}'"'"'; exit 0 ;;\nesac\necho "gh $*" >> "%s/called"\nexit 97\n' "$work" > "$work/bin/gh"
 "$real_git" -C "$work/rec/record" remote set-url origin git@github.com:acme/record.git
 set +e; out=$(GH_REPO=nifeos/nife sh "$claim" "$branch" --new-work --issue 12 --repo-dir "$work/rec/record" 2>&1); set -e
 printf '%s' "$out" | grep -q "assigned to @someone" || fail "--repo-dir: a bare --issue was not the target's issue ($out)"
@@ -146,10 +148,50 @@ printf '#!/bin/sh\necho "git $*" >> "%s/called"\nexit 97\n' "$work" > "$work/bin
 # An issue someone holds is refused before git runs. The stub gh answers the three reads
 # helpers/issue_claim.py makes (the issue, assigned to someone; no comments; no pull request) and
 # records anything else, such as a claim comment, which must never be posted here.
-printf '#!/bin/sh\ncase "$*" in\n"api repos/o/r/issues/12") echo '"'"'{"state":"open","assignees":[{"login":"someone"}],"labels":[]}'"'"'; exit 0 ;;\n"api --paginate"*) exit 0 ;;\n"api graphql"*) echo '"'"'{"data":{"repository":{"issue":{"closedByPullRequestsReferences":{"nodes":[]}}}}}'"'"'; exit 0 ;;\nesac\necho "gh $*" >> "%s/called"\nexit 97\n' \
+printf '#!/bin/sh\ncase "$*" in\n"api repos/nifeos/nife/git/matching-refs/"*) echo "[]"; exit 0 ;;\n"api -X POST repos/nifeos/nife/git/commits"*) cat >/dev/null; echo '"'"'{"sha":"a"}'"'"'; exit 0 ;;\n"api user --jq .login") echo someone; exit 0 ;;\n"api repos/nifeos/nife") echo '"'"'{"node_id":"R"}'"'"'; exit 0 ;;\n"api repos/o/r/issues/12") echo '"'"'{"state":"open","assignees":[{"login":"someone"}],"labels":[]}'"'"'; exit 0 ;;\n"api --paginate"*) exit 0 ;;\n"api graphql"*) echo '"'"'{"data":{"repository":{"issue":{"closedByPullRequestsReferences":{"nodes":[]}}}}}'"'"'; exit 0 ;;\nesac\necho "gh $*" >> "%s/called"\nexit 97\n' \
     "$work" > "$work/bin/gh"
 printf '#!/bin/sh\necho "git $*" >> "%s/called"\nexit 97\n' "$work" > "$work/bin/git"
 expect "issue held by an assignee" 1 "assigned to @someone" "maintainer/claim-selftest-issue-$$" --new-work --issue o/r#12
+
+# --continue takes the handed-off branch from origin, opens nothing, and links the draft it finds.
+# A claim that cannot find one gives the issue back. python3 is a stub here: the claim's own rules
+# are helpers/issue_claim.py --selftest's.
+rm -f "$work/called"
+"$real_git" init -q --bare "$work/origin.git"
+"$real_git" clone -q "$work/origin.git" "$work/clone" 2>/dev/null
+"$real_git" -C "$work/clone" -c user.name=t -c user.email=t@example.com commit -q --allow-empty -m one
+"$real_git" -C "$work/clone" push -q origin HEAD:main
+"$real_git" -C "$work/clone" -c user.name=t -c user.email=t@example.com commit -q --allow-empty -m two
+"$real_git" -C "$work/clone" push -q origin HEAD:lane/handed
+handed=$("$real_git" -C "$work/clone" rev-parse HEAD)
+mkdir "$work/clone/script" "$work/clone/helpers"
+cp "$claim" "$work/clone/script/claim"
+cp "$root/helpers/branch-name-check.sh" "$root/helpers/stash-block.sh" "$work/clone/helpers/"
+printf '#!/bin/sh\n' > "$work/clone/helpers/smelter-token"; chmod +x "$work/clone/helpers/smelter-token"
+printf '#!/bin/sh\nexec "%s" "$@"\n' "$real_git" > "$work/bin/git"
+printf '#!/bin/sh\nshift\necho "$*" >> "%s/steps"\n[ "$1" != claim ] || echo 55\n' "$work" > "$work/bin/python3"
+chmod +x "$work/bin/python3"
+printf '#!/bin/sh\ncase "$*" in "pr list"*) cat "%s/url"; exit 0 ;; esac\necho "gh $*" >> "%s/called"\nexit 97\n' "$work" "$work" > "$work/bin/gh"
+echo https://github.com/o/r/pull/7 > "$work/url"
+sh "$work/clone/script/claim" lane/handed --continue --issue 12 --worktree "$work/continued" >"$work/out" 2>&1 \
+    || fail "--continue failed ($(cat "$work/out"))"
+[ "$("$real_git" -C "$work/continued" rev-parse HEAD)" = "$handed" ] || fail "--continue is not at the handed-off commit"
+[ "$("$real_git" -C "$work/continued" symbolic-ref --short HEAD)" = lane/handed ] || fail "--continue is not on its branch"
+[ ! -e "$work/called" ] || fail "--continue reached $(cat "$work/called")"
+grep -q -- "claim --issue 12 --branch lane/handed --continue yes" "$work/steps" || fail "--continue did not claim as one"
+grep -q "link --issue 12 --comment 55 --pull-request https://github.com/o/r/pull/7" "$work/steps" || fail "--continue did not link the draft"
+grep -q drop "$work/steps" && fail "--continue took its claim back"
+"$real_git" -C "$work/clone" worktree remove "$work/continued"
+: > "$work/url"; : > "$work/steps"
+sh "$work/clone/script/claim" lane/handed --continue --issue 12 --worktree "$work/continued" >"$work/out" 2>&1 \
+    && fail "--continue without a draft passed"
+grep -q "drop --issue 12 --comment 55" "$work/steps" || fail "--continue without a draft kept the claim"
+"$real_git" -C "$work/clone" worktree remove "$work/continued"
+"$real_git" -C "$work/clone" branch -q -f lane/handed origin/main
+sh "$work/clone/script/claim" lane/handed --continue --issue 12 --worktree "$work/continued" >"$work/out" 2>&1 \
+    && fail "--continue took a local branch that is behind"
+grep -q "not at origin's" "$work/out" || fail "a local branch behind origin: $(cat "$work/out")"
+rm "$work/bin/python3"
 
 "$real_git" -C "$root" rev-parse --verify --quiet "refs/heads/$branch" >/dev/null \
     && fail "a refused claim created branch $branch"
