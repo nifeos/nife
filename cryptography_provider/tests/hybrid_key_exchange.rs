@@ -462,4 +462,19 @@ fn handshake_time() {
             start.elapsed() / ROUNDS
         );
     }
+    // What a client pays to offer the hybrid beside X25519: one ML-KEM-768 key pair, made in
+    // `start`, which it makes even when the server then takes X25519.
+    for (label, group) in [
+        ("hybrid start", provider().kx_groups[0]),
+        ("X25519 start", x25519),
+    ] {
+        let start = std::time::Instant::now();
+        for _ in 0..ROUNDS {
+            drop(group.start().unwrap());
+        }
+        println!(
+            "{label}: {:?} a key share, mean of {ROUNDS}",
+            start.elapsed() / ROUNDS
+        );
+    }
 }
