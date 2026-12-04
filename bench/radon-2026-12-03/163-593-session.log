@@ -1,0 +1,2472 @@
+
+U-Boot SPL 2021.10 (Feb 12 2023 - 18:15:33 +0800)
+DDR version: dc2e84f0.
+Trying to boot from SPI
+
+OpenSBI v1.2
+   ____                    _____ ____ _____
+  / __ \                  / ____|  _ \_   _|
+ | |  | |_ __   ___ _ __ | (___ | |_) || |
+ | |  | | '_ \ / _ \ '_ \ \___ \|  _ < | |
+ | |__| | |_) |  __/ | | |____) | |_) || |_
+  \____/| .__/ \___|_| |_|_____/|____/_____|
+        | |
+        |_|
+
+Platform Name             : StarFive VisionFive V2
+Platform Features         : medeleg
+Platform HART Count       : 5
+Platform IPI Device       : aclint-mswi
+Platform Timer Device     : aclint-mtimer @ 4000000Hz
+Platform Console Device   : uart8250
+Platform HSM Device       : jh7110-hsm
+Platform PMU Device       : ---
+Platform Reboot Device    : pm-reset
+Platform Shutdown Device  : pm-reset
+Firmware Base             : 0x40000000
+Firmware Size             : 292 KB
+Runtime SBI Version       : 1.0
+
+Domain0 Name              : root
+Domain0 Boot HART         : 1
+Domain0 HARTs             : 0*,1*,2*,3*,4*
+Domain0 Region00          : 0x0000000002000000-0x000000000200ffff (I)
+Domain0 Region01          : 0x0000000040000000-0x000000004007ffff ()
+Domain0 Region02          : 0x0000000000000000-0xffffffffffffffff (R,W,X)
+Domain0 Next Address      : 0x0000000040200000
+Domain0 Next Arg1         : 0x0000000042200000
+Domain0 Next Mode         : S-mode
+Domain0 SysReset          : yes
+
+Boot HART ID              : 1
+Boot HART Domain          : root
+Boot HART Priv Version    : v1.11
+Boot HART Base ISA        : rv64imafdcbx
+Boot HART ISA Extensions  : none
+Boot HART PMP Count       : 8
+Boot HART PMP Granularity : 4096
+Boot HART PMP Address Bits: 34
+Boot HART MHPM Count      : 2
+Boot HART MIDELEG         : 0x0000000000000222
+Boot HART MEDELEG         : 0x000000000000b109
+
+
+U-Boot 2021.10 (Feb 12 2023 - 18:15:33 +0800), Build: jenkins-VF2_515_Branch_SDK_Release-24
+
+CPU:   rv64imacu
+Model: StarFive VisionFive V2
+DRAM:  8 GiB
+MMC:   sdio0@16010000: 0, sdio1@16020000: 1
+Loading Environment from SPIFlash... SF: Detected gd25lq128 with page size 256 Bytes, erase size 4 KiB, total 16 MiB
+*** Warning - bad CRC, using default environment
+
+StarFive EEPROM format v2
+
+--------EEPROM INFO--------
+Vendor : StarFive Technology Co., Ltd.
+Product full SN: <stripped>
+data version: 0x2
+PCB revision: 0xb2
+BOM revision: A
+Ethernet MAC0 address: 6c:cf:39:00:47:2c
+Ethernet MAC1 address: 6c:cf:39:00:47:2d
+--------EEPROM INFO--------
+
+In:    serial@10000000
+Out:   serial@10000000
+Err:   serial@10000000
+Model: StarFive VisionFive V2
+Net:   eth0: ethernet@16030000, eth1: ethernet@16040000
+switch to partitions #0, OK
+mmc1 is current device
+found device 1
+bootmode flash device 1
+** Invalid partition 3 **
+Couldn't find partition mmc 1:3
+Can't set block device
+** Invalid partition 3 **
+Couldn't find partition mmc 1:3
+Can't set block device
+Hit any key to stop autoboot:  2  1  0 
+** Invalid partition 3 **
+Couldn't find partition mmc 1:3
+Can't set block device
+Importing environment from mmc1 ...
+## Warning: Input data exceeds 1048576 bytes - truncated
+## Info: input data size = 1048578 = 0x100002
+** Invalid partition 2 **
+Couldn't find partition mmc 1:2
+Can't set block device
+## Warning: defaulting to text format
+## Error: "boot2" not defined
+switch to partitions #0, OK
+mmc1 is current device
+Scanning mmc 1:1...
+Found U-Boot script /boot.scr.uimg
+1578 bytes read in 7 ms (219.7 KiB/s)
+## Executing script at 43900000
+nife: boot.scr is driving this boot, milestones 218 and 257
+nife: tftp server is 192.168.8.206, setenv nife_boot_server to point somewhere else
+ethernet@16030000 Waiting for PHY auto negotiation to complete...... done
+BOOTP broadcast 1
+BOOTP broadcast 2
+BOOTP broadcast 3
+BOOTP broadcast 4
+BOOTP broadcast 5
+DHCP client bound to address 192.168.8.183 (3861 ms)
+Using ethernet@16030000 device
+TFTP from server 192.168.8.206; our IP address is 192.168.8.183
+Filename 'nife-network-boot.scr.uimg'.
+Load address: 0x84000000
+Loading: *#
+	 284.2 KiB/s
+done
+Bytes transferred = 875 (36b hex)
+## Executing script at 84000000
+nife: the served boot script is driving this boot, milestone 257
+Using ethernet@16030000 device
+TFTP from server 192.168.8.206; our IP address is 192.168.8.183
+Filename 'nife-vf2.img'.
+Load address: 0x40200000
+Loading: *#################################################################
+	 #################################################################
+	 #################################################################
+	 #################################################################
+	 ##
+	 7.2 MiB/s
+done
+Bytes transferred = 3837920 (3a8fe0 hex)
+Using ethernet@16030000 device
+TFTP from server 192.168.8.206; our IP address is 192.168.8.183
+Filename 'nife-initial-ramdisk.img'.
+Load address: 0x90000000
+Loading: *#################################################################
+	 #################################################################
+	 #################################################################
+	 #################################################################
+	 #################################################################
+	 #################################################################
+	 #################################################################
+	 #########
+	 7.3 MiB/s
+done
+Bytes transferred = 6803968 (67d200 hex)
+nife: payload came from net
+Moving Image from 0x40200000 to 0x80200000, end=805a8000
+## Flattened Device Tree blob at 86000000
+   Booting using the fdt blob at 0x86000000
+   Using Device Tree in place at 0000000086000000, end 000000008600d41a
+
+Starting kernel ...
+
+clk u5_dw_i2c_clk_core already disabled
+clk u5_dw_i2c_clk_apb already disabled
+
+nife on RISC-V (rv64, S-mode, Sv39)
+  hart 0 booted: high-half kernel, .bss, and the NS16550 console are up.
+  running at  : 0xffffffc08022c6a0  (high half: Sv39 paging is on)
+  device tree : 0x0000000086000000
+  screen      : none (no qemu,fw-cfg-mmio node: this machine has no ramfb to ask for); this console is the UART
+  smp: two cpu@ nodes claim hart id 0; keeping the first
+  smp: 6 core(s) in the device tree, 5 startable
+  smp: cpu 0's riscv,isa names user mode and not supervisor: it cannot run this kernel, whatever status and mmu-type claim; not started
+  plic: S contexts from the device tree differ from the 2h+1 formula (expected on the JH7110: the disabled S7 shifts every context down one)
+  isa         : rv64i m a c f d
+              : 6 hart(s), mmu sv39 declared and sv39 in use, satp.ASID 0 bits measured; read from the deprecated riscv,isa
+  firmware    : OpenSBI 0x10002, SBI 1.0, TIME IPI RFENCE HSM PMU
+  jh7110 pcie: tree: 2 pcie@ node(s)
+  jh7110 pcie: tree node 0: compatible "plda,pci-xpressrich3-axi", reg <0x0 0x2b000000 0x0 0x1000000 0x9 0x40000000 0x0 0x10000000>, reg-names "reg","config", linux,pci-domain absent, status "disabled"
+  jh7110 pcie: tree node 1: compatible "plda,pci-xpressrich3-axi", reg <0x0 0x2c000000 0x0 0x1000000 0x9 0xc0000000 0x0 0x10000000>, reg-names "reg","config", linux,pci-domain absent, status "disabled"
+  jh7110 pcie: port One stays off: the tree names no port-1 `starfive,jh7110-pcie` node with `reg-names` `apb` and `cfg` and a 32-bit memory range
+  smp: sbi hsm hart_start (the only mechanism RISC-V defines)
+  smp: cpu 0 is not startable by this kernel (disabled, no supervisor
+       mode, or an enable-method we do not speak); leaving it alone.
+  smp: 4 core(s) online
+  cycles      : SBI PMU counter 0, CSR 0xc00, 64 bits
+
+nife
+  isa         : rv64i m a c f d
+              : 6 hart(s), mmu sv39 declared and sv39 in use, satp.ASID 0 bits measured; read from the deprecated riscv,isa
+  firmware    : OpenSBI 0x10002, SBI 1.0, TIME IPI RFENCE HSM PMU
+  stack top        : 0xffffffc0804f8000
+  firmware handoff: 0x0000000086000000  (device tree)
+  processors       : 4 online of 6 described, boot cpu hwid 0x1
+  memory           : 4096 MiB total, 4053 MiB free (44024 KiB in use)
+  console          : NS16550 at 0xffffffc010000000, interrupt line 32
+                  : no screen; this console is the UART alone
+  interrupts       : PLIC at 0x000000000c000000, this hart's S-mode context 2
+  timer            : 100 Hz tick, counter at 4 MHz, interrupts ON
+  initial ramdisk  : 6803968 bytes at 0x0000000090000000, a nifefs archive of 131 program(s)
+  pcie             : none (this machine describes no host bridge)
+  iommu            : none (no riscv-iommu-pci function on this machine's bus)
+  mmu              : Sv39 on, fine-grained W^X tables installed, one satp, kernel high half at 0xffffffc000000000
+                  : kernel root 0x00000000400a0000, live satp root 0x00000000400a0000
+  scheduler        : 5 thread(s), round robin, preemptive
+nife machine: riscv64, 4 processor(s), 4096 MiB, 100 Hz
+  self-test       : exceptions ok      a breakpoint was caught and stepped over (1)
+  self-test       : mapping    ok      0xffffffc180000000 -> 0x420cd000, read back 0xc0ffee, unmapped
+  self-test       : frames     ok      one frame out and back at 0x420cd000; used 11008 -> Some(11009) -> Some(11008)
+  self-test       : timer      ok      the 4MHz counter advanced 80001 and 2 tick(s) arrived in ~20ms
+  self-test       : scheduler  ok      thread 5 ran and carried its captured state (0x268026802680268)
+  self-test       : preemption ok      5 never-yield threads on 4 core(s): 0 starved, 85 preemptions
+  self-test       : device_interrupt absent  no device on this port interrupts without input or a disk; the input driver and block_device prove a line where one exists
+nife: the capability core runs on riscv64.
+
+soak-test: started 4 groups of one responder, 3 callers, 1 grinder and 1 tick waiter (24 user threads) on 4 online core(s), beating every 5s
+soak-test: silence longer than a few beats is a hang, not a slow run; the beat is on the wall clock and does not depend on the workload making progress
+soak-test: a clean run is a number to compare against, NOT evidence that the concurrency is correct (nifeos/record:design/roadmap/0219-a-workload-that-does-not-stop.md)
+soak-test: the threads that cross cores are the tick waiters, NOT the rendezvous pairs; a rising crossings count is the wake protocol sustained across cores under load, not the IPC workload migrating (nifeos/record:design/roadmap/0221-a-soak-that-crosses-cores.md)
+soak-test: rounds counts IPC round trips and wakes counts tick-route wakes; they are separate because they are separate quantities, and neither rate compares with a soak built differently
+soak-test-census: where the kernel placed each worker at spawn: R=responder, C=caller, G=grinder, W=tick waiter, and the number after each letter is its group
+soak-test-census: core=1 threads=5 C0 W0 W2 G3 W3
+soak-test-census: core=2 threads=6 R0 C0 R1 C1 C2 C3
+soak-test-census: core=3 threads=6 C0 G0 C1 G1 W1 G2
+soak-test-census: core=4 threads=7 C1 R2 C2 C2 R3 C3 C3
+soak-test-census: this is the boot-time lottery and NOT where the run settles: a rendezvous wake queues the peer on the waker's own core (DECISIONS 138, how a saturated workload is made to hand threads across cores), so each group converges onto one core within a few exchanges
+soak-test-census: the beat line's drifted= is how many responders, callers and grinders are no longer on the core the census above put them on; while it reads 0 that census is current, and a nonzero one is followed by the census that replaces it
+soak-test-census: tick waiters are excluded from drifted= because their movement is the point rather than a surprise, and it is already crossings= (nifeos/record:design/roadmap/0221-a-soak-that-crosses-cores.md)
+soak-test-watchdog: found the JH7110 watchdog: starfive,dskit-wdt at 0x13070000, its clocks and resets in the SYS CRG at 0x13020000 (named by this machine's tree)
+soak-test-watchdog: clock 123 0x80000000 -> 0x80000000
+soak-test-watchdog: clock 122 0x80000000 -> 0x80000000
+soak-test-watchdog: 2 of 2 reset(s) released, 0 step(s) rejected, 0 specifier(s) skipped
+soak-test-watchdog: the counter runs at 23999840 Hz, measured against this kernel's timer. The JH7110 keeps no record this kernel knows of how its previous boot ended, so a watchdog reset shows only as this kernel starting again.
+soak-test-watchdog: ARMED. THIS BUILD RESETS THE MACHINE IF THE SOAK STOPS BEATING: 720000000 ticks of the 24000000 Hz core clock counted twice, so a reset 60.0s after the last pet, which comes every 5s from the beat.
+soak-test-watchdog: a soak that FAILS prints its verdict and dump and then stops petting, so the reset follows the evidence and never replaces it. To stop the watchdog: press any key on this console. It is halted at the next beat and the soak keeps running. BENCH BUILD: typing w wedges this boot once instead.
+soak-test: t=5s beat=1 rounds=3438503 rate=687700/s wakes=2164 wakerate=432/s workers=24 refused=0 mismatch=0 stalled=0 drifted=7 crossings=778 remote=1412 steals=0 deferred=0
+soak-test-census: where the workers are NOW, the arrangement above having changed: R=responder, C=caller, G=grinder, W=tick waiter, and the number after each letter is its group
+soak-test-census: core=1 threads=3 W0 W2 G3
+soak-test-census: core=2 threads=6 R1 C1 C1 C1 W1 W3
+soak-test-census: core=3 threads=7 R0 C0 C0 C0 G0 G1 G2
+soak-test-census: core=4 threads=8 R2 C2 C2 C2 R3 C3 C3 C3
+soak-test-watchdog: BENCH: beat=1 left 594009735 before the pet, 719999992 after
+soak-test-watchdog: petted at t=5s beat=1: the count had 594009735 of 720000000 ticks left
+soak-test: t=10s beat=2 rounds=6663471 rate=644993/s wakes=4202 wakerate=407/s workers=24 refused=0 mismatch=0 stalled=0 drifted=0 crossings=1503 remote=2738 steals=0 deferred=0
+soak-test-watchdog: BENCH: beat=2 left 598850256 before the pet, 719999991 after
+soak-test: t=15s beat=3 rounds=9851349 rate=637575/s wakes=6212 wakerate=402/s workers=24 refused=0 mismatch=0 stalled=0 drifted=0 crossings=2195 remote=4065 steals=0 deferred=0
+soak-test-watchdog: BENCH: beat=3 left 599280069 before the pet, 719999991 after
+soak-test: t=20s beat=4 rounds=13039115 rate=637553/s wakes=8223 wakerate=402/s workers=24 refused=0 mismatch=0 stalled=0 drifted=0 crossings=2912 remote=5372 steals=0 deferred=0
+soak-test-watchdog: BENCH: beat=4 left 599279959 before the pet, 719999991 after
+soak-test: t=25s beat=5 rounds=16227149 rate=637606/s wakes=10233 wakerate=402/s workers=24 refused=0 mismatch=0 stalled=0 drifted=0 crossings=3596 remote=6676 steals=0 deferred=0
+soak-test-watchdog: BENCH: beat=5 left 599280003 before the pet, 719999991 after
+soak-test: t=30s beat=6 rounds=19414548 rate=637479/s wakes=12246 wakerate=402/s workers=24 refused=0 mismatch=0 stalled=0 drifted=0 crossings=4274 remote=7986 steals=0 deferred=0
+soak-test-watchdog: BENCH: beat=6 left 599338295 before the pet, 719999991 after
+soak-test: t=35s beat=7 rounds=22602560 rate=637602/s wakes=14257 wakerate=402/s workers=24 refused=0 mismatch=0 stalled=0 drifted=0 crossings=4934 remote=9294 steals=0 deferred=0
+soak-test-watchdog: BENCH: beat=7 left 599221789 before the pet, 719999992 after
+soak-test-watchdog: petted at t=35s beat=7: the count had 599221789 of 720000000 ticks left
+soak-test: t=40s beat=8 rounds=25802767 rate=640041/s wakes=16274 wakerate=403/s workers=24 refused=0 mismatch=0 stalled=0 drifted=0 crossings=5626 remote=10577 steals=0 deferred=0
+soak-test-watchdog: BENCH: beat=8 left 598799974 before the pet, 719999991 after
+soak-test: t=45s beat=9 rounds=28990654 rate=637577/s wakes=18285 wakerate=402/s workers=24 refused=0 mismatch=0 stalled=0 drifted=0 crossings=6311 remote=11916 steals=0 deferred=0
+soak-test-watchdog: BENCH: beat=9 left 599279972 before the pet, 719999991 after
+soak-test: t=50s beat=10 rounds=32178504 rate=637570/s wakes=20296 wakerate=402/s workers=24 refused=0 mismatch=0 stalled=0 drifted=0 crossings=7012 remote=13231 steals=0 deferred=0
+soak-test-watchdog: BENCH: beat=10 left 599279993 before the pet, 719999992 after
+soak-test: t=55s beat=11 rounds=35365959 rate=637491/s wakes=22308 wakerate=402/s workers=24 refused=0 mismatch=0 stalled=0 drifted=0 crossings=7742 remote=14546 steals=0 deferred=0
+soak-test-watchdog: BENCH: beat=11 left 599338870 before the pet, 719999992 after
+soak-test: t=60s beat=12 rounds=38554977 rate=637803/s wakes=24321 wakerate=402/s workers=24 refused=0 mismatch=0 stalled=0 drifted=0 crossings=8448 remote=15842 steals=0 deferred=0
+soak-test-watchdog: BENCH: beat=12 left 599221265 before the pet, 719999991 after
+soak-test: t=65s beat=13 rounds=41740620 rate=637128/s wakes=26332 wakerate=402/s workers=24 refused=0 mismatch=0 stalled=0 drifted=0 crossings=9167 remote=17127 steals=0 deferred=0
+soak-test-watchdog: BENCH: beat=13 left 599279996 before the pet, 719999992 after
+soak-test-watchdog: petted at t=65s beat=13: the count had 599279996 of 720000000 ticks left
+soak-test: t=70s beat=14 rounds=44940534 rate=639982/s wakes=28349 wakerate=403/s workers=24 refused=0 mismatch=0 stalled=0 drifted=0 crossings=9852 remote=18401 steals=0 deferred=0
+soak-test-watchdog: BENCH: beat=14 left 598858479 before the pet, 719999991 after
+soak-test: t=75s beat=15 rounds=48128809 rate=637655/s wakes=30361 wakerate=402/s workers=24 refused=0 mismatch=0 stalled=0 drifted=0 crossings=10543 remote=19700 steals=0 deferred=0
+soak-test-watchdog: BENCH: beat=15 left 599280018 before the pet, 719999991 after
+soak-test: t=80s beat=16 rounds=51316292 rate=637496/s wakes=32373 wakerate=402/s workers=24 refused=0 mismatch=0 stalled=0 drifted=0 crossings=11202 remote=21018 steals=0 deferred=0
+soak-test-watchdog: BENCH: beat=16 left 599279751 before the pet, 719999991 after
+soak-test: t=85s beat=17 rounds=54503940 rate=637529/s wakes=34383 wakerate=402/s workers=24 refused=0 mismatch=0 stalled=0 drifted=0 crossings=11866 remote=22314 steals=0 deferred=0
+soak-test-watchdog: BENCH: beat=17 left 599221761 before the pet, 719999992 after
+soak-test: t=90s beat=18 rounds=57691465 rate=637505/s wakes=36393 wakerate=402/s workers=24 refused=0 mismatch=0 stalled=0 drifted=0 crossings=12527 remote=23636 steals=0 deferred=0
+soak-test-watchdog: BENCH: beat=18 left 599279993 before the pet, 719999991 after
+soak-test: t=95s beat=19 rounds=60879179 rate=637542/s wakes=38405 wakerate=402/s workers=24 refused=0 mismatch=0 stalled=0 drifted=0 crossings=13210 remote=24925 steals=0 deferred=0
+soak-test-watchdog: BENCH: beat=19 left 599280038 before the pet, 719999991 after
+soak-test-watchdog: petted at t=95s beat=19: the count had 599280038 of 720000000 ticks left
+soak-test: t=100s beat=20 rounds=64081138 rate=640391/s wakes=40426 wakerate=404/s workers=24 refused=0 mismatch=0 stalled=0 drifted=0 crossings=13908 remote=26220 steals=0 deferred=0
+soak-test-watchdog: BENCH: beat=20 left 598800023 before the pet, 719999991 after
+soak-test: t=105s beat=21 rounds=67266353 rate=637043/s wakes=42436 wakerate=402/s workers=24 refused=0 mismatch=0 stalled=0 drifted=0 crossings=14613 remote=27532 steals=0 deferred=0
+soak-test-watchdog: BENCH: beat=21 left 599338514 before the pet, 719999991 after
+soak-test: t=110s beat=22 rounds=70453385 rate=637406/s wakes=44448 wakerate=402/s workers=24 refused=0 mismatch=0 stalled=0 drifted=0 crossings=15304 remote=28853 steals=0 deferred=0
+soak-test-watchdog: BENCH: beat=22 left 599221509 before the pet, 719999992 after
+soak-test: t=116s beat=23 rounds=73640423 rate=637407/s wakes=46458 wakerate=402/s workers=24 refused=0 mismatch=0 stalled=0 drifted=0 crossings=16030 remote=30145 steals=0 deferred=0
+soak-test-watchdog: BENCH: beat=23 left 599338467 before the pet, 719999991 after
+soak-test: t=121s beat=24 rounds=76828254 rate=637566/s wakes=48469 wakerate=402/s workers=24 refused=0 mismatch=0 stalled=0 drifted=0 crossings=16713 remote=31478 steals=0 deferred=0
+soak-test-watchdog: BENCH: beat=24 left 599221551 before the pet, 719999991 after
+soak-test: t=126s beat=25 rounds=80017342 rate=637817/s wakes=50483 wakerate=402/s workers=24 refused=0 mismatch=0 stalled=0 drifted=0 crossings=17404 remote=32771 steals=0 deferred=0
+soak-test-watchdog: BENCH: beat=25 left 599378866 before the pet, 719999991 after
+soak-test-watchdog: petted at t=126s beat=25: the count had 599378866 of 720000000 ticks left
+soak-test: t=131s beat=26 rounds=83215860 rate=639703/s wakes=52500 wakerate=403/s workers=24 refused=0 mismatch=0 stalled=0 drifted=0 crossings=18050 remote=34084 steals=0 deferred=0
+soak-test-watchdog: BENCH: beat=26 left 598701155 before the pet, 719999991 after
+soak-test: t=136s beat=27 rounds=86404972 rate=637822/s wakes=54513 wakerate=402/s workers=24 refused=0 mismatch=0 stalled=0 drifted=0 crossings=18723 remote=35389 steals=0 deferred=0
+soak-test-watchdog: BENCH: beat=27 left 599338791 before the pet, 719999991 after
+soak-test: t=141s beat=28 rounds=89596895 rate=638384/s wakes=56526 wakerate=402/s workers=24 refused=0 mismatch=0 stalled=0 drifted=0 crossings=19445 remote=36683 steals=0 deferred=0
+soak-test-watchdog: BENCH: beat=28 left 598981202 before the pet, 719999991 after
+soak-test: t=146s beat=29 rounds=92784341 rate=637489/s wakes=58537 wakerate=402/s workers=24 refused=0 mismatch=0 stalled=0 drifted=0 crossings=20138 remote=38006 steals=0 deferred=0
+soak-test-watchdog: BENCH: beat=29 left 599280059 before the pet, 719999991 after
+soak-test: t=151s beat=30 rounds=95972003 rate=637532/s wakes=60548 wakerate=402/s workers=24 refused=0 mismatch=0 stalled=0 drifted=0 crossings=20821 remote=39308 steals=0 deferred=0
+soak-test-watchdog: BENCH: beat=30 left 599279944 before the pet, 719999991 after
+soak-test: t=156s beat=31 rounds=99158873 rate=637374/s wakes=62560 wakerate=402/s workers=24 refused=0 mismatch=0 stalled=0 drifted=0 crossings=21528 remote=40631 steals=0 deferred=0
+soak-test-watchdog: BENCH: beat=31 left 599279970 before the pet, 719999992 after
+soak-test-watchdog: petted at t=156s beat=31: the count had 599279970 of 720000000 ticks left
+soak-test: t=161s beat=32 rounds=102351516 rate=638528/s wakes=64576 wakerate=403/s workers=24 refused=0 mismatch=0 stalled=0 drifted=0 crossings=22218 remote=41949 steals=0 deferred=0
+soak-test-watchdog: BENCH: beat=32 left 599040133 before the pet, 719999991 after
+soak-test: t=166s beat=33 rounds=105538745 rate=637445/s wakes=66585 wakerate=401/s workers=24 refused=0 mismatch=0 stalled=0 drifted=0 crossings=22920 remote=43256 steals=0 deferred=0
+soak-test-watchdog: BENCH: beat=33 left 599279970 before the pet, 719999992 after
+soak-test: t=171s beat=34 rounds=108726261 rate=637503/s wakes=68596 wakerate=402/s workers=24 refused=0 mismatch=0 stalled=0 drifted=0 crossings=23644 remote=44584 steals=0 deferred=0
+soak-test-watchdog: BENCH: beat=34 left 599279969 before the pet, 719999991 after
+soak-test: t=176s beat=35 rounds=111914772 rate=637702/s wakes=70607 wakerate=402/s workers=24 refused=0 mismatch=0 stalled=0 drifted=0 crossings=24345 remote=45889 steals=0 deferred=0
+soak-test-watchdog: BENCH: beat=35 left 599338547 before the pet, 719999991 after
+soak-test: t=181s beat=36 rounds=115108556 rate=638756/s wakes=72623 wakerate=403/s workers=24 refused=0 mismatch=0 stalled=0 drifted=0 crossings=25062 remote=47210 steals=0 deferred=0
+soak-test-watchdog: BENCH: beat=36 left 599040325 before the pet, 719999992 after
+soak-test: t=186s beat=37 rounds=118302933 rate=638875/s wakes=74638 wakerate=403/s workers=24 refused=0 mismatch=0 stalled=0 drifted=0 crossings=25784 remote=48512 steals=0 deferred=0
+soak-test-watchdog: BENCH: beat=37 left 598981241 before the pet, 719999991 after
+soak-test-watchdog: petted at t=186s beat=37: the count had 598981241 of 720000000 ticks left
+soak-test: t=191s beat=38 rounds=121496467 rate=638706/s wakes=76654 wakerate=403/s workers=24 refused=0 mismatch=0 stalled=0 drifted=0 crossings=26515 remote=49816 steals=0 deferred=0
+soak-test-watchdog: BENCH: beat=38 left 599039989 before the pet, 719999991 after
+soak-test: t=196s beat=39 rounds=124682841 rate=637274/s wakes=78663 wakerate=401/s workers=24 refused=0 mismatch=0 stalled=0 drifted=0 crossings=27144 remote=51129 steals=0 deferred=0
+soak-test-watchdog: BENCH: beat=39 left 599279970 before the pet, 719999991 after
+soak-test: t=201s beat=40 rounds=127870739 rate=637579/s wakes=80674 wakerate=402/s workers=24 refused=0 mismatch=0 stalled=0 drifted=0 crossings=27883 remote=52442 steals=0 deferred=0
+soak-test-watchdog: BENCH: beat=40 left 599280062 before the pet, 719999991 after
+soak-test: t=206s beat=41 rounds=131058371 rate=637526/s wakes=82685 wakerate=402/s workers=24 refused=0 mismatch=0 stalled=0 drifted=0 crossings=28582 remote=53748 steals=0 deferred=0
+soak-test-watchdog: BENCH: beat=41 left 599279923 before the pet, 719999991 after
+soak-test: t=211s beat=42 rounds=134245639 rate=637453/s wakes=84696 wakerate=402/s workers=24 refused=0 mismatch=0 stalled=0 drifted=0 crossings=29363 remote=55081 steals=0 deferred=0
+soak-test-watchdog: BENCH: beat=42 left 599280065 before the pet, 719999992 after
+soak-test: t=216s beat=43 rounds=137433734 rate=637619/s wakes=86708 wakerate=402/s workers=24 refused=0 mismatch=0 stalled=0 drifted=0 crossings=30089 remote=56410 steals=0 deferred=0
+soak-test-watchdog: BENCH: beat=43 left 599280034 before the pet, 719999991 after
+soak-test-watchdog: petted at t=216s beat=43: the count had 599280034 of 720000000 ticks left
+soak-test: t=221s beat=44 rounds=140633312 rate=639915/s wakes=88727 wakerate=403/s workers=24 refused=0 mismatch=0 stalled=0 drifted=0 crossings=30756 remote=57719 steals=0 deferred=0
+soak-test-watchdog: BENCH: beat=44 left 598800014 before the pet, 719999991 after
+soak-test: t=226s beat=45 rounds=143820945 rate=637526/s wakes=90737 wakerate=402/s workers=24 refused=0 mismatch=0 stalled=0 drifted=0 crossings=31420 remote=59033 steals=0 deferred=0
+soak-test-watchdog: BENCH: beat=45 left 599279985 before the pet, 719999991 after
+soak-test: t=231s beat=46 rounds=147008218 rate=637454/s wakes=92750 wakerate=402/s workers=24 refused=0 mismatch=0 stalled=0 drifted=0 crossings=32102 remote=60360 steals=0 deferred=0
+soak-test-watchdog: BENCH: beat=46 left 599338809 before the pet, 719999991 after
+soak-test: t=236s beat=47 rounds=150202405 rate=638837/s wakes=94764 wakerate=402/s workers=24 refused=0 mismatch=0 stalled=0 drifted=0 crossings=32823 remote=61663 steals=0 deferred=0
+soak-test-watchdog: BENCH: beat=47 left 598981237 before the pet, 719999991 after
+soak-test: t=241s beat=48 rounds=153389863 rate=637491/s wakes=96774 wakerate=402/s workers=24 refused=0 mismatch=0 stalled=0 drifted=0 crossings=33545 remote=62982 steals=0 deferred=0
+soak-test-watchdog: BENCH: beat=48 left 599338513 before the pet, 719999991 after
+soak-test: t=246s beat=49 rounds=156577567 rate=637540/s wakes=98787 wakerate=402/s workers=24 refused=0 mismatch=0 stalled=0 drifted=0 crossings=34289 remote=64284 steals=0 deferred=0
+soak-test-watchdog: BENCH: beat=49 left 599280082 before the pet, 719999991 after
+soak-test-watchdog: petted at t=246s beat=49: the count had 599280082 of 720000000 ticks left
+soak-test: t=251s beat=50 rounds=159778469 rate=640180/s wakes=100805 wakerate=403/s workers=24 refused=0 mismatch=0 stalled=0 drifted=0 crossings=35000 remote=65604 steals=0 deferred=0
+soak-test-watchdog: BENCH: beat=50 left 598741423 before the pet, 719999991 after
+soak-test: t=256s beat=51 rounds=162966235 rate=637553/s wakes=102815 wakerate=402/s workers=24 refused=0 mismatch=0 stalled=0 drifted=0 crossings=35700 remote=66929 steals=0 deferred=0
+soak-test-watchdog: BENCH: beat=51 left 599338613 before the pet, 719999991 after
+soak-test: t=262s beat=52 rounds=166159814 rate=638715/s wakes=104830 wakerate=403/s workers=24 refused=0 mismatch=0 stalled=0 drifted=0 crossings=36421 remote=68257 steals=0 deferred=0
+soak-test-watchdog: BENCH: beat=52 left 598981380 before the pet, 719999991 after
+soak-test: t=267s beat=53 rounds=169347482 rate=637533/s wakes=106842 wakerate=402/s workers=24 refused=0 mismatch=0 stalled=0 drifted=0 crossings=37075 remote=69543 steals=0 deferred=0
+soak-test-watchdog: BENCH: beat=53 left 599338336 before the pet, 719999991 after
+soak-test: t=272s beat=54 rounds=172535457 rate=637595/s wakes=108854 wakerate=402/s workers=24 refused=0 mismatch=0 stalled=0 drifted=0 crossings=37792 remote=70855 steals=0 deferred=0
+soak-test-watchdog: BENCH: beat=54 left 599221757 before the pet, 719999992 after
+soak-test: t=277s beat=55 rounds=175722805 rate=637469/s wakes=110863 wakerate=401/s workers=24 refused=0 mismatch=0 stalled=0 drifted=0 crossings=38524 remote=72169 steals=0 deferred=0
+soak-test-watchdog: BENCH: beat=55 left 599279976 before the pet, 719999991 after
+soak-test-watchdog: petted at t=277s beat=55: the count had 599279976 of 720000000 ticks left
+soak-test: t=282s beat=56 rounds=178923054 rate=640049/s wakes=112882 wakerate=403/s workers=24 refused=0 mismatch=0 stalled=0 drifted=0 crossings=39195 remote=73461 steals=0 deferred=0
+soak-test-watchdog: BENCH: beat=56 left 598800038 before the pet, 719999991 after
+soak-test: t=287s beat=57 rounds=182109868 rate=637362/s wakes=114893 wakerate=402/s workers=24 refused=0 mismatch=0 stalled=0 drifted=0 crossings=39918 remote=74751 steals=0 deferred=0
+soak-test-watchdog: BENCH: beat=57 left 599279994 before the pet, 719999991 after
+soak-test: t=292s beat=58 rounds=185297249 rate=637476/s wakes=116905 wakerate=402/s workers=24 refused=0 mismatch=0 stalled=0 drifted=0 crossings=40580 remote=76064 steals=0 deferred=0
+soak-test-watchdog: BENCH: beat=58 left 599338487 before the pet, 719999992 after
+soak-test: t=297s beat=59 rounds=188485020 rate=637554/s wakes=118915 wakerate=402/s workers=24 refused=0 mismatch=0 stalled=0 drifted=0 crossings=41275 remote=77381 steals=0 deferred=0
+soak-test-watchdog: BENCH: beat=59 left 599221537 before the pet, 719999992 after
+soak-test: t=302s beat=60 rounds=191673104 rate=637616/s wakes=120928 wakerate=402/s workers=24 refused=0 mismatch=0 stalled=0 drifted=0 crossings=41977 remote=78692 steals=0 deferred=0
+soak-test-watchdog: BENCH: beat=60 left 599280055 before the pet, 719999992 after
+soak-test: t=307s beat=61 rounds=194860742 rate=637527/s wakes=122937 wakerate=401/s workers=24 refused=0 mismatch=0 stalled=0 drifted=0 crossings=42653 remote=80003 steals=0 deferred=0
+soak-test-watchdog: BENCH: beat=61 left 599338468 before the pet, 719999991 after
+soak-test-watchdog: petted at t=307s beat=61: the count had 599338468 of 720000000 ticks left
+soak-test: t=312s beat=62 rounds=198060191 rate=639889/s wakes=124956 wakerate=403/s workers=24 refused=0 mismatch=0 stalled=0 drifted=0 crossings=43332 remote=81326 steals=0 deferred=0
+soak-test-watchdog: BENCH: beat=62 left 598741495 before the pet, 719999991 after
+soak-test: t=317s beat=63 rounds=201247021 rate=637366/s wakes=126967 wakerate=402/s workers=24 refused=0 mismatch=0 stalled=0 drifted=0 crossings=44018 remote=82640 steals=0 deferred=0
+soak-test-watchdog: BENCH: beat=63 left 599280029 before the pet, 719999992 after
+soak-test: t=322s beat=64 rounds=204433607 rate=637317/s wakes=128978 wakerate=402/s workers=24 refused=0 mismatch=0 stalled=0 drifted=0 crossings=44688 remote=83956 steals=0 deferred=0
+soak-test-watchdog: BENCH: beat=64 left 599280011 before the pet, 719999991 after
+soak-test: t=327s beat=65 rounds=207621221 rate=637522/s wakes=130990 wakerate=402/s workers=24 refused=0 mismatch=0 stalled=0 drifted=0 crossings=45400 remote=85234 steals=0 deferred=0
+soak-test-watchdog: BENCH: beat=65 left 599338500 before the pet, 719999991 after
+soak-test: t=332s beat=66 rounds=210809342 rate=637624/s wakes=133000 wakerate=402/s workers=24 refused=0 mismatch=0 stalled=0 drifted=0 crossings=46110 remote=86538 steals=0 deferred=0
+soak-test-watchdog: BENCH: beat=66 left 599221501 before the pet, 719999991 after
+soak-test: t=337s beat=67 rounds=213996986 rate=637528/s wakes=135012 wakerate=402/s workers=24 refused=0 mismatch=0 stalled=0 drifted=0 crossings=46792 remote=87841 steals=0 deferred=0
+soak-test-watchdog: BENCH: beat=67 left 599338550 before the pet, 719999992 after
+soak-test-watchdog: petted at t=337s beat=67: the count had 599338550 of 720000000 ticks left
+soak-test: t=342s beat=68 rounds=217197220 rate=640046/s wakes=137031 wakerate=403/s workers=24 refused=0 mismatch=0 stalled=0 drifted=0 crossings=47520 remote=89142 steals=0 deferred=0
+soak-test-watchdog: BENCH: beat=68 left 598741535 before the pet, 719999991 after
+soak-test: t=347s beat=69 rounds=220384799 rate=637515/s wakes=139041 wakerate=402/s workers=24 refused=0 mismatch=0 stalled=0 drifted=0 crossings=48207 remote=90422 steals=0 deferred=0
+soak-test-watchdog: BENCH: beat=69 left 599279940 before the pet, 719999991 after
+soak-test: t=352s beat=70 rounds=223573328 rate=637705/s wakes=141053 wakerate=402/s workers=24 refused=0 mismatch=0 stalled=0 drifted=0 crossings=48915 remote=91746 steals=0 deferred=0
+soak-test-watchdog: BENCH: beat=70 left 599280046 before the pet, 719999991 after
+soak-test: t=357s beat=71 rounds=226760804 rate=637495/s wakes=143065 wakerate=402/s workers=24 refused=0 mismatch=0 stalled=0 drifted=0 crossings=49591 remote=93045 steals=0 deferred=0
+soak-test-watchdog: BENCH: beat=71 left 599338788 before the pet, 719999991 after
+soak-test: t=362s beat=72 rounds=229954265 rate=638692/s wakes=145080 wakerate=403/s workers=24 refused=0 mismatch=0 stalled=0 drifted=0 crossings=50320 remote=94371 steals=0 deferred=0
+soak-test-watchdog: BENCH: beat=72 left 599039474 before the pet, 719999991 after
+soak-test: t=367s beat=73 rounds=233141522 rate=637451/s wakes=147090 wakerate=402/s workers=24 refused=0 mismatch=0 stalled=0 drifted=0 crossings=51003 remote=95683 steals=0 deferred=0
+soak-test-watchdog: BENCH: beat=73 left 599221692 before the pet, 719999991 after
+soak-test-watchdog: petted at t=367s beat=73: the count had 599221692 of 720000000 ticks left
+soak-test: t=372s beat=74 rounds=236341047 rate=639905/s wakes=149108 wakerate=403/s workers=24 refused=0 mismatch=0 stalled=0 drifted=0 crossings=51676 remote=96996 steals=0 deferred=0
+soak-test-watchdog: BENCH: beat=74 left 598800060 before the pet, 719999992 after
+soak-test: t=377s beat=75 rounds=239528333 rate=637457/s wakes=151121 wakerate=402/s workers=24 refused=0 mismatch=0 stalled=0 drifted=0 crossings=52382 remote=98306 steals=0 deferred=0
+soak-test-watchdog: BENCH: beat=75 left 599280052 before the pet, 719999991 after
+soak-test: t=382s beat=76 rounds=242716189 rate=637571/s wakes=153131 wakerate=402/s workers=24 refused=0 mismatch=0 stalled=0 drifted=0 crossings=53055 remote=99628 steals=0 deferred=0
+soak-test-watchdog: BENCH: beat=76 left 599280021 before the pet, 719999992 after
+soak-test: t=387s beat=77 rounds=245903357 rate=637433/s wakes=155141 wakerate=402/s workers=24 refused=0 mismatch=0 stalled=0 drifted=0 crossings=53772 remote=100949 steals=0 deferred=0
+soak-test-watchdog: BENCH: beat=77 left 599279890 before the pet, 719999991 after
+soak-test: t=392s beat=78 rounds=249091134 rate=637555/s wakes=157152 wakerate=402/s workers=24 refused=0 mismatch=0 stalled=0 drifted=0 crossings=54513 remote=102272 steals=0 deferred=0
+soak-test-watchdog: BENCH: beat=78 left 599280077 before the pet, 719999991 after
+soak-test: t=397s beat=79 rounds=252278367 rate=637446/s wakes=159164 wakerate=402/s workers=24 refused=0 mismatch=0 stalled=0 drifted=0 crossings=55213 remote=103563 steals=0 deferred=0
+soak-test-watchdog: BENCH: beat=79 left 599280054 before the pet, 719999991 after
+soak-test-watchdog: petted at t=397s beat=79: the count had 599280054 of 720000000 ticks left
+soak-test: t=402s beat=80 rounds=255470804 rate=638487/s wakes=161180 wakerate=403/s workers=24 refused=0 mismatch=0 stalled=0 drifted=0 crossings=55876 remote=104862 steals=0 deferred=0
+soak-test-watchdog: BENCH: beat=80 left 599098790 before the pet, 719999992 after
+soak-test: t=407s beat=81 rounds=258658584 rate=637556/s wakes=163191 wakerate=402/s workers=24 refused=0 mismatch=0 stalled=0 drifted=0 crossings=56569 remote=106166 steals=0 deferred=0
+soak-test-watchdog: BENCH: beat=81 left 599221153 before the pet, 719999991 after
+soak-test: t=413s beat=82 rounds=261845421 rate=637367/s wakes=165200 wakerate=401/s workers=24 refused=0 mismatch=0 stalled=0 drifted=0 crossings=57262 remote=107469 steals=0 deferred=0
+soak-test-watchdog: BENCH: beat=82 left 599280066 before the pet, 719999991 after
+soak-test: t=418s beat=83 rounds=265033066 rate=637529/s wakes=167211 wakerate=402/s workers=24 refused=0 mismatch=0 stalled=0 drifted=0 crossings=57951 remote=108760 steals=0 deferred=0
+soak-test-watchdog: BENCH: beat=83 left 599280014 before the pet, 719999992 after
+soak-test: t=423s beat=84 rounds=268220203 rate=637427/s wakes=169222 wakerate=402/s workers=24 refused=0 mismatch=0 stalled=0 drifted=0 crossings=58657 remote=110069 steals=0 deferred=0
+soak-test-watchdog: BENCH: beat=84 left 599280011 before the pet, 719999991 after
+soak-test: t=428s beat=85 rounds=271407804 rate=637520/s wakes=171233 wakerate=402/s workers=24 refused=0 mismatch=0 stalled=0 drifted=0 crossings=59367 remote=111377 steals=0 deferred=0
+soak-test-watchdog: BENCH: beat=85 left 599279978 before the pet, 719999991 after
+soak-test-watchdog: petted at t=428s beat=85: the count had 599279978 of 720000000 ticks left
+soak-test: t=433s beat=86 rounds=274607678 rate=639974/s wakes=173252 wakerate=403/s workers=24 refused=0 mismatch=0 stalled=0 drifted=0 crossings=60049 remote=112682 steals=0 deferred=0
+soak-test-watchdog: BENCH: beat=86 left 598800076 before the pet, 719999992 after
+soak-test: t=438s beat=87 rounds=277795198 rate=637504/s wakes=175264 wakerate=402/s workers=24 refused=0 mismatch=0 stalled=0 drifted=0 crossings=60735 remote=114003 steals=0 deferred=0
+soak-test-watchdog: BENCH: beat=87 left 599280018 before the pet, 719999991 after
+soak-test: t=443s beat=88 rounds=280982690 rate=637498/s wakes=177274 wakerate=402/s workers=24 refused=0 mismatch=0 stalled=0 drifted=0 crossings=61419 remote=115322 steals=0 deferred=0
+soak-test-watchdog: BENCH: beat=88 left 599279929 before the pet, 719999992 after
+soak-test: t=448s beat=89 rounds=284170299 rate=637521/s wakes=179285 wakerate=402/s workers=24 refused=0 mismatch=0 stalled=0 drifted=0 crossings=62149 remote=116637 steals=0 deferred=0
+soak-test-watchdog: BENCH: beat=89 left 599280047 before the pet, 719999992 after
+soak-test: t=453s beat=90 rounds=287357760 rate=637492/s wakes=181297 wakerate=402/s workers=24 refused=0 mismatch=0 stalled=0 drifted=0 crossings=62828 remote=117925 steals=0 deferred=0
+soak-test-watchdog: BENCH: beat=90 left 599279907 before the pet, 719999991 after
+soak-test: t=458s beat=91 rounds=290545369 rate=637521/s wakes=183309 wakerate=402/s workers=24 refused=0 mismatch=0 stalled=0 drifted=0 crossings=63559 remote=119233 steals=0 deferred=0
+soak-test-watchdog: BENCH: beat=91 left 599338723 before the pet, 719999992 after
+soak-test-watchdog: petted at t=458s beat=91: the count had 599338723 of 720000000 ticks left
+soak-test: t=463s beat=92 rounds=293740939 rate=639114/s wakes=185325 wakerate=403/s workers=24 refused=0 mismatch=0 stalled=0 drifted=0 crossings=64287 remote=120527 steals=0 deferred=0
+soak-test-watchdog: BENCH: beat=92 left 598981477 before the pet, 719999991 after
+soak-test: t=468s beat=93 rounds=296926973 rate=637206/s wakes=187335 wakerate=402/s workers=24 refused=0 mismatch=0 stalled=0 drifted=0 crossings=64949 remote=121813 steals=0 deferred=0
+soak-test-watchdog: BENCH: beat=93 left 599279957 before the pet, 719999992 after
+soak-test: t=473s beat=94 rounds=300115323 rate=637670/s wakes=189346 wakerate=402/s workers=24 refused=0 mismatch=0 stalled=0 drifted=0 crossings=65672 remote=123100 steals=0 deferred=0
+soak-test-watchdog: BENCH: beat=94 left 599280023 before the pet, 719999992 after
+soak-test: t=478s beat=95 rounds=303304864 rate=637908/s wakes=191359 wakerate=402/s workers=24 refused=0 mismatch=0 stalled=0 drifted=0 crossings=66396 remote=124422 steals=0 deferred=0
+soak-test-watchdog: BENCH: beat=95 left 599338616 before the pet, 719999991 after
+soak-test: t=483s beat=96 rounds=306491155 rate=637258/s wakes=193370 wakerate=402/s workers=24 refused=0 mismatch=0 stalled=0 drifted=0 crossings=67080 remote=125735 steals=0 deferred=0
+soak-test-watchdog: BENCH: beat=96 left 599221424 before the pet, 719999992 after
+soak-test: t=488s beat=97 rounds=309679074 rate=637583/s wakes=195379 wakerate=401/s workers=24 refused=0 mismatch=0 stalled=0 drifted=0 crossings=67770 remote=127044 steals=0 deferred=0
+soak-test-watchdog: BENCH: beat=97 left 599279996 before the pet, 719999991 after
+soak-test-watchdog: petted at t=488s beat=97: the count had 599279996 of 720000000 ticks left
+soak-test: t=493s beat=98 rounds=312873129 rate=638811/s wakes=197395 wakerate=403/s workers=24 refused=0 mismatch=0 stalled=0 drifted=0 crossings=68428 remote=128349 steals=0 deferred=0
+soak-test-watchdog: BENCH: beat=98 left 599040030 before the pet, 719999992 after
+soak-test: t=498s beat=99 rounds=316061830 rate=637740/s wakes=199405 wakerate=402/s workers=24 refused=0 mismatch=0 stalled=0 drifted=0 crossings=69088 remote=129662 steals=0 deferred=0
+soak-test-watchdog: BENCH: beat=99 left 599279959 before the pet, 719999991 after
+soak-test: t=503s beat=100 rounds=319250282 rate=637690/s wakes=201416 wakerate=402/s workers=24 refused=0 mismatch=0 stalled=0 drifted=0 crossings=69830 remote=130976 steals=0 deferred=0
+soak-test-watchdog: BENCH: beat=100 left 599280017 before the pet, 719999991 after
+soak-test: t=508s beat=101 rounds=322437353 rate=637414/s wakes=203429 wakerate=402/s workers=24 refused=0 mismatch=0 stalled=0 drifted=0 crossings=70596 remote=132295 steals=0 deferred=0
+soak-test-watchdog: BENCH: beat=101 left 599279998 before the pet, 719999991 after
+soak-test: t=513s beat=102 rounds=325625395 rate=637608/s wakes=205438 wakerate=401/s workers=24 refused=0 mismatch=0 stalled=0 drifted=0 crossings=71268 remote=133602 steals=0 deferred=0
+soak-test-watchdog: BENCH: beat=102 left 599280072 before the pet, 719999991 after
+soak-test: t=518s beat=103 rounds=328813636 rate=637648/s wakes=207450 wakerate=402/s workers=24 refused=0 mismatch=0 stalled=0 drifted=0 crossings=71945 remote=134923 steals=0 deferred=0
+soak-test-watchdog: BENCH: beat=103 left 599279899 before the pet, 719999991 after
+soak-test-watchdog: petted at t=518s beat=103: the count had 599279899 of 720000000 ticks left
+soak-test: t=523s beat=104 rounds=332013798 rate=640032/s wakes=209470 wakerate=404/s workers=24 refused=0 mismatch=0 stalled=0 drifted=0 crossings=72653 remote=136237 steals=0 deferred=0
+soak-test-watchdog: BENCH: beat=104 left 598800048 before the pet, 719999991 after
+soak-test: t=528s beat=105 rounds=335201574 rate=637555/s wakes=211481 wakerate=402/s workers=24 refused=0 mismatch=0 stalled=0 drifted=0 crossings=73350 remote=137552 steals=0 deferred=0
+soak-test-watchdog: BENCH: beat=105 left 599280110 before the pet, 719999991 after
+soak-test: t=533s beat=106 rounds=338389862 rate=637657/s wakes=213490 wakerate=401/s workers=24 refused=0 mismatch=0 stalled=0 drifted=0 crossings=74059 remote=138839 steals=0 deferred=0
+soak-test-watchdog: BENCH: beat=106 left 599279974 before the pet, 719999991 after
+soak-test: t=538s beat=107 rounds=341578988 rate=637825/s wakes=215504 wakerate=402/s workers=24 refused=0 mismatch=0 stalled=0 drifted=0 crossings=74735 remote=140149 steals=0 deferred=0
+soak-test-watchdog: BENCH: beat=107 left 599338602 before the pet, 719999992 after
+soak-test: t=543s beat=108 rounds=344765373 rate=637277/s wakes=217513 wakerate=401/s workers=24 refused=0 mismatch=0 stalled=0 drifted=0 crossings=75413 remote=141465 steals=0 deferred=0
+soak-test-watchdog: BENCH: beat=108 left 599221394 before the pet, 719999991 after
+soak-test: t=548s beat=109 rounds=347953282 rate=637581/s wakes=219524 wakerate=402/s workers=24 refused=0 mismatch=0 stalled=0 drifted=0 crossings=76097 remote=142776 steals=0 deferred=0
+soak-test-watchdog: BENCH: beat=109 left 599338821 before the pet, 719999991 after
+soak-test-watchdog: petted at t=548s beat=109: the count had 599338821 of 720000000 ticks left
+soak-test: t=553s beat=110 rounds=351148973 rate=639138/s wakes=221542 wakerate=403/s workers=24 refused=0 mismatch=0 stalled=0 drifted=0 crossings=76808 remote=144083 steals=0 deferred=0
+soak-test-watchdog: BENCH: beat=110 left 598981229 before the pet, 719999991 after
+soak-test: t=558s beat=111 rounds=354335550 rate=637315/s wakes=223551 wakerate=401/s workers=24 refused=0 mismatch=0 stalled=0 drifted=0 crossings=77535 remote=145401 steals=0 deferred=0
+soak-test-watchdog: BENCH: beat=111 left 599279981 before the pet, 719999991 after
+soak-test: t=563s beat=112 rounds=357522827 rate=637455/s wakes=225562 wakerate=402/s workers=24 refused=0 mismatch=0 stalled=0 drifted=0 crossings=78214 remote=146706 steals=0 deferred=0
+soak-test-watchdog: BENCH: beat=112 left 599280028 before the pet, 719999991 after
+soak-test: t=569s beat=113 rounds=360709824 rate=637399/s wakes=227573 wakerate=402/s workers=24 refused=0 mismatch=0 stalled=0 drifted=0 crossings=78916 remote=147994 steals=0 deferred=0
+soak-test-watchdog: BENCH: beat=113 left 599279922 before the pet, 719999991 after
+soak-test: t=574s beat=114 rounds=363897554 rate=637546/s wakes=229585 wakerate=402/s workers=24 refused=0 mismatch=0 stalled=0 drifted=0 crossings=79594 remote=149305 steals=0 deferred=0
+soak-test-watchdog: BENCH: beat=114 left 599280149 before the pet, 719999991 after
+soak-test: t=579s beat=115 rounds=367084716 rate=637432/s wakes=231595 wakerate=402/s workers=24 refused=0 mismatch=0 stalled=0 drifted=0 crossings=80287 remote=150639 steals=0 deferred=0
+soak-test-watchdog: BENCH: beat=115 left 599280021 before the pet, 719999992 after
+soak-test-watchdog: petted at t=579s beat=115: the count had 599280021 of 720000000 ticks left
+soak-test: t=584s beat=116 rounds=370284976 rate=640052/s wakes=233615 wakerate=404/s workers=24 refused=0 mismatch=0 stalled=0 drifted=0 crossings=80977 remote=151970 steals=0 deferred=0
+soak-test-watchdog: BENCH: beat=116 left 598858268 before the pet, 719999991 after
+soak-test: t=589s beat=117 rounds=373473066 rate=637618/s wakes=235626 wakerate=402/s workers=24 refused=0 mismatch=0 stalled=0 drifted=0 crossings=81734 remote=153265 steals=0 deferred=0
+soak-test-watchdog: BENCH: beat=117 left 599221732 before the pet, 719999991 after
+soak-test: t=594s beat=118 rounds=376660242 rate=637435/s wakes=237637 wakerate=402/s workers=24 refused=0 mismatch=0 stalled=0 drifted=0 crossings=82432 remote=154586 steals=0 deferred=0
+soak-test-watchdog: BENCH: beat=118 left 599280022 before the pet, 719999991 after
+soak-test: t=599s beat=119 rounds=379847701 rate=637491/s wakes=239649 wakerate=402/s workers=24 refused=0 mismatch=0 stalled=0 drifted=0 crossings=83131 remote=155897 steals=0 deferred=0
+soak-test-watchdog: BENCH: beat=119 left 599279976 before the pet, 719999992 after
+soak-test: t=604s beat=120 rounds=383035147 rate=637489/s wakes=241658 wakerate=401/s workers=24 refused=0 mismatch=0 stalled=0 drifted=0 crossings=83814 remote=157192 steals=0 deferred=0
+soak-test-watchdog: BENCH: beat=120 left 599280031 before the pet, 719999991 after
+soak-test: t=609s beat=121 rounds=386222515 rate=637473/s wakes=243669 wakerate=402/s workers=24 refused=0 mismatch=0 stalled=0 drifted=0 crossings=84492 remote=158480 steals=0 deferred=0
+soak-test-watchdog: BENCH: beat=121 left 599279945 before the pet, 719999992 after
+soak-test-watchdog: petted at t=609s beat=121: the count had 599279945 of 720000000 ticks left
+soak-test: t=614s beat=122 rounds=389421519 rate=639800/s wakes=245689 wakerate=404/s workers=24 refused=0 mismatch=0 stalled=0 drifted=0 crossings=85223 remote=159805 steals=0 deferred=0
+soak-test-watchdog: BENCH: WEDGING NOW at t=614s because a w was typed. Expect U-Boot SPL about 60 s from here.
+
+U-Boot SPL 2021.10 (Feb 12 2023 - 18:15:33 +0800)
+DDR version: dc2e84f0.
+Trying to boot from SPI
+
+OpenSBI v1.2
+   ____                    _____ ____ _____
+  / __ \                  / ____|  _ \_   _|
+ | |  | |_ __   ___ _ __ | (___ | |_) || |
+ | |  | | '_ \ / _ \ '_ \ \___ \|  _ < | |
+ | |__| | |_) |  __/ | | |____) | |_) || |_
+  \____/| .__/ \___|_| |_|_____/|____/_____|
+        | |
+        |_|
+
+Platform Name             : StarFive VisionFive V2
+Platform Features         : medeleg
+Platform HART Count       : 5
+Platform IPI Device       : aclint-mswi
+Platform Timer Device     : aclint-mtimer @ 4000000Hz
+Platform Console Device   : uart8250
+Platform HSM Device       : jh7110-hsm
+Platform PMU Device       : ---
+Platform Reboot Device    : pm-reset
+Platform Shutdown Device  : pm-reset
+Firmware Base             : 0x40000000
+Firmware Size             : 292 KB
+Runtime SBI Version       : 1.0
+
+Domain0 Name              : root
+Domain0 Boot HART         : 1
+Domain0 HARTs             : 0*,1*,2*,3*,4*
+Domain0 Region00          : 0x0000000002000000-0x000000000200ffff (I)
+Domain0 Region01          : 0x0000000040000000-0x000000004007ffff ()
+Domain0 Region02          : 0x0000000000000000-0xffffffffffffffff (R,W,X)
+Domain0 Next Address      : 0x0000000040200000
+Domain0 Next Arg1         : 0x0000000042200000
+Domain0 Next Mode         : S-mode
+Domain0 SysReset          : yes
+
+Boot HART ID              : 1
+Boot HART Domain          : root
+Boot HART Priv Version    : v1.11
+Boot HART Base ISA        : rv64imafdcbx
+Boot HART ISA Extensions  : none
+Boot HART PMP Count       : 8
+Boot HART PMP Granularity : 4096
+Boot HART PMP Address Bits: 34
+Boot HART MHPM Count      : 2
+Boot HART MIDELEG         : 0x0000000000000222
+Boot HART MEDELEG         : 0x000000000000b109
+
+
+U-Boot 2021.10 (Feb 12 2023 - 18:15:33 +0800), Build: jenkins-VF2_515_Branch_SDK_Release-24
+
+CPU:   rv64imacu
+Model: StarFive VisionFive V2
+DRAM:  8 GiB
+MMC:   sdio0@16010000: 0, sdio1@16020000: 1
+Loading Environment from SPIFlash... SF: Detected gd25lq128 with page size 256 Bytes, erase size 4 KiB, total 16 MiB
+*** Warning - bad CRC, using default environment
+
+StarFive EEPROM format v2
+
+--------EEPROM INFO--------
+Vendor : StarFive Technology Co., Ltd.
+Product full SN: <stripped>
+data version: 0x2
+PCB revision: 0xb2
+BOM revision: A
+Ethernet MAC0 address: 6c:cf:39:00:47:2c
+Ethernet MAC1 address: 6c:cf:39:00:47:2d
+--------EEPROM INFO--------
+
+In:    serial@10000000
+Out:   serial@10000000
+Err:   serial@10000000
+Model: StarFive VisionFive V2
+Net:   eth0: ethernet@16030000, eth1: ethernet@16040000
+switch to partitions #0, OK
+mmc1 is current device
+found device 1
+bootmode flash device 1
+** Invalid partition 3 **
+Couldn't find partition mmc 1:3
+Can't set block device
+** Invalid partition 3 **
+Couldn't find partition mmc 1:3
+Can't set block device
+Hit any key to stop autoboot:  2  1  0 
+** Invalid partition 3 **
+Couldn't find partition mmc 1:3
+Can't set block device
+Importing environment from mmc1 ...
+## Warning: Input data exceeds 1048576 bytes - truncated
+## Info: input data size = 1048578 = 0x100002
+** Invalid partition 2 **
+Couldn't find partition mmc 1:2
+Can't set block device
+## Warning: defaulting to text format
+## Error: "boot2" not defined
+switch to partitions #0, OK
+mmc1 is current device
+Scanning mmc 1:1...
+Found U-Boot script /boot.scr.uimg
+1578 bytes read in 8 ms (192.4 KiB/s)
+## Executing script at 43900000
+nife: boot.scr is driving this boot, milestones 218 and 257
+nife: tftp server is 192.168.8.206, setenv nife_boot_server to point somewhere else
+ethernet@16030000 Waiting for PHY auto negotiation to complete...... done
+BOOTP broadcast 1
+BOOTP broadcast 2
+DHCP client bound to address 192.168.8.183 (257 ms)
+Using ethernet@16030000 device
+TFTP from server 192.168.8.206; our IP address is 192.168.8.183
+Filename 'nife-network-boot.scr.uimg'.
+Load address: 0x84000000
+Loading: *#
+	 426.8 KiB/s
+done
+Bytes transferred = 875 (36b hex)
+## Executing script at 84000000
+nife: the served boot script is driving this boot, milestone 257
+Using ethernet@16030000 device
+TFTP from server 192.168.8.206; our IP address is 192.168.8.183
+Filename 'nife-vf2.img'.
+Load address: 0x40200000
+Loading: *#################################################################
+	 #################################################################
+	 #################################################################
+	 #################################################################
+	 ##
+	 7.5 MiB/s
+done
+Bytes transferred = 3837920 (3a8fe0 hex)
+Using ethernet@16030000 device
+TFTP from server 192.168.8.206; our IP address is 192.168.8.183
+Filename 'nife-initial-ramdisk.img'.
+Load address: 0x90000000
+Loading: *#################################################################
+	 #################################################################
+	 #################################################################
+	 #################################################################
+	 #################################################################
+	 #################################################################
+	 #################################################################
+	 #########
+	 7.6 MiB/s
+done
+Bytes transferred = 6803968 (67d200 hex)
+nife: payload came from net
+Moving Image from 0x40200000 to 0x80200000, end=805a8000
+## Flattened Device Tree blob at 86000000
+   Booting using the fdt blob at 0x86000000
+   Using Device Tree in place at 0000000086000000, end 000000008600d41a
+
+Starting kernel ...
+
+clk u5_dw_i2c_clk_core already disabled
+clk u5_dw_i2c_clk_apb already disabled
+
+nife on RISC-V (rv64, S-mode, Sv39)
+  hart 0 booted: high-half kernel, .bss, and the NS16550 console are up.
+  running at  : 0xffffffc08022c6a0  (high half: Sv39 paging is on)
+  device tree : 0x0000000086000000
+  screen      : none (no qemu,fw-cfg-mmio node: this machine has no ramfb to ask for); this console is the UART
+  smp: two cpu@ nodes claim hart id 0; keeping the first
+  smp: 6 core(s) in the device tree, 5 startable
+  smp: cpu 0's riscv,isa names user mode and not supervisor: it cannot run this kernel, whatever status and mmu-type claim; not started
+  plic: S contexts from the device tree differ from the 2h+1 formula (expected on the JH7110: the disabled S7 shifts every context down one)
+  isa         : rv64i m a c f d
+              : 6 hart(s), mmu sv39 declared and sv39 in use, satp.ASID 0 bits measured; read from the deprecated riscv,isa
+  firmware    : OpenSBI 0x10002, SBI 1.0, TIME IPI RFENCE HSM PMU
+  jh7110 pcie: tree: 2 pcie@ node(s)
+  jh7110 pcie: tree node 0: compatible "plda,pci-xpressrich3-axi", reg <0x0 0x2b000000 0x0 0x1000000 0x9 0x40000000 0x0 0x10000000>, reg-names "reg","config", linux,pci-domain absent, status "disabled"
+  jh7110 pcie: tree node 1: compatible "plda,pci-xpressrich3-axi", reg <0x0 0x2c000000 0x0 0x1000000 0x9 0xc0000000 0x0 0x10000000>, reg-names "reg","config", linux,pci-domain absent, status "disabled"
+  jh7110 pcie: port One stays off: the tree names no port-1 `starfive,jh7110-pcie` node with `reg-names` `apb` and `cfg` and a 32-bit memory range
+  smp: sbi hsm hart_start (the only mechanism RISC-V defines)
+  smp: cpu 0 is not startable by this kernel (disabled, no supervisor
+       mode, or an enable-method we do not speak); leaving it alone.
+  smp: 4 core(s) online
+  cycles      : SBI PMU counter 0, CSR 0xc00, 64 bits
+
+nife
+  isa         : rv64i m a c f d
+              : 6 hart(s), mmu sv39 declared and sv39 in use, satp.ASID 0 bits measured; read from the deprecated riscv,isa
+  firmware    : OpenSBI 0x10002, SBI 1.0, TIME IPI RFENCE HSM PMU
+  stack top        : 0xffffffc0804f8000
+  firmware handoff: 0x0000000086000000  (device tree)
+  processors       : 4 online of 6 described, boot cpu hwid 0x1
+  memory           : 4096 MiB total, 4053 MiB free (44024 KiB in use)
+  console          : NS16550 at 0xffffffc010000000, interrupt line 32
+                  : no screen; this console is the UART alone
+  interrupts       : PLIC at 0x000000000c000000, this hart's S-mode context 2
+  timer            : 100 Hz tick, counter at 4 MHz, interrupts ON
+  initial ramdisk  : 6803968 bytes at 0x0000000090000000, a nifefs archive of 131 program(s)
+  pcie             : none (this machine describes no host bridge)
+  iommu            : none (no riscv-iommu-pci function on this machine's bus)
+  mmu              : Sv39 on, fine-grained W^X tables installed, one satp, kernel high half at 0xffffffc000000000
+                  : kernel root 0x00000000400a0000, live satp root 0x00000000400a0000
+  scheduler        : 5 thread(s), round robin, preemptive
+nife machine: riscv64, 4 processor(s), 4096 MiB, 100 Hz
+  self-test       : exceptions ok      a breakpoint was caught and stepped over (1)
+  self-test       : mapping    ok      0xffffffc180000000 -> 0x420cd000, read back 0xc0ffee, unmapped
+  self-test       : frames     ok      one frame out and back at 0x420cd000; used 11008 -> Some(11009) -> Some(11008)
+  self-test       : timer      ok      the 4MHz counter advanced 80000 and 2 tick(s) arrived in ~20ms
+  self-test       : scheduler  ok      thread 5 ran and carried its captured state (0x268026802680268)
+  self-test       : preemption ok      5 never-yield threads on 4 core(s): 0 starved, 89 preemptions
+  self-test       : device_interrupt absent  no device on this port interrupts without input or a disk; the input driver and block_device prove a line where one exists
+nife: the capability core runs on riscv64.
+
+soak-test: started 4 groups of one responder, 3 callers, 1 grinder and 1 tick waiter (24 user threads) on 4 online core(s), beating every 5s
+soak-test: silence longer than a few beats is a hang, not a slow run; the beat is on the wall clock and does not depend on the workload making progress
+soak-test: a clean run is a number to compare against, NOT evidence that the concurrency is correct (nifeos/record:design/roadmap/0219-a-workload-that-does-not-stop.md)
+soak-test: the threads that cross cores are the tick waiters, NOT the rendezvous pairs; a rising crossings count is the wake protocol sustained across cores under load, not the IPC workload migrating (nifeos/record:design/roadmap/0221-a-soak-that-crosses-cores.md)
+soak-test: rounds counts IPC round trips and wakes counts tick-route wakes; they are separate because they are separate quantities, and neither rate compares with a soak built differently
+soak-test-census: where the kernel placed each worker at spawn: R=responder, C=caller, G=grinder, W=tick waiter, and the number after each letter is its group
+soak-test-census: core=1 threads=5 C0 W0 W2 G3 W3
+soak-test-census: core=2 threads=6 R0 C0 R1 C1 C2 C3
+soak-test-census: core=3 threads=6 C0 G0 C1 G1 W1 G2
+soak-test-census: core=4 threads=7 C1 R2 C2 C2 R3 C3 C3
+soak-test-census: this is the boot-time lottery and NOT where the run settles: a rendezvous wake queues the peer on the waker's own core (DECISIONS 138, how a saturated workload is made to hand threads across cores), so each group converges onto one core within a few exchanges
+soak-test-census: the beat line's drifted= is how many responders, callers and grinders are no longer on the core the census above put them on; while it reads 0 that census is current, and a nonzero one is followed by the census that replaces it
+soak-test-census: tick waiters are excluded from drifted= because their movement is the point rather than a surprise, and it is already crossings= (nifeos/record:design/roadmap/0221-a-soak-that-crosses-cores.md)
+soak-test-watchdog: found the JH7110 watchdog: starfive,dskit-wdt at 0x13070000, its clocks and resets in the SYS CRG at 0x13020000 (named by this machine's tree)
+soak-test-watchdog: clock 123 0x80000000 -> 0x80000000
+soak-test-watchdog: clock 122 0x80000000 -> 0x80000000
+soak-test-watchdog: 2 of 2 reset(s) released, 0 step(s) rejected, 0 specifier(s) skipped
+soak-test-watchdog: the counter runs at 23999780 Hz, measured against this kernel's timer. The JH7110 keeps no record this kernel knows of how its previous boot ended, so a watchdog reset shows only as this kernel starting again.
+soak-test-watchdog: ARMED. THIS BUILD RESETS THE MACHINE IF THE SOAK STOPS BEATING: 720000000 ticks of the 24000000 Hz core clock counted twice, so a reset 60.0s after the last pet, which comes every 5s from the beat.
+soak-test-watchdog: a soak that FAILS prints its verdict and dump and then stops petting, so the reset follows the evidence and never replaces it. To stop the watchdog: press any key on this console. It is halted at the next beat and the soak keeps running. BENCH BUILD: typing w wedges this boot once instead.
+soak-test: t=5s beat=1 rounds=3420650 rate=684130/s wakes=2149 wakerate=429/s workers=24 refused=0 mismatch=0 stalled=0 drifted=7 crossings=676 remote=1402 steals=0 deferred=0
+soak-test-census: where the workers are NOW, the arrangement above having changed: R=responder, C=caller, G=grinder, W=tick waiter, and the number after each letter is its group
+soak-test-census: core=1 threads=3 W1 G3 W3
+soak-test-census: core=2 threads=6 W0 R1 C1 C1 C1 W2
+soak-test-census: core=3 threads=7 R0 C0 C0 C0 G0 G1 G2
+soak-test-census: core=4 threads=8 R2 C2 C2 C2 R3 C3 C3 C3
+soak-test-watchdog: BENCH: beat=1 left 594189993 before the pet, 719999992 after
+soak-test-watchdog: petted at t=5s beat=1: the count had 594189993 of 720000000 ticks left
+soak-test: t=10s beat=2 rounds=6651470 rate=646164/s wakes=4183 wakerate=406/s workers=24 refused=0 mismatch=0 stalled=0 drifted=0 crossings=1306 remote=2679 steals=0 deferred=0
+soak-test-watchdog: BENCH: beat=2 left 598850110 before the pet, 719999991 after
+soak-test: t=15s beat=3 rounds=9845645 rate=638835/s wakes=6194 wakerate=402/s workers=24 refused=0 mismatch=0 stalled=0 drifted=0 crossings=1908 remote=3967 steals=0 deferred=0
+soak-test-watchdog: BENCH: beat=3 left 599338721 before the pet, 719999991 after
+soak-test: t=20s beat=4 rounds=13041395 rate=639150/s wakes=8206 wakerate=402/s workers=24 refused=0 mismatch=0 stalled=0 drifted=0 crossings=2544 remote=5278 steals=0 deferred=0
+soak-test-watchdog: BENCH: beat=4 left 599221313 before the pet, 719999991 after
+soak-test: t=25s beat=5 rounds=16236067 rate=638934/s wakes=10216 wakerate=402/s workers=24 refused=0 mismatch=0 stalled=0 drifted=0 crossings=3204 remote=6571 steals=0 deferred=0
+soak-test-watchdog: BENCH: beat=5 left 599279983 before the pet, 719999992 after
+soak-test: t=30s beat=6 rounds=19430638 rate=638914/s wakes=12227 wakerate=402/s workers=24 refused=0 mismatch=0 stalled=0 drifted=0 crossings=3842 remote=7844 steals=0 deferred=0
+soak-test-watchdog: BENCH: beat=6 left 599279951 before the pet, 719999992 after
+soak-test: t=35s beat=7 rounds=22625478 rate=638968/s wakes=14238 wakerate=402/s workers=24 refused=0 mismatch=0 stalled=0 drifted=0 crossings=4496 remote=9139 steals=0 deferred=0
+soak-test-watchdog: BENCH: WEDGING NOW at t=35s because a w was typed. Expect U-Boot SPL about 60 s from here.
+
+U-Boot SPL 2021.10 (Feb 12 2023 - 18:15:33 +0800)
+DDR version: dc2e84f0.
+Trying to boot from SPI
+
+OpenSBI v1.2
+   ____                    _____ ____ _____
+  / __ \                  / ____|  _ \_   _|
+ | |  | |_ __   ___ _ __ | (___ | |_) || |
+ | |  | | '_ \ / _ \ '_ \ \___ \|  _ < | |
+ | |__| | |_) |  __/ | | |____) | |_) || |_
+  \____/| .__/ \___|_| |_|_____/|____/_____|
+        | |
+        |_|
+
+Platform Name             : StarFive VisionFive V2
+Platform Features         : medeleg
+Platform HART Count       : 5
+Platform IPI Device       : aclint-mswi
+Platform Timer Device     : aclint-mtimer @ 4000000Hz
+Platform Console Device   : uart8250
+Platform HSM Device       : jh7110-hsm
+Platform PMU Device       : ---
+Platform Reboot Device    : pm-reset
+Platform Shutdown Device  : pm-reset
+Firmware Base             : 0x40000000
+Firmware Size             : 292 KB
+Runtime SBI Version       : 1.0
+
+Domain0 Name              : root
+Domain0 Boot HART         : 1
+Domain0 HARTs             : 0*,1*,2*,3*,4*
+Domain0 Region00          : 0x0000000002000000-0x000000000200ffff (I)
+Domain0 Region01          : 0x0000000040000000-0x000000004007ffff ()
+Domain0 Region02          : 0x0000000000000000-0xffffffffffffffff (R,W,X)
+Domain0 Next Address      : 0x0000000040200000
+Domain0 Next Arg1         : 0x0000000042200000
+Domain0 Next Mode         : S-mode
+Domain0 SysReset          : yes
+
+Boot HART ID              : 1
+Boot HART Domain          : root
+Boot HART Priv Version    : v1.11
+Boot HART Base ISA        : rv64imafdcbx
+Boot HART ISA Extensions  : none
+Boot HART PMP Count       : 8
+Boot HART PMP Granularity : 4096
+Boot HART PMP Address Bits: 34
+Boot HART MHPM Count      : 2
+Boot HART MIDELEG         : 0x0000000000000222
+Boot HART MEDELEG         : 0x000000000000b109
+
+
+U-Boot 2021.10 (Feb 12 2023 - 18:15:33 +0800), Build: jenkins-VF2_515_Branch_SDK_Release-24
+
+CPU:   rv64imacu
+Model: StarFive VisionFive V2
+DRAM:  8 GiB
+MMC:   sdio0@16010000: 0, sdio1@16020000: 1
+Loading Environment from SPIFlash... SF: Detected gd25lq128 with page size 256 Bytes, erase size 4 KiB, total 16 MiB
+*** Warning - bad CRC, using default environment
+
+StarFive EEPROM format v2
+
+--------EEPROM INFO--------
+Vendor : StarFive Technology Co., Ltd.
+Product full SN: <stripped>
+data version: 0x2
+PCB revision: 0xb2
+BOM revision: A
+Ethernet MAC0 address: 6c:cf:39:00:47:2c
+Ethernet MAC1 address: 6c:cf:39:00:47:2d
+--------EEPROM INFO--------
+
+In:    serial@10000000
+Out:   serial@10000000
+Err:   serial@10000000
+Model: StarFive VisionFive V2
+Net:   eth0: ethernet@16030000, eth1: ethernet@16040000
+switch to partitions #0, OK
+mmc1 is current device
+found device 1
+bootmode flash device 1
+** Invalid partition 3 **
+Couldn't find partition mmc 1:3
+Can't set block device
+** Invalid partition 3 **
+Couldn't find partition mmc 1:3
+Can't set block device
+Hit any key to stop autoboot:  2  1  0 
+** Invalid partition 3 **
+Couldn't find partition mmc 1:3
+Can't set block device
+Importing environment from mmc1 ...
+## Warning: Input data exceeds 1048576 bytes - truncated
+## Info: input data size = 1048578 = 0x100002
+** Invalid partition 2 **
+Couldn't find partition mmc 1:2
+Can't set block device
+## Warning: defaulting to text format
+## Error: "boot2" not defined
+switch to partitions #0, OK
+mmc1 is current device
+Scanning mmc 1:1...
+Found U-Boot script /boot.scr.uimg
+1578 bytes read in 8 ms (192.4 KiB/s)
+## Executing script at 43900000
+nife: boot.scr is driving this boot, milestones 218 and 257
+nife: tftp server is 192.168.8.206, setenv nife_boot_server to point somewhere else
+ethernet@16030000 Waiting for PHY auto negotiation to complete...... done
+BOOTP broadcast 1
+BOOTP broadcast 2
+DHCP client bound to address 192.168.8.183 (257 ms)
+Using ethernet@16030000 device
+TFTP from server 192.168.8.206; our IP address is 192.168.8.183
+Filename 'nife-network-boot.scr.uimg'.
+Load address: 0x84000000
+Loading: *#
+	 826.2 KiB/s
+done
+Bytes transferred = 1692 (69c hex)
+## Executing script at 84000000
+nife: the served boot script is driving this boot, milestone 257
+Using ethernet@16030000 device
+TFTP from server 192.168.8.206; our IP address is 192.168.8.183
+Filename 'nife-vf2.img'.
+Load address: 0x40200000
+Loading: *#################################################################
+	 #################################################################
+	 #################################################################
+	 #################################################################
+	 ##
+	 7.4 MiB/s
+done
+Bytes transferred = 3838032 (3a9050 hex)
+Using ethernet@16030000 device
+TFTP from server 192.168.8.206; our IP address is 192.168.8.183
+Filename 'nife-initial-ramdisk.img'.
+Load address: 0x90000000
+Loading: *#################################################################
+	 #################################################################
+	 #################################################################
+	 #################################################################
+	 #################################################################
+	 #################################################################
+	 #################################################################
+	 #########
+	 7.6 MiB/s
+done
+Bytes transferred = 6803968 (67d200 hex)
+nife: payload came from net
+nife: bench tree edited
+pcie@9c0000000 {
+	perst-gpios = <0x00000000 0x0000001c 0x00000001>;
+	ranges = <0x82000000 0x00000000 0x38000000 0x00000000 0x38000000 0x00000000 0x08000000 0xc3000000 0x00000009 0x80000000 0x00000009 0x80000000 0x00000000 0x40000000>;
+	linux,pci-domain = <0x00000001>;
+	reg-names = "cfg", "apb";
+	reg = <0x00000009 0xc0000000 0x00000000 0x01000000 0x00000000 0x2c000000 0x00000000 0x00100000>;
+	compatible = "starfive,jh7110-pcie";
+	status = "okay";
+};
+Moving Image from 0x40200000 to 0x80200000, end=805a8000
+## Flattened Device Tree blob at 86000000
+   Booting using the fdt blob at 0x86000000
+   Using Device Tree in place at 0000000086000000, end 0000000086012fff
+
+Starting kernel ...
+
+clk u5_dw_i2c_clk_core already disabled
+clk u5_dw_i2c_clk_apb already disabled
+
+nife on RISC-V (rv64, S-mode, Sv39)
+  hart 0 booted: high-half kernel, .bss, and the NS16550 console are up.
+  running at  : 0xffffffc080215364  (high half: Sv39 paging is on)
+  device tree : 0x0000000086000000
+  screen      : none (no qemu,fw-cfg-mmio node: this machine has no ramfb to ask for); this console is the UART
+  smp: two cpu@ nodes claim hart id 0; keeping the first
+  smp: 6 core(s) in the device tree, 5 startable
+  smp: cpu 0's riscv,isa names user mode and not supervisor: it cannot run this kernel, whatever status and mmu-type claim; not started
+  plic: S contexts from the device tree differ from the 2h+1 formula (expected on the JH7110: the disabled S7 shifts every context down one)
+  isa         : rv64i m a c f d
+              : 6 hart(s), mmu sv39 declared and sv39 in use, satp.ASID 0 bits measured; read from the deprecated riscv,isa
+  firmware    : OpenSBI 0x10002, SBI 1.0, TIME IPI RFENCE HSM PMU
+  jh7110 pcie: tree: 3 pcie@ node(s)
+  jh7110 pcie: tree node 0: compatible "starfive,jh7110-pcie", reg <0x9 0xc0000000 0x0 0x1000000 0x0 0x2c000000 0x0 0x100000>, reg-names "cfg","apb", linux,pci-domain <0x1>, status "okay"
+  jh7110 pcie: tree node 1: compatible "plda,pci-xpressrich3-axi", reg <0x0 0x2b000000 0x0 0x1000000 0x9 0x40000000 0x0 0x10000000>, reg-names "reg","config", linux,pci-domain absent, status "disabled"
+  jh7110 pcie: tree node 2: compatible "plda,pci-xpressrich3-axi", reg <0x0 0x2c000000 0x0 0x1000000 0x9 0xc0000000 0x0 0x10000000>, reg-names "reg","config", linux,pci-domain absent, status "disabled"
+  jh7110 pcie: port One: bridge 0x2c000000, cfg 0x9c0000000, 32-bit memory 0x38000000+0x8000000, PERST# pin Some(28)
+  jh7110 pcie: SYS clocks: 1 turned on, 1 of 1 reset(s) released, 0 step(s) rejected (already up)
+  jh7110 pcie: STG clocks: 3 turned on, 6 of 6 reset(s) released, 0 step(s) rejected
+  jh7110 pcie: link up after 1 read(s), status 0x00000130, 3 window(s) translated
+  jh7110 pcie: BENCH: link poll and windows took 3 us after the 100 ms wait; inbound 0x600 0x0000003b -> 0x0000007b, 0x604 0x00000000 -> 0x00000000
+  jh7110 pcie: root port forwards: bus numbers 0x00010100, memory base and limit 0x3ff03800
+  jh7110 pcie: the walk over 2 bus(es):
+                00:00.0 1556:1111 class 060400 bridge to buses 01..=01
+                01:00.0 15b7:5009 class 010802
+                01:01.0 15b7:5009 class 010802
+                01:02.0 15b7:5009 class 010802
+                01:03.0 15b7:5009 class 010802
+                01:04.0 15b7:5009 class 010802
+                01:05.0 15b7:5009 class 010802
+                01:06.0 15b7:5009 class 010802
+                01:07.0 15b7:5009 class 010802
+                01:08.0 15b7:5009 class 010802
+                01:09.0 15b7:5009 class 010802
+                01:0a.0 15b7:5009 class 010802
+                01:0b.0 15b7:5009 class 010802
+                01:0c.0 15b7:5009 class 010802
+                01:0d.0 15b7:5009 class 010802
+                01:0e.0 15b7:5009 class 010802
+                01:0f.0 15b7:5009 class 010802
+                01:10.0 15b7:5009 class 010802
+                01:11.0 15b7:5009 class 010802
+                01:12.0 15b7:5009 class 010802
+                01:13.0 15b7:5009 class 010802
+                01:14.0 15b7:5009 class 010802
+                01:15.0 15b7:5009 class 010802
+                01:16.0 15b7:5009 class 010802
+                01:17.0 15b7:5009 class 010802
+                01:18.0 15b7:5009 class 010802
+                01:19.0 15b7:5009 class 010802
+                01:1a.0 15b7:5009 class 010802
+                01:1b.0 15b7:5009 class 010802
+                01:1c.0 15b7:5009 class 010802
+                01:1d.0 15b7:5009 class 010802
+                01:1e.0 15b7:5009 class 010802
+                01:1f.0 15b7:5009 class 010802
+                33 function(s) over 2 bus(es) of the 2 described; mapping 2048 KiB of config space
+  smp: sbi hsm hart_start (the only mechanism RISC-V defines)
+  smp: cpu 0 is not startable by this kernel (disabled, no supervisor
+       mode, or an enable-method we do not speak); leaving it alone.
+  smp: 4 core(s) online
+  cycles      : SBI PMU counter 0, CSR 0xc00, 64 bits
+
+nife
+  isa         : rv64i m a c f d
+              : 6 hart(s), mmu sv39 declared and sv39 in use, satp.ASID 0 bits measured; read from the deprecated riscv,isa
+  firmware    : OpenSBI 0x10002, SBI 1.0, TIME IPI RFENCE HSM PMU
+  stack top        : 0xffffffc0804f8000
+  firmware handoff: 0x0000000086000000  (device tree)
+  processors       : 4 online of 6 described, boot cpu hwid 0x1
+  memory           : 4096 MiB total, 4052 MiB free (44040 KiB in use)
+  console          : NS16550 at 0xffffffc010000000, interrupt line 32
+                  : no screen; this console is the UART alone
+  interrupts       : PLIC at 0x000000000c000000, this hart's S-mode context 2
+  timer            : 100 Hz tick, counter at 4 MHz, interrupts ON
+  initial ramdisk  : 6803968 bytes at 0x0000000090000000, a nifefs archive of 131 program(s)
+  pcie             : ecam 0x00000009c0000000..0x9c0200000, bar window 0x38000000..0x40000000
+  iommu            : none (no riscv-iommu-pci function on this machine's bus)
+  mmu              : Sv39 on, fine-grained W^X tables installed, one satp, kernel high half at 0xffffffc000000000
+                  : kernel root 0x00000000400a0000, live satp root 0x00000000400a0000
+  scheduler        : 5 thread(s), round robin, preemptive
+nife machine: riscv64, 4 processor(s), 4096 MiB, 100 Hz
+  self-test       : exceptions ok      a breakpoint was caught and stepped over (1)
+  self-test       : mapping    ok      0xffffffc180000000 -> 0x420d1000, read back 0xc0ffee, unmapped
+  self-test       : frames     ok      one frame out and back at 0x420d1000; used 11012 -> Some(11013) -> Some(11012)
+  self-test       : timer      ok      the 4MHz counter advanced 80000 and 2 tick(s) arrived in ~20ms
+  self-test       : scheduler  ok      thread 5 ran and carried its captured state (0x268026802680268)
+  self-test       : preemption ok      5 never-yield threads on 4 core(s): 0 starved, 85 preemptions
+  self-test       : device_interrupt absent  no device on this port interrupts without input or a disk; the input driver and block_device prove a line where one exists
+nife: the capability core runs on riscv64.
+
+disk-read-bench: read-only NVMe bench boot (milestone 163). Reads only, through the disk tree's window.
+disk-read-bench: a skip is not a pass. release build, 4000000 Hz counter.
+disk-read-bench: measured   non_volatile_memory_express sha256 8e66d763c111dc90.. matches the table this kernel vouches for
+  capability slots: 2 of 64 at peak
+  capability slots: 3 of 64 at peak
+disk-read-bench: controller nvme 01:00.0 (rid 0x0100), DMA unconfined: no iommu is translating on this machine
+disk-read-bench: namespace  500107862016 bytes, 512-byte lbas, blocks_per 8
+disk-read-bench: size       GET_SIZE_BYTES through the window answers 500107862016: agrees
+disk-read-bench: landing    blocks 0..16 read twice over 0xaa then 0x55: sha256 d9946f5cdaa3c7b9.. both times
+  capability slots: 4 of 64 at peak
+disk-read-bench: read       256 x 65536 B (blocks 0..4096) in 97341 us = 172354638 B/s (380239 ns per read)
+disk-read-bench: verdict READ-AT-RATE: read 172354638 B/s over 256 reads of 65536 B, EL0 driver, nothing written; DMA unconfined: no iommu is translating on this machine
+disk-read-bench: done, halting.
+
+U-Boot SPL 2021.10 (Feb 12 2023 - 18:15:33 +0800)
+DDR version: dc2e84f0.
+Trying to boot from SPI
+
+OpenSBI v1.2
+   ____                    _____ ____ _____
+  / __ \                  / ____|  _ \_   _|
+ | |  | |_ __   ___ _ __ | (___ | |_) || |
+ | |  | | '_ \ / _ \ '_ \ \___ \|  _ < | |
+ | |__| | |_) |  __/ | | |____) | |_) || |_
+  \____/| .__/ \___|_| |_|_____/|____/_____|
+        | |
+        |_|
+
+Platform Name             : StarFive VisionFive V2
+Platform Features         : medeleg
+Platform HART Count       : 5
+Platform IPI Device       : aclint-mswi
+Platform Timer Device     : aclint-mtimer @ 4000000Hz
+Platform Console Device   : uart8250
+Platform HSM Device       : jh7110-hsm
+Platform PMU Device       : ---
+Platform Reboot Device    : pm-reset
+Platform Shutdown Device  : pm-reset
+Firmware Base             : 0x40000000
+Firmware Size             : 292 KB
+Runtime SBI Version       : 1.0
+
+Domain0 Name              : root
+Domain0 Boot HART         : 1
+Domain0 HARTs             : 0*,1*,2*,3*,4*
+Domain0 Region00          : 0x0000000002000000-0x000000000200ffff (I)
+Domain0 Region01          : 0x0000000040000000-0x000000004007ffff ()
+Domain0 Region02          : 0x0000000000000000-0xffffffffffffffff (R,W,X)
+Domain0 Next Address      : 0x0000000040200000
+Domain0 Next Arg1         : 0x0000000042200000
+Domain0 Next Mode         : S-mode
+Domain0 SysReset          : yes
+
+Boot HART ID              : 1
+Boot HART Domain          : root
+Boot HART Priv Version    : v1.11
+Boot HART Base ISA        : rv64imafdcbx
+Boot HART ISA Extensions  : none
+Boot HART PMP Count       : 8
+Boot HART PMP Granularity : 4096
+Boot HART PMP Address Bits: 34
+Boot HART MHPM Count      : 2
+Boot HART MIDELEG         : 0x0000000000000222
+Boot HART MEDELEG         : 0x000000000000b109
+
+
+U-Boot 2021.10 (Feb 12 2023 - 18:15:33 +0800), Build: jenkins-VF2_515_Branch_SDK_Release-24
+
+CPU:   rv64imacu
+Model: StarFive VisionFive V2
+DRAM:  8 GiB
+MMC:   sdio0@16010000: 0, sdio1@16020000: 1
+Loading Environment from SPIFlash... SF: Detected gd25lq128 with page size 256 Bytes, erase size 4 KiB, total 16 MiB
+*** Warning - bad CRC, using default environment
+
+StarFive EEPROM format v2
+
+--------EEPROM INFO--------
+Vendor : StarFive Technology Co., Ltd.
+Product full SN: <stripped>
+data version: 0x2
+PCB revision: 0xb2
+BOM revision: A
+Ethernet MAC0 address: 6c:cf:39:00:47:2c
+Ethernet MAC1 address: 6c:cf:39:00:47:2d
+--------EEPROM INFO--------
+
+In:    serial@10000000
+Out:   serial@10000000
+Err:   serial@10000000
+Model: StarFive VisionFive V2
+Net:   eth0: ethernet@16030000, eth1: ethernet@16040000
+switch to partitions #0, OK
+mmc1 is current device
+found device 1
+bootmode flash device 1
+** Invalid partition 3 **
+Couldn't find partition mmc 1:3
+Can't set block device
+** Invalid partition 3 **
+Couldn't find partition mmc 1:3
+Can't set block device
+Hit any key to stop autoboot:  2  1  0 
+** Invalid partition 3 **
+Couldn't find partition mmc 1:3
+Can't set block device
+Importing environment from mmc1 ...
+## Warning: Input data exceeds 1048576 bytes - truncated
+## Info: input data size = 1048578 = 0x100002
+** Invalid partition 2 **
+Couldn't find partition mmc 1:2
+Can't set block device
+## Warning: defaulting to text format
+## Error: "boot2" not defined
+switch to partitions #0, OK
+mmc1 is current device
+Scanning mmc 1:1...
+Found U-Boot script /boot.scr.uimg
+1578 bytes read in 8 ms (192.4 KiB/s)
+## Executing script at 43900000
+nife: boot.scr is driving this boot, milestones 218 and 257
+nife: tftp server is 192.168.8.206, setenv nife_boot_server to point somewhere else
+ethernet@16030000 Waiting for PHY auto negotiation to complete...... done
+BOOTP broadcast 1
+BOOTP broadcast 2
+DHCP client bound to address 192.168.8.183 (257 ms)
+Using ethernet@16030000 device
+TFTP from server 192.168.8.206; our IP address is 192.168.8.183
+Filename 'nife-network-boot.scr.uimg'.
+Load address: 0x84000000
+Loading: *#
+	 413.1 KiB/s
+done
+Bytes transferred = 1692 (69c hex)
+## Executing script at 84000000
+nife: the served boot script is driving this boot, milestone 257
+Using ethernet@16030000 device
+TFTP from server 192.168.8.206; our IP address is 192.168.8.183
+Filename 'nife-vf2.img'.
+Load address: 0x40200000
+Loading: *#################################################################
+	 #################################################################
+	 #################################################################
+	 #################################################################
+	 ##
+	 5.8 MiB/s
+done
+Bytes transferred = 3838032 (3a9050 hex)
+Using ethernet@16030000 device
+TFTP from server 192.168.8.206; our IP address is 192.168.8.183
+Filename 'nife-initial-ramdisk.img'.
+Load address: 0x90000000
+Loading: *#################################################################
+	 #################################################################
+	 #################################################################
+	 #################################################################
+	 #################################################################
+	 #################################################################
+	 #################################################################
+	 #########
+	 7.2 MiB/s
+done
+Bytes transferred = 6803968 (67d200 hex)
+nife: payload came from net
+nife: bench tree edited
+pcie@9c0000000 {
+	perst-gpios = <0x00000000 0x0000001c 0x00000001>;
+	ranges = <0x82000000 0x00000000 0x38000000 0x00000000 0x38000000 0x00000000 0x08000000 0xc3000000 0x00000009 0x80000000 0x00000009 0x80000000 0x00000000 0x40000000>;
+	linux,pci-domain = <0x00000001>;
+	reg-names = "cfg", "apb";
+	reg = <0x00000009 0xc0000000 0x00000000 0x01000000 0x00000000 0x2c000000 0x00000000 0x00100000>;
+	compatible = "starfive,jh7110-pcie";
+	status = "okay";
+};
+Moving Image from 0x40200000 to 0x80200000, end=805a8000
+## Flattened Device Tree blob at 86000000
+   Booting using the fdt blob at 0x86000000
+   Using Device Tree in place at 0000000086000000, end 0000000086012fff
+
+Starting kernel ...
+
+clk u5_dw_i2c_clk_core already disabled
+clk u5_dw_i2c_clk_apb already disabled
+
+nife on RISC-V (rv64, S-mode, Sv39)
+  hart 0 booted: high-half kernel, .bss, and the NS16550 console are up.
+  running at  : 0xffffffc080215364  (high half: Sv39 paging is on)
+  device tree : 0x0000000086000000
+  screen      : none (no qemu,fw-cfg-mmio node: this machine has no ramfb to ask for); this console is the UART
+  smp: two cpu@ nodes claim hart id 0; keeping the first
+  smp: 6 core(s) in the device tree, 5 startable
+  smp: cpu 0's riscv,isa names user mode and not supervisor: it cannot run this kernel, whatever status and mmu-type claim; not started
+  plic: S contexts from the device tree differ from the 2h+1 formula (expected on the JH7110: the disabled S7 shifts every context down one)
+  isa         : rv64i m a c f d
+              : 6 hart(s), mmu sv39 declared and sv39 in use, satp.ASID 0 bits measured; read from the deprecated riscv,isa
+  firmware    : OpenSBI 0x10002, SBI 1.0, TIME IPI RFENCE HSM PMU
+  jh7110 pcie: tree: 3 pcie@ node(s)
+  jh7110 pcie: tree node 0: compatible "starfive,jh7110-pcie", reg <0x9 0xc0000000 0x0 0x1000000 0x0 0x2c000000 0x0 0x100000>, reg-names "cfg","apb", linux,pci-domain <0x1>, status "okay"
+  jh7110 pcie: tree node 1: compatible "plda,pci-xpressrich3-axi", reg <0x0 0x2b000000 0x0 0x1000000 0x9 0x40000000 0x0 0x10000000>, reg-names "reg","config", linux,pci-domain absent, status "disabled"
+  jh7110 pcie: tree node 2: compatible "plda,pci-xpressrich3-axi", reg <0x0 0x2c000000 0x0 0x1000000 0x9 0xc0000000 0x0 0x10000000>, reg-names "reg","config", linux,pci-domain absent, status "disabled"
+  jh7110 pcie: port One: bridge 0x2c000000, cfg 0x9c0000000, 32-bit memory 0x38000000+0x8000000, PERST# pin Some(28)
+  jh7110 pcie: SYS clocks: 1 turned on, 1 of 1 reset(s) released, 0 step(s) rejected (already up)
+  jh7110 pcie: STG clocks: 3 turned on, 6 of 6 reset(s) released, 0 step(s) rejected
+  jh7110 pcie: link up after 1 read(s), status 0x00000130, 3 window(s) translated
+  jh7110 pcie: BENCH: link poll and windows took 3 us after the 100 ms wait; inbound 0x600 0x0000003b -> 0x0000007b, 0x604 0x00000000 -> 0x00000000
+  jh7110 pcie: root port forwards: bus numbers 0x00010100, memory base and limit 0x3ff03800
+  jh7110 pcie: the walk over 2 bus(es):
+                00:00.0 1556:1111 class 060400 bridge to buses 01..=01
+                01:00.0 15b7:5009 class 010802
+                01:01.0 15b7:5009 class 010802
+                01:02.0 15b7:5009 class 010802
+                01:03.0 15b7:5009 class 010802
+                01:04.0 15b7:5009 class 010802
+                01:05.0 15b7:5009 class 010802
+                01:06.0 15b7:5009 class 010802
+                01:07.0 15b7:5009 class 010802
+                01:08.0 15b7:5009 class 010802
+                01:09.0 15b7:5009 class 010802
+                01:0a.0 15b7:5009 class 010802
+                01:0b.0 15b7:5009 class 010802
+                01:0c.0 15b7:5009 class 010802
+                01:0d.0 15b7:5009 class 010802
+                01:0e.0 15b7:5009 class 010802
+                01:0f.0 15b7:5009 class 010802
+                01:10.0 15b7:5009 class 010802
+                01:11.0 15b7:5009 class 010802
+                01:12.0 15b7:5009 class 010802
+                01:13.0 15b7:5009 class 010802
+                01:14.0 15b7:5009 class 010802
+                01:15.0 15b7:5009 class 010802
+                01:16.0 15b7:5009 class 010802
+                01:17.0 15b7:5009 class 010802
+                01:18.0 15b7:5009 class 010802
+                01:19.0 15b7:5009 class 010802
+                01:1a.0 15b7:5009 class 010802
+                01:1b.0 15b7:5009 class 010802
+                01:1c.0 15b7:5009 class 010802
+                01:1d.0 15b7:5009 class 010802
+                01:1e.0 15b7:5009 class 010802
+                01:1f.0 15b7:5009 class 010802
+                33 function(s) over 2 bus(es) of the 2 described; mapping 2048 KiB of config space
+  smp: sbi hsm hart_start (the only mechanism RISC-V defines)
+  smp: cpu 0 is not startable by this kernel (disabled, no supervisor
+       mode, or an enable-method we do not speak); leaving it alone.
+  smp: 4 core(s) online
+  cycles      : SBI PMU counter 0, CSR 0xc00, 64 bits
+
+nife
+  isa         : rv64i m a c f d
+              : 6 hart(s), mmu sv39 declared and sv39 in use, satp.ASID 0 bits measured; read from the deprecated riscv,isa
+  firmware    : OpenSBI 0x10002, SBI 1.0, TIME IPI RFENCE HSM PMU
+  stack top        : 0xffffffc0804f8000
+  firmware handoff: 0x0000000086000000  (device tree)
+  processors       : 4 online of 6 described, boot cpu hwid 0x1
+  memory           : 4096 MiB total, 4052 MiB free (44040 KiB in use)
+  console          : NS16550 at 0xffffffc010000000, interrupt line 32
+                  : no screen; this console is the UART alone
+  interrupts       : PLIC at 0x000000000c000000, this hart's S-mode context 2
+  timer            : 100 Hz tick, counter at 4 MHz, interrupts ON
+  initial ramdisk  : 6803968 bytes at 0x0000000090000000, a nifefs archive of 131 program(s)
+  pcie             : ecam 0x00000009c0000000..0x9c0200000, bar window 0x38000000..0x40000000
+  iommu            : none (no riscv-iommu-pci function on this machine's bus)
+  mmu              : Sv39 on, fine-grained W^X tables installed, one satp, kernel high half at 0xffffffc000000000
+                  : kernel root 0x00000000400a0000, live satp root 0x00000000400a0000
+  scheduler        : 5 thread(s), round robin, preemptive
+nife machine: riscv64, 4 processor(s), 4096 MiB, 100 Hz
+  self-test       : exceptions ok      a breakpoint was caught and stepped over (1)
+  self-test       : mapping    ok      0xffffffc180000000 -> 0x420d1000, read back 0xc0ffee, unmapped
+  self-test       : frames     ok      one frame out and back at 0x420d1000; used 11012 -> Some(11013) -> Some(11012)
+  self-test       : timer      ok      the 4MHz counter advanced 80000 and 2 tick(s) arrived in ~20ms
+  self-test       : scheduler  ok      thread 5 ran and carried its captured state (0x268026802680268)
+  self-test       : preemption ok      5 never-yield threads on 4 core(s): 0 starved, 85 preemptions
+  self-test       : device_interrupt absent  no device on this port interrupts without input or a disk; the input driver and block_device prove a line where one exists
+nife: the capability core runs on riscv64.
+
+disk-read-bench: read-only NVMe bench boot (milestone 163). Reads only, through the disk tree's window.
+disk-read-bench: a skip is not a pass. release build, 4000000 Hz counter.
+disk-read-bench: measured   non_volatile_memory_express sha256 8e66d763c111dc90.. matches the table this kernel vouches for
+  capability slots: 2 of 64 at peak
+disk-read-bench: controller nvme 01:00.0 (rid 0x0100), DMA unconfined: no iommu is translating on this machine
+disk-read-bench: namespace  500107862016 bytes, 512-byte lbas, blocks_per 8
+disk-read-bench: size       GET_SIZE_BYTES through the window answers 500107862016: agrees
+disk-read-bench: landing    blocks 0..16 read twice over 0xaa then 0x55: sha256 d9946f5cdaa3c7b9.. both times
+  capability slots: 4 of 64 at peak
+disk-read-bench: read       256 x 65536 B (blocks 0..4096) in 97682 us = 171752085 B/s (381573 ns per read)
+disk-read-bench: verdict READ-AT-RATE: read 171752085 B/s over 256 reads of 65536 B, EL0 driver, nothing written; DMA unconfined: no iommu is translating on this machine
+disk-read-bench: done, halting.
+
+U-Boot SPL 2021.10 (Feb 12 2023 - 18:15:33 +0800)
+DDR version: dc2e84f0.
+Trying to boot from SPI
+
+OpenSBI v1.2
+   ____                    _____ ____ _____
+  / __ \                  / ____|  _ \_   _|
+ | |  | |_ __   ___ _ __ | (___ | |_) || |
+ | |  | | '_ \ / _ \ '_ \ \___ \|  _ < | |
+ | |__| | |_) |  __/ | | |____) | |_) || |_
+  \____/| .__/ \___|_| |_|_____/|____/_____|
+        | |
+        |_|
+
+Platform Name             : StarFive VisionFive V2
+Platform Features         : medeleg
+Platform HART Count       : 5
+Platform IPI Device       : aclint-mswi
+Platform Timer Device     : aclint-mtimer @ 4000000Hz
+Platform Console Device   : uart8250
+Platform HSM Device       : jh7110-hsm
+Platform PMU Device       : ---
+Platform Reboot Device    : pm-reset
+Platform Shutdown Device  : pm-reset
+Firmware Base             : 0x40000000
+Firmware Size             : 292 KB
+Runtime SBI Version       : 1.0
+
+Domain0 Name              : root
+Domain0 Boot HART         : 1
+Domain0 HARTs             : 0*,1*,2*,3*,4*
+Domain0 Region00          : 0x0000000002000000-0x000000000200ffff (I)
+Domain0 Region01          : 0x0000000040000000-0x000000004007ffff ()
+Domain0 Region02          : 0x0000000000000000-0xffffffffffffffff (R,W,X)
+Domain0 Next Address      : 0x0000000040200000
+Domain0 Next Arg1         : 0x0000000042200000
+Domain0 Next Mode         : S-mode
+Domain0 SysReset          : yes
+
+Boot HART ID              : 1
+Boot HART Domain          : root
+Boot HART Priv Version    : v1.11
+Boot HART Base ISA        : rv64imafdcbx
+Boot HART ISA Extensions  : none
+Boot HART PMP Count       : 8
+Boot HART PMP Granularity : 4096
+Boot HART PMP Address Bits: 34
+Boot HART MHPM Count      : 2
+Boot HART MIDELEG         : 0x0000000000000222
+Boot HART MEDELEG         : 0x000000000000b109
+
+
+U-Boot 2021.10 (Feb 12 2023 - 18:15:33 +0800), Build: jenkins-VF2_515_Branch_SDK_Release-24
+
+CPU:   rv64imacu
+Model: StarFive VisionFive V2
+DRAM:  8 GiB
+MMC:   sdio0@16010000: 0, sdio1@16020000: 1
+Loading Environment from SPIFlash... SF: Detected gd25lq128 with page size 256 Bytes, erase size 4 KiB, total 16 MiB
+*** Warning - bad CRC, using default environment
+
+StarFive EEPROM format v2
+
+--------EEPROM INFO--------
+Vendor : StarFive Technology Co., Ltd.
+Product full SN: <stripped>
+data version: 0x2
+PCB revision: 0xb2
+BOM revision: A
+Ethernet MAC0 address: 6c:cf:39:00:47:2c
+Ethernet MAC1 address: 6c:cf:39:00:47:2d
+--------EEPROM INFO--------
+
+In:    serial@10000000
+Out:   serial@10000000
+Err:   serial@10000000
+Model: StarFive VisionFive V2
+Net:   eth0: ethernet@16030000, eth1: ethernet@16040000
+switch to partitions #0, OK
+mmc1 is current device
+found device 1
+bootmode flash device 1
+** Invalid partition 3 **
+Couldn't find partition mmc 1:3
+Can't set block device
+** Invalid partition 3 **
+Couldn't find partition mmc 1:3
+Can't set block device
+Hit any key to stop autoboot:  2  1  0 
+** Invalid partition 3 **
+Couldn't find partition mmc 1:3
+Can't set block device
+Importing environment from mmc1 ...
+## Warning: Input data exceeds 1048576 bytes - truncated
+## Info: input data size = 1048578 = 0x100002
+** Invalid partition 2 **
+Couldn't find partition mmc 1:2
+Can't set block device
+## Warning: defaulting to text format
+## Error: "boot2" not defined
+switch to partitions #0, OK
+mmc1 is current device
+Scanning mmc 1:1...
+Found U-Boot script /boot.scr.uimg
+1578 bytes read in 7 ms (219.7 KiB/s)
+## Executing script at 43900000
+nife: boot.scr is driving this boot, milestones 218 and 257
+nife: tftp server is 192.168.8.206, setenv nife_boot_server to point somewhere else
+ethernet@16030000 Waiting for PHY auto negotiation to complete...... done
+BOOTP broadcast 1
+BOOTP broadcast 2
+DHCP client bound to address 192.168.8.183 (258 ms)
+Using ethernet@16030000 device
+TFTP from server 192.168.8.206; our IP address is 192.168.8.183
+Filename 'nife-network-boot.scr.uimg'.
+Load address: 0x84000000
+Loading: *#
+	 330.1 KiB/s
+done
+Bytes transferred = 1692 (69c hex)
+## Executing script at 84000000
+nife: the served boot script is driving this boot, milestone 257
+Using ethernet@16030000 device
+TFTP from server 192.168.8.206; our IP address is 192.168.8.183
+Filename 'nife-vf2.img'.
+Load address: 0x40200000
+Loading: *#################################################################
+	 #################################################################
+	 #################################################################
+	 #################################################################
+	 ##
+	 4.5 MiB/s
+done
+Bytes transferred = 3838032 (3a9050 hex)
+Using ethernet@16030000 device
+TFTP from server 192.168.8.206; our IP address is 192.168.8.183
+Filename 'nife-initial-ramdisk.img'.
+Load address: 0x90000000
+Loading: *#################################################################
+	 #################################################################
+	 #################################################################
+	 #################################################################
+	 #################################################################
+	 #################################################################
+	 #################################################################
+	 #########
+	 7.1 MiB/s
+done
+Bytes transferred = 6803968 (67d200 hex)
+nife: payload came from net
+nife: bench tree edited
+pcie@9c0000000 {
+	perst-gpios = <0x00000000 0x0000001c 0x00000001>;
+	ranges = <0x82000000 0x00000000 0x38000000 0x00000000 0x38000000 0x00000000 0x08000000 0xc3000000 0x00000009 0x80000000 0x00000009 0x80000000 0x00000000 0x40000000>;
+	linux,pci-domain = <0x00000001>;
+	reg-names = "cfg", "apb";
+	reg = <0x00000009 0xc0000000 0x00000000 0x01000000 0x00000000 0x2c000000 0x00000000 0x00100000>;
+	compatible = "starfive,jh7110-pcie";
+	status = "okay";
+};
+Moving Image from 0x40200000 to 0x80200000, end=805a8000
+## Flattened Device Tree blob at 86000000
+   Booting using the fdt blob at 0x86000000
+   Using Device Tree in place at 0000000086000000, end 0000000086012fff
+
+Starting kernel ...
+
+clk u5_dw_i2c_clk_core already disabled
+clk u5_dw_i2c_clk_apb already disabled
+
+nife on RISC-V (rv64, S-mode, Sv39)
+  hart 0 booted: high-half kernel, .bss, and the NS16550 console are up.
+  running at  : 0xffffffc080215364  (high half: Sv39 paging is on)
+  device tree : 0x0000000086000000
+  screen      : none (no qemu,fw-cfg-mmio node: this machine has no ramfb to ask for); this console is the UART
+  smp: two cpu@ nodes claim hart id 0; keeping the first
+  smp: 6 core(s) in the device tree, 5 startable
+  smp: cpu 0's riscv,isa names user mode and not supervisor: it cannot run this kernel, whatever status and mmu-type claim; not started
+  plic: S contexts from the device tree differ from the 2h+1 formula (expected on the JH7110: the disabled S7 shifts every context down one)
+  isa         : rv64i m a c f d
+              : 6 hart(s), mmu sv39 declared and sv39 in use, satp.ASID 0 bits measured; read from the deprecated riscv,isa
+  firmware    : OpenSBI 0x10002, SBI 1.0, TIME IPI RFENCE HSM PMU
+  jh7110 pcie: tree: 3 pcie@ node(s)
+  jh7110 pcie: tree node 0: compatible "starfive,jh7110-pcie", reg <0x9 0xc0000000 0x0 0x1000000 0x0 0x2c000000 0x0 0x100000>, reg-names "cfg","apb", linux,pci-domain <0x1>, status "okay"
+  jh7110 pcie: tree node 1: compatible "plda,pci-xpressrich3-axi", reg <0x0 0x2b000000 0x0 0x1000000 0x9 0x40000000 0x0 0x10000000>, reg-names "reg","config", linux,pci-domain absent, status "disabled"
+  jh7110 pcie: tree node 2: compatible "plda,pci-xpressrich3-axi", reg <0x0 0x2c000000 0x0 0x1000000 0x9 0xc0000000 0x0 0x10000000>, reg-names "reg","config", linux,pci-domain absent, status "disabled"
+  jh7110 pcie: port One: bridge 0x2c000000, cfg 0x9c0000000, 32-bit memory 0x38000000+0x8000000, PERST# pin Some(28)
+  jh7110 pcie: SYS clocks: 1 turned on, 1 of 1 reset(s) released, 0 step(s) rejected (already up)
+  jh7110 pcie: STG clocks: 3 turned on, 6 of 6 reset(s) released, 0 step(s) rejected
+  jh7110 pcie: link up after 1 read(s), status 0x00000130, 3 window(s) translated
+  jh7110 pcie: BENCH: link poll and windows took 3 us after the 100 ms wait; inbound 0x600 0x0000003b -> 0x0000007b, 0x604 0x00000000 -> 0x00000000
+  jh7110 pcie: root port forwards: bus numbers 0x00010100, memory base and limit 0x3ff03800
+  jh7110 pcie: the walk over 2 bus(es):
+                00:00.0 1556:1111 class 060400 bridge to buses 01..=01
+                01:00.0 15b7:5009 class 010802
+                01:01.0 15b7:5009 class 010802
+                01:02.0 15b7:5009 class 010802
+                01:03.0 15b7:5009 class 010802
+                01:04.0 15b7:5009 class 010802
+                01:05.0 15b7:5009 class 010802
+                01:06.0 15b7:5009 class 010802
+                01:07.0 15b7:5009 class 010802
+                01:08.0 15b7:5009 class 010802
+                01:09.0 15b7:5009 class 010802
+                01:0a.0 15b7:5009 class 010802
+                01:0b.0 15b7:5009 class 010802
+                01:0c.0 15b7:5009 class 010802
+                01:0d.0 15b7:5009 class 010802
+                01:0e.0 15b7:5009 class 010802
+                01:0f.0 15b7:5009 class 010802
+                01:10.0 15b7:5009 class 010802
+                01:11.0 15b7:5009 class 010802
+                01:12.0 15b7:5009 class 010802
+                01:13.0 15b7:5009 class 010802
+                01:14.0 15b7:5009 class 010802
+                01:15.0 15b7:5009 class 010802
+                01:16.0 15b7:5009 class 010802
+                01:17.0 15b7:5009 class 010802
+                01:18.0 15b7:5009 class 010802
+                01:19.0 15b7:5009 class 010802
+                01:1a.0 15b7:5009 class 010802
+                01:1b.0 15b7:5009 class 010802
+                01:1c.0 15b7:5009 class 010802
+                01:1d.0 15b7:5009 class 010802
+                01:1e.0 15b7:5009 class 010802
+                01:1f.0 15b7:5009 class 010802
+                33 function(s) over 2 bus(es) of the 2 described; mapping 2048 KiB of config space
+  smp: sbi hsm hart_start (the only mechanism RISC-V defines)
+  smp: cpu 0 is not startable by this kernel (disabled, no supervisor
+       mode, or an enable-method we do not speak); leaving it alone.
+  smp: 4 core(s) online
+  cycles      : SBI PMU counter 0, CSR 0xc00, 64 bits
+
+nife
+  isa         : rv64i m a c f d
+              : 6 hart(s), mmu sv39 declared and sv39 in use, satp.ASID 0 bits measured; read from the deprecated riscv,isa
+  firmware    : OpenSBI 0x10002, SBI 1.0, TIME IPI RFENCE HSM PMU
+  stack top        : 0xffffffc0804f8000
+  firmware handoff: 0x0000000086000000  (device tree)
+  processors       : 4 online of 6 described, boot cpu hwid 0x1
+  memory           : 4096 MiB total, 4052 MiB free (44040 KiB in use)
+  console          : NS16550 at 0xffffffc010000000, interrupt line 32
+                  : no screen; this console is the UART alone
+  interrupts       : PLIC at 0x000000000c000000, this hart's S-mode context 2
+  timer            : 100 Hz tick, counter at 4 MHz, interrupts ON
+  initial ramdisk  : 6803968 bytes at 0x0000000090000000, a nifefs archive of 131 program(s)
+  pcie             : ecam 0x00000009c0000000..0x9c0200000, bar window 0x38000000..0x40000000
+  iommu            : none (no riscv-iommu-pci function on this machine's bus)
+  mmu              : Sv39 on, fine-grained W^X tables installed, one satp, kernel high half at 0xffffffc000000000
+                  : kernel root 0x00000000400a0000, live satp root 0x00000000400a0000
+  scheduler        : 5 thread(s), round robin, preemptive
+nife machine: riscv64, 4 processor(s), 4096 MiB, 100 Hz
+  self-test       : exceptions ok      a breakpoint was caught and stepped over (1)
+  self-test       : mapping    ok      0xffffffc180000000 -> 0x420d1000, read back 0xc0ffee, unmapped
+  self-test       : frames     ok      one frame out and back at 0x420d1000; used 11012 -> Some(11013) -> Some(11012)
+  self-test       : timer      ok      the 4MHz counter advanced 80000 and 2 tick(s) arrived in ~20ms
+  self-test       : scheduler  ok      thread 5 ran and carried its captured state (0x268026802680268)
+  self-test       : preemption ok      5 never-yield threads on 4 core(s): 0 starved, 85 preemptions
+  self-test       : device_interrupt absent  no device on this port interrupts without input or a disk; the input driver and block_device prove a line where one exists
+nife: the capability core runs on riscv64.
+
+disk-read-bench: read-only NVMe bench boot (milestone 163). Reads only, through the disk tree's window.
+disk-read-bench: a skip is not a pass. release build, 4000000 Hz counter.
+disk-read-bench: measured   non_volatile_memory_express sha256 8e66d763c111dc90.. matches the table this kernel vouches for
+  capability slots: 2 of 64 at peak
+disk-read-bench: controller nvme 01:00.0 (rid 0x0100), DMA unconfined: no iommu is translating on this machine
+disk-read-bench: namespace  500107862016 bytes, 512-byte lbas, blocks_per 8
+disk-read-bench: size       GET_SIZE_BYTES through the window answers 500107862016: agrees
+disk-read-bench: landing    blocks 0..16 read twice over 0xaa then 0x55: sha256 d9946f5cdaa3c7b9.. both times
+  capability slots: 4 of 64 at peak
+disk-read-bench: read       256 x 65536 B (blocks 0..4096) in 97792 us = 171559332 B/s (382001 ns per read)
+disk-read-bench: verdict READ-AT-RATE: read 171559332 B/s over 256 reads of 65536 B, EL0 driver, nothing written; DMA unconfined: no iommu is translating on this machine
+disk-read-bench: done, halting.
+
+U-Boot SPL 2021.10 (Feb 12 2023 - 18:15:33 +0800)
+DDR version: dc2e84f0.
+Trying to boot from SPI
+
+OpenSBI v1.2
+   ____                    _____ ____ _____
+  / __ \                  / ____|  _ \_   _|
+ | |  | |_ __   ___ _ __ | (___ | |_) || |
+ | |  | | '_ \ / _ \ '_ \ \___ \|  _ < | |
+ | |__| | |_) |  __/ | | |____) | |_) || |_
+  \____/| .__/ \___|_| |_|_____/|____/_____|
+        | |
+        |_|
+
+Platform Name             : StarFive VisionFive V2
+Platform Features         : medeleg
+Platform HART Count       : 5
+Platform IPI Device       : aclint-mswi
+Platform Timer Device     : aclint-mtimer @ 4000000Hz
+Platform Console Device   : uart8250
+Platform HSM Device       : jh7110-hsm
+Platform PMU Device       : ---
+Platform Reboot Device    : pm-reset
+Platform Shutdown Device  : pm-reset
+Firmware Base             : 0x40000000
+Firmware Size             : 292 KB
+Runtime SBI Version       : 1.0
+
+Domain0 Name              : root
+Domain0 Boot HART         : 1
+Domain0 HARTs             : 0*,1*,2*,3*,4*
+Domain0 Region00          : 0x0000000002000000-0x000000000200ffff (I)
+Domain0 Region01          : 0x0000000040000000-0x000000004007ffff ()
+Domain0 Region02          : 0x0000000000000000-0xffffffffffffffff (R,W,X)
+Domain0 Next Address      : 0x0000000040200000
+Domain0 Next Arg1         : 0x0000000042200000
+Domain0 Next Mode         : S-mode
+Domain0 SysReset          : yes
+
+Boot HART ID              : 1
+Boot HART Domain          : root
+Boot HART Priv Version    : v1.11
+Boot HART Base ISA        : rv64imafdcbx
+Boot HART ISA Extensions  : none
+Boot HART PMP Count       : 8
+Boot HART PMP Granularity : 4096
+Boot HART PMP Address Bits: 34
+Boot HART MHPM Count      : 2
+Boot HART MIDELEG         : 0x0000000000000222
+Boot HART MEDELEG         : 0x000000000000b109
+
+
+U-Boot 2021.10 (Feb 12 2023 - 18:15:33 +0800), Build: jenkins-VF2_515_Branch_SDK_Release-24
+
+CPU:   rv64imacu
+Model: StarFive VisionFive V2
+DRAM:  8 GiB
+MMC:   sdio0@16010000: 0, sdio1@16020000: 1
+Loading Environment from SPIFlash... SF: Detected gd25lq128 with page size 256 Bytes, erase size 4 KiB, total 16 MiB
+*** Warning - bad CRC, using default environment
+
+StarFive EEPROM format v2
+
+--------EEPROM INFO--------
+Vendor : StarFive Technology Co., Ltd.
+Product full SN: <stripped>
+data version: 0x2
+PCB revision: 0xb2
+BOM revision: A
+Ethernet MAC0 address: 6c:cf:39:00:47:2c
+Ethernet MAC1 address: 6c:cf:39:00:47:2d
+--------EEPROM INFO--------
+
+In:    serial@10000000
+Out:   serial@10000000
+Err:   serial@10000000
+Model: StarFive VisionFive V2
+Net:   eth0: ethernet@16030000, eth1: ethernet@16040000
+switch to partitions #0, OK
+mmc1 is current device
+found device 1
+bootmode flash device 1
+** Invalid partition 3 **
+Couldn't find partition mmc 1:3
+Can't set block device
+** Invalid partition 3 **
+Couldn't find partition mmc 1:3
+Can't set block device
+Hit any key to stop autoboot:  2  1  0 
+** Invalid partition 3 **
+Couldn't find partition mmc 1:3
+Can't set block device
+Importing environment from mmc1 ...
+## Warning: Input data exceeds 1048576 bytes - truncated
+## Info: input data size = 1048578 = 0x100002
+** Invalid partition 2 **
+Couldn't find partition mmc 1:2
+Can't set block device
+## Warning: defaulting to text format
+## Error: "boot2" not defined
+switch to partitions #0, OK
+mmc1 is current device
+Scanning mmc 1:1...
+Found U-Boot script /boot.scr.uimg
+1578 bytes read in 7 ms (219.7 KiB/s)
+## Executing script at 43900000
+nife: boot.scr is driving this boot, milestones 218 and 257
+nife: tftp server is 192.168.8.206, setenv nife_boot_server to point somewhere else
+ethernet@16030000 Waiting for PHY auto negotiation to complete...... done
+BOOTP broadcast 1
+BOOTP broadcast 2
+DHCP client bound to address 192.168.8.183 (258 ms)
+Using ethernet@16030000 device
+TFTP from server 192.168.8.206; our IP address is 192.168.8.183
+Filename 'nife-network-boot.scr.uimg'.
+Load address: 0x84000000
+Loading: *#
+	 413.1 KiB/s
+done
+Bytes transferred = 1692 (69c hex)
+## Executing script at 84000000
+nife: the served boot script is driving this boot, milestone 257
+Using ethernet@16030000 device
+TFTP from server 192.168.8.206; our IP address is 192.168.8.183
+Filename 'nife-vf2.img'.
+Load address: 0x40200000
+Loading: *#################################################################
+	 #################################################################
+	 #################################################################
+	 #################################################################
+	 ##
+	 5.6 MiB/s
+done
+Bytes transferred = 3838032 (3a9050 hex)
+Using ethernet@16030000 device
+TFTP from server 192.168.8.206; our IP address is 192.168.8.183
+Filename 'nife-initial-ramdisk.img'.
+Load address: 0x90000000
+Loading: *#################################################################
+	 #################################################################
+	 #################################################################
+	 #################################################################
+	 #################################################################
+	 #################################################################
+	 #################################################################
+	 #########
+	 7.2 MiB/s
+done
+Bytes transferred = 6803968 (67d200 hex)
+nife: payload came from net
+nife: bench tree edited
+pcie@9c0000000 {
+	perst-gpios = <0x00000000 0x0000001c 0x00000001>;
+	ranges = <0x82000000 0x00000000 0x38000000 0x00000000 0x38000000 0x00000000 0x08000000 0xc3000000 0x00000009 0x80000000 0x00000009 0x80000000 0x00000000 0x40000000>;
+	linux,pci-domain = <0x00000001>;
+	reg-names = "cfg", "apb";
+	reg = <0x00000009 0xc0000000 0x00000000 0x01000000 0x00000000 0x2c000000 0x00000000 0x00100000>;
+	compatible = "starfive,jh7110-pcie";
+	status = "okay";
+};
+Moving Image from 0x40200000 to 0x80200000, end=805a8000
+## Flattened Device Tree blob at 86000000
+   Booting using the fdt blob at 0x86000000
+   Using Device Tree in place at 0000000086000000, end 0000000086012fff
+
+Starting kernel ...
+
+clk u5_dw_i2c_clk_core already disabled
+clk u5_dw_i2c_clk_apb already disabled
+
+nife on RISC-V (rv64, S-mode, Sv39)
+  hart 0 booted: high-half kernel, .bss, and the NS16550 console are up.
+  running at  : 0xffffffc080215364  (high half: Sv39 paging is on)
+  device tree : 0x0000000086000000
+  screen      : none (no qemu,fw-cfg-mmio node: this machine has no ramfb to ask for); this console is the UART
+  smp: two cpu@ nodes claim hart id 0; keeping the first
+  smp: 6 core(s) in the device tree, 5 startable
+  smp: cpu 0's riscv,isa names user mode and not supervisor: it cannot run this kernel, whatever status and mmu-type claim; not started
+  plic: S contexts from the device tree differ from the 2h+1 formula (expected on the JH7110: the disabled S7 shifts every context down one)
+  isa         : rv64i m a c f d
+              : 6 hart(s), mmu sv39 declared and sv39 in use, satp.ASID 0 bits measured; read from the deprecated riscv,isa
+  firmware    : OpenSBI 0x10002, SBI 1.0, TIME IPI RFENCE HSM PMU
+  jh7110 pcie: tree: 3 pcie@ node(s)
+  jh7110 pcie: tree node 0: compatible "starfive,jh7110-pcie", reg <0x9 0xc0000000 0x0 0x1000000 0x0 0x2c000000 0x0 0x100000>, reg-names "cfg","apb", linux,pci-domain <0x1>, status "okay"
+  jh7110 pcie: tree node 1: compatible "plda,pci-xpressrich3-axi", reg <0x0 0x2b000000 0x0 0x1000000 0x9 0x40000000 0x0 0x10000000>, reg-names "reg","config", linux,pci-domain absent, status "disabled"
+  jh7110 pcie: tree node 2: compatible "plda,pci-xpressrich3-axi", reg <0x0 0x2c000000 0x0 0x1000000 0x9 0xc0000000 0x0 0x10000000>, reg-names "reg","config", linux,pci-domain absent, status "disabled"
+  jh7110 pcie: port One: bridge 0x2c000000, cfg 0x9c0000000, 32-bit memory 0x38000000+0x8000000, PERST# pin Some(28)
+  jh7110 pcie: SYS clocks: 1 turned on, 1 of 1 reset(s) released, 0 step(s) rejected (already up)
+  jh7110 pcie: STG clocks: 3 turned on, 6 of 6 reset(s) released, 0 step(s) rejected
+  jh7110 pcie: link up after 1 read(s), status 0x00000130, 3 window(s) translated
+  jh7110 pcie: BENCH: link poll and windows took 3 us after the 100 ms wait; inbound 0x600 0x0000003b -> 0x0000007b, 0x604 0x00000000 -> 0x00000000
+  jh7110 pcie: root port forwards: bus numbers 0x00010100, memory base and limit 0x3ff03800
+  jh7110 pcie: the walk over 2 bus(es):
+                00:00.0 1556:1111 class 060400 bridge to buses 01..=01
+                01:00.0 15b7:5009 class 010802
+                01:01.0 15b7:5009 class 010802
+                01:02.0 15b7:5009 class 010802
+                01:03.0 15b7:5009 class 010802
+                01:04.0 15b7:5009 class 010802
+                01:05.0 15b7:5009 class 010802
+                01:06.0 15b7:5009 class 010802
+                01:07.0 15b7:5009 class 010802
+                01:08.0 15b7:5009 class 010802
+                01:09.0 15b7:5009 class 010802
+                01:0a.0 15b7:5009 class 010802
+                01:0b.0 15b7:5009 class 010802
+                01:0c.0 15b7:5009 class 010802
+                01:0d.0 15b7:5009 class 010802
+                01:0e.0 15b7:5009 class 010802
+                01:0f.0 15b7:5009 class 010802
+                01:10.0 15b7:5009 class 010802
+                01:11.0 15b7:5009 class 010802
+                01:12.0 15b7:5009 class 010802
+                01:13.0 15b7:5009 class 010802
+                01:14.0 15b7:5009 class 010802
+                01:15.0 15b7:5009 class 010802
+                01:16.0 15b7:5009 class 010802
+                01:17.0 15b7:5009 class 010802
+                01:18.0 15b7:5009 class 010802
+                01:19.0 15b7:5009 class 010802
+                01:1a.0 15b7:5009 class 010802
+                01:1b.0 15b7:5009 class 010802
+                01:1c.0 15b7:5009 class 010802
+                01:1d.0 15b7:5009 class 010802
+                01:1e.0 15b7:5009 class 010802
+                01:1f.0 15b7:5009 class 010802
+                33 function(s) over 2 bus(es) of the 2 described; mapping 2048 KiB of config space
+  smp: sbi hsm hart_start (the only mechanism RISC-V defines)
+  smp: cpu 0 is not startable by this kernel (disabled, no supervisor
+       mode, or an enable-method we do not speak); leaving it alone.
+  smp: 4 core(s) online
+  cycles      : SBI PMU counter 0, CSR 0xc00, 64 bits
+
+nife
+  isa         : rv64i m a c f d
+              : 6 hart(s), mmu sv39 declared and sv39 in use, satp.ASID 0 bits measured; read from the deprecated riscv,isa
+  firmware    : OpenSBI 0x10002, SBI 1.0, TIME IPI RFENCE HSM PMU
+  stack top        : 0xffffffc0804f8000
+  firmware handoff: 0x0000000086000000  (device tree)
+  processors       : 4 online of 6 described, boot cpu hwid 0x1
+  memory           : 4096 MiB total, 4052 MiB free (44040 KiB in use)
+  console          : NS16550 at 0xffffffc010000000, interrupt line 32
+                  : no screen; this console is the UART alone
+  interrupts       : PLIC at 0x000000000c000000, this hart's S-mode context 2
+  timer            : 100 Hz tick, counter at 4 MHz, interrupts ON
+  initial ramdisk  : 6803968 bytes at 0x0000000090000000, a nifefs archive of 131 program(s)
+  pcie             : ecam 0x00000009c0000000..0x9c0200000, bar window 0x38000000..0x40000000
+  iommu            : none (no riscv-iommu-pci function on this machine's bus)
+  mmu              : Sv39 on, fine-grained W^X tables installed, one satp, kernel high half at 0xffffffc000000000
+                  : kernel root 0x00000000400a0000, live satp root 0x00000000400a0000
+  scheduler        : 5 thread(s), round robin, preemptive
+nife machine: riscv64, 4 processor(s), 4096 MiB, 100 Hz
+  self-test       : exceptions ok      a breakpoint was caught and stepped over (1)
+  self-test       : mapping    ok      0xffffffc180000000 -> 0x420d1000, read back 0xc0ffee, unmapped
+  self-test       : frames     ok      one frame out and back at 0x420d1000; used 11012 -> Some(11013) -> Some(11012)
+  self-test       : timer      ok      the 4MHz counter advanced 80000 and 2 tick(s) arrived in ~20ms
+  self-test       : scheduler  ok      thread 5 ran and carried its captured state (0x268026802680268)
+  self-test       : preemption ok      5 never-yield threads on 4 core(s): 0 starved, 85 preemptions
+  self-test       : device_interrupt absent  no device on this port interrupts without input or a disk; the input driver and block_device prove a line where one exists
+nife: the capability core runs on riscv64.
+
+disk-read-bench: read-only NVMe bench boot (milestone 163). Reads only, through the disk tree's window.
+disk-read-bench: a skip is not a pass. release build, 4000000 Hz counter.
+disk-read-bench: measured   non_volatile_memory_express sha256 8e66d763c111dc90.. matches the table this kernel vouches for
+  capability slots: 2 of 64 at peak
+disk-read-bench: controller nvme 01:00.0 (rid 0x0100), DMA unconfined: no iommu is translating on this machine
+disk-read-bench: namespace  500107862016 bytes, 512-byte lbas, blocks_per 8
+disk-read-bench: size       GET_SIZE_BYTES through the window answers 500107862016: agrees
+disk-read-bench: landing    blocks 0..16 read twice over 0xaa then 0x55: sha256 d9946f5cdaa3c7b9.. both times
+  capability slots: 4 of 64 at peak
+disk-read-bench: read       256 x 65536 B (blocks 0..4096) in 97945 us = 171290903 B/s (382600 ns per read)
+disk-read-bench: verdict READ-AT-RATE: read 171290903 B/s over 256 reads of 65536 B, EL0 driver, nothing written; DMA unconfined: no iommu is translating on this machine
+disk-read-bench: done, halting.
+
+U-Boot SPL 2021.10 (Feb 12 2023 - 18:15:33 +0800)
+DDR version: dc2e84f0.
+Trying to boot from SPI
+
+OpenSBI v1.2
+   ____                    _____ ____ _____
+  / __ \                  / ____|  _ \_   _|
+ | |  | |_ __   ___ _ __ | (___ | |_) || |
+ | |  | | '_ \ / _ \ '_ \ \___ \|  _ < | |
+ | |__| | |_) |  __/ | | |____) | |_) || |_
+  \____/| .__/ \___|_| |_|_____/|____/_____|
+        | |
+        |_|
+
+Platform Name             : StarFive VisionFive V2
+Platform Features         : medeleg
+Platform HART Count       : 5
+Platform IPI Device       : aclint-mswi
+Platform Timer Device     : aclint-mtimer @ 4000000Hz
+Platform Console Device   : uart8250
+Platform HSM Device       : jh7110-hsm
+Platform PMU Device       : ---
+Platform Reboot Device    : pm-reset
+Platform Shutdown Device  : pm-reset
+Firmware Base             : 0x40000000
+Firmware Size             : 292 KB
+Runtime SBI Version       : 1.0
+
+Domain0 Name              : root
+Domain0 Boot HART         : 1
+Domain0 HARTs             : 0*,1*,2*,3*,4*
+Domain0 Region00          : 0x0000000002000000-0x000000000200ffff (I)
+Domain0 Region01          : 0x0000000040000000-0x000000004007ffff ()
+Domain0 Region02          : 0x0000000000000000-0xffffffffffffffff (R,W,X)
+Domain0 Next Address      : 0x0000000040200000
+Domain0 Next Arg1         : 0x0000000042200000
+Domain0 Next Mode         : S-mode
+Domain0 SysReset          : yes
+
+Boot HART ID              : 1
+Boot HART Domain          : root
+Boot HART Priv Version    : v1.11
+Boot HART Base ISA        : rv64imafdcbx
+Boot HART ISA Extensions  : none
+Boot HART PMP Count       : 8
+Boot HART PMP Granularity : 4096
+Boot HART PMP Address Bits: 34
+Boot HART MHPM Count      : 2
+Boot HART MIDELEG         : 0x0000000000000222
+Boot HART MEDELEG         : 0x000000000000b109
+
+
+U-Boot 2021.10 (Feb 12 2023 - 18:15:33 +0800), Build: jenkins-VF2_515_Branch_SDK_Release-24
+
+CPU:   rv64imacu
+Model: StarFive VisionFive V2
+DRAM:  8 GiB
+MMC:   sdio0@16010000: 0, sdio1@16020000: 1
+Loading Environment from SPIFlash... SF: Detected gd25lq128 with page size 256 Bytes, erase size 4 KiB, total 16 MiB
+*** Warning - bad CRC, using default environment
+
+StarFive EEPROM format v2
+
+--------EEPROM INFO--------
+Vendor : StarFive Technology Co., Ltd.
+Product full SN: <stripped>
+data version: 0x2
+PCB revision: 0xb2
+BOM revision: A
+Ethernet MAC0 address: 6c:cf:39:00:47:2c
+Ethernet MAC1 address: 6c:cf:39:00:47:2d
+--------EEPROM INFO--------
+
+In:    serial@10000000
+Out:   serial@10000000
+Err:   serial@10000000
+Model: StarFive VisionFive V2
+Net:   eth0: ethernet@16030000, eth1: ethernet@16040000
+switch to partitions #0, OK
+mmc1 is current device
+found device 1
+bootmode flash device 1
+** Invalid partition 3 **
+Couldn't find partition mmc 1:3
+Can't set block device
+** Invalid partition 3 **
+Couldn't find partition mmc 1:3
+Can't set block device
+Hit any key to stop autoboot:  2  1  0 
+** Invalid partition 3 **
+Couldn't find partition mmc 1:3
+Can't set block device
+Importing environment from mmc1 ...
+## Warning: Input data exceeds 1048576 bytes - truncated
+## Info: input data size = 1048578 = 0x100002
+** Invalid partition 2 **
+Couldn't find partition mmc 1:2
+Can't set block device
+## Warning: defaulting to text format
+## Error: "boot2" not defined
+switch to partitions #0, OK
+mmc1 is current device
+Scanning mmc 1:1...
+Found U-Boot script /boot.scr.uimg
+1578 bytes read in 7 ms (219.7 KiB/s)
+## Executing script at 43900000
+nife: boot.scr is driving this boot, milestones 218 and 257
+nife: tftp server is 192.168.8.206, setenv nife_boot_server to point somewhere else
+ethernet@16030000 Waiting for PHY auto negotiation to complete...... done
+BOOTP broadcast 1
+BOOTP broadcast 2
+DHCP client bound to address 192.168.8.183 (257 ms)
+Using ethernet@16030000 device
+TFTP from server 192.168.8.206; our IP address is 192.168.8.183
+Filename 'nife-network-boot.scr.uimg'.
+Load address: 0x84000000
+Loading: *#
+	 413.1 KiB/s
+done
+Bytes transferred = 1692 (69c hex)
+## Executing script at 84000000
+nife: the served boot script is driving this boot, milestone 257
+Using ethernet@16030000 device
+TFTP from server 192.168.8.206; our IP address is 192.168.8.183
+Filename 'nife-vf2.img'.
+Load address: 0x40200000
+Loading: *#################################################################
+	 #################################################################
+	 #################################################################
+	 #################################################################
+	 ##
+	 5.4 MiB/s
+done
+Bytes transferred = 3838032 (3a9050 hex)
+Using ethernet@16030000 device
+TFTP from server 192.168.8.206; our IP address is 192.168.8.183
+Filename 'nife-initial-ramdisk.img'.
+Load address: 0x90000000
+Loading: *#################################################################
+	 #################################################################
+	 #################################################################
+	 #################################################################
+	 #################################################################
+	 #################################################################
+	 #################################################################
+	 #########
+	 6.6 MiB/s
+done
+Bytes transferred = 6803968 (67d200 hex)
+nife: payload came from net
+nife: bench tree edited
+pcie@9c0000000 {
+	perst-gpios = <0x00000000 0x0000001c 0x00000001>;
+	ranges = <0x82000000 0x00000000 0x38000000 0x00000000 0x38000000 0x00000000 0x08000000 0xc3000000 0x00000009 0x80000000 0x00000009 0x80000000 0x00000000 0x40000000>;
+	linux,pci-domain = <0x00000001>;
+	reg-names = "cfg", "apb";
+	reg = <0x00000009 0xc0000000 0x00000000 0x01000000 0x00000000 0x2c000000 0x00000000 0x00100000>;
+	compatible = "starfive,jh7110-pcie";
+	status = "okay";
+};
+Moving Image from 0x40200000 to 0x80200000, end=805a8000
+## Flattened Device Tree blob at 86000000
+   Booting using the fdt blob at 0x86000000
+   Using Device Tree in place at 0000000086000000, end 0000000086012fff
+
+Starting kernel ...
+
+clk u5_dw_i2c_clk_core already disabled
+clk u5_dw_i2c_clk_apb already disabled
+
+nife on RISC-V (rv64, S-mode, Sv39)
+  hart 0 booted: high-half kernel, .bss, and the NS16550 console are up.
+  running at  : 0xffffffc080215364  (high half: Sv39 paging is on)
+  device tree : 0x0000000086000000
+  screen      : none (no qemu,fw-cfg-mmio node: this machine has no ramfb to ask for); this console is the UART
+  smp: two cpu@ nodes claim hart id 0; keeping the first
+  smp: 6 core(s) in the device tree, 5 startable
+  smp: cpu 0's riscv,isa names user mode and not supervisor: it cannot run this kernel, whatever status and mmu-type claim; not started
+  plic: S contexts from the device tree differ from the 2h+1 formula (expected on the JH7110: the disabled S7 shifts every context down one)
+  isa         : rv64i m a c f d
+              : 6 hart(s), mmu sv39 declared and sv39 in use, satp.ASID 0 bits measured; read from the deprecated riscv,isa
+  firmware    : OpenSBI 0x10002, SBI 1.0, TIME IPI RFENCE HSM PMU
+  jh7110 pcie: tree: 3 pcie@ node(s)
+  jh7110 pcie: tree node 0: compatible "starfive,jh7110-pcie", reg <0x9 0xc0000000 0x0 0x1000000 0x0 0x2c000000 0x0 0x100000>, reg-names "cfg","apb", linux,pci-domain <0x1>, status "okay"
+  jh7110 pcie: tree node 1: compatible "plda,pci-xpressrich3-axi", reg <0x0 0x2b000000 0x0 0x1000000 0x9 0x40000000 0x0 0x10000000>, reg-names "reg","config", linux,pci-domain absent, status "disabled"
+  jh7110 pcie: tree node 2: compatible "plda,pci-xpressrich3-axi", reg <0x0 0x2c000000 0x0 0x1000000 0x9 0xc0000000 0x0 0x10000000>, reg-names "reg","config", linux,pci-domain absent, status "disabled"
+  jh7110 pcie: port One: bridge 0x2c000000, cfg 0x9c0000000, 32-bit memory 0x38000000+0x8000000, PERST# pin Some(28)
+  jh7110 pcie: SYS clocks: 1 turned on, 1 of 1 reset(s) released, 0 step(s) rejected (already up)
+  jh7110 pcie: STG clocks: 3 turned on, 6 of 6 reset(s) released, 0 step(s) rejected
+  jh7110 pcie: link up after 1 read(s), status 0x00000130, 3 window(s) translated
+  jh7110 pcie: BENCH: link poll and windows took 3 us after the 100 ms wait; inbound 0x600 0x0000003b -> 0x0000007b, 0x604 0x00000000 -> 0x00000000
+  jh7110 pcie: root port forwards: bus numbers 0x00010100, memory base and limit 0x3ff03800
+  jh7110 pcie: the walk over 2 bus(es):
+                00:00.0 1556:1111 class 060400 bridge to buses 01..=01
+                01:00.0 15b7:5009 class 010802
+                01:01.0 15b7:5009 class 010802
+                01:02.0 15b7:5009 class 010802
+                01:03.0 15b7:5009 class 010802
+                01:04.0 15b7:5009 class 010802
+                01:05.0 15b7:5009 class 010802
+                01:06.0 15b7:5009 class 010802
+                01:07.0 15b7:5009 class 010802
+                01:08.0 15b7:5009 class 010802
+                01:09.0 15b7:5009 class 010802
+                01:0a.0 15b7:5009 class 010802
+                01:0b.0 15b7:5009 class 010802
+                01:0c.0 15b7:5009 class 010802
+                01:0d.0 15b7:5009 class 010802
+                01:0e.0 15b7:5009 class 010802
+                01:0f.0 15b7:5009 class 010802
+                01:10.0 15b7:5009 class 010802
+                01:11.0 15b7:5009 class 010802
+                01:12.0 15b7:5009 class 010802
+                01:13.0 15b7:5009 class 010802
+                01:14.0 15b7:5009 class 010802
+                01:15.0 15b7:5009 class 010802
+                01:16.0 15b7:5009 class 010802
+                01:17.0 15b7:5009 class 010802
+                01:18.0 15b7:5009 class 010802
+                01:19.0 15b7:5009 class 010802
+                01:1a.0 15b7:5009 class 010802
+                01:1b.0 15b7:5009 class 010802
+                01:1c.0 15b7:5009 class 010802
+                01:1d.0 15b7:5009 class 010802
+                01:1e.0 15b7:5009 class 010802
+                01:1f.0 15b7:5009 class 010802
+                33 function(s) over 2 bus(es) of the 2 described; mapping 2048 KiB of config space
+  smp: sbi hsm hart_start (the only mechanism RISC-V defines)
+  smp: cpu 0 is not startable by this kernel (disabled, no supervisor
+       mode, or an enable-method we do not speak); leaving it alone.
+  smp: 4 core(s) online
+  cycles      : SBI PMU counter 0, CSR 0xc00, 64 bits
+
+nife
+  isa         : rv64i m a c f d
+              : 6 hart(s), mmu sv39 declared and sv39 in use, satp.ASID 0 bits measured; read from the deprecated riscv,isa
+  firmware    : OpenSBI 0x10002, SBI 1.0, TIME IPI RFENCE HSM PMU
+  stack top        : 0xffffffc0804f8000
+  firmware handoff: 0x0000000086000000  (device tree)
+  processors       : 4 online of 6 described, boot cpu hwid 0x1
+  memory           : 4096 MiB total, 4052 MiB free (44040 KiB in use)
+  console          : NS16550 at 0xffffffc010000000, interrupt line 32
+                  : no screen; this console is the UART alone
+  interrupts       : PLIC at 0x000000000c000000, this hart's S-mode context 2
+  timer            : 100 Hz tick, counter at 4 MHz, interrupts ON
+  initial ramdisk  : 6803968 bytes at 0x0000000090000000, a nifefs archive of 131 program(s)
+  pcie             : ecam 0x00000009c0000000..0x9c0200000, bar window 0x38000000..0x40000000
+  iommu            : none (no riscv-iommu-pci function on this machine's bus)
+  mmu              : Sv39 on, fine-grained W^X tables installed, one satp, kernel high half at 0xffffffc000000000
+                  : kernel root 0x00000000400a0000, live satp root 0x00000000400a0000
+  scheduler        : 5 thread(s), round robin, preemptive
+nife machine: riscv64, 4 processor(s), 4096 MiB, 100 Hz
+  self-test       : exceptions ok      a breakpoint was caught and stepped over (1)
+  self-test       : mapping    ok      0xffffffc180000000 -> 0x420d1000, read back 0xc0ffee, unmapped
+  self-test       : frames     ok      one frame out and back at 0x420d1000; used 11012 -> Some(11013) -> Some(11012)
+  self-test       : timer      ok      the 4MHz counter advanced 80000 and 2 tick(s) arrived in ~20ms
+  self-test       : scheduler  ok      thread 5 ran and carried its captured state (0x268026802680268)
+  self-test       : preemption ok      5 never-yield threads on 4 core(s): 0 starved, 85 preemptions
+  self-test       : device_interrupt absent  no device on this port interrupts without input or a disk; the input driver and block_device prove a line where one exists
+nife: the capability core runs on riscv64.
+
+disk-read-bench: read-only NVMe bench boot (milestone 163). Reads only, through the disk tree's window.
+disk-read-bench: a skip is not a pass. release build, 4000000 Hz counter.
+disk-read-bench: measured   non_volatile_memory_express sha256 8e66d763c111dc90.. matches the table this kernel vouches for
+  capability slots: 2 of 64 at peak
+disk-read-bench: controller nvme 01:00.0 (rid 0x0100), DMA unconfined: no iommu is translating on this machine
+disk-read-bench: namespace  500107862016 bytes, 512-byte lbas, blocks_per 8
+disk-read-bench: size       GET_SIZE_BYTES through the window answers 500107862016: agrees
+disk-read-bench: landing    blocks 0..16 read twice over 0xaa then 0x55: sha256 d9946f5cdaa3c7b9.. both times
+  capability slots: 4 of 64 at peak
+disk-read-bench: read       256 x 65536 B (blocks 0..4096) in 98956 us = 169541323 B/s (386548 ns per read)
+disk-read-bench: verdict READ-AT-RATE: read 169541323 B/s over 256 reads of 65536 B, EL0 driver, nothing written; DMA unconfined: no iommu is translating on this machine
+disk-read-bench: done, halting.
+
+U-Boot SPL 2021.10 (Feb 12 2023 - 18:15:33 +0800)
+DDR version: dc2e84f0.
+Trying to boot from SPI
+
+OpenSBI v1.2
+   ____                    _____ ____ _____
+  / __ \                  / ____|  _ \_   _|
+ | |  | |_ __   ___ _ __ | (___ | |_) || |
+ | |  | | '_ \ / _ \ '_ \ \___ \|  _ < | |
+ | |__| | |_) |  __/ | | |____) | |_) || |_
+  \____/| .__/ \___|_| |_|_____/|____/_____|
+        | |
+        |_|
+
+Platform Name             : StarFive VisionFive V2
+Platform Features         : medeleg
+Platform HART Count       : 5
+Platform IPI Device       : aclint-mswi
+Platform Timer Device     : aclint-mtimer @ 4000000Hz
+Platform Console Device   : uart8250
+Platform HSM Device       : jh7110-hsm
+Platform PMU Device       : ---
+Platform Reboot Device    : pm-reset
+Platform Shutdown Device  : pm-reset
+Firmware Base             : 0x40000000
+Firmware Size             : 292 KB
+Runtime SBI Version       : 1.0
+
+Domain0 Name              : root
+Domain0 Boot HART         : 1
+Domain0 HARTs             : 0*,1*,2*,3*,4*
+Domain0 Region00          : 0x0000000002000000-0x000000000200ffff (I)
+Domain0 Region01          : 0x0000000040000000-0x000000004007ffff ()
+Domain0 Region02          : 0x0000000000000000-0xffffffffffffffff (R,W,X)
+Domain0 Next Address      : 0x0000000040200000
+Domain0 Next Arg1         : 0x0000000042200000
+Domain0 Next Mode         : S-mode
+Domain0 SysReset          : yes
+
+Boot HART ID              : 1
+Boot HART Domain          : root
+Boot HART Priv Version    : v1.11
+Boot HART Base ISA        : rv64imafdcbx
+Boot HART ISA Extensions  : none
+Boot HART PMP Count       : 8
+Boot HART PMP Granularity : 4096
+Boot HART PMP Address Bits: 34
+Boot HART MHPM Count      : 2
+Boot HART MIDELEG         : 0x0000000000000222
+Boot HART MEDELEG         : 0x000000000000b109
+
+
+U-Boot 2021.10 (Feb 12 2023 - 18:15:33 +0800), Build: jenkins-VF2_515_Branch_SDK_Release-24
+
+CPU:   rv64imacu
+Model: StarFive VisionFive V2
+DRAM:  8 GiB
+MMC:   sdio0@16010000: 0, sdio1@16020000: 1
+Loading Environment from SPIFlash... SF: Detected gd25lq128 with page size 256 Bytes, erase size 4 KiB, total 16 MiB
+*** Warning - bad CRC, using default environment
+
+StarFive EEPROM format v2
+
+--------EEPROM INFO--------
+Vendor : StarFive Technology Co., Ltd.
+Product full SN: <stripped>
+data version: 0x2
+PCB revision: 0xb2
+BOM revision: A
+Ethernet MAC0 address: 6c:cf:39:00:47:2c
+Ethernet MAC1 address: 6c:cf:39:00:47:2d
+--------EEPROM INFO--------
+
+In:    serial@10000000
+Out:   serial@10000000
+Err:   serial@10000000
+Model: StarFive VisionFive V2
+Net:   eth0: ethernet@16030000, eth1: ethernet@16040000
+switch to partitions #0, OK
+mmc1 is current device
+found device 1
+bootmode flash device 1
+** Invalid partition 3 **
+Couldn't find partition mmc 1:3
+Can't set block device
+** Invalid partition 3 **
+Couldn't find partition mmc 1:3
+Can't set block device
+Hit any key to stop autoboot:  2  1  0 
+** Invalid partition 3 **
+Couldn't find partition mmc 1:3
+Can't set block device
+Importing environment from mmc1 ...
+## Warning: Input data exceeds 1048576 bytes - truncated
+## Info: input data size = 1048578 = 0x100002
+** Invalid partition 2 **
+Couldn't find partition mmc 1:2
+Can't set block device
+## Warning: defaulting to text format
+## Error: "boot2" not defined
+switch to partitions #0, OK
+mmc1 is current device
+Scanning mmc 1:1...
+Found U-Boot script /boot.scr.uimg
+1578 bytes read in 8 ms (192.4 KiB/s)
+## Executing script at 43900000
+nife: boot.scr is driving this boot, milestones 218 and 257
+nife: tftp server is 192.168.8.206, setenv nife_boot_server to point somewhere else
+ethernet@16030000 Waiting for PHY auto negotiation to complete...... done
+BOOTP broadcast 1
+BOOTP broadcast 2
+DHCP client bound to address 192.168.8.183 (257 ms)
+Using ethernet@16030000 device
+TFTP from server 192.168.8.206; our IP address is 192.168.8.183
+Filename 'nife-network-boot.scr.uimg'.
+Load address: 0x84000000
+Loading: *#
+	 413.1 KiB/s
+done
+Bytes transferred = 1692 (69c hex)
+## Executing script at 84000000
+nife: the served boot script is driving this boot, milestone 257
+Using ethernet@16030000 device
+TFTP from server 192.168.8.206; our IP address is 192.168.8.183
+Filename 'nife-vf2.img'.
+Load address: 0x40200000
+Loading: *#################################################################
+	 #################################################################
+	 #################################################################
+	 #################################################################
+	 ##
+	 5.2 MiB/s
+done
+Bytes transferred = 3837920 (3a8fe0 hex)
+Using ethernet@16030000 device
+TFTP from server 192.168.8.206; our IP address is 192.168.8.183
+Filename 'nife-initial-ramdisk.img'.
+Load address: 0x90000000
+Loading: *#################################################################
+	 #################################################################
+	 #################################################################
+	 #################################################################
+	 #################################################################
+	 #################################################################
+	 #################################################################
+	 #########
+	 6 MiB/s
+done
+Bytes transferred = 6803968 (67d200 hex)
+nife: payload came from net
+nife: bench tree edited
+pcie@9c0000000 {
+	perst-gpios = <0x00000000 0x0000001c 0x00000001>;
+	ranges = <0x82000000 0x00000000 0x38000000 0x00000000 0x38000000 0x00000000 0x08000000 0xc3000000 0x00000009 0x80000000 0x00000009 0x80000000 0x00000000 0x40000000>;
+	linux,pci-domain = <0x00000001>;
+	reg-names = "cfg", "apb";
+	reg = <0x00000009 0xc0000000 0x00000000 0x01000000 0x00000000 0x2c000000 0x00000000 0x00100000>;
+	compatible = "starfive,jh7110-pcie";
+	status = "okay";
+};
+Moving Image from 0x40200000 to 0x80200000, end=805a8000
+## Flattened Device Tree blob at 86000000
+   Booting using the fdt blob at 0x86000000
+   Using Device Tree in place at 0000000086000000, end 0000000086012fff
+
+Starting kernel ...
+
+clk u5_dw_i2c_clk_core already disabled
+clk u5_dw_i2c_clk_apb already disabled
+
+nife on RISC-V (rv64, S-mode, Sv39)
+  hart 0 booted: high-half kernel, .bss, and the NS16550 console are up.
+  running at  : 0xffffffc08022c6a0  (high half: Sv39 paging is on)
+  device tree : 0x0000000086000000
+  screen      : none (no qemu,fw-cfg-mmio node: this machine has no ramfb to ask for); this console is the UART
+  smp: two cpu@ nodes claim hart id 0; keeping the first
+  smp: 6 core(s) in the device tree, 5 startable
+  smp: cpu 0's riscv,isa names user mode and not supervisor: it cannot run this kernel, whatever status and mmu-type claim; not started
+  plic: S contexts from the device tree differ from the 2h+1 formula (expected on the JH7110: the disabled S7 shifts every context down one)
+  isa         : rv64i m a c f d
+              : 6 hart(s), mmu sv39 declared and sv39 in use, satp.ASID 0 bits measured; read from the deprecated riscv,isa
+  firmware    : OpenSBI 0x10002, SBI 1.0, TIME IPI RFENCE HSM PMU
+  jh7110 pcie: tree: 3 pcie@ node(s)
+  jh7110 pcie: tree node 0: compatible "starfive,jh7110-pcie", reg <0x9 0xc0000000 0x0 0x1000000 0x0 0x2c000000 0x0 0x100000>, reg-names "cfg","apb", linux,pci-domain <0x1>, status "okay"
+  jh7110 pcie: tree node 1: compatible "plda,pci-xpressrich3-axi", reg <0x0 0x2b000000 0x0 0x1000000 0x9 0x40000000 0x0 0x10000000>, reg-names "reg","config", linux,pci-domain absent, status "disabled"
+  jh7110 pcie: tree node 2: compatible "plda,pci-xpressrich3-axi", reg <0x0 0x2c000000 0x0 0x1000000 0x9 0xc0000000 0x0 0x10000000>, reg-names "reg","config", linux,pci-domain absent, status "disabled"
+  jh7110 pcie: port One: bridge 0x2c000000, cfg 0x9c0000000, 32-bit memory 0x38000000+0x8000000, PERST# pin Some(28)
+  jh7110 pcie: SYS clocks: 1 turned on, 1 of 1 reset(s) released, 0 step(s) rejected (already up)
+  jh7110 pcie: STG clocks: 3 turned on, 6 of 6 reset(s) released, 0 step(s) rejected
+  jh7110 pcie: link up after 1 read(s), status 0x00000130, 3 window(s) translated
+  jh7110 pcie: BENCH: link poll and windows took 3 us after the 100 ms wait; inbound 0x600 0x0000003b -> 0x0000007b, 0x604 0x00000000 -> 0x00000000
+  jh7110 pcie: root port forwards: bus numbers 0x00010100, memory base and limit 0x3ff03800
+  jh7110 pcie: the walk over 2 bus(es):
+                00:00.0 1556:1111 class 060400 bridge to buses 01..=01
+                01:00.0 15b7:5009 class 010802
+                01:01.0 15b7:5009 class 010802
+                01:02.0 15b7:5009 class 010802
+                01:03.0 15b7:5009 class 010802
+                01:04.0 15b7:5009 class 010802
+                01:05.0 15b7:5009 class 010802
+                01:06.0 15b7:5009 class 010802
+                01:07.0 15b7:5009 class 010802
+                01:08.0 15b7:5009 class 010802
+                01:09.0 15b7:5009 class 010802
+                01:0a.0 15b7:5009 class 010802
+                01:0b.0 15b7:5009 class 010802
+                01:0c.0 15b7:5009 class 010802
+                01:0d.0 15b7:5009 class 010802
+                01:0e.0 15b7:5009 class 010802
+                01:0f.0 15b7:5009 class 010802
+                01:10.0 15b7:5009 class 010802
+                01:11.0 15b7:5009 class 010802
+                01:12.0 15b7:5009 class 010802
+                01:13.0 15b7:5009 class 010802
+                01:14.0 15b7:5009 class 010802
+                01:15.0 15b7:5009 class 010802
+                01:16.0 15b7:5009 class 010802
+                01:17.0 15b7:5009 class 010802
+                01:18.0 15b7:5009 class 010802
+                01:19.0 15b7:5009 class 010802
+                01:1a.0 15b7:5009 class 010802
+                01:1b.0 15b7:5009 class 010802
+                01:1c.0 15b7:5009 class 010802
+                01:1d.0 15b7:5009 class 010802
+                01:1e.0 15b7:5009 class 010802
+                01:1f.0 15b7:5009 class 010802
+                33 function(s) over 2 bus(es) of the 2 described; mapping 2048 KiB of config space
+  smp: sbi hsm hart_start (the only mechanism RISC-V defines)
+  smp: cpu 0 is not startable by this kernel (disabled, no supervisor
+       mode, or an enable-method we do not speak); leaving it alone.
+  smp: 4 core(s) online
+  cycles      : SBI PMU counter 0, CSR 0xc00, 64 bits
+
+nife
+  isa         : rv64i m a c f d
+              : 6 hart(s), mmu sv39 declared and sv39 in use, satp.ASID 0 bits measured; read from the deprecated riscv,isa
+  firmware    : OpenSBI 0x10002, SBI 1.0, TIME IPI RFENCE HSM PMU
+  stack top        : 0xffffffc0804f8000
+  firmware handoff: 0x0000000086000000  (device tree)
+  processors       : 4 online of 6 described, boot cpu hwid 0x1
+  memory           : 4096 MiB total, 4052 MiB free (44040 KiB in use)
+  console          : NS16550 at 0xffffffc010000000, interrupt line 32
+                  : no screen; this console is the UART alone
+  interrupts       : PLIC at 0x000000000c000000, this hart's S-mode context 2
+  timer            : 100 Hz tick, counter at 4 MHz, interrupts ON
+  initial ramdisk  : 6803968 bytes at 0x0000000090000000, a nifefs archive of 131 program(s)
+  pcie             : ecam 0x00000009c0000000..0x9c0200000, bar window 0x38000000..0x40000000
+  iommu            : none (no riscv-iommu-pci function on this machine's bus)
+  mmu              : Sv39 on, fine-grained W^X tables installed, one satp, kernel high half at 0xffffffc000000000
+                  : kernel root 0x00000000400a0000, live satp root 0x00000000400a0000
+  scheduler        : 5 thread(s), round robin, preemptive
+nife machine: riscv64, 4 processor(s), 4096 MiB, 100 Hz
+  self-test       : exceptions ok      a breakpoint was caught and stepped over (1)
+  self-test       : mapping    ok      0xffffffc180000000 -> 0x420d1000, read back 0xc0ffee, unmapped
+  self-test       : frames     ok      one frame out and back at 0x420d1000; used 11012 -> Some(11013) -> Some(11012)
+  self-test       : timer      ok      the 4MHz counter advanced 80000 and 2 tick(s) arrived in ~20ms
+  self-test       : scheduler  ok      thread 5 ran and carried its captured state (0x268026802680268)
+  self-test       : preemption ok      5 never-yield threads on 4 core(s): 0 starved, 85 preemptions
+  self-test       : device_interrupt absent  no device on this port interrupts without input or a disk; the input driver and block_device prove a line where one exists
+nife: the capability core runs on riscv64.
+
+soak-test: started 4 groups of one responder, 3 callers, 1 grinder and 1 tick waiter (24 user threads) on 4 online core(s), beating every 5s
+soak-test: silence longer than a few beats is a hang, not a slow run; the beat is on the wall clock and does not depend on the workload making progress
+soak-test: a clean run is a number to compare against, NOT evidence that the concurrency is correct (nifeos/record:design/roadmap/0219-a-workload-that-does-not-stop.md)
+soak-test: the threads that cross cores are the tick waiters, NOT the rendezvous pairs; a rising crossings count is the wake protocol sustained across cores under load, not the IPC workload migrating (nifeos/record:design/roadmap/0221-a-soak-that-crosses-cores.md)
+soak-test: rounds counts IPC round trips and wakes counts tick-route wakes; they are separate because they are separate quantities, and neither rate compares with a soak built differently
+soak-test-census: where the kernel placed each worker at spawn: R=responder, C=caller, G=grinder, W=tick waiter, and the number after each letter is its group
+soak-test-census: core=1 threads=5 C0 W0 W2 G3 W3
+soak-test-census: core=2 threads=6 R0 C0 R1 C1 C2 C3
+soak-test-census: core=3 threads=6 C0 G0 C1 G1 W1 G2
+soak-test-census: core=4 threads=7 C1 R2 C2 C2 R3 C3 C3
+soak-test-census: this is the boot-time lottery and NOT where the run settles: a rendezvous wake queues the peer on the waker's own core (DECISIONS 138, how a saturated workload is made to hand threads across cores), so each group converges onto one core within a few exchanges
+soak-test-census: the beat line's drifted= is how many responders, callers and grinders are no longer on the core the census above put them on; while it reads 0 that census is current, and a nonzero one is followed by the census that replaces it
+soak-test-census: tick waiters are excluded from drifted= because their movement is the point rather than a surprise, and it is already crossings= (nifeos/record:design/roadmap/0221-a-soak-that-crosses-cores.md)
+soak-test-watchdog: found the JH7110 watchdog: starfive,dskit-wdt at 0x13070000, its clocks and resets in the SYS CRG at 0x13020000 (named by this machine's tree)
+soak-test-watchdog: clock 123 0x80000000 -> 0x80000000
+soak-test-watchdog: clock 122 0x80000000 -> 0x80000000
+soak-test-watchdog: 2 of 2 reset(s) released, 0 step(s) rejected, 0 specifier(s) skipped
+soak-test-watchdog: the counter runs at 23999823 Hz, measured against this kernel's timer. The JH7110 keeps no record this kernel knows of how its previous boot ended, so a watchdog reset shows only as this kernel starting again.
+soak-test-watchdog: ARMED. THIS BUILD RESETS THE MACHINE IF THE SOAK STOPS BEATING: 720000000 ticks of the 24000000 Hz core clock counted twice, so a reset 60.0s after the last pet, which comes every 5s from the beat.
+soak-test-watchdog: a soak that FAILS prints its verdict and dump and then stops petting, so the reset follows the evidence and never replaces it. To stop the watchdog: press any key on this console. It is halted at the next beat and the soak keeps running. BENCH BUILD: typing w wedges this boot once instead.
+soak-test: t=5s beat=1 rounds=3445014 rate=689002/s wakes=2149 wakerate=429/s workers=24 refused=0 mismatch=0 stalled=0 drifted=7 crossings=695 remote=1416 steals=0 deferred=0
+soak-test-census: where the workers are NOW, the arrangement above having changed: R=responder, C=caller, G=grinder, W=tick waiter, and the number after each letter is its group
+soak-test-census: core=1 threads=5 W0 W1 W2 G3 W3
+soak-test-census: core=2 threads=4 R0 C0 C0 C0
+soak-test-census: core=3 threads=7 G0 R1 C1 C1 C1 G1 G2
+soak-test-census: core=4 threads=8 R2 C2 C2 C2 R3 C3 C3 C3
+soak-test-watchdog: BENCH: beat=1 left 594071331 before the pet, 719999992 after
+soak-test-watchdog: petted at t=5s beat=1: the count had 594071331 of 720000000 ticks left
+soak-test: t=10s beat=2 rounds=6706612 rate=652319/s wakes=4186 wakerate=407/s workers=24 refused=0 mismatch=0 stalled=0 drifted=0 crossings=1438 remote=2750 steals=0 deferred=0
+soak-test-watchdog: BENCH: beat=2 left 598728696 before the pet, 719999991 after
+soak-test: t=15s beat=3 rounds=9924037 rate=643485/s wakes=6198 wakerate=402/s workers=24 refused=0 mismatch=0 stalled=0 drifted=0 crossings=2120 remote=4051 steals=0 deferred=0
+soak-test-watchdog: BENCH: beat=3 left 599280040 before the pet, 719999991 after
+soak-test: t=20s beat=4 rounds=13142501 rate=643692/s wakes=8209 wakerate=402/s workers=24 refused=0 mismatch=0 stalled=0 drifted=0 crossings=2807 remote=5350 steals=0 deferred=0
+soak-test-watchdog: BENCH: beat=4 left 599280042 before the pet, 719999991 after
+soak-test: t=25s beat=5 rounds=16359947 rate=643489/s wakes=10219 wakerate=402/s workers=24 refused=0 mismatch=0 stalled=0 drifted=0 crossings=3501 remote=6655 steals=0 deferred=0
+soak-test-watchdog: BENCH: beat=5 left 599279972 before the pet, 719999991 after
+soak-test: t=30s beat=6 rounds=19577991 rate=643608/s wakes=12230 wakerate=402/s workers=24 refused=0 mismatch=0 stalled=0 drifted=0 crossings=4217 remote=7977 steals=0 deferred=0
+soak-test-watchdog: BENCH: beat=6 left 599280006 before the pet, 719999991 after
+soak-test: t=35s beat=7 rounds=22795800 rate=643561/s wakes=14241 wakerate=402/s workers=24 refused=0 mismatch=0 stalled=0 drifted=0 crossings=4940 remote=9276 steals=0 deferred=0
+soak-test-watchdog: BENCH: beat=7 left 599280000 before the pet, 719999991 after
+soak-test-watchdog: petted at t=35s beat=7: the count had 599280000 of 720000000 ticks left
+soak-test: t=40s beat=8 rounds=26026119 rate=646063/s wakes=16261 wakerate=404/s workers=24 refused=0 mismatch=0 stalled=0 drifted=0 crossings=5612 remote=10584 steals=0 deferred=0
+soak-test-watchdog: BENCH: beat=8 left 598799906 before the pet, 719999991 after
+soak-test: t=45s beat=9 rounds=29243949 rate=643566/s wakes=18271 wakerate=402/s workers=24 refused=0 mismatch=0 stalled=0 drifted=0 crossings=6280 remote=11911 steals=0 deferred=0
+soak-test-watchdog: BENCH: beat=9 left 599280137 before the pet, 719999991 after
+soak-test: t=50s beat=10 rounds=32461508 rate=643511/s wakes=20284 wakerate=402/s workers=24 refused=0 mismatch=0 stalled=0 drifted=0 crossings=6972 remote=13243 steals=0 deferred=0
+soak-test-watchdog: BENCH: beat=10 left 599338784 before the pet, 719999991 after
+soak-test: t=55s beat=11 rounds=35679501 rate=643598/s wakes=22294 wakerate=402/s workers=24 refused=0 mismatch=0 stalled=0 drifted=0 crossings=7673 remote=14527 steals=0 deferred=0
+soak-test-watchdog: BENCH: beat=11 left 599221231 before the pet, 719999991 after
+soak-test: t=60s beat=12 rounds=38897855 rate=643670/s wakes=24305 wakerate=402/s workers=24 refused=0 mismatch=0 stalled=0 drifted=0 crossings=8323 remote=15834 steals=0 deferred=0
+soak-test-watchdog: BENCH: beat=12 left 599280046 before the pet, 719999991 after
+soak-test: t=65s beat=13 rounds=42115188 rate=643466/s wakes=26315 wakerate=402/s workers=24 refused=0 mismatch=0 stalled=0 drifted=0 crossings=8996 remote=17159 steals=0 deferred=0
+soak-test-watchdog: BENCH: beat=13 left 599279996 before the pet, 719999992 after
+soak-test-watchdog: petted at t=65s beat=13: the count had 599279996 of 720000000 ticks left
+soak-test: t=70s beat=14 rounds=45339493 rate=644861/s wakes=28331 wakerate=403/s workers=24 refused=0 mismatch=0 stalled=0 drifted=0 crossings=9703 remote=18476 steals=0 deferred=0
+soak-test-watchdog: BENCH: beat=14 left 599098245 before the pet, 719999991 after
+soak-test: t=75s beat=15 rounds=48556994 rate=643500/s wakes=30341 wakerate=402/s workers=24 refused=0 mismatch=0 stalled=0 drifted=0 crossings=10394 remote=19784 steals=0 deferred=0
+soak-test-watchdog: BENCH: beat=15 left 599280324 before the pet, 719999991 after
+soak-test: t=80s beat=16 rounds=51782773 rate=645155/s wakes=32359 wakerate=403/s workers=24 refused=0 mismatch=0 stalled=0 drifted=0 crossings=11108 remote=21084 steals=0 deferred=0
+soak-test-watchdog: BENCH: beat=16 left 598981467 before the pet, 719999991 after
+soak-test: t=85s beat=17 rounds=54998972 rate=643239/s wakes=34368 wakerate=401/s workers=24 refused=0 mismatch=0 stalled=0 drifted=0 crossings=11787 remote=22414 steals=0 deferred=0
+soak-test-watchdog: BENCH: beat=17 left 599338775 before the pet, 719999991 after
+soak-test: t=90s beat=18 rounds=58217599 rate=643725/s wakes=36381 wakerate=402/s workers=24 refused=0 mismatch=0 stalled=0 drifted=0 crossings=12453 remote=23728 steals=0 deferred=0
+soak-test-watchdog: BENCH: beat=18 left 599279809 before the pet, 719999991 after
+soak-test: t=95s beat=19 rounds=61441866 rate=644853/s wakes=38396 wakerate=403/s workers=24 refused=0 mismatch=0 stalled=0 drifted=0 crossings=13148 remote=25022 steals=0 deferred=0
+soak-test-watchdog: BENCH: beat=19 left 598981488 before the pet, 719999991 after
+soak-test-watchdog: petted at t=95s beat=19: the count had 598981488 of 720000000 ticks left
+soak-test: t=100s beat=20 rounds=64666316 rate=644890/s wakes=40410 wakerate=402/s workers=24 refused=0 mismatch=0 stalled=0 drifted=0 crossings=13770 remote=26335 steals=0 deferred=0
+soak-test-watchdog: BENCH: beat=20 left 599039984 before the pet, 719999992 after
+soak-test: t=105s beat=21 rounds=67883388 rate=643414/s wakes=42420 wakerate=402/s workers=24 refused=0 mismatch=0 stalled=0 drifted=0 crossings=14470 remote=27640 steals=0 deferred=0
+soak-test-watchdog: BENCH: beat=21 left 599279983 before the pet, 719999991 after
+soak-test: t=110s beat=22 rounds=71101667 rate=643655/s wakes=44431 wakerate=402/s workers=24 refused=0 mismatch=0 stalled=0 drifted=0 crossings=15137 remote=28959 steals=0 deferred=0
+soak-test-watchdog: BENCH: beat=22 left 599280006 before the pet, 719999992 after
+soak-test: t=116s beat=23 rounds=74319331 rate=643532/s wakes=46442 wakerate=402/s workers=24 refused=0 mismatch=0 stalled=0 drifted=0 crossings=15760 remote=30270 steals=0 deferred=0
+soak-test-watchdog: BENCH: beat=23 left 599280052 before the pet, 719999991 after
+soak-test: t=121s beat=24 rounds=77538331 rate=643800/s wakes=48453 wakerate=402/s workers=24 refused=0 mismatch=0 stalled=0 drifted=0 crossings=16442 remote=31573 steals=0 deferred=0
+soak-test-watchdog: BENCH: beat=24 left 599279959 before the pet, 719999991 after
+soak-test: t=126s beat=25 rounds=80755816 rate=643497/s wakes=50464 wakerate=402/s workers=24 refused=0 mismatch=0 stalled=0 drifted=0 crossings=17095 remote=32907 steals=0 deferred=0
+soak-test-watchdog: BENCH: beat=25 left 599280084 before the pet, 719999992 after
+soak-test-watchdog: petted at t=126s beat=25: the count had 599280084 of 720000000 ticks left
+soak-test: t=131s beat=26 rounds=83986079 rate=646052/s wakes=52483 wakerate=403/s workers=24 refused=0 mismatch=0 stalled=0 drifted=0 crossings=17758 remote=34227 steals=0 deferred=0
+soak-test-watchdog: BENCH: beat=26 left 598858759 before the pet, 719999991 after
+soak-test: t=136s beat=27 rounds=87210388 rate=644861/s wakes=54498 wakerate=403/s workers=24 refused=0 mismatch=0 stalled=0 drifted=0 crossings=18434 remote=35550 steals=0 deferred=0
+soak-test-watchdog: BENCH: beat=27 left 599039994 before the pet, 719999991 after

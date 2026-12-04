@@ -206,6 +206,13 @@ impl Keyboard {
         self.left || self.right
     }
 
+    /// Is Caps Lock on? What a keyboard's Caps Lock light shows.
+    ///
+    /// Name: provisional, minted 2026-12-03 (UTC) by milestone/1213-usb-keyboard-lamps-and-repeat.
+    pub const fn is_capitals_lock_on(&self) -> bool {
+        self.capitals_lock
+    }
+
     /// **Feed one `virtio_input_event`**, and get back the bytes it produces, if any.
     ///
     /// `value` is 0 for a release, 1 for a press, and 2 for the device's own auto-repeat. **Repeats
@@ -291,6 +298,7 @@ mod tests {
     #[test]
     fn capitals_lock_inverts_shift_on_every_letter() {
         let mut k = Keyboard::new();
+        assert!(!k.is_capitals_lock_on());
         let mut letters = 0;
         for code in 0..=MAXIMUM_CODE {
             let Some(small) = byte(code, false).filter(u8::is_ascii_lowercase) else {
@@ -298,9 +306,11 @@ mod tests {
             };
             letters += 1;
             let capital = small.to_ascii_uppercase();
-            for (plain, shifted) in [(capital, small), (small, capital)] {
+            for (plain, shifted, on) in [(capital, small, true), (small, capital, false)] {
                 assert_eq!(k.event(EV_KEY, KEY_CAPITALS_LOCK, 1), None);
+                assert_eq!(k.is_capitals_lock_on(), on);
                 assert_eq!(k.event(EV_KEY, KEY_CAPITALS_LOCK, 0), None);
+                assert_eq!(k.is_capitals_lock_on(), on);
                 assert_eq!(k.event(EV_KEY, code, 1), Some(Bytes::one(plain)));
                 k.event(EV_KEY, KEY_LEFTSHIFT, 1);
                 assert_eq!(k.event(EV_KEY, code, 1), Some(Bytes::one(shifted)));
@@ -353,6 +363,7 @@ mod tests {
         assert_eq!(k.event(EV_KEY, 30, 1), Some(Bytes::one(b'A')));
         for value in [2, 2, 2, 0] {
             assert_eq!(k.event(EV_KEY, KEY_CAPITALS_LOCK, value), None);
+            assert!(k.is_capitals_lock_on());
             assert_eq!(k.event(EV_KEY, 30, 1), Some(Bytes::one(b'A')));
         }
         // A repeated letter keeps the case too.

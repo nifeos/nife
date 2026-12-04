@@ -8,8 +8,9 @@
 //! # Its whole authority
 //!
 //! The USB keyboard driver's: the controller's interrupt (unused; this program polls), an attach
-//! endpoint (unused), a report endpoint for its text, and the register and work pages. The IOMMU
-//! confines the controller's DMA.
+//! endpoint (unused), a report endpoint for its text, the key repeat timer and its notification
+//! (`WRITE` on each, both unused), and the register and work pages. The IOMMU confines the
+//! controller's DMA.
 //!
 //! # What it never does
 //!
