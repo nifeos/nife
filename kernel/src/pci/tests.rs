@@ -28,19 +28,18 @@ fn a_bar_past_the_direct_map_is_refused() {
 }
 
 /// **A spent MSI band refuses the function** rather than binding it to the INTx swizzle, which
-/// names the PIT's line on x86_64 and a shared source under the AIA. Hands
+/// names the PIT's line on x86_64 and a shared line under the AIA and the ITS. Hands
 /// [`bind_function_interrupt`] the `None` that `alloc_msi_vector` answers once the band is
 /// spent, for a real function that declares an INTx pin (the swizzle would answer `Some` for
 /// it), and expects no route.
 ///
 /// Falsification: attested 2026-12-03. With riscv64's `NIFE_AIA=1` and
 /// `bind_function_interrupt` falling through to the swizzle, it fails with INTx source 34.
-#[cfg(any(target_arch = "x86_64", target_arch = "riscv64"))]
+/// On aarch64 (attested 2026-12-04, `NIFE_GIC=3`), the same defect fails it with SPI 36.
 #[test_case]
 fn a_function_left_without_an_msi_vector_is_not_brought_up() {
-    #[cfg(target_arch = "riscv64")]
     if is_intx_routed() {
-        crate::testing::skip!("a PLIC machine: INTx is the route");
+        crate::testing::skip!("INTx is this machine's route (a PLIC, or a GIC with no ITS)");
     }
     assert!(is_host_bridge_present(), "no ECAM window on this machine");
     let with_a_pin = walk(&mut Ecam, 0, ecam_buses())

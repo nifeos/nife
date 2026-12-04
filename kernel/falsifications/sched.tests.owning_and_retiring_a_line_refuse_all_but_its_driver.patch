@@ -8,16 +8,16 @@ so any caller takes the line from its driver, the shape the retire had before re
 Expected to fail: "a thread that is not the owner retired the line's driver".
 
 diff --git a/kernel/src/sched/interrupt_route.rs b/kernel/src/sched/interrupt_route.rs
-index 02c2d6f46..32db46812 100644
+index 34634ace3c..bab535b6d4 100644
 --- a/kernel/src/sched/interrupt_route.rs
 +++ b/kernel/src/sched/interrupt_route.rs
-@@ -194,9 +194,6 @@ pub fn retire_interrupt_driver(intid: u32, driver: ThreadId) -> bool {
+@@ -244,9 +244,6 @@ pub fn retire_interrupt_driver(intid: u32, driver: ThreadId) -> bool {
      let Some(sched) = guard.as_mut() else {
          return false;
      };
--    if INTERRUPT_OWNERS[intid as usize].load(Ordering::Relaxed) != driver + 1 {
+-    if INTERRUPT_OWNERS[slot].load(Ordering::Relaxed) != driver + 1 {
 -        return false;
 -    }
-     INTERRUPT_OWNERS[intid as usize].store(0, Ordering::Relaxed);
+     INTERRUPT_OWNERS[slot].store(0, Ordering::Relaxed);
      if let Some(t) = sched.threads.get_mut(driver) {
          t.killed = true;

@@ -89,8 +89,7 @@ fn target_cpu(intid: u32) -> usize {
 /// or a PPI (INTID below 32) is enabled on the calling core and takes no target.
 pub fn enable(intid: u32) {
     if interrupt_translation_service::is_locality_specific_peripheral_interrupt(intid) {
-        // An LPI is edge-triggered and enabled once, when it is mapped; like an `x86_64` MSI
-        // vector, it has nothing to unmask on ACKNOWLEDGE.
+        interrupt_translation_service::set_enabled(intid, true);
         return;
     }
     let target = if intid < 32 { 0 } else { target_cpu(intid) };
@@ -111,7 +110,7 @@ pub fn enable(intid: u32) {
 /// core.
 pub(crate) fn disable(intid: u32) {
     if interrupt_translation_service::is_locality_specific_peripheral_interrupt(intid) {
-        // See `enable`: an edge does not repeat, so there is no level to hold off.
+        interrupt_translation_service::set_enabled(intid, false);
         return;
     }
     if is_v3() {
@@ -183,16 +182,39 @@ pub fn send_sgi(intid: u32, target_cpu: usize) {
 }
 
 /// **Reserve a vector a PCI function may deliver an MSI-X message on**, the arch contract's
-/// milestone-215 name. `None`: a PCI function on QEMU's `virt` raises INTx through the swizzle
+/// milestone-215 name: on a GICv3 with an ITS, the function's own LPI, the same each time it asks.
+/// `None` without an ITS ([`is_msi_routed`]), where a PCI function raises INTx through the swizzle
 /// (`machine_discovery::pci_host_bridge::intx_interrupt_number`) onto
-/// `mmu::PCI_INTERRUPT_NUMBER_BASE`, and `kernel/src/pci.rs` falls back to that. On a GICv3 with
-/// an ITS, `interrupt_translation_service::allocate` can answer instead; routing drivers'
-/// interrupts through it is nifeos/record:design/roadmap/1065, step 2, which also widens
-/// `sched::interrupt_route` past INTID 255 to admit the LPIs it returns. See
-/// nifeos/record:design/roadmap/0215-x86-64-pci-interrupt-routing.md.
-pub(crate) fn alloc_msi_vector(_requester_id: u32) -> Option<(u32, crate::pci::MsiTarget)> {
-    None
+/// `mmu::PCI_INTERRUPT_NUMBER_BASE`; and once the ITS has no more to give, where the function is
+/// refused. See nifeos/record:design/roadmap/1065, step 2.
+pub(crate) fn alloc_msi_vector(requester_id: u32) -> Option<(u32, crate::pci::MsiTarget)> {
+    interrupt_translation_service::allocate(requester_id)
 }
+
+/// **Do PCI functions interrupt by message on this machine?** Where a GICv3's ITS is up; a GICv2,
+/// and QEMU under HVF, route INTx.
+///
+/// Name: provisional, minted 2026-12-04 (UTC) by milestone/1065-aarch64-its-msi.
+pub fn is_msi_routed() -> bool {
+    interrupt_translation_service::is_active()
+}
+
+/// Where LPI `intid`'s route sits in the second half of the route table
+/// (`sched::interrupt_route`), or `None` when it is no LPI the ITS can hand out.
+///
+/// Name: provisional, minted 2026-12-04 (UTC) by milestone/1065-aarch64-its-msi.
+#[inline(always)]
+pub(crate) fn message_route_index(intid: u32) -> Option<usize> {
+    let index = intid
+        .checked_sub(interrupt_translation_service::FIRST_LOCALITY_SPECIFIC_PERIPHERAL_INTERRUPT)?
+        as usize;
+    (index < MESSAGE_ROUTES).then_some(index)
+}
+
+/// How many LPIs can be routed to a driver: every one the ITS can hand out.
+///
+/// Name: provisional, minted 2026-12-04 (UTC) by milestone/1065-aarch64-its-msi.
+pub const MESSAGE_ROUTES: usize = interrupt_translation_service::DEVICES;
 
 /// **How many interrupts a device line delivered at bring-up**, which on this port is none: no
 /// device here can be made to interrupt without input or an attached disk, so bring-up proves no
