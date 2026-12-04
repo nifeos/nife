@@ -5,8 +5,9 @@ Environment: NIFE_GIC=3 NIFE_AIA=1
 
 The defect: neighboring vectors are crossed. The kernel routes each function's vector to its own
 driver, and the function's messages arrive at the vector beside it: on aarch64 the ITS translates the
-event to the neighboring LPI, and on riscv64 the message carries the neighboring identity. The two
-functions are given neighboring vectors, so each driver's endpoint gets the other's interrupts.
+event to the neighboring LPI, and on riscv64 the message carries the neighboring identity. The disk's
+driver waits on a vector its device no longer raises; whether the neighbor is the e1000e's depends on
+what earlier tests were given, and the disk's driver is deaf either way.
 
 Expected to fail: "20 seconds and no report from the disk's driver".
 

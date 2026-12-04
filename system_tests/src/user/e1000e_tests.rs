@@ -198,7 +198,8 @@ fn is_message_routed() -> bool {
 }
 
 /// The first vector a PCI function can be given, and how many there are: the ITS's LPIs, and the
-/// route table's AIA identities.
+/// route table's AIA identities. The kernel's own constants (the ITS's first LPI and
+/// `sched`'s `MAXIMUM_INTID`) are private to it; a vector outside these fails the test by name.
 #[cfg(target_arch = "aarch64")]
 const FIRST_VECTOR: u32 = 8192;
 #[cfg(target_arch = "aarch64")]
@@ -404,7 +405,8 @@ fn each_of_two_functions_on_one_interrupt_line_hears_only_its_own() {
     let before = message_counts();
     let disk_report = start_disk();
     until_disk_reports(disk_report);
-    // Not a skip: both functions are on the bus, and the disk's driver is already running.
+    // Not a skip, as the first test's is: both functions are on the bus, and a skip here would leave
+    // the disk's driver parked on its report, holding the disk for the tests after this one.
     let wiring = e1000e_service::start_net_server(image(), socket_contract::NO_PORT_GRANT)
         .unwrap_or_else(|why| panic!("no e1000e server beside the disk's driver: {why:?}"));
     let mut two = TwoFunctions::of(lines, disk_report, wiring, &before);
