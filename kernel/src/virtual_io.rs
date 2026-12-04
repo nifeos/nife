@@ -653,7 +653,7 @@ static OWNED: core::sync::atomic::AtomicUsize = core::sync::atomic::AtomicUsize:
 /// device is confined in hardware to its DMA region plus the shadow page before it is entered in
 /// the table; the shadow ring stays as defence in depth (nifeos/record:notes/dma.md). Returns `None`, with the
 /// device unregistered and still blocked, when the IOMMU refuses to attach it
-/// ([`crate::iommu::confine`] prints why).
+/// ([`crate::iommu::confine`] prints why), and `None` when no frame is free for the shadow ring.
 pub(crate) fn register(
     transport: Transport,
     direct_memory_access_base: u64,
@@ -661,9 +661,7 @@ pub(crate) fn register(
     rid: Option<u32>,
 ) -> Option<u64> {
     // Zeroed so a stale word can never look like a valid descriptor before the first copy.
-    let shadow_base = crate::memory::alloc_zeroed()
-        .expect("no frame for the virtio shadow ring")
-        .physical_address();
+    let shadow_base = crate::memory::alloc_zeroed()?.physical_address();
 
     // Confine the device in hardware before it is entered in the table. Done outside the DEVICES
     // lock: building the domain allocates page-table frames, and the IOMMU attach takes its own

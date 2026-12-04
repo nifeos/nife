@@ -770,7 +770,7 @@ fn disk_is_direct(arch: &str, fresh: bool) -> bool {
 const DIRECT_DISK: &str = "fs disk: direct grant";
 
 /// A failure line when the filesystem disk's grant is not the one [`disk_is_direct`] expects: a
-/// silent fall back to the mediated path boots, and serves, and proves nothing.
+/// silent fallback to the mediated path boots, and serves, and proves nothing.
 fn disk_grant_failure(raw: &str, arch: &str, fresh: bool) -> Option<String> {
     let expected = disk_is_direct(arch, fresh);
     (raw.contains(DIRECT_DISK) != expected).then(|| {
