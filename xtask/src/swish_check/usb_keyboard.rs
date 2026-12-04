@@ -86,7 +86,7 @@ pub(super) fn usb_keyboard_boot(arch: &str, hubs: u8) -> bool {
     };
     // **Full speed**, set by `usb_version=1`. QEMU's `usb-kbd` defaults to high speed on an xHCI,
     // which takes a different packet size for endpoint 0 and a different interval encoding.
-    // xenon's keyboard is low speed, which QEMU does not model.
+    // xenon's keyboard is low speed, which QEMU 11.1.4's `usb-kbd` lacks.
     cmd.env(
         "NIFE_USB_KEYBOARD_OPTS",
         format!(",usb_version=1,pcap={}", capture.path().display()),
