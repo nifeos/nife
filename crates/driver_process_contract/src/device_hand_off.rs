@@ -1,9 +1,9 @@
-//! **The device handoff record**: what a starter tells a virtio driver granted direct that neither
-//! a window nor the three spawn words carry. The starter writes it on a page of its own, which it
-//! maps read-only and lists on the startup page as [`crate::virtual_io::DEVICE_HAND_OFF_KIND`]; the
-//! driver only reads it. It names the virtio device type and the role, and then holds that role's
-//! own block: the network server's port grant, the hostile display driver's target. [`write()`] and
-//! [`read`] are the one definition both sides use.
+//! **The device handoff record**: everything a starter tells a virtio driver granted direct that a
+//! window does not say. The starter writes it on a page of its own, which it maps read-only and
+//! lists on the startup page as [`crate::virtual_io::DEVICE_HAND_OFF_KIND`]; the driver only reads
+//! it, and its spawn words carry nothing. It names the virtio device type and the role, holds the
+//! function's [`HandOff`], and then that role's own block: the network server's port grant, the
+//! hostile display driver's target. [`write()`] and [`read`] are the one definition both sides use.
 //!
 //! The record is not in the DMA region because the device can write that region. Ruled
 //! 2026-12-02 (UTC), option A of the handoff channel question in
@@ -20,18 +20,22 @@
 //! | 4..8 | the virtio device type (virtio 1.2 section 5: 1 network, 2 block, 4 entropy, 16 graphics processing unit (GPU), 18 input) |
 //! | 8..12 | the role, in the driver program's own numbering |
 //! | 12..16 | reserved, zero |
-//! | 16.. | the role's block, then zero to the end of the page |
+//! | 16..40 | the function's handoff, [`HandOff::pack`]'s three words |
+//! | 40..48 | reserved, zero |
+//! | 48.. | the role's block, then zero to the end of the page |
 //!
 //! Role numbers are unique only within a device type (0 is the network server, the display driver,
 //! the keyboard driver's ring mode and the entropy service), so the device type and the role
 //! together name a role and its block. [`NetworkServerBlock`] and [`BackingEscapeBlock`] are the
 //! only blocks; every other role has none.
 //!
-//! A reader refuses a version it does not know, a device type or role it does not run, a reserved
-//! bit that is set, and any byte past the block that is not zero, so a later format cannot be
-//! misread as this one.
+//! A reader refuses a version it does not know, a device type or role it does not run, a handoff
+//! that does not unpack, a reserved bit that is set, and any byte past the block that is not zero,
+//! so a later format cannot be misread as this one.
 //!
 //! Name: provisional, minted 2026-12-02 (UTC) by milestone/1202-device-hand-off.
+
+use crate::virtual_io::HandOff;
 
 /// The record layout's version. A reader refuses every other.
 ///
@@ -45,13 +49,18 @@
 /// the first driver package is built outside this repository.
 ///
 /// Name: provisional, minted 2026-12-02 (UTC) by milestone/1202-device-hand-off.
-pub const VERSION: u32 = 1;
+pub const VERSION: u32 = 2;
 
 const VERSION_OFFSET_BYTES: usize = 0;
 const DEVICE_TYPE_OFFSET_BYTES: usize = 4;
 const ROLE_OFFSET_BYTES: usize = 8;
 const RESERVED_OFFSET_BYTES: usize = 12;
-const BLOCK_OFFSET_BYTES: usize = 16;
+const HAND_OFF_OFFSET_BYTES: usize = 16;
+const SECOND_RESERVED_OFFSET_BYTES: usize = 40;
+const BLOCK_OFFSET_BYTES: usize = 48;
+
+/// How long each of [`HandOff::pack`]'s words is.
+const HAND_OFF_WORD_BYTES: usize = 8;
 
 /// The longest block a role has. [`write()`] holds every role to it.
 const MAXIMUM_BLOCK_BYTES: usize = 8;
@@ -81,8 +90,12 @@ pub enum Refusal {
     ReservedBitsSet,
     /// The function is not a device the driver drives.
     WrongDeviceType(u32),
-    /// The record names a role the driver does not run, or not the one its spawn words carry.
+    /// The record names a role the driver does not run.
     WrongRole(u32),
+    /// [`HandOff::unpack`] refuses the record's handoff.
+    ///
+    /// Name: provisional, minted 2026-12-04 (UTC) by milestone/1202-device-record-v2.
+    BadHandOff,
     /// A byte past the role's block is not zero.
     BytesPastTheBlock,
 }
@@ -224,18 +237,26 @@ fn word<const N: usize>(bytes: &[u8], at: usize) -> [u8; N] {
     out
 }
 
-/// **Write `role`'s record over the whole of `page`**, which the starter then maps read-only.
+/// **Write the record of `role` on the function `hand_off` describes over the whole of `page`**,
+/// which the starter then maps read-only.
 /// Panics on a page shorter than [`MINIMUM_RECORD_BYTES`], which no starter passes, or on a role
 /// whose block is longer than that page holds, which no role has.
 ///
 /// Name: provisional, minted 2026-12-02 (UTC) by milestone/1202-device-hand-off.
-pub fn write<R: DirectRole>(role: R, page: &mut [u8]) {
+pub fn write<R: DirectRole>(role: R, hand_off: &HandOff, page: &mut [u8]) {
     page.fill(0);
     page[VERSION_OFFSET_BYTES..DEVICE_TYPE_OFFSET_BYTES].copy_from_slice(&VERSION.to_le_bytes());
     page[DEVICE_TYPE_OFFSET_BYTES..ROLE_OFFSET_BYTES]
         .copy_from_slice(&role.device_type().to_le_bytes());
     page[ROLE_OFFSET_BYTES..RESERVED_OFFSET_BYTES]
         .copy_from_slice(&u32::from(role.number()).to_le_bytes());
+    let words = &mut page[HAND_OFF_OFFSET_BYTES..SECOND_RESERVED_OFFSET_BYTES];
+    for (bytes, word) in words
+        .chunks_exact_mut(HAND_OFF_WORD_BYTES)
+        .zip(hand_off.pack())
+    {
+        bytes.copy_from_slice(&word.to_le_bytes());
+    }
     assert!(
         role.block_bytes() <= MAXIMUM_BLOCK_BYTES,
         "a role's block is longer than MAXIMUM_BLOCK_BYTES"
@@ -244,13 +265,14 @@ pub fn write<R: DirectRole>(role: R, page: &mut [u8]) {
     role.write_block(&mut block[..role.block_bytes()]);
 }
 
-/// **Read the record on `page`, the whole page**, for a driver that runs `R`'s roles and whose spawn
-/// words carry `role`. Refuses a page too short, another version, a set reserved bit, a device type
-/// `R` does not drive, a role `R` does not run or that is not `role`, and any byte past the role's
-/// block that is not zero. A driver calls this before it touches the device.
+/// **Read the record on `page`, the whole page**, for a driver that runs `R`'s roles: the role with
+/// its arguments, and the function's handoff. Refuses a page too short, another version, a set
+/// reserved bit, a device type `R` does not drive, a role `R` does not run, a handoff that does not
+/// unpack, and any byte past the role's block that is not zero. A driver calls this before it
+/// touches the device, and checks the handoff against its register window with [`HandOff::fits`].
 ///
 /// Name: provisional, minted 2026-12-02 (UTC) by milestone/1202-device-hand-off.
-pub fn read<R: DirectRole>(page: &[u8], role: u16) -> Result<R, Refusal> {
+pub fn read<R: DirectRole>(page: &[u8]) -> Result<(R, HandOff), Refusal> {
     if page.len() < MINIMUM_RECORD_BYTES {
         return Err(Refusal::TooShort);
     }
@@ -258,7 +280,9 @@ pub fn read<R: DirectRole>(page: &[u8], role: u16) -> Result<R, Refusal> {
     if version != VERSION {
         return Err(Refusal::UnknownVersion(version));
     }
-    if u32::from_le_bytes(word(page, RESERVED_OFFSET_BYTES)) != 0 {
+    if u32::from_le_bytes(word(page, RESERVED_OFFSET_BYTES)) != 0
+        || u64::from_le_bytes(word(page, SECOND_RESERVED_OFFSET_BYTES)) != 0
+    {
         return Err(Refusal::ReservedBitsSet);
     }
     let device_type = u32::from_le_bytes(word(page, DEVICE_TYPE_OFFSET_BYTES));
@@ -273,16 +297,20 @@ pub fn read<R: DirectRole>(page: &[u8], role: u16) -> Result<R, Refusal> {
     }
     let of_the_number = of_the_type.find(|r| u32::from(r.number()) == found);
     let known = match of_the_number {
-        Some(known) if found == u32::from(role) => *known,
-        _ => return Err(Refusal::WrongRole(found)),
+        Some(known) => *known,
+        None => return Err(Refusal::WrongRole(found)),
     };
+    let hand_off = HandOff::unpack(core::array::from_fn(|n| {
+        u64::from_le_bytes(word(page, HAND_OFF_OFFSET_BYTES + n * HAND_OFF_WORD_BYTES))
+    }))
+    .ok_or(Refusal::BadHandOff)?;
     let (block, rest) = block
         .split_at_checked(known.block_bytes())
         .ok_or(Refusal::TooShort)?;
     if rest.iter().any(|&byte| byte != 0) {
         return Err(Refusal::BytesPastTheBlock);
     }
-    Ok(known.with_block(block))
+    Ok((known.with_block(block), hand_off))
 }
 
 /// **The network server's role**, `net_stack`'s virtio entry.
@@ -534,9 +562,19 @@ mod tests {
 
     const PAGE: usize = 4096;
 
+    const HAND_OFF: HandOff = HandOff {
+        common: 0,
+        notify: 0x3000,
+        interrupt_status: 0x1000,
+        device: Some(0x2000),
+        notify_off_multiplier: 4,
+        interrupt_vector: Some(1),
+        data_plane_physical_address: 0x4010_0000,
+    };
+
     fn written<R: DirectRole>(role: R) -> [u8; PAGE] {
         let mut page = [0xa5u8; PAGE];
-        write(role, &mut page);
+        write(role, &HAND_OFF, &mut page);
         page
     }
 
@@ -552,7 +590,7 @@ mod tests {
     fn every_role_reads_back_whole() {
         fn check<R: DirectRole + PartialEq + core::fmt::Debug>(roles: &[R]) {
             for &role in roles {
-                assert_eq!(read::<R>(&written(role), role.number()), Ok(role));
+                assert_eq!(read::<R>(&written(role)), Ok((role, HAND_OFF)));
             }
         }
         check(&[SERVER]);
@@ -576,12 +614,17 @@ mod tests {
     #[test]
     fn the_layout_is_the_documented_one() {
         let page = written(SERVER);
-        assert_eq!(page[..16], [1, 0, 0, 0, 1, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0]);
+        assert_eq!(page[..16], [2, 0, 0, 0, 1, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0]);
+        // The offsets, the multiplier and vector, and the base, each a little-endian word.
+        assert_eq!(page[16..24], [0, 0, 0, 0x30, 0, 0x10, 0, 0x20]);
+        assert_eq!(page[24..32], [4, 0, 0, 0, 1, 0, 0, 0]);
+        assert_eq!(page[32..40], [0, 0, 0x10, 0x40, 0, 0, 0, 0]);
+        assert_eq!(page[40..48], [0; 8]);
         assert_eq!(
-            page[16..24],
+            page[48..56],
             [0x62, 0x1e, 0x64, 0x1e, 0xe9, 0x14, 0xe9, 0x14]
         );
-        assert!(page[24..].iter().all(|&byte| byte == 0));
+        assert!(page[56..].iter().all(|&byte| byte == 0));
         assert_eq!(written(ESCAPE)[4..12], [16, 0, 0, 0, 1, 0, 0, 0]);
     }
 
@@ -617,66 +660,53 @@ mod tests {
     fn a_record_of_another_device_type_is_refused() {
         // Role 0 is a role of all three, so only the type tells them apart.
         let page = written(SERVER);
+        assert_eq!(read::<EntropyRole>(&page), Err(Refusal::WrongDeviceType(1)));
+        assert_eq!(read::<DisplayRole>(&page), Err(Refusal::WrongDeviceType(1)));
         assert_eq!(
-            read::<EntropyRole>(&page, 0),
+            read::<KeyboardRole>(&page),
             Err(Refusal::WrongDeviceType(1))
         );
         assert_eq!(
-            read::<DisplayRole>(&page, 0),
-            Err(Refusal::WrongDeviceType(1))
-        );
-        assert_eq!(
-            read::<KeyboardRole>(&page, 0),
-            Err(Refusal::WrongDeviceType(1))
-        );
-        assert_eq!(
-            read::<NetworkServerRole>(&written(EntropyRole::Interrupt), 0),
+            read::<NetworkServerRole>(&written(EntropyRole::Interrupt)),
             Err(Refusal::WrongDeviceType(4))
         );
         // The block driver drives two types, and its numbers are not interchangeable.
         assert_eq!(
-            read::<BlockDriverRole>(&written(KeyboardRole::Ring), 0),
+            read::<BlockDriverRole>(&written(KeyboardRole::Ring)),
             Err(Refusal::WrongDeviceType(18))
         );
     }
 
-    /// **A role the driver does not run is refused**, and so is one its own program runs that its
-    /// spawn words do not carry.
+    /// **A role the driver does not run is refused.**
     #[test]
     fn a_record_of_another_role_is_refused() {
         assert_eq!(
-            read::<NetworkServerRole>(&written(BlockDriverRole::NetworkRoundTrip), 40),
+            read::<NetworkServerRole>(&written(BlockDriverRole::NetworkRoundTrip)),
             Err(Refusal::WrongRole(40))
         );
         assert_eq!(
-            read::<BlockDriverRole>(&written(SERVER), 0),
+            read::<BlockDriverRole>(&written(SERVER)),
             Err(Refusal::WrongRole(0))
-        );
-        assert_eq!(
-            read::<DisplayRole>(&written(ESCAPE), 0),
-            Err(Refusal::WrongRole(1))
         );
         let mut page = written(DisplayRole::Serve);
         page[8..12].copy_from_slice(&0x1_0000u32.to_le_bytes());
         assert_eq!(
-            read::<DisplayRole>(&page, 0),
+            read::<DisplayRole>(&page),
             Err(Refusal::WrongRole(0x1_0000))
         );
     }
 
-    /// **A driver accepts its own (device type, role) pairs and no other**, whatever its spawn words
-    /// carry.
+    /// **A driver accepts its own (device type, role) pairs and no other.**
     #[test]
     fn a_driver_accepts_only_its_own_pairs() {
         fn check<R: DirectRole>(own: &[(u32, u16)]) {
             for device_type in 0..32u32 {
                 for role in 0..64u16 {
-                    let mut page = [0u8; PAGE];
-                    page[..4].copy_from_slice(&VERSION.to_le_bytes());
+                    let mut page = written(DisplayRole::Serve);
                     page[4..8].copy_from_slice(&device_type.to_le_bytes());
                     page[8..12].copy_from_slice(&u32::from(role).to_le_bytes());
                     assert_eq!(
-                        read::<R>(&page, role).is_ok(),
+                        read::<R>(&page).is_ok(),
                         own.contains(&(device_type, role)),
                         "device type {device_type}, role {role}"
                     );
@@ -703,11 +733,11 @@ mod tests {
     /// **Every version but this one is refused**, so a later layout is never misread.
     #[test]
     fn an_unknown_version_is_refused() {
-        for version in [0, 2, u32::MAX] {
+        for version in [0, 1, 3, u32::MAX] {
             let mut page = written(SERVER);
             page[..4].copy_from_slice(&u32::to_le_bytes(version));
             assert_eq!(
-                read::<NetworkServerRole>(&page, 0),
+                read::<NetworkServerRole>(&page),
                 Err(Refusal::UnknownVersion(version))
             );
         }
@@ -720,9 +750,33 @@ mod tests {
             let mut page = written(SERVER);
             page[12..16].copy_from_slice(&(1u32 << bit).to_le_bytes());
             assert_eq!(
-                read::<NetworkServerRole>(&page, 0),
+                read::<NetworkServerRole>(&page),
                 Err(Refusal::ReservedBitsSet)
             );
+        }
+    }
+
+    /// **Each reserved bit between the handoff and the block, set alone, is refused.**
+    #[test]
+    fn a_set_bit_before_the_block_is_refused() {
+        for bit in 0..64 {
+            let mut page = written(SERVER);
+            page[40..48].copy_from_slice(&(1u64 << bit).to_le_bytes());
+            assert_eq!(
+                read::<NetworkServerRole>(&page),
+                Err(Refusal::ReservedBitsSet)
+            );
+        }
+    }
+
+    /// **A handoff that does not unpack is refused**, whichever word is wrong.
+    #[test]
+    fn a_handoff_that_does_not_unpack_is_refused() {
+        // A misaligned common configuration, a multiplier of three, a base off a page.
+        for (at, byte) in [(16, 2), (24, 3), (32, 1)] {
+            let mut page = written(SERVER);
+            page[at] = byte;
+            assert_eq!(read::<NetworkServerRole>(&page), Err(Refusal::BadHandOff));
         }
     }
 
@@ -735,12 +789,12 @@ mod tests {
             // three hours under Miri. Miri samples every 509th byte (prime) plus the last; native
             // runs every byte.
             let stride = if cfg!(miri) { 509 } else { 1 };
-            let sites = (16 + block..PAGE).step_by(stride).chain([PAGE - 1]);
+            let sites = (48 + block..PAGE).step_by(stride).chain([PAGE - 1]);
             for at in sites {
                 let mut page = written(role);
                 page[at] = 1;
                 assert_eq!(
-                    read::<R>(&page, role.number()),
+                    read::<R>(&page),
                     Err(Refusal::BytesPastTheBlock),
                     "{role:?}, byte {at}"
                 );
@@ -772,7 +826,7 @@ mod tests {
             longest::<KeyboardRole>(),
         ];
         assert_eq!(longest.into_iter().max(), Some(MAXIMUM_BLOCK_BYTES));
-        assert_eq!(MINIMUM_RECORD_BYTES, 24);
+        assert_eq!(MINIMUM_RECORD_BYTES, 56);
     }
 
     /// **A buffer shorter than the record is refused**, not read past.
@@ -780,9 +834,9 @@ mod tests {
     fn a_short_buffer_is_refused() {
         let page = written(SERVER);
         assert_eq!(
-            read::<NetworkServerRole>(&page[..MINIMUM_RECORD_BYTES - 1], 0),
+            read::<NetworkServerRole>(&page[..MINIMUM_RECORD_BYTES - 1]),
             Err(Refusal::TooShort)
         );
-        assert!(read::<NetworkServerRole>(&page[..MINIMUM_RECORD_BYTES], 0).is_ok());
+        assert!(read::<NetworkServerRole>(&page[..MINIMUM_RECORD_BYTES]).is_ok());
     }
 }

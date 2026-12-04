@@ -510,13 +510,14 @@ impl NetworkGrant {
     }
 
     /// The three spawn words: no role selector (`net_stack` is its own binary), the DMA page and
-    /// the port grant on a mediated grant; the packed handoff on a direct one.
+    /// the port grant on a mediated grant; zeros on a direct one, whose device
+    /// handoff record says the rest.
     fn words(&self) -> [u64; 3] {
         match self {
             NetworkGrant::Mediated {
                 dma, listen_grant, ..
             } => [0, *dma, *listen_grant],
-            NetworkGrant::Direct(direct) => direct.words,
+            NetworkGrant::Direct(_) => [0; 3],
         }
     }
 
@@ -883,13 +884,12 @@ fn wire_direct(
     let report = crate::sched::create_rendezvous();
     let intid = d.intid;
     let driver = crate::sched::spawn(move || {
-        let words = direct.words;
         run(
             image,
             Spawn {
-                arg0: words[0],
-                arg1: words[1],
-                arg2: words[2],
+                arg0: 0,
+                arg1: 0,
+                arg2: 0,
                 grants: &[
                     rendezvous_capability(report, Rights::WRITE), // slot 0: SEND the result
                     interrupt_capability(intid), // slot 1: WAIT / ACK the interrupt

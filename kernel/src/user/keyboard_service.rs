@@ -184,8 +184,7 @@ fn start_direct(
     d: &crate::pci::PciVirtualIoDevice,
     window: &driver_process_contract::virtual_io::RegisterWindow,
 ) -> Option<Wiring> {
-    // The role is the mode: a direct handoff fills all three spawn words, and the kernel's stand-in
-    // compositor wants the ring mode.
+    // The role is the mode, and the kernel's stand-in compositor wants the ring mode.
     let direct =
         super::virtual_io_grant::carve(d, window, KeyboardRole::Ring, DMA_PAGE_FRAMES as usize)?;
     let interrupt_ep = crate::sched::create_rendezvous();
@@ -220,13 +219,12 @@ fn start_direct(
             phys: ring,
             flags: Flags::user_data(),
         };
-        let words = direct.words;
         run(
             image,
             Spawn {
-                arg0: words[0],
-                arg1: words[1],
-                arg2: words[2],
+                arg0: 0,
+                arg1: 0,
+                arg2: 0,
                 grants: &[
                     rendezvous_capability(report, Rights::WRITE), // slot 0: status
                     interrupt_capability(intid),                  // slot 1: the event interrupt

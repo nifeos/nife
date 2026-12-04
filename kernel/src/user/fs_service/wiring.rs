@@ -201,13 +201,12 @@ fn spawn_block_server_direct(
     let blk_shared = direct.region + FRAME_BYTES; // the data pages start right after the rings page
     crate::arch::interrupt_controller::enable(intid);
     let driver = crate::sched::spawn(move || {
-        let words = direct.words;
         run(
             blk_image,
             Spawn {
-                arg0: words[0],
-                arg1: words[1],
-                arg2: words[2],
+                arg0: 0,
+                arg1: 0,
+                arg2: 0,
                 grants: &[
                     rendezvous_capability(blk_ep, Rights::READ), // slot 0: RECEIVE blk requests
                     interrupt_capability(intid),                 // slot 1: the device interrupt
