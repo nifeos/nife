@@ -65,7 +65,7 @@ fn start(arg0: u64, arg1: u64, arg2: u64) -> ! {
                 // A direct grant leaves the spawn words free, so the probe arms one build by the
                 // first.
                 #[cfg(feature = "block_driver_restart_probe")]
-                roles::die_in_first_write(arg0 != 0);
+                roles::die_in_marked_write(arg0 != 0);
                 (u64::from(granted.role.number()), granted.physical_address)
             }
             None => (arg0, arg1),

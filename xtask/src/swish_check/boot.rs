@@ -764,7 +764,11 @@ fn disk_grant_failure(raw: &str, arch: &str, fresh: bool) -> Option<String> {
         format!(
             "the filesystem disk was {}granted direct: {DIRECT_DISK:?} {}",
             if expected { "not " } else { "" },
-            if expected { "is missing" } else { "was printed" },
+            if expected {
+                "is missing"
+            } else {
+                "was printed"
+            },
         )
     })
 }

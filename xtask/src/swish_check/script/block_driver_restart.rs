@@ -10,7 +10,8 @@ use super::*;
 /// ready report after.
 ///
 /// Name: provisional, minted 2026-12-04 (UTC) by lane/file-service-disk-direct.
-pub(in crate::swish_check) const DRIVER_CRASHING_LINE: &str = "echo lost > restart.txt";
+pub(in crate::swish_check) const DRIVER_CRASHING_LINE: &str =
+    "echo die-in-this-write > restart.txt";
 
 /// The probe's script. `after` and its newline are six bytes.
 ///

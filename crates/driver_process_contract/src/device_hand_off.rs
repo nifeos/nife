@@ -636,6 +636,26 @@ mod tests {
         check(&[KeyboardRole::Ring, KeyboardRole::Direct]);
     }
 
+    /// **A reader that does not know the role gets the handoff**, and refuses the rest as [`read`]
+    /// does.
+    #[test]
+    fn the_hand_off_reads_back_without_the_role() {
+        let page = written(BlockDriverRole::Serve);
+        assert_eq!(read_hand_off(&page), Ok(HAND_OFF));
+        assert_eq!(
+            read_hand_off(&page[..MINIMUM_RECORD_BYTES - 1]),
+            Err(Refusal::TooShort)
+        );
+        let mut other = page;
+        other[VERSION_OFFSET_BYTES] = 1;
+        assert_eq!(read_hand_off(&other), Err(Refusal::UnknownVersion(1)));
+        for reserved in [RESERVED_OFFSET_BYTES, SECOND_RESERVED_OFFSET_BYTES] {
+            let mut other = page;
+            other[reserved] = 1;
+            assert_eq!(read_hand_off(&other), Err(Refusal::ReservedBitsSet));
+        }
+    }
+
     /// **The bytes are the documented ones.**
     #[test]
     fn the_layout_is_the_documented_one() {
