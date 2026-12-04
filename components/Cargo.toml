@@ -627,7 +627,7 @@ bench = false
 # person can type that needs randomness: before it, the entropy grant reached only what the system
 # spawned (`credentialer` at boot, `disk_partitioner` under the kernel's test harness), so a
 # program's dependence on unpredictable bytes was real and unreachable from a prompt. Its whole
-# authority is `grant_contract::Manifest::entropy`, which the progenitor endows and no token on the command line
+# authority is `moho_abi::grant::Manifest::entropy`, which the progenitor endows and no token on the command line
 # can name. Portable, so both ISAs' archives carry it. **Provisional name.**
 [[bin]]
 name = "uuid"
@@ -692,7 +692,7 @@ boot_ladder = { version = "0.1.0", path = "../crates/boot_ladder" }
 # What `boot_self_test` and the kernel pass between the two halves of the boot self-test.
 self_test_contract = { version = "0.1.0", path = "../crates/self_test_contract" }
 # `unstable` builds the reboot object, whose reasons `reboot` prints (decision 1128 step 10).
-moho_abi = { version = "0.1.0-pre.1", git = "https://github.com/nifeos/moho_abi", rev = "7d2fb6307f37a678424464da9c4eda5dc480e36d", features = ["unstable"] }
+moho_abi = { version = "0.1.0-pre.1", git = "https://github.com/nifeos/moho_abi", rev = "462a80f76bea3d28d67d26cfc2414ff3e5ee5560", features = ["unstable"] }
 # Named here so the first cut's `carry_interfaces!` lists can read these interfaces' ids and
 # versions (milestone 956 (the linked interfaces carry checkable versions)); each program already
 # links them through `user_mode_runtime` or `grant_plan`.
@@ -732,7 +732,6 @@ boot_slot = { version = "0.1.0", path = "../crates/boot_slot" }
 # (thin primitives or whole subsystems); default features off, so no `std`, no `alloc` and no time
 # zone database, only fixed offsets. See nifeos/record:notes/calendar.md.
 jiff = { version = "1.0.0", default-features = false }
-grant_contract = { version = "0.1.0", git = "https://github.com/partsfoundry/grant_contract", rev = "58bc6624df862d9a8419abbaf83ccfb72820e8e5" }
 grant_plan = { version = "0.1.0", path = "../crates/grant_plan" }
 program_table = { version = "0.1.0", path = "../crates/program_table" }
 # A program's manifest carried in its own bytes (milestone 597 (a program carries its manifest in an

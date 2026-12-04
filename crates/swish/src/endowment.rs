@@ -83,7 +83,7 @@ pub fn write_holdings(
     // configuration is a validated page)), and no row when absent.
     if let Some(page) = config {
         out(b"    cap ");
-        write_num(grant_contract::SHELL_CONFIGURATION_SLOT, out);
+        write_num(moho_abi::grant::SHELL_CONFIGURATION_SLOT, out);
         out(b" frame     config     READ only, NOT delegable: the page a child declaring\n");
         out(b"                                  config is endowed with, so 'caps' can show its values\n");
         write_config_values(&page, b"                                  ", out);

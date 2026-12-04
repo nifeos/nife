@@ -127,7 +127,7 @@ pub const JOBS_BUDGET_PAGES: u64 = program_table::JOB_POOL_PAGES;
 /// - Reserved at boot, not borrowed, whether or not an image ever runs.
 pub const IMAGE_POOL_PAGES: u64 = program_table::image_region_pages(
     spawn_protocol::IMAGE_MAXIMUM_PAGES,
-    grant_contract::StartupContract::Std,
+    moho_abi::grant::StartupContract::Std,
     JOB_REGION_PAGES,
 ) + spawn_protocol::IMAGE_MAXIMUM_PAGES
     + 2 * installed_programs::GENERATION_MAXIMUM_PAGES as u64;

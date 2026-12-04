@@ -18,6 +18,7 @@ pub mod job_channel_page;
 pub mod job_windows;
 pub mod spawn_protocol;
 
+mod delegated_identity;
 mod planning;
 mod program;
 #[cfg(test)]
@@ -27,9 +28,7 @@ pub use budgets::{
     DIRECTORY_JOB_REGION_PAGES, JOB_POOL_PAGES, JOB_REGION_PAGES, STD_REGION_PAGES,
     image_region_pages, job_region_pages, named_std_region_pages,
 };
-// The vocabulary the rows are written in, in scope under the names the modules here always used.
-// Not re-exported: each item has one public path, in the crate that defines it.
-pub(crate) use grant_contract::*;
+pub use delegated_identity::delegated_identity;
 pub(crate) use grant_plan::{
     Endowment, Error, ParsedInvocation, ShellHoldings, Streams, expansion,
 };
@@ -37,5 +36,8 @@ pub use image::{
     IMAGE_ROW, ImageRefusal, NO_NOTE_MANIFEST, UNVOUCHED_MANIFEST, UNVOUCHED_STD_MANIFEST, Vouch,
     image_can_carry, image_hears_words, image_manifest, image_request_fits,
 };
+// The vocabulary the rows are written in, in scope under the names the modules here always used.
+// Not re-exported: each item has one public path, in the crate that defines it.
+pub(crate) use moho_abi::grant::*;
 pub use planning::{plan, plan_stage};
 pub use program::{PROGRAM_COUNT, Program};

@@ -277,7 +277,7 @@ pub(super) fn bound_index_store(
                 fs_operation::Operation::OPENDIR,
                 fs_operation::ROOT,
                 installed_programs::DIRECTORY,
-                grant_contract::WordGrant::ReadOnly.rights(),
+                moho_abi::grant::WordGrant::ReadOnly.rights(),
             );
             return bind_window(fs, &files, (windows, w), handle);
         }

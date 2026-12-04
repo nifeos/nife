@@ -362,7 +362,7 @@ pub(super) fn start_device_services(
 /// when the boot information page names this architecture's. Neither is a failure when absent.
 /// Returns whether entropy is ready, whether it came from the instruction, and the request
 /// endpoint, which is kept for the life of the boot: `credentialer` and every child declaring
-/// [`grant_contract::Manifest::entropy`] get a view of it. See
+/// [`moho_abi::grant::Manifest::entropy`] get a view of it. See
 /// `nifeos/record:notes/system-initializer/the-boot-order.md`, "The device services".
 #[inline(never)]
 fn start_entropy(g: &Endowed, ut: u64, ent_elf: Option<&static_elf::Elf<'static>>) -> Entropy {
@@ -953,7 +953,7 @@ pub(super) fn retype_spawn_channel(ut: u64, early_spawn_endpoint: Option<u64>) -
 /// and configuration page. The file service is slot 4 when the boot has one; the clock is last, so
 /// the shell is told its slot. Clock and configuration are `READ` without `GRANT` (§43 (reading the
 /// clock is a page, setting it is a page you may write)), and the configuration page is placed at
-/// [`grant_contract::SHELL_CONFIGURATION_SLOT`] after the build. Returns the child and the clock's
+/// [`moho_abi::grant::SHELL_CONFIGURATION_SLOT`] after the build. Returns the child and the clock's
 /// slot. See `nifeos/record:notes/system-initializer/the-boot-order.md`, "The terminal stack and the shell".
 #[inline(never)]
 pub(super) fn build_shell(
@@ -1014,7 +1014,7 @@ pub(super) fn build_shell(
     // Mapped for `capabilities` to read; its capability goes at a named slot after the build, because the
     // list's slots move with what the boot granted.
     sh_maps[n_maps] = (
-        grant_contract::SHELL_CONFIGURATION_VIRTUAL_ADDRESS,
+        moho_abi::grant::SHELL_CONFIGURATION_VIRTUAL_ADDRESS,
         g.config_page,
         moho_abi::address_space::MAP_READ_ONLY,
     );
@@ -1042,7 +1042,7 @@ pub(super) fn build_shell(
         shell.tcb,
         g.config_page,
         moho_abi::rights::READ,
-        grant_contract::SHELL_CONFIGURATION_SLOT,
+        moho_abi::grant::SHELL_CONFIGURATION_SLOT,
     ));
     (shell, sh_clock_slot)
 }

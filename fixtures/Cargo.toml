@@ -641,7 +641,7 @@ components = { version = "0.1.0", path = "../components" }
 driver_process_contract = { version = "0.1.0", path = "../crates/driver_process_contract" }
 universal_serial_bus_host = { version = "0.1.0-pre.1", git = "https://github.com/partsfoundry/universal_serial_bus_host", rev = "60e9e5edd39d66c9acc9b3f83b1ce099a8a372d0" }
 extensible_host_controller_interface = { version = "0.1.0-pre.6", git = "https://github.com/partsfoundry/extensible_host_controller_interface", rev = "8d2eb653464941cf37207bfafcefcdf13dea8e95" }
-moho_abi = { version = "0.1.0-pre.1", git = "https://github.com/nifeos/moho_abi", rev = "7d2fb6307f37a678424464da9c4eda5dc480e36d" }
+moho_abi = { version = "0.1.0-pre.1", git = "https://github.com/nifeos/moho_abi", rev = "462a80f76bea3d28d67d26cfc2414ff3e5ee5560" }
 # **What a program run as bytes declares it links** (milestone 956 (the linked interfaces carry
 # checkable versions)): `carry_interfaces!` and the id and version of each interface it names that
 # no other dependency here already brings into scope.
@@ -670,7 +670,6 @@ capability_plan = { version = "0.1.0", path = "../crates/capability_plan" }
 hot_swap_contract = { version = "0.1.0", path = "../crates/hot_swap_contract" }
 # The serving loop both swappable programs run; the wire format stays in `hot_swap_contract`.
 hot_swap_server = { version = "0.1.0", path = "../crates/hot_swap_server" }
-grant_contract = { version = "0.1.0", git = "https://github.com/partsfoundry/grant_contract", rev = "58bc6624df862d9a8419abbaf83ccfb72820e8e5" }
 grant_plan = { version = "0.1.0", path = "../crates/grant_plan" }
 program_table = { version = "0.1.0", path = "../crates/program_table" }
 # The soak workload's shared page (milestone 219). The kernel reads what the soaker writes, so the

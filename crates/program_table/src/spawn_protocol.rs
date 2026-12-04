@@ -136,7 +136,7 @@ const PROGRAM_ARGUMENTS_BIT: u64 = 1 << 42;
 /// **The machine statistics page follows as one `SEND_CAPABILITY`, after every other delegated
 /// capability** (milestone 126 (the `procps` package), DECISIONS §225 (`free` sees the machine and
 /// your share)). Set by a shell that holds the page at [`MACHINE_PAGE_SLOT`] when the program's
-/// manifest declares `machine`; the progenitor maps it read-only into the child and places it at
+/// manifest declares `machine_statistics`; the progenitor maps it read-only into the child and places it at
 /// `crate::MACHINE_SLOT`, then deletes its copy.
 ///
 /// The page travels with the request because the progenitor's capability table has no slot to
@@ -890,7 +890,7 @@ pub fn wiring(w2: u64) -> Wiring {
 }
 
 /// **Whether a held job is also sent a view of the shell's budget** (milestone 933): when its
-/// program declares [`Manifest::share`](crate::Manifest::share), the third capability of the
+/// program declares [`Manifest::job_budget`](crate::Manifest::job_budget), the third capability of the
 /// held group is the shell's budget narrowed to `ENUMERATE`, which becomes the job's share view
 /// (`free`'s `Yours:`) in place of the progenitor's pool. Both sides ask this one function, so the
 /// shell never sends a capability the progenitor does not read.
@@ -898,7 +898,7 @@ pub fn wiring(w2: u64) -> Wiring {
 /// Name: provisional, minted 2026-10-27 (UTC) by lane milestone/933-every-job-built-like-a-supervised-job.
 #[must_use]
 pub const fn held_shares(program: crate::Program) -> bool {
-    program.manifest().share
+    program.manifest().job_budget
 }
 
 /// **The "release" request for job `label`** (`RELEASE_BIT`): the three words the shell sends

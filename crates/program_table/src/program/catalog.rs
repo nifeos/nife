@@ -316,8 +316,8 @@ programs! {
         /// **How much memory the machine has, and how much of this prompt's budget is spent**
         /// (milestone 126, DECISIONS §225 (`free` sees the machine and your share), `components/src/free.rs`, `crates/free`).
         ///
-        /// Two grants, and they are the ruling's two lines. [`Manifest::machine`](crate::Manifest::machine) is the machine
-        /// statistics page, which owner policy grants by default and can withhold; [`Manifest::share`](crate::Manifest::share)
+        /// Two grants, and they are the ruling's two lines. [`Manifest::machine_statistics`](crate::Manifest::machine_statistics) is the machine
+        /// statistics page, which owner policy grants by default and can withhold; [`Manifest::job_budget`](crate::Manifest::job_budget)
         /// is this prompt's job budget narrowed to `ENUMERATE`, which answers "yours". Neither can
         /// change anything: the page is read-only and the budget view cannot spend.
         ///
