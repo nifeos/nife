@@ -1,0 +1,41 @@
+Falsifies `system_tests::user::e1000e_tests::each_of_two_functions_on_one_interrupt_line_hears_only_its_own`.
+
+Architecture: aarch64, riscv64
+Environment: NIFE_GIC=3 NIFE_AIA=1
+
+The defect: neighboring vectors are crossed. The kernel routes each function's vector to its own
+driver, and the function's messages arrive at the vector beside it: on aarch64 the ITS translates the
+event to the neighboring LPI, and on riscv64 the message carries the neighboring identity. The two
+functions are given neighboring vectors, so each driver's endpoint gets the other's interrupts.
+
+Expected to fail: "20 seconds and no report from the disk's driver".
+
+diff --git a/kernel/src/arch/riscv64/interrupt_controller.rs b/kernel/src/arch/riscv64/interrupt_controller.rs
+index 13a9e5a23a..17b3475f36 100644
+--- a/kernel/src/arch/riscv64/interrupt_controller.rs
++++ b/kernel/src/arch/riscv64/interrupt_controller.rs
+@@ -399,9 +399,10 @@ pub(crate) fn alloc_msi_vector(requester_id: u32) -> Option<(u32, crate::pci::Ms
+         );
+         return None;
+     };
++    let first = highest_wired_source() + 1;
+     let target = crate::pci::MsiTarget {
+         message_address,
+-        data: identity,
++        data: first + ((identity - first) ^ 1),
+     };
+     if let Some(last) = grants[identity as usize] {
+         crate::pci_messages::silence_messages(last.requester_id);
+diff --git a/kernel/src/drivers/interrupt_translation_service.rs b/kernel/src/drivers/interrupt_translation_service.rs
+index 629cf1fa0d..29e9b82f2e 100644
+--- a/kernel/src/drivers/interrupt_translation_service.rs
++++ b/kernel/src/drivers/interrupt_translation_service.rs
+@@ -323,7 +323,7 @@ impl Its {
+         // The barrier in `run` publishes the zeroed table before `MAPD` points the ITS at it.
+         self.run(&[
+             map_device(device, EVENT_BITS, table),
+-            map_translation_interrupt(device, EVENT, interrupt, COLLECTION),
++            map_translation_interrupt(device, EVENT, interrupt ^ 1, COLLECTION),
+             invalidate(device, EVENT),
+             sync(target),
+         ]);

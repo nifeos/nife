@@ -473,8 +473,12 @@ fi
 # runner's note on that flag). Attached on every `NIFE_NET` boot because the kernel touches it only
 # when a test asks `e1000e_service` for it. `mac=` is the address `e1000e_tests` asserts reached
 # `net_stack` through the kernel; `romfile=` skips an option ROM nothing here boots.
+#
+# **A slot of its own, 00:14.0, whose INTA swizzles onto the PCI disk's line**: slot 0x10 + 4, and a
+# root-bus function's INTx is `(slot + pin - 1) % 4`. The system test of two functions on one line
+# (milestone 1065) reads the two lines back and fails if they differ.
 if [ -n "$NIFE_NET" ]; then
-    NET="$NET -netdev user,id=net2,$GUESTFWD,tftp=$TFTPDIR -device e1000e,netdev=net2,mac=52:54:00:e1:00:0e,romfile="
+    NET="$NET -netdev user,id=net2,$GUESTFWD,tftp=$TFTPDIR -device e1000e,netdev=net2,mac=52:54:00:e1:00:0e,romfile=,addr=0x14.0"
 fi
 
 # **The boot NIC's frames held** under NIFE_NET_HOLD, the id of its `-netdev` (milestone 1180): a

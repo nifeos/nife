@@ -146,6 +146,255 @@ fn the_e1000e_lease_arrives_on_its_interrupt_where_one_is_routed() {
     w.held.release_or_fail("net_stack over the e1000e NIC");
 }
 
+/// The PCI disk's driver and `net_stack` over the `e1000e`, running at once, on a machine where the
+/// two functions' INTx pins swizzle onto one line and functions interrupt by message.
+///
+/// Name: provisional, minted 2026-12-04 (UTC) by milestone/1065-two-functions-one-line.
+#[cfg(not(target_arch = "x86_64"))]
+struct TwoFunctions {
+    /// The line both pins swizzle onto.
+    line: u32,
+    /// The vector the disk was brought up on.
+    disk: u32,
+    /// The vector `net_stack` was granted.
+    network: u32,
+    /// Where each vector is routed while both drivers live.
+    disk_endpoint: crate::sched::RendezvousId,
+    network_endpoint: crate::sched::RendezvousId,
+    /// The messages each vector had delivered before either driver started.
+    disk_before: usize,
+    network_before: usize,
+    disk_report: crate::sched::RendezvousId,
+    wiring: e1000e_service::Wiring,
+}
+
+/// How long a driver that hears its interrupts is given: the read and the lease take under a second
+/// each, and this is inside the harness's 60 s hang watchdog, so a deaf driver fails by name.
+#[cfg(not(target_arch = "x86_64"))]
+const HEARD_WITHIN_SECONDS: u64 = 20;
+
+/// Wait until `condition`, or fail naming `what` after [`HEARD_WITHIN_SECONDS`].
+#[cfg(not(target_arch = "x86_64"))]
+fn until(what: &str, condition: impl Fn() -> bool) {
+    let deadline =
+        crate::arch::timer::now() + HEARD_WITHIN_SECONDS * crate::arch::timer::frequency();
+    while !condition() {
+        assert!(
+            crate::arch::timer::now() < deadline,
+            "{HEARD_WITHIN_SECONDS} seconds and no {what}",
+        );
+        crate::sched::yield_now();
+    }
+}
+
+/// Do PCI functions interrupt by message on this machine? The riscv64 runner's does with
+/// `NIFE_AIA=1`, and the aarch64 runner's with `NIFE_GIC=3`.
+#[cfg(not(target_arch = "x86_64"))]
+fn is_message_routed() -> bool {
+    #[cfg(target_arch = "riscv64")]
+    return crate::arch::interrupt_controller::is_aia();
+    #[cfg(target_arch = "aarch64")]
+    return crate::arch::interrupt_controller::is_msi_routed();
+}
+
+/// The first vector a PCI function can be given, and how many there are: the ITS's LPIs, and the
+/// route table's AIA identities.
+#[cfg(target_arch = "aarch64")]
+const FIRST_VECTOR: u32 = 8192;
+#[cfg(target_arch = "aarch64")]
+const VECTORS: usize = crate::arch::interrupt_controller::MESSAGE_ROUTES;
+#[cfg(target_arch = "riscv64")]
+const FIRST_VECTOR: u32 = 0;
+#[cfg(target_arch = "riscv64")]
+const VECTORS: usize = 256;
+
+/// Every vector's message count, taken before the functions are brought up: which vector a function
+/// is given is not known until it is.
+#[cfg(not(target_arch = "x86_64"))]
+fn message_counts() -> [usize; VECTORS] {
+    core::array::from_fn(|index| crate::arch::exceptions::msi_messages(FIRST_VECTOR + index as u32))
+}
+
+#[cfg(not(target_arch = "x86_64"))]
+impl TwoFunctions {
+    /// Start the disk's driver beside the stack `wiring` holds. Neither has been let past its
+    /// report, so both hold their vectors.
+    ///
+    /// Fails unless the two pins swizzle onto one line, each driver holds a vector, the vectors
+    /// differ from each other and from the line, and each is routed to an endpoint of its own.
+    fn start(lines: (u32, u32), wiring: e1000e_service::Wiring, before: &[usize; VECTORS]) -> Self {
+        assert_eq!(
+            lines.0, lines.1,
+            "the runner's PCI disk and e1000e do not swizzle onto one INTx line",
+        );
+        let line = lines.0;
+        let network = wiring
+            .interrupt
+            .expect("the e1000e server holds no interrupt");
+        let disk_report = virtual_io_service::start_pci(
+            program("block_driver").expect("no block_driver program in the initial ramdisk"),
+        )
+        .expect("no PCI disk was brought up on a machine that routes messages");
+        let disk = virtual_io_service::pci_disk_interrupt().expect("the disk has no interrupt");
+        assert!(
+            disk != network && disk != line && network != line,
+            "the disk was brought up on {disk} and the e1000e on {network}, with line {line} \
+             shared between them: not a vector each",
+        );
+        let count_before = |vector: u32, whose| {
+            vector
+                .checked_sub(FIRST_VECTOR)
+                .and_then(|index| before.get(index as usize).copied())
+                .unwrap_or_else(|| panic!("the {whose} was brought up on {vector}, no message's"))
+        };
+        let endpoint = |vector, whose| {
+            crate::sched::interrupt_route(vector)
+                .unwrap_or_else(|| panic!("the {whose}'s vector {vector} is routed nowhere"))
+        };
+        let two = Self {
+            line,
+            disk,
+            network,
+            disk_endpoint: endpoint(disk, "disk"),
+            network_endpoint: endpoint(network, "e1000e"),
+            disk_before: count_before(disk, "disk"),
+            network_before: count_before(network, "e1000e"),
+            disk_report,
+            wiring,
+        };
+        assert!(
+            two.disk_endpoint != two.network_endpoint,
+            "both functions' vectors are routed to one endpoint",
+        );
+        two
+    }
+
+    /// Take the disk's report, then the stack's lease, and check both. The disk's driver is left to
+    /// exit and the stack to run on.
+    fn take_reports(&self) {
+        until("report from the disk's driver", || {
+            crate::sched::rendezvous_waiting_senders(self.disk_report) > 0
+        });
+        let word = crate::sched::ipc_receive(self.disk_report)[0];
+        assert_eq!(
+            &word.to_le_bytes(),
+            b"nife: re",
+            "the disk's driver read the wrong file contents",
+        );
+        until("lease over the e1000e", || {
+            crate::sched::rendezvous_waiting_senders(self.wiring.report) > 0
+        });
+        let address = crate::sched::ipc_receive(self.wiring.report)[0] as u32;
+        assert_eq!(
+            address & 0xffff_ff00,
+            0x0A00_0200,
+            "no lease in slirp's network: {address:#010x}",
+        );
+    }
+
+    /// Give both functions back, for the tests after this one.
+    fn release(self) {
+        super::block_driver_tests::the_driver_gives_its_line_back(self.disk);
+        self.wiring
+            .held
+            .release_or_fail("net_stack over the e1000e NIC");
+    }
+}
+
+/// [`TwoFunctions::start`], or skip: where functions interrupt by INTx (a GICv2 or the PLIC) the two
+/// share a line and the second driver is refused it, and a run may attach no disk or no NIC.
+#[cfg(not(target_arch = "x86_64"))]
+macro_rules! two_functions_or_skip {
+    () => {{
+        if !is_message_routed() {
+            crate::testing::skip!("INTx is this machine's route (a GIC with no ITS, or the PLIC)");
+        }
+        let Some(lines) = e1000e_service::disk_and_e1000e_interrupt_lines() else {
+            crate::testing::skip!("not both a PCI disk and an e1000e NIC attached");
+        };
+        // The driver an earlier test started may not have left the thread table yet.
+        if let Some(interrupt) = virtual_io_service::pci_disk_interrupt() {
+            super::block_driver_tests::the_driver_gives_its_line_back(interrupt);
+        }
+        let before = message_counts();
+        let wiring = wired_or_skip!(e1000e_service::start_net_server(
+            image(),
+            socket_contract::NO_PORT_GRANT
+        ));
+        TwoFunctions::start(lines, wiring, &before)
+    }};
+}
+
+/// **Two PCI functions whose INTx pins swizzle onto one line are each given a vector of their own**
+/// (milestone 1065 (MSI replaces the interrupt lines on aarch64 and riscv64) step 4): with the
+/// disk's driver and `net_stack` over the `e1000e` both running, each holds a message vector, routed
+/// to its own endpoint, and nothing is routed at the line they would have shared. It observes the
+/// route table and the swizzle, which no system call shows.
+///
+/// Falsification: replayable `system_tests/falsifications/user.e1000e_tests.two_functions_on_one_interrupt_line_are_each_routed_their_own_message.patch`
+///
+/// Name: provisional, minted 2026-12-04 (UTC) by milestone/1065-two-functions-one-line.
+#[cfg(not(target_arch = "x86_64"))]
+#[test_case]
+fn two_functions_on_one_interrupt_line_are_each_routed_their_own_message() {
+    let two = two_functions_or_skip!();
+    assert!(
+        crate::sched::interrupt_route(two.line).is_none(),
+        "line {} is routed to a driver beside the two vectors",
+        two.line,
+    );
+    two.take_reports();
+    two.release();
+}
+
+/// **Each of the two receives every interrupt its own device raises**, with the other live beside
+/// it (milestone 1065 step 4's property): the disk's driver waits for a message per read and the
+/// stack takes its lease. The disk's vector counts its messages and its endpoint is left with none
+/// unread. The stack's vector counts messages and the stack has taken some; with no client it waits
+/// for a request, so the frames that follow the lease stay pending. It observes the message counts
+/// and the endpoints' pending signals, which no system call shows.
+///
+/// Were the two devices' messages crossed, the disk's driver would wait for a message that went to
+/// the other endpoint. The count is exact for the disk, whose driver makes two reads and waits for
+/// a message after each.
+///
+/// Falsification: replayable `system_tests/falsifications/user.e1000e_tests.each_of_two_functions_on_one_interrupt_line_hears_only_its_own.patch`
+///
+/// Name: provisional, minted 2026-12-04 (UTC) by milestone/1065-two-functions-one-line.
+#[cfg(not(target_arch = "x86_64"))]
+#[test_case]
+fn each_of_two_functions_on_one_interrupt_line_hears_only_its_own() {
+    use crate::arch::exceptions::msi_messages;
+    use crate::sched::rendezvous_pending_signals;
+    let two = two_functions_or_skip!();
+    until("report from the disk's driver", || {
+        crate::sched::rendezvous_waiting_senders(two.disk_report) > 0
+    });
+    // The driver is parked on its report, so its endpoint is still its own.
+    assert_eq!(
+        rendezvous_pending_signals(two.disk_endpoint),
+        0,
+        "the disk's driver left interrupts unread",
+    );
+    let disk_messages = msi_messages(two.disk) - two.disk_before;
+    assert_eq!(
+        disk_messages, 2,
+        "the disk's two reads reached its vector {} as {disk_messages} messages",
+        two.disk,
+    );
+    two.take_reports();
+    // Read first: a message is counted before it signals, so every signal read here is counted.
+    let pending = rendezvous_pending_signals(two.network_endpoint) as usize;
+    let network_messages = msi_messages(two.network) - two.network_before;
+    assert!(
+        pending < network_messages,
+        "the e1000e's vector {} delivered {network_messages} messages during the lease, and \
+         net_stack took none of them ({pending} are pending)",
+        two.network,
+    );
+    two.release();
+}
+
 /// **TCP end to end**: a client of the socket contract connects to slirp's echo peer
 /// (10.0.2.9:7777), sends, reads the echo back and closes, through `net_stack` and the `e1000e`
 /// data plane. Milestone 30's TCP gate, byte for byte the virtio one's client.

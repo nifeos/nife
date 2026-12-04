@@ -191,6 +191,15 @@ pub fn interrupt_this_boot() -> Option<u32> {
     crate::pci::e1000e_interrupt()
 }
 
+/// The lines the PCI disk's and this NIC's INTx pins swizzle onto, for the test of two functions on
+/// one line; `None` unless both are on the bus.
+///
+/// Name: provisional, minted 2026-12-04 (UTC) by milestone/1065-two-functions-one-line.
+#[cfg(all(feature = "system_tests", not(target_arch = "x86_64")))]
+pub fn disk_and_e1000e_interrupt_lines() -> Option<(u32, u32)> {
+    crate::pci::disk_and_e1000e_interrupt_lines()
+}
+
 fn refuse_if_busy() -> Result<(), Absent> {
     let previous = SERVER.load(core::sync::atomic::Ordering::Acquire);
     if previous != u64::MAX && crate::sched::is_thread_present(previous) {

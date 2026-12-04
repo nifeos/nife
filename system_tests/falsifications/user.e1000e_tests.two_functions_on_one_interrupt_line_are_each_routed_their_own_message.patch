@@ -1,0 +1,75 @@
+Falsifies `system_tests::user::e1000e_tests::two_functions_on_one_interrupt_line_are_each_routed_their_own_message`.
+
+Architecture: aarch64, riscv64
+Environment: NIFE_GIC=3 NIFE_AIA=1
+
+The defect: on a machine that routes messages, `alloc_msi_vector` answers none for every PCI function,
+so each falls back to its INTx pin, as it did before messages were routed. The two pins swizzle onto
+one line. The `e1000e`'s server gets no interrupt and polls.
+
+Expected to fail: "the e1000e server holds no interrupt".
+
+diff --git a/kernel/src/arch/aarch64/interrupt_controller.rs b/kernel/src/arch/aarch64/interrupt_controller.rs
+index f42b1182c1..c65591a8db 100644
+--- a/kernel/src/arch/aarch64/interrupt_controller.rs
++++ b/kernel/src/arch/aarch64/interrupt_controller.rs
+@@ -188,7 +188,8 @@ pub fn send_sgi(intid: u32, target_cpu: usize) {
+ /// `mmu::PCI_INTERRUPT_NUMBER_BASE`; and once the ITS has no more to give, where the function is
+ /// refused. See nifeos/record:design/roadmap/1065, step 2.
+ pub(crate) fn alloc_msi_vector(requester_id: u32) -> Option<(u32, crate::pci::MsiTarget)> {
+-    interrupt_translation_service::allocate(requester_id)
++    let _ = interrupt_translation_service::allocate(requester_id);
++    None
+ }
+ 
+ /// **Do PCI functions interrupt by message on this machine?** Where a GICv3's ITS is up; a GICv2,
+diff --git a/kernel/src/arch/riscv64/interrupt_controller.rs b/kernel/src/arch/riscv64/interrupt_controller.rs
+index 13a9e5a23a..18d80cc703 100644
+--- a/kernel/src/arch/riscv64/interrupt_controller.rs
++++ b/kernel/src/arch/riscv64/interrupt_controller.rs
+@@ -371,7 +371,7 @@ pub(crate) fn take_external_interrupts() {
+ /// The vector of a function brought up and never bound, or of one with an unowned route to a
+ /// destroyed rendezvous, is not handed back.
+ pub(crate) fn alloc_msi_vector(requester_id: u32) -> Option<(u32, crate::pci::MsiTarget)> {
+-    if !is_aia() {
++    if !is_aia() || requester_id < 0x10000 {
+         return None;
+     }
+     let files = crate::memory::advanced_interrupt_architecture()?.interrupt_files;
+diff --git a/kernel/src/pci.rs b/kernel/src/pci.rs
+index 0b85c12478..2af39099a3 100644
+--- a/kernel/src/pci.rs
++++ b/kernel/src/pci.rs
+@@ -927,9 +927,9 @@ fn function_interrupt(
+ /// Name: provisional, minted 2026-12-02 (UTC) by milestone/1065-riscv64-aia.
+ fn is_intx_routed() -> bool {
+     #[cfg(target_arch = "riscv64")]
+-    return !crate::arch::interrupt_controller::is_aia();
++    return true;
+     #[cfg(target_arch = "aarch64")]
+-    return !crate::arch::interrupt_controller::is_msi_routed();
++    return true;
+     #[cfg(target_arch = "x86_64")]
+     return false;
+ }
+@@ -1050,6 +1050,20 @@ fn intx_intid(bus_device_function: BusDeviceFunction) -> Option<u32> {
+     ))
+ }
+ 
++/// **The line each of two functions' INTx pin swizzles onto**: the first virtio-blk disk's and the
++/// `e1000e`'s, whether or not this machine routes INTx. `None` unless both are on the bus. Reads
++/// configuration space and brings neither function up. System tests only.
++///
++/// Name: provisional, minted 2026-12-04 (UTC) by milestone/1065-two-functions-one-line.
++#[cfg(all(feature = "system_tests", not(target_arch = "x86_64")))]
++pub(crate) fn disk_and_e1000e_interrupt_lines() -> Option<(u32, u32)> {
++    let disk = find_virtual_io_bdf(VIRTUAL_IO_BLOCK_MODERN, None, "virtio-blk")?;
++    let network = walk(&mut Ecam, 0, ecam_buses())
++        .find(|f| ::e1000e_ethernet::is_supported_device(f.vendor_id(), f.device_id()))?
++        .bus_device_function();
++    Some((intx_intid(disk)?, intx_intid(network)?))
++}
++
+ /// Every function on the bus carrying the NVMe class code, in bus-walk order. One walk for the
+ /// driver and the roster, so the controller [`find_nvme_device`] brings up is always the one the
+ /// roster calls ordinal 0.
