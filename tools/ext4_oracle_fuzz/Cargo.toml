@@ -106,3 +106,10 @@ path = "fuzz_targets/rsext4_journal_replay.rs"
 test = false
 doc = false
 bench = false
+
+[[bin]]
+name = "rsext4_power_loss"
+path = "fuzz_targets/rsext4_power_loss.rs"
+test = false
+doc = false
+bench = false
