@@ -58,8 +58,8 @@ const VECTORS: &[&str] = &[
 /// asserts the draws differ, the claim milestone 56 (secrets, credentials, and the entropy to make
 /// them safe) made for `std::random`, which a silently stubbed backend fails. `provider ok` is the
 /// object §196's ruling is about, this tree's own `cryptography_provider`: three TLS 1.3 suites,
-/// three key exchange groups with the X25519MLKEM768 hybrid first, three signature algorithms, and a key provider that
-/// refuses. No handshake happens. See nifeos/record:notes/cryptography-provider/the-exerciser-test.md.
+/// three key exchange groups with the X25519MLKEM768 hybrid first, three signature algorithms, and
+/// a key provider that refuses. No handshake happens. See nifeos/record:notes/cryptography-provider/the-exerciser-test.md.
 #[test_case]
 fn a_tls_crypto_provider_computes_what_the_specifications_say() {
     if program("cryptography_exerciser").is_none() {
