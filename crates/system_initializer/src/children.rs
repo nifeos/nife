@@ -556,7 +556,7 @@ const SCREEN_IN_VA: u64 = moho_abi::layout::PAIR_PAGES
 /// - A launch right after a session ends can be refused, while that session is being reaped.
 /// - On a mediated display a second session does not come up: its gpu driver resets the device
 ///   through the kernel's transport, and QEMU then stops the device with "Virtqueue size
-///   exceeded". Only a boot whose display was not granted direct has one, and
+///   exceeded". It appears only on a boot whose display was granted mediated, and
 ///   milestone 1205 (the `VirtualIo` object kind leaves the kernel) retires the mediated paths.
 pub(super) const GRAPHICAL_TERMINAL_SESSION_PAGES: u64 =
     464 + DIRECT_DRIVERS_PAGES + line_editor_component::supervisor::BUDGET_PAGES;

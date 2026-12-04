@@ -199,9 +199,8 @@ pub(crate) fn wire_device() -> Option<GpuDevice> {
     let d = crate::pci::find_gpu_device()?;
 
     // Contiguous, so the device's backing is one memory entry and the IOMMU domain one range.
-    let dma = crate::memory::alloc_contiguous_zeroed(DMA_PAGE_FRAMES as usize)
-        .expect("no contiguous DMA region for the GPU driver")
-        .physical_address();
+    // A direct carve refused for want of memory falls back to here: no region wires nothing.
+    let dma = crate::memory::alloc_contiguous_zeroed(DMA_PAGE_FRAMES as usize)?.physical_address();
     // A progenitor-built driver has no other way to learn the region's physical base.
     super::write_dma_phys(dma);
     let surface = dma + FRAME_BYTES; // page 1 onward: the frames the client also maps
