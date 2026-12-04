@@ -445,20 +445,21 @@ fn grant_file_system_disk(
 ) -> Option<u64> {
     match &dev.pci {
         Some(d) => match virtual_io_grant::choose_for_hand_over(d) {
-            Ok((window, registers)) => {
-                stage_direct(
-                    information,
-                    &DirectStage {
-                        device: (Kind::VIRTUAL_IO_BLOCK, 1),
-                        name: "fs disk",
-                        function: (d, dev.intid, dev.rid),
-                        grant: (&window, registers),
-                        pages: 1 + file_system_contract::block::TRANSFER_BLOCKS,
-                    },
-                    ::driver_process_contract::device_hand_off::BlockDriverRole::Serve,
-                )?;
-                return Some(grant_file_client_windows(tid));
-            }
+            Ok((window, registers)) => match stage_direct(
+                information,
+                &DirectStage {
+                    device: (Kind::VIRTUAL_IO_BLOCK, 1),
+                    name: "fs disk",
+                    function: (d, dev.intid, dev.rid),
+                    grant: (&window, registers),
+                    pages: 1 + file_system_contract::block::TRANSFER_BLOCKS,
+                },
+                ::driver_process_contract::device_hand_off::BlockDriverRole::Serve,
+            ) {
+                Ok(_) => return Some(grant_file_client_windows(tid)),
+                Err(DirectRefusal::Line) => return None,
+                Err(DirectRefusal::Carve) => {}
+            },
             Err(why) => crate::println!("  fs disk: mediated grant ({why:?})"),
         },
         None => crate::println!("  fs disk: mediated grant (virtio-mmio)"),
@@ -544,31 +545,58 @@ struct DirectStage<'a> {
     pages: usize,
 }
 
+/// Why [`stage_direct`] staged nothing.
+///
+/// Name: provisional, minted 2026-12-04 (UTC) by lane/graphical-session-direct.
+enum DirectRefusal {
+    /// The interrupt line already has a driver, or cannot be routed: no grant of this device can
+    /// take its interrupts, so the caller stages nothing.
+    ///
+    /// Name: provisional, minted 2026-12-04 (UTC) by lane/graphical-session-direct.
+    Line,
+    /// No DMA run or record frame was free, or the IOMMU refused to attach the function. The route
+    /// is taken back, so the caller grants the device mediated instead.
+    ///
+    /// Name: provisional, minted 2026-12-04 (UTC) by lane/graphical-session-direct.
+    Carve,
+}
+
+/// The sentence [`stage_direct`] prints after `{name}: ` when it falls back.
+///
+/// Name: provisional, minted 2026-12-04 (UTC) by lane/graphical-session-direct.
+const CARVE_REFUSED: &str = "its direct grant could not be carved, so it is granted mediated";
+
 /// A device staged for a direct grant (milestone 1202 (direct transports for the other four virtio
 /// drivers)): its interrupt and its DMA run as its own record, and its register run and device
 /// handoff record beside them, which whoever builds its driver resets it through before each one.
-/// The DMA run's physical base, or `None`, with nothing staged, when the line already has a driver
-/// or the function cannot be confined. The line is routed first, so a refusal leaves the function
-/// as it was found.
+/// The DMA run's physical base, or why nothing is staged ([`DirectRefusal`]). The line is routed
+/// first; when the carve then fails the route is taken back before this returns, so the caller's
+/// mediated grant can route the line again.
+///
+/// Under the kernel's `direct_carve_refusal_probe` feature every carve is refused, for
+/// `script/swish-check --direct-carve-refused`.
 ///
 /// Name: provisional, minted 2026-12-04 (UTC) by lane/graphical-session-direct.
 fn stage_direct(
     information: &mut BootInformation,
     stage: &DirectStage<'_>,
     role: impl ::driver_process_contract::device_hand_off::DirectRole,
-) -> Option<u64> {
+) -> Result<u64, DirectRefusal> {
     let (d, intid, rid) = stage.function;
     let (kind, instance) = stage.device;
-    if !route_interrupt_or_report(intid, crate::sched::create_rendezvous(), stage.name, rid) {
-        return None;
+    let ep = crate::sched::create_rendezvous();
+    if !route_interrupt_or_report(intid, ep, stage.name, rid) {
+        return Err(DirectRefusal::Line);
     }
-    let Some(hand_over) = virtual_io_grant::carve_for_hand_over(d, stage.grant, role, stage.pages)
-    else {
-        crate::println!(
-            "  {}: REFUSED, its direct grant could not be carved",
-            stage.name
-        );
-        return None;
+    let carved = if cfg!(feature = "direct_carve_refusal_probe") {
+        None
+    } else {
+        virtual_io_grant::carve_for_hand_over(d, stage.grant, role, stage.pages)
+    };
+    let Some(hand_over) = carved else {
+        crate::sched::unbind_interrupt(intid, ep);
+        crate::println!("  {}: {CARVE_REFUSED}", stage.name);
+        return Err(DirectRefusal::Carve);
     };
     crate::arch::interrupt_controller::enable(intid);
     let all = Rights::READ.union(Rights::WRITE).union(Rights::GRANT);
@@ -605,7 +633,7 @@ fn stage_direct(
         page_frame_capability(hand_over.record, Rights::READ.union(Rights::GRANT)),
     );
     crate::println!("  {}: direct grant", stage.name);
-    Some(hand_over.region)
+    Ok(hand_over.region)
 }
 
 /// A fresh client-window pool at [`FixedSlot::FILE_CLIENT_WINDOWS`]; its physical base.
@@ -840,23 +868,30 @@ fn grant_display(information: &mut BootInformation) -> Option<()> {
     let run = display_service::GPU_DMA_RUN;
     let surface_run = display_service::GPU_SURFACE_RUN;
     let all = Rights::READ.union(Rights::WRITE).union(Rights::GRANT);
-    let surface = match virtual_io_grant::choose_for_hand_over(&d) {
-        Ok((window, registers)) => {
-            let region = stage_direct(
-                information,
-                &DirectStage {
-                    device: (Kind::VIRTUAL_IO_GRAPHICS, 0),
-                    name: "display",
-                    function: (&d, d.intid, Some(d.rid)),
-                    grant: (&window, registers),
-                    pages: run.get() as usize,
-                },
-                ::driver_process_contract::device_hand_off::DisplayRole::Serve,
-            )?;
-            region + FRAME_BYTES
-        }
+    let direct = match virtual_io_grant::choose_for_hand_over(&d) {
+        Ok((window, registers)) => match stage_direct(
+            information,
+            &DirectStage {
+                device: (Kind::VIRTUAL_IO_GRAPHICS, 0),
+                name: "display",
+                function: (&d, d.intid, Some(d.rid)),
+                grant: (&window, registers),
+                pages: run.get() as usize,
+            },
+            ::driver_process_contract::device_hand_off::DisplayRole::Serve,
+        ) {
+            Ok(region) => Some(region),
+            Err(DirectRefusal::Line) => return None,
+            Err(DirectRefusal::Carve) => None,
+        },
         Err(why) => {
             crate::println!("  display: mediated grant ({why:?})");
+            None
+        }
+    };
+    let surface = match direct {
+        Some(region) => region + FRAME_BYTES,
+        None => {
             let g = display_service::wire_device()?;
             stage_mediated(
                 information,
@@ -890,32 +925,37 @@ fn grant_display(information: &mut BootInformation) -> Option<()> {
 /// Name: provisional, minted 2026-12-04 (UTC) by lane/graphical-session-direct.
 fn grant_keyboard(information: &mut BootInformation) -> Option<()> {
     let d = crate::pci::find_input_device()?;
-    match virtual_io_grant::choose_for_hand_over(&d) {
-        Ok((window, registers)) => {
-            stage_direct(
-                information,
-                &DirectStage {
-                    device: (Kind::VIRTUAL_IO_KEYBOARD, 0),
-                    name: "keyboard",
-                    function: (&d, d.intid, Some(d.rid)),
-                    grant: (&window, registers),
-                    pages: keyboard_service::DMA_PAGE_FRAMES as usize,
-                },
-                ::driver_process_contract::device_hand_off::KeyboardRole::Direct,
-            )?;
-        }
+    let direct = match virtual_io_grant::choose_for_hand_over(&d) {
+        Ok((window, registers)) => match stage_direct(
+            information,
+            &DirectStage {
+                device: (Kind::VIRTUAL_IO_KEYBOARD, 0),
+                name: "keyboard",
+                function: (&d, d.intid, Some(d.rid)),
+                grant: (&window, registers),
+                pages: keyboard_service::DMA_PAGE_FRAMES as usize,
+            },
+            ::driver_process_contract::device_hand_off::KeyboardRole::Direct,
+        ) {
+            Ok(_) => true,
+            Err(DirectRefusal::Line) => return None,
+            Err(DirectRefusal::Carve) => false,
+        },
         Err(why) => {
             crate::println!("  keyboard: mediated grant ({why:?})");
-            let k = keyboard_service::wire_device()?;
-            let all = Rights::READ.union(Rights::WRITE).union(Rights::GRANT);
-            stage_mediated(
-                information,
-                Kind::VIRTUAL_IO_KEYBOARD,
-                (k.vid, k.intid),
-                page_frame_capability(k.dma, all),
-                1,
-            );
+            false
         }
+    };
+    if !direct {
+        let k = keyboard_service::wire_device()?;
+        let all = Rights::READ.union(Rights::WRITE).union(Rights::GRANT);
+        stage_mediated(
+            information,
+            Kind::VIRTUAL_IO_KEYBOARD,
+            (k.vid, k.intid),
+            page_frame_capability(k.dma, all),
+            1,
+        );
     }
     Some(())
 }

@@ -563,6 +563,7 @@ fn transcript_failures(leg: &Leg, console: &Console, failed: &mut Vec<String>) -
     }
     failed.extend(disk_grant_failure(&raw_transcript, arch, leg.fresh));
     failed.extend(display_grant_failure(&raw_transcript));
+    failed.extend(carve_refusal_failure(&raw_transcript));
     failed.extend(slot_gauge_failure(arch, &after_hand_over(&raw_transcript)));
     failed.extend(stack_gauge_failures(arch, &console.gauges, &filtered));
     failed.extend(job_pool_failure(&filtered));
@@ -760,7 +761,8 @@ fn build_leg(arch: &str, fresh: bool) -> bool {
 ///
 /// Name: provisional, minted 2026-12-04 (UTC) by lane/file-service-disk-direct.
 fn disk_is_direct(arch: &str, fresh: bool) -> bool {
-    arch == "x86_64" || !fresh || probe() == Probe::BlockDriverRestart
+    probe() != Probe::DirectCarveRefused
+        && (arch == "x86_64" || !fresh || probe() == Probe::BlockDriverRestart)
 }
 
 /// What the kernel prints when it grants the filesystem disk direct.
@@ -781,6 +783,38 @@ fn disk_grant_failure(raw: &str, arch: &str, fresh: bool) -> Option<String> {
             },
         )
     })
+}
+
+/// What the kernel prints after a device's name when its direct grant could not be carved:
+/// `kernel::user::progenitor_boot::CARVE_REFUSED`, kept in step by hand.
+///
+/// Name: provisional, minted 2026-12-04 (UTC) by lane/graphical-session-direct.
+const CARVE_REFUSED: &str = "its direct grant could not be carved, so it is granted mediated";
+
+/// **A failure line when `--direct-carve-refused` did not show the fall back**: no device said its
+/// carve was refused, a device was still granted direct, or a mediated grant found its interrupt
+/// line still held (the route the refused grant made, not taken back). The boot's own lines then
+/// show the mediated drivers working on their interrupts.
+///
+/// Name: provisional, minted 2026-12-04 (UTC) by lane/graphical-session-direct.
+fn carve_refusal_failure(raw: &str) -> Option<String> {
+    if probe() != Probe::DirectCarveRefused {
+        return None;
+    }
+    if !raw.contains(CARVE_REFUSED) {
+        return Some(format!("no device fell back: {CARVE_REFUSED:?} is missing"));
+    }
+    if let Some(line) = raw
+        .lines()
+        .find(|l| l.trim_end().ends_with(": direct grant"))
+    {
+        return Some(format!(
+            "a device was granted direct with every carve refused: {line:?}"
+        ));
+    }
+    raw.lines()
+        .find(|l| l.contains("REFUSED, the line already has a driver"))
+        .map(|line| format!("a fall back found its interrupt line still held: {line:?}"))
 }
 
 /// What the kernel prints when it grants the display direct.

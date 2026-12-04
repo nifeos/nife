@@ -150,7 +150,6 @@ pub fn bind_interrupt(intid: u32, ep: RendezvousId) -> Result<(), InterruptLineH
 /// not have the line. Does nothing to another rendezvous's route or to an owned one.
 ///
 /// Name: provisional, minted 2026-12-03 (UTC) by milestone/1065-aia-bugs.
-#[cfg(target_arch = "riscv64")]
 pub(crate) fn unbind_interrupt(intid: u32, ep: RendezvousId) {
     let Some(slot) = route_slot(intid) else {
         return;
