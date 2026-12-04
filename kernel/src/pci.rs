@@ -937,10 +937,11 @@ fn is_intx_routed() -> bool {
 /// [`function_interrupt`] given what `alloc_msi_vector` answered, so a test can hand it the `None`
 /// of a spent band.
 ///
-/// On x86_64, under the AIA and under an ITS, `None` refuses the function, loudly. On x86_64 the kernel interprets
-/// no AML, so it cannot learn which IO APIC input a function's INTx pin drives, and a swizzle onto
-/// interrupt 0 names the PIT's line, which would arm the driver on the timer. Under the AIA and the
-/// ITS a swizzled line is one other functions share, and its driver would wake for theirs. A function that cannot be heard is better not brought up than brought up deaf.
+/// On x86_64, under the AIA and under an ITS, `None` refuses the function, loudly. On x86_64 the
+/// kernel interprets no AML, so it cannot learn which IO APIC input a function's INTx pin drives,
+/// and a swizzle onto interrupt 0 names the PIT's line, which would arm the driver on the timer.
+/// Under the AIA and the ITS a swizzled line is one other functions share, and its driver would
+/// wake for theirs. A function that cannot be heard is better not brought up than brought up deaf.
 ///
 /// Name: provisional, minted 2026-12-02 (UTC) by lane/msi-band-spent-refuses-the-function.
 fn bind_function_interrupt(
@@ -952,8 +953,8 @@ fn bind_function_interrupt(
     match granted {
         Some((intid, target)) => {
             // No fallback to INTx when MSI is refused. On x86_64 no INTx route is known (this
-            // function's doc); under the AIA and the ITS a function that declares no message is not brought
-            // up, rather than sharing a line.
+            // function's doc); under the AIA and the ITS a function that declares no message is not
+            // brought up, rather than sharing a line.
             if msi_fallback
                 && matches!(
                     pci_configuration_space::msix_capability(bus_device_function, &mut Ecam),

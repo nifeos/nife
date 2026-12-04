@@ -35,7 +35,7 @@ fn a_bar_past_the_direct_map_is_refused() {
 ///
 /// Falsification: attested 2026-12-03. With riscv64's `NIFE_AIA=1` and
 /// `bind_function_interrupt` falling through to the swizzle, it fails with INTx source 34.
-/// On aarch64 (attested 2026-12-04, `NIFE_GIC=3`), the same defect fails it with an SPI.
+/// On aarch64 (attested 2026-12-04, `NIFE_GIC=3`), the same defect fails it with SPI 36.
 #[test_case]
 fn a_function_left_without_an_msi_vector_is_not_brought_up() {
     if is_intx_routed() {

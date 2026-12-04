@@ -9,11 +9,11 @@ interrupt lines on aarch64 and riscv64).
 Expected to fail: "a second rendezvous was bound to a line whose driver is alive".
 
 diff --git a/kernel/src/sched/interrupt_route.rs b/kernel/src/sched/interrupt_route.rs
-index 02c2d6f46..c43fb4447 100644
+index 34634ace3c..58089d10ec 100644
 --- a/kernel/src/sched/interrupt_route.rs
 +++ b/kernel/src/sched/interrupt_route.rs
-@@ -89,11 +89,6 @@ pub fn bind_interrupt(intid: u32, ep: RendezvousId) -> Result<(), InterruptLineH
-     );
+@@ -120,11 +120,6 @@ pub fn bind_interrupt(intid: u32, ep: RendezvousId) -> Result<(), InterruptLineH
+     };
      let mut guard = IPC_TABLES.lock();
      // Checked and published under one hold, so two binds racing for a free line cannot both win.
 -    if let Some(holder) = live_route(guard.as_ref(), intid)
