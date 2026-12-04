@@ -48,7 +48,7 @@ const USB_KEYBOARD_HOLD_MILLISECONDS: u64 = 2000;
 /// right behind each press of it, and `HELlo` back; the Caps Lock light told on and off; and a held
 /// key that types again until it is released and not after.
 /// On all three architectures, behind each one's IOMMU, which the kernel refuses to hand the
-/// controller over without. The keyboard enumerates at full speed, as real keyboards do. With
+/// controller over without. The keyboard enumerates at full speed. With
 /// `hubs` above zero, the keyboard sits behind that many chained hubs and the boot line must name its place on them. Returns true when all of it held. It does
 /// not prove a real keyboard, a high-speed hub, a low-speed device, or that a lamp is
 /// lit: QEMU's capture shows that the keyboard accepted the request. The name is provisional. See nifeos/record:notes/swish-check-boot.md.
@@ -84,9 +84,9 @@ pub(super) fn usb_keyboard_boot(arch: &str, hubs: u8) -> bool {
             return false;
         }
     };
-    // **Full speed**, the speed a real keyboard enumerates at. QEMU's `usb-kbd` defaults to high
-    // speed on an xHCI, which takes a different packet size for endpoint 0 and a different
-    // interval encoding; `usb_version=1` makes it the device xenon will actually see.
+    // **Full speed**, set by `usb_version=1`. QEMU's `usb-kbd` defaults to high speed on an xHCI,
+    // which takes a different packet size for endpoint 0 and a different interval encoding.
+    // xenon's keyboard is low speed, which QEMU does not model.
     cmd.env(
         "NIFE_USB_KEYBOARD_OPTS",
         format!(",usb_version=1,pcap={}", capture.path().display()),
