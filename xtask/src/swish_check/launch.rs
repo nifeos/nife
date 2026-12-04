@@ -368,8 +368,12 @@ const SECOND_KEY: &str = "z";
 /// Name: provisional, minted 2026-12-04 (UTC) by lane/graphical-session-direct.
 enum Launched {
     /// The session's prompt row, off the screen.
+    ///
+    /// Name: provisional, minted 2026-12-04 (UTC) by lane/graphical-session-direct.
     Prompt(String),
     /// The shell's `could not spawn`.
+    ///
+    /// Name: provisional, minted 2026-12-04 (UTC) by lane/graphical-session-direct.
     Refused,
     /// The spawn service's answer that the last session's drivers are still running
     /// ([`DISPLAY_BUSY`]).

@@ -450,6 +450,8 @@ pub(super) struct GraphicalTerminalCapabilities {
     /// The keyboard, likewise.
     pub(super) keyboard: Option<DeviceGrant>,
     /// This process's own address space, which a direct device is reset through.
+    ///
+    /// Name: provisional, minted 2026-12-04 (UTC) by lane/graphical-session-direct.
     own_space: u64,
     /// The supervision endpoint of every driver granted direct, outside any session's region, and
     /// only when one of the two devices is direct. It is surveyed and nothing else: nothing reaps
@@ -463,8 +465,9 @@ pub(super) struct GraphicalTerminalCapabilities {
 }
 
 impl GraphicalTerminalCapabilities {
-    /// Whether a driver of an earlier session is still on a direct device. A launch would reset it
-    /// under that session, so it is refused. A survey that cannot answer counts as one.
+    /// Whether a driver of an earlier session is still on a direct device: running, or ended and
+    /// not yet reclaimed with its session's region. A launch would reset the device under that
+    /// session, so it is refused. A survey that cannot answer counts as one.
     ///
     /// Name: provisional, minted 2026-12-04 (UTC) by lane/graphical-session-direct.
     pub(super) fn has_live_driver(&self) -> bool {
@@ -548,6 +551,8 @@ const SCREEN_IN_VA: u64 = moho_abi::layout::PAIR_PAGES
 ///   its budget, so the reap refuses the region until `job_undertaker` gives up and traps, and no
 ///   session can be launched again. `MemoryRegion::DESTROY_SUBTREE`
 ///   (`nifeos/record:design/decisions/0321-reclaiming-a-whole-region-subtree.md`) is the cure.
+///   Until then every later launch is refused with `SPAWN_DISPLAY_BUSY`, whose sentence asks the
+///   user to wait for a session that has already ended.
 /// - A launch right after a session ends can be refused, while that session is being reaped.
 pub(super) const GRAPHICAL_TERMINAL_SESSION_PAGES: u64 =
     464 + DIRECT_DRIVERS_PAGES + line_editor_component::supervisor::BUDGET_PAGES;
