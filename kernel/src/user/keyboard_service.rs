@@ -57,14 +57,22 @@ pub(crate) struct KeyboardDevice {
 /// Find the keyboard, build its DMA page, route its interrupt and register its confined
 /// transport, and spawn nothing. `None` if no virtio-input function is on the bus.
 pub(crate) fn wire_device() -> Option<KeyboardDevice> {
-    wire_found_device(crate::pci::find_input_device()?)
+    let Some(d) = crate::pci::find_input_device() else {
+        crate::println!("  keyboard: REFUSED, no keyboard function is found");
+        return None;
+    };
+    wire_found_device(d)
 }
 
 /// [`wire_device`] for a function already found and brought up.
 fn wire_found_device(d: crate::pci::PciVirtualIoDevice) -> Option<KeyboardDevice> {
     // Zeroed so no stale descriptor and no stale event is ever visible to the device or to us.
     // A direct carve refused for want of memory falls back to here: no region wires nothing.
-    let dma = crate::memory::alloc_contiguous_zeroed(DMA_PAGE_FRAMES as usize)?.physical_address();
+    let Some(dma) = crate::memory::alloc_contiguous_zeroed(DMA_PAGE_FRAMES as usize) else {
+        crate::println!("  keyboard: REFUSED, no contiguous DMA region is free");
+        return None;
+    };
+    let dma = dma.physical_address();
     // Where the page is, in the page
     // (`moho_abi::virtual_io::DIRECT_MEMORY_ACCESS_REGION_BASE_PHYSICAL_ADDRESS_WORD_OFFSET`): the driver
     // reads it there rather than from `arg1`, so a supervisor that holds only the frame capability
@@ -79,6 +87,7 @@ fn wire_found_device(d: crate::pci::PciVirtualIoDevice) -> Option<KeyboardDevice
         DMA_PAGE_FRAMES * FRAME_BYTES,
         Some(d.rid),
     ) else {
+        crate::println!("  keyboard: REFUSED, the transport did not register it");
         free_contiguous(dma);
         return None;
     };
