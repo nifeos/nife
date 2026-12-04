@@ -12,7 +12,7 @@ publish = false     # the default; the allowlist lint holds the exception (crate
 # supplies. No unsafe code and no raw pointer in here; the volatile MMIO is the caller's.
 
 [dependencies]
-pci_configuration_space = { version = "0.1.0", git = "https://github.com/partsfoundry/pci_configuration_space", rev = "4871a75b7af99969cbbe814b90a67ca2f3f46086" }
+pci_configuration_space = { version = "0.1.0", git = "https://github.com/partsfoundry/pci_configuration_space", rev = "8f9385772b86f4afae327a5db0cc82cdc90aa25d" }
 
 [lints.rust]
 # `cfg(kani)` is set by the Kani model checker, which proves this crate's harnesses.
