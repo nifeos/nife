@@ -42,6 +42,10 @@ input_race_probe = []
 # `script/swish-check --file-service-restart`, which checks that the tree rebuilds it. Off in every
 # shipped image. Name: provisional, minted 2026-11-29 (UTC) by lane/811-supervision-on-boot.
 file_service_restart_probe = ["system_initializer/file_service_restart_probe"]
+# **The first `block_driver` the supervision tree starts on a direct disk dies in its first write**,
+# for `script/swish-check --block-driver-restart`, which checks that the tree resets the disk and
+# rebuilds it. Off in every shipped image. Name: provisional, minted 2026-12-04 (UTC) by lane/file-service-disk-direct.
+block_driver_restart_probe = ["system_initializer/block_driver_restart_probe"]
 # **The USB keyboard driver reports what only it sees** (milestone 1060 (the outside review's
 # findings land before its first release)): ring laps, a No Op storm, debounce timing, connects and an endpoint 0 stall, as probe
 # records the kernel's `xhci_port_probe` prints. xtask turns it on with that kernel feature and

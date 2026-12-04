@@ -8,6 +8,15 @@
 //! escape). The attackers share this binary on purpose: they differ from the honest driver by one
 //! descriptor, so the attack is a fair test. See nifeos/record:notes/virtual-io.md and nifeos/record:notes/dma/shadow-ring.md.
 //!
+//! # BUGS
+//!
+//! Between the death of a block server on a direct grant and the reset before the next is built,
+//! the dead one's device may still write its own DMA region: a read it had started may land in the
+//! data pages a filesystem server is filling for its next write, and that write then carries the
+//! read's bytes. When nothing rebuilds it (it exited cleanly, its restarts ran out, or a rebuild
+//! was refused), the device keeps its region until the machine stops. The IOMMU confines it to
+//! that region either way.
+//!
 //! Name: ratified 2026-08-27 (calef). Renamed from `blk` to `block_driver`, matching the
 //! `<device>_driver` shape given to `gpu_driver` and `keyboard_driver` in the same pass. Not
 //! `disk_driver`: virtio-blk operates on the block-device abstraction, which is medium-agnostic
@@ -49,11 +58,16 @@ const VIRTUAL_IO_BLK_SERVER: u64 = BlockDriverRole::Serve as u64;
 user_mode_runtime::program_entry!(start);
 
 fn start(arg0: u64, arg1: u64, arg2: u64) -> ! {
-    // A direct grant's three words are its handoff, and the role travels in it; a mediated
-    // grant's first word is the role and its second the DMA page's physical base.
+    // A direct grant's device handoff record names the role; a mediated grant's first word is the role and its second the DMA page's physical base.
     let (role, direct_memory_access_physical_address) =
-        match components::virtual_io_direct_transport::take::<BlockDriverRole>([arg0, arg1, arg2]) {
-            Some(granted) => (u64::from(granted.role.number()), granted.physical_address),
+        match components::virtual_io_direct_transport::take::<BlockDriverRole>() {
+            Some(granted) => {
+                // A direct grant leaves the spawn words free, so the probe arms one build by the
+                // first.
+                #[cfg(feature = "block_driver_restart_probe")]
+                roles::die_in_marked_write(arg0 != 0);
+                (u64::from(granted.role.number()), granted.physical_address)
+            }
             None => (arg0, arg1),
         };
     match role {

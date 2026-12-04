@@ -428,11 +428,24 @@ fn grant_file_service(
 ///
 /// The device is bound to no thread, so it outlives a driver that dies and its restart is
 /// endowed with the same one. `None`, leaving nothing granted, when the transport refuses it.
+///
+/// A function [`virtual_io_grant::choose_for_hand_over`] grants direct is staged by
+/// [`stage_direct_file_system_disk`] instead.
 fn grant_file_system_disk(
     tid: crate::thread::ThreadId,
     information: &mut BootInformation,
     dev: crate::virtual_io::BlockDevice,
 ) -> Option<u64> {
+    match &dev.pci {
+        Some(d) => match virtual_io_grant::choose_for_hand_over(d) {
+            Ok((window, registers)) => {
+                stage_direct_file_system_disk(information, &dev, d, (&window, registers))?;
+                return Some(grant_file_client_windows(tid));
+            }
+            Err(why) => crate::println!("  fs disk: mediated grant ({why:?})"),
+        },
+        None => crate::println!("  fs disk: mediated grant (virtio-mmio)"),
+    }
     let pages = 1 + file_system_contract::block::TRANSFER_BLOCKS;
     // Zeroed so neither stale descriptors nor stale file bytes are ever visible to the device or
     // the filesystem server.
@@ -464,9 +477,6 @@ fn grant_file_system_disk(
         return None;
     }
     crate::arch::interrupt_controller::enable(dev.intid);
-    let pool = crate::memory::alloc_contiguous_zeroed(fs_service::FILE_POOL_PAGES as usize)
-        .expect("no contiguous run for the file service's client windows")
-        .physical_address();
     information.device(
         Kind::VIRTUAL_IO_BLOCK,
         1,
@@ -495,6 +505,81 @@ fn grant_file_system_disk(
             )),
         ],
     );
+    Some(grant_file_client_windows(tid))
+}
+
+/// The filesystem disk staged for a direct grant (milestone 1202 (direct transports for the other
+/// four virtio drivers)): its interrupt and its DMA run as block device instance 1, and its
+/// register run and device handoff record beside them, which the tree's spawner resets it through
+/// before each driver it builds. `None`, with nothing staged, when the line already has a driver
+/// or the function cannot be confined. The line is routed first, so a refusal leaves the function
+/// as it was found.
+///
+/// Name: provisional, minted 2026-12-04 (UTC) by lane/file-service-disk-direct.
+fn stage_direct_file_system_disk(
+    information: &mut BootInformation,
+    dev: &crate::virtual_io::BlockDevice,
+    d: &crate::pci::PciVirtualIoDevice,
+    grant: (&::driver_process_contract::virtual_io::RegisterWindow, u64),
+) -> Option<()> {
+    let pages = 1 + file_system_contract::block::TRANSFER_BLOCKS;
+    if !route_interrupt_or_report(
+        dev.intid,
+        crate::sched::create_rendezvous(),
+        "fs disk",
+        dev.rid,
+    ) {
+        return None;
+    }
+    let role = ::driver_process_contract::device_hand_off::BlockDriverRole::Serve;
+    let Some(hand_over) = virtual_io_grant::carve_for_hand_over(d, grant, role, pages) else {
+        crate::println!("  fs disk: REFUSED, its direct grant could not be carved");
+        return None;
+    };
+    crate::arch::interrupt_controller::enable(dev.intid);
+    let all = Rights::READ.union(Rights::WRITE).union(Rights::GRANT);
+    information.device(
+        Kind::VIRTUAL_IO_BLOCK,
+        1,
+        [
+            None,
+            Some((
+                crate::capability_object::interrupt_capability_rights(
+                    dev.intid,
+                    Rights::READ.union(Rights::GRANT),
+                ),
+                0,
+            )),
+            Some((
+                page_frame_run_capability(hand_over.region, page_frame_run_len(pages as u64), all),
+                pages as u32,
+            )),
+        ],
+    );
+    information.hand_off(
+        Kind::VIRTUAL_IO_BLOCK,
+        1,
+        (
+            crate::capability_object::device_frame_run_capability(
+                hand_over.registers,
+                page_frame_run_len(hand_over.register_pages),
+                all,
+            ),
+            hand_over.register_pages as u32,
+        ),
+        page_frame_capability(hand_over.record, Rights::READ.union(Rights::GRANT)),
+    );
+    crate::println!("  fs disk: direct grant");
+    Some(())
+}
+
+/// A fresh client-window pool at [`FixedSlot::FILE_CLIENT_WINDOWS`]; its physical base.
+///
+/// Name: provisional, minted 2026-12-04 (UTC) by lane/file-service-disk-direct.
+fn grant_file_client_windows(tid: crate::thread::ThreadId) -> u64 {
+    let pool = crate::memory::alloc_contiguous_zeroed(fs_service::FILE_POOL_PAGES as usize)
+        .expect("no contiguous run for the file service's client windows")
+        .physical_address();
     grant_fixed(
         tid,
         page_frame_run_capability(
@@ -505,7 +590,7 @@ fn grant_file_system_disk(
         FixedSlot::FILE_CLIENT_WINDOWS,
         "the filesystem disk's client windows",
     );
-    Some(pool)
+    pool
 }
 
 /// The NVMe disk an installed system boots from, found, confined and handed over unmounted: BAR0's
