@@ -136,7 +136,7 @@ const PROGRAM_ARGUMENTS_BIT: u64 = 1 << 42;
 /// **The machine statistics page follows as one `SEND_CAPABILITY`, after every other delegated
 /// capability** (milestone 126 (the `procps` package), DECISIONS §225 (`free` sees the machine and
 /// your share)). Set by a shell that holds the page at [`MACHINE_PAGE_SLOT`] when the program's
-/// manifest declares `machine`; the progenitor maps it read-only into the child and places it at
+/// manifest declares `machine_statistics`; the progenitor maps it read-only into the child and places it at
 /// `crate::MACHINE_SLOT`, then deletes its copy.
 ///
 /// The page travels with the request because the progenitor's capability table has no slot to
@@ -890,7 +890,7 @@ pub fn wiring(w2: u64) -> Wiring {
 }
 
 /// **Whether a held job is also sent a view of the shell's budget** (milestone 933): when its
-/// program declares [`Manifest::share`](crate::Manifest::share), the third capability of the
+/// program declares [`Manifest::job_budget`](crate::Manifest::job_budget), the third capability of the
 /// held group is the shell's budget narrowed to `ENUMERATE`, which becomes the job's share view
 /// (`free`'s `Yours:`) in place of the progenitor's pool. Both sides ask this one function, so the
 /// shell never sends a capability the progenitor does not read.
@@ -898,7 +898,7 @@ pub fn wiring(w2: u64) -> Wiring {
 /// Name: provisional, minted 2026-10-27 (UTC) by lane milestone/933-every-job-built-like-a-supervised-job.
 #[must_use]
 pub const fn held_shares(program: crate::Program) -> bool {
-    program.manifest().share
+    program.manifest().job_budget
 }
 
 /// **The "release" request for job `label`** (`RELEASE_BIT`): the three words the shell sends
@@ -1151,7 +1151,8 @@ pub const SPAWN_REFUSED_BY_MANIFEST: u64 = u64::MAX - 3;
 /// **The spawn service's word for a `graphical_terminal` launch on a boot with no display**
 /// (milestone 715 (provisional)). The shell holds no display device, so it asks, and this is the
 /// answer. Distinct from [`SPAWN_FAILED`]: no display is a fact about the machine, and a session
-/// that could not be built (a second session, the job pool spent) is a failure. Four below
+/// that could not be built (the job pool spent) is a failure, and a session refused over the last
+/// one's drivers gets [`SPAWN_DISPLAY_BUSY`]. Four below
 /// `u64::MAX`, for [`JOB_FAULTED`]'s reason.
 ///
 /// Mechanism: ruled 2026-10-04 (UTC, calef): the shell learns "no display" from this result word,
@@ -1199,6 +1200,15 @@ pub const fn interface_not_served(declared: u32, served: u32) -> (u64, u64, u64)
 ///
 /// Name: provisional, minted 2026-12-01 (UTC) by lane/spawn-interface-undeclared.
 pub const SPAWN_INTERFACE_UNDECLARED: u64 = u64::MAX - 7;
+
+/// **The spawn service's word for a `graphical_terminal` launch while the last session's drivers
+/// are still running.** Their devices cannot be reset and handed to new drivers until they have
+/// gone, so nothing is built. Distinct from [`SPAWN_FAILED`]: nothing ran out, and the same line
+/// succeeds once the last session has been reaped. Eight below `u64::MAX`, for [`JOB_FAULTED`]'s
+/// reason.
+///
+/// Name: provisional, minted 2026-12-04 (UTC) by lane/graphical-session-direct.
+pub const SPAWN_DISPLAY_BUSY: u64 = u64::MAX - 8;
 
 /// **The three words of [`SPAWN_INTERFACE_UNDECLARED`]**: the word, then the kernel's `moho_abi`
 /// version word (`served`, breaking part in bits 31 to 16 and additions part in bits 15 to 0),
@@ -1678,9 +1688,10 @@ mod tests {
             SPAWN_NOT_IN_IMAGE,
             SPAWN_INTERFACE_NOT_SERVED,
             SPAWN_INTERFACE_UNDECLARED,
+            SPAWN_DISPLAY_BUSY,
         ];
         for (i, a) in all.iter().enumerate() {
-            assert!(*a > u64::MAX - 8, "{a:#x}");
+            assert!(*a > u64::MAX - 9, "{a:#x}");
             for b in &all[i + 1..] {
                 assert_ne!(a, b);
             }

@@ -27,8 +27,8 @@
 // builds nothing, the supervisor holds no memory), so the unused halves are expected, not dead. This
 // is the one shape where a blanket allow is the honest one: no single binary uses all of it (§38).
 use supervision_contract::tree_plan::{
-    GRANTS_MAXIMUM, IMAGES_VIRTUAL_ADDRESS, MAPS_MAXIMUM, PLAN_BYTES, PLAN_VIRTUAL_ADDRESS,
-    SUB_SERVER_PASSED_SLOT, Source, Supervised, TreePlan, WindowKind,
+    GRANTS_MAXIMUM, IMAGES_VIRTUAL_ADDRESS, MAPS_MAXIMUM, OWN_ADDRESS_SPACE_SLOT, PLAN_BYTES,
+    PLAN_VIRTUAL_ADDRESS, SUB_SERVER_PASSED_SLOT, Source, Supervised, TreePlan, WindowKind,
 };
 use supervision_contract::{ChildEndowment, REP_BUILT, REP_FAILED, REQ_BUILD, Retention};
 use user_mode_runtime::{badge, capability_delete, receive, send};
@@ -40,6 +40,7 @@ const BUDGET: u64 = 2; // WRITE: the memory every instance is made of
 const REPORT: u64 = 3; // WRITE|GRANT: so each instance can report for itself
 const CHILDFAULT: u64 = 4; // READ|GRANT: so each instance is born supervised
 // From SUB_SERVER_PASSED_SLOT on: the capabilities passed for our program, in the plan's order.
+// OWN_ADDRESS_SPACE_SLOT, WRITE, only when our program has a reset: our own address space.
 
 user_mode_runtime::program_entry!(start);
 
@@ -124,6 +125,9 @@ fn build_labelled(
     attempt: u64,
     fault: u64,
 ) -> bool {
+    if !device_is_quiet(program) {
+        return false;
+    }
     let Ok(region) = process_builder::memory_region_split(BUDGET, program.instance_pages) else {
         return false;
     };
@@ -142,6 +146,30 @@ fn build_labelled(
         capability_delete(region);
     }
     built
+}
+
+/// Reset the device a program with a [`Supervised::reset`] drives; `true` at once for any other
+/// program.
+///
+/// Name: provisional, minted 2026-12-04 (UTC) by lane/file-service-disk-direct.
+fn device_is_quiet(program: &Supervised) -> bool {
+    let Some(reset) = program.reset else {
+        return true;
+    };
+    // `TreePlan::decode` refuses a reset whose register run no map lists.
+    let Some(register_pages) = program.reset_register_pages() else {
+        return false;
+    };
+    let passed = |n: u8| SUB_SERVER_PASSED_SLOT + u64::from(n);
+    process_builder::device_reset::reset(&process_builder::device_reset::DirectDevice {
+        own_space: OWN_ADDRESS_SPACE_SLOT,
+        interrupt: passed(reset.interrupt),
+        registers: passed(reset.registers),
+        register_pages,
+        direct_memory_access: passed(reset.direct_memory_access),
+        record: passed(reset.record),
+    })
+    .is_ok()
 }
 
 /// The build itself, in `region`, keeping in `badged` each badged copy it minted.

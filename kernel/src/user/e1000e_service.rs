@@ -1,7 +1,7 @@
 //! Wiring for `net_stack` over the `e1000e` NIC the kernel's `e1000e` module resets. The process
 //! holds the DMA region, BAR0's first page and two queue pages, from which its data plane programs
 //! both rings and enables receive and transmit, and `net_stack`'s usual slots, the virtio transport
-//! left empty. Where the kernel routed the NIC's interrupt (x86_64's MSI), it also holds the
+//! left empty. Where the kernel routed the NIC's interrupt (by message), it also holds the
 //! interrupt in slot 1 and the first page again, read-only, listed to say so; elsewhere the stack
 //! polls (milestone 1065 (MSI replaces the interrupt lines on aarch64 and riscv64)). Tests start it
 //! through [`start_net_server`], the booted system through [`start_for_boot`]. See
@@ -72,7 +72,7 @@ pub struct Wiring {
     pub device: u16,
     /// The PHY's identifier as the kernel read it over MDIO, revision masked off.
     pub physical_layer_device_id: u32,
-    /// The interrupt number `net_stack` waits on, where the kernel routed one (x86_64's MSI); `None`
+    /// The interrupt number `net_stack` waits on, where the kernel routed one (by message); `None`
     /// where it polls.
     ///
     /// Name: provisional, minted 2026-11-29 (UTC) by lane/1181-e1000e-receives-by-interrupt.
@@ -189,6 +189,15 @@ pub fn frame_counts() -> Option<crate::e1000e::FrameCounts> {
 #[cfg(feature = "system_tests")]
 pub fn interrupt_this_boot() -> Option<u32> {
     crate::pci::e1000e_interrupt()
+}
+
+/// The lines the PCI disk's and this NIC's INTx pins swizzle onto, for the test of two functions on
+/// one line; `None` unless both are on the bus.
+///
+/// Name: provisional, minted 2026-12-04 (UTC) by milestone/1065-two-functions-one-line.
+#[cfg(all(feature = "system_tests", not(target_arch = "x86_64")))]
+pub fn disk_and_e1000e_interrupt_lines() -> Option<(u32, u32)> {
+    crate::pci::disk_and_e1000e_interrupt_lines()
 }
 
 fn refuse_if_busy() -> Result<(), Absent> {

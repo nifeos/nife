@@ -219,6 +219,14 @@ fn write_version(word: u64, out: &mut dyn FnMut(&[u8])) {
 pub const NO_DISPLAY_SENTENCE: &[u8] =
     b"  no display on this boot; there is nothing to launch a graphical terminal session from\n";
 
+/// What the prompt says for [`spawn_protocol::SPAWN_DISPLAY_BUSY`]: the last graphical terminal
+/// session's drivers still hold the display, so the line can be typed again once that session has
+/// gone.
+///
+/// Name: provisional, minted 2026-12-04 (UTC) by lane/graphical-session-direct.
+pub const DISPLAY_BUSY_SENTENCE: &[u8] =
+    b"  the last graphical terminal session's drivers are still running; try again once it has ended\n";
+
 /// **What `vouch` says about the edit it asked for** (DECISIONS §221 (the boot prompt is the
 /// owner's console)). `status` and `live` are the progenitor's reply
 /// (`spawn_protocol::activation_reply`). Every answer names the generation live afterwards, because
@@ -285,6 +293,10 @@ pub fn write_outcome(program: Program, e: &Endowment, answer: u64, out: &mut dyn
     }
     if answer == spawn_protocol::SPAWN_NO_DISPLAY {
         out(NO_DISPLAY_SENTENCE);
+        return;
+    }
+    if answer == spawn_protocol::SPAWN_DISPLAY_BUSY {
+        out(DISPLAY_BUSY_SENTENCE);
         return;
     }
     // The job ran and the kernel killed it (milestone 235 (a command that faults hangs the

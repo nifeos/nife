@@ -371,7 +371,7 @@ fn text(bytes: &[u8]) {
 
 /// **Close the report, then send the verdict on its own endpoint** ([`grant_plan::rm_report`]).
 ///
-/// This program's manifest declares [`grant_contract::OutputDeclaration::Bytes`], the sink contract:
+/// This program's manifest declares [`moho_abi::grant::OutputDeclaration::Bytes`], the sink contract:
 /// self-framing byte messages ending in `(end_of_stream(), 0, 0)`, which the shell reads through
 /// `moho_abi::byte_sink::Message::decode`, so `rm -rv logs | wc` works. The contract reserves the end of
 /// stream's other two words, so the status and the count cannot ride there; they go to
@@ -414,10 +414,6 @@ interfaces_note::carry_interfaces!(&[
     interfaces_note::DeclaredInterface {
         id: file_system_contract::file_system::INTERFACE_ID,
         version: file_system_contract::file_system::VERSION
-    },
-    interfaces_note::DeclaredInterface {
-        id: grant_contract::INTERFACE_ID,
-        version: grant_contract::VERSION
     },
     interfaces_note::DeclaredInterface {
         id: moho_abi::program_argument::INTERFACE_ID,

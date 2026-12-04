@@ -183,7 +183,7 @@ fn foreign_machine() -> u16 {
 }
 
 fn network_note() -> Vec<u8> {
-    let manifest = grant_contract::Manifest {
+    let manifest = moho_abi::grant::Manifest {
         network: true,
         ..program_table::Program::Uptime.manifest()
     };

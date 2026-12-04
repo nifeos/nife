@@ -221,8 +221,8 @@ fn interrupt_or_stand_in(routed: bool, intid: u32, ready: RendezvousId) -> Capab
 }
 
 /// [`start`] on a direct grant of `d`: the function's structure pages and a region the IOMMU
-/// confines, the mode as the handoff's role, and slot 2 the same stand-in as slot 1's. A function of
-/// its own, never inlined, so the carved grant's mappings stay out of [`start`]'s frame.
+/// confines, the mode as the record's role, and slot 2 the same stand-in as slot 1's. A function
+/// of its own, never inlined, so the carved grant's mappings stay out of [`start`]'s frame.
 #[inline(never)]
 fn spawn_direct(
     image: &'static [u8],
@@ -242,13 +242,12 @@ fn spawn_direct(
     let carved = super::virtual_io_grant::carve(d, window, role, DMA_PAGE_FRAMES as usize)?;
     let slot_1 = interrupt_or_stand_in(routed, intid, ready);
     crate::sched::spawn(move || {
-        let words = carved.words;
         run(
             image,
             Spawn {
-                arg0: words[0],
-                arg1: words[1],
-                arg2: words[2],
+                arg0: 0,
+                arg1: 0,
+                arg2: 0,
                 grants: &[
                     rendezvous_capability(request, Rights::READ), // slot 0: RECEIVE client requests
                     slot_1, // slot 1: the completion interrupt, or an unused stand-in

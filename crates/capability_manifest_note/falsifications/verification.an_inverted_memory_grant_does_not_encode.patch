@@ -7,13 +7,12 @@ note at run time, with nothing said at build time.
 Expected to fail: the harness expects a panic and none comes.
 
 diff --git a/crates/capability_manifest_note/src/lib.rs b/crates/capability_manifest_note/src/lib.rs
-index b61755828..eca04bc2d 100644
 --- a/crates/capability_manifest_note/src/lib.rs
 +++ b/crates/capability_manifest_note/src/lib.rs
-@@ -340,10 +340,6 @@ pub const fn encode(m: &Manifest) -> [u8; DESCRIPTOR_BYTES] {
-         ProgramArgumentDeclaration::Words(WordGrant::Create) => 4,
-     };
-     if let MemoryGrantDeclaration::Required { minimum, maximum } = m.memory_grant {
+@@ -336,10 +336,6 @@
+         maximum_pages: maximum,
+     } = m.memory_grant
+     {
 -        assert!(
 -            minimum <= maximum,
 -            "a required memory grant has a minimum no greater than its maximum"

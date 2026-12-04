@@ -34,7 +34,7 @@ pub struct Vouched {
 ///
 /// ```
 /// let grant_plan::CommandLine::Run(spec) = grant_plan::parse(b"./a.out") else { panic!() };
-/// let m = grant_contract::Manifest { network: true, ..program_table::NO_NOTE_MANIFEST };
+/// let m = moho_abi::grant::Manifest { network: true, ..program_table::NO_NOTE_MANIFEST };
 /// let holds = grant_plan::ShellHoldings::default();
 /// let e = grant_plan::plan_against(&spec, m, &holds, &grant_plan::expansion::Expansion::none()).unwrap();
 /// let mut said = Vec::new();
@@ -51,7 +51,7 @@ pub fn write_image_capabilities(
     digest: &[u8],
     vouched_by: Option<Vouched>,
     holds: bool,
-    declared: Option<grant_contract::Manifest>,
+    declared: Option<moho_abi::grant::Manifest>,
     e: &Endowment,
     holdings: &ShellHoldings,
     out: &mut dyn FnMut(&[u8]),
@@ -68,7 +68,7 @@ pub fn write_image_capabilities(
     match verdict {
         // An unvouched `std` image's pages sit at the `std` layout's slots, so the native rows
         // below would name slots it does not get.
-        Some(Ok(m)) if vouched || m.startup == grant_contract::StartupContract::Std => {
+        Some(Ok(m)) if vouched || m.startup == moho_abi::grant::StartupContract::Std => {
             out(b" would grant the new process, and nothing else:\n");
             // An image's bytes are no row of the table, so no resolver zone is the table's.
             write_preview_rows(e, &m, None, holdings, None, out);
@@ -121,7 +121,7 @@ pub fn write_image_capabilities(
 /// **The one line that says what a file's own manifest asks for**, in words, so it can be read
 /// beside the rows of what will be granted. Every authority a manifest can declare that an image
 /// can carry is named; the ones it cannot carry are refused before this matters.
-fn write_note_asks(declared: Option<grant_contract::Manifest>, out: &mut dyn FnMut(&[u8])) {
+fn write_note_asks(declared: Option<moho_abi::grant::Manifest>, out: &mut dyn FnMut(&[u8])) {
     let Some(m) = declared else {
         out(b"    it carries no manifest note, so it asks for its output and nothing else\n");
         return;
@@ -141,7 +141,7 @@ fn write_note_asks(declared: Option<grant_contract::Manifest>, out: &mut dyn FnM
         (
             !matches!(
                 m.memory_grant,
-                grant_contract::MemoryGrantDeclaration::Forbidden
+                moho_abi::grant::MemoryGrantDeclaration::Forbidden
             ),
             b"memory",
         ),
@@ -235,9 +235,9 @@ pub fn write_capabilities(
             Ok((program, e)) => {
                 // Narrowed by the line's verb, as the progenitor narrows it reading the same word
                 // off the argv (milestone 809 (the package client becomes a program), option V2).
-                let mut verb = [0u8; grant_contract::MAXIMUM_VERB_BYTES];
+                let mut verb = [0u8; moho_abi::grant::MAXIMUM_VERB_BYTES];
                 let verb = grant_plan::line_verb(stage, &mut verb);
-                let m = grant_contract::narrow_by_verb(&e.manifest, program.verbs(), verb);
+                let m = program.narrowed_by_verb(&e.manifest, verb);
                 out(b"  ");
                 out(program.name().as_bytes());
                 out(b" would grant the new process, and nothing else:\n");
@@ -253,8 +253,8 @@ pub fn write_capabilities(
 /// tree even when the grant is in a mounted second tree ([`ShellHoldings::path_in_one_tree`]).
 ///
 /// `config` is this shell's own view of the inert-configuration page, when it holds one
-/// ([`grant_contract::SHELL_CONFIGURATION_SLOT`]). It is the frame the progenitor endows a child declaring
-/// [`grant_contract::Manifest::configuration`] with, so its values are printed as what that child will read.
+/// ([`moho_abi::grant::SHELL_CONFIGURATION_SLOT`]). It is the frame the progenitor endows a child declaring
+/// [`moho_abi::grant::Manifest::configuration`] with, so its values are printed as what that child will read.
 /// `None` prints the row without values and says why.
 pub fn write_preview(
     program: Program,
@@ -281,14 +281,14 @@ pub fn write_preview(
 /// (`zone`) applies.
 fn write_preview_rows(
     e: &Endowment,
-    m: &grant_contract::Manifest,
+    m: &moho_abi::grant::Manifest,
     zone: Option<&str>,
     holdings: &ShellHoldings,
     config: Option<ConfigurationPage>,
     out: &mut dyn FnMut(&[u8]),
 ) {
     // A `std` program's slots are fixed by `crates/std_runtime_contract`, not by listing order.
-    let std = m.startup == grant_contract::StartupContract::Std;
+    let std = m.startup == moho_abi::grant::StartupContract::Std;
     write_result_and_memory_rows(e, m, std, out);
     write_file_and_directory_rows(e, m, holdings, std, out);
     write_page_rows(m, config, std, out);
@@ -327,7 +327,7 @@ fn write_slot(n: u64, out: &mut dyn FnMut(&[u8])) {
 /// The result row (or a `std` program's heap and stdout rows) and the memory grant.
 fn write_result_and_memory_rows(
     e: &Endowment,
-    m: &grant_contract::Manifest,
+    m: &moho_abi::grant::Manifest,
     std: bool,
     out: &mut dyn FnMut(&[u8]),
 ) {
@@ -359,7 +359,7 @@ fn write_result_and_memory_rows(
 /// whether `-r` grants the walk (`nifeos/record:notes/shell/caps-preview.md`, "The rows, in the order they print").
 fn write_file_and_directory_rows(
     e: &Endowment,
-    m: &grant_contract::Manifest,
+    m: &moho_abi::grant::Manifest,
     holdings: &ShellHoldings,
     std: bool,
     out: &mut dyn FnMut(&[u8]),
@@ -388,7 +388,7 @@ fn write_file_and_directory_rows(
             .path_in_one_tree(g.side, &g.directory)
             .render(&mut buf);
         out(&buf[..n]);
-        if let grant_contract::ProgramArgumentDeclaration::Words(w) = m.program_argument {
+        if let moho_abi::grant::ProgramArgumentDeclaration::Words(w) = m.program_argument {
             if g.names.is_empty() {
                 out(b"  (this directory itself)\n");
             } else {
@@ -397,13 +397,13 @@ fn write_file_and_directory_rows(
                 out(b" in it, named on the line)\n");
             }
             out(match w {
-                grant_contract::WordGrant::ReadOnly => {
+                moho_abi::grant::WordGrant::ReadOnly => {
                     b"           ...read-only, and everything under what was named\n".as_slice()
                 }
-                grant_contract::WordGrant::ReadWrite => {
+                moho_abi::grant::WordGrant::ReadWrite => {
                     b"           ...read and write, and everything under what was named\n"
                 }
-                grant_contract::WordGrant::Create => {
+                moho_abi::grant::WordGrant::Create => {
                     b"           ...read, write and create what was named, and everything under it\n"
                 }
             });
@@ -425,7 +425,7 @@ fn write_file_and_directory_rows(
 /// the inert configuration with its values (as §111 (inert configuration is a validated page)
 /// asks), and the argv, which is bytes and grants nothing (`nifeos/record:notes/shell/caps-preview.md`).
 fn write_page_rows(
-    m: &grant_contract::Manifest,
+    m: &moho_abi::grant::Manifest,
     config: Option<ConfigurationPage>,
     std: bool,
     out: &mut dyn FnMut(&[u8]),
@@ -476,13 +476,13 @@ fn write_page_rows(
 
 /// The service endpoints a program may call: entropy, the network, and its supervision domain,
 /// each with the right it holds and what that right cannot do (`nifeos/record:notes/shell/caps-preview.md`).
-fn write_service_rows(m: &grant_contract::Manifest, std: bool, out: &mut dyn FnMut(&[u8])) {
+fn write_service_rows(m: &moho_abi::grant::Manifest, std: bool, out: &mut dyn FnMut(&[u8])) {
     if m.entropy {
         write_slot(
             if std {
                 std_runtime_contract::ENTROPY_SLOT
             } else {
-                grant_contract::ENTROPY_SLOT
+                moho_abi::grant::ENTROPY_SLOT
             },
             out,
         );
@@ -532,7 +532,7 @@ fn write_service_rows(m: &grant_contract::Manifest, std: bool, out: &mut dyn FnM
 /// which names the program may look up before it runs, where on Unix every process may read
 /// `/etc/resolv.conf` and ask about anything.
 fn write_resolver_row(
-    m: &grant_contract::Manifest,
+    m: &moho_abi::grant::Manifest,
     zone: Option<&str>,
     std: bool,
     out: &mut dyn FnMut(&[u8]),
@@ -555,14 +555,14 @@ fn write_resolver_row(
 
 /// The machine-level grants: the statistics page, the budget view, reboot, sync, the installer
 /// and the catalog (`nifeos/record:notes/shell/caps-preview.md`). `m` is the manifest the progenitor endows from.
-fn write_machine_rows(m: &grant_contract::Manifest, out: &mut dyn FnMut(&[u8])) {
+fn write_machine_rows(m: &moho_abi::grant::Manifest, out: &mut dyn FnMut(&[u8])) {
     // `m`, not `e.manifest`: a stage's manifest is narrowed by its verb before it is printed.
-    if m.machine {
+    if m.machine_statistics {
         out(b"    cap 11 frame     machine  read-only. memory, run queue, interrupts, context\n");
         out(b"                              switches and busy time for the whole machine.\n");
         out(b"                              granted by default; the machine's owner can withhold it\n");
     }
-    if m.share {
+    if m.job_budget {
         out(b"    cap 12 region    share    ENUMERATE. this shell's job budget: how much is spent\n");
         out(b"                              and on what. it cannot spend, split or destroy it\n");
     }
@@ -577,16 +577,16 @@ fn write_machine_rows(m: &grant_contract::Manifest, out: &mut dyn FnMut(&[u8])) 
     // The installer endpoint is a copy of one that can do all three things these lines refuse
     // (§270 (a package manager holds an installer endpoint, not the spawn endpoint)).
     if m.installer {
-        write_slot(grant_contract::INSTALLER_SLOT, out);
+        write_slot(moho_abi::grant::INSTALLER_SLOT, out);
         out(b"endpoint  installer  WRITE. it may ask the progenitor to install, remove or\n");
         out(b"                              roll back a package, and nothing else: it cannot spawn,\n");
         out(b"                              cannot vouch for bytes, and cannot hand this on.\n");
         out(b"                              only the owner's console grants it\n");
-        write_slot(grant_contract::INSTALLER_REPLY_SLOT, out);
+        write_slot(moho_abi::grant::INSTALLER_REPLY_SLOT, out);
         out(b"endpoint  replies    READ. the progenitor's answers to those requests\n");
     }
     if m.catalog {
-        write_slot(grant_contract::CATALOG_SLOT, out);
+        write_slot(moho_abi::grant::CATALOG_SLOT, out);
         out(b"frame     catalog  read-only. the packages this image vouches for, by name,\n");
         out(b"                              version and digest; knowledge, and no authority\n");
     }
@@ -595,13 +595,13 @@ fn write_machine_rows(m: &grant_contract::Manifest, out: &mut dyn FnMut(&[u8])) 
 /// **The machine's index store** (milestone 801 (packages over the internet)): the directory the
 /// index copy lives in, at the `std` layout's one directory slot, and the image's index sources.
 /// Printed only when the line designated no directory of its own, because the progenitor then
-/// places the line's and not this one (`grant_contract::Manifest::indexes`).
-fn write_index_rows(e: &Endowment, m: &grant_contract::Manifest, out: &mut dyn FnMut(&[u8])) {
-    let write = match m.indexes {
-        grant_contract::IndexStoreDeclaration::Forbidden => return,
+/// places the line's and not this one (`moho_abi::grant::Manifest::index_store`).
+fn write_index_rows(e: &Endowment, m: &moho_abi::grant::Manifest, out: &mut dyn FnMut(&[u8])) {
+    let write = match m.index_store {
+        moho_abi::grant::IndexStoreDeclaration::Forbidden => return,
         _ if e.directory.is_some() => return,
-        grant_contract::IndexStoreDeclaration::ReadOnly => false,
-        grant_contract::IndexStoreDeclaration::ReadWrite => true,
+        moho_abi::grant::IndexStoreDeclaration::ReadOnly => false,
+        moho_abi::grant::IndexStoreDeclaration::ReadWrite => true,
     };
     write_slot(std_runtime_contract::FS_DIR_SLOT, out);
     out(if write {
@@ -616,7 +616,7 @@ fn write_index_rows(e: &Endowment, m: &grant_contract::Manifest, out: &mut dyn F
         b"                              machine installs from; only the owner's console grants it
 ",
     );
-    write_slot(grant_contract::INDEX_SOURCES_SLOT, out);
+    write_slot(moho_abi::grant::INDEX_SOURCES_SLOT, out);
     out(
         b"frame     sources  read-only. where this image's index is, and the root its TLS
 ",
@@ -629,9 +629,9 @@ fn write_index_rows(e: &Endowment, m: &grant_contract::Manifest, out: &mut dyn F
 
 /// **The activation directory, read only** (milestone 809 (the package client becomes a program),
 /// `jig list -u`), at the `std` layout's one directory slot in place of the index store
-/// (`grant_contract::Manifest::activation_directory`). Printed only when the line designated no
+/// (`moho_abi::grant::Manifest::activation_directory`). Printed only when the line designated no
 /// directory of its own, as the store's row is.
-fn write_activation_rows(e: &Endowment, m: &grant_contract::Manifest, out: &mut dyn FnMut(&[u8])) {
+fn write_activation_rows(e: &Endowment, m: &moho_abi::grant::Manifest, out: &mut dyn FnMut(&[u8])) {
     if !m.activation_directory || e.directory.is_some() {
         return;
     }

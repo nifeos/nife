@@ -33,7 +33,7 @@ macro_rules! skip_without {
                 $name,
                 " in this archive: `cargo xtask basalt-fetch` fetches it (milestone ",
                 $milestone,
-                ")"
+                "), and its NIFE_<NAME>_REQUIRED=1 packs it"
             ));
         }
         if fs_service::fs_server_image().is_none() {

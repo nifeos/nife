@@ -1,0 +1,21 @@
+Falsifies `kernel::drivers::interrupt_translation_service::tests::a_message_wakes_the_driver_its_lpi_is_routed_to`.
+
+Architecture: aarch64
+Environment: NIFE_GIC=3
+
+The defect: the route table has no place for the LPIs the ITS hands out, as when it stopped at INTID 255.
+
+Expected to fail: the panic in `bind_interrupt`, "intid 8192 out of range" (or the disk's own LPI).
+
+diff --git a/kernel/src/arch/aarch64/interrupt_controller.rs b/kernel/src/arch/aarch64/interrupt_controller.rs
+--- a/kernel/src/arch/aarch64/interrupt_controller.rs
++++ b/kernel/src/arch/aarch64/interrupt_controller.rs
+@@ -208,7 +208,7 @@
+     let index = intid
+         .checked_sub(interrupt_translation_service::FIRST_LOCALITY_SPECIFIC_PERIPHERAL_INTERRUPT)?
+         as usize;
+-    (index < MESSAGE_ROUTES).then_some(index)
++    (index > MESSAGE_ROUTES).then_some(index)
+ }
+ 
+ /// How many LPIs can be routed to a driver: every one the ITS can hand out.

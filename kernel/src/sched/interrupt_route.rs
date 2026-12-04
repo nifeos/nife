@@ -26,17 +26,43 @@ use super::*;
 /// message to whoever holds the matching rendezvous.
 ///
 /// A plain atomic array, read lock-free from the interrupt handler, where taking a lock to find
-/// the destination would be one more thing to go wrong. 256 covers every INTID in use (SGIs 0-15,
-/// the timer PPI at 30, virtio SPIs in the 40s).
+/// the destination would be one more thing to go wrong. Indexed by [`route_slot`]: the first 256
+/// cover every INTID in use but LPIs (SGIs 0-15, the timer PPI at 30, virtio SPIs in the 40s), and
+/// on aarch64 the rest are the LPIs, which start at 8192.
 pub(crate) const MAXIMUM_INTID: usize = 256;
+#[cfg(target_arch = "aarch64")]
+const ROUTE_SLOTS: usize = MAXIMUM_INTID + crate::arch::interrupt_controller::MESSAGE_ROUTES;
+#[cfg(not(target_arch = "aarch64"))]
+const ROUTE_SLOTS: usize = MAXIMUM_INTID;
 #[doc(alias = "irq")]
-pub(super) static INTERRUPT_ROUTES: [AtomicU64; MAXIMUM_INTID] =
-    [const { AtomicU64::new(0) }; MAXIMUM_INTID];
+static INTERRUPT_ROUTES: [AtomicU64; ROUTE_SLOTS] = [const { AtomicU64::new(0) }; ROUTE_SLOTS];
+
+/// Where `intid`'s route and owner sit in their tables, or `None` when it cannot be routed.
+///
+/// Name: provisional, minted 2026-12-04 (UTC) by milestone/1065-aarch64-its-msi.
+#[inline(always)]
+fn route_slot(intid: u32) -> Option<usize> {
+    if (intid as usize) < MAXIMUM_INTID {
+        return Some(intid as usize);
+    }
+    #[cfg(target_arch = "aarch64")]
+    return crate::arch::interrupt_controller::message_route_index(intid)
+        .map(|index| MAXIMUM_INTID + index);
+    #[cfg(not(target_arch = "aarch64"))]
+    None
+}
+
+/// **Can `intid` be routed to a driver?** [`bind_interrupt`] panics on one that cannot.
+///
+/// Name: provisional, minted 2026-12-04 (UTC) by milestone/1065-aarch64-its-msi.
+pub(crate) fn is_routable(intid: u32) -> bool {
+    route_slot(intid).is_some()
+}
 
 /// intid -> the thread id + 1 of the driver that owns the route (0 means "no owner": the route is
 /// held for the boot). Written only under `IPC_TABLES`, so a bind's check and an owner's release
 /// never interleave; read the same way.
-static INTERRUPT_OWNERS: [AtomicU64; MAXIMUM_INTID] = [const { AtomicU64::new(0) }; MAXIMUM_INTID];
+static INTERRUPT_OWNERS: [AtomicU64; ROUTE_SLOTS] = [const { AtomicU64::new(0) }; ROUTE_SLOTS];
 
 /// How many routes have an owner. [`release_interrupts_owned_by`] runs on every thread removal and
 /// reads this first, so a boot with no owned route pays one load and no scan.
@@ -89,10 +115,9 @@ pub struct InterruptLineHeld {
 /// Name: ratified 2026-10-27 (#2797); the refusal is provisional (2026-12-01 UTC).
 #[doc(alias = "irq")]
 pub fn bind_interrupt(intid: u32, ep: RendezvousId) -> Result<(), InterruptLineHeld> {
-    assert!(
-        (intid as usize) < MAXIMUM_INTID,
-        "intid {intid} out of range"
-    );
+    let Some(slot) = route_slot(intid) else {
+        panic!("intid {intid} out of range");
+    };
     let mut guard = IPC_TABLES.lock();
     // Checked and published under one hold, so two binds racing for a free line cannot both win.
     if let Some(holder) = live_route(guard.as_ref(), intid)
@@ -111,10 +136,10 @@ pub fn bind_interrupt(intid: u32, ep: RendezvousId) -> Result<(), InterruptLineH
         });
     }
     // +1 so 0 keeps meaning "not routed"; a name is never u64::MAX, so this cannot wrap.
-    let before = INTERRUPT_ROUTES[intid as usize].swap(ep + 1, Ordering::AcqRel);
+    let before = INTERRUPT_ROUTES[slot].swap(ep + 1, Ordering::AcqRel);
     // A new route starts with no owner, so an owner left from a dead route is forgotten. Binding
     // the same rendezvous again keeps its owner: it is the same driver.
-    if before != ep + 1 && INTERRUPT_OWNERS[intid as usize].swap(0, Ordering::Relaxed) != 0 {
+    if before != ep + 1 && INTERRUPT_OWNERS[slot].swap(0, Ordering::Relaxed) != 0 {
         OWNED_ROUTES.fetch_sub(1, Ordering::Release);
     }
     drop(guard);
@@ -122,17 +147,19 @@ pub fn bind_interrupt(intid: u32, ep: RendezvousId) -> Result<(), InterruptLineH
 }
 
 /// **Take back a route just made to `ep`** that nobody owns yet, for a binder that then found it may
-/// not have the line. Does nothing to another rendezvous's route or to an owned one.
+/// not have the line, or could not carve the grant the line was routed for. Does nothing to another rendezvous's route or to an owned one.
 ///
 /// Name: provisional, minted 2026-12-03 (UTC) by milestone/1065-aia-bugs.
-#[cfg(target_arch = "riscv64")]
 pub(crate) fn unbind_interrupt(intid: u32, ep: RendezvousId) {
+    let Some(slot) = route_slot(intid) else {
+        return;
+    };
     let _guard = IPC_TABLES.lock();
     // The owner is written only under this lock, so it cannot appear between the two.
-    if INTERRUPT_OWNERS[intid as usize].load(Ordering::Relaxed) == 0
-        && INTERRUPT_ROUTES[intid as usize].load(Ordering::Acquire) == ep + 1
+    if INTERRUPT_OWNERS[slot].load(Ordering::Relaxed) == 0
+        && INTERRUPT_ROUTES[slot].load(Ordering::Acquire) == ep + 1
     {
-        INTERRUPT_ROUTES[intid as usize].store(0, Ordering::Release);
+        INTERRUPT_ROUTES[slot].store(0, Ordering::Release);
     }
 }
 
@@ -140,7 +167,8 @@ pub(crate) fn unbind_interrupt(intid: u32, ep: RendezvousId) {
 ///
 /// The caller holds `IPC_TABLES` (passes what it guards).
 fn live_route(sched: Option<&IpcTables>, intid: u32) -> Option<RendezvousId> {
-    let holder = match INTERRUPT_ROUTES[intid as usize].load(Ordering::Acquire) {
+    let slot = route_slot(intid)?;
+    let holder = match INTERRUPT_ROUTES[slot].load(Ordering::Acquire) {
         0 => return None,
         n => n - 1,
     };
@@ -162,9 +190,9 @@ fn live_route(sched: Option<&IpcTables>, intid: u32) -> Option<RendezvousId> {
 #[doc(alias = "irq")]
 #[must_use]
 pub fn own_interrupt_line(intid: u32, ep: RendezvousId, driver: ThreadId) -> bool {
-    if (intid as usize) >= MAXIMUM_INTID {
+    let Some(slot) = route_slot(intid) else {
         return false;
-    }
+    };
     let guard = IPC_TABLES.lock();
     let Some(sched) = guard.as_ref() else {
         return false;
@@ -174,17 +202,17 @@ pub fn own_interrupt_line(intid: u32, ep: RendezvousId, driver: ThreadId) -> boo
     if live_route(Some(sched), intid) != Some(ep) {
         return false;
     }
-    let owner = INTERRUPT_OWNERS[intid as usize].load(Ordering::Relaxed);
+    let owner = INTERRUPT_OWNERS[slot].load(Ordering::Relaxed);
     if owner != 0 && owner != driver + 1 {
         return false;
     }
     if sched.threads.get(driver).is_none() {
         // Gone before it was recorded: its release already ran and found nothing to free.
-        INTERRUPT_ROUTES[intid as usize].store(0, Ordering::Release);
+        INTERRUPT_ROUTES[slot].store(0, Ordering::Release);
         return false;
     }
     if owner == 0 {
-        INTERRUPT_OWNERS[intid as usize].store(driver + 1, Ordering::Relaxed);
+        INTERRUPT_OWNERS[slot].store(driver + 1, Ordering::Relaxed);
         OWNED_ROUTES.fetch_add(1, Ordering::Release);
     }
     true
@@ -208,21 +236,21 @@ pub fn own_interrupt_line(intid: u32, ep: RendezvousId, driver: ThreadId) -> boo
 /// Name: provisional (milestone 1065 step 1's lane, 2026-12-01 UTC).
 #[must_use]
 pub fn retire_interrupt_driver(intid: u32, driver: ThreadId) -> bool {
-    if (intid as usize) >= MAXIMUM_INTID {
+    let Some(slot) = route_slot(intid) else {
         return false;
-    }
+    };
     let mut guard = IPC_TABLES.lock();
     let Some(sched) = guard.as_mut() else {
         return false;
     };
-    if INTERRUPT_OWNERS[intid as usize].load(Ordering::Relaxed) != driver + 1 {
+    if INTERRUPT_OWNERS[slot].load(Ordering::Relaxed) != driver + 1 {
         return false;
     }
-    INTERRUPT_OWNERS[intid as usize].store(0, Ordering::Relaxed);
+    INTERRUPT_OWNERS[slot].store(0, Ordering::Relaxed);
     if let Some(t) = sched.threads.get_mut(driver) {
         t.killed = true;
     }
-    INTERRUPT_ROUTES[intid as usize].store(0, Ordering::Release);
+    INTERRUPT_ROUTES[slot].store(0, Ordering::Release);
     OWNED_ROUTES.fetch_sub(1, Ordering::Release);
     true
 }
@@ -239,10 +267,10 @@ pub(super) fn release_interrupts_owned_by(tid: ThreadId) {
     if OWNED_ROUTES.load(Ordering::Acquire) == 0 {
         return;
     }
-    for intid in 0..MAXIMUM_INTID {
-        if INTERRUPT_OWNERS[intid].load(Ordering::Relaxed) == tid + 1 {
-            INTERRUPT_OWNERS[intid].store(0, Ordering::Relaxed);
-            INTERRUPT_ROUTES[intid].store(0, Ordering::Release);
+    for slot in 0..ROUTE_SLOTS {
+        if INTERRUPT_OWNERS[slot].load(Ordering::Relaxed) == tid + 1 {
+            INTERRUPT_OWNERS[slot].store(0, Ordering::Relaxed);
+            INTERRUPT_ROUTES[slot].store(0, Ordering::Release);
             OWNED_ROUTES.fetch_sub(1, Ordering::Release);
         }
     }
@@ -276,10 +304,8 @@ fn refuse_parked_sender(sched: &mut IpcTables, tid: ThreadId) {
 /// Name: ratified 2026-10-27 (#2797).
 #[doc(alias = "irq")]
 pub fn interrupt_route(intid: u32) -> Option<RendezvousId> {
-    if (intid as usize) >= MAXIMUM_INTID {
-        return None;
-    }
-    match INTERRUPT_ROUTES[intid as usize].load(Ordering::Acquire) {
+    let slot = route_slot(intid)?;
+    match INTERRUPT_ROUTES[slot].load(Ordering::Acquire) {
         0 => None,
         n => Some(n - 1),
     }

@@ -25,7 +25,7 @@ use super::*;
 pub(super) fn swish_check_leg(arch: &str) -> bool {
     // **Where the graphical launch rides** (2026-10-03 UTC, calef's ruling folding the
     // `swish-check-graphical` job in; milestone 632 (graphics on demand)). `graphical_terminal` is a
-    // plain spawn the shell waits on, so a launch ends the boot it is typed into. The first boot
+    // plain spawn the shell waits on, so the launches are the last lines a boot is typed. The first boot
     // therefore stays GPU-less, which is what lets its `graphical_terminal` line require the
     // refusal sentence on every ISA at no extra boot. The second boot (after the reboot) attaches a
     // gpu and no keyboard and launches at the end of its short script: the keystrokes are the
@@ -33,18 +33,30 @@ pub(super) fn swish_check_leg(arch: &str) -> bool {
     // attaches a gpu and a keyboard for the other arm. aarch64 and riscv64 only: x86_64 has no
     // virtio-gpu in its runner (`nifeos/record:design/roadmap/0632-*.md`'s BUGS has what it would take).
     let graphical = arch != "x86_64";
-    // The panic probe halts the kernel, and the input-race and file-service-restart probes prove
+    // The panic probe halts the kernel, and the input-race and restart probes prove
     // themselves on the first boot, so none boots again.
     let one_boot = matches!(
         probe(),
-        Probe::Panic | Probe::InputRace | Probe::FileServiceRestart | Probe::LostReschedule
+        Probe::Panic
+            | Probe::InputRace
+            | Probe::FileServiceRestart
+            | Probe::BlockDriverRestart
+            | Probe::LingeringSession
+            | Probe::GraphicalSessionReset
+            | Probe::LostReschedule
     );
-    let first = if probe() == Probe::FileServiceRestart {
-        FILE_SERVICE_RESTART_SCRIPT
-    } else {
-        &SWISH_CHECK_SCRIPT
+    let first = match probe() {
+        Probe::FileServiceRestart => FILE_SERVICE_RESTART_SCRIPT,
+        Probe::BlockDriverRestart => BLOCK_DRIVER_RESTART_SCRIPT,
+        Probe::LingeringSession | Probe::GraphicalSessionReset => SWISH_CHECK_KEYBOARD_BOOT,
+        _ => &SWISH_CHECK_SCRIPT,
     };
-    swish_check_boot(arch, first, true, None)
+    let first_graphics = matches!(
+        probe(),
+        Probe::LingeringSession | Probe::GraphicalSessionReset
+    )
+    .then_some(Keystrokes::Serial);
+    swish_check_boot(arch, first, true, first_graphics)
         && (one_boot
             || swish_check_boot(
                 arch,
@@ -304,6 +316,10 @@ pub(super) fn swish_check_boot(
             "the default kernel"
         }
     );
+    // The leg's archive carries the test programs when its script types at `std_exerciser`, and
+    // the packer then builds them from this tree rather than packing whatever is on disk.
+    crate::archive::PACKS_TEST_PROGRAMS
+        .store(leg.programs.std_built, std::sync::atomic::Ordering::Relaxed);
     if !build_leg(arch, fresh) {
         return false;
     }
@@ -492,7 +508,8 @@ fn drive_the_prompt(
         &took,
     );
     report_line_times(arch, leg.kvm, line_seconds, took, failed);
-    // The launch ends the boot (the shell waits on the session), so it is the last thing typed.
+    // The boot ends inside a session (the shell waits on it), so the launches are the last thing
+    // typed.
     if failed.is_empty()
         && probe() != Probe::Panic
         && let Some(keystrokes) = leg.graphics
@@ -535,19 +552,22 @@ fn transcript_failures(leg: &Leg, console: &Console, failed: &mut Vec<String>) -
     {
         failed.extend(rg_walk_failure(arch, &transcript));
     }
-    // Under the restart probe a kernel-reported kill is the point; what is checked instead is that
-    // the tree saw it and rebuilt the server.
-    if probe() == Probe::FileServiceRestart {
-        failed.extend(file_service_restart_failure(&transcript));
-    } else {
-        failed.extend(kernel_fault_failure(&transcript));
-    }
+    // Under a restart probe a kernel-reported kill is the point; what is checked instead is that
+    // the tree saw it and rebuilt the program.
+    failed.extend(match probe() {
+        Probe::FileServiceRestart => restart_failure(&transcript, CRASHING_LINE),
+        Probe::BlockDriverRestart => restart_failure(&transcript, DRIVER_CRASHING_LINE),
+        _ => kernel_fault_failure(&transcript),
+    });
     failed.extend(resolver_refusal_failure(&transcript));
     let raw_transcript = console.raw.lock().expect("transcript lock").clone();
     // The detached control has the kernel write the UART itself throughout, so its gauges splice.
     if probe() != Probe::FloodDetached {
         failed.extend(gauge_failures(&raw_transcript));
     }
+    failed.extend(disk_grant_failure(&raw_transcript, arch, leg.fresh));
+    failed.extend(display_grant_failure(&raw_transcript));
+    failed.extend(carve_refusal_failure(&raw_transcript, arch, leg.fresh));
     failed.extend(slot_gauge_failure(arch, &after_hand_over(&raw_transcript)));
     failed.extend(stack_gauge_failures(arch, &console.gauges, &filtered));
     failed.extend(job_pool_failure(&filtered));
@@ -583,7 +603,7 @@ impl OptionalPrograms {
             crate::farm::std_exerciser_elf(&format!("{arch}-unknown-nife")).exists()
         };
         // `jig` is not optional: every archive builds it for its own target and refuses to pack
-        // without it (`initial_ramdisk_writer::SHIPPED_STD_PROGRAMS`), so its lines are never skipped.
+        // without it (`packages/base-image.toml` lists it), so its lines are never skipped.
         // Said once per leg, on the first boot: the second boot types no `std` line.
         if fresh && !std_built {
             if std::env::var_os("CI").is_some() {
@@ -614,7 +634,10 @@ impl OptionalPrograms {
         // package's `rg` for the lines that run it by path. Every `swish-check` row of
         // `script/ci-build` runs it first, so in CI a missing one means the fetch broke and its
         // lines are refused rather than skipped, exactly as `std_exerciser`'s are: fatal risk 1's
-        // claim rests on them. A local run without a network skips them and says so.
+        // claim rests on them. A local run without a network skips them and says so. None of
+        // these lines reads an `rg` from the initial ramdisk: `/installed/rg` is seeded onto the
+        // disk from the fetched file, and the bare `rg` is the one `jig install ripgrep` installs,
+        // so the leg never asks the packer for basalt's programs (`archive::is_basalt_packed`).
         let rg_built = crate::basalt::ripgrep_elf(&format!("{arch}-unknown-nife")).exists();
         let basalt = crate::basalt::repository_index().exists();
         if fresh && !(rg_built && basalt) {
@@ -737,6 +760,88 @@ fn build_leg(arch: &str, fresh: bool) -> bool {
         })
 }
 
+/// Whether this boot's filesystem disk is a PCI function behind the IOMMU, which the kernel grants
+/// direct (milestone 1202 (direct transports for the other four virtio drivers)). Always on
+/// x86_64, which has no other virtio disk. On the other two the first boot's is a virtio-mmio
+/// transport, which is mediated, so a whole run boots both; the block-driver restart probe has one
+/// boot and is about the direct one.
+///
+/// Name: provisional, minted 2026-12-04 (UTC) by lane/file-service-disk-direct.
+fn disk_is_direct(arch: &str, fresh: bool) -> bool {
+    probe() != Probe::DirectCarveRefused
+        && (arch == "x86_64" || !fresh || probe() == Probe::BlockDriverRestart)
+}
+
+/// What the kernel prints when it grants the filesystem disk direct.
+const DIRECT_DISK: &str = "fs disk: direct grant";
+
+/// A failure line when the filesystem disk's grant is not the one [`disk_is_direct`] expects: a
+/// silent fallback to the mediated path boots, and serves, and proves nothing.
+fn disk_grant_failure(raw: &str, arch: &str, fresh: bool) -> Option<String> {
+    let expected = disk_is_direct(arch, fresh);
+    (raw.contains(DIRECT_DISK) != expected).then(|| {
+        format!(
+            "the filesystem disk was {}granted direct: {DIRECT_DISK:?} {}",
+            if expected { "not " } else { "" },
+            if expected {
+                "is missing"
+            } else {
+                "was printed"
+            },
+        )
+    })
+}
+
+/// What the kernel prints after a device's name when its direct grant could not be carved:
+/// `kernel::user::progenitor_boot::CARVE_REFUSED`, kept in step by hand.
+///
+/// Name: provisional, minted 2026-12-04 (UTC) by lane/graphical-session-direct.
+const CARVE_REFUSED: &str = "its direct grant could not be carved, so it is granted mediated";
+
+/// **A failure line when `--direct-carve-refused` did not show the fallback**: on a boot whose
+/// filesystem disk is a PCI function (every x86_64 boot, and each boot after the first on the
+/// other two, which also carry the gpu) no device said its carve was refused; or a device was
+/// still granted direct; or a mediated grant found its interrupt line still held (the route the
+/// refused grant made, not taken back). The boot's own lines then show the mediated drivers
+/// working on their interrupts.
+///
+/// Name: provisional, minted 2026-12-04 (UTC) by lane/graphical-session-direct.
+fn carve_refusal_failure(raw: &str, arch: &str, fresh: bool) -> Option<String> {
+    if probe() != Probe::DirectCarveRefused {
+        return None;
+    }
+    if (arch == "x86_64" || !fresh) && !raw.contains(CARVE_REFUSED) {
+        return Some(format!("no device fell back: {CARVE_REFUSED:?} is missing"));
+    }
+    if let Some(line) = raw
+        .lines()
+        .find(|l| l.trim_end().ends_with(": direct grant"))
+    {
+        return Some(format!(
+            "a device was granted direct with every carve refused: {line:?}"
+        ));
+    }
+    raw.lines()
+        .find(|l| l.contains("REFUSED, the line already has a driver"))
+        .map(|line| format!("a fallback found its interrupt line still held: {line:?}"))
+}
+
+/// What the kernel prints when it grants the display direct.
+const DIRECT_DISPLAY: &str = "display: direct grant";
+
+/// A failure line when a probe about the display's direct grant boots one granted mediated: its
+/// reset assertion holds vacuously there, and a refused relaunch proves nothing about a reset.
+///
+/// Name: provisional, minted 2026-12-04 (UTC) by lane/graphical-session-direct.
+fn display_grant_failure(raw: &str) -> Option<String> {
+    let about_the_display = matches!(
+        probe(),
+        Probe::GraphicalSessionReset | Probe::LingeringSession
+    );
+    (about_the_display && !raw.contains(DIRECT_DISPLAY))
+        .then(|| format!("the display was not granted direct: {DIRECT_DISPLAY:?} is missing"))
+}
+
 /// **The runner [`swish_check_boot`] starts**: [`leg_runner`], bounded on x86_64 by every wait
 /// the boot makes for a script of `script_lines` lines, with the disk, the entropy device, and the
 /// gpu, NIC and package source each boot's arm needs.
@@ -762,6 +867,9 @@ pub(super) fn swish_check_runner(
     // header says why.
     if x86 {
         cmd.env("NIFE_UEFI_REDOXFS", "1");
+    }
+    if !x86 && disk_is_direct(arch, fresh) {
+        cmd.env("NIFE_REDOXFS_PCI", "1");
     }
     cmd.env("NIFE_DISK", disk_path());
     // **The first boot ends with `reboot`** (milestone 805, [`reboot_phase`]), so the x86_64 runners
@@ -1511,25 +1619,24 @@ pub(super) fn kernel_fault_failure(transcript: &str) -> Option<String> {
     ))
 }
 
-/// What the progenitor says when the tree reports the filesystem server's death (its label is 2)
-/// and when a supervised program is ready. Spelled here rather than imported, as
-/// [`JOB_DID_NOT_RUN`] is: a phrase is enough for a transcript.
+/// What the progenitor says when a supervised program is ready. Spelled here rather than imported,
+/// as [`JOB_DID_NOT_RUN`] is: a phrase is enough for a transcript.
 const SUPERVISED_READY: &str = "supervision: a supervised program is ready";
 
-/// **The file-service restart verdict** (milestone 811 (the boot services leave the kernel)): a
-/// program reported ready after the crashing line, which only a rebuilt filesystem server does.
+/// **A restart probe's verdict**: a program reported ready after `crashing_line`, which only a
+/// rebuilt one does.
 /// That the read after it answered is the script's own check. The death report is not required:
 /// it races the kernel's own fault lines on the console and can arrive cut in pieces, while the
 /// rebuild cannot happen without it. A failure line when the ready report is missing.
 ///
-/// Name: provisional, minted 2026-11-29 (UTC) by lane/811-supervision-on-boot.
-fn file_service_restart_failure(transcript: &str) -> Option<String> {
-    let Some(at) = transcript.find(CRASHING_LINE) else {
-        return Some(format!("the restart probe never ran {CRASHING_LINE:?}"));
+/// Name: provisional, minted 2026-12-04 (UTC) by lane/file-service-disk-direct.
+fn restart_failure(transcript: &str, crashing_line: &str) -> Option<String> {
+    let Some(at) = transcript.find(crashing_line) else {
+        return Some(format!("the restart probe never ran {crashing_line:?}"));
     };
     (!transcript[at..].contains(SUPERVISED_READY)).then(|| {
         format!(
-            "the filesystem server was not rebuilt: no {SUPERVISED_READY:?} after {CRASHING_LINE:?}"
+            "the program that died was not rebuilt: no {SUPERVISED_READY:?} after {crashing_line:?}"
         )
     })
 }

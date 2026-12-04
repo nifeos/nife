@@ -43,12 +43,14 @@ cd "$(dirname "$0")/.."
 # (`prepare_moho_abi`), so the targets and their seeds have one copy, in that repository.
 #
 # The ext4 targets come last and live in a fuzz workspace of their own, tools/ext4_oracle_fuzz, because
-# `rsext4` is ruled host-only (pull request #3639) and stays out of fuzz/'s lockfile. `rsext4_*` are
-# `rsext4`'s own targets, seeded by its make-seeds.sh; `ext4_server_*` drive the read-only server over
-# the generated ext4 corpus. Both need e2fsprogs 1.47 or later, and the corpus needs Linux, so on
-# another system a run of the whole table skips them and says so; one named on the command line is
+# deny.toml lets `rsext4` into no graph but its adapter's, the oracle's and that workspace's, so it
+# stays out of fuzz/'s lockfile. `rsext4_*` are
+# `rsext4`'s own targets, seeded by its make-seeds.sh, or by its committed seeds for
+# `rsext4_power_loss`; `ext4_server_*` drive the read-only server over the generated ext4 corpus. The
+# seeds make-seeds.sh writes and the corpus need e2fsprogs 1.47 or later, and the corpus needs Linux,
+# so on another system a run of the whole table skips them and says so; one named on the command line is
 # refused there instead.
-targets="device_tree_patch_initial_ramdisk globally_unique_id_partition_table http_response_feed nifefs_roundtrip package_archive_roundtrip package_index_text grant_plan_line capability_manifest_note_decode redoxfs_server_session system_log_session compositor_session acpi_firmware_tables machine_description_from_device_tree video_terminal_feed block_roster_read block_roster_write ext4_server_session ext4_server_walk rsext4_superblock rsext4_group_descriptor_table rsext4_extent_tree rsext4_directory_block rsext4_htree_lookup rsext4_mount_and_walk rsext4_journal_replay"
+targets="device_tree_patch_initial_ramdisk globally_unique_id_partition_table http_response_feed nifefs_roundtrip package_archive_roundtrip package_index_text grant_plan_line capability_manifest_note_decode redoxfs_server_session system_log_session compositor_session acpi_firmware_tables machine_description_from_device_tree video_terminal_feed block_roster_read block_roster_write ext4_server_session ext4_server_walk rsext4_superblock rsext4_group_descriptor_table rsext4_extent_tree rsext4_directory_block rsext4_htree_lookup rsext4_mount_and_walk rsext4_journal_replay rsext4_power_loss"
 
 usage() {
     cat <<'EOF'
@@ -95,6 +97,7 @@ while [ $# -gt 0 ]; do
             echo "rsext4_htree_lookup  rsext4's hash-tree lookup over a whole image (rsext4's own target)"
             echo "rsext4_mount_and_walk  rsext4 mounts a whole image and walks it (rsext4's own target)"
             echo "rsext4_journal_replay  rsext4 replays a whole image's journal (rsext4's own target)"
+            echo "rsext4_power_loss  rsext4 after a power loss between any two operations: no file reads another file's data (rsext4's own target)"
             exit 0
             ;;
         -h|--help) usage; exit 0 ;;
@@ -155,6 +158,16 @@ if [ "$installed" != "$pinned" ]; then
     cargo install --locked "cargo-fuzz@$pinned"
 fi
 
+# The fuzz directory of the `rsext4` checkout the ext4 fuzz workspace's lockfile pins.
+rsext4_fuzz=""
+find_rsext4_fuzz() {
+    if [ -n "$rsext4_fuzz" ]; then
+        return
+    fi
+    rsext4_fuzz=$(cargo metadata --manifest-path tools/ext4_oracle_fuzz/Cargo.toml --format-version 1 --locked |
+        python3 -c 'import json, os, sys; print(next(os.path.dirname(p["manifest_path"]) for p in json.load(sys.stdin)["packages"] if p["name"] == "rsext4-fuzz"))')
+}
+
 # The ext4 targets' inputs, built once per run under target/ext4-fuzz and never committed: the
 # generated ext4 corpus the `ext4_server_*` targets start from (the variable names its directory),
 # and the seeds `rsext4`'s make-seeds.sh writes for its own targets, from the `rsext4` checkout the
@@ -173,8 +186,7 @@ prepare_ext4() {
     # timeout. The 5 GiB `large-4k` volume holds the same tree as the 64 MiB images and takes
     # longer to read than the timeout allows, so the fuzz targets start from the 64 MiB images only.
     rm -f "$ext4_inputs/images/large-4k.img"
-    rsext4_fuzz=$(cargo metadata --manifest-path tools/ext4_oracle_fuzz/Cargo.toml --format-version 1 --locked |
-        python3 -c 'import json, os, sys; print(next(os.path.dirname(p["manifest_path"]) for p in json.load(sys.stdin)["packages"] if p["name"] == "rsext4-fuzz"))')
+    find_rsext4_fuzz
     sh "$rsext4_fuzz/make-seeds.sh" "$ext4_inputs/rsext4-seeds" > /dev/null
 }
 
@@ -211,6 +223,23 @@ prepare_moho_abi() {
         rm -rf "$moho_abi_copy/.git"
         : > "$moho_abi_copy/.copied"
     fi
+}
+
+# The seconds one input of a target may take before libFuzzer reports it as a hang. One input that
+# takes ten seconds is a hang, and a hang found at minute nine of a ten-minute budget should be
+# reported as a hang rather than as a run that finished quietly.
+#
+# rsext4_power_loss gets 60, because one input is a whole sequence of file operations, checked after
+# a power loss at each step. Measured on 2026-12-04 (UTC) on a loaded 80-thread host: the committed
+# seeds took 0.7 seconds at the median and 1.9 at most, the 168 inputs of a 300-second run's corpus
+# 1.2 and 4.3, and 1,024 bytes of one repeated value 5.6 and 13.6. A minute is about four times the
+# slowest, for a slower machine. libFuzzer reads the `-max_total_time` clock between inputs only, so
+# one input can outlast a target's time by this much.
+input_timeout() {
+    case "$1" in
+        rsext4_power_loss) echo 60 ;;
+        *) echo 10 ;;
+    esac
 }
 
 for target in $targets; do
@@ -255,6 +284,12 @@ for target in $targets; do
             prepare_ext4
             EXT4_ORACLE_FUZZ_IMAGES="$PWD/$ext4_inputs/images"
             export EXT4_ORACLE_FUZZ_IMAGES ;;
+        rsext4_power_loss)
+            # Its inputs are operation sequences, not images, so its seeds are committed in `rsext4`.
+            # The target reads at most 1,024 bytes of an input.
+            find_rsext4_fuzz
+            set -- "$@" "$rsext4_fuzz/seeds/power_loss"
+            max_len="-max_len=1024" ;;
         rsext4_*)
             prepare_ext4
             seeds="$ext4_inputs/rsext4-seeds/${target#rsext4_}"
@@ -282,8 +317,6 @@ for target in $targets; do
     fi
 
     echo "==> fuzz: $target (${seconds}s, corpus $corpus)"
-    # -timeout=10: one input that takes ten seconds is a hang, and a hang found at minute nine of a
-    # ten-minute budget should be reported as a hang rather than as a run that finished quietly.
     # -print_final_stats=1: the execs/second and the corpus size are the only evidence that the run
     # did anything, and a fuzz job whose output is silence is a job nobody can audit.
     #
@@ -295,7 +328,7 @@ for target in $targets; do
     # returns cargo-fuzz's own exit status.
     # shellcheck disable=SC2086
     python3 helpers/time_record.py run host fuzz target "$target" -- cargo fuzz run --fuzz-dir "$fuzz_dir" "$target" "$@" -- \
-        $dict $max_len -max_total_time="$seconds" -timeout=10 -print_final_stats=1
+        $dict $max_len -max_total_time="$seconds" -timeout="$(input_timeout "$target")" -print_final_stats=1
 done
 
 echo "==> fuzz: no crashes in $(echo "$targets" | wc -w | tr -d ' ') targets at ${seconds}s each"

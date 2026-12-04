@@ -30,13 +30,13 @@ pub(crate) mod rows {
         configuration: false,
         entropy: false,
         network: false,
-        machine: false,
-        share: false,
+        machine_statistics: false,
+        job_budget: false,
         reboot: false,
         sync: false,
         installer: false,
         catalog: false,
-        indexes: IndexStoreDeclaration::Forbidden,
+        index_store: IndexStoreDeclaration::Forbidden,
         activation_directory: false,
         console_input: false,
         startup: StartupContract::Native,
@@ -53,8 +53,8 @@ pub(crate) mod rows {
     /// `deplete --mem N`: a memory grant of one to sixty-four pages, answered in words.
     pub(crate) const DEPLETE: Manifest = Manifest {
         memory_grant: MemoryGrantDeclaration::Required {
-            minimum: 1,
-            maximum: 64,
+            minimum_pages: 1,
+            maximum_pages: 64,
         },
         output: OutputDeclaration::Words,
         reports: true,
@@ -69,9 +69,7 @@ pub(crate) mod rows {
 
     /// `date`: bytes with a second stream at [`DIAGNOSTICS_SLOT`], and the clock.
     pub(crate) const DATE: Manifest = Manifest {
-        output: OutputDeclaration::BytesAndDiagnostics {
-            slot: DIAGNOSTICS_SLOT,
-        },
+        output: OutputDeclaration::BytesAndDiagnostics,
         reports: true,
         clock: true,
         ..NOTHING
@@ -191,13 +189,13 @@ pub(crate) const READS_A_FILE: Manifest = Manifest {
     configuration: false,
     entropy: false,
     network: false,
-    machine: false,
-    share: false,
+    machine_statistics: false,
+    job_budget: false,
     reboot: false,
     sync: false,
     installer: false,
     catalog: false,
-    indexes: IndexStoreDeclaration::Forbidden,
+    index_store: IndexStoreDeclaration::Forbidden,
     activation_directory: false,
     console_input: false,
     startup: StartupContract::Native,

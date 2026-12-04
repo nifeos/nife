@@ -4,7 +4,7 @@
 the planner hands the program the names it matched, and no others.
 
 ```
-use grant_contract::*;
+use moho_abi::grant::*;
 use grant_plan::expansion::{Expander, Expansion};
 use grant_plan::{CommandLine, Error, ShellHoldings, parse, plan_against};
 
@@ -19,8 +19,8 @@ const REMOVE: Manifest = Manifest {
     reports: true,
     // The remaining fields declare nothing.
 #   interruptible: false, clock: false, domain: false, configuration: false, entropy: false,
-#   network: false, machine: false, share: false, reboot: false, sync: false, installer: false,
-#   catalog: false, indexes: IndexStoreDeclaration::Forbidden, activation_directory: false,
+#   network: false, machine_statistics: false, job_budget: false, reboot: false, sync: false, installer: false,
+#   catalog: false, index_store: IndexStoreDeclaration::Forbidden, activation_directory: false,
 #   console_input: false, startup: StartupContract::Native,
 };
 

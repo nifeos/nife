@@ -19,10 +19,9 @@ license.workspace = true
 workspace = true
 
 [dependencies]
-# The parser and the planner, the manifests, and the program table. Everything this crate renders is
+# The parser and the planner, and the program table. Everything this crate renders is
 # one of `grant_plan`'s values (`Error`, `Endowment`, `Line`), which is why the split lands here:
 # `grant_plan` decides what a line means and this decides what the user is told about it.
-grant_contract = { version = "0.1.0", git = "https://github.com/partsfoundry/grant_contract", rev = "58bc6624df862d9a8419abbaf83ccfb72820e8e5" }
 grant_plan = { version = "0.1.0", path = "../grant_plan" }
 program_table = { version = "0.1.0", path = "../program_table" }
 
@@ -33,8 +32,9 @@ std_runtime_contract = { version = "0.1.0", path = "../std_runtime_contract" }
 
 # `ConfigurationPage`, so `caps` prints the inert-configuration values a child would read (milestone 47
 # (navigation and naming), DECISIONS §111 (inert configuration is a validated page)) from the
-# shell's own view of the same page, from `moho_abi::environment`.
-moho_abi = { version = "0.1.0-pre.1", git = "https://github.com/nifeos/moho_abi", rev = "7d2fb6307f37a678424464da9c4eda5dc480e36d" }
+# shell's own view of the same page, from `moho_abi::environment`, and
+# the manifests and slot numbers a preview is written from, from `moho_abi::grant`.
+moho_abi = { version = "0.1.0-pre.1", git = "https://github.com/nifeos/moho_abi", rev = "462a80f76bea3d28d67d26cfc2414ff3e5ee5560" }
 
 # `lookup_name` and `stem_parts`, so a bare word at the prompt resolves through the live activation
 # set exactly as the progenitor records it (DECISIONS §229 (how a bare name at the prompt reaches an

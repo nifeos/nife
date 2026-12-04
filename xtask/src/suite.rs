@@ -192,7 +192,7 @@ pub(crate) fn test() -> bool {
     if !host_pass(hvf, filter.is_some()) {
         return false;
     }
-    if !build_suite_programs(legs) {
+    if !build_suite_programs() {
         return false;
     }
     attach_test_leg_devices();
@@ -601,43 +601,17 @@ fn host_tests() -> bool {
     true
 }
 
-/// **The programs every leg's archive packs that the suite builds first**: `std_exerciser` and the
-/// nifefs data disk, then the TLS graph's programs and the C library's contract program for the
-/// legs this run boots.
-pub(crate) fn build_suite_programs(legs: ArchLegs) -> bool {
-    // Build the std demo (milestone 27 (Rust `std` on the native ABI)) for every custom target
-    // first, so every initial ramdisk carries it: has_initial_ramdisk_aarch64 (inside `user`) packs the
-    // aarch64 std_exerciser, has_initial_ramdisk_riscv64 packs the riscv one. Outside the leg guards
-    // below because BOTH legs need it, and the nifefs data disk with it: it is arch-neutral, and
-    // the riscv leg reads it whether or not the aarch64 leg ran.
+/// **Ask every leg's archive for the test programs**, and build what is shared across legs first:
+/// `std_exerciser` for every custom target (its abort sweep reads that build) and the nifefs data
+/// disk, which is arch-neutral. Each packer then builds the test programs for its own target and
+/// refuses an archive without one (`crate::archive::PACKS_TEST_PROGRAMS`), so a build that breaks
+/// fails this gate instead of turning tests into skips.
+pub(crate) fn build_suite_programs() -> bool {
+    crate::archive::PACKS_TEST_PROGRAMS.store(true, std::sync::atomic::Ordering::Relaxed);
     if !std_exerciser() || !mkdisk() {
         return false;
     }
-    // The TLS graph's programs, for the legs this run boots (milestone 855 (the TLS graph enters
-    // the gated build)): `cryptography_exerciser`, `pinned_tls_exerciser` and milestone 801
-    // (packages over the internet)'s `package_fetch_exerciser`. Built here rather than in a `script/ci-build` row, as `rg` is, so
-    // that `script/test` and CI's kernel legs mean the same suite and a build that breaks fails
-    // this gate instead of turning three tests into skips. After `std_exerciser`, whose `std-src`
-    // the helpers repeat for nothing.
-    let mut triples = Vec::new();
-    if legs.aarch64() {
-        triples.push("aarch64-unknown-nife");
-    }
-    if legs.riscv64() {
-        triples.push("riscv64-unknown-nife");
-    }
-    if legs.x86_64() {
-        triples.push("x86_64-unknown-nife");
-    }
-    if !crate::farm::tls_graph(&triples) {
-        return false;
-    }
-    // The C library's contract program, for the same legs and the same reason (milestone 869 (the C
-    // library's headers cannot drift, and its contract is tested in nife)).
-    if !crate::farm::build_c_library_contract(&triples) {
-        return false;
-    }
-    // Built, so the suite's test may not skip for want of it (system_tests/build.rs).
+    // Packed, so the suite's test may not skip for want of it (system_tests/build.rs).
     // SAFETY: `set_var` became unsafe in edition 2024 because it races other threads. xtask is
     // single-threaded here: this runs on the main thread before any leg is spawned.
     unsafe { std::env::set_var("NIFE_C_LIBRARY_CONTRACT_REQUIRED", "1") };
@@ -717,10 +691,7 @@ fn aarch64_suite(hvf: bool, filtered: bool) -> bool {
         // GICv3 first, so the fixtures it may write are remade before the GICv2 suite reads
         // them, and the post-run image checks see the GICv2 suite's writes. A caller who chose a
         // GIC with `NIFE_GIC` gets that machine below and not this extra boot.
-        if std::env::var_os("NIFE_GIC").is_none()
-            && image_selected("kernel")
-            && !aarch64_on_gicv3_passes()
-        {
+        if std::env::var_os("NIFE_GIC").is_none() && !aarch64_on_gicv3_passes() {
             return false;
         }
         // The environment `cargo()` sets, since this child is spawned by the recorder.
@@ -739,12 +710,14 @@ fn aarch64_suite(hvf: bool, filtered: bool) -> bool {
     }
 }
 
-/// **The kernel's own tests again, on a GICv3 with an ITS** (nifeos/record:design/roadmap/1068,
+/// **The kernel's own tests and the interrupt system tests again, on a GICv3 with an ITS** (nifeos/record:design/roadmap/1068,
 /// step 4). The TCG default is a GICv2 for the reasons `helpers/qemu-runner-aarch64.sh` gives,
 /// so without this boot nothing in the suite drives a GICv3, its redistributors or the ITS that
-/// turns a PCI function's message into an LPI, and the ITS test would only ever skip. The kernel
-/// image alone: it holds the interrupt controller, the ITS and the IOMMU tests, and the system
-/// image's second boot would add minutes to every queue run for tests that do not touch the GIC.
+/// turns a PCI function's message into an LPI, and the ITS tests would only ever skip. Of
+/// the system image, the tests whose names hold `interrupt`: the PCI disk's and the NIC's userspace
+/// drivers are woken by messages among them (nifeos/record:design/roadmap/1065, step 2), where the
+/// GICv2 machine routes INTx or nothing. The whole system image is 220 s for tests that do not touch
+/// the GIC; these take one, and the two relinks a filter costs.
 /// Returns the verdict; the fixtures are remade afterwards so the GICv2 suite starts clean.
 /// Skipped under `--test`; a caller wanting one test here sets `NIFE_GIC=3` for the run, as a
 /// falsification record's `Environment:` line does.
@@ -752,24 +725,51 @@ fn aarch64_suite(hvf: bool, filtered: bool) -> bool {
 /// Name: provisional, minted 2026-12-01 (UTC) by milestone/1068-gicv3-its.
 fn aarch64_on_gicv3_passes() -> bool {
     eprintln!();
-    eprintln!("--- kernel tests, aarch64 on a GICv3 with an ITS in place of the GICv2 ---");
+    eprintln!(
+        "--- kernel and system tests, aarch64 on a GICv3 with an ITS in place of the GICv2 ---"
+    );
     // SAFETY: `set_var` became unsafe in edition 2024 because it races other threads. xtask
     // is single-threaded here: this runs on the main thread before the child that reads it
     // is spawned, and the only thread xtask ever starts (the transcript reader in
     // swish_check_leg) copies pipe bytes into a String and never touches the environment.
     unsafe { std::env::set_var("NIFE_GIC", "3") };
     runner_env();
-    let gicv3 = time_record::cargo_test(
-        &time_record::leg("aarch64"),
-        "kernel",
-        &["test", "-p", "kernel", "--target", TARGET],
-    );
+    let gicv3 = (!image_selected("kernel")
+        || time_record::cargo_test(
+            &time_record::leg("aarch64"),
+            "kernel",
+            &["test", "-p", "kernel", "--target", TARGET],
+        ))
+        && (!image_selected("system") || (remake_test_disks() && aarch64_interrupt_system_tests()));
     // Removed whether or not it passed, so every later boot gets the GICv2 machine.
     //
     // SAFETY: as above. Single-threaded, on the main thread, and the child that read it
     // has already exited.
     unsafe { std::env::remove_var("NIFE_GIC") };
-    gicv3 && mkredoxfs() && mkredoxfs_crash() && mkgptdisk() && mkblankdisk() && mknvmedisk()
+    gicv3 && remake_test_disks()
+}
+
+/// The system image, filtered to the tests [`aarch64_on_gicv3_passes`] wants of it.
+///
+/// Name: provisional, minted 2026-12-04 (UTC) by milestone/1065-aarch64-its-msi.
+fn aarch64_interrupt_system_tests() -> bool {
+    // SAFETY: as in the caller. Single-threaded, on the main thread, before the child is spawned.
+    unsafe { std::env::set_var("NIFE_TEST_FILTER", "interrupt") };
+    let passed = time_record::cargo_test(
+        &time_record::leg("aarch64"),
+        "system_tests",
+        &["test", "-p", "system_tests", "--target", TARGET],
+    );
+    // SAFETY: as above, and the child that read it has already exited.
+    unsafe { std::env::remove_var("NIFE_TEST_FILTER") };
+    passed
+}
+
+/// **Fresh copies of the disks a test boot may write.**
+///
+/// Name: provisional, minted 2026-12-04 (UTC) by milestone/1065-aarch64-its-msi.
+fn remake_test_disks() -> bool {
+    mkredoxfs() && mkredoxfs_crash() && mkgptdisk() && mkblankdisk() && mknvmedisk()
 }
 
 /// **The aarch64 leg's images**: the FS server, the userspace archive, the RedoxFS, GPT, blank and
@@ -779,13 +779,7 @@ pub(crate) fn prepare_aarch64_images() -> bool {
     // The FS server (milestone 32 phase 2), for the aarch64 bare target, before `user()` so
     // has_initial_ramdisk_aarch64 packs it; then the RedoxFS test images the runner attaches as
     // extra mmio disks.
-    redoxfs_server_build(TARGET)
-        && user()
-        && mkredoxfs()
-        && mkredoxfs_crash()
-        && mkgptdisk()
-        && mkblankdisk()
-        && mknvmedisk()
+    redoxfs_server_build(TARGET) && user() && remake_test_disks()
 }
 
 /// **The riscv64 leg**: its own archive and fresh images, then both test images.

@@ -426,6 +426,7 @@ fn programs<'a>(
             passed: &passed.administration,
             grants: &ADMINISTRATION_GRANTS,
             maps: &ADMINISTRATION_MAPS,
+            reset: None,
             image: driver,
         },
         Supervised {
@@ -438,6 +439,7 @@ fn programs<'a>(
             passed: &passed.data_plane,
             grants: &DATA_PLANE_GRANTS,
             maps: &DATA_PLANE_MAPS,
+            reset: None,
             image: driver,
         },
         file_system_program(server, &passed.file_system),
@@ -451,6 +453,7 @@ fn programs<'a>(
             passed: &passed.disk_tree,
             grants: &DISK_TREE_GRANTS,
             maps: &DISK_TREE_MAPS,
+            reset: None,
             image: disk_tree,
         },
     ]

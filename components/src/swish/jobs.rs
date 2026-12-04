@@ -671,7 +671,10 @@ fn spawn_background_held(jobs: &mut Jobs, program: Program, e: Endowment, spec: 
         return not_held();
     };
     if !e.manifest.output.is_byte_stream()
-        && !matches!(e.manifest.output, grant_contract::OutputDeclaration::Silent)
+        && !matches!(
+            e.manifest.output,
+            moho_abi::grant::OutputDeclaration::Silent
+        )
     {
         refused();
         print(b"  & cannot run a program that answers in a word: only this shell can read one\n");

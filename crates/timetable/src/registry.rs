@@ -7,8 +7,8 @@
 //!
 //! Name: provisional (milestone 877, 2026-10-12), as are its sibling modules' names.
 
-use grant_contract::Manifest;
 use grant_plan::Endowment;
+use moho_abi::grant::Manifest;
 use periodic_deadline::next_after;
 use program_table::Program;
 

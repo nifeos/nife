@@ -6,15 +6,15 @@
 //! Run it with `cargo run --example plan_a_line`, or pass a line of your own:
 //! `cargo run --example plan_a_line -- 'count -v notes.txt > total.txt'`.
 
-use grant_contract::{
-    DirectoryGrantDeclaration, FileGrantDeclaration, IndexStoreDeclaration, InputDeclaration,
-    Manifest, MemoryGrantDeclaration, OutputDeclaration, ProgramArgumentDeclaration, ShortOptions,
-    StartupContract,
-};
 use grant_plan::expansion::Expansion;
 use grant_plan::{
     CommandLine, Endowment, Error, ShellHoldings, Streams, input_file_grant, line,
     output_file_grant, parse, plan_against_with_streams,
+};
+use moho_abi::grant::{
+    DirectoryGrantDeclaration, FileGrantDeclaration, IndexStoreDeclaration, InputDeclaration,
+    Manifest, MemoryGrantDeclaration, OutputDeclaration, ProgramArgumentDeclaration, ShortOptions,
+    StartupContract,
 };
 
 /// The one program this example knows, `count`: it reads one file, named on the line, takes one
@@ -35,13 +35,13 @@ const COUNT: Manifest = Manifest {
     configuration: false,
     entropy: false,
     network: false,
-    machine: false,
-    share: false,
+    machine_statistics: false,
+    job_budget: false,
     reboot: false,
     sync: false,
     installer: false,
     catalog: false,
-    indexes: IndexStoreDeclaration::Forbidden,
+    index_store: IndexStoreDeclaration::Forbidden,
     activation_directory: false,
     console_input: false,
     startup: StartupContract::Native,

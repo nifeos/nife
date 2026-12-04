@@ -1,7 +1,7 @@
 Falsifies `driver_process_contract::virtual_io::proofs::the_hand_off_round_trips`.
 
-The defect: `HandOff::unpack` stops requiring the DMA region's base to be page aligned. A spawn
-word with a misaligned base is then accepted, and the driver places its rings at an address the
+The defect: `HandOff::unpack` stops requiring the DMA region's base to be page aligned. A record
+with a misaligned base is then accepted, and the driver places its rings at an address the
 starter never confined.
 
 Expected to fail: the harness's `assert!(h.data_plane_physical_address.is_multiple_of(PAGE_BYTES))`.

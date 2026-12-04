@@ -181,7 +181,8 @@ macro_rules! skip_without_rg {
                  ran and its rg did not reach the archive"
             );
             crate::testing::skip!(
-                "no rg in this archive: `cargo xtask basalt-fetch` fetches it (milestone 810)"
+                "no rg in this archive: `cargo xtask basalt-fetch` fetches it (milestone 810), \
+                 and NIFE_RIPGREP_REQUIRED=1 packs it"
             );
         }
         if fs_service::fs_server_image().is_none() {

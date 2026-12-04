@@ -100,8 +100,8 @@ pub fn start(image: &'static [u8]) -> Option<RendezvousId> {
 }
 
 /// Start the same driver binary against the PCIe disk (§18 (the PCIe transport: one driver, two
-/// buses)): enumeration by kernel/src/pci.rs, INTx through the interrupt controller, and the same
-/// confinement, backed by the IOMMU when the machine has one (§20 (IOMMU-backed DMA isolation)).
+/// buses)): enumeration by kernel/src/pci.rs, a message or INTx, as the machine routes it, and the
+/// same confinement, backed by the IOMMU when the machine has one (§20 (IOMMU-backed DMA isolation)).
 /// The driver cannot tell which bus it is on.
 pub fn start_pci(image: &'static [u8]) -> Option<RendezvousId> {
     start_role_pci(image, BlockDriverRole::Read)
@@ -510,13 +510,14 @@ impl NetworkGrant {
     }
 
     /// The three spawn words: no role selector (`net_stack` is its own binary), the DMA page and
-    /// the port grant on a mediated grant; the packed handoff on a direct one.
+    /// the port grant on a mediated grant; zeros on a direct one, whose device
+    /// handoff record says the rest.
     fn words(&self) -> [u64; 3] {
         match self {
             NetworkGrant::Mediated {
                 dma, listen_grant, ..
             } => [0, *dma, *listen_grant],
-            NetworkGrant::Direct(direct) => direct.words,
+            NetworkGrant::Direct(_) => [0; 3],
         }
     }
 
@@ -830,7 +831,22 @@ fn start_role_pci(image: &'static [u8], role: BlockDriverRole) -> Option<Rendezv
         Err(_) => (1, wire_mediated_pci(image, &d, role)?),
     };
     PCI_DISK_GRANT.store(grant, core::sync::atomic::Ordering::Relaxed);
+    PCI_DISK_INTERRUPT.store(d.intid, core::sync::atomic::Ordering::Relaxed);
     Some(report)
+}
+
+/// The interrupt number of the PCIe disk's last driver; 0 before any.
+static PCI_DISK_INTERRUPT: core::sync::atomic::AtomicU32 = core::sync::atomic::AtomicU32::new(0);
+
+/// **The interrupt number the PCIe disk's last driver was routed**, or `None` before any started.
+/// For system tests, as [`pci_disk_was_granted_direct`] is.
+///
+/// Name: provisional, minted 2026-12-04 (UTC) by milestone/1065-aarch64-its-msi.
+pub fn pci_disk_interrupt() -> Option<u32> {
+    match PCI_DISK_INTERRUPT.load(core::sync::atomic::Ordering::Relaxed) {
+        0 => None,
+        intid => Some(intid),
+    }
 }
 
 /// **Whether the PCIe disk's last driver was granted direct**, or `None` before any started. The
@@ -883,13 +899,12 @@ fn wire_direct(
     let report = crate::sched::create_rendezvous();
     let intid = d.intid;
     let driver = crate::sched::spawn(move || {
-        let words = direct.words;
         run(
             image,
             Spawn {
-                arg0: words[0],
-                arg1: words[1],
-                arg2: words[2],
+                arg0: 0,
+                arg1: 0,
+                arg2: 0,
                 grants: &[
                     rendezvous_capability(report, Rights::WRITE), // slot 0: SEND the result
                     interrupt_capability(intid), // slot 1: WAIT / ACK the interrupt

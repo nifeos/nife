@@ -12,4 +12,4 @@ workspace = true
 # The rights bits and the mapping modes, and nothing else. They are here rather than at the
 # operator's call site on purpose: a supervisor that never spells `READ` cannot spell it wrong, and
 # a declared direction is the only thing this crate will turn into a right.
-moho_abi = { version = "0.1.0-pre.1", git = "https://github.com/nifeos/moho_abi", rev = "7d2fb6307f37a678424464da9c4eda5dc480e36d" }
+moho_abi = { version = "0.1.0-pre.1", git = "https://github.com/nifeos/moho_abi", rev = "462a80f76bea3d28d67d26cfc2414ff3e5ee5560" }

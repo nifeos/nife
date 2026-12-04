@@ -24,7 +24,7 @@ pub(crate) fn route_interrupt_or_report(
     what: &str,
     requester: Option<u32>,
 ) -> bool {
-    if intid as usize >= crate::sched::MAXIMUM_INTID {
+    if !crate::sched::is_routable(intid) {
         crate::println!("  {what}: interrupt {intid} REFUSED, it is past the route table");
         return false;
     }

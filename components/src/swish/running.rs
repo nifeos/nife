@@ -97,7 +97,7 @@ pub(super) struct WordsGrant {
 ///   until milestone 599 (a frame per filesystem client channel).
 pub(super) fn words_grant(
     g: &GrantDir,
-    grant: grant_contract::WordGrant,
+    grant: moho_abi::grant::WordGrant,
     stage: usize,
 ) -> Result<WordsGrant, Option<&'static [u8]>> {
     let dir = match g.directory.depth() {
@@ -363,7 +363,7 @@ pub(super) fn run_image(nav: &mut Nav, spec: ParsedInvocation) {
 
 /// [`run_image`]'s answer: the image's output or its one word, then whether the bytes sent were
 /// the whole file.
-fn report_image_answer(e: Endowment, m: &grant_contract::Manifest, read_ok: bool) {
+fn report_image_answer(e: Endowment, m: &moho_abi::grant::Manifest, read_ok: bool) {
     // The output's shape is the manifest's: an image is no row of the table.
     if m.output.is_byte_stream() {
         drain_text();
@@ -401,7 +401,7 @@ struct PlannedImage {
     t: Tree,
     handle: u64,
     size: u64,
-    m: grant_contract::Manifest,
+    m: moho_abi::grant::Manifest,
     e: Endowment,
 }
 
@@ -454,7 +454,7 @@ fn plan_image(nav: &mut Nav, spec: ParsedInvocation) -> Option<PlannedImage> {
     // have their words designated rather than their patterns expanded, and only the note says
     // whether these do.
     let expanded = match m.program_argument {
-        grant_contract::ProgramArgumentDeclaration::Words(grant) => {
+        moho_abi::grant::ProgramArgumentDeclaration::Words(grant) => {
             swish::designation(spec.line(), grant, &mut |token| nav.expand(token))
         }
         _ => expansion(nav, &spec),
@@ -504,7 +504,7 @@ fn carve_image_grants(
     t: Tree,
     handle: u64,
     e: &Endowment,
-    m: &grant_contract::Manifest,
+    m: &moho_abi::grant::Manifest,
     pages: u64,
 ) -> Option<ImageGrants> {
     // The window's tables first (once), then any `--mem` region, then the staging region, so
@@ -542,7 +542,7 @@ fn carve_image_grants(
     // **And what its words designated** (milestone 205's designation half), on a page carved
     // after the argv's and still below staging.
     let set_grant = match (e.directory, m.program_argument) {
-        (Some(g), grant_contract::ProgramArgumentDeclaration::Words(grant)) => {
+        (Some(g), moho_abi::grant::ProgramArgumentDeclaration::Words(grant)) => {
             match words_grant(&g, grant, 0) {
                 Ok(w) => Some(w),
                 Err(why) => {
@@ -603,7 +603,7 @@ pub(super) fn read_manifest_note(
     dir: u64,
     handle: u64,
     size: u64,
-) -> Result<Option<grant_contract::Manifest>, program_table::ImageRefusal> {
+) -> Result<Option<moho_abi::grant::Manifest>, program_table::ImageRefusal> {
     use program_table::ImageRefusal::Unreadable;
     // SAFETY: this shell is one thread, and these two statics are used here and nowhere else, so
     // no other reference to either is live.
@@ -971,9 +971,9 @@ pub(super) fn hold_pages(program: Program, e: &Endowment, line: &[u8]) -> Option
     if e.interruptible || e.file.is_some() || program == Program::GraphicalTerminal {
         return None;
     }
-    let mut verb = [0u8; grant_contract::MAXIMUM_VERB_BYTES];
+    let mut verb = [0u8; moho_abi::grant::MAXIMUM_VERB_BYTES];
     let verb = grant_plan::line_verb(line, &mut verb);
-    let manifest = grant_contract::narrow_by_verb(&e.manifest, program.verbs(), verb);
+    let manifest = program.narrowed_by_verb(&e.manifest, verb);
     if manifest.installer {
         return None;
     }
@@ -1153,7 +1153,7 @@ fn spawn_dir_grant(
     let mut set_grant = None;
     let dir_words = match (e.directory, e.manifest.program_argument) {
         (None, _) => None,
-        (Some(g), grant_contract::ProgramArgumentDeclaration::Words(grant)) => {
+        (Some(g), moho_abi::grant::ProgramArgumentDeclaration::Words(grant)) => {
             match words_grant(&g, grant, 0) {
                 Ok(w) => {
                     set_grant = Some(w);
@@ -1540,6 +1540,7 @@ fn outcome(program: Program, e: Endowment, answer: u64) {
     // attempted and nothing broke; the progenitor declined, the way this shell declines a grant.
     if answer == spawn_protocol::SPAWN_UNVOUCHED
         || answer == spawn_protocol::SPAWN_REFUSED_BY_MANIFEST
+        || answer == spawn_protocol::SPAWN_DISPLAY_BUSY
     {
         refused();
     }
@@ -1621,9 +1622,10 @@ pub(super) fn run(nav: &mut Nav, cmd: &[u8], spec: ParsedInvocation) {
                 // program at the prompt holds the network and a resolver)): the terminal answers its
                 // stdin read only in cooked mode, so the shell leaves raw mode first, as it does for a
                 // supervised job, and the next prompt's editor takes it back.
-                let mut verb = [0u8; grant_contract::MAXIMUM_VERB_BYTES];
+                let mut verb = [0u8; moho_abi::grant::MAXIMUM_VERB_BYTES];
                 let verb = grant_plan::line_verb(spec.line(), &mut verb);
-                if grant_contract::narrow_by_verb(&endow.manifest, program.verbs(), verb)
+                if program
+                    .narrowed_by_verb(&endow.manifest, verb)
                     .console_input
                 {
                     super::prompt::leave_raw();

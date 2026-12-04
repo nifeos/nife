@@ -29,8 +29,8 @@ pub use command::{
 };
 pub use escalation::{COOPERATIVE_GRACE_POLLS, Escalation, InterruptAction};
 // The declarations a line is planned against, in scope under the names the modules here always
-// used. Not re-exported: each item has one public path, in `grant_contract`.
-pub(crate) use grant_contract::*;
+// used. Not re-exported: each item has one public path, in `moho_abi::grant`.
+pub(crate) use moho_abi::grant::*;
 pub use parsing::{
     BUILTINS, MAXIMUM_POSITIONALS, NoJobNamed, ParsedInvocation, Tokens, UserVerb, Words,
     check_words, job_operand, kill_operands, line_verb, parse, parse_invocation, user_verb,

@@ -155,6 +155,26 @@ impl Kind {
     ///
     /// Name: provisional, minted 2026-11-29 (UTC) by lane/1190-boot-information-page.
     pub const COMPLEMENTARY_METAL_OXIDE_SEMICONDUCTOR_REAL_TIME_CLOCK: Kind = Kind(13);
+    /// **A device the kernel granted direct**: a virtio function whose register window the holder
+    /// maps itself. One record per such device, `instance` counting them; the value is
+    /// [`hand_off_value`] of the device's own kind and instance. The register reference is the
+    /// `DeviceFrame` run over the whole window, its pages the run's length; the direct memory
+    /// access reference is the page frame over the device handoff record; the interrupt reference
+    /// is absent. The device's own record carries its interrupt and its DMA run, with its register
+    /// reference absent: a reader that does not know this kind sees no complete device, never a
+    /// `DeviceFrame` where it expects a `VirtualIo` capability. A virtio device with no record of
+    /// this kind is mediated.
+    ///
+    /// Name: provisional, minted 2026-12-04 (UTC) by lane/file-service-disk-direct.
+    pub const DEVICE_HAND_OFF: Kind = Kind(14);
+}
+
+/// The value of the [`Kind::DEVICE_HAND_OFF`] record for the device of `kind` and `instance`: the
+/// kind in the high 32 bits, the instance in the low 32.
+///
+/// Name: provisional, minted 2026-12-04 (UTC) by lane/file-service-disk-direct.
+pub const fn hand_off_value(kind: Kind, instance: u32) -> u64 {
+    (kind.0 as u64) << 32 | instance as u64
 }
 
 /// The values of a [`Kind::SEED_INSTRUCTION`] record: which instruction the CPU has.
@@ -190,7 +210,7 @@ pub mod seed_instruction {
 /// Name: provisional.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Role {
-    /// The device's registers: a register page, a virtio transport or a `PortRange`.
+    /// The device's registers: a register page or run, a virtio transport or a `PortRange`.
     Registers = 0,
     /// The device's `Interrupt` capability. The slot names the interrupt; there is no hardware
     /// number on the page.
@@ -524,6 +544,18 @@ mod tests {
         assert_eq!(RECORD_BYTES, 40);
         assert_eq!(MAXIMUM_RECORDS, 102);
         assert_eq!(MAGIC[7], b'0' + VERSION as u8);
+    }
+
+    #[test]
+    fn a_hand_off_value_is_the_kind_above_the_instance() {
+        assert_eq!(
+            hand_off_value(Kind::VIRTUAL_IO_BLOCK, 3),
+            0x0000_0008_0000_0003
+        );
+        assert_eq!(
+            hand_off_value(Kind::DEVICE_HAND_OFF, u32::MAX),
+            0x0000_000e_ffff_ffff
+        );
     }
 
     #[test]

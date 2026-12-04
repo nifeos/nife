@@ -42,7 +42,7 @@ const _: () =
     assert!(spawn_protocol::RUN_UNVOUCHED_SLOT == moho_abi::fault::FAULT_RENDEZVOUS_SLOT - 1);
 
 /// **Whether this shell holds a read-only view of the inert-configuration page**
-/// ([`grant_contract::SHELL_CONFIGURATION_SLOT`], mapped at [`grant_contract::SHELL_CONFIGURATION_VIRTUAL_ADDRESS`]; milestone 47
+/// ([`moho_abi::grant::SHELL_CONFIGURATION_SLOT`], mapped at [`moho_abi::grant::SHELL_CONFIGURATION_VIRTUAL_ADDRESS`]; milestone 47
 /// (navigation and naming), DECISIONS §111 (inert configuration is a validated page)). Only the
 /// progenitor places it, and it maps the page in the same build, so a capability in the slot at
 /// `_start` means the page is there to read. Probed once at `_start` for [`HOLDS_RUN_UNVOUCHED`]'s
@@ -62,14 +62,14 @@ const _: () = assert!(spawn_protocol::MOUNTED_TREE_SLOT < moho_abi::fault::FAULT
 
 // The named slot sits under the run-unvouched one and so under the kernel's fault slot.
 const _: () =
-    assert!(grant_contract::SHELL_CONFIGURATION_SLOT < spawn_protocol::RUN_UNVOUCHED_SLOT);
+    assert!(moho_abi::grant::SHELL_CONFIGURATION_SLOT < spawn_protocol::RUN_UNVOUCHED_SLOT);
 
 /// **Whether this session holds the machine statistics page** (milestone 126 (the `procps`
 /// package), DECISIONS §225 (`free` sees the machine and your share)), at
 /// [`spawn_protocol::MACHINE_PAGE_SLOT`], `READ | GRANT`. Probed once at [`_start`](crate::entry::_start), for
 /// [`HOLDS_RUN_UNVOUCHED`]'s reason.
 ///
-/// Holding it changes one thing: a program whose manifest declares `machine` is sent the page with
+/// Holding it changes one thing: a program whose manifest declares `machine_statistics` is sent the page with
 /// its spawn request ([`machine_wiring`]), so it can see how the machine is doing. A session the
 /// owner withheld it from cannot pass on what it does not hold, and `free` then says so.
 pub(super) static HOLDS_MACHINE_PAGE: core::sync::atomic::AtomicBool =
@@ -78,11 +78,11 @@ pub(super) static HOLDS_MACHINE_PAGE: core::sync::atomic::AtomicBool =
 /// Whether a spawn of `e` sends the machine statistics page: the program declared it and this
 /// session holds it.
 pub(super) fn machine_wiring(e: &Endowment) -> bool {
-    e.manifest.machine && HOLDS_MACHINE_PAGE.load(core::sync::atomic::Ordering::Relaxed)
+    e.manifest.machine_statistics && HOLDS_MACHINE_PAGE.load(core::sync::atomic::Ordering::Relaxed)
 }
 
 /// **Send the machine statistics page, the last delegated capability of a request that set
-/// `machine`** (`spawn_protocol::MACHINE_BIT`). We keep our own copy.
+/// `machine_statistics`** (`spawn_protocol::MACHINE_BIT`). We keep our own copy.
 pub(super) fn delegate_machine_page(wired: bool) {
     if wired {
         delegate(
@@ -129,7 +129,7 @@ const _: () = {
         (LINE_VA, PAGE),
         (FS_VA, file_system_contract::PAGE_BYTES as u64),
         (SH_CLOCK_VA, PAGE),
-        (grant_contract::SHELL_CONFIGURATION_VIRTUAL_ADDRESS, PAGE),
+        (moho_abi::grant::SHELL_CONFIGURATION_VIRTUAL_ADDRESS, PAGE),
         // The argv and name-set pages, and the image window above them (DECISIONS §219 option D).
         (IMAGE_WINDOW, IMAGE_WINDOW_END - IMAGE_WINDOW),
     ];

@@ -36,13 +36,13 @@ pub const UNVOUCHED_MANIFEST: Manifest = Manifest {
     configuration: true,
     entropy: false,
     network: false,
-    machine: false,
-    share: false,
+    machine_statistics: false,
+    job_budget: false,
     reboot: false,
     sync: false,
     installer: false,
     catalog: false,
-    indexes: IndexStoreDeclaration::Forbidden,
+    index_store: IndexStoreDeclaration::Forbidden,
     activation_directory: false,
     console_input: false,
     startup: StartupContract::Native,
@@ -156,7 +156,7 @@ pub fn image_can_carry(m: &Manifest) -> bool {
         && !m.catalog
         // Milestone 801 (packages over the internet): the index store is the owner's console's to
         // grant, as the installer is.
-        && m.indexes == IndexStoreDeclaration::Forbidden
+        && m.index_store == IndexStoreDeclaration::Forbidden
         // Milestone 809: and the activation directory, which shows what is installed.
         && !m.activation_directory
         // Milestone 892: and the console's input, which only the owner's console hands out.
@@ -226,9 +226,10 @@ pub fn image_request_fits(m: &Manifest, arg: u64, mem_pages: u64, words: bool) -
     let arg_ok = m.program_argument == ProgramArgumentDeclaration::Required || arg == 0;
     let mem_ok = match m.memory_grant {
         MemoryGrantDeclaration::Forbidden => mem_pages == 0,
-        MemoryGrantDeclaration::Required { minimum, maximum } => {
-            mem_pages >= minimum && mem_pages <= maximum
-        }
+        MemoryGrantDeclaration::Required {
+            minimum_pages: minimum,
+            maximum_pages: maximum,
+        } => mem_pages >= minimum && mem_pages <= maximum,
     };
     arg_ok && mem_ok
 }

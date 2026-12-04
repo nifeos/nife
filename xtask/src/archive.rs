@@ -5,9 +5,9 @@
 
 use crate::disk::{mkfs_elf, redoxfs_server_elf};
 use crate::farm::{
-    C_PROGRAMS, c_program_elf, cryptography_exerciser_elf, jig_elf, mdr_elf,
-    package_fetch_exerciser_elf, pinned_tls_exerciser_elf, std_exerciser_elf,
-    std_heap_contention_elf, std_rayon_elf, std_resolve_elf, std_threads_elf,
+    c_program_elf, cryptography_exerciser_elf, jig_elf, mdr_elf, package_fetch_exerciser_elf,
+    pinned_tls_exerciser_elf, std_exerciser_elf, std_heap_contention_elf, std_rayon_elf,
+    std_resolve_elf, std_threads_elf,
 };
 use crate::host::{bin_elf, workspace_root};
 use crate::inspect::read_stripped;
@@ -275,43 +275,26 @@ pub(crate) fn bin_names(manifest: &str) -> Result<Vec<String>, String> {
     Ok(names)
 }
 
-/// **Archive entries packed from outside `components/` and `fixtures/`**, each present only when its
-/// own build ran (see the `initial_ramdisk_*` functions). [`check_declared_programs`] and the
-/// lookup test both read it.
-const BUILT_ELSEWHERE: [&str; 17] = [
-    "redoxfs_server",
-    "mkfs",
-    // Milestone 190 (ext4, read and write): the test-only ext4 server program, packed only when
-    // `NIFE_EXT4_SERVER_REQUIRED` asks for it (`file_server_blobs`).
-    "ext4_server_program",
-    "std_exerciser",
-    "std_threads",
-    "std_heap_contention",
-    "std_rayon",
-    "rg",
-    "ioping",
-    "hackbench",
-    "speedtest1",
-    "cryptography_exerciser",
-    "pinned_tls_exerciser",
-    "std_resolve",
-    "package_fetch_exerciser",
-    // Milestone 809 (the package client becomes a program): the package manager, a `std` program
-    // in the image, built by every archive for its own target (`farm::build_jig`).
-    "jig",
-    // Milestone 784 (reuse what the tree wrote), item (f2): the markdown renderer, a `std`
-    // program on `jig`'s terms (`farm::build_mdr`).
-    "mdr",
-];
+/// **Whether `name` is an archive entry built outside `components/` and `fixtures/`**: a program
+/// `packages/base-image.toml` lists (`jig`, `mdr`, the FS server and `mkfs`), the test-only ext4
+/// server program, or one of [`TEST_PROGRAMS`] and [`BASALT_PROGRAMS`]. Each archive builds or
+/// requires exactly these ([`blobs_built_elsewhere`]). [`check_declared_programs`] and the lookup
+/// test both ask.
+fn is_built_elsewhere(name: &str) -> bool {
+    name == "ext4_server_program"
+        || TEST_PROGRAMS.iter().any(|(n, _)| *n == name)
+        || BASALT_PROGRAMS.iter().any(|(n, _)| *n == name)
+        || crate::base_image::base_programs().is_ok_and(|base| base.iter().any(|b| b == name))
+}
 
 /// **A `std` program the shell can spawn, built by its own workspace rather than a `[[bin]]`**
-/// (milestone 595 (provisional)). `program_table::Program::StdExerciser` is the first: it is compiled with
-/// `-Zbuild-std` against the patched std farm (`cargo xtask std-exerciser`) and packed iff that
-/// ran, so the `[[bin]]` rule cannot apply to it. Both halves are required, so a native `Program`
-/// with no binary still fails, and so does a `std` one nothing here packs.
+/// (milestone 595 (provisional)). `program_table::Program::StdExerciser` is the first: it is
+/// compiled with `-Zbuild-std` against the patched std farm, and an archive packs it only when the
+/// run asks for the test programs, so the `[[bin]]` rule cannot apply to it. Both halves are
+/// required, so a native `Program` with no binary still fails, and so does a `std` one nothing here
+/// packs.
 fn is_std_built_elsewhere(p: program_table::Program) -> bool {
-    p.manifest().startup == grant_contract::StartupContract::Std
-        && BUILT_ELSEWHERE.contains(&p.name())
+    p.manifest().startup == moho_abi::grant::StartupContract::Std && is_built_elsewhere(p.name())
 }
 
 /// **What the declared list must agree with, checked every time an archive is packed.**
@@ -387,15 +370,17 @@ pub(crate) fn has_initial_ramdisk_riscv64() -> bool {
     let Some(mut blobs) = declared_program_blobs("initial-ramdisk-riscv64", bin) else {
         return false;
     };
-    // The `std` programs and the ported ones, exactly as on aarch64. DECISIONS §19 is why `rg`'s
-    // leg exists here at all: the same experiment on both ISAs, or a scope note says which one it
-    // skipped and why.
-    blobs.extend(std_program_blobs("riscv64-unknown-nife"));
-    blobs.extend(ported_program_blobs("riscv64-unknown-nife"));
-    // The FS server (milestone 32 (a real filesystem: RedoxFS behind a capability FS server) phase
-    // 2) and `mkfs`, built for the riscv bare target, ride along
-    // when present, exactly as std_exerciser does; `test` builds them first.
-    blobs.extend(file_server_blobs(RISCV64_TARGET));
+    // Everything else it lists, built for riscv64 exactly as on aarch64. DECISIONS §19 is why
+    // `rg`'s leg exists here at all: the same experiment on both ISAs, or a scope note says which
+    // one it skipped and why.
+    let Some(elsewhere) = blobs_built_elsewhere(
+        "initial-ramdisk-riscv64",
+        RISCV64_TARGET,
+        "riscv64-unknown-nife",
+    ) else {
+        return false;
+    };
+    blobs.extend(elsewhere);
     // Measure the boot programs before the riscv kernel is built (milestone 22 phase B.1).
     let Some((size, _)) = write_archive(
         "initial-ramdisk-riscv64",
@@ -449,14 +434,15 @@ pub(crate) fn has_initial_ramdisk_x86() -> bool {
     let Some(mut blobs) = declared_program_blobs("initial-ramdisk-x86", bin) else {
         return false;
     };
-    // The FS server and `mkfs` (milestone 164 (x86_64 userspace can't build `aes`)), present iff
-    // something built them for this target; `test` builds them first. They build here only because
-    // `.cargo/config.toml` sets `--cfg aes_force_soft` for this target.
-    blobs.extend(file_server_blobs(X86_TARGET));
-    // The std demo (milestone 184 (extend the `std` port to x86_64)) and the rest of the `std` and
-    // ported programs, each present iff it was built for `x86_64-unknown-nife`.
-    blobs.extend(std_program_blobs("x86_64-unknown-nife"));
-    blobs.extend(ported_program_blobs("x86_64-unknown-nife"));
+    // Everything else it lists, built for this target. The FS server and `mkfs` build here
+    // (milestone 164 (x86_64 userspace can't build `aes`)) only because `.cargo/config.toml` sets
+    // `--cfg aes_force_soft` for it.
+    let Some(elsewhere) =
+        blobs_built_elsewhere("initial-ramdisk-x86", X86_TARGET, "x86_64-unknown-nife")
+    else {
+        return false;
+    };
+    blobs.extend(elsewhere);
     // Measure the boot programs before the x86 kernel is built (milestone 22 (trusted init) phase
     // B.1). With no manifest the generated `TRUST_ROOT` is empty and `trust::require` refuses every
     // boot program as `Unmeasured`. `write_archive` also packs the image's package source (§19
@@ -491,9 +477,12 @@ pub(crate) fn has_initial_ramdisk_aarch64() -> bool {
     let Some(mut blobs) = declared_program_blobs("initial-ramdisk-aarch64", bin_elf) else {
         return false;
     };
-    blobs.extend(std_program_blobs("aarch64-unknown-nife"));
-    blobs.extend(file_server_blobs(TARGET));
-    blobs.extend(ported_program_blobs("aarch64-unknown-nife"));
+    let Some(elsewhere) =
+        blobs_built_elsewhere("initial-ramdisk-aarch64", TARGET, "aarch64-unknown-nife")
+    else {
+        return false;
+    };
+    blobs.extend(elsewhere);
     // Measure the boot program before the kernel is built (milestone 22 phase B.1). Every caller
     // reaches the kernel build through `user()`, which calls this, so the manifest is always current
     // by the time `kernel/build.rs` reads it.
@@ -507,122 +496,206 @@ pub(crate) fn has_initial_ramdisk_aarch64() -> bool {
     .is_some()
 }
 
-/// **The `std` programs the patched farm builds for `triple`.** `jig` is built here for `triple`
-/// ([`crate::farm::build_jig`]), and [`write_archive`] refuses an archive without it
-/// ([`initial_ramdisk_writer::SHIPPED_STD_PROGRAMS`]). The rest are exercisers, each packed iff it was built: an
-/// interactive `run` that never built them simply ships an archive without them, and nothing loads
-/// them there. Every archive packs them in this order.
-fn std_program_blobs(triple: &str) -> Vec<(&'static str, Vec<u8>)> {
-    // Said here and refused by `write_archive`, which names the fix.
-    for built in [
-        crate::farm::build_jig(triple),
-        crate::farm::build_mdr(triple),
-    ] {
-        if let Err(e) = built {
-            eprintln!("{e}");
-        }
-    }
-    let programs: [FarmProgram; 7] = [
-        // The std demo (milestone 27 (Rust `std` on the native ABI)), built by `cargo xtask
-        // std-exerciser`, which `test` runs, through a separate toolchain and target.
-        ("std_exerciser", std_exerciser_elf),
-        // `std_resolve` (milestone 801 (packages over the internet)), built by the same step.
-        ("std_resolve", std_resolve_elf),
-        // `jig` (milestone 809 (the package client becomes a program)), built above.
-        ("jig", jig_elf),
-        // `mdr` (milestone 784 (reuse what the tree wrote), item (f2)), built above.
-        ("mdr", mdr_elf),
-        // Milestone 812 (`std::thread::spawn` runs real threads in one address space)'s exit test,
-        // on the same terms, and its two companions.
-        ("std_threads", std_threads_elf),
-        ("std_heap_contention", std_heap_contention_elf),
-        ("std_rayon", std_rayon_elf),
-    ];
-    present_blobs(triple, &programs)
+/// **Whether this run's archives carry the test programs**: the `std` exercisers, the TLS graph's
+/// workloads and the C library's contract program ([`TEST_PROGRAMS`]). Set by what boots them,
+/// the kernel suite (`suite::build_suite_programs`), `swish-check` when its leg types at
+/// `std_exerciser`, and `bench --smp`; read by every packer, which then builds each for its own
+/// target and refuses an archive without one. A release image and an interactive boot carry none.
+///
+/// Name: provisional, minted 2026-12-03 (UTC) by maintainer/archive-declared-list.
+pub(crate) static PACKS_TEST_PROGRAMS: std::sync::atomic::AtomicBool =
+    std::sync::atomic::AtomicBool::new(false);
+
+/// **Whether this run's archives carry basalt's programs** ([`BASALT_PROGRAMS`]): set when the run
+/// asks the kernel suite to require any of them (`NIFE_RIPGREP_REQUIRED`, `NIFE_IOPING_REQUIRED`,
+/// `NIFE_HACKBENCH_REQUIRED` or `NIFE_SPEEDTEST1_REQUIRED`, which `system_tests/build.rs` also
+/// reads), as `script/ci-build`'s `rg-threads` rows do. They are never in the base image (calef,
+/// 2026-10-07 UTC, for `rg`), and they come from basalt's pinned packages over the network
+/// (`cargo xtask basalt-fetch`), so no other image build needs either. The packer fetches nothing:
+/// it refuses an archive without one and names the command.
+///
+/// Name: provisional, minted 2026-12-03 (UTC) by maintainer/archive-declared-list.
+pub(crate) fn is_basalt_packed() -> bool {
+    [
+        "NIFE_RIPGREP_REQUIRED",
+        "NIFE_IOPING_REQUIRED",
+        "NIFE_HACKBENCH_REQUIRED",
+        "NIFE_SPEEDTEST1_REQUIRED",
+    ]
+    .iter()
+    .any(|v| std::env::var_os(v).is_some_and(|v| !v.is_empty()))
 }
 
-/// **The ported programs and the TLS graph's workloads for `triple`**, each packed iff its helper
-/// has been run, in the order every archive packs them.
-fn ported_program_blobs(triple: &str) -> Vec<(&'static str, Vec<u8>)> {
-    // **Unmodified `ripgrep`** (milestone 121 (`ripgrep` on nife: enumeration as a capability)),
-    // the program member of basalt's published package (milestone 810 (`ripgrep` is packaged in
-    // basalt and installed with `jig`)), present iff `cargo xtask basalt-fetch` has run, as CI's
-    // `rg-threads` and `swish-check` rows do. The archive name is `rg`, which is what the program
-    // is called everywhere else in the world.
-    let mut blobs = present_blobs(triple, &[("rg", crate::basalt::ripgrep_elf)]);
-    // **Unmodified ioping, hackbench and SQLite's speedtest1** (milestones 834, 827 and 831, each
-    // on nife and Linux), the program members of basalt's packages (milestones 906 (ioping is
-    // packaged in basalt), 907 (hackbench is packaged in basalt) and 897 (SQLite is packaged in
-    // basalt)), on `rg`'s terms.
-    blobs.extend(present_blobs(
-        triple,
-        &[
-            ("ioping", crate::basalt::ioping_elf),
-            ("hackbench", crate::basalt::hackbench_elf),
-            ("speedtest1", crate::basalt::speedtest1_elf),
-        ],
-    ));
-    // **The other unmodified C programs** (milestone 835 (a C library, stage 1: files, clock and
-    // memory)): each present iff its `helpers/build-<name>.sh` has run.
-    for name in C_PROGRAMS {
-        let path = c_program_elf(name, triple).display().to_string();
-        if let Ok(bytes) = read_stripped(&path) {
+/// A program's archive name, and where its build for a `std` triple puts it.
+type FarmProgram = (&'static str, fn(&str) -> std::path::PathBuf);
+
+/// **The test programs** [`PACKS_TEST_PROGRAMS`] adds, in the order every archive packs them: the
+/// `std_exerciser` workspace's five (milestones 27, 801 and 812), the TLS graph's three (milestones
+/// 442, 501 and 801) and the C library's contract program (milestone 869 (the C library's headers
+/// cannot drift, and its contract is tested in nife)).
+const TEST_PROGRAMS: [FarmProgram; 9] = [
+    ("std_exerciser", std_exerciser_elf),
+    ("std_resolve", std_resolve_elf),
+    ("std_threads", std_threads_elf),
+    ("std_heap_contention", std_heap_contention_elf),
+    ("std_rayon", std_rayon_elf),
+    ("cryptography_exerciser", cryptography_exerciser_elf),
+    ("pinned_tls_exerciser", pinned_tls_exerciser_elf),
+    ("package_fetch_exerciser", package_fetch_exerciser_elf),
+    ("c_library_contract", c_library_contract_elf),
+];
+
+/// **basalt's programs** [`is_basalt_packed`] adds: the program members of its ripgrep, ioping,
+/// hackbench and SQLite packages (milestones 810, 906, 907 and 897). The archive name `rg` is what
+/// the program is called everywhere else in the world.
+const BASALT_PROGRAMS: [FarmProgram; 4] = [
+    ("rg", crate::basalt::ripgrep_elf),
+    ("ioping", crate::basalt::ioping_elf),
+    ("hackbench", crate::basalt::hackbench_elf),
+    ("speedtest1", crate::basalt::speedtest1_elf),
+];
+
+/// Where [`crate::farm::build_c_library_contract`] puts the contract program for `triple`.
+fn c_library_contract_elf(triple: &str) -> std::path::PathBuf {
+    c_program_elf("c_library_contract", triple)
+}
+
+/// **The names an archive is declared to carry**: [`declared_programs`], then every program
+/// `packages/base-image.toml` lists, then the opt-ins this run set (the ext4 server program,
+/// [`TEST_PROGRAMS`], [`BASALT_PROGRAMS`]). Read apart from the blobs, so
+/// [`initial_ramdisk_writer::compose`] refuses a packer that dropped one on the way.
+fn listed_programs() -> Result<Vec<String>, String> {
+    let mut listed: Vec<String> = declared_programs()?.to_vec();
+    let mut add = |name: &str| {
+        if !listed.iter().any(|l| l == name) {
+            listed.push(name.to_string());
+        }
+    };
+    for name in crate::base_image::base_programs()? {
+        add(&name);
+    }
+    if crate::disk::is_ext4_server_required() {
+        add("ext4_server_program");
+    }
+    if PACKS_TEST_PROGRAMS.load(std::sync::atomic::Ordering::Relaxed) {
+        TEST_PROGRAMS.iter().for_each(|(name, _)| add(name));
+    }
+    if is_basalt_packed() {
+        BASALT_PROGRAMS.iter().for_each(|(name, _)| add(name));
+    }
+    Ok(listed)
+}
+
+/// **Every entry an archive for the bare `target` carries from outside `components/` and
+/// `fixtures/`, each built here from this tree for that target** (`triple` is its `std` triple).
+/// `None` after saying why, prefixed with `label`, when one did not build or cannot be read: an
+/// archive is never packed without an entry it lists ([`listed_programs`]).
+///
+/// - The programs `packages/base-image.toml` lists that no `[[bin]]` builds: `jig` and `mdr` from
+///   the patched farm, the FS server and `mkfs` from their own workspace. A listed program this
+///   does not know how to build is refused by name.
+/// - The test-only ext4 server program (milestone 190 (ext4, read and write)), when
+///   `NIFE_EXT4_SERVER_REQUIRED` asks for it: it links `rsext4`, which reaches test images and
+///   nothing else.
+/// - [`TEST_PROGRAMS`], when [`PACKS_TEST_PROGRAMS`] is set.
+/// - [`BASALT_PROGRAMS`], when [`is_basalt_packed`]; fetched, never built here.
+fn blobs_built_elsewhere(
+    label: &str,
+    target: &str,
+    triple: &str,
+) -> Option<Vec<(&'static str, Vec<u8>)>> {
+    let base = match crate::base_image::base_programs() {
+        Ok(base) => base,
+        Err(e) => {
+            eprintln!("{label}: {e}");
+            return None;
+        }
+    };
+    let declared = declared_programs().ok()?;
+    let mut blobs = Vec::new();
+    let mut file_servers_built = false;
+    for name in base.iter().filter(|n| !declared.contains(n)) {
+        let (name, built, elf) = match name.as_str() {
+            "jig" => ("jig", crate::farm::build_jig(triple), jig_elf(triple)),
+            "mdr" => ("mdr", crate::farm::build_mdr(triple), mdr_elf(triple)),
+            "redoxfs_server" | "mkfs" => {
+                // One build makes both, and the ext4 server program when the run asks for it.
+                let built = file_servers_built || crate::disk::redoxfs_server_build(target);
+                file_servers_built = built;
+                let result = if built {
+                    Ok(())
+                } else {
+                    Err(format!("building the FS server for {target} failed"))
+                };
+                if name == "mkfs" {
+                    ("mkfs", result, mkfs_elf(target).into())
+                } else {
+                    ("redoxfs_server", result, redoxfs_server_elf(target).into())
+                }
+            }
+            other => {
+                eprintln!(
+                    "{label}: packages/base-image.toml lists `{other}`, no [[bin]] in {} builds \
+                     it, and this packer does not know what does",
+                    PROGRAM_PACKAGES.join(" or ")
+                );
+                return None;
+            }
+        };
+        if let Err(e) = built {
+            eprintln!("{label}: {e}");
+            return None;
+        }
+        blobs.push((name, required_blob(label, name, &elf, "its build above")?));
+    }
+    if crate::disk::is_ext4_server_required() {
+        if !file_servers_built && !crate::disk::redoxfs_server_build(target) {
+            eprintln!("{label}: building the FS server and the ext4 server program failed");
+            return None;
+        }
+        let elf: std::path::PathBuf = crate::disk::ext4_server_program_elf(target).into();
+        let bytes = required_blob(label, "ext4_server_program", &elf, "its build above")?;
+        blobs.push(("ext4_server_program", bytes));
+    }
+    if PACKS_TEST_PROGRAMS.load(std::sync::atomic::Ordering::Relaxed) {
+        if let Err(e) = crate::farm::build_std_exerciser(triple) {
+            eprintln!("{label}: {e}");
+            return None;
+        }
+        if !crate::farm::tls_graph(&[triple]) || !crate::farm::build_c_library_contract(&[triple]) {
+            eprintln!("{label}: a test program did not build for {triple} (the error is above)");
+            return None;
+        }
+        for (name, elf) in TEST_PROGRAMS {
+            blobs.push((
+                name,
+                required_blob(label, name, &elf(triple), "its build above")?,
+            ));
+        }
+    }
+    if is_basalt_packed() {
+        for (name, elf) in BASALT_PROGRAMS {
+            let bytes = required_blob(label, name, &elf(triple), "`cargo xtask basalt-fetch`")?;
             blobs.push((name, bytes));
         }
     }
-    let workloads: [FarmProgram; 3] = [
-        // **The crypto-provider workload** (milestone 442): present iff
-        // `helpers/build-cryptography-exerciser.sh` has run, which `cargo xtask test` does for
-        // every leg it boots since milestone 855 (the TLS graph enters the gated build). Other
-        // boots (`cargo xtask run`, a bench) carry it only if somebody ran the helper.
-        ("cryptography_exerciser", cryptography_exerciser_elf),
-        // **The pinned TLS client's workload** (milestone 501 (a TLS client that speaks to one
-        // pinned peer)), on exactly those terms: present iff
-        // `helpers/build-pinned-tls-exerciser.sh` has run.
-        ("pinned_tls_exerciser", pinned_tls_exerciser_elf),
-        // The package index's client (milestone 801), built by the same helper, on the same terms.
-        ("package_fetch_exerciser", package_fetch_exerciser_elf),
-    ];
-    blobs.extend(present_blobs(triple, &workloads));
-    blobs
+    Some(blobs)
 }
 
-/// A program's archive name, and where its build for a triple puts it.
-type FarmProgram = (&'static str, fn(&str) -> std::path::PathBuf);
-
-/// The stripped bytes of each of `programs` built for `triple`, skipping any that was not built.
-fn present_blobs(triple: &str, programs: &[FarmProgram]) -> Vec<(&'static str, Vec<u8>)> {
-    programs
-        .iter()
-        .filter_map(|&(name, elf)| {
-            read_stripped(&elf(triple).display().to_string())
-                .ok()
-                .map(|bytes| (name, bytes))
-        })
-        .collect()
-}
-
-/// **The FS server (milestone 32 phase 2) and `mkfs` (milestone 57 (partitioning and formatting a
-/// real drive)'s write half) for a bare
-/// `target`**, each packed iff built: they are their own workspace and target, `test` builds them,
-/// and a plain interactive boot without them simply skips the FS-server test.
-fn file_server_blobs(target: &str) -> Vec<(&'static str, Vec<u8>)> {
-    let mut blobs = Vec::new();
-    if let Ok(bytes) = read_stripped(&redoxfs_server_elf(target)) {
-        blobs.push(("redoxfs_server", bytes));
+/// The stripped bytes at `elf`, or `None` after saying on stderr that `name` is listed and cannot
+/// be read, and that `source` makes it.
+fn required_blob(label: &str, name: &str, elf: &std::path::Path, source: &str) -> Option<Vec<u8>> {
+    match read_stripped(&elf.display().to_string()) {
+        Ok(bytes) => Some(bytes),
+        Err(e) => {
+            eprintln!(
+                "{label}: `{name}` is listed for this archive and cannot be read at {}: {e}; \
+                 {source} makes it",
+                elf.display()
+            );
+            None
+        }
     }
-    if let Ok(bytes) = read_stripped(&mkfs_elf(target)) {
-        blobs.push(("mkfs", bytes));
-    }
-    // The test-only ext4 server program (milestone 190 (ext4, read and write)), packed only on a
-    // run that asks for it: it links `rsext4`, which reaches test images and nothing else, so a
-    // build left on disk from an earlier run must not reach an ordinary image.
-    if crate::disk::is_ext4_server_required()
-        && let Ok(bytes) = read_stripped(&crate::disk::ext4_server_program_elf(target))
-    {
-        blobs.push(("ext4_server_program", bytes));
-    }
-    blobs
 }
 
 /// **Pack `blobs` and the entries every archive carries into one nifefs image**, write it to
@@ -659,24 +732,42 @@ fn write_archive(
             return None;
         }
     };
-    write_archive_with(label, arch, path, what, blobs, &catalog, &sources)
+    let listed = match listed_programs() {
+        Ok(listed) => listed,
+        Err(complaint) => {
+            eprintln!("{label}: {complaint}");
+            return None;
+        }
+    };
+    let contents = ArchiveContents {
+        blobs,
+        listed: &listed,
+        catalog: &catalog,
+        sources: &sources,
+    };
+    write_archive_with(label, arch, path, what, &contents)
 }
 
 /// **Pack an image whose catalog and index sources are given** (milestone 909 (basalt composes
 /// the bootable image from its packages)): the one packer both builders reach, so an image composed
 /// from packages carries the same catalog entry, index sources, measurement table and boot-program
-/// checks as one built in this tree. The packing is [`initial_ramdisk_writer::compose`]; this
-/// prints its refusals, writes the file and the measurement manifest.
-pub(crate) fn write_archive_with<N: AsRef<str>>(
+/// checks as one built in this tree. An image missing a program its `listed` names is refused. The
+/// packing is [`initial_ramdisk_writer::compose`]; this prints its refusals, writes the file and
+/// the measurement manifest.
+pub(crate) fn write_archive_with<N: AsRef<str>, L: AsRef<str>>(
     label: &str,
     arch: &str,
     path: &str,
     what: &str,
-    blobs: &[(N, Vec<u8>)],
-    catalog: &str,
-    sources: &str,
+    contents: &ArchiveContents<'_, N, L>,
 ) -> Option<(usize, usize)> {
-    let image = match initial_ramdisk_writer::compose(arch, blobs, catalog, sources) {
+    let image = match initial_ramdisk_writer::compose(
+        arch,
+        contents.blobs,
+        contents.listed,
+        contents.catalog,
+        contents.sources,
+    ) {
         Ok(image) => image,
         Err(refusal) => {
             eprintln!("{}", refusal_text(&refusal, label, what));
@@ -692,12 +783,28 @@ pub(crate) fn write_archive_with<N: AsRef<str>>(
     .then_some((image.bytes.len(), image.entries))
 }
 
+/// **What one image is packed from**: the programs' bytes, the names it is declared to carry, its
+/// package catalog and its index sources, as [`initial_ramdisk_writer::compose`] takes them.
+///
+/// Name: provisional, minted 2026-12-03 (UTC) by maintainer/archive-declared-list.
+pub(crate) struct ArchiveContents<'a, N, L> {
+    /// Each program's archive name and stripped ELF.
+    pub(crate) blobs: &'a [(N, Vec<u8>)],
+    /// Every program the image is declared to carry.
+    pub(crate) listed: &'a [L],
+    /// The image's package catalog.
+    pub(crate) catalog: &'a str,
+    /// Where the image says its index is.
+    pub(crate) sources: &'a str,
+}
+
 /// What the packer's refusal says on stderr, each line prefixed with `label`. A missing `std`
 /// program gets the command that builds it; every program outside the image band gets a line of its
 /// own.
 fn refusal_text(refusal: &initial_ramdisk_writer::Error, label: &str, what: &str) -> String {
     use initial_ramdisk_writer::Error;
     match refusal {
+        Error::MissingListedPrograms { .. } => format!("{label}: {refusal}"),
         Error::MissingShippedProgram { .. } => format!(
             "{label}: {refusal}; building it failed (the error is above), and `cargo xtask std-exerciser` \
              builds it on its own"
@@ -740,7 +847,8 @@ mod tests {
     #[test]
     fn the_packers_refusals_keep_their_wording() {
         let blobs = [("progenitor", Vec::new())];
-        let refusal = initial_ramdisk_writer::compose("x86_64", &blobs, "", "").unwrap_err();
+        let refusal =
+            initial_ramdisk_writer::compose("x86_64", &blobs, &[] as &[&str], "", "").unwrap_err();
         let text = refusal_text(&refusal, "base-image", "the image");
         assert!(
             text.starts_with("base-image: the x86_64 archive has no `jig`"),
@@ -852,9 +960,7 @@ mod tests {
         );
         for (name, file) in &named {
             assert!(
-                declared.iter().any(|d| d == name)
-                    || BUILT_ELSEWHERE.contains(&name.as_str())
-                    || C_PROGRAMS.contains(&name.as_str()),
+                declared.iter().any(|d| d == name) || is_built_elsewhere(name),
                 "{} looks up `{name}` by name, and no [[bin]] in components/ or fixtures/ builds it",
                 file.display()
             );
