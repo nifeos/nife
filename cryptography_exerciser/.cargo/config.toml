@@ -5,7 +5,7 @@
 # 0.2 half needs no flag, only 0.2's `custom` feature, which `entropy_backend`'s own manifest turns
 # on for the whole graph.
 #
-# The five `*_backend="soft"` cfgs, and `curve25519_dalek_backend="serial"` beside them, are
+# The five `*_backend="soft"` cfgs before `keccak`'s, and `curve25519_dalek_backend="serial"` beside them, are
 # `x86_64-unknown-nife` only in effect and unconditional in fact: a `.cargo/config.toml` cannot vary
 # rustflags by target when the target is a JSON specification path. Forcing the portable implementation on all three is the cost, and it is a real one, because
 # aarch64 and riscv64 then run code their vector units could have done faster. Nothing here
@@ -19,6 +19,10 @@
 # SSE state"), and the program dies with `vector 6 (invalid opcode)` before it prints a byte. A
 # crate that picks its implementation by asking the CPU rather than by asking the compiler is a
 # hazard on this target generally, not only here.
+# **`keccak_backend="soft"` closes the same door before anything walks through it.** `keccak`, which
+# ML-KEM hashes with, asks an aarch64 CPU for its SHA-3 instructions on a hard-float target. Every
+# nife target is soft-float, which compiles that question out today; the cfg keeps it out if a
+# target's ABI changes.
 [build]
 rustflags = [
     "--cfg", "getrandom_backend=\"custom\"",
@@ -27,5 +31,6 @@ rustflags = [
     "--cfg", "poly1305_backend=\"soft\"",
     "--cfg", "chacha20_backend=\"soft\"",
     "--cfg", "aes_backend=\"soft\"",
+    "--cfg", "keccak_backend=\"soft\"",
     "--cfg", "curve25519_dalek_backend=\"serial\"",
 ]

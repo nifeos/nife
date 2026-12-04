@@ -72,6 +72,9 @@ poly1305 = { version = "0.9", default-features = false }
 chacha20poly1305 = { version = "0.11", default-features = false, features = ["alloc"] }
 x25519-dalek = { version = "3", default-features = false, features = ["static_secrets"] }
 p256 = { version = "0.14", default-features = false, features = ["ecdh", "arithmetic"] }
+# The hybrid's post-quantum half, ruled 2026-12-04 (UTC) for the provider; the record and the
+# crates it brings are in cryptography_provider/Cargo.toml.
+ml-kem = { version = "0.3.4", default-features = false, features = ["alloc", "zeroize"] }
 
 # The `getrandom` major the provider draws through (0.4), named so this program can draw through it
 # on purpose. A link is not a draw: without this the transcript would prove the

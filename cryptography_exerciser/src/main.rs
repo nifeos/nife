@@ -10,11 +10,13 @@
 //! nifeos/record:notes/cryptography-provider.md ("What runs, as opposed to what builds") has the table.
 
 //! # BUGS
-//! - **No TLS handshake, no network, no ECDSA or RSA vector**: only the two pinned chains verify.
+//! - **No TLS handshake, no network, no ECDSA or RSA vector**: only the two pinned chains verify,
+//!   and the hybrid runs as a bare exchange. The provider's host tests run the full handshake.
 //! - **Expiry is never exercised**: the chains verify at `CAPTURED_AT`, not at "now".
 //! - **CPU feature detection and `x86_64-unknown-nife` disagree, silently**: `chacha20` ran AVX2 in
 //!   ring 3 (`vector 6 (invalid opcode)`) until `.cargo/config.toml` set `--cfg
-//!   chacha20_backend="soft"`.
+//!   chacha20_backend="soft"`. `keccak` asks an aarch64 CPU for SHA-3 instructions on a
+//!   hard-float target; `keccak_backend="soft"` keeps that question out of every nife build.
 //! - **A vector proves the answer, not the manner**: a fallback that is not constant-time passes.
 //! - `cargo xtask test` builds it for every leg it boots
 //!   (`helpers/build-cryptography-exerciser.sh`, milestone 855 (the TLS graph enters the gated
@@ -125,6 +127,7 @@ fn main() {
     hmac_and_hkdf();
     record_layer_ciphers();
     key_exchange();
+    hybrid_key_exchange();
     entropy();
     certificate_chains();
     the_provider();
@@ -307,6 +310,55 @@ fn key_exchange() {
 }
 
 // ---------------------------------------------------------------------------------------
+// The X25519MLKEM768 hybrid: ML-KEM-768 against a NIST vector, then the provider's group on both
+// sides of one exchange, with the time each exchange takes here.
+// ---------------------------------------------------------------------------------------
+fn hybrid_key_exchange() {
+    use ml_kem::{KeyExport, Seed};
+
+    // NIST ACVP-Server ML-KEM-keyGen-FIPS203, ML-KEM-768 test case 26, the first of the subset
+    // in cryptography_provider/tests/fixtures/ml-kem-768-acvp.txt: the seed d || z, and SHA-256 of
+    // the encapsulation key it must give (1184 bytes, too long to repeat here).
+    {
+        let mut seed = hex("e34a701c4c87582f42264ee422d3c684d97611f2523efe0c998af05056d693dc");
+        seed.extend(hex("a85768f3486bd32a01bf9a8f21ea938e648eae4e5448c34c3eb88820b159eedd"));
+        let seed = Seed::try_from(seed.as_slice()).expect("a 64-byte seed");
+        let key = ml_kem::ml_kem_768::DecapsulationKey::from_seed(seed);
+        check(
+            "ml-kem-768 key generation",
+            &sha2::Sha256::digest(key.encapsulation_key().to_bytes()),
+            "7799c9d8eef172aa78c073514f2f039c240de8c5cb61bca82ba0bc46041ce279",
+        );
+    }
+
+    // Both sides through the provider, as `rustls` drives them: the client's share, the server's
+    // answer to it, and the client's completion. The two secrets must match, ML-KEM's 32 bytes
+    // then X25519's.
+    const ROUNDS: u32 = 8;
+    let provider = cryptography_provider::provider();
+    let (hybrid, x25519) = (provider.kx_groups[0], provider.kx_groups[1]);
+    for (label, group) in [("x25519mlkem768", hybrid), ("x25519", x25519)] {
+        let start = std::time::Instant::now();
+        for _ in 0..ROUNDS {
+            let client = group.start().expect("a client share");
+            let server = group
+                .start_and_complete(client.pub_key())
+                .expect("the server's answer");
+            let secret = client.complete(&server.pub_key).expect("the client's secret");
+            assert_eq!(
+                secret.secret_bytes(),
+                server.secret.secret_bytes(),
+                "{label}: the two sides should agree"
+            );
+        }
+        println!(
+            "{label} exchange ok, {} microseconds each, mean of {ROUNDS}",
+            start.elapsed().as_micros() / u128::from(ROUNDS)
+        );
+    }
+}
+
+// ---------------------------------------------------------------------------------------
 // The randomness, which is the one thing here with no published vector and the one thing that
 // is genuinely new on this system.
 // ---------------------------------------------------------------------------------------
@@ -402,8 +454,8 @@ fn the_provider() {
     );
     assert_eq!(
         provider.kx_groups.len(),
-        2,
-        "the provider should offer X25519 and P-256"
+        3,
+        "the provider should offer X25519MLKEM768, X25519 and P-256"
     );
     for suite in &provider.cipher_suites {
         assert_eq!(
@@ -412,13 +464,22 @@ fn the_provider() {
             "this provider is TLS 1.3 only, and a suite says otherwise"
         );
     }
-    // X25519 first is a real claim rather than an accident: it is the key share a client sends
-    // in its first flight, so the order decides whether the common case costs one round trip
-    // or two.
+    // The order is a real claim rather than an accident: the first group is the key share a
+    // client sends in its first flight, and the hybrid's X25519 half goes beside it only while
+    // X25519 follows. That order keeps both a server with the hybrid and one without it at one
+    // round trip.
     assert_eq!(
-        provider.kx_groups[0].name(),
-        rustls::NamedGroup::X25519,
-        "X25519 should be the default key share"
+        provider
+            .kx_groups
+            .iter()
+            .map(|group| group.name())
+            .collect::<Vec<_>>(),
+        [
+            rustls::NamedGroup::X25519MLKEM768,
+            rustls::NamedGroup::X25519,
+            rustls::NamedGroup::secp256r1
+        ],
+        "the hybrid should lead, X25519 follow it, and P-256 come last"
     );
     assert_eq!(
         provider.signature_verification_algorithms.all.len(),
