@@ -61,7 +61,7 @@ kernel hands the screen to the userspace terminal. A photo of the monitor exists
 ## Limits
 
 - Both root-port links on xenon had only device 0 below them, so this boot shows no regression, not
-  the fix. The fix shows on radon (JH7110), whose root port answers at every device number: nife#4434,
+  the fix. The fix shows on radon (JH7110), whose root port forwards every device number: nife#4434,
   `bench/radon-2026-12-04/4434-README.md`.
 - One boot of one image, with no switch on the path. The log does not show whether either root
-  port forwards Alternative Routing-ID Interpretation (ARI) function numbers.
+  port forwards Alternative Routing-ID Interpretation function numbers.
