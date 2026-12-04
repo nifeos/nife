@@ -362,6 +362,10 @@ fn two_functions_on_one_interrupt_line_are_each_routed_their_own_message() {
         image(),
         socket_contract::NO_PORT_GRANT
     ));
+    assert!(
+        wiring.interrupt.is_some(),
+        "the e1000e server holds no interrupt",
+    );
     let two = TwoFunctions::of(lines, start_disk(), wiring, &before);
     assert!(
         crate::sched::interrupt_route(two.line).is_none(),
