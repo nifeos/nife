@@ -60,9 +60,9 @@ pub use reclaim::{BudgetReturn, is_reclaimed_within, reclaim_budget_within, writ
 pub use routing::{Route, route};
 pub use say::{HEAP_MAXIMUM_BYTES, Say, write_say};
 pub use sentences::{
-    FAULTED_SENTENCE, NO_DISPLAY_SENTENCE, REFUSED_BY_MANIFEST_SENTENCE, UNVOUCHED_SENTENCE,
-    USER_USAGE, VOUCH_USAGE, image_refusal_sentence, spawn_failure_sentence, write_help,
-    write_interface_not_served, write_interface_undeclared, write_outcome, write_pwd,
+    DISPLAY_BUSY_SENTENCE, FAULTED_SENTENCE, NO_DISPLAY_SENTENCE, REFUSED_BY_MANIFEST_SENTENCE,
+    UNVOUCHED_SENTENCE, USER_USAGE, VOUCH_USAGE, image_refusal_sentence, spawn_failure_sentence,
+    write_help, write_interface_not_served, write_interface_undeclared, write_outcome, write_pwd,
     write_refusal, write_vouch,
 };
 pub use status::{STATUS_WORD, Status};

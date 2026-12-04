@@ -562,6 +562,7 @@ fn transcript_failures(leg: &Leg, console: &Console, failed: &mut Vec<String>) -
         failed.extend(gauge_failures(&raw_transcript));
     }
     failed.extend(disk_grant_failure(&raw_transcript, arch, leg.fresh));
+    failed.extend(display_grant_failure(&raw_transcript));
     failed.extend(self_test_disk_failure(&raw_transcript, arch));
     failed.extend(slot_gauge_failure(arch, &after_hand_over(&raw_transcript)));
     failed.extend(stack_gauge_failures(arch, &console.gauges, &filtered));
@@ -783,7 +784,25 @@ fn disk_grant_failure(raw: &str, arch: &str, fresh: bool) -> Option<String> {
     })
 }
 
+/// What the kernel prints when it grants the display direct.
+const DIRECT_DISPLAY: &str = "display: direct grant";
+
+/// A failure line when a probe about the display's direct grant boots one granted mediated: its
+/// reset assertion holds vacuously there, and a refused relaunch proves nothing about a reset.
+///
+/// Name: provisional, minted 2026-12-04 (UTC) by lane/graphical-session-direct.
+fn display_grant_failure(raw: &str) -> Option<String> {
+    let about_the_display = matches!(
+        probe(),
+        Probe::GraphicalSessionReset | Probe::LingeringSession
+    );
+    (about_the_display && !raw.contains(DIRECT_DISPLAY))
+        .then(|| format!("the display was not granted direct: {DIRECT_DISPLAY:?} is missing"))
+}
+
 /// The self-test's line for disk 0, up to its outcome.
+///
+/// Name: provisional, minted 2026-12-04 (UTC) by lane/self-test-disk-direct.
 const SELF_TEST_DISK: &str = "self-test       : block_device ";
 
 /// **A failure line when the self-test's disk check did not pass, or passed on the wrong grant.**
@@ -794,7 +813,9 @@ const SELF_TEST_DISK: &str = "self-test       : block_device ";
 ///
 /// Name: provisional, minted 2026-12-04 (UTC) by lane/self-test-disk-direct.
 fn self_test_disk_failure(raw: &str, arch: &str) -> Option<String> {
-    let line = raw.lines().find(|l| l.contains(SELF_TEST_DISK))?;
+    let Some(line) = raw.lines().find(|l| l.contains(SELF_TEST_DISK)) else {
+        return Some("the self-test printed no line for its disk 0 check".to_string());
+    };
     let passed = line.contains(&format!("{SELF_TEST_DISK}ok "));
     let direct = line.contains("(granted direct)");
     (!passed || direct != (arch == "x86_64")).then(|| {

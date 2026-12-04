@@ -105,8 +105,12 @@ struct Grants {
     /// How many pages disk 0's register run spans when it is granted direct, and 0 when it is
     /// granted mediated: then its device handoff record is in [`slot::DISK_HAND_OFF_RECORD`], and
     /// [`slot::DISK_TRANSPORT`] holds the run.
+    ///
+    /// Name: provisional, minted 2026-12-04 (UTC) by lane/self-test-disk-direct.
     disk_register_pages: u32,
     /// Whether disk 0's device handoff record is in [`slot::DISK_HAND_OFF_RECORD`].
+    ///
+    /// Name: provisional, minted 2026-12-04 (UTC) by lane/self-test-disk-direct.
     disk_hand_off_record: bool,
 }
 
@@ -114,6 +118,8 @@ struct Grants {
 struct Images {
     entropy_source: u64,
     /// [`header::DISK_REGISTER_PAGES`].
+    ///
+    /// Name: provisional, minted 2026-12-04 (UTC) by lane/self-test-disk-direct.
     disk_register_pages: u32,
     bytes: [&'static [u8]; image::COUNT],
 }
@@ -793,6 +799,8 @@ fn block_device(
 /// **`block_driver` on disk 0 granted mediated**: its slots are its report, the interrupt and the
 /// transport, its DMA page is mapped where it expects it, and its words are its read role and the
 /// page's physical base, which the page records and this program peeks.
+///
+/// Name: provisional, minted 2026-12-04 (UTC) by lane/self-test-disk-direct.
 fn spawn_mediated_block_driver(bytes: &[u8]) -> Result<Child, &'static str> {
     if !map_page_frame(
         slot::DISK_DIRECT_MEMORY_ACCESS,

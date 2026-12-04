@@ -450,6 +450,8 @@ pub(super) struct GraphicalTerminalCapabilities {
     /// The keyboard, likewise.
     pub(super) keyboard: Option<DeviceGrant>,
     /// This process's own address space, which a direct device is reset through.
+    ///
+    /// Name: provisional, minted 2026-12-04 (UTC) by lane/graphical-session-direct.
     own_space: u64,
     /// The supervision endpoint of every driver granted direct, outside any session's region, and
     /// only when one of the two devices is direct. It is surveyed and nothing else: nothing reaps
@@ -463,8 +465,9 @@ pub(super) struct GraphicalTerminalCapabilities {
 }
 
 impl GraphicalTerminalCapabilities {
-    /// Whether a driver of an earlier session is still on a direct device. A launch would reset it
-    /// under that session, so it is refused. A survey that cannot answer counts as one.
+    /// Whether a driver of an earlier session is still on a direct device: running, or ended and
+    /// not yet reclaimed with its session's region. A launch would reset the device under that
+    /// session, so it is refused. A survey that cannot answer counts as one.
     ///
     /// Name: provisional, minted 2026-12-04 (UTC) by lane/graphical-session-direct.
     pub(super) fn has_live_driver(&self) -> bool {
@@ -485,7 +488,7 @@ impl GraphicalTerminalCapabilities {
         device: &DirectGrant,
         capabilities: &[(u64, u64)],
     ) -> Result<supervision_contract::Child, ()> {
-        if !device.reset(self.own_space) {
+        if device.reset(self.own_space).is_err() {
             return Err(());
         }
         build_child(
@@ -548,6 +551,8 @@ const SCREEN_IN_VA: u64 = moho_abi::layout::PAIR_PAGES
 ///   its budget, so the reap refuses the region until `job_undertaker` gives up and traps, and no
 ///   session can be launched again. `MemoryRegion::DESTROY_SUBTREE`
 ///   (`nifeos/record:design/decisions/0321-reclaiming-a-whole-region-subtree.md`) is the cure.
+///   Until then every later launch is refused with `SPAWN_DISPLAY_BUSY`, whose sentence asks the
+///   user to wait for a session that has already ended.
 /// - A launch right after a session ends can be refused, while that session is being reaped.
 pub(super) const GRAPHICAL_TERMINAL_SESSION_PAGES: u64 =
     464 + DIRECT_DRIVERS_PAGES + line_editor_component::supervisor::BUDGET_PAGES;
@@ -665,8 +670,14 @@ type SessionArm = (u64, u64, u64, Option<u64>, u64);
 /// spend-only: a budget split from the region would be a child no reap could take back
 /// (`nifeos/record:design/decisions/0321-reclaiming-a-whole-region-subtree.md`). It runs on
 /// `components/src/gpu_driver.rs`'s slots 0 to 5, and its `UP` is waited for. On success the display endpoint and the driver's report
-/// endpoint, which the terminal phase needs next. On a direct grant, slots 2 and 5 hold the report
-/// again, since the driver uses neither.
+/// endpoint, which the terminal phase needs next. On a direct grant, slots 2, 4 and 5 hold the
+/// report again, since the driver uses none of them.
+///
+/// # BUGS
+///
+/// - The wait for `UP` has no time limit. A driver that traps before it, mediated or direct, leaves
+///   the spawn service blocked here and not only the session: a direct driver's fault goes to the
+///   session's `live_drivers` endpoint, which nothing receives on while the build runs.
 fn start_gpu_driver(
     l: &GraphicalTerminalLaunch,
     s: &GraphicalTerminalCapabilities,
@@ -716,7 +727,9 @@ fn start_gpu_driver(
                 (device.interrupt, moho_abi::rights::READ),
                 (driver_report, moho_abi::rights::WRITE),
                 (display, moho_abi::rights::READ),
-                (region, moho_abi::rights::SPEND_ONLY),
+                // The builder mapped everything, so the budget slot holds a stand-in too: no
+                // authority over the session's region that the driver would never use.
+                (driver_report, moho_abi::rights::WRITE),
                 (driver_report, moho_abi::rights::WRITE),
             ],
         ),

@@ -712,14 +712,15 @@ impl Service<'_> {
             || req.delegated.arrived().next().is_some();
         let answer = if malformed {
             spawn_protocol::SPAWN_FAILED
+        } else if graphical_terminal_capabilities.gpu.is_some()
+            && graphical_terminal_capabilities.has_live_driver()
+        {
+            // Before anything is split or reset: the last session's drivers are still running.
+            spawn_protocol::SPAWN_DISPLAY_BUSY
         } else if let Some(gpu) = graphical_terminal_capabilities.gpu {
-            // Before anything is split or reset: the last session's drivers may still be running.
-            let live = graphical_terminal_capabilities.has_live_driver();
             let built = match (
                 self.progs[Program::GraphicalTerminal.id() as usize].as_ref(),
-                (!live)
-                    .then(|| self.spawn.split(jobs_ut, GRAPHICAL_TERMINAL_SESSION_PAGES))
-                    .flatten(),
+                self.spawn.split(jobs_ut, GRAPHICAL_TERMINAL_SESSION_PAGES),
             ) {
                 (Some(elf), Some(region)) => build_graphical_terminal_session(
                     &GraphicalTerminalLaunch {

@@ -50,6 +50,8 @@ pub(super) struct Devices {
     pub(super) keyboard: Option<DeviceGrant>,
     /// Disk 0's virtio trio, all with `GRANT`, passed to `boot_self_test`'s `block_device` check
     /// and then deleted.
+    ///
+    /// Name: provisional, minted 2026-12-04 (UTC) by lane/self-test-disk-direct.
     pub(super) self_test_disk: Option<DeviceGrant>,
     /// The filesystem disk, unmounted (milestone 811 (the boot services leave the kernel)): a
     /// second virtio disk. The supervision tree's block driver and filesystem server are built on
@@ -163,7 +165,8 @@ impl Devices {
 /// **A virtio device whose driver this process has built, as the kernel granted it.** Its DMA run
 /// starts with the rings page either way.
 ///
-/// Name: provisional, minted 2026-12-04 (UTC) by lane/file-service-disk-direct.
+/// Name: provisional, minted 2026-12-04 (UTC) by lane/graphical-session-direct, replacing
+/// `FileSystemDisk` (lane/file-service-disk-direct) once the display and the keyboard took it too.
 #[derive(Clone, Copy)]
 pub(super) enum DeviceGrant {
     /// A `VirtualIo` transport, an interrupt and the run, whose physical base is in its first page.
@@ -174,7 +177,8 @@ pub(super) enum DeviceGrant {
 
 /// **A device granted direct**: the slots of what the kernel carved out for its driver.
 ///
-/// Name: provisional, minted 2026-12-04 (UTC) by lane/file-service-disk-direct.
+/// Name: provisional, minted 2026-12-04 (UTC) by lane/graphical-session-direct, replacing
+/// `DirectDisk` (lane/file-service-disk-direct) once the display and the keyboard took it too.
 #[derive(Clone, Copy)]
 pub(super) struct DirectGrant {
     /// Its interrupt.
@@ -193,11 +197,14 @@ pub(super) struct DirectGrant {
 
 impl DirectGrant {
     /// Take the device back and leave it quiet, through `own_space`, this process's own address
-    /// space: `false` when it could not be, and then nothing may be built on it
+    /// space: the refusal when it could not be, and then nothing may be built on it
     /// (`process_builder::device_reset`).
     ///
     /// Name: provisional, minted 2026-12-04 (UTC) by lane/graphical-session-direct.
-    pub(super) fn reset(&self, own_space: u64) -> bool {
+    pub(super) fn reset(
+        &self,
+        own_space: u64,
+    ) -> Result<(), process_builder::device_reset::ResetRefused> {
         process_builder::device_reset::reset(&process_builder::device_reset::DirectDevice {
             own_space,
             interrupt: self.interrupt,
@@ -206,7 +213,6 @@ impl DirectGrant {
             direct_memory_access: self.run,
             record: self.record,
         })
-        .is_ok()
     }
 
     /// What a driver granted this maps, as [`ChildEndowment::maps`] lists it.
