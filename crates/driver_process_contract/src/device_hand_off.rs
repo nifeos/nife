@@ -65,7 +65,8 @@ const HAND_OFF_WORD_BYTES: usize = 8;
 /// The longest block a role has. [`write()`] holds every role to it.
 const MAXIMUM_BLOCK_BYTES: usize = 8;
 
-/// The shortest page a record is written to or read from: the header and the longest block.
+/// The shortest page a record is written to or read from: the header, the
+/// handoff and the longest block.
 ///
 /// Name: provisional, minted 2026-12-02 (UTC) by milestone/1202-device-hand-off.
 pub const MINIMUM_RECORD_BYTES: usize = BLOCK_OFFSET_BYTES + MAXIMUM_BLOCK_BYTES;
