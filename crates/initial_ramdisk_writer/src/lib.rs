@@ -1,9 +1,10 @@
 //! **Packing the initial ramdisk**: the programs and the entries every archive carries, as one
 //! `nifefs` image.
 //!
-//! [`compose`] takes the programs' bytes, the image's package catalog and its index sources, and
-//! returns the image. It refuses an archive without the `std` programs every image ships, and a
-//! program whose ELF segments fall outside the address-space map's image band. It appends the
+//! [`compose`] takes the programs' bytes, the names the image is declared to carry, the image's
+//! package catalog and its index sources, and returns the image. It refuses an archive missing a
+//! declared program or one of the `std` programs every image ships, and a program whose ELF
+//! segments fall outside the address-space map's image band. It appends the
 //! measurement table last, so the table measures everything above it. The result is a pure
 //! function of its inputs, so the host composer and a device updater that call it with the same
 //! inputs write the same bytes. Reading a file in, writing the image out and the kernel's
@@ -77,6 +78,15 @@ impl fmt::Display for Misfit {
 /// Name: provisional, minted 2026-11-01 (UTC) by lane/976-part-4b-the-archive-writer-becomes-a-crate.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum Error {
+    /// Programs the caller declared the image carries are not among the entries.
+    ///
+    /// Name: provisional, minted 2026-12-03 (UTC) by maintainer/archive-declared-list.
+    MissingListedPrograms {
+        /// The architecture the archive is for, as the caller spelled it.
+        arch: String,
+        /// Every declared program that is absent, in the order the caller declared them.
+        missing: Vec<String>,
+    },
     /// A program in [`SHIPPED_STD_PROGRAMS`] is not among the entries.
     MissingShippedProgram {
         /// The architecture the archive is for, as the caller spelled it.
@@ -100,6 +110,16 @@ pub enum Error {
 impl fmt::Display for Error {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
         match self {
+            Error::MissingListedPrograms { arch, missing } => {
+                write!(f, "the {arch} archive has no ")?;
+                for (i, program) in missing.iter().enumerate() {
+                    if i > 0 {
+                        f.write_str(", ")?;
+                    }
+                    write!(f, "`{program}`")?;
+                }
+                f.write_str(", which it is declared to carry")
+            }
             Error::MissingShippedProgram { arch, program } => {
                 write!(
                     f,
@@ -130,14 +150,17 @@ impl fmt::Display for Error {
 /// the archive it already holds and refuses to load a program whose bytes it does not match; the
 /// kernel's trust root vouches for the entry. `arch` only names the architecture in a refusal.
 ///
-/// Refuses, before packing, an archive missing a [`SHIPPED_STD_PROGRAMS`] entry and one holding a
-/// program that does not fit the image band (milestone 206 (a program image has under
-/// 896 KiB)); the band check names every program that fails.
+/// Refuses, before packing, an archive missing a program `listed` names (every one is named), an
+/// archive missing a [`SHIPPED_STD_PROGRAMS`] entry, and one holding a program that does not fit
+/// the image band (milestone 206 (a program image has under 896 KiB)); the band check names every
+/// program that fails. `listed` is what the image is declared to carry, read by the caller from
+/// somewhere other than `blobs`, so a caller that dropped a program on the way is refused.
 ///
 /// Name: provisional, minted 2026-11-01 (UTC) by lane/976-part-4b-the-archive-writer-becomes-a-crate.
-pub fn compose<N: AsRef<str>>(
+pub fn compose<N: AsRef<str>, L: AsRef<str>>(
     arch: &str,
     blobs: &[(N, Vec<u8>)],
+    listed: &[L],
     catalog: &str,
     sources: &str,
 ) -> Result<Image, Error> {
@@ -147,6 +170,7 @@ pub fn compose<N: AsRef<str>>(
         .collect();
     files.push((package_archive::CATALOG, catalog.as_bytes()));
     files.push((package_index::SOURCES_ENTRY, sources.as_bytes()));
+    listed_programs_present(arch, listed, &files)?;
     shipped_std_programs_present(arch, &files)?;
     programs_fit_the_address_space_map(&files)?;
     let table = measurement_table(&files);
@@ -200,6 +224,28 @@ pub fn measurement_table(files: &[(&str, &[u8])]) -> String {
         text.push_str(&line);
     }
     text
+}
+
+/// Refuse `files` if a program `listed` names is not among them, naming every one that is not.
+fn listed_programs_present<L: AsRef<str>>(
+    arch: &str,
+    listed: &[L],
+    files: &[(&str, &[u8])],
+) -> Result<(), Error> {
+    let missing: Vec<String> = listed
+        .iter()
+        .map(AsRef::as_ref)
+        .filter(|p| !files.iter().any(|(name, _)| name == p))
+        .map(String::from)
+        .collect();
+    if missing.is_empty() {
+        Ok(())
+    } else {
+        Err(Error::MissingListedPrograms {
+            arch: String::from(arch),
+            missing,
+        })
+    }
 }
 
 /// Refuse `files` if one of [`SHIPPED_STD_PROGRAMS`] is not among them.
@@ -286,6 +332,9 @@ mod tests {
         v
     }
 
+    /// A declared list that asks for nothing, for the tests about another refusal.
+    const NONE_LISTED: &[&str] = &[];
+
     /// The fixture archive: a program in the band, the two `std` programs every image ships, and
     /// 5000 bytes from a fixed xorshift stream.
     fn fixture() -> Vec<(&'static str, Vec<u8>)> {
@@ -314,7 +363,7 @@ mod tests {
     /// the measurement table. A change to the format, the entry order or the table moves it.
     #[test]
     fn the_fixture_archive_has_the_digest_the_old_packer_gave_it() {
-        let image = compose("fixture", &fixture(), "catalog\n", "sources\n").unwrap();
+        let image = compose("fixture", &fixture(), NONE_LISTED, "catalog\n", "sources\n").unwrap();
         assert_eq!(image.bytes.len(), 15_872);
         assert_eq!(image.entries, 7);
         let digest = measured_boot::digest_text(&measured_boot::sha256(&image.bytes));
@@ -328,7 +377,7 @@ mod tests {
     /// but itself, sorted.
     #[test]
     fn the_image_reads_back_and_its_table_measures_every_other_entry() {
-        let image = compose("fixture", &fixture(), "catalog\n", "sources\n").unwrap();
+        let image = compose("fixture", &fixture(), NONE_LISTED, "catalog\n", "sources\n").unwrap();
         let fs = nifefs::Fs::parse(&image.bytes).unwrap();
         assert_eq!(fs.read("jig"), Some(&b"jig"[..]));
         assert_eq!(fs.read(package_archive::CATALOG), Some(&b"catalog\n"[..]));
@@ -352,6 +401,26 @@ mod tests {
         );
     }
 
+    /// An archive missing a program it was declared to carry is refused, and the refusal names
+    /// every one missing rather than the first, so one rebuild fixes them all.
+    #[test]
+    fn an_archive_missing_a_listed_program_is_refused_naming_each() {
+        let blobs = fixture();
+        let listed = ["progenitor", "redoxfs_server", "jig", "mkfs"];
+        let Err(Error::MissingListedPrograms { arch, missing }) =
+            compose("x86_64", &blobs, &listed, "", "")
+        else {
+            panic!("an archive without redoxfs_server or mkfs was packed");
+        };
+        assert_eq!(arch, "x86_64");
+        assert_eq!(missing, ["redoxfs_server", "mkfs"]);
+        let e = Error::MissingListedPrograms { arch, missing };
+        assert_eq!(
+            e.to_string(),
+            "the x86_64 archive has no `redoxfs_server`, `mkfs`, which it is declared to carry"
+        );
+    }
+
     /// An archive without `jig`, or without `mdr`, is refused with the program's name rather than
     /// packed into an image whose shell answers the name with a spawn failure.
     #[test]
@@ -364,7 +433,7 @@ mod tests {
         let mut blobs = fixture();
         blobs.retain(|(name, _)| *name != "mdr");
         assert!(matches!(
-            compose("x86_64", &blobs, "", ""),
+            compose("x86_64", &blobs, NONE_LISTED, "", ""),
             Err(Error::MissingShippedProgram { program: "mdr", .. })
         ));
     }
@@ -400,7 +469,8 @@ mod tests {
     fn a_name_nifefs_refuses_comes_back_with_the_counts() {
         let mut blobs = fixture();
         blobs.push(("a\0b", Vec::new()));
-        let Err(Error::Pack { error, files, .. }) = compose("x86_64", &blobs, "", "") else {
+        let Err(Error::Pack { error, files, .. }) = compose("x86_64", &blobs, NONE_LISTED, "", "")
+        else {
             panic!("a name with a NUL was packed");
         };
         assert_eq!(error, nifefs::Error::NameHasNul);

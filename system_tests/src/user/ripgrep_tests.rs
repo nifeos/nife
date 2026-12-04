@@ -13,7 +13,8 @@ use super::*;
 
 /// The reason this test gives when nobody built `rg`.
 const NO_RIPGREP: &str = "no rg in this archive: `cargo xtask basalt-fetch` fetches basalt's \
-                          published ripgrep package (milestones 121 and 810)";
+                          published ripgrep package (milestones 121 and 810), and \
+                          NIFE_RIPGREP_REQUIRED=1 packs it";
 
 /// **The block server's ELF**, one program in every archive since milestone 291. This was two
 /// `cfg` arms (a role of `hello` on aarch64, the dedicated `block_driver` elsewhere) until that
@@ -439,8 +440,8 @@ fn a_bound_grant_reaches_nothing_outside_it() {
 // `fixture::walk::ROOT`; the words are `fixture::walk::RG_SEARCH`, made into an argv by
 // `grant_plan::write_argument_page`, the shell's own function, so `rg` hears what `swish` would send for that
 // line. This is the kernel harness, not the prompt: `rg` is in this archive only because somebody
-// ran `cargo xtask basalt-fetch`, and it is never part of the base image (calef, 2026-10-07: it is
-// installed by `jig`, from its own package).
+// ran `cargo xtask basalt-fetch` and set `NIFE_RIPGREP_REQUIRED`, and it is never part of the base
+// image (calef, 2026-10-07: it is installed by `jig`, from its own package).
 // ===========================================================================================
 
 /// Skip when this archive has no `rg` or this boot no file service.
@@ -500,7 +501,8 @@ impl Line {
 /// match line is asserted whole, to prove `rg` printed matches and not only a summary.
 ///
 /// Falsification: unfalsified. A replay needs `rg` in the archive, which takes it only after
-/// `cargo xtask basalt-fetch`, so a replay that does not run that first would skip here.
+/// `cargo xtask basalt-fetch` and with `NIFE_RIPGREP_REQUIRED=1`, so a replay without both would
+/// skip here.
 #[test_case]
 fn ripgrep_searches_the_tree_it_was_granted() {
     use file_system_contract::directory;
@@ -548,7 +550,8 @@ fn ripgrep_searches_the_tree_it_was_granted() {
 /// through `rg`".
 ///
 /// Falsification: unfalsified. A replay needs `rg` in the archive, which takes it only after
-/// `cargo xtask basalt-fetch`, so a replay that does not run that first would skip here.
+/// `cargo xtask basalt-fetch` and with `NIFE_RIPGREP_REQUIRED=1`, so a replay without both would
+/// skip here.
 #[test_case]
 fn ripgrep_without_enumerate_is_refused_rather_than_empty() {
     use file_system_contract::directory;
@@ -584,7 +587,8 @@ fn ripgrep_without_enumerate_is_refused_rather_than_empty() {
 /// memory map, `memmap2`'s stub fails and it reads instead, so `--no-mmap` is a measurement pin.
 ///
 /// Falsification: unfalsified. A replay needs `rg` in the archive, which takes it only after
-/// `cargo xtask basalt-fetch`, so a replay that does not run that first would skip here.
+/// `cargo xtask basalt-fetch` and with `NIFE_RIPGREP_REQUIRED=1`, so a replay without both would
+/// skip here.
 #[test_case]
 fn ripgrep_reaches_a_named_file_without_enumerate() {
     use file_system_contract::directory;

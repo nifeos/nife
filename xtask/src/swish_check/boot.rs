@@ -304,6 +304,10 @@ pub(super) fn swish_check_boot(
             "the default kernel"
         }
     );
+    // The leg's archive carries the test programs when its script types at `std_exerciser`, and
+    // the packer then builds them from this tree rather than packing whatever is on disk.
+    crate::archive::PACKS_TEST_PROGRAMS
+        .store(leg.programs.std_built, std::sync::atomic::Ordering::Relaxed);
     if !build_leg(arch, fresh) {
         return false;
     }
@@ -583,7 +587,7 @@ impl OptionalPrograms {
             crate::farm::std_exerciser_elf(&format!("{arch}-unknown-nife")).exists()
         };
         // `jig` is not optional: every archive builds it for its own target and refuses to pack
-        // without it (`initial_ramdisk_writer::SHIPPED_STD_PROGRAMS`), so its lines are never skipped.
+        // without it (`packages/base-image.toml` lists it), so its lines are never skipped.
         // Said once per leg, on the first boot: the second boot types no `std` line.
         if fresh && !std_built {
             if std::env::var_os("CI").is_some() {
