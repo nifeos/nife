@@ -7,7 +7,7 @@
 # -timeout=10, and every target exactly one timeout.
 #
 # Name: provisional, minted 2026-12-04 (UTC) by lane/fuzz-power-loss: the property it checks, and the
-# `-selftest.sh` of its neighbours.
+# `-selftest.sh` of its neighbors.
 set -eu
 
 here="$(cd "$(dirname "$0")" && pwd)"
