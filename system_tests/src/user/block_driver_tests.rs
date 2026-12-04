@@ -519,7 +519,7 @@ fn restarting_a_direct_driver_takes_no_new_vector_or_remapping_entry() {
 /// interrupt line back, so the next test that starts a driver on this disk is not refused the
 /// line and skipped. Name: provisional, minted 2026-12-01 (UTC) by
 /// milestone/1062-direct-notify-measurement.
-fn the_driver_gives_its_line_back(line: u32) {
+pub(super) fn the_driver_gives_its_line_back(line: u32) {
     let deadline = crate::arch::timer::now() + 2 * crate::arch::timer::frequency();
     while sched::interrupt_route(line).is_some() {
         assert!(
