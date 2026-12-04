@@ -88,7 +88,10 @@ pub struct Granted<R> {
 /// after [`take`] found a direct grant.
 ///
 /// Name: provisional, minted 2026-12-04 (UTC) by lane/file-service-disk-direct.
-#[cfg(feature = "block_driver_restart_probe")]
+#[cfg(any(
+    feature = "block_driver_restart_probe",
+    feature = "graphical_session_reset_probe"
+))]
 pub fn is_reset() -> bool {
     read(STATUS_REGISTER) == 0
 }

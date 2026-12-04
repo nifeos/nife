@@ -44,6 +44,12 @@ pub(super) enum Probe {
     ///
     /// Name: provisional, minted 2026-12-04 (UTC) by lane/graphical-session-direct.
     LingeringSession,
+    /// `--graphical-session-reset`: `gpu_driver` refuses a direct device its builder did not reset
+    /// (`components/graphical_session_reset_probe`), and a second session must still come up. One
+    /// boot, with a gpu and no keyboard.
+    ///
+    /// Name: provisional, minted 2026-12-04 (UTC) by lane/graphical-session-direct.
+    GraphicalSessionReset,
     /// `--lost-reschedule`: the kernel loses every reschedule owed to one core (its
     /// `lost_reschedule_test` feature), and the boot must print the stall report and the thread
     /// dump within [`LOST_RESCHEDULE_REPORT_SECONDS`] of the first one lost (milestone 1192 (a
@@ -71,6 +77,7 @@ const PROBES: &[(&str, Probe)] = &[
     ("--file-service-restart", Probe::FileServiceRestart),
     ("--block-driver-restart", Probe::BlockDriverRestart),
     ("--lingering-session", Probe::LingeringSession),
+    ("--graphical-session-reset", Probe::GraphicalSessionReset),
     ("--lost-reschedule", Probe::LostReschedule),
 ];
 
@@ -86,6 +93,7 @@ const SWISH_CHECK_FLAGS: &[Flag] = &[
     Flag::Switch("--file-service-restart"),
     Flag::Switch("--block-driver-restart"),
     Flag::Switch("--lingering-session"),
+    Flag::Switch("--graphical-session-reset"),
     Flag::Switch("--lost-reschedule"),
     Flag::Switch("--composed"),
     Flag::Switch("--graphical"),
@@ -155,7 +163,8 @@ pub(super) fn probe_features() -> &'static str {
         Probe::InputRace
         | Probe::FileServiceRestart
         | Probe::BlockDriverRestart
-        | Probe::LingeringSession => "",
+        | Probe::LingeringSession
+        | Probe::GraphicalSessionReset => "",
     }
 }
 
@@ -166,6 +175,7 @@ pub(crate) fn probe_program_feature() -> Option<&'static str> {
         Probe::FileServiceRestart => Some("components/file_service_restart_probe"),
         Probe::BlockDriverRestart => Some("components/block_driver_restart_probe"),
         Probe::LingeringSession => Some("components/lingering_session_probe"),
+        Probe::GraphicalSessionReset => Some("components/graphical_session_reset_probe"),
         _ => None,
     }
 }

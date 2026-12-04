@@ -206,6 +206,7 @@ impl DirectGrant {
             direct_memory_access: self.run,
             record: self.record,
         })
+        .is_ok()
     }
 
     /// What a driver granted this maps, as [`ChildEndowment::maps`] lists it.

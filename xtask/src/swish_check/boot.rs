@@ -42,15 +42,20 @@ pub(super) fn swish_check_leg(arch: &str) -> bool {
             | Probe::FileServiceRestart
             | Probe::BlockDriverRestart
             | Probe::LingeringSession
+            | Probe::GraphicalSessionReset
             | Probe::LostReschedule
     );
     let first = match probe() {
         Probe::FileServiceRestart => FILE_SERVICE_RESTART_SCRIPT,
         Probe::BlockDriverRestart => BLOCK_DRIVER_RESTART_SCRIPT,
-        Probe::LingeringSession => SWISH_CHECK_KEYBOARD_BOOT,
+        Probe::LingeringSession | Probe::GraphicalSessionReset => SWISH_CHECK_KEYBOARD_BOOT,
         _ => &SWISH_CHECK_SCRIPT,
     };
-    let first_graphics = (probe() == Probe::LingeringSession).then_some(Keystrokes::Serial);
+    let first_graphics = matches!(
+        probe(),
+        Probe::LingeringSession | Probe::GraphicalSessionReset
+    )
+    .then_some(Keystrokes::Serial);
     swish_check_boot(arch, first, true, first_graphics)
         && (one_boot
             || swish_check_boot(
