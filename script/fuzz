@@ -224,6 +224,23 @@ prepare_moho_abi() {
     fi
 }
 
+# The seconds one input of a target may take before libFuzzer reports it as a hang. One input that
+# takes ten seconds is a hang, and a hang found at minute nine of a ten-minute budget should be
+# reported as a hang rather than as a run that finished quietly.
+#
+# rsext4_power_loss gets 60, because one input is a whole sequence of file operations, checked after
+# a power loss at each step. Measured on 2026-12-04 (UTC) on a loaded 80-thread host: the committed
+# seeds took 0.7 seconds at the median and 1.9 at most, the 168 inputs of a 300-second run's corpus
+# 1.2 and 4.3, and 1,024 bytes of one repeated value 5.6 and 13.6. A minute is about four times the
+# slowest, for a slower machine. libFuzzer reads the `-max_total_time` clock between inputs only, so
+# one input can outlast a target's time by this much.
+input_timeout() {
+    case "$1" in
+        rsext4_power_loss) echo 60 ;;
+        *) echo 10 ;;
+    esac
+}
+
 for target in $targets; do
     # The fuzz workspace that holds the target.
     case "$target" in
@@ -299,8 +316,6 @@ for target in $targets; do
     fi
 
     echo "==> fuzz: $target (${seconds}s, corpus $corpus)"
-    # -timeout=10: one input that takes ten seconds is a hang, and a hang found at minute nine of a
-    # ten-minute budget should be reported as a hang rather than as a run that finished quietly.
     # -print_final_stats=1: the execs/second and the corpus size are the only evidence that the run
     # did anything, and a fuzz job whose output is silence is a job nobody can audit.
     #
@@ -312,7 +327,7 @@ for target in $targets; do
     # returns cargo-fuzz's own exit status.
     # shellcheck disable=SC2086
     python3 helpers/time_record.py run host fuzz target "$target" -- cargo fuzz run --fuzz-dir "$fuzz_dir" "$target" "$@" -- \
-        $dict $max_len -max_total_time="$seconds" -timeout=10 -print_final_stats=1
+        $dict $max_len -max_total_time="$seconds" -timeout="$(input_timeout "$target")" -print_final_stats=1
 done
 
 echo "==> fuzz: no crashes in $(echo "$targets" | wc -w | tr -d ' ') targets at ${seconds}s each"

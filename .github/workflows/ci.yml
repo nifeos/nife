@@ -2993,11 +2993,13 @@ jobs:
   # (89 to 92% of its former 22-minute budget), with nothing failing. No step regressed: the
   # fuzzing is the time. Shortening a target would shrink the sweep, and raising the budget would
   # only move the date, and a nineteenth target was already owed a split. So the targets are cut into
-  # two interleaved slices (`script/fuzz --shard N/2`). A shard of twelve targets took 13.2 to 14.4
-  # minutes on 2026-12-02 (UTC), so each shard, at thirteen, has room for two or
-  # three more before the 20-minute default asks for a third. The cost is one
-  # more runner and its build, about a minute of runner time a run. A third shard is one more
-  # `include` entry and a `--shard N/3` row in `script/ci-build`. The `fuzz` line in
+  # two interleaved slices (`script/fuzz --shard N/2`). Each shard has thirteen targets. A shard of
+  # thirteen took 16.3 to 17.0 minutes on three merge groups on 2026-12-04 (UTC). One input of
+  # `rsext4_power_loss` may run for 60 seconds (`input_timeout` in script/fuzz), and libFuzzer stops
+  # it within 31 more, so one such input adds at most 1.6 minutes and a shard stays below the
+  # 20-minute default. A target more on each shard would not fit beside one; that is the time for a
+  # third shard. The cost is one more runner and its build, about a minute of runner time a run. A
+  # third shard is one more `include` entry and a `--shard N/3` row in `script/ci-build`. The `fuzz` line in
   # `.github/ci-job-budgets` is gone, so the shards run on the default budget.
   #
   # The required check keeps its name on the aggregate below, as `cpu-matrix` does: a matrix renames
