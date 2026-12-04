@@ -34,7 +34,7 @@ path = "src/lib.rs"
 # Default features off: the reader needs no `std` integration from the crate, and the defaults
 # would add nothing the oracle reads.
 [dependencies]
-rsext4 = { version = "0.10.0-partsfoundry.1", git = "https://github.com/partsfoundry/rsext4", rev = "d03f9c327b4aca88a44c801846f23dc5cdd9a0ac", default-features = false }
+rsext4 = { version = "0.10.0-partsfoundry.1", git = "https://github.com/partsfoundry/rsext4", rev = "d65184b23365852448a909cfb2d55d1f56b4255b", default-features = false }
 # The crash injector's damage model, the one RedoxFS's crash test uses, for the crash sweeps
 # (`ext4_oracle_crash`). `no_std` and dependency-free, so it brings no filesystem along.
 write_log_damage = { path = "../../crates/write_log_damage" }
