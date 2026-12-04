@@ -23,7 +23,9 @@ const fn screen(width: u32, height: u32) -> Framebuffer {
     }
 }
 
-/// A screen's memory, with each page mapped to a page of storage, or to nothing.
+/// A screen's memory, with each page mapped to a page of storage, or to nothing. A page of storage
+/// is its first word, the only one a probe of a page-aligned screen may touch: whole pages take
+/// Miri over an hour.
 struct Memory {
     pages: Vec<Option<usize>>,
     words: Vec<u32>,
@@ -34,13 +36,13 @@ impl Memory {
         let count = found.span().expect("a span").div_ceil(4096);
         Self {
             pages: (0..count).map(page).collect(),
-            // Zeroed at allocation: any other fill is a store per word, ten minutes a screen under Miri.
-            words: vec![0; count * 1024],
+            words: vec![0x0000_00ff; count],
         }
     }
 
     fn at(&self, offset: usize) -> Option<usize> {
-        self.pages[offset / 4096].map(|page| page * 1024 + offset % 4096 / 4)
+        assert_eq!(offset % 4096, 0, "a sample off its page's first word");
+        self.pages[offset / 4096]
     }
 
     fn verdict(mut self, found: Framebuffer) -> Verdict {
