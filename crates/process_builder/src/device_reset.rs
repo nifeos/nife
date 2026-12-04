@@ -77,7 +77,8 @@ pub struct ResetRefused;
 /// **Take the device back from whoever drove it and leave it quiet**: every other mapping of its
 /// registers and every other name for them gone, the function reset, its interrupt unmasked, its
 /// ring page zero. `Err` when any step was refused or the function did not come back from reset,
-/// and then nothing may be built on it. Nothing stays mapped in the builder either way.
+/// and then nothing may be built on it. Nothing stays mapped in the builder unless an
+/// unmap was refused.
 ///
 /// The revoke comes first, so the driver this replaces cannot touch the function while it resets.
 /// The interrupt is acknowledged because a driver that died between its wait and its
@@ -175,8 +176,8 @@ fn zero_the_rings(device: &DirectDevice) -> bool {
         RINGS.start(),
         (page, MAP_READ_WRITE, 1),
         || {
-            // SAFETY: mapped read-write at RINGS for this call, one page, and the reset function
-            // writes none of it.
+            // SAFETY: mapped read-write at RINGS for this call, one page, and the device, which is
+            // reset, writes none of it.
             unsafe { core::ptr::write_bytes(RINGS.start() as *mut u8, 0, PAGE_BYTES as usize) };
             true
         },

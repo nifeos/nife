@@ -78,7 +78,7 @@ pub const SUB_SERVER_PASSED_SLOT: u64 = 5;
 pub const OWN_ADDRESS_SPACE_SLOT: u64 = SUB_SERVER_PASSED_SLOT + PASSED_MAXIMUM as u64;
 
 /// Words one supervised program takes in the plan: five sizes, two argument triples, the passed
-/// rights with their count, the grants with theirs, and the maps with theirs, and the reset.
+/// rights with their count, the grants with theirs, the maps with theirs, and the reset.
 const SUPERVISED_WORDS: usize =
     5 + 6 + 1 + PASSED_MAXIMUM + 1 + GRANTS_MAXIMUM + 1 + 2 * MAPS_MAXIMUM + 1;
 

@@ -123,6 +123,6 @@ credential_contract = { version = "0.1.0", path = "../credential_contract" }
 # 2026-11-29 (UTC) by lane/811-supervision-on-boot.
 file_service_restart_probe = []
 # Arms the first `block_driver` the supervision tree starts on a direct disk to die in its first
-# write, for `script/swish-check --block-driver-restart`. Every rebuilt instance starts inert.
+# marked write, for `script/swish-check --block-driver-restart`. Every rebuilt instance starts inert.
 # Name: provisional, minted 2026-12-04 (UTC) by lane/file-service-disk-direct.
 block_driver_restart_probe = []

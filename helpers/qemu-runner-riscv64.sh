@@ -97,7 +97,7 @@ if [ -n "$NIFE_DISK" ]; then
     # disk is attached, and 0xe.0 sorts before the PCI disk's 0x10.0, so it is still the second
     # block device, and the interrupt line slot 14 takes is neither the display's nor the
     # keyboard's. Name: provisional, minted 2026-12-04 (UTC) by lane/file-service-disk-direct.
-    if [ -n "$NIFE_REDOXFS_PCI" ]; then
+    if [ -n "$NIFE_REDOXFS_PCI" ] && [ -f "$REDOXFS_DISK" ]; then
         REDOXFS_MMIO="-drive file=$REDOXFS_DISK,if=none,format=raw,id=hd2 -device virtio-blk-pci,drive=hd2,disable-legacy=on,iommu_platform=on,addr=0xe.0"
     fi
     # The crash test's own RedoxFS image (milestone 37), the third mmio block device, at slot 2, and
