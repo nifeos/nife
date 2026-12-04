@@ -618,7 +618,10 @@ impl OptionalPrograms {
         // package's `rg` for the lines that run it by path. Every `swish-check` row of
         // `script/ci-build` runs it first, so in CI a missing one means the fetch broke and its
         // lines are refused rather than skipped, exactly as `std_exerciser`'s are: fatal risk 1's
-        // claim rests on them. A local run without a network skips them and says so.
+        // claim rests on them. A local run without a network skips them and says so. None of
+        // these lines reads an `rg` from the initial ramdisk: `/installed/rg` is seeded onto the
+        // disk from the fetched file, and the bare `rg` is the one `jig install ripgrep` installs,
+        // so the leg never asks the packer for basalt's programs (`archive::is_basalt_packed`).
         let rg_built = crate::basalt::ripgrep_elf(&format!("{arch}-unknown-nife")).exists();
         let basalt = crate::basalt::repository_index().exists();
         if fresh && !(rg_built && basalt) {
