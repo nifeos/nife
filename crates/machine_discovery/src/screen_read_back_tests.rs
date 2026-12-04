@@ -34,7 +34,8 @@ impl Memory {
         let count = found.span().expect("a span").div_ceil(4096);
         Self {
             pages: (0..count).map(page).collect(),
-            words: vec![0x0000_00ff; count * 1024],
+            // Zeroed at allocation: any other fill is a store per word, ten minutes a screen under Miri.
+            words: vec![0; count * 1024],
         }
     }
 
