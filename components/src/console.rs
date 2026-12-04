@@ -26,7 +26,9 @@
 //! `system_log_contract::console::OPERATION_KERNEL_LINE`, never acknowledged. They are written
 //! only at the start of a terminal line: mid-line they wait for this console's own client to end
 //! the line, or for the service's `OPERATION_FLUSH`, which puts them on a line of their own and
-//! redraws the partial line beneath them.
+//! redraws the partial line beneath them. The progenitor sends its own lines the same way; each
+//! sender's copy of the request endpoint is badged (`system_log_contract::console::Sender`), each
+//! badge has its own line buffer, and a kernel line under any other badge is dropped.
 
 //! # BUGS
 //!
@@ -165,7 +167,7 @@ fn start(mode: u64, uart_shape: u64, _x2: u64) -> ! {
         // Block until a client hands us a length, or, when a batch is waiting on the screen,
         // until the window's deadline ends the wait instead (milestone 151 (notification objects)'s
         // bound receive; on a thread with nothing bound it is an ordinary receive, which is the fallback's path).
-        let (len, w1, w2) = match if screen {
+        let (len, w1, w2, badge) = match if screen {
             receive_message(REQUEST)
         } else {
             Received::Message(receive_message(REQUEST).into_message())
@@ -175,11 +177,15 @@ fn start(mode: u64, uart_shape: u64, _x2: u64) -> ! {
                 continue;
             }
             Received::Message(Message {
-                w0: len, w1, w2, ..
-            }) => (len, w1, w2),
+                w0: len,
+                w1,
+                w2,
+                badge,
+                ..
+            }) => (len, w1, w2, badge),
         };
 
-        // **A kernel line from the log service** (milestone 342 (the kernel and the `console`
+        // **A kernel line from the log service or the progenitor** (milestone 342 (the kernel and the `console`
         // server drive one UART from two address spaces)): sixteen bytes in the message, never
         // acknowledged, because the acknowledgement on `REPLY` belongs to the client waiting for
         // it. `Inserter` writes the line at the start of a terminal line and holds it otherwise,
@@ -190,7 +196,9 @@ fn start(mode: u64, uart_shape: u64, _x2: u64) -> ! {
                 bytes[..8].copy_from_slice(&w1.to_le_bytes());
                 bytes[8..].copy_from_slice(&w2.to_le_bytes());
                 let n = ((len & 0xff) as usize).min(16);
-                inserter().kernel_chunk(&bytes[..n], |b| emit(b, screen, &mut batch));
+                if let Some(sender) = system_log_contract::console::Sender::of_badge(badge) {
+                    inserter().kernel_chunk(sender, &bytes[..n], |b| emit(b, screen, &mut batch));
+                }
                 continue;
             }
             system_log_contract::console::OPERATION_FLUSH => {

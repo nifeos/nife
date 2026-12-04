@@ -182,7 +182,7 @@ fn start(image: &'static [u8], bus: Bus) -> Option<Wiring> {
     // (mmio, or an MSI-X vector) is bound; if even that is refused, it polls too, and says so.
     let routed = !shared_line && {
         let interrupt_ep = crate::sched::create_rendezvous();
-        super::route_interrupt_or_report(intid, interrupt_ep, "entropy")
+        super::route_interrupt_or_report(intid, interrupt_ep, "entropy", rid)
     };
     if routed {
         crate::arch::interrupt_controller::enable(intid);
@@ -474,14 +474,15 @@ fn start_jh7110(image: &'static [u8]) -> Option<Wiring> {
 /// received-spelling question as `jh7110_trng_device`, sharpened by calef's 2026-09-13 ruling
 /// that the crate spelling this block's clocks expands to `jh7110_clock_and_reset`. The function
 /// waits on the name ratification queue beside its sibling; it does not rule for itself.
-pub fn jh7110_crg_window() -> Option<jh7110_clock_and_reset::WindowLocation> {
+pub fn jh7110_crg_window()
+-> Option<jh7110_clock_and_reset::WindowLocation<jh7110_clock_and_reset::SystemTopGroup>> {
     crate::memory::jh7110_clock_and_reset()
 }
 
 impl Wiring {
     /// Take the startup report, or `None` when this caller was not the one that wired the service,
     /// since the report is sent once. Three words, as the JH7110 backend fills them:
-    /// - `[0]` the readiness verdict: [`entropy_contract::READY`], or a `0xDEAD_..` word whose low
+    /// - `[0]` the readiness verdict: [`moho_abi::entropy::READY`], or a `0xDEAD_..` word whose low
     ///   byte names the bring-up step that failed.
     /// - `[1]` `(STAT-after-init << 32) | bytes_in_hand`: the status register once programmed
     ///   (the only place `STAT.R256` can be checked), and the bytes the driver had in hand.
@@ -498,13 +499,13 @@ impl Wiring {
         let r = crate::sched::ipc_call(
             self.request,
             [
-                entropy_contract::request(entropy_contract::Operation::GET, n)
+                moho_abi::entropy::request(moho_abi::entropy::Operation::GET, n)
                     .expect("GET is a defined operation"),
                 0,
             ],
         );
-        match entropy_contract::delivered_bytes(r[0]) {
-            Some(count) => entropy_contract::copy_delivered_bytes(count, r[1], out),
+        match moho_abi::entropy::delivered_bytes(r[0]) {
+            Some(count) => moho_abi::entropy::copy_delivered_bytes(count, r[1], out),
             None => 0,
         }
     }
@@ -513,14 +514,14 @@ impl Wiring {
     /// landed. Stops at the first short reply, since a service short of bytes is out.
     ///
     /// [`get`](Wiring::get) is one exchange of at most
-    /// [`MAXIMUM_BYTES`](entropy_contract::MAXIMUM_BYTES) bytes, so `get(32, ..)` returns 8; a
+    /// [`MAXIMUM_BYTES`](moho_abi::entropy::MAXIMUM_BYTES) bytes, so `get(32, ..)` returns 8; a
     /// caller that wants a bufferful uses this rather than comparing one `get` against its request.
     pub fn fill(&self, out: &mut [u8]) -> usize {
         let mut got = 0;
         while got < out.len() {
-            let n = self.get(entropy_contract::MAXIMUM_BYTES, &mut out[got..]);
+            let n = self.get(moho_abi::entropy::MAXIMUM_BYTES, &mut out[got..]);
             got += n;
-            if n == 0 || n < entropy_contract::MAXIMUM_BYTES {
+            if n == 0 || n < moho_abi::entropy::MAXIMUM_BYTES {
                 break;
             }
         }

@@ -179,9 +179,9 @@ const NO_SPACE: ErrorNumber = 28;
 /// `EMLINK`: the node holds as many links as ext4 allows.
 const TOO_MANY_LINKS: ErrorNumber = 31;
 /// `ENOTEMPTY`: the directory still names something.
-const NOT_EMPTY: ErrorNumber = 39;
+const NOT_EMPTY: ErrorNumber = 66;
 /// `EOPNOTSUPP`: an attribute name in no namespace ext4 stores.
-const NOT_SUPPORTED: ErrorNumber = 95;
+const NOT_SUPPORTED: ErrorNumber = 45;
 
 /// The mode bits a created file gets: no client names any, and these are what a umask of 022
 /// leaves of 0666.

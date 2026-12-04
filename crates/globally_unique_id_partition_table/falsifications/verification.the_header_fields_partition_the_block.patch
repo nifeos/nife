@@ -1,0 +1,16 @@
+Falsifies `globally_unique_id_partition_table::verification::the_header_fields_partition_the_block`.
+
+The defect: `decode_fields` reads `entry_bytes` from the `entry_count` offset: two fields claim one offset and
+the `entry_bytes` bytes belong to nobody. Re-encoding writes the count's bytes where the size's were.
+
+Expected to fail: the harness's `assert_eq!(round_tripped[24..92], block[24..92])`.
+
+diff --git a/crates/globally_unique_id_partition_table/src/header.rs b/crates/globally_unique_id_partition_table/src/header.rs
+index 2495db796..34992b227 100644
+--- a/crates/globally_unique_id_partition_table/src/header.rs
++++ b/crates/globally_unique_id_partition_table/src/header.rs
+@@ -187,3 +187,3 @@ impl Header {
+             entry_count: le32(block, at::ENTRY_COUNT),
+-            entry_bytes: le32(block, at::ENTRY_BYTES),
++            entry_bytes: le32(block, at::ENTRY_COUNT),
+             entry_array_crc: le32(block, at::ENTRY_ARRAY_CRC),

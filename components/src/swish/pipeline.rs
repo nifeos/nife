@@ -564,7 +564,7 @@ fn feed(nav: &mut Nav, stage: &[u8], w: &mut dyn ByteOut) {
 /// two words at a time; `fixtures/src/file_source.rs` is the same loop from the other side.
 struct SinkWriter {
     slot: u64,
-    buf: [u8; byte_sink_contract::MAXIMUM_INLINE_BYTES],
+    buf: [u8; moho_abi::byte_sink::MAXIMUM_INLINE_BYTES],
     n: usize,
     /// Set once a send has failed. Everything after is dropped rather than retried: `Gone` means the
     /// reader stopped caring, and there is nothing to report it to.
@@ -575,7 +575,7 @@ impl SinkWriter {
     fn new(slot: u64) -> Self {
         SinkWriter {
             slot,
-            buf: [0; byte_sink_contract::MAXIMUM_INLINE_BYTES],
+            buf: [0; moho_abi::byte_sink::MAXIMUM_INLINE_BYTES],
             n: 0,
             stopped: false,
         }
@@ -585,10 +585,10 @@ impl SinkWriter {
         if self.n == 0 || self.stopped {
             return;
         }
-        let (words, _) = byte_sink_contract::pack(&self.buf[..self.n]);
+        let (words, _) = moho_abi::byte_sink::pack(&self.buf[..self.n]);
         self.n = 0;
         if !matches!(
-            byte_sink_contract::classify(send(
+            moho_abi::byte_sink::classify(send(
                 self.slot,
                 words.word_zero,
                 words.word_one,
@@ -618,7 +618,7 @@ impl ByteOut for SinkWriter {
     fn finish(&mut self) {
         self.flush();
         if !self.stopped {
-            send(self.slot, byte_sink_contract::end_of_stream(), 0, 0);
+            send(self.slot, moho_abi::byte_sink::end_of_stream(), 0, 0);
         }
     }
 }
@@ -899,13 +899,13 @@ fn drain_into(f: &mut FileOut) {
             print(swish::FAULTED_SENTENCE);
             return;
         }
-        let mut buf = [0u8; byte_sink_contract::MAXIMUM_INLINE_BYTES];
-        match byte_sink_contract::Message::decode(
-            byte_sink_contract::MessageWords::new(w0, w1, w2),
+        let mut buf = [0u8; moho_abi::byte_sink::MAXIMUM_INLINE_BYTES];
+        match moho_abi::byte_sink::Message::decode(
+            moho_abi::byte_sink::MessageWords::new(w0, w1, w2),
             &mut buf,
         ) {
-            Ok(byte_sink_contract::Message::Bytes(n)) => f.push(&buf[..n]),
-            Ok(byte_sink_contract::Message::EndOfStream) => {
+            Ok(moho_abi::byte_sink::Message::Bytes(n)) => f.push(&buf[..n]),
+            Ok(moho_abi::byte_sink::Message::EndOfStream) => {
                 f.finish();
                 return;
             }

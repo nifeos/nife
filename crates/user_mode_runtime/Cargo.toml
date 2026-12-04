@@ -41,18 +41,10 @@ doc_markdown = "warn"
 [dependencies]
 # `unstable` builds the reboot object, so every program built on this crate may name it
 # (decision 1128 step 10).
-moho_abi = { version = "0.1.0-pre.1", git = "https://github.com/nifeos/moho_abi", rev = "970fd07d30a49993bafbae8cf5e0df05f32a43aa", features = ["unstable"] }
+moho_abi = { version = "0.1.0-pre.1", git = "https://github.com/nifeos/moho_abi", rev = "7d2fb6307f37a678424464da9c4eda5dc480e36d", features = ["unstable"] }
 current_cpu_contract = { version = "0.1.0", path = "../current_cpu_contract" }
-# The entropy contract, for `entropy::fill_random_bytes`: the client loop four programs had copied.
-# Dependency-free and no_std, like the other protocol crates here.
-entropy_contract = { version = "0.1.0-pre.1", git = "https://github.com/partsfoundry/entropy_contract", rev = "ef3174f0bc0a57fa9c118b2e061c9053e9bd6aa4" }
 # The socket contract's frame layout: `socket_frame::Frame` reads and writes the shared frame
 # through it. Dependency-free and no_std,
 # like the protocol crates above. The type lives here rather than in socket_contract because a
 # contract crate never links the runtime: the dependency runs from this crate to that one.
 socket_contract = { version = "0.1.0", path = "../socket_contract" }
-
-# Only riscv64 and x86_64 read the counter frequency from the kernel's timebase page; aarch64 reads
-# `CNTFRQ_EL0` and would warn about an unused dependency.
-[target.'cfg(not(target_arch = "aarch64"))'.dependencies]
-counter_frequency_contract = { version = "0.1.0-pre.2", git = "https://github.com/partsfoundry/counter_frequency_contract", rev = "e3567a3029743d1d2cedd3999e9e58b16a3b98ce" }

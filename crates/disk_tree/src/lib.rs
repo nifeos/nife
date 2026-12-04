@@ -48,7 +48,7 @@ pub const HANDLES: usize = 32;
 const ENOENT: i32 = 2;
 const EBADF: i32 = 9;
 const EMFILE: i32 = 24;
-const EOPNOTSUPP: i32 = 95;
+const EOPNOTSUPP: i32 = 45;
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 enum Node {
@@ -187,7 +187,7 @@ impl Tree {
             // Nothing here was ever written, so there is nothing to make durable.
             file_system::Operation::SYNC => Answer::Reply(0, 0),
             file_system::Operation::LISTXATTR => Answer::Reply(0, 0),
-            file_system::Operation::GETXATTR => err(extended_attribute::ENODATA),
+            file_system::Operation::GETXATTR => err(extended_attribute::ENOATTR),
             _ if v.mutates() => err(directory::EROFS),
             // GET_MODIFICATION_TIME_UNIX_SECONDS, GET_VOLUME_STATISTICS and the binding verbs: a disk has no modification time or free
             // count this server could truthfully give, and it enforces no bound subtree.
@@ -315,7 +315,12 @@ fn list(node: Node, rights: directory::Rights, cursor: u64, page: &mut [u8]) -> 
     }
     let mut at = 0;
     for &(name, is_dir) in node.entries().iter().skip(cursor as usize) {
-        match directory_entry::encode(name, is_dir, &mut page[at..]) {
+        let kind = if is_dir {
+            directory_entry::Kind::Directory
+        } else {
+            directory_entry::Kind::RegularFile
+        };
+        match directory_entry::encode(name, kind, &mut page[at..]) {
             Some(n) => at += n,
             None => break,
         }

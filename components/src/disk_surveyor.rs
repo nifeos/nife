@@ -6,7 +6,7 @@
 //! for one device (`file_system_contract::block`). It was handed one disk: no path to type, and
 //! nothing in the roster turns into a handle. It reads LBA 1, parses the GUID Partition Table,
 //! checks the backup at the far end against it, and reports. Every byte of judging is
-//! `crates/globally_unique_identifier_partition_table`; this file is the I/O.
+//! `crates/globally_unique_id_partition_table`; this file is the I/O.
 
 //! # The roles
 //!
@@ -44,9 +44,9 @@
 
 use file_system_contract::block;
 use file_system_contract::block::LOGICAL_BLOCK_BYTES;
-use globally_unique_identifier_partition_table::PartitionTable;
-use globally_unique_identifier_partition_table::entry::NAME_UNITS;
-use globally_unique_identifier_partition_table::span::Span;
+use globally_unique_id_partition_table::PartitionTable;
+use globally_unique_id_partition_table::entry::NAME_UNITS;
+use globally_unique_id_partition_table::span::Span;
 use moho_abi::block_roster::{Roster, Transport};
 use user_mode_runtime::mapped_window::MappedWindow;
 use user_mode_runtime::{call, send};
@@ -110,7 +110,7 @@ pub const F_BACKUP: u64 = 1 << 4;
 /// `EC5CC08B-D749-4434-AC38-A274C50385BA`, and that never changes)).
 pub const F_NIFE: u64 = 1 << 5;
 /// Every partition's name decoded as UTF-8 (`sgdisk` writes them; macOS does not,
-/// notes/globally-unique-identifier-partition-table.md).
+/// notes/globally-unique-id-partition-table.md).
 pub const F_NAMES: u64 = 1 << 6;
 
 /// The probe's announcement, so a fault that never reached the write is distinguishable from the
@@ -142,16 +142,16 @@ interfaces_note::carry_interfaces!(&[
         version: moho_abi::clock::VERSION
     },
     interfaces_note::DeclaredInterface {
-        id: counter_frequency_contract::INTERFACE_ID,
-        version: counter_frequency_contract::VERSION
+        id: moho_abi::counter_frequency::INTERFACE_ID,
+        version: moho_abi::counter_frequency::VERSION
     },
     interfaces_note::DeclaredInterface {
         id: current_cpu_contract::INTERFACE_ID,
         version: current_cpu_contract::VERSION
     },
     interfaces_note::DeclaredInterface {
-        id: entropy_contract::INTERFACE_ID,
-        version: entropy_contract::VERSION
+        id: moho_abi::entropy::INTERFACE_ID,
+        version: moho_abi::entropy::VERSION
     },
     interfaces_note::DeclaredInterface {
         id: file_system_contract::block::INTERFACE_ID,
@@ -284,7 +284,7 @@ fn read_table(block_count: u64, partitions: &mut u64, nife_first_lba: &mut u64) 
     // Reborrowed immutably from here on, so this and the backup buffer can be live at once.
     let primary: &[u8] = head_buf;
 
-    if globally_unique_identifier_partition_table::master_boot_record::validate(
+    if globally_unique_id_partition_table::master_boot_record::validate(
         &primary[..LOGICAL_BLOCK_BYTES as usize],
         block_count,
     )

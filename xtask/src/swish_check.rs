@@ -4,6 +4,7 @@
 //! The script is a table of (command, expected substrings), so adding a line to the check is
 //! adding a row rather than writing a test.
 
+mod background_speech;
 mod boot;
 mod gauge;
 mod launch;
@@ -12,9 +13,11 @@ mod run;
 mod script;
 mod transcript;
 mod usb_keyboard;
+mod usb_keyboard_lights;
 mod verdict;
 use std::process::Command;
 
+use background_speech::*;
 use boot::*;
 use gauge::*;
 use launch::*;

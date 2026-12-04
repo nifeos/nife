@@ -39,7 +39,7 @@ const P_RW_REFUSED: u64 = 1 << 0;
 const R_HOLDING: u64 = 0x_48_4F_4C_44_47;
 
 /// The layout `sgdisk` 1.0.10 wrote into the fixture the test image is built from
-/// (`crates/globally_unique_identifier_partition_table/tests/real_disks.rs` has the exact
+/// (`crates/globally_unique_id_partition_table/tests/real_disks.rs` has the exact
 /// commands). Three partitions on a 64 MiB disk, the third of them a Moho data partition (DECISIONS
 /// §45) starting at block 30720.
 const PARTITIONS: u64 = 3;
@@ -143,7 +143,7 @@ fn roster_message_names_every_disk(w: &disk_service::Wiring) {
 /// disk it did not create. The image is built from the committed `sgdisk` fixture, so the table was
 /// written by gptfdisk, not by this project. The backup check reads a second, differently aligned
 /// run: the 33 logical blocks ending on the last block, which begin partway into a filesystem block
-/// (`globally_unique_identifier_partition_table::span`). The roster half holds milestone 421 (the
+/// (`globally_unique_id_partition_table::span`). The roster half holds milestone 421 (the
 /// block roster names an NVMe disk): an attached NVMe controller must be listed.
 ///
 /// Falsification: replayable `system_tests/falsifications/user.disk_tests.the_disk_surveyor_reads_a_table_gptfdisk_wrote.patch`
@@ -345,7 +345,7 @@ fn entropy_rendezvous() -> Option<crate::sched::RendezvousId> {
     if let Some(report) = w.wait_for_ready() {
         assert_eq!(
             report[0],
-            entropy_contract::READY,
+            moho_abi::entropy::READY,
             "the entropy service did not come up (it reported {:#x})",
             report[0],
         );

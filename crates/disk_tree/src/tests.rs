@@ -210,9 +210,9 @@ fn listings_name_what_is_there() {
         panic!()
     };
     let got: std::vec::Vec<_> = directory_entry::iter(&page[..n as usize])
-        .map(|entry| (entry.name, entry.is_directory))
+        .map(|entry| (entry.name, entry.kind))
         .collect();
-    assert_eq!(got, [(DIRECTORY, true)]);
+    assert_eq!(got, [(DIRECTORY, directory_entry::Kind::Directory)]);
     assert_eq!(
         t.handle(
             file_system::request(file_system::Operation::READDIR, file_system::ROOT, 0)
@@ -416,7 +416,7 @@ fn the_other_verbs_answer_what_a_read_only_disk_can_say() {
     );
     assert_eq!(
         call(&mut t, file_system::Operation::GETXATTR, f, b"user.x", 0),
-        err(extended_attribute::ENODATA)
+        err(extended_attribute::ENOATTR)
     );
     assert_eq!(
         call(

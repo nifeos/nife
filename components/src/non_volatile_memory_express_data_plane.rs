@@ -34,8 +34,8 @@
 use driver_process_contract::non_volatile_memory_express::{
     DATA_PLANE_KIND, DATA_PLANE_PAGES, DISK_TREE_WINDOW, DOORBELL_KIND, FIRST_TRANSFER_PAGE,
     Handoff, IO_COMPLETION_QUEUE_PAGE, IO_SUBMISSION_QUEUE_PAGE, QUEUE_PAIR, QueuePairCursors,
-    SUBMISSION_RING_FULL, client_window, data_plane_slots, newest_command_status,
-    next_command_identifier, refusal_word, take_completion,
+    SUBMISSION_RING_FULL, client_window, data_plane_slots, newest_command_status, next_command_id,
+    refusal_word, take_completion,
 };
 use file_system_contract::block;
 use non_volatile_memory_express::{Command, CommandId, Completion, Direction, Doorbell, Namespace};
@@ -91,7 +91,7 @@ fn mapped(window: &StartupWindow) -> MappedWindow {
 }
 
 /// The bring-up step words this server reports on its readiness endpoint, in the `0xDEAD_..`
-/// shape `entropy_contract::bring_up_failure` established, so a boot transcript reads the same way
+/// shape `moho_abi::entropy::bring_up_failure` established, so a boot transcript reads the same way
 /// across services. A report of [`file_system_contract::start_conventions::READY`] means a command went to
 /// the controller and came back.
 const STEP_NO_QUEUE_PAIR: u64 = 0xDEAD_0001;
@@ -130,7 +130,7 @@ impl Plane {
     }
 
     fn next_cid(&mut self) -> CommandId {
-        self.cid = next_command_identifier(self.cid);
+        self.cid = next_command_id(self.cid);
         self.cid
     }
 

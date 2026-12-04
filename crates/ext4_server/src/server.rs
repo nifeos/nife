@@ -60,7 +60,7 @@ enum Open {
     Directory {
         node: NodeId,
         rights: Rights,
-        listing: Option<Vec<(Vec<u8>, bool)>>,
+        listing: Option<Vec<(Vec<u8>, directory_entry::Kind)>>,
     },
     /// A regular file and the rights it was opened with.
     File { node: NodeId, rights: Rights },
@@ -540,8 +540,8 @@ impl<V: Volume> Server<V> {
         };
         let first = usize::try_from(cursor).unwrap_or(usize::MAX);
         let mut filled = 0;
-        for (name, is_directory) in listing.iter().skip(first) {
-            match directory_entry::encode(name, *is_directory, &mut out[filled..]) {
+        for (name, kind) in listing.iter().skip(first) {
+            match directory_entry::encode(name, *kind, &mut out[filled..]) {
                 Some(n) => filled += n,
                 None => break,
             }
@@ -563,7 +563,7 @@ impl<V: Volume> Server<V> {
         let value = self
             .volume
             .extended_attribute(node, name)?
-            .ok_or(extended_attribute::ENODATA)?;
+            .ok_or(extended_attribute::ENOATTR)?;
         if value.len() > extended_attribute::MAXIMUM_VALUE_BYTES || value.len() > out.len() {
             return Err(extended_attribute::E2BIG);
         }
@@ -857,7 +857,7 @@ impl<V: Volume> Server<V> {
     }
 
     /// `REMOVEXATTR`: one attribute off the node a handle names. Needs `WRITE`, else `EROFS`;
-    /// `ENODATA` when it was not set.
+    /// `ENOATTR` when it was not set.
     fn remove_extended_attribute(&mut self, handle: u64, name: &[u8]) -> Result<i64, ErrorNumber> {
         if !extended_attribute::is_valid_name(name) {
             return Err(extended_attribute::ERANGE);
@@ -865,7 +865,7 @@ impl<V: Volume> Server<V> {
         let node = self.node(handle, rights::WRITE, directory::EROFS)?;
         match self.changing().remove_extended_attribute(node, name)? {
             true => Ok(0),
-            false => Err(extended_attribute::ENODATA),
+            false => Err(extended_attribute::ENOATTR),
         }
     }
 
@@ -918,14 +918,14 @@ fn with_zero(r0: i64) -> (i64, u64) {
 
 /// The listing `READDIR` serves: sorted by name, without `.`, `..` or the attribute store's
 /// name, and ending before the first name a record cannot carry (empty, or past 255 bytes).
-fn listing_of(entries: Vec<crate::DirectoryEntry>) -> Vec<(Vec<u8>, bool)> {
+fn listing_of(entries: Vec<crate::DirectoryEntry>) -> Vec<(Vec<u8>, directory_entry::Kind)> {
     let store = extended_attribute::STORE_DIRECTORY.as_bytes();
-    let mut listing: Vec<(Vec<u8>, bool)> = entries
+    let mut listing: Vec<(Vec<u8>, directory_entry::Kind)> = entries
         .into_iter()
         .filter(|e| e.name != b"." && e.name != b".." && e.name != store)
-        .map(|e| (e.name, e.kind == NodeKind::Directory))
+        .map(|e| (e.name, listed_kind(e.kind)))
         .collect();
-    listing.sort();
+    listing.sort_by(|a, b| a.0.cmp(&b.0));
     if let Some(bad) = listing
         .iter()
         .position(|(name, _)| name.is_empty() || name.len() > usize::from(u8::MAX))
@@ -933,6 +933,16 @@ fn listing_of(entries: Vec<crate::DirectoryEntry>) -> Vec<(Vec<u8>, bool)> {
         listing.truncate(bad);
     }
     listing
+}
+
+/// What a listing says a node is.
+fn listed_kind(kind: NodeKind) -> directory_entry::Kind {
+    match kind {
+        NodeKind::Directory => directory_entry::Kind::Directory,
+        NodeKind::RegularFile => directory_entry::Kind::RegularFile,
+        NodeKind::SymbolicLink => directory_entry::Kind::SymbolicLink,
+        NodeKind::Special => directory_entry::Kind::Other,
+    }
 }
 
 /// What `subtree_scope` makes of a node: a special file is stepped through as a file would be,

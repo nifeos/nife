@@ -12,7 +12,7 @@ use super::*;
 // address. aarch64 has no such page: `CNTFRQ_EL0` is open to EL0.
 #[cfg(any(target_arch = "x86_64", target_arch = "riscv64"))]
 const _: () = assert!(
-    counter_frequency_contract::PAGE_VIRTUAL_ADDRESS
+    moho_abi::counter_frequency::PAGE_VIRTUAL_ADDRESS
         >= moho_abi::layout::CODE_MODEL_CEILING_VIRTUAL_ADDRESS
 );
 
@@ -135,7 +135,7 @@ pub fn load(
     if let Some(phys) = timebase_page_phys() {
         space
             .map_physical(
-                counter_frequency_contract::PAGE_VIRTUAL_ADDRESS,
+                moho_abi::counter_frequency::PAGE_VIRTUAL_ADDRESS,
                 phys,
                 Flags::user_read_only_data(),
                 crate::revoke::PageMapSource::NoCapability,
@@ -157,7 +157,7 @@ const STARTUP_PAGE_COST: u64 = 3;
 /// none: `CNTFRQ_EL0` is architected and open to EL0.
 ///
 /// `None` only if the frame allocator is out of memory. If the rate has not resolved yet the frame
-/// stays zeroed, which [`counter_frequency_contract::CounterFrequencyPage::hertz`] reads as unknown.
+/// stays zeroed, which [`moho_abi::counter_frequency::CounterFrequencyPage::hertz`] reads as unknown.
 #[cfg(any(target_arch = "x86_64", target_arch = "riscv64"))]
 fn timebase_page_phys() -> Option<u64> {
     use core::sync::atomic::{AtomicU64, Ordering};
@@ -174,7 +174,7 @@ fn timebase_page_phys() -> Option<u64> {
     let dst = mmu::phys_to_virt(phys) as *mut u8;
     // `build_page` refuses a rate outside the plausible band, which `frequency_checked` never
     // answers; a refusal would leave the frame zeroed, as an unmeasured rate does.
-    match crate::arch::timer::frequency_checked().map(counter_frequency_contract::build_page) {
+    match crate::arch::timer::frequency_checked().map(moho_abi::counter_frequency::build_page) {
         Some(Ok(bytes)) => {
             // SAFETY: `dst` names a freshly allocated frame, reachable through the direct map and
             // owned by nobody else yet; `bytes` is `PAGE_CONTENT_BYTES` (16) bytes, far under the frame's
@@ -185,7 +185,7 @@ fn timebase_page_phys() -> Option<u64> {
         // SAFETY: as the arm above: `dst` names a freshly allocated, exclusively owned frame, and
         // `PAGE_CONTENT_BYTES` is far under `FRAME_BYTES`.
         _ => unsafe {
-            core::ptr::write_bytes(dst, 0, counter_frequency_contract::PAGE_CONTENT_BYTES);
+            core::ptr::write_bytes(dst, 0, moho_abi::counter_frequency::PAGE_CONTENT_BYTES);
         },
     }
 
@@ -203,7 +203,7 @@ fn timebase_page_phys() -> Option<u64> {
 pub fn map_timebase_page(space: &mut AddressSpace) -> Result<(), MapError> {
     if let Some(phys) = timebase_page_phys() {
         space.map_physical(
-            counter_frequency_contract::PAGE_VIRTUAL_ADDRESS,
+            moho_abi::counter_frequency::PAGE_VIRTUAL_ADDRESS,
             phys,
             Flags::user_read_only_data(),
             crate::revoke::PageMapSource::NoCapability,

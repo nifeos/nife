@@ -36,16 +36,16 @@ redoxfs = { path = "../../vendor/redoxfs", default-features = false, features = 
 # then a compile error here instead of a recovery that quietly reads garbage. `file_system_contract` is `no_std`
 # with no dependencies of its own, so it costs this build nothing; `redoxfs_server` already takes the same
 # path dependency across the same workspace boundary, which is what shows cargo permits it.
-file_system_contract = { version = "0.1.0", git = "https://github.com/partsfoundry/file_system_contract", rev = "14cf781bf7d53fef402f034372c1173884bfbebf" }
+file_system_contract = { version = "0.1.0", git = "https://github.com/partsfoundry/file_system_contract", rev = "44c5ffc0a7976351f1987e08f66b62d096c35c02" }
 
 # The partition table, from the crate that already parses it (milestone 110). A real disk has a GPT
 # where an image file has a filesystem, so finding the filesystem means reading the table first, and
-# `globally_unique_identifier_partition_table` is the same parser the guest's `mkfs` and
+# `globally_unique_id_partition_table` is the same parser the guest's `mkfs` and
 # `disk_surveyor` use. That identity is the point: the host reads the partition by the same rules
 # the board wrote it by, rather than by a second implementation that could disagree about which
 # bytes are the partition. `no_std` with no dependencies of its own, so it costs this build nothing,
 # and it crosses the workspace boundary the same way `file_system_contract` already does.
-globally_unique_identifier_partition_table = { version = "0.1.0", path = "../../crates/globally_unique_identifier_partition_table" }
+globally_unique_id_partition_table = { version = "0.1.0", path = "../../crates/globally_unique_id_partition_table" }
 moho_partition_types = { version = "0.1.0", path = "../../crates/moho_partition_types" }
 uuid = { version = "1.28.0", default-features = false }
 

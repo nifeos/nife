@@ -654,6 +654,43 @@ fn a_grant_root_cannot_be_closed_while_bound() {
     );
 }
 
+/// **A listing says what each entry is**, a symbolic link and a socket included, so a client does
+/// not read a link as a file it can open.
+#[test]
+fn a_listing_names_every_kind() {
+    use file_system_contract::directory_entry::{self, Kind};
+
+    let disk = DiskMemory::new(16 * 1024 * 1024);
+    let mut fs = FileSystem::create(disk, None, 0, 0).expect("create");
+    fs.tx(|transaction| {
+        for (name, mode) in [
+            ("directory", Node::MODE_DIR),
+            ("file", Node::MODE_FILE),
+            ("link", Node::MODE_SYMLINK),
+            ("socket", Node::MODE_SOCK),
+        ] {
+            transaction.create_node(TreePtr::root(), name, mode | 0o755, 0, 0)?;
+        }
+        Ok(())
+    })
+    .expect("populate");
+    let mut srv = Server::open(fs.disk).expect("open");
+    let mut page = [0u8; file_system_contract::PAGE_BYTES];
+    let n = srv.read_dir(0, 0, &mut page).expect("list");
+    let got: Vec<_> = directory_entry::iter(&page[..n])
+        .map(|entry| (entry.name, entry.kind))
+        .collect();
+    assert_eq!(
+        got,
+        [
+            (&b"directory"[..], Kind::Directory),
+            (b"file", Kind::RegularFile),
+            (b"link", Kind::SymbolicLink),
+            (b"socket", Kind::Other),
+        ]
+    );
+}
+
 /// **No path goes through a symbolic link, and no open lands on one** (ruling D): `sub/link`
 /// points at `../other`, and following it would leave a `sub` grant.
 #[test]
@@ -674,7 +711,9 @@ fn a_symbolic_link_is_never_followed_or_opened() {
     .expect("populate");
     let mut srv = Server::open(fs.disk).expect("open");
     let errno = |r: Result<u32>| r.err().map(|e| e.errno);
-    let eloop = subtree_scope::Refusal::Symlink.errno();
+    // In the engine's numbering, as every `Server` method answers; `error_number` puts it on the
+    // wire as `subtree_scope`'s own number.
+    let eloop = syscall::error::ELOOP;
     assert_eq!(
         errno(srv.open_file_path(0, &named("sub/link/secret"), directory::rights::READ)),
         Some(eloop)

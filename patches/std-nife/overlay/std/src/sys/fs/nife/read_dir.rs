@@ -19,7 +19,7 @@ use super::*;
 pub struct ReadDir {
     /// The path the caller passed, so `DirEntry::path()` can rebuild what they would expect.
     pub(super) root: PathBuf,
-    pub(super) entries: crate::vec::IntoIter<(OsString, bool)>,
+    pub(super) entries: crate::vec::IntoIter<(OsString, fsproto::directory_entry::Kind)>,
 }
 
 impl fmt::Debug for ReadDir {
@@ -51,15 +51,15 @@ impl Iterator for ReadDir {
         // The whole listing was fetched by `readdir`, so nothing here can fail. The `io::Result`
         // is std's shape for platforms that read one entry at a time, not a claim that this one
         // does.
-        let (name, dir) = self.entries.next()?;
-        Some(Ok(DirEntry { root: self.root.clone(), name, dir }))
+        let (name, kind) = self.entries.next()?;
+        Some(Ok(DirEntry { root: self.root.clone(), name, kind }))
     }
 }
 
 pub struct DirEntry {
     pub(super) root: PathBuf,
     pub(super) name: OsString,
-    pub(super) dir: bool,
+    pub(super) kind: fsproto::directory_entry::Kind,
 }
 
 impl DirEntry {
@@ -80,8 +80,8 @@ impl DirEntry {
         self.name.clone()
     }
 
-    /// **From the listing when it can be, from the name when it must be.** `READDIR` said whether
-    /// the entry is a directory, so `file_type` is free and costs no message. Metadata is not on the
+    /// **From the listing when it can be, from the name when it must be.** `READDIR` said what
+    /// the entry is, so `file_type` is free and costs no message. Metadata is not on the
     /// listing, so it is [`stat`] of the entry's path, for a directory as for a file: a
     /// directory's size is still the placeholder [`FileAttr`] describes, but its mtime is real, and
     /// `GET_MODIFICATION_TIME_UNIX_SECONDS` answers for a directory exactly as for a file. That made a directory entry's
@@ -92,6 +92,6 @@ impl DirEntry {
     }
 
     pub fn file_type(&self) -> io::Result<FileType> {
-        Ok(FileType { dir: self.dir })
+        Ok(FileType { kind: self.kind })
     }
 }

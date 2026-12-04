@@ -123,7 +123,7 @@ const RUN_UNVOUCHED_BIT: u64 = 1 << 41;
 
 /// **The line's argv follows as one frame** (milestone 205 (how a foreign program is told what to
 /// do), DECISIONS §170 (how a foreign program is told what to do)). The shell assembles the words
-/// it was typed into one page in `program_argument_contract`'s layout and `SEND_CAPABILITY`s it narrowed
+/// it was typed into one page in `moho_abi::program_argument`'s layout and `SEND_CAPABILITY`s it narrowed
 /// to `READ`, after the directory grant's data and any image's frames, and before every other
 /// delegated capability.
 ///

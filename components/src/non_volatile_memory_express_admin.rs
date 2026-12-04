@@ -41,7 +41,7 @@ use driver_process_contract::non_volatile_memory_express::{
     ADMINISTRATION_SUBMISSION_QUEUE_PAGE, ADMINISTRATION_WINDOW_PAGES, AdministrationReport,
     BringUpError, DATA_PLANE_BADGE, Handoff, IDENTIFY_PAGE, IO_COMPLETION_QUEUE_PAGE,
     IO_SUBMISSION_QUEUE_PAGE, MAXIMUM_DOORBELL_STRIDE, QUEUE_PAIR, REGISTER_KIND, REGISTER_PAGES,
-    RETIRE, administration_slots, newest_command_status, next_command_identifier, take_completion,
+    RETIRE, administration_slots, newest_command_status, next_command_id, take_completion,
 };
 use non_volatile_memory_express::{
     Capabilities, Command, CommandId, Completion, CompletionQueue, Doorbell, IdentifyError,
@@ -136,7 +136,7 @@ impl Controller {
     }
 
     fn next_cid(&mut self) -> CommandId {
-        self.cid = next_command_identifier(self.cid);
+        self.cid = next_command_id(self.cid);
         self.cid
     }
 

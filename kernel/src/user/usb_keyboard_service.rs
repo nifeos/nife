@@ -1,6 +1,6 @@
 //! Wiring for the USB keyboard driver, whose [`Spawn`] literal is the confinement claim: the
-//! interrupt, attach and report endpoints, the register pages `register_window` chose, and the DMA
-//! work pages. See nifeos/record:notes/usb.md, "What the driver holds".
+//! interrupt, attach and report endpoints, the key repeat timer and the notification it signals, the
+//! register pages `register_window` chose, and the DMA work pages. See nifeos/record:notes/usb.md, "What the driver holds".
 //!
 //! # BUGS
 //!
@@ -17,7 +17,9 @@ use driver_process_contract::extensible_host_controller_interface::{
 use extensible_host_controller_interface::PortSpeed;
 
 use super::*;
-use crate::capability_object::{Rights, interrupt_capability, rendezvous_capability};
+use crate::capability_object::{
+    Rights, interrupt_capability, notification_capability, rendezvous_capability, timer_capability,
+};
 use crate::sched::RendezvousId;
 
 /// Where the driver's register pages are mapped, page `n` of BAR0 at `REGS_VA + n * 4096`. The
@@ -34,11 +36,25 @@ const DMA_VA: u64 = moho_abi::layout::PAIR_PAGES
 /// Stack pages beyond the one every loaded program gets. The deepest call chain brings up a hub
 /// found by another hub's status change, and in a debug build its frames add up to 13.7 KiB
 /// (aarch64, the largest, summed from the disassembly); three more pages give it 16 KiB.
-const EXTRA_STACK_PAGES: usize = 3;
+///
+/// The USB host probe formats text from inside its walk, and gets 60 KiB.
+const EXTRA_STACK_PAGES: usize = if cfg!(feature = "usb_host_probe") {
+    15
+} else {
+    3
+};
 
 /// The most mappings one spawn makes: every work page, every register page, and the stack.
 const MAXIMUM_MAPS: usize =
     WORK_PAGES as usize + MAXIMUM_REGISTER_PAGES as usize + EXTRA_STACK_PAGES;
+
+/// The endpoints [`spawn`] made for the driver.
+pub(crate) struct Endpoints {
+    /// What the driver reports to the kernel on.
+    pub report: RendezvousId,
+    /// The attach endpoint; see [`Wiring::attach`].
+    pub attach: RendezvousId,
+}
 
 /// What [`start`] hands back.
 pub(crate) struct Wiring {
@@ -50,12 +66,23 @@ pub(crate) struct Wiring {
     pub attach: RendezvousId,
 }
 
-/// Find, confine and hand over the xHCI controller, and wait for the driver's report. `Err`
-/// with [`crate::extensible_host_controller_interface::Absent::NoController`] on a machine with no
-/// controller, which the caller says nothing about.
+/// Start the driver and wait for its report. `Err` as [`spawn`] gives.
 pub(crate) fn start(
     image: &'static [u8],
 ) -> Result<Wiring, crate::extensible_host_controller_interface::Absent> {
+    let Endpoints { report, attach } = spawn(image)?;
+    Ok(Wiring {
+        report: bring_up_report(report),
+        attach,
+    })
+}
+
+/// Find, confine and hand over the xHCI controller to the program `image`. `Err`
+/// with [`crate::extensible_host_controller_interface::Absent::NoController`] on a machine with no
+/// controller, which the caller says nothing about.
+pub(crate) fn spawn(
+    image: &'static [u8],
+) -> Result<Endpoints, crate::extensible_host_controller_interface::Absent> {
     let found = crate::extensible_host_controller_interface::bring_up()?;
     let words = found.handoff.pack();
 
@@ -64,6 +91,9 @@ pub(crate) fn start(
     // interrupt lines on aarch64 and riscv64)), and no driver starts.
     crate::sched::bind_interrupt(found.intid, interrupt_ep)
         .map_err(crate::extensible_host_controller_interface::Absent::InterruptLineHeld)?;
+    if !super::confirm_route(found.intid, interrupt_ep, "usb", Some(found.requester_id)) {
+        return Err(crate::extensible_host_controller_interface::Absent::InterruptRefused);
+    }
     // Through the arch layer, as the `Interrupt` capability's ACKNOWLEDGE is: on riscv64 a source enabled
     // on
     // the boot hart's context instead is moved by its first ACKNOWLEDGE, and no keystroke after the first
@@ -72,6 +102,10 @@ pub(crate) fn start(
 
     let attach = crate::sched::create_rendezvous();
     let report = crate::sched::create_rendezvous();
+    let timer_region = crate::memory_region::create(2).expect("no region for the key repeat timer");
+    let wake =
+        crate::sched::create_notification_from(timer_region).expect("no key repeat notification");
+    let repeat = crate::sched::create_timer_from(timer_region).expect("no key repeat timer");
 
     let (bar0, dma_phys, registers) = (
         found.bar0,
@@ -130,6 +164,8 @@ pub(crate) fn start(
                     interrupt_capability(intid), // slot 0: the controller's interrupt
                     rendezvous_capability(attach, Rights::READ), // slot 1: receive where keystrokes go
                     rendezvous_capability(report, Rights::WRITE), // slot 2: the one bring-up report
+                    timer_capability(repeat, Rights::WRITE), // slot 3: when a held key types again
+                    notification_capability(wake, Rights::WRITE), // slot 4: what that timer signals
                 ],
                 maps: &maps[..n],
                 windows: &[
@@ -150,11 +186,10 @@ pub(crate) fn start(
     .expect("could not spawn the USB keyboard driver");
     // The driver's death gives the line back (milestone 1065 step 1).
     super::own_interrupt_line_or_report(intid, interrupt_ep, driver, "usb");
+    // Refused only for a driver that already exited, whose report says why.
+    let _ = crate::sched::notification_bind(wake, driver);
 
-    Ok(Wiring {
-        report: bring_up_report(report),
-        attach,
-    })
+    Ok(Endpoints { report, attach })
 }
 
 /// **The driver's bring-up report.** Under `xhci_port_probe`, the probe records the driver sends
@@ -262,6 +297,10 @@ pub(crate) fn describe_refusal(why: crate::extensible_host_controller_interface:
             "  usb       : REFUSED. Interrupt {} already has a driver (rendezvous {:#x} keeps it); keystrokes come over the UART only",
             held.intid,
             held.holder,
+        ),
+        // `confirm_route` printed why.
+        Absent::InterruptRefused => crate::println!(
+            "  usb       : REFUSED. Its interrupt may not be armed; keystrokes come over the UART only"
         ),
     }
 }

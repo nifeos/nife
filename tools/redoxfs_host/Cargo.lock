@@ -99,11 +99,6 @@ dependencies = [
 ]
 
 [[package]]
-name = "counter_frequency_contract"
-version = "0.1.0-pre.2"
-source = "git+https://github.com/partsfoundry/counter_frequency_contract?rev=e3567a3029743d1d2cedd3999e9e58b16a3b98ce#e3567a3029743d1d2cedd3999e9e58b16a3b98ce"
-
-[[package]]
 name = "cpufeatures"
 version = "0.2.17"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -149,19 +144,14 @@ dependencies = [
 
 [[package]]
 name = "domain_name_stub_resolver"
-version = "0.1.0-pre.3"
-source = "git+https://github.com/partsfoundry/domain_name_stub_resolver?rev=795a2f73f21bf59fc211ecf4a1b8e2f5579847ff#795a2f73f21bf59fc211ecf4a1b8e2f5579847ff"
+version = "0.1.0-pre.4"
+source = "git+https://github.com/partsfoundry/domain_name_stub_resolver?rev=cea54e8a05958281f0b17e2c198af90e7c2d5e17#cea54e8a05958281f0b17e2c198af90e7c2d5e17"
 
 [[package]]
 name = "endian-num"
 version = "0.1.2"
 source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "f8f59926911ef34d1efb9ea1ee8ca78385df62ce700ccf2bcb149011bd226888"
-
-[[package]]
-name = "entropy_contract"
-version = "0.1.0-pre.1"
-source = "git+https://github.com/partsfoundry/entropy_contract?rev=ef3174f0bc0a57fa9c118b2e061c9053e9bd6aa4#ef3174f0bc0a57fa9c118b2e061c9053e9bd6aa4"
 
 [[package]]
 name = "env_filter"
@@ -186,7 +176,7 @@ dependencies = [
 [[package]]
 name = "file_system_contract"
 version = "0.1.0"
-source = "git+https://github.com/partsfoundry/file_system_contract?rev=14cf781bf7d53fef402f034372c1173884bfbebf#14cf781bf7d53fef402f034372c1173884bfbebf"
+source = "git+https://github.com/partsfoundry/file_system_contract?rev=44c5ffc0a7976351f1987e08f66b62d096c35c02#44c5ffc0a7976351f1987e08f66b62d096c35c02"
 
 [[package]]
 name = "file_system_fixture"
@@ -217,7 +207,7 @@ dependencies = [
 ]
 
 [[package]]
-name = "globally_unique_identifier_partition_table"
+name = "globally_unique_id_partition_table"
 version = "0.1.0"
 dependencies = [
  "master_boot_record",
@@ -317,13 +307,13 @@ dependencies = [
 [[package]]
 name = "moho_abi"
 version = "0.1.0-pre.1"
-source = "git+https://github.com/nifeos/moho_abi?rev=970fd07d30a49993bafbae8cf5e0df05f32a43aa#970fd07d30a49993bafbae8cf5e0df05f32a43aa"
+source = "git+https://github.com/nifeos/moho_abi?rev=7d2fb6307f37a678424464da9c4eda5dc480e36d#7d2fb6307f37a678424464da9c4eda5dc480e36d"
 
 [[package]]
 name = "moho_partition_types"
 version = "0.1.0"
 dependencies = [
- "globally_unique_identifier_partition_table",
+ "globally_unique_id_partition_table",
  "uuid",
 ]
 
@@ -438,7 +428,7 @@ name = "redoxfs_host"
 version = "0.1.0"
 dependencies = [
  "file_system_contract",
- "globally_unique_identifier_partition_table",
+ "globally_unique_id_partition_table",
  "libc",
  "moho_partition_types",
  "redox_syscall",
@@ -454,7 +444,7 @@ dependencies = [
  "capability_manifest_note",
  "file_system_contract",
  "file_system_fixture",
- "globally_unique_identifier_partition_table",
+ "globally_unique_id_partition_table",
  "memory_region_heap",
  "moho_abi",
  "moho_partition_types",
@@ -524,7 +514,7 @@ checksum = "13c2bddecc57b384dee18652358fb23172facb8a2c51ccc10d74c157bdea3292"
 [[package]]
 name = "subtree_scope"
 version = "0.1.0"
-source = "git+https://github.com/partsfoundry/subtree_scope?rev=8005bc00f80c3cb167790df49f5cdb1dfe565936#8005bc00f80c3cb167790df49f5cdb1dfe565936"
+source = "git+https://github.com/partsfoundry/subtree_scope?rev=afca4b32b2c5a58e5c301970b8c645139a6c4c97#afca4b32b2c5a58e5c301970b8c645139a6c4c97"
 dependencies = [
  "file_system_contract",
 ]
@@ -574,9 +564,7 @@ checksum = "e6e4313cd5fcd3dad5cafa179702e2b244f760991f45397d14d4ebf38247da75"
 name = "user_mode_runtime"
 version = "0.1.0"
 dependencies = [
- "counter_frequency_contract",
  "current_cpu_contract",
- "entropy_contract",
  "moho_abi",
  "socket_contract",
 ]

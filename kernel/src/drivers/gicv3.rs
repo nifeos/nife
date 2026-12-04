@@ -43,7 +43,7 @@ const GICD_TYPER_IT_LINES: u32 = 0x1f;
 const GICD_TYPER_LOCALITY_SPECIFIC_PERIPHERAL_INTERRUPTS: u32 = 1 << 17;
 /// `GICD_TYPER.IDbits`, bits 23:19: the GIC implements INTIDs of this many bits, less one.
 #[doc(alias = "GICD_TYPER_IDBITS")]
-const GICD_TYPER_IDENTIFIER_BITS_SHIFT: u32 = 19;
+const GICD_TYPER_ID_BITS_SHIFT: u32 = 19;
 /// `GICD_IGROUPRn`: group, one BIT per interrupt. Ones mean Group 1, the only group this kernel
 /// takes.
 const GICD_IGROUPR: usize = 0x0080;
@@ -446,12 +446,12 @@ pub(crate) fn disable(slot: usize, intid: u32) {
 ///
 /// Name: provisional, minted 2026-12-01 (UTC) by milestone/1068-gicv3-its.
 #[doc(alias = "LPI")]
-pub(crate) fn locality_specific_peripheral_interrupt_identifier_bits() -> Option<u32> {
+pub(crate) fn locality_specific_peripheral_interrupt_id_bits() -> Option<u32> {
     let typer: u32 = gicd().read(GICD_TYPER);
     if typer & GICD_TYPER_LOCALITY_SPECIFIC_PERIPHERAL_INTERRUPTS == 0 {
         return None;
     }
-    Some(((typer >> GICD_TYPER_IDENTIFIER_BITS_SHIFT) & 0x1f) + 1)
+    Some(((typer >> GICD_TYPER_ID_BITS_SHIFT) & 0x1f) + 1)
 }
 
 /// **`slot`'s redistributor as an ITS names it in `MAPC` and `SYNC`**: its physical address when
@@ -470,7 +470,7 @@ pub(crate) fn redistributor_target(slot: usize, physical: bool) -> u64 {
 
 /// **Turn LPIs on in `slot`'s redistributor**: point it at `properties` (the configuration table,
 /// one byte per LPI) and `pending` (the pending table, one bit per INTID, 64 KiB aligned and
-/// zeroed), both physical, both covering INTIDs of `identifier_bits` bits, then set `EnableLPIs`.
+/// zeroed), both physical, both covering INTIDs of `id_bits` bits, then set `EnableLPIs`.
 /// The order is OpenBSD's in `agintc_attach` (`agintc.c` 1.68): the configuration table's base, the
 /// pending table's with `PTZ` set, then `EnableLPIs`.
 ///
@@ -485,7 +485,7 @@ pub(crate) fn enable_locality_specific_peripheral_interrupts(
     slot: usize,
     properties: u64,
     pending: u64,
-    identifier_bits: u32,
+    id_bits: u32,
 ) -> Result<(), &'static str> {
     let (ctl, _) = rd(slot);
     if ctl.read::<u64>(GICR_TYPER) & GICR_TYPER_PHYSICAL_LOCALITY_SPECIFIC_PERIPHERAL_INTERRUPTS
@@ -508,7 +508,7 @@ pub(crate) fn enable_locality_specific_peripheral_interrupts(
     let attributes = GICR_TABLE_INNER_WRITE_BACK | GICR_TABLE_INNER_SHAREABLE;
     ctl.write(
         GICR_PROPERTIES_BASE,
-        properties | attributes | u64::from(identifier_bits - 1),
+        properties | attributes | u64::from(id_bits - 1),
     );
     ctl.write(
         GICR_PENDING_BASE,

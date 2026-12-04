@@ -79,7 +79,7 @@ pub(crate) fn screen_boot(arch: &str) -> bool {
     } else {
         &[]
     };
-    let Some(mut child) = start_ramfb_boot(runner, &elf, &sock, &archive, memory) else {
+    let Some(mut child) = start_ramfb_boot(runner, arch, &elf, &sock, &archive, memory) else {
         return false;
     };
     // Each stream is read into a buffer the watch below can look at while QEMU still runs.
@@ -144,6 +144,9 @@ pub(crate) fn screen_boot(arch: &str) -> bool {
     if arch == "riscv64" {
         ok &= device_tree_was_high(&transcript);
     }
+    if arch == "aarch64" {
+        ok &= aarch64_device_tree_was_split(&transcript);
+    }
     let _ = std::fs::remove_file(&sock);
     ok
 }
@@ -188,14 +191,20 @@ fn build_screen_leg(arch: &str) -> Option<(&'static str, String, String)> {
 /// saying why it did not start.
 fn start_ramfb_boot(
     runner: &str,
+    arch: &str,
     elf: &str,
     sock: &str,
     archive: &str,
     memory: &[&str],
 ) -> Option<std::process::Child> {
-    match Command::new(runner)
-        .arg(elf)
-        .args(memory)
+    let mut command = Command::new(runner);
+    command.arg(elf).args(memory);
+    // The aarch64 tree crosses the 3 GiB mark, where the boot map reaches it only because `boot.s`
+    // maps both its blocks. The later `-m` wins over the runner's.
+    if arch == "aarch64" {
+        command.args(["-m", "3G"]).env("NIFE_SPLIT_TREE", "1");
+    }
+    match command
         .current_dir(workspace_root())
         .env("NIFE_SCREEN", "1")
         .env("NIFE_SCREEN_MON", sock)
@@ -296,6 +305,37 @@ fn device_tree_was_high(transcript: &str) -> bool {
         }
         None => {
             eprintln!("screen-boot: the riscv64 boot never printed its device tree's address");
+            false
+        }
+    }
+}
+
+/// Where the aarch64 runner's `NIFE_SPLIT_TREE` puts the device tree: across the 3 GiB mark.
+///
+/// Name: provisional, minted 2026-12-03 (UTC) by lane/aarch64-boot-map-reach.
+const SPLIT_TREE: u64 = 0xbfff_f000;
+
+/// **The aarch64 boot's device tree was at [`SPLIT_TREE`]**, read off the address the kernel printed.
+/// Without this, a QEMU that placed the tree lower would leave the boot green and proving nothing
+/// about how far the boot map reaches.
+///
+/// Name: provisional, minted 2026-12-03 (UTC) by lane/aarch64-boot-map-reach.
+fn aarch64_device_tree_was_split(transcript: &str) -> bool {
+    let at = transcript
+        .lines()
+        .find_map(|line| line.trim().strip_prefix("firmware handoff: 0x"))
+        .and_then(|rest| u64::from_str_radix(rest.split_whitespace().next()?, 16).ok());
+    match at {
+        Some(SPLIT_TREE) => true,
+        Some(address) => {
+            eprintln!(
+                "screen-boot: the aarch64 device tree was at {address:#x}, not {SPLIT_TREE:#x}, \
+                 so this boot did not test a tree across two of the boot map's blocks"
+            );
+            false
+        }
+        None => {
+            eprintln!("screen-boot: the aarch64 boot never printed its device tree's address");
             false
         }
     }

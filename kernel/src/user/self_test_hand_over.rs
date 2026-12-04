@@ -146,7 +146,7 @@ fn wire_disk_zero(half: &mut KernelHalf) -> Option<VirtualIoBootGrant> {
     write_dma_phys(dma);
     // A line that already has a driver is refused (step 1 of milestone 1065 (MSI replaces the
     // interrupt lines on aarch64 and riscv64)), and the disk is not handed over.
-    if !route_interrupt_or_report(intid, crate::sched::create_rendezvous(), "disk 0") {
+    if !route_interrupt_or_report(intid, crate::sched::create_rendezvous(), "disk 0", rid) {
         crate::virtual_io::unregister(vid);
         crate::memory::free(page_frames::PageFrame::from_physical_address(dma));
         return None;
@@ -212,8 +212,8 @@ fn start_jh7110_trng(half: &mut KernelHalf) -> Option<crate::sched::RendezvousId
         half.words[word::CLOCK_AFTER] = u64::from(read(0)) | (u64::from(read(1)) << 32);
     }
     if let Some(window) = entropy_service::jh7110_crg_window() {
-        half.words[word::CLOCK_WINDOW] = window.base_physical_address;
-        if window.from_tree {
+        half.words[word::CLOCK_WINDOW] = window.base_physical_address();
+        if window.is_from_tree() {
             half.flags |= flag::CLOCK_FROM_TREE;
         }
     }

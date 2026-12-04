@@ -268,8 +268,8 @@ def selftest():
         if not cond:
             fail.append(what)
 
-    goto = ("/t/target/kani/x86_64-unknown-linux-gnu/debug/build/address_space_identifier/7cd88fff52cbe1cd/out/"
-            "address_space_identifier-7cd88fff52cbe1cd__RNvNtCsf7qcLhVz8dM_24address_space_identifier"
+    goto = ("/t/target/kani/x86_64-unknown-linux-gnu/debug/build/address_space_id/7cd88fff52cbe1cd/out/"
+            "address_space_id-7cd88fff52cbe1cd__RNvNtCsf7qcLhVz8dM_16address_space_id"
             "12verification27two_live_asids_are_distinct.out")
     check(harness_of(goto) == "verification::two_live_asids_are_distinct", "names a two-level harness")
     check(harness_of("x-1_RNvNtNtCsAb_1a1b2_9c.out") == "b::9c", "reads a `_` after a length")

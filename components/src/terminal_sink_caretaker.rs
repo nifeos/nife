@@ -46,14 +46,14 @@ user_mode_runtime::program_entry!(start);
 fn start(_x0: u64, _x1: u64, _x2: u64) -> ! {
     loop {
         let (w0, w1, w2) = receive(SINK);
-        let mut buf = [0u8; byte_sink_contract::MAXIMUM_INLINE_BYTES];
-        match byte_sink_contract::Message::decode(
-            byte_sink_contract::MessageWords::new(w0, w1, w2),
+        let mut buf = [0u8; moho_abi::byte_sink::MAXIMUM_INLINE_BYTES];
+        match moho_abi::byte_sink::Message::decode(
+            moho_abi::byte_sink::MessageWords::new(w0, w1, w2),
             &mut buf,
         ) {
-            Ok(byte_sink_contract::Message::Bytes(n)) => print(&buf[..n]),
+            Ok(moho_abi::byte_sink::Message::Bytes(n)) => print(&buf[..n]),
             // One endpoint serves every client in turn, so a writer's end is not the terminal's.
-            Ok(byte_sink_contract::Message::EndOfStream) => {}
+            Ok(moho_abi::byte_sink::Message::EndOfStream) => {}
             // Said aloud, or the client believes it printed.
             Err(_) => {
                 print(b"terminal_sink_caretaker: unreadable message\n");

@@ -570,7 +570,7 @@ unsafe fn set_ttbr0(ttbr: u64) {
 }
 
 /// Discard every TLB entry tagged with `asid`, on every core. The teardown half of the ASID
-/// contract (`crates/address_space_identifier`): after this, and only after this, the number may tag someone else.
+/// contract (`crates/address_space_id`): after this, and only after this, the number may tag someone else.
 ///
 /// The leading `dsb ishst` makes earlier table stores visible to every walker before the
 /// invalidate is broadcast; the trailing pair completes it before return.

@@ -495,16 +495,16 @@ fn time_runs_the_command_you_would_have_typed() {
 
 /// Assemble `line`'s argv and check it reads back as exactly `want`.
 fn assert_words(line: &[u8], want: &[&[u8]]) {
-    let mut page = [0u8; program_argument_contract::PAGE_BYTES];
+    let mut page = [0u8; moho_abi::program_argument::PAGE_BYTES];
     assert_eq!(write_argument_page(line, &mut page), Ok(want.len() as u32));
-    let got = program_argument_contract::ArgumentPage::parse(&page)
+    let got = moho_abi::program_argument::ArgumentPage::parse(&page)
         .expect("a page `write_argument_page` wrote reads back");
     assert_eq!(got.len(), want.len());
     assert!(got.iter().eq(want.iter().copied()));
 }
 
 fn refused(line: &[u8]) -> Error {
-    write_argument_page(line, &mut [0u8; program_argument_contract::PAGE_BYTES]).unwrap_err()
+    write_argument_page(line, &mut [0u8; moho_abi::program_argument::PAGE_BYTES]).unwrap_err()
 }
 
 /// **Every word arrives as it was typed, and none is classified**. An option the shell
@@ -537,15 +537,15 @@ fn argv_refuses_an_unquoted_pattern_and_passes_a_quoted_one() {
 /// left reading as no arguments rather than as the words that fitted.
 #[test]
 fn argv_refuses_a_line_past_one_page_and_leaves_no_argv() {
-    let mut line = [b'x'; program_argument_contract::MAXIMUM_RECORDS_BYTES + 3];
+    let mut line = [b'x'; moho_abi::program_argument::MAXIMUM_RECORDS_BYTES + 3];
     line[..3].copy_from_slice(b"rg ");
-    let mut page = [0u8; program_argument_contract::PAGE_BYTES];
+    let mut page = [0u8; moho_abi::program_argument::PAGE_BYTES];
     assert_eq!(
         write_argument_page(&line, &mut page),
         Err(Error::ArgumentsTooLong)
     );
     // The builder writes no header for a line it refused, so the page reads as no page.
-    assert!(program_argument_contract::ArgumentPage::parse(&page).is_err());
+    assert!(moho_abi::program_argument::ArgumentPage::parse(&page).is_err());
 }
 
 // ---- survivor triage of the 2026-10-03 census ---------------------------------------------
@@ -565,7 +565,7 @@ fn a_quoted_word_is_known_by_its_position_and_the_last_slot_is_readable() {
 /// prefix, so the line that fills the page exactly is taken and one byte more is not.
 #[test]
 fn a_line_that_exactly_fills_the_argument_page_is_taken() {
-    let capability = program_argument_contract::MAXIMUM_RECORDS_BYTES;
+    let capability = moho_abi::program_argument::MAXIMUM_RECORDS_BYTES;
     let word = |n: usize| {
         let mut line = [b'a'; 8192];
         line[..n].fill(b'a');

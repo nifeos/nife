@@ -550,16 +550,17 @@ fn read_directory_is_sorted_and_hides_dot_entries_and_the_store() {
     let n = c
         .call(file_system::Operation::READDIR, file_system::ROOT, 0, 0)
         .0;
-    let names: Vec<(Vec<u8>, bool)> = directory_entry::iter(&c.window[..n as usize])
-        .map(|entry| (entry.name.to_vec(), entry.is_directory))
-        .collect();
+    let names: Vec<(Vec<u8>, directory_entry::Kind)> =
+        directory_entry::iter(&c.window[..n as usize])
+            .map(|entry| (entry.name.to_vec(), entry.kind))
+            .collect();
     assert_eq!(
         names,
         [
-            (b"docs".to_vec(), true),
-            (b"link".to_vec(), false),
-            (b"old".to_vec(), false),
-            (b"pipe".to_vec(), false),
+            (b"docs".to_vec(), directory_entry::Kind::Directory),
+            (b"link".to_vec(), directory_entry::Kind::SymbolicLink),
+            (b"old".to_vec(), directory_entry::Kind::RegularFile),
+            (b"pipe".to_vec(), directory_entry::Kind::Other),
         ]
     );
     // The cursor counts entries: from 2 on is the last two.
@@ -670,7 +671,7 @@ fn extended_attributes_are_listed_sorted_and_read() {
     let missing = c
         .named(file_system::Operation::GETXATTR, h as u64, b"user.none", 0)
         .0;
-    assert_eq!(missing, error_word(extended_attribute::ENODATA));
+    assert_eq!(missing, error_word(extended_attribute::ENOATTR));
     let empty = c.call(file_system::Operation::GETXATTR, h as u64, 0, 0).0;
     assert_eq!(empty, error_word(extended_attribute::ERANGE));
     // A directory handle without READ cannot read attributes.

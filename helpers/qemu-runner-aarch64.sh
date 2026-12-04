@@ -324,7 +324,7 @@ if [ -n "$NIFE_DISK" ]; then
     # the four land at nifefs=0, redoxfs=1, crash=2, gpt=3, which is what `find_block_device_n`
     # counts and what `disk_service::GPT_DISK` asks for. This one carries no filesystem at all: the
     # bytes are the `sgdisk` fixture from
-    # crates/globally_unique_identifier_partition_table/tests/fixtures, so the guest reads a
+    # crates/globally_unique_id_partition_table/tests/fixtures, so the guest reads a
     # partition table written by gptfdisk rather than by us. Soft, like the others: present only
     # when the test flow built it (cargo xtask test).
     GPT_DISK_IMG="${NIFE_DISK%.img}-gpt.img"
@@ -640,6 +640,28 @@ SMP="${NIFE_SMP:-4}"
 # the suite, which is the "unrelated test failing to get memory" shape disk_service.rs and
 # fs_service.rs already narrate from 128 MiB days. The kernel asserts this size in memory.rs, so
 # a drift between the two files fails loudly rather than silently changing what the suite means.
+
+# NIFE_SPLIT_TREE=1 hands the kernel its device tree at 0xbffff000, so it crosses the 3 GiB mark.
+# QEMU has no option for that and aligns the tree to 2 MiB, so this writes out the tree QEMU would
+# have passed, loads it there, and starts core 0 in a stub below it that sets x0 and jumps to the
+# kernel (both addresses are the stub's literals). The caller passes a `-m` of at least 3G.
+#
+# Name: provisional, minted 2026-12-03 (UTC) by lane/aarch64-boot-map-reach.
+if [ -n "$NIFE_SPLIT_TREE" ]; then
+    TREE="$IMG.dtb"
+    STUB="$IMG.stub"
+    # shellcheck disable=SC2086  # $INITIAL_RAMDISK is deliberately word-split or empty
+    qemu-system-aarch64 -machine "$MACHINE,dumpdtb=$TREE" -cpu "$CPU" -smp "$SMP" -display none \
+        -kernel "$IMG" $INITIAL_RAMDISK ${LOADER_DIGESTS:+-append "$LOADER_DIGESTS"} "$@" >&2
+    # ldr x0, 1f; ldr x4, 2f; br x4; nop; 1: .quad 0xbffff000; 2: .quad 0x40080000
+    {
+        printf '\200\000\000\130\244\000\000\130\200\000\037\326\037\040\003\325'
+        printf '\000\360\377\277\000\000\000\000\000\000\010\100\000\000\000\000'
+    } >"$STUB"
+    set -- "$@" -device "loader,file=$TREE,addr=0xbffff000,force-raw=on" \
+        -device "loader,file=$STUB,addr=0xbfffe000,cpu-num=0,force-raw=on"
+fi
+
 # shellcheck disable=SC2086  # $INITIAL_RAMDISK, $DISK, $NET, $GPU, $SCREEN, $KBD, $RNG and $NVME
 # are deliberately word-split or empty
 exec qemu-system-aarch64 \

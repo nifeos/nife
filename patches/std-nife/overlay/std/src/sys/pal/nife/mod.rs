@@ -31,26 +31,6 @@ pub(crate) mod netproto;
 #[allow(dead_code)]
 #[unstable(feature = "nife_platform", issue = "none")]
 pub(crate) mod fsproto;
-// The entropy contract (DECISIONS §44): the request packing and the reply's byte count, generated
-// verbatim from `src/lib.rs` of the `entropy_contract` package by the same xtask step. The random PAL
-// (`sys/random`) is a client of it; `READY` belongs to the service and its spawner, hence the allow.
-#[allow(dead_code)]
-#[unstable(feature = "nife_platform", issue = "none")]
-pub(crate) mod entropyproto;
-// The byte-sink contract (milestone 50, notes/sink-protocol.md): the one framing every "write
-// these bytes there" destination speaks, generated verbatim from `src/lib.rs` of the pinned `partsfoundry/byte_sink_contract` by
-// the same xtask step. `sys/stdio` is a *writer* of it, so the receiving half (`Message::decode`)
-// belongs to the sinks; hence the allow.
-#[allow(dead_code)]
-#[unstable(feature = "nife_platform", issue = "none")]
-pub(crate) mod sinkproto;
-// The argument page (milestone 205 (how a foreign program is told what to do), DECISIONS §170):
-// the byte argv's layout, generated verbatim from `src/lib.rs` of the pinned `partsfoundry/program_argument_contract` by the same
-// xtask step. `sys/args` is a *reader*; `PageBuilder` belongs to whoever assembles a page (the
-// shell), hence the allow.
-#[allow(dead_code)]
-#[unstable(feature = "nife_platform", issue = "none")]
-pub(crate) mod argproto;
 // The name resolver's client wire (milestone 384 (in a capability system the resolver is a grant)),
 // generated verbatim from `crates/domain_name_resolution_contract/src/wire.rs` by the same xtask step.
 // `sys/net`'s `lookup_host` is a client of it; the grant words belong to the spawner, hence the allow.
@@ -62,14 +42,6 @@ pub(crate) mod resolveproto;
 // drift. `rt` re-exports what it reads; `SLOTS` and `STACK_PAGES` are the loader's, hence the allow.
 #[allow(dead_code)]
 pub(crate) mod runtimeproto;
-// The timebase page (milestone 184; riscv64 joined 2026-09-21): where `rt::cntfrq` reads the rate
-// on the two architectures that have no register stating it. Generated verbatim from
-// `src/lib.rs` of the `counter_frequency_contract` package by the same xtask step, so the page's
-// address and layout cannot drift from the kernel that writes it. Compiled only where it is read; aarch64
-// states its rate in `CNTFRQ_EL0`. `build_page` is the kernel's half.
-#[cfg(any(target_arch = "x86_64", target_arch = "riscv64"))]
-#[allow(dead_code)]
-pub(crate) mod counterfreqproto;
 pub(crate) mod rt;
 // The current-CPU page (milestone 812 (`std::thread::spawn` runs real threads in one address
 // space)): a thread's allowance is read from its page, whose layout is `current_cpu_contract`'s,

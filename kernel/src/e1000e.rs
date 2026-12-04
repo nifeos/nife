@@ -348,7 +348,7 @@ pub fn bring_up() -> Result<Found, Absent> {
     let physical_layer_device_id = match physical_layer_device_id {
         Some(id) => id,
         None => {
-            ::e1000e_ethernet::platform_controller_hub::physical_layer_device::read_identifier_at_device_number(
+            ::e1000e_ethernet::platform_controller_hub::physical_layer_device::read_id_at_device_number(
                 &mut hw, 1,
             )
             .map_err(|e| refused(Error::PhysicalLayerDeviceId(e)))?

@@ -20,23 +20,22 @@ delegation, and the premise check says the sweep really did reach that thread's 
 Nothing here is architecture-specific: the system call layer, the sweeps and the seam are portable
 code, so one patch serves every leg.
 
-Re-cut on 2026-11-25 (UTC) by lane kernel-takes-sized-capability-table, when the rights word
-came to be read through `capability_object::interface_rights`; the defect is unchanged.
-Replayed red at `revocation_window_tests.rs:221`, the headline assertion, on aarch64 that day.
+Replayed red at `revocation_window_tests.rs:219`, the headline assertion, on aarch64 and x86_64.
 
 diff --git a/kernel/src/system_call/thread_control_block.rs b/kernel/src/system_call/thread_control_block.rs
+index c031d16028..b5e243a335 100644
 --- a/kernel/src/system_call/thread_control_block.rs
 +++ b/kernel/src/system_call/thread_control_block.rs
-@@ -136,13 +136,21 @@
+@@ -138,14 +138,19 @@ fn thread_control_block_capability_insert(
  ) -> Result<i64, Error> {
      let target = (target != 0).then(|| target - 1);
      // Read and checked inside `sched`, under the hold that files the copy (`sched::Delegation`).
 +    let src = sched::current_capability(src_slot).map_err(|_| Error::NoSuchSlot)?;
-+    if !src.rights.allows(Rights::GRANT) {
++    if !src.rights().allows(Rights::GRANT) {
 +        return Err(Error::NotPermitted);
 +    }
 +    let narrowed = crate::capability_object::interface_rights(rights);
-+    if !narrowed.is_subset_of(src.rights) {
++    if !narrowed.is_subset(src.rights()) {
 +        return Err(Error::NotPermitted);
 +    }
      #[cfg(feature = "system_tests")]
@@ -47,9 +46,8 @@ diff --git a/kernel/src/system_call/thread_control_block.rs b/kernel/src/system_
 -        sched::Delegation {
 -            slot: src_slot,
 -            rights: crate::capability_object::interface_rights(rights),
-+        crate::capability_object::Capability {
-+            object: src.object,
-+            rights: narrowed,
-         },
+-        },
++        crate::capability_object::Capability::new(*src.object(), narrowed),
          target,
      )?;
+     Ok(child_slot as i64)

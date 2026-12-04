@@ -12,14 +12,24 @@
 /// `intid`, because `Interrupt::WAIT` follows the route and would receive the first driver's
 /// interrupts, and it does not enable the line either: it fails visibly or runs without the line.
 ///
+/// `requester` is the PCI function's requester id, or `None` for a wired device. On riscv64 under
+/// the AIA the route is also refused, and printed, when `intid` is a message vector that is no
+/// longer that function's, or a wired source that cannot be armed
+/// (`arch::riscv64::interrupt_controller::confirm_route`).
+///
 /// Name: provisional (milestone 1065 step 1's lane, 2026-12-01 UTC).
 pub(crate) fn route_interrupt_or_report(
     intid: u32,
     ep: crate::sched::RendezvousId,
     what: &str,
+    requester: Option<u32>,
 ) -> bool {
+    if intid as usize >= crate::sched::MAXIMUM_INTID {
+        crate::println!("  {what}: interrupt {intid} REFUSED, it is past the route table");
+        return false;
+    }
     match crate::sched::bind_interrupt(intid, ep) {
-        Ok(()) => true,
+        Ok(()) => confirm_route(intid, ep, what, requester),
         Err(held) => {
             crate::println!(
                 "  {what}: interrupt {} REFUSED, the line already has a driver (rendezvous {:#x} keeps it)",
@@ -51,4 +61,28 @@ pub(crate) fn own_interrupt_line_or_report(
         );
     }
     owned
+}
+
+/// The half of [`route_interrupt_or_report`] after the bind: take the route back, and print why,
+/// when the line may not be armed for `requester`.
+///
+/// Name: provisional, minted 2026-12-03 (UTC) by milestone/1065-aia-bugs.
+#[cfg_attr(not(target_arch = "riscv64"), allow(unused_variables))]
+pub(crate) fn confirm_route(
+    intid: u32,
+    ep: crate::sched::RendezvousId,
+    what: &str,
+    requester: Option<u32>,
+) -> bool {
+    #[cfg(target_arch = "riscv64")]
+    if let Err(why) = crate::arch::interrupt_controller::confirm_route(intid, requester) {
+        crate::sched::unbind_interrupt(intid, ep);
+        // A function brought up as its vector was handed on may send to the vector's new owner.
+        if let Some(requester) = requester {
+            crate::pci_messages::silence_messages(requester);
+        }
+        crate::println!("  {what}: interrupt {intid} REFUSED, {why}");
+        return false;
+    }
+    true
 }

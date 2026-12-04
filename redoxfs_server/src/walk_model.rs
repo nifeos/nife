@@ -221,7 +221,10 @@ fn walk_from<D: Disk>(
             break;
         }
         for entry in file_system_contract::directory_entry::iter(&page[..n]) {
-            entries.push((entry.name.to_vec(), entry.is_directory));
+            entries.push((
+                entry.name.to_vec(),
+                entry.kind == file_system_contract::directory_entry::Kind::Directory,
+            ));
         }
     }
     if at != root {

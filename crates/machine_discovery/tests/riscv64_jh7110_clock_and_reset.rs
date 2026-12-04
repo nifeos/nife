@@ -74,18 +74,18 @@ fn radons_sys_window_is_the_vendor_nodes_first_entry_found_by_name() {
     let tree = tree(PMIC_BUS_RADON);
     let found = discover_sys(&tree).unwrap();
     assert_eq!(
-        (found.base_physical_address, found.size_bytes),
+        (found.base_physical_address(), found.size_bytes()),
         (
-            SYSTEM_WINDOW.base_physical_address,
-            SYSTEM_WINDOW.size_bytes
+            SYSTEM_WINDOW.base_physical_address(),
+            SYSTEM_WINDOW.size_bytes()
         )
     );
-    assert!(found.from_tree);
-    assert_eq!(found.compatible, Some(COMPATIBLE_VENDOR_CLOCK_GENERATOR));
+    assert!(found.is_from_tree());
+    assert_eq!(found.compatible(), Some(COMPATIBLE_VENDOR_CLOCK_GENERATOR));
     // And STG, from the same node, is still its second window.
     assert_eq!(
-        discover(&tree).unwrap().base_physical_address,
-        SYSTEM_TOP_GROUP_WINDOW.base_physical_address
+        discover(&tree).unwrap().base_physical_address(),
+        SYSTEM_TOP_GROUP_WINDOW.base_physical_address()
     );
 }
 
@@ -104,11 +104,11 @@ fn mainlines_pmic_bus_gives_the_same_plan_through_syscrg() {
     assert_eq!(bus.skipped, 0);
     let found = discover_sys(&tree).unwrap();
     assert_eq!(
-        found.base_physical_address,
-        SYSTEM_WINDOW.base_physical_address
+        found.base_physical_address(),
+        SYSTEM_WINDOW.base_physical_address()
     );
     assert_eq!(
-        found.compatible,
+        found.compatible(),
         Some(COMPATIBLE_SYSTEM_CLOCK_AND_RESET_GENERATOR)
     );
 }
@@ -192,18 +192,18 @@ fn qemus_virt_board_has_no_pmic_and_gets_the_constant_plan_unclaimed() {
     assert_eq!(bus.plan().steps(), CONSTANT_PLAN);
     assert!(!bus.from_tree);
     assert_eq!(bus.power_management_chip, None);
-    assert!(!discover_sys(&tree).unwrap().from_tree);
+    assert!(!discover_sys(&tree).unwrap().is_from_tree());
 }
 
 #[test]
 fn mainline_stgcrg_is_read_from_its_single_reg() {
     let tree = tree(STGCRG_MAINLINE);
     let found = discover(&tree).unwrap();
-    assert_eq!(found.base_physical_address, 0x1023_0000);
-    assert_eq!(found.size_bytes, 0x1_0000);
-    assert!(found.from_tree);
+    assert_eq!(found.base_physical_address(), 0x1023_0000);
+    assert_eq!(found.size_bytes(), 0x1_0000);
+    assert!(found.is_from_tree());
     assert_eq!(
-        found.compatible,
+        found.compatible(),
         Some(COMPATIBLE_SYSTEM_TOP_GROUP_CLOCK_AND_RESET_GENERATOR)
     );
 }
@@ -215,12 +215,13 @@ fn the_vendor_clkgens_stg_window_is_found_by_name() {
     let tree = tree(CLKGEN_VENDOR);
     let found = discover(&tree).unwrap();
     assert_eq!(
-        found.base_physical_address, SYSTEM_TOP_GROUP_WINDOW.base_physical_address,
+        found.base_physical_address(),
+        SYSTEM_TOP_GROUP_WINDOW.base_physical_address(),
         "the second window, not the first"
     );
-    assert_eq!(found.size_bytes, 0x1_0000);
-    assert!(found.from_tree);
-    assert_eq!(found.compatible, Some(COMPATIBLE_VENDOR_CLOCK_GENERATOR));
+    assert_eq!(found.size_bytes(), 0x1_0000);
+    assert!(found.is_from_tree());
+    assert_eq!(found.compatible(), Some(COMPATIBLE_VENDOR_CLOCK_GENERATOR));
 }
 
 #[test]
@@ -228,14 +229,14 @@ fn a_multi_window_node_without_reg_names_falls_back_rather_than_guessing() {
     let tree = tree(CLKGEN_VENDOR_UNNAMED);
     let found = discover(&tree).unwrap();
     assert_eq!(
-        found.base_physical_address,
-        SYSTEM_TOP_GROUP_WINDOW.base_physical_address
+        found.base_physical_address(),
+        SYSTEM_TOP_GROUP_WINDOW.base_physical_address()
     );
     assert!(
-        !found.from_tree,
+        !found.is_from_tree(),
         "the address is right and nothing in the tree said so; the transcript must say which"
     );
-    assert_eq!(found.compatible, None);
+    assert_eq!(found.compatible(), None);
 }
 
 #[test]
@@ -245,32 +246,32 @@ fn qemus_virt_board_has_no_clock_controller_at_all() {
     // program, so what runs here is the fallback and the arithmetic, never a device.
     let tree = tree(QEMU_RISCV64_VIRT);
     let found = discover(&tree).unwrap();
-    assert!(!found.from_tree);
-    assert_eq!(found.compatible, None);
+    assert!(!found.is_from_tree());
+    assert_eq!(found.compatible(), None);
     assert_eq!(
-        found.base_physical_address,
-        SYSTEM_TOP_GROUP_WINDOW.base_physical_address
+        found.base_physical_address(),
+        SYSTEM_TOP_GROUP_WINDOW.base_physical_address()
     );
 }
 
 #[test]
 fn a_reg_names_entry_past_the_end_of_reg_is_refused_rather_than_read() {
     // `reg-names` lists three names but `reg` has only two windows, with "stg" at index 2: an index
-    // `regions` was never filled at. `Found::from_regions`'s `i < regions.len()` guard exists for
+    // `regions` was never filled at. `RegisterWindow::locate`'s `i < regions.len()` guard exists for
     // exactly this: a tree this malformed must fall back to the corroborated constant rather than
     // read the zeroed slot an off-by-one would land on. Kills the `i < n -> true` and `< -> <=`
     // mutants, neither of which any other fixture reaches.
     let tree = tree(CLKGEN_VENDOR_MISMATCHED);
     let found = discover(&tree).unwrap();
     assert!(
-        !found.from_tree,
+        !found.is_from_tree(),
         "the named window does not exist; this must not be trusted"
     );
     assert_eq!(
-        found.base_physical_address,
-        SYSTEM_TOP_GROUP_WINDOW.base_physical_address
+        found.base_physical_address(),
+        SYSTEM_TOP_GROUP_WINDOW.base_physical_address()
     );
-    assert_eq!(found.compatible, None);
+    assert_eq!(found.compatible(), None);
 }
 
 #[test]
@@ -278,14 +279,14 @@ fn radons_aon_window_is_the_vendor_nodes_third_entry_found_by_name() {
     let tree = tree(CLKGEN_VENDOR);
     let found = discover_aon(&tree).unwrap();
     assert_eq!(
-        (found.base_physical_address, found.size_bytes),
+        (found.base_physical_address(), found.size_bytes()),
         (
-            ALWAYS_ON_WINDOW.base_physical_address,
-            ALWAYS_ON_WINDOW.size_bytes
+            ALWAYS_ON_WINDOW.base_physical_address(),
+            ALWAYS_ON_WINDOW.size_bytes()
         )
     );
-    assert!(found.from_tree);
-    assert_eq!(found.compatible, Some(COMPATIBLE_VENDOR_CLOCK_GENERATOR));
+    assert!(found.is_from_tree());
+    assert_eq!(found.compatible(), Some(COMPATIBLE_VENDOR_CLOCK_GENERATOR));
 }
 
 #[test]
@@ -293,10 +294,10 @@ fn a_tree_naming_no_aon_controller_gets_the_constant_and_says_so() {
     let tree = tree(STGCRG_MAINLINE);
     let found = discover_aon(&tree).unwrap();
     assert_eq!(
-        found.base_physical_address,
-        ALWAYS_ON_WINDOW.base_physical_address
+        found.base_physical_address(),
+        ALWAYS_ON_WINDOW.base_physical_address()
     );
-    assert!(!found.from_tree);
+    assert!(!found.is_from_tree());
 }
 
 #[test]

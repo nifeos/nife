@@ -851,8 +851,9 @@ def words_main(argv):
 # Program and crate names the template's service-model check refuses and this tree keeps, each with
 # why. An entry is removed by renaming what it names.
 PROGRAM_KEPT = {
-    "uuid": "RFC 9562's own term for the object; the d is the last letter of identifier, and the "
+    "uuid": "RFC 9562's own term for the object; the d is the last letter of id, and the "
             "program draws sixteen bytes, prints one line and exits (milestone 111 (a shell that can endow a child with entropy))",
+    "address_space_id": "the d is the last letter of id; the crate is a bitmap allocator and starts nothing",
     "master_boot_record": "the standard term for sector 0 of a disk, ruled for this crate on 2026-11-19 (UTC); the "
                           "crate is a pure parser and starts nothing",
     "report_child": "ends in the word child, which calef ruled for it on 2026-10-18 (UTC); built "

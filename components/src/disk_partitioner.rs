@@ -1,9 +1,9 @@
 //! `disk_partitioner`: writes the map `disk_surveyor` reads
-//! (notes/globally-unique-identifier-partition-table.md, "Writing a table on the target").
+//! (notes/globally-unique-id-partition-table.md, "Writing a table on the target").
 //!
 //! The destructive half of the pair, and its endowment is the point: a block-service endpoint for
 //! one disk (`file_system_contract::block`), the authority to destroy that disk and no other, and an
-//! entropy endpoint (`entropy_contract`), which reaches random bytes and not the device. Both are
+//! entropy endpoint (`moho_abi::entropy`), which reaches random bytes and not the device. Both are
 //! required: a GPT's unique ids must be random, so without entropy it writes nothing rather than
 //! fall back to a counter. `a0` is [`ROLE_PARTITION`] (draw four GUIDs, lay out a table, write
 //! both copies over blocks read first) or [`ROLE_VERIFY`] (a separate process with no entropy that
@@ -30,10 +30,10 @@
 use file_system_contract::block;
 use file_system_contract::block::LOGICAL_BLOCK_BYTES;
 use file_system_fixture::blank;
-use globally_unique_identifier_partition_table::entry::{Entry, NAME_UNITS};
-use globally_unique_identifier_partition_table::guid::types;
-use globally_unique_identifier_partition_table::span::Span;
-use globally_unique_identifier_partition_table::{
+use globally_unique_id_partition_table::entry::{Entry, NAME_UNITS};
+use globally_unique_id_partition_table::guid::types;
+use globally_unique_id_partition_table::span::Span;
+use globally_unique_id_partition_table::{
     ENTRY_ARRAY_BYTES, PRIMARY_HEADER_LOGICAL_BLOCK_ADDRESS, PartitionTable,
 };
 use user_mode_runtime::{call, send};
@@ -109,16 +109,16 @@ interfaces_note::carry_interfaces!(&[
         version: moho_abi::clock::VERSION
     },
     interfaces_note::DeclaredInterface {
-        id: counter_frequency_contract::INTERFACE_ID,
-        version: counter_frequency_contract::VERSION
+        id: moho_abi::counter_frequency::INTERFACE_ID,
+        version: moho_abi::counter_frequency::VERSION
     },
     interfaces_note::DeclaredInterface {
         id: current_cpu_contract::INTERFACE_ID,
         version: current_cpu_contract::VERSION
     },
     interfaces_note::DeclaredInterface {
-        id: entropy_contract::INTERFACE_ID,
-        version: entropy_contract::VERSION
+        id: moho_abi::entropy::INTERFACE_ID,
+        version: moho_abi::entropy::VERSION
     },
     interfaces_note::DeclaredInterface {
         id: file_system_contract::block::INTERFACE_ID,
@@ -291,7 +291,7 @@ fn verify() -> ! {
     }
     let head: &[u8] = head;
 
-    if globally_unique_identifier_partition_table::master_boot_record::validate(
+    if globally_unique_id_partition_table::master_boot_record::validate(
         &head[..LOGICAL_BLOCK_BYTES as usize],
         block_count,
     )

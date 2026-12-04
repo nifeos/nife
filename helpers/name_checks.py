@@ -123,6 +123,7 @@ KEPT = {
     "kernel/src/sched/interrupt_route.rs::own_interrupt_line": ({"question-shape"}, _ACTS),
     "kernel/src/sched/interrupt_route.rs::retire_interrupt_driver": ({"question-shape"}, _ACTS),
     "kernel/src/user/interrupt_line_routing.rs::route_interrupt_or_report": ({"question-shape"}, _ACTS),
+    "kernel/src/user/interrupt_line_routing.rs::confirm_route": ({"question-shape"}, _ACTS),
     "kernel/src/user/interrupt_line_routing.rs::own_interrupt_line_or_report":
         ({"question-shape"}, _ACTS),
     "kernel/src/user/keyboard_service.rs::stop": ({"question-shape"}, _ACTS),

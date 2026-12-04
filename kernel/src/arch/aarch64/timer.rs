@@ -59,7 +59,7 @@ static COUNTER_OPEN: [AtomicBool; MAXIMUM_CPUS] = [const { AtomicBool::new(false
 pub fn initialize() {
     let freq = instructions::read_cntfrq();
     assert!(
-        counter_frequency_contract::is_plausible(freq),
+        moho_abi::counter_frequency::is_plausible(freq),
         "CNTFRQ_EL0 reports {freq} Hz, which no real part does: firmware never wrote it, or wrote \
          nonsense"
     );

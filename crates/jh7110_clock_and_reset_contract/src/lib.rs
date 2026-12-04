@@ -42,7 +42,7 @@ pub const INTERFACE_ID: u64 = 24;
 /// Name: provisional.
 pub const VERSION: u32 = 1;
 
-/// Where a request packs its operation: bits 63:56 of word 0, where `entropy_contract` puts its
+/// Where a request packs its operation: bits 63:56 of word 0, where `moho_abi::entropy` puts its
 /// own, so the contracts read alike.
 ///
 /// Name: provisional.

@@ -43,7 +43,7 @@ pub mod word {
     ///
     /// Name: provisional.
     pub const TRUE_RANDOM_NUMBER_GENERATOR_REGISTERS: usize = 6;
-    /// The TRNG service's three-word readiness report (`entropy_contract`).
+    /// The TRNG service's three-word readiness report (`moho_abi::entropy`).
     ///
     /// Name: provisional.
     pub const TRUE_RANDOM_NUMBER_GENERATOR_REPORT: usize = 7;

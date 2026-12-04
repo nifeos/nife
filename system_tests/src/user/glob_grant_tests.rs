@@ -1,7 +1,7 @@
-use byte_sink_contract::end_of_stream;
 use file_system_contract::directory;
 use file_system_fixture::{VERDICT, globbing, tree};
 use grant_plan::rm_report as rr;
+use moho_abi::byte_sink::end_of_stream;
 
 use super::*;
 use crate::sched;
