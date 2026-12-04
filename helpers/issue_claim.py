@@ -410,9 +410,10 @@ def unlabel(repo, number, name):
 
 
 def attempt(step, *args):
-    """Run one step of an undo; a failure is said and does not stop the next step."""
+    """Run one step of an undo, and say whether it worked; a failure is printed, not raised."""
     try:
         step(*args)
+        return True
     except Failed as failure:
         print(f"issue_claim: while taking the claim back: {failure}", file=sys.stderr)
 
@@ -617,9 +618,10 @@ def claim_locked(repo, number, branch, continuing):
     except BaseException:
         # Anything that stops us between the post and the printed id would orphan the comment. Only
         # a claim that won has an assignee and a label to put back.
-        if ours:
-            attempt(put_back, repo, number, Claim(login, branch, None, mine, None, ready, assigned))
-        attempt(take_away, repo, number, mine, body, before)
+        # The comment stays when that fails: it says what to put back, and the sweep reads it.
+        if not ours or attempt(put_back, repo, number,
+                               Claim(login, branch, None, mine, None, ready, assigned)):
+            attempt(take_away, repo, number, mine, body, before)
         raise
     print("\n".join([str(mine)] + ([url] if url else [])))
     return 0
@@ -679,6 +681,8 @@ def handoff_refusal(claim, pulls, branch, head, clean, pull):
         return "its claim names no draft"
     if pull["state"] != "open" or not pull["draft"]:
         return f"{claim.pull} is not an open draft"
+    if (pull["head"]["repo"] or {}).get("full_name") != pull["base"]["repo"]["full_name"]:
+        return f"{claim.pull} is from a fork, so another session could not continue it"
     if int(claim.pull.split("#")[1]) not in pulls:
         return f"{claim.pull} no longer says it closes the issue; put `Closes` back in its body"
     if not clean:
@@ -972,7 +976,10 @@ def selftest_pickup(c, issue, lane, release):
     assert refusal(issue, [lane, handed], []) is None, "and the issue is free"
     assert refusal(issue, [lane, release], [], "lane/a"), "a plain release is not a handoff"
     mine = Claim("calef", "lane/a", parse_time("2026-11-01T00:00:00Z"), 1, pull)
-    draft = {"state": "open", "draft": True, "head": {"sha": "a" * 40}}
+    own = {"full_name": "nifeos/nife"}
+    draft = {"state": "open", "draft": True, "base": {"repo": own}, "head": {"sha": "a" * 40, "repo": own}}
+    fork = dict(draft, head={"sha": "a" * 40, "repo": {"full_name": "mallory/nife"}})
+    assert "fork" in handoff_refusal(mine, [7], "lane/a", "a" * 40, True, fork)
     assert handoff_refusal(mine, [7], "lane/a", "a" * 40, True, draft) is None
     for why, args in (("push first", (mine, [7], "lane/a", "b" * 40, True, draft)),
                       ("uncommitted", (mine, [7], "lane/a", "a" * 40, False, draft)),
@@ -1136,6 +1143,16 @@ def selftest_claim(c, remote, clock):
             assert [x["id"] for x in thread] == [90], "the losing comment goes"
             del thread[:]
             assignees.clear()
+
+        # An undo that fails keeps the comment, which says what to put back.
+        fail.update((assign_call, ("DELETE", assign_call[1])))
+        try:
+            command_claim("o/r", 12, "lane/a")
+            raise AssertionError("a failed claim says so")
+        except Failed:
+            assert standing_claim(thread).ready, "a failed undo keeps the record"
+        fail.clear()
+        del thread[:]
 
         # A signal is not a failed call: the claim stops, and leaves nothing.
         def kill():

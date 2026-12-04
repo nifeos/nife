@@ -192,6 +192,11 @@ echo https://github.com/o/r/pull/7 > "$work/url"
 sh "$work/clone/script/claim" lane/handed --continue --issue 12 --worktree "$work/continued" >"$work/out" 2>&1 \
     && fail "--continue took a local branch that is behind"
 grep -q "not at origin's" "$work/out" || fail "a local branch behind origin: $(cat "$work/out")"
+# A helper stopped after it printed both lines: the claim goes back by its id alone.
+printf '#!/bin/sh\nshift\necho "$*" >> "%s/steps"\n[ "$1" = claim ] || exit 0\necho 56\necho https://github.com/o/r/pull/7\nexit 130\n' "$work" > "$work/bin/python3"
+sh "$work/clone/script/claim" lane/handed --continue --issue 12 --worktree "$work/continued" >/dev/null 2>&1 \
+    && fail "--continue passed a stopped claim"
+grep -qx "drop --issue 12 --comment 56" "$work/steps" || fail "a stopped --continue did not drop its claim ($(tail -2 "$work/steps"))"
 rm "$work/bin/python3"
 
 "$real_git" -C "$root" rev-parse --verify --quiet "refs/heads/$branch" >/dev/null \

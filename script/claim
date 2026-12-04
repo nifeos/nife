@@ -313,9 +313,11 @@ if [ -n "$issue_number" ]; then
     echo "==> claiming issue $issue_ref for $branch"
     drop_unused_claim() {
         [ -n "$issue_comment" ] || return 0
+        # A continued claim stopped early still holds the draft's address on a second line.
         echo "claim: stopped before the draft; taking back the claim on issue $issue_ref" >&2
         python3 "$repo_root/helpers/issue_claim.py" drop --issue "$issue_number" \
-            --comment "$issue_comment" ${issue_repo:+--repo "$issue_repo"} || true
+            --comment "${issue_comment%%
+*}" ${issue_repo:+--repo "$issue_repo"} || true
     }
     # Set before the claim is posted: an interrupt inside the helper is handled there (it deletes
     # its own comment), and one after it returns is handled here.
